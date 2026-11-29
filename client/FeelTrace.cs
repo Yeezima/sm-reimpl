@@ -6,7 +6,7 @@ using SmSim;
 namespace SmClient;
 
 /// <summary>
-/// DIAGNOSIS ONLY (diag/transitions-1129, never merged): <c>--feel-trace &lt;csv&gt;</c>. One row per drawn frame for the OWN character, written after every character is posed
+/// Test aid (player feel item 2; off by default, no effect without the flag): <c>--feel-trace &lt;csv&gt;</c>. One row per drawn frame for the OWN character, written after every character is posed
 /// (process priority 1002, after the transition probe): engine frame, connected time, the client's sim tick, the predicted position and velocity, the drawn root, the body and aim
 /// yaw, both ankles and toes in world space, the pelvis, the right hand (weapon), the settle (foot pin) state, the stance key, the dominant clip and time, and the blend layers
 /// (weights, cadence, phase). Input ticks from the scripted bot go to a second file (<c>&lt;csv&gt;.input.csv</c>).

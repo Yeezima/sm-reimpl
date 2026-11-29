@@ -152,7 +152,7 @@ public partial class CharacterViewer
         if (!anyPin && ((_pinned[0] && _pinned[1]) || _settleClock > _holdSeconds + 2f * _stepSeconds)) { _settleActive = false; _pinned[0] = _pinned[1] = false; }
     }
 
-    /// <summary>DIAG (diag/transitions-1129): the settle's state for --feel-trace: active, clock, hold, and per foot the phase, the step start and length, and whether it was pinned.</summary>
+    /// <summary>Test aid (player feel item 2, <c>--feel-trace</c>): the settle's state for --feel-trace: active, clock, hold, and per foot the phase, the step start and length, and whether it was pinned.</summary>
     public string PinDebug() =>
         $"{(_settleActive ? 1 : 0)},{_settleClock:F3},{_holdSeconds:F3},{(int)_pins[0].Phase},{_pins[0].StepAt:F3},{_pins[0].StepLength:F3},{(_pinned[0] ? 1 : 0)},{(int)_pins[1].Phase},{_pins[1].StepAt:F3},{_pins[1].StepLength:F3},{(_pinned[1] ? 1 : 0)}";
 

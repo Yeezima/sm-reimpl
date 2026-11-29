@@ -5,7 +5,7 @@ using SmSim;
 namespace SmClient;
 
 /// <summary>
-/// DIAGNOSIS ONLY (diag/transitions-1129, never merged): <c>--strafe-stop-sweep</c> with <c>--bot --bot-gait</c>. The own bot alternates left-right-left (or right-left-right) strafes
+/// Test aid (player feel item 2; off by default): <c>--strafe-stop-sweep</c> with <c>--bot --bot-gait</c>. The own bot alternates left-right-left (or right-left-right) strafes
 /// at a fixed view and releases the stick, with the last segment's length varied so the stop lands on either foot, first relaxed, then with Aim held, then in the ready run (a trigger
 /// tap). Each input tick is printed as an SSIN line (tick, leg, stick, buttons) for the per-frame <c>--feel-trace</c>. No effect on the simulation or the protocol.
 /// </summary>

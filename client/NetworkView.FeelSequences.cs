@@ -5,7 +5,7 @@ using SmSim;
 namespace SmClient;
 
 /// <summary>
-/// DIAGNOSIS ONLY (diag/transitions-1129, never merged): <c>--feel-seq tactical|assault|devastator|moving</c> with <c>--bot --bot-gait</c> and <c>--feel-trace</c>. Scripted own-player
+/// Test aid (player feel item 2; off by default): <c>--feel-seq tactical|assault|devastator|moving</c> with <c>--bot --bot-gait</c> and <c>--feel-trace</c>. Scripted own-player
 /// sequences of the player feel brief item 2, repeated 5 times with a walk home and a rest between; every input tick goes to the trace's input file. Presses that test the first
 /// eligible tick are repeated on every other tick until the simulation takes them (the trace shows the first tick that changes state).
 /// <list type="bullet">

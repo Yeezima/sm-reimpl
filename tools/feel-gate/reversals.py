@@ -1,4 +1,4 @@
-# DIAGNOSIS ONLY (diag/transitions-1129): settles (foot pins) that begin during a reversal (stick still held), how far the drawn root moves while a foot is held,
+# Test aid (player feel item 2, tools/feel-gate): settles (foot pins) that begin during a reversal (stick still held), how far the drawn root moves while a foot is held,
 # the farthest a held ankle gets from the root, and how the pins end. Godot world: Y up.
 # python -I reversals.py <trace.csv>
 import csv, sys, math
