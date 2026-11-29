@@ -596,6 +596,7 @@ public partial class SoundSystem : Node
     public SoundPlay? Post(string eventName, SoundEmitter emitter, float extraDelay = 0f, bool footstep = false, VoiceOffset offset = default, bool once = false, bool limited = false)
     {
         if (string.IsNullOrEmpty(eventName) || _catalog is null) return null;
+        if (PresentTrace.SoundOn && !_sndInPost) { _sndInPost = true; long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); try { return Post(eventName, emitter, extraDelay, footstep, offset, once, limited); } finally { _sndInPost = false; PresentTrace.SoundAdd(PresentTrace.SndPost, System.Diagnostics.Stopwatch.GetTimestamp() - t0); PresentTrace.SoundAdd(PresentTrace.SndPosts, 1); } }   // lighting-1130 harness (--present-trace-sound): nothing without it
         Posts++;
         var play = _catalog.Post(ClassicAutocannonSound.Resolve(Scape != ScapeMode.Old, eventName), ClassicAutocannonSound.ShotSwitches(Scape != ScapeMode.Old, eventName, emitter.Switches), emitter.Id);   // sound/classic-autocannon-turret: the Classic autocannon plays the campaign turret's event (the own shot as the default case)
         var (p, v) = ByEvent.GetValueOrDefault(eventName);
@@ -616,6 +617,7 @@ public partial class SoundSystem : Node
     public SpeechResult PostSpeech(SpeechBinding b, string character, SoundEmitter emitter, float extraDelay = 0f, VoiceOffset offset = default, bool limited = false)
     {
         if (_catalog is null || character.Length == 0) return SpeechResult.NoSpeech;
+        if (PresentTrace.SoundOn && !_sndInPost) { _sndInPost = true; long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); try { return PostSpeech(b, character, emitter, extraDelay, offset, limited); } finally { _sndInPost = false; PresentTrace.SoundAdd(PresentTrace.SndPost, System.Diagnostics.Stopwatch.GetTimestamp() - t0); PresentTrace.SoundAdd(PresentTrace.SndPosts, 1); } }   // lighting-1130 harness
         Posts++;
         string label = $"speech/{b.Kind}/{(b.Type.Length > 0 ? b.Type : b.State)}";
         if (_speechUntil.TryGetValue(emitter.Id, out double until) && _now + extraDelay < until)
@@ -644,6 +646,7 @@ public partial class SoundSystem : Node
     public SpeechResult PostLine(uint node, string label, SoundEmitter emitter, VoiceOffset offset = default)
     {
         if (_catalog is null || node == 0) return SpeechResult.NoSpeech;
+        if (PresentTrace.SoundOn && !_sndInPost) { _sndInPost = true; long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); try { return PostLine(node, label, emitter, offset); } finally { _sndInPost = false; PresentTrace.SoundAdd(PresentTrace.SndPost, System.Diagnostics.Stopwatch.GetTimestamp() - t0); PresentTrace.SoundAdd(PresentTrace.SndPosts, 1); } }   // lighting-1130 harness
         Posts++;
         label = "speech/" + label;
         if (_speechUntil.TryGetValue(emitter.Id, out double until) && _now < until) { BarksDropped++; return SpeechResult.Busy; }
@@ -803,11 +806,25 @@ public partial class SoundSystem : Node
         }
     }
 
+    bool _sndInPost;   // lighting-1130 harness (--present-trace-sound): a post is timed once, at its outermost entry
+
+    /// <summary>lighting-1130 harness: with <c>--present-trace-sound</c> the ticks since <paramref name="since"/> go to a slot of the trace and the clock is read again; without it nothing (0 in, 0 out).</summary>
+    static long SndLap(int slot, long since)
+    {
+        if (since == 0) return 0;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        PresentTrace.SoundAdd(slot, now - since);
+        return now;
+    }
+
     public override void _Process(double delta)
     {
         _now += delta;
+        long snd = PresentTrace.SoundOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // lighting-1130 harness: 0 = off, nothing is timed
+        int sndStarted = VoicesStarted, sndCreated = _created3D + _created2D;
         while (_decoded.TryDequeue(out var d))
         {
+            if (snd != 0) PresentTrace.SoundAdd(PresentTrace.SndLoads, 1);
             _decoding.Remove(d.Wem);
             AudioStreamOggVorbis? stream = null;
             if (d.Ogg is not null)
@@ -821,6 +838,7 @@ public partial class SoundSystem : Node
             DecodeMsTotal += d.Ms;
             DecodeMsMax = Math.Max(DecodeMsMax, d.Ms);
         }
+        snd = SndLap(PresentTrace.SndLoad, snd);
         ApplyStops();
         ApplyProperties();
         if (_meters.Count > 0) ReadMeters();   // musou/sound-ab: --log-sound mixab
@@ -841,6 +859,7 @@ public partial class SoundSystem : Node
             ContByEvent[evt] = ContByEvent.GetValueOrDefault(evt) + 1;
             Schedule(_catalog.Continue(repeat, emitter.Switches), emitter, 0f, evt);
         }
+        snd = SndLap(PresentTrace.SndControl, snd);
         // Voices whose time has come and whose stream is ready.
         for (int i = 0; i < _pending.Count; i++)
         {
@@ -855,7 +874,15 @@ public partial class SoundSystem : Node
             if (stream is null) continue;   // did not convert (counted by the catalogue)
             Start(p, stream);
         }
+        snd = SndLap(PresentTrace.SndStart, snd);
         UpdateActive((float)delta);
+        if (snd != 0)
+        {
+            SndLap(PresentTrace.SndActive, snd);
+            PresentTrace.SoundAdd(PresentTrace.SndStarts, VoicesStarted - sndStarted);
+            PresentTrace.SoundAdd(PresentTrace.SndNewPlayers, _created3D + _created2D - sndCreated);
+            PresentTrace.SoundAdd(PresentTrace.SndPlayers, ActiveCount);
+        }
     }
 
     /// <summary>
@@ -1017,7 +1044,9 @@ public partial class SoundSystem : Node
             from = (float)((_now - a.Started) % length);
             LoopsResumed++;
         }
+        long sndPlay = PresentTrace.SoundOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // lighting-1130 harness: the engine's Play call by itself (part of the start or active slot)
         if (a.Player is AudioStreamPlayer3D a3) a3.Play(from); else ((AudioStreamPlayer)a.Player).Play(from);
+        SndLap(PresentTrace.SndPlay, sndPlay);
         return true;
     }
 
@@ -1194,9 +1223,11 @@ public partial class SoundSystem : Node
 
     void FreePlayer(Active a)
     {
+        long sndFree = PresentTrace.SoundOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // lighting-1130 harness: the engine's Stop call and the stream release (part of whichever slot called it)
         if (a.Player is AudioStreamPlayer3D p3) { p3.Stop(); p3.Stream = null; _free3D.Push(p3); }
         else if (a.Player is AudioStreamPlayer p2) { p2.Stop(); p2.Stream = null; _free2D.Push(p2); }
         a.Player = null;
+        SndLap(PresentTrace.SndFree, sndFree);
     }
 
     void Release(Active a)

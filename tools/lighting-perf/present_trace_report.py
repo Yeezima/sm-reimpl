@@ -24,7 +24,7 @@ def read(path):
             if line.startswith("frame,"):
                 continue
             p = line.rstrip("\n").split(",")
-            if len(p) == 4:
+            if len(p) >= 4:   # --present-trace-sound adds columns after the phase
                 rows.append((float(p[1]), int(p[2]), p[3]))
     return setup, marks, rows
 

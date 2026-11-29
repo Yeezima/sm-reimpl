@@ -48,6 +48,17 @@ public sealed partial class PresentTrace : Node
         Performance.Monitor.PipelineCompilationsDraw, Performance.Monitor.PipelineCompilationsSpecialization, Performance.Monitor.ObjectNodeCount, Performance.Monitor.ObjectResourceCount,
     ];
     static readonly string[] EvNames = ["pipelines canvas", "mesh", "surface", "draw", "specialization", "nodes", "resources"];
+    // --present-trace-sound (lead ruling 3, 2026-11-30; diagnosis runs only): the main-thread time SoundSystem spends in each frame, by part, and what it
+    // did in it, as extra columns of the trace. Off by default: SoundSystem then reads one static bool per part and nothing else changes.
+    /// <summary>True only with <c>--present-trace-sound</c>: <see cref="SoundSystem"/> times its parts and reports them through <see cref="SoundAdd"/>.</summary>
+    public static bool SoundOn;
+    public const int SndPost = 0, SndLoad = 1, SndControl = 2, SndStart = 3, SndActive = 4, SndPlay = 5, SndFree = 6, SndPosts = 7, SndLoads = 8, SndStarts = 9, SndPlayers = 10, SndNewPlayers = 11, SndSlots = 12;
+    static readonly string[] SndNames = ["snd_post_us", "snd_load_us", "snd_control_us", "snd_start_us", "snd_active_us", "snd_play_us", "snd_free_us", "snd_posts", "snd_loads", "snd_starts", "snd_players", "snd_new_players"];
+    const int SndCapacity = 400_000;   // frames with sound columns (over twenty minutes at 300 frames a second); later frames carry zeros
+    static readonly long[] SndAcc = new long[SndSlots];
+    int[]? _snd;        // SndCapacity x SndSlots: ticks for the time slots (written as microseconds), plain counts for the others
+    byte[]? _sndPhys;   // physics ticks the engine ran in the frame
+    ulong _sndPhysPrev;
     /// <summary>With <c>--present-trace-events</c>: a frame at least this long (ms) gets an event line even when no pipeline was compiled in it.</summary>
     const double EventFrameMs = 20.0;
 
@@ -63,6 +74,7 @@ public sealed partial class PresentTrace : Node
             { GD.PrintErr($"present trace: {full} is inside the repository; give a path outside it"); return; }
         var trace = new PresentTrace(full);
         trace._events = args.ContainsKey("present-trace-events");
+        if (args.ContainsKey("present-trace-sound")) { trace._snd = new int[SndCapacity * SndSlots]; trace._sndPhys = new byte[SndCapacity]; SoundOn = true; }
         _current = trace;
         host.AddChild(trace);
         RenderingServer.FramePostDraw += trace.Presented;
@@ -78,11 +90,25 @@ public sealed partial class PresentTrace : Node
     /// </summary>
     public static void LoadingHold(bool on, string what) { if (_current is { } t && t._hold != on) { t._hold = on; t._marks.Add((t._count, (on ? "hold " : "release ") + what)); } }
 
+    /// <summary><see cref="SoundSystem"/>'s report for the frame being made (only called while <see cref="SoundOn"/>): ticks for a time slot, a count for the others.</summary>
+    public static void SoundAdd(int slot, long value) => SndAcc[slot] += value;
+
     void Presented()
     {
         if (_count >= Capacity) return;
         _stamps[_count] = Stopwatch.GetTimestamp();
         _phases[_count] = _phase;
+        if (_snd is not null)
+        {
+            if (_count < SndCapacity)
+            {
+                for (int i = 0; i < SndSlots; i++) _snd[_count * SndSlots + i] = (int)Math.Min(int.MaxValue, SndAcc[i]);
+                ulong phys = Engine.GetPhysicsFrames();
+                _sndPhys![_count] = (byte)Math.Min(255UL, phys - _sndPhysPrev);
+                _sndPhysPrev = phys;
+            }
+            Array.Clear(SndAcc);
+        }
         _count++;
         if (_events) Events();
     }
@@ -216,12 +242,27 @@ public sealed partial class PresentTrace : Node
                 double at = frame < _count ? Stopwatch.GetElapsedTime(_start, _stamps[frame]).TotalMilliseconds : frame > 0 ? Stopwatch.GetElapsedTime(_start, _stamps[_count - 1]).TotalMilliseconds : 0;
                 w.Write($"# mark frame={frame} t_ms={Inv(at)} {name}\n");
             }
-            w.Write("frame,t_ms,interval_us,phase\n");
+            w.Write("frame,t_ms,interval_us,phase");
+            if (_snd is not null) { w.Write(",physics_ticks,"); w.Write(string.Join(",", SndNames)); }
+            w.Write('\n');
+            double tickUs = 1_000_000.0 / Stopwatch.Frequency;
             for (int i = 0; i < _count; i++)
             {
                 double t = Stopwatch.GetElapsedTime(_start, _stamps[i]).TotalMilliseconds;
                 long us = i == 0 ? 0 : (long)Math.Round(Stopwatch.GetElapsedTime(_stamps[i - 1], _stamps[i]).TotalMilliseconds * 1000.0);
-                w.Write(i); w.Write(','); w.Write(Inv(t)); w.Write(','); w.Write(us); w.Write(','); w.Write(PhaseNames[_phases[i]]); w.Write('\n');
+                w.Write(i); w.Write(','); w.Write(Inv(t)); w.Write(','); w.Write(us); w.Write(','); w.Write(PhaseNames[_phases[i]]);
+                if (_snd is not null)
+                {
+                    bool has = i < SndCapacity;
+                    w.Write(','); w.Write(has ? _sndPhys![i] : 0);
+                    for (int k = 0; k < SndSlots; k++)
+                    {
+                        int v = has ? _snd[i * SndSlots + k] : 0;
+                        w.Write(',');
+                        if (k < SndPosts) w.Write(Inv(v * tickUs, "0.#")); else w.Write(v);
+                    }
+                }
+                w.Write('\n');
             }
             GD.Print($"present trace: {_count} frames written to {Scrub(_path)}");
         }
