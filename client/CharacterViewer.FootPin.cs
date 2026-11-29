@@ -192,6 +192,7 @@ public partial class CharacterViewer
         public bool EarlyLanded;           // it landed early, EarlyOffset off its idle spot; corrected by one step after the other has landed when over StopStepMin
         public Vector3 EarlySkel;
         public float EarlyOffset;
+        public bool NoEarly;               // an early landing would still need a correction: the held boot keeps the reach clamp
     }
 
     /// <summary>What <see cref="BeginStopSettle"/> needs: the idle the stop ends in (up to six clips and weights), its cross-fade, whether the body is at rest already and the expected time to rest.</summary>
@@ -592,7 +593,7 @@ public partial class CharacterViewer
             if (b.State == StopBoot.Held && b.Waiting && FootPinRules.NearReach(hip.DistanceTo(wanted), legLength))
             {
                 ref var other = ref _stop[1 - i];
-                if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose && !other.Early) EarlyLand(ref other, 1 - i, toSkeleton, skeletonRotationInverse, g);
+                if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose && !other.Early && !other.NoEarly) EarlyLand(ref other, 1 - i, toSkeleton, skeletonRotationInverse, g);
             }
             if (FootPinRules.OutOfReach(hip.DistanceTo(wanted), legLength))
             {
@@ -684,7 +685,7 @@ public partial class CharacterViewer
     int _stopEarly;
     float _stopCorrection, _pinErrBefore, _pinErrAfter;
     /// <summary>Test aid counters: early landings (lead ruling, reach) and correction steps, the largest correction (m).</summary>
-    public static int StopEarlyLandings, StopCorrections;
+    public static int StopEarlyLandings, StopCorrections, StopEarlySkipped;
     public static float StopCorrectionMax;
 
     /// <summary>
@@ -708,6 +709,9 @@ public partial class CharacterViewer
             var d = target - hip;
             if (d.Length() > reach && d.LengthSquared() > 1e-8f) target = hip + d.Normalized() * reach;
         }
+        // Second ruling, last step: when even the clamped spot is more than StopStepMin off the idle spot (a correction step would follow), the boot does not land early; the held boot keeps the
+        // reach clamp instead (a long step at a stop is the visible fault the owner asked to remove).
+        if (FootPinRules.EarlyLandCorrects(new Vector2(target.X - rest.X, target.Y - rest.Y).Length())) { o.NoEarly = true; StopEarlySkipped++; return; }
         o.EarlySkel = target;
         o.HoldWorld = g * drawn; o.HoldRotWorld = g.Basis.GetRotationQuaternion() * startRotation.Slerp(o.RestRot, ease);
         float distance = new Vector2(drawn.X - target.X, drawn.Y - target.Y).Length();
