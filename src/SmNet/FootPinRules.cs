@@ -50,6 +50,158 @@ public static class FootPinRules
         if (proceduralTwist) return capped;
         return capped - System.Math.Clamp(capped, -rightRadians, leftRadians);
     }
+
+    // Player feel item 2 (movement transitions, owner approval 2026-11-30): the stop settle. All values ours (spec "Stop settle, reversal gate, sprint-stop flag and ready-run reversal").
+
+    /// <summary>A boot closer than this to its idle spot does not step: no lift, a <see cref="StopNudgeSeconds"/> blend onto the spot (m).</summary>
+    public const float StopStepMin = 0.04f;
+    /// <summary>The distance at which the step has its longest time and full lift (m).</summary>
+    public const float StopStepFull = 0.60f;
+    /// <summary>The shortest step (s).</summary>
+    public const float StopStepMinSeconds = 0.09f;
+    /// <summary>The approved allowance after the stop blend: both boots settled within the blend plus this (s).</summary>
+    public const float StopSettleBudget = 0.15f;
+    /// <summary>Slack kept inside <see cref="StopSettleBudget"/> (s).</summary>
+    public const float StopSettleMargin = 0.04f;
+    /// <summary>The lift at <see cref="StopStepMin"/> and at <see cref="StopStepFull"/> and over (m; 0.07 is the M40-T5 step's lift).</summary>
+    public const float StopLiftMin = 0.015f, StopLiftMax = 0.07f;
+    /// <summary>The no-lift blend for a boot under <see cref="StopStepMin"/> and for a residual at the end (s).</summary>
+    public const float StopNudgeSeconds = 0.08f;
+    /// <summary>While the body still brakes a moving boot goes at most this share of its way (it does not land before the body is at rest).</summary>
+    public const float StopHoverFraction = 0.8f;
+    /// <summary>When both boots were in the air, the second lands at least this long after the first (s).</summary>
+    public const float StopLandGap = 0.05f;
+    /// <summary>The body is at rest at or under this ground speed (m/s).</summary>
+    public const float StopRestSpeed = 0.05f;
+    /// <summary>A remote marine begins its settle after this long at rest (s): more than two 30 Hz ticks, so a reversal's zero crossing never counts.</summary>
+    public const double RemoteRestSeconds = 0.07;
+    /// <summary>A body that speeds up by more than this over its slowest speed since the settle began releases the pins (m/s).</summary>
+    public const float StopCancelRise = 0.5f;
+    /// <summary>A body not at rest this long after the settle began releases the pins (s).</summary>
+    public const double StopBrakeTimeout = 0.5;
+    /// <summary>The settle arms above this ground speed (m/s; the client's run threshold).</summary>
+    public const float StopArmSpeed = 0.5f;
+    /// <summary>The deceleration floor of the expected time to rest (m/s squared) and that time's cap (s).</summary>
+    public const float StopExpectDecelFloor = 20f, StopExpectMaxSeconds = 0.25f;
+
+    /// <summary>The longest step for a stop blend of <paramref name="blendSeconds"/>: two of them one after the other fit inside the blend plus <see cref="StopSettleBudget"/> less <see cref="StopSettleMargin"/>, clamped to 0.10 .. 0.20 s.</summary>
+    public static float StopStepMaxSeconds(float blendSeconds) =>
+        float.IsFinite(blendSeconds) ? System.Math.Clamp((blendSeconds + StopSettleBudget - StopSettleMargin) / 2f, 0.10f, 0.20f) : 0.10f;
+
+    /// <summary>
+    /// How a boot <paramref name="distance"/> metres from its idle spot moves there: under <see cref="StopStepMin"/> a no-lift nudge of <see cref="StopNudgeSeconds"/>; else a step whose time
+    /// (<see cref="StopStepMinSeconds"/> to <see cref="StopStepMaxSeconds"/>) and lift (<see cref="StopLiftMin"/> to <see cref="StopLiftMax"/>) grow linearly up to <see cref="StopStepFull"/>.
+    /// Not finite: no move (0 s, no lift).
+    /// </summary>
+    public static StopStepPlan StopStep(float distance, float blendSeconds)
+    {
+        if (!float.IsFinite(distance)) return new StopStepPlan(0f, 0f);
+        if (distance < StopStepMin) return new StopStepPlan(StopNudgeSeconds, 0f);
+        float f = System.Math.Clamp((distance - StopStepMin) / (StopStepFull - StopStepMin), 0f, 1f);
+        float max = StopStepMaxSeconds(blendSeconds);
+        return new StopStepPlan(StopStepMinSeconds + (max - StopStepMinSeconds) * f, StopLiftMin + (StopLiftMax - StopLiftMin) * f);
+    }
+
+    /// <summary>
+    /// Which boot moves first (0 left, 1 right): one boot in the air: that one; both in the air: the lower toe (ties: the left); both planted: the one farther from its idle spot (ties: the left).
+    /// </summary>
+    public static int StopFirstFoot(bool planted0, bool planted1, float toe0, float toe1, float distance0, float distance1)
+    {
+        if (planted0 != planted1) return planted0 ? 1 : 0;
+        if (!planted0) return toe1 < toe0 ? 1 : 0;
+        return distance1 > distance0 ? 1 : 0;
+    }
+
+    /// <summary>The time to rest the viewer plans the first boot's move with (s): <paramref name="speed"/> over the measured deceleration (at least <see cref="StopExpectDecelFloor"/>), at most <see cref="StopExpectMaxSeconds"/>.</summary>
+    public static float ExpectedRestSeconds(float speed, float deceleration)
+    {
+        if (!(speed > 0f)) return 0f;
+        float d = float.IsFinite(deceleration) ? System.MathF.Max(deceleration, StopExpectDecelFloor) : StopExpectDecelFloor;
+        return System.MathF.Min(speed / d, StopExpectMaxSeconds);
+    }
+
+    /// <summary>
+    /// The stop settle's decision for one marine this frame (called once per frame). <paramref name="rawSpeed"/> is the undamped ground speed (the predicted state for the own marine, the shown one
+    /// for remote ones); <paramref name="stickHeld"/> the own sampled input's stick (ignored for remote marines); <paramref name="excluded"/> an action, the air, death, the sprint, the sprint
+    /// edges or a charge; <paramref name="running"/> a stop settle is under way in the viewer; <paramref name="legacyRunning"/> another settle (the run start's) is.
+    /// Begin (own): the stick is let go and the body is not speeding up; (remote): at rest for <see cref="RemoteRestSeconds"/>; both only when armed by a run since the last settle. Release: the stick
+    /// is held again, the speed rises <see cref="StopCancelRise"/> over its lowest since the begin, or no rest within <see cref="StopBrakeTimeout"/>. Cancel: excluded while a settle runs.
+    /// </summary>
+    public static StopSettleVerdict StopSettle(StopSettleState st, double now, float rawSpeed, bool own, bool stickHeld, bool excluded, bool running, bool legacyRunning)
+    {
+        float raw = float.IsFinite(rawSpeed) ? System.MathF.Max(0f, rawSpeed) : 0f;
+        float previous = float.IsFinite(st.PrevRawSpeed) ? st.PrevRawSpeed : raw;
+        st.PrevRawSpeed = raw;
+        if (!float.IsFinite(rawSpeed)) excluded = true;
+        if (excluded)
+        {
+            st.Armed = false; st.RestSince = double.NaN;
+            return running ? StopSettleVerdict.Cancel : StopSettleVerdict.None;
+        }
+        if (raw <= StopRestSpeed) { if (double.IsNaN(st.RestSince)) st.RestSince = now; }
+        else st.RestSince = double.NaN;
+        if (legacyRunning && !running) { if (raw > StopArmSpeed) st.Armed = true; return StopSettleVerdict.None; }
+        if (running)
+        {
+            st.MinSpeedSinceBegin = System.MathF.Min(st.MinSpeedSinceBegin, raw);
+            if ((own && stickHeld) || raw > st.MinSpeedSinceBegin + StopCancelRise) return StopSettleVerdict.Release;
+            if (!st.AtRest)
+            {
+                if (raw <= StopRestSpeed) { st.AtRest = true; return StopSettleVerdict.Rest; }
+                if (now - st.BeganAt > StopBrakeTimeout) return StopSettleVerdict.Release;
+            }
+            return StopSettleVerdict.None;
+        }
+        if (raw > StopArmSpeed) st.Armed = true;
+        if (!st.Armed) return StopSettleVerdict.None;
+        bool begin = own ? !stickHeld && raw <= previous : !double.IsNaN(st.RestSince) && now - st.RestSince >= RemoteRestSeconds - 1e-9;
+        if (!begin) return StopSettleVerdict.None;
+        st.Armed = false; st.BeganAt = now; st.MinSpeedSinceBegin = raw; st.BeganSpeed = raw; st.AtRest = raw <= StopRestSpeed;
+        return st.AtRest ? StopSettleVerdict.BeginAtRest : StopSettleVerdict.Begin;
+    }
+
+    /// <summary>F4 (player feel item 2): the ready run's blend stays through the damped velocity's zero crossing while the raw ground speed is above <paramref name="walkAbove"/> (m/s).</summary>
+    public static bool KeepBlendThroughReversal(float rawSpeed, float walkAbove) => rawSpeed > walkAbove;
+}
+
+/// <summary>How a boot moves to its idle spot at a stop (<see cref="FootPinRules.StopStep"/>): seconds and lift (m; 0: a no-lift nudge, or no move when the seconds are 0 too).</summary>
+public readonly record struct StopStepPlan(float Seconds, float Lift)
+{
+    /// <summary>A real step (with a lift).</summary>
+    public bool IsStep => Lift > 0f;
+}
+
+/// <summary>What the stop settle does this frame (<see cref="FootPinRules.StopSettle"/>).</summary>
+public enum StopSettleVerdict : byte
+{
+    /// <summary>Nothing changes.</summary>
+    None,
+    /// <summary>Begin a settle while the body still brakes.</summary>
+    Begin,
+    /// <summary>Begin a settle with the body already at rest.</summary>
+    BeginAtRest,
+    /// <summary>The body of a running settle has come to rest.</summary>
+    Rest,
+    /// <summary>Let the boots slide onto the pose (the marine moves on, or no rest came).</summary>
+    Release,
+    /// <summary>Drop the settle at once (an action took the body).</summary>
+    Cancel,
+}
+
+/// <summary>Per-marine state of <see cref="FootPinRules.StopSettle"/> (player feel item 2).</summary>
+public sealed class StopSettleState
+{
+    /// <summary>The marine ran (above <see cref="FootPinRules.StopArmSpeed"/>) since the last settle began.</summary>
+    public bool Armed;
+    /// <summary>The raw speed of the frame before (NaN: none yet).</summary>
+    public float PrevRawSpeed = float.NaN;
+    /// <summary>Since when the body has been at rest (NaN: moving).</summary>
+    public double RestSince = double.NaN;
+    /// <summary>When the running settle began, its slowest and its first speed since then.</summary>
+    public double BeganAt = double.NaN;
+    public float MinSpeedSinceBegin, BeganSpeed;
+    /// <summary>The running settle's body has come to rest.</summary>
+    public bool AtRest;
 }
 
 /// <summary>What an armed or playing run start does this frame.</summary>
