@@ -186,6 +186,8 @@ public partial class CharacterViewer
         public int Steps;                  // moves begun in this settle (the gate expects at most one)
         public bool Waiting;               // held until the other boot has landed
         public bool ToPose;                // a nudge onto the pose's own ankle (a release or a residual) rather than onto the spot; it ends the boot's pin
+        public bool ForceLand;             // the other boot's held ankle went out of reach: land now, before the body is at rest
+        public bool ReachCounted;          // this boot's reach clamp was counted in this settle
     }
 
     /// <summary>What <see cref="BeginStopSettle"/> needs: the idle the stop ends in (up to six clips and weights), its cross-fade, whether the body is at rest already and the expected time to rest.</summary>
@@ -239,7 +241,8 @@ public partial class CharacterViewer
                 System.Numerics.Matrix4x4 model = System.Numerics.Matrix4x4.Identity;
                 foreach (int b in _legs[l].Chain)
                 {
-                    var local = trackOf[b] >= 0 ? _restSample[trackOf[b]] : sk.ReferencePose[b];
+                    // A bone the clip does not drive keeps the pose it has (ApplyStances leaves it), not the reference pose.
+                    var local = trackOf[b] >= 0 ? _restSample[trackOf[b]] : CurrentLocal(b) ?? sk.ReferencePose[b];
                     model = local.ToMatrix() * model;   // row-vector convention: child * parent
                 }
                 position[l] += new Vector3(model.M41, model.M42, model.M43) * weight;
@@ -255,6 +258,14 @@ public partial class CharacterViewer
         if (total <= 1e-4f) return false;
         position[0] /= total; position[1] /= total;
         return true;
+    }
+
+    /// <summary>The skeleton's current local pose of bone <paramref name="b"/> as a Havok transform (null without a skeleton or for a bone out of range).</summary>
+    HavokTransform? CurrentLocal(int b)
+    {
+        if (_skeleton is null || b < 0 || b >= _skeleton.GetBoneCount()) return null;
+        var p = _skeleton.GetBonePosePosition(b); var q = _skeleton.GetBonePoseRotation(b); var s = _skeleton.GetBonePoseScale(b);
+        return new HavokTransform(new System.Numerics.Vector3(p.X, p.Y, p.Z), new System.Numerics.Quaternion(q.X, q.Y, q.Z, q.W), new System.Numerics.Vector3(s.X, s.Y, s.Z));
     }
 
     /// <summary>
@@ -295,6 +306,9 @@ public partial class CharacterViewer
         _stopActive = true; _settleClock = 0f; _stopDt = 0f; _stopReleased = false;
         _stopBlend = blend; _stopAtRest = r.AtRest; _stopRestClock = r.AtRest ? 0f : -1f;
         _stopExpect = float.IsFinite(r.ExpectedRestSeconds) ? MathF.Max(0f, r.ExpectedRestSeconds) : 0f;
+        _stopRestClip = null; float heaviest = -1f;
+        foreach (var (clip, weight) in r.RestPose) if (weight > heaviest) { heaviest = weight; _stopRestClip = clip; }
+        _stopRootOffset = Vector3.Zero;
         _stopResidMax = 0f; _stopReachEarly = 0;
         int first = FootPinRules.StopFirstFoot(planted[0], planted[1], toe[0], toe[1], distance[0], distance[1]);
         _stopFirst = first;
@@ -309,6 +323,7 @@ public partial class CharacterViewer
         }
         else _stop[1 - first].Waiting = true;
         StopSettlesBegun++;
+        FootPinLatePass.EnsureStarted(this);
         return 2;
     }
 
@@ -331,9 +346,15 @@ public partial class CharacterViewer
     /// The caller's word on the body each frame of a stop settle: <paramref name="atRest"/> once its speed is at rest, else the expected seconds to rest (the first boot's move is stretched to it, so it
     /// does not hover at <see cref="FootPinRules.StopHoverFraction"/>).
     /// </summary>
-    public void StopSettleBody(bool atRest, float secondsToRest)
+    public void StopSettleBody(bool atRest, float secondsToRest) => StopSettleBody(atRest, secondsToRest, Vector3.Zero);
+
+    /// <summary>As above, with <paramref name="rootOffset"/>: where the drawn body will come to rest against where it is drawn now (game space, metres; the own marine's drawn root overshoots
+    /// the predicted stop and creeps back, M36 / <c>OwnShownState</c>): the idle spots and the landed pins are placed for the body at rest, so the boots stay put while the root creeps back.</summary>
+    public void StopSettleBody(bool atRest, float secondsToRest, Vector3 rootOffset)
     {
-        if (!_stopActive || _stopAtRest) return;
+        if (!_stopActive) return;
+        _stopRootOffset = rootOffset.IsFinite() && rootOffset.LengthSquared() < 0.25f * 0.25f ? rootOffset : Vector3.Zero;
+        if (_stopAtRest) return;
         if (!atRest) { if (float.IsFinite(secondsToRest)) _stopExpect = MathF.Max(0f, secondsToRest); return; }
         _stopAtRest = true; _stopRestClock = _settleClock;
         // Each boot under way lands at its own pace from where it is (the rest of its planned time, not sooner); both from the air: the second at least the gap after the first.
@@ -370,7 +391,21 @@ public partial class CharacterViewer
     }
 
     /// <summary>The stances show one layer at its full fade and no snapshot: the cross-fade into the standing stance is over.</summary>
-    bool StanceSettled() => _stanceMode && !_snapActive && _layers.Count == 1 && _layers[0].Fade >= 1f && _layers[0].Target >= 1f;
+    bool StanceSettled()
+    {
+        if (!_stanceMode || _snapActive || _layers.Count != 1 || _layers[0].Fade < 1f || _layers[0].Target < 1f) return false;
+        if (_stopRestClip is not { } rest) return true;
+        var l = _layers[0];   // the one layer must be the idle the settle aims at (a run blend at rest is not)
+        bool Is(HavokBoundAnimation? a) => a is not null && string.Equals(a.Name, rest, StringComparison.OrdinalIgnoreCase);
+        if (l.Blend is not null) { foreach (var c in l.Blend) if (string.Equals(c.Clip, rest, StringComparison.OrdinalIgnoreCase)) return true; return false; }
+        return Is(l.Mid) || Is(l.Low) || Is(l.High);
+    }
+
+    string? _stopRestClip;
+    Vector3 _stopRootOffset;   // game space (the character's parent), see StopSettleBody
+
+    /// <summary>The root offset in world space (the character's parent turns game space into the scene's).</summary>
+    Vector3 StopRootOffsetWorld() => _stopRootOffset == Vector3.Zero ? Vector3.Zero : (GetParentOrNull<Node3D>()?.GlobalTransform.Basis ?? Basis.Identity) * _stopRootOffset;
 
     /// <summary>Moves, holds and ends the stop settle's boots after the pose is built (<see cref="ApplyFootPins"/>).</summary>
     void ApplyStopPins()
@@ -378,6 +413,7 @@ public partial class CharacterViewer
         var sk = _skeleton!;
         var legs = _legs!;
         var g = sk.GlobalTransform;
+        _stopPoseTransform = g;   // LateFootPins solves the held boots again when the view has moved the character since
         var toSkeleton = g.AffineInverse();
         var gRot = g.Basis.GetRotationQuaternion();
         var skeletonRotationInverse = gRot.Inverse();
@@ -418,7 +454,7 @@ public partial class CharacterViewer
                 float target = float.IsFinite(b.Land) ? b.Land : MathF.Max(b.Start + b.Plan, _settleClock + _stopExpect);
                 float left = target - (_settleClock - dt);
                 b.U = left <= dt ? 1f : b.U + (1f - b.U) * dt / left;
-                if (!_stopAtRest && !b.ToPose) b.U = MathF.Min(b.U, FootPinRules.StopHoverFraction);
+                if (!_stopAtRest && !b.ToPose && !b.ForceLand) b.U = MathF.Min(b.U, FootPinRules.StopHoverFraction);
                 b.U = Math.Clamp(b.U, 0f, 1f);
             }
             Vector3 wanted;
@@ -433,11 +469,11 @@ public partial class CharacterViewer
             {
                 if (b.State is StopBoot.Held or StopBoot.Landed)
                 {
-                    _stopReachEarly++; PinsSteppedEarly++; StopReachClamps++;
+                    if (!b.ReachCounted) { b.ReachCounted = true; _stopReachEarly++; PinsSteppedEarly++; StopReachClamps++; }
                     if (b.Waiting)
                     {
                         ref var other = ref _stop[1 - i];
-                        if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose) { other.U = 1f; other.Land = _settleClock; }
+                        if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose) { other.U = 1f; other.Land = _settleClock; other.ForceLand = true; }
                     }
                 }
                 var reach = wanted - hip;
@@ -450,7 +486,7 @@ public partial class CharacterViewer
             {
                 if (b.ToPose) { b.State = StopBoot.Off; continue; }
                 // Landed on its spot: pinned there in world space; the boot waiting for it starts its own move.
-                b.State = StopBoot.Landed; b.HoldWorld = g * b.RestSkel; b.HoldRotWorld = gRot * b.RestRot;
+                b.State = StopBoot.Landed; b.HoldWorld = g * b.RestSkel + StopRootOffsetWorld(); b.HoldRotWorld = gRot * b.RestRot;
                 ref var other = ref _stop[1 - i];
                 if (other.Waiting && other.State == StopBoot.Held)
                 {
@@ -462,12 +498,45 @@ public partial class CharacterViewer
         if (_stop[0].State == StopBoot.Off && _stop[1].State == StopBoot.Off) _stopActive = false;
     }
 
+    /// <summary>
+    /// After the character is placed for this frame (<see cref="FootPinLatePass"/>): the held and landed boots of a stop settle are solved again against the transform it is drawn with (the pose
+    /// ran against the last frame's). Nothing when no stop settle runs or the character has not moved since the pose.
+    /// </summary>
+    public void LateFootPins()
+    {
+        if (!_stopActive || _skeleton is null || _legs is null || _legs.Length != 2 || !_stanceMode) return;
+        var g = _skeleton.GlobalTransform;
+        if (g.IsEqualApprox(_stopPoseTransform)) return;
+        var toSkeleton = g.AffineInverse();
+        var skeletonRotationInverse = g.Basis.GetRotationQuaternion().Inverse();
+        for (int i = 0; i < 2; i++)
+        {
+            ref var b = ref _stop[i];
+            if (b.State is not (StopBoot.Held or StopBoot.Landed)) continue;
+            var wanted = toSkeleton * b.HoldWorld;
+            var hip = _skeleton.GetBoneGlobalPose(_legs[i].Thigh).Origin;
+            var knee = _skeleton.GetBoneGlobalPose(_legs[i].Calf).Origin;
+            var ankle = _skeleton.GetBoneGlobalPose(_legs[i].Foot).Origin;
+            float legLength = hip.DistanceTo(knee) + knee.DistanceTo(ankle);
+            if (FootPinRules.OutOfReach(hip.DistanceTo(wanted), legLength))
+            {
+                var reach = wanted - hip;
+                if (reach.LengthSquared() > 1e-8f) wanted = hip + reach.Normalized() * legLength * 0.999f;
+            }
+            SolveLeg(_legs[i], wanted);
+            var calfRotation = _skeleton.GetBoneGlobalPose(_legs[i].Calf).Basis.GetRotationQuaternion();
+            _skeleton.SetBonePoseRotation(_legs[i].Foot, (calfRotation.Inverse() * (skeletonRotationInverse * b.HoldRotWorld)).Normalized());
+        }
+    }
+
+    Transform3D _stopPoseTransform;
+
     /// <summary>Where a moving or nudged boot is this frame (skeleton space) and how the foot turns: from its start to its spot (or onto the pose for a release or residual), smoothstep, with the step's arc.</summary>
     Vector3 StopWanted(ref StopFootState b, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Vector3 poseAnkle, Quaternion poseRotation, out Quaternion rotation)
     {
         var start = toSkeleton * b.HoldWorld;
         var startRotation = skeletonRotationInverse * b.HoldRotWorld;
-        var end = b.ToPose ? poseAnkle : b.RestSkel;
+        var end = b.ToPose ? poseAnkle : b.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();
         var endRotation = b.ToPose ? poseRotation : b.RestRot;
         float u = Math.Clamp(b.U, 0f, 1f);
         float ease = u * u * (3f - 2f * u);

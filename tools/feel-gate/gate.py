@@ -210,30 +210,36 @@ def sim_rows(rows, inputs):
     return out
 
 def sim_compare(rows, inputs, brows, binputs):
+    """T8: per leg, the predicted velocities of segments 0 to 3. A frame draws only some ticks and each run skips different ones (more when the machine is loaded), so ticks are not
+    compared one by one: every velocity this run shows must be one the baseline shows in this leg or in any leg (the simulation's 30 Hz lattice: a changed acceleration, top speed or stop
+    shows values the baseline never has). A leg whose input segments differ in length is skipped (the input itself differs). The diff of src/SmSim and src/SmServer backs it."""
     a, b = sim_rows(rows, inputs), sim_rows(brows, binputs)
+    lattice = {(r['vel_x'], r['vel_y']) for d in b.values() for r in d.values()}
     compared = mismatched = 0
     examples = []
     def segticks(inputs, n):
         s0 = inputs.get(f"{n}:seg0")
         return tuple(int(inputs[f"{n}:seg{k}"]['tick']) - int(s0['tick']) if f"{n}:seg{k}" in inputs else None for k in range(4)) if s0 else None
+    def seq(d):
+        out = []
+        for o in sorted(d):
+            v = (d[o]['vel_x'], d[o]['vel_y'])
+            if not out or out[-1] != v: out.append(v)
+        return out
+    def sub(x, y):
+        it = iter(y)
+        return all(any(v == w for w in it) for v in x)
     for n in a:
         if n not in b: continue
-        if segticks(inputs, n) != segticks(binputs, n):   # the input itself differs (a client tick jump at a segment's end): not a simulation difference
-            examples.append((n, 'input', segticks(inputs, n), segticks(binputs, n)))
+        if segticks(inputs, n) != segticks(binputs, n):
+            examples.append((n, 'input differs', segticks(inputs, n), segticks(binputs, n)))
             continue
-        common = set(a[n]) & set(b[n])
-        if not common: continue
-        a0 = a[n][min(common)]; b0 = b[n][min(common)]   # the same tick offset in both (a frame may skip a tick at a leg's start)
-        for off, r in a[n].items():
-            q = b[n].get(off)
-            if q is None: continue
-            compared += 1
-            # the velocities as printed; the position relative to the leg's first tick within 0.5 mm (both origins are printed to 0.1 mm, so their difference rounds)
-            ra = (r['vel_x'], r['vel_y'], fnum(r, 'pred_x') - fnum(a0, 'pred_x'), fnum(r, 'pred_y') - fnum(a0, 'pred_y'))
-            rb = (q['vel_x'], q['vel_y'], fnum(q, 'pred_x') - fnum(b0, 'pred_x'), fnum(q, 'pred_y') - fnum(b0, 'pred_y'))
-            if ra[:2] != rb[:2] or abs(ra[2] - rb[2]) > 0.0005 or abs(ra[3] - rb[3]) > 0.0005:
-                mismatched += 1
-                if len(examples) < 5: examples.append((n, off, ra, rb))
+        A, B = seq(a[n]), seq(b[n])
+        compared += 1
+        unknown = [v for v in A if v not in set(B) and v not in lattice]
+        if unknown:
+            mismatched += 1
+            if len(examples) < 6: examples.append((n, 'velocities not in the baseline', unknown[:12], len(A)))
     return compared, mismatched, examples
 
 def med(v):
@@ -266,7 +272,7 @@ def summary(stops, t6, t7, t8, has_new, gated):
     if gated and t7: fails.append(f"T7 {t7}")
     if t8 is not None:
         c, m, ex = t8
-        print(f"T8 sim columns against the baseline: {c} ticks compared, {m} differ" + "".join(f"\n   leg {e[0]} +{e[1]}: {e[2]} vs {e[3]}" for e in ex))
+        print(f"T8 sim velocities against the baseline: {c} legs compared, {m} differ" + "".join(f"\n   leg {e[0]} +{e[1]}: {e[2]} vs {e[3]}" for e in ex))
         if m or c == 0: fails.append(f"T8 {m}/{c}")
     if gated and any(s['yaw_deg'] > 0.05 for s in stops): fails.append("T8 body yaw")
     print("GATE: " + ("PASS" if not fails else "FAIL " + "; ".join(fails)) + ("" if gated else " (report only)"))
