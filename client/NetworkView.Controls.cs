@@ -55,7 +55,7 @@ public partial class NetworkView
     readonly InputLatch _latch = new();
 
     /// <summary>The game buttons that need the mouse captured act only then (a click on a released mouse recaptures it); the latency probe counts as captured (headless).</summary>
-    bool MouseCaptured => Input.MouseMode == Input.MouseModeEnum.Captured || LatencyProbeOn;
+    bool MouseCaptured => Input.MouseMode == Input.MouseModeEnum.Captured || LatencyProbeOn || InputScriptOn;
 
     /// <summary>The latched actions: the action, the button it presses, whether it acts only with the mouse captured, and whether a press is a one-tick tap (the wheel's, and the slot and switch keys act on the press edge).</summary>
     static readonly (GameAction Action, InputButtons Button, bool NeedsCapture)[] LatchedActions = ControlActions.All
