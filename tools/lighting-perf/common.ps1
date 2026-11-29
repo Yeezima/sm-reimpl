@@ -42,7 +42,18 @@ function Wait-GodotSlots([int]$Need) {
 function Test-HigherQueued {
     $file = $env:SM_SLOT_QUEUE
     if (-not $file -or -not (Test-Path -LiteralPath $file)) { return $false }
-    [bool](Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*([1-4])\s' })
+    # Lead ruling 2026-11-30 (22:55 UTC): a queued line that has stood for more than 10 minutes while the windowed slot is free is "not ready" and
+    # does not hold back a non-deciding run (one run, then the queue is read again). Each line passed this way is logged.
+    $slotFree = -not (Test-LockLive $script:SlotLock)
+    $ready = @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*([1-4])\s' } | Where-Object {
+        $stale = $false
+        if ($slotFree -and $_ -match '(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)') {
+            try { $stale = ((Get-Date).ToUniversalTime() - [datetime]::ParseExact($Matches[1], 's', [Globalization.CultureInfo]::InvariantCulture)).TotalMinutes -gt 10 } catch { }
+        }
+        if ($stale -and $script:PassedLine -ne $_) { $script:PassedLine = $_; Write-Run "slot queue: passing a line that has stood over 10 min with the slot free (lead ruling): $_" }
+        -not $stale
+    })
+    [bool]$ready
 }
 # This batch's own line in the slot queue ("5 lighting waiting <utc>"). A removal rewrites the file only when the read succeeded and the line is
 # really in it, so a failed read can never wipe another worker's line.
