@@ -51,6 +51,9 @@ public sealed record ClientOptions
     /// <summary>feel/flight-camera (ours): a tick's step in the drawn own position is taken up by a critically damped spring that carries its state across ticks
     /// (<see cref="GameClient.DrawBlendRate"/>); false: the linear blend over <see cref="GameClient.DrawBlendTicks"/> re-seeded every tick (Godot <c>--old-draw-blend</c>).</summary>
     public bool SmoothDrawBlend { get; init; } = true;
+    /// <summary>feel/flight-camera (ours): with the spring blend, at a stop (the new draw pair moves less than half as fast as the old: a landing, a wall) the tick's step is
+    /// taken from the way the drawn marine went, so it does not overshoot and spring back; false: the step from the old pair's line carried on (Godot <c>--old-landing-step</c>).</summary>
+    public bool StopStep { get; init; } = true;
     /// <summary>feel/flight-camera (ours): a reconciliation correction is faded up to <see cref="ViewSmoothing.CorrectionFadeLimit"/> (speed and replay length); false: the fixed
     /// <see cref="ViewSmoothing.TeleportDistance"/> (Godot <c>--old-correction-fade</c>).</summary>
     public bool SpeedAwareFade { get; init; } = true;
