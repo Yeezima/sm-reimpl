@@ -216,14 +216,15 @@ public partial class CharacterViewer
     /// The ankle position and the foot's turn of each leg in the pose <paramref name="pose"/> (skeleton space): forward kinematics of each clip at time 0 over the leg's chain (as
     /// <see cref="IkAdd"/>), the positions weighted, the turn of the heaviest clip. False when a clip with weight is not in the rig or no clip has weight.
     /// </summary>
-    bool RestFootprint((string Clip, float Weight)[] pose, Vector3[] position, Quaternion[] rotation)
+    bool RestFootprint((string Clip, float Weight)[] pose, Vector3[] position, Quaternion[] rotation, float[]? times = null)
     {
         if (_assets is null || _legs is null || _legs.Length != 2) return false;
         var sk = _assets.Model.Rig.Skeleton;
         position[0] = position[1] = Vector3.Zero;
         float total = 0f, best = -1f;
-        foreach (var (name, weight) in pose)
+        for (int e = 0; e < pose.Length; e++)
         {
+            var (name, weight) = pose[e];
             if (!(weight > 1e-4f)) continue;
             if (_assets.Animation(name) is not { } clip) return false;
             if (!TrackOfBone.TryGetValue(clip, out var trackOf))
@@ -235,7 +236,7 @@ public partial class CharacterViewer
             }
             int tracks = clip.Animation.TrackCount;
             if (_restSample.Length < tracks) _restSample = new HavokTransform[tracks];
-            clip.Animation.SampleInto(0f, _restSample);
+            clip.Animation.SampleInto(times is not null && e < times.Length ? Math.Clamp(times[e], 0f, clip.Animation.Duration) : 0f, _restSample);
             for (int l = 0; l < 2; l++)
             {
                 System.Numerics.Matrix4x4 model = System.Numerics.Matrix4x4.Identity;
@@ -401,6 +402,47 @@ public partial class CharacterViewer
         return Is(l.Mid) || Is(l.Low) || Is(l.High);
     }
 
+    /// <summary>
+    /// The rest footprint from the idle layer as it plays (once the stances have it): its clips at their own times and weights, so the spots follow where the idle really puts the ankles
+    /// (the time-0 estimate of <see cref="BeginStopSettle"/> was a few millimetres off by the time the cross-fade ended). False while no layer is the rest idle.
+    /// </summary>
+    bool LiveRestFootprint(Vector3[] position, Quaternion[] rotation)
+    {
+        if (_stopRestClip is not { } rest) return false;
+        foreach (var l in _layers)
+        {
+            if (l.Target < 1f) continue;
+            if (l.Blend is not null)
+            {
+                bool match = false;
+                foreach (var c in l.Blend) if (string.Equals(c.Clip, rest, StringComparison.OrdinalIgnoreCase)) { match = true; break; }
+                if (!match) continue;
+                int n = 0;
+                for (int i = 0; i < l.BlendAnims.Length; i++) if (l.BlendAnims[i] is not null && l.BlendWeights[i] > 1e-3f) n++;
+                var pose = new (string, float)[n]; var times = new float[n];
+                n = 0;
+                for (int i = 0; i < l.BlendAnims.Length; i++)
+                    if (l.BlendAnims[i] is { } a && l.BlendWeights[i] > 1e-3f) { pose[n] = (a.Name, l.BlendWeights[i]); times[n] = BlendTime(l, i); n++; }
+                return RestFootprint(pose, position, rotation, times);
+            }
+            bool Is(HavokBoundAnimation? a) => a is not null && string.Equals(a.Name, rest, StringComparison.OrdinalIgnoreCase);
+            if (!(Is(l.Mid) || Is(l.Low) || Is(l.High))) continue;
+            var list = new System.Collections.Generic.List<(string, float)> { (l.Mid!.Name, l.WMid) };
+            if (l.Low is not null && l.WLow > 0f) list.Add((l.Low.Name, l.WLow));
+            if (l.High is not null && l.WHigh > 0f) list.Add((l.High.Name, l.WHigh));
+            var arr = list.ToArray();
+            var t = new float[arr.Length];
+            Array.Fill(t, l.Time);
+            return RestFootprint(arr, position, rotation, t);
+        }
+        return false;
+    }
+
+    readonly Vector3[] _livePos = new Vector3[2];
+    readonly Quaternion[] _liveRot = new Quaternion[2];
+    /// <summary>A landed boot follows the live rest footprint at most this far a frame (m; ours): well under a visible slide, so the drop at the end has nothing left to correct.</summary>
+    public const float StopConvergePerFrame = 0.0005f;
+
     string? _stopRestClip;
     Vector3 _stopRootOffset;   // game space (the character's parent), see StopSettleBody
 
@@ -419,6 +461,22 @@ public partial class CharacterViewer
         var skeletonRotationInverse = gRot.Inverse();
         float dt = _stopDt;
         _stopDt = 0f;
+        // Once the stances play the rest idle: its live footprint replaces the estimate; boots under way aim at it, landed ones creep onto it (at most StopConvergePerFrame a frame).
+        if (!_stopReleased && LiveRestFootprint(_livePos, _liveRot))
+        {
+            var offset = StopRootOffsetWorld();
+            for (int i = 0; i < 2; i++)
+            {
+                ref var b = ref _stop[i];
+                b.RestSkel = _livePos[i]; b.RestRot = _liveRot[i];
+                if (b.State != StopBoot.Landed || !_stopAtRest) continue;
+                var target = g * _livePos[i] + offset;
+                var gap = target - b.HoldWorld;
+                float len = gap.Length();
+                b.HoldWorld = len <= StopConvergePerFrame ? target : b.HoldWorld + gap / len * StopConvergePerFrame;
+                b.HoldRotWorld = b.HoldRotWorld.Slerp(gRot * _liveRot[i], 0.2f);
+            }
+        }
         // The end: both boots landed, the body at rest and the cross-fade into the standing stance over (or the backstop): drop the pins, nudging any residual over 2 mm onto the pose.
         bool backstop = _stopAtRest && _settleClock > _stopRestClock + _stopBlend + StopBackstopSeconds;
         bool landed = _stop[0].State is StopBoot.Landed && _stop[1].State is StopBoot.Landed;
