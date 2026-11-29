@@ -831,6 +831,21 @@ public partial class CharacterViewer : Node3D
     public void ForcePose() => ApplyPose();
 
     /// <summary>
+    /// First shot (player feel item 1; the networked view's <c>FirstShotFade</c>): ends every running stance fade at once (the stance last selected at full weight, the others and the fade-in
+    /// snapshot gone) and applies the pose now, so a muzzle read later in this same frame comes from the selected stance. A stance fade is never shorter than
+    /// <see cref="SmoothMinStanceFadeSeconds"/> otherwise, and the pose is applied in <c>_Process</c> after the caller's update.
+    /// </summary>
+    public void SnapStances()
+    {
+        if (!_stanceMode || _skeleton is null) return;
+        foreach (var l in _layers) l.Fade = l.Target;
+        _layers.RemoveAll(l => l.Fade <= 0f && l.Target <= 0f);
+        _snapActive = false;
+        _entryActive = false;
+        ApplyPose();
+    }
+
+    /// <summary>
     /// Added content's procedural pose, laid over the stances or clip and every pose layer, before the feet are pinned (Musou Mode: the Librarian's cast pose,
     /// <c>Extras/Musou/Librarian/CharacterViewer.LibrarianCast.cs</c>). Unimplemented in a build without added content; the implementation returns at once for a viewer
     /// that carries no such pose (every character outside Musou Mode).

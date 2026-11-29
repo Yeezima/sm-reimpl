@@ -296,6 +296,16 @@ public partial class NetworkView
     /// <summary>The ready posture: true when it was placed (false: the caller shows the normal pose).</summary>
     bool HipStancePlace(CharacterViewer character, PlayerState s, HipTrack t)
     {
+        // First shot (Extended + Warfront): entering the ready posture on the frame this track fired or began a charge, the posture is posed at once (no fade before the shot on screen), so the
+        // muzzle, flash and tracer read later in this frame come from the raised pose (QA 2026-11-30: 55 to 73 degrees off from the lowered hand before this).
+        bool firstSnap = FirstShotFade.Override(_config is { InstantFirstShot: true }, OldFirstShotBlendArg, t.Kind != PoseKind.Hip || character.StanceKey is null, t.ShotAt == _connectedFor) is not null;
+        bool placed = HipStancePlaceCore(character, s, t);
+        if (placed && firstSnap) character.SnapStances();
+        return placed;
+    }
+
+    bool HipStancePlaceCore(CharacterViewer character, PlayerState s, HipTrack t)
+    {
         if (_hipAnims is null || HipFamilyOf(s) is not { } family || _hipAnims.For(family) is not { } set) { if (_hipAnims is not null) _hipNoSet++; return false; }
         float speed = MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Y * s.Velocity.Y);
         t.Moving = t.Moving ? speed > AimStandBelow : speed > AimWalkAbove;
