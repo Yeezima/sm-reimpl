@@ -52,7 +52,7 @@ public partial class NetworkView
     /// a later hit holds or replaces the victim's live streak, <see cref="GoreStreakRules.JoinOf"/>, never stacks a second); <paramref name="unitCap"/> the largest metres per table unit.
     /// </summary>
     void SpawnStreak(Vector3 origin, Vector3 axis, Vector3 normal, float bodyHeight, float scale, float preAge, float bend, bool lethal, bool heavy, int seed, GoreStreakRules.Source source = GoreStreakRules.Source.Gunfire,
-        int victim = 0, bool own = false, float unitCap = GoreStreakRules.MaxUnitMetres)
+        int victim = 0, bool own = false, float unitCap = GoreStreakRules.MaxUnitMetres, bool diagOwn = false)
     {
         if (axis.LengthSquared() < 1e-8f) return;
         var ax = Num.Vector3.Normalize(GsN(axis));
@@ -70,7 +70,7 @@ public partial class NetworkView
         var streak = new GoreStreakRules.Streak(GsN(origin), ax, n, bodyHeight, scale, seed, preAge, Math.Clamp(bend, -0.4f, 0.4f), lethal, heavy,
             GoreStreakRules.WidthShareOf(source, facing, heavy && !lethal), GoreStreakRules.EntryShareOf(source), unitCap, GoreStreakRules.FanShareOf(source));
         _lastStreakOrigin = origin; _lastStreakAxis = GsG(ax); _lastStreakUnit = streak.Unit; _lastStreakFacing = facing;   // for the capture aid's capture.json
-        GoreStreaks().Spawn(streak, victim, own);
+        GoreStreaks().Spawn(streak, victim, own, diagOwn || own);
     }
 
     /// <summary>The plane normal for a streak along <paramref name="axis"/> (Godot world; <see cref="GoreStreakRules.Plane"/> with Y up).</summary>

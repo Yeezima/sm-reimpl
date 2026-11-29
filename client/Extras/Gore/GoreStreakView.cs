@@ -209,6 +209,11 @@ void fragment() {
     ShaderMaterial _mat = null!;
     readonly double[] _starts = new double[GoreStreakRules.PoolSize];
     readonly bool[] _own = new bool[GoreStreakRules.PoolSize];
+    readonly bool[] _diagOwn = new bool[GoreStreakRules.PoolSize];   // DIAG (diag/gore-cues-1129): the local player's streaks, Classic included (counting only)
+    /// <summary>DIAG: the last <see cref="Spawn"/>'s join; own-tagged live streaks evicted from the full pool and their summed age (s).</summary>
+    public GoreStreakRules.Join LastJoin;
+    public long DiagOwnEvicted;
+    public double DiagOwnEvictedAge;
     readonly int[] _slotVictim = new int[GoreStreakRules.PoolSize];
     readonly double[] _lastHit = new double[GoreStreakRules.PoolSize];
     readonly bool[] _lethal = new bool[GoreStreakRules.PoolSize];
@@ -351,7 +356,7 @@ void fragment() {
     {
         int slot = GoreStreakRules.PoolSlot(_spawned++);
         if (slot == _prewarmSlot) { _prewarmSlot = -1; _prewarmUntil = double.NegativeInfinity; }
-        else if (GoreStreakRules.Live(_starts[slot], _clock)) { Evicted++; _live--; if (_own[slot]) _liveOwn--; }
+        else if (GoreStreakRules.Live(_starts[slot], _clock)) { Evicted++; _live--; if (_own[slot]) _liveOwn--; if (_diagOwn[slot]) { DiagOwnEvicted++; DiagOwnEvictedAge += _clock - _starts[slot]; } }
         if (slot + 1 > _high) { _high = slot + 1; _mm.VisibleInstanceCount = _high * NB; }
         return slot;
     }
@@ -372,14 +377,17 @@ void fragment() {
     /// than <see cref="GoreStreakRules.HoldUntilAge"/>, merges into it (held back to <see cref="GoreStreakRules.HoldAge"/>; a kill's streak is never replaced by a hit that did not
     /// kill); a killing or heavier hit on a running non-killing streak, or any hit on a faded one, takes its slot and starts over; with none showing a new streak. Returns its slot.
     /// </summary>
-    public int Spawn(in GoreStreakRules.Streak s, int victim = 0, bool own = false)
+    public int Spawn(in GoreStreakRules.Streak s, int victim = 0, bool own = false, bool diagOwn = false)
     {
         if (_mm is null) return -1;
+        LastJoin = GoreStreakRules.Join.New;
         _watch.Restart();
         int slot;
         if (victim != 0 && _victimSlot.TryGetValue(victim, out int vs) && _slotVictim[vs] == victim && vs != _prewarmSlot)
         {
-            switch (GoreStreakRules.JoinOf(_starts[vs], _lastHit[vs], _lethal[vs], _clock, s.Lethal, _scale[vs], s.Scale))
+            var join = GoreStreakRules.JoinOf(_starts[vs], _lastHit[vs], _lethal[vs], _clock, s.Lethal, _scale[vs], s.Scale);
+            LastJoin = join;
+            switch (join)
             {
                 case GoreStreakRules.Join.Ignore:   // a hit on a corpse after the kill's hold: the kill's streak fades out
                     _cpuMs += _watch.Elapsed.TotalMilliseconds;
@@ -419,6 +427,7 @@ void fragment() {
         _lethal[slot] = s.Lethal;
         _scale[slot] = s.Scale;
         _own[slot] = own;
+        _diagOwn[slot] = diagOwn;
         _slotVictim[slot] = victim;
         if (victim != 0)
         {

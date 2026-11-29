@@ -137,7 +137,9 @@ public partial class NetworkView
                     if (!present) break;
                     if (e.Player == ownId) { _hudView?.ShowHitMarker(false, e.Value == 2); _musouHitMarkers++; }
                     if (MusouWeirdboyShieldHit(e, shown)) break;   // the Weirdboy's shield took it: its pulse, no blood (NetworkView.MusouWeirdboy.cs)
+                    GoreCueBeforeWarfrontHit(e.Player == ownId);   // DIAG diag/gore-cues-1129 (counting only)
                     MusouHitFx(e, shown, camera, own: e.Player == ownId, me);
+                    GoreCueAfterWarfrontHit(e.Player == ownId, e.Value);   // DIAG
                     MusouRecoil(e, shown, me);   // combat feel: the rank and file pushed back from the blow (NetworkView.MusouContact.cs)
                     MusouOrkFlinchHit(e, shown, me);   // Ork hit reactions (owner 2026-11-13): the Ork flinches away from the hit (NetworkView.MusouOrkFlinch.cs)
                     break;
@@ -246,7 +248,8 @@ public partial class NetworkView
         if (i >= 0 && at.Z < shown[i].Position.Z + 0.5f) at = new Num.Vector3(at.X, at.Y, shown[i].Position.Z + 1.1f);
         else if (i < 0 && own) at = new Num.Vector3(at.X, at.Y, at.Z + 1.1f);
         bool? material = _musouTypeOf.TryGetValue(e.Enemy, out var hitType) ? MusouFleshRule.Material(hitType) : null;   // owner 2026-11-04: an unarmoured Ork's hit is always the flesh case
-        bool predicted = own && MusouContactShown(e);   // combat feel (2026-11-09): this contact was shown at the prediction (NetworkView.MusouContact.cs): no second slash, flash, shake, impact or sound
+        bool predicted = own && MusouContactShown(e);
+        _cuePredicted = predicted;   // DIAG   // combat feel (2026-11-09): this contact was shown at the prediction (NetworkView.MusouContact.cs): no second slash, flash, shake, impact or sound
         if (e.Value == 3 && !predicted) MusouMeleeSlash(e, at, camera, own, me);   // the red / blue slash and the small own-hit shake (NetworkView.MusouSlash.cs)
         if (e.Value == 3 && !predicted) { MusouPowerFlash(e, at, camera, me); MusouMeleeHitSound(e, at, camera, me, material); }   // fx/power-flash: a power weapon's cleave (the swing's budget caps the bursts)
         // The own weapon's hit sound on the enemy (hit-scan weapons; the killing blow included): the flesh case for an unarmoured Ork, the usual armour rule otherwise (owner 2026-11-04).
@@ -261,13 +264,13 @@ public partial class NetworkView
             MusouBolterFirstHit(gun.Name, emitter.Position);   // musou/audio-pass: a bolter rifle's wet smack, then the explosion, on the first Ork the shot hits (once a shot, as the hit sound)
         }
         StreakWarfrontHit(e, at, own, me, shown, camera);   // gore-streak: Warfront's blood streak on every health hit (Extras/Gore/NetworkView.WarfrontStreak.cs; nothing in Musou Mode alone)
-        if (predicted && e.Value is 1 or 2) return;   // the shot's impact was drawn at the shot (a kill's gore is the death's, elsewhere)
+        if (predicted && e.Value is 1 or 2) { _cueBlood = CueBlood.Predicted; return; }   // DIAG: _cueBlood; the shot's impact was drawn at the shot (a kill's gore is the death's, elsewhere)
         var source = MusouGoreSourceOf(e.Player);
         _musouGoreHits[(int)source]++;
         float reach = MusouOldGoreBudget ? FxRange : MusouGorePriority.HitMetres(source);   // musou-net-budget: the own hits reach 60 m, the allies' 40 (30 for all before)
-        if (Num.Vector3.DistanceSquared(at, camera) > reach * reach) { _musouGoreHitsFar[(int)source]++; return; }
-        if (StreakWarfrontTokenKept(e, source)) return;   // gore-cues (owner 2026-11-30): an own or allied hit that plays no Ork blood takes no token (Extras/Gore/NetworkView.WarfrontCuePriority.cs; Warfront only)
-        if (!_musouGore.TakeHit(source)) return;   // musou-net-budget: the own hits first, then the allies', then the rest (one shared bucket of 16 a second before)
+        if (Num.Vector3.DistanceSquared(at, camera) > reach * reach) { _musouGoreHitsFar[(int)source]++; _cueBlood = CueBlood.Far; return; }
+        if (StreakWarfrontTokenKept(e, source)) { _cueBlood = CueBlood.NoToken; return; }   // DIAG: _cueBlood   // gore-cues (owner 2026-11-30): an own or allied hit that plays no Ork blood takes no token (Extras/Gore/NetworkView.WarfrontCuePriority.cs; Warfront only)
+        if (!_musouGore.TakeHit(source)) { _cueBlood = CueBlood.Budget; return; }   // DIAG: _cueBlood   // musou-net-budget: the own hits first, then the allies', then the rest (one shared bucket of 16 a second before)
         _musouHitFx++;
         var end = ToGodot(at);
         var from = _camera?.GlobalPosition ?? end + Vector3.Up;
@@ -275,11 +278,13 @@ public partial class NetworkView
         if (GoreOff) BloodSplashAt(end, dir, 0.0);   // the gore draws the blood (dark, from the same hit); the faithful red glow only when the gore is off
         if (OrkBloodOn)   // gore-original: every shooter's hit plays its weapon's own impact for the Ork's flesh (NetworkView.OrkBlood.cs)
         {
+            if (e.Value is 1 or 2 && e.Player != 0) _cueBlood = CueBlood.Played;   // DIAG
             if (e.Value is 1 or 2 && e.Player != 0) OrkBloodHit(own ? me : MusouPlayerState(e.Player), e.Value == 2, _musouTypeOf.TryGetValue(e.Enemy, out var shotType) && !GoreOrk(shotType), end, dir, at, MusouGoreFxPriority(source));
             return;
         }
         if (!own || e.Value == 3 || _fx is null || _catalogue is null || Loadouts.InHand(_config!, me) is not { } weapon) return;
         var plays = _catalogue.Impact(weapon.Name, e.Value == 2 ? ShotHit.Head : ShotHit.Body, 0, armourUp: false);
+        if (plays.Count > 0) _cueBlood = CueBlood.Played;   // DIAG
         for (int k = 0; k < plays.Count; k++)
             if (plays[k] is var p) _fx.Play(p.Name, end - dir * 0.05f, AxesFromY(-dir), p.Scale <= 0f ? 1f : p.Scale, null, null, p.Lifetime, 0.0, false, 0);
     }

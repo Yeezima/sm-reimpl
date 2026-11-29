@@ -922,6 +922,13 @@ public partial class SoundSystem : Node
     /// The nodes' instance limits for a starting voice (<see cref="InstanceLimiter"/>): kills the oldest instances (fading them out over <see cref="KillFade"/>)
     /// or, with kill-newest, drops the new voice (returns false).
     /// </summary>
+    /// <summary>DIAG (diag/gore-cues-1129): the instance limits' kills and drops by the new voice's emitter label (counting only).</summary>
+    public static readonly Dictionary<string, (long Kills, long Drops)> DiagLimits = new();
+    static void DiagLimit(string? label, bool kill)
+    {
+        lock (DiagLimits) { var k = label ?? "?"; var v = DiagLimits.GetValueOrDefault(k); DiagLimits[k] = kill ? (v.Kills + 1, v.Drops) : (v.Kills, v.Drops + 1); }
+    }
+
     bool ApplyInstanceLimits(Active a)
     {
         if (a.Voice.Chain.All(n => n.Limit is null) || Shielded(a)) return true;   // musou/audio-pass: protected voices take no part in the instance limits
@@ -933,6 +940,7 @@ public partial class SoundSystem : Node
             {
                 victim.FadeUntil = _now + KillFade;
                 LimitKills++;
+                DiagLimit(a.Emitter.Label, kill: true);   // DIAG diag/gore-cues-1129
                 NoteLimitNode(a, decision.Reason, drop: false);
                 LimitLog?.Invoke($"LIMIT t {_now:F3} {a.Emitter.Label}: {decision.Reason}: wem {victim.Voice.WemId} (post {victim.PostId}, {_now - victim.Started:F2}s old) fades out; new wem {a.Voice.WemId} (post {a.PostId})");
                 MixLog?.Invoke($"LIMIT t {_now:F3} kill {victim.Event} '{victim.Emitter.Label}' {_now - victim.Started:F2}s old for {a.Event}");
@@ -943,6 +951,7 @@ public partial class SoundSystem : Node
         if (decision.DropNew)
         {
             LimitDrops++;
+            DiagLimit(a.Emitter.Label, kill: false);   // DIAG diag/gore-cues-1129
             NoteLimitNode(a, decision.Reason, drop: true);
             LimitLog?.Invoke($"LIMIT t {_now:F3} {a.Emitter.Label}: {decision.Reason}: wem {a.Voice.WemId} (post {a.PostId})");
             MixLog?.Invoke($"LIMIT t {_now:F3} drop {a.Event} '{a.Emitter.Label}'");

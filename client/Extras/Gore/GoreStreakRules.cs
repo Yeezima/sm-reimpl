@@ -1085,14 +1085,16 @@ public static class GoreStreakRules
         public double DelaySum;
         /// <summary>Every entry that left without its streak.</summary>
         public long Lost => Expired + Superseded + Gone + CapDropped + Overflow;
+        /// <summary>QA overlay (qa/gore-cues-1130, counting only): told the enemy and the reason whenever an entry leaves.</summary>
+        public Action<ushort, string>? Ended;
 
         /// <summary>A refused own melee ask starts waiting. A newer hit on the same enemy replaces the older entry (Superseded); past the capacity the oldest goes (Overflow).</summary>
         public void Add(ushort enemy, double hitAt, int windows, T item)
         {
             if (windows <= 0) return;
             for (int i = 0; i < _entries.Count; i++)
-                if (_entries[i].Enemy == enemy) { _entries.RemoveAt(i); Superseded++; break; }
-            if (_entries.Count >= _capacity) { _entries.RemoveAt(0); Overflow++; }
+                if (_entries[i].Enemy == enemy) { _entries.RemoveAt(i); Superseded++; Ended?.Invoke(enemy, "Superseded"); break; }
+            if (_entries.Count >= _capacity) { var gone = _entries[0].Enemy; _entries.RemoveAt(0); Overflow++; Ended?.Invoke(gone, "Overflow"); }
             _entries.Add(new Entry(enemy, hitAt, windows, item));
             Deferred++;
         }
@@ -1106,14 +1108,14 @@ public static class GoreStreakRules
             for (int i = _entries.Count - 1; i >= 0; i--)
             {
                 var e = _entries[i];
-                if (lastStreakAt(e.Enemy) > e.HitAt) { _entries.RemoveAt(i); Superseded++; }
-                else if (!shown(e.Enemy)) { _entries.RemoveAt(i); Gone++; }
-                else if (now - e.HitAt > maxAge) { _entries.RemoveAt(i); Expired++; }
+                if (lastStreakAt(e.Enemy) > e.HitAt) { _entries.RemoveAt(i); Superseded++; Ended?.Invoke(e.Enemy, "Superseded"); }
+                else if (!shown(e.Enemy)) { _entries.RemoveAt(i); Gone++; Ended?.Invoke(e.Enemy, "Gone"); }
+                else if (now - e.HitAt > maxAge) { _entries.RemoveAt(i); Expired++; Ended?.Invoke(e.Enemy, "Expired"); }
             }
         }
 
         /// <summary>A fresh hit on the entry's enemy took that enemy's one ask this frame: the entry goes (Superseded).</summary>
-        public void Supersede(int i) { _entries.RemoveAt(i); Superseded++; }
+        public void Supersede(int i) { var gone = _entries[i].Enemy; _entries.RemoveAt(i); Superseded++; Ended?.Invoke(gone, "Superseded"); }
 
         /// <summary>
         /// After a frame's admission, for entry <paramref name="i"/> offered with result <paramref name="why"/>: admitted, it goes (Shown, its wait added to <see cref="DelaySum"/>); refused by
@@ -1125,13 +1127,13 @@ public static class GoreStreakRules
             var e = _entries[i];
             switch (why)
             {
-                case Refusal.None: _entries.RemoveAt(i); Shown++; DelaySum += now - e.HitAt; return false;
+                case Refusal.None: _entries.RemoveAt(i); Shown++; DelaySum += now - e.HitAt; Ended?.Invoke(e.Enemy, "Shown"); return false;
                 case Refusal.OwnWindow:
                     if (!windowRestarted) return true;
-                    if (e.WindowsLeft <= 1) { _entries.RemoveAt(i); Expired++; return false; }
+                    if (e.WindowsLeft <= 1) { _entries.RemoveAt(i); Expired++; Ended?.Invoke(e.Enemy, "Expired"); return false; }
                     _entries[i] = e with { WindowsLeft = e.WindowsLeft - 1 };
                     return true;
-                default: _entries.RemoveAt(i); CapDropped++; return false;
+                default: _entries.RemoveAt(i); CapDropped++; Ended?.Invoke(e.Enemy, "CapDropped"); return false;
             }
         }
     }

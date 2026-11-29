@@ -67,19 +67,19 @@ public partial class NetworkView
     /// <summary>A Musou enemy hit event (MusouFx.MusouHitFx), <paramref name="at"/> the hit point raised to the chest (game space): checked here, admitted at the view's frame (<see cref="StreakWarfrontFlush"/>).</summary>
     void StreakWarfrontHit(in MusouEvent e, Num.Vector3 at, bool own, PlayerState me, IReadOnlyList<MusouShown> shown, Num.Vector3 camera)
     {
-        if (!MatchExtras.HasFlag(ContentExtras.Warfront) || !StreakDraws || _config is null || _client is null) return;
+        if (!MatchExtras.HasFlag(ContentExtras.Warfront) || !StreakDraws || _config is null || _client is null) { if (own) _cueStreak = CueStreak.Off; return; }
         var view = GoreStreaks();
         float dist = Num.Vector3.Distance(at, camera);
-        if (dist > WarfrontMetres) { view.NoteDropped(); return; }
+        if (dist > WarfrontMetres) { view.NoteDropped(); if (own) _cueStreak = CueStreak.Far; return; }
         bool lethal = StreakDeadThisBatch().Contains(e.Enemy);
         // one streak per enemy every 0.15 s; a killing hit always (finding M1: it replaces that enemy's streak, bigger)
-        if (!lethal && _wfEnemyLast.TryGetValue(e.Enemy, out double last) && !EnemyReady(last, _connectedFor)) { view.NoteDropped(); return; }
+        if (!lethal && _wfEnemyLast.TryGetValue(e.Enemy, out double last) && !EnemyReady(last, _connectedFor)) { view.NoteDropped(); if (own) _cueStreak = CueStreak.EnemyRate; return; }
         var type = _musouTypeOf.TryGetValue(e.Enemy, out var t) ? t : MusouEnemyType.Boy;
         float h = GoreChestHeight(type) / 0.6f;
         if (_camera is { } cam && GodotObject.IsInstanceValid(cam))
         {
             float px = ProjectedPixels(h, dist, cam.Fov, GetViewport()?.GetVisibleRect().Size.Y ?? 1080f);
-            if (px < MinBodyPixels) { view.NoteDropped(); return; }
+            if (px < MinBodyPixels) { view.NoteDropped(); if (own) _cueStreak = CueStreak.Pixels; return; }
         }
         PlayerState? attacker = e.Player == 0 ? null : own ? me : MusouPlayerState(e.Player);
         var chest = ToGodot(at);
@@ -104,12 +104,12 @@ public partial class NetworkView
             int b = StreakNearestWarfrontBlast(chest, wargear);
             if (b >= 0)
             {
-                if (Excluded(_wfBlasts[b].Wargear)) return;
+                if (Excluded(_wfBlasts[b].Wargear)) { if (own) _cueStreak = CueStreak.Excluded; return; }
                 src = Source.Explosion; weight = Weight.Heavy; axis = Vector3.Zero; blast = _wfBlasts[b].At;
             }
             else
             {
-                if (wargear is null || Excluded(wargear, delivery)) { view.NoteDropped(); return; }
+                if (wargear is null || Excluded(wargear, delivery)) { view.NoteDropped(); if (own) _cueStreak = wargear is null ? CueStreak.NoWargear : CueStreak.Excluded; return; }
                 src = Source.Gunfire; weight = WeightOf(src, wargear);
                 axis = attacker is { } a2 ? chest - ToGodot(a2.Position + new Num.Vector3(0f, 0f, 1.5f)) : Vector3.Zero;
             }
@@ -127,7 +127,8 @@ public partial class NetworkView
         int shownAt = own && src == Source.Sweep ? MusouFind(shown, e.Enemy) : -1;   // gore-cues: where the stagger's late streak re-anchors from
         _wfPending.Add(new WfPending(e.Enemy, own, lethal, dist, chest, axis, normal, h, GoreStreakRules.Scale(weight, lethal), weight == Weight.Heavy, seed, src,
             ownDist, shownAt >= 0 ? shown[shownAt].Position : default, shownAt >= 0, _connectedFor));
-        if (_wfPending.Count > 512) { view.NoteDropped(_wfPending.Count - 512); _wfPending.RemoveRange(0, _wfPending.Count - 512); }
+        if (_wfPending.Count > 512) { int cut = _wfPending.Count - 512; view.NoteDropped(cut); _wfPending.RemoveRange(0, cut); if (GoreCueDiagOn) _cueOpen.RemoveRange(0, Math.Min(cut, _cueOpen.Count)); }
+        if (own && GoreCueDiagOn) { _cueStreak = CueStreak.Pending; _cuePendingIdx = _wfPending.Count - 1; }   // DIAG
     }
 
     /// <summary>Warfront's per-frame streak work (from the added content's frame): the prewarm once (finding L5: before the first hit, as Classic does).</summary>
@@ -188,6 +189,7 @@ public partial class NetworkView
             var chest = late ? StreakWarfrontReanchor(p) : p.Chest;
             SpawnStreak(chest, p.Axis, p.Normal, p.H, p.Scale, 0f, 0f, p.Lethal, p.Heavy, p.Seed, p.Src, victim: p.Enemy + 1, own: p.Own, unitCap: WarfrontUnitMetres);
             _wfEnemyLast[p.Enemy] = now;
+            if (p.Own && GoreCueDiagOn) { var j = view.LastJoin; if (late) GoreCueStaggerShown(p.Enemy, j.ToString(), j != Join.Ignore); else GoreCueAdmission(i, j.ToString(), j != Join.Ignore); }   // DIAG
         }
         if (_wfOwnPlainInWindow > _wfCounters.OwnWindowPeak) _wfCounters.OwnWindowPeak = _wfOwnPlainInWindow;
         // the waiting ones offered this frame, from the last down (removals keep the lower indices)
@@ -199,9 +201,17 @@ public partial class NetworkView
             if (_wfIsAsk[i] && _wfWhy[i] == Refusal.None) continue;
             var p = _wfPending[i];
             if (windows > 0 && _wfIsAsk[i] && _wfWhy[i] == Refusal.OwnWindow && p.Own && !p.Lethal && p.Src == Source.Sweep && p.WasShown)
+            {
                 _wfStagger.Add(p.Enemy, p.HitAt, windows, p);
-            else dropped++;
+                if (p.Own && GoreCueDiagOn) GoreCueStaggerWait(i, p.Enemy);   // DIAG: left open until the queue settles it
+            }
+            else
+            {
+                dropped++;
+                if (p.Own && GoreCueDiagOn) GoreCueAdmission(i, _wfIsAsk[i] ? $"refused-{_wfWhy[i]}" : "frame-dup", false);   // DIAG: the admission's own reason
+            }
         }
+        if (GoreCueDiagOn) { GoreCuePriority(fresh); GoreCueFlushDone(); }   // DIAG
         view.NoteDropped(dropped + (int)(_wfStagger.Lost - lostBefore));
         if (_wfEnemyLast.Count > 2048) StreakWarfrontPrune();
         _wfPending.Clear();
