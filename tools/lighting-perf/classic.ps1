@@ -118,9 +118,10 @@ try {
                 # Between runs: if someone else now holds the windowed slot (or, for a diagnosis run, a higher-priority capture is queued), give the
                 # quiet window back so that capture can run; Enter-QuietWindow then waits for it unlocked.
                 if ($quietSince -and ((Test-LockLive $script:SlotLock) -or ((-not $gating) -and (Test-HigherQueued)))) { Write-Run 'a windowed capture wants the machine: giving the quiet window back between runs'; Exit-QuietWindow; $quietSince = $null }
-                if (-not $quietSince) { Enter-QuietWindow "lighting-1130 $Set/$Label" 45 -Gating:$gating; $quietSince = Get-Date }
-                $waited = Wait-Idle -Own $own.ToArray() -Seconds 60 -MaxWaitMinutes 25
-                Write-Run "quiet: waited $waited s for the machine to go idle before $name"
+                # The window and an idle machine together: if it is not idle within 4 minutes of the lock the window is given back and waited for unlocked.
+                $waited = Enter-QuietAndIdle "lighting-1130 $Set/$Label" -Gating:$gating -Own $own.ToArray()
+                $quietSince = Get-MyQuietStart
+                Write-Run "quiet: waited $waited s under the lock for the machine to go idle before $name (window held since $($quietSince.ToUniversalTime().ToString('HH:mm:ss'))Z)"
             } else { Wait-ForeignQuiet "replay $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
             Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and ((-not $Companion) -or $Deciding)); Wait-GodotSlots 1
             $c = @('--play-demo', $demoFile, '--content', $Content) + $extra
