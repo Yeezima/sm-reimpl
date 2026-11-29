@@ -458,10 +458,10 @@ public class MapPlaytestTests
         Assert.Contains("Get-OwnedTree $script:ProcessRows $id", verified);
         Assert.Contains("$h.Kill()", verified);
         // a real open handle first (Get-Process opens none in Windows PowerShell 5.1; Kill() would reopen by id): the root's and every descendant's
-        Assert.Contains("$null = $root.Handle", verified);
-        Assert.Contains("$null = $h.Handle", verified);
-        Assert.True(verified.IndexOf("$null = $root.Handle", StringComparison.Ordinal) < verified.IndexOf("$root.StartTime", StringComparison.Ordinal), "the handle is opened before the start time is read");
-        Assert.True(verified.IndexOf("$null = $h.Handle", StringComparison.Ordinal) < verified.IndexOf("$h.StartTime", StringComparison.Ordinal));
+        Assert.Contains("if (-not $root.Handle) { $root.Dispose(); return 0 }", verified);
+        Assert.Contains("if (-not $h.Handle) { throw 'no handle' }", verified);
+        Assert.True(verified.IndexOf("if (-not $root.Handle) { $root.Dispose(); return 0 }", StringComparison.Ordinal) < verified.IndexOf("$root.StartTime", StringComparison.Ordinal), "the handle is opened before the start time is read");
+        Assert.True(verified.IndexOf("if (-not $h.Handle) { throw 'no handle' }", StringComparison.Ordinal) < verified.IndexOf("$h.StartTime", StringComparison.Ordinal));
         Assert.Contains("-Property ProcessId, ParentProcessId, CreationDate", verified);   // one narrow listing per Stop
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(verified, "Get-CimInstance").Count);
         Assert.Contains("$script:ProcessRows = $null", FunctionText(text, "Stop-Recorded"));
