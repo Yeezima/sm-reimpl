@@ -124,17 +124,23 @@ public sealed partial class PresentTrace : Node
         Line("physics_ticks", $"{Engine.PhysicsTicksPerSecond}");
         Line("aa", $"msaa3d {viewport.Msaa3D}, screen space {viewport.ScreenSpaceAA}, taa {viewport.UseTaa}, debanding {viewport.UseDebanding}, mesh lod threshold {Inv(viewport.MeshLodThreshold)}");
         Line("lighting_preset", $"{MapLightingView.Preset} ({MapLightingView.PresetNote})");
-        Line("user_dir", OS.GetUserDataDir().Replace(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "<profile>"));
+        Line("user_dir", Scrub(OS.GetUserDataDir()));   // Godot gives it with forward slashes: Scrub compares both spellings
         Line("args_engine", string.Join(" ", OS.GetCmdlineArgs().TakeWhile(a => a != "--").Select(Scrub)));
         Line("args_client", string.Join(" ", OS.GetCmdlineUserArgs().Select(Scrub)));
         return sb.ToString();
     }
 
-    /// <summary>No local account path in the trace's header (the files stay private, but they may be quoted).</summary>
+    /// <summary>
+    /// No local account path in the trace's header (the files stay private, but they may be quoted). The profile folder is replaced in both
+    /// spellings: with backslashes (command-line arguments) and with forward slashes (the engine's own paths, such as the user folder: the first
+    /// traces of 2026-11-30 still carry it there, so quote those headers only without their <c>user_dir</c> line).
+    /// </summary>
     static string Scrub(string arg)
     {
         string profile = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
-        return profile.Length > 0 ? arg.Replace(profile, "<profile>", StringComparison.OrdinalIgnoreCase) : arg;
+        if (profile.Length == 0) return arg;
+        return arg.Replace(profile, "<profile>", StringComparison.OrdinalIgnoreCase)
+                  .Replace(profile.Replace('\\', '/'), "<profile>", StringComparison.OrdinalIgnoreCase);
     }
 
     void Write()
