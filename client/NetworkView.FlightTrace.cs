@@ -53,7 +53,8 @@ public partial class NetworkView
                 try { _fltOut = new System.IO.StreamWriter(path, append: false) { AutoFlush = false }; }
                 catch (Exception ex) { GD.PrintErr("--flight-trace: " + ex.Message); }
             }
-            GD.Print("flight trace on" + (_fltOut is not null ? " -> " + FlightTraceArg : " (stdout)"));
+            InputScriptGrabStart();   // D0's --grab-frames starts only with --input-script; the trace starts it for the bot routes too (diag)
+            GD.Print("flight trace on" +(_fltOut is not null ? " -> " + FlightTraceArg : " (stdout)"));
         }
         if (_fltLandmark is null && me.Alive)
         {
