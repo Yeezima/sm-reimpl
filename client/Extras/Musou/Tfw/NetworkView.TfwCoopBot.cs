@@ -20,6 +20,8 @@ public partial class NetworkView
 {
     const float CoopSight = 150f, CoopFire = 35f, CoopMelee = 2.6f, CoopSprint = 20f, CoopChest = 1.0f;
     static readonly bool CoopBotOff = CmdFlag("coop-bot-off"), CoopNav = CmdFlag("coop-nav");
+    static readonly bool DiagCoopHuman = CmdFlag("diag-coop-human");   // DIAG diag/gore-cues-1129: a human-like cadence (clicks at 5/s in 1.2 s bursts with 0.8 s pauses; a melee press at most every 0.5 s)
+    double _diagMeleeAt = double.NegativeInfinity;
     double _coopJoinedAt = -1, _coopDeploySent = double.NegativeInfinity, _coopLogAt;
     int _coopShots, _coopSwings, _coopKills, _coopDeploys;
     string _coopNote = "";
@@ -49,13 +51,14 @@ public partial class NetworkView
                 if (CoopLibrarianInput(me, tick, flat) is { } psychic) { input = psychic; return; }   // Librarian/NetworkView.LibrarianLook.cs: his powers
                 if (flat <= CoopMelee && Loadouts.Melee(_config, me).Count > 0)
                 {
-                    bool press = !me.MeleeHeld && !me.MeleeHeavyHeld && !me.MeleeQueued;
+                    bool press = !me.MeleeHeld && !me.MeleeHeavyHeld && !me.MeleeQueued && (!DiagCoopHuman || _connectedFor - _diagMeleeAt >= 0.5);   // DIAG cadence
+                    if (press && DiagCoopHuman) _diagMeleeAt = _connectedFor;
                     if (press) _coopSwings++;
                     _coopNote = $"melee an Ork at {flat:F1} m";
                     input = new PlayerInput(tick, 0f, 0f, _yaw, press ? InputButtons.Melee : InputButtons.None, _pitch);
                     return;
                 }
-                bool fire = (tick & 1) == 0;
+                bool fire = DiagCoopHuman ? (_connectedFor % 2.0) < 1.2 && (tick % 6) == 0 : (tick & 1) == 0;   // DIAG cadence
                 if (fire) _coopShots++;
                 int id = Math.Max(_client!.PlayerId, 0);
                 float side = (int)(_connectedFor / 3.0) % 2 == id % 2 ? 1f : -1f;

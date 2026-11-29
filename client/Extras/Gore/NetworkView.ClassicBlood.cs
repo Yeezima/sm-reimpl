@@ -61,6 +61,7 @@ public partial class NetworkView
 
     partial void ExtrasClassicPrewarm(Vector3 at)
     {
+        GoreCueEnsure();   // DIAG diag/gore-cues-1129: Classic frame times from the match's first frame (no-op without --gore-cue-diag)
         if (!HitDirLook.HasFlag(ClassicHitDirRules.DirLook.BloodSpray)) return;
         if (StreakDraws) { GoreStreaks().Prewarm(at); StreakCaptureStart(); }   // the capture aid starts here when asked (NetworkView.GoreStreakCapture.cs)
         else if (OldGoreStreakFlag) BloodRibbons().Prewarm(at);
