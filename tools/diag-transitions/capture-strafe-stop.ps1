@@ -20,12 +20,12 @@ $script = '0:mark=relaxed-LRL-short;0:+A;0.6:-A;0.6:+D;1.2:-D;1.2:+A;1.7:-A;' +
           '4:mark=relaxed-RLR-short;4:+D;4.6:-D;4.6:+A;5.2:-A;5.2:+D;5.7:-D;' +
           '8:mark=relaxed-LRL-long;8:+A;8.6:-A;8.6:+D;9.2:-D;9.2:+A;9.9:-A;' +
           '12:mark=relaxed-RLR-long;12:+D;12.6:-D;12.6:+A;13.2:-A;13.2:+D;13.9:-D;' +
-          '16:mark=aim-on;16:+RMB;' +
+          '16:mark=aim-on;16:+Ctrl;' +
           '16.6:mark=aim-LRL-short;16.6:+A;17.2:-A;17.2:+D;17.8:-D;17.8:+A;18.3:-A;' +
           '20.6:mark=aim-RLR-short;20.6:+D;21.2:-D;21.2:+A;21.8:-A;21.8:+D;22.3:-D;' +
           '24.6:mark=aim-LRL-long;24.6:+A;25.2:-A;25.2:+D;25.8:-D;25.8:+A;26.5:-A;' +
           '28.6:mark=aim-RLR-long;28.6:+D;29.2:-D;29.2:+A;29.8:-A;29.8:+D;30.5:-D;' +
-          '32.5:-RMB;' +
+          '32.5:-Ctrl;' +
           '34:mark=sprint-into-strafe;34:+W;34:+Shift;35.3:-Shift;35.3:-W;35.3:+D;36.1:-D;' +
           '38:mark=sprint-into-strafe-2;38:+S;39.0:-S;40:+W;40:+Shift;41.3:-Shift;41.3:-W;41.3:+A;42.1:-A;' +
           '45:quit'
@@ -58,7 +58,7 @@ try {
     Push-Location $repo
     & .\godot.cmd --windowed --log $clog --max-fps 60 -- --connect "127.0.0.1:$Port" --content $Profile --class $Class --side marines `
         --input-script $script --input-script-fps --input-script-ticks --grab-frames $grab --grab-fps 30 --record-mix $wav `
-        --feel-trace (Join-Path $tmp "trace-$stamp.csv") --quit-after 90 | Out-Null
+        --feel-trace (Join-Path $tmp "trace-$stamp.csv") --log-sprint-edges --quit-after 90 | Out-Null
     Pop-Location
     Log "client exit $LASTEXITCODE"
     $first = ((Get-Content $lock -ErrorAction SilentlyContinue | Select-Object -First 1) -split '\s+')[0]
