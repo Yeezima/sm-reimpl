@@ -353,6 +353,8 @@ public partial class NetworkView
         int index = Loadouts.WeaponIndex(_config, me, me.Slot);
         _fxOwnShots += shots;
         for (int i = 0; i < shots; i++) FxPlayOwnShot(me, weapon, index, stage, i, shots);
+        if (InputScriptOn && _insStart >= 0 && FxWeapon(EffectsWargear(_client.PlayerId, weapon.Name)) is { } fxw)   // DIAG first-tap-1130: the own shot's effects were spawned this frame (flash, tracer)
+            GD.Print($"INSFX frame={Engine.GetFramesDrawn()} ms={Time.GetTicksMsec()} client_tick={_client.Tick} shots={shots} stage={stage} melee={p.MeleeStep}->{me.MeleeStep} muzzle={(FxPlace(_client.PlayerId, fxw.MuzzleMarker) is null ? "none" : "found")} fx_last_shot={(_fxLastShotAt == _connectedFor ? 1 : 0)}");
         // Camera kick: a little per shot, more for the heavy weapons (placeholder; with the data's handling on, the climb and sway kick instead: NetworkView.Spread.cs).
         if (!HandlingActive) FxKick(weapon, stage);
         HeavyWeaponKick(me, weapon, stage);   // feel/weight-impact (NetworkView.CameraImpulse.cs)
