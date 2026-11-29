@@ -284,8 +284,8 @@ public partial class NetworkView
         var simHead = _gameSpace.Transform * new Vector3(_simPosition.X, _simPosition.Y, _simPosition.Z + _config.EyeHeight);
         var drawnHead = _gameSpace.Transform * new Vector3(me.Position.X, me.Position.Y, me.Position.Z + _config.EyeHeight);
         // feel/flight-camera: the test uses the hard radius (a head within the soft radius of a ceiling read every cast short and fell back to the simulation's head, which moves in
-        // tick steps: the camera shook about 40 cm per frame² under a ceiling in flight); --old-boom-pull: the soft radius as before.
-        var head = NoDrawnCameraCast || CastClear(simHead, drawnHead, NewBoomPull ? CameraHardRadius : CameraSoftRadius) < simHead.DistanceTo(drawnHead) - 1e-3f ? simHead : drawnHead;
+        // tick steps: the camera shook about 40 cm per frame² under a ceiling in flight); --old-head-radius (or --old-flight-draw, --old-boom-pull): the soft radius as before.
+        var head = NoDrawnCameraCast || CastClear(simHead, drawnHead, NewBoomPull && !OldHeadRadius ? CameraHardRadius : CameraSoftRadius) < simHead.DistanceTo(drawnHead) - 1e-3f ? simHead : drawnHead;
         if (!_cameraPlaced) CamProbeCut();
         // Lookahead: the same two legs cast for where the player will be in 0.12 s and 0.25 s (its velocity, stopped by walls) and
         // looking where the view is turning, so a wall corner that is about to cross the camera's line starts the pull-in early

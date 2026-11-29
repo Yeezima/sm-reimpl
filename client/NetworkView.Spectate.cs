@@ -61,6 +61,10 @@ public partial class NetworkView
     static readonly bool OldBoomPull = CmdFlag("old-boom-pull");
     /// <summary>feel/flight-camera: the rig camera's legs pull in with the acceleration limit, without their own hard clamp, coupled, behind the single guard.</summary>
     static bool NewBoomPull => !OldCameraCollision && !OldBoomPull;
+    /// <summary>feel/flight-camera umbrella: <c>--old-flight-draw</c> (and <c>--old-net-feel</c>, which implies it) also restore the camera's drawn-head rules below.</summary>
+    static readonly bool OldFlightDrawFlag = CmdFlag("old-flight-draw") || CmdFlag("old-net-feel");
+    /// <summary><c>--old-head-radius</c> (feel/flight-camera restore switch): the drawn-head test casts the soft radius again (before: under a ceiling every cast read short).</summary>
+    static readonly bool OldHeadRadius = CmdFlag("old-head-radius") || OldFlightDrawFlag || OldBoomPull;
 
     bool? _spectateCuts;
     /// <summary><c>--spectate-cuts</c> (capture aid, read from the command line): spectator views jump to their raw pose instead of blending.</summary>
