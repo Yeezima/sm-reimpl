@@ -634,6 +634,7 @@ public partial class NetworkView : Node3D
         Ph("camera");
         FxShakeBegin();   // M25b
         FollowCamera(shown, (float)delta);
+        FlightTraceFrame(me, shown, delta);   // diag/flight-camera-1129 (--flight-trace; never merged)
         CameraProbeFrame(shown, delta);   // M40-T6 test aid (--camera-probe)
         PosProbeFrame(delta, me, shown);   // M36 test aid (--yaw-probe)
         MotionProbeFrame(delta, me, others);   // M40 T0 test aid (--motion-probe)

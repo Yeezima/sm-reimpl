@@ -217,6 +217,7 @@ public sealed partial class GameClient
     }
 
     bool _hasAuthoritativeState;
+    PlayerState? _diagPredictedAt;   // diag/flight-camera-1129
     TimeSpan _latestSnapshotAt;
 
     /// <summary>
@@ -682,6 +683,7 @@ public sealed partial class GameClient
             _corrections.Add(Vector3.Distance(predictedAtTick.State.Position, mine.Position));
             if (_corrections.Count > _options.MaxCorrectionSamples) _corrections.RemoveRange(0, _corrections.Count - _options.MaxCorrectionSamples);
         }
+        _diagPredictedAt = _history.TryGetValue(s.ServerTick, out var diagPredicted) ? diagPredicted.State : null;   // diag/flight-camera-1129
         _hasAuthoritativeState = true;
 
         // weapons/spread: the snapshot does not carry the scatter's bloom; keep the prediction's value for that tick (the same inputs
@@ -735,6 +737,7 @@ public sealed partial class GameClient
             if (ExtrasPin is { } replayPin) state = replayPin(state, tick);   // EXTRAS-HOOK: executions: the replay pinned as the first prediction was
             _history[tick] = (input, state);
         }
+        DiagNoteSnapshot(s.ServerTick, mine, _diagPredictedAt, _history.Count);   // diag/flight-camera-1129: --flight-trace (never merged)
         LastCorrection = state.Position - Predicted.Position;
         // feel/flight-camera: what a misprediction could cost over the replayed ticks at this speed; a respawn (the old prediction dead) or a new life snaps at the fixed limit.
         LastCorrectionLimit = _options.SpeedAwareFade && Predicted.Alive && state.Alive
