@@ -37,7 +37,18 @@ function Wait-GodotSlots([int]$Need) {
     while (((Get-GodotGames).Count + $Need) -gt 10) { Write-Run "Godot cap: $((Get-GodotGames).Count) running, $Need wanted; waiting 30 s"; Start-Sleep -Seconds 30 }
 }
 
-function Enter-QuietWindow([string]$Who, [int]$Minutes = 45) {
+function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinutes = 10) {
+    Wait-ForeignQuiet 'taking the quiet window'
+    # Courtesy pre-wait WITHOUT the lock (first hold of 2026-11-30: six minutes of the lock went on waiting for another worker's bot that was already
+    # running and always going to finish; everyone else was blocked for nothing). While a foreign Godot, build, test host or ffmpeg runs, wait for it
+    # here, unlocked, for at most -PreWaitMinutes; then take the lock either way, so no NEW heavy work starts (the rule's purpose) and the idle check follows.
+    $deadline = (Get-Date).AddMinutes($PreWaitMinutes); $said = $false
+    while ((Get-Date) -lt $deadline) {
+        $heavy = @(Get-Process Godot*, sm-reimpl*, testhost*, MSBuild*, VBCSCompiler*, ffmpeg* -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notlike '*console*' })
+        if ($heavy.Count -eq 0) { break }
+        if (-not $said) { Write-Run "before the quiet window: $($heavy.Count) foreign heavy process(es) running ($(($heavy | ForEach-Object { "$($_.ProcessName):$($_.Id)" }) -join ',')); waiting unlocked for up to $PreWaitMinutes min"; $said = $true }
+        Start-Sleep -Seconds 10
+    }
     Wait-ForeignQuiet 'taking the quiet window'
     $now = (Get-Date).ToUniversalTime()
     # The lock's line is "<pid> <agent-or-branch> <utc-start> <utc-until>": four tokens, so the name carries no blank.

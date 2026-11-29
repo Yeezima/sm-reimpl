@@ -42,5 +42,7 @@ if ($traces.Count -gt 0) {
     $limit = if ($Kind -eq 'classic') { '4.167' } else { '8.333' }
     $args2 = @((Join-Path $here 'present_trace_report.py'), '--limit-ms', $limit, '--json', (Join-Path $out 'report.json'))
     if ($Kind -eq 'warfront') { $args2 += @('--segment', '-1') }
-    & python @args2 @traces | Tee-Object -FilePath (Join-Path $out 'report.md')
+    $lines = @(& python @args2 @traces)
+    $lines | ForEach-Object { Write-Host $_ }
+    [IO.File]::WriteAllLines((Join-Path $out 'report.md'), [string[]]$lines, [Text.UTF8Encoding]::new($false))   # UTF-8 without a mark (Tee-Object writes UTF-16)
 }
