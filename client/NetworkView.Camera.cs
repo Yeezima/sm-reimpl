@@ -77,6 +77,25 @@ public partial class NetworkView
     /// <summary>feel/flight-camera: metres the single wall guard's instant clamp moved the camera this frame (0 when it did not clamp; the flight trace, tests).</summary>
     float _rigGuardCut;
     /// <summary>
+    /// feel/flight-camera test aid <c>--guard-legs</c>: the single guard casts along the legs' own path (head, the height leg's end, the shoulder, the pivot, the camera) instead of the
+    /// straight line from the head, so it cuts only when the camera is really in geometry (the straight line clips corners the legs go round). Still one hard-radius guard: instant in,
+    /// held, eased out; the camera is placed back along that path.
+    /// </summary>
+    static readonly bool GuardLegs = CmdFlag("guard-legs");
+    readonly Vector3[] _guardPath = new Vector3[5];
+
+    /// <summary>The point <paramref name="distance"/> metres along the polyline <see cref="_guardPath"/> (clamped to its ends).</summary>
+    Vector3 GuardPathPoint(float distance)
+    {
+        for (int k = 0; k < _guardPath.Length - 1; k++)
+        {
+            float seg = _guardPath[k].DistanceTo(_guardPath[k + 1]);
+            if (distance <= seg || k == _guardPath.Length - 2) return seg > 1e-6f ? _guardPath[k] + (_guardPath[k + 1] - _guardPath[k]) * Math.Clamp(distance / seg, 0f, 1f) : _guardPath[k + 1];
+            distance -= seg;
+        }
+        return _guardPath[^1];
+    }
+    /// <summary>
     /// feel/flight-camera test aid <c>--boom-pull-accel &lt;m/s²&gt;</c>: the rig legs' pull-in acceleration limit (default <see cref="CameraBoom.PullAccel"/>; 0: no limit, the instant
     /// pull with the other parts of the fix kept). For the before/after measurement of the limit alone.
     /// </summary>
@@ -371,7 +390,33 @@ public partial class NetworkView
         // feel/flight-camera, the single guard: one swept sphere of the hard radius from the head to the damped camera; instant in, held and eased back out as every boom releases.
         // The only instant move left in the rig camera; the legs can leave the camera inside a wall's soft radius for a few frames, never inside the hard one (with Depenetrate).
         _rigGuardCut = 0f;
-        if (newPull)
+        if (newPull && GuardLegs)
+        {
+            // The legs' path: the first point a hard sphere cannot pass is the guard's soft (and hard) place, as a fraction of the path's length.
+            _guardPath[0] = head; _guardPath[1] = raisedAt; _guardPath[2] = legStart; _guardPath[3] = pivotWorld; _guardPath[4] = damped;
+            float total = 0f, free = -1f;
+            for (int k = 0; k < _guardPath.Length - 1; k++)
+            {
+                float seg = _guardPath[k].DistanceTo(_guardPath[k + 1]);
+                if (seg < 1e-4f) continue;
+                if (free < 0f && _client?.Collision is not null)
+                {
+                    float c = CastClear(_guardPath[k], _guardPath[k + 1], CameraHardRadius);
+                    if (c < seg - 1e-3f) free = total + MathF.Max(c, 0f);
+                }
+                total += seg;
+            }
+            if (total > 1e-3f)
+            {
+                float before = _rigGuard.Fraction;
+                float frac = free < 0f ? 1f : Math.Clamp(free / total, 0f, 1f);
+                _rigGuard.Step(frac, frac, total, delta, _cameraPlaced);
+                if (_cameraPlaced && frac < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * total;
+                damped = GuardPathPoint(_rigGuard.Fraction * total);
+            }
+            else _rigGuard.Reset();
+        }
+        else if (newPull)
         {
             float before = _rigGuard.Fraction;
             float guardLength = head.DistanceTo(damped);
