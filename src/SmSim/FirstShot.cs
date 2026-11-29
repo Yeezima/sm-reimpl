@@ -32,7 +32,12 @@ public static class FirstShot
     /// The sprint pull's latch value of <see cref="PlayerState.ReadyTicks"/>: one above <see cref="SimConfig.ReadyHoldTicks"/>, which nothing else ever sets (a shot, a charge or aim mode set the hold
     /// itself, and the hold only counts down). Exact on the wire (a u16 in the own record), so the client's reconcile keeps it.
     /// </summary>
-    public static int LatchTicks(SimConfig c) => Math.Min(c.ReadyHoldTicks + 1, SimConfig.MaxReadyTicks);
+    // The latch needs ReadyHoldTicks < MaxReadyTicks (65535, the own record's u16): at the ceiling the latch would equal the hold and Latched never be true. The data's hold is 300 (10 s at 30 Hz).
+    public static int LatchTicks(SimConfig c)
+    {
+        System.Diagnostics.Debug.Assert(c.ReadyHoldTicks < SimConfig.MaxReadyTicks, "first shot: the sprint pull's latch needs ReadyHoldTicks below the u16 ceiling");
+        return Math.Min(c.ReadyHoldTicks + 1, SimConfig.MaxReadyTicks);
+    }
 
     /// <summary>Whether <paramref name="s"/> carries the sprint pull's latch (<see cref="LatchTicks"/>): only under <see cref="SimConfig.InstantFirstShot"/>.</summary>
     public static bool Latched(PlayerState s, SimConfig c) => c.InstantFirstShot && s.ReadyTicks > c.ReadyHoldTicks;
