@@ -28,12 +28,16 @@ finally {
     if ($SlotQueue -and (Test-Path -LiteralPath $SlotQueue)) { $rest = @(Get-Content -LiteralPath $SlotQueue | Where-Object { $_ -notmatch '^5 lighting ' }); Set-Content -LiteralPath $SlotQueue -Value $rest }
 }
 # Summary: one row per variant from its probes and its trace.
-$rows = @('| variant | frames | frame mean ms | p50 | p95 | p99 | render cpu ms | gpu ms | draw calls | client code mean ms |', '|---|---|---|---|---|---|---|---|---|---|')
+$rows = @()
+if ($NoQuiet) { $rows += 'NOT QUIET: these runs shared the PC with other work. Only the GPU ms and draw-call columns compare between rows; frame times and CPU columns do not.'; $rows += '' }
+$rows += @('| variant | frames | frame mean ms | p50 | p95 | p99 | render cpu ms | gpu ms | draw calls | client code mean ms |', '|---|---|---|---|---|---|---|---|---|---|')
 foreach ($d in (Get-ChildItem -LiteralPath $root -Directory | Sort-Object LastWriteTime)) {
     $log = Join-Path $d.FullName 'companion\client.log'; $trace = Join-Path $d.FullName 'companion\trace-with-probes.csv'
     if (-not (Test-Path -LiteralPath $log)) { continue }
     $sum = Get-Content -LiteralPath $log | Where-Object { $_ -match '^perf: SUMMARY' } | Select-Object -Last 1
     $prof = Get-Content -LiteralPath $log | Where-Object { $_ -match 'SUMMARY after warm-up' } | Select-Object -Last 1
+    # A run that was stopped or failed has no summary lines: say so instead of printing a row of half-computed values (seen 2026-11-30).
+    if (-not $sum -or -not $prof) { $rows += "| $($d.Name) | INCOMPLETE (no summary in its log: stopped or failed; not a measurement) | | | | | | | | |"; continue }
     $rc = if ($sum -match 'render cpu ([\d.]+) ms gpu ([\d.]+) ms; draw calls (\d+)') { @($Matches[1], $Matches[2], $Matches[3]) } else { @('?', '?', '?') }
     $between = (Get-Content -LiteralPath $log | Select-String -Pattern '^\s+between frames\s+mean\s+([\d.]+) ms' | Select-Object -Last 1)
     $fm = if ($prof -match 'mean ([\d.]+) ms') { [double]$Matches[1] } else { 0 }
