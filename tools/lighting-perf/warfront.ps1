@@ -49,11 +49,15 @@ try {
         New-Item -ItemType Directory -Force -Path $save | Out-Null
         Wait-Floor 8 "warfront $name"
         if (-not $NoQuiet) {
+            $gating = -not $Companion   # the cold and matched runs gate; a companion (diagnosis) run yields to queued captures
             if ($quietSince -and ((Get-Date) - $quietSince).TotalMinutes -gt 36) { Exit-QuietWindow; $quietSince = $null; Start-Sleep -Seconds 90 }
-            if (-not $quietSince) { Enter-QuietWindow "lighting-1130 $Set/$Label" 45; $quietSince = Get-Date }
+            if ($quietSince -and ((Test-LockLive $script:SlotLock) -or ((-not $gating) -and (Test-HigherQueued)))) { Write-Run 'a windowed capture wants the machine: giving the quiet window back between runs'; Exit-QuietWindow; $quietSince = $null }
+            if (-not $quietSince) { Enter-QuietWindow "lighting-1130 $Set/$Label" 45 -Gating:$gating; $quietSince = Get-Date }
             $waited = Wait-Idle -Own @() -Seconds 60 -MaxWaitMinutes 25
             Write-Run "quiet: waited $waited s for the machine to go idle before $name"
         } else { Wait-ForeignQuiet "warfront $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
+        # The windowed slot and the Godot cap come BEFORE the server starts: a server of this run must never sit running while the run waits for a slot.
+        Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and (-not $Companion)); Wait-GodotSlots 1
         $env:SM_WF_DIR = $save; $env:SM_WF_SEED = "$Seed"; $env:SM_TFW_KEEP_HUMAN = '1'; $env:SM_TICK_STATS = '10'; $env:SM_PERF_BUILD_SHA = $buildSha
         if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1'; $env:SM_WF_LANE_WALK = '20' }
         foreach ($k in $ServerEnv.Keys) { Set-Item -Path "Env:\$k" -Value ([string]$ServerEnv[$k]) }
@@ -66,7 +70,6 @@ try {
         if ($server.HasExited) { throw "the Warfront server ended: $(Get-Content -LiteralPath $slog | Select-Object -Last 5)" }
         Start-Sleep -Seconds 8
         $env:APPDATA = $user
-        Enter-WindowedSlot "lighting-1130 $Set/$Label/$name"; Wait-GodotSlots 1
         $c = @('--connect', "127.0.0.1:$port", '--content', 'warfront', '--warfront-key-file', (Join-Path $save 'key.json'), '--bot', '--warfront-bot', '--warfront-deploy-after', '10', '--bot-full-load')
         if ($Scene -eq 'fortress') { $c += @('--warfront-bot-pick', 'last') }
         if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }

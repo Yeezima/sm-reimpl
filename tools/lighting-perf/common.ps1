@@ -37,8 +37,28 @@ function Wait-GodotSlots([int]$Need) {
     while (((Get-GodotGames).Count + $Need) -gt 10) { Write-Run "Godot cap: $((Get-GodotGames).Count) running, $Need wanted; waiting 30 s"; Start-Sleep -Seconds 30 }
 }
 
-function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinutes = 10) {
+function Test-HigherQueued {
+    if (-not $script:SlotQueue -or -not (Test-Path -LiteralPath $script:SlotQueue)) { return $false }
+    [bool](Get-Content -LiteralPath $script:SlotQueue -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*([1-4])\s' })
+}
+
+function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinutes = 10, [switch]$Gating, [int]$CaptureWaitMinutes = 40) {
     Wait-ForeignQuiet 'taking the quiet window'
+    # Never take the quiet window on top of somebody's windowed capture (2026-11-30, 19:03 UTC: a priority-1 QA capture held the windowed slot and was
+    # queued above this batch; taking the lock then would have stopped its next step while this run could not have had the slot either). While another
+    # worker holds the windowed slot this waits UNLOCKED, with no override on a timer. A diagnosis run (not -Gating) also yields to any queued
+    # higher-priority capture (lines 1-4 of the slot queue); a gating timing run goes before a capture that is only queued (the lead's rule: for captures
+    # that are timing runs the quiet window comes first). After -CaptureWaitMinutes it gives up with an error instead of barging in: tell the lead.
+    $capDeadline = (Get-Date).AddMinutes($CaptureWaitMinutes); $capSaid = $null
+    while ((Test-LockLive $script:SlotLock) -or ((-not $Gating) -and (Test-HigherQueued))) {
+        if ((Get-Date) -gt $capDeadline) { throw "a windowed capture (slot held or a higher-priority line queued) kept this $(if ($Gating) { 'gating' } else { 'diagnosis' }) run waiting for $CaptureWaitMinutes minutes; nothing was locked or started" }
+        if (-not $capSaid -or ((Get-Date) - $capSaid).TotalMinutes -ge 5) {
+            $holder = (Get-Content -LiteralPath $script:SlotLock -ErrorAction SilentlyContinue | Select-Object -First 1)
+            Write-Run "before the quiet window: yielding to a windowed capture (slot: $(if ($holder) { $holder } else { 'free' }); higher-priority queued: $(Test-HigherQueued)); waiting unlocked"
+            $capSaid = Get-Date
+        }
+        Start-Sleep -Seconds 10
+    }
     # Courtesy pre-wait WITHOUT the lock (first hold of 2026-11-30: six minutes of the lock went on waiting for another worker's bot that was already
     # running and always going to finish; everyone else was blocked for nothing). While a foreign Godot, build, test host or ffmpeg runs, wait for it
     # here, unlocked, for at most -PreWaitMinutes; then take the lock either way, so no NEW heavy work starts (the rule's purpose) and the idle check follows.
@@ -50,6 +70,12 @@ function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinute
         Start-Sleep -Seconds 10
     }
     Wait-ForeignQuiet 'taking the quiet window'
+    # A quiet-window lock that is somebody else's and whose process is gone is STALE: the rule is to leave it alone and tell the lead. It is not
+    # overwritten here (taking it over would also delete it on release); the run stops with nothing locked or started.
+    if (Test-Path -LiteralPath $script:QuietLock) {
+        $first = ((Get-Content -LiteralPath $script:QuietLock -ErrorAction SilentlyContinue | Select-Object -First 1) -split '\s+')[0]
+        if ("$first" -ne "$PID") { throw "a stale quiet-window lock is present (first token '$first', its process is not running): left alone as the rule says; tell the lead. Nothing was locked or started." }
+    }
     $now = (Get-Date).ToUniversalTime()
     # The lock's line is "<pid> <agent-or-branch> <utc-start> <utc-until>": four tokens, so the name carries no blank.
     $from = $now.ToString('s') + 'Z'; $until = $now.AddMinutes($Minutes).ToString('s') + 'Z'; $tag = ($Who -replace '\s+', '_')
@@ -85,12 +111,12 @@ function Wait-Idle([int[]]$Own = @(), [int]$Seconds = 60, [int]$MaxWaitMinutes =
     }
 }
 
-function Enter-WindowedSlot([string]$Who) {
+function Enter-WindowedSlot([string]$Who, [switch]$Gating) {
     while ($true) {
-        $queued = $false
-        if ($script:SlotQueue -and (Test-Path -LiteralPath $script:SlotQueue)) {
-            $queued = [bool](Get-Content -LiteralPath $script:SlotQueue | Where-Object { $_ -match '^\s*([1-4])\s' })   # a higher-priority capture waits (this batch is 5)
-        }
+        # A higher-priority capture waiting in the slot queue (lines 1-4; this batch is 5) goes first, except before a gating timing run that already
+        # holds the quiet window (the lead: for captures that are timing runs the quiet window comes first; the queued worker is waiting on that lock).
+        # A slot somebody HOLDS is always waited for.
+        $queued = (-not $Gating) -and (Test-HigherQueued)
         if (-not $queued -and -not (Test-LockLive $script:SlotLock)) {
             try {
                 $fs = [IO.File]::Open($script:SlotLock, 'CreateNew', 'Write', 'Read')
