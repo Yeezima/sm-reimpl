@@ -71,11 +71,10 @@ public partial class NetworkView
         _simPosition = me.Position;
         TurnSweepView(delta);   // M40-T5 test aid (--bot-turn-sweep): the bot's view, per frame
         if (_client is null || NoViewSmoothing || !me.Alive || OwnDead) { _correction.Reset(); _correctionSerial = _client?.CorrectionSerial ?? 0; return me; }
-        if (_client.CorrectionSerial != _correctionSerial) { _correctionSerial = _client.CorrectionSerial; _correction.Add(_client.LastCorrection); }
+        if (_client.CorrectionSerial != _correctionSerial) { _correctionSerial = _client.CorrectionSerial; _correction.Add(_client.LastCorrection, _client.LastCorrectionLimit); }   // feel/flight-camera: the speed-aware fade limit
         // feel/controls: after an early tick the pair before it is drawn until its scheduled time (GameClient.DrawPair), so the position keeps its timeline.
-        var (previous, current, fraction) = _client.DrawPair();
-        var position = previous.Alive && previous.PlayerId == me.PlayerId && current.Alive && current.PlayerId == me.PlayerId
-            ? ViewSmoothing.Interpolate(previous.Position, current.Position, fraction) + _client.DrawBlendOffset() : me.Position;   // net/responsive: the tick's step blended out (ahead drawing)
+        // net/responsive: the tick's step blended out (ahead drawing); feel/flight-camera: on the steady frame clock, with the bounded run-on (GameClient.TryOwnDrawnPosition).
+        var position = _client.TryOwnDrawnPosition(me.PlayerId, out var drawn) ? drawn : me.Position;
         position += _correction.Step((float)delta);
         _client.NoteOwnDrawn(position);   // net/responsive: the latency readout's edge-draw (nothing without it)
         return me with { Position = position, Pitch = ViewSmoothing.FollowAngle(me.Pitch, _sampledPitch, _pitch) };
