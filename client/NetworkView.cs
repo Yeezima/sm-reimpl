@@ -523,6 +523,14 @@ public partial class NetworkView : Node3D
         // Dead (M23): the character is not placed or animated any more; its ragdoll (NetworkView.Death.cs) took over.
         if (TrackDeath(_client.PlayerId, _local, me, own: true, (float)delta))
             Place(_local, shown, ThrowShown(_local, me, OwnThrowTime(me)), own: true, smooth: SmoothOwnClip(me));   // stream B: the toss plays out after the release (NetworkView.ThrowFollow.cs)   // feel/controls: own clips at the frame rate
+        if (FeelTrace.Enabled)   // DIAG diag/transitions-1129
+        {
+            FeelTrace.Own = _local; FeelTrace.Tick = _client.Tick; FeelTrace.Time = _connectedFor;
+            FeelTrace.PredPos = new Vector3(me.Position.X, me.Position.Y, me.Position.Z); FeelTrace.PredVel = new Vector3(me.Velocity.X, me.Velocity.Y, me.Velocity.Z);
+            FeelTrace.ShownPos = new Vector3(shown.Position.X, shown.Position.Y, shown.Position.Z);
+            FeelTrace.BodyYaw = BodyYawOf(me); FeelTrace.AimYaw = me.Yaw;
+            FeelTrace.State = $"{(me.Aiming ? "aim" : "")}{(HipReady(me) ? "ready" : "")}{(me.Grounded ? "" : "air")}/{me.Brace}/r{me.ReloadLeft:F2}";
+        }
         ApplyTeamLook(_local, _client.PlayerId, me.Team);
         Ph("own model: weapons");
         SyncWeapons(_local, me, (float)delta);   // M24

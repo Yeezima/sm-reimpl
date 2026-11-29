@@ -163,6 +163,7 @@ public partial class CharacterViewer : Node3D
         TurnProbe.EnsureStarted(this);      // --anim-probe too (M40-T5)
         PoseHashProbe.EnsureStarted(this);  // --pose-hash <file> (animation pass 1)
         TransitionProbe.EnsureStarted(this); // --transition-probe (animation pass 3)
+        FeelTrace.EnsureStarted(this); // DIAG diag/transitions-1129
     }
 
     public override void _ExitTree() => Live.Remove(this);
