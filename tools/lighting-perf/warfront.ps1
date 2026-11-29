@@ -7,9 +7,10 @@
   the supervisor on 127.0.0.1 with SM_WF_SEED (the campaign, its forecast and the lane layouts follow the seed; the battle itself is not seeded: the bot
   and the server's wall clock make every run its own fight), and one windowed client on the hidden desktop: --bot --warfront-bot --bot-full-load (it deploys
   after 10 s aboard and fights from its own third-person view), --disable-vsync, no frame cap, 1920x1080, the build's defaults from an empty user folder.
-  lane: fronts a1,b1,c1, the bot takes the first lane. fortress: fronts a4,b1,c1, nine-Marine rosters, the bot takes the last entry (the fortress) and the
-  server walks the leader on every 60 s (SM_WF_FORTRESS_WALK, as tools\warfront-proof.ps1 -Run fortress). Both keep the human alive (SM_TFW_KEEP_HUMAN=1) so a
-  run lasts. The run ends -Seconds after the client's start (ship, loading and battle together; the report's --segment -1 is the battle).
+  lane: fronts a1,b1,c1, the bot takes the first lane and the server puts the leader on the first open objective when he is more than 8 m from it, checked
+  every 20 s (SM_WF_LANE_WALK: the bot does not walk a lane by itself). fortress: fronts a4,b1,c1, the bot takes the last entry (the fortress) and the server
+  walks the leader on every 60 s (SM_WF_FORTRESS_WALK: the gate, the plaza). Rosters are the production two retainers (no SM_WF_ROSTERS). Both keep the human
+  alive (SM_TFW_KEEP_HUMAN=1) so a run lasts. The run ends -Seconds after the client's start (ship, loading and battle together; the report's --segment -1 is the battle).
   -Companion: --frame-profile and --perf-probe instead of the trace. -Cold: a fresh user folder (cold engine shader cache).
   Out: %LOCALAPPDATA%\sm-reimpl\perf\lighting-1130\<set>\<label>\<run>\ (trace.csv, client.log, server.log, stage logs).
 #>
@@ -31,7 +32,7 @@ $script:RunLog = Join-Path $outRoot 'run.log'
 $godot = Join-Path $RepoRoot 'tools\godot.ps1'
 $own = [Collections.Generic.List[int]]::new()
 $realAppData = $env:APPDATA
-$envNames = @('SM_WF_DIR', 'SM_WF_SEED', 'SM_WF_START', 'SM_WF_ROSTERS', 'SM_TFW_KEEP_HUMAN', 'SM_WF_FORTRESS_WALK', 'SM_TICK_STATS', 'SM_PERF_BUILD_SHA') + @($ServerEnv.Keys)
+$envNames = @('SM_WF_DIR', 'SM_WF_SEED', 'SM_WF_START', 'SM_WF_ROSTERS', 'SM_TFW_KEEP_HUMAN', 'SM_WF_FORTRESS_WALK', 'SM_WF_LANE_WALK', 'SM_TICK_STATS', 'SM_PERF_BUILD_SHA') + @($ServerEnv.Keys)
 $quietSince = $null
 $names = if ($Companion) { @('companion') } elseif ($Cold) { @('cold') } else { 1..$Runs | ForEach-Object { "run$_" } }
 try {
@@ -39,7 +40,10 @@ try {
         $run = Join-Path $outRoot $name
         if (Test-Path -LiteralPath $run) { Remove-Item -Recurse -Force -LiteralPath $run }
         New-Item -ItemType Directory -Force -Path $run | Out-Null
-        $user = Join-Path $tmp ("appdata\" + $(if ($Cold) { 'cold-' + (Get-Date -Format 'yyyyMMdd-HHmmss') } else { 'warm' })); New-Item -ItemType Directory -Force -Path $user | Out-Null
+        # One user folder per scene: the cold run empties it first (first use); the matched and companion runs reuse it (steady state).
+        $user = Join-Path $tmp "appdata\scene-$Set-$Label"
+        if ($Cold -and (Test-Path -LiteralPath $user)) { Remove-Item -Recurse -Force -LiteralPath $user }
+        New-Item -ItemType Directory -Force -Path $user | Out-Null
         $save = Join-Path $env:LOCALAPPDATA ("sm-reimpl\test-saves\lighting-1130\{0}-{1}-{2}" -f $Set, $Label, $name)
         if (Test-Path -LiteralPath $save) { Remove-Item -Recurse -Force -LiteralPath $save }
         New-Item -ItemType Directory -Force -Path $save | Out-Null
@@ -51,7 +55,7 @@ try {
             Write-Run "quiet: waited $waited s for the machine to go idle before $name"
         } else { Wait-ForeignQuiet "warfront $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
         $env:SM_WF_DIR = $save; $env:SM_WF_SEED = "$Seed"; $env:SM_TFW_KEEP_HUMAN = '1'; $env:SM_TICK_STATS = '10'; $env:SM_PERF_BUILD_SHA = $buildSha
-        if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_ROSTERS = '9'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1' }
+        if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1'; $env:SM_WF_LANE_WALK = '20' }
         foreach ($k in $ServerEnv.Keys) { Set-Item -Path "Env:\$k" -Value ([string]$ServerEnv[$k]) }
         $port = Get-FreeUdpPort 27940 27990
         $slog = Join-Path $run 'server.log'
