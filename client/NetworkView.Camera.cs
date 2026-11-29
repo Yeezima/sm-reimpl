@@ -73,11 +73,23 @@ public partial class NetworkView
     float _mouseScale = 1f;                // speed_mouse / 100 of the current camera
     float _pitchMin = -MaxPitchDown, _pitchMax = MaxPitchUp;
     readonly CameraBoom _rigFraction = new();   // how much of the way from the pivot to the wanted eye the camera is (wall pull-in, smoothed outward)
+    readonly CameraBoom _rigGuard = new();      // feel/flight-camera: the single wall guard, head to the damped camera (the only instant pull-in left in the rig camera)
+    /// <summary>feel/flight-camera: metres the single wall guard's instant clamp moved the camera this frame (0 when it did not clamp; the flight trace, tests).</summary>
+    float _rigGuardCut;
+    /// <summary>
+    /// feel/flight-camera test aid <c>--boom-pull-accel &lt;m/s²&gt;</c>: the rig legs' pull-in acceleration limit (default <see cref="CameraBoom.PullAccel"/>; 0: no limit, the instant
+    /// pull with the other parts of the fix kept). For the before/after measurement of the limit alone.
+    /// </summary>
+    static readonly float RigPullAccel = CmdArg("boom-pull-accel") is { } a && float.TryParse(a, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) && v >= 0f
+        ? (v == 0f ? float.PositiveInfinity : v) : CameraBoom.PullAccel;
     bool _rigLogged;
     // Last hit report (TakeHits), for the aimed enemy's health bar.
     int _lastVictim = -1;
     float _lastVictimHealth, _lastVictimShield;
     double _lastHitAt = double.NegativeInfinity;
+
+    /// <summary>feel/flight-camera: a boom leg still falling toward its soft target (the chain coupling).</summary>
+    static bool Falling(CameraBoom boom) => boom.LastSoft < boom.Fraction - 0.01f;
 
     /// <summary>Loads the camera tuning and rig from the install; a failure keeps the placeholder camera and says so.</summary>
     void LoadCameraRig()
@@ -282,14 +294,18 @@ public partial class NetworkView
         // Review pass: the height comes before the side (a pillar at the right shoulder took the height too). camera/right-shoulder-fov (owner 2026-11-02): the camera stays on the right shoulder, a blocked side only pulls it in.
         var shoulderRig = new System.Numerics.Vector3(pivot.X, 0f, pivot.Z);
         var legStart = head;
+        Vector3 raisedAt = head, sideRight = Vector3.Zero;   // feel/flight-camera: the chain coupling's inputs
         if (!OldCameraCollision)
         {
             if (!_cameraPlaced) _rigFocus = 0f;   // a respawn or first frame: nothing carries over
             var heightRig = new System.Numerics.Vector3(0f, 0f, pivot.Z);
-            var raised = DampFraction(_rigFractionU, _cameraPlaced, head, head + (ToWorld(heightRig) - drawnHead), delta);
-            var sideRight = ToWorld(shoulderRig) - ToWorld(heightRig);
+            // feel/flight-camera: the legs pull in with an acceleration limit and without their own instant hard clamp (the single guard below keeps the camera out of walls).
+            bool hc = !NewBoomPull; float pa = NewBoomPull ? RigPullAccel : float.PositiveInfinity;
+            var raised = DampFraction(_rigFractionU, _cameraPlaced, head, head + (ToWorld(heightRig) - drawnHead), delta, hardClamp: hc, pullAccel: pa);
+            sideRight = ToWorld(shoulderRig) - ToWorld(heightRig);
+            raisedAt = raised;
             // No lookahead on these short legs: a head foreseen against a wall starts inside the soft radius, and its leg read 0 for the frames of every wall contact.
-            legStart = DampFraction(_rigFractionS, _cameraPlaced, raised, raised + sideRight, delta);
+            legStart = DampFraction(_rigFractionS, _cameraPlaced, raised, raised + sideRight, delta, hardClamp: hc, pullAccel: pa);
         }
         int ahead = 0;
         float yawStep = _rigYawInit ? Mathf.Wrap(_yaw - _rigYaw, -MathF.PI, MathF.PI) : 0f;
@@ -318,14 +334,38 @@ public partial class NetworkView
             for (int i = 0; i < ahead; i++) _aheadHead[i] += (_aheadShoulder[i] - _aheadHead[i]) * _rigFractionS.Fraction;
         _aheadFrom.Clear(); _aheadTo.Clear();
         for (int i = 0; i < ahead; i++) { _aheadFrom.Add(_aheadHead[i]); _aheadTo.Add(_aheadPivot[i]); }
-        pivotWorld = DampFraction(_rigFractionA, _cameraPlaced, legStart, pivotWorld, delta, _aheadFrom, _aheadTo);
+        var pivotWanted = pivotWorld;   // feel/flight-camera: before the pivot leg's damping (the chain coupling)
+        bool newPull = NewBoomPull;
+        float legAccel = newPull ? RigPullAccel : float.PositiveInfinity;
+        pivotWorld = DampFraction(_rigFractionA, _cameraPlaced, legStart, pivotWorld, delta, _aheadFrom, _aheadTo, hardClamp: !newPull, pullAccel: legAccel);
         _aheadFrom.Clear(); _aheadTo.Clear();
         for (int i = 0; i < ahead; i++)
         {
             _aheadFrom.Add(_aheadHead[i] + (_aheadPivot[i] - _aheadHead[i]) * _rigFractionA.Fraction);
             _aheadTo.Add(_aheadEye[i]);
         }
-        var damped = DampFraction(_rigFraction, _cameraPlaced, pivotWorld, wanted, delta, _aheadFrom, _aheadTo);
+        // feel/flight-camera, the chain coupling: while the side or the pivot leg is still falling, the outer leg's soft target also takes the cast from where the pivot is heading,
+        // so it starts in on the frame they begin to fall instead of after the pivot has arrived (one extra cast, only on those frames).
+        float softCap = 1f;
+        if (newPull && _cameraPlaced && (Falling(_rigFractionS) || Falling(_rigFractionA)))
+        {
+            var settledStart = raisedAt + sideRight * _rigFractionS.LastSoft;
+            var settledPivot = settledStart + (pivotWanted - settledStart) * _rigFractionA.LastSoft;
+            float d = settledPivot.DistanceTo(wanted);
+            if (d > 1e-3f) softCap = CastClear(settledPivot, wanted, CameraSoftRadius) / d;
+        }
+        var damped = DampFraction(_rigFraction, _cameraPlaced, pivotWorld, wanted, delta, _aheadFrom, _aheadTo, hardClamp: !newPull, pullAccel: legAccel, softCap: softCap);
+        // feel/flight-camera, the single guard: one swept sphere of the hard radius from the head to the damped camera; instant in, held and eased back out as every boom releases.
+        // The only instant move left in the rig camera; the legs can leave the camera inside a wall's soft radius for a few frames, never inside the hard one (with Depenetrate).
+        _rigGuardCut = 0f;
+        if (newPull)
+        {
+            float before = _rigGuard.Fraction;
+            float guardLength = head.DistanceTo(damped);
+            var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius);
+            if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
+            damped = guarded;
+        }
         var position = Depenetrate(ClearOfBodies(damped, me, includeOwn: false, pivotWorld, delta));   // an enemy in melee range is not in the lens
         _cameraPlaced = true;
 
