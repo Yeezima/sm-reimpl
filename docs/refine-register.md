@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4593 spec table rows: **3430 tagged**, 759 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
+Scanned 4595 spec table rows: **3432 tagged**, 759 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -39,7 +39,7 @@ Scanned 4593 spec table rows: **3430 tagged**, 759 not tagged (read from data wi
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
-| Camera (critical) | 66 | 59 | 55 | 22 | 0 |
+| Camera (critical) | 67 | 60 | 56 | 22 | 0 |
 | HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
 | Effects (critical) | 122 | 110 | 96 | 50 | 0 |
@@ -50,18 +50,18 @@ Scanned 4593 spec table rows: **3430 tagged**, 759 not tagged (read from data wi
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 65 | 54 | 24 | 12 | 7 |
-| Core simulation (provisional values) | 905 | 858 | 673 | 242 | 1 |
+| Core simulation (provisional values) | 906 | 859 | 674 | 242 | 1 |
 | General game design | 359 | 357 | 125 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3430** | 3113 | 2395 | 1042 | 37 |
+| **All areas** | **3432** | 3115 | 2397 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2197 |
+| kind: ours | 2199 |
 | confidence: medium | 1170 |
-| confidence: low | 1114 |
+| confidence: low | 1116 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
@@ -1832,7 +1832,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-4FF3ABD9` | Light melee flinch | a light melee hit (the whole normal combo, the knife's included) shows the graph's "Random Flinches" (`hkbWeightedRandomSelector`, read since this pass, entered on `Hit_Flinch`): `SM_REC_Flinch_L_High_01`, `_L_Mid_01`, `_M_High_01`, `_M_Mid_01`, `_R_High_01`… (s) | kind: ours; kind: user's knowledge; confidence: medium | graph (the clips and weights); the owner's recollection (no stagger, no interrupt); that light hits send `Hit_Flinch` is ours (the original's light hits name… | Light melee flinch: compare with SM1 by watching the reaction and timing it frame by frame. Ours: a light melee hit (the whole normal combo, the knife's included)… | ☐ |
 | `R-5A4C9742` | Flinches never block an action | no flinch is a simulated reaction: gunfire and light melee hits on a player in a reload, a melee combo, an evade or a weapon switch leave its whole action timeline tick for tick as unhit (`HitReactionNoBlockTests`, 8 cases) | notes: user's knowledge | the owner's recollection; tests | Flinches never block an action: compare with SM1 by watching the reaction and timing it frame by frame. Ours: no flinch is a simulated reaction: gunfire and light melee hits on a… | ☐ |
 
-### Camera (gameplay-critical) (66)
+### Camera (gameplay-critical) (67)
 
 *Spec section: Camera, aim mode, shot convergence and hit confirmation (M20; protocol 12)*
 
@@ -1896,6 +1896,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-567F0734` | Chain coupling | while the side or pivot leg is still falling toward its soft cast, the outer leg's soft target also takes the cast from where the pivot is heading, so it starts in on the frame they begin to fall (one extra sphere cast on those frames only) | kind: ours; confidence: low | ours (feel/flight-camera) | Chain coupling: compare with SM1 with side-by-side screenshots in the same spot. Ours: while the side or pivot leg is still falling toward its soft cast… | ☐ |
 | `R-7CD90197` | Wall guard | one swept sphere of the hard radius (**0.13 m**) from the head to the damped camera: instant in, a 0.2 s hold and eased back out as every boom releases; the only instant pull-in left in the rig camera. The camera may sit inside a wall's soft radius (0.28 m)… (m) | kind: ours; confidence: low | ours (feel/flight-camera) | Wall guard: compare with SM1 by measuring on a flat spot of the same map. Ours: one swept sphere of the hard radius (0.13 m) from the head to the… | ☐ |
 | `R-74EF7E15` | Drawn head test | the rig's casts start from the drawn head unless the way from the simulation's head to it is blocked for a sphere of the hard radius (before: the soft radius, which under a ceiling read every cast short and put the camera on the simulation's head, which moves… (m) | kind: ours; confidence: low | ours (feel/flight-camera) | Drawn head test: compare with SM1 by measuring on a flat spot of the same map. Ours: the rig's casts start from the drawn head unless the way from the… | ☐ |
+| `R-6F36C811` | Drawn head, blocked way | when the way from the simulation's head to the drawn one is blocked (hard radius), the head is placed where it is blocked instead of falling back to the simulation's head, so the camera never switches between the two heads in a frame (the last 65 cm frame… (m) | kind: ours; confidence: low | ours (feel/flight-camera, lead 43 ruling 2026-11-30) | Drawn head, blocked way: compare with SM1 by measuring on a flat spot of the same map. Ours: when the way from the simulation's head to the drawn one is blocked… | ☐ |
 | `R-5DAEDFCF` | Stable aim point | the camera turns toward where the uncollided rig camera's ray lands (first weapon-collision hit past the head), so the crosshair and the shot stay on that point while the boom is short | kind: ours; confidence: medium | ours | Stable aim point: compare with SM1 with an overlaid screenshot taken from the same position. Ours: the camera turns toward where the uncollided rig camera's ray lands… | ☐ |
 | `R-E8ABC564` | Focus distance | the ray's hit, 4 to 100 m from the rig camera, followed at 12 /s in log distance (m, 1/s) | kind: ours; confidence: low | ours | Focus distance: compare with SM1 by measuring on a flat spot of the same map. Ours: the ray's hit, 4 to 100 m from the rig camera, followed at 12 /s in… | ☐ |
 | `R-5B1C839B` | Largest aim turn | 10 degrees (a focus closer than the pivot's offset allows keeps a remainder), less near straight up or down so a look never crosses the vertical; the fresh-aim turn moves the ray as a whole (`FreshAim.TurnRigid`), so the view's pitch limits do not bend a ray… (degrees) | kind: ours; confidence: low | ours | Largest aim turn: compare with SM1 with an overlaid screenshot taken from the same position. Ours: 10 degrees (a focus closer than the pivot's offset allows keeps a… | ☐ |
@@ -3250,7 +3251,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-E4D234E8` | Prediction's speculative tick | `GameClient.Ahead()` steps the own player one tick ahead with `ExtrasPredictInput` and `ExtrasPin` at `Tick + 1`, as the prediction does | kind: ours | X1 review (lead 39) | Prediction's speculative tick: compare with SM1 by feel or video. Ours: GameClient.Ahead() steps the own player one tick ahead with… | ☐ |
 
-### Core simulation (provisional values) (905)
+### Core simulation (provisional values) (906)
 
 *Spec section: Provisional values in use*
 
@@ -3269,6 +3270,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-F3882DE2` | Input lead: jitter guard | a snapshot whose tick ran without this client's input (`LastInputTick` older, or a negative slack; integer steering also a lead report of 0 or less) raises the target by a tick (at most one a second, **2** in all; not within a feedback wait after this… (ticks, s) | kind: ours; confidence: medium | ours (net/responsive) | Input lead: jitter guard: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: a snapshot whose tick ran without this client's input (LastInputTick… | ☐ |
 | `R-DDE009BA` | Echo round trip | the time from sending the input a snapshot names as the server's newest (its tick plus the lead) to the snapshot's arrival, smoothed (1/8 gain); an upper bound (it includes the server's wait for its snapshot send and the client's frame); replaces the… (ms) | kind: ours; confidence: medium | ours (net/responsive) | Echo round trip: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the time from sending the input a snapshot names as the server's… | ☐ |
 | `R-78BEF8C1` | Own marine drawn ahead | the own model and camera are drawn from the newest predicted tick toward a speculative next tick (the newest input stepped once more, held buttons, same collision; presentation only), a tick sooner than before; after an early tick the tick before it toward… (ticks) | kind: ours; confidence: medium | ours (net/responsive; before: between the previous tick and the newest) | Own marine drawn ahead: compare with SM1 by feel or video. Ours: the own model and camera are drawn from the newest predicted tick… | ☐ |
+| `R-9B0CDAAF` | Own marine: landing step | with the spring blend, at a stop (the new draw pair moves less than half as fast as the old: a pound landing, a wall) the tick's step is taken from the point of the way from the last frame's drawn position to the carried-on course nearest to the new pair, so… | kind: ours; confidence: low | ours (feel/flight-camera, lead 43 ruling 2026-11-30) | Own marine: landing step: compare with SM1 by feel or video. Ours: with the spring blend, at a stop (the new draw pair moves less than… | ☐ |
 | `R-3EBA81E2` | Own draw clock | one clock value per frame for the own marine's drawing and the client's tick schedule: it advances by the frame's delta and is slewed toward the client clock (time constant **0.5 s**, at most **2 %** of the advance, never more than **25 ms** off, an error… (s, %) | kind: ours; confidence: low | ours (feel/flight-camera, 2026-11-30) | Own draw clock: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: one clock value per frame for the own marine's drawing and the… | ☐ |
 | `R-B437BB2C` | Own draw: run-on | the own drawn position may run on **0.25** tick past a due tick that has not run (steady clock only; a safety net: with the ticks on the same clock the fraction stays under 1). Before: the clamp at 1. Every other reader of the fraction (clips, executions, the… (ticks) | kind: ours; confidence: low | ours (feel/flight-camera) | Own draw: run-on: compare with SM1 by timing a run over a known distance. Ours: the own drawn position may run on 0.25 tick past a due tick that has… | ☐ |
 | `R-232A7723` | Correction fade limit | a reconciliation correction is faded (0.1 s) unless it is longer than speed x (replayed ticks + 2) x tick + 1 m, at least **3 m**, at most **12 m** (speed: the largest of the old prediction's, the replayed state's and the server record's); a join correction… (m) | kind: ours; confidence: low | ours (feel/flight-camera) | Correction fade limit: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a reconciliation correction is faded (0.1 s) unless it is longer than… | ☐ |
@@ -7009,7 +7011,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-5F1EF663` | `--camera-hide-distance <m>`, `--old-camera-hide`, `--camera-hide-log`, `--bot-backup [--bot-backup-yaw <deg>]` (with… | The own character hides when the camera is close (feel/camera-hitstop; client only, not simulated) |
 | `R-C426EB2E` | Probe results (bots on mp_tdm_09, port 27853, headless 60 to 150 ms hitch frames on a loaded PC; "raw" = frames with a… | Cameras that never clip or cut (M40-T6; client only, not simulated) |
 | `R-5E8C0649` | `--camera-probe` | Cameras that never clip or cut (M40-T6; client only, not simulated) |
-| `R-1468300B` | `--old-boom-pull`, `--boom-pull-accel <m/s²>` | The follow camera at walls and in the hop (camera/hop-and-walls; client only, not simulated) |
+| `R-599C645B` | `--old-boom-pull`, `--boom-pull-accel <m/s²>`, `--guard-legs` | The follow camera at walls and in the hop (camera/hop-and-walls; client only, not simulated) |
 | `R-2DC2E2EB` | `--camera-test hop\|wall\|corner\|pillar [--camera-test-pitch r]`, `--old-camera-collision`, `--old-hop-camera` | The follow camera at walls and in the hop (camera/hop-and-walls; client only, not simulated) |
 | `R-EF54CD93` | GPU frame time, 1920x1080, a current high-end GPU, MSAA 4x + SMAA, views v1 / v4 / v5 | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
 | `R-1D82F44E` | Lighting mockups (`--look <name>`: sm1, remaster, moody, forge; the owner's request of 2026-10-29, for his choice… | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
