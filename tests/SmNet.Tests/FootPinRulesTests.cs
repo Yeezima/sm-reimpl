@@ -328,6 +328,24 @@ public class FootPinRulesTests
     }
 
     [Theory]
+    [InlineData(0.80f, 0.90f, false)]   // 89 %
+    [InlineData(0.805f, 0.90f, false)]  // just under 90 %
+    [InlineData(0.82f, 0.90f, true)]
+    [InlineData(float.NaN, 0.90f, false)]
+    [InlineData(0.5f, 0f, false)]
+    public void NearReachAtNinetyPercentOfTheLeg(float hipToAnkle, float legLength, bool expected) =>
+        Assert.Equal(expected, FootPinRules.NearReach(hipToAnkle, legLength));
+
+    [Theory]
+    [InlineData(0.03f, false)]
+    [InlineData(0.04f, false)]
+    [InlineData(0.041f, true)]
+    [InlineData(0.2f, true)]
+    [InlineData(float.NaN, false)]
+    public void AnEarlyLandedBootIsCorrectedOnlyOverFourCentimetres(float offset, bool expected) =>
+        Assert.Equal(expected, FootPinRules.EarlyLandCorrects(offset));
+
+    [Theory]
     [InlineData(1.43f, true)]
     [InlineData(0.51f, true)]
     [InlineData(0.5f, false)]

@@ -79,6 +79,18 @@ public static class FootPinRules
     public const float StopCancelRise = 0.5f;
     /// <summary>A body not at rest this long after the settle began releases the pins (s).</summary>
     public const double StopBrakeTimeout = 0.5;
+    /// <summary>
+    /// Lead ruling 2026-11-30: a held boot whose ankle is farther from the hip than this share of the leg's length makes the boot in the air land at once, on the ground under the point of its path
+    /// it has reached (the weight transfer); the held boot then steps. The early-landed boot is corrected afterwards only when it is more than <see cref="StopStepMin"/> off its spot (one step).
+    /// </summary>
+    public const float StopEarlyLandReach = 0.9f;
+
+    /// <summary>Whether a held ankle <paramref name="hipToAnkle"/> metres from the hip of a leg <paramref name="legLength"/> long is near its reach (<see cref="StopEarlyLandReach"/>); false for non-finite input.</summary>
+    public static bool NearReach(float hipToAnkle, float legLength) => float.IsFinite(hipToAnkle) && float.IsFinite(legLength) && legLength > 0f && hipToAnkle > StopEarlyLandReach * legLength;
+
+    /// <summary>Whether a boot that landed early <paramref name="offset"/> metres from its idle spot gets its one correction step (more than <see cref="StopStepMin"/>).</summary>
+    public static bool EarlyLandCorrects(float offset) => float.IsFinite(offset) && offset > StopStepMin;
+
     /// <summary>The settle arms above this ground speed (m/s; the client's run threshold).</summary>
     public const float StopArmSpeed = 0.5f;
     /// <summary>The deceleration floor of the expected time to rest (m/s squared) and that time's cap (s).</summary>

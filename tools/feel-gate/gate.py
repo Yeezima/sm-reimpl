@@ -112,7 +112,7 @@ def analyse(path, relaxed_blend, baseline=None):
                 if dist(H(rows[i], s + 'a'), H(rows[i - 1], s + 'a')) > MOVE or toe_up(rows[i], s) > LIFT_T2: t2_bad += 1
         t2_ok = t2_bad == 0
         # T3: the planted slide before the pin (or the step), and after the landing.
-        slide = {}; after = {}; held = {}
+        slide = {}; after = {}; held = {}; creep_frame = {}; creep_lift = {}
         for s in 'lr':
             if has_new:
                 pin = next((i for i in span if rows[i][s + '_state'] != '0'), None)
@@ -123,14 +123,21 @@ def analyse(path, relaxed_blend, baseline=None):
             for i in range(rel_i + 1, stop_at + 1):
                 if toe_up(rows[i], s) < UP and toe_up(rows[i - 1], s) < UP: sl += dist(H(rows[i], s + 'a'), H(rows[i - 1], s + 'a'))
             slide[s] = sl
-            a = 0.0; h = 0.0
+            a = 0.0; h = 0.0; worst = 0.0; lifted = 0.0
             if has_new:
+                land_up = None
                 for i in span[1:]:
                     d = dist(H(rows[i], s + 'a'), H(rows[i - 1], s + 'a'))
-                    if rows[i][s + '_state'] == '3' and rows[i - 1][s + '_state'] == '3': a += d
+                    if rows[i][s + '_state'] == '3' and rows[i - 1][s + '_state'] == '3':
+                        a += d; worst = max(worst, d)
+                        if land_up is None: land_up = toe_up(rows[i - 1], s)
+                        lifted = max(lifted, toe_up(rows[i], s) - land_up)
+                    else: land_up = None
                     if rows[i][s + '_state'] == '1' and rows[i - 1][s + '_state'] == '1': h += d
-            after[s] = a; held[s] = h
-        t3_ok = all(slide[s] <= 0.015 for s in 'lr' if planted[s]) and all(after[s] <= 0.002 for s in 'lr')
+            after[s] = a; held[s] = h; creep_frame[s] = worst; creep_lift[s] = lifted
+        # T3 (lead ruling 2026-11-30): before the pin at most 1.5 cm on the ground; after the landing a creep of at most 0.5 mm a frame, 1.5 cm in all, no lift (toe up at most 5 mm over its landing).
+        t3_ok = (all(slide[s] <= 0.015 for s in 'lr' if planted[s]) and all(creep_frame[s] <= 0.0005 + 1e-6 for s in 'lr')
+                 and all(after[s] <= 0.015 for s in 'lr') and all(creep_lift[s] <= 0.005 for s in 'lr'))
         # T4: one move per boot, no step in place, lift.
         lifts = {}; moves = {}; inplace = 0
         for s in 'lr':
@@ -145,6 +152,11 @@ def analyse(path, relaxed_blend, baseline=None):
             lifts[s] = lift
         reach = max((fnum(rows[i], 'reach_early') for i in span), default=0.0) if has_new else float('nan')
         resid = max((fnum(rows[i], 'resid_max_cm') for i in span if rows[i]['stop_mode'] == '1' or rows[i - 1]['stop_mode'] == '1'), default=0.0) if has_new else float('nan')
+        has_early = has_new and 'early_lands' in rows[rel_i]
+        early = max((fnum(rows[i], 'early_lands') for i in span if rows[i]['stop_mode'] == '1'), default=0.0) if has_early else float('nan')
+        corr = max((fnum(rows[i], 'correction_cm') for i in span if rows[i]['stop_mode'] == '1'), default=0.0) if has_early else float('nan')
+        err_b = max((fnum(rows[i], 'pin_err_before_cm') for i in span), default=0.0) if has_early else float('nan')
+        err_a = max((fnum(rows[i], 'pin_err_after_cm') for i in span), default=0.0) if has_early else float('nan')
         t4_ok = all(moves[s] <= 1 for s in 'lr') and inplace == 0 and all(lifts[s] <= 0.08 for s in 'lr') and (not has_new or (reach == 0 and resid <= 0.2 + 1e-9))
         # T5: a boot planted at the release does not move before the other has landed.
         t5_ok = True
@@ -177,7 +189,9 @@ def analyse(path, relaxed_blend, baseline=None):
                           slide_l=slide['l'] * 100, slide_r=slide['r'] * 100, after_l=after['l'] * 100, after_r=after['r'] * 100, held_l=held['l'] * 100, held_r=held['r'] * 100, t3_ok=t3_ok,
                           moves_l=moves['l'], moves_r=moves['r'], lift_l=lifts['l'] * 100, lift_r=lifts['r'] * 100, inplace=inplace, reach=reach, resid=resid, t4_ok=t4_ok, t5_ok=t5_ok,
                           planted=('L' if planted['l'] else '') + ('R' if planted['r'] else ''), brake_l=brake['l'] * 100, brake_r=brake['r'] * 100,
-                          steps=';'.join(f"{s}{tr*100:.0f}cm/{du*1000:.0f}ms@{at*1000:+.0f}" for s, tr, du, at in steps), root_cm=root_off * 100, yaw_deg=yaw))
+                          steps=';'.join(f"{s}{tr*100:.0f}cm/{du*1000:.0f}ms@{at*1000:+.0f}" for s, tr, du, at in steps), root_cm=root_off * 100, yaw_deg=yaw,
+                          creep_l=creep_frame['l'] * 1000 if has_new else float('nan'), creep_r=creep_frame['r'] * 1000 if has_new else float('nan'),
+                          early=early, correction_cm=corr, pin_err_before_cm=err_b, pin_err_after_cm=err_a))
         # T6: stop settles begun while the stick is held (segments 0 to 2).
         for i in idx[1:]:
             ph = seg(i)
@@ -260,6 +274,8 @@ def summary(stops, t6, t7, t8, has_new, gated):
         print(f"        T1 fail {cnt('t1_ok')}, T2 fail {cnt('t2_ok')} (frames {sum(s['t2_bad'] for s in ss)}), T3 fail {cnt('t3_ok')}, T4 fail {cnt('t4_ok')}, T5 fail {cnt('t5_ok')}")
         print(f"        planted slide before pin max {max(max(s['slide_l'], s['slide_r']) for s in ss):.1f} cm; after landing max {max(max(s['after_l'], s['after_r']) for s in ss):.2f} cm; held max {max(max(s['held_l'], s['held_r']) for s in ss):.2f} cm; "
               f"brake slide max {max(max(s['brake_l'], s['brake_r']) for s in ss):.1f} cm")
+        print(f"        after-landing creep max {max(max(s['creep_l'], s['creep_r']) for s in ss):.2f} mm/frame; early landings {sum(1 for s in ss if s['early'] > 0)}, corrections {sum(1 for s in ss if s['correction_cm'] > 0)} "
+              f"(max {max(s['correction_cm'] for s in ss):.1f} cm); held-pin error per frame without / with the late pass max {max(s['pin_err_before_cm'] for s in ss):.2f} / {max(s['pin_err_after_cm'] for s in ss):.2f} cm")
         print(f"        moves per boot max {max(max(s['moves_l'], s['moves_r']) for s in ss)}, steps in place {sum(s['inplace'] for s in ss)}, lift max {max(max(s['lift_l'], s['lift_r']) for s in ss):.1f} cm, "
               f"reach_early max {max(s['reach'] for s in ss)}, resid max {max(s['resid'] for s in ss)} cm, root offset at end max {max(s['root_cm'] for s in ss):.1f} cm, body yaw change max {max(s['yaw_deg'] for s in ss):.1f} deg")
         if gated:
