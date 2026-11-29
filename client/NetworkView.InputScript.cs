@@ -131,13 +131,17 @@ public partial class NetworkView
         }
         float speed = MathF.Sqrt(me.Velocity.X * me.Velocity.X + me.Velocity.Y * me.Velocity.Y);
         int sprint = _config is not null && speed > _config.RunSpeed + 0.25f ? 1 : 0;
-        foreach (var (tick, ev, before) in _insFirePending)
+        // The melee mode is stepped when the input is sampled (MeleeOrbitInput), before the shot is predicted: read it per sampled tick (the tick before the shot's against the shot's own),
+        // not at the drain, which already sees the mode the fire edge left (QA 2026-11-30 saw 0->0 on every block J shot from that).
+        string ModeAt(uint k) => _insModeByTick.TryGetValue(k, out var on) ? (on ? "1" : "0") : "?";
+        foreach (var (tick, ev, _) in _insFirePending)
             GD.Print($"INSFIRE shot_tick={tick} frame={Engine.GetFramesDrawn()} ms={Time.GetTicksMsec()} client_tick={_client.Tick} clip={me.Clip} stage={ev.ShotStage} heat={me.Heat:F2} pos={me.Position.X:F2},{me.Position.Y:F2}"
-                + $" recoil={(own.RecoilAt == _connectedFor ? 1 : 0)} pose={pose} melee_mode={(before ? 1 : 0)}->{(_meleeMode.Active ? 1 : 0)} muzzle_err={muzzle} ready={me.ReadyTicks} sprint={sprint}");
+                + $" recoil={(own.RecoilAt == _connectedFor ? 1 : 0)} pose={pose} melee_mode={ModeAt(tick - 1)}->{ModeAt(tick)} muzzle_err={muzzle} ready={me.ReadyTicks} sprint={sprint}");
         _insFirePending.Clear();
     }
 
     PlayerState? _insLastSampled;
+    readonly Dictionary<uint, bool> _insModeByTick = new();
 
     /// <summary>
     /// One <c>INSSAMPLE</c> line per sampled tick that carries a button (live or replayed): the tick, the buttons, the frame and uptime, the client's tick and whether it was an early tick; DIAG
@@ -146,6 +150,8 @@ public partial class NetworkView
     void InputScriptSampled(PlayerInput input)
     {
         if (!InputScriptOn || _insStart < 0 || _client is null) return;
+        _insModeByTick[input.Tick] = _meleeMode.Active;   // the mode after this sampled tick's step (read by INSFIRE)
+        if (_insModeByTick.Count > 600) foreach (var old in _insModeByTick.Keys.Where(k => k + 300 < input.Tick).ToList()) _insModeByTick.Remove(old);
         var p = _client.Predicted;
         if (_insLastSampled is { EvadeTicks: > 0 } last && p.EvadeTicks == 0 && _config is not null && Evade.Move(last, _config) is { } move
             && Evade.Time(last, _config) + _config.TickSeconds + 1e-4f < move.Duration)
