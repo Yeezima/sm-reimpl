@@ -85,6 +85,31 @@ public partial class NetworkView
                         }
                         else if (at >= 4.0) done = true;
                         break;
+                    case "assault-stick":   // (a) no Jump: the stick-only recovery after the strike
+                        if (at < 0.25) { y = 1f; b = InputButtons.Jump; leg = "hop"; }
+                        else if (!_fsLanded && at < 4.0)
+                        {
+                            x = -1f; leg = "air-left";
+                            if (!me.Grounded) _fsWasAir = true;
+                            else if (_fsWasAir) { _fsLanded = true; _fsMark = tick; }
+                        }
+                        if (_fsLanded)
+                        {
+                            double since = (tick - _fsMark) * (double)dt;
+                            if (since < 0.1) { b = InputButtons.Melee; leg = "land+melee"; }
+                            else if (since < 2.0) { x = 1f; leg = "recover-right"; }
+                            else if (since < 3.5) { leg = "settle"; }
+                            else done = true;
+                        }
+                        else if (at >= 4.0) done = true;
+                        break;
+                    case "reload":   // (b) + (c): three standing taps (recoil from rest), then a strafe with a Reload press on a partly empty clip
+                        if (at < 1.2) { leg = "stand-taps"; if (at % 0.4 < dt * 1.5) { b = InputButtons.Fire; leg = "stand-tap"; } }
+                        else if (at < 2.0) { leg = "wait"; }
+                        else if (at < 4.0) { x = -1f; leg = "left"; if (at >= 2.3 && at < 2.3 + dt * 1.5) { b = InputButtons.Reload; leg = "left+reload"; } }
+                        else if (at < 5.5) { leg = "settle"; }
+                        else done = true;
+                        break;
                     case "devastator":
                         if (at < 1.0) { y = 1f; leg = "walk"; }
                         else if (at < 1.6) { leg = "stop"; }
