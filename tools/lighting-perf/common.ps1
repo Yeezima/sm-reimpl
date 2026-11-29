@@ -64,7 +64,7 @@ function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinute
     # here, unlocked, for at most -PreWaitMinutes; then take the lock either way, so no NEW heavy work starts (the rule's purpose) and the idle check follows.
     $deadline = (Get-Date).AddMinutes($PreWaitMinutes); $said = $false
     while ((Get-Date) -lt $deadline) {
-        $heavy = @(Get-Process Godot*, sm-reimpl*, testhost*, MSBuild*, VBCSCompiler*, ffmpeg* -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notlike '*console*' })
+        $heavy = @(Get-Process Godot*, sm-reimpl*, testhost*, MSBuild*, ffmpeg* -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notlike '*console*' })   # the C# compiler server lingers idle for minutes after a build: it is not waited for (an active build shows as MSBuild and in the CPU check)
         if ($heavy.Count -eq 0) { break }
         if (-not $said) { Write-Run "before the quiet window: $($heavy.Count) foreign heavy process(es) running ($(($heavy | ForEach-Object { "$($_.ProcessName):$($_.Id)" }) -join ',')); waiting unlocked for up to $PreWaitMinutes min"; $said = $true }
         Start-Sleep -Seconds 10
