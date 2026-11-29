@@ -183,11 +183,11 @@ public partial class NetworkView
     /// <summary>One own gun hit sound a shot (<paramref name="tick"/>: the report's tick; 0 for a predicted shot, which is always its shot's first) within the budget.</summary>
     bool MusouGunSoundTake(uint tick)
     {
-        if (tick != 0u && tick == _musouGunSoundTick) { _musouGunSoundsSkipped++; return false; }
-        if (_musouGunSoundTokens < 1f) { _musouGunSoundsSkipped++; return false; }
+        if (tick != 0u && tick == _musouGunSoundTick) { _musouGunSoundsSkipped++; _cueSound = 2; return false; }   // DIAG _cueSound
+        if (_musouGunSoundTokens < 1f) { _musouGunSoundsSkipped++; _cueSound = 3; return false; }   // DIAG
         if (tick != 0u) _musouGunSoundTick = tick;
         _musouGunSoundTokens -= 1f;
-        _musouGunSounds++;
+        _musouGunSounds++; _cueSound = 1;   // DIAG
         return true;
     }
 
