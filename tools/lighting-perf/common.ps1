@@ -40,7 +40,9 @@ function Wait-GodotSlots([int]$Need) {
 function Enter-QuietWindow([string]$Who, [int]$Minutes = 45) {
     Wait-ForeignQuiet 'taking the quiet window'
     $now = (Get-Date).ToUniversalTime()
-    Set-Content -LiteralPath $script:QuietLock -Value ("{0} {1} {2} {3}" -f $PID, $Who, $now.ToString('s') + 'Z', $now.AddMinutes($Minutes).ToString('s') + 'Z')
+    # The lock's line is "<pid> <agent-or-branch> <utc-start> <utc-until>": four tokens, so the name carries no blank.
+    $from = $now.ToString('s') + 'Z'; $until = $now.AddMinutes($Minutes).ToString('s') + 'Z'; $tag = ($Who -replace '\s+', '_')
+    Set-Content -LiteralPath $script:QuietLock -Value "$PID $tag $from $until"
     Write-Run "quiet window taken by $PID ($Who) until $($now.AddMinutes($Minutes).ToString('HH:mm'))Z"
 }
 function Exit-QuietWindow {
@@ -81,7 +83,8 @@ function Enter-WindowedSlot([string]$Who) {
         if (-not $queued -and -not (Test-LockLive $script:SlotLock)) {
             try {
                 $fs = [IO.File]::Open($script:SlotLock, 'CreateNew', 'Write', 'Read')
-                $bytes = [Text.Encoding]::ASCII.GetBytes(("{0} {1} {2}" -f $PID, $Who, (Get-Date).ToUniversalTime().ToString('s') + 'Z'))
+                $stamp = (Get-Date).ToUniversalTime().ToString('s') + 'Z'; $tag = ($Who -replace '\s+', '_')   # "<pid> <agent-or-branch> <utc-time>": three tokens
+                $bytes = [Text.Encoding]::ASCII.GetBytes("$PID $tag $stamp")
                 $fs.Write($bytes, 0, $bytes.Length); $fs.Dispose()
                 Write-Run "windowed slot taken ($Who)"; return
             } catch {

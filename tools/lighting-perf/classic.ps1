@@ -101,7 +101,11 @@ try {
             $run = Join-Path $outRoot $name
             if (Test-Path -LiteralPath $run) { Remove-Item -Recurse -Force -LiteralPath $run }
             New-Item -ItemType Directory -Force -Path $run | Out-Null
-            if ($Cold) { $u = Use-UserFolder ("cold-" + (Get-Date -Format 'yyyyMMdd-HHmmss')) } else { $u = Use-UserFolder 'warm' }
+            # One user folder per scene: the cold run empties it first (the engine's shader and pipeline cache start empty: first use); the matched and
+            # companion runs after it reuse it as that run left it (steady state). The GPU driver's own shader cache is machine-wide and is not touched.
+            $sceneUser = Join-Path $tmp "appdata\scene-$Set-$Label"
+            if ($Cold -and (Test-Path -LiteralPath $sceneUser)) { Remove-Item -Recurse -Force -LiteralPath $sceneUser }
+            $u = Use-UserFolder "scene-$Set-$Label"
             Wait-Floor 6 "replay $name"
             if (-not $NoQuiet) {
                 if ($quietSince -and ((Get-Date) - $quietSince).TotalMinutes -gt 38) { Exit-QuietWindow; $quietSince = $null; Start-Sleep -Seconds 90 }
