@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4595 spec table rows: **3432 tagged**, 759 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
+Scanned 4594 spec table rows: **3431 tagged**, 759 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -39,7 +39,7 @@ Scanned 4595 spec table rows: **3432 tagged**, 759 not tagged (read from data wi
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
-| Camera (critical) | 67 | 60 | 56 | 22 | 0 |
+| Camera (critical) | 66 | 59 | 55 | 22 | 0 |
 | HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
 | Effects (critical) | 122 | 110 | 96 | 50 | 0 |
@@ -53,15 +53,15 @@ Scanned 4595 spec table rows: **3432 tagged**, 759 not tagged (read from data wi
 | Core simulation (provisional values) | 906 | 859 | 674 | 242 | 1 |
 | General game design | 359 | 357 | 125 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3432** | 3115 | 2397 | 1042 | 37 |
+| **All areas** | **3431** | 3114 | 2396 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2199 |
+| kind: ours | 2198 |
 | confidence: medium | 1170 |
-| confidence: low | 1116 |
+| confidence: low | 1115 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
@@ -1832,7 +1832,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-4FF3ABD9` | Light melee flinch | a light melee hit (the whole normal combo, the knife's included) shows the graph's "Random Flinches" (`hkbWeightedRandomSelector`, read since this pass, entered on `Hit_Flinch`): `SM_REC_Flinch_L_High_01`, `_L_Mid_01`, `_M_High_01`, `_M_Mid_01`, `_R_High_01`… (s) | kind: ours; kind: user's knowledge; confidence: medium | graph (the clips and weights); the owner's recollection (no stagger, no interrupt); that light hits send `Hit_Flinch` is ours (the original's light hits name… | Light melee flinch: compare with SM1 by watching the reaction and timing it frame by frame. Ours: a light melee hit (the whole normal combo, the knife's included)… | ☐ |
 | `R-5A4C9742` | Flinches never block an action | no flinch is a simulated reaction: gunfire and light melee hits on a player in a reload, a melee combo, an evade or a weapon switch leave its whole action timeline tick for tick as unhit (`HitReactionNoBlockTests`, 8 cases) | notes: user's knowledge | the owner's recollection; tests | Flinches never block an action: compare with SM1 by watching the reaction and timing it frame by frame. Ours: no flinch is a simulated reaction: gunfire and light melee hits on a… | ☐ |
 
-### Camera (gameplay-critical) (67)
+### Camera (gameplay-critical) (66)
 
 *Spec section: Camera, aim mode, shot convergence and hit confirmation (M20; protocol 12)*
 
@@ -1896,7 +1896,6 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-567F0734` | Chain coupling | while the side or pivot leg is still falling toward its soft cast, the outer leg's soft target also takes the cast from where the pivot is heading, so it starts in on the frame they begin to fall (one extra sphere cast on those frames only) | kind: ours; confidence: low | ours (feel/flight-camera) | Chain coupling: compare with SM1 with side-by-side screenshots in the same spot. Ours: while the side or pivot leg is still falling toward its soft cast… | ☐ |
 | `R-7CD90197` | Wall guard | one swept sphere of the hard radius (**0.13 m**) from the head to the damped camera: instant in, a 0.2 s hold and eased back out as every boom releases; the only instant pull-in left in the rig camera. The camera may sit inside a wall's soft radius (0.28 m)… (m) | kind: ours; confidence: low | ours (feel/flight-camera) | Wall guard: compare with SM1 by measuring on a flat spot of the same map. Ours: one swept sphere of the hard radius (0.13 m) from the head to the… | ☐ |
 | `R-74EF7E15` | Drawn head test | the rig's casts start from the drawn head unless the way from the simulation's head to it is blocked for a sphere of the hard radius (before: the soft radius, which under a ceiling read every cast short and put the camera on the simulation's head, which moves… (m) | kind: ours; confidence: low | ours (feel/flight-camera) | Drawn head test: compare with SM1 by measuring on a flat spot of the same map. Ours: the rig's casts start from the drawn head unless the way from the… | ☐ |
-| `R-6F36C811` | Drawn head, blocked way | when the way from the simulation's head to the drawn one is blocked (hard radius), the head is placed where it is blocked instead of falling back to the simulation's head, so the camera never switches between the two heads in a frame (the last 65 cm frame… (m) | kind: ours; confidence: low | ours (feel/flight-camera, lead 43 ruling 2026-11-30) | Drawn head, blocked way: compare with SM1 by measuring on a flat spot of the same map. Ours: when the way from the simulation's head to the drawn one is blocked… | ☐ |
 | `R-5DAEDFCF` | Stable aim point | the camera turns toward where the uncollided rig camera's ray lands (first weapon-collision hit past the head), so the crosshair and the shot stay on that point while the boom is short | kind: ours; confidence: medium | ours | Stable aim point: compare with SM1 with an overlaid screenshot taken from the same position. Ours: the camera turns toward where the uncollided rig camera's ray lands… | ☐ |
 | `R-E8ABC564` | Focus distance | the ray's hit, 4 to 100 m from the rig camera, followed at 12 /s in log distance (m, 1/s) | kind: ours; confidence: low | ours | Focus distance: compare with SM1 by measuring on a flat spot of the same map. Ours: the ray's hit, 4 to 100 m from the rig camera, followed at 12 /s in… | ☐ |
 | `R-5B1C839B` | Largest aim turn | 10 degrees (a focus closer than the pivot's offset allows keeps a remainder), less near straight up or down so a look never crosses the vertical; the fresh-aim turn moves the ray as a whole (`FreshAim.TurnRigid`), so the view's pitch limits do not bend a ray… (degrees) | kind: ours; confidence: low | ours | Largest aim turn: compare with SM1 with an overlaid screenshot taken from the same position. Ours: 10 degrees (a focus closer than the pivot's offset allows keeps a… | ☐ |
