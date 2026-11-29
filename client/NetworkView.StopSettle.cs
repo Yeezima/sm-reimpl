@@ -69,18 +69,29 @@ public partial class NetworkView
                 if (RestPoseOf(s) is { } rest)
                     character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f)));
                 break;
-            case StopSettleVerdict.Rest: character.StopSettleBody(true, 0f); break;
+            case StopSettleVerdict.Rest: character.StopSettleBody(true, 0f, RootOffsetOf(s, own)); break;
             case StopSettleVerdict.Release: character.ReleaseSettle(PinReleaseSeconds); break;
             case StopSettleVerdict.Cancel: character.CancelSettle(); break;
             default:
-                if (running && !st.AtRest)
+                if (running)
                 {
                     double since = _connectedFor - st.BeganAt;
                     float decel = since > 0.05 ? (float)((st.BeganSpeed - raw) / since) : 0f;
-                    character.StopSettleBody(false, FootPinRules.ExpectedRestSeconds(raw, decel));
+                    character.StopSettleBody(st.AtRest, st.AtRest ? 0f : FootPinRules.ExpectedRestSeconds(raw, decel), RootOffsetOf(s, own));
                 }
                 break;
         }
+    }
+
+    /// <summary>
+    /// Where the own marine's drawn body will come to rest against where it is drawn (game space): the predicted position less the shown one (the drawn root runs ahead of the prediction and creeps
+    /// back after a stop, <c>OwnShownState</c>; read only). Zero for remote marines.
+    /// </summary>
+    Vector3 RootOffsetOf(PlayerState shown, bool own)
+    {
+        if (!own || _client is null) return Vector3.Zero;
+        var p = _client.Predicted.Position;
+        return new Vector3(p.X - shown.Position.X, p.Y - shown.Position.Y, 0f);
     }
 
     /// <summary>
