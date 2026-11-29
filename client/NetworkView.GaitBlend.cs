@@ -311,7 +311,10 @@ public partial class NetworkView
         if (_gaits is null) LocoData();   // the bundle is polled by the first user: a marine that is always ready (the heavy bolter) never reaches the relaxed run
         if (!GaitUsable || _locoAnims is null || HipGaitFamily(set) is not { } fam) return false;
         var t = LocoOf(s.PlayerId);
-        return GaitPlace(character, s, t, fam, s.Pitch, fadeSeconds, t.HipGaitMoving, false, out _);
+        // Player feel item 2 (F4): in a reversal the raw speed is already past the walk threshold while the damped velocity crosses zero; leaving on the damped leave speed showed the
+        // nearest-clip pose for one frame. The blend stays while the raw speed is above AimWalkAbove (its idle share carries the standing pose). --old-ready-reversal: as before.
+        bool holding = t.HipGaitMoving && (OldReadyReversal || !FootPinRules.KeepBlendThroughReversal(MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Y * s.Velocity.Y), AimWalkAbove));
+        return GaitPlace(character, s, t, fam, s.Pitch, fadeSeconds, holding, false, out _);
     }
 
     /// <summary>The F1 line about the blend space.</summary>
