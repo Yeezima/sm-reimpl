@@ -86,7 +86,7 @@ public partial class NetworkView
             $" vel {FltV(me.Velocity)} ph {me.Jump}/{me.JumpTicks} pow {FltF(me.JumpPower)} gr {(me.Grounded ? 1 : 0)} ev {me.EvadeTicks} jview {view}" +
             $" wanted {(_camProbeWanted is { } w ? FltV(FltGame(w)) : "nan,nan,nan")} rig {FltV(FltGame(_fltRigCam))} boom {FltF(_rigFractionU.Fraction)},{FltF(_rigFractionS.Fraction)},{FltF(_rigFractionA.Fraction)},{FltF(_rigFraction.Fraction)}" +
             $" aim {FltF(_aimBlend)} aiming {(me.Aiming ? 1 : 0)} evb {FltF(_evadeBlend)} sw {FltF(_switchT)} melee {(_meleeMode.Active ? 1 : 0)} yaw {FltF(_yaw)} pitch {FltF(_pitch)} src {_camProbeSource}" +
-            $" wall {(Time.GetTicksUsec() / 1e6).ToString("F5", CultureInfo.InvariantCulture)} sched {c.DiagSchedule.Replace(' ', ',')} legs {FltLegsText()}";
+            $" wall {(Time.GetTicksUsec() / 1e6).ToString("F5", CultureInfo.InvariantCulture)} sched {c.DiagSchedule.Replace(' ', ',')} legs {FltLegsText()} {_fltGuard}";
         _fltPending = true;
     }
 
@@ -136,6 +136,16 @@ public partial class NetworkView
         var t = $"{L(_rigFractionU)};{L(_rigFractionS)};{L(_rigFractionA)};{L(_rigFraction)}";
         _fltLegs.Clear();
         return t;
+    }
+
+    // F4-0 probe: the head-to-wanted hard cast's free fraction (gwant), its length (gwd, m) and the boom's camera distance from the head (gcd, m), before the body and wall pushes.
+    string _fltGuard = "gwant nan gwd nan gcd nan";
+    void FltNoteGuard(Vector3 head, Vector3 wanted, Vector3 damped)
+    {
+        if (!FlightTraceOn) return;
+        float d = head.DistanceTo(wanted);
+        float g = d > 1e-3f ? Math.Clamp(CastClear(head, wanted, CameraHardRadius) / d, 0f, 1f) : 1f;
+        _fltGuard = $"gwant {FltF(g)} gwd {FltF(d)} gcd {FltF(head.DistanceTo(damped))}";
     }
 
     void FlightTraceClose() { _fltOut?.Flush(); _fltOut?.Dispose(); _fltOut = null; }

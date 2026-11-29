@@ -377,6 +377,7 @@ public partial class NetworkView
             if (d > 1e-3f) softCap = CastClear(settledPivot, wanted, CameraSoftRadius) / d;
         }
         var damped = DampFraction(_rigFraction, _cameraPlaced, pivotWorld, wanted, delta, _aheadFrom, _aheadTo, hardClamp: !newPull, pullAccel: legAccel, softCap: softCap);
+        FltNoteGuard(head, wanted, damped);   // test aid (--flight-trace): the single wall guard's probe
         // feel/flight-camera, the single guard: one swept sphere of the hard radius from the head to the damped camera; instant in, held and eased back out as every boom releases.
         // The only instant move left in the rig camera; the legs can leave the camera inside a wall's soft radius for a few frames, never inside the hard one (with Depenetrate).
         _rigGuardCut = 0f;
