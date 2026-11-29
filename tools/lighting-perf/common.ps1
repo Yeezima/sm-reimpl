@@ -144,7 +144,8 @@ function Get-MyQuietStart {
 function Enter-QuietAndIdle([string]$Who, [switch]$Gating, [int[]]$Own = @(), [int]$LockedWaitMinutes = 4, [int]$Tries = 4) {
     for ($try = 1; $try -le $Tries; $try++) {
         if (-not (Get-MyQuietStart)) {
-            $pre = 10; if ($try -gt 1) { $pre = 30 }
+            # SM_QUIET_PREWAIT_MIN: the first try's unlocked wait in minutes, so the lock can be timed to just before a known long run of another worker ends.
+            $pre = 10; if ($env:SM_QUIET_PREWAIT_MIN -match '^\d+$') { $pre = [int]$env:SM_QUIET_PREWAIT_MIN }; if ($try -gt 1) { $pre = 30 }
             Enter-QuietWindow $Who 45 -Gating:$Gating -PreWaitMinutes $pre
         }
         try { return (Wait-Idle -Own $Own -Seconds 60 -MaxWaitMinutes $LockedWaitMinutes) }
