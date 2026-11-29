@@ -155,6 +155,7 @@ public partial class NetworkView
         float length = from.DistanceTo(to);
         if (length < 1e-3f || _client?.Collision is null) { boom.Reset(); return to; }
         float soft = Math.Clamp(CastClear(from, to, softRadius) / length, 0f, 1f);
+        float softNow = soft;   // diag/flight-camera-1129
         // The lines the same leg will have shortly (the soft target only: the hard clamp is for the present pose).
         if (aheadFrom is not null && aheadTo is not null)
             for (int i = 0; i < aheadFrom.Count; i++)
@@ -166,6 +167,9 @@ public partial class NetworkView
         // feel/flight-camera: a leg without its own hard clamp never reads the hard cast (the step ignores it), so it is not cast (per-frame cost); the guard casts once for both.
         float hard = !hardClamp && !OldCameraCollision ? soft
             : softRadius == CameraHardRadius && aheadFrom is null && !(softCap < 1f) ? soft : Math.Clamp(CastClear(from, to, CameraHardRadius) / length, 0f, 1f);
+        // diag (QA branch): the trace still logs each leg's real hard cast, cast only while tracing.
+        float hardLog = FlightTraceOn && !hardClamp && !OldCameraCollision ? Math.Clamp(CastClear(from, to, CameraHardRadius) / length, 0f, 1f) : hard;
+        FltNoteLeg(boom, softNow, soft, hardLog, length, aheadFrom?.Count ?? 0);   // diag/flight-camera-1129 (--flight-trace; never merged)
         if (!OldCameraCollision) boom.Step(soft, hard, length, delta, placed, pullMaxSpeed, hardClamp, pullAccel);
         else
         {
