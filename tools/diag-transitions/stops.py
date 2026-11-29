@@ -27,20 +27,20 @@ for n, rs in legs.items():
     out = {}
     last_move = t0
     for side, ax, tz in (('L', 'la', 'lt'), ('R', 'ra', 'rt')):
-        p0 = (f(S, ax+'_x'), f(S, ax+'_y'))
+        p0 = (f(S, ax+'_x'), f(S, ax+'_z'))
         total = 0.0; prev = p0; moved_t = None; lift = 0.0
         for i in range(stop, end):
-            p = (f(rs[i], ax+'_x'), f(rs[i], ax+'_y'))
+            p = (f(rs[i], ax+'_x'), f(rs[i], ax+'_z'))
             d = hd(p, prev); total += d; prev = p
             if d > 0.002:
                 if moved_t is None: moved_t = f(rs[i], 't') - t0
                 last_move = max(last_move, f(rs[i], 't'))
-            lift = max(lift, f(rs[i], tz+'_z') - f(rs[i], 'root_z'))
+            lift = max(lift, f(rs[i], tz+'_y') - f(rs[i], 'root_y'))
         out[side] = (total*100, moved_t, lift*100)
     def path_len(k):
         tot = 0; prev = None
         for i in range(stop, end):
-            p = (f(rs[i], k+'_x'), f(rs[i], k+'_y'))
+            p = (f(rs[i], k+'_x'), f(rs[i], k+'_z'))
             if prev: tot += hd(p, prev)
             prev = p
         return tot*100
@@ -52,7 +52,7 @@ for n, rs in legs.items():
         for i in range(max(0, rel-5), end):
             r = rs[i]
             held = r[side+'_phase'] == '1' and f(r, 'clock') < f(r, side+'_stepat')
-            p = (f(r, ax+'_x'), f(r, ax+'_y'))
+            p = (f(r, ax+'_x'), f(r, ax+'_z'))
             if held and prev: slide = max(slide, hd(p, prev)*100)
             prev = p if held else None
     pinned = (rs[pins]['l_phase'] + rs[pins]['r_phase']) if pins is not None else '-'
@@ -63,7 +63,7 @@ for n, rs in legs.items():
     if dump is not None and n == dump:
         for i in range(max(0, rel-12), min(end, stop+75)):
             r = rs[i]
-            print(f"  f{r['frame']} t{f(r,'t')-t0:+.3f} tk{r['tick']} v{math.hypot(f(r,'vel_x'),f(r,'vel_y')):.2f} root {f(r,'root_x'):.3f},{f(r,'root_y'):.3f} "
-                  f"L {f(r,'la_x'):.3f},{f(r,'la_y'):.3f} z{(f(r,'lt_z')-f(r,'root_z'))*100:.1f} R {f(r,'ra_x'):.3f},{f(r,'ra_y'):.3f} z{(f(r,'rt_z')-f(r,'root_z'))*100:.1f} "
-                  f"pel {f(r,'pel_x'):.3f},{f(r,'pel_y'):.3f},{f(r,'pel_z'):.3f} hand {f(r,'hand_x'):.3f},{f(r,'hand_y'):.3f},{f(r,'hand_z'):.3f} "
+            print(f"  f{r['frame']} t{f(r,'t')-t0:+.3f} tk{r['tick']} v{math.hypot(f(r,'vel_x'),f(r,'vel_y')):.2f} root {f(r,'root_x'):.3f},{f(r,'root_z'):.3f} "
+                  f"L {f(r,'la_x'):.3f},{f(r,'la_z'):.3f} toe^{(f(r,'lt_y')-f(r,'root_y'))*100:.1f} R {f(r,'ra_x'):.3f},{f(r,'ra_z'):.3f} toe^{(f(r,'rt_y')-f(r,'root_y'))*100:.1f} "
+                  f"pel {f(r,'pel_x'):.3f},{f(r,'pel_z'):.3f}^{f(r,'pel_y'):.3f} hand {f(r,'hand_x'):.3f},{f(r,'hand_z'):.3f}^{f(r,'hand_y'):.3f} "
                   f"pin {r['settle']} c{r['clock']} L{r['l_phase']}@{r['l_stepat']} R{r['r_phase']}@{r['r_stepat']} | {r['stance']} | {r['gait']} | {r['layers'][:230]}")
