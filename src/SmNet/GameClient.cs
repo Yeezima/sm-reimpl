@@ -434,6 +434,7 @@ public sealed partial class GameClient
             EarlyTicks++;
         }
         if (Tick != tickBefore || _nextTickAt != scheduleBefore + tickLength * (Tick - tickBefore)) BlendDrawnStep(drawnBefore, sched, correctionBefore);   // net/responsive: no jump in the drawn own position at a tick or a lead jump
+        NoteDrawnFrame();   // feel/flight-camera
     }
 
     /// <summary>Samples, predicts and sends the next tick's input.</summary>
@@ -589,6 +590,7 @@ public sealed partial class GameClient
         PreviousPredicted = default;
         _prePrevious = default;
         _earlyRanAt = null;
+        _drawnLastFrame = null;   // feel/flight-camera
         _tickStretch = 0; _leadFiltered = double.NaN; _slackFiltered = double.NaN; _slackWindow.Clear(); _lossWindow.Clear(); LossTicks = 1; MeasuredLoss = 0; _interpolation.Reset(); JitterGuard = 0; _firstInputTick = Tick + 1;   // net/responsive
         StartKeepAlive();   // fix/stall-keepalive
     }
