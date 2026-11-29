@@ -664,6 +664,7 @@ public partial class NetworkView : Node3D
         UpdateHits();
         Ph("hip fire");
         HipFireMeasure(me);   // M27
+        InputScriptAfterPlace(me);   // DIAG first-tap-1130 (NetworkView.InputScript.cs)
         HipClipProbe(me);     // M27 test aid (--hip-probe)
         HipFireLog();
         UpdateSeize(delta);

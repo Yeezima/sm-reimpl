@@ -79,6 +79,19 @@ public partial class NetworkView
             else GetTree().CreateTimer(0.06).Timeout += () => ProbeMouse(b, false);
             return;
         }
+        // DIAG first-tap-1130: pad ops through Godot's input queue (the --pad-test path): +PAD:<JoyButton> / -PAD:<JoyButton> (A, B, X, Y, LeftStick, ...), axis:<JoyAxis>=<value> (LeftX, LeftY, TriggerRight, ...; RT and LT alias the triggers).
+        if (o.Length > 5 && (o[0] is '+' or '-') && o[1..].StartsWith("pad:"))
+        {
+            if (Enum.TryParse<JoyButton>(op.Trim()[5..], true, out var button)) { Input.ParseInputEvent(new InputEventJoypadButton { Device = 0, ButtonIndex = button, Pressed = o[0] == '+', Pressure = o[0] == '+' ? 1f : 0f }); return; }
+            GD.PrintErr($"INSCRIPT: unknown pad button in '{op}'"); return;
+        }
+        if (o.StartsWith("axis:") && o.IndexOf('=') is var eq and > 5)
+        {
+            string axisName = op.Trim()[5..eq] switch { var a when a.Equals("RT", StringComparison.OrdinalIgnoreCase) => "TriggerRight", var a when a.Equals("LT", StringComparison.OrdinalIgnoreCase) => "TriggerLeft", var a => a };
+            if (Enum.TryParse<JoyAxis>(axisName, true, out var axis) && float.TryParse(o[(eq + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            { Input.ParseInputEvent(new InputEventJoypadMotion { Device = 0, Axis = axis, AxisValue = value }); return; }
+            GD.PrintErr($"INSCRIPT: cannot read axis op '{op}'"); return;
+        }
         if (o.Length > 1 && (o[0] is '+' or '-'))
         {
             bool down = o[0] == '+';
@@ -90,18 +103,58 @@ public partial class NetworkView
     }
 
     /// <summary>One <c>INSFIRE</c> line per own predicted shot: the sim tick it fired on, the process frame and uptime it was drawn in, the client's current tick, clip and heat.</summary>
+    // DIAG first-tap-1130: the frame's own shots wait until the characters are placed (InputScriptAfterPlace), so INSFIRE can name the pose, the recoil and the barrel's error on the fire frame.
+    readonly List<(uint Tick, SelfEvents Ev, bool MeleeBefore)> _insFirePending = new();
+
     void InputScriptOwnEvents(PlayerState me)
     {
         if (!InputScriptOn || _insStart < 0) return;
         foreach (var (tick, ev) in _frameOwnEvents)
-            if (ev.Fired) GD.Print($"INSFIRE shot_tick={tick} frame={Engine.GetFramesDrawn()} ms={Time.GetTicksMsec()} client_tick={_client!.Tick} clip={me.Clip} stage={ev.ShotStage} heat={me.Heat:F2} pos={me.Position.X:F2},{me.Position.Y:F2}");
+            if (ev.Fired) _insFirePending.Add((tick, ev, _meleeMode.Active));
     }
 
-    /// <summary>One <c>INSSAMPLE</c> line per sampled tick that carries a button (live or replayed): the tick, the buttons, the frame and uptime, the client's tick and whether it was an early tick.</summary>
+    /// <summary>
+    /// DIAG first-tap-1130: once a frame after the characters are placed: one <c>INSFIRE</c> line per own predicted shot of this frame (the sim tick it fired on, the frame and uptime it was drawn in,
+    /// the client's tick, clip, stage, heat), plus <c>recoil</c> (the recoil layer restarted this frame), <c>pose</c> (hip, aim, clip or other after placement), <c>melee_mode</c> (before -> after),
+    /// <c>muzzle_err</c> (barrel against the aim, degrees), <c>ready</c> (ReadyTicks) and <c>sprint</c> (above run speed).
+    /// </summary>
+    void InputScriptAfterPlace(PlayerState me)
+    {
+        if (_insFirePending.Count == 0 || _client is null) return;
+        var own = HipOf(_client.PlayerId);
+        string pose = _local?.StanceKey is null ? "clip" : me.Aiming || own.Kind == PoseKind.Aim ? "aim" : own.Kind == PoseKind.Hip ? "hip" : "other";
+        string muzzle = "-";
+        if (_gameSpace is not null && MuzzleWorld(_client.PlayerId) is { } m)
+        {
+            var aim = Combat.AimDirection(me.Yaw, me.Pitch);
+            muzzle = Mathf.RadToDeg(m.Direction.AngleTo((_gameSpace.Basis * new Vector3(aim.X, aim.Y, aim.Z)).Normalized())).ToString("F1", CultureInfo.InvariantCulture);
+        }
+        float speed = MathF.Sqrt(me.Velocity.X * me.Velocity.X + me.Velocity.Y * me.Velocity.Y);
+        int sprint = _config is not null && speed > _config.RunSpeed + 0.25f ? 1 : 0;
+        foreach (var (tick, ev, before) in _insFirePending)
+            GD.Print($"INSFIRE shot_tick={tick} frame={Engine.GetFramesDrawn()} ms={Time.GetTicksMsec()} client_tick={_client.Tick} clip={me.Clip} stage={ev.ShotStage} heat={me.Heat:F2} pos={me.Position.X:F2},{me.Position.Y:F2}"
+                + $" recoil={(own.RecoilAt == _connectedFor ? 1 : 0)} pose={pose} melee_mode={(before ? 1 : 0)}->{(_meleeMode.Active ? 1 : 0)} muzzle_err={muzzle} ready={me.ReadyTicks} sprint={sprint}");
+        _insFirePending.Clear();
+    }
+
+    PlayerState? _insLastSampled;
+
+    /// <summary>
+    /// One <c>INSSAMPLE</c> line per sampled tick that carries a button (live or replayed): the tick, the buttons, the frame and uptime, the client's tick and whether it was an early tick; DIAG
+    /// first-tap-1130 adds <c>evade jump grounded speed</c> of the predicted state, and one <c>INSWALL</c> line when an evade ends before its clip's end (a wall hit, or a cut).
+    /// </summary>
     void InputScriptSampled(PlayerInput input)
     {
-        if (!InputScriptOn || _insStart < 0 || (input.Buttons == InputButtons.None && !ProbeArgs.Contains("--input-script-ticks"))) return;   // --input-script-ticks: every sampled tick, not only those with a button
-        GD.Print($"INSSAMPLE tick={input.Tick} buttons={input.Buttons} move={input.MoveX:F1},{input.MoveY:F1} frame={Engine.GetFramesDrawn()} ms={Time.GetTicksMsec()} early={_client!.EarlyTicks} pos={_client.Predicted.Position.X:F2},{_client.Predicted.Position.Y:F2}");
+        if (!InputScriptOn || _insStart < 0 || _client is null) return;
+        var p = _client.Predicted;
+        if (_insLastSampled is { EvadeTicks: > 0 } last && p.EvadeTicks == 0 && _config is not null && Evade.Move(last, _config) is { } move
+            && Evade.Time(last, _config) + _config.TickSeconds + 1e-4f < move.Duration)
+            GD.Print($"INSWALL tick={input.Tick} evade_ticks={last.EvadeTicks} at={Evade.Time(last, _config):F3}s of {move.Duration:F3}s grounded={(p.Grounded ? 1 : 0)} jump={p.Jump} pos={p.Position.X:F2},{p.Position.Y:F2},{p.Position.Z:F2}");
+        _insLastSampled = p;
+        if (input.Buttons == InputButtons.None && !ProbeArgs.Contains("--input-script-ticks")) return;   // --input-script-ticks: every sampled tick, not only those with a button
+        float speed = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Y * p.Velocity.Y);
+        GD.Print($"INSSAMPLE tick={input.Tick} buttons={input.Buttons} move={input.MoveX:F1},{input.MoveY:F1} frame={Engine.GetFramesDrawn()} ms={Time.GetTicksMsec()} early={_client.EarlyTicks} pos={p.Position.X:F2},{p.Position.Y:F2}"
+            + $" evade={p.EvadeTicks} jump={p.Jump} grounded={(p.Grounded ? 1 : 0)} speed={speed:F2}");
     }
 
     // ---- --grab-frames <dir> [--grab-fps 30] [--grab-quality 0.9]: live own-view capture (frames named f<n>_<uptime ms>_<process frame>.jpg) ----
