@@ -39,6 +39,7 @@ public partial class NetworkView
         if (oldFlight || CmdFlag("old-draw-clock")) o = o with { SteadyDrawClock = false };
         if (oldFlight || CmdFlag("old-draw-blend")) o = o with { SmoothDrawBlend = false };
         if (oldFlight || CmdFlag("old-correction-fade")) o = o with { SpeedAwareFade = false };
+        if (oldFlight || CmdFlag("old-landing-step")) o = o with { StopStep = false };
         if (CmdArg("interp-delay") is { } ms && double.TryParse(ms, NumberStyles.Float, CultureInfo.InvariantCulture, out double delay) && delay >= 0 && delay <= 500)
             o = o with { AdaptiveInterpolation = false, InterpolationDelay = TimeSpan.FromMilliseconds(delay) };
         else if (old) o = o with { AdaptiveInterpolation = false };
@@ -46,7 +47,7 @@ public partial class NetworkView
             o = o with { LatencyReadout = CmdArg("net-latency") is { } s && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0 ? seconds : 5.0 };
         o = o with { LatencyLog = line => GD.Print(line) };
         GD.Print($"net feel: input lead {(!o.SmoothInputLead ? "old steps" : o.PreciseLead ? $"on the server's slack ({o.LeadLossTicks:0.#} tick + jitter + {o.LeadMarginMs:0} ms)" : $"slewed to {o.TargetInputLead} ticks")}, extrapolation {o.MaxExtrapolationTicks:0.#} tick, own marine {(o.DrawOwnAhead ? "drawn ahead" : "old draw")}, " +
-                 $"draw clock {(o.SteadyDrawClock ? "steady" : "old")}, draw blend {(o.SmoothDrawBlend ? "spring" : "old")}, correction fade {(o.SpeedAwareFade ? "speed-aware" : "old 3 m")}, " +
+                 $"draw clock {(o.SteadyDrawClock ? "steady" : "old")}, draw blend {(o.SmoothDrawBlend ? "spring" : "old")}{(o.SmoothDrawBlend && !o.StopStep ? " (old landing step)" : "")}, correction fade {(o.SpeedAwareFade ? "speed-aware" : "old 3 m")}, " +
                  $"interpolation {(o.AdaptiveInterpolation ? $"adaptive {o.MinInterpolationDelay.TotalMilliseconds:F0}-{o.MaxInterpolationDelay.TotalMilliseconds:F0} ms" : $"fixed {o.InterpolationDelay.TotalMilliseconds:F0} ms")}, " +
                  $"predicted hits {(NoPredictedHits ? "off" : "on")}{(o.LatencyReadout > 0 || NetLatencyReadout.EnvSeconds > 0 ? ", latency readout on" : "")}");
         return o;
