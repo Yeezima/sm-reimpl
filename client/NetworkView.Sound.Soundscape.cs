@@ -54,7 +54,7 @@ public partial class NetworkView
         if (RecordMixArg is not { } to || _sound is null || _recorderFailed) return;
         if (_recorder is null)
         {
-            try { _recorder = new ClassicMixRecorder(to); GD.Print($"sound: recording the mix to {to} ({_recorder.Rate} Hz, float, after Master's effects and volume; --record-mix)"); }
+            try { _recorder = new ClassicMixRecorder(to); GD.Print($"sound: recording the mix to {to} ({_recorder.Rate} Hz, float, after Master's effects and volume; --record-mix) MIXSTART ms={Time.GetTicksMsec()} frame={Engine.GetFramesDrawn()}"); }   // DIAG capture-audio-1129: the uptime the wav's first sample belongs to
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { _recorderFailed = true; GD.PrintErr($"--record-mix: {ex.Message}"); return; }
         }
         _recorder.Drain();
