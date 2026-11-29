@@ -92,6 +92,31 @@ public class FirstTapWindowsDiag(ITestOutputHelper output)
         output.WriteLine(sb.ToString());
     }
 
+    /// <summary>The latency probe's plasma schedule (a raise press, 12 fire holds of 2 ticks, 12 one-tick taps, 0.5 s apart): heat and overheat at each press.</summary>
+    [FirstTapTraceDiag.DiagFact]
+    public void Plasma_heat_over_the_probe_schedule()
+    {
+        string game = GameInstall.TryLocate()!.Dir;
+        var c = GameplayTuning.LoadForMatch(game, ContentExtras.All).Config;
+        var s = Combat.Respawned(Loadouts.Choose(c, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0 }, c), -1, 1, -1), c) with { Slot = WeaponSlot.Pistol };
+        var sb = new StringBuilder(); sb.AppendLine($"heat spec {Loadouts.InHand(c, s)!.Heat}");
+        int k = 0, shots = 0;
+        for (int press = 0; press < 25; press++)
+        {
+            int hold = press <= 12 ? 2 : 1;
+            int at = k; float heatBefore = s.Heat; bool ovBefore = s.Overheated; bool fired = false;
+            for (int j = 0; j < 15; j++, k++)
+            {
+                s = Combat.StepPlayer(s, new PlayerInput((uint)(k + 1), 0f, 0f, 0f, j < hold ? InputButtons.Fire : InputButtons.None), c, out var e);
+                fired |= e.Fired;
+            }
+            if (fired) shots++;
+            sb.AppendLine($"press {press} (hold {hold}) at tick {at}: heat before {heatBefore:0.0} overheated {ovBefore} -> fired {fired}, heat after {s.Heat:0.0} overheated {s.Overheated}");
+        }
+        File.WriteAllText(Path.Combine(OutDir, "plasma-heat.txt"), sb.ToString());
+        output.WriteLine(sb.ToString());
+    }
+
     /// <summary>Fire taps through hops, swings, sprints and jumps on the install's Assault (both pistols): the prediction against the server's own ticks at 75 ms each way, 10 ms jitter, 5 % loss.</summary>
     [FirstTapTraceDiag.DiagFact]
     public void Prediction_matches_the_server_for_fire_taps_under_150ms_rtt_and_5pct_loss()

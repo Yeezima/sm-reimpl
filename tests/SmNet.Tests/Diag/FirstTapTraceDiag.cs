@@ -154,7 +154,7 @@ public class FirstTapTraceDiag(ITestOutputHelper output)
         Directory.CreateDirectory(OutDir);
         string game = GameInstall.TryLocate()!.Dir;
         var summary = new StringBuilder();
-        foreach (var (profile, extras) in new[] { ("extended", ContentExtras.All), ("faithful", ContentExtras.None) })
+        foreach (var (profile, extras) in new[] { ("extended", ContentExtras.All), ("faithful", ContentExtras.None), ("warfront", ContentProfiles.WarfrontProfile) })
         {
             var c = GameplayTuning.LoadForMatch(game, extras).Config;
             summary.AppendLine($"# {profile} tick={c.TickSeconds:0.0000} readyHold={c.ReadyHoldTicks} quickdraw={c.QuickdrawSwitch} buffer={c.InputBufferWindow} lockScale={c.ActionLockScale} hash={c.Hash():x16}");
