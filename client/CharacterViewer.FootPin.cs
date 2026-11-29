@@ -195,7 +195,9 @@ public partial class CharacterViewer
     }
 
     /// <summary>What <see cref="BeginStopSettle"/> needs: the idle the stop ends in (up to six clips and weights), its cross-fade, whether the body is at rest already and the expected time to rest.</summary>
-    public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, float BlendSeconds, bool AtRest, float ExpectedRestSeconds);
+    /// <param name="Blended">The rest pose is a blend layer (<see cref="BlendStance"/>: the aim-offset idle): its ankles are the leg correction's target, forward kinematics with the reference pose
+    /// for the bones a clip does not drive (<see cref="IkAdd"/>); else (a stance of one clip or a pitch triple) the drawn ankles keep those bones as posed.</param>
+    public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, float BlendSeconds, bool AtRest, float ExpectedRestSeconds, bool Blended = false);
 
     readonly StopFootState[] _stop = new StopFootState[2];
     bool _stopActive, _stopAtRest, _stopReleased;
@@ -220,7 +222,7 @@ public partial class CharacterViewer
     /// The ankle position and the foot's turn of each leg in the pose <paramref name="pose"/> (skeleton space): forward kinematics of each clip at time 0 over the leg's chain (as
     /// <see cref="IkAdd"/>), the positions weighted, the turn of the heaviest clip. False when a clip with weight is not in the rig or no clip has weight.
     /// </summary>
-    bool RestFootprint((string Clip, float Weight)[] pose, Vector3[] position, Quaternion[] rotation, float[]? times = null)
+    bool RestFootprint((string Clip, float Weight)[] pose, Vector3[] position, Quaternion[] rotation, float[]? times = null, bool blended = false)
     {
         if (_assets is null || _legs is null || _legs.Length != 2) return false;
         var sk = _assets.Model.Rig.Skeleton;
@@ -247,7 +249,8 @@ public partial class CharacterViewer
                 foreach (int b in _legs[l].Chain)
                 {
                     // A bone the clip does not drive keeps the pose it has (ApplyStances leaves it), not the reference pose.
-                    var local = trackOf[b] >= 0 ? _restSample[trackOf[b]] : CurrentLocal(b) ?? sk.ReferencePose[b];
+                    // A bone the clip does not drive: a blend layer's leg correction aims at the reference pose for it (IkAdd); a plain stance leaves it as posed (ApplyStances).
+                    var local = trackOf[b] >= 0 ? _restSample[trackOf[b]] : blended ? sk.ReferencePose[b] : CurrentLocal(b) ?? sk.ReferencePose[b];
                     model = local.ToMatrix() * model;   // row-vector convention: child * parent
                 }
                 position[l] += new Vector3(model.M41, model.M42, model.M43) * weight;
@@ -289,7 +292,8 @@ public partial class CharacterViewer
         if (_toeBones[0] < 0 || _toeBones[1] < 0) return 0;
         var restPos = new Vector3[2];
         var restRot = new Quaternion[2];
-        if (!RestFootprint(r.RestPose, restPos, restRot)) return 0;
+        if (!RestFootprint(r.RestPose, restPos, restRot, null, r.Blended)) return 0;
+        if (r.RestPose.Length > 0 && FootprintCalibration.TryGetValue(HeaviestOf(r.RestPose), out var calibration)) { restPos[0] += calibration[0]; restPos[1] += calibration[1]; }
         float blend = float.IsFinite(r.BlendSeconds) && r.BlendSeconds > 0f ? r.BlendSeconds : StanceFadeSeconds;
         var toe = new float[2];
         var distance = new float[2];
@@ -427,7 +431,7 @@ public partial class CharacterViewer
                 n = 0;
                 for (int i = 0; i < l.BlendAnims.Length; i++)
                     if (l.BlendAnims[i] is { } a && l.BlendWeights[i] > 1e-3f) { pose[n] = (a.Name, l.BlendWeights[i]); times[n] = BlendTime(l, i); n++; }
-                return RestFootprint(pose, position, rotation, times);
+                return RestFootprint(pose, position, rotation, times, blended: true);
             }
             bool Is(HavokBoundAnimation? a) => a is not null && string.Equals(a.Name, rest, StringComparison.OrdinalIgnoreCase);
             if (!(Is(l.Mid) || Is(l.Low) || Is(l.High))) continue;
@@ -446,6 +450,40 @@ public partial class CharacterViewer
     readonly Quaternion[] _liveRot = new Quaternion[2];
     /// <summary>A landed boot follows the live rest footprint at most this far a frame (m; ours): well under a visible slide, so the drop at the end has nothing left to correct.</summary>
     public const float StopConvergePerFrame = 0.0005f;
+
+    static int _stopFkDebug;
+
+    /// <summary>Per rest idle (its heaviest clip): the drawn ankles less the forward kinematics, skeleton space, measured at the end of the last settle into it (see ApplyStopPins).</summary>
+    static readonly System.Collections.Generic.Dictionary<string, Vector3[]> FootprintCalibration = new(StringComparer.OrdinalIgnoreCase);
+
+    static string HeaviestOf((string Clip, float Weight)[] pose)
+    {
+        string best = pose[0].Clip; float w = -1f;
+        foreach (var (c, x) in pose) if (x > w) { w = x; best = c; }
+        return best;
+    }
+
+    /// <summary>Test aid (<c>--feel-trace</c>, the first six settles): per chain bone of the left leg, whether the rest layer's dominant clip drives it and where forward kinematics and the drawn pose put it.</summary>
+    void StopFkDebug()
+    {
+        if (_assets is null || _skeleton is null || _legs is null || _stopRestClip is null) return;
+        var sk = _assets.Model.Rig.Skeleton;
+        var layer = _layers.Count > 0 ? _layers[0] : null;
+        if (_assets.Animation(_stopRestClip) is not { } clip) return;
+        if (!TrackOfBone.TryGetValue(clip, out var trackOf)) return;
+        if (_restSample.Length < clip.Animation.TrackCount) _restSample = new HavokTransform[clip.Animation.TrackCount];
+        clip.Animation.SampleInto(0f, _restSample);
+        var sb = new System.Text.StringBuilder($"STOPFK {_stopRestClip} layer {layer?.Key} blend {layer?.Blend is not null}:");
+        System.Numerics.Matrix4x4 model = System.Numerics.Matrix4x4.Identity;
+        foreach (int b in _legs[0].Chain)
+        {
+            var local = trackOf[b] >= 0 ? _restSample[trackOf[b]] : sk.ReferencePose[b];
+            model = local.ToMatrix() * model;
+            var drawn = _skeleton.GetBoneGlobalPose(b).Origin;
+            sb.Append($" {sk.BoneNames[b]}{(trackOf[b] >= 0 ? "" : "(undriven)")} fk {model.M41:F3}/{model.M42:F3}/{model.M43:F3} drawn {drawn.X:F3}/{drawn.Y:F3}/{drawn.Z:F3};");
+        }
+        GD.Print(sb.ToString());
+    }
 
     string? _stopRestClip;
     Vector3 _stopRootOffset;   // game space (the character's parent), see StopSettleBody
@@ -466,7 +504,21 @@ public partial class CharacterViewer
         float dt = _stopDt;
         _stopDt = 0f;
         // Once the stances play the rest idle: its live footprint replaces the estimate; boots under way aim at it, landed ones creep onto it (at most StopConvergePerFrame a frame).
-        if (!_stopReleased && LiveRestFootprint(_livePos, _liveRot))
+        // Once the stances show only the rest idle at its full fade, the pose's own ankles (before the pins) are the footprint itself; their difference from the forward kinematics is kept per
+        // idle (FootprintCalibration) for the next settle into it (the heavy bolter's and the pistol's idles: other layers move their legs after the stance, so the kinematics alone missed by up to 90 cm).
+        bool settled = !_stopReleased && StanceSettled();
+        bool live = !_stopReleased && LiveRestFootprint(_livePos, _liveRot);
+        if (live && _stopRestClip is { } key)
+        {
+            if (settled)
+            {
+                var cal = new Vector3[2];
+                for (int i = 0; i < 2; i++) { var own = sk.GetBoneGlobalPose(legs[i].Foot); cal[i] = own.Origin - _livePos[i]; _livePos[i] = own.Origin; _liveRot[i] = own.Basis.GetRotationQuaternion(); }
+                FootprintCalibration[key] = cal;
+            }
+            else if (FootprintCalibration.TryGetValue(key, out var cal)) { _livePos[0] += cal[0]; _livePos[1] += cal[1]; }
+        }
+        if (live)
         {
             var offset = StopRootOffsetWorld();
             for (int i = 0; i < 2; i++)
@@ -486,6 +538,7 @@ public partial class CharacterViewer
         bool landed = _stop[0].State is StopBoot.Landed && _stop[1].State is StopBoot.Landed;
         if (!_stopReleased && _stopAtRest && ((landed && StanceSettled()) || backstop))
         {
+            if (FeelTrace.Enabled && _stopFkDebug++ < 6) StopFkDebug();   // test aid: where the footprint's forward kinematics part from the drawn pose
             for (int i = 0; i < 2; i++)
             {
                 ref var b = ref _stop[i];

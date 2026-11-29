@@ -67,7 +67,7 @@ public partial class NetworkView
         {
             case StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest:
                 if (RestPoseOf(s) is { } rest)
-                    character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f)));
+                    character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f), rest.Blended));
                 break;
             case StopSettleVerdict.Rest: character.StopSettleBody(true, 0f, RootOffsetOf(s, own)); break;
             case StopSettleVerdict.Release: character.ReleaseSettle(PinReleaseSeconds); break;
@@ -99,14 +99,14 @@ public partial class NetworkView
     /// stop's cross-fade. Aiming: the family's standing aim triple by the pitch (0.1 s); a posture with turn data: its aim-offset idle by the twist and the pitch (the posture's stop blend); ready without
     /// one: the hip family's standing aim triple; else the plain idle clip (the stance fade, 0.15 s). Null when nothing resolves (no settle: the plain cross-fade).
     /// </summary>
-    ((string Clip, float Weight)[] Pose, float Blend)? RestPoseOf(PlayerState s)
+    ((string Clip, float Weight)[] Pose, float Blend, bool Blended)? RestPoseOf(PlayerState s)
     {
         if (_assets is null || _config is null) return null;
         s = s with { Yaw = BodyYawOf(s) };
         if (s.Aiming)
         {
             if (AimClassOf(s) is not { } cls || !_aimStances.TryGetValue(AimKeys[(int)cls][0], out var aim)) return null;
-            return (Triple(aim, s.Pitch), AimStopBlend);
+            return (Triple(aim, s.Pitch), AimStopBlend, false);
         }
         var posture = TurnData() is { } data ? TurnPostureOf(s, data) : null;
         if (posture is not null && TurnRigOf(posture) is { } rig)
@@ -120,12 +120,12 @@ public partial class NetworkView
             for (int i = 0; i < weights.Length && i < rig.Set.Clips.Length; i++)
                 if (weights[i] > 1e-4f && rig.Set.Clips[i].Clip is { } clip) pose.Add((clip, weights[i]));
             if (pose.Count == 0) return null;
-            return (pose.ToArray(), posture.StopBlend);
+            return (pose.ToArray(), posture.StopBlend, true);
         }
         if ((HipReady(s) || HeavyStaysReady(s)) && HipFamilyOf(s) is { } family)
-            return _aimStances.TryGetValue(AimKeys[(int)family][0], out var stand) ? (Triple(stand, s.Pitch), CharacterViewer.StanceFadeSeconds) : null;
+            return _aimStances.TryGetValue(AimKeys[(int)family][0], out var stand) ? (Triple(stand, s.Pitch), CharacterViewer.StanceFadeSeconds, false) : null;
         string idle = IdleClipOf(s) ?? _idleAnimation ?? CharacterViewer.DefaultAnimation;
-        return ([(idle, 1f)], CharacterViewer.StanceFadeSeconds);
+        return ([(idle, 1f)], CharacterViewer.StanceFadeSeconds, false);
     }
 
     /// <summary>A down / level / up triple weighted by the pitch as <see cref="CharacterViewer.Stance"/> weights it.</summary>
