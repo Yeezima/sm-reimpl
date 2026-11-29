@@ -406,8 +406,19 @@ public partial class CharacterViewer
         if (_stopRestClip is not { } rest) return true;
         var l = _layers[0];   // the one layer must be the idle the settle aims at (a run blend at rest is not)
         bool Is(HavokBoundAnimation? a) => a is not null && string.Equals(a.Name, rest, StringComparison.OrdinalIgnoreCase);
-        if (l.Blend is not null) { foreach (var c in l.Blend) if (string.Equals(c.Clip, rest, StringComparison.OrdinalIgnoreCase)) return true; return false; }
+        if (l.Blend is not null) return BlendLeadIs(l, rest);
         return Is(l.Mid) || Is(l.Low) || Is(l.High);
+    }
+
+    /// <summary>
+    /// Whether a blend layer's heaviest clip is <paramref name="clip"/>: the layer is the rest idle itself. A run's blend space holds the same standing clip as its idle share (the heavy bolter's and the pistol's
+    /// families: <c>SM_NAV_TB_Idle_S_AimFoward_01</c>, <c>SM_NAV_IdleL_CS_01</c>), so containing it is not enough: the footprint was read from the running pose and the boots landed 25 to 100 cm off.
+    /// </summary>
+    static bool BlendLeadIs(Layer l, string clip)
+    {
+        int best = -1; float w = 0f;
+        for (int i = 0; i < l.BlendWeights.Length; i++) if (l.BlendAnims[i] is not null && l.BlendWeights[i] > w) { w = l.BlendWeights[i]; best = i; }
+        return best >= 0 && string.Equals(l.Blend![best].Clip, clip, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -422,9 +433,7 @@ public partial class CharacterViewer
             if (l.Target < 1f) continue;
             if (l.Blend is not null)
             {
-                bool match = false;
-                foreach (var c in l.Blend) if (string.Equals(c.Clip, rest, StringComparison.OrdinalIgnoreCase)) { match = true; break; }
-                if (!match) continue;
+                if (!BlendLeadIs(l, rest)) continue;
                 int n = 0;
                 for (int i = 0; i < l.BlendAnims.Length; i++) if (l.BlendAnims[i] is not null && l.BlendWeights[i] > 1e-3f) n++;
                 var pose = new (string, float)[n]; var times = new float[n];
@@ -583,7 +592,7 @@ public partial class CharacterViewer
             if (b.State == StopBoot.Held && b.Waiting && FootPinRules.NearReach(hip.DistanceTo(wanted), legLength))
             {
                 ref var other = ref _stop[1 - i];
-                if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose && !other.Early) EarlyLand(ref other, toSkeleton, skeletonRotationInverse, g);
+                if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose && !other.Early) EarlyLand(ref other, 1 - i, toSkeleton, skeletonRotationInverse, g);
             }
             if (FootPinRules.OutOfReach(hip.DistanceTo(wanted), legLength))
             {
@@ -679,19 +688,31 @@ public partial class CharacterViewer
     public static float StopCorrectionMax;
 
     /// <summary>
-    /// Lead ruling 2026-11-30 (reach): the boot in the air lands at once on the ground under the point of its path it has reached, over <see cref="FootPinRules.StopNudgeSeconds"/> (no lift, no hover).
+    /// Lead rulings 2026-11-30 (reach): the boot in the air lands at once. Second ruling: the ground under the point of its path left corrections over 20 cm in 15 to 30 % of the heavy bolter's and the
+    /// pistol's ready stops, so it lands on its idle spot, clamped to its leg's reach from the hip (the time of a step that long, no lift, no hover); a boot the clamp leaves more than 4 cm off is
+    /// corrected after the other has landed as before. <paramref name="leg"/> is the boot's own leg.
     /// </summary>
-    void EarlyLand(ref StopFootState o, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Transform3D g)
+    void EarlyLand(ref StopFootState o, int leg, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Transform3D g)
     {
         var start = toSkeleton * o.HoldWorld;
         float u = Math.Clamp(o.U, 0f, 1f), ease = u * u * (3f - 2f * u);
         var rest = o.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();
-        var here = start.Lerp(rest, ease);
-        var drawn = here + new Vector3(0f, 0f, o.Lift * MathF.Sin(MathF.PI * u));
+        var drawn = start.Lerp(rest, ease) + new Vector3(0f, 0f, o.Lift * MathF.Sin(MathF.PI * u));
         var startRotation = skeletonRotationInverse * o.HoldRotWorld;
-        o.EarlySkel = new Vector3(here.X, here.Y, rest.Z);
+        var target = rest;
+        if (_skeleton is not null && _legs is not null)
+        {
+            var hip = _skeleton.GetBoneGlobalPose(_legs[leg].Thigh).Origin;
+            var knee = _skeleton.GetBoneGlobalPose(_legs[leg].Calf).Origin;
+            float reach = (hip.DistanceTo(knee) + knee.DistanceTo(_skeleton.GetBoneGlobalPose(_legs[leg].Foot).Origin)) * 0.999f;
+            var d = target - hip;
+            if (d.Length() > reach && d.LengthSquared() > 1e-8f) target = hip + d.Normalized() * reach;
+        }
+        o.EarlySkel = target;
         o.HoldWorld = g * drawn; o.HoldRotWorld = g.Basis.GetRotationQuaternion() * startRotation.Slerp(o.RestRot, ease);
-        o.Early = true; o.ForceLand = true; o.Lift = 0f; o.U = 0f; o.Start = _settleClock; o.Plan = FootPinRules.StopNudgeSeconds; o.Land = _settleClock + o.Plan;
+        float distance = new Vector2(drawn.X - target.X, drawn.Y - target.Y).Length();
+        o.Early = true; o.ForceLand = true; o.Lift = 0f; o.U = 0f; o.Start = _settleClock;
+        o.Plan = MathF.Max(FootPinRules.StopNudgeSeconds, FootPinRules.StopStep(distance, _stopBlend).Seconds); o.Land = _settleClock + o.Plan;
     }
 
     /// <summary>Where a moving or nudged boot is this frame (skeleton space) and how the foot turns: from its start to its spot (or onto the pose for a release or residual), smoothstep, with the step's arc.</summary>
