@@ -64,7 +64,7 @@ function Stop-VerifiedTree([int]$id, [int64]$start) {
     try {
         try {
             $root = Get-Process -Id $id -ErrorAction Stop
-            $null = $root.Handle
+            if (-not $root.Handle) { $root.Dispose(); return 0 }      # no full handle (PS 5.1 hides the refusal): never stopped by id alone
             if ($root.StartTime.ToFileTimeUtc() -ne $start) { $root.Dispose(); return 0 }
         } catch { return 0 }
         $handles.Add($root)
@@ -79,7 +79,7 @@ function Stop-VerifiedTree([int]$id, [int64]$start) {
                     $h = $null
                     try {
                         $h = Get-Process -Id $d -ErrorAction Stop
-                        $null = $h.Handle
+                        if (-not $h.Handle) { throw 'no handle' }
                         $row = $script:ProcessRows | Where-Object { $_.ProcessId -eq $d } | Select-Object -First 1
                         if ($row -and [Math]::Abs($h.StartTime.ToFileTimeUtc() - $row.Created.ToFileTimeUtc()) -lt 50000) { $handles.Add($h); $h = $null }      # only a checked one is killed; the id may have changed hands since the listing
                     } catch { }

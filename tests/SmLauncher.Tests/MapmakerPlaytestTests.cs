@@ -184,7 +184,7 @@ public class MapmakerPlaytestTests
         string data = t["data"];
         string state = Path.Combine(data, "tmp-build", "mapmaker-playtest");
         Directory.CreateDirectory(state);
-        using var victim = Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, ArgumentList = { "-NoProfile", "-Command", "Start-Sleep -Seconds 60" } })!;
+        using var victim = Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, ArgumentList = { "-NoProfile", "-Command", "Start-Sleep -Seconds 600" } })!;      // long enough that it never ends on its own under a loaded full run; killed in finally
         try
         {
             long start = victim.StartTime.ToFileTimeUtc();
@@ -197,7 +197,7 @@ public class MapmakerPlaytestTests
             File.WriteAllText(Path.Combine(state, "run.json"), "{\"pids\":[{\"pid\":" + victim.Id + ",\"start\":" + start + "}]}");
             var (c2, o2) = RunWith(script, null, data, "-Stop");
             Assert.Equal(0, c2);
-            Assert.Contains("Stopped 1", o2);
+            Assert.True(o2.Contains("Stopped 1"), o2);
             Assert.True(victim.WaitForExit(10_000));
         }
         finally { if (!victim.HasExited) victim.Kill(); }     // only the process this test started
