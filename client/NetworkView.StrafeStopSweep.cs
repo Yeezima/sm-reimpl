@@ -104,7 +104,7 @@ public partial class NetworkView
                 if (inSeg >= 1.5)
                 {
                     _ssLeg++;
-                    if (_ssLeg >= StrafeStopLegs.Length) { GD.Print($"SSWEEP done at t {_connectedFor:F2}"); GetTree().Quit(0); }
+                    if (_ssLeg >= StrafeStopLegs.Length) { GD.Print($"SSWEEP done at t {_connectedFor:F2}"); GetTree().Quit(0); _ssLeg = StrafeStopLegs.Length - 1; _ssPhase = 2; _ssTick = tick; return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f); }
                     _ssPhase = 0; _ssTick = tick; _ssSegment = 0;
                     leg = StrafeStopLegs[_ssLeg];
                     GD.Print($"SSWEEP leg {_ssLeg} {leg.Name} at t {_connectedFor:F3} tick {tick}");

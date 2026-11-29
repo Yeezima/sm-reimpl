@@ -213,16 +213,25 @@ def sim_compare(rows, inputs, brows, binputs):
     a, b = sim_rows(rows, inputs), sim_rows(brows, binputs)
     compared = mismatched = 0
     examples = []
+    def segticks(inputs, n):
+        s0 = inputs.get(f"{n}:seg0")
+        return tuple(int(inputs[f"{n}:seg{k}"]['tick']) - int(s0['tick']) if f"{n}:seg{k}" in inputs else None for k in range(4)) if s0 else None
     for n in a:
         if n not in b: continue
-        a0 = a[n][min(a[n])]; b0 = b[n][min(b[n])]
+        if segticks(inputs, n) != segticks(binputs, n):   # the input itself differs (a client tick jump at a segment's end): not a simulation difference
+            examples.append((n, 'input', segticks(inputs, n), segticks(binputs, n)))
+            continue
+        common = set(a[n]) & set(b[n])
+        if not common: continue
+        a0 = a[n][min(common)]; b0 = b[n][min(common)]   # the same tick offset in both (a frame may skip a tick at a leg's start)
         for off, r in a[n].items():
             q = b[n].get(off)
             if q is None: continue
             compared += 1
-            ra = (r['vel_x'], r['vel_y'], f"{fnum(r, 'pred_x') - fnum(a0, 'pred_x'):.3f}", f"{fnum(r, 'pred_y') - fnum(a0, 'pred_y'):.3f}")
-            rb = (q['vel_x'], q['vel_y'], f"{fnum(q, 'pred_x') - fnum(b0, 'pred_x'):.3f}", f"{fnum(q, 'pred_y') - fnum(b0, 'pred_y'):.3f}")
-            if ra != rb:
+            # the velocities as printed; the position relative to the leg's first tick within 0.5 mm (both origins are printed to 0.1 mm, so their difference rounds)
+            ra = (r['vel_x'], r['vel_y'], fnum(r, 'pred_x') - fnum(a0, 'pred_x'), fnum(r, 'pred_y') - fnum(a0, 'pred_y'))
+            rb = (q['vel_x'], q['vel_y'], fnum(q, 'pred_x') - fnum(b0, 'pred_x'), fnum(q, 'pred_y') - fnum(b0, 'pred_y'))
+            if ra[:2] != rb[:2] or abs(ra[2] - rb[2]) > 0.0005 or abs(ra[3] - rb[3]) > 0.0005:
                 mismatched += 1
                 if len(examples) < 5: examples.append((n, off, ra, rb))
     return compared, mismatched, examples
