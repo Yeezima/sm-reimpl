@@ -80,13 +80,14 @@ public static class FootPinRules
     /// <summary>A body not at rest this long after the settle began releases the pins (s).</summary>
     public const double StopBrakeTimeout = 0.5;
     /// <summary>
-    /// Lead ruling 2026-11-30: a held boot whose ankle is farther from the hip than this share of the leg's length makes the boot in the air land at once, on the ground under the point of its path
-    /// it has reached (the weight transfer); the held boot then steps. The early-landed boot is corrected afterwards only when it is more than <see cref="StopStepMin"/> off its spot (one step).
+    /// Lead ruling 2026-11-30: a held boot whose ankle comes within this distance of the leg's full stretch (hip to ankle at thigh plus calf) makes the boot in the air land at once, on the ground
+    /// under the point of its path it has reached (the weight transfer); the held boot then steps. The early-landed boot is corrected afterwards only when it is more than <see cref="StopStepMin"/> off
+    /// its spot (one step). A share of the leg (the lead's example, 90 %) fired at once in aim and ready: a standing leg is already at 90 to 97 % of its stretch (m; ours).
     /// </summary>
-    public const float StopEarlyLandReach = 0.9f;
+    public const float StopNearReachMargin = 0.02f;
 
-    /// <summary>Whether a held ankle <paramref name="hipToAnkle"/> metres from the hip of a leg <paramref name="legLength"/> long is near its reach (<see cref="StopEarlyLandReach"/>); false for non-finite input.</summary>
-    public static bool NearReach(float hipToAnkle, float legLength) => float.IsFinite(hipToAnkle) && float.IsFinite(legLength) && legLength > 0f && hipToAnkle > StopEarlyLandReach * legLength;
+    /// <summary>Whether a held ankle <paramref name="hipToAnkle"/> metres from the hip of a leg <paramref name="legLength"/> long is near its reach (<see cref="StopNearReachMargin"/>); false for non-finite input.</summary>
+    public static bool NearReach(float hipToAnkle, float legLength) => float.IsFinite(hipToAnkle) && float.IsFinite(legLength) && legLength > 0f && hipToAnkle > legLength - StopNearReachMargin;
 
     /// <summary>Whether a boot that landed early <paramref name="offset"/> metres from its idle spot gets its one correction step (more than <see cref="StopStepMin"/>).</summary>
     public static bool EarlyLandCorrects(float offset) => float.IsFinite(offset) && offset > StopStepMin;
