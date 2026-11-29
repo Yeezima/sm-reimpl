@@ -18,7 +18,7 @@
 #>
 param([Parameter(Mandatory)][ValidateSet('record', 'replay', 'live')][string]$Action, [string]$Demo = '', [string]$Set = 'prelim', [string]$Label = '', [string]$Build = 'harness',
       [string]$Content = 'extended', [string]$Mode = 'annihilation', [string]$Map = 'mp_tdm_09', [int]$Marines = 5, [int]$Chaos = 5, [int]$Seconds = 150, [int]$Runs = 3,
-      [switch]$Cold, [switch]$Companion, [switch]$NoQuiet, [string]$ClientArgs = '', [string]$EngineArgs = '', [string]$ServerExe = '', [string]$Resolution = '1920x1080', [string]$RecorderClass = 'tactical', [switch]$RecorderWindowed)
+      [switch]$Cold, [switch]$Companion, [switch]$NoQuiet, [string]$ClientArgs = '', [string]$EngineArgs = '', [string]$ServerExe = '', [string]$Resolution = '1920x1080', [string]$RecorderClass = 'tactical', [switch]$RecorderWindowed, [switch]$Deciding, [switch]$KeepQuiet)
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $RepoRoot 'tools\quiet-launch.ps1')
@@ -97,6 +97,11 @@ try {
     elseif ($Action -eq 'replay') {
         if (-not (Test-Path -LiteralPath $demoFile)) { throw "no demo $demoFile" }
         $names = if ($Companion) { @('companion') } elseif ($Cold) { @('cold') } else { 1..$Runs | ForEach-Object { "run$_" } }
+        # A quiet window this shell already holds (a batch driver called this script with -KeepQuiet before) is carried on, with its own start time.
+        if ((-not $NoQuiet) -and (Test-Path -LiteralPath $script:QuietLock)) {
+            $tok = (Get-Content -LiteralPath $script:QuietLock | Select-Object -First 1) -split '\s+'
+            if ($tok[0] -eq "$PID") { $quietSince = try { [datetime]::Parse($tok[2]).ToLocalTime() } catch { Get-Date } }
+        }
         foreach ($name in $names) {
             $run = Join-Path $outRoot $name
             if (Test-Path -LiteralPath $run) { Remove-Item -Recurse -Force -LiteralPath $run }
@@ -108,7 +113,7 @@ try {
             $u = Use-UserFolder "scene-$Set-$Label"
             Wait-Floor 6 "replay $name"
             if (-not $NoQuiet) {
-                $gating = -not $Companion   # the cold and matched runs gate; a companion (diagnosis) run yields to queued captures
+                $gating = (-not $Companion) -or $Deciding   # timing runs and runs that decide something (lead ruling 2026-11-30) gate; an exploratory companion run yields to queued captures
                 if ($quietSince -and ((Get-Date) - $quietSince).TotalMinutes -gt 38) { Exit-QuietWindow; $quietSince = $null; Start-Sleep -Seconds 90 }
                 # Between runs: if someone else now holds the windowed slot (or, for a diagnosis run, a higher-priority capture is queued), give the
                 # quiet window back so that capture can run; Enter-QuietWindow then waits for it unlocked.
@@ -117,7 +122,7 @@ try {
                 $waited = Wait-Idle -Own $own.ToArray() -Seconds 60 -MaxWaitMinutes 25
                 Write-Run "quiet: waited $waited s for the machine to go idle before $name"
             } else { Wait-ForeignQuiet "replay $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
-            Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and (-not $Companion)); Wait-GodotSlots 1
+            Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and ((-not $Companion) -or $Deciding)); Wait-GodotSlots 1
             $c = @('--play-demo', $demoFile, '--content', $Content) + $extra
             if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
             $c += @('--quit-after', "$($Seconds + 120)")
@@ -151,7 +156,7 @@ finally {
     $env:APPDATA = $realAppData
     Exit-WindowedSlot
     foreach ($id in $own) { Stop-Own $id }
-    Exit-QuietWindow
+    if (-not $KeepQuiet) { Exit-QuietWindow }   # -KeepQuiet: a batch driver holds the window across its runs and releases it itself
     Remove-Item Env:\SM_PERF_BUILD_SHA -ErrorAction SilentlyContinue
 }
 Write-Host "out: $outRoot"
