@@ -54,7 +54,7 @@ public sealed partial class GameServer
         string dir = DevPickDirForTests ?? CustomMaps.PickDir();
         string? install = _options.DevTools.GameDir;
         var hold = DevFilePickHoldForTests;
-        Log?.Invoke($"dev tools: map file pick: entry {index} of {dir} (player {player}): reading and checking it; the match goes on meanwhile");
+        Log?.Invoke($"dev tools: map file pick: entry {index} of the maps folder (player {player}): reading and checking it; the match goes on meanwhile");   // never the folder itself (a path of this PC)
         // Off the tick: listing the folder, and a map with SM1 pieces or imported models takes seconds to compile; the clients and bots must keep hearing from the server meanwhile.
         var work = new Task<FilePickResult>(() =>
         {
@@ -69,7 +69,7 @@ public sealed partial class GameServer
         });
         _filePick = work;
         if (DevFilePickInlineForTests && hold is null) work.RunSynchronously();
-        else work.Start();
+        else work.Start(TaskScheduler.Default);
         Answer(DevNote.MapLoading, "Loading the map...");
     }
 
@@ -84,7 +84,7 @@ public sealed partial class GameServer
         string fileName = _filePickName ?? "the map file";
         if (r.File is null && r.Error is null)
         {
-            Log?.Invoke($"dev tools: map file pick refused: the entry does not match the panel's ({r.Listed} files in {r.Dir}: the folder changed, or the panel lists another folder)");
+            Log?.Invoke($"dev tools: map file pick refused: the entry does not match the panel's ({r.Listed} files in the maps folder: the folder changed, or the panel lists another folder)");
             Answer(DevNote.MapRefused, "The maps folder changed since the panel listed it: close and reopen F6, then pick again.");
             SendDevStates();
             return;
