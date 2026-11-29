@@ -326,6 +326,10 @@ public sealed partial class GameClient
         var (from, to, _) = DrawPair();
         if (!from.Alive || from.PlayerId != to.PlayerId || System.Numerics.Vector3.Distance(from.Position, to.Position) > ViewSmoothing.TeleportDistance) return null;
         double f = Math.Clamp(1.0 - ((behind ? next - tick : next) - now.TotalSeconds) / tick, 0.0, 3.0);
+        // feel/flight-camera: past the pair's newest state the course goes on at that state's own velocity, not along the pair's step: a stop (a pound's landing, a wall) then
+        // ends the course where the state stands instead of carrying it on past (a 0.5 m overshoot sprung back at the landing of a dive). Old blend: along the step, as before.
+        if (_options.SmoothDrawBlend && f > 1.0 && float.IsFinite(to.Velocity.X + to.Velocity.Y + to.Velocity.Z))
+            return to.Position + to.Velocity * (float)((f - 1.0) * tick) + DrawBlendOffset();
         return from.Position + (to.Position - from.Position) * (float)f + DrawBlendOffset();
     }
 
