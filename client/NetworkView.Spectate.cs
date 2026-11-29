@@ -54,6 +54,13 @@ public partial class NetworkView
 
     /// <summary><c>--old-camera-collision</c> (test aid, camera/hop-and-walls): every follow camera's M40-T6 behaviour: the ring of rays, no release hold or margin, no aim correction.</summary>
     static readonly bool OldCameraCollision = CmdFlag("old-camera-collision");
+    /// <summary>
+    /// <c>--old-boom-pull</c> (feel/flight-camera restore switch): the rig camera's legs as before the flight-camera fix: each leg's own instant hard clamp, no acceleration limit on
+    /// the pull-in, no chain coupling and no single wall guard.
+    /// </summary>
+    static readonly bool OldBoomPull = CmdFlag("old-boom-pull");
+    /// <summary>feel/flight-camera: the rig camera's legs pull in with the acceleration limit, without their own hard clamp, coupled, behind the single guard.</summary>
+    static bool NewBoomPull => !OldCameraCollision && !OldBoomPull;
 
     bool? _spectateCuts;
     /// <summary><c>--spectate-cuts</c> (capture aid, read from the command line): spectator views jump to their raw pose instead of blending.</summary>
@@ -136,20 +143,24 @@ public partial class NetworkView
     /// Damps <paramref name="fraction"/> (the camera's place along <paramref name="from"/> to <paramref name="to"/>) toward what
     /// the soft cast leaves free, then clamps it to what the hard cast leaves free; returns the position. See the class comment.
     /// </summary>
-    Vector3 DampFraction(SmNet.CameraBoom boom, bool placed, Vector3 from, Vector3 to, float delta, List<Vector3>? aheadFrom = null, List<Vector3>? aheadTo = null, float pullMaxSpeed = CameraPullMaxSpeed)
+    /// <remarks>feel/flight-camera: <paramref name="hardClamp"/> and <paramref name="pullAccel"/> go to <see cref="SmNet.CameraBoom.Step"/>; <paramref name="softRadius"/> is the soft cast's
+    /// sphere (the single guard casts the hard radius for both, once); <paramref name="softCap"/> is min-ed into the soft fraction (the chain coupling). The defaults are the step as before.</remarks>
+    Vector3 DampFraction(SmNet.CameraBoom boom, bool placed, Vector3 from, Vector3 to, float delta, List<Vector3>? aheadFrom = null, List<Vector3>? aheadTo = null, float pullMaxSpeed = CameraPullMaxSpeed,
+        bool hardClamp = true, float pullAccel = float.PositiveInfinity, float softRadius = CameraSoftRadius, float softCap = 1f)
     {
         float length = from.DistanceTo(to);
         if (length < 1e-3f || _client?.Collision is null) { boom.Reset(); return to; }
-        float soft = Math.Clamp(CastClear(from, to, CameraSoftRadius) / length, 0f, 1f);
+        float soft = Math.Clamp(CastClear(from, to, softRadius) / length, 0f, 1f);
         // The lines the same leg will have shortly (the soft target only: the hard clamp is for the present pose).
         if (aheadFrom is not null && aheadTo is not null)
             for (int i = 0; i < aheadFrom.Count; i++)
             {
                 float l = aheadFrom[i].DistanceTo(aheadTo[i]);
-                if (l > 1e-3f) soft = MathF.Min(soft, Math.Clamp(CastClear(aheadFrom[i], aheadTo[i], CameraSoftRadius) / l, 0f, 1f));
+                if (l > 1e-3f) soft = MathF.Min(soft, Math.Clamp(CastClear(aheadFrom[i], aheadTo[i], softRadius) / l, 0f, 1f));
             }
-        float hard = Math.Clamp(CastClear(from, to, CameraHardRadius) / length, 0f, 1f);
-        if (!OldCameraCollision) boom.Step(soft, hard, length, delta, placed, pullMaxSpeed);
+        if (float.IsFinite(softCap)) soft = MathF.Min(soft, Math.Clamp(softCap, 0f, 1f));   // feel/flight-camera: the chain coupling
+        float hard = softRadius == CameraHardRadius && aheadFrom is null && !(softCap < 1f) ? soft : Math.Clamp(CastClear(from, to, CameraHardRadius) / length, 0f, 1f);
+        if (!OldCameraCollision) boom.Step(soft, hard, length, delta, placed, pullMaxSpeed, hardClamp, pullAccel);
         else
         {
             // M40-T6, for before captures: no hold, no margin, the release runs at once.
