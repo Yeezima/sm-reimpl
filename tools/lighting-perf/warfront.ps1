@@ -113,7 +113,9 @@ try {
         Start-Sleep -Seconds 2
         $ownerAfter = Get-OwnerWarfrontStamp
         Write-Run "save guard after the run: the owner's Warfront folder is $(if ($ownerAfter -eq $ownerStamp) { 'unchanged' } else { "CHANGED (was '$ownerStamp', now '$ownerAfter'): TELL THE LEAD" }) ($ownerAfter)"
-        Get-ChildItem -LiteralPath $save -Recurse -File -Include *.log -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $run ("stage-" + $_.Name)) -ErrorAction SilentlyContinue }
+        # Only log files are copied beside the run (the stages' output already reaches server.log). -Include is ignored with -LiteralPath in Windows
+        # PowerShell, which on the first run copied every file of the private run folder, the throwaway client key among them: filter by extension.
+        Get-ChildItem -LiteralPath $save -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.log' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $run ("stage-" + $_.Name)) -ErrorAction SilentlyContinue }
         $crowd = Get-Content -LiteralPath (Join-Path $run 'client.log') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^musou: t ' } | Select-Object -Last 1
         Write-Run "$name done (user folder $(Split-Path -Leaf $user)); last crowd line: $crowd"
     }
