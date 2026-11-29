@@ -111,7 +111,7 @@ try {
             } else { Wait-ForeignQuiet "replay $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
             Enter-WindowedSlot "lighting-1130 $Set/$Label/$name"; Wait-GodotSlots 1
             $c = @('--play-demo', $demoFile, '--content', $Content) + $extra
-            if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe') } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
+            if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
             $c += @('--quit-after', "$($Seconds + 120)")
             $t0 = Get-Date
             $id = Start-Godot $engineBase $c (Join-Path $run 'client.log') -Windowed
