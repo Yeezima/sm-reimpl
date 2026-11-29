@@ -355,7 +355,8 @@ public sealed partial class Hud
     {
         if (_verifyEvery <= 0) return;
         if (GetViewport() is { } vp && !vp.Disable3D) vp.Disable3D = true;   // only the 2D layers are compared: the 3D world moves between two paused frames (shader time, temporal filters)
-        if (!Data.InGame || _verifyPending || ++_verifyFrames % _verifyEvery != 0) return;
+        // Not while the screen blink runs: it fades the whole window while the tree is paused (it always processes), so its two frames differ everywhere (seen at the join).
+        if (!Data.InGame || _verifyPending || ScreenBlink.Current is { Busy: true } || ++_verifyFrames % _verifyEvery != 0) return;
         _verifyPending = true;
         GetTree().Paused = true;
     }
