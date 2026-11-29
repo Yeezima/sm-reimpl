@@ -26,7 +26,8 @@ public enum StopEnd
 /// <param name="Decel">How fast it is slowing (m/s², over the last ~0.1 s).</param>
 /// <param name="Frame">The rendered frame's number (qc/reference-pass, review S-2): a stop not placed on the frame before this one was hidden (an action clip took the body). -1: no frame
 /// numbers (only the time backstop <see cref="SprintStopTracker.StaleBackstopSeconds"/> applies).</param>
-public readonly record struct StopFrame(double Now, bool Eligible, bool Ready, bool SimStopping, float Speed, float Forward, float Decel, long Frame = -1);
+/// <param name="FlagOnly">Player feel item 2 (F3): a stop starts only with the simulation's flag (<paramref name="SimStopping"/>); the heuristic start without it is off. False: as before.</param>
+public readonly record struct StopFrame(double Now, bool Eligible, bool Ready, bool SimStopping, float Speed, float Forward, float Decel, long Frame = -1, bool FlagOnly = false);
 
 /// <summary>
 /// The sprint stop's state machine (animation pass 3; engine-free, tested): when the stop clip starts, the clip time each frame and when it ends. The client
@@ -112,6 +113,7 @@ public sealed class SprintStopTracker
             return StopEnd.None;
         }
         if (clip is null || !f.Eligible || f.Ready || _used || f.Now - SprintAt > ArmSeconds || SprintAt >= f.Now || clip.RootForward.Count < 2) return StopEnd.None;
+        if (f.FlagOnly && !f.SimStopping) return StopEnd.None;   // player feel item 2 (F3): no full stop clip without the simulation's stop (a turn-out into a strafe slows as hard)
         if (!f.SimStopping && (f.Speed >= BelowRun * runSpeed || f.Speed <= RestSpeed || f.Forward < 0.5f * f.Speed || f.Decel < MinDecel)) return StopEnd.None;
         _used = true; Active = true; _withFlag = f.SimStopping; _rest = f.Speed <= RestSpeed;
         Time = clip.TimeAtSlowingSpeed(f.Speed); _min = f.Speed; _startAt = _frameAt = f.Now; _lastFrame = f.Frame;
