@@ -87,7 +87,12 @@ def main():
             print(f"| {name} | no gameplay frames | | | | | | | | | | {sum(load) / 1e6:.1f} | {max(load) / 1000.0 if load else 0:.1f} |")
             continue
         t0 = game[0][0]
-        window = [us for (t, us) in game[1:] if a.from_s <= (t - t0) / 1000.0 <= a.to_s]
+        # A frame belongs to the window (and bucket) in which it STARTED: its start is its stamp minus its interval. Cutting by the end stamp put a long
+        # stall that began before --from-s into the window whole (seen 2026-11-30: a 23 s load frame inside "from 20 s").
+        def started(t, us):
+            # The stamp is written to 0.001 ms and the interval to whole microseconds: clamp at zero so rounding never puts a frame before the window.
+            return max(0.0, (t - us / 1000.0 - t0) / 1000.0)
+        window = [us for (t, us) in game[1:] if a.from_s <= started(t, us) < a.to_s]
         st = stats(window, a.limit_ms)
         if st is None:
             continue
@@ -101,9 +106,9 @@ def main():
         if a.buckets > 0:
             b = {}
             for (t, us) in game[1:]:
-                s = (t - t0) / 1000.0
-                if a.from_s <= s <= a.to_s:
-                    b.setdefault(int(s // a.buckets), []).append(us)
+                s = started(t, us)
+                if a.from_s <= s < a.to_s:
+                    b.setdefault(int(max(s, 0.0) // a.buckets), []).append(us)
             print(f"\n  {name}: buckets of {a.buckets:g} s (start s: frames, p50, p95, worst ms, over the limit)", file=sys.stderr)
             for k in sorted(b):
                 v = sorted(b[k])
