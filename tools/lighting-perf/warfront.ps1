@@ -34,6 +34,16 @@ $own = [Collections.Generic.List[int]]::new()
 $realAppData = $env:APPDATA
 $envNames = @('SM_WF_DIR', 'SM_WF_SEED', 'SM_WF_START', 'SM_WF_ROSTERS', 'SM_TFW_KEEP_HUMAN', 'SM_WF_FORTRESS_WALK', 'SM_WF_LANE_WALK', 'SM_TICK_STATS', 'SM_PERF_BUILD_SHA') + @($ServerEnv.Keys)
 $quietSince = $null
+# The owner's own Warfront campaign folder (the default when SM_WF_DIR is not set): its file count and newest write time, as a text to compare.
+# Time stamps only; no file in it is opened. 'absent' when there is no such folder.
+function Get-OwnerWarfrontStamp {
+    $dir = Join-Path $env:LOCALAPPDATA 'sm-reimpl\warfront'
+    if (-not (Test-Path -LiteralPath $dir)) { return 'absent' }
+    $files = @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force -ErrorAction SilentlyContinue)
+    if ($files.Count -eq 0) { return 'empty' }
+    $newest = ($files | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
+    return ("{0} files, newest {1:s}Z" -f $files.Count, $newest)
+}
 $names = if ($Companion) { @('companion') } elseif ($Cold) { @('cold') } else { 1..$Runs | ForEach-Object { "run$_" } }
 try {
     foreach ($name in $names) {
@@ -60,7 +70,14 @@ try {
         Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and (-not $Companion)); Wait-GodotSlots 1
         $env:SM_WF_DIR = $save; $env:SM_WF_SEED = "$Seed"; $env:SM_TFW_KEEP_HUMAN = '1'; $env:SM_TICK_STATS = '10'; $env:SM_PERF_BUILD_SHA = $buildSha
         if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1'; $env:SM_WF_LANE_WALK = '20' }
-        foreach ($k in $ServerEnv.Keys) { Set-Item -Path "Env:\$k" -Value ([string]$ServerEnv[$k]) }
+        foreach ($k in $ServerEnv.Keys) {
+            if ($k -eq 'SM_WF_DIR') { throw 'SM_WF_DIR is this script''s to set (the private run folder); it is not accepted in -ServerEnv' }
+            Set-Item -Path "Env:\$k" -Value ([string]$ServerEnv[$k])
+        }
+        if ($env:SM_WF_DIR -ne $save -or -not $save.StartsWith((Join-Path $env:LOCALAPPDATA 'sm-reimpl\test-saves\lighting-1130'), [StringComparison]::OrdinalIgnoreCase)) { throw "SM_WF_DIR is not the private run folder ($($env:SM_WF_DIR)); nothing was started" }
+        # The owner's own campaign lives in the default folder. This run must never write there: its newest write time is noted before the server
+        # starts and checked before the client starts and after the run (time stamps only; nothing in it is opened).
+        $ownerStamp = Get-OwnerWarfrontStamp
         $port = Get-FreeUdpPort 27940 27990
         $slog = Join-Path $run 'server.log'
         $server = Start-QuietProcess -FilePath $ServerExe -ArgumentList @('--content', 'warfront', '--bind', '127.0.0.1', '--port', "$port", '--warfront-max-humans', '1') -WorkingDirectory (Split-Path -Parent $ServerExe) -StdOut $slog
@@ -69,6 +86,15 @@ try {
         while ((Get-Date) -lt $deadline -and -not $server.HasExited) { if ((Get-Content -LiteralPath $slog -ErrorAction SilentlyContinue) -match 'smserver on UDP|listening|stage .* ready|warfront:') { break }; Start-Sleep -Milliseconds 500 }
         if ($server.HasExited) { throw "the Warfront server ended: $(Get-Content -LiteralPath $slog | Select-Object -Last 5)" }
         Start-Sleep -Seconds 8
+        # Gate before any client exists (the client is what deploys and fights): the server must be seen writing into the private folder, and the
+        # owner's folder must be as it was. Otherwise the server is stopped and no client is started.
+        $mineFiles = @(Get-ChildItem -LiteralPath $save -Recurse -File -ErrorAction SilentlyContinue)
+        $ownerNow = Get-OwnerWarfrontStamp
+        if ($mineFiles.Count -eq 0 -or $ownerNow -ne $ownerStamp) {
+            Stop-Own $server.Id; Exit-WindowedSlot
+            throw "Warfront save guard: private folder has $($mineFiles.Count) file(s); the owner's Warfront folder stamp was '$ownerStamp' and is '$ownerNow'. The server was stopped and no client was started."
+        }
+        Write-Run "save guard: the server wrote $($mineFiles.Count) file(s) into the private run folder ($(($mineFiles | Select-Object -First 4 | ForEach-Object { $_.Name }) -join ', ')); the owner's Warfront folder is unchanged ($ownerStamp)"
         $env:APPDATA = $user
         $c = @('--connect', "127.0.0.1:$port", '--content', 'warfront', '--warfront-key-file', (Join-Path $save 'key.json'), '--bot', '--warfront-bot', '--warfront-deploy-after', '10', '--bot-full-load')
         if ($Scene -eq 'fortress') { $c += @('--warfront-bot-pick', 'last') }
@@ -85,6 +111,8 @@ try {
         $env:APPDATA = $realAppData
         Stop-Own $server.Id
         Start-Sleep -Seconds 2
+        $ownerAfter = Get-OwnerWarfrontStamp
+        Write-Run "save guard after the run: the owner's Warfront folder is $(if ($ownerAfter -eq $ownerStamp) { 'unchanged' } else { "CHANGED (was '$ownerStamp', now '$ownerAfter'): TELL THE LEAD" }) ($ownerAfter)"
         Get-ChildItem -LiteralPath $save -Recurse -File -Include *.log -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $run ("stage-" + $_.Name)) -ErrorAction SilentlyContinue }
         $crowd = Get-Content -LiteralPath (Join-Path $run 'client.log') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^musou: t ' } | Select-Object -Last 1
         Write-Run "$name done (user folder $(Split-Path -Leaf $user)); last crowd line: $crowd"
