@@ -359,6 +359,7 @@ public partial class NetworkView : Node3D
         LooksExit();   // customizer T7: the shared assets must not keep asking this view for emblems
         TurnAimProbeFinal();   // M40-T5 (--anim-probe): the barrel-against-aim lines
         DemoClose();
+        InputScriptEnd();
         _client?.Leave();
         _transport?.Dispose();
         _transport = null;
@@ -457,6 +458,7 @@ public partial class NetworkView : Node3D
         Ph("client update (input, network)");
         DemoBeforeUpdate(delta);   // M40 T0: a replayed demo advances its clock by this frame and sets the recorded view
         LatencyProbeBeforeUpdate();   // feel/controls test aid (--latency-probe)
+        InputScriptBeforeUpdate(delta);   // DIAG capture-audio-1129: scripted own route (NetworkView.InputScript.cs)
         _client.Update(SampleInput, EarlyTickWanted);   // feel/controls: an input edge runs the next tick now (NetworkView.Controls.cs)
         DevToolsFrame();
         CancelEditorFrame();   // cancel-editor: the F8 panel (NetworkView.CancelEditor.cs)   // dev-tools (protocol 80): the panel, once a server announces the tools (NetworkView.DevTools.cs)
@@ -736,6 +738,7 @@ public partial class NetworkView : Node3D
         if (_demoPlayback is null) ExtrasExecutionTestPress(ref input);   // EXTRAS-HOOK: executions (X5 test aid --execution-bot-press): a bot taps Execute on its own Classic offer
         if (_client is not null) StepMeleeMode(_client.Predicted, input);   // camera/melee-orbit: the shared melee mode for bots, the dead and demos (a human's live input stepped it already, NetworkView.MeleeOrbit.cs)
         DemoRecordInput(input);
+        InputScriptSampled(input);   // DIAG capture-audio-1129
         _ownStickHeld = input.MoveX != 0f || input.MoveY != 0f;   // anim/jump-pack-blend: the sim's landing is the run landing when the stick is held at the touchdown
         NoteSentInput(input);   // feel/bullets: the shot of this tick is drawn on the ray this input carries (NetworkView.Bullets.cs)
         Ph("client update (tick step)");   // the prediction step and the send follow in GameClient.Update
