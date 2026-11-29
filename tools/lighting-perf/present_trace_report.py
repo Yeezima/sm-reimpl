@@ -53,6 +53,8 @@ def main():
     ap.add_argument("--from-s", type=float, default=0.0)
     ap.add_argument("--to-s", type=float, default=float("inf"))
     ap.add_argument("--buckets", type=float, default=0.0)
+    ap.add_argument("--from-mark", default="", help="start the window at the last mark holding these words (--from-s then counts from the mark)")
+    ap.add_argument("--to-mark", default="", help="end the window at the last mark holding these words")
     ap.add_argument("--segment", type=int, default=None, help="one gameplay segment (runs of gameplay frames between loading screens): 0 first, -1 last; default all")
     ap.add_argument("--setup", action="store_true")
     ap.add_argument("--json", default="")
@@ -87,12 +89,36 @@ def main():
             print(f"| {name} | no gameplay frames | | | | | | | | | | {sum(load) / 1e6:.1f} | {max(load) / 1000.0 if load else 0:.1f} |")
             continue
         t0 = game[0][0]
+        # --from-mark / --to-mark: the window's edge is the stamp of the last mark (within the chosen segment's time span) whose text holds the given
+        # words, e.g. "warfront band shown" (the landing). A trace without the mark gives no row rather than a wrong one.
+        def mark_at(words):
+            hits = []
+            for m in marks:
+                p = m.split(" ", 2)
+                if len(p) == 3 and words in p[2]:
+                    tm = float(p[1].split("=")[1])
+                    if game[0][0] - 1.0 <= tm <= game[-1][0]:
+                        hits.append(tm)
+            return hits[-1] if hits else None
+        if a.from_mark:
+            tm = mark_at(a.from_mark)
+            if tm is None:
+                print(f"| {name} | no mark '{a.from_mark}' in the chosen segment: no row | | | | | | | | | | | |")
+                continue
+            a_from = max(a.from_s, 0.0) + (tm - t0) / 1000.0
+        else:
+            a_from = a.from_s
+        a_to = a.to_s
+        if a.to_mark:
+            tm = mark_at(a.to_mark)
+            if tm is not None:
+                a_to = min(a_to, (tm - t0) / 1000.0)
         # A frame belongs to the window (and bucket) in which it STARTED: its start is its stamp minus its interval. Cutting by the end stamp put a long
         # stall that began before --from-s into the window whole (seen 2026-11-30: a 23 s load frame inside "from 20 s").
         def started(t, us):
             # The stamp is written to 0.001 ms and the interval to whole microseconds: clamp at zero so rounding never puts a frame before the window.
             return max(0.0, (t - us / 1000.0 - t0) / 1000.0)
-        window = [us for (t, us) in game[1:] if a.from_s <= started(t, us) < a.to_s]
+        window = [us for (t, us) in game[1:] if a_from <= started(t, us) < a_to]
         st = stats(window, a.limit_ms)
         if st is None:
             continue
@@ -107,7 +133,7 @@ def main():
             b = {}
             for (t, us) in game[1:]:
                 s = started(t, us)
-                if a.from_s <= s < a.to_s:
+                if a_from <= s < a_to:
                     b.setdefault(int(max(s, 0.0) // a.buckets), []).append(us)
             print(f"\n  {name}: buckets of {a.buckets:g} s (start s: frames, p50, p95, worst ms, over the limit)", file=sys.stderr)
             for k in sorted(b):

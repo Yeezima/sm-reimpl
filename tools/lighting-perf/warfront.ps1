@@ -14,7 +14,7 @@
   -Companion: --frame-profile and --perf-probe instead of the trace. -Cold: a fresh user folder (cold engine shader cache).
   Out: %LOCALAPPDATA%\sm-reimpl\perf\lighting-1130\<set>\<label>\<run>\ (trace.csv, client.log, server.log, stage logs).
 #>
-param([Parameter(Mandatory)][ValidateSet('lane', 'fortress')][string]$Scene, [string]$Set = 'prelim', [string]$Label = '', [string]$Build = 'harness', [int]$Runs = 3, [int]$Seconds = 230, [int]$Seed = 12345,
+param([Parameter(Mandatory)][ValidateSet('lane', 'fortress')][string]$Scene, [string]$Set = 'prelim', [string]$Label = '', [string]$Build = 'harness', [int]$Runs = 3, [int]$Seconds = 230, [int]$Seed = 12351, [int]$LaneWalk = 0,
       [switch]$Cold, [switch]$Companion, [switch]$NoQuiet, [string]$ClientArgs = '', [string]$EngineArgs = '', [string]$ServerExe = '', [string]$Resolution = '1920x1080', [hashtable]$ServerEnv = @{})
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -69,7 +69,7 @@ try {
         # The windowed slot and the Godot cap come BEFORE the server starts: a server of this run must never sit running while the run waits for a slot.
         Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and (-not $Companion)); Wait-GodotSlots 1
         $env:SM_WF_DIR = $save; $env:SM_WF_SEED = "$Seed"; $env:SM_TFW_KEEP_HUMAN = '1'; $env:SM_TICK_STATS = '10'; $env:SM_PERF_BUILD_SHA = $buildSha
-        if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1'; $env:SM_WF_LANE_WALK = '20' }
+        if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1'; if ($LaneWalk -gt 0) { $env:SM_WF_LANE_WALK = "$LaneWalk" } else { Remove-Item Env:SM_WF_LANE_WALK -ErrorAction SilentlyContinue } }
         foreach ($k in $ServerEnv.Keys) {
             if ($k -eq 'SM_WF_DIR') { throw 'SM_WF_DIR is this script''s to set (the private run folder); it is not accepted in -ServerEnv' }
             Set-Item -Path "Env:\$k" -Value ([string]$ServerEnv[$k])
@@ -98,7 +98,7 @@ try {
         $env:APPDATA = $user
         $c = @('--connect', "127.0.0.1:$port", '--content', 'warfront', '--warfront-key-file', (Join-Path $save 'key.json'), '--bot', '--warfront-bot', '--warfront-deploy-after', '10', '--bot-full-load')
         if ($Scene -eq 'fortress') { $c += @('--warfront-bot-pick', 'last') }
-        if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
+        if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace-events', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
         $c += @('--quit-after', "$Seconds") + @($ClientArgs -split ' ' | Where-Object { $_ })
         $e = @('--disable-vsync', '--resolution', $Resolution, '--audio-driver', 'Dummy') + @($EngineArgs -split ' ' | Where-Object { $_ })
         $ga = @('--windowed', '--background', '--exe', $game, '--log', (Join-Path $run 'client.log')) + $e + @('--')

@@ -36,6 +36,20 @@ public sealed partial class PresentTrace : Node
     string _setupAtGameplay = "";
     bool _written;
     static PresentTrace? _current;
+    bool _everView;            // a networked view has existed: a moment without one is a stage change (loading), not the menu
+    bool _hold;                // LoadingHold: added content says its own loading is still drawing (Warfront: the band's drawing steps)
+    bool _events;              // --present-trace-events: per-frame counters for the frames that matter (never in a timing run)
+    readonly double[] _evPrev = new double[7];
+    int _evGc0, _evGc1, _evGc2;
+    long _evAlloc, _evLastStamp;
+    static readonly Performance.Monitor[] EvMonitors =
+    [
+        Performance.Monitor.PipelineCompilationsCanvas, Performance.Monitor.PipelineCompilationsMesh, Performance.Monitor.PipelineCompilationsSurface,
+        Performance.Monitor.PipelineCompilationsDraw, Performance.Monitor.PipelineCompilationsSpecialization, Performance.Monitor.ObjectNodeCount, Performance.Monitor.ObjectResourceCount,
+    ];
+    static readonly string[] EvNames = ["pipelines canvas", "mesh", "surface", "draw", "specialization", "nodes", "resources"];
+    /// <summary>With <c>--present-trace-events</c>: a frame at least this long (ms) gets an event line even when no pipeline was compiled in it.</summary>
+    const double EventFrameMs = 20.0;
 
     PresentTrace(string path) { _path = path; Name = "PresentTrace"; ProcessMode = ProcessModeEnum.Always; }
 
@@ -48,6 +62,7 @@ public sealed partial class PresentTrace : Node
             if (full.StartsWith(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             { GD.PrintErr($"present trace: {full} is inside the repository; give a path outside it"); return; }
         var trace = new PresentTrace(full);
+        trace._events = args.ContainsKey("present-trace-events");
         _current = trace;
         host.AddChild(trace);
         RenderingServer.FramePostDraw += trace.Presented;
@@ -57,12 +72,46 @@ public sealed partial class PresentTrace : Node
     /// <summary>A named mark at the current frame (written as a <c># mark</c> line).</summary>
     public static void Mark(string name) { if (_current is { } t) t._marks.Add((t._count, name)); }
 
+    /// <summary>
+    /// Added content's own loading (Warfront: the band's drawing steps, during which the Identify is held) begins or ends: while it is held the frames
+    /// are tagged <c>loading</c>, not gameplay. Does nothing without <c>--present-trace</c>.
+    /// </summary>
+    public static void LoadingHold(bool on, string what) { if (_current is { } t && t._hold != on) { t._hold = on; t._marks.Add((t._count, (on ? "hold " : "release ") + what)); } }
+
     void Presented()
     {
         if (_count >= Capacity) return;
         _stamps[_count] = Stopwatch.GetTimestamp();
         _phases[_count] = _phase;
         _count++;
+        if (_events) Events();
+    }
+
+    /// <summary>
+    /// <c>--present-trace-events</c> (diagnosis runs only: several counter reads a frame): a mark for every frame in which the engine compiled a pipeline
+    /// or that took <see cref="EventFrameMs"/> or longer, with what changed in it: pipeline compilations by kind, nodes, resources, garbage collections
+    /// and the bytes the runtime allocated. It answers "what was built in this hitch frame".
+    /// </summary>
+    void Events()
+    {
+        long now = _stamps[_count - 1];
+        double ms = _evLastStamp == 0 ? 0 : Stopwatch.GetElapsedTime(_evLastStamp, now).TotalMilliseconds;
+        _evLastStamp = now;
+        bool compiled = false;
+        StringBuilder? sb = null;
+        for (int i = 0; i < EvMonitors.Length; i++)
+        {
+            double v = Performance.GetMonitor(EvMonitors[i]), d = v - _evPrev[i];
+            _evPrev[i] = v;
+            if (d == 0) continue;
+            if (i < 5 && d > 0) compiled = true;
+            (sb ??= new StringBuilder()).Append(' ').Append(EvNames[i]).Append(d > 0 ? " +" : " ").Append(d.ToString("0", CultureInfo.InvariantCulture)).Append(';');
+        }
+        int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
+        long alloc = GC.GetTotalAllocatedBytes(precise: false);
+        if ((compiled || ms >= EventFrameMs) && _count > 1)
+            _marks.Add((_count - 1, $"event {Inv(ms, "0.0")} ms:{sb} gc +{g0 - _evGc0}/+{g1 - _evGc1}/+{g2 - _evGc2}; allocated {Inv((alloc - _evAlloc) / 1024.0, "0")} KB"));
+        _evGc0 = g0; _evGc1 = g1; _evGc2 = g2; _evAlloc = alloc;
     }
 
     public override void _Process(double delta)
@@ -75,9 +124,12 @@ public sealed partial class PresentTrace : Node
             {
                 _lookAgain = 0.1;
                 _view = GetParent()?.GetChildren().OfType<NetworkView>().FirstOrDefault();
+                if (_view is not null) { _everView = true; _hold = false; }
             }
         }
-        byte phase = _view is null ? (byte)0 : _view.LoadingShown ? (byte)1 : (byte)2;
+        // Loading: the loading screen is up, or the view is not connected yet (a bot client shows no loading screen), or added content holds its own
+        // loading, or a view has existed and there is none right now (a stage change builds a new one). The menu is only "no view has existed yet".
+        byte phase = _view is null ? (_everView ? (byte)1 : (byte)0) : (!_view.PerfInWorld || _hold) ? (byte)1 : (byte)2;
         if (phase != _phase)
         {
             _phase = phase;
