@@ -15,7 +15,7 @@ namespace SmNet.Tests.Diag;
 /// </summary>
 public class FirstTapWindowsDiag(ITestOutputHelper output)
 {
-    static readonly string OutDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sm-reimpl", "tmp", "first-tap");
+    static readonly string OutDir = Environment.GetEnvironmentVariable("SM_DIAG_FIRST_TAP_DIR") is { Length: > 0 } dir ? dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sm-reimpl", "tmp", "first-tap");   // DIAG first-tap-1130: SM_DIAG_FIRST_TAP_DIR
     static string T(float s) => float.IsFinite(s) ? $"{s:0.000}s/{s * 30f:0.0}t" : "inf";
 
     [FirstTapTraceDiag.DiagFact]

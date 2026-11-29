@@ -1089,6 +1089,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
     public CollisionWorld? Collision { get; } = collision;
     public IReadOnlyList<SpawnPoint> Spawns => _spawns;
     public uint Tick { get; private set; }
+    static readonly bool FirstTapDiagOn = Environment.GetEnvironmentVariable("SM_DIAG_FIRST_TAP") == "1";   // DIAG first-tap-1130: the SRVFIRE trace
     public IReadOnlyDictionary<int, PlayerState> Players => _players;
     /// <summary>Shots that hit someone during the last <see cref="Step"/>.</summary>
     public IReadOnlyList<HitEvent> LastHits => _hits;
@@ -1284,6 +1285,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             using (PlayerCollision.Use(ClashBodies(id, BodiesFor(id, input))))   // feel/charge-clash: less its clash victim while it shoves; sim/player-collision: the others' capsules as this player's client knew them (WorldBodies.cs)
                 next = Combat.StepPlayer(_players[id], input, Config, out events, Collision, LockView(id, input));   // feel/melee-lock: the lock in the attacker's view (musou/boss-collision: and added content's targets)
             bool fired = events.Fired;
+            if (fired && FirstTapDiagOn) Console.WriteLine($"SRVFIRE tick={Tick} input_tick={input.Tick} player={id} stage={events.ShotStage} clip={next.Clip} heat={next.Heat:F1} yaw={next.Yaw:F3} pitch={next.Pitch:F3}");   // DIAG first-tap-1130
             int meleeHitStep = events.MeleeHitStep;
             var before = _players[id];
             if (Collision is not null && next.Alive && (next.Position.Z < Collision.Character.Min.Z - Config.KillDepth
