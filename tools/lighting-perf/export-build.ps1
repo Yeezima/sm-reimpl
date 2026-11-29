@@ -17,7 +17,7 @@ $out = Join-Path $env:LOCALAPPDATA "sm-reimpl\tmp\lighting-1130\builds\$Tag"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $script:RunLog = Join-Path $out 'build.log'
 $sha = (& git -C $RepoRoot rev-parse HEAD).Trim()
-$dirty = [bool](& git -C $RepoRoot status --porcelain)
+$dirty = [bool](& git -C $RepoRoot status --porcelain --untracked-files=no)   # tracked changes only: Godot's import leaves an untracked client/icon.png.import in a fresh worktree
 $stamp = "$sha$(if ($dirty) { '-dirty' })"
 $GodotName = 'Godot_v4.7.2-stable_mono_win64'
 $GodotConsole = Join-Path $env:LOCALAPPDATA "sm-reimpl\tools\godot\$GodotName\$($GodotName)_console.exe"
