@@ -50,6 +50,8 @@ if (ServerCommandLine.DevSupervises(cli, ContentExtras.Compiled))
     // devtools-map-pick: a developer-tools server runs under its supervisor too, so the tools can switch its map (the supervisor starts the picked map as a rotation does); the player sees one server.
     return RotationSupervisor.RunDev(args);
 }
+// playtest-stop-cleanup-1129: a supervised child whose supervisor is already gone (a play test's Stop landed while it was starting) leaves before it loads anything, so no fallback child is started for it.
+if (cli.DevSupervised && RotationSupervisor.SupervisorGone()) { Console.WriteLine("supervisor gone before the map loaded: this server exits"); return 0; }
 #if SM_WARFRONT
 // Warfront: this process only supervises; each stage (one deployment's hub and battlefield) runs in a child server (WarfrontSupervisor.cs).
 if (cli.Content.HasFlag(ContentExtras.Warfront) && !cli.WarfrontStage && !cli.WarfrontPrebuild) return WarfrontSupervisor.Run(args, cli);

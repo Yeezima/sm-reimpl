@@ -95,9 +95,12 @@ static class RotationSupervisor
     public const string StartedFileVariable = "SM_ROTATION_STARTED_FILE";
 
     /// <summary>The child says it is listening, by creating the file its supervisor named; nothing without one.</summary>
-    public static void WriteStarted()
+    public static void WriteStarted() => WriteStarted(Environment.GetEnvironmentVariable(StartedFileVariable));
+
+    /// <summary><see cref="WriteStarted()"/> to this file (null or empty: nothing; no process-wide variable involved).</summary>
+    public static void WriteStarted(string? path)
     {
-        if (Environment.GetEnvironmentVariable(StartedFileVariable) is { Length: > 0 } path)
+        if (path is { Length: > 0 })
             try { File.WriteAllText(path, "listening"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.WriteLine($"rotation: the supervisor could not be told the match is up ({e.Message})"); }
     }
 
@@ -147,12 +150,16 @@ static class RotationSupervisor
     /// Whether this process's supervisor is gone (the child was left behind by a kill of the supervisor alone): then the child exits too. The supervisor passes its own id in
     /// <see cref="SupervisorPidVariable"/>; with none there is no supervisor to lose.
     /// </summary>
-    public static bool SupervisorGone()
+    public static bool SupervisorGone() => SupervisorGone(Environment.GetEnvironmentVariable(SupervisorPidVariable));
+
+    /// <summary><see cref="SupervisorGone()"/> for the supervisor id as text (null or not a number: no supervisor to lose).</summary>
+    public static bool SupervisorGone(string? supervisorPid)
     {
-        if (!int.TryParse(Environment.GetEnvironmentVariable(SupervisorPidVariable), out int pid)) return false;
+        if (!int.TryParse(supervisorPid, out int pid)) return false;
         try { using var parent = Process.GetProcessById(pid); return parent.HasExited; }
         catch (ArgumentException) { return true; }
         catch (InvalidOperationException) { return true; }
+        catch (System.ComponentModel.Win32Exception) { return false; }   // a process this user cannot open (access denied) is not known to be gone
     }
 
     static (string Exe, string[] Host) Self()
@@ -165,18 +172,14 @@ static class RotationSupervisor
     /// Runs the server itself as a child with these arguments; its exit code, the map it asked for (null: none), the mode that map plays in (null: the server's own) and whether it got as far as
     /// listening (<see cref="WriteStarted"/>).
     /// </summary>
-    static (int Code, string? Pick, string? Mode, bool Started) RunChild(string exe, string[] host, IEnumerable<string> childArgs, Action<Process?> track, string? homeMode)
+    static (int Code, string? Pick, string? Mode, bool Started) RunChild(string exe, string[] host, IEnumerable<string> childArgs, Action<Process?> track, string? homeMode, bool watchStarted = false)
     {
         string id = $"{Environment.ProcessId}-{Guid.NewGuid():N}";
         string pickFile = Path.Combine(Path.GetTempPath(), $"sm-pick-{id}.txt"), startedFile = Path.Combine(Path.GetTempPath(), $"sm-started-{id}.txt");
         var info = new ProcessStartInfo(exe) { UseShellExecute = false };
         foreach (var h in host) info.ArgumentList.Add(h);
         foreach (var a in childArgs) info.ArgumentList.Add(a);
-        info.Environment[PickFileVariable] = pickFile;
-        info.Environment[StartedFileVariable] = startedFile;
-        info.Environment[SupervisorPidVariable] = Environment.ProcessId.ToString();
-        if (homeMode is not null) info.Environment[HomeModeVariable] = homeMode;
-        else info.Environment.Remove(HomeModeVariable);   // never an inherited one (a supervisor started from another server's child)
+        ApplyChildEnvironment(info, pickFile, startedFile, homeMode, watchStarted);
         var running = Process.Start(info) ?? throw new InvalidOperationException("the rotation child did not start");
         track(running);
         running.WaitForExit();
@@ -184,8 +187,21 @@ static class RotationSupervisor
         running.Dispose(); track(null);
         string? pick = TakePick(pickFile, out string? mode);
         bool started = false;
-        try { started = File.Exists(startedFile); if (started) File.Delete(startedFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { started = watchStarted && File.Exists(startedFile); if (started) File.Delete(startedFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return (code, pick, pick is null ? null : mode, started);
+    }
+
+    /// <summary>
+    /// The variables a supervisor gives its child. playtest-stop-cleanup-1129: only the dev supervisor (<paramref name="watchStarted"/>) names a started marker, because only it reads one; the plain
+    /// <c>--maps</c> rotation names none (and drops an inherited one), so a killed rotation leaves no file behind.
+    /// </summary>
+    internal static void ApplyChildEnvironment(ProcessStartInfo info, string pickFile, string startedFile, string? homeMode, bool watchStarted)
+    {
+        info.Environment[PickFileVariable] = pickFile;
+        if (watchStarted) info.Environment[StartedFileVariable] = startedFile; else info.Environment.Remove(StartedFileVariable);
+        info.Environment[SupervisorPidVariable] = Environment.ProcessId.ToString();
+        if (homeMode is not null) info.Environment[HomeModeVariable] = homeMode;
+        else info.Environment.Remove(HomeModeVariable);   // never an inherited one (a supervisor started from another server's child)
     }
 
     /// <summary>The home mode a child reads (<see cref="HomeModeVariable"/>), when its supervisor gave one and it is a mode the command line takes.</summary>
@@ -208,15 +224,45 @@ static class RotationSupervisor
         Console.CancelKeyPress += (_, e) => { try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } };
         var plan = new DevPlan();
         string? homeMode = ModeOf(args);
+        try { SweepStaleStartedFiles(Path.GetTempPath()); } catch (Exception e) { Console.WriteLine($"dev tools: the leftover marker sweep was skipped ({e.GetType().Name})"); }   // housekeeping must never stop the supervisor
         args = WithWeatherSeed(args, (uint)Random.Shared.NextInt64(0, uint.MaxValue));   // weather W3: one Random seed for every child of this supervisor
         for (int turn = 0; ; turn++)
         {
             if (turn > 0) Console.WriteLine($"dev tools: starting the match on {MapLabel(plan.Map) ?? "the first map"}{(plan.Mode is not null ? $" in {plan.Mode} (the map cannot run the server's mode)" : "")}");
-            var (code, pick, pickMode, started) = RunChild(exe, host, DevChildArguments(args, plan.Map, turn, plan.Mode), p => running = p, homeMode);
+            var (code, pick, pickMode, started) = RunChild(exe, host, DevChildArguments(args, plan.Map, turn, plan.Mode), p => running = p, homeMode, watchStarted: true);
             string? failed = plan.Map;
             if (!plan.Next(code, pick, pickMode, started)) return code;
             if (code != ServerCommandLine.RotationExit) Console.WriteLine($"dev tools: the match on {MapLabel(failed)} could not run (exit code {code}); back to {MapLabel(plan.Map) ?? "the first map"}");
         }
+    }
+
+    /// <summary>
+    /// playtest-stop-cleanup-1129: removes the <c>sm-started-&lt;supervisor id&gt;-&lt;guid&gt;.txt</c> markers (and the <c>sm-pick-...</c> files) a killed supervisor left in <paramref name="dir"/>. A file is deleted only when the process
+    /// that owns it (the id in its name) no longer runs, so a live supervisor's marker is never touched; a name that is not of that shape is left alone. Returns the number removed.
+    /// </summary>
+    public static int SweepStaleStartedFiles(string dir, Func<int, bool>? isRunning = null)
+    {
+        isRunning ??= ProcessRuns;
+        int removed = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "sm-*-*.txt"))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"^sm-(?:started|pick)-(\d{1,10})-[0-9a-f]{32}\.txt$");
+                if (!m.Success || !int.TryParse(m.Groups[1].Value, out int owner) || isRunning(owner)) continue;
+                try { File.Delete(file); removed++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return removed;
+    }
+
+    static bool ProcessRuns(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
+        catch (ArgumentException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return true; }   // access denied (a service, the System process): not known to be gone, so its file is kept
     }
 
     /// <summary>A map for server.log: a Classic archive name as it is, a picked map file by its file name only (never a folder of this PC; review).</summary>
