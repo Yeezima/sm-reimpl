@@ -255,6 +255,28 @@ public sealed partial class GameClient
     public const double DrawBlendRate = 20.0;
     System.Numerics.Vector3 _drawBlend, _drawBlendVel;
     TimeSpan _drawBlendAt;
+    /// <summary>feel/flight-camera: the own drawn position at the end of the last update (what that frame drew; null: none, or the old blend).</summary>
+    System.Numerics.Vector3? _drawnLastFrame;
+    float _drawnLastPairStep;   // the length of that frame's draw pair step (m per tick)
+
+    /// <summary>From the end of <see cref="Update(Func{uint, PlayerInput}, bool, double)"/>: notes what this frame draws, for the next tick's step (spring blend only).</summary>
+    void NoteDrawnFrame()
+    {
+        if (!_options.SmoothDrawBlend || !_options.DrawOwnAhead || Status != ClientStatus.Connected) { _drawnLastFrame = null; return; }
+        var (from, to, _) = DrawPair();
+        _drawnLastFrame = from.Alive && to.Alive && from.PlayerId == to.PlayerId ? OwnDrawnPosition() : null;
+        _drawnLastPairStep = System.Numerics.Vector3.Distance(from.Position, to.Position);
+    }
+
+    /// <summary>The point of the segment <paramref name="a"/> to <paramref name="b"/> nearest to <paramref name="q"/>.</summary>
+    static System.Numerics.Vector3 NearestOnSegment(System.Numerics.Vector3 a, System.Numerics.Vector3 b, System.Numerics.Vector3 q)
+    {
+        var ab = b - a;
+        float l2 = ab.LengthSquared();
+        if (!(l2 > 1e-12f)) return a;
+        float t = Math.Clamp(System.Numerics.Vector3.Dot(q - a, ab) / l2, 0f, 1f);
+        return a + ab * t;
+    }
 
     /// <summary>
     /// The own marine's drawn position now (game space; no reconciliation fade, which the renderer adds): <see cref="DrawPair"/> interpolated, plus, while drawn ahead, what
@@ -326,10 +348,6 @@ public sealed partial class GameClient
         var (from, to, _) = DrawPair();
         if (!from.Alive || from.PlayerId != to.PlayerId || System.Numerics.Vector3.Distance(from.Position, to.Position) > ViewSmoothing.TeleportDistance) return null;
         double f = Math.Clamp(1.0 - ((behind ? next - tick : next) - now.TotalSeconds) / tick, 0.0, 3.0);
-        // feel/flight-camera: past the pair's newest state the course goes on at that state's own velocity, not along the pair's step: a stop (a pound's landing, a wall) then
-        // ends the course where the state stands instead of carrying it on past (a 0.5 m overshoot sprung back at the landing of a dive). Old blend: along the step, as before.
-        if (_options.SmoothDrawBlend && f > 1.0 && float.IsFinite(to.Velocity.X + to.Velocity.Y + to.Velocity.Z))
-            return to.Position + to.Velocity * (float)((f - 1.0) * tick) + DrawBlendOffset();
         return from.Position + (to.Position - from.Position) * (float)f + DrawBlendOffset();
     }
 
@@ -343,8 +361,15 @@ public sealed partial class GameClient
         if (before is not { } b) return;
         var (from, to, _) = DrawPair();
         if (!from.Alive || !to.Alive) { _drawBlend = default; _drawBlendVel = default; return; }
-        var step = b - PairPoint();
-        if (CorrectionSerial != correctionBefore) step += LastCorrection;
+        var pairNow = PairPoint();
+        if (CorrectionSerial != correctionBefore) pairNow -= LastCorrection;   // the new pair in the frame of the course before (the renderer fades the correction itself)
+        // feel/flight-camera: the course before runs on along the old pair's line; when the new pair stops short of it (a pound's landing, a wall: the old line went on through
+        // the ground) the step is taken from the point of the way from the last frame's drawn position to that course nearest to the new pair, so the drawn marine stops there
+        // instead of overshooting and springing back (0.6 m below the ground at a 60 m/s dive's landing). Along a straight run the course and the new pair agree as before.
+        // Only when the new pair moves less than half as fast as the old one (a stop), so a run, a turn or a lead step keeps its course as before.
+        if (_options.SmoothDrawBlend && _drawnLastFrame is { } last && float.IsFinite(last.X + last.Y + last.Z)
+            && System.Numerics.Vector3.Distance(from.Position, to.Position) < 0.5f * _drawnLastPairStep) b = NearestOnSegment(last, b, pairNow);
+        var step = b - pairNow;
         if (!float.IsFinite(step.X + step.Y + step.Z) || step.Length() > ViewSmoothing.TeleportDistance) { _drawBlend = default; _drawBlendVel = default; return; }
         if (_options.SmoothDrawBlend)
         {
