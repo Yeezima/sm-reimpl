@@ -155,6 +155,7 @@ if (cli.OldChargeMeleeChain) config = config with { ChargeMeleeChain = false };
 if (cli.OldLedgeHop) config = config with { LedgeHopCarry = false };   // sim/ledge-charge-hop (protocol 85): restore switch, config hash
 if (cli.OldLedgeChargeAir) config = config with { LedgeChargeHalfAir = false };   // sim/ledge-charge-air (protocol 90): restore switch, config hash
 if (cli.OldHopRules) config = config with { HopRules = false };   // sim/hop-rules (protocol 72): restore switch, config hash
+if (cli.OldFirstShot) config = config with { OldFirstShot = true };   // first shot (player feel item 1, 2026-11-30): restore switch, hashed only under the first-shot flag
 if (cli.OldLascannonReload) config = config with { LascannonTapReload = false };   // sim/lascannon-tap-reload (protocol 78): restore switch, config hash
 if (cli.OldLascannonShotFirst) config = config with { LascannonShotFirst = false };   // sim/lascannon-shot-first (2026-11-17): restore switch, config hash
 if (cli.OldCannonHold) config = config with { PlasmaCannonAutoRelease = false };   // sim/plasma-cannon-auto-release (protocol 84): restore switch, config hash
@@ -166,7 +167,8 @@ if (cli.OldStompRelease) config = config with { StompRelease = false };   // sim
 if (cli.MusouMeleeCooldown) config = config with { MusouMeleeCooldown = true };
 if (cli.MusouUncappedMeleeHeal) config = config with { MusouUncappedMeleeHeal = true };   // musou/melee-heal-cap (owner 2026-11-12): restore switch, config hash
 Console.WriteLine(config.ChargeAfterMelee ? "charge after melee: a charge starts once the attack under way has hit (owner 2026-11-12)" : "charge after melee: OLD (--old-charge-after-melee, restore switch; clients need it too): the charge waits for the attack's end");
-Console.WriteLine(config.ChargeInstantCancel ? "charge cancel: S from the charge's second tick (owner 2026-11-12)" : "charge cancel: OLD delay (--old-charge-cancel-delay, restore switch; clients need it too): S from the rush's stick branch");
+if (config.Extras.HasFlag(ContentExtras.FirstShot)) Console.WriteLine(config.InstantFirstShot ? "first shot: a legal press fires on its tick, a fresh press that fires ends a sprint (Extended/Warfront, 2026-11-30)" : "first shot: OLD (--old-first-shot, restore switch; clients need it too): the raise wait, the no-fire sprint and the old pistol cancel");
+Console.WriteLine(config.ChargeInstantCancel ?"charge cancel: S from the charge's second tick (owner 2026-11-12)" : "charge cancel: OLD delay (--old-charge-cancel-delay, restore switch; clients need it too): S from the rush's stick branch");
 // stims-classic (protocol 68): --old-stim-use (restore switch) brings back the 9-tick stim press and the hit cancel (config hash).
 if (cli.OldStimUse) config = config with { StimReliable = false };
 // musou/no-aerial-tackle (owner 2026-11-12): --musou-aerial-tackle (restore switch) keeps the aerial tackle in Musou Mode (config hash).
