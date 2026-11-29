@@ -14,6 +14,9 @@ public sealed class CameraBoom
     public const float PullRate = 20f;
     /// <summary>Ours: m/s, the pull-in's speed cap (M40-T6's value).</summary>
     public const float PullMaxSpeed = 28f;
+    /// <summary>feel/flight-camera (ours, provisional): m/s², the most the pull-in's speed changes per second when a leg is stepped with an acceleration limit (the rig camera's legs):
+    /// the 28 m/s cap is reached in 0.1 s (7.8 cm per frame² at 60 fps). <c>--old-boom-pull</c> restores the instant pull.</summary>
+    public const float PullAccel = 280f;
     /// <summary>Ours: seconds the cast must stay free by <see cref="ReleaseMargin"/> before the camera starts back out.</summary>
     public const float ReleaseHold = 0.2f;
     /// <summary>Ours: metres of freed distance that count as a gain; less leaves the camera where it is (hysteresis).</summary>
@@ -40,20 +43,46 @@ public sealed class CameraBoom
     public float Fraction { get; set; } = 1f;
     float _free;   // seconds the cast has been free by the margin
     float _out;    // seconds the release has been running
+    float _pullSpeed;   // feel/flight-camera: m/s, the pull-in's speed with an acceleration limit (0 without one)
+
+    /// <summary>The soft free fraction the last <see cref="Step"/> was given (feel/flight-camera: the rig camera's chain coupling, the flight trace).</summary>
+    public float LastSoft { get; private set; } = 1f;
+    /// <summary>The pull-in's speed (m/s) under an acceleration limit after the last <see cref="Step"/> (0 without one; diagnostics, tests).</summary>
+    public float PullSpeed => _pullSpeed;
 
     /// <summary>Back to the wanted place (a respawn).</summary>
-    public void Reset() { Fraction = 1f; _free = 0f; _out = 0f; }
+    public void Reset() { Fraction = 1f; _free = 0f; _out = 0f; _pullSpeed = 0f; LastSoft = 1f; }
 
     /// <summary>
     /// One frame. <paramref name="soft"/> and <paramref name="hard"/> are the free fractions of the soft and hard casts, <paramref name="length"/> the cast's length in metres.
-    /// Unplaced (a first frame, a cut): directly at <paramref name="soft"/>. The hard cast always clamps, at once. Returns <see cref="Fraction"/>.
+    /// Unplaced (a first frame, a cut): directly at <paramref name="soft"/>. The hard cast clamps at once (<paramref name="hardClamp"/>). Returns <see cref="Fraction"/>.
+    /// <para>feel/flight-camera: with a finite <paramref name="pullAccel"/> (m/s²) the pull-in has a speed that changes by at most <paramref name="pullAccel"/> × delta a step,
+    /// toward the exponential pull's speed (capped at <paramref name="pullMaxSpeed"/>; 0 once the soft cast is met); while it runs the camera moves in by it (it may pass a little
+    /// below the soft cast while the speed runs down: speed² ÷ (2 × accel), at most 1.4 m) and the release waits. <paramref name="hardClamp"/> false: no instant clamp to the hard
+    /// cast (the leg reaches it by its own pull; the rig camera's single guard keeps the final camera out of walls). The defaults return exactly what the step did before.</para>
     /// </summary>
-    public float Step(float soft, float hard, float length, float delta, bool placed, float pullMaxSpeed = PullMaxSpeed)
+    public float Step(float soft, float hard, float length, float delta, bool placed, float pullMaxSpeed = PullMaxSpeed, bool hardClamp = true, float pullAccel = float.PositiveInfinity)
     {
         soft = Sane(soft); hard = Sane(hard);
         delta = MathF.Max(delta, 0f);
         length = MathF.Max(length, 1e-3f);
+        LastSoft = soft;
         float f = Fraction;
+        if (float.IsFinite(pullAccel) && pullAccel > 0f)
+        {
+            if (!placed) _pullSpeed = 0f;
+            float wanted = !placed ? 0f : soft < f && delta > 0f ? MathF.Min(pullMaxSpeed, (f - soft) * (1f - MathF.Exp(-PullRate * delta)) * length / delta) : 0f;
+            float dv = pullAccel * delta;
+            if (placed) _pullSpeed = MathF.Max(Math.Clamp(wanted, _pullSpeed - dv, _pullSpeed + dv), 0f);
+            if (placed && _pullSpeed > 0f)
+            {
+                f = MathF.Max(0f, f - _pullSpeed * delta / length);
+                _free = 0f; _out = 0f;
+                if (hardClamp && hard < f) f = hard;
+                Fraction = f;
+                return f;
+            }
+        }
         if (!placed) { f = soft; _free = 0f; _out = 0f; }
         else if (soft < f)
         {
@@ -76,7 +105,7 @@ public sealed class CameraBoom
                 f += MathF.Min(step, ReleaseMaxSpeed * delta / length);
             }
         }
-        if (hard < f) { f = hard; _free = 0f; _out = 0f; }
+        if (hardClamp && hard < f) { f = hard; _free = 0f; _out = 0f; }
         Fraction = f;
         return f;
     }
