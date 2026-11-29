@@ -15,7 +15,9 @@ public static class FirstShotFade
     /// <summary>
     /// The fade that replaces the usual entry blend (the graph's, a hand-over's or the sprint's run-on, <c>_fadeOverride</c>), or null to keep it: only with the first-shot rules on, the posture being
     /// entered, and a shot or charge start seen this frame. <paramref name="oldBlend"/> is the client test aid <c>--old-first-shot-blend</c> (the old entry blend for before/after clips; client only).
+    /// <paramref name="fromAim"/>: the posture is entered from the aim pose, where the weapon is already raised; that hand-over keeps its usual blend (review 2026-11-30: releasing ADS while a plasma
+    /// charge is held saw a shot on every frame and snapped the whole body, legs included).
     /// </summary>
-    public static float? Override(bool instantFirstShot, bool oldBlend, bool entering, bool shotThisFrame) =>
-        instantFirstShot && !oldBlend && entering && shotThisFrame ? Seconds : null;
+    public static float? Override(bool instantFirstShot, bool oldBlend, bool entering, bool fromAim, bool shotThisFrame) =>
+        instantFirstShot && !oldBlend && entering && !fromAim && shotThisFrame ? Seconds : null;
 }

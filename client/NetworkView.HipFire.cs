@@ -298,7 +298,7 @@ public partial class NetworkView
     {
         // First shot (Extended + Warfront): entering the ready posture on the frame this track fired or began a charge, the posture is posed at once (no fade before the shot on screen), so the
         // muzzle, flash and tracer read later in this frame come from the raised pose (QA 2026-11-30: 55 to 73 degrees off from the lowered hand before this).
-        bool firstSnap = FirstShotFade.Override(_config is { InstantFirstShot: true }, OldFirstShotBlendArg, t.Kind != PoseKind.Hip || character.StanceKey is null, t.ShotAt == _connectedFor) is not null;
+        bool firstSnap = FirstShotFade.Override(_config is { InstantFirstShot: true }, OldFirstShotBlendArg, t.Kind != PoseKind.Hip || character.StanceKey is null, t.Kind == PoseKind.Aim, t.ShotAt == _connectedFor) is not null;
         bool placed = HipStancePlaceCore(character, s, t);
         if (placed && firstSnap) character.SnapStances();
         return placed;
@@ -315,7 +315,7 @@ public partial class NetworkView
         float fade = _fadeOverride > 0f ? _fadeOverride : entering && t.Kind != PoseKind.Aim ? set.RelaxedToReadyBlend ?? set.NavToFireBlend ?? CharacterViewer.StanceFadeSeconds : CharacterViewer.StanceFadeSeconds;
         if (entering && _fadeOverride <= 0f && QuickdrawEntering(t)) fade = QuickdrawFadeSeconds;   // feel/grenades-quickdraw: the gun snaps up after a switch (NetworkView.Quickdraw.cs)
         // First shot (Extended + Warfront): entered on the frame this track fired or began a charge, the arms are on target on that frame (over a hand-over or sprint blend too).
-        if (FirstShotFade.Override(_config is { InstantFirstShot: true }, OldFirstShotBlendArg, entering, t.ShotAt == _connectedFor) is { } firstFade) fade = firstFade;
+        if (FirstShotFade.Override(_config is { InstantFirstShot: true }, OldFirstShotBlendArg, entering, t.Kind == PoseKind.Aim, t.ShotAt == _connectedFor) is { } firstFade) fade = firstFade;
         float pitchDegrees = s.Pitch * 180f / MathF.PI;
         // M40-T4: a marine in the ready run's blend stays in it until its damped speed is below GaitLeaveSpeed (the blend carries the standing aim pose as a share),
         // so a reversal through zero speed does not swap the blend for the standing stance and back.
