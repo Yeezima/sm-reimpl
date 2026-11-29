@@ -65,9 +65,6 @@ public partial class NetworkView
     static readonly bool OldFlightDrawFlag = CmdFlag("old-flight-draw") || CmdFlag("old-net-feel");
     /// <summary><c>--old-head-radius</c> (feel/flight-camera restore switch): the drawn-head test casts the soft radius again (before: under a ceiling every cast read short).</summary>
     static readonly bool OldHeadRadius = CmdFlag("old-head-radius") || OldFlightDrawFlag || OldBoomPull;
-    /// <summary><c>--old-head-fallback</c> (feel/flight-camera restore switch): a blocked way from the simulation's head to the drawn one falls back to the simulation's head (which moves in
-    /// tick steps) instead of stopping the head where the way is blocked.</summary>
-    static readonly bool OldHeadFallback = CmdFlag("old-head-fallback") || OldFlightDrawFlag || OldBoomPull;
 
     bool? _spectateCuts;
     /// <summary><c>--spectate-cuts</c> (capture aid, read from the command line): spectator views jump to their raw pose instead of blending.</summary>
