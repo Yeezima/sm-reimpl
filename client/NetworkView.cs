@@ -457,7 +457,9 @@ public partial class NetworkView : Node3D
         Ph("client update (input, network)");
         DemoBeforeUpdate(delta);   // M40 T0: a replayed demo advances its clock by this frame and sets the recorded view
         LatencyProbeBeforeUpdate();   // feel/controls test aid (--latency-probe)
-        _client.Update(SampleInput, EarlyTickWanted);   // feel/controls: an input edge runs the next tick now (NetworkView.Controls.cs)
+        // feel/flight-camera: the frame delta drives the steady frame clock of the own draw and the tick schedule (GameClient.Update). Godot's delta already follows the developer
+        // tools' time scale (Engine.TimeScale), as their scaled client clock does; a replayed demo keeps the live-clock path (its DemoClock advances by the frame delta itself).
+        _client.Update(SampleInput, EarlyTickWanted, _demoPlayback is null ? delta : double.NaN);   // feel/controls: an input edge runs the next tick now (NetworkView.Controls.cs)
         AdoptServerRules();   // host rules M1: after the Challenge the view plays by the client's config (NetworkView.Rules.cs)
         DevToolsFrame();
         CancelEditorFrame();   // cancel-editor: the F8 panel (NetworkView.CancelEditor.cs)   // dev-tools (protocol 80): the panel, once a server announces the tools (NetworkView.DevTools.cs)
