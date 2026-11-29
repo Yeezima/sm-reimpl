@@ -157,7 +157,10 @@ public partial class NetworkView
     /// </summary>
     float BodyYawFor(CharacterViewer character, PlayerState s, bool own, float aimYaw, float? throwTime)
     {
+        _stopStepped = false;
         float yaw = BodyYawCore(character, s, own, aimYaw, throwTime);
+        // Player feel item 2: a frame that left before the stop settle's step (a charge, the sprint's turn, a reaction, death) disarms it, as the rule does for an excluded frame.
+        if (!_stopStepped && _stopSettles.TryGetValue(s.PlayerId, out var stop)) { stop.Armed = false; stop.RestSince = double.NaN; stop.PrevRawSpeed = float.NaN; }
         if (own && FeelTrace.Enabled) FeelTraceFeed(character, s);   // test aid: --feel-trace (player feel item 2, NetworkView.StopSettle.cs)
         return yaw;
     }
@@ -202,8 +205,12 @@ public partial class NetworkView
         }
         ReactionFacingDone(s.PlayerId);
         // M40-T5 (CharacterViewer.FootPin.cs): the moment a marine comes to rest the feet on the ground are pinned while the pose cross-fades to the idle, then step to it.
-        if (standing && !t.WasStanding && !character.Settling) character.BeginSettle(posture?.StopBlend ?? (s.Aiming ? AimStopBlend : TurnAnimations.DefaultStopBlend), SettleStepSeconds);
-        else if (!standing && character.Settling && TurnInAction(s, throwTime)) character.CancelSettle();
+        if (OldStopSettle)   // --old-stop-settle / --old-transitions: the M40-T5 trigger, unchanged
+        {
+            if (standing && !t.WasStanding && !character.Settling) character.BeginSettle(posture?.StopBlend ?? (s.Aiming ? AimStopBlend : TurnAnimations.DefaultStopBlend), SettleStepSeconds);
+            else if (!standing && character.Settling && TurnInAction(s, throwTime)) character.CancelSettle();
+        }
+        else { StopSettleStep(character, s, t, own, throwTime); _stopStepped = true; }   // player feel item 2 (NetworkView.StopSettle.cs): the stop settle
         t.PrevStanding = t.WasStanding; t.WasStanding = standing;
         t.Body.Step(aimYaw, dt, canTwist, rig?.EnterLeft ?? 0f, rig?.EnterRight ?? 0f, rig?.LeftProfile, rig?.RightProfile, posture?.TurnBlend ?? TurnAnimations.DefaultBlend, BodyMaxTwist, BodyFollowRate,
             dampSeconds: braceFrame.DampSeconds);   // batch 3 (review): the brace graph tests the damped aim angle
@@ -235,6 +242,8 @@ public partial class NetworkView
         float previous = t.GaitSpeedPrev;
         t.GaitSpeedPrev = dampedSpeed;
         if (NoTurns || CharacterViewer.NoFootPins || !float.IsFinite(dt) || dt <= 0f || dt > 0.25f) return;
+        // Player feel item 2: the stop settle begins on the stop itself (NetworkView.StopSettle.cs); --old-stop-settle keeps this trigger. The run start's settle still lets go here as before.
+        if (!OldStopSettle) { if (character.Settling && !character.StopSettling && dampedSpeed > StopCancelSpeed) character.ReleaseSettle(PinReleaseSeconds); return; }
         if (character.Settling) { if (dampedSpeed > StopCancelSpeed) character.ReleaseSettle(PinReleaseSeconds); return; }   // animation pass 3: the held feet slide onto the run instead of snapping (CharacterViewer.ReleaseSettle)
         if (moving >= 1f || (previous - dampedSpeed) / dt < StopDecelerationThreshold || !s.Alive || !s.Grounded) return;
         var posture = TurnData() is { } data ? TurnPostureOf(s, data) : null;
@@ -244,6 +253,7 @@ public partial class NetworkView
     /// <summary><c>--old-stand</c> (test aid): the one-frame plain idle at the end of a run comes back (before / after runs of qc/reference-pass).</summary>
     static readonly bool OldStand = CharacterViewer.NoP3 || OS.GetCmdlineUserArgs().Contains("--old-stand");
     float? _bodyThrowTime;   // the throw time BodyYawFor was given for the character being placed
+    bool _stopStepped;       // player feel item 2: the stop settle's step ran in this BodyYawFor
 
     /// <summary>
     /// qc/reference-pass (the transition probe: "move -> idle-plain -> idle" at every stop of a rifle marine): <see cref="BodyYawFor"/> decides at the start of the placement whether the
