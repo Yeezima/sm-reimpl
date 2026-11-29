@@ -35,7 +35,7 @@ public partial class FeelTrace : Node
             _csv.WriteLine("frame,t,tick,leg,state,pred_x,pred_y,pred_z,vel_x,vel_y,shown_x,shown_y,root_x,root_y,root_z,body_yaw,aim_yaw," +
                            "la_x,la_y,la_z,lt_x,lt_y,lt_z,ra_x,ra_y,ra_z,rt_x,rt_y,rt_z,pel_x,pel_y,pel_z,hand_x,hand_y,hand_z," +
                            "settle,clock,hold,l_phase,l_stepat,l_steplen,l_pinned,r_phase,r_stepat,r_steplen,r_pinned," +
-                           "stop_mode,rest_clock,blend,l_state,l_u,l_steps,r_state,r_u,r_steps,resid_max_cm,reach_early,stance,clip,clip_t,gait,layers");
+                           "stop_mode,rest_clock,blend,l_state,l_u,l_steps,r_state,r_u,r_steps,resid_max_cm,reach_early,early_lands,correction_cm,pin_err_before_cm,pin_err_after_cm,stance,clip,clip_t,gait,layers");
             _inputs = new StreamWriter(path + ".input.csv") { AutoFlush = true };
             _inputs.WriteLine("tick,t,leg,x,y,buttons");
         }

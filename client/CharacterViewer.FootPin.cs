@@ -160,7 +160,7 @@ public partial class CharacterViewer
     /// per boot the state (0 off, 1 held, 2 moving, 3 landed, 4 nudge, 5 an M40-T5 pin), its move's progress and its moves so far, the largest end residual (cm) and the reach clamps of this settle.
     public string PinDebug() =>
         $"{(Settling ? 1 : 0)},{_settleClock:F3},{_holdSeconds:F3},{(int)_pins[0].Phase},{_pins[0].StepAt:F3},{_pins[0].StepLength:F3},{(_pinned[0] ? 1 : 0)},{(int)_pins[1].Phase},{_pins[1].StepAt:F3},{_pins[1].StepLength:F3},{(_pinned[1] ? 1 : 0)}," +
-        $"{(_stopActive ? 1 : _settleActive ? 2 : 0)},{_stopRestClock:F3},{_stopBlend:F3},{BootState(0)},{_stop[0].U:F3},{_stop[0].Steps},{BootState(1)},{_stop[1].U:F3},{_stop[1].Steps},{_stopResidMax * 100f:F2},{_stopReachEarly}";
+        $"{(_stopActive ? 1 : _settleActive ? 2 : 0)},{_stopRestClock:F3},{_stopBlend:F3},{BootState(0)},{_stop[0].U:F3},{_stop[0].Steps},{BootState(1)},{_stop[1].U:F3},{_stop[1].Steps},{_stopResidMax * 100f:F2},{_stopReachEarly},{_stopEarly},{_stopCorrection * 100f:F2},{_pinErrBefore * 100f:F2},{_pinErrAfter * 100f:F2}";
 
     int BootState(int i) => _stopActive ? (int)_stop[i].State : _settleActive && _pins[i].Phase != PinPhase.Off ? 5 : 0;
 
@@ -188,6 +188,10 @@ public partial class CharacterViewer
         public bool ToPose;                // a nudge onto the pose's own ankle (a release or a residual) rather than onto the spot; it ends the boot's pin
         public bool ForceLand;             // the other boot's held ankle went out of reach: land now, before the body is at rest
         public bool ReachCounted;          // this boot's reach clamp was counted in this settle
+        public bool Early;                 // lead ruling: landing early (the other boot's held ankle neared its reach) on EarlySkel, the ground under the point of its path
+        public bool EarlyLanded;           // it landed early, EarlyOffset off its idle spot; corrected by one step after the other has landed when over StopStepMin
+        public Vector3 EarlySkel;
+        public float EarlyOffset;
     }
 
     /// <summary>What <see cref="BeginStopSettle"/> needs: the idle the stop ends in (up to six clips and weights), its cross-fade, whether the body is at rest already and the expected time to rest.</summary>
@@ -310,7 +314,7 @@ public partial class CharacterViewer
         _stopRestClip = null; float heaviest = -1f;
         foreach (var (clip, weight) in r.RestPose) if (weight > heaviest) { heaviest = weight; _stopRestClip = clip; }
         _stopRootOffset = Vector3.Zero;
-        _stopResidMax = 0f; _stopReachEarly = 0;
+        _stopResidMax = 0f; _stopReachEarly = 0; _stopEarly = 0; _stopCorrection = 0f;
         int first = FootPinRules.StopFirstFoot(planted[0], planted[1], toe[0], toe[1], distance[0], distance[1]);
         _stopFirst = first;
         _stopBothAir = !planted[0] && !planted[1];
@@ -469,7 +473,7 @@ public partial class CharacterViewer
             {
                 ref var b = ref _stop[i];
                 b.RestSkel = _livePos[i]; b.RestRot = _liveRot[i];
-                if (b.State != StopBoot.Landed || !_stopAtRest) continue;
+                if (b.State != StopBoot.Landed || !_stopAtRest || b.EarlyLanded) continue;
                 var target = g * _livePos[i] + offset;
                 var gap = target - b.HoldWorld;
                 float len = gap.Length();
@@ -523,6 +527,11 @@ public partial class CharacterViewer
             var hip = sk.GetBoneGlobalPose(legs[i].Thigh).Origin;
             var knee = sk.GetBoneGlobalPose(legs[i].Calf).Origin;
             float legLength = hip.DistanceTo(knee) + knee.DistanceTo(ownPose.Origin);
+            if (b.State == StopBoot.Held && b.Waiting && FootPinRules.NearReach(hip.DistanceTo(wanted), legLength))
+            {
+                ref var other = ref _stop[1 - i];
+                if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose && !other.Early) EarlyLand(ref other, toSkeleton, skeletonRotationInverse, g);
+            }
             if (FootPinRules.OutOfReach(hip.DistanceTo(wanted), legLength))
             {
                 if (b.State is StopBoot.Held or StopBoot.Landed)
@@ -544,12 +553,31 @@ public partial class CharacterViewer
             {
                 if (b.ToPose) { b.State = StopBoot.Off; continue; }
                 // Landed on its spot: pinned there in world space; the boot waiting for it starts its own move.
-                b.State = StopBoot.Landed; b.HoldWorld = g * b.RestSkel + StopRootOffsetWorld(); b.HoldRotWorld = gRot * b.RestRot;
+                if (b.Early)
+                {
+                    b.State = StopBoot.Landed; b.HoldWorld = g * b.EarlySkel; b.HoldRotWorld = gRot * b.RestRot;
+                    b.Early = false; b.EarlyLanded = true; b.ForceLand = false;
+                    b.EarlyOffset = new Vector2(b.EarlySkel.X - b.RestSkel.X, b.EarlySkel.Y - b.RestSkel.Y).Length();
+                    StopEarlyLandings++; _stopEarly++;
+                }
+                else { b.State = StopBoot.Landed; b.HoldWorld = g * b.RestSkel + StopRootOffsetWorld(); b.HoldRotWorld = gRot * b.RestRot; b.EarlyLanded = false; }
                 ref var other = ref _stop[1 - i];
                 if (other.Waiting && other.State == StopBoot.Held)
                 {
                     var otherHeld = toSkeleton * other.HoldWorld;
                     StartStopMove(1 - i, new Vector2(otherHeld.X - other.RestSkel.X, otherHeld.Y - other.RestSkel.Y).Length(), airborne: false, first: false);
+                }
+                else if (!b.EarlyLanded && other.EarlyLanded && other.State == StopBoot.Landed)
+                {
+                    // The boot that landed early: one correction step when it is more than StopStepMin off its spot; under it, it stays where it is (the creep and the IK keep it).
+                    var otherHeld = toSkeleton * other.HoldWorld;
+                    float off = new Vector2(otherHeld.X - other.RestSkel.X, otherHeld.Y - other.RestSkel.Y).Length();
+                    other.EarlyLanded = false;
+                    if (FootPinRules.EarlyLandCorrects(off))
+                    {
+                        StartStopMove(1 - i, off, airborne: false, first: false);
+                        StopCorrections++; _stopCorrection = MathF.Max(_stopCorrection, off); StopCorrectionMax = MathF.Max(StopCorrectionMax, off);
+                    }
                 }
             }
         }
@@ -562,6 +590,7 @@ public partial class CharacterViewer
     /// </summary>
     public void LateFootPins()
     {
+        _pinErrBefore = _pinErrAfter = 0f;
         if (!_stopActive || _skeleton is null || _legs is null || _legs.Length != 2 || !_stanceMode) return;
         var g = _skeleton.GlobalTransform;
         if (g.IsEqualApprox(_stopPoseTransform)) return;
@@ -581,20 +610,43 @@ public partial class CharacterViewer
                 var reach = wanted - hip;
                 if (reach.LengthSquared() > 1e-8f) wanted = hip + reach.Normalized() * legLength * 0.999f;
             }
+            _pinErrBefore = MathF.Max(_pinErrBefore, (g * ankle).DistanceTo(b.HoldWorld));   // where the pin would be drawn without this pass
             SolveLeg(_legs[i], wanted);
             var calfRotation = _skeleton.GetBoneGlobalPose(_legs[i].Calf).Basis.GetRotationQuaternion();
             _skeleton.SetBonePoseRotation(_legs[i].Foot, (calfRotation.Inverse() * (skeletonRotationInverse * b.HoldRotWorld)).Normalized());
+            _pinErrAfter = MathF.Max(_pinErrAfter, (g * _skeleton.GetBoneGlobalPose(_legs[i].Foot).Origin).DistanceTo(b.HoldWorld));
         }
     }
 
     Transform3D _stopPoseTransform;
+    int _stopEarly;
+    float _stopCorrection, _pinErrBefore, _pinErrAfter;
+    /// <summary>Test aid counters: early landings (lead ruling, reach) and correction steps, the largest correction (m).</summary>
+    public static int StopEarlyLandings, StopCorrections;
+    public static float StopCorrectionMax;
+
+    /// <summary>
+    /// Lead ruling 2026-11-30 (reach): the boot in the air lands at once on the ground under the point of its path it has reached, over <see cref="FootPinRules.StopNudgeSeconds"/> (no lift, no hover).
+    /// </summary>
+    void EarlyLand(ref StopFootState o, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Transform3D g)
+    {
+        var start = toSkeleton * o.HoldWorld;
+        float u = Math.Clamp(o.U, 0f, 1f), ease = u * u * (3f - 2f * u);
+        var rest = o.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();
+        var here = start.Lerp(rest, ease);
+        var drawn = here + new Vector3(0f, 0f, o.Lift * MathF.Sin(MathF.PI * u));
+        var startRotation = skeletonRotationInverse * o.HoldRotWorld;
+        o.EarlySkel = new Vector3(here.X, here.Y, rest.Z);
+        o.HoldWorld = g * drawn; o.HoldRotWorld = g.Basis.GetRotationQuaternion() * startRotation.Slerp(o.RestRot, ease);
+        o.Early = true; o.ForceLand = true; o.Lift = 0f; o.U = 0f; o.Start = _settleClock; o.Plan = FootPinRules.StopNudgeSeconds; o.Land = _settleClock + o.Plan;
+    }
 
     /// <summary>Where a moving or nudged boot is this frame (skeleton space) and how the foot turns: from its start to its spot (or onto the pose for a release or residual), smoothstep, with the step's arc.</summary>
     Vector3 StopWanted(ref StopFootState b, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Vector3 poseAnkle, Quaternion poseRotation, out Quaternion rotation)
     {
         var start = toSkeleton * b.HoldWorld;
         var startRotation = skeletonRotationInverse * b.HoldRotWorld;
-        var end = b.ToPose ? poseAnkle : b.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();
+        var end = b.ToPose ? poseAnkle : b.Early ? b.EarlySkel : b.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();
         var endRotation = b.ToPose ? poseRotation : b.RestRot;
         float u = Math.Clamp(b.U, 0f, 1f);
         float ease = u * u * (3f - 2f * u);
