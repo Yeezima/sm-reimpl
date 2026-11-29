@@ -30,14 +30,31 @@ public partial class NetworkView
     float _insPanRate;
     long _insFpsFrames, _insTotalFrames; double _insFpsSeconds, _insTotalSeconds; bool _insFps;
     long _insFirstFrame;
+    string _insMap = "";        // DIAG first-tap-1130: the map the running script started on (--input-script-restart-on-join)
+    double? _insJoinedAt;       // when the script's start delay began counting
 
     void InputScriptBeforeUpdate(double delta)
     {
         if (!InputScriptOn || _client is null) return;
+        // DIAG first-tap-1130 (Warfront lanes): --input-script-restart-on-join starts the script over whenever the joined map changes (a stage change rejoins, the hub's clock is no use in the
+        // lane battle); --input-script-map <prefix> holds the script until a map whose name starts with the prefix (e.g. wf_a). Both off by default.
+        string map = _client.MapName ?? "";
+        if (_insStart >= 0 && ProbeArgs.Contains("--input-script-restart-on-join") && _client.Status == ClientStatus.Connected && map != _insMap)
+        {
+            GD.Print($"INSCRIPT restart: map '{_insMap}' -> '{map}' at tick {_client.Tick} (--input-script-restart-on-join), {_insIndex}/{_insOps.Count} steps had run");
+            _insStart = -1; _insIndex = 0; _insOps.Clear(); _insPanRate = 0f;
+        }
         if (_insStart < 0)
         {
             double start = double.TryParse(ProbeArg("--input-script-start"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 3.0;
-            if (_client.Status != ClientStatus.Connected || !_client.Predicted.Alive || _connectedFor < start) return;
+            if (_client.Status != ClientStatus.Connected || !_client.Predicted.Alive) return;
+            string? wanted = ProbeArg("--input-script-map");
+            if (wanted is { Length: > 0 } && !map.StartsWith(wanted, StringComparison.OrdinalIgnoreCase)) return;
+            // With either aid the start delay counts from the first living frame on this map (a restart after a stage change waits its own delay); without them from the connect, as before.
+            bool joinRelative = wanted is { Length: > 0 } || ProbeArgs.Contains("--input-script-restart-on-join");
+            _insJoinedAt ??= joinRelative ? _connectedFor : 0.0;
+            if (_connectedFor - _insJoinedAt.Value < start) return;
+            _insMap = map; _insJoinedAt = null;
             _insStart = _connectedFor; _insFps = ProbeArgs.Contains("--input-script-fps"); _insFirstFrame = Engine.GetFramesDrawn();
             foreach (var part in (ProbeArg("--input-script") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
