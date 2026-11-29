@@ -18,7 +18,7 @@ namespace SmServer;
 public sealed partial class GameServer
 {
     /// <summary>Seconds a player waits for its Identify before the server makes a key for the connection (plan section 4; bots without a key file).</summary>
-    const int WarfrontIdentifySeconds = 5;
+    static readonly int WarfrontIdentifySeconds = int.TryParse(Environment.GetEnvironmentVariable("SM_DIAG_WF_IDENTIFY_SECONDS"), out var diagIdS) && diagIdS > 0 ? diagIdS : 5;   // DIAG diag/gore-cues-1129: a windowed bot client stalls ~7 s drawing the band, past the 5 s bot identify wait (test aid only)
     /// <summary>Seconds a new stage waits for the players of the deployment to rejoin before it lands without them (ours).</summary>
     const int WarfrontArrivalSeconds = 20;
     /// <summary>Seconds a stage keeps answering after it said Go, so every client hears it (ours).</summary>
