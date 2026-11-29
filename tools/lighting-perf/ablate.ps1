@@ -18,10 +18,10 @@ param([Parameter(Mandatory)][string]$Demo, [string]$Content = 'extended', [strin
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $here)
+$env:SM_SLOT_QUEUE = $SlotQueue   # the queue file travels in the environment (common.ps1 and the scripts called below read it there)
 . (Join-Path $RepoRoot 'tools\quiet-launch.ps1')
 . (Join-Path $here 'common.ps1')
-$env:SM_SLOT_QUEUE = $SlotQueue; $script:SlotQueue = $SlotQueue
-if ($SlotQueue -and (Test-Path -LiteralPath $SlotQueue)) { Add-Content -LiteralPath $SlotQueue -Value ("5 lighting waiting " + (Get-Date).ToUniversalTime().ToString('s') + 'Z') }
+Add-QueueLine
 $root = Join-Path $env:LOCALAPPDATA "sm-reimpl\perf\lighting-1130\$Set"
 $order = [Collections.Generic.List[string]]::new()
 try {
@@ -40,7 +40,7 @@ try {
 }
 finally {
     Exit-QuietWindow
-    if ($SlotQueue -and (Test-Path -LiteralPath $SlotQueue)) { $rest = @(Get-Content -LiteralPath $SlotQueue | Where-Object { $_ -notmatch '^5 lighting ' }); Set-Content -LiteralPath $SlotQueue -Value $rest }
+    Remove-QueueLine
 }
 # Summary: one row per variant folder of the set, from its trace (and its probes when it has them).
 $rows = @()

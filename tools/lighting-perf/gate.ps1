@@ -35,13 +35,19 @@ try {
     if ($Companion) { & $script @common -Companion }
 }
 finally {
-    if ($SlotQueue -and (Test-Path -LiteralPath $SlotQueue)) { $rest = @(Get-Content -LiteralPath $SlotQueue | Where-Object { $_ -notmatch '^5 lighting ' }); Set-Content -LiteralPath $SlotQueue -Value $rest }
+    # The file is rewritten only when the read succeeded and this batch's line is in it: a failed read must never wipe another worker's line.
+    if ($SlotQueue -and (Test-Path -LiteralPath $SlotQueue)) {
+        try {
+            $lines = @(Get-Content -LiteralPath $SlotQueue -ErrorAction Stop)
+            if ($lines | Where-Object { $_ -match '^5 lighting ' }) { Set-Content -LiteralPath $SlotQueue -Value @($lines | Where-Object { $_ -notmatch '^5 lighting ' }) -ErrorAction Stop }
+        } catch { Write-Host "slot queue: this batch's line could not be removed ($($_.Exception.Message)); remove the '5 lighting ...' line by hand" }
+    }
 }
 $traces = @(Get-ChildItem -LiteralPath $out -Recurse -Filter 'trace.csv' | Sort-Object FullName | ForEach-Object { $_.FullName })
 if ($traces.Count -gt 0) {
     $limit = if ($Kind -eq 'classic') { '4.167' } else { '8.333' }
     $args2 = @((Join-Path $here 'present_trace_report.py'), '--limit-ms', $limit, '--json', (Join-Path $out 'report.json'))
-    if ($Kind -eq 'warfront') { $args2 += @('--segment', '-1') }
+    if ($Kind -eq 'warfront') { $args2 += @('--segment', '-1', '--from-mark', 'warfront band shown') }   # the battle stage, from the moment the battlefield is shown (the landing)
     $lines = @(& python @args2 @traces)
     $lines | ForEach-Object { Write-Host $_ }
     [IO.File]::WriteAllLines((Join-Path $out 'report.md'), [string[]]$lines, [Text.UTF8Encoding]::new($false))   # UTF-8 without a mark (Tee-Object writes UTF-16)
