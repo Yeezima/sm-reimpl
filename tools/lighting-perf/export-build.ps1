@@ -8,7 +8,7 @@
   "Windows Desktop", the plain files beside the exe), from the working tree as it is (HEAD's full SHA goes into the build stamp and build.txt; a dirty
   tree is marked). Waits for the memory floor (6 GB) and for another worker's quiet window before each heavy step. Never run inside a quiet window.
 #>
-param([Parameter(Mandatory)][string]$Tag, [switch]$SkipServer, [string]$KitFrom = (Join-Path $env:LOCALAPPDATA 'sm-reimpl	mp\lighting-1130\published-8b13897d\game'))
+param([Parameter(Mandatory)][string]$Tag, [switch]$SkipServer, [string]$KitFrom = (Join-Path $env:LOCALAPPDATA 'sm-reimpl\tmp\lighting-1130\published-8b13897d\game'))
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $RepoRoot 'tools\quiet-launch.ps1')
