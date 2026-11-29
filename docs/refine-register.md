@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 861 rows of the changes document.
+Scanned 4597 spec table rows: **3435 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 482 | 420 | 400 | 127 | 12 |
+| Movement (critical) | 493 | 430 | 406 | 131 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,18 +53,18 @@ Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 359 | 357 | 125 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3424** | 3107 | 2389 | 1042 | 37 |
+| **All areas** | **3435** | 3117 | 2395 | 1046 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2191 |
-| confidence: medium | 1172 |
-| confidence: low | 1106 |
+| kind: ours | 2201 |
+| confidence: medium | 1177 |
+| confidence: low | 1107 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
-| notes: estimate | 370 |
+| notes: estimate | 374 |
 | kind: estimate | 275 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (482)
+### Movement (gameplay-critical) (493)
 
 *Spec section: Extracted parameters*
 
@@ -598,6 +598,22 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-D8FF6FE8` | Not applied: slopes and the can't-fire flag | The idles blend `SM_NAV_IdleL_S_Slope*` by the ground slope (needs the slope), and the turn states set "Can't Fire". Neither is used: a marine can fire mid-turn, with the barrel off the aim | notes: not reproduced (gap) | graphs | Not applied: slopes and the can't-fire flag: compare with SM1 by feel or video. Ours: The idles blend SM_NAV_IdleL_S_Slope* by the ground slope (needs the… | ☐ |
 | `R-1CD99E79` | Stop pins | The cross-fade from the run to the idle slides the planted foot (the run-to-idle blend is 0.333 s relaxed, 0.15 s ready rifle, 0.333 s pistol and heavy bolter, read from the graphs; the blend space's idle share takes over in the last 1 m/s, about 0.03 s after… (cm, s) | kind: interpretation; confidence: medium; notes: ours | graphs (blends), clips (the stance); the rest ours | Stop pins: compare with SM1 by feel or video. Ours: The cross-fade from the run to the idle slides the planted foot (the… | ☐ |
 | `R-FF849C2A` | Run start | **Off by default since the review (M1): `--run-start` opts in, `--no-run-start` wins; the code is kept.** The numbers below are with it on. The rifle's start clip `SM_TRN_BO_IdleAim_to_RunF` (0.7 s) when the requested speed is 3 or more ("Idle Relaxed To Run… (cm, m, s) | kind: interpretation; confidence: medium; notes: ours | graphs, clip, motion; thresholds and match ours | Run start: compare with SM1 by timing a run over a known distance. Ours: Off by default since the review (M1): --run-start opts in… | ☐ |
+
+*Spec section: Stop settle, reversal gate, sprint-stop flag and ready-run reversal (player feel item 2; client only, not simulated)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-510FC152` | Trigger and gate (F1, F2) | Own marine: the settle begins on the frame the sampled stick is let go while the raw (undamped) ground speed is not rising, once armed by a run above 0.5 m/s; never while the stick is held. Remote marine: after 0.07 s at or under 0.05 m/s… (m/s, s) | kind: ours; confidence: medium | owner's approval of the player feel batch (2026-11-30) and lead 43's rulings; the graphs' stop blends (0.333 / 0.15 / 0.1 s, read from the install) | Trigger and gate (F1, F2): compare with SM1 by timing a run over a known distance. Ours: Own marine: the settle begins on the frame the sampled stick is let… | ☐ |
+| `R-ACE3FA9A` | Rest footprint | Where each boot ends: the idle the stop ends in (aim: the standing aim triple; a posture with turn data: its aim-offset idle by the twist and pitch; ready without one: the hip family's standing aim triple; else the plain idle), by forward kinematics of its… (m) | kind: ours; confidence: low | clips (install); the method ours | Rest footprint: compare with SM1 by measuring on a flat spot of the same map. Ours: Where each boot ends: the idle the stop ends in (aim: the standing… | ☐ |
+| `R-ABDFC1DA` | Step scaling | A boot under 0.04 m from its spot (`StopStepMin`) is nudged without a lift over 0.08 s (`StopNudgeSeconds`); a step's time grows linearly from 0.09 s at 0.04 m to `StopStepMaxSeconds(blend)` = clamp((blend + 0.15 - 0.04) / 2, 0.10, 0.20) at 0.60 m… (m, s) | kind: ours; notes: estimate | owner's approval of the player feel batch (2026-11-30) and lead 43's rulings; the graphs' stop blends (0.333 / 0.15 / 0.1 s, read from the install) | Step scaling: compare with SM1 by feel or video. Ours: A boot under 0.04 m from its spot (StopStepMin) is nudged without a… | ☐ |
+| `R-6CDAA8D5` | Order and weight transfer | A boot in the air moves first, straight to its spot, without an added lift; both in the air: the lower toe first, both together, the second landing at least 0.05 s after the first (`StopLandGap`); both planted: the one farther from its spot first. A planted… (s) | kind: ours; notes: estimate | owner's approval of the player feel batch (2026-11-30) and lead 43's rulings; the graphs' stop blends (0.333 / 0.15 / 0.1 s, read from the install) | Order and weight transfer: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: A boot in the air moves first, straight to its spot, without an added… | ☐ |
+| `R-EE716509` | Early landing at the reach (lead ruling) | A held boot whose ankle comes within 0.02 m of the leg's full stretch (`StopNearReachMargin`; a share of 90 % of the leg fired at once in aim and ready, a standing leg is at 90 to 97 % of its stretch) makes the boot in the air land at once on the ground under… (m) | kind: ours; notes: estimate | lead 43's ruling 2026-11-30; values ours | Early landing at the reach (lead ruling): compare with SM1 by measuring on a flat spot of the same map. Ours: A held boot whose ankle comes within 0.02 m of the leg's full stretch… | ☐ |
+| `R-3638375F` | Landed creep and the end | A landed boot creeps onto the live footprint at most 0.5 mm a frame (`StopConvergePerFrame`; lead ruling: accepted). The pins end when both boots have landed, the body is at rest and the idle is the only layer at full fade; a residual up to 2 mm is dropped, a… (m, s) | kind: ours; notes: estimate | ours | Landed creep and the end: compare with SM1 by feel or video. Ours: A landed boot creeps onto the live footprint at most 0.5 mm a frame… | ☐ |
+| `R-C3096621` | Late pin pass | The characters pose before the networked view places them (priority -10), so a pin held in world space was drawn one frame of body motion off it (tactical: up to 25 cm, the held-pin error per frame); a pass after the placement (priority 1000) solves the held… (m) | kind: ours; confidence: medium | ours | Late pin pass: compare with SM1 by measuring on a flat spot of the same map. Ours: The characters pose before the networked view places them (priority… | ☐ |
+| `R-ACD57AB2` | Sprint-stop flag (F3) | The full sprint-stop clip starts only with the simulation's `SprintStop` flag when the simulation has the stop (a config without it keeps the heuristic). Lost against the heuristic: 5 of 5 in `--feel-seq tactical` (the turn-out into a strafe with the stick… | kind: ours; confidence: medium | owner's approval of the player feel batch (2026-11-30) and lead 43's rulings; the graphs' stop blends (0.333 / 0.15 / 0.1 s, read from the install) | Sprint-stop flag (F3): compare with SM1 by timing a run over a known distance. Ours: The full sprint-stop clip starts only with the simulation's… | ☐ |
+| `R-CEF4FEBB` | Ready-run reversal (F4) | The ready run's blend stays through the damped velocity's zero crossing while the raw speed is above 0.5 m/s (`KeepBlendThroughReversal`): one-frame stance flips 16 of 16 reversals before, 0 of 180 tactical stops and 0 in `--feel-seq moving` (4 with… (m/s) | kind: ours; confidence: medium | owner's approval of the player feel batch (2026-11-30) and lead 43's rulings; the graphs' stop blends (0.333 / 0.15 / 0.1 s, read from the install) | Ready-run reversal (F4): compare with SM1 by timing a run over a known distance. Ours: The ready run's blend stays through the damped velocity's zero… | ☐ |
+| `R-50BFBEF3` | Restore switches | `--old-transitions` (all of item 2), `--old-stop-settle` (F1 + F2 and the late pass), `--old-sprint-edge-stop` (F3), `--old-ready-reversal` (F4); all profiles | kind: ours | ours | Restore switches: compare with SM1 by feel or video. Ours: --old-transitions (all of item 2), --old-stop-settle (F1 + F2 and the… | ☐ |
+| `R-776BE33C` | Gate before / after (tactical, bolter) | Headless, `--map none`, 60 fps target, 180 stops after (3 passes of 60) against the `--old-transitions` / diagnosis baselines. Feet settled after rest, median: relaxed 767 -> 433 ms, ready 533 -> 167, aim 457 -> 183 (limit blend + 0.15 s: T1 fails 8/8/8 of 24… (ms, cm) | confidence: medium | measured | Gate before / after (tactical, bolter): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Headless, --map none, 60 fps target, 180 stops after (3 passes of 60)… | ☐ |
 
 *Spec section: Fall pose, hard landing, walk-on-the-spot and the layer stack (animation pass 1; client only, not simulated, no protocol change)*
 
@@ -6455,6 +6471,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-7268B90A` | World decorators (fidelity gap 10) | ui/hud-3 (owner, 2026-10-30): only the aimed player's name (the crosshair's target): friend gold with the race icon, foe red; nothing over anyone else. Capture bar and flash states on the Seize Ground markers; the old rules (friends 120 m, 75 m through walls, foes in sight) are gone; capture bar and flash states on… | The player decorators' health and armour bars (the wire carries no health for other players), the exact conditions under which enemy decorators show (the perk "Situational Awareness" lifts one), the "Player Decorators" host option, the point decorator's pointer triangles, the compass / gutter threat indicator | World decorators and the kill feed's pictures | World decorators (fidelity gap 10): compare with SM1 by feel or video. Ours: ui/hud-3 (owner, 2026-10-30): only the aimed player's name (the… | ☐ |
 | `C-DD45ED5B` | Ally markers in view (Classic PvP) | Every living ally on screen shows the gold eagle and its label over its head, at any distance and through walls (owner, 2026-11-14); foes keep the aimed-only red name; Musou Mode unchanged | Whether the original showed far allies through walls (its entity decorators cut at 75 m occlusion distance); the size falloff (0.55 at 120 m and beyond) is ours | World decorators | Ally markers in view (Classic PvP): compare with SM1 by feel or video. Ours: Every living ally on screen shows the gold eagle and its label over… | ☐ |
 | `C-CCE95916` | HUD pass 3 (ui/hud-3) | Own damage is a coloured screen-edge vignette (armour cyan, health red or orange) instead of the bar's flash; the Iron Halo perk alone keeps the spiked armour bar, all others get the reference's bar without spikes and with the orange health (since ui/hud-bar-colours the movie's own cream `lightdamagebar_mc`, cut by… | The exact look of the vignette, the chevrons' size and speed, the band length and the melta bar's mapping are ours, from the owner's reference frames | Zone indicators | HUD pass 3 (ui/hud-3): compare with SM1 by feel or video. Ours: Own damage is a coloured screen-edge vignette (armour cyan, health… | ☐ |
+| `C-AEFDE559` | Stop settle (player feel item 2) | The original has no run-stop clip: the graphs cross-fade the run into the idle (0.333 s relaxed, 0.15 s ready, 0.1 s aim) and the feet slide. Ours, in every profile: the boots are pinned on the stop and each moves at most once to its spot in the idle, inside the blend plus 0.15 s (a planted boot holds until the other… | The graphs' own foot handling in the blend (none is read); the step times and lifts are ours | "Stop settle, reversal gate, sprint-stop flag and ready-run reversal (player feel item 2)" | Stop settle (player feel item 2): compare with SM1 by feel or video. Ours: The original has no run-stop clip: the graphs cross-fade the run into… | ☐ |
 | `C-9EE425A0` | Turn in place and the aim-offset idle (M40-T5) | A standing marine keeps its lower body planted while the aim is within 90 degrees (75 pistol, heavy bolter) of it, the upper body follows through the graph's aim-offset idle, and past that `SM_NAV_AimTurn_Left/Right` turn the body by their root motion; the standing relaxed rifle now aims along the view (the old idle… | The graphs' rigid "Idle Spin" at a requested facing change of 100 degrees a second (150 heavy bolter) is not applied; the turn clips' playback speed (`FLT_TurnSpeedMultiplier`); the slope idles; the "Can't Fire" flag in turns (a marine can fire mid-turn, barrel off the aim); the pistol's and heavy bolter's twist… | "Turn in place, aim-offset idle, stop foot pins and run start (M40-T5)" | Turn in place and the aim-offset idle: compare with SM1 by measuring on a flat spot of the same map. Ours: A standing marine keeps its lower body planted while the aim is… | ☐ |
 | `C-880E3C8F` | Stops (M40-T5) | The run blends into the idle over 0.333 s (0.15 s ready); a sprint stop is a 1.3 s clip with 5.8 m of root motion | A run's stop: feet on the ground are pinned by IK while the pose cross-fades, then step to the idle stance (ours: 7 cm arc, 0.2 s); since animation pass 3 they let go over 0.15 s when the marine moves on. A sprint stop plays the stop clip, posed by the body's speed over the simulation's sprint stop (0.833 s; animation… | same | Stops: compare with SM1 by feel or video. Ours: The run blends into the idle over 0.333 s (0.15 s ready); a sprint… | ☐ |
 | `C-91F7754A` | Run start (M40-T5) | `SM_TRN_BO_IdleAim_to_RunF` plays from standing at a requested speed of 3 or more (rifle only) | **Off by default (review M1; `--run-start` opts in; the code is kept).** When on: played for a forward run (within 45 degrees) that reaches 3 m/s within 0.3 s and keeps accelerating; driven by the body's travelled distance (its root motion matches the simulation's 4.4 m), not by time; the hand-over to the run is… | same | Run start: compare with SM1 by timing a run over a known distance. Ours: SM_TRN_BO_IdleAim_to_RunF plays from standing at a requested speed of… | ☐ |
