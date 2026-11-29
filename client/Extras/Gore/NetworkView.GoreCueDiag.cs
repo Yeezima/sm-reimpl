@@ -32,9 +32,11 @@ public partial class NetworkView
     CueStreak _cueStreak;
     CueBlood _cueBlood;
     bool _cuePredicted;
+    bool _cueArc;   // the melee slash or the swing's arc drawn for this hit (NetworkView.MusouSlash.cs)
+    byte _cueSound;   // the own gun hit sound: 0 not tried, 1 posted, 2 skipped (same tick), 3 skipped (budget)
     int _cuePendingIdx = -1;
     /// <summary>Open own hits waiting for the streak's admission, aligned by <see cref="WfPending"/> index (-1: not an own diag hit).</summary>
-    readonly List<(bool Predicted, CueBlood Blood, int Melee)> _cueOpen = new();
+    readonly List<(bool Predicted, CueBlood Blood, int Melee, bool Arc)> _cueOpen = new();
 
     void CueAdd(string key, long n = 1)
     {
@@ -81,7 +83,7 @@ public partial class NetworkView
     void GoreCueBeforeWarfrontHit(bool own)
     {
         if (!GoreCueDiagOn) return;
-        _cueStreak = own ? CueStreak.Unset : CueStreak.NotOwn; _cueBlood = CueBlood.Unset; _cuePredicted = false; _cuePendingIdx = -1;
+        _cueStreak = own ? CueStreak.Unset : CueStreak.NotOwn; _cueBlood = CueBlood.Unset; _cuePredicted = false; _cuePendingIdx = -1; _cueArc = false; _cueSound = 0;
     }
 
     /// <summary>After MusouHitFx for an own hit: finalized now, or left open for the streak's admission (<see cref="GoreCueAdmission"/>).</summary>
@@ -90,15 +92,17 @@ public partial class NetworkView
         if (!GoreCueDiagOn || !own) return;
         string kind = value == 3 ? "melee" : "shot";
         CueAdd($"wf.{kind}.eligible");
+        if (value != 3) CueAdd($"wf.{kind}.sound-{(_cueSound switch { 1 => "posted", 2 => "skipped-same-tick", 3 => "skipped-budget", _ => "not-tried" })}");
+        else CueAdd($"wf.{kind}.arc-{(_cueArc ? "drawn" : "none")}");
         var blood = _cueBlood == CueBlood.Unset ? CueBlood.NotReached : _cueBlood;
         if (_cuePendingIdx >= 0)
         {
-            while (_cueOpen.Count <= _cuePendingIdx) _cueOpen.Add((false, CueBlood.Unset, -1));
-            _cueOpen[_cuePendingIdx] = (_cuePredicted, blood, value == 3 ? 1 : 0);
+            while (_cueOpen.Count <= _cuePendingIdx) _cueOpen.Add((false, CueBlood.Unset, -1, false));
+            _cueOpen[_cuePendingIdx] = (_cuePredicted, blood, value == 3 ? 1 : 0, _cueArc);
             return;
         }
         var streak = _cueStreak == CueStreak.Unset ? (StreakDraws ? CueStreak.NotOwn : CueStreak.Off) : _cueStreak;
-        GoreCueFinal(kind, _cuePredicted, blood, $"streak-{streak}", visibleStreak: false);
+        GoreCueFinal(kind, _cuePredicted, blood, $"streak-{streak}", visibleStreak: false, _cueArc);
     }
 
     /// <summary>The frame's admission of pending own hit <paramref name="index"/>: <paramref name="result"/> is "refused", "frame-dup" (another hit on the enemy won the frame's ask) or the view's join.</summary>
@@ -106,13 +110,14 @@ public partial class NetworkView
     {
         if (!GoreCueDiagOn || index < 0 || index >= _cueOpen.Count || _cueOpen[index].Melee < 0) return;
         var o = _cueOpen[index];
-        GoreCueFinal(o.Melee == 1 ? "melee" : "shot", o.Predicted, o.Blood, $"streak-{result}", visible);
+        GoreCueFinal(o.Melee == 1 ? "melee" : "shot", o.Predicted, o.Blood, $"streak-{result}", visible, o.Arc);
     }
 
     void GoreCueFlushDone() { if (GoreCueDiagOn) _cueOpen.Clear(); }
 
-    void GoreCueFinal(string kind, bool predicted, CueBlood blood, string streak, bool visibleStreak)
+    void GoreCueFinal(string kind, bool predicted, CueBlood blood, string streak, bool visibleStreak, bool arc = false)
     {
+        if (!(predicted || blood == CueBlood.Played || visibleStreak || arc)) CueAdd($"wf.{kind}.MISSED-ANY");   // no cue at all, the swing arc counted
         CueAdd($"wf.{kind}.{streak}");
         CueAdd($"wf.{kind}.blood-{blood}");
         bool visible = predicted || blood == CueBlood.Played || visibleStreak;
