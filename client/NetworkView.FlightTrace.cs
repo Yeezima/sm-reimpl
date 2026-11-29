@@ -85,7 +85,7 @@ public partial class NetworkView
             $" vel {FltV(me.Velocity)} ph {me.Jump}/{me.JumpTicks} pow {FltF(me.JumpPower)} gr {(me.Grounded ? 1 : 0)} ev {me.EvadeTicks} jview {view}" +
             $" wanted {(_camProbeWanted is { } w ? FltV(FltGame(w)) : "nan,nan,nan")} rig {FltV(FltGame(_fltRigCam))} boom {FltF(_rigFractionU.Fraction)},{FltF(_rigFractionS.Fraction)},{FltF(_rigFractionA.Fraction)},{FltF(_rigFraction.Fraction)}" +
             $" aim {FltF(_aimBlend)} aiming {(me.Aiming ? 1 : 0)} evb {FltF(_evadeBlend)} sw {FltF(_switchT)} melee {(_meleeMode.Active ? 1 : 0)} yaw {FltF(_yaw)} pitch {FltF(_pitch)} src {_camProbeSource}" +
-            $" wall {(Time.GetTicksUsec() / 1e6).ToString("F5", CultureInfo.InvariantCulture)} sched {c.DiagSchedule.Replace(' ', ',')}";
+            $" wall {(Time.GetTicksUsec() / 1e6).ToString("F5", CultureInfo.InvariantCulture)} sched {c.DiagSchedule.Replace(' ', ',')} legs {FltLegsText()}";
         _fltPending = true;
     }
 
@@ -121,6 +121,20 @@ public partial class NetworkView
         string line = _fltHead + $" hips {hips} cam {FltV(FltGame(cam))} shake {FltV(FltGame(cam) - FltGame(_fltRigCam))} fwd {FltV(fwdGame.Normalized())} fov {FltF(_camera.Fov)} lm {lm} vp {size.X:F0}x{size.Y:F0}";
         if (_fltOut is not null) _fltOut.WriteLine(line); else GD.Print(line);
         if (_fltFrame % 120 == 0) _fltOut?.Flush();
+    }
+
+    // Per boom leg this frame: soft free fraction now, soft with the lookahead, hard, leg length (m), lookahead count. Legs U, S, A, outer.
+    readonly System.Collections.Generic.Dictionary<SmNet.CameraBoom, string> _fltLegs = new();
+    void FltNoteLeg(SmNet.CameraBoom boom, float softNow, float soft, float hard, float length, int ahead)
+    {
+        if (FlightTraceOn) _fltLegs[boom] = $"{FltF(softNow)}/{FltF(soft)}/{FltF(hard)}/{FltF(length)}/{ahead}";
+    }
+    string FltLegsText()
+    {
+        string L(SmNet.CameraBoom b) => _fltLegs.TryGetValue(b, out var s) ? s : "-";
+        var t = $"{L(_rigFractionU)};{L(_rigFractionS)};{L(_rigFractionA)};{L(_rigFraction)}";
+        _fltLegs.Clear();
+        return t;
     }
 
     void FlightTraceClose() { _fltOut?.Flush(); _fltOut?.Dispose(); _fltOut = null; }

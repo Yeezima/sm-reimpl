@@ -141,6 +141,7 @@ public partial class NetworkView
         float length = from.DistanceTo(to);
         if (length < 1e-3f || _client?.Collision is null) { boom.Reset(); return to; }
         float soft = Math.Clamp(CastClear(from, to, CameraSoftRadius) / length, 0f, 1f);
+        float softNow = soft;   // diag/flight-camera-1129
         // The lines the same leg will have shortly (the soft target only: the hard clamp is for the present pose).
         if (aheadFrom is not null && aheadTo is not null)
             for (int i = 0; i < aheadFrom.Count; i++)
@@ -149,6 +150,7 @@ public partial class NetworkView
                 if (l > 1e-3f) soft = MathF.Min(soft, Math.Clamp(CastClear(aheadFrom[i], aheadTo[i], CameraSoftRadius) / l, 0f, 1f));
             }
         float hard = Math.Clamp(CastClear(from, to, CameraHardRadius) / length, 0f, 1f);
+        FltNoteLeg(boom, softNow, soft, hard, length, aheadFrom?.Count ?? 0);   // diag/flight-camera-1129 (--flight-trace; never merged)
         if (!OldCameraCollision) boom.Step(soft, hard, length, delta, placed, pullMaxSpeed);
         else
         {
