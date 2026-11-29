@@ -157,6 +157,13 @@ public partial class NetworkView
     /// </summary>
     float BodyYawFor(CharacterViewer character, PlayerState s, bool own, float aimYaw, float? throwTime)
     {
+        float yaw = BodyYawCore(character, s, own, aimYaw, throwTime);
+        if (own && FeelTrace.Enabled) FeelTraceFeed(character, s);   // test aid: --feel-trace (player feel item 2, NetworkView.StopSettle.cs)
+        return yaw;
+    }
+
+    float BodyYawCore(CharacterViewer character, PlayerState s, bool own, float aimYaw, float? throwTime)
+    {
         var t = LocoOf(s.PlayerId);
         double now = _connectedFor;
         float dt = double.IsFinite(t.BodyAt) ? (float)(now - t.BodyAt) : float.PositiveInfinity;

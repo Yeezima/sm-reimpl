@@ -1,4 +1,4 @@
-# DIAGNOSIS ONLY (diag/transitions-1129): per strafe-stop leg, per foot: the planted slide before its pin, the pin, the scripted step (distance, lift, time),
+# Test aid (player feel item 2, tools/feel-gate): per strafe-stop leg, per foot: the planted slide before its pin, the pin, the scripted step (distance, lift, time),
 # the in-air carry after the sim stop, and the pelvis / hand settle time. Godot world: Y up; horizontal = (x, z).
 # python -I feet.py <trace.csv>
 import csv, sys, math, collections

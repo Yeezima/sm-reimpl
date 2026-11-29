@@ -1,4 +1,4 @@
-# DIAGNOSIS ONLY (diag/transitions-1129): --feel-seq timelines. Per repetition: each input change (tick), each change of the predicted state fields
+# Test aid (player feel item 2, tools/feel-gate): --feel-seq timelines. Per repetition: each input change (tick), each change of the predicted state fields
 # (aim/ready/air, brace, reload, slot, clip, cooldown jump, switch, melee step, jump, evade, rush; speed starting / stopping), and each change of the shown stance
 # key or dominant clip (frame), with times relative to the repetition's start. Also the feet: a planted ankle that moves > 1.5 cm in one frame (slide) is flagged.
 # python -I seq.py <trace.csv> [rep]

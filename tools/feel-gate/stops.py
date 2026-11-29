@@ -1,4 +1,4 @@
-# DIAGNOSIS ONLY (diag/transitions-1129): analyse a --feel-trace CSV; per strafe-stop leg, foot / pelvis / hand motion after the sim body stops.
+# Test aid (player feel item 2, tools/feel-gate): analyse a --feel-trace CSV; per strafe-stop leg, foot / pelvis / hand motion after the sim body stops.
 # python -I stops.py <trace.csv> [leg-number-to-dump]
 import csv, sys, math, collections
 path = sys.argv[1]
