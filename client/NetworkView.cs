@@ -529,7 +529,7 @@ public partial class NetworkView : Node3D
             FeelTrace.PredPos = new Vector3(me.Position.X, me.Position.Y, me.Position.Z); FeelTrace.PredVel = new Vector3(me.Velocity.X, me.Velocity.Y, me.Velocity.Z);
             FeelTrace.ShownPos = new Vector3(shown.Position.X, shown.Position.Y, shown.Position.Z);
             FeelTrace.BodyYaw = BodyYawOf(me); FeelTrace.AimYaw = me.Yaw;
-            FeelTrace.State = $"{(me.Aiming ? "aim" : "")}{(HipReady(me) ? "ready" : "")}{(me.Grounded ? "" : "air")}/{me.Brace}/r{me.ReloadLeft:F2}";
+            FeelTrace.State = $"{(me.Aiming ? "aim" : "")}{(HipReady(me) ? "ready" : "")}{(me.Grounded ? "" : "air")}/{me.Brace}/r{me.ReloadLeft:F2}/{me.Slot}/c{me.Clip}/cd{me.Cooldown:F2}/sw{me.SwitchLeft:F2}/m{me.MeleeStep}/j{me.Jump}/e{me.EvadeTicks}/{me.Rush}";
         }
         ApplyTeamLook(_local, _client.PlayerId, me.Team);
         Ph("own model: weapons");

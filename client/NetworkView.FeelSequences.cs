@@ -1,0 +1,135 @@
+using System;
+using Godot;
+using SmSim;
+
+namespace SmClient;
+
+/// <summary>
+/// DIAGNOSIS ONLY (diag/transitions-1129, never merged): <c>--feel-seq tactical|assault|devastator|moving</c> with <c>--bot --bot-gait</c> and <c>--feel-trace</c>. Scripted own-player
+/// sequences of the player feel brief item 2, repeated 5 times with a walk home and a rest between; every input tick goes to the trace's input file. Presses that test the first
+/// eligible tick are repeated on every other tick until the simulation takes them (the trace shows the first tick that changes state).
+/// <list type="bullet">
+/// <item><b>tactical</b>: sprint forward 1.3 s, let go into a sideways step (stick right), Aim 0.2 s into the step, Fire taps from 0.3 s after the Aim press, then let go.</item>
+/// <item><b>assault</b>: a jump-pack hop forward (Jump held 0.25 s), stick left held through the landing, Melee pressed from the first grounded tick, then the stick right and Jump
+/// pressed every other tick from 0.1 s after the strike began (the first tick they take is the recovery's end for that input).</item>
+/// <item><b>devastator</b>: walk forward 1 s, Reload (brace) pressed after the stop, the view swept 40 degrees right and back while braced, Reload again (unbrace), then the stick
+/// forward held at once (the first moving tick is the exit's end).</item>
+/// <item><b>moving</b>: strafe left 1.6 s with a Reload press 0.3 s in; strafe right 1.6 s with a Switch press 0.3 s in; forward 1.6 s with a SlotPrimary press 0.3 s in.</item>
+/// </list>
+/// No effect on the simulation or the protocol.
+/// </summary>
+public partial class NetworkView
+{
+    static readonly string? FeelSeq = FeelSeqArg();
+    static string? FeelSeqArg() { var a = OS.GetCmdlineUserArgs(); int i = Array.IndexOf(a, "--feel-seq"); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
+
+    int _fsRep = -1, _fsPhase;   // phase 0: rest, 1: the sequence, 2: home
+    uint _fsTick, _fsMark;
+    bool _fsStarted, _fsWasAir, _fsLanded;
+    float _fsYaw0;
+
+    PlayerInput BotFeelSeqInput(uint tick)
+    {
+        var me = _client!.Predicted;
+        float dt = _config!.TickSeconds;
+        if (_gaitHome is null && me.Alive) { _gaitHome = new System.Numerics.Vector2(me.Position.X, me.Position.Y); _fsYaw0 = _yaw; GD.Print($"FSEQ {FeelSeq} home {me.Position.X:F2},{me.Position.Y:F2}"); }
+        if (!_fsStarted && me.Alive) { _fsStarted = true; _fsTick = tick; _fsPhase = 0; }
+        double at = (tick - _fsTick) * (double)dt;
+        float x = 0f, y = 0f;
+        var b = InputButtons.None;
+        string leg = "rest";
+        bool odd = (tick & 1) == 0;
+        switch (_fsPhase)
+        {
+            case 0:
+                _yaw = _fsYaw0;
+                if (at >= 1.5)
+                {
+                    if (++_fsRep >= 5) { GD.Print($"FSEQ done at t {_connectedFor:F2}"); GetTree().Quit(0); }
+                    _fsPhase = 1; _fsTick = tick; _fsWasAir = false; _fsLanded = false; _fsMark = 0;
+                    GD.Print($"FSEQ {FeelSeq} rep {_fsRep} at t {_connectedFor:F3} tick {tick}");
+                }
+                break;
+            case 1:
+                leg = "seq";
+                bool done = false;
+                switch (FeelSeq)
+                {
+                    case "tactical":
+                        if (at < 1.3) { y = 1f; b = InputButtons.Sprint; leg = "sprint"; }
+                        else if (at < 2.3)
+                        {
+                            x = 1f; leg = "side";
+                            if (at >= 1.5) { b |= InputButtons.Aim; leg = "side+aim"; }
+                            if (at >= 1.8 && at < 1.8 + dt * 1.5) { b |= InputButtons.Fire; leg = "side+aim+fire"; }
+                        }
+                        else if (at < 4.0) { leg = "settle"; }
+                        else done = true;
+                        break;
+                    case "assault":
+                        if (at < 0.25) { y = 1f; b = InputButtons.Jump; leg = "hop"; }
+                        else if (!_fsLanded && at < 4.0)
+                        {
+                            x = -1f; leg = "air-left";
+                            if (!me.Grounded) _fsWasAir = true;
+                            else if (_fsWasAir) { _fsLanded = true; _fsMark = tick; }
+                        }
+                        if (_fsLanded)
+                        {
+                            double since = (tick - _fsMark) * (double)dt;
+                            x = -1f;
+                            if (since < 0.1) { b = InputButtons.Melee; leg = "land+melee"; }
+                            else if (since < 2.0) { x = 1f; leg = "recover-right"; if (odd) b = InputButtons.Jump; }
+                            else if (since < 3.5) { x = 0f; leg = "settle"; }
+                            else done = true;
+                        }
+                        else if (at >= 4.0) done = true;
+                        break;
+                    case "devastator":
+                        if (at < 1.0) { y = 1f; leg = "walk"; }
+                        else if (at < 1.6) { leg = "stop"; }
+                        else if (at < 1.6 + dt * 1.5) { b = InputButtons.Reload; leg = "brace"; }
+                        else if (at < 3.2) { leg = "braced"; }
+                        else if (at < 4.2) { leg = "track"; _yaw = _fsYaw0 - 40f * MathF.PI / 180f * MathF.Sin((float)((at - 3.2) * Math.PI)); }
+                        else if (at < 4.7) { leg = "braced2"; _yaw = _fsYaw0; }
+                        else if (at < 4.7 + dt * 1.5) { b = InputButtons.Reload; leg = "unbrace"; }
+                        else if (at < 6.7) { y = 1f; leg = "unbrace+walk"; }
+                        else if (at < 8.0) { leg = "settle"; }
+                        else done = true;
+                        break;
+                    default:   // moving
+                        if (at < 1.6) { x = -1f; leg = "left"; if (at >= 0.3 && at < 0.3 + dt * 1.5) { b = InputButtons.Reload; leg = "left+reload"; } }
+                        else if (at < 3.2) { x = 1f; leg = "right"; if (at >= 1.9 && at < 1.9 + dt * 1.5) { b = InputButtons.Switch; leg = "right+switch"; } }
+                        else if (at < 4.8) { y = 1f; leg = "forward"; if (at >= 3.5 && at < 3.5 + dt * 1.5) { b = InputButtons.Switch; leg = "forward+switch"; } }
+                        else if (at < 6.0) { leg = "settle"; }
+                        else done = true;
+                        break;
+                }
+                if (done) { _fsPhase = 2; _fsTick = tick; }
+                break;
+            default:
+            {
+                leg = "home";
+                bool home = true;
+                if (_gaitHome is { } h)
+                {
+                    var off = new System.Numerics.Vector2(h.X - me.Position.X, h.Y - me.Position.Y);
+                    home = off.LengthSquared() < 0.4f * 0.4f;
+                    if (!home)
+                    {
+                        var forward = new System.Numerics.Vector2(-MathF.Sin(_yaw), MathF.Cos(_yaw));
+                        var right = new System.Numerics.Vector2(forward.Y, -forward.X);
+                        var d = System.Numerics.Vector2.Normalize(off);
+                        x = System.Numerics.Vector2.Dot(d, right) * 0.6f; y = System.Numerics.Vector2.Dot(d, forward) * 0.6f;
+                    }
+                }
+                if ((home && at > 0.3) || at > 8.0) { _fsPhase = 0; _fsTick = tick; }
+                break;
+            }
+        }
+        if (!me.Alive) { x = 0f; y = 0f; b = InputButtons.None; }
+        StrafeSweepLeg = $"{Math.Max(0, _fsRep)}:{leg}";
+        if (FeelTrace.Enabled) FeelTrace.Input(tick, StrafeSweepLeg, x, y, b);
+        return new PlayerInput(tick, x, y, _yaw, b, 0f);
+    }
+}
