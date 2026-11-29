@@ -274,6 +274,7 @@ public partial class NetworkView
                 w[fam.IdleStart] = idleShare * low; w[fam.IdleStart + 1] = idleShare * (1f - low - high); w[fam.IdleStart + 2] = idleShare * high;
             }
         }
+        if (FeelTrace.Enabled && _client is not null && s.PlayerId == _client.PlayerId) FeelTrace.Gait = $"{fam.Set.Key} body {body.X:F2}/{body.Y:F2} mov {moving:F3} pinmov {GaitBlend.MovingWeight(body.Length(), IdleBlendSpeed):F3} cad {cadence:F2} idle {share[cells]:F3}";   // DIAG
         if (!character.BlendStance(fam.Set, w, cadence, fadeSeconds)) return false;
         if (own && _showInfo) detail = $"gait blend: velocity {body.X:F1} right {body.Y:F1} forward m/s, {n} clips, cadence {cadence:F2} cycles/s (x{ratio:F2}{(exact ? "" : ", clamped")}), moving weight {moving:F2}";
         return true;
