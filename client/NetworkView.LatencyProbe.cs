@@ -137,7 +137,7 @@ public partial class NetworkView
             case "stop": sim = speed < 0.85f * t.BaseSpeed; fb = drawnSpeed < 0.85f * t.BaseSpeed; break;
             case "turn": sim = MathF.Abs(ViewSmoothing.WrapPi(me.Yaw - t.BaseYaw)) > 0.01f; fb = camForward.AngleTo(t.BaseCameraForward) > 0.01f; break;
             case "aim": sim = me.Aiming; fb = _aimBlend > 0f; break;
-            case "fire" or "firetap": sim = shot; fb = shot; break;   // the drained own shot: muzzle flash, shells, tracer and sound in this frame (UpdateFx, UpdateSound)
+            case "fire" or "firetap" or "taphop" or "tapswing" or "swingtap" or "hoptap" or "sprinttap": sim = shot; fb = shot; break;   // diag/first-tap-1129: the failing sequences   // the drained own shot: muzzle flash, shells, tracer and sound in this frame (UpdateFx, UpdateSound)
             case "reload": sim = me.ReloadLeft > 0f; fb = sim; break;
             case "switch": sim = me.SwitchLeft > 0f; fb = sim; break;
             case "melee" or "meleetap" or "stun": sim = me.MeleeStep > 0; fb = sim && AttackClip(me) is not null; break;
@@ -247,6 +247,20 @@ public partial class NetworkView
                 for (int k = 0; k < 4; k++) At(0.07, () => { ProbeMouse(MouseButton.Left, true); ProbeMouse(MouseButton.Left, false); });
                 At(0.1, () => ProbeKey(Key.Space, false));
                 At(0.8, () => ProbeKey(Key.W, false));
+            }
+        // DIAGNOSIS ONLY (diag/first-tap-1129, never merged): the first-tap failing sequences, each a fresh Fire tap (press and release in one frame) measured as a shot.
+        // taphop: tap, then a Space tap 50 ms later (inside the raise); tapswing: tap, then a melee click 50 ms later; swingtap: a melee click, then the tap 150 ms later
+        // (before the plasma pistol's RangedAt, 0.433 s); hoptap: a Space tap (the hop), then the tap 500 ms later (inside the hop); sprinttap: Shift+W for 0.6 s, the tap at 0.45 s.
+        if (actions.Contains("taphop")) for (int i = 0; i < trials; i++) { At(Gap(1.8), () => { }); Click(MouseButton.Left, "taphop", 0); At(0.05, () => ProbeKey(Key.Space, true)); At(0.04, () => ProbeKey(Key.Space, false)); }
+        if (actions.Contains("tapswing")) for (int i = 0; i < trials; i++) { At(Gap(2.0), () => { }); Click(MouseButton.Left, "tapswing", 0); At(0.05, () => { ProbeMouse(MouseButton.Right, true); ProbeMouse(MouseButton.Right, false); }); }
+        if (actions.Contains("swingtap")) for (int i = 0; i < trials; i++) { At(Gap(2.0), () => { ProbeMouse(MouseButton.Right, true); ProbeMouse(MouseButton.Right, false); }); At(0.15, () => { }); Click(MouseButton.Left, "swingtap", 0); }
+        if (actions.Contains("hoptap")) for (int i = 0; i < trials; i++) { At(Gap(2.0), () => ProbeKey(Key.Space, true)); At(0.04, () => ProbeKey(Key.Space, false)); At(0.5, () => { }); Click(MouseButton.Left, "hoptap", 0); }
+        if (actions.Contains("sprinttap"))
+            for (int i = 0; i < trials; i++)
+            {
+                var back = i % 2 == 0 ? Key.W : Key.S;   // alternate W (the sprint) and a walk back on S so the runs stay in the room
+                At(Gap(1.2), () => { ProbeKey(Key.W, true); ProbeKey(Key.Shift, true); }); At(0.45, () => { }); Click(MouseButton.Left, "sprinttap", 0);
+                At(0.15, () => { ProbeKey(Key.W, false); ProbeKey(Key.Shift, false); }); At(0.2, () => ProbeKey(Key.S, true)); At(0.55, () => ProbeKey(Key.S, false));
             }
         if (actions.Contains("grenade")) for (int i = 0; i < Math.Min(trials, 2); i++) { At(Gap(2.2), () => { }); Tap(Key.G, "grenade", 0.04); }
         At(2.0, () => { });
