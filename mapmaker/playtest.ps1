@@ -114,7 +114,60 @@ if ($Locate) {
 }
 
 New-Item -ItemType Directory -Force -Path $State | Out-Null
-# The recorded run's processes, each with its whole tree (/T: the dev server is a supervisor with the server as its child; the tests pin it).
+# The processes below a recorded one (the dev server is a supervisor with the server as its child), chosen by us instead of by taskkill /T. Windows never re-parents an orphan: a
+# process that outlived its parent keeps the parent's id as its ParentProcessId, and the id may be handed to a new process later. Walking by parent id alone would then take an unrelated,
+# older process into the tree. So a process joins only when it was created no earlier than its parent (a real child never is), and the walk goes on only through the ones that joined.
+# $rows: objects with ProcessId, ParentProcessId and Created (a DateTime). The root must be in $rows. Returns the ids below the root, never the root itself.
+function Get-OwnedTree($rows, [int]$rootPid) {
+    $byParent = @{}
+    foreach ($r in $rows) { if (-not $byParent.ContainsKey([int]$r.ParentProcessId)) { $byParent[[int]$r.ParentProcessId] = [System.Collections.Generic.List[object]]::new() }; $byParent[[int]$r.ParentProcessId].Add($r) }
+    $created = @{}
+    foreach ($r in $rows) { $created[[int]$r.ProcessId] = $r.Created.ToFileTimeUtc() }
+    if (-not $created.ContainsKey($rootPid)) { return @() }
+    $owned = [System.Collections.Generic.List[int]]::new()
+    $queue = [System.Collections.Generic.Queue[int]]::new()
+    $queue.Enqueue($rootPid)
+    while ($queue.Count -gt 0) {
+        $parent = $queue.Dequeue()
+        if (-not $byParent.ContainsKey($parent)) { continue }
+        foreach ($c in $byParent[$parent]) {
+            $id = [int]$c.ProcessId
+            if ($id -eq $rootPid -or $owned.Contains($id)) { continue }
+            if ($created[$id] -lt $created[$parent]) { continue }       # older than its "parent": a stale parent id, not a child
+            $owned.Add($id); $queue.Enqueue($id)
+        }
+    }
+    return @($owned)
+}
+# Stops one recorded process and what runs below it, only when it is still the process that was recorded (same start time). The handles are opened first and every check and every kill
+# goes through them (Process.Kill on an open handle), so an id handed to a new process between the check and the kill cannot be hit; nothing is killed by name.
+# Returns 1 when the recorded process itself was stopped, else 0.
+function Stop-VerifiedTree([int]$id, [int64]$start) {
+    $handles = [System.Collections.Generic.List[object]]::new()
+    try {
+        $root = Get-Process -Id $id -ErrorAction Stop
+        $handles.Add($root)
+        if ($root.StartTime.ToFileTimeUtc() -ne $start) { return 0 }
+        $rows = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; Created = $_.CreationDate } } | Where-Object { $_.Created })
+        $rootRow = $rows | Where-Object { $_.ProcessId -eq $id } | Select-Object -First 1
+        if ($rootRow -and [Math]::Abs($rootRow.Created.ToFileTimeUtc() - $start) -lt 50000) {      # the same process as the handle's (5 ms), not a later holder of the id
+            foreach ($d in (Get-OwnedTree $rows $id)) {
+                try {
+                    $h = Get-Process -Id $d -ErrorAction Stop
+                    $handles.Add($h)
+                    $row = $rows | Where-Object { $_.ProcessId -eq $d } | Select-Object -First 1
+                    if ([Math]::Abs($h.StartTime.ToFileTimeUtc() - $row.Created.ToFileTimeUtc()) -ge 50000) { $handles.Remove($h) | Out-Null }   # the id changed hands since the listing
+                } catch { }
+            }
+        }
+        foreach ($h in @($handles)) { try { $h.Kill() } catch { } }      # the recorded process first: a supervisor already gone cannot start a fallback child when its child dies
+        # a killed dev supervisor cannot delete the files it and its child left in the temp folder (their names carry the supervisor's id): the started marker and the pick file; only the recorded process just stopped
+        foreach ($pattern in "sm-started-$id-*.txt", "sm-pick-$id-*.txt") { Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter $pattern -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
+        return 1
+    } catch { return 0 }
+    finally { foreach ($h in $handles) { try { $h.Dispose() } catch { } } }
+}
+# The recorded run's processes, each with what runs below it (the dev server is a supervisor with the server as its child; Stop-VerifiedTree finds that child; the tests pin it).
 # With a tag, only a run still recorded under it, read here once more right before anything is stopped: -1 when run.json is gone, unreadable or names another run
 # (a Mapmaker run that started after -Stop first checked the tag), and nothing is removed or stopped.
 function Stop-Recorded([string]$tag = '') {
@@ -129,11 +182,8 @@ function Stop-Recorded([string]$tag = '') {
     # the record goes first, then its processes: a run that is replaced sees its record gone as soon as its game or server dies, and ends as "replaced"
     Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
     foreach ($rec in @($run.pids)) {
-        try {
-            $p = Get-Process -Id ([int]$rec.pid) -ErrorAction Stop
-            # the same process only: same start time as recorded
-            if ($p.StartTime.ToFileTimeUtc() -eq [int64]$rec.start) { & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null; $n++ }
-        } catch { }
+        # the same process only: same start time as recorded
+        $n += Stop-VerifiedTree ([int]$rec.pid) ([int64]$rec.start)
     }
     return $n
 }
@@ -205,10 +255,7 @@ function Record($proc) {
 # from the other button replaced this run's record with its own, and its processes are not this run's to stop.
 function Stop-Own {
     foreach ($rec in $records) {
-        try {
-            $p = Get-Process -Id ([int]$rec.pid) -ErrorAction Stop
-            if ($p.StartTime.ToFileTimeUtc() -eq [int64]$rec.start) { & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null }
-        } catch { }
+        $null = Stop-VerifiedTree ([int]$rec.pid) ([int64]$rec.start)
     }
     if ($records.Count -gt 0 -and (Test-Path -LiteralPath $RunFile)) {
         try {
