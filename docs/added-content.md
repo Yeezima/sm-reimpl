@@ -295,3 +295,18 @@ The owner-approved brief `2026-11-24-original-sm1-executions`: original paired f
 | Version and hash | `SmSim.Extras.Executions.ExecutionRules.Version` (1) with the hashed window (`SimConfig.ExecutionWindowSeconds`), cooldown and overshield bars, written by `SimConfig.Extras.cs` only under the flag. The extended and Warfront hashes moved; faithful, Musou, `ContentExtras.WireVersion` and `Protocol.Version` did not. |
 | Wire | Envelope tag 50, `SmNet.Extras.Executions.ExecutionWire`: Start, End, Classic offer, Warfront overshield list (layouts in spec/behavior.md "Added content: Executions"). |
 | Core data lines (pinned in `ExtrasBoundaryTests`' core lines) | `PieceCache` names each piece mesh surface after its install material, and `WeaponRig` marks the worn wargear's attachment nodes with `WornPackMeta` (`worn_pack`), so the overshield shell can leave cloth out and cover the jump pack whole; both are plain metadata that nothing reads without the flag. |
+
+## 14. First shot (`FirstShot`, flag 256; player feel item 1, 2026-11-30)
+
+The owner-approved player feel batch (coordination `decisions/2026-11-29-player-feel-batch.md`, item 1) and the lead's rulings of 2026-11-30: fire on the first eligible trigger input in Classic PvP Extended and Warfront; the faithful game and Musou Mode alone are unchanged.
+
+| Piece | What |
+|---|---|
+| Switch | `ContentExtras.FirstShot` (256), in `ContentExtras.All` (extended) and in `ContentProfiles.WarfrontProfile` (Musou, Warfront, Executions, FirstShot); never in Musou Mode's profile; `--content tap` alone parses (the list name is three letters so the server's refusal of `extended`, which names every flag, still fits its 200 characters). |
+| Core hook (`// EXTRAS-HOOK`, `ExtrasBoundaryTests.Hooks`) | `SimConfig.ExtrasInstantFirstShot(ref bool)`, read by `SimConfig.InstantFirstShot`; its one implementation is `src/SmSim/Extras/FirstShot/SimConfig.FirstShot.cs` (`Extras.HasFlag(FirstShot) && !OldFirstShot`). Without the `Extras/` folders the property is always false. |
+| Core code | `src/SmSim/FirstShot.cs`: the restore switch `SimConfig.OldFirstShot` and the pure helpers `FirstShot.Leaves`, `LatchTicks`, `Latched`; small branches on `InstantFirstShot` in `Combat.StepPlayer` (the `c.MeleeSpam` / `c.HopRules` precedent). |
+| Version and hash | `FirstShot.Version` (1) and `old-first-shot` (when on), written by `SimConfig.Extras.cs` only under the flag: the extended and Warfront hashes moved, the faithful and Musou-alone hashes, `Protocol.Version` (95) and `ContentExtras.WireVersion` (2) did not (rule 6). |
+| Wire | none: no field in `PlayerState`, the snapshot or the Hello. The sprint pull's latch is a value of the own record's `ReadyTicks` (u16, exact) that no other rule produces. |
+| Client | `client/Customizer/Model/FirstShotFade.cs` (engine-free) and one line in `NetworkView.HipStancePlace`: the ready posture snaps in on the frame of the first shot; `--old-first-shot-blend` (test aid). The restore switch `--old-first-shot` in `NetworkView.Bodies.cs`. |
+| Restore | `--old-first-shot` on the server and every client (a server the client starts itself, the Host panel or Warfront's local server, does not get it: start both by hand). |
+| Tests | `tests/SmNet.Tests/Extras/FirstShot/` (rules, windows, sprint pull, isolation, prediction, the client fade). |
