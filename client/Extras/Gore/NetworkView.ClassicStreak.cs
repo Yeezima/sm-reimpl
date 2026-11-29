@@ -33,8 +33,11 @@ public partial class NetworkView
 
     bool ClassicStreak(ClassicContact c)
     {
+        bool diagOwn = _client is not null && c.Attacker == _client.PlayerId && c.Attacker > 0;   // DIAG diag/gore-cues-1129
+        string diagKind = c.Gunfire ? "gun" : c.Charge ? "charge" : "melee";
         if (Excluded(c.Wargear))
         {
+            if (diagOwn) GoreCueClassic(diagKind, "excluded");
             _streakExcluded++;
             if (LogHitDir) HitDirPrint($"HITDIR streak none P{c.Attacker}->P{c.Victim}: excluded wargear {c.Wargear} (plasma, melta or flamer) (t {_connectedFor:F2})");
             return false;
@@ -66,7 +69,8 @@ public partial class NetworkView
             }
         }
         var normal = StreakPlane(src, axis, seed, before, after);
-        SpawnStreak(c.Contact, axis, normal, ClassicBodyHeight, scale, (float)c.PreAge, bend, c.Lethal, weight == Weight.Heavy, seed, src, victim: c.Victim);
+        SpawnStreak(c.Contact, axis, normal, ClassicBodyHeight, scale, (float)c.PreAge, bend, c.Lethal, weight == Weight.Heavy, seed, src, victim: c.Victim, diagOwn: diagOwn);
+        if (diagOwn) GoreCueClassic(diagKind, GoreStreaks().LastJoin.ToString());   // DIAG
         if (LogHitDir) HitDirPrint($"HITDIR streak P{c.Attacker}->P{c.Victim} {src} {weight}{(c.Lethal ? " lethal" : "")} scale {scale:F2} wargear {c.Wargear ?? "?"} pre-age {c.PreAge * 1000:F0} ms bend {bend:F2} (t {_connectedFor:F2})");
         return true;
     }
