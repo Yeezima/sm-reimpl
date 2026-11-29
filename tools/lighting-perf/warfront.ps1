@@ -65,7 +65,7 @@ try {
         Enter-WindowedSlot "lighting-1130 $Set/$Label/$name"; Wait-GodotSlots 1
         $c = @('--connect', "127.0.0.1:$port", '--content', 'warfront', '--warfront-key-file', (Join-Path $save 'key.json'), '--bot', '--warfront-bot', '--warfront-deploy-after', '10', '--bot-full-load')
         if ($Scene -eq 'fortress') { $c += @('--warfront-bot-pick', 'last') }
-        if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe') } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
+        if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
         $c += @('--quit-after', "$Seconds") + @($ClientArgs -split ' ' | Where-Object { $_ })
         $e = @('--disable-vsync', '--resolution', $Resolution, '--audio-driver', 'Dummy') + @($EngineArgs -split ' ' | Where-Object { $_ })
         $ga = @('--windowed', '--background', '--exe', $game, '--log', (Join-Path $run 'client.log')) + $e + @('--')
