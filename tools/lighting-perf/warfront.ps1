@@ -1,0 +1,93 @@
+<#
+.SYNOPSIS
+  lighting-1130 timing harness, Warfront (test aid, never shipped): a fixed-seed lane battle or the fortress fight with one windowed bot client.
+.DESCRIPTION
+  warfront.ps1 -Scene lane|fortress -Set <name> [-Runs 3] [-Cold] [-Companion] [-Seconds 170] [-Seed 12345] [-Label x] [-NoQuiet] [-ClientArgs '...'] [-EngineArgs '...']
+  Per run: a fresh private campaign folder (SM_WF_DIR under %LOCALAPPDATA%\sm-reimpl\test-saves\lighting-1130\; never the owner's run, never --warfront-new),
+  the supervisor on 127.0.0.1 with SM_WF_SEED (the campaign, its forecast and the lane layouts follow the seed; the battle itself is not seeded: the bot
+  and the server's wall clock make every run its own fight), and one windowed client on the hidden desktop: --bot --warfront-bot --bot-full-load (it deploys
+  after 10 s aboard and fights from its own third-person view), --disable-vsync, no frame cap, 1920x1080, the build's defaults from an empty user folder.
+  lane: fronts a1,b1,c1, the bot takes the first lane. fortress: fronts a4,b1,c1, nine-Marine rosters, the bot takes the last entry (the fortress) and the
+  server walks the leader on every 60 s (SM_WF_FORTRESS_WALK, as tools\warfront-proof.ps1 -Run fortress). Both keep the human alive (SM_TFW_KEEP_HUMAN=1) so a
+  run lasts. The run ends -Seconds after the client's start (ship, loading and battle together; the report's --segment -1 is the battle).
+  -Companion: --frame-profile and --perf-probe instead of the trace. -Cold: a fresh user folder (cold engine shader cache).
+  Out: %LOCALAPPDATA%\sm-reimpl\perf\lighting-1130\<set>\<label>\<run>\ (trace.csv, client.log, server.log, stage logs).
+#>
+param([Parameter(Mandatory)][ValidateSet('lane', 'fortress')][string]$Scene, [string]$Set = 'prelim', [string]$Label = '', [string]$Build = 'harness', [int]$Runs = 3, [int]$Seconds = 230, [int]$Seed = 12345,
+      [switch]$Cold, [switch]$Companion, [switch]$NoQuiet, [string]$ClientArgs = '', [string]$EngineArgs = '', [string]$ServerExe = '', [string]$Resolution = '1920x1080', [hashtable]$ServerEnv = @{})
+$ErrorActionPreference = 'Stop'
+$RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $RepoRoot 'tools\quiet-launch.ps1')
+. (Join-Path $PSScriptRoot 'common.ps1')
+$tmp = Join-Path $env:LOCALAPPDATA 'sm-reimpl\tmp\lighting-1130'
+$game = Join-Path $tmp "builds\$Build\game\sm-reimpl.console.exe"
+if (-not (Test-Path -LiteralPath $game)) { throw "no build at $game" }
+if (-not $ServerExe) { $ServerExe = Join-Path $tmp 'published-8b13897d\server\SmServer.exe' }
+$buildSha = ((Get-Content -LiteralPath (Join-Path $tmp "builds\$Build\build.txt") -ErrorAction SilentlyContinue | Where-Object { $_ -match '^sha=' }) -replace '^sha=', '') | Select-Object -First 1
+if (-not $Label) { $Label = "warfront-$Scene" }
+$outRoot = Join-Path $env:LOCALAPPDATA "sm-reimpl\perf\lighting-1130\$Set\$Label"
+New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
+$script:RunLog = Join-Path $outRoot 'run.log'
+$godot = Join-Path $RepoRoot 'tools\godot.ps1'
+$own = [Collections.Generic.List[int]]::new()
+$realAppData = $env:APPDATA
+$envNames = @('SM_WF_DIR', 'SM_WF_SEED', 'SM_WF_START', 'SM_WF_ROSTERS', 'SM_TFW_KEEP_HUMAN', 'SM_WF_FORTRESS_WALK', 'SM_TICK_STATS', 'SM_PERF_BUILD_SHA') + @($ServerEnv.Keys)
+$quietSince = $null
+$names = if ($Companion) { @('companion') } elseif ($Cold) { @('cold') } else { 1..$Runs | ForEach-Object { "run$_" } }
+try {
+    foreach ($name in $names) {
+        $run = Join-Path $outRoot $name
+        if (Test-Path -LiteralPath $run) { Remove-Item -Recurse -Force -LiteralPath $run }
+        New-Item -ItemType Directory -Force -Path $run | Out-Null
+        $user = Join-Path $tmp ("appdata\" + $(if ($Cold) { 'cold-' + (Get-Date -Format 'yyyyMMdd-HHmmss') } else { 'warm' })); New-Item -ItemType Directory -Force -Path $user | Out-Null
+        $save = Join-Path $env:LOCALAPPDATA ("sm-reimpl\test-saves\lighting-1130\{0}-{1}-{2}" -f $Set, $Label, $name)
+        if (Test-Path -LiteralPath $save) { Remove-Item -Recurse -Force -LiteralPath $save }
+        New-Item -ItemType Directory -Force -Path $save | Out-Null
+        Wait-Floor 8 "warfront $name"
+        if (-not $NoQuiet) {
+            if ($quietSince -and ((Get-Date) - $quietSince).TotalMinutes -gt 36) { Exit-QuietWindow; $quietSince = $null; Start-Sleep -Seconds 90 }
+            if (-not $quietSince) { Enter-QuietWindow "lighting-1130 $Set/$Label" 45; $quietSince = Get-Date }
+            $waited = Wait-Idle -Own @() -Seconds 60 -MaxWaitMinutes 25
+            Write-Run "quiet: waited $waited s for the machine to go idle before $name"
+        } else { Wait-ForeignQuiet "warfront $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
+        $env:SM_WF_DIR = $save; $env:SM_WF_SEED = "$Seed"; $env:SM_TFW_KEEP_HUMAN = '1'; $env:SM_TICK_STATS = '10'; $env:SM_PERF_BUILD_SHA = $buildSha
+        if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_ROSTERS = '9'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1' }
+        foreach ($k in $ServerEnv.Keys) { Set-Item -Path "Env:\$k" -Value ([string]$ServerEnv[$k]) }
+        $port = Get-FreeUdpPort 27940 27990
+        $slog = Join-Path $run 'server.log'
+        $server = Start-QuietProcess -FilePath $ServerExe -ArgumentList @('--content', 'warfront', '--bind', '127.0.0.1', '--port', "$port", '--warfront-max-humans', '1') -WorkingDirectory (Split-Path -Parent $ServerExe) -StdOut $slog
+        $own.Add($server.Id)
+        $deadline = (Get-Date).AddSeconds(240)
+        while ((Get-Date) -lt $deadline -and -not $server.HasExited) { if ((Get-Content -LiteralPath $slog -ErrorAction SilentlyContinue) -match 'smserver on UDP|listening|stage .* ready|warfront:') { break }; Start-Sleep -Milliseconds 500 }
+        if ($server.HasExited) { throw "the Warfront server ended: $(Get-Content -LiteralPath $slog | Select-Object -Last 5)" }
+        Start-Sleep -Seconds 8
+        $env:APPDATA = $user
+        Enter-WindowedSlot "lighting-1130 $Set/$Label/$name"; Wait-GodotSlots 1
+        $c = @('--connect', "127.0.0.1:$port", '--content', 'warfront', '--warfront-key-file', (Join-Path $save 'key.json'), '--bot', '--warfront-bot', '--warfront-deploy-after', '10', '--bot-full-load')
+        if ($Scene -eq 'fortress') { $c += @('--warfront-bot-pick', 'last') }
+        if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe') } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
+        $c += @('--quit-after', "$Seconds") + @($ClientArgs -split ' ' | Where-Object { $_ })
+        $e = @('--disable-vsync', '--resolution', $Resolution, '--audio-driver', 'Dummy') + @($EngineArgs -split ' ' | Where-Object { $_ })
+        $ga = @('--windowed', '--background', '--exe', $game, '--log', (Join-Path $run 'client.log')) + $e + @('--')
+        $txt = & $godot @ga @c *>&1 | Out-String
+        if ($txt -notmatch 'started pid (\d+)') { throw "Godot did not report its pid: $txt" }
+        $id = [int]$Matches[1]; $own.Add($id)
+        $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if ($p -and -not $p.WaitForExit(($Seconds + 150) * 1000)) { Write-Run "client $id still running: stopping it"; Stop-Own $id }
+        Exit-WindowedSlot
+        $env:APPDATA = $realAppData
+        Stop-Own $server.Id
+        Start-Sleep -Seconds 2
+        Get-ChildItem -LiteralPath $save -Recurse -File -Include *.log -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $run ("stage-" + $_.Name)) -ErrorAction SilentlyContinue }
+        $crowd = Get-Content -LiteralPath (Join-Path $run 'client.log') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^musou: t ' } | Select-Object -Last 1
+        Write-Run "$name done (user folder $(Split-Path -Leaf $user)); last crowd line: $crowd"
+    }
+}
+finally {
+    $env:APPDATA = $realAppData
+    Exit-WindowedSlot
+    foreach ($id in $own) { Stop-Own $id }
+    Exit-QuietWindow
+    foreach ($k in $envNames) { Remove-Item -Path "Env:\$k" -ErrorAction SilentlyContinue }
+}
+Write-Host "out: $outRoot"

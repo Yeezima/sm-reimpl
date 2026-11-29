@@ -8,7 +8,7 @@
   "Windows Desktop", the plain files beside the exe), from the working tree as it is (HEAD's full SHA goes into the build stamp and build.txt; a dirty
   tree is marked). Waits for the memory floor (6 GB) and for another worker's quiet window before each heavy step. Never run inside a quiet window.
 #>
-param([Parameter(Mandatory)][string]$Tag, [switch]$SkipServer)
+param([Parameter(Mandatory)][string]$Tag, [switch]$SkipServer, [string]$KitFrom = (Join-Path $env:LOCALAPPDATA 'sm-reimpl	mp\lighting-1130\published-8b13897d\game'))
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $RepoRoot 'tools\quiet-launch.ps1')
@@ -26,7 +26,14 @@ function Invoke-Godot([string[]]$arguments, [string]$what) {
     Wait-Floor 6 $what; Wait-ForeignQuiet $what; Wait-GodotSlots 1
     $log = Join-Path $out "godot-$what.log"
     $p = Start-QuietProcess -FilePath $GodotConsole -ArgumentList $arguments -WorkingDirectory $RepoRoot -StdOut $log
-    $p.WaitForExit()
+    # Seen on 2026-11-30: after an export the console wrapper stayed alive although its Godot child had ended. Once the tree holds no Godot any more
+    # and the wrapper has not ended 20 s later, this run's own wrapper is stopped by its PID and the step counts as done (exit 0).
+    $gone = $null
+    while (-not $p.WaitForExit(2000)) {
+        $kids = @([SmTools.QuietLaunch]::Tree($p.Id) | Where-Object { $_ -ne $p.Id } | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Where-Object { $_.ProcessName -like 'Godot*' })
+        if ($kids.Count -gt 0) { $gone = $null; continue }
+        if (-not $gone) { $gone = Get-Date } elseif (((Get-Date) - $gone).TotalSeconds -gt 20) { Write-Run "godot ${what}: the wrapper outlived its Godot; stopping pid $($p.Id)"; Stop-Own $p.Id; return 0 }
+    }
     Write-Run "godot ${what}: exit $($p.ExitCode)"
     return $p.ExitCode
 }
@@ -67,5 +74,9 @@ foreach ($img in @('assets/menu/background.jpg', 'assets/menu/loading-background
 }
 $kit = Join-Path $client 'assets/owner-kit/thunderhawk-classic/models'
 if (Test-Path -LiteralPath $kit) { $to = Join-Path $game 'assets\owner-kit\thunderhawk-classic\models'; New-Item -ItemType Directory -Force -Path $to | Out-Null; Copy-Item -Path (Join-Path $kit '*.glb') -Destination $to }
+# The tester release also carries the Ashfall kit models and the sound mix beside the exe (release.ps1 copies them from the owner's private library):
+# taken here from an extracted published game folder, so Warfront looks as shipped. The window is borderless so its client area is the whole 1920x1080.
+if ($KitFrom) { foreach ($d in 'ashfall-kit', 'assets') { if (Test-Path -LiteralPath (Join-Path $KitFrom $d)) { Copy-Item -Recurse -Force -LiteralPath (Join-Path $KitFrom $d) -Destination $game } } }
+"[display]`n`nwindow/size/borderless=true`n" | Set-Content -Encoding ascii -LiteralPath (Join-Path $game 'override.cfg')
 "sha=$stamp`nbranch=$((& git -C $RepoRoot rev-parse --abbrev-ref HEAD).Trim())`nbuilt_utc=$((Get-Date).ToUniversalTime().ToString('s'))Z`nconfiguration=Release, Godot --export-release (windows_release_x86_64 template)" | Set-Content -LiteralPath (Join-Path $out 'build.txt')
 Write-Run "done: $out"
