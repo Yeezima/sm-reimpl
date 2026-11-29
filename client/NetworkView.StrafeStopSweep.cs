@@ -30,7 +30,8 @@ public partial class NetworkView
         return legs.ToArray();
     }
 
-    int _ssLeg = -1, _ssSegment, _ssPhase;   // _ssPhase: 0 the leg, 1 back to the start, 2 rest
+    int _ssLeg = -1, _ssSegment, _ssPhase = 2;
+    bool _ssStarted;   // _ssPhase: 0 the leg, 1 back to the start, 2 rest
     uint _ssTick;
     public static string StrafeSweepLeg = "";
 
@@ -43,7 +44,7 @@ public partial class NetworkView
             _gaitHome = new System.Numerics.Vector2(me.Position.X, me.Position.Y);
             GD.Print($"SSWEEP home {me.Position.X:F2},{me.Position.Y:F2} facing yaw {me.Yaw:F2}");
         }
-        if (_ssLeg < 0) { _ssLeg = -1; _ssPhase = 2; _ssTick = tick; }
+        if (!_ssStarted && me.Alive) { _ssStarted = true; _ssPhase = 2; _ssTick = tick; }   // 1.5 s of standing first
         var leg = StrafeStopLegs[Math.Max(0, _ssLeg) % StrafeStopLegs.Length];
         double inSeg = (tick - _ssTick) * (double)dt;
         float x = 0f, y = 0f;
