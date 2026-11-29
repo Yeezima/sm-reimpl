@@ -44,6 +44,16 @@ public sealed record ClientOptions
     public double LeadMarginMs { get; init; } = 5;
     /// <summary>The own marine drawn from the newest predicted tick toward a speculative next one (false: between the previous tick and the newest; Godot <c>--old-own-draw</c>).</summary>
     public bool DrawOwnAhead { get; init; } = true;
+    /// <summary>feel/flight-camera (ours): the own draw and the client's tick schedule read one steady clock per frame (<see cref="FrameClock"/>, given the frame delta in
+    /// <see cref="GameClient.Update(Func{uint, PlayerInput}, bool, double)"/>), with a bounded run-on past a due tick (<see cref="ViewSmoothing.RunOnTicks"/>); false: the wall clock
+    /// at each read and the clamp at fraction 1 (Godot <c>--old-draw-clock</c>).</summary>
+    public bool SteadyDrawClock { get; init; } = true;
+    /// <summary>feel/flight-camera (ours): a tick's step in the drawn own position is taken up by a critically damped spring that carries its state across ticks
+    /// (<see cref="GameClient.DrawBlendRate"/>); false: the linear blend over <see cref="GameClient.DrawBlendTicks"/> re-seeded every tick (Godot <c>--old-draw-blend</c>).</summary>
+    public bool SmoothDrawBlend { get; init; } = true;
+    /// <summary>feel/flight-camera (ours): a reconciliation correction is faded up to <see cref="ViewSmoothing.CorrectionFadeLimit"/> (speed and replay length); false: the fixed
+    /// <see cref="ViewSmoothing.TeleportDistance"/> (Godot <c>--old-correction-fade</c>).</summary>
+    public bool SpeedAwareFade { get; init; } = true;
     /// <summary>The interpolation delay follows the snapshots (<see cref="InterpolationDelayEstimator"/>; false: <see cref="InterpolationDelay"/> fixed; Godot <c>--interp-delay</c>).</summary>
     public bool AdaptiveInterpolation { get; init; } = true;
     /// <summary>The adaptive delay's floor (ours: 1.5 30 Hz ticks, 50 ms; the owner 2026-11-09: as low as it plays well).</summary>
@@ -256,7 +266,7 @@ public sealed partial class GameClient
     /// </summary>
     public (PlayerState From, PlayerState To, float Fraction) DrawPair()
     {
-        double now = _clock.Now.TotalSeconds, next = _nextTickAt.TotalSeconds, tick = ScheduledTickSeconds;
+        double now = DrawNow.TotalSeconds, next = _nextTickAt.TotalSeconds, tick = ScheduledTickSeconds;
         bool behind = EarlyTick.DrawsBehind(_earlyRanAt is not null, now, next, tick);
         // net/responsive: a tick later on the same timeline: the newest tick toward the speculative next (after an early tick, the tick before it toward it).
         if (_options.DrawOwnAhead)
@@ -277,18 +287,38 @@ public sealed partial class GameClient
     /// <see cref="ClipLead"/> one tick ahead outside the early tick's wait.</remarks>
     public float ClipFraction => _options.DrawOwnAhead ? DrawFraction()
         : _earlyRanAt is { } ran
-        ? EarlyTick.ClipFraction(_clock.Now.TotalSeconds, ran.TotalSeconds, _nextTickAt.TotalSeconds)
-        : ViewSmoothing.TickFraction(_clock.Now.TotalSeconds, _nextTickAt.TotalSeconds, _config.TickSeconds);
+        ? EarlyTick.ClipFraction(DrawNow.TotalSeconds, ran.TotalSeconds, _nextTickAt.TotalSeconds)
+        : ViewSmoothing.TickFraction(DrawNow.TotalSeconds, _nextTickAt.TotalSeconds, _config.TickSeconds);
 
     /// <summary><see cref="DrawPair"/>'s fraction without its states.</summary>
-    float DrawFraction()
+    float DrawFraction() => DrawFraction(0f);
+
+    /// <summary><see cref="DrawFraction()"/> allowed <paramref name="runOn"/> of a tick past 1 (feel/flight-camera: the own drawn position in steady mode).</summary>
+    float DrawFraction(float runOn)
     {
-        double now = _clock.Now.TotalSeconds, next = _nextTickAt.TotalSeconds, tick = ScheduledTickSeconds;
-        return EarlyTick.DrawsBehind(_earlyRanAt is not null, now, next, tick) ? ViewSmoothing.TickFraction(now, next - tick, tick) : ViewSmoothing.TickFraction(now, next, tick);
+        double now = DrawNow.TotalSeconds, next = _nextTickAt.TotalSeconds, tick = ScheduledTickSeconds;
+        return EarlyTick.DrawsBehind(_earlyRanAt is not null, now, next, tick) ? ViewSmoothing.TickFraction(now, next - tick, tick, runOn) : ViewSmoothing.TickFraction(now, next, tick, runOn);
     }
+
+    // ---- feel/flight-camera: the steady frame clock (FrameClock) ----
+    readonly FrameClock _frameClock = new();
+    TimeSpan _frameNow;
+    bool _frameSteady;
+    /// <summary>The clock the own draw and the tick schedule read (feel/flight-camera): this frame's steady value while <see cref="ClientOptions.SteadyDrawClock"/> and a frame
+    /// delta were given to the last <see cref="Update(Func{uint, PlayerInput}, bool, double)"/>, else the live clock.</summary>
+    TimeSpan DrawNow => _frameSteady ? _frameNow : _clock.Now;
+    /// <summary>Whether the last update ran on the steady frame clock (diagnostics, tests).</summary>
+    public bool FrameClockSteady => _frameSteady;
+    /// <summary>The clock the own draw reads now (seconds; the steady frame clock's value, or the live clock in the old mode; diagnostics, the flight trace).</summary>
+    public double FrameClockValue => DrawNow.TotalSeconds;
+    /// <summary>The steady frame clock's error after the last update: real minus value (seconds; 0 in the old mode; diagnostics, the flight trace).</summary>
+    public double FrameClockError => _frameSteady ? _frameClock.Error : 0;
     /// <summary>Counts reconciliations that replaced the prediction; <see cref="LastCorrection"/> is the last one's move of the predicted position (new minus old).</summary>
     public int CorrectionSerial { get; private set; }
     public Vector3 LastCorrection { get; private set; }
+    /// <summary>feel/flight-camera: the fade limit for <see cref="LastCorrection"/> (metres; <see cref="ViewSmoothing.CorrectionFadeLimit"/> with <see cref="ClientOptions.SpeedAwareFade"/>,
+    /// else <see cref="ViewSmoothing.TeleportDistance"/>): the renderer's <see cref="CorrectionOffset.Add"/> snaps a longer one.</summary>
+    public float LastCorrectionLimit { get; private set; } = ViewSmoothing.TeleportDistance;
     /// <summary>Round trip measured during the handshake.</summary>
     public TimeSpan HandshakeRoundTrip { get; private set; }
     /// <summary>For each snapshot: distance between what the client had predicted for that server tick and the server's state.</summary>
@@ -308,12 +338,21 @@ public sealed partial class GameClient
     /// update and the client is not already a tick ahead of its schedule (<see cref="EarlyTick.Allowed"/>): the input keeps its tick number and the
     /// schedule is kept. Early ticks can follow one another (one per scheduled tick); the client is never more than one tick ahead.
     /// </summary>
-    public void Update(Func<uint, PlayerInput> sampleInput, bool tickNow = false)
+    /// <param name="frameDelta">feel/flight-camera: the frame's delta (seconds). Given (finite, not negative) with <see cref="ClientOptions.SteadyDrawClock"/>, the tick schedule and
+    /// the own draw run on the steady <see cref="FrameClock"/>; NaN (the default: a replayed demo, tests): the live clock, as before.</param>
+    public void Update(Func<uint, PlayerInput> sampleInput, bool tickNow = false, double frameDelta = double.NaN)
     {
         MarkUpdated();   // fix/stall-keepalive: the main thread is alive
-        NoteUpdateGap(_clock.Now);   // net/responsive: a stall of this client is not the link's jitter
+        var real = _clock.Now;
+        if (_options.SteadyDrawClock && double.IsFinite(frameDelta) && frameDelta >= 0)
+        {
+            _frameNow = TimeSpan.FromSeconds(_frameClock.Step(real.TotalSeconds, frameDelta));   // feel/flight-camera
+            _frameSteady = true;
+        }
+        else { _frameSteady = false; _frameClock.Reset(); }
+        NoteUpdateGap(real);   // net/responsive: a stall of this client is not the link's jitter
         // net/responsive: the drawn own position's course before this update's snapshots and ticks (ahead drawing; GameClient.Responsive.cs).
-        var drawnBefore = Status == ClientStatus.Connected ? DrawnOnCourse(_clock.Now) : null;
+        var drawnBefore = Status == ClientStatus.Connected ? DrawnOnCourse(DrawNow) : null;
         uint tickBefore = Tick;
         int correctionBefore = CorrectionSerial;
         var scheduleBefore = _nextTickAt;   // a lead jump moves it (net/responsive)
@@ -376,8 +415,9 @@ public sealed partial class GameClient
         StepLatency(now, tickNow);   // net/responsive: the readout (nothing without it)
 
         var tickLength = TimeSpan.FromSeconds(CurrentTickSeconds);   // net/responsive: stretched or shortened while the lead is slewed
+        var sched = _frameSteady ? _frameNow : now;   // feel/flight-camera: the ticks run on the clock the own draw reads, so a due tick always runs before the draw
         bool ticked = false;
-        while (now >= _nextTickAt)
+        while (sched >= _nextTickAt)
         {
             _earlyRanAt = null;
             StepTick(sampleInput);
@@ -386,14 +426,14 @@ public sealed partial class GameClient
         }
         // feel/controls: an input edge runs the next tick now (EarlyTick). Its number, its one tick of simulation and the schedule are unchanged.
         // A scheduled tick that ran in this update already sampled the edge: no second tick (it would only use up the one-tick allowance).
-        if (tickNow && !ticked && EarlyTick.Allowed(now.TotalSeconds, _nextTickAt.TotalSeconds, CurrentTickSeconds))
+        if (tickNow && !ticked && EarlyTick.Allowed(sched.TotalSeconds, _nextTickAt.TotalSeconds, CurrentTickSeconds))
         {
             StepTick(sampleInput);
             _nextTickAt += tickLength; _scheduledTick = tickLength;
-            _earlyRanAt = now;
+            _earlyRanAt = sched;
             EarlyTicks++;
         }
-        if (Tick != tickBefore || _nextTickAt != scheduleBefore + tickLength * (Tick - tickBefore)) BlendDrawnStep(drawnBefore, now, correctionBefore);   // net/responsive: no jump in the drawn own position at a tick or a lead jump
+        if (Tick != tickBefore || _nextTickAt != scheduleBefore + tickLength * (Tick - tickBefore)) BlendDrawnStep(drawnBefore, sched, correctionBefore);   // net/responsive: no jump in the drawn own position at a tick or a lead jump
     }
 
     /// <summary>Samples, predicts and sends the next tick's input.</summary>
@@ -544,7 +584,7 @@ public sealed partial class GameClient
         // the whole round trip plus a margin, so each input reaches the server before the tick that applies it.
         double rttTicks = HandshakeRoundTrip.TotalSeconds * _config.TickRate;
         Tick = w.ServerTick + (uint)Math.Ceiling(rttTicks) + (uint)_options.TargetInputLead;
-        _nextTickAt = now;
+        _nextTickAt = _frameSteady ? _frameNow : now;   // feel/flight-camera: the schedule's clock
         Predicted = default;
         PreviousPredicted = default;
         _prePrevious = default;
@@ -665,7 +705,8 @@ public sealed partial class GameClient
             if (_options.SmoothInputLead)
             {
                 var skipped = _nextTickAt + TimeSpan.FromSeconds(_config.TickSeconds) * (s.ServerTick - Tick);
-                _nextTickAt = skipped < _clock.Now ? skipped : _clock.Now;
+                var scheduleNow = DrawNow;   // feel/flight-camera: the schedule's clock
+                _nextTickAt = skipped < scheduleNow ? skipped : scheduleNow;
                 StallSkips++;
             }
             Tick = s.ServerTick;
@@ -690,6 +731,9 @@ public sealed partial class GameClient
             _history[tick] = (input, state);
         }
         LastCorrection = state.Position - Predicted.Position;
+        LastCorrectionLimit = _options.SpeedAwareFade   // feel/flight-camera: what a misprediction could cost over the replayed ticks at this speed
+            ? ViewSmoothing.CorrectionFadeLimit(MathF.Max(Predicted.Velocity.Length(), MathF.Max(state.Velocity.Length(), mine.Velocity.Length())), _history.Count, _config.TickSeconds)
+            : ViewSmoothing.TeleportDistance;
         CorrectionSerial++;
         _prePrevious = twoBefore;
         PreviousPredicted = beforeLast;
