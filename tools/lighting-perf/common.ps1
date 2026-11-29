@@ -13,7 +13,9 @@
 $script:SmRoot = Join-Path $env:LOCALAPPDATA 'sm-reimpl'
 $script:QuietLock = Join-Path $script:SmRoot 'quiet-window.lock'
 $script:SlotLock = Join-Path $script:SmRoot 'windowed-slot.lock'
-$script:SlotQueue = $env:SM_SLOT_QUEUE   # the lead's slot-queue.txt (optional)
+# The lead's slot-queue.txt comes from the environment (SM_SLOT_QUEUE) and is read there every time. It is deliberately NOT kept in a script
+# variable: a caller's -SlotQueue parameter is the same variable as $script:SlotQueue, and dot-sourcing this file emptied it (2026-11-30, 20:05 to
+# 21:37 UTC: no queue line was written by the batch driver and a queued capture was not seen by a diagnosis batch).
 
 function Get-CommitFreeGB { [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB, 1) }
 function Get-GodotGames { @(Get-Process Godot*, sm-reimpl* -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notlike '*console*' }) }
@@ -38,8 +40,24 @@ function Wait-GodotSlots([int]$Need) {
 }
 
 function Test-HigherQueued {
-    if (-not $script:SlotQueue -or -not (Test-Path -LiteralPath $script:SlotQueue)) { return $false }
-    [bool](Get-Content -LiteralPath $script:SlotQueue -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*([1-4])\s' })
+    $file = $env:SM_SLOT_QUEUE
+    if (-not $file -or -not (Test-Path -LiteralPath $file)) { return $false }
+    [bool](Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*([1-4])\s' })
+}
+# This batch's own line in the slot queue ("5 lighting waiting <utc>"). A removal rewrites the file only when the read succeeded and the line is
+# really in it, so a failed read can never wipe another worker's line.
+function Add-QueueLine {
+    $file = $env:SM_SLOT_QUEUE
+    if ($file -and (Test-Path -LiteralPath $file)) { Add-Content -LiteralPath $file -Value ("5 lighting waiting " + (Get-Date).ToUniversalTime().ToString('s') + 'Z') }
+}
+function Remove-QueueLine {
+    $file = $env:SM_SLOT_QUEUE
+    if (-not $file -or -not (Test-Path -LiteralPath $file)) { return }
+    try {
+        $lines = @(Get-Content -LiteralPath $file -ErrorAction Stop)
+        if (-not ($lines | Where-Object { $_ -match '^5 lighting ' })) { return }
+        Set-Content -LiteralPath $file -Value @($lines | Where-Object { $_ -notmatch '^5 lighting ' }) -ErrorAction Stop
+    } catch { Write-Host "slot queue: this batch's line could not be removed ($($_.Exception.Message)); remove the '5 lighting ...' line by hand" }
 }
 
 function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinutes = 10, [switch]$Gating, [int]$CaptureWaitMinutes = 40) {
