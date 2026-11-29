@@ -72,9 +72,11 @@ public class FirstShotPredictionTests(ITestOutputHelper output)
                     if (phase < 13) b |= InputButtons.Jump;
                     if (phase == 15 + cycle % 10) b |= InputButtons.Fire;
                     break;
-                default:  // a plasma (or trigger) hold of 25 ticks, and a tap
+                default:  // a plasma (or trigger) hold of 25 ticks, and a tap; then the held-trigger cut (Q1 ruling, R2): Fire held from 55 to 62 and a swing pressed at 58 while it is down
                     if (phase is >= 5 and < 30) b |= InputButtons.Fire;
                     if (phase == 50) b |= InputButtons.Fire;
+                    if (phase is >= 55 and < 62) b |= InputButtons.Fire;
+                    if (phase == 58) b |= InputButtons.Melee;
                     break;
             }
             if (phase is 70 or 76 or 82) b |= InputButtons.Fire;   // plain taps after each scenario, so the run cannot pass by firing little
