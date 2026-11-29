@@ -31,6 +31,8 @@
     <Compile Include="..\..\client\Controls\ControlBindings.cs" Link="ClientControls\ControlBindings.cs" />
     <!-- camera/melee-orbit: the shared melee mode and the run-where-you-steer body yaw, engine-free. -->
     <Compile Include="..\..\client\Customizer\Model\MeleeMode.cs" Link="ClientMelee\MeleeMode.cs" />
+    <!-- perf-variants-1130: the HUD's recorded draw streams and their per-segment dirty check (engine-free; the Godot side, HudRedraw.cs, is not linked). -->
+    <Compile Include="..\..\client\HudDrawList.cs" Link="ClientHud\HudDrawList.cs" />
     <!-- Executions and melee mode: the Execute press's wait for the Start (engine-free). -->
     <Compile Include="..\..\client\Extras\Executions\FinisherPressHold.cs" Link="ClientExecutions\FinisherPressHold.cs" />
     <!-- fix/manufactorum-salmon-2: the names MapDecor does not draw on Manufactorum, engine-free. -->

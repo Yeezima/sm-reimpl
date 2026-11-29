@@ -72,16 +72,7 @@ public sealed partial class GroundShards : Node3D
                 float turn = Mathf.DegToRad(((i + R() * 0.8f) / Math.Max(1, count) - 0.5f) * 140f);
                 around = (ahead * MathF.Cos(turn) + up.Cross(ahead) * MathF.Sin(turn)).Normalized();
             }
-            var body = new RigidBody3D
-            {
-                Name = "Shard" + Spawned, Mass = Mass * (extent.X * extent.Y * extent.Z / (MaxSize * MaxSize * MaxSize)), CollisionLayer = 0, CollisionMask = Ragdoll.WorldLayer, ContinuousCd = true, CanSleep = true,
-                LinearDamp = 0.05f, AngularDamp = 0.5f, PhysicsMaterialOverride = Physics,
-            };
-            var mesh = new MeshInstance3D { Name = "Mesh", Mesh = _meshes[variant], Scale = extent, MaterialOverride = tints[rng.Next(tints.Length)], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = CharacterRenderLayer };
-            body.AddChild(mesh);
-            var points = new Vector3[_points![variant].Length];
-            for (int k = 0; k < points.Length; k++) points[k] = _points[variant][k] * extent;
-            body.AddChild(new CollisionShape3D { Name = "Hull", Shape = new ConvexPolygonShape3D { Points = points } });
+            var (body, mesh) = NewChunk("Shard" + Spawned, variant, extent, tints[rng.Next(tints.Length)]);
             AddChild(body);
             float radius = Mathf.Lerp(MinRadius, MaxRadius, R()) * spreadScale;
             body.GlobalTransform = new Transform3D(new Basis(new Vector3(R() - 0.5f, R() - 0.5f, R() - 0.5f).Normalized(), R() * MathF.Tau), point + up * (extent.Y + 0.08f) + around * radius);
@@ -92,6 +83,55 @@ public sealed partial class GroundShards : Node3D
         }
         return count;
     }
+
+    /// <summary>One chunk's nodes (not yet in the tree): the body, its mesh of shape <paramref name="variant"/> scaled to <paramref name="extent"/> in <paramref name="material"/>, and its hull.</summary>
+    static (RigidBody3D Body, MeshInstance3D Mesh) NewChunk(string name, int variant, Vector3 extent, Material material)
+    {
+        var body = new RigidBody3D
+        {
+            Name = name, Mass = Mass * (extent.X * extent.Y * extent.Z / (MaxSize * MaxSize * MaxSize)), CollisionLayer = 0, CollisionMask = Ragdoll.WorldLayer, ContinuousCd = true, CanSleep = true,
+            LinearDamp = 0.05f, AngularDamp = 0.5f, PhysicsMaterialOverride = Physics,
+        };
+        var mesh = new MeshInstance3D { Name = "Mesh", Mesh = _meshes![variant], Scale = extent, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = CharacterRenderLayer };
+        body.AddChild(mesh);
+        var points = new Vector3[_points![variant].Length];
+        for (int k = 0; k < points.Length; k++) points[k] = _points[variant][k] * extent;
+        body.AddChild(new CollisionShape3D { Name = "Hull", Shape = new ConvexPolygonShape3D { Points = points } });
+        return (body, mesh);
+    }
+
+    /// <summary>
+    /// perf-variants-1130, variant 2 (performance only): what the first pound near the camera made on first use, made once beforehand for the map load's warm-up (<c>NetworkView.PrewarmShards</c>):
+    /// the four chunk shapes, the floor look's noise texture (its pixels are made on a thread), materials exactly like the chunks' (same shader, so the same pipelines) and one throw-away
+    /// chunk built by the same code as <see cref="Spawn"/> (frozen and colliding with nothing). The returned node shows one mesh of each shape; it is meant to be drawn for a frame or two
+    /// behind the loading screen (<see cref="ShardWarm"/>) so the engine compiles the chunks' pipelines then, not in the pound's frame (the lighting-1130 trace: five surface pipeline
+    /// compilations and 111 new nodes in a 130 ms frame). No live node's state is touched: <see cref="Spawn"/>'s seeds, counts and materials per surface are as before.
+    /// </summary>
+    public static Node3D PrewarmNodes()
+    {
+        EnsureShapes();
+        var root = new Node3D { Name = "ShardWarm" };
+        // Kept for the session: a material's shader (and with it the pipelines compiled for it) is freed by the engine once no material of its kind is left, so without
+        // these the first pound would make and compile it again.
+        var tints = _warmTints ??= [NewTint(0), NewTint(1), NewTint(2)];
+        for (int v = 0; v < _meshes!.Length; v++)
+        {
+            var size = Vector3.One * MaxSize;
+            var shown = new MeshInstance3D
+            {
+                Name = "Mesh" + v, Mesh = _meshes[v], Scale = size, MaterialOverride = tints[v % tints.Length], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = CharacterRenderLayer,
+                Position = new Vector3((v - 1.5f) * 0.5f, 0f, 0f),
+            };
+            root.AddChild(shown);
+        }
+        var (body, _) = NewChunk("ShardWarmChunk", 0, Vector3.One * MaxSize, tints[0]);
+        body.Freeze = true; body.FreezeMode = RigidBody3D.FreezeModeEnum.Static; body.CollisionMask = 0;
+        body.Position = new Vector3(0f, -0.5f, 0f);
+        root.AddChild(body);
+        return root;
+    }
+
+    static StandardMaterial3D[]? _warmTints;
 
     void Remove(int index)
     {
@@ -186,15 +226,48 @@ public sealed partial class GroundShards : Node3D
         if (_materials.TryGetValue(surface, out var made)) return made;
         // The owner (2026-11-02): the look of Manufactorum's floor on every surface; three brightnesses, as before.
         var list = new StandardMaterial3D[3];
-        for (int i = 0; i < list.Length; i++)
-        {
-            float k = 0.85f + 0.2f * i;
-            list[i] = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(k, k, k), AlbedoTexture = FloorLook(), Uv1Triplanar = true, Uv1WorldTriplanar = false, Uv1Scale = Vector3.One * 0.6f, Roughness = 0.92f,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            };
-        }
+        for (int i = 0; i < list.Length; i++) list[i] = NewTint(i);
         return _materials[surface] = list;
+    }
+
+    /// <summary>The chunks' material at brightness <paramref name="i"/> (0 to 2).</summary>
+    static StandardMaterial3D NewTint(int i)
+    {
+        float k = 0.85f + 0.2f * i;
+        return new StandardMaterial3D
+        {
+            AlbedoColor = new Color(k, k, k), AlbedoTexture = FloorLook(), Uv1Triplanar = true, Uv1WorldTriplanar = false, Uv1Scale = Vector3.One * 0.6f, Roughness = 0.92f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+    }
+}
+
+/// <summary>
+/// perf-variants-1130: the chunks' warm-up set (<see cref="GroundShards.PrewarmNodes"/>) on the camera while the loading screen is up. It runs after every other node's frame
+/// (<see cref="Node.ProcessPriority"/> at the maximum, so after the loading screen's update) and goes as soon as the loading screen is down, in the same frame: it is never drawn
+/// over the match. <see cref="Drawn"/> counts the frames it stood in front of the camera.
+/// </summary>
+public sealed partial class ShardWarm : Node3D
+{
+    readonly Func<bool> _keep;
+    readonly Action<ShardWarm>? _done;
+    public int Drawn { get; private set; }
+
+    public ShardWarm() { _keep = () => false; }
+
+    public ShardWarm(Func<bool> keep, Action<ShardWarm>? done)
+    {
+        _keep = keep; _done = done;
+        Name = "ShardWarmHolder";
+        ProcessPriority = int.MaxValue;
+        ProcessMode = ProcessModeEnum.Always;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_keep()) { Drawn++; return; }
+        Visible = false;
+        _done?.Invoke(this);
+        QueueFree();
     }
 }
