@@ -18,15 +18,31 @@ public partial class NetworkView
 
     static readonly TransitionLeg[] StrafeStopLegs = BuildStrafeStopLegs();
 
+    /// <summary>
+    /// The legs: per pass (<c>--strafe-stop-repeat n</c>, default 1) the modes relaxed, aim and ready, per mode the last strafe's lengths (<c>--strafe-stop-lasts a:b:step</c> seconds, default
+    /// 0.50:0.95:0.05, ten lengths) and per length both directions. One pass of the default is 60 stops; <c>0.5:0.8:0.1</c> gives the transitions diagnosis's 24 legs in its order.
+    /// </summary>
     static TransitionLeg[] BuildStrafeStopLegs()
     {
+        var args = OS.GetCmdlineUserArgs();
+        string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        var lasts = new System.Collections.Generic.List<float>();
+        float a = 0.50f, b = 0.95f, step = 0.05f;
+        if (Arg("--strafe-stop-lasts") is { } spec && spec.Split(':') is { Length: 3 } p
+            && float.TryParse(p[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float pa)
+            && float.TryParse(p[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float pb)
+            && float.TryParse(p[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float ps) && ps > 0f && pb >= pa && pa > 0f)
+        { a = pa; b = pb; step = ps; }
+        for (int i = 0; i < 100 && a + i * step <= b + 1e-4f; i++) lasts.Add(MathF.Round((a + i * step) * 1000f) / 1000f);
+        int repeat = Arg("--strafe-stop-repeat") is { } r && int.TryParse(r, out int n) ? Math.Clamp(n, 1, 20) : 1;
         var legs = new System.Collections.Generic.List<TransitionLeg>();
-        foreach (var (mode, hold, press) in new[] { ("relaxed", InputButtons.None, InputButtons.None), ("aim", InputButtons.Aim, InputButtons.None), ("ready", InputButtons.None, InputButtons.Fire) })
-            foreach (float last in new[] { 0.50f, 0.60f, 0.70f, 0.80f })
-            {
-                legs.Add(StrafeLeg($"{mode} L-R-L last {last:F2}", -1f, -1f, hold, press, 0.6f, last));
-                legs.Add(StrafeLeg($"{mode} R-L-R last {last:F2}", 1f, 1f, hold, press, 0.6f, last));
-            }
+        for (int pass = 0; pass < repeat; pass++)
+            foreach (var (mode, hold, press) in new[] { ("relaxed", InputButtons.None, InputButtons.None), ("aim", InputButtons.Aim, InputButtons.None), ("ready", InputButtons.None, InputButtons.Fire) })
+                foreach (float last in lasts)
+                {
+                    legs.Add(StrafeLeg($"{mode} L-R-L last {last:F2}", -1f, -1f, hold, press, 0.6f, last));
+                    legs.Add(StrafeLeg($"{mode} R-L-R last {last:F2}", 1f, 1f, hold, press, 0.6f, last));
+                }
         return legs.ToArray();
     }
 
