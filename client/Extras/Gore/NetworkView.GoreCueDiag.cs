@@ -54,9 +54,23 @@ public partial class NetworkView
         GD.Print("GORECUE diag on (diag/gore-cues-1129): counts only, nothing changed");
     }
 
+    // frame times from the first counted own hit on (in the fight): p50/p95/p99, hitches over 33.3 and 50 ms
+    readonly List<float> _cueFrameMs = new();
+    void GoreCueFrameStat()
+    {
+        if (_cueFrameMs.Count == 0) return;
+        var s = _cueFrameMs.ToArray(); Array.Sort(s);
+        float P(double q) => s[Math.Clamp((int)(q * (s.Length - 1)), 0, s.Length - 1)];
+        double secs = 0; foreach (var v in s) secs += v / 1000.0;
+        int h33 = s.Count(v => v > 33.3f), h50 = s.Count(v => v > 50f);
+        GD.Print(System.FormattableString.Invariant($"GORECUEFRAMES t {_connectedFor:F1}: {s.Length} frames over {secs:F1} s in the fight ({RenderingServer.GetCurrentRenderingMethod()}): p50 {P(0.5):F2} p95 {P(0.95):F2} p99 {P(0.99):F2} max {s[^1]:F1} ms; hitches >33.3 ms {h33} ({h33 / Math.Max(secs / 60, 1e-6):F1}/min), >50 ms {h50} ({h50 / Math.Max(secs / 60, 1e-6):F1}/min)"));
+    }
+
     void GoreCueTick()
     {
+        _cueFrameMs.Add((float)(GetProcessDeltaTime() * 1000.0));
         if (_connectedFor - _cueLastPrint < 10.0) return;
+        GoreCueFrameStat();
         _cueLastPrint = _connectedFor;
         double min = Math.Max(1e-6, (_connectedFor - _cueStartAt) / 60.0);
         var sb = new StringBuilder($"GORECUE t {_connectedFor:F1} over {min:F2} min:");
