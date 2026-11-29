@@ -1,0 +1,109 @@
+<#
+.SYNOPSIS
+  lighting-1130 timing harness, shared helpers (test aid, never shipped). Dot-source it.
+.DESCRIPTION
+  Wait-Floor <GB> [-What text]      waits (60 s steps, logged) until commit free is at least <GB>.
+  Wait-ForeignQuiet                 waits while another worker's quiet-window lock is live (%LOCALAPPDATA%\sm-reimpl\quiet-window.lock).
+  Wait-GodotSlots <n>               waits until <n> more Godot game instances fit under the machine cap of 10.
+  Enter-QuietWindow -Who <name> -Minutes <m> / Exit-QuietWindow     takes / releases the quiet-window lock (this shell's PID; never for builds).
+  Wait-Idle [-Own <pids>]           the quiet rule: total CPU under 15 % for 60 s and no foreign Godot, dotnet build or testhost; returns the log lines.
+  Enter-WindowedSlot / Exit-WindowedSlot                             the one windowed client's lock (windowed-slot.lock; "<pid> <who> <utc>").
+  Stop-Own <pid>                    stops one process tree this run started, by PID.
+#>
+$script:SmRoot = Join-Path $env:LOCALAPPDATA 'sm-reimpl'
+$script:QuietLock = Join-Path $script:SmRoot 'quiet-window.lock'
+$script:SlotLock = Join-Path $script:SmRoot 'windowed-slot.lock'
+$script:SlotQueue = $env:SM_SLOT_QUEUE   # the lead's slot-queue.txt (optional)
+
+function Get-CommitFreeGB { [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB, 1) }
+function Get-GodotGames { @(Get-Process Godot*, sm-reimpl* -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notlike '*console*' }) }
+function Write-Run([string]$text) { $line = "$((Get-Date).ToUniversalTime().ToString('HH:mm:ss'))Z $text"; Write-Host $line; if ($script:RunLog) { Add-Content -LiteralPath $script:RunLog -Value $line } }
+
+function Test-LockLive([string]$file) {
+    if (-not (Test-Path -LiteralPath $file)) { return $false }
+    $first = ((Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Select-Object -First 1) -split '\s+')[0]
+    if ($first -notmatch '^\d+$') { return $true }   # unreadable: live (never deleted here)
+    if ([int]$first -eq $PID) { return $false }      # this shell's own
+    return [bool](Get-Process -Id ([int]$first) -ErrorAction SilentlyContinue)
+}
+
+function Wait-Floor([double]$GB, [string]$What = 'start') {
+    while ((Get-CommitFreeGB) -lt $GB) { Write-Run "memory floor: commit free $(Get-CommitFreeGB) GB under $GB GB before $What; waiting 60 s"; Start-Sleep -Seconds 60 }
+}
+function Wait-ForeignQuiet([string]$What = 'start') {
+    while (Test-LockLive $script:QuietLock) { Write-Run "another worker's quiet window is live before $What; waiting 60 s"; Start-Sleep -Seconds 60 }
+}
+function Wait-GodotSlots([int]$Need) {
+    while (((Get-GodotGames).Count + $Need) -gt 10) { Write-Run "Godot cap: $((Get-GodotGames).Count) running, $Need wanted; waiting 30 s"; Start-Sleep -Seconds 30 }
+}
+
+function Enter-QuietWindow([string]$Who, [int]$Minutes = 45) {
+    Wait-ForeignQuiet 'taking the quiet window'
+    $now = (Get-Date).ToUniversalTime()
+    Set-Content -LiteralPath $script:QuietLock -Value ("{0} {1} {2} {3}" -f $PID, $Who, $now.ToString('s') + 'Z', $now.AddMinutes($Minutes).ToString('s') + 'Z')
+    Write-Run "quiet window taken by $PID ($Who) until $($now.AddMinutes($Minutes).ToString('HH:mm'))Z"
+}
+function Exit-QuietWindow {
+    if ((Test-Path -LiteralPath $script:QuietLock) -and (((Get-Content -LiteralPath $script:QuietLock | Select-Object -First 1) -split '\s+')[0] -eq "$PID")) { Remove-Item -LiteralPath $script:QuietLock -Force; Write-Run 'quiet window released' }
+}
+
+function Get-Foreign([int[]]$Own) {
+    $tree = [Collections.Generic.HashSet[int]]::new()
+    foreach ($o in $Own) { foreach ($t in [SmTools.QuietLaunch]::Tree($o)) { $null = $tree.Add($t) } }
+    @(Get-Process Godot*, sm-reimpl*, testhost*, MSBuild*, VBCSCompiler*, ffmpeg*, SmServer* -ErrorAction SilentlyContinue | Where-Object { -not $tree.Contains($_.Id) })
+}
+function Wait-Idle([int[]]$Own = @(), [int]$Seconds = 60, [int]$MaxWaitMinutes = 60) {
+    $deadline = (Get-Date).AddMinutes($MaxWaitMinutes); $waited = 0
+    while ($true) {
+        $samples = @(); $ok = $true
+        for ($i = 0; $i -lt ($Seconds / 5); $i++) {
+            $c = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
+            $samples += $c
+            Start-Sleep -Seconds 5
+        }
+        $mean = [math]::Round(($samples | Measure-Object -Average).Average, 1); $max = ($samples | Measure-Object -Maximum).Maximum
+        $foreign = Get-Foreign $Own
+        $heavy = @($foreign | Where-Object { $_.ProcessName -match 'Godot|sm-reimpl|testhost|MSBuild|ffmpeg' })
+        if ($mean -ge 15 -or $heavy.Count -gt 0) { $ok = $false }
+        Write-Run ("idle check: cpu mean {0} % max {1} % over {2} s; foreign heavy: {3}; foreign servers: {4}; commit free {5} GB => {6}" -f $mean, $max, $Seconds, ($(if ($heavy) { ($heavy | ForEach-Object { "$($_.ProcessName):$($_.Id)" }) -join ',' } else { 'none' })), (@($foreign | Where-Object { $_.ProcessName -match 'SmServer' }).Count), (Get-CommitFreeGB), $(if ($ok) { 'QUIET' } else { 'not quiet' }))
+        if ($ok) { return $waited }
+        if ((Get-Date) -gt $deadline) { throw "the machine did not go quiet in $MaxWaitMinutes minutes" }
+        $waited += $Seconds
+    }
+}
+
+function Enter-WindowedSlot([string]$Who) {
+    while ($true) {
+        $queued = $false
+        if ($script:SlotQueue -and (Test-Path -LiteralPath $script:SlotQueue)) {
+            $queued = [bool](Get-Content -LiteralPath $script:SlotQueue | Where-Object { $_ -match '^\s*([1-4])\s' })   # a higher-priority capture waits (this batch is 5)
+        }
+        if (-not $queued -and -not (Test-LockLive $script:SlotLock)) {
+            try {
+                $fs = [IO.File]::Open($script:SlotLock, 'CreateNew', 'Write', 'Read')
+                $bytes = [Text.Encoding]::ASCII.GetBytes(("{0} {1} {2}" -f $PID, $Who, (Get-Date).ToUniversalTime().ToString('s') + 'Z'))
+                $fs.Write($bytes, 0, $bytes.Length); $fs.Dispose()
+                Write-Run "windowed slot taken ($Who)"; return
+            } catch {
+                # A stale lock (its owner is gone): the rules allow removing it; a live one is waited for.
+                if (-not (Test-LockLive $script:SlotLock) -and (Test-Path -LiteralPath $script:SlotLock)) {
+                    $first = ((Get-Content -LiteralPath $script:SlotLock | Select-Object -First 1) -split '\s+')[0]
+                    if ($first -match '^\d+$') { Write-Run "windowed slot: stale lock of pid $first removed"; Remove-Item -LiteralPath $script:SlotLock -Force; continue }
+                }
+            }
+        }
+        Write-Run "windowed slot busy$(if ($queued) { ' (a higher-priority capture is queued)' }); waiting 30 s"; Start-Sleep -Seconds 30
+    }
+}
+function Exit-WindowedSlot {
+    if ((Test-Path -LiteralPath $script:SlotLock) -and (((Get-Content -LiteralPath $script:SlotLock | Select-Object -First 1) -split '\s+')[0] -eq "$PID")) { Remove-Item -LiteralPath $script:SlotLock -Force; Write-Run 'windowed slot released' }
+}
+
+function Stop-Own([int]$Id) { if ($Id -gt 0 -and (Get-Process -Id $Id -ErrorAction SilentlyContinue)) { & taskkill.exe /PID $Id /T /F 2>$null | Out-Null } }
+
+function Get-FreeUdpPort([int]$From = 27910, [int]$To = 27990) {
+    foreach ($try in $From..$To) {
+        try { $l = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, $try)); $l.Close(); return $try } catch { }
+    }
+    throw "no free UDP port in $From..$To"
+}
