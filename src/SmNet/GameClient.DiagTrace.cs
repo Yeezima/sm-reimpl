@@ -22,7 +22,8 @@ public sealed partial class GameClient
     public int DiagReplayed { get; private set; }
 
     /// <summary>The client clock now and the next scheduled tick (seconds), the tick stretch, early ticks, lead jumps, stall skips.</summary>
-    public string DiagSchedule => $"{_clock.Now.TotalSeconds:F5} {_nextTickAt.TotalSeconds:F5} {_tickStretch:F4} {EarlyTicks} {LeadJumps} {StallSkips}";
+    /// <remarks>feel/flight-camera: two fields at the end: the clock the own draw reads (the steady frame clock's value, s) and the frame clock's error (real minus value, ms; 0 in the old mode).</remarks>
+    public string DiagSchedule => $"{_clock.Now.TotalSeconds:F5} {_nextTickAt.TotalSeconds:F5} {_tickStretch:F4} {EarlyTicks} {LeadJumps} {StallSkips} {FrameClockValue:F5} {FrameClockError * 1000:F3}";
 
     void DiagNoteSnapshot(uint tick, PlayerState mine, PlayerState? predicted, int replay)
     {

@@ -84,9 +84,9 @@ public partial class NetworkView
             $" pred {FltV(me.Position)} prev {FltV(c.PreviousPredicted.Position)} pair {FltV(from.Position)}>{FltV(to.Position)}@{FltF(frac)} interp {FltV(interp)} blend {FltV(blend)}" +
             $" corr {(corrected ? 1 : 0)} lastcorr {FltV(c.LastCorrection)} fade {FltV(_correction.Offset)} shown {FltV(shown.Position)} root {FltV(root)}" +
             $" vel {FltV(me.Velocity)} ph {me.Jump}/{me.JumpTicks} pow {FltF(me.JumpPower)} gr {(me.Grounded ? 1 : 0)} ev {me.EvadeTicks} jview {view}" +
-            $" wanted {(_camProbeWanted is { } w ? FltV(FltGame(w)) : "nan,nan,nan")} rig {FltV(FltGame(_fltRigCam))} boom {FltF(_rigFractionU.Fraction)},{FltF(_rigFractionS.Fraction)},{FltF(_rigFractionA.Fraction)},{FltF(_rigFraction.Fraction)}" +
+            $" wanted {(_camProbeWanted is { } w ? FltV(FltGame(w)) : "nan,nan,nan")} rig {FltV(FltGame(_fltRigCam))} boom {FltF(_rigFractionU.Fraction)},{FltF(_rigFractionS.Fraction)},{FltF(_rigFractionA.Fraction)},{FltF(_rigFraction.Fraction)},{FltF(_rigGuard.Fraction)}" +
             $" aim {FltF(_aimBlend)} aiming {(me.Aiming ? 1 : 0)} evb {FltF(_evadeBlend)} sw {FltF(_switchT)} melee {(_meleeMode.Active ? 1 : 0)} yaw {FltF(_yaw)} pitch {FltF(_pitch)} src {_camProbeSource}" +
-            $" wall {(Time.GetTicksUsec() / 1e6).ToString("F5", CultureInfo.InvariantCulture)} sched {c.DiagSchedule.Replace(' ', ',')} legs {FltLegsText()} {_fltGuard}";
+            $" wall {(Time.GetTicksUsec() / 1e6).ToString("F5", CultureInfo.InvariantCulture)} sched {c.DiagSchedule.Replace(' ', ',')} legs {FltLegsText()} {_fltGuard} gcut {FltF(_rigGuardCut)}";
         _fltPending = true;
     }
 
@@ -124,7 +124,7 @@ public partial class NetworkView
         if (_fltFrame % 120 == 0) _fltOut?.Flush();
     }
 
-    // Per boom leg this frame: soft free fraction now, soft with the lookahead, hard, leg length (m), lookahead count. Legs U, S, A, outer.
+    // Per boom leg this frame: soft free fraction now, soft with the lookahead, hard, leg length (m), lookahead count. Legs U, S, A, outer, and (feel/flight-camera) the guard G.
     readonly System.Collections.Generic.Dictionary<SmNet.CameraBoom, string> _fltLegs = new();
     void FltNoteLeg(SmNet.CameraBoom boom, float softNow, float soft, float hard, float length, int ahead)
     {
@@ -133,7 +133,7 @@ public partial class NetworkView
     string FltLegsText()
     {
         string L(SmNet.CameraBoom b) => _fltLegs.TryGetValue(b, out var s) ? s : "-";
-        var t = $"{L(_rigFractionU)};{L(_rigFractionS)};{L(_rigFractionA)};{L(_rigFraction)}";
+        var t = $"{L(_rigFractionU)};{L(_rigFractionS)};{L(_rigFractionA)};{L(_rigFraction)};{L(_rigGuard)}";
         _fltLegs.Clear();
         return t;
     }
