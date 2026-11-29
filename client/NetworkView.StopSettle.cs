@@ -36,6 +36,7 @@ public partial class NetworkView
     static readonly bool OldReadyReversal = OS.GetCmdlineUserArgs() is var a3 && (a3.Contains("--old-ready-reversal") || a3.Contains("--old-transitions"));
 
     readonly Dictionary<int, StopSettleState> _stopSettles = new();
+    int _stopPoseDebug;
 
     StopSettleState StopSettleOf(int id)
     {
@@ -66,6 +67,8 @@ public partial class NetworkView
         switch (verdict)
         {
             case StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest:
+                if (own && FeelTrace.Enabled && _stopPoseDebug++ < 8 && RestPoseOf(s) is { } shown)   // test aid: the rest pose the settle aims at
+                    GD.Print($"STOPPOSE blend {shown.Blend:F3} blended {shown.Blended} aiming {s.Aiming} ready {HipReady(s)} heavy {HeavyStaysReady(s)}: " + string.Join(" ", Array.ConvertAll(shown.Pose, p => $"{p.Clip}={p.Weight:F2}")));
                 if (RestPoseOf(s) is { } rest)
                     character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f), rest.Blended));
                 break;
