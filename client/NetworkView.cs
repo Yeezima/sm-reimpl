@@ -734,6 +734,7 @@ public partial class NetworkView : Node3D
         if (_client is not null) StepMeleeMode(_client.Predicted, input);   // camera/melee-orbit: the shared melee mode for bots, the dead and demos (a human's live input stepped it already, NetworkView.MeleeOrbit.cs)
         DemoRecordInput(input);
         InputScriptSampled(input);   // DIAG capture-audio-1129
+        InputTickLogged(input);   // feel/flight-camera QA test aid (--log-input-ticks)
         _ownStickHeld = input.MoveX != 0f || input.MoveY != 0f;   // anim/jump-pack-blend: the sim's landing is the run landing when the stick is held at the touchdown
         NoteSentInput(input);   // feel/bullets: the shot of this tick is drawn on the ray this input carries (NetworkView.Bullets.cs)
         Ph("client update (tick step)");   // the prediction step and the send follow in GameClient.Update
