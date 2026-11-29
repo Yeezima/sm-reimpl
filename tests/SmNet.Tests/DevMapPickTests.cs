@@ -225,16 +225,34 @@ public sealed class DevMapPickTests
         try
         {
             string dead = Path.Combine(dir, MarkerName(40001)), live = Path.Combine(dir, MarkerName(40002));
-            string other = Path.Combine(dir, "sm-started-notes.txt"), pick = Path.Combine(dir, $"sm-pick-40001-{Guid.NewGuid():N}.txt"), odd = Path.Combine(dir, "sm-started-40001-x.txt");
-            foreach (var f in new[] { dead, live, other, pick, odd }) File.WriteAllText(f, "listening");
+            string other = Path.Combine(dir, "sm-started-notes.txt"), pick = Path.Combine(dir, $"sm-pick-40001-{Guid.NewGuid():N}.txt"), livePick = Path.Combine(dir, $"sm-pick-40002-{Guid.NewGuid():N}.txt"), odd = Path.Combine(dir, "sm-started-40001-x.txt");
+            foreach (var f in new[] { dead, live, other, pick, livePick, odd }) File.WriteAllText(f, "listening");
             int removed = RotationSupervisor.SweepStaleStartedFiles(dir, id => id == 40002);
-            Assert.Equal(1, removed);
+            Assert.Equal(2, removed);
             Assert.False(File.Exists(dead));
             Assert.True(File.Exists(live));    // a live supervisor's marker is never touched
             Assert.True(File.Exists(other));   // not of the marker shape: left alone
             Assert.True(File.Exists(odd));
-            Assert.True(File.Exists(pick));    // only started markers are swept
+            Assert.False(File.Exists(pick));   // a dead supervisor's pick file goes too
+            Assert.True(File.Exists(livePick));
             Assert.Equal(0, RotationSupervisor.SweepStaleStartedFiles(Path.Combine(dir, "missing"), _ => false));   // no folder: nothing, no throw
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_marker_of_a_process_this_user_cannot_open_is_kept_and_the_sweep_never_throws()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = Path.Combine(Path.GetTempPath(), $"sm-sweep-denied-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string system = Path.Combine(dir, MarkerName(4));   // the System process: HasExited is access denied for a normal user
+            File.WriteAllText(system, "listening");
+            Assert.Equal(0, RotationSupervisor.SweepStaleStartedFiles(dir));
+            Assert.True(File.Exists(system));
+            Assert.False(RotationSupervisor.SupervisorGone("4"));   // not known to be gone either
         }
         finally { Directory.Delete(dir, true); }
     }
