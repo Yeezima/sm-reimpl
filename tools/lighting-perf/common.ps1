@@ -129,6 +129,33 @@ function Wait-Idle([int[]]$Own = @(), [int]$Seconds = 60, [int]$MaxWaitMinutes =
     }
 }
 
+# When this shell holds the quiet window: the time it took it (from the lock's own line); else $null.
+function Get-MyQuietStart {
+    if (-not (Test-Path -LiteralPath $script:QuietLock)) { return $null }
+    $tok = (Get-Content -LiteralPath $script:QuietLock -ErrorAction SilentlyContinue | Select-Object -First 1) -split '\s+'
+    if ($tok[0] -ne "$PID") { return $null }
+    try { return [datetime]::Parse($tok[2]).ToLocalTime() } catch { return (Get-Date) }
+}
+
+# The quiet window AND an idle machine, without sitting on the lock. If the machine is not idle within -LockedWaitMinutes of the lock (a long run
+# of another worker that started before it: 2026-11-30, 21:50 UTC, nine minutes of lock went on a bot with twenty minutes still to run), the
+# window is given back, the foreign processes are waited for UNLOCKED (up to 30 minutes), and it is taken again. After -Tries the machine "stays
+# busy": an error, for the lead. Returns the seconds waited under the lock for the idle check that passed.
+function Enter-QuietAndIdle([string]$Who, [switch]$Gating, [int[]]$Own = @(), [int]$LockedWaitMinutes = 4, [int]$Tries = 4) {
+    for ($try = 1; $try -le $Tries; $try++) {
+        if (-not (Get-MyQuietStart)) {
+            $pre = 10; if ($try -gt 1) { $pre = 30 }
+            Enter-QuietWindow $Who 45 -Gating:$Gating -PreWaitMinutes $pre
+        }
+        try { return (Wait-Idle -Own $Own -Seconds 60 -MaxWaitMinutes $LockedWaitMinutes) }
+        catch {
+            Write-Run "not idle $LockedWaitMinutes min after the lock: giving the quiet window back and waiting unlocked for the foreign processes (try $try of $Tries)"
+            Exit-QuietWindow
+        }
+    }
+    throw "the machine stayed busy: no idle minute within $LockedWaitMinutes minutes of the lock in $Tries tries; nothing is locked"
+}
+
 function Enter-WindowedSlot([string]$Who, [switch]$Gating) {
     while ($true) {
         # A higher-priority capture waiting in the slot queue (lines 1-4; this batch is 5) goes first, except before a gating timing run that already
