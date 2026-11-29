@@ -108,12 +108,16 @@ try {
             $u = Use-UserFolder "scene-$Set-$Label"
             Wait-Floor 6 "replay $name"
             if (-not $NoQuiet) {
+                $gating = -not $Companion   # the cold and matched runs gate; a companion (diagnosis) run yields to queued captures
                 if ($quietSince -and ((Get-Date) - $quietSince).TotalMinutes -gt 38) { Exit-QuietWindow; $quietSince = $null; Start-Sleep -Seconds 90 }
-                if (-not $quietSince) { Enter-QuietWindow "lighting-1130 $Set/$Label" 45; $quietSince = Get-Date }
+                # Between runs: if someone else now holds the windowed slot (or, for a diagnosis run, a higher-priority capture is queued), give the
+                # quiet window back so that capture can run; Enter-QuietWindow then waits for it unlocked.
+                if ($quietSince -and ((Test-LockLive $script:SlotLock) -or ((-not $gating) -and (Test-HigherQueued)))) { Write-Run 'a windowed capture wants the machine: giving the quiet window back between runs'; Exit-QuietWindow; $quietSince = $null }
+                if (-not $quietSince) { Enter-QuietWindow "lighting-1130 $Set/$Label" 45 -Gating:$gating; $quietSince = Get-Date }
                 $waited = Wait-Idle -Own $own.ToArray() -Seconds 60 -MaxWaitMinutes 25
                 Write-Run "quiet: waited $waited s for the machine to go idle before $name"
             } else { Wait-ForeignQuiet "replay $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
-            Enter-WindowedSlot "lighting-1130 $Set/$Label/$name"; Wait-GodotSlots 1
+            Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and (-not $Companion)); Wait-GodotSlots 1
             $c = @('--play-demo', $demoFile, '--content', $Content) + $extra
             if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
             $c += @('--quit-after', "$($Seconds + 120)")
@@ -131,8 +135,11 @@ try {
         New-Item -ItemType Directory -Force -Path $run | Out-Null
         $null = Use-UserFolder 'warm'
         if (-not $NoQuiet) { Enter-QuietWindow "lighting-1130 $Set/$Label live" 45; $quietSince = Get-Date; $waited = Wait-Idle -Own @() -Seconds 60 -MaxWaitMinutes 25; Write-Run "quiet: waited $waited s before the live match" } else { Wait-ForeignQuiet 'live' }
+        # The windowed slot comes BEFORE the match starts: a server and bots of this run must never sit running while the run waits for the slot.
+        # The live cross-check is a diagnosis run: it yields to queued higher-priority captures.
+        Enter-WindowedSlot "lighting-1130 $Set/$Label live"
         $port = Start-Match
-        Wait-Floor 6 'the live client'; Enter-WindowedSlot "lighting-1130 $Set/$Label live"; Wait-GodotSlots 1
+        Wait-Floor 6 'the live client'; Wait-GodotSlots 1
         $c = @('--connect', "127.0.0.1:$port", '--content', $Content, '--bot', '--bot-full-load', '--side', 'marines', '--class', $RecorderClass, '--present-trace', (Join-Path $run 'trace.csv'), '--quit-after', "$($Seconds + 30)") + $extra
         $id = Start-Godot $engineBase $c (Join-Path $run 'client.log') -Windowed
         Wait-Pid $id ($Seconds + 240)
