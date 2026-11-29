@@ -440,19 +440,158 @@ public class MapPlaytestTests
     }
 
     [Fact]
-    public void Stop_kills_each_recorded_process_with_its_whole_tree_so_the_dev_servers_child_goes_too()
+    public void Stop_stops_each_recorded_process_and_what_runs_below_it_by_verified_handles_never_by_taskkill_tree_walk()
     {
-        // review: the dev server is a supervisor with the server as its child (RotationSupervisor.RunDev); only taskkill /T reaches the child. A later change must not drop it silently.
+        // The dev server is a supervisor with the server as its child (RotationSupervisor.RunDev), so the tree must go. It used to be taskkill /T /F, which walks children by parent id alone:
+        // Windows never re-parents an orphan, so an unrelated older process whose dead parent's id was reused by a recorded process would have died with the tree, and the id could change hands
+        // between the start-time check and the kill. The rule now: the script lists the descendants itself (Get-OwnedTree: only processes created no earlier than their parent) and kills through the
+        // process handles it opened and verified (Stop-VerifiedTree). A later change must not go back to /T or to killing by id.
         string text = File.ReadAllText(ScriptSource());
         foreach (var fn in new[] { "Stop-Recorded", "Stop-Own" })
         {
             string body = FunctionText(text, fn);
-            Assert.Contains("& taskkill.exe /PID $p.Id /T /F", body);
+            Assert.Contains("Stop-VerifiedTree ([int]$rec.pid) ([int64]$rec.start)", body);
+            Assert.DoesNotContain("taskkill", body);
             Assert.DoesNotContain("Stop-Process", body);
         }
+        string verified = FunctionText(text, "Stop-VerifiedTree");
+        Assert.Contains("Get-OwnedTree $script:ProcessRows $id", verified);
+        Assert.Contains("$h.Kill()", verified);
+        // a real open handle first (Get-Process opens none in Windows PowerShell 5.1; Kill() would reopen by id): the root's and every descendant's
+        Assert.Contains("if (-not $root.Handle) { $root.Dispose(); return 0 }", verified);
+        Assert.Contains("if (-not $h.Handle) { throw 'no handle' }", verified);
+        Assert.True(verified.IndexOf("if (-not $root.Handle) { $root.Dispose(); return 0 }", StringComparison.Ordinal) < verified.IndexOf("$root.StartTime", StringComparison.Ordinal), "the handle is opened before the start time is read");
+        Assert.True(verified.IndexOf("if (-not $h.Handle) { throw 'no handle' }", StringComparison.Ordinal) < verified.IndexOf("$h.StartTime", StringComparison.Ordinal));
+        Assert.Contains("-Property ProcessId, ParentProcessId, CreationDate", verified);   // one narrow listing per Stop
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(verified, "Get-CimInstance").Count);
+        Assert.Contains("$script:ProcessRows = $null", FunctionText(text, "Stop-Recorded"));
+        Assert.Contains("$script:ProcessRows = $null", FunctionText(text, "Stop-Own"));
+        Assert.Contains("sm-started-$id-*.txt", verified);   // the stopped supervisor's marker goes with it
+        Assert.Contains("$root.StartTime.ToFileTimeUtc() -ne $start", verified);
+        Assert.DoesNotContain("taskkill.exe", text);   // nothing in the script runs taskkill
+        Assert.Contains("$created[$id] -lt $created[$parent]", FunctionText(text, "Get-OwnedTree"));
         // a tagged Stop checks the tag again right before stopping, and takes back only its own marker
         Assert.Contains("if ($tag -and [string]$run.tag -ne $tag) { return -1 }", FunctionText(text, "Stop-Recorded"));
         Assert.Contains("$n = Stop-Recorded $RunTag", text);
+    }
+
+    [Fact]
+    public void The_developer_play_test_script_stops_by_the_same_verified_tree_not_by_taskkill()
+    {
+        // the Mapmaker editor runs tools/mapmaker-playtest.ps1 from a checkout (MapmakerPlugin.Flow.cs); its Stop must be the shipped script's
+        string shipped = File.ReadAllText(ScriptSource());
+        string dev = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(ScriptSource()))!, "tools", "mapmaker-playtest.ps1"));
+        Assert.DoesNotContain("taskkill.exe", dev);
+        Assert.Equal(FunctionText(shipped, "Get-OwnedTree"), FunctionText(dev, "Get-OwnedTree"));
+        Assert.Equal(FunctionText(shipped, "Stop-VerifiedTree"), FunctionText(dev, "Stop-VerifiedTree"));
+        Assert.Contains("Stop-VerifiedTree ([int]$rec.pid) ([int64]$rec.start)", FunctionText(dev, "Stop-Recorded"));
+    }
+
+    static (int Code, string Out) RunPs(string scriptFile)
+    {
+        var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptFile }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var stderr = p.StandardError.ReadToEndAsync();
+        string o = p.StandardOutput.ReadToEnd() + stderr.Result;
+        if (!p.WaitForExit(60_000)) { p.Kill(); throw new TimeoutException("powershell did not finish"); }
+        return (p.ExitCode, o);
+    }
+
+    [Fact]
+    public void The_owned_tree_takes_the_real_descendants_and_leaves_an_older_process_with_a_stale_parent_id()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var t = new TempDir();
+        string script = Path.Combine(t.Path, "tree.ps1");
+        string fn = FunctionText(File.ReadAllText(ScriptSource()), "Get-OwnedTree");
+        File.WriteAllText(script, fn + @"
+$t0 = [datetime]'2026-11-29T10:00:00'
+function Row($id, $parent, $secs) { [pscustomobject]@{ ProcessId = $id; ParentProcessId = $parent; Created = $t0.AddSeconds($secs) } }
+$rows = @(
+  (Row 100 4 0),        # the recorded process
+  (Row 101 100 1),      # its child
+  (Row 102 101 2),      # a grandchild
+  (Row 103 100 -3600),  # older than the recorded process: its parent id is stale (the id was reused), not a child
+  (Row 104 103 3),      # created after the recorded process, but its parent is that stale one: not reached
+  (Row 105 100 0),      # created at the same moment as its parent: a child, never earlier
+  (Row 200 1 5)         # unrelated
+)
+'OWNED ' + ((Get-OwnedTree $rows 100 | Sort-Object) -join ',')
+'NONE ' + (@(Get-OwnedTree $rows 999).Count)
+");
+        var (code, o) = RunPs(script);
+        Assert.True(code == 0, o);
+        Assert.Contains("OWNED 101,102,105", o);   // the older process 103 and what hangs below it (104) and the unrelated 200 stay out
+        Assert.Contains("NONE 0", o);               // a root that is not listed owns nothing
+    }
+
+    [Fact]
+    public void Stop_ends_a_recorded_process_with_its_child_and_leaves_an_unrelated_older_process_alone()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var t = new TempDir();
+        string v = MakeVersion(t);
+        string state = t["state"];
+        Directory.CreateDirectory(state);
+        // an unrelated process, older than the recorded one and not recorded
+        using var bystander = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        // the recorded one: a command shell with one child (ping), standing in for the dev supervisor and its server
+        using var parent = Process.Start(new ProcessStartInfo("cmd.exe", "/d /c \"ping -n 60 127.0.0.1 >nul & exit /b 0\"") { UseShellExecute = false, CreateNoWindow = true })!;
+        int childId = 0;
+        try
+        {
+            for (int i = 0; i < 100 && childId == 0; i++)
+            {
+                var (_, o) = Query($"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={parent.Id}' | Select-Object -First 1).ProcessId");
+                int.TryParse(o.Trim(), out childId);
+                if (childId == 0) Thread.Sleep(100);
+            }
+            Assert.NotEqual(0, childId);
+            using var child = Process.GetProcessById(childId);
+            File.WriteAllText(MapPlaytest.RunFile(state), "{\"pids\":[{\"pid\":" + parent.Id + ",\"start\":" + parent.StartTime.ToFileTimeUtc() + "}],\"tag\":\"launcher-1-2\"}");
+            var (code, o2) = Run(MapPlaytest.StopCommand(v), state);
+            Assert.True(code == 0, o2);
+            Assert.Contains("Stopped 1 process(es)", o2);
+            Assert.True(parent.WaitForExit(10_000));
+            Assert.True(child.WaitForExit(10_000), "the recorded process's child goes with it");
+            Assert.False(bystander.HasExited, "a process that was not recorded and is not below a recorded one is never touched");
+        }
+        finally
+        {
+            try { if (!bystander.HasExited) bystander.Kill(); } catch (InvalidOperationException) { }
+            try { if (!parent.HasExited) parent.Kill(true); } catch (InvalidOperationException) { }
+        }
+    }
+
+    [Fact]
+    public void Stop_does_not_touch_a_process_that_only_has_the_recorded_id_and_another_start_time()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var t = new TempDir();
+        string v = MakeVersion(t);
+        string state = t["state"];
+        Directory.CreateDirectory(state);
+        using var other = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        try
+        {
+            File.WriteAllText(MapPlaytest.RunFile(state), "{\"pids\":[{\"pid\":" + other.Id + ",\"start\":" + (other.StartTime.ToFileTimeUtc() - 10_000_000) + "}],\"tag\":\"launcher-1-2\"}");   // recorded a second earlier: another process held the id then
+            var (code, o) = Run(MapPlaytest.StopCommand(v), state);
+            Assert.True(code == 0, o);
+            Assert.Contains("Stopped 0 process(es)", o);
+            Assert.False(other.HasExited);
+        }
+        finally { try { if (!other.HasExited) other.Kill(); } catch (InvalidOperationException) { } }
+    }
+
+    static (int Code, string Out) Query(string powershellExpression)
+    {
+        var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in new[] { "-NoProfile", "-Command", powershellExpression }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        string o = p.StandardOutput.ReadToEnd();
+        p.WaitForExit(30_000);
+        return (p.ExitCode, o);
     }
 
     [Fact]

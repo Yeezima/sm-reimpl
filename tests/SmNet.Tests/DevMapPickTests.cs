@@ -191,7 +191,8 @@ public sealed class DevMapPickTests
     [Fact]
     public void The_supervisors_log_names_a_picked_map_file_by_its_file_name_only()
     {
-        Assert.Equal("open.smmap", RotationSupervisor.MapLabel("c:\\maps\\private\\open.smmap"));
+        string file = Path.Combine(Path.GetTempPath(), "private", "open.smmap");   // rooted on any platform
+        Assert.Equal("open.smmap", RotationSupervisor.MapLabel(file));
         Assert.Equal("mp_tdm_17", RotationSupervisor.MapLabel("mp_tdm_17"));
         Assert.Null(RotationSupervisor.MapLabel(null));
     }
@@ -199,19 +200,103 @@ public sealed class DevMapPickTests
     [Fact]
     public void A_child_tells_its_supervisor_it_listens_only_when_the_supervisor_named_a_file()
     {
-        string file = Path.Combine(Path.GetTempPath(), $"sm-started-test-{Guid.NewGuid():N}.txt");
-        string? before = Environment.GetEnvironmentVariable(RotationSupervisor.StartedFileVariable);
+        string dir = Path.Combine(Path.GetTempPath(), $"sm-started-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
         try
         {
-            Environment.SetEnvironmentVariable(RotationSupervisor.StartedFileVariable, file);
-            RotationSupervisor.WriteStarted();
+            string file = Path.Combine(dir, "started.txt");
+            RotationSupervisor.WriteStarted(file);   // no process-wide variable involved
             Assert.True(File.Exists(file));
+            File.Delete(file);
+            RotationSupervisor.WriteStarted(null);
+            RotationSupervisor.WriteStarted("");
+            Assert.Empty(Directory.GetFiles(dir));   // nothing named, nothing written
         }
-        finally
+        finally { Directory.Delete(dir, true); }
+    }
+
+    static string MarkerName(int owner) => $"sm-started-{owner}-{Guid.NewGuid():N}.txt";
+
+    [Fact]
+    public void The_sweep_removes_markers_of_dead_supervisors_and_never_a_live_ones()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"sm-sweep-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
         {
-            Environment.SetEnvironmentVariable(RotationSupervisor.StartedFileVariable, before);
-            try { File.Delete(file); } catch (IOException) { }
+            string dead = Path.Combine(dir, MarkerName(40001)), live = Path.Combine(dir, MarkerName(40002));
+            string other = Path.Combine(dir, "sm-started-notes.txt"), pick = Path.Combine(dir, $"sm-pick-40001-{Guid.NewGuid():N}.txt"), livePick = Path.Combine(dir, $"sm-pick-40002-{Guid.NewGuid():N}.txt"), odd = Path.Combine(dir, "sm-started-40001-x.txt");
+            foreach (var f in new[] { dead, live, other, pick, livePick, odd }) File.WriteAllText(f, "listening");
+            int removed = RotationSupervisor.SweepStaleStartedFiles(dir, id => id == 40002);
+            Assert.Equal(2, removed);
+            Assert.False(File.Exists(dead));
+            Assert.True(File.Exists(live));    // a live supervisor's marker is never touched
+            Assert.True(File.Exists(other));   // not of the marker shape: left alone
+            Assert.True(File.Exists(odd));
+            Assert.False(File.Exists(pick));   // a dead supervisor's pick file goes too
+            Assert.True(File.Exists(livePick));
+            Assert.Equal(0, RotationSupervisor.SweepStaleStartedFiles(Path.Combine(dir, "missing"), _ => false));   // no folder: nothing, no throw
         }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_marker_of_a_process_this_user_cannot_open_is_kept_and_the_sweep_never_throws()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = Path.Combine(Path.GetTempPath(), $"sm-sweep-denied-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string system = Path.Combine(dir, MarkerName(4));   // the System process: HasExited is access denied for a normal user
+            File.WriteAllText(system, "listening");
+            Assert.Equal(0, RotationSupervisor.SweepStaleStartedFiles(dir));
+            Assert.True(File.Exists(system));
+            Assert.False(RotationSupervisor.SupervisorGone("4"));   // not known to be gone either
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void The_sweep_with_the_real_process_check_keeps_this_processs_marker()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"sm-sweep-real-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string mine = Path.Combine(dir, MarkerName(Environment.ProcessId));
+            File.WriteAllText(mine, "listening");
+            RotationSupervisor.SweepStaleStartedFiles(dir);
+            Assert.True(File.Exists(mine));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Only_the_dev_supervisor_names_a_started_marker_for_its_child()
+    {
+        var plain = new System.Diagnostics.ProcessStartInfo("x");
+        plain.Environment[RotationSupervisor.StartedFileVariable] = "inherited.txt";   // an inherited one is dropped too
+        RotationSupervisor.ApplyChildEnvironment(plain, "pick.txt", "started.txt", null, watchStarted: false);
+        Assert.False(plain.Environment.ContainsKey(RotationSupervisor.StartedFileVariable));
+        Assert.Equal("pick.txt", plain.Environment[RotationSupervisor.PickFileVariable]);
+        var dev = new System.Diagnostics.ProcessStartInfo("x");
+        RotationSupervisor.ApplyChildEnvironment(dev, "pick.txt", "started.txt", "seize", watchStarted: true);
+        Assert.Equal("started.txt", dev.Environment[RotationSupervisor.StartedFileVariable]);
+        Assert.Equal("seize", dev.Environment[RotationSupervisor.HomeModeVariable]);
+        Assert.Equal(Environment.ProcessId.ToString(), dev.Environment[RotationSupervisor.SupervisorPidVariable]);
+    }
+
+    [Fact]
+    public void A_child_whose_supervisor_is_gone_is_told_so_before_it_loads_a_map()
+    {
+        Assert.False(RotationSupervisor.SupervisorGone((string?)null));                                   // no supervisor to lose
+        Assert.False(RotationSupervisor.SupervisorGone("not a number"));
+        Assert.False(RotationSupervisor.SupervisorGone(Environment.ProcessId.ToString()));               // a live one
+        if (!OperatingSystem.IsWindows()) return;
+        using var gone = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/d /c exit 0") { UseShellExecute = false, CreateNoWindow = true })!;
+        gone.WaitForExit();
+        Assert.True(RotationSupervisor.SupervisorGone(gone.Id.ToString()));                               // one that ended
     }
 
     [Fact]
