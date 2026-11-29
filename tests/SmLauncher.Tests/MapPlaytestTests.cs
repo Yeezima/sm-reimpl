@@ -455,8 +455,17 @@ public class MapPlaytestTests
             Assert.DoesNotContain("Stop-Process", body);
         }
         string verified = FunctionText(text, "Stop-VerifiedTree");
-        Assert.Contains("Get-OwnedTree $rows $id", verified);
+        Assert.Contains("Get-OwnedTree $script:ProcessRows $id", verified);
         Assert.Contains("$h.Kill()", verified);
+        // a real open handle first (Get-Process opens none in Windows PowerShell 5.1; Kill() would reopen by id): the root's and every descendant's
+        Assert.Contains("$null = $root.Handle", verified);
+        Assert.Contains("$null = $h.Handle", verified);
+        Assert.True(verified.IndexOf("$null = $root.Handle", StringComparison.Ordinal) < verified.IndexOf("$root.StartTime", StringComparison.Ordinal), "the handle is opened before the start time is read");
+        Assert.True(verified.IndexOf("$null = $h.Handle", StringComparison.Ordinal) < verified.IndexOf("$h.StartTime", StringComparison.Ordinal));
+        Assert.Contains("-Property ProcessId, ParentProcessId, CreationDate", verified);   // one narrow listing per Stop
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(verified, "Get-CimInstance").Count);
+        Assert.Contains("$script:ProcessRows = $null", FunctionText(text, "Stop-Recorded"));
+        Assert.Contains("$script:ProcessRows = $null", FunctionText(text, "Stop-Own"));
         Assert.Contains("sm-started-$id-*.txt", verified);   // the stopped supervisor's marker goes with it
         Assert.Contains("$root.StartTime.ToFileTimeUtc() -ne $start", verified);
         Assert.DoesNotContain("taskkill.exe", text);   // nothing in the script runs taskkill
@@ -464,6 +473,18 @@ public class MapPlaytestTests
         // a tagged Stop checks the tag again right before stopping, and takes back only its own marker
         Assert.Contains("if ($tag -and [string]$run.tag -ne $tag) { return -1 }", FunctionText(text, "Stop-Recorded"));
         Assert.Contains("$n = Stop-Recorded $RunTag", text);
+    }
+
+    [Fact]
+    public void The_developer_play_test_script_stops_by_the_same_verified_tree_not_by_taskkill()
+    {
+        // the Mapmaker editor runs tools/mapmaker-playtest.ps1 from a checkout (MapmakerPlugin.Flow.cs); its Stop must be the shipped script's
+        string shipped = File.ReadAllText(ScriptSource());
+        string dev = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(ScriptSource()))!, "tools", "mapmaker-playtest.ps1"));
+        Assert.DoesNotContain("taskkill.exe", dev);
+        Assert.Equal(FunctionText(shipped, "Get-OwnedTree"), FunctionText(dev, "Get-OwnedTree"));
+        Assert.Equal(FunctionText(shipped, "Stop-VerifiedTree"), FunctionText(dev, "Stop-VerifiedTree"));
+        Assert.Contains("Stop-VerifiedTree ([int]$rec.pid) ([int64]$rec.start)", FunctionText(dev, "Stop-Recorded"));
     }
 
     static (int Code, string Out) RunPs(string scriptFile)

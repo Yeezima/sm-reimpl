@@ -139,33 +139,44 @@ function Get-OwnedTree($rows, [int]$rootPid) {
     }
     return @($owned)
 }
-# Stops one recorded process and what runs below it, only when it is still the process that was recorded (same start time). The handles are opened first and every check and every kill
-# goes through them (Process.Kill on an open handle), so an id handed to a new process between the check and the kill cannot be hit; nothing is killed by name.
-# Returns 1 when the recorded process itself was stopped, else 0.
+# Stops one recorded process and what runs below it, only when it is still the process that was recorded (same start time). Every process gets a real handle first (reading .Handle:
+# in Windows PowerShell 5.1 Get-Process opens none, StartTime opens a temporary one and closes it, and Kill() would open the process again by its id), and the start-time check and the kill
+# go through that one handle, so an id handed to a new process after the check cannot be hit; nothing is killed by name. A descendant joins the kill list only after its own check passed.
+# The process list ($script:ProcessRows) is read once per Stop (the caller clears it): when it cannot be read, or the recorded process is missing from it, one line says so and only the
+# verified recorded process is stopped (what runs below it, the dev server's child or the bots' real sm-reimpl.exe, can then survive). Returns 1 when the recorded process was stopped, else 0.
 function Stop-VerifiedTree([int]$id, [int64]$start) {
     $handles = [System.Collections.Generic.List[object]]::new()
     try {
-        $root = Get-Process -Id $id -ErrorAction Stop
+        try {
+            $root = Get-Process -Id $id -ErrorAction Stop
+            $null = $root.Handle
+            if ($root.StartTime.ToFileTimeUtc() -ne $start) { $root.Dispose(); return 0 }
+        } catch { return 0 }
         $handles.Add($root)
-        if ($root.StartTime.ToFileTimeUtc() -ne $start) { return 0 }
-        $rows = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; Created = $_.CreationDate } } | Where-Object { $_.Created })
-        $rootRow = $rows | Where-Object { $_.ProcessId -eq $id } | Select-Object -First 1
-        if ($rootRow -and [Math]::Abs($rootRow.Created.ToFileTimeUtc() - $start) -lt 50000) {      # the same process as the handle's (5 ms), not a later holder of the id
-            foreach ($d in (Get-OwnedTree $rows $id)) {
-                try {
-                    $h = Get-Process -Id $d -ErrorAction Stop
-                    $handles.Add($h)
-                    $row = $rows | Where-Object { $_.ProcessId -eq $d } | Select-Object -First 1
-                    if ([Math]::Abs($h.StartTime.ToFileTimeUtc() - $row.Created.ToFileTimeUtc()) -ge 50000) { $handles.Remove($h) | Out-Null }   # the id changed hands since the listing
-                } catch { }
+        try {
+            if ($null -eq $script:ProcessRows) {
+                try { $script:ProcessRows = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; Created = $_.CreationDate } } | Where-Object { $_.Created }) }
+                catch { $script:ProcessRows = @(); Write-Host "The process list could not be read ($($_.Exception.Message)): only the recorded process is stopped, what runs below it may stay." }
             }
-        }
+            $rootRow = $script:ProcessRows | Where-Object { $_.ProcessId -eq $id } | Select-Object -First 1
+            if ($rootRow -and [Math]::Abs($rootRow.Created.ToFileTimeUtc() - $start) -lt 50000) {      # the same process as the handle's (5 ms), not a later holder of the id
+                foreach ($d in (Get-OwnedTree $script:ProcessRows $id)) {
+                    $h = $null
+                    try {
+                        $h = Get-Process -Id $d -ErrorAction Stop
+                        $null = $h.Handle
+                        $row = $script:ProcessRows | Where-Object { $_.ProcessId -eq $d } | Select-Object -First 1
+                        if ($row -and [Math]::Abs($h.StartTime.ToFileTimeUtc() - $row.Created.ToFileTimeUtc()) -lt 50000) { $handles.Add($h); $h = $null }      # only a checked one is killed; the id may have changed hands since the listing
+                    } catch { }
+                    if ($h) { try { $h.Dispose() } catch { } }
+                }
+            } elseif ($script:ProcessRows.Count -gt 0) { Write-Host "The recorded process $id is not in the process list: only it is stopped, what runs below it may stay." }
+        } catch { Write-Host "The processes below $id could not be listed ($($_.Exception.Message)): only the recorded process is stopped." }
         foreach ($h in @($handles)) { try { $h.Kill() } catch { } }      # the recorded process first: a supervisor already gone cannot start a fallback child when its child dies
         # a killed dev supervisor cannot delete the files it and its child left in the temp folder (their names carry the supervisor's id): the started marker and the pick file; only the recorded process just stopped
         foreach ($pattern in "sm-started-$id-*.txt", "sm-pick-$id-*.txt") { Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter $pattern -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
         return 1
-    } catch { return 0 }
-    finally { foreach ($h in $handles) { try { $h.Dispose() } catch { } } }
+    } finally { foreach ($h in $handles) { try { $h.Dispose() } catch { } } }
 }
 # The recorded run's processes, each with what runs below it (the dev server is a supervisor with the server as its child; Stop-VerifiedTree finds that child; the tests pin it).
 # With a tag, only a run still recorded under it, read here once more right before anything is stopped: -1 when run.json is gone, unreadable or names another run
@@ -181,6 +192,7 @@ function Stop-Recorded([string]$tag = '') {
     if ($tag -and [string]$run.tag -ne $tag) { return -1 }
     # the record goes first, then its processes: a run that is replaced sees its record gone as soon as its game or server dies, and ends as "replaced"
     Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
+    $script:ProcessRows = $null      # one process list per Stop
     foreach ($rec in @($run.pids)) {
         # the same process only: same start time as recorded
         $n += Stop-VerifiedTree ([int]$rec.pid) ([int64]$rec.start)
@@ -254,6 +266,7 @@ function Record($proc) {
 # Stops only what THIS run started (its own list, by id and start time), and removes run.json only while it still names this run: a Play test started meanwhile
 # from the other button replaced this run's record with its own, and its processes are not this run's to stop.
 function Stop-Own {
+    $script:ProcessRows = $null      # one process list per Stop
     foreach ($rec in $records) {
         $null = Stop-VerifiedTree ([int]$rec.pid) ([int64]$rec.start)
     }

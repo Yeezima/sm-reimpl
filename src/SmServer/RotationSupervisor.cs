@@ -159,6 +159,7 @@ static class RotationSupervisor
         try { using var parent = Process.GetProcessById(pid); return parent.HasExited; }
         catch (ArgumentException) { return true; }
         catch (InvalidOperationException) { return true; }
+        catch (System.ComponentModel.Win32Exception) { return false; }   // a process this user cannot open (access denied) is not known to be gone
     }
 
     static (string Exe, string[] Host) Self()
@@ -223,7 +224,7 @@ static class RotationSupervisor
         Console.CancelKeyPress += (_, e) => { try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } };
         var plan = new DevPlan();
         string? homeMode = ModeOf(args);
-        SweepStaleStartedFiles(Path.GetTempPath());
+        try { SweepStaleStartedFiles(Path.GetTempPath()); } catch (Exception e) { Console.WriteLine($"dev tools: the leftover marker sweep was skipped ({e.GetType().Name})"); }   // housekeeping must never stop the supervisor
         args = WithWeatherSeed(args, (uint)Random.Shared.NextInt64(0, uint.MaxValue));   // weather W3: one Random seed for every child of this supervisor
         for (int turn = 0; ; turn++)
         {
@@ -236,7 +237,7 @@ static class RotationSupervisor
     }
 
     /// <summary>
-    /// playtest-stop-cleanup-1129: removes the <c>sm-started-&lt;supervisor id&gt;-&lt;guid&gt;.txt</c> markers a killed dev supervisor left in <paramref name="dir"/>. A file is deleted only when the process
+    /// playtest-stop-cleanup-1129: removes the <c>sm-started-&lt;supervisor id&gt;-&lt;guid&gt;.txt</c> markers (and the <c>sm-pick-...</c> files) a killed supervisor left in <paramref name="dir"/>. A file is deleted only when the process
     /// that owns it (the id in its name) no longer runs, so a live supervisor's marker is never touched; a name that is not of that shape is left alone. Returns the number removed.
     /// </summary>
     public static int SweepStaleStartedFiles(string dir, Func<int, bool>? isRunning = null)
@@ -245,9 +246,9 @@ static class RotationSupervisor
         int removed = 0;
         try
         {
-            foreach (var file in Directory.EnumerateFiles(dir, "sm-started-*.txt"))
+            foreach (var file in Directory.EnumerateFiles(dir, "sm-*-*.txt"))
             {
-                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"^sm-started-(\d{1,10})-[0-9a-f]{32}\.txt$");
+                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(file), @"^sm-(?:started|pick)-(\d{1,10})-[0-9a-f]{32}\.txt$");
                 if (!m.Success || !int.TryParse(m.Groups[1].Value, out int owner) || isRunning(owner)) continue;
                 try { File.Delete(file); removed++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
@@ -261,6 +262,7 @@ static class RotationSupervisor
         try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
         catch (ArgumentException) { return false; }
         catch (InvalidOperationException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return true; }   // access denied (a service, the System process): not known to be gone, so its file is kept
     }
 
     /// <summary>A map for server.log: a Classic archive name as it is, a picked map file by its file name only (never a folder of this PC; review).</summary>
