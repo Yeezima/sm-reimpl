@@ -133,6 +133,13 @@ public sealed partial class Hud
         return true;
     }
 
+    /// <summary>The add layer was redrawn by the engine (its commands cleared): the shown pieces are written again (new path only).</summary>
+    internal void AddLayerRedrawn()
+    {
+        if (OldHudRedraw || _segs is null || !_addsEverShown) return;
+        WriteAdditive(_addsShownSnapshot);
+    }
+
     /// <summary>Replays segment <paramref name="index"/>'s shown calls into its canvas item (<see cref="HudSegment._Draw"/>).</summary>
     internal void ReplaySegment(CanvasItem item, int index)
     {
