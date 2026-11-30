@@ -57,7 +57,8 @@ try {
         $save = Join-Path $env:LOCALAPPDATA ("sm-reimpl\test-saves\lighting-1130\{0}-{1}-{2}" -f $Set, $Label, $name)
         if (Test-Path -LiteralPath $save) { Remove-Item -Recurse -Force -LiteralPath $save }
         New-Item -ItemType Directory -Force -Path $save | Out-Null
-        Wait-Floor 8 "warfront $name"
+        # Before the quiet window only a low floor: on a shared PC the 8 GB a Warfront run needs are there only once the others have stopped starting things; 8 GB is asked again, bounded, right before the server starts.
+        if ($NoQuiet) { Wait-Floor 8 "warfront $name" } else { Wait-Floor 5 "warfront $name (before the quiet window)" }
         if (-not $NoQuiet) {
             $gating = (-not $Companion) -or $Deciding   # the cold and matched runs gate, and a run that decides something (lead ruling); an exploratory companion run yields to queued captures
             if ($quietSince -and ((Get-Date) - $quietSince).TotalMinutes -gt 36) { Exit-QuietWindow; $quietSince = $null; Start-Sleep -Seconds 90 }
