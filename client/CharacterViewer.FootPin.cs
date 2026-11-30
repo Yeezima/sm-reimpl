@@ -593,7 +593,7 @@ public partial class CharacterViewer
             if (b.State == StopBoot.Held && b.Waiting && FootPinRules.NearReach(hip.DistanceTo(wanted), legLength))
             {
                 ref var other = ref _stop[1 - i];
-                if (other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose && !other.Early && !other.NoEarly) EarlyLand(ref other, 1 - i, toSkeleton, skeletonRotationInverse, g);
+                if (StopEarlyLand && other.State is StopBoot.Moving or StopBoot.Nudge && !other.ToPose && !other.Early && !other.NoEarly) EarlyLand(ref other, 1 - i, toSkeleton, skeletonRotationInverse, g);
             }
             if (FootPinRules.OutOfReach(hip.DistanceTo(wanted), legLength))
             {
@@ -686,6 +686,12 @@ public partial class CharacterViewer
     float _stopCorrection, _pinErrBefore, _pinErrAfter;
     /// <summary>Test aid counters: early landings (lead ruling, reach) and correction steps, the largest correction (m).</summary>
     public static int StopEarlyLandings, StopCorrections, StopEarlySkipped;
+
+    /// <summary>
+    /// <c>--stop-early-land</c> (test aid, off by default): the early landing at the reach of the lead's rulings. Off since the final gate (2026-11-30): aimed at the idle spot and clamped, it still
+    /// left a correction step after 11 to 22 % of the relaxed and ready stops (up to 32 cm; the limit was 5 %, 20 cm), so by the second ruling's last step the held boot keeps the reach clamp.
+    /// </summary>
+    public static readonly bool StopEarlyLand = OS.GetCmdlineUserArgs().Contains("--stop-early-land");
     public static float StopCorrectionMax;
 
     /// <summary>
