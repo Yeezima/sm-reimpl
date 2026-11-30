@@ -21,6 +21,8 @@ public partial class NetworkView
     /// <summary>
     /// The legs: per pass (<c>--strafe-stop-repeat n</c>, default 1) the modes relaxed, aim and ready, per mode the last strafe's lengths (<c>--strafe-stop-lasts a:b:step</c> seconds, default
     /// 0.50:0.95:0.05, ten lengths) and per length both directions. One pass of the default is 60 stops; <c>0.5:0.8:0.1</c> gives the transitions diagnosis's 24 legs in its order.
+    /// <c>--strafe-stop-legs base|extra|all</c> (default base): extra adds per mode the review's legs, a re-press inside the settle after a 0.10, 0.20 or 0.35 s gap (same key or the other key,
+    /// both sides: 12) and a forward run of 0.8, 1.2 or 1.6 s (3); one pass of extra alone is 45 legs.
     /// </summary>
     static TransitionLeg[] BuildStrafeStopLegs()
     {
@@ -35,14 +37,28 @@ public partial class NetworkView
         { a = pa; b = pb; step = ps; }
         for (int i = 0; i < 100 && a + i * step <= b + 1e-4f; i++) lasts.Add(MathF.Round((a + i * step) * 1000f) / 1000f);
         int repeat = Arg("--strafe-stop-repeat") is { } r && int.TryParse(r, out int n) ? Math.Clamp(n, 1, 20) : 1;
+        string which = Arg("--strafe-stop-legs") ?? "base";
+        bool baseLegs = which is "base" or "all", extraLegs = which is "extra" or "all";
         var legs = new System.Collections.Generic.List<TransitionLeg>();
         for (int pass = 0; pass < repeat; pass++)
             foreach (var (mode, hold, press) in new[] { ("relaxed", InputButtons.None, InputButtons.None), ("aim", InputButtons.Aim, InputButtons.None), ("ready", InputButtons.None, InputButtons.Fire) })
-                foreach (float last in lasts)
-                {
-                    legs.Add(StrafeLeg($"{mode} L-R-L last {last:F2}", -1f, -1f, hold, press, 0.6f, last));
-                    legs.Add(StrafeLeg($"{mode} R-L-R last {last:F2}", 1f, 1f, hold, press, 0.6f, last));
-                }
+            {
+                if (baseLegs)
+                    foreach (float last in lasts)
+                    {
+                        legs.Add(StrafeLeg($"{mode} L-R-L last {last:F2}", -1f, -1f, hold, press, 0.6f, last));
+                        legs.Add(StrafeLeg($"{mode} R-L-R last {last:F2}", 1f, 1f, hold, press, 0.6f, last));
+                    }
+                if (!extraLegs) continue;
+                // Review B1 (2026-12-01): a re-press inside the settle (the same key again, or the other key after a gap): the stick is let go for the gap (a settle begins), pressed again
+                // (the settle lets go: a 0.15 s slide onto the run), then let go for the leg's stop. Segments keep the base legs' shape: seg3 is the stop the gate measures.
+                foreach (float gap in new[] { 0.10f, 0.20f, 0.35f })
+                    foreach (var (name, a1, a2) in new[] { ("L-gap-L", -1f, -1f), ("L-gap-R", -1f, 1f), ("R-gap-R", 1f, 1f), ("R-gap-L", 1f, -1f) })
+                        legs.Add(new($"{mode} {name} gap {gap:F2}", [Seg(0.8f, a1, 0, hold, press), Seg(gap, 0, 0, hold), Seg(0.6f, a2, 0, hold), Seg(2.2f, 0, 0, hold)]));
+                // Review I1: a forward run's stop (the drawn root's lead over the prediction is largest running forward).
+                foreach (float run in new[] { 0.8f, 1.2f, 1.6f })
+                    legs.Add(new($"{mode} forward run {run:F2}", [Seg(run / 3f, 0, 1f, hold, press), Seg(run / 3f, 0, 1f, hold), Seg(run / 3f, 0, 1f, hold), Seg(2.2f, 0, 0, hold)]));
+            }
         return legs.ToArray();
     }
 
