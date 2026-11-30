@@ -131,6 +131,7 @@ public static class LeanBot
     /// measures the lean bot itself.</remarks>
     public static readonly IReadOnlySet<string> LeanSafeAids = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "tfw-no-capture-hud", "musou-old-capture-ui", "tfw-bot", "bot-trace", "test-window", "perf-probe", FrameProfileFlag,
         "old-bot-throws",   // bot-grenade-safety (owner 2026-11-11): the Classic PvP bots' old throws and no holds (it steers the bot, it draws nothing)
+        "feel-trace", "strafe-stop-sweep",   // player feel item 2 test aids (2026-11-30): the trace and sweep every item 2 gate run used as a lean bot (the poses and foot pins run lean); kept lean so the gate runs stay as measured
         "bot-grenade-demo" };   // grenade-effects capture aid (2026-11-17): unclassified until T1's scan read FloatArg; it never switched lean off, so it stays lean (lead 40, 2026-11-25)
 
     /// <summary>A flag name that reads like a test aid (a probe, log, trace, capture, sweep, test, screenshot, wait or demo): each must be classified (tested).</summary>
