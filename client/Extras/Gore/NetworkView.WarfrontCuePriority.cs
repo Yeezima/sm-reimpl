@@ -17,9 +17,9 @@ namespace SmClient;
 /// <item>Own and allied blood token (<c>--old-own-blood-token</c>, <c>--old-ally-blood-token</c>): an own or allied Marine's hit that plays no Ork blood (a melee hit, marker 0) takes no
 /// token from the Musou gore budget (<see cref="GoreStreakRules.BloodTokenTaken"/>), so the shots keep them. Fire support and Musou alone unchanged; <c>--musou-old-gore-budget</c> implies both.</item>
 /// <item>Guaranteed shares (<c>--old-streak-shares</c>): the others' non-killing streaks at most 48 showing (<see cref="GoreStreakRules.WarfrontOthersLiveMax"/>); the own stay at 48, 64 in all.</item>
-/// <item>Own-hit order (<c>--old-own-hit-order</c>): kills, the Ork nearest the own player's chest, the Ork under the reticle (<see cref="WarfrontReticleAsk"/>), the rest nearest first.</item>
+/// <item>Own-hit order (<c>--old-own-hit-order</c>): kills, the Ork nearest the own player's chest, the Ork under the reticle (<see cref="StreakWarfrontReticleAsk"/>), the rest nearest first.</item>
 /// <item>Cleave stagger (<c>--old-cleave-stagger</c>; <c>--cleave-stagger 0.15|0.3</c>, default 0.15 s): an own melee hit refused by the own window waits one (two) further windows
-/// for its streak, drawn where its Ork is shown then (<see cref="WarfrontReanchor"/>; <see cref="GoreStreakRules.Stagger{T}"/>).</item>
+/// for its streak, drawn where its Ork is shown then (<see cref="StreakWarfrontReanchor"/>; <see cref="GoreStreakRules.Stagger{T}"/>).</item>
 /// <item>The measurement aid <c>--warfront-streak-limits-x2</c> (off by default, never in a release script or launcher): every streak limit and the others' bucket doubled; a banner.</item>
 /// </list>
 /// Every 10 s while Warfront hit events arrive a <c>warfront cue priority:</c> line (the rules in force first): tokens kept by source, the admission's counts, the stagger's counts.
@@ -52,7 +52,7 @@ public partial class NetworkView
     /// The one call from <c>MusouFx.MusouHitFx</c>, before its token: whether this hit keeps its token because no Ork blood will play for it (an own or allied melee hit or marker 0
     /// under the original Ork blood, Warfront only). It then plays nothing, exactly as after a taken token.
     /// </summary>
-    bool WarfrontBloodTokenKept(in MusouEvent e, MusouGoreSource source)
+    bool StreakWarfrontTokenKept(in MusouEvent e, MusouGoreSource source)
     {
         if (GoreStreakRules.BloodTokenTaken(MatchExtras, OldOwnBloodToken, OldAllyBloodToken, MusouOldGoreBudget, (int)source, OrkBloodOn, e.Value, e.Player)) return false;
         _wfTokensKept[(int)source]++;
@@ -69,7 +69,7 @@ public partial class NetworkView
     /// Marks the frame's fresh own non-killing ask under the reticle: the drawn camera's centre ray against the hits' chest points (<see cref="GoreStreakRules.PickReticle"/>, within
     /// <see cref="GoreStreakRules.WarfrontReticleMetres"/>, in front of the camera; no occlusion test). The melee-orbit camera's screen centre counts the same.
     /// </summary>
-    void WarfrontReticleAsk(int fresh)
+    void StreakWarfrontReticleAsk(int fresh)
     {
         if (_camera is not { } cam || !GodotObject.IsInstanceValid(cam)) return;
         _wfReticlePoints.Clear(); _wfReticleAsks.Clear();
@@ -88,7 +88,7 @@ public partial class NetworkView
     }
 
     /// <summary>A waiting hit's chest moved with its Ork: the shown displacement since the hit (its axis, plane, size and seed stay the hit's).</summary>
-    Vector3 WarfrontReanchor(in WfPending p)
+    Vector3 StreakWarfrontReanchor(in WfPending p)
     {
         if (!p.WasShown) return p.Chest;
         int k = MusouFind(_tfwShown, p.Enemy);
@@ -96,7 +96,7 @@ public partial class NetworkView
     }
 
     /// <summary>The <c>warfront cue priority:</c> lines (Warfront only): the rules once, then every 10 s while the counts move.</summary>
-    void WarfrontCuePriorityLog()
+    void StreakWarfrontCueLog()
     {
         if (!MatchExtras.HasFlag(ContentExtras.Warfront)) return;
         string doubled = StreakLimitsX2 ? ", LIMITS DOUBLED (test aid)" : "";
