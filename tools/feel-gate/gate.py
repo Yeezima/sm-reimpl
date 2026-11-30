@@ -231,11 +231,17 @@ def analyse(path, relaxed_blend, baseline=None):
         cause = ''
         if not t1n_ok:
             last_rows = rows[feet_last_n]
-            handoff = has_new and (last_rows['stop_mode'] != '1' or rows[feet_last_n - 1]['stop_mode'] != '1' or '4' in (last_rows['l_state'], last_rows['r_state']))
+            # The settle's last frame; the hand-off is the pins' blend onto the pose right after it (within 0.15 s), a posture change is a stance switch near a move well after it.
+            settle_end = max((i for i in span if has_new and rows[i]['stop_mode'] == '1'), default=None)
+            t_last = fnum(last_rows, 't')
+            in_handoff = settle_end is not None and fnum(rows[settle_end], 't') - FRAME <= t_last <= fnum(rows[settle_end], 't') + 0.15
+            stance_change = any(rows[j]['stance'] != rows[j - 1]['stance'] for j in range(max(feet_last_n - 6, rel_i + 1), min(feet_last_n + 6, end) + 1))
             step = max(dist(H(rows[feet_last_n], s2 + 'a'), H(rows[feet_last_n - 1], s2 + 'a')) for s2 in 'lr')
             if not t10_ok: cause = 'drag'
             elif has_new and reach > 0 and resid > 0.2: cause = 'reach-clamp nudge'
-            elif handoff and step < 0.005: cause = 'hand-off pop'
+            elif in_handoff and step < 0.005: cause = 'hand-off pop'
+            elif settle_end is not None and t_last > fnum(rows[settle_end], 't') + 0.15 and stance_change: cause = 'posture change after the settle'
+            elif settle_end is not None and t_last > fnum(rows[settle_end], 't') + 0.15 and step < 0.005: cause = 'pose tick after the settle'
             else: cause = 'other'
         stops.append(dict(leg=n, mode=mode, dir=direction, first=first, blend=blend, rest_ms=(t_rest - t_rel) * 1000,
                           t1n=t1n, t1n_ok=t1n_ok, t2n_bad=t2n_bad, t2n_ok=t2n_ok, far_cm=far * 100, far_lit=far_lit, t10_ok=t10_ok, cause=cause,
