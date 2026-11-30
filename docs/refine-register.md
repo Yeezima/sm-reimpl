@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4609 spec table rows: **3443 tagged**, 760 not tagged (read from data with high confidence), 406 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 63 | 56 | 52 | 22 | 0 |
-| HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
+| HUD and hit feedback (critical) | 111 | 105 | 77 | 18 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
 | Effects (critical) | 122 | 110 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -50,25 +50,25 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 65 | 54 | 24 | 12 | 7 |
-| Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
-| General game design | 369 | 367 | 129 | 145 | 0 |
+| Core simulation (provisional values) | 903 | 856 | 670 | 242 | 1 |
+| General game design | 374 | 372 | 133 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3436** | 3119 | 2394 | 1042 | 37 |
+| **All areas** | **3443** | 3126 | 2399 | 1043 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2203 |
-| confidence: medium | 1177 |
-| confidence: low | 1106 |
+| kind: ours | 2210 |
+| confidence: medium | 1180 |
+| confidence: low | 1108 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
 | kind: estimate | 275 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
-| notes: provisional | 84 |
+| notes: provisional | 85 |
 | kind: user's knowledge | 53 |
 | kind: choice | 45 |
 | section: provisional | 37 |
@@ -85,8 +85,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: public (unverified) | 9 |
 | notes: guess | 6 |
 | kind: guess | 5 |
+| notes: approximation | 4 |
 | kind: inferred | 3 |
-| notes: approximation | 3 |
 | notes: unverified | 3 |
 | section: approximation | 3 |
 
@@ -1934,7 +1934,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (110)
+### HUD and hit feedback (gameplay-critical) (111)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2104,6 +2104,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-1D18E8DA` | Progression sender | the server sends Progress (tag 44) per identified human when its bytes change and every 2 s, and Offer (tag 45) on every send while an offer stands; the picker stays hidden on a live server until W5c's `PickerBusy` hook flips `NetworkView.WarfrontPickerLive`… (s) | kind: ours; confidence: medium | review of W8, finding 1 | Progression sender: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the server sends Progress (tag 44) per identified human when its… | ☐ |
 | `R-6BCFDD9D` | Effect line and banner | the effect line shows the total after the pick ("NOW +20 %, THEN +30 %", the cooldown at its 40 % floor, "SQUAD 3 OF 9"); the LEVEL N banner is not drawn while an offer stands (a banner cut short shows its remaining time after the close); text sizes 28… | kind: ours; confidence: low | review of W8 | Effect line and banner: compare with SM1 with side-by-side screenshots in the same spot. Ours: the effect line shows the total after the pick ("NOW +20 %, THEN +30… | ☐ |
 | `R-EF8CD15C` | Bot pick | a `--warfront-bot` client picks slot (pick index mod 4) after 1 s (s) | kind: ours | brief behaviour 7 (proofs only) | Bot pick: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a --warfront-bot client picks slot (pick index mod 4) after 1 s. | ☐ |
+
+*Spec section: Added content: Gore streak (gore-streak, 2026-11-25; owner decision "gore must match the reference sequence"; client only, presentation only, not simulated; no wire, protocol, config-hash or server change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-A35ADC3F` | Warfront: "under the reticle" | the fresh own non-killing ask whose chest point is closest to the drawn camera's centre ray, within **1.0** m, in front of the camera; no occlusion test; ties: nearer along the ray, then the earlier event (m) | kind: ours; confidence: low; notes: approximation; notes: provisional | ours | Warfront: "under the reticle": compare with SM1 by measuring on a flat spot of the same map. Ours: the fresh own non-killing ask whose chest point is closest to the… | ☐ |
 
 *Spec section: Added content: Executions: camera, input, HUD and shield (executions X6, 2026-11-25; added content, Classic PvP Extended and Warfront only; client only, no wire, hash or rules-version change)*
 
@@ -3254,7 +3260,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-E4D234E8` | Prediction's speculative tick | `GameClient.Ahead()` steps the own player one tick ahead with `ExtrasPredictInput` and `ExtrasPin` at `Tick + 1`, as the prediction does | kind: ours | X1 review (lead 39) | Prediction's speculative tick: compare with SM1 by feel or video. Ours: GameClient.Ahead() steps the own player one tick ahead with… | ☐ |
 
-### Core simulation (provisional values) (902)
+### Core simulation (provisional values) (903)
 
 *Spec section: Provisional values in use*
 
@@ -3809,6 +3815,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-86D1E321` | Kills' blood a frame | own **16**, ally **8**, other **4** (8 shared, first come, before); kills over the cap play no blood (kills) | kind: ours; notes: estimate | ours | Kills' blood a frame: compare with SM1 by feel or video. Ours: own 16, ally 8, other 4 (8 shared, first come, before); kills over… | ☐ |
 | `R-D51F7160` | Effect priority | own blood **2**, allied blood **1**, other blood **0**; the crowd's tracers (Ork and Guardsmen) **0** (1 before); a full effect player replaces the oldest effect at or below a new one's priority, so tracers never push out own or allied blood (own blood can… | kind: ours; confidence: medium | ours | Effect priority: compare with SM1 by feel or video. Ours: own blood 2, allied blood 1, other blood 0; the crowd's tracers (Ork… | ☐ |
 | `R-7EABA9D1` | Server event order | deaths, telegraphs, strikes, a human's hit, an AI Marine's hit, tracers, fire support's hits (before: hits after the tracers); in each client's own stream its own kills, then the other deaths, telegraphs and strikes, then its own hits, then the rest… | kind: ours; confidence: medium | ours | Server event order: compare with SM1 by feel or video. Ours: deaths, telegraphs, strikes, a human's hit, an AI Marine's hit… | ☐ |
+| `R-3824B913` | Hit-effect token, own and allied (gore-cues, Warfront only) | taken only when Ork blood will play for the hit (a shot, markers 1 and 2); an own or allied melee hit or marker 0 takes none, since the original Ork blood plays nothing for it (before: every hit within reach took one; measured 2026-11-30: 520 own melee hits… | kind: ours | owner 2026-11-30 ("P1 for your hits", "P1 for allies"); measurement D5 | Hit-effect token, own and allied (gore-cues, Warfront only): compare with SM1 by feel or video. Ours: taken only when Ork blood will play for the hit (a shot, markers 1… | ☐ |
 
 *Spec section: Commander status marker (Musou Mode; client only)*
 
@@ -4673,7 +4680,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (369)
+### General game design (374)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -4948,6 +4955,11 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-669B1FFF` | Per-band scatter | each band (ribbon) turned about its own root by a seeded 0 to 8 deg, in the plane and out of it, so its start stays at the wound and its far end scatters; no two bands and no two hits alike (deg) | kind: ours; confidence: medium | owner 2026-11-28 request + ours | Per-band scatter: compare with SM1 by feel or video. Ours: each band (ribbon) turned about its own root by a seeded 0 to 8 deg… | ☐ |
 | `R-A1D3C8B6` | Most a band end strays | 15 (the tilt plus the scatter) from the band's designed line in the fan (the fan, up to about 20 deg for the upper band, is unchanged); the exit bands always end ahead of the wound (at most about 46 deg off the hit line, never sideways or backwards; a… (deg) | kind: ours; confidence: medium | owner card 2026-11-28 ("moderate, ~15 deg ... never sideways or backwards") + ours | Most a band end strays: compare with SM1 by feel or video. Ours: 15 (the tilt plus the scatter) from the band's designed line in the… | ☐ |
 | `R-CF92BF59` | Per-hit length | each band's reach x (1 + 0.1 x the spray's seeded -1..1 + 0.1 x the band's own -1..1): 0.8 to 1.2, mean 1, so heavier and lethal hits keep their longer reach on average; on top of the bands' designed reach jitter (0.05 to 0.08) (share) | kind: ours; confidence: medium | owner card 2026-11-28 ("about +-20 %") + ours | Per-hit length: compare with SM1 by feel or video. Ours: each band's reach x (1 + 0.1 x the spray's seeded -1..1 + 0.1 x the… | ☐ |
+| `R-330D8E05` | Warfront admission, gore-cues amendment (2026-11-30) | the "Pool and budget" row's Warfront admission is amended by the gore-cues rows below while their switches are off: own first, killing first, fresh before waiting, then the Ork nearest the own player, the Ork under the reticle, the rest nearest first; the own… | kind: ours; confidence: medium | owner 2026-11-30 (decisions/2026-11-29-player-feel-batch.md "Item 6 options brief; owner go") | Warfront admission, gore-cues amendment (2026-11-30): compare with SM1 by feel or video. Ours: the "Pool and budget" row's Warfront admission is amended by the… | ☐ |
+| `R-6148CB18` | Warfront: streak shares | own at most **48** showing, others at most **48** showing, **64** in all (so each side always has at least 16); a killing hit always; nothing evicted, no cap raised (before: others up to 64). `--old-streak-shares` restores (streaks) | kind: ours; confidence: medium | owner 2026-11-30: "Guaranteed shares" | Warfront: streak shares: compare with SM1 by feel or video. Ours: own at most 48 showing, others at most 48 showing, 64 in all (so each… | ☐ |
+| `R-3E6EA2D4` | Warfront: cleave stagger | an own non-killing melee hit refused by the own window waits and gets its streak in the next window (**0.15** s, the default) or the next two (**0.3** s, `--cleave-stagger 0.3`), on the Ork's shown place then; dropped when the Ork got a newer streak, is no… (s, windows) | kind: ours; confidence: low | owner 2026-11-30 ("stagger the gore draw across melee cleaves"; both values built for his clip pick); the default 0.15 s and melee-only scope lead 43 rulings | Warfront: cleave stagger: compare with SM1 by watching the reaction and timing it frame by frame. Ours: an own non-killing melee hit refused by the own window waits and gets… | ☐ |
+| `R-B0D5F5A0` | Warfront: refusal reason per ask | each ask of a frame is admitted or refused by exactly one named test (total, own window, own showing, others showing, bucket) | kind: ours | ours (needed by the stagger and the log) | Warfront: refusal reason per ask: compare with SM1 by feel or video. Ours: each ask of a frame is admitted or refused by exactly one named test… | ☐ |
+| `R-C37F4D40` | Warfront: order of the own hits | killing hits; fresh before waiting; the Ork nearest the own player's chest (3D, the predicted own position + 1.2 m up); the Ork under the reticle; the rest nearest first; equal distances by event order. `--old-own-hit-order` restores (camera distance, no… (m) | kind: ours; confidence: medium | owner 2026-11-29 (the order: kills, the nearest Ork, the Ork under the reticle); the measures ours | Warfront: order of the own hits: compare with SM1 by measuring on a flat spot of the same map. Ours: killing hits; fresh before waiting; the Ork nearest the own player's… | ☐ |
 
 *Spec section: Added content: Executions (executions X1, the contract and the switch; owner-approved brief 2026-11-25; added content, Classic PvP Extended and Warfront only)*
 
@@ -6239,6 +6251,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-FFF4AD42` | Directional hit effects in Classic PvP (classic-hit-effects, brief 2026-11-23-series-36 rev 1; client only, no wire, protocol or server change; the jump pack's air slash counts as weapon melee: owner 2026-11-24, question card "Yes, spray it"; the bull-rush charge connect sprays too, along the charge: owner 2026-11-24… | The original's on-hit effects on a player (as we understand it); the 2026-11-13/14 rows: a spark fan pointed back at the attacker or shooter, red sparks for a health hit | Every confirmed damage (the damage mark) draws one effect, along the real weapon path through the hit (melee) or the incoming shot (gunfire). **Both Classic profiles:** a paired weapon melee hit on armour (armour only, the break without health loss, or health lost with armour left) draws yellow-white sparks along the… | **Owner 2026-11-23** (brief and question card); every number ours; spec "Classic hit effects" | Directional hit effects in Classic PvP…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-AAF3B258` | Gore streak on every health hit (gore-streak, 2026-11-25; added content: gore; Warfront and Classic Extended, off in Faithful; client only, no wire, protocol or server change) | SM1's blood on a hit player: a red health-hit glow and spark fan (and repair 4's ribbons in our Extended since 2026-11-24) | The owner's reference sequence (decision 2026-11-25): every health hit on an enemy (all melee, bolt weapons, the lascannon and other gunfire, charges, explosions, stomps and landings) plays one procedural blood streak on a tilted plane through the wound, drawn as a bundle of up to six overlapping ribbon strips (ribbon… | "Added content: Gore streak" | Gore streak on every health hit (gore-streak, 2026-11-25…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-4DA310CD` | Gore streak per-hit variation (gore-ribbon-variation, 2026-11-28; added content: gore; Warfront, Classic Extended and the execution kill streak; client only, no wire, protocol or server change) | SM1's blood on a hit player: a red health-hit glow and spark fan (no streak) | Ours (owner 2026-11-28: "Gore is good but needs more random variation. The gore should always fly away following the direction of impact, but needs to vary in the exact position that ribbons fly to"; card answers: about 15 deg at most, never sideways or backwards; both the whole spray and each ribbon; about +-20 % in… | "Added content: Gore streak" (per-hit rows) | Gore streak per-hit variation (gore-ribbon-variation…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-8862E5E0` | Warfront blood cues (gore-cues, 2026-11-30; added content: Warfront and gore; client only, no wire, protocol, config-hash or server change) | No Warfront and no blood streak in the original | Ours: an own or allied hit takes a blood-effect token only when Ork blood will play; own melee hits past the window's 7 wait up to one further window (0.15 s; 0.3 s selectable) for their streak; own and others each at most 48 streaks showing, 64 in all; own hits ordered kills, nearest, under the reticle. No cap… | Owner 2026-11-30 ("1 P1 for your hits", "2 Staggering", "3 Guaranteed shares", "4 P1 for allies + measure"); measured in the D5 gore-cues report (brief item 6); "Added content: Gore streak" and "gore by source" rows | Warfront blood cues (gore-cues, 2026-11-30; added content:…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-EDEE58B3` | Sparks back, no large burst on a hit player in Classic PvP (onhit-range-intensity; client only; supersedes the row below) | The original's on-hit effects on a player (as we understand it) | The yellow and red sparks and glows on a hit player are back in Classic PvP (owner 2026-11-13, reversing the removal of 2026-11-11), but not the large health-hit burst, smoke or the weapon's hit container (the owner: only yellow and red sparks and glows in Classic; large explosive effects on ranged hits only in Musou… | **Owner 2026-11-13**; spec "Large burst on a hit player" | Sparks back, no large burst on a hit player in Classic PvP…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-4DDA1E52` | Glow and sparks for every damage on a player (onhit-range-intensity; protocol 71, a one-byte damage mark in every snapshot record; config hash unchanged) | The original's on-hit effects on a player (as we understand it) | Every damage a player takes (any weapon, light combo, F stun, kicks, charge, ground pound, jump landing, air slash, grenade and other blasts, Musou enemy hits) shows the yellow glow and sparks when shield took it and red when only health did, on his model in every other player's view, from a damage counter the server… | **Owner 2026-11-13**; spec "Glow and sparks for every damage on a player" | Glow and sparks for every damage on a player…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-BF8F7EE7` | No on-hit effects on shot players (claude/classic-no-player-hit-fx; Classic PvP only, client only) (SUPERSEDED 2026-11-13 by the two rows above: sparks and glows are back, no large burst) | A ranged hit on a player plays the weapon's hit container and the player blueprint's armour-hit effects at him (impact flashes, sparks, glows, the break effect `sm_armor_break_shoulders`) | In Classic PvP a ranged hit on a player draws none of them, nor our own additions (the spark fans, the health-hit burst that read as the "stalker bolter explosion cloud", the melta's whole-body burn); the victim model's own flash and glow, the sounds, the HUD, the tracer and the map's impacts stay; ours: the model's… | **Owner's request 2026-11-11** ("simply remove instances of weapon on hit visual effects like the stalker bolter explosion cloud on the player target you shot and hit - classic pvp only"); spec "No on-hit effects on shot players in Classic PvP" | No on-hit effects on shot players…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -7327,6 +7340,9 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-E57CA83A` | Capture aid `--gore-streak-capture <case>` | Added content: Gore streak (gore-streak, 2026-11-25; owner decision "gore must match the reference sequence"; client only, presentation only, not simulated; no wire, protocol, config-hash or server change) |
 | `R-8155D475` | `--old-gore-spread` | Added content: Gore streak (gore-streak, 2026-11-25; owner decision "gore must match the reference sequence"; client only, presentation only, not simulated; no wire, protocol, config-hash or server change) |
 | `R-EAE4B3F6` | Capture aid `--gore-streak-capture-repeat <n>` | Added content: Gore streak (gore-streak, 2026-11-25; owner decision "gore must match the reference sequence"; client only, presentation only, not simulated; no wire, protocol, config-hash or server change) |
+| `R-AC47AA47` | `--old-own-blood-token`, `--old-ally-blood-token`, `--old-streak-shares`, `--old-cleave-stagger`, `--cleave-stagger`… | Added content: Gore streak (gore-streak, 2026-11-25; owner decision "gore must match the reference sequence"; client only, presentation only, not simulated; no wire, protocol, config-hash or server change) |
+| `R-F81568CE` | `--warfront-streak-limits-x2` | Added content: Gore streak (gore-streak, 2026-11-25; owner decision "gore must match the reference sequence"; client only, presentation only, not simulated; no wire, protocol, config-hash or server change) |
+| `R-93648906` | `warfront cue priority:` log line | Added content: Gore streak (gore-streak, 2026-11-25; owner decision "gore must match the reference sequence"; client only, presentation only, not simulated; no wire, protocol, config-hash or server change) |
 | `R-69F0E3B7` | Version and hash | Added content: Executions (executions X1, the contract and the switch; owner-approved brief 2026-11-25; added content, Classic PvP Extended and Warfront only) |
 | `R-D8183D91` | Wire (tag 50) | Added content: Executions (executions X1, the contract and the switch; owner-approved brief 2026-11-25; added content, Classic PvP Extended and Warfront only) |
 | `R-D3703D5C` | Wire precision | Added content: Executions: the state machine and Classic (executions X3, 2026-11-25; added content, Classic PvP Extended, with the Warfront hooks X4 fills) |
