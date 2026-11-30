@@ -741,7 +741,8 @@ public sealed partial class GameClient
             _history[tick] = (input, state);
         }
         LastCorrection = state.Position - Predicted.Position;
-        LastCorrectionLimit = _options.SpeedAwareFade   // feel/flight-camera: what a misprediction could cost over the replayed ticks at this speed
+        // feel/flight-camera: what a misprediction could cost over the replayed ticks at this speed; a respawn (the old prediction dead) or a new life snaps at the fixed limit.
+        LastCorrectionLimit = _options.SpeedAwareFade && Predicted.Alive && state.Alive
             ? ViewSmoothing.CorrectionFadeLimit(MathF.Max(Predicted.Velocity.Length(), MathF.Max(state.Velocity.Length(), mine.Velocity.Length())), _history.Count, _config.TickSeconds)
             : ViewSmoothing.TeleportDistance;
         CorrectionSerial++;
