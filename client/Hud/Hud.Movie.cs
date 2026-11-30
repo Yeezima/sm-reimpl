@@ -351,4 +351,10 @@ public sealed partial class HudAddLayer : Control
     }
 
     // Drawn by the HUD itself (Hud.FlushAdditive writes this item's commands in the HUD's draw).
+
+    /// <summary>
+    /// perf-variants-1130 (review finding 1): an engine redraw of this item (a size or theme change) clears the commands the HUD wrote; the HUD then writes its shown pieces again
+    /// (the new path writes them only when they change). Nothing on the old path, which rewrites them every frame.
+    /// </summary>
+    public override void _Draw() => _owner.AddLayerRedrawn();
 }
