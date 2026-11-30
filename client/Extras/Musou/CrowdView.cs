@@ -447,6 +447,7 @@ public abstract partial class CrowdView : Node3D
                 _builtSince++;
             }
             s.Key = it.Key; s.Clip = -1; s.Fresh = true;
+            s.PosedClip = -1; s.BonesKnown = false;   // review L3: a reassigned member is posed in full once (no reliance on the skin a hidden node kept)
             _skinnedByKey[it.Key] = s;
         }
         s.Used = true;
