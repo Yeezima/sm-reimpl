@@ -2319,6 +2319,17 @@ Not fixed here (other files, described in the report of M40-T9): the first frame
 the first HUD / crosshair frame, the match UI, the own character (14 to 20 ms) and the first projectile (about 20 ms); the first jump-pack landing or pound of a
 remote player costs 25 to 35 ms (M41's presentation).
 
+### Effect player sprite upload (effect-player performance fix E2, 2026-11-30; client only, not simulated, no protocol change)
+
+Nothing drawn depends on these values: the multimeshes draw only the frame's quads (`VisibleInstanceCount`), and the first n x 20 floats are the old full upload's
+(`--fx-verify N` reads them back and compares). They set only how much of each sprite buffer goes up per frame. Code: `client/FxBatch.cs`. `--old-fx-buffer` keeps both
+multimeshes at 3,072 instances (the upload before E2).
+
+| Parameter (effect sprite upload) | Value | Units | Timing basis | Where | Source | Kind | Confidence |
+|---|---|---|---|---|---|---|---|
+| Sprite buffer tiers | each of the two sprite multimeshes (additive, alpha-blended) holds the smallest of 256, 512, 1024, 2048, 3072 instances that fits the frame's quads, with one preallocated array per tier; it grows in the frame that needs it | instances | per frame | `FxBatch.Tiers` | ours (a performance choice; 3,072 is `FxBatch.Capacity`) | ours | — |
+| Sprite buffer shrink delay | a multimesh shrinks to the tier its quads needed after it has stayed under half its tier this long (a frame with no quads counts as under half) | s | wall clock (`Stopwatch`) | `FxBatch.ShrinkSeconds` (3.0) | ours (a performance choice) | ours | — |
+
 ### Responsive controls (feel/controls; client only, not simulated, no protocol change)
 
 From the owner (2026-10-29): "responsiveness of controls, smoothness of visuals"; earlier: "everything about character motion and movement still feels
