@@ -85,6 +85,7 @@ public sealed partial class Hud
     /// <summary>The frame's recording (a deferred call, where the old redraw ran): the draw code in record mode, then each changed segment redrawn and the add layer rewritten if it changed.</summary>
     void RecordFrame()
     {
+        if (!IsInstanceValid(this)) return;   // review NIT 8: freed (Free(), not QueueFree) after the call was queued
         _recordQueued = false;
         if (_segs is null || _segNodes is null || !IsInsideTree() || !IsVisibleInTree()) return;   // as the old redraw: nothing is drawn (nor run) while the HUD is hidden
         _segs.BeginFrame();
