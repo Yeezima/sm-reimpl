@@ -164,6 +164,36 @@ public partial class NetworkView
         PrewarmWeaponsStep();
     }
 
+    // ---- the ground pound's chunks (perf-variants-1130, variant 2) ----
+
+    /// <summary><c>--old-pound-prewarm</c>: no warm-up of the ground pound's chunks (the first pound near the camera builds them and the engine compiles their pipelines then).</summary>
+    static readonly bool OldPoundPrewarm = CmdFlag("old-pound-prewarm");
+
+    /// <summary>Whether the map load warms the chunks up: not with <c>--old-pound-prewarm</c>, nor where no chunk is ever thrown (<c>--no-shards</c>, no effects or placeholder effects).</summary>
+    bool ShardPrewarm => !OldPoundPrewarm && !NoShards && !NoFx && !PlaceholderFx;
+
+    /// <summary>
+    /// One warm-up step of the map load (<see cref="WarmupStep"/>): the chunks' shapes, look, materials and one throw-away chunk (<see cref="GroundShards.PrewarmNodes"/>), put a few metres
+    /// in front of the camera while the loading screen is up (<see cref="ShardWarm"/>: gone in the frame the loading screen goes), so the engine compiles the chunks' pipelines behind
+    /// the loading screen (asynchronous load: in the shader sweep's frames) instead of in the frame of the first pound near the camera (the lighting-1130 trace's 130 ms hitch at 32 s).
+    /// The look and timing of the effect are unchanged: the pound still makes its own chunks, materials and node as before.
+    /// </summary>
+    void PrewarmShards()
+    {
+        if (_camera is null || !IsInstanceValid(_camera)) { GD.Print("shard prewarm: no camera yet; the first pound builds the chunks"); return; }
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var holder = new ShardWarm(() => LoadingShown, w => GD.Print($"shard prewarm: drawn behind the loading screen in {w.Drawn} frame(s), removed at {_connectedFor:F1} s"));
+            var nodes = GroundShards.PrewarmNodes();
+            nodes.Position = new Vector3(0f, 0f, -3f);   // in the camera's frame: three metres ahead, in its view
+            holder.AddChild(nodes);
+            _camera.AddChild(holder);
+            GD.Print($"shard prewarm: chunk shapes, look, materials and one chunk built in {watch.Elapsed.TotalMilliseconds:F1} ms (map load warm-up; --old-pound-prewarm skips it)");
+        }
+        catch (Exception ex) when (ex is not (StackOverflowException or AccessViolationException or OutOfMemoryException)) { GD.PrintErr($"shard prewarm failed: {ex.GetType().Name}: {ex.Message}"); }
+    }
+
     // ---- the crosshair ray ----
 
     /// <summary>

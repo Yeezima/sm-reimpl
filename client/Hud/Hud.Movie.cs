@@ -90,9 +90,17 @@ public sealed partial class Hud
     void FlushAdditive()
     {
         if (_addLayer is null) return;
+        if (RecordAdditive()) return;   // perf-variants-1130: recorded, and written only when they changed (HudRedraw.cs)
+        WriteAdditive(_adds);
+    }
+
+    /// <summary>Replaces the add layer's commands with <paramref name="adds"/>.</summary>
+    void WriteAdditive(List<(Texture2D Texture, Transform2D Transform, Color Modulate)> adds)
+    {
+        if (_addLayer is null) return;
         var rid = _addLayer.GetCanvasItem();
         RenderingServer.CanvasItemClear(rid);
-        foreach (var (tex, xf, mod) in _adds)
+        foreach (var (tex, xf, mod) in adds)
         {
             RenderingServer.CanvasItemAddSetTransform(rid, xf);
             RenderingServer.CanvasItemAddTextureRect(rid, new Rect2(Vector2.Zero, tex.GetSize()), tex.GetRid(), false, mod);
