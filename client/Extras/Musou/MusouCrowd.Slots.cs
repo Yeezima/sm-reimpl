@@ -47,12 +47,39 @@ public partial class MusouCrowd
     /// <summary>The frame's start: the mode for this frame, the frame stamp, and the old sets emptied when they are kept.</summary>
     void BeginSlots()
     {
-        _frameOld = OldCrowdFrame;
+        bool old = OldCrowdFrame;
+        if (_frameNo > 0 && old != _frameOld) CarryState(old);   // a runtime flip: the members' clocks and gaits go on in the other bookkeeping
+        _frameOld = old;
         _slotVerify = FrameVerify && !_frameOld;
         _frameNo++;
         if (!_frameOld) _slots ??= new Slot[SlotCount];
         if (_frameOld || _slotVerify) { _seen.Old.Clear(); _flinchableOld.Clear(); }
         if (_slotVerify) _vFrames++;
+    }
+
+    /// <summary>
+    /// Review L1: <c>--old-crowd-frame</c> flipped at runtime (an A/B). Called before the frame's stamp moves on, so <c>_frameNo</c> is still the last frame's. To the old dictionaries: they are
+    /// emptied and get the clock and gait of every id seen last frame, as the old end-of-frame removal would have left them. To the slots: every id seen last frame (the old set, still last frame's)
+    /// gets last frame's stamp, its clock and its gait, so its next sighting goes on instead of starting again; the other slots are stale and start again, as before.
+    /// </summary>
+    void CarryState(bool toOld)
+    {
+        if (toOld)
+        {
+            _clocks.Clear(); _gait.Clear();
+            if (_slots is not { } slots) return;
+            for (int id = 0; id < SlotCount; id++)
+                if (slots[id].Seen == _frameNo) { _clocks[id] = slots[id].Clock; _gait[id] = slots[id].Gait; }
+            return;
+        }
+        _slots ??= new Slot[SlotCount];
+        foreach (int id in _seen.Old)
+        {
+            ref var s = ref _slots[(ushort)id];
+            s.Seen = _frameNo;
+            s.Clock = _clocks.GetValueOrDefault(id);
+            s.Gait = _gait.GetValueOrDefault(id);
+        }
     }
 
     void MarkSeen(int id)
