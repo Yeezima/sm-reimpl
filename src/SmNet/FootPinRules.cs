@@ -92,6 +92,15 @@ public static class FootPinRules
     /// <summary>Whether a boot that landed early <paramref name="offset"/> metres from its idle spot gets its one correction step (more than <see cref="StopStepMin"/>).</summary>
     public static bool EarlyLandCorrects(float offset) => float.IsFinite(offset) && offset > StopStepMin;
 
+    /// <summary>
+    /// QA fix (fourth rulings): a running settle lets go when the own marine's drawn body is this far from its predicted place (m): a prediction correction is carrying the drawn root (QA saw
+    /// 1.1 m after a 134 ms hitch), and pins held in world space would drag the legs behind it (an ankle 105 cm from the root, a 142.9 cm end residual). The root's ordinary overshoot is under 0.04 m.
+    /// </summary>
+    public const float StopCorrectionRelease = 0.25f;
+
+    /// <summary>Whether a drawn body <paramref name="offset"/> metres from its predicted place releases a running settle (<see cref="StopCorrectionRelease"/>); true for non-finite input.</summary>
+    public static bool CorrectionReleases(float offset) => !(offset <= StopCorrectionRelease);
+
     /// <summary>The settle arms above this ground speed (m/s; the client's run threshold).</summary>
     public const float StopArmSpeed = 0.5f;
     /// <summary>The deceleration floor of the expected time to rest (m/s squared) and that time's cap (s).</summary>

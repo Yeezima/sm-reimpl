@@ -37,6 +37,8 @@ public partial class NetworkView
 
     readonly Dictionary<int, StopSettleState> _stopSettles = new();
     int _stopPoseDebug;
+    /// <summary>Test aid counter: settles let go because a prediction correction carried the own drawn body (QA fix, fourth rulings).</summary>
+    public static int StopCorrectionReleases;
 
     StopSettleState StopSettleOf(int id)
     {
@@ -63,6 +65,14 @@ public partial class NetworkView
         bool excluded = TurnInAction(s, throwTime) || !s.Alive || !s.Grounded || t.Sprint || SimSprintStopping(s) || s.Rush != RushPhase.None || s.Brace != BracePhase.None
             || SprintStartActive(id) || SprintTurnActive(id) || (_edges.TryGetValue(id, out var edge) && edge.Stop.Active);
         bool running = character.StopSettling;
+        // QA fix (fourth rulings): a prediction correction carrying the own drawn body (QA: 1.1 m after a hitch) releases the pins instead of dragging the legs behind it.
+        if (running && own && FootPinRules.CorrectionReleases(RootOffsetOf(s, own).Length()))
+        {
+            character.ReleaseSettle(PinReleaseSeconds);
+            StopCorrectionReleases++;
+            st.Armed = false;
+            return;
+        }
         var verdict = FootPinRules.StopSettle(st, _connectedFor, raw, own, own && _ownStickHeld, excluded, running, character.Settling && !running);
         switch (verdict)
         {
