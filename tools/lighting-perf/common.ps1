@@ -13,6 +13,7 @@
 $script:SmRoot = Join-Path $env:LOCALAPPDATA 'sm-reimpl'
 $script:QuietLock = Join-Path $script:SmRoot 'quiet-window.lock'
 $script:SlotLock = Join-Path $script:SmRoot 'windowed-slot.lock'
+$script:QuietStamp = Join-Path $script:SmRoot 'tmp\lighting-1130\quiet-last-release.txt'
 # The lead's slot-queue.txt comes from the environment (SM_SLOT_QUEUE) and is read there every time. It is deliberately NOT kept in a script
 # variable: a caller's -SlotQueue parameter is the same variable as $script:SlotQueue, and dot-sourcing this file emptied it (2026-11-30, 20:05 to
 # 21:37 UTC: no queue line was written by the batch driver and a queued capture was not seen by a diagnosis batch).
@@ -99,11 +100,26 @@ function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinute
     # Courtesy pre-wait WITHOUT the lock (first hold of 2026-11-30: six minutes of the lock went on waiting for another worker's bot that was already
     # running and always going to finish; everyone else was blocked for nothing). While a foreign Godot, build, test host or ffmpeg runs, wait for it
     # here, unlocked, for at most -PreWaitMinutes; then take the lock either way, so no NEW heavy work starts (the rule's purpose) and the idle check follows.
-    $deadline = (Get-Date).AddMinutes($PreWaitMinutes); $said = $false
-    while ((Get-Date) -lt $deadline) {
+    # heavy-runs.md (lead 43, 2026-11-30, 06:45 UTC), rules 2 and 6. (2) At least SM_QUIET_GAP_MIN (15) minutes between the end of one hold of this
+    # worker (a hold without a run counts) and the start of the next. (6) The timing holds come LAST: while another worker's heavy process runs, a
+    # full test run holds full-test.lock, or another worker's line stands in the slot queue, this waits unlocked; it no longer takes the lock "either
+    # way" when -PreWaitMinutes are over. After SM_QUIET_MAX_WAIT_MIN (240) minutes of that it stops with an error (nothing locked): the machine stays busy.
+    $gapMin = 15; if ($env:SM_QUIET_GAP_MIN -match '^\d+$') { $gapMin = [int]$env:SM_QUIET_GAP_MIN }
+    $maxWait = 240; if ($env:SM_QUIET_MAX_WAIT_MIN -match '^\d+$') { $maxWait = [int]$env:SM_QUIET_MAX_WAIT_MIN }
+    $deadline = (Get-Date).AddMinutes($maxWait); $said = $null; $gapSaid = $false
+    while ($true) {
+        $why = @()
+        $last = Get-LastQuietRelease
+        if ($last) { $left = $gapMin * 60 - ((Get-Date).ToUniversalTime() - $last).TotalSeconds; if ($left -gt 0) { $why += "the $gapMin min gap after this worker's last hold (released $($last.ToString('HH:mm:ss'))Z; $([int]$left) s more)" } }
         $heavy = @(Get-Process Godot*, sm-reimpl*, testhost*, MSBuild*, ffmpeg* -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notlike '*console*' })   # the C# compiler server lingers idle for minutes after a build: it is not waited for (an active build shows as MSBuild and in the CPU check)
-        if ($heavy.Count -eq 0) { break }
-        if (-not $said) { Write-Run "before the quiet window: $($heavy.Count) foreign heavy process(es) running ($(($heavy | ForEach-Object { "$($_.ProcessName):$($_.Id)" }) -join ',')); waiting unlocked for up to $PreWaitMinutes min"; $said = $true }
+        if ($heavy.Count -gt 0) { $why += "$($heavy.Count) foreign heavy process(es) ($(($heavy | ForEach-Object { "$($_.ProcessName):$($_.Id)" }) -join ','))" }
+        if (Test-LockLive (Join-Path $script:SmRoot 'full-test.lock')) { $why += "a full test run (full-test.lock: $((Get-Content -LiteralPath (Join-Path $script:SmRoot 'full-test.lock') -ErrorAction SilentlyContinue | Select-Object -First 1)))" }
+        if (Test-LockLive $script:SlotLock) { $why += 'the windowed slot is held' }
+        $others = @(Get-ForeignQueueLines)
+        if ($others.Count -gt 0) { $why += "queued: $($others -join ' / ')" }
+        if ($why.Count -eq 0) { break }
+        if ((Get-Date) -gt $deadline) { throw "the machine stayed busy for $maxWait minutes before the quiet window ($($why -join '; ')); nothing was locked or started" }
+        if (-not $said -or ((Get-Date) - $said).TotalMinutes -ge 10) { Write-Run "before the quiet window (timing holds go last): waiting unlocked for $($why -join '; ')"; $said = Get-Date }
         Start-Sleep -Seconds 10
     }
     Wait-ForeignQuiet 'taking the quiet window'
@@ -120,7 +136,26 @@ function Enter-QuietWindow([string]$Who, [int]$Minutes = 45, [int]$PreWaitMinute
     Write-Run "quiet window taken by $PID ($Who) until $($now.AddMinutes($Minutes).ToString('HH:mm'))Z"
 }
 function Exit-QuietWindow {
-    if ((Test-Path -LiteralPath $script:QuietLock) -and (((Get-Content -LiteralPath $script:QuietLock | Select-Object -First 1) -split '\s+')[0] -eq "$PID")) { Remove-Item -LiteralPath $script:QuietLock -Force; Write-Run 'quiet window released' }
+    if ((Test-Path -LiteralPath $script:QuietLock) -and (((Get-Content -LiteralPath $script:QuietLock | Select-Object -First 1) -split '\s+')[0] -eq "$PID")) {
+        Remove-Item -LiteralPath $script:QuietLock -Force; Write-Run 'quiet window released'
+        # The time of this worker's last release, for the gap rule (heavy-runs.md rule 2); every release counts, a hold without a run too.
+        try { Set-Content -LiteralPath $script:QuietStamp -Value ((Get-Date).ToUniversalTime().ToString('s') + 'Z') } catch { }
+    }
+}
+function Get-LastQuietRelease {
+    if (-not (Test-Path -LiteralPath $script:QuietStamp)) { return $null }
+    try { return [datetime]::Parse((Get-Content -LiteralPath $script:QuietStamp -Raw).Trim(), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal) } catch { return $null }
+}
+# Other workers' lines in the slot queue (any priority; not this batch's "5 lighting"). A line that has stood for over 45 minutes is not counted (logged once).
+function Get-ForeignQueueLines {
+    $file = $env:SM_SLOT_QUEUE
+    if (-not $file -or -not (Test-Path -LiteralPath $file)) { return @() }
+    @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_.Trim() -and $_ -notmatch '^5 lighting ' } | Where-Object {
+        $old = $false
+        if ($_ -match '(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)') { try { $old = ((Get-Date).ToUniversalTime() - [datetime]::ParseExact($Matches[1], 's', [Globalization.CultureInfo]::InvariantCulture)).TotalMinutes -gt 45 } catch { } }
+        if ($old -and $script:PassedOld -ne $_) { $script:PassedOld = $_; Write-Run "slot queue: not counting a line that has stood over 45 min: $_" }
+        -not $old
+    })
 }
 
 function Get-Foreign([int[]]$Own) {
