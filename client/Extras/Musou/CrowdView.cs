@@ -67,6 +67,13 @@ public abstract partial class CrowdView : Node3D
         public bool FlinchResolved, Flinched;
         /// <summary>Taken for its key this frame (its skeleton still holds another member's pose, or none): nothing to blend from.</summary>
         public bool Fresh;
+        /// <summary>
+        /// C1 (warfront perf, 2026-11-30): the clip-only pose the skeleton holds, the clip's index, the clip and the sampled time (<c>PosedClip</c> -1: unknown, or something else wrote the bones since,
+        /// a flinch or an override's pose). A due member whose sample equals it is not posed again; the engine keeps the bone poses it has.
+        /// </summary>
+        public int PosedClip = -1;
+        public HavokBoundAnimation? PosedAnim;
+        public float PosedTime;
     }
     readonly List<Skinned> _skinned = new();
     readonly Dictionary<int, Skinned> _skinnedByKey = new();
@@ -147,6 +154,34 @@ public abstract partial class CrowdView : Node3D
     {
         if (s.Look.Clips[it.Clip] is { } clip) Pose(s, clip, s.Look.SampleTime(it.Clip, ClipTime(clip, it.Clip, it.Time)));
     }
+
+    /// <summary>
+    /// C1: whether <see cref="PoseSkinned"/> for this item is the base's clip-only pose (the item's clip at its sampled time and nothing else), so an unchanged sample can skip it.
+    /// A crowd that overrides <see cref="PoseSkinned"/> says false for the items its own pose draws (<see cref="GuardCrowd"/>: its living men).
+    /// </summary>
+    protected virtual bool ClipOnlyPose(in Item it) => true;
+
+    /// <summary>
+    /// Switch (warfront perf C1, 2026-11-30): <c>--old-crowd-pose</c> poses every due skinned member as before, also when its sampled pose is the one it holds. By default a due member
+    /// whose clip-only pose (<see cref="ClipOnlyPose"/>) has the same clip and the same sampled time (bit for bit) as its last, with no flinch now or since, is not posed again.
+    /// </summary>
+    public static bool OldCrowdPose { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-crowd-pose") >= 0;
+    /// <summary>Test aid (C1/C2 proof): <c>--crowd-pose-verify N</c>, every N-th drawn frame each due clip-only skinned member is posed the old way too and its bone poses compared bit for bit.</summary>
+    static readonly int PoseVerifyEvery = Math.Max(0, CmdInt("--crowd-pose-verify") ?? 0);
+    /// <summary>Due skinned members not posed again since the start (their sample was unchanged; the profile's).</summary>
+    public long PosesSkipped { get; private set; }
+    long _drawFrames, _verifyChecked, _verifySkipped, _verifyBones, _verifyMismatch, _verifyMembersBad;
+    ulong _verifyPrinted;
+    Transform3D[] _verifyBefore = Array.Empty<Transform3D>();
+
+    static int? CmdInt(string flag)
+    {
+        var a = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(a, flag);
+        return i >= 0 && i + 1 < a.Length && int.TryParse(a[i + 1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
 
     /// <summary>
     /// A body plays <paramref name="clip"/> where the member was last seen, then sinks. <paramref name="from"/> (a member's key, or 0): the skinned skeleton drawing that key passes
@@ -276,6 +311,7 @@ public abstract partial class CrowdView : Node3D
     {
         ulong started = ThreadClock.Mark();
         _odd = !_odd;
+        _drawFrames++;
         Items.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
 
         bool anyVat = false;
@@ -319,6 +355,7 @@ public abstract partial class CrowdView : Node3D
         }
         FarBatches = batches;
         ShownSkinned = skinned; ShownVat = vat; LeftOut = left;
+        PrintVerify();
         _drawWorst = Math.Max(_drawWorst, ThreadClock.Ms(started));
     }
 
@@ -367,11 +404,54 @@ public abstract partial class CrowdView : Node3D
         bool due = it.Clip != s.Clip || it.Distance <= Limits.HalfRateMetres || ((it.Key & 1) == 0) == _odd || bones || s.Flinched;   // a flinching Ork is posed every frame, and once more when it ends
         if (!due) return true;
         s.Clip = it.Clip;
-        PoseSkinned(s, it);
-        if (bones) PoseFlinch(s, it, new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * it.Kick);
+        if (OldCrowdPose) { PoseSkinned(s, it); s.PosedClip = -1; }
+        else if (!bones && ClipOnlyPose(it) && s.Look.Clips[it.Clip] is { } clip)
+        {
+            // C1: the base pose (PoseSkinned's) unless the skeleton already holds it: same clip, same sampled time, nothing else written since (a flinch sets PosedClip -1, so it is posed once more when it ends).
+            float t = s.Look.SampleTime(it.Clip, ClipTime(clip, it.Clip, it.Time));
+            bool same = s.PosedClip == it.Clip && ReferenceEquals(s.PosedAnim, clip) && SameBits(s.PosedTime, t);
+            if (same) PosesSkipped++;
+            else Pose(s, clip, t);
+            s.PosedClip = it.Clip; s.PosedAnim = clip; s.PosedTime = t;
+            if (PoseVerifyEvery > 0 && _drawFrames % PoseVerifyEvery == 0) VerifyPose(s, clip, t, same);
+        }
+        else { PoseSkinned(s, it); s.PosedClip = -1; }
+        if (bones) { PoseFlinch(s, it, new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * it.Kick); s.PosedClip = -1; }
         s.Flinched = bones;
         s.Fresh = false;
         return true;
+    }
+
+    /// <summary>
+    /// <c>--crowd-pose-verify</c>: the member's bone poses as the new path left them, then the old path's full pose (every bone's three setters from the sample), and the two compared bit for bit
+    /// (<see cref="Skeleton3D.GetBonePose"/>, all twelve floats a bone). Mismatches must be 0. The old pose stays written, which is the same pose when they match.
+    /// </summary>
+    void VerifyPose(Skinned s, HavokBoundAnimation clip, float t, bool skipped)
+    {
+        int n = s.Rest.Length;
+        if (_verifyBefore.Length < n) _verifyBefore = new Transform3D[n];
+        for (int b = 0; b < n; b++) _verifyBefore[b] = s.Skeleton.GetBonePose(b);
+        PoseAll(s, clip, t);
+        int bad = 0;
+        for (int b = 0; b < n; b++) if (!SameTransform(_verifyBefore[b], s.Skeleton.GetBonePose(b))) bad++;
+        _verifyChecked++; if (skipped) _verifySkipped++;
+        _verifyBones += n; _verifyMismatch += bad; if (bad > 0) _verifyMembersBad++;
+    }
+
+    static bool SameTransform(in Transform3D a, in Transform3D b) =>
+        SameBits(a.Basis.X.X, b.Basis.X.X) && SameBits(a.Basis.X.Y, b.Basis.X.Y) && SameBits(a.Basis.X.Z, b.Basis.X.Z) &&
+        SameBits(a.Basis.Y.X, b.Basis.Y.X) && SameBits(a.Basis.Y.Y, b.Basis.Y.Y) && SameBits(a.Basis.Y.Z, b.Basis.Y.Z) &&
+        SameBits(a.Basis.Z.X, b.Basis.Z.X) && SameBits(a.Basis.Z.Y, b.Basis.Z.Y) && SameBits(a.Basis.Z.Z, b.Basis.Z.Z) &&
+        SameBits(a.Origin.X, b.Origin.X) && SameBits(a.Origin.Y, b.Origin.Y) && SameBits(a.Origin.Z, b.Origin.Z);
+
+    /// <summary>The verify modes' report line, at most every 5 s of wall time (and nothing without a verify mode).</summary>
+    void PrintVerify()
+    {
+        if (PoseVerifyEvery <= 0) return;
+        ulong now = Time.GetTicksMsec();
+        if (now - _verifyPrinted < 5000) return;
+        _verifyPrinted = now;
+        GD.Print($"crowd pose verify: {Name} frames {_drawFrames}, members checked {_verifyChecked} (not posed again {_verifySkipped}), bones {_verifyBones}, mismatched bones {_verifyMismatch} in {_verifyMembersBad} members; skipped since the start {PosesSkipped}");
     }
 
     /// <summary>The hit reaction laid over a skinned member's pose (<paramref name="kick"/> in the member's own frame): by default the procedural flinch (<see cref="MusouOrkFlinchPose.Apply"/>); the Musou crowd lays the rig's own reaction clips (owner 2026-11-17).</summary>
@@ -414,7 +494,10 @@ public abstract partial class CrowdView : Node3D
         return new Skinned { Root = root, Skeleton = sk, Look = look, Rest = rest };
     }
 
-    protected void Pose(Skinned s, HavokBoundAnimation clip, float time)
+    /// <summary>The clip's pose at <paramref name="time"/> on the member's skeleton, every bone's position, rotation and scale written.</summary>
+    protected void Pose(Skinned s, HavokBoundAnimation clip, float time) => PoseAll(s, clip, time);
+
+    void PoseAll(Skinned s, HavokBoundAnimation clip, float time)
     {
         if (_sample.Length < clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];   // grow-only
         clip.Animation.SampleInto(time, _sample);

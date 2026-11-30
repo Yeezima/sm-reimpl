@@ -180,6 +180,9 @@ public partial class GuardCrowd : CrowdView
 
     // ---------------------------------------------------------------- the skinned pose
 
+    /// <summary>C1 (warfront perf): a living man's pose is his own blend, recoil and fade (<see cref="PoseSkinned"/>), so it is posed every time it is due; a body's is the base clip-only pose (the same test as <see cref="PoseSkinned"/>).</summary>
+    protected override bool ClipOnlyPose(in Item it) => it.Key <= 0 || !_men.ContainsKey((ushort)it.Key);
+
     protected override void PoseSkinned(Skinned s, in Item it)
     {
         if (it.Key <= 0 || !_men.TryGetValue((ushort)it.Key, out var man)) { base.PoseSkinned(s, it); return; }   // a body
