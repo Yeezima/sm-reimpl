@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 861 rows of the changes document.
+Scanned 4588 spec table rows: **3426 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 861 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -41,7 +41,7 @@ Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data wi
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 63 | 56 | 52 | 22 | 0 |
 | HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
-| Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
+| Sound mix (critical) | 302 | 284 | 213 | 67 | 0 |
 | Effects (critical) | 122 | 110 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 52 | 43 | 30 | 24 | 0 |
@@ -53,13 +53,13 @@ Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 359 | 357 | 125 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3424** | 3107 | 2389 | 1042 | 37 |
+| **All areas** | **3426** | 3109 | 2389 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2191 |
+| kind: ours | 2193 |
 | confidence: medium | 1172 |
 | confidence: low | 1106 |
 | notes: ours | 496 |
@@ -2129,7 +2129,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-E18568FD` | Duel HUD (C5c) | for everyone while the relay runs: the dark steel strip across the top of the 1920 x 1080 space (y 70, or 190 under the Battle HUD's line; 152 tall), `CHAMPION: NAME` (heading level, gold), `NEXT: NAME` or `LAST CHALLENGER` with `CHALLENGERS WAITING: n` (none… (px) | kind: ours; notes: provisional | plan (C5c); layout and wording ours; owner 2026-11-15 (one style per level) | Duel HUD (C5c): compare with SM1 with side-by-side screenshots in the same spot. Ours: for everyone while the relay runs: the dark steel strip across the… | ☐ |
 
-### Sound mix (gameplay-critical) (300)
+### Sound mix (gameplay-critical) (302)
 
 *Spec section: Sound playback (M26b; client only, not simulated)*
 
@@ -2253,6 +2253,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-ADBBE7F9` | Evade roll of others | at a ground roll's start (not a jump-pack dash, which keeps `fx_jump_evade`): `play_evade_start` posted on the roller (two foley layers and the footstep-set armour thud, the install's own); heard as movement. Before: none (the roll clips carry only foot… (event) | kind: ours; confidence: medium | owner ("Yes, from the install's sounds") | Evade roll of others: compare with SM1 by listening A/B at the same distance and state. Ours: at a ground roll's start (not a jump-pack dash, which keeps… | ☐ |
 | `R-CBDCA9F5` | Protection | other players' movement and far-movement posts are not stolen at the voice cap, not killed by another source's instance limit and not dropped by the pool while at most 20 of them hold positioned voices of the 48; the same emitter's next step still cuts the… (voices) | kind: ours; confidence: low | owner ("Yes, never cut off"); the bound ours | Protection: compare with SM1 by listening A/B at the same distance and state. Ours: other players' movement and far-movement posts are not stolen at the… | ☐ |
 | `R-5B5DFD54` | Direction | clear (default): another player's voices pan with `AudioStreamPlayer3D.PanningStrength` 1.8 (Godot's own 1) and a source straight behind is 12 low-pass units duller (cosine blend); `--sound-natural-position`: Godot's own panning, no behind cue (ranges, levels… (factor, units) | kind: ours; confidence: low | owner ("clear direction ... launch option only") | Direction: compare with SM1 by listening A/B at the same distance and state. Ours: clear (default): another player's voices pan with… | ☐ |
+
+*Spec section: Effect player sprite upload (perf-fx-sound E2; client only, not simulated, no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-726C197A` | Sprite buffer tiers | each of the two sprite multimeshes (additive, alpha-blended) holds the smallest of 256, 512, 1024, 2048, 3072 instances that fits the frame's quads, with one preallocated array per tier; it grows in the frame that needs it (instances) | kind: ours | ours (a performance choice; 3,072 is `FxBatch.Capacity`) | Sprite buffer tiers: compare with SM1 by listening A/B at the same distance and state. Ours: each of the two sprite multimeshes (additive, alpha-blended) holds… | ☐ |
+| `R-946B5556` | Sprite buffer shrink delay | a multimesh shrinks to the tier its quads needed after it has stayed under half its tier this long (a frame with no quads counts as under half) (s) | kind: ours | ours (a performance choice) | Sprite buffer shrink delay: compare with SM1 by listening A/B at the same distance and state. Ours: a multimesh shrinks to the tier its quads needed after it has stayed… | ☐ |
 
 *Spec section: Match sounds and menu sounds (fidelity gap 9; client only, not simulated, no protocol change)*
 
