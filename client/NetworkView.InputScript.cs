@@ -69,6 +69,28 @@ public partial class NetworkView
         string o = op.ToLowerInvariant();
         if (o.StartsWith("mark=")) return;
         if (o == "quit") { GetTree().Quit(); return; }
+        if (o.StartsWith("tp="))
+        {
+            // QA aid (hit-signatures, qa branch only): the dev-tools teleport to another player (needs a --dev-tools loopback server). tp=<id>, or tp=other: the first other player alive.
+            int id = o[3..] == "other" ? _lastOthers.FirstOrDefault(p => p.Alive).PlayerId : int.TryParse(o[3..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
+            bool sent = id > 0 && _client.SendDevCommand(DevCommandKind.Teleport, (byte)DevTeleportKind.Player, true, id);
+            GD.Print($"INSCRIPT tp to P{id}: {(sent ? "sent" : "not sent (no player, or not connected)")}");
+            return;
+        }
+        if (o == "face=other")
+        {
+            // QA aid: one mouse motion that turns the own yaw toward the first other player alive.
+            var me = _client.Predicted;
+            if (_lastOthers.FirstOrDefault(p => p.Alive) is { PlayerId: > 0 } target)
+            {
+                float want = MathF.Atan2(-(target.Position.X - me.Position.X), target.Position.Y - me.Position.Y);
+                float delta = MathF.IEEERemainder(want - me.Yaw, MathF.Tau);
+                float px = -delta / (MouseYawPerPixel * MathF.Max(MouseLook, 1e-3f));
+                Input.ParseInputEvent(new InputEventMouseMotion { Relative = new Vector2(px, 0f) });
+                GD.Print($"INSCRIPT face P{target.PlayerId}: yaw {me.Yaw:F3} -> {want:F3} ({px:F0} px), distance {System.Numerics.Vector3.Distance(me.Position, target.Position):F2} m");
+            }
+            return;
+        }
         if (o.StartsWith("turn=")) { if (float.TryParse(o[5..], NumberStyles.Float, CultureInfo.InvariantCulture, out var px)) Input.ParseInputEvent(new InputEventMouseMotion { Relative = new Vector2(px, 0f) }); return; }
         if (o.StartsWith("pan=")) { if (float.TryParse(o[4..], NumberStyles.Float, CultureInfo.InvariantCulture, out var dps)) _insPanRate = dps * MathF.PI / 180f; return; }
         if (o.StartsWith("tap") && (o[3..] is "lmb" or "rmb" or "lmb0" or "rmb0"))
