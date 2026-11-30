@@ -241,6 +241,7 @@ public partial class NetworkView
     /// <summary>A shot drawn on a player (FxImpact): remembered for the confirmation of its damage. Own shots wait for the server's mark; another player's arrives with it.</summary>
     void NoteShotContact(int victim, int shooter, Vector3 contact, Vector3 dir, bool head, bool? armourUp, bool own, double delay, string? wargear = null)
     {
+        HitContactShot(victim, shooter, contact, dir, armourUp, own, delay, wargear);   // hit-signatures treatment A: the data's armour contact at the contact (NetworkView.HitSignatureCore.cs)
         var look = HitDirLook;
         if (look == DirLook.None) return;
         if (victim > 0)
@@ -630,7 +631,10 @@ public partial class NetworkView
         Func<Vector3?> weapon = () => BladePoint(attackerId);
         var hist = histCount > 0 ? _histScratch : null;
         var look = HitDirLook;
-        if (HasSparks(visual) && look.HasFlag(DirLook.MeleeSparks))
+        // hit-signatures treatment A: another attacker's confirmed armour contact draws the data's contact effect in place of the directional sparks; the own strike drew its own at the strike
+        bool contactDrawn = HitContactFresh(m.Victim)
+            || (!ownAttacker && HitContact(m.Victim, m.Attacker, contact, dir, SmContent.HitStruckRules.OfMark(m.Shield, m.Health), melee: true, own: false, 0.0, MeleeContactSystem(attacker, m.Heavy, attacker.MeleeStep), "M5v"));
+        if (HasSparks(visual) && look.HasFlag(DirLook.MeleeSparks) && !contactDrawn)
         {
             HitSpray().SpawnMelee(contact, new ReadOnlySpan<(double, Vector3)>(_histScratch, firstAfter, histCount - firstAfter), weapon, dir, new ClassicHitSpray.Look(true, 1f, spread * 0.8f), preAge);
             _hitDirSparks++;

@@ -113,6 +113,7 @@ public partial class NetworkView
                 : _soundTriggers.ChargeHitContainers.Values.Distinct(StringComparer.OrdinalIgnoreCase)
                     .SelectMany(c => new[] { true, false }.SelectMany(up => _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, up)))
                     .Select(p => p.Name).Distinct(StringComparer.Ordinal).ToList();
+            if (TreatmentA) chargeContainerFx.AddRange(HitContactMeleeEffects());   // hit-signatures treatment A: the melee hit containers' armour effects (spark-only derivatives built later)
             _meleeFxLoad = Task.Run(() =>
             {
                 try

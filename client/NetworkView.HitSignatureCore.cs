@@ -1,0 +1,419 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using SmClient.ImpactRules;
+using SmContent;
+using SmFormats.Audio;
+using SmNet;
+using SmSim;
+using Num = System.Numerics;
+
+namespace SmClient;
+
+/// <summary>
+/// hit-signatures (owner 2026-11-30; client presentation only: no simulation, wire or config-hash change, protocol 95).
+/// <list type="bullet">
+/// <item><b>Part S, what a hit struck</b> (both Classic profiles, always on; <c>--old-hit-sound-state</c> restores): every Classic hit sound on a player is chosen from what the hit struck
+/// (<see cref="HitStruck"/>): the armour case while armour took it, the flesh case once it is gone, both on the hit that breaks it (<see cref="PostStruckSound"/>). No path falls back to
+/// "unknown: play both / the armour case" any more. The state comes from the server's armour bit of a shot, the own hit report, the damage mark of every record, the own predicted state, or
+/// the client's book of other players' armour (<see cref="VictimArmourBook"/>). Others' melee hits on a player are confirmed by his damage mark too (they were confirmed only by a death).
+/// Musou Mode and Warfront keep their own call sites and the old rule (<see cref="PartS"/> is Classic only).</item>
+/// <item><b>Treatment A, the original signature</b> (<c>--hit-signature a</c>, both Classic profiles): the data's own armour contact effect at the contact (<see cref="HitContactFx"/>), the
+/// generic sparks of that victim held back for <see cref="ContactDedupeSeconds"/>. Treatment B and the Extended armour crunch are added content (<c>client/Extras/HitSignature/</c>).</item>
+/// </list>
+/// Test aids: <c>--log-hit-signature</c> (a <c>HITSIG</c> line per cue), <c>--hit-flesh-switched-only</c> (a flesh hit without the event's common layers, comparison only).
+/// </summary>
+public partial class NetworkView
+{
+    bool OldHitSoundState => _oldHitSoundState ??= CmdFlag("old-hit-sound-state") || !HitStruckRules.DefaultOn;
+    bool? _oldHitSoundState;
+
+    /// <summary>Part S plays in this match: Classic PvP (Faithful and Extended), not with <c>--old-hit-sound-state</c>; Musou Mode and Warfront never.</summary>
+    bool PartS => !OldHitSoundState && PlayerHitFxRules.Classic(MatchExtras);
+
+    bool LogHitSignature => _logHitSignature ??= CmdFlag("log-hit-signature");
+    bool? _logHitSignature;
+    bool HitFleshSwitchedOnly => _hitFleshSwitchedOnly ??= CmdFlag("hit-flesh-switched-only");
+    bool? _hitFleshSwitchedOnly;
+
+    /// <summary><c>--hit-signature a|b|off</c> (default <see cref="HitStruckRules.DefaultTreatment"/>); <c>--old-hit-signature</c> = off. B is added content (Extended); elsewhere it plays as A.</summary>
+    string HitSignatureArg => _hitSignatureArg ??= CmdFlag("old-hit-signature") ? "off"
+        : (CmdArg("hit-signature")?.Trim().ToLowerInvariant()) is "a" or "b" or "off" ? CmdArg("hit-signature")!.Trim().ToLowerInvariant() : HitStruckRules.DefaultTreatment;
+    string? _hitSignatureArg;
+
+    /// <summary>Treatment A draws in this match (A, or B which includes it): Classic PvP only.</summary>
+    bool TreatmentA => HitSignatureArg != "off" && PlayerHitFxRules.Classic(MatchExtras);
+
+    /// <summary>Added content: whether the readable treatment (B) and an armour crunch are live in this match, for the one start line (Extras/HitSignature).</summary>
+    partial void ExtrasHitSignatureOn(ref bool readable, ref string crunch);
+
+    // ---- the armour book ----
+
+    readonly VictimArmourBook _armourBook = new();
+    readonly Dictionary<int, byte> _bookMarkSeen = new();
+    bool _hitSigAnnounced;
+    ulong _bookFrame = ulong.MaxValue;
+
+    /// <summary>Per frame, before the damage-mark glows (<see cref="DamageMarkGlows"/>): every other player's sight, respawn, death and damage mark into the book.</summary>
+    void ArmourBookFrame()
+    {
+        if (_client is null || _config is null) return;
+        ulong frame = Engine.GetProcessFrames();
+        if (frame == _bookFrame) return;   // once a frame: called from the effects (DamageMarkGlows) and the sound (SoundMeleeOthers), either of which may be off
+        _bookFrame = frame;
+        AnnounceHitSignature();
+        double now = _connectedFor;
+        foreach (var o in _lastOthers)
+        {
+            var body = HitBars.BodyOf(_config, o.Class);
+            bool known = _bookMarkSeen.TryGetValue(o.PlayerId, out byte was);
+            _bookMarkSeen[o.PlayerId] = o.DamageCount;
+            _armourBook.Seen(o.PlayerId, o.Alive, now, body.ShieldMax, body.ShieldRegenDelay);
+            if (known && o.Alive && PlayerHitFxRules.DamageMarkChanged(was, o.DamageCount))
+                _armourBook.Mark(o.PlayerId, now, o.DamageShield, o.DamageHealth, body.ShieldRegenDelay);
+        }
+        if (_bookMarkSeen.Count > _lastOthers.Count || _armourBook.Count > _lastOthers.Count)   // a player who left is forgotten at once (a rejoin with his id is a first sight)
+        {
+            var present = new HashSet<int>(_lastOthers.Select(o => o.PlayerId));
+            foreach (var id in _bookMarkSeen.Keys.Where(id => !present.Contains(id)).ToList()) _bookMarkSeen.Remove(id);
+            _armourBook.Prune(present.Contains);
+        }
+    }
+
+    /// <summary>The own hit report into the book (from <see cref="OwnHitReportGlow"/>, before the report's sounds).</summary>
+    void ArmourBookReport(HitReport hits)
+    {
+        if (_client is null || _config is null || hits.LastVictim <= 0 || hits.Hits <= 0) return;
+        var victim = _lastOthers.FirstOrDefault(o => o.PlayerId == hits.LastVictim);
+        float regen = victim.PlayerId == hits.LastVictim ? HitBars.BodyOf(_config, victim.Class).ShieldRegenDelay : 0f;
+        int key = hits.LastMelee ? (_client.Predicted.MeleeHeavy ? VictimArmourBook.HeavyMeleeKey : VictimArmourBook.LightMeleeKey) : Loadouts.WeaponIndex(_config, _client.Predicted, _client.Predicted.Slot);
+        bool wasUp = _armourBook.Up(hits.LastVictim, _connectedFor) != false;
+        _armourBook.Report(hits.LastVictim, _connectedFor, hits.Hits, hits.ShieldDamage, hits.HealthDamage, hits.VictimShield, regen, key);
+        if (PartS && wasUp && hits.ShieldDamage > HitFeedbackRules.DamageEpsilon && hits.VictimShield <= HitFeedbackRules.DamageEpsilon && !OwnBreakAnnounced(hits.LastVictim))
+            HitBroke(hits.LastVictim, own: true, "report");
+    }
+
+    /// <summary>The one start line of the hit signatures (switches as this match plays them).</summary>
+    void AnnounceHitSignature()
+    {
+        if (_hitSigAnnounced || _config is null) return;
+        _hitSigAnnounced = true;
+        bool readable = false; string crunch = "off";
+        ExtrasHitSignatureOn(ref readable, ref crunch);   // EXTRAS-HOOK: hit-signatures, the readable treatment and the armour crunch (Extras/HitSignature)
+        string treatment = !PlayerHitFxRules.Classic(MatchExtras) ? "off (not Classic PvP)" : HitSignatureArg == "b" && !readable ? "a (b is added content: Classic Extended only; plays as a)" : HitSignatureArg;
+        GD.Print($"hit signature: part S {(PartS ? "on" : OldHitSoundState ? "off (--old-hit-sound-state)" : "off (not Classic PvP)")}, treatment {treatment}, armour crunch {crunch}{(HitFleshSwitchedOnly ? ", flesh hits switched actions only" : "")}");
+    }
+
+    // ---- own predicted hits: one prediction per shot or strike ----
+
+    (int Victim, ulong Frame, HitStruck Struck) _ownShotStruck = (0, ulong.MaxValue, HitStruck.Unknown);
+    readonly Dictionary<int, double> _ownBreakAt = new();
+
+    /// <summary>
+    /// What an own predicted ranged shot on <paramref name="victim"/> strikes: booked once per shot (the sound, the effects and the predicted confirm of one shot all run in the same
+    /// frame and ask the same). <c>--hit-armour</c> forces it. Unknown victim: armour (the never-seen case).
+    /// </summary>
+    HitStruck OwnShotStruck(int victim)
+    {
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
+        if (victim <= 0 || _client is null || _config is null) return HitStruck.Armour;
+        ulong frame = Engine.GetProcessFrames();
+        if (_ownShotStruck.Victim == victim && _ownShotStruck.Frame == frame) return _ownShotStruck.Struck;
+        var me = _client.Predicted;
+        var struck = _armourBook.Predict(victim, _connectedFor, Loadouts.WeaponIndex(_config, me, me.Slot));
+        _ownShotStruck = (victim, frame, struck);
+        if (struck == HitStruck.Breaking) HitBroke(victim, own: true, "predicted shot");
+        return struck;
+    }
+
+    /// <summary>What the own melee strike on <paramref name="victim"/> strikes at its predicted hit time (booked).</summary>
+    HitStruck OwnStrikeStruck(int victim, bool heavy)
+    {
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
+        if (victim <= 0) return HitStruck.Armour;
+        var struck = _armourBook.Predict(victim, _connectedFor, heavy ? VictimArmourBook.HeavyMeleeKey : VictimArmourBook.LightMeleeKey);
+        if (struck == HitStruck.Breaking) HitBroke(victim, own: true, "predicted strike");
+        return struck;
+    }
+
+    /// <summary>What the own hit report's last hit struck (melee M2 / M3, the late body impact R3b): the report's own split, else its armour bit.</summary>
+    HitStruck ReportStruck(HitReport hits)
+    {
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
+        var s = HitStruckRules.OfDamage(hits.ShieldDamage, hits.HealthDamage);
+        return s != HitStruck.Unknown ? s : HitStruckRules.Resolve(HitStruck.Unknown, hits.LastVictim > 0 ? _armourBook.Up(hits.LastVictim, _connectedFor) : null);
+    }
+
+    /// <summary>
+    /// The own player as the victim: <paramref name="armouredBefore"/> (a shot's server bit) when known, else the own shield and health 0.25 s ago against now. A shot on raised armour that
+    /// left no shield and took health is the breaking hit.
+    /// </summary>
+    HitStruck OwnVictimStruck(bool? armouredBefore)
+    {
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
+        var me = _client?.Predicted ?? default;
+        var (shieldBefore, healthBefore) = OwnStateBefore(0.25);
+        if (armouredBefore is { } up)
+        {
+            if (!up) return HitStruck.Flesh;
+            return me.Shield <= HitFeedbackRules.ShieldUp && healthBefore - me.Health > HitFeedbackRules.DamageEpsilon ? HitStruck.Breaking : HitStruck.Armour;
+        }
+        return HitStruckRules.OfOwn(shieldBefore, me.Shield, healthBefore, me.Health);
+    }
+
+    /// <summary>Another player's shot on <paramref name="victim"/> (R4): the own player by his own state; another by the shot's armour bit (it cannot tell the breaking hit: a limit).</summary>
+    HitStruck RemoteShotStruck(ShotView shot, int victim)
+    {
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
+        if (_client is { } c && victim == c.PlayerId) return OwnVictimStruck(shot.Armoured);
+        return HitStruckRules.OfBit(shot.Armoured);
+    }
+
+    /// <summary>Another player's inferred melee hit on <paramref name="victim"/> (M5 / M6): the own player by his own state, another by the damage mark that confirmed it.</summary>
+    HitStruck OthersMeleeStruck(PlayerState victim)
+    {
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
+        if (_client is { } c && victim.PlayerId == c.PlayerId) return OwnVictimStruck(null);
+        return HitStruckRules.Resolve(HitStruckRules.OfMark(victim.DamageShield, victim.DamageHealth), _armourBook.Up(victim.PlayerId, _connectedFor));
+    }
+
+    bool OwnBreakAnnounced(int victim) => _ownBreakAt.TryGetValue(victim, out double at) && _connectedFor - at < VictimArmourBook.PredictedExpiry + 0.5;
+
+    /// <summary>Added content: an own predicted or reported hit broke <paramref name="victim"/>'s armour (once per break; treatment B's break tick).</summary>
+    partial void ExtrasHitBroke(int victim, bool own);
+
+    void HitBroke(int victim, bool own, string source)
+    {
+        if (OwnBreakAnnounced(victim)) return;
+        _ownBreakAt[victim] = _connectedFor;
+        if (_ownBreakAt.Count > 32) foreach (var gone in _ownBreakAt.Where(kv => _connectedFor - kv.Value > 5).Select(kv => kv.Key).ToList()) _ownBreakAt.Remove(gone);
+        ExtrasHitBroke(victim, own);   // EXTRAS-HOOK: hit-signatures, the readable treatment's break tick (Extras/HitSignature)
+        if (LogHitSignature) GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} frame {Engine.GetProcessFrames()} tick {_client?.Tick ?? 0} break P{victim} ({source})");
+    }
+
+    // ---- the late body impact (R3b) ----
+
+    /// <summary>The own ranged body impacts posted at the prediction (R1), matched by the reports like the predicted hits: a report with hits no impact sounded gets one late impact.</summary>
+    readonly PredictedHitLedger _ownImpacts = new();
+    int _lateImpacts;
+
+    /// <summary>From <see cref="SoundHits"/>: one late body impact for an own ranged hit the prediction did not sound (4.4).</summary>
+    void LateBodyImpact(HitReport hits)
+    {
+        if (!PartS || _client is null || _config is null || _soundTriggers is null || hits.LastMelee || hits.LastSplash || hits.Hits <= 0) return;
+        var feedback = _ownImpacts.Confirm(hits.Hits, hits.LastVictim, hits.LastHead, false, false, false, _connectedFor);
+        var victim = _lastOthers.FirstOrDefault(o => o.PlayerId == hits.LastVictim);
+        bool known = hits.LastVictim > 0 && victim.PlayerId == hits.LastVictim;
+        if (!LateImpactRules.Plays(feedback.Sound, hits.LastMelee, hits.LastSplash, known)) return;
+        var me = _client.Predicted;
+        if (Loadouts.InHand(_config, me) is not { Delivery: DeliveryKind.Raycast } weapon || _soundTriggers.HitSound(weapon.Name) is not { } hitSound) return;
+        var at = new SoundEmitter { Position = ToGodot(victim.Position + new Num.Vector3(0f, 0f, 1.3f)), Label = $"late impact of P{_client.PlayerId}", OneShot = true };
+        var offset = ImpactSounds.ImpactOffset(ImpactTreatmentArg, hitSound, hitScan: true);
+        _lateImpacts++;
+        PostStruckSound(hitSound, at, offset, ReportStruck(hits), melee: false, "R3b", $"P{hits.LastVictim}", "late (unpredicted)");
+        CountSound("body hit");
+    }
+
+    // ---- posting what was struck ----
+
+    /// <summary>
+    /// Added content (Extras/HitSignature, the Extended armour crunch): the armour post's shape (<paramref name="shape"/>, added to the chain), an alternative original layer
+    /// (<paramref name="layerEvent"/> at <paramref name="layerOffset"/>), and whether the weapon's own armour case still plays (<paramref name="originalSwitched"/>; false: only its common layers).
+    /// </summary>
+    partial void ExtrasArmourHitSound(string hitEvent, bool melee, ref VoiceOffset shape, ref string? layerEvent, ref VoiceOffset layerOffset, ref bool originalSwitched);
+
+    int _struckPosts, _struckArmour, _struckBreaking, _struckFlesh;
+
+    /// <summary>
+    /// Posts a hit sound on a player by what it struck (part S, 4.3): armour = the event's <c>ceramite_armour</c> case and the armour impact state; flesh = the <c>flesh</c> case and the
+    /// broken-armour state; the breaking hit = the armour post plus a flesh post of the event's switched actions only (on its own one-shot emitter at the same place: the common layers play
+    /// once). Unknown is resolved first (armour: the never-seen case); never both in one post. <c>--combined-hit-sounds</c> keeps its meaning (both, every hit; test aid).
+    /// </summary>
+    void PostStruckSound(string hitSound, SoundEmitter at, VoiceOffset offset, HitStruck struck, bool melee, string path, string victim, string note = "")
+    {
+        if (_audio is null || _sound is null) return;
+        if (CombinedHitSounds) { PostPlayerHitSound(hitSound, at, offset, null); return; }   // HIT-PATH-W: the test aid's old "both" for every hit
+        struck = HitStruckRules.Resolve(struck, null);
+        _struckPosts++;
+        if (struck == HitStruck.Armour) _struckArmour++; else if (struck == HitStruck.Breaking) _struckBreaking++; else _struckFlesh++;
+        var posts = HitStruckRules.Posts(struck, HitFleshSwitchedOnly);
+        var layers = new List<string>(3);
+        string crunchNote = "";
+        for (int i = 0; i < posts.Count; i++)
+        {
+            var post = posts[i];
+            var e = i == 0 ? at : new SoundEmitter { Position = at.Position, Follow = at.Follow, Label = at.Label + " (flesh layer)", OneShot = true };
+            e.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(post.Armour ? "ceramite_armour" : "flesh"));
+            var o = offset;
+            string? layerEvent = null;
+            var layerOffset = VoiceOffset.None;
+            if (post.Armour)
+            {
+                var shape = VoiceOffset.None;
+                bool originalSwitched = true;
+                ExtrasArmourHitSound(hitSound, melee, ref shape, ref layerEvent, ref layerOffset, ref originalSwitched);   // EXTRAS-HOOK: hit-signatures, the Extended armour crunch (Extras/HitSignature)
+                o = o.Plus(shape);
+                if (!originalSwitched) e.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.UnswitchedOnly);
+                if (!shape.IsNone || layerEvent is not null) crunchNote = $" crunch {shape}{(layerEvent is null ? "" : $" layer {layerEvent} {layerOffset}")}";
+            }
+            if (post.SwitchedOnly) e.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.SwitchedOnly);
+            var before = BeginImpactState(flesh: !post.Armour);
+            o = o.Plus(SoundMixPass.Hit(SoundSystem.MixClassic));   // sound/mix-and-reloads: on-hit sounds louder, no bass
+            var play = _sound.Post(hitSound, e, offset: o);
+            if (layerEvent is not null)
+            {
+                var le = new SoundEmitter { Position = at.Position, Follow = at.Follow, Label = at.Label + " (crunch layer)", OneShot = true };
+                le.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32("ceramite_armour"));
+                _sound.Post(layerEvent, le, offset: offset.Plus(layerOffset).Plus(SoundMixPass.Hit(SoundSystem.MixClassic)));
+            }
+            EndImpactState(before);
+            string layer = post.Armour ? "armour" : post.SwitchedOnly ? "flesh(switched)" : "flesh";
+            layers.Add(layer);
+            LogImpact($"body hit ({layer})", hitSound, e, o, play);
+        }
+        if (LogHitSignature)
+            GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} frame {Engine.GetProcessFrames()} tick {_client?.Tick ?? 0} path {path} victim {victim} struck {HitStruckRules.Name(struck)} layers {string.Join("+", layers)} event {hitSound}{crunchNote}{(note.Length > 0 ? " " + note : "")}");
+    }
+
+    // ---- treatment A: the original armour contact effect ----
+
+    /// <summary>A contact effect drawn on a victim holds back the generic sparks of the report and the mark for him this long (s; ours).</summary>
+    const double ContactDedupeSeconds = 0.6;
+    readonly Dictionary<int, double> _contactAt = new();
+    int _contactFx;
+    bool _contactFxBuilt;
+
+    /// <summary>Whether a contact effect was drawn on <paramref name="victim"/> within <see cref="ContactDedupeSeconds"/> (the generic sparks are then not drawn: one contact effect per hit).</summary>
+    bool HitContactFresh(int victim) => victim > 0 && _contactAt.TryGetValue(victim, out double at) && _connectedFor - at < ContactDedupeSeconds;
+
+    /// <summary>Added content: a hit's contact (world, Godot space), its direction and class, for treatment B's contact flash (Extras/HitSignature).</summary>
+    partial void ExtrasHitContact(int victim, int attacker, Vector3 contact, Vector3 dir, HitStruck struck, bool melee, bool own, double delay);
+
+    readonly Dictionary<string, string?> _shotContactSystem = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The contact effect of a ranged weapon's body hit: the bolter family's armour contact for a weapon whose player hit container draws <see cref="HitContactFx.BolterSource"/>; none otherwise.</summary>
+    string? ShotSystemFor(string? wargear)
+    {
+        if (wargear is null || _catalogue is null) return null;
+        if (_shotContactSystem.TryGetValue(wargear, out var known)) return known;
+        bool bolter = _catalogue.Impact(wargear, ShotHit.Body, 0, false).Concat(_catalogue.Impact(wargear, ShotHit.Body, 0, true)).Any(p => p.Name.Equals(HitContactFx.BolterSource, StringComparison.OrdinalIgnoreCase));
+        return _shotContactSystem[wargear] = bolter ? HitContactFx.BolterName : null;
+    }
+
+    /// <summary>The derived contact systems, built once from the loaded effects (none when the sources are missing).</summary>
+    void HitContactBuild()
+    {
+        if (_fx is null || !_fx.IsReady) return;
+        bool meleeIn = _meleeFx is not null;   // the melee effects load later than the weapons': build their part once they are in
+        if (_contactFxBuilt && (_contactMeleeBuilt || !meleeIn)) return;
+        var built = new Dictionary<string, CSystem>(StringComparer.Ordinal);
+        if (!_contactFxBuilt && _fx.System(HitContactFx.BolterSource) is { } bolter && HitContactFx.BolterArmour(bolter) is { } b) built[b.Name] = b;
+        _contactFxBuilt = true;
+        if (meleeIn && !_contactMeleeBuilt)
+        {
+            _contactMeleeBuilt = true;
+            foreach (var name in _contactMeleeSources)
+                if (_fx.System(name) is { } src && HitContactFx.SparkOnly(src) is { } s) built[s.Name] = s;
+        }
+        if (built.Count > 0) _fx.Preload(built, new Dictionary<string, byte[]>());
+        GD.Print($"hit signature: {built.Count} contact effects built ({string.Join(", ", built.Keys.Order(StringComparer.Ordinal))}){(meleeIn ? "" : "; melee effects not loaded yet")}");
+    }
+    bool _contactMeleeBuilt;
+
+    /// <summary>The melee hit containers' armour effects (compiled with the melee effects, <see cref="LoadMeleeFx"/>), by (wargear, ability) once they are known.</summary>
+    readonly List<string> _contactMeleeSources = new();
+
+    /// <summary>The armour entries of the melee hit containers of every class's melee wargear (for <see cref="LoadMeleeFx"/>): the names compiled with the melee effects.</summary>
+    List<string> HitContactMeleeEffects()
+    {
+        if (_catalogue is null || _soundTriggers is null) return new List<string>();
+        var names = _soundTriggers.MeleeAbilityContainers.Where(kv => !kv.Key.Secondary).SelectMany(kv => kv.Value).Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(c => _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, true)).Select(p => p.Name).Distinct(StringComparer.Ordinal).ToList();
+        _contactMeleeSources.Clear();
+        _contactMeleeSources.AddRange(names);
+        return names;
+    }
+
+    /// <summary>The contact effect of an own melee strike's armour entry: the first armour effect of the strike's primary hit container, spark-only.</summary>
+    string? MeleeContactSystem(PlayerState attacker, bool heavy, int step)
+    {
+        if (_catalogue is null || _soundTriggers is null || _fx is null || MeleeWargear(attacker) is not { } wargear) return null;
+        string ability = _soundTriggers.MeleeHitAbility(wargear, heavy, step);
+        if (!_soundTriggers.MeleeAbilityContainers.TryGetValue((wargear, ability, false), out var containers)) return null;
+        foreach (var c in containers)
+            foreach (var p in _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, true))
+                if (_fx.System(HitContactFx.SparkName(p.Name)) is not null) return HitContactFx.SparkName(p.Name);
+        return null;
+    }
+
+    /// <summary>
+    /// Draws treatment A's contact effect (armour or the breaking hit only; a health hit keeps each profile's own look) and hands the contact to treatment B. Returns true when an
+    /// effect was drawn (the caller then leaves out its generic sparks).
+    /// </summary>
+    bool HitContact(int victim, int attacker, Vector3 contact, Vector3 dir, HitStruck struck, bool melee, bool own, double delay, string? system, string path)
+    {
+        if (!TreatmentA || _fx is null || _client is null) return false;
+        HitContactBuild();
+        bool drawn = false;
+        string fx = "-";
+        if (HitStruckRules.ArmourVisual(struck) && struck != HitStruck.Unknown && system is not null && _fx.System(system) is not null)
+        {
+            int priority = own ? FxPriority.Own : victim == _client.PlayerId || NearOwn(contact) ? FxPriority.Hit : FxPriority.Crowd;
+            var axes = AxesFromY(dir.LengthSquared() > 1e-6f ? -dir.Normalized() : Vector3.Up);   // the effect's axis back toward the attacker, as the armour-hit effects
+            float scale = (melee ? 1f : HitContactFx.BolterScale) * HitFxParticleScale(contact);
+            if (_fx.Play(system, contact, axes, scale, null, null, melee ? 0f : HitContactFx.BolterLifetime, delay, false, priority) is { } e)
+            {
+                e.ReachCap = SparkReachCap;
+                drawn = true; fx = system; _contactFx++;
+                if (victim > 0)
+                {
+                    _contactAt[victim] = _connectedFor + delay;
+                    if (_contactAt.Count > 32) foreach (var gone in _contactAt.Where(kv => _connectedFor - kv.Value > 2).Select(kv => kv.Key).ToList()) _contactAt.Remove(gone);
+                }
+            }
+        }
+        ExtrasHitContact(victim, attacker, contact, dir, struck, melee, own, delay);   // EXTRAS-HOOK: hit-signatures, the readable treatment's contact flash (Extras/HitSignature)
+        if (LogHitSignature) GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} frame {Engine.GetProcessFrames()} tick {_client.Tick} contact {path} victim P{victim} struck {HitStruckRules.Name(struck)} effect {fx} delay {delay * 1000:F0} ms at {contact.X:F2},{contact.Y:F2},{contact.Z:F2}");
+        return drawn;
+    }
+
+    /// <summary>Within 15 m of the own player (a remote contact near the player is a hit tier effect).</summary>
+    bool NearOwn(Vector3 at) => _client is { } c && ToGodot(c.Predicted.Position).DistanceTo(at) <= 15f;
+
+    /// <summary>
+    /// Treatment A for a shot on a player (from <see cref="NoteShotContact"/>, every body and head hit <c>FxImpact</c> draws): the bolter family's armour contact. The own shot's class is the
+    /// one its sound used (the same frame's booking), another's by the server's armour bit.
+    /// </summary>
+    void HitContactShot(int victim, int shooter, Vector3 contact, Vector3 dir, bool? armourUp, bool own, double delay, string? wargear)
+    {
+        if (!TreatmentA || victim <= 0) return;
+        var struck = own && _ownShotStruck.Victim == victim && _ownShotStruck.Frame == Engine.GetProcessFrames() ? _ownShotStruck.Struck
+            : armourUp is { } up ? HitStruckRules.OfBit(up) : HitStruck.Armour;
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) struck = forced;
+        HitContact(victim, shooter, contact, dir, struck, melee: false, own, delay, ShotSystemFor(wargear), own ? "R1v" : "R4v");
+    }
+
+    /// <summary>
+    /// Treatment A for the own strike at its predicted hit (from <see cref="MeleeFxFor"/>, the frame its sound plays): at the latest own weapon point when it is within reach of the victim's
+    /// body axis, else on his chest toward the attacker.
+    /// </summary>
+    void HitContactOwnStrike(PlayerState me, int victim, PlayerState v, HitStruck struck)
+    {
+        if (!TreatmentA || victim <= 0 || _client is null) return;
+        var toward = new Num.Vector3(me.Position.X - v.Position.X, me.Position.Y - v.Position.Y, 0f);
+        toward = toward.LengthSquared() > 1e-6f ? Num.Vector3.Normalize(toward) : new Num.Vector3(0f, 0f, 1f);
+        var contact = ToGodot(v.Position + new Num.Vector3(0f, 0f, 1.3f) + toward * 0.3f);
+        if (BladePoint(_client.PlayerId) is { } blade)
+        {
+            var g = ToGame(blade);
+            float horizontal = MathF.Sqrt((g.X - v.Position.X) * (g.X - v.Position.X) + (g.Y - v.Position.Y) * (g.Y - v.Position.Y));
+            if (horizontal <= 0.6f && g.Z > v.Position.Z + 0.5f && g.Z < v.Position.Z + 2.1f) contact = blade;
+        }
+        var dir = -DirToGodot(toward);
+        HitContact(victim, _client.PlayerId, contact, dir, struck, melee: true, own: true, 0.0, MeleeContactSystem(me, me.MeleeHeavy, me.MeleeStep), "M1v");
+    }
+
+    /// <summary>The <c>effects</c> part of the hit signature's log line.</summary>
+    string HitSignatureLog() => $"hit signature: posts {_struckPosts} (armour {_struckArmour}, breaking {_struckBreaking}, flesh {_struckFlesh}), late impacts {_lateImpacts}, contact effects {_contactFx}, book ghosts {_armourBook.Ghosts}";
+}

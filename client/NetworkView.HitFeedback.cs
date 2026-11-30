@@ -40,12 +40,22 @@ public partial class NetworkView
     // ---- who was hit, and was the armour up ----
 
     /// <summary>Own shield and feet position over the last 1.5 s (time, shield, position), for hits on the own player.</summary>
-    readonly List<(double T, float Shield, Num.Vector3 Position)> _shieldTrail = new();
+    readonly List<(double T, float Shield, Num.Vector3 Position, float Health)> _shieldTrail = new();
 
     void TrackOwnShield(PlayerState me)
     {
-        _shieldTrail.Add((_connectedFor, me.Shield, me.Position));
+        _shieldTrail.Add((_connectedFor, me.Shield, me.Position, me.Health));   // hit-signatures: the health too, for what a hit on the own player struck (OwnVictimStruck)
         while (_shieldTrail.Count > 2 && _connectedFor - _shieldTrail[0].T > 1.5) _shieldTrail.RemoveAt(0);
+    }
+
+    /// <summary>The own shield and health <paramref name="seconds"/> ago (the oldest values kept when the trail is shorter; now when there is none).</summary>
+    (float Shield, float Health) OwnStateBefore(double seconds)
+    {
+        for (int i = _shieldTrail.Count - 1; i >= 0; i--)
+            if (_connectedFor - _shieldTrail[i].T >= seconds) return (_shieldTrail[i].Shield, _shieldTrail[i].Health);
+        if (_shieldTrail.Count > 0) return (_shieldTrail[0].Shield, _shieldTrail[0].Health);
+        var me = _client?.Predicted ?? default;
+        return (me.Shield, me.Health);
     }
 
     /// <summary>The own shield <paramref name="seconds"/> ago (the oldest value kept when the trail is shorter).</summary>
@@ -97,7 +107,12 @@ public partial class NetworkView
     /// after that hit, <c>HitReport.VictimShield</c>: above 0, the next hit strikes armour; this is more current than that report's <c>LastArmoured</c>, the
     /// state before it); null for another victim or an old report (the armour variant, no guessing).
     /// </summary>
-    bool? OwnHitArmoured(int victim) => victim == _lastVictim && _connectedFor - _lastHitAt < 2.0 ? _lastVictimShield > 0f : null;
+    /// <remarks>hit-signatures part S: in Classic the armour book's prediction for this shot (<see cref="OwnShotStruck"/>, booked once per shot), never null for a victim; the old rule with
+    /// <c>--old-hit-sound-state</c> and outside Classic PvP.</remarks>
+    bool? OwnHitArmoured(int victim) => PartS && victim > 0 ? HitStruckRules.ArmourVisual(OwnShotStruck(victim)) : OldOwnHitArmoured(victim);
+
+    /// <summary>The rule before hit-signatures: the last report on the same victim within 2 s, else null.</summary>
+    bool? OldOwnHitArmoured(int victim) => victim == _lastVictim && _connectedFor - _lastHitAt < 2.0 ? _lastVictimShield > 0f : null;
 
     const uint ImpactStateGroup = 0x6f0f7f7c;
 

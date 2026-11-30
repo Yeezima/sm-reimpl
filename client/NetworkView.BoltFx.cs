@@ -158,6 +158,7 @@ public partial class NetworkView
     void ArmourSparks(Vector3 end, Vector3 dir, double delay, int victim = -1, Color? tint = null)
     {
         if (OldBoltFx || _fx is null) return;
+        if (HitContactFresh(victim)) return;   // hit-signatures treatment A: the contact effect drawn on him stands for this hit's sparks (one contact effect per hit)
         var axes = AxesFromY(-dir);
         var cap = SparkReachCap;   // hit-sparks-flashes: no spark farther than 4 m from the hit point on the body
         if (_fx.Play(ArmourSparksEffect, end, axes, ArmourSparksScale * HitFxParticleScale(end), null, null, 0f, delay, false, 0, tint: tint) is { } a) a.ReachCap = cap;

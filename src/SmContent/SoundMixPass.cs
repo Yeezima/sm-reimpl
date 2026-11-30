@@ -49,10 +49,17 @@ public static class SoundMixPass
     }
 
     /// <summary>The gain of a voice with a tail fade of <paramref name="tailDb"/> (0 = none) at <paramref name="age"/> seconds after it started, dB (0 during the hold, linear in dB over the fade).</summary>
-    public static float TailGainDb(float tailDb, double age)
+    public static float TailGainDb(float tailDb, double age) => TailGainDb(tailDb, age, 0f, 0f);
+
+    /// <summary>
+    /// hit-signatures: the tail gain with a post's own hold and fade (<see cref="VoiceOffset.TailHold"/> / <see cref="VoiceOffset.TailFade"/>, seconds; 0 = the jump tail's
+    /// <see cref="JumpTailHoldSeconds"/> / <see cref="JumpTailFadeSeconds"/>, so the two-argument form is unchanged).
+    /// </summary>
+    public static float TailGainDb(float tailDb, double age, float hold, float fade)
     {
-        if (tailDb >= 0f || age <= JumpTailHoldSeconds) return 0f;
-        double f = Math.Clamp((age - JumpTailHoldSeconds) / JumpTailFadeSeconds, 0.0, 1.0);
+        double h = hold > 0f ? hold : JumpTailHoldSeconds, d = fade > 0f ? fade : JumpTailFadeSeconds;
+        if (tailDb >= 0f || age <= h) return 0f;
+        double f = Math.Clamp((age - h) / d, 0.0, 1.0);
         return (float)(tailDb * f);
     }
 }

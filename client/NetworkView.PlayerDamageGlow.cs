@@ -53,7 +53,7 @@ public partial class NetworkView
             // classic-hit-effects: a weapon melee damage paired with its attacker draws the directional sparks (both Classic profiles) and, in Extended, the blood spray instead of the fans
             var dirLook = HitDirLook;
             bool dirSparks = directional && dirLook.HasFlag(ClassicHitDirRules.DirLook.MeleeSparks), dirBlood = directional && dirLook.HasFlag(ClassicHitDirRules.DirLook.BloodSpray);
-            if (up) { if (!dirSparks) ArmourSparks(at, dir, 0.0, victim); }
+            if (up) { if (!dirSparks && !HitContactFresh(victim)) ArmourSparks(at, dir, 0.0, victim); }   // hit-signatures: a contact effect already drawn on him stands for this hit's sparks
             else if (!dirBlood) RedSparks(at, dir, 0.0);
         }
         _damageGlows++;
@@ -63,6 +63,7 @@ public partial class NetworkView
     /// <summary>The own hit report (<see cref="UpdateHits"/>): a melee or splash damage the server confirmed on the report's last victim shows its glow, yellow when armour took some, red when only health did.</summary>
     void OwnHitReportGlow(HitReport hits)
     {
+        ArmourBookReport(hits);   // hit-signatures: the report's exact shield-left into the armour book, before the report's sounds (SoundHits)
         NoteOwnMeleeReport(hits);   // classic-hit-effects: the own strike's exact armour after it
         if (_client is null || !ReportNeedsGlow(hits.LastMelee, hits.LastSplash, hits.Hits)) return;
         bool? up = ArmourUpOfDamage(hits.ShieldDamage, hits.HealthDamage);
@@ -86,6 +87,7 @@ public partial class NetworkView
     /// </summary>
     void DamageMarkGlows()
     {
+        ArmourBookFrame();   // hit-signatures: every other player's sight, death and damage mark into the armour book, before any glow logic
         if (_client is null) return;
         var me = _client.Predicted.Position;
         foreach (var o in _lastOthers)

@@ -187,6 +187,17 @@ public sealed class MeleeHitConfirm
         _seen[id] = s;
     }
 
+    /// <summary>
+    /// hit-signatures (owner 2026-11-30, "Include, with a clip"): another player's record carries no shield or health, so a change of his damage mark (protocol 71, <paramref name="changed"/>)
+    /// marks a reaction at <paramref name="now"/> as a fall would. Only for a player seen alive; call after <see cref="Observe"/>.
+    /// </summary>
+    public void ObserveMark(int id, bool changed, double now)
+    {
+        if (!changed || !_seen.TryGetValue(id, out var s) || !s.Alive) return;
+        s.DropAt = now;
+        _seen[id] = s;
+    }
+
     /// <summary>A candidate hit at <paramref name="now"/> (<paramref name="charge"/>: a charge, <paramref name="dash"/>: the jump-pack dash attack's).</summary>
     public void Add(int attacker, int victim, bool charge, bool dash, double now) => _pending.Add(new Hit(attacker, victim, charge, dash, now));
 
