@@ -50,6 +50,9 @@ public partial class NetworkView
                  $"draw clock {(o.SteadyDrawClock ? "steady" : "old")}, draw blend {(o.SmoothDrawBlend ? "spring" : "old")}{(o.SmoothDrawBlend && !o.StopStep ? " (old landing step)" : "")}, correction fade {(o.SpeedAwareFade ? "speed-aware" : "old 3 m")}, " +
                  $"interpolation {(o.AdaptiveInterpolation ? $"adaptive {o.MinInterpolationDelay.TotalMilliseconds:F0}-{o.MaxInterpolationDelay.TotalMilliseconds:F0} ms" : $"fixed {o.InterpolationDelay.TotalMilliseconds:F0} ms")}, " +
                  $"predicted hits {(NoPredictedHits ? "off" : "on")}{(o.LatencyReadout > 0 || NetLatencyReadout.EnvSeconds > 0 ? ", latency readout on" : "")}");
+        // feel/flight-camera: the rig camera's state in force (the QA asked for each switch on a banner line).
+        GD.Print($"flight camera: boom pull {(OldCameraCollision ? "M40-T6 (--old-camera-collision)" : OldBoomPull ? "old legs (--old-boom-pull)" : $"acceleration-limited legs ({RigPullAccel:0} m/s²), coupled")}, " +
+                 $"wall guard {(!NewBoomPull ? "none" : GuardLegs ? "along the legs (--guard-legs)" : "straight line from the head, held in metres")}, drawn-head test {(NewBoomPull && !OldHeadRadius ? "hard radius" : "soft radius (old)")}");
         return o;
     }
 
