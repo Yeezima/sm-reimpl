@@ -233,4 +233,32 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         guard.HoldLength(2f, 0f);
         Assert.Equal(0.5f, guard.Fraction);
     }
+
+    [Fact]
+    public void A_released_guard_follows_a_growing_line_after_a_cut()
+    {
+        // Re-review L1: a cut, the release run to rest (it stalls a few float steps under 1), then the line grows from 2 m to 3.5 m over 30 frames (an aim release). With the residual
+        // cleared as the rig camera does after each step, the camera stays at the line's end (within 1 cm); without it, HoldLength would hold it back.
+        var guard = new CameraBoom();
+        float length = 2f;
+        guard.Step(1f, 1f, length, Dt, placed: false);
+        guard.Step(0.3f, 0.3f, length, Dt, true);   // the cut
+        for (int i = 0; i < 600; i++) { guard.HoldLength(length, length); guard.Step(1f, 1f, length, Dt, true); guard.ClearResidual(length); }
+        Assert.Equal(1f, guard.Fraction);
+        for (int i = 1; i <= 30; i++)
+        {
+            float next = 2f + 1.5f * i / 30f;
+            guard.HoldLength(length, next);
+            length = next;
+            guard.Step(1f, 1f, length, Dt, true);
+            guard.ClearResidual(length);
+            Assert.True((1f - guard.Fraction) * length < 0.01f, $"frame {i}: {(1f - guard.Fraction) * length:F3} m short of the line's end");
+        }
+        // The residual is only cleared when the place is free again and under 1 mm short.
+        var held = new CameraBoom();
+        held.Step(1f, 1f, 2f, Dt, placed: false);
+        held.Step(0.3f, 0.3f, 2f, Dt, true);
+        held.ClearResidual(2f);
+        Assert.Equal(0.3f, held.Fraction);
+    }
 }
