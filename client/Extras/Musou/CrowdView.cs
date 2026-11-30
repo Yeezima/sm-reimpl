@@ -65,7 +65,10 @@ public abstract partial class CrowdView : Node3D
         public bool Used;
         public MusouOrkFlinchPose.Bones? FlinchBones;
         public bool FlinchResolved, Flinched;
+        // lighting-1130 harness (--present-trace-crowd): the clip and time of the last clip-only pose, to count poses that wrote the same sample again.
+        public object? TraceClip; public float TraceTime;
     }
+    bool _traceQuiet;   // lighting-1130 harness: the pose being made has no flinch now and had none last time
     readonly List<Skinned> _skinned = new();
     readonly Dictionary<int, Skinned> _skinnedByKey = new();
     static HavokTransform[] _sample = Array.Empty<HavokTransform>();
@@ -123,7 +126,32 @@ public abstract partial class CrowdView : Node3D
     double _stepWorst, _drawWorst; int _builtSince;
     public string Timing() { var s = $"bodies {_stepWorst:F1}, draw {_drawWorst:F1}, built {_builtSince}"; _stepWorst = _drawWorst = 0; _builtSince = 0; return s; }
 
-    protected CrowdView(CrowdLimits limits, int visible) { Limits = limits; Visible = visible; }
+    protected CrowdView(CrowdLimits limits, int visible)
+    {
+        Limits = limits; Visible = visible;
+        if (PresentTrace.DumpWanted) { Func<string> dump = TraceDump; PresentTrace.DumpSources.Add(dump); TreeExiting += () => PresentTrace.DumpSources.Remove(dump); }   // lighting-1130 harness
+    }
+
+    /// <summary>lighting-1130 harness (<c>--present-trace-dump-at</c>): this crowd view's far batches per look (all, with members now, empty now) and its skinned pool by kind.</summary>
+    string TraceDump()
+    {
+        var sb = new System.Text.StringBuilder();
+        int used = 0, living = 0, bodies = 0, hidden = 0;
+        foreach (var s in _skinned) { if (s.Used) { used++; if (s.Key > 0) living++; else bodies++; } else hidden++; }
+        int farAll = 0, farUsed = 0, members = 0, capacity = 0;
+        foreach (var f in _far.Values) { farAll++; if (f.Count > 0) farUsed++; members += f.Count; capacity += f.Capacity; }
+        sb.Append($"  crowd view {GetType().Name} '{Name}': items {Items.Count}, shown skinned {ShownSkinned} + vat {ShownVat}, left out {LeftOut}, bodies {Bodies}; skinned pool {_skinned.Count} (drawing {used}: {living} living or dying members, {bodies} bodies; {hidden} hidden)\n");
+        sb.Append($"    far batches {farAll} ({farUsed} with members, {farAll - farUsed} empty and still in the tree), members {members}, capacity {capacity} instances ({capacity * 16} floats uploaded when every batch with members is uploaded whole); cell {CellMetres} m\n");
+        var perLook = new Dictionary<string, (int All, int Used, int Members, int Capacity, int Surfaces)>();
+        foreach (var f in _far.Values)
+        {
+            var c = perLook.GetValueOrDefault(f.Look.Name);
+            perLook[f.Look.Name] = (c.All + 1, c.Used + (f.Count > 0 ? 1 : 0), c.Members + f.Count, c.Capacity + f.Capacity, f.Node.Multimesh?.Mesh?.GetSurfaceCount() ?? 0);
+        }
+        foreach (var (look, c) in perLook)
+            sb.Append($"    look {look}: batches {c.All} ({c.Used} with members, {c.All - c.Used} empty), members {c.Members}, capacity {c.Capacity}, surfaces a batch {c.Surfaces}\n");
+        return sb.ToString();
+    }
 
     /// <summary>The types this crowd has (<see cref="Item.Type"/>).</summary>
     protected abstract IReadOnlyList<int> Types { get; }
@@ -242,6 +270,7 @@ public abstract partial class CrowdView : Node3D
     protected void AddBodyItems(Vector3 camera, float delta)
     {
         ulong started = ThreadClock.Mark();
+        long trace = PresentTrace.CrowdOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // lighting-1130 harness: 0 = off, nothing is timed
         for (int i = _bodies.Count - 1; i >= 0; i--)
         {
             var b = _bodies[i];
@@ -258,6 +287,7 @@ public abstract partial class CrowdView : Node3D
             Items.Add(new Item { Key = -b.Serial, Type = b.Type, Position = at, Yaw = b.Yaw, Time = b.Age + b.Flight, Sink = sink, Clip = b.Clip, Distance = b.Position.DistanceTo(camera), Turn = b.Flung ? b.Turn : default });
         }
         _stepWorst = Math.Max(_stepWorst, ThreadClock.Ms(started));
+        if (trace != 0) PresentTrace.XLap(this is MusouCrowd ? PresentTrace.XcBodies : PresentTrace.XcOther, trace);
     }
 
     /// <summary>Draws <see cref="Items"/>.</summary>
@@ -267,8 +297,11 @@ public abstract partial class CrowdView : Node3D
     protected void Draw(float delta)
     {
         ulong started = ThreadClock.Mark();
+        long trace = PresentTrace.CrowdOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // lighting-1130 harness: 0 = off, nothing is timed
+        bool traceMain = this is MusouCrowd;   // the Ork crowd in detail; any other crowd view as one time and one count
         _odd = !_odd;
         Items.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        if (trace != 0) trace = PresentTrace.XLap(traceMain ? PresentTrace.XcSort : PresentTrace.XcOther, trace);
 
         bool anyVat = false;
         if (!NoVat) foreach (int type in Types) if (LookOf(type)?.Vat?.Mesh is not null) { anyVat = true; break; }
@@ -300,17 +333,29 @@ public abstract partial class CrowdView : Node3D
         _unused.Clear();
         foreach (var (key, s) in _skinnedByKey) if (!s.Used) { s.Root.Visible = false; s.Key = int.MinValue; _unused.Add(key); }
         foreach (var key in _unused) _skinnedByKey.Remove(key);
-        int batches = 0;
+        if (trace != 0) trace = PresentTrace.XLap(traceMain ? PresentTrace.XcDraw : PresentTrace.XcOther, trace);
+        int batches = 0, traceFloats = 0;
         foreach (var f in _far.Values)
         {
             f.Node.Multimesh.VisibleInstanceCount = f.Count;
             if (f.Count == 0) continue;
             batches++;
             RenderingServer.MultimeshSetBuffer(f.Node.Multimesh.GetRid(), f.Buffer);
+            traceFloats += f.Buffer.Length;
             if (!f.Boxed && !OneBatch) Box(f);
         }
         FarBatches = batches;
         ShownSkinned = skinned; ShownVat = vat; LeftOut = left;
+        if (trace != 0)
+        {
+            PresentTrace.XLap(traceMain ? PresentTrace.XcUpload : PresentTrace.XcOther, trace);
+            if (traceMain)
+            {
+                PresentTrace.XAdd(PresentTrace.XcItems, Items.Count); PresentTrace.XAdd(PresentTrace.XcSkinned, skinned);
+                PresentTrace.XAdd(PresentTrace.XcBatches, _far.Count); PresentTrace.XAdd(PresentTrace.XcBatchesUsed, batches); PresentTrace.XAdd(PresentTrace.XcFloats, traceFloats);
+            }
+            else PresentTrace.XAdd(PresentTrace.XcOtherItems, Items.Count);
+        }
         _drawWorst = Math.Max(_drawWorst, ThreadClock.Ms(started));
     }
 
@@ -343,7 +388,7 @@ public abstract partial class CrowdView : Node3D
                 _skinned.Add(s);
                 _builtSince++;
             }
-            s.Key = it.Key; s.Clip = -1;
+            s.Key = it.Key; s.Clip = -1; s.TraceClip = null;
             _skinnedByKey[it.Key] = s;
         }
         s.Used = true;
@@ -359,6 +404,12 @@ public abstract partial class CrowdView : Node3D
         bool due = it.Clip != s.Clip || it.Distance <= Limits.HalfRateMetres || ((it.Key & 1) == 0) == _odd || bones || s.Flinched;   // a flinching Ork is posed every frame, and once more when it ends
         if (!due) return true;
         s.Clip = it.Clip;
+        if (PresentTrace.CrowdOn && this is MusouCrowd)
+        {
+            _traceQuiet = !bones && !s.Flinched;
+            PresentTrace.XAdd(PresentTrace.XcPosed, 1);
+            if (it.Key < 0) PresentTrace.XAdd(PresentTrace.XcPosedBody, 1);
+        }
         PoseSkinned(s, it);
         if (bones) PoseFlinch(s, it, new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * it.Kick);
         s.Flinched = bones;
@@ -407,6 +458,13 @@ public abstract partial class CrowdView : Node3D
 
     protected void Pose(Skinned s, HavokBoundAnimation clip, float time)
     {
+        if (PresentTrace.CrowdOn && this is MusouCrowd)
+        {
+            // lighting-1130 harness: a clip-only pose of the same clip at the same sampled time as this member's last one, with no flinch now or last time, writes the same values again.
+            if (_traceQuiet && ReferenceEquals(s.TraceClip, clip) && s.TraceTime == time) PresentTrace.XAdd(PresentTrace.XcPosedSame, 1);
+            s.TraceClip = _traceQuiet ? clip : null; s.TraceTime = time;
+            PresentTrace.XAdd(PresentTrace.XcBoneCalls, 3 * s.Rest.Length);
+        }
         if (_sample.Length != clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];
         clip.Animation.SampleInto(time, _sample);
         if (_pose.Length != s.Rest.Length) _pose = new Transform3D[s.Rest.Length];

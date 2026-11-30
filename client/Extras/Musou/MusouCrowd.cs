@@ -154,6 +154,7 @@ public partial class MusouCrowd : CrowdView
     {
         UpkeepLooks("musou");
         WarmPool();
+        long trace = PresentTrace.CrowdOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // lighting-1130 harness (--present-trace-crowd): 0 = off, nothing is timed
         Items.Clear();
         _seen.Clear();
         _flinchable.Clear();
@@ -222,6 +223,7 @@ public partial class MusouCrowd : CrowdView
         _gone.Clear();
         foreach (var id in _gait.Keys) if (!_seen.Contains(id)) _gone.Add(id);
         foreach (var id in _gone) _gait.Remove(id);
+        if (trace != 0) PresentTrace.XLap(PresentTrace.XcLoop, trace);   // the per-enemy loop and the per-id bookkeeping after it
         AddBodyItems(camera, delta);
         Draw(delta);
     }
