@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4597 spec table rows: **3435 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4600 spec table rows: **3438 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 493 | 430 | 406 | 131 | 12 |
+| Movement (critical) | 496 | 433 | 409 | 131 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 4597 spec table rows: **3435 tagged**, 759 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 359 | 357 | 125 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3435** | 3117 | 2395 | 1046 | 37 |
+| **All areas** | **3438** | 3120 | 2398 | 1046 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2201 |
-| confidence: medium | 1177 |
+| kind: ours | 2204 |
+| confidence: medium | 1180 |
 | confidence: low | 1107 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (493)
+### Movement (gameplay-critical) (496)
 
 *Spec section: Extracted parameters*
 
@@ -612,6 +612,9 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-C3096621` | Late pin pass | The characters pose before the networked view places them (priority -10), so a pin held in world space was drawn one frame of body motion off it (tactical: up to 25 cm, the held-pin error per frame); a pass after the placement (priority 1000) solves the held… (m) | kind: ours; confidence: medium | ours | Late pin pass: compare with SM1 by measuring on a flat spot of the same map. Ours: The characters pose before the networked view places them (priority… | ☐ |
 | `R-ACD57AB2` | Sprint-stop flag (F3) | The full sprint-stop clip starts only with the simulation's `SprintStop` flag when the simulation has the stop (a config without it keeps the heuristic). Lost against the heuristic: 5 of 5 in `--feel-seq tactical` (the turn-out into a strafe with the stick… | kind: ours; confidence: medium | owner's approval of the player feel batch (2026-11-30) and lead 43's rulings; the graphs' stop blends (0.333 / 0.15 / 0.1 s, read from the install) | Sprint-stop flag (F3): compare with SM1 by timing a run over a known distance. Ours: The full sprint-stop clip starts only with the simulation's… | ☐ |
 | `R-CEF4FEBB` | Ready-run reversal (F4) | The ready run's blend stays through the damped velocity's zero crossing while the raw speed is above 0.5 m/s (`KeepBlendThroughReversal`): one-frame stance flips 16 of 16 reversals before, 0 of 180 tactical stops and 0 in `--feel-seq moving` (4 with… (m/s) | kind: ours; confidence: medium | owner's approval of the player feel batch (2026-11-30) and lead 43's rulings; the graphs' stop blends (0.333 / 0.15 / 0.1 s, read from the install) | Ready-run reversal (F4): compare with SM1 by timing a run over a known distance. Ours: The ready run's blend stays through the damped velocity's zero… | ☐ |
+| `R-CB15C038` | Correction release (QA fix) | A running settle of the own marine lets go (0.15 s slide onto the pose) when the drawn body is more than 0.25 m from its predicted place (`StopCorrectionRelease`): a prediction correction is carrying the drawn root. QA's heavy bolter stop: after a 134 ms… (m) | kind: ours; confidence: medium | QA report Q2; value ours | Correction release (QA fix): compare with SM1 by measuring on a flat spot of the same map. Ours: A running settle of the own marine lets go (0.15 s slide onto the… | ☐ |
+| `R-FEAB62CE` | Hand-off blend (QA fix) | The settle hands a boot to the pose at once only within 0.3 mm of the pose's ankle (`StopHandOffDrop`); any larger hand-off is blended over 0.08 s (a 2 to 4 mm hand-off moved the boot in one frame: the settle-end pop). No 4 mm floor was needed (m) | kind: ours; confidence: medium | QA report Q2; value ours | Hand-off blend (QA fix): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: The settle hands a boot to the pose at once only within 0.3 mm of the… | ☐ |
+| `R-225112BF` | Gate T10 and the counting basis (fourth rulings) | T10: no ankle more than 60 cm from the root once the body is at rest, and no end residual over 20 cm outside the reach-clamp nudge. The idles' own stances reach 61 to 74 cm (rifle and heavy bolter aim; old build too: heavy 6 of 40 ready stops, rifle aim 3 of… (m, m/s) | kind: ours; confidence: medium | lead 43's fourth rulings | Gate T10 and the counting basis (fourth rulings): compare with SM1 by timing a run over a known distance. Ours: T10: no ankle more than 60 cm from the root once the body is at rest… | ☐ |
 | `R-50BFBEF3` | Restore switches | `--old-transitions` (all of item 2), `--old-stop-settle` (F1 + F2 and the late pass), `--old-sprint-edge-stop` (F3), `--old-ready-reversal` (F4); all profiles | kind: ours | ours | Restore switches: compare with SM1 by feel or video. Ours: --old-transitions (all of item 2), --old-stop-settle (F1 + F2 and the… | ☐ |
 | `R-A6B0E557` | Gate before / after (final tip) | Headless, `--map none`, 60 fps target, 3 passes of 60 stops per weapon against the `--old-transitions` / diagnosis baselines; the machine was shared (frame drops). Feet settled after rest, median, before -> after: bolter relaxed 767 -> 433 ms, ready 533 ->… (ms, cm) | confidence: medium | measured | Gate before / after (final tip): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Headless, --map none, 60 fps target, 3 passes of 60 stops per weapon… | ☐ |
 
