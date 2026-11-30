@@ -50,6 +50,16 @@ public sealed class CameraBoom
     /// <summary>The pull-in's speed (m/s) under an acceleration limit after the last <see cref="Step"/> (0 without one; diagnostics, tests).</summary>
     public float PullSpeed => _pullSpeed;
 
+    /// <summary>
+    /// feel/flight-camera: keeps a held place in metres when the cast's length changes (the rig camera's single guard: the legs keep pulling the camera in while the guard holds, so a
+    /// fraction of the shrinking line would sink the camera toward the head). A fraction under 1 is rescaled by <paramref name="previousLength"/> ÷ <paramref name="length"/>, at most 1.
+    /// </summary>
+    public void HoldLength(float previousLength, float length)
+    {
+        if (Fraction >= 1f || !(previousLength > 1e-3f) || !(length > 1e-3f) || !float.IsFinite(previousLength + length)) return;
+        Fraction = MathF.Min(1f, Fraction * previousLength / length);
+    }
+
     /// <summary>Back to the wanted place (a respawn).</summary>
     public void Reset() { Fraction = 1f; _free = 0f; _out = 0f; _pullSpeed = 0f; LastSoft = 1f; }
 
