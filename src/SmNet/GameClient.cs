@@ -259,7 +259,7 @@ public sealed partial class GameClient
     /// tick ahead of it); clip times use <see cref="ClipFraction"/>.
     /// </summary>
     public float TickFraction => DrawFraction();
-    /// <summary>feel/controls: the newest tick ran early (<see cref="Update(Func{uint, PlayerInput}, bool)"/>) and no scheduled tick has run since; the time it ran.</summary>
+    /// <summary>feel/controls: the newest tick ran early (<see cref="Update(Func{uint, PlayerInput}, bool, double)"/>) and no scheduled tick has run since; the time it ran.</summary>
     TimeSpan? _earlyRanAt;
     /// <summary>feel/controls: ticks run early on an input edge since the client started (diagnostics, test aids).</summary>
     public int EarlyTicks { get; private set; }
