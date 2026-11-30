@@ -20,7 +20,7 @@ $script:QuietStamp = Join-Path $script:SmRoot 'tmp\lighting-1130\quiet-last-rele
 
 function Get-CommitFreeGB { [math]::Round((Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory / 1MB, 1) }
 function Get-GodotGames { @(Get-Process Godot*, sm-reimpl* -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notlike '*console*' }) }
-function Write-Run([string]$text) { $line = "$((Get-Date).ToUniversalTime().ToString('HH:mm:ss'))Z $text"; Write-Host $line; if ($script:RunLog) { Add-Content -LiteralPath $script:RunLog -Value $line } }
+function Write-Run([string]$text) { $line = "$((Get-Date).ToUniversalTime().ToString('HH:mm:ss'))Z $text"; Write-Host $line; if ($script:RunLog) { for ($try = 0; $try -lt 20; $try++) { try { Add-Content -LiteralPath $script:RunLog -Value $line -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 150 } } } }   # a reader may hold the log for a moment (2026-11-30, 07:19 UTC: one failed append ended a hold after its first run): retried, never fatal
 
 function Test-LockLive([string]$file) {
     if (-not (Test-Path -LiteralPath $file)) { return $false }
