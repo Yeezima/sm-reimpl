@@ -50,6 +50,13 @@ public enum ContentExtras : uint
     /// Musou Mode's profile or the faithful game. Its version (<c>ExecutionRules.Version</c>, <c>Extras/Executions</c>) is hashed only when this flag is set; the extended and Warfront hashes moved with it.
     /// </summary>
     Executions = 128,
+    /// <summary>
+    /// First shot (owner-approved player feel batch 2026-11-29, item 1; docs/added-content.md section 14): a fresh legal trigger press fires on the tick that accepts it (no raise wait), the plasma
+    /// pistol's press starts its charge at once, the pistols' swing cancel covers the plasma pistol and fires on the cancel tick, and a fresh press during a ground sprint ends the sprint and fires
+    /// (<see cref="SimConfig.InstantFirstShot"/>, <c>Extras/FirstShot</c>). In <see cref="ContentExtrasInfo.All"/> (Classic PvP Extended) and <see cref="ContentProfiles.WarfrontProfile"/>; never in
+    /// Musou Mode's profile or the faithful game. Its version (<c>FirstShot.Version</c>) is hashed only when this flag is set; the extended and Warfront hashes moved with it. Restore switch <c>--old-first-shot</c>. Its <c>--content</c> list name is <c>tap</c> (three letters, so the server's refusal of <c>extended</c> still fits its 200 characters).
+    /// </summary>
+    FirstShot = 256,
 }
 
 /// <summary>The build-wide facts about <see cref="ContentExtras"/> (C# 14 static extension members: <c>ContentExtras.WireVersion</c>, <c>ContentExtras.Compiled</c>).</summary>
@@ -108,7 +115,7 @@ public static class ContentExtrasInfo
         /// Every added content of the <c>extended</c> profile. <see cref="ContentExtras.Musou"/> is a mode of its own and not in it (its profile is
         /// <c>musou</c> alone); <see cref="Known"/> has every flag.
         /// </summary>
-        public static ContentExtras All => ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather | ContentExtras.Executions;   // executions X1 (2026-11-25; the extended hash moved with it); weather W3 (2026-11-21; the extended hash moved with it); the Classic autocannon since 2026-11-11 (the extended hash moved with it)
+        public static ContentExtras All => ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather | ContentExtras.Executions | ContentExtras.FirstShot;   // first shot (2026-11-30; the extended hash moved with it); executions X1 (2026-11-25; the extended hash moved with it); weather W3 (2026-11-21; the extended hash moved with it); the Classic autocannon since 2026-11-11 (the extended hash moved with it)
 
         /// <summary>Every flag this source tree knows: <see cref="All"/> and <see cref="ContentExtras.Musou"/>.</summary>
         public static ContentExtras Known => ContentExtras.All | ContentExtras.Musou;
@@ -132,7 +139,7 @@ public static class ContentProfiles
     public static bool IsMusouFamily(string? profile) => profile is Musou or Warfront;
 
     /// <summary>The flags of <see cref="Warfront"/>: Musou's simulation, the campaign and, since executions X1 (2026-11-25; the Warfront hash moved with it), <see cref="ContentExtras.Executions"/>.</summary>
-    public static ContentExtras WarfrontProfile => ContentExtras.Musou | ContentExtras.Warfront | ContentExtras.Executions;
+    public static ContentExtras WarfrontProfile => ContentExtras.Musou | ContentExtras.Warfront | ContentExtras.Executions | ContentExtras.FirstShot;   // first shot (2026-11-30; the Warfront hash moved with it)
 
     /// <summary>
     /// The profile a server or client runs without <c>--content</c> (the owner's default, 2026-10-28: he plays the Ork and gore). A one-line change
@@ -145,7 +152,7 @@ public static class ContentProfiles
 
     /// <summary>The flag names of a list (lower case, as <c>--content</c> takes them).</summary>
     static readonly (string Name, ContentExtras Flag)[] Flags =
-        [("orks", ContentExtras.Orks), ("gore", ContentExtras.Gore), ("loyalist-barks", ContentExtras.LoyalistBarks), ("autocannon", ContentExtras.Autocannon), ("weather", ContentExtras.Weather), ("executions", ContentExtras.Executions), (Musou, ContentExtras.Musou)];
+        [("orks", ContentExtras.Orks), ("gore", ContentExtras.Gore), ("loyalist-barks", ContentExtras.LoyalistBarks), ("autocannon", ContentExtras.Autocannon), ("weather", ContentExtras.Weather), ("executions", ContentExtras.Executions), ("tap", ContentExtras.FirstShot), (Musou, ContentExtras.Musou)];
 
     /// <summary>
     /// Parses a <c>--content</c> value: <c>faithful</c>, <c>extended</c>, <c>musou</c> or flags such as <c>orks,gore</c> (case and spaces ignored). False
@@ -317,6 +324,24 @@ public sealed partial record SimConfig
 
     /// <summary>Hook for added content (docs/added-content.md): sets <paramref name="on"/> when an extra lets light melee attacks be spammed (<see cref="MeleeSpam"/>).</summary>
     partial void ExtrasMeleeSpam(ref bool on);
+
+    /// <summary>
+    /// First shot (player feel batch 2026-11-29, item 1; <see cref="ContentExtras.FirstShot"/>): a fresh legal trigger press fires on the tick that accepts it (no raise wait), the pistols' swing cancel
+    /// covers the plasma pistol and fires on its tick, and a fresh press that really fires ends a ground sprint (<see cref="SmSim.FirstShot"/>). False in the faithful game, Musou Mode and with the restore
+    /// switch <see cref="OldFirstShot"/>. Set by added content through <see cref="ExtrasInstantFirstShot"/>; not hashed itself (the first-shot block covers it).
+    /// </summary>
+    public bool InstantFirstShot
+    {
+        get
+        {
+            bool on = false;
+            ExtrasInstantFirstShot(ref on);   // EXTRAS-HOOK
+            return on;
+        }
+    }
+
+    /// <summary>Hook for added content (docs/added-content.md): sets <paramref name="on"/> when an extra fires the first shot on the accepting tick (<see cref="InstantFirstShot"/>).</summary>
+    partial void ExtrasInstantFirstShot(ref bool on);
 
     /// <summary>
     /// sim/sprint-melee-charge (owner 2026-11-15, decided for Musou the same day): true when added content keeps a light press while sprinting a swing (Musou Mode's input), so the sprint charge
