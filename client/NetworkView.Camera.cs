@@ -76,6 +76,7 @@ public partial class NetworkView
     readonly CameraBoom _rigGuard = new();      // feel/flight-camera: the single wall guard, head to the damped camera (the only instant pull-in left in the rig camera)
     /// <summary>feel/flight-camera: metres the single wall guard's instant clamp moved the camera this frame (0 when it did not clamp; the flight trace, tests).</summary>
     float _rigGuardCut;
+    float _rigGuardLength;   // feel/flight-camera: the guard's line length last frame (its held place is kept in metres, CameraBoom.HoldLength)
     /// <summary>
     /// feel/flight-camera test aid <c>--guard-legs</c>: the single guard casts along the legs' own path (head, the height leg's end, the shoulder, the pivot, the camera) instead of the
     /// straight line from the head, so it cuts only when the camera is really in geometry (the straight line clips corners the legs go round). Still one hard-radius guard: instant in,
@@ -397,6 +398,8 @@ public partial class NetworkView
             }
             if (total > 1e-3f)
             {
+                if (_cameraPlaced) _rigGuard.HoldLength(_rigGuardLength, total);   // held in metres, as the straight-line guard
+                _rigGuardLength = total;
                 float before = _rigGuard.Fraction;
                 float frac = free < 0f ? 1f : Math.Clamp(free / total, 0f, 1f);
                 _rigGuard.Step(frac, frac, total, delta, _cameraPlaced);
@@ -409,6 +412,9 @@ public partial class NetworkView
         {
             float before = _rigGuard.Fraction;
             float guardLength = head.DistanceTo(damped);
+            // The held place stays in metres: while the guard holds, the legs keep pulling the camera in, and a fraction of the shrinking line would sink it toward the head.
+            if (_cameraPlaced) { _rigGuard.HoldLength(_rigGuardLength, guardLength); before = _rigGuard.Fraction; }
+            _rigGuardLength = guardLength;
             var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius);
             if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
             damped = guarded;

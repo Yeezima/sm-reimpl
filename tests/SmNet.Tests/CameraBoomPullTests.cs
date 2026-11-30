@@ -195,4 +195,42 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         Assert.InRange(grewAt, CameraBoom.ReleaseHold, CameraBoom.ReleaseHold + 2 * Dt);
         Assert.Equal(0f, guard.PullSpeed);
     }
+
+    [Fact]
+    public void A_held_guard_keeps_its_place_in_metres_while_the_line_shrinks()
+    {
+        // The guard cut to 0.26 of a 5.4 m line (1.4 m from the head); the legs then pull the camera in to 0.3 m within a second. The held place stays 1.4 m (or the camera's
+        // own place once that is nearer), never a fraction of the shrinking line.
+        var guard = new CameraBoom();
+        float length = 5.4f;
+        guard.Step(1f, 1f, length, Dt, placed: false);
+        guard.Step(0.26f, 0.26f, length, Dt, true);
+        float held = guard.Fraction * length;
+        Assert.Equal(1.4f, held, 1);
+        for (int i = 0; i < 60; i++)
+        {
+            float next = MathF.Max(0.3f, length - 28f * Dt);   // the legs' pull at their cap
+            guard.HoldLength(length, next);
+            length = next;
+            float soft = MathF.Min(1f, held / length);   // the way to the camera is clear up to the held place
+            guard.Step(soft, soft, length, Dt, true);
+            float place = guard.Fraction * length;
+            Assert.True(place >= MathF.Min(held, length) - 1e-3f, $"frame {i}: the camera sank to {place:F2} m (held {held:F2} m, line {length:F2} m)");
+            Assert.True(place <= length + 1e-4f);
+        }
+        // The fraction alone (no rescale) would leave the camera at 0.26 of 0.3 m.
+        var plain = new CameraBoom();
+        plain.Step(1f, 1f, 5.4f, Dt, placed: false);
+        plain.Step(0.26f, 0.26f, 5.4f, Dt, true);
+        Assert.True(plain.Fraction * 0.3f < 0.1f);
+        // A fraction of 1 is left alone, and bad lengths change nothing.
+        var open = new CameraBoom();
+        open.HoldLength(5f, 1f);
+        Assert.Equal(1f, open.Fraction);
+        guard.Fraction = 0.5f;
+        guard.HoldLength(float.NaN, 2f);
+        Assert.Equal(0.5f, guard.Fraction);
+        guard.HoldLength(2f, 0f);
+        Assert.Equal(0.5f, guard.Fraction);
+    }
 }
