@@ -322,3 +322,15 @@ options). A faithful match with every rule at its default is the original game: 
 regeneration off, gravity, jump pack fuel and recharge, infinite ammo and executions off will live in `Extras/HostRules/` behind `Extras*` hooks, so an extras-off build lacks them.
 The owner allows them on a Faithful-profile server on the usual build (2026-12-01). Until then `RuleSet.Validate` refuses them on the server (`--rules`) and the client (the
 Challenge), and the catalog marks them not yet effective.
+
+## 16. Hit signature (`Extras/HitSignature`; hit-signatures, 2026-11-30; no flag of its own)
+
+The owner (2026-11-30): the armour clang "needs to be more of a crunch" (Extended only), and both visual treatments of a hit built for his pick. The always-on part (part S: no armour clang on a health hit, both layers on the breaking hit) and treatment A are core, both Classic profiles (`client/NetworkView.HitSignatureCore.cs`, `client/HitContactFx.cs`); only treatment B and the crunch are added content.
+
+| Piece | What |
+|---|---|
+| Gate | `HitSignatureRules.On`: Classic PvP with the Extended profile's blood flag (`Gore`), the classic-hit-effects precedent (lead ruling 2026-11-30: no new `ContentExtras` flag, so no config hash moves; protocol 95). Bends rule 2 of section 4 ("owns a flag") as that precedent did. |
+| Hooks (`// EXTRAS-HOOK`, pinned in `ExtrasBoundaryTests.Hooks`) | `ExtrasArmourHitSound` (the armour post's crunch: shape, an alternative original layer, the weapon's armour case kept or not), `ExtrasHitContact` (the contact flash), `ExtrasHitBroke` (the break tick), `ExtrasHitSignatureOn` (the start line), all declared in `client/NetworkView.HitSignatureCore.cs`, implemented once in `client/Extras/HitSignature/NetworkView.HitSignature.cs`, each returning at once outside Classic Extended. |
+| Rules | `client/Extras/HitSignature/HitSignatureRules.cs` (namespace `SmClient.Extras.HitSignature`, engine-free, linked into `SmNet.Tests` with added content): the gate, the crunch sets, the flash's size, life and colours, the break tick, the defaults. |
+| Switches | `--armour-crunch a1\|a2\|a3\|b1\|b2\|off`, `--old-armour-crunch`, `--hit-signature b` (falls back to a outside Classic Extended, with a line), `--old-hit-signature` (docs/commands.md). |
+| Not built | the victim pose hold, the impact duck, the camera micro-kick (lead ruling 2026-11-30). |

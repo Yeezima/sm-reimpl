@@ -58,7 +58,9 @@ public partial class NetworkView
     /// Posts a swing's data hit events at <paramref name="at"/> (Godot space; the armour and flesh layers together, <see cref="PostPlayerHitSound"/>). Returns the events joined, or null when the data
     /// has none for the strike. The log line says the ability, the strike and the rank.
     /// </summary>
-    string? PostDataMeleeHit(PlayerState attacker, bool heavy, int step, bool secondary, string target, Vector3 at, string source, bool? armoured = null)
+    /// <remarks>hit-signatures part S: <paramref name="struck"/> (the Classic call sites) posts by what the hit struck (<see cref="PostStruckSound"/>); null keeps the old rule on
+    /// <paramref name="armoured"/> (Musou Mode, Warfront, <c>--old-hit-sound-state</c>).</remarks>
+    string? PostDataMeleeHit(PlayerState attacker, bool heavy, int step, bool secondary, string target, Vector3 at, string source, bool? armoured = null, HitStruck? struck = null, string path = "M")
     {
         if (_sound is null) return null;
         var (wargear, ability, events) = MeleeHitData(attacker, heavy, step, secondary);
@@ -68,7 +70,12 @@ public partial class NetworkView
             if (LogSound("melee")) GD.Print($"MELEE HIT SOUND t {_connectedFor:F3} P{attacker.PlayerId} melee on {target} ({source}) wargear {wargear ?? "-"} strike {strike} ability {(ability.Length > 0 ? ability : "-")} rank {rank}: no hit sound in the data");
             return null;
         }
-        foreach (var evt in events) PostPlayerHitSound(evt, new SoundEmitter { Position = at, Label = $"melee hit on {target}", OneShot = true }, LoudnessArg.MeleeHit, armoured);   // sound/louder-farther: melee hits x2
+        foreach (var evt in events)
+        {
+            var e = new SoundEmitter { Position = at, Label = $"melee hit on {target}", OneShot = true };
+            if (struck is { } s) PostStruckSound(evt, e, LoudnessArg.MeleeHit, s, melee: true, path, target, source);   // hit-signatures part S
+            else PostPlayerHitSound(evt, e, LoudnessArg.MeleeHit, armoured);   // HIT-PATH-W: sound/louder-farther: melee hits x2 (Musou, Warfront, --old-hit-sound-state)
+        }
         CountSound(secondary ? "melee hit secondary" : "melee hit");
         _meleeHitPosts++;
         string joined = string.Join("+", events);
@@ -116,7 +123,10 @@ public partial class NetworkView
         _ownSwings.Strike(_connectedFor, me.MeleeHeavy, me.MeleeStep, sounded: at is not null, victim);
         if (at is not { } spot) return;
         _ownStrikeSoundAt = _connectedFor;
-        string? played = synth is { } s ? PlayProceduralHit(s, ToGodot(spot), "own strike") : PostDataMeleeHit(me, me.MeleeHeavy, me.MeleeStep, secondary: false, victim > 0 ? $"P{victim}" : "an enemy", ToGodot(spot), "at the strike", armoured);
+        // hit-signatures M1: in Classic the armour book's prediction for this strike (booked once); treatment A's contact effect on the same frame
+        HitStruck? struck = PartS && victim > 0 ? OwnStrikeStruck(victim, me.MeleeHeavy) : null;
+        if (struck is { } hs) foreach (var p in all) if (p.PlayerId == victim) { HitContactOwnStrike(me, victim, p, hs); break; }
+        string? played = synth is { } s ? PlayProceduralHit(s, ToGodot(spot), "own strike") : PostDataMeleeHit(me, me.MeleeHeavy, me.MeleeStep, secondary: false, victim > 0 ? $"P{victim}" : "an enemy", ToGodot(spot), "at the strike", armoured, struck, "M1");
         if (synth is not null) { CountSound("melee hit"); if (LogSound("melee") || LogSound("tag")) GD.Print($"MELEE HIT SOUND t {_connectedFor:F3} {MeleeWargear(me)} at the strike, event {played}"); }
     }
 

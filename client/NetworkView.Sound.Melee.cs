@@ -75,13 +75,15 @@ public partial class NetworkView
     /// <summary>
     /// Posts a melee or charge hit sound at a victim (the armour and flesh layers together, as for a bullet: <see cref="PostPlayerHitSound"/>). Returns the event posted or null.
     /// </summary>
-    string? PostMeleeHit(PlayerState attacker, int victimId, System.Numerics.Vector3 victimPosition, bool charge, bool dash, string source, bool heavy = false, int step = 0, bool secondary = false)
+    /// <remarks>hit-signatures part S: <paramref name="struck"/> (the Classic call sites) posts by what the hit struck; null keeps the old rule (Musou, Warfront, <c>--old-hit-sound-state</c>).</remarks>
+    string? PostMeleeHit(PlayerState attacker, int victimId, System.Numerics.Vector3 victimPosition, bool charge, bool dash, string source, bool heavy = false, int step = 0, bool secondary = false, HitStruck? struck = null)
     {
         if (_soundTriggers is null || _sound is null || _config is null || NoMeleeSounds) return null;
         var where = victimPosition + new System.Numerics.Vector3(0f, 0f, 1.2f);
+        string path = attacker.PlayerId == _client?.PlayerId ? (charge ? "M3" : "M2") : charge ? "M6" : "M5";
         // sound/original-hits: a swing's hit is the data's event for its ability and rank (no synth, no layer).
         if (!charge && ProceduralHitSound(attacker, charge, dash) is null)
-            return PostDataMeleeHit(attacker, heavy, step, secondary, $"P{victimId}", ToGodot(where), source);
+            return PostDataMeleeHit(attacker, heavy, step, secondary, $"P{victimId}", ToGodot(where), source, struck: struck, path: path);
         // fx/melee-hit-sound (--generated-melee-hit-sound): the generated sound replaces the original of its weapons (none of the layers below then).
         if (ProceduralHitSound(attacker, charge, dash) is { } synth)
         {
@@ -93,11 +95,15 @@ public partial class NetworkView
         }
         string? evt = charge ? ChargeHitEvent(attacker, dash) : MeleeWargear(attacker) is { } m ? _soundTriggers.MeleeHitSound(m) : null;
         if (evt is null) return null;
-        PostPlayerHitSound(evt, new SoundEmitter { Position = ToGodot(where), Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true });
+        var hitAt = new SoundEmitter { Position = ToGodot(where), Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true };
+        if (struck is { } s) PostStruckSound(evt, hitAt, VoiceOffset.None, s, melee: true, path, $"P{victimId}", source);   // hit-signatures part S
+        else PostPlayerHitSound(evt, hitAt);   // HIT-PATH-W: unknown = both (Musou, Warfront, --old-hit-sound-state)
         // anim/melee-interaction (ours; --charge-hit-layer): a charge hit layers the charging weapon's own hit sound under the body smash (the data's two impacts together: crunchier). Off by default since sound/original-hits.
         if (charge && !dash && ChargeHitLayer && !NoChargeImpact && MeleeWargear(attacker) is { } layer && _soundTriggers.MeleeHitSound(layer) is { } weaponHit && weaponHit != evt)
         {
-            PostPlayerHitSound(weaponHit, new SoundEmitter { Position = ToGodot(where), Label = $"charge hit layer on P{victimId}", OneShot = true });
+            var layerAt = new SoundEmitter { Position = ToGodot(where), Label = $"charge hit layer on P{victimId}", OneShot = true };
+            if (struck is { } ls) PostStruckSound(weaponHit, layerAt, VoiceOffset.None, ls, melee: true, "M4", $"P{victimId}", source);   // hit-signatures M4: the same class as the smash
+            else PostPlayerHitSound(weaponHit, layerAt);   // HIT-PATH-W
             CountSound("charge hit layer");
         }
         CountSound(charge ? "charge hit" : "melee hit");
@@ -131,6 +137,7 @@ public partial class NetworkView
     {
         // Hit reactions (2026-11-11): the inferred hits also start the victims' light-melee flinch (NetworkView.UpperBody.cs RandomFlinch), so they are found with the sounds off too.
         bool sound = _soundTriggers is not null && _sound is not null && !NoMeleeSounds;
+        ArmourBookFrame();   // hit-signatures: the armour book, also when the effects are off (once a frame)
         if (_client is null || _config is null || (!sound && (NoFlinch || OldHitReactions || Lean))) return;
         double now = _connectedFor;
         int ownId = _client.PlayerId;
@@ -146,6 +153,13 @@ public partial class NetworkView
             var p = all[i];
             _meleeSoundPresent.Add(p.PlayerId);
             _meleeConfirm.Observe(p.PlayerId, p.Alive, p.Health + p.Shield, now);
+            if (p.PlayerId != ownId && PartS)
+            {
+                // hit-signatures (owner "Include, with a clip"): another player's record carries no shield or health (0 + 0 above), so his damage mark confirms the hit (protocol 71)
+                bool markKnown = _meleeMarkSeen.TryGetValue(p.PlayerId, out byte wasMark);
+                _meleeMarkSeen[p.PlayerId] = p.DamageCount;
+                _meleeConfirm.ObserveMark(p.PlayerId, markKnown && p.Alive && PlayerHitFxRules.DamageMarkChanged(wasMark, p.DamageCount), now);
+            }
             if (p.Alive) { _meleeLastAlive[p.PlayerId] = (p, -1); pool.Add(p); }
             else if (_meleeLastAlive.TryGetValue(p.PlayerId, out var last))
             {
@@ -184,15 +198,16 @@ public partial class NetworkView
             if (a < 0 || v < 0) continue;
             var strike = _meleeHitStrikes.GetValueOrDefault((hit.Attacker, hit.Victim), (Heavy: all[a].MeleeHeavy, Step: all[a].MeleeStep));
             _meleeHitStrikes.Remove((hit.Attacker, hit.Victim));
-            if (sound) PostMeleeHit(all[a], hit.Victim, pool[v].Position, hit.Charge, hit.Dash, "inferred from the snapshots", strike.Heavy, strike.Step);
+            if (sound) PostMeleeHit(all[a], hit.Victim, pool[v].Position, hit.Charge, hit.Dash, "inferred from the snapshots", strike.Heavy, strike.Step, struck: PartS ? OthersMeleeStruck(pool[v]) : null);   // hit-signatures M5 / M6: the confirming mark, or the own state
             if (!strike.Heavy && !hit.Charge) RandomFlinch(hit.Victim, $"light melee hit by P{hit.Attacker}, inferred from the snapshots");   // a strike that reacts (stun, stagger) shows its reaction instead
         }
         _meleeSoundGate.Prune(_meleeSoundPresent.Contains);
         _meleeConfirm.Prune(_meleeSoundPresent.Contains);
         _meleeRushGone.Clear();
         foreach (var id in _meleeRushPrev.Keys) if (!_meleeSoundPresent.Contains(id)) _meleeRushGone.Add(id);
-        foreach (var id in _meleeRushGone) { _meleeRushPrev.Remove(id); _meleeLastAlive.Remove(id); }
+        foreach (var id in _meleeRushGone) { _meleeRushPrev.Remove(id); _meleeLastAlive.Remove(id); _meleeMarkSeen.Remove(id); }
     }
+    readonly Dictionary<int, byte> _meleeMarkSeen = new();
     readonly List<int> _meleeRushGone = new();
 
     /// <summary>The hum a melee wargear gives (cached; null when it has none that resolves).</summary>
@@ -240,5 +255,5 @@ public partial class NetworkView
     }
 
     /// <summary>The sound system's summary for the log line.</summary>
-    string MeleeSoundLog() => $"melee sounds: hits {_meleeHitPosts}, charge hits {_chargeHitPosts}, hums started {_humsStarted}";
+    string MeleeSoundLog() => $"melee sounds: hits {_meleeHitPosts}, charge hits {_chargeHitPosts}, hums started {_humsStarted}; {HitSignatureLog()}";
 }
