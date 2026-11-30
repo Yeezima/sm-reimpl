@@ -343,12 +343,25 @@ void fragment() {
         return m;
     }
 
-    static MultiMesh NewMultiMesh(Mesh mesh) => new()
+    /// <summary>
+    /// perf-fx-sound E1 (2026-11-30, identical output): the two sprite multimeshes carry the same huge custom AABB as their instances, so a buffer write no longer makes the engine loop over
+    /// every instance to rebuild the multimesh's own AABB and notify its instance (Godot 4.7.2: <c>MultiMesh.custom_aabb</c> "prevents costly runtime AABB recalculations"). Culling and the
+    /// transparent sort already read the instances' custom AABB, so nothing drawn changes. <c>--old-fx-aabb</c> restores the rebuild on every write.
+    /// </summary>
+    public static bool OldAabb { get; } = Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--old-fx-aabb");
+    static readonly Aabb HugeAabb = new(new Vector3(-5000, -5000, -5000), new Vector3(10000, 10000, 10000));
+
+    static MultiMesh NewMultiMesh(Mesh mesh)
     {
-        TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-        UseColors = true, UseCustomData = true,
-        Mesh = mesh, InstanceCount = Capacity, VisibleInstanceCount = 0,
-    };
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true, UseCustomData = true,
+            Mesh = mesh, InstanceCount = Capacity, VisibleInstanceCount = 0,
+        };
+        if (!OldAabb) mm.CustomAabb = HugeAabb;   // perf-fx-sound E1
+        return mm;
+    }
 
     /// <summary>Starts a frame: forgets last frame's quads.</summary>
     public void Begin(Vector3 cameraPosition)
