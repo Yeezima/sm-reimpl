@@ -491,7 +491,7 @@ public abstract partial class CrowdView : Node3D
         if (_verifyBefore.Length < n) _verifyBefore = new Transform3D[n];
         for (int b = 0; b < n; b++) _verifyBefore[b] = s.Skeleton.GetBonePose(b);
         PoseAll(s, clip, t);
-        s.BonesKnown = false;   // the full pose wrote every setter: the next changed-only pose starts over
+        RecordPose(s);   // review L2: the full pose wrote every setter from _pose, so the changed-only record is that pose and stays known (N=1 exercises C2 too)
         int bad = 0;
         for (int b = 0; b < n; b++) if (!SameTransform(_verifyBefore[b], s.Skeleton.GetBonePose(b))) bad++;
         _verifyChecked++; if (skipped) _verifySkipped++;
@@ -567,6 +567,22 @@ public abstract partial class CrowdView : Node3D
             s.Skeleton.SetBonePoseRotation(b, t.Basis.GetRotationQuaternion());
             s.Skeleton.SetBonePoseScale(b, t.Basis.Scale);
         }
+    }
+
+    /// <summary>C2's record set to what <see cref="PoseAll"/> just wrote from <c>_pose</c> (each value computed as <see cref="PoseAll"/> computes it): every bone known.</summary>
+    void RecordPose(Skinned s)
+    {
+        int n = _pose.Length;
+        if (s.LastPose is null || s.LastPose.Length != n) { s.LastPose = new Transform3D[n]; s.LastPos = new Vector3[n]; s.LastRot = new Quaternion[n]; s.LastScale = new Vector3[n]; }
+        for (int b = 0; b < n; b++)
+        {
+            var t = _pose[b];
+            s.LastPose[b] = t;
+            s.LastPos![b] = t.Origin;
+            s.LastRot![b] = t.Basis.GetRotationQuaternion();
+            s.LastScale![b] = t.Basis.Scale;
+        }
+        s.BonesKnown = true;
     }
 
     /// <summary>The clip's local pose at <paramref name="time"/> for the member's bones, into <c>_pose</c> (the rest where the clip has no track, the root locked over the member's place).</summary>
