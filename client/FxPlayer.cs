@@ -37,7 +37,7 @@ public sealed class FxEffect
     public bool Dead;
     public int Priority;
     /// <summary>Samples of the root's place for streamers (time, position), newest last.</summary>
-    internal List<(double T, Vector3 P)>? History;
+    internal FxHistory<(double T, Vector3 P)>? History;
     /// <summary>Decal elements of this effect already placed (a decal is placed once, then lives on its own: <see cref="FxPlayer"/> decals, M38).</summary>
     internal HashSet<CDecal>? PlacedDecals;
     internal int QuadsThisFrame;
@@ -402,7 +402,7 @@ public sealed partial class FxPlayer : Node3D
         if (repeat && system.Lifetime is { } rl && rl > 0.01f) e.Life = double.PositiveInfinity;
         if (repeat) e.Life = double.PositiveInfinity;
         if (LightCaps.Count > 0 && LightCaps.TryGetValue(name, out var lightCap)) e.LightCap = lightCap;
-        if (system.HasStreamer) e.History = new List<(double, Vector3)>();
+        if (system.HasStreamer) e.History = new FxHistory<(double, Vector3)> { ShiftOnRemove = OldEval };
         _effects.Add(e);
         if (ambient) _ambientCount++;
         Spawned++;
@@ -431,6 +431,7 @@ public sealed partial class FxPlayer : Node3D
         ExtrasFxBegin(dt);   // EXTRAS-HOOK: Musou Mode's GPU sprays advance their clock (musou/gpu-particles)
         _lights.Clear();
         _frameQuads = 0;
+        _gpuDrewThisFrame = false;
         BeginMeshes();
         for (int i = _effects.Count - 1; i >= 0; i--)
         {
@@ -447,9 +448,14 @@ public sealed partial class FxPlayer : Node3D
             if (e.History is { } h)
             {
                 h.Add((e.Age, e.Origin));
-                while (h.Count > 3 && e.Age - h[0].T > 4.0) h.RemoveAt(0);
+                while (h.Count > 3 && e.Age - h[0].T > 4.0) h.RemoveFirst();   // perf-fx-sound E3: a ring (FxHistory); --old-fx-eval moves the rest down as the list did
             }
             DrawEffect(e);
+        }
+        if (FxBatch.VerifyEvery > 0 && _verifyFrame++ % FxBatch.VerifyEvery == 0)   // perf-fx-sound E3: --fx-verify N
+        {
+            VerifyEval();
+            if (Stopwatch.GetTimestamp() >= _verifyPrintAt) { _verifyPrintAt = Stopwatch.GetTimestamp() + 10 * Stopwatch.Frequency; GD.Print(VerifyEvalLine()); }
         }
         DebugDraw?.Invoke(_batch);
         _batch.End();
@@ -567,7 +573,89 @@ public sealed partial class FxPlayer : Node3D
         return new Basis(y, roll) * new Basis(x, y, z);
     }
 
-    static float At(FxCurve c, float t, float fallback) => c.IsEmpty ? fallback : c.Evaluate(t);
+    static float At(FxCurve c, float t, float fallback) => _oldEvalNow ? (c.IsEmpty ? fallback : c.Evaluate(t)) : FxEval.At(c, t, fallback);
+    /// <summary>perf-fx-sound E3: a curve's value (span read unless the old path draws).</summary>
+    static float Ev(FxCurve c, float t) => _oldEvalNow ? c.Evaluate(t) : FxEval.Evaluate(c, t);
+    static System.Numerics.Vector4 Ev(FxColourCurve c, float t) => _oldEvalNow ? c.Evaluate(t) : FxEval.Evaluate(c, t);
+
+    // ---- perf-fx-sound E3 (2026-11-30, identical output): per-spawn constants, span curve reads, a ring for the streamer history and a carried search through it ----
+
+    /// <summary>
+    /// <c>--old-fx-eval</c>: the effects are evaluated as before (every spray particle reads nine curves and two cosines at its spawn's time fraction each frame, the curves through their
+    /// key lists, the streamer history drops its oldest sample by moving the rest and each ribbon point searches it from the newest end).
+    /// </summary>
+    public static bool OldEval { get; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-fx-eval") >= 0;
+    /// <summary>The path the current pass draws with: <see cref="OldEval"/> for the frame's own pass, the other one for the <c>--fx-verify</c> pass.</summary>
+    static bool _oldEvalNow = OldEval;
+    /// <summary>True while the <c>--fx-verify</c> pass draws into its scratch batch: no lights, decals or casings are placed and no counters move.</summary>
+    bool _verifyPass, _gpuDrewThisFrame;
+    FxBatch? _verifyBatch;
+    int _verifyFrame;
+    long _verifyFrames, _verifyQuads, _verifyMismatches, _verifyPrintAt;
+    readonly List<int> _verifyCounts = new();
+    /// <summary>perf-fx-sound E3 verify: frames checked, quads compared and frames whose quads (or quad counts) differed between the two evaluation paths.</summary>
+    public string VerifyEvalLine() => $"FX-VERIFY eval: frames {_verifyFrames} quads {_verifyQuads} mismatches {_verifyMismatches} (frame's path {(OldEval ? "old" : "new")}, checked against the {(OldEval ? "new" : "old")})";
+
+    /// <summary>
+    /// perf-fx-sound E3 verify (<c>--fx-verify N</c>): draws the frame's effects again with the other evaluation path into a scratch batch and compares every quad bit for bit with the frame's
+    /// own (same order, same counts); lights, decals and casings are left out of the second pass and every counter it touches is put back.
+    /// </summary>
+    void VerifyEval()
+    {
+        if (_batch is null || _gpuDrewThisFrame) return;   // the GPU sprays (Musou Mode, --fx-gpu) keep state per draw: a frame they drew in is not checked
+        if (_verifyBatch is null)
+        {
+            _verifyBatch = new FxBatch { Name = "VerifySprites" };
+            _verifyBatch.InitScratch(_batch);
+            AddChild(_verifyBatch);
+        }
+        var real = _batch;
+        int frameQuads = _frameQuads;
+        long skips = OffScreenSkips;
+        _verifyCounts.Clear();
+        for (int i = _effects.Count - 1; i >= 0; i--) _verifyCounts.Add(_effects[i].QuadsThisFrame);
+        _batch = _verifyBatch;
+        _verifyBatch.Begin(_camPos);
+        _verifyPass = true;
+        _oldEvalNow = !OldEval;
+        int counts = 0;
+        try
+        {
+            _frameQuads = 0;
+            for (int i = _effects.Count - 1; i >= 0; i--)
+            {
+                var e = _effects[i];
+                if (e.Age < 0.0) continue;
+                DrawEffect(e);
+            }
+            int k = 0;
+            for (int i = _effects.Count - 1; i >= 0; i--, k++)
+                if (_effects[i].Age >= 0.0 && _effects[i].QuadsThisFrame != _verifyCounts[k]) counts++;
+            if (_frameQuads != frameQuads) counts++;
+        }
+        finally
+        {
+            _oldEvalNow = OldEval;
+            _verifyPass = false;
+            _batch = real;
+            _frameQuads = frameQuads;
+            OffScreenSkips = skips;
+            int k = 0;
+            for (int i = _effects.Count - 1; i >= 0; i--, k++) _effects[i].QuadsThisFrame = _verifyCounts[k];
+        }
+        int diff = real.CompareQuads(_verifyBatch, out int compared);
+        _verifyFrames++; _verifyQuads += compared;
+        if (diff + counts > 0)
+        {
+            _verifyMismatches++;
+            if (_verifyMismatches <= 10) GD.Print($"FX-VERIFY eval mismatch: {diff} quads differ of {compared}, {counts} quad counts differ ({_effects.Count} effects)");
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        if (FxBatch.VerifyEvery > 0) GD.Print(VerifyEvalLine() + " (end)");
+    }
 
     /// <summary>M40-T13: <paramref name="tint"/>'s hue at the colour's brightest channel (alpha kept); the colour itself without a tint.</summary>
     static Color Recolour(Color c, Color? tint) => tint is { } t ? new Color(t.R * Math.Max(c.R, Math.Max(c.G, c.B)), t.G * Math.Max(c.R, Math.Max(c.G, c.B)), t.B * Math.Max(c.R, Math.Max(c.G, c.B)), c.A) : c;
@@ -585,7 +673,7 @@ public sealed partial class FxPlayer : Node3D
 
     static Color Tint(FxColourCurve c, float t, float alphaScale = 1f)
     {
-        var v = c.Evaluate(t);
+        var v = Ev(c, t);
         return new Color(v.X, v.Y, v.Z, v.W * alphaScale);
     }
 
@@ -699,9 +787,9 @@ public sealed partial class FxPlayer : Node3D
             case CRing ring: DrawRing(e, ring, c, age, seed); break;
             case CBeam beam: DrawBeam(e, beam, c, age, seed); break;
             case CStreamer streamer: DrawStreamer(e, streamer, c, age, seed); break;
-            case CLight light: DrawLight(e, light, c, age, seed); break;
-            case CDecal decal: if (!e.NoDecals) DrawDecal(e, decal, c, age, seed); break;
-            case CMesh mesh: DrawMesh(e, mesh, c, age, seed); break;
+            case CLight light: if (!_verifyPass) DrawLight(e, light, c, age, seed); break;   // perf-fx-sound E3: the verify pass draws quads only
+            case CDecal decal: if (!e.NoDecals && !_verifyPass) DrawDecal(e, decal, c, age, seed); break;
+            case CMesh mesh: if (!_verifyPass) DrawMesh(e, mesh, c, age, seed); break;
         }
     }
 
@@ -733,6 +821,7 @@ public sealed partial class FxPlayer : Node3D
         if (n.Spawns.Length == 0 || n.Children.Length == 0) return;
         int gpu = 0;
         ExtrasSpray(e, n, c, age, depth, seed, ref gpu);   // EXTRAS-HOOK: Musou Mode's GPU sprays draw the ring and streamer particles (musou/gpu-particles)
+        if (gpu != 0) _gpuDrewThisFrame = true;   // perf-fx-sound E3: no --fx-verify pass this frame
         if (gpu == 2) return;
         // musou/gpu-particles: while this spray's particles are drawn, the rings and streamers the GPU drew (its children, and the children of a combo child) are left out here.
         int savedLeafSkip = _gpuLeafDepth;
@@ -751,6 +840,7 @@ public sealed partial class FxPlayer : Node3D
     {
         float duration = MathF.Max(n.Duration, 0.001f);
         float life = MathF.Max(n.ChildLife, 0.02f);
+        bool pre = !_oldEvalNow && ReferenceEquals(n.PreSpawns, n.Spawns) && n.Pre.Length == n.Spawns.Length && n.PreDuration == duration;   // perf-fx-sound E3
         int cycleMin = 0, cycleMax = 0;
         if (n.Looping)
         {
@@ -773,18 +863,20 @@ public sealed partial class FxPlayer : Node3D
                 uint ps = Mix(Mix(seed, cycle * 97 + i), 31);
                 if (copy > 0) ps = Mix(ps, 1000 + copy);
                 float te = Math.Clamp(n.Spawns[i] / duration, 0f, 1f);
+                // perf-fx-sound E3: the spawn's values planned once (CSystem.PlanConstants, the same expressions); the old path evaluates them here per particle.
+                SpawnConstants k0 = pre ? n.Pre[i] : default;
                 // Direction: uniform over the cone between the inner and the outer deviation about the local +Y axis.
-                float devMax = Math.Clamp(At(n.Deviation, te, 0f), 0f, MathF.PI), devMin = Math.Clamp(At(n.Inner, te, 0f), 0f, devMax);
-                float cosT = Mathf.Lerp(MathF.Cos(devMin), MathF.Cos(devMax), R(ps, 1));
+                float devMax = pre ? k0.DevMax : Math.Clamp(At(n.Deviation, te, 0f), 0f, MathF.PI), devMin = pre ? k0.DevMin : Math.Clamp(At(n.Inner, te, 0f), 0f, devMax);
+                float cosT = pre ? Mathf.Lerp(k0.CosMin, k0.CosMax, R(ps, 1)) : Mathf.Lerp(MathF.Cos(devMin), MathF.Cos(devMax), R(ps, 1));
                 float sinT = MathF.Sqrt(MathF.Max(0f, 1f - cosT * cosT)), phi = R(ps, 2) * MathF.Tau;
                 var local = new Vector3(sinT * MathF.Cos(phi), cosT, sinT * MathF.Sin(phi));
                 var dir = (c.B * local).Normalized();
                 // feel/muzzle-smoke (owner's change, NetworkView.Smoke.cs): a gun's smoke puffs keep their forward speed and lose part of their sideways speed.
                 var moveDir = e.SmokeRein < 1f && HoldsSmoke(n) ? c.B * new Vector3(local.X * e.SmokeRein, local.Y, local.Z * e.SmokeRein) : dir;
-                float speed = At(n.Speed, te, 0f) * (n.ScaleSpeed ? c.S : 1f);
-                var spawnOff = new Vector3(At(n.OffX, te, 0f), At(n.OffY, te, 0f), At(n.OffZ, te, 0f)) * c.S;
+                float speed = (pre ? k0.Speed : At(n.Speed, te, 0f)) * (n.ScaleSpeed ? c.S : 1f);
+                var spawnOff = (pre ? new Vector3(k0.OffX, k0.OffY, k0.OffZ) : new Vector3(At(n.OffX, te, 0f), At(n.OffY, te, 0f), At(n.OffZ, te, 0f))) * c.S;
                 if (!n.FromPoint)
-                    spawnOff += new Vector3(R(ps, 3) - 0.5f, R(ps, 4) - 0.5f, R(ps, 5) - 0.5f) * new Vector3(At(n.VolX, te, 0f), At(n.VolY, te, 0f), At(n.VolZ, te, 0f)) * c.S;
+                    spawnOff += new Vector3(R(ps, 3) - 0.5f, R(ps, 4) - 0.5f, R(ps, 5) - 0.5f) * (pre ? new Vector3(k0.VolX, k0.VolY, k0.VolZ) : new Vector3(At(n.VolX, te, 0f), At(n.VolY, te, 0f), At(n.VolZ, te, 0f))) * c.S;
                 if (e.SprayLeash > 0f && spawnOff.Length() > e.SprayLeash) spawnOff = spawnOff.Normalized() * e.SprayLeash;   // plasma-soft-visuals
                 var origin = c.Pos + c.B * spawnOff;
                 if (e.Collisions && n.Collides)
@@ -946,7 +1038,7 @@ public sealed partial class FxPlayer : Node3D
         for (int i = 0; i < segments; i++)
         {
             float f0 = (float)i / segments, f1 = (i + 1f) / segments, fm = (f0 + f1) * 0.5f;
-            float w = width * MathF.Max(0f, n.WidthOverLength.Evaluate(fm));
+            float w = width * MathF.Max(0f, Ev(n.WidthOverLength, fm));
             if (w <= 0.0005f) continue;
             var centre = start + axis * (length * fm);
             if (e.SoftEdges && _batch.SoftEdge)
@@ -972,7 +1064,7 @@ public sealed partial class FxPlayer : Node3D
         if (e.TrailScale > 0f && !c.InParticle && !n.LengthAsSeconds && e.History is { Count: > 1 } path)
             TrailByDistance(path, c.Pos - e.Origin, trail * c.S * e.TrailScale, pts, N);   // fx/impact-pass: the last metres of the path, starting where the effect is now
         else
-        for (int j = 0; j <= N; j++)
+        for (int j = 0, kFrom = -1; j <= N; j++)
         {
             float back = seconds * j / N;
             if (c.InParticle)
@@ -983,15 +1075,18 @@ public sealed partial class FxPlayer : Node3D
             else if (e.History is { Count: > 1 } h)
             {
                 double want = e.Age - back;
-                int k = h.Count - 1;
+                // perf-fx-sound E3: `want` never grows along the ribbon (back grows with j), and the last point's search showed every sample above its k is later than its own
+                // `want`, so it is later than this one too: the search goes on from there (the same k as a search from the newest end).
+                int k = _oldEvalNow || kFrom < 0 ? h.Count - 1 : kFrom;
                 while (k > 0 && h[k].T > want) k--;
+                kFrom = k;
                 var a = h[k]; var b = h[Math.Min(k + 1, h.Count - 1)];
                 float f = b.T > a.T ? (float)Math.Clamp((want - a.T) / (b.T - a.T), 0.0, 1.0) : 0f;
                 pts[j] = a.P.Lerp(b.P, f) + (c.Pos - e.Origin);
             }
             else pts[j] = c.Pos;
         }
-        float master = n.MasterColour.IsEmpty ? 1f : n.MasterColour.Evaluate(t).W;
+        float master = n.MasterColour.IsEmpty ? 1f : Ev(n.MasterColour, t).W;
         float widthScale = c.S;
         if (e.SmokeRein < 1f && IsSmoke(n)) widthScale *= e.SmokeRein;   // feel/muzzle-smoke
         float width0 = At(n.Width, t, 0.1f) * widthScale;
@@ -1053,7 +1148,7 @@ public sealed partial class FxPlayer : Node3D
     /// fx/impact-pass: <paramref name="count"/> + 1 points along the last <paramref name="metres"/> of a recorded path (newest last), evenly spaced by distance and moved by
     /// <paramref name="offset"/>; point 0 is the newest place (where the effect is drawn this frame). A path shorter than that ends at its oldest sample.
     /// </summary>
-    internal void TrailByDistance(List<(double T, Vector3 P)> path, Vector3 offset, float metres, Vector3[] pts, int count)
+    internal void TrailByDistance(FxHistory<(double T, Vector3 P)> path, Vector3 offset, float metres, Vector3[] pts, int count)
     {
         var points = _trailScratch.AsSpan(0, count + 1);
         ImpactRules.TrailPath.ByDistance(path.Count, i => { var p = path[i].P; return new System.Numerics.Vector3(p.X, p.Y, p.Z); }, metres, points);   // engine-free, tested
