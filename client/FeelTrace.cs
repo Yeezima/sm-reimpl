@@ -14,6 +14,20 @@ namespace SmClient;
 public partial class FeelTrace : Node
 {
     public static readonly bool Enabled = OS.GetCmdlineUserArgs().Contains("--feel-trace");
+    /// <summary><c>--feel-trace-remote</c> (with <c>--feel-trace</c>; review B1, 2026-12-01): the rows follow the first remote marine shown instead of the own one (its shown state in the
+    /// predicted columns; the leg column is the observer's own). For the remote stop-go gate: one client runs the sweep, a second one (<c>--feel-seq stand</c>) traces it.</summary>
+    public static readonly bool Remote = OS.GetCmdlineUserArgs().Contains("--feel-trace-remote");
+    static int _remoteId = -1;
+
+    /// <summary>Whether the trace follows this marine: the own one, or with <see cref="Remote"/> the first remote marine it is offered (kept until it leaves).</summary>
+    public static bool Follows(int playerId, bool own)
+    {
+        if (!Enabled) return false;
+        if (!Remote) return own;
+        if (own) return false;
+        if (_remoteId < 0 || Own is null || !GodotObject.IsInstanceValid(Own)) _remoteId = playerId;
+        return playerId == _remoteId;
+    }
     static FeelTrace? _instance;
     static StreamWriter? _csv, _inputs;
     public static CharacterViewer? Own;

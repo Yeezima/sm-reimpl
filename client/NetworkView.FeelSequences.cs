@@ -5,7 +5,7 @@ using SmSim;
 namespace SmClient;
 
 /// <summary>
-/// Test aid (player feel item 2; off by default): <c>--feel-seq tactical|assault|assault-stick|reload|devastator|sprint-stop|moving</c> with <c>--bot --bot-gait</c> and <c>--feel-trace</c>. Scripted own-player
+/// Test aid (player feel item 2; off by default): <c>--feel-seq tactical|assault|assault-stick|reload|devastator|sprint-stop|moving|repress|stand</c> with <c>--bot --bot-gait</c> and <c>--feel-trace</c>. Scripted own-player
 /// sequences of the player feel brief item 2, repeated 5 times with a walk home and a rest between; every input tick goes to the trace's input file. Presses that test the first
 /// eligible tick are repeated on every other tick until the simulation takes them (the trace shows the first tick that changes state).
 /// <list type="bullet">
@@ -15,6 +15,7 @@ namespace SmClient;
 /// <item><b>devastator</b>: walk forward 1 s, Reload (brace) pressed after the stop, the view swept 40 degrees right and back while braced, Reload again (unbrace), then the stick
 /// forward held at once (the first moving tick is the exit's end).</item>
 /// <item><b>sprint-stop</b>: sprint forward 1.3 s, then let everything go: the simulation's own sprint stop (the full stop clip must play, player feel item 2 F3).</item>
+/// <item><b>repress</b> (review B1): strafe left 0.8 s, let go for 0.1 s, left again held 2 s, then let go. <b>stand</b>: stand still (the observer of <c>--feel-trace-remote</c>).</item>
 /// <item><b>moving</b>: strafe left 1.6 s with a Reload press 0.3 s in; strafe right 1.6 s with a Switch press 0.3 s in; forward 1.6 s with a SlotPrimary press 0.3 s in.</item>
 /// </list>
 /// No effect on the simulation or the protocol.
@@ -109,6 +110,16 @@ public partial class NetworkView
                         else if (at < 2.0) { leg = "wait"; }
                         else if (at < 4.0) { x = -1f; leg = "left"; if (at >= 2.3 && at < 2.3 + dt * 1.5) { b = InputButtons.Reload; leg = "left+reload"; } }
                         else if (at < 5.5) { leg = "settle"; }
+                        else done = true;
+                        break;
+                    case "stand":   // review B1 (2026-12-01): the observer of the remote stop-go gate stands still (with --feel-trace-remote)
+                        if (at < 60.0) leg = "stand"; else done = true;
+                        break;
+                    case "repress":   // review B1: strafe left 0.8 s, let go 0.1 s (a settle begins), left again held 2 s (the settle lets go), then let go
+                        if (at < 0.8) { x = -1f; leg = "left"; }
+                        else if (at < 0.9) { leg = "gap"; }
+                        else if (at < 2.9) { x = -1f; leg = "repress"; }
+                        else if (at < 4.5) { leg = "settle"; }
                         else done = true;
                         break;
                     case "sprint-stop":   // player feel item 2 (F3's positive control): sprint forward 1.3 s, then let everything go (the simulation's sprint stop)

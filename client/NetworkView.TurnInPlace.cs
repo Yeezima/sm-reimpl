@@ -161,7 +161,7 @@ public partial class NetworkView
         float yaw = BodyYawCore(character, s, own, aimYaw, throwTime);
         // Player feel item 2: a frame that left before the stop settle's step (a charge, the sprint's turn, a reaction, death) disarms it, as the rule does for an excluded frame.
         if (!_stopStepped && _stopSettles.TryGetValue(s.PlayerId, out var stop)) { stop.Armed = false; stop.RestSince = double.NaN; stop.PrevRawSpeed = float.NaN; }
-        if (own && FeelTrace.Enabled) FeelTraceFeed(character, s);   // test aid: --feel-trace (player feel item 2, NetworkView.StopSettle.cs)
+        if (FeelTrace.Enabled && FeelTrace.Follows(s.PlayerId, own)) FeelTraceFeed(character, s, own);   // test aid: --feel-trace [--feel-trace-remote] (player feel item 2, NetworkView.StopSettle.cs)
         return yaw;
     }
 
