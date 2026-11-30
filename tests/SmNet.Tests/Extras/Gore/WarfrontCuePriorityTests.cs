@@ -530,11 +530,20 @@ public class WarfrontCuePriorityTests
         // the own window inside the same window costs no window; a restart does
         Assert.True(q.Settle(0, Refusal.OwnWindow, 0.05, windowRestarted: false));
         Assert.Equal(1, q[0].WindowsLeft);
-        // the caps at its turn remove it
-        q.Settle(0, Refusal.OwnLive, 0.06, false);
+        // fix 2: a cap at its turn keeps it waiting; with no window left a restart ends it as CapDropped
+        Assert.True(q.Settle(0, Refusal.OwnLive, 0.06, false));
+        Assert.True(q[0].LastCap);
+        Assert.Equal(1, q[0].WindowsLeft);
+        Assert.False(q.Settle(0, Refusal.Total, 0.16, true));
+        Assert.Equal((0, 1L, 0L), (q.Count, q.CapDropped, q.Expired));
+        // ...an entry whose last refusal was a cap and that runs out of age counts CapDropped; one last refused by the window, Expired
         q.Add(4, 0.0, 2, 0);
-        q.Settle(0, Refusal.Total, 0.06, false);
-        Assert.Equal((0, 2L), (q.Count, q.CapDropped));
+        Assert.True(q.Settle(0, Refusal.Total, 0.06, false));
+        Assert.True(q.Settle(0, Refusal.OwnWindow, 0.16, true));
+        Assert.Equal((1, false), (q[0].WindowsLeft, q[0].LastCap));
+        Assert.True(q.Settle(0, Refusal.OwnLive, 0.20, false));
+        q.Purge(0.5, 0.25, None, _ => true);
+        Assert.Equal((0, 2L, 0L), (q.Count, q.CapDropped, q.Expired));
         // two windows: one lost at a restart, gone at the second
         q.Add(5, 0.0, 2, 0);
         Assert.True(q.Settle(0, Refusal.OwnWindow, 0.15, true));
@@ -680,5 +689,116 @@ public class WarfrontCuePriorityTests
         // the aid is off by default: no launcher or release script names it
         foreach (var f in Directory.EnumerateFiles(d.FullName, "*.cmd", SearchOption.TopDirectoryOnly).Concat(Directory.EnumerateFiles(d.FullName, "*.ps1", SearchOption.TopDirectoryOnly)))
             Assert.DoesNotContain(LimitsX2Flag, File.ReadAllText(f));
+    }
+
+    // ---- gore-cues fix 2 (lead 43 fifth rulings, 2026-12-01): the own player never shut out more than before; a waiting hit outlasts a cap; a killing hit after its death ----
+
+    // T20
+    [Fact]
+    public void Late_streaks_never_take_a_fresh_own_hits_place()
+    {
+        var fresh = new StreakAsk(true, false, 1f, 0);
+        var waiting = new StreakAsk(true, false, 1f, 0, Deferred: true);
+        // the total: 64 showing of which 10 are late streaks; a fresh own ask sees 54, a waiting one 64
+        Assert.Equal([0], AdmitLate([fresh], 0, 30, 64, 10, Order, out _));
+        AdmitLate([waiting], 0, 30, 64, 10, Order, out var w1);
+        Assert.Equal(Refusal.Total, w1[0]);
+        AdmitLate([fresh], 0, 30, 64, 0, Order, out var w2);
+        Assert.Equal(Refusal.Total, w2[0]);                       // no late streak: as before
+        // the own showing cap: 48 own of which 5 late
+        Assert.Equal([0], AdmitLate([fresh], 0, 48, 50, 5, Order, out _));
+        AdmitLate([waiting], 0, 48, 50, 5, Order, out var w3);
+        Assert.Equal(Refusal.OwnLive, w3[0]);
+        // the late count is capped at the own showing; the window is never discounted
+        AdmitLate([fresh], 0, 3, 70, 40, new AdmitRules(false, true), out var w4);
+        Assert.Equal(Refusal.Total, w4[0]);                       // 70 - 3 (not 40) = 67: still full
+        AdmitLate([fresh], WarfrontOwnPerWindow, 30, 40, 10, Order, out var w5);
+        Assert.Equal(Refusal.OwnWindow, w5[0]);
+        // the others still meet the total in full
+        AdmitLate([new StreakAsk(false, false, 1f, 0)], 0, 30, 64, 10, Order, out var w6);
+        Assert.Equal(Refusal.Total, w6[0]);
+        // fresh asks go first; a waiting ask admitted after them adds to the late peak
+        var c = new AdmitCounters();
+        var both = new List<StreakAsk> { new(true, false, 2f, 0, Deferred: true), new(true, false, 5f, 1) };
+        Assert.Equal([1, 0], AdmitLate(both, 0, 10, 20, 2, Order, out _, c));
+        Assert.Equal(3, c.LateLivePeak);
+        // no late streak and no waiting ask: exactly the admission of before, for random frames
+        var r = new Random(1201);
+        for (int f = 0; f < 500; f++)
+        {
+            var fr = RandomFrame(r);
+            var want = FrozenAdmit([.. fr.Asks], fr.OwnInWindow, fr.LiveOwn, fr.LiveAll, FilledBucket(fr.Taken), 0.0);
+            var got = new List<int>();
+            AdmitStreaks([.. fr.Asks], fr.OwnInWindow, fr.LiveOwn, fr.LiveAll, FilledBucket(fr.Taken), 0.0, got, default, null, null, liveLate: 0);
+            Assert.Equal(want, got);
+        }
+    }
+
+    static List<int> AdmitLate(List<StreakAsk> asks, int ownInWindow, int liveOwn, int liveAll, int liveLate, AdmitRules rules, out Refusal[] why, AdmitCounters? c = null)
+    {
+        why = Why(asks.Max(a => a.Index) + 1);
+        var got = new List<int>();
+        AdmitStreaks(asks, ownInWindow, liveOwn, liveAll, new Bucket(40f, 16f), 0.0, got, rules, why, c, liveLate);
+        return got;
+    }
+
+    // T21
+    [Fact]
+    public void Own_share_holds_when_others_kills_fill_the_total()
+    {
+        var mine = new StreakAsk(true, false, 1f, 0);
+        // 54 others showing (48 plus 6 kills) and 10 own: the total is full, the own share of 16 still admits
+        Assert.Equal([0], Admit([mine], 0, 10, 64, new Bucket(1f, 1f), Shares, out _));
+        Assert.Equal([0], Admit([mine], 0, 15, 70, new Bucket(1f, 1f), Shares, out _));
+        Admit([mine], 0, 16, 64, new Bucket(1f, 1f), Shares, out var r1);
+        Assert.Equal(Refusal.Total, r1[0]);
+        // without the shares (the switch): refused as before
+        Admit([mine], 0, 10, 64, new Bucket(1f, 1f), new AdmitRules(false, true), out var r2);
+        Assert.Equal(Refusal.Total, r2[0]);
+        // a waiting own ask gets no share
+        Admit([new StreakAsk(true, false, 1f, 0, Deferred: true)], 0, 10, 64, new Bucket(1f, 1f), Shares, out var r3);
+        Assert.Equal(Refusal.Total, r3[0]);
+        // the share fills only to 16 within a frame
+        var many = Enumerable.Range(0, 7).Select(i => new StreakAsk(true, false, i, i)).ToList();
+        Assert.Equal(6, Admit(many, 0, 10, 64, new Bucket(1f, 1f), Shares, out _).Count);
+        // doubled (the aid): the share is 128 - 96 = 32
+        Assert.Single(Admit([mine], 0, 31, 128, new Bucket(1f, 1f), new AdmitRules(true, true, Doubled: true), out _));
+    }
+
+    // T22
+    [Fact]
+    public void A_waiting_hit_outlasts_a_cap()
+    {
+        // 0.3 s: the own showing is full at the first restart, room frees before the second
+        var d = new Driver { Seconds = 0.3 };
+        d.Frame(0.0, Cleave(10, 300));                      // 7 shown, 3 wait
+        Assert.Equal(3, d.Q.Count);
+        d.LiveOwn = WarfrontOwnLiveMax; d.LiveAll = WarfrontOwnLiveMax;
+        double t = 1 / 60.0;
+        for (; t < 0.20; t += 1 / 60.0) d.Frame(t, []);
+        Assert.Equal(3, d.Q.Count);                         // refused by the cap, still waiting
+        Assert.Equal(0, d.Q.CapDropped);
+        d.LiveOwn = 20; d.LiveAll = 30;
+        for (; t < 0.40; t += 1 / 60.0) d.Frame(t, []);
+        Assert.Equal((3L, 0L), (d.Q.Shown, d.Q.CapDropped));
+        // a cap that never frees: CapDropped once the windows run out
+        var full = new Driver { Seconds = 0.15 };
+        full.Frame(0.0, Cleave(9, 400));
+        full.LiveOwn = WarfrontOwnLiveMax; full.LiveAll = WarfrontOwnLiveMax;
+        for (double u = 1 / 60.0; u < 0.5; u += 1 / 60.0) full.Frame(u, []);
+        Assert.Equal((0, 2L, 0L), (full.Q.Count, full.Q.CapDropped, full.Q.Shown));
+        Assert.Equal(full.Q.Deferred, full.Q.Shown + full.Q.Lost + full.Q.Count);
+        Assert.True(full.MaxPlainInWindow <= WarfrontOwnPerWindow);
+    }
+
+    // T23
+    [Fact]
+    public void A_killing_hit_after_its_death_is_a_kill()
+    {
+        Assert.True(LateKill(own: true, oldOrder: false, deathTick: 812u, hitTick: 812u));
+        Assert.False(LateKill(true, false, 811u, 812u));            // an older death on a reused id, or an earlier hit
+        Assert.False(LateKill(true, false, null, 812u));            // no death seen
+        Assert.False(LateKill(false, false, 812u, 812u));           // others: unchanged
+        Assert.False(LateKill(true, true, 812u, 812u));             // --old-own-hit-order restores the batch test
     }
 }

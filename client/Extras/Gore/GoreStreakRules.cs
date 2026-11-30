@@ -890,8 +890,11 @@ public static class GoreStreakRules
         public long OwnAsked, OwnAdmitted, OwnKills, OwnRefusedTotal, OwnRefusedWindow, OwnRefusedLive;
         public long OthersAsked, OthersAdmitted, OthersKills, OthersRefusedTotal, OthersRefusedLive, OthersRefusedBucket;
         public long ReticleMarked, ReticlePromoted;
-        /// <summary>The highest values seen: non-killing own admissions in one window (set by the caller, which knows the window), and the showing counts after a frame's admission.</summary>
-        public int OwnWindowPeak, LiveOwnPeak, LiveOthersPeak, LivePeak;
+        /// <summary>gore-cues fix 2: own hits taken as killing because their enemy's death came in an earlier batch with the hit's tick (set by the caller).</summary>
+        public long OwnLateKills;
+        /// <summary>The highest values seen: non-killing own admissions in one window (set by the caller, which knows the window), and the showing counts after a frame's admission
+        /// (<see cref="LateLivePeak"/>: the cleave stagger's late streaks still showing, gore-cues fix 2).</summary>
+        public int OwnWindowPeak, LiveOwnPeak, LiveOthersPeak, LivePeak, LateLivePeak;
     }
 
     /// <summary>
@@ -905,9 +908,14 @@ public static class GoreStreakRules
     /// <see cref="AdmitRules.OwnOrder"/> the first fresh own non-killing ask marked <see cref="StreakAsk.Reticle"/> at position 2 or later of that run moves to position 1 (kills, the
     /// nearest, the reticle's, the rest nearest first, then the waiting ones). <paramref name="reasons"/>, indexed by <see cref="StreakAsk.Index"/>, receives each ask's
     /// <see cref="Refusal"/>; <paramref name="counters"/> the counts.
+    /// gore-cues fix 2 (lead 43, fifth rulings: the own player is never shut out more than before): a fresh own non-killing ask meets the total and the own showing cap without the
+    /// cleave stagger's late streaks still showing (<paramref name="liveLate"/>, at most <paramref name="liveOwn"/>; each late one was admitted under both caps, and it never takes a
+    /// fresh own hit's place), and with <see cref="AdmitRules.Shares"/> the total never refuses it while fewer than <see cref="WarfrontLiveMax"/> - <see cref="WarfrontOthersLiveMax"/>
+    /// (16) of those own show (the others' killing streaks are exempt from their 48 and could squeeze the own share). A waiting ask meets every cap in full. With no waiting ask and
+    /// without <see cref="AdmitRules.Shares"/> this is the admission of before.
     /// </summary>
     public static void AdmitStreaks(System.Collections.Generic.List<StreakAsk> asks, int ownInWindow, int liveOwn, int liveAll, Bucket bucket, double now, System.Collections.Generic.List<int> admitted,
-        AdmitRules rules = default, Refusal[]? reasons = null, AdmitCounters? counters = null)
+        AdmitRules rules = default, Refusal[]? reasons = null, AdmitCounters? counters = null, int liveLate = 0)
     {
         bool deferred = false;
         if (!rules.OwnOrder) for (int i = 0; i < asks.Count && !deferred; i++) deferred = asks[i].Deferred;
@@ -917,16 +925,20 @@ public static class GoreStreakRules
         int k = rules.Doubled ? 2 : 1;
         int liveMax = WarfrontLiveMax * k, ownLiveMax = WarfrontOwnLiveMax * k, othersLiveMax = WarfrontOthersLiveMax * k, perWindow = WarfrontOwnPerWindow * k;
         int liveOthers = liveAll - liveOwn;
+        int late = Math.Clamp(liveLate, 0, Math.Max(0, liveOwn)), ownReserve = liveMax - othersLiveMax;
         foreach (var a in asks)
         {
             var why = Refusal.None;
             if (!a.Lethal)
             {
-                if (liveAll >= liveMax) why = Refusal.Total;
+                bool fresh = a.Own && !a.Deferred;
+                int all = fresh ? liveAll - late : liveAll, mine = fresh ? liveOwn - late : liveOwn;
+                bool reserved = fresh && rules.Shares && mine < ownReserve;
+                if (all >= liveMax && !reserved) why = Refusal.Total;
                 else if (a.Own)
                 {
                     if (ownInWindow >= perWindow) why = Refusal.OwnWindow;
-                    else if (liveOwn >= ownLiveMax) why = Refusal.OwnLive;
+                    else if (mine >= ownLiveMax) why = Refusal.OwnLive;
                 }
                 else if (rules.Shares && liveOthers >= othersLiveMax) why = Refusal.OthersLive;
                 else if (!bucket.Take(now)) why = Refusal.Bucket;
@@ -934,12 +946,13 @@ public static class GoreStreakRules
             if (reasons is not null) reasons[a.Index] = why;
             if (counters is not null) CountAsk(counters, a, why);
             if (why != Refusal.None) continue;
-            if (a.Own) { ownInWindow++; liveOwn++; } else liveOthers++;
+            if (a.Own) { ownInWindow++; liveOwn++; if (a.Deferred) late++; } else liveOthers++;
             liveAll++;
             admitted.Add(a.Index);
         }
         if (counters is not null)
         {
+            counters.LateLivePeak = Math.Max(counters.LateLivePeak, late);
             counters.LiveOwnPeak = Math.Max(counters.LiveOwnPeak, liveOwn);
             counters.LiveOthersPeak = Math.Max(counters.LiveOthersPeak, liveOthers);
             counters.LivePeak = Math.Max(counters.LivePeak, liveAll);
@@ -1049,6 +1062,13 @@ public static class GoreStreakRules
         return value is 1 or 2 && player != 0;
     }
 
+    /// <summary>
+    /// gore-cues fix 2: whether a hit whose death was not in its own batch still killed: an own hit (with the own-hit order, <paramref name="oldOrder"/> false) and a death of its enemy
+    /// seen earlier at the hit's own tick (<paramref name="deathTick"/>; null: none remembered). The server records a kill's hit and death in one tick and never hits a dying enemy;
+    /// its send window sends deaths first, so a crowded tick's killing hit can come a batch or more after the death.
+    /// </summary>
+    public static bool LateKill(bool own, bool oldOrder, uint? deathTick, uint hitTick) => own && !oldOrder && deathTick == hitTick;
+
     /// <summary>The cleave stagger's default (s) until the owner picks from the clips (lead 43 ruling, 2026-11-30): one further window.</summary>
     public const double StaggerDefaultSeconds = 0.15;
     /// <summary>The hard age limit of a waiting hit is the stagger time plus this (s; ours): one slow frame does not expire it a moment before its window opens.</summary>
@@ -1071,10 +1091,12 @@ public static class GoreStreakRules
     /// here and is offered again each frame until a later window admits it, its windows are spent, its enemy got a newer streak or is no longer shown, it meets a cap, or it passes the
     /// hard age limit. One entry per enemy; at most <paramref name="capacity"/> (the oldest goes). Counts: every entry added is <see cref="Deferred"/> and ends as exactly one of
     /// <see cref="Shown"/>, <see cref="Expired"/>, <see cref="Superseded"/>, <see cref="Gone"/>, <see cref="CapDropped"/>, <see cref="Overflow"/>, or is still waiting.
+    /// gore-cues fix 2: a waiting hit refused by a cap (own showing, total) keeps waiting as one refused by the own window does (a showing streak may end before its windows do); it
+    /// ends as <see cref="CapDropped"/> only when its windows or its age run out while its last refusal was a cap.
     /// </summary>
     public sealed class Stagger<T>(int capacity = 64)
     {
-        public readonly record struct Entry(ushort Enemy, double HitAt, int WindowsLeft, T Item);
+        public readonly record struct Entry(ushort Enemy, double HitAt, int WindowsLeft, T Item, bool LastCap = false);
         readonly int _capacity = Math.Max(1, capacity);
         readonly System.Collections.Generic.List<Entry> _entries = new(Math.Max(1, capacity));
         public int Count => _entries.Count;
@@ -1108,7 +1130,7 @@ public static class GoreStreakRules
                 var e = _entries[i];
                 if (lastStreakAt(e.Enemy) > e.HitAt) { _entries.RemoveAt(i); Superseded++; }
                 else if (!shown(e.Enemy)) { _entries.RemoveAt(i); Gone++; }
-                else if (now - e.HitAt > maxAge) { _entries.RemoveAt(i); Expired++; }
+                else if (now - e.HitAt > maxAge) { _entries.RemoveAt(i); if (e.LastCap) CapDropped++; else Expired++; }
             }
         }
 
@@ -1117,22 +1139,17 @@ public static class GoreStreakRules
 
         /// <summary>
         /// After a frame's admission, for entry <paramref name="i"/> offered with result <paramref name="why"/>: admitted, it goes (Shown, its wait added to <see cref="DelaySum"/>); refused by
-        /// a cap (own showing, total), it goes (CapDropped); refused by the own window it stays, and when this frame restarted the window it loses one, at none left it goes (Expired).
-        /// Settle from the last index down: removals do not move the lower entries. Returns whether the entry stays.
+        /// the own window or (gore-cues fix 2) by a cap (own showing, total) it stays, and when this frame restarted the window it loses one; at none left it goes (Expired, or CapDropped
+        /// when this refusal was a cap). Settle from the last index down: removals do not move the lower entries. Returns whether the entry stays.
         /// </summary>
         public bool Settle(int i, Refusal why, double now, bool windowRestarted)
         {
             var e = _entries[i];
-            switch (why)
-            {
-                case Refusal.None: _entries.RemoveAt(i); Shown++; DelaySum += now - e.HitAt; return false;
-                case Refusal.OwnWindow:
-                    if (!windowRestarted) return true;
-                    if (e.WindowsLeft <= 1) { _entries.RemoveAt(i); Expired++; return false; }
-                    _entries[i] = e with { WindowsLeft = e.WindowsLeft - 1 };
-                    return true;
-                default: _entries.RemoveAt(i); CapDropped++; return false;
-            }
+            if (why == Refusal.None) { _entries.RemoveAt(i); Shown++; DelaySum += now - e.HitAt; return false; }
+            bool cap = why != Refusal.OwnWindow;
+            if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (cap) CapDropped++; else Expired++; return false; }
+            _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft, LastCap = cap };
+            return true;
         }
     }
 

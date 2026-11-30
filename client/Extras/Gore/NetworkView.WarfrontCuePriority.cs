@@ -17,9 +17,12 @@ namespace SmClient;
 /// <item>Own and allied blood token (<c>--old-own-blood-token</c>, <c>--old-ally-blood-token</c>): an own or allied Marine's hit that plays no Ork blood (a melee hit, marker 0) takes no
 /// token from the Musou gore budget (<see cref="GoreStreakRules.BloodTokenTaken"/>), so the shots keep them. Fire support and Musou alone unchanged; <c>--musou-old-gore-budget</c> implies both.</item>
 /// <item>Guaranteed shares (<c>--old-streak-shares</c>): the others' non-killing streaks at most 48 showing (<see cref="GoreStreakRules.WarfrontOthersLiveMax"/>); the own stay at 48, 64 in all.</item>
-/// <item>Own-hit order (<c>--old-own-hit-order</c>): kills, the Ork nearest the own player's chest, the Ork under the reticle (<see cref="StreakWarfrontReticleAsk"/>), the rest nearest first.</item>
+/// <item>Own-hit order (<c>--old-own-hit-order</c>): kills, the Ork nearest the own player's chest, the Ork under the reticle (<see cref="StreakWarfrontReticleAsk"/>), the rest nearest first.
+/// Fix 2: an own killing hit whose death came in an earlier batch counts as killing (<see cref="StreakWarfrontLethal"/>).</item>
+/// <item>Guaranteed shares, fix 2: the own share of 16 holds even when the others' killing streaks (exempt from their 48) fill the total.</item>
 /// <item>Cleave stagger (<c>--old-cleave-stagger</c>; <c>--cleave-stagger 0.15|0.3</c>, default 0.15 s): an own melee hit refused by the own window waits one (two) further windows
-/// for its streak, drawn where its Ork is shown then (<see cref="StreakWarfrontReanchor"/>; <see cref="GoreStreakRules.Stagger{T}"/>).</item>
+/// for its streak, drawn where its Ork is shown then (<see cref="StreakWarfrontReanchor"/>; <see cref="GoreStreakRules.Stagger{T}"/>). Fix 2 (lead 43 fifth rulings): a late streak never
+/// takes a fresh own hit's place under the total or the own showing cap, and a waiting hit refused by a cap waits on for its windows.</item>
 /// <item>The measurement aid <c>--warfront-streak-limits-x2</c> (off by default, never in a release script or launcher): every streak limit and the others' bucket doubled; a banner.</item>
 /// </list>
 /// Every 10 s while Warfront hit events arrive a <c>warfront cue priority:</c> line (the rules in force first): tokens kept by source, the admission's counts, the stagger's counts.
@@ -37,6 +40,8 @@ public partial class NetworkView
     readonly long[] _wfTokensKept = new long[3];
     readonly AdmitCounters _wfCounters = new();
     readonly Stagger<WfPending> _wfStagger = new();
+    /// <summary>gore-cues fix 2: the start times of the cleave stagger's late streaks (those within <see cref="GoreStreakRules.LifeSeconds"/> still show; a late streak merged into a showing one is counted too, capped at the own showing).</summary>
+    readonly Queue<double> _wfLateStarts = new();
     Refusal[] _wfWhy = new Refusal[64];
     bool[] _wfIsAsk = new bool[64];
     int _wfOwnPlainInWindow;   // non-killing own streaks started in the current own window (the counters' OwnWindowPeak)
@@ -123,7 +128,7 @@ public partial class NetworkView
         GD.Print($"warfront cue priority: t {_connectedFor:F0} s{doubled}: tokens kept own {_wfTokensKept[0]} ally {_wfTokensKept[1]} other {_wfTokensKept[2]}; " +
                  $"OwnAsked={c.OwnAsked} OwnAdmitted={c.OwnAdmitted} OwnKills={c.OwnKills} OwnRefusedTotal={c.OwnRefusedTotal} OwnRefusedWindow={c.OwnRefusedWindow} OwnRefusedLive={c.OwnRefusedLive}; " +
                  $"OthersAsked={c.OthersAsked} OthersAdmitted={c.OthersAdmitted} OthersKills={c.OthersKills} OthersRefusedTotal={c.OthersRefusedTotal} OthersRefusedLive={c.OthersRefusedLive} OthersRefusedBucket={c.OthersRefusedBucket}; " +
-                 $"OwnWindowPeak={c.OwnWindowPeak} LiveOwnPeak={c.LiveOwnPeak} LiveOthersPeak={c.LiveOthersPeak} LivePeak={c.LivePeak}; " +
+                 $"OwnWindowPeak={c.OwnWindowPeak} LiveOwnPeak={c.LiveOwnPeak} LiveOthersPeak={c.LiveOthersPeak} LivePeak={c.LivePeak} LateLivePeak={c.LateLivePeak} OwnLateKills={c.OwnLateKills}; " +
                  $"stagger Deferred={q.Deferred} Shown={q.Shown} Expired={q.Expired} Superseded={q.Superseded} Gone={q.Gone} CapDropped={q.CapDropped} Overflow={q.Overflow} waiting={q.Count} meanDelay={meanDelay:F3} s; " +
                  $"ReticleMarked={c.ReticleMarked} ReticlePromoted={c.ReticlePromoted}");
     }
