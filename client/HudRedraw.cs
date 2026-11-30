@@ -91,7 +91,9 @@ public sealed partial class Hud
         _segs.BeginFrame();
         _addsRec.Clear(); _addsSnapshot.Clear(); _addsRecorded = false;
         _seg = 0; _recXf = Transform2D.Identity; _rec = _segs.Recording(0);
+        // Review NIT 7: an exception in the draw code is logged and what was recorded up to it is shown, as the old path showed the HUD drawn up to the exception.
         try { DrawHud(); }
+        catch (Exception e) when (e is not (StackOverflowException or AccessViolationException or OutOfMemoryException)) { GD.PrintErr($"hud redraw: the HUD's draw failed ({e.GetType().Name}: {e.Message}); the calls before it are shown"); }
         finally { _rec = null; }
         int changed = _segs.Commit();
         for (int i = 0; i < SegCount; i++) if ((changed & (1 << i)) != 0) _segNodes[i].QueueRedraw();
