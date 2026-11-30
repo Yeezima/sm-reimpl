@@ -76,6 +76,7 @@ public sealed partial class PresentTrace : Node
         trace._events = args.ContainsKey("present-trace-events");
         if (args.ContainsKey("present-trace-sound")) { trace._snd = new int[SndCapacity * SndSlots]; trace._sndPhys = new byte[SndCapacity]; SoundOn = true; }
         _current = trace;
+        trace.StartExtra(host, args);   // --present-trace-split / -crowd / -dump-at (PresentTrace.Extra.cs)
         host.AddChild(trace);
         RenderingServer.FramePostDraw += trace.Presented;
         GD.Print($"present trace: on, {full}");
@@ -109,6 +110,7 @@ public sealed partial class PresentTrace : Node
             }
             Array.Clear(SndAcc);
         }
+        CommitExtra(_count, _stamps[_count]);
         _count++;
         if (_events) Events();
     }
@@ -162,6 +164,7 @@ public sealed partial class PresentTrace : Node
             _marks.Add((_count, "phase " + PhaseNames[phase]));
             if (phase == 2 && _setupAtGameplay.Length == 0) _setupAtGameplay = Setup();
         }
+        ExtraProcess(delta, phase == 2);
     }
 
     public override void _ExitTree() => Write();
@@ -226,6 +229,7 @@ public sealed partial class PresentTrace : Node
         if (_written) return;
         _written = true;
         RenderingServer.FramePostDraw -= Presented;
+        StopExtra();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -244,6 +248,7 @@ public sealed partial class PresentTrace : Node
             }
             w.Write("frame,t_ms,interval_us,phase");
             if (_snd is not null) { w.Write(",physics_ticks,"); w.Write(string.Join(",", SndNames)); }
+            WriteExtraHeader(w);
             w.Write('\n');
             double tickUs = 1_000_000.0 / Stopwatch.Frequency;
             for (int i = 0; i < _count; i++)
@@ -262,6 +267,7 @@ public sealed partial class PresentTrace : Node
                         if (k < SndPosts) w.Write(Inv(v * tickUs, "0.#")); else w.Write(v);
                     }
                 }
+                WriteExtraRow(w, i, tickUs);
                 w.Write('\n');
             }
             GD.Print($"present trace: {_count} frames written to {Scrub(_path)}");

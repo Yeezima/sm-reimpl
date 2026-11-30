@@ -15,7 +15,7 @@
   Out: %LOCALAPPDATA%\sm-reimpl\perf\lighting-1130\<set>\<label>\<run>\ (trace.csv, client.log, server.log, stage logs).
 #>
 param([Parameter(Mandatory)][ValidateSet('lane', 'fortress')][string]$Scene, [string]$Set = 'prelim', [string]$Label = '', [string]$Build = 'harness', [int]$Runs = 3, [int]$Seconds = 230, [int]$Seed = 12351, [int]$LaneWalk = 0,
-      [switch]$Cold, [switch]$Companion, [switch]$NoQuiet, [string]$ClientArgs = '', [string]$EngineArgs = '', [string]$ServerExe = '', [string]$Resolution = '1920x1080', [hashtable]$ServerEnv = @{})
+      [switch]$Cold, [switch]$Companion, [switch]$NoQuiet, [string]$ClientArgs = '', [string]$EngineArgs = '', [string]$ServerExe = '', [string]$Resolution = '1920x1080', [hashtable]$ServerEnv = @{}, [switch]$Deciding, [switch]$KeepQuiet)
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $RepoRoot 'tools\quiet-launch.ps1')
@@ -33,7 +33,7 @@ $godot = Join-Path $RepoRoot 'tools\godot.ps1'
 $own = [Collections.Generic.List[int]]::new()
 $realAppData = $env:APPDATA
 $envNames = @('SM_WF_DIR', 'SM_WF_SEED', 'SM_WF_START', 'SM_WF_ROSTERS', 'SM_TFW_KEEP_HUMAN', 'SM_WF_FORTRESS_WALK', 'SM_WF_LANE_WALK', 'SM_TICK_STATS', 'SM_PERF_BUILD_SHA') + @($ServerEnv.Keys)
-$quietSince = $null
+$quietSince = Get-MyQuietStart   # a window this shell already holds (a batch driver called this script with -KeepQuiet before) is carried on
 # The owner's own Warfront campaign folder (the default when SM_WF_DIR is not set): its file count and newest write time, as a text to compare.
 # Time stamps only; no file in it is opened. 'absent' when there is no such folder.
 function Get-OwnerWarfrontStamp {
@@ -59,7 +59,7 @@ try {
         New-Item -ItemType Directory -Force -Path $save | Out-Null
         Wait-Floor 8 "warfront $name"
         if (-not $NoQuiet) {
-            $gating = -not $Companion   # the cold and matched runs gate; a companion (diagnosis) run yields to queued captures
+            $gating = (-not $Companion) -or $Deciding   # the cold and matched runs gate, and a run that decides something (lead ruling); an exploratory companion run yields to queued captures
             if ($quietSince -and ((Get-Date) - $quietSince).TotalMinutes -gt 36) { Exit-QuietWindow; $quietSince = $null; Start-Sleep -Seconds 90 }
             if ($quietSince -and ((Test-LockLive $script:SlotLock) -or ((-not $gating) -and (Test-HigherQueued)))) { Write-Run 'a windowed capture wants the machine: giving the quiet window back between runs'; Exit-QuietWindow; $quietSince = $null }
             # The window and an idle machine together: if it is not idle within 4 minutes of the lock the window is given back and waited for unlocked.
@@ -68,7 +68,7 @@ try {
             Write-Run "quiet: waited $waited s under the lock for the machine to go idle before $name (window held since $($quietSince.ToUniversalTime().ToString('HH:mm:ss'))Z)"
         } else { Wait-ForeignQuiet "warfront $name"; Write-Run "NOT a quiet-window run (preliminary): cpu now $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) %, foreign Godot $((Get-GodotGames).Count)" }
         # The windowed slot and the Godot cap come BEFORE the server starts: a server of this run must never sit running while the run waits for a slot.
-        Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and (-not $Companion)); Wait-GodotSlots 1
+        Enter-WindowedSlot "lighting-1130 $Set/$Label/$name" -Gating:((-not $NoQuiet) -and ((-not $Companion) -or $Deciding)); Wait-GodotSlots 1
         $env:SM_WF_DIR = $save; $env:SM_WF_SEED = "$Seed"; $env:SM_TFW_KEEP_HUMAN = '1'; $env:SM_TICK_STATS = '10'; $env:SM_PERF_BUILD_SHA = $buildSha
         if ($Scene -eq 'fortress') { $env:SM_WF_START = 'a4,b1,c1'; $env:SM_WF_FORTRESS_WALK = '60' } else { $env:SM_WF_START = 'a1,b1,c1'; if ($LaneWalk -gt 0) { $env:SM_WF_LANE_WALK = "$LaneWalk" } else { Remove-Item Env:SM_WF_LANE_WALK -ErrorAction SilentlyContinue } }
         foreach ($k in $ServerEnv.Keys) {
@@ -78,7 +78,13 @@ try {
         if ($env:SM_WF_DIR -ne $save -or -not $save.StartsWith((Join-Path $env:LOCALAPPDATA 'sm-reimpl\test-saves\lighting-1130'), [StringComparison]::OrdinalIgnoreCase)) { throw "SM_WF_DIR is not the private run folder ($($env:SM_WF_DIR)); nothing was started" }
         # The owner's own campaign lives in the default folder. This run must never write there: its newest write time is noted before the server
         # starts and checked before the client starts and after the run (time stamps only; nothing in it is opened).
+        # The folder as a CHILD process sees it (the server inherits this environment): asked of a child before the server starts, and it must be the private run folder.
+        $childSees = ((& cmd.exe /d /c 'echo %SM_WF_DIR%') | Select-Object -First 1)
+        if ("$childSees".Trim() -ne $save) { Exit-WindowedSlot; throw "SM_WF_DIR as a child process sees it is '$childSees', not the private run folder; nothing was started" }
+        Write-Run "save guard: a child process sees SM_WF_DIR = the private run folder (test-saves\lighting-1130\$(Split-Path -Leaf $save))"
         $ownerStamp = Get-OwnerWarfrontStamp
+        Wait-Floor 8 "the Warfront server and client of $name"   # again, right before the first start (a Warfront client takes about 5 GB of commit)
+        Write-Run "memory floor before the server of ${name}: commit free $(Get-CommitFreeGB) GB"
         $port = Get-FreeUdpPort 27940 27990
         $slog = Join-Path $run 'server.log'
         $server = Start-QuietProcess -FilePath $ServerExe -ArgumentList @('--content', 'warfront', '--bind', '127.0.0.1', '--port', "$port", '--warfront-max-humans', '1') -WorkingDirectory (Split-Path -Parent $ServerExe) -StdOut $slog
@@ -96,6 +102,8 @@ try {
             throw "Warfront save guard: private folder has $($mineFiles.Count) file(s); the owner's Warfront folder stamp was '$ownerStamp' and is '$ownerNow'. The server was stopped and no client was started."
         }
         Write-Run "save guard: the server wrote $($mineFiles.Count) file(s) into the private run folder ($(($mineFiles | Select-Object -First 4 | ForEach-Object { $_.Name }) -join ', ')); the owner's Warfront folder is unchanged ($ownerStamp)"
+        Wait-Floor 6 "the Warfront client of $name"
+        Write-Run "memory floor before the client of ${name}: commit free $(Get-CommitFreeGB) GB"
         $env:APPDATA = $user
         $c = @('--connect', "127.0.0.1:$port", '--content', 'warfront', '--warfront-key-file', (Join-Path $save 'key.json'), '--bot', '--warfront-bot', '--warfront-deploy-after', '10', '--bot-full-load')
         if ($Scene -eq 'fortress') { $c += @('--warfront-bot-pick', 'last') }
@@ -125,7 +133,7 @@ finally {
     $env:APPDATA = $realAppData
     Exit-WindowedSlot
     foreach ($id in $own) { Stop-Own $id }
-    Exit-QuietWindow
+    if (-not $KeepQuiet) { Exit-QuietWindow }   # -KeepQuiet: a batch driver holds the window across its rows and releases it itself
     foreach ($k in $envNames) { Remove-Item -Path "Env:\$k" -ErrorAction SilentlyContinue }
 }
 Write-Host "out: $outRoot"
