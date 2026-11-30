@@ -259,6 +259,7 @@ public sealed partial class ShardWarm : Node3D
     {
         _keep = keep; _done = done;
         Name = "ShardWarmHolder";
+        Visible = keep();   // review finding 2: never shown, not even for the frame before its first _Process, unless the loading screen is up
         ProcessPriority = int.MaxValue;
         ProcessMode = ProcessModeEnum.Always;
     }
