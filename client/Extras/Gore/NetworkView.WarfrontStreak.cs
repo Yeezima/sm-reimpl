@@ -19,6 +19,8 @@ namespace SmClient;
 /// <see cref="GoreStreakRules.WarfrontUnitMetres"/>). Budget (lead decisions; <see cref="GoreStreakRules.AdmitStreaks"/>): one streak per enemy every 0.15 s, a killing hit always (it
 /// replaces that enemy's streak, finding M1); the frame's hits wait for the view's frame and are admitted own first, killing first, nearest first: a killing hit always (repair round 3), the
 /// other own ones at most 7 per 0.15 s and 48 showing, the others through a per-second token bucket taken last (finding L2), all under 64 showing (finding M2); within 45 m and none for a body under 12 px on screen.
+/// gore-cues (owner 2026-11-30; NetworkView.WarfrontCuePriority.cs): the others at most 48 showing (guaranteed shares), the own hits ordered kills, the nearest to the own player,
+/// the one under the reticle, the rest nearest first, and an own melee hit refused by the own window waits up to one further window (0.15 s; 0.3 s: two) for its streak.
 /// Musou Mode alone never draws it (<see cref="NetworkView.StreakDraws"/>); the Ork blood keeps playing beside it.
 /// </summary>
 public partial class NetworkView
@@ -27,13 +29,14 @@ public partial class NetworkView
     const float WarfrontBlastMetres = 6f;
     readonly (double T, Vector3 At, string Wargear)[] _wfBlasts = new (double, Vector3, string)[16];
     int _wfBlastNext;
-    readonly Bucket _wfBucket = new(WarfrontPerSecond, WarfrontBurst);
+    readonly Bucket _wfBucket = new(WarfrontPerSecond * (StreakLimitsX2 ? 2f : 1f), WarfrontBurst * (StreakLimitsX2 ? 2f : 1f));   // gore-cues: doubled only by the measurement aid
     readonly Dictionary<ushort, double> _wfEnemyLast = new();
     readonly HashSet<ushort> _wfDead = new();
     IReadOnlyList<MusouEvent>? _wfDeadFrom;
     ulong _wfDeadFrame = ulong.MaxValue;
-    /// <summary>A Warfront streak waiting for the frame's admission.</summary>
-    readonly record struct WfPending(ushort Enemy, bool Own, bool Lethal, float Distance, Vector3 Chest, Vector3 Axis, Vector3 Normal, float H, float Scale, bool Heavy, int Seed, Source Src);
+    /// <summary>A Warfront streak waiting for the frame's admission (gore-cues: <c>OwnDistance</c> from the own player's chest, the own-hit order; <c>ShownAtHit</c> / <c>WasShown</c> the enemy's shown place at the hit, the stagger's re-anchor; <c>HitAt</c> the hit's time).</summary>
+    readonly record struct WfPending(ushort Enemy, bool Own, bool Lethal, float Distance, Vector3 Chest, Vector3 Axis, Vector3 Normal, float H, float Scale, bool Heavy, int Seed, Source Src,
+        float OwnDistance = 0f, Num.Vector3 ShownAtHit = default, bool WasShown = false, double HitAt = 0.0);
     readonly List<WfPending> _wfPending = new();
     readonly List<StreakAsk> _wfAsks = new();
     readonly List<int> _wfAdmitted = new();
@@ -120,13 +123,17 @@ public partial class NetworkView
         }
         axis = axis.Normalized();
         var normal = StreakPlane(src == Source.Sweep ? Source.Thrust : src, axis, seed);   // no weapon path in Warfront: the swing's plane is rolled like a thrust's
-        _wfPending.Add(new WfPending(e.Enemy, own, lethal, dist, chest, axis, normal, h, GoreStreakRules.Scale(weight, lethal), weight == Weight.Heavy, seed, src));
+        float ownDist = own ? Num.Vector3.Distance(at, me.Position + new Num.Vector3(0f, 0f, 1.2f)) : dist;   // gore-cues: the own-hit order's "nearest", from the own player's chest
+        int shownAt = own && src == Source.Sweep ? MusouFind(shown, e.Enemy) : -1;   // gore-cues: where the stagger's late streak re-anchors from
+        _wfPending.Add(new WfPending(e.Enemy, own, lethal, dist, chest, axis, normal, h, GoreStreakRules.Scale(weight, lethal), weight == Weight.Heavy, seed, src,
+            ownDist, shownAt >= 0 ? shown[shownAt].Position : default, shownAt >= 0, _connectedFor));
         if (_wfPending.Count > 512) { view.NoteDropped(_wfPending.Count - 512); _wfPending.RemoveRange(0, _wfPending.Count - 512); }
     }
 
     /// <summary>Warfront's per-frame streak work (from the added content's frame): the prewarm once (finding L5: before the first hit, as Classic does).</summary>
     void StreakWarfrontFrame()
     {
+        WarfrontCuePriorityLog();   // gore-cues: the warfront cue priority: line (Warfront only; NetworkView.WarfrontCuePriority.cs)
         if (_wfPrewarmed || !MatchExtras.HasFlag(ContentExtras.Warfront) || !StreakDraws || _camera is not { } cam || !GodotObject.IsInstanceValid(cam)) return;
         _wfPrewarmed = true;
         GoreStreaks().Prewarm(cam.GlobalPosition - cam.GlobalTransform.Basis.Z * 3f);
@@ -135,31 +142,67 @@ public partial class NetworkView
     /// <summary>
     /// The frame's admission (<see cref="GoreStreakView.BeforeFrame"/>): one ask per enemy (a killing one first), then <see cref="AdmitStreaks"/> (own first and nearest first, the own
     /// window and live caps, the bucket's token last) and the admitted ones drawn; the rest counted as dropped.
+    /// gore-cues: the waiting own melee hits of the cleave stagger are offered after the fresh ones (purged first; a fresh hit on the same enemy supersedes one), drawn where their Ork
+    /// is shown now, and settled after the admission; a fresh own melee hit refused by the own window starts waiting. With every <c>--old-*</c> switch of gore-cues this is the flush of before.
     /// </summary>
     void StreakWarfrontFlush()
     {
-        if (_wfPending.Count == 0) return;
+        if (_wfPending.Count == 0 && _wfStagger.Count == 0) return;
         var view = GoreStreaks();
-        if (_connectedFor - _wfOwnWindowAt >= WarfrontOwnWindow) { _wfOwnWindowAt = _connectedFor; _wfOwnInWindow = 0; }
+        double now = _connectedFor;
+        bool restarted = now - _wfOwnWindowAt >= WarfrontOwnWindow;
+        if (restarted) { _wfOwnWindowAt = now; _wfOwnInWindow = 0; _wfOwnPlainInWindow = 0; }
+        long lostBefore = _wfStagger.Lost;
+        if (_wfStagger.Count > 0) _wfStagger.Purge(now, CleaveStaggerSeconds + StaggerGraceSeconds, _wfLastAtFn ??= WfLastStreakAt, _wfShownFn ??= WfShownNow);
         _wfAsks.Clear(); _wfFlushEnemies.Clear();
+        bool ownOrder = !OldOwnHitOrder;
+        int fresh = _wfPending.Count;
+        if (_wfIsAsk.Length < fresh) _wfIsAsk = new bool[Math.Max(fresh, _wfIsAsk.Length * 2)];
+        Array.Clear(_wfIsAsk, 0, fresh);
         // a killing hit wins its enemy's one ask this frame
         for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < _wfPending.Count; i++)
+            for (int i = 0; i < fresh; i++)
             {
                 var p = _wfPending[i];
                 if (p.Lethal != (pass == 0) || !_wfFlushEnemies.Add(p.Enemy)) continue;
-                _wfAsks.Add(new StreakAsk(p.Own, p.Lethal, p.Distance, i));
+                _wfAsks.Add(new StreakAsk(p.Own, p.Lethal, ownOrder && p.Own ? p.OwnDistance : p.Distance, i));
+                _wfIsAsk[i] = true;
             }
-        AdmitStreaks(_wfAsks, _wfOwnInWindow, view.LiveOwn, view.Live, _wfBucket, _connectedFor, _wfAdmitted);
+        // the waiting ones (the cleave stagger): an enemy with a fresh ask this frame supersedes its waiting hit
+        for (int j = _wfStagger.Count - 1; j >= 0; j--) if (_wfFlushEnemies.Contains(_wfStagger[j].Enemy)) _wfStagger.Supersede(j);
+        for (int j = 0; j < _wfStagger.Count; j++)
+        {
+            var p = _wfStagger[j].Item;
+            _wfAsks.Add(new StreakAsk(true, false, ownOrder ? p.OwnDistance : p.Distance, fresh + j, Deferred: true));
+        }
+        if (ownOrder) WarfrontReticleAsk(fresh);
+        int n = fresh + _wfStagger.Count;
+        if (_wfWhy.Length < n) _wfWhy = new Refusal[Math.Max(n, _wfWhy.Length * 2)];
+        AdmitStreaks(_wfAsks, _wfOwnInWindow, view.LiveOwn, view.Live, _wfBucket, now, _wfAdmitted, new AdmitRules(!OldStreakShares, ownOrder, StreakLimitsX2), _wfWhy, _wfCounters);
         var admitted = _wfAdmitted;
         foreach (int i in admitted)
         {
-            var p = _wfPending[i];
-            if (p.Own) _wfOwnInWindow++;
-            SpawnStreak(p.Chest, p.Axis, p.Normal, p.H, p.Scale, 0f, 0f, p.Lethal, p.Heavy, p.Seed, p.Src, victim: p.Enemy + 1, own: p.Own, unitCap: WarfrontUnitMetres);
-            _wfEnemyLast[p.Enemy] = _connectedFor;
+            bool late = i >= fresh;
+            var p = late ? _wfStagger[i - fresh].Item : _wfPending[i];
+            if (p.Own) { _wfOwnInWindow++; if (!p.Lethal) _wfOwnPlainInWindow++; }
+            var chest = late ? WarfrontReanchor(p) : p.Chest;
+            SpawnStreak(chest, p.Axis, p.Normal, p.H, p.Scale, 0f, 0f, p.Lethal, p.Heavy, p.Seed, p.Src, victim: p.Enemy + 1, own: p.Own, unitCap: WarfrontUnitMetres);
+            _wfEnemyLast[p.Enemy] = now;
         }
-        view.NoteDropped(_wfPending.Count - admitted.Count);
+        if (_wfOwnPlainInWindow > _wfCounters.OwnWindowPeak) _wfCounters.OwnWindowPeak = _wfOwnPlainInWindow;
+        // the waiting ones offered this frame, from the last down (removals keep the lower indices)
+        for (int j = _wfStagger.Count - 1; j >= 0; j--) _wfStagger.Settle(j, _wfWhy[fresh + j], now, restarted);
+        // the fresh ones not admitted: an own melee hit refused by the own window starts waiting (the stagger on); the rest dropped as before
+        int dropped = 0, windows = OldCleaveStagger ? 0 : StaggerWindows(CleaveStaggerSeconds);
+        for (int i = 0; i < fresh; i++)
+        {
+            if (_wfIsAsk[i] && _wfWhy[i] == Refusal.None) continue;
+            var p = _wfPending[i];
+            if (windows > 0 && _wfIsAsk[i] && _wfWhy[i] == Refusal.OwnWindow && p.Own && !p.Lethal && p.Src == Source.Sweep && p.WasShown)
+                _wfStagger.Add(p.Enemy, p.HitAt, windows, p);
+            else dropped++;
+        }
+        view.NoteDropped(dropped + (int)(_wfStagger.Lost - lostBefore));
         if (_wfEnemyLast.Count > 2048) StreakWarfrontPrune();
         _wfPending.Clear();
     }
