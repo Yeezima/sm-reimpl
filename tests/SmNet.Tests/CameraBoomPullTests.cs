@@ -235,6 +235,38 @@ public class CameraBoomPullTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_held_guard_holds_metres_only_while_the_line_is_clear_to_its_place()
+    {
+        // Fix 4 (route 2): the guard holds 3 m of a 4.7 m line; the legs pull the line in to 4.4 m. Clear to 3.2 m: the place stays 3 m (the pillar fix).
+        var guard = new CameraBoom();
+        guard.Step(1f, 1f, 4.7f, Dt, placed: false);
+        guard.Step(3f / 4.7f, 3f / 4.7f, 4.7f, Dt, true);
+        Assert.True(guard.HoldLengthIfClear(4.7f, 4.4f, 3.2f));
+        Assert.Equal(3f, guard.Fraction * 4.4f, 3);
+        // Blocked at 2.7 m, short of the held 3 m: no rescale (the fraction rides the line), and the step then cuts to the clear place as before, so the camera ends at the
+        // same place while the cut counts only the guard's own move beyond the legs' pull.
+        float riding = guard.Fraction;
+        Assert.False(guard.HoldLengthIfClear(4.4f, 4.0f, 2.7f));
+        Assert.Equal(riding, guard.Fraction);
+        float before = guard.Fraction;
+        guard.Step(2.7f / 4.0f, 2.7f / 4.0f, 4.0f, Dt, true);
+        Assert.Equal(2.7f, guard.Fraction * 4.0f, 3);
+        Assert.True((before - guard.Fraction) * 4.0f < 3f - 2.7f, "the guard's own cut is less than the held-place cut");
+        // The line shrinks under the held place and is clear to its end: the guard lets go (fraction 1).
+        Assert.True(guard.HoldLengthIfClear(4.0f, 2.5f, 2.5f));
+        Assert.Equal(1f, guard.Fraction);
+        // A fraction of 1, bad lengths or a NaN clear distance change nothing.
+        Assert.False(guard.HoldLengthIfClear(2.5f, 2f, 2f));
+        guard.Fraction = 0.5f;
+        Assert.False(guard.HoldLengthIfClear(float.NaN, 2f, 9f));
+        Assert.False(guard.HoldLengthIfClear(2f, 1f, float.NaN));
+        Assert.Equal(0.5f, guard.Fraction);
+        // An infinite clear distance (no collision world) holds.
+        Assert.True(guard.HoldLengthIfClear(2f, 1.5f, float.PositiveInfinity));
+        Assert.Equal(2f / 3f, guard.Fraction, 4);
+    }
+
+    [Fact]
     public void A_released_guard_follows_a_growing_line_after_a_cut()
     {
         // Re-review L1: a cut, the release run to rest (it stalls a few float steps under 1), then the line grows from 2 m to 3.5 m over 30 frames (an aim release). With the residual
