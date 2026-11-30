@@ -181,6 +181,8 @@ public partial class NetworkView
     void PrewarmShards()
     {
         if (_camera is null || !IsInstanceValid(_camera)) { GD.Print("shard prewarm: no camera yet; the first pound builds the chunks"); return; }
+        // Review finding 2: only behind a loading screen (a bot has none: its warm-up chunks would be drawn for one frame in a windowed bot client).
+        if (!LoadingShown) { GD.Print("shard prewarm: no loading screen to hide it; the first pound builds the chunks"); return; }
         var watch = Stopwatch.StartNew();
         try
         {
