@@ -60,8 +60,26 @@ public partial class NetworkView
         if (frame == _wfDeadFrame && ReferenceEquals(events, _wfDeadFrom)) return _wfDead;
         _wfDeadFrame = frame; _wfDeadFrom = events;
         _wfDead.Clear();
-        for (int i = 0; i < events.Count; i++) if (events[i].Kind == MusouEventKind.Death) _wfDead.Add(events[i].Enemy);
+        if (_wfDeathTick.Count > 4096) _wfDeathTick.Clear();   // gore-cues fix 2: ids are reused; a stale tick never matches a new enemy's hit
+        for (int i = 0; i < events.Count; i++)
+            if (events[i].Kind == MusouEventKind.Death) { _wfDead.Add(events[i].Enemy); _wfDeathTick[events[i].Enemy] = events[i].Tick; }
         return _wfDead;
+    }
+
+    /// <summary>gore-cues fix 2: each enemy's last death tick seen in a batch (the send window sends deaths first, so a killing hit can arrive a batch or more after its death).</summary>
+    readonly Dictionary<ushort, uint> _wfDeathTick = new();
+
+    /// <summary>
+    /// Whether hit <paramref name="e"/> killed its enemy: its death is in this batch, or (gore-cues fix 2, an own hit, with the own-hit order) a death of the hit's own tick came in an
+    /// earlier batch. The server records a kill's hit and death in one tick and never hits a dying enemy, so that hit is the killing one. Before the fix such a killing own hit was taken
+    /// as a plain one and the own window refused it (QA n3-s15: 160 own knock-down kills, marker 0, logged as shots without a cue). <c>--old-own-hit-order</c> restores the batch test.
+    /// </summary>
+    bool StreakWarfrontLethal(in MusouEvent e, bool own)
+    {
+        if (StreakDeadThisBatch().Contains(e.Enemy)) return true;
+        if (!LateKill(own, OldOwnHitOrder, _wfDeathTick.TryGetValue(e.Enemy, out uint tick) ? tick : null, e.Tick)) return false;
+        _wfCounters.OwnLateKills++;
+        return true;
     }
 
     /// <summary>A Musou enemy hit event (MusouFx.MusouHitFx), <paramref name="at"/> the hit point raised to the chest (game space): checked here, admitted at the view's frame (<see cref="StreakWarfrontFlush"/>).</summary>
@@ -69,9 +87,10 @@ public partial class NetworkView
     {
         if (!MatchExtras.HasFlag(ContentExtras.Warfront) || !StreakDraws || _config is null || _client is null) { if (own) _cueStreak = CueStreak.Off; return; }
         var view = GoreStreaks();
+        StreakDeadThisBatch();   // gore-cues fix 2: the batch's deaths are remembered even when every hit of it is out of reach
         float dist = Num.Vector3.Distance(at, camera);
         if (dist > WarfrontMetres) { view.NoteDropped(); if (own) _cueStreak = CueStreak.Far; return; }
-        bool lethal = StreakDeadThisBatch().Contains(e.Enemy);
+        bool lethal = StreakWarfrontLethal(e, own);
         // one streak per enemy every 0.15 s; a killing hit always (finding M1: it replaces that enemy's streak, bigger)
         if (!lethal && _wfEnemyLast.TryGetValue(e.Enemy, out double last) && !EnemyReady(last, _connectedFor)) { view.NoteDropped(); if (own) _cueStreak = CueStreak.EnemyRate; return; }
         var type = _musouTypeOf.TryGetValue(e.Enemy, out var t) ? t : MusouEnemyType.Boy;
@@ -179,7 +198,9 @@ public partial class NetworkView
         if (ownOrder) StreakWarfrontReticleAsk(fresh);
         int n = fresh + _wfStagger.Count;
         if (_wfWhy.Length < n) _wfWhy = new Refusal[Math.Max(n, _wfWhy.Length * 2)];
-        AdmitStreaks(_wfAsks, _wfOwnInWindow, view.LiveOwn, view.Live, _wfBucket, now, _wfAdmitted, new AdmitRules(!OldStreakShares, ownOrder, StreakLimitsX2), _wfWhy, _wfCounters);
+        while (_wfLateStarts.Count > 0 && now - _wfLateStarts.Peek() >= LifeSeconds) _wfLateStarts.Dequeue();   // gore-cues fix 2: the late streaks still showing
+        AdmitStreaks(_wfAsks, _wfOwnInWindow, view.LiveOwn, view.Live, _wfBucket, now, _wfAdmitted, new AdmitRules(!OldStreakShares, ownOrder, StreakLimitsX2), _wfWhy, _wfCounters,
+            liveLate: _wfLateStarts.Count);
         var admitted = _wfAdmitted;
         foreach (int i in admitted)
         {
@@ -190,11 +211,12 @@ public partial class NetworkView
             SpawnStreak(chest, p.Axis, p.Normal, p.H, p.Scale, 0f, 0f, p.Lethal, p.Heavy, p.Seed, p.Src, victim: p.Enemy + 1, own: p.Own, unitCap: WarfrontUnitMetres);
             _wfEnemyLast[p.Enemy] = now;
             if (p.Own && GoreCueDiagOn) { var j = view.LastJoin; if (late) GoreCueStaggerShown(p.Enemy, j.ToString(), j != Join.Ignore); else GoreCueAdmission(i, j.ToString(), j != Join.Ignore); }   // DIAG
+            if (late) _wfLateStarts.Enqueue(now);
         }
         if (_wfOwnPlainInWindow > _wfCounters.OwnWindowPeak) _wfCounters.OwnWindowPeak = _wfOwnPlainInWindow;
         // the waiting ones offered this frame, from the last down (removals keep the lower indices)
         for (int j = _wfStagger.Count - 1; j >= 0; j--) _wfStagger.Settle(j, _wfWhy[fresh + j], now, restarted);
-        // the fresh ones not admitted: an own melee hit refused by the own window starts waiting (the stagger on); the rest dropped as before
+        // the fresh ones not admitted: an own melee hit refused by the own window starts waiting (the stagger on); the rest dropped as before (a waiting one refused by a cap waits on: fix 2)
         int dropped = 0, windows = OldCleaveStagger ? 0 : StaggerWindows(CleaveStaggerSeconds);
         for (int i = 0; i < fresh; i++)
         {
