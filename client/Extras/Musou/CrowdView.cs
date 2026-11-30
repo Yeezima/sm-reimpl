@@ -178,7 +178,10 @@ public abstract partial class CrowdView : Node3D
     /// <summary>Whether a clip of this crowd's looks loops (otherwise it holds its last frame).</summary>
     protected abstract bool Loops(int clip);
 
-    /// <summary>A member of this crowd has a skinned skeleton near: the place to give it its own pose. By default the item's clip at its time.</summary>
+    /// <summary>
+    /// A member of this crowd has a skinned skeleton near: the place to give it its own pose. By default the item's clip at its time.
+    /// An override must also override <see cref="ClipOnlyPose"/> to say false for the items it poses itself: where that says true (the default), C1/C2 pose the base clip-only pose directly and this method is not called.
+    /// </summary>
     protected virtual void PoseSkinned(Skinned s, in Item it)
     {
         if (s.Look.Clips[it.Clip] is { } clip) Pose(s, clip, s.Look.SampleTime(it.Clip, ClipTime(clip, it.Clip, it.Time)));
