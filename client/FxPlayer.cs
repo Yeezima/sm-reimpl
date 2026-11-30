@@ -585,6 +585,12 @@ public sealed partial class FxPlayer : Node3D
     /// key lists, the streamer history drops its oldest sample by moving the rest and each ribbon point searches it from the newest end).
     /// </summary>
     public static bool OldEval { get; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-fx-eval") >= 0;
+
+    /// <summary>
+    /// perf-fx-sound churn (2026-11-30, identical output) <c>--old-fx-frame</c>: the small per-frame allocations and engine calls of the effects as before: the glow decals' parameter names as
+    /// strings, the casings' <c>Visible</c> set and read every frame, a closure per distance trail, and a new set and list each frame in the jump-pack, eye-glow and pickup passes.
+    /// </summary>
+    public static bool OldFrame { get; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-fx-frame") >= 0;
     /// <summary>The path the current pass draws with: <see cref="OldEval"/> for the frame's own pass, the other one for the <c>--fx-verify</c> pass.</summary>
     static bool _oldEvalNow = OldEval;
     /// <summary>True while the <c>--fx-verify</c> pass draws into its scratch batch: no lights, decals or casings are placed and no counters move.</summary>
@@ -1151,9 +1157,20 @@ public sealed partial class FxPlayer : Node3D
     internal void TrailByDistance(FxHistory<(double T, Vector3 P)> path, Vector3 offset, float metres, Vector3[] pts, int count)
     {
         var points = _trailScratch.AsSpan(0, count + 1);
-        ImpactRules.TrailPath.ByDistance(path.Count, i => { var p = path[i].P; return new System.Numerics.Vector3(p.X, p.Y, p.Z); }, metres, points);   // engine-free, tested
+        if (OldFrame) ImpactRules.TrailPath.ByDistance(path.Count, i => { var p = path[i].P; return new System.Numerics.Vector3(p.X, p.Y, p.Z); }, metres, points);   // engine-free, tested
+        else
+        {
+            // perf-fx-sound churn: one kept delegate reading the path given here (a new closure and delegate per streamer per frame before).
+            _trailPath = path;
+            try { ImpactRules.TrailPath.ByDistance(path.Count, _trailPoint ??= TrailPoint, metres, points); }
+            finally { _trailPath = null; }
+        }
         for (int j = 0; j <= count; j++) pts[j] = new Vector3(points[j].X, points[j].Y, points[j].Z) + offset;
     }
+
+    FxHistory<(double T, Vector3 P)>? _trailPath;
+    Func<int, System.Numerics.Vector3>? _trailPoint;
+    System.Numerics.Vector3 TrailPoint(int i) { var p = _trailPath![i].P; return new System.Numerics.Vector3(p.X, p.Y, p.Z); }
 
     readonly System.Numerics.Vector3[] _trailScratch = new System.Numerics.Vector3[32];
 
