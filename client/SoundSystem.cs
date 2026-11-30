@@ -489,7 +489,7 @@ public partial class SoundSystem : Node
     static readonly bool OldSoundUpdate = OS.GetCmdlineUserArgs().Contains("--old-sound-update");
     /// <summary><c>--sound-update-verify</c> (test aid): every cached value is compared with the value the old path computes, and every skipped setter with what the player holds; a line every 10 s.</summary>
     static readonly bool SoundUpdateVerify = OS.GetCmdlineUserArgs().Contains("--sound-update-verify");
-    /// <summary>True from the top of <see cref="_Process"/> to the end of <see cref="UpdateActive"/>: the frame's camera is cached only there (the networked view reads the camera live elsewhere in the frame).</summary>
+    /// <summary>True for the whole of <see cref="_Process"/> (begun at its top, ended in its <c>finally</c>, after <see cref="UpdateActive"/>): the frame's camera is cached only there (the networked view reads the camera live elsewhere in the frame).</summary>
     bool _soundFrameOn;
     int _soundFrame;
     Camera3D? _frameCam;
@@ -507,7 +507,7 @@ public partial class SoundSystem : Node
         _soundFrameOn = true;
     }
 
-    /// <summary>perf-fx-sound S1: ends the frame's caches (end of <see cref="UpdateActive"/>) and prints the verify line every 10 s.</summary>
+    /// <summary>perf-fx-sound S1: ends the frame's caches (the <c>finally</c> of <see cref="_Process"/>, after <see cref="UpdateActive"/>) and prints the verify line every 10 s.</summary>
     void EndSoundFrame()
     {
         _soundFrameOn = false;
@@ -861,7 +861,31 @@ public partial class SoundSystem : Node
 
     public override void _Process(double delta)
     {
-        BeginSoundFrame();   // perf-fx-sound S1: the frame's camera, read once (cleared at the end of UpdateActive)
+        BeginSoundFrame();   // perf-fx-sound S1: the frame's camera, read once
+        try { ProcessSoundFrame(delta); }
+        finally
+        {
+            FlushStarts();     // perf-fx-sound S2: nothing left after a normal frame (UpdateActive flushed); after an exception the starts still play this frame
+            EndSoundFrame();   // perf-fx-sound S1
+        }
+    }
+
+    /// <summary>
+    /// perf-fx-sound: the sound frame's body (the <see cref="_Process"/> before perf-fx-sound, which now only wraps it). Four invariants hold the identical-output fixes (S1, S2); keep them when editing anything this frame calls:
+    /// <list type="number">
+    /// <item>Mix memo (S1, <see cref="MixOf"/>): no input of a voice's mix (clock, modifiers <c>_mods</c>, the camera, the emitter's place and parameters, the tuning and mix-editor
+    /// configs, the voice record) may change between the first <see cref="MixOf"/> of the frame and the end of <see cref="UpdateActive"/>; a new modifier change belongs in
+    /// <see cref="ApplyProperties"/> (or earlier in the frame), never after the first start.</item>
+    /// <item>Setter skip (S1, <see cref="Volume"/>): nothing but <see cref="Volume"/> sets a pooled player's <c>GlobalPosition</c> or <c>VolumeDb</c>, and a player taken by
+    /// <see cref="Acquire"/> clears <c>PosSet</c> / <c>VolumeSet</c>; this node stays a plain <see cref="Node"/> (its players are top level).</item>
+    /// <item>Deferred start (S2, <see cref="DeferStart"/>): <see cref="Start"/> runs only from the pending loop here, and <see cref="FlushStarts"/> runs before any voice's
+    /// <c>Playing</c> is read (the top of <see cref="UpdateActive"/>); revives and 2D starts call <c>Play()</c> at once.</item>
+    /// <item>Frame scope (S1, S2): no early return in <see cref="ProcessSoundFrame"/> before <see cref="UpdateActive"/>; <see cref="BeginSoundFrame"/> and
+    /// <see cref="EndSoundFrame"/> pair in <see cref="_Process"/>, and an exception still flushes the deferred starts and closes the frame (its <c>finally</c>).</item>
+    /// </list>
+    /// </summary>
+    void ProcessSoundFrame(double delta)
+    {
         _now += delta;
         while (_decoded.TryDequeue(out var d))
         {
@@ -1411,7 +1435,6 @@ public partial class SoundSystem : Node
             if (a.Voice.LoopCount == 0 && !Audible(a)) { Demote(a); continue; }
             Volume(a);
         }
-        EndSoundFrame();   // perf-fx-sound S1
     }
 
     void FreePlayer(Active a)
