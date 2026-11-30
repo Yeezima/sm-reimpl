@@ -309,7 +309,7 @@ public sealed class AudioCatalog : IDisposable
         {
             if (_lib.Find(actionId) is not HircAction a) continue;
             if (filter is { } f && a.Kind == HircActionKind.Play && (f == SwitchedOnly || f == UnswitchedOnly)
-                && (_lib.Find(a.TargetId) is HircSwitch) != (f == SwitchedOnly)) continue;
+                && IsMaterialSwitch(a.TargetId) != (f == SwitchedOnly)) continue;
             float delay = Math.Max(0, a.Delay + Uniform(a.DelayMin, a.DelayMax)) / 1000f;
             switch (a.Kind)
             {
@@ -337,6 +337,12 @@ public sealed class AudioCatalog : IDisposable
         }
         return play;
     }
+
+    /// <summary>
+    /// hit-signatures: whether a Play action's target is one of the hit-dependent switches the action filter separates: a switch on <see cref="MaterialType"/> or a state switch (the impact
+    /// state). Any other switch (the local-player group 0x0d500bea of the fist, kick, hammer and bull-rush hits) is a common layer, as a plain sound or layer is (T0 audit 2026-11-30).
+    /// </summary>
+    bool IsMaterialSwitch(uint target) => _lib.Find(target) is HircSwitch sw && (sw.GroupType == 1 || sw.GroupId == MaterialType);
 
     /// <summary>The property a Set/Reset action kind changes, or null for other kinds.</summary>
     static SoundProperty? PropertyOf(HircActionKind kind) => kind switch

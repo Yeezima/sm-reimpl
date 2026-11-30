@@ -265,6 +265,7 @@ public partial class NetworkView
             {
                 var le = new SoundEmitter { Position = at.Position, Follow = at.Follow, Label = at.Label + " (crunch layer)", OneShot = true };
                 le.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32("ceramite_armour"));
+                le.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.SwitchedOnly);   // only the candidate's armour case: it replaces the clang, the weapon's own common layers stay
                 _sound.Post(layerEvent, le, offset: offset.Plus(layerOffset).Plus(SoundMixPass.Hit(SoundSystem.MixClassic)));
             }
             EndImpactState(before);

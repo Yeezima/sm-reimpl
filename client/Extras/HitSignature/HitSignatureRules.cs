@@ -37,9 +37,13 @@ public static class HitSignatureRules
         public bool IsOff => Shape.IsNone && Layer is null && OriginalSwitched;
     }
 
-    /// <summary>The (b) candidates (T0 audit 2026-11-30: events in the banks every Classic match loads; level offsets matched by <c>smtool audio-mix</c> at 10 m against the armour case they replace).</summary>
+    /// <summary>
+    /// The (b) candidates (T0 audit 2026-11-30, `smtool audio-mix --loudness --surface ceramite_armour` at 10 m: both in In_Game_Default, which every Classic match loads; posted with only their
+    /// material case, <c>switched_only</c>): the kick's armour case peaks at -20.2 dB and the bull rush's at -18.6 dB against the bolter's clangs at -23.5 and the chainsword's armour case at
+    /// -23.8, so the offsets bring them within 0.5 dB of the case they replace. Ours.
+    /// </summary>
     public const string LayerB1 = "play_sm_kick_hit", LayerB2 = "play_sm_bull_rush_smash";
-    public const float LayerB1Db = 0f, LayerB2Db = 0f;
+    public const float LayerB1Db = -3.5f, LayerB2Db = -5f;
 
     /// <summary>A crunch variant by name (<see cref="CrunchNames"/>), null for an unknown name; <paramref name="melee"/>: a melee hit's own pitch for a1.</summary>
     public static CrunchSet? Crunch(string name, bool melee) => name switch
@@ -69,8 +73,11 @@ public static class HitSignatureRules
     }
 
     /// <summary>The flash's opacity at <paramref name="age"/> s: 1 while full, then linear to 0.</summary>
-    public static float FlashAlpha(double age) =>
-        age < 0 ? 0f : age <= FlashFullSeconds ? 1f : age >= FlashSeconds ? 0f : (float)(1.0 - (age - FlashFullSeconds) / FlashFadeSeconds);
+    public static float FlashAlpha(double age)
+    {
+        float a = (float)age;   // in float, as the constants: the end of the fade is exactly 0
+        return a < 0f ? 0f : a <= FlashFullSeconds ? 1f : a >= FlashSeconds ? 0f : 1f - (a - FlashFullSeconds) / FlashFadeSeconds;
+    }
 
     /// <summary>Armour: white-gold (255, 235, 180); flesh: red (255, 40, 24); the breaking hit: white-gold while full, red as it fades.</summary>
     public static (byte R, byte G, byte B) FlashColour(HitStruck struck, double age) => struck switch
