@@ -53,7 +53,17 @@ public sealed class CSpray : CNode
     /// <summary>Particle spawn times in seconds from the spray's start (bursts, then rate emission), at most <see cref="FxPlayer.MaxParticles"/>.</summary>
     public float[] Spawns = [];
     public float ChildLife;
+    /// <summary>
+    /// perf-fx-sound E3: what <see cref="FxPlayer"/> reads per particle that depends only on the spawn index (the curves at the spawn's time fraction, the cone's two cosines), worked out once
+    /// with the same arithmetic by <see cref="CSystem"/>'s plan; valid while <see cref="Spawns"/> is <see cref="PreSpawns"/> and the duration is <see cref="PreDuration"/>.
+    /// </summary>
+    internal SpawnConstants[] Pre = [];
+    internal float[]? PreSpawns;
+    internal float PreDuration = float.NaN;
 }
+
+/// <summary>perf-fx-sound E3: a spray particle's spawn-time values (<see cref="CSpray.Pre"/>): deviation and inner deviation (clamped), their cosines, speed, offset and volume.</summary>
+internal readonly record struct SpawnConstants(float DevMax, float DevMin, float CosMin, float CosMax, float Speed, float OffX, float OffY, float OffZ, float VolX, float VolY, float VolZ);
 
 public class CSprite : CNode
 {
@@ -252,5 +262,26 @@ public sealed class CSystem
         times.Sort();
         s.Spawns = times.Take(FxPlayer.MaxParticles).ToArray();
         s.ChildLife = s.Children.Length > 0 ? s.Children.Max(k => k.Life) : 0f;
+        PlanConstants(s);
+    }
+
+    /// <summary>
+    /// perf-fx-sound E3: the spray's per-spawn values (<see cref="CSpray.Pre"/>), the same expressions <see cref="FxPlayer"/>'s particle loop evaluated for every live particle each frame
+    /// (identical bits: the curve reads are <see cref="SmContent.FxEval"/>'s, the clamps and cosines the same calls; <c>--fx-verify N</c> compares the drawn quads).
+    /// </summary>
+    internal static void PlanConstants(CSpray s)
+    {
+        float duration = MathF.Max(s.Duration, 0.001f);
+        var pre = new SpawnConstants[s.Spawns.Length];
+        for (int i = 0; i < pre.Length; i++)
+        {
+            float te = Math.Clamp(s.Spawns[i] / duration, 0f, 1f);
+            float devMax = Math.Clamp(FxEval.At(s.Deviation, te, 0f), 0f, MathF.PI), devMin = Math.Clamp(FxEval.At(s.Inner, te, 0f), 0f, devMax);
+            pre[i] = new SpawnConstants(devMax, devMin, MathF.Cos(devMin), MathF.Cos(devMax), FxEval.At(s.Speed, te, 0f),
+                FxEval.At(s.OffX, te, 0f), FxEval.At(s.OffY, te, 0f), FxEval.At(s.OffZ, te, 0f), FxEval.At(s.VolX, te, 0f), FxEval.At(s.VolY, te, 0f), FxEval.At(s.VolZ, te, 0f));
+        }
+        s.Pre = pre;
+        s.PreSpawns = s.Spawns;
+        s.PreDuration = duration;
     }
 }

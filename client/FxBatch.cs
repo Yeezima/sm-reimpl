@@ -426,6 +426,28 @@ void fragment() {
 
     public bool HasRoom => _nAdd < Capacity - 8 && _nAlpha < Capacity - 8;
 
+    /// <summary>perf-fx-sound E3 verify: makes this batch a scratch one that only collects quads, with <paramref name="like"/>'s atlas page (no multimeshes, nothing drawn).</summary>
+    internal void InitScratch(FxBatch like) => _page = like._page;
+
+    /// <summary>
+    /// perf-fx-sound E3 verify: compares the quads this frame has collected so far with <paramref name="other"/>'s, bit for bit and in order (both blend modes, the dropped count too);
+    /// returns how many differ (a count mismatch counts every missing quad) and gives how many were compared.
+    /// </summary>
+    internal int CompareQuads(FxBatch other, out int compared)
+    {
+        int diff = Math.Abs(_nAdd - other._nAdd) + Math.Abs(_nAlpha - other._nAlpha) + (_dropped != other._dropped ? 1 : 0);
+        int na = Math.Min(_nAdd, other._nAdd), nb = Math.Min(_nAlpha, other._nAlpha);
+        for (int i = 0; i < na; i++) if (!Same(_add[i], other._add[i])) diff++;
+        for (int i = 0; i < nb; i++) if (!Same(_alpha[i], other._alpha[i])) diff++;
+        compared = na + nb;
+        return diff;
+
+        static bool B(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
+        static bool V(Vector3 a, Vector3 b) => B(a.X, b.X) && B(a.Y, b.Y) && B(a.Z, b.Z);
+        static bool Same(in Quad a, in Quad b) => V(a.C, b.C) && V(a.X, b.X) && V(a.Y, b.Y) && V(a.Info, b.Info) && B(a.Colour.R, b.Colour.R) && B(a.Colour.G, b.Colour.G) && B(a.Colour.B, b.Colour.B)
+            && B(a.Colour.A, b.Colour.A) && B(a.Rect.X, b.Rect.X) && B(a.Rect.Y, b.Rect.Y) && B(a.Rect.Z, b.Rect.Z) && B(a.Rect.W, b.Rect.W) && B(a.Depth, b.Depth);
+    }
+
     /// <summary>Ends the frame: writes the buffers.</summary>
     public void End()
     {
@@ -556,6 +578,6 @@ void fragment() {
 
     public override void _ExitTree()
     {
-        if (VerifyEvery > 0) GD.Print(VerifyBufferLine() + " (end)");
+        if (VerifyEvery > 0 && _mmAdd is not null) GD.Print(VerifyBufferLine() + " (end)");   // not the verify pass's scratch batch (no multimeshes)
     }
 }
