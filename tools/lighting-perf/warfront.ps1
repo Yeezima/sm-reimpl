@@ -83,7 +83,7 @@ try {
         if ("$childSees".Trim() -ne $save) { Exit-WindowedSlot; throw "SM_WF_DIR as a child process sees it is '$childSees', not the private run folder; nothing was started" }
         Write-Run "save guard: a child process sees SM_WF_DIR = the private run folder (test-saves\lighting-1130\$(Split-Path -Leaf $save))"
         $ownerStamp = Get-OwnerWarfrontStamp
-        Wait-Floor 8 "the Warfront server and client of $name"   # again, right before the first start (a Warfront client takes about 5 GB of commit)
+        Wait-FloorLocked 8 "the Warfront server and client of $name"   # again, right before the first start (a Warfront client takes about 5 GB of commit)
         Write-Run "memory floor before the server of ${name}: commit free $(Get-CommitFreeGB) GB"
         $port = Get-FreeUdpPort 27940 27990
         $slog = Join-Path $run 'server.log'
@@ -102,7 +102,7 @@ try {
             throw "Warfront save guard: private folder has $($mineFiles.Count) file(s); the owner's Warfront folder stamp was '$ownerStamp' and is '$ownerNow'. The server was stopped and no client was started."
         }
         Write-Run "save guard: the server wrote $($mineFiles.Count) file(s) into the private run folder ($(($mineFiles | Select-Object -First 4 | ForEach-Object { $_.Name }) -join ', ')); the owner's Warfront folder is unchanged ($ownerStamp)"
-        Wait-Floor 6 "the Warfront client of $name"
+        Wait-FloorLocked 6 "the Warfront client of $name"
         Write-Run "memory floor before the client of ${name}: commit free $(Get-CommitFreeGB) GB"
         $env:APPDATA = $user
         $c = @('--connect', "127.0.0.1:$port", '--content', 'warfront', '--warfront-key-file', (Join-Path $save 'key.json'), '--bot', '--warfront-bot', '--warfront-deploy-after', '10', '--bot-full-load')
