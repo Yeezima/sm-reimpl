@@ -32,6 +32,14 @@ function Test-LockLive([string]$file) {
 function Wait-Floor([double]$GB, [string]$What = 'start') {
     while ((Get-CommitFreeGB) -lt $GB) { Write-Run "memory floor: commit free $(Get-CommitFreeGB) GB under $GB GB before $What; waiting 60 s"; Start-Sleep -Seconds 60 }
 }
+# The floor again right before a start that happens under the quiet window: bounded, so a full machine never keeps the window held without a run.
+function Wait-FloorLocked([double]$GB, [string]$What = 'start', [int]$Minutes = 3) {
+    $n = 0
+    while ((Get-CommitFreeGB) -lt $GB) {
+        if ($n -ge $Minutes) { throw "memory floor: commit free $(Get-CommitFreeGB) GB stayed under $GB GB for $Minutes min before $What; stopping (the locks are released)" }
+        Write-Run "memory floor: commit free $(Get-CommitFreeGB) GB under $GB GB before $What; waiting 60 s (at most $Minutes min here)"; Start-Sleep -Seconds 60; $n++
+    }
+}
 function Wait-ForeignQuiet([string]$What = 'start') {
     while (Test-LockLive $script:QuietLock) { Write-Run "another worker's quiet window is live before $What; waiting 60 s"; Start-Sleep -Seconds 60 }
 }

@@ -127,7 +127,7 @@ try {
             $c = @('--play-demo', $demoFile, '--content', $Content) + $extra
             if ($Companion) { $c += @('--frame-profile', '--frame-profile-warmup', '5', '--perf-probe', '--present-trace-events', '--present-trace', (Join-Path $run 'trace-with-probes.csv')) } else { $c += @('--present-trace', (Join-Path $run 'trace.csv')) }
             $c += @('--quit-after', "$($Seconds + 120)")
-            Wait-Floor 6 "the client of $name"   # again, right before the start: the idle check above takes a minute or more
+            Wait-FloorLocked 6 "the client of $name"   # again, right before the start: the idle check above takes a minute or more
             Write-Run "memory floor before the client of ${name}: commit free $(Get-CommitFreeGB) GB"
             $t0 = Get-Date
             $id = Start-Godot $engineBase $c (Join-Path $run 'client.log') -Windowed
