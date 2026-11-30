@@ -432,18 +432,103 @@ void fragment() {
         DroppedLastFrame = _dropped; DroppedTotal += _dropped;
         AdditiveLastFrame = _nAdd; AlphaLastFrame = _nAlpha;
         if (_mmAdd is null || _mmAlpha is null) return;
-        Fill(_mmAdd, _bufAdd, _add, _nAdd, sort: false);
-        Fill(_mmAlpha, _bufAlpha, _alpha, _nAlpha, sort: true);
+        bool verify = VerifyEvery > 0 && _verifyFrame++ % VerifyEvery == 0;   // perf-fx-sound E2: --fx-verify N
+        Fill(_mmAdd, _bufAdd, _add, _nAdd, sort: false, _upAdd, verify);
+        Fill(_mmAlpha, _bufAlpha, _alpha, _nAlpha, sort: true, _upAlpha, verify);
+        if (VerifyEvery > 0 && System.Diagnostics.Stopwatch.GetTimestamp() >= _verifyPrintAt)
+        {
+            _verifyPrintAt = System.Diagnostics.Stopwatch.GetTimestamp() + 10 * System.Diagnostics.Stopwatch.Frequency;
+            GD.Print(VerifyBufferLine());
+        }
     }
 
-    void Fill(MultiMesh mm, float[] buf, Quad[] quads, int n, bool sort)
+    // ---- perf-fx-sound E2 (2026-11-30, identical output): the sprite buffers go up at the size of the quads in use ----
+
+    /// <summary>
+    /// <c>--old-fx-buffer</c>: both multimeshes stay at <see cref="Capacity"/> instances and every write uploads all of it (61,440 floats each), as before. Default: each multimesh holds the
+    /// smallest of <see cref="Tiers"/> that fits the frame's quads, with one preallocated array per tier; it grows at once and shrinks after <see cref="ShrinkSeconds"/> below half its size. The
+    /// first n x 20 floats and <c>VisibleInstanceCount</c> are what the old upload had, and only those instances are drawn. A tier change reallocates the engine's buffer (one frame's cost).
+    /// </summary>
+    public static bool OldBuffer { get; } = Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--old-fx-buffer");
+    /// <summary>The instance counts a sprite multimesh is sized to (the last is <see cref="Capacity"/>).</summary>
+    internal static readonly int[] Tiers = [256, 512, 1024, 2048, Capacity];
+    /// <summary>Seconds a multimesh must stay under half its tier before it shrinks (ours; only the upload size depends on it).</summary>
+    public const double ShrinkSeconds = 3.0;
+
+    /// <summary><c>--fx-verify N</c> (test aid): every N-th frame the engine's buffer is read back and its visible floats compared bit for bit with the old full upload (and <see cref="FxPlayer"/>'s two evaluation paths compared); 0: off.</summary>
+    public static int VerifyEvery { get; } = VerifyArg();
+    static int VerifyArg()
     {
-        if (n == 0) { mm.VisibleInstanceCount = 0; return; }
+        var a = OS.GetCmdlineUserArgs();
+        int k = Array.IndexOf(a, "--fx-verify");
+        return k >= 0 && k + 1 < a.Length && int.TryParse(a[k + 1], out int n) ? Math.Max(1, n) : 0;
+    }
+
+    sealed class Upload
+    {
+        /// <summary>The instance count the multimesh has now, and the tier arrays (index into <see cref="Tiers"/>; the last is the batch's full buffer).</summary>
+        public int Applied = Capacity;
+        public readonly float[][] Arrays = new float[Tiers.Length][];
+        /// <summary>When the quads first fell under half the tier (Stopwatch ticks; 0: not under), and the most quads since.</summary>
+        public long LowSince;
+        public int LowMax;
+    }
+    readonly Upload _upAdd = new(), _upAlpha = new();
+    int _verifyFrame;
+    long _verifyPrintAt;
+    float[]? _verifyFull;
+    /// <summary>perf-fx-sound E2 verify: multimesh writes checked and those whose visible floats, instance count or visible count differed from the old upload.</summary>
+    public long VerifyBufferChecks { get; private set; }
+    public long VerifyBufferMismatches { get; private set; }
+    public string VerifyBufferLine() => $"FX-VERIFY buffer: checks {VerifyBufferChecks} mismatches {VerifyBufferMismatches}{(OldBuffer ? " (--old-fx-buffer)" : "")}; tiers additive {_upAdd.Applied} alpha {_upAlpha.Applied}";
+
+    /// <summary>The tier the multimesh should have for <paramref name="n"/> quads (grow at once; shrink to what the low period needed after <see cref="ShrinkSeconds"/> under half).</summary>
+    static int TierFor(Upload u, int n)
+    {
+        int need = Tiers[^1];
+        foreach (int t in Tiers) if (t >= n) { need = t; break; }
+        if (need > u.Applied) { u.LowSince = 0; return need; }
+        if (n * 2 >= u.Applied) { u.LowSince = 0; return u.Applied; }
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (u.LowSince == 0) { u.LowSince = now; u.LowMax = n; return u.Applied; }
+        u.LowMax = Math.Max(u.LowMax, n);
+        if (now - u.LowSince < ShrinkSeconds * System.Diagnostics.Stopwatch.Frequency) return u.Applied;
+        u.LowSince = 0;
+        foreach (int t in Tiers) if (t >= u.LowMax) return Math.Min(t, u.Applied);
+        return u.Applied;
+    }
+
+    void Fill(MultiMesh mm, float[] full, Quad[] quads, int n, bool sort, Upload u, bool verify)
+    {
+        if (n == 0)
+        {
+            mm.VisibleInstanceCount = 0;
+            if (!OldBuffer) TierFor(u, 0);
+            if (verify) { VerifyBufferChecks++; if (mm.VisibleInstanceCount != 0) VerifyBufferMismatches++; }
+            return;
+        }
         if (sort)
         {
             for (int i = 0; i < n; i++) { _order[i] = i; _keys[i] = -quads[i].Depth; }
             Array.Sort(_keys, _order, 0, n);   // far first
         }
+        int tier = OldBuffer ? Capacity : TierFor(u, n);
+        int ti = Array.IndexOf(Tiers, tier);
+        var buf = tier == Capacity ? full : (u.Arrays[ti] ??= new float[tier * Stride]);
+        Write(buf, quads, n, sort);
+        if (tier != u.Applied)
+        {
+            mm.InstanceCount = tier;                       // reallocates the engine's buffer (cleared); the custom AABB is set again in case it went with it
+            if (!OldAabb) mm.CustomAabb = HugeAabb;
+            u.Applied = tier;
+        }
+        mm.Buffer = buf;
+        mm.VisibleInstanceCount = n;
+        if (verify) VerifyUpload(mm, quads, n, sort);
+    }
+
+    void Write(float[] buf, Quad[] quads, int n, bool sort)
+    {
         for (int i = 0; i < n; i++)
         {
             ref readonly var q = ref quads[sort ? _order[i] : i];
@@ -455,7 +540,22 @@ void fragment() {
             buf[o + 12] = q.Colour.R; buf[o + 13] = q.Colour.G; buf[o + 14] = q.Colour.B; buf[o + 15] = q.Colour.A;
             buf[o + 16] = q.Rect.X; buf[o + 17] = q.Rect.Y; buf[o + 18] = q.Rect.Z; buf[o + 19] = q.Rect.W;
         }
-        mm.Buffer = buf;
-        mm.VisibleInstanceCount = n;
+    }
+
+    /// <summary>perf-fx-sound E2 verify: the engine's buffer read back against the old full-size upload of the same quads, the visible floats bit for bit, and the counts.</summary>
+    void VerifyUpload(MultiMesh mm, Quad[] quads, int n, bool sort)
+    {
+        VerifyBufferChecks++;
+        var old = _verifyFull ??= new float[Capacity * Stride];
+        Write(old, quads, n, sort);
+        float[] back = mm.Buffer;
+        bool same = mm.VisibleInstanceCount == n && back.Length == mm.InstanceCount * Stride && back.Length >= n * Stride;
+        for (int i = 0; same && i < n * Stride; i++) same = BitConverter.SingleToInt32Bits(back[i]) == BitConverter.SingleToInt32Bits(old[i]);
+        if (!same) { VerifyBufferMismatches++; if (VerifyBufferMismatches <= 10) GD.Print($"FX-VERIFY buffer mismatch: {n} quads, instances {mm.InstanceCount}, visible {mm.VisibleInstanceCount}, read back {back.Length} floats"); }
+    }
+
+    public override void _ExitTree()
+    {
+        if (VerifyEvery > 0) GD.Print(VerifyBufferLine() + " (end)");
     }
 }
