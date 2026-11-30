@@ -745,10 +745,10 @@ public abstract partial class CrowdView : Node3D
         _denseLooks.Clear();
         var types = Types;
         int top = 0;
-        foreach (int t in types) top = Math.Max(top, t + 1);
+        for (int i = 0; i < types.Count; i++) top = Math.Max(top, types[i] + 1);   // review N3: indexed, no boxed enumerator per draw
         if (_typeDense.Length < top) _typeDense = new int[top];
         Array.Fill(_typeDense, -1);
-        foreach (int t in types) if (t >= 0 && LookOf(t) is { } look) _typeDense[t] = DenseOf(look);
+        for (int i = 0; i < types.Count; i++) { int t = types[i]; if (t >= 0 && LookOf(t) is { } look) _typeDense[t] = DenseOf(look); }
     }
 
     int DenseOf(MusouLooks.Look look)
