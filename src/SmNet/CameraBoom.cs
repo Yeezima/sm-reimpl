@@ -61,6 +61,19 @@ public sealed class CameraBoom
     }
 
     /// <summary>
+    /// feel/flight-camera (fix 4): <see cref="HoldLength"/> only while the cast is clear up to the held place: <paramref name="clear"/> metres free along the line of
+    /// <paramref name="length"/>, the held place the fraction's last place in metres (at most <paramref name="length"/>). When the line is blocked short of it the step cuts there anyway,
+    /// so the fraction rides the shrinking line instead (a camera held against an edge that closes on the head re-clamped on every frame). Returns whether it held.
+    /// </summary>
+    public bool HoldLengthIfClear(float previousLength, float length, float clear)
+    {
+        if (Fraction >= 1f || !(previousLength > 1e-3f) || !(length > 1e-3f) || !float.IsFinite(previousLength + length) || float.IsNaN(clear)) return false;
+        if (clear < MathF.Min(Fraction * previousLength, length) - 1e-3f) return false;
+        HoldLength(previousLength, length);
+        return true;
+    }
+
+    /// <summary>
     /// feel/flight-camera: after a step, a place that is free again (<see cref="LastSoft"/> 1) and under 1 mm short of the line's end over <paramref name="length"/> metres is
     /// taken as the end itself. The release eases out exponentially and stalls a few float steps under 1; with <see cref="HoldLength"/> such a residual would hold a growing line
     /// back (an aim release after a cut trailed the rig by most of a metre).
