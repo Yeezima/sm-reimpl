@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 861 rows of the changes document.
+Scanned 4587 spec table rows: **3425 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 861 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 482 | 420 | 400 | 127 | 12 |
+| Movement (critical) | 483 | 421 | 401 | 127 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 359 | 357 | 125 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3424** | 3107 | 2389 | 1042 | 37 |
+| **All areas** | **3425** | 3108 | 2390 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2191 |
-| confidence: medium | 1172 |
+| kind: ours | 2192 |
+| confidence: medium | 1173 |
 | confidence: low | 1106 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (482)
+### Movement (gameplay-critical) (483)
 
 *Spec section: Extracted parameters*
 
@@ -531,6 +531,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-AFD2A5F7` | Interact key | E (`InputButtons.Interact` = 4096); the original's binding is "Use / Execute" (locale 110664, `%ABILITY_CONTEXTINTERACT%`), its PC key is not in the data; keyboard turning moved from Q/E to the Left/Right arrows | confidence: none (low); notes: ours | ours | Interact key: compare with SM1 by feel or video. Ours: E (InputButtons.Interact = 4096); the original's binding is "Use /… | ☐ |
 | `R-581E4783` | Pick-up animation | none: `SM_NAV_Pick_up_gun_01` is not in the multiplayer rig (`smtool graph-dump --animations "*Pick*"` finds nothing); the rig's `SM_Interact` graph plays `SM_NAV_IdleL_S_01` | confidence: medium | MP rig | Pick-up animation: compare with SM1 by feel or video. Ours: none: SM_NAV_Pick_up_gun_01 is not in the multiplayer rig (smtool… | ☐ |
 | `R-7D3CCD08` | Not reproduced | the HUD world icons (`decorator_type` `ammo_pickup_decorator` / `grenade_pickup_decorator`, `decorator_occlusion_distance` 75); the pickups' own health (`health_max` 1, no hit zones: whether anything could destroy one is unknown); the persistent and co-op… | notes: not reproduced (gap) | blueprints | Not reproduced: compare with SM1 by feel or video. Ours: the HUD world icons (decorator_type ammo_pickup_decorator /… | ☐ |
+
+*Spec section: Frame hitches (M40-T9; client only, not simulated, no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-3C47E0C4` | Ground pound chunk warm-up (perf-variants-1130) | one extra map-load warm-up step (after the collision queries, before the shader sweep) builds the chunks' four shapes, floor look, three materials (kept for the session) and one frozen chunk and puts them 3 m in front of the camera while the loading screen is… (m (placement), ms (build)) | kind: ours; confidence: medium | ours | Ground pound chunk warm-up (perf-variants-1130): compare with SM1 by feel or video. Ours: one extra map-load warm-up step (after the collision queries, before… | ☐ |
 
 *Spec section: Responsive controls (feel/controls; client only, not simulated, no protocol change)*
 
