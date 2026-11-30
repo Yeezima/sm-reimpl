@@ -133,7 +133,7 @@ public partial class NetworkView
     /// <summary>Warfront's per-frame streak work (from the added content's frame): the prewarm once (finding L5: before the first hit, as Classic does).</summary>
     void StreakWarfrontFrame()
     {
-        WarfrontCuePriorityLog();   // gore-cues: the warfront cue priority: line (Warfront only; NetworkView.WarfrontCuePriority.cs)
+        StreakWarfrontCueLog();   // gore-cues: the warfront cue priority: line (Warfront only; NetworkView.WarfrontCuePriority.cs)
         if (_wfPrewarmed || !MatchExtras.HasFlag(ContentExtras.Warfront) || !StreakDraws || _camera is not { } cam || !GodotObject.IsInstanceValid(cam)) return;
         _wfPrewarmed = true;
         GoreStreaks().Prewarm(cam.GlobalPosition - cam.GlobalTransform.Basis.Z * 3f);
@@ -175,7 +175,7 @@ public partial class NetworkView
             var p = _wfStagger[j].Item;
             _wfAsks.Add(new StreakAsk(true, false, ownOrder ? p.OwnDistance : p.Distance, fresh + j, Deferred: true));
         }
-        if (ownOrder) WarfrontReticleAsk(fresh);
+        if (ownOrder) StreakWarfrontReticleAsk(fresh);
         int n = fresh + _wfStagger.Count;
         if (_wfWhy.Length < n) _wfWhy = new Refusal[Math.Max(n, _wfWhy.Length * 2)];
         AdmitStreaks(_wfAsks, _wfOwnInWindow, view.LiveOwn, view.Live, _wfBucket, now, _wfAdmitted, new AdmitRules(!OldStreakShares, ownOrder, StreakLimitsX2), _wfWhy, _wfCounters);
@@ -185,7 +185,7 @@ public partial class NetworkView
             bool late = i >= fresh;
             var p = late ? _wfStagger[i - fresh].Item : _wfPending[i];
             if (p.Own) { _wfOwnInWindow++; if (!p.Lethal) _wfOwnPlainInWindow++; }
-            var chest = late ? WarfrontReanchor(p) : p.Chest;
+            var chest = late ? StreakWarfrontReanchor(p) : p.Chest;
             SpawnStreak(chest, p.Axis, p.Normal, p.H, p.Scale, 0f, 0f, p.Lethal, p.Heavy, p.Seed, p.Src, victim: p.Enemy + 1, own: p.Own, unitCap: WarfrontUnitMetres);
             _wfEnemyLast[p.Enemy] = now;
         }
