@@ -141,6 +141,7 @@ public abstract partial class CrowdView : Node3D
     /// <summary>Test aid (C3 proof): <c>--crowd-far-verify</c>, the old per-look counts kept beside the dense ones and compared at every far member; each batch's held multimesh, RID, engine instance count and drawn count checked every frame; the engine's buffer read back and compared every 30th frame. A report line every 5 s.</summary>
     public static readonly bool FarVerify = Array.IndexOf(OS.GetCmdlineUserArgs(), "--crowd-far-verify") >= 0;
     bool _batchesOld = true, _farVerify;
+    static readonly bool Headless = DisplayServer.GetName() == "headless";
     readonly List<MusouLooks.Look> _denseLooks = new();
     int[] _denseMembers = new int[8], _denseBodies = new int[8], _typeDense = Array.Empty<int>();
     long _fvFrames, _fvCounts, _fvCountsBad, _fvBatches, _fvMeshBad, _fvInstancesBad, _fvDrawnBad, _fvBuffers, _fvFloatsBad, _fvUnavailable;
@@ -808,10 +809,18 @@ public abstract partial class CrowdView : Node3D
     {
         _fvFrames++;
         bool readBack = _fvFrames % 30 == 0;
+        bool engineSide = !Headless;   // headless, the dummy renderer keeps no multimesh state to read back: the engine checks are left out (and the line says so)
         foreach (var f in _far.Values)
         {
             _fvBatches++;
             if (!ReferenceEquals(f.Node.Multimesh, f.Mesh) || f.Mesh.GetRid() != f.Rid) _fvMeshBad++;
+            if (!engineSide)
+            {
+                // What the old housekeeping drew (the count it wrote) against what the new one draws (none while hidden), from the resource's own count.
+                int written = f.Mesh.VisibleInstanceCount;
+                if ((f.Node.Visible ? written : 0) != f.Count) _fvDrawnBad++;
+                continue;
+            }
             int engine = RenderingServer.MultimeshGetVisibleInstances(f.Rid);
             if (f.Count > 0 && engine != f.Count) _fvInstancesBad++;
             int drawn = f.Node.Visible ? (engine < 0 ? f.Capacity : engine) : 0;
@@ -825,7 +834,7 @@ public abstract partial class CrowdView : Node3D
         ulong now = Time.GetTicksMsec();
         if (now - _fvPrinted < 5000) return;
         _fvPrinted = now;
-        GD.Print($"crowd far verify: {Name} frames {_fvFrames}, far members counted {_fvCounts} (count mismatched {_fvCountsBad}), batches checked {_fvBatches} (mesh or RID mismatched {_fvMeshBad}, engine count mismatched {_fvInstancesBad}, drawn count mismatched {_fvDrawnBad}), buffers read back {_fvBuffers} (floats mismatched {_fvFloatsBad}, not readable {_fvUnavailable})");
+        GD.Print($"crowd far verify: {Name}{(engineSide ? "" : " (headless: engine count and buffer read-back left out)")} frames {_fvFrames}, far members counted {_fvCounts} (count mismatched {_fvCountsBad}), batches checked {_fvBatches} (mesh or RID mismatched {_fvMeshBad}, engine count mismatched {_fvInstancesBad}, drawn count mismatched {_fvDrawnBad}), buffers read back {_fvBuffers} (floats mismatched {_fvFloatsBad}, not readable {_fvUnavailable})");
     }
 
     /// <summary>Executions X5 (client/Extras/Executions/CrowdView.Executions.cs): <paramref name="hide"/> set for a member whose execution proxy draws it.</summary>
