@@ -53,6 +53,10 @@ public abstract partial class CrowdView : Node3D
     /// <summary>This frame's list: the crowd fills it before <see cref="Draw"/>.</summary>
     protected readonly List<Item> Items = new();
 
+    /// <summary>Two items bit for bit (the verify modes'; an item is ints and floats only, no padding).</summary>
+    protected static bool SameItem(in Item a, in Item b) =>
+        System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<Item>(in a)).SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<Item>(in b)));
+
     /// <summary>A skinned member of the pool.</summary>
     protected sealed class Skinned
     {
