@@ -351,7 +351,9 @@ public abstract partial class CrowdView : Node3D
         ulong started = ThreadClock.Mark();
         _odd = !_odd;
         _drawFrames++;
-        Items.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        bool oldSort = OldCrowdSort;
+        if (oldSort) Items.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        else SortOrder();   // C4: the same sort over an index array (_order); Items keeps its order
 
         bool anyVat = false;
         if (!NoVat) foreach (int type in Types) if (LookOf(type)?.Vat?.Mesh is not null) { anyVat = true; break; }
@@ -367,7 +369,7 @@ public abstract partial class CrowdView : Node3D
         int skinned = 0, vat = 0, left = 0, members = 0;
         for (int i = 0; i < Items.Count; i++)
         {
-            var it = Items[i];
+            var it = Items[oldSort ? i : _order[i]];
             var look = LookOf(it.Type);
             if (it.Key > 0) { bool hidden = false; ExecutionsHideEnemy(it.Key, it.Type, it.Position, it.Yaw, ref hidden); if (hidden) { left++; continue; } }   // EXECUTIONS-HOOK: a Warfront Ork playing an execution is drawn by its proxy (client/Extras/Executions)
             // The corpse floor (2026-11-09): a body (a negative key) is drawn whatever the members' count; Visible counts the living (and the dying) alone. --musou-old-corpses: every item counts.
@@ -737,6 +739,43 @@ public abstract partial class CrowdView : Node3D
         buf[at + 12] = r0; buf[at + 13] = r1; buf[at + 14] = blend; buf[at + 15] = it.Sink / look.Scale;
         f.Count++;
         return true;
+    }
+
+    /// <summary>
+    /// Switch (warfront perf C4, 2026-11-30): <c>--old-crowd-sort</c> sorts <see cref="Items"/> themselves by distance, as before (68-byte items moved). By default an array of their indices is sorted
+    /// by the same comparison of the same distances with the same sort (the runtime's introspective sort for a comparison delegate), which gives the same order, ties included, and the draw walks it.
+    /// <c>--crowd-sort-verify</c> sorts a copy the old way every frame and compares the two orders item for item. Read at each draw's start.
+    /// </summary>
+    public static bool OldCrowdSort { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-crowd-sort") >= 0;
+    /// <summary>Test aid (C4 proof): <c>--crowd-sort-verify</c>, see <see cref="OldCrowdSort"/>; a report line every 5 s.</summary>
+    public static readonly bool SortVerify = Array.IndexOf(OS.GetCmdlineUserArgs(), "--crowd-sort-verify") >= 0;
+    int[] _order = Array.Empty<int>();
+    float[] _orderDistance = Array.Empty<float>();
+    Comparison<int>? _byDistance;
+    readonly List<Item> _sortCheck = new();
+    long _svFrames, _svItems, _svBad, _svFramesBad;
+    ulong _svPrinted;
+
+    /// <summary>C4: <c>_order</c> holds the indices of <see cref="Items"/> nearest first, as <c>Items.Sort</c> by distance would order them.</summary>
+    void SortOrder()
+    {
+        int n = Items.Count;
+        if (_order.Length < n) { int size = Math.Max(n, _order.Length * 2); _order = new int[size]; _orderDistance = new float[size]; }
+        var items = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Items);
+        for (int i = 0; i < n; i++) { _order[i] = i; _orderDistance[i] = items[i].Distance; }
+        _byDistance ??= (a, b) => _orderDistance[a].CompareTo(_orderDistance[b]);
+        new Span<int>(_order, 0, n).Sort(_byDistance);
+        if (!SortVerify) return;
+        _sortCheck.Clear();
+        _sortCheck.AddRange(Items);
+        _sortCheck.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        int bad = 0;
+        for (int k = 0; k < n; k++) if (!SameItem(_sortCheck[k], items[_order[k]])) bad++;
+        _svFrames++; _svItems += n; _svBad += bad; if (bad > 0) _svFramesBad++;
+        ulong now = Time.GetTicksMsec();
+        if (now - _svPrinted < 5000) return;
+        _svPrinted = now;
+        GD.Print($"crowd sort verify: {Name} frames {_svFrames}, items {_svItems}, positions mismatched {_svBad} in {_svFramesBad} frames");
     }
 
     /// <summary>C3: the frame's dense per-look counts, zeroed, and each type's look index (from <see cref="LookOf"/>, which the frame's upkeep has already asked for every type).</summary>
