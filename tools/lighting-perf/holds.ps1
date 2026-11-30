@@ -56,6 +56,8 @@ foreach ($hold in ($Holds -split '#' | Where-Object { $_.Trim() })) {
             else { $p = @{ Action = 'replay'; Set = $f[0]; Label = $f[1]; Build = $f[2]; Demo = $f[4]; Content = $f[5]; KeepQuiet = $true } }
             switch ($f[3]) { 'cold' { $p.Cold = $true } 'run1' { $p.Runs = 1 } 'runs3' { $p.Runs = 3 } 'companion' { $p.Companion = $true; $p.Deciding = $true } default { throw "kind is cold, run1, runs3 or companion: $row" } }
             if ($f.Count -gt 6 -and $f[6]) { $p.ClientArgs = $f[6] }
+            # build "client@server": the client of builds\<client>, the server of builds\<server>\server (default: the published tester's server).
+            if ($f[2] -match '^(.+)@(.+)$') { $p.Build = $Matches[1]; $p.ServerExe = Join-Path $env:LOCALAPPDATA "sm-reimpl\tmp\lighting-1130\builds\$($Matches[2])\server\SmServer.exe" }
             $d = Join-Path $perf "$($f[0])\$($f[1])"; if (-not $dirs.Contains($d)) { $dirs.Add($d) }; if ($wf) { $wfDirs[$d] = $true }
             & (Join-Path $here $(if ($wf) { 'warfront.ps1' } else { 'classic.ps1' })) @p
             $held = [bool](Get-MyQuietStart)
