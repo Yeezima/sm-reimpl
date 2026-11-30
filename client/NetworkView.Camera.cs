@@ -83,6 +83,9 @@ public partial class NetworkView
     /// held, eased out; the camera is placed back along that path.
     /// </summary>
     static readonly bool GuardLegs = CmdFlag("guard-legs");
+    /// <summary>feel/flight-camera test aid <c>--guard-hold-always</c>: the straight-line guard keeps its held place in metres on every frame, also when the line is blocked short of it
+    /// (review fix 1 as first made; measured: a run of per-frame re-clamps where an edge closes on the head). Default: only while the line is clear up to the held place.</summary>
+    static readonly bool GuardHoldAlways = CmdFlag("guard-hold-always");
     readonly Vector3[] _guardPath = new Vector3[5];
 
     /// <summary>The point <paramref name="distance"/> metres along the polyline <see cref="_guardPath"/> (clamped to its ends).</summary>
@@ -415,7 +418,14 @@ public partial class NetworkView
             float before = _rigGuard.Fraction;
             float guardLength = head.DistanceTo(damped);
             // The held place stays in metres: while the guard holds, the legs keep pulling the camera in, and a fraction of the shrinking line would sink it toward the head.
-            if (_cameraPlaced) { _rigGuard.HoldLength(_rigGuardLength, guardLength); before = _rigGuard.Fraction; }
+            // Only while the way from the head is clear up to that place (fix 4): when the line is blocked short of it, the guard cuts there anyway and the fraction rides the legs, so the
+            // camera is not held against an edge that closes on the head (route 2: a run of per-frame re-clamps) and a cut counts only the guard's own move. --guard-hold-always: every frame.
+            if (_cameraPlaced && _rigGuard.Fraction < 1f)
+            {
+                if (GuardHoldAlways) _rigGuard.HoldLength(_rigGuardLength, guardLength);
+                else _rigGuard.HoldLengthIfClear(_rigGuardLength, guardLength, _client?.Collision is null ? float.PositiveInfinity : CastClear(head, damped, CameraHardRadius));   // one extra cast, only while the guard holds
+                before = _rigGuard.Fraction;
+            }
             _rigGuardLength = guardLength;
             var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius);
             if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
