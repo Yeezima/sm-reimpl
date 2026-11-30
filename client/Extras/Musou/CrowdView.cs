@@ -101,6 +101,8 @@ public abstract partial class CrowdView : Node3D
     {
         public required MusouLooks.Look Look; public required MultiMeshInstance3D Node; public float[] Buffer = Array.Empty<float>(); public int Count, Capacity;
         public long Cell; public float Low = float.MaxValue, High = float.MinValue; public bool Boxed;
+        /// <summary>C3: the node's multimesh and its RID, held; the instance count last written to it (-1: the multimesh's default, -2: unknown after a resize); whether the node is hidden (an empty batch).</summary>
+        public required MultiMesh Mesh; public Rid Rid; public int Shown = -1; public bool Hidden;
     }
     readonly Dictionary<(MusouLooks.Look Look, long Cell), Far> _far = new();
     readonly Dictionary<MusouLooks.Look, int> _farPerLook = new(ReferenceEqualityComparer.Instance), _farBodiesPerLook = new(ReferenceEqualityComparer.Instance);
@@ -129,6 +131,20 @@ public abstract partial class CrowdView : Node3D
     public static bool OneBatch { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-crowd-one-batch") >= 0;
     /// <summary>Far batches with members this frame (the profile's).</summary>
     public int FarBatches { get; private set; }
+
+    /// <summary>
+    /// Switch (warfront perf C3, 2026-11-30): <c>--old-crowd-batches</c>, the far batches' housekeeping of before: each batch's multimesh fetched from its node every frame, its instance count
+    /// written every frame, an empty batch left in the scene drawing none, and two dictionaries counting each look's far members and bodies. By default the multimesh and its RID are held, the count
+    /// is written when it changes, an empty batch's node is hidden (shown again when it fills), and the counts are dense per look. Read at each draw's start.
+    /// </summary>
+    public static bool OldCrowdBatches { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-crowd-batches") >= 0;
+    /// <summary>Test aid (C3 proof): <c>--crowd-far-verify</c>, the old per-look counts kept beside the dense ones and compared at every far member; each batch's held multimesh, RID, engine instance count and drawn count checked every frame; the engine's buffer read back and compared every 30th frame. A report line every 5 s.</summary>
+    public static readonly bool FarVerify = Array.IndexOf(OS.GetCmdlineUserArgs(), "--crowd-far-verify") >= 0;
+    bool _batchesOld = true, _farVerify;
+    readonly List<MusouLooks.Look> _denseLooks = new();
+    int[] _denseMembers = new int[8], _denseBodies = new int[8], _typeDense = Array.Empty<int>();
+    long _fvFrames, _fvCounts, _fvCountsBad, _fvBatches, _fvMeshBad, _fvInstancesBad, _fvDrawnBad, _fvBuffers, _fvFloatsBad, _fvUnavailable;
+    ulong _fvPrinted;
     readonly List<int> _unused = new();
     bool _odd;
 
@@ -344,7 +360,10 @@ public abstract partial class CrowdView : Node3D
 
         foreach (var s in _skinned) s.Used = false;
         foreach (var f in _far.Values) f.Count = 0;
-        _farPerLook.Clear(); _farBodiesPerLook.Clear();
+        _batchesOld = OldCrowdBatches;
+        _farVerify = FarVerify && !_batchesOld;
+        if (_batchesOld || _farVerify) { _farPerLook.Clear(); _farBodiesPerLook.Clear(); }
+        if (!_batchesOld) BeginDense();
         int skinned = 0, vat = 0, left = 0, members = 0;
         for (int i = 0; i < Items.Count; i++)
         {
@@ -370,12 +389,25 @@ public abstract partial class CrowdView : Node3D
         int batches = 0;
         foreach (var f in _far.Values)
         {
-            f.Node.Multimesh.VisibleInstanceCount = f.Count;
-            if (f.Count == 0) continue;
+            if (_batchesOld)
+            {
+                if (f.Hidden) { f.Node.Visible = true; f.Hidden = false; }   // hidden by the new path before the switch was turned on (a runtime A/B)
+                f.Node.Multimesh.VisibleInstanceCount = f.Count; f.Shown = f.Count;
+                if (f.Count == 0) continue;
+                batches++;
+                RenderingServer.MultimeshSetBuffer(f.Node.Multimesh.GetRid(), f.Buffer);
+                if (!f.Boxed && !OneBatch) Box(f);
+                continue;
+            }
+            // C3: an empty batch draws nothing either way; hidden, the renderer does not cull, sort or submit it. The count is written when it changes.
+            if (f.Count != f.Shown) { f.Mesh.VisibleInstanceCount = f.Count; f.Shown = f.Count; }
+            if (f.Count == 0) { if (!f.Hidden) { f.Node.Visible = false; f.Hidden = true; } continue; }
+            if (f.Hidden) { f.Node.Visible = true; f.Hidden = false; }
             batches++;
-            RenderingServer.MultimeshSetBuffer(f.Node.Multimesh.GetRid(), f.Buffer);
+            RenderingServer.MultimeshSetBuffer(f.Rid, f.Buffer);
             if (!f.Boxed && !OneBatch) Box(f);
         }
+        if (_farVerify) VerifyFar();
         FarBatches = batches;
         ShownSkinned = skinned; ShownVat = vat; LeftOut = left;
         PrintVerify();
@@ -647,14 +679,26 @@ public abstract partial class CrowdView : Node3D
     {
         f.Boxed = true;
         float x0 = (int)(f.Cell >> 32) * CellMetres, y0 = (int)(uint)f.Cell * CellMetres;
-        f.Node.Multimesh.CustomAabb = new Aabb(new Vector3(x0 - CellMargin, y0 - CellMargin, f.Low - CellMargin), new Vector3(CellMetres + 2f * CellMargin, CellMetres + 2f * CellMargin, f.High - f.Low + 2f * CellMargin));
+        f.Mesh.CustomAabb = new Aabb(new Vector3(x0 - CellMargin, y0 - CellMargin, f.Low - CellMargin), new Vector3(CellMetres + 2f * CellMargin, CellMetres + 2f * CellMargin, f.High - f.Low + 2f * CellMargin));
     }
 
     bool AddFar(MusouLooks.Look look, in Item it, bool body = false)
     {
         // The corpse floor (2026-11-09): the bodies have a count (and room) of their own beside the members' cap, so neither crowds the other out.
         var counts = body ? _farBodiesPerLook : _farPerLook;
-        int perLook = counts.GetValueOrDefault(look);
+        int perLook = 0, dense = -1, oldPerLook = 0;
+        if (!_batchesOld)
+        {
+            dense = (uint)it.Type < (uint)_typeDense.Length ? _typeDense[it.Type] : -1;   // C3: the look's dense index (by its type; checked, else found)
+            if (dense < 0 || !ReferenceEquals(_denseLooks[dense], look)) dense = DenseOf(look);
+            perLook = body ? _denseBodies[dense] : _denseMembers[dense];
+        }
+        if (_batchesOld || _farVerify)
+        {
+            oldPerLook = counts.GetValueOrDefault(look);
+            if (_batchesOld) perLook = oldPerLook;
+            else { _fvCounts++; if (oldPerLook != perLook) _fvCountsBad++; }
+        }
         if (perLook >= (body ? Limits.HardBodies : Limits.MaxVat)) return false;
         long cell = OneBatch ? long.MinValue : CellOf(it.Position);   // one batch: a key no cell has
         if (!_far.TryGetValue((look, cell), out var f))
@@ -663,7 +707,7 @@ public abstract partial class CrowdView : Node3D
             var node = new MultiMeshInstance3D { Name = $"Far {look.Name} {cell:X}", Multimesh = mm, ExtraCullMargin = 4f };
             if (FarNoShadow) node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             AddChild(node);
-            _far[(look, cell)] = f = new Far { Look = look, Node = node, Cell = cell };
+            _far[(look, cell)] = f = new Far { Look = look, Node = node, Cell = cell, Mesh = mm, Rid = mm.GetRid() };
         }
         if (f.Count >= f.Capacity)
         {
@@ -673,10 +717,12 @@ public abstract partial class CrowdView : Node3D
             var buffer = new float[capacity * 16];
             Array.Copy(f.Buffer, buffer, f.Count * 16);
             f.Buffer = buffer; f.Capacity = capacity;
-            f.Node.Multimesh.InstanceCount = capacity;
+            f.Mesh.InstanceCount = capacity;
+            f.Shown = -2;   // C3: a new instance count may reset the engine's visible count; written again below
         }
         if (!OneBatch && (it.Position.Z < f.Low || it.Position.Z > f.High)) { f.Low = MathF.Min(f.Low, it.Position.Z); f.High = MathF.Max(f.High, it.Position.Z); f.Boxed = false; }
-        counts[look] = perLook + 1;
+        if (_batchesOld || _farVerify) counts[look] = oldPerLook + 1;
+        if (!_batchesOld) { if (body) _denseBodies[dense]++; else _denseMembers[dense]++; }
         var vat = look.Vat!;
         var (r0, r1, blend) = MusouVat.FramesAt(vat.Clips[it.Clip], look.SampleTime(it.Clip, it.Time));
         var basisYaw = BasisOf(it);
@@ -691,6 +737,56 @@ public abstract partial class CrowdView : Node3D
         buf[at + 12] = r0; buf[at + 13] = r1; buf[at + 14] = blend; buf[at + 15] = it.Sink / look.Scale;
         f.Count++;
         return true;
+    }
+
+    /// <summary>C3: the frame's dense per-look counts, zeroed, and each type's look index (from <see cref="LookOf"/>, which the frame's upkeep has already asked for every type).</summary>
+    void BeginDense()
+    {
+        _denseLooks.Clear();
+        var types = Types;
+        int top = 0;
+        foreach (int t in types) top = Math.Max(top, t + 1);
+        if (_typeDense.Length < top) _typeDense = new int[top];
+        Array.Fill(_typeDense, -1);
+        foreach (int t in types) if (t >= 0 && LookOf(t) is { } look) _typeDense[t] = DenseOf(look);
+    }
+
+    int DenseOf(MusouLooks.Look look)
+    {
+        for (int i = 0; i < _denseLooks.Count; i++) if (ReferenceEquals(_denseLooks[i], look)) return i;
+        int n = _denseLooks.Count;
+        _denseLooks.Add(look);
+        if (n >= _denseMembers.Length) { Array.Resize(ref _denseMembers, n * 2); Array.Resize(ref _denseBodies, n * 2); }
+        _denseMembers[n] = 0; _denseBodies[n] = 0;
+        return n;
+    }
+
+    /// <summary>
+    /// <c>--crowd-far-verify</c>: each batch as the old housekeeping would leave it. The held multimesh is the node's and its RID the multimesh's; the engine's visible instance count is the batch's
+    /// count wherever it has members; what the batch draws (none while hidden) is its count; every 30th frame the engine's buffer is read back and its used floats compared with the batch's bit for bit.
+    /// </summary>
+    void VerifyFar()
+    {
+        _fvFrames++;
+        bool readBack = _fvFrames % 30 == 0;
+        foreach (var f in _far.Values)
+        {
+            _fvBatches++;
+            if (!ReferenceEquals(f.Node.Multimesh, f.Mesh) || f.Mesh.GetRid() != f.Rid) _fvMeshBad++;
+            int engine = RenderingServer.MultimeshGetVisibleInstances(f.Rid);
+            if (f.Count > 0 && engine != f.Count) _fvInstancesBad++;
+            int drawn = f.Node.Visible ? (engine < 0 ? f.Capacity : engine) : 0;
+            if (drawn != f.Count) _fvDrawnBad++;
+            if (!readBack || f.Count == 0) continue;
+            var got = RenderingServer.MultimeshGetBuffer(f.Rid);
+            _fvBuffers++;
+            if (got.Length < f.Count * 16) { _fvUnavailable++; continue; }
+            for (int k = 0; k < f.Count * 16; k++) if (!SameBits(got[k], f.Buffer[k])) _fvFloatsBad++;
+        }
+        ulong now = Time.GetTicksMsec();
+        if (now - _fvPrinted < 5000) return;
+        _fvPrinted = now;
+        GD.Print($"crowd far verify: {Name} frames {_fvFrames}, far members counted {_fvCounts} (count mismatched {_fvCountsBad}), batches checked {_fvBatches} (mesh or RID mismatched {_fvMeshBad}, engine count mismatched {_fvInstancesBad}, drawn count mismatched {_fvDrawnBad}), buffers read back {_fvBuffers} (floats mismatched {_fvFloatsBad}, not readable {_fvUnavailable})");
     }
 
     /// <summary>Executions X5 (client/Extras/Executions/CrowdView.Executions.cs): <paramref name="hide"/> set for a member whose execution proxy draws it.</summary>
