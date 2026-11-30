@@ -163,7 +163,9 @@ public partial class NetworkView
                 if (l > 1e-3f) soft = MathF.Min(soft, Math.Clamp(CastClear(aheadFrom[i], aheadTo[i], softRadius) / l, 0f, 1f));
             }
         if (float.IsFinite(softCap)) soft = MathF.Min(soft, Math.Clamp(softCap, 0f, 1f));   // feel/flight-camera: the chain coupling
-        float hard = softRadius == CameraHardRadius && aheadFrom is null && !(softCap < 1f) ? soft : Math.Clamp(CastClear(from, to, CameraHardRadius) / length, 0f, 1f);
+        // feel/flight-camera: a leg without its own hard clamp never reads the hard cast (the step ignores it), so it is not cast (per-frame cost); the guard casts once for both.
+        float hard = !hardClamp && !OldCameraCollision ? soft
+            : softRadius == CameraHardRadius && aheadFrom is null && !(softCap < 1f) ? soft : Math.Clamp(CastClear(from, to, CameraHardRadius) / length, 0f, 1f);
         if (!OldCameraCollision) boom.Step(soft, hard, length, delta, placed, pullMaxSpeed, hardClamp, pullAccel);
         else
         {
