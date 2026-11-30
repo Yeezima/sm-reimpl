@@ -104,15 +104,15 @@ public partial class NetworkView
     void GoreCueAfterWarfrontHit(bool own, int value)
     {
         if (!GoreCueDiagOn || !own) return;
-        string kind = value == 3 ? "melee" : "shot";
+        string kind = CueKindOf(value);   // qa/gore-cues fix 2: marker 0 (knock-down kills, blasts) is not a shot
         CueAdd($"wf.{kind}.eligible");
-        if (value != 3) CueAdd($"wf.{kind}.sound-{(_cueSound switch { 1 => "posted", 2 => "skipped-same-tick", 3 => "skipped-budget", _ => "not-tried" })}");
+        if (value is 1 or 2) CueAdd($"wf.{kind}.sound-{(_cueSound switch { 1 => "posted", 2 => "skipped-same-tick", 3 => "skipped-budget", _ => "not-tried" })}");
         else CueAdd($"wf.{kind}.arc-{(_cueArc ? "drawn" : "none")}");
         var blood = _cueBlood == CueBlood.Unset ? CueBlood.NotReached : _cueBlood;
         if (_cuePendingIdx >= 0)
         {
             while (_cueOpen.Count <= _cuePendingIdx) _cueOpen.Add((false, CueBlood.Unset, -1, false));
-            _cueOpen[_cuePendingIdx] = (_cuePredicted, blood, value == 3 ? 1 : 0, _cueArc);
+            _cueOpen[_cuePendingIdx] = (_cuePredicted, blood, value == 3 ? 1 : value is 1 or 2 ? 0 : 2, _cueArc);
             return;
         }
         var streak = _cueStreak == CueStreak.Unset ? (StreakDraws ? CueStreak.NotOwn : CueStreak.Off) : _cueStreak;
@@ -124,10 +124,17 @@ public partial class NetworkView
     {
         if (!GoreCueDiagOn || index < 0 || index >= _cueOpen.Count || _cueOpen[index].Melee < 0) return;
         var o = _cueOpen[index];
-        GoreCueFinal(o.Melee == 1 ? "melee" : "shot", o.Predicted, o.Blood, $"streak-{result}", visible, o.Arc);
+        GoreCueFinal(CueKind(o.Melee), o.Predicted, o.Blood, $"streak-{result}", visible, o.Arc);
     }
 
     void GoreCueFlushDone() { if (GoreCueDiagOn) _cueOpen.Clear(); }
+
+    /// <summary>
+    /// qa/gore-cues fix 2 (counting only): the counters' kind by hit marker: 3 melee, 1 and 2 a shot, anything else (marker 0: the own melee's knock-down kills, blasts) its own kind
+    /// <c>marker0</c>, which never plays Ork blood. Before, marker 0 was counted as a shot (QA report 3, n3-s15: 160 of them in K1).
+    /// </summary>
+    static string CueKindOf(int value) => value == 3 ? "melee" : value is 1 or 2 ? "shot" : "marker0";
+    static string CueKind(int melee) => melee == 1 ? "melee" : melee == 2 ? "marker0" : "shot";
 
     // ---- qa/gore-cues-1130 (counting only): the cleave stagger's waiting own hits and the own-hit priority counters ----
 
@@ -140,14 +147,14 @@ public partial class NetworkView
         if (!GoreCueDiagOn || index < 0 || index >= _cueOpen.Count || _cueOpen[index].Melee < 0) return;
         _wfStagger.Ended ??= GoreCueStaggerEnded;
         _cueWaiting[enemy] = _cueOpen[index];
-        CueAdd($"wf.{(_cueOpen[index].Melee == 1 ? "melee" : "shot")}.stagger-waited");
+        CueAdd($"wf.{CueKind(_cueOpen[index].Melee)}.stagger-waited");
     }
 
     /// <summary>A waiting own hit got its streak late (<paramref name="join"/> the view's join).</summary>
     void GoreCueStaggerShown(ushort enemy, string join, bool visible)
     {
         if (!GoreCueDiagOn || !_cueWaiting.Remove(enemy, out var o)) return;
-        string kind = o.Melee == 1 ? "melee" : "shot";
+        string kind = CueKind(o.Melee);
         CueAdd($"wf.{kind}.streak-staggered");
         GoreCueFinal(kind, o.Predicted, o.Blood, $"streak-{join}", visible, o.Arc);
     }
@@ -156,7 +163,7 @@ public partial class NetworkView
     void GoreCueStaggerEnded(ushort enemy, string why)
     {
         if (why == "Shown" || !_cueWaiting.Remove(enemy, out var o)) return;   // a shown one was finalized at its spawn
-        GoreCueFinal(o.Melee == 1 ? "melee" : "shot", o.Predicted, o.Blood, $"streak-refused-stagger-{(why == "CapDropped" ? "Cap" : why)}", false, o.Arc);
+        GoreCueFinal(CueKind(o.Melee), o.Predicted, o.Blood, $"streak-refused-stagger-{(why == "CapDropped" ? "Cap" : why)}", false, o.Arc);
     }
 
     readonly List<System.Numerics.Vector3> _cuePrioPoints = new();
