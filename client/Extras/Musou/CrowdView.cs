@@ -78,6 +78,14 @@ public abstract partial class CrowdView : Node3D
         public int PosedClip = -1;
         public HavokBoundAnimation? PosedAnim;
         public float PosedTime;
+        /// <summary>
+        /// C2 (warfront perf, 2026-11-30): what the changed-only pose last wrote, per bone (the whole local pose, and its position, rotation and scale as set); <c>BonesKnown</c> false: unknown, or
+        /// something else wrote the bones since (a flinch, an override's pose, the old full pose), and the next changed-only pose writes every setter.
+        /// </summary>
+        public Transform3D[]? LastPose;
+        public Vector3[]? LastPos, LastScale;
+        public Quaternion[]? LastRot;
+        public bool BonesKnown;
     }
     readonly List<Skinned> _skinned = new();
     readonly Dictionary<int, Skinned> _skinnedByKey = new();
@@ -186,6 +194,17 @@ public abstract partial class CrowdView : Node3D
     }
 
     static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
+    static bool SameBits(in Vector3 a, in Vector3 b) => SameBits(a.X, b.X) && SameBits(a.Y, b.Y) && SameBits(a.Z, b.Z);
+    static bool SameBits(in Quaternion a, in Quaternion b) => SameBits(a.X, b.X) && SameBits(a.Y, b.Y) && SameBits(a.Z, b.Z) && SameBits(a.W, b.W);
+
+    /// <summary>
+    /// Switch (warfront perf C2, 2026-11-30): <c>--old-crowd-bones</c> writes all three bone setters of every bone at each clip-only pose, as before. By default a bone whose local pose is the one
+    /// last written (bit for bit) is left alone, and of the others only the setters whose value changed are called (most bones keep their scale, many their position). <c>--crowd-pose-verify</c> proves it.
+    /// </summary>
+    public static bool OldCrowdBones { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-crowd-bones") >= 0;
+    /// <summary>Bone setters called and left out by the changed-only pose since the start (the profile's).</summary>
+    public long BoneSetsCalled { get; private set; }
+    public long BoneSetsSkipped { get; private set; }
 
     /// <summary>
     /// A body plays <paramref name="clip"/> where the member was last seen, then sinks. <paramref name="from"/> (a member's key, or 0): the skinned skeleton drawing that key passes
@@ -408,19 +427,20 @@ public abstract partial class CrowdView : Node3D
         bool due = it.Clip != s.Clip || it.Distance <= Limits.HalfRateMetres || ((it.Key & 1) == 0) == _odd || bones || s.Flinched;   // a flinching Ork is posed every frame, and once more when it ends
         if (!due) return true;
         s.Clip = it.Clip;
-        if (OldCrowdPose) { PoseSkinned(s, it); s.PosedClip = -1; }
+        if (OldCrowdPose) { PoseSkinned(s, it); s.PosedClip = -1; s.BonesKnown = false; }
         else if (!bones && ClipOnlyPose(it) && s.Look.Clips[it.Clip] is { } clip)
         {
             // C1: the base pose (PoseSkinned's) unless the skeleton already holds it: same clip, same sampled time, nothing else written since (a flinch sets PosedClip -1, so it is posed once more when it ends).
             float t = s.Look.SampleTime(it.Clip, ClipTime(clip, it.Clip, it.Time));
             bool same = s.PosedClip == it.Clip && ReferenceEquals(s.PosedAnim, clip) && SameBits(s.PosedTime, t);
             if (same) PosesSkipped++;
-            else Pose(s, clip, t);
+            else if (OldCrowdBones) { Pose(s, clip, t); s.BonesKnown = false; }
+            else PoseChanged(s, clip, t);   // C2
             s.PosedClip = it.Clip; s.PosedAnim = clip; s.PosedTime = t;
             if (PoseVerifyEvery > 0 && _drawFrames % PoseVerifyEvery == 0) VerifyPose(s, clip, t, same);
         }
-        else { PoseSkinned(s, it); s.PosedClip = -1; }
-        if (bones) { PoseFlinch(s, it, new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * it.Kick); s.PosedClip = -1; }
+        else { PoseSkinned(s, it); s.PosedClip = -1; s.BonesKnown = false; }
+        if (bones) { PoseFlinch(s, it, new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * it.Kick); s.PosedClip = -1; s.BonesKnown = false; }
         s.Flinched = bones;
         s.Fresh = false;
         return true;
@@ -436,6 +456,7 @@ public abstract partial class CrowdView : Node3D
         if (_verifyBefore.Length < n) _verifyBefore = new Transform3D[n];
         for (int b = 0; b < n; b++) _verifyBefore[b] = s.Skeleton.GetBonePose(b);
         PoseAll(s, clip, t);
+        s.BonesKnown = false;   // the full pose wrote every setter: the next changed-only pose starts over
         int bad = 0;
         for (int b = 0; b < n; b++) if (!SameTransform(_verifyBefore[b], s.Skeleton.GetBonePose(b))) bad++;
         _verifyChecked++; if (skipped) _verifySkipped++;
@@ -455,7 +476,7 @@ public abstract partial class CrowdView : Node3D
         ulong now = Time.GetTicksMsec();
         if (now - _verifyPrinted < 5000) return;
         _verifyPrinted = now;
-        GD.Print($"crowd pose verify: {Name} frames {_drawFrames}, members checked {_verifyChecked} (not posed again {_verifySkipped}), bones {_verifyBones}, mismatched bones {_verifyMismatch} in {_verifyMembersBad} members; skipped since the start {PosesSkipped}");
+        GD.Print($"crowd pose verify: {Name} frames {_drawFrames}, members checked {_verifyChecked} (not posed again {_verifySkipped}), bones {_verifyBones}, mismatched bones {_verifyMismatch} in {_verifyMembersBad} members; skipped since the start {PosesSkipped}, bone setters called {BoneSetsCalled} left out {BoneSetsSkipped}");
     }
 
     /// <summary>The hit reaction laid over a skinned member's pose (<paramref name="kick"/> in the member's own frame): by default the procedural flinch (<see cref="MusouOrkFlinchPose.Apply"/>); the Musou crowd lays the rig's own reaction clips (owner 2026-11-17).</summary>
@@ -503,6 +524,19 @@ public abstract partial class CrowdView : Node3D
 
     void PoseAll(Skinned s, HavokBoundAnimation clip, float time)
     {
+        SamplePose(s, clip, time);
+        for (int b = 0; b < _pose.Length; b++)
+        {
+            var t = _pose[b];
+            s.Skeleton.SetBonePosePosition(b, t.Origin);
+            s.Skeleton.SetBonePoseRotation(b, t.Basis.GetRotationQuaternion());
+            s.Skeleton.SetBonePoseScale(b, t.Basis.Scale);
+        }
+    }
+
+    /// <summary>The clip's local pose at <paramref name="time"/> for the member's bones, into <c>_pose</c> (the rest where the clip has no track, the root locked over the member's place).</summary>
+    void SamplePose(Skinned s, HavokBoundAnimation clip, float time)
+    {
         if (_sample.Length < clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];   // grow-only
         clip.Animation.SampleInto(time, _sample);
         if (_pose.Length != s.Rest.Length) _pose = new Transform3D[s.Rest.Length];
@@ -513,13 +547,40 @@ public abstract partial class CrowdView : Node3D
             if ((uint)bone < (uint)_pose.Length) _pose[bone] = MarineAssets.ToGodot(_sample[k]);
         }
         MusouVat.LockRoot(_pose, s.Rest);
-        for (int b = 0; b < _pose.Length; b++)
+    }
+
+    /// <summary>
+    /// C2: the same pose as <see cref="PoseAll"/>, with each setter called only for a value that differs from the one this pose last wrote (all of them when <see cref="Skinned.BonesKnown"/> is false).
+    /// The values are computed exactly as <see cref="PoseAll"/> computes them; a setter left out leaves the engine with the same value it would have written.
+    /// </summary>
+    void PoseChanged(Skinned s, HavokBoundAnimation clip, float time)
+    {
+        SamplePose(s, clip, time);
+        int n = _pose.Length;
+        if (s.LastPose is null || s.LastPose.Length != n)
+        {
+            s.LastPose = new Transform3D[n]; s.LastPos = new Vector3[n]; s.LastRot = new Quaternion[n]; s.LastScale = new Vector3[n];
+            s.BonesKnown = false;
+        }
+        bool known = s.BonesKnown;
+        var lastPose = s.LastPose; var lastPos = s.LastPos!; var lastRot = s.LastRot!; var lastScale = s.LastScale!;
+        var sk = s.Skeleton;
+        int called = 0;
+        for (int b = 0; b < n; b++)
         {
             var t = _pose[b];
-            s.Skeleton.SetBonePosePosition(b, t.Origin);
-            s.Skeleton.SetBonePoseRotation(b, t.Basis.GetRotationQuaternion());
-            s.Skeleton.SetBonePoseScale(b, t.Basis.Scale);
+            if (known && SameTransform(t, lastPose[b])) continue;   // the bone's pose as last written: all three values the same
+            lastPose[b] = t;
+            var o = t.Origin;
+            var q = t.Basis.GetRotationQuaternion();
+            var scale = t.Basis.Scale;
+            if (!known || !SameBits(o, lastPos[b])) { sk.SetBonePosePosition(b, o); lastPos[b] = o; called++; }
+            if (!known || !SameBits(q, lastRot[b])) { sk.SetBonePoseRotation(b, q); lastRot[b] = q; called++; }
+            if (!known || !SameBits(scale, lastScale[b])) { sk.SetBonePoseScale(b, scale); lastScale[b] = scale; called++; }
         }
+        s.BonesKnown = true;
+        BoneSetsCalled += called;
+        BoneSetsSkipped += 3L * n - called;
     }
 
     /// <summary>The clip's local pose at <paramref name="time"/> into <paramref name="into"/> (the rest where it has no track; the root's flat travel locked, as <see cref="Pose"/>).</summary>
