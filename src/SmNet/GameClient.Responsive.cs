@@ -257,6 +257,8 @@ public sealed partial class GameClient
     TimeSpan _drawBlendAt;
     /// <summary>feel/flight-camera: the own drawn position at the end of the last update (what that frame drew; null: none, or the old blend).</summary>
     System.Numerics.Vector3? _drawnLastFrame;
+    /// <summary>feel/flight-camera diagnostics: tick steps of the drawn own position over <see cref="ViewSmoothing.TeleportDistance"/> that were dropped (snapped) instead of blended.</summary>
+    public int DrawBlendDrops { get; private set; }
     float _drawnLastPairStep;   // the length of that frame's draw pair step (m per tick)
 
     /// <summary>From the end of <see cref="Update(Func{uint, PlayerInput}, bool, double)"/>: notes what this frame draws, for the next tick's step (spring blend only).</summary>
@@ -266,6 +268,18 @@ public sealed partial class GameClient
         var (from, to, _) = DrawPair();
         _drawnLastFrame = from.Alive && to.Alive && from.PlayerId == to.PlayerId ? OwnDrawnPosition() : null;
         _drawnLastPairStep = System.Numerics.Vector3.Distance(from.Position, to.Position);
+    }
+
+    /// <summary>
+    /// feel/flight-camera, the landing step (<see cref="ClientOptions.StopStep"/>): the course point a tick's step is taken from. When the new draw pair moves less than half as fast
+    /// as the old one (<paramref name="newPairStep"/> &lt; 0.5 x <paramref name="lastPairStep"/>, metres per tick: a stop), the point of the way from the last frame's drawn position
+    /// <paramref name="lastDrawn"/> to the carried-on <paramref name="course"/> nearest to the new pair's point <paramref name="pairNow"/>; otherwise (a run, a turn, a lead step), or
+    /// with no last frame, the course itself.
+    /// </summary>
+    public static System.Numerics.Vector3 StopStepCourse(System.Numerics.Vector3? lastDrawn, System.Numerics.Vector3 course, System.Numerics.Vector3 pairNow, float newPairStep, float lastPairStep)
+    {
+        if (lastDrawn is not { } last || !float.IsFinite(last.X + last.Y + last.Z) || !(newPairStep < 0.5f * lastPairStep)) return course;
+        return NearestOnSegment(last, course, pairNow);
     }
 
     /// <summary>The point of the segment <paramref name="a"/> to <paramref name="b"/> nearest to <paramref name="q"/>.</summary>
@@ -367,10 +381,13 @@ public sealed partial class GameClient
         // the ground) the step is taken from the point of the way from the last frame's drawn position to that course nearest to the new pair, so the drawn marine stops there
         // instead of overshooting and springing back (0.6 m below the ground at a 60 m/s dive's landing). Along a straight run the course and the new pair agree as before.
         // Only when the new pair moves less than half as fast as the old one (a stop), so a run, a turn or a lead step keeps its course as before.
-        if (_options.SmoothDrawBlend && _options.StopStep && _drawnLastFrame is { } last && float.IsFinite(last.X + last.Y + last.Z)
-            && System.Numerics.Vector3.Distance(from.Position, to.Position) < 0.5f * _drawnLastPairStep) b = NearestOnSegment(last, b, pairNow);
+        if (_options.SmoothDrawBlend && _options.StopStep) b = StopStepCourse(_drawnLastFrame, b, pairNow, System.Numerics.Vector3.Distance(from.Position, to.Position), _drawnLastPairStep);
         var step = b - pairNow;
-        if (!float.IsFinite(step.X + step.Y + step.Z) || step.Length() > ViewSmoothing.TeleportDistance) { _drawBlend = default; _drawBlendVel = default; return; }
+        if (!float.IsFinite(step.X + step.Y + step.Z) || step.Length() > ViewSmoothing.TeleportDistance)
+        {
+            if (float.IsFinite(step.X + step.Y + step.Z)) DrawBlendDrops++;   // feel/flight-camera diagnostics: a step over the 3 m limit snapped
+            _drawBlend = default; _drawBlendVel = default; return;
+        }
         if (_options.SmoothDrawBlend)
         {
             var (_, v) = _drawBlend == default && _drawBlendVel == default ? (default, default) : BlendKernel(_drawBlend, _drawBlendVel, (now - _drawBlendAt).TotalSeconds, DrawBlendRate);

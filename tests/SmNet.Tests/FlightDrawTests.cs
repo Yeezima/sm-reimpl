@@ -323,4 +323,169 @@ public class FlightDrawTests(ITestOutputHelper output)
             else Assert.Equal(ViewSmoothing.TeleportDistance, c.LastCorrectionLimit);
         }
     }
+
+    // ---- the landing step (ClientOptions.StopStep) ----
+
+    [Fact]
+    public void Stop_step_takes_the_course_from_the_way_the_marine_went_only_at_a_stop()
+    {
+        var last = new Vector3(0, 10f, 1f);
+        var course = new Vector3(0, 10.6f, 0.2f);   // the old pair's line carried on (through the ground)
+        var stopped = new Vector3(0, 10.3f, 0f);    // the new pair stands at the landing
+        // A stop (the new pair moves less than half as fast): the nearest point of last -> course to the new pair, so the step leaves no overshoot past it.
+        var b = GameClient.StopStepCourse(last, course, stopped, newPairStep: 0f, lastPairStep: 1.28f);
+        float along = Vector3.Dot(b - last, Vector3.Normalize(course - last));
+        float stopAlong = Vector3.Dot(stopped - last, Vector3.Normalize(course - last));
+        Assert.True(along <= stopAlong + 1e-4f, "not past the stop point");
+        Assert.True(Vector3.Distance(b, stopped) < Vector3.Distance(course, stopped), "nearer the stop than the carried-on course");
+        // A steady run (same speed) or a turn (the new pair as fast, another direction): the course itself.
+        Assert.Equal(course, GameClient.StopStepCourse(last, course, course, 1.28f, 1.28f));
+        Assert.Equal(course, GameClient.StopStepCourse(last, course, new Vector3(0.3f, 10.5f, 0.2f), 1.1f, 1.28f));
+        // No last frame: the course.
+        Assert.Equal(course, GameClient.StopStepCourse(null, course, stopped, 0f, 1.28f));
+    }
+
+    /// <summary>Run forward, then let go of the stick (a stop): how far the drawn position goes past where the predicted marine comes to rest, along the run.</summary>
+    static (double Overshoot, List<Vector3> Drawn) RunThenStop(ClientOptions options)
+    {
+        var (h, c) = Joined(options);
+        uint stopAt = 0;
+        var drawn = new List<Vector3>();
+        Frames(h, c, 3, 0, 4, t =>
+        {
+            if (stopAt == 0) stopAt = t + 45;
+            return t < stopAt ? new PlayerInput(t, 0, 1, 0f, InputButtons.None) : new PlayerInput(t, 0, 0, 0f, InputButtons.None);
+        }, giveDelta: true, _ => drawn.Add(c.OwnDrawnPosition()));
+        float rest = c.Predicted.Position.Y;
+        return (drawn.Max(p => p.Y) - rest, drawn);
+    }
+
+    [Fact]
+    public void A_stop_does_not_overshoot_with_the_landing_step_and_does_with_it_off()
+    {
+        var on = RunThenStop(new ClientOptions());
+        var off = RunThenStop(new ClientOptions { StopStep = false });
+        output.WriteLine($"overshoot past the rest place: landing step on {on.Overshoot * 100:F2} cm, off {off.Overshoot * 100:F2} cm");
+        Assert.True(on.Overshoot <= off.Overshoot + 1e-4, "never more overshoot with the landing step");
+        Assert.True(on.Overshoot < 0.02, "on: under 2 cm past the rest place");
+    }
+
+    [Fact]
+    public void The_landing_step_leaves_a_steady_run_and_a_turn_alone()
+    {
+        // The strafe turn of the blend test: the new pair is as fast as the old one, so the course is the same with the option on or off, frame for frame.
+        List<Vector3> Drawn(ClientOptions o)
+        {
+            var (h, c) = Joined(o);
+            var list = new List<Vector3>();
+            uint turnAt = 0;
+            Frames(h, c, 3, 0, 1, t =>
+            {
+                if (turnAt == 0) turnAt = t + 45;
+                return t < turnAt ? new PlayerInput(t, 0, 1, 0f, InputButtons.None) : new PlayerInput(t, 1, 1, 0f, InputButtons.None);
+            }, giveDelta: true, _ => list.Add(c.OwnDrawnPosition()));
+            return list;
+        }
+        var on = Drawn(new ClientOptions()); var off = Drawn(new ClientOptions { StopStep = false });
+        Assert.Equal(off.Count, on.Count);
+        double worst = 0;
+        for (int i = 0; i < on.Count; i++) worst = Math.Max(worst, Vector3.Distance(on[i], off[i]));
+        output.WriteLine($"run and turn: largest difference on vs off {worst * 1000:F3} mm");
+        Assert.True(worst < 1e-4);
+    }
+
+    // ---- a correction between 3 m and the fade limit (the speed-aware fade in a real reconciliation) ----
+
+    /// <summary>A server transport that drops every packet both ways while <see cref="Dropping"/> (the link lost for a while).</summary>
+    sealed class DropLink(IServerTransport inner) : IServerTransport
+    {
+        public bool Dropping;
+        public void Send(int connection, byte[] packet) { if (!Dropping) inner.Send(connection, packet); }
+        public bool TryReceive(out int connection, out byte[] packet)
+        {
+            while (inner.TryReceive(out connection, out packet)) if (!Dropping) return true;
+            return false;
+        }
+        public void Disconnect(int connection) => inner.Disconnect(connection);
+        public void Pin(int connection) => inner.Pin(connection);
+    }
+
+    /// <summary>
+    /// A fast marine (30 m/s) runs forward; the link is lost both ways for <paramref name="dropMs"/> while the client turns back, so the server runs on forward (it repeats the last
+    /// input) and the client's prediction goes the other way: the first reconciliation after it corrects by metres. Returns the largest correction and its fade limit.
+    /// </summary>
+    static (float Correction, float Limit) LostUplinkCorrection(int dropMs, bool speedAware)
+    {
+        var config = new SimConfig() with { RunSpeed = 30f, StrafeSpeed = 30f, BackSpeed = 30f, SprintSpeed = 30f, MaxAcceleration = 1000f, GroundTimeToMaxSpeed = 0.01f };
+        DropLink? drop = null;
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(30), TimeSpan.Zero, 0), 5, 0, config, new ServerOptions { PeerTimeout = TimeSpan.FromMinutes(5) },
+            wrapServer: t => drop = new DropLink(t));
+        var c = h.AddClient(nonce: 100, options: new ClientOptions { SpeedAwareFade = speedAware });
+        h.Run(TimeSpan.FromSeconds(2));
+        Assert.Equal(ClientStatus.Connected, c.Status);
+        bool back = false;
+        float best = 0f, bestLimit = 0f;
+        int serial = c.CorrectionSerial;
+        for (int ms = 0; ms < 2500; ms++)
+        {
+            if (ms == 1000) { drop!.Dropping = true; back = true; }
+            if (ms == 1000 + dropMs) drop!.Dropping = false;
+            if (ms == 1000 + dropMs + 300) back = false;
+            h.Clock.Advance(TimeSpan.FromMilliseconds(1));
+            h.Server.Update();
+            if (ms % 16 != 0) continue;
+            c.Update(t => new PlayerInput(t, 0, back ? -1 : 1, 0f, InputButtons.None), false, 1.0 / 60);
+            if (c.CorrectionSerial != serial)
+            {
+                serial = c.CorrectionSerial;
+                float l = c.LastCorrection.Length();
+                if (l > best) { best = l; bestLimit = c.LastCorrectionLimit; }
+            }
+        }
+        return (best, bestLimit);
+    }
+
+    [Fact]
+    public void A_correction_between_three_metres_and_the_fade_limit_fades_and_the_old_limit_snaps_it()
+    {
+        // With the link lost both ways no snapshot corrects the client meanwhile, so the first one after it carries the whole difference (the server ran on forward).
+        foreach (int dropMs in new[] { 40, 60, 80, 100, 120, 140, 170, 200 })
+        {
+            var (corr, limit) = LostUplinkCorrection(dropMs, speedAware: true);
+            output.WriteLine($"link lost {dropMs} ms: largest correction {corr:F2} m, its fade limit {limit:F2} m");
+            if (corr <= ViewSmoothing.TeleportDistance || corr > limit) continue;
+            // The renderer's fade keeps it (the drawn marine does not snap) ...
+            var faded = new CorrectionOffset(); faded.Add(new Vector3(corr, 0, 0), limit);
+            Assert.Equal(corr, faded.Offset.Length(), 3);
+            // ... and the same loss with the option off reports the fixed limit, so the same correction snaps.
+            var (corrOff, limitOff) = LostUplinkCorrection(dropMs, speedAware: false);
+            Assert.Equal(ViewSmoothing.TeleportDistance, limitOff);
+            var snapped = new CorrectionOffset(); snapped.Add(new Vector3(corrOff, 0, 0), limitOff);
+            if (corrOff > ViewSmoothing.TeleportDistance) Assert.Equal(Vector3.Zero, snapped.Offset);
+            return;
+        }
+        Assert.Fail("no lost-link window gave a correction between 3 m and its fade limit");
+    }
+
+    // ---- a replayed demo keeps the live clock ----
+
+    [Fact]
+    public void A_replayed_demo_keeps_the_live_clock_path()
+    {
+        // The Godot client passes no frame delta while a demo plays (its DemoClock advances by the frame delta itself): the ticks and the drawn fraction are exactly the old
+        // clock's, with or without the option, frame for frame.
+        var lists = new List<List<(uint Tick, float Fraction)>>();
+        foreach (var options in new[] { new ClientOptions(), new ClientOptions { SteadyDrawClock = false } })
+        {
+            var (h, c) = Joined(options);
+            var list = new List<(uint, float)>();
+            Frames(h, c, 3, 0, 9, Forward, giveDelta: false, _ =>
+            {
+                Assert.False(c.FrameClockSteady);
+                list.Add((c.Tick, c.DrawPair().Fraction));
+            });
+            lists.Add(list);
+        }
+        Assert.Equal(lists[1], lists[0]);
+    }
 }
