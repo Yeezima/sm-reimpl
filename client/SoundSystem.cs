@@ -234,6 +234,7 @@ public partial class SoundSystem : Node
         }
         SetLimitersBypassed(false);
         RemoveMeters();
+        if (SoundUpdateVerify) GD.Print(SoundUpdateVerifyLine() + " (end)");   // perf-fx-sound S1
     }
 
     // ---- musou/sound-ab measurement (test aid): taps before the limiters measure the peaks they would cut ----
@@ -471,6 +472,60 @@ public partial class SoundSystem : Node
         /// <summary>sound/editor-roll-hop: the editor entry this voice also answers to (<see cref="SoundMixCatalog.AliasOf"/>), set at its start.</summary>
         public string? Alias;
         public int FxVersion = -1;
+        /// <summary>perf-fx-sound S1: the voice's mix memoised for one <see cref="_Process"/> (<see cref="_soundFrame"/>), valid while <see cref="Voice"/> is the same record.</summary>
+        public int MixFrame = -1;
+        public SoundVoice? MixVoice;
+        public VoiceMix MixMemo;
+        /// <summary>perf-fx-sound S1: the position and volume last given to the voice's player (set again only when they change; cleared when it takes a player).</summary>
+        public Vector3 AppliedPos;
+        public float AppliedVolume;
+        public bool PosSet, VolumeSet;
+    }
+
+    // ---- perf-fx-sound S1 (2026-11-30, identical output): the per-frame voice update reads the camera once, mixes each voice once and calls the setters only on change ----
+
+    /// <summary><c>--old-sound-update</c>: every voice looks the camera up and mixes anew for each question, and its position and volume are set every frame, as before.</summary>
+    static readonly bool OldSoundUpdate = OS.GetCmdlineUserArgs().Contains("--old-sound-update");
+    /// <summary><c>--sound-update-verify</c> (test aid): every cached value is compared with the value the old path computes, and every skipped setter with what the player holds; a line every 10 s.</summary>
+    static readonly bool SoundUpdateVerify = OS.GetCmdlineUserArgs().Contains("--sound-update-verify");
+    /// <summary>True from the top of <see cref="_Process"/> to the end of <see cref="UpdateActive"/>: the frame's camera is cached only there (the networked view reads the camera live elsewhere in the frame).</summary>
+    bool _soundFrameOn;
+    int _soundFrame;
+    Camera3D? _frameCam;
+    Vector3 _frameCamPos;
+    long _verifyChecks, _verifyMismatches;
+    double _verifyPrintAt;
+
+    /// <summary>perf-fx-sound S1: starts the frame's caches (top of <see cref="_Process"/>; nothing with <c>--old-sound-update</c>).</summary>
+    void BeginSoundFrame()
+    {
+        _soundFrame++;
+        if (OldSoundUpdate) return;
+        _frameCam = GetViewport()?.GetCamera3D();
+        _frameCamPos = _frameCam?.GlobalPosition ?? default;
+        _soundFrameOn = true;
+    }
+
+    /// <summary>perf-fx-sound S1: ends the frame's caches (end of <see cref="UpdateActive"/>) and prints the verify line every 10 s.</summary>
+    void EndSoundFrame()
+    {
+        _soundFrameOn = false;
+        _frameCam = null;
+        if (SoundUpdateVerify && _now >= _verifyPrintAt) { _verifyPrintAt = _now + 10.0; GD.Print(SoundUpdateVerifyLine()); }
+    }
+
+    string SoundUpdateVerifyLine() => $"SOUND-UPDATE-VERIFY t {_now:F1} checks {_verifyChecks} mismatches {_verifyMismatches}{(OldSoundUpdate ? " (--old-sound-update: nothing cached, nothing to check)" : "")}";
+
+    static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
+    static bool SameBits(Vector3 a, Vector3 b) => SameBits(a.X, b.X) && SameBits(a.Y, b.Y) && SameBits(a.Z, b.Z);
+    static bool SameBits(VoiceMix a, VoiceMix b) => SameBits(a.VolumeDb, b.VolumeDb) && SameBits(a.PitchCents, b.PitchCents) && SameBits(a.Lpf, b.Lpf);
+
+    void VerifyNote(bool same, string what)
+    {
+        _verifyChecks++;
+        if (same) return;
+        _verifyMismatches++;
+        if (_verifyMismatches <= 20) GD.Print($"SOUND-UPDATE-VERIFY mismatch t {_now:F3}: {what}");
     }
 
     static int _handles;
@@ -805,6 +860,7 @@ public partial class SoundSystem : Node
 
     public override void _Process(double delta)
     {
+        BeginSoundFrame();   // perf-fx-sound S1: the frame's camera, read once (cleared at the end of UpdateActive)
         _now += delta;
         while (_decoded.TryDequeue(out var d))
         {
@@ -1009,6 +1065,7 @@ public partial class SoundSystem : Node
         }
         a.AppliedPitch = -1f;       // Volume sets the pitch and the filter bus of the pooled player
         a.LpfLevel = -1;
+        a.PosSet = a.VolumeSet = false;   // perf-fx-sound S1: and its position and volume
         Volume(a);
         // polish pass P1 (review): a looping voice revived from its virtual wait goes on where it would be, not from its start (the loop's length from the stream; a non-loop starts at 0 as before).
         float from = 0f;
@@ -1059,16 +1116,48 @@ public partial class SoundSystem : Node
     /// <summary>The emitter's position and its distance from the listener (the current camera), or null without a camera. <paramref name="fx"/>: the mix editor's hearing distance divides the result.</summary>
     (Vector3 Position, float Distance)? Distance(SoundEmitter e, bool speech = false, SoundMixEffect? fx = null)
     {
-        var camera = GetViewport()?.GetCamera3D();
+        // perf-fx-sound S1: inside the sound frame the camera and its place come from the frame's cache (read once at its top); elsewhere live, as before.
+        bool cached = _soundFrameOn;
+        var camera = cached ? _frameCam : GetViewport()?.GetCamera3D();
+        if (cached && SoundUpdateVerify)
+        {
+            var live = GetViewport()?.GetCamera3D();
+            VerifyNote(live == camera && (live is null || SameBits(live.GlobalPosition, _frameCamPos)), "frame camera");
+        }
         var pos = e.Current;
         if (camera is null) return (pos, 0f);
-        float d = camera.GlobalPosition.DistanceTo(pos);
+        float d = (cached ? _frameCamPos : camera.GlobalPosition).DistanceTo(pos);
         if (e.Own) d = Math.Min(d, OwnMinDistance);
         return (pos, SoundMixEffect.Distance(fx, d * e.DistanceScale * (speech ? e.VoiceDistanceScale : 1f)));
     }
 
     /// <summary>The voice's live mix: parent chain, buses, RTPCs (distance now, the emitter's parameters as at the start), attenuation, modifiers, and the loudness rule (<see cref="Loudness"/>).</summary>
     VoiceMix MixOf(Active a)
+    {
+        // perf-fx-sound S1: one mix per voice per sound frame (its inputs, the clock, the modifiers, the camera and the emitter's place, do not change inside it).
+        if (!_soundFrameOn) return MixNow(a);
+        if (a.MixFrame == _soundFrame && ReferenceEquals(a.MixVoice, a.Voice))
+        {
+            if (SoundUpdateVerify) VerifyNote(SameBits(a.MixMemo, MixUncached(a)), $"mix of {a.Event} '{a.Emitter.Label}'");
+            return a.MixMemo;
+        }
+        var mix = MixNow(a);
+        if (SoundUpdateVerify) VerifyNote(SameBits(mix, MixUncached(a)), $"mix (frame camera) of {a.Event} '{a.Emitter.Label}'");
+        a.MixFrame = _soundFrame; a.MixVoice = a.Voice; a.MixMemo = mix;
+        return mix;
+    }
+
+    /// <summary>perf-fx-sound S1 verify: the mix as the old path computes it (camera looked up live, nothing memoised).</summary>
+    VoiceMix MixUncached(Active a)
+    {
+        bool on = _soundFrameOn;
+        _soundFrameOn = false;
+        try { return MixNow(a); }
+        finally { _soundFrameOn = on; }
+    }
+
+    /// <summary>The mix computed now (the body of <see cref="MixOf"/> before perf-fx-sound S1).</summary>
+    VoiceMix MixNow(Active a)
     {
         var fx = FxOf(a);
         float? distance = Distance(a.Emitter, IsSpeech(a.Event), fx) is var (_, d) ? d : null;
@@ -1118,7 +1207,12 @@ public partial class SoundSystem : Node
         if (a.Emitter.Background && !raw) db += BackgroundDb;   // musou/soundscape-tuning: the far war ducks under close combat (0 outside Musou Mode)
         db += SoundMixEffect.Gain(fx);   // sound/mix-expand: the owner's per-sound volume (silenced: far under the floor)
         if (a.FadeUntil > 0) db += 20f * MathF.Log10(Math.Max(0.001f, (float)Math.Clamp((a.FadeUntil - _now) / KillFade, 0.0, 1.0)));   // killed by an instance limit: linear fade out
-        if (a.Player is AudioStreamPlayer3D p3 && Distance(a.Emitter) is var (pos, _)) p3.GlobalPosition = pos;
+        if (a.Player is AudioStreamPlayer3D p3 && Distance(a.Emitter) is var (pos, _))
+        {
+            // perf-fx-sound S1: the position is given again only when it changed (bit for bit); the player is top level (this node is no Node3D), so it holds exactly what was set.
+            if (OldSoundUpdate || !a.PosSet || !SameBits(a.AppliedPos, pos)) { p3.GlobalPosition = pos; a.AppliedPos = pos; a.PosSet = true; }
+            else if (SoundUpdateVerify) VerifyNote(SameBits(p3.GlobalPosition, pos), $"position of {a.Event} '{a.Emitter.Label}' not set again");
+        }
         a.Effective = db;
         float clamped = Math.Clamp(db, -80f, 24f);
         float pitch = Math.Clamp(SoundMixEffect.Pitch(fx, mix.PitchScale), 0.05f, 16f);
@@ -1132,15 +1226,20 @@ public partial class SoundSystem : Node
             a.LpfLevel = level;
         }
         StringName? bus = busChanged ? new StringName(BusOf(a, level, NoHitFilter)) : null;
+        // perf-fx-sound S1: the volume is given again only when it changed (bit for bit).
+        bool volumeChanged = OldSoundUpdate || !a.VolumeSet || !SameBits(a.AppliedVolume, clamped);
+        if (volumeChanged) { a.AppliedVolume = clamped; a.VolumeSet = true; }
         if (a.Player is AudioStreamPlayer3D q)
         {
-            q.VolumeDb = clamped;
+            if (volumeChanged) q.VolumeDb = clamped;
+            else if (SoundUpdateVerify) VerifyNote(SameBits(q.VolumeDb, clamped), $"volume of {a.Event} '{a.Emitter.Label}' not set again");
             if (pitchChanged) q.PitchScale = pitch;
             if (bus is not null) q.Bus = bus;
         }
         else if (a.Player is AudioStreamPlayer q2)
         {
-            q2.VolumeDb = clamped;
+            if (volumeChanged) q2.VolumeDb = clamped;
+            else if (SoundUpdateVerify) VerifyNote(SameBits(q2.VolumeDb, clamped), $"volume of {a.Event} '{a.Emitter.Label}' not set again");
             if (pitchChanged) q2.PitchScale = pitch;
             if (bus is not null) q2.Bus = bus;
         }
@@ -1190,6 +1289,7 @@ public partial class SoundSystem : Node
             if (a.Voice.LoopCount == 0 && !Audible(a)) { Demote(a); continue; }
             Volume(a);
         }
+        EndSoundFrame();   // perf-fx-sound S1
     }
 
     void FreePlayer(Active a)
