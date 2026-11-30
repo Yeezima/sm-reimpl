@@ -113,13 +113,14 @@ public partial class NetworkView
                 : _soundTriggers.ChargeHitContainers.Values.Distinct(StringComparer.OrdinalIgnoreCase)
                     .SelectMany(c => new[] { true, false }.SelectMany(up => _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, up)))
                     .Select(p => p.Name).Distinct(StringComparer.Ordinal).ToList();
-            if (TreatmentA) chargeContainerFx.AddRange(HitContactMeleeEffects());   // hit-signatures treatment A: the melee hit containers' armour effects (spark-only derivatives built later)
+            var contactCatalogue = TreatmentA ? _catalogue : null;   // hit-signatures treatment A: the melee hit containers' armour effects, read and compiled with the melee effects only
             _meleeFxLoad = Task.Run(() =>
             {
                 try
                 {
                     var data = MeleeEffects.Load(dir, names);
-                    var wanted = data.EffectNames.Append(SwordHitFx).Append(PowerFlash.MainEffect).Append(PowerFlash.SecondaryEffect).Concat(ChargeImpactEffects).Concat(chargeContainerFx).Distinct(StringComparer.Ordinal).ToList();
+                    var contactFx = contactCatalogue is null ? new List<string>() : HitContactMeleeLoad(contactCatalogue, dir, names);
+                    var wanted = data.EffectNames.Append(SwordHitFx).Append(PowerFlash.MainEffect).Append(PowerFlash.SecondaryEffect).Concat(ChargeImpactEffects).Concat(chargeContainerFx).Concat(contactFx).Distinct(StringComparer.Ordinal).ToList();
                     var systems = library is null ? new Dictionary<string, CSystem>() : CompileSystems(library, wanted, new List<string>());
                     var decals = library is null ? new Dictionary<string, byte[]>() : library.Textures(FxPlayer.DecalNames(systems.Values));
                     return new MeleeFxLoad(data, systems, decals);

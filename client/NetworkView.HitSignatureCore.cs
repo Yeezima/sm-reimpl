@@ -322,12 +322,15 @@ public partial class NetworkView
         {
             _contactMeleeBuilt = true;
             int missing = 0, empty = 0;
-            foreach (var name in _contactMeleeSources)
+            if (_meleeContactNote.Length > 0) GD.Print($"hit signature: {_meleeContactNote}");
+            List<string> sources;
+            lock (_contactMeleeSources) sources = _contactMeleeSources.ToList();
+            foreach (var name in sources)
             {
                 if (_fx.System(name) is not { } src) { missing++; continue; }
                 if (HitContactFx.SparkOnly(src) is { } s) built[s.Name] = s; else empty++;
             }
-            if (missing + empty > 0) GD.Print($"hit signature: of {_contactMeleeSources.Count} melee contact sources {missing} not loaded, {empty} with nothing but smoke or hidden elements");
+            if (missing + empty > 0) GD.Print($"hit signature: of {sources.Count} melee contact sources {missing} not loaded, {empty} with nothing but smoke or hidden elements");
         }
         if (built.Count > 0) _fx.Preload(built, new Dictionary<string, byte[]>());
         GD.Print($"hit signature: {built.Count} contact effects built ({string.Join(", ", built.Keys.Order(StringComparer.Ordinal))}){(meleeIn ? "" : "; melee effects not loaded yet")}");
@@ -337,26 +340,33 @@ public partial class NetworkView
     /// <summary>The melee hit containers' armour effects (compiled with the melee effects, <see cref="LoadMeleeFx"/>), by (wargear, ability) once they are known.</summary>
     readonly List<string> _contactMeleeSources = new();
 
-    /// <summary>The armour entries of the melee hit containers of every class's melee wargear (for <see cref="LoadMeleeFx"/>): the names compiled with the melee effects.</summary>
-    List<string> HitContactMeleeEffects()
+    /// <summary>The melee hit containers (path: table), read on the melee effects' worker (<see cref="LoadMeleeFx"/>) and published when its task completes.</summary>
+    volatile IReadOnlyDictionary<string, MaterialEffectTable>? _meleeContactTables;
+    string _meleeContactNote = "";
+
+    /// <summary>
+    /// On the melee effects' worker (<see cref="LoadMeleeFx"/>): the melee hit containers of the classes' melee wargear (<see cref="EffectCatalogue.LoadMeleeHitContainers"/>, a lookup
+    /// of their own, not the per-match <see cref="EffectCatalogue.Containers"/>), and the names of their armour entries, compiled with the melee effects only.
+    /// </summary>
+    List<string> HitContactMeleeLoad(EffectCatalogue catalogue, string gameDir, IReadOnlyList<string> wargear)
     {
-        if (_catalogue is null || _soundTriggers is null) return new List<string>();
-        var names = _soundTriggers.MeleeAbilityContainers.Where(kv => !kv.Key.Secondary).SelectMany(kv => kv.Value).Distinct(StringComparer.OrdinalIgnoreCase)
-            .SelectMany(c => _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, true)).Select(p => p.Name).Distinct(StringComparer.Ordinal).ToList();
-        _contactMeleeSources.Clear();
-        _contactMeleeSources.AddRange(names);
-        GD.Print($"hit signature: {names.Count} melee armour contact sources requested ({string.Join(", ", names.Take(12))}{(names.Count > 12 ? ", ..." : "")}) from {_soundTriggers.MeleeAbilityContainers.Count} ability containers");
+        var notes = new List<string>();
+        var tables = EffectCatalogue.LoadMeleeHitContainers(gameDir, wargear, notes);
+        var names = tables.Keys.SelectMany(c => catalogue.ResolveMelee(tables, c, true)).Select(p => p.Name).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        lock (_contactMeleeSources) { _contactMeleeSources.Clear(); _contactMeleeSources.AddRange(names); }
+        _meleeContactNote = $"{names.Count} melee armour contact sources from {tables.Count} melee hit containers of {wargear.Count} wargear files ({string.Join(", ", names.Take(8))}{(names.Count > 8 ? ", ..." : "")}){(notes.Count > 0 ? $"; {notes.Count} notes, first: {notes[0]}" : "")}";
+        _meleeContactTables = tables;
         return names;
     }
 
-    /// <summary>The contact effect of an own melee strike's armour entry: the first armour effect of the strike's primary hit container, spark-only.</summary>
+    /// <summary>The contact effect of a melee strike's armour entry: the first armour effect of the strike's primary hit container that has a spark-only derivative.</summary>
     string? MeleeContactSystem(PlayerState attacker, bool heavy, int step)
     {
-        if (_catalogue is null || _soundTriggers is null || _fx is null || MeleeWargear(attacker) is not { } wargear) return null;
+        if (_catalogue is null || _soundTriggers is null || _fx is null || _meleeContactTables is not { } tables || MeleeWargear(attacker) is not { } wargear) return null;
         string ability = _soundTriggers.MeleeHitAbility(wargear, heavy, step);
         if (!_soundTriggers.MeleeAbilityContainers.TryGetValue((wargear, ability, false), out var containers)) return null;
         foreach (var c in containers)
-            foreach (var p in _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, true))
+            foreach (var p in _catalogue.ResolveMelee(tables, c, true))
                 if (_fx.System(HitContactFx.SparkName(p.Name)) is not null) return HitContactFx.SparkName(p.Name);
         return null;
     }
