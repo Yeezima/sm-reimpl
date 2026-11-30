@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4601 spec table rows: **3438 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -42,7 +42,7 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Camera (critical) | 63 | 56 | 52 | 22 | 0 |
 | HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
-| Effects (critical) | 122 | 110 | 96 | 50 | 0 |
+| Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 52 | 43 | 30 | 24 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
@@ -53,13 +53,13 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3436** | 3119 | 2394 | 1042 | 37 |
+| **All areas** | **3438** | 3121 | 2394 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2203 |
+| kind: ours | 2205 |
 | confidence: medium | 1177 |
 | confidence: low | 1106 |
 | notes: ours | 496 |
@@ -2603,7 +2603,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-0E6F5717` | Kill streak | one gore streak at the wound when the clock passes the row's kill frame: source sweep, lethal, heavy for the hammer, axis from the attacker 0.6 down | kind: provisional; kind: approximation; confidence: low; notes: ours | ours (the brief: reuse the current gore streak) | Kill streak: compare with SM1 by listening A/B at the same distance and state. Ours: one gore streak at the wound when the clock passes the row's kill… | ☐ |
 | `R-CEA65C8D` | Crossover rows | `O4.combat_knife` (the chainsword's arm break with the knife), `O8.chainsword` (the knife's stab with the chainsword and power sword), priority 0, wire 25 and 26; candidates until the lead's footage review; `O6.chainsword` (the axe's hack) tried and rejected:… | kind: ours; confidence: low | owner brief; Support worksheet | Crossover rows: compare with SM1 by listening A/B at the same distance and state. Ours: O4.combat_knife (the chainsword's arm break with the knife)… | ☐ |
 
-### Effects (gameplay-critical) (122)
+### Effects (gameplay-critical) (124)
 
 *Spec section: Jump-pack feel: fuel, air control, the air slash and impact effects (feel/jump-pack; protocol 31, used by the simulation)*
 
@@ -2677,6 +2677,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-500B8E15` | Blast shake | within 25 m, up to 0.036 rad (large blast) or 0.022 rad (grenade), falling linearly with distance (rad) | kind: placeholder; notes: ours | ours | Blast shake: compare with SM1 by measuring on a flat spot of the same map. Ours: within 25 m, up to 0.036 rad (large blast) or 0.022 rad (grenade)… | ☐ |
 | `R-9634ED7D` | Krak screen flash | white flash 0.35 s within 7 m of a krak (blind grenade) detonation (stands in for `krak_grenade_screen_dmg`, which is a screen effect we do not draw) (s) | kind: placeholder; notes: ours | ours | Krak screen flash: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: white flash 0.35 s within 7 m of a krak (blind grenade) detonation… | ☐ |
 | `R-178CF699` | Not drawn | distortion materials, mesh elements, beam noise and arcs, effect sounds (M26b plays sounds from the sound banks instead) | notes: not reproduced (gap) | — | Not drawn: compare with SM1 with side-by-side video of the same action. Ours: distortion materials, mesh elements, beam noise and arcs, effect… | ☐ |
+
+*Spec section: Effect player sprite upload (effect-player performance fix E2, 2026-11-30; client only, not simulated, no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-726C197A` | Sprite buffer tiers | each of the two sprite multimeshes (additive, alpha-blended) holds the smallest of 256, 512, 1024, 2048, 3072 instances that fits the frame's quads, with one preallocated array per tier; it grows in the frame that needs it (instances) | kind: ours | ours (a performance choice; 3,072 is `FxBatch.Capacity`) | Sprite buffer tiers: compare with SM1 with side-by-side video of the same action. Ours: each of the two sprite multimeshes (additive, alpha-blended) holds… | ☐ |
+| `R-946B5556` | Sprite buffer shrink delay | a multimesh shrinks to the tier its quads needed after it has stayed under half its tier this long (a frame with no quads counts as under half) (s) | kind: ours | ours (a performance choice) | Sprite buffer shrink delay: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a multimesh shrinks to the tier its quads needed after it has stayed… | ☐ |
 
 *Spec section: Ground pound impact and landing effects (M41; client only, not simulated, no protocol change)*
 

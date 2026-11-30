@@ -525,7 +525,7 @@ void fragment() {
         if (n == 0)
         {
             mm.VisibleInstanceCount = 0;
-            if (!OldBuffer) TierFor(u, 0);
+            if (!OldBuffer && u.LowSince == 0) { u.LowSince = System.Diagnostics.Stopwatch.GetTimestamp(); u.LowMax = 0; }   // an empty frame counts as under half; a shrink already due waits for the next frame with quads (nothing is uploaded now)
             if (verify) { VerifyBufferChecks++; if (mm.VisibleInstanceCount != 0) VerifyBufferMismatches++; }
             return;
         }
