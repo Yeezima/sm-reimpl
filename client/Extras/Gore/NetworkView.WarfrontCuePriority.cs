@@ -117,7 +117,7 @@ public partial class NetworkView
         var c = _wfCounters;
         var q = _wfStagger;
         long sum = _wfTokensKept[0] + _wfTokensKept[1] + _wfTokensKept[2] + c.OwnAsked + c.OthersAsked + q.Deferred;
-        if (sum == _wfCueLogged) return;
+        if (sum == 0 || sum == _wfCueLogged) return;   // only while Warfront hit events arrive
         _wfCueLogged = sum;
         double meanDelay = q.Shown > 0 ? q.DelaySum / q.Shown : 0.0;
         GD.Print($"warfront cue priority: t {_connectedFor:F0} s{doubled}: tokens kept own {_wfTokensKept[0]} ally {_wfTokensKept[1]} other {_wfTokensKept[2]}; " +
