@@ -403,6 +403,7 @@ public partial class NetworkView
                 float before = _rigGuard.Fraction;
                 float frac = free < 0f ? 1f : Math.Clamp(free / total, 0f, 1f);
                 _rigGuard.Step(frac, frac, total, delta, _cameraPlaced);
+                _rigGuard.ClearResidual(total);   // as the straight-line guard: no stalled residual held into a growing path
                 if (_cameraPlaced && frac < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * total;
                 damped = GuardPathPoint(_rigGuard.Fraction * total);
             }
@@ -417,6 +418,8 @@ public partial class NetworkView
             _rigGuardLength = guardLength;
             var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius);
             if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
+            // A released guard's stalled residual (under 1 mm) is cleared, so a later growing line (an aim release) is not held back by HoldLength.
+            if (_rigGuard.Fraction < 1f) { _rigGuard.ClearResidual(guardLength); if (_rigGuard.Fraction >= 1f) guarded = damped; }
             damped = guarded;
         }
         var position = Depenetrate(ClearOfBodies(damped, me, includeOwn: false, pivotWorld, delta));   // an enemy in melee range is not in the lens

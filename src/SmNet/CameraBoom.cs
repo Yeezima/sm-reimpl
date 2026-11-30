@@ -60,6 +60,16 @@ public sealed class CameraBoom
         Fraction = MathF.Min(1f, Fraction * previousLength / length);
     }
 
+    /// <summary>
+    /// feel/flight-camera: after a step, a place that is free again (<see cref="LastSoft"/> 1) and under 1 mm short of the line's end over <paramref name="length"/> metres is
+    /// taken as the end itself. The release eases out exponentially and stalls a few float steps under 1; with <see cref="HoldLength"/> such a residual would hold a growing line
+    /// back (an aim release after a cut trailed the rig by most of a metre).
+    /// </summary>
+    public void ClearResidual(float length)
+    {
+        if (Fraction < 1f && LastSoft >= 1f && float.IsFinite(length) && (1f - Fraction) * length < 1e-3f) Fraction = 1f;
+    }
+
     /// <summary>Back to the wanted place (a respawn).</summary>
     public void Reset() { Fraction = 1f; _free = 0f; _out = 0f; _pullSpeed = 0f; LastSoft = 1f; }
 
