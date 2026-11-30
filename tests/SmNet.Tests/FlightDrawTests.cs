@@ -461,11 +461,44 @@ public class FlightDrawTests(ITestOutputHelper output)
             // ... and the same loss with the option off reports the fixed limit, so the same correction snaps.
             var (corrOff, limitOff) = LostUplinkCorrection(dropMs, speedAware: false);
             Assert.Equal(ViewSmoothing.TeleportDistance, limitOff);
+            // The same loss gives the same correction (the option changes only the limit), so the off side is a real over-3 m case, not skipped silently.
+            Assert.True(corrOff > ViewSmoothing.TeleportDistance, $"the off run's correction {corrOff:F2} m should also be over 3 m");
             var snapped = new CorrectionOffset(); snapped.Add(new Vector3(corrOff, 0, 0), limitOff);
-            if (corrOff > ViewSmoothing.TeleportDistance) Assert.Equal(Vector3.Zero, snapped.Offset);
+            Assert.Equal(Vector3.Zero, snapped.Offset);
             return;
         }
         Assert.Fail("no lost-link window gave a correction between 3 m and its fade limit");
+    }
+
+    // ---- a respawn snaps (re-review N2) ----
+
+    [Fact]
+    public void A_round_respawn_reconciles_at_the_fixed_three_metre_limit()
+    {
+        // Short rounds (as SpreadTests): at each restart the server moves every living player to a spawn in one tick (World.StartRound). The reconciliation that carries it
+        // must use the fixed 3 m limit, so a fast player is snapped to the spawn, not slid there; between restarts the speed-aware limit applies as usual.
+        // A fast marine (30 m/s), so the speed-aware limit would be well over 3 m at the respawn: only the respawn rule keeps it at 3.
+        var rules = new SmSim.MatchRules { TimeLimit = 2f, CountdownTime = 0.5f, RestartDelay = 0.3f, ScoreLimit = 1000 };
+        var config = new SimConfig() with { RunSpeed = 30f, StrafeSpeed = 30f, BackSpeed = 30f, SprintSpeed = 30f, MaxAcceleration = 1000f, GroundTimeToMaxSpeed = 0.01f };
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(40), TimeSpan.FromMilliseconds(5), 0), 9, 0, config,
+            new ServerOptions { Match = rules, PeerTimeout = TimeSpan.FromMinutes(5) });
+        var a = h.AddClient(nonce: 100, options: new ClientOptions { RequestedSide = Team.SpaceMarines });
+        h.AddClient(nonce: 101, options: new ClientOptions { RequestedSide = Team.Chaos });
+        var atRespawn = new List<float>();
+        float otherMax = 0f;
+        int seen = 0, serial = 0;
+        h.Run(TimeSpan.FromSeconds(8), (i, t) => new PlayerInput(t, MathF.Sin(t * 0.2f), i == 0 ? 1 : 0, 0f, InputButtons.None), () =>
+        {
+            if (a.CorrectionSerial == serial) return;
+            serial = a.CorrectionSerial;
+            int n = a.SpreadOutcomes[(int)SpreadReconcile.Outcome.RoundRespawn];
+            if (n != seen) { seen = n; atRespawn.Add(a.LastCorrectionLimit); }
+            else otherMax = MathF.Max(otherMax, a.LastCorrectionLimit);
+        });
+        output.WriteLine($"round respawns seen {atRespawn.Count}; correction limits at them: {string.Join(", ", atRespawn.Select(x => x.ToString("F2")))}; largest limit between them {otherMax:F2} m");
+        Assert.True(atRespawn.Count >= 2, "the short rounds restarted at least twice");
+        Assert.True(otherMax > ViewSmoothing.TeleportDistance, "between respawns the fast marine's limit is speed-aware (over 3 m), so the respawn rule is what keeps it at 3");
+        Assert.All(atRespawn, limit => Assert.Equal(ViewSmoothing.TeleportDistance, limit));
     }
 
     // ---- a replayed demo keeps the live clock ----
