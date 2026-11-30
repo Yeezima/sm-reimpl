@@ -31,13 +31,14 @@ public partial class MusouCrowd : CrowdView
     static readonly int[] TypeIds = Enum.GetValues<MusouEnemyType>().Select(t => (int)t).ToArray();
 
     readonly MusouLooks _looks;
-    readonly Dictionary<int, float> _clocks = new();   // per id: the looping clip's time (shared by both tiers, so a switch of tier does not jump)
-    readonly HashSet<int> _seen = new();
+    readonly Dictionary<int, float> _clocks = new();   // per id: the looping clip's time (shared by both tiers, so a switch of tier does not jump); --old-crowd-frame and the verify only (MusouCrowd.Slots.cs)
+    readonly SeenIds _seen;
     readonly List<int> _gone = new();
 
     public MusouCrowd(MusouLooks looks) : base(new CrowdLimits(MaxSkinned, MaxVat, FallbackSkinned, NearMetres, HalfRateMetres, SinkAfter, SinkSeconds, SinkDepth, MaxBodies, HardBodies, ClipSkinned: ClipCount(), ClipNearest: ClipCount()), DefaultVisible)
     {
         _looks = looks; Name = "MusouCrowd";
+        _seen = new SeenIds(this);
     }
 
     protected override IReadOnlyList<int> Types => TypeIds;
@@ -81,7 +82,7 @@ public partial class MusouCrowd : CrowdView
     /// <summary>A blow from the direction opposite <paramref name="away"/> struck this Ork: it is drawn pushed back by up to <paramref name="metres"/> (<see cref="SmNet.Extras.Musou.MusouContactRules.RecoilAt"/>).</summary>
     public void Recoil(int id, Vector3 away, float metres)
     {
-        if (!NoOrkFlinch && _flinchable.Contains(id)) return;   // the hit reaction (owner 2026-11-13) keeps the feet planted: the push-back's 0.2 to 0.35 m slide is left out for an Ork drawn flinching (one that reacts, within 70 m); the rest keep it (--no-musou-ork-flinch: the push-back for all, as before)
+        if (!NoOrkFlinch && FlinchableNow(id)) return;   // the hit reaction (owner 2026-11-13) keeps the feet planted: the push-back's 0.2 to 0.35 m slide is left out for an Ork drawn flinching (one that reacts, within 70 m); the rest keep it (--no-musou-ork-flinch: the push-back for all, as before)
         _recoil[id] = (0f, away, metres);
     }
 
@@ -92,7 +93,7 @@ public partial class MusouCrowd : CrowdView
     public static bool NoOrkFlinch { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--no-musou-ork-flinch") >= 0;
     readonly Dictionary<int, MusouOrkFlinchTrack> _kick = new();
     readonly List<int> _kickOver = new(), _kickIds = new();
-    readonly HashSet<int> _flinchable = new();   // ids drawn last frame that flinch (MusouOrkFlinchRules.Flinches)
+    readonly HashSet<int> _flinchableOld = new();   // ids drawn last frame that flinch (MusouOrkFlinchRules.Flinches); --old-crowd-frame and the verify only, else the slots' stamp (MusouCrowd.Slots.cs)
     /// <summary>Flinches started and Orks drawn mid-flinch (the profile's and the tests').</summary>
     public int Kicks { get; private set; }
     public int Flinching => _kick.Count;
@@ -155,8 +156,7 @@ public partial class MusouCrowd : CrowdView
         UpkeepLooks("musou");
         WarmPool();
         Items.Clear();
-        _seen.Clear();
-        _flinchable.Clear();
+        BeginSlots();   // C5: the frame's stamp (MusouCrowd.Slots.cs)
         foreach (var e in shown)
         {
             var p = new Vector3(e.Position.X, e.Position.Y, e.Position.Z);
@@ -165,27 +165,14 @@ public partial class MusouCrowd : CrowdView
             Quaternion turn = default;
             bool dizzy = IsDizzy(e);
             if (dizzy) { clip = MusouLooks.Idle; turn = Lean(e.StateSeconds); }   // MusouCrowd.Dizzy.cs: a stunned boss stands on its idle (the stagger clip turned it round), swaying; stars above
-            _seen.Add(e.Id);
-            float time, rate = 1f;
-            if (clip == MusouLooks.Run && !OldGait) (clip, rate) = Gait(e, p, delta);   // 2026-11-09: the run follows his drawn speed, the idle when he stands (MusouGaitRules)
-            if (MusouLooks.Loops(clip)) { _clocks.TryGetValue(e.Id, out time); time += delta * rate; _clocks[e.Id] = time; }
-            else time = e.State == MusouEnemyState.Knocked ? KnockedTime(e, clip) : e.StateSeconds;
-            if (_flinch.TryGetValue(e.Id, out float flinch) && e.Type != MusouEnemyType.Warboss && !MusouBossOrks.Is(e.Type) && e.State is MusouEnemyState.Seek or MusouEnemyState.WindUp or MusouEnemyState.Recover)
-            {
-                clip = MusouLooks.Stagger; time = flinch;
-                p -= new Vector3(-MathF.Sin(e.Yaw), MathF.Cos(e.Yaw), 0f) * (FlinchBack * MathF.Sin(MathF.PI * MathF.Min(1f, flinch / FlinchSeconds)));
-            }
-            if (_recoil.TryGetValue(e.Id, out var push)) p += push.Away * SmNet.Extras.Musou.MusouContactRules.RecoilAt(push.Age, push.Metres);
-            float distance = p.DistanceTo(camera);
-            var kick = Vector3.Zero;
-            if (FlinchReacts(e.Type) && MusouOrkFlinchRules.DistanceScale(distance) > 0f) _flinchable.Add(e.Id);   // MusouOrkFlinchRules.Flinches, through the table hook
-            if (_kick.TryGetValue(e.Id, out var track) && MusouOrkFlinchRules.DistanceScale(distance) > 0f && e.State is not (MusouEnemyState.Dying or MusouEnemyState.Knocked))
-            {
-                var c = track.Current();
-                kick = new Vector3(c.X, c.Y, 0f);
-            }
-            Items.Add(new Item { Key = e.Id, Type = (int)e.Type, Position = p, Yaw = e.Yaw, Time = time, Clip = clip, Distance = distance, Kick = kick, Turn = turn });
-            if (dizzy) NoteDizzy(e, p, e.StateSeconds);
+            MarkSeen(e.Id);
+            // 2026-11-09: the run follows his drawn speed, the idle when he stands (MusouGaitRules); then the looping clip's clock per id
+            (clip, float time) = ClockOf(e, p, clip, delta, out int oldClip, out float oldTime);
+            var it = ItemOf(e, p, clip, time, turn, camera, out bool flinchable);
+            if (_slotVerify) VerifyItem(it, ItemOf(e, p, oldClip, oldTime, turn, camera, out _));
+            if (flinchable) MarkFlinchable(e.Id);   // MusouOrkFlinchRules.Flinches, through the table hook
+            Items.Add(it);
+            if (dizzy) NoteDizzy(e, it.Position, e.StateSeconds);
         }
         UpdateRings();
         _clock += delta;
@@ -205,25 +192,40 @@ public partial class MusouCrowd : CrowdView
         _recoilOver.Clear();
         foreach (var (id, push) in _recoil) if (push.Age + delta >= SmNet.Extras.Musou.MusouContactRules.RecoilSeconds || !_seen.Contains(id)) _recoilOver.Add(id);
         foreach (var id in _recoilOver) _recoil.Remove(id);
-        foreach (var id in new List<int>(_recoil.Keys)) { var r = _recoil[id]; _recoil[id] = (r.Age + delta, r.Away, r.Metres); }
+        foreach (var id in KeysOf(_recoil)) { var r = _recoil[id]; _recoil[id] = (r.Age + delta, r.Away, r.Metres); }
         _flinchOver.Clear();
         foreach (var (id, age) in _flinch) if (age + delta >= FlinchSeconds || !_seen.Contains(id)) _flinchOver.Add(id);
         foreach (var id in _flinchOver) _flinch.Remove(id);
-        foreach (var id in new List<int>(_flinch.Keys)) _flinch[id] += delta;
+        foreach (var id in KeysOf(_flinch)) _flinch[id] += delta;
         foreach (var (d, age) in Dying)
         {
             if (_seen.Contains(d.Id)) continue;   // the id is in play again
             var p = new Vector3(d.Position.X, d.Position.Y, d.Position.Z);
             Items.Add(new Item { Key = d.Id, Type = (int)d.Type, Position = p, Yaw = d.Yaw, Time = age, Clip = DeathClipOf(d.Id, (int)d.Type), Distance = p.DistanceTo(camera) });
         }
-        _gone.Clear();
-        foreach (var id in _clocks.Keys) if (!_seen.Contains(id)) _gone.Add(id);
-        foreach (var id in _gone) _clocks.Remove(id);
-        _gone.Clear();
-        foreach (var id in _gait.Keys) if (!_seen.Contains(id)) _gone.Add(id);
-        foreach (var id in _gone) _gait.Remove(id);
+        EndSlots();   // C5: the old dictionaries drop the ids not seen (where they are kept)
         AddBodyItems(camera, delta);
         Draw(delta);
+    }
+
+    /// <summary>A member's item from its clip and clip time (the flinch test aid's stagger, the push back, the distance, the hit reaction's kick) and whether it flinches (<paramref name="flinchable"/>). No state is changed.</summary>
+    Item ItemOf(in MusouShown e, Vector3 p, int clip, float time, Quaternion turn, Vector3 camera, out bool flinchable)
+    {
+        if (_flinch.TryGetValue(e.Id, out float flinch) && e.Type != MusouEnemyType.Warboss && !MusouBossOrks.Is(e.Type) && e.State is MusouEnemyState.Seek or MusouEnemyState.WindUp or MusouEnemyState.Recover)
+        {
+            clip = MusouLooks.Stagger; time = flinch;
+            p -= new Vector3(-MathF.Sin(e.Yaw), MathF.Cos(e.Yaw), 0f) * (FlinchBack * MathF.Sin(MathF.PI * MathF.Min(1f, flinch / FlinchSeconds)));
+        }
+        if (_recoil.TryGetValue(e.Id, out var push)) p += push.Away * SmNet.Extras.Musou.MusouContactRules.RecoilAt(push.Age, push.Metres);
+        float distance = p.DistanceTo(camera);
+        var kick = Vector3.Zero;
+        flinchable = FlinchReacts(e.Type) && MusouOrkFlinchRules.DistanceScale(distance) > 0f;
+        if (_kick.TryGetValue(e.Id, out var track) && MusouOrkFlinchRules.DistanceScale(distance) > 0f && e.State is not (MusouEnemyState.Dying or MusouEnemyState.Knocked))
+        {
+            var c = track.Current();
+            kick = new Vector3(c.X, c.Y, 0f);
+        }
+        return new Item { Key = e.Id, Type = (int)e.Type, Position = p, Yaw = e.Yaw, Time = time, Clip = clip, Distance = distance, Kick = kick, Turn = turn };
     }
 
     /// <summary>A knocked Ork plays his death clip, lies at its last frame, and plays it backwards to stand (the crowd has no get-up clip baked).</summary>
@@ -247,13 +249,11 @@ public partial class MusouCrowd : CrowdView
     /// <summary>Test aid (<c>--musou-gait-log</c>): each look's measured run speed once, printed as MUSOUGAIT lines.</summary>
     static readonly bool GaitLog = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-gait-log") >= 0;
 
-    /// <summary>A seeking Ork's clip and run rate from the speed he is drawn at (<see cref="MusouGaitRules"/>): the run at his stride's rate, or the idle when he stands.</summary>
-    (int Clip, float Rate) Gait(in MusouShown e, Vector3 drawn, float delta)
+    /// <summary>A seeking Ork's clip and run rate from the speed he is drawn at (<see cref="MusouGaitRules"/>): the run at his stride's rate, or the idle when he stands. <paramref name="track"/> is his gait (a dictionary entry or a slot, MusouCrowd.Slots.cs), left as the old code stored it.</summary>
+    (int Clip, float Rate) GaitOf(ref MusouGaitTrack track, in MusouShown e, Vector3 drawn, float delta)
     {
-        _gait.TryGetValue(e.Id, out var track);
         bool running = track.Step(new System.Numerics.Vector2(drawn.X, drawn.Y), delta);
-        _gait[e.Id] = track;
-        if (!running) { track.Sprinting = false; _gait[e.Id] = track; return (MusouLooks.Idle, 1f); }
+        if (!running) { track.Sprinting = false; return (MusouLooks.Idle, 1f); }
         var look = _looks.For(e.Type);
         // The charge (2026-11-09): a melee Ork drawn near his sprint speed plays his own sprint clip at its stride's rate (no byte on the wire: the speed tells)
         if (look is not null && SmSim.Extras.Musou.MusouChargeRules.Charges(e.Type) && !ReferenceEquals(look.Clips[MusouLooks.Sprint], look.Clips[MusouLooks.Run]))
@@ -261,7 +261,6 @@ public partial class MusouCrowd : CrowdView
             var rules = RulesOver ?? Rules;   // Chaos Warfront C3: the Chaos army's speeds
             float speed = (int)e.Type < rules.Types.Count ? rules.Of(e.Type).Speed : 5f;
             track.Sprinting = MusouGaitRules.Sprinting(track.Speed, speed * SmSim.Extras.Musou.MusouChargeRules.PaceScale, SmSim.Extras.Musou.MusouChargeRules.SprintSpeed(speed), track.Sprinting);
-            _gait[e.Id] = track;
             if (track.Sprinting) return (MusouLooks.Sprint, MusouGaitRules.Rate(track.Speed, ClipSpeed(look, MusouLooks.Sprint)));
         }
         return (MusouLooks.Run, MusouGaitRules.Rate(track.Speed, ClipSpeed(look)));
