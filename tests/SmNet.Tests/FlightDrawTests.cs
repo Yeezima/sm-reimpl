@@ -366,6 +366,7 @@ public class FlightDrawTests(ITestOutputHelper output)
         var on = RunThenStop(new ClientOptions());
         var off = RunThenStop(new ClientOptions { StopStep = false });
         output.WriteLine($"overshoot past the rest place: landing step on {on.Overshoot * 100:F2} cm, off {off.Overshoot * 100:F2} cm");
+        Assert.True(off.Overshoot > 0.02, "the harness stop does overshoot with the option off (otherwise this test proves nothing)");
         Assert.True(on.Overshoot <= off.Overshoot + 1e-4, "never more overshoot with the landing step");
         Assert.True(on.Overshoot < 0.02, "on: under 2 cm past the rest place");
     }
