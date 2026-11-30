@@ -740,7 +740,8 @@ public sealed partial class GameClient
         DiagNoteSnapshot(s.ServerTick, mine, _diagPredictedAt, _history.Count);   // diag/flight-camera-1129: --flight-trace (never merged)
         LastCorrection = state.Position - Predicted.Position;
         // feel/flight-camera: what a misprediction could cost over the replayed ticks at this speed; a respawn (the old prediction dead) or a new life snaps at the fixed limit.
-        LastCorrectionLimit = _options.SpeedAwareFade && Predicted.Alive && state.Alive
+        // A round respawn (World.StartRound) also moves a LIVING player to a spawn in one tick: that snaps too (re-review L2).
+        LastCorrectionLimit = _options.SpeedAwareFade && Predicted.Alive && state.Alive && !respawned
             ? ViewSmoothing.CorrectionFadeLimit(MathF.Max(Predicted.Velocity.Length(), MathF.Max(state.Velocity.Length(), mine.Velocity.Length())), _history.Count, _config.TickSeconds)
             : ViewSmoothing.TeleportDistance;
         CorrectionSerial++;
