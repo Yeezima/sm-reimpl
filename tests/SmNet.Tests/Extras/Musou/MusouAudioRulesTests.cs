@@ -93,7 +93,9 @@ public class MusouAudioRulesTests
         string root = d!.FullName;
         string hit = File.ReadAllText(Path.Combine(root, "client", "NetworkView.MeleeHitSound.cs"));
         Assert.DoesNotContain("Extras" + "MeleeHitEmitter", hit);
-        Assert.Contains("new SoundEmitter { Position = at, Label = $\"melee hit on {target}\", OneShot = true }, LoudnessArg.MeleeHit, armoured)", hit);
+        // hit-signatures (2026-11-30) split the post: the same one-shot emitter, and Musou (no struck class: PartS is Classic only) still posts it with the same offset and armour bit
+        Assert.Contains("var e = new SoundEmitter { Position = at, Label = $\"melee hit on {target}\", OneShot = true };", hit);
+        Assert.Contains("else PostPlayerHitSound(evt, e, LoudnessArg.MeleeHit, armoured);", hit);
         string sound = File.ReadAllText(Path.Combine(root, "client", "SoundSystem.cs"));
         foreach (var gone in new[] { "public bool Tail;", "public bool NoSteal;", "SmTailRev", "SmHitTail" }) Assert.DoesNotContain(gone, sound);
     }
