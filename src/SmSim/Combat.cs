@@ -337,6 +337,8 @@ public static class Combat
     /// tick. Lowered at once (ready and raise cleared): a sprint (the Sprint bit applied with the stick forward on the ground), a weapon
     /// switch, a melee attack, a throw, an evade, a jump-pack jump's start, a ground pound, a reaction and the charge (bull rush). With <see cref="SimConfig.QuickdrawSwitch"/>
     /// (feel/grenades-quickdraw, the owner's feel) a switch does not lower it: the weapon it takes is kept up through the switch, so the first shot after it needs no raise.
+    /// First shot (added content, Extended + Warfront; <see cref="SimConfig.InstantFirstShot"/>, <see cref="FirstShot"/>): no raise at all; a legal press fires (or starts its charge) on the tick that
+    /// accepts it, the pistols' swing cancel fires on its tick (plasma pistol included), and a fresh press that really fires ends a ground sprint (the sprint pull). Lowering still clears the pose.
     /// </para>
     /// <para>
     /// Brace and vent (fidelity gap 7; <see cref="Brace"/>, <see cref="Vent"/>): with a brace weapon in hand (the heavy bolter) Reload changes
@@ -378,6 +380,7 @@ public static class Combat
         used = 0;
         var start = s;   // feel/locks-sprint-stop: the state after the last tick (whether a sprint stop may run: SprintStop.Continues)
         c = c.For(s.Class);   // Ork O4: the class's own body (speeds, health, shield, hit volumes); the config itself for every other class
+        bool first = c.InstantFirstShot;   // first shot (added content, Extended + Warfront; FirstShot): false in the faithful game, Musou Mode and with --old-first-shot
         bool fired = false, detonate = false, hitHeavy = false;
         int shotStage = 0, meleeHitStep = 0;
         float dt = c.TickSeconds;
@@ -599,8 +602,13 @@ public static class Combat
         // nothing for every weapon: no shot, no charge, no raise (nothing buffered). What a trigger had under way (a held charge, a pending charged shot, a raise and its shot,
         // a burst's later rounds) is cancelled below, so a release during the sprint fires nothing. The held trigger no longer takes the sprint away (M27's rule, superseded).
         // Whether the button is held stays the real one, so after the sprint a semi-automatic or charge weapon needs a new press; a full-auto trigger fires on.
-        bool sprintNoFire = (input.Buttons & InputButtons.Sprint) != 0 && sanitized.MoveY > 0f && s.Grounded && !reacting && !rushing && !evading
+        bool sprintWould = (input.Buttons & InputButtons.Sprint) != 0 && sanitized.MoveY > 0f && s.Grounded && !reacting && !rushing && !evading
             && jump.Phase == JumpPhase.None && !jump.Started && !(aimDown && (weapon is not null || c.AimsWithoutWeapon(s.Class))) && !(step > 0 && time < MoveAtOf(steps[step - 1], c));
+        // Musou Mode's combat stims: the fire rate rises with the attack speed. With added content's fire boost (Musou's Rapid Fire) the two together never pass SimConfig.FireBoostCap
+        // (owner 2026-11-10: "Cap at x2"); without it (always in Classic PvP) the stims' alone, the expression as before.
+        // Warfront's attack-speed card raises that cap by the same factor (PlayerState.AttackSpeedBonus is 0 outside Warfront, so the cap is unchanged).
+        // (Hoisted here, pure, for the first-shot predicate; used below as before.)
+        float fireDt = fireBoost > 1f ? dt * MathF.Min(attackSpeed * fireBoost, c.FireBoostCap * (1f + s.AttackSpeedBonus)) : dt * attackSpeed;
         // sim/roll-fire-pitch (protocol 51; the owner 2026-11-01: "ensure you can never shoot while the roll animation is playing"): for the whole roll the trigger does
         // nothing for every weapon (no shot, no charge start, no raise; nothing buffered), and in the tick the stick, Aim or a grenade cuts the roll short (before its clip's
         // end) neither, as the charge's fireDropped. A charge or pending charged shot held into the roll is cancelled at its start (the M21 rule, below), a raise and a
@@ -608,6 +616,25 @@ public static class Combat
         // semi-automatic or charge weapon needs a new press. Only the roll: the heavies' hop and the jump-pack dash keep their rules (the owner named the roll).
         bool rollCut = roll && !evade.Active && s.EvadeTicks > 0 && Evade.Move(s, c) is { } rollMove && Evade.Time(s, c) + 1e-5f < rollMove.Duration;
         bool rollNoFire = roll && (evading || rollCut);
+        // First shot (added content, Extended + Warfront; FirstShot): whether this tick's fresh trigger press really fires (or starts a charge) in the weapon branch below. Conservative: what may take
+        // the weapon this tick blocks it (a throw, a dive, an evade, the charge, a switch request, a swing starting from rest: the rest tie L3, a melee attack that stays). Inside a swing only a pistol
+        // (its cancel, below) or a strike past its RangedAt that nothing chains leaves a shot.
+        bool firstLeaves = false;
+        if (first)
+        {
+            bool strikeStays = step > 0 && (steps[step - 1].InPlace
+                || (s.Slot != WeaponSlot.Pistol && (s.MeleeQueued || meleePress || heavyPress || stabPress || time + dt * attackSpeed < steps[step - 1].RangedAt)));
+            bool weaponBlocked = s.Throwing || grenadePress || jumpBusy || evading || reacting || rushing || noFire || rollNoFire || switchPress || strikeStays
+                || (step == 0 && (meleePress || heavyPress || stabPress));
+            firstLeaves = FirstShot.Leaves(s, weapon, charge, basicPress || chargePress, switchLeft, weaponBlocked, fireDt, reloadDown);
+        }
+        // First shot: the sprint pull. A fresh press that really fires ends the ground sprint and fires; while the trigger stays engaged (held, a charge, a charged shot due, a burst) the body runs,
+        // remembered by the latch value of ReadyTicks (FirstShot.LatchTicks); on release the sprint resumes. Shift pressed onto a trigger already held sprints and blocks it (no latch): the faithful rule.
+        bool engaged = fireDown || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
+        bool pull = first && sprintWould && (firstLeaves || (FirstShot.Latched(s, c) && engaged));
+        bool sprintNoFire = sprintWould && !pull;
+        // First shot: the pistols' swing cancel (bolt and plasma pistol) on the press tick, also on the tick a queued strike chains or a string resets (handled in the attack's block below).
+        bool pistolPull = first && step > 0 && s.Slot == WeaponSlot.Pistol && firstLeaves && !sprintNoFire && !rollNoFire;
         bool fireHeldThroughSprint = (sprintNoFire || rollNoFire) && fireDown;
         if (sprintNoFire || rollNoFire) fireDown = firePress = chargeDown = chargePress = basicDown = basicPress = shotWanted = false;
         // sim/hammer-180 (protocol 93; the owner 2026-11-25, "Add it for the hammer"): the graph's FLT_LStick_Angle_Char test, the stick against where the character faces (the latched attack
@@ -637,6 +664,16 @@ public static class Combat
             time += dt * attackSpeed;   // Musou Mode's combat stims: +20 % attack speed (Stims.Speed; 1 elsewhere)
             if (m.Reach is not null) (motionStep, motionFrom, motionTo) = (m, MathF.Min(before + dt * attackSpeed, m.Duration), MathF.Min(time + dt * attackSpeed, m.Duration));   // sim/combat-2: one tick ahead of the clock (below)
             if (before < m.HitTime && m.HitTime <= time) { meleeHitStep = step; hitHeavy = heavy; }
+            // First shot (Extended + Warfront): a pistol press that really fires ends the attack on this tick (any tick of it but the uninterruptible stomp, the chain and string-reset ticks
+            // included), and the shot or the plasma pistol's charge starts below. The hit that lands on this very tick still counts. This tick's melee presses are used up (not replayed by the buffer).
+            if (pistolPull && !m.InPlace && !s.Throwing)
+            {
+                if (meleePress) used |= InputBuffer.Bit(BufferedAction.Melee);
+                if (heavyPress) used |= InputBuffer.Bit(BufferedAction.MeleeHeavy);
+                meleePress = false; heavyPress = false; stabPress = false;
+                step = 0; time = 0f; queued = false; queuedHeavy = false; heavy = false; steps = lightSteps; motionStep = null;
+                goto stringReset;
+            }
             // sim/stomp-release (the owner 2026-11-14: "allow a devastator/havoc player ... to be able to act after a stomp move (F) 1.2 seconds into the animation"): the in-place stomp ends 1.2 s into its clip
             // (after its hit); the attack is over in this tick, so a shot, aim, move, switch, reload, throw, melee press or charge of this very tick acts as from rest (the label below starts a swing).
             if (c.StompRelease && StompTuning.Released(m, time, TimeEpsilon))
@@ -738,17 +775,20 @@ public static class Combat
         float reloadLeft = s.ReloadLeft;
         float otherReloadLeft = s.OtherReloadLeft, thirdReloadLeft = s.ThirdReloadLeft;   // sim/combat-pass: reloads of the holstered weapons
         // sim/holstered-cooldown (protocol 62): each weapon's shot cooldown runs down in or out of hand and follows its weapon through a switch (below).
-        // Musou Mode's combat stims: the fire rate rises with the attack speed. With added content's fire boost (Musou's Rapid Fire) the two together never pass SimConfig.FireBoostCap
-        // (owner 2026-11-10: "Cap at x2"); without it (always in Classic PvP) the stims' alone, the expression as before.
-        // Warfront's attack-speed card raises that cap by the same factor (PlayerState.AttackSpeedBonus is 0 outside Warfront, so the cap is unchanged).
-        float fireDt = fireBoost > 1f ? dt * MathF.Min(attackSpeed * fireBoost, c.FireBoostCap * (1f + s.AttackSpeedBonus)) : dt * attackSpeed;
+        // The fire clock's step (fireDt, computed above with the sprint rule): the stims, added content's fire boost and its cap.
         float cooldown = MathF.Max(0f, s.Cooldown - fireDt), otherCooldown = MathF.Max(0f, s.OtherCooldown - fireDt), thirdCooldown = MathF.Max(0f, s.ThirdCooldown - fireDt);
         bool charging = s.Charging && charge is not null;
         float chargeTime = charging ? s.ChargeTime : 0f;
         int pending = weapon is not null && Shots.ChargeShotOf(weapon, s.PendingShot) is not null ? s.PendingShot : 0;
         float pendingLeft = pending > 0 ? s.PendingLeft : 0f;
         int projectilesOut = s.ProjectilesOut;
-        if (step > 0 || evade.Started || noFire || sprintNoFire || rollNoFire) { charging = false; chargeTime = 0f; pending = 0; pendingLeft = 0f; }   // a melee attack, an evade or a sprint cancels them (and a raise: below)
+        // First shot (Extended + Warfront): the player's own cut of a charge. When the swing that starts this tick (from rest) or the hop (a non-roll evade) that starts this tick would cancel a charge,
+        // a release of this same tick is processed first and fires (the release tie-break), and a charge still held but below its first stage fires its tap shot (lead ruling 2026-11-30, R2); a charge
+        // at or above its first stage is cancelled with no shot, as before. Not for the bull rush, the roll, a ground pound, a reaction or the sprint (only the two named cuts).
+        bool ownCut = first && charging && charge is not null && (startedNow || (evade.Started && evading && !roll)) && !noFire && !sprintNoFire && !rollNoFire && !jump.PoundStart && !reacting;
+        // "Below its first stage": no stage with a shot reached (ChargeStage firing: the plasma pistol's light stage from 0 s has none), so the cut fires exactly what a release would fire as the tap.
+        bool cutFires = ownCut && (!chargeDown || ChargeStage(charge, chargeTime, firing: true) == 0);
+        if (!cutFires && (step > 0 || evade.Started || noFire || sprintNoFire || rollNoFire)) { charging = false; chargeTime = 0f; pending = 0; pendingLeft = 0f; }   // a melee attack, an evade or a sprint cancels them (and a raise: below)
         if (jump.PoundStart) { charging = false; chargeTime = 0f; pending = 0; pendingLeft = 0f; }   // and so does a ground pound (not a reload: sim/reload-keeps)
         // Venting (Vent; fidelity gap 7): on Reload or by itself while overheated, while the player does nothing else but may aim and sprint (owner 2026-11-06); it adds to the in-hand weapon's cooling and takes the weapon (no shot, charge or reload).
         bool switching = switchPress && step == 0 && !s.Throwing && !jumpBusy && weapon is not null && holstered is not null;
@@ -845,7 +885,8 @@ public static class Combat
             || sprintNoFire;   // sim/no-fire-while-sprinting: the sprint drops a raise and its waiting shot, and a burst's later rounds
         bool lowering = lowerOther || switched;
         int raise = lowering || weapon is null ? 0 : s.RaiseTicks;
-        bool raised = weapon is null || !weapon.WaitsToRaise || aiming || stompReleased || (!lowering && s.ReadyTicks > 0);   // sim/stomp-release: the released stomp leaves the weapon up (the pistol fires at 1.2 s)
+        // First shot (Extended + Warfront): the weapon is always ready for a legal press (no raise wait: the shot or the charge starts on the accepting tick; RaiseTicks stays 0). Lowering still clears the pose.
+        bool raised = first || weapon is null || !weapon.WaitsToRaise || aiming || stompReleased || (!lowering && s.ReadyTicks > 0);   // sim/stomp-release: the released stomp leaves the weapon up (the pistol fires at 1.2 s)
 
         float since = s.SinceDamage + dt;
         var body = Loadouts.Body(c, s);   // M43: the perks' regeneration and shield (Larraman's Blessing, Iron Halo, Artificer Armor)
@@ -922,6 +963,24 @@ public static class Combat
             }
         }
 
+        // A charge's release: the last reached stage with a shot fires; none reached (a tap): the basic shot, unless a raise is still under way.
+        void ReleaseCharge(WeaponSpec w, ChargeSpec ch)
+        {
+            int stage = ChargeStage(ch, chargeTime, firing: true);
+            charging = false; chargeTime = 0f;
+            if (stage > 0)
+            {
+                raise = 0;   // the charged shot is the one that leaves; no basic shot after the raise
+                // sim/instant-fire (owner, 2026-10-31): the charged shot leaves on the release tick; the data's FireDelay (plasma cannon 0.1 s) is not applied.
+                ChargedShot(w, stage);
+            }
+            else if (raise == 0 && clip > 0 && cooldown <= 1e-6f) BasicShot(w);
+        }
+
+        // First shot: the player's own cut (ownCut above) fires the release, or a held charge below its first stage its tap shot, before the swing or hop takes the weapon.
+        // R2 (lead ruling 2026-11-30): the held tap is the "chargeDown" half of cutFires; without it only the release tie-break would remain.
+        if (cutFires && weapon is not null) ReleaseCharge(weapon, charge!);
+
         if (step > 0 || throwing || threw || jumpBusy || noFire)
         {
             // Attacking or throwing: the weapon waits (fire before RangedAt and reload input are ignored); a reload in progress carries on (sim/reload-keeps).
@@ -963,15 +1022,7 @@ public static class Combat
                     // Release (or sim/plasma-cannon-auto-release: the cannon's charge reached its firing stage): the last reached stage with a shot fires (after its delay); none reached (a tap): the basic shot,
                     // which waits for a raise still under way (below).
                     busy = true;
-                    int stage = ChargeStage(charge, chargeTime, firing: true);
-                    charging = false; chargeTime = 0f;
-                    if (stage > 0)
-                    {
-                        raise = 0;   // the charged shot is the one that leaves; no basic shot after the raise
-                        // sim/instant-fire (owner, 2026-10-31): the charged shot leaves on the release tick; the data's FireDelay (plasma cannon 0.1 s) is not applied.
-                        ChargedShot(weapon, stage);
-                    }
-                    else if (raise == 0 && clip > 0 && cooldown <= 1e-6f) BasicShot(weapon);
+                    ReleaseCharge(weapon, charge);
                 }
                 else if (reloadDown && !reloadUsed && charge.ReloadCancels) { charging = false; chargeTime = 0f; raise = 0; if (reloadPress) used |= InputBuffer.Bit(BufferedAction.Reload); }   // a reload may start below
                 else { busy = true; ChargeTick(weapon, charge); }
@@ -1036,7 +1087,7 @@ public static class Combat
         // Sprint bit is not applied. Since protocol 51 (sim/no-fire-while-sprinting) a sprint on the ground blocks the trigger instead (sprintNoFire, above), so this
         // only acts where the sprint is not applied anyway for firing's sake: in a jump-pack phase or the air, and with the stick not forward.
         bool shooting = weapon is not null && step == 0 && !throwing && switchLeft <= 0f && (basicDown || chargeDown || charging || pending > 0 || raise > 0 || burstLeft > 0);
-        if (shooting) moveInput = moveInput with { Buttons = moveInput.Buttons & ~InputButtons.Sprint };
+        if (shooting || pull) moveInput = moveInput with { Buttons = moveInput.Buttons & ~InputButtons.Sprint };
         // feel/melee-lock: an attack that starts from rest this tick with a lock the start's cone accepts faces the direction that found it (the stick's,
         // else the view's: MeleeLock.SearchDirection), so the target stays in the attack's cone while its alignment window turns to it.
         // (feel/melee-charge-2: kept: only a stick pushed to a side turns the body here, the original's directional attack; the turn to the target itself eases.)
@@ -1067,6 +1118,8 @@ public static class Combat
         bool quickdraw = c.QuickdrawSwitch && weapon is not null && (switched || switchLeft > 0f) && !lowerOther && !sprinting;
         bool weaponUp = fired || stompReleased || charging || pending > 0 || raise > 0 || aiming || quickdraw || (weapon is { WaitsToRaise: false } && !lowering && !sprinting);
         int readyTicks = weapon is null ? 0 : weaponUp ? c.ReadyHoldTicks : lowering || sprinting ? 0 : Math.Max(0, s.ReadyTicks - 1);
+        // First shot: the sprint pull's latch (FirstShot.LatchTicks, a value nothing else sets) while the trigger stays engaged after this tick; the tick it ends is an ordinary sprint tick.
+        if (pull && weapon is not null && (fireDown || charging || pending > 0 || burstLeft > 0)) readyTicks = FirstShot.LatchTicks(c);
         // Planting the feet (fidelity gap 7): the press tick of a brace stops the body at once (ours, after the owner: "could not walk"; the entry
         // clip has no root motion), so a sprint does not slide on through the entry.
         if (s.Brace == BracePhase.None && brace.Phase != BracePhase.None) s = s with { Velocity = new Vector3(0f, 0f, s.Velocity.Z) };

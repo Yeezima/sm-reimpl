@@ -327,6 +327,10 @@ public partial class NetworkView
         // The charged shot's stage: remembered while the charge builds, used by the shot that follows within a second.
         if (me.Charging && weapon?.Charge is { } ch) { _fxChargeStage = Combat.ChargeStage(ch, me.ChargeTime, firing: true); _fxChargeStageAt = _connectedFor; }
         bool comparable = me.Alive && p.Alive && me.Slot == p.Slot && me.Class == p.Class && me.MeleeStep == 0 && p.MeleeStep == 0 && !me.Throwing;
+        // First shot (Extended + Warfront; QA 2026-11-30): the tap the own swing cuts (or a pistol cancel) fires on a frame whose state already, or still, swings: with a fired event of the
+        // prediction this frame it is drawn like any shot (flash, tracer, note). The recoil layer over the swing stays out (HipFireBegin's clear is unchanged); once the frame counts as comparable the rest of this function runs as for any shot, so the camera kick (FxKick or HeavyWeaponKick) and PredictOwnHit also run during the swing, as intended (review 2026-11-30).
+        if (!comparable && _config.InstantFirstShot && me.Alive && p.Alive && me.Slot == p.Slot && me.Class == p.Class && !me.Throwing && (me.MeleeStep > 0 || p.MeleeStep > 0)
+            && _frameOwnEvents.Any(e => e.Events.Fired)) comparable = true;
         if (BarrelProbe && me.Clip < p.Clip) GD.Print($"barrel-probe: clip {p.Clip}->{me.Clip}: comparable {comparable} (alive {me.Alive}/{p.Alive}, slot {me.Slot}/{p.Slot}, melee {me.MeleeStep}/{p.MeleeStep}, throwing {me.Throwing}), weapon {(weapon is null ? "none" : weapon.Name)}");
         if (!comparable || weapon is null) { return; }
         if (BarrelProbe && p.Charging && !me.Charging) GD.Print($"barrel-probe: charge ended: clip {p.Clip}->{me.Clip} heat {p.Heat:F2}->{me.Heat:F2} cooldown {p.Cooldown:F2}->{me.Cooldown:F2} pending {p.PendingShot}->{me.PendingShot} held {me.FireHeld} fired events {_frameOwnEvents.Count(e => e.Events.Fired)} stage {_fxChargeStage}");

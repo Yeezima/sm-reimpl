@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 861 rows of the changes document.
+Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 482 | 420 | 400 | 127 | 12 |
+| Movement (critical) | 484 | 422 | 401 | 127 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -51,16 +51,16 @@ Scanned 4586 spec table rows: **3424 tagged**, 759 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 65 | 54 | 24 | 12 | 7 |
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
-| General game design | 359 | 357 | 125 | 145 | 0 |
+| General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3424** | 3107 | 2389 | 1042 | 37 |
+| **All areas** | **3436** | 3119 | 2394 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2191 |
-| confidence: medium | 1172 |
+| kind: ours | 2203 |
+| confidence: medium | 1177 |
 | confidence: low | 1106 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (482)
+### Movement (gameplay-critical) (484)
 
 *Spec section: Extracted parameters*
 
@@ -940,6 +940,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-0C521317` | Sequencer speed | each clip's raw time is the same fraction of its own length as the row's clock is of the row's length (the row's lengths are after the sequencer's playback speed), so a sequencer faster or slower than 1 plays as the original graph does | confidence: medium | X7 rows (lengths after the speed) | Sequencer speed: compare with SM1 by feel or video. Ours: each clip's raw time is the same fraction of its own length as the… | ☐ |
+
+*Spec section: Added content: first shot (Extended + Warfront; no protocol change, protocol stays 95; `FirstShot`, flag 256, `FirstShot.Version` 1)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-3BE4AD82` | Sprint pull | a fresh press that really fires (`FirstShot.Leaves`) during a ground sprint ends the sprint and fires on its tick; while the trigger stays engaged (held, a charge, a charged shot due, a burst) the body runs, not sprints; on release with Shift and W held the… (ticks) | kind: ours; confidence: medium | owner direction 2026-11-29; lead ruling 2026-11-30 (only a fresh press that fires pulls) | Sprint pull: compare with SM1 by timing a run over a known distance. Ours: a fresh press that really fires (FirstShot.Leaves) during a ground… | ☐ |
+| `R-33024F55` | Sprint pull latch | `PlayerState.ReadyTicks` = `SimConfig.ReadyHoldTicks` + 1 (301 at 30 Hz) while a pull is engaged; no other rule sets a value above the hold; exact on the wire (u16, own record), so the client's reconcile keeps it (ticks) | kind: ours | lead ruling 2026-11-30 (Q2) | Sprint pull latch: compare with SM1 by timing a run over a known distance. Ours: PlayerState.ReadyTicks = SimConfig.ReadyHoldTicks + 1 (301 at 30 Hz)… | ☐ |
 
 ### Combat core (gameplay-critical) (30)
 
@@ -4666,7 +4673,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (359)
+### General game design (369)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5166,6 +5173,21 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-8A096D30` | Toss | 2.2 m/s along the blade's exit (from the attacker toward the victim, level) and 2.4 m/s up; spin 7 rad/s about the level axis across the exit, tilted by up to 0.3 by the run's seed (the same on every client) (m/s, rad/s) | kind: estimate; confidence: low; notes: ours | ours | Toss: compare with SM1 by timing a run over a known distance. Ours: 2.2 m/s along the blade's exit (from the attacker toward the victim… | ☐ |
 | `R-05AB6A5D` | Neck wound | the head point the Ork Boy's dismemberment table gives the row's weapon for a heavy blow: power axe (`power_axe_heavy`) `power_head` = `body_dismemberment` x0.6 and `body_dismemberment_drip` x1.0; chainsword (`chainsword_heavy`) `explode_head` = x0.4 and… | kind: ours; confidence: medium | install (the point's effects); placing them on an execution is ours | Neck wound: compare with SM1 by feel or video. Ours: the head point the Ork Boy's dismemberment table gives the row's… | ☐ |
 | `R-8B8EF8C6` | Head lifetime | lies with the corpse, sinks with it (the proxy's lie and sink timing), goes when the proxy goes; at most 90 s after the cut. A pooled proxy gets its head and body back before reuse. Classic, the executor killed after the cut: the ragdoll made from the proxy… (s) | kind: ours; confidence: medium | ours | Head lifetime: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: lies with the corpse, sinks with it (the proxy's lie and sink… | ☐ |
+
+*Spec section: Added content: first shot (Extended + Warfront; no protocol change, protocol stays 95; `FirstShot`, flag 256, `FirstShot.Version` 1)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-44B4880A` | Instant first shot | a legal trigger press fires (or starts its charge) on the tick that accepts it: no raise wait from a lowered weapon (`RaiseTicks` stays 0); lowering still clears the pose; ammunition, reload, overheat and the rate of fire unchanged (0 ticks) | kind: ours | owner direction 2026-11-29 (player feel item 1) | Instant first shot: compare with SM1 by feel or video. Ours: a legal trigger press fires (or starts its charge) on the tick that… | ☐ |
+| `R-1E075D6F` | Plasma pistol press and release | the press starts the charge at once; a tap's release fires the basic shot on the release tick; the hold thresholds (19 ticks basic, 20 ticks stage 2), heat (28/s + 6.5, + 100) and the 5-round fallback unchanged; on the install's tuning the diag heat schedule… (ticks) | kind: ours | owner direction 2026-11-29; `ChargeTests` numbers | Plasma pistol press and release: compare with SM1 by feel or video. Ours: the press starts the charge at once; a tap's release fires the basic… | ☐ |
+| `R-13333DAA` | Pistol swing cancel | a pistol press (bolt or plasma) that really fires ends a melee attack on that tick and the shot (or the charge) starts on it; the hit landing on that tick still counts; the in-place stomp stays uninterruptible; the faithful clause (bolt pistol, `!startedNow`)… (0 ticks) | kind: ours | owner direction 2026-11-29 ("Cancel swing, fire" for the plasma pistol) | Pistol swing cancel: compare with SM1 by feel or video. Ours: a pistol press (bolt or plasma) that really fires ends a melee attack… | ☐ |
+| `R-6F847E95` | Chain and string-reset ticks | a pistol press that really fires on the tick a queued strike chains or a string resets ends the attack and fires; no strike chains or restarts and that tick's melee and heavy presses are used up (not replayed by the input buffer) (0 ticks) | kind: ours; confidence: medium | lead 43 plan 3.5 (L4) | Chain and string-reset ticks: compare with SM1 by feel or video. Ours: a pistol press that really fires on the tick a queued strike chains… | ☐ |
+| `R-F4E39C12` | Release tie-break | a charge release on the tick the player's own swing (from rest) or hop (a non-roll evade) starts is processed first and fires (0 ticks) | kind: ours; confidence: medium | lead 43 plan 3.6 | Release tie-break: compare with SM1 by feel or video. Ours: a charge release on the tick the player's own swing (from rest) or… | ☐ |
+| `R-299A04CF` | Own cut of a held charge (R2) | a charge still held but below its first firing stage (no stage with a shot reached) when the player's own swing or hop cuts it fires its tap shot on that tick (its normal heat and cadence; it is that press's shot, no second shot on the later release); at or… (0 ticks) | kind: ours; confidence: medium | lead ruling 2026-11-30 (owner to be told; one condition to remove on a veto) | Own cut of a held charge (R2): compare with SM1 by feel or video. Ours: a charge still held but below its first firing stage (no stage with a… | ☐ |
+| `R-F135CB78` | Predicate soundness | `FirstShot.Leaves` is true only when the press fires a basic shot or starts a charge on that tick (mirrors the weapon branch; conservative: a throw, a dive, an evade, the charge, a switch request, a swing starting from rest or a strike that stays block it) | kind: ours | fuzz test (`FirstShotRulesTests`, 20 000 states) | Predicate soundness: compare with SM1 by feel or video. Ours: FirstShot.Leaves is true only when the press fires a basic shot or… | ☐ |
+| `R-5D73D94A` | Rest tie (L3) | Fire and Melee pressed on the same tick from rest: the swing wins and nothing fires (every weapon; unchanged, documented); the melee camera model agrees | kind: ours | lead 43 plan 3.5 | Rest tie (L3): compare with SM1 by feel or video. Ours: Fire and Melee pressed on the same tick from rest: the swing wins and… | ☐ |
+| `R-16DC808F` | Client entry fade on a first-shot frame | the ready posture entered on the frame this player's track fired or began a charge snaps in and is posed at once in that frame (`CharacterViewer.SnapStances`; a stance fade is otherwise at least 0.15 s and applied after the view's update, which left the first… (s) | kind: ours; confidence: medium | ours (the graphs' pistol nav-to-fire blend is 0 s, the rifle's 0.1 s) | Client entry fade on a first-shot frame: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the ready posture entered on the frame this player's track fired or… | ☐ |
+| `R-3C32CDE2` | Restore switch | `--old-first-shot` on the server and every client: the faithful raise wait, the no-fire sprint and the old pistol cancel under the flag; hashed only under the flag | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-first-shot on the server and every client: the faithful raise… | ☐ |
 
 ## Part B: Ork faction
 
@@ -6063,6 +6085,12 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-054A87CE` | Mapmaker edited volumes in play (plan M2 of the same brief, 2026-11-25; added content; no protocol, config-hash or compiler-version change) | The original had no map editor | Ours (switch back: `CustomMap.VolumesInPlay`): an edited capture point, spawn area, spawn door or kill zone acts by its exact shape (inside the shape counts, inside only its box does not); spawn spots keep 1 m of shape round them along world X and Y; an edited door collides by its own triangles and is raised above the… | docs/mapmaker.md "Edit mode in play"; spec "Mapmaker custom maps" | Mapmaker edited volumes in play (plan M2 of the same brief…: compare with SM1 by feel or video. Ours: The original had no map editor. | ☐ |
 | `C-B3481C28` | Mapmaker edit mode contract (owner-approved brief 2026-11-25 "Blender-style controls"; added content; format 4, `CompilerVersion` 7, no protocol change) | The original had no map editor | Ours: a piece's shape is editable by vertex, edge and face (frozen topologies; round pieces are 16- or 12-sided prisms inscribed in the circle, where Classic-style round walls circumscribe); edits are in the object's own axes and the dimensions are the resulting geometry's; an edited piece collides by its mesh and an… | docs/mapmaker.md "Edit mode contract"; spec "Mapmaker custom maps" | Mapmaker edit mode contract (owner-approved brief…: compare with SM1 by feel or video. Ours: The original had no map editor. | ☐ |
 | `C-8619F81F` | Mapmaker SM1 pieces in play (owner 2026-11-19; added content; protocol and config hash unchanged, `CompilerVersion` 5) | Maps are the original's baked collision; there is no tester-placed decoration | Ours (the owner's decision "drawn means solid"): in a custom map every SM1 placement, prefab part and imported model is both drawn and solid, with collision built from the drawn meshes (so cables, cards and other thin decoration collide), each machine from its own install; `original-cut` prefabs take the original… | docs/mapmaker.md "SM1 pieces in play"; the owner's decision of 2026-11-19 | Mapmaker SM1 pieces in play (owner 2026-11-19; added…: compare with SM1 by feel or video. Ours: Maps are the original's baked collision; there is no tester-placed… | ☐ |
+
+#### Instant first shot and the sprint pull (`FirstShot`, flag 256; Extended and Warfront)
+
+| ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|---|
+| `C-807BF66F` | First shot from a lowered weapon, the pistol swing cancel, a fresh press while sprinting (player feel item 1, owner-approved 2026-11-29; lead rulings 2026-11-30) | the hip-fire graphs' `Set Weapon Ready` raise (pistol 0.167 s, rifle 0.2 s, heavy family 0.333 s); the sprint states go to fire on the trigger | the M31 raise wait; the 2026-11-01 no-fire sprint; the bolt pistol's swing cancel (not on a chain tick; the shot after the raise) | ours: a legal press fires on its tick (no raise), the plasma pistol's press charges at once and the pistols' swing cancel fires on its tick (chain and string-reset ticks included), a plasma charge below its first firing stage cut by the own swing or hop fires its tap, a fresh press that fires ends a ground sprint (the… | "Added content: first shot" | First shot from a lowered weapon, the pistol swing cancel…: compare with SM1 by feel or video. Ours: the hip-fire graphs' Set Weapon Ready raise (pistol 0.167 s, rifle… | ☐ |
 
 ### Deliberate changes (owner's decisions)
 
