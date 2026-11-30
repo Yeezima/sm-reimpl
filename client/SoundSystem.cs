@@ -235,6 +235,7 @@ public partial class SoundSystem : Node
         SetLimitersBypassed(false);
         RemoveMeters();
         if (SoundUpdateVerify) GD.Print(SoundUpdateVerifyLine() + " (end)");   // perf-fx-sound S1
+        if (StealCount) GD.Print(StealLine() + " (end)");   // perf-fx-sound S2
     }
 
     // ---- musou/sound-ab measurement (test aid): taps before the limiters measure the peaks they would cut ----
@@ -927,8 +928,14 @@ public partial class SoundSystem : Node
         if (p.Emitter.AttenuationOverride is { } curve && ((v.Is3D && v.Attenuation is not null) || p.Emitter.Positioned)) v = v with { Attenuation = curve, Is3D = true };
         if (v.LoopCount == 0)
         {
-            stream = (AudioStreamOggVorbis)stream.Duplicate();   // the cached stream stays one-shot
-            stream.Loop = true;
+            // perf-fx-sound S2: one looping copy per stream, shared by its voices (each player makes its own playback of it; nothing changes the copy after this).
+            if (OldSoundStart || !_loopStreams.TryGetValue(stream, out var looped))
+            {
+                looped = (AudioStreamOggVorbis)stream.Duplicate();   // the cached stream stays one-shot
+                looped.Loop = true;
+                if (!OldSoundStart) _loopStreams[stream] = looped;
+            }
+            stream = looped;
         }
         var a = new Active
         {
@@ -953,7 +960,105 @@ public partial class SoundSystem : Node
         VoicesStarted++;
         Tally(a);
         if (IsSpeech(p.Event)) _speechUntil[p.Emitter.Id] = _now + _catalog.Duration(v.WemId) / Math.Max(0.05f, v.PitchScale);   // the line is heard from now
-        PeakActive = Math.Max(PeakActive, _active.Count(x => x.Player is not null));
+        PeakActive = Math.Max(PeakActive, OldSoundStart ? _active.Count(x => x.Player is not null) : CountPlayers(null));   // perf-fx-sound S2: a loop, no LINQ
+    }
+
+    // ---- perf-fx-sound S2 (2026-11-30, identical output): voice starts without the wasted engine Play() of a voice stolen in the same frame, and without LINQ ----
+
+    /// <summary>
+    /// <c>--old-sound-start</c>: as before: every start calls the player's <c>Play()</c> at once (also for a 3D voice whose player is taken again later in the same frame), each looping voice
+    /// duplicates its stream and the voice cap, the steal and the instance limits use LINQ. Default: a positioned voice started from the pending loop calls <c>Play()</c> at the end of that loop
+    /// (the top of <see cref="UpdateActive"/>), and not at all when its player went to another voice meanwhile. Godot 4.7.2: a 3D player's <c>Play()</c> makes its playback at once (the Vorbis
+    /// header parse) but starts it on the audio server at its next physics tick, and a <c>Stop()</c> before that leaves nothing; no tick runs inside this frame, and the players' properties are
+    /// all set before either call. 2D voices start at once, as before (their <c>Play()</c> reaches the audio server immediately).
+    /// </summary>
+    static readonly bool OldSoundStart = OS.GetCmdlineUserArgs().Contains("--old-sound-start");
+    /// <summary>
+    /// <c>--sound-steal-count</c> (harness aid, off by default): counts the positioned voices started in a frame whose player was taken by another start of the same frame (the <c>Play()</c> calls
+    /// the default skips; with <c>--old-sound-start</c> the ones it wasted), with a <c>SOUND-STEALS</c> line every 10 s and at the end.
+    /// </summary>
+    public static readonly bool StealCount = OS.GetCmdlineUserArgs().Contains("--sound-steal-count");
+    readonly List<(Active A, AudioStreamPlayer3D Player)> _deferred = new();
+    readonly Dictionary<AudioStreamOggVorbis, AudioStreamOggVorbis> _loopStreams = new(ReferenceEqualityComparer.Instance);
+    readonly List<InstanceLimiter.Playing> _limitPlaying = new();
+    /// <summary>perf-fx-sound S2 counters (with <see cref="StealCount"/>): positioned starts from the pending loop, those stolen in the same frame, frames with such starts.</summary>
+    public long SameFrameSteals { get; private set; }
+    public long StartsCounted { get; private set; }
+    public long StartFrames { get; private set; }
+    double _stealPrintAt;
+
+    public string StealLine() => $"SOUND-STEALS t {_now:F1} positioned starts {StartsCounted} in {StartFrames} frames, stolen in the same frame {SameFrameSteals}{(OldSoundStart ? " (--old-sound-start: their Play() ran)" : " (their Play() skipped)")}";
+
+    /// <summary>A positioned voice started from the pending loop: its <c>Play()</c> waits for <see cref="FlushStarts"/> (true), or runs now with <c>--old-sound-start</c> (false; noted for the count).</summary>
+    bool DeferStart(Active a, AudioStreamPlayer3D player)
+    {
+        if (OldSoundStart && !StealCount) return false;
+        _deferred.Add((a, player));
+        return !OldSoundStart;
+    }
+
+    /// <summary>The pending loop's positioned starts: <c>Play()</c> for each voice that still holds its player and is the last start on it this frame.</summary>
+    void FlushStarts()
+    {
+        if (_deferred.Count == 0) return;
+        int stolen = 0;
+        for (int i = 0; i < _deferred.Count; i++)
+        {
+            var (a, player) = _deferred[i];
+            bool last = a.Player == player;
+            for (int j = i + 1; last && j < _deferred.Count; j++) if (_deferred[j].Player == player) last = false;
+            if (!last) { stolen++; continue; }
+            if (!OldSoundStart) player.Play(0f);
+        }
+        if (StealCount) { SameFrameSteals += stolen; StartsCounted += _deferred.Count; StartFrames++; }
+        _deferred.Clear();
+    }
+
+    static bool NoLimits(IReadOnlyList<VoiceNode> chain)
+    {
+        for (int i = 0; i < chain.Count; i++) if (chain[i].Limit is not null) return false;
+        return true;
+    }
+
+    Active? ByHandle(int handle)
+    {
+        foreach (var x in _active) if (x.Handle == handle) return x;
+        return null;
+    }
+
+    /// <summary>perf-fx-sound S2: the protected voices of a kind holding a player (the LINQ count's loop).</summary>
+    int CountHeld(bool positioned)
+    {
+        int n = 0;
+        foreach (var x in _active) if (x.Player is not null && x.Voice.Is3D == positioned && ScapeProtected(x)) n++;
+        return n;
+    }
+
+    /// <summary>
+    /// perf-fx-sound S2: the steal's victim as the LINQ query picked it: among the stealable voices of the kind, the lowest priority, then the quietest, then the oldest (each compared as
+    /// <see cref="Comparer{T}.Default"/> compares, so a NaN level sorts first), and of equal keys the first in the list (OrderBy is stable).
+    /// </summary>
+    Active? StealVictim(Active a, bool positioned, int heldNow)
+    {
+        Active? best = null;
+        foreach (var x in _active)
+        {
+            if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
+            if (best is null) { best = x; continue; }
+            int c = x.Voice.Priority.CompareTo(best.Voice.Priority);
+            if (c == 0) c = x.Effective.CompareTo(best.Effective);
+            if (c == 0) c = x.Started.CompareTo(best.Started);
+            if (c < 0) best = x;
+        }
+        return best;
+    }
+
+    /// <summary>Voices holding a player (of one kind: <paramref name="positioned"/>; null: both), counted in a loop.</summary>
+    int CountPlayers(bool? positioned)
+    {
+        int n = 0;
+        foreach (var x in _active) if (x.Player is not null && (positioned is not { } p || x.Voice.Is3D == p)) n++;
+        return n;
     }
 
     /// <summary>Below this level (dB, not counting the master bus) a voice is inaudible (ours: <see cref="VoiceAudibility.VolumeThreshold"/>).</summary>
@@ -980,12 +1085,21 @@ public partial class SoundSystem : Node
     /// </summary>
     bool ApplyInstanceLimits(Active a)
     {
-        if (a.Voice.Chain.All(n => n.Limit is null) || Shielded(a)) return true;   // musou/audio-pass: protected voices take no part in the instance limits
+        if ((OldSoundStart ? a.Voice.Chain.All(n => n.Limit is null) : NoLimits(a.Voice.Chain)) || Shielded(a)) return true;   // musou/audio-pass: protected voices take no part in the instance limits
         // sound/classic-soundscape: another source's limit does not kill a protected movement voice (only the same emitter's own next step cuts its previous tail, as in the data).
-        var playing = _active.Where(x => x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))).Select(x => new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain)).ToList();
+        List<InstanceLimiter.Playing> playing;
+        if (OldSoundStart) playing = _active.Where(x => x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))).Select(x => new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain)).ToList();
+        else
+        {
+            // perf-fx-sound S2: the same list in the same order, in one reused list (Decide reads it and keeps nothing of it).
+            playing = _limitPlaying;
+            playing.Clear();
+            foreach (var x in _active)
+                if (x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))) playing.Add(new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain));
+        }
         var decision = InstanceLimiter.Decide(a.Voice.Chain, a.Emitter.Id, a.PostId, playing);
         foreach (int handle in decision.Kill)
-            if (_active.FirstOrDefault(x => x.Handle == handle) is { } victim)
+            if ((OldSoundStart ? _active.FirstOrDefault(x => x.Handle == handle) : ByHandle(handle)) is { } victim)
             {
                 victim.FadeUntil = _now + KillFade;
                 LimitKills++;
@@ -1029,15 +1143,20 @@ public partial class SoundSystem : Node
     bool Acquire(Active a, bool revive = false)
     {
         bool positioned = a.Voice.Is3D;
-        if (_active.Count(x => x.Player is not null && x.Voice.Is3D == positioned) >= (positioned ? Cap3D : Cap2D))   // musou/sound-ab: steal off lifts the cap
+        if ((OldSoundStart ? _active.Count(x => x.Player is not null && x.Voice.Is3D == positioned) : CountPlayers(positioned)) >= (positioned ? Cap3D : Cap2D))   // musou/sound-ab: steal off lifts the cap
         {
             // A crowd's voice (SoundEmitter.Group) takes a player only from its own crowd: it never cuts a player's sounds.
             // sound/classic-soundscape: others' footsteps and movement actions are not stolen while at most ClassicSoundscape.ProtectedVoiceCap of them hold voices (15 others cannot starve the pool);
             // such a voice takes a player whatever the priority (as the protected own lines do) from the quietest unprotected one.
-            int heldNow = Scape == ScapeMode.Old ? 0 : _active.Count(x => x.Player is not null && x.Voice.Is3D == positioned && ScapeProtected(x));
+            int heldNow = Scape == ScapeMode.Old ? 0 : OldSoundStart ? _active.Count(x => x.Player is not null && x.Voice.Is3D == positioned && ScapeProtected(x)) : CountHeld(positioned);
             bool holding = heldNow <= ClassicSoundscape.ProtectedVoiceCap;
-            var victim = _active.Where(x => x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))
-                .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault();
+            var victim = OldSoundStart
+                ? _active.Where(x => x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))
+                    .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault()
+                : StealVictim(a, positioned, heldNow);   // perf-fx-sound S2: the same pick in one loop
+            if (SoundUpdateVerify && !OldSoundStart)   // perf-fx-sound S2 verify (with --sound-update-verify): the loop's pick is the query's
+                VerifyNote(ReferenceEquals(victim, _active.Where(x => x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))
+                    .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault()), $"steal victim for {a.Event}");
             if (victim is null || victim.Voice.Priority > a.Voice.Priority && !Unstealable(a) && !(holding && ScapeProtected(a))) return false;   // musou/audio-pass: a protected voice takes a player whatever the priority
             // A waiting loop takes over only from a voice at least 6 dB quieter than it would be (no swapping back and forth).
             if (revive && (victim.Voice.Priority == a.Voice.Priority && victim.Effective > EffectiveNow(a) - 6f)) return false;
@@ -1067,6 +1186,7 @@ public partial class SoundSystem : Node
         a.LpfLevel = -1;
         a.PosSet = a.VolumeSet = false;   // perf-fx-sound S1: and its position and volume
         Volume(a);
+        if (!revive && a.Player is AudioStreamPlayer3D d3 && DeferStart(a, d3)) return true;   // perf-fx-sound S2: a pending start's 3D Play() at the end of the loop (FlushStarts)
         // polish pass P1 (review): a looping voice revived from its virtual wait goes on where it would be, not from its start (the loop's length from the stream; a non-loop starts at 0 as before).
         float from = 0f;
         if (revive && a.Voice.LoopCount == 0 && a.Stream.GetLength() is var length && length > 0.01)
@@ -1266,6 +1386,8 @@ public partial class SoundSystem : Node
 
     void UpdateActive(float delta)
     {
+        FlushStarts();   // perf-fx-sound S2: the pending loop's 3D Play() calls, before any voice's Playing is read
+        if (StealCount && _now >= _stealPrintAt) { _stealPrintAt = _now + 10.0; GD.Print(StealLine()); }
         if (_reverb is not null) _reverb.Wet = Mathf.MoveToward(_reverb.Wet, Math.Clamp(_reverbTarget * SoundTuning.Live.ReverbScale, 0f, 1f), delta * 2f);
         for (int i = _active.Count - 1; i >= 0; i--)
         {
