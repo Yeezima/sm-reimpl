@@ -167,6 +167,12 @@ public partial class NetworkView
     {
         if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
         if (_client is { } c && victim == c.PlayerId) return OwnVictimStruck(shot.Armoured);
+        if (!shot.Armoured && victim > 0 && _config is not null)
+        {
+            // the server's bit says his armour was already gone before this hit: the book has him down at once (sooner than his damage mark, which the interpolation delay holds back)
+            var body = HitBars.BodyOf(_config, _lastOthers.FirstOrDefault(o => o.PlayerId == victim).Class);
+            _armourBook.Mark(victim, _connectedFor, shield: false, health: true, body.ShieldRegenDelay);
+        }
         return HitStruckRules.OfBit(shot.Armoured);
     }
 
@@ -292,6 +298,7 @@ public partial class NetworkView
     partial void ExtrasHitContact(int victim, int attacker, Vector3 contact, Vector3 dir, HitStruck struck, bool melee, bool own, double delay);
 
     readonly Dictionary<string, string?> _shotContactSystem = new(StringComparer.OrdinalIgnoreCase);
+    (int Victim, ulong Frame) _ownContactFrame = (0, ulong.MaxValue);
 
     /// <summary>The contact effect of a ranged weapon's body hit: the bolter family's armour contact for a weapon whose player hit container draws <see cref="HitContactFx.BolterSource"/>; none otherwise.</summary>
     string? ShotSystemFor(string? wargear)
@@ -314,8 +321,13 @@ public partial class NetworkView
         if (meleeIn && !_contactMeleeBuilt)
         {
             _contactMeleeBuilt = true;
+            int missing = 0, empty = 0;
             foreach (var name in _contactMeleeSources)
-                if (_fx.System(name) is { } src && HitContactFx.SparkOnly(src) is { } s) built[s.Name] = s;
+            {
+                if (_fx.System(name) is not { } src) { missing++; continue; }
+                if (HitContactFx.SparkOnly(src) is { } s) built[s.Name] = s; else empty++;
+            }
+            if (missing + empty > 0) GD.Print($"hit signature: of {_contactMeleeSources.Count} melee contact sources {missing} not loaded, {empty} with nothing but smoke or hidden elements");
         }
         if (built.Count > 0) _fx.Preload(built, new Dictionary<string, byte[]>());
         GD.Print($"hit signature: {built.Count} contact effects built ({string.Join(", ", built.Keys.Order(StringComparer.Ordinal))}){(meleeIn ? "" : "; melee effects not loaded yet")}");
@@ -333,6 +345,7 @@ public partial class NetworkView
             .SelectMany(c => _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, true)).Select(p => p.Name).Distinct(StringComparer.Ordinal).ToList();
         _contactMeleeSources.Clear();
         _contactMeleeSources.AddRange(names);
+        GD.Print($"hit signature: {names.Count} melee armour contact sources requested ({string.Join(", ", names.Take(12))}{(names.Count > 12 ? ", ..." : "")}) from {_soundTriggers.MeleeAbilityContainers.Count} ability containers");
         return names;
     }
 
@@ -389,6 +402,10 @@ public partial class NetworkView
     void HitContactShot(int victim, int shooter, Vector3 contact, Vector3 dir, bool? armourUp, bool own, double delay, string? wargear)
     {
         if (!TreatmentA || victim <= 0) return;
+        // one contact per victim and frame from the own shots (the effects can draw one own shot's impact twice in a frame: seen in the Extended sweep 2026-11-30)
+        ulong frame = Engine.GetProcessFrames();
+        if (own && _ownContactFrame == (victim, frame)) return;
+        if (own) _ownContactFrame = (victim, frame);
         var struck = own && _ownShotStruck.Victim == victim && _ownShotStruck.Frame == Engine.GetProcessFrames() ? _ownShotStruck.Struck
             : armourUp is { } up ? HitStruckRules.OfBit(up) : HitStruck.Armour;
         if (HitStruckRules.Forced(ForcedArmour) is { } forced) struck = forced;

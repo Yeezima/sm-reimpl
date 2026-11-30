@@ -843,7 +843,7 @@ public partial class NetworkView
                 {
                     var struck = _lastOthers.FirstOrDefault(o => o.PlayerId == hits.LastVictim);
                     var spot = (struck.PlayerId == hits.LastVictim && hits.LastVictim > 0 ? struck.Position : me.Position) + new System.Numerics.Vector3(0f, 0f, 1.2f);
-                    PostDataMeleeHit(me, v.Heavy, v.Step, v.Secondary, $"P{hits.LastVictim}", ToGodot(spot), "own hit report", struck: PartS ? ReportStruck(hits) : null);   // hit-signatures M2: the report's own split
+                    PostDataMeleeHit(me, v.Heavy, v.Step, v.Secondary, $"P{hits.LastVictim}", ToGodot(spot), "own hit report", struck: PartS ? ReportStruck(hits) : null, path: "M2");   // hit-signatures M2: the report's own split
                 }
                 else if (LogSound("melee")) GD.Print($"MELEE HIT SOUND t {_connectedFor:F3} P{me.PlayerId} report on P{hits.LastVictim}: already sounded at the strike");
             }
