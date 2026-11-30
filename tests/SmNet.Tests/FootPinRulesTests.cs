@@ -337,6 +337,16 @@ public class FootPinRulesTests
         Assert.Equal(expected, FootPinRules.NearReach(hipToAnkle, legLength));
 
     [Theory]
+    [InlineData(0f, false)]
+    [InlineData(0.018f, false)]   // the root's ordinary overshoot after a stop
+    [InlineData(0.25f, false)]
+    [InlineData(0.26f, true)]
+    [InlineData(1.1f, true)]      // QA: a prediction correction after a hitch
+    [InlineData(float.NaN, true)]
+    public void APredictionCorrectionReleasesTheSettle(float offset, bool expected) =>
+        Assert.Equal(expected, FootPinRules.CorrectionReleases(offset));
+
+    [Theory]
     [InlineData(0.03f, false)]
     [InlineData(0.04f, false)]
     [InlineData(0.041f, true)]

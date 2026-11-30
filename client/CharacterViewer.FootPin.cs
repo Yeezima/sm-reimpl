@@ -216,6 +216,8 @@ public partial class CharacterViewer
 
     /// <summary>An end residual (between a landed boot and the pose's own ankle) up to this is dropped at once (m); a larger one is nudged over <see cref="FootPinRules.StopNudgeSeconds"/>.</summary>
     public const float StopResidualDrop = 0.002f;
+    /// <summary>The settle hands a boot to the pose at once only when it is within this of the pose's ankle (m; ours, QA fix): any larger hand-off is blended over <see cref="FootPinRules.StopNudgeSeconds"/>.</summary>
+    public const float StopHandOffDrop = 0.0003f;
     /// <summary>The settle ends at the latest this long after the body came to rest, beyond the stop blend (s; ours).</summary>
     public const float StopBackstopSeconds = 0.25f;
 
@@ -559,10 +561,10 @@ public partial class CharacterViewer
                 if (b.State is StopBoot.Held or StopBoot.Landed) { drawn = toSkeleton * b.HoldWorld; drawnRotation = skeletonRotationInverse * b.HoldRotWorld; }
                 else drawn = StopWanted(ref b, toSkeleton, skeletonRotationInverse, pose.Origin, pose.Basis.GetRotationQuaternion(), out drawnRotation);
                 float residual = drawn.DistanceTo(pose.Origin);
-                if (residual <= StopResidualDrop) { b.State = StopBoot.Off; continue; }
-                // A residual (or a boot the backstop finds still under way): a no-lift nudge from where it is drawn onto the pose.
-                _stopResidMax = MathF.Max(_stopResidMax, residual);
-                StopResiduals++; StopResidualMax = MathF.Max(StopResidualMax, residual);
+                // QA fix (fourth rulings, the settle-end pop): only a residual under StopHandOffDrop is dropped at once; anything larger is blended onto the pose over StopNudgeSeconds
+                // (a 2 to 4 mm hand-off moved the boot in one frame). Residuals over StopResidualDrop are still counted as residuals (gate T4).
+                if (residual <= StopHandOffDrop) { b.State = StopBoot.Off; continue; }
+                if (residual > StopResidualDrop) { _stopResidMax = MathF.Max(_stopResidMax, residual); StopResiduals++; StopResidualMax = MathF.Max(StopResidualMax, residual); }
                 b.HoldWorld = g * drawn; b.HoldRotWorld = gRot * drawnRotation;
                 b.State = StopBoot.Nudge; b.ToPose = true; b.Lift = 0f; b.U = 0f; b.Start = _settleClock; b.Plan = FootPinRules.StopNudgeSeconds; b.Land = _settleClock + b.Plan;
             }

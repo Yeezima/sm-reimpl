@@ -58,6 +58,24 @@ def last_move(rows, lo, hi, key):
         if dist(H(rows[i], key), H(rows[i - 1], key)) > MOVE: last = i
     return last
 
+SPEED = 0.12      # new counting basis (fourth rulings): a move is boot speed over this (m/s, 2 mm per 16.7 ms frame); frames over 2x the run's mean are skipped
+REACH_T10 = 0.60  # T10: no ankle farther than this from the root (horizontally) after the release (m)
+RESID_T10 = 20.0  # T10: no end residual over this (cm) outside the reach-clamp nudge
+
+def frame_ok(rows, i, mean_dt):
+    dt = fnum(rows[i], 't') - fnum(rows[i - 1], 't')
+    return 0 < dt <= 2 * mean_dt, dt
+
+def moved_new(rows, i, key, mean_dt):
+    ok, dt = frame_ok(rows, i, mean_dt)
+    return ok and dist(H(rows[i], key), H(rows[i - 1], key)) / dt > SPEED
+
+def last_move_new(rows, lo, hi, key, mean_dt):
+    last = None
+    for i in range(lo + 1, hi + 1):
+        if moved_new(rows, i, key, mean_dt): last = i
+    return last
+
 def flips(stances):
     """A stance key that changes and changes back within 3 frames."""
     n = 0
@@ -74,6 +92,11 @@ def analyse(path, relaxed_blend, baseline=None):
     rows = load(path)
     inputs = load_inputs(path + '.input.csv')
     has_new = 'stop_mode' in (rows[0] if rows else {})
+    # A trace of the old settle (--old-transitions / --old-stop-settle) has the new columns but never a stop settle: count its settles from the old column (T6 printed 0 on old traces).
+    new_settle = has_new and any(r['stop_mode'] == '1' for r in rows)
+    dts = [fnum(rows[i], 't') - fnum(rows[i - 1], 't') for i in range(1, len(rows))]
+    dts = [d for d in dts if 0 < d < 1]
+    mean_dt = sum(dts) / len(dts) if dts else FRAME
     legs = legs_of(rows)
     stops = []
     t6 = 0
@@ -111,6 +134,21 @@ def analyse(path, relaxed_blend, baseline=None):
             for s in 'lr':
                 if dist(H(rows[i], s + 'a'), H(rows[i - 1], s + 'a')) > MOVE or toe_up(rows[i], s) > LIFT_T2: t2_bad += 1
         t2_ok = t2_bad == 0
+        # The same on the new basis (speed per frame, long frames skipped).
+        lmn = [last_move_new(rows, rel_i, end, s + 'a', mean_dt) for s in 'lr']
+        lmn = [x for x in lmn if x is not None]
+        feet_last_n = max(lmn) if lmn else rel_i
+        t1n = fnum(rows[feet_last_n], 't') - t_rest
+        t1n_ok = t1n <= blend + BUDGET + FRAME
+        peln = last_move_new(rows, rest, end, 'pel', mean_dt); handn = last_move_new(rows, rest, end, 'hand', mean_dt)
+        bodyn = max(x for x in (peln, handn, rest) if x is not None)
+        t2n_bad = 0
+        for i in range(bodyn + 1, end + 1):
+            for s2 in 'lr':
+                if moved_new(rows, i, s2 + 'a', mean_dt) or toe_up(rows[i], s2) > LIFT_T2: t2n_bad += 1
+        t2n_ok = t2n_bad == 0
+        # T10: no ankle farther than 0.60 m from the root once the body is at rest (the run's own stride at the release reaches 60 to 75 cm in the old build too).
+        far = max(max(math.hypot(fnum(rows[i], s2 + 'a_x') - fnum(rows[i], 'root_x'), fnum(rows[i], s2 + 'a_z') - fnum(rows[i], 'root_z')) for s2 in 'lr') for i in range(rest, end + 1))
         # T3: the planted slide before the pin (or the step), and after the landing.
         slide = {}; after = {}; held = {}; creep_frame = {}; creep_lift = {}
         for s in 'lr':
@@ -183,7 +221,24 @@ def analyse(path, relaxed_blend, baseline=None):
                 steps.append((s, travel, fnum(rows[e[1]], 't') - fnum(rows[e[0] - 1], 't'), fnum(rows[e[0]], 't') - t_rest))
         root_off = math.hypot(fnum(rows[end], 'root_x') - fnum(rows[end], 'pred_x'), fnum(rows[end], 'root_z') + fnum(rows[end], 'pred_y'))
         yaw = max(abs(fnum(rows[i], 'body_yaw') - fnum(rows[rel_i], 'body_yaw')) for i in span) * 180 / math.pi
+        # The idle's own stance reaches past 60 cm in some poses (heavy bolter and rifle aim: 65 to 74 cm in the old build), so T10 counts an ankle over 60 cm only when it is also more than
+        # 10 cm farther out than where the pose leaves it at the end of the stop (far_lit keeps the literal 60 cm reading for the report).
+        end_far = max(math.hypot(fnum(rows[end], s2 + 'a_x') - fnum(rows[end], 'root_x'), fnum(rows[end], s2 + 'a_z') - fnum(rows[end], 'root_z')) for s2 in 'lr')
+        far_lit = far > REACH_T10
+        t10_ok = not (far > REACH_T10 and far > end_far + 0.10) and not (has_new and resid > RESID_T10 and not reach > 0)
+        # Why a stop is over blend + 0.15 s on the new basis: drag (T10), reach-clamp nudge (a clamped held boot, a residual over 2 mm), hand-off pop (the last move is the pins' hand-off to the
+        # pose and under 5 mm), else other.
+        cause = ''
+        if not t1n_ok:
+            last_rows = rows[feet_last_n]
+            handoff = has_new and (last_rows['stop_mode'] != '1' or rows[feet_last_n - 1]['stop_mode'] != '1' or '4' in (last_rows['l_state'], last_rows['r_state']))
+            step = max(dist(H(rows[feet_last_n], s2 + 'a'), H(rows[feet_last_n - 1], s2 + 'a')) for s2 in 'lr')
+            if not t10_ok: cause = 'drag'
+            elif has_new and reach > 0 and resid > 0.2: cause = 'reach-clamp nudge'
+            elif handoff and step < 0.005: cause = 'hand-off pop'
+            else: cause = 'other'
         stops.append(dict(leg=n, mode=mode, dir=direction, first=first, blend=blend, rest_ms=(t_rest - t_rel) * 1000,
+                          t1n=t1n, t1n_ok=t1n_ok, t2n_bad=t2n_bad, t2n_ok=t2n_ok, far_cm=far * 100, far_lit=far_lit, t10_ok=t10_ok, cause=cause,
                           t1=t1, t1_ok=t1_ok, body_ms=(fnum(rows[body], 't') - t_rest) * 1000, feet_ms=(fnum(rows[feet_last], 't') - t_rest) * 1000,
                           feet_rel_ms=(fnum(rows[feet_last], 't') - t_rel) * 1000, t2_bad=t2_bad, t2_ok=t2_ok,
                           slide_l=slide['l'] * 100, slide_r=slide['r'] * 100, after_l=after['l'] * 100, after_r=after['r'] * 100, held_l=held['l'] * 100, held_r=held['r'] * 100, t3_ok=t3_ok,
@@ -196,7 +251,7 @@ def analyse(path, relaxed_blend, baseline=None):
         for i in idx[1:]:
             ph = seg(i)
             if ph not in ('seg0', 'seg1', 'seg2'): continue
-            if has_new:
+            if new_settle:
                 if rows[i]['stop_mode'] == '1' and rows[i - 1]['stop_mode'] != '1': t6 += 1
             else:
                 if rows[i]['settle'] == '1' and (rows[i - 1]['settle'] != '1' or fnum(rows[i], 'clock') < fnum(rows[i - 1], 'clock')):
@@ -271,7 +326,10 @@ def summary(stops, t6, t7, t8, has_new, gated):
         def cnt(k): return sum(1 for s in ss if not s[k])
         print(f"{mode:7s} n={len(ss)} blend {med([s['blend'] for s in ss]):.3f}: rest {med([s['rest_ms'] for s in ss]):.0f} ms after release; feet settled after rest median {med([s['feet_ms'] for s in ss]):.0f} max {max(s['feet_ms'] for s in ss):.0f} ms "
               f"(after release max {max(s['feet_rel_ms'] for s in ss):.0f}); body (pelvis/hand) median {med([s['body_ms'] for s in ss]):.0f} ms")
-        print(f"        T1 fail {cnt('t1_ok')}, T2 fail {cnt('t2_ok')} (frames {sum(s['t2_bad'] for s in ss)}), T3 fail {cnt('t3_ok')}, T4 fail {cnt('t4_ok')}, T5 fail {cnt('t5_ok')}")
+        print(f"        T1 fail {cnt('t1_ok')}, T2 fail {cnt('t2_ok')} (frames {sum(s['t2_bad'] for s in ss)}), T3 fail {cnt('t3_ok')}, T4 fail {cnt('t4_ok')}, T5 fail {cnt('t5_ok')}  [old basis: 2 mm a frame]")
+        causes = collections.Counter(s['cause'] for s in ss if s['cause'])
+        print(f"        new basis (speed > {SPEED} m/s, frames over 2x the mean skipped): T1 fail {cnt('t1n_ok')}, T2 fail {cnt('t2n_ok')} (frames {sum(s['t2n_bad'] for s in ss)}); feet settled after rest median {med([s['t1n'] * 1000 for s in ss]):.0f} ms; "
+              f"T10 fail {cnt('t10_ok')} (farthest ankle {max(s['far_cm'] for s in ss):.0f} cm; literal over 60 cm: {sum(1 for s in ss if s['far_lit'])}); over blend + 0.15 s by cause: " + (", ".join(f"{k} {v}" for k, v in sorted(causes.items())) or "none"))
         print(f"        planted slide before pin max {max(max(s['slide_l'], s['slide_r']) for s in ss):.1f} cm; after landing max {max(max(s['after_l'], s['after_r']) for s in ss):.2f} cm; held max {max(max(s['held_l'], s['held_r']) for s in ss):.2f} cm; "
               f"brake slide max {max(max(s['brake_l'], s['brake_r']) for s in ss):.1f} cm")
         print(f"        after-landing creep max {max(max(s['creep_l'], s['creep_r']) for s in ss):.2f} mm/frame; early landings {sum(1 for s in ss if s['early'] > 0)}, corrections {sum(1 for s in ss if s['correction_cm'] > 0)} "
@@ -280,7 +338,7 @@ def summary(stops, t6, t7, t8, has_new, gated):
               f"reach_early max {max(s['reach'] for s in ss)}, resid max {max(s['resid'] for s in ss)} cm, root offset at end max {max(s['root_cm'] for s in ss):.1f} cm, body yaw change max {max(s['yaw_deg'] for s in ss):.1f} deg")
         if gated:
             strict_t2 = mode != 'aim'
-            for k in ('t1_ok', 't3_ok', 't4_ok', 't5_ok') + (('t2_ok',) if strict_t2 else ()):
+            for k in ('t1_ok', 't3_ok', 't4_ok', 't5_ok', 't10_ok') + (('t2_ok',) if strict_t2 else ()):
                 if cnt(k): fails.append(f"{mode} {k[:2].upper()} {cnt(k)}")
     print(f"T6 stop settles begun with the stick held (segments 0-2): {t6}")
     print(f"T7 one-frame stance flips inside the legs: {t7}")
