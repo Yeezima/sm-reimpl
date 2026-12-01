@@ -127,9 +127,22 @@ public sealed record BlobRequest(uint Session, EmblemHash Hash, int Chunk) : Mes
 public sealed record BlobChunk(EmblemHash Hash, int Index, int Count, byte[] Data) : Message;
 /// <summary>
 /// Server → client: echo this cookie in the next Hello, and load <paramref name="Map"/> ("" for the flat placeholder ground).
-/// The server keeps no state until it comes back. Never larger than a Hello (map names are at most <see cref="Protocol.MaxMapName"/> bytes).
+/// The server keeps no state until it comes back. Never larger than a Hello (map names are at most <see cref="Protocol.MaxMapName"/> bytes, the rules blob at most
+/// <see cref="RuleSetCodec.MaxBytes"/>). Protocol 97 (host rules M1): <paramref name="Content"/>, the server's content profile (<see cref="ContentExtras"/>; the client
+/// names it in a refusal and, from M2, switches to it), and <paramref name="Rules"/>, the match's host rules (<see cref="RuleSetCodec"/>; null reads as
+/// <see cref="RuleSet.Default"/>): the client plays by <c>RuleSet.Apply(its config, rules)</c> and hashes that for its Hello.
 /// </summary>
-public sealed record Challenge(uint Nonce, ulong Cookie, uint EchoSentMs, string Map = "") : Message;
+public sealed record Challenge(uint Nonce, ulong Cookie, uint EchoSentMs, string Map = "", ContentExtras Content = ContentExtras.None, byte[]? Rules = null) : Message
+{
+    /// <summary>The rules blob as sent (a default set's 2 bytes when none was given).</summary>
+    public byte[] RulesBlob => Rules ?? DefaultRules;
+    static readonly byte[] DefaultRules = RuleSetCodec.Encode(RuleSet.Default);
+
+    /// <summary>Equal by value, the rules blob by its bytes (null and the default set's 2 bytes are the same Challenge).</summary>
+    public bool Equals(Challenge? other) => other is not null && Nonce == other.Nonce && Cookie == other.Cookie && EchoSentMs == other.EchoSentMs && Map == other.Map
+        && Content == other.Content && RulesBlob.AsSpan().SequenceEqual(other.RulesBlob);
+    public override int GetHashCode() => HashCode.Combine(Nonce, Cookie, EchoSentMs, Map, Content, RulesBlob.Length);
+}
 /// <summary>
 /// The map a server runs: its name (sent to clients), collision, spawn points, and <paramref name="Hash"/>, which identifies
 /// the map's source data (both sides must agree; see <see cref="LoadedMap"/>).
@@ -575,6 +588,9 @@ public static partial class Protocol
     // 96 (devtools-mode-pick; the owner 2026-12-01): developer tools only. DevCommandKind.PickMode (18: argument the GameMode, 0 Annihilation, 1 Seize Ground): the match ends and the supervisor starts the
     //     current map (or the mode's first pickable map) in that mode, which stays the server's mode. No new DevNote and no DevState change (the answer's words ride DevState.Text).
     //     No sim change; the config hash is unchanged.
+    //   Host rules M1 rides the same number (decision 2026-12-01-host-rules-match-chooser; lead 43: nothing ships on 96 before host rules merges): the Challenge gains the server's content profile
+    //     (u32 ContentExtras) and the match's host rules (u8 length + RuleSetCodec blob, 2 bytes for the original rules, at most 96). The client applies them (RuleSet.Apply) before it hashes its config
+    //     for the Hello; a non-default set is in the config hash ("rules"), so a client that ignores it is refused. Rapid Deployment keeps its rule: min(base respawn, 3 s).
     public const ushort Version = 96;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
@@ -785,7 +801,10 @@ public static partial class Protocol
             {
                 if (!IsMapName(c.Map, allowEmpty: true)) throw new ArgumentException($"'{c.Map}' is not a map name (letters, digits, '_'; at most {MaxMapName}).");
                 var map = Encoding.ASCII.GetBytes(c.Map);
-                w.U8((byte)Kind.Challenge); w.U32(c.Nonce); w.U64(c.Cookie); w.U32(c.EchoSentMs); w.U8((byte)map.Length); w.Bytes(map); break;
+                var rules = c.RulesBlob;
+                if (rules.Length is < 1 or > RuleSetCodec.MaxBytes) throw new ArgumentException($"A Challenge's rules blob is 1..{RuleSetCodec.MaxBytes} bytes.");
+                w.U8((byte)Kind.Challenge); w.U32(c.Nonce); w.U64(c.Cookie); w.U32(c.EchoSentMs); w.U8((byte)map.Length); w.Bytes(map);
+                w.U32((uint)c.Content); w.U8((byte)rules.Length); w.Bytes(rules); break;   // protocol 97: the content profile and the host rules
             }
             case Welcome x: w.U8((byte)Kind.Welcome); w.I32(x.PlayerId); w.U32(x.ServerTick); w.I32(x.TickRate); w.U32(x.Nonce); w.U32(x.EchoSentMs); w.U32(x.Session); break;
             case Reject r:
@@ -1083,7 +1102,11 @@ public static partial class Protocol
         int length = r.U8();
         if (length > MaxMapName) return null;
         var name = Encoding.ASCII.GetString(r.Bytes(length));
-        return IsMapName(name, allowEmpty: true) ? new Challenge(nonce, cookie, echo, name) : null;
+        if (!IsMapName(name, allowEmpty: true)) return null;
+        var content = (ContentExtras)r.U32();   // protocol 97: the server's content profile (unknown bits kept: the client only compares and names it)
+        int rulesLength = r.U8();
+        if (rulesLength is < 1 or > RuleSetCodec.MaxBytes) return null;
+        return new Challenge(nonce, cookie, echo, name, content, r.Bytes(rulesLength).ToArray());   // the blob is decoded by the client (an unreadable one is a refusal there, not a dropped packet)
     }
 
     /// <summary>Map names travel in Challenges and become file names on the client: ASCII letters, digits and '_' only.</summary>

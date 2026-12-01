@@ -740,8 +740,13 @@ public static partial class Loadouts
     public const string TacticalReadoutPerk = "mp_perk_enemy_info";
     /// <summary>The perk file of Signum Link (the same as Tactical Readout for now).</summary>
     public const string SignumLinkPerk = "mp_perk_snap_to_increase";
-    /// <summary>Respawn time of a player with Rapid Deployment (owner's recollection, 2026-10-30).</summary>
+    /// <summary>Respawn time of a player with Rapid Deployment at the default respawn time (owner's recollection, 2026-10-30): <see cref="RapidDeploymentHomeScale"/> × 5 s.</summary>
     public const float RapidDeploymentSeconds = 3f;
+    /// <summary>
+    /// Host rules (owner 2026-12-01, superseding "subtracts the same seconds"): Rapid Deployment scales with the configured timers: the home (and Teleport Homer) respawn
+    /// × 0.6 (5 s → 3 s, 10 s → 6 s). The point timer's × 0.7 lives with the death screen's spawn times (claude/death-screen-1201-m3b).
+    /// </summary>
+    public const float RapidDeploymentHomeScale = 0.6f;
 
     /// <summary>Whether the class may carry the second primary: a Tactical (the data's role; owner's decision 2026-10-30).</summary>
     public static bool CanCarrySecond(SimConfig c, int playerClass) => ClassOf(c, playerClass) is { Role: "tactical" };
@@ -756,9 +761,12 @@ public static partial class Loadouts
     /// <summary>Whether the player's perks show enemies' health and armour bars: Tactical Readout, or Signum Link (the same for now; owner's decision 2026-10-30).</summary>
     public static bool ShowsEnemyBars(SimConfig c, PlayerState s) => HasPerk(c, s, TacticalReadoutPerk) || HasPerk(c, s, SignumLinkPerk);
 
-    /// <summary>The respawn wait of a player dying with its perks: <see cref="SimConfig.RespawnTime"/>, or <see cref="RapidDeploymentSeconds"/> with Rapid Deployment (never longer than the base).</summary>
+    /// <summary>
+    /// The respawn wait of a player dying with its perks: <see cref="SimConfig.RespawnTime"/>, × <see cref="RapidDeploymentHomeScale"/> with Rapid Deployment (host rules, owner
+    /// 2026-12-01; was min(base, 3 s)). Computed as base × 3 / 5 so the default 5 s gives exactly <see cref="RapidDeploymentSeconds"/> (no float rounding into another tick).
+    /// </summary>
     public static float RespawnTime(SimConfig c, PlayerState s) =>
-        HasPerk(c, s, RapidDeploymentPerk) ? MathF.Min(c.RespawnTime, RapidDeploymentSeconds) : c.RespawnTime;
+        HasPerk(c, s, RapidDeploymentPerk) ? c.RespawnTime * 3f / 5f : c.RespawnTime;
 
     /// <summary>The class's default melee combo (empty without a class or melee weapon).</summary>
     public static IReadOnlyList<MeleeStep> Melee(SimConfig c, int playerClass) => ClassOf(c, playerClass)?.Melee ?? [];
@@ -903,6 +911,7 @@ public static partial class Loadouts
     /// </summary>
     public static int PerkIndex(SimConfig c, PlayerState s, int slot)
     {
+        if (!c.Rules.Perks) return -1;   // host rules M1: perks off, nobody has one (the class default perk included)
         int first = ValidPerk(c, s.Class, s.Perk1) ? s.Perk1 : DefaultPerk(c, s.Class);
         if (slot == 1) return first;
         return slot == 2 && ValidPerk(c, s.Class, s.Perk2) && s.Perk2 != first ? s.Perk2 : -1;
@@ -946,6 +955,13 @@ public static partial class Loadouts
     /// not below 0) and multipliers.
     /// </summary>
     public static BodyStats Body(SimConfig c, PlayerState s)
+    {
+        var body = PerkBody(c, s);
+        return c.Rules.TouchesBody ? c.Rules.ApplyBody(body) : body;   // host rules M1: max armour, armour regeneration
+    }
+
+    /// <summary>The body as the class and its perks leave it, before the host rules (<see cref="Body"/>).</summary>
+    static BodyStats PerkBody(SimConfig c, PlayerState s)
     {
         c = c.For(s.Class);   // Ork O4: the class's own body
         var body = new BodyStats(c.HealthMax, c.HealthRegenDelay, c.HealthRegenRate, c.ShieldMax, c.ShieldRegenDelay, c.ShieldRegenRate, 1f, 1f, 1f);

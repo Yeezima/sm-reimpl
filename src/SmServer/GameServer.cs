@@ -368,7 +368,7 @@ public sealed partial class GameServer
         {
             // First contact (or a stale cookie): no state, and nothing larger than the request goes back to an address
             // that has not proven it receives (not even a refusal).
-            _transport.Send(connection, Protocol.Write(new Challenge(h.Nonce, Cookie(connection, h.Nonce), h.SentMs, Map?.Name ?? "")));
+            _transport.Send(connection, Protocol.Write(new Challenge(h.Nonce, Cookie(connection, h.Nonce), h.SentMs, Map?.Name ?? "", World.Config.Extras, ChallengeRules())));
             return;
         }
         RejectReason? reason =
@@ -427,6 +427,16 @@ public sealed partial class GameServer
         NoteJoin(connection, peer.PlayerId);
         PlayerJoined?.Invoke(spawned);
     }
+
+    /// <summary>Host rules M1 (protocol 97): the match's rules as the Challenge carries them (<see cref="RuleSetCodec"/>), encoded once per rule set.</summary>
+    byte[] ChallengeRules()
+    {
+        var rules = World.Config.Rules;
+        if (!ReferenceEquals(rules, _challengeRulesOf)) { _challengeRules = RuleSetCodec.Encode(rules); _challengeRulesOf = rules; }
+        return _challengeRules!;
+    }
+    byte[]? _challengeRules;
+    RuleSet? _challengeRulesOf;
 
     /// <summary>A spectator's claimed camera kept inside the map's bounds (plus a margin to fly past the walls); a non-finite one reads as the map's middle (the origin without a map).</summary>
     internal Vector3 ClampCamera(Vector3 at)
@@ -882,6 +892,7 @@ public sealed partial class GameServer
         get
         {
             int cap = _options.MaxPlayers;
+            if (World.Rules is { MaxPerSide: < 8 } rules) cap = Math.Min(cap, 2 * rules.MaxPerSide);   // host rules M1: players per side (8v8 leaves the cap as it was)
             if (World.Config.Extras != ContentExtras.None) ExtrasPlayerCap(ref cap);   // EXTRAS-HOOK: added content's player cap (Musou Mode: 4)
             return cap;
         }
