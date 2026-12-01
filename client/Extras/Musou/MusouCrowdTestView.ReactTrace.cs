@@ -131,9 +131,7 @@ public partial class MusouCrowdTestView
         {
             if (_rtLabel is null) { var layer = new CanvasLayer(); AddChild(layer); _rtLabel = new Label { Position = new Vector2(16, 12) }; _rtLabel.AddThemeFontSizeOverride("font_size", 26); _rtLabel.AddThemeColorOverride("font_outline_color", Colors.Black); _rtLabel.AddThemeConstantOverride("outline_size", 6); layer.AddChild(_rtLabel); }
             string who = _args.GetValueOrDefault("rt-label") ?? "";
-            _rtLabel.Text = $"{who}  {kind} {mode} {(_far ? "far 40 m" : "near 7 m")}  t {t:F2} s  f {_rtFrame}  {state}
-left: hit Ork   right: control" + (_rtHitFrames > 0 ? $"
-{_rtHitText}" : "");
+            _rtLabel.Text = $"{who}  {kind} {mode} {(_far ? "far 40 m" : "near 7 m")}  t {t:F2} s  f {_rtFrame}  {state}\nleft: hit Ork   right: control" + (_rtHitFrames > 0 ? $"\n{_rtHitText}" : "");
             _rtLabel.AddThemeColorOverride("font_color", _rtHitFrames > 0 ? Colors.Yellow : Colors.White);
             if (_rtHitFrames > 0) _rtHitFrames--;
             System.IO.Directory.CreateDirectory(_outDir);
