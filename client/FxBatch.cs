@@ -473,9 +473,9 @@ void fragment() {
     /// </summary>
     public static bool OldBuffer { get; } = Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--old-fx-buffer");
     /// <summary>The instance counts a sprite multimesh is sized to (the last is <see cref="Capacity"/>).</summary>
-    internal static readonly int[] Tiers = [256, 512, 1024, 2048, Capacity];
+    internal static readonly int[] Tiers = SmContent.FxBufferTiers.Sizes;   // Fable review M3: the decision is engine-free and tested (src/SmContent/PerfRules.cs)
     /// <summary>Seconds a multimesh must stay under half its tier before it shrinks (ours; only the upload size depends on it).</summary>
-    public const double ShrinkSeconds = 3.0;
+    public const double ShrinkSeconds = SmContent.FxBufferTiers.ShrinkSeconds;
 
     /// <summary><c>--fx-verify N</c> (test aid): every N-th frame the engine's buffer is read back and its visible floats compared bit for bit with the old full upload (and <see cref="FxPlayer"/>'s two evaluation paths compared); 0: off.</summary>
     public static int VerifyEvery { get; } = VerifyArg();
@@ -486,14 +486,11 @@ void fragment() {
         return k >= 0 && k + 1 < a.Length && int.TryParse(a[k + 1], out int n) ? Math.Max(1, n) : 0;
     }
 
-    sealed class Upload
+    /// <summary>A multimesh's size state (<see cref="SmContent.FxBufferTierState"/>: the instance count it has now, the low period in Stopwatch ticks) and its tier arrays (index into
+    /// <see cref="Tiers"/>; the last is the batch's full buffer).</summary>
+    sealed class Upload() : SmContent.FxBufferTierState(Capacity)
     {
-        /// <summary>The instance count the multimesh has now, and the tier arrays (index into <see cref="Tiers"/>; the last is the batch's full buffer).</summary>
-        public int Applied = Capacity;
         public readonly float[][] Arrays = new float[Tiers.Length][];
-        /// <summary>When the quads first fell under half the tier (Stopwatch ticks; 0: not under), and the most quads since.</summary>
-        public long LowSince;
-        public int LowMax;
     }
     readonly Upload _upAdd = new(), _upAlpha = new();
     int _verifyFrame;
@@ -502,31 +499,20 @@ void fragment() {
     /// <summary>perf-fx-sound E2 verify: multimesh writes checked and those whose visible floats, instance count or visible count differed from the old upload.</summary>
     public long VerifyBufferChecks { get; private set; }
     public long VerifyBufferMismatches { get; private set; }
-    public string VerifyBufferLine() => $"FX-VERIFY buffer: checks {VerifyBufferChecks} mismatches {VerifyBufferMismatches}{(OldBuffer ? " (--old-fx-buffer)" : "")}; tiers additive {_upAdd.Applied} alpha {_upAlpha.Applied}";
+    /// <summary>Fable review M2: verify frames whose multimesh had no quads (nothing uploaded, so nothing compared; not counted as checks).</summary>
+    public long VerifyBufferEmpty { get; private set; }
+    public string VerifyBufferLine() => $"FX-VERIFY buffer: checks {VerifyBufferChecks} mismatches {VerifyBufferMismatches}{(OldBuffer ? " (--old-fx-buffer)" : "")}; tiers additive {_upAdd.Applied} alpha {_upAlpha.Applied}; empty writes not counted {VerifyBufferEmpty}";
 
     /// <summary>The tier the multimesh should have for <paramref name="n"/> quads (grow at once; shrink to what the low period needed after <see cref="ShrinkSeconds"/> under half).</summary>
-    static int TierFor(Upload u, int n)
-    {
-        int need = Tiers[^1];
-        foreach (int t in Tiers) if (t >= n) { need = t; break; }
-        if (need > u.Applied) { u.LowSince = 0; return need; }
-        if (n * 2 >= u.Applied) { u.LowSince = 0; return u.Applied; }
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (u.LowSince == 0) { u.LowSince = now; u.LowMax = n; return u.Applied; }
-        u.LowMax = Math.Max(u.LowMax, n);
-        if (now - u.LowSince < ShrinkSeconds * System.Diagnostics.Stopwatch.Frequency) return u.Applied;
-        u.LowSince = 0;
-        foreach (int t in Tiers) if (t >= u.LowMax) return Math.Min(t, u.Applied);
-        return u.Applied;
-    }
+    static int TierFor(Upload u, int n) => SmContent.FxBufferTiers.TierFor(u, n, System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency);
 
     void Fill(MultiMesh mm, float[] full, Quad[] quads, int n, bool sort, Upload u, bool verify)
     {
         if (n == 0)
         {
             mm.VisibleInstanceCount = 0;
-            if (!OldBuffer && u.LowSince == 0) { u.LowSince = System.Diagnostics.Stopwatch.GetTimestamp(); u.LowMax = 0; }   // an empty frame counts as under half; a shrink already due waits for the next frame with quads (nothing is uploaded now)
-            if (verify) { VerifyBufferChecks++; if (mm.VisibleInstanceCount != 0) VerifyBufferMismatches++; }
+            if (!OldBuffer) SmContent.FxBufferTiers.NoteEmpty(u, System.Diagnostics.Stopwatch.GetTimestamp());   // an empty frame counts as under half; a shrink already due waits for the next frame with quads (nothing is uploaded now)
+            if (verify) VerifyBufferEmpty++;   // Fable review M2: nothing was uploaded or compared, so not a check
             return;
         }
         if (sort)
