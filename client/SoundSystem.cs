@@ -897,6 +897,8 @@ public partial class SoundSystem : Node
                 if (stream is not null) StreamsLoaded++;
                 else _catalog.Discard(d.Wem);   // a bad cached file is decoded again next session
             }
+            // Fable review M4: a stream decoded again replaces the old one; its shared looping copy goes with it (the voices playing it keep their own reference).
+            if (_streams.TryGetValue(d.Wem, out var replaced) && replaced is not null && !ReferenceEquals(replaced, stream)) _loopStreams.Remove(replaced);
             _streams[d.Wem] = stream;
             DecodesDone++;
             DecodeMsTotal += d.Ms;
@@ -1029,9 +1031,8 @@ public partial class SoundSystem : Node
         for (int i = 0; i < _deferred.Count; i++)
         {
             var (a, player) = _deferred[i];
-            bool last = a.Player == player;
-            for (int j = i + 1; last && j < _deferred.Count; j++) if (_deferred[j].Player == player) last = false;
-            if (!last) { stolen++; continue; }
+            // Fable review M3: the last-holder rule is engine-free and tested (src/SmContent/PerfRules.cs).
+            if (!SoundStartRules.PlaysNow(_deferred, i, ReferenceEquals(a.Player, player), static d => d.Player)) { stolen++; continue; }
             if (!OldSoundStart) player.Play(0f);
         }
         if (StealCount) { SameFrameSteals += stolen; StartsCounted += _deferred.Count; StartFrames++; }
@@ -1065,14 +1066,11 @@ public partial class SoundSystem : Node
     Active? StealVictim(Active a, bool positioned, int heldNow)
     {
         Active? best = null;
+        var pick = new SoundStealPick();   // Fable review M3: the comparison is engine-free and tested against the query (src/SmContent/PerfRules.cs)
         foreach (var x in _active)
         {
             if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
-            if (best is null) { best = x; continue; }
-            int c = x.Voice.Priority.CompareTo(best.Voice.Priority);
-            if (c == 0) c = x.Effective.CompareTo(best.Effective);
-            if (c == 0) c = x.Started.CompareTo(best.Started);
-            if (c < 0) best = x;
+            if (pick.Offer(x.Voice.Priority, x.Effective, x.Started)) best = x;
         }
         return best;
     }
