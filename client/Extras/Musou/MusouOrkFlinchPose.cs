@@ -67,6 +67,26 @@ public static class MusouOrkFlinchPose
         WorstFootDrift = MathF.Max(WorstFootDrift, LastFootDrift);
     }
 
+    /// <summary>
+    /// Item 7, P2: the pulse of a hit inside the clip's re-trigger window: only the spine, neck and head tip away from the hit (the shares of <see cref="Apply"/>'s torso recoil), no pelvis shift and
+    /// so no leg solve; the root, pelvis and legs are untouched, the feet stay where the clip put them by construction, and it costs a few bone writes instead of two IK solves.
+    /// </summary>
+    public static void ApplySpine(Skeleton3D sk, Bones b, Vector3 kick)
+    {
+        float size = kick.Length();
+        if (size < 1e-4f) return;
+        var away = kick / size;
+        size *= MusouOrkFlinchRules.TestScale;
+        var axis = new Vector3(0f, 0f, 1f).Cross(away).Normalized();
+        float d = Mathf.DegToRad(1f) * size;
+        Tip(sk, b.Spine1, axis, MusouOrkFlinchRules.Spine1 * d);
+        Tip(sk, b.Spine2, axis, MusouOrkFlinchRules.Spine2 * d);
+        Tip(sk, b.Spine3, axis, MusouOrkFlinchRules.Spine3 * d);
+        float dHead = Mathf.DegToRad(1f) * MathF.Min(size, MusouOrkFlinchRules.HeadMaxSize);
+        Tip(sk, b.Neck, axis, MusouOrkFlinchRules.Neck * dHead);
+        Tip(sk, b.Head, axis, MusouOrkFlinchRules.Head * dHead);
+    }
+
     /// <summary>Test aid: how far (m, world) the worse ankle ended from where the clip put it on the last pose, and the worst so far (the feet-planted check).</summary>
     public static float LastFootDrift, WorstFootDrift;
     public static bool DebugPlant;

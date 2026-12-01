@@ -110,7 +110,7 @@ public partial class MusouCrowd
         if (r.Pulse.Value.LengthSquared() > 1e-6f)
         {
             var p = new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * new Vector3(r.Pulse.Value.X, r.Pulse.Value.Y, 0f);
-            MusouOrkFlinchPose.Apply(s.Skeleton, s.FlinchBones!, p, s.Look.Scale);
+            MusouOrkFlinchPose.ApplySpine(s.Skeleton, s.FlinchBones!, p);   // spine only: no pelvis shift, no leg solve
         }
     }
 
