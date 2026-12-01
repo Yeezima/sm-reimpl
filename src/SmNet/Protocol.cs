@@ -572,8 +572,9 @@ public static partial class Protocol
     //     into the panel's file list, extra a 16-bit check of the file name); DevNote.MapLoading, MapRefused and MapModeFallback (16 to 18); DevState gains a per-recipient self byte (bit 0 god mode,
     //     bit 1 map-file picks taken) and two u8-length UTF-8 texts (the answer in words, the picked map file's name while the pick is on its way): 18 bytes with both empty, was 15.
     //     No sim change; the config hash is unchanged.
-    // 96 (death screen redesign M4; the owner 2026-12-01, round 4 "Use your picks"): a new server-to-client message KillInfo (24, Protocol.KillInfo.cs, 28 bytes with the kind byte), sent only to a
-    //     death's victim when another player killed: the killer's health and armour points and their maxima at the end of the kill tick, perk 1 and perk 2 (255 none), the exact distance (m) and
+    // 96 (death screen redesign M4; the owner 2026-12-01, round 4 "Use your picks"): a new server-to-client message KillInfo (24, Protocol.KillInfo.cs, 29 bytes with the kind byte), sent only to a
+    //     death's victim when another player killed: the killer's health and armour points and their maxima at the end of the kill tick, perk 1, perk 2 and his equipment slot (255 none; the
+    //     original card's three items; no level), the exact distance (m) and
     //     whether the killer still lived. Repeated with every snapshot that still carries the kill entry for the victim (until acknowledged); no new acknowledgement. A narrow exception to
     //     "clients never learn other players' health" (docs/changes-from-original.md, Networking). Snapshots, kill entries and every other layout unchanged; no sim change; the config hash is unchanged.
     public const ushort Version = 96;

@@ -23,12 +23,13 @@ public class KillInfoTests
     { Delivery = DeliveryKind.Projectile, Projectile = new ProjectileSpec("ebps\\test\\dart", 30f, 0f, "raycast", 0f, [new(0f, 0f)], true, true, false, 0, 0f, 0f, 0, null, Blast) };
 
     static ClassLoadout Tac(string name, Team side) => new(name, 0, 2, SimConfig.PlaceholderMeleeSteps)
-    { PrimaryChoices = [0, 1], PistolChoices = [2], Side = side, Role = "tactical", DefaultPerk = 0, PerkChoices = [0, 1, 2] };
+    { PrimaryChoices = [0, 1], PistolChoices = [2], EquipmentChoices = [0], Side = side, Role = "tactical", DefaultPerk = 0, PerkChoices = [0, 1, 2] };
 
     /// <summary>Two rifle hits kill (40 health, 30 armour that the first hit takes first is left out: no shield); a long respawn so a dead killer stays dead.</summary>
     static readonly SimConfig Config = new()
     {
         Weapons = [Rifle, DartGun, Sidearm],
+        Thrown = [GrenadeTests.Frag],
         Classes = [Tac("sm - tactical", Team.SpaceMarines), Tac("csm - tactical", Team.Chaos)],
         Perks = [new PerkSpec("test_perk_a", null, PerkKind.Class, 1), new PerkSpec("test_perk_b", null, PerkKind.Class, 1), new PerkSpec("test_perk_c", null, PerkKind.Class, 1)],
         HealthMax = 40f, ShieldMax = 0f, HealthRegenDelay = 1e6f, RespawnTime = 60f, MaxRewindTicks = 40,
@@ -49,28 +50,30 @@ public class KillInfoTests
     // ---------------------------------------------------------------- wire
 
     [Fact]
-    public void KillInfo_is_28_bytes_with_its_kind_and_round_trips()
+    public void KillInfo_is_29_bytes_with_its_kind_and_round_trips()
     {
         Assert.Equal(96, Protocol.Version);
-        var info = new KillInfo(70001, 5, 62.4f, 0f, 100f, 50f, 3, -1, 23.4f, true);
+        var info = new KillInfo(70001, 5, 62.4f, 0f, 100f, 50f, 3, -1, 23.4f, true, Equipment: 2);
         var bytes = Protocol.Write(info);
         Assert.Equal(Protocol.KillInfoBytes, bytes.Length);
-        Assert.Equal(28, bytes.Length);
+        Assert.Equal(29, bytes.Length);
         Assert.Equal(24, bytes[0]);   // message kind 24
         var back = Assert.IsType<KillInfo>(Protocol.Read(bytes));
         Assert.Equal(Protocol.Quantize(info), back);
         Assert.Equal(70001 & 0xFFFF, back.Sequence);
+        Assert.Equal(2, back.Equipment);
+        Assert.Equal(-1, Assert.IsType<KillInfo>(Protocol.Read(Protocol.Write(info with { Equipment = -1 }))).Equipment);   // none travels as 255
         var slain = Assert.IsType<KillInfo>(Protocol.Read(Protocol.Write(info with { Perk1 = -1, KillerAlive = false })));
         Assert.Equal((-1, false), (slain.Perk1, slain.KillerAlive));
-        // Out-of-range perks travel as none; negative or non-finite points as 0.
-        var odd = Assert.IsType<KillInfo>(Protocol.Read(Protocol.Write(info with { Perk1 = 300, Perk2 = 255, Health = float.NaN, Distance = -2f })));
-        Assert.Equal((-1, -1, 0f, 0f), (odd.Perk1, odd.Perk2, odd.Health, odd.Distance));
+        // Out-of-range perks and equipment travel as none; negative or non-finite points as 0.
+        var odd = Assert.IsType<KillInfo>(Protocol.Read(Protocol.Write(info with { Perk1 = 300, Perk2 = 255, Equipment = 999, Health = float.NaN, Distance = -2f })));
+        Assert.Equal((-1, -1, -1, 0f, 0f), (odd.Perk1, odd.Perk2, odd.Equipment, odd.Health, odd.Distance));
     }
 
     [Fact]
     public void A_malformed_KillInfo_is_refused_and_an_unknown_kind_is_ignored()
     {
-        var bytes = Protocol.Write(new KillInfo(9, 5, 10f, 5f, 40f, 30f, 0, 1, 7f, true));
+        var bytes = Protocol.Write(new KillInfo(9, 5, 10f, 5f, 40f, 30f, 0, 1, 7f, true, 0));
         Assert.Null(Protocol.Read(bytes[..^1]));                                    // truncated
         Assert.Null(Protocol.Read([.. bytes, 0]));                                  // trailing byte
         var flags = (byte[])bytes.Clone(); flags[^1] = 2;                           // an unknown flag
@@ -79,12 +82,42 @@ public class KillInfoTests
         Assert.Null(Protocol.Read(noKiller));
         var nan = (byte[])bytes.Clone(); BitConverter.GetBytes(float.NaN).CopyTo(nan, 5);   // health not finite
         Assert.Null(Protocol.Read(nan));
-        var negative = (byte[])bytes.Clone(); BitConverter.GetBytes(-1f).CopyTo(negative, 23);   // distance below 0
+        var negative = (byte[])bytes.Clone(); BitConverter.GetBytes(-1f).CopyTo(negative, 24);   // distance below 0 (after perk 1, perk 2 and the equipment byte)
         Assert.Null(Protocol.Read(negative));
         Assert.Throws<ArgumentException>(() => Protocol.Write(new KillInfo(9, 0, 1f, 1f, 1f, 1f, -1, -1, 1f, true)));
         // A kind this protocol does not know (as a protocol-95 client sees kind 24) reads as nothing, and the client carries on.
         var unknown = (byte[])bytes.Clone(); unknown[0] = 99;
         Assert.Null(Protocol.Read(unknown));
+    }
+
+    [Fact]
+    public void Fuzzed_KillInfo_packets_never_throw_and_read_as_nothing_or_a_valid_message()
+    {
+        var good = Protocol.Write(new KillInfo(300, 7, 55.5f, 12f, 100f, 50f, 4, 9, 41.2f, true, 1));
+        static void Valid(Message? m)
+        {
+            if (m is not KillInfo k) return;
+            Assert.InRange(k.Killer, 1, ushort.MaxValue);
+            Assert.InRange(k.Sequence, 0, ushort.MaxValue);
+            foreach (float v in new[] { k.Health, k.Shield, k.HealthMax, k.ShieldMax, k.Distance }) Assert.True(float.IsFinite(v) && v >= 0f);
+            foreach (int i in new[] { k.Perk1, k.Perk2, k.Equipment }) Assert.InRange(i, -1, 254);
+            Assert.Equal(k, Protocol.Quantize(k));                                 // a message read back is its own quantized form
+        }
+        for (int n = 0; n <= good.Length; n++) Valid(Protocol.Read(good[..n]));   // every truncation
+        for (int i = 0; i < good.Length; i++)
+            foreach (byte v in new byte[] { 0, 1, 127, 128, 254, 255 })
+            {
+                var b = (byte[])good.Clone(); b[i] = v;
+                Valid(Protocol.Read(b));                                           // every byte at every edge value
+            }
+        var rng = new Random(9601);
+        for (int k = 0; k < 20000; k++)
+        {
+            var b = new byte[rng.Next(1, 40)];
+            rng.NextBytes(b);
+            if (rng.Next(2) == 0) b[0] = 24;                                       // half of them claim to be a KillInfo
+            Valid(Protocol.Read(b));
+        }
     }
 
     // ---------------------------------------------------------------- simulation
@@ -111,10 +144,10 @@ public class KillInfoTests
         Assert.Equal(w.Players[1].Health, at.Health);                                // the state after the tick
         Assert.Equal(20f, at.Health);                                                // one rifle hit
         Assert.Equal((40f, 0f), (at.HealthMax, at.ShieldMax));
-        Assert.Equal((0, 1), (at.Perk1, at.Perk2));
+        Assert.Equal((0, 1, 0), (at.Perk1, at.Perk2, at.Equipment));   // the equipment slot: the class's frag grenade
         Assert.Equal(Vector3.Distance(w.Players[1].Position, w.Players[2].Position), at.Distance, 4);
         Assert.Equal(5f, at.Distance, 2);
-        Assert.Equal(new KillInfo(kill.Sequence, 1, 20f, 0f, 40f, 0f, 0, 1, at.Distance, true), Protocol.KillInfoOf(at));
+        Assert.Equal(new KillInfo(kill.Sequence, 1, 20f, 0f, 40f, 0f, 0, 1, at.Distance, true, 0), Protocol.KillInfoOf(at));
         Assert.Null(w.KillerAtKillOf(kill.Sequence + 1));
     }
 
@@ -134,7 +167,7 @@ public class KillInfoTests
             Assert.Equal(3 - kill.Victim, at.Killer);
             Assert.False(at.Alive);
             Assert.Equal((0f, 0f), (at.Health, at.Shield));
-            Assert.Equal(0, at.Perk1);                                                 // the loadout is still known
+            Assert.Equal((0, 0), (at.Perk1, at.Equipment));                            // the loadout is still known
         }
     }
 
