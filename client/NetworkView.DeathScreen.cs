@@ -35,6 +35,15 @@ public partial class NetworkView
     /// <summary>M3b: <c>--no-death-grey</c>: the world keeps its colours while dead (the vignette as before); <c>--old-death-screen</c> also keeps them.</summary>
     static bool NoDeathGrey => DeathArgs.Contains("--no-death-grey");
     /// <summary>
+    /// M3b test aid <c>--death-screen-as-human</c> (with <c>--bot</c>; windowed captures): the bot's own deaths show the human's death screen, fade, grey world and spawn list, and it sends its pick, so a scripted
+    /// bot can be the screenshot's victim. Nothing else of the bot changes.
+    /// </summary>
+    static bool DeathScreenAsHumanArg => DeathArgs.Contains("--death-screen-as-human");
+    /// <summary>M3b test aid <c>--spawn-pick-test &lt;steps&gt;</c>: 0.4 s into each death the pick moves that many rows down the spawn list (as E pressed that often), logged as <c>SPAWNPICK</c>.</summary>
+    static int SpawnPickTestSteps => Array.IndexOf(DeathArgs, "--spawn-pick-test") is var k && k >= 0 && k + 1 < DeathArgs.Length && int.TryParse(DeathArgs[k + 1], out int n) ? n : 0;
+    /// <summary>Whether this client draws the human death screen (not a bot, or a bot with <c>--death-screen-as-human</c>).</summary>
+    bool DsHuman => !_bot || DeathScreenAsHumanArg;
+    /// <summary>
     /// Test aid <c>--death-screen-shots &lt;prefix&gt;</c> (M4; real deaths, real values): per death on the new screen, <c>&lt;prefix&gt;-dN-panel.png</c> once the panel has shown 0.5 s with its
     /// killer message (or 2 s without one), and a burst <c>&lt;prefix&gt;-dN-fade-&lt;ms&gt;.png</c> at 15 a second from 2.5 s of respawn time left to 1.5 s alive, each logged as <c>DEATHSHOT</c> with the
     /// fade's opacity and the respawn time left (the fade's length can be read from the log).
@@ -77,7 +86,7 @@ public partial class NetworkView
         _deathView = new ClassicDeathScreenView { Art = _hudView, Visible = false };
         _deathView.ArmoryPressed += ArmoryClicked;
         hudLayer.AddChild(_deathView);
-        if (_bot) return;
+        if (!DsHuman) return;
         _deathFade = new DeathFade();
         AddChild(_deathFade);
     }
@@ -161,6 +170,7 @@ public partial class NetworkView
         // M3b: the spawn list (its timers run on the own record's respawn time; a point's extra 5 s on the client's clock after it runs out).
         _spawnClock.Step(dead, me.RespawnLeft, (float)delta);
         _spawnList = newScreen && dead ? SpawnList(me) : null;
+        SpawnPickTestFrame(dead);
         if (_hudView is not null)
         {
             _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
@@ -168,8 +178,8 @@ public partial class NetworkView
             if (_deathView?.LastLayout is { } zone) { _hudView.Data.DeadRewardTop = zone.Rewards.Y0 + 26f; _hudView.Data.DeadMovieRewardShift = zone.Rewards.Y0 - 310f + 96f; _hudView.Data.DeadBannerLowest = zone.Rewards.Y1 - 4f; }
         }
         // The fade follows the picked row's time left (a point 5 s after the spawn room); its length the spawn room's respawn time (1 s with Rapid Deployment, as approved).
-        _deathFade?.Step(newScreen && !NoDeathFade && !_bot && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);
-        _deathGreyWanted = (newScreen && dead && !ended && !NoDeathGrey && !_bot) || DeathDemoActive && !NoDeathGrey;   // M3b: the original's grey world (NetworkView.Death.cs)
+        _deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);
+        _deathGreyWanted = (newScreen && dead && !ended && !NoDeathGrey && DsHuman) || DeathDemoActive && !NoDeathGrey;   // M3b: the original's grey world (NetworkView.Death.cs)
         if (_deathView is null) return;
         if (DeathDemoFrame()) return;
         _deathView.DemoCaption = false;
@@ -184,7 +194,7 @@ public partial class NetworkView
                 Card = card,
                 Error = _dsError,
                 Armory = _pickerWanted && _pickerLayer is null ? "LOADING..." : ClassicDeathLayout.ArmoryWord,
-                ArmoryKey = _bot ? "" : PadHost.Hint("ESC", "START"),
+                ArmoryKey = DsHuman ? PadHost.Hint("ESC", "START") : "",
             };
             _deathView.LateError = "";
         }
@@ -205,6 +215,23 @@ public partial class NetworkView
         return SpawnListRules.Build(_spawnOptions, board?.Seize is not null, _client.Points, Name, _spawnWanted, me.RespawnLeft, _spawnClock.Overtime, SpawnTimes.Active(_config!));
     }
 
+    bool _spawnPickTested;
+
+    /// <summary>M3b test aid <c>--spawn-pick-test</c>: once per death, 0.4 s in, moves the pick down the list.</summary>
+    void SpawnPickTestFrame(bool dead)
+    {
+        if (!dead) { _spawnPickTested = false; return; }
+        if (SpawnPickTestSteps == 0 || _spawnPickTested || _spawnList is null || _connectedFor - _dsDeathAt < 0.4) return;
+        _spawnPickTested = true;
+        for (int k = 0; k < Math.Abs(SpawnPickTestSteps); k++)
+        {
+            _spawnWanted = SpawnListRules.Next(_spawnList, Math.Sign(SpawnPickTestSteps));
+            _spawnList = SpawnList(_client!.Predicted);
+        }
+        _spawnSentAt = double.MinValue;
+        GD.Print($"t {_connectedFor:F1} s: SPAWNPICK {SpawnPickTestSteps} steps: picked {SpawnChoiceRules.Label(_spawnWanted, _client?.Scoreboard)}; rows {string.Join(", ", _spawnList.Rows.Select(r => $"{r.Label}{(r.Pickable ? "" : " (grey)")}{(r.Picked ? " [picked]" : "")}"))}; home {_spawnList.HomeTimer} point {_spawnList.PointTimer}");
+    }
+
     /// <summary>M3b: a click on the ARMORY button opens the loadout picker (as the loadout key does) while dead.</summary>
     void ArmoryClicked()
     {
@@ -221,7 +248,7 @@ public partial class NetworkView
 
     void DeathShotsFrame(bool shown, bool dead, float respawnLeft)
     {
-        if (DeathShotsPrefix is not { } prefix || _bot) return;
+        if (DeathShotsPrefix is not { } prefix || !DsHuman) return;
         if (dead && !_dsShotWasDead) { _dsShotDeath++; _dsShotPanel = false; _dsShotNext = 0; }
         if (!dead && _dsShotWasDead) _dsShotAliveAt = _connectedFor;
         _dsShotWasDead = dead;

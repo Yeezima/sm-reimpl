@@ -53,7 +53,7 @@ public partial class NetworkView
         bool deadNow = me.PlayerId > 0 && !me.Alive;
         if (deadNow && !_spawnWasDead && _config is not null && SpawnTimes.Active(_config) && DeathScreenNewOn(me)) { _spawnWanted = SpawnChoice.SpawnRoom; _spawnSentAt = double.MinValue; }
         _spawnWasDead = deadNow;
-        if (_spawnOptions.Count == 0 || me.PlayerId <= 0 || me.Alive || _bot) return;
+        if (_spawnOptions.Count == 0 || me.PlayerId <= 0 || me.Alive || !DsHuman) return;
         // A choice that is no longer offered (the point lost, the carrier dead) reads as the spawn room; it comes back if offered again before the respawn.
         if (_connectedFor - _spawnSentAt < SpawnChoiceRules.ResendSeconds) return;
         _spawnSentAt = _connectedFor;
