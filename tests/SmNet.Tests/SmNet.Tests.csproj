@@ -33,6 +33,8 @@
     <Compile Include="..\..\client\Customizer\Model\MeleeMode.cs" Link="ClientMelee\MeleeMode.cs" />
     <!-- First shot (player feel item 1): the ready posture's entry fade on a first-shot frame, engine-free. -->
     <Compile Include="..\..\client\Customizer\Model\FirstShotFade.cs" Link="ClientFirstShot\FirstShotFade.cs" />
+    <!-- zoom-steps-1201: the scoped weapons' zoom steps (steps from the data, the step state, its blend and the mouse factor), engine-free. -->
+    <Compile Include="..\..\client\Customizer\Model\ZoomStepRules.cs" Link="ClientZoom\ZoomStepRules.cs" />
     <!-- perf-variants-1130: the HUD's recorded draw streams and their per-segment dirty check (engine-free; the Godot side, HudRedraw.cs, is not linked). -->
     <Compile Include="..\..\client\HudDrawList.cs" Link="ClientHud\HudDrawList.cs" />
     <!-- Executions and melee mode: the Execute press's wait for the Start (engine-free). -->
