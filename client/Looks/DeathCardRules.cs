@@ -90,12 +90,14 @@ public static class DeathCardRules
 
     /// <summary>
     /// The side and class line ("CHAOS HAVOC", "ASSAULT MARINE"): a Chaos class is prefixed with its side unless its name already says it; the others say their class alone (the side icon
-    /// beside the line tells the side). Empty without a class name.
+    /// beside the line tells the side). A data name ("csm - tactical", used before the customizer's catalogue is read) loses its side prefix ("CHAOS TACTICAL"). Empty without a class name.
     /// </summary>
     public static string SideClass(Team team, string className)
     {
         if (string.IsNullOrWhiteSpace(className)) return "";
         string c = className.Trim();
+        int dash = c.IndexOf(" - ", StringComparison.Ordinal);   // a data name before the catalogue is read ("csm - tactical"): the part after the side's prefix
+        if (dash >= 0 && dash + 3 < c.Length) c = c[(dash + 3)..].Trim();
         if (team == Team.Chaos && !c.StartsWith("Chaos", StringComparison.OrdinalIgnoreCase)) c = "Chaos " + c;
         return Upper(c);
     }
