@@ -42,6 +42,10 @@ public sealed partial class Hud
     int _seg;
     Transform2D _recXf = Transform2D.Identity;
     bool _recordQueued, _liveDraw;
+    /// <summary>Fable review M1: the last recording was skipped because the HUD was hidden; <see cref="_recording"/>: a recording is running (re-entry guard).</summary>
+    bool _recordSkippedHidden, _recording;
+    /// <summary>Fable review M1: the queued <see cref="RecordFrame"/> was overtaken by <see cref="RecordOnShow"/> and does nothing.</summary>
+    bool _skipQueuedRecord;
     Callable? _recordCall;
     long _addsRedraws;
     double _statsAt;
@@ -87,8 +91,44 @@ public sealed partial class Hud
     {
         if (!IsInstanceValid(this)) return;   // review NIT 8: freed (Free(), not QueueFree) after the call was queued
         _recordQueued = false;
-        if (_segs is null || _segNodes is null || !IsInsideTree() || !IsVisibleInTree()) return;   // as the old redraw: nothing is drawn (nor run) while the HUD is hidden
-        _segs.BeginFrame();
+        // Fable review M1: the HUD was shown after this call was queued and its own redraw, which ran first, recorded the frame (RecordOnShow); the old path's redraw request was
+        // already pending then and drew once, so nothing more here.
+        if (_skipQueuedRecord) { _skipQueuedRecord = false; return; }
+        Record();
+    }
+
+    /// <summary>The recording itself (<see cref="RecordFrame"/>, or <see cref="RecordOnShow"/> when the HUD is shown after a skipped recording).</summary>
+    void Record()
+    {
+        if (_segs is null || _segNodes is null || !IsInsideTree() || !IsVisibleInTree())
+        {
+            // As the old redraw: nothing is drawn (nor run) while the HUD is hidden. Fable review M1: remembered, so that when the HUD is shown again its own redraw (the engine
+            // queues one on the hidden -> visible change, before the segments' redraws) records the current state first and the segments never replay the pre-hide frame.
+            _recordSkippedHidden = true;
+            return;
+        }
+        _recordSkippedHidden = false;
+        _recording = true;
+        try { RecordBody(); }
+        finally { _recording = false; }
+    }
+
+    /// <summary>
+    /// Fable review M1, from <see cref="_Draw"/> on the new path: the engine redraws the HUD's own item when it is shown (hidden -> visible), and queues that redraw before the
+    /// segments' redraws. If the last recording was skipped because the HUD was hidden, the current state is recorded now (synchronously; the segments then replay it), as the old
+    /// path drew the current state in that redraw. A recording already queued (it runs later in the flush) then does nothing: on the old path that request found the redraw
+    /// pending and drew nothing more. A recording queued after this one runs as usual (the old path drew again then).
+    /// </summary>
+    void RecordOnShow()
+    {
+        if (!_recordSkippedHidden || _recording || _segs is null) return;   // re-entry guard: never from inside a recording
+        Record();
+        if (!_recordSkippedHidden && _recordQueued) _skipQueuedRecord = true;
+    }
+
+    void RecordBody()
+    {
+        _segs!.BeginFrame();
         _addsRec.Clear(); _addsSnapshot.Clear(); _addsRecorded = false;
         _seg = 0; _recXf = Transform2D.Identity; _rec = _segs.Recording(0);
         // Review NIT 7: an exception in the draw code is logged and what was recorded up to it is shown, as the old path showed the HUD drawn up to the exception.
@@ -96,7 +136,7 @@ public sealed partial class Hud
         catch (Exception e) when (e is not (StackOverflowException or AccessViolationException or OutOfMemoryException)) { GD.PrintErr($"hud redraw: the HUD's draw failed ({e.GetType().Name}: {e.Message}); the calls before it are shown"); }
         finally { _rec = null; }
         int changed = _segs.Commit();
-        for (int i = 0; i < SegCount; i++) if ((changed & (1 << i)) != 0) _segNodes[i].QueueRedraw();
+        for (int i = 0; i < SegCount; i++) if ((changed & (1 << i)) != 0) _segNodes![i].QueueRedraw();
         if (_addsRecorded && (!_addsEverShown || !_addsRec.SameAs(_addsShown)))
         {
             (_addsRec, _addsShown) = (_addsShown, _addsRec);
@@ -128,7 +168,7 @@ public sealed partial class Hud
         {
             _addsRec.Op(OpTex);
             _addsRec.Ref(tex);
-            V(_addsRec, tex.GetSize());
+            V(_addsRec, TexSize(tex));
             X(_addsRec, xf);
             C(_addsRec, mod);
             _addsSnapshot.Add((tex, xf, mod));
@@ -196,6 +236,20 @@ public sealed partial class Hud
     }
 
     // ---- writing and reading the Godot values (exact float bits) ----
+
+    /// <summary>
+    /// Fable review N1: a texture's size, read from the engine once per texture (not once per piece per frame). The HUD's textures are ImageTextures made from an image once and never
+    /// given another image (HudArt, HudMovieArt, the font atlas, the scope pieces make a new texture instead), so their size never changes. Weak keys: a dropped texture is not kept.
+    /// </summary>
+    static Vector2 TexSize(Texture2D tex)
+    {
+        if (TexSizes.TryGetValue(tex, out var box)) return box.Value;
+        var size = tex.GetSize();
+        TexSizes.AddOrUpdate(tex, new System.Runtime.CompilerServices.StrongBox<Vector2>(size));
+        return size;
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Texture2D, System.Runtime.CompilerServices.StrongBox<Vector2>> TexSizes = new();
 
     static void V(HudDrawList r, Vector2 v) { r.F(v.X); r.F(v.Y); }
     static void C(HudDrawList r, Color c) { r.F(c.R); r.F(c.G); r.F(c.B); r.F(c.A); }
@@ -278,7 +332,7 @@ public sealed partial class Hud
     new void DrawTexture(Texture2D texture, Vector2 position, Color? modulate = null)
     {
         if (_rec is not { } r) { base.DrawTexture(texture, position, modulate); return; }
-        r.Op(OpTex); r.Ref(texture); V(r, texture.GetSize()); V(r, position); NC(r, modulate);
+        r.Op(OpTex); r.Ref(texture); V(r, TexSize(texture)); V(r, position); NC(r, modulate);
     }
 
     new void DrawPolyline(Vector2[] points, Color color, float width = -1f, bool antialiased = false)
@@ -314,7 +368,7 @@ public sealed partial class Hud
         {
             r.B(true);
             var tex = t.Texture;
-            r.Ref(tex); V(r, tex?.GetSize() ?? Vector2.Zero); R(r, t.RegionRect); C(r, t.ModulateColor);
+            r.Ref(tex); V(r, tex is null ? Vector2.Zero : TexSize(tex)); R(r, t.RegionRect); C(r, t.ModulateColor);
             r.B(t.DrawCenter); r.I((int)t.AxisStretchHorizontal); r.I((int)t.AxisStretchVertical);
             r.F(t.TextureMarginLeft); r.F(t.TextureMarginTop); r.F(t.TextureMarginRight); r.F(t.TextureMarginBottom);
             r.F(t.ExpandMarginLeft); r.F(t.ExpandMarginTop); r.F(t.ExpandMarginRight); r.F(t.ExpandMarginBottom);
@@ -359,12 +413,25 @@ public sealed partial class Hud
 
     long _verifyFrames;
     bool _verifyPending;
+    /// <summary>Fable review N2: the viewport whose 3D drawing the verify turned off (null: none, or already given back).</summary>
+    Viewport? _verifyDisabled3D;
+
+    /// <summary>Fable review N2: the verifier leaves (the HUD leaves the tree at the match's end): the viewport draws its 3D world again (the front end and the next match need it).</summary>
+    internal void VerifyEnded()
+    {
+        if (_verifyDisabled3D is { } vp && IsInstanceValid(vp)) vp.Disable3D = false;
+        _verifyDisabled3D = null;
+    }
 
     /// <summary>After a recording: on every <see cref="_verifyEvery"/>th frame in a match, the tree is paused at the end of this frame (the verifier then reads it back).</summary>
     void VerifyAfterRecord()
     {
         if (_verifyEvery <= 0) return;
-        if (GetViewport() is { } vp && !vp.Disable3D) vp.Disable3D = true;   // only the 2D layers are compared: the 3D world moves between two paused frames (shader time, temporal filters)
+        if (GetViewport() is { } vp && !vp.Disable3D)
+        {
+            vp.Disable3D = true;   // only the 2D layers are compared: the 3D world moves between two paused frames (shader time, temporal filters)
+            _verifyDisabled3D = vp;   // Fable review N2: given back when the verify ends (VerifyEnded)
+        }
         // Not while the screen blink runs: it fades the whole window while the tree is paused (it always processes), so its two frames differ everywhere (seen at the join).
         if (!Data.InGame || _verifyPending || ScreenBlink.Current is { Busy: true } || ++_verifyFrames % _verifyEvery != 0) return;
         _verifyPending = true;
@@ -467,5 +534,9 @@ public sealed partial class HudRedrawVerifier : Node
 
     void PrintSummary() => GD.Print($"hud redraw verify: {_checks} checks, {_differing} with differing pixels (most {_worstPixels})");
 
-    public override void _ExitTree() { if (_checks > 0) PrintSummary(); }
+    public override void _ExitTree()
+    {
+        if (_checks > 0) PrintSummary();
+        if (_hud is not null) _hud.VerifyEnded();
+    }
 }
