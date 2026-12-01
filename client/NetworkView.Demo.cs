@@ -40,7 +40,14 @@ public partial class NetworkView
     static string? CmdArg(string name)
     {
         var args = UserArgs;
-        int i = Array.IndexOf(args, "--" + name);
+        int i = -1;
+        if (_oldCmdArgs == true) i = Array.IndexOf(args, "--" + name);
+        else
+        {
+            // Fable review N4: the first ordinal match of "--" + name (as Array.IndexOf finds it), without building the string (as CmdFlag).
+            for (int k = 0; k < args.Length; k++)
+                if (IsFlag(args[k], name)) { i = k; break; }
+        }
         return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : null;
     }
 
@@ -50,9 +57,12 @@ public partial class NetworkView
         if (_oldCmdArgs == true) return args.Contains("--" + name);
         // perf-fx-sound G1: the same ordinal match as Contains("--" + name), without building the string.
         foreach (var a in args)
-            if (a.Length == name.Length + 2 && a.StartsWith("--", StringComparison.Ordinal) && a.AsSpan(2).SequenceEqual(name)) return true;
+            if (IsFlag(a, name)) return true;
         return false;
     }
+
+    /// <summary>perf-fx-sound G1: <paramref name="arg"/> is exactly <c>"--" + name</c> (ordinal).</summary>
+    static bool IsFlag(string arg, string name) => arg is not null && arg.Length == name.Length + 2 && arg.StartsWith("--", StringComparison.Ordinal) && arg.AsSpan(2).SequenceEqual(name);
 
     /// <summary>
     /// perf-fx-sound G1 (2026-11-30, identical behaviour): the command line's user arguments, read from the engine once. <see cref="CmdFlag"/> and <see cref="CmdArg"/> are called per player

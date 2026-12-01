@@ -597,10 +597,10 @@ public sealed partial class FxPlayer : Node3D
     bool _verifyPass, _gpuDrewThisFrame;
     FxBatch? _verifyBatch;
     int _verifyFrame;
-    long _verifyFrames, _verifyQuads, _verifyMismatches, _verifyPrintAt;
+    long _verifyFrames, _verifyQuads, _verifyMismatches, _verifyPrintAt, _verifyGpuSkips;
     readonly List<int> _verifyCounts = new();
     /// <summary>perf-fx-sound E3 verify: frames checked, quads compared and frames whose quads (or quad counts) differed between the two evaluation paths.</summary>
-    public string VerifyEvalLine() => $"FX-VERIFY eval: frames {_verifyFrames} quads {_verifyQuads} mismatches {_verifyMismatches} (frame's path {(OldEval ? "old" : "new")}, checked against the {(OldEval ? "new" : "old")})";
+    public string VerifyEvalLine() => $"FX-VERIFY eval: frames {_verifyFrames} quads {_verifyQuads} mismatches {_verifyMismatches} (frame's path {(OldEval ? "old" : "new")}, checked against the {(OldEval ? "new" : "old")}); GPU-spray frames skipped {_verifyGpuSkips}";
 
     /// <summary>
     /// perf-fx-sound E3 verify (<c>--fx-verify N</c>): draws the frame's effects again with the other evaluation path into a scratch batch and compares every quad bit for bit with the frame's
@@ -608,7 +608,8 @@ public sealed partial class FxPlayer : Node3D
     /// </summary>
     void VerifyEval()
     {
-        if (_batch is null || _gpuDrewThisFrame) return;   // the GPU sprays (Musou Mode, --fx-gpu) keep state per draw: a frame they drew in is not checked
+        if (_batch is null) return;
+        if (_gpuDrewThisFrame) { _verifyGpuSkips++; return; }   // the GPU sprays (Musou Mode, --fx-gpu) keep state per draw: a frame they drew in is not checked (Fable review M2: counted in the line)
         if (_verifyBatch is null)
         {
             _verifyBatch = new FxBatch { Name = "VerifySprites" };
