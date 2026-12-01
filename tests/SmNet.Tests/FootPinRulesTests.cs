@@ -351,7 +351,9 @@ public class FootPinRulesTests
     [InlineData(0f, false)]
     [InlineData(0.018f, false)]   // the root's ordinary overshoot after a stop
     [InlineData(0.25f, false)]
-    [InlineData(0.26f, true)]
+    [InlineData(0.47f, false)]    // review I1: the drawn root's ordinary lead at a re-press
+    [InlineData(0.6f, false)]
+    [InlineData(0.61f, true)]
     [InlineData(1.1f, true)]      // QA: a prediction correction after a hitch
     [InlineData(float.NaN, true)]
     public void TheCorrectionReleaseThreshold(float offset, bool expected) =>
@@ -401,10 +403,10 @@ public class FootPinRulesTests
     [Fact]
     public void APredictionCorrectionReleasesTheRunningSettleOnceAndDisarms()
     {
-        // Own stop: begins on the let-go; a hitch's correction carries the drawn body 0.6 m off for 12 frames while the body brakes (40 m/s squared); it then comes to rest.
+        // Own stop: begins on the let-go; a hitch's correction carries the drawn body 1.1 m off for 12 frames while the body brakes (40 m/s squared); it then comes to rest.
         var speeds = Hold(5.4f, 10).Concat(new[] { 4.7f, 4.0f, 3.4f, 2.7f, 2f, 1.4f, 0.7f }).Concat(Hold(0f, 30)).ToList();
         var st = new StopSettleState();
-        var verdicts = Run(st, speeds, own: true, i => i < 10, correction: i => i >= 11 && i < 23 ? 0.6f : 0.01f);
+        var verdicts = Run(st, speeds, own: true, i => i < 10, correction: i => i >= 11 && i < 23 ? 1.1f : 0.01f);
         Assert.Equal(StopSettleVerdict.Begin, verdicts[10]);
         Assert.Equal(StopSettleVerdict.Release, verdicts[11]);
         Assert.Equal(1, verdicts.Count(v => v == StopSettleVerdict.Release));
@@ -420,7 +422,7 @@ public class FootPinRulesTests
     public void AnOffsetUnderTheThresholdOrOfARemoteMarineReleasesNothing()
     {
         var speeds = Hold(5.4f, 10).Concat(new[] { 4.7f, 4.0f, 3.4f, 2.7f, 2f, 1.4f, 0.7f }).Concat(Hold(0f, 20)).ToList();
-        var own = Run(new StopSettleState(), speeds, own: true, i => i < 10, correction: _ => 0.2f);
+        var own = Run(new StopSettleState(), speeds, own: true, i => i < 10, correction: _ => 0.47f);
         Assert.DoesNotContain(StopSettleVerdict.Release, own);
         Assert.Contains(StopSettleVerdict.Rest, own);
         var remote = Run(new StopSettleState(), Hold(5f, 10).Concat(Hold(0f, 20)).ToList(), own: false, _ => false, correction: _ => 2f);
