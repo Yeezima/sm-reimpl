@@ -37,6 +37,23 @@ public class SoundMixPassTests
     }
 
     [Fact]
+    public void The_master_limiter_and_the_volume_after_it_never_leave_above_the_ceiling()
+    {
+        // hit-signatures P7: Godot applies a bus's volume after its effects, so the output peak is the limiter's ceiling plus the bus volume
+        foreach (float slider in new[] { 1f, 0.95f, 0.91f, 0.9f, 0.5f, 0.05f })
+        {
+            float busDb = SoundMixPass.MasterBusDb(slider, false);
+            float ceiling = SoundMixPass.MasterLimiterCeilingDb(busDb);
+            Assert.True(ceiling + busDb <= SoundMixPass.MasterCeilingDb + 1e-4f, $"slider {slider}: output peak {ceiling + busDb:F3} dBFS");
+            Assert.True(ceiling <= SoundMixPass.MasterCeilingDb);   // never a higher ceiling than before
+        }
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingDb(SoundMixPass.MasterBusDb(1f, false)) + SoundMixPass.MasterBoostDb, 4);   // full slider: -1.13 dB, the Musou clip guard's
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingDb(SoundMixPass.MasterBusDb(0.5f, false)));   // a volume below 0 dB keeps -0.3 (it only lowers the peak)
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingDb(SoundMixPass.MasterBusDb(1f, false), old: true));   // --old-master-ceiling
+        Assert.True(SoundMixPass.MasterCeilingDb + SoundMixPass.MasterBusDb(1f, false) > 0f);   // the old path's full-slider peak was over full scale (+0.53 dBFS)
+    }
+
+    [Fact]
     public void The_jump_pack_tail_keeps_the_first_burst_and_fades_after_it()
     {
         float tail = SoundMixPass.JumpTailDb;

@@ -26,6 +26,14 @@ public static class SoundMixPass
     public const float MasterCeilingDb = -0.3f;
 
     /// <summary>
+    /// hit-signatures P7 (2026-12-01): the ceiling the master bus's hard limiter is given for a master bus volume of <paramref name="busDb"/> (dB), so the output leaves at
+    /// <see cref="MasterCeilingDb"/> at most. Godot applies a bus's volume after its effects, so a limiter at <see cref="MasterCeilingDb"/> followed by the +0.83 dB boost let the
+    /// output reach +0.53 dBFS (measured +0.33 on the chainsword hit mix). A bus volume at or below 0 dB keeps <see cref="MasterCeilingDb"/> (the volume can only lower the peak).
+    /// <paramref name="old"/> (<c>--old-master-ceiling</c>): <see cref="MasterCeilingDb"/> as before. Musou Mode's clip guard has its own (the same value at a full slider).
+    /// </summary>
+    public static float MasterLimiterCeilingDb(float busDb, bool old = false) => old ? MasterCeilingDb : MasterCeilingDb - Math.Max(0f, busDb);
+
+    /// <summary>
     /// The jump pack launch's tail (owner: "the initial sound is fine, but any echoes/reverb or extra something after that should be deeply diminished"): each voice of the
     /// launch and apex posts plays at full level for <see cref="JumpTailHoldSeconds"/>, then fades over <see cref="JumpTailFadeSeconds"/> to <see cref="JumpTailDb"/>.
     /// The launch's burst samples hold full level for about 0.6 s; its two thrust layers sound for 1.7 to 2.4 s. Ours.
