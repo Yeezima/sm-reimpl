@@ -79,6 +79,7 @@ public partial class NetworkView
         {
             _wfFallen?.HideScreen();
             if (_wfSquad is { } sq0 && !sq0.Hud.Visible) sq0.Hud.Visible = true;
+            _wfProgression?.Hud.SetUnderFallen(false);
             WarfrontFallenShotsFrame(phase, seconds, me.Alive);
             return;
         }
@@ -89,6 +90,7 @@ public partial class NetworkView
         }
         _wfFallen.Show(WarfrontFallenInputsNow(me, phase, seconds));
         if (_wfSquad is { } sq && sq.Hud.Visible) sq.Hud.Visible = false;   // the squad line and its feed sit where the panel is; the panel's SQUAD row says it
+        _wfProgression?.Hud.SetUnderFallen(true);   // the LEVEL N banner (y 180) would sit on FALLEN: zone F while the screen is up (seen in the first real capture)
         WarfrontFallenShotsFrame(phase, seconds, me.Alive);
     }
 
