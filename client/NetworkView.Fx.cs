@@ -603,8 +603,8 @@ public partial class NetworkView
         var plays = _catalogue.Resolve(se.HitMaterial, hit, surface, up);
         if (hit == ShotHit.World && StalkerCrater.Is(w.Wargear))   // the owner, 2026-11-02: a crater bigger than the bolter's, where the data leaves none
         {
-            var crater = _fx.Play(StalkerCrater.Effect(_catalogue.SurfaceName(surface)), end + normal * 0.02f, AxesFromY(normal), StalkerCrater.Scale, null, null, 0f, delay, false, own ? FxPriority.Own : 0);
-            if (crater is not null) crater.DustShare = BoltSmoke.ShareFor(w.Wargear, OldBoltSmokeFx);   // fx/bolt-smoke: the stalker's crater draws its smoke no more than its other effects
+            var crater = _fx.Play(StalkerCrater.Effect(_catalogue.SurfaceName(surface)), end + normal * 0.02f, AxesFromY(normal), StalkerCrater.Scale * StalkerImpactScale(w.Wargear, hit, armourUp), null, null, 0f, delay, false, own ? FxPriority.Own : 0);
+            if (crater is not null) crater.DustShare = BoltSmoke.ShareFor(w.Wargear, OldBoltSmokeFx);   // fx/bolt-smoke: the stalker's crater draws its smoke no more than its other effects; stalker-impact (owner 2026-12-01): 1.5x the bolter's crater
             plays = [];
         }
         if (hit != ShotHit.World || plays.Count > 0) _probeImpactAny = true;   // fx/tracers-impact: --tracer-probe (armour glows, sparks, flashes and the hit container all count)
@@ -645,7 +645,7 @@ public partial class NetworkView
             };
             var axes = AxesFromY(axis);
             if (p.TriggerPoint != "exit_wound") TracerProbeImpact(pos);   // fx/tracers-impact: --tracer-probe (the exit wound sits 0.35 m past the hit on purpose)
-            var impact = _fx.Play(p.Name, pos, axes, (p.Scale <= 0f ? 1f : p.Scale) * (hit != ShotHit.World ? HitFxParticleScale(end) : 1f), null, null, p.Lifetime, delay, false, impactPriority, tint: RaceTint(w.Wargear, p.Name));   // onhit-range-intensity: a hit on a player keeps its size at range, x1.3
+            var impact = _fx.Play(p.Name, pos, axes, (p.Scale <= 0f ? 1f : p.Scale) * (hit != ShotHit.World ? HitFxParticleScale(end) : 1f) * StalkerImpactScale(w.Wargear, hit, armourUp), null, null, p.Lifetime, delay, false, impactPriority, tint: RaceTint(w.Wargear, p.Name));   // onhit-range-intensity: a hit on a player keeps its size at range, x1.3; stalker-impact: the Stalker's 1.5x the bolter's
             if (impact is not null && hit != ShotHit.World) impact.ReachCap = SparkReachCap;   // hit-sparks-flashes: a hit on a player's particles end within 4 m of the body
             if (impact is not null) { float dust = 1f; ExtrasImpactDustShare(w.Wargear, ref dust); impact.DustShare = dust * BoltSmoke.ShareFor(w.Wargear, OldBoltSmokeFx); if (dust == 0f) { impact.BrightFlash = true; impact.BrightSprites = !terrainBlast; } if (!OldBoltSmokeFx && BoltSmoke.IsBoltWeapon(w.Wargear)) impact.NoGrit = true; }   // the autocannon alone gets 0 from the hook: only its bright flash   // EXTRAS-HOOK: Musou's autocannon round throws half the dust (musou/autocannon-dust)
         }

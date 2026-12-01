@@ -1,0 +1,124 @@
+using System;
+using System.IO;
+using Godot;
+using SmClient.ImpactRules;
+using SmNet;
+using SmSim;
+
+namespace SmClient;
+
+/// <summary>
+/// stalker-impact (owner, 2026-12-01: "make the stalker on hit flash effect be 1.5x the bolter. its currently far too large."; client presentation only): the Stalker Bolter's impact effects are scaled by
+/// <see cref="StalkerImpactRules.Scale"/> where <c>FxImpact</c> plays them (the map crater and the container on a player). <c>--old-stalker-impact</c> restores the sizes before.
+/// Capture aids for the comparison (with <c>--observe --bolt-fx-demo &lt;wargear&gt; --bolt-fx-range &lt;m&gt;</c>): <c>--bolt-fx-wall</c> (the demo's shot strikes the nearest wall beside the first living player,
+/// the camera that many metres in front of it on the wall's normal), <c>--bolt-fx-stills &lt;dir&gt;</c> (a PNG of the frame before each demo shot and of the next <c>--bolt-fx-still-frames</c>, default 12, frames),
+/// <c>--stalker-impact-area</c> (the area reading: 1.5 times the area instead of the width).
+/// </summary>
+public partial class NetworkView
+{
+    bool? _oldStalkerImpact, _stalkerImpactArea;
+    bool OldStalkerImpact => _oldStalkerImpact ??= CmdFlag(StalkerImpactRules.RestoreFlag);
+    bool StalkerImpactArea => _stalkerImpactArea ??= CmdFlag(StalkerImpactRules.AreaAidFlag);
+
+    /// <summary>The factor on an impact effect of <paramref name="wargear"/>'s shot (1 for every weapon but the Stalker Bolter).</summary>
+    float StalkerImpactScale(string wargear, ShotHit hit, bool? armourUp) => StalkerImpactRules.Scale(wargear, hit, armourUp, OldStalkerImpact, StalkerImpactArea);
+
+    // ---- capture aids ----
+
+    bool? _boltFxWall;
+    bool BoltFxWallOn => _boltFxWall ??= CmdFlag("bolt-fx-wall");
+    (System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, int Surface, System.Numerics.Vector3 Eye)? _bfWall;
+    bool _bfWallSearched;
+
+    /// <summary>
+    /// <c>--bolt-fx-wall</c>: the nearest wall within 30 m of <paramref name="v"/>'s chest (24 directions), whose normal leaves <paramref name="range"/> m of open line in front of it: its point, normal, surface and the
+    /// eye there (game space). Searched once.
+    /// </summary>
+    (System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, int Surface, System.Numerics.Vector3 Eye)? BoltFxWallFor(PlayerState v, float range)
+    {
+        if (_bfWallSearched) return _bfWall;
+        if (_client?.Collision is not { } world) return null;
+        _bfWallSearched = true;
+        var chest = v.Position + new System.Numerics.Vector3(0f, 0f, 1.45f);
+        float bestDistance = float.MaxValue;
+        for (int k = 0; k < 24; k++)
+        {
+            float a = k * MathF.Tau / 24f;
+            var dir = new System.Numerics.Vector3(MathF.Cos(a), MathF.Sin(a), 0f);
+            if (world.Weapons.Raycast(chest, dir, 30f) is not { } hit || hit.Distance >= bestDistance) continue;
+            var n = System.Numerics.Vector3.Dot(hit.Normal, dir) > 0f ? -hit.Normal : hit.Normal;
+            if (MathF.Abs(n.Z) > 0.35f) continue;
+            n = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(n.X, n.Y, 0f));
+            var start = hit.Point + n * 0.05f;
+            if (world.Weapons.Raycast(start, n, range) is not null) continue;   // the camera's line to the wall must be open
+            bestDistance = hit.Distance;
+            _bfWall = (hit.Point, n, world.Weapons.MaterialOf(hit.Triangle), hit.Point + n * range + new System.Numerics.Vector3(0f, 0f, 0.2f));
+        }
+        GD.Print(_bfWall is { } w ? $"bolt-fx-wall: wall at {w.Point} normal {w.Normal} surface {w.Surface} ({_catalogue?.SurfaceName(w.Surface)}), eye {w.Eye}, {range:F1} m" : "bolt-fx-wall: no wall with an open line found");
+        return _bfWall;
+    }
+
+    /// <summary><c>--bolt-fx-wall</c>: holds the camera on the wall and fires the demo shot at it every 2.4 s; returns false when there is no wall.</summary>
+    bool BoltFxWallDemo(PlayerState v, string name)
+    {
+        float range = CmdFloat("bolt-fx-range") is var r && float.IsFinite(r) && r > 1f ? r : 15f;
+        if (_camera is null || _config is null || BoltFxWallFor(v, range) is not { } wall) return false;
+        var point = ToGodot(wall.Point);
+        var eye = ToGodot(wall.Eye);
+        _camera.GlobalTransform = new Transform3D(Basis.LookingAt((point - eye).Normalized(), Vector3.Up), eye);
+        _camera.Fov = CmdFloat("bolt-fx-fov") is var fv && float.IsFinite(fv) && fv > 0f ? fv : 20f;
+        BoltFxStillsFrame();
+        if (_connectedFor - _boltFxDemoAt < 2.4) return true;
+        int index = -1;
+        for (int i = 0; i < _config.Weapons.Count; i++) if (_config.Weapons[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
+        if (index < 0 || FxWeapon(name) is not { } w) { if (_boltFxDemoShots++ == 0) GD.Print($"  bolt-fx-demo: no weapon '{name}'"); return true; }
+        if (!BoltFxStillsBefore()) return true;   // the frame before the shot is saved first
+        _boltFxDemoAt = _connectedFor;
+        var from = eye + new Vector3(0f, -0.15f, 0f);
+        var dir = (point - from).Normalized();
+        FxShot(-999, _config.Weapons[index], w, index, 0, point, ShotHit.World, wall.Surface, DirToGodot(wall.Normal).Normalized(), dir, ToGame(from - dir * 0.9f), own: false, -1, null, rayOrigin: from, rayDir: dir);
+        _boltFxDemoShots++;
+        BoltFxStillsShot();
+        GD.Print($"t {_connectedFor:F1} s: bolt-fx-demo wall shot {_boltFxDemoShots} of {name} at {range:F1} m");
+        return true;
+    }
+
+    string? _bfStillsDir;
+    int _bfStillShot = -1, _bfStillFrame = -1;
+    bool _bfStillBefore;
+
+    /// <summary>The folder of <c>--bolt-fx-stills</c>, or null (never inside the repository: the capture shows original assets; give an absolute path outside it).</summary>
+    string? BoltFxStillsDir => _bfStillsDir ??= CmdArg("bolt-fx-stills") is { Length: > 0 } d && !d.StartsWith("--", StringComparison.Ordinal) ? Path.GetFullPath(d) : "";
+
+    void BoltFxStillSave(string tag)
+    {
+        if (string.IsNullOrEmpty(BoltFxStillsDir) || DisplayServer.GetName() == "headless") return;
+        Directory.CreateDirectory(BoltFxStillsDir);
+        string path = Path.Combine(BoltFxStillsDir, $"shot{_bfStillShot:00}_{tag}.png");
+        var err = GetViewport().GetTexture().GetImage().SavePng(path);
+        GD.Print(err == Error.Ok ? $"BFSTILL {tag} shot {_bfStillShot} t {_connectedFor:F3} -> {path}" : $"BFSTILL failed {path}");
+    }
+
+    /// <summary>Saves the frame before the next demo shot once; true when the shot may go.</summary>
+    bool BoltFxStillsBefore()
+    {
+        if (string.IsNullOrEmpty(BoltFxStillsDir) || _bfStillFrame >= 0) return _bfStillFrame < 0;
+        if (_bfStillBefore) { _bfStillBefore = false; return true; }
+        _bfStillShot++;
+        BoltFxStillSave("base");
+        _bfStillBefore = true;
+        return false;
+    }
+
+    /// <summary>A demo shot went out: the following frames are saved.</summary>
+    void BoltFxStillsShot() { if (!string.IsNullOrEmpty(BoltFxStillsDir)) _bfStillFrame = 0; }
+
+    /// <summary>Each frame: saves the frames after a demo shot.</summary>
+    void BoltFxStillsFrame()
+    {
+        if (_bfStillFrame < 0) return;
+        int frames = CmdFloat("bolt-fx-still-frames") is var f && float.IsFinite(f) && f >= 1f ? (int)f : 12;
+        BoltFxStillSave($"f{_bfStillFrame:00}");
+        if (++_bfStillFrame >= frames) _bfStillFrame = -1;
+    }
+}
