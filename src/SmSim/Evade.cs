@@ -450,8 +450,10 @@ public static class Evade
     /// <param name="dashDirection">M44, dash only: the direction latched at the take-off's press (<see cref="PlayerState.JumpDashDirection"/>); null: the stick now.</param>
     /// <param name="world">sim/movement-fixes (review L3): the level a hop's height above the ground is probed on (null: the flat ground at z = 0).</param>
     /// <param name="ignoreLock">sim/hop-rules (protocol 72): the dash starts although its spacing still runs (the hop that cancels the aerial tackle); the new spacing then runs from this start.</param>
+    /// <param name="aimNow">Move fire (item 1b, lead ruling 2026-12-01): Aim (held or pressed) ends a ground move (the roll, the hops, the dash's landing part) on this tick, not at its
+    /// <see cref="EvadeMove.RangedAt"/>; never the dash's flight. While the move takes input (<c>inputs</c>: not an evade carried off a ledge).</param>
     internal static Tick Begin(PlayerState s, EvadeSpec? spec, PlayerInput input, bool jumpPress, bool meleePress, bool switchPress, bool rangedDown, SimConfig c,
-        bool dashStart = false, bool takeOff = false, EvadeDirection? dashDirection = null, CollisionWorld? world = null, bool ignoreLock = false)
+        bool dashStart = false, bool takeOff = false, EvadeDirection? dashDirection = null, CollisionWorld? world = null, bool ignoreLock = false, bool aimNow = false)
     {
         if (spec is null) return new Tick(false, false, 0, EvadeDirection.Forward, 0, s.Yaw);
         float dt = c.TickSeconds;
@@ -483,7 +485,7 @@ public static class Evade
                 // feel/locks-sprint-stop: the stick's and the next evade's branches × the lock scale (the ranged, switch and melee branches are the data's).
                 chain = !spec.Dash && inputs && jumpPress && lockTicks == 0 && At(c.LockTime(move.NextAt));
                 if (At(move.Duration) || (inputs && ((stick && At(c.LockTime(move.MoveAt))) || (rangedDown && At(move.RangedAt)) || (switchPress && At(move.SwitchAt))
-                    || (meleePress && At(move.MeleeAt)))) || chain || (spec.Dash && takeOff))
+                    || (meleePress && At(move.MeleeAt)) || aimNow)) || chain || (spec.Dash && takeOff))
                 { active = false; ticks = 0; direction = EvadeDirection.Forward; landed = false; }
             }
         }

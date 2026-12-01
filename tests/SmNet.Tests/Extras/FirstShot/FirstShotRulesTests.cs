@@ -337,14 +337,15 @@ public class FirstShotRulesTests(ITestOutputHelper output)
     [Fact]
     public void Leaves_is_never_true_when_nothing_fires()
     {
+        // Item 1's rules (--old-move-fire): move fire's roll shortening and instant Aim cut change speeds the speed test below would read as a pull.
         // Soundness of the first-shot predicate: whenever the flag ends a swing the faithful rules keep, or keeps a body from the sprint the faithful rules apply, the tick fired or started a charge.
         var rng = new Random(20261130);
-        int classes = Flag.Classes.Count, checks = 0, acted = 0;
+        int classes = Item1.Classes.Count, checks = 0, acted = 0;
         InputButtons[] extra = [M, InputButtons.MeleeHeavy, InputButtons.Reload, InputButtons.Grenade, InputButtons.Jump, InputButtons.Switch, InputButtons.Aim];
         for (int i = 0; i < 20000; i++)
         {
             int cls = rng.Next(classes);
-            var s = Fresh(Flag, cls);
+            var s = Fresh(Item1, cls);
             int prefix = rng.Next(0, 24);
             for (int k = 0; k < prefix; k++)
             {
@@ -352,17 +353,17 @@ public class FirstShotRulesTests(ITestOutputHelper output)
                 if (rng.Next(4) == 0) b |= InputButtons.Sprint;
                 if (rng.Next(6) == 0) b |= extra[rng.Next(extra.Length)];
                 if (rng.Next(5) == 0) b |= F;
-                s = Combat.StepPlayer(s, new PlayerInput(0, 0f, rng.Next(3) == 0 ? 0f : 1f, 0f, b), Flag, out _);
+                s = Combat.StepPlayer(s, new PlayerInput(0, 0f, rng.Next(3) == 0 ? 0f : 1f, 0f, b), Item1, out _);
             }
             if (rng.Next(4) == 0) s = s with { Clip = rng.Next(0, 3) };
             if (rng.Next(5) == 0) s = s with { Cooldown = (float)rng.NextDouble() * 0.2f };
             if (rng.Next(8) == 0) s = s with { Overheated = true, Heat = 90f };
             // A fresh press on a weapon with nothing under way (an engaged trigger keeps a sprint pull by the latch rule, not by the predicate).
-            if (s.Charging || s.PendingShot > 0 || s.BurstLeft > 0 || s.ReadyTicks > Flag.ReadyHoldTicks) continue;
+            if (s.Charging || s.PendingShot > 0 || s.BurstLeft > 0 || s.ReadyTicks > Item1.ReadyHoldTicks) continue;
             s = s with { FireHeld = false };
             var tickButtons = F | (rng.Next(2) == 0 ? InputButtons.Sprint : N) | (rng.Next(4) == 0 ? extra[rng.Next(extra.Length)] : N);
             var input = new PlayerInput(0, 0f, rng.Next(4) == 0 ? 0f : 1f, 0f, tickButtons);
-            var a = Combat.StepPlayer(s, input, Flag, out var ea);
+            var a = Combat.StepPlayer(s, input, Item1, out var ea);
             var b2 = Combat.StepPlayer(s, input, Faithful, out _);
             checks++;
             bool swingEnded = a.MeleeStep == 0 && b2.MeleeStep > 0;

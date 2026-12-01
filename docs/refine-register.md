@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4616 spec table rows: **3445 tagged**, 768 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
+Scanned 4616 spec table rows: **3446 tagged**, 767 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 484 | 422 | 401 | 127 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 130 | 84 | 113 | 54 | 3 |
+| Weapons (critical) | 131 | 85 | 113 | 54 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,13 +53,13 @@ Scanned 4616 spec table rows: **3445 tagged**, 768 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3445** | 3128 | 2400 | 1043 | 37 |
+| **All areas** | **3446** | 3129 | 2400 | 1043 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2212 |
+| kind: ours | 2213 |
 | confidence: medium | 1182 |
 | confidence: low | 1107 |
 | notes: ours | 496 |
@@ -1075,7 +1075,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (130)
+### Weapons (gameplay-critical) (131)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1243,7 +1243,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-D64B2FDD` | Fire during the charge and the tackle | every class and weapon fires during the bull rush, its collision stop, a charge held in the air off a ledge and the aerial tackle (the dash attack's lunge, hit, run-out and wall stop); their motion, timing, phases, collision and hits are unchanged; the… (0 ticks) | kind: ours; confidence: medium | owner 2026-12-01 round 2 ("ALL weapons hip-fire DURING them, with no cut"); the collision stop: ours, by "fire during, never cut" | Fire during the charge and the tackle: compare with SM1 by feel or video. Ours: every class and weapon fires during the bull rush, its collision… | ☐ |
 | `R-58E69731` | Charge start keeps the weapon's charge | the bull rush's or tackle's start no longer cancels a plasma charge or a charged shot due; it carries and releases in the charge | kind: ours; confidence: medium | ours (the brief's "if consistent": it is, with fire during the charge) | Charge start keeps the weapon's charge: compare with SM1 by feel or video. Ours: the bull rush's or tackle's start no longer cancels a plasma charge… | ☐ |
 | `R-1518911F` | Aim ends the charge | Aim held ends the bull rush and its collision stop on the ground on any tick after the start (as the instant S cancel; the speed capped at the sprint speed: `Rush.Landed`) and aim mode starts on that tick (a shot of that tick is aimed); it never ends the… (1 tick after the start) | kind: ours; confidence: medium | owner 2026-12-01 round 2 ("Only aiming down sights actually cancels"; "The tackle is not ended by Aim"); any tick and the ground rule: ours | Aim ends the charge: compare with SM1 with an overlaid screenshot taken from the same position. Ours: Aim held ends the bull rush and its collision stop on the ground on… | ☐ |
-| `R-17E57E6B` | Shot origin on the move | a shot leaves from the eye the shooter aimed from, before the tick's move (the client converges its origin on the camera ray from that eye); before, the tick's own move (0.22 m running, about 0.5 m in a roll's first tenth or a dash, more in a charge) shifted… (0 m (from 0.2-0.6 m)) | kind: ours; confidence: medium | plan B.6 / D.1 (sim measurement) | Shot origin on the move: compare with SM1 by timing a run over a known distance. Ours: a shot leaves from the eye the shooter aimed from, before the tick's… | ☐ |
+| `R-D60E4329` | Aim ends the ground moves at once | Aim (pressed or held) ends the Tactical roll, the heavy hop, the Ork's side hop and the dash's landing part on the tick it is seen (not at `RangedAt`), and aim mode starts on that tick; the body walks on from the speed the move left; never the dash's flight… (0 ticks (from up to 0.6667 s)) | kind: ours | owner 2026-12-01 ("Only aiming down sights actually cancels any movement or action"); lead 43 ruling 2026-12-01; the second-tick start: ours | Aim ends the ground moves at once: compare with SM1 with an overlaid screenshot taken from the same position. Ours: Aim (pressed or held) ends the Tactical roll, the heavy hop, the… | ☐ |
+| `R-17E57E6B` | Shot origin on the move | a converged shot (an input carrying the client's camera ray: `MoveFire.Converged`) leaves from the eye the shooter aimed from, before the tick's move (the client converges its origin on the camera ray from that eye); before, the tick's own move shifted the… (0 m (from 0.2-0.7 m)) | kind: ours; confidence: medium | plan B.6 / D.1 (sim measurement) | Shot origin on the move: compare with SM1 by timing a run over a known distance. Ours: a converged shot (an input carrying the client's camera ray:… | ☐ |
 | `R-F8102A67` | Projectile direction on the move | a fired projectile goes along the view the input carries (as hit-scan shots do), not the body's heading: a plasma shot in a roll, dash or charge leaves along the crosshair; throws keep the body's heading | kind: ours | plan D.1 (sim measurement) | Projectile direction on the move: compare with SM1 by timing a run over a known distance. Ours: a fired projectile goes along the view the input carries (as hit-scan… | ☐ |
 | `R-5D32971D` | Restore switch | `--old-move-fire` on the server and every client: item 1's rules on the move under the flag; hashed only under the flag (`old-move-fire`); `--old-first-shot` disables move fire too | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-move-fire on the server and every client: item 1's rules on the… | ☐ |
 
