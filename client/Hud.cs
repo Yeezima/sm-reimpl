@@ -434,7 +434,7 @@ public sealed partial class Hud : Control
 
     public override void _Draw()
     {
-        if (!OldHudRedraw && !_liveDraw) return;   // perf-variants-1130: the segments' items draw the recorded calls (HudRedraw.cs); the HUD's own item only on the old path
+        if (!OldHudRedraw && !_liveDraw) { RecordOnShow(); return; }   // perf-variants-1130: the segments' items draw the recorded calls (HudRedraw.cs); the HUD's own item only on the old path
         DrawHud();
     }
 
