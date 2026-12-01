@@ -123,9 +123,11 @@ public partial class MusouCrowdTestView
         {
             var (lean, shift) = MusouOrkFlinchPose.WholeBody(new Vector3(kick.X, kick.Y, 0f), CrowdView.FarStrength);
             float deg = Mathf.RadToDeg(lean.GetRotationQuaternion().GetAngle());
-            line += $" tier {(skH is null ? "baked" : "skinned-ctl-baked")} wholeBodyLean {deg:F1}deg rootShift {shift.Length():F3}m (feet move with the root)";
-            _rtWorstAnkle = MathF.Max(_rtWorstAnkle, shift.Length());
+            float applied = CrowdView.OldFarShift ? shift.Length() : 0f;   // item 7 P5: the shift is drawn only with --musou-old-ork-far
+            line += $" tier {(skH is null ? "baked" : "skinned-ctl-baked")} wholeBodyLean {deg:F1}deg rootShift {applied:F3}m (feet move with the root)";
+            _rtWorstAnkle = MathF.Max(_rtWorstAnkle, applied);
         }
+        line += $" {_crowd.DiagReaction(hit)} {_crowd.DiagStagger(hit)}";
         GD.Print(line);
         if (_args.ContainsKey("rt-shots"))
         {

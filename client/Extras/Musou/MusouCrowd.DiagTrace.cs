@@ -10,5 +10,9 @@ public partial class MusouCrowd
     /// <summary>The root node drawing member <paramref name="key"/> this frame (null: baked or not drawn).</summary>
     public Node3D? DiagRoot(int key) => SkinnedOf(key)?.Root;
     /// <summary>The member's flinch displacement now (game frame, reference sizes; zero: none).</summary>
-    public System.Numerics.Vector2 DiagKick(int id) => _kick.TryGetValue(id, out var t) ? t.Current() : default;
+    public System.Numerics.Vector2 DiagKick(int id) => _kick.TryGetValue(id, out var t) ? t.Current() : _reaction.TryGetValue(id, out var r) ? r.Away * (r.Size * r.Share) : default;
+    /// <summary>The member's reaction in play (item 7): clip, set, seconds into it, weight now, leaving clip, pulse size; empty: none.</summary>
+    public string DiagReaction(int id) => _reaction.TryGetValue(id, out var r) ? $"rx clip {r.Clip}/{r.Set} age {r.ClipAge:F3} len {r.Length:F3} wnow {r.WeightNow:F2} from {r.FromClip} fw {r.FromWeightNow:F2} pulse {r.Pulse.Value.Length():F2}" : "";
+    /// <summary>The member's Stagger clip (item 7, P4), or empty.</summary>
+    public string DiagStagger(int id) => _staggers.TryGetValue(id, out var st) ? $"stg {st.Name.Replace("BOY_1HM_REC_", "")} exit {st.Exit:F2}" : "";
 }
