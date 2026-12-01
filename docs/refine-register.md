@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4616 spec table rows: **3453 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4622 spec table rows: **3459 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 501 | 439 | 406 | 130 | 12 |
+| Movement (critical) | 507 | 445 | 407 | 131 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,18 +53,18 @@ Scanned 4616 spec table rows: **3453 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3453** | 3136 | 2399 | 1045 | 37 |
+| **All areas** | **3459** | 3142 | 2400 | 1046 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2220 |
+| kind: ours | 2226 |
 | confidence: medium | 1179 |
-| confidence: low | 1109 |
+| confidence: low | 1110 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
-| notes: estimate | 373 |
+| notes: estimate | 374 |
 | kind: estimate | 275 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (501)
+### Movement (gameplay-critical) (507)
 
 *Spec section: Extracted parameters*
 
@@ -346,6 +346,17 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-725A8FBB` | Respawn fade: in | from the first frame alive, linearly over 1.0 s from the alpha it has then (an early respawn at half black takes 0.5 s) (s) | kind: ours | owner 2026-12-01 ("fades 1s into spawning") | Respawn fade: in: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: from the first frame alive, linearly over 1.0 s from the alpha it has… | ☐ |
 | `R-7EA34EB4` | Respawn fade: guard, cut, back rate | still dead 1.5 s after black: back to clear in 0.3 s for the rest of that death; a death whose whole respawn time is under 0.5 s, or that lasted under 0.5 s, is a cut (no fade); a longer timer mid-death fades back at most 4 alpha a second (s; alpha/s) | kind: ours; confidence: low; notes: estimate | ours (estimates) | Respawn fade: guard, cut, back rate: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: still dead 1.5 s after black: back to clear in 0.3 s for the rest of… | ☐ |
 | `R-2FE175A8` | Respawn fade: off | `--no-death-fade`, bots (no layer), spectators and observers, the match ended, disconnected, `--old-death-screen`, Musou Mode and Warfront; `--no-hud` keeps it (a transition, not HUD); it covers the HUD and an open picker (input still reaches the picker) | kind: ours | owner 2026-12-01 ("for the entire screen including hud"); ours | Respawn fade: off: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: --no-death-fade, bots (no layer), spectators and observers, the match… | ☐ |
+
+*Spec section: Warfront fallen screen (death screen redesign M5, lead 43, 2026-12-01; Warfront, added content; client only, no protocol, wire, extras-wire or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-C61DE8D0` | Fallen screen: when | while the viewer is not alive and the stage model's Down section is fresh (2 s) with the phase Downed (the 25 s revive window) or Spectator (the 60 s wait for the return); hidden under the Tab scoreboard, an open picker or input panel, the held war map, at… | kind: ours | owner 2026-12-01; the hide list after the Classic screen's | Fallen screen: when: compare with SM1 by feel or video. Ours: while the viewer is not alive and the stage model's Down section is… | ☐ |
+| `R-08F30E09` | Fallen screen: centre | "FALLEN" in the Classic title's place and look (cx-200..cx+200, y 205..250, Label 36, red); "REVIVE WINDOW m:ss" while downed, "BACK IN THE FIGHT IN m:ss" while spectating, in the countdown's place (Caption 24); the seconds rounded up, run on between the Down… (virtual units; s) | kind: ours | owner 2026-12-01 (approved samples) | Fallen screen: centre: compare with SM1 by feel or video. Ours: "FALLEN" in the Classic title's place and look (cx-200..cx+200, y… | ☐ |
+| `R-5A261EEB` | Fallen screen: rows | in the Classic panel (x = max(24, cx-864), 408 wide, from y 200), six rows, each a dim caption over its value, all Small 18 (values off-white): NEAREST AID (the nearest standing human of the own side or retainer by flat distance: "BROTHER CASTOR 14 M", whole… (virtual units) | kind: ours; confidence: low; notes: estimate | owner 2026-12-01 (the six rows, approved); the cost texts from docs/warfront.md's rules; the node-1 floor wording, the "none" words and the spacing ours | Fallen screen: rows: compare with SM1 by feel or video. Ours: in the Classic panel (x = max(24, cx-864), 408 wide, from y 200), six… | ☐ |
+| `R-8315E820` | Fallen screen: footer | the Classic footer (divider, Small): "A BROTHER CAN REVIVE YOU" while downed (no key); "WATCHING" with the watched name in the kit's pale-gold value colour ("THE SQUAD" before the server names one), then the painted key cap F + "NEXT VIEW" while spectating | kind: ours | owner 2026-12-01 (hint style B, the footer lines) | Fallen screen: footer: compare with SM1 by feel or video. Ours: the Classic footer (divider, Small): "A BROTHER CAN REVIVE YOU" while… | ☐ |
+| `R-33E934B6` | Fallen screen: fade | the Classic fade rule on its own layer (canvas layer 126): off while downed (a revive in place has no fade); while spectating it is fed the seconds to the return, so it fades out over the last 2 s (FadeOut = clamp(60 - 2, 0.5, 2) = 2), is black at the return… (s) | kind: ours | owner 2026-12-01 ("Warfront fade before the landing-zone return; none for a revive in place") | Fallen screen: fade: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the Classic fade rule on its own layer (canvas layer 126): off while… | ☐ |
+| `R-9191B1BB` | Fallen screen: neighbours | while it is up the squad line and its feed (top left, where the panel is) are hidden, the battle banner sits at y 390 (under the countdown), and the leader-change line at y 310 (design space) (virtual units) | kind: ours | ours (no overlapping text) | Fallen screen: neighbours: compare with SM1 by feel or video. Ours: while it is up the squad line and its feed (top left, where the panel… | ☐ |
 
 *Spec section: No firing while sprinting (sim/no-fire-while-sprinting; protocol 51, no wire change)*
 
