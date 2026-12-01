@@ -20,7 +20,7 @@ namespace SmClient;
 /// replaces that enemy's streak, finding M1); the frame's hits wait for the view's frame and are admitted own first, killing first, nearest first: a killing hit always (repair round 3), the
 /// other own ones at most 7 per 0.15 s and 48 showing, the others through a per-second token bucket taken last (finding L2), all under 64 showing (finding M2); within 45 m and none for a body under 12 px on screen.
 /// gore-cues (owner 2026-11-30; NetworkView.WarfrontCuePriority.cs): the others at most 48 showing (guaranteed shares), the own hits ordered kills, the nearest to the own player,
-/// the one under the reticle, the rest nearest first, and an own melee hit refused by the own window waits up to one further window (0.15 s; 0.3 s: two) for its streak.
+/// the one under the reticle, the rest nearest first, and an own melee hit refused by the own window (fix 3: or a cap) waits up to one further window (0.15 s; 0.3 s: two) for its streak.
 /// Musou Mode alone never draws it (<see cref="NetworkView.StreakDraws"/>); the Ork blood keeps playing beside it.
 /// </summary>
 public partial class NetworkView
@@ -163,7 +163,7 @@ public partial class NetworkView
     /// The frame's admission (<see cref="GoreStreakView.BeforeFrame"/>): one ask per enemy (a killing one first), then <see cref="AdmitStreaks"/> (own first and nearest first, the own
     /// window and live caps, the bucket's token last) and the admitted ones drawn; the rest counted as dropped.
     /// gore-cues: the waiting own melee hits of the cleave stagger are offered after the fresh ones (purged first; a fresh hit on the same enemy supersedes one), drawn where their Ork
-    /// is shown now, and settled after the admission; a fresh own melee hit refused by the own window starts waiting. With every <c>--old-*</c> switch of gore-cues this is the flush of before.
+    /// is shown now, and settled after the admission; a fresh own melee hit refused by the own window or (fix 3) a cap starts waiting (<see cref="StaggerStarts"/>). With every <c>--old-*</c> switch of gore-cues this is the flush of before.
     /// </summary>
     void StreakWarfrontFlush()
     {
@@ -216,15 +216,15 @@ public partial class NetworkView
         if (_wfOwnPlainInWindow > _wfCounters.OwnWindowPeak) _wfCounters.OwnWindowPeak = _wfOwnPlainInWindow;
         // the waiting ones offered this frame, from the last down (removals keep the lower indices)
         for (int j = _wfStagger.Count - 1; j >= 0; j--) _wfStagger.Settle(j, _wfWhy[fresh + j], now, restarted);
-        // the fresh ones not admitted: an own melee hit refused by the own window starts waiting (the stagger on); the rest dropped as before (a waiting one refused by a cap waits on: fix 2)
+        // the fresh ones not admitted: an own melee hit refused by the own window or (fix 3) a cap starts waiting (the stagger on); the rest dropped as before (a waiting one refused by a cap waits on: fix 2)
         int dropped = 0, windows = OldCleaveStagger ? 0 : StaggerWindows(CleaveStaggerSeconds);
         for (int i = 0; i < fresh; i++)
         {
             if (_wfIsAsk[i] && _wfWhy[i] == Refusal.None) continue;
             var p = _wfPending[i];
-            if (windows > 0 && _wfIsAsk[i] && _wfWhy[i] == Refusal.OwnWindow && p.Own && !p.Lethal && p.Src == Source.Sweep && p.WasShown)
+            if (_wfIsAsk[i] && StaggerStarts(windows, p.Own, p.Lethal, p.Src == Source.Sweep, p.WasShown, _wfWhy[i]))
             {
-                _wfStagger.Add(p.Enemy, p.HitAt, windows, p);
+                _wfStagger.Add(p.Enemy, p.HitAt, windows, p, _wfWhy[i]);
                 if (p.Own && GoreCueDiagOn) GoreCueStaggerWait(i, p.Enemy);   // DIAG: left open until the queue settles it
             }
             else
