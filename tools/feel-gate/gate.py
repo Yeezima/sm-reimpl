@@ -218,6 +218,8 @@ def analyse(path, relaxed_blend, baseline=None):
                     else: land_up = None
                     if rows[i][s + '_state'] == '1' and rows[i - 1][s + '_state'] == '1': h += d
             after[s] = a; held[s] = h; creep_frame[s] = worst; creep_lift[s] = lifted
+        # The trace prints positions to 0.1 mm (F4), so a creep at the 0.5 mm limit can read up to about 0.1 mm over or under it on a frame; the 1e-6 tolerance below is kept as ruled,
+        # and a stop that fails T3 by that rounding alone shows as a creep of 0.5 to 0.6 mm per 60 fps frame.
         # T3 (lead ruling 2026-11-30): before the pin at most 1.5 cm on the ground; after the landing a creep of at most 0.5 mm a 60 fps frame (0.03 m/s, re-review M-a), 1.5 cm in all, no lift (toe up at most 5 mm over its landing).
         t3_ok = (all(slide[s] <= 0.015 for s in 'lr' if planted[s]) and all(creep_frame[s] <= 0.0005 + 1e-6 for s in 'lr')
                  and all(after[s] <= 0.015 for s in 'lr') and all(creep_lift[s] <= 0.005 for s in 'lr'))
@@ -292,12 +294,18 @@ def analyse(path, relaxed_blend, baseline=None):
         rel_s, mov_s = t11_runs(rows, idx) if has_new else (0.0, 0.0)
         t11_ok = not has_new or (rel_s <= RELEASE_T11 and mov_s <= MOVING_T11)
         settle_rows = [i for i in idx if has_new and rows[i]['stop_mode'] == '1']
+        # minor 5: a stop-go leg owes a release only when its settle is still holding (on, not released or in the end's hand-off) on the frame before the re-press; a settle that ended in the gap
+        # (the aim stops after a 0.35 s gap) or is already blending onto the pose has nothing to release
+        s2 = next((i for i in idx if rows[i]['leg'].endswith(':seg2')), None)   # the re-press frame releases at once, so the frame before it is read
+        owes = has_new and kind == 'stopgo' and s2 is not None and rows[s2 - 1]['stop_mode'] == '1' and rows[s2 - 1].get('released', '0') == '0'
+        # the settle let go on the re-press: by the rule's release, or by the end's hand-off on the same frame (both landed at rest; the viewer then refuses the rule's release, which is right)
+        let_go = owes and any(rows[i].get('released') == '1' for i in idx if rows[i]['leg'].endswith(':seg2'))
         root_lead = max((math.hypot(fnum(rows[i], 'pred_x') - fnum(rows[i], 'shown_x'), fnum(rows[i], 'pred_y') - fnum(rows[i], 'shown_y')) for i in settle_rows), default=0.0)
         has_rc = has_new and 'corr_releases' in rows[idx[0]]
         corr_rel = (fnum(rows[idx[-1]], 'corr_releases') - fnum(rows[idx[0]], 'corr_releases')) if has_rc else float('nan')
         releases = (fnum(rows[idx[-1]], 'releases') - fnum(rows[idx[0]], 'releases')) if has_rc else float('nan')
         stops.append(dict(leg=n, mode=mode, kind=kind, dir=direction, first=first, blend=blend, rest_ms=(t_rest - t_rel) * 1000,
-                          t11_ok=t11_ok, settled=bool(settle_rows), release_slide_ms=rel_s * 1000, moving_settle_ms=mov_s * 1000, root_lead_cm=root_lead * 100, corr_releases=corr_rel, releases=releases,
+                          t11_ok=t11_ok, settled=bool(settle_rows), owes_release=owes, let_go=let_go, release_slide_ms=rel_s * 1000, moving_settle_ms=mov_s * 1000, root_lead_cm=root_lead * 100, corr_releases=corr_rel, releases=releases,
                           t1n=t1n, t1n_ok=t1n_ok, t2n_bad=t2n_bad, t2n_ok=t2n_ok, far_cm=far * 100, far_lit=far_lit, t10_ok=t10_ok, cause=cause,
                           t1=t1, t1_ok=t1_ok, body_ms=(fnum(rows[body], 't') - t_rest) * 1000, feet_ms=(fnum(rows[feet_last], 't') - t_rest) * 1000,
                           feet_rel_ms=(fnum(rows[feet_last], 't') - t_rel) * 1000, t2_bad=t2_bad, t2_ok=t2_ok,
@@ -411,10 +419,13 @@ def summary(stops, t6, t7, t8, has_new, gated):
         kk = [s for s in stops if s['kind'] == kind]
         if not kk or not has_new: continue
         t11f = sum(1 for s in kk if not s['t11_ok'])
-        # re-review M-b: T11 means nothing without a settle, and the stop-go legs exist to release one
-        n_rel = sum(s['releases'] for s in kk if s['releases'] == s['releases'])
-        if gated and not any(s['settled'] for s in kk): fails.append(f"T11 {kind} no settle")
-        if gated and kind == 'stopgo' and not n_rel > 0: fails.append("T11 stopgo no release")
+        # re-review M-b / minor 5: per leg, T11 means nothing without a settle, and every stop-go leg exists to release one
+        no_settle = sum(1 for s in kk if not s['settled'])
+        owing = sum(1 for s in kk if s['owes_release'])
+        no_release = sum(1 for s in kk if s['owes_release'] and not s['let_go'] and s['releases'] == s['releases'] and not s['releases'] > 0)
+        print(f"T11 {kind:7s} legs without a settle {no_settle}" + (f", stop-go legs whose settle still held at the re-press {owing}, of them not let go on the re-press {no_release} (by the rule's release or the end's hand-off on that frame; the other legs' settles ended in the gap or were already handing off)" if kind == 'stopgo' else ""))
+        if gated and no_settle: fails.append(f"T11 {kind} legs without a settle {no_settle}")
+        if gated and no_release: fails.append(f"T11 stopgo legs without a release {no_release}")
         print(f"T11 {kind:7s} n={len(kk)}: fail {t11f}; released slide longest {max(s['release_slide_ms'] for s in kk):.0f} ms (limit {RELEASE_T11 * 1000:.0f}), settle on while moving longest "
               f"{max(s['moving_settle_ms'] for s in kk):.0f} ms (limit {MOVING_T11 * 1000:.0f}); releases {sum(s['releases'] for s in kk if s['releases'] == s['releases']):.0f}, prediction-correction releases "
               f"{sum(s['corr_releases'] for s in kk if s['corr_releases'] == s['corr_releases']):.0f}; drawn root off the prediction during a settle median {med([s['root_lead_cm'] for s in kk]):.1f} max {max(s['root_lead_cm'] for s in kk):.1f} cm")
@@ -432,7 +443,7 @@ def summary(stops, t6, t7, t8, has_new, gated):
               f"T10 fail {cnt('t10_ok')} (farthest ankle {max(s['far_cm'] for s in ss):.0f} cm; literal over 60 cm: {sum(1 for s in ss if s['far_lit'])}); over blend + 0.15 s by cause: " + (", ".join(f"{k} {v}" for k, v in sorted(causes.items())) or "none"))
         print(f"        planted slide before pin max {max(max(s['slide_l'], s['slide_r']) for s in ss):.1f} cm; after landing max {max(max(s['after_l'], s['after_r']) for s in ss):.2f} cm; held max {max(max(s['held_l'], s['held_r']) for s in ss):.2f} cm; "
               f"brake slide max {max(max(s['brake_l'], s['brake_r']) for s in ss):.1f} cm")
-        print(f"        after-landing creep max {max(max(s['creep_l'], s['creep_r']) for s in ss):.2f} mm/frame; early landings {sum(1 for s in ss if s['early'] > 0)}, corrections {sum(1 for s in ss if s['correction_cm'] > 0)} "
+        print(f"        after-landing creep max {max(max(s['creep_l'], s['creep_r']) for s in ss):.2f} mm per 60 fps frame; early landings {sum(1 for s in ss if s['early'] > 0)}, corrections {sum(1 for s in ss if s['correction_cm'] > 0)} "
               f"(max {max(s['correction_cm'] for s in ss):.1f} cm); held-pin error per frame without / with the late pass max {max(s['pin_err_before_cm'] for s in ss):.2f} / {max(s['pin_err_after_cm'] for s in ss):.2f} cm")
         print(f"        moves per boot max {max(max(s['moves_l'], s['moves_r']) for s in ss)}, steps in place {sum(s['inplace'] for s in ss)}, lift max {max(max(s['lift_l'], s['lift_r']) for s in ss):.1f} cm, "
               f"reach_early max {max(s['reach'] for s in ss)}, resid max {max(s['resid'] for s in ss)} cm, root offset at end max {max(s['root_cm'] for s in ss):.1f} cm, body yaw change max {max(s['yaw_deg'] for s in ss):.1f} deg")
