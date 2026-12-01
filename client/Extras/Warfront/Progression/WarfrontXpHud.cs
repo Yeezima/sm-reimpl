@@ -52,6 +52,16 @@ public sealed partial class WarfrontXpHud : Control
     readonly Label _banner;
 
     public Label BannerLabel => _banner;
+
+    /// <summary>The banner's top: 180 in play; death screen M5: 310 (zone F, under FALLEN and its countdown) while the fallen screen is up (design space; ours).</summary>
+    public const float BannerTop = 180f, BannerTopUnderFallen = 310f;
+
+    /// <summary>Death screen M5: moves the LEVEL N banner out of the fallen screen's title while it is up.</summary>
+    public void SetUnderFallen(bool under)
+    {
+        float top = under ? BannerTopUnderFallen : BannerTop;
+        if (_banner.Position.Y != top) _banner.Position = new Vector2(_banner.Position.X, top);
+    }
     public WarfrontProgressModel Model => _model;
 
     public System.Collections.Generic.IEnumerable<Label> Labels()
@@ -65,7 +75,7 @@ public sealed partial class WarfrontXpHud : Control
         _model = model;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
-        _banner = WarfrontProgressDraw.Text(this, "WarfrontBanner", (UiKit.VirtualWidth - 800f) / 2f, 180f, 800f, BannerSize, WarfrontProgressDraw.Gold, HorizontalAlignment.Center);
+        _banner = WarfrontProgressDraw.Text(this, "WarfrontBanner", (UiKit.VirtualWidth - 800f) / 2f, BannerTop, 800f, BannerSize, WarfrontProgressDraw.Gold, HorizontalAlignment.Center);
         _banner.Visible = false;
         model.Changed += Refresh;
         TreeExited += () => model.Changed -= Refresh;
