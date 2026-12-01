@@ -85,6 +85,16 @@ public class MusouOrkReactPlaybackTests
     }
 
     [Fact]
+    public void A_clip_too_weak_to_read_is_left_out()
+    {
+        Assert.True(MusouOrkReactPlayback.Strong(0.41f, 0.414f));
+        Assert.False(MusouOrkReactPlayback.Strong(0.075f, 0.414f));   // the Boy's headshot and the gun Boy's High_L at weight 1
+        float edge = MusouOrkReactPlayback.MinTravelShare * 0.414f / MusouOrkReactPlayback.WeightMax;
+        Assert.True(MusouOrkReactPlayback.Strong(edge + 1e-4f, 0.414f));
+        Assert.False(MusouOrkReactPlayback.Strong(edge - 1e-4f, 0.414f));
+    }
+
+    [Fact]
     public void The_blend_rises_and_falls_over_the_graphs_0_167_s_and_stays_in_0_to_1()
     {
         const float len = 0.633f;
@@ -213,6 +223,7 @@ public class MusouOrkReactPlaybackTests
         }
         Assert.EndsWith("_L_01", MusouOrkReactPlayback.StaggerClip(new Num.Vector2(1f, -1f), 3));
         Assert.EndsWith("_R_01", MusouOrkReactPlayback.StaggerClip(new Num.Vector2(-1f, -1f), 3));
+        Assert.Contains("_Front_", MusouOrkReactPlayback.StaggerClip(new Num.Vector2(1f, 1e-6f), 3));   // a pure side hit: the front reaction
     }
 
     [Fact]

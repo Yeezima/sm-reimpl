@@ -23,8 +23,13 @@ public static class MusouOrkReactPlayback
     public const float NobBigSize = 0.75f;
     /// <summary>The share of the strongest clips' head travel a flinch of size 1 is laid at (ours: 1 was a 41-degree chest twist and a 0.8 m hand swing on a light shot, measured 2026-11-29).</summary>
     public const float TravelShare = 0.65f;
-    /// <summary>The most a clip is laid at (times its authored size; ours, well below the old 2.2 that twisted the chest 135 degrees on a heavy blow).</summary>
-    public const float WeightMax = 1.5f;
+    /// <summary>The most a clip is laid at (times its authored size; ours, well below the old 2.2 that twisted the chest 135 degrees on a heavy blow; 1.5 still turned it 71 degrees on the trace).</summary>
+    public const float WeightMax = 1.2f;
+    /// <summary>A clip too weak to read: even at <see cref="WeightMax"/> its head travels under this share of the procedural flinch's at size 1 (ours). Its direction falls to the next clip or the procedural lean.</summary>
+    public const float MinTravelShare = 0.4f;
+
+    /// <summary>Whether a clip whose head travels <paramref name="clipMetres"/> at weight 1 can carry a flinch (<see cref="MinTravelShare"/> of <paramref name="referenceMetres"/> at <see cref="WeightMax"/>).</summary>
+    public static bool Strong(float clipMetres, float referenceMetres) => clipMetres * WeightMax >= MinTravelShare * referenceMetres;
     /// <summary>How well a clip's own head lean must fit the direction away from the hit (cosine, about 60 degrees) to be taken; none that fits: the procedural lean for that direction (ours).</summary>
     public const float MinFit = 0.5f;
     /// <summary>The arms' share of the clip (the shoulders and everything below them), as the original's headshot mask lays the shoulders at 0.25: the wind-up arm and its telegraph stay the attack's (supported by evidence for the 0.25: SM1 graph BOY_IMPORT_FLINCHES headshot mask, our reading; using it for every flinch is ours).</summary>
@@ -112,7 +117,7 @@ public static class MusouOrkReactPlayback
     /// </summary>
     public static string StaggerClip(Vector2 away, int id)
     {
-        string side = away.Y <= 0f ? "Front" : "Back";
+        string side = away.Y <= 0.25f ? "Front" : "Back";   // a hit from the side reads as the front reaction
         string height = MusouOrkVariety.Roll(id, 43) < 0.5f ? "Hi" : "Low";
         string hand = away.X > 0f ? "L" : "R";
         return $"BOY_1HM_REC_Lt_{side}_{height}_{hand}_01";
