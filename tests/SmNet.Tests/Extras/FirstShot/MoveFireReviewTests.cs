@@ -471,4 +471,197 @@ public class MoveFireReviewTests(ITestOutputHelper output)
         Assert.True(run[^1].S.Heat < run[end].S.Heat || !run[^1].S.Overheated);
         output.WriteLine($"{m}: overheated on tick {over}, move ends on {end}, heat {run[end].S.Heat:F1} -> {run[^1].S.Heat:F1}");
     }
+
+    // ---------------------------------------------------------------- re-review: moves that end inside the tick's step (IMP-1), rifles (MIN-1), readiness (MIN-2), the client's "before" (MIN-3)
+
+    static int FirstWhere(List<(PlayerState S, SelfEvents E)> run, int from, Func<PlayerState, bool> p)
+    {
+        for (int k = from; k < run.Count; k++) if (p(run[k].S)) return k;
+        return -1;
+    }
+
+    [Fact]
+    public void A_full_auto_pistol_held_through_a_roll_into_a_wall_with_sprint_held_fires_on()
+    {
+        // The True Grit bolter (a full-auto pistol-slot weapon) held from the roll's start, Shift + W held: the wall ends the roll inside its tick's step (no exit tick of its own).
+        var world = Wall(2f);
+        var noWall = new Level().Box(new(-100, -100, -1), new(100, 200, 0)).World();   // the floor alone
+        var start = At(On, TrueGritTactical, Vector3.Zero);
+        (InputButtons, float) Script(int k) => ((k == 0 ? J : N) | S | F, 1f);
+        var run = RunIn(world, On, start, 40, Script);
+        var free = RunIn(noWall, On, start, 40, Script);
+        int w = FirstWhere(run, 1, s => s.EvadeTicks == 0);
+        Assert.True(w > 1 && free[w].S.EvadeTicks > 0, $"the wall did not end the roll ({w})");
+        Assert.True(run[w].S.Position.Y < 2f);
+        for (int k = w; k < w + 12; k++) Assert.True(SmSim.FirstShot.Latched(run[k].S, On), $"tick {k}: the sprint took over after the wall (wall tick {w})");
+        Assert.True(run.Skip(w + 1).Take(12).Count(r => r.E.Fired) >= 3, "full auto went dead after the wall");
+    }
+
+    [Fact]
+    public void A_plasma_charge_held_through_a_dash_into_a_wall_with_sprint_held_carries_on()
+    {
+        var world = Wall(2.5f);
+        var start = At(On, AssaultPlasma, Vector3.Zero);
+        int release = -1;
+        List<(PlayerState S, SelfEvents E)> Run(int rel) => RunIn(world, On, start, 50, k => ((k == 0 ? J : N) | (k >= 1 ? S : N) | (k < rel ? F : N), k == 0 || k >= 1 ? 1f : 0f));
+        var probe = Run(1000);
+        int w = FirstWhere(probe, 1, s => s.EvadeTicks == 0);
+        Assert.True(w > 1 && probe[w].S.Position.Y < 2.5f && probe[w - 1].S.EvadeTicks > 0 && !probe[w - 1].S.EvadeLanded, $"the dash did not stop at the wall in its flight ({w})");
+        // The body falls after the wall (no sprint pull in the air: the latch is kept there), lands, and Shift + W then finds the trigger latched; released 3 ticks after the landing
+        // (past the charge's heavy stage), the charged shot leaves.
+        int ground = FirstWhere(probe, w, s => s.Grounded);
+        Assert.True(ground > w, "the body never landed");
+        release = Math.Max(ground + 3, 22);
+        var run = Run(release);
+        for (int k = w; k < release; k++)
+        {
+            Assert.True(run[k].S.Charging, $"tick {k}: the charge was dropped after the wall (wall tick {w})");
+            Assert.True(SmSim.FirstShot.Latched(run[k].S, On), $"tick {k}: no latch");
+        }
+        Assert.True(run[release].E.Fired && run[release].E.ShotStage > 0, "the charged shot did not leave on release");
+    }
+
+    [Fact]
+    public void A_full_auto_trigger_held_through_a_charge_landing_off_a_ledge_with_sprint_held_fires_on()
+    {
+        // The Tactical's bolter: the charge held in the air off a 3 m plateau ends on landing inside the tick's step (Rush.Move -> Landed).
+        var world = Ledge(0f, 3f);
+        var start = At(On, Tactical, new Vector3(0f, -12f, 3f), WeaponSlot.Ranged);
+        var run = RunIn(world, On, start, 90, k => k < 25 ? (S, 1f) : k == 25 ? (S | InputButtons.MeleeHeavy, 1f) : (S | F, 1f));
+        int air = FirstWhere(run, 26, s => s.Rush != RushPhase.None && !s.Grounded);
+        Assert.True(air > 0, "the charge was never held in the air");
+        int land = FirstWhere(run, air, s => s.Rush == RushPhase.None);
+        Assert.True(land > air && !run[land - 1].S.Grounded && run[land].S.Grounded, $"the charge did not end on its landing ({land})");
+        for (int k = land; k < land + 12; k++) Assert.True(SmSim.FirstShot.Latched(run[k].S, On), $"tick {k}: the sprint took over after the landing (landing tick {land})");
+        Assert.True(run.Skip(land + 1).Take(12).Count(r => r.E.Fired) >= 3, "full auto went dead after the landing");
+    }
+
+    [Fact]
+    public void A_plasma_charge_held_through_a_tackle_landing_with_sprint_held_carries_on()
+    {
+        // The Assault's tackle started over a high plateau (within its 3 m) and carried off the plateau's edge: still in the air at the lunge's end it is held, and its landing ends it inside the
+        // tick's step (EndsOnLanding). Edges tried until one does.
+        const float height = 12f;
+        foreach (float edge in new[] { 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f })
+        {
+            var world = Ledge(edge, height);
+            var start = At(On, AssaultPlasma, new Vector3(0f, 0f, height));
+            List<(PlayerState S, SelfEvents E)> Run(int rel) => RunIn(world, On, start, 90, k => ((k == 0 ? J : N) | (k == 12 ? M : N) | (k >= 13 ? S : N) | (k is >= 5 && k < rel ? F : N), k == 0 || k >= 13 ? 1f : 0f));
+            var probe = Run(1000);
+            int land = -1;
+            for (int k = 13; k < probe.Count; k++)
+                if (probe[k - 1].S.Rush == RushPhase.DashAttack && !probe[k - 1].S.Grounded && probe[k].S.Rush == RushPhase.None && probe[k].S.Grounded) { land = k; break; }
+            if (land < 0)
+            {
+                output.WriteLine($"edge {edge}: " + string.Join(" ", probe.Select((r, k) => $"{k}:{r.S.Rush}/{(r.S.Grounded ? "g" : "a")}/{r.S.Position.Y:F1}/{r.S.Position.Z:F1}").Skip(10).Take(45)));
+                continue;
+            }
+            int release = land + 5;
+            var run = Run(release);
+            for (int k = land; k < release; k++)
+            {
+                Assert.True(run[k].S.Charging, $"edge {edge}, tick {k}: the charge was dropped after the tackle's landing ({land})");
+                Assert.True(SmSim.FirstShot.Latched(run[k].S, On), $"edge {edge}, tick {k}: no latch");
+            }
+            Assert.True(run[release].E.Fired && run[release].E.ShotStage > 0);
+            output.WriteLine($"tackle landing off the edge at {edge} m: tick {land}");
+            return;
+        }
+        Assert.Fail("no plateau edge gave a held tackle that lands");
+    }
+
+    [Theory]
+    [InlineData(Tactical)]
+    public void A_rifle_held_through_the_roll_with_sprint_held_fires_from_the_tick_after_its_cut(int cls)
+    {
+        // The primary held from the roll's start with Shift + W: blocked in the roll and on its cut tick (the stick cuts it), then firing on, with no sprint tick between (MIN-1).
+        var c = On;
+        var s = Fresh(c, cls);
+        var run = new List<(PlayerState S, SelfEvents E)>();
+        for (int k = 0; k < 60; k++) { var e = Step(ref s, c, (k == 0 ? J : N) | S | F, 0f, 1f, (uint)k); run.Add((s, e)); }
+        int cut = FirstWhere(run, 1, st => st.EvadeTicks == 0);
+        Assert.True(cut > 1, "the move never ended");
+        Assert.DoesNotContain(run.Take(cut + 1), r => r.E.Fired);   // the block stays in the move and on its cut tick
+        Assert.True(run[cut + 1].E.Fired, $"no shot on the tick after the cut ({cut})");
+        int cooldown = (int)MathF.Ceiling(Loadouts.InHand(c, run[cut].S)!.ShotCooldown / Dt - 1e-3f);
+        var ticks = run.Select((r, k) => (r, k)).Where(p => p.r.E.Fired).Select(p => p.k).ToList();
+        Assert.True(ticks.Count >= 5);
+        for (int n = 1; n < ticks.Count; n++) Assert.True(ticks[n] - ticks[n - 1] <= cooldown + 1, $"a gap from {ticks[n - 1]} to {ticks[n]}");
+        for (int k = cut; k < run.Count; k++) Assert.True(SmSim.FirstShot.Latched(run[k].S, c), $"tick {k}: the sprint took over");
+    }
+
+    [Fact]
+    public void A_dry_or_overheated_weapon_held_through_a_charges_end_lets_the_sprint_take_over()
+    {
+        // MIN-2: only a weapon that could fire latches at a move's end. A dry bolter and an overheated plasma pistol held through the charge with Shift + W: the sprint resumes after it.
+        foreach (var (cls, slot, setup) in new (int, WeaponSlot, Func<PlayerState, PlayerState>)[]
+        {
+            (Tactical, WeaponSlot.Ranged, st => st with { Clip = 0 }),
+            (TacticalPlasma, WeaponSlot.Pistol, st => st with { Heat = PlasmaPistol.Heat!.Overheat, Overheated = true }),
+        })
+        {
+            var s = setup(Sprinted(On, cls, slot));
+            var run = new List<(PlayerState S, SelfEvents E)>();
+            for (int k = 0; k < 70; k++) { var e = Step(ref s, On, (k == 0 ? InputButtons.MeleeHeavy : N) | S | F, 0f, 1f, (uint)(100 + k)); run.Add((s, e)); }
+            int exit = FirstWhere(run, 1, st => st.Rush == RushPhase.None);
+            Assert.True(exit > 1);
+            Assert.DoesNotContain(run, r => r.E.Fired);
+            for (int k = exit; k < run.Count; k++) Assert.False(SmSim.FirstShot.Latched(run[k].S, On), $"class {cls}: latched on tick {k}");
+            Assert.True(Speed(run[^1].S) > On.RunSpeed + 0.5f, $"class {cls}: the sprint did not take over ({Speed(run[^1].S):F2} m/s)");
+            Assert.Equal(0f, run[exit].S.ReloadLeft);   // the dry trigger starts no reload under the sprint
+        }
+    }
+
+    [Fact]
+    public void The_state_before_a_tick_is_the_kept_prediction_then_the_acknowledged_state_then_the_newest_predecessor()
+    {
+        var a = Fresh(On, Tactical) with { Position = new Vector3(1f, 0f, 0f) };
+        var b = a with { Position = new Vector3(2f, 0f, 0f) };
+        var c = a with { Position = new Vector3(3f, 0f, 0f) };
+        var kept = new Dictionary<uint, PlayerState> { [10] = a, [11] = b };
+        PlayerState? History(uint t) => kept.TryGetValue(t, out var v) ? v : null;
+        // The kept prediction after the tick before.
+        Assert.True(SmNet.PredictedBefore.Select(12, History, 9, c, 12, c, out var st) && st == b);
+        Assert.True(SmNet.PredictedBefore.Select(11, History, 9, c, 12, c, out st) && st == a);
+        // The tick before already acknowledged (its prediction dropped): the acknowledged server state, also for a catch-up frame's older tick (R-1).
+        Assert.True(SmNet.PredictedBefore.Select(10, History, 9, c, 12, b, out st) && st == c);
+        // Neither: the newest tick's predecessor.
+        Assert.True(SmNet.PredictedBefore.Select(20, History, 9, a, 20, c, out st) && st == c);
+        // None at all.
+        Assert.False(SmNet.PredictedBefore.Select(15, History, 9, a, 20, c, out _));
+        Assert.False(SmNet.PredictedBefore.Select(0, History, 0, a, 0, c, out _));
+    }
+
+    [Fact]
+    public void A_catch_up_frames_oldest_tick_finds_the_acknowledged_state_as_its_before()
+    {
+        // R-1 in a live link (150 ms round trip, 5 % loss): at every moment the oldest kept prediction's tick t0 has its tick before acknowledged; TryPredictedBefore(t0) gives the
+        // server's state of t0 - 1 (before MIN-3 the picture had none there and drew the after-move origin).
+        var config = On with { Weapons = [.. On.Weapons.Select(w => w with { Damage = 0f })] };
+        var link = new LinkConditions(TimeSpan.FromMilliseconds(75), TimeSpan.FromMilliseconds(10), 0.05);
+        var h = new Harness(link, 941, 0, config, new ServerOptions { PeerTimeout = TimeSpan.FromMinutes(5) });
+        h.AddClient(nonce: 960, options: new ClientOptions { RequestedClass = (byte)AssaultBolt, SmoothInputLead = false });
+        var truth = new Dictionary<uint, Dictionary<int, PlayerState>>();
+        int checkedAck = 0, wrong = 0, viaHistory = 0;
+        h.Run(TimeSpan.FromSeconds(20), (i, t) => new PlayerInput(t, 0f, (t / 40) % 2 == 0 ? 1f : 0f, 0.002f * t, t % 45 == 3 ? InputButtons.Jump : InputButtons.None), () =>
+        {
+            truth[h.Server.World.Tick] = new Dictionary<int, PlayerState>(h.Server.World.Players);
+            var client = h.Clients[0];
+            if (client.Status != ClientStatus.Connected || !client.Predicted.Alive) return;
+            uint t0 = client.Tick;
+            while (t0 > 1 && client.TryPredictedAfter(t0 - 1, out _)) t0--;
+            if (!client.TryPredictedAfter(t0, out _)) return;
+            if (!client.TryPredictedBefore(t0, out var before)) return;
+            if (truth.TryGetValue(t0 - 1, out var w) && w.TryGetValue(client.PlayerId, out var real))
+            {
+                checkedAck++;
+                if (Vector3.Distance(real.Position, before.Position) > 1e-4f) wrong++;
+            }
+            if (client.TryPredictedAfter(client.Tick - 1, out var prev) && client.TryPredictedBefore(client.Tick, out var b2) && b2 == prev) viaHistory++;
+        });
+        output.WriteLine($"acknowledged path checked {checkedAck} times, {wrong} wrong; history path {viaHistory}");
+        Assert.True(checkedAck > 1000, $"only {checkedAck}");
+        Assert.Equal(0, wrong);
+        Assert.True(viaHistory > 1000);
+    }
 }

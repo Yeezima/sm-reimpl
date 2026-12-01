@@ -234,6 +234,16 @@ public sealed partial class GameClient
         if (_history.TryGetValue(tick, out var entry)) { state = entry.State; return true; }
         state = default; return false;
     }
+    /// <summary>
+    /// Move fire (item 1b, review MIN-3): the own state before the input of <paramref name="tick"/> was applied, the state a converged shot of that tick leaves from
+    /// (<see cref="SmSim.MoveFire.AimedFrom"/>): the prediction after the tick before while it is kept; the server's state of the tick before when that tick was the last acknowledged
+    /// (its prediction is dropped at the acknowledgement: a frame that runs several ticks right after it, R-1); <see cref="PreviousPredicted"/> for the newest tick; else none.
+    /// </summary>
+    public bool TryPredictedBefore(uint tick, out PlayerState state) =>
+        PredictedBefore.Select(tick, t => _history.TryGetValue(t, out var h) ? h.State : null, _acknowledgedTick, _acknowledgedState, Tick, PreviousPredicted, out state);
+    /// <summary>The server tick of the newest own full record reconciled from and the authoritative state it gave (<see cref="TryPredictedBefore"/>); 0 none yet.</summary>
+    uint _acknowledgedTick;
+    PlayerState _acknowledgedState;
     /// <summary>feel/controls: the predicted state one tick before <see cref="PreviousPredicted"/> (drawn while the newest tick ran early, <see cref="DrawPair"/>).</summary>
     PlayerState _prePrevious;
     /// <summary>
@@ -548,6 +558,7 @@ public sealed partial class GameClient
         Predicted = default;
         PreviousPredicted = default;
         _prePrevious = default;
+        _acknowledgedTick = 0; _acknowledgedState = default;
         _earlyRanAt = null;
         _tickStretch = 0; _leadFiltered = double.NaN; _slackFiltered = double.NaN; _slackWindow.Clear(); _lossWindow.Clear(); LossTicks = 1; MeasuredLoss = 0; _interpolation.Reset(); JitterGuard = 0; _firstInputTick = Tick + 1;   // net/responsive
         StartKeepAlive();   // fix/stall-keepalive
@@ -656,6 +667,7 @@ public sealed partial class GameClient
 
         // Reconcile: take the authoritative state and replay every input the server has not applied yet.
         foreach (var old in _history.Keys.Where(t => t <= s.ServerTick).ToList()) _history.Remove(old);
+        (_acknowledgedTick, _acknowledgedState) = (s.ServerTick, mine);   // move fire: the state before the tick after it (TryPredictedBefore)
         // After a client stall the snapshot can be ahead of the client's own tick: inputs for the ticks it already
         // contains can never be applied, so resume sampling after it instead of replaying them on top of it (overshoot).
         if (s.ServerTick > Tick)
