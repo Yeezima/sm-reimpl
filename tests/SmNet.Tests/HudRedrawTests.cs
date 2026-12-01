@@ -1,0 +1,220 @@
+using System.Text.RegularExpressions;
+using SmClient;
+
+namespace SmNet.Tests;
+
+/// <summary>
+/// perf-variants-1130, variant 1 (the HUD redrawn only where its draw calls changed): the engine-free dirty check (<see cref="HudDrawList"/>, <see cref="HudSegmentLists"/>) and
+/// source checks that every CanvasItem draw method the HUD calls goes through the recording wrappers of client/HudRedraw.cs.
+/// </summary>
+public class HudRedrawTests
+{
+    static HudDrawList List(params object[] items)
+    {
+        var l = new HudDrawList();
+        foreach (var o in items)
+            switch (o)
+            {
+                case ("op", int code): l.Op(code); break;
+                case float f: l.F(f); break;
+                case int i: l.I(i); break;
+                case bool b: l.B(b); break;
+                default: l.Ref(o); break;
+            }
+        return l;
+    }
+
+    [Fact]
+    public void Equal_calls_with_equal_arguments_compare_equal()
+    {
+        var font = new object();
+        var a = List(("op", 13), font, 1.5f, 2f, "Kill P3", 0, 28, true);
+        var b = List(("op", 13), font, 1.5f, 2f, new string("Kill P3".ToCharArray()), 0, 28, true);   // text compares by value
+        Assert.True(a.SameAs(b));
+        Assert.True(b.SameAs(a));
+        Assert.True(new HudDrawList().SameAs(new HudDrawList()));
+    }
+
+    [Fact]
+    public void Any_changed_argument_makes_the_lists_differ()
+    {
+        var font = new object();
+        var a = List(("op", 13), font, 1.5f, "Kill P3", 28);
+        Assert.False(a.SameAs(List(("op", 13), font, 1.5000001f, "Kill P3", 28)));   // the smallest float change
+        Assert.False(a.SameAs(List(("op", 13), font, 1.5f, "Kill P4", 28)));
+        Assert.False(a.SameAs(List(("op", 13), font, 1.5f, "Kill P3", 29)));
+        Assert.False(a.SameAs(List(("op", 14), font, 1.5f, "Kill P3", 28)));
+        Assert.False(a.SameAs(List(("op", 13), new object(), 1.5f, "Kill P3", 28)));   // another resource: compared by reference
+        Assert.False(a.SameAs(List(("op", 13), font, 1.5f, "Kill P3", 28, ("op", 1))));   // one call more
+        Assert.False(a.SameAs(List(("op", 13), font, 1.5f, "Kill P3")));
+    }
+
+    [Fact]
+    public void Floats_compare_by_their_bits()
+    {
+        Assert.False(List(0f).SameAs(List(-0f)));   // a sign change is a change
+        Assert.True(List(float.NaN).SameAs(List(float.NaN)));   // the same NaN is no change (it would redraw for ever otherwise)
+        Assert.True(List(float.PositiveInfinity).SameAs(List(float.PositiveInfinity)));
+    }
+
+    [Fact]
+    public void A_poisoned_list_never_compares_equal()
+    {
+        var a = List(("op", 12), 1f); a.Poison();
+        var b = List(("op", 12), 1f);
+        Assert.False(a.SameAs(b));
+        Assert.False(b.SameAs(a));
+        Assert.False(a.SameAs(a));
+        a.Clear();
+        Assert.False(a.Poisoned);
+        Assert.True(a.SameAs(new HudDrawList()));
+    }
+
+    [Fact]
+    public void The_reader_returns_what_was_written_in_order()
+    {
+        var tex = new object();
+        var l = new HudDrawList();
+        l.Op(7); l.Ref(tex); l.F(-0f); l.F(3.25f); l.I(-1); l.B(true); l.Ref(null); l.Op(2); l.F(float.NaN);
+        var r = l.Read();
+        Assert.Equal(7, r.Op());
+        Assert.Same(tex, r.Ref<object>());
+        Assert.Equal(BitConverter.SingleToInt32Bits(-0f), BitConverter.SingleToInt32Bits(r.F()));
+        Assert.Equal(3.25f, r.F());
+        Assert.Equal(-1, r.I());
+        Assert.True(r.B());
+        Assert.Null(r.Ref<object>());
+        Assert.Equal(2, r.Op());
+        Assert.True(float.IsNaN(r.F()));
+        Assert.False(r.More);
+        Assert.Equal(2, l.Ops);
+    }
+
+    [Fact]
+    public void Segments_redraw_on_first_show_then_only_when_their_calls_change()
+    {
+        var s = new HudSegmentLists(3);
+        void Frame(float world, float centre, string clock)
+        {
+            s.BeginFrame();
+            s.Recording(0).Op(1); s.Recording(0).Ref(clock);
+            s.Recording(1).Op(2); s.Recording(1).F(world);
+            s.Recording(2).Op(3); s.Recording(2).F(centre);
+        }
+        Frame(1f, 0f, "9:59");
+        Assert.Equal(0b111, s.Commit());   // nothing shown yet: every segment is drawn
+        Frame(1f, 0f, "9:59");
+        Assert.Equal(0, s.Commit());   // the same calls: nothing is drawn again
+        Frame(2f, 0f, "9:59");
+        Assert.Equal(0b010, s.Commit());   // a world marker moved: only its segment
+        Frame(2f, 0.5f, "9:58");
+        Assert.Equal(0b101, s.Commit());
+        Assert.Equal(4, s.Frames);
+        Assert.Equal(new long[] { 2, 2, 2 }, new[] { s.Redraws(0), s.Redraws(1), s.Redraws(2) });
+        // What a segment shows is always the latest recording that differed: the replay draws it.
+        var r = s.Shown(2).Read();
+        Assert.Equal(3, r.Op());
+        Assert.Equal(0.5f, r.F());
+    }
+
+    [Fact]
+    public void An_empty_segment_that_was_never_drawn_is_drawn_once()
+    {
+        var s = new HudSegmentLists(2);
+        s.BeginFrame();
+        s.Recording(1).Op(1);
+        Assert.Equal(0b11, s.Commit());   // segment 0 empty: shown once (clearing whatever its item held)
+        s.BeginFrame();
+        s.Recording(1).Op(1);
+        Assert.Equal(0, s.Commit());
+        s.BeginFrame();   // the HUD drew nothing this frame (no font yet, an empty frame): every non-empty segment is cleared
+        Assert.Equal(0b10, s.Commit());
+    }
+
+    [Fact]
+    public void A_segment_with_a_poisoned_recording_redraws_every_frame()
+    {
+        var s = new HudSegmentLists(1);
+        for (int i = 0; i < 3; i++)
+        {
+            s.BeginFrame();
+            s.Recording(0).Op(12); s.Recording(0).Poison();
+            Assert.Equal(1, s.Commit());
+        }
+    }
+
+    // ---------------------------------------------------------------- the HUD's draw calls all go through the recording
+
+    static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "SmReimpl.slnx"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
+    }
+
+    /// <summary>Every client source file that declares a part of the HUD class (its draw calls bind to the hiding wrappers only inside the class).</summary>
+    static List<string> HudPartFiles()
+    {
+        var client = Path.Combine(RepoRoot(), "client");
+        return Directory.EnumerateFiles(client, "*.cs", SearchOption.AllDirectories)
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\bpartial\s+class\s+Hud\b")).ToList();
+    }
+
+    /// <summary>CanvasItem's draw methods (Godot 4.7), the names the HUD could call.</summary>
+    static readonly string[] CanvasItemDrawMethods =
+    [
+        "DrawAnimationSlice", "DrawArc", "DrawChar", "DrawCharOutline", "DrawCircle", "DrawColoredPolygon", "DrawDashedLine", "DrawEllipse", "DrawEllipseArc", "DrawEndAnimation",
+        "DrawLcdTextureRectRegion", "DrawLine", "DrawMesh", "DrawMsdfTextureRectRegion", "DrawMultiline", "DrawMultilineColors", "DrawMultilineString", "DrawMultilineStringOutline",
+        "DrawMultimesh", "DrawPolygon", "DrawPolyline", "DrawPolylineColors", "DrawPrimitive", "DrawRect", "DrawSetTransform", "DrawSetTransformMatrix", "DrawString", "DrawStringOutline",
+        "DrawStyleBox", "DrawTexture", "DrawTextureRect", "DrawTextureRectRegion",
+    ];
+
+    [Fact]
+    public void Every_canvas_draw_method_the_hud_calls_has_a_recording_wrapper()
+    {
+        var files = HudPartFiles();
+        Assert.Contains(files, f => f.EndsWith(Path.Combine("client", "Hud.cs"), StringComparison.OrdinalIgnoreCase));
+        string wrappers = File.ReadAllText(Path.Combine(RepoRoot(), "client", "HudRedraw.cs"));
+        var missing = new List<string>();
+        foreach (var file in files)
+        {
+            if (file.EndsWith("HudRedraw.cs", StringComparison.OrdinalIgnoreCase)) continue;
+            string text = File.ReadAllText(file);
+            foreach (var name in CanvasItemDrawMethods)
+                if (Regex.IsMatch(text, $@"(?<![\w.]){name}\s*\(") && !Regex.IsMatch(wrappers, $@"\bnew\s+void\s+{name}\s*\("))
+                    missing.Add($"{Path.GetFileName(file)}: {name}");
+        }
+        Assert.True(missing.Count == 0, "draw calls without a recording wrapper in client/HudRedraw.cs (they would bypass the dirty check): " + string.Join(", ", missing));
+    }
+
+    [Fact]
+    public void The_hud_never_draws_through_another_object_or_base_inside_its_parts()
+    {
+        // A call like base.DrawRect(...) or someNode.DrawRect(...) inside the HUD would skip the recording; only HudRedraw.cs itself (the wrappers and the replay) may do that.
+        var offenders = new List<string>();
+        foreach (var file in HudPartFiles())
+        {
+            if (file.EndsWith("HudRedraw.cs", StringComparison.OrdinalIgnoreCase)) continue;
+            string text = File.ReadAllText(file);
+            foreach (var name in CanvasItemDrawMethods)
+                foreach (Match m in Regex.Matches(text, $@"\b(\w+)\s*\.\s*{name}\s*\("))
+                    offenders.Add($"{Path.GetFileName(file)}: {m.Value}");
+        }
+        Assert.True(offenders.Count == 0, string.Join(", ", offenders));
+    }
+
+    [Fact]
+    public void The_segments_are_entered_in_drawing_order()
+    {
+        string redraw = File.ReadAllText(Path.Combine(RepoRoot(), "client", "HudRedraw.cs"));
+        var order = Regex.Matches(Regex.Match(redraw, @"const int (SegStatus = 0[^;]*);").Groups[1].Value, @"(Seg\w+) = (\d+)").ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value));
+        Assert.Equal(9, order.Count);   // eight segments and the count
+        string hud = File.ReadAllText(Path.Combine(RepoRoot(), "client", "Hud.cs"));
+        string body = hud[hud.IndexOf("void DrawHud()", StringComparison.Ordinal)..];
+        body = body[..body.IndexOf("void DrawStatus(", StringComparison.Ordinal)];
+        // The in-game path (after the not-in-game early return) moves through the segments strictly upwards.
+        string inGame = body[(body.IndexOf("return; }", StringComparison.Ordinal) + 1)..];
+        var seen = Regex.Matches(inGame, @"\bSeg\((Seg\w+)\)").Select(m => order[m.Groups[1].Value]).ToList();
+        Assert.Equal(Enumerable.Range(1, 7).ToList(), seen);
+    }
+}

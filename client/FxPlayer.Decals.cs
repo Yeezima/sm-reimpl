@@ -216,7 +216,9 @@ public sealed partial class FxPlayer
         if (r.Node is { } node) node.Modulate = new Color(colour.X, colour.Y, colour.Z, a);
         else if (r.Material is { } material)
         {
-            material.SetShaderParameter("tint", new Color(colour.X, colour.Y, colour.Z, a));
+            // perf-fx-sound churn: the parameter names as kept StringNames (a string argument makes a new StringName per glow per frame); --old-fx-frame passes the strings.
+            if (OldFrame) material.SetShaderParameter("tint", new Color(colour.X, colour.Y, colour.Z, a));
+            else material.SetShaderParameter(TintParam, new Color(colour.X, colour.Y, colour.Z, a));
             int cells = n.TileU * n.TileV;
             if (cells > 1)
             {
@@ -224,12 +226,16 @@ public sealed partial class FxPlayer
                 if (frame != r.LastFrame)
                 {
                     r.LastFrame = frame;
-                    material.SetShaderParameter("cell_scale", new Vector2(1f / n.TileU, 1f / n.TileV));
-                    material.SetShaderParameter("cell_offset", new Vector2(frame % n.TileU / (float)n.TileU, frame / n.TileU / (float)n.TileV));
+                    var scale = new Vector2(1f / n.TileU, 1f / n.TileV);
+                    var offset = new Vector2(frame % n.TileU / (float)n.TileU, frame / n.TileU / (float)n.TileV);
+                    if (OldFrame) { material.SetShaderParameter("cell_scale", scale); material.SetShaderParameter("cell_offset", offset); }
+                    else { material.SetShaderParameter(CellScaleParam, scale); material.SetShaderParameter(CellOffsetParam, offset); }
                 }
             }
         }
     }
+
+    static readonly StringName TintParam = "tint", CellScaleParam = "cell_scale", CellOffsetParam = "cell_offset";
 
     void FadeDecals(double dt)
     {
