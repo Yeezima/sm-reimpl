@@ -23,12 +23,12 @@ public class DeathScreenLayoutTests
 
     static readonly (int W, int H)[] Sizes = [(1280, 720), (1920, 1080), (2560, 1440), (2560, 1080), (3440, 1440), (1920, 1200), (1440, 1080)];
 
-    static DeathCard Killer(string name, bool ally = false, bool m4 = false, bool headshot = true) =>
+    static DeathCard Killer(string name, bool ally = false, bool m4 = false, bool headshot = true, bool slain = false) =>
         new DeathCard(ally ? DeathCardKind.Ally : DeathCardKind.Killer, ally ? DeathCardRules.SlainByAlly : DeathCardRules.SlainBy, name, "CHAOS RAPTOR", Team.Chaos, 3, "HEAVY BOLTER", "heavy_bolter", headshot, 7)
         {
-            Vitals = m4 ? new DeathCardVitals(0f, 100f, 62f, 100f, true) : null,
-            Perks = m4 ? [new DeathCardPerk("POWER SWORDSMAN'S ZEAL", ""), new DeathCardPerk("IMPENETRABLE", "")] : [],
-            DistanceMetres = m4 ? 23f : null,
+            Vitals = m4 || slain ? new DeathCardVitals(0f, 100f, slain ? 0f : 62f, 100f, !slain) : null,
+            Perks = m4 || slain ? [new DeathCardPerk("POWER SWORDSMAN'S ZEAL", ""), new DeathCardPerk(DeathCardRules.NoPerk, "") { Empty = true }] : [],
+            DistanceMetres = m4 && !slain ? 23f : null,
         };
 
     static IEnumerable<(string Name, DeathScreenInputs Input)> Cases()
@@ -40,6 +40,8 @@ public class DeathScreenLayoutTests
             ("killer-wide", Killer(new string('W', 32)), null),
             ("ally", Killer("Brother Castor", ally: true, headshot: false), null),
             ("killer-m4", Killer("XxGRIMDARK WARMASTER OF THE EYExX", m4: true), null),
+            ("killer-slain", Killer("XxGRIMDARK WARMASTER OF THE EYExX", slain: true), null),
+            ("ally-m4", Killer("Brother Castor", ally: true, m4: true), null),
             ("own-hand", new DeathCard(DeathCardKind.OwnHand, DeathCardRules.OwnHand, "", "", Team.None, 1, "FRAG GRENADE", "frag", false, 1), null),
             ("fall", new DeathCard(DeathCardKind.Fall, DeathCardRules.Fell, "", "", Team.None, 0, "", "", false, 1), null),
             ("unknown", DeathCardRules.Unknown(), null),
@@ -167,6 +169,38 @@ public class DeathScreenLayoutTests
         Assert.Single(r.Of(DeathItemKind.HeadshotTag));
         Assert.Equal("HEAVY BOLTER", r.Of(DeathItemKind.WeaponName).Single().Text);
         Assert.True(r.Panel.H < 478f);
+    }
+
+    [Fact]
+    public void With_KillInfo_the_card_has_two_meters_with_numbers_two_perk_rows_and_the_distance()
+    {
+        var r = DeathScreenLayout.Compute(1920f, 1080f, new DeathScreenInputs { Title = "SLAIN", Card = Killer("Kasthrax", m4: true), Hints = [new("ESC", "CHANGE LOADOUT")] }, Estimate);
+        Assert.Equal(["ARMOUR", "HEALTH"], r.Of(DeathItemKind.VitalsLabel).Select(i => i.Text));
+        Assert.Equal(["0", "62"], r.Of(DeathItemKind.VitalsNumber).Select(i => i.Text));
+        var meters = r.Of(DeathItemKind.VitalsMeter).ToList();
+        Assert.Equal(2, meters.Count);
+        Assert.All(meters, m => Assert.Equal((200f, 2f * DeathScreenLayout.MeterHalf), (m.Box.W, m.Box.H)));
+        Assert.Equal([0, 1], r.Of(DeathItemKind.PerkIcon).Select(i => i.Index));
+        Assert.Equal(["POWER SWORDSMAN'S ZEAL", "NO PERK"], r.Of(DeathItemKind.PerkName).Select(i => i.Text));
+        Assert.Equal("23 M", r.Of(DeathItemKind.Distance).Single().Text);
+        Assert.Empty(r.Of(DeathItemKind.KillerSlain));
+        // Meters and numbers sit on their label's row, apart.
+        foreach (var row in new[] { 0, 1 })
+        {
+            var meter = meters[row].Box; var number = r.Of(DeathItemKind.VitalsNumber).ElementAt(row).Box; var label = r.Of(DeathItemKind.VitalsLabel).ElementAt(row).Box;
+            Assert.True(label.X1 + 8f <= meter.X0 && meter.X1 + 8f <= number.X0, $"row {row}: {label} {meter} {number}");
+        }
+    }
+
+    [Fact]
+    public void A_slain_killer_gives_one_killer_slain_row_and_no_meters_numbers_or_distance()
+    {
+        var r = DeathScreenLayout.Compute(1920f, 1080f, new DeathScreenInputs { Title = "SLAIN", Card = Killer("Kasthrax", slain: true), Hints = [new("ESC", "CHANGE LOADOUT")] }, Estimate);
+        Assert.Equal("KILLER SLAIN", r.Of(DeathItemKind.KillerSlain).Single().Text);
+        foreach (var kind in new[] { DeathItemKind.VitalsLabel, DeathItemKind.VitalsMeter, DeathItemKind.VitalsNumber, DeathItemKind.Distance }) Assert.Empty(r.Of(kind));
+        Assert.Equal(2, r.Of(DeathItemKind.PerkName).Count());
+        var full = DeathScreenLayout.Compute(1920f, 1080f, new DeathScreenInputs { Title = "SLAIN", Card = Killer("Kasthrax", m4: true), Hints = [new("ESC", "CHANGE LOADOUT")] }, Estimate);
+        Assert.True(r.Panel.H < full.Panel.H);
     }
 
     [Fact]

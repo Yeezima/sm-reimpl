@@ -575,6 +575,10 @@ public static partial class Protocol
     // 96 (devtools-mode-pick; the owner 2026-12-01): developer tools only. DevCommandKind.PickMode (18: argument the GameMode, 0 Annihilation, 1 Seize Ground): the match ends and the supervisor starts the
     //     current map (or the mode's first pickable map) in that mode, which stays the server's mode. No new DevNote and no DevState change (the answer's words ride DevState.Text).
     //     No sim change; the config hash is unchanged.
+    //     Also in 96 (death screen redesign M4, same unshipped bump; one protocol bump per ship; the owner 2026-12-01, round 4 "Use your picks"): a new server-to-client message KillInfo (24, Protocol.KillInfo.cs, 28 bytes with the kind byte), sent only to a
+    //     death's victim when another player killed: the killer's health and armour points and their maxima at the end of the kill tick, perk 1 and perk 2 (255 none), the exact distance (m) and
+    //     whether the killer still lived. Repeated with every snapshot that still carries the kill entry for the victim (until acknowledged); no new acknowledgement. A narrow exception to
+    //     "clients never learn other players' health" (docs/changes-from-original.md, Networking). Snapshots, kill entries and every other layout unchanged; no sim change; the config hash is unchanged.
     public const ushort Version = 96;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
@@ -706,6 +710,8 @@ public static partial class Protocol
         DevCancelEdit = 22,
         /// <summary>Protocol 80: server to client, the cancel table's hash and, when it is edited, its changes against the shipped default (Protocol.DevCancel.cs).</summary>
         DevCancelSync = 23,
+        /// <summary>Protocol 96: server to client, the victim's killer at the kill tick (Protocol.KillInfo.cs; death screen redesign M4).</summary>
+        KillInfo = 24,
     }
 
     /// <summary>
@@ -980,6 +986,7 @@ public static partial class Protocol
                 break;
             }
             case EnemyBars eb: WriteBars(w, eb); break;   // protocol 44 (Protocol.Bars.cs)
+            case KillInfo ki: WriteKillInfo(w, ki); break;   // protocol 96 (Protocol.KillInfo.cs)
             case SpawnRequest sr: WriteSpawnRequest(w, sr); break;   // protocol 58 (Protocol.Spawn.cs)
             case DevCommand dc: WriteDevCommand(w, dc); break;   // protocol 80 (Protocol.Dev.cs)
             case DevState ds: WriteDevState(w, ds); break;   // protocol 80 (Protocol.Dev.cs)
@@ -1026,6 +1033,7 @@ public static partial class Protocol
                 Kind.Scoreboard => ReadScoreboard(ref r),
                 Kind.Pickups => ReadPickups(ref r),
                 Kind.EnemyBars => ReadBars(ref r),
+                Kind.KillInfo => ReadKillInfo(ref r),   // protocol 96 (Protocol.KillInfo.cs)
                 Kind.Extras => packet.Length <= MaxExtrasMessageBytes ? ReadExtras(ref r) : null,   // added content's envelope: oversized is refused
                 Kind.ExtrasCommand => ReadExtrasCommand(ref r),
                 _ => null,
