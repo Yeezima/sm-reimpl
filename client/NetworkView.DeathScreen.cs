@@ -29,6 +29,12 @@ public partial class NetworkView
     static bool OldDeathScreen => DeathArgs.Contains("--old-death-screen");
     static bool NoKillerPanel => DeathArgs.Contains("--no-killer-panel");
     static bool NoDeathFade => DeathArgs.Contains("--no-death-fade");
+    /// <summary>
+    /// Test aid <c>--death-screen-shots &lt;prefix&gt;</c> (M4; real deaths, real values): per death on the new screen, <c>&lt;prefix&gt;-dN-panel.png</c> once the panel has shown 0.5 s with its
+    /// killer message (or 2 s without one), and a burst <c>&lt;prefix&gt;-dN-fade-&lt;ms&gt;.png</c> at 15 a second from 2.5 s of respawn time left to 1.5 s alive, each logged as <c>DEATHSHOT</c> with the
+    /// fade's opacity and the respawn time left (the fade's length can be read from the log).
+    /// </summary>
+    static string? DeathShotsPrefix => Array.IndexOf(DeathArgs, "--death-screen-shots") is var j && j >= 0 && j + 1 < DeathArgs.Length && !DeathArgs[j + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[j + 1] : null;
     static string? DeathDemoPrefix => Array.IndexOf(DeathArgs, "--death-screen-demo") is var i && i >= 0 && i + 1 < DeathArgs.Length && !DeathArgs[i + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[i + 1] : null;
 
     DeathScreenView? _deathView;
@@ -171,6 +177,41 @@ public partial class NetworkView
             _deathView.LateError = newScreen && !dead && !PickerOpen && !_boardUp ? _dsLateError : "";
         }
         _deathView.Visible = show || _deathView.LateError.Length > 0;
+        DeathShotsFrame(show, dead, me.RespawnLeft);
+    }
+
+    // ---- --death-screen-shots <prefix> (test aid; real deaths) ----
+
+    int _dsShotDeath;
+    bool _dsShotPanel, _dsShotWasDead;
+    double _dsShotNext, _dsShotAliveAt = double.NegativeInfinity;
+
+    void DeathShotsFrame(bool shown, bool dead, float respawnLeft)
+    {
+        if (DeathShotsPrefix is not { } prefix || _bot) return;
+        if (dead && !_dsShotWasDead) { _dsShotDeath++; _dsShotPanel = false; _dsShotNext = 0; }
+        if (!dead && _dsShotWasDead) _dsShotAliveAt = _connectedFor;
+        _dsShotWasDead = dead;
+        if (dead && shown && !_dsShotPanel && (_dsCard?.Vitals is not null ? _connectedFor - _dsDeathAt >= DeathCardRules.ShowAfterSeconds + 0.5 : _connectedFor - _dsDeathAt >= 2.0))
+        {
+            _dsShotPanel = true;
+            DeathShot(prefix, $"d{_dsShotDeath}-panel", respawnLeft);
+        }
+        bool burst = (dead && respawnLeft <= 2.5f) || (!dead && _connectedFor - _dsShotAliveAt <= 1.5);
+        if (_dsShotDeath > 0 && burst && _connectedFor >= _dsShotNext)
+        {
+            _dsShotNext = _connectedFor + 1.0 / 15.0;
+            DeathShot(prefix, $"d{_dsShotDeath}-fade-{(long)(Time.GetTicksMsec()):D9}", respawnLeft);
+        }
+    }
+
+    void DeathShot(string prefix, string name, float respawnLeft)
+    {
+        string path = DeathDemoPath(prefix, name);
+        bool ok = GetViewport().GetTexture().GetImage().SavePng(path) == Error.Ok;
+        var v = _dsCard?.Vitals;
+        GD.Print($"DEATHSHOT {name} {(ok ? "saved" : "FAILED")} ms {Time.GetTicksMsec()} alpha {(_deathFade?.Alpha ?? 0f):F3} respawn_left {respawnLeft:F3} " +
+                 $"card {(_dsCard is null ? "none" : $"{_dsCard.Kind} #{_dsCard.Sequence} vitals {(v is null ? "-" : v.KillerAlive ? $"{v.ArmourText}/{v.HealthText}" : "slain")} perks {_dsCard.Perks.Count} dist '{_dsCard.DistanceText}'")} {path}");
     }
 
     /// <summary>The killer's shoulder emblem now (his look's emblem, else his badge); null while his look is not resolved (the side emblem stands in).</summary>
