@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4616 spec table rows: **3445 tagged**, 768 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 484 | 422 | 401 | 127 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
+| Weapons (critical) | 130 | 84 | 113 | 54 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,22 +53,22 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3436** | 3119 | 2394 | 1042 | 37 |
+| **All areas** | **3445** | 3128 | 2400 | 1043 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2203 |
-| confidence: medium | 1177 |
-| confidence: low | 1106 |
+| kind: ours | 2212 |
+| confidence: medium | 1182 |
+| confidence: low | 1107 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
 | kind: estimate | 275 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
-| notes: provisional | 84 |
+| notes: provisional | 85 |
 | kind: user's knowledge | 53 |
 | kind: choice | 45 |
 | section: provisional | 37 |
@@ -469,7 +469,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-E742B90D` | Scatter draw | a point uniform in the ellipse of the current half-widths (horizontal, vertical), applied as a turn across and up in the shot's own frame (`Spread.Turn`) | kind: interpretation; confidence: low; notes: ours | ours (the distribution is not in the data) | Scatter draw: compare with SM1 by feel or video. Ours: a point uniform in the ellipse of the current half-widths… | ☐ |
 | `R-1662D062` | Bloom | each shot adds the set's increase to one bloom value (both axes), capped where both half-widths reach their max; from the set's delay after the last shot the bloom falls at its decrease per second; the half-widths are min(max, rested + bloom) (degrees, s) | kind: interpretation; confidence: medium; notes: ours | data values; one shared bloom and the order (decay, shot, growth): ours | Bloom: compare with SM1 with an overlaid screenshot taken from the same position. Ours: each shot adds the set's increase to one bloom value (both axes)… | ☐ |
 | `R-0695DBD5` | Stance | aim mode (`PlayerState.Aiming`) = `aiming`, else `standing`; `crouching` is unused (no crouch in MP) | kind: interpretation | wargear | Stance: compare with SM1 by feel or video. Ours: aim mode (PlayerState.Aiming) = aiming, else standing; crouching is… | ☐ |
-| `R-4D648E22` | Movement bands | horizontal speed below 1 m/s idle, below 4.25 m/s walking, else running (after the tick's step) (m/s) | kind: provisional; confidence: low; notes: ours | ours (between the NAV walk band 2 and the run speed 6.5) | Movement bands: compare with SM1 by timing a run over a known distance. Ours: horizontal speed below 1 m/s idle, below 4.25 m/s walking, else… | ☐ |
+| `R-4D648E22` | Movement bands | horizontal speed below 1 m/s idle, below 4.25 m/s walking, else running (after the tick's step); Extended and Warfront since move fire (item 1b, 2026-12-01): always the idle band ("Move fire") (m/s) | kind: provisional; confidence: low; notes: ours | ours (between the NAV walk band 2 and the run speed 6.5) | Movement bands: compare with SM1 by timing a run over a known distance. Ours: horizontal speed below 1 m/s idle, below 4.25 m/s walking, else… | ☐ |
 | `R-2D665291` | Set changes | the bloom carries over a stance or movement change; a weapon switch, death, respawn or a weapon without spread clears it | kind: provisional; confidence: low; notes: ours | ours | Set changes: compare with SM1 by feel or video. Ours: the bloom carries over a stance or movement change; a weapon switch… | ☐ |
 | `R-4719EBD8` | Determinism | the draw is SplitMix64 of (player id, input tick, shot index 0), so the client's prediction draws the same turn as the server; a respawn (a round restart too) rests the bloom | kind: provisional; notes: ours | ours | Determinism: compare with SM1 by feel or video. Ours: the draw is SplitMix64 of (player id, input tick, shot index 0), so… | ☐ |
 | `R-382D8080` | Cone | the scatter is added on top of the input's shot offsets (the crosshair convergence, M20), then the result is kept within the 30° shot cone of the view (degrees) | kind: provisional; confidence: low; notes: ours | ours | Cone: compare with SM1 by measuring on a flat spot of the same map. Ours: the scatter is added on top of the input's shot offsets (the… | ☐ |
@@ -1075,7 +1075,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (121)
+### Weapons (gameplay-critical) (130)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1232,6 +1232,20 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-BF690A02` | Magazine leaves | when the left hand has taken it: the later of the clip's remove tag (bolter 0.017, bolt pistol 0.033, storm bolter 0.178, stalker 0) and the hand's measured departure (the last step before its furthest point within 0.15 m of its closest distance to the… (fraction of the clip) | kind: interpretation; confidence: medium | tag; clip and skeleton (`ReloadHandProbe`) | Magazine leaves: compare with SM1 by feel or video. Ours: when the left hand has taken it: the later of the clip's remove tag… | ☐ |
 | `R-63D5DA0C` | Magazine returns | at the load tag or when the left hand is back at the weapon, whichever is later (never before the magazine left): bolter tag 0.30, hand 0.35 (`RIG_L_Hand` 0.15 m from the magazine at its closest, 1.13 m at its furthest, away from 0.11 to 0.35) → 0.35; stalker… (fraction of the clip) | kind: interpretation; confidence: medium | clip, skeleton, weapon mount | Magazine returns: compare with SM1 by feel or video. Ours: at the load tag or when the left hand is back at the weapon… | ☐ |
 | `R-125B93CF` | Dropped magazine physics | a `RigidBody3D` (layer none, mask: the level) with a box the size of the mesh, mass 0.4 kg, friction 0.7, bounce 0.3, linear damping 0.05, angular 0.6; initial velocity = the carrier's velocity + up to 0.6 m/s sideways (0.12 up) + up to 5 rad/s spin… (kg, m/s, rad/s, s) | kind: placeholder; confidence: none (low); notes: ours | ours | Dropped magazine physics: compare with SM1 by timing a run over a known distance. Ours: a RigidBody3D (layer none, mask: the level) with a box the size of… | ☐ |
+
+*Spec section: Move fire: hip fire never cuts an action (item 1b; Extended + Warfront; `FirstShot.Version` 2; no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-C6A2D32D` | No new reload in a move or the charge | in a pistol's evade and in the charge or tackle no reload or recharge starts: Reload and a dry press do nothing (the press waits in the input buffer as before); a reload under way runs on; no remote detonation; no vent | kind: ours; confidence: medium | plan B.2.5; the charge: ours, by the same rule | No new reload in a move or the charge: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: in a pistol's evade and in the charge or tackle no reload or recharge… | ☐ |
+| `R-30C35699` | Roll shortened while firing | from the tick of the first shot in a Tactical roll, every tick left moves 2/3 of the clip's step, so the rest of the roll covers 2/3 of its normal remaining distance with the same timing (it ends on the same tick); a chained roll starts unshortened; not the… (2/3 (0.6667)) | kind: ours; confidence: low; notes: provisional | owner 2026-12-01 ("The roll is shortened while firing", about 2/3) | Roll shortened while firing: compare with SM1 by feel or video. Ours: from the tick of the first shot in a Tactical roll, every tick left… | ☐ |
+| `R-C8DB9A1B` | Roll mark | `PlayerState.ReadyTicks` = `ReadyHoldTicks` + 2 (302 at 30 Hz) while a roll in which a shot left goes on; read back as the hold after it; exact on the wire (u16, own record), so the reconcile keeps it; the sprint latch is now read as exactly hold + 1 (ticks) | kind: ours | ours (no new field: added-content rule 3) | Roll mark: compare with SM1 by feel or video. Ours: PlayerState.ReadyTicks = ReadyHoldTicks + 2 (302 at 30 Hz) while a… | ☐ |
+| `R-D64B2FDD` | Fire during the charge and the tackle | every class and weapon fires during the bull rush, its collision stop, a charge held in the air off a ledge and the aerial tackle (the dash attack's lunge, hit, run-out and wall stop); their motion, timing, phases, collision and hits are unchanged; the… (0 ticks) | kind: ours; confidence: medium | owner 2026-12-01 round 2 ("ALL weapons hip-fire DURING them, with no cut"); the collision stop: ours, by "fire during, never cut" | Fire during the charge and the tackle: compare with SM1 by feel or video. Ours: every class and weapon fires during the bull rush, its collision… | ☐ |
+| `R-58E69731` | Charge start keeps the weapon's charge | the bull rush's or tackle's start no longer cancels a plasma charge or a charged shot due; it carries and releases in the charge | kind: ours; confidence: medium | ours (the brief's "if consistent": it is, with fire during the charge) | Charge start keeps the weapon's charge: compare with SM1 by feel or video. Ours: the bull rush's or tackle's start no longer cancels a plasma charge… | ☐ |
+| `R-1518911F` | Aim ends the charge | Aim held ends the bull rush and its collision stop on the ground on any tick after the start (as the instant S cancel; the speed capped at the sprint speed: `Rush.Landed`) and aim mode starts on that tick (a shot of that tick is aimed); it never ends the… (1 tick after the start) | kind: ours; confidence: medium | owner 2026-12-01 round 2 ("Only aiming down sights actually cancels"; "The tackle is not ended by Aim"); any tick and the ground rule: ours | Aim ends the charge: compare with SM1 with an overlaid screenshot taken from the same position. Ours: Aim held ends the bull rush and its collision stop on the ground on… | ☐ |
+| `R-17E57E6B` | Shot origin on the move | a shot leaves from the eye the shooter aimed from, before the tick's move (the client converges its origin on the camera ray from that eye); before, the tick's own move (0.22 m running, about 0.5 m in a roll's first tenth or a dash, more in a charge) shifted… (0 m (from 0.2-0.6 m)) | kind: ours; confidence: medium | plan B.6 / D.1 (sim measurement) | Shot origin on the move: compare with SM1 by timing a run over a known distance. Ours: a shot leaves from the eye the shooter aimed from, before the tick's… | ☐ |
+| `R-F8102A67` | Projectile direction on the move | a fired projectile goes along the view the input carries (as hit-scan shots do), not the body's heading: a plasma shot in a roll, dash or charge leaves along the crosshair; throws keep the body's heading | kind: ours | plan D.1 (sim measurement) | Projectile direction on the move: compare with SM1 by timing a run over a known distance. Ours: a fired projectile goes along the view the input carries (as hit-scan… | ☐ |
+| `R-5D32971D` | Restore switch | `--old-move-fire` on the server and every client: item 1's rules on the move under the flag; hashed only under the flag (`old-move-fire`); `--old-first-shot` disables move fire too | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-move-fire on the server and every client: item 1's rules on the… | ☐ |
 
 ### Melee (gameplay-critical) (176)
 
@@ -1602,7 +1616,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-350B6FBF` | Dash flight | the clip's root motion in X, Y and Z (signed) with no gravity, through the capsule controller (walls, the other side's spawn-room blockers, props); forward 12.0 m at 0.733 s when it is back at the take-off height, 1.71 m highest at 0.40 s, speed 22 m/s at the… (m, s) | kind: interpretation; confidence: medium | `SM_JMP_Dash_*` extracted motion; `Falling` modifier tag 0.3 / 0.3077 | Dash flight: compare with SM1 by feel or video. Ours: the clip's root motion in X, Y and Z (signed) with no gravity… | ☐ |
 | `R-06035A9E` | Dash landing | ground met on the way down (vertical motion ≤ 0) lands it: the landing part starts (`EvadeLanded`, evade tick 1 = landing time 0) and plays the landing clip's motion (forward 5.6 m over 1.03 s; 1.75 m by 0.25 s); the stick ends it from `BRANCH_Run` 0.252 s… (m, s) | kind: interpretation; confidence: low | landing sequencers' tags (0.2222, 0.3333, 0.9259, 0) | Dash landing: compare with SM1 by feel or video. Ours: ground met on the way down (vertical motion ≤ 0) lands it: the… | ☐ |
 | `R-B47ECD5F` | Dash end in the air | not landed by the flight's end (1.3 s, e.g. off a ledge deeper than about 4.6 m): the dash ends and normal falling (gravity) takes over from the last velocity; a head-on wall (within `max_horz_angle_for_wall_hit` 25°) ends the dash too (s, °) | kind: ours; confidence: low | — | Dash end in the air: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: not landed by the flight's end (1.3 s, e.g. off a ledge deeper than… | ☐ |
-| `R-1E18E1E4` | Dash input during the flight | none ends it; presses are lost (fire, melee, switch, throw, jump) | kind: ours; confidence: low | the data's flight branches (Run 2.77 s, ToRanged 2.70 s, Melee_Combo 0.5 s) lie beyond a landing or belong to the dash attack | Dash input during the flight: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: none ends it; presses are lost (fire, melee, switch, throw, jump). | ☐ |
+| `R-1E18E1E4` | Dash input during the flight | none ends it; presses are lost (fire, melee, switch, throw, jump); Extended and Warfront since move fire (item 1b, 2026-12-01): a pistol fires during the flight and the landing and its fire ends neither ("Move fire") | kind: ours; confidence: low | the data's flight branches (Run 2.77 s, ToRanged 2.70 s, Melee_Combo 0.5 s) lie beyond a landing or belong to the dash attack | Dash input during the flight: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: none ends it; presses are lost (fire, melee, switch, throw, jump)… | ☐ |
 | `R-505831F2` | Dash spacing and cost | `min_time_between_activations` 0.8 s from one dash's start (section "Evade cooldowns"); no jump power (the jump evade names no power or ammunition for it; its `autoshot` ammunition belongs to the disabled abilities and the rush attack) (s) | confidence: medium | `special_nav_ability` | Dash spacing and cost: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: min_time_between_activations 0.8 s from one dash's start (section… | ☐ |
 | `R-285A24A4` | Dash hyper armour | the flight negates reactions (as a roll's start); the landing part does not (s) | kind: ours; confidence: low | the data's `TargetableMode` (to 1.44 s) and `CollisionMode` (to 2.03 s) spans outlast every flight | Dash hyper armour: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the flight negates reactions (as a roll's start); the landing part… | ☐ |
 | `R-29980B4E` | Pound stun | the pound's blast carries one reaction: the data's stun entry (`reaction_mp_stun`, its distances 0: no knockback) from intensity 0, so every target it may harm (radius 7 m, line of sight, the friendly-fire rule) is stunned; hyper armour (evade, the dash's… | kind: user's knowledge | **user's knowledge** (owner's request); the data: stun ≥ 0.81, interrupt ≥ 0.8 | Pound stun: compare with SM1 by watching the reaction and timing it frame by frame. Ours: the pound's blast carries one reaction: the data's stun entry… | ☐ |
@@ -6091,6 +6105,12 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|---|
 | `C-807BF66F` | First shot from a lowered weapon, the pistol swing cancel, a fresh press while sprinting (player feel item 1, owner-approved 2026-11-29; lead rulings 2026-11-30) | the hip-fire graphs' `Set Weapon Ready` raise (pistol 0.167 s, rifle 0.2 s, heavy family 0.333 s); the sprint states go to fire on the trigger | the M31 raise wait; the 2026-11-01 no-fire sprint; the bolt pistol's swing cancel (not on a chain tick; the shot after the raise) | ours: a legal press fires on its tick (no raise), the plasma pistol's press charges at once and the pistols' swing cancel fires on its tick (chain and string-reset ticks included), a plasma charge below its first firing stage cut by the own swing or hop fires its tap, a fresh press that fires ends a ground sprint (the… | "Added content: first shot" | First shot from a lowered weapon, the pistol swing cancel…: compare with SM1 by feel or video. Ours: the hip-fire graphs' Set Weapon Ready raise (pistol 0.167 s, rifle… | ☐ |
+
+#### Hip fire on the move (`FirstShot`, flag 256, `FirstShot.Version` 2; Extended and Warfront)
+
+| ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|---|
+| `C-6864CD51` | Hip fire on the move (player feel item 1b, owner 2026-12-01, round 2: "Hip fire is the only way to shoot without cutting an action short") | pistols raise to fire later out of a roll (`BRANCH_toPistolRanged` 1.0 s against the rifle's 0.667 s); no fire in the dash's flight; the bull rush's `BRANCH_Attack2Idle` let Fire end it from 0.467 s; the data's scatter has walking and running sets | no pistol fire in the roll (2026-11-01), none in anyone's charge (BR-02, 2026-10-31), presses lost in the dash's flight, movement spread bands | ours, reversing the 2026-10-31 and 2026-11-01 rules here: a pistol fires during the roll, every hop and the dash (flight and landing), and fire ends none of them; the roll is shortened to 2/3 of its remaining distance from the first shot (provisional); every weapon fires during the charge and the aerial tackle with no… | "Move fire: hip fire never cuts an action" | Hip fire on the move (player feel item 1b, owner…: compare with SM1 by timing a run over a known distance. Ours: pistols raise to fire later out of a roll (BRANCH_toPistolRanged 1.0… | ☐ |
 
 ### Deliberate changes (owner's decisions)
 
