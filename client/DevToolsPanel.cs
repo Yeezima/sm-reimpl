@@ -145,7 +145,7 @@ public partial class DevToolsPanel : CanvasLayer
         _modeBox.AddChild(modeRow);
         _modePick = new OptionButton { Name = "ModeList", CustomMinimumSize = new Vector2(300, 0), TooltipText = "The Classic PvP mode. This map stays when it offers the mode, else the mode's first map is played; the mode stays the server's until another mode pick or a server restart." };
         modeRow.AddChild(_modePick);
-        Button(modeRow, "GO", PickSelectedMode, "Ends the current match at once; everyone rejoins in the chosen mode in a few seconds. The mode being played only restarts the match (fresh scores).");
+        Button(modeRow, "GO", PickSelectedMode, "Ends the current match at once; everyone rejoins in the chosen mode in a few seconds. The mode being played only restarts the match (fresh scores), except in a match that fell back to Annihilation because its map cannot run the server's Seize Ground: there ANNIHILATION makes Annihilation the server's mode on this map.");
         _modeBox.Visible = false;
         ExtrasPanelMapRows(left);   // EXTRAS-HOOK: added content's own map rows under the MAP row (the Mapmaker: CUSTOM MAP, the saved map files)
         Header(left, "KILL");

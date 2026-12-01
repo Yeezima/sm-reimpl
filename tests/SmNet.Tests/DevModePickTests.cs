@@ -129,6 +129,7 @@ public sealed class DevModePickTests
         Pick(h, GameMode.SeizeGround, 0.3);
         Pick(h, GameMode.Annihilation, 0.3);
         Assert.Equal(("mp_tdm_09", (string?)"seize"), (h.Server.PickedMap, h.Server.PickedHomeMode));
+        Assert.Equal((DevNote.Applied, "A map or mode change is already on its way."), (h.Clients[0].Dev!.Note, h.Clients[0].Dev!.Text));   // review: said in words, not "Done."
         h.Clients[0].SendDevCommand(DevCommandKind.PickMap, 2, true);   // a map pick after it: nothing either
         h.Run(TimeSpan.FromSeconds(0.3));
         Assert.Equal(("mp_tdm_09", (string?)"seize"), (h.Server.PickedMap, h.Server.PickedHomeMode));
@@ -139,6 +140,10 @@ public sealed class DevModePickTests
         h2.Run(TimeSpan.FromSeconds(0.3));
         Pick(h2, GameMode.SeizeGround, 0.3);
         Assert.Equal(("mp_tdm_01", (string?)null), (h2.Server.PickedMap, h2.Server.PickedHomeMode));
+        Assert.Equal("A map or mode change is already on its way.", h2.Clients[0].Dev!.Text);
+        h2.Clients[0].SendDevCommand(DevCommandKind.PickMap, 2, true);   // and a second map pick says the same
+        h2.Run(TimeSpan.FromSeconds(0.3));
+        Assert.Equal(("mp_tdm_01", "A map or mode change is already on its way."), (h2.Server.PickedMap, h2.Clients[0].Dev!.Text));
     }
 
     [Fact]
@@ -204,7 +209,7 @@ public sealed class DevModePickTests
         var (h, _) = Make(Setup());
         var bot = h.AddClient(nonce: 77, options: new ClientOptions { Bot = true });
         h.Run(TimeSpan.FromSeconds(1));
-        bot.SendDevCommand(DevCommandKind.PickMode, (byte)GameMode.SeizeGround, true);
+        Assert.True(bot.SendDevCommand(DevCommandKind.PickMode, (byte)GameMode.SeizeGround, true), "the bot's request went out (the server ignores it)");
         h.Run(TimeSpan.FromSeconds(0.5));
         Assert.Null(h.Server.PickedMap);
     }
@@ -335,6 +340,24 @@ public sealed class DevModePickTests
         Assert.Equal(("mp_tdm_01", true), (other.Map, other.Forced));
         other.Next(null, null, null);
         Assert.Equal("mp_tdm_09", other.Map);
+    }
+
+    [Fact]
+    public void A_failed_rotation_replan_plays_the_picked_map_alone_never_the_old_modes_list()
+    {
+        // review: an unreadable install (replan null) or a plan with no maps must not leave the Annihilation list running in Seize Ground
+        var annihilation = new List<string> { "mp_tdm_09", "mp_tdm_01", "mp_tdm_17" };
+        foreach (Func<GameMode, List<string>?>? replan in new Func<GameMode, List<string>?>?[] { _ => null, _ => [], null })
+        {
+            var turns = new RotationSupervisor.RotationTurns(annihilation, replan);
+            Assert.Null(turns.Next(null, null, null));   // mp_tdm_01
+            Assert.Equal(["mp_tdm_09"], turns.Next("mp_tdm_09", null, "seize"));
+            Assert.Equal(("mp_tdm_09", false, (string?)"seize"), (turns.Map, turns.Forced, turns.Home));
+            Assert.Equal(["mp_tdm_09"], turns.Maps);
+            turns.Next(null, null, null);
+            Assert.Equal("mp_tdm_09", turns.Map);   // the picked map again, in the picked mode, until another pick
+            Assert.DoesNotContain("mp_tdm_01", turns.Maps);
+        }
     }
 
     [Fact]

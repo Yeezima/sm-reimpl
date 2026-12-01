@@ -1,4 +1,5 @@
 using System.Net;
+using SmContent;
 using SmMapmaker;
 using SmNet;
 using SmServer;
@@ -261,6 +262,56 @@ public sealed class DevMapFilePickTests : IDisposable
         Assert.Equal(DevNote.MapModeFallback, dev.Note);
         Assert.Equal("Starting open.smmap in Annihilation: it has no capture points for Seize Ground.", dev.Text);
         Assert.Contains(log, l => l.Contains("in Annihilation (it has no capture points for Seize Ground)"));
+    }
+
+    // ---- devtools-mode-pick (protocol 96; review): the mode pick on a server that plays a map file ----
+
+    static readonly MapEntry Manufactorum = new("mp_tdm_09", "Manufactorum", ["teamdeathmatch", "domination"], true);
+
+    static DevToolsSetup WithModeMaps(DevToolsSetup setup) => setup with
+    {
+        ModeMaps = new Dictionary<GameMode, IReadOnlyList<MapEntry>> { [GameMode.Annihilation] = [Manufactorum], [GameMode.SeizeGround] = [Manufactorum] },
+    };
+
+    static void PickMode(Harness h, GameMode mode)
+    {
+        h.Clients[0].SendDevCommand(DevCommandKind.PickMode, (byte)mode, true);
+        h.Run(TimeSpan.FromSeconds(0.5));
+    }
+
+    [Fact]
+    public void A_mode_pick_keeps_a_map_file_with_capture_points_for_Seize_Ground()
+    {
+        string arena = Save("arena.smmap", "arena", "Seize Arena");
+        var (h, log) = Make(WithModeMaps(Supervised(current: arena)), map: GameFor(arena));
+        Assert.Equal(GameMode.Annihilation, h.Server.World.Rules!.Mode);
+        PickMode(h, GameMode.SeizeGround);
+        Assert.Equal((Path.GetFullPath(arena), (string?)null, (string?)"seize"), (h.Server.PickedMap, h.Server.PickedModeOverride, h.Server.PickedHomeMode));
+        Assert.Equal("Seize Ground on arena.smmap (this map): everyone rejoins in a few seconds.", h.Clients[0].Dev!.Text);
+        Assert.Contains(log, l => l.StartsWith("dev tools: mode pick Seize Ground on arena.smmap (the map being played)"));
+        Assert.DoesNotContain(log, l => l.Contains(_dir, StringComparison.OrdinalIgnoreCase));   // the log names the file, never its folder
+    }
+
+    [Fact]
+    public void A_mode_pick_to_Seize_Ground_on_a_map_file_without_capture_points_plays_the_first_Classic_Seize_map()
+    {
+        string open = Save("open.smmap", "blank", "No Points");
+        var game = GameFor(open);
+        var (h, _) = Make(WithModeMaps(Supervised(current: open)), map: game);
+        PickMode(h, GameMode.SeizeGround);
+        Assert.Equal(("mp_tdm_09", (string?)null, (string?)"seize"), (h.Server.PickedMap, h.Server.PickedModeOverride, h.Server.PickedHomeMode));
+        Assert.Equal($"Seize Ground on Manufactorum ({game.Name} does not offer it): everyone rejoins in a few seconds.", h.Clients[0].Dev!.Text);
+    }
+
+    [Fact]
+    public void A_map_file_fallen_back_from_Seize_Ground_picking_Annihilation_keeps_the_file_and_makes_Annihilation_the_servers_mode()
+    {
+        string open = Save("open.smmap", "blank", "No Points");
+        var (h, _) = Make(WithModeMaps(Supervised(current: open, home: GameMode.SeizeGround)), map: GameFor(open));
+        Assert.Equal(GameMode.Annihilation, h.Server.World.Rules!.Mode);   // this match plays Annihilation: the file cannot run the server's Seize Ground
+        PickMode(h, GameMode.Annihilation);
+        Assert.Equal((Path.GetFullPath(open), (string?)null, (string?)"annihilation"), (h.Server.PickedMap, h.Server.PickedModeOverride, h.Server.PickedHomeMode));
+        Assert.Equal(MatchState.Ended, h.Server.World.State);   // a pick (the supervisor changes its mode), not a restart
     }
 
     [Fact]
