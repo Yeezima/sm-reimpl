@@ -52,6 +52,7 @@ public sealed class ScopeArt
         // sprites' too, has its centre that far below and right of the container's origin (measured: 0.8 to 0.9, 3.1 to 3.45), so the container's shift puts them on the stage centre, where the shots go.
         if (movie.FindNamedPlacement(ReticleRules.Container)?.Matrix is { } c) ContainerOffset = (c.Tx / 20.0 - movie.StageWidth / 2.0, c.Ty / 20.0 - movie.StageHeight / 2.0);
         DetachCrosshairs();
+        BuildCentreless();
     }
 
     /// <summary>
@@ -91,6 +92,88 @@ public sealed class ScopeArt
                         }
                 if (last is not null) _crosshairs[(kind, active)] = new CrosshairSlot(last.Character, Pixels(last.Matrix));
             }
+    }
+
+    // ---- crosshair-1201: the scope without its centre (the Options' WHILE SCOPED: SCOPE CENTRE) ----
+
+    /// <summary>How far from the reticle's centre a piece may reach and still count as the centre (movie pixels): the Lascannon's diamond reaches 2.9, its ticks start past 20.</summary>
+    public const double CentreRadius = 8.0;
+
+    readonly Dictionary<(ScopeKind, bool), int> _centreless = new();
+    int _nextId = 1_000_000;
+
+    /// <summary>
+    /// Whether the overlay has a centre that SCOPE CENTRE leaves out of its finished picture: the Lascannon's white centre diamond (its four ticks stay). The Stalker's centre (its white ring-dot and
+    /// spread ticks) is the detached reticle clip (<see cref="RenderCrosshair"/>), which the client simply does not draw; its inner circle is in the picture and stays.
+    /// </summary>
+    public bool HasCentre(ScopeKind kind) => _centreless.ContainsKey((kind, false));
+
+    /// <summary>
+    /// For each overlay sprite, a copy without the shapes' outlines that lie wholly within <see cref="CentreRadius"/> of the reticle's centre (in-memory sprites and shapes under new ids; the movie's own
+    /// are untouched, so the normal picture is unchanged). Only made where something is left out.
+    /// </summary>
+    void BuildCentreless()
+    {
+        var (ox, oy) = ContainerOffset;
+        double cx = -ox * 20.0, cy = -oy * 20.0, r = CentreRadius * 20.0;   // the reticle's centre in the container's space, twips
+        foreach (var kind in Kinds)
+            foreach (bool active in new[] { false, true })
+            {
+                if (_movie.FindNamedPlacement(Name(kind, active)) is not { } p) continue;
+                int id = Strip(p.Character, p.Matrix ?? GfxMatrix.Identity, cx, cy, r, 0);
+                if (id != p.Character) _centreless[(kind, active)] = id;
+            }
+    }
+
+    /// <summary>A character without its centre outlines: the same id when nothing changed, else a new sprite or shape. <paramref name="m"/> takes its space (twips) to the container's.</summary>
+    int Strip(int character, GfxMatrix m, double cx, double cy, double r, int depth)
+    {
+        if (depth > 12) return character;
+        if (_movie.Sprites.TryGetValue(character, out var sprite))
+        {
+            bool changed = false;
+            var frames = new List<GfxFrame>(sprite.Frames.Count);
+            foreach (var f in sprite.Frames)
+            {
+                var copy = new GfxFrame { Label = f.Label };
+                foreach (var (d, pl) in f.Display)
+                {
+                    int child = pl.Character >= 0 ? Strip(pl.Character, m.After(pl.Matrix ?? GfxMatrix.Identity), cx, cy, r, depth + 1) : pl.Character;
+                    if (child != pl.Character) { changed = true; copy.Display[d] = pl with { Character = child }; }
+                    else copy.Display[d] = pl;
+                }
+                frames.Add(copy);
+            }
+            if (!changed) return character;
+            int id = _nextId++;
+            _movie.Sprites[id] = new GfxSprite { Id = id, Frames = frames };
+            return id;
+        }
+        if (!_movie.Shapes.TryGetValue(character, out var shape) || m.Inverse() is not { } inv) return character;
+        var (lx, ly) = inv.Apply(cx, cy);
+        double det = Math.Abs(m.A * m.D - m.B * m.C), lr = det > 1e-12 ? r / Math.Sqrt(det) : r;
+        // The outlines: runs of segments that join end to start. A run whose every point is within the radius is the centre's.
+        var keep = new List<GfxSegment>(shape.Segments.Count);
+        var run = new List<GfxSegment>();
+        bool Near(double x, double y) => (x - lx) * (x - lx) + (y - ly) * (y - ly) <= lr * lr;
+        void Flush()
+        {
+            if (run.Count == 0) return;
+            bool centre = true;
+            foreach (var g in run) if (!Near(g.X0, g.Y0) || !Near(g.X1, g.Y1) || (g.Curved && !Near(g.CX, g.CY))) { centre = false; break; }
+            if (!centre) keep.AddRange(run);
+            run.Clear();
+        }
+        foreach (var g in shape.Segments)
+        {
+            if (run.Count > 0 && (run[^1].X1 != g.X0 || run[^1].Y1 != g.Y0)) Flush();
+            run.Add(g);
+        }
+        Flush();
+        if (keep.Count == shape.Segments.Count) return character;
+        int sid = _nextId++;
+        _movie.Shapes[sid] = new GfxShape { Id = sid, Fills = shape.Fills, Lines = shape.Lines, Segments = keep };
+        return sid;
     }
 
     static GfxMatrix Pixels(GfxMatrix? m) => m is { } x ? new GfxMatrix(x.A, x.B, x.C, x.D, x.Tx / 20.0, x.Ty / 20.0) : GfxMatrix.Identity;
@@ -222,7 +305,7 @@ public sealed class ScopeArt
     /// <see cref="MaxRenderHeight"/> at most; <see cref="ScopePicture.Width"/> and <see cref="ScopePicture.Height"/> say the size made): the stage fitted to the height and centred; the area beside
     /// it (wider screens) is filled out (filled with the mask's edge column, so the picture covers the whole width; <see cref="ScopePicture.EdgeAlpha"/> and the edge colour are for a stale picture shown on a wider screen).
     /// </summary>
-    public ScopePicture Render(ScopeKind kind, bool active, int width, int height, CancellationToken cancel = default)
+    public ScopePicture Render(ScopeKind kind, bool active, int width, int height, CancellationToken cancel = default, bool noCentre = false)
     {
         if (height > MaxRenderHeight) { width = (int)Math.Round(width * (double)MaxRenderHeight / height); height = MaxRenderHeight; }
         width = Math.Max(16, width); height = Math.Max(16, height);
@@ -236,7 +319,8 @@ public sealed class ScopeArt
         var additive = new GfxCanvas(width, height, additive: true);
         // The clip's last frame is the finished picture (the stalker's 25 frames end at the full ramp).
         int last = Math.Max(0, FrameCount(kind) - 1);
-        GfxRaster.Draw(_movie, placement.Character, last, m, normal, Bitmap, null, additive, cancel);
+        int character = noCentre && _centreless.TryGetValue((kind, active), out int stripped) ? stripped : placement.Character;   // crosshair-1201: SCOPE CENTRE
+        GfxRaster.Draw(_movie, character, last, m, normal, Bitmap, null, additive, cancel);
         // The movie's mask is not quite wide enough to cover its own stage (a line a pixel or three wide at an edge, at the left and the top in the data): carry the mask's own alpha
         // outward from the first fully covered row or column so that the picture has no stripe. The mask's alpha is read inside the stage, away from the lens and the lines.
         int x0 = Math.Max(0, (int)left), x1 = Math.Min(width - 1, (int)Math.Ceiling(left + _movie.StageWidth * scale) - 1);

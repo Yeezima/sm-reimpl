@@ -451,8 +451,12 @@ public static partial class UiKit
             Changed?.Invoke(_index);
         }
 
+        /// <summary>crosshair-1201: Enter / A on the row runs this instead of stepping on when it returns true (the colour rows open the colour picker); the mouse and the arrows are unchanged.</summary>
+        public Func<bool>? OnAccept;
+
         public override void _GuiInput(InputEvent e)
         {
+            if (OnAccept is not null && e is not InputEventMouse && e.IsActionPressed("ui_accept") && !e.IsEcho() && OnAccept()) { AcceptEvent(); return; }
             // The steel skin's left arrow (the left quarter of the pill) steps back; a click anywhere else steps on, as before.
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click)
                 _backClick = _steel && !_isSwitch && click.Position.X >= Pill().Position.X && click.Position.X < Pill().Position.X + ArrowWidth + 6f;

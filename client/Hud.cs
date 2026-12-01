@@ -652,9 +652,12 @@ public sealed partial class Hud : Control
         var shadow = new Color(0f, 0f, 0f, 0.55f);
         float rs = ReticleScale;   // ui/crosshair-fov-scale
         float r = 18f * rs;
-        // ui/hud-fidelity: the original reticle (Hud.Movie.cs); the M44 circle with --old-hud or without the movie.
-        if (!d.Scoped && (OldHud || !DrawMovieReticle(c)))   // feel/scope-lascannon: the scope overlay has its own reticle (the name, hit marker and cards below stay)
+        // crosshair-1201: the Options' crosshair for the weapon's type (Hud/Hud.Crosshair.cs): our style, or the original reticle (ui/hud-fidelity, Hud.Movie.cs; the M44 circle with --old-hud or without the
+        // movie) at the Original style's opacity. While scoped the overlay has its own reticle (feel/scope-lascannon); our style shows there only for WHILE SCOPED: SCOPE CENTRE or OVER SCOPE.
+        DrawCrosshair(c, () =>
         {
+        if (!OldHud && DrawMovieReticle(c)) return;
+        col.A *= _reticleAlpha; shadow.A *= _reticleAlpha;
         DrawArc(c, r, 0f, MathF.Tau, 40, shadow, 4f, true);
         DrawArc(c, r, 0f, MathF.Tau, 40, col, 1.8f, true);   // line widths stay; the open part is already an angle at the live FOV (NetworkView.Spread.cs)
         float open = Math.Clamp(float.IsFinite(d.SpreadRadius) ? d.SpreadRadius : 0f, 0f, 120f);   // weapons/spread: the ticks open with the scatter (ours)
@@ -663,7 +666,7 @@ public sealed partial class Hud : Control
             DrawLine(c + dir * (r - 5f * rs + open), c + dir * (r + 6f * rs + open), shadow, 4.5f);
             DrawLine(c + dir * (r - 4f * rs + open), c + dir * (r + 5f * rs + open), col, 2f);
         }
-        }
+        });
         // The enemy under the crosshair (owner's decision of 2026-10-30): no name; with Tactical Readout or Signum Link, its health and shield as a thin
         // two-lane bar (from the server's bars message). Without either perk nothing shows over an enemy.
         if (d.AimedAtEnemy && d.AimedBar)
@@ -676,22 +679,8 @@ public sealed partial class Hud : Control
                 DrawRect(new Rect2(bx, by + 5f, bw * Math.Clamp(d.AimedHealth / MathF.Max(d.AimedHealthMax, 1f), 0f, 1f), 4f), RedFill);
             }
         }
-        // Hit marker: four diagonal ticks.
-        double since = _time - _hitAt;
-        double life = _hitKill ? 0.55 : 0.28;
-        bool movieMarker = !OldHud && since >= 0.0 && since < 1.0 && DrawMovieHitMarker(c, since);   // ui/hud-fidelity: the movie's hit_mc
-        if (!movieMarker && since >= 0.0 && since < life)
-        {
-            float a = (float)(1.0 - since / life);
-            var hc = _hitKill ? new Color(0.95f, 0.1f, 0.08f, a) : _hitHead ? new Color(1f, 0.9f, 0.45f, a) : new Color(1f, 1f, 1f, a);
-            float r0 = (12f + (float)since * 20f) * rs, r1 = r0 + 12f * rs;
-            foreach (var dir in new[] { new Vector2(1, 1), new Vector2(-1, 1), new Vector2(1, -1), new Vector2(-1, -1) })
-            {
-                var n = dir.Normalized();
-                DrawLine(c + n * r0, c + n * r1, new Color(0f, 0f, 0f, a * 0.6f), 5f);
-                DrawLine(c + n * r0, c + n * r1, hc, 2.5f);
-            }
-        }
+        // Hit marker: the game's own (hit_mc), the M44 ticks without the movie, or crosshair-1201's colour, size or none (Hud/Hud.Crosshair.cs).
+        DrawHitMarker(c, _time - _hitAt);
         DrawSwitchCards(vs / 2f);
     }
 }
