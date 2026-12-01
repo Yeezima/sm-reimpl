@@ -205,6 +205,7 @@ public partial class SoundSystem : Node
     {
         if (on == _clipGuard) return;
         _clipGuard = on;
+        s_clipGuardOn = on;
         int hard = -1;
         for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
             if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter) { hard = i; break; }
@@ -219,7 +220,7 @@ public partial class SoundSystem : Node
         {
             var e = AudioServer.GetBusEffect(0, i);
             if (e == _softLimiter) AudioServer.SetBusEffectEnabled(0, i, on);
-            else if (e is AudioEffectHardLimiter limiter) limiter.CeilingDb = on ? MusouSoundscape.GuardMasterCeilingDb : SoundMixPass.MasterCeilingDb;
+            else if (e is AudioEffectHardLimiter limiter) limiter.CeilingDb = on ? MusouSoundscape.GuardMasterCeilingDb : MasterLimiterCeiling();   // off: the master volume's own ceiling (hit-signatures P7)
         }
     }
 
@@ -370,14 +371,30 @@ public partial class SoundSystem : Node
     public static readonly bool MixClassic = OS.GetCmdlineUserArgs().Contains("--sound-mix-classic");
 
     /// <summary>The master bus at the options' master level with the pass's 10 % boost (<see cref="SoundMixPass.MasterBusDb"/>), and a limiter on it so the boost does not clip.</summary>
+    /// <remarks>hit-signatures P7 (2026-12-01): the limiter's ceiling follows the bus volume (<see cref="SoundMixPass.MasterLimiterCeilingDb"/>), because Godot applies the volume after the
+    /// bus's effects: the output leaves at -0.3 dBFS at most (it reached +0.53 with the ceiling at -0.3 and the slider full). <c>--old-master-ceiling</c> keeps -0.3 before the volume;
+    /// Musou Mode's clip guard, while on, keeps its own ceiling.</remarks>
     public static void ApplyMasterVolume(float linear)
     {
         AudioServer.SetBusVolumeDb(0, SoundMixPass.MasterBusDb(linear, MixClassic));
         if (MixClassic) return;
         for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
-            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter) return;
-        AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = SoundMixPass.MasterCeilingDb, PreGainDb = 0f });
+            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter limiter)
+            {
+                if (!s_clipGuardOn) limiter.CeilingDb = MasterLimiterCeiling();
+                return;
+            }
+        AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = MasterLimiterCeiling(), PreGainDb = 0f });
     }
+
+    /// <summary><c>--old-master-ceiling</c> (restore switch, hit-signatures P7): Master's limiter at -0.3 dB ahead of the bus volume, as before.</summary>
+    public static readonly bool OldMasterCeiling = OS.GetCmdlineUserArgs().Contains("--old-master-ceiling");
+
+    /// <summary>Master's hard limiter ceiling for the bus's current volume (<see cref="SoundMixPass.MasterLimiterCeilingDb"/>).</summary>
+    static float MasterLimiterCeiling() => SoundMixPass.MasterLimiterCeilingDb(AudioServer.GetBusVolumeDb(0), OldMasterCeiling);
+
+    /// <summary>Musou Mode's clip guard is on (it owns Master's ceiling meanwhile; the buses are shared by every sound system).</summary>
+    static bool s_clipGuardOn;
 
     /// <summary>
     /// The cutoff (Hz) a Wwise LPF value stands for: exponential from 20 kHz at 0 to 150 Hz at 100. **Provisional approximation**
