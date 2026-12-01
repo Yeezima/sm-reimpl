@@ -202,7 +202,9 @@ public partial class CharacterViewer
     /// <summary>What <see cref="BeginStopSettle"/> needs: the idle the stop ends in (up to six clips and weights), its cross-fade, whether the body is at rest already and the expected time to rest.</summary>
     /// <param name="Blended">The rest pose is a blend layer (<see cref="BlendStance"/>: the aim-offset idle): its ankles are the leg correction's target, forward kinematics with the reference pose
     /// for the bones a clip does not drive (<see cref="IkAdd"/>); else (a stance of one clip or a pitch triple) the drawn ankles keep those bones as posed.</param>
-    public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, float BlendSeconds, bool AtRest, float ExpectedRestSeconds, bool Blended = false);
+    /// <param name="RootOffset">Where the own drawn body will come to rest against where it is drawn (game space, m; <see cref="StopSettleBody(bool, float, Vector3)"/>), so the first moves are planned to
+    /// the spot they end on (re-review minor 3); zero for remote marines.</param>
+    public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, float BlendSeconds, bool AtRest, float ExpectedRestSeconds, bool Blended = false, Vector3 RootOffset = default);
 
     readonly StopFootState[] _stop = new StopFootState[2];
     bool _stopActive, _stopAtRest, _stopReleased;
@@ -303,11 +305,14 @@ public partial class CharacterViewer
         var planted = new bool[2];
         var g = _skeleton.GlobalTransform;
         var gRot = g.Basis.GetRotationQuaternion();
+        // Re-review minor 3: the moves end on the spot for the body at rest (RestSkel plus the root offset, StopWanted), so they are planned with the distance to it.
+        _stopRootOffset = r.RootOffset.IsFinite() && FootPinRules.RootOffsetCompensated(r.RootOffset.Length()) ? r.RootOffset : Vector3.Zero;
+        var offsetSkel = g.AffineInverse().Basis * StopRootOffsetWorld();
         for (int i = 0; i < 2; i++)
         {
             toe[i] = _skeleton.GetBoneGlobalPose(_toeBones[i]).Origin.Z;   // skeleton space: Z up, the feet's plane at 0
             var foot = _skeleton.GetBoneGlobalPose(_legs[i].Foot);
-            distance[i] = new Vector2(foot.Origin.X - restPos[i].X, foot.Origin.Y - restPos[i].Y).Length();
+            distance[i] = new Vector2(foot.Origin.X - restPos[i].X - offsetSkel.X, foot.Origin.Y - restPos[i].Y - offsetSkel.Y).Length();
             planted[i] = toe[i] < PlantedToe;
             _stop[i] = new StopFootState
             {
@@ -316,12 +321,11 @@ public partial class CharacterViewer
             };
         }
         _stopActive = true; _settleClock = 0f; _stopDt = 0f; _stopReleased = false;
-        _stopPoseTransform = g; _stopPosed = true;   // re-review M-c: the transform this frame was posed with, so LateFootPins' teleport check covers the first frame too
+        _stopPoseTransform = g;   // re-review M-c: the transform this frame was posed with, so LateFootPins' teleport check covers the first frame too
         _stopBlend = blend; _stopAtRest = r.AtRest; _stopRestClock = r.AtRest ? 0f : -1f;
         _stopExpect = float.IsFinite(r.ExpectedRestSeconds) ? MathF.Max(0f, r.ExpectedRestSeconds) : 0f;
         _stopRestClip = null; float heaviest = -1f;
         foreach (var (clip, weight) in r.RestPose) if (weight > heaviest) { heaviest = weight; _stopRestClip = clip; }
-        _stopRootOffset = Vector3.Zero;
         _stopResidMax = 0f; _stopReachEarly = 0; _stopEarly = 0; _stopCorrection = 0f;
         int first = FootPinRules.StopFirstFoot(planted[0], planted[1], toe[0], toe[1], distance[0], distance[1]);
         _stopFirst = first;
@@ -522,7 +526,7 @@ public partial class CharacterViewer
         var sk = _skeleton!;
         var legs = _legs!;
         var g = sk.GlobalTransform;
-        _stopPoseTransform = g; _stopPosed = true;   // LateFootPins solves the held boots again when the view has moved the character since
+        _stopPoseTransform = g;   // LateFootPins solves the held boots again when the view has moved the character since
         var toSkeleton = g.AffineInverse();
         var gRot = g.Basis.GetRotationQuaternion();
         var skeletonRotationInverse = gRot.Inverse();
@@ -653,13 +657,15 @@ public partial class CharacterViewer
                 if (other.Waiting && other.State == StopBoot.Held)
                 {
                     var otherHeld = toSkeleton * other.HoldWorld;
-                    StartStopMove(1 - i, new Vector2(otherHeld.X - other.RestSkel.X, otherHeld.Y - other.RestSkel.Y).Length(), airborne: false, first: false);
+                    var spot = other.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();   // re-review minor 3: the spot the move ends on
+                    StartStopMove(1 - i, new Vector2(otherHeld.X - spot.X, otherHeld.Y - spot.Y).Length(), airborne: false, first: false);
                 }
                 else if (!b.EarlyLanded && other.EarlyLanded && other.State == StopBoot.Landed)
                 {
                     // The boot that landed early: one correction step when it is more than StopStepMin off its spot; under it, it stays where it is (the creep and the IK keep it).
                     var otherHeld = toSkeleton * other.HoldWorld;
-                    float off = new Vector2(otherHeld.X - other.RestSkel.X, otherHeld.Y - other.RestSkel.Y).Length();
+                    var spot = other.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();
+                    float off = new Vector2(otherHeld.X - spot.X, otherHeld.Y - spot.Y).Length();
                     other.EarlyLanded = false;
                     if (FootPinRules.EarlyLandCorrects(off))
                     {
@@ -682,10 +688,10 @@ public partial class CharacterViewer
         if (!_stopActive || _skeleton is null || _legs is null || _legs.Length != 2 || !_stanceMode) return;
         var g = _skeleton.GlobalTransform;
         if (g.IsEqualApprox(_stopPoseTransform)) return;
-        // Review M2: a body placed more than a metre from where it was posed this frame (a respawn, a teleport) drops the pins, as ApplyFootPins does between frames. Only once the settle has
-        // been posed: it begins during the placement, after this frame's pose, so until its first pose the transform kept is an older settle's (a first build dropped 73 of 78 settles here).
+        // Review M2: a body placed more than a metre from where it was posed this frame (a respawn, a teleport) drops the pins, as ApplyFootPins does between frames. BeginStopSettle keeps the
+        // transform the settle begins with (it begins during the placement, after the frame's pose; without it a first build compared an older settle's and dropped 73 of 78 settles here).
         var moved = g.Origin - _stopPoseTransform.Origin;
-        if (_stopPosed && FootPinRules.Teleported(moved.X, moved.Y, moved.Z)) { CancelSettle(); PinsDroppedTeleport++; return; }
+        if (FootPinRules.Teleported(moved.X, moved.Y, moved.Z)) { CancelSettle(); PinsDroppedTeleport++; return; }
         var toSkeleton = g.AffineInverse();
         var skeletonRotationInverse = g.Basis.GetRotationQuaternion().Inverse();
         for (int i = 0; i < 2; i++)
@@ -711,7 +717,6 @@ public partial class CharacterViewer
     }
 
     Transform3D _stopPoseTransform;
-    bool _stopPosed;   // ApplyStopPins has posed the running settle at least once (LateFootPins' teleport check)
     int _stopEarly;
     float _stopCorrection, _pinErrBefore, _pinErrAfter;
     /// <summary>Test aid counters: early landings (lead ruling, reach) and correction steps, the largest correction (m).</summary>

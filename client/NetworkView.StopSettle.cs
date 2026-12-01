@@ -78,7 +78,7 @@ public partial class NetworkView
                 if (own && FeelTrace.Enabled && _stopPoseDebug++ < 8 && RestPoseOf(s) is { } shown)   // test aid: the rest pose the settle aims at
                     GD.Print($"STOPPOSE blend {shown.Blend:F3} blended {shown.Blended} aiming {s.Aiming} ready {HipReady(s)} heavy {HeavyStaysReady(s)}: " + string.Join(" ", Array.ConvertAll(shown.Pose, p => $"{p.Clip}={p.Weight:F2}")));
                 if (RestPoseOf(s) is { } rest)
-                    character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f), rest.Blended));
+                    character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f), rest.Blended, RootOffsetOf(s, own)));
                 break;
             case StopSettleVerdict.Rest: character.StopSettleBody(true, 0f, RootOffsetOf(s, own)); break;
             case StopSettleVerdict.Release:

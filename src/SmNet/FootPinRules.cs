@@ -101,9 +101,10 @@ public static class FootPinRules
     public const float StopCorrectionRelease = 0.6f;
 
     /// <summary>
-    /// Re-review I-1 (2026-12-01): whether the viewer places the idle spots and landed pins for the own drawn body at rest, <paramref name="offset"/> metres from where it is drawn: up to
-    /// <see cref="StopCorrectionRelease"/>, the same bound as the release, so every offset a running settle can see is compensated (the old 0.25 m cut-off left 0.25 to 0.6 m neither released
-    /// nor compensated, and the target stepped when the offset fell under it). Tied rather than clamped: past the bound the settle is released, so a clamp would never act. False when not finite.
+    /// Re-review I-1 (2026-12-01): whether the viewer aims the boots under way and the landing spot for the own drawn body at rest, <paramref name="offset"/> metres from where it is drawn: up to
+    /// <see cref="StopCorrectionRelease"/>, the same bound as the release (the old 0.25 m cut-off left 0.25 to 0.6 m neither released nor compensated, and the target stepped when the offset fell
+    /// under it). Tied rather than clamped: past the bound the settle is released, so a clamp would never act. False when not finite. Not covered: a boot that has already landed stays pinned in
+    /// world space, so an offset that grows after both boots landed (a correction under 0.6 m) is still followed at the creep's 0.03 m/s and nudged at the end, as before.
     /// </summary>
     public static bool RootOffsetCompensated(float offset) => float.IsFinite(offset) && offset <= StopCorrectionRelease;
 
