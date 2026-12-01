@@ -593,7 +593,7 @@ public static partial class Protocol
     //   Host rules M1 rides the same number (decision 2026-12-01-host-rules-match-chooser; lead 43: nothing ships on 96 before host rules merges): the Challenge gains the server's content profile
     //     (u32 ContentExtras) and the match's host rules (u8 length + RuleSetCodec blob, 2 bytes for the original rules, at most 96). The client applies them (RuleSet.Apply) before it hashes its config
     //     for the Hello; a non-default set is in the config hash ("rules"), so a client that ignores it is refused. Rapid Deployment keeps its rule: min(base respawn, 3 s).
-    // 96 (the Classic bot overhaul M0, claude/bot-loadouts-1201; the owner 2026-12-01: bots named after their loadouts, a skill-step pip on the scoreboard): a new client message BotStatus (24:
+    // 96 (the Classic bot overhaul M0, claude/bot-loadouts-1201; the owner 2026-12-01: bots named after their loadouts, a skill-step pip on the scoreboard): a new client message BotStatus (25:
     //     session, revision u16, skill step u8, preset key u8-length ASCII; Protocol.BotStatus.cs), taken only from a Hello-marked test bot in a Classic PvP match; the server names the bot from the
     //     key (a changed key at its next respawn) and relays the step in the scoreboard row's flags byte (bits 1-3: 0 none, 1..5; bit 0 stays the Homer carrier). No sim change; the config hash is unchanged.
     public const ushort Version = 96;
@@ -728,7 +728,7 @@ public static partial class Protocol
         /// <summary>Protocol 80: server to client, the cancel table's hash and, when it is edited, its changes against the shipped default (Protocol.DevCancel.cs).</summary>
         DevCancelSync = 23,
         /// <summary>Protocol 96: client to server, a test bot's preset key and skill step (Protocol.BotStatus.cs).</summary>
-        BotStatus = 24,
+        BotStatus = 25,
     }
 
     /// <summary>Host rules review F1: the nonce of a packet of the Challenge kind (any protocol's layout: kind, nonce u32 first), or null for another kind or a shorter packet.</summary>
