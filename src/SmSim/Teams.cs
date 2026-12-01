@@ -353,6 +353,7 @@ public sealed partial class World
             _recentKills.Add(e);
             _killLog.Add(e);
             if (_killLog.Count > KillLogLength) _killLog.RemoveRange(0, _killLog.Count - KillLogLength);
+            NoteKillerAtKill(e, dead);   // death screen M4 (protocol 96): the killer's post-tick state for the victim's panel (KillerAtKill.cs)
             var damagedBy = _lifeDamage.Remove(victim, out var taken) ? taken : null;
             if (ended) continue;
 

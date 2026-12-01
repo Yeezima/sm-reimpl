@@ -15,6 +15,8 @@ namespace SmClient;
 /// "You are now playing X" line are gone with nothing in their place; the death texts hide while the Tab scoreboard is up.</item>
 /// <item>M2: <see cref="DeathFade"/>, the black layer of the respawn transition.</item>
 /// <item>M3: the killer panel from what the client already knows (name, emblem, side and class, the killing blow), frozen at the kill's receipt (<see cref="DeathCard"/>); the compact panels.</item>
+/// <item>M4 (protocol 96): the server's <see cref="KillInfo"/> for the own death fills the frozen card's vitals, perk and distance rows (matched by the kill's sequence), whether it arrives
+/// before or after the kill entry; until it arrives those rows are not drawn (never placeholders).</item>
 /// </list>
 /// Switches: <c>--old-death-screen</c> (everything as before: KILLED, the old hint label and its lines, no panel, no fade), <c>--no-killer-panel</c> (the panel shows only its footer),
 /// <c>--no-death-fade</c>. Test aid: <c>--death-screen-demo &lt;prefix&gt;</c> (made-up cards, one screenshot each; placeholder demonstration).
@@ -36,6 +38,9 @@ public partial class NetworkView
     bool _dsDead, _boardUp;
     // The footer's lines and the error, from UpdateLoadoutHint (this frame).
     readonly List<DeathHint> _dsHints = new();
+    // M4: the newest killer messages of the own deaths, by 16-bit kill sequence (a message may come before its kill entry).
+    readonly Dictionary<int, KillInfo> _dsInfos = new();
+    readonly Queue<int> _dsInfoOrder = new();
     string _dsError = "", _dsLateError = "";
 
     /// <summary>
@@ -74,6 +79,33 @@ public partial class NetworkView
             k.Killer > 0 ? HudName(k.Killer) : "", sideClass, CardWeapon(k), CauseWargear(k));
         _dsCardAt = _connectedFor;
         GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} death card #{k.Sequence}: {_dsCard.Kind} '{_dsCard.Header}' killer P{k.Killer} '{_dsCard.KillerName}' {_dsCard.SideClass} weapon '{_dsCard.Weapon}'{(_dsCard.Headshot ? " HEADSHOT" : "")}");
+        ApplyKillInfo();   // M4: a killer message that came first
+    }
+
+    /// <summary>M4: takes the client's new killer messages (kept by sequence) and fills the frozen card from the one that matches it.</summary>
+    void NoteKillInfos()
+    {
+        if (_client is null) return;
+        foreach (var info in _client.TakeKillInfo())
+        {
+            int seq = info.Sequence & 0xFFFF;
+            if (_dsInfos.TryAdd(seq, info)) _dsInfoOrder.Enqueue(seq); else _dsInfos[seq] = info;
+            while (_dsInfoOrder.Count > GameClient.MaxKeptKillInfos) _dsInfos.Remove(_dsInfoOrder.Dequeue());
+        }
+        ApplyKillInfo();
+    }
+
+    /// <summary>M4: fills the card's vitals, perk and distance rows from the killer message of its kill (once; the card stays frozen afterwards).</summary>
+    void ApplyKillInfo()
+    {
+        if (_dsCard is not { Compact: false, Vitals: null } card || _config is null || !_dsInfos.TryGetValue(card.Sequence & 0xFFFF, out var info)) return;
+        var c = _config;
+        (string, string)? Perk(int i) => i >= 0 && i < c.Perks.Count ? (Perks.NameOf(c.Perks[i]), c.Perks[i].Name) : null;
+        _dsCard = DeathCardRules.WithKillInfo(card, info.Sequence, info.Killer, info.Health, info.Shield, info.HealthMax, info.ShieldMax, info.KillerAlive, info.Distance, Perk(info.Perk1), Perk(info.Perk2));
+        if (_dsCard.Vitals is null) return;   // another killer: not this card's
+        GD.Print($"t {_connectedFor:F1} s: id {_client?.PlayerId} kill info #{info.Sequence}: killer P{info.Killer} " +
+                 (info.KillerAlive ? $"health {info.Health:F2}/{info.HealthMax:F0} ({_dsCard.Vitals.HealthText}) armour {info.Shield:F2}/{info.ShieldMax:F0} ({_dsCard.Vitals.ArmourText})" : "KILLER SLAIN") +
+                 $", perks '{_dsCard.Perks[0].Name}' + '{_dsCard.Perks[1].Name}', distance {info.Distance:F2} m ('{_dsCard.DistanceText}')");
     }
 
     /// <summary>The killing blow's name on the card: the weapon, the thrown item, the killer's melee weapon, the jump pack (a ground pound), the perk.</summary>
@@ -109,6 +141,7 @@ public partial class NetworkView
         bool newScreen = connected && DeathScreenNewOn(me);
         bool ended = connected && _client!.Match.State == MatchState.Ended;
         bool dead = connected && me.PlayerId > 0 && !me.Alive && Spectate is null && !Observe;
+        if (connected) NoteKillInfos();   // M4 (protocol 96)
         if (dead && !_dsDead) _dsDeathAt = _connectedFor;
         if (!dead && _dsDead) { _dsCard = null; _dsCardAt = double.NegativeInfinity; }   // the card belongs to one death
         _dsDead = dead;
@@ -203,13 +236,19 @@ public partial class NetworkView
         var keys = new DeathHint[] { new("ESC", "CHANGE LOADOUT"), new("X", "SPAWN AT", "SPAWN ROOM") };
         var pad = new DeathHint[] { new("START", "CHANGE LOADOUT"), new("D-PAD", "SPAWN AT", "CAPTURE POINT B") };
         DeathScreenInputs Screen(DeathCard? card, DeathHint[] hints, string error = "") => new() { Title = DeathCardRules.Title, Countdown = "RESPAWN IN 3", Card = card, Hints = hints, Error = error };
-        var killer = new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, Label(bolter), bolter, true, 1);
+        // M4 rows (made up): the match's first two perks, so their pictures show.
+        (string, string)? DemoPerk(int i) => i < c.Perks.Count ? (Perks.NameOf(c.Perks[i]), c.Perks[i].Name) : null;
+        DeathCard WithInfo(DeathCard card, float health, float shield, bool alive, float distance, int perk2) =>
+            DeathCardRules.WithKillInfo(card, card.Sequence, card.KillerId, health, shield, 100f, 100f, alive, distance, DemoPerk(0), perk2 >= 0 ? DemoPerk(perk2) : null);
+        var killer = WithInfo(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, Label(bolter), bolter, true, 1), 62.4f, 0f, true, 23.4f, 1);
+        var slain = WithInfo(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, grenade.Length > 0 ? grenadeLabel : Label(bolter), grenade, false, 7), 0f, 0f, false, 9f, -1);
         var longName = new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "XxGRIMDARK WARMASTER OF THE EYExX", "CHAOS HAVOC", Team.Chaos, 0, Label(rifle), rifle, false, 2);
         var ally = new DeathCard(DeathCardKind.Ally, DeathCardRules.SlainByAlly, "Brother Castor", "TACTICAL MARINE", Team.SpaceMarines, 0, Label(bolter), bolter, false, 3);
         var own = new DeathCard(DeathCardKind.OwnHand, DeathCardRules.OwnHand, "", "", Team.None, 0, grenadeLabel, grenade, false, 4);
         return
         [
             ("killer", Screen(killer, keys), ""),
+            ("killer-slain", Screen(slain, keys), ""),
             ("long-name-pad", Screen(longName, pad), ""),
             ("ally", Screen(ally, keys), ""),
             ("own-hand", Screen(own, keys), ""),

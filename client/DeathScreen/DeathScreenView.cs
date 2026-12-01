@@ -38,8 +38,8 @@ public sealed partial class DeathScreenView : Control
 
     FontVariation? _font;
     float _scale = 1f;
-    StyleBoxTexture? _ring, _cap;
-    int _ringKey = -1, _capKey = -1;
+    StyleBoxTexture? _ring, _cap, _meter;
+    int _ringKey = -1, _capKey = -1, _meterKey = -1;
 
     public DeathScreenView()
     {
@@ -142,16 +142,13 @@ public sealed partial class DeathScreenView : Control
                 DrawWeaponIcon(Px(item.Box), card);
                 break;
             case DeathItemKind.VitalsMeter:   // M4 (protocol 96): drawn only when the card carries the values
-                if (card?.Vitals is { } v)
-                {
-                    var r = Px(item.Box);
-                    DrawRect(r, MeterTrack);
-                    float f = item.Index == 0 ? (v.ArmourMax > 0f ? v.Armour / v.ArmourMax : 0f) : (v.HealthMax > 0f ? v.Health / v.HealthMax : 0f);
-                    if (v.KillerAlive && f > 0f) DrawRect(new Rect2(r.Position + new Vector2(2f, 2f), new Vector2((r.Size.X - 4f) * Math.Clamp(f, 0f, 1f), r.Size.Y - 4f)), item.Index == 0 ? ArmourFill : HealthFill);
-                }
+                if (card?.Vitals is { } v) DrawMeter(Px(item.Box), item.Index == 0 ? v.ArmourFraction : v.HealthFraction, item.Index == 0 ? ArmourFill : HealthFill);
                 break;
-            case DeathItemKind.PerkIcon:   // M4: the perk's picture lands with protocol 96; an engraved frame until then
-                DrawRect(Px(item.Box), Rule, false, MathF.Max(1f, _scale));
+            case DeathItemKind.KillerSlain:   // M4: the killer died at or before the kill tick
+                Text(item.Text, item.Box, item.Level, TitleRed);
+                break;
+            case DeathItemKind.PerkIcon:   // M4: the perk's picture as the armoury shows it (the install's own), else the engraved glyph; an empty slot the armoury's No Perk art
+                DrawPerkIcon(Px(item.Box), card is not null && item.Index >= 0 && item.Index < card.Perks.Count ? card.Perks[item.Index] : null, card?.KillerTeam == Team.Chaos);
                 break;
             case DeathItemKind.CustomBody:
                 break;   // added content draws its own rows over the frame
@@ -179,6 +176,64 @@ public sealed partial class DeathScreenView : Control
         if (_ring is null) { DrawRect(r, Floor); DrawRect(r, Rule, false, MathF.Max(1f, 2f * _scale)); return; }
         DrawRect(floor, Floor);
         _ring.Draw(GetCanvasItem(), r);
+    }
+
+    /// <summary>
+    /// M4: a painted vitals meter: the armoury's <c>arm-meter-track</c> (124 x 22 art pixels, its channel at 4, 4 and 112 x 11) scaled to the meter's height with its end caps kept,
+    /// the channel filled to <paramref name="fraction"/> in the HUD's armour or health colour. A plain dark track when the art is missing.
+    /// </summary>
+    void DrawMeter(Rect2 r, float fraction, Color fill)
+    {
+        float k = r.Size.Y / 22f;
+        int key = Mathf.RoundToInt(k * 200f);
+        if (key != _meterKey)
+        {
+            _meterKey = key;
+            _meter = UiKit.ConceptScaled("arm-meter-track", k) is { } art ? new StyleBoxTexture
+            {
+                Texture = art, DrawCenter = true,
+                TextureMarginLeft = 8f * k, TextureMarginRight = 10f * k, TextureMarginTop = 0f, TextureMarginBottom = 0f,
+                AxisStretchHorizontal = StyleBoxTexture.AxisStretchMode.Stretch, AxisStretchVertical = StyleBoxTexture.AxisStretchMode.Stretch,
+            } : null;
+        }
+        Rect2 channel;
+        if (_meter is not null && r.Size.X >= 20f * k)
+        {
+            _meter.Draw(GetCanvasItem(), r);
+            channel = new Rect2(r.Position + new Vector2(MathF.Round(4f * k), MathF.Round(4f * k)), new Vector2(r.Size.X - MathF.Round(12f * k), r.Size.Y - MathF.Round(11f * k)));
+        }
+        else
+        {
+            DrawRect(r, MeterTrack);
+            channel = r.Grow(-2f);
+        }
+        float f = Math.Clamp(fraction, 0f, 1f);
+        if (f <= 0f || channel.Size.X <= 0f || channel.Size.Y <= 0f) return;
+        var bar = new Rect2(channel.Position, new Vector2(MathF.Max(1f, MathF.Round(channel.Size.X * f)), channel.Size.Y));
+        DrawRect(bar, fill);
+        DrawRect(new Rect2(bar.Position, new Vector2(bar.Size.X, MathF.Max(1f, MathF.Round(bar.Size.Y * 0.35f)))), new Color(1f, 1f, 1f, 0.18f));   // the channel's lit top edge
+    }
+
+    /// <summary>
+    /// M4: a perk's picture in a dark well: the install's own front-end picture (as the armoury's perk tiles show it, untinted), else the armoury's engraved perk glyph; an empty slot
+    /// shows the armoury's No Perk art (brass, untinted).
+    /// </summary>
+    void DrawPerkIcon(Rect2 r, DeathCardPerk? perk, bool chaos)
+    {
+        DrawRect(r, new Color(0.02f, 0.02f, 0.02f, 0.9f));
+        var inner = r.Grow(-MathF.Round(2f * _scale));
+        if (perk is { Empty: true })
+        {
+            if (ConceptArt.Get("no-perk") is { } none) DrawTextureRect(none, Fit(inner, none.GetSize()), false);
+        }
+        else if (perk is not null && perk.Picture.Length > 0 && Art?.PerkPicture(perk.Picture, chaos) is { } picture)
+            DrawTextureRect(picture, Fit(inner, picture.GetSize()), false);
+        else
+        {
+            EngravedGlyphs.Register();
+            if (ConceptArt.Get("glyph-perk") is { } glyph) DrawTextureRect(glyph, Fit(inner, glyph.GetSize()), false, new Color(2.1f, 1.9f, 1.5f));   // lifted as the armoury lifts its dim glyphs
+        }
+        DrawRect(r, new Color(Steel.Gold, 0.6f), false, MathF.Max(1f, _scale));
     }
 
     /// <summary>Hint style B (owner-approved): the kit's <c>tab-dark</c> plate as a nine-patch key cap, the key's label in Small, centred.</summary>
