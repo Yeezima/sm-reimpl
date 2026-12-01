@@ -90,7 +90,15 @@ public partial class MusouCrowdTestView
         var eye = new Vector3(x, -dist, 1.8f);
         _camera!.Position = GameToGodot * eye;
         _camera.LookAt(GameToGodot * new Vector3(x, 2f, 1f), Vector3.Up);
-        if (_args.ContainsKey("rt-shots")) _camera.Fov = _far ? 9f : 50f;   // capture: the far pair framed as large as the near (the tier still by distance)
+        if (_args.ContainsKey("rt-shots"))
+        {
+            // capture: from the front-left quarter, so the hit Ork (nearer, on the left) and the control (on the right) stand side by side; the far pair framed as large as the near
+            var at = new Vector3(x, 2f, 1f);
+            eye = at + new Vector3(0.768f, -0.640f, 0f) * dist + new Vector3(0f, 0f, 0.8f);
+            _camera.Position = GameToGodot * eye;
+            _camera.LookAt(GameToGodot * at, Vector3.Up);
+            _camera.Fov = _far ? 11f : 50f;
+        }   // capture: the far pair framed as large as the near (the tier still by distance)
         MusouOrkReactClips.LastClip = ""; MusouOrkReactClips.LastWeight = 0f;
         _crowd!.Frame(_shown, eye, dt);
 
