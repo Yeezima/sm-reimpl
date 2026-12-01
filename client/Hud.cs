@@ -56,6 +56,11 @@ public sealed partial class Hud : Control
     {
         public bool InGame, Alive, Spectating;
         public float RespawnLeft;
+        /// <summary>
+        /// Death screen redesign (M1): the new death screen (<c>DeathScreenView</c>) draws the title and countdown, so the HUD draws no "KILLED" / "RESPAWN IN" line, and while dead the reward
+        /// lines and the banner move down into zone F (y 310 to 500, under the countdown). False with <c>--old-death-screen</c> and in a mode with its own death screen (as before).
+        /// </summary>
+        public bool NewDeathScreen;
         public float Health, HealthMax = 1f, Shield, ShieldMax = 1f;
         // Weapon in hand.
         public bool HasWeapon;
@@ -570,7 +575,7 @@ public sealed partial class Hud : Control
     void DrawDeathText(float cx)
     {
         var d = Data;
-        if (d.Alive) return;
+        if (d.Alive || d.NewDeathScreen) return;   // death screen redesign: DeathScreenView's SLAIN and countdown instead
         Txt("KILLED", cx, 330f, 52, RedText, 0, 6, 2);
         Txt($"RESPAWN IN {MathF.Ceiling(d.RespawnLeft):F0}", cx, 380f, 28, White, 0, 4);
     }
@@ -583,9 +588,11 @@ public sealed partial class Hud : Control
     {
         var d = Data;
         float cx = vs.X / 2f + 10f;
-        float y = 222f;
+        bool zoneF = !d.Alive && d.NewDeathScreen;   // death screen redesign: while dead the lines sit in zone F, under the countdown
+        float y = zoneF ? DeadRewardTop : 222f;
+        float step = zoneF ? 38f : 44f;
         bool movie = DrawMovieRewards(vs);   // ui/hud-fidelity: the movie's reward lines (Hud.Fidelity.cs)
-        if (movie) y = 250f + 49f * _events.Count;   // under the movie's reward lines (32.65 stage pixels apart)
+        if (movie) y = 250f + 49f * _events.Count + (zoneF ? DeadMovieRewardShift : 0f);   // under the movie's reward lines (32.65 stage pixels apart)
         if (!movie)
         foreach (var (text, at, spec) in _events)
         {
@@ -595,11 +602,14 @@ public sealed partial class Hud : Control
             float x = cx - (tw + 52f) / 2f;
             if (!SpriteAt(HudSprites.KillMedal, new Vector2(x + 20f, y - 10f), 1.15f, new Color(1f, 1f, 1f, a))) Skull(new Vector2(x + 20f, y - 12f), 13f, new Color(Gold, a));
             Txt(line, x + 52f, y, 28, new Color(1f, 1f, 1f, a), -1, 4, 2);
-            y += 44f;
+            y += step;
             if (RewardDescription(spec ?? RewardTable.Kill) is { Length: > 0 } description) { Txt(description, cx, y - 8f, 20, new Color(1f, 1f, 1f, a), 0, 3, 0); y += 30f; }   // headshot medal: its description
         }
-        if (d.Banner.Length > 0) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : 430f, 28, Gold, 0, 5, 2);
+        if (d.Banner.Length > 0) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
     }
+
+    /// <summary>Death screen redesign (zone F, plan section 3.1): the first reward line's baseline while dead, the movie's lines' shift down, the banner's lowest baseline (virtual units; ours).</summary>
+    const float DeadRewardTop = 340f, DeadMovieRewardShift = 96f, DeadBannerLowest = 490f;
 
     /// <summary>
     /// Kill feed, top right (footage: "killer [white weapon silhouette] victim", own side gold, enemy red, right edge 187 virtual units from
