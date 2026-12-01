@@ -30,6 +30,7 @@ public partial class NetworkView
     static string? DeathDemoPrefix => Array.IndexOf(DeathArgs, "--death-screen-demo") is var i && i >= 0 && i + 1 < DeathArgs.Length && !DeathArgs[i + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[i + 1] : null;
 
     DeathScreenView? _deathView;
+    DeathFade? _deathFade;
     DeathCard? _dsCard;
     double _dsCardAt = double.NegativeInfinity, _dsDeathAt;
     bool _dsDead, _boardUp;
@@ -58,6 +59,9 @@ public partial class NetworkView
         if (Lean || _hudView is null) return;
         _deathView = new DeathScreenView { Art = _hudView, Visible = false };
         hudLayer.AddChild(_deathView);
+        if (_bot) return;
+        _deathFade = new DeathFade();
+        AddChild(_deathFade);
     }
 
     /// <summary>A kill entry as the feed takes it: one whose victim is the own player becomes the death screen's card, frozen now.</summary>
@@ -100,7 +104,7 @@ public partial class NetworkView
     /// <summary>Once a frame after added content's frame (its overrides of the HUD's frame are in): the death screen's state, the card's life, the fade and the view.</summary>
     void DeathScreenFrame(PlayerState me, double delta)
     {
-        if (_deathView is null) return;
+        if (_deathView is null && _deathFade is null) return;
         bool connected = _client is { Status: ClientStatus.Connected } && !Left && _config is not null;
         bool newScreen = connected && DeathScreenNewOn(me);
         bool ended = connected && _client!.Match.State == MatchState.Ended;
@@ -109,6 +113,8 @@ public partial class NetworkView
         if (!dead && _dsDead) { _dsCard = null; _dsCardAt = double.NegativeInfinity; }   // the card belongs to one death
         _dsDead = dead;
         if (_hudView is not null) _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
+        _deathFade?.Step(newScreen && !NoDeathFade && !_bot && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, me.RespawnLeft, (float)delta);
+        if (_deathView is null) return;
         if (DeathDemoFrame()) return;
         _deathView.DemoCaption = false;
         bool show = newScreen && dead && !ended && _connectedFor - _dsDeathAt >= DeathCardRules.ShowAfterSeconds && !_boardUp && !PickerOpen && !PickerBusy;
