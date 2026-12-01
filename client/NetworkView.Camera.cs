@@ -52,6 +52,41 @@ public partial class NetworkView
     /// <summary><c>--old-hop-camera</c> (test aid, camera/hop-and-walls): the evade sets' curves clamped at the sets' lower limit too, for before captures of the hop looking down.</summary>
     static readonly bool OldHopCamera = CmdFlag("old-hop-camera");
 
+    /// <summary>
+    /// <c>--old-zoom-steps</c> (restore switch, zoom-steps-1201): the scope zoom as before the second step: the steps are the wargear's <c>fov_1</c> .. <c>fov_n</c> as read (the stalker bolter's
+    /// 10 / 10), only the pad's R3 cycles (the keyboard Zoom cycle does nothing), the step resets only when aim ends, a change uses the weapon-switch blend and the mouse keeps the aim set's scale.
+    /// </summary>
+    static readonly bool OldZoomSteps = CmdFlag("old-zoom-steps");
+
+    /// <summary>The zoom step of the scoped weapons and its blend (zoom-steps-1201, <see cref="ZoomStepRules"/>).</summary>
+    readonly ZoomStepState _zoomStep = new() { Old = OldZoomSteps };
+    readonly Dictionary<WeaponCamera, IReadOnlyList<float>?> _zoomSteps = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The zoom steps of a weapon's camera (null: no zoom levels), cached per camera record.</summary>
+    IReadOnlyList<float>? ZoomStepsOf(WeaponCamera wc)
+    {
+        if (!_zoomSteps.TryGetValue(wc, out var steps)) _zoomSteps[wc] = steps = ZoomStepRules.Steps(wc.ZoomFovs, wc.ZoomSpareFovs, OldZoomSteps);
+        return steps;
+    }
+
+    /// <summary>A press of the Zoom cycle action (the pad's R3 by default, middle mouse on the keyboard): the next zoom step while aiming a scoped weapon.</summary>
+    void ZoomCyclePressed()
+    {
+        if (_client is null || _config is null || _cameraTuning is null) return;
+        var me = _client.Predicted;
+        var steps = CameraFor(me) is { } wc ? ZoomStepsOf(wc) : null;
+        if (_zoomStep.Cycle(me.Alive, me.Aiming, steps?.Count ?? 0) && steps is { Count: > 0 })
+            GD.Print($"zoom step {_zoomStep.Index % steps.Count + 1}/{steps.Count}: {_zoomStep.Target(steps).ToString(System.Globalization.CultureInfo.InvariantCulture)} degrees");
+    }
+
+    /// <summary>From <c>_UnhandledInput</c>: a press of a keyboard or mouse input bound to Zoom cycle, with the mouse captured and alive (not with <c>--old-zoom-steps</c>: the pad alone cycled).</summary>
+    void ZoomCycleEvent(InputEvent e)
+    {
+        if (OldZoomSteps || OwnDead || PickerBusy || !MouseCaptured) return;
+        if (e is InputEventKey { Echo: true } || e is not (InputEventKey or InputEventMouseButton) || !e.IsPressed()) return;
+        if (ControlsInput.Is(e, GameAction.ZoomCycle)) ZoomCyclePressed();
+    }
+
     CameraTuning? _cameraTuning;
     CameraRig? _cameraRig;
     string _cameraNote = "camera: placeholder (not loaded)";
@@ -118,7 +153,7 @@ public partial class NetworkView
             bool own = name.EndsWith("_sniper_rifle", StringComparison.OrdinalIgnoreCase) || name.EndsWith("_las_cannon", StringComparison.OrdinalIgnoreCase)
                        || name.Contains("lascannon", StringComparison.OrdinalIgnoreCase);
             if (wc is not null && !own && _cameraTuning.For(FallbackWeapon) is { } rifle)
-                wc = wc with { Exploration = rifle.Exploration, Aim = rifle.Aim, ZoomFovs = rifle.ZoomFovs,
+                wc = wc with { Exploration = rifle.Exploration, Aim = rifle.Aim, ZoomFovs = rifle.ZoomFovs, ZoomSpareFovs = rifle.ZoomSpareFovs,
                                Evidence = $"{rifle.Exploration.Name} / {rifle.Aim.Name} (the rifle's sets for every weapon but the sniper rifle and lascannon: user's knowledge of the original; wargear {name} names {wc.Exploration.Name} / {wc.Aim.Name}); input {wc.ExplorationInput.Name} / {wc.AimInput.Name} from the wargear" };
             _weaponCameras[name] = wc;
         }
@@ -157,6 +192,9 @@ public partial class NetworkView
         float setsMax = MathF.Min(MaxPitchDown, Mathf.Lerp(CameraRig.SimRadians(ex.PitchMaximum), CameraRig.SimRadians(aim.PitchMaximum), w));
         _pitchMax = MaxPitchUp;
         _mouseScale = Mathf.Lerp(Finite(wc.ExplorationInput.SpeedMouse, 100f), Finite(wc.AimInput.SpeedMouse, 100f), w) / 100f;
+        // zoom-steps-1201: the scoped weapons' step (1 on pressing aim; back to 1 when aim ends, on death and on a weapon change).
+        var zoomSteps = ZoomStepsOf(wc);
+        _zoomStep.Update(me.Alive, me.Alive && me.Aiming, Loadouts.InHand(_config, me)?.Name);
         _pitch = Math.Clamp(_pitch, _pitchMin, _pitchMax);
         float pitch = Math.Clamp(_pitch, _pitchMin, _pitchMax);
         float lookupPitch = MathF.Min(pitch, MathF.Max(setsMax, _pitchMin));   // the rig curves' place: as before up to the sets' old limit
@@ -175,12 +213,15 @@ public partial class NetworkView
         var cam = System.Numerics.Vector3.Lerp(explore, o1.Camera, w);
         var pivot = System.Numerics.Vector3.Lerp(o0.Pivot, o1.Pivot, w);
         // The scoped weapons (stalker bolter, lascannon): the wargear's zoom_levels fov_1 is the zoomed view (spec "Zoom levels"), not the aim set's field_of_view; the rest of the weapons use the set's.
-        float aimFov = wc.ZoomFovs is { Count: > 0 } zooms ? zooms[_padZoom % zooms.Count] : aim.FieldOfView;   // R3 on the pad steps through the levels (NetworkView.Gamepad.cs)
+        // zoom-steps-1201: Zoom cycle (middle mouse, the pad's R3) flips between the steps while aiming; a change blends over the aim set's blend_in_time with the smoothstep (ZoomStepState.Shown).
+        float aimFov = zoomSteps is { Count: > 0 } ? (OldZoomSteps ? _zoomStep.Target(zoomSteps) : _zoomStep.Shown(zoomSteps, delta, Finite(aim.BlendInTime, 0.05f))) : aim.FieldOfView;
+        // The mouse turns by the shown step's tan(fov / 2) against step 1's, so a pixel moves the zoomed picture as far at step 2 as at step 1 (ours; ZoomStepRules.MouseFactor).
+        if (!OldZoomSteps && zoomSteps is { Count: > 1 }) _mouseScale *= Mathf.Lerp(1f, ZoomStepRules.MouseFactor(aimFov, zoomSteps[0]), w);
         // ui/fov-slider (ours): the player's wider field of view scales the exploration and aim cameras; a scope's zoom level stays exactly the data's.
         var viewSize = GetViewport().GetVisibleRect().Size;
         float fovScale = FovMath.Scale(FovOverride ?? FovMath.Selected, FovMath.Aspect(viewSize.X, viewSize.Y));   // the configured scale: the camera shift below keeps it (no sideways jump when melee widens the view)
         float viewScale = MeleeFovScale(FovOverride ?? FovMath.Selected, FovMath.Aspect(viewSize.X, viewSize.Y));   // camera/melee-fov-widen (owner 2026-11-15): the configured scale widened in melee
-        bool scoped = wc.ZoomFovs is { Count: > 0 };
+        bool scoped = zoomSteps is { Count: > 0 };
         float fov = Mathf.Lerp(FovMath.Apply(Finite(ex.FieldOfView, DefaultFov), viewScale), scoped ? Finite(aimFov, DefaultFov) : FovMath.Apply(Finite(aimFov, DefaultFov), viewScale), w);
         // ui/crosshair-fov-scale: the same camera state at the default setting, tracked beside fov (the crosshair's reference angle).
         float fovRef = Mathf.Lerp(Finite(ex.FieldOfView, DefaultFov), Finite(aimFov, DefaultFov), w);
@@ -227,7 +268,7 @@ public partial class NetworkView
 
         // Weapon switch: when the weapon's camera sets change (bolt pistol <-> primary), the rig offsets and the field of view blend from the last placed camera to the new one over the new
         // exploration set's blend_in_time (data: 0.25 s for exploration_default_mp and exploration_pistol), smoothstep, instead of jumping.
-        string switchKey = $"{ex.Name}/{aim.Name}/{aimFov}";
+        string switchKey = OldZoomSteps ? $"{ex.Name}/{aim.Name}/{aimFov}" : $"{ex.Name}/{aim.Name}/{(zoomSteps is { Count: > 0 } ? zoomSteps[0] : aimFov)}";   // zoom-steps-1201: a step change has its own blend
         if (_switchKey.Length > 0 && switchKey != _switchKey && me.Alive && _cameraPlaced)
         {
             _switchCam = _lastCam; _switchPivot = _lastPivot; _switchFov = _lastFov; _switchFovRef = _lastFovRef; _switchT = 0f;
@@ -359,7 +400,7 @@ public partial class NetworkView
         _cameraOffset = position - feet;
         // Too close to the head (the sniper zoom, a wall behind): hide the whole own character, pack effects included (NetworkView.CameraHide.cs).
         if (_local is not null) UpdateOwnHidden(position.DistanceTo(feet + Vector3.Up * _config.EyeHeight));
-        _cameraInfo = (_evadeBlend > 0f ? $"evade {_evadeCameraNote}; " : "") + $"{ex.Name} / {aim.Name} blend {w:F2} fov {fov:F0} mouse x{_mouseScale:F2} pitch {_pitchMin:F2}..{_pitchMax:F2} camera {cam.X:F2},{-cam.Y:F2} back,{cam.Z:F2} up";
+        _cameraInfo = (_evadeBlend > 0f ? $"evade {_evadeCameraNote}; " : "") + $"{ex.Name} / {aim.Name} blend {w:F2} fov {fov:F0}{(zoomSteps is { Count: > 1 } ? $" zoom step {_zoomStep.Index % zoomSteps.Count + 1}/{zoomSteps.Count}" : "")} mouse x{_mouseScale:F2} pitch {_pitchMin:F2}..{_pitchMax:F2} camera {cam.X:F2},{-cam.Y:F2} back,{cam.Z:F2} up";
         return true;
     }
 

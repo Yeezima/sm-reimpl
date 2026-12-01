@@ -34,9 +34,13 @@ public sealed record InputTuning(string Name, float SpeedMouse, float SpeedHoriz
 /// default entry, only when the aim camera set has <c>aim_use_zoom_levels</c> true (stalker bolter, lascannon); the first is the field of view a scoped player has on pressing aim, the
 /// next ones are the levels the zoom-cycle binding steps through. Null: the aim set's own <c>field_of_view</c> is the zoom.
 /// </para>
+/// <para>
+/// <see cref="ZoomSpareFovs"/> (zoom-steps-1201): the same table's <c>fov_&lt;k&gt;</c> fields after <c>num_zoom_levels</c> (k up to 3) that are present and plausible, in order; the stalker
+/// bolter's <c>fov_3</c> (5) is read by the client as its second zoom step (interpretation, <c>ZoomStepRules.Steps</c>). Null with <see cref="ZoomFovs"/>.
+/// </para>
 /// </summary>
 public sealed record WeaponCamera(string Weapon, CameraSet Exploration, CameraSet Aim, InputTuning ExplorationInput, InputTuning AimInput,
-    string? AutoAim, string? AutoAimZoom, string Evidence, IReadOnlyList<float>? ZoomFovs = null);
+    string? AutoAim, string? AutoAimZoom, string Evidence, IReadOnlyList<float>? ZoomFovs = null, IReadOnlyList<float>? ZoomSpareFovs = null);
 
 /// <summary>
 /// Camera and look tuning read from the install (read-only): every camera state in <c>camera_curve_settings</c>, every
@@ -148,10 +152,10 @@ public sealed class CameraTuning
             }
             var (input, inputFrom) = Tuning(assist, DefaultInput);
             var (aimInput, aimInputFrom) = Tuning(assistZoom, DefaultAimInput);
-            var zoom = curves.TryGetValue(aim, out var aimDoc) && aimDoc.Root["aim_use_zoom_levels"] is { Type: BafType.Bool } flag && flag.AsBool() ? ZoomLevels(data) : null;
+            var (zoom, spare) = curves.TryGetValue(aim, out var aimDoc) && aimDoc.Root["aim_use_zoom_levels"] is { Type: BafType.Bool } flag && flag.AsBool() ? ZoomLevels(data) : (null, null);
             weapons[name] = new WeaponCamera(name, e1, a1, input, aimInput, assist, assistZoom,
                 $"wargear {name} camera_data: {exploration}, {aim}; input {inputFrom}, aim input {aimInputFrom}"
-                + (zoom is null ? "" : $"; zoom_levels {string.Join(" / ", zoom.Select(z => z.ToString(System.Globalization.CultureInfo.InvariantCulture)))}"), zoom);
+                + (zoom is null ? "" : $"; zoom_levels {string.Join(" / ", zoom.Select(z => z.ToString(System.Globalization.CultureInfo.InvariantCulture)))}"), zoom, spare);
         }
         return new CameraTuning(sets, tunings, weapons, notes);
 
@@ -165,11 +169,12 @@ public sealed class CameraTuning
 
     /// <summary>
     /// The wargear's <c>zoom_levels</c> of the entry without a required upgrade: <c>fov_1</c> .. <c>fov_n</c>, n = <c>num_zoom_levels</c> (1 to 3; the table is a template instance
-    /// named <c>_base_templates\zoom_levels</c>). Null when absent, implausible or the count is missing.
+    /// named <c>_base_templates\zoom_levels</c>). Null when absent, implausible or the count is missing. The second list holds the present, plausible <c>fov_k</c> after the count (k up to 3;
+    /// zoom-steps-1201: the stalker bolter's <c>fov_3</c>).
     /// </summary>
-    static List<float>? ZoomLevels(BafTable data)
+    static (List<float>? Levels, List<float>? Spare) ZoomLevels(BafTable data)
     {
-        if (data.Table("zoom_levels") is not { } holder) return null;
+        if (data.Table("zoom_levels") is not { } holder) return (null, null);
         foreach (var e in holder.Entries.Where(e => e.Type == BafType.Table))
         {
             var t = e.AsTable();
@@ -177,10 +182,13 @@ public sealed class CameraTuning
             if (t["num_zoom_levels"] is not { Type: BafType.Int } n || n.Raw is < 1 or > 3) continue;
             var levels = new List<float>();
             for (int i = 1; i <= n.Raw; i++)
-                if (t.Float($"fov_{i}") is { } f && float.IsFinite(f) && f > 0f && f < 180f) levels.Add(f); else return null;
-            return levels;
+                if (t.Float($"fov_{i}") is { } f && float.IsFinite(f) && f > 0f && f < 180f) levels.Add(f); else return (null, null);
+            var spare = new List<float>();
+            for (int i = (int)n.Raw + 1; i <= 3; i++)
+                if (t.Float($"fov_{i}") is { } f && float.IsFinite(f) && f > 0f && f < 180f) spare.Add(f);
+            return (levels, spare);
         }
-        return null;
+        return (null, null);
     }
 
     static CameraSet? ReadSet(string name, BafDocument doc, List<string> notes)

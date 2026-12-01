@@ -384,6 +384,7 @@ public partial class NetworkView : Node3D
         if (SpawnChoiceInput(e)) return;   // fix/pvp-deploy-spawn: the death screen's respawn choice (NetworkView.SpawnChoice.cs)
         LatencyProbeEvent(e);   // feel/controls test aid (--latency-probe): the delivery frame
         ControlEvent(e);   // feel/controls: presses and releases for the tap latch and the early tick (NetworkView.Controls.cs)
+        ZoomCycleEvent(e);   // zoom-steps-1201: the keyboard / mouse Zoom cycle (middle mouse by default; NetworkView.Camera.cs)
         bool executionLook = false;
         if (e is InputEventMouseMotion executionMotion && MouseCaptured && !OwnDead)
             ExtrasExecutionOrbitLook(-executionMotion.Relative.X * MouseYawPerPixel * MouseLook, -executionMotion.Relative.Y * SmClient.Customizer.Model.LiveOptions.MouseVertical * MouseYawPerPixel * MouseLook, ref executionLook);   // EXTRAS-HOOK: executions (X5a/X6): a locked executor's mouse orbits its camera; the view does not turn
