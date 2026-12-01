@@ -84,6 +84,7 @@ public class WarfrontBoundaryTests
         // W5c: the client's hooks 2 (the two core lines are the EXTRAS-HOOK ExtrasPickerBusy and ExtrasSpectateView that call the first two)
         ("client/Extras/NetworkView.Extras.cs", "WarfrontPickerBusy"),
         ("client/Extras/NetworkView.Extras.cs", "WarfrontSpectateView"),
+        ("client/Extras/NetworkView.Extras.cs", "WarfrontDeathScreen"),   // death screen redesign (2026-12-01): the fallen screen's seam (M5), called by the EXTRAS-HOOK ExtrasDeathScreen
         ("client/Extras/Musou/Tfw/TfwStations.cs", "WarfrontPeekWarMap"),
         ("client/Extras/Musou/Tfw/TfwStations.cs", "WarfrontCustomizerOpened"),
         ("client/Extras/Musou/Tfw/TfwStations.cs", "WarfrontCustomizerClosed"),
