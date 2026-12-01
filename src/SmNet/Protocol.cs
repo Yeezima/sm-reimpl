@@ -592,6 +592,10 @@ public static partial class Protocol
     //   Host rules M1 rides the same number (decision 2026-12-01-host-rules-match-chooser; lead 43: nothing ships on 96 before host rules merges): the Challenge gains the server's content profile
     //     (u32 ContentExtras) and the match's host rules (u8 length + RuleSetCodec blob, 2 bytes for the original rules, at most 96). The client applies them (RuleSet.Apply) before it hashes its config
     //     for the Hello; a non-default set is in the config hash ("rules"), so a client that ignores it is refused. Rapid Deployment keeps its rule: min(base respawn, 3 s).
+    //     Also in 96 (death screen redesign M4, same unshipped bump; one protocol bump per ship; the owner 2026-12-01, round 4 "Use your picks"): a new server-to-client message KillInfo (24, Protocol.KillInfo.cs, 28 bytes with the kind byte), sent only to a
+    //     death's victim when another player killed: the killer's health and armour points and their maxima at the end of the kill tick, perk 1 and perk 2 (255 none), the exact distance (m) and
+    //     whether the killer still lived. Repeated with every snapshot that still carries the kill entry for the victim (until acknowledged); no new acknowledgement. A narrow exception to
+    //     "clients never learn other players' health" (docs/changes-from-original.md, Networking). Snapshots, kill entries and every other layout unchanged; no sim change; the config hash is unchanged.
     public const ushort Version = 96;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
@@ -723,6 +727,8 @@ public static partial class Protocol
         DevCancelEdit = 22,
         /// <summary>Protocol 80: server to client, the cancel table's hash and, when it is edited, its changes against the shipped default (Protocol.DevCancel.cs).</summary>
         DevCancelSync = 23,
+        /// <summary>Protocol 96: server to client, the victim's killer at the kill tick (Protocol.KillInfo.cs; death screen redesign M4).</summary>
+        KillInfo = 24,
     }
 
     /// <summary>Host rules review F1: the nonce of a packet of the Challenge kind (any protocol's layout: kind, nonce u32 first), or null for another kind or a shorter packet.</summary>
@@ -1004,6 +1010,7 @@ public static partial class Protocol
                 break;
             }
             case EnemyBars eb: WriteBars(w, eb); break;   // protocol 44 (Protocol.Bars.cs)
+            case KillInfo ki: WriteKillInfo(w, ki); break;   // protocol 96 (Protocol.KillInfo.cs)
             case SpawnRequest sr: WriteSpawnRequest(w, sr); break;   // protocol 58 (Protocol.Spawn.cs)
             case DevCommand dc: WriteDevCommand(w, dc); break;   // protocol 80 (Protocol.Dev.cs)
             case DevState ds: WriteDevState(w, ds); break;   // protocol 80 (Protocol.Dev.cs)
@@ -1050,6 +1057,7 @@ public static partial class Protocol
                 Kind.Scoreboard => ReadScoreboard(ref r),
                 Kind.Pickups => ReadPickups(ref r),
                 Kind.EnemyBars => ReadBars(ref r),
+                Kind.KillInfo => ReadKillInfo(ref r),   // protocol 96 (Protocol.KillInfo.cs)
                 Kind.Extras => packet.Length <= MaxExtrasMessageBytes ? ReadExtras(ref r) : null,   // added content's envelope: oversized is refused
                 Kind.ExtrasCommand => ReadExtrasCommand(ref r),
                 _ => null,
