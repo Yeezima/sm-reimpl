@@ -884,10 +884,17 @@ public static class GoreStreakRules
     /// </summary>
     public readonly record struct AdmitRules(bool Shares, bool OwnOrder, bool Doubled = false);
 
-    /// <summary>Cumulative admission counts for the <c>warfront cue priority:</c> log line (asks, admissions incl. kills, kills, refusals by cause; the peaks after a frame's admission).</summary>
+    /// <summary>
+    /// Cumulative admission counts for the <c>warfront cue priority:</c> log line (asks, admissions incl. kills, kills, refusals by cause; the peaks after a frame's admission).
+    /// gore-cues fix 3 (lead 43, QA re-gate on 50c35f65): the <c>Own*</c> counts are the fresh own asks only, each hit counted once; the cleave stagger's waiting hits, offered again
+    /// every frame until they leave, count apart in <c>Waiting*</c> (before, every offer of a waiting hit added to <c>OwnAsked</c> and its refusal to <c>OwnRefused*</c>: QA c1-s30
+    /// <c>OwnRefusedTotal</c> 559 against 32 hits refused at the total).
+    /// </summary>
     public sealed class AdmitCounters
     {
         public long OwnAsked, OwnAdmitted, OwnKills, OwnRefusedTotal, OwnRefusedWindow, OwnRefusedLive;
+        /// <summary>gore-cues fix 3: the offers of waiting own hits (one per waiting hit per frame) and their results; <see cref="WaitingAdmitted"/> equals the stagger's Shown.</summary>
+        public long WaitingOffers, WaitingAdmitted, WaitingRefusedTotal, WaitingRefusedWindow, WaitingRefusedLive;
         public long OthersAsked, OthersAdmitted, OthersKills, OthersRefusedTotal, OthersRefusedLive, OthersRefusedBucket;
         public long ReticleMarked, ReticlePromoted;
         /// <summary>gore-cues fix 2: own hits taken as killing because their enemy's death came in an earlier batch with the hit's tick (set by the caller).</summary>
@@ -1000,7 +1007,18 @@ public static class GoreStreakRules
 
     static void CountAsk(AdmitCounters c, in StreakAsk a, Refusal why)
     {
-        if (a.Own)
+        if (a.Own && a.Deferred)
+        {
+            c.WaitingOffers++;
+            switch (why)
+            {
+                case Refusal.None: c.WaitingAdmitted++; break;
+                case Refusal.Total: c.WaitingRefusedTotal++; break;
+                case Refusal.OwnWindow: c.WaitingRefusedWindow++; break;
+                default: c.WaitingRefusedLive++; break;
+            }
+        }
+        else if (a.Own)
         {
             c.OwnAsked++;
             switch (why)
@@ -1087,36 +1105,64 @@ public static class GoreStreakRules
     public static int StaggerWindows(double seconds) => (int)Math.Round(seconds / WarfrontOwnWindow);
 
     /// <summary>
-    /// The cleave stagger's queue (gore-cues, owner 2026-11-30: "stagger the gore draw across melee cleaves"; engine-free): an own non-killing melee hit refused by the own window waits
-    /// here and is offered again each frame until a later window admits it, its windows are spent, its enemy got a newer streak or is no longer shown, it meets a cap, or it passes the
+    /// The most hits the cleave stagger holds at once (gore-cues fix 3; ours): the streak pool's size, as no more streaks can ever show at once. One entry per enemy and the hard age
+    /// limit keep the queue far below it in play; 64 (before) overflowed in melee crowds (QA n2-s15: 147 hits pushed out, c1-s30: 20).
+    /// </summary>
+    public const int StaggerCapacity = PoolSize;
+
+    /// <summary>
+    /// Whether a fresh ask refused with <paramref name="why"/> starts waiting in the cleave stagger: an own non-killing melee hit on an Ork shown at the hit, refused by the own window or
+    /// (gore-cues fix 3, lead 43: the own player is never shut out more than before) by a cap, the own showing or the total; <paramref name="windows"/> 0 (<c>--old-cleave-stagger</c>)
+    /// never. Before fix 3 only the own window started a wait, so in a melee crowd a fresh hit the total refused was dropped while hits the window refused waited and often showed.
+    /// </summary>
+    public static bool StaggerStarts(int windows, bool own, bool lethal, bool melee, bool wasShown, Refusal why) =>
+        windows > 0 && own && !lethal && melee && wasShown && why is Refusal.OwnWindow or Refusal.OwnLive or Refusal.Total;
+
+    /// <summary>
+    /// The cleave stagger's queue (gore-cues, owner 2026-11-30: "stagger the gore draw across melee cleaves"; engine-free): an own non-killing melee hit refused by the own window (fix 3:
+    /// or a cap) waits here and is offered again each frame until a later admission takes it, its windows are spent, its enemy got a newer streak or is no longer shown, or it passes the
     /// hard age limit. One entry per enemy; at most <paramref name="capacity"/> (the oldest goes). Counts: every entry added is <see cref="Deferred"/> and ends as exactly one of
     /// <see cref="Shown"/>, <see cref="Expired"/>, <see cref="Superseded"/>, <see cref="Gone"/>, <see cref="CapDropped"/>, <see cref="Overflow"/>, or is still waiting.
     /// gore-cues fix 2: a waiting hit refused by a cap (own showing, total) keeps waiting as one refused by the own window does (a showing streak may end before its windows do); it
     /// ends as <see cref="CapDropped"/> only when its windows or its age run out while its last refusal was a cap.
+    /// gore-cues fix 3 (lead 43, QA re-gate on 50c35f65): a fresh hit refused by a cap starts waiting too (<see cref="StaggerStarts"/>; its start reason in <see cref="Entry.From"/>,
+    /// counted in <see cref="FromTotal"/> / <see cref="FromLive"/> and, when shown, <see cref="FromTotalShown"/> / <see cref="FromLiveShown"/>), and the queue holds
+    /// <see cref="StaggerCapacity"/> (the streak pool) instead of 64, so a melee crowd's burst no longer pushes waiting hits out (QA n2-s15 Overflow 147, c1-s30 Overflow 20).
     /// </summary>
-    public sealed class Stagger<T>(int capacity = 64)
+    public sealed class Stagger<T>(int capacity = StaggerCapacity)
     {
-        public readonly record struct Entry(ushort Enemy, double HitAt, int WindowsLeft, T Item, bool LastCap = false);
+        /// <summary>One waiting hit: <paramref name="From"/> the refusal that started its wait (fix 3); <paramref name="LastCap"/> whether its last refusal was a cap.</summary>
+        public readonly record struct Entry(ushort Enemy, double HitAt, int WindowsLeft, T Item, bool LastCap = false, Refusal From = Refusal.OwnWindow);
         readonly int _capacity = Math.Max(1, capacity);
-        readonly System.Collections.Generic.List<Entry> _entries = new(Math.Max(1, capacity));
+        readonly System.Collections.Generic.List<Entry> _entries = new(Math.Min(Math.Max(1, capacity), 64));
         public int Count => _entries.Count;
         public int Capacity => _capacity;
         public Entry this[int i] => _entries[i];
         public long Deferred, Shown, Expired, Superseded, Gone, CapDropped, Overflow;
+        /// <summary>fix 3: the entries started by a refusal at the total or the own showing cap, and how many of them got their streak.</summary>
+        public long FromTotal, FromTotalShown, FromLive, FromLiveShown;
+        /// <summary>fix 3: the most entries waiting at once (after an add).</summary>
+        public int Peak;
         /// <summary>Seconds waited by the shown ones.</summary>
         public double DelaySum;
         /// <summary>Every entry that left without its streak.</summary>
         public long Lost => Expired + Superseded + Gone + CapDropped + Overflow;
 
-        /// <summary>A refused own melee ask starts waiting. A newer hit on the same enemy replaces the older entry (Superseded); past the capacity the oldest goes (Overflow).</summary>
-        public void Add(ushort enemy, double hitAt, int windows, T item)
+        /// <summary>
+        /// A refused own melee ask starts waiting (<paramref name="from"/>: the refusal; a cap marks it <see cref="Entry.LastCap"/> from the start). A newer hit on the same enemy replaces
+        /// the older entry (Superseded); past the capacity the oldest goes (Overflow).
+        /// </summary>
+        public void Add(ushort enemy, double hitAt, int windows, T item, Refusal from = Refusal.OwnWindow)
         {
             if (windows <= 0) return;
             for (int i = 0; i < _entries.Count; i++)
                 if (_entries[i].Enemy == enemy) { _entries.RemoveAt(i); Superseded++; break; }
             if (_entries.Count >= _capacity) { _entries.RemoveAt(0); Overflow++; }
-            _entries.Add(new Entry(enemy, hitAt, windows, item));
+            _entries.Add(new Entry(enemy, hitAt, windows, item, from != Refusal.OwnWindow, from));
             Deferred++;
+            if (from == Refusal.Total) FromTotal++;
+            else if (from == Refusal.OwnLive) FromLive++;
+            if (_entries.Count > Peak) Peak = _entries.Count;
         }
 
         /// <summary>
@@ -1145,7 +1191,13 @@ public static class GoreStreakRules
         public bool Settle(int i, Refusal why, double now, bool windowRestarted)
         {
             var e = _entries[i];
-            if (why == Refusal.None) { _entries.RemoveAt(i); Shown++; DelaySum += now - e.HitAt; return false; }
+            if (why == Refusal.None)
+            {
+                _entries.RemoveAt(i); Shown++; DelaySum += now - e.HitAt;
+                if (e.From == Refusal.Total) FromTotalShown++;
+                else if (e.From == Refusal.OwnLive) FromLiveShown++;
+                return false;
+            }
             bool cap = why != Refusal.OwnWindow;
             if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (cap) CapDropped++; else Expired++; return false; }
             _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft, LastCap = cap };
