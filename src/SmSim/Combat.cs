@@ -577,7 +577,10 @@ public static class Combat
         bool roll = IsRoll(evadeSpec);
         // Move fire (item 1b): a pistol's trigger ends no evade (the heavy hop's and the dash landing's RangedAt included); it fires during the move. Aim, a grenade and the stick still end it.
         var evade = Evade.Begin(s, evadeSpec, input.Sanitized(), jumpDown && !s.JumpHeld, meleePress || heavyPress || stabPress, switchPress, (fireDown && !roll && !mfPistol) || aimDown || grenadePress, c,
-            jump.DashStart, jump.Started, dashDirection, world, ignoreLock: tackleCancel && jump.DashStart);
+            jump.DashStart, jump.Started, dashDirection, world, ignoreLock: tackleCancel && jump.DashStart,
+            // Move fire (lead ruling 2026-12-01, the owner: "Only aiming down sights actually cancels any movement or action"): Aim ends the roll, the hops and the dash's landing on the tick it is
+            // seen (aim mode on that tick, below), not at RangedAt; the dash's flight goes on (you aim while flying). Aim held when the move starts ends it on its second tick, as with the charge.
+            aimNow: mf && aimDown && (Loadouts.InHand(c, s) is not null || c.AimsWithoutWeapon(s.Class)));
         if (meleeJumpBranch && !escapeMelee && !jump.Started && !evade.Started) s = beforeJumpBranch;   // nothing took the press: the attack goes on (not for the jump escape)
         bool evading = evade.Active;
         if (evade.Started) used |= InputBuffer.Bit(BufferedAction.Jump);

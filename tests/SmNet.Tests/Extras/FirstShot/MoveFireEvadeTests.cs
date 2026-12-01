@@ -218,17 +218,71 @@ public class MoveFireEvadeTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [MemberData(nameof(Moves))]
-    public void Aim_still_ends_a_ground_move_at_its_branch_into_aim_mode(Move m)
+    [InlineData(Move.Roll)]
+    [InlineData(Move.HeavyHop)]
+    [InlineData(Move.SideHop)]
+    public void Aim_ends_a_ground_move_on_the_tick_it_is_seen_into_aim_mode(Move m)
     {
+        // Lead ruling 2026-12-01 (the owner: "Only aiming down sights actually cancels any movement or action"): Aim pressed (and held) on any tick of the move ends it on that tick.
         var plain = RunMove(On, m, _ => N);
-        var aimed = RunMove(On, m, k => k >= 2 ? A : N);
-        var item1 = RunMove(Item1, m, k => k >= 2 ? A : N);
-        // Aim's ending is the data's (RangedAt), unchanged from item 1; the dash's flight is not ended by it.
-        Assert.Equal(EvadeTicksOf(item1), EvadeTicksOf(aimed));
-        int end = EvadeTicksOf(aimed)[^1] + 1;
-        if (m != Move.Dash) Assert.True(EvadeTicksOf(aimed).Count < EvadeTicksOf(plain).Count, $"{m}: Aim did not end the move");
-        Assert.True(aimed[end].S.Aiming, $"{m}: no aim mode on the tick the move ended");
+        var during = EvadeTicksOf(plain);
+        foreach (int t in during.Skip(1))
+        {
+            var run = RunMove(On, m, k => k >= t ? A : N);
+            for (int k = 0; k < t; k++) Assert.True(Vector3.Distance(plain[k].S.Position, run[k].S.Position) < 1e-5f, $"{m}: Aim at {t} moved tick {k}");
+            Assert.Equal(0, run[t].S.EvadeTicks);   // the cut tick: the move is over
+            Assert.True(run[t].S.Aiming, $"{m}: no aim mode on the cut tick {t}");
+            Assert.False(run[t].E.Fired);
+            Assert.All(run.Skip(t), r => Assert.Equal(0, r.S.EvadeTicks));   // it does not start again while Aim is held
+            // The cut tick moves the body by normal (aim-mode) movement from the speed the move left, as a RangedAt cut always did: no step longer than the move's longest.
+            float longest = Enumerable.Range(1, during[^1]).Max(k => Vector3.Distance(plain[k].S.Position, plain[k - 1].S.Position));
+            Assert.True(Vector3.Distance(run[t].S.Position, run[t - 1].S.Position) <= longest + 0.01f, $"{m}: the cut tick at {t} jumped");
+        }
+        // Item 1 (--old-move-fire): Aim ends the move only at its RangedAt, as before.
+        var old = RunMove(Item1, m, k => k >= 2 ? A : N);
+        Assert.True(EvadeTicksOf(old).Count > 2, $"{m}: item 1 ended the move at once");
+    }
+
+    [Fact]
+    public void Aim_ends_the_dash_landing_at_once_but_never_its_flight()
+    {
+        var plain = RunMove(On, Move.Dash, _ => N);
+        var landing = plain.Select((r, k) => (r, k)).Where(p => p.r.S.EvadeLanded).Select(p => p.k).ToList();
+        var flight = EvadeTicksOf(plain).Where(k => !plain[k].S.EvadeLanded).ToList();
+        Assert.True(landing.Count >= 5 && flight.Count >= 10);
+        // Aim held through the flight: the flight is the plain one, tick for tick (no aim mode in it).
+        var held = RunMove(On, Move.Dash, k => k >= 1 ? A : N);
+        foreach (int k in flight)
+        {
+            Assert.True(Vector3.Distance(plain[k].S.Position, held[k].S.Position) < 1e-5f, $"flight tick {k}");
+            Assert.Equal(plain[k].S.EvadeTicks, held[k].S.EvadeTicks);
+            Assert.False(held[k].S.Aiming);
+        }
+        // ... and the landing part ends on its first tick with Aim held.
+        Assert.Contains(held.Skip(flight[^1] + 1).Take(3), r => r.S.EvadeTicks == 0 && r.S.Aiming);
+        // Aim pressed on any tick of the landing part ends it there.
+        foreach (int t in landing.Skip(1))
+        {
+            var run = RunMove(On, Move.Dash, k => k >= t ? A : N);
+            for (int k = 0; k < t; k++) Assert.True(Vector3.Distance(plain[k].S.Position, run[k].S.Position) < 1e-5f);
+            Assert.Equal(0, run[t].S.EvadeTicks);
+            Assert.True(run[t].S.Aiming, $"landing tick {t}: no aim mode");
+        }
+    }
+
+    [Theory]
+    [InlineData(Move.Roll)]
+    [InlineData(Move.HeavyHop)]
+    [InlineData(Move.SideHop)]
+    public void Aim_held_from_before_the_move_ends_it_on_its_second_tick(Move m)
+    {
+        // Decision (as with the charge): Space with Aim already held starts the move on its press tick and Aim ends it on the next.
+        var run = RunMove(On, m, _ => A, setup: s => s);
+        Assert.True(run[0].S.EvadeTicks > 0, $"{m}: the move did not start");
+        Assert.Equal(0, run[1].S.EvadeTicks);
+        Assert.True(run[1].S.Aiming);
+        // Item 1: the move plays to its RangedAt.
+        Assert.True(EvadeTicksOf(RunMove(Item1, m, _ => A)).Count > 2);
     }
 
     [Theory]

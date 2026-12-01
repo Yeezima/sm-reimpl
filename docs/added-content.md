@@ -311,7 +311,7 @@ The owner-approved player feel batch (coordination `decisions/2026-11-29-player-
 | Restore | `--old-first-shot` on the server and every client (a server the client starts itself, the Host panel or Warfront's local server, does not get it: start both by hand). |
 | Tests | `tests/SmNet.Tests/Extras/FirstShot/` (rules, windows, sprint pull, isolation, prediction, the client fade). |
 
-**Move fire (player feel item 1b, 2026-12-01; same flag, `FirstShot.Version` 2).** Hip fire never cuts an action: pistols fire during the roll, the hops and the dash, every weapon during the charge and the aerial tackle, the roll is shortened while firing, Aim ends the charge on the ground, no movement spread, and a converged shot is on target (spec "Move fire").
+**Move fire (player feel item 1b, 2026-12-01; same flag, `FirstShot.Version` 2).** Hip fire never cuts an action: pistols fire during the roll, the hops and the dash, every weapon during the charge and the aerial tackle, the roll is shortened while firing, Aim ends the charge on the ground and the roll, hops and dash landing at once, no movement spread, and a converged shot is on target (spec "Move fire").
 
 | Piece | What |
 |---|---|
