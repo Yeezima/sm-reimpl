@@ -74,13 +74,13 @@ public sealed partial class OptionsView
         profile.SetDisabled(names.Count == 0);
         Add(profile);
         _profileName = Field("HudProfileName", names.Count > 0 ? names[selected] : HudOptions.Store.Selected, HudStore.MaxNameLength, "A name for SAVE (letters, digits and spaces)");
-        Add(new HudRow(this, null, "HudProfileActions", new HudRow.Part(_profileName, 92f), new HudRow.Part(Plate("Save", () => SaveProfile(), "HudProfileSave"), 52f),
-            new HudRow.Part(Plate("Load", () => LoadProfile(profile), "HudProfileLoad"), 52f), new HudRow.Part(Plate("Delete", () => DeleteProfile(profile), "HudProfileDelete"), 58f)));
+        Add(new HudRow(this, null, "HudProfileActions", new HudRow.Part(_profileName, 80f), new HudRow.Part(Plate("Save", () => SaveProfile(), "HudProfileSave"), 46f),
+            new HudRow.Part(Plate("Load", () => LoadProfile(profile), "HudProfileLoad"), 46f), new HudRow.Part(Plate("Delete", () => DeleteProfile(profile), "HudProfileDelete"), 52f)));
         // SHARE CODE: the whole HUD profile as text.
         _shareField = Field("HudShareCode", HudShareCode.Encode(h), 400, "The whole HUD profile as a code: COPY it to share, PASTE (or type it and press Enter) to use one");
         _shareField.TextSubmitted += t => ApplyShareCode(t);
-        Add(new HudRow(this, "Share code", "HudShareRow", new HudRow.Part(_shareField, 150f)));
-        Add(new HudRow(this, null, "HudShareActions", new HudRow.Part(Plate("Copy", CopyShareCode, "HudShareCopy"), 52f), new HudRow.Part(Plate("Paste", PasteShareCode, "HudSharePaste"), 52f)));
+        Add(new HudRow(this, "Share code", "HudShareRow", new HudRow.Part(_shareField, 126f)));
+        Add(new HudRow(this, null, "HudShareActions", new HudRow.Part(Plate("Copy", CopyShareCode, "HudShareCopy"), 46f), new HudRow.Part(Plate("Paste", PasteShareCode, "HudSharePaste"), 46f)));
         // Elements screen: switch | own scale.
         string[] labels = ["Kill feed", "Score box", "Weapon box", "Hit markers", "Damage direction", "Name tags", "Point markers"];
         foreach (var e in Enum.GetValues<HudElement>())
@@ -400,7 +400,7 @@ public sealed partial class OptionsView
         }
 
         public float ConceptLabelWidth(float s) => 0f;
-        public float ConceptControlWidth(float s) => 230f * s;
+        public float ConceptControlWidth(float s) => 200f * s;
 
         public void UseConcept(float s, float labelW, float colW, float pitch)
         {

@@ -71,14 +71,20 @@ public sealed partial class Hud
         var screen = _base * _localXf * t;
         float ka = modulate.A * AddOpacity;   // HUD options: the opacity also fades the added pieces (not the crosshair's; Hud/Hud.Options.cs)
         var addMod = new Color(modulate.R * ka, modulate.G * ka, modulate.B * ka, 1f);
-        if (add) _adds.Add((pic.Normal, screen, addMod));
+        // HUD options: a team colour set other than the HUD's own draws the name tags' and markers' added pieces in their segment, where the recolour reaches them (Hud/Hud.Options.cs).
+        bool inSegment = !add || _recolourDraw;
+        if (!inSegment) _adds.Add((pic.Normal, screen, addMod));
         else
         {
             DrawSetTransformMatrix(screen);
             DrawTexture(pic.Normal, Vector2.Zero, modulate);
             DrawSetTransformMatrix(_base * _localXf);
         }
-        if (pic.Add is { } extra) _adds.Add((extra, screen, addMod));
+        if (pic.Add is { } extra)
+        {
+            if (!_recolourDraw) _adds.Add((extra, screen, addMod));
+            else { DrawSetTransformMatrix(screen); DrawTexture(extra, Vector2.Zero, modulate); DrawSetTransformMatrix(_base * _localXf); }
+        }
     }
 
     /// <summary>The local frame currently set by <see cref="BeginLocal"/> (identity outside), so every piece lands in it.</summary>

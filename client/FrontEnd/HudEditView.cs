@@ -29,6 +29,7 @@ public sealed partial class HudEditView : Control
     HudSettings _work;
     CanvasLayer? _layer;
     Hud? _sample;
+    ColorRect? _backdrop;
     HudPart? _selected, _drag;
     bool _resizing;
     Vector2 _dragFrom;
@@ -57,11 +58,10 @@ public sealed partial class HudEditView : Control
         if (!inMatch)
         {
             // The sample frame: a dark stand-in for the game behind a real HUD fed every element.
-            var back = new ColorRect { Name = "SampleBackdrop", Color = new Color(0.05f, 0.055f, 0.06f, 0.86f), MouseFilter = MouseFilterEnum.Ignore };
-            back.SetAnchorsPreset(LayoutPreset.FullRect);
-            AddChild(back);
+            // (Both go under the view, in its layer: the view's own drawing, the boxes and guides, stays on top; Open adds them.)
+            _backdrop = new ColorRect { Name = "SampleBackdrop", Color = new Color(0.05f, 0.055f, 0.06f, 0.86f), MouseFilter = MouseFilterEnum.Ignore };
+            _backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
             _sample = new Hud { GameDir = gameDir, Name = "SampleHud" };
-            AddChild(_sample);
         }
         _hint.Text = (inMatch ? "LIVE MATCH." : "SAMPLE FRAME: EVERY ELEMENT SHOWN.") + "   DRAG TO MOVE.   CORNER HANDLE: SIZE.   HOLD SHIFT: NO SNAPPING.";
         _resetAll = Plate("Reset all", ResetAll, "EditResetAll", false);
@@ -85,6 +85,8 @@ public sealed partial class HudEditView : Control
         var layer = new CanvasLayer { Name = "HudEditLayer", Layer = 70 };
         var root = new Control { Name = "HudEditRoot", Theme = UiKit.Theme, MouseFilter = MouseFilterEnum.Ignore };
         root.SetAnchorsPreset(LayoutPreset.FullRect);
+        if (view._backdrop is not null) root.AddChild(view._backdrop);
+        if (view._sample is not null) root.AddChild(view._sample);
         root.AddChild(view);
         layer.AddChild(root);
         view._layer = layer;
@@ -319,18 +321,18 @@ public sealed partial class HudEditView : Control
             _panel.Visible = true;
             var box = ToScreen(BoxOf(p));
             float pw = 500f * k, ph = 50f * k;
-            float py = box.Position.Y - ph - 22f * k;
+            float py = box.Position.Y - ph - 34f * k;
             if (py < (down ? 0f : BarHeight * k) + 4f) py = box.End.Y + 22f * k;
             float px = Mathf.Clamp(box.Position.X, 4f, w - pw - 4f);
             _panel.Position = new Vector2(px, Mathf.Clamp(py, 4f, Size.Y - ph - 4f)); _panel.Size = new Vector2(pw, ph);
             _panelName.Text = HudLayout.Def(p).Label; _panelSize.Text = $"{Math.Round(_work.Part(p).Scale * 100f):0}%";
             foreach (var l in new[] { _panelName, _panelSize }) { l.AddThemeFontOverride("font", UiKit.ConceptFont()); l.AddThemeFontSizeOverride("font_size", plateSize); l.AddThemeColorOverride("font_color", l == _panelName ? Gold : Ink); }
             _panelName.Position = new Vector2(16f * k, 0f); _panelName.Size = new Vector2(170f * k, ph);
-            float sb = 40f * k, rb = 110f * k, bt = (ph - 34f * k) / 2f;
+            float sb = 46f * k, rb = 110f * k, bt = (ph - 34f * k) / 2f;
             _reset.Position = new Vector2(190f * k, bt); StylePlate(_reset, new Vector2(rb, 34f * k), plateSize, k);
-            _minus.Position = new Vector2(316f * k, bt); StylePlate(_minus, new Vector2(sb, 34f * k), plateSize, k);
-            _panelSize.Position = new Vector2(360f * k, 0f); _panelSize.Size = new Vector2(80f * k, ph);
-            _plus.Position = new Vector2(444f * k, bt); StylePlate(_plus, new Vector2(sb, 34f * k), plateSize, k);
+            _minus.Position = new Vector2(310f * k, bt); StylePlate(_minus, new Vector2(sb, 34f * k), plateSize, k);
+            _panelSize.Position = new Vector2(358f * k, 0f); _panelSize.Size = new Vector2(80f * k, ph);
+            _plus.Position = new Vector2(446f * k, bt); StylePlate(_plus, new Vector2(sb, 34f * k), plateSize, k);
             _panel.QueueRedraw();
         }
         else _panel.Visible = false;
@@ -412,9 +414,9 @@ public sealed partial class HudEditView : Control
     /// <summary>The damage direction's sample: the red edge arc at its size (the flash's band).</summary>
     void DamageSample(HudRect b)
     {
-        var c = new Vector2(b.Right + 40f, b.Bottom + 70f);
-        float r = 160f * _work.PartScale(HudPart.DamageDirection) / 1f;
-        DrawArc(c, MathF.Max(40f, r * 0.75f), -2.35f, -1.4f, 24, new Color(0.9f, 0.1f, 0.08f, 0.85f), 7f * _work.PartScale(HudPart.DamageDirection), true);
+        float k = _work.PartScale(HudPart.DamageDirection);
+        var c = new Vector2(b.CentreX, b.Bottom + 30f);
+        DrawArc(c, 90f, -2.5f, -0.64f, 28, new Color(0.9f, 0.1f, 0.08f, 0.85f), 6f + 8f * k, true);
     }
 
     void Tag(Vector2 bottomLeft, string text, Color col, bool alignRight = false, bool filled = false)
@@ -464,7 +466,7 @@ public sealed partial class HudEditView : Control
         var marker = BoxOf(HudPart.PointMarkers);
         for (int i = 0; i < 3; i++)
             f.Points.Add(new Hud.Point { Letter = letters[i], Owner = owners[i], OwnerTeam = owners[i] == Hud.Rel.Own ? Team.SpaceMarines : owners[i] == Hud.Rel.Enemy ? Team.Chaos : Team.None, Side = Hud.Rel.None, Progress = owners[i] == Hud.Rel.None ? 0f : 1f,
-                Screen = new Vector2(vw / 2f - 220f + 220f * i, 330f) * k, Distance = 30f + 10f * i });
+                Screen = new Vector2(marker.CentreX - 66f + 66f * i, marker.Y + 58f) * k, Distance = 30f + 10f * i });
         f.Decorators.Add(new Hud.Decorator { Name = "Heretic Varak", Rel = Hud.Rel.Enemy, Team = Team.Chaos, Screen = new Vector2(BoxOf(HudPart.NameTags).CentreX, BoxOf(HudPart.NameTags).Bottom - 8f) * k, Distance = 12f });
         f.Decorators.Add(new Hud.Decorator { Name = "Brother Titus", Rel = Hud.Rel.Own, Team = Team.SpaceMarines, Screen = new Vector2(vw * 0.25f, 470f) * k, Distance = 14f });
         _ = marker;

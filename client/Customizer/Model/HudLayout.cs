@@ -58,9 +58,9 @@ public static class HudLayout
         new(HudPart.Prompts, 0.5f, 0f, -230f, 238f, 460f, 56f, true, "PROMPTS"),
         new(HudPart.KillFeed, 1f, 0f, -470f, FeedTop, 420f, FeedRow * HudSettings.DefaultFeedLines + FeedPad, true, "KILL FEED"),
         new(HudPart.NameTags, 0.5f, 0f, 280f, 398f, 180f, 44f, false, "NAME TAGS"),
-        new(HudPart.PointMarkers, 0.5f, 0f, -92f, 60f, 184f, 52f, false, "POINT MARKERS"),
+        new(HudPart.PointMarkers, 0.5f, 0f, -110f, 306f, 220f, 136f, false, "POINT MARKERS"),
         new(HudPart.HitMarkers, 0.5f, 0.5f, -38f, -38f, 76f, 76f, false, "HIT MARKERS"),
-        new(HudPart.DamageDirection, 0.5f, 0.5f, -170f, -168f, 220f, 98f, false, "DAMAGE DIRECTION"),
+        new(HudPart.DamageDirection, 0.5f, 0.5f, -470f, -150f, 220f, 98f, false, "DAMAGE DIRECTION"),
     ];
 
     public static PartDef Def(HudPart part) => Defs[(int)part];

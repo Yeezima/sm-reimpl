@@ -462,7 +462,9 @@ public sealed partial class Hud : Control
         DrawDamageVignette(vs);   // ui/hud-3: the own damage as a screen-edge flash
         Seg(SegWorld);
         Seg(SegTags);
+        BeginRecolour();
         if (Shown(HudElement.NameTags)) DrawPlayerDecorators(vs);   // fidelity gap 10: under the panels
+        EndRecolour();
         DrawGrenadeMarkers(vs);   // grenade effects pass: the in-flight marker
         Seg(SegVitals);
         BeginPart(HudPart.Vitals); DrawVitals(vs); EndPart();
@@ -473,7 +475,7 @@ public sealed partial class Hud : Control
         if (Shown(HudElement.ScoreBox)) { BeginPart(HudPart.MatchBar); DrawScorePanel(vs); EndPart(); }   // the movie panel draws its time and limit in the score box's placement
         if (Shown(HudElement.WeaponBox)) { BeginPart(HudPart.WeaponBox); DrawWeaponBox(vs); EndPart(); }
         Seg(SegMarkers);
-        if (Shown(HudElement.PointMarkers)) DrawObjectives(vs);
+        if (Shown(HudElement.PointMarkers)) { BeginRecolour(); DrawObjectives(vs); EndRecolour(); }
         Seg(SegCross);
         DrawCentre(vs);   // the crosshair here; the rest of the centre in SegCentre
         Seg(SegTop);
