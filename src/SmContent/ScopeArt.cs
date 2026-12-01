@@ -24,7 +24,7 @@ public sealed record ScopeCrosshair(byte[] Normal, byte[] Additive, int Width, i
 /// nothing is extracted or cached. Blend modes: the movie places the glows, ticks and reticle lines with "add" (blend 8) and its masks with "multiply" (blend 3) of black, which
 /// is the normal alpha blend; the added parts are rendered to their own layer (<see cref="ScopePicture.Additive"/>) that the client draws additively. The stalker's overlay fades in over
 /// its 25-frame "activate" clip (30 fps): every layer's alpha is one ramp (<see cref="FadeAt"/>), so only the finished picture is rendered and the client modulates it; the lascannon's is a single frame.
-/// Read: names, placements and shapes only; no action (ActionScript, DoAction, DoABC) is read at all. The container's place (the stage centre) is an interpretation.
+/// Read: names, placements and shapes only; no action (ActionScript, DoAction, DoABC) is read at all. The container's place is the data's (<see cref="ContainerOffset"/>, crosshair-1201; before, the stage centre).
 /// </summary>
 public sealed class ScopeArt
 {
@@ -45,7 +45,25 @@ public sealed class ScopeArt
     readonly Dictionary<int, GfxBitmap?> _bitmaps = new();
     readonly object _lock = new();
 
-    ScopeArt(GfxMovie movie, Dictionary<string, byte[]> atlases) { _movie = movie; _atlases = atlases; DetachCrosshairs(); }
+    ScopeArt(GfxMovie movie, Dictionary<string, byte[]> atlases)
+    {
+        _movie = movie; _atlases = atlases;
+        // crosshair-1201 (scope offset): the reticle container's place on the stage (639.2, 356.85 in the data: 0.8, 3.15 movie pixels up and left of the stage centre). Every reticle piece, the scope
+        // sprites' too, has its centre that far below and right of the container's origin (measured: 0.8 to 0.9, 3.1 to 3.45), so the container's shift puts them on the stage centre, where the shots go.
+        if (movie.FindNamedPlacement(ReticleRules.Container)?.Matrix is { } c) ContainerOffset = (c.Tx / 20.0 - movie.StageWidth / 2.0, c.Ty / 20.0 - movie.StageHeight / 2.0);
+        DetachCrosshairs();
+    }
+
+    /// <summary>
+    /// The reticle container's offset from the stage centre, movie pixels (-0.8, -3.15 in the data). Until crosshair-1201 the scope pictures were drawn without it, about 1.2 px right and 4.7 px low at 1080p
+    /// against the screen centre (the hip reticles have it: <c>Hud.ReticleContainer</c>). <see cref="OldOffset"/> (<c>--old-scope-offset</c>) leaves it out again (before / after).
+    /// </summary>
+    public (double X, double Y) ContainerOffset { get; } = (0, 0);
+
+    /// <summary><c>--old-scope-offset</c> (set by the client): the scope pictures without the container's offset, as before crosshair-1201.</summary>
+    public static bool OldOffset { get; set; }
+
+    (double X, double Y) Offset => OldOffset ? (0, 0) : ContainerOffset;
 
     /// <summary>A scope sprite's reticle clip taken out of it: its character and its placement in the sprite (pixels).</summary>
     readonly record struct CrosshairSlot(int Character, GfxMatrix Place);
@@ -101,8 +119,8 @@ public sealed class ScopeArt
         if (!_crosshairs.TryGetValue((kind, active), out var slot) || _movie.FindNamedPlacement(Name(kind, active)) is not { } placement || !_movie.Sprites.TryGetValue(slot.Character, out var clip)) return null;
         height = Math.Clamp(height, 16, MaxRenderHeight);
         double scale = height / _movie.StageHeight;
-        // The stage centre is the origin: the container's sprite and the clip's own placement carry the rest.
-        var m = new GfxMatrix(scale, 0, 0, scale, 0, 0).After(Pixels(placement.Matrix)).After(slot.Place);
+        // The stage centre is the origin: the container's offset, the scope sprite's and the clip's own placement carry the rest.
+        var m = new GfxMatrix(scale, 0, 0, scale, Offset.X * scale, Offset.Y * scale).After(Pixels(placement.Matrix)).After(slot.Place);
         var first = GfxRaster.Bounds(_movie, slot.Character, 0, m, visibleOnly: true);
         var lastB = GfxRaster.Bounds(_movie, slot.Character, clip.Frames.Count - 1, m, visibleOnly: true);
         if (first is not { } a || lastB is not { } b) return null;
@@ -211,8 +229,8 @@ public sealed class ScopeArt
         var placement = _movie.FindNamedPlacement(Name(kind, active)) ?? throw new InvalidOperationException("scope sprite missing");
         double scale = height / _movie.StageHeight;
         double left = (width - _movie.StageWidth * scale) / 2.0;
-        // The container of the reticle sprites sits at the stage centre; the sprite's own placement (twips) is relative to it.
-        var m = new GfxMatrix(scale, 0, 0, scale, left + _movie.StageWidth / 2.0 * scale, _movie.StageHeight / 2.0 * scale)
+        // The container of the reticle sprites sits at the stage centre plus its offset; the sprite's own placement (twips) is relative to it.
+        var m = new GfxMatrix(scale, 0, 0, scale, left + (_movie.StageWidth / 2.0 + Offset.X) * scale, (_movie.StageHeight / 2.0 + Offset.Y) * scale)
             .After(new GfxMatrix(1, 0, 0, 1, (placement.Matrix?.Tx ?? 0) / 20.0, (placement.Matrix?.Ty ?? 0) / 20.0));
         var normal = new GfxCanvas(width, height);
         var additive = new GfxCanvas(width, height, additive: true);
