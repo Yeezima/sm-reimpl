@@ -1,0 +1,134 @@
+using System.Numerics;
+
+namespace SmSim;
+
+/// <summary>
+/// Where a Classic PvP fireteam bot overwatches or bounds to (bot tactics plan M1, "Cover-point selection"; test script, **ours**). Candidates are the side's cover cells
+/// (<see cref="BotCoverMap"/>) within <see cref="SearchRadius"/> m (flat) and <see cref="SearchHeight"/> m of height of the bot. A cell passes when it is
+/// <list type="bullet">
+/// <item>outside the enemy's no-loiter zone (the caller's <c>Excluded</c>), at least <see cref="EnemyClearance"/> m from every enemy and <see cref="SpreadHard"/> m from every
+/// stationary teammate;</item>
+/// <item>hidden from the nearest threats' eyes (<see cref="BotCover.Hidden"/>), with a fire cell within <see cref="FireReach"/> m that the covered enemy sees
+/// (<see cref="FireCell"/>), so a step out shoots and a step back hides;</item>
+/// <item>for a bound: <see cref="BotBound.BoundMin"/> to <see cref="BotBound.BoundMax"/> m from the bot and at least <see cref="MinProgress"/> m nearer the enemy.</item>
+/// </list>
+/// Score, lower better (<see cref="Score"/>): walk (the graph path for the best <see cref="Walked"/>) + <see cref="ExposureWeight"/> x the metres of the straight leg the enemy
+/// sees (<see cref="BotApproach.Exposure"/>) - <see cref="ProgressWeight"/> x metres of progress toward the enemy - <see cref="RiseWeight"/> x the rise (up to
+/// <see cref="RiseCap"/> m) + (<see cref="SpreadSoft"/> - d) for each stationary teammate within <see cref="SpreadSoft"/> m + <see cref="BandWeight"/> x the metres outside the
+/// profile's overwatch band (a bound: only short of its near edge).
+/// </summary>
+public static class BotCoverPick
+{
+    /// <summary>The search's reach (m flat, m of height; plan 30 / 5 m).</summary>
+    public const float SearchRadius = 30f, SearchHeight = 5f;
+    /// <summary>The least distance from any enemy (m; plan 8 m) and from a stationary teammate (m; plan "spread hard 6 m"), and the soft spread radius (plan 10 m).</summary>
+    public const float EnemyClearance = 8f, SpreadHard = 6f, SpreadSoft = 10f;
+    /// <summary>Plan weights: per exposed metre of the leg, per metre of progress, per metre of rise (capped).</summary>
+    public const float ExposureWeight = 3f, ProgressWeight = 0.5f, RiseWeight = 2f, RiseCap = 3f;
+    /// <summary>Per metre outside the overwatch band (ours).</summary>
+    public const float BandWeight = 2f;
+    /// <summary>The farthest fire cell from its hide cell (m; plan "3 m or less").</summary>
+    public const float FireReach = 3f;
+    /// <summary>A bound gains at least this many metres toward the enemy (ours).</summary>
+    public const float MinProgress = 2f;
+    /// <summary>Candidates given the full test (rays) by their cheap score, and how many of the passing ones get a walked path (ours; the CPU budget).</summary>
+    public const int Tested = 24, Walked = 4;
+
+    public enum Purpose { Overwatch, Bound }
+
+    /// <param name="Me">The bot's feet.</param>
+    /// <param name="Threat">The feet of the enemy the bot covers or bounds on.</param>
+    /// <param name="ThreatEyes">The eyes of the nearest threats a cell must be hidden from (at most four).</param>
+    /// <param name="Enemies">Every living enemy's feet (the clearance).</param>
+    /// <param name="Teammates">The feet of stationary teammates (the spread).</param>
+    /// <param name="EyeHeight">The sim's eye height (m).</param>
+    /// <param name="Excluded">Cells never chosen (the enemy's no-loiter zone), or null.</param>
+    public sealed record Request(Vector3 Me, Vector3 Threat, IReadOnlyList<Vector3> ThreatEyes, IReadOnlyList<Vector3> Enemies, IReadOnlyList<Vector3> Teammates,
+        Purpose Purpose, float BandMin, float BandMax, float EyeHeight, Func<Vector3, bool>? Excluded = null);
+
+    /// <summary>The chosen hide cell, its fire cell, the score and how many candidates were in reach.</summary>
+    public sealed record Pick(Vector3 Hide, Vector3 Fire, float Score, int Candidates);
+
+    static float Flat(Vector3 a, Vector3 b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    /// <summary>
+    /// The score of a cell (lower better): <paramref name="walk"/> m + <see cref="ExposureWeight"/> x <paramref name="exposedMetres"/> - <see cref="ProgressWeight"/> x
+    /// progress toward <paramref name="threat"/> - <see cref="RiseWeight"/> x rise (0 to <see cref="RiseCap"/>) + the soft spread + the band term.
+    /// </summary>
+    public static float Score(Vector3 me, Vector3 cell, Vector3 threat, float walk, float exposedMetres, IReadOnlyList<Vector3> teammates, Purpose purpose, float bandMin, float bandMax)
+    {
+        float progress = Flat(me, threat) - Flat(cell, threat);
+        float rise = Math.Clamp(cell.Z - me.Z, 0f, RiseCap);
+        float crowd = 0f;
+        foreach (var t in teammates) { float d = Flat(t, cell); if (d < SpreadSoft) crowd += SpreadSoft - d; }
+        float range = Flat(cell, threat);
+        float band = range < bandMin ? bandMin - range : purpose == Purpose.Overwatch && range > bandMax ? range - bandMax : 0f;
+        return walk + ExposureWeight * exposedMetres - ProgressWeight * progress - RiseWeight * rise + crowd + BandWeight * band;
+    }
+
+    /// <summary>
+    /// A fire cell for <paramref name="hide"/>: the nearest graph cell within <see cref="FireReach"/> m (sampled in 8 directions at 1.5 and 3 m, walkable straight from the
+    /// hide cell) whose chest <paramref name="threatEye"/> sees; null when none.
+    /// </summary>
+    public static Vector3? FireCell(NavGraph graph, CollisionWorld world, Vector3 hide, Vector3 threatEye)
+    {
+        if (BotApproach.Seen(world, threatEye, hide)) return hide;   // the cell itself sees: it is its own fire cell (the hide test failed for another threat)
+        foreach (float r in new[] { 1.5f, FireReach })
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * MathF.PI / 4f;
+                var offset = new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r);
+                int n = graph.Nearest(new Vector3(hide.X + offset.X, hide.Y + offset.Y, hide.Z), 0.75f, 1.5f);
+                if (n < 0) continue;
+                var p = graph.Position(n);
+                if (Flat(p, hide) > FireReach + 0.25f || !graph.CanWalk(hide, new Vector2(p.X - hide.X, p.Y - hide.Y))) continue;
+                if (BotApproach.Seen(world, threatEye, p)) return p;
+            }
+        return null;
+    }
+
+    /// <summary>The cell for <paramref name="r"/>, or null when none passes.</summary>
+    public static Pick? Find(BotCoverMap map, NavGraph graph, CollisionWorld world, Request r, CancellationToken cancel = default)
+    {
+        var threatEye = r.Threat + new Vector3(0, 0, r.EyeHeight);
+        float meToThreat = Flat(r.Me, r.Threat);
+        var cheap = new List<(float Score, Vector3 Cell)>();
+        int candidates = 0;
+        foreach (var c in map.Near(r.Me, SearchRadius, SearchHeight))
+        {
+            candidates++;
+            float d = Flat(c, r.Me);
+            if (r.Purpose == Purpose.Bound && (d < BotBound.BoundMin || d > BotBound.BoundMax || meToThreat - Flat(c, r.Threat) < MinProgress)) continue;
+            if (r.Excluded?.Invoke(c) == true) continue;
+            bool clear = true;
+            foreach (var e in r.Enemies) if (Flat(e, c) < EnemyClearance) { clear = false; break; }
+            if (!clear) continue;
+            foreach (var t in r.Teammates) if (Flat(t, c) < SpreadHard) { clear = false; break; }
+            if (!clear) continue;
+            cheap.Add((Score(r.Me, c, r.Threat, d, 0f, r.Teammates, r.Purpose, r.BandMin, r.BandMax), c));
+        }
+        cheap.Sort((a, b) => a.Score.CompareTo(b.Score));
+        var passed = new List<(float Score, Vector3 Cell, Vector3 Fire)>();
+        foreach (var (_, c) in cheap.Take(Tested))
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (!BotCover.Hidden(world, r.ThreatEyes, c)) continue;
+            if (FireCell(graph, world, c, threatEye) is not { } fire) continue;
+            float d = Flat(c, r.Me);
+            float exposed = BotApproach.Exposure(world, threatEye, r.Me, c) * d;
+            passed.Add((Score(r.Me, c, r.Threat, d, exposed, r.Teammates, r.Purpose, r.BandMin, r.BandMax), c, fire));
+        }
+        if (passed.Count == 0) return null;
+        passed.Sort((a, b) => a.Score.CompareTo(b.Score));
+        Pick? best = null;
+        foreach (var (score, c, fire) in passed.Take(Walked))
+        {
+            cancel.ThrowIfCancellationRequested();
+            var path = graph.FindPath(r.Me, c, 1.5f, 60_000);
+            if (path is null || path.Partial) continue;
+            float walked = score + (path.Length - Flat(c, r.Me));   // the straight walk replaced by the path's length
+            if (best is null || walked < best.Score) best = new Pick(c, fire, walked, candidates);
+        }
+        return best;
+    }
+}
