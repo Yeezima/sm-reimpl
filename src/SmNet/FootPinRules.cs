@@ -100,6 +100,13 @@ public static class FootPinRules
     /// </summary>
     public const float StopCorrectionRelease = 0.6f;
 
+    /// <summary>
+    /// Re-review I-1 (2026-12-01): whether the viewer places the idle spots and landed pins for the own drawn body at rest, <paramref name="offset"/> metres from where it is drawn: up to
+    /// <see cref="StopCorrectionRelease"/>, the same bound as the release, so every offset a running settle can see is compensated (the old 0.25 m cut-off left 0.25 to 0.6 m neither released
+    /// nor compensated, and the target stepped when the offset fell under it). Tied rather than clamped: past the bound the settle is released, so a clamp would never act. False when not finite.
+    /// </summary>
+    public static bool RootOffsetCompensated(float offset) => float.IsFinite(offset) && offset <= StopCorrectionRelease;
+
     /// <summary>Whether a drawn body <paramref name="offset"/> metres from its predicted place releases a running settle (<see cref="StopCorrectionRelease"/>); true for non-finite input.</summary>
     public static bool CorrectionReleases(float offset) => !(offset <= StopCorrectionRelease);
 

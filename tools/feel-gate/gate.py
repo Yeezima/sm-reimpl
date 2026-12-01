@@ -209,14 +209,16 @@ def analyse(path, relaxed_blend, baseline=None):
                 land_up = None
                 for i in span[1:]:
                     d = dist(H(rows[i], s + 'a'), H(rows[i - 1], s + 'a'))
+                    fdt = fnum(rows[i], 't') - fnum(rows[i - 1], 't')
                     if rows[i][s + '_state'] == '3' and rows[i - 1][s + '_state'] == '3':
-                        a += d; worst = max(worst, d)
+                        # re-review M-a: the creep is by the frame's time (0.03 m/s), so compare it as a speed in 60 fps frames: a long frame creeps more, not faster
+                        a += d; worst = max(worst, d / fdt * FRAME if fdt > 0 else d)
                         if land_up is None: land_up = toe_up(rows[i - 1], s)
                         lifted = max(lifted, toe_up(rows[i], s) - land_up)
                     else: land_up = None
                     if rows[i][s + '_state'] == '1' and rows[i - 1][s + '_state'] == '1': h += d
             after[s] = a; held[s] = h; creep_frame[s] = worst; creep_lift[s] = lifted
-        # T3 (lead ruling 2026-11-30): before the pin at most 1.5 cm on the ground; after the landing a creep of at most 0.5 mm a frame, 1.5 cm in all, no lift (toe up at most 5 mm over its landing).
+        # T3 (lead ruling 2026-11-30): before the pin at most 1.5 cm on the ground; after the landing a creep of at most 0.5 mm a 60 fps frame (0.03 m/s, re-review M-a), 1.5 cm in all, no lift (toe up at most 5 mm over its landing).
         t3_ok = (all(slide[s] <= 0.015 for s in 'lr' if planted[s]) and all(creep_frame[s] <= 0.0005 + 1e-6 for s in 'lr')
                  and all(after[s] <= 0.015 for s in 'lr') and all(creep_lift[s] <= 0.005 for s in 'lr'))
         # T4: one move per boot, no step in place, lift.
@@ -295,7 +297,7 @@ def analyse(path, relaxed_blend, baseline=None):
         corr_rel = (fnum(rows[idx[-1]], 'corr_releases') - fnum(rows[idx[0]], 'corr_releases')) if has_rc else float('nan')
         releases = (fnum(rows[idx[-1]], 'releases') - fnum(rows[idx[0]], 'releases')) if has_rc else float('nan')
         stops.append(dict(leg=n, mode=mode, kind=kind, dir=direction, first=first, blend=blend, rest_ms=(t_rest - t_rel) * 1000,
-                          t11_ok=t11_ok, release_slide_ms=rel_s * 1000, moving_settle_ms=mov_s * 1000, root_lead_cm=root_lead * 100, corr_releases=corr_rel, releases=releases,
+                          t11_ok=t11_ok, settled=bool(settle_rows), release_slide_ms=rel_s * 1000, moving_settle_ms=mov_s * 1000, root_lead_cm=root_lead * 100, corr_releases=corr_rel, releases=releases,
                           t1n=t1n, t1n_ok=t1n_ok, t2n_bad=t2n_bad, t2n_ok=t2n_ok, far_cm=far * 100, far_lit=far_lit, t10_ok=t10_ok, cause=cause,
                           t1=t1, t1_ok=t1_ok, body_ms=(fnum(rows[body], 't') - t_rest) * 1000, feet_ms=(fnum(rows[feet_last], 't') - t_rest) * 1000,
                           feet_rel_ms=(fnum(rows[feet_last], 't') - t_rel) * 1000, t2_bad=t2_bad, t2_ok=t2_ok,
@@ -336,39 +338,6 @@ def sim_rows(rows, inputs):
         if off in out[n]: continue
         out[n][off] = r
     return out
-
-def sim_compare_lattice(rows, inputs, brows, binputs):
-    """T8: per leg, the predicted velocities of segments 0 to 3. A frame draws only some ticks and each run skips different ones (more when the machine is loaded), so ticks are not
-    compared one by one: every velocity this run shows must be one the baseline shows in this leg or in any leg (the simulation's 30 Hz lattice: a changed acceleration, top speed or stop
-    shows values the baseline never has). A leg whose input segments differ in length is skipped (the input itself differs). The diff of src/SmSim and src/SmServer backs it."""
-    a, b = sim_rows(rows, inputs), sim_rows(brows, binputs)
-    lattice = {(r['vel_x'], r['vel_y']) for d in b.values() for r in d.values()}
-    compared = mismatched = 0
-    examples = []
-    def segticks(inputs, n):
-        s0 = inputs.get(f"{n}:seg0")
-        return tuple(int(inputs[f"{n}:seg{k}"]['tick']) - int(s0['tick']) if f"{n}:seg{k}" in inputs else None for k in range(4)) if s0 else None
-    def seq(d):
-        out = []
-        for o in sorted(d):
-            v = (d[o]['vel_x'], d[o]['vel_y'])
-            if not out or out[-1] != v: out.append(v)
-        return out
-    def sub(x, y):
-        it = iter(y)
-        return all(any(v == w for w in it) for v in x)
-    for n in a:
-        if n not in b: continue
-        if segticks(inputs, n) != segticks(binputs, n):
-            examples.append((n, 'input differs', segticks(inputs, n), segticks(binputs, n)))
-            continue
-        A, B = seq(a[n]), seq(b[n])
-        compared += 1
-        unknown = [v for v in A if v not in set(B) and v not in lattice]
-        if unknown:
-            mismatched += 1
-            if len(examples) < 6: examples.append((n, 'velocities not in the baseline', unknown[:12], len(A)))
-    return compared, mismatched, examples
 
 def sim_compare(rows, inputs, brows, binputs):
     """T8 (review I2): per leg and per tick both runs drew (offset from the leg's seg0 tick), the predicted velocity and the predicted position relative to the leg's first common tick must be
@@ -423,8 +392,8 @@ def remote(path):
         if not on and start is not None: slides.append(fnum(rows[i - 1], 't') - start); start = None
     print(f"remote: frames {len(rows)}, settles begun {begun}, releases {rels}, released slides {len(slides)} (median {med([x * 1000 for x in slides]):.0f} ms, longest {rel_s * 1000:.0f} ms), "
           f"longest settle on while moving {mov_s * 1000:.0f} ms, farthest ankle in a slide {far * 100:.0f} cm")
-    ok = rel_s <= RELEASE_T11 and mov_s <= MOVING_T11
-    print("T11 (remote): " + ("PASS" if ok else "FAIL"))
+    ok = rel_s <= RELEASE_T11 and mov_s <= MOVING_T11 and begun > 0 and rels > 0   # re-review M-b: at least one settle and one release
+    print("T11 (remote): " + ("PASS" if ok else "FAIL") + ("" if begun > 0 and rels > 0 else " (no settle or no release in the trace)"))
     return ok
 
 def med(v):
@@ -442,6 +411,10 @@ def summary(stops, t6, t7, t8, has_new, gated):
         kk = [s for s in stops if s['kind'] == kind]
         if not kk or not has_new: continue
         t11f = sum(1 for s in kk if not s['t11_ok'])
+        # re-review M-b: T11 means nothing without a settle, and the stop-go legs exist to release one
+        n_rel = sum(s['releases'] for s in kk if s['releases'] == s['releases'])
+        if gated and not any(s['settled'] for s in kk): fails.append(f"T11 {kind} no settle")
+        if gated and kind == 'stopgo' and not n_rel > 0: fails.append("T11 stopgo no release")
         print(f"T11 {kind:7s} n={len(kk)}: fail {t11f}; released slide longest {max(s['release_slide_ms'] for s in kk):.0f} ms (limit {RELEASE_T11 * 1000:.0f}), settle on while moving longest "
               f"{max(s['moving_settle_ms'] for s in kk):.0f} ms (limit {MOVING_T11 * 1000:.0f}); releases {sum(s['releases'] for s in kk if s['releases'] == s['releases']):.0f}, prediction-correction releases "
               f"{sum(s['corr_releases'] for s in kk if s['corr_releases'] == s['corr_releases']):.0f}; drawn root off the prediction during a settle median {med([s['root_lead_cm'] for s in kk]):.1f} max {max(s['root_lead_cm'] for s in kk):.1f} cm")

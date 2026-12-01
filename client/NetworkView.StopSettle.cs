@@ -83,9 +83,11 @@ public partial class NetworkView
             case StopSettleVerdict.Rest: character.StopSettleBody(true, 0f, RootOffsetOf(s, own)); break;
             case StopSettleVerdict.Release:
                 // Review B1: once per settle (the rule says None while the released boots slide); the viewer ignores a second release as well.
-                character.ReleaseSettle(FootPinRules.StopReleaseSeconds, st.LastReleaseCorrection);
-                StopReleases++;
-                if (st.LastReleaseCorrection) StopCorrectionReleases++;
+                if (character.ReleaseSettle(FootPinRules.StopReleaseSeconds, st.LastReleaseCorrection))   // re-review M-e: only releases the viewer accepted
+                {
+                    StopReleases++;
+                    if (st.LastReleaseCorrection) StopCorrectionReleases++;
+                }
                 break;
             case StopSettleVerdict.Cancel: character.CancelSettle(); break;
             default:

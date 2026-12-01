@@ -120,10 +120,11 @@ public partial class CharacterViewer
     /// moving pose in one frame, 40 to 95 cm per frame per frame in the transition probe). Each held foot starts its step now (no lift: the moving pose carries the foot itself) and
     /// no foot is pinned again in this settle. <c>--no-p3</c>: <see cref="CancelSettle"/>.
     /// </summary>
-    public void ReleaseSettle(float seconds, bool correction = false)
+    /// <returns>True when a stop settle accepted the release (re-review M-e: the test aid counter counts only those); false for the M40-T5 settle and an ignored second release.</returns>
+    public bool ReleaseSettle(float seconds, bool correction = false)
     {
-        if (_stopActive) { ReleaseStopSettle(seconds, correction); return; }   // player feel item 2: the stop settle's boots slide onto the pose (once, review B1)
-        if (NoP3 || !_settleActive) { CancelSettle(); return; }
+        if (_stopActive) return ReleaseStopSettle(seconds, correction);   // player feel item 2: the stop settle's boots slide onto the pose (once, review B1)
+        if (NoP3 || !_settleActive) { CancelSettle(); return false; }
         for (int i = 0; i < 2; i++)
         {
             _pinned[i] = true;   // no new pin for a foot that lands from now on
@@ -131,6 +132,7 @@ public partial class CharacterViewer
             if (pin.Phase == PinPhase.Off) continue;
             if (_settleClock < pin.StepAt) { pin.StepAt = _settleClock; pin.StepLength = seconds; pin.NoLift = true; }   // a step under way goes on as it was
         }
+        return false;
     }
 
     /// <summary>Drops every pin (the marine moves again, or another pose takes over).</summary>
@@ -313,7 +315,8 @@ public partial class CharacterViewer
                 RestSkel = restPos[i], RestRot = restRot[i], Land = float.NaN,
             };
         }
-        _stopActive = true; _settleClock = 0f; _stopDt = 0f; _stopReleased = false; _stopPosed = false;
+        _stopActive = true; _settleClock = 0f; _stopDt = 0f; _stopReleased = false;
+        _stopPoseTransform = g; _stopPosed = true;   // re-review M-c: the transform this frame was posed with, so LateFootPins' teleport check covers the first frame too
         _stopBlend = blend; _stopAtRest = r.AtRest; _stopRestClock = r.AtRest ? 0f : -1f;
         _stopExpect = float.IsFinite(r.ExpectedRestSeconds) ? MathF.Max(0f, r.ExpectedRestSeconds) : 0f;
         _stopRestClip = null; float heaviest = -1f;
@@ -363,7 +366,7 @@ public partial class CharacterViewer
     public void StopSettleBody(bool atRest, float secondsToRest, Vector3 rootOffset)
     {
         if (!_stopActive) return;
-        _stopRootOffset = rootOffset.IsFinite() && rootOffset.LengthSquared() < 0.25f * 0.25f ? rootOffset : Vector3.Zero;
+        _stopRootOffset = rootOffset.IsFinite() && FootPinRules.RootOffsetCompensated(rootOffset.Length()) ? rootOffset : Vector3.Zero;   // re-review I-1: the release's bound
         if (_stopAtRest) return;
         if (!atRest) { if (float.IsFinite(secondsToRest)) _stopExpect = MathF.Max(0f, secondsToRest); return; }
         _stopAtRest = true; _stopRestClock = _settleClock;
@@ -387,10 +390,10 @@ public partial class CharacterViewer
     /// Review B1 (2026-12-01): once per settle. A released settle (also the end's hand-off, which blends onto the pose itself) ignores a further release: restarting the slide every frame from where
     /// the boot was drawn (its start, its progress and its landing reset) moved it about 3 % of the way a frame, dragged at the reach clamp for as long as the marine moved.
     /// </summary>
-    void ReleaseStopSettle(float seconds, bool correction = false)
+    bool ReleaseStopSettle(float seconds, bool correction = false)
     {
-        if (_stopReleased) return;
-        if (_skeleton is null || _legs is null) { CancelSettle(); return; }
+        if (_stopReleased) return false;
+        if (_skeleton is null || _legs is null) { CancelSettle(); return false; }
         _stopReleaseCount++;
         if (correction) _stopCorrectionReleaseCount++;
         var g = _skeleton.GlobalTransform;
@@ -405,6 +408,7 @@ public partial class CharacterViewer
             b.Plan = MathF.Max(seconds, 1e-3f); b.Land = _settleClock + b.Plan; b.Waiting = false;
         }
         _stopReleased = true;
+        return true;
     }
 
     /// <summary>The stances show one layer at its full fade and no snapshot: the cross-fade into the standing stance is over.</summary>
