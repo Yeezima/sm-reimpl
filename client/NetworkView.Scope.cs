@@ -21,6 +21,7 @@ public partial class NetworkView
     void SetUpScope(CanvasLayer layer)
     {
         if (NoScope || _bot && !AimTest) return;
+        ScopeArt.OldOffset = CmdFlag("old-scope-offset");   // crosshair-1201: the scope pictures without the reticle container's offset, as before (before / after)
         _scopeView = new ScopeView(_gameDir);
         layer.AddChild(_scopeView);
     }
