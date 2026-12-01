@@ -172,7 +172,8 @@ public class WarfrontCuePriorityTests
     {
         Assert.Equal(Refusal.None, One(new(true, false, 1f, 0), 0, 0, 0, new Bucket(1f, 1f)));
         Assert.Equal(Refusal.Total, One(new(false, false, 1f, 0), 0, 0, WarfrontLiveMax, new Bucket(1f, 1f)));
-        Assert.Equal(Refusal.Total, One(new(true, false, 1f, 0), WarfrontOwnPerWindow, 0, WarfrontLiveMax, new Bucket(1f, 1f)));   // the total first
+        Assert.Equal(Refusal.Total, One(new(true, false, 1f, 0), WarfrontOwnPerWindow, 16, WarfrontLiveMax, new Bucket(1f, 1f)));   // the total first (fix 2: 16 own, the share met)
+        Assert.Equal(Refusal.OwnWindow, One(new(true, false, 1f, 0), WarfrontOwnPerWindow, 0, WarfrontLiveMax, new Bucket(1f, 1f)));   // fix 2: under the share of 16 the total does not refuse
         Assert.Equal(Refusal.OwnWindow, One(new(true, false, 1f, 0), WarfrontOwnPerWindow, WarfrontOwnLiveMax, 50, new Bucket(1f, 1f)));   // the window before the own showing
         Assert.Equal(Refusal.OwnLive, One(new(true, false, 1f, 0), 0, WarfrontOwnLiveMax, WarfrontOwnLiveMax, new Bucket(1f, 1f)));
         Assert.Equal(Refusal.OthersLive, One(new(false, false, 1f, 0), 0, 0, WarfrontOthersLiveMax, new Bucket(1f, 1f)));
