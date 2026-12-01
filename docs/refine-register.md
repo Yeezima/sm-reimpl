@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4649 spec table rows: **3483 tagged**, 761 not tagged (read from data with high confidence), 405 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 870 rows of the changes document.
+Scanned 4667 spec table rows: **3500 tagged**, 761 not tagged (read from data with high confidence), 406 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 875 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 4649 spec table rows: **3483 tagged**, 761 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 63 | 56 | 52 | 22 | 0 |
-| HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
+| HUD and hit feedback (critical) | 127 | 121 | 83 | 18 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
 | Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,18 +53,18 @@ Scanned 4649 spec table rows: **3483 tagged**, 761 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3483** | 3157 | 2417 | 1049 | 37 |
+| **All areas** | **3500** | 3174 | 2424 | 1050 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2239 |
-| confidence: medium | 1191 |
+| kind: ours | 2256 |
+| confidence: medium | 1198 |
 | confidence: low | 1114 |
 | notes: ours | 500 |
 | kind: interpretation | 478 |
-| notes: estimate | 370 |
+| notes: estimate | 371 |
 | kind: estimate | 277 |
 | confidence: none (low) | 112 |
 | kind: provisional | 111 |
@@ -1958,7 +1958,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (110)
+### HUD and hit feedback (gameplay-critical) (127)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2159,6 +2159,28 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-E18568FD` | Duel HUD (C5c) | for everyone while the relay runs: the dark steel strip across the top of the 1920 x 1080 space (y 70, or 190 under the Battle HUD's line; 152 tall), `CHAMPION: NAME` (heading level, gold), `NEXT: NAME` or `LAST CHALLENGER` with `CHALLENGERS WAITING: n` (none… (px) | kind: ours; notes: provisional | plan (C5c); layout and wording ours; owner 2026-11-15 (one style per level) | Duel HUD (C5c): compare with SM1 with side-by-side screenshots in the same spot. Ours: for everyone while the relay runs: the dark steel strip across the… | ☐ |
+
+*Spec section: HUD options (owner 2026-12-01; branch `claude/hud-options-1201`; client only, no simulation, wire, protocol, config-hash or rules-version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-C38D55CA` | HUD scale | 75 to 125 % in steps of 5, default 100; scales every gameplay HUD part (vitals, score box and match bar, weapon box, kill feed, prompts, name tags, point markers, hit markers, damage direction, switch cards, the death text) about its own anchor; never the… (%) | kind: ours | owner 2026-12-01 (range); the anchors ours | HUD scale: compare with SM1 with side-by-side screenshots in the same spot. Ours: 75 to 125 % in steps of 5, default 100; scales every gameplay HUD… | ☐ |
+| `R-8BFB081D` | HUD opacity | 40 to 100 % in steps of 5, default 100; the alpha of every HUD segment but the status banner and the crosshair (its own segment, `SegCross`), and of the added glow pieces outside the crosshair (%) | kind: ours | owner 2026-12-01 | HUD opacity: compare with SM1 with side-by-side screenshots in the same spot. Ours: 40 to 100 % in steps of 5, default 100; the alpha of every HUD… | ☐ |
+| `R-610D5627` | Show HUD / Hide HUD | the SHOW HUD switch and the rebindable Hide HUD key (default F10, keyboard only, KEYBINDS Interface) flip one session-only state, shown at every launch, never saved; hidden: the HUD with its crosshair, the scope overlay, the damage vignette and damage flash… | kind: ours | owner 2026-12-01 ("Everything 2D"); the kept list ours | Show HUD / Hide HUD: compare with SM1 with side-by-side screenshots in the same spot. Ours: the SHOW HUD switch and the rebindable Hide HUD key (default F10… | ☐ |
+| `R-5AF4E6B6` | Hide HUD in observer mode | the Hide HUD key replaces H; F10 stays the observer's way back to the menu, so while the Hide HUD key is F10 (the default) H still hides | kind: ours; confidence: medium | owner 2026-12-01 (lead); the fallback ours | Hide HUD in observer mode: compare with SM1 with side-by-side screenshots in the same spot. Ours: the Hide HUD key replaces H; F10 stays the observer's way back to the… | ☐ |
+| `R-33483E6E` | Per-element switches | kill feed, score box (the whole team score panel: match bar and score box), weapon box (with the grenade box and jump meter), hit markers, damage direction (the directional edge flash), name tags, point markers; all on by default; the vitals and prompts have… | kind: ours | owner 2026-12-01 | Per-element switches: compare with SM1 with side-by-side screenshots in the same spot. Ours: kill feed, score box (the whole team score panel: match bar and score… | ☐ |
+| `R-F3EEFCC7` | Per-element scale | 50 to 150 % in steps of 5 times the HUD scale, default 100; the elements screen's score box row sizes the match bar too, edit mode sizes them apart; damage direction's scale widens the edge flash's band (inner edge at 1.05 - 0.75 x scale of the half screen… (%) | kind: ours; confidence: medium | owner 2026-12-01 (range); the band mapping ours | Per-element scale: compare with SM1 with side-by-side screenshots in the same spot. Ours: 50 to 150 % in steps of 5 times the HUD scale, default 100; the… | ☐ |
+| `R-7E8B3C69` | Damage vignette strength | 0 to 100 % in steps of 5, default 100; multiplies the HUD's damage vignette and the M38 directional edge flash (%) | kind: ours; confidence: medium | owner 2026-12-01; applying it to both ours | Damage vignette strength: compare with SM1 by counting hits to kill and by video of the health bar. Ours: 0 to 100 % in steps of 5, default 100; multiplies the HUD's damage… | ☐ |
+| `R-9E7B9A3E` | Kill feed lines and time | 3 to 8 lines (default 3: the feed movie's rows; more at the movie's own 37.45-stage-pixel pitch) and 3 to 10 s in steps of 1 (default 4: the footage's time); the fade-in 0.4 s and fade-out 0.5 s stay (lines, s) | kind: ours | owner 2026-12-01 (ranges); defaults ui/hud-fidelity | Kill feed lines and time: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 3 to 8 lines (default 3: the feed movie's rows; more at the movie's… | ☐ |
+| `R-910A4155` | Edit mode: movable parts | vitals (the armour and health bar), score box (time and score limit), weapon box, match bar (side emblem and team score bars), prompts (warm-up banner, reward lines, pick-up prompt), kill feed; default boxes measured on a 1920 x 1080 shot of today's HUD (virtual units (1080 high)) | kind: ours; confidence: medium; notes: estimate | owner 2026-12-01; the boxes ours (estimates) | Edit mode: movable parts: compare with SM1 with side-by-side screenshots in the same spot. Ours: vitals (the armour and health bar), score box (time and score limit)… | ☐ |
+| `R-F9CB7E53` | Edit mode: size-only parts | name tags, point markers, hit markers, damage direction: a dashed sample box with a corner handle only | kind: ours | owner 2026-12-01 | Edit mode: size-only parts: compare with SM1 by measuring on a flat spot of the same map. Ours: name tags, point markers, hit markers, damage direction: a dashed… | ☐ |
+| `R-6657EE71` | Edit mode: anchoring | a dropped part is held to the third of the screen its centre is in (left / centre / right, top / middle / bottom) and stored as the distance from that screen point to the same point of its box; an unmoved part grows about its natural anchor; every box is kept… (virtual units) | kind: ours; confidence: medium | owner 2026-12-01 ("positions relative to screen edges"); thirds ours | Edit mode: anchoring: compare with SM1 with side-by-side screenshots in the same spot. Ours: a dropped part is held to the third of the screen its centre is in… | ☐ |
+| `R-2D2B3908` | Edit mode: snapping | within 10 units: a 60-unit grid (60 px at 1080p), the screen's centre lines and edges, the other movable parts' edges (level, edge to edge) and centres; one guide per axis, cyan, with its reason; Shift: none (virtual units) | kind: ours; confidence: medium | owner 2026-12-01 (grid, centre lines, edges); distance ours | Edit mode: snapping: compare with SM1 with side-by-side screenshots in the same spot. Ours: within 10 units: a 60-unit grid (60 px at 1080p), the screen's centre… | ☐ |
+| `R-CF49552C` | Edit mode: corner size | the corner handle sets the part's own scale from the box's width (50 to 150 %, 5 % steps); the panel's - and + step 5 % (%) | kind: ours | owner 2026-12-01 | Edit mode: corner size: compare with SM1 by measuring on a flat spot of the same map. Ours: the corner handle sets the part's own scale from the box's width (50… | ☐ |
+| `R-804C6F77` | HUD profiles | named (upper case, 24 characters, at most 24 profiles): the HUD settings and layout only, never the crosshair; SAVE replaces a profile of the same name; LOAD applies at once; DELETE keeps the settings in use; saved in `hud.json` beside `frontend.json` (absent… | kind: ours | owner 2026-12-01 | HUD profiles: compare with SM1 with side-by-side screenshots in the same spot. Ours: named (upper case, 24 characters, at most 24 profiles): the HUD… | ☐ |
+| `R-CFC829C1` | HUD share code | `SMH1-` and Crockford base 32 in groups of four: version, scale, opacity, vignette, feed lines and seconds, colour set (custom colours only for CUSTOM), the switches, the scaled and moved parts (anchor byte, two signed 16-bit offsets), CRC-8; a damaged or… | kind: ours | owner 2026-12-01 ("a share code covering the whole profile"); the format ours | HUD share code: compare with SM1 with side-by-side screenshots in the same spot. Ours: SMH1- and Crockford base 32 in groups of four: version, scale… | ☐ |
+| `R-E229B219` | Team colour sets | ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue toward magenta from #E61412: CIE76 deuteranopia 36.1 to 41.0, protanopia 69.5, tritanopia 75.2, normal 87.0; 12.1 from the original red); BLUE / RED #4499FF / #F0302A (normal 125.7, deut 118.4… (CIE76 ΔE (Machado 2009, severity 1, linear sRGB, D65)) | kind: ours | owner 2026-12-01 (sets, "Nudge Original too", ΔE 40); colours ours (mockup r2 07) | Team colour sets: compare with SM1 with side-by-side screenshots in the same spot. Ours: ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue… | ☐ |
+| `R-49DEF29F` | Team colours: where | the name tags and the point markers (with their capture bars and words) through a recolour of their segments: the HUD's gold pixels take the ally colour and its red the enemy colour at the pixel's own brightness; ORIGINAL keeps the gold and turns the red's… | kind: ours; confidence: medium | owner 2026-12-01; the method ours | Team colours: where: compare with SM1 with side-by-side screenshots in the same spot. Ours: the name tags and the point markers (with their capture bars and… | ☐ |
 
 ### Sound mix (gameplay-critical) (300)
 
@@ -6786,6 +6808,16 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-F5363E87` | Options frame taller (2026-11-18) | Ours: the Options frame is taller than the concept's (a slice of its plain interior is mirrored in) so 12 rows show without scrolling; the concept's own height stays available with `--options-short`. | The original's own Options menu looked different; whether the owner wants the concept's shorter frame with a scroll bar instead | docs/ui-overhaul.md | Options frame taller (2026-11-18): compare with SM1 by feel or video. Ours: Ours: the Options frame is taller than the concept's (a slice of its… | ☐ |
 | `C-66C71CC1` | Menu text and art scale (ui/text-scale, 2026-11-18) | Ours (the owner, 2026-11-18: "all text consistent in size and scale ... no blurry text ... buttons and sliders scaled proportionally"): the menus' window scale is snapped to whole sixths and the drawing to whole window pixels, one size table (`UiType`: title 54, plate and row label 36, row value 30, caption 24, small… | The original's menu lettering is not measured; the table is our choice, and the main menu's five plate labels are still painted (owner question) | docs/ui-overhaul.md "Text scale" | Menu text and art scale (ui/text-scale, 2026-11-18): compare with SM1 by feel or video. Ours: Ours (the owner, 2026-11-18: "all text consistent in size and scale… | ☐ |
 
+#### HUD options (owner 2026-12-01; client only; branch `claude/hud-options-1201`)
+
+| ID | Area | What we do | What is unknown | Spec | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-2BEB98B0` | Original team red nudged (deliberate change) | The owner's decision ("Nudge Original too"): the HUD's enemy red on the name tags and point markers turns 8 degrees of hue toward magenta (#E61412 to #E6122C, CIE76 12.1 from the original) so the ORIGINAL set clears the deuteranopia check (36.1 to 41.0, Machado 2009 full severity; the gold stays). The kill feed, the… | Whether the original's red was ever tuned for colour vision; the owner judges the look in a playtest | HUD options: Team colour sets | Original team red nudged (deliberate change): compare with SM1 by feel or video. Ours: The owner's decision ("Nudge Original too"): the HUD's enemy red on… | ☐ |
+| `C-12B19A43` | HUD tab and its options (added options) | The owner's choices: HUD scale 75-125 %, HUD opacity 40-100 % (not the crosshair), SHOW HUD and a Hide HUD key (default F10, session-only), damage vignette 0-100 %, kill feed 3-8 lines and 3-10 s, team colour sets (Original, Blue / Red, Colour-blind safe, Protanopia, Tritanopia, High contrast, Custom), named HUD… | — | HUD options | HUD tab and its options (added options): compare with SM1 by feel or video. Ours: The owner's choices: HUD scale 75-125 %, HUD opacity 40-100 % (not… | ☐ |
+| `C-BA058B66` | HUD edit mode (added option) | The owner's choice: EDIT LAYOUT moves the vitals, score box, weapon box, match bar, prompts and kill feed and sizes every part (name tags, point markers, hit markers and damage direction size-only), with a 60-unit snap grid, centre and edge guides; places are kept relative to the nearest screen edges. The anchoring… | — | HUD options: Edit mode | HUD edit mode (added option): compare with SM1 by feel or video. Ours: The owner's choice: EDIT LAYOUT moves the vitals, score box, weapon… | ☐ |
+| `C-AB03D3D5` | Hide HUD reach | Ours: hides the HUD, crosshair, scope overlay, damage vignette and flash, death vignette, blindness, screen flash and prompts; keeps the Esc menu, Options, the scoreboard, the match flow's countdown and result screens, F1 and F3. In observer mode the key replaces H (H still works while the key is F10, the observer's… | Whether the owner wants the match flow's countdown hidden too | HUD options: Show HUD / Hide HUD | Hide HUD reach: compare with SM1 by measuring on a flat spot of the same map. Ours: Ours: hides the HUD, crosshair, scope overlay, damage vignette and… | ☐ |
+| `C-594DC1DD` | High contrast pair | Ours: lime #40FF00 and magenta #FF00FF (all three dichromacies over 130), not the mockup's cyan / magenta (42.6 for deuteranopia). | The owner's look call | HUD options: Team colour sets | High contrast pair: compare with SM1 by feel or video. Ours: Ours: lime #40FF00 and magenta #FF00FF (all three dichromacies over… | ☐ |
+
 ### Not yet reproduced
 
 | ID | Missing | Note | Compare in a playtest | Result |
@@ -7423,4 +7455,5 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-1B6BA160` | Wire | Added content: Warfront Chaos: warp breaches (C4) (branch `claude/chaos-breach-1125`, 2026-11-25; `WarfrontRules.Version` 26, shared with C3's body rule; added content, Warfront only; the Chaos section, envelope tag 51) |
 | `R-86C8D220` | Wire | Added content: Warfront Chaos: the finale (C5) (branch `claude/chaos-finale-1125`, 2026-11-25; `WarfrontRules.Version` 28; added content, Warfront only; the Chaos section, envelope tag 51, kinds 16 and 17) |
 | `R-A5333C8D` | Test aid | Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change) |
+| `R-947B9DAB` | Test aids | HUD options (owner 2026-12-01; branch `claude/hud-options-1201`; client only, no simulation, wire, protocol, config-hash or rules-version change) |
 
