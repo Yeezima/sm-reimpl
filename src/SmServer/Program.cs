@@ -594,7 +594,7 @@ server.Stepped += world =>
         string who = k.Killer == 0 ? "" : k.Killer == k.Victim ? " (suicide)" : $" by {server.Describe(k.Killer)}";
         // Protocol 96 (death screen M4): the killer at the kill tick as the victim's KillInfo carries it, so a client's panel can be checked against this line.
         string at = world.KillerAtKillOf(k.Sequence) is { } ka
-            ? $"; killer at the kill #{k.Sequence}: {(ka.Alive ? $"health {ka.Health:F2}/{ka.HealthMax:F0} armour {ka.Shield:F2}/{ka.ShieldMax:F0}" : "slain")}, perks {ka.Perk1},{ka.Perk2}, distance {ka.Distance:F2} m"
+            ? $"; killer at the kill #{k.Sequence}: {(ka.Alive ? $"health {ka.Health:F2}/{ka.HealthMax:F0} armour {ka.Shield:F2}/{ka.ShieldMax:F0}" : "slain")}, perks {ka.Perk1},{ka.Perk2}, equipment {ka.Equipment}, distance {ka.Distance:F2} m"
             : "";
         Console.WriteLine($"tick {k.Tick}: {server.Describe(k.Victim)} killed{who} with {how}; score marines {world.ScoreOf(Team.SpaceMarines)}, chaos {world.ScoreOf(Team.Chaos)}{at}");
     }
