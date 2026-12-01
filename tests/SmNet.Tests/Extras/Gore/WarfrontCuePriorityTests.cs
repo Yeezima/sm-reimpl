@@ -412,9 +412,9 @@ public class WarfrontCuePriorityTests
 
     readonly record struct Hit(ushort Enemy, bool Own, bool Lethal, bool Melee, float Distance);
 
-    sealed class Driver
+    sealed class Driver(int capacity = StaggerCapacity)
     {
-        public readonly Stagger<Hit> Q = new();
+        public readonly Stagger<Hit> Q = new(capacity);
         public Bucket B = new(WarfrontPerSecond, WarfrontBurst);
         public AdmitRules Rules = Order;
         public bool StaggerOn = true;
@@ -427,6 +427,7 @@ public class WarfrontCuePriorityTests
         public readonly List<(int Frame, ushort Enemy, bool Late)> Spawned = new();
         public List<StreakAsk> LastAsks = new();
         public List<int> LastAdmitted = new();
+        public readonly AdmitCounters C = new();
         int _frame;
 
         public void Frame(double now, IReadOnlyList<Hit> fresh)
@@ -452,7 +453,7 @@ public class WarfrontCuePriorityTests
             var why = new Refusal[fresh.Count + Q.Count];
             var admitted = new List<int>();
             LastAsks = [.. asks];
-            AdmitStreaks(asks, OwnInWindow, LiveOwn, LiveAll, B, now, admitted, Rules, why);
+            AdmitStreaks(asks, OwnInWindow, LiveOwn, LiveAll, B, now, admitted, Rules, why, C);
             LastAdmitted = admitted;
             foreach (int i in admitted)
             {
@@ -469,7 +470,7 @@ public class WarfrontCuePriorityTests
             {
                 if (isAsk[i] && why[i] == Refusal.None) continue;
                 var h = fresh[i];
-                if (windows > 0 && isAsk[i] && why[i] == Refusal.OwnWindow && h.Own && !h.Lethal && h.Melee) Q.Add(h.Enemy, now, windows, h);
+                if (isAsk[i] && StaggerStarts(windows, h.Own, h.Lethal, h.Melee, wasShown: true, why[i])) Q.Add(h.Enemy, now, windows, h, why[i]);
             }
         }
     }
@@ -555,8 +556,8 @@ public class WarfrontCuePriorityTests
         q.Add(6, 0.0, 2, 0);
         q.Purge(0.26, 0.25, None, _ => true);
         Assert.Equal(2, q.Expired);
-        // capacity 64: the oldest goes
-        var big = new Stagger<int>();
+        // past the capacity the oldest goes (a queue of 64, the capacity before fix 3)
+        var big = new Stagger<int>(64);
         for (int i = 0; i < 65; i++) big.Add((ushort)i, i * 0.001, 1, i);
         Assert.Equal((64, 1L), (big.Count, big.Overflow));
         Assert.Equal(1, big[0].Enemy);
@@ -591,11 +592,14 @@ public class WarfrontCuePriorityTests
         d.Frame(0.0, hits);
         Assert.Contains(d.Spawned, s => s.Enemy == 50);
         Assert.Equal(0, d.Q.Deferred);
-        // an own melee hit refused by the own showing cap does not wait
+        // fix 3: an own melee hit refused by the own showing cap waits (T25); with the stagger off it is dropped as before
         var full = new Driver { LiveOwn = WarfrontOwnLiveMax, LiveAll = WarfrontOwnLiveMax };
         full.Frame(0.0, Cleave(3));
         Assert.Empty(full.Spawned);
-        Assert.Equal(0, full.Q.Deferred);
+        Assert.Equal((3L, 3L), (full.Q.Deferred, full.Q.FromLive));
+        var off = new Driver { LiveOwn = WarfrontOwnLiveMax, LiveAll = WarfrontOwnLiveMax, StaggerOn = false };
+        off.Frame(0.0, Cleave(3));
+        Assert.Equal(0, off.Q.Deferred);
     }
 
     // T16
@@ -801,5 +805,126 @@ public class WarfrontCuePriorityTests
         Assert.False(LateKill(true, false, null, 812u));            // no death seen
         Assert.False(LateKill(false, false, 812u, 812u));           // others: unchanged
         Assert.False(LateKill(true, true, 812u, 812u));             // --old-own-hit-order restores the batch test
+    }
+
+    // ---- gore-cues fix 3 (lead 43, QA re-gate on 50c35f65): counts per hit, a fresh hit refused by a cap waits, a queue that holds a crowd's burst ----
+
+    // T24
+    [Fact]
+    public void Own_counts_count_each_hit_once_and_waiting_offers_apart()
+    {
+        var d = new Driver { Seconds = 0.3 };
+        d.Frame(0.0, Cleave(10));                                   // 7 shown, 3 wait
+        int frames = 0;
+        for (double t = 1 / 60.0; t < WarfrontOwnWindow - 1e-9; t += 1 / 60.0) { d.Frame(t, []); frames++; }
+        Assert.Equal((10L, 7L, 3L), (d.C.OwnAsked, d.C.OwnAdmitted, d.C.OwnRefusedWindow));
+        Assert.Equal(3L * frames, d.C.WaitingOffers);               // each waiting hit once a frame, never in OwnAsked
+        Assert.Equal(d.C.WaitingOffers, d.C.WaitingRefusedWindow);
+        d.Frame(WarfrontOwnWindow + 0.001, []);                     // the next window takes them
+        Assert.Equal((3L, 3L), (d.Q.Shown, d.C.WaitingAdmitted));
+        Assert.Equal(10L, d.C.OwnAsked);                            // unchanged by the waiting hits' offers
+        Assert.Equal(d.C.OwnAsked, d.C.OwnAdmitted + d.C.OwnRefusedTotal + d.C.OwnRefusedWindow + d.C.OwnRefusedLive);
+        Assert.Equal(d.C.WaitingOffers, d.C.WaitingAdmitted + d.C.WaitingRefusedTotal + d.C.WaitingRefusedWindow + d.C.WaitingRefusedLive);
+        // the same in a busy random run: per hit and per offer identities, the waiting admissions are the queue's Shown
+        var r = new Random(1202);
+        var busy = new Driver { Seconds = 0.3 };
+        for (int f = 0; f < 900; f++)
+        {
+            busy.LiveOwn = r.Next(0, 60); busy.LiveAll = busy.LiveOwn + r.Next(0, 40);
+            busy.Frame(f / 60.0, Enumerable.Range(0, r.Next(0, 20)).Select(i => new Hit((ushort)r.Next(0, 300), true, r.Next(10) == 0, r.Next(4) != 0, (float)(r.NextDouble() * 10.0))).ToList());
+        }
+        Assert.Equal(busy.C.OwnAsked, busy.C.OwnAdmitted + busy.C.OwnRefusedTotal + busy.C.OwnRefusedWindow + busy.C.OwnRefusedLive);
+        Assert.Equal(busy.C.WaitingOffers, busy.C.WaitingAdmitted + busy.C.WaitingRefusedTotal + busy.C.WaitingRefusedWindow + busy.C.WaitingRefusedLive);
+        Assert.Equal(busy.Q.Shown, busy.C.WaitingAdmitted);
+        Assert.Equal(busy.Q.Deferred, busy.Q.Shown + busy.Q.Lost + busy.Q.Count);
+        Assert.True(busy.MaxPlainInWindow <= WarfrontOwnPerWindow);
+    }
+
+    // T25
+    [Fact]
+    public void A_fresh_melee_hit_refused_by_a_cap_waits_and_bleeds_when_room_frees()
+    {
+        // the total full (64 showing, 20 own: past the own share of 16): three fresh melee hits wait instead of being dropped
+        var d = new Driver { Seconds = 0.15, LiveOwn = 20, LiveAll = WarfrontLiveMax };
+        d.Frame(0.0, Cleave(3, 500));
+        Assert.Empty(d.Spawned);
+        Assert.Equal((3, 3L, 3L), (d.Q.Count, d.Q.Deferred, d.Q.FromTotal));
+        for (int i = 0; i < 3; i++) Assert.Equal((Refusal.Total, true), (d.Q[i].From, d.Q[i].LastCap));
+        Assert.Equal(3L, d.C.OwnRefusedTotal);
+        // room frees in the same window: shown at once (a cap refusal spent no window), counted as shown from the total
+        d.LiveAll = 50;
+        d.Frame(1 / 60.0, []);
+        Assert.Equal(3, d.Spawned.Count(s => s.Late));
+        Assert.Equal((3L, 3L, 0), (d.Q.Shown, d.Q.FromTotalShown, d.Q.Count));
+        Assert.True(d.MaxPlainInWindow <= WarfrontOwnPerWindow);
+        // the own showing cap the same (48 own)
+        var live = new Driver { LiveOwn = WarfrontOwnLiveMax, LiveAll = WarfrontOwnLiveMax };
+        live.Frame(0.0, Cleave(2, 600));
+        Assert.Equal((2L, 2L, 0L), (live.Q.Deferred, live.Q.FromLive, live.Q.FromTotal));
+        live.LiveOwn = 30; live.LiveAll = 40;
+        live.Frame(1 / 60.0, []);
+        Assert.Equal((2L, 2L), (live.Q.Shown, live.Q.FromLiveShown));
+        // a cap that never frees: CapDropped once the windows or the age run out; the identity holds
+        var stuck = new Driver { Seconds = 0.15, LiveOwn = 20, LiveAll = WarfrontLiveMax };
+        stuck.Frame(0.0, Cleave(3, 700));
+        for (double u = 1 / 60.0; u < 0.5; u += 1 / 60.0) stuck.Frame(u, []);
+        Assert.Equal((0, 3L, 0L, 0L), (stuck.Q.Count, stuck.Q.CapDropped, stuck.Q.Shown, stuck.Q.FromTotalShown));
+        Assert.Equal(stuck.Q.Deferred, stuck.Q.Shown + stuck.Q.Lost + stuck.Q.Count);
+        // still never: a shot, another's hit, a kill; and nothing with the stagger off
+        var never = new Driver { LiveOwn = 20, LiveAll = WarfrontLiveMax };
+        never.Frame(0.0, [new Hit(800, true, false, false, 1f), new Hit(801, false, false, true, 1f), new Hit(802, true, true, true, 1f)]);
+        Assert.Equal(0L, never.Q.Deferred);
+        Assert.Contains(never.Spawned, s => s.Enemy == 802);       // the kill is admitted
+        var off = new Driver { LiveOwn = 20, LiveAll = WarfrontLiveMax, StaggerOn = false };
+        off.Frame(0.0, Cleave(3, 900));
+        Assert.Equal(0L, off.Q.Deferred);
+    }
+
+    // T26
+    [Fact]
+    public void Which_refused_hits_start_waiting()
+    {
+        foreach (Refusal why in Enum.GetValues<Refusal>())
+        {
+            bool starts = why is Refusal.OwnWindow or Refusal.OwnLive or Refusal.Total;
+            Assert.Equal(starts, StaggerStarts(1, own: true, lethal: false, melee: true, wasShown: true, why));
+            Assert.Equal(starts, StaggerStarts(2, true, false, true, true, why));
+            Assert.False(StaggerStarts(0, true, false, true, true, why));       // --old-cleave-stagger
+            Assert.False(StaggerStarts(1, false, false, true, true, why));      // another's hit
+            Assert.False(StaggerStarts(1, true, true, true, true, why));        // a kill (always admitted anyway)
+            Assert.False(StaggerStarts(1, true, false, false, true, why));      // a shot or marker 0
+            Assert.False(StaggerStarts(1, true, false, true, false, why));      // an Ork not shown at the hit
+        }
+    }
+
+    // T27
+    [Fact]
+    public void The_queue_holds_a_melee_crowds_burst()
+    {
+        Assert.Equal(PoolSize, StaggerCapacity);
+        Assert.Equal(256, new Stagger<int>().Capacity);
+        var q = new Stagger<int>();
+        for (int i = 0; i < 256; i++) q.Add((ushort)i, 0.0, 2, i);
+        Assert.Equal((0L, 256), (q.Overflow, q.Peak));
+        q.Add(1000, 0.0, 2, 0);
+        Assert.Equal((1L, 256, 1), (q.Overflow, q.Peak, (int)q[0].Enemy));
+        // a crowd: 10 distinct Orks hit by own melee every frame at 60/s for 1 s (600 a second; the logs' busiest 10 s held about 150 a second), 0.3 s stagger:
+        // a waiting hit leaves at the second window restart, so at most two windows of adds (about 166) wait; the queue of before (64) pushes hits out, the new one none
+        static Driver Burst(int capacity)
+        {
+            var d = new Driver(capacity) { Seconds = 0.3 };
+            ushort id = 0;
+            for (int f = 0; f < 60; f++) d.Frame(f / 60.0, Enumerable.Range(0, 10).Select(i => new Hit(id++, true, false, true, 1f + i * 0.05f)).ToList());
+            for (int f = 60; f < 120; f++) d.Frame(f / 60.0, []);
+            return d;
+        }
+        var before = Burst(64);
+        var now = Burst(StaggerCapacity);
+        Assert.True(before.Q.Overflow > 0);
+        Assert.Equal(0L, now.Q.Overflow);
+        Assert.True(now.Q.Peak > 64 && now.Q.Peak <= StaggerCapacity);
+        Assert.Equal(now.Q.Deferred, now.Q.Shown + now.Q.Lost + now.Q.Count);
+        Assert.True(now.MaxPlainInWindow <= WarfrontOwnPerWindow);   // the window's rate is unchanged
+        Assert.True(now.Q.Shown >= before.Q.Shown);
     }
 }

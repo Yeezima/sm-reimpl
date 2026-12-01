@@ -22,10 +22,12 @@ namespace SmClient;
 /// <item>Guaranteed shares, fix 2: the own share of 16 holds even when the others' killing streaks (exempt from their 48) fill the total.</item>
 /// <item>Cleave stagger (<c>--old-cleave-stagger</c>; <c>--cleave-stagger 0.15|0.3</c>, default 0.15 s): an own melee hit refused by the own window waits one (two) further windows
 /// for its streak, drawn where its Ork is shown then (<see cref="StreakWarfrontReanchor"/>; <see cref="GoreStreakRules.Stagger{T}"/>). Fix 2 (lead 43 fifth rulings): a late streak never
-/// takes a fresh own hit's place under the total or the own showing cap, and a waiting hit refused by a cap waits on for its windows.</item>
+/// takes a fresh own hit's place under the total or the own showing cap, and a waiting hit refused by a cap waits on for its windows. Fix 3: a fresh own melee hit refused by a cap
+/// (the total, the own showing) waits too, and the queue holds up to <see cref="GoreStreakRules.StaggerCapacity"/> (256) hits.</item>
 /// <item>The measurement aid <c>--warfront-streak-limits-x2</c> (off by default, never in a release script or launcher): every streak limit and the others' bucket doubled; a banner.</item>
 /// </list>
-/// Every 10 s while Warfront hit events arrive a <c>warfront cue priority:</c> line (the rules in force first): tokens kept by source, the admission's counts, the stagger's counts.
+/// Every 10 s while Warfront hit events arrive a <c>warfront cue priority:</c> line (the rules in force first): tokens kept by source, the admission's counts (fix 3: <c>Own*</c> the
+/// fresh own asks, each hit once; <c>Waiting*</c> the waiting hits' offers, one a frame), the stagger's counts (fix 3: <c>From*</c> the waits started by a cap, <c>WaitingPeak</c>).
 /// </summary>
 public partial class NetworkView
 {
@@ -127,9 +129,11 @@ public partial class NetworkView
         double meanDelay = q.Shown > 0 ? q.DelaySum / q.Shown : 0.0;
         GD.Print($"warfront cue priority: t {_connectedFor:F0} s{doubled}: tokens kept own {_wfTokensKept[0]} ally {_wfTokensKept[1]} other {_wfTokensKept[2]}; " +
                  $"OwnAsked={c.OwnAsked} OwnAdmitted={c.OwnAdmitted} OwnKills={c.OwnKills} OwnRefusedTotal={c.OwnRefusedTotal} OwnRefusedWindow={c.OwnRefusedWindow} OwnRefusedLive={c.OwnRefusedLive}; " +
+                 $"WaitingOffers={c.WaitingOffers} WaitingAdmitted={c.WaitingAdmitted} WaitingRefusedTotal={c.WaitingRefusedTotal} WaitingRefusedWindow={c.WaitingRefusedWindow} WaitingRefusedLive={c.WaitingRefusedLive}; " +
                  $"OthersAsked={c.OthersAsked} OthersAdmitted={c.OthersAdmitted} OthersKills={c.OthersKills} OthersRefusedTotal={c.OthersRefusedTotal} OthersRefusedLive={c.OthersRefusedLive} OthersRefusedBucket={c.OthersRefusedBucket}; " +
                  $"OwnWindowPeak={c.OwnWindowPeak} LiveOwnPeak={c.LiveOwnPeak} LiveOthersPeak={c.LiveOthersPeak} LivePeak={c.LivePeak} LateLivePeak={c.LateLivePeak} OwnLateKills={c.OwnLateKills}; " +
-                 $"stagger Deferred={q.Deferred} Shown={q.Shown} Expired={q.Expired} Superseded={q.Superseded} Gone={q.Gone} CapDropped={q.CapDropped} Overflow={q.Overflow} waiting={q.Count} meanDelay={meanDelay:F3} s; " +
+                 $"stagger Deferred={q.Deferred} Shown={q.Shown} Expired={q.Expired} Superseded={q.Superseded} Gone={q.Gone} CapDropped={q.CapDropped} Overflow={q.Overflow} waiting={q.Count} meanDelay={meanDelay:F3} s " +
+                 $"FromTotal={q.FromTotal} FromTotalShown={q.FromTotalShown} FromLive={q.FromLive} FromLiveShown={q.FromLiveShown} WaitingPeak={q.Peak} capacity {q.Capacity}; " +
                  $"ReticleMarked={c.ReticleMarked} ReticlePromoted={c.ReticlePromoted}");
     }
 }
