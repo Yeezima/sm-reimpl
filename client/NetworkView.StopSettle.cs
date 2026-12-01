@@ -15,8 +15,8 @@ namespace SmClient;
 /// fired in every reversal with the stick held. Now (F1, F2) the settle begins on the stop itself: the own marine's stick let go while the body is not speeding up, a remote marine at rest for
 /// <see cref="FootPinRules.RemoteRestSeconds"/>; never while the own stick is held. The viewer (<see cref="CharacterViewer.BeginStopSettle"/>) then moves each boot at most once, straight
 /// to its spot in the idle the stop ends in (<see cref="RestPoseOf"/>), the planted one after the other has landed, both done within the stop blend plus
-/// <see cref="FootPinRules.StopSettleBudget"/> after the body is at rest. The settle lets go (a 0.15 s slide onto the pose) when the stick is held again, the speed rises or no rest comes;
-/// that is the same in aim mode, which had no release.
+/// <see cref="FootPinRules.StopSettleBudget"/> after the body is at rest. The settle lets go once (a 0.15 s slide onto the pose, <see cref="FootPinRules.StopReleaseSeconds"/>) when the stick is held
+/// again, the speed rises, no rest comes, a prediction correction carries the own drawn body, or the sprint, the brace or the air takes over; that is the same in aim mode, which had no release.
 /// </para>
 /// <para>
 /// Restore switches (test aids): <c>--old-transitions</c> (everything of item 2), <c>--old-stop-settle</c> (F1 + F2: the M40-T5 triggers, hold and two timed steps),
@@ -37,8 +37,9 @@ public partial class NetworkView
 
     readonly Dictionary<int, StopSettleState> _stopSettles = new();
     int _stopPoseDebug;
-    /// <summary>Test aid counter: settles let go because a prediction correction carried the own drawn body (QA fix, fourth rulings).</summary>
-    public static int StopCorrectionReleases;
+    /// <summary>Test aid counters (printed in the <c>--feel-trace</c> summary): stop settles released (review I1: releases, not frames), and those a prediction correction carrying the own
+    /// drawn body caused (QA fix, fourth rulings).</summary>
+    public static int StopReleases, StopCorrectionReleases;
 
     StopSettleState StopSettleOf(int id)
     {
@@ -62,18 +63,15 @@ public partial class NetworkView
         var v = own && _client is not null ? _client.Predicted.Velocity : s.Velocity;
         float raw = MathF.Sqrt(v.X * v.X + v.Y * v.Y);
         int id = s.PlayerId;
-        bool excluded = TurnInAction(s, throwTime) || !s.Alive || !s.Grounded || t.Sprint || SimSprintStopping(s) || s.Rush != RushPhase.None || s.Brace != BracePhase.None
+        // An action, death or a charge drops a settle at once (as M40-T5 did); review M5: the sprint, its edges, the brace and the air let it go with the slide (M40-T5 released on the
+        // damped speed there: a drop popped a held boot onto their pose in one frame).
+        bool excluded = TurnInAction(s, throwTime) || !s.Alive || s.Rush != RushPhase.None;
+        bool soft = !s.Grounded || t.Sprint || SimSprintStopping(s) || s.Brace != BracePhase.None
             || SprintStartActive(id) || SprintTurnActive(id) || (_edges.TryGetValue(id, out var edge) && edge.Stop.Active);
         bool running = character.StopSettling;
-        // QA fix (fourth rulings): a prediction correction carrying the own drawn body (QA: 1.1 m after a hitch) releases the pins instead of dragging the legs behind it.
-        if (running && own && FootPinRules.CorrectionReleases(RootOffsetOf(s, own).Length()))
-        {
-            character.ReleaseSettle(PinReleaseSeconds);
-            StopCorrectionReleases++;
-            st.Armed = false;
-            return;
-        }
-        var verdict = FootPinRules.StopSettle(st, _connectedFor, raw, own, own && _ownStickHeld, excluded, running, character.Settling && !running);
+        // QA fix (fourth rulings): a prediction correction carrying the own drawn body (QA: 1.1 m after a hitch) releases the pins instead of dragging the legs behind it (the rule, once).
+        float correction = own ? RootOffsetOf(s, own).Length() : 0f;
+        var verdict = FootPinRules.StopSettle(st, _connectedFor, raw, own, own && _ownStickHeld, excluded, running, character.Settling && !running, soft, correction);
         switch (verdict)
         {
             case StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest:
@@ -83,7 +81,12 @@ public partial class NetworkView
                     character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f), rest.Blended));
                 break;
             case StopSettleVerdict.Rest: character.StopSettleBody(true, 0f, RootOffsetOf(s, own)); break;
-            case StopSettleVerdict.Release: character.ReleaseSettle(PinReleaseSeconds); break;
+            case StopSettleVerdict.Release:
+                // Review B1: once per settle (the rule says None while the released boots slide); the viewer ignores a second release as well.
+                character.ReleaseSettle(FootPinRules.StopReleaseSeconds, st.LastReleaseCorrection);
+                StopReleases++;
+                if (st.LastReleaseCorrection) StopCorrectionReleases++;
+                break;
             case StopSettleVerdict.Cancel: character.CancelSettle(); break;
             default:
                 if (running)
