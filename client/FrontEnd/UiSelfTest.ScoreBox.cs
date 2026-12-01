@@ -88,7 +88,18 @@ public sealed partial class UiSelfTest
             var chaos = await With(3, Team.Chaos);
             Check("score panel (default): the Chaos star for Chaos", chaos is { Emblem: Team.Chaos });
             var five = await With(5, Team.SpaceMarines);
-            Check("score panel (default): never more than the movie's four slots", five is { Markers: 4 }, five is null ? "not drawn" : $"markers {five.Markers}");
+            if (Hud.OldPointMarkers) Check("score panel (default, --old-point-markers): never more than the movie's four slots", five is { Markers: 4 }, five is null ? "not drawn" : $"markers {five.Markers}");
+            else
+            {
+                // point-markers-1201: up to five markers, centred on the movie's four slots (three and four share one middle), five shrunk to stay left of the time.
+                Check("score panel (default): five points, five markers", five is { Markers: 5 }, five is null ? "not drawn" : $"markers {five.Markers}");
+                var three = await With(3, Team.SpaceMarines);
+                var four = await With(4, Team.SpaceMarines);
+                static float Mid(Hud.ScorePanelProbe? p) => p is { MarkerCentres.Length: > 0 } q ? (q.MarkerCentres[0] + q.MarkerCentres[^1]) / 2f : float.NaN;
+                Check("score panel (default): 3, 4 and 5 markers share one middle", MathF.Abs(Mid(three) - Mid(four)) < 1.5f && MathF.Abs(Mid(five) - Mid(four)) < 1.5f,
+                    $"middles {Mid(three):F1} {Mid(four):F1} {Mid(five):F1}; frame middle {four?.FrameCentreX:F1}");
+                Check("score panel (default): four markers at full size, five smaller", four is { MarkerScale: 1f } && five is { MarkerScale: < 1f and > 0.5f }, $"scales {four?.MarkerScale:F2} {five?.MarkerScale:F2}");
+            }
             hud.Data.Seize = false;
             var annih = await With(0, Team.SpaceMarines);
             Check("score panel (default): Annihilation draws no markers", annih is { Markers: 0 });
