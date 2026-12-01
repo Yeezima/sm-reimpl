@@ -121,6 +121,18 @@ public partial class NetworkView
     /// <summary>A panel of added content that takes the game's input (Warfront's card picker and squad panel).</summary>
     partial void ExtrasPickerBusy(ref bool busy) => WarfrontPickerBusy(ref busy);   // WARFRONT-HOOK
 
+    /// <summary>
+    /// Death screen redesign (lead 43, 2026-12-01): a mode with its own death presentation keeps the core's Classic death screen out (Musou Mode, archived and untouched; Warfront, which rides
+    /// on Musou: its fallen screen comes in M5 through <c>WarfrontDeathScreen</c>). Classic PvP, Faithful and Extended, leaves it unset.
+    /// </summary>
+    partial void ExtrasDeathScreen(PlayerState me, ref bool handled)
+    {
+        WarfrontDeathScreen(me, ref handled);   // WARFRONT-HOOK: the fallen screen (M5; no body yet)
+        if (MusouActive) handled = true;   // Musou Mode and Warfront (Musou | Warfront): their KILLED line, hint label and spectate strip as before
+    }
+
+    partial void WarfrontDeathScreen(PlayerState me, ref bool handled);
+
     /// <summary>The spectator camera of added content (Warfront: a fallen player's or a held joiner's watch).</summary>
     partial void ExtrasSpectateView(PlayerState me, ref (Godot.Vector3 Eye, Godot.Vector3 Target)? view) => WarfrontSpectateView(me, ref view);   // WARFRONT-HOOK
 
