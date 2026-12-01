@@ -69,6 +69,8 @@
     <Compile Include="..\..\client\Extras\Warfront\Chaos\Breach\ChaosBreachModel.cs" Link="ClientWarfront\ChaosBreachModel.cs" />
     <!-- Chaos Warfront C5c: the duel HUD's model (tag 51 kinds 16 and 17), Godot-free. -->
     <Compile Include="..\..\client\Extras\Warfront\Chaos\Finale\ChaosDuelModel.cs" Link="ClientWarfront\ChaosDuelModel.cs" />
+    <!-- Death screen M5: Warfront's fallen screen, its engine-free rows, layout and fade rule. -->
+    <Compile Include="..\..\client\Extras\Warfront\Fallen\WarfrontFallenModel.cs" Link="ClientWarfront\WarfrontFallenModel.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">

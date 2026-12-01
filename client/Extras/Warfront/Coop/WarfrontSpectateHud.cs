@@ -17,6 +17,14 @@ public sealed partial class WarfrontSpectateHud : Control
     public const float StripTopUnderBattle = 190f;
     /// <summary>Asked each frame: whether the Battle HUD's line is on screen (set by the networked view). Null: never.</summary>
     public Func<bool>? BattleLineShown { get; set; }
+    /// <summary>
+    /// Death screen M5: asked each frame, whether the fallen screen is up (set by the networked view; null: never). It then carries the fallen player's watch line and keys in its footer, so the strip stays down
+    /// for a fallen player (a joiner held aboard keeps it), and the leader-change line moves under the fallen screen's countdown (<see cref="AnnounceTopUnderFallen"/>).
+    /// </summary>
+    public Func<bool>? FallenScreenShown { get; set; }
+    /// <summary>The leader-change line's top while the fallen screen is up: zone F, under FALLEN and its countdown (design space; ours).</summary>
+    public const float AnnounceTopUnderFallen = 310f;
+    bool _fallen;
     float _top = StripTop;
     /// <summary>The strip's current top in the design space (for the self-test and the stills).</summary>
     public float Top => _top;
@@ -55,19 +63,25 @@ public sealed partial class WarfrontSpectateHud : Control
 
     public override void _Process(double delta)
     {
+        bool fallen = FallenScreenShown?.Invoke() == true;
+        if (fallen != _fallen) { _fallen = fallen; Refresh(); }
         if (Visible) Layout();
     }
+
+    /// <summary>Whether the strip (watch line, seconds, keys) is drawn: spectating, unless the fallen screen carries a fallen player's watch (death screen M5).</summary>
+    public bool StripDrawn => _model.Spectating && !(_fallen && !_model.JoinerSpectating);
 
     void Layout()
     {
         float top = BattleLineShown?.Invoke() == true ? StripTopUnderBattle : StripTop;
-        if (top == _top) return;
+        float announce = _fallen && !StripDrawn ? AnnounceTopUnderFallen : top + StripHeight + 14f;
+        if (top == _top && _announce.Position.Y == announce) return;
         _top = top;
         _strip.Position = new Vector2(0f, top);
         _watching.Position = new Vector2(0f, top + 8f);
         _sub.Position = new Vector2(0f, top + 56f);
         _keys.Position = new Vector2(0f, top + 94f);
-        _announce.Position = new Vector2(0f, top + StripHeight + 14f);
+        _announce.Position = new Vector2(0f, announce);
     }
 
     Label Line(string name, float y, int size, Color? ink = null)
@@ -84,7 +98,7 @@ public sealed partial class WarfrontSpectateHud : Control
 
     public void Refresh()
     {
-        bool spectating = _model.Spectating;
+        bool spectating = StripDrawn;
         _strip.Visible = spectating;
         Set(_watching, _model.WatchingText);
         Set(_sub, _model.SpectateSubText);
