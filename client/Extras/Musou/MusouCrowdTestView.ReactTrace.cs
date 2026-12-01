@@ -22,6 +22,7 @@ public partial class MusouCrowdTestView
     int _rtSwitches, _rtReversals;
     float _rtPrevHeadX, _rtPrevHeadY, _rtPrevVel;
     float _rtWorstAnkle, _rtWorstChest, _rtWorstPelvis, _rtWorstHand;
+    Label? _rtLabel; int _rtHitFrames; string _rtHitText = "";
 
     void ReactTraceFrame(MusouEnemyType kind, MusouLooks.Look look, float dt)
     {
@@ -37,7 +38,7 @@ public partial class MusouCrowdTestView
         var fromRight = new System.Numerics.Vector2(0f, 1f);
         float seconds = mode switch { "light" => 5f, "heavy" => 5.5f, "auto" => 5.5f, "two" => 4.5f, "stagger" => 4f, "run" => 4f, _ => 5f };
         var state = MusouEnemyState.Seek; float stateSeconds = t; float x = 0f;
-        void Hit(float at, System.Numerics.Vector2 away, float strength) { if (_rtPrevT < at && t >= at) { _crowd!.Hit(hit, away, strength, kind); GD.Print($"RT {kind} {mode} HIT t {t:F3} away ({away.X:F0},{away.Y:F0}) strength {strength:F2}"); } }
+        void Hit(float at, System.Numerics.Vector2 away, float strength) { if (_rtPrevT < at && t >= at) { _crowd!.Hit(hit, away, strength, kind); GD.Print($"RT {kind} {mode} HIT t {t:F3} away ({away.X:F0},{away.Y:F0}) strength {strength:F2}"); _rtHitFrames = 4; _rtHitText = $"HIT from {(away.X < -0.5f ? "front" : away.X > 0.5f ? "behind" : away.Y < -0.5f ? "left" : "right")} x{strength:F1}"; } }
         bool ranged = kind is MusouEnemyType.ShootaBoy or MusouEnemyType.BigShootaNob;
         switch (mode)
         {
@@ -89,6 +90,7 @@ public partial class MusouCrowdTestView
         var eye = new Vector3(x, -dist, 1.8f);
         _camera!.Position = GameToGodot * eye;
         _camera.LookAt(GameToGodot * new Vector3(x, 2f, 1f), Vector3.Up);
+        if (_args.ContainsKey("rt-shots")) _camera.Fov = _far ? 9f : 50f;   // capture: the far pair framed as large as the near (the tier still by distance)
         MusouOrkReactClips.LastClip = ""; MusouOrkReactClips.LastWeight = 0f;
         _crowd!.Frame(_shown, eye, dt);
 
@@ -125,6 +127,18 @@ public partial class MusouCrowdTestView
             _rtWorstAnkle = MathF.Max(_rtWorstAnkle, shift.Length());
         }
         GD.Print(line);
+        if (_args.ContainsKey("rt-shots"))
+        {
+            if (_rtLabel is null) { var layer = new CanvasLayer(); AddChild(layer); _rtLabel = new Label { Position = new Vector2(16, 12) }; _rtLabel.AddThemeFontSizeOverride("font_size", 26); _rtLabel.AddThemeColorOverride("font_outline_color", Colors.Black); _rtLabel.AddThemeConstantOverride("outline_size", 6); layer.AddChild(_rtLabel); }
+            string who = _args.GetValueOrDefault("rt-label") ?? "";
+            _rtLabel.Text = $"{who}  {kind} {mode} {(_far ? "far 40 m" : "near 7 m")}  t {t:F2} s  f {_rtFrame}  {state}
+left: hit Ork   right: control" + (_rtHitFrames > 0 ? $"
+{_rtHitText}" : "");
+            _rtLabel.AddThemeColorOverride("font_color", _rtHitFrames > 0 ? Colors.Yellow : Colors.White);
+            if (_rtHitFrames > 0) _rtHitFrames--;
+            System.IO.Directory.CreateDirectory(_outDir);
+            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_outDir, $"{_name}-{kind}-{mode}-{_rtFrame:0000}.png"));
+        }
         _rtFrame++;
         if (t >= seconds)
         {
