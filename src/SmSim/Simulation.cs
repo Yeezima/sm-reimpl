@@ -1312,9 +1312,11 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             if (fired && next.Alive && Loadouts.InHand(Config, next) is { } weapon)   // a player who fell out of the level this tick does not shoot
             {
                 int weaponIndex = Loadouts.WeaponIndex(Config, next, next.Slot);
-                // Move fire (item 1b, on target; Extended + Warfront): the shot leaves from the eye the shooter aimed from, before this tick's move (the client converges its shot origin on the
-                // camera ray from that eye: Combat.ShotOrigin then lies on the ray). Before, the tick's own move (up to about 0.55 m in a dash, more in a charge) shifted the ray off the crosshair.
-                var aimedFrom = Config.MoveFire && before.Alive && MoveFire.Converged(input) ? next with { Position = before.Position } : next;   // a converged (human) shot only: bots and AI send none
+                // Move fire (item 1b, on target; Extended + Warfront): a converged shot (a real camera ray: the input's origin offset, MoveFire.Converged) leaves from the eye the shooter aimed from,
+                // before this tick's move (the client converges its shot origin on the camera ray from that eye: Combat.ShotOrigin then lies on the ray); the scatter is the state after the tick's.
+                // Before, the tick's own move (up to about 0.55 m in a dash, more in a charge) shifted the ray off the crosshair. A bot's aim error (direction offsets only) and AI send no origin
+                // offset and keep the eye after the move. The client's own-shot picture uses the same rule (MoveFire.ShotRay).
+                var aimedFrom = MoveFire.AimedFrom(before, next, input, Config);
                 if (Shots.ProjectileOf(weapon, events.ShotStage) is { } projectile) launches.Add((id, aimedFrom, input, weaponIndex, events.ShotStage, projectile, false, weapon));
                 else
                 {

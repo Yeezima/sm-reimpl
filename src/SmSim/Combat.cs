@@ -653,7 +653,11 @@ public static class Combat
         // First shot: the sprint pull. A fresh press that really fires ends the ground sprint and fires; while the trigger stays engaged (held, a charge, a charged shot due, a burst) the body runs,
         // remembered by the latch value of ReadyTicks (FirstShot.LatchTicks); on release the sprint resumes. Shift pressed onto a trigger already held sprints and blocks it (no latch): the faithful rule.
         bool engaged = fireDown || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
-        bool pull = first && sprintWould && (firstLeaves || (FirstShot.Latched(s, c) && engaged));
+        // Move fire (item 1b, lead ruling 2026-12-01): on the tick a charge (the bull rush, its collision stop, the aerial tackle) or an evade (the roll, a hop, the dash) ends, a trigger still engaged
+        // counts as latched, since the move overwrote the latch: with Shift + W held the sprint pull applies (the sprint stays off while the trigger is held) and the shot, charge, burst or full auto
+        // goes on exactly as standing instead of being wiped by the sprint.
+        bool moveExit = mf && ((start.Rush != RushPhase.None && !rushing) || (start.EvadeTicks > 0 && !evading));
+        bool pull = first && sprintWould && (firstLeaves || ((FirstShot.Latched(s, c) || moveExit) && engaged));
         bool sprintNoFire = sprintWould && !pull;
         // First shot: the pistols' swing cancel (bolt and plasma pistol) on the press tick, also on the tick a queued strike chains or a string resets (handled in the attack's block below).
         bool pistolPull = first && step > 0 && s.Slot == WeaponSlot.Pistol && firstLeaves && !sprintNoFire && !rollNoFire;
@@ -901,8 +905,12 @@ public static class Combat
 
         // Aim mode (protocol 12; interpretation, spec/behavior.md): the Aim button held with a ranged weapon in hand, outside
         // melee attacks, throws, jump-pack jumps and dives, and evades.
+        // Move fire (item 1b, owner 2026-12-01: "In jump-pack flight and the dash's flight Aim doesn't stop you mid-air; you aim as you fly"): Aim held in the jump-pack dash's flight gives aim mode
+        // (the zoom and the aim spread set) without ending or changing the flight (Evade.Begin never ends the flight on Aim; Evade.Step moves the body). Every other evade still has no aim mode
+        // (Aim ends the ground moves at once: Evade.Begin's aimNow).
+        bool dashFlight = mf && evading && evadeSpec is { Dash: true } && !evade.Landed;
         bool aiming = aimDown && (weapon is not null || c.AimsWithoutWeapon(s.Class)) && step == 0 && !throwing && !threw
-            && !JumpPack.Pounding(jump.Phase) && !evading;   // the owner, 2026-11-02: zoom in the air as on the ground
+            && !JumpPack.Pounding(jump.Phase) && (!evading || dashFlight);   // the owner, 2026-11-02: zoom in the air as on the ground
         // Raising the weapon (M31; see the summary): what lowered it this tick, the raise under way, and whether it is up.
         bool lowerOther = reacting || rushing || step > 0 || throwing || threw || evading || jump.Started || jump.PoundStart || jumpBusy
             || sprintNoFire;   // sim/no-fire-while-sprinting: the sprint drops a raise and its waiting shot, and a burst's later rounds

@@ -212,12 +212,65 @@ public class MoveFireChargeTests(ITestOutputHelper output)
     [Fact]
     public void The_charge_spacing_and_a_melee_press_still_end_it_as_before()
     {
-        // Melee in the rush ends it and swings (charge-melee-chain), with or without a shot on that tick; the stick back still cancels.
+        // Melee in the rush ends it and swings (charge-melee-chain), with or without a shot on that tick.
         var swing = Charge(On, Tactical, WeaponSlot.Ranged, k => k == 5 ? M | F : N);
         Assert.Equal(RushPhase.None, swing[5].S.Rush);
         Assert.Equal(1, swing[5].S.MeleeStep);
-        var back = Charge(On, Tactical, WeaponSlot.Ranged, k => k == 5 ? F : N);
-        Assert.True(back[5].E.Fired);
-        Assert.Equal(RushPhase.Rush, back[5].S.Rush);
+        var tap = Charge(On, Tactical, WeaponSlot.Ranged, k => k == 5 ? F : N);
+        Assert.True(tap[5].E.Fired);
+        Assert.Equal(RushPhase.Rush, tap[5].S.Rush);
+
+        // The S cancel (charge-responsive: S held back ends the bull rush at once from its second tick): with a shot on that tick it ends on the same tick, at the same place, and the shot leaves.
+        List<(PlayerState S, SelfEvents E)> Backed(int at, InputButtons extra)
+        {
+            var s = Sprinted(On, Tactical, WeaponSlot.Ranged);
+            var list = new List<(PlayerState, SelfEvents)>();
+            for (int k = 0; k < 20; k++)
+            {
+                var e = Step(ref s, On, (k == 0 ? S | InputButtons.MeleeHeavy : N) | (k == at ? extra : N), 0f, k == 0 ? 1f : k >= at ? -1f : 0f, (uint)(100 + k));
+                list.Add((s, e));
+            }
+            return list;
+        }
+        foreach (int at in new[] { 1, 4, 9 })
+        {
+            var back = Backed(at, N);
+            var backFire = Backed(at, F);
+            Assert.NotEqual(RushPhase.None, back[at - 1].S.Rush);
+            Assert.Equal(RushPhase.None, back[at].S.Rush);   // S ends it on its tick
+            Assert.Equal(RushPhase.None, backFire[at].S.Rush);
+            Assert.True(backFire[at].E.Fired, $"S at {at}: the shot of the cancel tick did not leave");
+            for (int k = 0; k < back.Count; k++)
+            {
+                Assert.Equal(back[k].S.Rush, backFire[k].S.Rush);
+                Assert.True(Vector3.Distance(back[k].S.Position, backFire[k].S.Position) < 1e-5f, $"S at {at}, tick {k}");
+            }
+        }
+
+        // The 1 s spacing between charges (RushLock) runs as without fire: a charge with shots in it and a plain one; Shift + W + heavy pressed every tick after each ends: the next charge starts
+        // on the same tick, no earlier than the spacing allows.
+        List<(PlayerState S, SelfEvents E)> Twice(Func<int, InputButtons> fire)
+        {
+            var s = Sprinted(On, Tactical, WeaponSlot.Ranged);
+            var list = new List<(PlayerState, SelfEvents)>();
+            bool ended = false;
+            for (int k = 0; k < 90; k++)
+            {
+                if (k > 0 && s.Rush == RushPhase.None) ended = true;
+                var b = k == 0 || ended ? S | InputButtons.MeleeHeavy : fire(k);
+                var e = Step(ref s, On, b, 0f, k == 0 || ended ? 1f : 0f, (uint)(100 + k));
+                list.Add((s, e));
+            }
+            return list;
+        }
+        var plain = Twice(_ => N);
+        var fired = Twice(k => k % 4 == 1 ? F : N);
+        Assert.True(fired.Count(r => r.E.Fired) >= 3);
+        int interval = (int)MathF.Ceiling(RushTests.Spec.MinInterval / Dt - 1e-3f);
+        int second = plain.FindIndex(1, r => r.S.Rush == RushPhase.Rush && r.S.RushTicks == 1);
+        Assert.True(second >= interval, $"the second charge started on tick {second}, before the {interval}-tick spacing");
+        Assert.Equal(second, fired.FindIndex(1, r => r.S.Rush == RushPhase.Rush && r.S.RushTicks == 1));
+        for (int k = 0; k < plain.Count; k++) Assert.Equal(plain[k].S.RushLock, fired[k].S.RushLock);
+        output.WriteLine($"spacing {interval} ticks: the second charge starts on tick {second} with and without shots");
     }
 }
