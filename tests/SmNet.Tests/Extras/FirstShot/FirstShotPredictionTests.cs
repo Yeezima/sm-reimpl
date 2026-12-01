@@ -33,7 +33,62 @@ public class FirstShotPredictionTests(ITestOutputHelper output)
             Run(baseConfig, seed, classes, profile);
     }
 
-    void Run(SimConfig config, int seed, int[] classes, string profile)
+    /// <summary>
+    /// Move fire (item 1b, 2026-12-01): pistols firing through rolls, hops and dashes, every weapon through the charge and the aerial tackle, Aim ending a charge, the roll's shortening (its mark in
+    /// ReadyTicks across the reconcile), under 150 ms round trip and 5 % loss: 0 mismatches.
+    /// </summary>
+    [Theory]
+    [InlineData(921, "move fire")]
+    [InlineData(922, "move fire")]
+    [InlineData(921, "old move fire")]
+    public void Prediction_matches_the_server_with_move_fire_under_150ms_rtt_and_5pct_loss(int seed, string profile)
+    {
+        var baseConfig = (profile == "move fire" ? MoveFireKit.On : MoveFireKit.Item1) with
+        {
+            Weapons = [.. MoveFireKit.On.Weapons.Select(w => w with { Damage = 0f })],
+            InputBufferWindow = 0.3f,
+        };
+        PlayerInput MoveInput(int i, uint t)
+        {
+            uint cycle = (t + (uint)i * 17) / 75, phase = (t + (uint)i * 17) % 75;
+            var b = InputButtons.None;
+            float mx = 0f, my = 0f;
+            if (phase == 1 && cycle % 2 == 0) b |= InputButtons.SlotPistol;   // pistols in hand every other cycle, the primary in the others
+            if (phase == 1 && cycle % 2 == 1) b |= InputButtons.SlotPrimary;
+            switch (cycle % 5)
+            {
+                case 0:   // a roll or hop (Space with the stick), fire mashed through it
+                    if (phase == 20) { b |= InputButtons.Jump; my = 1f; }
+                    if (phase is > 20 and < 55 && phase % 3 == 0) b |= InputButtons.Fire;
+                    break;
+                case 1:   // a charge from a sprint, fire mashed and held through it
+                    if (phase is >= 5 and < 40) { b |= InputButtons.Sprint; my = 1f; }
+                    if (phase == 40) { b |= InputButtons.Sprint | InputButtons.MeleeHeavy; my = 1f; }
+                    if ((phase is > 41 and < 50 && phase % 2 == 0) || phase is >= 55 and < 62) b |= InputButtons.Fire;
+                    break;
+                case 2:   // a charge ended by Aim, with a shot
+                    if (phase is >= 5 and < 40) { b |= InputButtons.Sprint; my = 1f; }
+                    if (phase == 40) { b |= InputButtons.Sprint | InputButtons.MeleeHeavy; my = 1f; }
+                    if (phase is >= 48 and < 60) b |= InputButtons.Aim;
+                    if (phase == 50) b |= InputButtons.Fire;
+                    break;
+                case 3:   // the Assault's dash and its tackle (a melee press in its window), fire through both
+                    if (phase == 20) { b |= InputButtons.Jump; my = 1f; }
+                    if (phase == 32) b |= InputButtons.Melee;
+                    if (phase is > 20 and < 60 && phase % 4 == 1) b |= InputButtons.Fire;
+                    break;
+                default:  // a plasma hold carried into a roll or dash and released in it
+                    if (phase is >= 15 and < 40) b |= InputButtons.Fire;
+                    if (phase == 20) { b |= InputButtons.Jump; mx = 1f; }
+                    break;
+            }
+            return new PlayerInput(t, mx, my, MathF.PI * i + 0.02f * phase, b, -0.1f);   // the two players run apart (the server keeps bodies apart; the prediction does not model the other body)
+        }
+        foreach (var classes in new[] { new[] { MoveFireKit.Tactical, MoveFireKit.AssaultBolt }, new[] { MoveFireKit.TacticalPlasma, MoveFireKit.AssaultPlasma }, new[] { MoveFireKit.Devastator, MoveFireKit.Ork } })
+            Run(baseConfig, seed, classes, profile, MoveInput, profile == "move fire" ? 20 : 8);   // item 1 fires nothing in the rolls, dashes and charges of this script
+    }
+
+    void Run(SimConfig config, int seed, int[] classes, string profile, Func<int, uint, PlayerInput>? custom = null, int minSpent = 20)
     {
         var link = new LinkConditions(TimeSpan.FromMilliseconds(75), TimeSpan.FromMilliseconds(10), 0.05);
         var h = new Harness(link, seed, 0, config, new ServerOptions { PeerTimeout = TimeSpan.FromMinutes(5) });
@@ -82,7 +137,7 @@ public class FirstShotPredictionTests(ITestOutputHelper output)
             if (phase is 70 or 76 or 82) b |= InputButtons.Fire;   // plain taps after each scenario, so the run cannot pass by firing little
             return new PlayerInput(t, 0f, my, 0.3f * i + 0.01f * cycle, b, -0.2f);
         }
-        h.Run(TimeSpan.FromSeconds(40), Input, () =>
+        h.Run(TimeSpan.FromSeconds(40), custom ?? Input, () =>
         {
             truth[h.Server.World.Tick] = new Dictionary<int, PlayerState>(h.Server.World.Players);
             for (int i = 0; i < classes.Length; i++)
@@ -107,7 +162,7 @@ public class FirstShotPredictionTests(ITestOutputHelper output)
             foreach (var m in mismatches.Take(3)) output.WriteLine("  " + m);
             Assert.True(compared > 300);
             Assert.Empty(mismatches);
-            Assert.True(spent >= 20, $"{profile} class {classes[i]}: only {spent} rounds spent");
+            Assert.True(spent >= minSpent, $"{profile} class {classes[i]}: only {spent} rounds spent");
         }
     }
 }
