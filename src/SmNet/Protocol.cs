@@ -575,8 +575,9 @@ public static partial class Protocol
     // 96 (devtools-mode-pick; the owner 2026-12-01): developer tools only. DevCommandKind.PickMode (18: argument the GameMode, 0 Annihilation, 1 Seize Ground): the match ends and the supervisor starts the
     //     current map (or the mode's first pickable map) in that mode, which stays the server's mode. No new DevNote and no DevState change (the answer's words ride DevState.Text).
     //     No sim change; the config hash is unchanged.
-    //     Also in 96 (death screen redesign M4, same unshipped bump; one protocol bump per ship; the owner 2026-12-01, round 4 "Use your picks"): a new server-to-client message KillInfo (24, Protocol.KillInfo.cs, 28 bytes with the kind byte), sent only to a
-    //     death's victim when another player killed: the killer's health and armour points and their maxima at the end of the kill tick, perk 1 and perk 2 (255 none), the exact distance (m) and
+    //     Also in 96 (death screen redesign M4, same unshipped bump; one protocol bump per ship; the owner 2026-12-01, round 4 "Use your picks"): a new server-to-client message KillInfo (24, Protocol.KillInfo.cs, 29 bytes with the kind byte), sent only to a
+    //     death's victim when another player killed: the killer's health and armour points and their maxima at the end of the kill tick, perk 1, perk 2 and his equipment slot (255 none; the
+    //     original card's three items; no level), the exact distance (m) and
     //     whether the killer still lived. Repeated with every snapshot that still carries the kill entry for the victim (until acknowledged); no new acknowledgement. A narrow exception to
     //     "clients never learn other players' health" (docs/changes-from-original.md, Networking). Snapshots, kill entries and every other layout unchanged; no sim change; the config hash is unchanged.
     public const ushort Version = 96;
