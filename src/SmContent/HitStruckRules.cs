@@ -1,3 +1,5 @@
+using SmSim;
+
 namespace SmContent;
 
 /// <summary>
@@ -15,6 +17,9 @@ public enum HitStruck
     /// <summary>The hit took health only: the <c>flesh</c> case, the broken-armour state.</summary>
     Flesh,
 }
+
+/// <summary>One sample of the own player's trail (the client keeps the last 1.5 s, oldest first): time (s, connected time), shield, feet position (game space), health.</summary>
+public readonly record struct OwnSample(double T, float Shield, System.Numerics.Vector3 Position, float Health);
 
 /// <summary>One sound post of a classified hit: the armour case or the flesh case, and whether only the event's switched actions play (<see cref="AudioCatalog.SwitchedOnly"/>).</summary>
 public readonly record struct StruckPost(bool Armour, bool SwitchedOnly);
@@ -44,14 +49,60 @@ public static class HitStruckRules
     /// <summary>The server's armour bit of another player's shot (<c>ShotView.Armoured</c>: shield above 0 before the hit). It cannot tell the breaking hit (a limit, spec).</summary>
     public static HitStruck OfBit(bool armouredBefore) => armouredBefore ? HitStruck.Armour : HitStruck.Flesh;
 
-    /// <summary>The own player as the victim: from the own shield and health a little before the hit and now.</summary>
-    public static HitStruck OfOwn(float shieldBefore, float shieldNow, float healthBefore, float healthNow)
+    /// <summary>How far back the own state is searched for the fall that confirmed a hit on the own player (s; ours, the window <c>OwnVictimStruck</c> always used).</summary>
+    public const double OwnFallWindowSeconds = 0.25;
+
+    /// <summary>
+    /// The own player as the victim (review F1, 2026-12-02): classed from the LAST fall of the own shield or health in the trail (<paramref name="trail"/>, oldest first; the samples of the
+    /// last <paramref name="window"/> s and the newest one older than that, then the state now), with the sample just before that fall as "before". So a health hit landing within the window of
+    /// the hit that broke the armour reads as flesh (the old rule compared now with the state 0.25 s ago, saw the armour's fall too and called it breaking).
+    /// <list type="bullet">
+    /// <item><paramref name="armouredBefore"/> false (the server's bit of a shot: no armour before it): flesh.</item>
+    /// <item>No fall in the window (the record can arrive a frame before the predicted state follows): the bit when known, else the newest shield decides.</item>
+    /// <item>The bit true: the breaking hit when that fall took health and left no shield, else armour.</item>
+    /// <item>No bit (melee, the damage mark): flesh when the shield just before the fall was at or under <see cref="HitFeedbackRules.ShieldUp"/>; else the fall's own split.</item>
+    /// </list>
+    /// One fall breaks once: <paramref name="brokenFallAt"/> is the fall a breaking class was last given for (<c>FallAt</c> of that result); a second hit read from the same fall (two shots whose
+    /// records come in one frame) is armour with the bit, flesh without. <c>FallAt</c>: the time of the fall when the result is breaking, else NaN.
+    /// </summary>
+    public static (HitStruck Struck, double FallAt) OfOwnTrail(ReadOnlySpan<OwnSample> trail, double now, float shieldNow, float healthNow, bool? armouredBefore,
+        double window = OwnFallWindowSeconds, double brokenFallAt = double.NaN)
     {
-        var known = OfDamage(shieldBefore - shieldNow, healthBefore - healthNow);
-        if (known != HitStruck.Unknown) return known;
-        // No fall seen yet (the shot's record can arrive a frame before the predicted state follows): the shield before decides.
-        return shieldBefore > HitFeedbackRules.ShieldUp ? HitStruck.Armour : HitStruck.Flesh;
+        if (armouredBefore == false) return (HitStruck.Flesh, double.NaN);
+        int start = 0;
+        for (int i = trail.Length - 1; i >= 0; i--)
+            if (now - trail[i].T >= window) { start = i; break; }
+        float prevShield = trail.Length > 0 ? trail[start].Shield : shieldNow, prevHealth = trail.Length > 0 ? trail[start].Health : healthNow;
+        bool fall = false;
+        float shieldBefore = 0f, shieldAfter = 0f, healthBefore = 0f, healthAfter = 0f;
+        double fallAt = double.NaN;
+        for (int i = start + 1; i <= trail.Length; i++)
+        {
+            bool isNow = i == trail.Length;
+            float shield = isNow ? shieldNow : trail[i].Shield, health = isNow ? healthNow : trail[i].Health;
+            if (prevShield - shield > HitFeedbackRules.DamageEpsilon || prevHealth - health > HitFeedbackRules.DamageEpsilon)
+            {
+                fall = true;
+                shieldBefore = prevShield; shieldAfter = shield; healthBefore = prevHealth; healthAfter = health;
+                fallAt = isNow ? now : trail[i].T;
+            }
+            prevShield = shield; prevHealth = health;
+        }
+        if (!fall) return (armouredBefore == true || prevShield > HitFeedbackRules.ShieldUp ? HitStruck.Armour : HitStruck.Flesh, double.NaN);
+        bool sameFall = fallAt == brokenFallAt;
+        if (armouredBefore == true)
+            return shieldAfter <= HitFeedbackRules.ShieldUp && healthBefore - healthAfter > HitFeedbackRules.DamageEpsilon && !sameFall ? (HitStruck.Breaking, fallAt) : (HitStruck.Armour, double.NaN);
+        if (shieldBefore <= HitFeedbackRules.ShieldUp) return (HitStruck.Flesh, double.NaN);   // the F1 line: the armour was gone just before the fall
+        var s = OfDamage(shieldBefore - shieldAfter, healthBefore - healthAfter);
+        if (s != HitStruck.Breaking) return (s, double.NaN);
+        return sameFall ? (HitStruck.Flesh, double.NaN) : (HitStruck.Breaking, fallAt);
     }
+
+    /// <summary>
+    /// Review F2 (2026-12-02): whether an own shot of this delivery books a prediction in the armour book (<c>OwnShotStruck</c>): hit-scan only, the shots whose impact sounds and confirm
+    /// play on the shot frame. A projectile or cone shot's effects read the book without booking (its hit comes later, through the report).
+    /// </summary>
+    public static bool OwnShotBooks(DeliveryKind delivery) => delivery == DeliveryKind.Raycast;
 
     /// <summary>
     /// An unknown class with the armour book's word (<paramref name="bookUp"/>: null when the book never saw the victim): armour when up or never seen, flesh when down. Known
@@ -73,10 +124,16 @@ public static class HitStruckRules
     /// </summary>
     public static IReadOnlyList<StruckPost> Posts(HitStruck s, bool fleshSwitchedOnly = false) => s switch
     {
-        HitStruck.Flesh => [new StruckPost(false, fleshSwitchedOnly)],
-        HitStruck.Breaking => [new StruckPost(true, false), new StruckPost(false, true)],
-        _ => [new StruckPost(true, false)],
+        HitStruck.Flesh => fleshSwitchedOnly ? FleshSwitchedPosts : FleshPosts,
+        HitStruck.Breaking => BreakingPosts,
+        _ => ArmourPosts,
     };
+
+    // Review F7 (2026-12-02): the post lists are built once (read-only), not per hit.
+    static readonly IReadOnlyList<StruckPost> FleshPosts = Array.AsReadOnly(new[] { new StruckPost(false, false) });
+    static readonly IReadOnlyList<StruckPost> FleshSwitchedPosts = Array.AsReadOnly(new[] { new StruckPost(false, true) });
+    static readonly IReadOnlyList<StruckPost> BreakingPosts = Array.AsReadOnly(new[] { new StruckPost(true, false), new StruckPost(false, true) });
+    static readonly IReadOnlyList<StruckPost> ArmourPosts = Array.AsReadOnly(new[] { new StruckPost(true, false) });
 
     /// <summary>The class's name in the log lines (<c>HITSIG</c>).</summary>
     public static string Name(HitStruck s) => s switch { HitStruck.Armour => "armour", HitStruck.Breaking => "breaking", HitStruck.Flesh => "flesh", _ => "unknown" };

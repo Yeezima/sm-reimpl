@@ -11,7 +11,7 @@ namespace SmClient.Extras.HitSignature;
 /// <item><see cref="On"/>: the gate, the Extended profile's blood flag in Classic PvP (the classic-hit-effects precedent; no flag of its own, so no config hash moves).</item>
 /// <item><see cref="Crunch"/>: the armour post's crunch (owner: "the armor clang sound actually needs to be more of a crunch"): (a) the original armour impact reshaped (a1 / a2 / a3), (b) an
 /// alternative ORIGINAL layer from the install's banks in place of the weapon's armour case (b1 / b2). Every value ours, provisional, for his ear.</item>
-/// <item>Treatment B, "readable signature": the contact flash (<see cref="FlashWorldRadius"/>, <see cref="FlashColour"/>, <see cref="FlashAlpha"/>) and the break tick (<see cref="BreakEvent"/>).
+/// <item>Treatment B, "readable signature": the contact flash (<see cref="FlashWorldRadius"/>, <see cref="FlashColour"/>, the fade times <see cref="FlashFullSeconds"/> / <see cref="FlashFadeSeconds"/>) and the break tick (<see cref="BreakEvent"/>).
 /// Not built (lead ruling 2026-11-30): the victim pose hold, the impact duck, the camera micro-kick.</item>
 /// </list>
 /// </summary>
@@ -70,13 +70,6 @@ public static class HitSignatureRules
     {
         float r = FlashScreenFraction * 2f * MathF.Max(0f, distance) * MathF.Tan(fovDegrees * MathF.PI / 360f);
         return Math.Clamp(r, FlashMinRadius, FlashMaxRadius);
-    }
-
-    /// <summary>The flash's opacity at <paramref name="age"/> s: 1 while full, then linear to 0.</summary>
-    public static float FlashAlpha(double age)
-    {
-        float a = (float)age;   // in float, as the constants: the end of the fade is exactly 0
-        return a < 0f ? 0f : a <= FlashFullSeconds ? 1f : a >= FlashSeconds ? 0f : 1f - (a - FlashFullSeconds) / FlashFadeSeconds;
     }
 
     /// <summary>Armour: white-gold (255, 235, 180); flesh: red (255, 40, 24); the breaking hit: white-gold while full, red as it fades.</summary>

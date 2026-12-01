@@ -96,13 +96,13 @@ public partial class NetworkView
         string? evt = charge ? ChargeHitEvent(attacker, dash) : MeleeWargear(attacker) is { } m ? _soundTriggers.MeleeHitSound(m) : null;
         if (evt is null) return null;
         var hitAt = new SoundEmitter { Position = ToGodot(where), Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true };
-        if (struck is { } s) PostStruckSound(evt, hitAt, VoiceOffset.None, s, melee: true, path, $"P{victimId}", source);   // hit-signatures part S
+        if (struck is { } s) PostStruckSound(evt, hitAt, VoiceOffset.None, s, melee: true, path, VictimLabel(victimId), source);   // hit-signatures part S
         else PostPlayerHitSound(evt, hitAt);   // HIT-PATH-W: unknown = both (Musou, Warfront, --old-hit-sound-state)
         // anim/melee-interaction (ours; --charge-hit-layer): a charge hit layers the charging weapon's own hit sound under the body smash (the data's two impacts together: crunchier). Off by default since sound/original-hits.
         if (charge && !dash && ChargeHitLayer && !NoChargeImpact && MeleeWargear(attacker) is { } layer && _soundTriggers.MeleeHitSound(layer) is { } weaponHit && weaponHit != evt)
         {
             var layerAt = new SoundEmitter { Position = ToGodot(where), Label = $"charge hit layer on P{victimId}", OneShot = true };
-            if (struck is { } ls) PostStruckSound(weaponHit, layerAt, VoiceOffset.None, ls, melee: true, "M4", $"P{victimId}", source);   // hit-signatures M4: the same class as the smash
+            if (struck is { } ls) PostStruckSound(weaponHit, layerAt, VoiceOffset.None, ls, melee: true, "M4", VictimLabel(victimId), source);   // hit-signatures M4: the same class as the smash
             else PostPlayerHitSound(weaponHit, layerAt);   // HIT-PATH-W
             CountSound("charge hit layer");
         }

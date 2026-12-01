@@ -25,6 +25,7 @@ public sealed class VictimArmourBook
     sealed class Entry
     {
         public bool Up = true;
+        public bool NoArmour;
         public float Left = float.NaN;
         public double LeftAt = double.NegativeInfinity;
         public bool LeftFromSpawn;
@@ -44,13 +45,15 @@ public sealed class VictimArmourBook
 
     /// <summary>
     /// A player as he is shown now: the first sight alive or a respawn starts him up with the class's maximum (<paramref name="shieldMax"/>; perks of others are not known); a
-    /// death forgets him. <paramref name="regenDelay"/>: the class's armour regeneration delay (s), kept for a predicted break.
+    /// death forgets him. <paramref name="regenDelay"/>: the class's armour regeneration delay (s), kept for a predicted break. A class with no armour (<paramref name="shieldMax"/> 0;
+    /// review F9) starts down and never regenerates up (a report that he has shield left still lifts him).
     /// </summary>
     public void Seen(int id, bool alive, double now, float shieldMax, float regenDelay = 0f)
     {
         if (!alive) { _book.Remove(id); return; }
         if (_book.TryGetValue(id, out var known)) { if (regenDelay > 0f) known.RegenDelay = regenDelay; return; }
-        _book[id] = new Entry { Up = true, Left = shieldMax, LeftAt = now, LeftFromSpawn = true, RegenDelay = regenDelay };
+        bool none = shieldMax <= HitFeedbackRules.DamageEpsilon;
+        _book[id] = new Entry { Up = !none, NoArmour = none, Left = Math.Max(0f, shieldMax), LeftAt = now, LeftFromSpawn = true, RegenDelay = regenDelay };
     }
 
     /// <summary>
@@ -143,7 +146,7 @@ public sealed class VictimArmourBook
             e.PredictedDown = false; e.Up = true; e.Left = float.NaN; e.LeftFromSpawn = false;
             Ghosts++;
         }
-        if (!e.Up && now >= e.RegenAt) { e.Up = true; e.Left = float.NaN; e.LeftFromSpawn = false; }
+        if (!e.Up && !e.NoArmour && now >= e.RegenAt) { e.Up = true; e.Left = float.NaN; e.LeftFromSpawn = false; }
         e.Queue.RemoveAll(q => now - q.At > PredictedExpiry);
     }
 

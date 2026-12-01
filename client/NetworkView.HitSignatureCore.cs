@@ -127,6 +127,17 @@ public partial class NetworkView
         return struck;
     }
 
+    /// <summary>
+    /// Review F2 (2026-12-02): the armour look of an own shot that does not book (a projectile or cone shot, <see cref="HitStruckRules.OwnShotBooks"/>): this frame's booked class when a hit-scan
+    /// shot on him already booked one, else the book's word (never seen: armour). <c>--hit-armour</c> forces it.
+    /// </summary>
+    bool OwnShotLook(int victim)
+    {
+        if (HitStruckRules.Forced(ForcedArmour) is { } forced) return HitStruckRules.ArmourVisual(forced);
+        if (_ownShotStruck.Victim == victim && _ownShotStruck.Frame == Engine.GetProcessFrames()) return HitStruckRules.ArmourVisual(_ownShotStruck.Struck);
+        return _armourBook.Up(victim, _connectedFor) != false;
+    }
+
     /// <summary>What the own melee strike on <paramref name="victim"/> strikes at its predicted hit time (booked).</summary>
     HitStruck OwnStrikeStruck(int victim, bool heavy)
     {
@@ -145,21 +156,22 @@ public partial class NetworkView
         return s != HitStruck.Unknown ? s : HitStruckRules.Resolve(HitStruck.Unknown, hits.LastVictim > 0 ? _armourBook.Up(hits.LastVictim, _connectedFor) : null);
     }
 
+    /// <summary>The own fall the last breaking class on the own player was given for (<see cref="HitStruckRules.OfOwnTrail"/>: one fall breaks once).</summary>
+    double _ownVictimBrokenFall = double.NaN;
+
     /// <summary>
-    /// The own player as the victim: <paramref name="armouredBefore"/> (a shot's server bit) when known, else the own shield and health 0.25 s ago against now. A shot on raised armour that
-    /// left no shield and took health is the breaking hit.
+    /// The own player as the victim: <paramref name="armouredBefore"/> (a shot's server bit) when known, else his own state, classed from the last fall of his shield or health within 0.25 s
+    /// with the trail sample just before it as "before" (review F1, 2026-12-02: a health hit within 0.25 s of the hit that broke his armour is flesh). A shot on raised armour whose fall left
+    /// no shield and took health is the breaking hit, once per fall.
     /// </summary>
     HitStruck OwnVictimStruck(bool? armouredBefore)
     {
         if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
         var me = _client?.Predicted ?? default;
-        var (shieldBefore, healthBefore) = OwnStateBefore(0.25);
-        if (armouredBefore is { } up)
-        {
-            if (!up) return HitStruck.Flesh;
-            return me.Shield <= HitFeedbackRules.ShieldUp && healthBefore - me.Health > HitFeedbackRules.DamageEpsilon ? HitStruck.Breaking : HitStruck.Armour;
-        }
-        return HitStruckRules.OfOwn(shieldBefore, me.Shield, healthBefore, me.Health);
+        var (struck, fallAt) = HitStruckRules.OfOwnTrail(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_shieldTrail), _connectedFor, me.Shield, me.Health, armouredBefore,
+            brokenFallAt: _ownVictimBrokenFall);
+        if (struck == HitStruck.Breaking) _ownVictimBrokenFall = fallAt;
+        return struck;
     }
 
     /// <summary>Another player's shot on <paramref name="victim"/> (R4): the own player by his own state; another by the shot's armour bit (it cannot tell the breaking hit: a limit).</summary>
@@ -217,7 +229,7 @@ public partial class NetworkView
         var at = new SoundEmitter { Position = ToGodot(victim.Position + new Num.Vector3(0f, 0f, 1.3f)), Label = $"late impact of P{_client.PlayerId}", OneShot = true };
         var offset = ImpactSounds.ImpactOffset(ImpactTreatmentArg, hitSound, hitScan: true);
         _lateImpacts++;
-        PostStruckSound(hitSound, at, offset, ReportStruck(hits), melee: false, "R3b", $"P{hits.LastVictim}", "late (unpredicted)");
+        PostStruckSound(hitSound, at, offset, ReportStruck(hits), melee: false, "R3b", VictimLabel(hits.LastVictim), "late (unpredicted)");
         CountSound("body hit");
     }
 
@@ -244,13 +256,13 @@ public partial class NetworkView
         _struckPosts++;
         if (struck == HitStruck.Armour) _struckArmour++; else if (struck == HitStruck.Breaking) _struckBreaking++; else _struckFlesh++;
         var posts = HitStruckRules.Posts(struck, HitFleshSwitchedOnly);
-        var layers = new List<string>(3);
-        string crunchNote = "";
+        bool log = LogHitSignature;
+        string crunchNote = "";   // review F7: the log text is built only with --log-hit-signature
         for (int i = 0; i < posts.Count; i++)
         {
             var post = posts[i];
             var e = i == 0 ? at : new SoundEmitter { Position = at.Position, Follow = at.Follow, Label = at.Label + " (flesh layer)", OneShot = true };
-            e.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(post.Armour ? "ceramite_armour" : "flesh"));
+            e.Switches.Set(AudioCatalog.MaterialType, post.Armour ? CeramiteArmourSwitch : FleshSwitch);
             var o = offset;
             string? layerEvent = null;
             var layerOffset = VoiceOffset.None;
@@ -261,7 +273,7 @@ public partial class NetworkView
                 ExtrasArmourHitSound(hitSound, melee, ref shape, ref layerEvent, ref layerOffset, ref originalSwitched);   // EXTRAS-HOOK: hit-signatures, the Extended armour crunch (Extras/HitSignature)
                 o = o.Plus(shape);
                 if (!originalSwitched) e.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.UnswitchedOnly);
-                if (!shape.IsNone || layerEvent is not null) crunchNote = $" crunch {shape}{(layerEvent is null ? "" : $" layer {layerEvent} {layerOffset}")}";
+                if (log && (!shape.IsNone || layerEvent is not null)) crunchNote = $" crunch {shape}{(layerEvent is null ? "" : $" layer {layerEvent} {layerOffset}")}";
             }
             if (post.SwitchedOnly) e.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.SwitchedOnly);
             var before = BeginImpactState(flesh: !post.Armour);
@@ -270,17 +282,34 @@ public partial class NetworkView
             if (layerEvent is not null)
             {
                 var le = new SoundEmitter { Position = at.Position, Follow = at.Follow, Label = at.Label + " (crunch layer)", OneShot = true };
-                le.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32("ceramite_armour"));
+                le.Switches.Set(AudioCatalog.MaterialType, CeramiteArmourSwitch);
                 le.Switches.Set(AudioCatalog.ActionFilterGroup, AudioCatalog.SwitchedOnly);   // only the candidate's armour case: it replaces the clang, the weapon's own common layers stay
                 _sound.Post(layerEvent, le, offset: offset.Plus(layerOffset).Plus(SoundMixPass.Hit(SoundSystem.MixClassic)));
             }
             EndImpactState(before);
-            string layer = post.Armour ? "armour" : post.SwitchedOnly ? "flesh(switched)" : "flesh";
-            layers.Add(layer);
-            LogImpact($"body hit ({layer})", hitSound, e, o, play);
+            LogImpact(post.Armour ? "body hit (armour)" : post.SwitchedOnly ? "body hit (flesh(switched))" : "body hit (flesh)", hitSound, e, o, play);
         }
-        if (LogHitSignature)
-            GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} frame {Engine.GetProcessFrames()} tick {_client?.Tick ?? 0} path {path} victim {victim} struck {HitStruckRules.Name(struck)} layers {string.Join("+", layers)} event {hitSound}{crunchNote}{(note.Length > 0 ? " " + note : "")}");
+        if (log)
+            GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} frame {Engine.GetProcessFrames()} tick {_client?.Tick ?? 0} path {path} victim {victim} struck {HitStruckRules.Name(struck)} layers {StruckLayers(posts)} event {hitSound}{crunchNote}{(note.Length > 0 ? " " + note : "")}");
+    }
+
+    static readonly uint CeramiteArmourSwitch = Fnv.Hash32("ceramite_armour"), FleshSwitch = Fnv.Hash32("flesh");
+
+    /// <summary>The <c>HITSIG</c> line's layers (armour, flesh, flesh(switched), joined by +); built only for the log.</summary>
+    static string StruckLayers(IReadOnlyList<StruckPost> posts)
+    {
+        var names = new string[posts.Count];
+        for (int i = 0; i < posts.Count; i++) names[i] = posts[i].Armour ? "armour" : posts[i].SwitchedOnly ? "flesh(switched)" : "flesh";
+        return string.Join("+", names);
+    }
+
+    readonly Dictionary<int, string> _victimLabels = new();
+
+    /// <summary>"P&lt;id&gt;", the victim of a <c>HITSIG</c> line, made once per id (review F7: no string per hit).</summary>
+    string VictimLabel(int id)
+    {
+        if (!_victimLabels.TryGetValue(id, out var label)) _victimLabels[id] = label = $"P{id}";
+        return label;
     }
 
     // ---- treatment A: the original armour contact effect ----

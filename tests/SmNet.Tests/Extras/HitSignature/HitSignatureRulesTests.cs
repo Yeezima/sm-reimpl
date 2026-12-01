@@ -59,11 +59,6 @@ public class HitSignatureRulesTests
         // On screen at 30 m within 20 % of 10 m (the acceptance line): the clamp costs a little at 30 m.
         Assert.InRange(at30 / 30f / (at10 / 10f), 0.8f, 1.0001f);
         Assert.Equal(0.10f, HitSignatureRules.FlashSeconds, 5);
-        Assert.Equal(1f, HitSignatureRules.FlashAlpha(0));
-        Assert.Equal(1f, HitSignatureRules.FlashAlpha(0.05));
-        Assert.Equal(0.5f, HitSignatureRules.FlashAlpha(0.075), 3);
-        Assert.Equal(0f, HitSignatureRules.FlashAlpha(0.10));
-        Assert.Equal(0f, HitSignatureRules.FlashAlpha(-0.01));
         Assert.Equal(((byte)255, (byte)235, (byte)180), HitSignatureRules.FlashColour(HitStruck.Armour, 0));
         Assert.Equal(((byte)255, (byte)40, (byte)24), HitSignatureRules.FlashColour(HitStruck.Flesh, 0));
         Assert.Equal(((byte)255, (byte)235, (byte)180), HitSignatureRules.FlashColour(HitStruck.Breaking, 0.02));

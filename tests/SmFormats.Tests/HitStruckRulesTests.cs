@@ -1,4 +1,5 @@
 using SmContent;
+using SmSim;
 
 namespace SmFormats.Tests;
 
@@ -27,12 +28,79 @@ public class HitStruckRulesTests
         Assert.Equal(HitStruck.Unknown, HitStruckRules.OfMark(false, false));
         Assert.Equal(HitStruck.Armour, HitStruckRules.OfBit(true));
         Assert.Equal(HitStruck.Flesh, HitStruckRules.OfBit(false));
-        Assert.Equal(HitStruck.Breaking, HitStruckRules.OfOwn(12f, 0f, 100f, 93f));
-        Assert.Equal(HitStruck.Armour, HitStruckRules.OfOwn(12f, 2f, 100f, 100f));
-        Assert.Equal(HitStruck.Flesh, HitStruckRules.OfOwn(0f, 0f, 100f, 80f));
-        // No fall seen yet: the shield before decides.
-        Assert.Equal(HitStruck.Armour, HitStruckRules.OfOwn(50f, 50f, 100f, 100f));
-        Assert.Equal(HitStruck.Flesh, HitStruckRules.OfOwn(0f, 0f, 100f, 100f));
+        // The own player as the victim, one fall in the window (no bit: melee).
+        Assert.Equal(HitStruck.Breaking, Own(null, (1.0, 12f, 100f), (1.1, 0f, 93f)));
+        Assert.Equal(HitStruck.Armour, Own(null, (1.0, 12f, 100f), (1.1, 2f, 100f)));
+        Assert.Equal(HitStruck.Flesh, Own(null, (1.0, 0f, 100f), (1.1, 0f, 80f)));
+        // No fall seen yet: the newest shield decides (no bit), the bit when known.
+        Assert.Equal(HitStruck.Armour, Own(null, (1.0, 50f, 100f), (1.1, 50f, 100f)));
+        Assert.Equal(HitStruck.Flesh, Own(null, (1.0, 0f, 100f), (1.1, 0f, 100f)));
+        Assert.Equal(HitStruck.Armour, Own(true, (1.0, 0f, 100f), (1.1, 0f, 100f)));
+        Assert.Equal(HitStruck.Flesh, Own(false, (1.0, 50f, 100f), (1.1, 40f, 100f)));   // the server's bit: no armour before the hit
+        Assert.Equal(HitStruck.Armour, Own(null));   // no trail at all: the state now (full armour)
+    }
+
+    /// <summary>A trail of the own state (time, shield, health), oldest first; the last sample is "now".</summary>
+    static (HitStruck Struck, double FallAt) OwnTrail(bool? bit, double brokenFallAt, params (double T, float Shield, float Health)[] samples)
+    {
+        if (samples.Length == 0) return HitStruckRules.OfOwnTrail(ReadOnlySpan<OwnSample>.Empty, 1.0, 50f, 100f, bit, brokenFallAt: brokenFallAt);
+        var trail = samples.Select(s => new OwnSample(s.T, s.Shield, default, s.Health)).ToArray();
+        var now = samples[^1];
+        return HitStruckRules.OfOwnTrail(trail, now.T, now.Shield, now.Health, bit, brokenFallAt: brokenFallAt);
+    }
+
+    static HitStruck Own(bool? bit, params (double T, float Shield, float Health)[] samples) => OwnTrail(bit, double.NaN, samples).Struck;
+
+    [Fact]
+    public void A_chainsword_health_hit_just_after_a_bolter_stripped_the_own_armour_plays_flesh_only()
+    {
+        // Review F1 (2026-12-02): a bolter takes the last armour (shield only) at 1.05 s, a chainsword takes health 0.10 s later. The old rule compared now with 0.25 s ago, saw the
+        // armour's fall as well and called the chainsword hit breaking (the armour layer on a health-only hit). Classed from the sample just before the last fall: flesh.
+        var struck = Own(null, (0.90, 20f, 100f), (1.00, 20f, 100f), (1.05, 0f, 100f), (1.10, 0f, 100f), (1.15, 0f, 80f));
+        Assert.Equal(HitStruck.Flesh, struck);
+        Assert.DoesNotContain(HitStruckRules.Posts(struck), p => p.Armour);
+        // The same when the bolter's own hit was the breaking one (shield and health).
+        Assert.Equal(HitStruck.Flesh, Own(null, (0.90, 20f, 100f), (1.05, 0f, 95f), (1.10, 0f, 95f), (1.20, 0f, 75f)));
+        // The bolter's break itself, classed when it happened, is still the breaking hit.
+        Assert.Equal(HitStruck.Breaking, Own(null, (0.90, 20f, 100f), (1.00, 20f, 100f), (1.05, 0f, 95f)));
+    }
+
+    [Fact]
+    public void One_own_fall_breaks_once()
+    {
+        // Two shots on raised armour whose records arrive in one frame (the bit true for both): only the first read of the breaking fall is the breaking hit.
+        (double, float, float)[] trail = [(0.90, 20f, 100f), (1.00, 8f, 100f), (1.05, 0f, 90f)];
+        var first = OwnTrail(true, double.NaN, trail);
+        Assert.Equal(HitStruck.Breaking, first.Struck);
+        Assert.Equal(1.05, first.FallAt);
+        Assert.Equal(HitStruck.Armour, OwnTrail(true, first.FallAt, trail).Struck);
+        // Without the bit (melee): a second read of the same breaking fall is flesh (the armour is gone after it).
+        var melee = OwnTrail(null, double.NaN, trail);
+        Assert.Equal(HitStruck.Breaking, melee.Struck);
+        Assert.Equal(HitStruck.Flesh, OwnTrail(null, melee.FallAt, trail).Struck);
+        // A later fall is a new one.
+        Assert.Equal(HitStruck.Breaking, OwnTrail(null, 0.5, trail).Struck);
+        // A fall older than the window is not this hit's: the newest shield decides.
+        Assert.Equal(HitStruck.Flesh, Own(null, (0.50, 20f, 100f), (0.60, 0f, 90f), (0.90, 0f, 90f), (1.00, 0f, 90f)));
+    }
+
+    [Fact]
+    public void Only_a_hit_scan_shot_books_an_armour_prediction()
+    {
+        // Review F2: the projectile and cone shots' effects read the armour book without booking.
+        Assert.True(HitStruckRules.OwnShotBooks(DeliveryKind.Raycast));
+        Assert.False(HitStruckRules.OwnShotBooks(DeliveryKind.Projectile));
+        Assert.False(HitStruckRules.OwnShotBooks(DeliveryKind.Cone));
+    }
+
+    [Fact]
+    public void The_post_lists_are_built_once()
+    {
+        // Review F7: no list per hit.
+        foreach (var s in new[] { HitStruck.Armour, HitStruck.Breaking, HitStruck.Flesh, HitStruck.Unknown })
+            foreach (bool switchedOnly in new[] { false, true })
+                Assert.Same(HitStruckRules.Posts(s, switchedOnly), HitStruckRules.Posts(s, switchedOnly));
+        Assert.Throws<NotSupportedException>(() => ((IList<StruckPost>)HitStruckRules.Posts(HitStruck.Armour))[0] = new StruckPost(false, false));   // read-only
     }
 
     [Fact]
