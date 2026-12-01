@@ -487,24 +487,35 @@ public partial class NetworkView
         var ack = _client.LastSetupAck is { } a && a.Sequence == _lastSetupSequence ? a : null;
         string? accepted = ack is not null && ack.Loadout.Class >= 0 ? ClassDisplayName(ack.Loadout.Class) : null;
         string? sentName = _sentClass >= 0 ? ClassDisplayName(_sentClass) : null;
-        var (text, problem) = PickerRules.AckText(_client.SetupPending, _connectedFor - _setupSentAt, ack, _setupSent, accepted, sentName, SideName(me.Team));
+        // Death screen redesign: the new screen says nothing about a change that went through (owner, 2026-12-01: "No confirmation"); --old-death-screen and the modes with their own death
+        // screen keep the old lines exactly.
+        bool newScreen = DeathScreenNewOn(me);
+        var (text, problem) = PickerRules.AckText(_client.SetupPending, _connectedFor - _setupSentAt, ack, _setupSent, accepted, sentName, SideName(me.Team), sayAccepted: !newScreen);
         if (ack is not null && _ackLogged != ack.Sequence)
         {
             _ackLogged = ack.Sequence;
-            GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} setup {ack.Sequence} acknowledged: next life class {ack.Loadout.Class} '{ClassLabel(ack.Loadout.Class)}' (flags {ack.Flags}): {text}");
+            GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} setup {ack.Sequence} acknowledged: next life class {ack.Loadout.Class} '{ClassLabel(ack.Loadout.Class)}' (flags {ack.Flags}): {(text.Length > 0 ? text : "accepted (no line shown)")}");
         }
-        // The respawn that changed the class says so for a few seconds (the ack's "applies when you respawn" has come true).
+        // The respawn that changed the class says so for a few seconds (the ack's "applies when you respawn" has come true); not on the new death screen (owner, 2026-12-01).
         if (me.Alive && !_aliveBefore && me.PlayerId > 0)
         {
             string line = PickerRules.RespawnText(_classBefore, me.Class, ClassDisplayName(me.Class));
             if (line.Length > 0)
             {
-                _respawnLine = line; _respawnLineUntil = _connectedFor + 4.0; _ackShownUntil = 0;
+                if (!newScreen) { _respawnLine = line; _respawnLineUntil = _connectedFor + 4.0; _ackShownUntil = 0; }
                 GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} respawned as class {me.Class} '{ClassLabel(me.Class)}' (was {_classBefore} '{ClassLabel(_classBefore)}')");
             }
         }
         _aliveBefore = me.Alive;
         if (me.PlayerId > 0) _classBefore = me.Class;
+        if (newScreen)
+        {
+            // The new death screen's footer and error line (DeathScreenView); the old label stays hidden.
+            DeathScreenHints(me, down, PickerRules.DeathScreenError(_client.SetupPending, _connectedFor - _setupSentAt, ack, _setupSent, accepted, sentName, SideName(me.Team)));
+            _loadoutHint.Visible = false;
+            _hintFirst = _hintSecond = "";
+            return;
+        }
         if (text.Length > 0 && (down || _connectedFor < _ackShownUntil && _connectedFor - _setupSentAt < 8.0)) second = text;
         else if (problem && text.Length > 0 && _connectedFor - _setupSentAt < 8.0) second = text;   // a refused or remapped change is said even after the respawn
         if (_connectedFor < _respawnLineUntil) second = _respawnLine;
