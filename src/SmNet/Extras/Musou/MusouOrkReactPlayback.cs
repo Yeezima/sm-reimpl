@@ -147,8 +147,8 @@ public struct MusouOrkReaction
     public MusouOrkReactPulse Pulse;
     public bool Active;
 
-    /// <summary>The procedural lean's length (s) when no clip fits: the old flinch's whole envelope (<see cref="MusouOrkFlinchRules.Seconds"/>).</summary>
-    public const float ProceduralSeconds = MusouOrkFlinchRules.Seconds;
+    /// <summary>The procedural lean's length (s) when no clip fits, blended in and out like a clip (ours: the old flinch's 40 ms rise stepped the head 0.31 m in one frame on the trace).</summary>
+    public const float ProceduralSeconds = 0.5f;
 
     /// <summary>A hit: a new reaction when none is in play or the one in play has passed its window (the old clip crossfades out); otherwise a pulse. True when it (re)started.</summary>
     public bool Hit(Vector2 away, float size, float delay, bool head)
@@ -186,12 +186,12 @@ public struct MusouOrkReaction
     public readonly float WeightNow => Clip >= 0 ? Weight * MusouOrkReactPlayback.Blend(ClipAge, Length) : 0f;
     /// <summary>The leaving clip's weight now (fading out over the blend).</summary>
     public readonly float FromWeightNow => FromClip >= 0 && FromFade < MusouOrkReactPlayback.BlendSeconds ? FromWeight * (1f - FromFade / MusouOrkReactPlayback.BlendSeconds) : 0f;
-    /// <summary>The share of the reaction's size drawn now (the far tier's lean): the clip's blend (the procedural lean's envelope when no clip fits), and while a restarted clip blends in, no less than the leaving one's fade; 0 to 1.</summary>
+    /// <summary>The share of the reaction's size drawn now (the far tier's lean): the clip's blend (the procedural lean's too, over <see cref="ProceduralSeconds"/>), and while a restarted clip blends in, no less than the leaving one's fade; 0 to 1.</summary>
     public readonly float Share
     {
         get
         {
-            float now = Clip == Unpicked ? 0f : Clip >= 0 ? MusouOrkReactPlayback.Blend(ClipAge, Length) : MusouOrkFlinchRules.Envelope(ClipAge);
+            float now = Clip == Unpicked ? 0f : MusouOrkReactPlayback.Blend(ClipAge, Length);
             float from = FromClip >= 0 && FromFade < MusouOrkReactPlayback.BlendSeconds ? FromShare * (1f - FromFade / MusouOrkReactPlayback.BlendSeconds) : 0f;
             return MathF.Max(now, from);
         }

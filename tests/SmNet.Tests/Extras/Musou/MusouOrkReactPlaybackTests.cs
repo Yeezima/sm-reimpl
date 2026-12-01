@@ -186,7 +186,7 @@ public class MusouOrkReactPlaybackTests
     }
 
     [Fact]
-    public void The_procedural_lean_lasts_the_old_flinch_and_a_blast_waits_its_delay()
+    public void The_procedural_lean_blends_like_a_clip_and_a_blast_waits_its_delay()
     {
         var r = new MusouOrkReaction();
         r.Hit(new Num.Vector2(1f, 0f), 1f, 0.06f, false);
@@ -196,6 +196,7 @@ public class MusouOrkReactPlaybackTests
         Assert.Equal(0f, r.Share);   // still in the blast's delay
         r.Step(0.06f);
         Assert.True(r.Share > 0f);
+        Assert.True(r.Share < 0.2f);   // 30 ms into a 0.167 s blend, not the old 40 ms rise
     }
 
     [Fact]
