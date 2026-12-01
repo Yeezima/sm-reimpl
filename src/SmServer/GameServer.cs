@@ -184,6 +184,15 @@ public sealed partial class GameServer
         public TokenBucket? DevRequests;
         /// <summary>cancel-editor: the rate of cancel-table edits taken from this peer (<see cref="OnDevCancelEdit"/>).</summary>
         public TokenBucket? CancelEdits;
+        /// <summary>Protocol 96 (GameServer.BotStatus.cs): the rate of bot statuses taken from this peer, and the revision of the last one (null: none yet).</summary>
+        public TokenBucket? BotStatusRequests;
+        public ushort? BotStatusRevision;
+        /// <summary>Protocol 96: the bot's preset key its name comes from (null: none, a pool name), the side it was named for, a changed key waiting for the respawn and whether the player was seen dead since.</summary>
+        public string? BotKey, BotKeyPending;
+        public Team BotKeyTeam;
+        public bool BotKeySawDead;
+        /// <summary>Protocol 96: the bot's skill step as it reported it (1..5; 0 none, every human), relayed in the scoreboard rows.</summary>
+        public int SkillStep;
     }
 
     /// <summary>Ticks of snapshot send times kept per peer for the ping (protocol 50): 64 ticks, 2.1 s at 30 Hz; an acknowledgement of an older snapshot gives no sample.</summary>
@@ -348,6 +357,7 @@ public sealed partial class GameServer
             case BlobChunk c when _peers.ContainsKey(connection): OnBlobChunk(connection, c); NoteActivity(connection); break;
             case ExtrasCommandMessage x when _peers.TryGetValue(connection, out var commanding) && x.Session == commanding.Session: OnExtrasCommand(commanding, x); break;
             case SpawnRequest sr when _peers.TryGetValue(connection, out var spawning) && sr.Session == spawning.Session: OnSpawnRequest(spawning, sr); break;   // protocol 58
+            case BotStatus bs when _peers.TryGetValue(connection, out var botPeer) && bs.Session == botPeer.Session: OnBotStatus(botPeer, bs); break;   // protocol 96 (GameServer.BotStatus.cs)
             case DevCancelEdit ce when _peers.TryGetValue(connection, out var cancelPeer) && ce.Session == cancelPeer.Session: OnDevCancelEdit(connection, cancelPeer, ce); break;   // cancel-editor (GameServer.DevCancel.cs)
             case DevCommand dc when _peers.TryGetValue(connection, out var devPeer) && dc.Session == devPeer.Session: OnDevCommand(connection, devPeer, dc); break;   // protocol 80 (GameServer.DevTools.cs)
             case null: RefuseOldHello(connection, packet); break;
@@ -637,6 +647,7 @@ public sealed partial class GameServer
 
     void StepWorld()
     {
+        ApplyPendingBotNames();   // protocol 96 (GameServer.BotStatus.cs): a bot's changed loadout renames it at its respawn
         uint tick = World.Tick + 1;
         var byPlayer = _peers.Values.Where(p => !p.Spectator).ToDictionary(p => p.PlayerId);   // protocol 46: a spectator is not in the world
         World.Step(id =>
@@ -884,7 +895,8 @@ public sealed partial class GameServer
                 name,                                      // protocol 41 (names/bot-lore)
                 peer?.Rtt.Ms ?? -1,                        // protocol 50 (net/scoreboard-ping): -1 not measured yet
                 World.ClassicPvp && World.CarriesHomer(p.PlayerId),   // protocol 58 (fix/pvp-deploy-spawn): a classic PvP spawn choice for its allies
-                s.Headshots, s.Assists);                   // protocol 64 (headshot medal, scoreboard)
+                s.Headshots, s.Assists,                    // protocol 64 (headshot medal, scoreboard)
+                peer is { Bot: true } ? peer.SkillStep : 0);   // protocol 96: a bot's skill step (humans none)
         }).ToArray(), SeizeOf(World),
         Spectators: _peers.Values.Where(p => p.Spectator).OrderBy(p => p.PlayerId).Take(Protocol.MaxSpectators).Select(p => new SpectatorEntry(p.PlayerId, p.Name)).ToArray() is { Length: > 0 } listed ? listed : null);   // protocol 46
 
@@ -916,6 +928,7 @@ public sealed partial class GameServer
     {
         if (_peers.Count == 0) return;
         RefreshBotNames();   // names/bot-lore: a bot whose race changed takes a name of its new race
+        RefreshLoadoutBotNames();   // protocol 96: a loadout bot moved to the other side takes that side's name
         var packet = Protocol.Write(ScoreboardOf());
         foreach (var connection in _peers.Keys) _transport.Send(connection, packet);
     }

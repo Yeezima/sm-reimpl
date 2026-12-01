@@ -3,7 +3,7 @@
   Starts headless test bots (Godot clients with --bot --no-sound) on a server and stops them again (M44a). Test aid; read-only
   against the game install. Never starts a server: start one yourself with server.cmd (see below).
 .DESCRIPTION
-  bots.cmd --connect <host:port> [--marines N] [--chaos M] [--classes tactical,assault,devastator] [--accuracy 0..1] [--range <m>]
+  bots.cmd --connect <host:port> [--marines N] [--chaos M] [--classes tactical,assault,devastator|random] [--accuracy 0..1] [--range <m>]
            [--stagger <s>] [--for <seconds>] [--content <profile>] [--log-dir <dir>] [--trace-dir <dir>] [--no-build] [--allow-remote] [--extra "<more client args>"]
   bots.cmd --stop            stops only the bots this script started, each with the Godot process it started (the Windows console build starts the
                              real Godot as a child, so the whole process tree is stopped); their PIDs and start times are kept in
@@ -12,7 +12,9 @@
 
   N and M are 0 to 6 per side. Each bot asks for its side (--side marines|chaos) and a class from --classes (default: a rotation of
   all three roles; the names are tactical, assault, devastator, or the Chaos names raptor and havoc: assault and raptor are the jump
-  pack role, devastator and havoc the heavy role); the Chaos side gets the Chaos class of the role. --accuracy is the fraction
+  pack role, devastator and havoc the heavy role); the Chaos side gets the Chaos class of the role. --classes random (the Classic bot overhaul M0)
+  starts every bot without --class: each draws a role evenly itself, takes that role's class for its side and a legal preset of it (the
+  bot's own checked path, ClassicBotBrain.BotLoadout.cs). --accuracy is the fraction
   of shots meant to hit at medium range (default 0.03 with a trigger discipline, ours: bots miss most shots; 1 = perfect aim), --range the farthest distance in metres at
   which a bot opens fire on an enemy it sees (default: its weapon's range). --content <profile> is passed to every bot as the client's --content (use the server's:
   a bot whose content profile differs from the server's is refused with ConfigMismatch, e.g. --content faithful against server.cmd --content faithful).
@@ -177,7 +179,8 @@ $roleNames = @{
     heavy    = @{ marines = 'devastator'; chaos = 'havoc' }
 }
 $roles = if ($opt.classes) { @($opt.classes | ForEach-Object { $_.ToLowerInvariant() }) } else { @('tactical', 'assault', 'devastator') }
-foreach ($r in $roles) { if (-not $roleNames.ContainsKey($r)) { throw "unknown class '$r' (tactical, assault, devastator, raptor, havoc)" } }
+$randomClasses = $roles.Count -eq 1 -and $roles[0] -eq 'random'
+if (-not $randomClasses) { foreach ($r in $roles) { if (-not $roleNames.ContainsKey($r)) { throw "unknown class '$r' (tactical, assault, devastator, raptor, havoc, or random alone)" } } }
 
 $client = Join-Path $RepoRoot 'client'
 if (-not $opt.nobuild) {
@@ -207,9 +210,11 @@ $order = @(); for ($k = 0; $k -lt [Math]::Max($m.Count, $c.Count); $k++) { if ($
 $n = 0
 foreach ($b in $order) {
     $n++
-    $cls = $roleNames[$b.Role][$b.Side]
+    $cls = if ($randomClasses) { 'random' } else { $roleNames[$b.Role][$b.Side] }
     $label = "bot-$n-$($b.Side)-$($cls -replace ' ', '_')"
-    $cargs = @('--headless', '--path', $client, '--', '--connect', $opt.connect, '--bot', '--no-sound', '--no-hud', '--class', $cls, '--side', $b.Side)
+    $cargs = @('--headless', '--path', $client, '--', '--connect', $opt.connect, '--bot', '--no-sound', '--no-hud')
+    if (-not $randomClasses) { $cargs += @('--class', $cls) }   # random: no --class; the bot draws its role and preset itself
+    $cargs += @('--side', $b.Side)
     if ($null -ne $opt.accuracy) { $cargs += @('--bot-accuracy', $opt.accuracy.ToString([Globalization.CultureInfo]::InvariantCulture)) }
     if ($null -ne $opt.range)    { $cargs += @('--bot-range', $opt.range.ToString([Globalization.CultureInfo]::InvariantCulture)) }
     if ($opt.content)  { $cargs += @('--content', $opt.content) }

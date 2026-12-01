@@ -48,4 +48,9 @@ public sealed record ClassicBotOptions
     /// (one draw per match from the process's shared generator).
     /// </summary>
     public int? PresetSeed { get; init; }
+    /// <summary>
+    /// The Classic bot overhaul M0: the loadout keep rule's and the skill step's state (<see cref="BotLoadoutMemory"/>), which outlives the brain: the client hands every brain of its process the same one,
+    /// so it carries over between matches and map rotations (a rotation makes a new networked view and brain) and the shadow brain reads the live one's step. Null: a memory of the brain's own.
+    /// </summary>
+    public BotLoadoutMemory? LoadoutMemory { get; init; }
 }

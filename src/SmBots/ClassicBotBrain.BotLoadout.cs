@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using SmNet;
 using SmSim;
@@ -6,49 +7,183 @@ using SmSim;
 namespace SmBots;
 
 /// <summary>
-/// The owner's fixed Classic PvP bot loadouts (2026-11-07; **ours**, test bots; <see cref="BotLoadouts"/>): a <c>--bot</c> with a <c>--class</c> picks one of its
-/// role's presets at random once per match and joins with it. Decided when the Challenge names the map (<see cref="ClientOptions.ReviseOnMap"/>): only on a Classic
-/// PvP map (<c>mp_*</c>), so a Musou Mode bot (its maps are <c>tfw_war</c> and <c>ashfall_citadel</c>) joins exactly as before. Explicit loadout flags win: with
+/// The owner's fixed Classic PvP bot loadouts (2026-11-07 and 2026-12-01; **ours**, test bots; <see cref="BotLoadouts"/>). Decided when the Challenge names the map
+/// (<see cref="ClientOptions.ReviseOnMap"/>): only on a Classic PvP map (<c>mp_*</c>), so a Musou Mode or Warfront bot joins exactly as before. Explicit loadout flags win: with
 /// <c>--primary</c>, <c>--pistol</c>, <c>--melee</c>, <c>--equipment</c>, <c>--bot-loadout</c>, <c>--perks</c>, <c>--second</c> or <c>--profile</c> no preset is used.
-/// <c>--bot-preset none</c> turns it off; <c>--bot-preset a|b|c</c> forces that preset of the class's role (tests, screenshots).
+/// <list type="bullet">
+/// <item>A bot without <c>--class</c> draws a role evenly (tactical, assault, heavy), takes that role's class for its requested side (none: the Space Marines'; the server may balance it onto the
+/// other side's class of the role), then a preset.</item>
+/// <item>The draw is over the presets that resolve legally for the class and the match's content only (<see cref="BotLoadouts.LegalFor"/>): Faithful never draws the autocannon's Outrider.</item>
+/// <item>Keep rule (<see cref="BotLoadoutMemory"/>): the bot keeps its preset across matches and rotations until it has died three times in a row without a kill; then it draws another (never the
+/// current one), sends it as a Setup (the loadout path <c>--bot-change-loadout</c> uses: applied at the next respawn) and reports the new key, so the server renames it at that respawn.</item>
+/// <item>Skill step (<see cref="BotSkillSteps"/>): a kill, a point capture or a point defend one step up, any death back to 1 (<see cref="SkillStep"/>; reported to the server for the scoreboard pip).</item>
+/// </list>
+/// <c>--bot-preset none</c> turns presets off; <c>--bot-preset &lt;name&gt;</c> (sniper, breacher, ...; the old a, b and c still work for the original eight) forces that preset of the class's role and
+/// turns the keep rule off (tests, screenshots).
 /// </summary>
 public sealed partial class ClassicBotBrain
 {
     string? BotPresetArg => CmdArg("bot-preset");
 
-    /// <summary>The preset this bot joined with (null: none), for its log.</summary>
+    /// <summary>The preset this bot plays (null: none), for its log.</summary>
     BotLoadoutPick? _botPreset;
 
     Random? _presetRandom;
 
+    BotLoadoutMemory? _loadoutMemory;
+    /// <summary>The keep rule's and the skill step's state (<see cref="ClassicBotOptions.LoadoutMemory"/>, else the brain's own).</summary>
+    public BotLoadoutMemory LoadoutMemory => _loadoutMemory ??= _options.LoadoutMemory ?? new BotLoadoutMemory();
+
     /// <summary>
-    /// The preset draw: <see cref="Random.Shared"/> as the client always drew it (one draw per match from the process's shared generator, so the distribution is
-    /// unchanged), or a generator seeded with <see cref="ClassicBotOptions.PresetSeed"/> (a server's brain: the same pick for the same seed).
+    /// The preset draw: <see cref="Random.Shared"/> as the client always drew it (one draw per decision from the process's shared generator), or a generator seeded with
+    /// <see cref="ClassicBotOptions.PresetSeed"/> (the same picks for the same seed).
     /// </summary>
     int PresetDraw() => _options.PresetSeed is { } seed ? (_presetRandom ??= new Random(seed)).Next() : Random.Shared.Next();
 
-    /// <summary>The preset this bot joined with (null: none, or not yet decided).</summary>
+    /// <summary>The preset this bot plays (null: none, or not yet decided).</summary>
     public BotLoadoutPick? Preset => _botPreset;
 
-    /// <summary><see cref="ClientOptions.ReviseOnMap"/>: on a Classic PvP map, the options with a preset of the requested class's role.</summary>
+    /// <summary>Whether the bot plays a Classic PvP map (<c>mp_*</c>): the skill step and the bot status apply only there.</summary>
+    bool OnClassicMap => _world.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The bot's skill step, 1..5 (<see cref="BotSkillSteps"/>): the memory's on a Classic PvP map, else 1 (no effect).</summary>
+    public int SkillStep => OnClassicMap ? BotSkillSteps.Clamp(LoadoutMemory.Step) : BotSkillSteps.Min;
+
+    /// <summary>What the bot reports to the server (protocol 96, <see cref="BotStatus"/>): its preset key ("" none) and skill step (0 off a Classic PvP map).</summary>
+    public (string Key, int Step) Status => OnClassicMap ? (_botPreset?.Preset.Key ?? "", SkillStep) : ("", 0);
+
+    /// <summary>The reason of the newest loadout decision (the client's "bot loadout:" log line): join, kept, keep rule, --bot-preset.</summary>
+    public string LoadoutReason { get; private set; } = "";
+
+    /// <summary>Bumped on every loadout decision, so the client logs each once.</summary>
+    public int LoadoutDecisions { get; private set; }
+
+    bool _presetForced;
+
+    /// <summary><see cref="ClientOptions.ReviseOnMap"/>: on a Classic PvP map, the options with a class (drawn when none was asked) and a preset of its role.</summary>
     public ClientOptions BotPresetOnMap(string map, ClientOptions options)
     {
         if (_config is null || !map.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) return options;
-        if (options.RequestedClass == Protocol.ServerDefaultClass) { GD.Print("bot preset: no --class, the server's default loadout is used"); return options; }
         int playerClass = options.RequestedClass;
+        string classWhy = "--class";
+        if (options.RequestedClass == Protocol.ServerDefaultClass)
+        {
+            string role = BotLoadouts.Roles[BotLoadouts.PickIndex(PresetDraw(), BotLoadouts.Roles.Count)];
+            playerClass = BotLoadouts.ClassForRole(_config, role, options.RequestedSide);
+            if (playerClass < 0) { GD.Print($"bot preset: no --class and no class of role '{role}'; the server's default loadout is used"); return options; }
+            options = options with { RequestedClass = (byte)playerClass };
+            classWhy = $"no --class: role {role} drawn";
+        }
         if (Loadouts.ClassOf(_config, playerClass) is not { } loadout) return options;
-        var presets = BotLoadouts.For(loadout.Role);
-        if (presets.Count == 0) { GD.Print($"bot preset: none for role '{loadout.Role}' ({loadout.Name})"); return options; }
-        var preset = BotPresetArg is { Length: > 0 } key ? presets.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)) : null;
-        preset ??= presets[BotLoadouts.PickIndex(PresetDraw(), presets.Count)];
-        var pick = BotLoadouts.Resolve(_config, playerClass, preset);
+        var legal = BotLoadouts.LegalFor(_config, playerClass);
+        if (legal.Count == 0) { GD.Print($"bot preset: none legal for role '{loadout.Role}' ({loadout.Name}); the class default is used"); return options; }
+        BotLoadoutPick? pick = null;
+        string why;
+        if (BotPresetArg is { Length: > 0 } key)
+        {
+            var forced = BotLoadouts.Find(_config, playerClass, key);
+            pick = forced is null ? null : legal.FirstOrDefault(p => ReferenceEquals(p.Preset, forced));
+            if (pick is null) GD.PrintErr($"--bot-preset {key}: not a legal preset of {loadout.Name} here ({string.Join(", ", legal.Select(p => p.Preset.Key))}); drawn instead");
+            _presetForced = pick is not null;
+        }
+        var memory = LoadoutMemory;
+        if (pick is not null) why = "--bot-preset";
+        else if (memory.Key is { } kept && legal.FirstOrDefault(p => string.Equals(p.Preset.Key, kept, StringComparison.OrdinalIgnoreCase)) is { } keptPick) { pick = keptPick; why = "kept (keep rule)"; }
+        else { pick = BotLoadouts.PickFrom(legal, PresetDraw())!; why = memory.Key is null ? "join" : $"drawn (kept {memory.Key} is not legal for {loadout.Name})"; }
         _botPreset = pick;
-        GD.Print($"bot preset ({(BotPresetArg is { Length: > 0 } ? "--bot-preset" : "random, once per match")}): {BotLoadouts.Describe(_config, pick)}");
+        memory.Key = pick.Preset.Key;
+        NoteDecision(why);
+        GD.Print($"bot preset ({why}; {classWhy}): {BotLoadouts.Describe(_config, pick)}");
         static byte B(int i) => i < 0 ? Protocol.DefaultChoice : (byte)i;
         return options with
         {
             RequestedPrimary = B(pick.Primary), RequestedSecond = B(pick.Second), RequestedPistol = B(pick.Pistol), RequestedMelee = B(pick.Melee),
             RequestedEquipment = B(pick.Equipment), RequestedPerk1 = B(pick.Perk1), RequestedPerk2 = B(pick.Perk2),
         };
+    }
+
+    void NoteDecision(string why) { LoadoutReason = why; LoadoutDecisions++; }
+
+    /// <summary>The bot's own kills, from its hit reports (<c>HitReport.Kills</c>): each sets the keep count back and moves the skill step up.</summary>
+    public void NoteOwnKills(int kills)
+    {
+        if (!OnClassicMap) return;
+        for (int i = 0; i < kills; i++) LoadoutMemory.NoteKill();
+    }
+
+    bool? _wasAlive;
+    bool _classChecked;
+
+    /// <summary>
+    /// Per frame (the client's live brain only): the death that may change the preset by the keep rule, a class the server moved to the other side (the preset re-resolved for it), and the
+    /// point captures and defends that move the skill step. Returns a loadout to send (a Setup, applied at the next respawn), or null.
+    /// </summary>
+    public LoadoutChoice? LoadoutFrame(PlayerState me)
+    {
+        if (_config is null || !OnClassicMap) return null;
+        var memory = LoadoutMemory;
+        LoadoutChoice? send = null;
+        bool died = _wasAlive == true && !me.Alive;
+        _wasAlive = me.Alive;
+        if (me.Alive && !_classChecked && _botPreset is { } joined)
+        {
+            _classChecked = true;
+            // The server balanced the bot onto the other side's class of the role: the choice indices carried over by position; make sure the preset's own items are asked for.
+            if (me.Class != joined.PlayerClass && BotLoadouts.Resolve(_config, me.Class, joined.Preset) is { Legal: true } moved)
+            {
+                _botPreset = moved;
+                if (moved.Choice(-1) != joined.Choice(-1)) { send = moved.Choice(-1); GD.Print($"bot preset: the server moved the bot to class {me.Class}; {joined.Preset.Key} re-sent for it (next respawn)"); }
+            }
+        }
+        if (died && memory.NoteDeath() && _botPreset is { } current && !_presetForced)
+        {
+            var next = BotLoadouts.Pick(_config, me.Class, _presetRandom ??= new Random(_options.PresetSeed ?? Random.Shared.Next()), except: current.Preset.Key);
+            if (next is not null)
+            {
+                memory.Changed(next.Preset.Key);
+                _botPreset = next;
+                send = next.Choice(-1);
+                NoteDecision($"keep rule: {BotLoadoutMemory.KeepDeaths} deaths without a kill, {current.Preset.Key} -> {next.Preset.Key} at the next respawn");
+                GD.Print($"bot preset ({LoadoutReason}): {BotLoadouts.Describe(_config, next)}");
+            }
+        }
+        NotePoints(me, memory);
+        return send;
+    }
+
+    Team[] _pointOwners = [];
+    HashSet<int>[] _pointEnemies = [];
+
+    /// <summary>
+    /// Captures and defends, from what the bot sees (the owner, 2026-12-01: "a kill, a point capture or a defend moves the bot one step up"). A capture: a point the bot stands on becomes its side's.
+    /// A defend (an **interpretation**, the lead's definition): the bot stands on a point its side owns and an enemy who was on it last frame is dead or gone from it while the point stays its side's
+    /// (one step a frame however many leave at once).
+    /// </summary>
+    void NotePoints(PlayerState me, BotLoadoutMemory memory)
+    {
+        if (_world.SeizeLayout is not { } layout || layout.Points.Length == 0) return;
+        var points = _world.Points;
+        int n = Math.Min(layout.Points.Length, points.Count);
+        if (_pointOwners.Length != n) { _pointOwners = new Team[n]; _pointEnemies = new HashSet<int>[n]; for (int k = 0; k < n; k++) { _pointOwners[k] = points[k].Owner; _pointEnemies[k] = new(); } return; }
+        for (int k = 0; k < n; k++)
+        {
+            var info = layout.Points[k];
+            var owner = points[k].Owner;
+            bool inside = me.Alive && me.Team != Team.None && On(info, me.Position);
+            var enemies = new HashSet<int>();
+            foreach (var o in _world.Others) if (o.Alive && o.Team != me.Team && o.Team != Team.None && On(info, o.Position)) enemies.Add(o.PlayerId);
+            if (inside && owner == me.Team && _pointOwners[k] != me.Team) { memory.NoteCapture(); GD.Print($"bot skill: capture of point {info.Name}: step {memory.Step}"); }
+            else if (inside && owner == me.Team && _pointOwners[k] == me.Team && _pointEnemies[k].Any(id => !enemies.Contains(id)))
+            { memory.NoteDefend(); GD.Print($"bot skill: defend of point {info.Name} (an enemy on it died or left): step {memory.Step}"); }
+            _pointOwners[k] = owner;
+            _pointEnemies[k] = enemies;
+        }
+    }
+
+    /// <summary>Whether feet at <paramref name="feet"/> stand on the point (its cylinder, as <see cref="ControlPoint.Contains"/>).</summary>
+    static bool On(ControlPointInfo info, System.Numerics.Vector3 feet)
+    {
+        float dx = feet.X - info.Center.X, dy = feet.Y - info.Center.Y;
+        return dx * dx + dy * dy <= info.Radius * info.Radius && MathF.Abs(feet.Z - info.Center.Z) <= info.HalfHeight;
     }
 }
