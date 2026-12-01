@@ -26,6 +26,12 @@ public sealed partial class Hud
         return null;
     }
 
+    /// <summary>
+    /// M4: a perk's own front-end picture from the install (the file's <c>ui_data/icon_path</c>, as the armoury's perk tiles show it; <see cref="HudArt.Picture"/>), or null while the art
+    /// loads or when the install has none (the panel then shows the engraved glyph).
+    /// </summary>
+    internal Texture2D? PerkPicture(string perk, bool chaos) => perk.Length == 0 ? null : _art?.Picture(perk, chaos);
+
     /// <summary>The side's gold emblem (the Chaos star or the aquila) from the HUD's art; null without the art.</summary>
     internal ArtPiece? SidePiece(Team team)
     {
