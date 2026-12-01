@@ -15,7 +15,10 @@ public class BotStatusTests
     {
         var m = new BotStatus(0xDEADBEEF, 65535, 5, "tankhunter");
         Assert.Equal(m, Protocol.Read(Protocol.Write(m)));
-        Assert.Equal(9 + "tankhunter".Length, Protocol.Write(m).Length);
+        Assert.Equal(10 + "tankhunter".Length, Protocol.Write(m).Length);
+        var look = new BotStatus(2, 3, 5, "duelist", BotStatus.LookNow);
+        Assert.Equal(look, Protocol.Read(Protocol.Write(look)));
+        Assert.Throws<ArgumentException>(() => Protocol.Write(new BotStatus(1, 1, 1, "sniper", 2)));
         Assert.Equal(new BotStatus(1, 0, 0, ""), Protocol.Read(Protocol.Write(new BotStatus(1, 0, 0, ""))));
         Assert.Throws<ArgumentException>(() => Protocol.Write(new BotStatus(1, 1, 6, "sniper")));
         Assert.Throws<ArgumentException>(() => Protocol.Write(new BotStatus(1, 1, 1, "Daemon Eye")));   // a key, never a name or free text
@@ -23,7 +26,10 @@ public class BotStatusTests
         packet[7] = 6;   // the step byte out of range
         Assert.Null(Protocol.Read(packet));
         packet = Protocol.Write(new BotStatus(1, 1, 1, "sniper"));
-        packet[9] = (byte)'S';   // an upper-case key byte
+        packet[10] = (byte)'S';   // an upper-case key byte
+        Assert.Null(Protocol.Read(packet));
+        packet = Protocol.Write(new BotStatus(1, 1, 1, "sniper"));
+        packet[8] = 4;   // an unknown flag
         Assert.Null(Protocol.Read(packet));
 
         // The scoreboard row: the step rides the flags byte beside the Homer bit; 0 for humans.
@@ -165,6 +171,39 @@ public class BotStatusTests
         Report(n, lone, "sniper", 3);
         Assert.Equal(before, n.Server.DisplayNameOf(lone.PlayerId));
         Assert.True(n.Server.BotStatusRefused >= 1);
+    }
+
+    [Fact]
+    public void A_bot_look_waits_for_the_respawn_unless_the_look_now_flag_shows_it_and_humans_cannot_use_it()
+    {
+        var (h, log) = Match();
+        var bot = Join(h, 100, Team.SpaceMarines, 0);
+        var human = Join(h, 101, Team.Chaos, 3, bot: false);
+        h.Run(TimeSpan.FromSeconds(2));
+        Report(h, bot, "gunner", 1);
+        ushort VersionOf(GameClient c) { h.Run(TimeSpan.FromSeconds(1.2)); return human.Scoreboard!.Players.Single(r => r.PlayerId == c.PlayerId).AppearanceVersion; }
+        Assert.Equal(0, VersionOf(bot));
+
+        // A Setup with a new look (the keep rule's): pending until the respawn.
+        bot.ChangeSetup(new LoadoutChoice(-1), CustomFixture.Look(1), AppearanceCode.Default);
+        h.Run(TimeSpan.FromMilliseconds(500));
+        Assert.Equal(0, VersionOf(bot));
+        // The look-now flag (Legion of the Damned at skill step 5): shown at once while the bot lives.
+        Report(h, bot, "gunner", 5);
+        Assert.Equal(0, VersionOf(bot));
+        bot.SendBotStatus("gunner", 5, lookNow: true);
+        h.Run(TimeSpan.FromMilliseconds(300));
+        Assert.NotEqual(0, VersionOf(bot));
+        Assert.Contains(log, l => l.Contains("bot look shown now"));
+
+        // A human's Setup never shows early: the client sends no status without --bot, and a raw one is refused.
+        human.ChangeSetup(new LoadoutChoice(-1), AppearanceCode.Default, CustomFixture.Look(2));
+        h.Run(TimeSpan.FromMilliseconds(500));
+        int refused = h.Server.BotStatusRefused;
+        Assert.False(human.SendBotStatus("", 0, lookNow: true));
+        InjectFrom(h, human, new BotStatus(SessionOf(h, human), 9, 0, "", BotStatus.LookNow));
+        Assert.Equal(refused + 1, h.Server.BotStatusRefused);
+        Assert.Equal(0, VersionOf(human));
     }
 
     static bool AppearanceTestsRun(Harness h, Func<bool> done, TimeSpan? limit = null) => CustomFixture.RunUntil(h, done, limit ?? TimeSpan.FromSeconds(5));

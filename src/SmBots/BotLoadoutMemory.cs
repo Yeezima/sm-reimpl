@@ -22,6 +22,11 @@ public sealed class BotLoadoutMemory
     public int DeathsWithoutKill { get; private set; }
     /// <summary>The skill step, 1..5.</summary>
     public int Step { get; private set; } = BotSkillSteps.Min;
+    /// <summary>The look drawn with the preset for each side (decision 2026-12-02-bot-chapters-armour: it changes only with the loadout), or null before the first draw.</summary>
+    public BotLookPick? MarineLook { get; set; }
+    public BotLookPick? ChaosLook { get; set; }
+    /// <summary>The bot wears Legion of the Damned (skill step 5, Space Marines); its next death reverts it.</summary>
+    public bool Legion { get; set; }
     /// <summary>Presets changed by the keep rule so far (the log).</summary>
     public int Changes { get; private set; }
     /// <summary>Kills, deaths, captures and defends seen (the log and tests).</summary>

@@ -17,6 +17,11 @@ namespace SmServer;
 /// a changed key renames it at its next respawn (the server waits until it has seen the player dead and then alive again), with its new loadout, which the bot sends in a Setup the same way.
 /// </para>
 /// <para>**Skill step:** taken at once (0..5) and relayed in the scoreboard rows (<see cref="ScoreEntry.SkillStep"/>).</para>
+/// <para>
+/// **Look** (decision 2026-12-02-bot-chapters-armour): a bot's chapter colours and armour set travel the existing appearance path: in the Hello, and in a Setup that applies at the respawn,
+/// checked by the server's appearance rules like anyone's. <see cref="BotStatus.LookNow"/> shows a living bot's pending Setup look at once (skill step 5's Legion of the Damned); its loadout
+/// part still waits for the respawn. Only for a bot in Classic PvP, only while it lives.
+/// </para>
 /// </summary>
 public sealed partial class GameServer
 {
@@ -39,7 +44,7 @@ public sealed partial class GameServer
         if (!peer.BotStatusRequests.TryTake(_clock.Now)) { BotStatusRefused++; return; }
         if (peer.BotStatusRevision is { } last)
         {
-            if (status.Revision == last) { BotStatusAccepted++; return; }
+            if (status.Revision == last) { BotStatusAccepted++; if (status.ShowLookNow) ShowBotLookNow(peer); return; }   // a resend; the Setup it waits for may have arrived since
             if (!SpawnChoiceRules.Newer(status.Revision, last)) { BotStatusStale++; return; }
         }
         BotPreset? preset = null;
@@ -47,11 +52,21 @@ public sealed partial class GameServer
         peer.BotStatusRevision = status.Revision;
         BotStatusAccepted++;
         peer.SkillStep = Math.Clamp((int)status.Step, 0, Protocol.MaxSkillStep);
+        if (status.ShowLookNow) ShowBotLookNow(peer);
         if (preset is null || string.Equals(preset.Key, peer.BotKey, StringComparison.OrdinalIgnoreCase)) { peer.BotKeyPending = null; return; }
         if (peer.BotKey is null) { NameLoadoutBot(peer, preset.Key, "first report"); return; }   // the first key replaces the join's pool name at once
         peer.BotKeyPending = preset.Key;
         peer.BotKeySawDead = !(World.Players.TryGetValue(peer.PlayerId, out var p) && p.Alive);
         Log?.Invoke($"{Describe(peer.PlayerId)} bot loadout {peer.BotKey} -> {preset.Key}: renamed at its next respawn");
+    }
+
+    /// <summary>A living bot's pending Setup look shown now (<see cref="BotStatus.LookNow"/>): the appearance part of <see cref="PromoteAppearances"/>, early; the loadout waits for the respawn.</summary>
+    void ShowBotLookNow(Peer peer)
+    {
+        var a = peer.Appearance;
+        if (a.Pending is not { } code || !(World.Players.TryGetValue(peer.PlayerId, out var p) && p.Alive) || a.PendingRace != a.Race) return;
+        if (code != a.Wanted) { a.Wanted = code; a.Version = a.PendingVersion; Log?.Invoke($"{Describe(peer.PlayerId)} bot look shown now (version {a.Version})"); }
+        a.Pending = null;
     }
 
     /// <summary>Each tick: a bot whose preset changed takes its new name once it has died and is alive again (its respawn, when its new loadout applies too).</summary>

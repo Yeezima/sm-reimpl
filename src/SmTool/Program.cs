@@ -28,6 +28,7 @@ return args switch
     ["whats-new", .. var rest] => SmTool.WhatsNew.Run(rest),
     ["perks", var gameDir] => SmTool.PerkCommands.List(gameDir),
     ["bot-loadouts", var gameDir] => SmTool.BotLoadoutCommands.List(gameDir),
+    ["bot-looks", var gameDir, .. var rest] => SmTool.BotLookCommands.Run(gameDir, rest),
     ["ork-balance", var gameDir, .. var rest] => SmTool.OrkCommands.Balance(gameDir, rest),
     ["ork-actions", var gameDir] => SmTool.OrkCommands.Actions(gameDir),
     ["ork-sounds", var gameDir, .. var rest] => SmTool.OrkSoundCommands.Run(gameDir, rest),
@@ -92,7 +93,8 @@ static int Usage()
           smtool ashfall-kit-stairs [--source <dir>] [--out <file>]   the walkable kit models' stairs found in their meshes -> AshfallKitStairs.g.cs (late batch F)
                                                     fits collision boxes to each Ashfall kit model (owner's library, read only); writes AshfallKitCollision.g.cs, a report and OBJs
           smtool perks <game-dir|auto>              the perks: upgrade strings, classes, simulation status, perk variants (M43)
-          smtool bot-loadouts <game-dir|auto>       the owner's fixed bot loadouts resolved against every class (2026-11-07)
+          smtool bot-loadouts <game-dir|auto>       the owner's fixed bot loadouts resolved against every class (2026-11-07; Faithful and Extended, perk status)
+          smtool bot-looks <game-dir|auto> [--list] the bots' chapter and armour data checked against the customizer catalogue (2026-12-02)
           smtool armour-audit <game-dir|auto> [--all] [--packages]
                                                     every class's default look, every armour set worn whole and every offered piece of both races,
                                                     resolved and loaded as the client draws them: what fails, explained gaps, free-hanging cloth
