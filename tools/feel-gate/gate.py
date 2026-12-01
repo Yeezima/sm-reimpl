@@ -3,6 +3,11 @@
 #   python -I gate.py <trace.csv> [--baseline <csv>] [--csv <per-stop.csv>] [--relaxed-blend s] [--report-only]
 #   python -I gate.py --sprint-log <client.log> --expect none|flag [--reps n]      (T9: sprint edges of --feel-seq tactical / sprint-stop with --log-sprint-edges)
 #   python -I gate.py --flips <trace.csv>                                           (T7 over a whole trace, e.g. --feel-seq moving)
+#   python -I gate.py --remote <trace.csv>                                          (T11 over a --feel-trace-remote trace of a sweeping marine: the remote stop-go)
+# Review B1 / I1 / I2 (2026-12-01): T6 counts only settles begun on a frame whose input holds the stick (the --strafe-stop-legs extra legs let go on purpose in seg1); T11: a released settle's
+# slide ends within the release time and no settle stays on while the body moves on; the legs are told apart by their input (strafe, stop-go: the stick let go in seg1, forward: seg2 forward);
+# per kind the drawn root's largest offset from the prediction during a settle and the prediction-correction releases (0 spurious ones in forward runs); T8 compares the predicted velocity and
+# the position relative to the leg's start tick by tick (ticks both runs drew).
 # Godot world in the trace: Y up, horizontal (x, z); the simulation's columns (pred_*, vel_*) are Z up. Exit code 1 when a gated check fails.
 import csv, sys, math, collections, argparse, re
 
@@ -60,6 +65,9 @@ def last_move(rows, lo, hi, key):
 
 SPEED = 0.12      # new counting basis (fourth rulings): a move is boot speed over this (m/s, 2 mm per 16.7 ms frame); frames over 2x the run's mean are skipped
 REACH_T10 = 0.60  # T10: no ankle farther than this from the root (horizontally) after the release (m)
+RELEASE_T11 = 0.15 + 3 * FRAME   # T11: a released settle's slide (FootPinRules.StopReleaseSeconds) lasts at most this (s)
+MOVING_T11 = 0.25 # T11: a settle stays on at most this long while the body moves on (speed over 1 m/s and not braking; the brake itself takes about 0.17 s) (s)
+T8_TOL = 0.002    # T8: velocity (m/s) and relative position (m) tolerance per tick (the trace prints 3 / 4 decimals)
 RESID_T10 = 20.0  # T10: no end residual over this (cm) outside the reach-clamp nudge
 
 def frame_ok(rows, i, mean_dt):
@@ -88,6 +96,40 @@ def flips(stances):
         i += 1
     return n
 
+def speed(r): return math.hypot(fnum(r, 'vel_x'), fnum(r, 'vel_y'))
+
+def t11_runs(rows, idx):
+    """T11: the longest released slide and the longest settle that stays on while the body moves on (s)."""
+    has_rel = 'released' in (rows[0] if rows else {})
+    longest_rel = longest_mov = 0.0
+    rel_start = mov_start = None
+    for k, i in enumerate(idx):
+        r = rows[i]
+        on = r['stop_mode'] == '1'
+        rel = on and has_rel and r['released'] == '1'
+        prev = rows[idx[k - 1]] if k else r
+        moving = on and speed(r) > 1.0 and speed(r) >= speed(prev) - 0.05
+        t = fnum(r, 't')
+        if rel:
+            if rel_start is None: rel_start = t
+            longest_rel = max(longest_rel, t - rel_start)
+        else: rel_start = None
+        if moving:
+            if mov_start is None: mov_start = t
+            longest_mov = max(longest_mov, t - mov_start)
+        else: mov_start = None
+    return longest_rel, longest_mov
+
+def kind_of(inputs, n):
+    s1, s2 = inputs.get(f"{n}:seg1"), inputs.get(f"{n}:seg2")
+    if s1 and float(s1['x']) == 0 and float(s1['y']) == 0: return 'stopgo'
+    if s2 and float(s2['x']) == 0 and float(s2['y']) > 0: return 'forward'
+    return 'strafe'
+
+def stick_held(inputs, n, ph):
+    r = inputs.get(f"{n}:{ph}")
+    return r is None or float(r['x']) != 0 or float(r['y']) != 0
+
 def analyse(path, relaxed_blend, baseline=None):
     rows = load(path)
     inputs = load_inputs(path + '.input.csv')
@@ -112,7 +154,8 @@ def analyse(path, relaxed_blend, baseline=None):
         st = rows[rel_i]['state'].split('/')[0]
         mode = 'aim' if st.startswith('aim') else 'ready' if 'ready' in st else 'relaxed'
         inp = inputs.get(f"{n}:seg2")
-        direction = ('L' if float(inp['x']) < 0 else 'R') if inp else '?'
+        direction = ('F' if float(inp['x']) == 0 else 'L' if float(inp['x']) < 0 else 'R') if inp else '?'
+        kind = kind_of(inputs, n)
         blend = None
         if has_new:
             blend = next((fnum(rows[i], 'blend') for i in range(rel_i, end + 1) if rows[i]['stop_mode'] == '1'), None)
@@ -243,7 +286,16 @@ def analyse(path, relaxed_blend, baseline=None):
             elif settle_end is not None and t_last > fnum(rows[settle_end], 't') + 0.15 and stance_change: cause = 'posture change after the settle'
             elif settle_end is not None and t_last > fnum(rows[settle_end], 't') + 0.15 and step < 0.005: cause = 'pose tick after the settle'
             else: cause = 'other'
-        stops.append(dict(leg=n, mode=mode, dir=direction, first=first, blend=blend, rest_ms=(t_rest - t_rel) * 1000,
+        # T11 over the whole leg (the stop-go legs' re-press in seg2 included); I1: the drawn root's offset from the prediction while a settle runs, and the correction releases.
+        rel_s, mov_s = t11_runs(rows, idx) if has_new else (0.0, 0.0)
+        t11_ok = not has_new or (rel_s <= RELEASE_T11 and mov_s <= MOVING_T11)
+        settle_rows = [i for i in idx if has_new and rows[i]['stop_mode'] == '1']
+        root_lead = max((math.hypot(fnum(rows[i], 'pred_x') - fnum(rows[i], 'shown_x'), fnum(rows[i], 'pred_y') - fnum(rows[i], 'shown_y')) for i in settle_rows), default=0.0)
+        has_rc = has_new and 'corr_releases' in rows[idx[0]]
+        corr_rel = (fnum(rows[idx[-1]], 'corr_releases') - fnum(rows[idx[0]], 'corr_releases')) if has_rc else float('nan')
+        releases = (fnum(rows[idx[-1]], 'releases') - fnum(rows[idx[0]], 'releases')) if has_rc else float('nan')
+        stops.append(dict(leg=n, mode=mode, kind=kind, dir=direction, first=first, blend=blend, rest_ms=(t_rest - t_rel) * 1000,
+                          t11_ok=t11_ok, release_slide_ms=rel_s * 1000, moving_settle_ms=mov_s * 1000, root_lead_cm=root_lead * 100, corr_releases=corr_rel, releases=releases,
                           t1n=t1n, t1n_ok=t1n_ok, t2n_bad=t2n_bad, t2n_ok=t2n_ok, far_cm=far * 100, far_lit=far_lit, t10_ok=t10_ok, cause=cause,
                           t1=t1, t1_ok=t1_ok, body_ms=(fnum(rows[body], 't') - t_rest) * 1000, feet_ms=(fnum(rows[feet_last], 't') - t_rest) * 1000,
                           feet_rel_ms=(fnum(rows[feet_last], 't') - t_rel) * 1000, t2_bad=t2_bad, t2_ok=t2_ok,
@@ -257,6 +309,7 @@ def analyse(path, relaxed_blend, baseline=None):
         for i in idx[1:]:
             ph = seg(i)
             if ph not in ('seg0', 'seg1', 'seg2'): continue
+            if not stick_held(inputs, n, ph): continue   # the stop-go legs let go in seg1 on purpose: a settle there is right
             if new_settle:
                 if rows[i]['stop_mode'] == '1' and rows[i - 1]['stop_mode'] != '1': t6 += 1
             else:
@@ -284,7 +337,7 @@ def sim_rows(rows, inputs):
         out[n][off] = r
     return out
 
-def sim_compare(rows, inputs, brows, binputs):
+def sim_compare_lattice(rows, inputs, brows, binputs):
     """T8: per leg, the predicted velocities of segments 0 to 3. A frame draws only some ticks and each run skips different ones (more when the machine is loaded), so ticks are not
     compared one by one: every velocity this run shows must be one the baseline shows in this leg or in any leg (the simulation's 30 Hz lattice: a changed acceleration, top speed or stop
     shows values the baseline never has). A leg whose input segments differ in length is skipped (the input itself differs). The diff of src/SmSim and src/SmServer backs it."""
@@ -317,6 +370,63 @@ def sim_compare(rows, inputs, brows, binputs):
             if len(examples) < 6: examples.append((n, 'velocities not in the baseline', unknown[:12], len(A)))
     return compared, mismatched, examples
 
+def sim_compare(rows, inputs, brows, binputs):
+    """T8 (review I2): per leg and per tick both runs drew (offset from the leg's seg0 tick), the predicted velocity and the predicted position relative to the leg's first common tick must be
+    equal within T8_TOL. A leg whose input segments differ in length is skipped (the input itself differs). Returns legs compared, legs that differ, examples, ticks compared."""
+    a, b = sim_rows(rows, inputs), sim_rows(brows, binputs)
+    compared = mismatched = ticks = 0
+    examples = []
+    def segticks(inputs, n):
+        s0 = inputs.get(f"{n}:seg0")
+        return tuple(int(inputs[f"{n}:seg{k}"]['tick']) - int(s0['tick']) if f"{n}:seg{k}" in inputs else None for k in range(4)) if s0 else None
+    for n in a:
+        if n not in b: continue
+        if segticks(inputs, n) != segticks(binputs, n):
+            examples.append((n, 'input differs', segticks(inputs, n), segticks(binputs, n)))
+            continue
+        common = sorted(set(a[n]) & set(b[n]))
+        if not common: continue
+        o0 = common[0]
+        A0, B0 = a[n][o0], b[n][o0]
+        bad = []
+        for o in common:
+            ra, rb = a[n][o], b[n][o]
+            dv = max(abs(fnum(ra, 'vel_x') - fnum(rb, 'vel_x')), abs(fnum(ra, 'vel_y') - fnum(rb, 'vel_y')))
+            dp = max(abs((fnum(ra, 'pred_x') - fnum(A0, 'pred_x')) - (fnum(rb, 'pred_x') - fnum(B0, 'pred_x'))),
+                     abs((fnum(ra, 'pred_y') - fnum(A0, 'pred_y')) - (fnum(rb, 'pred_y') - fnum(B0, 'pred_y'))))
+            ticks += 1
+            if not (dv <= T8_TOL and dp <= T8_TOL): bad.append((o, round(dv, 4), round(dp, 4)))
+        compared += 1
+        if bad:
+            mismatched += 1
+            if len(examples) < 6: examples.append((n, 'ticks differ (tick offset, dv, dp)', bad[:6], len(common)))
+    return compared, mismatched, examples, ticks
+
+def remote(path):
+    """T11 over a --feel-trace-remote trace (the observer's own legs mean nothing for the remote marine, so the whole trace is one span), with the settles begun and released."""
+    rows = load(path)
+    if not rows or 'stop_mode' not in rows[0]:
+        print("remote: no stop settle columns"); return False
+    idx = list(range(len(rows)))
+    rel_s, mov_s = t11_runs(rows, idx)
+    begun = sum(1 for i in idx[1:] if rows[i]['stop_mode'] == '1' and rows[i - 1]['stop_mode'] != '1')
+    has_rc = 'releases' in rows[0]
+    rels = int(fnum(rows[-1], 'releases') - fnum(rows[0], 'releases')) if has_rc else -1
+    # the farthest ankle from the root during a released slide (the drag of B1 held it at the reach clamp)
+    far = max((max(math.hypot(fnum(rows[i], s + 'a_x') - fnum(rows[i], 'root_x'), fnum(rows[i], s + 'a_z') - fnum(rows[i], 'root_z')) for s in 'lr')
+               for i in idx if has_rc and rows[i].get('released') == '1'), default=0.0)
+    slides = []
+    start = None
+    for i in idx:
+        on = rows[i]['stop_mode'] == '1' and rows[i].get('released') == '1'
+        if on and start is None: start = fnum(rows[i], 't')
+        if not on and start is not None: slides.append(fnum(rows[i - 1], 't') - start); start = None
+    print(f"remote: frames {len(rows)}, settles begun {begun}, releases {rels}, released slides {len(slides)} (median {med([x * 1000 for x in slides]):.0f} ms, longest {rel_s * 1000:.0f} ms), "
+          f"longest settle on while moving {mov_s * 1000:.0f} ms, farthest ankle in a slide {far * 100:.0f} cm")
+    ok = rel_s <= RELEASE_T11 and mov_s <= MOVING_T11
+    print("T11 (remote): " + ("PASS" if ok else "FAIL"))
+    return ok
+
 def med(v):
     v = sorted(x for x in v if x == x)
     return v[len(v) // 2] if v else float('nan')
@@ -326,6 +436,17 @@ def summary(stops, t6, t7, t8, has_new, gated):
     print(f"stops {len(stops)}, trace with stop settle columns: {has_new}")
     buckets = collections.Counter((s['mode'], s['dir'], s['first']) for s in stops)
     print("buckets (mode, last strafe, first boot): " + ", ".join(f"{k[0]}/{k[1]}/{k[2]} {v}" for k, v in sorted(buckets.items())))
+    kinds = collections.Counter((s['mode'], s['kind']) for s in stops)
+    print("kinds (mode, leg kind): " + ", ".join(f"{k[0]}/{k[1]} {v}" for k, v in sorted(kinds.items())))
+    for kind in ('strafe', 'stopgo', 'forward'):
+        kk = [s for s in stops if s['kind'] == kind]
+        if not kk or not has_new: continue
+        t11f = sum(1 for s in kk if not s['t11_ok'])
+        print(f"T11 {kind:7s} n={len(kk)}: fail {t11f}; released slide longest {max(s['release_slide_ms'] for s in kk):.0f} ms (limit {RELEASE_T11 * 1000:.0f}), settle on while moving longest "
+              f"{max(s['moving_settle_ms'] for s in kk):.0f} ms (limit {MOVING_T11 * 1000:.0f}); releases {sum(s['releases'] for s in kk if s['releases'] == s['releases']):.0f}, prediction-correction releases "
+              f"{sum(s['corr_releases'] for s in kk if s['corr_releases'] == s['corr_releases']):.0f}; drawn root off the prediction during a settle median {med([s['root_lead_cm'] for s in kk]):.1f} max {max(s['root_lead_cm'] for s in kk):.1f} cm")
+        if gated and t11f: fails.append(f"T11 {kind} {t11f}")
+        if gated and kind == 'forward' and any(s['corr_releases'] > 0 for s in kk): fails.append("I1 forward correction releases")
     for mode in ('relaxed', 'ready', 'aim'):
         ss = [s for s in stops if s['mode'] == mode]
         if not ss: continue
@@ -351,8 +472,8 @@ def summary(stops, t6, t7, t8, has_new, gated):
     if gated and t6: fails.append(f"T6 {t6}")
     if gated and t7: fails.append(f"T7 {t7}")
     if t8 is not None:
-        c, m, ex = t8
-        print(f"T8 sim velocities against the baseline: {c} legs compared, {m} differ" + "".join(f"\n   leg {e[0]} +{e[1]}: {e[2]} vs {e[3]}" for e in ex))
+        c, m, ex, ticks = t8
+        print(f"T8 sim per tick against the baseline (velocity and position from the leg's start, tolerance {T8_TOL}): {c} legs compared ({ticks} ticks), {m} differ" + "".join(f"\n   leg {e[0]} {e[1]}: {e[2]} vs {e[3]}" for e in ex))
         if m or c == 0: fails.append(f"T8 {m}/{c}")
     if gated and any(s['yaw_deg'] > 0.05 for s in stops): fails.append("T8 body yaw")
     print("GATE: " + ("PASS" if not fails else "FAIL " + "; ".join(fails)) + ("" if gated else " (report only)"))
@@ -381,7 +502,9 @@ def main():
     ap.add_argument('--expect', choices=['none', 'flag'])
     ap.add_argument('--reps', type=int, default=5)
     ap.add_argument('--flips')
+    ap.add_argument('--remote')
     a = ap.parse_args()
+    if a.remote: sys.exit(0 if remote(a.remote) or a.report_only else 1)
     if a.sprint_log: sys.exit(0 if sprint_log(a.sprint_log, a.expect, a.reps) else 1)
     if a.flips:
         rows = load(a.flips)

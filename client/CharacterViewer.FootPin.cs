@@ -120,9 +120,9 @@ public partial class CharacterViewer
     /// moving pose in one frame, 40 to 95 cm per frame per frame in the transition probe). Each held foot starts its step now (no lift: the moving pose carries the foot itself) and
     /// no foot is pinned again in this settle. <c>--no-p3</c>: <see cref="CancelSettle"/>.
     /// </summary>
-    public void ReleaseSettle(float seconds)
+    public void ReleaseSettle(float seconds, bool correction = false)
     {
-        if (_stopActive) { ReleaseStopSettle(seconds); return; }   // player feel item 2: the stop settle's boots slide onto the pose
+        if (_stopActive) { ReleaseStopSettle(seconds, correction); return; }   // player feel item 2: the stop settle's boots slide onto the pose (once, review B1)
         if (NoP3 || !_settleActive) { CancelSettle(); return; }
         for (int i = 0; i < 2; i++)
         {
@@ -158,9 +158,11 @@ public partial class CharacterViewer
     /// <summary>Test aid (player feel item 2, <c>--feel-trace</c>): the settle's state for --feel-trace: active, clock, hold, and per foot the phase, the step start and length, and whether it was pinned.</summary>
     /// The stop settle's columns follow (appended, so older traces keep their columns): the mode (0 none, 1 the stop settle, 2 the M40-T5 settle), the clock at rest (-1: not yet), the stop blend,
     /// per boot the state (0 off, 1 held, 2 moving, 3 landed, 4 nudge, 5 an M40-T5 pin), its move's progress and its moves so far, the largest end residual (cm) and the reach clamps of this settle.
+    /// Review B1 / I1 (appended): this character's stop settle releases so far, those a prediction correction caused, and whether the running settle is released (its boots sliding onto the pose).
     public string PinDebug() =>
         $"{(Settling ? 1 : 0)},{_settleClock:F3},{_holdSeconds:F3},{(int)_pins[0].Phase},{_pins[0].StepAt:F3},{_pins[0].StepLength:F3},{(_pinned[0] ? 1 : 0)},{(int)_pins[1].Phase},{_pins[1].StepAt:F3},{_pins[1].StepLength:F3},{(_pinned[1] ? 1 : 0)}," +
-        $"{(_stopActive ? 1 : _settleActive ? 2 : 0)},{_stopRestClock:F3},{_stopBlend:F3},{BootState(0)},{_stop[0].U:F3},{_stop[0].Steps},{BootState(1)},{_stop[1].U:F3},{_stop[1].Steps},{_stopResidMax * 100f:F2},{_stopReachEarly},{_stopEarly},{_stopCorrection * 100f:F2},{_pinErrBefore * 100f:F2},{_pinErrAfter * 100f:F2}";
+        $"{(_stopActive ? 1 : _settleActive ? 2 : 0)},{_stopRestClock:F3},{_stopBlend:F3},{BootState(0)},{_stop[0].U:F3},{_stop[0].Steps},{BootState(1)},{_stop[1].U:F3},{_stop[1].Steps},{_stopResidMax * 100f:F2},{_stopReachEarly},{_stopEarly},{_stopCorrection * 100f:F2},{_pinErrBefore * 100f:F2},{_pinErrAfter * 100f:F2}," +
+        $"{_stopReleaseCount},{_stopCorrectionReleaseCount},{(_stopActive && _stopReleased ? 1 : 0)}";
 
     int BootState(int i) => _stopActive ? (int)_stop[i].State : _settleActive && _pins[i].Phase != PinPhase.Off ? 5 : 0;
 
@@ -210,14 +212,10 @@ public partial class CharacterViewer
     /// <summary>True while a stop settle (player feel item 2) is under way.</summary>
     public bool StopSettling => _stopActive;
 
-    /// <summary>Test aid counters: stop settles begun, boots that went straight from the air, steps, nudges, reach clamps, end residuals over 2 mm and the largest (m).</summary>
-    public static int StopSettlesBegun, StopAirMoves, StopSteps, StopNudges, StopReachClamps, StopResiduals;
+    /// <summary>Test aid counters: stop settles begun, boots that went straight from the air, steps, nudges, reach clamps, end residuals over 2 mm and the largest (m), viewer backstops before rest.</summary>
+    public static int StopSettlesBegun, StopAirMoves, StopSteps, StopNudges, StopReachClamps, StopResiduals, StopViewerBackstops;
     public static float StopResidualMax;
 
-    /// <summary>An end residual (between a landed boot and the pose's own ankle) up to this is dropped at once (m); a larger one is nudged over <see cref="FootPinRules.StopNudgeSeconds"/>.</summary>
-    public const float StopResidualDrop = 0.002f;
-    /// <summary>The settle hands a boot to the pose at once only when it is within this of the pose's ankle (m; ours, QA fix): any larger hand-off is blended over <see cref="FootPinRules.StopNudgeSeconds"/>.</summary>
-    public const float StopHandOffDrop = 0.0003f;
     /// <summary>The settle ends at the latest this long after the body came to rest, beyond the stop blend (s; ours).</summary>
     public const float StopBackstopSeconds = 0.25f;
 
@@ -384,10 +382,17 @@ public partial class CharacterViewer
         }
     }
 
-    /// <summary>A release (the marine moves on, or no rest came): every boot slides from where it is drawn onto the pose over <paramref name="seconds"/>, no lift; nothing is pinned again in this settle.</summary>
-    void ReleaseStopSettle(float seconds)
+    /// <summary>
+    /// A release (the marine moves on, or no rest came): every boot slides from where it is drawn onto the pose over <paramref name="seconds"/>, no lift; nothing is pinned again in this settle.
+    /// Review B1 (2026-12-01): once per settle. A released settle (also the end's hand-off, which blends onto the pose itself) ignores a further release: restarting the slide every frame from where
+    /// the boot was drawn (its start, its progress and its landing reset) moved it about 3 % of the way a frame, dragged at the reach clamp for as long as the marine moved.
+    /// </summary>
+    void ReleaseStopSettle(float seconds, bool correction = false)
     {
+        if (_stopReleased) return;
         if (_skeleton is null || _legs is null) { CancelSettle(); return; }
+        _stopReleaseCount++;
+        if (correction) _stopCorrectionReleaseCount++;
         var g = _skeleton.GlobalTransform;
         var gRot = g.Basis.GetRotationQuaternion();
         for (int i = 0; i < 2; i++)
@@ -439,29 +444,33 @@ public partial class CharacterViewer
                 if (!BlendLeadIs(l, rest)) continue;
                 int n = 0;
                 for (int i = 0; i < l.BlendAnims.Length; i++) if (l.BlendAnims[i] is not null && l.BlendWeights[i] > 1e-3f) n++;
-                var pose = new (string, float)[n]; var times = new float[n];
+                if (_livePose.Length < n) { _livePose = new (string, float)[n]; _liveTimes = new float[n]; }
                 n = 0;
                 for (int i = 0; i < l.BlendAnims.Length; i++)
-                    if (l.BlendAnims[i] is { } a && l.BlendWeights[i] > 1e-3f) { pose[n] = (a.Name, l.BlendWeights[i]); times[n] = BlendTime(l, i); n++; }
-                return RestFootprint(pose, position, rotation, times, blended: true);
+                    if (l.BlendAnims[i] is { } a && l.BlendWeights[i] > 1e-3f) { _livePose[n] = (a.Name, l.BlendWeights[i]); _liveTimes[n] = BlendTime(l, i); n++; }
+                for (int i = n; i < _livePose.Length; i++) _livePose[i].Weight = 0f;
+                return RestFootprint(_livePose, position, rotation, _liveTimes, blended: true);
             }
             bool Is(HavokBoundAnimation? a) => a is not null && string.Equals(a.Name, rest, StringComparison.OrdinalIgnoreCase);
             if (!(Is(l.Mid) || Is(l.Low) || Is(l.High))) continue;
-            var list = new System.Collections.Generic.List<(string, float)> { (l.Mid!.Name, l.WMid) };
-            if (l.Low is not null && l.WLow > 0f) list.Add((l.Low.Name, l.WLow));
-            if (l.High is not null && l.WHigh > 0f) list.Add((l.High.Name, l.WHigh));
-            var arr = list.ToArray();
-            var t = new float[arr.Length];
-            Array.Fill(t, l.Time);
-            return RestFootprint(arr, position, rotation, t);
+            int k = 0;
+            _livePose[k++] = (l.Mid!.Name, l.WMid);
+            if (l.Low is not null && l.WLow > 0f) _livePose[k++] = (l.Low.Name, l.WLow);
+            if (l.High is not null && l.WHigh > 0f) _livePose[k++] = (l.High.Name, l.WHigh);
+            for (int i = k; i < _livePose.Length; i++) _livePose[i].Weight = 0f;
+            Array.Fill(_liveTimes, l.Time);
+            return RestFootprint(_livePose, position, rotation, _liveTimes);
         }
         return false;
     }
 
     readonly Vector3[] _livePos = new Vector3[2];
     readonly Quaternion[] _liveRot = new Quaternion[2];
-    /// <summary>A landed boot follows the live rest footprint at most this far a frame (m; ours): well under a visible slide, so the drop at the end has nothing left to correct.</summary>
-    public const float StopConvergePerFrame = 0.0005f;
+    readonly Vector3[] _calibration = new Vector3[2];
+    // Review M7: LiveRestFootprint's pose and clip times, reused (a layer holds a few clips); unused slots weigh nothing.
+    (string Clip, float Weight)[] _livePose = new (string, float)[8];
+    float[] _liveTimes = new float[8];
+    int _stopReleaseCount, _stopCorrectionReleaseCount;
 
     static int _stopFkDebug;
 
@@ -515,7 +524,7 @@ public partial class CharacterViewer
         var skeletonRotationInverse = gRot.Inverse();
         float dt = _stopDt;
         _stopDt = 0f;
-        // Once the stances play the rest idle: its live footprint replaces the estimate; boots under way aim at it, landed ones creep onto it (at most StopConvergePerFrame a frame).
+        // Once the stances play the rest idle: its live footprint replaces the estimate; boots under way aim at it, landed ones creep onto it (at most FootPinRules.StopConvergeSpeed).
         // Once the stances show only the rest idle at its full fade, the pose's own ankles (before the pins) are the footprint itself; their difference from the forward kinematics is kept per
         // idle (FootprintCalibration) for the next settle into it (the heavy bolter's and the pistol's idles: other layers move their legs after the stance, so the kinematics alone missed by up to 90 cm).
         bool settled = !_stopReleased && StanceSettled();
@@ -524,9 +533,14 @@ public partial class CharacterViewer
         {
             if (settled)
             {
-                var cal = new Vector3[2];
-                for (int i = 0; i < 2; i++) { var own = sk.GetBoneGlobalPose(legs[i].Foot); cal[i] = own.Origin - _livePos[i]; _livePos[i] = own.Origin; _liveRot[i] = own.Basis.GetRotationQuaternion(); }
-                FootprintCalibration[key] = cal;
+                for (int i = 0; i < 2; i++) { var own = sk.GetBoneGlobalPose(legs[i].Foot); _calibration[i] = own.Origin - _livePos[i]; _livePos[i] = own.Origin; _liveRot[i] = own.Basis.GetRotationQuaternion(); }
+                // Review M4: the calibration is shared by every marine (keyed by the idle clip), so a pose whose legs a turn-in-place clip moves is not written into it (the spine twist turns
+                // only the spine, which is not on the legs' chains).
+                if (TurnLayerState is null)
+                {
+                    if (!FootprintCalibration.TryGetValue(key, out var stored)) FootprintCalibration[key] = stored = new Vector3[2];
+                    stored[0] = _calibration[0]; stored[1] = _calibration[1];
+                }
             }
             else if (FootprintCalibration.TryGetValue(key, out var cal)) { _livePos[0] += cal[0]; _livePos[1] += cal[1]; }
         }
@@ -541,10 +555,14 @@ public partial class CharacterViewer
                 var target = g * _livePos[i] + offset;
                 var gap = target - b.HoldWorld;
                 float len = gap.Length();
-                b.HoldWorld = len <= StopConvergePerFrame ? target : b.HoldWorld + gap / len * StopConvergePerFrame;
-                b.HoldRotWorld = b.HoldRotWorld.Slerp(gRot * _liveRot[i], 0.2f);
+                float frame = dt > 0f ? dt : 1f / 60f;
+                float most = FootPinRules.StopConvergeStep(frame);   // review M1: by the frame's time (0.5 mm and a fifth of the turn at 60 fps, as before)
+                b.HoldWorld = len <= most ? target : b.HoldWorld + gap / len * most;
+                b.HoldRotWorld = b.HoldRotWorld.Slerp(gRot * _liveRot[i], FootPinRules.StopConvergeTurn(frame));
             }
         }
+        // Review M3: a settle whose body has not come to rest by the viewer's backstop (the caller stopped stepping it) lets go as a release does.
+        if (!_stopReleased && !_stopAtRest && _settleClock > FootPinRules.StopViewerBackstopSeconds) { ReleaseStopSettle(FootPinRules.StopReleaseSeconds); StopViewerBackstops++; }
         // The end: both boots landed, the body at rest and the cross-fade into the standing stance over (or the backstop): drop the pins, nudging any residual over 2 mm onto the pose.
         bool backstop = _stopAtRest && _settleClock > _stopRestClock + _stopBlend + StopBackstopSeconds;
         bool landed = _stop[0].State is StopBoot.Landed && _stop[1].State is StopBoot.Landed;
@@ -561,12 +579,13 @@ public partial class CharacterViewer
                 if (b.State is StopBoot.Held or StopBoot.Landed) { drawn = toSkeleton * b.HoldWorld; drawnRotation = skeletonRotationInverse * b.HoldRotWorld; }
                 else drawn = StopWanted(ref b, toSkeleton, skeletonRotationInverse, pose.Origin, pose.Basis.GetRotationQuaternion(), out drawnRotation);
                 float residual = drawn.DistanceTo(pose.Origin);
-                // QA fix (fourth rulings, the settle-end pop): only a residual under StopHandOffDrop is dropped at once; anything larger is blended onto the pose over StopNudgeSeconds
-                // (a 2 to 4 mm hand-off moved the boot in one frame). Residuals over StopResidualDrop are still counted as residuals (gate T4).
-                if (residual <= StopHandOffDrop) { b.State = StopBoot.Off; continue; }
-                if (residual > StopResidualDrop) { _stopResidMax = MathF.Max(_stopResidMax, residual); StopResiduals++; StopResidualMax = MathF.Max(StopResidualMax, residual); }
+                // QA fix (fourth rulings, the settle-end pop): FootPinRules.StopHandOff drops a residual of at most 0.3 mm at once and blends anything larger onto the pose over StopNudgeSeconds
+                // (a 2 to 4 mm hand-off moved the boot in one frame); over 2 mm it still counts as a residual (gate T4).
+                var handOff = FootPinRules.StopHandOff(residual);
+                if (!handOff.Blend) { b.State = StopBoot.Off; continue; }
+                if (handOff.CountsAsResidual) { _stopResidMax = MathF.Max(_stopResidMax, residual); StopResiduals++; StopResidualMax = MathF.Max(StopResidualMax, residual); }
                 b.HoldWorld = g * drawn; b.HoldRotWorld = gRot * drawnRotation;
-                b.State = StopBoot.Nudge; b.ToPose = true; b.Lift = 0f; b.U = 0f; b.Start = _settleClock; b.Plan = FootPinRules.StopNudgeSeconds; b.Land = _settleClock + b.Plan;
+                b.State = StopBoot.Nudge; b.ToPose = true; b.Lift = 0f; b.U = 0f; b.Start = _settleClock; b.Plan = handOff.Seconds; b.Land = _settleClock + b.Plan;
             }
             _stopReleased = true;
         }
@@ -659,6 +678,9 @@ public partial class CharacterViewer
         if (!_stopActive || _skeleton is null || _legs is null || _legs.Length != 2 || !_stanceMode) return;
         var g = _skeleton.GlobalTransform;
         if (g.IsEqualApprox(_stopPoseTransform)) return;
+        // Review M2: a body placed more than a metre from where it was posed this frame (a respawn, a teleport) drops the pins, as ApplyFootPins does between frames.
+        var moved = g.Origin - _stopPoseTransform.Origin;
+        if (FootPinRules.Teleported(moved.X, moved.Y, moved.Z)) { CancelSettle(); PinsDroppedTeleport++; return; }
         var toSkeleton = g.AffineInverse();
         var skeletonRotationInverse = g.Basis.GetRotationQuaternion().Inverse();
         for (int i = 0; i < 2; i++)

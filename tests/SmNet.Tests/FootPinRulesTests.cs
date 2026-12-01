@@ -182,16 +182,27 @@ public class FootPinRulesTests
 
     const double Frame = 1.0 / 60.0;
 
-    /// <summary>Runs <paramref name="speeds"/> one per frame through the rule with a viewer that starts and stops the settle as told; returns the verdicts.</summary>
-    static List<StopSettleVerdict> Run(StopSettleState st, IReadOnlyList<float> speeds, bool own, Func<int, bool> stickHeld, Func<int, bool>? excluded = null, double start = 0.0, bool running = false)
+    /// <summary>The frames a released settle's boots slide onto the pose at 60 fps: the viewer reports the settle as running through them (review B1).</summary>
+    static readonly int SlideFrames = (int)MathF.Ceiling(FootPinRules.StopReleaseSeconds * 60f);
+
+    /// <summary>
+    /// Runs <paramref name="speeds"/> one per frame through the rule with a viewer that behaves as the real one: a begin starts the settle, a cancel ends it at once, and a release keeps it running
+    /// for <see cref="SlideFrames"/> more frames (the slide onto the pose) before it ends. Review B1: the old helper ended the settle on the release, which hid the repeated releases.
+    /// </summary>
+    static List<StopSettleVerdict> Run(StopSettleState st, IReadOnlyList<float> speeds, bool own, Func<int, bool> stickHeld, Func<int, bool>? excluded = null, double start = 0.0, bool running = false,
+        Func<int, bool>? soft = null, Func<int, float>? correction = null)
     {
         var verdicts = new List<StopSettleVerdict>();
+        int slide = -1;
         for (int i = 0; i < speeds.Count; i++)
         {
-            var v = FootPinRules.StopSettle(st, start + i * Frame, speeds[i], own, stickHeld(i), excluded?.Invoke(i) ?? false, running, legacyRunning: false);
+            if (slide == 0) { running = false; slide = -1; }
+            var v = FootPinRules.StopSettle(st, start + i * Frame, speeds[i], own, stickHeld(i), excluded?.Invoke(i) ?? false, running, legacyRunning: false, soft?.Invoke(i) ?? false, correction?.Invoke(i) ?? 0f);
             verdicts.Add(v);
-            if (v is StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest) running = true;
-            if (v is StopSettleVerdict.Release or StopSettleVerdict.Cancel) running = false;
+            if (v is StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest) { running = true; slide = -1; }
+            if (v is StopSettleVerdict.Cancel) { running = false; slide = -1; }
+            if (v is StopSettleVerdict.Release) slide = SlideFrames + 1;
+            if (slide > 0) slide--;
         }
         return verdicts;
     }
@@ -343,8 +354,123 @@ public class FootPinRulesTests
     [InlineData(0.26f, true)]
     [InlineData(1.1f, true)]      // QA: a prediction correction after a hitch
     [InlineData(float.NaN, true)]
-    public void APredictionCorrectionReleasesTheSettle(float offset, bool expected) =>
+    public void TheCorrectionReleaseThreshold(float offset, bool expected) =>
         Assert.Equal(expected, FootPinRules.CorrectionReleases(offset));
+
+    // Review B1 (2026-12-01): a released settle stays running in the viewer while its boots slide onto the pose; the rule releases it once.
+
+    [Fact]
+    public void AReleasedSettleThatStillRunsIsNotReleasedAgain()
+    {
+        var st = Running(3f);
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 0.05, 2.5f, own: true, stickHeld: true, excluded: false, running: true, legacyRunning: false));
+        for (int i = 1; i <= 20; i++)   // the stick still held, the speed rising, past the brake timeout: the viewer still reports the settle as running
+            Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(st, 0.05 + i * Frame * 3, 2.5f + i * 0.2f, own: true, stickHeld: true, excluded: false, running: true, legacyRunning: false));
+        Assert.Equal(1, st.Releases);
+        Assert.Equal(0, st.CorrectionReleases);
+    }
+
+    [Fact]
+    public void ARePressInsideTheSettleReleasesOnceAndTheNextStopSettlesAgain()
+    {
+        // Run 30 frames, let go 6 frames (0.1 s, braking), press again 36 frames (speeding up), let go and brake to rest.
+        var speeds = Hold(5.4f, 30).Concat(new[] { 4.7f, 4.7f, 4.0f, 4.0f, 3.4f, 3.4f }).Concat(Enumerable.Range(1, 36).Select(i => MathF.Min(5.4f, 3.4f + i * 0.35f)))
+            .Concat(new[] { 5.4f, 4.7f, 4.7f, 4.0f, 4.0f, 3.4f, 3.4f, 2.7f, 2.7f, 2f, 2f, 1.4f, 1.4f, 0.7f, 0.7f }).Concat(Hold(0f, 30)).ToList();
+        var st = new StopSettleState();
+        var verdicts = Run(st, speeds, own: true, i => i < 30 || (i >= 36 && i < 72));
+        Assert.Equal(StopSettleVerdict.Begin, verdicts[30]);
+        Assert.Equal(StopSettleVerdict.Release, verdicts[36]);
+        Assert.Equal(1, verdicts.Skip(36).Take(36).Count(v => v == StopSettleVerdict.Release));   // the old rule said Release on all 36 frames of the re-press
+        Assert.Equal(StopSettleVerdict.Begin, verdicts[72]);   // the slide ended, the run armed it again
+        Assert.Contains(StopSettleVerdict.Rest, verdicts.Skip(72));
+        Assert.Equal(1, st.Releases);
+    }
+
+    [Fact]
+    public void ARemoteStopAndGoReleasesOnceAndSettlesTheNextStop()
+    {
+        var speeds = Hold(5f, 10).Concat(Hold(0f, 10)).Concat(Hold(5f, 30)).Concat(Hold(0f, 20)).ToList();
+        var st = new StopSettleState();
+        var verdicts = Run(st, speeds, own: false, _ => false);
+        Assert.Equal(1, verdicts.Count(v => v == StopSettleVerdict.Release));
+        Assert.Equal(StopSettleVerdict.Release, verdicts[20]);
+        Assert.Equal(2, verdicts.Count(v => v == StopSettleVerdict.BeginAtRest));
+        Assert.True(verdicts.LastIndexOf(StopSettleVerdict.BeginAtRest) > 50);
+    }
+
+    [Fact]
+    public void APredictionCorrectionReleasesTheRunningSettleOnceAndDisarms()
+    {
+        // Own stop: begins on the let-go; a hitch's correction carries the drawn body 0.6 m off for 12 frames while the body brakes (40 m/s squared); it then comes to rest.
+        var speeds = Hold(5.4f, 10).Concat(new[] { 4.7f, 4.0f, 3.4f, 2.7f, 2f, 1.4f, 0.7f }).Concat(Hold(0f, 30)).ToList();
+        var st = new StopSettleState();
+        var verdicts = Run(st, speeds, own: true, i => i < 10, correction: i => i >= 11 && i < 23 ? 0.6f : 0.01f);
+        Assert.Equal(StopSettleVerdict.Begin, verdicts[10]);
+        Assert.Equal(StopSettleVerdict.Release, verdicts[11]);
+        Assert.Equal(1, verdicts.Count(v => v == StopSettleVerdict.Release));
+        Assert.DoesNotContain(StopSettleVerdict.Rest, verdicts);   // released: no rest, no new settle (disarmed until the next run)
+        Assert.Equal(1, verdicts.Count(v => v is StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest));
+        Assert.Equal(1, st.Releases);
+        Assert.Equal(1, st.CorrectionReleases);
+        Assert.True(st.LastReleaseCorrection);
+        Assert.False(st.Armed);
+    }
+
+    [Fact]
+    public void AnOffsetUnderTheThresholdOrOfARemoteMarineReleasesNothing()
+    {
+        var speeds = Hold(5.4f, 10).Concat(new[] { 4.7f, 4.0f, 3.4f, 2.7f, 2f, 1.4f, 0.7f }).Concat(Hold(0f, 20)).ToList();
+        var own = Run(new StopSettleState(), speeds, own: true, i => i < 10, correction: _ => 0.2f);
+        Assert.DoesNotContain(StopSettleVerdict.Release, own);
+        Assert.Contains(StopSettleVerdict.Rest, own);
+        var remote = Run(new StopSettleState(), Hold(5f, 10).Concat(Hold(0f, 20)).ToList(), own: false, _ => false, correction: _ => 2f);
+        Assert.DoesNotContain(StopSettleVerdict.Release, remote);
+    }
+
+    [Fact]
+    public void TheSprintOrTheBraceReleasesARunningSettleWithTheSlideAndAnActionStillCancels()
+    {
+        var st = Running(2f);
+        st.Armed = true;
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 0.1, 2f, own: true, false, excluded: false, running: true, legacyRunning: false, softExcluded: true));
+        Assert.False(st.Armed);
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(st, 0.12, 3f, own: true, false, excluded: false, running: true, legacyRunning: false, softExcluded: true));
+        Assert.Equal(StopSettleVerdict.Cancel, FootPinRules.StopSettle(st, 0.14, 3f, own: true, false, excluded: true, running: true, legacyRunning: false, softExcluded: true));
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(new StopSettleState(), 0.1, 2f, own: true, false, excluded: false, running: false, legacyRunning: false, softExcluded: true));
+    }
+
+    [Theory]
+    [InlineData(0f, false, false)]
+    [InlineData(0.0003f, false, false)]   // up to 0.3 mm: handed to the pose at once
+    [InlineData(0.0005f, true, false)]    // blended, not an end residual
+    [InlineData(0.002f, true, false)]
+    [InlineData(0.004f, true, true)]      // QA's 2-4 mm settle-end pop: blended, counted
+    [InlineData(0.30f, true, true)]
+    [InlineData(float.NaN, true, true)]
+    public void TheSettleEndHandOffBlendsAnythingOverAThirdOfAMillimetre(float residual, bool blend, bool counted)
+    {
+        var plan = FootPinRules.StopHandOff(residual);
+        Assert.Equal(blend, plan.Blend);
+        Assert.Equal(counted, plan.CountsAsResidual);
+        Assert.Equal(blend ? FootPinRules.StopNudgeSeconds : 0f, plan.Seconds);
+    }
+
+    [Fact]
+    public void TheLandedBootsCreepByTheFrameTimeAndMatchTheOldPerFrameValuesAtSixtyFps()
+    {
+        Assert.Equal(0.0005f, FootPinRules.StopConvergeStep(1f / 60f), 6);
+        Assert.Equal(0.2f, FootPinRules.StopConvergeTurn(1f / 60f), 5);
+        Assert.Equal(0.001f, FootPinRules.StopConvergeStep(1f / 30f), 6);
+        Assert.Equal(0.36f, FootPinRules.StopConvergeTurn(1f / 30f), 5);   // two 60 fps frames compounded
+        Assert.Equal(0f, FootPinRules.StopConvergeStep(0f));
+        Assert.Equal(0f, FootPinRules.StopConvergeStep(float.NaN));
+        Assert.Equal(0f, FootPinRules.StopConvergeTurn(-1f));
+        Assert.Equal(FootPinRules.StopConvergeStep(0.25f), FootPinRules.StopConvergeStep(2f));   // a stall frame is capped
+    }
+
+    [Fact]
+    public void TheViewerBackstopIsLaterThanEveryRuleRelease() =>
+        Assert.True(FootPinRules.StopViewerBackstopSeconds > FootPinRules.StopBrakeTimeout + 0.333f + 0.25f);
 
     [Theory]
     [InlineData(0.03f, false)]

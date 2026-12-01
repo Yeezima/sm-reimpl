@@ -147,9 +147,18 @@ public static class FootPinRules
     /// for remote ones); <paramref name="stickHeld"/> the own sampled input's stick (ignored for remote marines); <paramref name="excluded"/> an action, the air, death, the sprint, the sprint
     /// edges or a charge; <paramref name="running"/> a stop settle is under way in the viewer; <paramref name="legacyRunning"/> another settle (the run start's) is.
     /// Begin (own): the stick is let go and the body is not speeding up; (remote): at rest for <see cref="RemoteRestSeconds"/>; both only when armed by a run since the last settle. Release: the stick
-    /// is held again, the speed rises <see cref="StopCancelRise"/> over its lowest since the begin, or no rest within <see cref="StopBrakeTimeout"/>. Cancel: excluded while a settle runs.
+    /// is held again, the speed rises <see cref="StopCancelRise"/> over its lowest since the begin, no rest within <see cref="StopBrakeTimeout"/>, the own drawn body is
+    /// <paramref name="correctionOffset"/> metres from its predicted place, over <see cref="StopCorrectionRelease"/> (a prediction correction carries it; also disarms), or
+    /// <paramref name="softExcluded"/> (the sprint, its edges, the brace, the air took over from the stop: the boots slide onto them as before item 2; also disarms).
+    /// Cancel: <paramref name="excluded"/> (an action, death, a charge) while a settle runs.
+    /// <para>
+    /// Review B1 (2026-12-01): a settle is released at most once. The viewer keeps reporting it as running while its boots slide onto the pose (<see cref="StopReleaseSeconds"/>), and the
+    /// release conditions usually last (the marine moves on), so every later frame of a released settle is <see cref="StopSettleVerdict.None"/> (a Cancel still drops it).
+    /// <see cref="StopSettleState.Releases"/> and <see cref="StopSettleState.CorrectionReleases"/> count releases, not frames.
+    /// </para>
     /// </summary>
-    public static StopSettleVerdict StopSettle(StopSettleState st, double now, float rawSpeed, bool own, bool stickHeld, bool excluded, bool running, bool legacyRunning)
+    public static StopSettleVerdict StopSettle(StopSettleState st, double now, float rawSpeed, bool own, bool stickHeld, bool excluded, bool running, bool legacyRunning,
+        bool softExcluded = false, float correctionOffset = 0f)
     {
         float raw = float.IsFinite(rawSpeed) ? System.MathF.Max(0f, rawSpeed) : 0f;
         float previous = float.IsFinite(st.PrevRawSpeed) ? st.PrevRawSpeed : raw;
@@ -160,17 +169,24 @@ public static class FootPinRules
             st.Armed = false; st.RestSince = double.NaN;
             return running ? StopSettleVerdict.Cancel : StopSettleVerdict.None;
         }
+        if (softExcluded)
+        {
+            st.Armed = false; st.RestSince = double.NaN;
+            return running ? ReleaseOnce(st, correction: false) : StopSettleVerdict.None;
+        }
         if (raw <= StopRestSpeed) { if (double.IsNaN(st.RestSince)) st.RestSince = now; }
         else st.RestSince = double.NaN;
         if (legacyRunning && !running) { if (raw > StopArmSpeed) st.Armed = true; return StopSettleVerdict.None; }
         if (running)
         {
+            if (st.Released) return StopSettleVerdict.None;   // B1: its boots slide onto the pose, which ends the settle by itself
+            if (own && CorrectionReleases(correctionOffset)) { st.Armed = false; return ReleaseOnce(st, correction: true); }
             st.MinSpeedSinceBegin = System.MathF.Min(st.MinSpeedSinceBegin, raw);
-            if ((own && stickHeld) || raw > st.MinSpeedSinceBegin + StopCancelRise) return StopSettleVerdict.Release;
+            if ((own && stickHeld) || raw > st.MinSpeedSinceBegin + StopCancelRise) return ReleaseOnce(st, correction: false);
             if (!st.AtRest)
             {
                 if (raw <= StopRestSpeed) { st.AtRest = true; return StopSettleVerdict.Rest; }
-                if (now - st.BeganAt > StopBrakeTimeout) return StopSettleVerdict.Release;
+                if (now - st.BeganAt > StopBrakeTimeout) return ReleaseOnce(st, correction: false);
             }
             return StopSettleVerdict.None;
         }
@@ -178,13 +194,59 @@ public static class FootPinRules
         if (!st.Armed) return StopSettleVerdict.None;
         bool begin = own ? !stickHeld && raw <= previous : !double.IsNaN(st.RestSince) && now - st.RestSince >= RemoteRestSeconds - 1e-9;
         if (!begin) return StopSettleVerdict.None;
-        st.Armed = false; st.BeganAt = now; st.MinSpeedSinceBegin = raw; st.BeganSpeed = raw; st.AtRest = raw <= StopRestSpeed;
+        st.Armed = false; st.BeganAt = now; st.MinSpeedSinceBegin = raw; st.BeganSpeed = raw; st.AtRest = raw <= StopRestSpeed; st.Released = false; st.LastReleaseCorrection = false;
         return st.AtRest ? StopSettleVerdict.BeginAtRest : StopSettleVerdict.Begin;
     }
+
+    static StopSettleVerdict ReleaseOnce(StopSettleState st, bool correction)
+    {
+        if (st.Released) return StopSettleVerdict.None;
+        st.Released = true; st.LastReleaseCorrection = correction; st.Releases++;
+        if (correction) st.CorrectionReleases++;
+        return StopSettleVerdict.Release;
+    }
+
+    /// <summary>How long a released settle's boots slide from where they are drawn onto the moving pose, no lift (s; animation pass 3's pin release, ours).</summary>
+    public const float StopReleaseSeconds = 0.15f;
+
+    /// <summary>
+    /// Review M3 (2026-12-01): the viewer's own backstop for a settle whose body never reported rest (the caller stopped stepping it): released this long after it began (s; ours). Longer than
+    /// <see cref="StopBrakeTimeout"/> plus the longest stop blend (0.333 s) plus the end backstop (0.25 s), so it never acts while the rule still steps the settle.
+    /// </summary>
+    public const float StopViewerBackstopSeconds = 1.2f;
+
+    /// <summary>The settle hands a boot to the pose at once only within this of the pose's ankle (m; ours, QA fix of the fourth rulings, the 2 to 4 mm settle-end pop): a larger hand-off is
+    /// blended over <see cref="StopNudgeSeconds"/>.</summary>
+    public const float StopHandOffDrop = 0.0003f;
+    /// <summary>An end residual (a landed boot against the pose's own ankle) over this is counted as a residual (gate T4, the trace's largest residual; m).</summary>
+    public const float StopResidualCount = 0.002f;
+
+    /// <summary>The settle's hand-off of a boot <paramref name="residual"/> metres from the pose's ankle: dropped at once up to <see cref="StopHandOffDrop"/>, else blended over
+    /// <see cref="StopNudgeSeconds"/> (counted as a residual over <see cref="StopResidualCount"/>). Not finite: blended and counted.</summary>
+    public static StopHandOffPlan StopHandOff(float residual)
+    {
+        if (residual <= StopHandOffDrop) return new StopHandOffPlan(false, 0f, false);
+        return new StopHandOffPlan(true, StopNudgeSeconds, !(residual <= StopResidualCount));
+    }
+
+    /// <summary>Review M1 (2026-12-01): a landed boot follows the live rest footprint at most this fast (m/s; 0.5 mm a frame at 60 fps, as before; ours).</summary>
+    public const float StopConvergeSpeed = 0.03f;
+    /// <summary>The share of a landed boot's turn toward the live footprint's per 1/60 s (as before at 60 fps; ours).</summary>
+    public const float StopConvergeTurnPerFrame = 0.2f;
+
+    /// <summary>How far a landed boot may follow the live footprint in a frame of <paramref name="dt"/> seconds (<see cref="StopConvergeSpeed"/>, frames capped at 0.25 s); 0 for no or a non-finite frame.</summary>
+    public static float StopConvergeStep(float dt) => float.IsFinite(dt) && dt > 0f ? StopConvergeSpeed * System.MathF.Min(dt, 0.25f) : 0f;
+
+    /// <summary>The slerp share of a landed boot's turn in a frame of <paramref name="dt"/> seconds: <see cref="StopConvergeTurnPerFrame"/> per 1/60 s, compounded; 0 for no or a non-finite frame.</summary>
+    public static float StopConvergeTurn(float dt) =>
+        float.IsFinite(dt) && dt > 0f ? 1f - System.MathF.Pow(1f - StopConvergeTurnPerFrame, System.MathF.Min(dt, 0.25f) * 60f) : 0f;
 
     /// <summary>F4 (player feel item 2): the ready run's blend stays through the damped velocity's zero crossing while the raw ground speed is above <paramref name="walkAbove"/> (m/s).</summary>
     public static bool KeepBlendThroughReversal(float rawSpeed, float walkAbove) => rawSpeed > walkAbove;
 }
+
+/// <summary>The settle's hand-off of one boot to the pose (<see cref="FootPinRules.StopHandOff"/>): blended (else dropped at once) over <see cref="Seconds"/>, and whether it counts as an end residual.</summary>
+public readonly record struct StopHandOffPlan(bool Blend, float Seconds, bool CountsAsResidual);
 
 /// <summary>How a boot moves to its idle spot at a stop (<see cref="FootPinRules.StopStep"/>): seconds and lift (m; 0: a no-lift nudge, or no move when the seconds are 0 too).</summary>
 public readonly record struct StopStepPlan(float Seconds, float Lift)
@@ -224,6 +286,12 @@ public sealed class StopSettleState
     public float MinSpeedSinceBegin, BeganSpeed;
     /// <summary>The running settle's body has come to rest.</summary>
     public bool AtRest;
+    /// <summary>The running settle was released (review B1: at most once a settle; reset when the next begins).</summary>
+    public bool Released;
+    /// <summary>The last release was a prediction correction's (<see cref="FootPinRules.StopCorrectionRelease"/>).</summary>
+    public bool LastReleaseCorrection;
+    /// <summary>Releases of this marine's settles, and those a prediction correction caused (test aid counters: releases, not frames).</summary>
+    public int Releases, CorrectionReleases;
 }
 
 /// <summary>What an armed or playing run start does this frame.</summary>
