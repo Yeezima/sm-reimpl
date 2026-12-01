@@ -886,7 +886,7 @@ public sealed partial record SimConfig
             if (!PlasmaCannonAutoRelease) w.Write("old-cannon-hold");   // sim/plasma-cannon-auto-release (protocol 84): only when off
             if (!LascannonTapReload) w.Write("old-lascannon-reload");   // sim/lascannon-tap-reload (protocol 78): only when off
             if (!ChargeAllyBump) w.Write("old-ally-bump");          // charge-ally-bump (protocol 66): only when off (older hashes unchanged)
-            if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
+            if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); w.Write(SmSim.SpawnTimes.RapidHomeFactor); w.Write(SmSim.SpawnTimes.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
             var hashed = Extras & ~ContentExtras.Weather;

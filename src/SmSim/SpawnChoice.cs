@@ -134,7 +134,7 @@ public sealed partial class World
 
     /// <summary>
     /// Death screen M3b (<see cref="SpawnTimes"/>): whether a dead player whose respawn time is out stays dead this tick because it picked a control point it may spawn at and the point's extra
-    /// <see cref="SpawnTimes.PointExtraSeconds"/> have not passed (counted in ticks from the tick the respawn time ran out). False with the rule off, outside classic PvP, with the developer tools' instant
+    /// <see cref="SpawnTimes.PointExtra(SimConfig, PlayerState)"/> have not passed (5 s, 4 s with Rapid Deployment; counted in ticks from the tick the respawn time ran out). False with the rule off, outside classic PvP, with the developer tools' instant
     /// respawn, without a point picked, and for a point that is not (or no longer) the side's: the spawn room's time, already out, applies.
     /// </summary>
     bool HoldForPoint(int playerId, PlayerState dead)
@@ -143,7 +143,7 @@ public sealed partial class World
         if (!_spawnChoices.TryGetValue(playerId, out var choice) || choice.Kind != SpawnChoiceKind.ControlPoint) return false;
         if (!Seizing || choice.Target < 0 || choice.Target >= _points.Length || dead.Team == Team.None || _points[choice.Target].Owner != dead.Team) return false;
         int held = _pointHold.GetValueOrDefault(playerId);
-        if (held >= SpawnTimes.PointExtraTicks(Config)) return false;
+        if (held >= SpawnTimes.PointExtraTicks(Config, dead)) return false;   // the dead state still carries the perks it died with
         _pointHold[playerId] = held + 1;
         return true;
     }

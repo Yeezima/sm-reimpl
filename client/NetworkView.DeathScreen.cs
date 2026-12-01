@@ -212,7 +212,7 @@ public partial class NetworkView
     {
         var board = _client!.Scoreboard;
         string Name(int id) => PlayerNames.Display(id, board?.Players.FirstOrDefault(r => r.PlayerId == id).Name);
-        return SpawnListRules.Build(_spawnOptions, board?.Seize is not null, _client.Points, Name, _spawnWanted, me.RespawnLeft, _spawnClock.Overtime, SpawnTimes.Active(_config!));
+        return SpawnListRules.Build(_spawnOptions, board?.Seize is not null, _client.Points, Name, _spawnWanted, me.RespawnLeft, _spawnClock.Overtime, SpawnTimes.PointExtra(_config!, me));
     }
 
     bool _spawnPickTested;
@@ -348,8 +348,8 @@ public partial class NetworkView
         IReadOnlyList<ControlPointView> points = [P(Team.SpaceMarines), P(Team.Chaos), P(Team.SpaceMarines), P(Team.None)];
         SpawnChoice A = new(SpawnChoiceKind.ControlPoint, 0), C = new(SpawnChoiceKind.ControlPoint, 2), H1 = new(SpawnChoiceKind.Homer, 7), H2 = new(SpawnChoiceKind.Homer, 9);
         string Name(int id) => id == 7 ? "Brother Castor" : "Brother Aurex";
-        SpawnListModel Seize(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, A, C], true, points, Name, picked, left, 0f, true);
-        SpawnListModel Annihilation(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, H1, H2], false, [], Name, picked, left, 0f, true);
+        SpawnListModel Seize(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, A, C], true, points, Name, picked, left, 0f, SpawnTimes.PointExtraSeconds);
+        SpawnListModel Annihilation(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, H1, H2], false, [], Name, picked, left, 0f, SpawnTimes.PointExtraSeconds);
         string key = PadHost.Hint("ESC", "START"), use = ControlsInput.Prompt(GameAction.Use);
         ClassicDeathInputs Screen(SpawnListModel list, DeathCard? card, string error = "") => new() { List = list, PickKey = use, Card = card, Error = error, ArmoryKey = key };
         return

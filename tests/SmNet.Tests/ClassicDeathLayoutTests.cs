@@ -22,7 +22,7 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         for (int i = 0; i < points; i++) { pts.Add(P(i < held ? Team.SpaceMarines : i % 2 == 0 ? Team.Chaos : Team.None)); if (i < held) options.Add(new SpawnChoice(SpawnChoiceKind.ControlPoint, i)); }
         for (int i = 0; i < homers; i++) options.Add(new SpawnChoice(SpawnChoiceKind.Homer, 10 + i));
         var picked = pickedIndex >= 0 && pickedIndex < options.Count ? options[pickedIndex] : SpawnChoice.SpawnRoom;
-        return SpawnListRules.Build(options, points > 0, pts, id => id % 2 == 0 ? "XxGRIMDARK WARMASTER OF THE EYExX" : "Brother Castor", picked, left, overtime, true);
+        return SpawnListRules.Build(options, points > 0, pts, id => id % 2 == 0 ? "XxGRIMDARK WARMASTER OF THE EYExX" : "Brother Castor", picked, left, overtime, 5f);
     }
 
     static DeathCard Killer(string name, bool info = true, bool slain = false, bool equipment = true)

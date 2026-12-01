@@ -22,9 +22,9 @@ public sealed partial class UiSelfTest
             for (int i = 0; i < 7; i++) options.Add(new SpawnChoice(SpawnChoiceKind.Homer, 10 + i));
             var lists = new[]
             {
-                SpawnListRules.Build(options.Take(1).ToList(), false, [], id => "", SpawnChoice.SpawnRoom, 3f, 0f, true),
-                SpawnListRules.Build(options.Take(4).ToList(), true, points.Take(4).ToList(), id => "", options[2], 1f, 0f, true),
-                SpawnListRules.Build(options, true, points, id => "XxGRIMDARK WARMASTER OF THE EYExX", options[^1], 0f, 2f, true),
+                SpawnListRules.Build(options.Take(1).ToList(), false, [], id => "", SpawnChoice.SpawnRoom, 3f, 0f, SpawnTimes.PointExtraSeconds),
+                SpawnListRules.Build(options.Take(4).ToList(), true, points.Take(4).ToList(), id => "", options[2], 1f, 0f, SpawnTimes.PointExtraSeconds),
+                SpawnListRules.Build(options, true, points, id => "XxGRIMDARK WARMASTER OF THE EYExX", options[^1], 0f, 2f, SpawnTimes.PointExtraSeconds),
             };
             var killer = DeathCardRules.WithEquipment(DeathCardRules.WithKillInfo(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "XxGRIMDARK WARMASTER OF THE EYExX", "CHAOS RAPTOR", Team.Chaos, 3, "HEAVY BOLTER", "", true, 1),
                 1, 3, 62f, 140f, 100f, 200f, true, 23f, ("Power Swordsman's Zeal of the Long Name", ""), null), ("Frag Grenades", ""));

@@ -97,11 +97,12 @@ public class SpawnTimesTests(ITestOutputHelper output)
     // ================================================================= the server rule
 
     [Theory]
-    [InlineData(ChPlain, 5f)]
-    [InlineData(ChRapid, 3f)]
-    public void The_spawn_room_waits_the_normal_respawn_time_with_or_without_Rapid_Deployment(int perk, float seconds)
+    [InlineData(ChPlain, 5f, 5f)]
+    [InlineData(ChRapid, 5f, 3f)]    // the owner's rule: Rapid Deployment's home time is the base times 0.6
+    [InlineData(ChRapid, 10f, 6f)]   // a scaled base (the later host rules): 10 s gives 6 s
+    public void The_spawn_room_waits_the_home_time_with_or_without_Rapid_Deployment(int perk, float baseSeconds, float seconds)
     {
-        var w = Arena(Annihilation);
+        var w = Arena(Annihilation, Config with { RespawnTime = baseSeconds });
         w.Spawn(2, SmTac, perk1Choice: perk); w.Spawn(Shooter, CsmTac);
         w.Step(Idle(w));
         uint died = Kill(w, 2);
@@ -130,11 +131,12 @@ public class SpawnTimesTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(ChPlain, 5f)]
-    [InlineData(ChRapid, 3f)]
-    public void A_held_control_point_waits_five_seconds_longer_and_Rapid_Deployment_comes_off_it_alike(int perk, float seconds)
+    [InlineData(ChPlain, 5f, 5f, 10f)]
+    [InlineData(ChRapid, 5f, 3f, 7f)]       // (5 + 5) x 0.7: never instant
+    [InlineData(ChRapid, 10f, 6f, 10.5f)]   // a scaled base: (10 + 5) x 0.7
+    public void A_held_control_point_waits_the_base_plus_five_and_Rapid_Deployment_scales_it_by_seven_tenths(int perk, float baseSeconds, float seconds, float pointSeconds)
     {
-        var w = SeizeWithA(targetPerk: perk);
+        var w = SeizeWithA(Config with { RespawnTime = baseSeconds }, targetPerk: perk);
         uint died = Kill(w, 2);
         Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
         // The spawn room's time passes: still dead, held for the point.
@@ -143,7 +145,7 @@ public class SpawnTimesTests(ITestOutputHelper output)
         Assert.True(w.PointHoldTicks(2) > 0);
         int ticks = UntilAlive(w, 2, died);
         output.WriteLine($"perk {perk}: back after {ticks} ticks at {w.Players[2].Position}");
-        int want = Ticks(seconds) + Ticks(SpawnTimes.PointExtraSeconds);
+        int want = Ticks(pointSeconds);
         Assert.InRange(ticks, want, want + 1);
         Assert.True(A.Contains(w.Players[2].Position), $"{w.Players[2].Position}");
     }
@@ -240,15 +242,34 @@ public class SpawnTimesTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_point_timer_is_the_respawn_time_plus_five_then_counts_down_the_extra_wait()
+    public void The_times_are_the_owners_scaled_rule_and_the_point_timer_runs_behind_the_home_timer()
     {
-        Assert.Equal(10f, SpawnTimes.PointLeft(true, 5f, 0f));
-        Assert.Equal(8f, SpawnTimes.PointLeft(true, 3f, 0f));   // Rapid Deployment
-        Assert.Equal(5f, SpawnTimes.PointLeft(true, 0f, 0f));
-        Assert.Equal(2f, SpawnTimes.PointLeft(true, 0f, 3f), 4);
-        Assert.Equal(0f, SpawnTimes.PointLeft(true, 0f, 9f));
-        Assert.Equal(3f, SpawnTimes.PointLeft(false, 3f, 0f));   // restore switch: the respawn time
-        Assert.Equal(150, SpawnTimes.PointExtraTicks(Config));
+        // The named values (the later host rules make the base configurable).
+        Assert.Equal((5f, 0.6f, 0.7f), (SpawnTimes.PointExtraSeconds, SpawnTimes.RapidHomeFactor, SpawnTimes.RapidPointFactor));
+        Assert.Equal(5f, SpawnTimes.HomeTime(5f, false));
+        Assert.Equal(3f, SpawnTimes.HomeTime(5f, true), 4);
+        Assert.Equal(10f, SpawnTimes.PointTime(5f, false));
+        Assert.Equal(7f, SpawnTimes.PointTime(5f, true), 4);
+        Assert.Equal(6f, SpawnTimes.HomeTime(10f, true), 4);
+        Assert.Equal(10.5f, SpawnTimes.PointTime(10f, true), 4);
+        Assert.Equal(4f, SpawnTimes.PointExtra(5f, true), 4);
+        Assert.Equal(5f, SpawnTimes.PointExtra(5f, false), 4);
+        // The point timer: the home time left plus the extra, then the extra counting down.
+        Assert.Equal(10f, SpawnTimes.PointLeft(5f, 5f, 0f));
+        Assert.Equal(7f, SpawnTimes.PointLeft(3f, 4f, 0f), 4);   // Rapid Deployment
+        Assert.Equal(5f, SpawnTimes.PointLeft(0f, 5f, 0f));
+        Assert.Equal(2f, SpawnTimes.PointLeft(0f, 5f, 3f), 4);
+        Assert.Equal(0f, SpawnTimes.PointLeft(0f, 5f, 9f));
+        Assert.Equal(3f, SpawnTimes.PointLeft(3f, 0f, 0f));   // restore switch: no extra
+        // Per player and config: ticks at 30 Hz; the restore switch gives no extra and Rapid Deployment min(base, 3 s); Musou keeps the old rule.
+        var w = Arena(Annihilation);
+        w.Spawn(1, SmTac); w.Spawn(2, SmTac, perk1Choice: ChRapid);
+        Assert.Equal(150, SpawnTimes.PointExtraTicks(Config, w.Players[1]));
+        Assert.Equal(120, SpawnTimes.PointExtraTicks(Config, w.Players[2]));
+        Assert.Equal(0, SpawnTimes.PointExtraTicks(Old, w.Players[1]));
+        Assert.Equal(6f, Loadouts.RespawnTime(Config with { RespawnTime = 10f }, w.Players[2]), 4);
+        Assert.Equal(3f, Loadouts.RespawnTime(Old with { RespawnTime = 10f }, w.Players[2]), 4);
+        Assert.Equal(3f, Loadouts.RespawnTime(Config with { RespawnTime = 10f, Extras = ContentExtras.Musou }, w.Players[2]), 4);
     }
 
     // ================================================================= the client's list
@@ -261,7 +282,7 @@ public class SpawnTimesTests(ITestOutputHelper output)
     [Fact]
     public void The_list_has_the_spawn_room_the_carriers_then_every_point_with_the_unheld_ones_greyed()
     {
-        var list = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, SpawnChoice.SpawnRoom, 2.3f, 0f, true);
+        var list = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, SpawnChoice.SpawnRoom, 2.3f, 0f, 5f);
         Assert.Equal(["Default Spawn", "Brother 7", "Capture Point A", "Capture Point B", "Capture Point C", "Capture Point D"], list.Rows.Select(r => r.Label));
         Assert.Equal([true, true, true, false, true, false], list.Rows.Select(r => r.Pickable));
         Assert.Equal(2, list.TopCount);
@@ -271,7 +292,7 @@ public class SpawnTimesTests(ITestOutputHelper output)
         Assert.Equal("00:08", list.PointTimer);
         Assert.Equal(2.3f, list.PickedLeft, 4);
         // Annihilation: no point rows and no point timer.
-        var ann = SpawnListRules.Build([SpawnChoice.SpawnRoom, H7], false, Points4, Name, H7, 4f, 0f, true);
+        var ann = SpawnListRules.Build([SpawnChoice.SpawnRoom, H7], false, Points4, Name, H7, 4f, 0f, 5f);
         Assert.Equal(["Default Spawn", "Brother 7"], ann.Rows.Select(r => r.Label));
         Assert.Equal("", ann.PointTimer);
         Assert.True(ann.Rows[1].Picked);
@@ -281,20 +302,23 @@ public class SpawnTimesTests(ITestOutputHelper output)
     [Fact]
     public void A_picked_point_runs_five_seconds_behind_and_lights_up_at_zero_and_a_lost_pick_reads_as_the_spawn_room()
     {
-        var picked = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 1f, 0f, true);
+        var picked = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 1f, 0f, 5f);
         Assert.True(picked.Rows.Single(r => r.Choice == CpC).Picked);
         Assert.Equal(6f, picked.PickedLeft);
+        var rapid = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 3f, 0f, SpawnTimes.PointExtra(5f, true));
+        Assert.Equal("00:03", rapid.HomeTimer);
+        Assert.Equal("00:07", rapid.PointTimer);   // Rapid Deployment: 3 s home, 7 s point
         Assert.False(picked.Rows.Single(r => r.Choice == CpC).Ready);
-        var later = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 0f, 5f, true);
+        var later = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 0f, 5f, 5f);
         Assert.True(later.Rows.Where(r => r.Pickable && r.Kind == SpawnRowKind.Point).All(r => r.Ready));
         Assert.True(later.Rows[0].Ready);                                // the spawn room's time is out too
         Assert.False(later.Rows.Single(r => r.Choice == CpB).Ready);     // not held: never lit
         // C lost (no longer offered): the spawn room is the pick, on its own time.
-        var lost = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA], true, [P(Team.SpaceMarines), P(Team.Chaos), P(Team.Chaos), P(Team.None)], Name, CpC, 0f, 2f, true);
+        var lost = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA], true, [P(Team.SpaceMarines), P(Team.Chaos), P(Team.Chaos), P(Team.None)], Name, CpC, 0f, 2f, 5f);
         Assert.True(lost.Rows[0].Picked);
         Assert.Equal(0f, lost.PickedLeft);
         // The restore switch: a point on the normal time.
-        var old = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA], true, Points4, Name, CpA, 2f, 0f, false);
+        var old = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA], true, Points4, Name, CpA, 2f, 0f, 0f);
         Assert.Equal(2f, old.PickedLeft);
         Assert.Equal(old.HomeTimer, old.PointTimer);
     }
@@ -302,17 +326,17 @@ public class SpawnTimesTests(ITestOutputHelper output)
     [Fact]
     public void The_pick_moves_down_the_pickable_rows_in_the_lists_order_and_wraps()
     {
-        var list = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, SpawnChoice.SpawnRoom, 3f, 0f, true);
+        var list = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, SpawnChoice.SpawnRoom, 3f, 0f, 5f);
         var order = new List<SpawnChoice>();
         var at = SpawnChoice.SpawnRoom;
         for (int k = 0; k < 5; k++)
         {
-            at = SpawnListRules.Next(SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, at, 3f, 0f, true));
+            at = SpawnListRules.Next(SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, at, 3f, 0f, 5f));
             order.Add(at);
         }
         Assert.Equal([H7, CpA, CpC, SpawnChoice.SpawnRoom, H7], order);   // B and D are not held: skipped
         Assert.Equal(CpC, SpawnListRules.Next(list, -1));                  // back from the spawn room wraps to the last
-        Assert.Equal(SpawnChoice.SpawnRoom, SpawnListRules.Next(SpawnListRules.Build([SpawnChoice.SpawnRoom], false, [], Name, SpawnChoice.SpawnRoom, 3f, 0f, true)));
+        Assert.Equal(SpawnChoice.SpawnRoom, SpawnListRules.Next(SpawnListRules.Build([SpawnChoice.SpawnRoom], false, [], Name, SpawnChoice.SpawnRoom, 3f, 0f, 5f)));
     }
 
     [Fact]

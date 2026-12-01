@@ -210,7 +210,7 @@ public static class ServerCommandLine
           --old-ledge-cancel           switch: restore: a light press keeps a ledge charge's momentum (clients need --old-ledge-cancel too)
           --old-hop-rules              switch: restore: no ledge jump after a charge, no shortening of the melee wait by a hop, no hop out of the aerial tackle (clients need --old-hop-rules too)
           --old-first-shot             switch: restore the raise wait before the first shot, the no-fire sprint and the old pistol cancel in Extended and Warfront (clients need --old-first-shot too)
-          --old-spawn-times            switch: restore: a control point spawns on the normal respawn time (not 5 s later) and a respawn choice stands until changed (clients need --old-spawn-times too)
+          --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
           --old-stab-release           switch: restore: the power sword's stab (and Musou Mode's and Warfront's X,F thrust) locks the player to the end of its clip (clients need --old-stab-release too)
           --musou-melee-cooldown       switch: restore: Musou Mode melee keeps the combo waits instead of spam (clients need --musou-melee-cooldown too)

@@ -30,8 +30,8 @@ public sealed record SpawnListModel(IReadOnlyList<SpawnRow> Rows, string HomeTim
 /// <list type="bullet">
 /// <item>Rows: "Default Spawn" (the side's spawn room), one row per living ally carrying Teleport Homer (the scoreboard's flag; his name), then in Seize Ground one row per control point of the map in map
 /// order ("Capture Point A", lettered as the markers). A point the side does not hold is greyed and cannot be picked.</item>
-/// <item>Timers: the top one is the spawn room's (and every carrier's) time, the own record's respawn time; the one in the rule above the points is a point's time, 5 s longer
-/// (<see cref="SpawnTimes.PointLeft"/>; Rapid Deployment's shorter time comes off both alike). A row whose timer is out lights up. Shown as "00:02" (minutes and seconds, rounded up).</item>
+/// <item>Timers: the top one is the spawn room's (and every carrier's) time, the own record's respawn time; the one in the rule above the points is a point's time
+/// (<see cref="SpawnTimes.PointLeft"/>: (base + 5 s), times 0.7 with Rapid Deployment, whose home time is the base times 0.6). A row whose timer is out lights up. Shown as "00:02" (minutes and seconds, rounded up).</item>
 /// <item>The picked row is the one in effect (<see cref="SpawnChoiceRules.Effective"/>: a pick no longer offered reads as the spawn room). E, Next weapon or the D-pad move it to the next pickable row.</item>
 /// </list>
 /// The server decides again at the respawn (<see cref="World.SetSpawnChoice"/>, <see cref="SpawnTimes"/>). Words: the original's ("Default Spawn", "Capture Point %1"); a carrier's row is his name (ours).
@@ -43,13 +43,14 @@ public static class SpawnListRules
     /// <summary>
     /// The list for a dead player. <paramref name="options"/> are the choices offered now (<see cref="SpawnChoiceRules.Options"/>: the pickable rows); <paramref name="points"/> the snapshot's control
     /// points (all of them, held or not; only used in Seize Ground: <paramref name="seize"/>); <paramref name="homerName"/> resolves a carrier's id to his name. <paramref name="respawnLeft"/> is the own
-    /// record's respawn time left, <paramref name="overtime"/> the seconds dead since it ran out (<see cref="SpawnTimerClock"/>), <paramref name="pointTimes"/> whether the 5 s point rule is on.
+    /// record's respawn time left (the home time's), <paramref name="overtime"/> the seconds dead since it ran out (<see cref="SpawnTimerClock"/>), <paramref name="pointExtra"/> a point's wait past the home time
+    /// (<see cref="SpawnTimes.PointExtra(SimConfig, PlayerState)"/>: 5 s, 4 s with Rapid Deployment; 0 with <c>--old-spawn-times</c>).
     /// </summary>
     public static SpawnListModel Build(IReadOnlyList<SpawnChoice> options, bool seize, IReadOnlyList<ControlPointView> points, Func<int, string> homerName, SpawnChoice wanted,
-        float respawnLeft, float overtime, bool pointTimes)
+        float respawnLeft, float overtime, float pointExtra)
     {
         var picked = SpawnChoiceRules.Effective(options, wanted);
-        float home = MathF.Max(0f, respawnLeft), point = SpawnTimes.PointLeft(pointTimes, respawnLeft, overtime);
+        float home = MathF.Max(0f, respawnLeft), point = SpawnTimes.PointLeft(respawnLeft, pointExtra, overtime);
         var rows = new List<SpawnRow> { new(SpawnRowKind.Default, SpawnChoice.SpawnRoom, DefaultLabel, true, picked == SpawnChoice.SpawnRoom, home <= 0f) };
         foreach (var o in options)
             if (o.Kind == SpawnChoiceKind.Homer) rows.Add(new(SpawnRowKind.Homer, o, homerName(o.Target), true, picked == o, home <= 0f));
