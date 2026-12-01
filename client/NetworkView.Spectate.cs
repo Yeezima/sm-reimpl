@@ -148,13 +148,15 @@ public partial class NetworkView
     /// the soft cast leaves free, then clamps it to what the hard cast leaves free; returns the position. See the class comment.
     /// </summary>
     /// <remarks>feel/flight-camera: <paramref name="hardClamp"/> and <paramref name="pullAccel"/> go to <see cref="SmNet.CameraBoom.Step"/>; <paramref name="softRadius"/> is the soft cast's
-    /// sphere (the single guard casts the hard radius for both, once); <paramref name="softCap"/> is min-ed into the soft fraction (the chain coupling). The defaults are the step as before.</remarks>
+    /// sphere (the single guard casts the hard radius for both, once); <paramref name="softCap"/> is min-ed into the soft fraction (the chain coupling); <paramref name="knownClear"/> (NaN: cast
+    /// here) is the caller's cast of the same line and radius this frame. The defaults are the step as before.</remarks>
     Vector3 DampFraction(SmNet.CameraBoom boom, bool placed, Vector3 from, Vector3 to, float delta, List<Vector3>? aheadFrom = null, List<Vector3>? aheadTo = null, float pullMaxSpeed = CameraPullMaxSpeed,
-        bool hardClamp = true, float pullAccel = float.PositiveInfinity, float softRadius = CameraSoftRadius, float softCap = 1f)
+        bool hardClamp = true, float pullAccel = float.PositiveInfinity, float softRadius = CameraSoftRadius, float softCap = 1f, float knownClear = float.NaN)
     {
         float length = from.DistanceTo(to);
         if (length < 1e-3f || _client?.Collision is null) { boom.Reset(); return to; }
-        float soft = Math.Clamp(CastClear(from, to, softRadius) / length, 0f, 1f);
+        // feel/flight-camera: knownClear is the caller's own CastClear(from, to, softRadius) of this frame (the single guard casts it once for its hold test and its step).
+        float soft = Math.Clamp((float.IsNaN(knownClear) ? CastClear(from, to, softRadius) : knownClear) / length, 0f, 1f);
         // The lines the same leg will have shortly (the soft target only: the hard clamp is for the present pose).
         if (aheadFrom is not null && aheadTo is not null)
             for (int i = 0; i < aheadFrom.Count; i++)

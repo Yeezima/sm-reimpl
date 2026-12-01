@@ -74,7 +74,8 @@ public partial class NetworkView
     float _pitchMin = -MaxPitchDown, _pitchMax = MaxPitchUp;
     readonly CameraBoom _rigFraction = new();   // how much of the way from the pivot to the wanted eye the camera is (wall pull-in, smoothed outward)
     readonly CameraBoom _rigGuard = new();      // feel/flight-camera: the single wall guard, head to the damped camera (the only instant pull-in left in the rig camera)
-    /// <summary>feel/flight-camera: metres the single wall guard's instant clamp moved the camera this frame (0 when it did not clamp; the flight trace, tests).</summary>
+    /// <summary>feel/flight-camera: metres the single wall guard's instant clamp moved the camera this frame (0 when it did not clamp). Nothing on this branch reads it: it is kept for the
+    /// flight-trace test aid (QA branch only), which logs it as <c>gcut</c>.</summary>
     float _rigGuardCut;
     float _rigGuardLength;   // feel/flight-camera: the guard's line length last frame (its held place is kept in metres, CameraBoom.HoldLength)
     /// <summary>
@@ -401,7 +402,7 @@ public partial class NetworkView
             }
             if (total > 1e-3f)
             {
-                if (_cameraPlaced) _rigGuard.HoldLength(_rigGuardLength, total);   // held in metres, as the straight-line guard
+                if (_cameraPlaced) _rigGuard.HoldLength(_rigGuardLength, total);   // held in metres on every frame (review fix 1 as first made; this test aid keeps it)
                 _rigGuardLength = total;
                 float before = _rigGuard.Fraction;
                 float frac = free < 0f ? 1f : Math.Clamp(free / total, 0f, 1f);
@@ -417,16 +418,19 @@ public partial class NetworkView
             float before = _rigGuard.Fraction;
             float guardLength = head.DistanceTo(damped);
             // The held place stays in metres: while the guard holds, the legs keep pulling the camera in, and a fraction of the shrinking line would sink it toward the head.
-            // Only while the way from the head is clear up to that place (fix 4): when the line is blocked short of it, the guard cuts there anyway and the fraction rides the legs, so the
-            // camera is not held against an edge that closes on the head (route 2: a run of per-frame re-clamps) and a cut counts only the guard's own move. --guard-hold-always: every frame.
+            // Only while the way from the head is clear up to that place (fix 4): when the clear distance is short of it, the fraction rides the legs, so the camera is not held against an
+            // edge that closes on the head (route 2: a run of per-frame re-clamps). Riding ends at the clear place only when the ridden place is beyond it (the step then cuts); when the
+            // ridden place is already nearer, the camera dips below the clear place by at most this frame's legs' share, once (CameraBoom.HoldLengthIfClear). --guard-hold-always: every frame.
+            // The one hard cast of this line serves both the hold test and the guard's step (DampFraction's knownClear).
+            float guardClear = _client?.Collision is not null && guardLength >= 1e-3f ? CastClear(head, damped, CameraHardRadius) : float.NaN;
             if (_cameraPlaced && _rigGuard.Fraction < 1f)
             {
                 if (GuardHoldAlways) _rigGuard.HoldLength(_rigGuardLength, guardLength);
-                else _rigGuard.HoldLengthIfClear(_rigGuardLength, guardLength, _client?.Collision is null ? float.PositiveInfinity : CastClear(head, damped, CameraHardRadius));   // one extra cast, only while the guard holds
+                else _rigGuard.HoldLengthIfClear(_rigGuardLength, guardLength, float.IsNaN(guardClear) ? float.PositiveInfinity : guardClear, delta);
                 before = _rigGuard.Fraction;
             }
             _rigGuardLength = guardLength;
-            var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius);
+            var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius, knownClear: guardClear);
             if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
             // A released guard's stalled residual (under 1 mm) is cleared, so a later growing line (an aim release) is not held back by HoldLength.
             if (_rigGuard.Fraction < 1f) { _rigGuard.ClearResidual(guardLength); if (_rigGuard.Fraction >= 1f) guarded = damped; }

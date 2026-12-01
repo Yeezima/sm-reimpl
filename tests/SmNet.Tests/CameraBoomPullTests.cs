@@ -241,29 +241,95 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         var guard = new CameraBoom();
         guard.Step(1f, 1f, 4.7f, Dt, placed: false);
         guard.Step(3f / 4.7f, 3f / 4.7f, 4.7f, Dt, true);
-        Assert.True(guard.HoldLengthIfClear(4.7f, 4.4f, 3.2f));
+        Assert.True(guard.HoldLengthIfClear(4.7f, 4.4f, 3.2f, Dt));
         Assert.Equal(3f, guard.Fraction * 4.4f, 3);
-        // Blocked at 2.7 m, short of the held 3 m: no rescale (the fraction rides the line), and the step then cuts to the clear place as before, so the camera ends at the
-        // same place while the cut counts only the guard's own move beyond the legs' pull.
+        // Clear only to 2.7 m, short of the held 3 m, and short of the ridden place too (0.6818 x 4.0 = 2.73 m): no rescale (the fraction rides the line) and the step cuts to the
+        // clear place, so the camera ends where the held guard would have put it; the counted cut is only the guard's own move beyond the legs' pull. (The case where the ridden
+        // place is already nearer than the clear place is the next test.)
         float riding = guard.Fraction;
-        Assert.False(guard.HoldLengthIfClear(4.4f, 4.0f, 2.7f));
+        Assert.False(guard.HoldLengthIfClear(4.4f, 4.0f, 2.7f, Dt));
         Assert.Equal(riding, guard.Fraction);
         float before = guard.Fraction;
         guard.Step(2.7f / 4.0f, 2.7f / 4.0f, 4.0f, Dt, true);
         Assert.Equal(2.7f, guard.Fraction * 4.0f, 3);
         Assert.True((before - guard.Fraction) * 4.0f < 3f - 2.7f, "the guard's own cut is less than the held-place cut");
         // The line shrinks under the held place and is clear to its end: the guard lets go (fraction 1).
-        Assert.True(guard.HoldLengthIfClear(4.0f, 2.5f, 2.5f));
+        Assert.True(guard.HoldLengthIfClear(4.0f, 2.5f, 2.5f, Dt));
         Assert.Equal(1f, guard.Fraction);
         // A fraction of 1, bad lengths or a NaN clear distance change nothing.
-        Assert.False(guard.HoldLengthIfClear(2.5f, 2f, 2f));
+        Assert.False(guard.HoldLengthIfClear(2.5f, 2f, 2f, Dt));
         guard.Fraction = 0.5f;
-        Assert.False(guard.HoldLengthIfClear(float.NaN, 2f, 9f));
-        Assert.False(guard.HoldLengthIfClear(2f, 1f, float.NaN));
+        Assert.False(guard.HoldLengthIfClear(float.NaN, 2f, 9f, Dt));
+        Assert.False(guard.HoldLengthIfClear(2f, 1f, float.NaN, Dt));
         Assert.Equal(0.5f, guard.Fraction);
         // An infinite clear distance (no collision world) holds.
-        Assert.True(guard.HoldLengthIfClear(2f, 1.5f, float.PositiveInfinity));
+        Assert.True(guard.HoldLengthIfClear(2f, 1.5f, float.PositiveInfinity, Dt));
         Assert.Equal(2f / 3f, guard.Fraction, 4);
+    }
+
+    [Fact]
+    public void A_riding_guard_dips_below_the_clear_place_by_at_most_one_frame_of_the_legs_share_once()
+    {
+        // Re-review I1: held 3.0 m of a 4.4 m line; the legs pull it to 4.0 m and the clear distance closes to 2.9 m. The fraction rides (0.6818 x 4.0 = 2.73 m), which is already
+        // nearer than 2.9 m, so nothing cuts: the camera dips 0.17 m below the clear place. The bound: at most this frame's legs' share, fraction x (4.4 - 4.0) = 0.27 m below the
+        // held place. Then the line keeps shrinking with the clear distance standing at 2.9 m: the ridden place is the held place now and clear, so it holds (no compounding).
+        var guard = new CameraBoom();
+        guard.Step(1f, 1f, 4.4f, Dt, placed: false);
+        guard.Step(3f / 4.4f, 3f / 4.4f, 4.4f, Dt, true);
+        float f0 = guard.Fraction;
+        Assert.False(guard.HoldLengthIfClear(4.4f, 4.0f, 2.9f, Dt));
+        guard.Step(2.9f / 4.0f, 2.9f / 4.0f, 4.0f, Dt, true);
+        float place = guard.Fraction * 4.0f;
+        Assert.True(place < 2.9f - 0.1f, $"the ridden place {place:F3} m is below the clear place (the uncut case)");
+        Assert.True(3f - place <= f0 * (4.4f - 4.0f) + 1e-4f, $"the dip below the held place {3f - place:F3} m is at most the legs' share {f0 * 0.4f:F3} m");
+        float length = 4.0f, settled = place;
+        for (int i = 0; i < 20; i++)
+        {
+            float next = MathF.Max(settled + 0.05f, length - 0.3f);
+            Assert.True(guard.Fraction >= 1f || guard.HoldLengthIfClear(length, next, 2.9f, Dt), $"frame {i}: held");
+            length = next;
+            guard.Step(MathF.Min(1f, 2.9f / length), MathF.Min(1f, 2.9f / length), length, Dt, true);
+            Assert.True(guard.Fraction * length >= settled - 1e-3f, $"frame {i}: the camera sank again to {guard.Fraction * length:F3} m (settled {settled:F3} m)");
+        }
+    }
+
+    [Theory]
+    [InlineData(0.04f, true)]    // a slow close (0.04 m/s, under 0.06 m/s): held at every frame rate
+    [InlineData(0.10f, false)]   // a 0.1 m/s close: ridden at every frame rate (fix 4's 1 mm a frame held it at 144 fps, rode it at 60)
+    public void The_guard_holds_or_rides_the_same_at_60_and_144_fps(float closeSpeed, bool held)
+    {
+        // Re-review M1: the tolerance is a closing speed times the frame's delta (CameraBoom.HoldCloseSpeed), so the decision does not depend on the frame rate.
+        foreach (float dt in new[] { 1f / 60f, 1f / 144f })
+        {
+            var guard = new CameraBoom();
+            guard.Step(1f, 1f, 4f, dt, placed: false);
+            guard.Step(0.5f, 0.5f, 4f, dt, true);                      // held at 2 m
+            float clear = 2f - closeSpeed * dt;                         // the clear distance closes on it at closeSpeed
+            Assert.Equal(held, guard.HoldLengthIfClear(4f, 4f - 1f * dt, clear, dt));
+        }
+        Assert.Equal(0.001f, CameraBoom.HoldCloseSpeed / 60f, 6);     // 1 mm a frame at 60 fps, as fix 4
+    }
+
+    [Fact]
+    public void The_pillar_loop_holds_through_the_clear_test_when_the_line_is_clear_just_to_the_held_place()
+    {
+        // Re-review M3: the pillar case through HoldLengthIfClear: cut to 1.4 m of a 5.4 m line, then the legs pull the line in at their cap while the hard cast is clear exactly up
+        // to the held place (clear == held). Every frame holds, and the camera never sinks below 1.4 m (or the line's end once that is nearer).
+        var guard = new CameraBoom();
+        float length = 5.4f;
+        guard.Step(1f, 1f, length, Dt, placed: false);
+        guard.Step(1.4f / length, 1.4f / length, length, Dt, true);
+        float held = guard.Fraction * length;
+        for (int i = 0; i < 60; i++)
+        {
+            float next = MathF.Max(0.3f, length - 28f * Dt);
+            float clear = MathF.Min(held, next);
+            Assert.True(guard.Fraction >= 1f || guard.HoldLengthIfClear(length, next, clear, Dt), $"frame {i}: held");   // at 1 (the line nearer than the held place) nothing is left to hold
+            length = next;
+            float soft = MathF.Min(1f, clear / length);
+            guard.Step(soft, soft, length, Dt, true);
+            Assert.True(guard.Fraction * length >= MathF.Min(held, length) - 1e-3f, $"frame {i}: the camera sank to {guard.Fraction * length:F2} m");
+        }
     }
 
     [Fact]
