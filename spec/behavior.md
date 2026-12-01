@@ -857,6 +857,35 @@ Details are in docs/discovery.md (M16). Alpha scope: Manufactorum (`mp_tdm_09`) 
 | Match flow | as Annihilation (warm-up, the start countdown, end, 15 s restart); points capture only while playing (not during the countdown: they stay neutral and capture counts from the tick after play begins); at each round start points return to neutral and the score clock to zero; an ended round that goes back to warm-up (a side empty) also clears team scores and points (both modes) | — | per tick | `World.StepMatch`, `ResetPoints` | ours | provisional | none |
 | Protocol 11 | the match block's state byte carries the mode in bits 4–5 (0 Annihilation, 1 Seize Ground; 2, 3 refused); after the kill feed a point count (≤ 8) and 2 bytes per point (owner \| side ≪ 2 \| contested ≪ 4; progress in 1/255 of the phase; refused: unknown bits, owner or side 3, an owned point whose side differs, progress without a side); the Scoreboard flag 4 adds capture time, neutralise time (f32), point score (u16), interval (f32) and the layout (count ≤ 8; name length ≤ 24 and ASCII identifier, centre, radius, half height; positive and finite). Largest snapshot: 16 players + 20 projectiles + 4 kills + 8 points = 1175 bytes (25 under 1200) | bytes | per snapshot | `Protocol`, `GameServer.PointsOf`, `SeizeOf` | ours | ours | — |
 
+### Classic PvP host rules (host rules M1; decision 2026-12-01-host-rules-match-chooser; protocol 97)
+
+The host's rules for one Classic PvP match: one table (`RuleCatalog`, `src/SmSim/Rules/`) that the codec, the config hash, the share code and (from M3) the host panel and the
+in-game review panel read. The server takes them from `--rules <share code>` (default: every rule at its default, the original's values or ours where the original's is unknown);
+the older `--score-limit` (the current mode's limit), `--time-limit`, `--friendly-fire` and `--countdown` overlay them. The server sends them with its content profile in the
+Challenge (`RuleSetCodec`: a version byte, a 7-bit presence mask, then only the changed values; the original rules are 2 bytes, every rule changed 47, the cap 96); the client
+applies them (`RuleSet.Apply`) before it hashes its config for the Hello, so a client that ignores them is refused (ConfigMismatch). A non-default set is hashed as `"rules"`
+and its canonical bytes; the default set leaves every hash as it was. Rules never edit the class, weapon or perk lists. Variant rules are allowed on a Faithful-profile server
+(owner); in this build only the rules below are effective and `RuleSet.Validate` refuses any other value of the rest (M2: shuffled rotation; after the death screen M3b: the Seize
+point spawn delay; M4/M5: the variants). Built-in presets (owner, mockup round 1): Original (every default) and Lethal (1000 % damage, armour and health regeneration off;
+refused until M4/M5). Share code: `SMR1-` + Crockford base32 of the codec bytes and a 2-byte SHA-256 check, rules only. Tests: `HostRulesTests`.
+
+| Parameter (host rule) | Value | Units | Timing basis | Where | Source | Kind | Confidence |
+|---|---|---|---|---|---|---|---|
+| Score limit (Annihilation) | 41 by default; 1-65535; stored per mode | points | match | `RuleId.ScoreLimit`, `RuleSet.ApplyMatch` | original host option; the value is the earlier provisional default (the executable holds the original's) | original host option | low |
+| Score limit (Seize Ground) | 1000 by default; 1-65535; stored per mode (owner, mockup round 1) | points | match | `RuleId.SeizeScoreLimit` | original host option; value provisional | original host option | low |
+| Time limit | 600 by default; 0 = none; 0-86400 | s | match clock | `RuleId.TimeLimit` | original host option; value provisional | original host option | low |
+| Players per side | 8 by default; 1-8; the server admits 2 x this many players | players | at join | `RuleId.PlayersPerSide`, `MatchRules.MaxPerSide`, `GameServer.PlayerCap` | the original's 8v8 lobby | original host option | medium |
+| Match countdown | 5 by default; 0-600 in 0.1 s | s | ticks, from both sides present | `RuleId.Countdown`, `MatchRules.CountdownTime` | ours (as "Countdown length" below) | ours | none |
+| Respawn time | 5 by default (the placeholder `SimConfig.RespawnTime`); 1-60 in 0.1 s | s | at death | `RuleId.RespawnTime`, `RuleSet.Apply` | ours (no respawn time is in the data) | ours | low |
+| Friendly fire | off by default | on/off | per hit | `RuleId.FriendlyFire`, `World.Harms` | original host option (`friendly_fire_btn`); default provisional | original host option | low |
+| Max armour | 100 % of each class's armour shield (perk shields included) by default; 0-200 % in 5 % steps | % | at spawn and per tick | `RuleId.ArmourMax`, `RuleSet.ApplyBody`, `Loadouts.Body` | ours | ours | n/a |
+| Armour regeneration | on by default; off: the shield regenerates at 0 per second | on/off | per tick | `RuleId.ArmourRegen`, `RuleSet.ApplyBody` | ours | ours | n/a |
+| Perks | on by default; off: no perk in either slot, the class default perk included (`Loadouts.PerkIndex` gives none) | on/off | at spawn and per tick | `RuleId.Perks` | ours | ours | n/a |
+| Player decorator HUD | on by default; off: no name tags or decorators over players for the whole match (the client's HUD obeys the server's flag) | on/off | client, per frame | `RuleId.Decorators`, `NetworkView.AddDecorator` | original host option (owner 2026-12-01) | original host option | medium |
+| Seize capture time | 20 by default; 1-120 | s | ticks on the point | `RuleId.CaptureTime`, `MatchRules.CaptureTime` | the data's `captureDuration` (20); the host option ours (owner) | extracted (default); ours (option) | high (default) |
+| Seize neutralise time | 10 by default; 1-120 | s | ticks on the point | `RuleId.NeutraliseTime`, `MatchRules.NeutraliseTime` | the data's `decapDuration` (10); the host option ours (owner) | extracted (default); ours (option) | high (default) |
+| Rapid Deployment with a custom respawn | home (and Teleport Homer) respawn x 0.6 of the configured time: 5 s gives 3 s, 10 s gives 6 s (computed as x 3/5 so the default stays exactly 3 s); the point time's x 0.7 comes with the death screen M3b | s | at death | `Loadouts.RespawnTime`, `RapidDeploymentHomeScale` | **owner's decision** (2026-12-01, supersedes "never longer than the base") | ours | medium |
+
 ### Match flow: the start countdown, the victory / defeat splash and the next-map timer (fidelity gap 4; server and client; no protocol change)
 
 Source: the UI's `HudText.gfx` (Scaleform movie; sprites, frame counts, placements and the ActionScript constant pools read by hand, nothing
@@ -1941,7 +1970,7 @@ original; they are rules of the server and the client, not data entries (`Perks.
 
 | Parameter (protocol 44) | Value | Units | Timing basis | Where | Source | Kind | Confidence |
 |---|---|---|---|---|---|---|---|
-| Rapid Deployment: respawn time | **3 s** for a player with the perk (the base `SimConfig.RespawnTime` stays 5 s; never longer than the base); read when the player dies | s | at death | `Loadouts.RespawnTime`, `Combat.Killed` | **owner's recollection** (2026-10-30) | the user's knowledge of the original (not verified against it) | medium |
+| Rapid Deployment: respawn time | **3 s** for a player with the perk at the default 5 s (host rules M1, owner 2026-12-01: x 0.6 of the configured respawn time; was min(base, 3 s)); read when the player dies | s | at death | `Loadouts.RespawnTime`, `Combat.Killed` | **owner's recollection** (2026-10-30) | the user's knowledge of the original (not verified against it) | medium |
 | Weapon Versatility: who | Tactical only (the data's role `tactical`: Tactical Marine and Chaos Space Marine Tactical); another class's request is dropped by the server | class | at spawn | `Loadouts.CanCarrySecond`, `Resolve` | **owner's decision** (2026-10-30) | the user's knowledge of the original (not verified against it) | medium |
 | Weapon Versatility: the third slot | slot 1 pistol (key 1), slot 2 primary (key 2), slot 3 a second primary (key 3, `InputButtons.SlotSecond`); the second primary is chosen in the class creator among the class's primaries (default: none; key 3 then does nothing); its ammunition and heat are its own and kept across switches; ammunition pickups fill it too | slot | per tick | `WeaponSlot.Second`, `PlayerState.Second` / `Third*`, `Combat.StepPlayer`, `Pickups.Collect` | **owner's decision** (2026-10-30) | the user's knowledge of the original (not verified against it) | medium |
 | Weapon Versatility: validation | the server keeps the request only for a Tactical holding the perk (either perk slot) and a weapon of the class's primary list; else none (`Loadouts.SecondIndex`, `Loadouts.Resolve`); a dead perk after a class change drops it at the next respawn | — | at join and at each respawn | `GameServer`, `World.SetNextLoadout` | ours (rule of the owner's decision) | ours | high |

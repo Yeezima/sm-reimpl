@@ -164,7 +164,10 @@ public sealed record ClientOptions
 /// </summary>
 public sealed partial class GameClient
 {
-    readonly SimConfig _config;
+    /// <summary>The config this client plays by: the constructor's base until the Challenge, then <c>RuleSet.Apply(base, the server's rules)</c> (host rules M1, protocol 97).</summary>
+    SimConfig _config;
+    /// <summary>Host rules M1: the config given to the constructor, before any host rules.</summary>
+    readonly SimConfig _baseConfig;
     readonly ulong _contentFingerprint;
     readonly IClientTransport _transport;
     readonly IClock _clock;
@@ -296,7 +299,7 @@ public sealed partial class GameClient
 
     public GameClient(SimConfig config, ulong contentFingerprint, IClientTransport transport, IClock clock, ClientOptions? options = null, uint nonce = 1)
     {
-        _config = config; _contentFingerprint = contentFingerprint; _transport = transport; _clock = clock;
+        _config = _baseConfig = config; _contentFingerprint = contentFingerprint; _transport = transport; _clock = clock;
         _options = options ?? new ClientOptions(); _nonce = nonce;
         RememberOwnEmblems(_options.SpaceMarineAppearance, _options.ChaosAppearance, replace: true);
         StartLatency();   // net/responsive: the readout, when asked for
@@ -324,6 +327,7 @@ public sealed partial class GameClient
             switch (message)
             {
                 case Challenge c when c.Nonce == _nonce && Status == ClientStatus.Connecting:
+                    if (!TakeChallengeRules(c)) break;   // host rules M1: an unreadable rules blob is a refusal (GameClient.Rules.cs)
                     _cookie = c.Cookie;
                     _helloSentAt = TimeSpan.MinValue;   // answer the challenge right away
                     // One load per connection attempt: a later Challenge naming another map (a confused or hostile

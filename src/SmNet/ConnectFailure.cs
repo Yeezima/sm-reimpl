@@ -1,3 +1,5 @@
+using SmSim;
+
 namespace SmNet;
 
 /// <summary>
@@ -34,5 +36,28 @@ public static class ConnectFailure
             _ => $"The server refused to let you in ({reason})",
         };
         return reason == RejectReason.ConfigMismatch || string.IsNullOrWhiteSpace(detail) ? plain + "." : $"{plain} ({detail.Trim()}).";   // the owner, 2026-11-02: that one line alone
+    }
+
+    /// <summary>
+    /// Host rules M1 (protocol 97): the refusal line when the Challenge named the server's content profile. A config mismatch between two profiles names both and the one to
+    /// pick ("The server plays the faithful content profile and you run extended: choose FAITHFUL in the lobby before reconnecting."); anything else reads as
+    /// <see cref="RejectText(RejectReason?, string?)"/>. From M2 the client switches to the server's profile by itself.
+    /// </summary>
+    public static string RejectText(RejectReason? reason, string? detail, ContentExtras? serverContent, ContentExtras ownContent)
+    {
+        if (reason == RejectReason.ConfigMismatch && serverContent is { } server && (server & ~ContentExtras.Weather) != (ownContent & ~ContentExtras.Weather))
+        {
+            string theirs = ProfileName(server), mine = ProfileName(ownContent);
+            return $"The server plays the {theirs} content profile and you run {mine}: choose {theirs.ToUpperInvariant()} in the lobby (or --content {theirs}) before reconnecting.";
+        }
+        return RejectText(reason, detail);
+    }
+
+    /// <summary>A profile's name for the refusal line: extended with or without the weather bit is "extended".</summary>
+    static string ProfileName(ContentExtras extras)
+    {
+        var named = extras & ~ContentExtras.Weather;
+        if (named == (ContentExtras.All & ~ContentExtras.Weather)) named = ContentExtras.All;
+        return ContentProfiles.Name(named);
     }
 }
