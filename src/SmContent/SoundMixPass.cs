@@ -34,6 +34,21 @@ public static class SoundMixPass
     public static float MasterLimiterCeilingDb(float busDb, bool old = false) => old ? MasterCeilingDb : MasterCeilingDb - Math.Max(0f, busDb);
 
     /// <summary>
+    /// Review F8 (2026-12-02): the ceiling <c>SoundSystem.ApplyMasterVolume</c> and <c>SoundSystem.SetClipGuard</c> give Master's hard limiter: while Musou Mode's clip guard is on
+    /// (<paramref name="clipGuardOn"/>) it owns the ceiling (<paramref name="guardCeilingDb"/>, whatever the volume); off, the ceiling follows the bus volume
+    /// (<see cref="MasterLimiterCeilingDb"/>; <paramref name="old"/>: <c>--old-master-ceiling</c>).
+    /// </summary>
+    public static float MasterLimiterCeilingFor(float busDb, bool clipGuardOn, float guardCeilingDb, bool old = false) =>
+        clipGuardOn ? guardCeilingDb : MasterLimiterCeilingDb(busDb, old);
+
+    /// <summary>What <c>SoundSystem.ApplyMasterVolume</c> does to Master's hard limiter (review F8): nothing with <c>--sound-mix-classic</c>, updates the one there, else adds one.</summary>
+    public enum MasterLimiterStep { None, Update, Add }
+
+    /// <summary>The step for a master volume change (<see cref="MasterLimiterStep"/>): an existing limiter is updated, never left at the old volume's ceiling.</summary>
+    public static MasterLimiterStep MasterLimiterPlan(bool mixClassic, bool hasLimiter) =>
+        mixClassic ? MasterLimiterStep.None : hasLimiter ? MasterLimiterStep.Update : MasterLimiterStep.Add;
+
+    /// <summary>
     /// The jump pack launch's tail (owner: "the initial sound is fine, but any echoes/reverb or extra something after that should be deeply diminished"): each voice of the
     /// launch and apex posts plays at full level for <see cref="JumpTailHoldSeconds"/>, then fades over <see cref="JumpTailFadeSeconds"/> to <see cref="JumpTailDb"/>.
     /// The launch's burst samples hold full level for about 0.6 s; its two thrust layers sound for 1.7 to 2.4 s. Ours.

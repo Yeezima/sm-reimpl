@@ -154,4 +154,37 @@ public class VictimArmourBookTests
         Assert.Equal(HitStruck.Armour, b.Predict(7, 4.1, Bolter));
         Assert.Equal(HitStruck.Armour, b.Predict(7, 4.2, Bolter));   // no estimate, so no break predicted
     }
+
+    [Fact]
+    public void A_class_with_no_armour_starts_down_and_stays_down()
+    {
+        // Review F9: a ShieldMax of 0 starts down (flesh), and the regeneration never lifts him; a report of shield left still does.
+        var b = new VictimArmourBook();
+        b.Seen(7, true, 0, 0f, Regen);
+        Assert.False(b.Up(7, 0));
+        Assert.Equal(HitStruck.Flesh, b.Predict(7, 0.1, Bolter));
+        Assert.False(b.Up(7, 100));
+        b.Report(7, 101, 1, 5f, 0f, 10f, Regen, Bolter);
+        Assert.True(b.Up(7, 101));
+    }
+
+    [Fact]
+    public void A_projectile_shot_reads_the_book_without_booking()
+    {
+        // Review F2: an own projectile or cone shot's effects only read Up (HitStruckRules.OwnShotBooks); booking it as well put its shield into the next hit-scan estimate early.
+        const int Launcher = 1;
+        static VictimArmourBook Learned()
+        {
+            var b = Fresh();
+            b.Report(7, 0.9, 1, 10f, 0f, 25f, Regen, Launcher);
+            b.Report(7, 1.0, 1, 10f, 0f, 15f, Regen, Bolter);   // 15 left, 10 a hit for both
+            return b;
+        }
+        var read = Learned();
+        Assert.True(read.Up(7, 1.1));                                       // the projectile shot's look
+        Assert.Equal(HitStruck.Armour, read.Predict(7, 1.15, Bolter));       // 15 > 10 + 0.5: the bolter shot still strikes armour
+        var booked = Learned();
+        Assert.Equal(HitStruck.Armour, booked.Predict(7, 1.1, Launcher));   // what booking the projectile shot did
+        Assert.Equal(HitStruck.Breaking, booked.Predict(7, 1.15, Bolter));  // ...the next bolter shot predicted a break before the projectile even landed
+    }
 }

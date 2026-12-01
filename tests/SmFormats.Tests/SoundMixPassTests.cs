@@ -54,6 +54,58 @@ public class SoundMixPassTests
     }
 
     [Fact]
+    public void A_volume_change_updates_the_existing_master_limiter_and_the_clip_guard_owns_its_ceiling()
+    {
+        // Review F8 (2026-12-02): the wiring of SoundSystem.ApplyMasterVolume / SetClipGuard, engine-free.
+        Assert.Equal(SoundMixPass.MasterLimiterStep.Update, SoundMixPass.MasterLimiterPlan(mixClassic: false, hasLimiter: true));   // an existing limiter is updated, not left
+        Assert.Equal(SoundMixPass.MasterLimiterStep.Add, SoundMixPass.MasterLimiterPlan(false, false));
+        Assert.Equal(SoundMixPass.MasterLimiterStep.None, SoundMixPass.MasterLimiterPlan(true, true));     // --sound-mix-classic: no limiter on Master
+        Assert.Equal(SoundMixPass.MasterLimiterStep.None, SoundMixPass.MasterLimiterPlan(true, false));
+        const float Guard = -1.13f;
+        float full = SoundMixPass.MasterBusDb(1f, false), half = SoundMixPass.MasterBusDb(0.5f, false);
+        // Guard off: the ceiling follows the slider (a full slider and a half one differ, so a stale ceiling would show).
+        Assert.Equal(SoundMixPass.MasterLimiterCeilingDb(full), SoundMixPass.MasterLimiterCeilingFor(full, clipGuardOn: false, Guard));
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingFor(half, false, Guard));
+        Assert.NotEqual(SoundMixPass.MasterLimiterCeilingFor(full, false, Guard), SoundMixPass.MasterLimiterCeilingFor(half, false, Guard));
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingFor(full, false, Guard, old: true));   // --old-master-ceiling
+        // Guard on: its own ceiling whatever the slider.
+        Assert.Equal(Guard, SoundMixPass.MasterLimiterCeilingFor(full, true, Guard));
+        Assert.Equal(Guard, SoundMixPass.MasterLimiterCeilingFor(half, true, Guard));
+        Assert.Equal(Guard, SoundMixPass.MasterLimiterCeilingFor(full, true, Guard, old: true));
+    }
+
+    [Fact]
+    public void The_sound_system_sets_the_master_limiter_through_the_pinned_rules()
+    {
+        // Review F8: a source guard that SoundSystem uses the rules above at both places (the engine calls themselves need Godot).
+        string? root = null;
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null && root is null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "SmReimpl.slnx"))) root = d.FullName;
+        Assert.NotNull(root);
+        string src = File.ReadAllText(Path.Combine(root!, "client", "SoundSystem.cs"));
+        string Body(string signature)
+        {
+            int at = src.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(at >= 0, signature);
+            int open = src.IndexOf('{', at), depth = 0;
+            for (int i = open; i < src.Length; i++)
+            {
+                if (src[i] == '{') depth++;
+                else if (src[i] == '}' && --depth == 0) return src[open..(i + 1)];
+            }
+            throw new InvalidOperationException(signature);
+        }
+        string apply = Body("public static void ApplyMasterVolume(float linear)");
+        Assert.Contains("SoundMixPass.MasterLimiterPlan(MixClassic, existing is not null)", apply);
+        Assert.Contains("existing!.CeilingDb = MasterLimiterCeiling(s_clipGuardOn)", apply);
+        Assert.Contains("CeilingDb = MasterLimiterCeiling(s_clipGuardOn), PreGainDb = 0f", apply);
+        string guard = Body("public void SetClipGuard(bool on)");
+        Assert.Contains("s_clipGuardOn = on;", guard);
+        Assert.Contains("limiter.CeilingDb = MasterLimiterCeiling(on)", guard);
+        Assert.Contains("SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling)", src);
+    }
+
+    [Fact]
     public void The_jump_pack_tail_keeps_the_first_burst_and_fades_after_it()
     {
         float tail = SoundMixPass.JumpTailDb;

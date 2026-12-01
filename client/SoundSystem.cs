@@ -220,7 +220,7 @@ public partial class SoundSystem : Node
         {
             var e = AudioServer.GetBusEffect(0, i);
             if (e == _softLimiter) AudioServer.SetBusEffectEnabled(0, i, on);
-            else if (e is AudioEffectHardLimiter limiter) limiter.CeilingDb = on ? MusouSoundscape.GuardMasterCeilingDb : MasterLimiterCeiling();   // off: the master volume's own ceiling (hit-signatures P7)
+            else if (e is AudioEffectHardLimiter limiter) limiter.CeilingDb = MasterLimiterCeiling(on);   // on: the guard's; off: the master volume's own ceiling (hit-signatures P7)
         }
     }
 
@@ -246,6 +246,8 @@ public partial class SoundSystem : Node
         public required string Bus;
         public required AudioEffectCapture Tap;
         public float Ceiling;
+        /// <summary>The hard limiter the tap sits before (null when the bus has none): its ceiling is re-read at every read (review F9: the master slider moves it).</summary>
+        public AudioEffectHardLimiter? Limiter;
         public float PeakDb = -200f, MaxReduction;
         public long Frames, Over, Over3;
     }
@@ -258,14 +260,15 @@ public partial class SoundSystem : Node
         foreach (var (name, fallback) in new[] { (BusName, -0.5f), ("Master", SoundMixPass.MasterCeilingDb) })
         {
             float ceiling = fallback;
+            AudioEffectHardLimiter? hard = null;
             int bus = AudioServer.GetBusIndex(name);
             if (bus < 0) continue;
             int at = AudioServer.GetBusEffectCount(bus);
             for (int i = 0; i < AudioServer.GetBusEffectCount(bus); i++)
-                if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter limiter) { at = i; ceiling = limiter.CeilingDb; break; }
+                if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter limiter) { at = i; ceiling = limiter.CeilingDb; hard = limiter; break; }
             var tap = new AudioEffectCapture { BufferLength = 1f };
             AudioServer.AddBusEffect(bus, tap, at);
-            _meters.Add(new Meter { Bus = name, Tap = tap, Ceiling = ceiling });
+            _meters.Add(new Meter { Bus = name, Tap = tap, Ceiling = ceiling, Limiter = hard });
         }
     }
 
@@ -287,6 +290,7 @@ public partial class SoundSystem : Node
         {
             int n = m.Tap.GetFramesAvailable();
             if (n <= 0) continue;
+            if (m.Limiter is { } limiter) m.Ceiling = limiter.CeilingDb;   // review F9: the ceiling after a slider change or the clip guard
             var frames = m.Tap.GetBuffer(n);
             foreach (var f in frames)
             {
@@ -377,21 +381,22 @@ public partial class SoundSystem : Node
     public static void ApplyMasterVolume(float linear)
     {
         AudioServer.SetBusVolumeDb(0, SoundMixPass.MasterBusDb(linear, MixClassic));
-        if (MixClassic) return;
-        for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
-            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter limiter)
-            {
-                if (!s_clipGuardOn) limiter.CeilingDb = MasterLimiterCeiling();
-                return;
-            }
-        AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = MasterLimiterCeiling(), PreGainDb = 0f });
+        AudioEffectHardLimiter? existing = null;
+        for (int i = 0; i < AudioServer.GetBusEffectCount(0) && existing is null; i++)
+            existing = AudioServer.GetBusEffect(0, i) as AudioEffectHardLimiter;
+        switch (SoundMixPass.MasterLimiterPlan(MixClassic, existing is not null))   // review F8: the steps and the ceiling are pinned engine-free (SoundMixPassTests)
+        {
+            case SoundMixPass.MasterLimiterStep.Update: existing!.CeilingDb = MasterLimiterCeiling(s_clipGuardOn); break;
+            case SoundMixPass.MasterLimiterStep.Add: AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = MasterLimiterCeiling(s_clipGuardOn), PreGainDb = 0f }); break;
+        }
     }
 
     /// <summary><c>--old-master-ceiling</c> (restore switch, hit-signatures P7): Master's limiter at -0.3 dB ahead of the bus volume, as before.</summary>
     public static readonly bool OldMasterCeiling = OS.GetCmdlineUserArgs().Contains("--old-master-ceiling");
 
-    /// <summary>Master's hard limiter ceiling for the bus's current volume (<see cref="SoundMixPass.MasterLimiterCeilingDb"/>).</summary>
-    static float MasterLimiterCeiling() => SoundMixPass.MasterLimiterCeilingDb(AudioServer.GetBusVolumeDb(0), OldMasterCeiling);
+    /// <summary>Master's hard limiter ceiling for the bus's current volume, or the clip guard's while <paramref name="clipGuardOn"/> (<see cref="SoundMixPass.MasterLimiterCeilingFor"/>).</summary>
+    static float MasterLimiterCeiling(bool clipGuardOn) =>
+        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling);
 
     /// <summary>Musou Mode's clip guard is on (it owns Master's ceiling meanwhile; the buses are shared by every sound system).</summary>
     static bool s_clipGuardOn;

@@ -754,7 +754,7 @@ public partial class NetworkView
                     else
                     {
                         // hit-signatures R1: what the shot strikes by the armour book (booked once per shot; the effects and the predicted confirm read the same)
-                        PostStruckSound(hitSound, at, offset, OwnShotStruck(victim), melee: false, "R1", $"P{victim}");
+                        PostStruckSound(hitSound, at, offset, OwnShotStruck(victim), melee: false, "R1", VictimLabel(victim));
                         if (victim > 0) _ownImpacts.Predict(victim, hit == ShotHit.Head, _connectedFor);   // R3b: this hit's body impact has sounded
                         OrkShotHit(victim, hit, index);
                     }
@@ -800,7 +800,7 @@ public partial class NetworkView
             var armourUp = ArmourUpForHit(shot.Hit, shotVictim, own: false, shot.Armoured);   // the victim's armour bit: the shooter's view and the victim's alike
             ExtrasShotMaterial(shot, shotVictim, ref armourUp);   // EXTRAS-HOOK: an added mode names the material of its own target (Musou Mode: armoured Orks play armour and flesh, the others flesh)
             if (!PartS) PostPlayerHitSound(hitSound, at, offset, armourUp);   // --old-hit-sound-state, Musou, Warfront
-            else PostStruckSound(hitSound, at, offset, RemoteShotStruck(shot, shotVictim), melee: false, "R4", $"P{shotVictim}");   // hit-signatures R4: the server's armour bit (the own player: his own state)
+            else PostStruckSound(hitSound, at, offset, RemoteShotStruck(shot, shotVictim), melee: false, "R4", VictimLabel(shotVictim));   // hit-signatures R4: the server's armour bit (the own player: his own state)
         }
         CountSound(shot.Hit == ShotHit.World ? "impact" : "body hit");
     }
