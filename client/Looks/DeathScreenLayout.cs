@@ -35,6 +35,8 @@ public enum DeathItemKind
     KeyCap, HintAction, HintValue, ErrorLine,
     /// <summary>An added screen's own body (added content's panel; the core draws only the frame round it).</summary>
     CustomBody,
+    /// <summary>M4: the vitals row when the killer died at or before the kill tick: KILLER SLAIN (no meters or numbers).</summary>
+    KillerSlain,
 }
 
 /// <summary>One laid-out piece: where, what text (empty for pictures and lines), and at which <c>UiType</c> level (0 for pictures and lines).</summary>
@@ -101,6 +103,8 @@ public static class DeathScreenLayout
     public const float RingScale = 0.47f, RingSide = 26f * RingScale, RingTopBottom = 24f * RingScale;
     public const float EmblemSize = 72f, IdentityHeight = 84f, SectionDivider = 12f, CardTail = 10f;
     public const float WeaponIcon = 48f, WeaponBlock = 60f, VitalsRow = 34f, PerkRow = 36f, PerkIcon = 30f;
+    /// <summary>M4: half the height of a painted vitals meter (the armoury's <c>arm-meter-track</c>, 124 x 22 art pixels, drawn 200 x 16).</summary>
+    public const float MeterHalf = 8f;
     public const float CompactTitleBlock = 58f;
     public const float HintRow = 36f, KeyCapHeight = 28f, KeyCapPad = 10f, KeyCapMin = 46f, FooterTop = 12f, FooterEnd = 4f, ErrorGap = 8f;
     public const float CentreHalf = 200f;
@@ -205,7 +209,14 @@ public static class DeathScreenLayout
         }
         y += MathF.Max(IdentityHeight, blockH);
         // M4 rows (protocol 96, KillInfo): the killer's armour and health at the kill. Laid out only when the card carries them; never placeholders.
-        if (card.Vitals is { } vitals)
+        if (card.Vitals is { KillerAlive: false })
+        {
+            y = Divider(r, xi0, xi1, y);
+            float cy = y + VitalsRow / 2f, ch = LineHeight(Caption);
+            r.Items.Add(new(DeathItemKind.KillerSlain, TextBox(xi0, cy - ch / 2f, DeathCardRules.KillerSlain, Caption, xi1, measure), DeathCardRules.KillerSlain, Caption));
+            y += VitalsRow;
+        }
+        else if (card.Vitals is { } vitals)
         {
             y = Divider(r, xi0, xi1, y);
             for (int row = 0; row < 2; row++)
@@ -214,7 +225,7 @@ public static class DeathScreenLayout
                 string number = row == 0 ? vitals.ArmourText : vitals.HealthText;
                 float cy = y + VitalsRow / 2f;
                 r.Items.Add(new(DeathItemKind.VitalsLabel, TextBox(xi0, cy - lh / 2f, label, Small, xi1, measure), label, Small, row));
-                r.Items.Add(new(DeathItemKind.VitalsMeter, new DeathBox(xi0 + 70f, cy - 7f, xi0 + 270f, cy + 7f), "", 0, row));
+                r.Items.Add(new(DeathItemKind.VitalsMeter, new DeathBox(xi0 + 70f, cy - MeterHalf, xi0 + 270f, cy + MeterHalf), "", 0, row));
                 float nw = measure(number, Caption);
                 r.Items.Add(new(DeathItemKind.VitalsNumber, new DeathBox(xi1 - nw, cy - LineHeight(Caption) / 2f, xi1, cy + LineHeight(Caption) / 2f), number, Caption, row));
                 y += VitalsRow;
