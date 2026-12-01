@@ -96,7 +96,8 @@ public static class FirstShot
 /// hits are unchanged; the charge's start keeps a weapon charge or charged shot under way; no new reload starts there.</item>
 /// <item>Aim ends the charge on the ground (the rush and its collision stop) on any tick after its start, into aim mode on that tick; it never ends the tackle or a charge held in the air.</item>
 /// <item>Aim ends the roll, the hops and the dash's landing on the tick it is seen; in the dash's flight it gives aim mode without ending or changing the flight.</item>
-/// <item>A trigger still engaged on the tick a charge or an evade ends counts as the sprint pull's latch (Shift + W held: the sprint stays off, the shot, charge or burst goes on as standing).</item>
+/// <item>A trigger still engaged on the tick a charge or an evade ends counts as the sprint pull's latch (Shift + W held: the sprint stays off, the shot, charge or burst goes on as standing),
+/// also when the move ends inside the tick's step (a wall, a landing) and for a rifle held through the roll; only a weapon that could fire (<see cref="CanCarry"/>).</item>
 /// <item>No movement spread: every shot uses the idle band (<see cref="Spread.SetFor"/>).</item>
 /// <item>On target: a converged shot (<see cref="Converged"/>) leaves from the eye before the tick's move (<see cref="AimedFrom"/>, <see cref="ShotRay"/>).</item>
 /// </list>
@@ -153,6 +154,13 @@ public static class MoveFire
         var from = before is { } b ? AimedFrom(b, next, input, c) : next;
         return (Combat.ShotOrigin(from, input, c, world), Combat.ShotDirection(input, c, from));
     }
+
+    /// <summary>
+    /// Whether the weapon in hand could carry a trigger held through a move's end into fire (review MIN-2): a weapon, not mid-switch, not overheated or venting, a round in the clip and no
+    /// reload taking it. Only then does the move's end latch the sprint pull (<see cref="FirstShot.LatchTicks"/>); a dry or overheated weapon lets the sprint take over as before.
+    /// </summary>
+    public static bool CanCarry(WeaponSpec? weapon, float switchLeft, int clip, bool overheated, bool venting, float reloadLeft) =>
+        weapon is not null && switchLeft <= 0f && !overheated && !venting && clip > 0 && !(reloadLeft > 0f && weapon.Recharge is null);
 
     /// <summary><see cref="PlayerState.ReadyTicks"/> as the weapon-up count: the roll mark reads as the hold (a shot has just left), everything else as it is.</summary>
     public static int ReadyCount(PlayerState s, SimConfig c) => c.MoveFire && s.ReadyTicks == RollMarkTicks(c) ? c.ReadyHoldTicks : s.ReadyTicks;

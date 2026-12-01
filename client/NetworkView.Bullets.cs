@@ -99,7 +99,7 @@ public partial class NetworkView
         // Move fire (item 1b): a converged shot leaves from the position before its tick's move (MoveFire.AimedFrom, the server's rule): the predicted state after the tick before.
         if (!ShotTicks.TryPick(_frameOwnEvents, nth, of, out uint tick) || !_sentInputs.TryGet(tick, out var sent)) return null;
         var state = _client is not null && _client.TryPredictedAfter(tick, out var at) ? at : me;
-        PlayerState? before = _client is null ? null : _client.TryPredictedAfter(tick - 1, out var prior) ? prior : tick == _client.Tick ? _client.PreviousPredicted : null;   // the tick before already acknowledged: the newest's predecessor
+        PlayerState? before = _client is not null && _client.TryPredictedBefore(tick, out var prior) ? prior : null;   // the kept prediction, the acknowledged state or the newest's predecessor (GameClient)
         return MoveFire.ShotRay(before, state, sent, c, _client?.Collision);
     }
 

@@ -89,5 +89,12 @@ public class MoveFireIsolationTests(ITestOutputHelper output)
         Assert.True((d with { Extras = ContentExtras.All }).MoveFire);
         Assert.True((d with { Extras = ContentProfiles.WarfrontProfile }).MoveFire);
         Assert.Equal(2, SmSim.FirstShot.Version);
+        // Review M7 / MIN-4: --old-first-shot turns move fire off, so --old-move-fire beside it changes nothing and is not hashed (Extended and Warfront).
+        foreach (var extras in new[] { ContentExtras.All, ContentProfiles.WarfrontProfile })
+        {
+            var oldFirst = d with { Extras = extras, OldFirstShot = true };
+            Assert.Equal(oldFirst.Hash(), (oldFirst with { OldMoveFire = true }).Hash());
+            Assert.NotEqual((d with { Extras = extras }).Hash(), oldFirst.Hash());
+        }
     }
 }
