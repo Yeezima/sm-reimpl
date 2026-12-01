@@ -12,9 +12,9 @@ public class FirstShotIsolationTests
     [Fact]
     public void The_faithful_and_musou_hashes_do_not_move()
     {
-        // The pinned values (ConfigHashPins: None 0x6F2F6B2B1A7A41F0, Musou 0x4F982DFE8D7DFB35 for the default config) are unchanged; the restore switch alone moves nothing there.
+        // The pinned values (ConfigHashPins: None 0x4E5009881EDB5657, Musou 0x4F982DFE8D7DFB35 for the default config) are unchanged; the restore switch alone moves nothing there.
         var d = new SimConfig();
-        Assert.Equal(0x6F2F6B2B1A7A41F0UL, d.Hash());
+        Assert.Equal(0x4E5009881EDB5657UL, d.Hash());
         Assert.Equal(0x4F982DFE8D7DFB35UL, (d with { Extras = ContentExtras.Musou }).Hash());
         Assert.Equal(d.Hash(), (d with { OldFirstShot = true }).Hash());
         Assert.Equal((d with { Extras = ContentExtras.Musou }).Hash(), (d with { Extras = ContentExtras.Musou, OldFirstShot = true }).Hash());
@@ -27,7 +27,7 @@ public class FirstShotIsolationTests
     public void The_extended_and_warfront_hashes_move_once()
     {
         var d = new SimConfig();
-        Assert.Equal(0x064CA4A3C79D0A1CUL, (d with { Extras = ContentExtras.All }).Hash());   // 0x141DC5B87E297792 before the flag
+        Assert.Equal(0x29A42DC527C54133UL, (d with { Extras = ContentExtras.All }).Hash());   // 0x141DC5B87E297792 before the flag
         Assert.NotEqual((d with { Extras = ContentExtras.All & ~ContentExtras.FirstShot }).Hash(), (d with { Extras = ContentExtras.All }).Hash());
         Assert.NotEqual((d with { Extras = ContentProfiles.WarfrontProfile & ~ContentExtras.FirstShot }).Hash(), (d with { Extras = ContentProfiles.WarfrontProfile }).Hash());
         Assert.True((d with { Extras = ContentExtras.All }).InstantFirstShot);

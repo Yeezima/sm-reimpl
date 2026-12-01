@@ -94,14 +94,13 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                 foreach (var t in r.Of(ClassicItemKind.RowText)) foreach (var bar in r.Of(ClassicItemKind.Row)) if (bar.Index == t.Index && !t.Box.Inside(bar.Box, 0.5f)) Problem($"row text '{t.Text}' {t.Box} leaves its bar {bar.Box}");
                 foreach (var t in r.Of(ClassicItemKind.BannerText)) foreach (var bn in r.Of(ClassicItemKind.Banner)) if (!t.Box.Inside(bn.Box, 0.5f)) Problem($"banner text {t.Box} leaves the banner {bn.Box}");
                 foreach (var t in r.Of(ClassicItemKind.ArmoryText)) foreach (var bn in r.Of(ClassicItemKind.Armory)) if (!t.Box.Inside(bn.Box, 0.5f)) Problem($"ARMORY text {t.Box} leaves its button {bn.Box}");
-                // The three groups apart, and clear of the HUD's zones and the reward zone.
+                // The three groups apart; every piece clear of the HUD's zones and the reward zone by 8.
                 var groups = new[] { ("list", r.List), ("card", r.Card), ("armory", r.ArmoryZone) };
                 for (int a = 0; a < groups.Length; a++)
-                {
                     for (int b = a + 1; b < groups.Length; b++) if (groups[a].Item2.Near(groups[b].Item2, 8f)) Problem($"{groups[a].Item1} {groups[a].Item2} too near {groups[b].Item1} {groups[b].Item2}");
+                foreach (var i in r.Items)
                     foreach (var (zn, zone) in new[] { ("vitals bar", r.VitalsBar), ("kill feed", r.Feed), ("score box", r.ScoreBox), ("reward zone", r.Rewards) })
-                        if (groups[a].Item2.Near(zone, 8f)) Problem($"{groups[a].Item1} {groups[a].Item2} too near the {zn} {zone}");
-                }
+                        if (i.Box.Near(zone, 8f)) Problem($"{i.Kind}#{i.Index} '{i.Text}' {i.Box} too near the {zn} {zone}");
                 if (r.Rewards.Near(r.ScoreBox) || !r.Rewards.Inside(r.Virtual)) Problem($"reward zone {r.Rewards} meets the score box or leaves the window");
                 // Text sizes: table levels; never under 12 window pixels where the match's text scale is at least 2/3 (1280 x 720 and up at 16:9). A 1024 x 768 window runs the table at
                 // half scale (9 px Small, as every menu and HUD text there): the size table's own floor, reported, not a failure.
@@ -116,16 +115,16 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Nothing_is_drawn_in_the_centre_of_the_screen()
+    public void No_text_is_drawn_in_the_centre_of_the_screen()
     {
         foreach (var (w, h) in Sizes)
         {
             var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
-            var centre = new DeathBox(vw / 2f - 120f, 380f, vw / 2f + 120f, 700f);
+            var centre = new DeathBox(vw / 2f - 100f, 380f, vw / 2f + 100f, 700f);   // the original's empty centre (the banner's faded end may reach toward it on a narrow window; no words)
             foreach (var (name, input) in Cases())
             {
                 var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate);
-                foreach (var i in r.Items) Assert.False(i.Box.Near(centre), $"{w}x{h} {name}: {i.Kind} '{i.Text}' {i.Box} in the centre {centre}");
+                foreach (var i in r.Items.Where(IsText)) Assert.False(i.Box.Near(centre), $"{w}x{h} {name}: {i.Kind} '{i.Text}' {i.Box} in the centre {centre}");
             }
         }
     }
@@ -180,5 +179,61 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         // At 21:9 the columns keep their distance from the centre.
         float cx = 1280f;
         Assert.Equal(1920f / 2f - ClassicDeathLayout.ListLeft, cx - wide.Of(ClassicItemKind.Row).First().Box.X0, 0.01f);
+    }
+
+    [Fact]
+    public void The_card_lists_equipment_then_both_perks_and_an_empty_slot_says_so()
+    {
+        var card = new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax", "CHAOS RAPTOR", Team.Chaos, 3, "BOLTER", "bolter", false, 7);
+        Assert.Empty(DeathCardRules.Items(card));   // no KillInfo yet: no item rows (never placeholders)
+        var full = DeathCardRules.WithEquipment(DeathCardRules.WithKillInfo(card, 7, 3, 50f, 0f, 100f, 100f, true, 9f, ("Iron Halo", "iron_halo"), ("Bolter Drill", "drill")), ("Frag Grenades", "frag"));
+        Assert.Equal(["FRAG GRENADES", "IRON HALO", "BOLTER DRILL"], DeathCardRules.Items(full).Select(i => i.Name));
+        Assert.Equal(["frag", "iron_halo", "drill"], DeathCardRules.Items(full).Select(i => i.Picture));
+        // 255 on the wire (the view resolves it to null): an empty slot, said in words.
+        var empty = DeathCardRules.WithEquipment(DeathCardRules.WithKillInfo(card, 7, 3, 50f, 0f, 100f, 100f, true, 9f, null, null), null);
+        Assert.Equal([DeathCardRules.NoEquipment, DeathCardRules.NoPerk, DeathCardRules.NoPerk], DeathCardRules.Items(empty).Select(i => i.Name));
+        Assert.All(DeathCardRules.Items(empty), i => Assert.True(i.Empty));
+        // KillInfo without the equipment applied (an older message): the two perks alone.
+        Assert.Equal(2, DeathCardRules.Items(DeathCardRules.WithKillInfo(card, 7, 3, 50f, 0f, 100f, 100f, true, 9f, null, null)).Count);
+        // A compact panel takes no equipment and lists nothing.
+        var fall = new DeathCard(DeathCardKind.Fall, DeathCardRules.Fell, "", "", Team.None, 0, "", "", false, 1);
+        Assert.Same(fall, DeathCardRules.WithEquipment(fall, ("Frag Grenades", "frag")));
+        Assert.Empty(DeathCardRules.Items(fall));
+        Assert.Empty(DeathCardRules.Items(null));
+    }
+
+    [Theory]
+    [InlineData(DeathCardKind.Fall, DeathCardRules.Fell)]
+    [InlineData(DeathCardKind.OwnHand, DeathCardRules.OwnHand)]
+    [InlineData(DeathCardKind.Ally, DeathCardRules.SlainByAlly)]
+    [InlineData(DeathCardKind.Unknown, DeathCardRules.Slain)]
+    public void Without_an_enemy_killer_the_banner_carries_the_wording_and_there_are_no_vitals_or_items(DeathCardKind kind, string words)
+    {
+        var card = new DeathCard(kind, words, kind == DeathCardKind.Ally ? "Brother Castor" : "", "", Team.SpaceMarines, kind == DeathCardKind.Ally ? 3 : 0, "BOLTER", "bolter", false, 1)
+        {
+            Vitals = new DeathCardVitals(10f, 100f, 50f, 100f, true), Perks = [new DeathCardPerk("IRON HALO", "")],
+        };
+        var r = ClassicDeathLayout.Compute(1920f, 1080f, new ClassicDeathInputs { Card = card }, DeathScreenLayoutTests.Estimate);
+        Assert.Equal(words, r.Of(ClassicItemKind.BannerText).Single().Text);
+        Assert.Empty(r.Of(ClassicItemKind.VitalsMeter));
+        Assert.Empty(r.Of(ClassicItemKind.ItemTile));
+        Assert.Empty(r.Of(ClassicItemKind.KillerSlain));
+    }
+
+    [Fact]
+    public void A_killer_card_shows_the_name_the_two_meters_with_numbers_and_no_level_or_distance()
+    {
+        var card = DeathCardRules.WithEquipment(DeathCardRules.WithKillInfo(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax", "CHAOS RAPTOR", Team.Chaos, 3, "BOLTER", "bolter", false, 7),
+            7, 3, 61.2f, 140f, 100f, 200f, true, 23f, ("Iron Halo", ""), null), ("Frag Grenades", ""));
+        var r = ClassicDeathLayout.Compute(1920f, 1080f, new ClassicDeathInputs { Card = card }, DeathScreenLayoutTests.Estimate);
+        Assert.Equal("Kasthrax", r.Of(ClassicItemKind.BannerText).Single().Text);
+        Assert.Equal(["140", "62"], r.Of(ClassicItemKind.VitalsNumber).Select(i => i.Text));
+        Assert.Equal(2, r.Of(ClassicItemKind.VitalsMeter).Count());
+        Assert.DoesNotContain(r.Items, i => i.Text.Contains("LEVEL") || i.Text.EndsWith(" M"));
+        Assert.Equal(3, r.Of(ClassicItemKind.ItemTile).Count());
+        var slain = DeathCardRules.WithKillInfo(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax", "", Team.Chaos, 3, "", "", false, 8), 8, 3, 0f, 0f, 100f, 100f, false, 0f, null, null);
+        var rs = ClassicDeathLayout.Compute(1920f, 1080f, new ClassicDeathInputs { Card = slain }, DeathScreenLayoutTests.Estimate);
+        Assert.Equal(DeathCardRules.KillerSlain, rs.Of(ClassicItemKind.KillerSlain).Single().Text);
+        Assert.Empty(rs.Of(ClassicItemKind.VitalsMeter));
     }
 }

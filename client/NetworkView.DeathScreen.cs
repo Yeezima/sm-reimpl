@@ -116,9 +116,11 @@ public partial class NetworkView
         (string, string)? Perk(int i) => i >= 0 && i < c.Perks.Count ? (Perks.NameOf(c.Perks[i]), c.Perks[i].Name) : null;
         _dsCard = DeathCardRules.WithKillInfo(card, info.Sequence, info.Killer, info.Health, info.Shield, info.HealthMax, info.ShieldMax, info.KillerAlive, info.Distance, Perk(info.Perk1), Perk(info.Perk2));
         if (_dsCard.Vitals is null) return;   // another killer: not this card's
+        // M3b: the killer's equipment slot (an index into the config's thrown items; -1 none): its name and the install's picture key, the item's wargear file.
+        _dsCard = DeathCardRules.WithEquipment(_dsCard, info.Equipment >= 0 && info.Equipment < c.Thrown.Count ? (EquipmentLabel(c.Thrown[info.Equipment]), c.Thrown[info.Equipment].Name) : null);
         GD.Print($"t {_connectedFor:F1} s: id {_client?.PlayerId} kill info #{info.Sequence}: killer P{info.Killer} " +
-                 (info.KillerAlive ? $"health {info.Health:F2}/{info.HealthMax:F0} ({_dsCard.Vitals.HealthText}) armour {info.Shield:F2}/{info.ShieldMax:F0} ({_dsCard.Vitals.ArmourText})" : "KILLER SLAIN") +
-                 $", perks '{_dsCard.Perks[0].Name}' + '{_dsCard.Perks[1].Name}', distance {info.Distance:F2} m ('{_dsCard.DistanceText}')");
+                 (info.KillerAlive ? $"health {info.Health:F2}/{info.HealthMax:F0} ({_dsCard.Vitals?.HealthText}) armour {info.Shield:F2}/{info.ShieldMax:F0} ({_dsCard.Vitals?.ArmourText})" : "KILLER SLAIN") +
+                 $", perks '{_dsCard.Perks[0].Name}' + '{_dsCard.Perks[1].Name}', equipment {info.Equipment} '{_dsCard.Equipment?.Name}', distance {info.Distance:F2} m ('{_dsCard.DistanceText}')");
     }
 
     /// <summary>The killing blow's name on the card: the weapon, the thrown item, the killer's melee weapon, the jump pack (a ground pound), the perk.</summary>

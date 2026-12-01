@@ -129,15 +129,23 @@ public static class ClassicDeathLayout
         float errW = FirstW * u;
         var errLines = input.Error.Length > 0 ? DeathScreenLayout.Wrap(input.Error, errW, small, 2, measure) : new List<string>();
         float errH = errLines.Count > 0 ? ErrorGap + errLines.Count * DeathScreenLayout.LineHeight(small) : 0f;
-        // Rows close up when there are many (design units): the first row and the rule band keep their size, the others share what is left above the floor.
-        float firstH = FirstH, rowH = RowH, gap = RowGap, band = points > 0 ? RuleBand : 0f;
+        // Rows close up when there are many (design units): the first row and the rule band keep their size (the band never less than the timer's line), the others share what is left above the
+        // floor, never thinner than a Small line. Rows that still do not fit (only with many Teleport Homer carriers) are left out from the last carrier up, never the picked one (ours).
+        float lineMin = (DeathScreenLayout.LineHeight(small) + 2f) / u;
+        float firstH = FirstH, rowH = RowH, gap = RowGap, band = points > 0 ? MathF.Max(RuleBand, (DeathScreenLayout.LineHeight(timerLevel) + 6f) / u) : 0f;
         float room = ListFloor - errH / u - FirstTop - firstH - band;
-        int others = n - 1;
+        var shown = new List<int>(n);
+        for (int i = 0; i < n; i++) shown.Add(i);
+        int fit = (int)MathF.Floor((room + MinGap) / (MathF.Max(MinRowH, lineMin) + MinGap));
+        for (int i = n - 1; i > 0 && shown.Count - 1 > fit; i--)
+            if (list.Rows[i].Kind == SpawnRowKind.Homer && !list.Rows[i].Picked) shown.Remove(i);
+        int others = shown.Count - 1;
         if (others > 0 && others * (rowH + gap) > room)
         {
-            float pitch = MathF.Max(MinRowH + MinGap, room / others);
+            float pitch = MathF.Max(MathF.Max(MinRowH, lineMin) + MinGap, room / others);
             gap = MathF.Max(MinGap, MathF.Min(RowGap, pitch * 0.12f));
-            rowH = MathF.Max(MinRowH, pitch - gap);
+            rowH = MathF.Max(MathF.Max(MinRowH, lineMin), pitch - gap);
+            if (rowH + gap > pitch) gap = MathF.Max(MinGap, pitch - rowH);   // the gap gives way first
         }
         if (rowH < RowH - 0.01f || DeathScreenLayout.LineHeight(rowLevel) > rowH * u) rowLevel = small;
         // The spawn room's timer, centred above the first row.
@@ -145,15 +153,17 @@ public static class ClassicDeathLayout
         var outline = new DeathBox(float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
         void Grow(DeathBox b) => outline = new DeathBox(MathF.Min(outline.X0, b.X0), MathF.Min(outline.Y0, b.Y0), MathF.Max(outline.X1, b.X1), MathF.Max(outline.Y1, b.Y1));
         float tw = measure(list.HomeTimer, timerLevel);
-        var homeTimer = new DeathBox(X(timerCx) - tw / 2f, Y(TimerTop), X(timerCx) + tw / 2f, Y(TimerTop + TimerH));
+        float tlh = MathF.Max(TimerH * u, DeathScreenLayout.LineHeight(timerLevel)), tBottom = Y(FirstTop) - 5f * u;
+        var homeTimer = new DeathBox(X(timerCx) - tw / 2f, tBottom - tlh, X(timerCx) + tw / 2f, tBottom);
         r.Items.Add(new(ClassicItemKind.HomeTimer, homeTimer, list.HomeTimer, timerLevel, -1));
         Grow(homeTimer);
         float y = FirstTop;
-        for (int i = 0; i < n; i++)
+        bool ruleDone = false;
+        foreach (int i in shown)
         {
             var row = list.Rows[i];
             bool first = i == 0;
-            if (i == top && points > 0)
+            if (!ruleDone && i >= top && points > 0)
             {
                 // The rule broken by the points' timer.
                 float mid = y + (band - gap) / 2f;
@@ -165,6 +175,7 @@ public static class ClassicDeathLayout
                 r.Items.Add(new(ClassicItemKind.Rule, new DeathBox(pt.X1 + clear, ruleY - 0.5f, X(ListLeft + RowW), ruleY + 0.5f), "", 0, 1));
                 Grow(pt);
                 y += band;
+                ruleDone = true;
             }
             float h = first ? firstH : rowH, w = first ? FirstW : RowW;
             var bar = B(ListLeft, y, ListLeft + w, y + h);
