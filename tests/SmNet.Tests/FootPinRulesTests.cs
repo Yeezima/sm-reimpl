@@ -359,6 +359,21 @@ public class FootPinRulesTests
     public void TheCorrectionReleaseThreshold(float offset, bool expected) =>
         Assert.Equal(expected, FootPinRules.CorrectionReleases(offset));
 
+    [Theory]
+    [InlineData(0f, true)]
+    [InlineData(0.25f, true)]
+    [InlineData(0.26f, true)]     // re-review I-1: the old cut-off zeroed 0.25 to 0.6 m, which the release no longer covers
+    [InlineData(0.47f, true)]
+    [InlineData(0.6f, true)]
+    [InlineData(0.61f, false)]    // released instead
+    [InlineData(float.NaN, false)]
+    [InlineData(float.PositiveInfinity, false)]
+    public void EveryRootOffsetARunningSettleCanSeeIsCompensated(float offset, bool expected)
+    {
+        Assert.Equal(expected, FootPinRules.RootOffsetCompensated(offset));
+        if (float.IsFinite(offset)) Assert.NotEqual(FootPinRules.RootOffsetCompensated(offset), FootPinRules.CorrectionReleases(offset));   // no band that is neither
+    }
+
     // Review B1 (2026-12-01): a released settle stays running in the viewer while its boots slide onto the pose; the rule releases it once.
 
     [Fact]
