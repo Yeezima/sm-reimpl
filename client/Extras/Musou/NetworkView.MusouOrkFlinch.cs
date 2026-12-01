@@ -48,7 +48,7 @@ public partial class NetworkView
             strength = MusouOrkFlinchRules.ShotStrength(weapon);
             what = $"shot {weapon ?? "-"}";
         }
-        _musouCrowd.Hit(e.Enemy, away, strength, shown[i].Type);
+        _musouCrowd.Hit(e.Enemy, away, strength, shown[i].Type, head: e.Value == 2);   // item 7: a head hit (marker 2) takes the headshot flinch
         _musouFlinchHits++;
         if (LogMusouFlinch) GD.Print($"MUSOU FLINCH t {_connectedFor:F3} enemy {e.Enemy} {shown[i].Type}: {what} x{strength:F2}");
     }

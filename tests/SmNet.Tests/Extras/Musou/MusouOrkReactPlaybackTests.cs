@@ -1,0 +1,228 @@
+using System;
+using System.Linq;
+using SmNet.Extras.Musou;
+using Xunit;
+using Num = System.Numerics;
+
+namespace SmNet.Tests.Extras.Musou;
+
+/// <summary>
+/// Item 7 (lead 43, owner 2026-12-01 "Build all five"): the Ork reaction played as the original plays it (<see cref="MusouOrkReactPlayback"/>, <see cref="MusouOrkReaction"/>): the clip chosen once by
+/// the hit's side, never laid backwards, blended in and out, re-triggered only after its window, the pulse inside it, and the arm mask. Client presentation only; synthetic directions, no original bytes.
+/// </summary>
+public class MusouOrkReactPlaybackTests
+{
+    // The Boy rig's 1HM head leans as measured 2026-11-29 (directions only; synthetic stand-ins for the run-time measurement): High_L, High_R, Mid_L, Mid_R, Low_L, Low_R, Headshot.
+    static readonly Num.Vector2[] Boy =
+    [
+        new(0.44f, 0.90f), new(-0.90f, 0.43f), new(-0.92f, -0.39f), new(-0.48f, -0.88f), new(-0.92f, 0.39f), new(1.00f, -0.06f), new(-0.81f, -0.59f),
+    ];
+    const int Headshot = 6;
+    static bool Body(int i) => i != Headshot;
+
+    static Num.Vector2 Dir(float deg) => new(MathF.Cos(deg * MathF.PI / 180f), MathF.Sin(deg * MathF.PI / 180f));
+
+    [Theory]
+    [InlineData(0f, -1f)]    // struck in front: pushed back
+    [InlineData(-1f, 0f)]    // struck on the right: pushed left
+    [InlineData(0f, 1f)]     // struck from behind: pushed forward
+    [InlineData(1f, 0f)]     // struck on the left: pushed right
+    public void The_clip_by_hit_side_leans_the_way_the_hit_pushes(float x, float y)
+    {
+        var away = new Num.Vector2(x, y);
+        for (int id = 1; id < 40; id++)
+        {
+            int i = MusouOrkReactPlayback.Pick(away, Boy, id, Body);
+            Assert.InRange(i, 0, Boy.Length - 1);
+            Assert.NotEqual(Headshot, i);
+            Assert.True(Num.Vector2.Dot(away, Boy[i]) >= MusouOrkReactPlayback.MinFit, $"({x},{y}) id {id}: clip {i} fits {Num.Vector2.Dot(away, Boy[i]):F2}");
+        }
+    }
+
+    [Fact]
+    public void No_clip_is_ever_taken_leaning_the_other_way()
+    {
+        for (int deg = 0; deg < 360; deg += 5)
+            for (int id = 1; id < 12; id++)
+            {
+                var d = Dir(deg);
+                int i = MusouOrkReactPlayback.Pick(d, Boy, id);
+                if (i >= 0) Assert.True(Num.Vector2.Dot(d, Boy[i]) >= MusouOrkReactPlayback.MinFit - 1e-5f, $"{deg} deg: clip {i}");
+            }
+    }
+
+    [Fact]
+    public void A_direction_no_clip_fits_takes_the_procedural_lean()
+    {
+        var leftOnly = new[] { new Num.Vector2(-1f, 0f), new Num.Vector2(-0.9f, 0.43f) };
+        Assert.Equal(-1, MusouOrkReactPlayback.Pick(new Num.Vector2(1f, 0f), leftOnly, 3));   // pushed right: nothing leans right
+        Assert.Equal(-1, MusouOrkReactPlayback.Pick(Num.Vector2.Zero, leftOnly, 3));
+        Assert.Equal(-1, MusouOrkReactPlayback.Pick(new Num.Vector2(1f, 0f), [Num.Vector2.Zero], 3));
+    }
+
+    [Fact]
+    public void The_same_Ork_takes_the_same_clip_and_a_wave_spreads_over_the_close_fits()
+    {
+        var away = new Num.Vector2(-1f, 0f);   // Mid_L, Low_L and High_R all fit within the spread
+        Assert.Equal(MusouOrkReactPlayback.Pick(away, Boy, 17, Body), MusouOrkReactPlayback.Pick(away, Boy, 17, Body));
+        var picks = Enumerable.Range(1, 60).Select(id => MusouOrkReactPlayback.Pick(away, Boy, id, Body)).Distinct().Count();
+        Assert.True(picks >= 2, $"{picks} clips over 60 Orks");
+    }
+
+    [Fact]
+    public void Weights_are_never_negative_and_never_past_the_cap()
+    {
+        foreach (float size in new[] { 0f, 0.1f, 0.5f, 1f, 2f, 2.5f, 10f })
+            foreach (float len in new[] { 0.05f, 0.15f, 0.41f, 1f })
+            {
+                float w = MusouOrkReactPlayback.Weight(size, 0.414f, len);
+                Assert.InRange(w, 0f, MusouOrkReactPlayback.WeightMax);
+            }
+        Assert.Equal(0f, MusouOrkReactPlayback.Weight(-1f, 0.414f, 0.4f));
+        Assert.Equal(0f, MusouOrkReactPlayback.Weight(1f, 0.414f, 0f));
+        // a light hit on a strong clip lies under its authored size (the twist of 2026-11-29 came from a weight near 1 and over)
+        Assert.InRange(MusouOrkReactPlayback.Weight(1f, 0.414f, 0.41f), 0.5f, 0.8f);
+    }
+
+    [Fact]
+    public void The_blend_rises_and_falls_over_the_graphs_0_167_s_and_stays_in_0_to_1()
+    {
+        const float len = 0.633f;
+        Assert.Equal(0f, MusouOrkReactPlayback.Blend(0f, len));
+        Assert.Equal(0f, MusouOrkReactPlayback.Blend(len, len));
+        Assert.Equal(1f, MusouOrkReactPlayback.Blend(MusouOrkReactPlayback.BlendSeconds, len), 4);
+        Assert.Equal(1f, MusouOrkReactPlayback.Blend(len - MusouOrkReactPlayback.BlendSeconds, len), 4);
+        float prev = 0f;
+        for (float t = 0f; t <= MusouOrkReactPlayback.BlendSeconds; t += 1f / 30f) { float b = MusouOrkReactPlayback.Blend(t, len); Assert.True(b >= prev - 1e-6f); prev = b; }
+        for (float t = -1f; t < 2f; t += 0.01f) Assert.InRange(MusouOrkReactPlayback.Blend(t, len), 0f, 1f);
+        Assert.InRange(MusouOrkReactPlayback.Blend(0.05f, 0.08f), 0f, 1f);   // a clip shorter than two blends
+    }
+
+    [Fact]
+    public void A_hit_inside_the_window_pulses_and_one_after_it_restarts()
+    {
+        var r = new MusouOrkReaction();
+        Assert.True(r.Hit(new Num.Vector2(0f, -1f), 1f, 0f, false));
+        r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        float dt = 1f / 30f, t = 0f;
+        int restarts = 0;
+        int clipAtStart = r.Clip;
+        // automatic fire at 12 a second from the left: the clip in play keeps its slot until the window, then restarts
+        for (int k = 0; k < 36; k++)
+        {
+            t += dt; r.Step(dt);
+            float before = r.ClipAge;
+            if (k % 3 == 0)
+            {
+                bool restarted = r.Hit(new Num.Vector2(1f, 0f), 1f, 0f, false);
+                if (restarted) { restarts++; Assert.True(before >= 0.667f * 0.633f - 1e-4f, $"restart at {before:F3} s"); r.Choose(5, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare); clipAtStart = r.Clip; }
+                else Assert.Equal(clipAtStart, r.Clip);   // inside the window: the clip in play is kept
+            }
+            Assert.True(r.WeightNow >= 0f && r.FromWeightNow >= 0f);
+        }
+        Assert.InRange(restarts, 1, 4);   // 1.2 s of fire: about one restart per 0.42 s window, never one per shot (12)
+        Assert.True(r.Pulse.Active);
+    }
+
+    [Fact]
+    public void Two_attackers_inside_the_window_never_switch_the_clip()
+    {
+        var r = new MusouOrkReaction();
+        r.Hit(new Num.Vector2(0f, -1f), 1f, 0f, false);
+        r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        float dt = 1f / 30f;
+        var prevPulse = Num.Vector2.Zero;
+        float worstStep = 0f;
+        for (int k = 0; k < 12; k++)   // 0.4 s, inside the window (0.42 s): front and left alternating every frame
+        {
+            r.Step(dt);
+            Assert.False(r.Hit(k % 2 == 0 ? new Num.Vector2(0f, -1f) : new Num.Vector2(1f, 0f), 1.3f, 0f, false));
+            Assert.Equal(3, r.Clip);
+            worstStep = MathF.Max(worstStep, (r.Pulse.Value - prevPulse).Length());
+            prevPulse = r.Pulse.Value;
+        }
+        // the pulse follows smoothly: never more than a third of its size in one frame (the old track jumped a full size)
+        Assert.True(worstStep <= MusouOrkReactPlayback.PulseShare * 1.3f * 0.4f, $"pulse step {worstStep:F3}");
+    }
+
+    [Fact]
+    public void A_restart_crossfades_the_leaving_clip_out_over_the_blend()
+    {
+        var r = new MusouOrkReaction();
+        r.Hit(new Num.Vector2(0f, -1f), 1f, 0f, false);
+        r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        for (int k = 0; k < 15; k++) r.Step(1f / 30f);   // 0.5 s: past the window
+        float shareBefore = r.Share;
+        Assert.True(r.Hit(new Num.Vector2(1f, 0f), 1f, 0f, false));
+        Assert.Equal(3, r.FromClip);
+        Assert.True(r.FromWeightNow > 0f);
+        Assert.Equal(shareBefore, r.Share, 4);   // the far tier's lean does not drop to nothing at the restart
+        r.Choose(5, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        for (int k = 0; k < 6; k++) r.Step(1f / 30f);
+        Assert.Equal(-1, r.FromClip);
+        Assert.Equal(0f, r.FromWeightNow);
+    }
+
+    [Fact]
+    public void A_reaction_ends_once_its_clip_and_pulse_are_over()
+    {
+        var r = new MusouOrkReaction();
+        r.Hit(new Num.Vector2(0f, -1f), 1f, 0f, false);
+        r.Choose(3, 0.5f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        int frames = 0;
+        while (r.Step(1f / 30f) && frames < 300) frames++;
+        Assert.InRange(frames, 14, 16);
+        Assert.False(r.Active);
+    }
+
+    [Fact]
+    public void The_procedural_lean_lasts_the_old_flinch_and_a_blast_waits_its_delay()
+    {
+        var r = new MusouOrkReaction();
+        r.Hit(new Num.Vector2(1f, 0f), 1f, 0.06f, false);
+        r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
+        Assert.Equal(MusouOrkReaction.ProceduralSeconds, r.Length);
+        r.Step(0.03f);
+        Assert.Equal(0f, r.Share);   // still in the blast's delay
+        r.Step(0.06f);
+        Assert.True(r.Share > 0f);
+    }
+
+    [Fact]
+    public void The_arm_mask_lays_spine_neck_and_head_whole_the_arms_at_a_quarter_and_never_the_legs()
+    {
+        // root 0, pelvis 1, spine1 2, spine2 3, spine3 4, neck 5, head 6, L clavicle 7, L upper arm 8, L hand 9, R clavicle 10, R hand 11, L thigh 12, R thigh 13, jaw 14 (under the head)
+        int[] parents = [-1, 0, 1, 2, 3, 4, 5, 4, 7, 8, 4, 10, 1, 1, 6];
+        var w = MusouOrkReactPlayback.MaskWeights(parents, spine1: 2, spine2: 3, spine3: 4, neck: 5);
+        Assert.Equal(0f, w[0]); Assert.Equal(0f, w[1]); Assert.Equal(0f, w[12]); Assert.Equal(0f, w[13]);
+        Assert.Equal(1f, w[2]); Assert.Equal(1f, w[3]); Assert.Equal(1f, w[4]); Assert.Equal(1f, w[5]); Assert.Equal(1f, w[6]); Assert.Equal(1f, w[14]);
+        foreach (int arm in new[] { 7, 8, 9, 10, 11 }) Assert.Equal(MusouOrkReactPlayback.ArmShare, w[arm]);
+        Assert.Equal(0.25f, MusouOrkReactPlayback.ArmShare);
+    }
+
+    [Theory]
+    [InlineData(0f, -1f, "Front")]
+    [InlineData(0f, 1f, "Back")]
+    public void The_Stagger_clip_is_front_or_back_by_the_hit_side(float x, float y, string side)
+    {
+        for (int id = 1; id < 20; id++)
+        {
+            string name = MusouOrkReactPlayback.StaggerClip(new Num.Vector2(x, y), id);
+            Assert.StartsWith($"BOY_1HM_REC_Lt_{side}_", name);
+            Assert.EndsWith("_01", name);
+        }
+        Assert.EndsWith("_L_01", MusouOrkReactPlayback.StaggerClip(new Num.Vector2(1f, -1f), 3));
+        Assert.EndsWith("_R_01", MusouOrkReactPlayback.StaggerClip(new Num.Vector2(-1f, -1f), 3));
+    }
+
+    [Fact]
+    public void The_graph_values_are_the_originals()
+    {
+        Assert.Equal(0.167f, MusouOrkReactPlayback.BlendSeconds);
+        Assert.Equal(0.667f, MusouOrkReactPlayback.RetriggerShare);
+        Assert.Equal(0.37f, MusouOrkReactPlayback.HeadshotRetriggerShare);
+        Assert.Equal(0.4f, MusouOrkReactPlayback.NobLightRetriggerShare);
+        Assert.Equal(0.52f, MusouOrkReactPlayback.NobBigRetriggerShare);
+        Assert.InRange(MusouOrkReactPlayback.StaggerBlendSeconds, 0.15f, 0.2f);
+    }
+}
