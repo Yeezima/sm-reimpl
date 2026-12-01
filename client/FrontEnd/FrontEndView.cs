@@ -518,6 +518,7 @@ public sealed partial class FrontEndView : Control
             case "graphics": ShowOptions(OptionsView.Graphics); break;
             case "sound": ShowOptions(OptionsView.Sound); break;
             case "interface": ShowOptions(OptionsView.Interface); break;
+            case "crosshair": ShowOptions(OptionsView.Crosshair); break;   // crosshair-1201
             case "controls" or "options": ShowOptions(OptionsView.Controls); break;
             default: ShowMainMenu(); break;
         }

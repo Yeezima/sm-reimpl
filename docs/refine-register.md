@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4602 spec table rows: **3439 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 865 rows of the changes document.
+Scanned 4628 spec table rows: **3463 tagged**, 761 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 868 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -46,26 +46,26 @@ Scanned 4602 spec table rows: **3439 tagged**, 760 not tagged (read from data wi
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 52 | 43 | 30 | 24 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
-| Customizer and paint | 64 | 56 | 42 | 22 | 0 |
+| Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 65 | 54 | 24 | 12 | 7 |
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3439** | 3122 | 2395 | 1042 | 37 |
+| **All areas** | **3463** | 3146 | 2405 | 1044 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2206 |
-| confidence: medium | 1178 |
-| confidence: low | 1106 |
-| notes: ours | 496 |
+| kind: ours | 2228 |
+| confidence: medium | 1186 |
+| confidence: low | 1108 |
+| notes: ours | 498 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
-| kind: estimate | 275 |
+| kind: estimate | 277 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
 | notes: provisional | 84 |
@@ -2984,7 +2984,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5AED6E4D` | Ragdoll lifecycle (client) | simulates until every body has been still (< 0.3 m/s and < 2 rad/s) for 3 s (the user's request), or 12 s at most, or the chest falls below −300 m; then the pose is kept and the physics freed; at most 16 corpses (simulating or lying; the oldest lying one goes… (s) | kind: provisional; confidence: none (low); notes: ours | user's request (3 s); the rest ours | Ragdoll lifecycle (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: simulates until every body has been still (< 0.3 m/s and < 2 rad/s)… | ☐ |
 | `R-42969A4B` | Death camera and vignette (client) | after the user's description of the original: the camera blends in 0.3 s (smoothstep) from the last view to a third-person orbit of the own ragdoll's chest, then rises to at least 0.4 rad elevation over 1.5 s and pulls back 1.2 m over 3 s (FOV to 60°), kept… (s) | kind: placeholder; confidence: none (low); notes: ours | after the user's description of the original; numbers ours | Death camera and vignette (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after the user's description of the original: the camera blends in… | ☐ |
 
-### Customizer and paint (64)
+### Customizer and paint (88)
 
 *Spec section: Armour paint (client only; not simulated)*
 
@@ -3069,6 +3069,35 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-55704A69` | Leap under a roof | **SUPERSEDED by Phase B (2026-11-25; the squad sim no longer moves retainers)** a flight whose middle has no clear line straight up (the HQ's tunnels, 8 m clear) keeps an apex of 2.5 m instead of the pack's height (m) | kind: estimate; confidence: low | review 1 finding 7 | Leap under a roof: compare with SM1 by measuring on a flat spot of the same map. Ours: SUPERSEDED by Phase B (2026-11-25; the squad sim no longer moves… | ☐ |
 | `R-C66B5369` | Rebind (mid-battle reconnect) | **SUPERSEDED by Phase B (2026-11-25; the squad sim no longer moves retainers)** `Rebind(key, player)` changes only the player id the squad answers to; positions, health, armour, downed state and orders stay; `Land` is for real landings and stands everyone up… | kind: ours | lead 29, defect found in W9 | Rebind (mid-battle reconnect): compare with SM1 with side-by-side screenshots in the same spot. Ours: SUPERSEDED by Phase B (2026-11-25; the squad sim no longer moves… | ☐ |
 | `R-8046E721` | Marine view fields | **SUPERSEDED by Phase B (2026-11-25; the squad sim no longer moves retainers)** `Firing` (a round was taken, held 0.3 s so a 10 Hz wire sample sees it), `Target` (the Ork id or -1), `ReviveShare` (0 to 1 of the revive hold), `Airborne` (in a leap or a pound's… | kind: ours | lead 29 and review 1 (for W10's wire) | Marine view fields: compare with SM1 with side-by-side screenshots in the same spot. Ours: SUPERSEDED by Phase B (2026-11-25; the squad sim no longer moves… | ☐ |
+
+*Spec section: Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-94F891EA` | Styles | ORIGINAL (the game's reticle; default), DOT, CROSS (axis-aligned), T-STYLE (CROSS without the top arm), RED DOT (dot and glow, no ring) | kind: ours | owner 2026-12-01, r1 answers, r2 | Styles: compare with SM1 with side-by-side screenshots in the same spot. Ours: ORIGINAL (the game's reticle; default), DOT, CROSS (axis-aligned)… | ☐ |
+| `R-B03B840D` | Units | pixels at 1080p times the window's height / 1080; HUD scale and the FOV reticle scale do not apply; every axis-aligned edge on a whole pixel (odd thickness centred on a pixel centre, even on a corner) (px) | kind: ours | lead's acceptance of the mockup report | Units: compare with SM1 with side-by-side screenshots in the same spot. Ours: pixels at 1080p times the window's height / 1080; HUD scale and the… | ☐ |
+| `R-C3B9D629` | Defaults | ORIGINAL; ready values green (00FF00) CROSS size 10, thickness 2, gap 4, outline on 1 black; DOT size 4; RED DOT red (FF2418) size 5 (px) | kind: ours | mockup report, accepted | Defaults: compare with SM1 with side-by-side screenshots in the same spot. Ours: ORIGINAL; ready values green (00FF00) CROSS size 10, thickness 2, gap… | ☐ |
+| `R-C8A1DD72` | Style change | a look still at its old style's defaults takes the new style's; a changed look keeps its values; enemy tint, hit marker and while-scoped carry over | kind: ours; confidence: medium | ours | Style change: compare with SM1 with side-by-side screenshots in the same spot. Ours: a look still at its old style's defaults takes the new style's; a… | ☐ |
+| `R-0FBE01A7` | Ranges | size 1-40, thickness 1-10, gap 0-30, rotation 0-90 (step 1), arms 0-40, outline 1-3, opacity / outline opacity / dot opacity 10-100 % (step 5), dot size 1-10 (default 2), hit marker 50-200 % (step 10) (px, degrees, %) | kind: ours | mockup report, accepted | Ranges: compare with SM1 with an overlaid screenshot taken from the same position. Ours: size 1-40, thickness 1-10, gap 0-30, rotation 0-90 (step 1), arms… | ☐ |
+| `R-B8C29DDD` | Opacity | scales the whole crosshair; outline and dot opacity multiply it; a colour's own alpha (the picker's) multiplies too | kind: ours; confidence: medium | ours | Opacity: compare with SM1 with side-by-side screenshots in the same spot. Ours: scales the whole crosshair; outline and dot opacity multiply it; a… | ☐ |
+| `R-4130013E` | Original style | only OPACITY (and the hit marker rows) live; the movie reticle, its spread, charge and brace clips and the plasma arcs drawn at that alpha | kind: ours | owner r1 answers | Original style: compare with SM1 with side-by-side screenshots in the same spot. Ours: only OPACITY (and the hit marker rows) live; the movie reticle, its… | ☐ |
+| `R-498B7D8E` | Colour presets | GREEN 00FF00, WHITE, RED FF2418, YELLOW FFE600, CYAN 00E5FF, MAGENTA FF00E6, ORANGE FF8A00, CUSTOM (the picker); outline adds BLACK; dot adds AS LINES (default) (RGBA) | kind: ours; confidence: medium | ours (mockup r2 swatches) | Colour presets: compare with SM1 with side-by-side screenshots in the same spot. Ours: GREEN 00FF00, WHITE, RED FF2418, YELLOW FFE600, CYAN 00E5FF, MAGENTA… | ☐ |
+| `R-653E81BC` | Enemy tint | OFF / RED (default, FF2418) / ORANGE / YELLOW / MAGENTA / CYAN / CUSTOM; colours the lines and the dot (AS LINES or not), never the outline; custom styles only | kind: ours; confidence: medium | owner 2026-12-01 | Enemy tint: compare with SM1 with side-by-side screenshots in the same spot. Ours: OFF / RED (default, FF2418) / ORANGE / YELLOW / MAGENTA / CYAN /… | ☐ |
+| `R-6D3724E0` | Follow spread | off by default; on, the CROSS / T-STYLE gap grows by `Frame.SpreadRadius` (1080p px, clamped 0-120); DOT and RED DOT never move (px) | kind: ours | owner 2026-12-01 | Follow spread: compare with SM1 with side-by-side screenshots in the same spot. Ours: off by default; on, the CROSS / T-STYLE gap grows by… | ☐ |
+| `R-2F6ABEDE` | Red dot | glow circles at 2.6 r + 1 (12 %), 1.8 r + 0.5 (25 %), 1.3 r (45 %), the dot r, a hot centre 0.45 r mixed 55 % toward white (when r >= 1.5 px) (px, alpha) | kind: estimate; confidence: low; notes: ours | ours (r2: "dot and glow") | Red dot: compare with SM1 with side-by-side screenshots in the same spot. Ours: glow circles at 2.6 r + 1 (12 %), 1.8 r + 0.5 (25 %), 1.3 r (45 %)… | ☐ |
+| `R-7A9A0652` | Rotation | 0 and 90 degrees stay whole-pixel rectangles; other angles are polygons (no smoothing) (degrees) | kind: ours; confidence: medium | ours | Rotation: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: 0 and 90 degrees stay whole-pixel rectangles; other angles are… | ☐ |
+| `R-B38DF2D5` | Hit marker | ORIGINAL (default: the movie's `hit_mc`, scaled by the size; the M44 ticks without the movie) / COLOUR (four ticks: radius 12 + 20 t, length 12, widths 2.5 and 5, times the size; life 0.28 s, a kill 0.55 s red, a headshot warm 1, 0.9, 0.45) / OFF; uses the… (px, s) | kind: ours; confidence: medium | owner 2026-12-01; tick numbers are the M44 marker's | Hit marker: compare with SM1 with side-by-side screenshots in the same spot. Ours: ORIGINAL (default: the movie's hit_mc, scaled by the size; the M44… | ☐ |
+| `R-5E3391B8` | While scoped | HIDDEN (default: the scope's own reticle, no custom crosshair) / SCOPE CENTRE (the scope without its centre, the custom crosshair concentric) / OVER SCOPE (the custom crosshair over the whole scope); ORIGINAL style always HIDDEN | kind: ours | owner r1 answers, r2 | While scoped: compare with SM1 with side-by-side screenshots in the same spot. Ours: HIDDEN (default: the scope's own reticle, no custom crosshair) /… | ☐ |
+| `R-FD087A2B` | Scope centre: Stalker | the detached reticle clip (`crosshair`, c135: the white ring-dot c131 and the spread glow c133) is not drawn; the inner circle (c136, about 36 px radius at 720) stays | kind: ours | lead's definitions (r1); the data's pieces measured with a probe | Scope centre: Stalker: compare with SM1 with side-by-side screenshots in the same spot. Ours: the detached reticle clip (crosshair, c135: the white ring-dot c131… | ☐ |
+| `R-D71729F6` | Scope centre: Lascannon | the picture rendered without every outline lying wholly within 8 movie px of the reticle centre: the white centre diamond (shape 216's centre contours, 2.85 px half-size, drawn four times) goes, the four diagonal ticks (from about 20 px) stay (movie px) | kind: ours; confidence: medium | lead's definitions (r1); ours (the radius) | Scope centre: Lascannon: compare with SM1 with side-by-side screenshots in the same spot. Ours: the picture rendered without every outline lying wholly within 8… | ☐ |
+| `R-CF3035EC` | Weapon types | ALL (main) / PISTOLS (bolt pistol, plasma pistol, True Grit bolter: `*_pistol_bolter*`) / RIFLES (bolter, storm bolter, Stalker, plasma gun, melta, launcher) / HEAVIES (heavy bolter, lascannon, plasma cannon, autocannon); each SAME AS MAIN by default; off… | kind: ours | owner r1 answers | Weapon types: compare with SM1 with side-by-side screenshots in the same spot. Ours: ALL (main) / PISTOLS (bolt pistol, plasma pistol, True Grit bolter:… | ☐ |
+| `R-B403F599` | Lascannon at the hip | no crosshair unless HEAVIES has its own custom style (SAME AS MAIN off, not ORIGINAL); its scope uses the type's look | kind: ours | owner 2026-10-29 and r1 answers | Lascannon at the hip: compare with SM1 with side-by-side screenshots in the same spot. Ours: no crosshair unless HEAVIES has its own custom style (SAME AS MAIN… | ☐ |
+| `R-D088FA10` | Plasma arcs and brace clip | still drawn with a custom style (the heat arc, the charge arc; the heavy bolter's reticle only while its brace clip plays) | kind: ours; confidence: medium | lead's acceptance (r1) | Plasma arcs and brace clip: compare with SM1 with side-by-side screenshots in the same spot. Ours: still drawn with a custom style (the heat arc, the charge arc; the… | ☐ |
+| `R-AED5DF39` | Greyed rows | sheet 01f: a row that does nothing for the style rests (greyed, not focusable); a switch's rows rest while it is off; HIT MARKER SIZE rests while the hit marker is OFF; on PISTOLS / RIFLES / HEAVIES with SAME AS MAIN on, every row under it rests | kind: ours | mockup r2 01f | Greyed rows: compare with SM1 with side-by-side screenshots in the same spot. Ours: sheet 01f: a row that does nothing for the style rests (greyed, not… | ☐ |
+| `R-3AEE7C99` | Share code | `SMXH-1-` + base64url of 39 bytes (every main-look value) + a checksum byte (weighted sum mod 251); main crosshair only; a damaged or unknown code shows a message and changes nothing; a newer version's code is refused with its own message | kind: ours | owner 2026-12-01 ("share code"); format ours | Share code: compare with SM1 with side-by-side screenshots in the same spot. Ours: SMXH-1- + base64url of 39 bytes (every main-look value) + a checksum… | ☐ |
+| `R-7CBC44DB` | Colour picker | square (saturation x, brightness y), hue bar (red at top and bottom), alpha bar; hex `#RRGGBBAA` / `#RRGGBB` / `#RGB`; presets white, green, yellow, cyan, magenta, red, orange, black; LAST 8 newest first, saved as `recentColours`; arrows nudge 1 % after Enter… | kind: ours | owner r1 answers, r2 image 02 | Colour picker: compare with SM1 with side-by-side screenshots in the same spot. Ours: square (saturation x, brightness y), hue bar (red at top and bottom)… | ☐ |
+| `R-11F93AB4` | Saving | `frontend.json` `options.crosshair` (`main`, and `pistols` / `rifles` / `heavies` when not same as main), absent at the defaults; REVERT restores it with the other options | kind: ours | ours | Saving: compare with SM1 with side-by-side screenshots in the same spot. Ours: frontend.json options.crosshair (main, and pistols / rifles / heavies… | ☐ |
+| `R-2BD7B8A9` | Preview | the menu's own picture as the game frame, the crosshair at its true window-pixel size; the Original style shown as the M44 circle and ticks at its opacity (the movie reticle is drawn only in a match) | kind: estimate; confidence: low; notes: ours | ours | Preview: compare with SM1 with side-by-side screenshots in the same spot. Ours: the menu's own picture as the game frame, the crosshair at its true… | ☐ |
 
 ### Animation blending (7)
 
@@ -6632,6 +6661,9 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-4A30D832` | The front end's menus (ui/menu-rebuild, owner 2026-11-01) | Ours: the owner's Half-Life 2 style layout replaces the Join screen and SM1's front end. Title "SM - REIMPL" and a column of small white capitals at the reference's positions, transparent text buttons, DejaVu Sans Bold in one colour everywhere; main menu PLAYER VERSUS PLAYER (HOST LOCAL LOBBY, JOIN SERVER, JOIN LOCAL… | The options' defaults keep the old behaviour | tag: client convenience, no spec parameter; every value in `GameOptions` is ours | The front end's menus (ui/menu-rebuild, owner 2026-11-01): compare with SM1 by feel or video. Ours: Ours: the owner's Half-Life 2 style layout replaces the Join screen… | ☐ |
 | `C-7EA9E63E` | Lighting presets (ui/lighting-presets, owner 2026-11-06) | Ours, an added option: LIGHTING PRESET in OPTIONS, GRAPHICS (main menu and Esc menu) with the owner's ten names: Faithful Remaster (default: today's look, nothing touched), Natural Cinema, Pale Ashfall, Golden Epic, Blue-Hour Steel, Stormbreak, Gothic Chiaroscuro, Forge Amber, Bleach-Bypass Warfilm, Ash + Color… | Whether each look reads as its name; whether any preset makes players harder to see in a real match | tag: client option, no spec parameter | Lighting presets (ui/lighting-presets, owner 2026-11-06): compare with SM1 by feel or video. Ours: Ours, an added option: LIGHTING PRESET in OPTIONS, GRAPHICS (main… | ☐ |
 | `C-2A746CD2` | Focus glow (ui/focus-glow, owner 2026-11-06) | Ours, an added UI cue: the control that A or a left click would activate (focused button, choice row, tab, list row, slider) shows a soft white halo, drawn once for every menu (`FocusGlow`, a canvas layer over the menus; additive, 14 px feather, 0.24 strength, 0.08 s fade-in, sized to a row's words); moving the mouse… | Strength and size of the halo by eye | tag: client UI, no spec parameter | Focus glow (ui/focus-glow, owner 2026-11-06): compare with SM1 by feel or video. Ours: Ours, an added UI cue: the control that A or a left click would… | ☐ |
+| `C-1E0CFA84` | Crosshair customizer (crosshair-1201, owner decisions 2026-12-01, mockup r2 approved; client only) | Ours, an added option: OPTIONS, CROSSHAIR (until the six-tab strip lands: INTERFACE's CROSSHAIR button or `--options-tab crosshair`). Styles ORIGINAL (the game's reticle, the default, only its opacity changes), DOT, CROSS, T-STYLE (a cross without its top arm), RED DOT (a dot and its glow, no ring); colour (presets… | The original had only its own reticles | "Crosshair customizer" | Crosshair customizer (crosshair-1201, owner decisions…: compare with SM1 by feel or video. Ours: Ours, an added option: OPTIONS, CROSSHAIR (until the six-tab strip… | ☐ |
+| `C-AFAB6D72` | Shared colour picker (crosshair-1201; client only) | Ours: a saturation / brightness square, hue and alpha bars, NEW / CURRENT, a `#RRGGBBAA` field, 8 presets and the last 8 colours (kept in `frontend.json`), OK / CANCEL (Esc restores); opens over the rows column | The original had no colour options | "Crosshair customizer" | Shared colour picker (crosshair-1201; client only): compare with SM1 by feel or video. Ours: Ours: a saturation / brightness square, hue and alpha bars, NEW /… | ☐ |
+| `C-06AD5DEE` | Scope overlay at the reticle container's place (crosshair-1201 scope offset fix; client only) | Ours, a fix toward the data: the Stalker and Lascannon scope pictures now include the reticle container's offset (-0.8, -3.15 movie px, read from `Hud.gfx`) that the hip reticles already had, so their centres sit on the screen centre; before they sat about 1.2 px right and 4.7 px low at 1080p. `--old-scope-offset`… | None: the container's place is in the data | "Crosshair customizer" | Scope overlay at the reticle container's place…: compare with SM1 by measuring on a flat spot of the same map. Ours: Ours, a fix toward the data: the Stalker and Lascannon scope pictures… | ☐ |
 
 #### Melee interaction pass (anim/melee-interaction; protocol 48, no wire change)
 
@@ -7357,4 +7389,5 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-F62A3D5F` | Wire | Warfront faction (Chaos Warfront C1; added content; owner brief 2026-11-24 rev 1, decision 2026-11-25) |
 | `R-1B6BA160` | Wire | Added content: Warfront Chaos: warp breaches (C4) (branch `claude/chaos-breach-1125`, 2026-11-25; `WarfrontRules.Version` 26, shared with C3's body rule; added content, Warfront only; the Chaos section, envelope tag 51) |
 | `R-86C8D220` | Wire | Added content: Warfront Chaos: the finale (C5) (branch `claude/chaos-finale-1125`, 2026-11-25; `WarfrontRules.Version` 28; added content, Warfront only; the Chaos section, envelope tag 51, kinds 16 and 17) |
+| `R-A5333C8D` | Test aid | Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change) |
 
