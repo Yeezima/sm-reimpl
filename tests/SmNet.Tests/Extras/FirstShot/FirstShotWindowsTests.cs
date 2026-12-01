@@ -52,8 +52,10 @@ public class FirstShotWindowsTests(ITestOutputHelper output)
         int first = -1;
         for (int t = 1; t < 90 && first < 0; t++) if (Tap(Faithful, window, t).Count > 0) first = t;
         Assert.True(first > 0, $"{window}: no legal tick found");
-        for (int t = 1; t < first; t++) Assert.Empty(Tap(Flag, window, t));
-        Assert.Equal(first, Assert.Single(Tap(Flag, window, first)));
+        // Move fire (item 1b): a pistol fires during the dash and its landing, so the dash windows are item 1's (--old-move-fire); the rifle and heavy windows hold under move fire too.
+        var flag = window.Contains("assault") ? Item1 : Flag;
+        for (int t = 1; t < first; t++) Assert.Empty(Tap(flag, window, t));
+        Assert.Equal(first, Assert.Single(Tap(flag, window, first)));
         var faithful = Tap(Faithful, window, first);
         output.WriteLine($"{window}: first legal tick {first} ({first * Dt:F3} s); faithful shot at {faithful[0]}, flag at {first}");
     }

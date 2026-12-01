@@ -524,13 +524,15 @@ public static class Evade
         Step(s, spec, t, c, world, out wallHit, out _);
 
     /// <param name="landed">M44: a dash's flight met the ground on its way down this tick (its landing part starts: <see cref="After"/>).</param>
-    internal static PlayerState Step(PlayerState s, EvadeSpec spec, Tick t, SimConfig c, CollisionWorld? world, out bool wallHit, out bool landed)
+    /// <param name="distanceScale">Move fire (item 1b; <see cref="MoveFire.RollFireDistance"/>): the share of the clip's horizontal step this tick moves (the roll shortened while firing); 1: the clip's own.</param>
+    internal static PlayerState Step(PlayerState s, EvadeSpec spec, Tick t, SimConfig c, CollisionWorld? world, out bool wallHit, out bool landed, float distanceScale = 1f)
     {
         float dt = c.TickSeconds;
         var move = Part(spec.Move(t.Direction), t.Landed);
         // Clip time at the start and end of this tick: tick n plays (n − 1, n] × dt; a landing part starts one tick later (tick 1 = time 0).
         float to = Played(t.Ticks, t.Landed, dt), from = MathF.Max(0f, to - dt);
         var local = move.At(to) - move.At(from);
+        if (distanceScale != 1f) local *= distanceScale;
         var forward = new Vector2(-MathF.Sin(t.Yaw), MathF.Cos(t.Yaw));   // yaw 0 faces +Y, as in movement
         var right = new Vector2(forward.Y, -forward.X);
         var delta = right * local.X + forward * local.Y;

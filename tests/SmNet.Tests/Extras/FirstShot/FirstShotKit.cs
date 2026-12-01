@@ -9,6 +9,7 @@ namespace SmNet.Tests.Extras.FirstShot;
 /// <item><see cref="Faithful"/>: no added content (the faithful rules: the M31 raise, the 2026-11-01 no-fire sprint, the old pistol cancel).</item>
 /// <item><see cref="Flag"/>: <see cref="ContentExtras.FirstShot"/> alone (the rules under test).</item>
 /// <item><see cref="Restored"/>: the flag with the restore switch <c>--old-first-shot</c>.</item>
+/// <item><see cref="Item1"/>: the flag with move fire's restore switch <c>--old-move-fire</c> (item 1b, 2026-12-01): item 1's rules alone, for the tests that pin them where move fire changes them.</item>
 /// </list>
 /// </summary>
 internal static class FirstShotKit
@@ -62,6 +63,7 @@ internal static class FirstShotKit
     public static readonly SimConfig Faithful = Base;
     public static readonly SimConfig Flag = Base with { Extras = ContentExtras.FirstShot };
     public static readonly SimConfig Restored = Flag with { OldFirstShot = true };
+    public static readonly SimConfig Item1 = Flag with { OldMoveFire = true };
 
     public static PlayerState Fresh(SimConfig c, int cls, WeaponSlot? slot = null)
     {

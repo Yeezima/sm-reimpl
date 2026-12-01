@@ -325,12 +325,12 @@ public class FirstShotRulesTests(ITestOutputHelper output)
             Assert.False(Step(ref f, Faithful, F | M).Fired);
             Assert.False(f.Charging);
         }
-        // The hop (the Assault's dash) the same way: Fire held through the dash's start.
-        int hop = HopTick(Flag);
-        var h = Fresh(Flag, AssaultPlasma);
+        // The hop (the Assault's dash) the same way: Fire held through the dash's start. Item 1's rule (--old-move-fire): under move fire the pistol's charge carries into the dash (MoveFireEvadeTests).
+        int hop = HopTick(Item1);
+        var h = Fresh(Item1, AssaultPlasma);
         var shots = new List<int>();
         for (int k = -2; k <= hop + 3; k++)
-            if (Step(ref h, Flag, (k <= hop ? F : N) | (k == 1 ? InputButtons.Jump : N), 0f, 1f).Fired) shots.Add(k);
+            if (Step(ref h, Item1, (k <= hop ? F : N) | (k == 1 ? InputButtons.Jump : N), 0f, 1f).Fired) shots.Add(k);
         Assert.Equal([hop], shots);
     }
 

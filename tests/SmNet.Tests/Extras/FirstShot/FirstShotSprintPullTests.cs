@@ -141,7 +141,8 @@ public class FirstShotSprintPullTests
     [Fact]
     public void The_bull_rush_stays_committed()
     {
-        var rushConfig = ChargeCancelKit();
+        // Item 1's rule (--old-move-fire): move fire (item 1b) fires during the charge instead (MoveFireChargeTests).
+        var rushConfig = ChargeCancelKit() with { OldMoveFire = true };
         var s = Combat.Respawned(new PlayerState(1, System.Numerics.Vector3.Zero, System.Numerics.Vector3.Zero, 0f, true) { Class = 0 }, rushConfig);
         for (int k = 0; k < 30; k++) Step(ref s, rushConfig, S, 0f, 1f);
         Step(ref s, rushConfig, S | InputButtons.MeleeHeavy, 0f, 1f);
