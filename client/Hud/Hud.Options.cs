@@ -57,6 +57,12 @@ public sealed partial class Hud
 
     bool Shown(HudElement e) => _opt.IsShown(e);
 
+    /// <summary>While the name tags and markers draw under a team colour set other than ORIGINAL: their added pieces stay in the segment (recoloured) instead of the add layer.</summary>
+    bool _recolourDraw;
+
+    void BeginRecolour() => _recolourDraw = _opt.Colours != TeamColourSet.Original;
+    void EndRecolour() => _recolourDraw = false;
+
     /// <summary>The kill feed's rows and time (the movie feed shows 3 for 4 s by default).</summary>
     int FeedRowsShown => _opt.FeedLines;
     double FeedLifeShown => _opt.FeedSeconds;
@@ -90,8 +96,8 @@ public sealed partial class Hud
             if (ally_on || enemy_on) {
                 vec3 h = hsv(COLOR.rgb);
                 float sat = smoothstep(0.30, 0.50, h.y);
-                float gold = ally_on ? sat * (1.0 - smoothstep(0.045, 0.085, abs(h.x - 0.13))) : 0.0;
-                float red = enemy_on ? sat * (1.0 - smoothstep(0.035, 0.07, min(h.x, 1.0 - h.x))) : 0.0;
+                float gold = ally_on ? sat * (1.0 - smoothstep(0.035, 0.06, abs(h.x - 0.13))) : 0.0;
+                float red = enemy_on ? sat * (1.0 - smoothstep(0.055, 0.075, min(h.x, 1.0 - h.x))) : 0.0;   // red to orange-red (the Chaos star's art)
                 // A replaced colour keeps the pixel's share of the art's own brightness (its gold peaks near 0.98, its red near 0.9); Original's red only turns its hue (the nudge).
                 vec3 toAlly = ally * clamp(h.z / 0.98, 0.0, 1.2);
                 vec3 toEnemy = enemy_rotate ? rgb(vec3(fract(h.x + enemy_shift + 1.0), h.y, h.z)) : enemy * clamp(h.z / 0.90, 0.0, 1.2);
