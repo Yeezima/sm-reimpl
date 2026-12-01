@@ -102,7 +102,7 @@ public static class DeathScreenLayout
     public const float EmblemSize = 72f, IdentityHeight = 84f, SectionDivider = 12f, CardTail = 10f;
     public const float WeaponIcon = 48f, WeaponBlock = 60f, VitalsRow = 34f, PerkRow = 36f, PerkIcon = 30f;
     public const float CompactTitleBlock = 58f;
-    public const float HintRow = 36f, KeyCapHeight = 28f, KeyCapPad = 10f, KeyCapMin = 40f, FooterTop = 12f, FooterEnd = 4f, ErrorGap = 8f;
+    public const float HintRow = 36f, KeyCapHeight = 28f, KeyCapPad = 10f, KeyCapMin = 46f, FooterTop = 12f, FooterEnd = 4f, ErrorGap = 8f;
     public const float CentreHalf = 200f;
     public static readonly DeathBox TitleZone = new(-CentreHalf, 205f, CentreHalf, 250f), CountdownZone = new(-CentreHalf, 258f, CentreHalf, 294f);
     /// <summary>The late error (after the respawn, no panel up): centred at the old hint's place, at most two lines.</summary>
