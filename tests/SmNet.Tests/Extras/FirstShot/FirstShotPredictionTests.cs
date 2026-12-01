@@ -34,8 +34,8 @@ public class FirstShotPredictionTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Move fire (item 1b, 2026-12-01): pistols firing through rolls, hops and dashes, every weapon through the charge and the aerial tackle, Aim ending a charge, the roll's shortening (its mark in
-    /// ReadyTicks across the reconcile), under 150 ms round trip and 5 % loss: 0 mismatches.
+    /// Move fire (item 1b, 2026-12-01): pistols firing through rolls, hops and dashes, every weapon through the charge and the aerial tackle, Aim ending a charge, Aim's instant cuts of the roll,
+    /// the hops and the dash landing (and aim mode in the dash's flight), the roll's shortening (its mark in ReadyTicks across the reconcile), under 150 ms round trip and 5 % loss: 0 mismatches.
     /// </summary>
     [Theory]
     [InlineData(921, "move fire")]
@@ -55,8 +55,13 @@ public class FirstShotPredictionTests(ITestOutputHelper output)
             float mx = 0f, my = 0f;
             if (phase == 1 && cycle % 2 == 0) b |= InputButtons.SlotPistol;   // pistols in hand every other cycle, the primary in the others
             if (phase == 1 && cycle % 2 == 1) b |= InputButtons.SlotPrimary;
-            switch (cycle % 5)
+            switch (cycle % 6)
             {
+                case 5:   // Aim's instant cuts (lead ruling 2026-12-01): a roll or hop ended by Aim mid-move; the dash aimed in its flight (no cut) and its landing ended by Aim; taps with Aim
+                    if (phase == 20) { b |= InputButtons.Jump; my = 1f; }
+                    if (phase is >= 26 and < 32 || phase is >= 44 and < 52) b |= InputButtons.Aim;
+                    if (phase is 27 or 45 or 50) b |= InputButtons.Fire;
+                    break;
                 case 0:   // a roll or hop (Space with the stick), fire mashed through it
                     if (phase == 20) { b |= InputButtons.Jump; my = 1f; }
                     if (phase is > 20 and < 55 && phase % 3 == 0) b |= InputButtons.Fire;

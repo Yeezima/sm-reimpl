@@ -34,8 +34,9 @@ namespace SmClient;
 /// </para>
 /// <para>
 /// The ray. Own shots: the input that was sent (a ring of the last 64, <see cref="NoteSentInput"/>) run through the server's own rules
-/// (<see cref="Combat.ShotOrigin"/>, <see cref="Combat.ShotDirection(PlayerInput, SimConfig, PlayerState)"/>), so the picture's origin, direction, scatter and end are what the
-/// server resolves (before: the camera ray of the previous frame). Other players' shots: shot records carry the end only, so the origin is rebuilt by the
+/// (<see cref="MoveFire.ShotRay"/>: <see cref="Combat.ShotOrigin"/>, <see cref="Combat.ShotDirection(PlayerInput, SimConfig, PlayerState)"/>), so the picture's origin, direction, scatter and end are what the
+/// server resolves (before: the camera ray of the previous frame). Under move fire (Extended + Warfront) a converged shot's origin is taken from the predicted position before the shot's tick
+/// (the state after the tick before), with the scatter from the state after it, as the server takes it from the position before the tick's move (<see cref="MoveFire.AimedFrom"/>). Other players' shots: shot records carry the end only, so the origin is rebuilt by the
 /// shooter's own rule: the point of its camera ray (the original rig for its weapon and aim state, <see cref="NetworkView.RemoteShotOrigin"/>) nearest its eye, bounded as the server bounds
 /// it, and the direction runs from there to the end. That is an **interpretation**: the real origin differs by the camera's wall pull-in and aim blend, a few centimetres
 /// to a few decimetres at the muzzle and nothing at the end (spec "Visible bullets on the damaging path").
@@ -95,9 +96,11 @@ public partial class NetworkView
     {
         // The nth of the `of` shots drawn this frame belongs to the nth of the last `of` fired events (a slow frame runs several ticks); the origin, the
         // scatter and the eye are the predicted state of that tick, not the frame's last one (GameClient.TryPredictedAfter; `me` when it is gone).
+        // Move fire (item 1b): a converged shot leaves from the position before its tick's move (MoveFire.AimedFrom, the server's rule): the predicted state after the tick before.
         if (!ShotTicks.TryPick(_frameOwnEvents, nth, of, out uint tick) || !_sentInputs.TryGet(tick, out var sent)) return null;
         var state = _client is not null && _client.TryPredictedAfter(tick, out var at) ? at : me;
-        return (Combat.ShotOrigin(state, sent, c, _client?.Collision), Combat.ShotDirection(sent, c, state));
+        PlayerState? before = _client is null ? null : _client.TryPredictedAfter(tick - 1, out var prior) ? prior : tick == _client.Tick ? _client.PreviousPredicted : null;   // the tick before already acknowledged: the newest's predecessor
+        return MoveFire.ShotRay(before, state, sent, c, _client?.Collision);
     }
 
     // ---- other players' shots ----

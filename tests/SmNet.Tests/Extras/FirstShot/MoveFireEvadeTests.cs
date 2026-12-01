@@ -244,20 +244,29 @@ public class MoveFireEvadeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Aim_ends_the_dash_landing_at_once_but_never_its_flight()
+    public void Aim_ends_the_dash_landing_at_once_and_aims_in_its_flight_without_ending_it()
     {
         var plain = RunMove(On, Move.Dash, _ => N);
         var landing = plain.Select((r, k) => (r, k)).Where(p => p.r.S.EvadeLanded).Select(p => p.k).ToList();
         var flight = EvadeTicksOf(plain).Where(k => !plain[k].S.EvadeLanded).ToList();
         Assert.True(landing.Count >= 5 && flight.Count >= 10);
-        // Aim held through the flight: the flight is the plain one, tick for tick (no aim mode in it).
+        // Aim held through the flight (the owner 2026-12-01: you aim as you fly; Aim does not stop the dash's flight): the flight is the plain one, tick for tick, and aim mode is on in it
+        // (the zoom and the aim spread set). Item 1 (--old-move-fire) gives no aim mode in the flight.
         var held = RunMove(On, Move.Dash, k => k >= 1 ? A : N);
+        var old = RunMove(Item1, Move.Dash, k => k >= 1 ? A : N);
         foreach (int k in flight)
         {
             Assert.True(Vector3.Distance(plain[k].S.Position, held[k].S.Position) < 1e-5f, $"flight tick {k}");
             Assert.Equal(plain[k].S.EvadeTicks, held[k].S.EvadeTicks);
-            Assert.False(held[k].S.Aiming);
+            Assert.Equal(plain[k].S.EvadeLanded, held[k].S.EvadeLanded);
+            if (k >= 1) Assert.True(held[k].S.Aiming, $"no aim mode in the dash's flight on tick {k}");
+            Assert.False(old[k].S.Aiming);
         }
+        // A pistol shot in the flight with Aim held: fired, aimed, the flight unchanged.
+        int mid = flight[flight.Count / 2];
+        var aimedShot = RunMove(On, Move.Dash, k => (k >= 1 ? A : N) | (k == mid ? F : N));
+        Assert.True(aimedShot[mid].E.Fired && aimedShot[mid].S.Aiming);
+        foreach (int k in flight) Assert.True(Vector3.Distance(plain[k].S.Position, aimedShot[k].S.Position) < 1e-5f);
         // ... and the landing part ends on its first tick with Aim held.
         Assert.Contains(held.Skip(flight[^1] + 1).Take(3), r => r.S.EvadeTicks == 0 && r.S.Aiming);
         // Aim pressed on any tick of the landing part ends it there.

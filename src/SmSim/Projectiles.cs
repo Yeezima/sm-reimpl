@@ -192,7 +192,7 @@ public sealed partial class World
         var origin = Combat.ShotOrigin(state, input, Config, Collision);
         // Move fire (item 1b, on target; Extended + Warfront): a fired projectile goes along the view the input carries, as a hit-scan shot does (Combat.ShotDirection), so one fired in a roll,
         // a dash or the charge (whose body keeps its own heading while the view turns) leaves along the crosshair; the body's heading and pitch otherwise (a bot's or AI's input carries no
-        // converged shot: MoveFire.Converged), and always for a throw.
+        // camera ray's origin offset: MoveFire.Converged; a bot's aim error alone does not count), and always for a throw.
         var view = !thrown && Config.MoveFire && MoveFire.Converged(input) ? input : input with { Yaw = state.Yaw, Pitch = state.Pitch };
         var (shotYaw, shotPitch) = thrown ? Combat.ShotAim(view, Config) : Combat.ShotAim(view, Config, state);   // weapons/spread: a fired projectile scatters, a throw does not
         var direction = Combat.AimDirection(shotYaw, MathF.Min(shotPitch + spec.ExtraAimAngle * (MathF.PI / 180f), PlayerInput.MaxPitch));   // sim/roll-fire-pitch: never past straight up (over the head)

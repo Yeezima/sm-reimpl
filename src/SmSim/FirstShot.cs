@@ -95,7 +95,10 @@ public static class FirstShot
 /// <item>Every weapon fires during the charge (the bull rush, its collision stop, a charge held off a ledge) and the aerial tackle (the dash attack's phases): their motion, timing, collision and
 /// hits are unchanged; the charge's start keeps a weapon charge or charged shot under way; no new reload starts there.</item>
 /// <item>Aim ends the charge on the ground (the rush and its collision stop) on any tick after its start, into aim mode on that tick; it never ends the tackle or a charge held in the air.</item>
+/// <item>Aim ends the roll, the hops and the dash's landing on the tick it is seen; in the dash's flight it gives aim mode without ending or changing the flight.</item>
+/// <item>A trigger still engaged on the tick a charge or an evade ends counts as the sprint pull's latch (Shift + W held: the sprint stays off, the shot, charge or burst goes on as standing).</item>
 /// <item>No movement spread: every shot uses the idle band (<see cref="Spread.SetFor"/>).</item>
+/// <item>On target: a converged shot (<see cref="Converged"/>) leaves from the eye before the tick's move (<see cref="AimedFrom"/>, <see cref="ShotRay"/>).</item>
 /// </list>
 /// Rifles and heavies keep item 1's rules in the roll, dash and hop (blocked; instant on the first tick after). The pound dive and recovery and the sword slash's dive stay locked.
 /// </summary>
@@ -124,13 +127,31 @@ public static class MoveFire
     public static bool RollMarked(PlayerState s, SimConfig c) => c.MoveFire && s.EvadeTicks > 0 && s.ReadyTicks == RollMarkTicks(c);
 
     /// <summary>
-    /// Whether an input carries a converged shot (the client's camera ray: an origin offset or direction offsets; <see cref="PlayerInput.WithShot"/>). Only such a shot takes move fire's on-target
-    /// rules in the world (the origin from the eye before the tick's move, a projectile along the view): a bot's or an AI puppet's input carries none and keeps the eye and heading it had.
+    /// Whether an input carries a converged shot: a real camera ray, which the client sends as an origin offset from the eye (<see cref="PlayerInput.WithShot"/>; its direction offsets come with it).
+    /// Only the origin offset counts: a Classic bot's aim error sets <see cref="PlayerInput.ShotYawOffset"/> and <see cref="PlayerInput.ShotPitchOffset"/> alone (ClassicBotBrain.BotAim) and is no
+    /// camera ray. Only such a shot takes move fire's on-target rules in the world (the origin from the eye before the tick's move, a projectile along the view): a bot's or an AI puppet's input
+    /// carries no origin offset and keeps the eye and heading it had.
     /// </summary>
-    public static bool Converged(PlayerInput input)
+    public static bool Converged(PlayerInput input) => input.Sanitized().ShotOrigin != System.Numerics.Vector3.Zero;
+
+    /// <summary>
+    /// The state a shot fired on a tick is resolved from (hit-scan origin, projectile launch; the server's <c>World.Step</c> and the client's own-shot picture both use it): under
+    /// <see cref="SimConfig.MoveFire"/> a converged shot (<see cref="Converged"/>) of a body alive before the tick leaves from the position before the tick's move (the eye the client converged its
+    /// ray on), with everything else (the scatter, the pitch) the state after the tick's; otherwise the state after the tick (<paramref name="next"/>), as before move fire.
+    /// </summary>
+    /// <param name="before">The state before the tick (the client: the predicted state after the tick before).</param>
+    /// <param name="next">The state after the tick.</param>
+    public static PlayerState AimedFrom(PlayerState before, PlayerState next, PlayerInput input, SimConfig c) =>
+        c.MoveFire && before.Alive && Converged(input) ? next with { Position = before.Position } : next;
+
+    /// <summary>
+    /// The hit-scan ray of a shot fired on a tick, as the server resolves it (<see cref="AimedFrom"/>, <see cref="Combat.ShotOrigin"/>, <see cref="Combat.ShotDirection(PlayerInput, SimConfig, PlayerState)"/>):
+    /// the client's own-shot picture draws this (NetworkView.Bullets: <c>SentShotRay</c>). <paramref name="before"/> null: the state after the tick only (no state before is known).
+    /// </summary>
+    public static (System.Numerics.Vector3 Origin, System.Numerics.Vector3 Direction) ShotRay(PlayerState? before, PlayerState next, PlayerInput input, SimConfig c, CollisionWorld? world = null)
     {
-        var s = input.Sanitized();
-        return s.ShotOrigin != System.Numerics.Vector3.Zero || s.ShotYawOffset != 0f || s.ShotPitchOffset != 0f;
+        var from = before is { } b ? AimedFrom(b, next, input, c) : next;
+        return (Combat.ShotOrigin(from, input, c, world), Combat.ShotDirection(input, c, from));
     }
 
     /// <summary><see cref="PlayerState.ReadyTicks"/> as the weapon-up count: the roll mark reads as the hold (a shot has just left), everything else as it is.</summary>

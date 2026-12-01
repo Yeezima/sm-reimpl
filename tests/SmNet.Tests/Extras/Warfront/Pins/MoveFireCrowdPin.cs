@@ -8,8 +8,8 @@ namespace SmNet.Tests.Extras.Warfront.Pins;
 
 /// <summary>
 /// Move fire (player feel item 1b, 2026-12-01): the crowd Orks of a scripted war play the same with move fire on and with <c>--old-move-fire</c> while the human walks, sprints, rolls and charges
-/// without shooting: move fire changes no rule of the crowd. With the human firing, a shot leaves from the eye before the tick's move (the on-target rule; the crowd's pushes move a body that
-/// stands, too), so its hits may differ: those runs are printed, not pinned. These pins live under Extras/Warfront and do not run in a -p:SmWarfront=false build, by design.
+/// without shooting: move fire changes no rule of the crowd. With the human firing standing and walking the runs are equal too (pinned): the scripts send no camera ray, so the pre-move origin
+/// does not apply, and Warfront has no scatter. These pins live under Extras/Warfront and do not run in a -p:SmWarfront=false build, by design.
 /// </summary>
 public class MoveFireCrowdPin(ITestOutputHelper output)
 {
@@ -48,11 +48,15 @@ public class MoveFireCrowdPin(ITestOutputHelper output)
         var b = Run(off, Moving);
         output.WriteLine($"moving, no fire: war 0x{a.War:X16} / 0x{b.War:X16}, crowd 0x{a.Enemies:X16} / 0x{b.Enemies:X16}, alive {a.Kills} / {b.Kills}");
         Assert.Equal(b, a);
+        // Firing, standing and walking: equal too. The scripts send no camera ray (no origin offset: MoveFire.Converged), so the shot leaves from the eye after the move as before, and Warfront has
+        // no scatter (Musou's NoBulletSpread), so the idle band changes nothing.
         var e = Run(on, Standing);
         var f = Run(off, Standing);
-        output.WriteLine($"standing with fire (not pinned): war equal {e.War == f.War}, crowd equal {e.Enemies == f.Enemies}, alive {e.Kills} / {f.Kills}");
+        output.WriteLine($"standing with fire: war 0x{e.War:X16} / 0x{f.War:X16}, crowd 0x{e.Enemies:X16} / 0x{f.Enemies:X16}, alive {e.Kills} / {f.Kills}");
+        Assert.Equal(f, e);
         var c = Run(on, Walking);
         var d = Run(off, Walking);
-        output.WriteLine($"walking (not pinned): war equal {c.War == d.War}, crowd equal {c.Enemies == d.Enemies}, alive {c.Kills} / {d.Kills}");
+        output.WriteLine($"walking with fire: war 0x{c.War:X16} / 0x{d.War:X16}, crowd 0x{c.Enemies:X16} / 0x{d.Enemies:X16}, alive {c.Kills} / {d.Kills}");
+        Assert.Equal(d, c);
     }
 }
