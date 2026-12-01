@@ -60,15 +60,23 @@ public sealed class CameraBoom
         Fraction = MathF.Min(1f, Fraction * previousLength / length);
     }
 
+    /// <summary>feel/flight-camera (fix 5, ours, provisional): m/s, how fast the clear distance may close on the held place and the guard still hold it (<see cref="HoldLengthIfClear"/>);
+    /// times the frame's delta, so the tolerance is the same closing speed at every frame rate (0.06 m/s: 1 mm a frame at 60 fps, the fix-4 value).</summary>
+    public const float HoldCloseSpeed = 0.06f;
+
     /// <summary>
     /// feel/flight-camera (fix 4): <see cref="HoldLength"/> only while the cast is clear up to the held place: <paramref name="clear"/> metres free along the line of
-    /// <paramref name="length"/>, the held place the fraction's last place in metres (at most <paramref name="length"/>). When the line is blocked short of it the step cuts there anyway,
-    /// so the fraction rides the shrinking line instead (a camera held against an edge that closes on the head re-clamped on every frame). Returns whether it held.
+    /// <paramref name="length"/>, the held place the fraction's last place in metres (at most <paramref name="length"/>), with a tolerance of <see cref="HoldCloseSpeed"/> ×
+    /// <paramref name="delta"/>. When the clear distance is short of it the fraction rides the shrinking line instead (a camera held against an edge that closes on the head re-clamped on
+    /// every frame). Riding does not always end at the clear place: when the ridden place (fraction × <paramref name="length"/>) is already nearer than <paramref name="clear"/>, nothing
+    /// cuts and the camera dips below the clear place by at most this frame's legs' share (fraction × (<paramref name="previousLength"/> − <paramref name="length"/>)); the next frame the
+    /// ridden place is the held place, clear again, so the dip does not compound. Returns whether it held.
     /// </summary>
-    public bool HoldLengthIfClear(float previousLength, float length, float clear)
+    public bool HoldLengthIfClear(float previousLength, float length, float clear, float delta)
     {
         if (Fraction >= 1f || !(previousLength > 1e-3f) || !(length > 1e-3f) || !float.IsFinite(previousLength + length) || float.IsNaN(clear)) return false;
-        if (clear < MathF.Min(Fraction * previousLength, length) - 1e-3f) return false;
+        float tolerance = HoldCloseSpeed * (float.IsFinite(delta) ? MathF.Max(delta, 0f) : 0f);
+        if (clear < MathF.Min(Fraction * previousLength, length) - tolerance) return false;
         HoldLength(previousLength, length);
         return true;
     }
