@@ -192,9 +192,9 @@ public sealed class MusouOrkReactClips
         if (i < 0 && NobSet)
         {
             bool big = size >= MusouOrkReactPlayback.NobBigSize;   // the Nob rig's big flinch for the heavier hits (ours)
-            i = MusouOrkReactPlayback.Pick(away, _directions, id, k => !IsHeadshot(k) && IsBig(k) == big);
+            i = MusouOrkReactPlayback.Pick(away, _directions, id, k => !IsHeadshot(k) && IsBig(k) == big && MusouOrkReactPlayback.Strong(_lengths[k], ReferenceLength));
         }
-        if (i < 0) i = MusouOrkReactPlayback.Pick(away, _directions, id, k => !IsHeadshot(k));
+        if (i < 0) i = MusouOrkReactPlayback.Pick(away, _directions, id, k => !IsHeadshot(k) && MusouOrkReactPlayback.Strong(_lengths[k], ReferenceLength));   // P3: a clip too weak to read leaves its direction to the next or the procedural lean
         if (i < 0) return -1;
         weight = MusouOrkReactPlayback.Weight(size * MusouOrkFlinchRules.TestScale, ReferenceLength, _lengths[i]);
         return i;

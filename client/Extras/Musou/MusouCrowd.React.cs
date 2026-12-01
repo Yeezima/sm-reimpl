@@ -91,7 +91,7 @@ public partial class MusouCrowd
     protected override void PoseFlinch(Skinned s, in Item it, Vector3 kick)
     {
         if (StaggerHolds(it.Key)) return;   // P4: the Stagger draws its own reaction
-        if (NewReact && it.Key > 0 && _reaction.TryGetValue(it.Key, out var r)) { PoseReaction(s, it, r, kick); return; }
+        if (NewReact) { if (it.Key > 0 && _reaction.TryGetValue(it.Key, out var r)) PoseReaction(s, it, r, kick); return; }   // the frame its reaction ended: nothing (never the old pose)
         if (!ProceduralFlinch && ReactOf(s) is { } set)
         {
             set.Apply(s.Skeleton, kick, NoOrkVariety ? 0 : it.Key, s.Look.Scale);
