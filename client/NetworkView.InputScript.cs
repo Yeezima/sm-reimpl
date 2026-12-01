@@ -71,9 +71,9 @@ public partial class NetworkView
         if (o == "quit") { GetTree().Quit(); return; }
         if (o.StartsWith("turn=")) { if (float.TryParse(o[5..], NumberStyles.Float, CultureInfo.InvariantCulture, out var px)) Input.ParseInputEvent(new InputEventMouseMotion { Relative = new Vector2(px, 0f) }); return; }
         if (o.StartsWith("pan=")) { if (float.TryParse(o[4..], NumberStyles.Float, CultureInfo.InvariantCulture, out var dps)) _insPanRate = dps * MathF.PI / 180f; return; }
-        if (o.StartsWith("tap") && (o[3..] is "lmb" or "rmb" or "lmb0" or "rmb0"))
+        if (o.StartsWith("tap") && (o[3..] is "lmb" or "rmb" or "mmb" or "lmb0" or "rmb0" or "mmb0"))
         {
-            var b = o[3] == 'l' ? MouseButton.Left : MouseButton.Right;
+            var b = o[3] == 'l' ? MouseButton.Left : o[3] == 'm' ? MouseButton.Middle : MouseButton.Right;   // DIAG zoom-steps-1201: mmb (the Zoom cycle's default)
             ProbeMouse(b, true);
             if (o.EndsWith('0')) ProbeMouse(b, false);
             else GetTree().CreateTimer(0.06).Timeout += () => ProbeMouse(b, false);
@@ -83,7 +83,7 @@ public partial class NetworkView
         {
             bool down = o[0] == '+';
             string name = o[1..];
-            if (name is "lmb" or "rmb") { ProbeMouse(name == "lmb" ? MouseButton.Left : MouseButton.Right, down); return; }
+            if (name is "lmb" or "rmb" or "mmb") { ProbeMouse(name == "lmb" ? MouseButton.Left : name == "mmb" ? MouseButton.Middle : MouseButton.Right, down); return; }
             if (Enum.TryParse<Key>(name, true, out var key)) { ProbeKey(key, down); return; }
         }
         GD.PrintErr($"INSCRIPT: unknown op '{op}'");
