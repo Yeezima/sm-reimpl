@@ -155,7 +155,8 @@ public partial class NetworkView
         WarfrontCoop.Tick(dt);
         WarfrontKeyNodeEnsure();
         MusouEnsureCarry();   // the attack-speed carry stands from the first frame, buff lists or none
-        if (WarfrontFallen && _loadoutHint is not null) _loadoutHint.Visible = false;   // "[ESC] CHANGE LOADOUT": the loadout is changed aboard the ship, not here
+        // "[ESC] CHANGE LOADOUT": the loadout is changed aboard the ship, not here. Kept with the fallen screen (death screen M5): its footer has no loadout key, and the old fallen lines (--warfront-old-fallen) never had one.
+        if (WarfrontFallen && _loadoutHint is not null) _loadoutHint.Visible = false;
         WarfrontHooksTestFrame(me, dt);
         WfdDownWatchFrame(me);
         // The fallen player's state (W5a's Down section, kept by the stage model; stale after 2 s: the server sends one last None) drives the spectator view and its HUD line.

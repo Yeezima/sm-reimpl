@@ -321,6 +321,12 @@ public sealed class WarfrontStageModel
         return true;
     }
 
+    /// <summary>
+    /// Death screen M5: the seconds left of the down phase at <paramref name="now"/>, run on from the newest Down section (the server sends one four times a second), never below 0; 0 when not down or stale.
+    /// The fallen screen's countdown and the fade before the landing-zone return read it, so neither steps at the section rate.
+    /// </summary>
+    public float DownSecondsAt(double now) => DownLine(now).Length == 0 ? 0f : MathF.Max(0f, Down.SecondsLeft - (float)Math.Max(0.0, now - _downAt));
+
     /// <summary>The seconds line of the down state ("DOWN 12 S", "SPECTATING 30 S"), empty when not down (or the sections stopped for 2 s: the server sends one last None).</summary>
     public string DownLine(double now)
     {

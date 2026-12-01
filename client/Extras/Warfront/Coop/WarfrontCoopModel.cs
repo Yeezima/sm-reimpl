@@ -96,6 +96,9 @@ public sealed class WarfrontCoopModel
 
     public bool JoinerSpectating => Role == WarfrontCoopRole.SpectatingJoiner;
 
+    /// <summary>The watched body's name as resolved by the view (empty: none named yet); death screen M5's footer.</summary>
+    public string WatchName => _watchName;
+
     public string WatchingText => !Spectating ? "" : _watchName.Length > 0 ? "WATCHING " + _watchName.ToUpperInvariant() : "WATCHING THE SQUAD";
 
     public string SpectateSubText
