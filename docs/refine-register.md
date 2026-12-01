@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4600 spec table rows: **3438 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4601 spec table rows: **3439 tagged**, 759 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 496 | 433 | 409 | 131 | 12 |
+| Movement (critical) | 497 | 433 | 410 | 131 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 4600 spec table rows: **3438 tagged**, 759 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 359 | 357 | 125 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3438** | 3120 | 2398 | 1046 | 37 |
+| **All areas** | **3439** | 3120 | 2399 | 1046 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
 | kind: ours | 2204 |
-| confidence: medium | 1180 |
+| confidence: medium | 1181 |
 | confidence: low | 1107 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (496)
+### Movement (gameplay-critical) (497)
 
 *Spec section: Extracted parameters*
 
@@ -616,7 +616,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-FEAB62CE` | Hand-off blend (QA fix) | The settle hands a boot to the pose at once only within 0.3 mm of the pose's ankle (`FootPinRules.StopHandOffDrop`, `StopHandOff`); any larger hand-off is blended over 0.08 s (a 2 to 4 mm hand-off moved the boot in one frame: the settle-end pop). No 4 mm… (m) | kind: ours; confidence: medium | QA report Q2; value ours | Hand-off blend (QA fix): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: The settle hands a boot to the pose at once only within 0.3 mm of the… | ☐ |
 | `R-225112BF` | Gate T10 and the counting basis (fourth rulings) | T10: no ankle more than 60 cm from the root once the body is at rest, and no end residual over 20 cm outside the reach-clamp nudge. The idles' own stances reach 61 to 74 cm (rifle and heavy bolter aim; old build too: heavy 6 of 40 ready stops, rifle aim 3 of… (m, m/s) | kind: ours; confidence: medium | lead 43's fourth rulings | Gate T10 and the counting basis (fourth rulings): compare with SM1 by timing a run over a known distance. Ours: T10: no ankle more than 60 cm from the root once the body is at rest… | ☐ |
 | `R-50BFBEF3` | Restore switches | `--old-transitions` (all of item 2), `--old-stop-settle` (F1 + F2 and the late pass), `--old-sprint-edge-stop` (F3), `--old-ready-reversal` (F4); all profiles | kind: ours | ours | Restore switches: compare with SM1 by feel or video. Ours: --old-transitions (all of item 2), --old-stop-settle (F1 + F2 and the… | ☐ |
-| `R-A6B0E557` | Gate before / after (final tip) | Headless, `--map none`, 60 fps target, 3 passes of 60 stops per weapon against the `--old-transitions` / diagnosis baselines; the machine was shared (frame drops). Feet settled after rest, median, before -> after: bolter relaxed 767 -> 433 ms, ready 533 ->… (ms, cm) | confidence: medium | measured | Gate before / after (final tip): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Headless, --map none, 60 fps target, 3 passes of 60 stops per weapon… | ☐ |
+| `R-5BD624B0` | Gate before / after (first final tip, 2026-11-30; superseded: before the QA fix pass and the review… | Headless, `--map none`, 60 fps target, 3 passes of 60 stops per weapon against the `--old-transitions` / diagnosis baselines; the machine was shared (frame drops). Feet settled after rest, median, before -> after: bolter relaxed 767 -> 433 ms, ready 533 ->… (ms, cm) | confidence: medium | measured | Gate before / after (first final tip, 2026-11-30…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Headless, --map none, 60 fps target, 3 passes of 60 stops per weapon… | ☐ |
+| `R-B071DD3E` | Gate after the review passes (2026-12-01, fix tip d62f2b4e) | Headless, `--map none`, 60 fps target, shared machine. T8 per tick (predicted velocity and position from each leg's start, tolerance 2 mm / 2 mm/s, ticks both runs drew) against `--old-transitions` on the same build: bolter 19 legs (1292 ticks), heavy bolter… (ms, cm) | confidence: medium | measured | Gate after the review passes (2026-12-01, fix tip d62f2b4e): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Headless, --map none, 60 fps target, shared machine. T8 per tick… | ☐ |
 
 *Spec section: Fall pose, hard landing, walk-on-the-spot and the layer stack (animation pass 1; client only, not simulated, no protocol change)*
 
