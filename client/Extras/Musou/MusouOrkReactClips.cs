@@ -23,12 +23,14 @@ public sealed class MusouOrkReactClips
         public Vector3[] Axis = [];
         public float[] Angle = [];
         public Vector3[] Position = [];
+        public HavokBoundAnimation? Clip;
     }
 
     readonly Peak[] _peaks;
     readonly System.Numerics.Vector2[] _directions;
     readonly float[] _lengths;
     readonly MusouOrkFlinchPose.Bones _bones;
+    readonly float[] _mask;   // P1: each bone's share of a played clip (MusouOrkReactPlayback.MaskWeights: spine, neck and head 1, the arms 0.25, the rest 0)
 
     /// <summary>The procedural flinch's head travel at size 1 (skeleton units, horizontal): what a clip is scaled to.</summary>
     public float ReferenceLength { get; }
@@ -36,19 +38,20 @@ public sealed class MusouOrkReactClips
     /// <summary>The clip's name, the horizontal direction its head leans (the Ork's own frame) and the head's travel at weight 1 (skeleton units), for the log.</summary>
     public (string Name, System.Numerics.Vector2 Direction, float Length) Describe(int i) => (_peaks[i].Name, _directions[i], _lengths[i]);
 
-    MusouOrkReactClips(Peak[] peaks, System.Numerics.Vector2[] directions, float[] lengths, float reference, MusouOrkFlinchPose.Bones bones)
-    { _peaks = peaks; _directions = directions; _lengths = lengths; ReferenceLength = reference; _bones = bones; }
+    MusouOrkReactClips(Peak[] peaks, System.Numerics.Vector2[] directions, float[] lengths, float reference, MusouOrkFlinchPose.Bones bones, float[] mask)
+    { _peaks = peaks; _directions = directions; _lengths = lengths; ReferenceLength = reference; _bones = bones; _mask = mask; }
 
     /// <summary>
     /// Reads the look's flinch clips and measures them. <paramref name="scratch"/> is a skeleton of the look's rig (not in the tree), <paramref name="poseIdle"/> poses it on the look's idle (clip time 0),
     /// <paramref name="scale"/> the look's scale. Null when the rig lacks the clips (fewer than three) or the bones: the procedural flinch stays.
     /// </summary>
-    public static MusouOrkReactClips? Build(MusouLooks.Look look, Skeleton3D scratch, MusouOrkFlinchPose.Bones bones, Action poseIdle, float scale)
+    public static MusouOrkReactClips? Build(MusouLooks.Look look, Skeleton3D scratch, MusouOrkFlinchPose.Bones bones, Action poseIdle, float scale, Func<string, HavokBoundAnimation?>? source = null, IReadOnlyList<string>? names = null)
     {
         bool ranged = look.Clips[MusouLooks.Run]?.Name.Contains("2HR", StringComparison.OrdinalIgnoreCase) == true;
         var found = new List<(string Name, HavokBoundAnimation Clip)>();
-        foreach (var name in MusouOrkReactRules.ClipNames(ranged))
-            if (look.Assets.Animation(name) is { } clip) found.Add((name, clip));
+        Func<string, HavokBoundAnimation?> from = source ?? look.Assets.Animation;   // item 7, P3: the Nob's own rig's clips bound by bone name (MusouLooks.NobRigAnimation)
+        foreach (var name in names ?? MusouOrkReactRules.ClipNames(ranged))
+            if (from(name) is { } clip) found.Add((name, clip));
         if (found.Count < 3) return null;
 
         int n = scratch.GetBoneCount();
@@ -85,6 +88,7 @@ public sealed class MusouOrkReactClips
                 if (len > bestLength) { bestLength = len; best = peak; bestDir = dir / MathF.Max(len, 1e-9f); }
             }
             if (best is null || bestLength < 1e-4f) continue;
+            best.Clip = clip;
             peaks.Add(best); dirs.Add(bestDir); lens.Add(bestLength);
         }
         if (peaks.Count < 3) return null;
@@ -96,7 +100,10 @@ public sealed class MusouOrkReactClips
         Reset();
         MusouOrkFlinchPose.LastFootDrift = 0f; MusouOrkFlinchPose.WorstFootDrift = 0f;
         if (!(reference > 1e-4f)) return null;
-        return new MusouOrkReactClips([.. peaks], [.. dirs], [.. lens], reference, bones);
+        var parents = new int[n];
+        for (int b = 0; b < n; b++) parents[b] = scratch.GetBoneParent(b);
+        var mask = MusouOrkReactPlayback.MaskWeights(parents, bones.Spine1, bones.Spine2, bones.Spine3, bones.Neck);
+        return new MusouOrkReactClips([.. peaks], [.. dirs], [.. lens], reference, bones, mask);
     }
 
     /// <summary>The clip's additive deltas at <paramref name="time"/> on the upper-body bones (rotation as axis and angle, so a weight scales it past 1).</summary>
@@ -155,4 +162,73 @@ public sealed class MusouOrkReactClips
         MusouOrkFlinchPose.LastFootDrift = MathF.Max(sk.GetBoneGlobalPose(_bones.Leg[2]).Origin.DistanceTo(ankleL), sk.GetBoneGlobalPose(_bones.Leg[5]).Origin.DistanceTo(ankleR)) * scale;
         MusouOrkFlinchPose.WorstFootDrift = MathF.Max(MusouOrkFlinchPose.WorstFootDrift, MusouOrkFlinchPose.LastFootDrift);
     }
+
+    // ---------------------------------------------------------------- P1 to P3 (lead 43 item 7, owner 2026-12-01): the clip played from its start, chosen once by the hit's side
+
+    /// <summary>The clip's length (s).</summary>
+    public float LengthOf(int i) => _peaks[i].Clip?.Animation.Duration ?? 0f;
+    /// <summary>Whether the clip is the set's headshot flinch.</summary>
+    public bool IsHeadshot(int i) => _peaks[i].Name.Contains("Headshot", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the clip is one of the Nob rig's big flinches.</summary>
+    public bool IsBig(int i) => _peaks[i].Name.Contains("Bigflinch", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the set is the Nob rig's own (light and big flinches).</summary>
+    public bool NobSet => _peaks.Length > 0 && _peaks[0].Name.StartsWith("NOB_", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The clip's re-trigger window (a share of its length): the headshot's 0.37, the Boy rig's flinches 0.667 (graph BOY_IMPORT_FLINCHES), the Nob rig's light 0.4 and big 0.52 (NOB_MELEE_IMPORT_FLINCHES); the Nob's headshot takes the Boy's 0.37 (ours: the Nob graph's was not read).</summary>
+    public float WindowOf(int i) => IsHeadshot(i) ? MusouOrkReactPlayback.HeadshotRetriggerShare
+        : IsBig(i) ? MusouOrkReactPlayback.NobBigRetriggerShare
+        : _peaks[i].Name.StartsWith("NOB_", StringComparison.OrdinalIgnoreCase) ? MusouOrkReactPlayback.NobLightRetriggerShare
+        : MusouOrkReactPlayback.RetriggerShare;
+    public string NameOf(int i) => _peaks[i].Name;
+
+    /// <summary>
+    /// The clip a hit takes (once, at its first frame): <paramref name="away"/> the direction away from the hit in the Ork's own frame. A head hit takes the headshot flinch when the set has one,
+    /// a body hit any other clip whose own lean fits (<see cref="MusouOrkReactPlayback.Pick"/>); -1: none fits, the procedural lean draws that direction. Also the weight it is laid at.
+    /// </summary>
+    public int Choose(System.Numerics.Vector2 away, float size, bool head, int id, out float weight)
+    {
+        weight = 0f;
+        int i = -1;
+        if (head) for (int k = 0; k < _peaks.Length; k++) if (IsHeadshot(k)) { i = k; break; }
+        if (i < 0 && NobSet)
+        {
+            bool big = size >= MusouOrkReactPlayback.NobBigSize;   // the Nob rig's big flinch for the heavier hits (ours)
+            i = MusouOrkReactPlayback.Pick(away, _directions, id, k => !IsHeadshot(k) && IsBig(k) == big);
+        }
+        if (i < 0) i = MusouOrkReactPlayback.Pick(away, _directions, id, k => !IsHeadshot(k));
+        if (i < 0) return -1;
+        weight = MusouOrkReactPlayback.Weight(size * MusouOrkFlinchRules.TestScale, ReferenceLength, _lengths[i]);
+        return i;
+    }
+
+    /// <summary>Lays clip <paramref name="i"/> at <paramref name="time"/> s into it over the skeleton's pose at <paramref name="weight"/>, each bone at its share of the arm mask (never a negative weight).</summary>
+    public void Play(Skeleton3D sk, int i, float time, float weight)
+    {
+        if (!(weight > 0f) || (uint)i >= (uint)_peaks.Length || _peaks[i].Clip is not { } clip) return;
+        if (_play.Length != clip.Animation.TrackCount) _play = new HavokTransform[clip.Animation.TrackCount];
+        clip.Animation.SampleInto(Math.Clamp(time, 0f, clip.Animation.Duration), _play);
+        Vector3 ankleL = default, ankleR = default;
+        if (Measure) { ankleL = sk.GetBoneGlobalPose(_bones.Leg[2]).Origin; ankleR = sk.GetBoneGlobalPose(_bones.Leg[5]).Origin; }
+        for (int t = 0; t < _play.Length; t++)
+        {
+            int b = clip.TrackToBone[t];
+            if ((uint)b >= (uint)_mask.Length || _mask[b] <= 0f) continue;
+            float w = weight * _mask[b];
+            var r = _play[t].Rotation;
+            var q = new Quaternion(r.X, r.Y, r.Z, r.W).Normalized();
+            float a = q.GetAngle();
+            if (a > MathF.PI) a -= 2f * MathF.PI;   // the short way round
+            if (MathF.Abs(a) > 1e-5f)
+            {
+                var ax = q.GetAxis();
+                if (ax.IsFinite() && ax.LengthSquared() > 1e-8f) sk.SetBonePoseRotation(b, (new Quaternion(ax.Normalized(), a * w) * sk.GetBonePoseRotation(b)).Normalized());
+            }
+            var p = _play[t].Translation;
+            if (p.X != 0f || p.Y != 0f || p.Z != 0f) sk.SetBonePosePosition(b, sk.GetBonePosePosition(b) + new Vector3(p.X, p.Y, p.Z) * w);
+        }
+        if (!Measure) return;
+        LastClip = _peaks[i].Name; LastWeight = weight;
+        MusouOrkFlinchPose.LastFootDrift = MathF.Max(sk.GetBoneGlobalPose(_bones.Leg[2]).Origin.DistanceTo(ankleL), sk.GetBoneGlobalPose(_bones.Leg[5]).Origin.DistanceTo(ankleR));
+        MusouOrkFlinchPose.WorstFootDrift = MathF.Max(MusouOrkFlinchPose.WorstFootDrift, MusouOrkFlinchPose.LastFootDrift);
+    }
+    static HavokTransform[] _play = [];
 }
