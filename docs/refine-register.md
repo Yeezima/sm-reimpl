@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4616 spec table rows: **3453 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 484 | 422 | 401 | 127 | 12 |
+| Movement (critical) | 501 | 439 | 406 | 130 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,18 +53,18 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3436** | 3119 | 2394 | 1042 | 37 |
+| **All areas** | **3453** | 3136 | 2399 | 1045 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2203 |
-| confidence: medium | 1177 |
-| confidence: low | 1106 |
+| kind: ours | 2220 |
+| confidence: medium | 1179 |
+| confidence: low | 1109 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
-| notes: estimate | 370 |
+| notes: estimate | 373 |
 | kind: estimate | 275 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (484)
+### Movement (gameplay-critical) (501)
 
 *Spec section: Extracted parameters*
 
@@ -324,6 +324,28 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-02EB014B` | Not tracked: dashes | assists (TEAM ASSISTS), per-player score, level, rank, captures by player, uncaptures, defends: a dash in the record and on the scoreboard (no stat is invented); the columns and their order are the original's (tdm: LEVEL, PLAYER, XP, KILLS, DEATHS, RATIO… | kind: gap (not reproduced); confidence: none (low) | `SummaryScreen.gfx` `player_header_mc` frames | Not tracked: dashes: compare with SM1 by feel or video. Ours: assists (TEAM ASSISTS), per-player score, level, rank, captures by… | ☐ |
 | `R-463C0375` | Scoreboard columns | player, class, KILLS, DEATHS, RATIO (computed from the two; no deaths: the kills) and ASSISTS (a dash) in Annihilation; with Seize Ground SEIZED and DEFENDED (dashes) instead; headers in the install's words; the order of rows is kills, fewer deaths, id (the… | kind: ours; confidence: medium | columns of `SummaryScreen.gfx`; sort ours | Scoreboard columns: compare with SM1 by feel or video. Ours: player, class, KILLS, DEATHS, RATIO (computed from the two; no… | ☐ |
 | `R-B5408CD9` | Summary look | a dark panel with the gold edge, the two tab names "SCOREBOARD" (106117, grey) and "BATTLE RECORD" (106116, gold with an underline), the rows label left and value right; a small note says the numbers come from the feed this client saw and that assists are not… | kind: placeholder; confidence: none (low); notes: ours | tab names and colours from the movie; the layout is ours | Summary look: compare with SM1 by feel or video. Ours: a dark panel with the gold edge, the two tab names "SCOREBOARD"… | ☐ |
+
+*Spec section: Death screen (death screen redesign M1 to M3, lead 43, 2026-12-01; Classic PvP, Faithful and Extended; client only, no protocol, wire or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-EF9CF8F2` | Death title | "SLAIN" (was "KILLED"), centred in cx-200..cx+200, y 205..250, `UiType` Label 36, red with a dark outline and drop (virtual units (1080 high)) | kind: ours | owner 2026-12-01 ("change the word killed to slain"); the place ours | Death title: compare with SM1 by feel or video. Ours: "SLAIN" (was "KILLED"), centred in cx-200..cx+200, y 205..250, UiType… | ☐ |
+| `R-CFA4DD04` | Countdown | "RESPAWN IN n" (n = the own record's respawn time left, rounded up), cx-200..cx+200, y 258..294, Caption 24, off-white (virtual units) | kind: ours | ours (the original's label was "DEPLOY IN"; owner 2026-12-01: RESPAWN IN stays) | Countdown: compare with SM1 by feel or video. Ours: "RESPAWN IN n" (n = the own record's respawn time left, rounded up)… | ☐ |
+| `R-A9488853` | Death screen layout | everything in the HUD's virtual units (1080 high; 1920 wide at 16:9, 2560 at 21:9). Centre: title and countdown only. Panel: x = max(24, cx-864), 408 wide, from y 200 (the full card with all M4 rows and two hints 408 x 478; with a two-line error 408 x 532… (virtual units) | kind: ours | plan revision 2 (75 % scale, owner-approved) | Death screen layout: compare with SM1 by feel or video. Ours: everything in the HUD's virtual units (1080 high; 1920 wide at 16:9… | ☐ |
+| `R-5AF8E531` | Panel rows | card: top pad 16; header line (SLAIN BY / SLAIN BY AN ALLY, Small, dim); identity block 84 (emblem 72 x 72; the name at Value 30 on one line, else Caption 24 on one or two lines, else Small on two, never an ellipsis; side and class line, Small, with the side… (virtual units) | kind: ours | plan section 3.2 | Panel rows: compare with SM1 by feel or video. Ours: card: top pad 16; header line (SLAIN BY / SLAIN BY AN ALLY, Small… | ☐ |
+| `R-F9E822CE` | Killer card fields | header; the killer's emblem (his shoulder decal's picture: the pad emblem, else his badge; the side emblem until it is resolved); name (scoreboard, kept for leavers; enemy red, ally gold); side and class ("CHAOS RAPTOR": a Chaos class takes its side's name… | kind: ours; confidence: medium | PlayerDeathScreen.gfx `killer_mc` (field order); placement centre-left, emblem and wording ours (owner-approved) | Killer card fields: compare with SM1 by feel or video. Ours: header; the killer's emblem (his shoulder decal's picture: the pad… | ☐ |
+| `R-6901B2D6` | No-killer wording | own grenade or explosive: "BY YOUR OWN HAND" (with the weapon); no attacker and the level's cause: "FELL FROM THE BATTLEFIELD" (a fall and a kill volume cannot be told apart); no attacker otherwise, or an unknown cause code: "SLAIN" with no rows; a team kill:… | kind: ours | owner 2026-12-01 ("use your picks": the planner's words) | No-killer wording: compare with SM1 by feel or video. Ours: own grenade or explosive: "BY YOUR OWN HAND" (with the weapon); no… | ☐ |
+| `R-5B405198` | Card match window | a kill entry whose victim is the own player belongs to the death that began no more than 1.0 s after it arrived; the card is dropped at the respawn (s) | kind: ours; confidence: low; notes: estimate | ours (estimate) | Card match window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a kill entry whose victim is the own player belongs to the death that… | ☐ |
+| `R-D4B64637` | Death screen delay | the title, countdown and panel show from 0.2 s into a death (a one-tick death, DEPLOY or a round start, shows nothing) (s) | kind: ours; confidence: low; notes: estimate | ours (estimate; the plan names it for the panel, applied to the whole screen) | Death screen delay: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the title, countdown and panel show from 0.2 s into a death (a… | ☐ |
+| `R-D6538AF1` | Death screen hidden | while the Tab scoreboard (or the match-end board) is up, while the picker or an added panel that takes input is open, at the match's end, for a spectator or observer, with `--no-hud`, and while disconnected | kind: ours | owner 2026-12-01 (no overlapping text); ours | Death screen hidden: compare with SM1 by feel or video. Ours: while the Tab scoreboard (or the match-end board) is up, while the… | ☐ |
+| `R-7D2A721D` | Footer hints | painted key caps (the kit's `tab-dark` plate as a nine-patch, 28 high, label Small, at least 40 wide), then the action in off-white: ESC / START "CHANGE LOADOUT" while the picker can open; "SPAWN AT" with the place in the kit's pale-gold value colour… | kind: ours | owner 2026-12-01 (hint style B, the value colour) | Footer hints: compare with SM1 by feel or video. Ours: painted key caps (the kit's tab-dark plate as a nine-patch, 28 high… | ☐ |
+| `R-A2CC984E` | Loadout confirmation lines | removed: "[class] accepted: applies when you respawn", "Sending your loadout...", "; your emblem is uploading" and the 4 s "You are now playing X" line; nothing replaces them (`--old-death-screen` and Musou Mode keep them) | kind: ours | owner 2026-12-01 ("remove ... entirely"; card "No confirmation") | Loadout confirmation lines: compare with SM1 by feel or video. Ours: removed: "[class] accepted: applies when you respawn", "Sending your… | ☐ |
+| `R-24B29DB4` | Loadout error line | one message, light red, Small, at most two lines of 348 units, in the footer while dead, the most important first: the class played as its counterpart ("RAPTOR IS NOT A CLASS OF THE SPACE MARINES: YOU RESPAWN AS ASSAULT MARINE"), "SOME CHOICES WERE NOT VALID… (s (3, 8)) | kind: ours; confidence: medium | owner 2026-12-01 (errors kept, in the footer; late error approved); the order and one-at-a-time rule ours | Loadout error line: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: one message, light red, Small, at most two lines of 348 units, in the… | ☐ |
+| `R-B274CFB6` | Respawn fade: out | a black full-window layer (canvas layer 126) fades in over the last FadeOut seconds of the respawn wait: alpha = 1 - clamp((left - 1 tick) / FadeOut, 0, 1), left = the own record's respawn time left run on by the frame time between ticks (kept within one tick… (s) | kind: ours | owner 2026-12-01 ("2 seconds before ... a fade to black"); the formula ours | Respawn fade: out: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a black full-window layer (canvas layer 126) fades in over the last… | ☐ |
+| `R-7C2B7C09` | Respawn fade: length | FadeOut = clamp(total - 2, 0.5, 2), total the longest respawn time left seen in the death: 5 s gives 2 s, Rapid Deployment's 3 s gives 1 s (s) | kind: ours | owner 2026-12-01 ("Shorter with perk"); the clamp ours | Respawn fade: length: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: FadeOut = clamp(total - 2, 0.5, 2), total the longest respawn time… | ☐ |
+| `R-725A8FBB` | Respawn fade: in | from the first frame alive, linearly over 1.0 s from the alpha it has then (an early respawn at half black takes 0.5 s) (s) | kind: ours | owner 2026-12-01 ("fades 1s into spawning") | Respawn fade: in: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: from the first frame alive, linearly over 1.0 s from the alpha it has… | ☐ |
+| `R-7EA34EB4` | Respawn fade: guard, cut, back rate | still dead 1.5 s after black: back to clear in 0.3 s for the rest of that death; a death whose whole respawn time is under 0.5 s, or that lasted under 0.5 s, is a cut (no fade); a longer timer mid-death fades back at most 4 alpha a second (s; alpha/s) | kind: ours; confidence: low; notes: estimate | ours (estimates) | Respawn fade: guard, cut, back rate: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: still dead 1.5 s after black: back to clear in 0.3 s for the rest of… | ☐ |
+| `R-2FE175A8` | Respawn fade: off | `--no-death-fade`, bots (no layer), spectators and observers, the match ended, disconnected, `--old-death-screen`, Musou Mode and Warfront; `--no-hud` keeps it (a transition, not HUD); it covers the HUD and an open picker (input still reaches the picker) | kind: ours | owner 2026-12-01 ("for the entire screen including hud"); ours | Respawn fade: off: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: --no-death-fade, bots (no layer), spectators and observers, the match… | ☐ |
 
 *Spec section: No firing while sprinting (sim/no-fire-while-sprinting; protocol 51, no wire change)*
 
@@ -1927,7 +1949,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-6507053B` | Host options in the original | the create-game screen names seven options: Time Limit (locale 111759), Score Limit (111760), Max. Armor (111761), Armor Regeneration (111762), Friendly Fire (111763), Allow Perks (111764), Player Decorators (111765), and a label Respawn Time (103933) beside… | confidence: none (low) | `ucs.pc` locale | Host options in the original: compare with SM1 with side-by-side screenshots in the same spot. Ours: the create-game screen names seven options: Time Limit (locale… | ☐ |
 | `R-3CD0DADF` | Legacy mode descriptions | locale 103913 "Kill the enemy players 20 times and win" (beside "Chaos Undivided") and 103915 "Team Deathmatch: Kill 15 members of the opposing team to win" are fixed texts of an earlier build; the shipped descriptions are templated (121127 "Annihilation: Be… (kills) | kind: interpretation; confidence: low | `ucs.pc` locale | Legacy mode descriptions: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 103913 "Kill the enemy players 20 times and win" (beside… | ☐ |
-| `R-306890D1` | Death and respawn texts | locale 119474 "TACTICAL INSERTION", 119475 "DEPLOY IN" (the countdown's label, interpretation), 119476 "CHANGE CAMERA", 119478 "KILLED BY:", 111808 "respawning..."; ours says "RESPAWN IN n" and shows no killer line | kind: interpretation; confidence: medium | `ucs.pc` locale | Death and respawn texts: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: locale 119474 "TACTICAL INSERTION", 119475 "DEPLOY IN" (the… | ☐ |
+| `R-306890D1` | Death and respawn texts | locale 119474 "TACTICAL INSERTION", 119475 "DEPLOY IN" (the countdown's label, interpretation), 119476 "CHANGE CAMERA", 119478 "KILLED BY:", 111808 "respawning..."; ours says "RESPAWN IN n"; since the death screen redesign (2026-12-01) the title reads "SLAIN"… | kind: interpretation; confidence: medium | `ucs.pc` locale | Death and respawn texts: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: locale 119474 "TACTICAL INSERTION", 119475 "DEPLOY IN" (the… | ☐ |
 | `R-848F7671` | Camera files that are not multiplayer | `camera_melee_settings` (`melee_default`, `melee_default_new`, `melee_default_debug`, `walk_talk`: a roaming third-person "cameraman" with radius 10, fov 35, blend 0.5 s each way), `camera_marker_settings` (`thunderhawk_cam01..05`… | confidence: medium | `camera_*.oppc` | Camera files that are not multiplayer: compare with SM1 with an overlaid screenshot taken from the same position. Ours: camera_melee_settings (melee_default, melee_default_new… | ☐ |
 | `R-01F8327D` | Camera: what no file holds | no death-camera set, no spectator set, no shoulder-swap setting and no left-shoulder curve exist in `camera_curve_settings` (the rig's side offset is +0.644 m right in every walking curve); the `CHANGE CAMERA` text is the only trace. The death camera, its… | confidence: medium | all `camera_*` packages, locale | Camera: what no file holds: compare with SM1 with an overlaid screenshot taken from the same position. Ours: no death-camera set, no spectator set, no shoulder-swap setting and… | ☐ |
 | `R-1383DA7D` | Wwise Play fade-in and Stop fade-out (read at last) | the first `u32` of an action's parameters (the M33 layout) is a transition time: of 3,055 Play actions in the 15 multiplayer packages 559 fade in (1000 ms 271, 500 ms 57, 250 ms 35, 200 ms 32, 100 ms 27, 1500 ms 27, 2000 ms 18, 750 ms 18, 5000 ms 13, 3000 ms… (ms) | kind: interpretation; confidence: medium | `smtool audio-event` and a scratch reader of `HircAction.TransitionMilliseconds` | Wwise Play fade-in and Stop fade-out (read at last): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the first u32 of an action's parameters (the M33 layout) is a… | ☐ |
