@@ -281,6 +281,12 @@ Added content, Musou Mode only; every rule below is ours or the owner's (docs/ne
 |---|---|---|---|---|
 | First shot from a lowered weapon, the pistol swing cancel, a fresh press while sprinting (player feel item 1, owner-approved 2026-11-29; lead rulings 2026-11-30) | the hip-fire graphs' `Set Weapon Ready` raise (pistol 0.167 s, rifle 0.2 s, heavy family 0.333 s); the sprint states go to fire on the trigger | the M31 raise wait; the 2026-11-01 no-fire sprint; the bolt pistol's swing cancel (not on a chain tick; the shot after the raise) | ours: a legal press fires on its tick (no raise), the plasma pistol's press charges at once and the pistols' swing cancel fires on its tick (chain and string-reset ticks included), a plasma charge below its first firing stage cut by the own swing or hop fires its tap, a fresh press that fires ends a ground sprint (the body runs while the trigger is engaged, the sprint resumes on release); restore `--old-first-shot` | "Added content: first shot" |
 
+### Hip fire on the move (`FirstShot`, flag 256, `FirstShot.Version` 2; Extended and Warfront)
+
+| What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row |
+|---|---|---|---|---|
+| Hip fire on the move (player feel item 1b, owner 2026-12-01, round 2: "Hip fire is the only way to shoot without cutting an action short") | pistols raise to fire later out of a roll (`BRANCH_toPistolRanged` 1.0 s against the rifle's 0.667 s); no fire in the dash's flight; the bull rush's `BRANCH_Attack2Idle` let Fire end it from 0.467 s; the data's scatter has walking and running sets | no pistol fire in the roll (2026-11-01), none in anyone's charge (BR-02, 2026-10-31), presses lost in the dash's flight, movement spread bands | ours, reversing the 2026-10-31 and 2026-11-01 rules here: a pistol fires during the roll, every hop and the dash (flight and landing), and fire ends none of them; the roll is shortened to 2/3 of its remaining distance from the first shot (provisional); every weapon fires during the charge and the aerial tackle with no cut; Aim ends the charge on the ground into aim mode; no movement spread; a converged shot leaves from the eye before the tick's move and a projectile along the view; restore `--old-move-fire` | "Move fire: hip fire never cuts an action" |
+
 ## 1. Deliberate changes (owner's decisions)
 
 The original's behaviour is known (or believed known) and we chose to differ.
