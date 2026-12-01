@@ -20,7 +20,14 @@ public sealed class BotMeleeReaction
 
     public BotMeleeReaction(int seed) { _random = new Random(seed); }
 
-    float Draw() => ReactionMin + (ReactionMax - ReactionMin) * (float)_random.NextDouble();
+    /// <summary>Seconds taken off each reaction draw (the Classic bot overhaul M0: the bot's skill step; 0 by default), never below <see cref="BotFireDiscipline.MinReaction"/>.</summary>
+    public float ReactionShift { get; set; }
+
+    float Draw()
+    {
+        float wait = ReactionMin + (ReactionMax - ReactionMin) * (float)_random.NextDouble();
+        return ReactionShift > 0f ? MathF.Max(BotFireDiscipline.MinReaction, wait - ReactionShift) : wait;
+    }
 
     /// <summary>
     /// One input tick of <paramref name="dt"/> s. <paramref name="targetId"/>: the enemy in melee reach, or null when none. <paramref name="threatBegan"/>: an enemy near the bot

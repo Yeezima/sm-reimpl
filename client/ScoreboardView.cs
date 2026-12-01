@@ -21,6 +21,8 @@ public sealed partial class ScoreboardView : Control
         public Texture2D? Icon;
         public string[] Cells = [];
         public bool Me;
+        /// <summary>Protocol 96 (the Classic bot overhaul M0): a bot's skill step, 1..5, drawn as pips after the name (<see cref="SkillPips"/>); 0 none (every human).</summary>
+        public int SkillStep;
     }
 
     public sealed class Side
@@ -156,10 +158,32 @@ public sealed partial class ScoreboardView : Control
             DrawRect(iconRect, new Color(0.10f, 0.10f, 0.10f, 1f));
             if (row.Icon is { } icon) DrawTextureRect(icon, iconRect, false);
             DrawRect(iconRect, Steel.SteelMid, false, MathF.Max(1f, 1.5f * _scale));
-            float nameRoom = width - NameX - cells * cellW - 30f;
+            float nameRoom = width - NameX - cells * cellW - 30f - (row.SkillStep > 0 ? PipsW + PipGap : 0f);
             var ink = BoardStyle.Ink(row.Me);
-            Text(_regular!, Fit(row.Name, nameRoom, UiType.Value), x0 + NameX, y + RowH / 2f, UiType.Value, ink, -1);
+            string shown = Fit(row.Name, nameRoom, UiType.Value);
+            Text(_regular!, shown, x0 + NameX, y + RowH / 2f, UiType.Value, ink, -1);
+            if (row.SkillStep > 0) SkillPips(x0 + NameX + Width(_regular!, shown, UiType.Value) + PipGap, y + RowH / 2f, row.SkillStep);
             for (int i = 0; i < cells && i < row.Cells.Length; i++) Text(_regular!, row.Cells[i], CellX(i), y + RowH / 2f, UiType.Value, ink, 0);
+        }
+    }
+
+    const float Pip = 11f, PipStep = 14f, PipGap = 14f, PipsW = PipStep * 4 + Pip;
+
+    /// <summary>
+    /// A bot's skill step (protocol 96, the Classic bot overhaul M0; ours): five small steel diamonds after its name, the first <paramref name="step"/> lit (light steel with a dark edge, the kit's
+    /// plate colours), the rest dark recesses. Painted, no text, so the row keeps its one text style. Centred on <paramref name="cy"/> (stage pixels).
+    /// </summary>
+    void SkillPips(float x, float cy, int step)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            var c = S(x + i * PipStep + Pip / 2f, cy);
+            float h = Pip / 2f * _scale;
+            var diamond = new[] { c + new Vector2(0f, -h), c + new Vector2(h, 0f), c + new Vector2(0f, h), c + new Vector2(-h, 0f) };
+            bool lit = i < step;
+            DrawColoredPolygon(diamond, lit ? Steel.SteelHi : Steel.Recess);
+            var edge = new[] { diamond[0], diamond[1], diamond[2], diamond[3], diamond[0] };
+            DrawPolyline(edge, lit ? Steel.Edge : Steel.SteelMid, MathF.Max(1f, 1.2f * _scale), true);
         }
     }
 

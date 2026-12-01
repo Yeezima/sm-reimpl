@@ -140,7 +140,7 @@ public class SpearClawRemovalTests(ITestOutputHelper output) : IDisposable
         {
             var c = Load(profile, false);
             for (int k = 0; k < c.Classes.Count; k++)
-                foreach (var preset in BotLoadouts.For(c.Classes[k].Role))
+                foreach (var preset in BotLoadouts.ClassicAll(c).Where(p => p.Role == c.Classes[k].Role))
                 {
                     var pick = BotLoadouts.Resolve(c, k, preset);
                     if (pick.Melee >= 0) Assert.False(ArsenalRules.IsSpearOrClaw(c.Classes[k].MeleeChoices[pick.Melee].Wargear));
