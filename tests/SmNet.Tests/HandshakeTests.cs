@@ -26,10 +26,11 @@ public class HandshakeTests
     {
         var h = new Harness(Link, seed: 1, clients: 0);
         var raw = h.Net.Connect();
-        // Refusals come only after the cookie round, so a spoofed source never gets more bytes than it sent.
-        var challenge = Assert.IsType<Challenge>(Exchange(h, raw, new Hello((ushort)(Protocol.Version + 1), Harness.Fingerprint, h.Config.Hash(), 77)));
-        var reply = Exchange(h, raw, new Hello((ushort)(Protocol.Version + 1), Harness.Fingerprint, h.Config.Hash(), 77, 0, challenge.Cookie));
+        // Host rules review F1 (protocol 97): another protocol's Hello is refused at once (an older client cannot read this protocol's Challenge); the refusal is never larger
+        // than the Hello it answers, so a spoofed source still gets no more bytes than it sent. Other refusals still come only after the cookie round.
+        var reply = Exchange(h, raw, new Hello((ushort)(Protocol.Version + 1), Harness.Fingerprint, h.Config.Hash(), 77));
         var reject = Assert.IsType<Reject>(reply);
+        Assert.True(Protocol.Write(reject).Length <= Protocol.HelloBytes);
         Assert.Equal(RejectReason.ProtocolMismatch, reject.Reason);
         Assert.Equal(77u, reject.Nonce);
         Assert.Equal(1, h.Server.Rejected);

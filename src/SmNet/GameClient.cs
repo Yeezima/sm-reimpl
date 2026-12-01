@@ -324,6 +324,7 @@ public sealed partial class GameClient
         {
             var message = Protocol.Read(packet);
             if (message is null && Protocol.IsSnapshot(packet)) RefuseSnapshot();
+            if (message is null) RefuseUnreadableChallenge(packet);   // host rules review F1: another protocol's Challenge (GameClient.Rules.cs)
             switch (message)
             {
                 case Challenge c when c.Nonce == _nonce && Status == ClientStatus.Connecting:

@@ -364,6 +364,14 @@ public sealed partial class GameServer
     void OnHello(int connection, Hello h)
     {
         if (RotationDue) return;   // classic-maps-all: the next map's server answers joins, not this one
+        if (h.Cookie != Cookie(connection, h.Nonce) && h.ProtocolVersion != Protocol.Version)
+        {
+            // Host rules review F1: a Hello of another protocol (one whose layout still parses, e.g. 95) gets the small ProtocolMismatch refusal at once, as RefuseOldHello
+            // answers an unreadable one: an older client cannot read this protocol's Challenge (content profile and rules blob) and would time out instead of saying "another version".
+            var refusal = Protocol.Write(new Reject(RejectReason.ProtocolMismatch, $"server protocol {Protocol.Version}", h.Nonce));
+            if (refusal.Length <= Protocol.HelloBytes) { Rejected++; _transport.Send(connection, refusal); }
+            return;
+        }
         if (h.Cookie != Cookie(connection, h.Nonce))
         {
             // First contact (or a stale cookie): no state, and nothing larger than the request goes back to an address

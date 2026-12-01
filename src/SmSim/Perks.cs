@@ -229,7 +229,7 @@ public static class Perks
     /// <summary>The values line of a server-rule perk (see <see cref="ServerRulePerks"/>), or null.</summary>
     public static string? RuleText(string perkName) => perkName.ToLowerInvariant() switch
     {
-        Loadouts.RapidDeploymentPerk => "Respawn time x0.6 (5 s → 3 s).",
+        Loadouts.RapidDeploymentPerk => "Respawn time 5 s → 3 s.",
         Loadouts.SecondWeaponPerk => "A third weapon slot on key 3 (Tactical Marine only): a second primary.",
         Loadouts.TeleportHomerPerk => "Allies may choose to respawn next to you while you live.",
         Loadouts.TacticalReadoutPerk => "Shows enemies' health and armour bars (no names).",

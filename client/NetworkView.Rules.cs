@@ -9,13 +9,14 @@ namespace SmClient;
 // The rules never touch the class, weapon or perk lists, so the indices the view built before the Challenge stay valid.
 public partial class NetworkView
 {
-    bool _rulesAdopted;
+    /// <summary>The client config last adopted (review F5: a reference, not a flag, so a new connection's or a new Challenge's config is taken again; added content that later swaps the view's own config, e.g. Warfront's Chaos table, is not undone while the client's stays the same).</summary>
+    SimConfig? _adoptedClientConfig;
 
-    /// <summary>Once the client has taken the Challenge's rules: the view plays by <see cref="GameClient.Config"/> (unchanged for the original rules: the same instance).</summary>
+    /// <summary>Whenever the client has taken a Challenge's rules into a config not yet adopted: the view plays by <see cref="GameClient.Config"/> (the same instance for the original rules).</summary>
     void AdoptServerRules()
     {
-        if (_rulesAdopted || _client is not { RulesReceived: true } client) return;
-        _rulesAdopted = true;
+        if (_client is not { RulesReceived: true } client || ReferenceEquals(client.Config, _adoptedClientConfig)) return;
+        _adoptedClientConfig = client.Config;
         if (ReferenceEquals(client.Config, _config)) return;
         _config = client.Config;
         GD.Print($"host rules from the server: {client.Rules.Describe()}; config {_config.Hash():X16}");
