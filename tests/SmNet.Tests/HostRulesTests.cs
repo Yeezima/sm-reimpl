@@ -47,6 +47,15 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.False(RuleSet.Default.With(RuleId.Gravity, 50).Validate(out string why));
         Assert.Contains("Gravity", why);
         Assert.False(RulePresets.Lethal.Validate(out _));   // its damage scale and health regeneration are M4/M5
+        // Friendly fire is one rule, Off / On / Reflect (lead ruling 2026-12-02); Reflect waits for M4.
+        Assert.Equal(["off", "on", "reflect"], RuleCatalog.Of(RuleId.FriendlyFire).Choices);
+        Assert.True(RuleSet.Default.With(RuleId.FriendlyFire, 1).Validate(out _));
+        Assert.False(RuleSet.Default.With(RuleId.FriendlyFire, 2).Validate(out string reflect));
+        Assert.Contains("reflect", reflect);
+        Assert.False(RuleSet.Default.With(RuleId.FriendlyFire, 2).FriendlyFire);   // Reflect never harms the ally
+        // Perks, max armour and armour regeneration are original host options: core (lead ruling 2026-12-02); spawn protection stays a variant.
+        Assert.All(new[] { RuleId.Perks, RuleId.ArmourMax, RuleId.ArmourRegen, RuleId.FriendlyFire }, id => Assert.Equal(RuleTier.Core, RuleCatalog.Of(id).Tier));
+        Assert.Equal(RuleTier.Variant, RuleCatalog.Of(RuleId.SpawnProtection).Tier);
     }
 
     [Fact]
@@ -104,9 +113,14 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.False(RuleSetCodec.TryDecode([.. blob, 0], out _, out _));                                      // a byte too many
         Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 0x80, 0x00], out _, out _));                // trailing zero mask byte
         Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00], out _, out _));   // an endless mask
-        Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 0x80, 0x80, 0x80, 0x80, 0x02], out _, out _));   // rule 29: unknown
+        Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 0x80, 0x80, 0x80, 0x80, 0x01], out _, out _));   // a fifth mask byte: rule 28 and up do not exist
         Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 1 << 3, 8], out _, out _));                // players per side 8 = the default: not canonical
         Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 1 << 3, 9], out _, out _));                // players per side 9: out of range
+        Assert.True(RuleSetCodec.TryDecode([RuleSetCodec.Version, 0x80, 0x01, 50], out var half, out _));      // max armour (rule 7: mask byte 1, bit 0) 50 %
+        Assert.Equal(50, half[RuleId.ArmourMax]);
+        Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 0x80, 0x01, 52], out _, out string offStep));   // 52 %: off its 5 % step
+        Assert.Contains("armour-max", offStep);
+        Assert.False(RuleSetCodec.TryDecode([RuleSetCodec.Version, 1 << 6, 3], out _, out _));                 // friendly fire choice 3: out of range
         Assert.False(RuleSetCodec.TryDecode(new byte[RuleSetCodec.MaxBytes + 1], out _, out _));
         Assert.False(RuleSetCodec.TryDecode([], out _, out _));
     }
@@ -125,6 +139,15 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal(full, Protocol.Read(bytes));
         Assert.Equal(new Challenge(1, 2, 3, "m"), Protocol.Read(Protocol.Write(new Challenge(1, 2, 3, "m"))));
         Assert.Throws<ArgumentException>(() => Protocol.Write(full with { Rules = new byte[RuleSetCodec.MaxBytes + 1] }));
+        // The rules blob's length: 0 and 97 are refused by the reader, as is a packet cut inside the blob.
+        var good = Protocol.Write(new Challenge(1, 2, 3, "m", ContentExtras.None, RuleSetCodec.Encode(LiveCheckRules)));
+        int lengthAt = 1 + 4 + 8 + 4 + 1 + 1 + 4;
+        Assert.Equal(RuleSetCodec.Encode(LiveCheckRules).Length, good[lengthAt]);
+        var zero = good[..(lengthAt + 1)]; zero[lengthAt] = 0;
+        Assert.Null(Protocol.Read(zero));
+        var big = (byte[])good.Clone(); big[lengthAt] = RuleSetCodec.MaxBytes + 1;
+        Assert.Null(Protocol.Read([.. big, .. new byte[RuleSetCodec.MaxBytes + 1]]));
+        Assert.Null(Protocol.Read(good[..^1]));
         output.WriteLine($"challenge: original rules {Protocol.Write(new Challenge(1, 2, 3, new string('m', Protocol.MaxMapName))).Length} B, every rule changed {bytes.Length} B, blob at the cap {capped.Length} B; hello {hello.Length} B");
     }
 
@@ -237,13 +260,88 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         clock.Advance(TimeSpan.FromMilliseconds(1));
         client.Update(t => new PlayerInput(t, 0, 0, 0, InputButtons.None));
         Assert.Equal(ClientStatus.Rejected, client.Status);
-        Assert.Contains("host rules", client.RejectDetail);
+        Assert.Equal(RejectReason.RulesUnreadable, client.RejectedBecause);   // review F2: its own reason, never a config mismatch
+        Assert.Contains("version", client.RejectDetail);
         Assert.Equal(ContentExtras.All, client.ServerContent);
         Assert.True(client.ProfileDiffers);
-        string line = ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.All, ContentExtras.None);
-        Assert.Contains("extended", line); Assert.Contains("faithful", line);
+        // The line the view shows (NetworkView: RejectText with the Challenge's profile), and the Musou join retry never acts on it.
+        Assert.Equal("The server's host rules cannot be read by this version.", ConnectFailure.RejectText(client.RejectedBecause, client.RejectDetail, client.ServerContent, client.OwnContent));
+        Assert.NotEqual(JoinRetryDecision.StopMusouAndRetry, MusouJoinRetry.Decide(client.RejectedBecause, true, true, true, false, false, false, false));
+        // Review F4: a readable blob holding a rule this build does not apply yet is refused the same way.
+        var c2 = Challenged(RuleSetCodec.Encode(RuleSet.Default.With(RuleId.Gravity, 50)));
+        Assert.Equal((ClientStatus.Rejected, RejectReason.RulesUnreadable), (c2.Status, c2.RejectedBecause));
+        Assert.Contains("Gravity", c2.RejectDetail);
+        var c3 = Challenged(RuleSetCodec.Encode(RuleSet.Default.With(RuleId.FriendlyFire, 2)));
+        Assert.Equal(RejectReason.RulesUnreadable, c3.RejectedBecause);
+        var ok = Challenged(RuleSetCodec.Encode(LiveCheckRules));
+        Assert.Equal(ClientStatus.Connecting, ok.Status);
+        Assert.Equal(LiveCheckRules, ok.Rules);
+        // Q2 (lead ruling 2026-12-02): the lobby's choice only for Faithful and Extended; another profile is named; an extras-off build plays Faithful only; no --content in the line.
+        string toFaithful = ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.None, ContentExtras.All);
+        Assert.Equal("The server plays the Faithful content profile and you run Extended: choose FAITHFUL in the lobby before reconnecting.", toFaithful);
+        Assert.Equal("The server plays the Extended content profile and you run Faithful: choose EXTENDED in the lobby before reconnecting.",
+            ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.All & ~ContentExtras.Weather, ContentExtras.None));
+        Assert.Equal("This server runs another content profile (musou).", ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.Musou, ContentExtras.All));
+        Assert.Equal("This build plays Faithful only.", ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.All, ContentExtras.None, extrasCompiled: false));
+        Assert.DoesNotContain("--content", toFaithful);
         Assert.Equal(ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x"), ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.None, ContentExtras.Weather));   // weather is not part of the join check
         Assert.Equal(ConnectFailure.RejectText(RejectReason.ServerFull, "full"), ConnectFailure.RejectText(RejectReason.ServerFull, "full", ContentExtras.All, ContentExtras.None));
+    }
+
+    /// <summary>A fresh client that sent its first Hello and got a Challenge with <paramref name="rules"/>.</summary>
+    static GameClient Challenged(byte[] rules)
+    {
+        var clock = new ManualClock();
+        var net = new LoopbackNetwork(clock, LinkConditions.Perfect);
+        var client = new GameClient(new SimConfig(), 1, net.Connect(), clock, nonce: 9);
+        client.Update(t => new PlayerInput(t, 0, 0, 0, InputButtons.None));
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(net.Server.TryReceive(out int connection, out _));
+        net.Server.Send(connection, Protocol.Write(new Challenge(9, 77, 0, "", ContentExtras.None, rules)));
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        client.Update(t => new PlayerInput(t, 0, 0, 0, InputButtons.None));
+        return client;
+    }
+
+    [Fact]
+    public void Another_protocol_is_told_at_once_on_both_sides()
+    {
+        // Review F1, server side: a Hello of protocol 95 (its layout still parses) gets the small ProtocolMismatch refusal at once, not a Challenge it could not read.
+        var h = new Harness(LinkConditions.Perfect, 3, 0);
+        var raw = h.Net.Connect();
+        var hello = Protocol.Write(new Hello(95, Harness.Fingerprint, h.Config.Hash(), 55));
+        raw.Send(hello);
+        Message? reply = null;
+        for (int i = 0; i < 20 && reply is null; i++)
+        {
+            h.Clock.Advance(TimeSpan.FromMilliseconds(1)); h.Server.Update();
+            if (raw.TryReceive(out var p)) { reply = Protocol.Read(p); Assert.True(p.Length <= hello.Length); }
+        }
+        var reject = Assert.IsType<Reject>(reply);
+        Assert.Equal((RejectReason.ProtocolMismatch, 55u), (reject.Reason, reject.Nonce));
+        Assert.Contains("another version", ConnectFailure.RejectText(reject.Reason, reject.Detail));
+        // Client side: a protocol-95 Challenge (map name last, no profile or rules) does not parse here; with this client's nonce it reads as another protocol, not a timeout.
+        var clock = new ManualClock();
+        var net = new LoopbackNetwork(clock, LinkConditions.Perfect);
+        var client = new GameClient(new SimConfig(), 1, net.Connect(), clock, nonce: 9);
+        client.Update(t => new PlayerInput(t, 0, 0, 0, InputButtons.None));
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(net.Server.TryReceive(out int connection, out _));
+        var old95 = new List<byte> { 6 };                     // kind 6 (Challenge)
+        old95.AddRange(BitConverter.GetBytes(9u));            // nonce
+        old95.AddRange(BitConverter.GetBytes(77UL));          // cookie
+        old95.AddRange(BitConverter.GetBytes(0u));            // echo
+        old95.Add(4); old95.AddRange("mp_a"u8.ToArray());     // the map name, last in protocol 95
+        Assert.Null(Protocol.Read(old95.ToArray()));
+        var otherNonce = old95.ToArray(); otherNonce[1] = 8;
+        net.Server.Send(connection, otherNonce);             // another nonce: ignored
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        client.Update(t => new PlayerInput(t, 0, 0, 0, InputButtons.None));
+        Assert.Equal(ClientStatus.Connecting, client.Status);
+        net.Server.Send(connection, old95.ToArray());
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        client.Update(t => new PlayerInput(t, 0, 0, 0, InputButtons.None));
+        Assert.Equal((ClientStatus.Rejected, RejectReason.ProtocolMismatch), (client.Status, client.RejectedBecause));
     }
 
     // ---------------------------------------------------------------- match rules, perks, armour
@@ -268,16 +366,130 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     // ---------------------------------------------------------------- Rapid Deployment
 
     [Fact]
-    public void Rapid_Deployment_is_six_tenths_of_the_configured_respawn()
+    public void Rapid_Deployment_keeps_mains_rule_under_a_custom_respawn()
     {
+        // Lead ruling 2026-12-02: the death screen M3b's SpawnTimes owns Rapid Deployment; host rules only set the base respawn (RuleSet.RespawnSeconds).
         var s = new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0, Perk1 = 0 };
-        Assert.Equal(3f, Loadouts.RespawnTime(PerkConfig, s));   // the default 5 s: exactly 3 s, as before
+        Assert.Equal(3f, Loadouts.RespawnTime(PerkConfig, s));
         var ten = RuleSet.Apply(PerkConfig, RuleSet.Default.With(RuleId.RespawnTime, 100));
-        Assert.Equal(6f, Loadouts.RespawnTime(ten, s));
+        Assert.Equal((10f, 10f), (ten.RespawnTime, ten.Rules.RespawnSeconds));
+        Assert.Equal(3f, Loadouts.RespawnTime(ten, s));   // main: min(base, 3 s)
         var two = RuleSet.Apply(PerkConfig, RuleSet.Default.With(RuleId.RespawnTime, 20));
-        Assert.Equal(1.2f, Loadouts.RespawnTime(two, s), 5);
-        var noPerk = PerkConfig with { Classes = [PerkConfig.Classes[0] with { DefaultPerk = -1 }, PerkConfig.Classes[1]] };
-        Assert.Equal(10f, Loadouts.RespawnTime(RuleSet.Apply(noPerk, RuleSet.Default.With(RuleId.RespawnTime, 100)), s with { Perk1 = -1 }));
+        Assert.Equal(2f, Loadouts.RespawnTime(two, s));
+    }
+
+    // ---------------------------------------------------------------- perks off, armour
+
+    static WeaponSpec Gun(string name, WeaponSlot slot) => new(name, slot, TriggerKind.SemiAuto, 20f, 0.2f, 30, 90, 1f, 250f, 250f, 250f, 1f, 1f, 1f, 1f, 1f);
+
+    /// <summary>Tacticals with the five server-rule perks and True Grit; a pistol-slot bolter on the pistol list.</summary>
+    static readonly SimConfig PerksConfig = new()
+    {
+        Weapons = [Gun("test_rifle", WeaponSlot.Ranged), Gun("test_sidearm", WeaponSlot.Pistol), Gun("test_rifle_b", WeaponSlot.Ranged), Gun("sm_mp_pistol_bolter", WeaponSlot.Pistol)],
+        Classes =
+        [
+            new ClassLoadout("sm - tactical", 0, 1, SimConfig.PlaceholderMeleeSteps) { PrimaryChoices = [0, 2], PistolChoices = [1, 3], Side = Team.SpaceMarines, Role = "tactical", PerkChoices = [0, 1, 2, 3, 4], DefaultPerk = 0 },
+            new ClassLoadout("csm - tactical", 0, 1, SimConfig.PlaceholderMeleeSteps) { PrimaryChoices = [0, 2], PistolChoices = [1, 3], Side = Team.Chaos, Role = "tactical", PerkChoices = [0, 1, 2, 3, 4], DefaultPerk = 0 },
+        ],
+        Perks =
+        [
+            new PerkSpec("mp_perk_plain", null, PerkKind.Class, 1), new PerkSpec(Loadouts.TeleportHomerPerk, null, PerkKind.Class, 1), new PerkSpec(Loadouts.TacticalReadoutPerk, null, PerkKind.Class, 1),
+            new PerkSpec(Loadouts.SecondWeaponPerk, null, PerkKind.Class, 1), new PerkSpec(Loadouts.TrueGritPerk, null, PerkKind.Class, 1),
+        ],
+        ShieldMax = 100f,
+    };
+
+    [Fact]
+    public void Perks_off_removes_every_perks_consequence_and_armour_zero_spawns_without_armour()
+    {
+        foreach (bool perks in new[] { true, false })
+        {
+            var config = RuleSet.Apply(PerksConfig, perks ? RuleSet.Default : RuleSet.Default.With(RuleId.Perks, 0));
+            var w = new World(config, null, [new(new Vector3(0, 0, 0), 0f), new(new Vector3(3, 0, 0), 0f), new(new Vector3(60, 0, 0), 0f)]) { Rules = new MatchRules { TimeLimit = 0f, CountdownTime = 0f } };
+            w.Spawn(1, 0, perk1Choice: 1);                                        // Teleport Homer carrier
+            w.Spawn(2, 0, pistolChoice: 1, perk1Choice: 4, perk2Choice: 3, secondChoice: 1);   // True Grit with the pistol bolter, Weapon Versatility with a second primary
+            w.Spawn(3, 1, perk1Choice: 2);                                        // Tactical Readout
+            var ally = w.Players[2];
+            Assert.Equal(perks, w.SpawnOptions(2).Any(o => o.Kind == SpawnChoiceKind.Homer));
+            Assert.Equal(perks, w.CarriesHomer(1));                               // the scoreboard's flag
+            Assert.Equal(perks, Loadouts.ShowsEnemyBars(config, w.Players[3]));
+            Assert.Equal(perks ? 2 : -1, ally.Second);                            // the Weapon Versatility slot
+            Assert.Equal(perks ? 3 : 1, ally.Pistol);                             // True Grit's pistol bolter, else the class pistol
+            Assert.Equal(perks ? (4, 3) : (-1, -1), (ally.Perk1, ally.Perk2));
+        }
+        // Max armour 0 %: no armour at spawn, none comes back.
+        var bare = RuleSet.Apply(PerksConfig, RuleSet.Default.With(RuleId.ArmourMax, 0));
+        var spawned = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0 }, bare);
+        Assert.Equal((0f, 100f), (spawned.Shield, spawned.Health));
+        Assert.Equal(0f, Loadouts.Body(bare, spawned).ShieldMax);
+        Assert.Equal(200f, Loadouts.Body(RuleSet.Apply(PerksConfig, RuleSet.Default.With(RuleId.ArmourMax, 200)), spawned).ShieldMax);
+    }
+
+    [Fact]
+    public void A_kill_across_the_wire_runs_the_custom_respawn_without_armour_regeneration_or_perks()
+    {
+        var rules = RuleSet.Default.With(RuleId.RespawnTime, 20).With(RuleId.ArmourRegen, 0).With(RuleId.Perks, 0).With(RuleId.ArmourMax, 50)
+            .With(RuleId.Countdown, 0).With(RuleId.TimeLimit, 0);
+        var serverConfig = RuleSet.Apply(PerkConfig, rules);
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(20), TimeSpan.Zero, 0), 11, 0, serverConfig,
+            new ServerOptions { Match = RuleSet.ApplyMatch(new MatchRules(), rules), PeerTimeout = TimeSpan.FromMinutes(5) });
+        var victim = h.AddClient(PerkConfig, nonce: 201, options: new ClientOptions { RequestedClass = 0 });
+        var shooter = h.AddClient(PerkConfig, nonce: 202, options: new ClientOptions { RequestedClass = 1 });
+        bool killed = false;
+        PlayerInput Input(int index, uint tick)
+        {
+            if (index == 0 || killed || victim.PlayerId < 0 || shooter.PlayerId < 0) return new PlayerInput(tick, 0, 0, 0, InputButtons.None);
+            var world = h.Server.World.Players;
+            if (!world.TryGetValue(victim.PlayerId, out var v) || !world.TryGetValue(shooter.PlayerId, out var s)) return new PlayerInput(tick, 0, 0, 0, InputButtons.None);
+            var d = v.Position - s.Position;
+            return new PlayerInput(tick, 0, 0, MathF.Atan2(-d.X, d.Y), tick % 2 == 0 ? InputButtons.Fire : InputButtons.None);
+        }
+        var history = new List<PlayerState>();
+        float firstDeathRespawn = -1f, shieldAfterDamage = -1f;
+        bool shieldRose = false, sawClientDeath = false;
+        PlayerState? respawned = null;
+        h.Run(TimeSpan.FromSeconds(10), Input, () =>
+        {
+            if (victim.PlayerId < 0 || !h.Server.World.Players.TryGetValue(victim.PlayerId, out var v)) return;
+            var last = history.Count > 0 ? history[^1] : (PlayerState?)null;
+            if (last is { } l && l.Alive && v.Alive && v.Shield > l.Shield + 1e-4f) shieldRose = true;   // armour regeneration off: never rises while alive
+            if (last is { } l2 && l2.Alive && v.Alive && v.Shield < l2.Shield) shieldAfterDamage = v.Shield;
+            if (last is { Alive: true } && !v.Alive && firstDeathRespawn < 0f) { firstDeathRespawn = v.RespawnLeft; killed = true; }
+            if (last is { Alive: false } && v.Alive && respawned is null) respawned = v;
+            if (victim.Status == ClientStatus.Connected && !victim.Predicted.Alive) sawClientDeath = true;
+            history.Add(v);
+        });
+        output.WriteLine($"shield after the first damage {shieldAfterDamage}, respawn left at death {firstDeathRespawn:F3} s, respawned {respawned}");
+        Assert.True(shieldAfterDamage is >= 0f and < 50f, $"no damage seen ({shieldAfterDamage})");
+        Assert.False(shieldRose);
+        Assert.InRange(firstDeathRespawn, 2f - 2f * serverConfig.TickSeconds, 2f);   // the custom 2 s, not the placeholder 5 s or Rapid Deployment's 3 s (perks off)
+        Assert.True(sawClientDeath, "the victim's client never saw its death");
+        var back = Assert.IsType<PlayerState>(respawned);
+        Assert.Equal((50f, -1, -1), (back.Shield, back.Perk1, back.Perk2));
+        int deadTicks = history.Count(p => !p.Alive);
+        Assert.True(deadTicks * 1e-3 is > 1.9 and < 2.2, $"dead for {deadTicks} ms");   // the harness steps 1 ms; the server ticks at 30 Hz
+        // After the respawn the victim's prediction agrees with the server again (its config is the server's).
+        h.Run(TimeSpan.FromSeconds(2));
+        Assert.Equal(serverConfig.Hash(), victim.Config.Hash());
+        Assert.Equal(h.Server.World.Players[victim.PlayerId].Position, victim.Predicted.Position);
+        Assert.Equal(h.Server.World.Players[victim.PlayerId].Shield, victim.Predicted.Shield);
+    }
+
+    [Fact]
+    public void Bot_and_spectator_clients_take_the_Challenge_rules_like_any_client()
+    {
+        // client.cmd --bot, bots.cmd and the developer tools' bots all run the Godot client's one GameClient (NetworkView); the bot and observer options change nothing in the handshake.
+        var rules = LiveCheckRules.With(RuleId.Countdown, 0);
+        var h = new Harness(LinkConditions.Perfect, 5, 0, RuleSet.Apply(new SimConfig(), rules), new ServerOptions { Match = RuleSet.ApplyMatch(new MatchRules(), rules) });
+        var bot = h.AddClient(new SimConfig(), nonce: 301, options: new ClientOptions { Bot = true });
+        var spectator = h.AddClient(new SimConfig(), nonce: 302, options: new ClientOptions { Observer = true });
+        h.Run(TimeSpan.FromSeconds(1));
+        foreach (var c in new[] { bot, spectator })
+        {
+            Assert.Equal(ClientStatus.Connected, c.Status);
+            Assert.Equal(rules, c.Rules);
+            Assert.Equal(h.Server.World.Config.Hash(), c.Config.Hash());
+        }
     }
 
     // ---------------------------------------------------------------- share code and presets
@@ -333,6 +545,13 @@ public sealed class HostRulesTests(ITestOutputHelper output)
             Assert.Equal(["Original", "Lethal", "fast RESPAWN"], store.List().Select(p => p.Name));
             File.WriteAllText(store.FilePath, "{ not json");
             Assert.Equal(["Original", "Lethal"], store.List().Select(p => p.Name));   // a bad file reads as no saved presets
+            foreach (string shape in new[] { "[]", "5", "{\"presets\":[1]}", "{\"presets\":{}}", "{\"presets\":[{\"name\":5,\"code\":[]}]}", "null" })
+            {
+                File.WriteAllText(store.FilePath, shape);   // review F3: any other JSON shape never throws
+                Assert.Equal(["Original", "Lethal"], store.List().Select(p => p.Name));
+            }
+            Assert.True(store.Save("After a bad file", LiveCheckRules, out string e4), e4);   // and saving over it works
+            Assert.Equal(3, store.List().Count);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

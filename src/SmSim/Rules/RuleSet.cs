@@ -58,24 +58,26 @@ public sealed record RuleSet
     public int PlayersPerSide => this[RuleId.PlayersPerSide];
     public float CountdownSeconds => this[RuleId.Countdown] / 10f;
     public float RespawnSeconds => this[RuleId.RespawnTime] / 10f;
-    public bool FriendlyFire => this[RuleId.FriendlyFire] != 0;
+    /// <summary>Friendly fire on (choice 1). Reflect (choice 2, M4) does not harm the ally, so it reads false here.</summary>
+    public bool FriendlyFire => this[RuleId.FriendlyFire] == 1;
     /// <summary>Max armour as a fraction of each class's own (1: the original).</summary>
     public float ArmourScale => this[RuleId.ArmourMax] / 100f;
     public bool ArmourRegen => this[RuleId.ArmourRegen] != 0;
     /// <summary>Perks on (off: <see cref="Loadouts.PerkIndex"/> gives no perk in either slot, the class default perk included).</summary>
     public bool Perks => this[RuleId.Perks] != 0;
-    /// <summary>The player decorator HUD (name tags and decorators over players): a client-side switch the HUD obeys.</summary>
+    /// <summary>The player decorator HUD: a client-side switch the HUD obeys; off hides every overhead player decorator (name tags, the aimed name, the Tactical Readout / Signum Link enemy bars); spectator views are not affected.</summary>
     public bool Decorators => this[RuleId.Decorators] != 0;
     public float CaptureSeconds => this[RuleId.CaptureTime];
     public float NeutraliseSeconds => this[RuleId.NeutraliseTime];
 
     /// <summary>
-    /// Whether this build may run the set: every rule that is not yet effective (<see cref="RuleEntry.Effective"/> false; wired in M4/M5) must be at its default. Variant rules are
+    /// Whether this build may run the set: every rule that is not yet effective (<see cref="RuleEntry.Effective"/> false; wired in M4/M5) must be at its default, and an effective
+    /// rule at most its <see cref="RuleEntry.EffectiveMax"/> (friendly fire's Reflect waits for M4). Variant rules are
     /// NOT refused on a Faithful-profile server (owner 2026-12-01); the variant code lives under the Extras hooks, so an extras-off build lacks it.
     /// </summary>
     public bool Validate(out string error)
     {
-        var refused = RuleCatalog.All.Where(e => !e.Effective && _values[(int)e.Id] != e.Default).Select(e => e.Label).ToList();
+        var refused = RuleCatalog.All.Where(e => !e.AppliesValue(_values[(int)e.Id])).Select(e => e.Effective ? $"{e.Label} {e.Format(_values[(int)e.Id])}" : e.Label).ToList();
         error = refused.Count == 0 ? "" : $"not yet available in this build: {string.Join(", ", refused)}";
         return refused.Count == 0;
     }

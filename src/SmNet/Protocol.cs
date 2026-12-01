@@ -5,7 +5,8 @@ using SmSim;
 
 namespace SmNet;
 
-public enum RejectReason : byte { ProtocolMismatch = 1, ContentMismatch = 2, ConfigMismatch = 3, ServerFull = 4, MapMismatch = 5 }
+/// <summary>Why a join was refused. <see cref="RulesUnreadable"/> (host rules review F2) is the client's own: a server never sends it (the client refuses a Challenge whose rules it cannot read).</summary>
+public enum RejectReason : byte { ProtocolMismatch = 1, ContentMismatch = 2, ConfigMismatch = 3, ServerFull = 4, MapMismatch = 5, RulesUnreadable = 6 }
 
 public abstract record Message;
 /// <summary>
@@ -723,6 +724,10 @@ public static partial class Protocol
         /// <summary>Protocol 80: server to client, the cancel table's hash and, when it is edited, its changes against the shipped default (Protocol.DevCancel.cs).</summary>
         DevCancelSync = 23,
     }
+
+    /// <summary>Host rules review F1: the nonce of a packet of the Challenge kind (any protocol's layout: kind, nonce u32 first), or null for another kind or a shorter packet.</summary>
+    public static uint? PeekChallengeNonce(ReadOnlySpan<byte> packet) =>
+        packet.Length >= 5 && packet[0] == (byte)Kind.Challenge ? BinaryPrimitives.ReadUInt32LittleEndian(packet[1..]) : null;
 
     /// <summary>
     /// The version and nonce of a packet that starts like a Hello of any protocol since 3 (kind, version u16, fingerprint u64, config hash u64,

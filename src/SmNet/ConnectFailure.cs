@@ -32,32 +32,45 @@ public static class ConnectFailure
             RejectReason.ConfigMismatch => "Enable extended mode before reconnecting to the server",
             RejectReason.MapMismatch => "The server's map could not be loaded here, or differs from yours",
             RejectReason.ServerFull => "The server is full",
+            RejectReason.RulesUnreadable => RulesUnreadableText.TrimEnd('.'),
             null => "The server refused to let you in",
             _ => $"The server refused to let you in ({reason})",
         };
         return reason == RejectReason.ConfigMismatch || string.IsNullOrWhiteSpace(detail) ? plain + "." : $"{plain} ({detail.Trim()}).";   // the owner, 2026-11-02: that one line alone
     }
 
+    /// <summary>Host rules review F2: the line for a server whose host rules this version cannot read (another rules version, a damaged blob, or a rule this build does not apply yet).</summary>
+    public const string RulesUnreadableText = "The server's host rules cannot be read by this version.";
+
     /// <summary>
-    /// Host rules M1 (protocol 97): the refusal line when the Challenge named the server's content profile. A config mismatch between two profiles names both and the one to
-    /// pick ("The server plays the faithful content profile and you run extended: choose FAITHFUL in the lobby before reconnecting."); anything else reads as
-    /// <see cref="RejectText(RejectReason?, string?)"/>. From M2 the client switches to the server's profile by itself.
+    /// Host rules M1 (protocol 97): the refusal line when the Challenge named the server's content profile. A config mismatch between two profiles says what to do in words the player
+    /// can act on (lead ruling 2026-12-02): the lobby's choice for a profile the lobby offers (FAITHFUL, EXTENDED), "This server runs another content profile (name)." for any other,
+    /// and "This build plays Faithful only." in a build without added content. An unreadable rules blob (<see cref="RejectReason.RulesUnreadable"/>) reads
+    /// <see cref="RulesUnreadableText"/>; anything else reads as <see cref="RejectText(RejectReason?, string?)"/>. From M2 the client switches to the server's profile by itself.
     /// </summary>
-    public static string RejectText(RejectReason? reason, string? detail, ContentExtras? serverContent, ContentExtras ownContent)
+    public static string RejectText(RejectReason? reason, string? detail, ContentExtras? serverContent, ContentExtras ownContent, bool extrasCompiled = true)
     {
-        if (reason == RejectReason.ConfigMismatch && serverContent is { } server && (server & ~ContentExtras.Weather) != (ownContent & ~ContentExtras.Weather))
+        if (reason == RejectReason.RulesUnreadable) return RulesUnreadableText;
+        if (reason == RejectReason.ConfigMismatch && serverContent is { } server && Joined(server) != Joined(ownContent))
         {
-            string theirs = ProfileName(server), mine = ProfileName(ownContent);
-            return $"The server plays the {theirs} content profile and you run {mine}: choose {theirs.ToUpperInvariant()} in the lobby (or --content {theirs}) before reconnecting.";
+            if (!extrasCompiled) return "This build plays Faithful only.";
+            string theirs = ProfileName(server);
+            if (theirs is ContentProfiles.Faithful or ContentProfiles.Extended)
+                return $"The server plays the {Title(theirs)} content profile and you run {Title(ProfileName(ownContent))}: choose {theirs.ToUpperInvariant()} in the lobby before reconnecting.";
+            return $"This server runs another content profile ({theirs}).";
         }
         return RejectText(reason, detail);
     }
 
-    /// <summary>A profile's name for the refusal line: extended with or without the weather bit is "extended".</summary>
+    static ContentExtras Joined(ContentExtras extras) => extras & ~ContentExtras.Weather;   // weather is not part of the join check
+
+    /// <summary>A profile's name: extended with or without the weather bit is "extended".</summary>
     static string ProfileName(ContentExtras extras)
     {
-        var named = extras & ~ContentExtras.Weather;
-        if (named == (ContentExtras.All & ~ContentExtras.Weather)) named = ContentExtras.All;
+        var named = Joined(extras);
+        if (named == Joined(ContentExtras.All)) named = ContentExtras.All;
         return ContentProfiles.Name(named);
     }
+
+    static string Title(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 }

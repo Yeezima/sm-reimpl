@@ -27,18 +27,32 @@ public sealed partial class GameClient
     /// </summary>
     public bool ProfileDiffers => ServerContent is { } server && (server & ~ContentExtras.Weather) != OwnContent;
 
-    /// <summary>Takes a Challenge's profile and rules; false (and the client refused) when the rules blob cannot be read by this build.</summary>
+    /// <summary>
+    /// Takes a Challenge's profile and rules; false (and the client refused with <see cref="RejectReason.RulesUnreadable"/>, review F2/F4) when the rules blob cannot be read by
+    /// this build or holds a rule this build does not apply yet (<see cref="RuleSet.Validate"/>). Never a config mismatch, so the Musou join retry never acts on it.
+    /// </summary>
     bool TakeChallengeRules(Challenge c)
     {
         ServerContent = c.Content;
-        if (!RuleSetCodec.TryDecode(c.RulesBlob, out var rules, out string error))
+        if (!RuleSetCodec.TryDecode(c.RulesBlob, out var rules, out string error) || !rules.Validate(out error))
         {
-            Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ConfigMismatch;
-            RejectDetail = $"the server's host rules could not be read here ({error})";
+            Status = ClientStatus.Rejected; RejectedBecause = RejectReason.RulesUnreadable;
+            RejectDetail = error;
             return false;
         }
         _config = RuleSet.Apply(_baseConfig, rules);
         RulesReceived = true;
         return true;
+    }
+
+    /// <summary>
+    /// Host rules review F1 (client side): a Challenge-kind packet with this client's nonce that does not parse comes from a server of another protocol (its Challenge layout
+    /// differs): refused as <see cref="RejectReason.ProtocolMismatch"/> at once instead of waiting for the connect timeout.
+    /// </summary>
+    void RefuseUnreadableChallenge(byte[] packet)
+    {
+        if (Status != ClientStatus.Connecting || Protocol.PeekChallengeNonce(packet) != _nonce) return;
+        Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ProtocolMismatch;
+        RejectDetail = "the server's join answer is from another protocol";
     }
 }

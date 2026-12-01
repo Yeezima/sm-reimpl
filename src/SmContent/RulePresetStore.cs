@@ -75,12 +75,14 @@ public sealed class RulePresetStore
             root = JsonNode.Parse(File.ReadAllText(FilePath));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
-        if (root?["presets"] is not JsonArray items) return [];
+        // Review F3: only an object with a "presets" array of objects is read; any other shape ([], 5, {"presets":[1]}) reads as no or fewer presets, never a throw.
+        if ((root as JsonObject)?["presets"] is not JsonArray items) return [];
         var list = new List<RulePreset>();
-        foreach (var item in items)
+        foreach (var node in items)
         {
-            string? name = (item?["name"] as JsonValue)?.TryGetValue<string>(out var n) == true ? n.Trim() : null;
-            string? code = (item?["code"] as JsonValue)?.TryGetValue<string>(out var c) == true ? c : null;
+            if (node is not JsonObject item) continue;
+            string? name = item["name"] is JsonValue nv && nv.TryGetValue<string>(out var n) ? n.Trim() : null;
+            string? code = item["code"] is JsonValue cv && cv.TryGetValue<string>(out var c) ? c : null;
             if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength || RulePresets.IsBuiltIn(name) || code is null) continue;
             if (list.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))) continue;
             if (!RuleShareCode.TryDecode(code, out var rules, out _)) continue;

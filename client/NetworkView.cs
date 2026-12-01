@@ -1788,7 +1788,8 @@ public partial class NetworkView : Node3D
             {
                 f.AimedAtEnemy = true; f.AimedName = HudName(enemy.PlayerId);   // kept for the headshot line; never drawn (no name over enemies)
                 // Protocol 44: Tactical Readout / Signum Link send the enemies' health and armour (fractions of the class body, as the hit report's); without them no bar.
-                if (_client!.EnemyBarFor(enemy.PlayerId) is { } bar)
+                // Host rules M1 (lead ruling 2026-12-02): the player decorator HUD switch off hides the bars too (every overhead player decorator).
+                if (_client!.Rules.Decorators && _client.EnemyBarFor(enemy.PlayerId) is { } bar)
                 {
                     f.AimedBar = true; f.AimedHealth = bar.Health / 255f; f.AimedShield = bar.Shield / 255f; f.AimedHealthMax = 1f; f.AimedShieldMax = 1f;
                 }
