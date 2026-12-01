@@ -138,7 +138,7 @@ public class BotKeepRuleTests
     }
 
     /// <summary>One death and respawn of the bot, a frame each; returns the loadout sent at the death, if any.</summary>
-    static LoadoutChoice? Die(MpWorld world, ClassicBotBrain brain)
+    static BotLoadoutSend? Die(MpWorld world, ClassicBotBrain brain)
     {
         world.Me = world.Me with { Alive = true };
         Assert.Null(brain.LoadoutFrame(world.Me));
@@ -164,10 +164,10 @@ public class BotKeepRuleTests
         Assert.Null(Die(world, brain));
         var change = Die(world, brain);   // third in a row without a kill
         Assert.NotNull(change);
-        Assert.Equal(-1, change!.Value.Class);   // a Setup for the class it plays (applied at the next respawn)
+        Assert.Equal(-1, change!.Value.Choice.Class);   // a Setup for the class it plays (applied at the next respawn)
         string second = brain.Preset!.Preset.Key;
         Assert.NotEqual(first, second);
-        Assert.Equal(BotLoadouts.Resolve(world.Config!, 0, brain.Preset.Preset).Choice(-1), change.Value);
+        Assert.Equal(BotLoadouts.Resolve(world.Config!, 0, brain.Preset.Preset).Choice(-1), change.Value.Choice);
         Assert.Equal((second, 1), (memory.Key, memory.Changes));
         Assert.Equal(second, brain.Status.Key);   // the key the server renames it by at that respawn
         Assert.Contains("keep rule", brain.LoadoutReason);

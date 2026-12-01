@@ -10,25 +10,25 @@ public sealed partial class GameClient
     public static readonly TimeSpan BotStatusRepeat = TimeSpan.FromSeconds(1);
 
     ushort _botStatusRevision;
-    (string Key, byte Step)? _botStatusSent;
+    (string Key, byte Step, byte Flags)? _botStatusSent;
     TimeSpan _botStatusSentAt = TimeSpan.MinValue;
 
     /// <summary>The bot status last sent (null: none yet).</summary>
-    public (string Key, byte Step)? BotStatusSent => _botStatusSent;
+    public (string Key, byte Step, byte Flags)? BotStatusSent => _botStatusSent;
 
     /// <summary>
-    /// Offers this bot's current status (<paramref name="key"/>: its preset key, "" none; <paramref name="step"/>: its skill step 1..5, 0 none). Sends it when it changed or a second has passed;
+    /// Offers this bot's current status (<paramref name="key"/>: its preset key, "" none; <paramref name="step"/>: its skill step 1..5, 0 none; <paramref name="lookNow"/>: show the pending Setup look at once). Sends it when it changed or a second has passed;
     /// true when a datagram went out. Nothing is sent unless connected as a bot player (<see cref="ClientOptions.Bot"/>), or for a key the wire cannot carry.
     /// </summary>
-    public bool SendBotStatus(string key, int step)
+    public bool SendBotStatus(string key, int step, bool lookNow = false)
     {
         if (Status != ClientStatus.Connected || _options.Observer || !_options.Bot || !BotStatus.ValidKey(key) || step is < 0 or > Protocol.MaxSkillStep) return false;
-        var status = (key, (byte)step);
+        var status = (key, (byte)step, lookNow ? BotStatus.LookNow : (byte)0);
         var now = _clock.Now;
         if (_botStatusSent == status && now - _botStatusSentAt < BotStatusRepeat) return false;
         if (_botStatusSent != status) _botStatusRevision++;
         _botStatusSent = status; _botStatusSentAt = now;
-        _transport.Send(Protocol.Write(new BotStatus(_session, _botStatusRevision, (byte)step, key)));
+        _transport.Send(Protocol.Write(new BotStatus(_session, _botStatusRevision, (byte)step, key, status.Item3)));
         return true;
     }
 

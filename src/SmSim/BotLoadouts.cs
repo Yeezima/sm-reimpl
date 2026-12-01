@@ -18,6 +18,9 @@ public sealed record BotPreset(string Role, string Key, string Text, string? Pri
     public string? ChaosName { get; init; }
     /// <summary>The preset's old letter (a, b, c) for the original eight, still taken by <c>--bot-preset</c>; null for the 2026-12-01 presets.</summary>
     public string? Alias { get; init; }
+    /// <summary>The preset's Space Marine and Chaos looks when it carries its own (added content's presets); null: <see cref="BotLooks"/>' table by key.</summary>
+    public BotLook? Look { get; init; }
+    public BotLook? ChaosLook { get; init; }
 
     /// <summary>The player name of a bot of side <paramref name="side"/> with this preset (Chaos: <see cref="ChaosName"/>; anything else: <see cref="Name"/>).</summary>
     public string NameFor(Team side) => side == Team.Chaos ? ChaosName ?? Name : Name;

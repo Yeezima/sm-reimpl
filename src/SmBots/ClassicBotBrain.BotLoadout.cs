@@ -17,6 +17,10 @@ namespace SmBots;
 /// <item>Keep rule (<see cref="BotLoadoutMemory"/>): the bot keeps its preset across matches and rotations until it has died three times in a row without a kill; then it draws another (never the
 /// current one), sends it as a Setup (the loadout path <c>--bot-change-loadout</c> uses: applied at the next respawn) and reports the new key, so the server renames it at that respawn.</item>
 /// <item>Skill step (<see cref="BotSkillSteps"/>): a kill, a point capture or a point defend one step up, any death back to 1 (<see cref="SkillStep"/>; reported to the server for the scoreboard pip).</item>
+/// <item>Look (<see cref="BotLooks"/>, decision 2026-12-02-bot-chapters-armour): with each preset a chapter or warband and one whole armour set per side, carried in the Hello at the join and in
+/// the keep rule's Setup (the existing appearance path: the server's appearance rules check it and it applies at the respawn, with the rename). At skill step 5 a Space Marine bot wears
+/// Legion of the Damned <see cref="BotLooks.LegionChance"/> of the time: a Setup with that look, applied at once through the bot status's look-now flag (<see cref="LookNow"/>), and its next
+/// death sends the loadout's own look back (applied at the respawn).</item>
 /// </list>
 /// <c>--bot-preset none</c> turns presets off; <c>--bot-preset &lt;name&gt;</c> (sniper, breacher, ...; the old a, b and c still work for the original eight) forces that preset of the class's role and
 /// turns the keep rule off (tests, screenshots).
@@ -60,6 +64,35 @@ public sealed partial class ClassicBotBrain
 
     bool _presetForced;
 
+    Random? _lookRandom;
+    Random LookRandom => _lookRandom ??= new Random(_options.PresetSeed is { } seed ? seed * 31 + 7 : Random.Shared.Next());
+
+    /// <summary>The bot status's look-now flag (protocol 96): set while the bot wears Legion of the Damned, so the server shows the pending look at once rather than at the respawn.</summary>
+    public bool LookNow => OnClassicMap && LoadoutMemory.Legion;
+
+    /// <summary>A drawn look as a code (<see cref="ClassicBotOptions.LookCode"/>); the default look without one.</summary>
+    AppearanceCode CodeOf(Team side, BotLookPick? pick) => pick is { } p && _options.LookCode?.Invoke(side, p) is { } code ? code : AppearanceCode.Default;
+
+    /// <summary>Draws the look of <paramref name="preset"/> for both sides into the memory (each side's own table; the server keeps the one of the side it puts the bot on).</summary>
+    void DrawLooks(BotPreset preset)
+    {
+        var memory = LoadoutMemory;
+        memory.MarineLook = BotLooks.Draw(preset, Team.SpaceMarines, LookRandom);
+        memory.ChaosLook = BotLooks.Draw(preset, Team.Chaos, LookRandom);
+    }
+
+    /// <summary>The look codes of the memory's looks (Legion of the Damned on the Space Marine side while it is worn).</summary>
+    (AppearanceCode Marine, AppearanceCode Chaos) LookCodes()
+    {
+        var memory = LoadoutMemory;
+        return (CodeOf(Team.SpaceMarines, memory.Legion ? BotLookPick.Legion : memory.MarineLook), CodeOf(Team.Chaos, memory.ChaosLook));
+    }
+
+    /// <summary>The look for the logs: chapter and set per side.</summary>
+    public string LookText => $"marines {Text(LoadoutMemory.Legion ? BotLookPick.Legion : LoadoutMemory.MarineLook)}, chaos {Text(LoadoutMemory.ChaosLook)}";
+
+    static string Text(BotLookPick? p) => p is { } x ? (x.Chapter.Length > 0 ? x.Chapter + " " : "") + x.Set : "default";
+
     /// <summary><see cref="ClientOptions.ReviseOnMap"/>: on a Classic PvP map, the options with a class (drawn when none was asked) and a preset of its role.</summary>
     public ClientOptions BotPresetOnMap(string map, ClientOptions options)
     {
@@ -90,13 +123,18 @@ public sealed partial class ClassicBotBrain
         if (pick is not null) why = "--bot-preset";
         else if (memory.Key is { } kept && legal.FirstOrDefault(p => string.Equals(p.Preset.Key, kept, StringComparison.OrdinalIgnoreCase)) is { } keptPick) { pick = keptPick; why = "kept (keep rule)"; }
         else { pick = BotLoadouts.PickFrom(legal, PresetDraw())!; why = memory.Key is null ? "join" : $"drawn (kept {memory.Key} is not legal for {loadout.Name})"; }
+        bool newPreset = !string.Equals(memory.Key, pick.Preset.Key, StringComparison.OrdinalIgnoreCase) || memory.MarineLook is null;
         _botPreset = pick;
         memory.Key = pick.Preset.Key;
+        memory.Legion = false;   // a new join wears the loadout's own look
+        if (newPreset) DrawLooks(pick.Preset);   // the look changes only with the loadout (kept across matches and rotations)
+        var (marineLook, chaosLook) = LookCodes();
         NoteDecision(why);
-        GD.Print($"bot preset ({why}; {classWhy}): {BotLoadouts.Describe(_config, pick)}");
+        GD.Print($"bot preset ({why}; {classWhy}): {BotLoadouts.Describe(_config, pick)}; look {LookText}");
         static byte B(int i) => i < 0 ? Protocol.DefaultChoice : (byte)i;
         return options with
         {
+            SpaceMarineAppearance = marineLook, ChaosAppearance = chaosLook,
             RequestedPrimary = B(pick.Primary), RequestedSecond = B(pick.Second), RequestedPistol = B(pick.Pistol), RequestedMelee = B(pick.Melee),
             RequestedEquipment = B(pick.Equipment), RequestedPerk1 = B(pick.Perk1), RequestedPerk2 = B(pick.Perk2),
         };
@@ -118,7 +156,7 @@ public sealed partial class ClassicBotBrain
     /// Per frame (the client's live brain only): the death that may change the preset by the keep rule, a class the server moved to the other side (the preset re-resolved for it), and the
     /// point captures and defends that move the skill step. Returns a loadout to send (a Setup, applied at the next respawn), or null.
     /// </summary>
-    public LoadoutChoice? LoadoutFrame(PlayerState me)
+    public BotLoadoutSend? LoadoutFrame(PlayerState me)
     {
         if (_config is null || !OnClassicMap) return null;
         var memory = LoadoutMemory;
@@ -135,6 +173,8 @@ public sealed partial class ClassicBotBrain
                 if (moved.Choice(-1) != joined.Choice(-1)) { send = moved.Choice(-1); GD.Print($"bot preset: the server moved the bot to class {me.Class}; {joined.Preset.Key} re-sent for it (next respawn)"); }
             }
         }
+        bool wasLegion = died && memory.Legion;
+        if (died) memory.Legion = false;   // the next death reverts Legion of the Damned, with the loadout's own look
         if (died && memory.NoteDeath() && _botPreset is { } current && !_presetForced)
         {
             var next = BotLoadouts.Pick(_config, me.Class, _presetRandom ??= new Random(_options.PresetSeed ?? Random.Shared.Next()), except: current.Preset.Key);
@@ -142,14 +182,32 @@ public sealed partial class ClassicBotBrain
             {
                 memory.Changed(next.Preset.Key);
                 _botPreset = next;
+                DrawLooks(next.Preset);
                 send = next.Choice(-1);
                 NoteDecision($"keep rule: {BotLoadoutMemory.KeepDeaths} deaths without a kill, {current.Preset.Key} -> {next.Preset.Key} at the next respawn");
                 GD.Print($"bot preset ({LoadoutReason}): {BotLoadouts.Describe(_config, next)}");
             }
         }
+        if (wasLegion && send is null && _botPreset is { } kept) { send = kept.Choice(-1); GD.Print("bot look: Legion of the Damned ends with the death; the loadout's own look at the respawn"); }
         NotePoints(me, memory);
-        return send;
+        // Skill step 5, a Space Marine: Legion of the Damned (rolled once each time the bot reaches step 5), shown at once (the look-now flag).
+        if (SkillStep < BotSkillSteps.Max) _legionRolled = false;
+        else if (me.Alive && !_legionRolled && send is null && _botPreset is { } wearing)
+        {
+            _legionRolled = true;
+            if (me.Team == Team.SpaceMarines && LookRandom.NextDouble() < (_options.LegionChance ?? BotLooks.LegionChance))
+            {
+                memory.Legion = true;
+                send = wearing.Choice(-1);
+                GD.Print("bot look: skill step 5, Legion of the Damned until the next death");
+            }
+        }
+        if (send is not { } choice) return null;
+        var (marine, chaos) = LookCodes();
+        return new BotLoadoutSend(choice, marine, chaos);
     }
+
+    bool _legionRolled;
 
     Team[] _pointOwners = [];
     HashSet<int>[] _pointEnemies = [];
@@ -187,3 +245,6 @@ public sealed partial class ClassicBotBrain
         return dx * dx + dy * dy <= info.Radius * info.Radius && MathF.Abs(feet.Z - info.Center.Z) <= info.HalfHeight;
     }
 }
+
+/// <summary>What the bot sends at a keep-rule change, a class move or a Legion of the Damned look: a Setup with the loadout for its class (class -1: keep it) and both races' looks.</summary>
+public readonly record struct BotLoadoutSend(LoadoutChoice Choice, AppearanceCode SpaceMarineLook, AppearanceCode ChaosLook);
