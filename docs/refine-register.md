@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 862 rows of the changes document.
+Scanned 4602 spec table rows: **3439 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 865 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 484 | 422 | 401 | 127 | 12 |
+| Movement (critical) | 485 | 423 | 402 | 127 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -42,7 +42,7 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Camera (critical) | 63 | 56 | 52 | 22 | 0 |
 | HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
-| Effects (critical) | 122 | 110 | 96 | 50 | 0 |
+| Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 52 | 43 | 30 | 24 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
@@ -53,14 +53,14 @@ Scanned 4599 spec table rows: **3436 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3436** | 3119 | 2394 | 1042 | 37 |
+| **All areas** | **3439** | 3122 | 2395 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2203 |
-| confidence: medium | 1177 |
+| kind: ours | 2206 |
+| confidence: medium | 1178 |
 | confidence: low | 1106 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (484)
+### Movement (gameplay-critical) (485)
 
 *Spec section: Extracted parameters*
 
@@ -531,6 +531,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-AFD2A5F7` | Interact key | E (`InputButtons.Interact` = 4096); the original's binding is "Use / Execute" (locale 110664, `%ABILITY_CONTEXTINTERACT%`), its PC key is not in the data; keyboard turning moved from Q/E to the Left/Right arrows | confidence: none (low); notes: ours | ours | Interact key: compare with SM1 by feel or video. Ours: E (InputButtons.Interact = 4096); the original's binding is "Use /… | ☐ |
 | `R-581E4783` | Pick-up animation | none: `SM_NAV_Pick_up_gun_01` is not in the multiplayer rig (`smtool graph-dump --animations "*Pick*"` finds nothing); the rig's `SM_Interact` graph plays `SM_NAV_IdleL_S_01` | confidence: medium | MP rig | Pick-up animation: compare with SM1 by feel or video. Ours: none: SM_NAV_Pick_up_gun_01 is not in the multiplayer rig (smtool… | ☐ |
 | `R-7D3CCD08` | Not reproduced | the HUD world icons (`decorator_type` `ammo_pickup_decorator` / `grenade_pickup_decorator`, `decorator_occlusion_distance` 75); the pickups' own health (`health_max` 1, no hit zones: whether anything could destroy one is unknown); the persistent and co-op… | notes: not reproduced (gap) | blueprints | Not reproduced: compare with SM1 by feel or video. Ours: the HUD world icons (decorator_type ammo_pickup_decorator /… | ☐ |
+
+*Spec section: Frame hitches (M40-T9; client only, not simulated, no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-3C47E0C4` | Ground pound chunk warm-up (perf-variants-1130) | one extra map-load warm-up step (after the collision queries, before the shader sweep) builds the chunks' four shapes, floor look, three materials (kept for the session) and one frozen chunk and puts them 3 m in front of the camera while the loading screen is… (m (placement), ms (build)) | kind: ours; confidence: medium | ours | Ground pound chunk warm-up (perf-variants-1130): compare with SM1 by feel or video. Ours: one extra map-load warm-up step (after the collision queries, before… | ☐ |
 
 *Spec section: Responsive controls (feel/controls; client only, not simulated, no protocol change)*
 
@@ -2603,7 +2609,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-0E6F5717` | Kill streak | one gore streak at the wound when the clock passes the row's kill frame: source sweep, lethal, heavy for the hammer, axis from the attacker 0.6 down | kind: provisional; kind: approximation; confidence: low; notes: ours | ours (the brief: reuse the current gore streak) | Kill streak: compare with SM1 by listening A/B at the same distance and state. Ours: one gore streak at the wound when the clock passes the row's kill… | ☐ |
 | `R-CEA65C8D` | Crossover rows | `O4.combat_knife` (the chainsword's arm break with the knife), `O8.chainsword` (the knife's stab with the chainsword and power sword), priority 0, wire 25 and 26; candidates until the lead's footage review; `O6.chainsword` (the axe's hack) tried and rejected:… | kind: ours; confidence: low | owner brief; Support worksheet | Crossover rows: compare with SM1 by listening A/B at the same distance and state. Ours: O4.combat_knife (the chainsword's arm break with the knife)… | ☐ |
 
-### Effects (gameplay-critical) (122)
+### Effects (gameplay-critical) (124)
 
 *Spec section: Jump-pack feel: fuel, air control, the air slash and impact effects (feel/jump-pack; protocol 31, used by the simulation)*
 
@@ -2677,6 +2683,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-500B8E15` | Blast shake | within 25 m, up to 0.036 rad (large blast) or 0.022 rad (grenade), falling linearly with distance (rad) | kind: placeholder; notes: ours | ours | Blast shake: compare with SM1 by measuring on a flat spot of the same map. Ours: within 25 m, up to 0.036 rad (large blast) or 0.022 rad (grenade)… | ☐ |
 | `R-9634ED7D` | Krak screen flash | white flash 0.35 s within 7 m of a krak (blind grenade) detonation (stands in for `krak_grenade_screen_dmg`, which is a screen effect we do not draw) (s) | kind: placeholder; notes: ours | ours | Krak screen flash: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: white flash 0.35 s within 7 m of a krak (blind grenade) detonation… | ☐ |
 | `R-178CF699` | Not drawn | distortion materials, mesh elements, beam noise and arcs, effect sounds (M26b plays sounds from the sound banks instead) | notes: not reproduced (gap) | — | Not drawn: compare with SM1 with side-by-side video of the same action. Ours: distortion materials, mesh elements, beam noise and arcs, effect… | ☐ |
+
+*Spec section: Effect player sprite upload (effect-player performance fix E2, 2026-11-30; client only, not simulated, no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-726C197A` | Sprite buffer tiers | each of the two sprite multimeshes (additive, alpha-blended) holds the smallest of 256, 512, 1024, 2048, 3072 instances that fits the frame's quads, with one preallocated array per tier; it grows in the frame that needs it (instances) | kind: ours | ours (a performance choice; 3,072 is `FxBatch.Capacity`) | Sprite buffer tiers: compare with SM1 with side-by-side video of the same action. Ours: each of the two sprite multimeshes (additive, alpha-blended) holds… | ☐ |
+| `R-946B5556` | Sprite buffer shrink delay | a multimesh shrinks to the tier its quads needed after it has stayed under half its tier this long (a frame with no quads counts as under half) (s) | kind: ours | ours (a performance choice) | Sprite buffer shrink delay: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a multimesh shrinks to the tier its quads needed after it has stayed… | ☐ |
 
 *Spec section: Ground pound impact and landing effects (M41; client only, not simulated, no protocol change)*
 
@@ -6459,9 +6472,12 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-68F227C4` | Ground pound impact | The wargear's own `jumppack_land_heavy` (crater and crack decals, flash, dust, debris, shockwave sprites) played by running the effect's collision descriptions on the probed ground; **added, ours** (owner's request): a thin dark ring at the pound's blast radius (10 s), the light landing's dust at 1.6 x, 6 to 12… | Whether the original showed a ring or chunks (none in the data); how its dropper particle lands | Ground pound impact and landing effects (M41) | Ground pound impact: compare with SM1 by feel or video. Ours: The wargear's own jumppack_land_heavy (crater and crack decals… | ☐ |
 | `C-56D30FB0` | Jump-pack flight effects (M44) | The data's effects at the data's markers on the worn pack: thrust (`action_ascending`) while rising, the apex effect, the fall's `action_descending_regular`, the dive's thrust, the idle glow by power (`action_idle_by_power`; others shown at full power, their power is not on the wire), the dash's `fx_jump_evade` burst… | How the original's action system starts and stops them; where the dropper particles really land | Jump pack follow-ups (M44) | Jump-pack flight effects: compare with SM1 by feel or video. Ours: The data's effects at the data's markers on the worn pack: thrust… | ☐ |
 | `C-1F108078` | Effect draw order (M44) | Effect sprites, glow quads and casings are on render layer 2, which decals do not paint (before, the pound ring, crater and crack decals were painted onto dust cards inside their boxes: flat lines in front of the dust); additive decal glows draw before the sprites (render priority -1) | The original renderer's sorting | Jump pack follow-ups (M44) | Effect draw order: compare with SM1 by feel or video. Ours: Effect sprites, glow quads and casings are on render layer 2, which… | ☐ |
+| `C-35566850` | Effect sprite buffer tiers (perf-fx-sound E2, 2026-11-30) | Ours, a performance choice: each of the two effect sprite buffers is uploaded at the smallest of 256, 512, 1024, 2048 or 3072 instances that fits the frame's sprites, growing in the frame that needs it; the same sprites are drawn (`--old-fx-buffer` uploads all 3072 every frame) | Not player-visible: the original renderer's buffer handling (only the upload size depends on it) | Effect player sprite upload (effect-player performance fix E2, 2026-11-30) | Effect sprite buffer tiers (perf-fx-sound E2, 2026-11-30): compare with SM1 by listening A/B at the same distance and state. Ours: Ours, a performance choice: each of the two effect sprite buffers is… | ☐ |
+| `C-B54A6A0C` | Effect sprite buffer shrink delay (perf-fx-sound E2, 2026-11-30) | Ours, a performance choice: a sprite buffer shrinks only after its sprites have stayed under half its size for 3 s (wall clock; a frame with no sprites counts as under half) | Not player-visible: only the upload size depends on it | Effect player sprite upload (effect-player performance fix E2, 2026-11-30) | Effect sprite buffer shrink delay (perf-fx-sound E2…: compare with SM1 by listening A/B at the same distance and state. Ours: Ours, a performance choice: a sprite buffer shrinks only after its… | ☐ |
 | `C-1ABE148B` | Camera collision and spectator views | The follow camera is a 0.28 m sphere cast along the rig's two legs (rays against the level, the M39 props included) with a damped pull-in, a 3 /s release and a lookahead of 0.12 s and 0.25 s; the last step pushes it off any surface closer than 0.13 m; the near plane is never in collision in our bot runs (M40-T6).… | The original rig "resolves camera collision" with rules we have not decoded | Cameras that never clip or cut (M40-T6) | Camera collision and spectator views: compare with SM1 with an overlaid screenshot taken from the same position. Ours: The follow camera is a 0.28 m sphere cast along the rig's two legs… | ☐ |
 | `C-00C5C722` | Responsive controls (feel/controls) | Input handling and own-player presentation of ours (the original's input timing is unknown; its own engine had no 30 Hz server tick): a tap of a game button shorter than a tick is held for one sample, so no click or key tap is lost (`--no-tap-latch`); a press or release of a game button or a movement key runs the next… | How the original sampled input and how soon its own player reacted | Responsive controls (feel/controls) | Responsive controls (feel/controls): compare with SM1 by feel or video. Ours: Input handling and own-player presentation of ours (the original's… | ☐ |
 | `C-C989C09F` | Frame hitches (client) | Heavy first builds are spread over frames (a joining player's character and weapons may appear a few frames after the snapshot names them, a death's ragdoll up to a few frames after the kill), the client's methods are compiled and the weapon models, animations, ragdoll and collision queries are warmed in the… | A match shows nothing of this | Frame hitches (M40-T9) | Frame hitches (client): compare with SM1 by feel or video. Ours: Heavy first builds are spread over frames (a joining player's… | ☐ |
+| `C-58538D72` | Ground pound chunk warm-up (perf-variants-1130) | Ours, a performance choice: one extra map-load warm-up step builds the pound's ground chunks once and keeps them 3 m in front of the camera while the loading screen is up (none when no loading screen shows, e.g. bots), so their first draw is not at the first pound (`--old-pound-prewarm` skips it) | Not player-visible: hidden by the loading screen; the original's own loading work | Frame hitches (M40-T9; client only, not simulated, no protocol change) | Ground pound chunk warm-up (perf-variants-1130): compare with SM1 by feel or video. Ours: Ours, a performance choice: one extra map-load warm-up step builds… | ☐ |
 | `C-BD09D751` | In-game HUD layout | Measured on the owner's footage, pictures from `ui_ingame.oppc`; the bar's cyan read as the armour and the red as the health (one frame cannot separate them) | The `Hud.gfx` movie's exact placement and animation | In-game HUD (M44) | In-game HUD layout: compare with SM1 by feel or video. Ours: Measured on the owner's footage, pictures from ui_ingame.oppc; the… | ☐ |
 | `C-C948A208` | HUD frames | The weapon box, grenade box and card backgrounds and lines are drawn by us after the footage (the atlas holds frame pieces, but without the movie we do not know how they are put together); the medallion's red diamond too | The movie's frame shapes | In-game HUD (M44) | HUD frames: compare with SM1 by feel or video. Ours: The weapon box, grenade box and card backgrounds and lines are drawn… | ☐ |
 | `C-AEB7F3BB` | HUD box perspective | The weapon and grenade boxes are turned 2.5 degrees clockwise (an affine stand-in for the original's slight perspective; corners within about 6 of 1080 units of the footage) | The movie's 3D transform | In-game HUD (M44) | HUD box perspective: compare with SM1 by feel or video. Ours: The weapon and grenade boxes are turned 2.5 degrees clockwise (an… | ☐ |
