@@ -886,6 +886,7 @@ public sealed partial record SimConfig
             if (!PlasmaCannonAutoRelease) w.Write("old-cannon-hold");   // sim/plasma-cannon-auto-release (protocol 84): only when off
             if (!LascannonTapReload) w.Write("old-lascannon-reload");   // sim/lascannon-tap-reload (protocol 78): only when off
             if (!ChargeAllyBump) w.Write("old-ally-bump");          // charge-ally-bump (protocol 66): only when off (older hashes unchanged)
+            if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
             var hashed = Extras & ~ContentExtras.Weather;
@@ -1289,7 +1290,8 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             if (Collision is not null && next.Alive && (next.Position.Z < Collision.Character.Min.Z - Config.KillDepth
                     || (before.Alive && Collision.KillsPlayer(before.Position, next.Position, Config.CapsuleHeight))))
                 next = Combat.Killed(next, Config);   // fell out of the level, or into one of its kill volumes (M18)
-            if (!next.Alive && next.RespawnLeft <= 0f && !deployed)   // a Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn
+            // A Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn; death screen M3b: a picked control point waits SpawnTimes.PointExtraSeconds more.
+            if (!next.Alive && next.RespawnLeft <= 0f && !deployed && !HoldForPoint(id, next))
             {
                 next = WithNextLoadout(next);   // a loadout change waiting for this respawn
                 _respawns.Add(id);
@@ -1370,6 +1372,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         StepPickups(aliveBefore);   // fidelity gap 1: collections, expiry, the deaths' drops (Pickups.cs)
         ExtrasExecutionStep();   // EXTRAS-HOOK: executions after this tick's deaths (Classic: the finisher offers of this tick's melee kills; the lock, contact and end checks)
         StepMatch();
+        NoteDeathsForSpawnTimes();   // death screen M3b: a death of this tick starts with the spawn room picked (classic PvP; SpawnChoice.cs, SpawnTimes.cs)
         RecordBodies();   // sim/player-collision: this tick's end states, as the snapshot after it carries them (WorldBodies.cs)
     }
 

@@ -81,6 +81,8 @@ public sealed record ServerArguments
     public bool OldHopRules { get; init; }
     /// <summary>First shot (player feel item 1, 2026-11-30) restore switch <c>--old-first-shot</c>: the faithful raise wait, sprint block and pistol cancel under the first-shot flag (Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldFirstShot { get; init; }
+    /// <summary>Death screen M3b (2026-12-01) restore switch <c>--old-spawn-times</c>: every respawn choice waits the normal time and a choice stands until changed (<see cref="SmSim.SimConfig.ClassicSpawnTimes"/>; config hash: clients need it too).</summary>
+    public bool OldSpawnTimes { get; init; }
     public bool OldLedgeHop { get; init; }
     /// <summary>sim/ledge-charge-air (restore switch): a Classic PvP ledge charge falls under normal gravity (protocol 89), not 2 x (protocol 92; <see cref="SimConfig.LedgeChargeHalfAir"/>; config hash: clients need it too).</summary>
     public bool OldLedgeChargeAir { get; init; }
@@ -208,6 +210,7 @@ public static class ServerCommandLine
           --old-ledge-cancel           switch: restore: a light press keeps a ledge charge's momentum (clients need --old-ledge-cancel too)
           --old-hop-rules              switch: restore: no ledge jump after a charge, no shortening of the melee wait by a hop, no hop out of the aerial tackle (clients need --old-hop-rules too)
           --old-first-shot             switch: restore the raise wait before the first shot, the no-fire sprint and the old pistol cancel in Extended and Warfront (clients need --old-first-shot too)
+          --old-spawn-times            switch: restore: a control point spawns on the normal respawn time (not 5 s later) and a respawn choice stands until changed (clients need --old-spawn-times too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
           --old-stab-release           switch: restore: the power sword's stab (and Musou Mode's and Warfront's X,F thrust) locks the player to the end of its clip (clients need --old-stab-release too)
           --musou-melee-cooldown       switch: restore: Musou Mode melee keeps the combo waits instead of spam (clients need --musou-melee-cooldown too)
@@ -237,7 +240,7 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-spawn-times", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
@@ -275,6 +278,7 @@ public static class ServerCommandLine
                     "--old-first-shot" => a with { OldFirstShot = true },
                     "--old-ledge-hop" => a with { OldLedgeHop = true },
                     "--old-ledge-charge-air" => a with { OldLedgeChargeAir = true },
+                    "--old-spawn-times" => a with { OldSpawnTimes = true },
                     "--old-stomp-release" => a with { OldStompRelease = true },
                     "--old-stab-release" => a with { OldStabRelease = true },
                     "--old-kick-push" => a with { OldKickPush = true },

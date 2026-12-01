@@ -1,0 +1,334 @@
+using System.Numerics;
+using SmClient.Looks;
+using SmSim;
+using Xunit.Abstractions;
+
+namespace SmNet.Tests;
+
+/// <summary>
+/// Death screen M3b (owner rounds 5 and 6 of 2026-12-01; <see cref="SpawnTimes"/>): the spawn-list timers in Classic PvP. The spawn room and a Teleport Homer carrier wait the normal respawn time, a held
+/// control point 5 s more; Rapid Deployment's shorter time comes off all of them alike; a pick that is not valid when the time is out spawns in the spawn room at once; each death starts with the spawn
+/// room picked; <c>--old-spawn-times</c> (<see cref="SimConfig.ClassicSpawnTimes"/> false) restores protocol 58's rule; Musou Mode and Warfront are unchanged. Then the client's list rules
+/// (<see cref="SpawnListRules"/>). Synthetic classes, weapons and points; no game data.
+/// </summary>
+public class SpawnTimesTests(ITestOutputHelper output)
+{
+    const int SmTac = 0, CsmTac = 1;
+    const int ChPlain = 0, ChHomer = 1, ChRapid = 2;   // indices into PerkChoices
+    const int Shooter = 9;
+
+    static readonly WeaponSpec Rifle = new("test_rifle", WeaponSlot.Ranged, TriggerKind.SemiAuto, 20f, 0.2f, 30, 90, 1f, 250f, 250f, 250f, 1f, 1f, 1f, 1f, 1f);
+    static readonly WeaponSpec Sidearm = new("test_sidearm", WeaponSlot.Pistol, TriggerKind.SemiAuto, 10f, 0.2f, 10, 40, 1f, 250f, 250f, 250f, 1f, 1f, 1f, 1f, 1f);
+
+    static ClassLoadout Tac(string name, Team side) => new(name, 0, 1, SimConfig.PlaceholderMeleeSteps)
+    { PrimaryChoices = [0], PistolChoices = [1], Side = side, Role = "tactical", PerkChoices = [0, 1, 2], DefaultPerk = 0 };
+
+    static readonly SimConfig Config = new()
+    {
+        Weapons = [Rifle, Sidearm],
+        Classes = [Tac("sm - tactical", Team.SpaceMarines), Tac("csm - tactical", Team.Chaos)],
+        Perks = [new PerkSpec("mp_perk_plain", null, PerkKind.Class, 1), new PerkSpec(Loadouts.TeleportHomerPerk, null, PerkKind.Class, 1), new PerkSpec(Loadouts.RapidDeploymentPerk, null, PerkKind.Class, 1)],
+        HealthMax = 40f, ShieldMax = 0f, HealthRegenDelay = 1e6f, RespawnTime = 5f, MaxRewindTicks = 40,
+    };
+    static readonly SimConfig Old = Config with { ClassicSpawnTimes = false };
+    static readonly MatchRules Annihilation = new() { TimeLimit = 0f, ScoreLimit = 1000 };
+    static readonly MatchRules Seize = MatchRules.For(GameMode.SeizeGround) with { TimeLimit = 0f };
+
+    static readonly Vector3 MarineRoom = new(-8, 0, 0), ChaosRoom = new(8, 0, 0);
+    static readonly ControlPoint A = new("mkr_objective_1", new Vector3(0, 30, 0), 5f, 10f);
+    static readonly ControlPoint B = new("mkr_objective_2", new Vector3(0, -30, 0), 5f, 10f);
+
+    static int Ticks(float seconds) => (int)MathF.Round(seconds * Config.TickRate);
+
+    static World Arena(MatchRules rules, SimConfig? config = null) => new(config ?? Config)
+    {
+        Rules = rules, ControlPoints = [A, B],
+        StartAreas = [new StartArea(Team.SpaceMarines, MarineRoom, new Vector3(6, 6, 2), 0f), new StartArea(Team.Chaos, ChaosRoom, new Vector3(6, 6, 2), MathF.PI)],
+    };
+
+    static bool InRoom(Vector3 p, Vector3 room) => MathF.Abs(p.X - room.X) <= 3f && MathF.Abs(p.Y - room.Y) <= 3f;
+    static float YawTo(Vector3 from, Vector3 to) => MathF.Atan2(-(to.X - from.X), to.Y - from.Y);
+
+    static Func<int, PlayerInput> Idle(World w) => id => new PlayerInput(0, 0, 0, w.Players[id].Yaw, InputButtons.None);
+
+    /// <summary>The Chaos shooter fires at <paramref name="target"/> until it dies; the tick it died on.</summary>
+    static uint Kill(World w, int target)
+    {
+        for (int k = 0; k < 600 && w.Players[target].Alive; k++)
+        {
+            float yaw = YawTo(w.Players[Shooter].Position, w.Players[target].Position);
+            w.Step(id => id == Shooter ? new PlayerInput(0, 0, 0, yaw, k % 2 == 0 ? InputButtons.Fire : InputButtons.None) : Idle(w)(id));
+        }
+        Assert.False(w.Players[target].Alive);
+        return w.Tick;
+    }
+
+    /// <summary>Steps until <paramref name="id"/> is alive again; the ticks since <paramref name="deathTick"/>.</summary>
+    static int UntilAlive(World w, int id, uint deathTick, int limit = 600)
+    {
+        for (int k = 0; k < limit && !w.Players[id].Alive; k++) w.Step(Idle(w));
+        Assert.True(w.Players[id].Alive, "never respawned");
+        return (int)(w.Tick - deathTick);
+    }
+
+    /// <summary>Player 1 walks onto A and stays until the Space Marines own it.</summary>
+    static void CaptureA(World w)
+    {
+        for (int k = 0; k < 900 && !A.Contains(w.Players[1].Position); k++)
+        {
+            float yaw = YawTo(w.Players[1].Position, A.Center);
+            w.Step(id => id == 1 ? new PlayerInput(0, 0f, 1f, yaw, InputButtons.Sprint) : Idle(w)(id));
+        }
+        for (int k = 0; k < 8; k++) { float yaw = YawTo(w.Players[1].Position, A.Center); w.Step(id => id == 1 ? new PlayerInput(0, 0f, 1f, yaw, InputButtons.None) : Idle(w)(id)); }
+        for (int k = 0; k < 900 && w.Points[0].Owner != Team.SpaceMarines; k++) w.Step(Idle(w));
+        Assert.Equal(Team.SpaceMarines, w.Points[0].Owner);
+    }
+
+    static World SeizeWithA(SimConfig? config = null, int targetPerk = ChPlain)
+    {
+        var w = Arena(Seize, config);
+        w.Spawn(1, SmTac); w.Spawn(2, SmTac, perk1Choice: targetPerk); w.Spawn(Shooter, CsmTac);
+        w.Step(Idle(w));
+        Assert.Equal(MatchState.Playing, w.State);
+        CaptureA(w);
+        return w;
+    }
+
+    // ================================================================= the server rule
+
+    [Theory]
+    [InlineData(ChPlain, 5f)]
+    [InlineData(ChRapid, 3f)]
+    public void The_spawn_room_waits_the_normal_respawn_time_with_or_without_Rapid_Deployment(int perk, float seconds)
+    {
+        var w = Arena(Annihilation);
+        w.Spawn(2, SmTac, perk1Choice: perk); w.Spawn(Shooter, CsmTac);
+        w.Step(Idle(w));
+        uint died = Kill(w, 2);
+        int ticks = UntilAlive(w, 2, died);
+        output.WriteLine($"perk {perk}: back after {ticks} ticks");
+        Assert.InRange(ticks, Ticks(seconds), Ticks(seconds) + 1);
+        Assert.True(InRoom(w.Players[2].Position, MarineRoom));
+    }
+
+    [Theory]
+    [InlineData(ChPlain, 5f)]
+    [InlineData(ChRapid, 3f)]
+    public void A_Teleport_Homer_carrier_waits_the_normal_respawn_time(int perk, float seconds)
+    {
+        var w = Arena(Annihilation);
+        w.Spawn(1, SmTac, perk1Choice: ChHomer); w.Spawn(2, SmTac, perk1Choice: perk); w.Spawn(Shooter, CsmTac);
+        w.Step(Idle(w));
+        for (int k = 0; k < 60; k++) { float yaw = YawTo(w.Players[1].Position, new Vector3(-8, 25, 0)); w.Step(id => id == 1 ? new PlayerInput(0, 0f, 1f, yaw, InputButtons.Sprint) : Idle(w)(id)); }
+        uint died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 1)));   // picked while dead, as the client sends it
+        int ticks = UntilAlive(w, 2, died);
+        float d = Vector3.Distance(w.Players[2].Position, w.Players[1].Position);
+        output.WriteLine($"perk {perk}: back after {ticks} ticks, {d:F2} m from the carrier");
+        Assert.InRange(ticks, Ticks(seconds), Ticks(seconds) + 1);
+        Assert.InRange(d, 0.9f, 3.2f);
+    }
+
+    [Theory]
+    [InlineData(ChPlain, 5f)]
+    [InlineData(ChRapid, 3f)]
+    public void A_held_control_point_waits_five_seconds_longer_and_Rapid_Deployment_comes_off_it_alike(int perk, float seconds)
+    {
+        var w = SeizeWithA(targetPerk: perk);
+        uint died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
+        // The spawn room's time passes: still dead, held for the point.
+        for (int k = 0; k < Ticks(seconds) + 2; k++) w.Step(Idle(w));
+        Assert.False(w.Players[2].Alive);
+        Assert.True(w.PointHoldTicks(2) > 0);
+        int ticks = UntilAlive(w, 2, died);
+        output.WriteLine($"perk {perk}: back after {ticks} ticks at {w.Players[2].Position}");
+        int want = Ticks(seconds) + Ticks(SpawnTimes.PointExtraSeconds);
+        Assert.InRange(ticks, want, want + 1);
+        Assert.True(A.Contains(w.Players[2].Position), $"{w.Players[2].Position}");
+    }
+
+    [Fact]
+    public void A_point_the_side_does_not_hold_and_a_pick_changed_to_the_spawn_room_during_the_wait_spawn_on_the_spawn_rooms_time()
+    {
+        var w = SeizeWithA();
+        // B is not held: the spawn room, on its own time.
+        uint died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 1)));
+        int ticks = UntilAlive(w, 2, died);
+        Assert.InRange(ticks, Ticks(5f), Ticks(5f) + 1);
+        Assert.True(InRoom(w.Players[2].Position, MarineRoom));
+        // A picked, held 30 ticks into its extra wait, then the spawn room picked: back at once (the spawn room's time is long out), never later.
+        died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
+        for (int k = 0; k < Ticks(5f) + 31; k++) w.Step(Idle(w));
+        Assert.False(w.Players[2].Alive);
+        Assert.True(w.SetSpawnChoice(2, SpawnChoice.SpawnRoom));
+        w.Step(Idle(w));
+        Assert.True(w.Players[2].Alive);
+        Assert.True(InRoom(w.Players[2].Position, MarineRoom));
+        output.WriteLine($"switched back after {w.Tick - died} ticks");
+    }
+
+    [Fact]
+    public void Each_death_starts_with_the_spawn_room_picked()
+    {
+        var w = SeizeWithA();
+        uint died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
+        UntilAlive(w, 2, died);
+        Assert.True(A.Contains(w.Players[2].Position));
+        Assert.Equal(new SpawnChoice(SpawnChoiceKind.ControlPoint, 0), w.SpawnChoiceOf(2));   // kept while alive
+        died = Kill(w, 2);
+        Assert.Equal(SpawnChoice.SpawnRoom, w.SpawnChoiceOf(2));   // forgotten in the tick of the death
+        Assert.Equal(0, w.PointHoldTicks(2));
+        int ticks = UntilAlive(w, 2, died);
+        Assert.InRange(ticks, Ticks(5f), Ticks(5f) + 1);
+        Assert.True(InRoom(w.Players[2].Position, MarineRoom));
+    }
+
+    [Fact]
+    public void The_restore_switch_gives_the_normal_time_at_a_point_and_a_standing_choice()
+    {
+        var w = SeizeWithA(Old);
+        Assert.False(SpawnTimes.Active(w.Config));
+        uint died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
+        int ticks = UntilAlive(w, 2, died);
+        Assert.InRange(ticks, Ticks(5f), Ticks(5f) + 1);   // no extra wait
+        Assert.True(A.Contains(w.Players[2].Position));
+        died = Kill(w, 2);
+        Assert.Equal(new SpawnChoice(SpawnChoiceKind.ControlPoint, 0), w.SpawnChoiceOf(2));   // the choice stands
+        UntilAlive(w, 2, died);
+        Assert.True(A.Contains(w.Players[2].Position));
+    }
+
+    [Fact]
+    public void The_developer_tools_instant_respawn_skips_the_points_wait()
+    {
+        var w = SeizeWithA();
+        uint died = Kill(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
+        w.DevFlags = DevToolsFlags.InstantRespawn;
+        w.ApplyDevTools();
+        int ticks = UntilAlive(w, 2, died, 5);
+        Assert.InRange(ticks, 1, 3);
+        Assert.True(A.Contains(w.Players[2].Position));
+    }
+
+    [Fact]
+    public void Musou_Mode_and_Warfront_are_untouched_and_their_hashes_do_not_move()
+    {
+        foreach (var extras in new[] { ContentExtras.Musou, ContentExtras.Musou | ContentExtras.Warfront })
+        {
+            var on = new SimConfig { Extras = extras };
+            Assert.False(SpawnTimes.Active(on));
+            Assert.Equal(on.Hash(), (on with { ClassicSpawnTimes = false }).Hash());
+        }
+        foreach (var extras in new[] { ContentExtras.None, ContentExtras.All, ContentExtras.Orks, ContentExtras.Autocannon })
+        {
+            var on = new SimConfig { Extras = extras };
+            Assert.True(SpawnTimes.Active(on));
+            Assert.NotEqual(on.Hash(), (on with { ClassicSpawnTimes = false }).Hash());   // the switch must match on both ends
+        }
+        // A Musou world has no choices and no hold (protocol 58's isolation stands).
+        var musou = Arena(Annihilation, Config with { Extras = ContentExtras.Musou });
+        musou.Spawn(2, SmTac); musou.Spawn(Shooter, CsmTac);
+        musou.Step(Idle(musou));
+        Assert.False(musou.ClassicPvp);
+        Assert.Empty(musou.SpawnOptions(2));
+    }
+
+    [Fact]
+    public void The_point_timer_is_the_respawn_time_plus_five_then_counts_down_the_extra_wait()
+    {
+        Assert.Equal(10f, SpawnTimes.PointLeft(true, 5f, 0f));
+        Assert.Equal(8f, SpawnTimes.PointLeft(true, 3f, 0f));   // Rapid Deployment
+        Assert.Equal(5f, SpawnTimes.PointLeft(true, 0f, 0f));
+        Assert.Equal(2f, SpawnTimes.PointLeft(true, 0f, 3f), 4);
+        Assert.Equal(0f, SpawnTimes.PointLeft(true, 0f, 9f));
+        Assert.Equal(3f, SpawnTimes.PointLeft(false, 3f, 0f));   // restore switch: the respawn time
+        Assert.Equal(150, SpawnTimes.PointExtraTicks(Config));
+    }
+
+    // ================================================================= the client's list
+
+    static ControlPointView P(Team owner) => new(owner, owner, 1f, false);
+    static readonly IReadOnlyList<ControlPointView> Points4 = [P(Team.SpaceMarines), P(Team.Chaos), P(Team.SpaceMarines), P(Team.None)];
+    static readonly SpawnChoice CpA = new(SpawnChoiceKind.ControlPoint, 0), CpB = new(SpawnChoiceKind.ControlPoint, 1), CpC = new(SpawnChoiceKind.ControlPoint, 2), H7 = new(SpawnChoiceKind.Homer, 7);
+    static string Name(int id) => "Brother " + id;
+
+    [Fact]
+    public void The_list_has_the_spawn_room_the_carriers_then_every_point_with_the_unheld_ones_greyed()
+    {
+        var list = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, SpawnChoice.SpawnRoom, 2.3f, 0f, true);
+        Assert.Equal(["Default Spawn", "Brother 7", "Capture Point A", "Capture Point B", "Capture Point C", "Capture Point D"], list.Rows.Select(r => r.Label));
+        Assert.Equal([true, true, true, false, true, false], list.Rows.Select(r => r.Pickable));
+        Assert.Equal(2, list.TopCount);
+        Assert.True(list.HasPoints);
+        Assert.True(list.Rows[0].Picked);
+        Assert.Equal("00:03", list.HomeTimer);
+        Assert.Equal("00:08", list.PointTimer);
+        Assert.Equal(2.3f, list.PickedLeft, 4);
+        // Annihilation: no point rows and no point timer.
+        var ann = SpawnListRules.Build([SpawnChoice.SpawnRoom, H7], false, Points4, Name, H7, 4f, 0f, true);
+        Assert.Equal(["Default Spawn", "Brother 7"], ann.Rows.Select(r => r.Label));
+        Assert.Equal("", ann.PointTimer);
+        Assert.True(ann.Rows[1].Picked);
+        Assert.Equal(4f, ann.PickedLeft);   // a carrier waits the normal time
+    }
+
+    [Fact]
+    public void A_picked_point_runs_five_seconds_behind_and_lights_up_at_zero_and_a_lost_pick_reads_as_the_spawn_room()
+    {
+        var picked = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 1f, 0f, true);
+        Assert.True(picked.Rows.Single(r => r.Choice == CpC).Picked);
+        Assert.Equal(6f, picked.PickedLeft);
+        Assert.False(picked.Rows.Single(r => r.Choice == CpC).Ready);
+        var later = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC], true, Points4, Name, CpC, 0f, 5f, true);
+        Assert.True(later.Rows.Where(r => r.Pickable && r.Kind == SpawnRowKind.Point).All(r => r.Ready));
+        Assert.True(later.Rows[0].Ready);                                // the spawn room's time is out too
+        Assert.False(later.Rows.Single(r => r.Choice == CpB).Ready);     // not held: never lit
+        // C lost (no longer offered): the spawn room is the pick, on its own time.
+        var lost = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA], true, [P(Team.SpaceMarines), P(Team.Chaos), P(Team.Chaos), P(Team.None)], Name, CpC, 0f, 2f, true);
+        Assert.True(lost.Rows[0].Picked);
+        Assert.Equal(0f, lost.PickedLeft);
+        // The restore switch: a point on the normal time.
+        var old = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA], true, Points4, Name, CpA, 2f, 0f, false);
+        Assert.Equal(2f, old.PickedLeft);
+        Assert.Equal(old.HomeTimer, old.PointTimer);
+    }
+
+    [Fact]
+    public void The_pick_moves_down_the_pickable_rows_in_the_lists_order_and_wraps()
+    {
+        var list = SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, SpawnChoice.SpawnRoom, 3f, 0f, true);
+        var order = new List<SpawnChoice>();
+        var at = SpawnChoice.SpawnRoom;
+        for (int k = 0; k < 5; k++)
+        {
+            at = SpawnListRules.Next(SpawnListRules.Build([SpawnChoice.SpawnRoom, CpA, CpC, H7], true, Points4, Name, at, 3f, 0f, true));
+            order.Add(at);
+        }
+        Assert.Equal([H7, CpA, CpC, SpawnChoice.SpawnRoom, H7], order);   // B and D are not held: skipped
+        Assert.Equal(CpC, SpawnListRules.Next(list, -1));                  // back from the spawn room wraps to the last
+        Assert.Equal(SpawnChoice.SpawnRoom, SpawnListRules.Next(SpawnListRules.Build([SpawnChoice.SpawnRoom], false, [], Name, SpawnChoice.SpawnRoom, 3f, 0f, true)));
+    }
+
+    [Fact]
+    public void The_timers_read_minutes_and_seconds_rounded_up_and_the_clock_counts_only_after_the_respawn_time()
+    {
+        Assert.Equal("00:02", SpawnListRules.Clock(1.2f));
+        Assert.Equal("00:00", SpawnListRules.Clock(0f));
+        Assert.Equal("00:00", SpawnListRules.Clock(-3f));
+        Assert.Equal("00:10", SpawnListRules.Clock(10f));
+        Assert.Equal("01:05", SpawnListRules.Clock(64.5f));
+        var clock = new SpawnTimerClock();
+        clock.Step(true, 1f, 0.5f);
+        Assert.Equal(0f, clock.Overtime);
+        clock.Step(true, 0f, 0.5f); clock.Step(true, 0f, 0.25f);
+        Assert.Equal(0.75f, clock.Overtime, 4);
+        clock.Step(false, 0f, 0.5f);
+        Assert.Equal(0f, clock.Overtime);
+    }
+}

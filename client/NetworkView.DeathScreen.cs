@@ -17,9 +17,12 @@ namespace SmClient;
 /// <item>M3: the killer panel from what the client already knows (name, emblem, side and class, the killing blow), frozen at the kill's receipt (<see cref="DeathCard"/>); the compact panels.</item>
 /// <item>M4 (protocol 96): the server's <see cref="KillInfo"/> for the own death fills the frozen card's vitals, perk and distance rows (matched by the kill's sequence), whether it arrives
 /// before or after the kill entry; until it arrives those rows are not drawn (never placeholders).</item>
+/// <item>M3b (owner rounds 5 and 6: copy the original layout): Classic Faithful and Extended show the original's layout (<see cref="ClassicDeathScreenView"/>): the spawn list at the left with its timers
+/// (<see cref="SpawnListRules"/>), the killer card at the right, the ARMORY button at the bottom right, nothing in the centre, and the world grey while dead. The M1-M3 panel
+/// (<see cref="DeathScreenView"/>) is no longer shown in Classic; the class stays for added content (Warfront's fallen screen draws its frame with it).</item>
 /// </list>
 /// Switches: <c>--old-death-screen</c> (everything as before: KILLED, the old hint label and its lines, no panel, no fade), <c>--no-killer-panel</c> (the panel shows only its footer),
-/// <c>--no-death-fade</c>. Test aid: <c>--death-screen-demo &lt;prefix&gt;</c> (made-up cards, one screenshot each; placeholder demonstration).
+/// <c>--no-death-fade</c>, <c>--no-death-grey</c> (M3b: the world keeps its colours). Test aid: <c>--death-screen-demo &lt;prefix&gt;</c> (made-up cards, one screenshot each; placeholder demonstration).
 /// Added content with its own death presentation (Musou Mode; Warfront) claims the death through <see cref="ExtrasDeathScreen"/>: the core then keeps today's lines there and draws none of this.
 /// </summary>
 public partial class NetworkView
@@ -29,6 +32,8 @@ public partial class NetworkView
     static bool OldDeathScreen => DeathArgs.Contains("--old-death-screen");
     static bool NoKillerPanel => DeathArgs.Contains("--no-killer-panel");
     static bool NoDeathFade => DeathArgs.Contains("--no-death-fade");
+    /// <summary>M3b: <c>--no-death-grey</c>: the world keeps its colours while dead (the vignette as before); <c>--old-death-screen</c> also keeps them.</summary>
+    static bool NoDeathGrey => DeathArgs.Contains("--no-death-grey");
     /// <summary>
     /// Test aid <c>--death-screen-shots &lt;prefix&gt;</c> (M4; real deaths, real values): per death on the new screen, <c>&lt;prefix&gt;-dN-panel.png</c> once the panel has shown 0.5 s with its
     /// killer message (or 2 s without one), and a burst <c>&lt;prefix&gt;-dN-fade-&lt;ms&gt;.png</c> at 15 a second from 2.5 s of respawn time left to 1.5 s alive, each logged as <c>DEATHSHOT</c> with the
@@ -37,13 +42,14 @@ public partial class NetworkView
     static string? DeathShotsPrefix => Array.IndexOf(DeathArgs, "--death-screen-shots") is var j && j >= 0 && j + 1 < DeathArgs.Length && !DeathArgs[j + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[j + 1] : null;
     static string? DeathDemoPrefix => Array.IndexOf(DeathArgs, "--death-screen-demo") is var i && i >= 0 && i + 1 < DeathArgs.Length && !DeathArgs[i + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[i + 1] : null;
 
-    DeathScreenView? _deathView;
+    ClassicDeathScreenView? _deathView;   // M3b: the Classic screen (the original's layout)
     DeathFade? _deathFade;
+    readonly SpawnTimerClock _spawnClock = new();   // M3b: the seconds dead since the respawn time ran out (a point's extra 5 s)
+    SpawnListModel? _spawnList;
     DeathCard? _dsCard;
     double _dsCardAt = double.NegativeInfinity, _dsDeathAt;
     bool _dsDead, _boardUp;
-    // The footer's lines and the error, from UpdateLoadoutHint (this frame).
-    readonly List<DeathHint> _dsHints = new();
+    // The error lines, from UpdateLoadoutHint (this frame).
     // M4: the newest killer messages of the own deaths, by 16-bit kill sequence (a message may come before its kill entry).
     readonly Dictionary<int, KillInfo> _dsInfos = new();
     readonly Queue<int> _dsInfoOrder = new();
@@ -68,7 +74,8 @@ public partial class NetworkView
     void AddDeathScreen(CanvasLayer hudLayer)
     {
         if (Lean || _hudView is null) return;
-        _deathView = new DeathScreenView { Art = _hudView, Visible = false };
+        _deathView = new ClassicDeathScreenView { Art = _hudView, Visible = false };
+        _deathView.ArmoryPressed += ArmoryClicked;
         hudLayer.AddChild(_deathView);
         if (_bot) return;
         _deathFade = new DeathFade();
@@ -126,20 +133,18 @@ public partial class NetworkView
         };
     }
 
-    /// <summary>The footer's lines while dead (new screen): the loadout key, the spawn place; and the one error line, while dead in the footer and after the respawn alone.</summary>
+    /// <summary>
+    /// The one error line (new screen): while dead under the spawn list, after the respawn alone. M3b: the M1 footer's hint lines are gone (the spawn list, its pick key's cap and the ARMORY button with
+    /// the loadout key's cap say the same).
+    /// </summary>
     void DeathScreenHints(PlayerState me, bool down, string error)
     {
-        _dsHints.Clear();
-        if (_pickerWanted && _pickerLayer is null) _dsHints.Add(new DeathHint("", "LOADING YOUR LOADOUTS..."));
-        else if (down && !PickerOpen && !_bot) _dsHints.Add(new DeathHint(PadHost.Hint("ESC", "START"), "CHANGE LOADOUT"));
-        if (_spawnOptions.Count > 0 && !UiAlive(me) && !_bot)   // fix/pvp-deploy-spawn's choice, the key only when there is more than one place
-            _dsHints.Add(new DeathHint(_spawnOptions.Count > 1 ? PadHost.Hint("X", "D-PAD") : "", "SPAWN AT", SpawnChoiceRules.Label(SpawnChoiceRules.Effective(_spawnOptions, _spawnWanted), _client?.Scoreboard)));
         _dsError = down ? error : "";
         // A refused or remapped change after the respawn: alone at the old place, for up to 8 s after the change was sent (owner-approved).
         _dsLateError = !down && error.Length > 0 && _connectedFor - _setupSentAt < 8.0 ? error : "";
     }
 
-    /// <summary>Once a frame after added content's frame (its overrides of the HUD's frame are in): the death screen's state, the card's life, the fade and the view.</summary>
+    /// <summary>Once a frame after added content's frame (its overrides of the HUD's frame are in): the death screen's state, the card's life, the spawn list, the fade, the grey world and the view.</summary>
     void DeathScreenFrame(PlayerState me, double delta)
     {
         if (_deathView is null && _deathFade is null) return;
@@ -151,8 +156,18 @@ public partial class NetworkView
         if (dead && !_dsDead) _dsDeathAt = _connectedFor;
         if (!dead && _dsDead) { _dsCard = null; _dsCardAt = double.NegativeInfinity; }   // the card belongs to one death
         _dsDead = dead;
-        if (_hudView is not null) _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
-        _deathFade?.Step(newScreen && !NoDeathFade && !_bot && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, me.RespawnLeft, (float)delta);
+        // M3b: the spawn list (its timers run on the own record's respawn time; a point's extra 5 s on the client's clock after it runs out).
+        _spawnClock.Step(dead, me.RespawnLeft, (float)delta);
+        _spawnList = newScreen && dead ? SpawnList(me) : null;
+        if (_hudView is not null)
+        {
+            _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
+            // M3b: while dead the HUD's reward lines and banner sit in the reward zone at the bottom centre, between the columns (Hud.DrawEvents).
+            if (_deathView?.LastLayout is { } zone) { _hudView.Data.DeadRewardTop = zone.Rewards.Y0 + 26f; _hudView.Data.DeadMovieRewardShift = zone.Rewards.Y0 - 310f + 96f; _hudView.Data.DeadBannerLowest = zone.Rewards.Y1 - 4f; }
+        }
+        // The fade follows the picked row's time left (a point 5 s after the spawn room); its length the spawn room's respawn time (1 s with Rapid Deployment, as approved).
+        _deathFade?.Step(newScreen && !NoDeathFade && !_bot && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);
+        _deathGreyWanted = (newScreen && dead && !ended && !NoDeathGrey && !_bot) || DeathDemoActive && !NoDeathGrey;   // M3b: the original's grey world (NetworkView.Death.cs)
         if (_deathView is null) return;
         if (DeathDemoFrame()) return;
         _deathView.DemoCaption = false;
@@ -160,15 +175,15 @@ public partial class NetworkView
         if (show)
         {
             var card = NoKillerPanel ? null : _dsCard is { } c && DeathCardRules.Belongs(_dsCardAt, _dsDeathAt) ? c : DeathCardRules.Unknown();
-            _deathView.Inputs = new DeathScreenInputs
+            _deathView.Inputs = new ClassicDeathInputs
             {
-                Title = DeathCardRules.Title,
-                Countdown = $"RESPAWN IN {MathF.Ceiling(me.RespawnLeft):F0}",
+                List = _spawnList,
+                PickKey = _spawnList is { } l && l.Rows.Count(r => r.Pickable) > 1 ? ControlsInput.Prompt(GameAction.Use) : "",
                 Card = card,
-                Hints = _dsHints.ToArray(),
                 Error = _dsError,
+                Armory = _pickerWanted && _pickerLayer is null ? "LOADING..." : ClassicDeathLayout.ArmoryWord,
+                ArmoryKey = _bot ? "" : PadHost.Hint("ESC", "START"),
             };
-            _deathView.Emblem = card is { Compact: false } ? KillerEmblem(card.KillerId) : null;
             _deathView.LateError = "";
         }
         else
@@ -177,7 +192,23 @@ public partial class NetworkView
             _deathView.LateError = newScreen && !dead && !PickerOpen && !_boardUp ? _dsLateError : "";
         }
         _deathView.Visible = show || _deathView.LateError.Length > 0;
-        DeathShotsFrame(show, dead, me.RespawnLeft);
+        DeathShotsFrame(show, dead, _spawnList?.PickedLeft ?? me.RespawnLeft);
+    }
+
+    /// <summary>M3b: the spawn list of the own dead player (<see cref="SpawnListRules.Build"/>): the offered choices, every control point in Seize Ground, the carriers' names, the timers.</summary>
+    SpawnListModel SpawnList(PlayerState me)
+    {
+        var board = _client!.Scoreboard;
+        string Name(int id) => PlayerNames.Display(id, board?.Players.FirstOrDefault(r => r.PlayerId == id).Name);
+        return SpawnListRules.Build(_spawnOptions, board?.Seize is not null, _client.Points, Name, _spawnWanted, me.RespawnLeft, _spawnClock.Overtime, SpawnTimes.Active(_config!));
+    }
+
+    /// <summary>M3b: a click on the ARMORY button opens the loadout picker (as the loadout key does) while dead.</summary>
+    void ArmoryClicked()
+    {
+        if (_client is null || _bot || !OwnDead || PickerOpen) return;
+        GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} ARMORY clicked: opening the loadout picker");
+        OpenPicker(forced: true);
     }
 
     // ---- --death-screen-shots <prefix> (test aid; real deaths) ----
@@ -240,7 +271,6 @@ public partial class NetworkView
         _deathView.DemoCaption = true;
         _deathView.Inputs = input;
         _deathView.LateError = late;
-        _deathView.Emblem = null;
         _deathView.Visible = true;
         double t = _connectedFor - _dsDemoAt;
         if (t >= DeathDemoShotAt && !_dsDemoShot)
@@ -249,7 +279,7 @@ public partial class NetworkView
             string path = DeathDemoPath(prefix, name);
             bool ok = GetViewport().GetTexture().GetImage().SavePng(path) == Error.Ok;
             var l = _deathView.LastLayout;
-            GD.Print($"DEATHDEMO shot {name} {(ok ? "saved" : "FAILED")} {path}; window {GetViewport().GetVisibleRect().Size}; panel {l?.Panel}; items {l?.Items.Count ?? 0}");
+            GD.Print($"DEATHDEMO shot {name} {(ok ? "saved" : "FAILED")} {path}; window {GetViewport().GetVisibleRect().Size}; list {l?.List}; card {l?.Card}; armory {l?.ArmoryZone}; items {l?.Items.Count ?? 0}");
         }
         if (t >= DeathDemoHold) { _dsDemoStep++; _dsDemoAt = _connectedFor; _dsDemoShot = false; }
         return true;
@@ -266,37 +296,45 @@ public partial class NetworkView
         return file;
     }
 
-    /// <summary>The demo's made-up cards (every value invented; the weapons are the match's own so their pictures show).</summary>
-    List<(string Name, DeathScreenInputs? Input, string Late)> DeathDemoCards()
+    /// <summary>The demo's made-up screens (every value invented; the weapons, equipment and perks are the match's own so their pictures show).</summary>
+    List<(string Name, ClassicDeathInputs? Input, string Late)> DeathDemoCards()
     {
         var c = _config!;
         string Wargear(string part) => c.Weapons.FirstOrDefault(w => w.Name.Contains(part, StringComparison.OrdinalIgnoreCase))?.Name ?? (c.Weapons.Count > 0 ? c.Weapons[0].Name : "");
         string Label(string wargear) => wargear.Length > 0 ? WeaponLabel(wargear).ToUpperInvariant() : "BOLTER";
-        string bolter = Wargear("heavy_bolter"), rifle = Wargear("bolter"), grenade = c.Thrown.Count > 0 ? c.Thrown[0].Name : "";
-        string grenadeLabel = c.Thrown.Count > 0 ? EquipmentLabel(c.Thrown[0]).ToUpperInvariant() : "FRAG GRENADE";
-        var keys = new DeathHint[] { new("ESC", "CHANGE LOADOUT"), new("X", "SPAWN AT", "SPAWN ROOM") };
-        var pad = new DeathHint[] { new("START", "CHANGE LOADOUT"), new("D-PAD", "SPAWN AT", "CAPTURE POINT B") };
-        DeathScreenInputs Screen(DeathCard? card, DeathHint[] hints, string error = "") => new() { Title = DeathCardRules.Title, Countdown = "RESPAWN IN 3", Card = card, Hints = hints, Error = error };
-        // M4 rows (made up): the match's first two perks, so their pictures show.
+        string bolter = Wargear("heavy_bolter"), grenade = c.Thrown.Count > 0 ? c.Thrown[0].Name : "";
+        string grenadeLabel = c.Thrown.Count > 0 ? EquipmentLabel(c.Thrown[0]) : "Frag Grenades";
         (string, string)? DemoPerk(int i) => i < c.Perks.Count ? (Perks.NameOf(c.Perks[i]), c.Perks[i].Name) : null;
-        DeathCard WithInfo(DeathCard card, float health, float shield, bool alive, float distance, int perk2) =>
-            DeathCardRules.WithKillInfo(card, card.Sequence, card.KillerId, health, shield, 100f, 100f, alive, distance, DemoPerk(0), perk2 >= 0 ? DemoPerk(perk2) : null);
-        var killer = WithInfo(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, Label(bolter), bolter, true, 1), 62.4f, 0f, true, 23.4f, 1);
-        var slain = WithInfo(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, grenade.Length > 0 ? grenadeLabel : Label(bolter), grenade, false, 7), 0f, 0f, false, 9f, -1);
-        var longName = new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "XxGRIMDARK WARMASTER OF THE EYExX", "CHAOS HAVOC", Team.Chaos, 0, Label(rifle), rifle, false, 2);
-        var ally = new DeathCard(DeathCardKind.Ally, DeathCardRules.SlainByAlly, "Brother Castor", "TACTICAL MARINE", Team.SpaceMarines, 0, Label(bolter), bolter, false, 3);
-        var own = new DeathCard(DeathCardKind.OwnHand, DeathCardRules.OwnHand, "", "", Team.None, 0, grenadeLabel, grenade, false, 4);
+        DeathCard Full(DeathCard card, float health, float shield, bool alive, int perk2, bool equipment = true)
+        {
+            var d = DeathCardRules.WithKillInfo(card, card.Sequence, card.KillerId, health, shield, 100f, 100f, alive, 23f, DemoPerk(0), perk2 >= 0 ? DemoPerk(perk2) : null);
+            return equipment ? DeathCardRules.WithEquipment(d, grenade.Length > 0 ? (grenadeLabel, grenade) : null) : d;
+        }
+        var killer = Full(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, Label(bolter), bolter, true, 1), 62.4f, 0f, true, 1);
+        var slain = Full(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, Label(bolter), bolter, false, 2), 0f, 0f, false, -1);
+        var longName = Full(new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "XxGRIMDARK WARMASTER OF THE EYExX", "CHAOS HAVOC", Team.Chaos, 0, Label(bolter), bolter, false, 3), 140f, 87f, true, 1);
+        var noInfo = new DeathCard(DeathCardKind.Killer, DeathCardRules.SlainBy, "Kasthrax the Unbroken", "CHAOS RAPTOR", Team.Chaos, 0, Label(bolter), bolter, false, 4);
+        // Made-up lists: Seize Ground with A and C held (one picked), Annihilation with two carriers.
+        ControlPointView P(Team owner) => new(owner, owner, 1f, false);
+        IReadOnlyList<ControlPointView> points = [P(Team.SpaceMarines), P(Team.Chaos), P(Team.SpaceMarines), P(Team.None)];
+        SpawnChoice A = new(SpawnChoiceKind.ControlPoint, 0), C = new(SpawnChoiceKind.ControlPoint, 2), H1 = new(SpawnChoiceKind.Homer, 7), H2 = new(SpawnChoiceKind.Homer, 9);
+        string Name(int id) => id == 7 ? "Brother Castor" : "Brother Aurex";
+        SpawnListModel Seize(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, A, C], true, points, Name, picked, left, 0f, true);
+        SpawnListModel Annihilation(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, H1, H2], false, [], Name, picked, left, 0f, true);
+        string key = PadHost.Hint("ESC", "START"), use = ControlsInput.Prompt(GameAction.Use);
+        ClassicDeathInputs Screen(SpawnListModel list, DeathCard? card, string error = "") => new() { List = list, PickKey = use, Card = card, Error = error, ArmoryKey = key };
         return
         [
-            ("killer", Screen(killer, keys), ""),
-            ("killer-slain", Screen(slain, keys), ""),
-            ("long-name-pad", Screen(longName, pad), ""),
-            ("ally", Screen(ally, keys), ""),
-            ("own-hand", Screen(own, keys), ""),
-            ("fall", Screen(new DeathCard(DeathCardKind.Fall, DeathCardRules.Fell, "", "", Team.None, 0, "", "", false, 5), keys), ""),
-            ("unknown", Screen(DeathCardRules.Unknown(6), [keys[0]]), ""),
-            ("error", Screen(longName, pad, "RAPTOR IS NOT A CLASS OF THE SPACE MARINES: YOU RESPAWN AS ASSAULT MARINE"), ""),
-            ("no-killer-panel", Screen(null, keys), ""),
+            ("seize-killer", Screen(Seize(SpawnChoice.SpawnRoom, 2f), killer), ""),
+            ("seize-point-picked", Screen(Seize(C, 1f), killer), ""),
+            ("annihilation-homers", Screen(Annihilation(H1, 3f), longName), ""),
+            ("killer-slain", Screen(Seize(SpawnChoice.SpawnRoom, 4f), slain), ""),
+            ("no-killinfo", Screen(Seize(SpawnChoice.SpawnRoom, 4f), noInfo), ""),
+            ("ally", Screen(Annihilation(SpawnChoice.SpawnRoom, 3f), new DeathCard(DeathCardKind.Ally, DeathCardRules.SlainByAlly, "Brother Castor", "TACTICAL MARINE", Team.SpaceMarines, 0, Label(bolter), bolter, false, 5)), ""),
+            ("own-hand", Screen(Annihilation(SpawnChoice.SpawnRoom, 3f), new DeathCard(DeathCardKind.OwnHand, DeathCardRules.OwnHand, "", "", Team.None, 0, grenadeLabel.ToUpperInvariant(), grenade, false, 6)), ""),
+            ("fall", Screen(Seize(SpawnChoice.SpawnRoom, 3f), new DeathCard(DeathCardKind.Fall, DeathCardRules.Fell, "", "", Team.None, 0, "", "", false, 7)), ""),
+            ("error", Screen(Seize(SpawnChoice.SpawnRoom, 3f), killer, "RAPTOR IS NOT A CLASS OF THE SPACE MARINES: YOU RESPAWN AS ASSAULT MARINE"), ""),
+            ("no-killer-panel", Screen(Seize(SpawnChoice.SpawnRoom, 3f), null), ""),
             ("late-error", null, "YOUR EMBLEM WAS REFUSED; THE BADGE SHOWS INSTEAD"),
         ];
     }
