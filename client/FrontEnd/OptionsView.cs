@@ -16,8 +16,8 @@ namespace SmClient.FrontEnd;
 /// </summary>
 public sealed partial class OptionsView : UiKit.MenuPage
 {
-    public const string Graphics = "GRAPHICS", Sound = "SOUND", Controls = "CONTROLS", Interface = "INTERFACE";
-    static readonly string[] Tabs = [Graphics, Sound, Controls, Interface];
+    public const string Graphics = "GRAPHICS", Sound = "SOUND", Controls = "CONTROLS", Interface = "INTERFACE", Hud = "HUD", Crosshair = "CROSSHAIR";
+    static readonly string[] Tabs = [Graphics, Sound, Controls, Interface, Hud, Crosshair];   // HUD options (owner 2026-12-01): six tabs (OptionsView.Hud.cs; CROSSHAIR is the crosshair build's)
     static readonly string[] OffOn = ["OFF", "ON"];
 
     /// <summary>The label column of a row, the frame's greatest width and the room above it for the crest and the plate (UI pixels).</summary>
@@ -198,10 +198,10 @@ public sealed partial class OptionsView : UiKit.MenuPage
         // Tabs (the host spans the tab strip; the plates are v2's own rectangles).
         var strip = V(new Rect2(140f, 104f, 552f, 32f));
         _tabHost.Position = strip.Position; _tabHost.Size = strip.Size;
-        string[] ids = ["graphics", "sound", "controls", "interface"];
-        for (int i = 0; i < 4; i++)
+        string[] ids = ["graphics", "sound", "controls", "interface", "sound", "controls"];   // HUD and CROSSHAIR wear the plain plates of two others (every plate is a nine-patch of its own width)
+        for (int i = 0; i < Tabs.Length; i++)
         {
-            var b = _tabs[Tabs[i]]; var r = V(UiTextureBuilder.V2Tabs[i]);
+            var b = _tabs[Tabs[i]]; var r = V(TabRectV2(i));
             b.CustomMinimumSize = Vector2.Zero; b.Position = r.Position - strip.Position; b.Size = r.Size;
             if (Mathf.IsEqualApprox((float)b.GetMeta("painted_s", 0f), s) && b.GetMeta("painted_k", 0).AsInt32() == UiType.Key) continue;
             b.SetMeta("painted_s", s); b.SetMeta("painted_k", UiType.Key);
@@ -243,6 +243,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     {
         Visible = true;
         _snapshot = _services.Settings;
+        _hudSnapshot = HudOptions.Store;   // HUD options: REVERT goes back to the HUD tab's settings too (OptionsView.Hud.cs)
         _toast.Visible = false;
         ShowTab(tab ?? Tab);
         _tabs[Tab].FocusLater();
@@ -261,6 +262,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
             case Sound: BuildSound(); break;
             case Controls: BuildControls(); break;
             case Interface: BuildInterface(); break;
+            case Hud: BuildHud(); break;   // OptionsView.Hud.cs
+            case Crosshair: BuildCrosshair(); break;   // the crosshair build's page (a placeholder until it is merged)
             default: BuildGraphics(); break;
         }
         _grid.UpdateMinimumSize(); _wide.UpdateMinimumSize();
@@ -273,6 +276,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public void Apply()
     {
         _snapshot = _services.Settings;
+        _hudSnapshot = HudOptions.Store;
+        HudOptions.FlushSave();
         _services.SaveNow();   // APPLY retries a save that failed
         ShowToast(_services.LastSaveError is { } why ? NotSaved(why) : "\u2713  SETTINGS APPLIED");
     }
@@ -284,7 +289,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     {
         base._Notification(what);
         if (what != NotificationVisibilityChanged) return;
-        if (!Visible) _services.FlushSave();
+        if (!Visible) { _services.FlushSave(); HudOptions.FlushSave(); }
         else if (_services.LastSaveError is { } why && IsNodeReady()) ShowToast(NotSaved(why));   // a save that failed while the page was away (leave-page flush, in-match F11) shows when it opens again
     }
 
@@ -298,6 +303,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     {
         var back = _snapshot;
         _services.UpdateSettings(x => x with { SavedOptions = back.SavedOptions, FovDegrees = back.FovDegrees, MouseSensitivity = back.MouseSensitivity, ReduceMotion = back.ReduceMotion, ShowOthersEmblems = back.ShowOthersEmblems });
+        RevertHud();
         ShowTab(Tab);
         _apply.FocusLater();
         _services.SaveNow();

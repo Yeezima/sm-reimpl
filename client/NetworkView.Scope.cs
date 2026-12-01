@@ -18,7 +18,7 @@ public partial class NetworkView
     /// <summary><c>--no-scope</c> (test aid): no overlay, the zoom is a plain camera view as before.</summary>
     bool NoScope => _noScope ??= CmdFlag("no-scope");
 
-    void SetUpScope(CanvasLayer layer)
+    void SetUpScope(Node layer)
     {
         if (NoScope || _bot && !AimTest) return;
         _scopeView = new ScopeView(_gameDir);

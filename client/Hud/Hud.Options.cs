@@ -1,0 +1,141 @@
+using System;
+using Godot;
+using SmClient.Customizer.Model;
+
+namespace SmClient;
+
+// HUD options (owner 2026-12-01; ours, client only): the HUD scale (75-125 %) and each part's own scale (50-150 %), the parts' places from edit mode, the opacity (40-100 %, the crosshair apart),
+// the elements' switches, the kill feed's lines and time, the damage vignette's strength and the team colours of the name tags and point markers. Every part draws in its own frame: the 1080-high
+// virtual space (_root) times the part's placement (HudLayout.Place: the default box to the drawn box), so the draw code of each part is unchanged. At the defaults every placement is the identity
+// and the HUD draws exactly as before.
+public sealed partial class Hud
+{
+    /// <summary>The settings this frame draws with (read once a frame).</summary>
+    HudSettings _opt = HudSettings.Default;
+    /// <summary>The virtual space's transform before any part's (the <see cref="_base"/> of the whole HUD).</summary>
+    Transform2D _root = Transform2D.Identity;
+    Vector2 _vs = new(1920f, HudLayout.RefHeight);
+    /// <summary>While the crosshair is drawn: its added pieces keep their full strength (the HUD opacity leaves it alone).</summary>
+    bool _crossDraw;
+
+    /// <summary>The frame's settings and root (from <see cref="DrawHud"/>, once the virtual space is set).</summary>
+    void BeginOptions(Vector2 vs)
+    {
+        _opt = HudOptions.Current;
+        _root = _base;
+        _vs = vs;
+    }
+
+    /// <summary>A part's placement this frame (the edit mode draws its boxes from the same numbers).</summary>
+    public HudPlacement PlacementOf(HudPart part) => HudLayout.Place(part, _opt.Part(part), _opt.PartScale(part), _vs.X, _vs.Y, _opt.FeedLines);
+
+    /// <summary>The virtual size the HUD last drew at.</summary>
+    public Vector2 VirtualSize => _vs;
+
+    /// <summary>Draws what follows in a part's frame (its placement over the virtual space).</summary>
+    void BeginPart(HudPart part)
+    {
+        var pl = PlacementOf(part);
+        var (ox, oy) = pl.Offset;
+        _base = pl.Scale == 1f && ox == 0f && oy == 0f ? _root : _root * new Transform2D(0f, new Vector2(pl.Scale, pl.Scale), 0f, new Vector2(ox, oy));
+        DrawSetTransformMatrix(_base);
+    }
+
+    /// <summary>Back to the virtual space.</summary>
+    void EndPart()
+    {
+        _base = _root;
+        DrawSetTransformMatrix(_base);
+    }
+
+    /// <summary>Draws what follows scaled by <paramref name="k"/> about <paramref name="c"/> (virtual units): the size-only parts (name tags, markers, hit markers) and the death text.</summary>
+    void BeginScaledAbout(Vector2 c, float k)
+    {
+        _base = k == 1f ? _root : _root * new Transform2D(0f, new Vector2(k, k), 0f, c - c * k);
+        DrawSetTransformMatrix(_base);
+    }
+
+    bool Shown(HudElement e) => _opt.IsShown(e);
+
+    /// <summary>The kill feed's rows and time (the movie feed shows 3 for 4 s by default).</summary>
+    int FeedRowsShown => _opt.FeedLines;
+    double FeedLifeShown => _opt.FeedSeconds;
+
+    // ---- opacity and team colours: set on the segments' canvas items (no draw call changes) ----
+
+    /// <summary>
+    /// The recolour of the name tags' and point markers' segments (a canvas-item shader): the HUD's gold becomes the ally colour and its red the enemy colour, each pixel keeping its brightness
+    /// (antialiased edges and the art's shading carry over); grey and white stay. Off while the set's colours are the HUD's own (none: even Original moves the red, the colour-blind nudge).
+    /// </summary>
+    const string RecolourShader = """
+        shader_type canvas_item;
+        uniform bool ally_on = false;
+        uniform bool enemy_on = false;
+        uniform bool enemy_rotate = false;
+        uniform float enemy_shift = 0.0;
+        uniform vec3 ally = vec3(0.98, 0.8, 0.12);
+        uniform vec3 enemy = vec3(0.9, 0.08, 0.07);
+        vec3 hsv(vec3 c) {
+            vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+            vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+            vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+            float d = q.x - min(q.w, q.y);
+            return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+        }
+        vec3 rgb(vec3 c) {
+            vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+            return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+        }
+        void fragment() {
+            if (ally_on || enemy_on) {
+                vec3 h = hsv(COLOR.rgb);
+                float sat = smoothstep(0.30, 0.50, h.y);
+                float gold = ally_on ? sat * (1.0 - smoothstep(0.045, 0.085, abs(h.x - 0.13))) : 0.0;
+                float red = enemy_on ? sat * (1.0 - smoothstep(0.035, 0.07, min(h.x, 1.0 - h.x))) : 0.0;
+                // A replaced colour keeps the pixel's share of the art's own brightness (its gold peaks near 0.98, its red near 0.9); Original's red only turns its hue (the nudge).
+                vec3 toAlly = ally * clamp(h.z / 0.98, 0.0, 1.2);
+                vec3 toEnemy = enemy_rotate ? rgb(vec3(fract(h.x + enemy_shift + 1.0), h.y, h.z)) : enemy * clamp(h.z / 0.90, 0.0, 1.2);
+                COLOR.rgb = mix(mix(COLOR.rgb, toAlly, gold), toEnemy, red * (1.0 - gold));
+            }
+        }
+        """;
+
+    ShaderMaterial? _recolour;
+    float _opacityShown = -1f;
+    (uint, uint) _coloursShown;
+
+    /// <summary>Per frame: the opacity on every segment but the status banner's and the crosshair's, the recolour's colours on the name tags' and markers' segments.</summary>
+    void ApplyOptionNodes()
+    {
+        var o = HudOptions.Current;
+        float a = o.Opacity;
+        if (a != _opacityShown)
+        {
+            _opacityShown = a;
+            if (_segNodes is not null)
+                for (int i = 0; i < _segNodes.Length; i++)
+                    _segNodes[i].Modulate = i is SegStatus or SegCross ? Colors.White : new Color(1f, 1f, 1f, a);
+            else SelfModulate = new Color(1f, 1f, 1f, a);   // --old-hud-redraw: one canvas item (the crosshair fades with it there)
+        }
+        var pair = o.TeamPair;
+        if (pair != _coloursShown && _segNodes is not null)
+        {
+            _coloursShown = pair;
+            _recolour ??= new ShaderMaterial { Shader = new Shader { Code = RecolourShader } };
+            Color C(uint c) => new(((c >> 24) & 0xFF) / 255f, ((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f);
+            // Original: the gold stays the art's own; the red turns by the nudge's hue (each pixel keeps its saturation and brightness). Any other pair replaces both.
+            bool original = o.Colours == TeamColourSet.Original;
+            _recolour.SetShaderParameter("ally_on", pair.Item1 != TeamColours.OriginalGold);
+            _recolour.SetShaderParameter("enemy_on", pair.Item2 != TeamColours.OriginalRed);
+            _recolour.SetShaderParameter("enemy_rotate", original);
+            _recolour.SetShaderParameter("enemy_shift", TeamColours.NudgeHueShift);
+            _recolour.SetShaderParameter("ally", C(pair.Item1));
+            _recolour.SetShaderParameter("enemy", C(pair.Item2));
+            _segNodes[SegTags].Material = _recolour;
+            _segNodes[SegMarkers].Material = _recolour;
+        }
+    }
+
+    /// <summary>The added pieces' strength under the HUD opacity (the crosshair's keep theirs).</summary>
+    float AddOpacity => _crossDraw ? 1f : _opt.Opacity;
+}
