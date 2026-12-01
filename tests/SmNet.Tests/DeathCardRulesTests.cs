@@ -95,6 +95,8 @@ public class DeathCardRulesTests
     [InlineData(Team.Chaos, "Chaos Space Marine", "CHAOS SPACE MARINE")]
     [InlineData(Team.SpaceMarines, "Assault Marine", "ASSAULT MARINE")]
     [InlineData(Team.SpaceMarines, "", "")]
+    [InlineData(Team.Chaos, "csm - tactical", "CHAOS TACTICAL")]
+    [InlineData(Team.SpaceMarines, "sm - assault marine", "ASSAULT MARINE")]
     public void The_side_and_class_line(Team team, string cls, string expected) => Assert.Equal(expected, DeathCardRules.SideClass(team, cls));
 
     [Fact]
