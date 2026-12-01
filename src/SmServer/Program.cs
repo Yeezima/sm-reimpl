@@ -42,7 +42,12 @@ if (cli.Maps is not null)
     try { rotationInstall = GameInstall.Locate(cli.GameDir); }
     catch (DirectoryNotFoundException) { Console.Error.WriteLine($"smserver: game not found. {GameInstall.NotFoundMessage}"); return 1; }
     if (!RotationSupervisor.TryPlan(rotationInstall, cli, out var rotation, out var rotationError)) { Console.Error.WriteLine($"smserver: {rotationError}"); return 1; }
-    return RotationSupervisor.Run(args, rotation);
+    // devtools-mode-pick (protocol 96): a rotation child's mode pick changes the rotation's mode; its list is planned again for that mode (RotationSupervisor.PlanForMode).
+    return RotationSupervisor.Run(args, rotation, newMode =>
+    {
+        try { return RotationSupervisor.PlanForMode(MapCatalog.Read(rotationInstall), cli, newMode); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"rotation: the map list is unreadable ({e.Message}); the list stays as it was"); return null; }
+    });
 }
 // devtools-god-custommap: a dev-tools server that plays a map file (a Mapmaker play test) is supervised too, outside --content faithful (ServerCommandLine.DevSupervises).
 if (ServerCommandLine.DevSupervises(cli, ContentExtras.Compiled))
@@ -411,6 +416,7 @@ if (devTools)
     // devtools-god-custommap: the mode the supervisor was started in; this match plays another only when a picked map could not run it (Annihilation); a pick returns to it where the map offers it.
     GameMode? homeMode = supervised && RotationSupervisor.HomeModeFromEnvironment() is { } home && home != mode ? home : null;
     IReadOnlyCollection<string>? homeMaps = null;
+    Dictionary<GameMode, IReadOnlyList<MapEntry>>? modeMaps = null;   // devtools-mode-pick (protocol 96): each Classic mode's pickable maps, for the mode pick
     if (supervised)
     {
         try
@@ -418,14 +424,15 @@ if (devTools)
             var catalog = MapCatalog.Read(install);
             pickable = DevMapPicks.For(catalog, mode).Select(m => m.Name).ToList();
             if (homeMode is { } h) homeMaps = DevMapPicks.For(catalog, h).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            modeMaps = new() { [GameMode.Annihilation] = DevMapPicks.For(catalog, GameMode.Annihilation), [GameMode.SeizeGround] = DevMapPicks.For(catalog, GameMode.SeizeGround) };
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"developer tools: the map list is unreadable ({e.Message}); the map picker is off"); }
     }
     string? currentMapFile = cli.CustomMap is { } playedFile ? Path.GetFullPath(playedFile) : null;
     devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile), serverClock as ScalableClock, pickable,
-        Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile);
+        Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile, ModeMaps: modeMaps);
     if (homeMode is { } fallenFrom) Console.WriteLine($"developer tools: this match plays Annihilation because its map cannot run {(fallenFrom == GameMode.SeizeGround ? "Seize Ground" : fallenFrom.ToString())}, the server's mode; a map pick returns to it where the map offers it");
-    Console.WriteLine($"developer tools: ON (--dev-tools, loopback only; F6 in the client): invincible, freeze bots, infinite ammunition and jump pack, indefinite match, end / restart / skip match, map pick{(devSetup.Maps is { Count: > 0 } picks ? $" ({picks.Count} maps)" : " (off: needs the supervisor)")}, map file pick{(devSetup.CanChangeMap && contentExtras != ContentExtras.None && ContentExtras.Compiled ? "" : " (off)")}, god mode (one player), teleport, instant respawn, kill me / kill bots, add / remove bots, bot difficulty, time scale and pause; bots {(botExe is null ? "unavailable: no Godot executable found (--dev-bot-exe)" : $"run {Path.GetFileName(botExe)}{(botProject is null ? "" : " with the client project")}, logs in " + ProcessBotLauncher.DefaultLogFolder())}; requests from other addresses are ignored");
+    Console.WriteLine($"developer tools: ON (--dev-tools, loopback only; F6 in the client): invincible, freeze bots, infinite ammunition and jump pack, indefinite match, end / restart / skip match, map pick{(devSetup.Maps is { Count: > 0 } picks ? $" ({picks.Count} maps)" : " (off: needs the supervisor)")}, mode pick{(devSetup.ModeMaps is null ? " (off: needs the supervisor)" : "")}, map file pick{(devSetup.CanChangeMap && contentExtras != ContentExtras.None && ContentExtras.Compiled ? "" : " (off)")}, god mode (one player), teleport, instant respawn, kill me / kill bots, add / remove bots, bot difficulty, time scale and pause; bots {(botExe is null ? "unavailable: no Godot executable found (--dev-bot-exe)" : $"run {Path.GetFileName(botExe)}{(botProject is null ? "" : " with the client project")}, logs in " + ProcessBotLauncher.DefaultLogFolder())}; requests from other addresses are ignored");
 }
 #if SM_WARFRONT
 WarfrontRunFiles.MaxHumans = cli.WarfrontMaxHumans ?? 4;
@@ -671,7 +678,7 @@ while (true)
             rotationDueAt ??= clock.Now;
             if (clock.Now - rotationDueAt > TimeSpan.FromMilliseconds(800))
             {
-                if (server.PickedMap is { } picked) RotationSupervisor.WritePick(picked, server.PickedModeOverride);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode)
+                if (server.PickedMap is { } picked) RotationSupervisor.WritePick(picked, server.PickedModeOverride, server.PickedHomeMode);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick: in the picked mode, its own from now on)
                 Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}] rotation: the match on {mapName} is over; the next map starts{(server.PickedMap is { } p ? $" ({RotationSupervisor.MapLabel(p)}, picked with the developer tools)" : "")}");
                 return ServerCommandLine.RotationExit;
             }

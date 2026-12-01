@@ -21,7 +21,7 @@ public sealed class DevGodModeTests
     [Fact]
     public void Protocol_95_carries_the_own_god_mode_the_file_pick_flag_and_two_short_texts()
     {
-        Assert.Equal(95, Protocol.Version);
+        Assert.Equal(96, Protocol.Version);   // devtools-mode-pick raised it to 96 (DevState unchanged)
         var plain = new DevState(DevToolsFlags.Invincible, 1, 2, 3, 4, DevNote.Applied, 7);
         Assert.Equal(plain, Protocol.Read(Protocol.Write(plain)));
         Assert.Equal(Protocol.DevStateBytes, Protocol.Write(plain).Length);
@@ -39,7 +39,7 @@ public sealed class DevGodModeTests
         Assert.Equal("", Assert.IsType<DevState>(Protocol.Read(Protocol.Write(plain with { NextMapFile = new string('a', 130) + ".smmap" }))).NextMapFile);
         var badSelf = Protocol.Write(plain); badSelf[Protocol.DevStateBytes - 3] = 4;
         Assert.Null(Protocol.Read(badSelf));
-        var badKind = Protocol.Write(new DevCommand(5u, DevCommandKind.PickMapFile, 0, true)); badKind[5] = 18;
+        var badKind = Protocol.Write(new DevCommand(5u, DevCommandKind.PickMapFile, 0, true)); badKind[5] = 19;   // the first unknown kind (18 is protocol 96's PickMode)
         Assert.Null(Protocol.Read(badKind));
         // a text one byte over its limit, a file name one byte over its limit: refused (never cut on reading)
         Assert.Null(Protocol.Read(WithTexts(Protocol.Write(plain), new byte[Protocol.MaxDevText + 1], [])));
