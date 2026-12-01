@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4609 spec table rows: **3445 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 866 rows of the changes document.
+Scanned 4610 spec table rows: **3446 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 866 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,17 +49,17 @@ Scanned 4609 spec table rows: **3445 tagged**, 760 not tagged (read from data wi
 | Customizer and paint | 64 | 56 | 42 | 22 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 71 | 60 | 25 | 12 | 7 |
+| Networking and render smoothing | 72 | 61 | 25 | 12 | 7 |
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3445** | 3128 | 2396 | 1042 | 37 |
+| **All areas** | **3446** | 3129 | 2396 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2212 |
+| kind: ours | 2213 |
 | confidence: medium | 1179 |
 | confidence: low | 1106 |
 | notes: ours | 496 |
@@ -3125,7 +3125,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (71)
+### Networking and render smoothing (72)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3225,7 +3225,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-97B841DB` | The switch | as the MAP row: the match ends at once, the snapshots say NEXT MAP, clients rejoin the same address and the supervisor starts the map in the picked mode | kind: ours | the owner ("copies the functionality") | The switch: compare with SM1 by feel or video. Ours: as the MAP row: the match ends at once, the snapshots say NEXT MAP… | ☐ |
 | `R-CE95C4D9` | How long the mode lasts | the picked mode becomes the supervisor's own (its home mode, `--mode` replaced for every later child) until another mode pick or a restart of the server: the MAP row then lists that mode's maps, later map picks play in it, and a `--maps` rotation plans its… | kind: ours; confidence: medium | the owner (2026-12-01 decisions); the rotation's re-plan is ours | How long the mode lasts: compare with SM1 by feel or video. Ours: the picked mode becomes the supervisor's own (its home mode, --mode… | ☐ |
 | `R-49B4AF65` | Picking the mode being played | only restarts the match (fresh scores), as a MAP pick of the current map does; a match that fell back to Annihilation (its map cannot run the server's Seize Ground) picking Annihilation makes Annihilation the server's mode on the same map (a pick, not a… | kind: ours | the owner (same mode: restart); the fallback case is ours | Picking the mode being played: compare with SM1 by feel or video. Ours: only restarts the match (fresh scores), as a MAP pick of the current… | ☐ |
-| `R-06BAFEBB` | A pick while one is on its way | a mode pick while a map or mode pick is already on its way changes nothing (and the reverse) | kind: ours | the owner ("does nothing, as today") | A pick while one is on its way: compare with SM1 by feel or video. Ours: a mode pick while a map or mode pick is already on its way changes… | ☐ |
+| `R-06BAFEBB` | A pick while one is on its way | a mode pick while a map or mode pick is already on its way changes nothing (and the reverse); the panel says "A map or mode change is already on its way." | kind: ours | the owner ("does nothing, as today"); the words are ours (review) | A pick while one is on its way: compare with SM1 by feel or video. Ours: a mode pick while a map or mode pick is already on its way changes… | ☐ |
+| `R-ACB38F71` | A `--mode ffa` server (known limit) | the row offers Annihilation and Seize Ground only, so a mode pick on an ffa server leads to team Annihilation (or Seize Ground), never back to ffa; a server restart returns to its own `--mode` | kind: ours | ours (the owner named the two modes; ffa is a pre-M15 test mode) | A --mode ffa server (known limit): compare with SM1 by feel or video. Ours: the row offers Annihilation and Seize Ground only, so a mode pick on… | ☐ |
 
 *Spec section: Added content: Mapmaker — the developer tools' CUSTOM MAP picker (devtools-god-custommap; owner 2026-11-28; protocol 95; test aid, ours)*
 

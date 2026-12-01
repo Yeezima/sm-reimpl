@@ -204,7 +204,7 @@ public sealed partial class GameServer
         if (_options.DevTools?.Maps is not { Count: > 0 } maps) { Log?.Invoke("dev tools: map pick refused: this server cannot change its map (it does not run under its supervisor)"); Answer(DevNote.NoMapChange); return; }
         if (_devFilePickBusy) { Answer(DevNote.MapLoading, "A map file is still being checked; wait a moment."); return; }
         if (index >= maps.Count) { Log?.Invoke($"dev tools: map pick refused: no map {index} of {maps.Count}"); Answer(DevNote.BadValue); return; }
-        if (PickedMap is not null) { Answer(DevNote.Applied); return; }   // a pick is already on its way: the second click changes nothing
+        if (PickedMap is not null) { Answer(DevNote.Applied, PickOnItsWay); return; }   // a pick is already on its way: the second click changes nothing (devtools-mode-pick review: said in words)
         string map = maps[index];
         if (map.Equals(Map?.Name, StringComparison.OrdinalIgnoreCase))
         {
@@ -229,10 +229,16 @@ public sealed partial class GameServer
     void PickMode(Peer peer, byte argument)
     {
         if (World.Config.Extras.HasFlag(ContentExtras.Musou)) { Log?.Invoke("dev tools: mode pick refused: not in Musou Mode or Warfront"); Answer(DevNote.NotInThisMode, "The mode pick is Classic PvP only; Musou Mode and Warfront keep their own mode."); return; }
-        if (_options.DevTools?.ModeMaps is not { } modeMaps) { Log?.Invoke("dev tools: mode pick refused: this server cannot change its map (it does not run under its supervisor)"); Answer(DevNote.NoMapChange); return; }
+        if (_options.DevTools?.ModeMaps is not { } modeMaps)
+        {
+            // review: a supervised server has no lists only when the install's map list could not be read (Program.cs says so at start)
+            if (_options.DevTools?.Supervised == true) { Log?.Invoke("dev tools: mode pick refused: the install's map list could not be read at start, so this server has no map lists"); Answer(DevNote.NoMapChange, "The install's map list could not be read; the mode pick is off on this server."); }
+            else { Log?.Invoke("dev tools: mode pick refused: this server cannot change its map (it does not run under its supervisor)"); Answer(DevNote.NoMapChange); }
+            return;
+        }
         if (_devFilePickBusy) { Answer(DevNote.MapLoading, "A map file is still being checked; wait a moment."); return; }
         if (argument > (byte)GameMode.SeizeGround) { Log?.Invoke($"dev tools: mode pick refused: no mode {argument}"); Answer(DevNote.BadValue); return; }
-        if (PickedMap is not null) { Answer(DevNote.Applied); return; }   // a map or mode pick is already on its way: the second click changes nothing
+        if (PickedMap is not null) { Answer(DevNote.Applied, PickOnItsWay); return; }   // a map or mode pick is already on its way: the second click changes nothing
         var mode = (GameMode)argument;
         var playing = World.Rules?.Mode ?? GameMode.Annihilation;
         if (mode == playing && mode == HomeMode)
@@ -257,6 +263,9 @@ public sealed partial class GameServer
         Log?.Invoke($"dev tools: mode pick {ModeName(mode)} on {RotationSupervisor.MapLabel(map)} ({(kept ? "the map being played" : $"the first {ModeName(mode)} map; {Map?.Name ?? "this map"} does not offer it")}): the match ends now and a new one starts in it (player {peer.PlayerId}); clients rejoin as after a rotation; {ModeName(mode)} stays the server's mode");
         Answer(DevNote.Applied, $"{ModeName(mode)} on {label}{(kept ? " (this map)" : $" ({Map?.Name ?? "this map"} does not offer it)")}: everyone rejoins in a few seconds.");
     }
+
+    /// <summary>devtools-mode-pick (review): the answer to a map or mode pick while another is already on its way (it changes nothing).</summary>
+    internal const string PickOnItsWay = "A map or mode change is already on its way.";
 
     /// <summary>Added content's map-file pick is under way (its file is being read and checked off the tick); a Classic pick waits for it.</summary>
     bool _devFilePickBusy;

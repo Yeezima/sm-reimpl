@@ -403,7 +403,7 @@ static class RotationSupervisor
     /// <summary>
     /// The <c>--maps</c> rotation's turns (devtools-map-pick, devtools-mode-pick): the list's own map in turn, or a map the developer tools picked (it does not use up the list's turn). A mode pick replaces
     /// the list with the new mode's (<paramref name="replan"/>); when the picked map is in the new list it plays as that list's turn and the rotation goes on after it, else it plays first and the new list
-    /// starts from its beginning.
+    /// starts from its beginning. A replan that fails (null, or an empty list; or no <paramref name="replan"/>) leaves the picked map alone as the list (review: never the old mode's maps in the new mode).
     /// </summary>
     public sealed class RotationTurns(List<string> maps, Func<GameMode, List<string>?>? replan = null)
     {
@@ -430,13 +430,11 @@ static class RotationSupervisor
             if (pick is not null && pickHome is not null && pickHome != Home)
             {
                 Home = pickHome;
-                if (replan?.Invoke(ModeFromWord(pickHome)) is { Count: > 0 } list)
-                {
-                    _maps = changed = list;
-                    int at = list.FindIndex(m => m.Equals(pick, StringComparison.OrdinalIgnoreCase));
-                    if (at >= 0) { Turn = at; _forced = null; ForcedMode = null; return changed; }   // the picked map is the new list's own: it plays as that turn, and the rotation goes on after it
-                    Turn = -1;   // the picked map plays first; the turn its match uses up (as any picked map's does) is the new list's start
-                }
+                var list = replan?.Invoke(ModeFromWord(pickHome)) is { Count: > 0 } planned ? planned : [pick];   // a failed replan: the picked map alone, which offers the mode
+                _maps = changed = list;
+                int at = list.FindIndex(m => m.Equals(pick, StringComparison.OrdinalIgnoreCase));
+                if (at >= 0) { Turn = at; _forced = null; ForcedMode = null; return changed; }   // the picked map is the new list's own: it plays as that turn, and the rotation goes on after it
+                Turn = -1;   // the picked map plays first; the turn its match uses up (as any picked map's does) is the new list's start
             }
             _forced = pick; ForcedMode = pickMode;
             if (pick is null) Turn++;
