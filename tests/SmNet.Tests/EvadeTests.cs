@@ -617,8 +617,8 @@ public class EvadeTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(231)]
-    [InlineData(232)]
+    [InlineData(233)]   // reseeded with protocol 96 (231, 232 before): KillInfo packets shift the loopback's seeded loss draws; 231/232 then give too few compared ticks (0 mismatches)
+    [InlineData(234)]
     public void A_rolling_player_killed_mid_roll_respawns_with_no_evade_state_and_prediction_matches_again(int seed)
     {
         // Real damage: two rifle hits kill (the first takes the 100 shield at ×0.5, the second the 100 health). Short respawn.
