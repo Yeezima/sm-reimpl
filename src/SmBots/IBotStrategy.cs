@@ -8,8 +8,8 @@ namespace SmBots;
 /// (bots A2's routes, T3; the Warfront retainers' follow, hold and attack with their leash, T4) never edits the fight layer. The Classic strategy
 /// (<see cref="ClassicBotStrategy"/>) is the chase, roam, hunt, posts, push, cover and Seize Ground code of the Classic PvP bots, unchanged.
 /// Order in a tick: <see cref="Begin"/>; the countdown hold; added content's bot; <see cref="BeforeFight"/>; with an enemy to fight: <see cref="NoteFight"/>, the jump
-/// script, <see cref="FightMove"/>, the evade (not while <see cref="Post"/> has one), melee, the gunfight (<see cref="PostReturn"/>, the advance unless on a post);
-/// without: <see cref="Idle"/>, else the old running circle. Every path the brain walks goes through <see cref="ClampGoal"/>.
+/// script, <see cref="FightMove"/>, the evade (not while <see cref="Post"/> has one), melee, the gunfight (<see cref="FightGoal"/>, <see cref="PostReturn"/>, the advance unless on
+/// a post); without: <see cref="Idle"/>, else the old running circle. Every path the brain walks goes through <see cref="ClampGoal"/>.
 /// </summary>
 public interface IBotStrategy
 {
@@ -31,4 +31,9 @@ public interface IBotStrategy
     /// The goal a path is planned to (every <c>BotSteer</c>); Classic: unchanged. A Warfront strategy keeps it within its leash.
     /// </summary>
     V3 ClampGoal(ClassicBotBrain brain, PlayerState me, V3 goal) => goal;
+    /// <summary>
+    /// In the gunfight, after the grenade, weapon and aim buttons are built and before <see cref="PostReturn"/>: a goal the bot walks to while it fires (Classic fireteams,
+    /// bot tactics M1: a bound to the next cover cell), or null (default: the strafe, the post's step back and the advance as before).
+    /// </summary>
+    V3? FightGoal(ClassicBotBrain brain, PlayerState me, PlayerState target, float horizontal) => null;
 }
