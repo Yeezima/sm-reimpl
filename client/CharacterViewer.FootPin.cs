@@ -313,7 +313,7 @@ public partial class CharacterViewer
                 RestSkel = restPos[i], RestRot = restRot[i], Land = float.NaN,
             };
         }
-        _stopActive = true; _settleClock = 0f; _stopDt = 0f; _stopReleased = false;
+        _stopActive = true; _settleClock = 0f; _stopDt = 0f; _stopReleased = false; _stopPosed = false;
         _stopBlend = blend; _stopAtRest = r.AtRest; _stopRestClock = r.AtRest ? 0f : -1f;
         _stopExpect = float.IsFinite(r.ExpectedRestSeconds) ? MathF.Max(0f, r.ExpectedRestSeconds) : 0f;
         _stopRestClip = null; float heaviest = -1f;
@@ -518,7 +518,7 @@ public partial class CharacterViewer
         var sk = _skeleton!;
         var legs = _legs!;
         var g = sk.GlobalTransform;
-        _stopPoseTransform = g;   // LateFootPins solves the held boots again when the view has moved the character since
+        _stopPoseTransform = g; _stopPosed = true;   // LateFootPins solves the held boots again when the view has moved the character since
         var toSkeleton = g.AffineInverse();
         var gRot = g.Basis.GetRotationQuaternion();
         var skeletonRotationInverse = gRot.Inverse();
@@ -678,9 +678,10 @@ public partial class CharacterViewer
         if (!_stopActive || _skeleton is null || _legs is null || _legs.Length != 2 || !_stanceMode) return;
         var g = _skeleton.GlobalTransform;
         if (g.IsEqualApprox(_stopPoseTransform)) return;
-        // Review M2: a body placed more than a metre from where it was posed this frame (a respawn, a teleport) drops the pins, as ApplyFootPins does between frames.
+        // Review M2: a body placed more than a metre from where it was posed this frame (a respawn, a teleport) drops the pins, as ApplyFootPins does between frames. Only once the settle has
+        // been posed: it begins during the placement, after this frame's pose, so until its first pose the transform kept is an older settle's (a first build dropped 73 of 78 settles here).
         var moved = g.Origin - _stopPoseTransform.Origin;
-        if (FootPinRules.Teleported(moved.X, moved.Y, moved.Z)) { CancelSettle(); PinsDroppedTeleport++; return; }
+        if (_stopPosed && FootPinRules.Teleported(moved.X, moved.Y, moved.Z)) { CancelSettle(); PinsDroppedTeleport++; return; }
         var toSkeleton = g.AffineInverse();
         var skeletonRotationInverse = g.Basis.GetRotationQuaternion().Inverse();
         for (int i = 0; i < 2; i++)
@@ -706,6 +707,7 @@ public partial class CharacterViewer
     }
 
     Transform3D _stopPoseTransform;
+    bool _stopPosed;   // ApplyStopPins has posed the running settle at least once (LateFootPins' teleport check)
     int _stopEarly;
     float _stopCorrection, _pinErrBefore, _pinErrAfter;
     /// <summary>Test aid counters: early landings (lead ruling, reach) and correction steps, the largest correction (m).</summary>
