@@ -225,6 +225,7 @@ public partial class NetworkView
             HeadshotKillSound(k);   // protocol 64: a headshot kill's death scream (NetworkView.Headshot.cs)
             ClassicHitDirKill(k);   // classic-hit-effects: a fatal headshot's wall decal pairs with its kill (Extended; NetworkView.ClassicHitDir.cs)
             ExtrasKill(k);       // EXTRAS-HOOK: added content's kill reactions (loyalist barks: the killer's bark)
+            NoteDeathCard(k);    // death screen redesign M3: the own death's card, frozen now (NetworkView.DeathScreen.cs)
             _hudView?.AddKill(HudKill(k));
             _killsSeen++;
             // A kill by the own player: its reward lines (the hit marker comes from the hit reports, UpdateHits); protocol 64: the server says whether it was a headshot (the medal line).
@@ -241,6 +242,7 @@ public partial class NetworkView
         NoteCapturesForStats(match.State);
         UpdateMatchFlow(match);   // before the board: the splash, the count-up and the battle record hold the scoreboard back (MatchEndTimeline)
         bool board = ShowScoreboard || (match.State == MatchState.Ended && EndBoardUp) || (!_bot && ControlsInput.Held(GameAction.Scoreboard)) || PadScoreboardHeld;
+        _boardUp = board;   // death screen redesign: SLAIN, the countdown and the panel hide while the board is up
         ObserveJoinIcons();   // every board: the icons as each player joined (NetworkView.Scoreboard.cs)
         if (_boardView is not null)
         {

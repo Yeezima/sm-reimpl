@@ -655,6 +655,7 @@ public partial class NetworkView : Node3D
         UpdateSound(me, others, delta);   // M26b
         Ph("extras");   // musou/perf-pass: added content's frame is its own phase in --frame-profile (Musou Mode splits it further)
         ExtrasFrame(me, others, delta);   // EXTRAS-HOOK: added content's per-frame work after the sound (loyalist barks: barks and the FOR THE EMPEROR key)
+        DeathScreenFrame(me, delta);   // death screen redesign: after added content's frame (NetworkView.DeathScreen.cs)
         BoltSmokeSceneFrame();   // test aid --bolt-smoke-scene (NetworkView.BoltSmokeScene.cs): after the added content's camera
         Ph("brace, stims, hits");
         UpdateBraceVent(me, others);   // fidelity gap 7: the brace's and the vent's sounds and effects
@@ -1910,6 +1911,7 @@ public partial class NetworkView : Node3D
         SetUpScope(layer);   // feel/scope-lascannon: under the HUD (NetworkView.Scope.cs)
         _hudView = new Hud { GameDir = Lean ? null : _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
         layer.AddChild(_hudView);
+        AddDeathScreen(layer);   // death screen redesign: SLAIN, the killer panel and its footer over the HUD; the fade layer (NetworkView.DeathScreen.cs)
         if (!_bot || HudReadout.Override is not null) layer.AddChild(_readout = new HudReadout());   // polish pass P1: the performance readout (F3 cycles it; --readout pins it, a bot too for screenshots), hidden unless chosen
     }
 
