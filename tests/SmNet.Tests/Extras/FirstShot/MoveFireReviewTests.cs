@@ -664,4 +664,179 @@ public class MoveFireReviewTests(ITestOutputHelper output)
         Assert.Equal(0, wrong);
         Assert.True(viaHistory > 1000);
     }
+
+    // ---------------------------------------------------------------- re-review minors (M-1, M-2, M-4)
+
+    [Fact]
+    public void A_charge_ending_into_a_roll_with_a_shot_on_that_tick_keeps_the_rolls_mark()
+    {
+        // M-1: the True Grit bolter (full auto, pistol slot) firing through the charge; Jump (with the stick) ends the charge into a roll; on a tick where that roll starts with a shot, the
+        // roll's mark is written (not the exit latch), so the roll is shortened from that shot.
+        for (int t = 2; t < 40; t++)
+        {
+            var s = Sprinted(On, TrueGritTactical, WeaponSlot.Pistol);
+            var run = new List<(PlayerState S, SelfEvents E)>();
+            for (int k = 0; k < 60; k++)
+            {
+                var b = (k == 0 ? S | InputButtons.MeleeHeavy : N) | (k >= 1 ? F : N) | (k == t ? J : N);
+                var e = Step(ref s, On, b, 0f, k == 0 || k == t ? 1f : 0f, (uint)(100 + k));
+                run.Add((s, e));
+            }
+            if (!(run[t - 1].S.Rush != RushPhase.None && run[t].S.Rush == RushPhase.None && run[t].S.EvadeTicks > 0 && run[t].E.Fired)) continue;
+            Assert.Equal(MoveFire.RollMarkTicks(On), run[t].S.ReadyTicks);
+            Assert.True(MoveFire.RollMarked(run[t].S, On));
+            output.WriteLine($"charge into a roll with a shot on tick {t}: marked");
+            return;
+        }
+        Assert.Fail("no tick where the charge ended into a roll with a shot");
+    }
+
+    static readonly SimConfig ChargeRifle = On with
+    {
+        Weapons = [.. On.Weapons, ChargeTests.PlasmaGun with { RaiseDelay = 0.2f }],
+        Classes = [.. On.Classes.Select((k, i) => i == Tactical ? k with { Primary = On.Weapons.Count } : k)],
+    };
+
+    [Theory]
+    [InlineData("semi-auto")]
+    [InlineData("charge rifle")]
+    public void A_bare_hold_that_fires_nothing_held_through_a_roll_with_sprint_held_sprints_after_it(string kind)
+    {
+        // M-2 (lead ruling): a bare Fire hold counts at a move's end only where a hold fires. The burst rifle (semi-automatic: its rounds done) and the plasma gun (a charge the roll cancelled),
+        // held through a roll with Shift + W, sprint after it and fire nothing.
+        var c = kind == "semi-auto" ? On : ChargeRifle;
+        int cls = kind == "semi-auto" ? TacticalBurst : Tactical;
+        var s = Fresh(c, cls);
+        if (kind == "charge rifle") { Assert.NotNull(Loadouts.InHand(c, s)!.Charge); for (int k = 0; k < 5; k++) Step(ref s, c, F, 0f, 0f, (uint)k); Assert.True(s.Charging); }
+        var run = new List<(PlayerState S, SelfEvents E)>();
+        for (int k = 0; k < 60; k++) { var e = Step(ref s, c, (k == 0 ? J : N) | S | F, 0f, 1f, (uint)(10 + k)); run.Add((s, e)); }
+        int cut = FirstWhere(run, 1, st => st.EvadeTicks == 0);
+        Assert.True(cut > 1);
+        Assert.DoesNotContain(run, r => r.E.Fired);
+        for (int k = cut; k < run.Count; k++) Assert.False(SmSim.FirstShot.Latched(run[k].S, c), $"{kind}: latched on tick {k}");
+        Assert.True(Speed(run[^1].S) > c.RunSpeed + 0.5f, $"{kind}: the sprint did not resume ({Speed(run[^1].S):F2} m/s)");
+    }
+
+    [Fact]
+    public void A_release_in_the_air_then_a_landing_with_sprint_held_sprints()
+    {
+        // The plasma charge carried through a dash into a wall and released while falling: nothing is engaged at the landing, so Shift + W sprints.
+        var world = Wall(2.5f);
+        var start = At(On, AssaultPlasma, Vector3.Zero);
+        var probe = RunIn(world, On, start, 50, k => ((k == 0 ? J : N) | (k >= 1 ? S : N) | F, 1f));
+        int w = FirstWhere(probe, 1, st => st.EvadeTicks == 0);
+        int ground = FirstWhere(probe, w, st => st.Grounded);
+        Assert.True(w > 1 && ground > w + 2, $"wall {w}, ground {ground}");
+        int release = ground - 2;
+        var run = RunIn(world, On, start, 60, k => ((k == 0 ? J : N) | (k >= 1 ? S : N) | (k < release ? F : N), 1f));
+        Assert.True(run[release].E.Fired);
+        Assert.False(run[release].S.Grounded);
+        for (int k = ground + 1; k < run.Count; k++) Assert.False(SmSim.FirstShot.Latched(run[k].S, On), $"tick {k}: latched after the release");
+        // The body stands against the wall (forward is blocked), so the sprint shows in the state, not the speed: a sprinting body's weapon is down (ReadyTicks 0; a latched or firing one keeps
+        // it up).
+        Assert.Equal(0, run[^1].S.ReadyTicks);
+    }
+
+    [Fact]
+    public void A_lapsed_ground_latch_then_shift_sprints_and_blocks_the_trigger()
+    {
+        // The bolter held through a charge's end without Shift (W only): the exit latch lapses on the next ground tick; Shift pressed two ticks later onto the held trigger sprints and blocks it
+        // (item 1's rule).
+        var s = Sprinted(On, Tactical);
+        var run = new List<(PlayerState S, SelfEvents E)>();
+        int exit = -1, shift = -1;
+        for (int k = 0; k < 70; k++)
+        {
+            bool shiftNow = shift >= 0 && k >= shift;
+            var e = Step(ref s, On, (k == 0 ? S | InputButtons.MeleeHeavy : N) | F | (shiftNow ? S : N), 0f, 1f, (uint)(100 + k));
+            run.Add((s, e));
+            if (exit < 0 && k > 0 && s.Rush == RushPhase.None) { exit = k; shift = k + 3; }
+        }
+        Assert.True(exit > 0);
+        Assert.True(run.Skip(exit).Take(3).Any(r => r.E.Fired), "the held bolter did not fire after the charge");
+        Assert.False(SmSim.FirstShot.Latched(run[exit + 1].S, On), "the latch did not lapse on the ground without Shift");
+        Assert.DoesNotContain(run.Skip(shift), r => r.E.Fired);
+        Assert.True(Speed(run[^1].S) > On.RunSpeed + 0.5f, "Shift onto the held trigger did not sprint");
+    }
+
+    [Fact]
+    public void An_airborne_latch_fires_nothing_through_the_pound_or_slash_dive()
+    {
+        // A jump-pack jump with a latch put on in the flight (as an airborne carry would have it) and Fire pressed every other tick: the dive started by a melee press fires nothing.
+        var s = Fresh(On, AssaultBolt, WeaponSlot.Pistol);
+        bool dived = false;
+        for (int k = 0; k < 60; k++)
+        {
+            if (k == 13) s = s with { ReadyTicks = SmSim.FirstShot.LatchTicks(On) };
+            var b = (k < 13 ? J : N) | (k == 14 ? M : N) | (k >= 14 && k % 2 == 0 ? F : N);
+            var e = Step(ref s, On, b, 0f, 0f, (uint)k);
+            bool busy = JumpPack.Pounding(s.Jump) || s.JumpSlash;
+            dived |= busy;
+            if (busy) Assert.False(e.Fired, $"tick {k}: a shot in the dive");
+        }
+        Assert.True(dived, "no dive started");
+    }
+
+    [Fact]
+    public void Aim_held_on_the_charges_exit_tick_ends_it_into_aimed_fire_with_no_sprint()
+    {
+        // The bolter held through the charge with Shift + W; Aim pressed on tick 6 and held: the charge ends there into aim mode, the bolter fires on (aimed), the body does not sprint.
+        var s = Sprinted(On, Tactical);
+        var run = new List<(PlayerState S, SelfEvents E)>();
+        for (int k = 0; k < 30; k++) { var e = Step(ref s, On, (k == 0 ? InputButtons.MeleeHeavy : N) | S | F | (k >= 6 ? A : N), 0f, 1f, (uint)(100 + k)); run.Add((s, e)); }
+        Assert.Equal(RushPhase.None, run[6].S.Rush);
+        Assert.True(run[6].S.Aiming);
+        Assert.True(run.Skip(6).Count(r => r.E.Fired) >= 4, "aimed full auto went dead after the charge");
+        Assert.True(Speed(run[^1].S) <= On.AimRunSpeed + 0.5f, $"sprinting while aiming ({Speed(run[^1].S):F2} m/s)");
+    }
+
+    [Fact]
+    public void No_latch_from_a_weapon_that_is_venting_switching_or_reloading_on_the_wall_landing_and_airborne_paths()
+    {
+        // CanCarry itself.
+        var w = Rifle;
+        Assert.True(MoveFire.CanCarry(w, 0f, 5, false, false, 0f));
+        Assert.False(MoveFire.CanCarry(w, 0f, 5, false, true, 0f));    // venting
+        Assert.False(MoveFire.CanCarry(w, 0.3f, 5, false, false, 0f)); // mid-switch
+        Assert.False(MoveFire.CanCarry(w, 0f, 5, false, false, 0.5f)); // reloading
+        Assert.False(MoveFire.CanCarry(w, 0f, 0, false, false, 0f));   // dry
+        Assert.False(MoveFire.CanCarry(w, 0f, 5, true, false, 0f));    // overheated
+        Assert.False(MoveFire.CanCarry(null, 0f, 5, false, false, 0f));
+
+        // The wall path: the True Grit bolter reloading through a roll into a wall (a reload under way runs on in the move): no latch at the wall.
+        var wallRun = RunIn(Wall(2f), On, At(On, TrueGritTactical, Vector3.Zero) with { Clip = 3, ReloadLeft = 2f }, 20, k => ((k == 0 ? J : N) | S | F, 1f));
+        int wt = FirstWhere(wallRun, 1, st => st.EvadeTicks == 0);
+        Assert.True(wt > 1 && wallRun[wt].S.ReloadLeft > 0f);
+        Assert.False(SmSim.FirstShot.Latched(wallRun[wt].S, On), "reloading: latched at the wall");
+
+        // The landing path: the bolter mid-switch (a long switch put on during the charge) through a charge landing off a ledge: no latch at the landing.
+        var ledge = Ledge(0f, 3f);
+        var st0 = At(On, Tactical, new Vector3(0f, -12f, 3f), WeaponSlot.Ranged);
+        var landRun = new List<(PlayerState S, SelfEvents E)>();
+        for (int k = 0; k < 90; k++)
+        {
+            var (b, my) = k < 25 ? (S, 1f) : k == 25 ? (S | InputButtons.MeleeHeavy, 1f) : (S | F, 1f);
+            if (k == 30) st0 = st0 with { SwitchLeft = 3f };
+            st0 = Combat.StepPlayer(st0, new PlayerInput((uint)k, 0f, my, 0f, b), On, out var e, ledge);
+            landRun.Add((st0, e));
+        }
+        int air = FirstWhere(landRun, 26, st => st.Rush != RushPhase.None && !st.Grounded);
+        int land = FirstWhere(landRun, Math.Max(air, 0), st => st.Rush == RushPhase.None);
+        Assert.True(air > 0 && land > air && landRun[land].S.SwitchLeft > 0f, $"air {air}, land {land}");
+        Assert.False(SmSim.FirstShot.Latched(landRun[land].S, On), "mid-switch: latched at the landing");
+
+        // The airborne path: a plasma charge through a dash into a wall, the weapon overheated and venting put on after the wall: the latch is not kept in the fall.
+        var dashRun = new List<(PlayerState S, SelfEvents E)>();
+        var d = At(On, AssaultPlasma, Vector3.Zero);
+        var wall = Wall(2.5f);
+        int hit = -1;
+        for (int k = 0; k < 30; k++)
+        {
+            d = Combat.StepPlayer(d, new PlayerInput((uint)k, 0f, 1f, 0f, (k == 0 ? J : N) | (k >= 1 ? S : N) | F), On, out var e, wall);
+            dashRun.Add((d, e));
+            if (hit < 0 && k > 0 && d.EvadeTicks == 0) { hit = k; Assert.True(SmSim.FirstShot.Latched(d, On)); d = d with { Overheated = true, Venting = true, Heat = PlasmaPistol.Heat!.Overheat }; }
+        }
+        Assert.True(hit > 0 && !dashRun[hit + 1].S.Grounded);
+        Assert.False(SmSim.FirstShot.Latched(dashRun[hit + 1].S, On), "venting: the latch was kept in the fall");
+    }
 }

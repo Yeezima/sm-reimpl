@@ -658,9 +658,13 @@ public static class Combat
         // goes on exactly as standing instead of being wiped by the sprint.
         // Only a weapon that could fire (review MIN-2: MoveFire.CanCarry; dry, overheated, venting, mid-switch or reloading: the sprint takes over as before). A rifle held through the roll (rollNoFire
         // on the cut tick) latches too (review MIN-1): the shot is still blocked on the cut tick, it fires from the next one. A move that ends inside the tick's step (a wall, a landing) latches below.
+        // A bare Fire hold counts at a move's end only where a hold fires (review M-2, lead ruling): a full-auto weapon without a charge; a charge, a charged shot due or a burst count for every weapon.
+        // A semi-automatic or a charge weapon whose charge the move cancelled, held through a move, sprints after it as before.
+        bool holdFires = weapon is not null && charge is null && weapon.Trigger != TriggerKind.SemiAuto;
+        bool exitEngaged = (fireDown && holdFires) || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
         bool exitTick = mf && ((start.Rush != RushPhase.None && !rushing) || (start.EvadeTicks > 0 && !evading));
         bool moveExit = exitTick && MoveFire.CanCarry(weapon, switchLeft, s.Clip, s.Overheated, s.Venting, s.ReloadLeft);
-        bool pull = first && sprintWould && (firstLeaves || ((FirstShot.Latched(s, c) || moveExit) && engaged));
+        bool pull = first && sprintWould && (firstLeaves || (FirstShot.Latched(s, c) && engaged) || (moveExit && exitEngaged));
         bool sprintNoFire = sprintWould && !pull;
         // First shot: the pistols' swing cancel (bolt and plasma pistol) on the press tick, also on the tick a queued strike chains or a string resets (handled in the attack's block below).
         bool pistolPull = first && step > 0 && s.Slot == WeaponSlot.Pistol && firstLeaves && !sprintNoFire && !rollNoFire;
@@ -1157,7 +1161,7 @@ public static class Combat
         bool weaponUp = fired || stompReleased || charging || pending > 0 || raise > 0 || aiming || quickdraw || (weapon is { WaitsToRaise: false } && !lowering && !sprinting);
         int readyTicks = weapon is null ? 0 : weaponUp ? c.ReadyHoldTicks : lowering || sprinting ? 0 : Math.Max(0, MoveFire.ReadyCount(s, c) - 1);   // move fire: the roll mark counts as the hold
         // First shot: the sprint pull's latch (FirstShot.LatchTicks, a value nothing else sets) while the trigger stays engaged after this tick; the tick it ends is an ordinary sprint tick.
-        if (pull && weapon is not null && (fireDown || fireHeldThroughSprint || charging || pending > 0 || burstLeft > 0)) readyTicks = FirstShot.LatchTicks(c);   // move fire: a rifle held through the roll's cut tick
+        if (pull && weapon is not null && (fireDown || (fireHeldThroughSprint && holdFires) || charging || pending > 0 || burstLeft > 0)) readyTicks = FirstShot.LatchTicks(c);   // move fire: a full-auto rifle held through the roll's cut tick
         // Planting the feet (fidelity gap 7): the press tick of a brace stops the body at once (ours, after the owner: "could not walk"; the entry
         // clip has no root motion), so a sprint does not slide on through the entry.
         if (s.Brace == BracePhase.None && brace.Phase != BracePhase.None) s = s with { Velocity = new Vector3(0f, 0f, s.Velocity.Z) };
@@ -1250,8 +1254,9 @@ public static class Combat
         // fire, the latch is written on the exit tick (before the roll mark's hold) whether or not Shift + W is held, and kept while the body is in the air, so the first grounded tick with
         // Shift + W held carries the trigger as standing. On the ground without Shift + W it lapses on the next tick, as item 1's latch does.
         bool innerExit = mf && (wallHit || (rushing && !reacting && s.Rush == RushPhase.None));
-        bool exitLatch = (innerExit || exitTick || (mf && FirstShot.Latched(start, c) && !start.Grounded))
-            && (fireDown || fireHeldThroughSprint || charging || pending > 0 || burstLeft > 0) && MoveFire.CanCarry(weapon, switchLeft, clip, overheated, venting, reloadLeft);
+        // Not when a new evade or charge is under way after the tick (a charge ending into a roll: the roll's own mark and rules apply; review M-1).
+        bool exitLatch = (innerExit || exitTick || (mf && FirstShot.Latched(start, c) && !start.Grounded)) && !evading && s.Rush == RushPhase.None
+            && (((fireDown || fireHeldThroughSprint) && holdFires) || charging || pending > 0 || burstLeft > 0) && MoveFire.CanCarry(weapon, switchLeft, clip, overheated, venting, reloadLeft);
         var (evadeTicks, evadeDirection, evadeLanded) = Evade.After(evade, evading, dashLanded);
         events = new SelfEvents(fired, shotStage, meleeHitStep, detonate, threw, jumpEvent, hitHeavy, JumpPack.SlashHits(s, pack, c));
         var result = s with
@@ -1264,7 +1269,7 @@ public static class Combat
             FireHeld = fireDown || fireHeldThroughSprint, SwitchHeld = switchDown, SlotPistolHeld = slotPistolDown, SlotPrimaryHeld = slotPrimaryDown, SlotSecondHeld = slotSecondDown,
             MeleeStep = step, MeleeTime = time, MeleeQueued = queued, MeleeHeld = meleeDown, MeleeLock = meleeLock,
             ReloadHeld = reloadDown, Charging = charging, ChargeTime = chargeTime, PendingShot = pending, PendingLeft = pendingLeft,
-            ReadyTicks = exitLatch ? FirstShot.LatchTicks(c) : rollFired ? (evading ? MoveFire.RollMarkTicks(c) : c.ReadyHoldTicks) : readyTicks, RaiseTicks = raise, BurstLeft = burstLeft,   // move fire: the roll mark while the roll goes on
+            ReadyTicks = rollFired && evading ? MoveFire.RollMarkTicks(c) : exitLatch ? FirstShot.LatchTicks(c) : rollFired ? c.ReadyHoldTicks : readyTicks, RaiseTicks = raise, BurstLeft = burstLeft,   // move fire: the roll mark while the roll goes on
             DetonateHeld = (detonate || reloadBlocked) && reloadDown,
             ProjectilesOut = projectilesOut,
             Grenades = grenades, GrenadeCooldown = grenadeCooldown, Throwing = throwing, ThrowTime = throwTime, GrenadeHeld = grenadeDown, StimLeft = stimLeft, FireBoostLeft = fireBoostLeft,
