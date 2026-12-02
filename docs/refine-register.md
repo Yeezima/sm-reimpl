@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4602 spec table rows: **3439 tagged**, 760 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 865 rows of the changes document.
+Scanned 4610 spec table rows: **3446 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 866 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,18 +49,18 @@ Scanned 4602 spec table rows: **3439 tagged**, 760 not tagged (read from data wi
 | Customizer and paint | 64 | 56 | 42 | 22 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 65 | 54 | 24 | 12 | 7 |
+| Networking and render smoothing | 72 | 61 | 25 | 12 | 7 |
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3439** | 3122 | 2395 | 1042 | 37 |
+| **All areas** | **3446** | 3129 | 2396 | 1042 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2206 |
-| confidence: medium | 1178 |
+| kind: ours | 2213 |
+| confidence: medium | 1179 |
 | confidence: low | 1106 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
@@ -3125,7 +3125,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (65)
+### Networking and render smoothing (72)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3215,6 +3215,18 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5CD96697` | God mode (me only) | a toggle in the F6 panel's left column under "All players and bots invincible": the requester alone takes no damage, exactly as Invincible protects everyone (`World.DamageTakenScale` 0 for that player: shots, projectiles, cones, blasts including its own… | kind: ours | the owner (card answers 1 and 2) | God mode (me only): compare with SM1 by feel or video. Ours: a toggle in the F6 panel's left column under "All players and bots… | ☐ |
 | `R-6CF864EA` | God mode lifetime | per player: kept across respawns, restarts and new matches of the same server process; dropped when the player leaves (`World.Remove`) or the id joins anew (`World.Spawn`); a map pick starts a new server process, so it is off there, as every other F6 switch | kind: ours | ours (the existing switches' lifetime) | God mode lifetime: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: per player: kept across respawns, restarts and new matches of the… | ☐ |
 | `R-3A7194BA` | What each client is told | `DevState.God` is the recipient's own flag (the state is built per recipient; protocol 95) | kind: ours | ours | What each client is told: compare with SM1 by feel or video. Ours: DevState.God is the recipient's own flag (the state is built per… | ☐ |
+
+*Spec section: Developer tools: the mode pick (devtools-mode-pick; owner 2026-12-01; protocol 96; test aid, ours, never on a public server)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-7A9B704E` | The row | "MODE (ends this match now, starts a new one)" directly under the MAP row: ANNIHILATION and SEIZE GROUND, the mode being played selected ("(playing now)"), and GO; hidden in Musou Mode and Warfront | kind: ours | the owner (2026-12-01 decisions) | The row: compare with SM1 by feel or video. Ours: "MODE (ends this match now, starts a new one)" directly under the MAP… | ☐ |
+| `R-5B9904F4` | Which map | the map being played when it offers the picked mode (a Mapmaker map file: Annihilation always, Seize Ground when it has capture points); otherwise the first map of that mode's `DevMapPicks.For` list (Manufactorum first, then by display name); no map offers… | kind: ours | the owner (2026-12-01 decisions) | Which map: compare with SM1 by feel or video. Ours: the map being played when it offers the picked mode (a Mapmaker map… | ☐ |
+| `R-97B841DB` | The switch | as the MAP row: the match ends at once, the snapshots say NEXT MAP, clients rejoin the same address and the supervisor starts the map in the picked mode | kind: ours | the owner ("copies the functionality") | The switch: compare with SM1 by feel or video. Ours: as the MAP row: the match ends at once, the snapshots say NEXT MAP… | ☐ |
+| `R-CE95C4D9` | How long the mode lasts | the picked mode becomes the supervisor's own (its home mode, `--mode` replaced for every later child) until another mode pick or a restart of the server: the MAP row then lists that mode's maps, later map picks play in it, and a `--maps` rotation plans its… | kind: ours; confidence: medium | the owner (2026-12-01 decisions); the rotation's re-plan is ours | How long the mode lasts: compare with SM1 by feel or video. Ours: the picked mode becomes the supervisor's own (its home mode, --mode… | ☐ |
+| `R-49B4AF65` | Picking the mode being played | only restarts the match (fresh scores), as a MAP pick of the current map does; a match that fell back to Annihilation (its map cannot run the server's Seize Ground) picking Annihilation makes Annihilation the server's mode on the same map (a pick, not a… | kind: ours | the owner (same mode: restart); the fallback case is ours | Picking the mode being played: compare with SM1 by feel or video. Ours: only restarts the match (fresh scores), as a MAP pick of the current… | ☐ |
+| `R-06BAFEBB` | A pick while one is on its way | a mode pick while a map or mode pick is already on its way changes nothing (and the reverse); the panel says "A map or mode change is already on its way." | kind: ours | the owner ("does nothing, as today"); the words are ours (review) | A pick while one is on its way: compare with SM1 by feel or video. Ours: a mode pick while a map or mode pick is already on its way changes… | ☐ |
+| `R-ACB38F71` | A `--mode ffa` server (known limit) | ffa runs as Annihilation without teams, so ANNIHILATION on an ffa server only restarts the ffa match; SEIZE GROUND switches to Seize Ground, and a later ANNIHILATION pick then plays team Annihilation, never ffa again (the row offers the two team modes only)… | kind: ours | ours (the owner named the two modes; ffa is a pre-M15 test mode) | A --mode ffa server (known limit): compare with SM1 by feel or video. Ours: ffa runs as Annihilation without teams, so ANNIHILATION on an ffa… | ☐ |
 
 *Spec section: Added content: Mapmaker — the developer tools' CUSTOM MAP picker (devtools-god-custommap; owner 2026-11-28; protocol 95; test aid, ours)*
 
@@ -6926,6 +6938,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-34C0AC18` | Developer tools always on for a local Classic host (devtools-local-host, owner 2026-11-18; no protocol change; test aid) | Multiplayer had no developer tools | Ours (the owner: "the dev tools should always be available to the player when hosting a classic pvp match with the who can join config set to this pc only"): the Host panel now starts the server with `--dev-tools` whenever a Classic PvP match (Annihilation or Seize Ground) is hosted with WHO CAN JOIN = THIS PC ONLY… | LAN / Internet hosts, the VM servers and Musou Mode keep the old rule (no tools); a local host now runs under the dev supervisor and keeps requested sides, as every `--dev-tools` server does | Developer tools always on for a local Classic host…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-5DC62229` | Developer tools: god mode for one player (devtools-god-custommap, owner 2026-11-28; protocol 95; test aid) | Ours (the owner: "add to the dev tools a button to make only the player invincible (god mode)"): an F6 toggle under the all-players Invincible switch gives the requester alone Invincible's protection (no damage from shots, blasts including its own grenades, melee or charges; reactions still play; KILL ME still kills… | Nothing: multiplayer had no developer tools; same gate as every F6 tool (`--dev-tools`, loopback bind and requester) | spec "Developer tools: god mode for one player" | Developer tools: god mode for one player…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-858983C8` | Developer tools: the CUSTOM MAP picker (devtools-god-custommap, owner 2026-11-28; protocol 95; added content, test aid) | Ours (the owner: "a button in the dev tools with a dropdown that loads custom maps"): F6's CUSTOM MAP row lists the saved Mapmaker maps of this PC and switches the match to one, checked by the server first (a file that cannot be loaded leaves the match running with the reason; a map without capture points on a Seize… | Nothing: multiplayer had no developer tools and no tester-made maps; the bots F6 added stop with the match that started them (owner's decision 2026-11-28) | spec "Added content: Mapmaker — the developer tools' CUSTOM MAP picker" | Developer tools: the CUSTOM MAP picker…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
+| `C-794FECDC` | Developer tools: the mode pick (devtools-mode-pick, owner 2026-12-01; protocol 96; test aid) | Ours (the owner: "add a pick game mode option that copies the functionality of the start a new game on a new map dropdown option, except you change the game mode"): F6's MODE row (Annihilation, Seize Ground) ends the match and starts a new one in the chosen mode, on the current map when it offers the mode, else on… | Nothing: multiplayer had no developer tools; same gate as every F6 tool, Classic PvP only, only under the dev supervisor or a rotation | spec "Developer tools: the mode pick" | Developer tools: the mode pick (devtools-mode-pick, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-61593002` | Mapmaker custom maps in Classic PvP (mapmaker-ux, owner 2026-11-17; added content, `--custom-map`; no protocol or config-hash change) | The original shipped its own maps only; no tester-made maps | Ours (the owner's request): a `.smmap` file made in the Mapmaker (solid pieces, spawn areas, doors, capture points, kill zones, declared modes) is played by the server (`--custom-map`) and by clients that find the file by its `cm_` name; the map hash is the first 8 bytes of SHA-256(compiler version + the file's… | Spec "Mapmaker custom maps" | Mapmaker custom maps in Classic PvP (mapmaker-ux, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-544A2A28` | Cancel matrix editor (cancel-editor, owner 2026-11-17; protocol 80; test aid) | Multiplayer had no editor for its animation cancel rules | Ours (the owner's request, verbatim in spec "Cancel table"): F8, on the developer tools' gate (`--dev-tools`, loopback), edits the Classic PvP cancel table (state, from and until seconds, per class and weapon) live; the default table changes nothing (the gate acts only on a cell that differs from what the code does)… | Ours | Cancel matrix editor (cancel-editor, owner 2026-11-17…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-056DE70E` | Classic PvP cancel default: the owner's 11-23 export (cancel-default, owner 2026-11-19, updated 2026-11-23; no protocol change; config hash changes for Classic PvP configs only; Musou's is unchanged) | The original's light-melee cancel rules as the code models them (the baseline) | Ours (the owner: "11-18 export", then on 2026-11-23 `cancel-table-20261123-014037.json`, applied with `smtool cancel-config apply`; the 11-23 export puts 1.1, during a light melee swing a light melee press, back to the baseline's queued, where the 11-18 export had window 0.5 s-end): 1.3 during a light melee swing, a… | Classic PvP only (Musou unaffected); builds with this default meet only builds with the same one (config hash); spec "Cancel table" | Classic PvP cancel default: the owner's 11-23 export…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
@@ -7315,6 +7328,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-060A8DDF` | Musou weight: puff budget | Musou weight and impact pass (claude/musou-weight, 2026-11-10; client only, no simulation, wire, protocol, config-hash or rules-version change; Musou Mode only) |
 | `R-B20A1288` | Classic autocannon: config hash | Added content: Classic PvP's autocannon — the Musou autocannon in Annihilation and Seize Ground (extended profile only; owner 2026-11-11) |
 | `R-4D8893ED` | Ledge jump: wire | Hop rules: the ledge jump after a charge, the hop cutting the melee wait, the hop out of the aerial tackle (sim/hop-rules; protocol 72, used by the simulation; Assault Marine and Raptor) |
+| `R-0C72A2B9` | The pick on the wire | Developer tools: the mode pick (devtools-mode-pick; owner 2026-12-01; protocol 96; test aid, ours, never on a public server) |
 | `R-4230DC68` | The pick on the wire | Added content: Mapmaker — the developer tools' CUSTOM MAP picker (devtools-god-custommap; owner 2026-11-28; protocol 95; test aid, ours) |
 | `R-76716B41` | Coop wire | Added content: Warfront: co-op rules (W12: `WarfrontCoop`, `WarfrontCoopWire`; `WarfrontRules.Version` 3; saved fields `JoinedAtDeployment`, `ClassConfirmed`, run save version 4; added content, Warfront only) |
 | `R-5669C607` | Budget | Added content: Warfront: squads (W9: `WarfrontSquadSim`, `SquadRosters`; pure sim, not yet connected to World, the wire or the loadouts) |

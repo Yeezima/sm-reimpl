@@ -47,7 +47,7 @@ public sealed partial class GameServer
         if (World.Config.Extras.HasFlag(ContentExtras.Musou)) { Log?.Invoke("dev tools: map file pick refused: not in Musou Mode"); Answer(DevNote.NotInThisMode, "Custom maps are Classic PvP only."); return; }
         if (_options.DevTools is not { CanChangeMap: true }) { Log?.Invoke("dev tools: map file pick refused: this server cannot change its map (it does not run under its supervisor)"); Answer(DevNote.NoMapChange); return; }
         if (_devFilePickBusy) { Answer(DevNote.MapLoading, "A map file is still being checked; wait a moment."); return; }
-        if (PickedMap is not null) { Answer(DevNote.Applied); return; }   // a pick is already on its way
+        if (PickedMap is not null) { Answer(DevNote.Applied, PickOnItsWay); return; }   // a pick is already on its way (devtools-mode-pick review: said in words)
         _devFilePickBusy = true;
         _filePickPlayer = player;
         _filePickName = null;
@@ -99,7 +99,7 @@ public sealed partial class GameServer
             SendDevStates();
             return;
         }
-        if (PickedMap is not null) { Log?.Invoke($"dev tools: map file pick {fileName} dropped: another pick came first"); return; }
+        if (PickedMap is not null) { Log?.Invoke($"dev tools: map file pick {fileName} dropped: another pick came first"); Answer(DevNote.Applied, PickOnItsWay); SendDevStates(); return; }   // review: the panel leaves "Loading the map..."
         if (_options.DevTools?.CurrentMapFile is { } current && string.Equals(Path.GetFullPath(current), r.File, StringComparison.OrdinalIgnoreCase) && Map?.Hash == r.Map.Hash)
         {
             // the file being played, unchanged since the server loaded it: only a fresh start (a changed file switches below and the rejoin loads the new version)
