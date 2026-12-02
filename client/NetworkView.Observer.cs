@@ -272,6 +272,7 @@ public partial class NetworkView
         UpdateSound(me, others, delta);
         UpdateSeize(delta);
         ObserverHud();
+        ApplyHudShown();   // HUD options: Hide HUD over the 2D layers in observer mode too (NetworkView.HudOptions.cs)
         if ((int)(_connectedFor / 5.0) != (int)((_connectedFor - delta) / 5.0) && _camera is not null)
         {
             var c = _camera.GlobalPosition;
