@@ -32,7 +32,8 @@ public sealed partial record SimConfig
 /// <item>A legal trigger press fires (or starts its charge) on the tick that accepts it: no raise wait.</item>
 /// <item>The pistols' swing cancel covers the plasma pistol and fires on the cancel tick, also on the tick a combo step chains or a string resets (no one-tick holes).</item>
 /// <item>A fresh press that really fires ends a ground sprint (the "pull"); while the trigger stays engaged the body runs; on release the sprint resumes. Shift pressed onto a
-/// trigger already held sprints and blocks the trigger, as in the faithful game. The pull is remembered across ticks (and the client's reconcile) by a value of the own record's
+/// trigger already held sprints and blocks the trigger, as in the faithful game (move fire's exception: a trigger still engaged when an evade or a charge ends counts as latched,
+/// <see cref="MoveFire"/>). The pull is remembered across ticks (and the client's reconcile) by a value of the own record's
 /// <see cref="PlayerState.ReadyTicks"/> no other rule produces (<see cref="LatchTicks"/>).</item>
 /// <item>A plasma tap whose release falls on the tick the player's own swing or hop starts still fires; a charge below its first stage that the player's own swing or hop cancels fires its tap shot (lead ruling 2026-11-30).</item>
 /// </list>
