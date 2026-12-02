@@ -106,13 +106,20 @@ static class RotationSupervisor
 
     /// <summary>
     /// The child tells its supervisor which map the developer tools picked by writing it to the file the supervisor named; nothing without one. devtools-god-custommap: the map is a Classic archive
-    /// name or a map file's full path, and a second line <c>annihilation</c> says the next match plays in Annihilation (the map cannot run the server's mode).
+    /// name or a map file's full path, and a second line <c>annihilation</c> says the next match plays in Annihilation (the map cannot run the server's mode). devtools-mode-pick (protocol 96): a line
+    /// <c>home=seize</c> or <c>home=annihilation</c> (<see cref="PickText"/>) says the server's mode changes to that one, for this match and every later one.
     /// </summary>
-    public static void WritePick(string map, string? modeOverride = null)
+    public static void WritePick(string map, string? modeOverride = null, string? homeMode = null)
     {
         if (Environment.GetEnvironmentVariable(PickFileVariable) is { Length: > 0 } path)
-            try { File.WriteAllText(path, modeOverride is null ? map : map + "\n" + modeOverride); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.WriteLine($"rotation: the picked map could not be handed to the supervisor ({e.Message})"); }
+            try { File.WriteAllText(path, PickText(map, modeOverride, homeMode)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.WriteLine($"rotation: the picked map could not be handed to the supervisor ({e.Message})"); }
     }
+
+    /// <summary>The text of a pick file: the map, then the mode override line (<c>annihilation</c>) and the home mode line (<c>home=seize</c> / <c>home=annihilation</c>) when given.</summary>
+    public static string PickText(string map, string? modeOverride = null, string? homeMode = null) =>
+        map + (modeOverride is null ? "" : "\n" + modeOverride) + (homeMode is null ? "" : "\n" + HomeLinePrefix + homeMode);
+
+    const string HomeLinePrefix = "home=";
 
     /// <summary>The map a child left in its pick file (null: none, or not a map name); the file is removed.</summary>
     public static string? TakePick(string path) => TakePick(path, out _);
@@ -121,9 +128,14 @@ static class RotationSupervisor
     /// The map a child left in its pick file and the mode it plays in (<paramref name="modeOverride"/>: <c>annihilation</c>, or null for the server's own); null: none, or neither a Classic map name
     /// nor an existing <c>.smmap</c> file's full path. The file is removed.
     /// </summary>
-    public static string? TakePick(string path, out string? modeOverride)
+    public static string? TakePick(string path, out string? modeOverride) => TakePick(path, out modeOverride, out _);
+
+    /// <summary>
+    /// <see cref="TakePick(string, out string?)"/> with the home mode a mode pick gave (devtools-mode-pick, protocol 96: <c>seize</c> or <c>annihilation</c>, the server's mode from now on), else null.
+    /// </summary>
+    public static string? TakePick(string path, out string? modeOverride, out string? homeMode)
     {
-        modeOverride = null;
+        modeOverride = null; homeMode = null;
         try
         {
             if (!File.Exists(path)) return null;
@@ -131,12 +143,52 @@ static class RotationSupervisor
             File.Delete(path);
             if (lines.Length == 0) return null;
             string text = lines[0];
-            if (lines.Length > 1 && lines[1] == "annihilation") modeOverride = "annihilation";
-            if (System.Text.RegularExpressions.Regex.IsMatch(text, "^mp_[A-Za-z0-9_]{1,40}$")) return text;
-            return IsMapFilePick(text) && File.Exists(text) ? Path.GetFullPath(text) : null;   // devtools-god-custommap: a saved Mapmaker map the tools picked
+            foreach (var line in lines.Skip(1))
+            {
+                if (line == "annihilation") modeOverride = "annihilation";
+                else if (line is HomeLinePrefix + "seize" or HomeLinePrefix + "annihilation") homeMode = line[HomeLinePrefix.Length..];
+            }
+            string? map = System.Text.RegularExpressions.Regex.IsMatch(text, "^mp_[A-Za-z0-9_]{1,40}$") ? text
+                : IsMapFilePick(text) && File.Exists(text) ? Path.GetFullPath(text) : null;   // devtools-god-custommap: a saved Mapmaker map the tools picked
+            if (map is null) { modeOverride = null; homeMode = null; }
+            return map;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { modeOverride = null; return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { modeOverride = null; homeMode = null; return null; }
     }
+
+    /// <summary>
+    /// devtools-mode-pick (protocol 96): <paramref name="args"/> with every <c>--mode</c> replaced by <c>--mode <paramref name="mode"/></c> (null: unchanged). The supervisors start their children from it after a
+    /// mode pick, so the picked mode is the server's own from then on.
+    /// </summary>
+    public static IReadOnlyList<string> WithMode(IReadOnlyList<string> args, string? mode)
+    {
+        if (mode is null) return args;
+        var list = new List<string>();
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (args[i] == "--mode") { i++; continue; }
+            list.Add(args[i]);
+        }
+        list.Add("--mode"); list.Add(mode);
+        return list;
+    }
+
+    /// <summary>
+    /// devtools-mode-pick (protocol 96): a <c>--maps</c> rotation's list for another mode, after a mode pick: <c>all</c> takes every playable map that offers it (as <see cref="TryPlan(IReadOnlyList{MapEntry}, ServerArguments, out List{string}, out string)"/>);
+    /// a named list keeps its maps that offer it, in order; when none does, the mode's pickable maps (<see cref="DevMapPicks.For"/>). Null: no map offers the mode at all.
+    /// </summary>
+    public static List<string>? PlanForMode(IReadOnlyList<MapEntry> catalog, ServerArguments cli, GameMode mode)
+    {
+        bool Offers(MapEntry m) => m.Playable && (mode == GameMode.SeizeGround ? m.SupportsSeize : m.SupportsAnnihilation);
+        List<string> maps;
+        if (cli.Maps is null || cli.Maps.Count == 1 && cli.Maps[0].Equals("all", StringComparison.OrdinalIgnoreCase)) maps = catalog.Where(Offers).Select(m => m.Name).ToList();
+        else maps = cli.Maps.Select(n => catalog.FirstOrDefault(m => m.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).OfType<MapEntry>().Where(Offers).Select(m => m.Name).Distinct().ToList();
+        if (maps.Count == 0) maps = DevMapPicks.For(catalog, mode).Select(m => m.Name).ToList();
+        return maps.Count > 0 ? maps : null;
+    }
+
+    /// <summary>The <see cref="GameMode"/> of a <c>--mode</c> word (<c>seize</c>; anything else Annihilation, as the command line reads it).</summary>
+    public static GameMode ModeFromWord(string? word) => word == "seize" ? GameMode.SeizeGround : GameMode.Annihilation;
 
     /// <summary>The value of <c>--mode</c> in <paramref name="args"/> (the last one), else null.</summary>
     static string? ModeOf(IReadOnlyList<string> args)
@@ -172,7 +224,7 @@ static class RotationSupervisor
     /// Runs the server itself as a child with these arguments; its exit code, the map it asked for (null: none), the mode that map plays in (null: the server's own) and whether it got as far as
     /// listening (<see cref="WriteStarted"/>).
     /// </summary>
-    static (int Code, string? Pick, string? Mode, bool Started) RunChild(string exe, string[] host, IEnumerable<string> childArgs, Action<Process?> track, string? homeMode, bool watchStarted = false)
+    static (int Code, string? Pick, string? Mode, string? Home, bool Started) RunChild(string exe, string[] host, IEnumerable<string> childArgs, Action<Process?> track, string? homeMode, bool watchStarted = false)
     {
         string id = $"{Environment.ProcessId}-{Guid.NewGuid():N}";
         string pickFile = Path.Combine(Path.GetTempPath(), $"sm-pick-{id}.txt"), startedFile = Path.Combine(Path.GetTempPath(), $"sm-started-{id}.txt");
@@ -185,10 +237,10 @@ static class RotationSupervisor
         running.WaitForExit();
         int code = running.ExitCode;
         running.Dispose(); track(null);
-        string? pick = TakePick(pickFile, out string? mode);
+        string? pick = TakePick(pickFile, out string? mode, out string? home);
         bool started = false;
         try { started = watchStarted && File.Exists(startedFile); if (started) File.Delete(startedFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return (code, pick, pick is null ? null : mode, started);
+        return (code, pick, pick is null ? null : mode, pick is null ? null : home, started);
     }
 
     /// <summary>
@@ -223,15 +275,15 @@ static class RotationSupervisor
         Process? running = null;
         Console.CancelKeyPress += (_, e) => { try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } };
         var plan = new DevPlan();
-        string? homeMode = ModeOf(args);
         try { SweepStaleStartedFiles(Path.GetTempPath()); } catch (Exception e) { Console.WriteLine($"dev tools: the leftover marker sweep was skipped ({e.GetType().Name})"); }   // housekeeping must never stop the supervisor
         args = WithWeatherSeed(args, (uint)Random.Shared.NextInt64(0, uint.MaxValue));   // weather W3: one Random seed for every child of this supervisor
         for (int turn = 0; ; turn++)
         {
-            if (turn > 0) Console.WriteLine($"dev tools: starting the match on {MapLabel(plan.Map) ?? "the first map"}{(plan.Mode is not null ? $" in {plan.Mode} (the map cannot run the server's mode)" : "")}");
-            var (code, pick, pickMode, started) = RunChild(exe, host, DevChildArguments(args, plan.Map, turn, plan.Mode), p => running = p, homeMode, watchStarted: true);
+            if (turn > 0) Console.WriteLine($"dev tools: starting the match on {MapLabel(plan.Map) ?? "the first map"}{(plan.Mode is not null ? $" in {plan.Mode} (the map cannot run the server's mode)" : "")}{(plan.Home is not null ? $"; the server's mode is {plan.Home} (picked with the developer tools)" : "")}");
+            var turnArgs = WithMode(args, plan.Home);   // devtools-mode-pick: a picked mode is the server's own from then on
+            var (code, pick, pickMode, pickHome, started) = RunChild(exe, host, DevChildArguments(turnArgs, plan.Map, turn, plan.Mode), p => running = p, ModeOf(turnArgs), watchStarted: true);
             string? failed = plan.Map;
-            if (!plan.Next(code, pick, pickMode, started)) return code;
+            if (!plan.Next(code, pick, pickMode, started, pickHome)) return code;
             if (code != ServerCommandLine.RotationExit) Console.WriteLine($"dev tools: the match on {MapLabel(failed)} could not run (exit code {code}); back to {MapLabel(plan.Map) ?? "the first map"}");
         }
     }
@@ -275,28 +327,31 @@ static class RotationSupervisor
     /// </summary>
     public sealed class DevPlan
     {
-        string? _previousMap, _previousMode;
+        string? _previousMap, _previousMode, _previousHome;
         bool _picked;
 
         /// <summary>The map (archive name or map file) the next child plays; null: the server's own arguments.</summary>
         public string? Map { get; private set; }
         /// <summary>The mode override of the next child (<c>annihilation</c>), else null.</summary>
         public string? Mode { get; private set; }
+        /// <summary>devtools-mode-pick (protocol 96): the server's mode a mode pick chose (<c>seize</c> or <c>annihilation</c>; it replaces <c>--mode</c> for every later child); null: the arguments' own.</summary>
+        public string? Home { get; private set; }
 
         /// <summary>
-        /// After a child exited (<paramref name="started"/>: it had said it listens): true and the next map and mode to start, or false (the supervisor ends with the child's code).
+        /// After a child exited (<paramref name="started"/>: it had said it listens): true and the next map and mode to start, or false (the supervisor ends with the child's code). <paramref name="pickHome"/>:
+        /// the server's new mode a mode pick gave (it stays through later map picks), else null.
         /// </summary>
-        public bool Next(int code, string? pick, string? pickMode, bool started)
+        public bool Next(int code, string? pick, string? pickMode, bool started, string? pickHome = null)
         {
             if (code == ServerCommandLine.RotationExit)
             {
-                if (pick is not null) { _previousMap = Map; _previousMode = Mode; Map = pick; Mode = pickMode; _picked = true; }
+                if (pick is not null) { _previousMap = Map; _previousMode = Mode; _previousHome = Home; Map = pick; Mode = pickMode; Home = pickHome ?? Home; _picked = true; }
                 else _picked = false;
                 return true;
             }
             if (_picked && code != 0 && !started)
             {
-                Map = _previousMap; Mode = _previousMode; _picked = false;   // once: a failure of the fallback ends the server
+                Map = _previousMap; Mode = _previousMode; Home = _previousHome; _picked = false;   // once: a failure of the fallback ends the server
                 return true;
             }
             return false;
@@ -322,24 +377,68 @@ static class RotationSupervisor
         return WithWeatherLoad(child, weatherDraw);
     }
 
-    public static int Run(IReadOnlyList<string> args, List<string> maps)
+    /// <summary>
+    /// The <c>--maps</c> rotation. devtools-mode-pick (protocol 96): <paramref name="replan"/> gives the list for another mode (<see cref="PlanForMode"/>; null or empty: the picked map alone is played)
+    /// when a child's developer tools picked one; the rotation then plays in that mode from the picked map on (<see cref="RotationTurns"/>).
+    /// </summary>
+    public static int Run(IReadOnlyList<string> args, List<string> maps, Func<GameMode, List<string>?>? replan = null)
     {
         var (exe, host) = Self();
         Console.WriteLine($"rotation: {maps.Count} map{(maps.Count == 1 ? "" : "s")}, one match each, then round again: {string.Join(", ", maps)}");
         Process? running = null;
         Console.CancelKeyPress += (_, e) => { try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } };
-        string? forced = null, forcedMode = null;   // devtools-map-pick: a map the tools picked plays next; the list's own turn is not used up by it
-        string? homeMode = ModeOf(args);
+        var turns = new RotationTurns(maps, replan);   // devtools-map-pick: a map the tools picked plays next; the list's own turn is not used up by it
         args = WithWeatherSeed(args, (uint)Random.Shared.NextInt64(0, uint.MaxValue));   // weather W3: one Random seed for the whole rotation; each map load draws by its count
         int loads = 0;
-        for (int turn = 0; ; )
+        while (true)
         {
-            string map = forced ?? maps[turn % maps.Count];
-            Console.WriteLine($"rotation: match {turn + 1} on {MapLabel(map)}{(forced is not null ? " (picked with the developer tools)" : "")}{(forcedMode is not null ? $" in {forcedMode}" : "")}");
-            var (code, pick, pickMode, _) = RunChild(exe, host, ChildArguments(args, map, loads++, forced is null ? null : forcedMode), p => running = p, homeMode);
+            var turnArgs = WithMode(args, turns.Home);   // devtools-mode-pick: a picked mode is the rotation's own from then on
+            Console.WriteLine($"rotation: match {Math.Max(turns.Turn, 0) + 1} on {MapLabel(turns.Map)}{(turns.Forced ? " (picked with the developer tools)" : "")}{(turns.ForcedMode is not null ? $" in {turns.ForcedMode}" : "")}{(turns.Home is not null ? $"; the rotation's mode is {turns.Home} (picked with the developer tools)" : "")}");
+            var (code, pick, pickMode, pickHome, _) = RunChild(exe, host, ChildArguments(turnArgs, turns.Map, loads++, turns.ForcedMode), p => running = p, ModeOf(turnArgs));
             if (code != ServerCommandLine.RotationExit) return code;
-            forced = pick; forcedMode = pickMode;
-            if (forced is null) turn++;
+            if (turns.Next(pick, pickMode, pickHome) is { } changed) Console.WriteLine($"rotation: the mode is now {turns.Home}; {changed.Count} map{(changed.Count == 1 ? "" : "s")}: {string.Join(", ", changed.Select(MapLabel))}");   // a picked map file by its file name only
+        }
+    }
+
+    /// <summary>
+    /// The <c>--maps</c> rotation's turns (devtools-map-pick, devtools-mode-pick): the list's own map in turn, or a map the developer tools picked (it does not use up the list's turn). A mode pick replaces
+    /// the list with the new mode's (<paramref name="replan"/>); when the picked map is in the new list it plays as that list's turn and the rotation goes on after it, else it plays first and the new list
+    /// starts from its beginning. A replan that fails (null, or an empty list; or no <paramref name="replan"/>) leaves the picked map alone as the list (review: never the old mode's maps in the new mode).
+    /// </summary>
+    public sealed class RotationTurns(List<string> maps, Func<GameMode, List<string>?>? replan = null)
+    {
+        List<string> _maps = maps;
+        string? _forced;
+
+        /// <summary>The list's turn (the match number less one, picks not counted).</summary>
+        public int Turn { get; private set; }
+        /// <summary>The rotation's list (the picked mode's after a mode pick).</summary>
+        public IReadOnlyList<string> Maps => _maps;
+        /// <summary>The map the next child plays.</summary>
+        public string Map => _forced ?? _maps[Turn % _maps.Count];
+        /// <summary>Whether <see cref="Map"/> was picked with the developer tools.</summary>
+        public bool Forced => _forced is not null;
+        /// <summary>The picked map's mode override (<c>annihilation</c>), else null.</summary>
+        public string? ForcedMode { get; private set; }
+        /// <summary>The rotation's mode after a mode pick (<c>seize</c> or <c>annihilation</c>), else null (the arguments' own).</summary>
+        public string? Home { get; private set; }
+
+        /// <summary>After a child left for the next map: the pick it handed over, if any. Returns the new list when a mode pick changed it, else null.</summary>
+        public List<string>? Next(string? pick, string? pickMode, string? pickHome)
+        {
+            List<string>? changed = null;
+            if (pick is not null && pickHome is not null && pickHome != Home)
+            {
+                Home = pickHome;
+                var list = replan?.Invoke(ModeFromWord(pickHome)) is { Count: > 0 } planned ? planned : [pick];   // a failed replan: the picked map alone, which offers the mode
+                _maps = changed = list;
+                int at = list.FindIndex(m => m.Equals(pick, StringComparison.OrdinalIgnoreCase));
+                if (at >= 0) { Turn = at; _forced = null; ForcedMode = null; return changed; }   // the picked map is the new list's own: it plays as that turn, and the rotation goes on after it
+                Turn = -1;   // the picked map plays first; the turn its match uses up (as any picked map's does) is the new list's start
+            }
+            _forced = pick; ForcedMode = pickMode;
+            if (pick is null) Turn++;
+            return changed;
         }
     }
 }

@@ -64,7 +64,7 @@ public class DevToolsMatchTests
         var bytes = Protocol.Write(state);
         var badScale = (byte[])bytes.Clone(); badScale[8] = 9;
         Assert.Null(Protocol.Read(badScale));
-        var badKind = Protocol.Write(command); badKind[5] = 18;   // 14 is the cancel table's sync request (cancel-editor), 15 the map pick (protocol 85), 16 god mode and 17 the map-file pick (protocol 95)
+        var badKind = Protocol.Write(command); badKind[5] = 19;   // 14 is the cancel table's sync request (cancel-editor), 15 the map pick (protocol 86), 16 god mode and 17 the map-file pick (protocol 95), 18 the mode pick (protocol 96)
         Assert.Null(Protocol.Read(badKind));
         for (int length = 1; length < bytes.Length; length++) Assert.Null(Protocol.Read(bytes[..length]));
     }

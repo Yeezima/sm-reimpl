@@ -11,7 +11,7 @@ namespace SmClient;
 /// <summary>
 /// dev-tools (owner, 2026-11-17): the in-match developer panel, styled and opened like the sound tuner (<see cref="SoundTunerPanel"/>): F6 shows or hides it, Esc closes it. It shows only
 /// what the server reports (<see cref="DevState"/>) and sends requests (<see cref="DevCommand"/>); nothing is applied here. Left column: toggles (invincible, god mode for the player alone (protocol 95), freeze bots,
-/// infinite ammunition, infinite jump pack fuel, indefinite match, instant respawn), the match buttons (end now, restart, skip), the map picker (and, added content, the CUSTOM MAP row), kill me and kill bots. Right column: add and remove bots, teleport, the bots'
+/// infinite ammunition, infinite jump pack fuel, indefinite match, instant respawn), the match buttons (end now, restart, skip), the map picker, the mode picker (protocol 96) (and, added content, the CUSTOM MAP row), kill me and kill bots. Right column: add and remove bots, teleport, the bots'
 /// difficulty sliders and the time scale. A server that does not announce the tools (no <c>--dev-tools</c>, or not bound to loopback only) leaves F6 with a short "dev tools off" note. Test
 /// aids: <c>--dev-panel</c> opens it as soon as the server announces the tools, <c>--dev-script</c> presses controls in turn (<see cref="NetworkView"/>, NetworkView.DevTools.cs). Client only; ours.
 /// </summary>
@@ -22,7 +22,7 @@ public partial class DevToolsPanel : CanvasLayer
     /// <summary>The controls, by the word a <c>--dev-script</c> uses (a bare flag word toggles, <c>:on</c> / <c>:off</c> sets; see <see cref="Press"/>).</summary>
     public static readonly string[] ControlWords =
     [
-        "inv", "god", "freeze", "ammo", "jump", "indef", "respawn", "end", "restart", "skip", "map:N|NAME", "cmap:N|FILE", "killme", "kill:loyal", "kill:chaos", "kill:all",
+        "inv", "god", "freeze", "ammo", "jump", "indef", "respawn", "end", "restart", "skip", "map:N|NAME", "mode:annihilation|seize", "cmap:N|FILE", "killme", "kill:loyal", "kill:chaos", "kill:all",
         "add:loyal", "add:chaos", "rem:loyal", "rem:chaos", "tp:spawn-loyal", "tp:spawn-chaos", "tp:point:N", "tp:player:N",
         "acc:PERCENT|default", "dmg:PERCENT", "range:METRES|default", "scale:0..4",
     ];
@@ -38,14 +38,16 @@ public partial class DevToolsPanel : CanvasLayer
     readonly Func<List<TeleportChoice>> _targets;
     readonly Func<IReadOnlyList<MapChoice>> _maps;
     readonly Func<string> _currentMapOf;
+    readonly Func<GameMode?> _currentModeOf;
     readonly Dictionary<DevToolsFlags, Godot.Button> _toggles = new();
     readonly List<Godot.Button> _scaleButtons = new();
     PanelContainer? _panel;
     Godot.Button? _god;
     Label? _bots, _status, _off, _accValue, _dmgValue, _rangeValue;
     HSlider? _acc, _dmg, _range;
-    OptionButton? _teleport, _mapPick;
-    VBoxContainer? _mapBox;
+    OptionButton? _teleport, _mapPick, _modePick;
+    VBoxContainer? _mapBox, _modeBox;
+    GameMode? _modeShown;
     List<MapChoice> _mapChoices = new();
     string _mapSignature = "";
     List<TeleportChoice> _choices = new();
@@ -64,9 +66,10 @@ public partial class DevToolsPanel : CanvasLayer
             if (now >= due) { _pending.Remove(slider); send(); }
     }
 
-    public DevToolsPanel(Func<DevState?> state, Func<DevCommandKind, byte, bool, int, bool> send, Func<List<TeleportChoice>> targets, Func<IReadOnlyList<MapChoice>>? maps = null, Func<string>? currentMap = null)
+    public DevToolsPanel(Func<DevState?> state, Func<DevCommandKind, byte, bool, int, bool> send, Func<List<TeleportChoice>> targets, Func<IReadOnlyList<MapChoice>>? maps = null, Func<string>? currentMap = null,
+        Func<GameMode?>? currentMode = null)
     {
-        _state = state; _send = send; _targets = targets; _maps = maps ?? (() => []); _currentMapOf = currentMap ?? (() => "");
+        _state = state; _send = send; _targets = targets; _maps = maps ?? (() => []); _currentMapOf = currentMap ?? (() => ""); _currentModeOf = currentMode ?? (() => null);
         Layer = 95;
         Name = "DevTools";
     }
@@ -132,6 +135,18 @@ public partial class DevToolsPanel : CanvasLayer
         pick.AddChild(_mapPick);
         Button(pick, "GO", PickSelectedMap, "Ends the current match at once; everyone rejoins on the chosen map in a few seconds.");
         _mapBox.Visible = false;
+        // devtools-mode-pick (protocol 96): the same row for the Classic PvP mode, directly under the MAP row; hidden in Musou Mode and Warfront (no Classic mode there)
+        _modeBox = new VBoxContainer { Name = "ModePick" };
+        _modeBox.AddThemeConstantOverride("separation", 4);
+        left.AddChild(_modeBox);
+        Header(_modeBox, "MODE (ends this match now, starts a new one)");
+        var modeRow = new HBoxContainer { Name = "ModeRow" };
+        modeRow.AddThemeConstantOverride("separation", 8);
+        _modeBox.AddChild(modeRow);
+        _modePick = new OptionButton { Name = "ModeList", CustomMinimumSize = new Vector2(300, 0), TooltipText = "The Classic PvP mode. This map stays when it offers the mode, else the mode's first map is played; the mode stays the server's until another mode pick or a server restart." };
+        modeRow.AddChild(_modePick);
+        Button(modeRow, "GO", PickSelectedMode, "Ends the current match at once; everyone rejoins in the chosen mode in a few seconds. The mode being played only restarts the match (fresh scores), except in a match that fell back to Annihilation because its map cannot run the server's Seize Ground: there ANNIHILATION makes Annihilation the server's mode on this map.");
+        _modeBox.Visible = false;
         ExtrasPanelMapRows(left);   // EXTRAS-HOOK: added content's own map rows under the MAP row (the Mapmaker: CUSTOM MAP, the saved map files)
         Header(left, "KILL");
         var kill = Row(left);
@@ -207,6 +222,13 @@ public partial class DevToolsPanel : CanvasLayer
     {
         int i = _mapPick?.Selected ?? -1;
         if (i >= 0 && i < _mapChoices.Count) Send(DevCommandKind.PickMap, (byte)i, true);
+    }
+
+    /// <summary>devtools-mode-pick (protocol 96): the MODE row's GO (the modes in <see cref="DevModeWords.Choices"/> order).</summary>
+    void PickSelectedMode()
+    {
+        int i = _modePick?.Selected ?? -1;
+        if (i >= 0 && i < DevModeWords.Choices.Length) Send(DevCommandKind.PickMode, (byte)DevModeWords.Choices[i].Mode, true);
     }
 
     static void Header(VBoxContainer into, string text) => into.AddChild(new Label { Text = text, Modulate = Blue });
@@ -297,6 +319,7 @@ public partial class DevToolsPanel : CanvasLayer
                 if (at < 0) return false;
                 Send(DevCommandKind.PickMap, (byte)at, true); return true;
             }
+            case "mode" when DevModeWords.TryCommand(name, arg, out var modeKind, out byte modeArgument): Send(modeKind, modeArgument, true); return true;   // devtools-mode-pick (protocol 96): mode:annihilation, mode:seize
             case "killme": Send(DevCommandKind.KillMe, 0, true); return true;
             case "kill" when arg is "loyal" or "chaos" or "all": Send(DevCommandKind.KillBots, (byte)(arg == "loyal" ? 0 : arg == "chaos" ? 1 : 2), true); return true;
             case "add" when arg is "loyal" or "chaos": Send(DevCommandKind.AddBot, arg == "chaos" ? DevSides.Chaos : DevSides.Loyalists, true); return true;
@@ -385,6 +408,25 @@ public partial class DevToolsPanel : CanvasLayer
         if (_mapChoices.Count > 0) _mapPick.Select(select);
     }
 
+    /// <summary>devtools-mode-pick: shows the MODE row while a Classic PvP mode is played (hidden in Musou Mode and Warfront), with the mode being played selected.</summary>
+    void RefreshModes()
+    {
+        if (_modePick is null || _modeBox is null) return;
+        var mode = _currentModeOf();
+        _modeBox.Visible = mode is not null;
+        if (mode == _modeShown && _modePick.ItemCount > 0) return;
+        _modeShown = mode;
+        _modePick.Clear();
+        int select = 0;
+        for (int i = 0; i < DevModeWords.Choices.Length; i++)
+        {
+            bool now = DevModeWords.Choices[i].Mode == mode;
+            _modePick.AddItem(DevModeWords.Choices[i].Label + (now ? "  (playing now)" : ""));
+            if (now) select = i;
+        }
+        _modePick.Select(select);
+    }
+
     /// <summary>Redraws the controls from the server's state (a closed panel does not bother).</summary>
     public void Sync()
     {
@@ -409,7 +451,7 @@ public partial class DevToolsPanel : CanvasLayer
             _serialSeen = true; _lastSerial = s.NoteSerial;
             if (s.Note != DevNote.None) SetStatus(s.Text.Length > 0 ? s.Text : NoteText(s.Note));   // protocol 95: the server's own words when a plain note cannot say it (why a map file was refused)
         }
-        if (IsOpen) { RefreshTargets(); RefreshMaps(); }
+        if (IsOpen) { RefreshTargets(); RefreshMaps(); RefreshModes(); }
         if (_off is not null && _off.Visible && Time.GetTicksMsec() / 1000.0 > _offUntil) _off.Visible = false;
     }
 

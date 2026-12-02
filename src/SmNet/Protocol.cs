@@ -572,7 +572,10 @@ public static partial class Protocol
     //     into the panel's file list, extra a 16-bit check of the file name); DevNote.MapLoading, MapRefused and MapModeFallback (16 to 18); DevState gains a per-recipient self byte (bit 0 god mode,
     //     bit 1 map-file picks taken) and two u8-length UTF-8 texts (the answer in words, the picked map file's name while the pick is on its way): 18 bytes with both empty, was 15.
     //     No sim change; the config hash is unchanged.
-    public const ushort Version = 95;
+    // 96 (devtools-mode-pick; the owner 2026-12-01): developer tools only. DevCommandKind.PickMode (18: argument the GameMode, 0 Annihilation, 1 Seize Ground): the match ends and the supervisor starts the
+    //     current map (or the mode's first pickable map) in that mode, which stays the server's mode. No new DevNote and no DevState change (the answer's words ride DevState.Text).
+    //     No sim change; the config hash is unchanged.
+    public const ushort Version = 96;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
     /// <summary>Most spectators a server admits and a Scoreboard lists (protocol 46), so the Scoreboard stays within one packet.</summary>
