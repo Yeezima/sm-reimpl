@@ -753,28 +753,60 @@ public class MoveFireReviewTests(ITestOutputHelper output)
             if (exit < 0 && k > 0 && s.Rush == RushPhase.None) { exit = k; shift = k + 3; }
         }
         Assert.True(exit > 0);
+        Assert.NotEqual(RushPhase.None, run[exit - 1].S.Rush);   // the charge really ran up to the exit
         Assert.True(run.Skip(exit).Take(3).Any(r => r.E.Fired), "the held bolter did not fire after the charge");
         Assert.False(SmSim.FirstShot.Latched(run[exit + 1].S, On), "the latch did not lapse on the ground without Shift");
         Assert.DoesNotContain(run.Skip(shift), r => r.E.Fired);
         Assert.True(Speed(run[^1].S) > On.RunSpeed + 0.5f, "Shift onto the held trigger did not sprint");
     }
 
-    [Fact]
-    public void An_airborne_latch_fires_nothing_through_the_pound_or_slash_dive()
+    /// <summary>
+    /// The kit with a ledge charge for the jump-pack classes (the bull rush, as the install's Assault Marine and Raptor have it), the input buffer and the pack's hold tiers (so a Jump press
+    /// that ends a charge held in the air opens the air jump and a long press lifts the pack: sim/hop-rules, sim/ledge-charge-hop), and the True Grit bolter as the bolt-pistol Assault's
+    /// pistol (a full-auto trigger on a jump-pack class).
+    /// </summary>
+    static readonly SimConfig PackAir = On with
     {
-        // A jump-pack jump with a latch put on in the flight (as an airborne carry would have it) and Fire pressed every other tick: the dive started by a melee press fires nothing.
-        var s = Fresh(On, AssaultBolt, WeaponSlot.Pistol);
-        bool dived = false;
-        for (int k = 0; k < 60; k++)
+        InputBufferWindow = 0.3f,
+        JumpPacks = [On.JumpPacks[0] with { HoldTiers = true }],
+        Classes = [.. On.Classes.Select((k, i) => i == AssaultPlasma ? k with { MeleeRush = RushTests.Spec } : i == AssaultBolt ? k with { MeleeRush = RushTests.Spec, Pistol = 5 } : k)],
+    };
+
+    [Theory]
+    [InlineData(AssaultPlasma)]   // a plasma charge held
+    [InlineData(AssaultBolt)]     // full auto held (the True Grit bolter)
+    public void A_latch_carried_into_an_air_jump_drops_at_the_packs_take_off_and_the_dive_fires_nothing(int cls)
+    {
+        // Review Q6 and the pound/slash dive: sprint off an 8 m plateau and charge; the charge is held in the air; a Jump press ends it there (the air jump opens) and is held, so the pack
+        // lifts in the air. Fire is held from before the edge, Shift + W throughout. The charge's exit latches the trigger in the fall; the pack's take-off drops it (as a ground take-off
+        // does), so it never rides into the flight; a melee press in the flight starts the dive, in which nothing fires; after the pack's landing with Shift + W held the trigger is not latched.
+        var c = PackAir;
+        var world = Ledge(0f, 8f);
+        var s = At(c, cls, new Vector3(0f, -12f, 8f));
+        var run = new List<(PlayerState S, SelfEvents E)>();
+        int air = -1, jumpAt = -1, takeOff = -1, meleeAt = -1;
+        for (int k = 0; k < 150; k++)
         {
-            if (k == 13) s = s with { ReadyTicks = SmSim.FirstShot.LatchTicks(On) };
-            var b = (k < 13 ? J : N) | (k == 14 ? M : N) | (k >= 14 && k % 2 == 0 ? F : N);
-            var e = Step(ref s, On, b, 0f, 0f, (uint)k);
-            bool busy = JumpPack.Pounding(s.Jump) || s.JumpSlash;
-            dived |= busy;
-            if (busy) Assert.False(e.Fired, $"tick {k}: a shot in the dive");
+            var b = (k == 25 ? InputButtons.MeleeHeavy : N) | S | (k >= 27 ? F : N);
+            if (jumpAt >= 0 && k >= jumpAt && k < jumpAt + 10) b |= J;
+            if (meleeAt >= 0 && k == meleeAt) b |= M;
+            s = Combat.StepPlayer(s, new PlayerInput((uint)k, 0f, 1f, 0f, b), c, out var e, world);
+            run.Add((s, e));
+            if (air < 0 && k > 25 && s.Rush != RushPhase.None && !s.Grounded) { air = k; jumpAt = k + 1; }
+            if (takeOff < 0 && jumpAt >= 0 && s.Jump != JumpPhase.None) { takeOff = k; meleeAt = k + 6; }
         }
-        Assert.True(dived, "no dive started");
+        Assert.True(air > 0, "the charge was never held in the air");
+        Assert.True(takeOff > jumpAt, $"the pack did not lift in the air (jump pressed {jumpAt}, take-off {takeOff})");
+        Assert.False(run[takeOff - 1].S.Grounded);
+        Assert.True(SmSim.FirstShot.Latched(run[takeOff - 1].S, c), "the charge's exit did not latch the held trigger in the fall");
+        int dive = FirstWhere(run, takeOff, st => JumpPack.Pounding(st.Jump) || st.JumpSlash);
+        Assert.True(dive > takeOff, "no dive started");
+        for (int k = takeOff; k < dive; k++) Assert.False(SmSim.FirstShot.Latched(run[k].S, c), $"tick {k}: the latch rode into the pack's flight (take-off {takeOff})");
+        for (int k = dive; k < run.Count && (JumpPack.Pounding(run[k].S.Jump) || run[k].S.JumpSlash); k++) Assert.False(run[k].E.Fired, $"tick {k}: a shot in the dive");
+        int landed = FirstWhere(run, dive, st => st.Grounded && st.Jump == JumpPhase.None);
+        Assert.True(landed > dive, "the pack never landed");
+        for (int k = landed; k < run.Count; k++) Assert.False(SmSim.FirstShot.Latched(run[k].S, c), $"tick {k}: latched after the pack's landing");
+        output.WriteLine($"class {cls}: charge in the air {air}, jump {jumpAt}, take-off {takeOff}, dive {dive}, landed {landed}");
     }
 
     [Fact]
@@ -784,6 +816,7 @@ public class MoveFireReviewTests(ITestOutputHelper output)
         var s = Sprinted(On, Tactical);
         var run = new List<(PlayerState S, SelfEvents E)>();
         for (int k = 0; k < 30; k++) { var e = Step(ref s, On, (k == 0 ? InputButtons.MeleeHeavy : N) | S | F | (k >= 6 ? A : N), 0f, 1f, (uint)(100 + k)); run.Add((s, e)); }
+        Assert.NotEqual(RushPhase.None, run[5].S.Rush);   // the charge really ran up to the Aim press
         Assert.Equal(RushPhase.None, run[6].S.Rush);
         Assert.True(run[6].S.Aiming);
         Assert.True(run.Skip(6).Count(r => r.E.Fired) >= 4, "aimed full auto went dead after the charge");
@@ -806,7 +839,9 @@ public class MoveFireReviewTests(ITestOutputHelper output)
         // The wall path: the True Grit bolter reloading through a roll into a wall (a reload under way runs on in the move): no latch at the wall.
         var wallRun = RunIn(Wall(2f), On, At(On, TrueGritTactical, Vector3.Zero) with { Clip = 3, ReloadLeft = 2f }, 20, k => ((k == 0 ? J : N) | S | F, 1f));
         int wt = FirstWhere(wallRun, 1, st => st.EvadeTicks == 0);
-        Assert.True(wt > 1 && wallRun[wt].S.ReloadLeft > 0f);
+        var freeRoll = RunIn(new Level().Box(new(-100, -100, -1), new(100, 200, 0)).World(), On, At(On, TrueGritTactical, Vector3.Zero) with { Clip = 3, ReloadLeft = 2f }, 20, k => ((k == 0 ? J : N) | S | F, 1f));
+        Assert.True(wt > 1 && freeRoll[wt].S.EvadeTicks > 0, $"the wall did not end the roll early ({wt})");   // the wall's own exit (innerExit), not the roll's natural end
+        Assert.True(wallRun[wt].S.ReloadLeft > 0f);
         Assert.False(SmSim.FirstShot.Latched(wallRun[wt].S, On), "reloading: latched at the wall");
 
         // The landing path: the bolter mid-switch (a long switch put on during the charge) through a charge landing off a ledge: no latch at the landing.
