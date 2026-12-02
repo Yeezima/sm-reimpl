@@ -410,10 +410,12 @@ public partial class NetworkView
 
     /// <summary>The contact effect of a melee strike's armour entry: the first armour effect of the strike's primary hit container that has a spark-only derivative.</summary>
     /// <remarks>Added content (Classic Extended, owner 2026-12-02): a step with none borrows a later combo step's of the same weapon (<see cref="ExtrasMeleeContactBorrow"/>; the chainsword's
-    /// first strike).</remarks>
+    /// first strike). Fix 6 (QA 2026-12-02): the contact effects are built here first. The callers pass this result into <see cref="HitContact"/>, which built them only after it was
+    /// evaluated, so the first melee contact after the melee effects loaded found no step's contact (and the borrow kept that "none" for the match).</remarks>
     string? MeleeContactSystem(PlayerState attacker, bool heavy, int step)
     {
         if (MeleeWargear(attacker) is not { } wargear) return null;
+        if (TreatmentA) HitContactBuild();   // the spark-only derivatives MeleeContactSystemOf looks for (a no-op once built)
         var system = MeleeContactSystemOf(wargear, heavy, step);
         if (system is null) ExtrasMeleeContactBorrow(wargear, heavy, step, ref system);   // EXTRAS-HOOK: hit-signatures, borrowed sparks for a step with no armour contact (Extras/HitSignature)
         return system;
