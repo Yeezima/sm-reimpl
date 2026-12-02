@@ -228,6 +228,12 @@ public partial class MusouCrowd : CrowdView
         _gone.Clear();
         foreach (var id in _gait.Keys) if (!_seen.Contains(id)) _gone.Add(id);
         foreach (var id in _gone) _gait.Remove(id);
+        if (_lastHit.Count > 0)
+        {
+            _gone.Clear();
+            foreach (var id in _lastHit.Keys) if (!_seen.Contains(id)) _gone.Add(id);
+            foreach (var id in _gone) _lastHit.Remove(id);
+        }
         AddBodyItems(camera, delta);
         Draw(delta);
     }

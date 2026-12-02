@@ -204,11 +204,11 @@ public sealed class MusouOrkReactClips
     public void Play(Skeleton3D sk, int i, float time, float weight)
     {
         if (!(weight > 0f) || (uint)i >= (uint)_peaks.Length || _peaks[i].Clip is not { } clip) return;
-        if (_play.Length != clip.Animation.TrackCount) _play = new HavokTransform[clip.Animation.TrackCount];
+        if (_play.Length < clip.Animation.TrackCount) _play = new HavokTransform[clip.Animation.TrackCount];   // grow-only
         clip.Animation.SampleInto(Math.Clamp(time, 0f, clip.Animation.Duration), _play);
         Vector3 ankleL = default, ankleR = default;
         if (Measure) { ankleL = sk.GetBoneGlobalPose(_bones.Leg[2]).Origin; ankleR = sk.GetBoneGlobalPose(_bones.Leg[5]).Origin; }
-        for (int t = 0; t < _play.Length; t++)
+        for (int t = 0; t < clip.Animation.TrackCount; t++)
         {
             int b = clip.TrackToBone[t];
             if ((uint)b >= (uint)_mask.Length || _mask[b] <= 0f) continue;

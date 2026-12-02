@@ -17,14 +17,15 @@ namespace SmClient;
 public partial class MusouCrowd
 {
     /// <summary>Item 7, P4 alone (<c>--musou-old-ork-stagger</c>): the fixed heavy clip for every Stagger, as before.</summary>
-    public static bool OldOrkStagger { get; set; } = OldOrkReact || Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-stagger") >= 0;
+    public static bool OldOrkStagger => OldOrkReact || OldOrkStaggerArg;
+    static readonly bool OldOrkStaggerArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-stagger") >= 0;
 
     sealed class StaggerDraw
     {
         public required HavokBoundAnimation Clip;
         public required string Name;
-        public float Seconds, Age, Exit = -1f;   // Exit: seconds since the Stagger ended (-1 while in it)
-        public bool Snap = true, Seen;           // Snap: capture the drawn pose at the next pose (the blend's start)
+        public float Seconds, Age, Exit = -1f, Start;   // Exit: seconds since the Stagger ended (-1 while in it); Start: the crowd clock when it (re)started
+        public bool Snap = true, Seen, Posed;           // Snap: capture the drawn pose at the next pose (the blend's start); Posed: drawn at least once since it (re)started
         public Vector3[]? FromPosition;
         public Quaternion[]? FromRotation;
     }
@@ -46,13 +47,20 @@ public partial class MusouCrowd
             if (st is null || st.Exit >= 0f)
             {
                 if (_looks.For(e.Type) is not { } look || StaggerClipOf(look, e) is not { } chosen) return;   // not the Boy rig: the old clip
-                st = new StaggerDraw { Clip = chosen.Clip, Name = chosen.Name };
+                st = new StaggerDraw { Clip = chosen.Clip, Name = chosen.Name, Start = _clock };
                 _staggers[e.Id] = st;
                 if (LogReact) GD.Print($"MUSOU STAGGER {e.Id} {e.Type}: {st.Name}");
             }
-            else if (st.Age < 0.1f && (_reaction.ContainsKey(e.Id) || _kick.ContainsKey(e.Id)) && _looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again && again.Name != st.Name)
+            else if (e.StateSeconds < st.Seconds)
             {
-                st.Clip = again.Clip; st.Name = again.Name;   // the blow's hit report came a frame after the Stagger: its side decides
+                // a second Stagger inside the first (the simulation restarts its clock): blend again from the pose drawn now, from the new blow's side (review M1)
+                st.Snap = true; st.Posed = false; st.Age = 0f; st.Start = _clock;
+                if (_looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again) { st.Clip = again.Clip; st.Name = again.Name; }
+                if (LogReact) GD.Print($"MUSOU STAGGER {e.Id} {e.Type}: again, {st.Name}");
+            }
+            else if (!st.Posed && _lastHit.TryGetValue(e.Id, out var last) && last.At >= st.Start && _looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again && again.Name != st.Name)
+            {
+                st.Clip = again.Clip; st.Name = again.Name;   // the blow's hit report came after the Stagger but before its first drawn frame: its side decides (never swapped mid-blend)
             }
             _reaction.Remove(e.Id);   // the Stagger is the reaction: no additive flinch on top, none left over after it
             st.Seconds = e.StateSeconds;
@@ -71,7 +79,7 @@ public partial class MusouCrowd
     (HavokBoundAnimation Clip, string Name)? StaggerClipOf(MusouLooks.Look look, in MusouShown e)
     {
         var away = System.Numerics.Vector2.Zero;
-        if (_reaction.TryGetValue(e.Id, out var r)) away = r.Away;
+        if (_lastHit.TryGetValue(e.Id, out var last)) away = last.Away;   // the last blow's own side (not an earlier reaction's, not the variety's turn)
         else if (_kick.TryGetValue(e.Id, out var t)) away = t.Current();
         var local = away.LengthSquared() > 1e-8f ? new Basis(new Vector3(0, 0, 1), e.Yaw).Inverse() * new Vector3(away.X, away.Y, 0f) : new Vector3(0f, -1f, 0f);
         string name = MusouOrkReactPlayback.StaggerClip(new System.Numerics.Vector2(local.X, local.Y), NoOrkVariety ? 0 : e.Id);
@@ -94,6 +102,7 @@ public partial class MusouCrowd
     protected override void PoseSkinned(Skinned s, in Item it)
     {
         if (it.Key <= 0 || _staggers.Count == 0 || !_staggers.TryGetValue(it.Key, out var st)) { base.PoseSkinned(s, it); return; }
+        st.Posed = true;
         if (st.Snap)
         {
             st.Snap = false;

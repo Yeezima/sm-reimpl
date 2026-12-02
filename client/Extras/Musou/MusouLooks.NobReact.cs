@@ -56,7 +56,9 @@ public sealed partial class MusouLooks
                 bool ok = true;
                 for (int t = 0; t < map.Length && ok; t++)
                 {
-                    int i = IndexOf(onto, rig.Skeleton.BoneNames[clip.TrackToBone[t]]);
+                    int src = clip.TrackToBone[t];
+                    if (src < 0 || src >= rig.Skeleton.BoneNames.Count) { map[t] = -1; continue; }   // a track bound to no bone stays unbound (Play skips it), not a throw
+                    int i = IndexOf(onto, rig.Skeleton.BoneNames[src]);
                     if (i < 0) ok = false; else map[t] = (short)i;
                 }
                 if (ok) bound = clip with { TrackToBone = map };

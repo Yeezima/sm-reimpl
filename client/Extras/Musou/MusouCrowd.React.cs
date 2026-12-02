@@ -22,7 +22,8 @@ public partial class MusouCrowd
     /// <summary>Item 7 restore switch (<c>--musou-old-ork-react</c>): every part of the reaction as before 2026-12-01 (the clip's peak pose picked every frame, the Stagger's fixed heavy clip, the far tier's root shift).</summary>
     public static bool OldOrkReact { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-react") >= 0;
     /// <summary>Item 7, P1 to P3 alone (<c>--musou-old-ork-react-clip</c>): the peak pose picked every frame on the kick track (negative weights, no window), as before.</summary>
-    public static bool OldOrkReactClip { get; set; } = OldOrkReact || Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-react-clip") >= 0;
+    public static bool OldOrkReactClip => OldOrkReact || OldOrkReactClipArg;
+    static readonly bool OldOrkReactClipArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-react-clip") >= 0;
     /// <summary>Whether the reaction of item 7 plays (the clip from its start, chosen once, the window): neither restore switch nor the procedural flinch.</summary>
     static bool NewReact => !OldOrkReactClip && !ProceduralFlinch;
 
@@ -32,12 +33,15 @@ public partial class MusouCrowd
     /// <summary>Item 7: per id, the reaction in play (<see cref="MusouOrkReaction"/>).</summary>
     readonly Dictionary<int, MusouOrkReaction> _reaction = new();
     readonly List<int> _reactionOver = new(), _reactionIds = new();
+    /// <summary>Per id, the last hit's own direction away from it (game frame, before the variety's turn) and when it came (<see cref="_clock"/>): the side a Stagger is drawn from (review m2).</summary>
+    readonly Dictionary<int, (System.Numerics.Vector2 Away, float At)> _lastHit = new();
     /// <summary>The smallest drawn kick of an Ork whose reaction is in play (reference sizes): it marks the Ork for the clip tier from the frame after the hit until the clip has blended out, so it is promoted before its first posed frame and goes back to baked only once the clip is gone (P5).</summary>
     const float ReactionMark = 1e-3f;
 
     /// <summary>A hit on <paramref name="id"/> for the reaction of item 7: this Ork's own variety (size, side flinchers; the start delay only for a blast) and the clip's window.</summary>
     void React(int id, System.Numerics.Vector2 away, float size, bool head, bool blast)
     {
+        if (away.LengthSquared() > 1e-8f) _lastHit[id] = (away, _clock);
         _reaction.TryGetValue(id, out var r);
         float delay = 0f;
         if (!NoOrkVariety)
@@ -70,8 +74,9 @@ public partial class MusouCrowd
             _reaction[e.Id] = r;
             if (LogReact) GD.Print($"MUSOU REACT pick {e.Id} {e.Type}: away ({local.X:F2},{local.Y:F2}) size {r.Size:F2} {(clip >= 0 ? $"{set!.NameOf(clip)} w {r.Weight:F2} len {r.Length:F2} window {r.Window:F2}" : "procedural lean")}");
         }
-        float size = MathF.Max(ReactionMark, r.Size * r.Share);
-        kick = new Vector3(r.Away.X, r.Away.Y, 0f) * size;
+        var lean = r.Lean;   // eased across a restart: no drop to zero, no flip of side in one frame (review M2, m3)
+        if (lean.LengthSquared() < ReactionMark * ReactionMark) lean = r.Away * ReactionMark;
+        kick = new Vector3(lean.X, lean.Y, 0f);
         return true;
     }
 

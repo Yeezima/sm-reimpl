@@ -415,11 +415,11 @@ public abstract partial class CrowdView : Node3D
 
     protected void Pose(Skinned s, HavokBoundAnimation clip, float time)
     {
-        if (_sample.Length != clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];
+        if (_sample.Length < clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];   // grow-only
         clip.Animation.SampleInto(time, _sample);
         if (_pose.Length != s.Rest.Length) _pose = new Transform3D[s.Rest.Length];
         Array.Copy(s.Rest, _pose, s.Rest.Length);
-        for (int k = 0; k < _sample.Length; k++)
+        for (int k = 0; k < clip.Animation.TrackCount; k++)
         {
             int bone = clip.TrackToBone[k];
             if ((uint)bone < (uint)_pose.Length) _pose[bone] = MarineAssets.ToGodot(_sample[k]);
@@ -437,10 +437,10 @@ public abstract partial class CrowdView : Node3D
     /// <summary>The clip's local pose at <paramref name="time"/> into <paramref name="into"/> (the rest where it has no track; the root's flat travel locked, as <see cref="Pose"/>).</summary>
     protected void SampleLocal(Skinned s, HavokBoundAnimation clip, float time, Transform3D[] into)
     {
-        if (_sample.Length != clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];
+        if (_sample.Length < clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];   // grow-only
         clip.Animation.SampleInto(time, _sample);
         Array.Copy(s.Rest, into, Math.Min(s.Rest.Length, into.Length));
-        for (int k = 0; k < _sample.Length; k++)
+        for (int k = 0; k < clip.Animation.TrackCount; k++)
         {
             int bone = clip.TrackToBone[k];
             if ((uint)bone < (uint)into.Length) into[bone] = MarineAssets.ToGodot(_sample[k]);
