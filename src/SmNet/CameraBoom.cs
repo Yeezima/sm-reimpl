@@ -83,15 +83,16 @@ public sealed class CameraBoom
 
     /// <summary>
     /// feel/flight-camera (fix 6, ours, provisional): m/s, the most the straight-line guard moves the camera toward the head in a second while only its line from the head is blocked and the
-    /// rig's pivot still sees the camera's capped place (<see cref="CappedCutPlace"/>): the legs' own pull cap, <see cref="PullMaxSpeed"/> (0.47 m a frame at 60 fps). Route 2's spawn-wall
-    /// dash cut 3 m in one frame where the old camera's largest frame was 0.9 m. <c>--old-guard-cut</c>: the guard cuts at once (fix 5).
+    /// rig's pivot still sees the camera's capped place (<see cref="CappedCutPlace"/>): the legs' own pull, exponential at <see cref="PullRate"/> and at most <see cref="PullMaxSpeed"/> (0.47 m
+    /// a frame at 60 fps). Route 2's spawn-wall dash cut 3 m in one frame where the old camera's largest frame was 0.9 m. <c>--old-guard-cut</c>: the guard cuts at once (fix 5).
     /// </summary>
     public const float GuardCutMaxSpeed = PullMaxSpeed;
 
     /// <summary>
-    /// feel/flight-camera (fix 6): where a speed-capped cut leaves the camera, in metres from the line's start: last frame's place <paramref name="previousPlace"/> moved in by
-    /// <paramref name="maxSpeed"/> × <paramref name="delta"/> (and no farther out than the line's <paramref name="length"/>: legs that pulled in further this frame are not undone), never nearer
-    /// than <paramref name="clear"/>, the line's free distance (nothing moves in further than the line needs). So the place moves at most that step from last frame's unless the legs moved it.
+    /// feel/flight-camera (fix 6): where a speed-capped cut leaves the camera, in metres from the line's start: last frame's place <paramref name="previousPlace"/> moved toward
+    /// <paramref name="clear"/>, the line's free distance, as a leg pulls (exponential at <see cref="PullRate"/>, at most <paramref name="maxSpeed"/> × <paramref name="delta"/>), and no farther
+    /// out than the line's <paramref name="length"/> (legs that pulled in further this frame are not undone); never nearer than <paramref name="clear"/> (nothing moves in further than the line
+    /// needs). So the place moves at most that step from last frame's unless the legs moved it, and slows as it nears the free distance (no dead stop at full speed).
     /// A place that is not finite gives <paramref name="clear"/> (the uncapped cut); the result is within 0..<paramref name="length"/>.
     /// </summary>
     public static float CappedCutPlace(float previousPlace, float clear, float length, float delta, float maxSpeed = GuardCutMaxSpeed)
@@ -99,8 +100,28 @@ public sealed class CameraBoom
         if (!(length > 0f) || !float.IsFinite(length)) return 0f;
         clear = float.IsFinite(clear) ? Math.Clamp(clear, 0f, length) : 0f;
         if (!float.IsFinite(previousPlace)) return clear;
-        float step = float.IsFinite(maxSpeed * delta) ? MathF.Max(maxSpeed * delta, 0f) : 0f;
+        float d = float.IsFinite(delta) ? MathF.Max(delta, 0f) : 0f;
+        float step = float.IsFinite(maxSpeed * d) ? MathF.Max(maxSpeed * d, 0f) : 0f;
+        step = MathF.Min(step, MathF.Max(previousPlace - clear, 0f) * (1f - MathF.Exp(-PullRate * d)));
         return Math.Clamp(MathF.Max(clear, MathF.Min(previousPlace - step, length)), 0f, length);
+    }
+
+    /// <summary>
+    /// feel/flight-camera (fix 6): the farthest place in metres between <paramref name="near"/> (taken as seen: the line's free distance, where an instant cut goes) and <paramref name="far"/>
+    /// that <paramref name="sees"/> accepts, by <paramref name="steps"/> halvings (4: within a sixteenth of the span). The guard's cut when the rig's pivot does not see the capped place stops
+    /// where the pivot still sees the camera (the old camera's own hard clamp asks the same of its outer leg) instead of going all the way to the line's free distance. Assumes the seen places
+    /// are the near part of the span; <paramref name="near"/> when <paramref name="far"/> is not beyond it.
+    /// </summary>
+    public static float FarthestSeen(float near, float far, Func<float, bool> sees, int steps = 4)
+    {
+        if (!(far > near) || !float.IsFinite(near) || !float.IsFinite(far)) return near;
+        float lo = near, hi = far;
+        for (int i = 0; i < steps; i++)
+        {
+            float mid = 0.5f * (lo + hi);
+            if (sees(mid)) lo = mid; else hi = mid;
+        }
+        return lo;
     }
 
     /// <summary>

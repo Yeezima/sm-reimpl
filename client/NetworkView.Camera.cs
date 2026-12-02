@@ -447,17 +447,24 @@ public partial class NetworkView
             }
             _rigGuardLength = guardLength;
             var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius, knownClear: guardClear);
-            // Fix 6, the capped cut: a cut deeper than this frame's share of GuardCutMaxSpeed stops at that share while the rig's pivot sees the capped place (one hard cast, only on such
-            // frames): the line from the head is blocked by an edge the camera itself is clear of (route 2's spawn-wall dash cut 3 m in one frame, then held 0.5 m inside where the legs
-            // settled). Behind geometry as the pivot sees it (the old camera's own hard clamp), the cut stays instant. --old-guard-cut: always instant.
+            // Fix 6, the capped cut: a cut deeper than this frame's share of the legs' pull (20 /s, at most GuardCutMaxSpeed) stops at that share while the rig's pivot sees the capped place (one
+            // hard cast, only on such frames): the line from the head is blocked by an edge the camera itself is clear of (route 2's spawn-wall dash cut 3 m in one frame, then held 0.5 m inside
+            // where the legs settled). Behind geometry as the pivot sees it (the old camera's own hard clamp), the cut is instant but stops at the farthest place on the line the pivot still sees
+            // (CameraBoom.FarthestSeen: 4 more casts, only on such frames), never nearer than the line's free distance. --old-guard-cut: always instant to the free distance (fix 5).
             if (_cameraPlaced && !OldGuardCut && !float.IsNaN(guardClear) && _rigGuard.LastSoft < before - 1e-4f)
             {
                 float place = CameraBoom.CappedCutPlace(previousPlace, guardClear, guardLength, delta);
                 if (place > _rigGuard.Fraction * guardLength + 1e-4f)
                 {
-                    var capped = head + (damped - head) * (place / guardLength);
-                    float toPivot = pivotWorld.DistanceTo(capped);
-                    if ((toPivot < 1e-3f || CastClear(pivotWorld, capped, CameraHardRadius) >= toPivot - 1e-3f) && _rigGuard.CapCut(place, guardLength)) guarded = capped;
+                    var lineFrom = head; var lineTo = damped; float lineLength = guardLength; var pivotAt = pivotWorld;
+                    bool PivotSees(float at)
+                    {
+                        var p = lineFrom + (lineTo - lineFrom) * (at / lineLength);
+                        float toPivot = pivotAt.DistanceTo(p);
+                        return toPivot < 1e-3f || CastClear(pivotAt, p, CameraHardRadius) >= toPivot - 1e-3f;
+                    }
+                    if (!PivotSees(place)) place = CameraBoom.FarthestSeen(guardClear, place, PivotSees);
+                    if (_rigGuard.CapCut(place, guardLength)) guarded = head + (damped - head) * (place / guardLength);
                 }
             }
             if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
