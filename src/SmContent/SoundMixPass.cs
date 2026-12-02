@@ -36,10 +36,11 @@ public static class SoundMixPass
     /// <summary>
     /// Review F8 (2026-12-02): the ceiling <c>SoundSystem.ApplyMasterVolume</c> and <c>SoundSystem.SetClipGuard</c> give Master's hard limiter: while Musou Mode's clip guard is on
     /// (<paramref name="clipGuardOn"/>) it owns the ceiling (<paramref name="guardCeilingDb"/>, whatever the volume); off, the ceiling follows the bus volume
-    /// (<see cref="MasterLimiterCeilingDb"/>; <paramref name="old"/>: <c>--old-master-ceiling</c>).
+    /// (<see cref="MasterLimiterCeilingDb"/>; <paramref name="old"/>: <c>--old-master-ceiling</c>). Review finding 2 (2026-12-02; the brief: Musou Mode and Warfront unaffected): outside a
+    /// Classic PvP match (<paramref name="classicMatch"/> false: Musou Mode, Warfront) the old ceiling stays, as before the change; Classic (Faithful and Extended) and the menus take the new one.
     /// </summary>
-    public static float MasterLimiterCeilingFor(float busDb, bool clipGuardOn, float guardCeilingDb, bool old = false) =>
-        clipGuardOn ? guardCeilingDb : MasterLimiterCeilingDb(busDb, old);
+    public static float MasterLimiterCeilingFor(float busDb, bool clipGuardOn, float guardCeilingDb, bool old = false, bool classicMatch = true) =>
+        clipGuardOn ? guardCeilingDb : MasterLimiterCeilingDb(busDb, old || !classicMatch);
 
     /// <summary>What <c>SoundSystem.ApplyMasterVolume</c> does to Master's hard limiter (review F8): nothing with <c>--sound-mix-classic</c>, updates the one there, else adds one.</summary>
     public enum MasterLimiterStep { None, Update, Add }

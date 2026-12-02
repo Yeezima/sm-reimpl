@@ -272,6 +272,7 @@ public partial class NetworkView
     void UpdateSound(PlayerState me, IReadOnlyList<PlayerState> others, double delta)
     {
         if (_client is null || _config is null) return;
+        SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // review finding 2: Musou Mode and Warfront keep Master's old limiter ceiling (a no-op when unchanged)
         GrenadeTrack(me, others);   // grenade effects: who threw each frag in the world (NetworkView.GrenadeFx.cs)
         if (!SoundReady() || _sound is null || _soundTriggers is null) { SoundMeleeOthers(me, others); return; }   // hit reactions: others' inferred melee hits still flinch their victims without sound
         ClassicRecordMixFrame();   // --record-mix (test aid)

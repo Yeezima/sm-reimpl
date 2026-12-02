@@ -377,7 +377,7 @@ public partial class SoundSystem : Node
     /// <summary>The master bus at the options' master level with the pass's 10 % boost (<see cref="SoundMixPass.MasterBusDb"/>), and a limiter on it so the boost does not clip.</summary>
     /// <remarks>hit-signatures P7 (2026-12-01): the limiter's ceiling follows the bus volume (<see cref="SoundMixPass.MasterLimiterCeilingDb"/>), because Godot applies the volume after the
     /// bus's effects: the output leaves at -0.3 dBFS at most (it reached +0.53 with the ceiling at -0.3 and the slider full). <c>--old-master-ceiling</c> keeps -0.3 before the volume;
-    /// Musou Mode's clip guard, while on, keeps its own ceiling.</remarks>
+    /// Musou Mode's clip guard, while on, keeps its own ceiling. Classic PvP and the menus only: Musou Mode and Warfront keep -0.3 before the volume (<see cref="SetClassicMatch"/>).</remarks>
     public static void ApplyMasterVolume(float linear)
     {
         AudioServer.SetBusVolumeDb(0, SoundMixPass.MasterBusDb(linear, MixClassic));
@@ -396,10 +396,25 @@ public partial class SoundSystem : Node
 
     /// <summary>Master's hard limiter ceiling for the bus's current volume, or the clip guard's while <paramref name="clipGuardOn"/> (<see cref="SoundMixPass.MasterLimiterCeilingFor"/>).</summary>
     static float MasterLimiterCeiling(bool clipGuardOn) =>
-        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling);
+        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling, s_classicMatch);
 
     /// <summary>Musou Mode's clip guard is on (it owns Master's ceiling meanwhile; the buses are shared by every sound system).</summary>
     static bool s_clipGuardOn;
+
+    /// <summary>Review finding 2 (2026-12-02): the match is Classic PvP, or no match runs (the menus); false in Musou Mode and Warfront, which keep the old ceiling.</summary>
+    static bool s_classicMatch = true;
+
+    /// <summary>
+    /// Review finding 2: the network view tells the sound which kind of match plays (every frame; false for Musou Mode and Warfront, true again when it leaves), and Master's hard limiter
+    /// takes that kind's ceiling at once (unless the clip guard owns it). No change: nothing done.
+    /// </summary>
+    public static void SetClassicMatch(bool classic)
+    {
+        if (classic == s_classicMatch) return;
+        s_classicMatch = classic;
+        for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
+            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter limiter) { limiter.CeilingDb = MasterLimiterCeiling(s_clipGuardOn); break; }
+    }
 
     /// <summary>
     /// The cutoff (Hz) a Wwise LPF value stands for: exponential from 20 kHz at 0 to 150 Hz at 100. **Provisional approximation**
@@ -1366,7 +1381,7 @@ public partial class SoundSystem : Node
         var mix = raw ? MixOf(a) : MixOf(a).With(a.Offset);
         // ui/menu-rebuild: the Options menu's music, effects and voice volumes (0 dB at the default).
         float db = mix.VolumeDb + (raw ? 0f : GlobalGainDb + (a.Footstep ? FootstepGainDb : 0f)) + SmClient.Customizer.Model.LiveOptions.GainDb(SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event)) + SoundTuning.Live.GainDb(a.Group);   // sound/tuning-tool: the owner's group volume
-        if (!raw) db += SoundMixPass.TailGainDb(a.Offset.TailDb, _now - a.Started, a.Offset.TailHold, a.Offset.TailFade);   // sound/mix-and-reloads: the jump pack launch's tail; hit-signatures: a post's own hold and fade (the Extended armour crunch; review F6: lands with the a2 default; perf-fx-sound edits this line too)
+        if (!raw) db += SoundMixPass.TailGainDb(a.Offset.TailDb, _now - a.Started, a.Offset.TailHold, a.Offset.TailFade);   // sound/mix-and-reloads: the jump pack launch's tail; hit-signatures: a post's own hold and fade (the Extended armour crunch; review F6: lands with the a2 default)
         if (!raw && (a.Emitter.LiveDb != 0f || a.Emitter.LiveLpf != 0f)) { db += a.Emitter.LiveDb; mix = mix with { Lpf = Math.Clamp(mix.Lpf + a.Emitter.LiveLpf, 0f, 100f) }; }   // weather W5: the Warfront wind bed's sheltered mix
         if (a.Emitter.Background && !raw) db += BackgroundDb;   // musou/soundscape-tuning: the far war ducks under close combat (0 outside Musou Mode)
         db += SoundMixEffect.Gain(fx);   // sound/mix-expand: the owner's per-sound volume (silenced: far under the floor)

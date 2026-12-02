@@ -17,7 +17,7 @@ public partial class NetworkView
     bool HitSignatureExtended => HitSignatureRules.On(MatchExtras);
 
     /// <summary>The crunch asked for (<c>--old-armour-crunch</c> wins); an unknown name is off with a line at the start.</summary>
-    string ArmourCrunchArg => _armourCrunchArg ??= CmdFlag("old-armour-crunch") ? "off" : CmdArg("armour-crunch")?.Trim().ToLowerInvariant() is { } c && HitSignatureRules.CrunchNames.Contains(c) ? c : HitSignatureRules.DefaultCrunch;
+    string ArmourCrunchArg => _armourCrunchArg ??= HitSignatureRules.CrunchFor(CmdArg("armour-crunch"), CmdFlag("old-armour-crunch"));   // review finding 4: an unknown name plays off, as the start line says
     string? _armourCrunchArg;
 
     /// <summary>Treatment B is live: asked for, in Classic Extended.</summary>
@@ -33,7 +33,8 @@ public partial class NetworkView
             crunch = asked.Length > 0 || CmdFlag("old-armour-crunch") ? $"off (--armour-crunch {asked} ignored: added content, Classic Extended only)" : "off";
             return;
         }
-        crunch = asked.Length > 0 && !HitSignatureRules.CrunchNames.Contains(asked.Trim().ToLowerInvariant()) ? $"off ('{asked}' is not one of {string.Join(", ", HitSignatureRules.CrunchNames)})" : ArmourCrunchArg;
+        crunch = !string.IsNullOrWhiteSpace(asked) && !CmdFlag("old-armour-crunch") && !HitSignatureRules.CrunchNames.Contains(asked.Trim().ToLowerInvariant())
+            ? $"off ('{asked}' is not one of {string.Join(", ", HitSignatureRules.CrunchNames)})" : ArmourCrunchArg;   // the line and the sound both from HitSignatureRules.CrunchFor (review finding 4)
     }
 
     partial void ExtrasArmourHitSound(string hitEvent, bool melee, ref VoiceOffset shape, ref string? layerEvent, ref VoiceOffset layerOffset, ref bool originalSwitched)

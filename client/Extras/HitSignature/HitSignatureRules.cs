@@ -29,6 +29,18 @@ public static class HitSignatureRules
     public static readonly string[] CrunchNames = ["off", "a1", "a2", "a3", "b1", "b2"];
 
     /// <summary>
+    /// The crunch a match plays (review finding 4, 2026-12-02): <c>--old-armour-crunch</c> (<paramref name="old"/>) is off; no <c>--armour-crunch</c> (<paramref name="asked"/> null or blank)
+    /// is <see cref="DefaultCrunch"/>; a known name (any case, trimmed) is that one; an unknown name is off, as the start line says (it played the default before).
+    /// </summary>
+    public static string CrunchFor(string? asked, bool old)
+    {
+        if (old) return "off";
+        if (string.IsNullOrWhiteSpace(asked)) return DefaultCrunch;
+        string name = asked.Trim().ToLowerInvariant();
+        return Array.IndexOf(CrunchNames, name) >= 0 ? name : "off";
+    }
+
+    /// <summary>
     /// One crunch variant: the armour post's shape (added to the impact treatment and the hit mix pass), the alternative original layer (b: posted at the same place) and its level, and
     /// whether the weapon's own armour case still plays (b: false, only its common layers).
     /// </summary>
