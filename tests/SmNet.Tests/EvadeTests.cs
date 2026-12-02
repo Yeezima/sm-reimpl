@@ -617,7 +617,7 @@ public class EvadeTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(233)]   // reseeded with protocol 96 (231, 232 before): KillInfo packets shift the loopback's seeded loss draws; 231/232 then give too few compared ticks (0 mismatches)
+    [InlineData(233)]   // reseeded with protocol 96 (231, 232 before; a test-harness change, not a fix): KillInfo packets shift the loopback's seeded loss draws; 231/232 then give too few compared ticks (0 mismatches). The assert below (midRoll >= 1) proves 233/234 still kill the player mid-roll
     [InlineData(234)]
     public void A_rolling_player_killed_mid_roll_respawns_with_no_evade_state_and_prediction_matches_again(int seed)
     {
