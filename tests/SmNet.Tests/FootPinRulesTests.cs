@@ -485,6 +485,55 @@ public class FootPinRulesTests
         Assert.Equal(FootPinRules.StopConvergeStep(0.25f), FootPinRules.StopConvergeStep(2f));   // a stall frame is capped
     }
 
+    // QA re-gate (2026-12-02): stored foot turns drifted off unit and Godot's slerp threw on every frame.
+
+    [Theory]
+    [InlineData(1.0001f)]
+    [InlineData(0.9998f)]
+    [InlineData(1.01f)]
+    [InlineData(0.97f)]
+    public void ASlightlyDenormalisedTurnIsMadeUnit(float scale)
+    {
+        var q = System.Numerics.Quaternion.Normalize(new System.Numerics.Quaternion(0.1f, -0.3f, 0.2f, 0.9f)) * scale;
+        Assert.True(FootPinRules.TryUnitQuaternion(q, out var u));
+        Assert.Equal(1f, u.Length(), 6);
+        var other = System.Numerics.Quaternion.CreateFromYawPitchRoll(0.4f, 0.1f, -0.2f) * (2f - scale);
+        Assert.True(FootPinRules.TrySlerpUnit(q, other, 0.3f, out var r));
+        Assert.Equal(1f, r.Length(), 6);
+    }
+
+    [Theory]
+    [InlineData(float.NaN, 0f)]
+    [InlineData(0f, float.PositiveInfinity)]
+    [InlineData(0f, 0f)]   // no length
+    public void ADegenerateTurnIsRefusedNotThrown(float x, float w)
+    {
+        var bad = new System.Numerics.Quaternion(x, 0f, 0f, w);
+        Assert.False(FootPinRules.TryUnitQuaternion(bad, out var u));
+        Assert.Equal(System.Numerics.Quaternion.Identity, u);
+        Assert.False(FootPinRules.TrySlerpUnit(System.Numerics.Quaternion.Identity, bad, 0.5f, out _));
+        Assert.False(FootPinRules.TrySlerpUnit(bad, System.Numerics.Quaternion.Identity, 0.5f, out _));
+        Assert.True(FootPinRules.TrySlerpUnit(System.Numerics.Quaternion.Identity, System.Numerics.Quaternion.Identity, float.NaN, out var r));
+        Assert.Equal(System.Numerics.Quaternion.Identity, r);
+    }
+
+    [Fact]
+    public void AHundredThousandFramesOfTheLandedTurnStayUnit()
+    {
+        // The landed boot's turn: each frame a slerp of its own last value a fifth of the way toward a target that wobbles (the live footprint), composed with the body's turn and back, as
+        // ApplyStopPins does; about 28 minutes at 60 fps. Without the unit step the stored value drifts.
+        var held = System.Numerics.Quaternion.CreateFromYawPitchRoll(0.3f, 0.05f, 0f);
+        float worst = 0f;
+        for (int i = 0; i < 100_000; i++)
+        {
+            var body = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, 0.001f * (i % 628));
+            var target = body * System.Numerics.Quaternion.CreateFromYawPitchRoll(0.3f + 0.01f * MathF.Sin(i * 0.01f), 0.05f, 0f);
+            Assert.True(FootPinRules.TrySlerpUnit(held, target, FootPinRules.StopConvergeTurn(1f / 60f), out held));
+            worst = MathF.Max(worst, MathF.Abs(held.Length() - 1f));
+        }
+        Assert.True(worst < 1e-5f, $"drifted {worst}");
+    }
+
     [Fact]
     public void TheViewerBackstopIsLaterThanEveryRuleRelease() =>
         Assert.True(FootPinRules.StopViewerBackstopSeconds > FootPinRules.StopBrakeTimeout + 0.333f + 0.25f);

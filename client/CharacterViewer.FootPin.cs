@@ -316,10 +316,11 @@ public partial class CharacterViewer
             planted[i] = toe[i] < PlantedToe;
             _stop[i] = new StopFootState
             {
-                State = StopBoot.Held, HoldWorld = g * foot.Origin, HoldRotWorld = gRot * foot.Basis.GetRotationQuaternion(),
-                RestSkel = restPos[i], RestRot = restRot[i], Land = float.NaN,
+                State = StopBoot.Held, HoldWorld = g * foot.Origin, HoldRotWorld = StopUnit(gRot * foot.Basis.GetRotationQuaternion()),
+                RestSkel = restPos[i], RestRot = StopUnit(restRot[i]), Land = float.NaN,
             };
         }
+        if (_stopDegenerate) { _stopDegenerate = false; StopDegenerateEnds++; return 0; }   // a foot turn of the pose was not finite (QA re-gate): no settle
         _stopActive = true; _settleClock = 0f; _stopDt = 0f; _stopReleased = false;
         _stopPoseTransform = g;   // re-review M-c: the transform this frame was posed with, so LateFootPins' teleport check covers the first frame too
         _stopBlend = blend; _stopAtRest = r.AtRest; _stopRestClock = r.AtRest ? 0f : -1f;
@@ -407,7 +408,7 @@ public partial class CharacterViewer
             ref var b = ref _stop[i];
             if (b.State == StopBoot.Off) continue;
             var foot = _skeleton.GetBoneGlobalPose(_legs[i].Foot);   // the pose shown last, with the pin
-            b.HoldWorld = g * foot.Origin; b.HoldRotWorld = gRot * foot.Basis.GetRotationQuaternion();
+            b.HoldWorld = g * foot.Origin; b.HoldRotWorld = StopUnit(gRot * foot.Basis.GetRotationQuaternion());
             b.State = StopBoot.Nudge; b.ToPose = true; b.Lift = 0f; b.U = 0f; b.Start = _settleClock;
             b.Plan = MathF.Max(seconds, 1e-3f); b.Land = _settleClock + b.Plan; b.Waiting = false;
         }
@@ -558,7 +559,7 @@ public partial class CharacterViewer
             for (int i = 0; i < 2; i++)
             {
                 ref var b = ref _stop[i];
-                b.RestSkel = _livePos[i]; b.RestRot = _liveRot[i];
+                b.RestSkel = _livePos[i]; b.RestRot = StopUnit(_liveRot[i]);
                 if (b.State != StopBoot.Landed || !_stopAtRest || b.EarlyLanded) continue;
                 var target = g * _livePos[i] + offset;
                 var gap = target - b.HoldWorld;
@@ -566,7 +567,7 @@ public partial class CharacterViewer
                 float frame = dt > 0f ? dt : 1f / 60f;
                 float most = FootPinRules.StopConvergeStep(frame);   // review M1: by the frame's time (0.5 mm and a fifth of the turn at 60 fps, as before)
                 b.HoldWorld = len <= most ? target : b.HoldWorld + gap / len * most;
-                b.HoldRotWorld = b.HoldRotWorld.Slerp(gRot * _liveRot[i], FootPinRules.StopConvergeTurn(frame));
+                b.HoldRotWorld = StopSlerp(b.HoldRotWorld, gRot * _liveRot[i], FootPinRules.StopConvergeTurn(frame));   // QA re-gate: the per-frame slerp of its own last value drifted off unit
             }
         }
         // Review M3: a settle whose body has not come to rest by the viewer's backstop (the caller stopped stepping it) lets go as a release does.
@@ -592,7 +593,7 @@ public partial class CharacterViewer
                 var handOff = FootPinRules.StopHandOff(residual);
                 if (!handOff.Blend) { b.State = StopBoot.Off; continue; }
                 if (handOff.CountsAsResidual) { _stopResidMax = MathF.Max(_stopResidMax, residual); StopResiduals++; StopResidualMax = MathF.Max(StopResidualMax, residual); }
-                b.HoldWorld = g * drawn; b.HoldRotWorld = gRot * drawnRotation;
+                b.HoldWorld = g * drawn; b.HoldRotWorld = StopUnit(gRot * drawnRotation);
                 b.State = StopBoot.Nudge; b.ToPose = true; b.Lift = 0f; b.U = 0f; b.Start = _settleClock; b.Plan = handOff.Seconds; b.Land = _settleClock + b.Plan;
             }
             _stopReleased = true;
@@ -647,12 +648,12 @@ public partial class CharacterViewer
                 // Landed on its spot: pinned there in world space; the boot waiting for it starts its own move.
                 if (b.Early)
                 {
-                    b.State = StopBoot.Landed; b.HoldWorld = g * b.EarlySkel; b.HoldRotWorld = gRot * b.RestRot;
+                    b.State = StopBoot.Landed; b.HoldWorld = g * b.EarlySkel; b.HoldRotWorld = StopUnit(gRot * b.RestRot);
                     b.Early = false; b.EarlyLanded = true; b.ForceLand = false;
                     b.EarlyOffset = new Vector2(b.EarlySkel.X - b.RestSkel.X, b.EarlySkel.Y - b.RestSkel.Y).Length();
                     StopEarlyLandings++; _stopEarly++;
                 }
-                else { b.State = StopBoot.Landed; b.HoldWorld = g * b.RestSkel + StopRootOffsetWorld(); b.HoldRotWorld = gRot * b.RestRot; b.EarlyLanded = false; }
+                else { b.State = StopBoot.Landed; b.HoldWorld = g * b.RestSkel + StopRootOffsetWorld(); b.HoldRotWorld = StopUnit(gRot * b.RestRot); b.EarlyLanded = false; }
                 ref var other = ref _stop[1 - i];
                 if (other.Waiting && other.State == StopBoot.Held)
                 {
@@ -676,6 +677,8 @@ public partial class CharacterViewer
             }
         }
         if (_stop[0].State == StopBoot.Off && _stop[1].State == StopBoot.Off) _stopActive = false;
+        // QA re-gate (2026-12-02): a turn that was not finite or had no length ends the settle this frame (the pose's own feet next frame) instead of failing every frame after it.
+        if (_stopDegenerate) { _stopDegenerate = false; CancelSettle(); StopDegenerateEnds++; }
     }
 
     /// <summary>
@@ -754,11 +757,34 @@ public partial class CharacterViewer
         // reach clamp instead (a long step at a stop is the visible fault the owner asked to remove).
         if (FootPinRules.EarlyLandCorrects(new Vector2(target.X - rest.X, target.Y - rest.Y).Length())) { o.NoEarly = true; StopEarlySkipped++; return; }
         o.EarlySkel = target;
-        o.HoldWorld = g * drawn; o.HoldRotWorld = g.Basis.GetRotationQuaternion() * startRotation.Slerp(o.RestRot, ease);
+        o.HoldWorld = g * drawn; o.HoldRotWorld = StopUnit(g.Basis.GetRotationQuaternion() * StopSlerp(startRotation, o.RestRot, ease));
         float distance = new Vector2(drawn.X - target.X, drawn.Y - target.Y).Length();
         o.Early = true; o.ForceLand = true; o.Lift = 0f; o.U = 0f; o.Start = _settleClock;
         o.Plan = MathF.Max(FootPinRules.StopNudgeSeconds, FootPinRules.StopStep(distance, _stopBlend).Seconds); o.Land = _settleClock + o.Plan;
     }
+
+    static System.Numerics.Quaternion ToNumerics(Quaternion q) => new(q.X, q.Y, q.Z, q.W);
+    static Quaternion ToGodot(System.Numerics.Quaternion q) => new(q.X, q.Y, q.Z, q.W);
+
+    /// <summary>QA re-gate (2026-12-02): the stored foot turns stay unit (<see cref="FootPinRules.TryUnitQuaternion"/>); a turn that is not finite or has no length marks the settle degenerate (ended this frame).</summary>
+    Quaternion StopUnit(Quaternion q)
+    {
+        if (FootPinRules.TryUnitQuaternion(ToNumerics(q), out var u)) return ToGodot(u);
+        _stopDegenerate = true;
+        return Quaternion.Identity;
+    }
+
+    /// <summary>The stop settle's slerp (<see cref="FootPinRules.TrySlerpUnit"/>: unit ends, unit result, never throws); a degenerate end marks the settle degenerate.</summary>
+    Quaternion StopSlerp(Quaternion a, Quaternion b, float t)
+    {
+        if (FootPinRules.TrySlerpUnit(ToNumerics(a), ToNumerics(b), t, out var r)) return ToGodot(r);
+        _stopDegenerate = true;
+        return ToGodot(r);
+    }
+
+    bool _stopDegenerate;
+    /// <summary>Test aid counter: stop settles ended because a foot turn was not finite or had no length (QA re-gate 2026-12-02; expected 0).</summary>
+    public static int StopDegenerateEnds;
 
     /// <summary>Where a moving or nudged boot is this frame (skeleton space) and how the foot turns: from its start to its spot (or onto the pose for a release or residual), smoothstep, with the step's arc.</summary>
     Vector3 StopWanted(ref StopFootState b, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Vector3 poseAnkle, Quaternion poseRotation, out Quaternion rotation)
@@ -769,7 +795,7 @@ public partial class CharacterViewer
         var endRotation = b.ToPose ? poseRotation : b.RestRot;
         float u = Math.Clamp(b.U, 0f, 1f);
         float ease = u * u * (3f - 2f * u);
-        rotation = startRotation.Slerp(endRotation, ease);
+        rotation = StopSlerp(startRotation, endRotation, ease);
         return start.Lerp(end, ease) + new Vector3(0f, 0f, b.Lift * MathF.Sin(MathF.PI * u));
     }
 
