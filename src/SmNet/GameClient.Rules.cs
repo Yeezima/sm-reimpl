@@ -3,7 +3,7 @@ using SmSim;
 namespace SmNet;
 
 /// <summary>
-/// Host rules M1 (protocol 97; decision 2026-12-01-host-rules-match-chooser): the server's Challenge carries its content profile and the match's host rules. The client plays by
+/// Host rules M1 (protocol 96; decision 2026-12-01-host-rules-match-chooser): the server's Challenge carries its content profile and the match's host rules. The client plays by
 /// <c>RuleSet.Apply(its base config, the rules)</c> from then on and hashes that config for its Hello, so its prediction runs the server's respawn time, armour and perks. The
 /// rules never touch the class, weapon or perk lists, so every index the client already holds stays valid. The networked view takes <see cref="Config"/> after the Challenge.
 /// </summary>

@@ -431,6 +431,12 @@ public static class ServerCommandLine
             error = "--rules is Classic PvP only (not with --content musou or warfront)";
             return false;
         }
+        if (!a.Teams && a.Rules is { } ffaRules && FfaIgnoredRules(ffaRules) is { Length: > 0 } ignored)
+        {
+            // Host rules review: --mode ffa runs no match flow (no limits, countdown, sides or friendly fire), so a code that changes one would be silently ignored.
+            error = $"--rules: --mode ffa has no match flow, so these rules would do nothing: {ignored} (leave them at the original or play --mode annihilation or seize)";
+            return false;
+        }
         result = a;
         return true;
     }
@@ -441,6 +447,7 @@ public static class ServerCommandLine
     /// </summary>
     public static RuleSet HostRules(ServerArguments a)
     {
+        if (!ClassicHostRules(a)) return RuleSet.Default;   // Musou and Warfront keep the original rules in the config; their older flags reach the match rules alone (MatchRulesFor)
         var rules = a.Rules ?? RuleSet.Default;
         if (a.ScoreLimit is { } limit) rules = rules.With(a.Mode == GameMode.SeizeGround ? RuleId.SeizeScoreLimit : RuleId.ScoreLimit, limit);
         if (a.TimeLimitMinutes is { } minutes)
@@ -448,6 +455,27 @@ public static class ServerCommandLine
         if (a.FriendlyFire is { } ff) rules = rules.With(RuleId.FriendlyFire, ff ? 1 : 0);
         if (a.CountdownSeconds is { } countdown) rules = rules.With(RuleId.Countdown, Math.Clamp((int)MathF.Round(countdown * 10f, MidpointRounding.AwayFromZero), 0, RuleCatalog.Of(RuleId.Countdown).Max));
         return rules;
+    }
+
+    /// <summary>Host rules review: true when the server plays Classic PvP (not Musou Mode or Warfront), the only place host rules apply.</summary>
+    public static bool ClassicHostRules(ServerArguments a) => !a.Content.HasFlag(ContentExtras.Musou) && !a.Content.HasFlag(ContentExtras.Warfront);
+
+    /// <summary>The match-flow rules --mode ffa ignores (it has no match flow): those the set changes, by label, comma separated; empty when none.</summary>
+    public static string FfaIgnoredRules(RuleSet rules) =>
+        string.Join(", ", new[] { RuleId.ScoreLimit, RuleId.TimeLimit, RuleId.PlayersPerSide, RuleId.Countdown, RuleId.FriendlyFire }
+            .Where(id => rules[id] != RuleCatalog.Of(id).Default).Select(id => RuleCatalog.Of(id).Label));
+
+    /// <summary>
+    /// The match rules this server starts with: in Classic PvP the host rules' match-flow part (<see cref="RuleSet.ApplyMatch"/>); in Musou Mode and Warfront the older flags
+    /// (--countdown, --time-limit, --friendly-fire, --score-limit) on the match rules alone, exactly as before host rules (the config keeps <see cref="RuleSet.Default"/>).
+    /// </summary>
+    public static MatchRules MatchRulesFor(ServerArguments a, RuleSet hostRules)
+    {
+        if (ClassicHostRules(a)) return RuleSet.ApplyMatch(new MatchRules { Mode = a.Mode }, hostRules);
+        var rules = new MatchRules { CountdownTime = a.CountdownSeconds ?? MatchRules.DefaultCountdown };
+        if (a.TimeLimitMinutes is { } minutes) rules = rules with { TimeLimit = minutes * 60f };
+        if (a.FriendlyFire is { } friendlyFire) rules = rules with { FriendlyFire = friendlyFire };
+        return rules with { Mode = a.Mode, ScoreLimit = a.ScoreLimit ?? MatchRules.For(a.Mode).ScoreLimit };
     }
 
     static int? Int(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : null;
