@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4618 spec table rows: **3447 tagged**, 768 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
+Scanned 4626 spec table rows: **3455 tagged**, 768 not tagged (read from data with high confidence), 403 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 484 | 422 | 401 | 127 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 132 | 86 | 113 | 54 | 3 |
+| Weapons (critical) | 140 | 94 | 120 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,19 +53,19 @@ Scanned 4618 spec table rows: **3447 tagged**, 768 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3447** | 3130 | 2400 | 1043 | 37 |
+| **All areas** | **3455** | 3138 | 2407 | 1044 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2214 |
-| confidence: medium | 1182 |
-| confidence: low | 1107 |
-| notes: ours | 496 |
-| kind: interpretation | 478 |
+| kind: ours | 2219 |
+| confidence: medium | 1186 |
+| confidence: low | 1110 |
+| notes: ours | 497 |
+| kind: interpretation | 479 |
 | notes: estimate | 370 |
-| kind: estimate | 275 |
+| kind: estimate | 277 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
 | notes: provisional | 85 |
@@ -1075,7 +1075,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (132)
+### Weapons (gameplay-critical) (140)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1247,6 +1247,14 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-17E57E6B` | Shot origin on the move | a converged shot (an input carrying a real camera ray: the client's origin offset from the eye, `MoveFire.Converged`; direction offsets alone, as a Classic bot's aim error sets them, do not count) leaves from the eye the shooter aimed from, before the tick's… (0 m (from 0.2-0.7 m)) | kind: ours; confidence: medium | plan B.6 / D.1 (sim measurement) | Shot origin on the move: compare with SM1 by timing a run over a known distance. Ours: a converged shot (an input carrying a real camera ray: the client's… | ☐ |
 | `R-F8102A67` | Projectile direction on the move | a converged shot's projectile (`MoveFire.Converged`) goes along the view the input carries (as hit-scan shots do), not the body's heading: a plasma shot in a roll, dash or charge leaves along the crosshair; bots and AI (no origin offset) and throws keep the… | kind: ours | plan D.1 (sim measurement) | Projectile direction on the move: compare with SM1 by timing a run over a known distance. Ours: a converged shot's projectile (MoveFire.Converged) goes along the… | ☐ |
 | `R-44F1195A` | Trigger held through a move's end | on the tick a charge (the bull rush, its collision stop, the aerial tackle) or an evade (the roll, a hop, the dash) ends, a trigger still engaged (held, a plasma charge, a charged shot due, a burst) counts as the sprint pull's latch: with Shift + W held the… | kind: ours | lead 43 rulings 2026-12-01 (review I2, IMP-1, MIN-1, MIN-2) | Trigger held through a move's end: compare with SM1 by timing a run over a known distance. Ours: on the tick a charge (the bull rush, its collision stop, the aerial… | ☐ |
+| `R-B953BB54` | Firing arm in a move (client, M5) | a pistol (the pistol family above) that fires inside the roll, the heavy hop, the jump-pack dash or its landing, or in jump-pack flight, is drawn with the pistol's standing aim pose (`SM_1HR_NAV_IdleL_S_Aim_*`, the clip of the down / level / up triple nearest… | kind: ours; confidence: medium | plan C.1-C.2; QA report 5 (80 to 134 degrees off before) | Firing arm in a move (client, M5): compare with SM1 by timing a run over a known distance. Ours: a pistol (the pistol family above) that fires inside the roll, the… | ☐ |
+| `R-E49A2DCC` | Firing arm window | the arm is raised at full weight while a charge or charged shot is held and for 0.111 s after a shot, then fades out smoothly (smoothstep) to nothing at 0.311 s after the shot (0.311 window, 0.2 fade) | kind: estimate; confidence: low | plan C.1 ("a shot within 0.311 s ... fading out over 0.2 s"); the values are not from the data | Firing arm window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the arm is raised at full weight while a charge or charged shot is… | ☐ |
+| `R-81D677AF` | Firing arm clamp | the barrel is turned at most 100 degrees from the torso's front (the shoulders' line and the spine read from the posed skeleton each frame); beyond it the arm stops and the barrel stays off by the rest (100) | kind: estimate; confidence: low; notes: ours | plan C.2 ("about 100 degrees ... ours") | Firing arm clamp: compare with SM1 by feel or video. Ours: the barrel is turned at most 100 degrees from the torso's front (the… | ☐ |
+| `R-8F76773D` | Raise at a move's end (client, M5) | every weapon: while a shot or charge of this player is inside the window above with the weapon up, the ready posture wins over the sprint stop clip (a stop under way is dropped) and is posed at once on any frame of the window when it was not shown in the… | kind: ours; confidence: medium | QA report 5 (a rifle's first two shots after a roll 90 and 40 degrees off, a charge cut 50 to 60) | Raise at a move's end (client, M5): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: every weapon: while a shot or charge of this player is inside the… | ☐ |
+| `R-D3D82869` | Take-off recoil (client, M5) | a shot in the jump-pack take-off gets its recoil clip as in flight (the take-off had no layers) | kind: ours; confidence: medium | plan C.1 | Take-off recoil (client, M5): compare with SM1 by feel or video. Ours: a shot in the jump-pack take-off gets its recoil clip as in flight… | ☐ |
+| `R-7120FA2A` | Firing arm of other players | the same arm from the shot records and the Charging bit; it aims at the last shot record's end point (from the eye) while that shot is inside the window (an evading record's yaw is the body's), else along the record's yaw and pitch (approximate while only… | kind: interpretation; confidence: low | plan C.3 | Firing arm of other players: compare with SM1 by feel or video. Ours: the same arm from the shot records and the Charging bit; it aims at… | ☐ |
+| `R-EC5603F9` | Slugga in a move | no pose change this pass (the Ork's placement path is untouched): the flash and tracer as before | kind: ours; confidence: medium | plan C.4 | Slugga in a move: compare with SM1 by timing a run over a known distance. Ours: no pose change this pass (the Ork's placement path is untouched): the… | ☐ |
+| `R-98EF74FF` | Look aid | `--old-move-fire-pose` (client only, no hash): no firing arm, no take-off recoil and no raise at a move's end (the picture before M5; the simulation is unchanged) | kind: ours | ours | Look aid: compare with SM1 by feel or video. Ours: --old-move-fire-pose (client only, no hash): no firing arm, no… | ☐ |
 | `R-5D32971D` | Restore switch | `--old-move-fire` on the server and every client: item 1's rules on the move under the flag; hashed only under the flag (`old-move-fire`, not written with `--old-first-shot`, so `--old-first-shot` hashes the same with or without it); `--old-first-shot`… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-move-fire on the server and every client: item 1's rules on the… | ☐ |
 
 ### Melee (gameplay-critical) (176)
