@@ -27,14 +27,15 @@ public partial class NetworkView
 
     bool? _boltFxWall;
     bool BoltFxWallOn => _boltFxWall ??= CmdFlag("bolt-fx-wall");
-    (System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, int Surface, System.Numerics.Vector3 Eye)? _bfWall;
+    (System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, int Surface, System.Numerics.Vector3 Eye, System.Numerics.Vector3 Shooter)? _bfWall;
     bool _bfWallSearched;
 
     /// <summary>
-    /// <c>--bolt-fx-wall</c>: the nearest wall within 30 m of <paramref name="v"/>'s chest (24 directions), whose normal leaves <paramref name="range"/> m of open line in front of it: its point, normal, surface and the
-    /// eye there (game space). Searched once.
+    /// <c>--bolt-fx-wall</c>: the nearest wall within 30 m of <paramref name="v"/>'s chest (24 directions), whose normal leaves <paramref name="range"/> m of open line in front of it, its point slid 2.5-5 m along the
+    /// same flat wall so the player is off the camera's line: its point, normal, surface, the eye there and the shooter (game space; the shooter 18 m off at about 50 degrees from the normal, out of the view, so
+    /// the muzzle flash and its light stay out of the frame; the eye when no side is open). Searched once.
     /// </summary>
-    (System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, int Surface, System.Numerics.Vector3 Eye)? BoltFxWallFor(PlayerState v, float range)
+    (System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, int Surface, System.Numerics.Vector3 Eye, System.Numerics.Vector3 Shooter)? BoltFxWallFor(PlayerState v, float range)
     {
         if (_bfWallSearched) return _bfWall;
         if (_client?.Collision is not { } world) return null;
@@ -51,11 +52,57 @@ public partial class NetworkView
             n = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(n.X, n.Y, 0f));
             var start = hit.Point + n * 0.05f;
             if (world.Weapons.Raycast(start, n, range) is not null) continue;   // the camera's line to the wall must be open
+            var up = new System.Numerics.Vector3(0f, 0f, 0.2f);
+            var tangent = new System.Numerics.Vector3(-n.Y, n.X, 0f);
+            (System.Numerics.Vector3 Point, System.Numerics.Vector3 Normal, int Surface, System.Numerics.Vector3 Eye, System.Numerics.Vector3 Shooter)? pick = null;
+            foreach (float d in new[] { 3.5f, -3.5f, 5f, -5f, 2.5f, -2.5f })
+            {
+                // the same flat wall there: a short ray back onto it meets it square on, and the camera's line from it is open
+                if (world.Weapons.Raycast(hit.Point + tangent * d + n * 0.6f, -n, 1.5f) is not { } side) continue;
+                var sn = System.Numerics.Vector3.Dot(side.Normal, n) < 0f ? -side.Normal : side.Normal;
+                if (System.Numerics.Vector3.Dot(sn, n) < 0.95f || world.Weapons.Raycast(side.Point + n * 0.05f, n, range) is not null) continue;
+                var shooter = side.Point + up + n * range;   // fallback: from the eye
+                foreach (float s in new[] { MathF.Sign(d), -MathF.Sign(d) })
+                {
+                    var toShooter = System.Numerics.Vector3.Normalize(n + tangent * (1.2f * s));
+                    if (world.Weapons.Raycast(side.Point + n * 0.05f, toShooter, 18f) is null) { shooter = side.Point + toShooter * 18f + new System.Numerics.Vector3(0f, 0f, 0.3f); break; }
+                }
+                pick = (side.Point, n, world.Weapons.MaterialOf(side.Triangle), side.Point + n * range + up, shooter);
+                break;
+            }
+            if (pick is null) continue;
             bestDistance = hit.Distance;
-            _bfWall = (hit.Point, n, world.Weapons.MaterialOf(hit.Triangle), hit.Point + n * range + new System.Numerics.Vector3(0f, 0f, 0.2f));
+            _bfWall = pick;
         }
-        GD.Print(_bfWall is { } w ? $"bolt-fx-wall: wall at {w.Point} normal {w.Normal} surface {w.Surface} ({_catalogue?.SurfaceName(w.Surface)}), eye {w.Eye}, {range:F1} m" : "bolt-fx-wall: no wall with an open line found");
+        GD.Print(_bfWall is { } w ? $"bolt-fx-wall: wall at {w.Point} normal {w.Normal} surface {w.Surface} ({_catalogue?.SurfaceName(w.Surface)}), eye {w.Eye}, shooter {w.Shooter}, {range:F1} m" : "bolt-fx-wall: no wall with an open line found");
         return _bfWall;
+    }
+
+    bool? _boltFxNoModelFlash;
+    /// <summary><c>--bolt-fx-no-model-flash</c> (capture aid): a shot on a player draws no model flash (<c>CharacterFlashHit</c>), so a still holds the impact effect alone.</summary>
+    bool BoltFxNoModelFlash => _boltFxNoModelFlash ??= CmdFlag("bolt-fx-no-model-flash");
+    Vector3? _bfOffAxis;
+
+    /// <summary>
+    /// <c>--bolt-fx-off-axis &lt;deg&gt;</c> (capture aid, with <c>--bolt-fx-range</c>): the at-range player demo's shot comes from a shooter turned that many degrees about the victim off the camera's line (the first
+    /// side with an open line), so the muzzle flash and its light stay out of the scoped view; <paramref name="toShooter"/> (the camera's side) without the flag or an open side. Chosen once.
+    /// </summary>
+    Vector3 BoltFxOffAxisDir(Vector3 chest, Vector3 toShooter, float range)
+    {
+        if (_bfOffAxis is { } known) return known;
+        float deg = CmdFloat("bolt-fx-off-axis");
+        _bfOffAxis = toShooter;
+        if (!float.IsFinite(deg) || deg == 0f || _client?.Collision is not { } world) return toShooter;
+        foreach (float s in new[] { 1f, -1f })
+        {
+            var d = toShooter.Rotated(Vector3.Up, s * deg * MathF.PI / 180f).Normalized();
+            if (world.Weapons.Raycast(ToNum(chest), ToNum(d), range) is not null) continue;
+            _bfOffAxis = d;
+            GD.Print($"bolt-fx-off-axis: shooter turned {s * deg:F0} deg, open {range:F0} m line");
+            return d;
+        }
+        GD.Print($"bolt-fx-off-axis: no open side at {deg:F0} deg; the shot comes from the camera's side");
+        return toShooter;
     }
 
     bool? _boltFxClear;
@@ -101,7 +148,7 @@ public partial class NetworkView
         if (index < 0 || FxWeapon(name) is not { } w) { if (_boltFxDemoShots++ == 0) GD.Print($"  bolt-fx-demo: no weapon '{name}'"); return true; }
         if (!BoltFxStillsBefore()) return true;   // the frame before the shot is saved first
         _boltFxDemoAt = _connectedFor;
-        var from = eye + new Vector3(0f, -0.15f, 0f);
+        var from = ToGodot(wall.Shooter);   // off to the side, out of the view (the eye when no side was open)
         var dir = (point - from).Normalized();
         FxShot(-999, _config.Weapons[index], w, index, 0, point, ShotHit.World, wall.Surface, DirToGodot(wall.Normal).Normalized(), dir, ToGame(from - dir * 0.9f), own: false, -1, null, rayOrigin: from, rayDir: dir);
         _boltFxDemoShots++;
