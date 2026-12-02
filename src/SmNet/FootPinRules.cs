@@ -239,6 +239,31 @@ public static class FootPinRules
         return new StopHandOffPlan(true, StopNudgeSeconds, !(residual <= StopResidualCount));
     }
 
+    /// <summary>
+    /// QA re-gate (2026-12-02): the unit quaternion of <paramref name="q"/>; false (and identity) when it is not finite or has no length. The stop settle keeps foot turns across frames (a landed boot
+    /// turns a share of the way to the live footprint every frame, a slerp of its own last value), and the products and slerps lose a little length each time: after about 1000 s of sweeping one
+    /// stored turn was far enough off for Godot's <c>Quaternion.Slerp</c> to throw on every frame (12367 errors, the settle stuck on). Every stored turn goes through here.
+    /// </summary>
+    public static bool TryUnitQuaternion(System.Numerics.Quaternion q, out System.Numerics.Quaternion unit)
+    {
+        float l2 = q.LengthSquared();
+        if (!float.IsFinite(l2) || l2 < 1e-12f) { unit = System.Numerics.Quaternion.Identity; return false; }
+        unit = q / System.MathF.Sqrt(l2);
+        return true;
+    }
+
+    /// <summary>
+    /// The stop settle's slerp: both ends made unit first, the result made unit, <paramref name="t"/> clamped to 0 .. 1 (non-finite: 0); the shorter way round. False (and <paramref name="a"/>, or
+    /// identity) when an end is not finite or has no length: the caller ends the settle that frame instead of throwing on every frame after it.
+    /// </summary>
+    public static bool TrySlerpUnit(System.Numerics.Quaternion a, System.Numerics.Quaternion b, float t, out System.Numerics.Quaternion result)
+    {
+        if (!TryUnitQuaternion(a, out var ua)) { result = System.Numerics.Quaternion.Identity; return false; }
+        if (!TryUnitQuaternion(b, out var ub)) { result = ua; return false; }
+        float w = float.IsFinite(t) ? System.Math.Clamp(t, 0f, 1f) : 0f;
+        return TryUnitQuaternion(System.Numerics.Quaternion.Slerp(ua, ub, w), out result);
+    }
+
     /// <summary>Review M1 (2026-12-01): a landed boot follows the live rest footprint at most this fast (m/s; 0.5 mm a frame at 60 fps, as before; ours).</summary>
     public const float StopConvergeSpeed = 0.03f;
     /// <summary>The share of a landed boot's turn toward the live footprint's per 1/60 s (as before at 60 fps; ours).</summary>
