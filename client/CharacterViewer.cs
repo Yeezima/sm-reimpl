@@ -646,6 +646,7 @@ public partial class CharacterViewer : Node3D
         ApplySpineTwist();
         ApplyPoseLayer(stanceMode: true);
         ExtrasPoseOverlay();   // EXTRAS-HOOK: added content's procedural pose over the layers (Musou: the Librarian's cast pose)
+        ExtrasMoveFireOverlay();   // EXTRAS-HOOK: move fire (item 1b M5): the firing arm turned at the shoulder so the barrel lies along the aim (nothing unless the networked view set it this frame)
         ApplyFootPins();
         RecordApplied();   // animation pass 3 (CharacterViewer.Transitions.cs)
         DrawBones();
@@ -852,6 +853,13 @@ public partial class CharacterViewer : Node3D
     /// </summary>
     partial void ExtrasPoseOverlay();
 
+    /// <summary>
+    /// Move fire (player feel item 1b M5, <c>Extras/FirstShot/CharacterViewer.MoveFire.cs</c>): the firing arm of a pistol fired inside a move turned at the shoulder so the barrel lies along the
+    /// aim, after every layer and added content's own overlay, before the feet are pinned. Unimplemented in a build without added content; returns at once unless the networked view asked for it
+    /// in this frame.
+    /// </summary>
+    partial void ExtrasMoveFireOverlay();
+
     /// <summary>An added mode's cross-fade length (s) for a stance change (Musou Mode's weight pass: a floor so stance changes do not snap); none leaves it.</summary>
     partial void ExtrasBlendSeconds(ref float seconds, bool stance);
 
@@ -888,6 +896,7 @@ public partial class CharacterViewer : Node3D
         _clipEntryKeep = keep;   // anim/melee-flow: the melee variant layer fades in with the entry (CharacterViewer.Layers.cs)
         ApplyPoseLayer(stanceMode: false);
         ExtrasPoseOverlay();   // EXTRAS-HOOK: added content's procedural pose over the layers (Musou: the Librarian's cast pose)
+        ExtrasMoveFireOverlay();   // EXTRAS-HOOK: move fire (item 1b M5): the firing arm turned at the shoulder so the barrel lies along the aim (nothing unless the networked view set it this frame)
         _lockSampled = local; _lockSampledAnimation = _animation;
         ApplyClipFootLock();   // anim/melee-flow (CharacterViewer.ClipFootLock.cs): the feet the clip puts down stay where they were put down
         RecordApplied();   // animation pass 3 (CharacterViewer.Transitions.cs)

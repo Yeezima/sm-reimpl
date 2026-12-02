@@ -1,0 +1,104 @@
+using System;
+using System.Numerics;
+
+namespace SmClient.Extras.FirstShot;
+
+/// <summary>
+/// Move fire, client pose layers (player feel item 1b, milestone M5; plan sections C.1 and C.2): the engine-free part of the firing arm laid over a move. Under move fire a pistol fires inside
+/// the roll, the heavy hop, the jump-pack dash and its landing, and in jump-pack flight, while the body shows a whole-body clip whose arm is anywhere (QA report 5: the barrel 80 to 134 degrees
+/// off the aim on the fire frame). The networked view lays the pistol's standing aim pose over the left arm, and then the arm is turned at the shoulder by <see cref="Correction"/> so the barrel
+/// lies along the aim, as far as <see cref="MaxFromTorsoDegrees"/> from the torso's front allows. A rigid turn of the arm about the shoulder turns the barrel by the same rotation, so one turn
+/// puts it exactly on the (clamped) aim. Only the drawing changes: the damaging ray never depends on the pose. All values here are <b>ours</b> (spec "Added content: first shot").
+/// </summary>
+public static class MoveFireAim
+{
+    /// <summary>A shot this recent (seconds) counts as firing: the arm is raised (plan C.1; ours).</summary>
+    public const float FireWindowSeconds = 0.311f;
+    /// <summary>The arm fades back into the move's own clip over the last part of the fire window (seconds; ours).</summary>
+    public const float FadeSeconds = 0.2f;
+    /// <summary>The farthest the barrel is turned from the torso's front (degrees; ours, plan C.2): beyond it the arm stops and the barrel stays off by the rest.</summary>
+    public const float MaxFromTorsoDegrees = 100f;
+
+    /// <summary>
+    /// The weight of the firing arm (0 to 1): full while a charge is held and on the fire frame up to <see cref="FireWindowSeconds"/> minus <see cref="FadeSeconds"/> after the shot, then a
+    /// smooth fade to nothing at <see cref="FireWindowSeconds"/>. <paramref name="sinceShot"/> is the seconds since the last shot (negative or not finite: none).
+    /// </summary>
+    public static float Weight(double sinceShot, bool charging)
+    {
+        if (charging) return 1f;
+        if (!double.IsFinite(sinceShot) || sinceShot < 0) return 0f;
+        double full = FireWindowSeconds - FadeSeconds;
+        if (sinceShot <= full) return 1f;
+        if (sinceShot >= FireWindowSeconds) return 0f;
+        float x = (float)((FireWindowSeconds - sinceShot) / FadeSeconds);
+        return x * x * (3f - 2f * x);
+    }
+
+    /// <summary>The angle between two directions in degrees (0 when either is zero or not finite).</summary>
+    public static float AngleDegrees(Vector3 a, Vector3 b)
+    {
+        if (!Usable(a) || !Usable(b)) return 0f;
+        float d = Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1f, 1f);
+        return MathF.Acos(d) * 180f / MathF.PI;
+    }
+
+    /// <summary>
+    /// <paramref name="dir"/> kept within <paramref name="maxRadians"/> of <paramref name="axis"/>: unchanged inside the cone, else turned toward the axis onto the cone's edge (in the plane of
+    /// the two). Unit length. A direction straight opposite the axis has no plane; it is turned about any axis square to it. Zero or not finite inputs return the other, or +Y.
+    /// </summary>
+    public static Vector3 ClampToCone(Vector3 dir, Vector3 axis, float maxRadians)
+    {
+        if (!Usable(dir)) return Usable(axis) ? Vector3.Normalize(axis) : Vector3.UnitY;
+        dir = Vector3.Normalize(dir);
+        if (!Usable(axis) || !float.IsFinite(maxRadians)) return dir;
+        axis = Vector3.Normalize(axis);
+        maxRadians = Math.Clamp(maxRadians, 0f, MathF.PI);
+        float angle = MathF.Acos(Math.Clamp(Vector3.Dot(dir, axis), -1f, 1f));
+        if (angle <= maxRadians) return dir;
+        var side = dir - axis * Vector3.Dot(dir, axis);
+        if (side.LengthSquared() < 1e-10f) side = Square(axis);
+        side = Vector3.Normalize(side);
+        return Vector3.Normalize(axis * MathF.Cos(maxRadians) + side * MathF.Sin(maxRadians));
+    }
+
+    /// <summary>The shortest rotation that turns <paramref name="from"/> onto <paramref name="to"/> (identity for zero or not finite inputs; a half turn about a square axis when opposite).</summary>
+    public static Quaternion Arc(Vector3 from, Vector3 to)
+    {
+        if (!Usable(from) || !Usable(to)) return Quaternion.Identity;
+        from = Vector3.Normalize(from); to = Vector3.Normalize(to);
+        float d = Math.Clamp(Vector3.Dot(from, to), -1f, 1f);
+        if (d > 0.999999f) return Quaternion.Identity;
+        var axis = Vector3.Cross(from, to);
+        if (axis.LengthSquared() < 1e-12f) axis = Square(from);
+        return Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Acos(d));
+    }
+
+    /// <summary>
+    /// The turn to lay on the firing arm at its shoulder, in the same space as the inputs: the barrel <paramref name="barrel"/> onto the aim <paramref name="aim"/> kept within
+    /// <paramref name="maxFromTorsoDegrees"/> of the torso's front <paramref name="torsoForward"/>, scaled toward identity by <paramref name="weight"/> (0 to 1).
+    /// </summary>
+    public static Quaternion Correction(Vector3 barrel, Vector3 aim, Vector3 torsoForward, float weight, float maxFromTorsoDegrees = MaxFromTorsoDegrees)
+    {
+        if (!float.IsFinite(weight) || weight <= 1e-4f) return Quaternion.Identity;
+        var target = ClampToCone(aim, torsoForward, maxFromTorsoDegrees * MathF.PI / 180f);
+        var full = Arc(barrel, target);
+        return weight >= 1f ? full : Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, full, weight));
+    }
+
+    /// <summary>
+    /// The torso's front from three points of the posed skeleton (any one space): the left and right shoulders and a point low on the spine. The front is square to the shoulder line and to the
+    /// spine's run, on the side a body with +Z up and its right along +X faces (+Y). Null when the points are degenerate.
+    /// </summary>
+    public static Vector3? TorsoForward(Vector3 shoulderLeft, Vector3 shoulderRight, Vector3 spineLow)
+    {
+        var right = shoulderRight - shoulderLeft;
+        var up = (shoulderLeft + shoulderRight) * 0.5f - spineLow;
+        if (!Usable(right) || !Usable(up)) return null;
+        var forward = Vector3.Cross(up, right);
+        return Usable(forward) && forward.LengthSquared() > 1e-10f ? Vector3.Normalize(forward) : null;
+    }
+
+    static bool Usable(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && v.LengthSquared() > 1e-12f;
+
+    static Vector3 Square(Vector3 v) => Vector3.Cross(v, MathF.Abs(v.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY);
+}

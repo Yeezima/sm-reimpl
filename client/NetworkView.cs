@@ -719,6 +719,18 @@ public partial class NetworkView : Node3D
     /// <summary>An added mode's clip time for a marine's strike (Musou Mode's weight pass: the hit and end kept, the wind-up and strike retimed); none leaves it.</summary>
     partial void ExtrasAttackTime(PlayerState state, bool own, ref float attackTime);
 
+    /// <summary>
+    /// Move fire (player feel item 1b M5, <c>Extras/FirstShot/NetworkView.MoveFire.cs</c>): after a move's clip is posed (the roll, hops, dash and landing; jump-pack flight after its layers), the
+    /// firing arm of a pistol that fires inside it, and the take-off's recoil. Does nothing outside Extended and Warfront.
+    /// </summary>
+    partial void ExtrasMoveFireLayers(CharacterViewer character, PlayerState state, bool own);
+
+    /// <summary>
+    /// Move fire (item 1b M5): sets <paramref name="raise"/> while this player fires with the weapon up under move fire, so the ready posture wins over a sprint stop clip and is posed at once
+    /// when it was not shown in the frame before (a shot out of a roll, at a charge cut). Does nothing outside Extended and Warfront.
+    /// </summary>
+    partial void ExtrasMoveFireRaise(PlayerState s, HipTrack t, ref bool raise);
+
     PlayerInput SampleInput(uint tick)
     {
         Ph("input sampling");
@@ -1316,10 +1328,19 @@ public partial class NetworkView : Node3D
         }
         character.ClipFootLock = false;
         // Jump pack: take-off, flight, dive and impact win over a throw (the toss clip is a standing one) ...
-        if (ShowJumpPose(character, JumpPose(state, airborneOnly: true))) { JumpUpperLayers(character, state, throwTime); return; }   // pass 2: the wobble and the upper-body actions in flight
+        if (ShowJumpPose(character, JumpPose(state, airborneOnly: true)))
+        {
+            JumpUpperLayers(character, state, throwTime);   // pass 2: the wobble and the upper-body actions in flight
+            ExtrasMoveFireLayers(character, state, own);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol's firing arm in flight, the shot's recoil in the take-off
+            return;
+        }
         // Evade roll (protocol 13): the class's roll clip at the shown time; the simulation moves the body, the clip is in place.
         // sim/movement-fixes: a roll or hop falling off a drop shows the fall pose after FallRules.EvadeFallDelay in the air (NetworkView.Fall.cs).
-        if (!(EvadeFallingInAir(state) && fallTrack.ChargeFall) && EvadePose(state) is { } roll && character.Pose(roll.Clip, roll.Time, ClipBlends.Evade)) return;
+        if (!(EvadeFallingInAir(state) && fallTrack.ChargeFall) && EvadePose(state) is { } roll && character.Pose(roll.Clip, roll.Time, ClipBlends.Evade))
+        {
+            ExtrasMoveFireLayers(character, state, own);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol fired inside the roll, hop, dash or landing raises its arm onto the aim before the effects read the muzzle
+            return;
+        }
         // Throwing: the toss clip at the throw's time (the simulation ends the throw at ThrowDuration, before the clip's end).
         if (throwTime is { } tt && _tossAnimation is not null && TossShown(state) && (HandoffThrow(character, state, own, _tossAnimation, tt) || character.Pose(_tossAnimation, TossClipTime(tt), ClipBlends.Throw))) return;   // feel/grenades-quickdraw: the wind-up fitted to the release
         // anim/feel-pass (NetworkView.Feel.cs): a slash whose marine moved on keeps its follow-through on the upper body over the strike's exit.
