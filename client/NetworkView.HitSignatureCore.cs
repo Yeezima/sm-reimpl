@@ -37,10 +37,27 @@ public partial class NetworkView
     bool HitFleshSwitchedOnly => _hitFleshSwitchedOnly ??= CmdFlag("hit-flesh-switched-only");
     bool? _hitFleshSwitchedOnly;
 
-    /// <summary><c>--hit-signature a|b|off</c> (default <see cref="HitStruckRules.DefaultTreatment"/>); <c>--old-hit-signature</c> = off. B is added content (Extended); elsewhere it plays as A.</summary>
-    string HitSignatureArg => _hitSignatureArg ??= CmdFlag("old-hit-signature") ? "off"
-        : (CmdArg("hit-signature")?.Trim().ToLowerInvariant()) is "a" or "b" or "off" ? CmdArg("hit-signature")!.Trim().ToLowerInvariant() : HitStruckRules.DefaultTreatment;
+    /// <summary>
+    /// <c>--hit-signature a|b|off</c>; <c>--old-hit-signature</c> = off (the behaviour before the owner's pick). With neither, the default: added content's in Classic Extended (B, owner
+    /// 2026-12-02; <see cref="ExtrasHitSignatureDefault"/>), else <see cref="HitStruckRules.DefaultTreatment"/> (A). B is added content (Extended); elsewhere it plays as A. The default
+    /// is read each time (the match's profile can be known after the first ask); the flags once.
+    /// </summary>
+    string HitSignatureArg
+    {
+        get
+        {
+            _hitSignatureArg ??= CmdFlag("old-hit-signature") ? "off"
+                : (CmdArg("hit-signature")?.Trim().ToLowerInvariant()) is "a" or "b" or "off" ? CmdArg("hit-signature")!.Trim().ToLowerInvariant() : "";
+            if (_hitSignatureArg.Length > 0) return _hitSignatureArg;
+            string treatment = HitStruckRules.DefaultTreatment;
+            ExtrasHitSignatureDefault(ref treatment);   // EXTRAS-HOOK: hit-signatures, Classic Extended's default treatment (Extras/HitSignature)
+            return treatment;
+        }
+    }
     string? _hitSignatureArg;
+
+    /// <summary>Added content: the default treatment when no flag picks one (Classic Extended: B; owner 2026-12-02).</summary>
+    partial void ExtrasHitSignatureDefault(ref string treatment);
 
     /// <summary>Treatment A draws in this match (A, or B which includes it): Classic PvP only.</summary>
     bool TreatmentA => HitSignatureArg != "off" && PlayerHitFxRules.Classic(MatchExtras);
@@ -315,13 +332,16 @@ public partial class NetworkView
     // ---- treatment A: the original armour contact effect ----
 
     /// <summary>A contact effect drawn on a victim holds back the generic sparks of the report and the mark for him this long (s; ours).</summary>
-    const double ContactDedupeSeconds = 0.6;
-    readonly Dictionary<int, double> _contactAt = new();
+    const double ContactDedupeSeconds = HitContactLedger.Window;
+    readonly HitContactLedger _contactAt = new();
     int _contactFx;
     bool _contactFxBuilt;
 
-    /// <summary>Whether a contact effect was drawn on <paramref name="victim"/> within <see cref="ContactDedupeSeconds"/> (the generic sparks are then not drawn: one contact effect per hit).</summary>
-    bool HitContactFresh(int victim) => victim > 0 && _contactAt.TryGetValue(victim, out double at) && _connectedFor - at < ContactDedupeSeconds;
+    /// <summary>
+    /// Whether a contact effect was drawn on <paramref name="victim"/> by <paramref name="attacker"/> (at or under 0: unknown, any attacker) with a hit of this kind within
+    /// <see cref="ContactDedupeSeconds"/> (the generic sparks are then not drawn: one contact effect per hit). Review F5: another attacker's or another kind's sparks are not held back.
+    /// </summary>
+    bool HitContactFresh(int victim, int attacker, bool melee) => _contactAt.Fresh(victim, attacker, melee, _connectedFor);
 
     /// <summary>Added content: a hit's contact (world, Godot space), its direction and class, for treatment B's contact flash (Extras/HitSignature).</summary>
     partial void ExtrasHitContact(int victim, int attacker, Vector3 contact, Vector3 dir, HitStruck struck, bool melee, bool own, double delay);
@@ -389,9 +409,20 @@ public partial class NetworkView
     }
 
     /// <summary>The contact effect of a melee strike's armour entry: the first armour effect of the strike's primary hit container that has a spark-only derivative.</summary>
+    /// <remarks>Added content (Classic Extended, owner 2026-12-02): a step with none borrows a later combo step's of the same weapon (<see cref="ExtrasMeleeContactBorrow"/>; the chainsword's
+    /// first strike).</remarks>
     string? MeleeContactSystem(PlayerState attacker, bool heavy, int step)
     {
-        if (_catalogue is null || _soundTriggers is null || _fx is null || _meleeContactTables is not { } tables || MeleeWargear(attacker) is not { } wargear) return null;
+        if (MeleeWargear(attacker) is not { } wargear) return null;
+        var system = MeleeContactSystemOf(wargear, heavy, step);
+        if (system is null) ExtrasMeleeContactBorrow(wargear, heavy, step, ref system);   // EXTRAS-HOOK: hit-signatures, borrowed sparks for a step with no armour contact (Extras/HitSignature)
+        return system;
+    }
+
+    /// <summary>The contact effect of one strike of <paramref name="wargear"/> (<paramref name="step"/> as <c>PlayerState.MeleeStep</c>), or null when its hit container has no armour spark entry.</summary>
+    string? MeleeContactSystemOf(string wargear, bool heavy, int step)
+    {
+        if (_catalogue is null || _soundTriggers is null || _fx is null || _meleeContactTables is not { } tables) return null;
         string ability = _soundTriggers.MeleeHitAbility(wargear, heavy, step);
         if (!_soundTriggers.MeleeAbilityContainers.TryGetValue((wargear, ability, false), out var containers)) return null;
         foreach (var c in containers)
@@ -399,6 +430,9 @@ public partial class NetworkView
                 if (_fx.System(HitContactFx.SparkName(p.Name)) is not null) return HitContactFx.SparkName(p.Name);
         return null;
     }
+
+    /// <summary>Added content: a melee contact effect for a strike whose own hit container has none (<paramref name="system"/> null on entry; Classic Extended borrows a later step's).</summary>
+    partial void ExtrasMeleeContactBorrow(string wargear, bool heavy, int step, ref string? system);
 
     /// <summary>
     /// Draws treatment A's contact effect (armour or the breaking hit only; a health hit keeps each profile's own look) and hands the contact to treatment B. Returns true when an
@@ -419,11 +453,7 @@ public partial class NetworkView
             {
                 e.ReachCap = SparkReachCap;
                 drawn = true; fx = system; _contactFx++;
-                if (victim > 0)
-                {
-                    _contactAt[victim] = _connectedFor + delay;
-                    if (_contactAt.Count > 32) foreach (var gone in _contactAt.Where(kv => _connectedFor - kv.Value > 2).Select(kv => kv.Key).ToList()) _contactAt.Remove(gone);
-                }
+                _contactAt.Drawn(victim, attacker, melee, _connectedFor + delay);
             }
         }
         ExtrasHitContact(victim, attacker, contact, dir, struck, melee, own, delay);   // EXTRAS-HOOK: hit-signatures, the readable treatment's contact flash (Extras/HitSignature)

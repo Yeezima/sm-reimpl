@@ -66,13 +66,47 @@ public class HitSignatureRulesTests
     }
 
     [Fact]
-    public void Defaults_until_the_owner_picks()
+    public void The_pooled_flash_fades_as_the_tween_did()
     {
-        // Lead ruling 2026-11-30: part S on, the treatments and the crunch off (selected by flags for the clips). The flip after the pick changes these lines.
+        // Review F3: the pool drives the fade per frame from these rules (no tween, no per-hit material).
+        Assert.Equal(1f, HitSignatureRules.FlashAlpha(0));
+        Assert.Equal(1f, HitSignatureRules.FlashAlpha(0.05));
+        Assert.Equal(0.5f, HitSignatureRules.FlashAlpha(0.075), 3);
+        Assert.Equal(0f, HitSignatureRules.FlashAlpha(0.10));
+        Assert.Equal(0f, HitSignatureRules.FlashAlpha(-0.01));
+        // The colour blends from the start colour to the end colour over the fade: the breaking hit white-gold, a fifth of the way, red.
+        Assert.Equal(((byte)255, (byte)235, (byte)180), HitSignatureRules.FlashColourBlend(HitStruck.Breaking, 0.02));
+        Assert.Equal(((byte)255, (byte)196, (byte)149), HitSignatureRules.FlashColourBlend(HitStruck.Breaking, 0.06));
+        Assert.Equal(((byte)255, (byte)40, (byte)24), HitSignatureRules.FlashColourBlend(HitStruck.Breaking, 0.10));
+        Assert.Equal(((byte)255, (byte)235, (byte)180), HitSignatureRules.FlashColourBlend(HitStruck.Armour, 0.09));
+        Assert.Equal(((byte)255, (byte)40, (byte)24), HitSignatureRules.FlashColourBlend(HitStruck.Flesh, 0.0));
+        Assert.Equal(8, HitSignatureRules.FlashPoolSize);
+    }
+
+    [Fact]
+    public void The_chainsword_first_strike_borrows_the_next_steps_contact()
+    {
+        // Owner 2026-12-02 (Classic Extended): the first combo step's hit container has no armour spark entry, so it borrows the next step's.
+        const string Contact = "hitsig_contact_chainsword_mp_ceramite_armor";
+        string? Chainsword(bool heavy, int step) => !heavy && step >= 2 ? Contact : null;
+        Assert.Equal(Contact, HitSignatureRules.BorrowContact(false, 1, Chainsword));
+        Assert.Equal(Contact, HitSignatureRules.BorrowContact(false, 0, Chainsword));   // step 0: the first light strike
+        Assert.Equal(Contact, HitSignatureRules.BorrowContact(true, 3, Chainsword));    // a heavy strike with none in its chain takes the light chain's
+        // The nearest later step wins; none within reach: none.
+        Assert.Equal("s3", HitSignatureRules.BorrowContact(false, 1, (h, s) => s >= 3 ? $"s{s}" : null));
+        Assert.Null(HitSignatureRules.BorrowContact(false, 1, (h, s) => null));
+        Assert.Null(HitSignatureRules.BorrowContact(false, 1, (h, s) => s > 1 + HitSignatureRules.BorrowSteps ? "far" : null));
+    }
+
+    [Fact]
+    public void Defaults_after_the_owners_pick()
+    {
+        // The owner's pick from the clips (2026-12-02): Classic Extended B and crunch a2; the core (Faithful) A. --old-hit-signature / --old-armour-crunch give off.
         Assert.True(HitStruckRules.DefaultOn);
-        Assert.Equal("off", HitStruckRules.DefaultTreatment);
-        Assert.Equal("off", HitSignatureRules.DefaultTreatment);
-        Assert.Equal("off", HitSignatureRules.DefaultCrunch);
+        Assert.Equal("a", HitStruckRules.DefaultTreatment);
+        Assert.Equal("b", HitSignatureRules.DefaultTreatment);
+        Assert.Equal("a2", HitSignatureRules.DefaultCrunch);
+        Assert.Contains(HitSignatureRules.DefaultCrunch, HitSignatureRules.CrunchNames);
         Assert.Equal(-12f, HitSignatureRules.BreakTickDb);
         Assert.Equal("play_armor_break", HitSignatureRules.BreakEvent);
     }

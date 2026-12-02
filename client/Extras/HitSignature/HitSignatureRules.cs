@@ -11,7 +11,7 @@ namespace SmClient.Extras.HitSignature;
 /// <item><see cref="On"/>: the gate, the Extended profile's blood flag in Classic PvP (the classic-hit-effects precedent; no flag of its own, so no config hash moves).</item>
 /// <item><see cref="Crunch"/>: the armour post's crunch (owner: "the armor clang sound actually needs to be more of a crunch"): (a) the original armour impact reshaped (a1 / a2 / a3), (b) an
 /// alternative ORIGINAL layer from the install's banks in place of the weapon's armour case (b1 / b2). Every value ours, provisional, for his ear.</item>
-/// <item>Treatment B, "readable signature": the contact flash (<see cref="FlashWorldRadius"/>, <see cref="FlashColour"/>, the fade times <see cref="FlashFullSeconds"/> / <see cref="FlashFadeSeconds"/>) and the break tick (<see cref="BreakEvent"/>).
+/// <item>Treatment B, "readable signature": the contact flash (<see cref="FlashWorldRadius"/>, <see cref="FlashColour"/>, <see cref="FlashAlpha"/>, the pool <see cref="FlashPoolSize"/>) and the break tick (<see cref="BreakEvent"/>).
 /// Not built (lead ruling 2026-11-30): the victim pose hold, the impact duck, the camera micro-kick.</item>
 /// </list>
 /// </summary>
@@ -20,10 +20,10 @@ public static class HitSignatureRules
     /// <summary>Classic PvP with the Extended profile's blood (<see cref="ContentExtras.Gore"/>): never Faithful, Musou Mode or Warfront.</summary>
     public static bool On(ContentExtras extras) => PlayerHitFxRules.Classic(extras) && extras.HasFlag(ContentExtras.Gore);
 
-    /// <summary>The crunch until the owner picks (lead ruling 2026-11-30: off, selected by <c>--armour-crunch</c>).</summary>
-    public const string DefaultCrunch = "off";
-    /// <summary>The visual treatment's default is the core's (<see cref="HitStruckRules.DefaultTreatment"/>).</summary>
-    public const string DefaultTreatment = HitStruckRules.DefaultTreatment;
+    /// <summary>The crunch in Classic Extended (the owner's pick from the clips, 2026-12-02: a2; <c>--armour-crunch</c> selects another, <c>--old-armour-crunch</c> = off as before the pick).</summary>
+    public const string DefaultCrunch = "a2";
+    /// <summary>The visual treatment in Classic Extended (the owner's pick, 2026-12-02: B, which is A plus the own hit's contact flash); elsewhere the core's (<see cref="HitStruckRules.DefaultTreatment"/>, A).</summary>
+    public const string DefaultTreatment = "b";
 
     /// <summary>The crunch variants, in clip order.</summary>
     public static readonly string[] CrunchNames = ["off", "a1", "a2", "a3", "b1", "b2"];
@@ -70,6 +70,50 @@ public static class HitSignatureRules
     {
         float r = FlashScreenFraction * 2f * MathF.Max(0f, distance) * MathF.Tan(fovDegrees * MathF.PI / 360f);
         return Math.Clamp(r, FlashMinRadius, FlashMaxRadius);
+    }
+
+    /// <summary>The flash's opacity at <paramref name="age"/> s: 1 while full, then linear to 0 (the pooled flash's fade, review F3).</summary>
+    public static float FlashAlpha(double age)
+    {
+        float a = (float)age;   // in float, as the constants: the end of the fade is exactly 0
+        return a < 0f ? 0f : a <= FlashFullSeconds ? 1f : a >= FlashSeconds ? 0f : 1f - (a - FlashFullSeconds) / FlashFadeSeconds;
+    }
+
+    /// <summary>
+    /// Review F3 (2026-12-02, B a default): the flashes come from a pool of this many nodes sharing one sphere mesh (scaled to the radius), each with its own material made once at load;
+    /// a hit takes the next one in turn (a ninth flash within 0.10 s reuses the oldest). Ours.
+    /// </summary>
+    public const int FlashPoolSize = 8;
+
+    /// <summary>The flash's colour at <paramref name="age"/> s, blended over the fade from its start colour to its end colour (as the tween before the pool did).</summary>
+    public static (byte R, byte G, byte B) FlashColourBlend(HitStruck struck, double age)
+    {
+        var (r0, g0, b0) = FlashColour(struck, 0);
+        var (r1, g1, b1) = FlashColour(struck, FlashSeconds);
+        float t = age <= FlashFullSeconds ? 0f : 1f - FlashAlpha(age);
+        static byte Lerp(byte a, byte b, float t) => (byte)MathF.Round(a + (b - a) * t);
+        return (Lerp(r0, r1, t), Lerp(g0, g1, t), Lerp(b0, b1, t));
+    }
+
+    // ---- added content: borrowed sparks ----
+
+    /// <summary>How many later combo steps a strike with no armour contact effect looks through for one to borrow (owner 2026-12-02, Classic Extended; ours).</summary>
+    public const int BorrowSteps = 4;
+
+    /// <summary>
+    /// Borrowed sparks (Classic Extended, owner 2026-12-02; a deliberate change): a strike whose own hit container has no armour contact effect (the chainsword's first combo step) takes
+    /// the next combo step's of the same weapon that has one (<paramref name="stepSystem"/>: the contact of one (heavy, step), null when none); a heavy strike with none in its own chain
+    /// then looks through the light chain. <paramref name="step"/> as <c>PlayerState.MeleeStep</c> (0: the first light strike). Null when no step has one.
+    /// </summary>
+    public static string? BorrowContact(bool heavy, int step, Func<bool, int, string?> stepSystem)
+    {
+        int from = Math.Max(step, 1);
+        for (int s = from + 1; s <= from + BorrowSteps; s++)
+            if (stepSystem(heavy, s) is { } next) return next;
+        if (heavy)
+            for (int s = 1; s <= BorrowSteps; s++)
+                if (stepSystem(false, s) is { } light) return light;
+        return null;
     }
 
     /// <summary>Armour: white-gold (255, 235, 180); flesh: red (255, 40, 24); the breaking hit: white-gold while full, red as it fades.</summary>

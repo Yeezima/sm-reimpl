@@ -390,7 +390,7 @@ public partial class NetworkView
                     // the confirmed class's sparks (review of 2b89de15, finding 6): left by the impact to this mark
                     var (yellow, red) = GunfireMarkSparks(look, visual, shot.ArmourUp);
                     var at = ShotEntry(o, shot);   // on his drawn body, not where the shot met him a draw lag ago (review 3, finding 6)
-                    if (yellow) ArmourSparks(at, shot.Dir, wait, o.PlayerId);
+                    if (yellow) ArmourSparks(at, shot.Dir, wait, o.PlayerId, attacker: shot.Shooter);
                     if (red) RedSparks(at, shot.Dir, wait);
                 }
                 bool drawn = false;
@@ -632,7 +632,7 @@ public partial class NetworkView
         var hist = histCount > 0 ? _histScratch : null;
         var look = HitDirLook;
         // hit-signatures treatment A: another attacker's confirmed armour contact draws the data's contact effect in place of the directional sparks; the own strike drew its own at the strike
-        bool contactDrawn = HitContactFresh(m.Victim)
+        bool contactDrawn = HitContactFresh(m.Victim, m.Attacker, melee: true)
             || (!ownAttacker && HitContact(m.Victim, m.Attacker, contact, dir, SmContent.HitStruckRules.OfMark(m.Shield, m.Health), melee: true, own: false, 0.0, MeleeContactSystem(attacker, m.Heavy, attacker.MeleeStep), "M5v"));
         if (HasSparks(visual) && look.HasFlag(DirLook.MeleeSparks) && !contactDrawn)
         {
