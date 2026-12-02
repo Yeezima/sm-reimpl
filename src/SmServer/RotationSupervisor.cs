@@ -378,8 +378,8 @@ static class RotationSupervisor
     }
 
     /// <summary>
-    /// The <c>--maps</c> rotation. devtools-mode-pick (protocol 96): <paramref name="replan"/> gives the list for another mode (<see cref="PlanForMode"/>; null: keep the list) when a child's developer tools
-    /// picked one; the rotation then plays in that mode from the picked map on (<see cref="RotationTurns"/>).
+    /// The <c>--maps</c> rotation. devtools-mode-pick (protocol 96): <paramref name="replan"/> gives the list for another mode (<see cref="PlanForMode"/>; null or empty: the picked map alone is played)
+    /// when a child's developer tools picked one; the rotation then plays in that mode from the picked map on (<see cref="RotationTurns"/>).
     /// </summary>
     public static int Run(IReadOnlyList<string> args, List<string> maps, Func<GameMode, List<string>?>? replan = null)
     {
@@ -396,7 +396,7 @@ static class RotationSupervisor
             Console.WriteLine($"rotation: match {Math.Max(turns.Turn, 0) + 1} on {MapLabel(turns.Map)}{(turns.Forced ? " (picked with the developer tools)" : "")}{(turns.ForcedMode is not null ? $" in {turns.ForcedMode}" : "")}{(turns.Home is not null ? $"; the rotation's mode is {turns.Home} (picked with the developer tools)" : "")}");
             var (code, pick, pickMode, pickHome, _) = RunChild(exe, host, ChildArguments(turnArgs, turns.Map, loads++, turns.ForcedMode), p => running = p, ModeOf(turnArgs));
             if (code != ServerCommandLine.RotationExit) return code;
-            if (turns.Next(pick, pickMode, pickHome) is { } changed) Console.WriteLine($"rotation: the mode is now {turns.Home}; {changed.Count} map{(changed.Count == 1 ? "" : "s")}: {string.Join(", ", changed)}");
+            if (turns.Next(pick, pickMode, pickHome) is { } changed) Console.WriteLine($"rotation: the mode is now {turns.Home}; {changed.Count} map{(changed.Count == 1 ? "" : "s")}: {string.Join(", ", changed.Select(MapLabel))}");   // a picked map file by its file name only
         }
     }
 

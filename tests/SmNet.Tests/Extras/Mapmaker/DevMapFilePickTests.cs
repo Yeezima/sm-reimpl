@@ -227,6 +227,10 @@ public sealed class DevMapFilePickTests : IDisposable
         h.Run(TimeSpan.FromSeconds(0.3));
         Assert.EndsWith("a.smmap", h.Server.PickedMap);   // the first pick, onto the end screen already showing
         Assert.True(h.Server.RotationDue);
+        me.SendDevCommand(DevCommandKind.PickMapFile, 1, true, CustomMaps.PickCheck("b.smmap"));   // devtools-mode-pick review: a second file pick now says so in words
+        h.Run(TimeSpan.FromSeconds(0.3));
+        Assert.Equal((DevNote.Applied, "A map or mode change is already on its way."), (me.Dev!.Note, me.Dev.Text));
+        Assert.EndsWith("a.smmap", h.Server.PickedMap);
     }
 
     [Fact]

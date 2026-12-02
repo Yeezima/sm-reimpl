@@ -174,6 +174,18 @@ public sealed class DevModePickTests
     }
 
     [Fact]
+    public void A_supervised_server_whose_map_list_was_unreadable_refuses_and_says_why()
+    {
+        // review: Supervised with no ModeMaps happens only when the install's map list could not be read at start (Program.cs)
+        var (h, log) = Make(new DevToolsSetup(IPAddress.Loopback, null, Supervised: true), "mp_tdm_09");
+        Pick(h, GameMode.SeizeGround);
+        Assert.Null(h.Server.PickedMap);
+        Assert.Equal(MatchState.Playing, h.Server.World.State);
+        Assert.Equal((DevNote.NoMapChange, "The install's map list could not be read; the mode pick is off on this server."), (h.Clients[0].Dev!.Note, h.Clients[0].Dev!.Text));
+        Assert.Contains(log, l => l == "dev tools: mode pick refused: the install's map list could not be read at start, so this server has no map lists");
+    }
+
+    [Fact]
     public void A_mode_pick_is_refused_in_Musou_Mode()
     {
         if (!ContentExtras.Compiled) return;   // a build without added content has no Musou Mode
@@ -358,6 +370,12 @@ public sealed class DevModePickTests
             Assert.Equal("mp_tdm_09", turns.Map);   // the picked map again, in the picked mode, until another pick
             Assert.DoesNotContain("mp_tdm_01", turns.Maps);
         }
+        // a picked map file (added content) alone too; the supervisor's log names it by its file name only
+        string file = Path.Combine(Path.GetTempPath(), "private", "open.smmap");   // rooted on any platform
+        var files = new RotationSupervisor.RotationTurns(annihilation, _ => null);
+        Assert.Equal([file], files.Next(file, null, "seize"));
+        Assert.Equal((file, (string?)"seize"), (files.Map, files.Home));
+        Assert.Equal(["open.smmap"], files.Maps.Select(RotationSupervisor.MapLabel));
     }
 
     [Fact]
