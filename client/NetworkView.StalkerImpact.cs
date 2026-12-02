@@ -58,6 +58,33 @@ public partial class NetworkView
         return _bfWall;
     }
 
+    bool? _boltFxClear;
+    float? _bfClearTurn;
+
+    /// <summary>
+    /// <c>--bolt-fx-clear</c> (with <c>--bolt-fx-range</c>): the demo shooter's turn about the victim (radians, as <c>--bolt-fx-angle</c> sets it) nearest to <paramref name="turn"/> whose line from his chest to the shooter
+    /// <paramref name="range"/> m away is open (24 directions), so the camera at the shooter's eye sees the hit in an open area; chosen once.
+    /// </summary>
+    float BoltFxClearTurn(PlayerState v, float range, float turn)
+    {
+        if (!(_boltFxClear ??= CmdFlag("bolt-fx-clear")) || !float.IsFinite(range) || range <= 1f || _client?.Collision is not { } world) return turn;
+        if (_bfClearTurn is { } known) return known;
+        var chest = v.Position + new System.Numerics.Vector3(0f, 0f, 1.45f);
+        for (int k = 0; k < 24; k++)
+        {
+            float t = turn + (k % 2 == 0 ? 1f : -1f) * ((k + 1) / 2) * MathF.Tau / 24f;
+            // the demo's shooter direction in Godot space (sin t, 0, -cos t) is game (sin t, cos t, 0)
+            var dir = new System.Numerics.Vector3(MathF.Sin(t), MathF.Cos(t), 0f);
+            if (world.Weapons.Raycast(chest, dir, range + 1f) is not null) continue;
+            _bfClearTurn = t;
+            GD.Print($"bolt-fx-clear: turn {t * 180f / MathF.PI:F0} deg has an open {range:F0} m line");
+            return t;
+        }
+        _bfClearTurn = turn;
+        GD.Print($"bolt-fx-clear: no open {range:F0} m line found; the demo's turn is kept");
+        return turn;
+    }
+
     /// <summary><c>--bolt-fx-wall</c>: holds the camera on the wall and fires the demo shot at it every 2.4 s; returns false when there is no wall.</summary>
     bool BoltFxWallDemo(PlayerState v, string name)
     {

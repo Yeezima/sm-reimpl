@@ -85,6 +85,7 @@ public partial class NetworkView
         var chest = ToGodot(v.Position + new System.Numerics.Vector3(0f, 0f, 1.45f));
         // The camera: 5 m away, 28 degrees off the line to the shooter's side, a little above the chest, looking at it.
         float turn = CmdFloat("bolt-fx-angle") is var deg && float.IsFinite(deg) ? 0.6f + deg * MathF.PI / 180f : 0.6f;   // fx/tracers-impact: --bolt-fx-angle <deg> turns the shooter about the victim (a clear line in the capture)
+        turn = BoltFxClearTurn(v, CmdFloat("bolt-fx-range"), turn);   // stalker-impact capture aid --bolt-fx-clear: an open line to the shooter (NetworkView.StalkerImpact.cs)
         var toShooter = new Vector3(MathF.Sin(turn), 0f, -MathF.Cos(turn));
         var eye = chest + toShooter * 5.2f + new Vector3(0f, 0.25f, 0f) + new Vector3(-toShooter.Z, 0f, toShooter.X) * 1.6f;
         _camera.GlobalTransform = new Transform3D(Basis.LookingAt((chest - eye).Normalized(), Vector3.Up), eye);
