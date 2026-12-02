@@ -3665,8 +3665,7 @@ machine, tested in `SeizeSoundsTests`), `client/NetworkView.Sound.Match.cs`, `Sm
 
 ### Added content: the content switch (E1; server, client and config hash; no protocol change)
 
-The owner (2026-10-28): "i want to retain the ability to separate the 'added content' work from the rest of the project at any time. the first
-'meta' milestone for the project is still a '95% or more faithful reproduction of sm1 with a new game engine'." Added content is a whole system,
+The owner's October 28 goal was to keep added content separable and target at least 95% fidelity to the original Space Marine multiplayer in the mod's Classic profile. Added content is a whole system,
 faction, mode or mechanic SM1 multiplayer did not have (the Ork Boy, gore), removable in one piece; the owner's changes to things SM1 had (bolter
 balance, blind by facing, blockers) are not switched, only tagged. Contract and folders: `docs/added-content.md`. Code: `SmSim/ContentExtras.cs`
 (`ContentExtras`, `ContentProfiles`), `SimConfig.Hash` (the extras block), `GameplayTuning.LoadForMatch`, `SmServer` (`--content`, startup line,

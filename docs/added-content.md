@@ -1,7 +1,6 @@
 # Added content: the boundary
 
-The owner (2026-10-28, verbatim): "i want to retain the ability to separate the 'added content' work from the rest of the project at any
-time. the first 'meta' milestone for the project is still a '95% or more faithful reproduction of sm1 with a new game engine'."
+The owner's October 28 goal was to keep added content separable and target at least 95% fidelity to the original Space Marine multiplayer in the mod's Classic profile.
 
 **Added content** is a whole system, faction, mode or mechanic SM1 multiplayer did not have, removable in one piece: the Ork Boy, gore, future
 executions. The owner's changes to things SM1 had (the bolter balance, the blind grenade by facing, the spawn-room blockers above jump height,
