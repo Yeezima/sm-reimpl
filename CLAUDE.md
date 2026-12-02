@@ -1,6 +1,8 @@
 # CLAUDE.md — sm-reimpl
 
 ## Goal
+Public positioning: SM-Reimpl is an unofficial multiplayer mod for *Warhammer 40,000: Space Marine* (2011) on PC. It requires the original Steam installation. Use this framing in player-facing materials; technical descriptions may explain the custom client and server without presenting the mod as a separate game.
+
 Reimplement the **multiplayer** of *Warhammer 40,000: Space Marine* (2011, PC, Steam app 55150) as faithfully as the
 evidence allows. The engine reads content from each player's own install. The intentional change is server-authoritative
 networking with dedicated servers. Everything else defaults to the original behavior: no redesign, rebalancing, or new
