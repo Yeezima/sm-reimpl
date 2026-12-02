@@ -347,6 +347,7 @@ public partial class NetworkView : Node3D
     public override void _ExitTree()
     {
         ExtrasExit();   // EXTRAS-HOOK: added content lets go of what it shared outside this view
+        SoundSystem.SetClassicMatch(true);   // review finding 2: the menus take Master's new limiter ceiling again
         LoadDraws3D(true);   // polish P3 review: a map load left between its build and its last warm-up never leaves the window's 3D off
         // Tell the server right away (best effort); otherwise it would drop this player only after its timeout.
         PadTeardown();

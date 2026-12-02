@@ -84,6 +84,19 @@ public class HitSignatureRulesTests
     }
 
     [Fact]
+    public void An_unknown_armour_crunch_name_plays_off_as_the_start_line_says()
+    {
+        // Review finding 4 (2026-12-02): an unknown --armour-crunch name played the default (a2) while the start line said off.
+        Assert.Equal("off", HitSignatureRules.CrunchFor("a9", old: false));
+        Assert.Equal("off", HitSignatureRules.CrunchFor("crunchy", false));
+        Assert.Equal(HitSignatureRules.DefaultCrunch, HitSignatureRules.CrunchFor(null, false));   // no flag: the owner's pick
+        Assert.Equal(HitSignatureRules.DefaultCrunch, HitSignatureRules.CrunchFor("  ", false));
+        Assert.Equal("b1", HitSignatureRules.CrunchFor(" B1 ", false));                          // any case, trimmed
+        Assert.Equal("off", HitSignatureRules.CrunchFor("a1", old: true));                         // --old-armour-crunch wins
+        foreach (var name in HitSignatureRules.CrunchNames) Assert.Equal(name, HitSignatureRules.CrunchFor(name, false));
+    }
+
+    [Fact]
     public void The_chainsword_first_strike_borrows_the_next_steps_contact()
     {
         // Owner 2026-12-02 (Classic Extended): the first combo step's hit container has no armour spark entry, so it borrows the next step's.

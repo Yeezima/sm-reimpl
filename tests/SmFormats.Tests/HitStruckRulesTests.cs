@@ -20,6 +20,28 @@ public class HitStruckRulesTests
     }
 
     [Fact]
+    public void A_report_classes_its_last_hit_not_the_frames_summed_damage()
+    {
+        // Review finding 1 (2026-12-02): one frame's report sums every hit (here an armoured A that kept armour, 30 shield, and a bare B, 20 health) but names only the last victim (B).
+        // The sums read as the breaking hit; B's own hit is flesh (his armour bit false), and so is the post.
+        float summedShield = 30f, summedHealth = 20f;
+        Assert.Equal(HitStruck.Breaking, HitStruckRules.OfDamage(summedShield, summedHealth));   // the old rule: an armour post on a bare victim (the part S hole)
+        Assert.Equal(HitStruck.Flesh, HitStruckRules.OfReport(lastArmoured: false, victimShield: 0f, healthDamage: summedHealth));
+        // The same two hits the other way round (B first, A last, A keeps 40 shield): armour, though the sums took health.
+        Assert.Equal(HitStruck.Armour, HitStruckRules.OfReport(lastArmoured: true, victimShield: 40f, healthDamage: summedHealth));
+        // One victim: armour gone after an armoured hit that took health is the breaking hit; with no health taken it stays armour.
+        Assert.Equal(HitStruck.Breaking, HitStruckRules.OfReport(true, 0f, 6f));
+        Assert.Equal(HitStruck.Armour, HitStruckRules.OfReport(true, 0f, 0f));
+        Assert.Equal(HitStruck.Armour, HitStruckRules.OfReport(true, HitFeedbackRules.DamageEpsilon / 2f, HitFeedbackRules.DamageEpsilon / 2f));
+        Assert.Equal(HitStruck.Breaking, HitStruckRules.OfReport(true, HitFeedbackRules.DamageEpsilon / 2f, 1f));
+        // Never unknown: every report hit has a class.
+        foreach (bool armoured in new[] { false, true })
+            foreach (float shield in new[] { 0f, 50f })
+                foreach (float health in new[] { 0f, 10f })
+                    Assert.NotEqual(HitStruck.Unknown, HitStruckRules.OfReport(armoured, shield, health));
+    }
+
+    [Fact]
     public void Marks_bits_and_own_states_class_the_same_way()
     {
         Assert.Equal(HitStruck.Armour, HitStruckRules.OfMark(true, false));

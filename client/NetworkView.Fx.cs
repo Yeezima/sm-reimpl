@@ -221,6 +221,7 @@ public partial class NetworkView
         if (assets.Death is { } death) GD.Print($"death effects: {death.Marines.All.Count()} marine and {death.Chaos.All.Count()} Chaos actions, {death.Families.Count} weapons by family, {death.EffectNames.Count()} effects{(death.Notes.Count > 0 ? "; " + string.Join("; ", death.Notes) : "")}");
         _fxNote = $"{assets.Catalogue.Weapons.Count} weapons, {assets.Catalogue.Thrown.Count} thrown items, {assets.Catalogue.Containers.Count} impact containers; {_fx.Status}, {_fx.MeshStatus}; {assets.Systems.Count} effects compiled, read in {assets.Milliseconds:F0} ms, atlas {watch.ElapsedMilliseconds} ms";
         GD.Print("effects: " + _fxNote);
+        if (TreatmentA) HitContactBuild();   // review finding 3: the weapons' contact effect at load (the melee part follows in LoadMeleeFx)
         return true;
     }
 

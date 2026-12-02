@@ -40,6 +40,18 @@ public static class HitStruckRules
     public static HitStruck OfDamage(float shieldDamage, float healthDamage) =>
         OfMark(shieldDamage > HitFeedbackRules.DamageEpsilon, healthDamage > HitFeedbackRules.DamageEpsilon);
 
+    /// <summary>
+    /// The class of an own hit report's LAST hit (review finding 1, 2026-12-02; the melee reports M2 / M3 and the late body impact R3b). A report's shield and health damage are summed over
+    /// every hit of the frame, possibly on several victims, while the report names only the last one, so the sums cannot class it (an armoured A and a bare B in one tick made B's hit
+    /// "breaking"). The last hit's own fields decide: <paramref name="lastArmoured"/> false (the server's bit: no raised armour before it) is flesh; armour left after it
+    /// (<paramref name="victimShield"/> above <see cref="HitFeedbackRules.DamageEpsilon"/>) is armour; armour gone after it is the breaking hit when the report took health, else armour.
+    /// </summary>
+    public static HitStruck OfReport(bool lastArmoured, float victimShield, float healthDamage) =>
+        !lastArmoured ? HitStruck.Flesh
+        : victimShield > HitFeedbackRules.DamageEpsilon ? HitStruck.Armour
+        : healthDamage > HitFeedbackRules.DamageEpsilon ? HitStruck.Breaking
+        : HitStruck.Armour;
+
     /// <summary>The class of a hit from a damage mark's bits (protocol 71: the last damaging tick, ORed within the tick): both = the breaking hit.</summary>
     public static HitStruck OfMark(bool shield, bool health) => (shield, health) switch
     {

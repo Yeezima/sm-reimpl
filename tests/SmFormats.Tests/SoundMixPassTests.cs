@@ -75,6 +75,22 @@ public class SoundMixPassTests
     }
 
     [Fact]
+    public void Musou_Mode_and_Warfront_keep_the_old_master_ceiling()
+    {
+        // Review finding 2 (2026-12-02; the brief: Musou Mode and Warfront unaffected): outside Classic PvP the old ceiling stays at every slider while the clip guard is off
+        // (Musou's A/B "guard off" variant shows the old limiter again); Classic and the menus (the default) take the new one; the clip guard still owns its ceiling.
+        const float Guard = -1.13f;
+        float full = SoundMixPass.MasterBusDb(1f, false), half = SoundMixPass.MasterBusDb(0.5f, false);
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingFor(full, clipGuardOn: false, Guard, classicMatch: false));
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingFor(half, false, Guard, classicMatch: false));
+        Assert.Equal(SoundMixPass.MasterLimiterCeilingDb(full), SoundMixPass.MasterLimiterCeilingFor(full, false, Guard, classicMatch: true));
+        Assert.Equal(SoundMixPass.MasterLimiterCeilingDb(full), SoundMixPass.MasterLimiterCeilingFor(full, false, Guard));   // the default: Classic and the menus
+        Assert.True(SoundMixPass.MasterLimiterCeilingFor(full, false, Guard) < SoundMixPass.MasterCeilingDb);   // so the two really differ at a full slider
+        Assert.Equal(Guard, SoundMixPass.MasterLimiterCeilingFor(full, true, Guard, classicMatch: false));
+        Assert.Equal(SoundMixPass.MasterCeilingDb, SoundMixPass.MasterLimiterCeilingFor(full, false, Guard, old: true, classicMatch: true));   // --old-master-ceiling in Classic
+    }
+
+    [Fact]
     public void The_sound_system_sets_the_master_limiter_through_the_pinned_rules()
     {
         // Review F8: a source guard that SoundSystem uses the rules above at both places (the engine calls themselves need Godot).
@@ -102,7 +118,15 @@ public class SoundMixPassTests
         string guard = Body("public void SetClipGuard(bool on)");
         Assert.Contains("s_clipGuardOn = on;", guard);
         Assert.Contains("limiter.CeilingDb = MasterLimiterCeiling(on)", guard);
-        Assert.Contains("SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling)", src);
+        // Review finding 2: the match kind goes into the rule, and a change of kind re-sets the limiter at once (Musou Mode and Warfront keep the old ceiling).
+        Assert.Contains("SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling, s_classicMatch)", src);
+        string kind = Body("public static void SetClassicMatch(bool classic)");
+        Assert.Contains("s_classicMatch = classic;", kind);
+        Assert.Contains("limiter.CeilingDb = MasterLimiterCeiling(s_clipGuardOn)", kind);
+        // The network view sets it from the match each frame and puts the menus' kind back when it leaves.
+        string view = File.ReadAllText(Path.Combine(root!, "client", "NetworkView.Sound.cs"));
+        Assert.Contains("SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));", view);
+        Assert.Contains("SoundSystem.SetClassicMatch(true);", File.ReadAllText(Path.Combine(root!, "client", "NetworkView.cs")));
     }
 
     [Fact]

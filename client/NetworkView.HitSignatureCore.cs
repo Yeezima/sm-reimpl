@@ -12,7 +12,7 @@ using Num = System.Numerics;
 namespace SmClient;
 
 /// <summary>
-/// hit-signatures (owner 2026-11-30; client presentation only: no simulation, wire or config-hash change, protocol 95).
+/// hit-signatures (owner 2026-11-30; client presentation only: no simulation, wire, config-hash or protocol change).
 /// <list type="bullet">
 /// <item><b>Part S, what a hit struck</b> (both Classic profiles, always on; <c>--old-hit-sound-state</c> restores): every Classic hit sound on a player is chosen from what the hit struck
 /// (<see cref="HitStruck"/>): the armour case while armour took it, the flesh case once it is gone, both on the hit that breaks it (<see cref="PostStruckSound"/>). No path falls back to
@@ -165,12 +165,14 @@ public partial class NetworkView
         return struck;
     }
 
-    /// <summary>What the own hit report's last hit struck (melee M2 / M3, the late body impact R3b): the report's own split, else its armour bit.</summary>
+    /// <summary>
+    /// What the own hit report's last hit struck (melee M2 / M3, the late body impact R3b): that hit's own fields (<see cref="HitStruckRules.OfReport"/>: its armour bit, the victim's shield
+    /// after it, the report's health damage), not the frame's summed split, which can mix several victims (review finding 1, 2026-12-02).
+    /// </summary>
     HitStruck ReportStruck(HitReport hits)
     {
         if (HitStruckRules.Forced(ForcedArmour) is { } forced) return forced;
-        var s = HitStruckRules.OfDamage(hits.ShieldDamage, hits.HealthDamage);
-        return s != HitStruck.Unknown ? s : HitStruckRules.Resolve(HitStruck.Unknown, hits.LastVictim > 0 ? _armourBook.Up(hits.LastVictim, _connectedFor) : null);
+        return HitStruckRules.OfReport(hits.LastArmoured, hits.VictimShield, hits.HealthDamage);
     }
 
     /// <summary>The own fall the last breaking class on the own player was given for (<see cref="HitStruckRules.OfOwnTrail"/>: one fall breaks once).</summary>
@@ -408,14 +410,31 @@ public partial class NetworkView
         return names;
     }
 
+    /// <summary>
+    /// Review finding 5 (2026-12-02): <see cref="HitContactMeleeLoad"/> inside its own try, so a failure there costs only the melee contact effects (an empty list and a note on the
+    /// start line), never the stomp, sword and charge effects it shares the worker with (Faithful too). The contact effects then fall back to the generic sparks.
+    /// </summary>
+    List<string> HitContactMeleeLoadSafe(EffectCatalogue catalogue, string gameDir, IReadOnlyList<string> wargear)
+    {
+        try { return HitContactMeleeLoad(catalogue, gameDir, wargear); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _meleeContactTables = null;
+            lock (_contactMeleeSources) _contactMeleeSources.Clear();
+            _meleeContactNote = $"melee armour contact sources not read ({ex.GetType().Name}: {ex.Message}); melee hits keep the generic sparks";
+            return new List<string>();
+        }
+    }
+
     /// <summary>The contact effect of a melee strike's armour entry: the first armour effect of the strike's primary hit container that has a spark-only derivative.</summary>
     /// <remarks>Added content (Classic Extended, owner 2026-12-02): a step with none borrows a later combo step's of the same weapon (<see cref="ExtrasMeleeContactBorrow"/>; the chainsword's
     /// first strike). Fix 6 (QA 2026-12-02): the contact effects are built here first. The callers pass this result into <see cref="HitContact"/>, which built them only after it was
-    /// evaluated, so the first melee contact after the melee effects loaded found no step's contact (and the borrow kept that "none" for the match).</remarks>
+    /// evaluated, so the first melee contact after the melee effects loaded found no step's contact (and the borrow kept that "none" for the match). Review finding 3: they are built at
+    /// load now (<see cref="FxReady"/>, <see cref="LoadMeleeFx"/>); the call here stays as a guard.</remarks>
     string? MeleeContactSystem(PlayerState attacker, bool heavy, int step)
     {
         if (MeleeWargear(attacker) is not { } wargear) return null;
-        if (TreatmentA) HitContactBuild();   // the spark-only derivatives MeleeContactSystemOf looks for (a no-op once built)
+        if (TreatmentA) HitContactBuild();   // guard: the spark-only derivatives MeleeContactSystemOf looks for (built at load; a no-op once built)
         var system = MeleeContactSystemOf(wargear, heavy, step);
         if (system is null) ExtrasMeleeContactBorrow(wargear, heavy, step, ref system);   // EXTRAS-HOOK: hit-signatures, borrowed sparks for a step with no armour contact (Extras/HitSignature)
         return system;
@@ -424,7 +443,8 @@ public partial class NetworkView
     /// <summary>The contact effect of one strike of <paramref name="wargear"/> (<paramref name="step"/> as <c>PlayerState.MeleeStep</c>), or null when its hit container has no armour spark entry.</summary>
     string? MeleeContactSystemOf(string wargear, bool heavy, int step)
     {
-        if (_catalogue is null || _soundTriggers is null || _fx is null || _meleeContactTables is not { } tables) return null;
+        // review finding 10: not before the derivatives are built (each probe of an unbuilt name would be listed as a missing effect on the effects line)
+        if (!_contactMeleeBuilt || _catalogue is null || _soundTriggers is null || _fx is null || _meleeContactTables is not { } tables) return null;
         string ability = _soundTriggers.MeleeHitAbility(wargear, heavy, step);
         if (!_soundTriggers.MeleeAbilityContainers.TryGetValue((wargear, ability, false), out var containers)) return null;
         foreach (var c in containers)
