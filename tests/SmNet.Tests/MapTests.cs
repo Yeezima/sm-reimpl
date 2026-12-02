@@ -181,7 +181,7 @@ public class MapTests(ITestOutputHelper output)
         Assert.Throws<ArgumentException>(() => Protocol.Write(new Challenge(1, 2, 3, longest + "m")));
 
         var bad = Protocol.Write(new Challenge(1, 2, 3, "mp_a"));
-        bad[1 + 4 + 8 + 4 + 1 + 2] = (byte)'/';   // "mp/a": not a map name (protocol 97: the content profile and the rules blob follow the name)
+        bad[1 + 4 + 8 + 4 + 1 + 2] = (byte)'/';   // "mp/a": not a map name (protocol 96: the content profile and the rules blob follow the name)
         Assert.Null(Protocol.Read(bad));
     }
 }

@@ -129,7 +129,7 @@ public sealed record BlobChunk(EmblemHash Hash, int Index, int Count, byte[] Dat
 /// <summary>
 /// Server → client: echo this cookie in the next Hello, and load <paramref name="Map"/> ("" for the flat placeholder ground).
 /// The server keeps no state until it comes back. Never larger than a Hello (map names are at most <see cref="Protocol.MaxMapName"/> bytes, the rules blob at most
-/// <see cref="RuleSetCodec.MaxBytes"/>). Protocol 97 (host rules M1): <paramref name="Content"/>, the server's content profile (<see cref="ContentExtras"/>; the client
+/// <see cref="RuleSetCodec.MaxBytes"/>). Protocol 96 (host rules M1): <paramref name="Content"/>, the server's content profile (<see cref="ContentExtras"/>; the client
 /// names it in a refusal and, from M2, switches to it), and <paramref name="Rules"/>, the match's host rules (<see cref="RuleSetCodec"/>; null reads as
 /// <see cref="RuleSet.Default"/>): the client plays by <c>RuleSet.Apply(its config, rules)</c> and hashes that for its Hello.
 /// </summary>
@@ -809,7 +809,7 @@ public static partial class Protocol
                 var rules = c.RulesBlob;
                 if (rules.Length is < 1 or > RuleSetCodec.MaxBytes) throw new ArgumentException($"A Challenge's rules blob is 1..{RuleSetCodec.MaxBytes} bytes.");
                 w.U8((byte)Kind.Challenge); w.U32(c.Nonce); w.U64(c.Cookie); w.U32(c.EchoSentMs); w.U8((byte)map.Length); w.Bytes(map);
-                w.U32((uint)c.Content); w.U8((byte)rules.Length); w.Bytes(rules); break;   // protocol 97: the content profile and the host rules
+                w.U32((uint)c.Content); w.U8((byte)rules.Length); w.Bytes(rules); break;   // protocol 96: the content profile and the host rules
             }
             case Welcome x: w.U8((byte)Kind.Welcome); w.I32(x.PlayerId); w.U32(x.ServerTick); w.I32(x.TickRate); w.U32(x.Nonce); w.U32(x.EchoSentMs); w.U32(x.Session); break;
             case Reject r:
@@ -1108,7 +1108,7 @@ public static partial class Protocol
         if (length > MaxMapName) return null;
         var name = Encoding.ASCII.GetString(r.Bytes(length));
         if (!IsMapName(name, allowEmpty: true)) return null;
-        var content = (ContentExtras)r.U32();   // protocol 97: the server's content profile (unknown bits kept: the client only compares and names it)
+        var content = (ContentExtras)r.U32();   // protocol 96: the server's content profile (unknown bits kept: the client only compares and names it)
         int rulesLength = r.U8();
         if (rulesLength is < 1 or > RuleSetCodec.MaxBytes) return null;
         return new Challenge(nonce, cookie, echo, name, content, r.Bytes(rulesLength).ToArray());   // the blob is decoded by the client (an unreadable one is a refusal there, not a dropped packet)

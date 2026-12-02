@@ -8,8 +8,8 @@ using Xunit.Abstractions;
 namespace SmNet.Tests;
 
 /// <summary>
-/// Host rules M1 (decision 2026-12-01-host-rules-match-chooser; protocol 97): the rule catalog, the canonical codec, the config hash, the Challenge transport, prediction under
-/// custom rules, the share code, the preset store, Rapid Deployment's x0.6 and the server's --rules flag. Synthetic data only.
+/// Host rules M1 (decision 2026-12-01-host-rules-match-chooser; protocol 96): the rule catalog, the canonical codec, the config hash, the Challenge transport, prediction under
+/// custom rules, the share code, the preset store, Rapid Deployment's min(base, 3 s) and the server's --rules flag (Classic PvP only; ffa and Musou/Warfront guards). Synthetic data only.
 /// </summary>
 public sealed class HostRulesTests(ITestOutputHelper output)
 {
@@ -148,6 +148,10 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         var big = (byte[])good.Clone(); big[lengthAt] = RuleSetCodec.MaxBytes + 1;
         Assert.Null(Protocol.Read([.. big, .. new byte[RuleSetCodec.MaxBytes + 1]]));
         Assert.Null(Protocol.Read(good[..^1]));
+        Assert.Null(Protocol.Read([.. good, 0]));   // a trailing byte after the blob: refused, as every message with bytes left over
+        // Unknown content bits (a newer server's profile) round-trip: the client only compares and names the profile.
+        var unknown = new Challenge(1, 2, 3, "m", ContentExtras.All | (ContentExtras)0x8000_0000u, RuleSetCodec.Encode(LiveCheckRules));
+        Assert.Equal(unknown, Protocol.Read(Protocol.Write(unknown)));
         output.WriteLine($"challenge: original rules {Protocol.Write(new Challenge(1, 2, 3, new string('m', Protocol.MaxMapName))).Length} B, every rule changed {bytes.Length} B, blob at the cap {capped.Length} B; hello {hello.Length} B");
     }
 
@@ -576,6 +580,8 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.False(ServerCommandLine.TryParse(["--rules", "SMR1-ZZZZ"], out _, out error)); Assert.StartsWith("--rules", error);
         Assert.False(ServerCommandLine.TryParse(["--rules", RuleShareCode.Encode(RuleSet.Default.With(RuleId.Gravity, 50))], out _, out error)); Assert.Contains("not yet available", error);
         Assert.False(ServerCommandLine.TryParse(["--content", "musou", "--rules", code], out _, out error)); Assert.Contains("Classic PvP only", error);
+        Assert.False(ServerCommandLine.TryParse(["--content", "warfront", "--rules", code], out _, out error)); Assert.Contains("Classic PvP only", error);
+        Assert.False(ServerCommandLine.TryParse(["--warfront-dedicated", "--rules", code], out _, out error)); Assert.Contains("Classic PvP only", error);
         // Rotation and developer-tools children carry it.
         string[] args = ["--bind", "127.0.0.1", "--maps", "mp_tdm_09,mp_tdm_11", "--rules", code];
         var child = RotationSupervisor.ChildArguments(args, "mp_tdm_11");
@@ -585,5 +591,62 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         var dev = RotationSupervisor.DevChildArguments(["--bind", "127.0.0.1", "--dev-tools", "--rules", code], "mp_tdm_17");
         Assert.True(ServerCommandLine.TryParse(dev, out parsed, out error), error);
         Assert.Equal(LiveCheckRules, parsed.Rules);
+    }
+
+    [Fact]
+    public void Musou_and_Warfront_keep_the_original_rules_and_ffa_refuses_a_match_flow_rule()
+    {
+        // A code of the original rules is no change, so Musou takes it.
+        Assert.True(ServerCommandLine.TryParse(["--content", "musou", "--rules", RuleShareCode.Encode(RuleSet.Default)], out var cli, out string error), error);
+        Assert.True(cli.Rules!.IsDefault);
+        Assert.Equal(RuleSet.Default, ServerCommandLine.HostRules(cli));
+        // The older flags under Musou and Warfront: the config keeps the original rules; the flags reach the match rules alone, exactly as before host rules.
+        foreach (string content in new[] { "musou", "warfront" })
+        {
+            Assert.True(ServerCommandLine.TryParse(["--content", content, "--score-limit", "7", "--time-limit", "3", "--friendly-fire", "on", "--countdown", "2"], out cli, out error), error);
+            var host = ServerCommandLine.HostRules(cli);
+            Assert.Same(RuleSet.Default, host);
+            var baseConfig = new SimConfig();
+            Assert.Same(baseConfig, RuleSet.Apply(baseConfig, host));
+            Assert.Equal(new SimConfig().Hash(), RuleSet.Apply(baseConfig, host).Hash());
+            var match = ServerCommandLine.MatchRulesFor(cli, host);
+            Assert.Equal((7, 180f, true, 2f, GameMode.Annihilation), (match.ScoreLimit, match.TimeLimit, match.FriendlyFire, match.CountdownTime, match.Mode));
+            Assert.Equal(new MatchRules().MaxPerSide, match.MaxPerSide);
+        }
+        // Without flags, Musou's and Warfront's match rules are main's.
+        Assert.True(ServerCommandLine.TryParse(["--content", "warfront"], out cli, out error), error);
+        var plain = ServerCommandLine.MatchRulesFor(cli, ServerCommandLine.HostRules(cli));
+        Assert.Equal(new MatchRules { CountdownTime = MatchRules.DefaultCountdown, Mode = GameMode.Annihilation, ScoreLimit = MatchRules.For(GameMode.Annihilation).ScoreLimit }, plain);
+        // ffa has no match flow: a code that changes a match-flow rule is refused by name; a simulation-only rule is fine.
+        foreach (var (id, value, label) in new[] { (RuleId.ScoreLimit, 10, "Score limit"), (RuleId.TimeLimit, 0, "Time limit"), (RuleId.PlayersPerSide, 4, "Players per side"), (RuleId.Countdown, 0, "Countdown"), (RuleId.FriendlyFire, 1, "Friendly fire") })
+        {
+            string flow = RuleShareCode.Encode(RuleSet.Default.With(id, value));
+            Assert.False(ServerCommandLine.TryParse(["--mode", "ffa", "--rules", flow], out _, out error), label);
+            Assert.Contains("--mode ffa", error);
+            Assert.Contains(RuleCatalog.Of(id).Label, error);
+        }
+        Assert.True(ServerCommandLine.TryParse(["--mode", "ffa", "--rules", RuleShareCode.Encode(RuleSet.Default.With(RuleId.RespawnTime, 20).With(RuleId.Perks, 0))], out cli, out error), error);
+        Assert.False(cli.Teams);
+        output.WriteLine($"ffa refusal: {(ServerCommandLine.TryParse(["--mode", "ffa", "--rules", RuleShareCode.Encode(LiveCheckRules)], out _, out error) ? "accepted" : error)}");
+    }
+
+    [Fact]
+    public void Joins_past_twice_the_players_per_side_are_refused_as_a_full_server()
+    {
+        var rules = RuleSet.Default.With(RuleId.PlayersPerSide, 2).With(RuleId.Countdown, 0);
+        var baseConfig = new SimConfig();
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(20), TimeSpan.Zero, 0), 5, 0, RuleSet.Apply(baseConfig, rules),
+            new ServerOptions { Match = RuleSet.ApplyMatch(new MatchRules(), rules), PeerTimeout = TimeSpan.FromMinutes(5) });
+        Assert.Equal(4, h.Server.PlayerCap);
+        var joined = Enumerable.Range(0, 4).Select(i => h.AddClient(baseConfig, nonce: (uint)(300 + i))).ToList();
+        h.Run(TimeSpan.FromSeconds(2));
+        Assert.All(joined, c => Assert.Equal(ClientStatus.Connected, c.Status));
+        var extra = h.AddClient(baseConfig, nonce: 399);
+        h.Run(TimeSpan.FromSeconds(2));
+        Assert.Equal(ClientStatus.Rejected, extra.Status);
+        Assert.Equal(RejectReason.ServerFull, extra.RejectedBecause);
+        Assert.Equal(4, h.Server.Players.Count);
+        Assert.Equal(4, h.Server.World.Players.Count);
+        output.WriteLine($"players per side 2: cap {h.Server.PlayerCap}, fifth join {extra.RejectedBecause} \"{ConnectFailure.RejectText(extra.RejectedBecause, extra.RejectDetail ?? "")}\"");
     }
 }

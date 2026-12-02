@@ -72,7 +72,7 @@ public static class RuleCatalog
         new(RuleId.Countdown, "countdown", "Match countdown", "Limits", RuleKind.Number, 0, 6000, 50, 1, "s", 10, 2, RuleTier.Core, true,
             "5 s (ours)", "ours (MatchRules.DefaultCountdown; the original's length is in the executable)"),
         new(RuleId.RespawnTime, "respawn", "Respawn time", "Respawn", RuleKind.Number, 10, 600, 50, 1, "s", 10, 2, RuleTier.Core, true,
-            "5 s (placeholder)", "ours (SimConfig.RespawnTime placeholder; Rapid Deployment x0.6)"),
+            "5 s (placeholder)", "ours (SimConfig.RespawnTime placeholder; Rapid Deployment min(base, 3 s))"),
         new(RuleId.FriendlyFire, "friendly-fire", "Friendly fire", "Respawn", RuleKind.Choice, 0, 2, 0, 1, "", 1, 1, RuleTier.Core, true,
             "off (provisional)", "original host option (friendly_fire_btn; default provisional); Reflect is ours (a variant value, M4: a reflect death counts as a suicide; lead 2026-12-02: one rule, no off + reflect combination)",
             ["off", "on", "reflect"], EffectiveMax: 1),

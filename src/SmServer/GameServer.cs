@@ -436,7 +436,7 @@ public sealed partial class GameServer
         PlayerJoined?.Invoke(spawned);
     }
 
-    /// <summary>Host rules M1 (protocol 97): the match's rules as the Challenge carries them (<see cref="RuleSetCodec"/>), encoded once per rule set.</summary>
+    /// <summary>Host rules M1 (protocol 96): the match's rules as the Challenge carries them (<see cref="RuleSetCodec"/>), encoded once per rule set.</summary>
     byte[] ChallengeRules()
     {
         var rules = World.Config.Rules;

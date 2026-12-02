@@ -43,7 +43,7 @@ public static class ConnectFailure
     public const string RulesUnreadableText = "The server's host rules cannot be read by this version.";
 
     /// <summary>
-    /// Host rules M1 (protocol 97): the refusal line when the Challenge named the server's content profile. A config mismatch between two profiles says what to do in words the player
+    /// Host rules M1 (protocol 96): the refusal line when the Challenge named the server's content profile. A config mismatch between two profiles says what to do in words the player
     /// can act on (lead ruling 2026-12-02): the lobby's choice for a profile the lobby offers (FAITHFUL, EXTENDED), "This server runs another content profile (name)." for any other,
     /// and "This build plays Faithful only." in a build without added content. An unreadable rules blob (<see cref="RejectReason.RulesUnreadable"/>) reads
     /// <see cref="RulesUnreadableText"/>; anything else reads as <see cref="RejectText(RejectReason?, string?)"/>. From M2 the client switches to the server's profile by itself.

@@ -313,7 +313,7 @@ The owner-approved player feel batch (coordination `decisions/2026-11-29-player-
 ## 15. Classic host rules (host rules M1, 2026-12-01; decision 2026-12-01-host-rules-match-chooser)
 
 **Core, not added content.** The rule-set plumbing (`src/SmSim/Rules/`: `RuleCatalog`, `RuleSet`, `RuleSetCodec`, `RuleShareCode`; `SimConfig.Rules`; the Challenge's rules
-blob, protocol 97; `--rules`; `src/SmContent/RulePresetStore.cs`) and the rules that are the original's host options or the match's own timers live in the core and run on every
+blob, protocol 96; `--rules`; `src/SmContent/RulePresetStore.cs`) and the rules that are the original's host options or the match's own timers live in the core and run on every
 profile, Faithful included, and in a build without extras: score limits, time limit, players per side, countdown, respawn time, friendly fire (Off / On), max armour, armour
 regeneration, perks on/off, the player decorator HUD, Seize capture and neutralise times (lead ruling 2026-12-02: perks, max armour and armour regeneration are original host
 options). A faithful match with every rule at its default is the original game: the default set adds nothing to the config hash and 2 bytes to the Challenge.

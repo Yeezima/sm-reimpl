@@ -77,7 +77,7 @@ float pickupTest = cli.PickupTestSeconds;
 var hostRules = ServerCommandLine.HostRules(cli);
 bool teams = cli.Teams;
 var mode = cli.Mode;
-var rules = RuleSet.ApplyMatch(new MatchRules { Mode = mode }, hostRules);   // match flow (ours): "MATCH BEGINS" before play (the countdown rule, 5 s by default)
+var rules = ServerCommandLine.MatchRulesFor(cli, hostRules);   // match flow (ours): "MATCH BEGINS" before play (the countdown rule, 5 s by default); Musou and Warfront: the older flags alone, as before host rules
 
 // --dev-tools (protocol 80): obeyed only on a server that listens on loopback alone; bots the tools add ask for a side, so it keeps requested sides too.
 bool devTools = cli.DevTools && System.Net.IPAddress.IsLoopback(bind);
