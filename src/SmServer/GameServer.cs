@@ -578,7 +578,7 @@ public sealed partial class GameServer
             RejectReason.ContentMismatch => ContentMismatchDetail(),
             RejectReason.ConfigMismatch => ConfigMismatchDetail(World.Config.Extras),
             RejectReason.MapMismatch => $"map '{Map?.Name}' could not be loaded or differs from the server's",
-            _ => PlayerCap < _options.MaxPlayers ? $"server is full (this match takes {PlayerCap} players)" : "server is full",
+            _ => PlayerCap < _options.MaxPlayers ? $"this match takes {PlayerCap} players" : "",   // the client's line already says "The server is full" (ConnectFailure.RejectText): only what it adds
         };
         _transport.Send(connection, Protocol.Write(new Reject(reason, detail, nonce)));
     }

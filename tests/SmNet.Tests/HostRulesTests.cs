@@ -647,6 +647,7 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal(RejectReason.ServerFull, extra.RejectedBecause);
         Assert.Equal(4, h.Server.Players.Count);
         Assert.Equal(4, h.Server.World.Players.Count);
+        Assert.Equal("The server is full (this match takes 4 players).", ConnectFailure.RejectText(extra.RejectedBecause, extra.RejectDetail));   // said once, not "full (server is full (...))"
         output.WriteLine($"players per side 2: cap {h.Server.PlayerCap}, fifth join {extra.RejectedBecause} \"{ConnectFailure.RejectText(extra.RejectedBecause, extra.RejectDetail ?? "")}\"");
     }
 }
