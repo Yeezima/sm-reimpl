@@ -362,9 +362,9 @@ public class CameraBoomPullTests(ITestOutputHelper output)
 
     /// <summary>
     /// The rig camera's straight-line guard frame as NetworkView.Camera.cs runs it (fix 5 hold test, the step, fix 6's capped cut): returns the camera's place in metres from the head.
-    /// <paramref name="pivotSees"/> stands in for the hard cast from the pivot to the capped place.
+    /// <paramref name="pivotSees"/> stands in for the hard cast from the pivot to a place on the line (null: the pivot sees every place).
     /// </summary>
-    static float GuardFrame(CameraBoom guard, ref float lastLength, float length, float clear, bool pivotSees, bool capped = true)
+    static float GuardFrame(CameraBoom guard, ref float lastLength, float length, float clear, Func<float, bool>? pivotSees = null, bool capped = true)
     {
         float before = guard.Fraction;
         float previousPlace = guard.Fraction * lastLength;
@@ -375,7 +375,11 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         if (capped && guard.LastSoft < before - 1e-4f)
         {
             float place = CameraBoom.CappedCutPlace(previousPlace, clear, length, Dt);
-            if (place > guard.Fraction * length + 1e-4f && pivotSees) guard.CapCut(place, length);
+            if (place > guard.Fraction * length + 1e-4f)
+            {
+                if (pivotSees is not null && !pivotSees(place)) place = CameraBoom.FarthestSeen(clear, place, pivotSees);
+                guard.CapCut(place, length);
+            }
         }
         if (guard.Fraction < 1f) guard.ClearResidual(length);
         return guard.Fraction * length;
@@ -394,11 +398,11 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         float step = CameraBoom.GuardCutMaxSpeed * Dt;
         var capped = new CameraBoom(); var instant = new CameraBoom();
         float lc = DashLegs[0], li = DashLegs[0];
-        float pc = GuardFrame(capped, ref lc, DashLegs[0], DashClear[0], true), pi = GuardFrame(instant, ref li, DashLegs[0], DashClear[0], true, capped: false);
+        float pc = GuardFrame(capped, ref lc, DashLegs[0], DashClear[0]), pi = GuardFrame(instant, ref li, DashLegs[0], DashClear[0], capped: false);
         float worstCapped = 0f, worstInstant = 0f, lowest = float.MaxValue;
         for (int i = 1; i < DashLegs.Length; i++)
         {
-            float c = GuardFrame(capped, ref lc, DashLegs[i], DashClear[i], true), n = GuardFrame(instant, ref li, DashLegs[i], DashClear[i], true, capped: false);
+            float c = GuardFrame(capped, ref lc, DashLegs[i], DashClear[i]), n = GuardFrame(instant, ref li, DashLegs[i], DashClear[i], capped: false);
             output.WriteLine($"frame {i}: legs {DashLegs[i]:F2} clear {DashClear[i]:F2}  capped {c:F2} (in {pc - c:F2})  instant {n:F2} (in {pi - n:F2})");
             worstCapped = MathF.Max(worstCapped, pc - c); worstInstant = MathF.Max(worstInstant, pi - n);
             if (c < pc - 1e-4f) Assert.True(c >= DashClear[i] - 1e-3f, $"frame {i}: moved in to {c:F2} m, nearer than the free {DashClear[i]:F2} m");
@@ -412,15 +416,30 @@ public class CameraBoomPullTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_cut_the_pivot_does_not_see_stays_instant()
+    public void A_cut_the_pivot_does_not_see_is_instant_and_stops_where_the_pivot_still_sees_the_camera()
     {
-        // Behind geometry as the pivot sees it (the old camera's own hard clamp), fix 6 changes nothing: the step's instant cut to the free distance.
-        var guard = new CameraBoom(); var reference = new CameraBoom();
-        float l1 = 5f, l2 = 5f;
-        GuardFrame(guard, ref l1, 5f, 5f, false); GuardFrame(reference, ref l2, 5f, 5f, false, capped: false);
-        Assert.Equal(1.8f, GuardFrame(guard, ref l1, 4.8f, 1.8f, false), 3);
-        Assert.Equal(1.8f, GuardFrame(reference, ref l2, 4.8f, 1.8f, false, capped: false), 3);
-        Assert.Equal(reference.Fraction, guard.Fraction);
+        // Behind geometry as the pivot sees it (the old camera's own hard clamp) the cut is instant, as in fix 5, but only as far in as the pivot needs: here the pivot sees the line up to
+        // 3.0 m, so the camera stops within a sixteenth of the span short of that (4 halvings), not at the 1.8 m free distance. When the pivot sees nothing beyond the free distance, the cut is
+        // fix 5's to the free distance.
+        var guard = new CameraBoom(); var none = new CameraBoom(); var reference = new CameraBoom();
+        float l1 = 5f, l2 = 5f, l3 = 5f;
+        GuardFrame(guard, ref l1, 5f, 5f); GuardFrame(none, ref l2, 5f, 5f); GuardFrame(reference, ref l3, 5f, 5f, capped: false);
+        float place = GuardFrame(guard, ref l1, 4.8f, 1.8f, at => at <= 3.0f);
+        Assert.InRange(place, 3.0f - (4.8f - 1.8f) / 16f, 3.0f + 1e-4f);
+        Assert.Equal(1.8f, GuardFrame(none, ref l2, 4.8f, 1.8f, at => at <= 1.8f), 3);
+        Assert.Equal(1.8f, GuardFrame(reference, ref l3, 4.8f, 1.8f, capped: false), 3);
+        Assert.Equal(reference.Fraction, none.Fraction);
+    }
+
+    [Fact]
+    public void FarthestSeen_halves_toward_the_last_seen_place()
+    {
+        Assert.Equal(2.5f, CameraBoom.FarthestSeen(1f, 3f, at => at <= 2.6f, steps: 2), 4);   // 2 seen, 2.5 seen
+        Assert.InRange(CameraBoom.FarthestSeen(1f, 3f, at => at <= 2.6f), 2.6f - 2f / 16f, 2.6f);
+        Assert.Equal(1f, CameraBoom.FarthestSeen(1f, 3f, _ => false));
+        Assert.Equal(3f - 2f / 16f, CameraBoom.FarthestSeen(1f, 3f, _ => true), 4);
+        Assert.Equal(2f, CameraBoom.FarthestSeen(2f, 1f, _ => true));
+        Assert.Equal(1f, CameraBoom.FarthestSeen(1f, float.NaN, _ => true));
     }
 
     [Theory]
@@ -430,11 +449,13 @@ public class CameraBoomPullTests(ITestOutputHelper output)
     public void The_capped_place_moves_at_most_the_cap_speed_times_delta_and_never_nearer_than_the_free_distance(float previous, float clear, float length, float delta)
     {
         float place = CameraBoom.CappedCutPlace(previous, clear, length, delta);
-        float expected = MathF.Max(clear, MathF.Min(previous - CameraBoom.GuardCutMaxSpeed * delta, length));
+        float step = MathF.Min(CameraBoom.GuardCutMaxSpeed * delta, (previous - clear) * (1f - MathF.Exp(-CameraBoom.PullRate * delta)));
+        float expected = MathF.Max(clear, MathF.Min(previous - step, length));
         Assert.Equal(expected, place, 4);
         Assert.True(place >= clear && place <= length);
-        // A cut shallower than one frame's share is not capped: the free distance itself.
-        Assert.Equal(4.9f, CameraBoom.CappedCutPlace(5f, 4.9f, 5f, 1f / 60f), 4);
+        Assert.True(previous - place <= CameraBoom.GuardCutMaxSpeed * delta + 1e-4f || place == length, "moved more than the cap");
+        // Near the free distance the place slows as a leg's pull does (no dead stop at full speed): 0.1 m short moves 2.8 cm at 60 fps.
+        Assert.Equal(5f - 0.1f * (1f - MathF.Exp(-CameraBoom.PullRate / 60f)), CameraBoom.CappedCutPlace(5f, 4.9f, 5f, 1f / 60f), 4);
         // Not finite: the uncapped cut; a free distance below 0 is held to 0; no line, 0.
         Assert.Equal(clear, CameraBoom.CappedCutPlace(float.NaN, clear, length, delta), 4);
         Assert.Equal(0f, CameraBoom.CappedCutPlace(float.NaN, -1f, length, delta), 4);
