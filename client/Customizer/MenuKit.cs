@@ -354,7 +354,8 @@ public static partial class UiKit
         void Paint(bool hover)
         {
             _hover = hover;
-            _value.AddThemeColorOverride("font_color", _steel ? (Disabled ? Steel.TextOff : _isSwitch ? Colors.Transparent : hover || HasFocus() ? Steel.GoldHi : Steel.Text)
+            // crosshair-1201: an OFF / ON switch draws its own words (greyed when disabled), so its live label stays hidden even when the row is disabled (it showed "ON ON" before)
+            _value.AddThemeColorOverride("font_color", _steel ? (_isSwitch ? Colors.Transparent : Disabled ? Steel.TextOff : hover || HasFocus() ? Steel.GoldHi : Steel.Text)
                 : Disabled ? new Color(0.56f, 0.56f, 0.56f) : hover || HasFocus() ? White : MenuIdle);
             QueueRedraw();
         }
