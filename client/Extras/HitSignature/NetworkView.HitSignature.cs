@@ -64,18 +64,15 @@ public partial class NetworkView
 
     // ---- borrowed sparks (Classic Extended, owner 2026-12-02) ----
 
-    readonly Dictionary<(string Wargear, bool Heavy, int Step), string?> _borrowedContact = new();
+    readonly HitSignatureRules.BorrowedContacts _borrowedContact = new();
 
     partial void ExtrasMeleeContactBorrow(string wargear, bool heavy, int step, ref string? system)
     {
         if (!HitSignatureExtended || _meleeContactTables is null) return;   // before the melee hit containers are in, nothing is known yet (and nothing is cached)
-        var key = (wargear, heavy, step);
-        if (!_borrowedContact.TryGetValue(key, out var borrowed))
-        {
-            borrowed = HitSignatureRules.BorrowContact(heavy, step, (h, s) => MeleeContactSystemOf(wargear, h, s));
-            _borrowedContact[key] = borrowed;
-            if (LogHitSignature) GD.Print($"HITSIG borrowed contact {wargear} {(heavy ? "heavy" : "light")} step {step}: {borrowed ?? "none"}");
-        }
+        // Fix 6 (QA 2026-12-02): a "none" is kept only once the melee contact effects are built (MeleeContactSystemOf finds a step's contact only then); before that it is asked again.
+        bool ready = _contactMeleeBuilt && _catalogue is not null && _soundTriggers is not null;
+        var borrowed = _borrowedContact.Get(wargear, heavy, step, ready, (h, s) => MeleeContactSystemOf(wargear, h, s), out bool computed);
+        if (computed && LogHitSignature) GD.Print($"HITSIG borrowed contact {wargear} {(heavy ? "heavy" : "light")} step {step}: {borrowed ?? "none"}{(borrowed is null && !ready ? " (contact effects not built yet: asked again next strike)" : "")}");
         system = borrowed;
     }
 

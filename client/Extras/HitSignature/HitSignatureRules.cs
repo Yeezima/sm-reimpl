@@ -103,7 +103,8 @@ public static class HitSignatureRules
     /// <summary>
     /// Borrowed sparks (Classic Extended, owner 2026-12-02; a deliberate change): a strike whose own hit container has no armour contact effect (the chainsword's first combo step) takes
     /// the next combo step's of the same weapon that has one (<paramref name="stepSystem"/>: the contact of one (heavy, step), null when none); a heavy strike with none in its own chain
-    /// then looks through the light chain. <paramref name="step"/> as <c>PlayerState.MeleeStep</c> (0: the first light strike). Null when no step has one.
+    /// then looks through the light chain. <paramref name="step"/> as <c>PlayerState.MeleeStep</c>: 1-based (1: the first light strike; 0: unknown, read as the first, as
+    /// <c>SoundTriggers.MeleeHitAbility</c> does). Null when no step has one.
     /// </summary>
     public static string? BorrowContact(bool heavy, int step, Func<bool, int, string?> stepSystem)
     {
@@ -114,6 +115,29 @@ public static class HitSignatureRules
             for (int s = 1; s <= BorrowSteps; s++)
                 if (stepSystem(false, s) is { } light) return light;
         return null;
+    }
+
+    /// <summary>
+    /// The borrowed contacts, one per (wargear, heavy, step). Fix 6 (QA 2026-12-02: the chainsword's first strike logged "none" for the whole match): a lookup made before the melee
+    /// contact effects are built finds no step's contact, so a <c>none</c> is kept only when it was computed with them <c>ready</c>; a found contact is kept at once.
+    /// </summary>
+    public sealed class BorrowedContacts
+    {
+        readonly System.Collections.Generic.Dictionary<(string Wargear, bool Heavy, int Step), string?> _known = new();
+
+        /// <summary>The borrowed contact (null: none). <paramref name="computed"/>: this call looked it up (not a kept result), for the log line.</summary>
+        public string? Get(string wargear, bool heavy, int step, bool ready, Func<bool, int, string?> stepSystem, out bool computed)
+        {
+            var key = (wargear, heavy, step);
+            if (_known.TryGetValue(key, out var known)) { computed = false; return known; }
+            computed = true;
+            var borrowed = BorrowContact(heavy, step, stepSystem);
+            if (borrowed is not null || ready) _known[key] = borrowed;
+            return borrowed;
+        }
+
+        /// <summary>How many results are kept.</summary>
+        public int Count => _known.Count;
     }
 
     /// <summary>Armour: white-gold (255, 235, 180); flesh: red (255, 40, 24); the breaking hit: white-gold while full, red as it fades.</summary>

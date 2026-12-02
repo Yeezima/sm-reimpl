@@ -90,12 +90,48 @@ public class HitSignatureRulesTests
         const string Contact = "hitsig_contact_chainsword_mp_ceramite_armor";
         string? Chainsword(bool heavy, int step) => !heavy && step >= 2 ? Contact : null;
         Assert.Equal(Contact, HitSignatureRules.BorrowContact(false, 1, Chainsword));
-        Assert.Equal(Contact, HitSignatureRules.BorrowContact(false, 0, Chainsword));   // step 0: the first light strike
+        Assert.Equal(Contact, HitSignatureRules.BorrowContact(false, 0, Chainsword));   // step 0: unknown, read as the first light strike (steps are 1-based)
         Assert.Equal(Contact, HitSignatureRules.BorrowContact(true, 3, Chainsword));    // a heavy strike with none in its chain takes the light chain's
         // The nearest later step wins; none within reach: none.
         Assert.Equal("s3", HitSignatureRules.BorrowContact(false, 1, (h, s) => s >= 3 ? $"s{s}" : null));
         Assert.Null(HitSignatureRules.BorrowContact(false, 1, (h, s) => null));
         Assert.Null(HitSignatureRules.BorrowContact(false, 1, (h, s) => s > 1 + HitSignatureRules.BorrowSteps ? "far" : null));
+    }
+
+    [Fact]
+    public void A_borrow_looked_up_before_the_contact_effects_are_built_is_not_kept()
+    {
+        // Fix 6 (QA 2026-12-02): the chainsword's first strike logged "borrowed contact ... step 1: none" for the whole match. The lookup ran before the melee contact effects'
+        // spark-only derivatives were built, found no step's contact, and that "none" was kept. The real step numbering: PlayerState.MeleeStep is 1-based, step 1 is the first light
+        // strike, mapped to its ability by the chainsword's own combo map. Synthetic hit containers: the first strike's has no armour entry, the later ones one each.
+        const string Wargear = "sm_mp_melee_chainsword", Source = "synthetic_ceramite_armour", Contact = "hitsig_contact_" + Source;
+        var map = MpClasses.MeleeMapFor(Wargear)!;
+        Assert.Equal("ability_melee_x1", map.AbilityOf(false, 1));
+        Assert.Equal("ability_melee_x2", map.AbilityOf(false, 2));
+        var armourEntry = new Dictionary<string, string?> { ["ability_melee_x1"] = null, ["ability_melee_x2"] = Source, ["ability_melee_x3"] = Source, ["ability_melee_x4"] = Source };
+        bool built = false;   // the derivatives are in the effect player only once built (NetworkView.HitContactBuild)
+        string? StepSystem(bool heavy, int step) =>
+            built && armourEntry.GetValueOrDefault(map.AbilityOf(heavy, step)) is { } source ? "hitsig_contact_" + source : null;
+        Assert.Null(StepSystem(false, 1));
+
+        var borrowed = new HitSignatureRules.BorrowedContacts();
+        // The first strike lands before the derivatives are built: none for now, and not kept.
+        Assert.Null(borrowed.Get(Wargear, false, 1, ready: false, StepSystem, out bool computed));
+        Assert.True(computed);
+        Assert.Equal(0, borrowed.Count);
+        // Built: the next first strike borrows the second step's contact, and keeps it.
+        built = true;
+        Assert.Equal(Contact, borrowed.Get(Wargear, false, 1, ready: true, StepSystem, out computed));
+        Assert.True(computed);
+        Assert.Equal(Contact, borrowed.Get(Wargear, false, 1, ready: true, StepSystem, out computed));
+        Assert.False(computed);
+        // A found contact is kept even when looked up before everything is ready; a "none" computed with everything ready is kept as well.
+        Assert.Equal(Contact, borrowed.Get(Wargear, true, 1, ready: false, StepSystem, out _));
+        Assert.Null(borrowed.Get("synthetic_no_contact", false, 1, ready: true, (_, _) => null, out computed));
+        Assert.True(computed);
+        Assert.Null(borrowed.Get("synthetic_no_contact", false, 1, ready: true, (_, _) => "late", out computed));
+        Assert.False(computed);
+        Assert.Equal(3, borrowed.Count);
     }
 
     [Fact]
