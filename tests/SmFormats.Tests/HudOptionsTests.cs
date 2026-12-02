@@ -57,17 +57,21 @@ public class HudOptionsTests
     }
 
     [Fact]
-    public void An_unmoved_part_grows_away_from_its_corner()
+    public void An_unmoved_part_scales_toward_its_screen_anchor()
     {
         var b0 = HudLayout.DefaultBox(HudPart.WeaponBox, W169);
         var pl = HudLayout.Place(HudPart.WeaponBox, HudPartLayout.Default, 1.25f, W169);
-        Assert.Equal(b0.Right, pl.Box.Right, 3);    // bottom-right anchored: its right and bottom edges stay
-        Assert.Equal(b0.Bottom, pl.Box.Bottom, 3);
+        Assert.Equal((W169 - b0.Right) * 1.25f, W169 - pl.Box.Right, 3);    // bottom-right anchored: the part and its margins scale toward the corner
+        Assert.Equal((H - b0.Bottom) * 1.25f, H - pl.Box.Bottom, 3);
+        // Neighbours keep their order: at 125 % the score box still stands right of the match bar's bars.
+        var bar = HudLayout.Place(HudPart.MatchBar, HudPartLayout.Default, 1.25f, W169).Box;
+        var score = HudLayout.Place(HudPart.ScoreBox, HudPartLayout.Default, 1.25f, W169).Box;
+        Assert.Equal(HudLayout.DefaultBox(HudPart.ScoreBox, W169).X - HudLayout.DefaultBox(HudPart.MatchBar, W169).X, (score.X - bar.X) / 1.25f, 3);
         Assert.Equal(b0.W * 1.25f, pl.Box.W, 3);
         // A top-centre part stays centred on the screen.
         var v = HudLayout.Place(HudPart.Vitals, HudPartLayout.Default, 0.75f, W169);
-        Assert.Equal(HudLayout.DefaultBox(HudPart.Vitals, W169).Y, v.Box.Y, 3);
-        Assert.Equal(HudLayout.DefaultBox(HudPart.Vitals, W169).CentreX, v.Box.CentreX, 3);
+        Assert.Equal(HudLayout.DefaultBox(HudPart.Vitals, W169).Y * 0.75f, v.Box.Y, 3);
+        Assert.Equal(HudLayout.DefaultBox(HudPart.Vitals, W169).X + 322f * 0.25f, v.Box.X, 3);   // about the screen's centre line
     }
 
     [Fact]

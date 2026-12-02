@@ -106,9 +106,16 @@ public sealed partial class Hud
         }
         """;
 
-    ShaderMaterial? _recolour;
+    /// <summary>The add layer's version: added blend, and only the pieces marked in their vertex alpha (0.5: drawn while <see cref="_recolourDraw"/>) are recoloured.</summary>
+    static string AddRecolourShader => RecolourShader
+        .Replace("shader_type canvas_item;", "shader_type canvas_item;\nrender_mode blend_add;\nvarying float marked;")
+        .Replace("void fragment() {", "void vertex() { marked = COLOR.a < 0.75 ? 1.0 : 0.0; COLOR.a = 1.0; }\nvoid fragment() {")
+        .Replace("if (ally_on || enemy_on) {", "if (marked > 0.5 && (ally_on || enemy_on)) {");
+
+    ShaderMaterial? _recolour, _addRecolour;
+    Material? _addPlain;
     float _opacityShown = -1f;
-    (uint, uint) _coloursShown;
+    (uint, uint, TeamColourSet, bool) _coloursShown;
 
     /// <summary>Per frame: the opacity on every segment but the status banner's and the crosshair's, the recolour's colours on the name tags' and markers' segments.</summary>
     void ApplyOptionNodes()
@@ -124,9 +131,10 @@ public sealed partial class Hud
             else SelfModulate = new Color(1f, 1f, 1f, a);   // --old-hud-redraw: one canvas item (the crosshair fades with it there)
         }
         var pair = o.TeamPair;
-        if (pair != _coloursShown && _segNodes is not null)
+        var key = (pair.Item1, pair.Item2, o.Colours, _addLayer is not null);
+        if (key != _coloursShown && _segNodes is not null)
         {
-            _coloursShown = pair;
+            _coloursShown = key;
             _recolour ??= new ShaderMaterial { Shader = new Shader { Code = RecolourShader } };
             Color C(uint c) => new(((c >> 24) & 0xFF) / 255f, ((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f);
             // Original: the gold stays the art's own; the red turns by the nudge's hue (each pixel keeps its saturation and brightness). Any other pair replaces both.
@@ -139,6 +147,18 @@ public sealed partial class Hud
             _recolour.SetShaderParameter("enemy", C(pair.Item2));
             _segNodes[SegTags].Material = _recolour;
             _segNodes[SegMarkers].Material = _recolour;
+            // The add layer: its own added blend until a set other than ORIGINAL marks pieces for the recolour.
+            if (_addLayer is not null)
+            {
+                _addPlain ??= _addLayer.Material;
+                if (original) _addLayer.Material = _addPlain;
+                else
+                {
+                    _addRecolour ??= new ShaderMaterial { Shader = new Shader { Code = AddRecolourShader } };
+                    foreach (var name in new[] { "ally_on", "enemy_on", "enemy_rotate", "enemy_shift", "ally", "enemy" }) _addRecolour.SetShaderParameter(name, _recolour.GetShaderParameter(name));
+                    _addLayer.Material = _addRecolour;
+                }
+            }
         }
     }
 
