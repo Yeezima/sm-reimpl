@@ -617,7 +617,7 @@ public partial class NetworkView
         if (hit != ShotHit.World && armourUp == false && hitFx) { if (HitBurstDrawn(hit)) BloodSplashAt(end, dir, delay, victim); else if (SmClient.ImpactRules.ClassicHitDirRules.KeepRedSparks(ClassicBloodReplacesRed, victim > 0 && victim == _client?.PlayerId)) RedSparks(end, dir, delay); }   // classic-hit-effects: in Extended the confirmed blood spray replaces the red fan   // owner 2026-11-13: Classic draws red sparks, not the large burst   // fx/red-glow-blood: no armour left, a red splash
         bool terrainBlast = false;
         if (hit == ShotHit.World) ExtrasTerrainBlast(w.Wargear, end, normal, own, delay, ref terrainBlast);   // EXTRAS-HOOK: musou/autocannon-flash (owner 2026-11-15)
-        if (hit != ShotHit.World) CharacterFlashHit(victim, armourUp, end);   // fx/character-visuals (pvp-hit-fx: at the hit point): the victim's model flashes (NetworkView.CharacterFlash.cs); kept in Classic
+        if (hit != ShotHit.World && !BoltFxNoModelFlash) CharacterFlashHit(victim, armourUp, end);   // fx/character-visuals (pvp-hit-fx: at the hit point): the victim's model flashes (NetworkView.CharacterFlash.cs); kept in Classic
         if (hit != ShotHit.World && MeltaBurnOnHit && MeltaBurnRules.IsMelta(w.Wargear))   // fix/melta-burn-onhit: the burn over the whole body, in the hit's own frame (NetworkView.MeltaBurn.cs); owner 2026-11-11: only a kill burns (MeltaKillBurn), unless --melta-burn-on-hit (which burns on every hit, in Classic PvP too, without --player-hit-fx)
         {
             var burn = plays.FirstOrDefault(x => x.Name.Contains("dmg_burn_limb", StringComparison.OrdinalIgnoreCase));

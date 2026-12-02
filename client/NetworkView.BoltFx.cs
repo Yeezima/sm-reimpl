@@ -121,7 +121,7 @@ public partial class NetworkView
         // --bolt-fx-armour 0: armour down; seq (fx/red-glow-blood): the first shot on armour, every later one on none (the break, then the re-flashes and the blood)
         bool armoured = CmdArg("bolt-fx-armour") is "seq" ? _boltFxDemoShots == 0 : !(CmdArg("bolt-fx-armour") is "0");
         // The shot: from 3.2 m to the shooter's side of the camera line, 1.3 m up, to the chest; the shooter does not exist (the effects use the fallback muzzle just ahead of the eye).
-        var from = chest + toShooter * (atRange ? demoRange : 7.5f) + new Vector3(0f, -0.15f, 0f);
+        var from = chest + (atRange ? BoltFxOffAxisDir(chest, toShooter, demoRange) * demoRange : toShooter * 7.5f) + new Vector3(0f, -0.15f, 0f);   // stalker-impact capture aid --bolt-fx-off-axis
         var dir = (chest - from).Normalized();
         var end = chest;
         var normal = -dir;
