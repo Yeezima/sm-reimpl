@@ -94,6 +94,21 @@ public class BotBoundTests
         Assert.Equal((1, 1, 1), (b.Deadlocks, b.Displacements, b.Patiences));
     }
 
+    /// <summary>M1 fix pass: a bound whose walk got stuck ends at once ("stuck", before the timeout and the seen check), back in Overwatch; arrival still wins.</summary>
+    [Fact]
+    public void A_stuck_bound_ends_at_once_and_is_counted()
+    {
+        var b = new BotBound(5);
+        b.Engage(0);
+        b.StartBound(2, "turn");
+        Assert.Equal("stuck", b.StepBound(3, false, true, true, stuck: true));
+        Assert.Equal(BotBound.State.Overwatch, b.Now);
+        Assert.Null(b.StepBound(4, false, false, false, stuck: true));            // only from a bound
+        b.StartBound(10, "turn");
+        Assert.Equal("arrived", b.StepBound(11, true, false, false, stuck: true));
+        Assert.Equal((2, 1, 1, 0, 0), (b.Bounds, b.Stucks, b.Arrivals, b.Seen, b.Yields));
+    }
+
     /// <summary>
     /// Two partners on a line toward the enemy, driven only by the rules and what each observes of the other (set after 0.5 s still): a bound walks 12 m at 5 m/s. Both are
     /// moving at once only in the observation's lag, well under the plan's 15 % gate; an equal pair leapfrogs and an unequal pair keeps its mover.

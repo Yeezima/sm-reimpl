@@ -31,8 +31,11 @@ public static class BotCoverPick
     public const float FireReach = 3f;
     /// <summary>A bound gains at least this many metres toward the enemy (ours).</summary>
     public const float MinProgress = 2f;
-    /// <summary>Candidates given the full test (rays) by their cheap score, and how many of the passing ones get a walked path (ours; the CPU budget).</summary>
-    public const int Tested = 24, Walked = 4;
+    /// <summary>
+    /// Candidates given the full test (rays) by their cheap score, how many of the passing ones get a walked path, and the nodes one walked path may expand (ours; the CPU
+    /// budget; M1 fix pass 24 / 4 / 60 000 to 12 / 2 / 12 000 after the first live A/B measured a 140 ms p95 search).
+    /// </summary>
+    public const int Tested = 12, Walked = 2, WalkExpand = 12_000;
 
     public enum Purpose { Overwatch, Bound }
 
@@ -68,7 +71,7 @@ public static class BotCoverPick
 
     /// <summary>
     /// A fire cell for <paramref name="hide"/>: the nearest graph cell within <see cref="FireReach"/> m (sampled in 8 directions at 1.5 and 3 m, walkable straight from the
-    /// hide cell) whose chest <paramref name="threatEye"/> sees; null when none.
+    /// hide cell, with room to stand: <see cref="BotCoverMap.Clear"/>) whose chest <paramref name="threatEye"/> sees; null when none.
     /// </summary>
     public static Vector3? FireCell(NavGraph graph, CollisionWorld world, Vector3 hide, Vector3 threatEye)
     {
@@ -82,7 +85,7 @@ public static class BotCoverPick
                 if (n < 0) continue;
                 var p = graph.Position(n);
                 if (Flat(p, hide) > FireReach + 0.25f || !graph.CanWalk(hide, new Vector2(p.X - hide.X, p.Y - hide.Y))) continue;
-                if (BotApproach.Seen(world, threatEye, p)) return p;
+                if (BotApproach.Seen(world, threatEye, p) && BotCoverMap.Clear(world, p)) return p;   // M1 fix pass: room to stand on
             }
         return null;
     }
@@ -124,7 +127,7 @@ public static class BotCoverPick
         foreach (var (score, c, fire) in passed.Take(Walked))
         {
             cancel.ThrowIfCancellationRequested();
-            var path = graph.FindPath(r.Me, c, 1.5f, 60_000);
+            var path = graph.FindPath(r.Me, c, 1.5f, WalkExpand);
             if (path is null || path.Partial) continue;
             float walked = score + (path.Length - Flat(c, r.Me));   // the straight walk replaced by the path's length
             if (best is null || walked < best.Score) best = new Pick(c, fire, walked, candidates);

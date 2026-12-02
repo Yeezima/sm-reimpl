@@ -139,6 +139,8 @@ public sealed partial class ClassicBotBrain
                 if (advance.LengthSquared() > 1e-6f && !flies)
                     return BotMoveInput(tick, BotWeave(me, advance, horizontal) * speed, grenade | weaponButtons | _navJump);   // stream C: weaving, not a straight line
             }
+            // Bot tactics M1 fix pass: a fireteam bot overwatching from its peek cell stands set instead of strafing (false for every other strategy and state).
+            if (_strategy.HoldStill(this, me)) strafe = 0f;
             return new PlayerInput(tick, strafe, 0f, _yaw, grenade | weaponButtons, _pitch);
         }
         _botMeleeReaction?.Step(_config.TickSeconds, null);   // no target in sight: the melee reaction forgets it

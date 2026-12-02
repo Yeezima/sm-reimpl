@@ -110,6 +110,7 @@ public class BotFireteamIsolationTests
             var ib = today.Hold(today.Step(tick));
             Assert.Equal(ib, ia);
             Assert.Equal(today.Note, off.Note);
+            Assert.False(ClassicBotStrategy.Instance.HoldStill(off, a.Me));   // M1 fix pass: the switch never holds the strafe
             last = ia;
         }
     }
@@ -133,6 +134,7 @@ public class BotFireteamIsolationTests
             Assert.Equal(ia, ib);
             Assert.Equal(live.Note, shadow.Note);
             fireteam |= live.Note.StartsWith("fireteam", StringComparison.Ordinal);
+            Assert.Equal(ClassicBotStrategy.Instance.HoldStill(live, a.Me), ClassicBotStrategy.Instance.HoldStill(shadow, b.Me));
             last = ia;
             if (tick % 30 == 0) Thread.Sleep(5);   // give the pool's cover map and searches time to land (they are handed on at a poll, the same one for both)
         }

@@ -9,7 +9,7 @@ namespace SmBots;
 /// (<see cref="ClassicBotStrategy"/>) is the chase, roam, hunt, posts, push, cover and Seize Ground code of the Classic PvP bots, unchanged.
 /// Order in a tick: <see cref="Begin"/>; the countdown hold; added content's bot; <see cref="BeforeFight"/>; with an enemy to fight: <see cref="NoteFight"/>, the jump
 /// script, <see cref="FightMove"/>, the evade (not while <see cref="Post"/> has one), melee, the gunfight (<see cref="FightGoal"/>, <see cref="PostReturn"/>, the advance unless on
-/// a post); without: <see cref="Idle"/>, else the old running circle. Every path the brain walks goes through <see cref="ClampGoal"/>.
+/// a post, the strafe unless <see cref="HoldStill"/>); without: <see cref="Idle"/>, else the old running circle. Every path the brain walks goes through <see cref="ClampGoal"/>.
 /// </summary>
 public interface IBotStrategy
 {
@@ -36,4 +36,9 @@ public interface IBotStrategy
     /// bot tactics M1: a bound to the next cover cell), or null (default: the strafe, the post's step back and the advance as before).
     /// </summary>
     V3? FightGoal(ClassicBotBrain brain, PlayerState me, PlayerState target, float horizontal) => null;
+    /// <summary>
+    /// In the gunfight, where the bot would strafe (after <see cref="FightGoal"/>, <see cref="PostReturn"/> and the advance): true holds it still instead (Classic fireteams,
+    /// bot tactics M1 fix pass: a bot overwatching from its peek cell stands set), false (default) strafes as before.
+    /// </summary>
+    bool HoldStill(ClassicBotBrain brain, PlayerState me) => false;
 }
