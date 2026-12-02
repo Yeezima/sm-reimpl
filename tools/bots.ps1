@@ -178,7 +178,7 @@ $roleNames = @{
     havoc    = @{ marines = 'devastator'; chaos = 'havoc' }
     heavy    = @{ marines = 'devastator'; chaos = 'havoc' }
 }
-$roles = if ($opt.classes) { @($opt.classes | ForEach-Object { $_.ToLowerInvariant() }) } else { @('tactical', 'assault', 'devastator') }
+$roles = @(if ($opt.classes) { $opt.classes | ForEach-Object { $_.ToLowerInvariant() } } else { 'tactical', 'assault', 'devastator' })   # @(): one class stays an array (a bare string indexes as characters)
 $randomClasses = $roles.Count -eq 1 -and $roles[0] -eq 'random'
 if (-not $randomClasses) { foreach ($r in $roles) { if (-not $roleNames.ContainsKey($r)) { throw "unknown class '$r' (tactical, assault, devastator, raptor, havoc, or random alone)" } } }
 
