@@ -106,6 +106,7 @@ public class HandshakeTests
         Assert.Equal(ClientStatus.Connected, h.Clients[1].Status);
         Assert.Equal(ClientStatus.Rejected, extra.Status);
         Assert.Equal(RejectReason.ServerFull, extra.RejectedBecause);
+        Assert.Equal("The server is full.", ConnectFailure.RejectText(extra.RejectedBecause, extra.RejectDetail));   // at the server's own limit: no detail, no doubled words
         Assert.Equal(2, h.Server.Players.Count);
         Assert.Equal(2, h.Server.World.Players.Count);
         Assert.True(h.Server.Rejected >= 1);
