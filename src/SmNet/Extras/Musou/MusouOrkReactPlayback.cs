@@ -144,6 +144,11 @@ public struct MusouOrkReaction
     public Vector2 Away;
     public int FromClip;
     public float FromAge, FromWeight, FromShare, FromLength, FromFade;
+    /// <summary>The lean drawn when it last restarted (game frame, in reference sizes: away times size times share) and the seconds since: the drawn lean (<see cref="Lean"/>) goes from it to the new one over
+    /// <see cref="MusouOrkReactPlayback.BlendSeconds"/>, for the procedural lean and the far tier's alike, so a restart neither drops it to zero nor flips its side in one frame (review M2, m3).</summary>
+    public Vector2 FromLean;
+    public float LeanFade;
+    float FromLeanShare;
     public MusouOrkReactPulse Pulse;
     public bool Active;
 
@@ -161,6 +166,11 @@ public struct MusouOrkReaction
             Pulse.Hit(d, size * MusouOrkReactPlayback.PulseShare);
             return false;
         }
+        if (Active)
+        {
+            FromLean = Lean; FromLeanShare = Share; LeanFade = 0f;   // whatever is drawn now, procedural lean included, is where the new one starts from
+        }
+        else { FromLean = default; FromLeanShare = 0f; LeanFade = MusouOrkReactPlayback.BlendSeconds; }
         if (Active && Clip >= 0 && age > 0f)
         {
             FromClip = Clip; FromSet = Set; FromAge = age; FromShare = MusouOrkReactPlayback.Blend(age, Length); FromWeight = Weight * FromShare; FromLength = Length; FromFade = 0f;
@@ -192,19 +202,35 @@ public struct MusouOrkReaction
         get
         {
             float now = Clip == Unpicked ? 0f : MusouOrkReactPlayback.Blend(ClipAge, Length);
-            float from = FromClip >= 0 && FromFade < MusouOrkReactPlayback.BlendSeconds ? FromShare * (1f - FromFade / MusouOrkReactPlayback.BlendSeconds) : 0f;
+            float from = LeanFade < MusouOrkReactPlayback.BlendSeconds ? FromLeanShare * (1f - LeanFade / MusouOrkReactPlayback.BlendSeconds) : 0f;
             return MathF.Max(now, from);
         }
     }
 
-    /// <summary>Advances by <paramref name="delta"/> seconds; false once the clip, the leaving clip and the pulse are all over.</summary>
+    /// <summary>The lean drawn now (game frame, in reference sizes; the procedural lean's and the far tier's kick): away times size times the clip's blend, and over the blend after a restart, eased
+    /// from the lean drawn at the restart (<see cref="FromLean"/>) to it, so neither its length nor its side jumps.</summary>
+    public readonly Vector2 Lean
+    {
+        get
+        {
+            float now = Clip == Unpicked ? 0f : MusouOrkReactPlayback.Blend(ClipAge, Length);
+            var lean = Away * (Size * now);
+            if (LeanFade >= MusouOrkReactPlayback.BlendSeconds) return lean;
+            float u = LeanFade / MusouOrkReactPlayback.BlendSeconds;
+            u = u * u * (3f - 2f * u);
+            return FromLean + (lean - FromLean) * u;
+        }
+    }
+
+    /// <summary>Advances by <paramref name="delta"/> seconds; false once the clip (or, never picked, the procedural lean's length), the leaving clip and the pulse are all over.</summary>
     public bool Step(float delta)
     {
         if (!Active) return false;
         Age += delta;
         if (FromClip >= 0) { FromFade += delta; FromAge += delta; if (FromFade >= MusouOrkReactPlayback.BlendSeconds) FromClip = -1; }
+        if (LeanFade < MusouOrkReactPlayback.BlendSeconds) LeanFade += delta;
         bool pulse = Pulse.Step(delta);
-        bool clip = Clip == Unpicked || ClipAge < Length;
+        bool clip = ClipAge < Length;   // an unpicked one too (its length the procedural lean's): one never shown near enough to be picked expires (review m1)
         if (!clip && FromClip < 0 && !pulse) { this = default; return false; }
         return true;
     }

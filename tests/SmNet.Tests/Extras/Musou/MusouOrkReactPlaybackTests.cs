@@ -174,6 +174,63 @@ public class MusouOrkReactPlaybackTests
     }
 
     [Fact]
+    public void A_procedural_lean_restarted_under_sustained_fire_never_drops_in_one_frame()
+    {
+        // review M2: the procedural lean (no clip fits) re-triggered about three times a second; the share and the drawn lean stay continuous at every restart
+        var r = new MusouOrkReaction();
+        var away = new Num.Vector2(0f, -1f);
+        r.Hit(away, 1f, 0f, false);
+        r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
+        const float dt = 1f / 30f;
+        float lastShare = r.Share, worstShare = 0f, worstLean = 0f;
+        var lastLean = r.Lean;
+        int restarts = 0;
+        for (int k = 1; k <= 90; k++)
+        {
+            r.Step(dt);
+            if (k % 10 == 0 && r.Hit(away, 1f, 0f, false)) { r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare); restarts++; }
+            worstShare = MathF.Max(worstShare, MathF.Abs(r.Share - lastShare));
+            worstLean = MathF.Max(worstLean, (r.Lean - lastLean).Length());
+            lastShare = r.Share; lastLean = r.Lean;
+        }
+        Assert.True(restarts >= 2, $"restarts {restarts}");
+        Assert.True(worstShare < 0.4f, $"share stepped {worstShare:F3} in one frame");
+        Assert.True(worstLean < 0.4f, $"lean stepped {worstLean:F3} in one frame");
+    }
+
+    [Fact]
+    public void A_restart_from_the_other_side_turns_the_lean_over_the_blend_not_in_one_frame()
+    {
+        // review m3: two attackers on opposite sides; the far tier's lean eases from the old side to the new
+        var r = new MusouOrkReaction();
+        r.Hit(new Num.Vector2(1f, 0f), 1f, 0f, false);
+        r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
+        for (int k = 0; k < 12; k++) r.Step(1f / 30f);   // 0.4 s: past the window (0.667 of 0.5 s)
+        var before = r.Lean;
+        Assert.True(before.X > 0.3f);
+        Assert.True(r.Hit(new Num.Vector2(-1f, 0f), 1f, 0f, false));
+        Assert.Equal(before.X, r.Lean.X, 4);   // the restart frame draws what was drawn
+        r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
+        r.Step(1f / 30f);
+        Assert.True(r.Lean.X > 0f, $"one frame after the restart the lean is still on the old side ({r.Lean.X:F3})");
+        for (int k = 0; k < 10; k++) r.Step(1f / 30f);
+        Assert.True(r.Lean.X < 0f, $"after the blend the lean is on the new side ({r.Lean.X:F3})");
+    }
+
+    [Fact]
+    public void A_reaction_never_picked_expires_after_the_procedural_length()
+    {
+        // review m1: an Ork beyond the picking range (or dying, or knocked) never has its clip chosen; its reaction still ends
+        var r = new MusouOrkReaction();
+        Assert.True(r.Hit(new Num.Vector2(0f, -1f), 1f, 0f, false));
+        Assert.Equal(MusouOrkReaction.Unpicked, r.Clip);
+        int frames = 0;
+        while (r.Step(1f / 30f) && frames < 1000) frames++;
+        Assert.False(r.Active);
+        Assert.InRange(frames, 1, (int)MathF.Ceiling(MusouOrkReaction.ProceduralSeconds * 30f) + 1);
+    }
+
+    [Fact]
     public void A_reaction_ends_once_its_clip_and_pulse_are_over()
     {
         var r = new MusouOrkReaction();

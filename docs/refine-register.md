@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4612 spec table rows: **3447 tagged**, 761 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
+Scanned 4614 spec table rows: **3449 tagged**, 761 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 863 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -52,16 +52,16 @@ Scanned 4612 spec table rows: **3447 tagged**, 761 not tagged (read from data wi
 | Networking and render smoothing | 65 | 54 | 24 | 12 | 7 |
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
-| Ork faction | 315 | 291 | 194 | 78 | 0 |
-| **All areas** | **3447** | 3127 | 2405 | 1045 | 37 |
+| Ork faction | 317 | 293 | 196 | 78 | 0 |
+| **All areas** | **3449** | 3129 | 2407 | 1045 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2211 |
+| kind: ours | 2213 |
 | confidence: medium | 1180 |
-| confidence: low | 1114 |
+| confidence: low | 1116 |
 | notes: ours | 499 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
@@ -5428,6 +5428,8 @@ The Orks are an addition the owner keeps (the original multiplayer had Space Mar
 | `R-32027650` | P3 Nob clips | the Nob (and the boss Nob) take the co-op Nob rig's own two-handed flinches (`NOB_2HM_REC_flinchHigh/Mid_L/R` 0.5 s, `BigflinchHigh/mid_L/R` 0.767 s, `Flinch_Headshot` 0.833 s; `havok_nob_coop__hkxx`, the Exterminatus archive, no campaign dependency), bound… | kind: ours; confidence: low | the clips the original's; binding and the 0.75 ours | P3 Nob clips: compare with SM1 by feel or video. Ours: the Nob (and the boss Nob) take the co-op Nob rig's own two-handed… | ☐ |
 | `R-406A9256` | P4 Stagger | the sim's hitstun (0.6 s, unchanged) on a skinned Boy-rig Ork draws a light full-body reaction `BOY_1HM_REC_Lt_{Front,Back}_{Hi,Low}_{L,R}_01`: Front or Back by the side of the last hit (a pure side hit takes Front), L or R by the side struck (our reading of… (s) | kind: ours; confidence: low | the clips the original's; the choice, lock and blend ours (the brief: 0.15 to 0.2 s) | P4 Stagger: compare with SM1 by watching the reaction and timing it frame by frame. Ours: the sim's hitstun (0.6 s, unchanged) on a skinned Boy-rig Ork draws a… | ☐ |
 | `R-509692F5` | P5 far tier | the baked tier (and a rig without the flinch bones) leans about the feet only; the root's shift along the hit (0.12 m a light hit, 0.30 m at the cap) is gone. An Ork whose reaction is in play is marked for the clip tier from the first frame after the hit… (m) | kind: ours; confidence: low | ours | P5 far tier: compare with SM1 by measuring on a flat spot of the same map. Ours: the baked tier (and a rig without the flinch bones) leans about the… | ☐ |
+| `R-D8A316BF` | P2 restart lean | when a reaction restarts, the drawn lean (the procedural lean and the far tier's kick) eases from the lean drawn at that instant to the new one over **0.167** s (smoothstep), and its share never drops below the leaving one's fading share; an Ork never chosen… (s) | kind: ours; confidence: low | ours (review M2, m1, m3, 2026-12-02: the lean dropped to zero and flipped side in one frame at each restart, about three times a second under sustained fire)… | P2 restart lean: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: when a reaction restarts, the drawn lean (the procedural lean and the… | ☐ |
+| `R-4EAA6F83` | P4 re-stagger | a second Stagger inside the first (the simulation restarts its 0.6 s) blends again from the pose drawn at that frame, by the new blow's side; the side is the last hit's own direction (before the variety's turn), and a blow reported after the Stagger may… | kind: ours; confidence: low | ours (review M1, m2, 2026-12-02: the Ork was drawn about 90 % in its old run pose for a frame) | P4 re-stagger: compare with SM1 by watching the reaction and timing it frame by frame. Ours: a second Stagger inside the first (the simulation restarts its 0.6 s)… | ☐ |
 
 *Spec section: Added content: Musou Ork variety (musou/ork-variety; 2026-11-16; client drawing only, Musou Mode only, no protocol or hash change)*
 
