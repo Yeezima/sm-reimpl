@@ -248,7 +248,8 @@ public static class FootPinRules
     {
         float l2 = q.LengthSquared();
         if (!float.IsFinite(l2) || l2 < 1e-12f) { unit = System.Numerics.Quaternion.Identity; return false; }
-        unit = q / System.MathF.Sqrt(l2);
+        float k = 1f / System.MathF.Sqrt(l2);
+        unit = new System.Numerics.Quaternion(q.X * k, q.Y * k, q.Z * k, q.W * k);
         return true;
     }
 
