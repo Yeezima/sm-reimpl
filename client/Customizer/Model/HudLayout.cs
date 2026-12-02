@@ -52,9 +52,9 @@ public static class HudLayout
     [
         // Measured on a 1920 x 1080 shot of today's HUD (ours): the box hugs what the part draws in its usual state.
         new(HudPart.Vitals, 0.5f, 0f, -322f, 104f, 600f, 76f, true, "VITALS"),
-        new(HudPart.ScoreBox, 0f, 1f, 470f, -246f, 150f, 110f, true, "SCORE BOX"),
+        new(HudPart.ScoreBox, 0f, 1f, 515f, -256f, 140f, 120f, true, "SCORE BOX"),
         new(HudPart.WeaponBox, 1f, 1f, -596f, -262f, 500f, 214f, true, "WEAPON BOX"),
-        new(HudPart.MatchBar, 0f, 1f, 70f, -200f, 404f, 100f, true, "MATCH BAR"),
+        new(HudPart.MatchBar, 0f, 1f, 70f, -244f, 440f, 144f, true, "MATCH BAR"),
         new(HudPart.Prompts, 0.5f, 0f, -230f, 238f, 460f, 56f, true, "PROMPTS"),
         new(HudPart.KillFeed, 1f, 0f, -470f, FeedTop, 420f, FeedRow * HudSettings.DefaultFeedLines + FeedPad, true, "KILL FEED"),
         new(HudPart.NameTags, 0.5f, 0f, 280f, 398f, 180f, 44f, false, "NAME TAGS"),
@@ -80,8 +80,8 @@ public static class HudLayout
     public static float SnapAnchor(float a) => !float.IsFinite(a) ? 0f : a < 0.25f ? 0f : a > 0.75f ? 1f : 0.5f;
 
     /// <summary>
-    /// Where a part is drawn: its default box scaled by <paramref name="scale"/> (the global scale times its own) about its natural anchor (a bottom-right part grows up and left), or, once moved, at
-    /// its stored anchor and offset; then kept inside the screen.
+    /// Where a part is drawn: its default box scaled by <paramref name="scale"/> (the global scale times its own) toward its screen anchor (a bottom-right part and its margins grow toward the
+    /// bottom-right corner), or, once moved, about its stored anchor and offset; then kept inside the screen.
     /// </summary>
     public static HudPlacement Place(HudPart part, HudPartLayout layout, float scale, float vw, float vh = RefHeight, int feedLines = HudSettings.DefaultFeedLines)
     {
@@ -98,10 +98,11 @@ public static class HudLayout
         }
         else
         {
-            // The box's own point at its natural anchor stays put (a centred part stays centred on its line).
-            float px = b0.X + b0.W * d.Ax, py = b0.Y + b0.H * d.Ay;
-            x = px - w * d.Ax;
-            y = py - h * d.Ay;
+            // The whole HUD scales toward its screen anchor (a corner, an edge's middle): the part and its margin to the screen's edge scale together, so neighbours (the match bar and the score
+            // box, both bottom left) keep their places relative to one another, as the mockup's HUD scale shows; a centred part stays centred on its line.
+            float px = vw * d.Ax, py = vh * d.Ay;
+            x = px + (b0.X - px) * k;
+            y = py + (b0.Y - py) * k;
         }
         var box = d.Movable || layout.Moved ? Clamp(new HudRect(x, y, w, h), vw, vh) : new HudRect(x, y, w, h);
         return new HudPlacement(b0, box, k);
