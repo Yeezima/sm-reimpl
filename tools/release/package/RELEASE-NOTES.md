@@ -1,4 +1,4 @@
-@WHATSNEW@An unofficial fan project that recreates the multiplayer of **Warhammer 40,000: Space Marine (2011)** on a new engine with dedicated servers.
+@WHATSNEW@SM-Reimpl is an unofficial multiplayer mod for **Warhammer 40,000: Space Marine (2011)** on PC. It uses a custom client and dedicated servers.
 It is not affiliated with, endorsed by or supported by Relic Entertainment, SEGA or Games Workshop. Free software (GPL-3.0).
 
 - **No game files are included.** You need your own legal copy of Space Marine (2011) on Steam (app 55150), installed. The game is read from your installation while it runs, **read only**: nothing in it is ever changed.
