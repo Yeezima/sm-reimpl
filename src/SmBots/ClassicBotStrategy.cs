@@ -32,6 +32,7 @@ public sealed class ClassicBotStrategy : IBotStrategy
     public V3? PostReturn(ClassicBotBrain brain, PlayerState me) => brain.ClassicPostReturn(me) ?? brain.FireteamPostReturn(me);
     public V3? FightGoal(ClassicBotBrain brain, PlayerState me, PlayerState target, float horizontal) => brain.FireteamFightGoal(me, target, horizontal);
     public PlayerInput? Idle(ClassicBotBrain brain, PlayerState me, uint tick) => brain.FireteamIdle(me, tick) ?? brain.ClassicIdle(me, tick);
+    public bool HoldStill(ClassicBotBrain brain, PlayerState me) => brain.FireteamHoldStill(me);
 }
 
 public sealed partial class ClassicBotBrain

@@ -5,7 +5,7 @@ namespace SmSim;
 /// <summary>
 /// The static cover cells of one side's navigation graph for the Classic PvP fireteams (bot tactics plan M1, "Cover-point selection"; test script, **ours**): graph cells next
 /// to a wall or prop by the map plan's own cover test (1 to 4 of 8 directions blocked within <see cref="WallReach"/> m at knee-to-chest height,
-/// <see cref="NextToWall"/>), at most one per <see cref="CellSize"/> m square and floor band, kept in a <see cref="Bucket"/> m grid for the per-decision search
+/// <see cref="NextToWall"/>) with <see cref="WallClear"/> m of room around them (<see cref="Clear"/>; M1 fix pass), at most one per <see cref="CellSize"/> m square and floor band, kept in a <see cref="Bucket"/> m grid for the per-decision search
 /// (<see cref="BotCoverPick"/>). Built once per side on the thread pool; positions only, so a graph with jump links added later uses the same set.
 /// </summary>
 public sealed class BotCoverMap
@@ -14,6 +14,8 @@ public sealed class BotCoverMap
     public const float CellSize = 3f, Bucket = 10f, FloorBand = 2.5f;
     /// <summary>The cover test's reach (m) and probe height above the feet (m): the map plan's (<c>BotMapPlan.Cover</c>).</summary>
     public const float WallReach = 1.5f, ProbeHeight = 1.0f;
+    /// <summary>M1 fix pass (ours): the least room (m) between a cell and a wall or prop, and the knee height (m above the feet) of the character-collision clearance test.</summary>
+    public const float WallClear = 0.5f, KneeHeight = 0.4f;
     /// <summary>Graph cells tried per square before the square is given up (ours: bounds the build's rays).</summary>
     public const int TriesPerSquare = 3;
 
@@ -37,9 +39,27 @@ public sealed class BotCoverMap
         for (int k = 0; k < 8; k++)
         {
             float a = k * MathF.PI / 4f;
-            if (world.Weapons.Raycast(p + new Vector3(0, 0, ProbeHeight), new Vector3(MathF.Cos(a), MathF.Sin(a), 0), WallReach) is not null && ++blocked > 4) return false;
+            if (world.Weapons.Raycast(p + new Vector3(0, 0, ProbeHeight), new Vector3(MathF.Cos(a), MathF.Sin(a), 0), WallReach) is { } hit)
+            {
+                if (hit.Distance < WallClear) return false;   // M1 fix pass: hugging the wall (bots got stuck walking to such cells)
+                if (++blocked > 4) return false;
+            }
         }
-        return blocked >= 1;
+        return blocked >= 1 && Clear(world, p);
+    }
+
+    /// <summary>
+    /// M1 fix pass: whether a body standing at <paramref name="p"/> has <see cref="WallClear"/> m of room in all 8 directions at <see cref="KneeHeight"/> m above the feet
+    /// against the character collision, so a bot walking to the cell can stand on it (cover and fire cells).
+    /// </summary>
+    public static bool Clear(CollisionWorld world, Vector3 p)
+    {
+        for (int k = 0; k < 8; k++)
+        {
+            float a = k * MathF.PI / 4f;
+            if (world.Character.Raycast(p + new Vector3(0, 0, KneeHeight), new Vector3(MathF.Cos(a), MathF.Sin(a), 0), WallClear) is not null) return false;
+        }
+        return true;
     }
 
     /// <summary>Adds a cell (the build and tests).</summary>

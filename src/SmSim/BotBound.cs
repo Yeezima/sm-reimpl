@@ -8,7 +8,7 @@ namespace SmSim;
 /// <item><b>Overwatch</b>: at a cover cell with a peek cycle, the fire cell for the profile's fire time and the hide cell for its hide time (each jittered by
 /// <see cref="PeekJitter"/>), hiding early on a reload, an overheat or a hit;</item>
 /// <item><b>Bound</b>: walking to the next cover cell <see cref="BoundMin"/> to <see cref="BoundMax"/> m on, firing at what it sees; it ends on arrival, after
-/// <see cref="BoundTimeout"/> s, when the cell is seen by an enemy, or when the bot must yield to a buddy that keeps moving.</item>
+/// <see cref="BoundTimeout"/> s, when the cell is seen by an enemy, when the bot must yield to a buddy that keeps moving, or when its walk gets stuck.</item>
 /// </list>
 /// A bound starts (<see cref="WantsBound"/>) only after the overwatch dwell (the profile's fire time, so a bot that arrives fires at least once) and then: the designated
 /// mover once its buddy is observed set ("turn"); a solo mover ("solo"); a cover partner that must move up ("displace"); with both set for the profile's patience, the bot
@@ -46,6 +46,7 @@ public sealed class BotBound(int seed)
     public int Timeouts { get; private set; }
     public int Seen { get; private set; }
     public int Yields { get; private set; }
+    public int Stucks { get; private set; }
     public int Deadlocks { get; private set; }
     public int Displacements { get; private set; }
     public int Patiences { get; private set; }
@@ -141,16 +142,18 @@ public sealed class BotBound(int seed)
 
     /// <summary>
     /// A bound's tick: ends on <paramref name="arrived"/>, after <see cref="BoundTimeout"/> s, when the cell is <paramref name="cellSeen"/>, or on
-    /// <paramref name="yieldToBuddy"/> (back to Overwatch). Returns why it ended, or null while it goes on.
+    /// <paramref name="yieldToBuddy"/>, or when the walk got <paramref name="stuck"/> on the way (M1 fix pass; the caller forgets the cell) (back to Overwatch). Returns why it
+    /// ended, or null while it goes on.
     /// </summary>
-    public string? StepBound(double now, bool arrived, bool cellSeen, bool yieldToBuddy)
+    public string? StepBound(double now, bool arrived, bool cellSeen, bool yieldToBuddy, bool stuck = false)
     {
         if (Now != State.Bound) return null;
-        string? end = arrived ? "arrived" : now - _since > BoundTimeout ? "timeout" : cellSeen ? "seen" : yieldToBuddy ? "yield" : null;
+        string? end = arrived ? "arrived" : stuck ? "stuck" : now - _since > BoundTimeout ? "timeout" : cellSeen ? "seen" : yieldToBuddy ? "yield" : null;
         if (end is null) return null;
         switch (end)
         {
             case "arrived": Arrivals++; break;
+            case "stuck": Stucks++; break;
             case "timeout": Timeouts++; break;
             case "seen": Seen++; break;
             case "yield": Yields++; break;

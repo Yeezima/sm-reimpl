@@ -42,6 +42,18 @@ public class BotCoverPickTests
         Assert.True(near.Count < map.Cells.Count);
     }
 
+    /// <summary>M1 fix pass: every cover cell and every fire cell leaves a body room to stand (bots got stuck walking to cells hugging a wall); a spot against a wall fails.</summary>
+    [Fact]
+    public void Cover_and_fire_cells_keep_room_from_walls()
+    {
+        var (graph, world, map) = Yard.Value;
+        Assert.All(map.Cells, c => Assert.True(BotCoverMap.Clear(world, c), $"{c}"));
+        Assert.False(BotCoverMap.Clear(world, new Vector3(0, 19.6f, 0)));   // 0.3 m from the block's face (y 19.9)
+        Assert.True(BotCoverMap.Clear(world, new Vector3(0, 10f, 0)));
+        foreach (var c in map.Cells.Where(c => c.Y > 20.5f && c.Y < 23f))
+            if (BotCoverPick.FireCell(graph, world, c, Eye(Threat)) is { } fire && fire != c) Assert.True(BotCoverMap.Clear(world, fire), $"{fire}");
+    }
+
     [Fact]
     public void An_overwatch_cell_is_hidden_with_a_fire_cell_within_3_m_that_sees_the_enemy()
     {
