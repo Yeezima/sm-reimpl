@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using SmClient.Extras.HitSignature;
@@ -24,6 +26,7 @@ public partial class NetworkView
     partial void ExtrasHitSignatureOn(ref bool readable, ref string crunch)
     {
         readable = ReadableSignature;
+        if (readable) FlashPoolBuild();   // review F3: the pool and its material at load, not at the first hit
         string asked = CmdArg("armour-crunch") ?? "";
         if (!HitSignatureExtended)
         {
@@ -54,29 +57,106 @@ public partial class NetworkView
         if (LogHitSignature) GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} break tick P{victim} event {HitSignatureRules.BreakEvent} {HitSignatureRules.BreakTickDb:0} dB voices {play?.Voices.Count ?? 0}");
     }
 
+    partial void ExtrasHitSignatureDefault(ref string treatment)
+    {
+        if (HitSignatureExtended) treatment = HitSignatureRules.DefaultTreatment;   // the owner's pick, 2026-12-02: B in Classic Extended
+    }
+
+    // ---- borrowed sparks (Classic Extended, owner 2026-12-02) ----
+
+    readonly Dictionary<(string Wargear, bool Heavy, int Step), string?> _borrowedContact = new();
+
+    partial void ExtrasMeleeContactBorrow(string wargear, bool heavy, int step, ref string? system)
+    {
+        if (!HitSignatureExtended || _meleeContactTables is null) return;   // before the melee hit containers are in, nothing is known yet (and nothing is cached)
+        var key = (wargear, heavy, step);
+        if (!_borrowedContact.TryGetValue(key, out var borrowed))
+        {
+            borrowed = HitSignatureRules.BorrowContact(heavy, step, (h, s) => MeleeContactSystemOf(wargear, h, s));
+            _borrowedContact[key] = borrowed;
+            if (LogHitSignature) GD.Print($"HITSIG borrowed contact {wargear} {(heavy ? "heavy" : "light")} step {step}: {borrowed ?? "none"}");
+        }
+        system = borrowed;
+    }
+
+    // ---- treatment B's contact flash: a pool (review F3, 2026-12-02) ----
+
+    sealed class FlashSlot
+    {
+        public required MeshInstance3D Mesh;
+        public required StandardMaterial3D Material;
+        public double Start;
+        public HitStruck Struck;
+        public bool Live;
+    }
+
+    FlashSlot[]? _flashPool;
+    int _flashNext, _flashWarmFrames;
     int _contactFlashes;
+
+    /// <summary>Builds the pool once (at the start line, while treatment B is live): one shared unit sphere, <see cref="HitSignatureRules.FlashPoolSize"/> nodes, a material each, warmed by one draw.</summary>
+    void FlashPoolBuild()
+    {
+        if (_flashPool is not null) return;
+        var sphere = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 12, Rings = 6 };
+        _flashPool = new FlashSlot[HitSignatureRules.FlashPoolSize];
+        for (int i = 0; i < _flashPool.Length; i++)
+        {
+            var material = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add, NoDepthTest = false, AlbedoColor = new Color(1f, 1f, 1f, 0f), RenderPriority = 10,
+            };
+            var mesh = new MeshInstance3D { Name = $"HitSignatureFlash{i}", Mesh = sphere, MaterialOverride = material, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            AddChild(mesh);
+            _flashPool[i] = new FlashSlot { Mesh = mesh, Material = material };
+        }
+        _flashWarmFrames = 3;   // the first slot draws (transparent, additive: nothing shows) in front of the camera for two frames, so the first hit does not compile the material
+    }
 
     partial void ExtrasHitContact(int victim, int attacker, Vector3 contact, Vector3 dir, HitStruck struck, bool melee, bool own, double delay)
     {
         if (!ReadableSignature || !own || GetViewport()?.GetCamera3D() is not { } camera) return;
+        FlashPoolBuild();
         float distance = camera.GlobalPosition.DistanceTo(contact);
         float radius = HitSignatureRules.FlashWorldRadius(distance, camera.Fov);
-        var (r, g, b) = HitSignatureRules.FlashColour(struck, 0);
-        var material = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add, NoDepthTest = false, AlbedoColor = Color.Color8(r, g, b, 255), RenderPriority = 10,
-        };
-        var mesh = new MeshInstance3D { Name = "HitSignatureFlash", Mesh = new SphereMesh { Radius = radius, Height = radius * 2f, RadialSegments = 12, Rings = 6 }, MaterialOverride = material, Visible = delay <= 0.0, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        AddChild(mesh);
-        mesh.GlobalPosition = contact;
-        var tween = mesh.CreateTween();
-        if (delay > 0.0) { tween.TweenInterval(delay); tween.TweenCallback(Callable.From(() => mesh.Visible = true)); }
-        tween.TweenInterval(HitSignatureRules.FlashFullSeconds);
-        var (r2, g2, b2) = HitSignatureRules.FlashColour(struck, HitSignatureRules.FlashSeconds);
-        tween.TweenProperty(material, "albedo_color", Color.Color8(r2, g2, b2, 0), HitSignatureRules.FlashFadeSeconds);
-        tween.TweenCallback(Callable.From(mesh.QueueFree));
+        var slot = _flashPool![_flashNext];
+        _flashNext = (_flashNext + 1) % _flashPool.Length;
+        _flashWarmFrames = 0;
+        slot.Start = _connectedFor + delay;
+        slot.Struck = struck;
+        slot.Live = true;
+        slot.Mesh.GlobalPosition = contact;
+        slot.Mesh.Scale = new Vector3(radius, radius, radius);
+        FlashSlotShow(slot, 0.0);
         _contactFlashes++;
-        if (LogHitSignature) GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} flash P{victim} struck {HitStruckRules.Name(struck)} radius {radius:F3} m at {distance:F1} m (fov {camera.Fov:F0}) delay {delay * 1000:F0} ms (total {_contactFlashes})");
+        if (LogHitSignature) GD.Print($"HITSIG t {_connectedFor:F3} ms {Time.GetTicksMsec()} flash P{victim} struck {HitStruckRules.Name(struck)} radius {radius:F3} m at {distance:F1} m (fov {camera.Fov:F0}) delay {delay * 1000:F0} ms (total {_contactFlashes}, pool {_flashPool.Length})");
+    }
+
+    /// <summary>A live slot <paramref name="age"/> s after its contact: hidden before it (the tracer's travel), the colour and fade of the rules during it, freed after it.</summary>
+    static void FlashSlotShow(FlashSlot slot, double age)
+    {
+        if (age < 0.0) { slot.Mesh.Visible = false; return; }
+        if (age >= HitSignatureRules.FlashSeconds) { slot.Live = false; slot.Mesh.Visible = false; return; }
+        var (r, g, b) = HitSignatureRules.FlashColourBlend(slot.Struck, age);
+        slot.Material.AlbedoColor = Color.Color8(r, g, b, (byte)MathF.Round(255f * HitSignatureRules.FlashAlpha(age)));
+        slot.Mesh.Visible = true;
+    }
+
+    /// <summary>Per frame (the Extras dispatcher): the live flashes' fade, and the pool's warm-up draw.</summary>
+    void HitSignatureFlashFrame()
+    {
+        if (_flashPool is null) return;
+        if (_flashWarmFrames > 0 && GetViewport()?.GetCamera3D() is { } camera)
+        {
+            var warm = _flashPool[0];
+            warm.Material.AlbedoColor = new Color(1f, 1f, 1f, 0f);
+            warm.Mesh.Scale = new Vector3(0.05f, 0.05f, 0.05f);
+            warm.Mesh.GlobalPosition = camera.GlobalPosition - camera.GlobalBasis.Z * 2f;
+            warm.Mesh.Visible = --_flashWarmFrames > 0;
+            return;
+        }
+        foreach (var slot in _flashPool)
+            if (slot.Live) FlashSlotShow(slot, _connectedFor - slot.Start);
     }
 }
