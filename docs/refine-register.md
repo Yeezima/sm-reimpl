@@ -59,13 +59,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2234 |
-| confidence: medium | 1187 |
-| confidence: low | 1110 |
+| kind: ours | 2233 |
+| confidence: medium | 1186 |
+| confidence: low | 1111 |
 | notes: ours | 496 |
 | kind: interpretation | 478 |
 | notes: estimate | 373 |
-| kind: estimate | 275 |
+| kind: estimate | 276 |
 | confidence: none (low) | 111 |
 | kind: provisional | 111 |
 | notes: provisional | 84 |
@@ -331,7 +331,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-F2E7AA59` | Classic death screen layout (M3b) | after the original's PlayerDeathScreen.gfx (1280 x 720 stage, times 1.5): the spawn list at the left (the spawn room's timer centred above the first row from y 140; the first row 580 x 43 from x 201, y 190; a rule broken by the points' timer; the other rows… (virtual units (1080 high)) | kind: ours; confidence: medium | owner rounds 5 and 6 (2026-12-01: the original's screenshot); positions from the install's movie (read-only); the meters, key caps and narrow rule ours | Classic death screen layout: compare with SM1 by feel or video. Ours: after the original's PlayerDeathScreen.gfx (1280 x 720 stage, times… | ☐ |
 | `R-781949A5` | Classic death screen text (M3b) | Oswald (the menu face) at `UiType` levels: timers Label 36 (the original's 24 px at 720), the killer's name Value 30 (one line, stepping down to Caption and Small, never an ellipsis), row words Caption 24 (Small when the rows close up), item names Value 30… (`UiType` level) | kind: ours | ours (the original's sizes mapped onto our size table) | Classic death screen text: compare with SM1 by feel or video. Ours: Oswald (the menu face) at UiType levels: timers Label 36 (the… | ☐ |
-| `R-44D76CCC` | Spawn list rows (M3b) | "Default Spawn" (the side's spawn room), then one row per living ally carrying Teleport Homer (his name; the scoreboard's carrier flag), then in Seize Ground one row per control point of the map in map order ("Capture Point A", lettered as the markers); a… | kind: ours; confidence: medium | owner rounds 5 and 6 (the screenshot: Default Spawn, Capture Point A to D); `spawn_list_mc` (up to 14 rows); the carrier's row words ours | Spawn list rows: compare with SM1 by feel or video. Ours: "Default Spawn" (the side's spawn room), then one row per living ally… | ☐ |
+| `R-44D76CCC` | Spawn list rows (M3b) | "Default Spawn" (the side's spawn room), then one row per living ally carrying Teleport Homer (his name; the scoreboard's carrier flag), then in Seize Ground one row per control point of the map in map order ("Capture Point A", lettered as the markers); a… | kind: estimate; confidence: low | owner rounds 5 and 6 (the screenshot: Default Spawn, Capture Point A to D); `spawn_list_mc` (up to 14 rows); the carrier rows' place (under Default Spawn… | Spawn list rows: compare with SM1 by feel or video. Ours: "Default Spawn" (the side's spawn room), then one row per living ally… | ☐ |
 | `R-97C02CE2` | Spawn list timers (M3b) | the top timer is the spawn room's (and every carrier's) time: the own record's respawn time left; the timer in the rule above the points is a held point's: that time plus the point's extra (5 s; 4 s with Rapid Deployment, row "Respawn wait by place") while it… (s) | kind: user's knowledge; confidence: medium | the owner's knowledge of the original (2026-12-01: "the top number is the time to spawn at the home spawn point. the lower numbers are time until spawning at… | Spawn list timers: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the top timer is the spawn room's (and every carrier's) time: the own… | ☐ |
 | `R-91735377` | Respawn wait by place (M3b, server) | the spawn room and a Teleport Homer carrier: the home time = base (`SimConfig.RespawnTime`, 5 s), times 0.6 with Rapid Deployment (3 s; `Loadouts.RespawnTime`, `SpawnTimes.HomeTime`); a held control point: (base + 5 s), times 0.7 with Rapid Deployment (10 s… (s (ticks at 30 Hz)) | kind: user's knowledge; confidence: medium | the owner's knowledge of the original (2026-12-01: "the timer for spawning at the home spawn point or a teleport homer is the normal respawn time, spawning at… | Respawn wait by place: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the spawn room and a Teleport Homer carrier: the home time = base… | ☐ |
 | `R-FE038DFB` | A pick that stops being valid (M3b) | a point lost or neutral, a carrier dead or without the perk, or no free spot: the spawn room on the spawn room's own time, so at once when that time is already out; never later than the spawn room would have been (the client shows the spawn room as picked at… (s) | kind: ours; confidence: low | death screen brief (recommended: the spawn room's own time); ours | A pick that stops being valid: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a point lost or neutral, a carrier dead or without the perk, or no… | ☐ |
