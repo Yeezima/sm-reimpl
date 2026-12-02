@@ -347,12 +347,55 @@ public class SpawnTimesTests(ITestOutputHelper output)
         Assert.Equal("00:00", SpawnListRules.Clock(-3f));
         Assert.Equal("00:10", SpawnListRules.Clock(10f));
         Assert.Equal("01:05", SpawnListRules.Clock(64.5f));
+        // The clock takes a monotonic wall time (seconds): 1 s left at t 10 runs out at t 11; frames at t 11.5 and 11.75 read 0.5 and 0.75 s past it.
         var clock = new SpawnTimerClock();
-        clock.Step(true, 1f, 0.5f);
+        clock.Step(true, 1f, 10.0);
         Assert.Equal(0f, clock.Overtime);
-        clock.Step(true, 0f, 0.5f); clock.Step(true, 0f, 0.25f);
+        clock.Step(true, 0f, 11.5); clock.Step(true, 0f, 11.75);
         Assert.Equal(0.75f, clock.Overtime, 4);
-        clock.Step(false, 0f, 0.5f);
+        clock.Step(false, 0f, 12.0);
         Assert.Equal(0f, clock.Overtime);
+    }
+
+    /// <summary>
+    /// Timer fix (2026-12-03): the point's extra time runs on the wall clock from the moment the server's time runs out, so a stalled client keeps step with the server's respawn.
+    /// The capture that found it: frames about 1 s apart whose frame times summed far less, so the summed clock still showed 00:02 at the point when the server respawned the player.
+    /// </summary>
+    [Fact]
+    public void The_point_timer_keeps_step_with_the_server_through_a_stall()
+    {
+        const float extra = 5f;
+        var clock = new SpawnTimerClock();
+        // Dead with 2.0 s of the home time left at t 100: the server's home time runs out at t 102 and its point respawn comes at t 107.
+        for (int i = 0; i < 20; i++) clock.Step(true, 2f - 0.1f * i, 100.0 + 0.1 * i);
+        // A stall: one frame every 1.0 s of wall time, whatever the engine reports as the frame time.
+        for (int s = 0; s < 5; s++)
+        {
+            double t = 102.0 + s;
+            clock.Step(true, 0f, t);
+            Assert.Equal((float)(107.0 - t), SpawnTimes.PointLeft(0f, extra, clock.Overtime), 3);
+        }
+        clock.Step(true, 0f, 107.0);
+        Assert.Equal(0f, SpawnTimes.PointLeft(0f, extra, clock.Overtime), 3);   // the timer reads 0 when the server spawns the player
+        // A frame that reads the snapshot late (the time left not yet updated) projects a later run-out; the earliest projection stands.
+        var late = new SpawnTimerClock();
+        late.Step(true, 1f, 50.0);   // runs out at t 51
+        late.Step(true, 1f, 50.6);   // the same snapshot read again 0.6 s later would project t 51.6
+        late.Step(true, 0f, 52.0);
+        Assert.Equal(1f, late.Overtime, 3);
+        // A stall that spans the run-out: the last frame before it (0.4 s left at t 20) sets the moment; the first frame after (t 23) is 2.6 s past it.
+        var span = new SpawnTimerClock();
+        span.Step(true, 0.4f, 20.0);
+        span.Step(true, 0f, 23.0);
+        Assert.Equal(2.6f, span.Overtime, 3);
+        // A death first seen already at 0 counts from that frame; a new death (alive in between, or a time left that grows) starts again.
+        var fresh = new SpawnTimerClock();
+        fresh.Step(true, 0f, 5.0); fresh.Step(true, 0f, 6.0);
+        Assert.Equal(1f, fresh.Overtime, 3);
+        fresh.Step(false, 0f, 7.0);
+        fresh.Step(true, 5f, 8.0); fresh.Step(true, 0f, 14.0);
+        Assert.Equal(1f, fresh.Overtime, 3);
+        fresh.Step(true, 5f, 15.0); fresh.Step(true, 0f, 21.0);   // a new death with no alive frame between (the time left grew): runs out at t 20
+        Assert.Equal(1f, fresh.Overtime, 3);
     }
 }

@@ -167,8 +167,9 @@ public partial class NetworkView
         if (dead && !_dsDead) _dsDeathAt = _connectedFor;
         if (!dead && _dsDead) { _dsCard = null; _dsCardAt = double.NegativeInfinity; }   // the card belongs to one death
         _dsDead = dead;
-        // M3b: the spawn list (its timers run on the own record's respawn time; a point's extra 5 s on the client's clock after it runs out).
-        _spawnClock.Step(dead, me.RespawnLeft, (float)delta);
+        // M3b: the spawn list (its timers run on the own record's respawn time; a point's extra 5 s after it runs out on a monotonic wall clock, anchored to the moment the server's time runs out:
+        // summed frame times fell behind the server under stalls, timer fix 2026-12-03).
+        _spawnClock.Step(dead, me.RespawnLeft, Time.GetTicksMsec() / 1000.0);
         _spawnList = newScreen && dead ? SpawnList(me) : null;
         SpawnPickTestFrame(dead);
         if (_hudView is not null)

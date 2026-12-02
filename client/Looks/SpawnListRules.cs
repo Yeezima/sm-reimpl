@@ -87,14 +87,29 @@ public static class SpawnListRules
 /// <summary>
 /// Death screen M3b: the client's count of the seconds a dead player has waited since the own record's respawn time ran out (the point's extra 5 s run on from there; the server counts the same in
 /// ticks, <see cref="SpawnTimes"/>). Reset at each death and while the time still runs.
+/// Timer fix (lead 44, 2026-12-03): it runs on a monotonic wall clock, not on summed frame times. While the server's time left still runs, each frame projects the moment it runs
+/// out (now + the time left) and keeps the earliest projection of the death (a frame that reads a snapshot late only projects later, never earlier); the overtime is the wall time
+/// since that moment. A stall (a slow frame, a hitch, a frame-time cap) then changes nothing: the count and the fade keep step with the server, which counts its ticks in real time.
+/// Without a projection (the first frame of a death already at 0) the moment is that frame.
 /// </summary>
 public sealed class SpawnTimerClock
 {
+    double _runsOutAt = double.PositiveInfinity;
+    float _lastLeft = float.PositiveInfinity;
+    bool _wasDead;
+
     public float Overtime { get; private set; }
 
-    public void Step(bool dead, float respawnLeft, float dt)
+    /// <summary>One frame: <paramref name="now"/> a monotonic wall clock in seconds (<c>Time.GetTicksMsec() / 1000.0</c>); <paramref name="respawnLeft"/> the own record's time left.</summary>
+    public void Step(bool dead, float respawnLeft, double now)
     {
-        if (!dead || respawnLeft > 0f) { Overtime = 0f; return; }
-        Overtime += MathF.Max(0f, dt);
+        float left = float.IsFinite(respawnLeft) ? MathF.Max(0f, respawnLeft) : 0f;
+        // A new death, or a time left that grows again (only a new death gives that), forgets the old moment.
+        if (!dead || !_wasDead || left > _lastLeft + 1e-3f) _runsOutAt = double.PositiveInfinity;
+        _wasDead = dead;
+        _lastLeft = dead ? left : float.PositiveInfinity;
+        if (!dead) { Overtime = 0f; return; }
+        if (left > 0f || double.IsPositiveInfinity(_runsOutAt)) _runsOutAt = Math.Min(_runsOutAt, now + left);
+        Overtime = left > 0f ? 0f : (float)Math.Max(0.0, now - _runsOutAt);
     }
 }
