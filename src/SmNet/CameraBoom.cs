@@ -82,6 +82,54 @@ public sealed class CameraBoom
     }
 
     /// <summary>
+    /// feel/flight-camera (fix 6, ours, provisional): m/s, the most the straight-line guard moves the camera toward the head in a second while only its line from the head is blocked and the
+    /// rig's pivot still sees the camera's capped place (<see cref="CappedCutPlace"/>): the legs' own pull cap, <see cref="PullMaxSpeed"/> (0.47 m a frame at 60 fps). Route 2's spawn-wall
+    /// dash cut 3 m in one frame where the old camera's largest frame was 0.9 m. <c>--old-guard-cut</c>: the guard cuts at once (fix 5).
+    /// </summary>
+    public const float GuardCutMaxSpeed = PullMaxSpeed;
+
+    /// <summary>
+    /// feel/flight-camera (fix 6): where a speed-capped cut leaves the camera, in metres from the line's start: last frame's place <paramref name="previousPlace"/> moved in by
+    /// <paramref name="maxSpeed"/> × <paramref name="delta"/> (and no farther out than the line's <paramref name="length"/>: legs that pulled in further this frame are not undone), never nearer
+    /// than <paramref name="clear"/>, the line's free distance (nothing moves in further than the line needs). So the place moves at most that step from last frame's unless the legs moved it.
+    /// A place that is not finite gives <paramref name="clear"/> (the uncapped cut); the result is within 0..<paramref name="length"/>.
+    /// </summary>
+    public static float CappedCutPlace(float previousPlace, float clear, float length, float delta, float maxSpeed = GuardCutMaxSpeed)
+    {
+        if (!(length > 0f) || !float.IsFinite(length)) return 0f;
+        clear = float.IsFinite(clear) ? Math.Clamp(clear, 0f, length) : 0f;
+        if (!float.IsFinite(previousPlace)) return clear;
+        float step = float.IsFinite(maxSpeed * delta) ? MathF.Max(maxSpeed * delta, 0f) : 0f;
+        return Math.Clamp(MathF.Max(clear, MathF.Min(previousPlace - step, length)), 0f, length);
+    }
+
+    /// <summary>
+    /// feel/flight-camera (fix 6): after a <see cref="Step"/> that cut, moves the fraction back out to <paramref name="place"/> metres of the line's <paramref name="length"/> when that is
+    /// farther than the step left it (the capped cut of <see cref="CappedCutPlace"/>); never beyond 1. Returns whether it moved.
+    /// </summary>
+    public bool CapCut(float place, float length)
+    {
+        if (!(length > 1e-3f) || !float.IsFinite(length) || !float.IsFinite(place)) return false;
+        float f = Math.Clamp(place / length, 0f, 1f);
+        if (f <= Fraction) return false;
+        Fraction = f;
+        return true;
+    }
+
+    /// <summary>
+    /// feel/flight-camera (fix 6): the head the rig camera starts from when the way from the simulation's head <paramref name="sim"/> to the drawn head <paramref name="drawn"/> is free for
+    /// only <paramref name="clear"/> metres (a hard-radius cast): the point where that way is blocked, so a drawn position pressed into a ceiling moves the camera's start continuously
+    /// instead of switching to the simulation's head, which moves in tick steps (the ceiling hang's frames over 60 cm under lag). A free way (clear at least its length less 1 mm) gives the
+    /// drawn head; NaN or no way, the drawn head too. <c>--old-head-fallback</c>: the simulation's head whenever the way is blocked.
+    /// </summary>
+    public static Vector3 BlockedHead(Vector3 sim, Vector3 drawn, float clear)
+    {
+        float way = Vector3.Distance(sim, drawn);
+        if (!(way > 1e-3f) || float.IsNaN(clear) || clear >= way - 1e-3f) return drawn;
+        return sim + (drawn - sim) * (Math.Clamp(clear, 0f, way) / way);
+    }
+
+    /// <summary>
     /// feel/flight-camera: after a step, a place that is free again (<see cref="LastSoft"/> 1) and under 1 mm short of the line's end over <paramref name="length"/> metres is
     /// taken as the end itself. The release eases out exponentially and stalls a few float steps under 1; with <see cref="HoldLength"/> such a residual would hold a growing line
     /// back (an aim release after a cut trailed the rig by most of a metre).

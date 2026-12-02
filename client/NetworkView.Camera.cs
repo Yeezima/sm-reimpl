@@ -87,6 +87,9 @@ public partial class NetworkView
     /// <summary>feel/flight-camera test aid <c>--guard-hold-always</c>: the straight-line guard keeps its held place in metres on every frame, also when the line is blocked short of it
     /// (review fix 1 as first made; measured: a run of per-frame re-clamps where an edge closes on the head). Default: only while the line is clear up to the held place.</summary>
     static readonly bool GuardHoldAlways = CmdFlag("guard-hold-always");
+    /// <summary>feel/flight-camera fix 6 restore switch <c>--old-guard-cut</c>: the straight-line guard cuts at once whenever its line from the head is blocked short of the camera (fix 5).
+    /// Default: while the rig's pivot still sees the camera's capped place, the cut moves at most <see cref="CameraBoom.GuardCutMaxSpeed"/> a second (<see cref="CameraBoom.CappedCutPlace"/>).</summary>
+    static readonly bool OldGuardCut = CmdFlag("old-guard-cut");
     readonly Vector3[] _guardPath = new Vector3[5];
 
     /// <summary>The point <paramref name="distance"/> metres along the polyline <see cref="_guardPath"/> (clamped to its ends).</summary>
@@ -309,7 +312,19 @@ public partial class NetworkView
         var drawnHead = _gameSpace.Transform * new Vector3(me.Position.X, me.Position.Y, me.Position.Z + _config.EyeHeight);
         // feel/flight-camera: the test uses the hard radius (a head within the soft radius of a ceiling read every cast short and fell back to the simulation's head, which moves in
         // tick steps: the camera shook about 40 cm per frame² under a ceiling in flight); --old-head-radius (or --old-flight-draw, --old-boom-pull): the soft radius as before.
-        var head = NoDrawnCameraCast || CastClear(simHead, drawnHead, NewBoomPull && !OldHeadRadius ? CameraHardRadius : CameraSoftRadius) < simHead.DistanceTo(drawnHead) - 1e-3f ? simHead : drawnHead;
+        // Fix 6: a blocked way stops the head where it is blocked (CameraBoom.BlockedHead) instead of switching to the simulation's head, which moves in tick steps: under lag the drawn
+        // position pressed into the ceiling at the hang and the camera jumped 66 to 83 cm in a frame between the two heads. --old-head-fallback (or --old-flight-draw, --old-boom-pull): the switch.
+        float headRadius = NewBoomPull && !OldHeadRadius ? CameraHardRadius : CameraSoftRadius;
+        Vector3 head;
+        if (NoDrawnCameraCast) head = simHead;
+        else if (!NewBoomPull || OldHeadFallback) head = CastClear(simHead, drawnHead, headRadius) < simHead.DistanceTo(drawnHead) - 1e-3f ? simHead : drawnHead;
+        else
+        {
+            float way = simHead.DistanceTo(drawnHead);
+            var blocked = CameraBoom.BlockedHead(new System.Numerics.Vector3(simHead.X, simHead.Y, simHead.Z), new System.Numerics.Vector3(drawnHead.X, drawnHead.Y, drawnHead.Z),
+                way > 1e-3f ? CastClear(simHead, drawnHead, headRadius) : float.NaN);
+            head = new Vector3(blocked.X, blocked.Y, blocked.Z);
+        }
         if (!_cameraPlaced) CamProbeCut();
         // Lookahead: the same two legs cast for where the player will be in 0.12 s and 0.25 s (its velocity, stopped by walls) and
         // looking where the view is turning, so a wall corner that is about to cross the camera's line starts the pull-in early
@@ -416,6 +431,7 @@ public partial class NetworkView
         else if (newPull)
         {
             float before = _rigGuard.Fraction;
+            float previousPlace = _rigGuard.Fraction * _rigGuardLength;   // fix 6: last frame's place in metres (the capped cut moves on from it)
             float guardLength = head.DistanceTo(damped);
             // The held place stays in metres: while the guard holds, the legs keep pulling the camera in, and a fraction of the shrinking line would sink it toward the head.
             // Only while the way from the head is clear up to that place (fix 4): when the clear distance is short of it, the fraction rides the legs, so the camera is not held against an
@@ -431,6 +447,19 @@ public partial class NetworkView
             }
             _rigGuardLength = guardLength;
             var guarded = DampFraction(_rigGuard, _cameraPlaced, head, damped, delta, softRadius: CameraHardRadius, knownClear: guardClear);
+            // Fix 6, the capped cut: a cut deeper than this frame's share of GuardCutMaxSpeed stops at that share while the rig's pivot sees the capped place (one hard cast, only on such
+            // frames): the line from the head is blocked by an edge the camera itself is clear of (route 2's spawn-wall dash cut 3 m in one frame, then held 0.5 m inside where the legs
+            // settled). Behind geometry as the pivot sees it (the old camera's own hard clamp), the cut stays instant. --old-guard-cut: always instant.
+            if (_cameraPlaced && !OldGuardCut && !float.IsNaN(guardClear) && _rigGuard.LastSoft < before - 1e-4f)
+            {
+                float place = CameraBoom.CappedCutPlace(previousPlace, guardClear, guardLength, delta);
+                if (place > _rigGuard.Fraction * guardLength + 1e-4f)
+                {
+                    var capped = head + (damped - head) * (place / guardLength);
+                    float toPivot = pivotWorld.DistanceTo(capped);
+                    if ((toPivot < 1e-3f || CastClear(pivotWorld, capped, CameraHardRadius) >= toPivot - 1e-3f) && _rigGuard.CapCut(place, guardLength)) guarded = capped;
+                }
+            }
             if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
             // A released guard's stalled residual (under 1 mm) is cleared, so a later growing line (an aim release) is not held back by HoldLength.
             if (_rigGuard.Fraction < 1f) { _rigGuard.ClearResidual(guardLength); if (_rigGuard.Fraction >= 1f) guarded = damped; }

@@ -359,4 +359,133 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         held.ClearResidual(2f);
         Assert.Equal(0.3f, held.Fraction);
     }
+
+    /// <summary>
+    /// The rig camera's straight-line guard frame as NetworkView.Camera.cs runs it (fix 5 hold test, the step, fix 6's capped cut): returns the camera's place in metres from the head.
+    /// <paramref name="pivotSees"/> stands in for the hard cast from the pivot to the capped place.
+    /// </summary>
+    static float GuardFrame(CameraBoom guard, ref float lastLength, float length, float clear, bool pivotSees, bool capped = true)
+    {
+        float before = guard.Fraction;
+        float previousPlace = guard.Fraction * lastLength;
+        if (guard.Fraction < 1f) { guard.HoldLengthIfClear(lastLength, length, clear, Dt); before = guard.Fraction; }
+        lastLength = length;
+        float soft = Math.Clamp(clear / length, 0f, 1f);
+        guard.Step(soft, soft, length, Dt, true);
+        if (capped && guard.LastSoft < before - 1e-4f)
+        {
+            float place = CameraBoom.CappedCutPlace(previousPlace, clear, length, Dt);
+            if (place > guard.Fraction * length + 1e-4f && pivotSees) guard.CapCut(place, length);
+        }
+        if (guard.Fraction < 1f) guard.ClearResidual(length);
+        return guard.Fraction * length;
+    }
+
+    // Route 2's spawn-wall dash (QA fix 5, run a2-new-1-r2, frames 1291 to 1305): the legs' camera distance from the head and the hard cast's free distance on that line. The line is blocked
+    // at 1.83 m from frame 1292 and clear again from frame 1297 while the legs settle at 2.32 m (the old camera settled at 2.20 m).
+    static readonly float[] DashLegs = [5.07f, 4.76f, 4.38f, 3.92f, 3.46f, 3.07f, 2.77f, 2.55f, 2.40f, 2.32f, 2.32f, 2.32f, 2.32f, 2.32f, 2.32f];
+    static readonly float[] DashClear = [5.07f, 1.83f, 1.83f, 2.13f, 2.31f, 2.50f, 2.77f, 2.55f, 2.40f, 2.32f, 2.32f, 2.32f, 2.32f, 2.32f, 2.32f];
+
+    [Fact]
+    public void The_capped_cut_spreads_the_spawn_wall_dash_over_frames_and_ends_where_the_legs_settle()
+    {
+        // Fix 6: fix 5 cut 2.9 m in one frame there (to 1.83 m, 0.5 m inside where the legs settle) and eased back out over a second. Capped while the pivot sees the camera: no frame
+        // moves more than the cap (0.47 m at 60 fps), no move in goes nearer than the line's free distance, and it ends at the legs' 2.32 m.
+        float step = CameraBoom.GuardCutMaxSpeed * Dt;
+        var capped = new CameraBoom(); var instant = new CameraBoom();
+        float lc = DashLegs[0], li = DashLegs[0];
+        float pc = GuardFrame(capped, ref lc, DashLegs[0], DashClear[0], true), pi = GuardFrame(instant, ref li, DashLegs[0], DashClear[0], true, capped: false);
+        float worstCapped = 0f, worstInstant = 0f, lowest = float.MaxValue;
+        for (int i = 1; i < DashLegs.Length; i++)
+        {
+            float c = GuardFrame(capped, ref lc, DashLegs[i], DashClear[i], true), n = GuardFrame(instant, ref li, DashLegs[i], DashClear[i], true, capped: false);
+            output.WriteLine($"frame {i}: legs {DashLegs[i]:F2} clear {DashClear[i]:F2}  capped {c:F2} (in {pc - c:F2})  instant {n:F2} (in {pi - n:F2})");
+            worstCapped = MathF.Max(worstCapped, pc - c); worstInstant = MathF.Max(worstInstant, pi - n);
+            if (c < pc - 1e-4f) Assert.True(c >= DashClear[i] - 1e-3f, $"frame {i}: moved in to {c:F2} m, nearer than the free {DashClear[i]:F2} m");
+            if (i >= 6) lowest = MathF.Min(lowest, c);
+            pc = c; pi = n;
+        }
+        Assert.True(worstCapped <= step + 1e-3f, $"capped: a frame moved {worstCapped:F2} m");
+        Assert.True(worstInstant > 2.5f, $"the fix-5 reference cut only {worstInstant:F2} m");
+        Assert.True(lowest >= 2.32f - 0.01f, $"capped: dipped to {lowest:F2} m, inside where the legs settle");
+        Assert.Equal(2.32f, pc, 2);
+    }
+
+    [Fact]
+    public void A_cut_the_pivot_does_not_see_stays_instant()
+    {
+        // Behind geometry as the pivot sees it (the old camera's own hard clamp), fix 6 changes nothing: the step's instant cut to the free distance.
+        var guard = new CameraBoom(); var reference = new CameraBoom();
+        float l1 = 5f, l2 = 5f;
+        GuardFrame(guard, ref l1, 5f, 5f, false); GuardFrame(reference, ref l2, 5f, 5f, false, capped: false);
+        Assert.Equal(1.8f, GuardFrame(guard, ref l1, 4.8f, 1.8f, false), 3);
+        Assert.Equal(1.8f, GuardFrame(reference, ref l2, 4.8f, 1.8f, false, capped: false), 3);
+        Assert.Equal(reference.Fraction, guard.Fraction);
+    }
+
+    [Theory]
+    [InlineData(5.0f, 1.8f, 4.8f, 1f / 60f)]
+    [InlineData(5.0f, 1.8f, 4.8f, 1f / 144f)]
+    [InlineData(5.0f, 1.8f, 4.0f, 1f / 60f)]
+    public void The_capped_place_moves_at_most_the_cap_speed_times_delta_and_never_nearer_than_the_free_distance(float previous, float clear, float length, float delta)
+    {
+        float place = CameraBoom.CappedCutPlace(previous, clear, length, delta);
+        float expected = MathF.Max(clear, MathF.Min(previous - CameraBoom.GuardCutMaxSpeed * delta, length));
+        Assert.Equal(expected, place, 4);
+        Assert.True(place >= clear && place <= length);
+        // A cut shallower than one frame's share is not capped: the free distance itself.
+        Assert.Equal(4.9f, CameraBoom.CappedCutPlace(5f, 4.9f, 5f, 1f / 60f), 4);
+        // Not finite: the uncapped cut; a free distance below 0 is held to 0; no line, 0.
+        Assert.Equal(clear, CameraBoom.CappedCutPlace(float.NaN, clear, length, delta), 4);
+        Assert.Equal(0f, CameraBoom.CappedCutPlace(float.NaN, -1f, length, delta), 4);
+        Assert.Equal(0f, CameraBoom.CappedCutPlace(previous, clear, float.NaN, delta));
+    }
+
+    [Fact]
+    public void CapCut_only_moves_the_fraction_out_and_never_past_one()
+    {
+        var guard = new CameraBoom { Fraction = 0.4f };
+        Assert.False(guard.CapCut(1.6f, 5f));   // 0.32: nearer than the step left it
+        Assert.Equal(0.4f, guard.Fraction);
+        Assert.True(guard.CapCut(3f, 5f));
+        Assert.Equal(0.6f, guard.Fraction, 5);
+        Assert.True(guard.CapCut(9f, 5f));
+        Assert.Equal(1f, guard.Fraction);
+        Assert.False(new CameraBoom { Fraction = 0.5f }.CapCut(float.NaN, 5f));
+        Assert.False(new CameraBoom { Fraction = 0.5f }.CapCut(3f, 0f));
+    }
+
+    [Fact]
+    public void A_drawn_head_pressed_into_a_ceiling_moves_the_camera_start_continuously()
+    {
+        // Fix 6, the ceiling hang under lag (QA fix 5, r3-new-2 frames 2447 to 2452): the simulation's head moves in tick steps (two frames each), the drawn head runs ahead into a ceiling
+        // (z 16.84 here, the hard sphere's centre limit). The old rule switched to the simulation's head whenever the way was blocked (a 0.39 m drop in one frame, then the tick steps); the
+        // blocked head stops where the way is blocked, so it never moves more than the drawn head does.
+        float[] simZ = [16.47f, 16.47f, 16.43f, 16.43f, 16.65f, 16.65f];
+        float[] drawnZ = [16.45f, 16.73f, 16.83f, 16.92f, 16.88f, 16.83f];
+        const float ceiling = 16.84f;
+        float? lastNew = null, lastOld = null; float worstNew = 0f, worstOld = 0f;
+        for (int i = 0; i < simZ.Length; i++)
+        {
+            var sim = new System.Numerics.Vector3(1f, 2f, simZ[i]); var drawn = new System.Numerics.Vector3(1f, 2f, drawnZ[i]);
+            float way = MathF.Abs(drawnZ[i] - simZ[i]);
+            float clear = drawnZ[i] <= ceiling ? way : MathF.Max(0f, ceiling - simZ[i]);
+            float zNew = CameraBoom.BlockedHead(sim, drawn, clear).Z;
+            float zOld = clear < way - 1e-3f ? sim.Z : drawn.Z;
+            Assert.True(zNew <= ceiling + 1e-4f, $"frame {i}: the head above the ceiling");
+            if (lastNew is { } a) worstNew = MathF.Max(worstNew, MathF.Abs(zNew - a));
+            if (lastOld is { } b) worstOld = MathF.Max(worstOld, MathF.Abs(zOld - b));
+            output.WriteLine($"frame {i}: sim {simZ[i]:F2} drawn {drawnZ[i]:F2}  blocked head {zNew:F2}  old {zOld:F2}");
+            lastNew = zNew; lastOld = zOld;
+        }
+        Assert.True(worstNew <= 0.29f, $"the blocked head moved {worstNew:F2} m in a frame");
+        Assert.True(worstOld >= 0.35f, $"the old switch moved only {worstOld:F2} m");
+        // A free way: the drawn head; NaN: the drawn head too; no way: the drawn head (which is the simulation's).
+        var s = new System.Numerics.Vector3(0f, 0f, 1f); var d = new System.Numerics.Vector3(0f, 0f, 1.5f);
+        Assert.Equal(d, CameraBoom.BlockedHead(s, d, 0.5f));
+        Assert.Equal(d, CameraBoom.BlockedHead(s, d, float.NaN));
+        Assert.Equal(s, CameraBoom.BlockedHead(s, s, 0f));
+        Assert.Equal(1.2f, CameraBoom.BlockedHead(s, d, 0.2f).Z, 4);
+        Assert.Equal(1f, CameraBoom.BlockedHead(s, d, -3f).Z, 4);
+    }
 }
