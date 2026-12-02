@@ -1254,8 +1254,9 @@ public static class Combat
         // fire, the latch is written on the exit tick (before the roll mark's hold) whether or not Shift + W is held, and kept while the body is in the air, so the first grounded tick with
         // Shift + W held carries the trigger as standing. On the ground without Shift + W it lapses on the next tick, as item 1's latch does.
         bool innerExit = mf && (wallHit || (rushing && !reacting && s.Rush == RushPhase.None));
-        // Not when a new evade or charge is under way after the tick (a charge ending into a roll: the roll's own mark and rules apply; review M-1).
-        bool exitLatch = (innerExit || exitTick || (mf && FirstShot.Latched(start, c) && !start.Grounded)) && !evading && s.Rush == RushPhase.None
+        // Not when a new evade or charge is under way after the tick (a charge ending into a roll: the roll's own mark and rules apply; review M-1), nor when a jump-pack jump started or runs
+        // (an air jump opened by a ledge charge's Jump press lifts the pack in the air: the take-off lowers the weapon there too, so the latch never rides into the pack's flight; review Q6).
+        bool exitLatch = (innerExit || exitTick || (mf && FirstShot.Latched(start, c) && !start.Grounded)) && !evading && s.Rush == RushPhase.None && jump.Phase == JumpPhase.None && !jump.Started
             && (((fireDown || fireHeldThroughSprint) && holdFires) || charging || pending > 0 || burstLeft > 0) && MoveFire.CanCarry(weapon, switchLeft, clip, overheated, venting, reloadLeft);
         var (evadeTicks, evadeDirection, evadeLanded) = Evade.After(evade, evading, dashLanded);
         events = new SelfEvents(fired, shotStage, meleeHitStep, detonate, threw, jumpEvent, hitHeavy, JumpPack.SlashHits(s, pack, c));
