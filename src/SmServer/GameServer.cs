@@ -149,6 +149,8 @@ public sealed partial class GameServer
         public int AckedKill;
         /// <summary>For each snapshot sent: the newest kill sequence it carried.</summary>
         public Dictionary<uint, int> SentKills { get; } = new();
+        /// <summary>Death screen M4: killer messages still owed after their kill entry was acknowledged, by sequence: copies left (<see cref="KillInfoTailStep"/>).</summary>
+        public Dictionary<int, int> KillInfoTail { get; } = new();
         /// <summary>Running totals of this player's hits on others since it joined (protocol 12; <see cref="HitView"/>).</summary>
         public int HitCount, KillCount, LastVictim;
         public double ShieldDealt, HealthDealt;
@@ -828,7 +830,7 @@ public sealed partial class GameServer
         _transport.Send(connection, Protocol.Write(new Snapshot(World.Tick, peer.LastAppliedFromClient, lead, records, Self: peer.PlayerId,
             Projectiles: ProjectilesFor(World, viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
             Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean)));
-        if (kills.Length > 0) SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry (GameServer.KillInfo.cs)
+        SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)
     }
 
     /// <summary>
