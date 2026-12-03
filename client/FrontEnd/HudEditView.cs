@@ -91,6 +91,10 @@ public sealed partial class HudEditView : Control
         layer.AddChild(root);
         view._layer = layer;
         from.GetTree().Root.AddChild(layer);
+        // Review M1: the layer lives on the window's root, so it goes with its owner (respawn, disconnect, back to the menu): the working layout is dropped and the owner's callback never runs.
+        Action gone = view.Abandon;
+        from.TreeExiting += gone;
+        view._unhook = () => { if (IsInstanceValid(from)) from.TreeExiting -= gone; };
         view.CallDeferred(Control.MethodName.GrabFocus);
         GD.Print($"hud edit mode: open ({(inMatch ? "live match" : "sample frame")})");
         return view;
@@ -279,10 +283,22 @@ public sealed partial class HudEditView : Control
     void Close()
     {
         _finished = true;
+        Unhook();
         if (_layer is not null && IsInstanceValid(_layer)) _layer.QueueFree();
         _closed();
     }
 
+    /// <summary>The owner left the tree under edit mode: the layout is dropped, the layer freed, no callback (it would reach a freed object).</summary>
+    void Abandon()
+    {
+        Unhook();
+        if (!_finished && IsInstanceValid(this)) { _finished = true; HudOptions.Preview(null); GD.Print("hud edit mode: closed with its owner (layout dropped)"); }
+        if (_layer is not null && IsInstanceValid(_layer)) _layer.QueueFree();
+    }
+
+    void Unhook() { var u = _unhook; _unhook = null; u?.Invoke(); }
+
+    Action? _unhook;
     bool _finished;
 
     /// <summary>Left without DONE or CANCEL (the match ended under it): the working layout is dropped.</summary>
@@ -474,12 +490,15 @@ public sealed partial class HudEditView : Control
         if (!_sampleKills)
         {
             _sampleKills = true;
+            _sampleKillsAt = _time;
             for (int i = 0; i < HudSettings.MaxFeedLines; i++)
                 hud.AddKill(i % 2 == 0 ? new Hud.Kill("Brother Cassian", Hud.Rel.Own, "bolter", i == 0 ? "Heretic Varak" : "Heretic Skarn", Hud.Rel.Enemy, "", "sm_mp_ranged_bolter")
                                        : new Hud.Kill("Heretic Malgor", Hud.Rel.Enemy, "chainsword", "Brother Titus", Hud.Rel.Own, "", "sm_mp_melee_chainsword"));
         }
         if (_time - _hitAt > 1.0) { _hitAt = _time; hud.ShowHitMarker(false); }
-        // The feed movie keeps a line for its time: the sample's lines are renewed before they go.
-        if (_time % Math.Max(2.0, _work.FeedSeconds - 0.6) < 0.02) _sampleKills = false;
+        // The feed movie keeps a line for its time: the sample's lines are renewed before they go (by elapsed time, at any frame rate; review nit).
+        if (_time - _sampleKillsAt >= Math.Max(2.0, _work.FeedSeconds - 0.6)) _sampleKills = false;
     }
+
+    double _sampleKillsAt;
 }

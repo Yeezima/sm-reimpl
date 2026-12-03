@@ -491,6 +491,7 @@ public partial class NetworkView : Node3D
                 if (_bot) GetTree().Quit(5);
             }
             if (PickerOpen) ClosePicker();   // customizer T7: nothing to deploy to
+            ApplyHudShown();   // HUD options: the status banner shows while the HUD is hidden (review M3; NetworkView.HudOptions.cs)
             UpdateOverlay();
             return;
         }
@@ -1911,8 +1912,12 @@ public partial class NetworkView : Node3D
 
     void AddHud(CanvasLayer layer)
     {
-        var root = HudRoot(layer);   // HUD options: the scope overlay and the HUD under one holder that Hide HUD hides (NetworkView.HudOptions.cs)
-        SetUpScope(root);   // feel/scope-lascannon: under the HUD (NetworkView.Scope.cs)
+        // feel/scope-lascannon: the scope overlay under the HUD (NetworkView.Scope.cs). Crosshair + HUD review H1: in its own layer at the HUD's level, added before the HUD's, so Hide HUD,
+        // --no-hud and the HUD opacity never take the scope's mask away (a gameplay effect, not HUD; NetworkView.HudOptions.cs).
+        var scopeLayer = new CanvasLayer { Name = "ScopeOverlay", Layer = layer.Layer };
+        AddChild(scopeLayer);
+        SetUpScope(scopeLayer);
+        var root = HudRoot(layer);   // HUD options: the HUD under one holder that Hide HUD hides (NetworkView.HudOptions.cs)
         _hudView = new Hud { GameDir = Lean ? null : _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
         root.AddChild(_hudView);
         if (!_bot || HudReadout.Override is not null) layer.AddChild(_readout = new HudReadout());   // polish pass P1: the performance readout (F3 cycles it; --readout pins it, a bot too for screenshots), hidden unless chosen

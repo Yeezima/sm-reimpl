@@ -280,8 +280,12 @@ public sealed partial class Hud
             var timerField = text.Movie.EditTexts[text.Find("mp_score_mc/mp_timer_txt")!.Value.Placement.Character];
             var limitField = text.Movie.EditTexts[text.Find("mp_score_mc/kill_number")!.Value.Placement.Character];
             Color FieldColour(GfxEditText t) => new(t.Colour.R, t.Colour.G, t.Colour.B, t.Colour.A);
+            // HUD options (review nit): the centred box's time and limit follow the score box's placement too, as in the original layout above (identity at the defaults).
+            var barsBase = _base;
+            BeginPart(HudPart.ScoreBox);
             if (d.Clock.Length > 0) Txt(d.Clock, (content * new Vector2(l.ColumnCentre, l.TimerBase)).X, (content * new Vector2(l.ColumnCentre, l.TimerBase)).Y, l.TimerSize, FieldColour(timerField), 0, 0, l.TimerStyle);
             Txt(d.ScoreLimit > 0 ? d.ScoreLimit.ToString() : "-", (content * new Vector2(l.ColumnCentre, l.LimitBase)).X, (content * new Vector2(l.ColumnCentre, l.LimitBase)).Y, l.LimitSize, FieldColour(limitField), 0, 0, l.LimitStyle);
+            _base = barsBase; DrawSetTransformMatrix(_base);
         }
         return true;
     }

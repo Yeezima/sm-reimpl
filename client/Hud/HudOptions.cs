@@ -52,10 +52,21 @@ public static class HudOptions
         Changed?.Invoke();
     }
 
-    /// <summary>Makes sure a store is loaded (the user data folder when no front end chose a folder: a direct <c>--connect</c>).</summary>
+    /// <summary>
+    /// Makes sure a store is loaded when no front end chose a folder (a direct <c>--connect</c>): the folder of <c>--profile &lt;file&gt;</c> when given, as the customizer services use it later
+    /// (so <c>hud.json</c> does not switch folders mid-match when the Esc menu builds them; review L6), else the user data folder.
+    /// </summary>
     public static void Ensure()
     {
-        if (_directory is null) UseDirectory(ProjectSettings.GlobalizePath("user://"));
+        if (_directory is not null) return;
+        string? profile = Arg("--profile");
+        string? folder = null;
+        if (!string.IsNullOrWhiteSpace(profile))
+        {
+            try { folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(profile)); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { folder = null; }
+        }
+        UseDirectory(string.IsNullOrEmpty(folder) ? ProjectSettings.GlobalizePath("user://") : folder);
     }
 
     /// <summary>Changes the store (profiles), applies it at once and saves it shortly.</summary>

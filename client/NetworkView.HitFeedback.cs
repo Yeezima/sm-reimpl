@@ -323,9 +323,11 @@ public partial class NetworkView
             }
         }
         _armourFlashAge += (float)delta; _healthFlashAge += (float)delta;
-        bool flashOff = NoDamageFlash || DamageDirectionOff;   // HUD options: the damage direction's switch (NetworkView.HudOptions.cs)
-        ExtrasDamageFlashOff(me, ref flashOff);   // EXTRAS-HOOK: added content turns the own damage flash and the HUD vignette off (Musou: the Dreadnought, owner 2026-11-15)
-        _damageFlashOff = flashOff && !NoDamageFlash;   // the HUD reads it next frame (UpdateHud runs before this): at most one frame of vignette on the first Dreadnought frame
+        bool extrasOff = false;
+        ExtrasDamageFlashOff(me, ref extrasOff);   // EXTRAS-HOOK: added content turns the own damage flash and the HUD vignette off (Musou: the Dreadnought, owner 2026-11-15)
+        _damageFlashOff = extrasOff && !NoDamageFlash;   // the HUD reads it next frame (UpdateHud runs before this): at most one frame of vignette on the first Dreadnought frame
+        // HUD options: the damage direction's switch turns off only this edge flash, never the HUD's damage vignette (crosshair + HUD review M2; NetworkView.HudOptions.cs).
+        bool flashOff = NoDamageFlash || extrasOff || DamageDirectionOff;
         if (flashOff) { _damageRect.Visible = false; return; }
         float strength = HudOptions.Current.Vignette;   // HUD options: the damage vignette's strength also on this edge flash (100 % = as before)
         float armourNow = me.Alive ? ArmourPeak * FlashEnvelope(_armourFlashAge) * strength : 0f, healthNow = me.Alive ? HealthPeak * FlashEnvelope(_healthFlashAge) * strength : 0f;   // the death vignette (M23) takes over when dead
