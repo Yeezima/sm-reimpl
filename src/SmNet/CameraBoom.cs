@@ -136,6 +136,28 @@ public sealed class CameraBoom
         Fraction = f;
         return true;
     }
+    /// <summary>
+    /// feel/flight-camera (fix 6, review fix M1): the straight-line guard's capped cut for one frame, after the guard's <see cref="Step"/> (<paramref name="before"/>: the fraction before it,
+    /// after the hold test). Applies only when the step cut (the soft fraction fell below <paramref name="before"/>) and <paramref name="clear"/> (the line's free distance in metres) is known.
+    /// The capped place (<see cref="CappedCutPlace"/> from <paramref name="previousPlace"/>) replaces the step's cut when it is farther out and the rig's pivot is validated
+    /// (<paramref name="pivotValid"/>: a hard cast along the legs from the head to the pivot is clear; a pivot in or behind geometry sees through a wall it overlaps, because a swept sphere that
+    /// starts overlapping shrinks to almost a ray). With a validated pivot that does not see the capped place (<paramref name="pivotSees"/>: the hard cast from the pivot to a place on the line),
+    /// the cut stops at the farthest place the pivot still sees (<see cref="FarthestSeen"/>). Without a validated pivot the step's instant cut to the free distance stands (fix 5).
+    /// <paramref name="pivotValid"/> is asked only when a capped place is farther out than the step left the camera. Returns whether the fraction moved; <paramref name="place"/> is the camera's
+    /// place in metres from the line's start (the step's place when it did not move).
+    /// </summary>
+    public bool CapGuardCut(float before, float previousPlace, float clear, float length, float delta, Func<bool> pivotValid, Func<float, bool> pivotSees, out float place)
+    {
+        place = Fraction * length;
+        if (float.IsNaN(clear) || !(length > 1e-3f) || !float.IsFinite(length) || !(LastSoft < before - 1e-4f)) return false;
+        float capped = CappedCutPlace(previousPlace, clear, length, delta);
+        if (!(capped > Fraction * length + 1e-4f) || !pivotValid()) return false;
+        if (!pivotSees(capped)) capped = FarthestSeen(clear, capped, pivotSees);
+        if (!CapCut(capped, length)) return false;
+        place = capped;
+        return true;
+    }
+
 
     /// <summary>
     /// feel/flight-camera (fix 6): the head the rig camera starts from when the way from the simulation's head <paramref name="sim"/> to the drawn head <paramref name="drawn"/> is free for
