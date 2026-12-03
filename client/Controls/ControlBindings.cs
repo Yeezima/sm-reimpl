@@ -25,6 +25,8 @@ public enum GameAction
     Stab,
     /// <summary>The Execute action (executions X1, owner-approved brief 2026-11-25): the finisher in Classic PvP Extended and Warfront. Appended last so saved files and the enum's numbers stay; an old controls.json without it loads with its default (Q, gamepad unbound).</summary>
     Execute,
+    /// <summary>HUD options (owner 2026-12-01): Hide HUD, flips Show HUD (session-only; default F10, keyboard only). Appended last so saved files and the enum's numbers stay; an old controls.json loads it with its default where F10 is free.</summary>
+    HideHud,
 }
 
 /// <summary>One action's row: its label, group, the sim button it presses (None for the movement actions and the client-only ones) and where it applies.</summary>
@@ -61,6 +63,7 @@ public static class ControlActions
         new(GameAction.ZoomCycle, "Scope zoom level", "Weapons", InputButtons.None, false, true, false, false),
         new(GameAction.Scoreboard, "Scoreboard (hold)", "Interface", InputButtons.None, true, true, false, false),
         new(GameAction.Shout, "Shout (Warfront)", "Interface", InputButtons.None, true, true, true, false),
+        new(GameAction.HideHud, "Hide HUD", "Interface", InputButtons.None, true, false, false, false),
     };
 
     /// <summary>classic-stab-on-t (owner, 2026-11-17): whether the T voice call (the loyalist shout) works in a match with these extras: in Musou Mode only; Classic PvP's T is the sword stab.</summary>
@@ -119,13 +122,13 @@ public sealed class BindingSet
         K(GameAction.Melee, "Mouse:Right", "Key:V"); K(GameAction.StunStrike, "Key:F"); K(GameAction.Jump, "Key:Space");
         K(GameAction.Grenade, "Key:G"); K(GameAction.Reload, "Key:R"); K(GameAction.Use, "Key:E");
         K(GameAction.Weapon1, "Key:Key1"); K(GameAction.Weapon2, "Key:Key2"); K(GameAction.Weapon3, "Key:Key3");
-        K(GameAction.NextWeapon, "Key:X", "Mouse:Wheel"); K(GameAction.ZoomCycle, null); K(GameAction.Scoreboard, "Key:Tab"); K(GameAction.Shout, null); K(GameAction.Stab, "Key:T"); K(GameAction.Execute, "Key:Q");
+        K(GameAction.NextWeapon, "Key:X", "Mouse:Wheel"); K(GameAction.ZoomCycle, null); K(GameAction.Scoreboard, "Key:Tab"); K(GameAction.Shout, null); K(GameAction.Stab, "Key:T"); K(GameAction.Execute, "Key:Q"); K(GameAction.HideHud, "Key:F10");
         P(GameAction.MoveForward, null); P(GameAction.MoveBack, null); P(GameAction.MoveLeft, null); P(GameAction.MoveRight, null);
         P(GameAction.Sprint, "Pad:LeftStick"); P(GameAction.Fire, "Pad:RT"); P(GameAction.Aim, "Pad:LT");
         P(GameAction.Melee, "Pad:X"); P(GameAction.StunStrike, "Pad:Y"); P(GameAction.Jump, "Pad:A");
         P(GameAction.Grenade, "Pad:LeftShoulder"); P(GameAction.Reload, "Pad:RightShoulder"); P(GameAction.Use, "Pad:B");
         P(GameAction.Weapon1, "Pad:DpadUp"); P(GameAction.Weapon2, "Pad:DpadRight"); P(GameAction.Weapon3, "Pad:DpadDown");
-        P(GameAction.NextWeapon, null); P(GameAction.ZoomCycle, "Pad:RightStick"); P(GameAction.Scoreboard, "Pad:Back"); P(GameAction.Shout, null); P(GameAction.Stab, null); P(GameAction.Execute, null);
+        P(GameAction.NextWeapon, null); P(GameAction.ZoomCycle, "Pad:RightStick"); P(GameAction.Scoreboard, "Pad:Back"); P(GameAction.Shout, null); P(GameAction.Stab, null); P(GameAction.Execute, null); P(GameAction.HideHud, null);
         return s;
     }
 

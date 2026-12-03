@@ -109,7 +109,8 @@ public sealed partial class Hud
         };
         var col = _vignetteHealth ? (Data.IronHalo ? HealthVignetteRed : HealthVignetteOrange) : (Data.IronHalo ? ArmourVignette : ArmourVignetteCream);
         float k = 1f - (float)(age / VignetteSeconds);
-        col.A = VignetteAlpha * k * k;
+        col.A = VignetteAlpha * k * k * HudOptions.Current.Vignette;   // HUD options: the damage vignette's strength (100 % = as before)
+        if (col.A <= 0f) return;
         DrawTextureRect(_vignetteTex, new Rect2(Vector2.Zero, vs), false, col);
     }
 
