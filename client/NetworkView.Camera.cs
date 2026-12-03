@@ -451,21 +451,15 @@ public partial class NetworkView
             // hard cast, only on such frames): the line from the head is blocked by an edge the camera itself is clear of (route 2's spawn-wall dash cut 3 m in one frame, then held 0.5 m inside
             // where the legs settled). Behind geometry as the pivot sees it (the old camera's own hard clamp), the cut is instant but stops at the farthest place on the line the pivot still sees
             // (CameraBoom.FarthestSeen: 4 more casts, only on such frames), never nearer than the line's free distance. --old-guard-cut: always instant to the free distance (fix 5).
-            if (_cameraPlaced && !OldGuardCut && !float.IsNaN(guardClear) && _rigGuard.LastSoft < before - 1e-4f)
+            // Review fix M1: only with a validated pivot (hard casts along the legs, head -> height leg -> shoulder -> pivot, clear; 3 casts, only on such frames): a swept sphere that starts
+            // overlapping shrinks to almost a ray, so a pivot flicked past a wall plane would see through the wall and hold the camera behind it. Otherwise the instant cut stands.
+            if (_cameraPlaced && !OldGuardCut)
             {
-                float place = CameraBoom.CappedCutPlace(previousPlace, guardClear, guardLength, delta);
-                if (place > _rigGuard.Fraction * guardLength + 1e-4f)
-                {
-                    var lineFrom = head; var lineTo = damped; float lineLength = guardLength; var pivotAt = pivotWorld;
-                    bool PivotSees(float at)
-                    {
-                        var p = lineFrom + (lineTo - lineFrom) * (at / lineLength);
-                        float toPivot = pivotAt.DistanceTo(p);
-                        return toPivot < 1e-3f || CastClear(pivotAt, p, CameraHardRadius) >= toPivot - 1e-3f;
-                    }
-                    if (!PivotSees(place)) place = CameraBoom.FarthestSeen(guardClear, place, PivotSees);
-                    if (_rigGuard.CapCut(place, guardLength)) guarded = head + (damped - head) * (place / guardLength);
-                }
+                var lineFrom = head; var lineTo = damped; float lineLength = guardLength; var pivotAt = pivotWorld; var heightAt = raisedAt; var shoulderAt = legStart;
+                bool Clear(Vector3 a, Vector3 b) { float d = a.DistanceTo(b); return d < 1e-3f || CastClear(a, b, CameraHardRadius) >= d - 1e-3f; }
+                bool PivotValid() => Clear(lineFrom, heightAt) && Clear(heightAt, shoulderAt) && Clear(shoulderAt, pivotAt);
+                bool PivotSees(float at) => Clear(pivotAt, lineFrom + (lineTo - lineFrom) * (at / lineLength));
+                if (_rigGuard.CapGuardCut(before, previousPlace, guardClear, guardLength, delta, PivotValid, PivotSees, out float place)) guarded = head + (damped - head) * (place / guardLength);
             }
             if (_cameraPlaced && _rigGuard.LastSoft < before - 1e-4f && _rigGuard.Fraction < before) _rigGuardCut = (before - _rigGuard.Fraction) * guardLength;
             // A released guard's stalled residual (under 1 mm) is cleared, so a later growing line (an aim release) is not held back by HoldLength.

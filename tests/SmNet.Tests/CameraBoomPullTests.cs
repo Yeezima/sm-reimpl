@@ -362,9 +362,10 @@ public class CameraBoomPullTests(ITestOutputHelper output)
 
     /// <summary>
     /// The rig camera's straight-line guard frame as NetworkView.Camera.cs runs it (fix 5 hold test, the step, fix 6's capped cut): returns the camera's place in metres from the head.
-    /// <paramref name="pivotSees"/> stands in for the hard cast from the pivot to a place on the line (null: the pivot sees every place).
+    /// <paramref name="pivotSees"/> stands in for the hard cast from the pivot to a place on the line (null: the pivot sees every place), <paramref name="pivotValid"/> for the casts along the
+    /// legs from the head to the pivot (review fix M1). The capped cut itself is <see cref="CameraBoom.CapGuardCut"/>, the call NetworkView.Camera.cs makes.
     /// </summary>
-    static float GuardFrame(CameraBoom guard, ref float lastLength, float length, float clear, Func<float, bool>? pivotSees = null, bool capped = true)
+    static float GuardFrame(CameraBoom guard, ref float lastLength, float length, float clear, Func<float, bool>? pivotSees = null, bool capped = true, bool pivotValid = true)
     {
         float before = guard.Fraction;
         float previousPlace = guard.Fraction * lastLength;
@@ -372,15 +373,7 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         lastLength = length;
         float soft = Math.Clamp(clear / length, 0f, 1f);
         guard.Step(soft, soft, length, Dt, true);
-        if (capped && guard.LastSoft < before - 1e-4f)
-        {
-            float place = CameraBoom.CappedCutPlace(previousPlace, clear, length, Dt);
-            if (place > guard.Fraction * length + 1e-4f)
-            {
-                if (pivotSees is not null && !pivotSees(place)) place = CameraBoom.FarthestSeen(clear, place, pivotSees);
-                guard.CapCut(place, length);
-            }
-        }
+        if (capped) guard.CapGuardCut(before, previousPlace, clear, length, Dt, () => pivotValid, pivotSees ?? (_ => true), out _);
         if (guard.Fraction < 1f) guard.ClearResidual(length);
         return guard.Fraction * length;
     }
@@ -429,6 +422,45 @@ public class CameraBoomPullTests(ITestOutputHelper output)
         Assert.Equal(1.8f, GuardFrame(none, ref l2, 4.8f, 1.8f, at => at <= 1.8f), 3);
         Assert.Equal(1.8f, GuardFrame(reference, ref l3, 4.8f, 1.8f, capped: false), 3);
         Assert.Equal(reference.Fraction, none.Fraction);
+    }
+
+    [Fact]
+    public void A_pivot_that_is_not_validated_keeps_the_instant_cut()
+    {
+        // Review fix M1: a pivot in or behind geometry (the casts along the legs from the head to it are blocked) sees through the wall it overlaps, so its sight is not trusted: the step's
+        // instant cut to the free distance stands, frame after frame, exactly as fix 5 and --old-guard-cut, and the validity is not even asked when no capped place is farther out.
+        var guard = new CameraBoom(); var reference = new CameraBoom();
+        float lg = DashLegs[0], lr = DashLegs[0];
+        GuardFrame(guard, ref lg, DashLegs[0], DashClear[0], pivotValid: false); GuardFrame(reference, ref lr, DashLegs[0], DashClear[0], capped: false);
+        for (int i = 1; i < DashLegs.Length; i++)
+        {
+            float g = GuardFrame(guard, ref lg, DashLegs[i], DashClear[i], pivotValid: false), r = GuardFrame(reference, ref lr, DashLegs[i], DashClear[i], capped: false);
+            Assert.Equal(r, g, 4);
+        }
+        Assert.Equal(1.83f, GuardFrame(new CameraBoom(), ref lr, 4.76f, 1.83f, pivotValid: false), 3);
+        int asked = 0;
+        var still = new CameraBoom(); float ls = 5f;
+        Assert.False(still.CapGuardCut(1f, 5f, 5f, 5f, Dt, () => { asked++; return true; }, _ => true, out float at));
+        Assert.Equal(0, asked);
+        Assert.Equal(5f, at, 4);
+        // A validated pivot on the same frame caps the cut (the same data as the spawn-wall dash test).
+        var capped = new CameraBoom(); ls = DashLegs[0];
+        GuardFrame(capped, ref ls, DashLegs[0], DashClear[0]);
+        Assert.True(GuardFrame(capped, ref ls, DashLegs[1], DashClear[1]) > 1.83f + 1f);
+    }
+
+    [Fact]
+    public void CapGuardCut_does_nothing_without_a_cut_or_a_free_distance()
+    {
+        var guard = new CameraBoom();
+        guard.Step(1f, 1f, 5f, Dt, true);
+        Assert.False(guard.CapGuardCut(1f, 5f, 5f, 5f, Dt, () => true, _ => true, out float place));   // no cut this frame
+        Assert.Equal(5f, place, 4);
+        guard.Step(0.3f, 0.3f, 5f, Dt, false);
+        Assert.False(guard.CapGuardCut(1f, 5f, float.NaN, 5f, Dt, () => true, _ => true, out _));   // no cast (no collision world)
+        Assert.False(guard.CapGuardCut(1f, 5f, 1.5f, 0f, Dt, () => true, _ => true, out _));   // no line
+        Assert.True(guard.CapGuardCut(1f, 5f, 1.5f, 5f, Dt, () => true, _ => true, out place));
+        Assert.InRange(5f - place, 0f, CameraBoom.GuardCutMaxSpeed * Dt + 1e-4f);
     }
 
     [Fact]
