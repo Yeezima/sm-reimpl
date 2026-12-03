@@ -1300,7 +1300,11 @@ public partial class NetworkView : Node3D
             if (rushRate != 1f) rushShown = MathF.Min(rushShown * rushRate, ClipLength(rush.Clip, rushShown * rushRate));
             var (rushClip, rushTime) = HammerRush(state, rush.Clip, rushShown);   // anim/melee-flow: the hammer's own sprint attack
             rushTime = MathF.Max(0f, rushTime - HitStopHold(state.PlayerId));   // anim/melee-interaction: the charge connect's hit-stop holds the collision stop too
-            if (character.Pose(rushClip, rushTime, ClipBlends.RushFor(rush.Clip))) return;
+            if (character.Pose(rushClip, rushTime, ClipBlends.RushFor(rush.Clip)))
+            {
+                ExtrasMoveFireLayers(character, state, own);   // EXTRAS-HOOK: move fire (item 1b M5): a shot during the charge or its stop raises the weapon onto the aim
+                return;
+            }
         }
         // Attacking: the step's original clip (light or heavy, M28) at the simulation's attack time (seeked, not free-running).
         // A jump blocks melee attacks, so this only overlaps a landing.

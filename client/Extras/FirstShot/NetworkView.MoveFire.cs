@@ -49,21 +49,23 @@ public partial class NetworkView
         if (weight <= 1e-3f) return;
         bool takeOff = _jumpTracks.TryGetValue(state.PlayerId, out var jt) && jt.View == JumpView.Air && _connectedFor - jt.PressAt < TakeOffBranch;
         if (takeOff && character.PoseLayerClip is null) HipRecoil(character, state, t);   // C.1: the take-off had no layers; the flight has the recoil already
-        if (_config is { } c && MoveFire.PistolInHand(state, Loadouts.InHand(c, state)) && HipFamilyOf(state) == SmContent.HipFireWeaponClass.Pistol)
+        if (_config is not { } c || HipFamilyOf(state) is not { } family) { character.MoveFireApplyNow(); return; }
+        bool pistol = MoveFire.PistolInHand(state, Loadouts.InHand(c, state)) && family == SmContent.HipFireWeaponClass.Pistol;
+        // The weapon's standing aim pose over the arm that holds a pistol (it rides the left hand, docs/discovery.md), or over the whole upper body for a two-handed weapon (a shot during
+        // the charge: the rush clip owns the body); the clip of the triple nearest the pitch, first frame.
+        var mask = pistol ? character.MoveFireArmMask(left: true) : ActionMask();
+        if (mask is not null && _aimStances.TryGetValue(AimKeys[(int)family][0], out var triple))
         {
-            bool left = true;   // the pistol rides the left hand (docs/discovery.md); the overlay turns whichever arm's hand is nearer the muzzle
-            if (character.MoveFireArmMask(left) is { } mask && _aimStances.TryGetValue(AimKeys[(int)SmContent.HipFireWeaponClass.Pistol][0], out var triple))
-            {
-                float pitchT = Math.Clamp(state.Pitch / AimPitchRange, -1f, 1f);
-                string clip = pitchT < -0.5f && triple.Down is { } down ? down : pitchT > 0.5f && triple.Up is { } up ? up : triple.Level;
-                character.SetLayer(PoseSlots.FirstFree, clip, 0f, weight, additive: false, mask);
-            }
-            if (character.PoseLayerClip is null) HipRecoil(character, state, t);   // the shot's kick (whole body, additive, as standing); the aim pose above takes the arm
-            character.MoveFireArm ??= new CharacterViewer.MoveFireArmRequest();
-            character.MoveFireArm.Aim = MoveFireAimWorld(state, own);
-            character.MoveFireArm.Weight = weight;
-            character.MoveFireArm.Frame = Engine.GetProcessFrames();
+            float pitchT = Math.Clamp(state.Pitch / AimPitchRange, -1f, 1f);
+            string clip = pitchT < -0.5f && triple.Down is { } down ? down : pitchT > 0.5f && triple.Up is { } up ? up : triple.Level;
+            character.SetLayer(PoseSlots.FirstFree, clip, 0f, weight, additive: false, mask);
         }
+        if (character.PoseLayerClip is null) HipRecoil(character, state, t);   // the shot's kick (whole body, additive, as standing); the aim pose above takes the arm
+        character.MoveFireArm ??= new CharacterViewer.MoveFireArmRequest();
+        character.MoveFireArm.Aim = MoveFireAimWorld(state, own);
+        character.MoveFireArm.Weight = weight;
+        character.MoveFireArm.Spine = !pistol;   // a two-handed weapon turns the upper body at the top of the spine, so both hands stay on it
+        character.MoveFireArm.Frame = Engine.GetProcessFrames();
         character.MoveFireApplyNow();
     }
 
