@@ -158,10 +158,7 @@ public partial class NetworkView
                 e.Family = Loadouts.InHand(_config, s)?.Name is { } weapon ? SprintFamilyFor(weapon) : SprintFamily.Rifle;
             }
         }
-        bool raise = false;
-        ExtrasMoveFireRaise(s, HipOf(s.PlayerId), ref raise);   // EXTRAS-HOOK: move fire (item 1b M5): firing with the weapon up, the ready posture wins over the stop clip
-        if (raise && e.Stop.Active) e.Stop.Drop();
-        if (!raise && SprintStopPlace(character, s, e)) { e.SprintLast = false; return; }
+        if (SprintStopPlace(character, s, e)) { e.SprintLast = false; return; }
         float saved = _fadeOverride;
         bool wasSprint = e.SprintLast;
         e.SprintLast = false;

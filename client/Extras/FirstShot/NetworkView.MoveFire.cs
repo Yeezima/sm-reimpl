@@ -13,9 +13,13 @@ namespace SmClient;
 /// <list type="bullet">
 /// <item><b>A pistol inside a move</b> (roll, hops, dash, landing; and in jump-pack flight) while it fires (a shot within <see cref="MoveFireAim.FireWindowSeconds"/>, or a charge held): the pistol's
 /// standing aim pose (<c>SM_1HR_NAV_IdleL_S_Aim_*</c>, the triple's clip nearest the pitch) over the arm that holds it, the shot's recoil, and the shoulder turn
-/// (<see cref="CharacterViewer.MoveFireArm"/>) that lays the barrel along the aim within 100 degrees of the torso's front. Full weight on the fire frame, a 0.2 s fade at the window's end.</item>
-/// <item><b>Every weapon's shot after a move or at a charge cut</b>: the ready posture wins over a sprint stop clip while firing, and is posed at once on the fire frame when it was not shown
-/// in the frame before (item 1's entry snap, also when the track's pose kind was left over from before the move): <see cref="ExtrasMoveFireRaise"/>.</item>
+/// (<see cref="CharacterViewer.MoveFireArm"/>) that lays the barrel along the aim within <see cref="MoveFireAim.MaxFromTorsoDegrees"/> of the reach axis (the torso's front tilted toward the head). Full weight on the fire frame, a 0.2 s fade at the window's end.</item>
+/// <item><b>Any weapon in the bull rush</b> (or its stop): its family's standing aim pose over the upper body and the top of the spine turned onto the aim. Two-handed weapons in a roll, hop or
+/// flight keep the move's clip (plan C.1).</item>
+/// <item><b>Every weapon's shot after a move or at a charge cut</b>: the ready posture (which already wins over a sprint stop clip, <c>SprintStopTracker</c>) is posed at once while firing when
+/// it was not shown in the frame before (item 1's entry snap, also when the track's pose kind was left over from before the move), and for <see cref="MoveFireAim.AfterMoveSeconds"/> after a
+/// move's clip a barrel more than <see cref="MoveFireAim.StanceToleranceDegrees"/> off the aim is turned back to that edge; such a frame applies the pose once more at the end of placement,
+/// after the late layers: <see cref="ExtrasMoveFireRaise"/>.</item>
 /// <item><b>Jump-pack take-off</b>: the shot's recoil, which the flight already had (C.1).</item>
 /// <item><b>Others</b> get the same from their shot records and Charging bit; the arm aims at the last shot's end point while the shot is fresh (an evading record's yaw is the body's, C.3),
 /// else along the record's yaw and pitch.</item>
@@ -37,13 +41,30 @@ public partial class NetworkView
     /// <summary>The firing arm's weight for a player now (0 when not firing).</summary>
     float MoveFireWeight(PlayerState s) => s.Alive ? MoveFireAim.Weight(_connectedFor - HipOf(s.PlayerId).ShotAt, s.Charging || s.PendingShot > 0) : 0f;
 
+    /// <summary>Per player: when a move's clip (roll, hop, dash, landing, flight, charge) was last shown, for the correction after a move's end.</summary>
+    readonly Dictionary<int, double> _mfMoveAt = new();
+    ulong _mfShotsFrame = ulong.MaxValue;
+
+    /// <summary>Once a frame: the other players' shot ends of this frame noted, entries older than the fire window dropped.</summary>
+    void MoveFireNoteShots()
+    {
+        ulong frame = Engine.GetProcessFrames();
+        if (_mfShotsFrame == frame) return;
+        _mfShotsFrame = frame;
+        foreach (var shot in _frameShots) _mfShotEnds[shot.Shooter] = (shot.End, _connectedFor);
+        List<int>? old = null;
+        foreach (var (id, e) in _mfShotEnds) if (_connectedFor - e.At >= MoveFireAim.FireWindowSeconds) (old ??= new()).Add(id);
+        if (old is not null) foreach (var id in old) _mfShotEnds.Remove(id);
+    }
+
     /// <summary>
-    /// After a move's clip is posed (the roll, hops, dash and landing; jump-pack flight after its own layers): a pistol that fires gets its aim pose, recoil and the shoulder turn, and the pose is
-    /// applied again now so the muzzle the effects read this frame is the raised one. Take-off: the recoil.
+    /// After a move's clip is posed: a pistol that fires gets its aim pose over the holding arm, recoil and the shoulder turn; any weapon in the rush its aim pose over the upper body and the
+    /// spine turn; the pose is applied again now so the muzzle the effects read this frame is the raised one. Take-off: the recoil.
     /// </summary>
-    partial void ExtrasMoveFireLayers(CharacterViewer character, PlayerState state, bool own)
+    partial void ExtrasMoveFireLayers(CharacterViewer character, PlayerState state, bool own, bool rush)
     {
         if (!MoveFirePoseOn || _hipAnims is null || !state.Alive) return;
+        _mfMoveAt[state.PlayerId] = _connectedFor;
         var t = HipOf(state.PlayerId);
         float weight = MoveFireWeight(state);
         if (weight <= 1e-3f) return;
@@ -51,8 +72,9 @@ public partial class NetworkView
         if (takeOff && character.PoseLayerClip is null) HipRecoil(character, state, t);   // C.1: the take-off had no layers; the flight has the recoil already
         if (_config is not { } c || HipFamilyOf(state) is not { } family) { character.MoveFireApplyNow(); return; }
         bool pistol = MoveFire.PistolInHand(state, Loadouts.InHand(c, state)) && family == SmContent.HipFireWeaponClass.Pistol;
-        // The weapon's standing aim pose over the arm that holds a pistol (it rides the left hand, docs/discovery.md), or over the whole upper body for a two-handed weapon (a shot during
-        // the charge: the rush clip owns the body); the clip of the triple nearest the pitch, first frame.
+        if (!pistol && !rush) { character.MoveFireApplyNow(); return; }   // C.1: a two-handed weapon keeps the roll's, hop's and flight's clip
+        // The weapon's standing aim pose over the arm that holds a pistol (it rides the left hand, docs/discovery.md), or over the whole upper body for a two-handed weapon in the rush (the
+        // rush clip owns the body); the clip of the triple nearest the pitch, first frame.
         var mask = pistol ? character.MoveFireArmMask(left: true) : ActionMask();
         if (mask is not null && _aimStances.TryGetValue(AimKeys[(int)family][0], out var triple))
         {
@@ -61,53 +83,70 @@ public partial class NetworkView
             character.SetLayer(PoseSlots.FirstFree, clip, 0f, weight, additive: false, mask);
         }
         if (character.PoseLayerClip is null) HipRecoil(character, state, t);   // the shot's kick (whole body, additive, as standing); the aim pose above takes the arm
-        character.MoveFireArm ??= new CharacterViewer.MoveFireArmRequest();
-        character.MoveFireArm.Aim = MoveFireAimWorld(state, own);
-        character.MoveFireArm.Weight = weight;
-        character.MoveFireArm.Spine = !pistol;
-        character.MoveFireArm.Tolerance = 0f;   // a two-handed weapon turns the upper body at the top of the spine, so both hands stay on it
-        character.MoveFireArm.Frame = Engine.GetProcessFrames();
+        var (aim, _) = MoveFireAimWorld(state, own);
+        MoveFireRequest(character, aim, weight, spine: !pistol, tolerance: 0f, Engine.GetProcessFrames());
         character.MoveFireApplyNow();
     }
 
-    /// <summary>The aim the firing arm turns to (Godot world space): the own view, or another player's last shot end while fresh, else its record's yaw and pitch.</summary>
-    Vector3 MoveFireAimWorld(PlayerState s, bool own)
+    /// <summary>Fills the character's firing request for this frame and the pose it was made on.</summary>
+    static void MoveFireRequest(CharacterViewer character, Vector3 aim, float weight, bool spine, float tolerance, ulong frame)
     {
-        var me = own && _client is not null ? _client.Predicted : s;
-        var aim = Combat.AimDirection(me.Yaw, me.Pitch);
-        if (!own)
-        {
-            foreach (var shot in _frameShots)
-                if (shot.Shooter == s.PlayerId) _mfShotEnds[s.PlayerId] = (shot.End, _connectedFor);
-            if (_mfShotEnds.TryGetValue(s.PlayerId, out var last) && _connectedFor - last.At < MoveFireAim.FireWindowSeconds)
-            {
-                var d = last.End - Combat.EyePosition(s, _config!);
-                if (d.LengthSquared() > 0.25f) aim = System.Numerics.Vector3.Normalize(d);
-            }
-        }
-        var basis = _gameSpace?.Basis ?? Basis.Identity;
-        return (basis * new Vector3(aim.X, aim.Y, aim.Z)).Normalized();
+        var r = character.MoveFireArm ??= new CharacterViewer.MoveFireArmRequest();
+        r.Aim = aim; r.Weight = weight; r.Spine = spine; r.Tolerance = tolerance; r.Frame = frame; r.Key = character.MoveFirePoseKey;
     }
 
     /// <summary>
-    /// Whether the ready posture must win now (a shot or charge of this player inside the fire window, the weapon up): the sprint stop clip gives way to it, and it is posed at once on the fire
-    /// frame when it was not shown in the frame before, even when the track's pose kind was left over from before a move (item 1's entry snap missed those frames: the rifle's first shots out of
-    /// a roll, the charge cut).
+    /// The aim the firing arm turns to (Godot world space) and whether it is exact. Own: the ray of the shot sent this frame, else the view (the predicted record's yaw is the body's during an
+    /// evade). Others: their last shot end while fresh (exact), else the aim yaw the body follows (<see cref="LocoTrack.AimYaw"/>; the record's yaw is the body's in an evade) and the pitch.
     /// </summary>
-    partial void ExtrasMoveFireRaise(PlayerState s, HipTrack t, ref bool raise)
+    (Vector3 Aim, bool Exact) MoveFireAimWorld(PlayerState s, bool own)
     {
-        if (!MoveFirePoseOn || !HipReady(s) || MoveFireWeight(s) <= 1e-3f) return;
-        raise = true;
-        // The ready posture's own clips can still leave the barrel far off on the first frames out of a move (measured: a rifle's first shot on the tick a roll ends, in the moving ready blend at
-        // the roll's exit speed, 90 degrees off): a barrel more than MoveFireAim.StanceToleranceDegrees off is brought back to that edge (the spine turns for a two-handed weapon, the arm for a
-        // pistol); an ordinary hip-fire frame is left as the clips pose it.
-        if (_config is not { } c || (s.PlayerId == _client?.PlayerId ? _local : _remotes.GetValueOrDefault(s.PlayerId)) is not { } character) return;
-        bool pistol = MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && HipFamilyOf(s) == SmContent.HipFireWeaponClass.Pistol;
-        character.MoveFireArm ??= new CharacterViewer.MoveFireArmRequest();
-        character.MoveFireArm.Aim = MoveFireAimWorld(s, s.PlayerId == _client?.PlayerId);
-        character.MoveFireArm.Weight = MoveFireWeight(s);
-        character.MoveFireArm.Spine = !pistol;
-        character.MoveFireArm.Tolerance = MoveFireAim.StanceToleranceDegrees;
-        character.MoveFireArm.Frame = Engine.GetProcessFrames();
+        System.Numerics.Vector3 aim;
+        bool exact = false;
+        if (own && _client is not null)
+        {
+            if (_config is { } c && HipOf(s.PlayerId).ShotAt == _connectedFor && SentShotRay(_client.Predicted, c) is { } sent) { aim = sent.Direction; exact = true; }
+            else { aim = Combat.AimDirection(_yaw, _pitch); exact = true; }
+        }
+        else
+        {
+            MoveFireNoteShots();
+            var loco = LocoOf(s.PlayerId);
+            aim = Combat.AimDirection(double.IsFinite(loco.BodyAt) ? loco.AimYaw : s.Yaw, s.Pitch);
+            if (_mfShotEnds.TryGetValue(s.PlayerId, out var last) && _connectedFor - last.At < MoveFireAim.FireWindowSeconds)
+            {
+                var d = last.End - Combat.EyePosition(s, _config!);
+                if (d.LengthSquared() > 0.25f) { aim = System.Numerics.Vector3.Normalize(d); exact = true; }
+            }
+        }
+        var basis = _gameSpace?.Basis ?? Basis.Identity;
+        return ((basis * new Vector3(aim.X, aim.Y, aim.Z)).Normalized(), exact);
+    }
+
+    /// <summary>
+    /// After the ready posture was placed or refused, while this player fires with the weapon up under move fire: posed at once when it was not shown in the frame before
+    /// (<see cref="MoveFireAim.RaiseSnap"/>); within <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip, a barrel more than <see cref="MoveFireAim.StanceToleranceDegrees"/> off the aim
+    /// is turned back to that edge (the spine for a two-handed weapon, the arm for a pistol; others only with a fresh shot end); the pose is applied once more at the end of placement on a snap,
+    /// a shot frame or a new correction (<see cref="MoveFireAim.Reapply"/>). A request is dropped whenever the posture is not placed or no correction applies.
+    /// </summary>
+    partial void ExtrasMoveFireRaise(CharacterViewer character, PlayerState s, HipTrack t, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply)
+    {
+        bool raise = MoveFirePoseOn && _hipAnims is not null && HipData() is not null && HipReady(s) && MoveFireWeight(s) > 1e-3f;
+        bool own = s.PlayerId == _client?.PlayerId;
+        bool correcting = false, fresh = false;
+        if (raise && placed && _config is { } c && MoveFireAim.AfterMove(_connectedFor - _mfMoveAt.GetValueOrDefault(s.PlayerId, double.NegativeInfinity)))
+        {
+            var (aim, exact) = MoveFireAimWorld(s, own);
+            if (own || exact)
+            {
+                correcting = true;
+                fresh = character.MoveFireArm is not { } prior || !MoveFireAim.RequestLive(prior.Frame, frame, prior.Key, character.MoveFirePoseKey) || prior.Tolerance <= 0f;
+                bool pistol = MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && HipFamilyOf(s) == SmContent.HipFireWeaponClass.Pistol;
+                MoveFireRequest(character, aim, MoveFireWeight(s), spine: !pistol, tolerance: MoveFireAim.StanceToleranceDegrees, frame);
+            }
+        }
+        if (!correcting) character.MoveFireArm = null;
+        snap = placed && MoveFireAim.RaiseSnap(raise, OldFirstShotBlendArg, fromAim, entering, t.HipFrame, frame);
+        reapply = MoveFireAim.Reapply(placed, raise, snap, t.ShotAt == _connectedFor, correcting && fresh);
     }
 }

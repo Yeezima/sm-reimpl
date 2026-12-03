@@ -74,6 +74,7 @@ public partial class NetworkView
         public double SwitchSeenAt = double.NegativeInfinity;   // feel/grenades-quickdraw: the last frame a switch was under way (NetworkView.Quickdraw.cs)
         public WeaponSlot LastSlot;                        // the slot last seen (a switch shorter than a frame still counts)
         public ulong HipFrame;                             // move fire (item 1b M5): the process frame the ready posture was last placed in
+        public ulong ReapplyFrame;                         // move fire (item 1b M5): the process frame whose placement ends with the pose applied once more (NetworkView.Place)
     }
 
     /// <summary>One resolved moving ready stance: <see cref="CharacterViewer.Stance"/> arguments.</summary>
@@ -301,17 +302,16 @@ public partial class NetworkView
         // muzzle, flash and tracer read later in this frame come from the raised pose (QA 2026-11-30: 55 to 73 degrees off from the lowered hand before this).
         bool entering = t.Kind != PoseKind.Hip || character.StanceKey is null;
         bool firstSnap = FirstShotFade.Override(_config is { InstantFirstShot: true }, OldFirstShotBlendArg, entering, t.Kind == PoseKind.Aim, t.ShotAt == _connectedFor) is not null;
-        // Move fire (item 1b M5): while firing, a posture not shown in the frame before (the track's kind can be left over from before a roll or a charge) is posed at once too, on any frame of
-        // the fire window, so the shots out of a move leave a raised gun (QA report 5: a rifle's first two shots after a roll 90 and 40 degrees off, a charge cut 50 to 60).
-        bool raise = false;
-        ExtrasMoveFireRaise(s, t, ref raise);   // EXTRAS-HOOK: move fire (item 1b M5)
+        // Move fire (item 1b M5): while firing out of a move, a posture not shown in the frame before (the track's kind can be left over from before a roll or a charge) is posed at once too,
+        // and the pose is applied once more at the end of placement, after the late layers (recoil, fall, reload, vent): see ExtrasMoveFireRaise and Place.
         ulong frame = Engine.GetProcessFrames();
-        if (raise && !OldFirstShotBlendArg && t.Kind != PoseKind.Aim && (entering || t.HipFrame + 1 < frame)) firstSnap = true;
+        bool fromAim = t.Kind == PoseKind.Aim;
         bool placed = HipStancePlaceCore(character, s, t);
+        bool snap = false, reapply = false;
+        ExtrasMoveFireRaise(character, s, t, entering, fromAim, placed, frame, ref snap, ref reapply);   // EXTRAS-HOOK: move fire (item 1b M5)
         if (placed) t.HipFrame = frame;
-        if (placed && firstSnap) character.SnapStances();
-        // Move fire: otherwise the stances were applied at the start of the frame, before this frame's firing request; applied again now so the muzzle the effects read this frame carries it.
-        else if (placed && raise) character.ForcePose();
+        if (reapply) t.ReapplyFrame = frame;
+        if (placed && (firstSnap || snap)) character.SnapStances();
         return placed;
     }
 

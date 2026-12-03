@@ -135,4 +135,25 @@ public static class MoveFireAim
     static bool Usable(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && v.LengthSquared() > 1e-12f;
 
     static Vector3 Square(Vector3 v) => Vector3.Cross(v, MathF.Abs(v.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY);
+
+    /// <summary>The 8-degree correction of a raised weapon runs only this long after a move's clip (roll, hop, dash, landing, flight, charge) was last shown (seconds; ours).</summary>
+    public const float AfterMoveSeconds = FireWindowSeconds;
+
+    /// <summary>The raised posture is posed at once (its stance fades ended): while raising, out of aim mode, the posture entered now or not shown in the frame before.</summary>
+    public static bool RaiseSnap(bool raise, bool oldBlend, bool aimKind, bool entering, ulong hipFrame, ulong frame) =>
+        raise && !oldBlend && !aimKind && (entering || hipFrame + 1 < frame);
+
+    /// <summary>True from the frame a move was last shown until <see cref="AfterMoveSeconds"/> later.</summary>
+    public static bool AfterMove(double sinceMove) => double.IsFinite(sinceMove) && sinceMove >= 0 && sinceMove <= AfterMoveSeconds;
+
+    /// <summary>
+    /// The pose is applied once more at the end of placement (after every late layer): only while raised and placed, on a snap, a shot frame, or the first frame of a correction (the
+    /// stances were applied at the frame's start, before this frame's request).
+    /// </summary>
+    public static bool Reapply(bool placed, bool raise, bool snap, bool shotThisFrame, bool newCorrection) =>
+        placed && raise && (snap || shotThisFrame || newCorrection);
+
+    /// <summary>A request is laid in the frame it was made and the next one's first application, and only on the pose it was made for (a clip change drops it).</summary>
+    public static bool RequestLive(ulong requestFrame, ulong now, string? requestKey, string? poseKey) =>
+        requestFrame <= now && requestFrame + 1 >= now && requestKey is not null && string.Equals(requestKey, poseKey, StringComparison.Ordinal);
 }

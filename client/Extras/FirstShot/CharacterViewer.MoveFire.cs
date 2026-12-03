@@ -7,8 +7,9 @@ namespace SmClient;
 
 /// <summary>
 /// Move fire, the firing arm's shoulder turn (player feel item 1b M5, plan C.2; Extended and Warfront only). The networked view (<c>NetworkView.MoveFire.cs</c>) asks for it in the frame a
-/// pistol fires inside a move (<see cref="MoveFireArm"/>, with the frame it was set in); after every pose layer this turns the arm that holds the weapon at its upper arm so the barrel lies along
-/// the aim (<see cref="MoveFireAim.Correction"/>, kept within <see cref="MoveFireAim.MaxFromTorsoDegrees"/> of the torso's front), blended by the weight. It is written onto a freshly applied pose
+/// pistol fires inside a move, any weapon in the rush, or a raised weapon is far off just after a move (<see cref="MoveFireArm"/>, with the frame and pose it was set on); after every pose layer
+/// this turns the arm that holds a pistol at its upper arm (or the top of the spine for a two-handed weapon) so the barrel lies along the aim (<see cref="MoveFireAim.Correction"/>, kept within
+/// <see cref="MoveFireAim.MaxFromTorsoDegrees"/> of the reach axis: the torso's front tilted toward its head), blended by the weight. It is written onto a freshly applied pose
 /// each time the pose is applied, so it never adds up from frame to frame. The arm is the one whose hand is nearer the muzzle (the pistol is in the left hand, docs/discovery.md). Ours.
 /// </summary>
 public partial class CharacterViewer
@@ -26,6 +27,8 @@ public partial class CharacterViewer
         public float Tolerance;
         /// <summary>The process frame the request was made in (<see cref="Engine.GetProcessFrames"/>); it is laid in that frame and in the next one's first pose application (a stance is applied before the view places it).</summary>
         public ulong Frame;
+        /// <summary>The pose the request was made on (<see cref="MoveFirePoseKey"/>): a clip change drops it.</summary>
+        public string? Key;
         /// <summary>Written by the overlay: the barrel's angle to the aim before and after the turn (degrees), for the test aids.</summary>
         public float ErrorBefore = -1f, ErrorAfter = -1f;
     }
@@ -37,7 +40,14 @@ public partial class CharacterViewer
 
     partial void ExtrasMoveFireOverlay()
     {
-        if (MoveFireArm is not { } request || request.Frame + 1 < Engine.GetProcessFrames() || request.Weight <= 1e-3f || _skeleton is null || Weapons is null) return;
+        if (MoveFireArm is not { } request) return;
+        ulong now = Engine.GetProcessFrames();
+        if (!MoveFireAim.RequestLive(request.Frame, now, request.Key, MoveFirePoseKey))
+        {
+            if (request.Frame + 1 < now || request.Key != MoveFirePoseKey) MoveFireArm = null;   // stale, or the pose it was made on is gone (a clip change)
+            return;
+        }
+        if (request.Weight <= 1e-3f || _skeleton is null || Weapons is null) return;
         var s = _skeleton;
         if (_mfSpineA == -2)
         {
@@ -109,6 +119,9 @@ public partial class CharacterViewer
         if (_stanceMode || !_layersDirty) return;
         ApplyPose();
     }
+
+    /// <summary>The pose a firing request belongs to: the stances (any of them), or the clip shown by <see cref="Pose"/>.</summary>
+    public string? MoveFirePoseKey => _stanceMode ? "stances" : _animation?.Name;
 
     static Num.Vector3 MfN(Vector3 v) => new(v.X, v.Y, v.Z);
 }
