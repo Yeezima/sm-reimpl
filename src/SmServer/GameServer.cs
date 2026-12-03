@@ -149,6 +149,8 @@ public sealed partial class GameServer
         public int AckedKill;
         /// <summary>For each snapshot sent: the newest kill sequence it carried.</summary>
         public Dictionary<uint, int> SentKills { get; } = new();
+        /// <summary>Death screen M4: killer messages still owed after their kill entry was acknowledged, by sequence: copies left (<see cref="KillInfoTailStep"/>).</summary>
+        public Dictionary<int, int> KillInfoTail { get; } = new();
         /// <summary>Running totals of this player's hits on others since it joined (protocol 12; <see cref="HitView"/>).</summary>
         public int HitCount, KillCount, LastVictim;
         public double ShieldDealt, HealthDealt;
@@ -180,6 +182,8 @@ public sealed partial class GameServer
         public TokenBucket? SpawnRequests;
         /// <summary>Protocol 89: the revision of the last respawn choice taken from this peer (null: none yet; a new join is a new peer, so it starts empty).</summary>
         public ushort? SpawnRevision;
+        /// <summary>Death screen M3b review fix (M1): <see cref="World.SpawnChoiceForgets"/> when <see cref="SpawnRevision"/> was taken.</summary>
+        public int SpawnRevisionForgets;
         /// <summary>Protocol 80: the rate of developer-tools requests taken from this peer (<see cref="OnDevCommand"/>).</summary>
         public TokenBucket? DevRequests;
         /// <summary>cancel-editor: the rate of cancel-table edits taken from this peer (<see cref="OnDevCancelEdit"/>).</summary>
@@ -662,6 +666,7 @@ public sealed partial class GameServer
             return WithBoundedBody(WithBoundedView(peer.LastApplied, BoundedViewTick(peer, peer.LastApplied.ViewTick)), peer.LastAppliedAck, BodySlack);
         });
         if (World.DevFlags != DevToolsFlags.None) World.ApplyDevTools();   // protocol 80: infinite ammunition and jump-pack power (DevTools.cs)
+        SeizeOwnersAid();   // death screen M3b test aid SM_SEIZE_OWNERS (loopback only; GameServer.SeizeOwnersAid.cs)
         foreach (var peer in byPlayer.Values)
         {
             foreach (var stale in peer.Inputs.Keys.TakeWhile(t => t <= World.Tick).ToList()) peer.Inputs.Remove(stale);
@@ -828,6 +833,7 @@ public sealed partial class GameServer
         _transport.Send(connection, Protocol.Write(new Snapshot(World.Tick, peer.LastAppliedFromClient, lead, records, Self: peer.PlayerId,
             Projectiles: ProjectilesFor(World, viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
             Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean)));
+        SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)
     }
 
     /// <summary>

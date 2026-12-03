@@ -656,6 +656,7 @@ public partial class NetworkView : Node3D
         UpdateSound(me, others, delta);   // M26b
         Ph("extras");   // musou/perf-pass: added content's frame is its own phase in --frame-profile (Musou Mode splits it further)
         ExtrasFrame(me, others, delta);   // EXTRAS-HOOK: added content's per-frame work after the sound (loyalist barks: barks and the FOR THE EMPEROR key)
+        DeathScreenFrame(me, delta);   // death screen redesign: after added content's frame (NetworkView.DeathScreen.cs)
         BoltSmokeSceneFrame();   // test aid --bolt-smoke-scene (NetworkView.BoltSmokeScene.cs): after the added content's camera
         Ph("brace, stims, hits");
         UpdateBraceVent(me, others);   // fidelity gap 7: the brace's and the vent's sounds and effects
@@ -1709,7 +1710,7 @@ public partial class NetworkView : Node3D
         if (_client?.Status != ClientStatus.Connected || _config is null) { _scopeView?.Hide(); _scopeSince = -1; return; }   // feel/scope-lascannon: no overlay without a match
         var me = _client.Predicted;
         var c = _config;
-        f.InGame = true; f.Alive = me.Alive; f.Spectating = Spectate is not null; f.RespawnLeft = me.RespawnLeft;
+        f.InGame = true; f.Alive = me.Alive; f.Spectating = Spectate is not null; f.RespawnLeft = PickedRespawnLeft(me);   // M3b review fix: the picked row's time (a point's hold, not "RESPAWN IN 0")
         var body = Loadouts.Body(c, me);   // M43: the perks' maxima (Iron Halo: shield 150)
         f.Health = me.Health; f.HealthMax = body.HealthMax; f.Shield = me.Shield; f.ShieldMax = body.ShieldMax;
         if (Loadouts.InHand(c, me) is { Recharge: { } recharge } melee0 && me.Alive)   // ui/hud-3: the melta's bar is the progress to its next shot (shot delay, then the recharged round)
@@ -1912,6 +1913,7 @@ public partial class NetworkView : Node3D
         SetUpScope(layer);   // feel/scope-lascannon: under the HUD (NetworkView.Scope.cs)
         _hudView = new Hud { GameDir = Lean ? null : _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
         layer.AddChild(_hudView);
+        AddDeathScreen(layer);   // death screen redesign: SLAIN, the killer panel and its footer over the HUD; the fade layer (NetworkView.DeathScreen.cs)
         if (!_bot || HudReadout.Override is not null) layer.AddChild(_readout = new HudReadout());   // polish pass P1: the performance readout (F3 cycles it; --readout pins it, a bot too for screenshots), hidden unless chosen
     }
 

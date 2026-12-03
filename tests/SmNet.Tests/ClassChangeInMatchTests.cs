@@ -86,8 +86,10 @@ public class ClassChangeInMatchTests(ITestOutputHelper output)
     public void The_ack_names_the_class_the_player_respawns_as()
     {
         var ok = new SetupAck(3, new LoadoutChoice(2), SetupFlags.Pending, 0);
-        Assert.Equal(("Devastator accepted: applies when you respawn", false), PickerRules.AckText(false, 0, ok, true, "Devastator", "Devastator", "Space Marines"));
-        Assert.Equal(("Loadout accepted: applies when you respawn", false), PickerRules.AckText(false, 0, ok, true));   // no names known: as before
+        // Death screen redesign (owner, 2026-12-01): no confirmation on the new death screen; the old lines with sayAccepted (--old-death-screen, Musou Mode).
+        Assert.Equal(("", false), PickerRules.AckText(false, 0, ok, true, "Devastator", "Devastator", "Space Marines"));
+        Assert.Equal(("Devastator accepted: applies when you respawn", false), PickerRules.AckText(false, 0, ok, true, "Devastator", "Devastator", "Space Marines", sayAccepted: true));
+        Assert.Equal(("Loadout accepted: applies when you respawn", false), PickerRules.AckText(false, 0, ok, true, sayAccepted: true));   // no names known: as before
         var defaulted = ok with { Flags = SetupFlags.Pending | SetupFlags.Defaulted };
         Assert.Equal(("Devastator accepted, but some choices were not valid and use their defaults", true), PickerRules.AckText(false, 0, defaulted, true, "Devastator", "Devastator"));
     }
