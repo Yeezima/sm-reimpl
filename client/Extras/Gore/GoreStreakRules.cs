@@ -933,7 +933,8 @@ public static class GoreStreakRules
         int k = rules.Doubled ? 2 : 1;
         int liveMax = WarfrontLiveMax * k, ownLiveMax = WarfrontOwnLiveMax * k, othersLiveMax = WarfrontOthersLiveMax * k, perWindow = WarfrontOwnPerWindow * k;
         int liveOthers = liveAll - liveOwn;
-        int late = Math.Clamp(liveLate, 0, Math.Max(0, liveOwn)), ownReserve = liveMax - othersLiveMax;
+        // follow-up polish: the late discount is capped at the own showing and at the own showing cap (merged late admissions count too), so the total is passed by at most 48
+        int late = Math.Clamp(liveLate, 0, Math.Min(Math.Max(0, liveOwn), ownLiveMax)), ownReserve = liveMax - othersLiveMax;
         foreach (var a in asks)
         {
             var why = Refusal.None;
@@ -1125,8 +1126,9 @@ public static class GoreStreakRules
     /// or a cap) waits here and is offered again each frame until a later admission takes it, its windows are spent, its enemy got a newer streak or is no longer shown, or it passes the
     /// hard age limit. One entry per enemy; at most <paramref name="capacity"/> (the oldest goes). Counts: every entry added is <see cref="Deferred"/> and ends as exactly one of
     /// <see cref="Shown"/>, <see cref="Expired"/>, <see cref="Superseded"/>, <see cref="Gone"/>, <see cref="CapDropped"/>, <see cref="Overflow"/>, or is still waiting.
-    /// gore-cues fix 2: a waiting hit refused by a cap (own showing, total) keeps waiting as one refused by the own window does (a showing streak may end before its windows do); it
-    /// ends as <see cref="CapDropped"/> only when its windows or its age run out while its last refusal was a cap.
+    /// gore-cues fix 2: a waiting hit refused by a cap (own showing, total) keeps waiting as one refused by the own window does (a showing streak may end before its windows do).
+    /// Follow-up (lead 45): a cap refusal or a held frame spends no window, so such a hit can wait up to the hard age limit and ends as <see cref="CapDropped"/> when its age runs out
+    /// while its last refusal was a cap; a refusal by the own window at a restart still spends a window (at none left: <see cref="Expired"/>).
     /// gore-cues fix 3 (lead 43, QA re-gate on 50c35f65): a fresh hit refused by a cap starts waiting too (<see cref="StaggerStarts"/>; its start reason in <see cref="Entry.From"/>,
     /// counted in <see cref="FromTotal"/> / <see cref="FromLive"/> and, when shown, <see cref="FromTotalShown"/> / <see cref="FromLiveShown"/>), and the queue holds
     /// <see cref="StaggerCapacity"/> (the streak pool) instead of 64, so a melee crowd's burst no longer pushes waiting hits out (QA n2-s15 Overflow 147, c1-s30 Overflow 20).
@@ -1201,14 +1203,9 @@ public static class GoreStreakRules
                 else if (e.From == Refusal.OwnLive) FromLiveShown++;
                 return false;
             }
-            bool cap = why != Refusal.OwnWindow;
-            return Wait(i, e with { LastCap = cap }, windowRestarted && !cap);
-        }
-
-        bool Wait(int i, Entry e, bool spendWindow)
-        {
-            if (spendWindow && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (e.LastCap) CapDropped++; else Expired++; return false; }
-            _entries[i] = e with { WindowsLeft = spendWindow ? e.WindowsLeft - 1 : e.WindowsLeft };
+            if (why != Refusal.OwnWindow) { _entries[i] = e with { LastCap = true }; return true; }   // a cap spends no window (follow-up); Purge's age limit ends it as CapDropped
+            if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); Expired++; return false; }
+            _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft, LastCap = false };
             return true;
         }
     }
