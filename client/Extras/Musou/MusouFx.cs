@@ -266,6 +266,7 @@ public partial class NetworkView
         _musouGoreHits[(int)source]++;
         float reach = MusouOldGoreBudget ? FxRange : MusouGorePriority.HitMetres(source);   // musou-net-budget: the own hits reach 60 m, the allies' 40 (30 for all before)
         if (Num.Vector3.DistanceSquared(at, camera) > reach * reach) { _musouGoreHitsFar[(int)source]++; return; }
+        if (StreakWarfrontTokenKept(e, source)) return;   // gore-cues (owner 2026-11-30): an own or allied hit that plays no Ork blood takes no token (Extras/Gore/NetworkView.WarfrontCuePriority.cs; Warfront only)
         if (!_musouGore.TakeHit(source)) return;   // musou-net-budget: the own hits first, then the allies', then the rest (one shared bucket of 16 a second before)
         _musouHitFx++;
         var end = ToGodot(at);

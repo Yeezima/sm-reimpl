@@ -19,6 +19,8 @@ namespace SmClient;
 /// <see cref="GoreStreakRules.WarfrontUnitMetres"/>). Budget (lead decisions; <see cref="GoreStreakRules.AdmitStreaks"/>): one streak per enemy every 0.15 s, a killing hit always (it
 /// replaces that enemy's streak, finding M1); the frame's hits wait for the view's frame and are admitted own first, killing first, nearest first: a killing hit always (repair round 3), the
 /// other own ones at most 7 per 0.15 s and 48 showing, the others through a per-second token bucket taken last (finding L2), all under 64 showing (finding M2); within 45 m and none for a body under 12 px on screen.
+/// gore-cues (owner 2026-11-30; NetworkView.WarfrontCuePriority.cs): the others at most 48 showing (guaranteed shares), the own hits ordered kills, the nearest to the own player,
+/// the one under the reticle, the rest nearest first, and an own melee hit refused by the own window (fix 3: or a cap) waits up to one further window (0.15 s; 0.3 s: two) for its streak.
 /// Musou Mode alone never draws it (<see cref="NetworkView.StreakDraws"/>); the Ork blood keeps playing beside it.
 /// </summary>
 public partial class NetworkView
@@ -27,13 +29,14 @@ public partial class NetworkView
     const float WarfrontBlastMetres = 6f;
     readonly (double T, Vector3 At, string Wargear)[] _wfBlasts = new (double, Vector3, string)[16];
     int _wfBlastNext;
-    readonly Bucket _wfBucket = new(WarfrontPerSecond, WarfrontBurst);
+    readonly Bucket _wfBucket = new(WarfrontPerSecond * (StreakLimitsX2 ? 2f : 1f), WarfrontBurst * (StreakLimitsX2 ? 2f : 1f));   // gore-cues: doubled only by the measurement aid
     readonly Dictionary<ushort, double> _wfEnemyLast = new();
     readonly HashSet<ushort> _wfDead = new();
     IReadOnlyList<MusouEvent>? _wfDeadFrom;
     ulong _wfDeadFrame = ulong.MaxValue;
-    /// <summary>A Warfront streak waiting for the frame's admission.</summary>
-    readonly record struct WfPending(ushort Enemy, bool Own, bool Lethal, float Distance, Vector3 Chest, Vector3 Axis, Vector3 Normal, float H, float Scale, bool Heavy, int Seed, Source Src);
+    /// <summary>A Warfront streak waiting for the frame's admission (gore-cues: <c>OwnDistance</c> from the own player's chest, the own-hit order; <c>ShownAtHit</c> / <c>WasShown</c> the enemy's shown place at the hit, the stagger's re-anchor; <c>HitAt</c> the hit's time).</summary>
+    readonly record struct WfPending(ushort Enemy, bool Own, bool Lethal, float Distance, Vector3 Chest, Vector3 Axis, Vector3 Normal, float H, float Scale, bool Heavy, int Seed, Source Src,
+        float OwnDistance = 0f, Num.Vector3 ShownAtHit = default, bool WasShown = false, double HitAt = 0.0);
     readonly List<WfPending> _wfPending = new();
     readonly List<StreakAsk> _wfAsks = new();
     readonly List<int> _wfAdmitted = new();
@@ -57,8 +60,26 @@ public partial class NetworkView
         if (frame == _wfDeadFrame && ReferenceEquals(events, _wfDeadFrom)) return _wfDead;
         _wfDeadFrame = frame; _wfDeadFrom = events;
         _wfDead.Clear();
-        for (int i = 0; i < events.Count; i++) if (events[i].Kind == MusouEventKind.Death) _wfDead.Add(events[i].Enemy);
+        if (_wfDeathTick.Count > 4096) _wfDeathTick.Clear();   // gore-cues fix 2: ids are reused; a stale tick never matches a new enemy's hit
+        for (int i = 0; i < events.Count; i++)
+            if (events[i].Kind == MusouEventKind.Death) { _wfDead.Add(events[i].Enemy); _wfDeathTick[events[i].Enemy] = events[i].Tick; }
         return _wfDead;
+    }
+
+    /// <summary>gore-cues fix 2: each enemy's last death tick seen in a batch (the send window sends deaths first, so a killing hit can arrive a batch or more after its death).</summary>
+    readonly Dictionary<ushort, uint> _wfDeathTick = new();
+
+    /// <summary>
+    /// Whether hit <paramref name="e"/> killed its enemy: its death is in this batch, or (gore-cues fix 2, an own hit, with the own-hit order) a death of the hit's own tick came in an
+    /// earlier batch. The server records a kill's hit and death in one tick and never hits a dying enemy, so that hit is the killing one. Before the fix such a killing own hit was taken
+    /// as a plain one and the own window refused it (QA n3-s15: 160 own knock-down kills, marker 0, logged as shots without a cue). <c>--old-own-hit-order</c> restores the batch test.
+    /// </summary>
+    bool StreakWarfrontLethal(in MusouEvent e, bool own)
+    {
+        if (StreakDeadThisBatch().Contains(e.Enemy)) return true;
+        if (!LateKill(own, OldOwnHitOrder, _wfDeathTick.TryGetValue(e.Enemy, out uint tick) ? tick : null, e.Tick)) return false;
+        _wfCounters.OwnLateKills++;
+        return true;
     }
 
     /// <summary>A Musou enemy hit event (MusouFx.MusouHitFx), <paramref name="at"/> the hit point raised to the chest (game space): checked here, admitted at the view's frame (<see cref="StreakWarfrontFlush"/>).</summary>
@@ -66,9 +87,10 @@ public partial class NetworkView
     {
         if (!MatchExtras.HasFlag(ContentExtras.Warfront) || !StreakDraws || _config is null || _client is null) return;
         var view = GoreStreaks();
+        StreakDeadThisBatch();   // gore-cues fix 2: the batch's deaths are remembered even when every hit of it is out of reach
         float dist = Num.Vector3.Distance(at, camera);
         if (dist > WarfrontMetres) { view.NoteDropped(); return; }
-        bool lethal = StreakDeadThisBatch().Contains(e.Enemy);
+        bool lethal = StreakWarfrontLethal(e, own);
         // one streak per enemy every 0.15 s; a killing hit always (finding M1: it replaces that enemy's streak, bigger)
         if (!lethal && _wfEnemyLast.TryGetValue(e.Enemy, out double last) && !EnemyReady(last, _connectedFor)) { view.NoteDropped(); return; }
         var type = _musouTypeOf.TryGetValue(e.Enemy, out var t) ? t : MusouEnemyType.Boy;
@@ -120,13 +142,17 @@ public partial class NetworkView
         }
         axis = axis.Normalized();
         var normal = StreakPlane(src == Source.Sweep ? Source.Thrust : src, axis, seed);   // no weapon path in Warfront: the swing's plane is rolled like a thrust's
-        _wfPending.Add(new WfPending(e.Enemy, own, lethal, dist, chest, axis, normal, h, GoreStreakRules.Scale(weight, lethal), weight == Weight.Heavy, seed, src));
+        float ownDist = own ? Num.Vector3.Distance(at, me.Position + new Num.Vector3(0f, 0f, 1.2f)) : dist;   // gore-cues: the own-hit order's "nearest", from the own player's chest
+        int shownAt = own && src == Source.Sweep ? MusouFind(shown, e.Enemy) : -1;   // gore-cues: where the stagger's late streak re-anchors from
+        _wfPending.Add(new WfPending(e.Enemy, own, lethal, dist, chest, axis, normal, h, GoreStreakRules.Scale(weight, lethal), weight == Weight.Heavy, seed, src,
+            ownDist, shownAt >= 0 ? shown[shownAt].Position : default, shownAt >= 0, _connectedFor));
         if (_wfPending.Count > 512) { view.NoteDropped(_wfPending.Count - 512); _wfPending.RemoveRange(0, _wfPending.Count - 512); }
     }
 
     /// <summary>Warfront's per-frame streak work (from the added content's frame): the prewarm once (finding L5: before the first hit, as Classic does).</summary>
     void StreakWarfrontFrame()
     {
+        StreakWarfrontCueLog();   // gore-cues: the warfront cue priority: line (Warfront only; NetworkView.WarfrontCuePriority.cs)
         if (_wfPrewarmed || !MatchExtras.HasFlag(ContentExtras.Warfront) || !StreakDraws || _camera is not { } cam || !GodotObject.IsInstanceValid(cam)) return;
         _wfPrewarmed = true;
         GoreStreaks().Prewarm(cam.GlobalPosition - cam.GlobalTransform.Basis.Z * 3f);
@@ -135,34 +161,67 @@ public partial class NetworkView
     /// <summary>
     /// The frame's admission (<see cref="GoreStreakView.BeforeFrame"/>): one ask per enemy (a killing one first), then <see cref="AdmitStreaks"/> (own first and nearest first, the own
     /// window and live caps, the bucket's token last) and the admitted ones drawn; the rest counted as dropped.
+    /// gore-cues: the waiting own melee hits of the cleave stagger are offered after the fresh ones (purged first; an enemy with a fresh ask holds its waiting hit back, which goes only when that ask gets its streak or itself starts waiting: review L1), drawn where their Ork
+    /// is shown now, and settled after the admission; a fresh own melee hit refused by the own window or (fix 3) a cap starts waiting (<see cref="StaggerStarts"/>). With every <c>--old-*</c> switch of gore-cues this is the flush of before.
     /// </summary>
     void StreakWarfrontFlush()
     {
-        if (_wfPending.Count == 0) return;
+        if (_wfPending.Count == 0 && _wfStagger.Count == 0) return;
         var view = GoreStreaks();
-        if (_connectedFor - _wfOwnWindowAt >= WarfrontOwnWindow) { _wfOwnWindowAt = _connectedFor; _wfOwnInWindow = 0; }
+        double now = _connectedFor;
+        bool restarted = now - _wfOwnWindowAt >= WarfrontOwnWindow;
+        if (restarted) { _wfOwnWindowAt = now; _wfOwnInWindow = 0; _wfOwnPlainInWindow = 0; }
+        long lostBefore = _wfStagger.Lost;
+        if (_wfStagger.Count > 0) _wfStagger.Purge(now, CleaveStaggerSeconds + StaggerGraceSeconds, _wfLastAtFn ??= WfLastStreakAt, _wfShownFn ??= WfShownNow);
         _wfAsks.Clear(); _wfFlushEnemies.Clear();
+        bool ownOrder = !OldOwnHitOrder;
+        int fresh = _wfPending.Count;
+        if (_wfIsAsk.Length < fresh) _wfIsAsk = new bool[Math.Max(fresh, _wfIsAsk.Length * 2)];
+        Array.Clear(_wfIsAsk, 0, fresh);
         // a killing hit wins its enemy's one ask this frame
         for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < _wfPending.Count; i++)
+            for (int i = 0; i < fresh; i++)
             {
                 var p = _wfPending[i];
                 if (p.Lethal != (pass == 0) || !_wfFlushEnemies.Add(p.Enemy)) continue;
-                _wfAsks.Add(new StreakAsk(p.Own, p.Lethal, p.Distance, i));
+                _wfAsks.Add(new StreakAsk(p.Own, p.Lethal, ownOrder && p.Own ? p.OwnDistance : p.Distance, i));
+                _wfIsAsk[i] = true;
             }
-        AdmitStreaks(_wfAsks, _wfOwnInWindow, view.LiveOwn, view.Live, _wfBucket, _connectedFor, _wfAdmitted);
+        // the waiting ones (the cleave stagger): offered after the fresh ones; an enemy with a fresh ask this frame holds its waiting hit back (review L1: settled by that ask's outcome)
+        if (_wfHeld.Length < _wfStagger.Count) _wfHeld = new bool[Math.Max(_wfStagger.Count, _wfHeld.Length * 2)];
+        var hitOf = ownOrder ? _wfHitOwnFn ??= p => WfFlushHit(p, true) : _wfHitFn ??= p => WfFlushHit(p, false);
+        OfferWaiting(_wfStagger, _wfFlushEnemies, fresh, hitOf, _wfAsks, _wfHeld);
+        if (ownOrder) StreakWarfrontReticleAsk(fresh);
+        int n = fresh + _wfStagger.Count;
+        if (_wfWhy.Length < n) _wfWhy = new Refusal[Math.Max(n, _wfWhy.Length * 2)];
+        while (_wfLateStarts.Count > 0 && now - _wfLateStarts.Peek() >= LifeSeconds) _wfLateStarts.Dequeue();   // gore-cues fix 2: the late streaks still showing
+        AdmitStreaks(_wfAsks, _wfOwnInWindow, view.LiveOwn, view.Live, _wfBucket, now, _wfAdmitted, new AdmitRules(!OldStreakShares, ownOrder, StreakLimitsX2), _wfWhy, _wfCounters,
+            liveLate: _wfLateStarts.Count);
         var admitted = _wfAdmitted;
         foreach (int i in admitted)
         {
-            var p = _wfPending[i];
-            if (p.Own) _wfOwnInWindow++;
-            SpawnStreak(p.Chest, p.Axis, p.Normal, p.H, p.Scale, 0f, 0f, p.Lethal, p.Heavy, p.Seed, p.Src, victim: p.Enemy + 1, own: p.Own, unitCap: WarfrontUnitMetres);
-            _wfEnemyLast[p.Enemy] = _connectedFor;
+            bool late = i >= fresh;
+            var p = late ? _wfStagger[i - fresh].Item : _wfPending[i];
+            if (p.Own) { _wfOwnInWindow++; if (!p.Lethal) _wfOwnPlainInWindow++; }
+            var chest = late ? StreakWarfrontReanchor(p) : p.Chest;
+            SpawnStreak(chest, p.Axis, p.Normal, p.H, p.Scale, 0f, 0f, p.Lethal, p.Heavy, p.Seed, p.Src, victim: p.Enemy + 1, own: p.Own, unitCap: WarfrontUnitMetres);
+            _wfEnemyLast[p.Enemy] = now;
+            if (late) _wfLateStarts.Enqueue(now);
         }
-        view.NoteDropped(_wfPending.Count - admitted.Count);
+        if (_wfOwnPlainInWindow > _wfCounters.OwnWindowPeak) _wfCounters.OwnWindowPeak = _wfOwnPlainInWindow;
+        int windows = OldCleaveStagger ? 0 : StaggerWindows(CleaveStaggerSeconds);
+        // the waiting ones: offered ones by their result, held ones by their enemy's fresh ask (review L1); from the last down (removals keep the lower indices)
+        SettleWaiting(_wfStagger, _wfPending, _wfIsAsk, _wfHeld, _wfWhy, hitOf, windows, now, restarted);
+        // the fresh ones not admitted: an own melee hit refused by the own window or (fix 3) a cap starts waiting (the stagger on); the rest dropped as before (a waiting one refused by a cap waits on: fix 2)
+        int dropped = StartWaiting(_wfStagger, _wfPending, _wfIsAsk, _wfWhy, hitOf, _wfHitAtFn ??= p => p.HitAt, windows);
+        view.NoteDropped(dropped + (int)(_wfStagger.Lost - lostBefore));
         if (_wfEnemyLast.Count > 2048) StreakWarfrontPrune();
         _wfPending.Clear();
     }
+
+    /// <summary>What the stagger's flush steps read from a pending hit (<paramref name="ownOrder"/>: the own-hit order's distance, from the own player's chest).</summary>
+    static FlushHit WfFlushHit(WfPending p, bool ownOrder) =>
+        new(p.Enemy, p.Own, p.Lethal, p.Src == Source.Sweep, p.WasShown, ownOrder && p.Own ? p.OwnDistance : p.Distance);
 
     /// <summary>Forgets the enemies whose last streak is past the per-enemy wait (lows: a full clear dropped every enemy's rate limit at once); the ones still waiting keep theirs.</summary>
     void StreakWarfrontPrune()
