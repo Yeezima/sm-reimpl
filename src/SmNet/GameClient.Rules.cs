@@ -28,8 +28,9 @@ public sealed partial class GameClient
     public bool ProfileDiffers => ServerContent is { } server && (server & ~ContentExtras.Weather) != OwnContent;
 
     /// <summary>
-    /// Takes a Challenge's profile and rules; false (and the client refused with <see cref="RejectReason.RulesUnreadable"/>, review F2/F4) when the rules blob cannot be read by
-    /// this build or holds a rule this build does not apply yet (<see cref="RuleSet.Validate"/>). Never a config mismatch, so the Musou join retry never acts on it.
+    /// Takes a Challenge's profile and rules; false when the join stops here: the client refused with <see cref="RejectReason.RulesUnreadable"/> (review F2/F4) when the rules blob cannot be read
+    /// by this build or holds a rule this build does not apply yet (<see cref="RuleSet.Validate"/>; never a config mismatch, so the Musou join retry never acts on it), or, for a client that
+    /// follows profiles (host rules M2), a config mismatch when the server plays another Classic PvP profile (<see cref="SwitchProfileTo"/> set when it joins again on it).
     /// </summary>
     bool TakeChallengeRules(Challenge c)
     {
@@ -45,14 +46,15 @@ public sealed partial class GameClient
         if (_options.FollowServerProfile && ProfileDiffers)
         {
             // Host rules M2: the server plays another profile. Stop before the Hello (the server would refuse it) and say which profile to join again with; a build that cannot play it is refused at once, so nothing loops.
-            switch (ProfileFollow.Decide(c.Content, OwnContent, ContentExtras.Compiled))
+            switch (ProfileFollow.Decide(c.Content, OwnContent, ContentExtras.Compiled, _options.ProfileSwitchesSoFar))
             {
                 case ProfileFollowDecision.Switch:
                     SwitchProfileTo = c.Content;
                     Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ConfigMismatch; RejectDetail = $"the server plays the {ContentProfiles.Name(c.Content)} profile; joining again on it";
                     return false;
                 case ProfileFollowDecision.Refuse:
-                    Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ConfigMismatch; RejectDetail = null;
+                    Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ConfigMismatch;
+                    RejectDetail = _options.ProfileSwitchesSoFar >= ProfileFollow.MaxSwitches ? $"the server plays the {ContentProfiles.Name(c.Content)} profile; {ProfileFollow.MaxSwitches} switches in a row did not reach the match" : null;
                     return false;
                 // Join: Musou Mode and Warfront are never followed; the Hello goes on and the server's own refusal (or the Musou join retry) speaks
             }
