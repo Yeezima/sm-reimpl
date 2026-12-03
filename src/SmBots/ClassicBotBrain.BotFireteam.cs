@@ -130,7 +130,10 @@ public sealed partial class ClassicBotBrain
         _ftActive = false;
         if (!ReferenceEquals(_strategy, ClassicBotStrategy.Instance) || _config is null || _client.Collision is null || !_client.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) return;
         double now = _connectedFor;
+        long observed = System.Diagnostics.Stopwatch.GetTimestamp();
         FtObserve(me, now);
+        double obsUs = System.Diagnostics.Stopwatch.GetElapsedTime(observed).TotalMilliseconds * 1000.0;
+        _sObserveUs += obsUs; _sObserveN++; _sObserveMax = Math.Max(_sObserveMax, obsUs);
         if (BotNoFireteams) { FtLog(me, now, "off"); return; }
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         // M1 fix pass: a walk the layer drove that got stuck since the last tick (the nav agent's count rose under a fireteam goal) marks its cell as bad.
@@ -150,7 +153,7 @@ public sealed partial class ClassicBotBrain
         {
             double dt = double.IsNaN(_ftStepAt) ? 0.0 : Math.Clamp(now - _ftStepAt, 0.0, 0.5);
             _ftStepAt = now;
-            FtDecide(me, now, dt, retreating);
+            FtDecideTimed(me, now, dt, retreating);
         }
         double us = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds * 1000.0;
         _sStepUs += us; _sStepCount++; _sStepMax = Math.Max(_sStepMax, us);
@@ -300,6 +303,7 @@ public sealed partial class ClassicBotBrain
         _ftBuddy = self.Excluded ? -1 : BotFireteam.Buddy(me.PlayerId, team, _ftBuddy);
         int buddyIndex = _ftBuddy < 0 ? -1 : team.FindIndex(m => m.Id == _ftBuddy);
         if (buddyIndex < 0) _ftBuddy = -1;
+        FtPhase(FtPhaseTeam);
 
         // Enemies outside their spawn room and no-loiter zone; the nearest within the engage range is the one the bot covers or bounds on.
         PlayerState? nearest = null; float nearestD = float.MaxValue;
@@ -349,7 +353,9 @@ public sealed partial class ClassicBotBrain
             FtLogEvent($"ends the push: heavy cover partner of P{_ftBuddy}");
             pushing = false;
         }
+        FtPhase(FtPhaseEnemies);
         var map = FtCoverMap(me.Team, graph, world);
+        FtPhase(FtPhaseMap);
         string? aside = !engaged ? "no enemy within range" : retreating ? "retreating" : pushing ? "pushing" : self.Excluded ? "on a post" : map is null ? "no cover map yet" : null;
         if (aside is not null) { FtDisengage(aside); return; }
 
@@ -408,6 +414,7 @@ public sealed partial class ClassicBotBrain
             }
         }
 
+        FtPhase(FtPhaseLand);
         var teammates = new List<V3>();
         foreach (var m in team) if (m.Id != me.PlayerId && FtSet(m.Id, now)) teammates.Add(m.Position);
         void SearchFor(BotCoverPick.Purpose purpose, string why)
@@ -451,6 +458,7 @@ public sealed partial class ClassicBotBrain
             else { _ftGoal = FtGoal.Bound; _ftSpot = bound.Hide; }
         }
         else if (_ft.Now == BotBound.State.Bound) _ft.StepBound(now, true, false, false);   // a bound without its cell (cannot happen): back to Overwatch
+        FtPhase(FtPhaseBound);
 
         if (_ft.Now == BotBound.State.Overwatch)
         {
@@ -484,6 +492,57 @@ public sealed partial class ClassicBotBrain
         _ftFace = threat.Position;
         _ftActive = _ftGoal != FtGoal.None && !yield;
         if (_ftActive) _sActive += dt;
+        FtPhase(FtPhaseWatch);
+    }
+
+    // ---- per-phase CPU breakdown (bot tactics M1, lead 44 ruling 2026-12-03: measure before tuning) ----
+
+    const int FtPhaseTeam = 0, FtPhaseEnemies = 1, FtPhaseMap = 2, FtPhaseLand = 3, FtPhaseBound = 4, FtPhaseWatch = 5, FtPhaseCount = 6;
+    static readonly string[] FtPhaseNames = ["team", "enemies", "map", "land", "bound", "watch"];
+    /// <summary>A decision slower than this (us) logs its phases and the GC collections during it (at most <see cref="FtSpikeLogs"/> lines).</summary>
+    const double FtSpikeUs = 2000;
+    const int FtSpikeLogs = 40;
+    readonly double[] _sPhaseUs = new double[FtPhaseCount], _sPhaseMax = new double[FtPhaseCount], _ftCallPhase = new double[FtPhaseCount];
+    double _sObserveUs, _sObserveMax, _sDecideUs, _sDecideMax;
+    int _sObserveN, _sDecideN, _sSpikes, _ftSpikesLogged;
+    long _ftPhaseAt;
+
+    /// <summary>Closes phase <paramref name="phase"/> of the current decision: the time since the last mark goes to its totals.</summary>
+    void FtPhase(int phase)
+    {
+        long t = System.Diagnostics.Stopwatch.GetTimestamp();
+        double us = (t - _ftPhaseAt) * 1_000_000.0 / System.Diagnostics.Stopwatch.Frequency;
+        _ftPhaseAt = t;
+        _sPhaseUs[phase] += us; _ftCallPhase[phase] += us;
+        if (us > _sPhaseMax[phase]) _sPhaseMax[phase] = us;
+    }
+
+    /// <summary>One decision, timed: its total, and when it is a spike its phases and the GC collections it saw.</summary>
+    void FtDecideTimed(PlayerState me, double now, double dt, bool retreating)
+    {
+        Array.Clear(_ftCallPhase);
+        int gc0 = GC.CollectionCount(0), gc2 = GC.CollectionCount(2);
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        _ftPhaseAt = started;
+        FtDecide(me, now, dt, retreating);
+        double us = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds * 1000.0;
+        _sDecideUs += us; _sDecideN++; _sDecideMax = Math.Max(_sDecideMax, us);
+        if (us < FtSpikeUs) return;
+        _sSpikes++;
+        if (_ftSpikesLogged++ >= FtSpikeLogs) return;
+        var parts = new System.Text.StringBuilder();
+        for (int i = 0; i < FtPhaseCount; i++) parts.Append($" {FtPhaseNames[i]} {_ftCallPhase[i]:F0}");
+        FtLogEvent($"slow decision {us:F0} us:{parts} us; gc0 +{GC.CollectionCount(0) - gc0} gc2 +{GC.CollectionCount(2) - gc2}");
+    }
+
+    /// <summary>The breakdown for the "fireteam:" line: decisions (count, mean, max), each phase's mean per decision and max, the observer's mean and max, the spikes.</summary>
+    string FtPhaseText()
+    {
+        var b = new System.Text.StringBuilder();
+        b.Append($"decide n {_sDecideN} mean {(_sDecideN > 0 ? _sDecideUs / _sDecideN : 0):F1} us max {_sDecideMax:F0} us spikes {_sSpikes};");
+        for (int i = 0; i < FtPhaseCount; i++) b.Append($" {FtPhaseNames[i]} {(_sDecideN > 0 ? _sPhaseUs[i] / _sDecideN : 0):F1}/{_sPhaseMax[i]:F0}");
+        b.Append($"; observe mean {(_sObserveN > 0 ? _sObserveUs / _sObserveN : 0):F1} us max {_sObserveMax:F0} us");
+        return b.ToString();
     }
 
     // ---- measurements (both modes; reading only) ----
@@ -567,6 +626,7 @@ public sealed partial class ClassicBotBrain
             + $"bounds {b?.Bounds ?? 0} (turn/solo {(b?.Bounds ?? 0) - special} deadlock {b?.Deadlocks ?? 0} displace {b?.Displacements ?? 0} patience {b?.Patiences ?? 0}; arrived {b?.Arrivals ?? 0} timeout {b?.Timeouts ?? 0} seen {b?.Seen ?? 0} yield {b?.Yields ?? 0} stuck {b?.Stucks ?? 0}) stuck-cells {_sStuckCells} "
             + $"no-cell {_sNoCell} no-bound {_sNoBound} push-ends {_sCoverPushEnds}; "
             + $"searches {_sSearches} mean {(_sSearches > 0 ? _sSearchMs / _sSearches : 0):F1} ms p95 {p95:F1} ms max {_sSearchMax:F1} ms; step mean {(_sStepCount > 0 ? _sStepUs / _sStepCount : 0):F1} us max {_sStepMax:F0} us n {_sStepCount}; "
+            + $"phases {FtPhaseText()}; "
             + $"spread n {_sSpreadSamples} p50 {p50:F1} m near3 {_sNear3}; hist {string.Join(",", _sSpread)}");
     }
 
