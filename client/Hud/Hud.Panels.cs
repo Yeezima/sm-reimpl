@@ -399,27 +399,38 @@ public sealed partial class Hud
     /// One edge-pinned point marker (point-markers-1201 step 4, owner 2026-12-03: "from the in-game original's proportions, 85 % size, keep the letter emblem and capture bar, drop the word and
     /// the distance"): the same art as before (the decorator movie's marker for an owned, contested or worked point; the dark plate for a quiet neutral one; the drawn emblem without the movie),
     /// every size and offset at <see cref="ObjectiveMarkerRules.MarkerScale"/>, the capture bar under the emblem; no "CAPTURE" / "DEFEND", no distance.
+    /// The letter on the triangle, the eagle, the star and the drawn emblem is ours (owner 2026-12-03: "Stronger letter"): bold white with a dark outline, 22 px, where the movie holds its
+    /// <c>number_mc</c> (0.2, -5.1 stage units over the registration point) instead of the movie's small black letter, so A, C and E read clearly; the neutral plate's letter is unchanged.
     /// </summary>
     void DrawPinnedPointMarker(Point p, Vector2 pos)
     {
         const float k = ObjectiveMarkerRules.MarkerScale;
         var bar = new Vector2(pos.X, pos.Y + 41f * k);
-        if (PointLabel(p) != "neutral" && DrawMoviePointMarker(p, pos, PointBlink(p), k))
+        float blink = PointBlink(p);
+        if (PointLabel(p) != "neutral" && DrawMoviePointMarker(p, pos, blink, k, ownLetter: true))
         {
+            StrongPointLetter(p, new Vector2(pos.X + 0.2f * StageToVirtual * k, pos.Y - 5.1f * StageToVirtual * k), blink);
             DrawCaptureBar(p, bar, k);
             return;
         }
         if (p.OwnerTeam == Team.None)
         {
-            float blink = PointBlink(p);
             Poly(Chamfered(pos.X - 15f * k, pos.Y - 17f * k, 30f * k, 34f * k, 5f * k), new Color(0.03f, 0.03f, 0.03f, 0.8f * blink), new Color(0.75f, 0.75f, 0.75f, 0.7f * blink), 1.5f);
             Txt(p.Letter, pos.X, pos.Y + 9f * k, (int)MathF.Round(26f * k), new Color(1f, 1f, 1f, blink), 0, 2, 2);
         }
         else
         {
             PointEmblem(p, pos, 46f * k);
-            Txt(p.Letter, pos.X, pos.Y + 9f * k, (int)MathF.Round(24f * k), p.Owner == Rel.Enemy ? new Color(0.25f, 0f, 0f) : new Color(0.3f, 0.2f, 0f), 0, 0, 2);
+            StrongPointLetter(p, pos, blink);
         }
         DrawCaptureBar(p, bar, k);
+    }
+
+    /// <summary>The pinned marker's stronger letter (owner 2026-12-03: "Stronger letter"), centred on <paramref name="centre"/>: bold, white, 22 px (26 at full size, as the plate's), a 4-unit dark outline.</summary>
+    void StrongPointLetter(Point p, Vector2 centre, float blink)
+    {
+        int size = (int)MathF.Round(26f * ObjectiveMarkerRules.MarkerScale);
+        // Txt's y is the baseline: a capital's middle stands about 0.36 of the size over it.
+        Txt(p.Letter, centre.X, centre.Y + 0.36f * size, size, new Color(1f, 1f, 1f, blink), 0, 4, 2);
     }
 }

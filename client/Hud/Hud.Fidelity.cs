@@ -333,10 +333,10 @@ public sealed partial class Hud
     /// <summary>
     /// A control point's marker from <c>Decorator.gfx</c>'s point decorator: <c>anim_mc</c> at the frame of its state label (the pointer triangle, grey neutral, gold or red while a side
     /// captures it; the owner's eagle or Chaos star; added) at 0.5 and the point's letter in <c>number_txt</c> (black, 35 px at 0.5) over it, at the movie's own size (1 stage pixel per
-    /// movie pixel, as the footage shows it: the triangle 40 stage pixels wide), times <paramref name="scale"/> (the edge-pinned marker: 0.85, point-markers-1201 step 4). False without the
-    /// movie (the caller draws the M44 marker).
+    /// movie pixel, as the footage shows it: the triangle 40 stage pixels wide), times <paramref name="scale"/> (the edge-pinned marker: 0.85, point-markers-1201 step 4). With
+    /// <paramref name="ownLetter"/> the movie's letter (<c>number_txt</c>) is left out and the caller draws a stronger one (owner 2026-12-03: "Stronger letter"). False without the movie (the caller draws the M44 marker).
     /// </summary>
-    bool DrawMoviePointMarker(Point p, Vector2 pos, float blink, float scale = 1f)
+    bool DrawMoviePointMarker(Point p, Vector2 pos, float blink, float scale = 1f, bool ownLetter = false)
     {
         if (OldHud || _movieArt?.Movies?.Decorator is not { } deco) return false;
         if (!_pointDecoratorSearched)
@@ -356,7 +356,7 @@ public sealed partial class Hud
         int frame = deco.Labels(anim).GetValueOrDefault(PointLabel(p), 0);
         var root = new Transform2D(0f, new Vector2(StageToVirtual * scale, StageToVirtual * scale), 0f, pos);
         DrawWalk(deco, _pointDecorator, 0, root, (path, _) => path == "anim_mc" ? frame : null, ch => ch == anim,
-            path => path.EndsWith("number_txt", StringComparison.Ordinal) ? p.Letter : null, null, blink,
+            path => !ownLetter && path.EndsWith("number_txt", StringComparison.Ordinal) ? p.Letter : null, null, blink,
             skip: path => path.StartsWith("bar_", StringComparison.Ordinal));
         return true;
     }
