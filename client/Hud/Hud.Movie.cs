@@ -69,7 +69,10 @@ public sealed partial class Hud
         float k = 1f / pic.RenderScale;
         var t = xf * new Transform2D(0f, new Vector2(k, k), 0f, -pic.Origin * k);   // picture pixels -> virtual units
         var screen = _base * _localXf * t;
-        var addMod = new Color(modulate.R * modulate.A, modulate.G * modulate.A, modulate.B * modulate.A, 1f);
+        float ka = modulate.A * AddOpacity;   // HUD options: the opacity also fades the added pieces (not the crosshair's; Hud/Hud.Options.cs)
+        var addMod = new Color(modulate.R * ka, modulate.G * ka, modulate.B * ka, 1f);
+        // HUD options: the name tags' and markers' added pieces under a team colour set other than ORIGINAL carry a mark in their alpha (0.5) that the add layer's recolour reads (Hud/Hud.Options.cs).
+        if (_recolourDraw) addMod.A = 0.5f;
         if (add) _adds.Add((pic.Normal, screen, addMod));
         else
         {

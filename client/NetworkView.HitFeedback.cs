@@ -227,8 +227,9 @@ public partial class NetworkView
         uniform float health_amount = 0.0;
         uniform vec2 armour_dir = vec2(0.0);
         uniform vec2 health_dir = vec2(0.0);
+        uniform float band = 1.0;   // HUD options: the damage direction's size (1: as before; the edge's inner end moves in or out)
         vec3 flash(vec2 p, vec3 colour, float amount, vec2 dir) {
-            float edge = smoothstep(0.30, 1.05, length(p * vec2(0.85, 1.0)));
+            float edge = smoothstep(1.05 - 0.75 * band, 1.05, length(p * vec2(0.85, 1.0)));
             float aim = 1.0;
             if (dot(dir, dir) > 0.01) { vec2 d = p - dir; aim = 0.30 + 0.70 * exp(-dot(d, d) * 1.3); }
             return colour * amount * edge * aim;
@@ -322,17 +323,19 @@ public partial class NetworkView
             }
         }
         _armourFlashAge += (float)delta; _healthFlashAge += (float)delta;
-        bool flashOff = NoDamageFlash;
+        bool flashOff = NoDamageFlash || DamageDirectionOff;   // HUD options: the damage direction's switch (NetworkView.HudOptions.cs)
         ExtrasDamageFlashOff(me, ref flashOff);   // EXTRAS-HOOK: added content turns the own damage flash and the HUD vignette off (Musou: the Dreadnought, owner 2026-11-15)
         _damageFlashOff = flashOff && !NoDamageFlash;   // the HUD reads it next frame (UpdateHud runs before this): at most one frame of vignette on the first Dreadnought frame
         if (flashOff) { _damageRect.Visible = false; return; }
-        float armourNow = me.Alive ? ArmourPeak * FlashEnvelope(_armourFlashAge) : 0f, healthNow = me.Alive ? HealthPeak * FlashEnvelope(_healthFlashAge) : 0f;   // the death vignette (M23) takes over when dead
+        float strength = HudOptions.Current.Vignette;   // HUD options: the damage vignette's strength also on this edge flash (100 % = as before)
+        float armourNow = me.Alive ? ArmourPeak * FlashEnvelope(_armourFlashAge) * strength : 0f, healthNow = me.Alive ? HealthPeak * FlashEnvelope(_healthFlashAge) * strength : 0f;   // the death vignette (M23) takes over when dead
         _damageRect.Visible = armourNow > 0.002f || healthNow > 0.002f;
         if (!_damageRect.Visible) return;
         _damageMaterial.SetShaderParameter("armour_amount", armourNow);
         _damageMaterial.SetShaderParameter("health_amount", healthNow);
         _damageMaterial.SetShaderParameter("armour_dir", _armourFlashDir);
         _damageMaterial.SetShaderParameter("health_dir", _healthFlashDir);
+        _damageMaterial.SetShaderParameter("band", Math.Clamp(DamageDirectionBand, 0.3f, 1.4f));
     }
 
     /// <summary>
