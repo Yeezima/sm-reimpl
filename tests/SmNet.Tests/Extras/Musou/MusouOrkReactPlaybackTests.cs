@@ -223,7 +223,7 @@ public class MusouOrkReactPlaybackTests
         if (fromProcedural) Assert.True(proc.Length() > 0.2f, $"procedural lean drawn before the restart ({proc.Length():F3})");
         else Assert.Equal(0f, proc.Length(), 4);
         Assert.True(r.Hit(away, 1f, 0f, false));
-        Assert.Equal(fromProcedural, r.FromProcedural);
+        Assert.Equal(fromProcedural, r.FromProcLean.Length() > 0f);   // only a procedural lean leaves a procedural part to fade
         Assert.Equal(proc.Length(), r.ProceduralLean.Length(), 4);   // the restart frame lays what was laid
         if (fromProcedural) r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare); else r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
         var last = r.ProceduralLean;
@@ -303,6 +303,20 @@ public class MusouOrkReactPlaybackTests
         while (r.Step(1f / 30f) && frames < 1000) frames++;
         Assert.False(r.Active);
         Assert.InRange(frames, 1, (int)MathF.Ceiling(MusouOrkReaction.ProceduralSeconds * 30f) + 1);
+    }
+
+    [Theory]
+    [InlineData(0.95f, true, 1.00f, 0.02f, 1.02f, MusouStaggerHit.None)]      // the report came before the Stagger started (not newer than the start)
+    [InlineData(1.03f, true, 1.00f, 0.03f, 1.03f, MusouStaggerHit.Swap)]      // the staggering blow's own report, within 0.05 s: it chooses the side only
+    [InlineData(1.40f, true, 1.00f, 0.40f, 1.40f, MusouStaggerHit.Restart)]   // a later heavy melee blow inside the Stagger: blend again
+    [InlineData(1.40f, false, 1.00f, 0.40f, 1.40f, MusouStaggerHit.None)]     // a later shot: a shot never staggers
+    [InlineData(1.03f, false, 1.00f, 0.03f, 1.03f, MusouStaggerHit.None)]     // a shot within 0.05 s does not choose the side either (review 3 L5)
+    [InlineData(1.40f, true, 1.00f, 0.40f, 2.50f, MusouStaggerHit.None)]      // a stale report (1.1 s old)
+    [InlineData(1.40f, true, 1.40f, 0.40f, 1.45f, MusouStaggerHit.None)]      // already taken into account
+    public void A_hit_report_during_a_Stagger_swaps_restarts_or_does_nothing(float hitAt, bool staggers, float used, float staggerAge, float now, MusouStaggerHit expected)
+    {
+        // review 3 M2: the re-stagger decision as a pure rule (crowd clock, s)
+        Assert.Equal(expected, MusouOrkReactPlayback.StaggerHit(hitAt, staggers, used, staggerAge, now));
     }
 
     [Fact]
