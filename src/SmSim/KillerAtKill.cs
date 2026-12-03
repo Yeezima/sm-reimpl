@@ -34,7 +34,7 @@ public sealed partial class World
     }
 
     /// <summary>Called by <see cref="ResolveDeaths"/> for each death, after every hit of the tick: records the killer's state when another player killed.</summary>
-    void NoteKillerAtKill(in KillEvent e, PlayerState victim)
+    internal void NoteKillerAtKill(in KillEvent e, PlayerState victim)   // internal: KillInfoTests pins the left-killer guard (no public path removes a killer while his damage still lands)
     {
         if (e.Killer <= 0 || e.Killer == e.Victim) return;
         KillerAtKill k;
