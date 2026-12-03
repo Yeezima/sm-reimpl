@@ -64,7 +64,8 @@ public partial class NetworkView
         character.MoveFireArm ??= new CharacterViewer.MoveFireArmRequest();
         character.MoveFireArm.Aim = MoveFireAimWorld(state, own);
         character.MoveFireArm.Weight = weight;
-        character.MoveFireArm.Spine = !pistol;   // a two-handed weapon turns the upper body at the top of the spine, so both hands stay on it
+        character.MoveFireArm.Spine = !pistol;
+        character.MoveFireArm.Tolerance = 0f;   // a two-handed weapon turns the upper body at the top of the spine, so both hands stay on it
         character.MoveFireArm.Frame = Engine.GetProcessFrames();
         character.MoveFireApplyNow();
     }
@@ -97,5 +98,16 @@ public partial class NetworkView
     {
         if (!MoveFirePoseOn || !HipReady(s) || MoveFireWeight(s) <= 1e-3f) return;
         raise = true;
+        // The ready posture's own clips can still leave the barrel far off on the first frames out of a move (measured: a rifle's first shot on the tick a roll ends, in the moving ready blend at
+        // the roll's exit speed, 90 degrees off): a barrel more than MoveFireAim.StanceToleranceDegrees off is brought back to that edge (the spine turns for a two-handed weapon, the arm for a
+        // pistol); an ordinary hip-fire frame is left as the clips pose it.
+        if (_config is not { } c || (s.PlayerId == _client?.PlayerId ? _local : _remotes.GetValueOrDefault(s.PlayerId)) is not { } character) return;
+        bool pistol = MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && HipFamilyOf(s) == SmContent.HipFireWeaponClass.Pistol;
+        character.MoveFireArm ??= new CharacterViewer.MoveFireArmRequest();
+        character.MoveFireArm.Aim = MoveFireAimWorld(s, s.PlayerId == _client?.PlayerId);
+        character.MoveFireArm.Weight = MoveFireWeight(s);
+        character.MoveFireArm.Spine = !pistol;
+        character.MoveFireArm.Tolerance = MoveFireAim.StanceToleranceDegrees;
+        character.MoveFireArm.Frame = Engine.GetProcessFrames();
     }
 }
