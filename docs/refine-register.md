@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4610 spec table rows: **3446 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 866 rows of the changes document.
+Scanned 4623 spec table rows: **3459 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 867 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 485 | 423 | 402 | 127 | 12 |
+| Movement (critical) | 498 | 427 | 413 | 132 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,22 +53,22 @@ Scanned 4610 spec table rows: **3446 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3446** | 3129 | 2396 | 1042 | 37 |
+| **All areas** | **3459** | 3133 | 2407 | 1047 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2213 |
-| confidence: medium | 1179 |
-| confidence: low | 1106 |
-| notes: ours | 496 |
+| kind: ours | 2217 |
+| confidence: medium | 1183 |
+| confidence: low | 1112 |
+| notes: ours | 498 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
 | kind: estimate | 275 |
-| confidence: none (low) | 111 |
+| confidence: none (low) | 112 |
 | kind: provisional | 111 |
-| notes: provisional | 84 |
+| notes: provisional | 88 |
 | kind: user's knowledge | 53 |
 | kind: choice | 45 |
 | section: provisional | 37 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (485)
+### Movement (gameplay-critical) (498)
 
 *Spec section: Extracted parameters*
 
@@ -281,6 +281,24 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-8A01DA8A` | Sprint stop: curve | the horizontal velocity keeps its direction and v² falls at a constant rate from at most sprint speed (a faster body, e.g. a roll ended by a branch, stops as from a full sprint: the review of 2026-10-29), sprint speed² / `SprintStopTime` = 97.2 m²/s³: from 9… (m/s, s, m) | kind: ours; confidence: low | the curve ours, the time the data's | Sprint stop: curve: compare with SM1 by timing a run over a known distance. Ours: the horizontal velocity keeps its direction and v² falls at a… | ☐ |
 | `R-4B21E0A4` | Sprint stop: cancels | any movement key (the stick), Jump (the roll or take-off), Fire or Aim held end it at once into the normal movement (the ground acceleration rule from the speed it has: W runs on, Fire or Aim brakes in about 0.2 s); an attack, a reaction, a charge, an evade… | kind: ours; confidence: low | the owner's request; the list ours | Sprint stop: cancels: compare with SM1 by timing a run over a known distance. Ours: any movement key (the stick), Jump (the roll or take-off), Fire or… | ☐ |
 | `R-01561799` | Sprint stop: the client | posing the stop clip by the simulation: `SprintStop.ClipTime(speed, config)` = `SprintStopTime` − speed² / rate (0 at sprint speed, `SprintStopTime` at rest), and the record's flag; not posed in this branch (the locomotion client is another branch's) (s) | kind: ours; confidence: low | ours | Sprint stop: the client: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: posing the stop clip by the simulation: SprintStop.ClipTime(speed… | ☐ |
+
+*Spec section: Classic PvP host rules (host rules M1; decision 2026-12-01-host-rules-match-chooser; protocol 96)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-53DBDA87` | Score limit (Annihilation) | 41 by default; 1-65535 (0 is refused: a match needs an end); stored per mode (points) | confidence: low; notes: provisional | original host option; the value is the earlier provisional default (the executable holds the original's) | Score limit (Annihilation): compare with SM1 by feel or video. Ours: 41 by default; 1-65535 (0 is refused: a match needs an end); stored… | ☐ |
+| `R-19B2A1D0` | Score limit (Seize Ground) | 1000 by default; 1-65535 (0 is refused); stored per mode (owner, mockup round 1) (points) | confidence: low; notes: provisional | original host option; value provisional | Score limit (Seize Ground): compare with SM1 by feel or video. Ours: 1000 by default; 1-65535 (0 is refused); stored per mode (owner… | ☐ |
+| `R-50C026B8` | Time limit | 600 by default; 0 = none (the score limit, never 0, still ends the match; lead 2026-12-02); 0-86400 (s) | confidence: low; notes: provisional | original host option; value provisional | Time limit: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 600 by default; 0 = none (the score limit, never 0, still ends the… | ☐ |
+| `R-14B2C04E` | Players per side | 8 by default; 1-8; the server admits 2 x this many players (players) | confidence: medium | the original's 8v8 lobby | Players per side: compare with SM1 by feel or video. Ours: 8 by default; 1-8; the server admits 2 x this many players. | ☐ |
+| `R-0BB23931` | Match countdown | 5 by default; 0-600 in 0.1 s (s) | kind: ours; confidence: none (low) | ours (as "Countdown length" below) | Match countdown: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 5 by default; 0-600 in 0.1 s. | ☐ |
+| `R-78AD039D` | Respawn time | 5 by default (the placeholder `SimConfig.RespawnTime`); 1-60 in 0.1 s (s) | kind: ours; confidence: low | ours (no respawn time is in the data; range ours) | Respawn time: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 5 by default (the placeholder SimConfig.RespawnTime); 1-60 in 0.1 s. | ☐ |
+| `R-27D133FE` | Friendly fire | Off by default; Off / On / Reflect in one rule (lead 2026-12-02: no off + reflect combination); Reflect (ours, a variant value: a reflect death counts as a suicide) is refused until M4 (choice) | confidence: low; notes: ours; notes: provisional | original host option (`friendly_fire_btn`); default provisional; Reflect ours | Friendly fire: compare with SM1 by feel or video. Ours: Off by default; Off / On / Reflect in one rule (lead 2026-12-02: no… | ☐ |
+| `R-E0AD8AD1` | Max armour | 100 % of each class's armour shield (perk shields included) by default; 0-200 % in 5 % steps (%) | confidence: low; notes: ours | original host option (lead ruling 2026-12-02); the percentage scale and its range are ours | Max armour: compare with SM1 by counting hits to kill and by video of the health bar. Ours: 100 % of each class's armour shield (perk shields included) by… | ☐ |
+| `R-4D1FC4A9` | Armour regeneration | on by default; off: the shield regenerates at 0 per second (on/off) | confidence: medium | original host option (lead ruling 2026-12-02) | Armour regeneration: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: on by default; off: the shield regenerates at 0 per second. | ☐ |
+| `R-D4CC222E` | Perks | on by default; off: no perk in either slot, the class default perk included (`Loadouts.PerkIndex` gives none: no Teleport Homer, enemy bars, Weapon Versatility slot or True Grit pistol) (on/off) | confidence: medium | original host option (lead ruling 2026-12-02) | Perks: compare with SM1 by feel or video. Ours: on by default; off: no perk in either slot, the class default perk… | ☐ |
+| `R-485EF6F0` | Player decorator HUD | on by default; off hides every overhead player decorator for the whole match: name tags, the aimed name and the Tactical Readout / Signum Link enemy bars (lead ruling 2026-12-02); spectator views are not affected (the client's HUD obeys the server's flag… (on/off) | confidence: medium | original host option (owner 2026-12-01) | Player decorator HUD: compare with SM1 by feel or video. Ours: on by default; off hides every overhead player decorator for the… | ☐ |
+| `R-6F7F8043` | Seize capture time | 20 by default; 1-120 (s) | kind: ours | the data's `captureDuration` (20); the host option ours (owner) | Seize capture time: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 20 by default; 1-120. | ☐ |
+| `R-39AB4999` | Seize neutralise time | 10 by default; 1-120 (s) | kind: ours | the data's `decapDuration` (10); the host option ours (owner) | Seize neutralise time: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 10 by default; 1-120. | ☐ |
 
 *Spec section: Match flow: the start countdown, the victory / defeat splash and the next-map timer (fidelity gap 4; server and client; no protocol change)*
 
@@ -6401,6 +6419,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-48F9D0E0` | Match flow | Warm-up until both sides have a player; then a 5 s "MATCH BEGINS" countdown (everyone respawned, movement and looking only, nobody hurt; the length and the lock are ours); at the end a 6.5 s victory / defeat / draw splash (the original clip's timeline), a 3 s score count-up (team score, then own kills), a 3 s battle… | The countdown's length and rules (engine, not in the data); the original loads the next map by vote or returns to the lobby; the lengths of the count-up and summary (script timers, not in the data: ours) and the split of the 15 s; the count-up has two stages where the original has three (no per-player score or… | Match flow: the start countdown, the victory / defeat splash and the next-map timer; Match flow: the score count-up and the summary; Teams and Annihilation (M15) | Match flow: compare with SM1 by feel or video. Ours: Warm-up until both sides have a player; then a 5 s "MATCH BEGINS"… | ☐ |
 | `C-31C78644` | Countdown and end sounds | The countdown riser `play_mp_countdown` (2.6 s) and the music stingers `play_mp_sm_victory` / `_sm_loss` / `_chaos_victory` / `_chaos_loss` come from the install; the riser starts 1.15 s before play so its peak falls on the start (ours), the stingers at the end, for the viewer's side and result; music segments play as… | When the engine posts them, and the music state machine | Match flow (spec) | Countdown and end sounds: compare with SM1 by feel or video. Ours: The countdown riser play_mp_countdown (2.6 s) and the music stingers… | ☐ |
 | `C-73229FBA` | Sides | Join balance by player count (up to 8 per side), friendly fire off by default | The lobby's rules and the default | Teams and Annihilation (M15) | Sides: compare with SM1 by feel or video. Ours: Join balance by player count (up to 8 per side), friendly fire off by… | ☐ |
+| `C-8203F7B6` | Host rules (host rules M1, protocol 96) | The server runs a host rule set (`--rules <share code>`) and sends it to every client in the Challenge; the config hash covers it. Effective now: score limit per mode, time limit, players per side, countdown, respawn time, friendly fire, max armour, armour regeneration, perks on/off, the player decorator HUD on/off… | Which of these the original's host options offered and their ranges (the executable holds them) | Classic PvP host rules | Host rules (host rules M1, protocol 96): compare with SM1 by feel or video. Ours: The server runs a host rule set (--rules <share code>) and sends it… | ☐ |
 | `C-513E5221` | Seize Ground capture | Presence by feet in a cylinder; both sides present freezes the point; partial progress unwinds one tick per tick; 2 points per owned point per second | Engine-side capture rules; score interval; no team score from deaths | Seize Ground (M16) | Seize Ground capture: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Presence by feet in a cylinder; both sides present freezes the point… | ☐ |
 | `C-D67FBC20` | Spawn spots | A 2 m grid in the start area, nearest the centre first, skipping spots within 2 m of a living player | The original's per-spawn choice (in code) | Seize Ground (M16) | Spawn spots: compare with SM1 by feel or video. Ours: A 2 m grid in the start area, nearest the centre first, skipping… | ☐ |
 | `C-FC31A77A` | Blocker pairing and effect | Marine boxes stop Chaos and the reverse (constant-pool order); shots pass through | Which race number is which; whether shots pass | Seize Ground (M16) | Blocker pairing and effect: compare with SM1 by feel or video. Ours: Marine boxes stop Chaos and the reverse (constant-pool order); shots… | ☐ |

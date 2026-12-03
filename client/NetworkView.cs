@@ -458,6 +458,7 @@ public partial class NetworkView : Node3D
         DemoBeforeUpdate(delta);   // M40 T0: a replayed demo advances its clock by this frame and sets the recorded view
         LatencyProbeBeforeUpdate();   // feel/controls test aid (--latency-probe)
         _client.Update(SampleInput, EarlyTickWanted);   // feel/controls: an input edge runs the next tick now (NetworkView.Controls.cs)
+        AdoptServerRules();   // host rules M1: after the Challenge the view plays by the client's config (NetworkView.Rules.cs)
         DevToolsFrame();
         CancelEditorFrame();   // cancel-editor: the F8 panel (NetworkView.CancelEditor.cs)   // dev-tools (protocol 80): the panel, once a server announces the tools (NetworkView.DevTools.cs)
         StallFrameUpdated();   // fix/stall-keepalive
@@ -1629,7 +1630,7 @@ public partial class NetworkView : Node3D
         {
             ClientStatus.Connecting => ($"Connecting to {_target} ...", false),
             ClientStatus.Connected => _client.MapError is { } mapError ? ("Map not loaded: " + mapError, true) : ("", false),
-            ClientStatus.Rejected => (_mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail), true),   // fix/connect-timeout: why, in plain words (a map this PC refused to load says so: _mapRefusal)
+            ClientStatus.Rejected => (_mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent), true),   // fix/connect-timeout: why, in plain words (a map this PC refused to load says so: _mapRefusal)
             ClientStatus.NoAnswer => (ConnectFailure.NoAnswerText(_target), true),
             _ => ("Disconnected (no snapshot from the server)", true),
         };
@@ -1651,7 +1652,7 @@ public partial class NetworkView : Node3D
             {
                 ClientStatus.Connecting => $"Connecting to {_target} ...",
                 ClientStatus.Connected => $"Connected to {_target}, id {_client.PlayerId}",
-                ClientStatus.Rejected => _mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail),
+                ClientStatus.Rejected => _mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent),
                 ClientStatus.NoAnswer => ConnectFailure.NoAnswerText(_target),
                 _ => "Disconnected (no snapshot from the server)",
             };
@@ -1787,7 +1788,8 @@ public partial class NetworkView : Node3D
             {
                 f.AimedAtEnemy = true; f.AimedName = HudName(enemy.PlayerId);   // kept for the headshot line; never drawn (no name over enemies)
                 // Protocol 44: Tactical Readout / Signum Link send the enemies' health and armour (fractions of the class body, as the hit report's); without them no bar.
-                if (_client!.EnemyBarFor(enemy.PlayerId) is { } bar)
+                // Host rules M1 (lead ruling 2026-12-02): the player decorator HUD switch off hides the bars too (every overhead player decorator).
+                if (_client!.Rules.Decorators && _client.EnemyBarFor(enemy.PlayerId) is { } bar)
                 {
                     f.AimedBar = true; f.AimedHealth = bar.Health / 255f; f.AimedShield = bar.Shield / 255f; f.AimedHealthMax = 1f; f.AimedShieldMax = 1f;
                 }

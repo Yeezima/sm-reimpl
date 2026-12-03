@@ -176,6 +176,7 @@ public partial class NetworkView
     /// <summary>One player decorator, 2.5 m over the shown feet; <paramref name="viewSize"/> (the all-allies path) applies <see cref="DecoratorRules.AllyMarkerShown"/> to <paramref name="other"/>. True when added.</summary>
     bool AddDecorator(Hud.Frame f, PlayerState me, PlayerState other, DecoratorRelation relation, Vector2? viewSize, bool musou)
     {
+        if (_client is { Rules.Decorators: false }) return false;   // host rules M1: the server's player decorator HUD switch (name tags and decorators over players) is off
         float distance = System.Numerics.Vector3.Distance(other.Position, me.Position);
         if (!DecoratorRules.PlayerVisible(relation, distance, true)) return false;   // a foe: the crosshair's ray is the line of sight; an ally: always
         var anchor = _gameSpace!.Transform * new Vector3(other.Position.X, other.Position.Y, other.Position.Z + 2.5f);
