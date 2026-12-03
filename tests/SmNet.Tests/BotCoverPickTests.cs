@@ -138,4 +138,16 @@ public class BotCoverPickTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
+
+    [Fact]
+    public void Fire_directions_are_tried_toward_the_threat_first_then_either_side_and_all_eight_once()
+    {
+        Assert.Equal(2, BotCoverPick.FireTowards(Vector3.Zero, new Vector3(0, 10, 0)));     // north: 90 degrees
+        Assert.Equal(4, BotCoverPick.FireTowards(Vector3.Zero, new Vector3(-10, 0.5f, 0)));  // west
+        Assert.Equal(7, BotCoverPick.FireTowards(Vector3.Zero, new Vector3(10, -9, 0)));     // south-east
+        Assert.Equal([2, 3, 1, 4, 0, 5, 7, 6], Enumerable.Range(0, 8).Select(i => BotCoverPick.FireOrder(2, i)).ToArray());
+        for (int t = 0; t < 8; t++) Assert.Equal(8, Enumerable.Range(0, 8).Select(i => BotCoverPick.FireOrder(t, i)).Distinct().Count());
+        Assert.Equal(8, BotCoverPick.Tested);   // M1 pass 4 (lead 46 ruling 2026-12-03)
+        Assert.Equal(4, BotCoverPick.Passed);
+    }
 }

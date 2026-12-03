@@ -34,9 +34,9 @@ public static class BotCoverPick
     /// <summary>
     /// Candidates given the full test (rays) by their cheap score, how many of the passing ones get a walked path, and the nodes one walked path may expand (ours; the CPU
     /// budget; M1 fix pass 24 / 4 / 60 000 to 12 / 2 / 12 000 after the first live A/B measured a 140 ms p95 search; M1 pass 3: 6 000 nodes, and the full test stops once
-    /// <see cref="Passed"/> candidates passed).
+    /// <see cref="Passed"/> candidates passed; M1 pass 4, lead 46 ruling 2026-12-03: 8 tested, was 12, after a 28.5 ms search max).
     /// </summary>
-    public const int Tested = 12, Walked = 2, WalkExpand = 6_000;
+    public const int Tested = 8, Walked = 2, WalkExpand = 6_000;
     /// <summary>M1 pass 3 (ours; the CPU budget): the full test stops once this many candidates passed it (the walk looks at the best <see cref="Walked"/> of them).</summary>
     public const int Passed = 4;
     /// <summary>The stages of <see cref="Find"/> for its optional timing array (ms added per stage).</summary>
@@ -77,14 +77,17 @@ public static class BotCoverPick
 
     /// <summary>
     /// A fire cell for <paramref name="hide"/>: the nearest graph cell within <see cref="FireReach"/> m (sampled in 8 directions at 1.5 and 3 m, walkable straight from the
-    /// hide cell, with room to stand: <see cref="BotCoverMap.Clear"/>) whose chest <paramref name="threatEye"/> sees; null when none.
+    /// hide cell, with room to stand: <see cref="BotCoverMap.Clear"/>) whose chest <paramref name="threatEye"/> sees; null when none. M1 pass 4 (lead 46 ruling 2026-12-03):
+    /// at each radius the directions are tried toward the threat first (<see cref="FireOrder"/>), so the usual hit needs fewer rays; deterministic (no clock).
     /// </summary>
     public static Vector3? FireCell(NavGraph graph, CollisionWorld world, Vector3 hide, Vector3 threatEye)
     {
         if (BotApproach.Seen(world, threatEye, hide)) return hide;   // the cell itself sees: it is its own fire cell (the hide test failed for another threat)
+        int toward = FireTowards(hide, threatEye);
         foreach (float r in FireRadii)
-            for (int k = 0; k < 8; k++)
+            for (int i = 0; i < 8; i++)
             {
+                int k = FireOrder(toward, i);
                 float a = k * MathF.PI / 4f;
                 var offset = new Vector2(MathF.Cos(a) * r, MathF.Sin(a) * r);
                 int n = graph.Nearest(new Vector3(hide.X + offset.X, hide.Y + offset.Y, hide.Z), 0.75f, 1.5f);
@@ -94,6 +97,23 @@ public static class BotCoverPick
                 if (BotApproach.Seen(world, threatEye, p) && BotCoverMap.Clear(world, p)) return p;   // M1 fix pass: room to stand on
             }
         return null;
+    }
+
+    /// <summary>The one of the 8 fire directions (k x 45 degrees from +X) nearest the bearing from <paramref name="hide"/> to <paramref name="threat"/> (0 when they share a spot).</summary>
+    public static int FireTowards(Vector3 hide, Vector3 threat)
+    {
+        float dx = threat.X - hide.X, dy = threat.Y - hide.Y;
+        if (dx * dx + dy * dy < 1e-6f) return 0;
+        int k = (int)MathF.Round(MathF.Atan2(dy, dx) / (MathF.PI / 4f));
+        return ((k % 8) + 8) % 8;
+    }
+
+    /// <summary>The <paramref name="i"/>-th direction tried (0 to 7): <paramref name="toward"/>, then alternately one step either side (+1, -1, +2, -2, +3, -3), then the opposite.</summary>
+    public static int FireOrder(int toward, int i)
+    {
+        int step = (i + 1) / 2;
+        int k = i == 0 ? toward : i == 7 ? toward + 4 : i % 2 == 1 ? toward + step : toward - step;
+        return ((k % 8) + 8) % 8;
     }
 
     /// <summary>
