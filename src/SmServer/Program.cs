@@ -72,17 +72,17 @@ string? mapName = cli.Map;
 // --pickup-test <seconds> (test aid, fidelity gap 1): every that many seconds one drop of each type lies 2.5 m in front of every living
 // player (beside the drops of real deaths), for screenshots and pickup checks.
 float pickupTest = cli.PickupTestSeconds;
-var rules = new MatchRules { CountdownTime = cli.CountdownSeconds ?? MatchRules.DefaultCountdown };   // match flow (ours): "MATCH BEGINS" before play
-if (cli.TimeLimitMinutes is { } minutes) rules = rules with { TimeLimit = minutes * 60f };
-if (cli.FriendlyFire is { } friendlyFire) rules = rules with { FriendlyFire = friendlyFire };
+// Host rules M1 (decision 2026-12-01): --rules (a share code) with --score-limit, --time-limit, --friendly-fire and --countdown laid over it. The set goes to every client in
+// the Challenge and into the config hash; the match flow's part (limits, players per side, countdown, friendly fire, Seize timers) is applied to the match rules here.
+var hostRules = ServerCommandLine.HostRules(cli);
 bool teams = cli.Teams;
 var mode = cli.Mode;
-int? scoreLimit = cli.ScoreLimit;
+var rules = ServerCommandLine.MatchRulesFor(cli, hostRules);   // match flow (ours): "MATCH BEGINS" before play (the countdown rule, 5 s by default); Musou and Warfront: the older flags alone, as before host rules
 
 // --dev-tools (protocol 80): obeyed only on a server that listens on loopback alone; bots the tools add ask for a side, so it keeps requested sides too.
 bool devTools = cli.DevTools && System.Net.IPAddress.IsLoopback(bind);
 if (cli.DevTools && !devTools) Console.WriteLine($"--dev-tools: IGNORED, this server listens on {(bind.Equals(System.Net.IPAddress.Any) ? "every interface" : bind.ToString())}; the developer tools need --bind 127.0.0.1 (a public server never has them)");
-rules = rules with { Mode = mode, ScoreLimit = scoreLimit ?? MatchRules.For(mode).ScoreLimit, HonorSideRequests = cli.HonorSideRequests || devTools, RotatesAfterMatch = cli.RotationChild };
+rules = rules with { HonorSideRequests = cli.HonorSideRequests || devTools, RotatesAfterMatch = cli.RotationChild };
 if (cli.HonorSideRequests) Console.WriteLine("--honor-side-requests: a joining client's requested side is kept up to the per-side limit; balancing applies only to joins that name no side (test aid, ours)");
 
 string install;
@@ -141,6 +141,9 @@ else
     Console.WriteLine("**************************************************************************************************");
 }
 var config = tuning.Config;
+// Host rules M1: the simulation's part (respawn time, max armour, armour regeneration, perks; the whole set in the config hash). Clients apply the same set from the Challenge.
+config = RuleSet.Apply(config, hostRules);
+Console.WriteLine($"host rules: {hostRules.Describe()}{(hostRules.IsDefault ? "" : $" (share code {RuleShareCode.Encode(hostRules)}; clients take them from the server)")}");
 // sim/player-collision (protocol 43): players' capsules block each other; --no-player-collision (test aid) lets them pass as before (config hash).
 if (cli.NoPlayerCollision) config = config with { PlayerBodies = false };
 // anim/melee-interaction: --no-charge-lock (test aid) restores the M29 charge contact and stop (config hash).

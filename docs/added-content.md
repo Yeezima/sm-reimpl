@@ -309,3 +309,16 @@ The owner-approved player feel batch (coordination `decisions/2026-11-29-player-
 | Client | `client/Customizer/Model/FirstShotFade.cs` (engine-free) and `NetworkView.HipStancePlace` with `CharacterViewer.SnapStances`: the ready posture is posed at once on the frame of the first shot (not from the aim pose, which is already raised); `NetworkView.FxOwnShots` counts a frame with a predicted fired event as comparable while a swing starts or ends under the flag, so a tap cut by the own swing or a pistol cancel gets its flash and tracer; `--old-first-shot-blend` (test aid). The restore switch `--old-first-shot` in `NetworkView.Bodies.cs`. |
 | Restore | `--old-first-shot` on the server and every client (a server the client starts itself, the Host panel or Warfront's local server, does not get it: start both by hand). |
 | Tests | `tests/SmNet.Tests/Extras/FirstShot/` (rules, windows, sprint pull, isolation, prediction, the client fade). |
+
+## 15. Classic host rules (host rules M1, 2026-12-01; decision 2026-12-01-host-rules-match-chooser)
+
+**Core, not added content.** The rule-set plumbing (`src/SmSim/Rules/`: `RuleCatalog`, `RuleSet`, `RuleSetCodec`, `RuleShareCode`; `SimConfig.Rules`; the Challenge's rules
+blob, protocol 96; `--rules`; `src/SmContent/RulePresetStore.cs`) and the rules that are the original's host options or the match's own timers live in the core and run on every
+profile, Faithful included, and in a build without extras: score limits, time limit, players per side, countdown, respawn time, friendly fire (Off / On), max armour, armour
+regeneration, perks on/off, the player decorator HUD, Seize capture and neutralise times (lead ruling 2026-12-02: perks, max armour and armour regeneration are original host
+options). A faithful match with every rule at its default is the original game: the default set adds nothing to the config hash and 2 bytes to the Challenge.
+
+**Variants (from M4/M5) are behind the switch.** Spawn protection, friendly fire's Reflect, the class and weapon limits, equipment off, damage, health and headshot scales, health
+regeneration off, gravity, jump pack fuel and recharge, infinite ammo and executions off will live in `Extras/HostRules/` behind `Extras*` hooks, so an extras-off build lacks them.
+The owner allows them on a Faithful-profile server on the usual build (2026-12-01). Until then `RuleSet.Validate` refuses them on the server (`--rules`) and the client (the
+Challenge), and the catalog marks them not yet effective.
