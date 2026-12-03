@@ -30,8 +30,11 @@ public class StalkerImpactRulesTests
     }
 
     [Fact]
-    public void On_a_player_broken_armour_shrinks_to_the_target_and_raised_armour_is_already_there()
+    public void Broken_ceramite_shrinks_to_the_target_and_raised_armour_is_already_there()
     {
+        // the named constants are the rule (review nit 7): the factor is the target over the measured ratio
+        Assert.Equal(StalkerImpactRules.TargetRatio / StalkerImpactRules.BrokenArmourRatio, StalkerImpactRules.BrokenArmourScale, 5);
+        Assert.Equal(StalkerImpactRules.BrokenArmourScale, StalkerImpactRules.Scale(Stalker, ShotHit.Body, armourUp: false, old: false), 5);
         Assert.Equal(0.75f, StalkerImpactRules.Scale(Stalker, ShotHit.Body, armourUp: false, old: false), 5);   // measured 2.0 x the bolter's
         Assert.Equal(0.75f, StalkerImpactRules.Scale(Stalker, ShotHit.Head, armourUp: false, old: false), 5);
         Assert.Equal(1f, StalkerImpactRules.Scale(Stalker, ShotHit.Body, armourUp: true, old: false));   // measured 1.5 x already

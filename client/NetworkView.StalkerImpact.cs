@@ -79,8 +79,8 @@ public partial class NetworkView
     }
 
     bool? _boltFxNoModelFlash;
-    /// <summary><c>--bolt-fx-no-model-flash</c> (capture aid): a shot on a player draws no model flash (<c>CharacterFlashHit</c>), so a still holds the impact effect alone.</summary>
-    bool BoltFxNoModelFlash => _boltFxNoModelFlash ??= CmdFlag("bolt-fx-no-model-flash");
+    /// <summary><c>--bolt-fx-no-model-flash</c> (capture aid, only with <c>--bolt-fx-demo</c>): a shot on a player draws no model flash (<c>CharacterFlashHit</c>), so a still holds the impact effect alone.</summary>
+    bool BoltFxNoModelFlash => _boltFxNoModelFlash ??= BoltFxDemoOn && CmdFlag("bolt-fx-no-model-flash");
     Vector3? _bfOffAxis;
 
     /// <summary>
@@ -161,8 +161,19 @@ public partial class NetworkView
     int _bfStillShot = -1, _bfStillFrame = -1;
     bool _bfStillBefore;
 
-    /// <summary>The folder of <c>--bolt-fx-stills</c>, or null (never inside the repository: the capture shows original assets; give an absolute path outside it).</summary>
-    string? BoltFxStillsDir => _bfStillsDir ??= CmdArg("bolt-fx-stills") is { Length: > 0 } d && !d.StartsWith("--", StringComparison.Ordinal) ? Path.GetFullPath(d) : "";
+    /// <summary>
+    /// The folder of <c>--bolt-fx-stills</c>, or empty (never inside the repository: the capture shows original assets). Only an absolute path is taken; a relative one is refused (it would land under the
+    /// client's working folder, inside the repository), with a line in the log.
+    /// </summary>
+    string? BoltFxStillsDir => _bfStillsDir ??= BoltFxStillsFolder(CmdArg("bolt-fx-stills"));
+
+    static string BoltFxStillsFolder(string? d)
+    {
+        if (d is not { Length: > 0 } || d.StartsWith("--", StringComparison.Ordinal)) return "";
+        if (Path.IsPathFullyQualified(d)) return Path.GetFullPath(d);
+        GD.Print($"bolt-fx-stills: '{d}' is not an absolute path; no stills are saved (give a folder outside the repository)");
+        return "";
+    }
 
     void BoltFxStillSave(string tag)
     {
@@ -186,6 +197,18 @@ public partial class NetworkView
 
     /// <summary>A demo shot went out: the following frames are saved.</summary>
     void BoltFxStillsShot() { if (!string.IsNullOrEmpty(BoltFxStillsDir)) _bfStillFrame = 0; }
+
+    /// <summary>
+    /// <c>--bolt-fx-stills</c> on a hit that is not the bolt demo's (the scripted Musou gore feed's shot hits): the viewport still holds the last frame drawn without the hit, saved as the base, and the next
+    /// frames follow (<see cref="BoltFxStillsFrame"/>, which the feed's frame calls). A hit while frames are still being saved is skipped.
+    /// </summary>
+    void BoltFxStillsOnHit()
+    {
+        if (string.IsNullOrEmpty(BoltFxStillsDir) || _bfStillFrame >= 0) return;
+        _bfStillShot++;
+        BoltFxStillSave("base");
+        _bfStillFrame = 0;
+    }
 
     /// <summary>Each frame: saves the frames after a demo shot.</summary>
     void BoltFxStillsFrame()
