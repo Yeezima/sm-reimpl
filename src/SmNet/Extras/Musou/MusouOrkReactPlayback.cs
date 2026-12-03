@@ -142,15 +142,26 @@ public static class MusouOrkReactPlayback
         if (!(hitAt > used) || now - hitAt > LastHitSeconds || !staggers) return MusouStaggerHit.None;
         return staggerAge < StaggerSwapSeconds ? MusouStaggerHit.Swap : MusouStaggerHit.Restart;
     }
+
+    /// <summary>How long a staggering hit report is kept against non-staggering ones (s): the simulation's Stagger, 0.6 s (ours, review 4 Medium 1).</summary>
+    public const float StaggerNoteHoldSeconds = 0.6f;
+
+    /// <summary>
+    /// Whether a new hit report replaces the one kept for an Ork (review 4 Medium 1, Low 2): always, unless the kept one may stagger, the new one may not, and the kept one is younger than
+    /// <see cref="StaggerNoteHoldSeconds"/>. So the server's reports of a blast (attributed to the thrower, arriving about 0.2 s after the detonation) or a teammate's shot in the same batch do not erase
+    /// the staggering blow's side. <paramref name="keptAt"/> and <paramref name="now"/> on the crowd's clock (s); <paramref name="hasKept"/> false: nothing kept yet.
+    /// </summary>
+    public static bool ReplacesHit(bool hasKept, float keptAt, bool keptStaggers, bool newStaggers, float now) =>
+        !hasKept || newStaggers || !keptStaggers || now - keptAt >= StaggerNoteHoldSeconds;
 }
+
+/// <summary>What a hit report does to a Stagger being drawn (<see cref="MusouOrkReactPlayback.StaggerHit"/>).</summary>
+public enum MusouStaggerHit : byte { None, Swap, Restart }
 
 /// <summary>
 /// One Ork's reaction in play (P1, P2): the clip it plays (picked once, at the first frame after the hit), how far into it, at what weight, which way the hit pushed and how hard; the clip it
 /// is leaving (crossfaded out over <see cref="MusouOrkReactPlayback.BlendSeconds"/> when a new hit restarts after the window); and the pulse of the hits inside the window. Game frame.
 /// </summary>
-/// <summary>What a hit report does to a Stagger being drawn (<see cref="MusouOrkReactPlayback.StaggerHit"/>).</summary>
-public enum MusouStaggerHit : byte { None, Swap, Restart }
-
 public struct MusouOrkReaction
 {
     /// <summary>The clip of the look's set (-1: the procedural lean, no clip fits; <see cref="Unpicked"/>: not chosen yet).</summary>
