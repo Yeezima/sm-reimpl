@@ -16,8 +16,6 @@ namespace SmClient.FrontEnd;
 /// </summary>
 public sealed partial class OptionsView
 {
-    public const string Crosshair = "CROSSHAIR";
-
     static readonly string[] XhTypeNames = ["ALL WEAPONS", "PISTOLS", "RIFLES", "HEAVIES"];
     static readonly string[] XhStyleNames = ["ORIGINAL", "DOT", "CROSS", "T-STYLE", "RED DOT"];
     static readonly string[] XhScopedNames = ["HIDDEN", "SCOPE CENTRE", "OVER SCOPE"];
@@ -232,7 +230,7 @@ public sealed partial class OptionsView
                 uint? c = cc();
                 sw.Visible = c is not null || r.Row == CrosshairRow.DotColour;
                 var shown = c ?? look.Colour;
-                sw.Color = Hud.ToColor(ColourValue.WithAlpha(shown, 255)) * (live ? Colors.White : new Color(0.55f, 0.55f, 0.55f));
+                sw.Color = SmClient.Hud.ToColor(ColourValue.WithAlpha(shown, 255)) * (live ? Colors.White : new Color(0.55f, 0.55f, 0.55f));
                 if (r.Row == CrosshairRow.HitMarker) sw.Visible = look.HitMarker == CrosshairHitMarker.Colour;
                 if (r.Row == CrosshairRow.EnemyTint) sw.Visible = look.Tint != CrosshairTint.Off;
             }
@@ -483,7 +481,7 @@ public sealed partial class OptionsView
 
         void Prim(CrosshairPrim p)
         {
-            var colour = Hud.ToColor(p.Colour);
+            var colour = SmClient.Hud.ToColor(p.Colour);
             switch (p.Kind)
             {
                 case CrosshairPrimKind.Rect: DrawRect(new Rect2(p.A, p.B, p.C, p.D), colour); break;

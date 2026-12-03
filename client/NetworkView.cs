@@ -374,6 +374,7 @@ public partial class NetworkView : Node3D
             if (_overlay is not null) _overlay.Visible = _showInfo;
             return;
         }
+        if (!_bot && HideHudInput(e)) return;   // HUD options: the Hide HUD key, default F10 (NetworkView.HudOptions.cs)
         if (!_bot && SoundTunerInput(e)) return;   // sound/tuning-tool: F7
         if (!_bot && CancelEditorInput(e)) return;   // cancel-editor: F8 (NetworkView.CancelEditor.cs)
         if (!_bot && DevToolsInput(e)) return;   // dev-tools: F6 (NetworkView.DevTools.cs)
@@ -650,6 +651,7 @@ public partial class NetworkView : Node3D
         UpdateRagdolls(delta);
         UpdateVignette(delta);
         UpdateDamageFlash(me, delta);   // M38
+        ApplyHudShown();   // HUD options: Hide HUD over the 2D layers (NetworkView.HudOptions.cs)
         Ph("weapons");
         WeaponFrame(delta);   // M24
         Ph("sound");
@@ -1909,9 +1911,10 @@ public partial class NetworkView : Node3D
 
     void AddHud(CanvasLayer layer)
     {
-        SetUpScope(layer);   // feel/scope-lascannon: under the HUD (NetworkView.Scope.cs)
+        var root = HudRoot(layer);   // HUD options: the scope overlay and the HUD under one holder that Hide HUD hides (NetworkView.HudOptions.cs)
+        SetUpScope(root);   // feel/scope-lascannon: under the HUD (NetworkView.Scope.cs)
         _hudView = new Hud { GameDir = Lean ? null : _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
-        layer.AddChild(_hudView);
+        root.AddChild(_hudView);
         if (!_bot || HudReadout.Override is not null) layer.AddChild(_readout = new HudReadout());   // polish pass P1: the performance readout (F3 cycles it; --readout pins it, a bot too for screenshots), hidden unless chosen
     }
 

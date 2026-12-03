@@ -284,9 +284,36 @@ public class ControlBindingsTests
         Assert.Equal(InputButtons.Execute, info.Buttons);
         Assert.True(info.ExtendedOnly && info.Keyboard && info.Controller && info.NeedsCapture);
         Assert.DoesNotContain(ControlActions.For(BindDevice.Keyboard, extended: false), a => a.Action == GameAction.Execute);
-        Assert.Equal(GameAction.Execute, Enum.GetValues<GameAction>().Last());   // appended last: the saved numbers of every older action stay
+        Assert.Equal(21, (int)GameAction.Execute);   // appended after Stab: the saved numbers of every older action stay (HUD options' Hide HUD comes after it)
         Assert.Equal(InputButtons.Execute, Sample(s, BindDevice.Keyboard, ["Key:Q"]).Buttons);
         Assert.NotEqual(InputButtons.Melee, InputButtons.Execute);   // its own action, never a melee input
+    }
+
+    // ---- HUD options (owner 2026-12-01: Hide HUD, default F10, rebindable under Interface) ----
+
+    [Fact]
+    public void Hide_hud_is_f10_on_the_keyboard_under_interface_and_appended_last()
+    {
+        var s = Fresh();
+        Assert.Equal("Key:F10", s.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        Assert.Null(s.Get(BindDevice.Keyboard, GameAction.HideHud, 1));
+        var info = ControlActions.Info(GameAction.HideHud);
+        Assert.Equal("Interface", info.Group);
+        Assert.Equal(InputButtons.None, info.Buttons);   // client only: no sim input
+        Assert.True(info.Keyboard && !info.Controller && !info.ExtendedOnly);
+        Assert.Contains(ControlActions.For(BindDevice.Keyboard, extended: false), a => a.Action == GameAction.HideHud);
+        Assert.Equal(GameAction.HideHud, Enum.GetValues<GameAction>().Last());
+        Assert.Null(BindingSet.Reserved(BindDevice.Keyboard, "Key:F10"));
+        Assert.True(s.Assign(BindDevice.Keyboard, GameAction.HideHud, 0, "Key:H"));
+        Assert.Equal("Key:H", s.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        // An old controls.json without it takes F10 where the file left it free, and none where the file bound F10 itself.
+        var loaded = BindingSet.FromJson("""{ "version": 1, "keyboard": { "Reload": ["Key:R", null] } }""", out var notes);
+        Assert.Equal("Key:F10", loaded.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        Assert.Empty(notes);
+        var taken = BindingSet.FromJson("""{ "version": 1, "keyboard": { "Reload": ["Key:F10", null] } }""", out var takenNotes);
+        Assert.Equal("Key:F10", taken.Get(BindDevice.Keyboard, GameAction.Reload, 0));
+        Assert.Null(taken.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        Assert.Single(takenNotes);
     }
 
     /// <summary>A controls.json saved before executions (no Execute entry) loads exactly as it was saved; Execute takes Q only where the file left it free.</summary>

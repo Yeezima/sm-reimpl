@@ -519,6 +519,9 @@ public sealed partial class FrontEndView : Control
             case "sound": ShowOptions(OptionsView.Sound); break;
             case "interface": ShowOptions(OptionsView.Interface); break;
             case "crosshair": ShowOptions(OptionsView.Crosshair); break;   // crosshair-1201
+            case "hud": ShowOptions(OptionsView.Hud); break;   // HUD options screenshot aids: the HUD tab's general screen,
+            case "hud-elements": ShowOptions(OptionsView.Hud); _options!.ScrollToEnd(); break;   // its elements screen,
+            case "hud-edit": case "hud-edit-drag": ShowOptions(OptionsView.Hud); _options!.OpenEditLayoutForTest(name.EndsWith("drag", StringComparison.OrdinalIgnoreCase)); break;   // edit mode over the sample frame
             case "controls" or "options": ShowOptions(OptionsView.Controls); break;
             default: ShowMainMenu(); break;
         }
