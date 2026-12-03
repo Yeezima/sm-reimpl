@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4638 spec table rows: **3474 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 869 rows of the changes document.
+Scanned 4639 spec table rows: **3475 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 869 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 513 | 442 | 415 | 132 | 12 |
+| Movement (critical) | 514 | 443 | 415 | 132 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 4638 spec table rows: **3474 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3474** | 3148 | 2409 | 1047 | 37 |
+| **All areas** | **3475** | 3149 | 2409 | 1047 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2232 |
+| kind: ours | 2233 |
 | confidence: medium | 1185 |
 | confidence: low | 1112 |
 | notes: ours | 498 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (513)
+### Movement (gameplay-critical) (514)
 
 *Spec section: Extracted parameters*
 
@@ -318,6 +318,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-C7DDB3C0` | The `newmatch:` word's profile (known limit) | `content=` takes one profile name (faithful, extended, ...), never a comma-separated flag list as `--content` does: the dev script splits its words on commas | kind: ours | ours (review nit) | The newmatch: word's profile (known limit): compare with SM1 by feel or video. Ours: content= takes one profile name (faithful, extended, ...), never a… | ☐ |
 | `R-904EA677` | A shuffled round's seed | each round's order comes from a fixed mix of the logged seed and the round's number (`RotationTurns.RoundSeed`), so the same seed plays the same orders in every process | kind: ours | ours (review nit) | A shuffled round's seed: compare with SM1 by feel or video. Ours: each round's order comes from a fixed mix of the logged seed and the… | ☐ |
 | `R-4BE1BCB5` | A pick in the mode being played | on a `--maps` rotation a NEW MATCH (or mode pick) in the mode the rotation already plays (its pick's, else its `--mode`, Annihilation without one) is no mode change: the list and its shuffled order stay (a `--mode ffa` rotation: team Annihilation is another… | kind: ours | ours (review L4) | A pick in the mode being played: compare with SM1 by feel or video. Ours: on a --maps rotation a NEW MATCH (or mode pick) in the mode the… | ☐ |
+| `R-C0CC8C85` | NEW MATCH on a `--mode ffa` server (known limit, for M3) | ffa runs as Annihilation without teams, and a NEW MATCH always names a team mode, so even one that changes only the rules or the profile makes the server play team Annihilation (the supervisor's `--mode ffa` replaced) until it restarts; M3's NEW MATCH window… | kind: ours | ours (re-review note) | NEW MATCH on a --mode ffa server (known limit, for M3): compare with SM1 by feel or video. Ours: ffa runs as Annihilation without teams, and a NEW MATCH always names… | ☐ |
 | `R-A707358B` | Same profile, other settings | a config mismatch where both sides play the same profile names no lobby choice: "The server's game settings differ from yours (another build, or a test switch on one side). Everyone in a match needs the same build and switches." | kind: ours | ours | Same profile, other settings: compare with SM1 by feel or video. Ours: a config mismatch where both sides play the same profile names no… | ☐ |
 
 *Spec section: Match flow: the start countdown, the victory / defeat splash and the next-map timer (fidelity gap 4; server and client; no protocol change)*
