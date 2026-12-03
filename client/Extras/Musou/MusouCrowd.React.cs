@@ -39,9 +39,11 @@ public partial class MusouCrowd
     const float ReactionMark = 1e-3f;
 
     /// <summary>A hit on <paramref name="id"/> for the reaction of item 7: this Ork's own variety (size, side flinchers; the start delay only for a blast) and the clip's window.</summary>
-    void React(int id, System.Numerics.Vector2 away, float size, bool head, bool blast, bool melee = false)
+    /// <summary>Records a hit's own direction and whether it may stagger (a heavy or charged melee blow, or a blast; a shot never does), before any gate: the Stagger reads it (review 3 L3).</summary>
+    void NoteHit(int id, System.Numerics.Vector2 away, bool staggers) { if (away.LengthSquared() > 1e-8f) _lastHit[id] = (away, _clock, staggers); }
+
+    void React(int id, System.Numerics.Vector2 away, float size, bool head, bool blast)
     {
-        if (away.LengthSquared() > 1e-8f) _lastHit[id] = (away, _clock, melee || blast);   // a melee blow or a blast may stagger; a shot never does (the simulation's StaggerMelee)
         _reaction.TryGetValue(id, out var r);
         float delay = 0f;
         if (!NoOrkVariety)
@@ -96,7 +98,7 @@ public partial class MusouCrowd
     protected override void PoseFlinch(Skinned s, in Item it, Vector3 kick)
     {
         if (StaggerHolds(it.Key)) return;   // P4: the Stagger draws its own reaction
-        if (NewReact) { if (it.Key > 0 && _reaction.TryGetValue(it.Key, out var r)) PoseReaction(s, it, r, kick); return; }   // the frame its reaction ended: nothing (never the old pose)
+        if (NewReact) { if (it.Key > 0 && _reaction.TryGetValue(it.Key, out var r)) PoseReaction(s, it, r); return; }   // the frame its reaction ended: nothing (never the old pose)
         if (!ProceduralFlinch && ReactOf(s) is { } set)
         {
             set.Apply(s.Skeleton, kick, NoOrkVariety ? 0 : it.Key, s.Look.Scale);
@@ -106,13 +108,17 @@ public partial class MusouCrowd
     }
 
     /// <summary>Item 7: the reaction in play laid over the Ork's pose: the leaving clip fading out, the clip from its start (or the procedural lean when none fits), then the pulse of the hits inside the window.</summary>
-    void PoseReaction(Skinned s, in Item it, in MusouOrkReaction r, Vector3 kick)
+    void PoseReaction(Skinned s, in Item it, in MusouOrkReaction r)
     {
         var set = SetOf(s.Look, r.Set);
         if (r.FromClip >= 0 && SetOf(s.Look, r.FromSet) is { } from) from.Play(s.Skeleton, r.FromClip, r.FromAge, r.FromWeightNow);
         if (set is not null && r.Clip >= 0) set.Play(s.Skeleton, r.Clip, r.ClipAge, r.WeightNow);
         var lean = r.ProceduralLean;   // the procedural part only: fades out under a clip that took over, never doubles a leaving clip (review 2 M2)
-        if (lean.LengthSquared() > 1e-6f) MusouOrkFlinchPose.Apply(s.Skeleton, s.FlinchBones!, new Vector3(lean.X, lean.Y, 0f), s.Look.Scale);
+        if (lean.LengthSquared() > 1e-6f)
+        {
+            var local = new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * new Vector3(lean.X, lean.Y, 0f);   // game frame to the Ork's own, as CrowdView turns the kick (review 3 High 1)
+            MusouOrkFlinchPose.Apply(s.Skeleton, s.FlinchBones!, local, s.Look.Scale);
+        }
         if (r.Pulse.Value.LengthSquared() > 1e-6f)
         {
             var p = new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * new Vector3(r.Pulse.Value.X, r.Pulse.Value.Y, 0f);

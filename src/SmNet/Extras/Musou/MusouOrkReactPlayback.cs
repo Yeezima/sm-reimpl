@@ -125,12 +125,32 @@ public static class MusouOrkReactPlayback
 
     /// <summary>The Stagger's blend in from the pose before it and out into the pose after it (s; ours, inside the brief's 0.15 to 0.2).</summary>
     public const float StaggerBlendSeconds = 0.18f;
+
+    /// <summary>How long after a Stagger starts a staggering blow's report only chooses its side instead of restarting it (s; ours, review 2 L4: the report of the blow that staggered comes a frame or so late).</summary>
+    public const float StaggerSwapSeconds = 0.05f;
+    /// <summary>A hit report older than this (s) neither decides a Stagger's side nor restarts it (ours, review 2 L5).</summary>
+    public const float LastHitSeconds = 1f;
+
+    /// <summary>
+    /// What a hit report does to a Stagger being drawn (review 3 M2): <see cref="MusouStaggerHit.None"/> when it is not newer than the last one taken into account (<paramref name="used"/>; a report from
+    /// before the Stagger, or one already used), older than <see cref="LastHitSeconds"/>, or not a staggering blow (a shot never staggers); <see cref="MusouStaggerHit.Swap"/> (choose the side, keep the
+    /// blend) within <see cref="StaggerSwapSeconds"/> of the Stagger's start; otherwise <see cref="MusouStaggerHit.Restart"/> (the simulation restarted its 0.6 s: blend again from the drawn pose).
+    /// A Stagger the simulation restarts without a hit report reaching the client is not drawn again (documented limit). All times on the crowd's clock (s).
+    /// </summary>
+    public static MusouStaggerHit StaggerHit(float hitAt, bool staggers, float used, float staggerAge, float now)
+    {
+        if (!(hitAt > used) || now - hitAt > LastHitSeconds || !staggers) return MusouStaggerHit.None;
+        return staggerAge < StaggerSwapSeconds ? MusouStaggerHit.Swap : MusouStaggerHit.Restart;
+    }
 }
 
 /// <summary>
 /// One Ork's reaction in play (P1, P2): the clip it plays (picked once, at the first frame after the hit), how far into it, at what weight, which way the hit pushed and how hard; the clip it
 /// is leaving (crossfaded out over <see cref="MusouOrkReactPlayback.BlendSeconds"/> when a new hit restarts after the window); and the pulse of the hits inside the window. Game frame.
 /// </summary>
+/// <summary>What a hit report does to a Stagger being drawn (<see cref="MusouOrkReactPlayback.StaggerHit"/>).</summary>
+public enum MusouStaggerHit : byte { None, Swap, Restart }
+
 public struct MusouOrkReaction
 {
     /// <summary>The clip of the look's set (-1: the procedural lean, no clip fits; <see cref="Unpicked"/>: not chosen yet).</summary>
@@ -148,9 +168,8 @@ public struct MusouOrkReaction
     /// <see cref="MusouOrkReactPlayback.BlendSeconds"/>, for the procedural lean and the far tier's alike, so a restart neither drops it to zero nor flips its side in one frame (review M2, m3).</summary>
     public Vector2 FromLean;
     public float LeanFade;
-    /// <summary>Whether the reaction left at the last restart was the procedural lean, and the procedural part of what was drawn then (<see cref="ProceduralLean"/>): the skinned tier draws only the
-    /// procedural part, so a clip replacing a procedural lean lets it fade out, and a procedural lean replacing a clip does not draw the clip's share a second time over its crossfade (review 2 M2).</summary>
-    public bool FromProcedural;
+    /// <summary>The procedural part of what was drawn at the last restart (<see cref="ProceduralLean"/>; zero when the reaction left was a clip): the skinned tier draws only the procedural part, so a
+    /// clip replacing a procedural lean lets it fade out, and a procedural lean replacing a clip does not draw the clip's share a second time over its crossfade (review 2 M2).</summary>
     public Vector2 FromProcLean;
     float FromLeanShare;
     public MusouOrkReactPulse Pulse;
@@ -172,9 +191,9 @@ public struct MusouOrkReaction
         }
         if (Active)
         {
-            FromLean = Lean; FromLeanShare = Share; FromProcLean = ProceduralLean; FromProcedural = Clip == -1; LeanFade = 0f;   // whatever is drawn now is where the new one starts from
+            FromLean = Lean; FromLeanShare = Share; FromProcLean = ProceduralLean; LeanFade = 0f;   // whatever is drawn now is where the new one starts from
         }
-        else { FromLean = FromProcLean = default; FromLeanShare = 0f; FromProcedural = false; LeanFade = MusouOrkReactPlayback.BlendSeconds; }
+        else { FromLean = FromProcLean = default; FromLeanShare = 0f; LeanFade = MusouOrkReactPlayback.BlendSeconds; }
         if (Active && Clip >= 0 && age > 0f)
         {
             FromClip = Clip; FromSet = Set; FromAge = age; FromShare = MusouOrkReactPlayback.Blend(age, Length); FromWeight = Weight * FromShare; FromLength = Length; FromFade = 0f;

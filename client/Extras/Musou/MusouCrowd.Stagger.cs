@@ -53,13 +53,14 @@ public partial class MusouCrowd
             }
             else if (_lastHit.TryGetValue(e.Id, out var last) && last.At > st.Used)
             {
+                var what = MusouOrkReactPlayback.StaggerHit(last.At, last.Staggers, st.Used, st.Age, _clock);   // review 3 M2: the pure rule
                 st.Used = last.At;
-                if (st.Age < SwapSeconds)
+                if (what == MusouStaggerHit.Swap)
                 {
                     // the blow's own report, come just after the Stagger: its side decides while the blend has barely begun (review 2 L4)
                     if (_looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again && again.Name != st.Name) { st.Clip = again.Clip; st.Name = again.Name; }
                 }
-                else if (last.Staggers)
+                else if (what == MusouStaggerHit.Restart)
                 {
                     // a staggering blow inside the Stagger (the simulation restarts its 0.6 s): blend again from the pose drawn now, from the new blow's side (review M1; review 2 M1: from the hit report)
                     st.Snap = true; st.Age = 0f;
@@ -79,16 +80,11 @@ public partial class MusouCrowd
         if (MusouOrkFlinchRules.DistanceScale(distance) > 0f && kick.LengthSquared() < ReactionMark * ReactionMark) kick = new Vector3(0f, -ReactionMark, 0f);   // drawn skinned among the nearest, posed every frame
     }
 
-    /// <summary>How long after a Stagger starts a hit report may still choose its side without restarting it (s; ours, review 2 L4: the report of the blow that staggered comes a frame or so late).</summary>
-    const float SwapSeconds = 0.05f;
-    /// <summary>A hit older than this (s) no longer decides a Stagger's side (ours, review 2 L5).</summary>
-    const float LastHitSeconds = 1f;
-
     /// <summary>The light reaction for this Ork's Stagger by the side of the last hit on it (in front when none is known), or null when its rig lacks it.</summary>
     (HavokBoundAnimation Clip, string Name)? StaggerClipOf(MusouLooks.Look look, in MusouShown e)
     {
         var away = System.Numerics.Vector2.Zero;
-        if (_lastHit.TryGetValue(e.Id, out var last) && _clock - last.At <= LastHitSeconds) away = last.Away;   // the last blow's own side (not an earlier reaction's, not the variety's turn)
+        if (_lastHit.TryGetValue(e.Id, out var last) && _clock - last.At <= MusouOrkReactPlayback.LastHitSeconds) away = last.Away;   // the last blow's own side (not an earlier reaction's, not the variety's turn)
         else if (_kick.TryGetValue(e.Id, out var t)) away = t.Current();
         var local = away.LengthSquared() > 1e-8f ? new Basis(new Vector3(0, 0, 1), e.Yaw).Inverse() * new Vector3(away.X, away.Y, 0f) : new Vector3(0f, -1f, 0f);
         string name = MusouOrkReactPlayback.StaggerClip(new System.Numerics.Vector2(local.X, local.Y), NoOrkVariety ? 0 : e.Id);
