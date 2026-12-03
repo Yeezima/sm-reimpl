@@ -55,6 +55,7 @@ public class OrkReactionCadenceTests(ITestOutputHelper output)
     {
         var control = Record(type, distance, ticks, null);
         var hitRun = Record(type, distance, ticks, hit);
+        Assert.NotEmpty(control.Attacks);   // the control attacks at all: a run that never attacks would compare equal for nothing (review 2 nit)
         uint t0 = control.Telegraphs.Count > 0 ? control.Telegraphs[0] : 1;
         output.WriteLine($"ORKCADENCE {type} {name}");
         output.WriteLine($"  control telegraphs [{string.Join(",", control.Telegraphs)}] strikes [{string.Join(",", control.Strikes)}] attacks [{string.Join(",", control.Attacks)}]");

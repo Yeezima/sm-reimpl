@@ -148,6 +148,10 @@ public struct MusouOrkReaction
     /// <see cref="MusouOrkReactPlayback.BlendSeconds"/>, for the procedural lean and the far tier's alike, so a restart neither drops it to zero nor flips its side in one frame (review M2, m3).</summary>
     public Vector2 FromLean;
     public float LeanFade;
+    /// <summary>Whether the reaction left at the last restart was the procedural lean, and the procedural part of what was drawn then (<see cref="ProceduralLean"/>): the skinned tier draws only the
+    /// procedural part, so a clip replacing a procedural lean lets it fade out, and a procedural lean replacing a clip does not draw the clip's share a second time over its crossfade (review 2 M2).</summary>
+    public bool FromProcedural;
+    public Vector2 FromProcLean;
     float FromLeanShare;
     public MusouOrkReactPulse Pulse;
     public bool Active;
@@ -168,14 +172,14 @@ public struct MusouOrkReaction
         }
         if (Active)
         {
-            FromLean = Lean; FromLeanShare = Share; LeanFade = 0f;   // whatever is drawn now, procedural lean included, is where the new one starts from
+            FromLean = Lean; FromLeanShare = Share; FromProcLean = ProceduralLean; FromProcedural = Clip == -1; LeanFade = 0f;   // whatever is drawn now is where the new one starts from
         }
-        else { FromLean = default; FromLeanShare = 0f; LeanFade = MusouOrkReactPlayback.BlendSeconds; }
+        else { FromLean = FromProcLean = default; FromLeanShare = 0f; FromProcedural = false; LeanFade = MusouOrkReactPlayback.BlendSeconds; }
         if (Active && Clip >= 0 && age > 0f)
         {
             FromClip = Clip; FromSet = Set; FromAge = age; FromShare = MusouOrkReactPlayback.Blend(age, Length); FromWeight = Weight * FromShare; FromLength = Length; FromFade = 0f;
         }
-        else FromClip = -1;
+        else if (!(Active && Clip == Unpicked)) FromClip = -1;   // a second hit before the pick keeps the clip still fading out (review 2 L6)
         Clip = Unpicked; Age = 0f; Delay = Active ? 0f : delay; Away = d; Size = size; Head = head; Active = true;
         Length = ProceduralSeconds; Weight = 0f; Window = MusouOrkReactPlayback.RetriggerShare;
         return true;
@@ -184,6 +188,7 @@ public struct MusouOrkReaction
     /// <summary>The clip chosen for it (the caller's pick in the Ork's frame): its index (-1: the procedural lean), length (s), weight and re-trigger window.</summary>
     public void Choose(int clip, float length, float weight, float window, byte set = 0)
     {
+        if (Clip == Unpicked && Age > Delay) Delay = Age;   // picked late (first shown near frames after the hit): the clip still plays from its start (review 2 L7)
         Clip = clip; Set = set;
         Length = clip >= 0 && length > 0f ? length : ProceduralSeconds;
         Weight = clip >= 0 ? MathF.Max(0f, weight) : 0f;
@@ -219,6 +224,20 @@ public struct MusouOrkReaction
             float u = LeanFade / MusouOrkReactPlayback.BlendSeconds;
             u = u * u * (3f - 2f * u);
             return FromLean + (lean - FromLean) * u;
+        }
+    }
+
+    /// <summary>The procedural part of <see cref="Lean"/>: what the skinned tier lays as the procedural lean (game frame, in reference sizes). The reaction's own lean only while it is the procedural
+    /// one (clip -1), eased over the blend after a restart from the procedural part drawn then, so it neither pops off when a clip takes over nor doubles a leaving clip.</summary>
+    public readonly Vector2 ProceduralLean
+    {
+        get
+        {
+            var lean = Clip == -1 ? Away * (Size * MusouOrkReactPlayback.Blend(ClipAge, Length)) : Vector2.Zero;
+            if (LeanFade >= MusouOrkReactPlayback.BlendSeconds) return lean;
+            float u = LeanFade / MusouOrkReactPlayback.BlendSeconds;
+            u = u * u * (3f - 2f * u);
+            return FromProcLean + (lean - FromProcLean) * u;
         }
     }
 

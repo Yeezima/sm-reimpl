@@ -24,8 +24,8 @@ public partial class MusouCrowd
     {
         public required HavokBoundAnimation Clip;
         public required string Name;
-        public float Seconds, Age, Exit = -1f, Start;   // Exit: seconds since the Stagger ended (-1 while in it); Start: the crowd clock when it (re)started
-        public bool Snap = true, Seen, Posed;           // Snap: capture the drawn pose at the next pose (the blend's start); Posed: drawn at least once since it (re)started
+        public float Age, Exit = -1f, Used;   // Age: crowd-clock seconds since it (re)started (the sample time and the blend's); Exit: seconds since the Stagger ended (-1 while in it); Used: the last hit report taken into account
+        public bool Snap = true, Seen;         // Snap: capture the drawn pose at the next pose (the blend's start)
         public Vector3[]? FromPosition;
         public Quaternion[]? FromRotation;
     }
@@ -47,23 +47,27 @@ public partial class MusouCrowd
             if (st is null || st.Exit >= 0f)
             {
                 if (_looks.For(e.Type) is not { } look || StaggerClipOf(look, e) is not { } chosen) return;   // not the Boy rig: the old clip
-                st = new StaggerDraw { Clip = chosen.Clip, Name = chosen.Name, Start = _clock };
+                st = new StaggerDraw { Clip = chosen.Clip, Name = chosen.Name, Used = _clock };
                 _staggers[e.Id] = st;
                 if (LogReact) GD.Print($"MUSOU STAGGER {e.Id} {e.Type}: {st.Name}");
             }
-            else if (e.StateSeconds < st.Seconds)
+            else if (_lastHit.TryGetValue(e.Id, out var last) && last.At > st.Used)
             {
-                // a second Stagger inside the first (the simulation restarts its clock): blend again from the pose drawn now, from the new blow's side (review M1)
-                st.Snap = true; st.Posed = false; st.Age = 0f; st.Start = _clock;
-                if (_looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again) { st.Clip = again.Clip; st.Name = again.Name; }
-                if (LogReact) GD.Print($"MUSOU STAGGER {e.Id} {e.Type}: again, {st.Name}");
-            }
-            else if (!st.Posed && _lastHit.TryGetValue(e.Id, out var last) && last.At >= st.Start && _looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again && again.Name != st.Name)
-            {
-                st.Clip = again.Clip; st.Name = again.Name;   // the blow's hit report came after the Stagger but before its first drawn frame: its side decides (never swapped mid-blend)
+                st.Used = last.At;
+                if (st.Age < SwapSeconds)
+                {
+                    // the blow's own report, come just after the Stagger: its side decides while the blend has barely begun (review 2 L4)
+                    if (_looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again && again.Name != st.Name) { st.Clip = again.Clip; st.Name = again.Name; }
+                }
+                else if (last.Staggers)
+                {
+                    // a staggering blow inside the Stagger (the simulation restarts its 0.6 s): blend again from the pose drawn now, from the new blow's side (review M1; review 2 M1: from the hit report)
+                    st.Snap = true; st.Age = 0f;
+                    if (_looks.For(e.Type) is { } look && StaggerClipOf(look, e) is { } again) { st.Clip = again.Clip; st.Name = again.Name; }
+                    if (LogReact) GD.Print($"MUSOU STAGGER {e.Id} {e.Type}: again, {st.Name}");
+                }
             }
             _reaction.Remove(e.Id);   // the Stagger is the reaction: no additive flinch on top, none left over after it
-            st.Seconds = e.StateSeconds;
             st.Seen = true;
         }
         else if (st is not null)
@@ -75,11 +79,16 @@ public partial class MusouCrowd
         if (MusouOrkFlinchRules.DistanceScale(distance) > 0f && kick.LengthSquared() < ReactionMark * ReactionMark) kick = new Vector3(0f, -ReactionMark, 0f);   // drawn skinned among the nearest, posed every frame
     }
 
+    /// <summary>How long after a Stagger starts a hit report may still choose its side without restarting it (s; ours, review 2 L4: the report of the blow that staggered comes a frame or so late).</summary>
+    const float SwapSeconds = 0.05f;
+    /// <summary>A hit older than this (s) no longer decides a Stagger's side (ours, review 2 L5).</summary>
+    const float LastHitSeconds = 1f;
+
     /// <summary>The light reaction for this Ork's Stagger by the side of the last hit on it (in front when none is known), or null when its rig lacks it.</summary>
     (HavokBoundAnimation Clip, string Name)? StaggerClipOf(MusouLooks.Look look, in MusouShown e)
     {
         var away = System.Numerics.Vector2.Zero;
-        if (_lastHit.TryGetValue(e.Id, out var last)) away = last.Away;   // the last blow's own side (not an earlier reaction's, not the variety's turn)
+        if (_lastHit.TryGetValue(e.Id, out var last) && _clock - last.At <= LastHitSeconds) away = last.Away;   // the last blow's own side (not an earlier reaction's, not the variety's turn)
         else if (_kick.TryGetValue(e.Id, out var t)) away = t.Current();
         var local = away.LengthSquared() > 1e-8f ? new Basis(new Vector3(0, 0, 1), e.Yaw).Inverse() * new Vector3(away.X, away.Y, 0f) : new Vector3(0f, -1f, 0f);
         string name = MusouOrkReactPlayback.StaggerClip(new System.Numerics.Vector2(local.X, local.Y), NoOrkVariety ? 0 : e.Id);
@@ -102,7 +111,6 @@ public partial class MusouCrowd
     protected override void PoseSkinned(Skinned s, in Item it)
     {
         if (it.Key <= 0 || _staggers.Count == 0 || !_staggers.TryGetValue(it.Key, out var st)) { base.PoseSkinned(s, it); return; }
-        st.Posed = true;
         if (st.Snap)
         {
             st.Snap = false;
@@ -112,9 +120,9 @@ public partial class MusouCrowd
         if (st.Exit < 0f)
         {
             if (_staggerPose.Length != s.Rest.Length) _staggerPose = new Transform3D[s.Rest.Length];
-            SampleLocal(s, st.Clip, MathF.Min(st.Seconds, st.Clip.Animation.Duration), _staggerPose);
+            SampleLocal(s, st.Clip, MathF.Min(st.Age, st.Clip.Animation.Duration), _staggerPose);   // the crowd's own clock: smooth between snapshots (review 2 M1)
             _staggerPose[0] = new Transform3D(RunRoot(s), _staggerPose[0].Origin);   // the root's turn locked: the body keeps the Ork's facing
-            float w = st.FromPosition is null ? 1f : Smooth(st.Seconds / MusouOrkReactPlayback.StaggerBlendSeconds);
+            float w = st.FromPosition is null ? 1f : Smooth(st.Age / MusouOrkReactPlayback.StaggerBlendSeconds);
             SetPose(s, _staggerPose, st.FromPosition, st.FromRotation, w);
             return;
         }

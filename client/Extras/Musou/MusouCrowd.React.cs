@@ -34,14 +34,14 @@ public partial class MusouCrowd
     readonly Dictionary<int, MusouOrkReaction> _reaction = new();
     readonly List<int> _reactionOver = new(), _reactionIds = new();
     /// <summary>Per id, the last hit's own direction away from it (game frame, before the variety's turn) and when it came (<see cref="_clock"/>): the side a Stagger is drawn from (review m2).</summary>
-    readonly Dictionary<int, (System.Numerics.Vector2 Away, float At)> _lastHit = new();
+    readonly Dictionary<int, (System.Numerics.Vector2 Away, float At, bool Staggers)> _lastHit = new();
     /// <summary>The smallest drawn kick of an Ork whose reaction is in play (reference sizes): it marks the Ork for the clip tier from the frame after the hit until the clip has blended out, so it is promoted before its first posed frame and goes back to baked only once the clip is gone (P5).</summary>
     const float ReactionMark = 1e-3f;
 
     /// <summary>A hit on <paramref name="id"/> for the reaction of item 7: this Ork's own variety (size, side flinchers; the start delay only for a blast) and the clip's window.</summary>
-    void React(int id, System.Numerics.Vector2 away, float size, bool head, bool blast)
+    void React(int id, System.Numerics.Vector2 away, float size, bool head, bool blast, bool melee = false)
     {
-        if (away.LengthSquared() > 1e-8f) _lastHit[id] = (away, _clock);
+        if (away.LengthSquared() > 1e-8f) _lastHit[id] = (away, _clock, melee || blast);   // a melee blow or a blast may stagger; a shot never does (the simulation's StaggerMelee)
         _reaction.TryGetValue(id, out var r);
         float delay = 0f;
         if (!NoOrkVariety)
@@ -111,7 +111,8 @@ public partial class MusouCrowd
         var set = SetOf(s.Look, r.Set);
         if (r.FromClip >= 0 && SetOf(s.Look, r.FromSet) is { } from) from.Play(s.Skeleton, r.FromClip, r.FromAge, r.FromWeightNow);
         if (set is not null && r.Clip >= 0) set.Play(s.Skeleton, r.Clip, r.ClipAge, r.WeightNow);
-        else if (r.Clip == -1 && kick.LengthSquared() > 1e-6f) MusouOrkFlinchPose.Apply(s.Skeleton, s.FlinchBones!, kick, s.Look.Scale);
+        var lean = r.ProceduralLean;   // the procedural part only: fades out under a clip that took over, never doubles a leaving clip (review 2 M2)
+        if (lean.LengthSquared() > 1e-6f) MusouOrkFlinchPose.Apply(s.Skeleton, s.FlinchBones!, new Vector3(lean.X, lean.Y, 0f), s.Look.Scale);
         if (r.Pulse.Value.LengthSquared() > 1e-6f)
         {
             var p = new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * new Vector3(r.Pulse.Value.X, r.Pulse.Value.Y, 0f);

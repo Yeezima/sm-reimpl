@@ -176,26 +176,101 @@ public class MusouOrkReactPlaybackTests
     [Fact]
     public void A_procedural_lean_restarted_under_sustained_fire_never_drops_in_one_frame()
     {
-        // review M2: the procedural lean (no clip fits) re-triggered about three times a second; the share and the drawn lean stay continuous at every restart
+        // review M2 (review 2 M3: hits every 12 frames, clear of the 10-frame window's edge; the lean is checked to be drawn before each restart): the procedural lean (no clip fits)
+        // re-triggered under sustained fire; the share and the drawn lean, whole and procedural part, stay continuous at every restart
         var r = new MusouOrkReaction();
         var away = new Num.Vector2(0f, -1f);
         r.Hit(away, 1f, 0f, false);
         r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
         const float dt = 1f / 30f;
-        float lastShare = r.Share, worstShare = 0f, worstLean = 0f;
+        float lastShare = r.Share, worstShare = 0f, worstLean = 0f, worstProc = 0f;
         var lastLean = r.Lean;
+        var lastProc = r.ProceduralLean;
         int restarts = 0;
-        for (int k = 1; k <= 90; k++)
+        for (int k = 1; k <= 96; k++)
         {
             r.Step(dt);
-            if (k % 10 == 0 && r.Hit(away, 1f, 0f, false)) { r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare); restarts++; }
+            if (k % 12 == 0)
+            {
+                Assert.True(r.Lean.Length() > 0.2f, $"frame {k}: the lean is drawn before the restart ({r.Lean.Length():F3})");
+                Assert.True(r.Hit(away, 1f, 0f, false), $"frame {k}: past the window, the hit restarts");
+                r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
+                restarts++;
+            }
             worstShare = MathF.Max(worstShare, MathF.Abs(r.Share - lastShare));
             worstLean = MathF.Max(worstLean, (r.Lean - lastLean).Length());
-            lastShare = r.Share; lastLean = r.Lean;
+            worstProc = MathF.Max(worstProc, (r.ProceduralLean - lastProc).Length());
+            lastShare = r.Share; lastLean = r.Lean; lastProc = r.ProceduralLean;
         }
-        Assert.True(restarts >= 2, $"restarts {restarts}");
+        Assert.Equal(8, restarts);
         Assert.True(worstShare < 0.4f, $"share stepped {worstShare:F3} in one frame");
         Assert.True(worstLean < 0.4f, $"lean stepped {worstLean:F3} in one frame");
+        Assert.True(worstProc < 0.4f, $"procedural lean stepped {worstProc:F3} in one frame");
+    }
+
+    [Theory]
+    [InlineData(true)]    // a procedural lean replaced by a clip
+    [InlineData(false)]   // a clip replaced by a procedural lean
+    public void A_restart_between_clip_and_procedural_fades_the_procedural_part_and_never_doubles_it(bool fromProcedural)
+    {
+        // review 2 M2/M3: the skinned tier lays only the procedural part; it eases out under a clip that took over, and a procedural lean replacing a clip starts from nothing (the clip crossfades itself)
+        var r = new MusouOrkReaction();
+        var away = new Num.Vector2(0f, -1f);
+        r.Hit(away, 1f, 0f, false);
+        if (fromProcedural) r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare); else r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        for (int k = 0; k < 13; k++) r.Step(1f / 30f);   // 0.433 s: past either window (procedural 0.333 s, clip 0.422 s), the procedural lean still drawn
+        var proc = r.ProceduralLean;
+        if (fromProcedural) Assert.True(proc.Length() > 0.2f, $"procedural lean drawn before the restart ({proc.Length():F3})");
+        else Assert.Equal(0f, proc.Length(), 4);
+        Assert.True(r.Hit(away, 1f, 0f, false));
+        Assert.Equal(fromProcedural, r.FromProcedural);
+        Assert.Equal(proc.Length(), r.ProceduralLean.Length(), 4);   // the restart frame lays what was laid
+        if (fromProcedural) r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare); else r.Choose(-1, 0f, 0f, MusouOrkReactPlayback.RetriggerShare);
+        var last = r.ProceduralLean;
+        for (int k = 0; k < 6; k++)
+        {
+            r.Step(1f / 30f);
+            Assert.True((r.ProceduralLean - last).Length() < 0.4f, $"frame {k}: procedural part stepped {(r.ProceduralLean - last).Length():F3}");
+            last = r.ProceduralLean;
+        }
+        if (fromProcedural)
+        {
+            Assert.Equal(0f, r.ProceduralLean.Length(), 4);   // the clip has taken over: no procedural lean under it
+            Assert.Equal(-1, r.FromClip);                     // and no clip to crossfade from a procedural lean
+        }
+        else Assert.True(r.FromWeightNow == 0f && r.ProceduralLean.Length() > 0f);   // the clip has crossfaded out; the procedural lean alone
+    }
+
+    [Fact]
+    public void A_second_hit_before_the_pick_keeps_the_leaving_clip_fading()
+    {
+        // review 2 L6
+        var r = new MusouOrkReaction();
+        r.Hit(new Num.Vector2(0f, -1f), 1f, 0f, false);
+        r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        for (int k = 0; k < 15; k++) r.Step(1f / 30f);
+        Assert.True(r.Hit(new Num.Vector2(1f, 0f), 1f, 0f, false));
+        Assert.Equal(3, r.FromClip);
+        r.Step(1f / 30f);
+        float fading = r.FromWeightNow;
+        Assert.True(fading > 0f);
+        Assert.True(r.Hit(new Num.Vector2(-1f, 0f), 1f, 0f, false));   // still unpicked: restarts at once
+        Assert.Equal(3, r.FromClip);
+        Assert.Equal(fading, r.FromWeightNow, 4);
+    }
+
+    [Fact]
+    public void A_clip_picked_late_still_plays_from_its_start()
+    {
+        // review 2 L7: an Ork first drawn near a few frames after the hit
+        var r = new MusouOrkReaction();
+        r.Hit(new Num.Vector2(0f, -1f), 1f, 0f, false);
+        for (int k = 0; k < 6; k++) r.Step(1f / 30f);   // 0.2 s unpicked
+        r.Choose(3, 0.633f, 0.65f, MusouOrkReactPlayback.RetriggerShare);
+        Assert.Equal(0f, r.ClipAge, 4);
+        Assert.Equal(0f, r.WeightNow, 4);
+        r.Step(1f / 30f);
+        Assert.InRange(r.ClipAge, 0.03f, 0.04f);
     }
 
     [Fact]
