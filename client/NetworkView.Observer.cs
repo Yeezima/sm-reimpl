@@ -83,7 +83,7 @@ public partial class NetworkView
     Vector3 _obsPos, _obsVel;
     float _obsYaw, _obsPitch, _obsYawShown, _obsPitchShown;   // radians in Godot space (yaw 0 faces -Z); the first pair is what the mouse sets
     float _obsSpeed = ObsBaseSpeed, _obsFov = DefaultFov, _obsFollowDist = ObservedFollowDistance();
-    bool _obsHud = true, _obsSmooth, _obsPlaced, _obsFollowAsked;
+    bool _obsSmooth, _obsPlaced, _obsFollowAsked;
     int _obsFollow;                       // the followed player's id; 0 free-fly
     float _obsOrbitYaw, _obsOrbitPitch;   // the mouse's turn around the followed player
     Vector3 _obsFollowEye;
@@ -93,8 +93,8 @@ public partial class NetworkView
     RichTextLabel? _obsFeed;
     readonly List<(string Text, double At)> _obsKills = new();
 
-    /// <summary>The user's HUD toggle (<c>H</c>) in observer mode; always true outside it. <c>NoMarkers</c> follows it, so the rings and tags go with the HUD.</summary>
-    bool ObserverHudOn => !Observe || (_obsHud && !NoHud);
+    /// <summary>The user's HUD toggle in observer mode (HUD options, 2026-12-01: the Hide HUD key, which replaces H; session-only <see cref="SmClient.Customizer.Model.HudSession"/>); always true outside it. <c>NoMarkers</c> follows it, so the rings and tags go with the HUD.</summary>
+    bool ObserverHudOn => !Observe || HudShown;
 
     // ---- input ----
 
@@ -130,7 +130,7 @@ public partial class NetworkView
                 switch (key.PhysicalKeycode)
                 {
                     case Key.Escape: Input.MouseMode = Input.MouseModeEnum.Visible; break;
-                    case Key.H: _obsHud = !_obsHud; break;
+                    case Key.H: if (ObserverHKeyHides()) SmClient.Customizer.Model.HudSession.Toggle(); break;   // HUD options: the Hide HUD key replaces H; while that key is F10 (the menu here) H still hides
                     case Key.G: _obsSmooth = !_obsSmooth; break;
                     case Key.F: ObserverCycle(key.ShiftPressed ? -1 : 1); break;
                     case Key.Backspace: _obsFov = DefaultFov; break;
@@ -272,11 +272,12 @@ public partial class NetworkView
         UpdateSound(me, others, delta);
         UpdateSeize(delta);
         ObserverHud();
+        ApplyHudShown();   // HUD options: Hide HUD over the 2D layers in observer mode too (NetworkView.HudOptions.cs)
         if ((int)(_connectedFor / 5.0) != (int)((_connectedFor - delta) / 5.0) && _camera is not null)
         {
             var c = _camera.GlobalPosition;
             GD.Print($"t {_connectedFor:F0} s: observer {_client.PlayerId} sees {others.Count} players ({others.Count(o => o.Alive)} alive, {_remotes.Count} drawn), {_client.Projectiles().Count} projectiles; " +
-                     $"camera {(_obsFollow != 0 ? "following P" + _obsFollow : "free")} at {c.X:F1},{-c.Z:F1},{c.Y:F1} (game space) fov {_camera.Fov:F0}; hud {(_obsHud ? "on" : "off")}; {_obsKills.Count} kills on the feed, {_killsSeen} seen");
+                     $"camera {(_obsFollow != 0 ? "following P" + _obsFollow : "free")} at {c.X:F1},{-c.Z:F1},{c.Y:F1} (game space) fov {_camera.Fov:F0}; hud {(HudShown ? "on" : "off")}; {_obsKills.Count} kills on the feed, {_killsSeen} seen");
         }
     }
 
@@ -422,7 +423,7 @@ public partial class NetworkView
             ? $"FOLLOWING {HudName(_obsFollow)} ({SideName(TeamOf(_obsFollow))})   distance {_obsFollowDist:0.0} m (wheel)   F: next, Shift+F: previous, past the last: free-fly   mouse: look around it"
             : $"FREE-FLY   speed {_obsSpeed:0.#} m/s (wheel; Shift x{ObsFastFactor:0}, Alt x{ObsSlowFactor:0.#})   smoothing {(_obsSmooth ? "on" : "off")} (G)";
         _obsLabel!.Text = $"OBSERVER   {mode}   FOV {_obsFov:0} ([ ] , Backspace)\n"
-            + $"WASD fly   Space/E up   Ctrl/Q down   F follow a player   H hide the HUD   Tab scoreboard   F10 menu   Esc frees the mouse\n"
+            + $"WASD fly   Space/E up   Ctrl/Q down   F follow a player   {(ObserverHKeyHides() ? "H" : ControlsInput.Prompt(GameAction.HideHud))} hide the HUD   Tab scoreboard   F10 menu   Esc frees the mouse\n"
             + MatchText(match).Replace('\n', ' ');
         _obsFeed!.Text = string.Join("\n", _obsKills.Select(k => k.Text));
     }

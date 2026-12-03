@@ -462,7 +462,7 @@ public partial class NetworkView
     void EnsureLoadoutHint()
     {
         if (_loadoutHint is not null) return;
-        _hintLayer = new CanvasLayer { Name = "LoadoutHint", Layer = 3 };
+        _hintLayer = new CanvasLayer { Name = "LoadoutHint", Layer = 3, Visible = HudShown };   // Hide HUD hides it from the start (NetworkView.HudOptions.cs)
         _loadoutHint = new Label { Name = "Hint", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         _loadoutHint.SetAnchorsPreset(Control.LayoutPreset.TopWide);
         _loadoutHint.OffsetTop = 428; _loadoutHint.OffsetBottom = 560;   // fix/pvp-deploy-spawn: room for the respawn choice line

@@ -65,7 +65,7 @@ public partial class NetworkView
             foreach (var l in looks) if (locale?.Get(l.Message) is { } t) text[l.Message] = t;
             return (looks, text, notes);
         });
-        var layer = new CanvasLayer { Name = "PickupPrompt", Layer = 3 };
+        var layer = new CanvasLayer { Name = "PickupPrompt", Layer = 3, Visible = HudShown };   // Hide HUD hides it from the start (NetworkView.HudOptions.cs)
         _pickupPrompt = new Label
         {
             Name = "Prompt", Visible = false, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore,

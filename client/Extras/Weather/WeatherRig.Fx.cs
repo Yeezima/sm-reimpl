@@ -18,6 +18,9 @@ public sealed partial class WeatherRig
     MeshInstance3D? _glow;
     AudioStreamPlayer? _wind;
     CanvasLayer? _warnLayer;
+
+    /// <summary>Hide HUD is on (the view's <c>HudShown</c> is false; owner 2026-12-01 "everything 2D"): the Ash Squall's warning text is not drawn.</summary>
+    public bool WarningHidden { get; set; }
     Label? _warnLabel;
     AudioStreamWav?[]? _farThunder, _nearThunder;
     bool _fxActive;
@@ -99,7 +102,7 @@ public sealed partial class WeatherRig
         // the Ash Squall's warning text (a short cue beside the visible and audible ones; no critical cue is audio alone)
         bool warn = WeatherPlan.Warning(st);
         if (warn && _warnLabel is null) BuildWarning();
-        if (_warnLabel is not null) _warnLabel.Visible = warn;
+        if (_warnLabel is not null) _warnLabel.Visible = warn && !WarningHidden;   // Hide HUD hides the text (the squall itself goes on)
 
         _fxActive = AshFalling || Embering || (_glow is { Visible: true }) || windOn || warn || (_thunderPlayers > 0);
     }

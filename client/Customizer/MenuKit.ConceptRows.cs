@@ -185,6 +185,15 @@ public static partial class UiKit
 
         public float ConceptLabelWidth(float s) => ConceptFont().GetStringSize(_label.Text, HorizontalAlignment.Left, -1, UiType.Px(UiType.Label)).X;
 
+        /// <summary>crosshair-1201: shows a value set from outside (another row changed it) without calling the row's handler: the knob, the fill and the words.</summary>
+        public void SetValueQuiet(double value, string text)
+        {
+            Slider.SetValueNoSignal(value);
+            ShowValue(text);
+            _art?.QueueRedraw();
+            Slider.QueueRedraw();
+        }
+
         /// <summary>The concept's slider row: label column <paramref name="labelW"/>, the track <paramref name="trackW"/> wide (concept art), then the value (px; <paramref name="s"/> is the window's scale).</summary>
         public MenuSlider UseConcept(float s, float labelW, float trackW, float valueW)
         {

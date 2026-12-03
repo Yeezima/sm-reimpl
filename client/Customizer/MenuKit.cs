@@ -354,7 +354,8 @@ public static partial class UiKit
         void Paint(bool hover)
         {
             _hover = hover;
-            _value.AddThemeColorOverride("font_color", _steel ? (Disabled ? Steel.TextOff : _isSwitch ? Colors.Transparent : hover || HasFocus() ? Steel.GoldHi : Steel.Text)
+            // crosshair-1201: an OFF / ON switch draws its own words (greyed when disabled), so its live label stays hidden even when the row is disabled (it showed "ON ON" before)
+            _value.AddThemeColorOverride("font_color", _steel ? (_isSwitch ? Colors.Transparent : Disabled ? Steel.TextOff : hover || HasFocus() ? Steel.GoldHi : Steel.Text)
                 : Disabled ? new Color(0.56f, 0.56f, 0.56f) : hover || HasFocus() ? White : MenuIdle);
             QueueRedraw();
         }
@@ -451,8 +452,12 @@ public static partial class UiKit
             Changed?.Invoke(_index);
         }
 
+        /// <summary>crosshair-1201: Enter / A on the row runs this instead of stepping on when it returns true (the colour rows open the colour picker); the mouse and the arrows are unchanged.</summary>
+        public Func<bool>? OnAccept;
+
         public override void _GuiInput(InputEvent e)
         {
+            if (OnAccept is not null && e is not InputEventMouse && e.IsActionPressed("ui_accept") && !e.IsEcho() && OnAccept()) { AcceptEvent(); return; }
             // The steel skin's left arrow (the left quarter of the pill) steps back; a click anywhere else steps on, as before.
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click)
                 _backClick = _steel && !_isSwitch && click.Position.X >= Pill().Position.X && click.Position.X < Pill().Position.X + ArrowWidth + 6f;

@@ -69,7 +69,10 @@ public sealed partial class Hud
         float k = 1f / pic.RenderScale;
         var t = xf * new Transform2D(0f, new Vector2(k, k), 0f, -pic.Origin * k);   // picture pixels -> virtual units
         var screen = _base * _localXf * t;
-        var addMod = new Color(modulate.R * modulate.A, modulate.G * modulate.A, modulate.B * modulate.A, 1f);
+        float ka = modulate.A * AddOpacity;   // HUD options: the opacity also fades the added pieces (not the crosshair's; Hud/Hud.Options.cs)
+        var addMod = new Color(modulate.R * ka, modulate.G * ka, modulate.B * ka, 1f);
+        // HUD options: the name tags' and markers' added pieces under a team colour set other than ORIGINAL carry a mark in their alpha (0.5) that the add layer's recolour reads (Hud/Hud.Options.cs).
+        if (_recolourDraw) addMod.A = 0.5f;
         if (add) _adds.Add((pic.Normal, screen, addMod));
         else
         {
@@ -200,7 +203,8 @@ public sealed partial class Hud
     /// families' ticks at the frame of the current scatter (<see cref="ReticleRules"/>), the plasma weapons' charge clip by the charge, the heavy bolter's brace clip at 30 fps.
     /// Nothing for the lascannon (owner); the stalker bolter's own reticle (ui/hud-camera-2). False when the movie is not there (the caller draws the M44 reticle).
     /// </summary>
-    bool DrawMovieReticle(Vector2 c)
+    /// <param name="extrasOnly">crosshair-1201: only what still draws with a custom crosshair: the plasma weapons' charge and heat arcs and the heavy bolter's brace clip while it plays.</param>
+    bool DrawMovieReticle(Vector2 c, bool extrasOnly = false)
     {
         var d = Data;
         if (ScopeArt.KindOf(d.WeaponWargear) == ScopeKind.Lascannon) return true;   // owner, 2026-10-29: the lascannon shows no reticle outside the scope (the stalker bolter has its movie reticle since 2026-10-30)
@@ -208,7 +212,7 @@ public sealed partial class Hud
         if (HudMovie is not { } hud) return _movieArt.Loading;   // still reading: nothing for a moment; failed or no Hud.gfx: the M44 reticle
         // The weapon in hand is always a ranged weapon (melee is a button, not a slot); a type the rules do not know shows no reticle (ReticleRules), and no weapon at all
         // shows the movie's small default_mc dot.
-        if (!d.HasWeapon) return DrawDefaultReticle(hud, c);
+        if (!d.HasWeapon) return extrasOnly || DrawDefaultReticle(hud, c);
         var reticle = ReticleRules.For(d.WeaponWargear, _art?.Art?.WeaponType(d.WeaponWargear));
         ExtrasReticle(d.WeaponWargear, ref reticle);   // EXTRAS-HOOK added content (Musou's autocannon): the movie's reticle of a weapon only it carries
         if (reticle is not { } spec) return true;
@@ -217,6 +221,7 @@ public sealed partial class Hud
         int top = 0;
         Func<int, int>? nested = null;
         string key;
+        if (spec.Spread && extrasOnly) return true;   // the spread families have no arcs or brace clip
         if (spec.Spread && SpreadClip(hud, name) is { } clip)
         {
             var range = ReticleRules.SpreadRange(clip.Labels, clip.Frames, d.Aiming);
@@ -251,7 +256,8 @@ public sealed partial class Hud
             key = $"ret:{name}:{top}";
         }
         int topFrame = top;
-        var pic = _movieArt.Get(key, (m, s) => m.Hud?.RenderAt(path, ReticleRules.Container, s, topFrame, nested));
+        bool drawReticle = !extrasOnly || (spec.Family == "heavy_bolter" && top > 0);   // with a custom crosshair the heavy bolter's reticle shows only while its brace clip plays
+        var pic = drawReticle ? _movieArt.Get(key, (m, s) => m.Hud?.RenderAt(path, ReticleRules.Container, s, topFrame, nested)) : null;
         DrawPlasmaHeat(hud, spec, c);   // fix/plasma-visuals: the heat arc under the reticle (Hud.Plasma.cs)
         if (pic is not null) DrawReticlePic(pic, c);
         DrawPlasmaCharge(hud, spec, c);   // and the charge arc over it
@@ -261,7 +267,8 @@ public sealed partial class Hud
     /// <summary>ui/crosshair-fov-scale: the crosshair's size factor for this frame (1 at the default FOV; text and panels never use it).</summary>
     float ReticleScale => float.IsFinite(Data.ReticleScale) && Data.ReticleScale > 0f ? Data.ReticleScale : 1f;
 
-    void DrawReticlePic(HudMovieArt.Pic pic, Vector2 c) => DrawPic(pic, c + ReticleContainer * StageToVirtual * ReticleScale, null, ReticleScale);
+    /// <summary>A reticle piece at the reticle container's place; crosshair-1201: at the Original style's opacity (<see cref="_reticleAlpha"/>, 1 by default).</summary>
+    void DrawReticlePic(HudMovieArt.Pic pic, Vector2 c) => DrawPic(pic, c + ReticleContainer * StageToVirtual * ReticleScale, _reticleAlpha < 1f ? new Color(1f, 1f, 1f, _reticleAlpha) : null, ReticleScale);
 
     /// <summary>The movie's <c>default_mc</c> (a small dot at half alpha): the reticle with no weapon in hand.</summary>
     bool DrawDefaultReticle(HudMovie hud, Vector2 c)
@@ -321,7 +328,8 @@ public sealed partial class Hud
     /// The original hit marker (<c>hit_mc</c>: four gold diagonal ticks, added, fading over its clip's 10 frames at 30 fps: alpha 1, 0.77, 0.56 ... 0); every hit, a kill too (the movie
     /// has no kill marker). False when the movie is not there.
     /// </summary>
-    bool DrawMovieHitMarker(Vector2 c, double since)
+    /// <param name="size">crosshair-1201: the Options' hit marker size (1 = the game's).</param>
+    bool DrawMovieHitMarker(Vector2 c, double since, float size = 1f)
     {
         if (HudMovie is not { } hud || _movieArt is null) return false;
         if (hud.Find($"{ReticleRules.Container}/{ReticleRules.HitMarker}") is not { } placed || !hud.Movie.Sprites.TryGetValue(placed.Placement.Character, out var sprite)) return false;
@@ -333,7 +341,7 @@ public sealed partial class Hud
         string path = $"{ReticleRules.Container}/{ReticleRules.HitMarker}";
         var pic = _movieArt.Get("hit", (m, s) => m.Hud?.RenderAt(path, ReticleRules.Container, s, 1));
         if (pic is null) return true;
-        DrawPic(pic, c + ReticleContainer * StageToVirtual * ReticleScale, new Color(1f, 1f, 1f, alpha), ReticleScale);
+        DrawPic(pic, c + ReticleContainer * StageToVirtual * ReticleScale * size, new Color(1f, 1f, 1f, alpha), ReticleScale * size);
         return true;
     }
 }
