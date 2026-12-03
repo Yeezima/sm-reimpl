@@ -720,16 +720,19 @@ public partial class NetworkView : Node3D
     partial void ExtrasAttackTime(PlayerState state, bool own, ref float attackTime);
 
     /// <summary>
-    /// Move fire (player feel item 1b M5, <c>Extras/FirstShot/NetworkView.MoveFire.cs</c>): after a move's clip is posed (the roll, hops, dash and landing; jump-pack flight after its layers), the
-    /// firing arm of a pistol that fires inside it, and the take-off's recoil. Does nothing outside Extended and Warfront.
+    /// Move fire (player feel item 1b M5, <c>Extras/FirstShot/NetworkView.MoveFire.cs</c>): after a move's clip is posed (<paramref name="rush"/>: the bull rush or its stop; else the roll, hops,
+    /// dash and landing, or jump-pack flight after its layers), the firing pose: a pistol fired in any of them gets its aim pose over the holding arm and that arm turned onto the aim; any other
+    /// weapon only in the rush (the aim pose over the upper body, the spine turned). The take-off gets the shot's recoil. Does nothing outside Extended and Warfront.
     /// </summary>
-    partial void ExtrasMoveFireLayers(CharacterViewer character, PlayerState state, bool own);
+    partial void ExtrasMoveFireLayers(CharacterViewer character, PlayerState state, bool own, bool rush);
 
     /// <summary>
-    /// Move fire (item 1b M5): sets <paramref name="raise"/> while this player fires with the weapon up under move fire, so the ready posture wins over a sprint stop clip and is posed at once
-    /// when it was not shown in the frame before (a shot out of a roll, at a charge cut). Does nothing outside Extended and Warfront.
+    /// Move fire (item 1b M5): after the ready posture was placed or refused (<paramref name="placed"/>; <paramref name="entering"/> and <paramref name="fromAim"/> as <c>HipStancePlace</c> reckoned them before placing,
+    /// <paramref name="frame"/> the process frame): sets <paramref name="snap"/> to pose it at once (firing, not shown in the frame before) and <paramref name="reapply"/> to apply the pose
+    /// once more at the end of placement; asks for the 8-degree barrel correction shortly after a move's end, and drops any request when the posture was not placed. Does nothing outside
+    /// Extended and Warfront.
     /// </summary>
-    partial void ExtrasMoveFireRaise(PlayerState s, HipTrack t, ref bool raise);
+    partial void ExtrasMoveFireRaise(CharacterViewer character, PlayerState s, HipTrack t, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply);
 
     PlayerInput SampleInput(uint tick)
     {
@@ -1302,7 +1305,7 @@ public partial class NetworkView : Node3D
             rushTime = MathF.Max(0f, rushTime - HitStopHold(state.PlayerId));   // anim/melee-interaction: the charge connect's hit-stop holds the collision stop too
             if (character.Pose(rushClip, rushTime, ClipBlends.RushFor(rush.Clip)))
             {
-                ExtrasMoveFireLayers(character, state, own);   // EXTRAS-HOOK: move fire (item 1b M5): a shot during the charge or its stop raises the weapon onto the aim
+                ExtrasMoveFireLayers(character, state, own, rush: true);   // EXTRAS-HOOK: move fire (item 1b M5): a shot during the charge or its stop raises the weapon onto the aim
                 return;
             }
         }
@@ -1335,14 +1338,14 @@ public partial class NetworkView : Node3D
         if (ShowJumpPose(character, JumpPose(state, airborneOnly: true)))
         {
             JumpUpperLayers(character, state, throwTime);   // pass 2: the wobble and the upper-body actions in flight
-            ExtrasMoveFireLayers(character, state, own);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol's firing arm in flight, the shot's recoil in the take-off
+            ExtrasMoveFireLayers(character, state, own, rush: false);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol's firing arm in flight, the shot's recoil in the take-off
             return;
         }
         // Evade roll (protocol 13): the class's roll clip at the shown time; the simulation moves the body, the clip is in place.
         // sim/movement-fixes: a roll or hop falling off a drop shows the fall pose after FallRules.EvadeFallDelay in the air (NetworkView.Fall.cs).
         if (!(EvadeFallingInAir(state) && fallTrack.ChargeFall) && EvadePose(state) is { } roll && character.Pose(roll.Clip, roll.Time, ClipBlends.Evade))
         {
-            ExtrasMoveFireLayers(character, state, own);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol fired inside the roll, hop, dash or landing raises its arm onto the aim before the effects read the muzzle
+            ExtrasMoveFireLayers(character, state, own, rush: false);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol fired inside the roll, hop, dash or landing raises its arm onto the aim before the effects read the muzzle
             return;
         }
         // Throwing: the toss clip at the throw's time (the simulation ends the throw at ThrowDuration, before the clip's end).
@@ -1364,6 +1367,9 @@ public partial class NetworkView : Node3D
         VentPose(character, state, own);   // fidelity gap 7: the vent clip over the upper body
         StimPose(character, state, throwTime);   // perks/inert-2: the stim's clip over the upper body (NetworkView.Stims.cs)
         HammerDrawPose(character, state);   // anim/melee-flow: the hammer taken back into both hands after the pistol (NetworkView.MeleeFlow.cs)
+        // Move fire (item 1b M5): a frame the ready posture was raised out of a move ends with the pose applied once more, so the late layers above and the firing request are both drawn
+        // (the stances are otherwise applied at the frame's start; HipTrack.ReapplyFrame is only set by added content).
+        if (HipOf(state.PlayerId).ReapplyFrame == Engine.GetProcessFrames()) character.ForcePose();
     }
 
     /// <summary>

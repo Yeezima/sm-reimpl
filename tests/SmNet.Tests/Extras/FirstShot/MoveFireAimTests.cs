@@ -129,4 +129,44 @@ public class MoveFireAimTests
         Assert.Equal(MoveFireAim.MaxFromTorsoDegrees, Deg(-frame.Forward, axis), 1);
         Assert.True(Deg(Vector3.Normalize(-frame.Forward - 0.5f * frame.Up), axis) > MoveFireAim.MaxFromTorsoDegrees);
     }
+
+    [Fact]
+    public void The_raised_posture_snaps_only_while_raising_out_of_aim_mode_when_new_or_not_shown_the_frame_before()
+    {
+        Assert.True(MoveFireAim.RaiseSnap(raise: true, oldBlend: false, aimKind: false, entering: true, hipFrame: 99, frame: 100));
+        Assert.True(MoveFireAim.RaiseSnap(true, false, false, entering: false, hipFrame: 97, frame: 100));    // not shown in the frame before (a move in between)
+        Assert.False(MoveFireAim.RaiseSnap(true, false, false, entering: false, hipFrame: 99, frame: 100));   // shown in the frame before: the fade runs on
+        Assert.False(MoveFireAim.RaiseSnap(false, false, false, true, 0, 100));                              // not raising
+        Assert.False(MoveFireAim.RaiseSnap(true, oldBlend: true, false, true, 0, 100));                      // --old-first-shot-blend
+        Assert.False(MoveFireAim.RaiseSnap(true, false, aimKind: true, true, 0, 100));                       // the hand-over from aim mode keeps its blend
+    }
+
+    [Fact]
+    public void The_correction_window_and_the_reapply_frames()
+    {
+        Assert.True(MoveFireAim.AfterMove(0));
+        Assert.True(MoveFireAim.AfterMove(MoveFireAim.AfterMoveSeconds));
+        Assert.False(MoveFireAim.AfterMove(MoveFireAim.AfterMoveSeconds + 0.01));
+        Assert.False(MoveFireAim.AfterMove(-0.01));
+        Assert.False(MoveFireAim.AfterMove(double.PositiveInfinity));   // never in a move: (now - -inf)
+        Assert.False(MoveFireAim.AfterMove(double.NaN));
+        // Only placed and raised, and only on a snap, a shot frame or a new correction: an ordinary hip-fire frame is not applied twice.
+        Assert.True(MoveFireAim.Reapply(placed: true, raise: true, snap: true, shotThisFrame: false, newCorrection: false));
+        Assert.True(MoveFireAim.Reapply(true, true, false, shotThisFrame: true, false));
+        Assert.True(MoveFireAim.Reapply(true, true, false, false, newCorrection: true));
+        Assert.False(MoveFireAim.Reapply(true, true, false, false, false));
+        Assert.False(MoveFireAim.Reapply(placed: false, true, true, true, true));
+        Assert.False(MoveFireAim.Reapply(true, raise: false, true, true, true));
+    }
+
+    [Fact]
+    public void A_request_lives_its_frame_and_the_next_and_only_on_its_own_pose()
+    {
+        Assert.True(MoveFireAim.RequestLive(100, 100, "stances", "stances"));
+        Assert.True(MoveFireAim.RequestLive(100, 101, "SM_Roll", "SM_Roll"));   // the next frame's first application (stances applied before the view places them)
+        Assert.False(MoveFireAim.RequestLive(100, 102, "SM_Roll", "SM_Roll"));  // stale
+        Assert.False(MoveFireAim.RequestLive(100, 101, "SM_Roll", "stances"));  // the clip changed: dropped
+        Assert.False(MoveFireAim.RequestLive(101, 100, "a", "a"));             // from the future (frame counter reset)
+        Assert.False(MoveFireAim.RequestLive(100, 100, null, null));           // no pose
+    }
 }
