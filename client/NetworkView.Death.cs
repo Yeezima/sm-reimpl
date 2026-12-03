@@ -89,6 +89,8 @@ public partial class NetworkView
         shader_type canvas_item;
         // Death vignette (after the user's description of the original): heavy darkening toward the edges, slight desaturation and a dark red tint.
         uniform float strength : hint_range(0.0, 1.0) = 0.0;
+        // Death screen M3b (the original's grey world): 0 keeps the vignette exactly as before; 1 is fully grey, a little darker, and the edges go to black instead of dark red.
+        uniform float grey_world : hint_range(0.0, 1.0) = 0.0;
         uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
         void fragment() {
             vec3 scene = texture(screen_tex, SCREEN_UV).rgb;
@@ -96,9 +98,9 @@ public partial class NetworkView
             float d = length(p * vec2(0.85, 1.0));
             float v = smoothstep(0.28, 1.15, d);
             float grey = dot(scene, vec3(0.299, 0.587, 0.114));
-            vec3 col = mix(scene, vec3(grey) * vec3(1.0, 0.9, 0.9), 0.55 * strength);
-            col *= 1.0 - 0.28 * strength;
-            col = mix(col, vec3(0.16, 0.0, 0.0), clamp(v * 0.55, 0.0, 1.0) * strength);
+            vec3 col = mix(scene, vec3(grey) * mix(vec3(1.0, 0.9, 0.9), vec3(1.0), grey_world), (0.55 + 0.45 * grey_world) * strength);
+            col *= 1.0 - (0.28 + 0.22 * grey_world) * strength;
+            col = mix(col, vec3(0.16, 0.0, 0.0) * (1.0 - grey_world), clamp(v * 0.55, 0.0, 1.0) * strength);
             col *= 1.0 - 0.95 * v * v * strength;
             COLOR = vec4(col, 1.0);
         }
@@ -123,7 +125,15 @@ public partial class NetworkView
         _vignetteStrength = Mathf.MoveToward(_vignetteStrength, target, (float)delta / (target > _vignetteStrength ? DeathFadeIn : DeathFadeOut));
         _vignette.Visible = _vignetteStrength > 0.001f;
         if (_vignette.Visible) _vignetteMaterial.SetShaderParameter("strength", _vignetteStrength * _vignetteStrength * (3f - 2f * _vignetteStrength));
+        // Death screen M3b: the grey world while the Classic death screen is up (NetworkView.DeathScreen.cs sets the target); eased over DeathGreySeconds; exactly 0 otherwise (the old look).
+        float grey = Mathf.MoveToward(_deathGreyLevel, _deathGreyWanted ? 1f : 0f, (float)delta / DeathGreySeconds);
+        if (grey != _deathGreyLevel) { _deathGreyLevel = grey; _vignetteMaterial.SetShaderParameter("grey_world", grey); }
     }
+
+    /// <summary>Death screen M3b: whether the world should be grey (the Classic death screen is up), the level shown, and how long the change takes (ours).</summary>
+    bool _deathGreyWanted;
+    float _deathGreyLevel;
+    const float DeathGreySeconds = 0.4f;
 
     // ---- death tracking ----
 

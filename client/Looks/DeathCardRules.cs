@@ -44,6 +44,11 @@ public sealed record DeathCard(DeathCardKind Kind, string Header, string KillerN
 {
     public DeathCardVitals? Vitals { get; init; }
     public IReadOnlyList<DeathCardPerk> Perks { get; init; } = [];
+    /// <summary>
+    /// Death screen M3b (protocol 96, the killer's equipment slot in <c>KillInfo</c>): his equipment item (name and the install's picture key: the wargear file), or an empty slot (<see cref="DeathCardRules.NoEquipment"/>);
+    /// null until the message arrives (no row is drawn).
+    /// </summary>
+    public DeathCardPerk? Equipment { get; init; }
     /// <summary>M4: the exact distance (metres) between killer and victim after the kill tick; null before M4 (no approximation is shown).</summary>
     public float? DistanceMetres { get; init; }
     /// <summary>A compact panel: the own hand, a fall, an unknown cause (no identity rows).</summary>
@@ -71,6 +76,8 @@ public static class DeathCardRules
     public const string KillerSlain = "KILLER SLAIN";
     /// <summary>M4: an empty perk slot (the armoury's word).</summary>
     public const string NoPerk = "NO PERK";
+    /// <summary>M3b: an empty equipment slot (255 on the wire; ours).</summary>
+    public const string NoEquipment = "NO EQUIPMENT";
     /// <summary>The centre title (owner, 2026-12-01: "change the word killed to slain").</summary>
     public const string Title = "SLAIN";
 
@@ -138,6 +145,25 @@ public static class DeathCardRules
             Perks = [Slot(perk1), Slot(perk2)],
             DistanceMetres = killerAlive && float.IsFinite(distance) ? MathF.Max(0f, distance) : null,
         };
+    }
+
+    /// <summary>
+    /// Death screen M3b: the card with the killer's equipment slot (from <c>KillInfo</c>, resolved by the view: name and picture key; null: an empty slot, NO EQUIPMENT). A compact panel keeps the card as it is.
+    /// </summary>
+    public static DeathCard WithEquipment(DeathCard card, (string Name, string Picture)? equipment) =>
+        card.Compact ? card : card with { Equipment = equipment is { } e && e.Name.Length > 0 ? new DeathCardPerk(Upper(e.Name), e.Picture) : new DeathCardPerk(NoEquipment, "") { Empty = true } };
+
+    /// <summary>
+    /// Death screen M3b: the Classic card's item rows in the original's order (PlayerDeathScreen.gfx <c>killer_mc</c>: three icon-and-name rows): the equipment item, then perk 1 and perk 2. Only rows the
+    /// card carries (none before <c>KillInfo</c>, none on a compact panel).
+    /// </summary>
+    public static IReadOnlyList<DeathCardPerk> Items(DeathCard? card)
+    {
+        if (card is null || card.Compact) return [];
+        var items = new List<DeathCardPerk>(3);
+        if (card.Equipment is { } e) items.Add(e);
+        items.AddRange(card.Perks);
+        return items;
     }
 
     static string Upper(string s) => s.ToUpperInvariant();

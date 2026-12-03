@@ -29,9 +29,9 @@ public sealed partial class DeathFade : CanvasLayer
     public float Alpha => Rules.Alpha;
 
     /// <summary>One frame (see <see cref="DeathFadeRules.Step"/>); returns the opacity drawn.</summary>
-    public float Step(bool enabled, bool dead, float respawnLeft, float dt)
+    public float Step(bool enabled, bool dead, float respawnLeft, float dt, float? fadeTotal = null)
     {
-        float a = Rules.Step(enabled, dead, respawnLeft, dt);
+        float a = Rules.Step(enabled, dead, respawnLeft, dt, fadeTotal);
         _black.Color = new Color(0f, 0f, 0f, a);
         _black.Visible = a > 0.001f;
         return a;

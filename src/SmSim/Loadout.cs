@@ -756,9 +756,16 @@ public static partial class Loadouts
     /// <summary>Whether the player's perks show enemies' health and armour bars: Tactical Readout, or Signum Link (the same for now; owner's decision 2026-10-30).</summary>
     public static bool ShowsEnemyBars(SimConfig c, PlayerState s) => HasPerk(c, s, TacticalReadoutPerk) || HasPerk(c, s, SignumLinkPerk);
 
-    /// <summary>The respawn wait of a player dying with its perks: <see cref="SimConfig.RespawnTime"/>, or <see cref="RapidDeploymentSeconds"/> with Rapid Deployment (never longer than the base).</summary>
-    public static float RespawnTime(SimConfig c, PlayerState s) =>
-        HasPerk(c, s, RapidDeploymentPerk) ? MathF.Min(c.RespawnTime, RapidDeploymentSeconds) : c.RespawnTime;
+    /// <summary>
+    /// The respawn wait of a player dying with its perks: <see cref="SimConfig.RespawnTime"/>; with Rapid Deployment, in Classic PvP (death screen M3b, owner 2026-12-01) the base times
+    /// <see cref="SpawnTimes.RapidHomeFactor"/> (<see cref="SpawnTimes.HomeTime"/>: 5 s to 3 s), elsewhere and with <c>--old-spawn-times</c> <see cref="RapidDeploymentSeconds"/> (never longer than the base).
+    /// </summary>
+    public static float RespawnTime(SimConfig c, PlayerState s)
+    {
+        bool rapid = HasPerk(c, s, RapidDeploymentPerk);
+        if (SpawnTimes.Active(c)) return SpawnTimes.HomeTime(c.RespawnTime, rapid);
+        return rapid ? MathF.Min(c.RespawnTime, RapidDeploymentSeconds) : c.RespawnTime;
+    }
 
     /// <summary>The class's default melee combo (empty without a class or melee weapon).</summary>
     public static IReadOnlyList<MeleeStep> Melee(SimConfig c, int playerClass) => ClassOf(c, playerClass)?.Melee ?? [];

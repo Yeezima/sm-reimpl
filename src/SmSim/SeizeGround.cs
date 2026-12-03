@@ -200,6 +200,16 @@ public sealed partial class World
         CheckScoreLimit();
     }
 
+    /// <summary>
+    /// Test aid (death screen M3b, the server's loopback-only <c>SM_SEIZE_OWNERS</c>): point <paramref name="point"/> owned by <paramref name="owner"/> at full hold (<see cref="Team.None"/>: neutral). Captures go on by the
+    /// rules from there. Nothing for an index out of range.
+    /// </summary>
+    public void TestSetPointOwner(int point, Team owner)
+    {
+        if (point < 0 || point >= _points.Length) return;
+        _points[point] = owner == Team.None ? default : new PointState(owner, owner, (int)Ticks(Rules?.NeutraliseTime ?? 0f), false);
+    }
+
     /// <summary>Points back to neutral and the scoring clock to zero (a new round).</summary>
     void ResetPoints()
     {

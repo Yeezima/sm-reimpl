@@ -162,6 +162,7 @@ if (cli.OldChargeCancelDelay) config = config with { ChargeInstantCancel = false
 if (cli.OldChargeMeleeChain) config = config with { ChargeMeleeChain = false };
 if (cli.OldLedgeHop) config = config with { LedgeHopCarry = false };   // sim/ledge-charge-hop (protocol 85): restore switch, config hash
 if (cli.OldLedgeChargeAir) config = config with { LedgeChargeHalfAir = false };   // sim/ledge-charge-air (protocol 90): restore switch, config hash
+if (cli.OldSpawnTimes) config = config with { ClassicSpawnTimes = false };   // death screen M3b (2026-12-01): restore switch, config hash
 if (cli.OldHopRules) config = config with { HopRules = false };   // sim/hop-rules (protocol 72): restore switch, config hash
 if (cli.OldFirstShot) config = config with { OldFirstShot = true };   // first shot (player feel item 1, 2026-11-30): restore switch, hashed only under the first-shot flag
 if (cli.OldLascannonReload) config = config with { LascannonTapReload = false };   // sim/lascannon-tap-reload (protocol 78): restore switch, config hash
