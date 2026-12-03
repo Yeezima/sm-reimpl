@@ -32,7 +32,7 @@ The register count change is in section 7.
 - **No file holds a death camera, a spectator camera or a shoulder swap.** Every walking curve puts the camera 0.644 m to the right; there is no left curve and no side setting. The rows "Shoulder side", "Death camera", "Death camera orbit" and "Spectator blend" are therefore ours with nothing in the data to refine; only a playtest can (section 8). The locale text `CHANGE CAMERA` (119476) and `KILLED BY:` (119478) next to the respawn texts are the only traces (question 13).
 - `camera_melee_settings`, `camera_marker_settings` and `camera_controlled_flight_settings` are campaign and vehicle cameras (a roaming "cameraman" with radius 10, fov 35, blend 0.5 s each way; the Thunderhawk and Valkyrie marker cameras). Not multiplayer.
 - Blend, relax and collision rules: still undecoded (round 2 had said so); no new source.
-- Zoom cycle: the texts 105867 and 111535 ("Additional Zoom mode ... (press [L3])") make the second zoom level a perk's content (Stalker Optics, Lascannon Optics) with the pad button named in the PC text; the binding label `Zoom Cycle` is 120988. Narrowed, not applied (question 15).
+- Zoom cycle: the texts 105867 and 111535 ("Additional Zoom mode ... (press [L3])") describe an additional zoom mode with the pad button named in the PC text (superseded 2026-12-03: the perk tables have no "Optics" perk that grants it, so what offered the mode is not established; spec rows "Controller-flavoured texts on the PC" and "Second zoom step"); the binding label `Zoom Cycle` is 120988. Narrowed, not applied (question 15).
 
 ### 2.2 Movement and the jump pack
 
@@ -162,7 +162,8 @@ New in this round:
     - Size: if the shipped default was 15 or 20 kills, matches here run two to three times longer; only the owner's memory of the default and the option list can say.
     - Fix scope: value (`MatchRules.ScoreLimit` default), config hash.
 15. **Zoom cycle is a perk's content.**
-    - Original: "Additional Zoom mode for the Stalker Bolter or Daemon Eye Bolter" and "... for the Lascannon" are the texts of the perks Stalker Optics and Lascannon Optics (their pad text names `[L3]`); the weapons' `zoom_levels` list `fov_2` (the lascannon's 2 degrees); a `Zoom Cycle` binding label exists (120988). Source: locale 105867, 111535, 120988; wargear `zoom_levels` (spec zoom rows).
+    - Superseded 2026-12-03 (zoom-steps-1201, lead 44): no "Optics" perk exists in the perk tables (`stalker_zoom_modes` is Burst Fire, `las_cannon_zoom` Lascannon Stabilizers), so the reading below is withdrawn; the zoom cycle is implemented (spec rows "Controller-flavoured texts on the PC" and "Second zoom step").
+    - Original: "Additional Zoom mode for the Stalker Bolter or Daemon Eye Bolter" and "... for the Lascannon" (their pad text names `[L3]`; first read as two perks' texts, see above); the weapons' `zoom_levels` list `fov_2` (the lascannon's 2 degrees); a `Zoom Cycle` binding label exists (120988). Source: locale 105867, 111535, 120988; wargear `zoom_levels` (spec zoom rows).
     - Ours: the view blends to `fov_1` only; the level cycle is not implemented (`R-2BE13C83`), and the two perks (`mp_perk_weap_stalker_zoom_modes`, `mp_perk_weap_las_cannon_zoom`) have nothing to switch.
     - Size: the stalker's second level equals the first (10 degrees), so only the lascannon differs (5.75 against 2 degrees); the perk is a half-empty choice for the stalker.
     - Fix scope: logic, client only (a zoom-cycle key, level blend); the PC key is not in the data (owner's memory).
