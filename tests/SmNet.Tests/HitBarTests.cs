@@ -32,4 +32,18 @@ public class HitBarTests
         Assert.Same(Config, HitBars.BodyOf(Config, null));
         Assert.Same(Config.For(1), HitBars.BodyOf(Config, 1));
     }
+
+    [Fact]
+    public void Max_armour_200_doubles_the_bar_and_report_maxima_of_every_class_and_the_ruled_body_is_cached()
+    {
+        // Item 5 review M1 / L2 (2026-12-03): the host rules' body (RuleSet.ApplyBody), as Loadouts.Body plays it.
+        var doubled = RuleSet.Apply(Config, RuleSet.Default.With(RuleId.ArmourMax, 200));
+        Assert.Equal((Config.HealthMax, 2f * Config.ShieldMax), HitBars.Maxima(doubled, 0));
+        Assert.Equal((85f, 0f), HitBars.Maxima(doubled, 1));   // the Ork boy's 0 armour stays 0
+        Assert.Same(HitBars.BodyOf(doubled, 0), HitBars.BodyOf(doubled, 0));
+        Assert.Same(HitBars.BodyOf(doubled, null), HitBars.BodyOf(doubled, null));
+        var noRegen = RuleSet.Apply(Config, RuleSet.Default.With(RuleId.ArmourRegen, 0));
+        Assert.Equal(0f, HitBars.BodyOf(noRegen, 0).ShieldRegenRate);
+        Assert.Equal(Config.ShieldMax, HitBars.Maxima(noRegen, 0).Shield);
+    }
 }
