@@ -199,6 +199,10 @@ public partial class NetworkView : Node3D
     /// </summary>
     public ContentExtras? ProfileOverride { get; init; }
 
+    /// <summary>Host rules M2: the owner of this view will join again on the server's profile when asked (false once <see cref="SmNet.ProfileFollow.MaxSwitches"/> switches ran in a row): a
+    /// view asked to switch then neither prints the refusal nor ends a bot, since <c>ModelViewer.TryProfileSwitch</c> replaces it.</summary>
+    public bool ProfileFollowAllowed { get; init; } = true;
+
     /// <summary>Host rules M2 restore switch <c>--no-profile-follow</c>: a server of another profile refuses this client as before host rules M2 (the lobby line), no automatic rejoin.</summary>
     internal static readonly bool NoProfileFollow = OS.GetCmdlineUserArgs().Contains("--no-profile-follow");
 
@@ -491,11 +495,13 @@ public partial class NetworkView : Node3D
                 GD.PrintErr(ConnectionGoneText() + (_bot ? " The bot ends." : ""));   // fix/stall-keepalive: a freeze of the client or a silent server (NetworkView.Stall.cs)
                 if (_bot) GetTree().Quit(3);
             }
+            if (_client.Status == ClientStatus.Rejected && ProfileSwitchWanted is not null && ProfileFollowAllowed) { UpdateOverlay(); return; }   // host rules M2: ModelViewer joins again on the server's profile
             if (_client.Status == ClientStatus.Rejected && !_goneNoted)
             {
                 _goneNoted = true;   // added content E1: say why in the console too (a --content or --ork-data mismatch names the server's profile)
                 if (_mapRefusal is not null) GD.PrintErr(_mapRefusal);   // a map this PC refused to load (Mapmaker look in play): the plain reason first
-                GD.PrintErr($"rejected by the server: {_client.RejectedBecause}{(string.IsNullOrEmpty(_client.RejectDetail) ? "" : " (" + _client.RejectDetail + ")")}" +
+                string? rejectDetail = ProfileSwitchWanted is { } wanted ? $"the server plays the {ContentProfiles.Name(wanted)} profile; {SmNet.ProfileFollow.MaxSwitches} switches in a row did not reach the match" : _client.RejectDetail;   // host rules M2: the follow gave up
+                GD.PrintErr($"rejected by the server: {_client.RejectedBecause}{(string.IsNullOrEmpty(rejectDetail) ? "" : " (" + rejectDetail + ")")}" +
                             (_bot ? "; the bot ends (exit code 4)." : ""));
                 if (_bot) GetTree().Quit(4);   // a refused bot (bots.cmd against a server with another profile) must not idle forever
             }

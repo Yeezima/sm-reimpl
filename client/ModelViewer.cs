@@ -428,6 +428,7 @@ public partial class ModelViewer : Node3D
                                       {
                                           Name = "Network", RequestedSide = side ?? SmSim.Team.None, PatientConnect = rejoin,
                                           ProfileOverride = _followProfile is { } follow && follow.Host == target ? follow.Content : null,   // host rules M2: the server's profile this address asked for
+                                          ProfileFollowAllowed = _profileSwitches < SmNet.ProfileFollow.MaxSwitches,   // host rules M2: past the cap the view shows its refusal (a bot ends)
                                           ShowScoreboard = args.ContainsKey("show-scoreboard"), WaitMatchEnd = args.ContainsKey("wait-match-end"),
                                           Spectate = args.GetValueOrDefault("spectate") ?? (args.ContainsKey("spectate") ? "action" : args.ContainsKey("observe") ? "observe" : null),
                                           Observe = args.ContainsKey("observe"), ObservePose = args.GetValueOrDefault("observe-pose"), ObserveTour = args.GetValueOrDefault("observe-tour"), ObserveFollow = args.ContainsKey("observe-follow"),   // protocol 46: a spectator (NetworkView.Observer.cs)
