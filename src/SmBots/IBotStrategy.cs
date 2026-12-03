@@ -41,4 +41,10 @@ public interface IBotStrategy
     /// bot tactics M1 fix pass: a bot overwatching from its peek cell stands set), false (default) strafes as before.
     /// </summary>
     bool HoldStill(ClassicBotBrain brain, PlayerState me) => false;
+    /// <summary>
+    /// In the gunfight, where the bot would strafe: the strafe it takes (-1 left to 1 right), given the Classic strafe <paramref name="strafe"/>, and a forward move
+    /// <paramref name="forward"/> (-1 to 1). Default: held (0) when <see cref="HoldStill"/>, else <paramref name="strafe"/> as before, no forward move. Classic fireteams
+    /// (bot tactics M1 pass 4, owner 2026-12-03): the no-cover hold strafes A/D round its spot.
+    /// </summary>
+    float FightStrafe(ClassicBotBrain brain, PlayerState me, float strafe, out float forward) { forward = 0f; return HoldStill(brain, me) ? 0f : strafe; }
 }

@@ -154,18 +154,19 @@ public class BotFireteamIsolationTests
             Assert.Equal(ClassicBotStrategy.Instance.HoldStill(live, a.Me), ClassicBotStrategy.Instance.HoldStill(shadow, b.Me));
             last = ia;
             if (tick % 30 == 0) Thread.Sleep(5);   // give the pool's cover map and searches time to land (they are handed on at a poll, the same one for both)
+            if (!fireteam && tick < 600) Thread.Sleep(10);   // M1 pass 4: a loaded test host (the filtered run) got there late
         }
         Assert.True(fireteam, "the fireteam layer drove the bot at some tick");
     }
 
     [Fact]
-    public void Without_a_cover_cell_the_bot_holds_where_it_stands()
+    public void Without_a_cover_cell_the_bot_holds_about_three_seconds_strafing_a_and_d_round_its_spot_then_fights()
     {
         var work = new BotWork();
         var a = new YardWorld(work, open: true); var b = new YardWorld(work, open: true);
         var live = Brain(a, []); var shadow = Brain(b, []);
         PlayerInput? last = null;
-        int holding = 0;
+        int holding = 0, run = 0, longest = 0, left = 0, right = 0, after = 0;
         for (uint tick = 1; tick <= 1500; tick++)
         {
             Scene(a, tick, last); Scene(b, tick, last);
@@ -175,16 +176,66 @@ public class BotFireteamIsolationTests
             var ia = live.Hold(live.Step(tick));
             var ib = shadow.Hold(shadow.Step(tick));
             Assert.Equal(ia, ib);
+            Assert.Equal(live.FireteamGoalText, shadow.FireteamGoalText);
             if (live.FireteamGoalText == "Hold")
             {
-                holding++;
+                holding++; run++; longest = Math.Max(longest, run);
                 var spot = live.FireteamSpot;
-                Assert.True(new Vector2(a.Me.Position.X - spot.X, a.Me.Position.Y - spot.Y).Length() <= 3f, $"tick {tick}: {a.Me.Position} strayed from the hold at {spot}");
+                Assert.True(new Vector2(a.Me.Position.X - spot.X, a.Me.Position.Y - spot.Y).Length() <= 2.6f, $"tick {tick}: {a.Me.Position} strayed from the hold at {spot}");
+                if (ia.MoveX < -0.5f) left++;
+                if (ia.MoveX > 0.5f) right++;
+            }
+            else run = 0;
+            if (live.FireteamGoalText == "HoldDone")
+            {
+                after++;
+                Assert.Null(ClassicBotStrategy.Instance.Post(live, a.Me));          // the layer stands aside: the normal fight
+                Assert.Null(ClassicBotStrategy.Instance.PostReturn(live, a.Me));
             }
             last = ia;
             if (tick % 30 == 0) Thread.Sleep(5);
+            if (live.FireteamGoalText == "None" && tick < 600) Thread.Sleep(10);   // a loaded test host: let the pool's cover map land before the scene runs on
         }
-        Assert.True(holding > 300, $"the bot held in place ({holding} ticks)");
+        Assert.True(holding >= 60, $"the bot held in place ({holding} ticks)");
+        Assert.True(longest <= (ClassicBotBrain.FtHoldTime + 0.2) * 30, $"a hold lasted {longest} ticks (about {ClassicBotBrain.FtHoldTime} s wanted)");
+        Assert.True(left > 5 && right > 5, $"the hold strafes both ways (A {left} ticks, D {right} ticks)");
+        Assert.True(after > 300, $"the bot fought on after the hold ({after} ticks)");
+        Assert.True(live.FireteamHoldEnds >= 1);
+    }
+
+    [Fact]
+    public void The_hold_strafes_a_and_d_even_while_the_buddy_moves_and_that_strafe_is_not_counted_as_moving()
+    {
+        var work = new BotWork();
+        var a = new YardWorld(work, open: true); var b = new YardWorld(work, open: true);
+        var live = Brain(a, []); var shadow = Brain(b, []);
+        PlayerInput? last = null;
+        int swings = 0;
+        double bothInHold = 0, rawInHold = 0;
+        for (uint tick = 1; tick <= 900; tick++)
+        {
+            Scene(a, tick, last, buddyMoves: true); Scene(b, tick, last, buddyMoves: true);
+            b.Me = a.Me;
+            b.Yaw = a.Yaw; b.Pitch = a.Pitch;
+            work.Poll();
+            double both0 = live.FireteamBothBuddy, raw0 = live.FireteamBothBuddyRaw;
+            bool held = live.FireteamGoalText == "Hold";
+            var ia = live.Hold(live.Step(tick));
+            var ib = shadow.Hold(shadow.Step(tick));
+            Assert.Equal(ia, ib);
+            if (held && live.FireteamGoalText == "Hold")
+            {
+                bothInHold += live.FireteamBothBuddy - both0;
+                rawInHold += live.FireteamBothBuddyRaw - raw0;
+                if (live.FireteamBuddyMoving && MathF.Abs(ia.MoveX) > 0.5f) swings++;
+            }
+            last = ia;
+            if (tick % 30 == 0) Thread.Sleep(5);
+            if (live.FireteamGoalText == "None" && tick < 450) Thread.Sleep(10);   // a loaded test host: let the pool's cover map land before the scene runs on
+        }
+        Assert.True(swings > 5, $"the hold strafed while the buddy moved ({swings} ticks)");
+        Assert.True(rawInHold > 0, $"the strict definition counted the hold's strafe ({rawInHold:F1} s)");
+        Assert.Equal(0.0, bothInHold);   // the gate's definition: a strafe within 2 m of the hold spot is not moving
     }
 
     [Fact]
@@ -209,6 +260,8 @@ public class BotFireteamIsolationTests
             {
                 moving++;
                 Assert.True(ClassicBotStrategy.Instance.HoldStill(live, a.Me), $"tick {tick}: the buddy moves, so no strafe");
+                if (live.FireteamGoalText != "Hold")   // M1 pass 4: only the no-cover hold strafes (A/D within its radius) while the buddy moves
+                    Assert.Equal(0f, ClassicBotStrategy.Instance.FightStrafe(live, a.Me, 1f, out _));
             }
             last = ia;
             if (tick % 30 == 0) Thread.Sleep(5);

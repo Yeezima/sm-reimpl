@@ -20,7 +20,9 @@ namespace SmBots;
 /// back to the peek cell while firing), <see cref="FireteamFightGoal"/> (the bound while firing) and <see cref="FireteamIdle"/> (walk to the cell or hold it while nothing is in
 /// sight). The retreat, the melee push, posts, grenades, stims, melee, charges and the jump script are untouched and win: the layer stands aside while the bot retreats or
 /// pushes, holds a post, or has an enemy within <see cref="BotFireteam.YieldRange"/> m. M1 pass 3 (lead 44 ruling 2026-12-03): when no cover cell is found the bot holds
-/// where it stands (Overwatch in place, no strafe; it still bounds on its turn), and a bot whose buddy is on the move does not strafe.
+/// where it stands (Overwatch in place; it still bounds on its turn), and a bot whose buddy is on the move does not strafe. M1 pass 4 (owner 2026-12-03, "timed hold then
+/// fight, but also make them strafe a and d so they're not so easy to be shot"): that hold lasts <see cref="FtHoldTime"/> s, strafing left and right within
+/// <see cref="FtFireStray"/> m of its spot, then the bot fights normally (the Classic strafe fight) until its next bound or cover cell.
 /// </para>
 /// <para>
 /// Off: <c>--bot-no-fireteams</c> (everything as before the overhaul), Seize Ground (M3), a <c>--bot-goal</c> / <c>--bot-route</c> or <c>--bot-melee</c> test aid, or any
@@ -57,8 +59,18 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     bool FtHeardApproach(PlayerState me) => false;
 
-    /// <summary>The layer's goal: the peek cycle's fire or hide cell, the bound cell, or (M1 pass 3) holding where it stood when no cover cell was found.</summary>
-    enum FtGoal { None, Fire, Hide, Bound, Hold }
+    /// <summary>
+    /// The layer's goal: the peek cycle's fire or hide cell, the bound cell, (M1 pass 3) holding where it stood when no cover cell was found, or (M1 pass 4) that hold over:
+    /// the layer stands aside to the normal fight (still in Overwatch: it bounds on its turn and takes a cover cell when a search finds one).
+    /// </summary>
+    enum FtGoal { None, Fire, Hide, Bound, Hold, HoldDone }
+
+    /// <summary>M1 pass 4 (owner 2026-12-03 "timed hold then fight"; ours, an estimate, tunable): seconds the no-cover hold lasts before the bot fights normally.</summary>
+    internal const double FtHoldTime = 3.0;
+    /// <summary>M1 pass 4 (owner 2026-12-03 "strafe a and d"; ours): metres either side of the hold spot (across the line to the enemy) at which the hold's strafe turns back.</summary>
+    internal const float FtHoldSwing = 1.5f;
+    /// <summary>M1 pass 4 (ours): metres off the hold's strafe line (toward or away from the enemy) before a W/S nudge brings the bot back onto it.</summary>
+    const float FtHoldLine = 0.3f;
 
     BotBound? _ft;
     int _ftLife = int.MinValue;
@@ -93,6 +105,12 @@ public sealed partial class ClassicBotBrain
     readonly Dictionary<int, float> _ftWeaponPref = new();
     /// <summary>M1 pass 3: where the bot holds when no cover cell was found (its feet when the hold began).</summary>
     V3 _ftHoldSpot;
+    /// <summary>M1 pass 4: when the hold began (the layer's clock), and the side the hold's A/D strafe is on (-1 left, 1 right, 0 not chosen yet).</summary>
+    double _ftHoldSince;
+    int _ftSwing;
+    /// <summary>M1 pass 4 (lead 46 ruling 2026-12-03): the first decision's start-up (about 7 ms in the team phase) is paid off the frame loop at the first life.</summary>
+    bool _ftWarmed;
+    System.Threading.Tasks.Task<bool>? _ftWarmTask;
     /// <summary>M1 pass 3: the buddy has been on the move for <see cref="FtBuddyMovingFor"/> s (the last decision's reading): no strafe (<see cref="FireteamHoldStill"/>).</summary>
     bool _ftBuddyMoving;
     const double FtBuddyMovingFor = 0.2;
@@ -110,7 +128,19 @@ public sealed partial class ClassicBotBrain
     /// <summary>M1 pass 3: the layer's event lines wait here and print with the next "fireteam:" line (a print inside the decision stalled the frame loop for up to 100 ms).</summary>
     readonly System.Text.StringBuilder _ftEvents = new();
 
-    sealed class FtMotion { public double SlowSince = double.NaN, FastSince = double.NaN; }
+    /// <summary>
+    /// A player's motion: slow (set) or fast since when, and (M1 pass 4, the redefined both-moving metric) its feet sampled every <see cref="FtPlaceEvery"/> s over the last
+    /// <see cref="FtPlaceSamples"/> samples, whose mean stands in for a teammate's hold spot (another bot's hold is not in the snapshot).
+    /// </summary>
+    sealed class FtMotion
+    {
+        public double SlowSince = double.NaN, FastSince = double.NaN, PlacedAt = double.NegativeInfinity;
+        public readonly V3[] Places = new V3[FtPlaceSamples];
+        public int PlaceCount, PlaceNext;
+    }
+    /// <summary>M1 pass 4: the both-moving metric's place window for teammates: one sample every 0.2 s, ten kept (2 s; ours).</summary>
+    const double FtPlaceEvery = 0.2;
+    const int FtPlaceSamples = 10;
     readonly Dictionary<int, FtMotion> _ftMotion = new();
     /// <summary>The first primary each teammate was last seen holding (the slim snapshot shows only the weapon in hand), forgotten at its death.</summary>
     readonly Dictionary<int, int> _ftPrimary = new();
@@ -123,6 +153,12 @@ public sealed partial class ClassicBotBrain
     double _sSearchMs, _sSearchMax, _sStepUs, _sStepMax;
     /// <summary>M1 pass 3: seconds active holding in place (no cover cell), and each search stage's total wall time (ms; added on the search threads under its lock).</summary>
     double _sHold;
+    /// <summary>
+    /// M1 pass 4: engaged seconds after a hold ran out (the normal fight, no cover cell), the holds that ran out, and the both-moving seconds by the old strict definition
+    /// (both over 1 m/s; the gate's definition no longer counts a strafe within 2 m of the hold spot).
+    /// </summary>
+    double _sHoldFight, _sBothBuddyRaw, _sBothNearRaw;
+    int _sHoldEnds;
     readonly double[] _sSearchStages = new double[BotCoverPick.StageCount];
     readonly List<double> _sSearchList = [];
     readonly int[] _sSpread = new int[61];
@@ -155,10 +191,11 @@ public sealed partial class ClassicBotBrain
         if (!ReferenceEquals(_strategy, ClassicBotStrategy.Instance) || _config is null || _client.Collision is null || !_client.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) { _ftBuddyMoving = false; return; }
         double now = _connectedFor;
         long observed = System.Diagnostics.Stopwatch.GetTimestamp();
-        FtObserve(me, now);
+        FtObserve(me, now, wasActive);
         double obsUs = System.Diagnostics.Stopwatch.GetElapsedTime(observed).TotalMilliseconds * 1000.0;
         _sObserveUs += obsUs; _sObserveN++; _sObserveMax = Math.Max(_sObserveMax, obsUs);
         if (BotNoFireteams) { _ftBuddyMoving = false; FtLog(me, now, "off"); return; }
+        FtWarm(me);
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         // M1 fix pass: a walk the layer drove that got stuck since the last tick (the nav agent's count rose under a fireteam goal) marks its cell as bad.
         if (_navAgent is { } agent)
@@ -215,10 +252,52 @@ public sealed partial class ClassicBotBrain
     internal bool FireteamHoldStill(PlayerState me) =>
         _ftBuddyMoving || (_ftActive && _ftGoal is (FtGoal.Fire or FtGoal.Hide or FtGoal.Hold) && FireteamPostReturn(me) is null);
 
+    /// <summary>
+    /// The fight's strafe (<see cref="IBotStrategy.FightStrafe"/>): M1 pass 4 (owner 2026-12-03, "make them strafe a and d"): during the no-cover hold, within the step-back
+    /// limit of its spot, the bot strafes left and right across the line to the enemy, turning back <see cref="FtHoldSwing"/> m either side of the spot (even while its
+    /// buddy moves: it stays within the hold's radius); else <see cref="FireteamHoldStill"/> holds the Classic strafe <paramref name="strafe"/>, or it goes on as before.
+    /// </summary>
+    internal float FireteamStrafe(PlayerState me, float strafe, out float forward)
+    {
+        forward = 0f;
+        if (_ftActive && _ftGoal == FtGoal.Hold && FireteamPostReturn(me) is null) return FtHoldSwingSide(me, strafe, out forward);
+        return FireteamHoldStill(me) ? 0f : strafe;
+    }
+
+    /// <summary>
+    /// M1 pass 4: the hold's A/D side this tick (-1, 0 or 1): turns back beyond <see cref="FtHoldSwing"/> m of the spot across the line to the enemy, or where the ground on
+    /// that side is not walkable. <paramref name="forward"/>: a W/S nudge back onto that line when the bot is more than <see cref="FtHoldLine"/> m off it (the line turns
+    /// with the aim, so a pure strafe drifts toward the 2 m step-back).
+    /// </summary>
+    float FtHoldSwingSide(PlayerState me, float classic, out float forward)
+    {
+        var ahead = new System.Numerics.Vector2(-MathF.Sin(_yaw), MathF.Cos(_yaw));
+        var right = new System.Numerics.Vector2(ahead.Y, -ahead.X);
+        float ox = me.Position.X - _ftHoldSpot.X, oy = me.Position.Y - _ftHoldSpot.Y;
+        float lateral = ox * right.X + oy * right.Y, along = ox * ahead.X + oy * ahead.Y;
+        forward = MathF.Abs(along) > FtHoldLine ? Math.Clamp(-along, -1f, 1f) : 0f;
+        if (_ftSwing == 0) _ftSwing = classic < 0f ? -1 : 1;
+        if (lateral * _ftSwing >= FtHoldSwing) _ftSwing = -_ftSwing;
+        if (Nav is { } nav && !nav.CanWalk(me.Position, right * (_ftSwing * BotStrafeCheck)))
+        {
+            if (lateral * -_ftSwing < FtHoldSwing && nav.CanWalk(me.Position, right * (-_ftSwing * BotStrafeCheck))) _ftSwing = -_ftSwing;
+            else return 0f;
+        }
+        return _ftSwing;
+    }
+
+    /// <summary>M1 pass 4 (the redefined both-moving metric): this bot is strafing within <see cref="FtFireStray"/> m of its no-cover hold spot (not counted as moving).</summary>
+    bool FtHoldStrafing(PlayerState me, bool active) =>
+        active && _ftGoal == FtGoal.Hold && Flat(me.Position, _ftHoldSpot) <= FtFireStray && MathF.Abs(me.Position.Z - _ftHoldSpot.Z) <= 2f;
+
     /// <summary>Test reads (M1 pass 3): the layer's goal, its spot, and whether the buddy counts as moving.</summary>
     internal string FireteamGoalText => _ftGoal.ToString();
     internal V3 FireteamSpot => _ftSpot;
     internal bool FireteamBuddyMoving => _ftBuddyMoving;
+    /// <summary>Test reads (M1 pass 4): the both-moving seconds with the buddy by the gate's definition and by the old strict one, and the holds that ran out.</summary>
+    internal double FireteamBothBuddy => _sBothBuddy;
+    internal double FireteamBothBuddyRaw => _sBothBuddyRaw;
+    internal int FireteamHoldEnds => _sHoldEnds;
 
     /// <summary>While fighting in a bound: the bound cell (the bot walks there firing), else null.</summary>
     internal V3? FireteamFightGoal(PlayerState me, PlayerState target, float horizontal) =>
@@ -245,7 +324,37 @@ public sealed partial class ClassicBotBrain
         _yaw = MathF.Atan2(-(_ftFace.X - me.Position.X), _ftFace.Y - me.Position.Y);
         _pitch = 0f;
         _botNote = $"fireteam overwatch ({(_ftGoal switch { FtGoal.Fire => "peeking", FtGoal.Hold => "holding: no cover cell", _ => "hidden" })}; {_ftRole.ToString().ToLowerInvariant()}{(_ftBuddy >= 0 ? $" with P{_ftBuddy}" : "")})";
-        return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);
+        // M1 pass 4: the hold strafes left and right round its spot (owner 2026-12-03), the peek cells stand.
+        float forward = 0f, side = _ftGoal == FtGoal.Hold ? FtHoldSwingSide(me, 1f, out forward) : 0f;
+        return new PlayerInput(tick, side, forward, _yaw, InputButtons.None, 0f);
+    }
+
+    /// <summary>
+    /// M1 pass 4 (lead 46 ruling 2026-12-03): once, at the bot's first life, the first decision's start-up (the team phase's first calls, about 7 ms at t of about 7 s in pass
+    /// 3's timing entry: the code's first compile and the weapon rules' first use) is paid on the thread pool. The results are thrown away; nothing the bot does changes.
+    /// </summary>
+    void FtWarm(PlayerState me)
+    {
+        if (_ftWarmTask is { IsCompleted: true } done) { ForgetJob(done); _ftWarmTask = null; }
+        if (_ftWarmed || !me.Alive || _config is not { } c) return;
+        _ftWarmed = true;
+        var self = me;
+        _ftWarmTask = BrainJob($"fireteam warm {_client.PlayerId}", () =>
+        {
+            float sum = 0f;
+            foreach (var w in c.Weapons) sum += BotFireteam.WeaponPreference(c, w.Name);
+            string role = Loadouts.ClassOf(c, self.Class)?.Role ?? "";
+            int primary = Loadouts.WeaponIndex(c, self, WeaponSlot.Ranged);
+            var a = new BotFireteam.Member(1, self.Position, BotFireteam.Tier(role), BotFireteam.NeutralWeapon);
+            var b = new BotFireteam.Member(2, self.Position + new V3(5f, 0f, 0f), BotFireteam.Tier("heavy"), BotFireteam.CoverWeapon);
+            var team = new List<BotFireteam.Member> { a, b };
+            int buddy = BotFireteam.Buddy(1, team);
+            bool mover = BotFireteam.DesignatedMover(a, b, self.Position + new V3(0f, 30f, 0f)) ^ BotFireteam.CoversFirst(a, b) ^ BotFireteam.SameKey(a, b)
+                ^ BotFireteam.ShouldDisplace(a.Position, b.Position, null, 0.0);
+            var profile = BotProfiles.For(null, role);
+            var duty = BotPosts.DutyOf(1, [(1, role), (2, "heavy")]);
+            return sum >= 0f || primary >= 0 || buddy >= 0 || mover || duty.GetHashCode() != 0 || profile.Key.Length > 0;
+        }, _navCancel.Token);
     }
 
     // ---- the decision ----
@@ -543,17 +652,28 @@ public sealed partial class ClassicBotBrain
                 _ftGoal = firing ? FtGoal.Fire : FtGoal.Hide;
                 _ftSpot = firing ? cell.Fire : cell.Hide;
             }
-            else
+            else if (_ftGoal != FtGoal.HoldDone)
             {
                 // M1 pass 3 (lead 44 ruling 2026-12-03): no cover cell (none found yet, or none at all): Overwatch in place, where the bot stood when the hold began.
-                if (_ftGoal != FtGoal.Hold) _ftHoldSpot = me.Position;
-                _ftGoal = FtGoal.Hold;
-                _ftSpot = _ftHoldSpot;
+                // M1 pass 4 (owner 2026-12-03, "timed hold then fight"): for FtHoldTime s, strafing A/D round the spot; then the normal fight until the next bound or cell.
+                if (_ftGoal != FtGoal.Hold) { _ftHoldSpot = me.Position; _ftHoldSince = now; _ftSwing = 0; }
+                if (now - _ftHoldSince >= FtHoldTime)
+                {
+                    _ftGoal = FtGoal.HoldDone;
+                    _sHoldEnds++;
+                    FtLogEvent($"hold ends after {now - _ftHoldSince:F1} s: fights until its next bound");
+                }
+                else
+                {
+                    _ftGoal = FtGoal.Hold;
+                    _ftSpot = _ftHoldSpot;
+                }
             }
         }
         _ftFace = threat.Position;
-        _ftActive = _ftGoal != FtGoal.None && !yield;
+        _ftActive = _ftGoal is not (FtGoal.None or FtGoal.HoldDone) && !yield;
         if (_ftActive) { _sActive += dt; if (_ftGoal == FtGoal.Hold) _sHold += dt; }
+        else if (_ftGoal == FtGoal.HoldDone) _sHoldFight += dt;
         FtPhase(FtPhaseWatch);
     }
 
@@ -686,7 +806,7 @@ public sealed partial class ClassicBotBrain
     /// Every tick: the teammates' motion (set or moving) and first primaries; every 0.2 s the both-moving sample (with the buddy, and with the nearest teammate within the buddy
     /// range, while an enemy within 60 m is in sight); every 0.5 s the nearest-teammate spread sample. Changes nothing the bot does.
     /// </summary>
-    void FtObserve(PlayerState me, double now)
+    void FtObserve(PlayerState me, double now, bool active)
     {
         void Track(PlayerState s)
         {
@@ -694,6 +814,13 @@ public sealed partial class ClassicBotBrain
             if (!_ftMotion.TryGetValue(s.PlayerId, out var m)) _ftMotion[s.PlayerId] = m = new FtMotion();
             if (FlatSpeed(s) < BotFireteam.SetSpeed) { if (double.IsNaN(m.SlowSince)) m.SlowSince = now; m.FastSince = double.NaN; }
             else { if (double.IsNaN(m.FastSince)) m.FastSince = now; m.SlowSince = double.NaN; }
+            if (now - m.PlacedAt >= FtPlaceEvery)
+            {
+                m.PlacedAt = now;
+                m.Places[m.PlaceNext] = s.Position;
+                m.PlaceNext = (m.PlaceNext + 1) % FtPlaceSamples;
+                if (m.PlaceCount < FtPlaceSamples) m.PlaceCount++;
+            }
         }
         Track(me);
         foreach (var o in _lastOthers)
@@ -736,11 +863,16 @@ public sealed partial class ClassicBotBrain
         bool visible = false;
         for (int i = 0; i < found && !visible; i++) visible = BotSees(me, _ftNearBuf[i]);
         if (!visible) return;
-        bool meMoving = FlatSpeed(me) > BotFireteam.SetSpeed;
+        // M1 pass 4 (lead 46 ruling 2026-12-03): a strafe within 2 m of the hold spot is not moving; bounds and relocations are. This bot knows its own hold; a teammate's
+        // is not in the snapshot, so a teammate within 2 m of its mean place over the last 2 s counts as in place (the old strict counts are kept as "raw").
+        bool meFast = FlatSpeed(me) > BotFireteam.SetSpeed;
+        bool meMoving = meFast && !FtHoldStrafing(me, active);   // active: the last decision's (the step clears it before observing)
         if (near is { } n && nearD <= BotFireteam.BuddyRange)
         {
             _sVisNear += 0.2;
-            if (meMoving && FlatSpeed(n) > BotFireteam.SetSpeed) _sBothNear += 0.2;
+            bool fast = FlatSpeed(n) > BotFireteam.SetSpeed;
+            if (meFast && fast) _sBothNearRaw += 0.2;
+            if (meMoving && fast && !FtInPlace(n)) _sBothNear += 0.2;
         }
         if (_ftBuddy >= 0)
             foreach (var buddy in _lastOthers)
@@ -749,10 +881,26 @@ public sealed partial class ClassicBotBrain
                 if (buddy.Alive)
                 {
                     _sVisBuddy += 0.2;
-                    if (meMoving && FlatSpeed(buddy) > BotFireteam.SetSpeed) _sBothBuddy += 0.2;
+                    bool fast = FlatSpeed(buddy) > BotFireteam.SetSpeed;
+                    if (meFast && fast) _sBothBuddyRaw += 0.2;
+                    if (meMoving && fast && !FtInPlace(buddy)) _sBothBuddy += 0.2;
                 }
                 break;
             }
+    }
+
+    /// <summary>
+    /// M1 pass 4 (the both-moving metric): a teammate within <see cref="FtFireStray"/> m (flat) of its mean place over the last 2 s (at least 1 s of samples): strafing
+    /// round a spot, not relocating.
+    /// </summary>
+    bool FtInPlace(PlayerState s)
+    {
+        if (!_ftMotion.TryGetValue(s.PlayerId, out var m) || m.PlaceCount < FtPlaceSamples / 2) return false;
+        float x = 0f, y = 0f;
+        for (int i = 0; i < m.PlaceCount; i++) { x += m.Places[i].X; y += m.Places[i].Y; }
+        x /= m.PlaceCount; y /= m.PlaceCount;
+        float dx = s.Position.X - x, dy = s.Position.Y - y;
+        return dx * dx + dy * dy <= FtFireStray * FtFireStray;
     }
 
     /// <summary>The "fireteam:" line every <see cref="FireteamLogEvery"/> s (cumulative since the bot joined; the gates read each bot's last line).</summary>
@@ -771,8 +919,8 @@ public sealed partial class ClassicBotBrain
         int special = (b?.Deadlocks ?? 0) + (b?.Displacements ?? 0) + (b?.Patiences ?? 0);
         GD.Print($"t {now:F1} s: id {_client.PlayerId} fireteam: {mode} tier {BotFireteam.Tier(role)} key {_botPreset?.Preset.Key ?? "-"} profile {profile.Key} job {profile.Job.ToString().ToLowerInvariant()}; "
             + $"role {_ftRole.ToString().ToLowerInvariant()} buddy {(_ftBuddy >= 0 ? $"P{_ftBuddy}" : "none")} state {(b?.Now.ToString().ToLowerInvariant() ?? "idle")}{(mode == "on" && _ftRole == BotFireteam.Role.None ? $" ({_ftWhyOff})" : "")}; "
-            + $"engaged {_sEngaged:F1} s active {_sActive:F1} s paired {_sPaired:F1} s cover {_sCover:F1} s mover {_sMover:F1} s overwatch {_sOverwatch:F1} s bound {_sBound:F1} s solo {_sSolo:F1} s hold {_sHold:F1} s; "
-            + $"both-moving buddy {_sBothBuddy:F1}/{_sVisBuddy:F1} s nearest {_sBothNear:F1}/{_sVisNear:F1} s; "
+            + $"engaged {_sEngaged:F1} s active {_sActive:F1} s paired {_sPaired:F1} s cover {_sCover:F1} s mover {_sMover:F1} s overwatch {_sOverwatch:F1} s bound {_sBound:F1} s solo {_sSolo:F1} s hold {_sHold:F1} s holdfight {_sHoldFight:F1} s hold-ends {_sHoldEnds}; "
+            + $"both-moving buddy {_sBothBuddy:F1}/{_sVisBuddy:F1} s nearest {_sBothNear:F1}/{_sVisNear:F1} s raw {_sBothBuddyRaw:F1} {_sBothNearRaw:F1} s; "
             + $"bounds {b?.Bounds ?? 0} (turn/solo {(b?.Bounds ?? 0) - special} deadlock {b?.Deadlocks ?? 0} displace {b?.Displacements ?? 0} patience {b?.Patiences ?? 0}; arrived {b?.Arrivals ?? 0} timeout {b?.Timeouts ?? 0} seen {b?.Seen ?? 0} yield {b?.Yields ?? 0} stuck {b?.Stucks ?? 0}) stuck-cells {_sStuckCells} "
             + $"no-cell {_sNoCell} no-bound {_sNoBound} push-ends {_sCoverPushEnds}; "
             + $"searches {_sSearches} mean {(_sSearches > 0 ? _sSearchMs / _sSearches : 0):F1} ms p95 {p95:F1} ms max {_sSearchMax:F1} ms; step mean {(_sStepCount > 0 ? _sStepUs / _sStepCount : 0):F1} us max {_sStepMax:F0} us n {_sStepCount}; "
