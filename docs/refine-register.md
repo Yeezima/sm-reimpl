@@ -44,7 +44,7 @@ Scanned 4811 spec table rows: **3616 tagged**, 776 not tagged (read from data wi
 | Sound mix (critical) | 318 | 299 | 230 | 68 | 0 |
 | Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
-| Perks | 52 | 43 | 30 | 24 | 0 |
+| Perks | 52 | 42 | 29 | 25 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
@@ -53,14 +53,14 @@ Scanned 4811 spec table rows: **3616 tagged**, 776 not tagged (read from data wi
 | Core simulation (provisional values) | 903 | 856 | 670 | 242 | 1 |
 | General game design | 374 | 372 | 133 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3616** | 3288 | 2491 | 1060 | 37 |
+| **All areas** | **3616** | 3287 | 2490 | 1061 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
 | kind: ours | 2360 |
-| confidence: medium | 1238 |
+| confidence: medium | 1237 |
 | confidence: low | 1141 |
 | notes: ours | 504 |
 | kind: interpretation | 481 |
@@ -69,13 +69,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: provisional | 114 |
 | confidence: none (low) | 112 |
 | notes: provisional | 90 |
-| kind: user's knowledge | 55 |
+| kind: user's knowledge | 54 |
 | kind: choice | 46 |
 | section: provisional | 37 |
 | kind: approximation | 34 |
 | section: placeholder | 34 |
 | notes: interpretation | 33 |
-| notes: user's knowledge | 32 |
+| notes: user's knowledge | 33 |
 | kind: placeholder | 24 |
 | notes: open question | 23 |
 | kind: gap (not reproduced) | 20 |
@@ -3116,7 +3116,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-8EC05A92` | Rapid Deployment: respawn time | **3 s** for a player with the perk (the base `SimConfig.RespawnTime` stays 5 s; never longer than the base); read when the player dies. Since death screen M3b (owner 2026-12-01) in Classic PvP the base times 0.6 (3 s at the default base) and a control point… (s) | kind: user's knowledge; confidence: medium | **owner's recollection** (2026-10-30) | Rapid Deployment: respawn time: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 3 s for a player with the perk (the base SimConfig.RespawnTime stays… | ☐ |
+| `R-8EC05A92` | Rapid Deployment: respawn time | **3 s** for a player with the perk (the base `SimConfig.RespawnTime` stays 5 s; never longer than the base); read when the player dies. Since death screen M3b (owner 2026-12-01) in Classic PvP the base times 0.6 (3 s at the default base) and a control point… (s) | notes: user's knowledge | **owner's recollection** (2026-10-30: the 3 s); owner decision 2026-12-03 (x 0.6, also under a custom respawn) | Rapid Deployment: respawn time: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 3 s for a player with the perk (the base SimConfig.RespawnTime stays… | ☐ |
 | `R-93023974` | Weapon Versatility: who | Tactical only (the data's role `tactical`: Tactical Marine and Chaos Space Marine Tactical); another class's request is dropped by the server (class) | kind: user's knowledge; confidence: medium | **owner's decision** (2026-10-30) | Weapon Versatility: who: compare with SM1 by feel or video. Ours: Tactical only (the data's role tactical: Tactical Marine and Chaos… | ☐ |
 | `R-F5903420` | Weapon Versatility: the third slot | slot 1 pistol (key 1), slot 2 primary (key 2), slot 3 a second primary (key 3, `InputButtons.SlotSecond`); the second primary is chosen in the class creator among the class's primaries (default: none; key 3 then does nothing); its ammunition and heat are its… (slot) | kind: user's knowledge; confidence: medium | **owner's decision** (2026-10-30) | Weapon Versatility: the third slot: compare with SM1 by feel or video. Ours: slot 1 pistol (key 1), slot 2 primary (key 2), slot 3 a second… | ☐ |
 | `R-881208E3` | Weapon Versatility: validation | the server keeps the request only for a Tactical holding the perk (either perk slot) and a weapon of the class's primary list; else none (`Loadouts.SecondIndex`, `Loadouts.Resolve`); a dead perk after a class change drops it at the next respawn | kind: ours | ours (rule of the owner's decision) | Weapon Versatility: validation: compare with SM1 by feel or video. Ours: the server keeps the request only for a Tactical holding the perk… | ☐ |
