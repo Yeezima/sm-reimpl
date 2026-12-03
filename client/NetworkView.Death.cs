@@ -549,6 +549,11 @@ public partial class NetworkView
             }
             return false;
         }
+        if (!OldZoomSteps)   // zoom-steps-1201 (lead 44 L1, L2): the rig does not run while dead, so the zoom step and the zoomed mouse scale end here, not at the respawn (the death orbit turns at the plain scale)
+        {
+            _zoomStep.Reset();
+            _mouseScale = 1f;
+        }
         var feet = _gameSpace.Transform * new Vector3(me.Position.X, me.Position.Y, me.Position.Z);
         var rd = OwnRagdoll;
         var focus = rd is not null ? rd.FocusPoint : JumpDeathFocus(me.PlayerId) ?? feet + Vector3.Up * 1.2f;   // a jump death in mid-air: the falling body (NetworkView.JumpDeath.cs)

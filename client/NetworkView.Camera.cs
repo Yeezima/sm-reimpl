@@ -61,11 +61,17 @@ public partial class NetworkView
     /// <summary>The zoom step of the scoped weapons and its blend (zoom-steps-1201, <see cref="ZoomStepRules"/>).</summary>
     readonly ZoomStepState _zoomStep = new() { Old = OldZoomSteps };
     readonly Dictionary<WeaponCamera, IReadOnlyList<float>?> _zoomSteps = new(ReferenceEqualityComparer.Instance);
+    bool? _zoomSpareFor;   // the match's ZoomStepRules.SpareStepOn the cache was built for
 
-    /// <summary>The zoom steps of a weapon's camera (null: no zoom levels), cached per camera record.</summary>
+    /// <summary>
+    /// The zoom steps of a weapon's camera (null: no zoom levels), cached per camera record and rebuilt when the match's profile changes (the Stalker's spare step: Extended and Warfront only,
+    /// owner 2026-12-03).
+    /// </summary>
     IReadOnlyList<float>? ZoomStepsOf(WeaponCamera wc)
     {
-        if (!_zoomSteps.TryGetValue(wc, out var steps)) _zoomSteps[wc] = steps = ZoomStepRules.Steps(wc.ZoomFovs, wc.ZoomSpareFovs, OldZoomSteps);
+        bool spare = ZoomStepRules.SpareStepOn(MatchExtras);
+        if (_zoomSpareFor != spare) { _zoomSteps.Clear(); _zoomSpareFor = spare; }
+        if (!_zoomSteps.TryGetValue(wc, out var steps)) _zoomSteps[wc] = steps = ZoomStepRules.Steps(wc.ZoomFovs, wc.ZoomSpareFovs, OldZoomSteps, spare);
         return steps;
     }
 
