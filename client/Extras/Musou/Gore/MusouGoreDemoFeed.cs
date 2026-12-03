@@ -59,7 +59,8 @@ public sealed class MusouGoreDemoFeed
     readonly string? _case;
     readonly float _window;
 
-    public MusouGoreDemoFeed(int count, Vector3 centre, string? only = null, float window = 8f)
+    /// <param name="enemy">stalker-impact capture aid (<c>--musou-gore-enemy chaos</c>): every enemy of the feed is that type (a Chaos Marine, whose shot hit plays the shooter's broken-ceramite container); null: the Ork mix.</param>
+    public MusouGoreDemoFeed(int count, Vector3 centre, string? only = null, float window = 8f, MusouEnemyType? enemy = null)
     {
         _centre = centre;
         _case = only;
@@ -78,7 +79,7 @@ public sealed class MusouGoreDemoFeed
         for (int i = 0; i < count; i++)
         {
             double r = _rng.NextDouble();
-            var type = r < 0.62 ? MusouEnemyType.Boy : r < 0.74 ? MusouEnemyType.ShootaBoy : r < 0.86 ? MusouEnemyType.ArdBoy : r < 0.93 ? MusouEnemyType.Gretchin : MusouEnemyType.Nob;
+            var type = enemy ?? (r < 0.62 ? MusouEnemyType.Boy : r < 0.74 ? MusouEnemyType.ShootaBoy : r < 0.86 ? MusouEnemyType.ArdBoy : r < 0.93 ? MusouEnemyType.Gretchin : MusouEnemyType.Nob);
             _orks[i] = new Ork { Home = cells[i].P, Type = type, Phase = (float)(_rng.NextDouble() * Math.Tau) };
         }
         Box = new MusouBox(centre - new Vector3(200f, 200f, 50f), centre + new Vector3(200f, 200f, 50f));
