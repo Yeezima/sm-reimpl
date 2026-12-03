@@ -186,12 +186,10 @@ public partial class NetworkView
         _deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);
         _deathGreyWanted = (newScreen && dead && !ended && !NoDeathGrey && DsHuman) || DeathDemoActive && !NoDeathGrey;   // M3b: the original's grey world (NetworkView.Death.cs)
         if (_deathView is null) return;
-        if (_hudView is not null) _hudView.Data.ClassicDeathUp = DeathDemoActive;   // the demo's screen is up throughout
+        if (_hudView is not null) _hudView.Data.ClassicDeathUp = ClassicDeathLayout.HudCentreHidden(newScreen, dead, ended, DeathDemoActive);   // owner 2026-12-03 ("hide both")
         if (DeathDemoFrame()) return;
         _deathView.DemoCaption = false;
         bool show = newScreen && dead && !ended && _connectedFor - _dsDeathAt >= DeathCardRules.ShowAfterSeconds && !_boardUp && !PickerOpen && !PickerBusy;
-        // Review (owner 2026-12-03): while the Classic screen is dead and in use (from the death, the 0.2 s before the panel included), the HUD's centre message and the point markers hide; back at the respawn.
-        if (_hudView is not null) _hudView.Data.ClassicDeathUp = newScreen && dead && !ended;
         if (show)
         {
             var card = NoKillerPanel ? null : _dsCard is { } c && DeathCardRules.Belongs(_dsCardAt, _dsDeathAt) ? c : DeathCardRules.Unknown();
