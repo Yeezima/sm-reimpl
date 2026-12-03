@@ -55,6 +55,7 @@ public sealed partial class GameServer
         if (status.ShowLookNow) ShowBotLookNow(peer);
         if (preset is null || string.Equals(preset.Key, peer.BotKey, StringComparison.OrdinalIgnoreCase)) { peer.BotKeyPending = null; return; }
         if (peer.BotKey is null) { NameLoadoutBot(peer, preset.Key, "first report"); return; }   // the first key replaces the join's pool name at once
+        if (string.Equals(preset.Key, peer.BotKeyPending, StringComparison.OrdinalIgnoreCase)) return;   // the same change again (a newer revision for a step change): keep the death already seen (M0 live check)
         peer.BotKeyPending = preset.Key;
         peer.BotKeySawDead = !(World.Players.TryGetValue(peer.PlayerId, out var p) && p.Alive);
         Log?.Invoke($"{Describe(peer.PlayerId)} bot loadout {peer.BotKey} -> {preset.Key}: renamed at its next respawn");

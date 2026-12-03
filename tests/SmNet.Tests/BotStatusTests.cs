@@ -156,6 +156,26 @@ public class BotStatusTests
     }
 
     [Fact]
+    public void A_repeated_report_of_the_pending_key_keeps_the_seen_death_and_logs_once()
+    {
+        // M0 live check (Seize Ground, 2026-12-03): a bot's step change resent its pending key with a newer revision, which reset
+        // the death the server had seen and logged the change again, so the rename waited one more life.
+        var (h, log) = Match();
+        var bot = Join(h, 100, Team.SpaceMarines, 2);
+        h.Run(TimeSpan.FromSeconds(2));
+        Report(h, bot, "lancer", 1);
+        Report(h, bot, "tankhunter", 1);
+        Report(h, bot, "tankhunter", 2);   // a kill raised the step: same key, newer revision
+        Assert.True(h.Server.World.DevKill(bot.PlayerId));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive is false));
+        Report(h, bot, "tankhunter", 1);   // the death reset the step: same key again
+        Assert.Single(log, l => l.Contains("bot loadout lancer -> tankhunter: renamed at its next respawn"));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive, TimeSpan.FromSeconds(30)));
+        Report(h, bot, "tankhunter", 1);   // a resend just after the respawn changes nothing either
+        Assert.Equal("Tankhunter", h.Server.DisplayNameOf(bot.PlayerId));
+    }
+
+    [Fact]
     public void Extended_takes_the_outrider_and_a_musou_or_warfront_match_takes_no_status()
     {
         var (h, _) = Match(BotLoadoutsTests.Make(autocannon: true));
