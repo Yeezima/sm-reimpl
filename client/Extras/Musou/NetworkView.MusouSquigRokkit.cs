@@ -193,6 +193,7 @@ public partial class NetworkView
             }
         }
         _incomingEdge?.Frame((float)delta);
+        if (_incomingEdge?.GetParent() is CanvasLayer edgeLayer) edgeLayer.Visible = HudShown;   // Hide HUD hides the incoming-rocket edge (the warning sound stays)
 
         // Fuses: glow and beep faster as they burn (from 0.45 s between beeps when lit to 0.07 s at the end; ours).
         _squigSeen.Clear();
@@ -254,7 +255,7 @@ public partial class NetworkView
         if (_camera is not { } camera) return;
         if (_incomingEdge is null)
         {
-            var layer = new CanvasLayer { Layer = 5 };
+            var layer = new CanvasLayer { Name = "MusouIncoming", Layer = 5, Visible = HudShown };
             AddChild(layer);
             _incomingEdge = new MusouIncomingEdge { MouseFilter = Control.MouseFilterEnum.Ignore };
             _incomingEdge.SetAnchorsPreset(Control.LayoutPreset.FullRect);

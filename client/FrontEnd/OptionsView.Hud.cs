@@ -44,7 +44,7 @@ public sealed partial class OptionsView
 
     void BuildHud()
     {
-        HudOptions.Ensure();
+        HudOptions.Ensure(_services.GameDir);
         var h = H;
         // General screen, two columns: left | right.
         Add(new UiKit.MenuSlider("HUD scale", HudSettings.MinScale, HudSettings.MaxScale, HudSettings.ScaleStep, h.Scale, Pct, v => SetHud(x => x with { Scale = (float)v }), "HudScaleSlider",

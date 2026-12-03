@@ -9,14 +9,17 @@ namespace SmClient;
 /// HUD options in the match (owner 2026-12-01; ours, client only): Hide HUD and the damage direction's switch and size.
 /// <para>
 /// <b>Hide HUD</b> (the rebindable Hide HUD key, default F10, and the Options page's SHOW HUD switch; session-only, shown at every launch: <see cref="HudSession"/>) hides the 2D HUD of the
-/// match: the HUD with its crosshair, the damage vignette and the damage direction flash, the death vignette, the pick-up and loadout prompts. The Esc menu, the Tab scoreboard, the match flow's
+/// match: the HUD with its crosshair, the damage vignette and the damage direction flash, the death vignette, the pick-up and loadout prompts, and every full-screen 2D layer (below). The Esc menu, the Tab scoreboard, the match flow's
 /// countdown and result screens, Options, the F1 info and the F3 readout stay. In observer mode the key replaces H (which still works while the key is F10: F10 stays the observer's way back to
 /// the menu) and also hides the observer's own lines, tags and rings.
 /// </para>
 /// <para>
-/// <b>Gameplay effects are not HUD</b> (lead ruling on the crosshair + HUD review, H1): what limits the player's view stays under Hide HUD, <c>--no-hud</c> and the HUD opacity: the blind
-/// grenade's white-out (<c>Blindness</c>, the simulation's blind ticks), the scope overlay and its mask (its own layer, <c>ScopeOverlay</c>) and the screen flash (<c>FxFlash</c>, governed by
-/// the SCREEN FLASHES option). A connection or map status (<see cref="StatusLine"/>) still shows while the HUD is hidden: the HUD then draws its status banner only (<see cref="Hud.StatusOnly"/>).
+/// <b>Everything 2D</b> (owner 2026-12-01, confirmed 2026-12-03 over lead 44's H1 ruling): Hide HUD also hides the full-screen layers <see cref="FullScreenLayers"/>: the blind grenade's
+/// white-out (<c>Blindness</c>), the scope overlay and its mask (<c>ScopeOverlay</c>), the screen flash (<c>FxFlash</c>), the grenade blur (<c>FxBlur</c>) and the slash landing's flash
+/// (<c>SlashFlashScreen</c>). Only their drawing hides: the simulation is untouched (a blinded player stays blinded on the server; the scope's aim stays). Added content hides its own 2D
+/// items in its own code through <see cref="HudShown"/> (the weather warning, Musou's incoming-rocket edge, Warfront's down line). <c>--no-hud</c> and the HUD opacity keep those full-screen
+/// layers as before (docs/commands.md). A connection or map status (<see cref="StatusLine"/>) still shows while the HUD is hidden: the HUD then draws its status banner only
+/// (<see cref="Hud.StatusOnly"/>).
 /// </para>
 /// </summary>
 public partial class NetworkView
@@ -24,11 +27,14 @@ public partial class NetworkView
     /// <summary>The parent of the HUD in the HUD's layer (hidden by Hide HUD; the scoreboard beside it stays). The scope overlay is not in it: it has its own layer under the HUD's.</summary>
     Control? _hudRoot;
 
-    /// <summary>The full-screen 2D layers Hide HUD hides (children of the view, by name; some are made on first use). Only presentation: never a gameplay effect (see the summary).</summary>
+    /// <summary>The 2D presentation layers Hide HUD and <c>--no-hud</c> hide (children of the view, by name; some are made on first use).</summary>
     static readonly HashSet<string> HideLayers = new(StringComparer.Ordinal) { "DeathVignette", "DamageFlash", "PickupPrompt", "LoadoutHint" };
-    readonly List<CanvasLayer> _hideLayers = new();
+
+    /// <summary>The full-screen 2D layers Hide HUD hides too (owner: "everything 2D"), by name; not <c>--no-hud</c>, which keeps them (see the summary). Drawing only: the simulation is untouched.</summary>
+    static readonly HashSet<string> FullScreenLayers = new(StringComparer.Ordinal) { "Blindness", "ScopeOverlay", "FxFlash", "FxBlur", "SlashFlashScreen" };
+    readonly List<CanvasLayer> _hideLayers = new(), _fullScreenLayers = new();
     int _hideScanAt = -1000;
-    (bool Shown, bool Banner)? _hudShownApplied;
+    (bool Shown, bool Banner, bool FullScreen)? _hudShownApplied;
 
     /// <summary>The HUD's own layer holder (<see cref="AddHud"/>).</summary>
     Control HudRoot(CanvasLayer layer)
@@ -53,23 +59,30 @@ public partial class NetworkView
     {
         bool shown = HudShown;
         bool banner = !shown && !NoHud && StatusLine().Text.Length > 0;
+        bool fullScreen = HudSession.Shown;   // the full-screen layers: Hide HUD alone hides them
         int frame = (int)Engine.GetProcessFrames();
         if (frame - _hideScanAt >= 60)
         {
             _hideScanAt = frame;
-            int before = _hideLayers.Count;
+            int before = _hideLayers.Count + _fullScreenLayers.Count;
             foreach (var child in GetChildren())
-                if (child is CanvasLayer l && HideLayers.Contains(l.Name) && !_hideLayers.Contains(l)) _hideLayers.Add(l);
-            if (_hideLayers.Count != before) _hudShownApplied = null;
+                if (child is CanvasLayer l)
+                {
+                    if (HideLayers.Contains(l.Name) && !_hideLayers.Contains(l)) _hideLayers.Add(l);
+                    else if (FullScreenLayers.Contains(l.Name) && !_fullScreenLayers.Contains(l)) _fullScreenLayers.Add(l);
+                }
+            if (_hideLayers.Count + _fullScreenLayers.Count != before) _hudShownApplied = null;
         }
         HudEditDemo();
-        if (_hudShownApplied == (shown, banner)) return;
-        _hudShownApplied = (shown, banner);
+        if (_hudShownApplied == (shown, banner, fullScreen)) return;
+        _hudShownApplied = (shown, banner, fullScreen);
         if (_hudRoot is not null) _hudRoot.Visible = shown || banner;
         if (_hudView is not null) _hudView.StatusOnly = banner;
         _hideLayers.RemoveAll(l => !IsInstanceValid(l));
         foreach (var l in _hideLayers) l.Visible = shown;
-        if (!_bot) GD.Print($"t {_connectedFor:F1} s: hud {(shown ? "shown" : banner ? "hidden, status banner kept" : "hidden")} (Hide HUD)");
+        _fullScreenLayers.RemoveAll(l => !IsInstanceValid(l));
+        foreach (var l in _fullScreenLayers) l.Visible = fullScreen;
+        if (!_bot) GD.Print($"t {_connectedFor:F1} s: hud {(shown ? "shown" : banner ? "hidden, status banner kept" : "hidden")}, full-screen layers {(fullScreen ? "shown" : "hidden")} (Hide HUD)");
     }
 
     /// <summary>

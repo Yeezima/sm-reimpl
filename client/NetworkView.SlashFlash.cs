@@ -114,7 +114,7 @@ void fragment() {
         if (_bot || SlashShotsDir is not null) GD.Print($"slash flash: effect {(e is null ? "NOT STARTED" : e.System.Name)}, screen {_slashFlashScreen:F2}, camera {dist:F1} m away");
         if (_slashScreen is null)
         {
-            var layer = new CanvasLayer { Name = "SlashFlashScreen", Layer = 1 };
+            var layer = new CanvasLayer { Name = "SlashFlashScreen", Layer = 1, Visible = SmClient.Customizer.Model.HudSession.Shown };   // Hide HUD hides it (NetworkView.HudOptions.cs)
             _slashScreenMaterial = new ShaderMaterial { Shader = new Shader { Code = SlashScreenShader } };
             _slashScreen = new ColorRect { Name = "SlashScreen", Material = _slashScreenMaterial, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, Color = Colors.White };
             _slashScreen.SetAnchorsPreset(Control.LayoutPreset.FullRect);

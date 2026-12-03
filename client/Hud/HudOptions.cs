@@ -54,16 +54,24 @@ public static class HudOptions
 
     /// <summary>
     /// Makes sure a store is loaded when no front end chose a folder (a direct <c>--connect</c>): the folder of <c>--profile &lt;file&gt;</c> when given, as the customizer services use it later
-    /// (so <c>hud.json</c> does not switch folders mid-match when the Esc menu builds them; review L6), else the user data folder.
+    /// (so <c>hud.json</c> does not switch folders mid-match when the Esc menu builds them; review L6), else the user data folder. A <c>--profile</c> inside the repository or the game install
+    /// (<paramref name="gameDir"/>, when known) is refused as the customizer services refuse it (re-review N3): the user data folder then.
     /// </summary>
-    public static void Ensure()
+    public static void Ensure(string? gameDir = null)
     {
         if (_directory is not null) return;
         string? profile = Arg("--profile");
         string? folder = null;
         if (!string.IsNullOrWhiteSpace(profile))
         {
-            try { folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(profile)); }
+            try
+            {
+                string full = System.IO.Path.GetFullPath(profile);
+                string repoRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(ProjectSettings.GlobalizePath("res://"), ".."));
+                if (SmFormats.InstallPaths.IsWithin(full, repoRoot) || (!string.IsNullOrWhiteSpace(gameDir) && SmFormats.InstallPaths.IsWithin(full, gameDir)))
+                    GD.PushWarning("HUD options: --profile must not be inside the repository or the game install: " + System.IO.Path.GetFileName(full) + "; hud.json stays in the user data folder");
+                else folder = System.IO.Path.GetDirectoryName(full);
+            }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException) { folder = null; }
         }
         UseDirectory(string.IsNullOrEmpty(folder) ? ProjectSettings.GlobalizePath("user://") : folder);

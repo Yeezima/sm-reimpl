@@ -104,7 +104,7 @@ public partial class NetworkView
     {
         _flash = new ColorRect { Name = "ScreenFlash", Color = new Color(1f, 1f, 1f, 0f), MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         _flash.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        var layer = new CanvasLayer { Name = "FxFlash", Layer = 2 };
+        var layer = new CanvasLayer { Name = "FxFlash", Layer = 2, Visible = SmClient.Customizer.Model.HudSession.Shown };   // Hide HUD hides it (NetworkView.HudOptions.cs)
         layer.AddChild(_flash);
         AddChild(layer);
         SetUpGrenadeBlur();

@@ -220,7 +220,7 @@ public sealed partial class Hud : Control
         _fontLight = Variant(330, 88);
         _fontBold = Variant(600, 92);
         _art = new HudArt(GameDir);
-        HudOptions.Ensure();   // HUD options (2026-12-01): hud.json, if no front end loaded it (Hud/HudOptions.cs)
+        HudOptions.Ensure(GameDir);   // HUD options (2026-12-01): hud.json, if no front end loaded it (Hud/HudOptions.cs)
         RedrawReady();   // perf-variants-1130: the segments' canvas items, before the add layer (HudRedraw.cs)
         MovieReady();   // ui/hud-fidelity (Hud.Movie.cs)
     }

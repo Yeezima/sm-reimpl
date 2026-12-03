@@ -174,7 +174,7 @@ public partial class NetworkView
         // Blindness: white over the view (placeholder look).
         if (_blindRect is null)
         {
-            var layer = new CanvasLayer { Name = "Blindness", Layer = 0 };   // under the HUD, as the death vignette
+            var layer = new CanvasLayer { Name = "Blindness", Layer = 0, Visible = SmClient.Customizer.Model.HudSession.Shown };   // under the HUD, as the death vignette; Hide HUD hides its drawing only (NetworkView.HudOptions.cs)
             _blindRect = new ColorRect { Name = "Blind", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, Color = new Color(1f, 1f, 1f, 0f) };
             _blindRect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             layer.AddChild(_blindRect);
