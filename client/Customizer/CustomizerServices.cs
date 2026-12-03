@@ -138,6 +138,7 @@ public sealed partial class CustomizerServices
         SettingsDirectory = UsesProfileFile ? Store.Directory : userDir;
         Settings = FrontEndSettings.Load(SettingsDirectory);
         ControlsInput.UseDirectory(SettingsDirectory);   // ui/keybinds: controls.json beside the settings
+        HudOptions.UseDirectory(SettingsDirectory);   // HUD options (2026-12-01): hud.json beside the settings
         Content = Settings.ContentExtras;
         if (contentArg is not null)
         {
@@ -262,7 +263,7 @@ public sealed partial class CustomizerServices
     }
 
     /// <summary>The write half of <see cref="Quit"/> (a self-test calls it without quitting).</summary>
-    public static void FlushBeforeQuit() => Latest?.FlushSave();
+    public static void FlushBeforeQuit() { Latest?.FlushSave(); HudOptions.FlushSave(); }
 
     /// <summary>A short, path-free reason from an IO message (the messages name the file).</summary>
     static string ShortSaveReason(string message)

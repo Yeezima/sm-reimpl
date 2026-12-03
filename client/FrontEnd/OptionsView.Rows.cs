@@ -26,8 +26,8 @@ public sealed partial class OptionsView
         if (Tab == Crosshair) { StyleCrosshairRows(s); return; }   // crosshair-1201: one column beside the preview (OptionsView.Crosshair.cs)
         PlaceUnder(2);   // AddUnder rows: first where they stand in two columns, again below if the page turns out to need one
         var rows = _grid.GetChildren().OfType<Control>().ToList();
-        float LabelOf(Control r) => r switch { UiKit.MenuChoice c => c.ConceptLabelWidth(s), UiKit.MenuSlider sl => sl.ConceptLabelWidth(s), _ => 0f };
-        float CtlNeed(Control r) => r switch { UiKit.MenuChoice c => c.ConceptControlWidth(s), UiKit.MenuSlider => (60f + SliderValueWidth + 4f) * s, _ => 0f };
+        float LabelOf(Control r) => r switch { UiKit.MenuChoice c => c.ConceptLabelWidth(s), UiKit.MenuSlider sl => sl.ConceptLabelWidth(s), IConceptRow cr => cr.ConceptLabelWidth(s), _ => 0f };
+        float CtlNeed(Control r) => r switch { UiKit.MenuChoice c => c.ConceptControlWidth(s), UiKit.MenuSlider => (60f + SliderValueWidth + 4f) * s, IConceptRow cr => cr.ConceptControlWidth(s), _ => 0f };
         // Two columns when both fit the rows area. Each column has its own label width (the concept's first is 104 wide) and the control width its widest row needs; the second column starts at the concept's stride (284)
         // when it leaves room, else as far left as the first column allows.
         float[] Col(int n) => Enumerable.Range(0, n).Select(c => Mathf.Max(104f * s, rows.Where((_, i) => i % n == c).Select(LabelOf).DefaultIfEmpty(0f).Max() + 12f * s)).ToArray();
@@ -62,6 +62,7 @@ public sealed partial class OptionsView
                 case UiKit.MenuSlider sl:
                     sl.ConceptPitch = RowPitch; sl.UseConcept(s, labelW, trackAll, valueAll);
                     break;
+                case IConceptRow cr: cr.UseConcept(s, labelW, colW, RowPitch); break;   // HUD options: the HUD tab's own rows (OptionsView.Hud.cs)
             }
             r.CustomMinimumSize = new Vector2(colW, RowPitch * s);
         }

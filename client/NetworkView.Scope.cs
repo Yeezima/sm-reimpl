@@ -19,7 +19,7 @@ public partial class NetworkView
     /// <summary><c>--no-scope</c> (test aid): no overlay, the zoom is a plain camera view as before.</summary>
     bool NoScope => _noScope ??= CmdFlag("no-scope");
 
-    void SetUpScope(CanvasLayer layer)
+    void SetUpScope(Node layer)
     {
         if (NoScope || _bot && !AimTest) return;
         ScopeArt.OldOffset = CmdFlag("old-scope-offset");   // crosshair-1201: the scope pictures without the reticle container's offset, as before (before / after)
