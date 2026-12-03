@@ -592,6 +592,10 @@ public static partial class Protocol
     //   Host rules M1 rides the same number (decision 2026-12-01-host-rules-match-chooser; lead 43: nothing ships on 96 before host rules merges): the Challenge gains the server's content profile
     //     (u32 ContentExtras) and the match's host rules (u8 length + RuleSetCodec blob, 2 bytes for the original rules, at most 96). The client applies them (RuleSet.Apply) before it hashes its config
     //     for the Hello; a non-default set is in the config hash ("rules"), so a client that ignores it is refused. Rapid Deployment keeps its rule: min(base respawn, 3 s).
+    //   Also in 96: host rules M2 (claude/host-rules-m2-1203; developer tools and the supervisor): DevNewMatch (kind 24, client to server: mode, map (the current one, a Classic map by name or a
+    //     map file by index and check), content profile u32, rules blob), obeyed through the developer-tools gate; the match ends and the supervisor starts the new one with the mode, rules and profile,
+    //     which stay. The shuffled-rotation rule is applied (a --maps rotation's order). A client follows the content profile the Challenge names (a rejoin on that profile; never Musou Mode or Warfront).
+    //     No DevNote or DevState change; no sim change; both pinned config hashes unchanged.
     public const ushort Version = 96;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
@@ -723,6 +727,8 @@ public static partial class Protocol
         DevCancelEdit = 22,
         /// <summary>Protocol 80: server to client, the cancel table's hash and, when it is edited, its changes against the shipped default (Protocol.DevCancel.cs).</summary>
         DevCancelSync = 23,
+        /// <summary>Host rules M2 (protocol 96): client to server, the developer tools' NEW MATCH: mode, map, host rules and content profile (Protocol.Dev.cs).</summary>
+        DevNewMatch = 24,
     }
 
     /// <summary>Host rules review F1: the nonce of a packet of the Challenge kind (any protocol's layout: kind, nonce u32 first), or null for another kind or a shorter packet.</summary>
@@ -1006,6 +1012,7 @@ public static partial class Protocol
             case EnemyBars eb: WriteBars(w, eb); break;   // protocol 44 (Protocol.Bars.cs)
             case SpawnRequest sr: WriteSpawnRequest(w, sr); break;   // protocol 58 (Protocol.Spawn.cs)
             case DevCommand dc: WriteDevCommand(w, dc); break;   // protocol 80 (Protocol.Dev.cs)
+            case DevNewMatch nm: WriteDevNewMatch(w, nm); break;   // host rules M2 (Protocol.Dev.cs)
             case DevState ds: WriteDevState(w, ds); break;   // protocol 80 (Protocol.Dev.cs)
             case DevCancelEdit ce: WriteDevCancelEdit(w, ce); break;   // protocol 80 (Protocol.DevCancel.cs)
             case DevCancelSync cs: WriteDevCancelSync(w, cs); break;
@@ -1033,6 +1040,7 @@ public static partial class Protocol
                 Kind.Setup => new Setup(r.U32(), r.U16(), ReadChoice(ref r), ReadCode(ref r), ReadCode(ref r), r.U8(), r.U8()) is { } setup && (setup.Flags & ~Setup.KnownFlags) == 0 ? setup : null,
                 Kind.SpawnRequest => ReadSpawnRequest(ref r),   // protocol 58 (Protocol.Spawn.cs)
                 Kind.DevCommand => ReadDevCommand(ref r),   // protocol 80 (Protocol.Dev.cs)
+                Kind.DevNewMatch => ReadDevNewMatch(ref r),   // host rules M2 (Protocol.Dev.cs)
                 Kind.DevState => ReadDevState(ref r),
                 Kind.DevCancelEdit => ReadDevCancelEdit(ref r),   // protocol 80 (Protocol.DevCancel.cs)
                 Kind.DevCancelSync => ReadDevCancelSync(ref r),

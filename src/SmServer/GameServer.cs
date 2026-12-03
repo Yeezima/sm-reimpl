@@ -350,6 +350,7 @@ public sealed partial class GameServer
             case SpawnRequest sr when _peers.TryGetValue(connection, out var spawning) && sr.Session == spawning.Session: OnSpawnRequest(spawning, sr); break;   // protocol 58
             case DevCancelEdit ce when _peers.TryGetValue(connection, out var cancelPeer) && ce.Session == cancelPeer.Session: OnDevCancelEdit(connection, cancelPeer, ce); break;   // cancel-editor (GameServer.DevCancel.cs)
             case DevCommand dc when _peers.TryGetValue(connection, out var devPeer) && dc.Session == devPeer.Session: OnDevCommand(connection, devPeer, dc); break;   // protocol 80 (GameServer.DevTools.cs)
+            case DevNewMatch nm when _peers.TryGetValue(connection, out var newMatchPeer) && nm.Session == newMatchPeer.Session: OnDevNewMatch(connection, newMatchPeer, nm); break;   // host rules M2 (GameServer.NewMatch.cs)
             case null: RefuseOldHello(connection, packet); break;
         }
     }

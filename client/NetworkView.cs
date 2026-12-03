@@ -193,6 +193,21 @@ public partial class NetworkView : Node3D
         }
     }
 
+    /// <summary>
+    /// Host rules M2: the content profile this view joins with instead of the lobby's or <c>--content</c> (the server's, after a join stopped to follow it; <see cref="GameClient.SwitchProfileTo"/>);
+    /// null: the usual choice. Set by <c>ModelViewer</c>; the lobby's remembered profile is never changed by it.
+    /// </summary>
+    public ContentExtras? ProfileOverride { get; init; }
+
+    /// <summary>Host rules M2 restore switch <c>--no-profile-follow</c>: a server of another profile refuses this client as before host rules M2 (the lobby line), no automatic rejoin.</summary>
+    internal static readonly bool NoProfileFollow = OS.GetCmdlineUserArgs().Contains("--no-profile-follow");
+
+    /// <summary>Host rules M2: the profile the server asked this join to switch to (the join stopped before its Hello), else null.</summary>
+    public ContentExtras? ProfileSwitchWanted => _client is { Status: ClientStatus.Rejected, SwitchProfileTo: { } to } ? to : null;
+
+    /// <summary>Host rules M2: this view reached the match (a Welcome), so a profile switch before it worked.</summary>
+    public bool JoinedOnce => _client is { PlayerId: >= 0 };
+
     /// <summary><c>--ork-data</c> (Ork O5 test aid): the Ork Boy with the data's values, as a server started with <c>--ork-data</c> (else the config hashes differ).</summary>
     static readonly bool OrkData = OS.GetCmdlineUserArgs().Contains("--ork-data");
 
@@ -258,7 +273,7 @@ public partial class NetworkView : Node3D
         {
             var endpoint = DemoPlayPath is null ? ParseEndpoint(_target) : null;   // M40 T0: a replayed demo needs no server
             // --content: the server's profile (the Ork Boy as class 6 only with the Orks; Parity, --ork-data on both for the data's values), so the config hashes agree.
-            var content = ContentArg();
+            var content = ProfileOverride ?? ContentArg();   // host rules M2: a join that follows the server's profile plays it (ModelViewer.TryProfileSwitch)
             GD.Print($"content: {ContentProfiles.Describe(content)}");
             MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData); MemStep("tuning");
             _config = WithPlayerCollisionArg(tuning.Config);   // sim/player-collision: --no-player-collision (NetworkView.Bodies.cs)
@@ -313,6 +328,7 @@ public partial class NetworkView : Node3D
                 Observer = Observe,   // protocol 46: a spectator (NetworkView.Observer.cs)
                 StallKeepAlive = !NoStallKeepAlive,   // fix/stall-keepalive: a blocked main thread no longer gets the player timed out (NetworkView.Stall.cs)
                 ReviseOnMap = BotPresetWanted() ? BotPresetOnMap : null,   // 2026-11-07: a Classic PvP bot's fixed random loadout (NetworkView.BotLoadout.cs)
+                FollowServerProfile = DemoPlayPath is null && !NoProfileFollow,   // host rules M2: join again on the server's Classic PvP profile (--no-profile-follow: the refusal, as before)
             };
             // The front end's perks, looks and emblems (customizer, T8); a replayed demo keeps its recorded Hello.
             if (_demoPlayback is null) clientOptions = SmClient.FrontEnd.FrontEndLaunch.WithProfile(clientOptions);
@@ -1630,7 +1646,7 @@ public partial class NetworkView : Node3D
         {
             ClientStatus.Connecting => ($"Connecting to {_target} ...", false),
             ClientStatus.Connected => _client.MapError is { } mapError ? ("Map not loaded: " + mapError, true) : ("", false),
-            ClientStatus.Rejected => (_mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent), true),   // fix/connect-timeout: why, in plain words (a map this PC refused to load says so: _mapRefusal)
+            ClientStatus.Rejected => (_mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent, ContentExtras.Compiled), true),   // fix/connect-timeout: why, in plain words (a map this PC refused to load says so: _mapRefusal)
             ClientStatus.NoAnswer => (ConnectFailure.NoAnswerText(_target), true),
             _ => ("Disconnected (no snapshot from the server)", true),
         };
@@ -1652,7 +1668,7 @@ public partial class NetworkView : Node3D
             {
                 ClientStatus.Connecting => $"Connecting to {_target} ...",
                 ClientStatus.Connected => $"Connected to {_target}, id {_client.PlayerId}",
-                ClientStatus.Rejected => _mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent),
+                ClientStatus.Rejected => _mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent, ContentExtras.Compiled),
                 ClientStatus.NoAnswer => ConnectFailure.NoAnswerText(_target),
                 _ => "Disconnected (no snapshot from the server)",
             };
