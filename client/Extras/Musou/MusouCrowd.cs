@@ -107,13 +107,13 @@ public partial class MusouCrowd : CrowdView
     float FlinchSize(float strength, MusouEnemyType type) { float size = MusouOrkFlinchRules.Amplitude(strength, type); WarfrontFlinchSize(type, strength, ref size); return size; }   // WARFRONT-HOOK
 
     /// <summary>A hit: the Ork <paramref name="id"/> flinches away from <paramref name="away"/> (a unit direction in game space), <paramref name="strength"/> by the weapon (<see cref="MusouOrkFlinchRules.ShotStrength"/> ...); <paramref name="type"/> sizes it.</summary>
-    public void Hit(int id, System.Numerics.Vector2 away, float strength, MusouEnemyType type, bool head = false)
+    public void Hit(int id, System.Numerics.Vector2 away, float strength, MusouEnemyType type, bool head = false, bool melee = false)
     {
         if (NoOrkFlinch || !FlinchReacts(type)) return;
         float size = FlinchSize(strength, type);
         if (!(size > 0f)) return;
         if (_blastKicked.TryGetValue(id, out float at) && _clock - at < 0.6f) return;   // the blast's own kick covers the server's reports of it
-        if (NewReact) { React(id, away, size, head, blast: false); return; }   // item 7 (P1, P2): the clip played from its start, re-triggered after its window
+        if (NewReact) { React(id, away, size, head, blast: false, melee); return; }   // item 7 (P1, P2): the clip played from its start, re-triggered after its window
         _kick.TryGetValue(id, out var track);
         KickVaried(ref track, id, away, size);
         _kick[id] = track;

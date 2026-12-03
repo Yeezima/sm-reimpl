@@ -93,7 +93,8 @@ public abstract partial class CrowdView : Node3D
     /// Item 7, P5 (owner 2026-12-01): the baked tier, and a rig without the flinch bones, lean about the feet only; the root's shift along the hit (0.12 m a light hit, 0.30 m at the 2.5 cap) slid
     /// the feet, which the simulation never moved. <c>--musou-old-ork-far</c> (or <c>--musou-old-ork-react</c>) restores the shift.
     /// </summary>
-    public static bool OldFarShift { get; set; } = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-far") >= 0 || Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-react") >= 0;
+    public static bool OldFarShift => OldFarShiftArg;
+    static readonly bool OldFarShiftArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-far") >= 0 || Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-react") >= 0;
     /// <summary>
     /// crowd-smooth (2026-11-08, ours): a member drawn skinned stays skinned until this much past <see cref="CrowdLimits.NearMetres"/>, so one walking along the line does not swap between the
     /// skinned pose and the baked one frame by frame. <see cref="OldTierSwitch"/> (client <c>--musou-old-crowd-motion</c>): no hold.
