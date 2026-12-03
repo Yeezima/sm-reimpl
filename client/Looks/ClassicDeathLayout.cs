@@ -101,6 +101,15 @@ public static class ClassicDeathLayout
     /// <summary>A level at a scale: itself at 1; one size-table level down when the design is shrunk (never under Small).</summary>
     public static int LevelAt(int level, float unit) => unit >= 0.999f ? level : level switch { >= Label => Value, Value => Caption, _ => Small };
 
+    /// <summary>The reward zone (the HUD's reward lines and banner while dead) for a window; it does not depend on the screen's contents, so the HUD can place its lines before the first draw.</summary>
+    public static DeathBox RewardsZone(float virtualW, float virtualH)
+    {
+        float u = UnitFor(virtualW), cx = virtualW / 2f, cy = virtualH / 2f;
+        float X(float dx) => cx + (dx - DesignW / 2f) * u;
+        float Y(float dy) => cy + (dy - DesignH / 2f) * u;
+        return new DeathBox(X(DesignW / 2f - RewardsHalf), Y(RewardsTop), X(DesignW / 2f + RewardsHalf), Y(RewardsBottom));
+    }
+
     public static ClassicDeathLayoutResult Compute(float virtualW, float virtualH, ClassicDeathInputs input, DeathScreenLayout.Measure measure)
     {
         float u = UnitFor(virtualW), cx = virtualW / 2f, cy = virtualH / 2f;
@@ -112,7 +121,7 @@ public static class ClassicDeathLayout
         float X(float dx) => cx + (dx - DesignW / 2f) * u;
         float Y(float dy) => cy + (dy - DesignH / 2f) * u;
         DeathBox B(float x0, float y0, float x1, float y1) => new(X(x0), Y(y0), X(x1), Y(y1));
-        r.Rewards = B(DesignW / 2f - RewardsHalf, RewardsTop, DesignW / 2f + RewardsHalf, RewardsBottom);
+        r.Rewards = RewardsZone(virtualW, virtualH);
 
         if (input.List is { } list) r.List = SpawnList(r, list, input, measure, u, X, Y, B);
         if (input.Card is { } card) r.Card = KillerCard(r, card, measure, u, B);
@@ -187,8 +196,10 @@ public static class ClassicDeathLayout
                 r.Items.Add(new(ClassicItemKind.RowMarker, new DeathBox(mx, my - m / 2f, mx + m, my + m / 2f), "", 0, i));
             }
             int level = first && rowLevel == small && h >= RowH ? LevelAt(Caption, u) : rowLevel;
-            float lh = DeathScreenLayout.LineHeight(level), tx = bar.X0 + TextInset * u;
-            r.Items.Add(new(ClassicItemKind.RowText, new DeathBox(tx, (bar.Y0 + bar.Y1 - lh) / 2f, MathF.Min(bar.X1 - 12f * u, tx + measure(row.Label, level)), (bar.Y0 + bar.Y1 + lh) / 2f), row.Label, level, i));
+            float lh = DeathScreenLayout.LineHeight(level), tx = bar.X0 + TextInset * u, roomW = bar.X1 - 12f * u - tx;
+            string label = row.Label;
+            while (label.Length > 1 && measure(label, level) > roomW) label = label[..^1];   // review fix: cut as the banner does (never an ellipsis); the view draws the item's text
+            r.Items.Add(new(ClassicItemKind.RowText, new DeathBox(tx, (bar.Y0 + bar.Y1 - lh) / 2f, MathF.Min(bar.X1 - 12f * u, tx + measure(label, level)), (bar.Y0 + bar.Y1 + lh) / 2f), label, level, i));
             if (row.Picked && input.PickKey.Length > 0)
             {
                 float kh = MathF.Min(KeyH * u, bar.H), kw = MathF.Max(KeyMin * u, measure(input.PickKey, small) + 2f * KeyPad * u), kx = bar.X1 + KeyGap * u, ky = (bar.Y0 + bar.Y1 - kh) / 2f;

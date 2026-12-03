@@ -338,7 +338,7 @@ public sealed partial class Hud
     void DrawObjectives(Vector2 vs)
     {
         var d = Data;
-        if (!d.Seize || !d.Alive) return;
+        if (!d.Seize || !d.Alive || d.ClassicDeathUp) return;   // M3b review (owner 2026-12-03): none while the Classic death screen is up
         var c = vs / 2f;
         const float mx = 80f, myTop = 215f, myBottom = 290f;   // the margins keep clamped markers off the bar and the corner panels
         var placed = new List<Vector2>();

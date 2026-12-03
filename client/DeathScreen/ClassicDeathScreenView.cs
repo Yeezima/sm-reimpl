@@ -28,6 +28,9 @@ public sealed partial class ClassicDeathScreenView : Control
     public event Action? ArmoryPressed;
 
     public ClassicDeathLayoutResult? LastLayout { get; private set; }
+    // Review nit: the layout of the current Inputs for the current window size, shared by _Process (the ARMORY hit box) and _Draw (computed once per Inputs, not twice a frame).
+    ClassicDeathInputs? _layoutInputs;
+    Vector2 _layoutSize;
 
     static readonly Color Shadow = new(0f, 0f, 0f, 0.85f), RuleColour = new(0.78f, 0.76f, 0.7f, 0.55f), ErrorRed = new(1f, 0.47f, 0.42f);
     static readonly Color PickedText = new(0.1f, 0.07f, 0.02f), RowText = new(0.74f, 0.73f, 0.7f), RowLit = new(1f, 0.97f, 0.88f), RowOff = new(0.4f, 0.4f, 0.39f);
@@ -62,7 +65,7 @@ public sealed partial class ClassicDeathScreenView : Control
     {
         // The ARMORY button takes a click only while the mouse is free (a captured mouse turns the death camera).
         bool armory = false;
-        if (Visible && Inputs is { Armory.Length: > 0 } input && Input.MouseMode != Input.MouseModeEnum.Captured && LayoutFor(input) is { } layout)
+        if (Visible && Inputs is { Armory.Length: > 0 } && Input.MouseMode != Input.MouseModeEnum.Captured && CurrentLayout() is { } layout)
             foreach (var a in layout.Of(ClassicItemKind.Armory)) { var r = Px(a.Box); _armoryHit.Position = r.Position; _armoryHit.Size = r.Size; armory = true; }
         if (_armoryHit.Visible != armory) { _armoryHit.Visible = armory; if (!armory) _armoryHover = false; }
         QueueRedraw();
@@ -84,16 +87,33 @@ public sealed partial class ClassicDeathScreenView : Control
         return ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual);
     }
 
+    /// <summary>The layout of <see cref="Inputs"/> for the current window (also <see cref="LastLayout"/>), computed once per new Inputs or window size; null without inputs or before the view is in the tree.</summary>
+    ClassicDeathLayoutResult? CurrentLayout()
+    {
+        if (Inputs is not { } input) return null;
+        var size = GetViewportRect().Size;
+        if (LastLayout is not null && ReferenceEquals(input, _layoutInputs) && size == _layoutSize) return LastLayout;
+        if (LayoutFor(input) is not { } layout) return null;
+        (_layoutInputs, _layoutSize, LastLayout) = (input, size, layout);
+        return layout;
+    }
+
+    /// <summary>The reward zone for the current window (<see cref="ClassicDeathLayout.RewardsZone"/>), whether or not the screen is drawn yet; null before the view is in the tree.</summary>
+    public DeathBox? RewardsZone()
+    {
+        var size = GetViewportRect().Size;
+        if (size.Y <= 0f) return null;
+        return ClassicDeathLayout.RewardsZone(size.X / (size.Y / 1080f), 1080f);
+    }
+
     public override void _Draw()
     {
-        LastLayout = null;
+        if (Inputs is null) LastLayout = null;
         if (_font is not null && GetViewportRect().Size is { Y: > 0f } size)
         {
             _scale = size.Y / 1080f;
-            if (Inputs is { } input)
+            if (Inputs is { } input && CurrentLayout() is { } layout)
             {
-                var layout = ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual);
-                LastLayout = layout;
                 foreach (var item in layout.Items) DrawItem(item, input);
             }
             else if (LateError.Length > 0)
@@ -275,7 +295,7 @@ public sealed partial class ClassicDeathScreenView : Control
         if (_meter is not null && r.Size.X >= 20f * k)
         {
             _meter.Draw(GetCanvasItem(), r);
-            channel = new Rect2(r.Position + new Vector2(MathF.Round(4f * k), MathF.Round(4f * k)), new Vector2(r.Size.X - MathF.Round(12f * k), r.Size.Y - MathF.Round(11f * k)));
+            channel = new Rect2(r.Position + new Vector2(MathF.Round(4f * k), MathF.Round(9f * k)), new Vector2(r.Size.X - MathF.Round(12f * k), r.Size.Y - MathF.Round(10f * k)));   // the art's channel: 4, 9 and 112 x 12 (review fix)
         }
         else { DrawRect(r, MeterTrack); channel = r.Grow(-2f); }
         float f = Math.Clamp(fraction, 0f, 1f);

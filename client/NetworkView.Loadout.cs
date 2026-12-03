@@ -176,10 +176,11 @@ public partial class NetworkView
     /// <summary>The banner changes only with the alive flag or the whole seconds of the respawn countdown: the text is built then, not every frame.</summary>
     void SetBanner(PlayerState me)
     {
-        var key = (me.Alive, Math.Max(0, (int)MathF.Ceiling(me.RespawnLeft)));
+        float left = PickedRespawnLeft(me);   // M3b review fix: the picked row's time (a point's hold, not "RESPAWN IN 0")
+        var key = (me.Alive, Math.Max(0, (int)MathF.Ceiling(left)));
         if (_pickerCreator is null || key == _bannerShown) return;
         _bannerShown = key;
-        _pickerCreator.Banner = PickerRules.Banner(me.Alive, me.RespawnLeft) + (_pickerNote.Length > 0 ? "\n" + _pickerNote : "");
+        _pickerCreator.Banner = PickerRules.Banner(me.Alive, left) + (_pickerNote.Length > 0 ? "\n" + _pickerNote : "");
         if (_pickerMenu is not null) _pickerMenu.Banner = _pickerCreator.Banner;
     }
 

@@ -1710,7 +1710,7 @@ public partial class NetworkView : Node3D
         if (_client?.Status != ClientStatus.Connected || _config is null) { _scopeView?.Hide(); _scopeSince = -1; return; }   // feel/scope-lascannon: no overlay without a match
         var me = _client.Predicted;
         var c = _config;
-        f.InGame = true; f.Alive = me.Alive; f.Spectating = Spectate is not null; f.RespawnLeft = me.RespawnLeft;
+        f.InGame = true; f.Alive = me.Alive; f.Spectating = Spectate is not null; f.RespawnLeft = PickedRespawnLeft(me);   // M3b review fix: the picked row's time (a point's hold, not "RESPAWN IN 0")
         var body = Loadouts.Body(c, me);   // M43: the perks' maxima (Iron Halo: shield 150)
         f.Health = me.Health; f.HealthMax = body.HealthMax; f.Shield = me.Shield; f.ShieldMax = body.ShieldMax;
         if (Loadouts.InHand(c, me) is { Recharge: { } recharge } melee0 && me.Alive)   // ui/hud-3: the melta's bar is the progress to its next shot (shot delay, then the recharged round)

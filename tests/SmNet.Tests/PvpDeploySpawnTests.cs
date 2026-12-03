@@ -504,6 +504,39 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
         Assert.Equal(0, h.Server.SpawnRequestsStale);
     }
 
+    /// <summary>
+    /// Death screen M3b review fix (M1): the world forgets the choice at each death; a client that keeps a standing choice (<c>--old-death-screen</c>) resends it unchanged, with the same revision,
+    /// and the server takes it again: an equal revision is a duplicate only while the world has not forgotten the choice since it was taken. Before the fix the resend was dropped and every later
+    /// respawn was in the spawn room. The deaths here are Deploy suicides (the world forgets at them too); the respawn at a carrier after a choice sent in the death is the world tests' part.
+    /// </summary>
+    [Fact]
+    public void A_standing_choice_resent_with_the_same_revision_after_a_death_is_taken_again()
+    {
+        var (h, me, a, _) = ThreeClients(11);
+        var world = h.Server.World;
+        Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // revision 1
+        Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+        Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // a duplicate before any death: no change
+        Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+        int stale = h.Server.SpawnRequestsStale;
+        for (int death = 1; death <= 2; death++)
+        {
+            int forgets = world.SpawnChoiceForgets(me.PlayerId);
+            Assert.True(world.DevKill(me.PlayerId));
+            Assert.True(CustomFixture.RunUntil(h, () => world.SpawnChoiceForgets(me.PlayerId) > forgets && world.Players[me.PlayerId].Alive, TimeSpan.FromSeconds(2)));
+            Assert.Equal(forgets + 1, world.SpawnChoiceForgets(me.PlayerId));
+            Assert.Equal(SpawnChoice.SpawnRoom, world.SpawnChoiceOf(me.PlayerId));   // forgotten at the death
+            Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // the standing choice's resend: the same choice, the same revision
+            Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+            Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // a further resend before the next death stays a duplicate
+            Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+        }
+        Assert.Equal(stale, h.Server.SpawnRequestsStale);
+        Assert.True(me.SendSpawnChoiceAt(SpawnChoice.SpawnRoom, 0)); Settle(h);   // an older revision is still stale after the forgets
+        Assert.Equal(stale + 1, h.Server.SpawnRequestsStale);
+        Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+    }
+
     [Fact]
     public void The_revision_counter_wraps_around_and_an_older_far_revision_is_ignored()
     {

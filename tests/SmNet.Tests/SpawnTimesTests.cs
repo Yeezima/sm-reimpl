@@ -7,7 +7,8 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// Death screen M3b (owner rounds 5 and 6 of 2026-12-01; <see cref="SpawnTimes"/>): the spawn-list timers in Classic PvP. The spawn room and a Teleport Homer carrier wait the normal respawn time, a held
-/// control point 5 s more; Rapid Deployment's shorter time comes off all of them alike; a pick that is not valid when the time is out spawns in the spawn room at once; each death starts with the spawn
+/// control point 5 s more ((base + 5 s)); Rapid Deployment scales the home and carrier time by 0.6 and a point's by 0.7 (the owner's rule of the same day, which replaced "the same seconds
+/// off all of them"); a pick that is not valid when the time is out spawns in the spawn room at once; each death starts with the spawn
 /// room picked; <c>--old-spawn-times</c> (<see cref="SimConfig.ClassicSpawnTimes"/> false) restores protocol 58's rule; Musou Mode and Warfront are unchanged. Then the client's list rules
 /// (<see cref="SpawnListRules"/>). Synthetic classes, weapons and points; no game data.
 /// </summary>

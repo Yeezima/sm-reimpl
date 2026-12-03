@@ -66,6 +66,11 @@ public sealed partial class Hud : Control
         /// by default; M3b's Classic screen (the original's layout) moves them to its reward zone at the bottom centre (<c>ClassicDeathLayout.Rewards</c>).
         /// </summary>
         public float DeadRewardTop = 340f, DeadMovieRewardShift = 96f, DeadBannerLowest = 490f;
+        /// <summary>
+        /// Death screen M3b review (owner 2026-12-03: "hide both"): the Classic death screen is up this frame, so the HUD's centre message (the banner: warm-up, waiting for both sides) and the Seize Ground
+        /// point markers drawn at the points' places in the world are not drawn; both come back at the respawn. Never set with <c>--old-death-screen</c> or in a mode with its own death screen.
+        /// </summary>
+        public bool ClassicDeathUp;
         public float Health, HealthMax = 1f, Shield, ShieldMax = 1f;
         // Weapon in hand.
         public bool HasWeapon;
@@ -610,7 +615,7 @@ public sealed partial class Hud : Control
             y += step;
             if (RewardDescription(spec ?? RewardTable.Kill) is { Length: > 0 } description) { Txt(description, cx, y - 8f, 20, new Color(1f, 1f, 1f, a), 0, 3, 0); y += 30f; }   // headshot medal: its description
         }
-        if (d.Banner.Length > 0) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
+        if (d.Banner.Length > 0 && !d.ClassicDeathUp) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
     }
 
 

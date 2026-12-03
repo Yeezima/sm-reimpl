@@ -4,6 +4,8 @@ namespace SmServer;
 public sealed partial class GameServer
 {
     int _seizeOwnersState;   // 0 untouched, 1 done, -1 refused
+    /// <summary>The test aid's letters, read once when the server starts (review nit: not every tick); empty: off.</summary>
+    static readonly string SeizeOwnersLetters = Environment.GetEnvironmentVariable("SM_SEIZE_OWNERS") ?? "";
 
     /// <summary>
     /// <c>SM_SEIZE_OWNERS=&lt;letters&gt;</c> (test aid; the server must be bound to 127.0.0.1): once the match is playing, point i takes the owner of letter i (<c>M</c> the Space Marines, <c>C</c> Chaos, <c>-</c> none),
@@ -11,7 +13,7 @@ public sealed partial class GameServer
     /// </summary>
     void SeizeOwnersAid()
     {
-        if (_seizeOwnersState != 0 || Environment.GetEnvironmentVariable("SM_SEIZE_OWNERS") is not { Length: > 0 } letters) return;
+        if (_seizeOwnersState != 0 || SeizeOwnersLetters is not { Length: > 0 } letters) return;
         if (World.State != SmSim.MatchState.Playing || World.Points.Count == 0) return;
         var args = Environment.GetCommandLineArgs();
         int at = Array.IndexOf(args, "--bind");

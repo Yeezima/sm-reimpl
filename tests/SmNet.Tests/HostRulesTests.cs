@@ -9,7 +9,7 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// Host rules M1 (decision 2026-12-01-host-rules-match-chooser; protocol 96): the rule catalog, the canonical codec, the config hash, the Challenge transport, prediction under
-/// custom rules, the share code, the preset store, Rapid Deployment's min(base, 3 s) and the server's --rules flag (Classic PvP only; ffa and Musou/Warfront guards). Synthetic data only.
+/// custom rules, the share code, the preset store, Rapid Deployment under a custom base (death screen M3b's base times 0.6; min(base, 3 s) with --old-spawn-times) and the server's --rules flag (Classic PvP only; ffa and Musou/Warfront guards). Synthetic data only.
 /// </summary>
 public sealed class HostRulesTests(ITestOutputHelper output)
 {
@@ -62,10 +62,10 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     public void The_default_set_leaves_the_pinned_hashes_and_every_catalog_value_changes_the_hash()
     {
         var plain = new SimConfig();
-        Assert.Equal(0x6F2F6B2B1A7A41F0UL, plain.Hash());
-        Assert.Equal(0x6F2F6B2B1A7A41F0UL, RuleSet.Apply(plain, RuleSet.Default).Hash());
+        Assert.Equal(0xE670FEA6CD4A06F3UL, plain.Hash());   // death screen M3b's spawn-times line moved the pins (0x6F2F6B2B1A7A41F0 before)
+        Assert.Equal(0xE670FEA6CD4A06F3UL, RuleSet.Apply(plain, RuleSet.Default).Hash());
         Assert.Same(plain, RuleSet.Apply(plain, RuleSet.Default));
-        Assert.Equal(0x064CA4A3C79D0A1CUL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());
+        Assert.Equal(0xE04C2E8BCC56FC47UL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());   // 0x064CA4A3C79D0A1C before M3b
         var seen = new HashSet<ulong> { plain.Hash() };
         foreach (var e in RuleCatalog.All)
         {
@@ -370,16 +370,20 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     // ---------------------------------------------------------------- Rapid Deployment
 
     [Fact]
-    public void Rapid_Deployment_keeps_mains_rule_under_a_custom_respawn()
+    public void Rapid_Deployment_follows_SpawnTimes_under_a_custom_respawn()
     {
-        // Lead ruling 2026-12-02: the death screen M3b's SpawnTimes owns Rapid Deployment; host rules only set the base respawn (RuleSet.RespawnSeconds).
+        // Lead ruling 2026-12-02: the death screen M3b's SpawnTimes owns Rapid Deployment; host rules only set the base respawn (RuleSet.RespawnSeconds). Since M3b: the base times 0.6 in Classic;
+        // --old-spawn-times (ClassicSpawnTimes false) keeps the rule from before M3b, min(base, 3 s).
         var s = new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0, Perk1 = 0 };
-        Assert.Equal(3f, Loadouts.RespawnTime(PerkConfig, s));
+        Assert.Equal(3f, Loadouts.RespawnTime(PerkConfig, s), 4);
         var ten = RuleSet.Apply(PerkConfig, RuleSet.Default.With(RuleId.RespawnTime, 100));
         Assert.Equal((10f, 10f), (ten.RespawnTime, ten.Rules.RespawnSeconds));
-        Assert.Equal(3f, Loadouts.RespawnTime(ten, s));   // main: min(base, 3 s)
+        Assert.Equal(6f, Loadouts.RespawnTime(ten, s), 4);   // M3b: base times 0.6
         var two = RuleSet.Apply(PerkConfig, RuleSet.Default.With(RuleId.RespawnTime, 20));
-        Assert.Equal(2f, Loadouts.RespawnTime(two, s));
+        Assert.Equal(1.2f, Loadouts.RespawnTime(two, s), 4);
+        var old = PerkConfig with { ClassicSpawnTimes = false };
+        Assert.Equal(3f, Loadouts.RespawnTime(RuleSet.Apply(old, RuleSet.Default.With(RuleId.RespawnTime, 100)), s));   // --old-spawn-times: min(base, 3 s)
+        Assert.Equal(2f, Loadouts.RespawnTime(RuleSet.Apply(old, RuleSet.Default.With(RuleId.RespawnTime, 20)), s));
     }
 
     // ---------------------------------------------------------------- perks off, armour
