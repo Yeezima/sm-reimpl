@@ -176,15 +176,18 @@ public partial class NetworkView
         {
             _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
             // M3b: while dead the HUD's reward lines and banner sit in the reward zone at the bottom centre, between the columns (Hud.DrawEvents).
-            if (_deathView?.LastLayout is { } zone) { _hudView.Data.DeadRewardTop = zone.Rewards.Y0 + 26f; _hudView.Data.DeadMovieRewardShift = zone.Rewards.Y0 - 310f + 96f; _hudView.Data.DeadBannerLowest = zone.Rewards.Y1 - 4f; }
+            if (_deathView?.RewardsZone() is { } zone) { _hudView.Data.DeadRewardTop = zone.Y0 + 26f; _hudView.Data.DeadMovieRewardShift = zone.Y0 - 310f + 96f; _hudView.Data.DeadBannerLowest = zone.Y1 - 4f; }   // review nit: from the window, before the first draw too
         }
         // The fade follows the picked row's time left (a point 5 s after the spawn room); its length the spawn room's respawn time (1 s with Rapid Deployment, as approved).
         _deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);
         _deathGreyWanted = (newScreen && dead && !ended && !NoDeathGrey && DsHuman) || DeathDemoActive && !NoDeathGrey;   // M3b: the original's grey world (NetworkView.Death.cs)
         if (_deathView is null) return;
+        if (_hudView is not null) _hudView.Data.ClassicDeathUp = DeathDemoActive;   // the demo's screen is up throughout
         if (DeathDemoFrame()) return;
         _deathView.DemoCaption = false;
         bool show = newScreen && dead && !ended && _connectedFor - _dsDeathAt >= DeathCardRules.ShowAfterSeconds && !_boardUp && !PickerOpen && !PickerBusy;
+        // Review (owner 2026-12-03): while the Classic screen is dead and in use (from the death, the 0.2 s before the panel included), the HUD's centre message and the point markers hide; back at the respawn.
+        if (_hudView is not null) _hudView.Data.ClassicDeathUp = newScreen && dead && !ended;
         if (show)
         {
             var card = NoKillerPanel ? null : _dsCard is { } c && DeathCardRules.Belongs(_dsCardAt, _dsDeathAt) ? c : DeathCardRules.Unknown();
@@ -206,6 +209,18 @@ public partial class NetworkView
         }
         _deathView.Visible = show || _deathView.LateError.Length > 0;
         DeathShotsFrame(show, dead, _spawnList?.PickedLeft ?? me.RespawnLeft);
+    }
+
+    /// <summary>
+    /// M3b review fix: the respawn time left of the picked place while dead (what "RESPAWN IN" says on the old screen's HUD line and the loadout picker's banner): the spawn list's picked row, else
+    /// (<c>--old-death-screen</c>, whose standing choice may be a held point) a point's time (<see cref="SpawnTimes.PointLeft"/>; the same as the respawn time with <c>--old-spawn-times</c>). Alive: the own record's.
+    /// </summary>
+    float PickedRespawnLeft(PlayerState me)
+    {
+        if (me.Alive || _config is null) return me.RespawnLeft;
+        if (_spawnList is { } list) return list.PickedLeft;
+        var picked = SpawnChoiceRules.Effective(_spawnOptions, _spawnWanted);
+        return picked.Kind == SpawnChoiceKind.ControlPoint ? SpawnTimes.PointLeft(me.RespawnLeft, SpawnTimes.PointExtra(_config, me), _spawnClock.Overtime) : me.RespawnLeft;
     }
 
     /// <summary>M3b: the spawn list of the own dead player (<see cref="SpawnListRules.Build"/>): the offered choices, every control point in Seize Ground, the carriers' names, the timers.</summary>

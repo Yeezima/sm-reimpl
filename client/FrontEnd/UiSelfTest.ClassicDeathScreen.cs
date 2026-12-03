@@ -44,10 +44,10 @@ public sealed partial class UiSelfTest
                         foreach (var i in r.Items) if (!i.Box.Inside(r.Virtual)) Problem($"{i.Kind} outside the window");
                         var groups = new[] { r.List, r.Card, r.ArmoryZone };
                         for (int a = 0; a < groups.Length; a++)
-                        {
                             for (int b = a + 1; b < groups.Length; b++) if (groups[a].Near(groups[b], 8f)) Problem($"groups {groups[a]} and {groups[b]} too near");
-                            foreach (var zone in new[] { r.VitalsBar, r.Feed, r.ScoreBox, r.Rewards }) if (groups[a].Near(zone, 8f)) Problem($"group {groups[a]} too near zone {zone}");
-                        }
+                        // Review fix (M2): every piece against the HUD's zones, as ClassicDeathLayoutTests does (a group's outline meets the vitals bar's zone in an empty corner at 16:9 and wider).
+                        foreach (var i in r.Items)
+                            foreach (var zone in new[] { r.VitalsBar, r.Feed, r.ScoreBox, r.Rewards }) if (i.Box.Near(zone, 8f)) Problem($"{i.Kind}#{i.Index} {i.Box} too near zone {zone}");
                         foreach (var t in r.Of(ClassicItemKind.RowText)) foreach (var bar in r.Of(ClassicItemKind.Row)) if (bar.Index == t.Index && !t.Box.Inside(bar.Box, 0.5f)) Problem($"row text '{t.Text}' leaves its bar");
                         foreach (var t in r.Of(ClassicItemKind.BannerText)) foreach (var bn in r.Of(ClassicItemKind.Banner)) if (!t.Box.Inside(bn.Box, 0.5f)) Problem("banner text leaves the banner");
                         if (err.Length > 0 && r.Of(ClassicItemKind.ErrorLine).Count() > 2) Problem("the error takes more than two lines");

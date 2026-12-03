@@ -179,7 +179,7 @@ public sealed partial class DeathScreenView : Control
     }
 
     /// <summary>
-    /// M4: a painted vitals meter: the armoury's <c>arm-meter-track</c> (124 x 22 art pixels, its channel at 4, 4 and 112 x 11) scaled to the meter's height with its end caps kept,
+    /// M4: a painted vitals meter: the armoury's <c>arm-meter-track</c> (124 x 22 art pixels, its channel at 4, 9 and 112 x 12: M3b review fix) scaled to the meter's height with its end caps kept,
     /// the channel filled to <paramref name="fraction"/> in the HUD's armour or health colour. A plain dark track when the art is missing.
     /// </summary>
     void DrawMeter(Rect2 r, float fraction, Color fill)
@@ -200,7 +200,7 @@ public sealed partial class DeathScreenView : Control
         if (_meter is not null && r.Size.X >= 20f * k)
         {
             _meter.Draw(GetCanvasItem(), r);
-            channel = new Rect2(r.Position + new Vector2(MathF.Round(4f * k), MathF.Round(4f * k)), new Vector2(r.Size.X - MathF.Round(12f * k), r.Size.Y - MathF.Round(11f * k)));
+            channel = new Rect2(r.Position + new Vector2(MathF.Round(4f * k), MathF.Round(9f * k)), new Vector2(r.Size.X - MathF.Round(12f * k), r.Size.Y - MathF.Round(10f * k)));   // the art's channel: 4, 9 and 112 x 12 (review fix)
         }
         else
         {

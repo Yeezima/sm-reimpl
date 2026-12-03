@@ -35,7 +35,10 @@ public static class SpawnTimes
     /// <summary>Rapid Deployment's factor on a control point's time (owner 2026-12-01: 10 s to 7 s).</summary>
     public const float RapidPointFactor = 0.7f;
 
-    /// <summary>Whether the rule acts for this config: switched on and Classic (no Musou bit; the world also needs a team match, <see cref="World.ClassicPvp"/>).</summary>
+    /// <summary>
+    /// Whether the rule is on in this config: switched on and no Musou bit. A config test only: it does not look at the match's rules, so it is also true for a free-for-all or a world without rules. Every
+    /// world use pairs it with <see cref="World.ClassicPvp"/> (a team match: Classic PvP); the client's uses act only where the respawn choice exists (classic PvP's spawn options).
+    /// </summary>
     public static bool Active(SimConfig c) => c.ClassicSpawnTimes && (c.Extras & ContentExtras.Musou) == 0;
 
     /// <summary>The home and Teleport Homer wait for a base respawn time, seconds.</summary>

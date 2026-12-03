@@ -182,6 +182,8 @@ public sealed partial class GameServer
         public TokenBucket? SpawnRequests;
         /// <summary>Protocol 89: the revision of the last respawn choice taken from this peer (null: none yet; a new join is a new peer, so it starts empty).</summary>
         public ushort? SpawnRevision;
+        /// <summary>Death screen M3b review fix (M1): <see cref="World.SpawnChoiceForgets"/> when <see cref="SpawnRevision"/> was taken.</summary>
+        public int SpawnRevisionForgets;
         /// <summary>Protocol 80: the rate of developer-tools requests taken from this peer (<see cref="OnDevCommand"/>).</summary>
         public TokenBucket? DevRequests;
         /// <summary>cancel-editor: the rate of cancel-table edits taken from this peer (<see cref="OnDevCancelEdit"/>).</summary>

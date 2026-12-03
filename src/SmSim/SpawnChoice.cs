@@ -34,6 +34,13 @@ public sealed partial class World
     // Death screen M3b (SpawnTimes.cs): players seen dead this death (the choice is forgotten once per death), and the ticks a player has been held for a control point.
     readonly HashSet<int> _deathSeen = new();
     readonly Dictionary<int, int> _pointHold = new();
+    readonly Dictionary<int, int> _choiceForgets = new();
+
+    /// <summary>
+    /// Death screen M3b review fix (M1): how many times the world has forgotten the player's choice at a death (<see cref="NoteDeathsForSpawnTimes"/>). The server compares it with the count when it last
+    /// took a request, so a client that resends its standing choice with the same revision after a death (<c>--old-death-screen</c>) has it taken again instead of dropped as a duplicate.
+    /// </summary>
+    public int SpawnChoiceForgets(int playerId) => _choiceForgets.GetValueOrDefault(playerId);
 
     /// <summary>A team match that is not Musou Mode (Annihilation or Seize Ground): the classic PvP rules of this file apply.</summary>
     public bool ClassicPvp => Rules is not null && !Config.Extras.HasFlag(ContentExtras.Musou);
@@ -113,6 +120,7 @@ public sealed partial class World
         _deployNow.Remove(playerId);
         _deathSeen.Remove(playerId);
         _pointHold.Remove(playerId);
+        _choiceForgets.Remove(playerId);
     }
 
     /// <summary>
@@ -129,6 +137,7 @@ public sealed partial class World
             if (!_deathSeen.Add(id)) continue;
             _spawnChoices.Remove(id);
             _pointHold.Remove(id);
+            _choiceForgets[id] = _choiceForgets.GetValueOrDefault(id) + 1;
         }
     }
 

@@ -37,7 +37,11 @@ public partial class NetworkView
             step = e is InputEventMouseButton { ButtonIndex: MouseButton.WheelDown } ? -1 : 1;
         if (step == 0 && classic && e.IsPressed() && !e.IsEcho() && ControlsInput.Is(e, GameAction.Use)) { step = 1; _interactLatched = false; }   // M3b: E moves the pick (no Interact while dead)
         if (step == 0) return false;
-        if (classic) _spawnWanted = SpawnListRules.Next(_spawnList!, step);
+        if (classic)
+        {
+            _spawnWanted = SpawnListRules.Next(_spawnList!, step);
+            _spawnList = SpawnList(_client.Predicted);   // M3b review fix: the next press in the same frame steps from this pick (as SpawnPickTestFrame does)
+        }
         else _spawnWanted = SpawnChoiceRules.Next(_spawnOptions, SpawnChoiceRules.Effective(_spawnOptions, _spawnWanted), step);
         _spawnSentAt = double.MinValue;   // send at once
         GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} respawn choice: {SpawnChoiceRules.Label(_spawnWanted, _client.Scoreboard)}");
@@ -49,7 +53,8 @@ public partial class NetworkView
     {
         if (_client is null) return;
         _spawnOptions = CurrentSpawnOptions(me);
-        // M3b: each death starts with the spawn room picked (the server forgets the choice at the death too); --old-spawn-times and --old-death-screen keep the standing choice.
+        // M3b: each death starts with the spawn room picked (the server forgets the choice at the death too); --old-spawn-times and --old-death-screen keep the standing choice (the old screen resends it
+        // with the same revision, which the server takes again after a forget: GameServer.OnSpawnRequest).
         bool deadNow = me.PlayerId > 0 && !me.Alive;
         if (deadNow && !_spawnWasDead && _config is not null && SpawnTimes.Active(_config) && DeathScreenNewOn(me)) { _spawnWanted = SpawnChoice.SpawnRoom; _spawnSentAt = double.MinValue; }
         _spawnWasDead = deadNow;
