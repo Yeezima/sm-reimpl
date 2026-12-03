@@ -213,10 +213,11 @@ public sealed partial class OptionsView : UiKit.MenuPage
         var rows = V(new Rect2(UiTextureBuilder.V2Rows.Position, UiTextureBuilder.V2Rows.Size + new Vector2(0f, Ex)));
         float pitchPx = 29f * s, top = RowsTop * s, whole = Mathf.Max(4f, Mathf.Floor((rows.Size.Y - top - 2f * s) / pitchPx)) * pitchPx + top + 2f * s;   // whole rows only: no row is cut in half at the bottom
         _list.Position = rows.Position; _list.Size = new Vector2(rows.Size.X, Mathf.Min(rows.Size.Y, whole));
+        PlaceCrosshair(rows, s);   // crosshair-1201: the CROSSHAIR tab's preview panel on the left, its rows on the right (OptionsView.Crosshair.cs)
         StyleRows(s);
         // No scroll bar when the whole page fits the frame (Opus review 2): the RENDERER line then keeps its room instead of the whole-rows cut.
         { float content = _list.GetChildCount() > 0 && _list.GetChild(0) is Control cc ? cc.GetCombinedMinimumSize().Y : 0f; bool fits = content > 0f && content <= rows.Size.Y + 1f;
-          if (fits) _list.Size = new Vector2(rows.Size.X, rows.Size.Y);
+          if (fits) _list.Size = new Vector2(_list.Size.X, rows.Size.Y);
           _list.VerticalScrollMode = fits ? ScrollContainer.ScrollMode.ShowNever : ScrollContainer.ScrollMode.Auto; }
         // APPLY, REVERT, BACK.
         void Plate(Button b, Rect2 rect, string dark, string gold, PaintedButtons.Pad dp, PaintedButtons.Pad gp, bool goldFocus, bool goldRest = false, bool noGlow = true)
@@ -244,8 +245,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
         Visible = true;
         _snapshot = _services.Settings;
         _toast.Visible = false;
-        ShowTab(tab ?? Tab);
-        _tabs[Tab].FocusLater();
+        ShowTab(tab ?? StartTabFromArgs() ?? Tab);
+        (_tabs.TryGetValue(Tab, out var tabButton) ? tabButton : _tabs[Interface]).FocusLater();   // crosshair-1201: the CROSSHAIR tab has no button until the six-tab strip lands
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--options-toast") >= 0) Apply();   // screenshot aid: the SETTINGS APPLIED chip
     }
 
@@ -261,8 +262,10 @@ public sealed partial class OptionsView : UiKit.MenuPage
             case Sound: BuildSound(); break;
             case Controls: BuildControls(); break;
             case Interface: BuildInterface(); break;
+            case Crosshair: BuildCrosshair(); break;   // crosshair-1201 (OptionsView.Crosshair.cs)
             default: BuildGraphics(); break;
         }
+        CrosshairTabShown();
         _grid.UpdateMinimumSize(); _wide.UpdateMinimumSize();
         _list.ScrollVertical = 0;
         _rowsScale = 0f; _rowsKey = 0;
@@ -492,6 +495,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
             "How strong the flashes over the whole screen are (a krak grenade close by, Warfront's call-outs) and the bursts of power weapon hits. 100% is the game's own; 0% turns them off."));
         Choice("Show others' emblems", OffOn, _services.Settings.ShowOthersEmblems ? 1 : 0, i => _services.UpdateSettings(x => x with { ShowOthersEmblems = i == 1 }));
         ExtrasInterfaceRows();   // EXTRAS-HOOK: added content's own interface rows (Warfront: RESET PROGRESSION, directly under SCREEN FLASHES; AddUnder)
+        AddCrosshairHook();   // crosshair-1201: a local hook to the CROSSHAIR tab until the six-tab strip lands (the lead removes it at integration)
     }
 
     void BuildSound()
@@ -534,7 +538,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
 
     public override void _Input(InputEvent e)
     {
-        if (!IsVisibleInTree() || !PadHost.IsBack(e)) return;
+        if (!IsVisibleInTree() || !PadHost.IsBack(e) || _picker is { IsOpen: true }) return;   // crosshair-1201: the open colour picker takes Esc / B itself
         GetViewport().SetInputAsHandled();
         _onBack();
     }

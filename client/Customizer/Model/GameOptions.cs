@@ -57,9 +57,15 @@ public sealed record GameOptions(
     float MasterVolume = 1f, float MusicVolume = 1f, float EffectsVolume = 1f, float VoiceVolume = 1f, bool MuteUnfocused = false,
     bool InvertY = false, float AimSensitivity = 1f, float PadLookSensitivity = 1f, bool InvertPadY = false, float PadAimSensitivity = 1f,
     LightingPresetChoice Lighting = LightingPresetChoice.FaithfulRemaster, UpscaleChoice Upscale = UpscaleChoice.Off, bool GrimeFast = false,
-    float CameraShake = 1f, float ScreenFlashes = 1f, ReadoutChoice Readout = ReadoutChoice.Off)
+    float CameraShake = 1f, float ScreenFlashes = 1f, ReadoutChoice Readout = ReadoutChoice.Off, CrosshairOptions? CrosshairSaved = null)
 {
     public static GameOptions Default => new();
+
+    /// <summary>crosshair-1201: the CROSSHAIR tab's settings (null while all are at their defaults, so the saved file and the equality with <see cref="Default"/> stay as before).</summary>
+    public CrosshairOptions Crosshair => CrosshairSaved ?? CrosshairOptions.Default;
+
+    /// <summary>The options with the crosshair settings replaced.</summary>
+    public GameOptions WithCrosshair(CrosshairOptions crosshair) => this with { CrosshairSaved = crosshair == CrosshairOptions.Default ? null : crosshair };
 
     public static readonly int[] FpsCaps = [0, 30, 60, 90, 120, 144, 165, 240];
     public static readonly (int Width, int Height)[] Resolutions = [(1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160)];
@@ -101,6 +107,7 @@ public sealed record GameOptions(
         Upscale = Enum.IsDefined(Upscale) ? Upscale : UpscaleChoice.Off,
         CameraShake = Snap(CameraShake, 0f, 1f, AccessibilityStep, 1f), ScreenFlashes = Snap(ScreenFlashes, 0f, 1f, AccessibilityStep, 1f),
         Readout = Enum.IsDefined(Readout) ? Readout : ReadoutChoice.Off,
+        CrosshairSaved = CrosshairSaved?.Clamped() is { } xh && xh != CrosshairOptions.Default ? xh : null,
     };
 
     /// <summary>Reads the <c>"options"</c> object of <c>frontend.json</c>; missing or wrong values are their defaults.</summary>
@@ -115,11 +122,18 @@ public sealed record GameOptions(
             F("brightness", 1f), F("masterVolume", 1f), F("musicVolume", 1f), F("effectsVolume", 1f), F("voiceVolume", 1f), B("muteUnfocused", false),
             B("invertY", false), F("aimSensitivity", 1f), F("padLookSensitivity", 1f), B("invertPadY", false), F("padAimSensitivity", 1f),
             E("lightingPreset", LightingPresetChoice.FaithfulRemaster), E("upscaling", UpscaleChoice.Off), B("ashfallGrimeFast", false),
-            F("cameraShake", 1f), F("screenFlashes", 1f), E("performanceReadout", ReadoutChoice.Off)).Clamped();
+            F("cameraShake", 1f), F("screenFlashes", 1f), E("performanceReadout", ReadoutChoice.Off), o["crosshair"] is JsonObject xh ? CrosshairOptions.Read(xh) : null).Clamped();
     }
 
     /// <summary>The object saved in <c>frontend.json</c>.</summary>
-    public JsonObject Write() => new()
+    public JsonObject Write()
+    {
+        var o = WriteBase();
+        if (CrosshairSaved is { } xh) o["crosshair"] = xh.Write();   // crosshair-1201
+        return o;
+    }
+
+    JsonObject WriteBase() => new()
     {
         ["windowWidth"] = WindowWidth, ["windowHeight"] = WindowHeight, ["window"] = Window.ToString(), ["vsync"] = Vsync, ["fpsCap"] = FpsCap, ["renderScale"] = Math.Round(RenderScale, 3),
         ["shadows"] = Shadows.ToString(), ["antiAliasing"] = Aa.ToString(), ["brightness"] = Math.Round(Brightness, 3),

@@ -1,4 +1,5 @@
 using Godot;
+using SmClient.Customizer.Model;
 using SmContent;
 using SmSim;
 
@@ -21,6 +22,7 @@ public partial class NetworkView
     void SetUpScope(CanvasLayer layer)
     {
         if (NoScope || _bot && !AimTest) return;
+        ScopeArt.OldOffset = CmdFlag("old-scope-offset");   // crosshair-1201: the scope pictures without the reticle container's offset, as before (before / after)
         _scopeView = new ScopeView(_gameDir);
         layer.AddChild(_scopeView);
     }
@@ -31,11 +33,13 @@ public partial class NetworkView
         if (_scopeView is null || _config is null) return;
         var kind = me.Alive && Spectate is null && !OwnDead && !PickerBusy ? ScopeArt.KindOf(Loadouts.InHand(_config, me)?.Name) : null;
         if (kind is null) { _scopeView.Hide(); _scopeSince = -1; return; }
-        _scopeView.Prewarm(kind.Value);
+        // crosshair-1201: the Options' WHILE SCOPED for the weapon's crosshair; SCOPE CENTRE leaves the scope's own centre out (the HUD draws the custom crosshair there).
+        bool noCentre = _hudView?.ScopeCentreHidden(Loadouts.InHand(_config, me)?.Name) ?? false;
+        _scopeView.Prewarm(kind.Value, noCentre);
         if (!me.Aiming) { _scopeView.Hide(); _scopeSince = -1; return; }
         if (_scopeSince < 0) _scopeSince = _connectedFor;
         int frame = (int)((_connectedFor - _scopeSince) * ScopeArt.FramesPerSecond);
-        _scopeView.Show(kind.Value, f.AimedAtEnemy, frame, f.SpreadFraction);   // ui/hud-2: the scope's reticle opens with the scatter
+        _scopeView.Show(kind.Value, f.AimedAtEnemy, frame, f.SpreadFraction, noCentre);   // ui/hud-2: the scope's reticle opens with the scatter
         f.Scoped = _scopeView.Visible;   // the crosshair goes only once the overlay is on screen
     }
 }
