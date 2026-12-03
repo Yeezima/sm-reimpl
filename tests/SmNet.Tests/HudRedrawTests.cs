@@ -226,4 +226,53 @@ public class HudRedrawTests
         Assert.True(crossOn >= 0 && crossOff > crossOn && segCentre > crossOff, $"_crossDraw on {crossOn}, off {crossOff}, Seg(SegCentre) {segCentre}");
         Assert.True(centre.IndexOf("DrawCrosshair(", StringComparison.Ordinal) is int draw && draw > crossOn && draw < crossOff, "the crosshair draws between _crossDraw on and off");
     }
+
+    /// <summary>
+    /// Hide HUD hides everything 2D of a match (owner 2026-12-01, confirmed 2026-12-03 over the H1 ruling): every named full-screen layer the core view makes is in Hide HUD's sets (the
+    /// stays: the loading screen, the loadout picker, the observer's own HUD), the full-screen layers follow Show HUD (made hidden when Hide HUD is on), and each added-content 2D item
+    /// hides in its own code through HudShown. Drawing only: the blind ticks and the scope's aim are the simulation's, untouched here.
+    /// </summary>
+    [Fact]
+    public void Hide_HUD_hides_every_2D_layer_of_a_match()
+    {
+        string client = Path.Combine(RepoRoot(), "client");
+        string options = File.ReadAllText(Path.Combine(client, "NetworkView.HudOptions.cs"));
+        HashSet<string> Set(string name) => Regex.Matches(Regex.Match(options, name + @" = new\(StringComparer\.Ordinal\) \{([^}]*)\}").Groups[1].Value, @"""(\w+)""").Select(m => m.Groups[1].Value).ToHashSet();
+        var presentation = Set("HideLayers");
+        var fullScreen = Set("FullScreenLayers");
+        Assert.Equal(new[] { "Blindness", "FxBlur", "FxFlash", "ScopeOverlay", "SlashFlashScreen" }, fullScreen.Order());
+        Assert.Superset(new HashSet<string> { "DeathVignette", "DamageFlash", "PickupPrompt", "LoadoutHint" }, presentation);
+        // Every named CanvasLayer of the core view is hidden by Hide HUD or a known stay.
+        var stays = new HashSet<string> { "Loading", "LoadoutPicker", "ObserverHud" };
+        var offenders = new List<string>();
+        var made = new Dictionary<string, string>();
+        foreach (var file in Directory.GetFiles(client, "NetworkView*.cs"))
+            foreach (Match m in Regex.Matches(File.ReadAllText(file), @"new CanvasLayer \{ Name = ""(\w+)""[^}]*\}"))
+            {
+                string name = m.Groups[1].Value;
+                made[name] = m.Value;
+                if (!presentation.Contains(name) && !fullScreen.Contains(name) && !stays.Contains(name)) offenders.Add($"{Path.GetFileName(file)}: {name}");
+            }
+        Assert.True(offenders.Count == 0, "layers Hide HUD leaves on screen: " + string.Join(", ", offenders));
+        // The full-screen layers are made with Show HUD's state (one made while hidden never flashes before the next scan) and follow it per change, by Hide HUD alone.
+        foreach (var name in fullScreen)
+        {
+            Assert.True(made.TryGetValue(name, out var creation), name + " is not made by the core view");
+            Assert.Contains("Visible = SmClient.Customizer.Model.HudSession.Shown", creation);
+        }
+        Assert.Contains("bool fullScreen = HudSession.Shown;", options);
+        Assert.Contains("foreach (var l in _fullScreenLayers) l.Visible = fullScreen;", options);
+        // Added content: each 2D item hides in its own code.
+        string extras = Path.Combine(client, "Extras");
+        Assert.Contains("_warnLabel.Visible = warn && !WarningHidden;", File.ReadAllText(Path.Combine(extras, "Weather", "WeatherRig.Fx.cs")));
+        Assert.Contains("_wxRig.WarningHidden = !HudShown;", File.ReadAllText(Path.Combine(extras, "Weather", "NetworkView.Weather.cs")));
+        string rokkit = File.ReadAllText(Path.Combine(extras, "Musou", "NetworkView.MusouSquigRokkit.cs"));
+        Assert.Contains("edgeLayer.Visible = HudShown;", rokkit);
+        Assert.Contains("new CanvasLayer { Name = \"MusouIncoming\", Layer = 5, Visible = HudShown }", rokkit);
+        Assert.Contains("_wfDownLayer.Visible = HudShown;", File.ReadAllText(Path.Combine(extras, "Warfront", "Stage", "NetworkView.WarfrontStage.cs")));
+        // Musou's drop: only the prompt hides; the take keeps working under Hide HUD (re-review N1).
+        string drops = File.ReadAllText(Path.Combine(extras, "Musou", "MusouDrops.cs"));
+        Assert.Contains("MusouDropPromptShow(near is null || !HudShown ? null", drops);
+        Assert.DoesNotContain("me.Alive && HudShown", drops);
+    }
 }

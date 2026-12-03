@@ -117,7 +117,7 @@ public partial class NetworkView
         // The prompt and the press: the nearest own drop in reach of the living own player.
         MusouDropView? near = null;
         float best = float.MaxValue;
-        if (me.Alive && HudShown && !PickerBusy)   // Hide HUD hides the drop prompt too (the core names no Extras layer)
+        if (me.Alive && !NoHud && !PickerBusy)   // the take works under Hide HUD (only its prompt hides, below); --no-hud as before
             foreach (var (id, view) in _musouDropViews)
             {
                 if (!_musouDropLive.TryGetValue(id, out var d) || !World.MusouInReach(d.Position, me.Position)) continue;
@@ -137,7 +137,7 @@ public partial class NetworkView
         float hold = -1f;
         if (_musouHoldFor != 0)
         {
-            if (held && me.Alive && HudShown && !PickerBusy && _musouDropViews.TryGetValue(_musouHoldFor, out var holding) && _musouDropLive.TryGetValue(_musouHoldFor, out var d) && World.MusouInReach(d.Position, me.Position))
+            if (held && me.Alive && !NoHud && !PickerBusy && _musouDropViews.TryGetValue(_musouHoldFor, out var holding) && _musouDropLive.TryGetValue(_musouHoldFor, out var d) && World.MusouInReach(d.Position, me.Position))
             {
                 near = holding;   // the prompt stays on the drop being taken
                 hold = (float)Math.Clamp((now - _musouHoldAt) / MusouPowerupRules.HoldSeconds, 0.0, 1.0);
@@ -167,7 +167,7 @@ public partial class NetworkView
                 ? $"HOLD {ControlsInput.Prompt(GameAction.Use)}   {near.Title}"   // a powerup's prompt: hold the key, and the name (owner 2026-11-10)
                 : $"{ControlsInput.Prompt(GameAction.Use)}: {(near.Crate ? "OPEN CRATE" : "PICK UP")} {near.Title.ToUpperInvariant()}";
         }
-        MusouDropPromptShow(near is null ? null : _musouDropPromptText, near is { Minimal: true } ? MathF.Max(0f, hold) : -1f);
+        MusouDropPromptShow(near is null || !HudShown ? null : _musouDropPromptText, near is { Minimal: true } ? MathF.Max(0f, hold) : -1f);   // Hide HUD hides only the prompt (crosshair + HUD re-review N1)
     }
 
     /// <summary>Warfront: true for a drop the server takes by walking over it (a powerup, a crate), which shows no prompt here.</summary>

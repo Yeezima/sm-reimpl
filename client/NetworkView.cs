@@ -1912,9 +1912,9 @@ public partial class NetworkView : Node3D
 
     void AddHud(CanvasLayer layer)
     {
-        // feel/scope-lascannon: the scope overlay under the HUD (NetworkView.Scope.cs). Crosshair + HUD review H1: in its own layer at the HUD's level, added before the HUD's, so Hide HUD,
-        // --no-hud and the HUD opacity never take the scope's mask away (a gameplay effect, not HUD; NetworkView.HudOptions.cs).
-        var scopeLayer = new CanvasLayer { Name = "ScopeOverlay", Layer = layer.Layer };
+        // feel/scope-lascannon: the scope overlay under the HUD (NetworkView.Scope.cs). In its own layer at the HUD's level, added before the HUD's, so --no-hud and the HUD opacity keep the
+        // scope's mask (crosshair + HUD review H1); Hide HUD hides it with everything 2D (owner 2026-12-01, confirmed 2026-12-03; NetworkView.HudOptions.cs).
+        var scopeLayer = new CanvasLayer { Name = "ScopeOverlay", Layer = layer.Layer, Visible = SmClient.Customizer.Model.HudSession.Shown };
         AddChild(scopeLayer);
         SetUpScope(scopeLayer);
         var root = HudRoot(layer);   // HUD options: the HUD under one holder that Hide HUD hides (NetworkView.HudOptions.cs)
