@@ -1918,7 +1918,7 @@ public partial class NetworkView : Node3D
         AddChild(scopeLayer);
         SetUpScope(scopeLayer);
         var root = HudRoot(layer);   // HUD options: the HUD under one holder that Hide HUD hides (NetworkView.HudOptions.cs)
-        _hudView = new Hud { GameDir = Lean ? null : _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
+        _hudView = new Hud { GameDir = Lean ? null : _gameDir, InstallDir = _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
         root.AddChild(_hudView);
         if (!_bot || HudReadout.Override is not null) layer.AddChild(_readout = new HudReadout());   // polish pass P1: the performance readout (F3 cycles it; --readout pins it, a bot too for screenshots), hidden unless chosen
     }

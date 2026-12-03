@@ -57,6 +57,7 @@ public partial class NetworkView
         host.Model.PickerHidden = !host.Picker.Enabled;
         host.Board.PlayerRows = Math.Max(1, _client?.Scoreboard?.Players.Length ?? 1);
         host.Board.Shown = _boardView is { Visible: true };   // the XP section belongs to the Tab scoreboard
+        host.Hud.Visible = HudShown;   // Hide HUD hides the XP box and the LEVEL N banner (owner 2026-12-01 "everything 2D"); the Board (Tab) and the Picker (modal) stay
         host.Frame((float)dt);
         WarfrontXpShotFrame();
     }

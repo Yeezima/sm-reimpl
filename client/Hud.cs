@@ -164,6 +164,9 @@ public sealed partial class Hud : Control
     /// <summary>The install the art is read from (set before the HUD enters the tree; null: placeholder shapes only).</summary>
     public string? GameDir { get; init; }
 
+    /// <summary>The game install, also for a lean bot (whose <see cref="GameDir"/> is null): HUD options refuse a <c>--profile</c> inside it (<see cref="HudOptions.Ensure"/>).</summary>
+    public string? InstallDir { get; init; }
+
     const float RefHeight = 1080f;
     const double FeedSeconds = 6.0;
     const int FeedEntries = 5;
@@ -220,7 +223,7 @@ public sealed partial class Hud : Control
         _fontLight = Variant(330, 88);
         _fontBold = Variant(600, 92);
         _art = new HudArt(GameDir);
-        HudOptions.Ensure(GameDir);   // HUD options (2026-12-01): hud.json, if no front end loaded it (Hud/HudOptions.cs)
+        HudOptions.Ensure(InstallDir ?? GameDir);   // HUD options (2026-12-01): hud.json, if no front end loaded it (Hud/HudOptions.cs)
         RedrawReady();   // perf-variants-1130: the segments' canvas items, before the add layer (HudRedraw.cs)
         MovieReady();   // ui/hud-fidelity (Hud.Movie.cs)
     }

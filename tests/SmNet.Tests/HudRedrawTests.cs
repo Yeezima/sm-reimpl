@@ -260,6 +260,8 @@ public class HudRedrawTests
             Assert.True(made.TryGetValue(name, out var creation), name + " is not made by the core view");
             Assert.Contains("Visible = SmClient.Customizer.Model.HudSession.Shown", creation);
         }
+        foreach (var name in presentation.Where(made.ContainsKey).Where(n => n is "PickupPrompt" or "LoadoutHint"))
+            Assert.Contains("Visible = HudShown", made[name]);   // the prompts are made hidden-aware too (re-review nit 3)
         Assert.Contains("bool fullScreen = HudSession.Shown;", options);
         Assert.Contains("foreach (var l in _fullScreenLayers) l.Visible = fullScreen;", options);
         // Added content: each 2D item hides in its own code.
@@ -270,6 +272,17 @@ public class HudRedrawTests
         Assert.Contains("edgeLayer.Visible = HudShown;", rokkit);
         Assert.Contains("new CanvasLayer { Name = \"MusouIncoming\", Layer = 5, Visible = HudShown }", rokkit);
         Assert.Contains("_wfDownLayer.Visible = HudShown;", File.ReadAllText(Path.Combine(extras, "Warfront", "Stage", "NetworkView.WarfrontStage.cs")));
+        // Warfront: the XP box and its LEVEL N banner hide; the Board (Tab) and the Picker (modal) stay (re-review Low 1).
+        string progression = File.ReadAllText(Path.Combine(extras, "Warfront", "Progression", "NetworkView.WarfrontProgression.cs"));
+        Assert.Contains("host.Hud.Visible = HudShown;", progression);
+        Assert.DoesNotContain("host.Picker.Visible = HudShown", progression);
+        Assert.DoesNotContain("host.Board.Visible = HudShown", progression);
+        // Warfront's squad panel (F4) is a menu: in its own kept layer, never under the hidden HUD's fit root (re-review item 2).
+        string squad = File.ReadAllText(Path.Combine(extras, "Warfront", "Squad", "NetworkView.WarfrontSquad.cs"));
+        Assert.DoesNotContain("fit.AddChild(view.Panel)", squad);
+        Assert.Contains("new CanvasLayer { Name = \"WarfrontSquadPanel\"", squad);
+        Assert.Contains("panelFit.AddChild(view.Panel);", squad);
+        Assert.DoesNotContain("WarfrontSquadPanel", options);   // not in Hide HUD's sets: it stays
         // Musou's drop: only the prompt hides; the take keeps working under Hide HUD (re-review N1).
         string drops = File.ReadAllText(Path.Combine(extras, "Musou", "MusouDrops.cs"));
         Assert.Contains("MusouDropPromptShow(near is null || !HudShown ? null", drops);
