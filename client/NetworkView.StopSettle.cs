@@ -40,6 +40,8 @@ public partial class NetworkView
     /// <summary>Test aid counters (printed in the <c>--feel-trace</c> summary): stop settles released (review I1: releases, not frames), and those a prediction correction carrying the own
     /// drawn body caused (QA fix, fourth rulings).</summary>
     public static int StopReleases, StopCorrectionReleases;
+    /// <summary>Test aid counter: own stops whose begin waited for the drawn body to come back within the correction bound (I1 repair 1: a client stall; stops, not frames).</summary>
+    public static int StopHeldBegins;
 
     StopSettleState StopSettleOf(int id)
     {
@@ -71,7 +73,9 @@ public partial class NetworkView
         bool running = character.StopSettling;
         // QA fix (fourth rulings): a prediction correction carrying the own drawn body (QA: 1.1 m after a hitch) releases the pins instead of dragging the legs behind it (the rule, once).
         float correction = own ? RootOffsetOf(s, own).Length() : 0f;
+        int heldBefore = st.HeldBegins;
         var verdict = FootPinRules.StopSettle(st, _connectedFor, raw, own, own && _ownStickHeld, excluded, running, character.Settling && !running, soft, correction);
+        if (st.HeldBegins != heldBefore) StopHeldBegins++;
         switch (verdict)
         {
             case StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest:

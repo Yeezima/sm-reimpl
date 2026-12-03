@@ -433,6 +433,50 @@ public class FootPinRulesTests
         Assert.False(st.Armed);
     }
 
+    // I1 repair 1 (2026-12-03, QA run t-xtac2 legs 493, 579, 621, 689, 897): a client stall ran 14 to 35 ticks in one frame; the prediction jumped to the stop spot while the drawn root
+    // followed 1.8 to 2.3 m behind, the settle began on that frame and the correction released it on the next (drag: first moves of 2.5 to 4 m).
+
+    [Fact]
+    public void AStallThatLeavesTheDrawnBodyBehindHoldsTheBeginInsteadOfReleasing()
+    {
+        // Run 10 frames; the stall frame (10) lands at rest with the drawn body 2.27 m behind; it catches up about 0.3 m a frame (QA leg 493) and is within the bound from frame 17.
+        var speeds = Hold(5.85f, 10).Concat(Hold(0f, 30)).ToList();
+        float[] lag = { 2.27f, 2.24f, 1.91f, 1.53f, 1.28f, 1.02f, 0.85f, 0.55f, 0.35f, 0.2f, 0.1f };
+        var st = new StopSettleState();
+        var verdicts = Run(st, speeds, own: true, i => i < 10, correction: i => i >= 10 && i - 10 < lag.Length ? lag[i - 10] : 0.01f);
+        Assert.All(verdicts.Take(17), v => Assert.Equal(StopSettleVerdict.None, v));
+        Assert.Equal(StopSettleVerdict.BeginAtRest, verdicts[17]);
+        Assert.Equal(1, verdicts.Count(v => v is StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest));
+        Assert.DoesNotContain(StopSettleVerdict.Release, verdicts);
+        Assert.Equal(0, st.Releases);
+        Assert.Equal(0, st.CorrectionReleases);
+        Assert.Equal(1, st.HeldBegins);   // one stop, not seven frames
+        Assert.False(st.BeginHeld);
+    }
+
+    [Fact]
+    public void TheOldBeginOnAStallFrameIsWhatTheCorrectionReleased()
+    {
+        // The divergence itself: a settle already running when the drawn body is 2.27 m off is released by the correction (unchanged for a correction during a settle).
+        var st = Running(0f);
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 0.05, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false, correctionOffset: 2.27f));
+        Assert.Equal(1, st.CorrectionReleases);
+    }
+
+    [Fact]
+    public void AHeldBeginStillYieldsToTheStickAndToARemoteMarine()
+    {
+        // The stick pressed again while held: no settle for that stop, armed for the next; a remote marine's begin ignores the offset (it is always 0 for remotes in the viewer).
+        var st = new StopSettleState();
+        var speeds = Hold(5.4f, 10).Concat(Hold(0f, 3)).Concat(Hold(5.4f, 10)).Concat(Hold(0f, 10)).ToList();
+        var verdicts = Run(st, speeds, own: true, i => i < 10 || (i >= 13 && i < 23), correction: i => i >= 10 && i < 13 ? 1.5f : 0.01f);
+        Assert.Equal(StopSettleVerdict.BeginAtRest, verdicts[23]);
+        Assert.Equal(1, verdicts.Count(v => v is StopSettleVerdict.Begin or StopSettleVerdict.BeginAtRest));
+        Assert.Equal(1, st.HeldBegins);
+        var remote = Run(new StopSettleState(), Hold(5f, 10).Concat(Hold(0f, 20)).ToList(), own: false, _ => false, correction: _ => 2f);
+        Assert.Contains(StopSettleVerdict.BeginAtRest, remote);
+    }
+
     [Fact]
     public void AnOffsetUnderTheThresholdOrOfARemoteMarineReleasesNothing()
     {
