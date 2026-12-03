@@ -156,7 +156,8 @@ public static class FootPinRules
     /// The stop settle's decision for one marine this frame (called once per frame). <paramref name="rawSpeed"/> is the undamped ground speed (the predicted state for the own marine, the shown one
     /// for remote ones); <paramref name="stickHeld"/> the own sampled input's stick (ignored for remote marines); <paramref name="excluded"/> an action, the air, death, the sprint, the sprint
     /// edges or a charge; <paramref name="running"/> a stop settle is under way in the viewer; <paramref name="legacyRunning"/> another settle (the run start's) is.
-    /// Begin (own): the stick is let go and the body is not speeding up; (remote): at rest for <see cref="RemoteRestSeconds"/>; both only when armed by a run since the last settle. Release: the stick
+    /// Begin (own): the stick is let go, the body is not speeding up and the drawn body is within <see cref="StopCorrectionRelease"/> of its predicted place (I1 repair 1: held, still armed, while
+    /// it is farther); (remote): at rest for <see cref="RemoteRestSeconds"/>; both only when armed by a run since the last settle. Release: the stick
     /// is held again, the speed rises <see cref="StopCancelRise"/> over its lowest since the begin, no rest within <see cref="StopBrakeTimeout"/>, the own drawn body is
     /// <paramref name="correctionOffset"/> metres from its predicted place, over <see cref="StopCorrectionRelease"/> (a prediction correction carries it; also disarms), or
     /// <paramref name="softExcluded"/> (the sprint, its edges, the brace, the air took over from the stop: the boots slide onto them as before item 2; also disarms).
@@ -203,7 +204,15 @@ public static class FootPinRules
         if (raw > StopArmSpeed) st.Armed = true;
         if (!st.Armed) return StopSettleVerdict.None;
         bool begin = own ? !stickHeld && raw <= previous : !double.IsNaN(st.RestSince) && now - st.RestSince >= RemoteRestSeconds - 1e-9;
-        if (!begin) return StopSettleVerdict.None;
+        if (!begin) { st.BeginHeld = false; return StopSettleVerdict.None; }
+        // I1 repair 1 (2026-12-03): the own drawn body still being carried to its predicted place (a client stall ran 14 to 35 ticks in one frame and the prediction jumped 2.4 m while the drawn
+        // root followed 1.8 to 2.3 m behind) holds the begin, still armed, until it is back within the release bound: the old rule began and the correction released it on the next frame.
+        if (own && CorrectionReleases(correctionOffset))
+        {
+            if (!st.BeginHeld) { st.BeginHeld = true; st.HeldBegins++; }
+            return StopSettleVerdict.None;
+        }
+        st.BeginHeld = false;
         st.Armed = false; st.BeganAt = now; st.MinSpeedSinceBegin = raw; st.BeganSpeed = raw; st.AtRest = raw <= StopRestSpeed; st.Released = false; st.LastReleaseCorrection = false;
         return st.AtRest ? StopSettleVerdict.BeginAtRest : StopSettleVerdict.Begin;
     }
@@ -328,6 +337,10 @@ public sealed class StopSettleState
     public bool LastReleaseCorrection;
     /// <summary>Releases of this marine's settles, and those a prediction correction caused (test aid counters: releases, not frames).</summary>
     public int Releases, CorrectionReleases;
+    /// <summary>I1 repair 1: an own begin is being held while the drawn body is over <see cref="FootPinRules.StopCorrectionRelease"/> from its predicted place.</summary>
+    public bool BeginHeld;
+    /// <summary>Stops whose begin was held that way (test aid counter: stops, not frames).</summary>
+    public int HeldBegins;
 }
 
 /// <summary>What an armed or playing run start does this frame.</summary>
