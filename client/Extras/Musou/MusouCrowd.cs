@@ -109,7 +109,7 @@ public partial class MusouCrowd : CrowdView
     /// <summary>A hit: the Ork <paramref name="id"/> flinches away from <paramref name="away"/> (a unit direction in game space), <paramref name="strength"/> by the weapon (<see cref="MusouOrkFlinchRules.ShotStrength"/> ...); <paramref name="type"/> sizes it.</summary>
     public void Hit(int id, System.Numerics.Vector2 away, float strength, MusouEnemyType type, bool head = false, bool melee = false)
     {
-        NoteHit(id, away, melee);   // before the gates: a Stagger's side and re-blend need it even when the flinch is off (review 3 L3)
+        NoteHit(id, away, melee);   // before the crowd's own gates (review 3 L3); the view's --no-musou-ork-flinch returns before the crowd, so then the Stagger has no side (front) and no re-blend
         if (NoOrkFlinch || !FlinchReacts(type)) return;
         float size = FlinchSize(strength, type);
         if (!(size > 0f)) return;

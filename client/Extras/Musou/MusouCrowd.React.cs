@@ -38,10 +38,16 @@ public partial class MusouCrowd
     /// <summary>The smallest drawn kick of an Ork whose reaction is in play (reference sizes): it marks the Ork for the clip tier from the frame after the hit until the clip has blended out, so it is promoted before its first posed frame and goes back to baked only once the clip is gone (P5).</summary>
     const float ReactionMark = 1e-3f;
 
-    /// <summary>A hit on <paramref name="id"/> for the reaction of item 7: this Ork's own variety (size, side flinchers; the start delay only for a blast) and the clip's window.</summary>
-    /// <summary>Records a hit's own direction and whether it may stagger (a heavy or charged melee blow, or a blast; a shot never does), before any gate: the Stagger reads it (review 3 L3).</summary>
-    void NoteHit(int id, System.Numerics.Vector2 away, bool staggers) { if (away.LengthSquared() > 1e-8f) _lastHit[id] = (away, _clock, staggers); }
+    /// <summary>Records a hit's own direction and whether it may stagger (the client's reading: a heavy or charged melee blow, or a blast; a shot never does), before the crowd's own flinch gates:
+    /// the Stagger reads it (review 3 L3). A staggering note younger than the Stagger is not replaced by a non-staggering one (<see cref="MusouOrkReactPlayback.ReplacesHit"/>; review 4 Medium 1, Low 2).</summary>
+    void NoteHit(int id, System.Numerics.Vector2 away, bool staggers)
+    {
+        if (away.LengthSquared() < 1e-8f) return;
+        bool has = _lastHit.TryGetValue(id, out var kept);
+        if (MusouOrkReactPlayback.ReplacesHit(has, kept.At, kept.Staggers, staggers, _clock)) _lastHit[id] = (away, _clock, staggers);
+    }
 
+    /// <summary>A hit on <paramref name="id"/> for the reaction of item 7: this Ork's own variety (size, side flinchers; the start delay only for a blast) and the clip's window.</summary>
     void React(int id, System.Numerics.Vector2 away, float size, bool head, bool blast)
     {
         _reaction.TryGetValue(id, out var r);

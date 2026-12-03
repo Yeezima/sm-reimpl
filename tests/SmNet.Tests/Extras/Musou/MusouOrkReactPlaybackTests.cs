@@ -313,10 +313,24 @@ public class MusouOrkReactPlaybackTests
     [InlineData(1.03f, false, 1.00f, 0.03f, 1.03f, MusouStaggerHit.None)]     // a shot within 0.05 s does not choose the side either (review 3 L5)
     [InlineData(1.40f, true, 1.00f, 0.40f, 2.50f, MusouStaggerHit.None)]      // a stale report (1.1 s old)
     [InlineData(1.40f, true, 1.40f, 0.40f, 1.45f, MusouStaggerHit.None)]      // already taken into account
+    [InlineData(1.50f, true, 1.00f, 0.05f, 1.50f, MusouStaggerHit.Restart)]   // exactly 0.05 s into the Stagger: a restart (review 4 nit)
+    [InlineData(1.50f, true, 1.00f, 0.40f, 2.50f, MusouStaggerHit.Restart)]   // exactly 1 s old: still fresh (review 4 nit)
     public void A_hit_report_during_a_Stagger_swaps_restarts_or_does_nothing(float hitAt, bool staggers, float used, float staggerAge, float now, MusouStaggerHit expected)
     {
         // review 3 M2: the re-stagger decision as a pure rule (crowd clock, s)
         Assert.Equal(expected, MusouOrkReactPlayback.StaggerHit(hitAt, staggers, used, staggerAge, now));
+    }
+
+    [Theory]
+    [InlineData(false, 0f, false, false, 1.0f, true)]    // nothing kept yet
+    [InlineData(true, 1.0f, true, false, 1.2f, false)]   // review 4 Medium 1: the server's report of a blast 0.2 s after Blast()'s own staggering note keeps the blast's side
+    [InlineData(true, 1.0f, true, false, 1.0f, false)]   // review 4 Low 2: a teammate's shot in the same batch (same clock) keeps the staggering report
+    [InlineData(true, 1.0f, true, false, 1.6f, true)]    // the staggering note is 0.6 s old: the shot replaces it
+    [InlineData(true, 1.0f, true, true, 1.2f, true)]     // a newer staggering report replaces it
+    [InlineData(true, 1.0f, false, false, 1.0f, true)]   // shots replace shots
+    public void A_non_staggering_report_never_erases_a_fresh_staggering_one(bool hasKept, float keptAt, bool keptStaggers, bool newStaggers, float now, bool replaces)
+    {
+        Assert.Equal(replaces, MusouOrkReactPlayback.ReplacesHit(hasKept, keptAt, keptStaggers, newStaggers, now));
     }
 
     [Fact]
