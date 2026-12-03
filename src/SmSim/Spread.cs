@@ -113,7 +113,8 @@ public sealed record SpreadSpec(SpreadStances Basic, IReadOnlyList<SpreadStances
 /// ellipse of half-widths min(max, initial + bloom) (horizontal, vertical; degrees, in the shot's own frame); then the bloom grows by
 /// <see cref="ScatterSet.IncreasePerShot"/> up to the set's largest and the time since the last shot restarts.</item>
 /// <item>The set is the weapon in hand's (its perk variant: Bolter Targeter, Improved Twin-Link and Burst Fire switch sets) for the shot's
-/// stage, in the stance (aim mode or not) and movement (<see cref="MovementOf"/>) after the tick's step.</item>
+/// stage, in the stance (aim mode or not) and movement (<see cref="MovementOf"/>) after the tick's step. Move fire (added content, Extended + Warfront;
+/// <see cref="SimConfig.MoveFire"/>): always the idle band.</item>
 /// <item>A weapon switch, death or a weapon without spread clears the bloom.</item>
 /// <item>The draw is deterministic: seeded from the player id and the input's tick (<see cref="Draw"/>), so the client's prediction of its
 /// own shot reproduces the server's exactly. The turned shot stays inside <see cref="SimConfig.ShotConeDegrees"/> of the view
@@ -154,18 +155,21 @@ public static class Spread
 
     /// <summary>The set a player's shot of <paramref name="stage"/> would use now (null: no scatter).</summary>
     /// <param name="speedScale"><see cref="SimConfig.MoveSpeedScale"/> (the movement bands' scale; <see cref="MovementOf"/>).</param>
-    public static SpreadSet? SetFor(WeaponSpec? weapon, PlayerState s, int stage = 0, float speedScale = 1f) =>
-        weapon?.Spread?.For(stage).SetFor(s.Aiming ? SpreadStance.Aiming : SpreadStance.Standing, MovementOf(s.Velocity, speedScale));
+    /// <param name="idle">Move fire (item 1b, owner 2026-12-01: "Every shot, no penalty"; <see cref="SimConfig.MoveFire"/>): the idle band whatever the speed (the stance still counts). Not a rule
+    /// of this class's own (<see cref="RulesVersion"/> unchanged): it is hashed in the first-shot block's version.</param>
+    public static SpreadSet? SetFor(WeaponSpec? weapon, PlayerState s, int stage = 0, float speedScale = 1f, bool idle = false) =>
+        weapon?.Spread?.For(stage).SetFor(s.Aiming ? SpreadStance.Aiming : SpreadStance.Standing, idle ? SpreadMovement.Idle : MovementOf(s.Velocity, speedScale));
 
     /// <summary>
     /// The half-widths (degrees, horizontal and vertical) the next shot of <paramref name="stage"/> would be drawn in (for the crosshair); with
-    /// <paramref name="c"/>, the flinch's extra (<see cref="FlinchDegrees"/>) on top (sim/light-melee-flinch).
+    /// <paramref name="c"/>, the flinch's extra (<see cref="FlinchDegrees"/>) on top (sim/light-melee-flinch) and under move fire (<see cref="SimConfig.MoveFire"/>) the idle band;
+    /// <paramref name="idle"/>: the idle band without a config (the reticle's fraction).
     /// </summary>
-    public static (float Horizontal, float Vertical) HalfWidths(WeaponSpec? weapon, PlayerState s, int stage = 0, float speedScale = 1f, SimConfig? c = null)
+    public static (float Horizontal, float Vertical) HalfWidths(WeaponSpec? weapon, PlayerState s, int stage = 0, float speedScale = 1f, SimConfig? c = null, bool idle = false)
     {
         if (c is not null && c.NoBulletSpread) return (0f, 0f);   // musou/no-spread
         float flinch = c is null ? 0f : FlinchDegrees(c, s.FlinchTicks);
-        if (SetFor(weapon, s, stage, speedScale)?.Scatter is not { } sc) return weapon is null ? (0f, 0f) : (flinch, flinch);
+        if (SetFor(weapon, s, stage, speedScale, idle || (c?.MoveFire ?? false))?.Scatter is not { } sc) return weapon is null ? (0f, 0f) : (flinch, flinch);
         float bloom = MathF.Max(0f, s.SpreadBloom);
         return (MathF.Min(sc.MaxHorizontal, sc.InitialHorizontal + bloom) + flinch, MathF.Min(sc.MaxVertical, sc.InitialVertical + bloom) + flinch);
     }
@@ -242,11 +246,11 @@ public static class Spread
         int flinchLeft = next.Alive ? Math.Clamp(before.FlinchTicks, 0, MaxFlinchTicks) : 0;
         float flinch = FlinchDegrees(c, flinchLeft);
         // The decay follows the set the weapon would shoot with now.
-        if (!reset && SetFor(weapon, next, 0, c.MoveSpeedScale)?.Scatter is { } now && since >= now.DecreaseDelay)
+        if (!reset && SetFor(weapon, next, 0, c.MoveSpeedScale, c.MoveFire)?.Scatter is { } now && since >= now.DecreaseDelay)
             bloom = MathF.Max(0f, bloom - MathF.Max(0f, now.DecreasePerSecond) * dt);
         if (events.Fired && weapon is not null)
         {
-            var sc = SetFor(weapon, next, events.ShotStage, c.MoveSpeedScale)?.Scatter ?? ScatterSet.None;
+            var sc = SetFor(weapon, next, events.ShotStage, c.MoveSpeedScale, c.MoveFire)?.Scatter ?? ScatterSet.None;   // move fire: the idle band
             float h = MathF.Max(0f, MathF.Min(sc.MaxHorizontal, sc.InitialHorizontal + bloom)) + flinch;
             float v = MathF.Max(0f, MathF.Min(sc.MaxVertical, sc.InitialVertical + bloom)) + flinch;
             var p = Draw(next.PlayerId, input.Tick);

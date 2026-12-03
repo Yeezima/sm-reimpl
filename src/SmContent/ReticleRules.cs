@@ -86,8 +86,9 @@ public static class ReticleRules
     /// <summary>
     /// How far the next shot's scatter is between the stance's narrowest and widest (0..1, <b>ours</b>): the horizontal half-width now against the smallest initial half-width and the
     /// largest maximum of the weapon's sets for that stance over the three movement bands (so walking and running open the reticle, and shooting blooms it). 0 without spread.
+    /// <paramref name="idle"/>: move fire (item 1b; <see cref="SimConfig.MoveFire"/>): the half-width of the idle band whatever the speed (the range stays the three bands', so moving no longer opens it).
     /// </summary>
-    public static float SpreadFraction(WeaponSpec? weapon, PlayerState s, float speedScale = 1f, int stage = 0, bool noSpread = false)
+    public static float SpreadFraction(WeaponSpec? weapon, PlayerState s, float speedScale = 1f, int stage = 0, bool noSpread = false, bool idle = false)
     {
         if (noSpread || weapon?.Spread is not { } spec) return 0f;   // musou/no-spread: the reticle stays closed
         var stances = spec.For(stage);
@@ -100,7 +101,7 @@ public static class ReticleRules
                 hi = MathF.Max(hi, MathF.Max(sc.MaxHorizontal, sc.InitialHorizontal));
             }
         if (lo == float.MaxValue || hi - lo < 1e-5f) return 0f;
-        var (h, _) = Spread.HalfWidths(weapon, s, stage, speedScale);
+        var (h, _) = Spread.HalfWidths(weapon, s, stage, speedScale, idle: idle);
         return Math.Clamp((h - lo) / (hi - lo), 0f, 1f);
     }
 }

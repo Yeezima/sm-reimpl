@@ -103,7 +103,7 @@ public class FirstShotReviewTests(ITestOutputHelper output)
         Assert.Equal(WarfrontPin, now);
     }
 
-    const ulong WarfrontPin = 0x61C06F918B7F81EEUL;   // captured 2026-11-30 (first shot); without the bit 0x6DCC61496B8E08E7UL
+    const ulong WarfrontPin = 0x65752D29DC9E381CUL;   // recaptured 2026-12-01 (move fire, FirstShot.Version 2); 0x61C06F918B7F81EEUL with version 1 (2026-11-30); without the bit 0x6DCC61496B8E08E7UL
 
     // ---------------------------------------------------------------- the missing windows
 
@@ -142,7 +142,7 @@ public class FirstShotReviewTests(ITestOutputHelper output)
     {
         // RushTests' charge class (a rifle): Shift + W, then F starts the rush on tick 0; every tap inside it fires nothing, the first legal one fires on its tick.
         var faithful = RushTests.Config with { Cancel = CancelLive.Of(CancelData.Baseline) };
-        var flag = faithful with { Extras = ContentExtras.FirstShot };
+        var flag = faithful with { Extras = ContentExtras.FirstShot, OldMoveFire = true };   // item 1's window (--old-move-fire); move fire fires during the charge (MoveFireChargeTests)
         (PlayerState, Func<int, InputButtons>, float) Setup(SimConfig c)
         {
             var s = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0 }, c);
