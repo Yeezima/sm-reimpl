@@ -344,7 +344,8 @@ public sealed partial class Hud
     /// Seize Ground objective markers (footage): the owner's emblem with the point's letter on it, "DEFEND" or "CAPTURE" in small gold capitals above; a neutral point: its letter on a dark plate.
     /// point-markers-1201 (owner 2026-12-01: "i just want to see the edge-pinned ones marked A, B, C, D, E"): only a point off screen or behind the camera shows its marker, pinned to the screen's
     /// edge and spread along it so that none overlap (<see cref="ObjectiveMarkerRules.Place"/>); a point in view shows none. <c>--old-point-markers</c>: every point, in view at the point
-    /// itself (ours, M44). Distance under it (ours).
+    /// itself (ours, M44), with the word and the distance under it (ours). The pinned marker (step 4, owner 2026-12-03): the letter emblem and the capture bar at 85 %, no word, no distance
+    /// (<see cref="DrawPinnedPointMarker"/>).
     /// </summary>
     void DrawObjectives(Vector2 vs)
     {
@@ -365,6 +366,7 @@ public sealed partial class Hud
             var place = _markerPlaces[i];
             if (!place.Drawn) continue;
             var pos = new Vector2(place.Position.X, place.Position.Y);
+            if (!OldPointMarkers) { DrawPinnedPointMarker(p, pos); continue; }
             bool defend = p.Owner == Rel.Own && p.Progress >= 0.999f && !p.Contested;
             var textCol = p.Contested ? White.Lerp(RedText, 0.5f + 0.5f * MathF.Sin((float)_time * 12f)) : ClockGold;
             // ui/hud-fidelity: an owned or contested point and a point being captured show the decorator movie's art (footage t 8 s: the gold triangle, the gold eagle); a quiet
@@ -391,5 +393,33 @@ public sealed partial class Hud
             DrawCaptureBar(p, new Vector2(pos.X, pos.Y + 41f));   // fidelity gap 10: the point decorator's capture bar
             Txt($"{p.Distance:F0} m", pos.X, pos.Y + 62f, 14, new Color(0.85f, 0.85f, 0.85f, 0.85f), 0, 3);
         }
+    }
+
+    /// <summary>
+    /// One edge-pinned point marker (point-markers-1201 step 4, owner 2026-12-03: "from the in-game original's proportions, 85 % size, keep the letter emblem and capture bar, drop the word and
+    /// the distance"): the same art as before (the decorator movie's marker for an owned, contested or worked point; the dark plate for a quiet neutral one; the drawn emblem without the movie),
+    /// every size and offset at <see cref="ObjectiveMarkerRules.MarkerScale"/>, the capture bar under the emblem; no "CAPTURE" / "DEFEND", no distance.
+    /// </summary>
+    void DrawPinnedPointMarker(Point p, Vector2 pos)
+    {
+        const float k = ObjectiveMarkerRules.MarkerScale;
+        var bar = new Vector2(pos.X, pos.Y + 41f * k);
+        if (PointLabel(p) != "neutral" && DrawMoviePointMarker(p, pos, PointBlink(p), k))
+        {
+            DrawCaptureBar(p, bar, k);
+            return;
+        }
+        if (p.OwnerTeam == Team.None)
+        {
+            float blink = PointBlink(p);
+            Poly(Chamfered(pos.X - 15f * k, pos.Y - 17f * k, 30f * k, 34f * k, 5f * k), new Color(0.03f, 0.03f, 0.03f, 0.8f * blink), new Color(0.75f, 0.75f, 0.75f, 0.7f * blink), 1.5f);
+            Txt(p.Letter, pos.X, pos.Y + 9f * k, (int)MathF.Round(26f * k), new Color(1f, 1f, 1f, blink), 0, 2, 2);
+        }
+        else
+        {
+            PointEmblem(p, pos, 46f * k);
+            Txt(p.Letter, pos.X, pos.Y + 9f * k, (int)MathF.Round(24f * k), p.Owner == Rel.Enemy ? new Color(0.25f, 0f, 0f) : new Color(0.3f, 0.2f, 0f), 0, 0, 2);
+        }
+        DrawCaptureBar(p, bar, k);
     }
 }

@@ -23,10 +23,19 @@ public static class ObjectiveMarkerRules
     public const float MarginX = 80f, MarginTop = 215f, MarginBottom = 290f;
 
     /// <summary>
-    /// A pinned marker's footprint around its centre (virtual units): the "CAPTURE" / "DEFEND" word above (its top 52 over the centre on the movie's marker), the emblem, the capture bar and the
-    /// distance below (its bottom 68 under the centre); 80 wide (the word at 16 px). Two pinned markers whose footprints meet are spread apart (ours).
+    /// A pinned marker's size against the in-game original's (point-markers-1201 step 4, owner 2026-12-03: "from the in-game original's proportions, 85 % size, keep the letter emblem and
+    /// capture bar, drop the word and the distance"): the decorator movie's point marker at 0.85 of its in-game scale (stage to screen), the letter, the capture bar and its place under the
+    /// emblem likewise. The score row's markers keep their size (the owner's 85 % covers the edge-pinned markers). <c>--old-point-markers</c> keeps the full-size marker with the word and the
+    /// distance.
     /// </summary>
-    public const float FootprintHalfWidth = 40f, FootprintTop = 52f, FootprintBottom = 68f;
+    public const float MarkerScale = 0.85f;
+
+    /// <summary>
+    /// A pinned marker's footprint around its centre (virtual units, at <see cref="MarkerScale"/>): the emblem (the movie's widest frame 44 stage units across, 66 at in-game scale, 56 at
+    /// 0.85; the owned emblem's top about 20 over the centre) and the capture bar under it (its backing's bottom about 41 under the centre); no word and no distance (step 4). Rounded up with a
+    /// little spare: 60 wide, 22 over and 42 under the centre. Two pinned markers whose footprints meet are spread apart (ours).
+    /// </summary>
+    public const float FootprintHalfWidth = 30f, FootprintTop = 22f, FootprintBottom = 42f;
 
     /// <summary>The space left between two spread markers' footprints (virtual units, ours).</summary>
     public const float SpreadGap = 4f;
