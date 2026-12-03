@@ -162,6 +162,7 @@ if (cli.OldChargeCancelDelay) config = config with { ChargeInstantCancel = false
 if (cli.OldChargeMeleeChain) config = config with { ChargeMeleeChain = false };
 if (cli.OldLedgeHop) config = config with { LedgeHopCarry = false };   // sim/ledge-charge-hop (protocol 85): restore switch, config hash
 if (cli.OldLedgeChargeAir) config = config with { LedgeChargeHalfAir = false };   // sim/ledge-charge-air (protocol 90): restore switch, config hash
+if (cli.OldSpawnTimes) config = config with { ClassicSpawnTimes = false };   // death screen M3b (2026-12-01): restore switch, config hash
 if (cli.OldHopRules) config = config with { HopRules = false };   // sim/hop-rules (protocol 72): restore switch, config hash
 if (cli.OldFirstShot) config = config with { OldFirstShot = true };   // first shot (player feel item 1, 2026-11-30): restore switch, hashed only under the first-shot flag
 if (cli.OldLascannonReload) config = config with { LascannonTapReload = false };   // sim/lascannon-tap-reload (protocol 78): restore switch, config hash
@@ -595,7 +596,11 @@ server.Stepped += world =>
             _ => k.Cause.ToString(),
         };
         string who = k.Killer == 0 ? "" : k.Killer == k.Victim ? " (suicide)" : $" by {server.Describe(k.Killer)}";
-        Console.WriteLine($"tick {k.Tick}: {server.Describe(k.Victim)} killed{who} with {how}; score marines {world.ScoreOf(Team.SpaceMarines)}, chaos {world.ScoreOf(Team.Chaos)}");
+        // Protocol 96 (death screen M4): the killer at the kill tick as the victim's KillInfo carries it, so a client's panel can be checked against this line.
+        string at = world.KillerAtKillOf(k.Sequence) is { } ka
+            ? $"; killer at the kill #{k.Sequence}: {(ka.Alive ? $"health {ka.Health:F2}/{ka.HealthMax:F0} armour {ka.Shield:F2}/{ka.ShieldMax:F0}" : "slain")}, perks {ka.Perk1},{ka.Perk2}, equipment {ka.Equipment}, distance {ka.Distance:F2} m"
+            : "";
+        Console.WriteLine($"tick {k.Tick}: {server.Describe(k.Victim)} killed{who} with {how}; score marines {world.ScoreOf(Team.SpaceMarines)}, chaos {world.ScoreOf(Team.Chaos)}{at}");
     }
     foreach (var c in world.LastCaptures)
         Console.WriteLine($"tick {c.Tick}: point {Letter(c.Point)} ({world.ControlPoints[c.Point].Name}) {(c.Kind == CaptureKind.Captured ? "captured" : "neutralised")} by {c.Side}; " +

@@ -617,8 +617,8 @@ public class EvadeTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(231)]
-    [InlineData(232)]
+    [InlineData(231)]   // the original seeds again (death screen M4: 233/234 while KillInfo had no after-acknowledgement copies; those extra packets shift the loopback's shared seeded
+    [InlineData(232)]   // loss draws, so the seed choice is a harness matter, not a fix). The midRoll >= 1 assert below proves these seeds still kill the player mid-roll (11 each)
     public void A_rolling_player_killed_mid_roll_respawns_with_no_evade_state_and_prediction_matches_again(int seed)
     {
         // Real damage: two rifle hits kill (the first takes the 100 shield at ×0.5, the second the 100 health). Short respawn.

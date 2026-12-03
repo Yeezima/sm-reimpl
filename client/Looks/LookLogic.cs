@@ -273,11 +273,16 @@ public static class PickerRules
     /// The death screen's line about the last change: pending, accepted, accepted with defaulted fields, or the emblem trouble. <paramref name="acceptedClass"/> (the class
     /// the ack names, display name) is said when known; <paramref name="sentClass"/> differing from it means the server played the request on the player's side by role
     /// (a class of the other side, e.g. after a side change): the line says so.
+    /// <para>
+    /// Death screen redesign (owner, 2026-12-01: "remove the [class] selected: applies when you respawn text entirely"; card: "No confirmation"): a change that went through says nothing,
+    /// neither "Sending your loadout..." nor "... accepted: applies when you respawn" nor "your emblem is uploading"; only a problem gives text. <paramref name="sayAccepted"/> restores the
+    /// old lines exactly (<c>--old-death-screen</c>, and the modes that keep their own death screen: Musou Mode).
+    /// </para>
     /// </summary>
-    public static (string Text, bool Problem) AckText(bool pending, double waitedSeconds, SetupAck? ack, bool sent, string? acceptedClass = null, string? sentClass = null, string? sideName = null)
+    public static (string Text, bool Problem) AckText(bool pending, double waitedSeconds, SetupAck? ack, bool sent, string? acceptedClass = null, string? sentClass = null, string? sideName = null, bool sayAccepted = false)
     {
         if (!sent) return ("", false);
-        if (pending) return waitedSeconds > 3 ? ("The server has not answered yet; still trying", true) : ("Sending your loadout...", false);
+        if (pending) return waitedSeconds > 3 ? ("The server has not answered yet; still trying", true) : (sayAccepted ? "Sending your loadout..." : "", false);
         if (ack is null) return ("", false);
         var f = ack.Flags;
         string what = string.IsNullOrEmpty(acceptedClass) ? "Loadout" : acceptedClass;
@@ -291,7 +296,26 @@ public static class PickerRules
         if ((f & SetupFlags.Defaulted) != 0 && !problem) { text = $"{what} accepted, but some choices were not valid and use their defaults"; problem = true; }
         if ((f & SetupFlags.EmblemRejected) != 0) { text += "; your emblem was refused, the badge shows instead"; problem = true; }
         else if ((f & SetupFlags.EmblemUploading) != 0) text += "; your emblem is uploading";
+        if (!problem && !sayAccepted) return ("", false);   // no confirmation (owner, 2026-12-01)
         return (text, problem);
+    }
+
+    /// <summary>
+    /// Death screen redesign M3: the one light-red error line of the new death screen's footer (and, after the respawn, alone at the old place), or empty. One message at a time, the most
+    /// important first: the class played as another, the choices defaulted, the emblem refused; while pending, the server not answering after 3 s. Short enough for two lines of the panel
+    /// (a unit test checks the longest class and side names). Capitals, as the menu kit's lines.
+    /// </summary>
+    public static string DeathScreenError(bool pending, double waitedSeconds, SetupAck? ack, bool sent, string? acceptedClass = null, string? sentClass = null, string? sideName = null)
+    {
+        if (!sent) return "";
+        if (pending) return waitedSeconds > 3 ? "THE SERVER HAS NOT ANSWERED YET; STILL TRYING" : "";
+        if (ack is null) return "";
+        var f = ack.Flags;
+        if (!string.IsNullOrEmpty(acceptedClass) && !string.IsNullOrEmpty(sentClass) && !string.Equals(acceptedClass, sentClass, StringComparison.OrdinalIgnoreCase))
+            return $"{sentClass} is not a class of {(sideName is null ? "your side" : "the " + sideName)}: you respawn as {acceptedClass}".ToUpperInvariant();
+        if ((f & SetupFlags.Defaulted) != 0) return "SOME CHOICES WERE NOT VALID AND USE THEIR DEFAULTS";
+        if ((f & SetupFlags.EmblemRejected) != 0) return "YOUR EMBLEM WAS REFUSED; THE BADGE SHOWS INSTEAD";
+        return "";
     }
 
     /// <summary>

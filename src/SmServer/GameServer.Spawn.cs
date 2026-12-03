@@ -22,15 +22,19 @@ public sealed partial class GameServer
         peer.SpawnRequests ??= new TokenBucket(SpawnRequestRate, SpawnRequestRate);
         if (!peer.SpawnRequests.TryTake(_clock.Now)) { SpawnRequestsDropped++; return; }
         // Protocol 89 (fix 7): only a newer revision changes the choice; an equal one is a resend (no change), an older one a reordered stale request.
+        // Death screen M3b review fix (M1): an equal revision is taken again once the world has forgotten the choice at a death since it was taken (World.SpawnChoiceForgets): a client that keeps
+        // a standing choice (--old-death-screen) resends it unchanged after each death, and it must stand as before M3b.
+        int forgets = World.SpawnChoiceForgets(peer.PlayerId);
         if (peer.SpawnRevision is { } last)
         {
-            if (request.Revision == last) { SpawnRequestsAccepted++; return; }
-            if (!SpawnChoiceRules.Newer(request.Revision, last)) { SpawnRequestsStale++; return; }
+            if (request.Revision == last && forgets == peer.SpawnRevisionForgets) { SpawnRequestsAccepted++; return; }
+            if (request.Revision != last && !SpawnChoiceRules.Newer(request.Revision, last)) { SpawnRequestsStale++; return; }
         }
         var before = World.SpawnChoiceOf(peer.PlayerId);
         var choice = new SpawnChoice(request.Kind, request.Target);
         if (!World.SetSpawnChoice(peer.PlayerId, choice)) { SpawnRequestsDropped++; return; }
         peer.SpawnRevision = request.Revision;
+        peer.SpawnRevisionForgets = forgets;
         SpawnRequestsAccepted++;
         if (before != choice) Log?.Invoke($"player {peer.PlayerId} respawn choice: {choice.Kind}{(choice.Kind == SpawnChoiceKind.SpawnRoom ? "" : " " + choice.Target)}");
     }
