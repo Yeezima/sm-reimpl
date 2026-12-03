@@ -7,17 +7,19 @@ namespace SmClient.ImpactRules;
 /// content profile and mode): the Stalker Bolter's own impact (either side's: <c>sm_mp_ranged_sniper_rifle</c>, <c>csm_mp_ranged_sniper_rifle</c>) is drawn so that its bright part is 1.5 times as wide
 /// on screen as the bolter's impact for the same hit, at the same distance and camera. Its look is kept: the same effects, every element (sprites, particle offsets, light reach, decals) scaled by one factor
 /// on top of the range growth and intensity of <see cref="HitFxScaleRules"/>.
-/// <para>Measured from the data (the additive sprites' bounding box at the effect's peak frame, camera on the effect's axis; the widest element is each effect's soft <c>1 frame flash</c> glow card):</para>
+/// <para>What is scaled where (widths from the data: the additive sprites' bounding box at the effect's peak frame, camera on the effect's axis; the widest element is each effect's soft <c>1 frame flash</c> glow card):</para>
 /// <list type="bullet">
-/// <item><b>The map</b>: the Stalker plays the bolter's crater for the surface (<c>bolter_dmg_stone</c> / <c>bolter_dmg_metal</c>, <c>SmContent.StalkerCrater</c>) at scale 1.6, where the bolter's own container plays the same effect at 0.3: 5.33 times as
-/// wide (stone 32 m against 6 m of glow card, metal 64 against 12). <see cref="StalkerImpactScale"/> = 1.5 x 0.3 / 1.6 = 0.28125, so the crater plays at 0.45.</item>
-/// <item><b>A player with broken armour</b> (<c>broken_ceramite</c>): the Stalker's container plays <c>bolter_dmg_body_tough_mp</c> at 0.6 against the bolter's 0.3: twice as wide (4.91 m against 2.45);
-/// <see cref="BrokenArmourScale"/> = 0.75.</item>
-/// <item><b>A player with armour up</b> (<c>ceramite_armour</c>): the Stalker's <c>bolter_dmg_shield</c> x0.6 with <c>bolter_dmg_armor_heavy</c> x0.3 against the bolter's <c>bolter_dmg_armor_heavy</c> x0.4: 6.0 m against
+/// <item><b>The map, every mode</b> (<c>FxImpact</c>): the Stalker plays the bolter's crater for the surface (<c>bolter_dmg_stone</c> / <c>bolter_dmg_metal</c>, <c>SmContent.StalkerCrater</c>) at
+/// <c>StalkerCrater.Scale</c> 1.6, where the bolter's own container plays the same effect at 0.3: 5.33 times as wide (stone 32 m against 6 m of glow card, metal 64 against 12).
+/// <see cref="StalkerImpactScale"/> = 1.5 x 0.3 / 1.6 = 0.28125, so the crater plays at 0.45. Caveats: on dirt the bolter plays <c>bolter_dmg_husk</c> x0.25 (5.0 m), while the crater plays stone there
+/// (9.0 m at 0.45: 1.8 times); the crater draws its grit, the bolter's impacts do not; the render check was on metal, stone stands on the data.</item>
+/// <item><b>The broken-ceramite container</b> (<c>bolter_dmg_body_tough_mp</c> at 0.6 against the bolter's 0.3: twice as wide, 4.91 m against 2.45): <see cref="BrokenArmourScale"/> 0.75. It draws on Musou Mode's
+/// and Warfront's Chaos Marine enemies (<c>OrkBloodHit</c>, <c>MusouFx</c>'s enemy hit, <c>MusouContact</c>'s predicted own hit) and in <c>FxImpact</c> for a body hit with no player victim. A body or head
+/// hit on an identified player draws no container at all (owner 2026-11-08, <see cref="HitDecalRules.DrawsContainer"/>), so nothing is scaled there; the model flash, sparks and blood are separate.</item>
+/// <item><b>Armour up</b> (<c>ceramite_armour</c>): the Stalker's <c>bolter_dmg_shield</c> x0.6 with <c>bolter_dmg_armor_heavy</c> x0.3 against the bolter's <c>bolter_dmg_armor_heavy</c> x0.4: 6.0 m against
 /// 4.0, already 1.5 times; unchanged (1).</item>
-/// <item>Musou Mode's and Warfront's enemies (the Orks' flesh): the Stalker's container is the bolter's size on a body (<c>bolter_dmg_body_tough</c> x0.3 both) and 1.25 times on a head: below 1.5, unchanged (the request is a reduction).</item>
+/// <item>The Orks' flesh (Musou Mode, Warfront): the Stalker's container is the bolter's size on a body (<c>bolter_dmg_body_tough</c> x0.3 both) and 1.25 times on a head: below 1.5, unchanged (the request is a reduction).</item>
 /// </list>
-/// The player containers draw only where the large burst does (Musou Mode, Warfront, Classic with <c>--player-hit-burst</c>; <see cref="PlayerHitFxRules.LookFor"/>); the crater draws in every mode.
 /// A deliberate change from the original's look (docs/changes-from-original.md). <c>--old-stalker-impact</c> restores the sizes before (crater 1.6, the container's own scales).
 /// </summary>
 public static class StalkerImpactRules
@@ -31,16 +33,22 @@ public static class StalkerImpactRules
     /// <summary>The owner's ratio of the Stalker's impact to the bolter's (linear: width and height on screen).</summary>
     public const float TargetRatio = 1.5f;
 
-    /// <summary>The scale the bolter's container plays its crater at on the map (<c>bolter_dmg_stone</c>, <c>bolter_dmg_metal</c>: 0.3, every map surface but dirt), and the Stalker's crater's before (<c>SmContent.StalkerCrater.Scale</c>).</summary>
-    public const float BolterCraterScale = 0.3f, OldCraterScale = 1.6f;
+    /// <summary>The scale the bolter's container plays its crater at on the map (<c>bolter_dmg_stone</c>, <c>bolter_dmg_metal</c>: 0.3, every map surface but dirt).</summary>
+    public const float BolterCraterScale = 0.3f;
+
+    /// <summary>The Stalker's crater's play scale before (<c>SmContent.StalkerCrater.Scale</c>).</summary>
+    public const float OldCraterScale = SmContent.StalkerCrater.Scale;
 
     /// <summary>The factor on the Stalker's map crater: 1.5 x the bolter's 0.3 over the old 1.6 (0.28125: the crater plays at 0.45).</summary>
     public const float StalkerImpactScale = TargetRatio * BolterCraterScale / OldCraterScale;
 
-    /// <summary>The factor on the Stalker's container on a player whose armour is down: 1.5 over its measured 2.0 (the same effect at twice the bolter's scale).</summary>
-    public const float BrokenArmourScale = TargetRatio / 2f;
+    /// <summary>The Stalker's measured width against the bolter's on broken ceramite (the same effect at twice the bolter's scale).</summary>
+    public const float BrokenArmourRatio = 2f;
 
-    /// <summary>The Stalker's measured width against the bolter's on a player with armour up (6.0 m against 4.0): already the target, so no factor.</summary>
+    /// <summary>The factor on the Stalker's broken-ceramite container: 1.5 over its measured 2.0.</summary>
+    public const float BrokenArmourScale = TargetRatio / BrokenArmourRatio;
+
+    /// <summary>The Stalker's measured width against the bolter's on a target with armour up (6.0 m against 4.0): already the target, so no factor.</summary>
     public const float ArmourUpRatio = 1.5f;
 
     /// <summary>The linear ratio of the area reading (1.5 times the area: the square root of 1.5).</summary>
@@ -50,7 +58,7 @@ public static class StalkerImpactRules
     public static bool Is(string? wargear) => SmContent.StalkerCrater.Is(wargear);
 
     /// <summary>
-    /// The factor on the size of an impact effect the shot of <paramref name="wargear"/> plays for <paramref name="hit"/> (<paramref name="armourUp"/>: the victim's armour for a player hit; null reads as up,
+    /// The factor on the size of an impact effect the shot of <paramref name="wargear"/> plays for <paramref name="hit"/> (<paramref name="armourUp"/>: the target's armour for a body hit; null reads as up,
     /// as the impact path does): 1 for every other weapon, for a miss and with <paramref name="old"/>; <paramref name="area"/> is the capture aid's area reading.
     /// </summary>
     public static float Scale(string? wargear, ShotHit hit, bool? armourUp, bool old, bool area = false)
@@ -60,7 +68,7 @@ public static class StalkerImpactRules
         return hit switch
         {
             ShotHit.World => ratio * BolterCraterScale / OldCraterScale,
-            ShotHit.Body or ShotHit.Head when armourUp == false => ratio / 2f,
+            ShotHit.Body or ShotHit.Head when armourUp == false => ratio / BrokenArmourRatio,
             ShotHit.Body or ShotHit.Head => System.MathF.Min(1f, ratio / ArmourUpRatio),
             _ => 1f,
         };

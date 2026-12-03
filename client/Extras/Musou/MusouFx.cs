@@ -278,9 +278,11 @@ public partial class NetworkView
             return;
         }
         if (!own || e.Value == 3 || _fx is null || _catalogue is null || Loadouts.InHand(_config!, me) is not { } weapon) return;
-        var plays = _catalogue.Impact(weapon.Name, e.Value == 2 ? ShotHit.Head : ShotHit.Body, 0, armourUp: false);
+        var shotHit = e.Value == 2 ? ShotHit.Head : ShotHit.Body;
+        var plays = _catalogue.Impact(weapon.Name, shotHit, 0, armourUp: false);
+        float stalker = StalkerImpactScale(weapon.Name, shotHit, armourUp: false);   // stalker-impact (lead 44 ruling, 2026-12-03): the Stalker's broken-ceramite container at 1.5 times the bolter's, as in FxImpact
         for (int k = 0; k < plays.Count; k++)
-            if (plays[k] is var p) _fx.Play(p.Name, end - dir * 0.05f, AxesFromY(-dir), p.Scale <= 0f ? 1f : p.Scale, null, null, p.Lifetime, 0.0, false, 0);
+            if (plays[k] is var p) _fx.Play(p.Name, end - dir * 0.05f, AxesFromY(-dir), (p.Scale <= 0f ? 1f : p.Scale) * stalker, null, null, p.Lifetime, 0.0, false, 0);
     }
 
     /// <summary>fx/power-flash: the flash of a melee hit (marker 3) by a player holding a power weapon, on the enemy at <paramref name="at"/> (game space); within <see cref="FxRange"/> only.</summary>

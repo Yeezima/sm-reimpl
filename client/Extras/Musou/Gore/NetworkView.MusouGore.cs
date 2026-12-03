@@ -60,10 +60,12 @@ public partial class NetworkView
                 }
                 _goreDemo = MusouDeathSpikeTest   // night batch 2026-11-06: the whole crowd dies by a blast in one tick, every 4 s (NetworkView.MusouDeathSpike.cs)
                     ? new MusouGoreDemoFeed(MusouArg("musou-death-spike-test") ?? 60, at, "burst", 4)
-                    : new MusouGoreDemoFeed(MusouArg("musou-gore-demo") ?? 60, at, CmdArg("musou-gore-case"), MusouArg("musou-gore-window") ?? 8);
+                    : new MusouGoreDemoFeed(MusouArg("musou-gore-demo") ?? 60, at, CmdArg("musou-gore-case"), MusouArg("musou-gore-window") ?? 8,
+                        CmdArg("musou-gore-enemy") is "chaos" ? MusouEnemyType.ChaosMarine : null);   // stalker-impact capture aid: --musou-gore-enemy chaos
                 GD.Print($"musou gore: scripted feed of {_goreDemo.Box.Max.X - _goreDemo.Box.Min.X:F0} m box at ({at.X:F1} {at.Y:F1} {at.Z:F1}) (--musou-gore-demo)");
             }
         }
+        if (_goreDemo is not null) BoltFxStillsFrame();   // stalker-impact capture aid: the frames after a scripted hit (--bolt-fx-stills)
         return _goreDemo is { } demo ? demo.Step(delta) : real;
     }
 
