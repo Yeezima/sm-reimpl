@@ -717,8 +717,9 @@ public class WarfrontCuePriorityTests
         Assert.Equal(Refusal.Total, w4[0]);                       // 70 - 3 (not 40) = 67: still full
         AdmitLate([fresh], WarfrontOwnPerWindow, 30, 40, 10, Order, out var w5);
         Assert.Equal(Refusal.OwnWindow, w5[0]);
-        // the others still meet the total in full
-        AdmitLate([new StreakAsk(false, false, 1f, 0)], 0, 30, 64, 10, Order, out var w6);
+        // review L2: with the shares the others meet the total without the late streaks too (64 - 10 = 54: admitted); without the shares in full, as before
+        Assert.Equal([0], AdmitLate([new StreakAsk(false, false, 1f, 0)], 0, 30, 64, 10, Order, out _));
+        AdmitLate([new StreakAsk(false, false, 1f, 0)], 0, 30, 64, 10, Order with { Shares = false }, out var w6);
         Assert.Equal(Refusal.Total, w6[0]);
         // fresh asks go first; a waiting ask admitted after them adds to the late peak
         var c = new AdmitCounters();
