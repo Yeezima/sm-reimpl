@@ -118,6 +118,7 @@ public partial class NetworkView
                 column.Rows.Add(new ScoreboardView.Row
                 {
                     Name = HudName(e.PlayerId), Icon = IconTexture(e.PlayerId), Me = e.PlayerId == _client.PlayerId,
+                    SkillStep = e.SkillStep,   // protocol 96: a bot's skill pip (humans 0)
                     Cells = assists
                         ? [e.Kills.ToString(CultureInfo.InvariantCulture), e.Deaths.ToString(CultureInfo.InvariantCulture), ratio, e.Assists.ToString(CultureInfo.InvariantCulture), scoreOf(e).ToString(CultureInfo.InvariantCulture), ping]
                         : [e.Kills.ToString(CultureInfo.InvariantCulture), e.Deaths.ToString(CultureInfo.InvariantCulture), scoreOf(e).ToString(CultureInfo.InvariantCulture), ping],

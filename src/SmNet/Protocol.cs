@@ -285,8 +285,9 @@ public readonly record struct KillView(int Sequence, int Killer, int Victim, Kil
 /// </summary>
 /// Protocol 64 (headshot medal, scoreboard): the player's headshot kills and assists this round (0..255 each, <see cref="PlayerScore"/>); the score follows from the counts
 /// (<see cref="Score"/>, <see cref="ScoreRules.Of"/>).
+/// Protocol 96 (the Classic bot overhaul M0): <paramref name="SkillStep"/>, a test bot's skill step (1..5, <see cref="SmSim.BotSkillSteps"/>; 0 none: every human), drawn as a pip by its name.
 public readonly record struct ScoreEntry(int PlayerId, Team Team, int Class, int Kills, int Deaths, ushort AppearanceVersion = 0, int Equipment = -1, string Name = "",
-    int PingMs = -1, bool Homer = false, int Headshots = 0, int Assists = 0)
+    int PingMs = -1, bool Homer = false, int Headshots = 0, int Assists = 0, int SkillStep = 0)
 {
     /// <summary>The player's score: <see cref="ScoreRules.Of"/> of the server's counts.</summary>
     public int Score => ScoreRules.Of(Kills, Headshots);
@@ -601,6 +602,9 @@ public static partial class Protocol
     //     map file by index and check), content profile u32, rules blob), obeyed through the developer-tools gate; the match ends and the supervisor starts the new one with the mode, rules and profile,
     //     which stay. The shuffled-rotation rule is applied (a --maps rotation's order). A client follows the content profile the Challenge names (a rejoin on that profile; never Musou Mode or Warfront).
     //     No DevNote or DevState change; no sim change; both pinned config hashes unchanged.
+    // 96 (the Classic bot overhaul M0, claude/bot-loadouts-1201; the owner 2026-12-01: bots named after their loadouts, a skill-step pip on the scoreboard): a new client message BotStatus (25:
+    //     session, revision u16, skill step u8, preset key u8-length ASCII; Protocol.BotStatus.cs), taken only from a Hello-marked test bot in a Classic PvP match; the server names the bot from the
+    //     key (a changed key at its next respawn) and relays the step in the scoreboard row's flags byte (bits 1-3: 0 none, 1..5; bit 0 stays the Homer carrier). No sim change; the config hash is unchanged.
     public const ushort Version = 96;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
@@ -734,6 +738,8 @@ public static partial class Protocol
         DevCancelSync = 23,
         /// <summary>Protocol 96: server to client, the victim's killer at the kill tick (Protocol.KillInfo.cs; death screen redesign M4).</summary>
         KillInfo = 24,
+        /// <summary>Protocol 96: client to server, a test bot's preset key and skill step (Protocol.BotStatus.cs).</summary>
+        BotStatus = 25,
         /// <summary>Host rules M2 (protocol 96): client to server, the developer tools' NEW MATCH: mode, map, host rules and content profile (Protocol.Dev.cs).</summary>
         DevNewMatch = 26,   // host rules M2 (24 is the death screen M4's KillInfo, 25 bot M0's BotStatus)
     }
@@ -997,7 +1003,7 @@ public static partial class Protocol
                     w.U16(Count(e.Kills)); w.U16(Count(e.Deaths)); w.U16(e.AppearanceVersion);
                     w.U8(e.Equipment is >= 0 and < 255 ? (byte)e.Equipment : (byte)255);   // protocol 40: the equipment item (255: none)
                     w.U16(e.PingMs < 0 ? UnknownPing : (ushort)Math.Min(e.PingMs, RttEstimator.MaxMs));   // protocol 50: the ping (ms; 65535 not known)
-                    w.U8((byte)(e.Homer ? 1 : 0));   // protocol 58: the row's flags (bit 0: a living Teleport Homer carrier)
+                    w.U8((byte)((e.Homer ? 1 : 0) | (Math.Clamp(e.SkillStep, 0, MaxSkillStep) << 1)));   // protocol 58: the row's flags (bit 0: a living Teleport Homer carrier); protocol 96: bits 1-3 the bot's skill step
                     w.U8((byte)Math.Clamp(e.Headshots, 0, 255)); w.U8((byte)Math.Clamp(e.Assists, 0, 255));   // protocol 64: headshot kills and assists
                     var name = Encoding.Latin1.GetBytes(PlayerNames.Sanitise(e.Name));   // protocol 41: the display name (0..24 Latin-1 bytes)
                     w.U8((byte)name.Length); w.Bytes(name);
@@ -1019,6 +1025,7 @@ public static partial class Protocol
             case EnemyBars eb: WriteBars(w, eb); break;   // protocol 44 (Protocol.Bars.cs)
             case KillInfo ki: WriteKillInfo(w, ki); break;   // protocol 96 (Protocol.KillInfo.cs)
             case SpawnRequest sr: WriteSpawnRequest(w, sr); break;   // protocol 58 (Protocol.Spawn.cs)
+            case BotStatus bs: WriteBotStatus(w, bs); break;   // protocol 96 (Protocol.BotStatus.cs)
             case DevCommand dc: WriteDevCommand(w, dc); break;   // protocol 80 (Protocol.Dev.cs)
             case DevNewMatch nm: WriteDevNewMatch(w, nm); break;   // host rules M2 (Protocol.Dev.cs)
             case DevState ds: WriteDevState(w, ds); break;   // protocol 80 (Protocol.Dev.cs)
@@ -1047,6 +1054,7 @@ public static partial class Protocol
                     r.U8(), r.U8(), ReadCode(ref r), ReadCode(ref r), r.U8(), r.U8(), r.U8()),
                 Kind.Setup => new Setup(r.U32(), r.U16(), ReadChoice(ref r), ReadCode(ref r), ReadCode(ref r), r.U8(), r.U8()) is { } setup && (setup.Flags & ~Setup.KnownFlags) == 0 ? setup : null,
                 Kind.SpawnRequest => ReadSpawnRequest(ref r),   // protocol 58 (Protocol.Spawn.cs)
+                Kind.BotStatus => ReadBotStatus(ref r),   // protocol 96 (Protocol.BotStatus.cs)
                 Kind.DevCommand => ReadDevCommand(ref r),   // protocol 80 (Protocol.Dev.cs)
                 Kind.DevNewMatch => ReadDevNewMatch(ref r),   // host rules M2 (Protocol.Dev.cs)
                 Kind.DevState => ReadDevState(ref r),
@@ -1516,14 +1524,14 @@ public static partial class Protocol
             int ping = r.U16();   // protocol 50: ms, or UnknownPing
             if (ping > RttEstimator.MaxMs && ping != UnknownPing) return null;
             int rowFlags = r.U8();   // protocol 58
-            if (rowFlags > 1) return null;
+            if ((rowFlags & ~0x0F) != 0 || (rowFlags >> 1) > MaxSkillStep) return null;   // protocol 96: bits 1-3 the skill step (0..5)
             int headshots = r.U8(), assists = r.U8();   // protocol 64
             int nameLength = r.U8();   // protocol 41: the display name
             if (nameLength > PlayerNames.MaxLength) return null;
             string name = PlayerNames.Sanitise(Encoding.Latin1.GetString(r.Bytes(nameLength)));
             if (team > (int)Team.Chaos || playerClass >= MaxClasses) return null;
             for (int j = 0; j < k; j++) if (rows[j].PlayerId == id) return null;   // one row per player
-            rows[k] = new ScoreEntry(id, (Team)team, playerClass, kills, deaths, appearance, equipment == 255 ? -1 : equipment, name, ping == UnknownPing ? -1 : ping, (rowFlags & 1) != 0, headshots, assists);
+            rows[k] = new ScoreEntry(id, (Team)team, playerClass, kills, deaths, appearance, equipment == 255 ? -1 : equipment, name, ping == UnknownPing ? -1 : ping, (rowFlags & 1) != 0, headshots, assists, rowFlags >> 1);
         }
         SpectatorEntry[]? spectators = null;
         if ((flags & 8) != 0)

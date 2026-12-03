@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using SmContent;
+using SmContent.Customization;
 using SmNet;
 using SmSim;
 using Brain = SmBots.ClassicBotBrain;
@@ -66,6 +67,8 @@ public partial class NetworkView
             {
                 GameDir = _gameDir, Melee = _botMelee, Fire = _botFire, FireWalls = BotFireWalls, ThrowMax = _botThrowMax, JumpFree = _botJumpFree,
                 Goal = BotGoal, Route = BotRoute, Lean = Lean, SyncPlans = BotShadowSync, WorkLane = "bot", Primary = primary,
+                LoadoutMemory = ProcessLoadoutMemory,   // the Classic bot overhaul M0: the keep rule and the skill step outlive this view (matches, rotations)
+                LookCode = BotLookCode,   // decision 2026-12-02-bot-chapters-armour: the chapter colours and armour set as a code (the install's customizer catalogue)
             },
             print is null ? SmBots.BotLog.None : new SmBots.BotLog(s => print(s), s => GD.PrintErr(s)),
             hooks);
@@ -111,8 +114,57 @@ public partial class NetworkView
     /// <summary>The bot is dead (the input sampling skips the brain then): the lives and the push learn of the death.</summary>
     void BotBrainNoteDead() { BotBrainOf().NoteDead(); BotShadowOf()?.NoteDead(); }
 
-    /// <summary>Per frame: a death resets the path; the "nav:", stuck, wait and "aim:" log lines.</summary>
-    void BotBrainFrame(PlayerState me) { BotBrainOf().Frame(me); BotShadowOf()?.Frame(me); }
+    /// <summary>Per frame: a death resets the path; the "nav:", stuck, wait and "aim:" log lines; the Classic loadout rules (<see cref="BotLoadoutFrame"/>).</summary>
+    void BotBrainFrame(PlayerState me) { BotBrainOf().Frame(me); BotShadowOf()?.Frame(me); BotLoadoutFrame(me); }
+
+    /// <summary>
+    /// The Classic bot overhaul M0: the loadout keep rule's and the skill step's state of this bot process (one bot a process). Every brain of the process shares it, so it carries over between
+    /// matches and map rotations (a rotation makes a new view); a restarted bot starts fresh.
+    /// </summary>
+    static readonly SmBots.BotLoadoutMemory ProcessLoadoutMemory = new();
+
+    /// <summary>The install's customizer catalogue for the bots' looks, loaded once per process at the first look (a bot's map load waits for it once); null when it cannot load.</summary>
+    static CustomizationCatalog? _botLookCatalog;
+    static bool _botLookCatalogTried;
+
+    /// <summary>A drawn bot look as an appearance code (<see cref="BotLookBuilder"/>); null (the default look) without the catalogue or for a name it lacks (logged).</summary>
+    AppearanceCode? BotLookCode(Team side, BotLookPick pick)
+    {
+        if (!_botLookCatalogTried)
+        {
+            _botLookCatalogTried = true;
+            try { _botLookCatalog = CustomizationCatalog.Load(_gameDir); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) { GD.PrintErr("bot look: the customizer catalogue did not load: " + ex.Message); }
+        }
+        if (_botLookCatalog is not { } catalog) return null;
+        var code = BotLookBuilder.Code(catalog, side, pick, out var problem);
+        if (problem is not null) { GD.PrintErr("bot look: " + problem); return null; }
+        return code;
+    }
+
+    int _botLoadoutLogged = -1;
+    string _botNameLogged = "";
+
+    /// <summary>
+    /// Per frame (the live brain only), on a Classic PvP map: the keep rule's change sent as a Setup (applied at the next respawn, as <c>--bot-change-loadout</c>'s), the bot's preset key and skill
+    /// step to the server (protocol 96: the name after the loadout, the scoreboard pip), and one "bot loadout:" log line per decision and per name the scoreboard shows.
+    /// </summary>
+    void BotLoadoutFrame(PlayerState me)
+    {
+        if (_client is null || _client.Status != ClientStatus.Connected || Observe) return;
+        var brain = BotBrainOf();
+        if (brain.LoadoutFrame(me) is { } change)   // the loadout and both races' looks: resent until acknowledged; applied at the next respawn (Legion of the Damned at once, by the look-now flag)
+            _client.ChangeSetup(change.Choice, change.SpaceMarineLook, change.ChaosLook, _client.JoinOptions.OrkLook);
+        var (key, step) = brain.Status;
+        if (_client.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) _client.SendBotStatus(key, step, brain.LookNow);
+        string name = _client.NameOf(_client.PlayerId);
+        if (brain.LoadoutDecisions == _botLoadoutLogged && name == _botNameLogged) return;
+        if (brain.Preset is null && brain.LoadoutDecisions == 0) return;
+        string why = brain.LoadoutDecisions != _botLoadoutLogged ? brain.LoadoutReason : "named by the server";
+        _botLoadoutLogged = brain.LoadoutDecisions; _botNameLogged = name;
+        var memory = brain.LoadoutMemory;
+        GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} bot loadout: preset {brain.Preset?.Preset.Key ?? "none"} name \"{name}\" keep {memory.DeathsWithoutKill}/{SmBots.BotLoadoutMemory.KeepDeaths} step {brain.SkillStep} changes {memory.Changes} look {brain.LookText} reason {why}");
+    }
 
     /// <summary>The own predicted release of a thrown item (grenade safety).</summary>
     void BotBrainNoteOwnRelease(PlayerState me) { BotBrainOf().NoteOwnRelease(me); BotShadowOf()?.NoteOwnRelease(me); }
@@ -123,6 +175,7 @@ public partial class NetworkView
         if (!_bot) return;
         BotBrainOf().NoteHits(hits);
         BotShadowOf()?.NoteHits(hits);
+        if (hits.Kills > 0) BotBrainOf().NoteOwnKills(hits.Kills);   // the Classic bot overhaul M0: a kill resets the keep count and moves the skill step up
     }
 
     /// <summary>
