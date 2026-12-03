@@ -12,13 +12,14 @@
   -DataDir <dir>: SM_DATA_DIR for the server and the bots, a private data root with its own nav cache (never the owner's cache).
   -Port <p>: the server's UDP port (else the first free one from -PortBase, default 27801, 60 ports). -OutRoot <dir>: write <dir>\<tag>\<map>-<mode>\ instead.
   -Classes tactical,devastator: the class order per side (default tactical, assault, devastator, repeated).
+  -NoSkill: every bot gets --bot-no-skill (the Classic bot overhaul M0: skill steps off, step 1 and the pre-M0 aim and reactions), so a base from before M0 and a candidate after it compare like for like.
   -Trace: each bot also writes --bot-trace trace-<side>-<n>.csv into the run folder (the bots A2 coverage method).
   Bots A2 (2026-11-25): the stop is per PID and tolerant (Windows PowerShell 5.1 turned taskkill's stderr into a terminating error under -ErrorAction Stop, so a
   bot already gone aborted the stop and left the other bots running): each bot tree and the server are stopped by PID, every failure ignored.
   Bot matches are not bit-repeatable (real time, the network), so base and candidate are compared on totals and rates over equal runs.
 #>
 param([Parameter(Mandatory)][string]$Map, [string]$Mode = 'annihilation', [string]$Tag = 'base', [string]$Root = '', [int]$Marines = 4, [int]$Chaos = 4,
-    [int]$Seconds = 300, [int]$Port = 0, [int]$NameSeed = 7, [string]$Client = '', [string]$DataDir = '', [string]$OutRoot = '', [int]$PortBase = 27801, [switch]$Trace, [string]$Classes = 'tactical,assault,devastator')
+    [int]$Seconds = 300, [int]$Port = 0, [int]$NameSeed = 7, [string]$Client = '', [string]$DataDir = '', [string]$OutRoot = '', [int]$PortBase = 27801, [switch]$Trace, [string]$Classes = 'tactical,assault,devastator', [switch]$NoSkill)
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $PSScriptRoot
 if (-not $Root) { $Root = $Here }
@@ -103,6 +104,7 @@ try {
             $ga = @('--background', '--log', $log, '--'); $ca = @('--connect', "127.0.0.1:$Port", '--bot', '--no-sound', '--side', $side[0], '--class', $classList[$i % $classList.Count], '--quit-after', "$($Seconds + 400)")
             if ($Trace) { $ca += @('--bot-trace', (Join-Path $out ("trace-{0}-{1}.csv" -f $side[0], $i))) }
             if ($Client) { $ca += @($Client -split ' ' | Where-Object { $_ }) }
+            if ($NoSkill) { $ca += '--bot-no-skill' }
             $txt = & (Join-Path $Root 'tools\godot.ps1') @ga @ca *>&1 | Out-String
             if ($txt -match 'started pid (\d+)') { $pids += [int]$Matches[1]; Note-Tree ([int]$Matches[1]); "bot $($Matches[1]) $($side[0]) $($classList[$i % $classList.Count])" | Add-Content (Join-Path $out 'pids.txt') }
             else { throw "a bot did not report its pid: $txt" }

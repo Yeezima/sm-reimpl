@@ -33,6 +33,9 @@ public sealed partial class GameServer
     public int BotStatusRefused { get; private set; }
     public int BotStatusStale { get; private set; }
 
+    /// <summary>How often an unworn first key is checked again between respawns (ours; re-review polish 2).</summary>
+    static readonly TimeSpan BotKeyCheckInterval = TimeSpan.FromSeconds(1);
+
     /// <summary>Whether this match takes bot statuses: Classic PvP (team rules, not Musou Mode or Warfront).</summary>
     bool TakesBotStatus => World.ClassicPvp && !World.Config.Extras.HasFlag(ContentExtras.Warfront);
 
@@ -58,10 +61,21 @@ public sealed partial class GameServer
         {
             // The first key replaces the join's pool name at once, if the bot wears that loadout (Fable review L6); else as soon as it does (no death needed).
             if (WornPreset(peer, preset)) { peer.BotKeyPending = null; NameLoadoutBot(peer, preset.Key, "first report"); }
-            else peer.BotKeyPending = preset.Key;
+            else if (!string.Equals(peer.BotKeyPending, preset.Key, StringComparison.OrdinalIgnoreCase))
+            {
+                peer.BotKeyPending = preset.Key;
+                peer.BotKeyNextCheck = _clock.Now + BotKeyCheckInterval;
+                Log?.Invoke($"{Describe(peer.PlayerId)} bot loadout {preset.Key} (first report): not worn yet, named once it is");
+            }
             return;
         }
         if (string.Equals(preset.Key, peer.BotKeyPending, StringComparison.OrdinalIgnoreCase)) return;   // the same change again (a newer revision for a step change): keep the death already seen (M0 live check)
+        if (WornPreset(peer, preset))   // re-review polish 1: the status came after the respawn that already applied its Setup: the new name now, not a life later
+        {
+            peer.BotKeyPending = null; peer.BotKeySawDead = false;
+            NameLoadoutBot(peer, preset.Key, "change, already worn");
+            return;
+        }
         peer.BotKeyPending = preset.Key;
         peer.BotKeySawDead = !(World.Players.TryGetValue(peer.PlayerId, out var p) && p.Alive);
         Log?.Invoke($"{Describe(peer.PlayerId)} bot loadout {peer.BotKey} -> {preset.Key}: renamed at its next respawn");
@@ -86,6 +100,8 @@ public sealed partial class GameServer
             if (!alive) { peer.BotKeySawDead = true; continue; }
             bool first = peer.BotKey is null;
             if (!first && !peer.BotKeySawDead) continue;
+            if (first && !peer.BotKeySawDead && _clock.Now < peer.BotKeyNextCheck) continue;   // re-review polish 2: an unworn first key is checked at a respawn or once a second, not every tick
+            if (first) { peer.BotKeyNextCheck = _clock.Now + BotKeyCheckInterval; peer.BotKeySawDead = false; }
             bool worn = BotLoadouts.FindAny(World.Config, key) is { } preset && WornPreset(peer, preset);
             if (first) { if (worn) { peer.BotKeyPending = null; NameLoadoutBot(peer, key, "first report, now worn"); } continue; }
             peer.BotKeyPending = null;
@@ -123,10 +139,16 @@ public sealed partial class GameServer
         if (old != peer.Name) Log?.Invoke($"player {peer.PlayerId} ({(old.Length > 0 ? old : "no name")}) bot loadout {preset.Key} ({why}): named \"{peer.Name}\"");
     }
 
-    /// <summary>Before a scoreboard: a loadout bot now on the other side (moved at a respawn) takes its preset's name for that side.</summary>
+    /// <summary>
+    /// Before a scoreboard: a loadout bot now on the other side (the team balance moves a player at its respawn) takes its preset's name for that side, by the same rule as every rename
+    /// (re-review polish 3): only while it wears that preset on its new class. A side move whose class swap did not carry the loadout over keeps the old name until the bot's re-sent
+    /// Setup applies at its next respawn.
+    /// </summary>
     void RefreshLoadoutBotNames()
     {
         foreach (var peer in _peers.Values)
-            if (peer.BotKey is { } key && peer.BotKeyPending is null && World.Players.TryGetValue(peer.PlayerId, out var p) && p.Team != peer.BotKeyTeam) NameLoadoutBot(peer, key, "side change");
+            if (peer.BotKey is { } key && peer.BotKeyPending is null && World.Players.TryGetValue(peer.PlayerId, out var p) && p.Team != peer.BotKeyTeam
+                && BotLoadouts.FindAny(World.Config, key) is { } preset && WornPreset(peer, preset))
+                NameLoadoutBot(peer, key, "side change");
     }
 }
