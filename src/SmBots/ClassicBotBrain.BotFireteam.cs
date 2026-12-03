@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using SmContent;
 using SmNet;
 using SmSim;
 using V3 = System.Numerics.Vector3;
@@ -18,7 +19,8 @@ namespace SmBots;
 /// It drives the bot through the strategy's seams only: <see cref="FireteamPost"/> (a temporary post: no evade roll and no advance), <see cref="FireteamPostReturn"/> (step
 /// back to the peek cell while firing), <see cref="FireteamFightGoal"/> (the bound while firing) and <see cref="FireteamIdle"/> (walk to the cell or hold it while nothing is in
 /// sight). The retreat, the melee push, posts, grenades, stims, melee, charges and the jump script are untouched and win: the layer stands aside while the bot retreats or
-/// pushes, holds a post, or has an enemy within <see cref="BotFireteam.YieldRange"/> m, and when no cover cell is found (the strafe fight as before).
+/// pushes, holds a post, or has an enemy within <see cref="BotFireteam.YieldRange"/> m. M1 pass 3 (lead 44 ruling 2026-12-03): when no cover cell is found the bot holds
+/// where it stands (Overwatch in place, no strafe; it still bounds on its turn), and a bot whose buddy is on the move does not strafe.
 /// </para>
 /// <para>
 /// Off: <c>--bot-no-fireteams</c> (everything as before the overhaul), Seize Ground (M3), a <c>--bot-goal</c> / <c>--bot-route</c> or <c>--bot-melee</c> test aid, or any
@@ -55,7 +57,8 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     bool FtHeardApproach(PlayerState me) => false;
 
-    enum FtGoal { None, Fire, Hide, Bound }
+    /// <summary>The layer's goal: the peek cycle's fire or hide cell, the bound cell, or (M1 pass 3) holding where it stood when no cover cell was found.</summary>
+    enum FtGoal { None, Fire, Hide, Bound, Hold }
 
     BotBound? _ft;
     int _ftLife = int.MinValue;
@@ -76,7 +79,7 @@ public sealed partial class ClassicBotBrain
     double _ftBothSetSince = double.NaN;
     double _ftStepAt = double.NaN;
     int _ftJobs;
-    Task<BotCoverMap>? _ftMapTask;
+    Task<(BotCoverMap Map, string Note)>? _ftMapTask;
     BotCoverMap? _ftMap;
     int _ftMapGeneration = -1;
     Team _ftMapTeam;
@@ -88,6 +91,24 @@ public sealed partial class ClassicBotBrain
     readonly List<V3> _ftBad = [];
     /// <summary>Each weapon's fireteam preference by weapon index (M1 fix pass: computed once, not per teammate per tick).</summary>
     readonly Dictionary<int, float> _ftWeaponPref = new();
+    /// <summary>M1 pass 3: where the bot holds when no cover cell was found (its feet when the hold began).</summary>
+    V3 _ftHoldSpot;
+    /// <summary>M1 pass 3: the buddy has been on the move for <see cref="FtBuddyMovingFor"/> s (the last decision's reading): no strafe (<see cref="FireteamHoldStill"/>).</summary>
+    bool _ftBuddyMoving;
+    const double FtBuddyMovingFor = 0.2;
+    /// <summary>M1 pass 3: the hidden check of the held or bound cell runs off the frame loop; one at a time, its cell and kind kept to match the result.</summary>
+    System.Threading.Tasks.Task<bool>? _ftCheckTask;
+    V3 _ftCheckCell;
+    bool _ftCheckBound;
+    // M1 pass 3: buffers reused by every decision (no per-decision lists); a search or check gets its own copies.
+    readonly List<PlayerState> _ftPlayersBuf = [];
+    readonly List<BotFireteam.Member> _ftTeamBuf = [];
+    readonly List<(int, string)> _ftRolesBuf = [];
+    readonly List<V3> _ftEnemiesBuf = [], _ftMatesBuf = [], _ftEyesBuf = [];
+    readonly PlayerState[] _ftNearBuf = new PlayerState[4];
+    readonly float[] _ftNearD = new float[4];
+    /// <summary>M1 pass 3: the layer's event lines wait here and print with the next "fireteam:" line (a print inside the decision stalled the frame loop for up to 100 ms).</summary>
+    readonly System.Text.StringBuilder _ftEvents = new();
 
     sealed class FtMotion { public double SlowSince = double.NaN, FastSince = double.NaN; }
     readonly Dictionary<int, FtMotion> _ftMotion = new();
@@ -100,6 +121,9 @@ public sealed partial class ClassicBotBrain
     double _sVisBuddy, _sBothBuddy, _sVisNear, _sBothNear;
     int _sNoCell, _sNoBound, _sSearches, _sStepCount, _sCoverPushEnds, _sStuckCells;
     double _sSearchMs, _sSearchMax, _sStepUs, _sStepMax;
+    /// <summary>M1 pass 3: seconds active holding in place (no cover cell), and each search stage's total wall time (ms; added on the search threads under its lock).</summary>
+    double _sHold;
+    readonly double[] _sSearchStages = new double[BotCoverPick.StageCount];
     readonly List<double> _sSearchList = [];
     readonly int[] _sSpread = new int[61];
     int _sSpreadSamples, _sNear3;
@@ -107,13 +131,13 @@ public sealed partial class ClassicBotBrain
 
     static float FlatSpeed(PlayerState s) => MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Y * s.Velocity.Y);
 
-    /// <summary>The fireteam layer applies to this bot now (see the class for when it is off). Reads the graph and the map plan (both start their builds as other code does).</summary>
+    /// <summary>The fireteam layer applies to this bot now (see the class for when it is off). Waits for the graph and the map plan (it starts neither).</summary>
     bool FireteamsOn(PlayerState me)
     {
         if (BotNoFireteams || !ReferenceEquals(_strategy, ClassicBotStrategy.Instance) || SeizeGround || BotGoal is not null || BotRoute is not null || _botMelee) { _ftWhyOff = "switched off"; return false; }
         if (_config is null || _client.Collision is null || me.Team == Team.None || !_client.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) { _ftWhyOff = "not a Classic map"; return false; }
-        if (Nav is null) { _ftWhyOff = "no graph yet"; return false; }
-        _ = Plan;
+        // M1 pass 3: reads only (the graph and the map plan are built and taken by the code that walks the bot; the first call here once paid for their start-up).
+        if (_navCurrent is not { Graph: not null }) { _ftWhyOff = "no graph yet"; return false; }
         if (_navCurrent is not { PlanDone: true }) { _ftWhyOff = "no map plan yet"; return false; }
         return true;
     }
@@ -128,13 +152,13 @@ public sealed partial class ClassicBotBrain
     {
         bool wasActive = _ftActive;
         _ftActive = false;
-        if (!ReferenceEquals(_strategy, ClassicBotStrategy.Instance) || _config is null || _client.Collision is null || !_client.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) return;
+        if (!ReferenceEquals(_strategy, ClassicBotStrategy.Instance) || _config is null || _client.Collision is null || !_client.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) { _ftBuddyMoving = false; return; }
         double now = _connectedFor;
         long observed = System.Diagnostics.Stopwatch.GetTimestamp();
         FtObserve(me, now);
         double obsUs = System.Diagnostics.Stopwatch.GetElapsedTime(observed).TotalMilliseconds * 1000.0;
         _sObserveUs += obsUs; _sObserveN++; _sObserveMax = Math.Max(_sObserveMax, obsUs);
-        if (BotNoFireteams) { FtLog(me, now, "off"); return; }
+        if (BotNoFireteams) { _ftBuddyMoving = false; FtLog(me, now, "off"); return; }
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         // M1 fix pass: a walk the layer drove that got stuck since the last tick (the nav agent's count rose under a fireteam goal) marks its cell as bad.
         if (_navAgent is { } agent)
@@ -178,16 +202,23 @@ public sealed partial class ClassicBotBrain
     /// <summary>While fighting in Overwatch: the peek cell to step back onto (the fire cell beyond <see cref="FtFireStray"/> m, the hide cell beyond <see cref="FtHideArrive"/> m), else null.</summary>
     internal V3? FireteamPostReturn(PlayerState me)
     {
-        if (!_ftActive || _ftGoal is not (FtGoal.Fire or FtGoal.Hide)) return null;
-        float limit = _ftGoal == FtGoal.Fire ? FtFireStray : FtHideArrive;
+        if (!_ftActive || _ftGoal is not (FtGoal.Fire or FtGoal.Hide or FtGoal.Hold)) return null;
+        float limit = _ftGoal == FtGoal.Hide ? FtHideArrive : FtFireStray;   // the hold strays as far as the fire cell (M1 pass 3)
         return Flat(me.Position, _ftSpot) > limit || MathF.Abs(me.Position.Z - _ftSpot.Z) > 2f ? _ftSpot : null;
     }
 
     /// <summary>
-    /// M1 fix pass: while fighting in Overwatch on its peek cell (within the step-back limits of <see cref="FireteamPostReturn"/>), the bot stands set instead of strafing
-    /// (owner gate "both moving under 15 %": the strafe at the fire cell counted as moving).
+    /// M1 fix pass: while fighting in Overwatch on its peek cell or (M1 pass 3) its hold spot, within the step-back limits of <see cref="FireteamPostReturn"/>, the bot stands
+    /// set instead of strafing (owner gate "both moving": the strafe at the fire cell counted as moving). M1 pass 3 (lead 44 ruling 2026-12-03): nor does it strafe while its
+    /// buddy is on the move (the last decision's reading; false whenever the layer is switched off).
     /// </summary>
-    internal bool FireteamHoldStill(PlayerState me) => _ftActive && _ftGoal is (FtGoal.Fire or FtGoal.Hide) && FireteamPostReturn(me) is null;
+    internal bool FireteamHoldStill(PlayerState me) =>
+        _ftBuddyMoving || (_ftActive && _ftGoal is (FtGoal.Fire or FtGoal.Hide or FtGoal.Hold) && FireteamPostReturn(me) is null);
+
+    /// <summary>Test reads (M1 pass 3): the layer's goal, its spot, and whether the buddy counts as moving.</summary>
+    internal string FireteamGoalText => _ftGoal.ToString();
+    internal V3 FireteamSpot => _ftSpot;
+    internal bool FireteamBuddyMoving => _ftBuddyMoving;
 
     /// <summary>While fighting in a bound: the bound cell (the bot walks there firing), else null.</summary>
     internal V3? FireteamFightGoal(PlayerState me, PlayerState target, float horizontal) =>
@@ -201,7 +232,7 @@ public sealed partial class ClassicBotBrain
         bool there = d <= (_ftGoal == FtGoal.Hide ? FtHideArrive : FtArrive) && MathF.Abs(me.Position.Z - _ftSpot.Z) <= 2f;
         if (_ftGoal == FtGoal.Bound || !there)
         {
-            string purpose = _ftGoal switch { FtGoal.Bound => "fireteam bound", FtGoal.Fire => "fireteam fire cell", _ => "fireteam hide cell" };
+            string purpose = _ftGoal switch { FtGoal.Bound => "fireteam bound", FtGoal.Fire => "fireteam fire cell", FtGoal.Hold => "fireteam hold", _ => "fireteam hide cell" };
             _botNote = $"{purpose} {d:F0} m ({_ftRole.ToString().ToLowerInvariant()}{(_ftBuddy >= 0 ? $" with P{_ftBuddy}" : "")})";
             var (to, speed, _, dropAhead) = BotSteer(me, _ftSpot, purpose);
             if (to.LengthSquared() < 1e-6f) return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);
@@ -213,15 +244,18 @@ public sealed partial class ClassicBotBrain
         }
         _yaw = MathF.Atan2(-(_ftFace.X - me.Position.X), _ftFace.Y - me.Position.Y);
         _pitch = 0f;
-        _botNote = $"fireteam overwatch ({(_ftGoal == FtGoal.Fire ? "peeking" : "hidden")}; {_ftRole.ToString().ToLowerInvariant()}{(_ftBuddy >= 0 ? $" with P{_ftBuddy}" : "")})";
+        _botNote = $"fireteam overwatch ({(_ftGoal switch { FtGoal.Fire => "peeking", FtGoal.Hold => "holding: no cover cell", _ => "hidden" })}; {_ftRole.ToString().ToLowerInvariant()}{(_ftBuddy >= 0 ? $" with P{_ftBuddy}" : "")})";
         return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);
     }
 
     // ---- the decision ----
 
+    /// <summary>An event line (at most 400 a bot), printed with the next "fireteam:" line (M1 pass 3: no print inside the decision).</summary>
     void FtLogEvent(string text)
     {
-        if (_ftEventsLogged++ < 400) GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} fireteam {text}");
+        if (_ftEventsLogged++ >= 400) return;
+        if (_ftEvents.Length > 0) _ftEvents.Append('\n');
+        _ftEvents.Append($"t {_connectedFor:F1} s: id {_client.PlayerId} fireteam {text}");
     }
 
     /// <summary>Ends an engagement: Idle, no cells, a pending search dropped (its key forgotten; the job finishes unread, so a later engagement never takes a stale cell).</summary>
@@ -229,6 +263,7 @@ public sealed partial class ClassicBotBrain
     {
         if (_ft is { Now: not BotBound.State.Idle }) FtLogEvent($"stands aside ({why})");
         if (_ftTask is { } pending) { ForgetJob(pending); _ftTask = null; }
+        if (_ftCheckTask is { } check) { ForgetJob(check); _ftCheckTask = null; }
         _ftStuckPending = false;   // a stuck walk seen while the layer stands aside marks nothing
         _ft?.Disengage();
         _ftCell = null; _ftBoundCell = null; _ftGoal = FtGoal.None;
@@ -243,16 +278,24 @@ public sealed partial class ClassicBotBrain
         if (_ftMapTask is null)
         {
             var cancel = _navCancel.Token;
-            _ftMapTask = MapJob($"fireteam cover {team}", () => BotCoverMap.Build(graph, world, cancel), cancel);
+            // M1 pass 3: read from the private nav cache when built before (tests and --bot-shadow-sync, SyncPlans, always build: no files).
+            string? dir = _options.SyncPlans ? null : BotNavigation.CacheDirectory;
+            string mapName = _client.MapName;
+            _ftMapTask = MapJob($"fireteam cover {team}", () =>
+            {
+                if (dir is null) { var built = BotCoverMap.Build(graph, world, cancel); return (built, "built"); }
+                var map = BotCoverMap.LoadOrBuild(dir, mapName, graph, world, out string note, cancel);
+                return (map, note);
+            }, cancel);
         }
         if (_ftMapTask.IsCompleted)
         {
             if (_ftMapTask.IsCompletedSuccessfully)
             {
-                _ftMap = _ftMapTask.Result;
-                GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} fireteam cover map ({team}): {_ftMap.Cells.Count} cells in {_ftMap.BuildMilliseconds:F0} ms");
+                (_ftMap, string note) = _ftMapTask.Result;
+                FtLogEvent($"cover map ({team}): {_ftMap.Cells.Count} cells in {_ftMap.BuildMilliseconds:F0} ms ({note})");
             }
-            else { _ftMapFailed = true; GD.PrintErr($"fireteam cover map failed: {_ftMapTask.Exception?.GetBaseException().Message}"); }
+            else { _ftMapFailed = true; FtLogEvent($"cover map failed: {_ftMapTask.Exception?.GetBaseException().Message}"); }
             _ftMapTask = null;
         }
         return _ftMap;
@@ -262,13 +305,18 @@ public sealed partial class ClassicBotBrain
     List<BotFireteam.Member> FtTeam(PlayerState me, BotMapPlan? plan)
     {
         var c = _config!;
-        var players = new List<PlayerState> { me };
+        var players = _ftPlayersBuf;   // M1 pass 3: reused buffers
+        players.Clear();
+        players.Add(me);
         foreach (var o in _lastOthers) if (o.Alive && o.Team == me.Team && o.PlayerId > 0 && o.PlayerId != me.PlayerId) players.Add(o);
         string Role(PlayerState s) => Loadouts.ClassOf(c, s.Class)?.Role ?? "";
         // Posts (Annihilation: only with --bot-recent-ai today): their holders are left out of pairing, by the same duty rule every bot computes.
         bool posts = !BotNoPosts && BotRecentAi && plan is { Posts.Count: > 0 };
-        var roles = posts ? players.Select(s => (s.PlayerId, Role(s))).ToList() : null;
-        var team = new List<BotFireteam.Member>(players.Count);
+        var roles = _ftRolesBuf;
+        roles.Clear();
+        if (posts) foreach (var s in players) roles.Add((s.PlayerId, Role(s)));
+        var team = _ftTeamBuf;
+        team.Clear();
         foreach (var s in players)
         {
             bool self = s.PlayerId == me.PlayerId;
@@ -276,14 +324,21 @@ public sealed partial class ClassicBotBrain
             float weapon = BotFireteam.NeutralWeapon;
             if (primary >= 0 && primary < c.Weapons.Count && !_ftWeaponPref.TryGetValue(primary, out weapon))
                 _ftWeaponPref[primary] = weapon = BotFireteam.WeaponPreference(c, c.Weapons[primary].Name);
-            bool excluded = posts && plan!.Posts.ContainsKey(BotPosts.DutyOf(s.PlayerId, roles!));
+            bool excluded = posts && plan!.Posts.ContainsKey(BotPosts.DutyOf(s.PlayerId, roles));
             team.Add(new BotFireteam.Member(s.PlayerId, s.Position, BotFireteam.Tier(Role(s)), weapon, excluded));
         }
         return team;
     }
 
     /// <summary>Whether <paramref name="p"/> is within <see cref="FtBadRadius"/> m (and 2 m of height) of a cell whose walk got this bot stuck (M1 fix pass).</summary>
-    bool FtBadCell(V3 p) => _ftBad.Exists(b => Flat(b, p) <= FtBadRadius && MathF.Abs(b.Z - p.Z) <= 2f);
+    bool FtBadCell(V3 p) => FtNearAny(_ftBad, p);
+
+    /// <summary>Whether <paramref name="p"/> is within <see cref="FtBadRadius"/> m (and 2 m of height) of one of <paramref name="cells"/> (a loop: no delegate).</summary>
+    static bool FtNearAny(IReadOnlyList<V3> cells, V3 p)
+    {
+        for (int i = 0; i < cells.Count; i++) if (Flat(cells[i], p) <= FtBadRadius && MathF.Abs(cells[i].Z - p.Z) <= 2f) return true;
+        return false;
+    }
 
     bool FtSet(int id, double now) => _ftMotion.TryGetValue(id, out var m) && !double.IsNaN(m.SlowSince) && now - m.SlowSince >= BotFireteam.SetTime;
     bool FtMovingFor(int id, double now, double seconds) => _ftMotion.TryGetValue(id, out var m) && !double.IsNaN(m.FastSince) && now - m.FastSince >= seconds;
@@ -291,7 +346,7 @@ public sealed partial class ClassicBotBrain
     void FtDecide(PlayerState me, double now, double dt, bool retreating)
     {
         if (_botLife != _ftLife) { _ftLife = _botLife; _ftBuddy = -1; FtDisengage("new life"); }
-        if (!me.Alive || !FireteamsOn(me)) { FtDisengage(_ftWhyOff); _ftRole = BotFireteam.Role.None; return; }
+        if (!me.Alive || !FireteamsOn(me)) { FtDisengage(_ftWhyOff); _ftRole = BotFireteam.Role.None; _ftBuddyMoving = false; return; }
         var c = _config!; var world = _client.Collision!; var graph = _nav!;
         var plan = Plan;
         string role = Loadouts.ClassOf(c, me.Class)?.Role ?? "";
@@ -301,14 +356,18 @@ public sealed partial class ClassicBotBrain
         var team = FtTeam(me, plan);
         var self = team[0];
         _ftBuddy = self.Excluded ? -1 : BotFireteam.Buddy(me.PlayerId, team, _ftBuddy);
-        int buddyIndex = _ftBuddy < 0 ? -1 : team.FindIndex(m => m.Id == _ftBuddy);
+        int buddyIndex = -1;
+        if (_ftBuddy >= 0) for (int i = 0; i < team.Count; i++) if (team[i].Id == _ftBuddy) { buddyIndex = i; break; }
         if (buddyIndex < 0) _ftBuddy = -1;
+        // M1 pass 3 (lead 44 ruling 2026-12-03): no Classic strafe while the buddy is on the move (FireteamHoldStill).
+        _ftBuddyMoving = buddyIndex >= 0 && FtMovingFor(_ftBuddy, now, FtBuddyMovingFor);
         FtPhase(FtPhaseTeam);
 
         // Enemies outside their spawn room and no-loiter zone; the nearest within the engage range is the one the bot covers or bounds on.
         PlayerState? nearest = null; float nearestD = float.MaxValue;
         bool yield = false;
-        var enemies = new List<V3>();
+        var enemies = _ftEnemiesBuf;
+        enemies.Clear();
         V3 mid = buddyIndex >= 0 ? (me.Position + team[buddyIndex].Position) * 0.5f : me.Position;
         PlayerState? focus = null; float focusD = float.MaxValue;
         foreach (var o in _lastOthers)
@@ -362,15 +421,7 @@ public sealed partial class ClassicBotBrain
         _ft ??= new BotBound(Math.Max(_client.PlayerId, 0) * 7727 + 11);
         if (_ft.Now == BotBound.State.Idle) { _ft.Engage(now); FtLogEvent($"engages P{nearest!.Value.PlayerId} at {nearestD:F0} m: {_ftRole.ToString().ToLowerInvariant()}{(buddyIndex >= 0 ? $" with P{_ftBuddy}" : "")} ({profile.Key})"); }
         var threat = nearest!.Value;
-        // The threats' eyes, built only when a search or a hidden check needs them (M1 fix pass: the CPU budget).
-        List<V3>? eyesCache = null;
-        List<V3> Eyes()
-        {
-            if (eyesCache is not null) return eyesCache;
-            eyesCache = RetreatThreats(me).Select(o => o.Position + new V3(0, 0, c.EyeHeight)).ToList();
-            if (eyesCache.Count == 0) eyesCache.Add(threat.Position + new V3(0, 0, c.EyeHeight));
-            return eyesCache;
-        }
+        bool eyesBuilt = false;   // the threats' eyes (_ftEyesBuf), built only when a search or a hidden check needs them
 
         // M1 fix pass: a stuck walk to a cell marks it bad (never chosen again this match); Overwatch drops the cell and searches anew, a bound ends ("stuck").
         bool stuckNow = _ftStuckPending;
@@ -386,6 +437,7 @@ public sealed partial class ClassicBotBrain
                 FtLogEvent($"stuck on the way to the cell at {bc.X:F0},{bc.Y:F0},{bc.Z:F0}: never chosen again ({_ftBad.Count} bad)");
                 if (_ft.Now == BotBound.State.Overwatch) _ftCell = null;
             }
+            else if (_ftGoal == FtGoal.Hold) _ftHoldSpot = me.Position;   // M1 pass 3: stuck walking back to the hold spot: hold here instead
         }
 
         // A search that landed.
@@ -414,28 +466,22 @@ public sealed partial class ClassicBotBrain
             }
         }
 
-        FtPhase(FtPhaseLand);
-        var teammates = new List<V3>();
-        foreach (var m in team) if (m.Id != me.PlayerId && FtSet(m.Id, now)) teammates.Add(m.Position);
-        void SearchFor(BotCoverPick.Purpose purpose, string why)
+        // M1 pass 3: a hidden check that landed (off the frame loop), still about the cell it checked: a seen bound cell ends the bound, a seen held cell asks for a new one.
+        bool boundSeen = false, cellSeen = false;
+        if (_ftCheckTask is { IsCompleted: true } check)
         {
-            if (_ftTask is not null || now - _ftSearchAt < FtSearchEvery) return;
-            if (purpose == BotCoverPick.Purpose.Overwatch && now < _ftNoCellUntil) return;
-            _ftSearchAt = now; _ftTaskPurpose = purpose; _ftTaskWhy = why; _ftTaskThreat = threat.Position;
-            // The enemy's no-loiter zone and (M1 fix pass) the cells whose walk got a bot stuck; the bad list is copied (the search runs on the thread pool).
-            var bad = _ftBad.ToArray();
-            Func<V3, bool>? zone = plan is null ? null : plan.InNoLoiterZone;
-            Func<V3, bool>? excluded = bad.Length == 0 ? zone : p => zone?.Invoke(p) == true || Array.Exists(bad, b => Flat(b, p) <= FtBadRadius && MathF.Abs(b.Z - p.Z) <= 2f);
-            var request = new BotCoverPick.Request(me.Position, threat.Position, Eyes(), enemies, teammates, purpose, profile.BandMin, profile.BandMax, c.EyeHeight, excluded);
-            var cancel = _navCancel.Token;
-            var cover = map!;
-            _ftTask = Search($"fireteam {++_ftJobs}", () =>
+            _ftCheckTask = null; ForgetJob(check);
+            if (check.IsCompletedSuccessfully && !check.Result)
             {
-                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                var pick = BotCoverPick.Find(cover, graph, world, request, cancel);
-                return (pick, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
-            }, cancel);
+                if (_ftCheckBound) boundSeen = _ft.Now == BotBound.State.Bound && _ftBoundCell?.Hide == _ftCheckCell;
+                else cellSeen = _ft.Now == BotBound.State.Overwatch && _ftCell?.Hide == _ftCheckCell;
+            }
         }
+
+        FtPhase(FtPhaseLand);
+        var teammates = _ftMatesBuf;
+        teammates.Clear();
+        foreach (var m in team) if (m.Id != me.PlayerId && FtSet(m.Id, now)) teammates.Add(m.Position);
 
         bool meSet = FtSet(me.PlayerId, now), buddySet = buddyIndex >= 0 && FtSet(_ftBuddy, now);
         if (meSet && buddySet) { if (double.IsNaN(_ftBothSetSince)) _ftBothSetSince = now; }
@@ -444,10 +490,13 @@ public sealed partial class ClassicBotBrain
         if (_ft.Now == BotBound.State.Bound && _ftBoundCell is { } bound)
         {
             bool arrived = Flat(me.Position, bound.Hide) <= FtArrive && MathF.Abs(me.Position.Z - bound.Hide.Z) <= 2f;
-            bool seen = false;
-            if (!arrived && !stuckNow && now - _ftCheckAt >= FtCheckEvery * 0.5) { _ftCheckAt = now; seen = !BotCover.Hidden(world, Eyes(), bound.Hide); }
+            if (!arrived && !stuckNow && _ftCheckTask is null && now - _ftCheckAt >= FtCheckEvery * 0.5)
+            {
+                _ftCheckAt = now;
+                FtCheckHidden(me, threat, ref eyesBuilt, bound.Hide, isBound: true);
+            }
             bool yieldToBuddy = buddyIndex >= 0 && !_ftMover && FtMovingFor(_ftBuddy, now, BotBound.YieldAfter);
-            if (_ft.StepBound(now, arrived, seen, yieldToBuddy, stuck: stuckNow) is { } end)
+            if (_ft.StepBound(now, arrived, boundSeen && !arrived, yieldToBuddy, stuck: stuckNow) is { } end)
             {
                 FtLogEvent($"bound #{_ft.Bounds} ends: {end} ({Flat(me.Position, bound.Hide):F0} m from the cell)");
                 _ftCell = end == "arrived" ? bound : null;
@@ -462,37 +511,108 @@ public sealed partial class ClassicBotBrain
 
         if (_ft.Now == BotBound.State.Overwatch)
         {
-            if (_ftCell is null) SearchFor(BotCoverPick.Purpose.Overwatch, "cell");
-            else if (now - _ftCheckAt >= FtCheckEvery)
+            if (_ftCell is null) FtSearch(me, threat, ref eyesBuilt, BotCoverPick.Purpose.Overwatch, "cell", now, plan, profile, map!, graph, world);
+            else
             {
-                _ftCheckAt = now;
-                if (Flat(threat.Position, _ftCellThreat) > FtThreatMoved || !BotCover.Hidden(world, Eyes(), _ftCell.Hide)) SearchFor(BotCoverPick.Purpose.Overwatch, "recheck");
+                // Every FtCheckEvery s: a covered enemy that moved on asks for a new cell at once; else the cell's hidden check runs off the frame loop and a seen cell asks
+                // for a new one when its result lands (M1 pass 3; it ran here before).
+                if (cellSeen) FtSearch(me, threat, ref eyesBuilt, BotCoverPick.Purpose.Overwatch, "recheck", now, plan, profile, map!, graph, world);
+                if (now - _ftCheckAt >= FtCheckEvery)
+                {
+                    _ftCheckAt = now;
+                    if (Flat(threat.Position, _ftCellThreat) > FtThreatMoved) FtSearch(me, threat, ref eyesBuilt, BotCoverPick.Purpose.Overwatch, "recheck", now, plan, profile, map!, graph, world);
+                    else if (_ftCheckTask is null) FtCheckHidden(me, threat, ref eyesBuilt, _ftCell.Hide, isBound: false);
+                }
             }
             // M1 fix pass: while the buddy is on the move the bot holds its peek cell (no step between the fire and hide cells, so both are never moving at once), except
             // that a hit still sends it into cover.
-            bool buddyMoving = buddyIndex >= 0 && FtMovingFor(_ftBuddy, now, 0.2) && _ftGoal is (FtGoal.Fire or FtGoal.Hide);
+            bool buddyMoving = _ftBuddyMoving && _ftGoal is (FtGoal.Fire or FtGoal.Hide);
             bool hit = me.SinceDamage < 0.3f;
             bool hideEarly = me.ReloadLeft > 0f || me.Overheated || hit;
             bool firing = buddyMoving && !(hit && _ftGoal == FtGoal.Fire) ? _ftGoal == FtGoal.Fire : _ft.Peek(now, hideEarly, profile.PeekFire, profile.PeekHide);
+            bool sameKey = buddyIndex >= 0 && BotFireteam.SameKey(self, team[buddyIndex]);
+            bool displace = buddyIndex >= 0
+                ? !_ftMover && !sameKey && BotFireteam.ShouldDisplace(me.Position, team[buddyIndex].Position, focus?.Position, now - _ftLastSight)
+                : _ftRole == BotFireteam.Role.Solo && profile.Job == BotPairJob.Cover && now - _ftLastSight >= BotFireteam.DisplaceNoSight;
+            var facts = new BotBound.Facts(_ftRole, _ftMover, buddySet, double.IsNaN(_ftBothSetSince) ? 0.0 : now - _ftBothSetSince,
+                buddyIndex >= 0 && !BotFireteam.CoversFirst(self, team[buddyIndex]), displace, _ftRole == BotFireteam.Role.Solo && _ftMover, profile.PeekFire, profile.Patience,
+                HoldWhileTarget: profile.HoldWhileTarget, TargetInSight: now - _ftLastSight < FtSightFresh, HeardApproach: FtHeardApproach(me));
+            if (now >= _ftNoBoundUntil && _ft.WantsBound(now, facts, out string why)) FtSearch(me, threat, ref eyesBuilt, BotCoverPick.Purpose.Bound, why, now, plan, profile, map!, graph, world);
             if (_ftCell is { } cell)
             {
-                bool sameKey = buddyIndex >= 0 && BotFireteam.SameKey(self, team[buddyIndex]);
-                bool displace = buddyIndex >= 0
-                    ? !_ftMover && !sameKey && BotFireteam.ShouldDisplace(me.Position, team[buddyIndex].Position, focus?.Position, now - _ftLastSight)
-                    : _ftRole == BotFireteam.Role.Solo && profile.Job == BotPairJob.Cover && now - _ftLastSight >= BotFireteam.DisplaceNoSight;
-                var facts = new BotBound.Facts(_ftRole, _ftMover, buddySet, double.IsNaN(_ftBothSetSince) ? 0.0 : now - _ftBothSetSince,
-                    buddyIndex >= 0 && !BotFireteam.CoversFirst(self, team[buddyIndex]), displace, _ftRole == BotFireteam.Role.Solo && _ftMover, profile.PeekFire, profile.Patience,
-                    HoldWhileTarget: profile.HoldWhileTarget, TargetInSight: now - _ftLastSight < FtSightFresh, HeardApproach: FtHeardApproach(me));
-                if (now >= _ftNoBoundUntil && _ft.WantsBound(now, facts, out string why)) SearchFor(BotCoverPick.Purpose.Bound, why);
                 _ftGoal = firing ? FtGoal.Fire : FtGoal.Hide;
                 _ftSpot = firing ? cell.Fire : cell.Hide;
             }
-            else _ftGoal = FtGoal.None;
+            else
+            {
+                // M1 pass 3 (lead 44 ruling 2026-12-03): no cover cell (none found yet, or none at all): Overwatch in place, where the bot stood when the hold began.
+                if (_ftGoal != FtGoal.Hold) _ftHoldSpot = me.Position;
+                _ftGoal = FtGoal.Hold;
+                _ftSpot = _ftHoldSpot;
+            }
         }
         _ftFace = threat.Position;
         _ftActive = _ftGoal != FtGoal.None && !yield;
-        if (_ftActive) _sActive += dt;
+        if (_ftActive) { _sActive += dt; if (_ftGoal == FtGoal.Hold) _sHold += dt; }
         FtPhase(FtPhaseWatch);
+    }
+
+    /// <summary>The threats' eyes into <see cref="_ftEyesBuf"/> (the retreat's threat rule without LINQ: alive, hostile, outside their spawn room, within 150 m, nearest four), once per decision.</summary>
+    void FtEyes(PlayerState me, PlayerState threat, ref bool built)
+    {
+        if (built) return;
+        built = true;
+        float eye = _config!.EyeHeight;
+        int n = 0;
+        foreach (var o in _lastOthers)
+        {
+            if (!o.Alive || !World.Hostile(me.Team, o.Team) || InEnemyRoom(me, o) || Flat(o.Position, me.Position) > RetreatThreatRange) continue;
+            float d = V3.DistanceSquared(o.Position, me.Position);
+            int at = n;
+            while (at > 0 && d < _ftNearD[at - 1]) at--;   // stable: an equal distance keeps the earlier one first (as OrderBy)
+            if (at >= _ftNearBuf.Length) continue;
+            for (int k = Math.Min(n, _ftNearBuf.Length - 1); k > at; k--) { _ftNearBuf[k] = _ftNearBuf[k - 1]; _ftNearD[k] = _ftNearD[k - 1]; }
+            _ftNearBuf[at] = o; _ftNearD[at] = d;
+            if (n < _ftNearBuf.Length) n++;
+        }
+        _ftEyesBuf.Clear();
+        for (int i = 0; i < n; i++) _ftEyesBuf.Add(_ftNearBuf[i].Position + new V3(0, 0, eye));
+        if (_ftEyesBuf.Count == 0) _ftEyesBuf.Add(threat.Position + new V3(0, 0, eye));
+    }
+
+    /// <summary>M1 pass 3: the hidden check of <paramref name="cell"/> from the threats' eyes off the frame loop (its result is read at a later decision).</summary>
+    void FtCheckHidden(PlayerState me, PlayerState threat, ref bool eyesBuilt, V3 cell, bool isBound)
+    {
+        FtEyes(me, threat, ref eyesBuilt);
+        var eyes = _ftEyesBuf.ToArray();
+        var world = _client.Collision!;
+        _ftCheckCell = cell; _ftCheckBound = isBound;
+        _ftCheckTask = Search($"fireteam check {++_ftJobs}", () => BotCover.Hidden(world, eyes, cell), _navCancel.Token);
+    }
+
+    /// <summary>A cover search off the frame loop (at most one at a time and one per <see cref="FtSearchEvery"/> s; an Overwatch search waits out <see cref="FtRetry"/> after finding nothing).</summary>
+    void FtSearch(PlayerState me, PlayerState threat, ref bool eyesBuilt, BotCoverPick.Purpose purpose, string why, double now, BotMapPlan? plan, BotProfile profile, BotCoverMap cover, NavGraph graph, CollisionWorld world)
+    {
+        if (_ftTask is not null || now - _ftSearchAt < FtSearchEvery) return;
+        if (purpose == BotCoverPick.Purpose.Overwatch && now < _ftNoCellUntil) return;
+        _ftSearchAt = now; _ftTaskPurpose = purpose; _ftTaskWhy = why; _ftTaskThreat = threat.Position;
+        FtEyes(me, threat, ref eyesBuilt);
+        // The enemy's no-loiter zone and (M1 fix pass) the cells whose walk got a bot stuck; every list is copied (the search runs on the thread pool).
+        var bad = _ftBad.ToArray();
+        Func<V3, bool>? zone = plan is null ? null : plan.InNoLoiterZone;
+        Func<V3, bool>? excluded = bad.Length == 0 ? zone : p => zone?.Invoke(p) == true || FtNearAny(bad, p);
+        var request = new BotCoverPick.Request(me.Position, threat.Position, _ftEyesBuf.ToArray(), _ftEnemiesBuf.ToArray(), _ftMatesBuf.ToArray(), purpose, profile.BandMin, profile.BandMax,
+            _config!.EyeHeight, excluded);
+        var cancel = _navCancel.Token;
+        var stages = _sSearchStages;
+        _ftTask = Search($"fireteam {++_ftJobs}", () =>
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var local = new double[BotCoverPick.StageCount];
+            var pick = BotCoverPick.Find(cover, graph, world, request, cancel, local);
+            lock (stages) for (int i = 0; i < local.Length; i++) stages[i] += local[i];
+            return (pick, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+        }, cancel);
     }
 
     // ---- per-phase CPU breakdown (bot tactics M1, lead 44 ruling 2026-12-03: measure before tuning) ----
@@ -545,6 +665,21 @@ public sealed partial class ClassicBotBrain
         return b.ToString();
     }
 
+    /// <summary>
+    /// M1 pass 3: the layer's own cost for the "fireteam:" line: the wall time of its steps, observer, searches and cover map against the process's CPU time (an upper bound
+    /// of its share: wall time counts a wait as cost), and each search stage's mean.
+    /// </summary>
+    string FtCostText()
+    {
+        double layer = (_sStepUs + _sObserveUs) / 1e6 + (_sSearchMs + (_ftMap?.BuildMilliseconds ?? 0)) / 1e3;
+        double cpu;
+        using (var self = System.Diagnostics.Process.GetCurrentProcess()) cpu = self.TotalProcessorTime.TotalSeconds;
+        double cheap, test, walk;
+        lock (_sSearchStages) { cheap = _sSearchStages[BotCoverPick.StageCheap]; test = _sSearchStages[BotCoverPick.StageTest]; walk = _sSearchStages[BotCoverPick.StageWalk]; }
+        int n = Math.Max(_sSearches, 1);
+        return $"cost layer {layer:F2} s of {cpu:F1} s process cpu ({(cpu > 0 ? 100 * layer / cpu : 0):F1} %); search stages cheap {cheap / n:F2} test {test / n:F2} walk {walk / n:F2} ms mean";
+    }
+
     // ---- measurements (both modes; reading only) ----
 
     /// <summary>
@@ -585,13 +720,21 @@ public sealed partial class ClassicBotBrain
         }
         if (now - _ftSampleAt < 0.2) return;
         _ftSampleAt = now;
-        bool visible = false;
-        int looked = 0;
-        foreach (var o in _lastOthers.Where(o => o.Alive && World.Hostile(me.Team, o.Team) && Flat(o.Position, me.Position) <= BotFireteam.EngageRange).OrderBy(o => V3.DistanceSquared(o.Position, me.Position)))
+        // The three nearest living enemies within the engage range, nearest first (M1 pass 3: a loop, not LINQ; ties keep the snapshot's order as OrderBy did).
+        int found = 0;
+        foreach (var o in _lastOthers)
         {
-            if (looked++ >= 3) break;
-            if (BotSees(me, o)) { visible = true; break; }
+            if (!o.Alive || !World.Hostile(me.Team, o.Team) || Flat(o.Position, me.Position) > BotFireteam.EngageRange) continue;
+            float d = V3.DistanceSquared(o.Position, me.Position);
+            int at = found;
+            while (at > 0 && d < _ftNearD[at - 1]) at--;
+            if (at >= 3) continue;
+            for (int k = Math.Min(found, 2); k > at; k--) { _ftNearBuf[k] = _ftNearBuf[k - 1]; _ftNearD[k] = _ftNearD[k - 1]; }
+            _ftNearBuf[at] = o; _ftNearD[at] = d;
+            if (found < 3) found++;
         }
+        bool visible = false;
+        for (int i = 0; i < found && !visible; i++) visible = BotSees(me, _ftNearBuf[i]);
         if (!visible) return;
         bool meMoving = FlatSpeed(me) > BotFireteam.SetSpeed;
         if (near is { } n && nearD <= BotFireteam.BuddyRange)
@@ -599,11 +742,17 @@ public sealed partial class ClassicBotBrain
             _sVisNear += 0.2;
             if (meMoving && FlatSpeed(n) > BotFireteam.SetSpeed) _sBothNear += 0.2;
         }
-        if (_ftBuddy >= 0 && _lastOthers.FirstOrDefault(o => o.PlayerId == _ftBuddy) is { Alive: true } buddy && buddy.PlayerId == _ftBuddy)
-        {
-            _sVisBuddy += 0.2;
-            if (meMoving && FlatSpeed(buddy) > BotFireteam.SetSpeed) _sBothBuddy += 0.2;
-        }
+        if (_ftBuddy >= 0)
+            foreach (var buddy in _lastOthers)
+            {
+                if (buddy.PlayerId != _ftBuddy) continue;
+                if (buddy.Alive)
+                {
+                    _sVisBuddy += 0.2;
+                    if (meMoving && FlatSpeed(buddy) > BotFireteam.SetSpeed) _sBothBuddy += 0.2;
+                }
+                break;
+            }
     }
 
     /// <summary>The "fireteam:" line every <see cref="FireteamLogEvery"/> s (cumulative since the bot joined; the gates read each bot's last line).</summary>
@@ -611,6 +760,7 @@ public sealed partial class ClassicBotBrain
     {
         if (now - _ftLogAt < FireteamLogEvery) return;
         _ftLogAt = now;
+        if (_ftEvents.Length > 0) { GD.Print(_ftEvents.ToString()); _ftEvents.Clear(); }   // M1 pass 3: the events since the last line, in one print outside the decision
         var c = _config!;
         string role = Loadouts.ClassOf(c, me.Class)?.Role ?? "";
         var profile = BotProfiles.For(_botPreset?.Preset.Key, role);
@@ -621,12 +771,12 @@ public sealed partial class ClassicBotBrain
         int special = (b?.Deadlocks ?? 0) + (b?.Displacements ?? 0) + (b?.Patiences ?? 0);
         GD.Print($"t {now:F1} s: id {_client.PlayerId} fireteam: {mode} tier {BotFireteam.Tier(role)} key {_botPreset?.Preset.Key ?? "-"} profile {profile.Key} job {profile.Job.ToString().ToLowerInvariant()}; "
             + $"role {_ftRole.ToString().ToLowerInvariant()} buddy {(_ftBuddy >= 0 ? $"P{_ftBuddy}" : "none")} state {(b?.Now.ToString().ToLowerInvariant() ?? "idle")}{(mode == "on" && _ftRole == BotFireteam.Role.None ? $" ({_ftWhyOff})" : "")}; "
-            + $"engaged {_sEngaged:F1} s active {_sActive:F1} s paired {_sPaired:F1} s cover {_sCover:F1} s mover {_sMover:F1} s overwatch {_sOverwatch:F1} s bound {_sBound:F1} s solo {_sSolo:F1} s; "
+            + $"engaged {_sEngaged:F1} s active {_sActive:F1} s paired {_sPaired:F1} s cover {_sCover:F1} s mover {_sMover:F1} s overwatch {_sOverwatch:F1} s bound {_sBound:F1} s solo {_sSolo:F1} s hold {_sHold:F1} s; "
             + $"both-moving buddy {_sBothBuddy:F1}/{_sVisBuddy:F1} s nearest {_sBothNear:F1}/{_sVisNear:F1} s; "
             + $"bounds {b?.Bounds ?? 0} (turn/solo {(b?.Bounds ?? 0) - special} deadlock {b?.Deadlocks ?? 0} displace {b?.Displacements ?? 0} patience {b?.Patiences ?? 0}; arrived {b?.Arrivals ?? 0} timeout {b?.Timeouts ?? 0} seen {b?.Seen ?? 0} yield {b?.Yields ?? 0} stuck {b?.Stucks ?? 0}) stuck-cells {_sStuckCells} "
             + $"no-cell {_sNoCell} no-bound {_sNoBound} push-ends {_sCoverPushEnds}; "
             + $"searches {_sSearches} mean {(_sSearches > 0 ? _sSearchMs / _sSearches : 0):F1} ms p95 {p95:F1} ms max {_sSearchMax:F1} ms; step mean {(_sStepCount > 0 ? _sStepUs / _sStepCount : 0):F1} us max {_sStepMax:F0} us n {_sStepCount}; "
-            + $"phases {FtPhaseText()}; "
+            + $"phases {FtPhaseText()}; {FtCostText()}; "
             + $"spread n {_sSpreadSamples} p50 {p50:F1} m near3 {_sNear3}; hist {string.Join(",", _sSpread)}");
     }
 

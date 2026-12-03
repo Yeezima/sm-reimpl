@@ -33,9 +33,15 @@ public static class BotCoverPick
     public const float MinProgress = 2f;
     /// <summary>
     /// Candidates given the full test (rays) by their cheap score, how many of the passing ones get a walked path, and the nodes one walked path may expand (ours; the CPU
-    /// budget; M1 fix pass 24 / 4 / 60 000 to 12 / 2 / 12 000 after the first live A/B measured a 140 ms p95 search).
+    /// budget; M1 fix pass 24 / 4 / 60 000 to 12 / 2 / 12 000 after the first live A/B measured a 140 ms p95 search; M1 pass 3: 6 000 nodes, and the full test stops once
+    /// <see cref="Passed"/> candidates passed).
     /// </summary>
-    public const int Tested = 12, Walked = 2, WalkExpand = 12_000;
+    public const int Tested = 12, Walked = 2, WalkExpand = 6_000;
+    /// <summary>M1 pass 3 (ours; the CPU budget): the full test stops once this many candidates passed it (the walk looks at the best <see cref="Walked"/> of them).</summary>
+    public const int Passed = 4;
+    /// <summary>The stages of <see cref="Find"/> for its optional timing array (ms added per stage).</summary>
+    public const int StageCheap = 0, StageTest = 1, StageWalk = 2, StageCount = 3;
+    static readonly float[] FireRadii = [1.5f, FireReach];
 
     public enum Purpose { Overwatch, Bound }
 
@@ -76,7 +82,7 @@ public static class BotCoverPick
     public static Vector3? FireCell(NavGraph graph, CollisionWorld world, Vector3 hide, Vector3 threatEye)
     {
         if (BotApproach.Seen(world, threatEye, hide)) return hide;   // the cell itself sees: it is its own fire cell (the hide test failed for another threat)
-        foreach (float r in new[] { 1.5f, FireReach })
+        foreach (float r in FireRadii)
             for (int k = 0; k < 8; k++)
             {
                 float a = k * MathF.PI / 4f;
@@ -90,9 +96,20 @@ public static class BotCoverPick
         return null;
     }
 
-    /// <summary>The cell for <paramref name="r"/>, or null when none passes.</summary>
-    public static Pick? Find(BotCoverMap map, NavGraph graph, CollisionWorld world, Request r, CancellationToken cancel = default)
+    /// <summary>
+    /// The cell for <paramref name="r"/>, or null when none passes. <paramref name="stageMs"/> (optional, <see cref="StageCount"/> long): each stage's wall time (ms) is added
+    /// to it (the "fireteam:" log line's search breakdown).
+    /// </summary>
+    public static Pick? Find(BotCoverMap map, NavGraph graph, CollisionWorld world, Request r, CancellationToken cancel = default, double[]? stageMs = null)
     {
+        long mark = System.Diagnostics.Stopwatch.GetTimestamp();
+        void Stage(int stage)
+        {
+            if (stageMs is null) return;
+            long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            stageMs[stage] += (t - mark) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            mark = t;
+        }
         var threatEye = r.Threat + new Vector3(0, 0, r.EyeHeight);
         float meToThreat = Flat(r.Me, r.Threat);
         var cheap = new List<(float Score, Vector3 Cell)>();
@@ -111,27 +128,34 @@ public static class BotCoverPick
             cheap.Add((Score(r.Me, c, r.Threat, d, 0f, r.Teammates, r.Purpose, r.BandMin, r.BandMax), c));
         }
         cheap.Sort((a, b) => a.Score.CompareTo(b.Score));
+        Stage(StageCheap);
         var passed = new List<(float Score, Vector3 Cell, Vector3 Fire)>();
-        foreach (var (_, c) in cheap.Take(Tested))
+        for (int i = 0; i < cheap.Count && i < Tested && passed.Count < Passed; i++)
         {
             cancel.ThrowIfCancellationRequested();
+            var c = cheap[i].Cell;
             if (!BotCover.Hidden(world, r.ThreatEyes, c)) continue;
             if (FireCell(graph, world, c, threatEye) is not { } fire) continue;
             float d = Flat(c, r.Me);
             float exposed = BotApproach.Exposure(world, threatEye, r.Me, c) * d;
             passed.Add((Score(r.Me, c, r.Threat, d, exposed, r.Teammates, r.Purpose, r.BandMin, r.BandMax), c, fire));
         }
+        Stage(StageTest);
         if (passed.Count == 0) return null;
         passed.Sort((a, b) => a.Score.CompareTo(b.Score));
         Pick? best = null;
-        foreach (var (score, c, fire) in passed.Take(Walked))
+        for (int i = 0; i < passed.Count && i < Walked; i++)
         {
+            var (score, c, fire) = passed[i];
+            // M1 pass 3: a walk never scores below its cell's score less the path's goal snap (1.5 m), so a cell that cannot beat the best walked one is not walked.
+            if (best is not null && score - 1.5f >= best.Score) break;
             cancel.ThrowIfCancellationRequested();
             var path = graph.FindPath(r.Me, c, 1.5f, WalkExpand);
             if (path is null || path.Partial) continue;
             float walked = score + (path.Length - Flat(c, r.Me));   // the straight walk replaced by the path's length
             if (best is null || walked < best.Score) best = new Pick(c, fire, walked, candidates);
         }
+        Stage(StageWalk);
         return best;
     }
 }

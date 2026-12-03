@@ -115,4 +115,27 @@ public class BotCoverPickTests
         Assert.Equal(baseScore + BotCoverPick.BandWeight * 10f, BotCoverPick.Score(me, cell, threat, 10f, 0f, [], BotCoverPick.Purpose.Overwatch, 5f, 20f), 3);   // 10 m beyond it
         Assert.Equal(baseScore, BotCoverPick.Score(me, cell, threat, 10f, 0f, [], BotCoverPick.Purpose.Bound, 5f, 20f), 3);                                     // a bound: only the near edge counts
     }
+
+    [Fact]
+    public void The_cover_map_cache_reads_back_the_same_cells_and_rejects_another_key()
+    {
+        var (graph, world, built) = Yard.Value;
+        string dir = Path.Combine(Path.GetTempPath(), "sm-reimpl-cover-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = BotCoverMap.LoadOrBuild(dir, "mp_cover_test", graph, world, out string note1);
+            Assert.StartsWith("built; cached", note1);
+            var second = BotCoverMap.LoadOrBuild(dir, "mp_cover_test", graph, world, out string note2);
+            Assert.Equal("read from the cache", note2);
+            Assert.Equal(built.Cells, first.Cells);
+            Assert.Equal(built.Cells, second.Cells);
+            Assert.Equal(built.Near(new Vector3(0, 20, 0), 10f, 3f).ToList(), second.Near(new Vector3(0, 20, 0), 10f, 3f).ToList());
+            ulong key = BotCoverMap.KeyFor(graph, world);
+            string file = BotCoverMap.FileFor(dir, "mp_cover_test", key);
+            using (var s = File.OpenRead(file)) Assert.Null(BotCoverMap.Read(s, key + 1));   // another key
+            var bytes = File.ReadAllBytes(file);
+            using (var s = new MemoryStream(bytes, 0, bytes.Length - 5)) Assert.Null(BotCoverMap.Read(s, key));   // a cut file
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
 }
