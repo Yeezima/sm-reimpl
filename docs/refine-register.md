@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4623 spec table rows: **3459 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 867 rows of the changes document.
+Scanned 4634 spec table rows: **3462 tagged**, 760 not tagged (read from data with high confidence), 412 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 868 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,23 +49,23 @@ Scanned 4623 spec table rows: **3459 tagged**, 760 not tagged (read from data wi
 | Customizer and paint | 64 | 56 | 42 | 22 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 72 | 61 | 25 | 12 | 7 |
+| Networking and render smoothing | 75 | 64 | 26 | 12 | 7 |
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3459** | 3133 | 2407 | 1047 | 37 |
+| **All areas** | **3462** | 3136 | 2408 | 1047 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2217 |
+| kind: ours | 2219 |
 | confidence: medium | 1183 |
-| confidence: low | 1112 |
+| confidence: low | 1113 |
 | notes: ours | 498 |
-| kind: interpretation | 478 |
+| kind: interpretation | 479 |
 | notes: estimate | 370 |
-| kind: estimate | 275 |
+| kind: estimate | 277 |
 | confidence: none (low) | 112 |
 | kind: provisional | 111 |
 | notes: provisional | 88 |
@@ -3143,7 +3143,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (72)
+### Networking and render smoothing (75)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3171,6 +3171,14 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2450871D` | Own marine: tick step blend | the step a tick or a lead jump makes in that drawing (a new input against the speculative one, ticks run or paused at once) is blended out linearly over **3** ticks; a reconciliation keeps its own 0.1 s fade (ticks) | kind: ours; confidence: medium | ours (net/responsive) | Own marine: tick step blend: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the step a tick or a lead jump makes in that drawing (a new input… | ☐ |
 | `R-3C2CAC91` | Adaptive interpolation delay | the larger of **1.5** snapshot intervals and the 95th-percentile snapshot gap plus the arrival jitter (98th percentile of the arrival offset less its median) plus **5 ms**, over the last **2 s** of snapshots; floor **50 ms**, ceiling **100 ms** (the server's… (ms) | kind: ours; confidence: medium | ours (net/responsive) | Adaptive interpolation delay: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the larger of 1.5 snapshot intervals and the 95th-percentile snapshot… | ☐ |
 | `R-5FCE3E5A` | Musou Mode interpolation floor | **100 ms** (its crowd is drawn at the same render tick and its far records come every 5th tick) (ms) | kind: ours; confidence: medium | ours (net/responsive) | Musou Mode interpolation floor: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 100 ms (its crowd is drawn at the same render tick and its far… | ☐ |
+
+*Spec section: Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-4007200F` | Bot capture and defend (skill) | from what the bot sees: a **capture** is a point the bot stands on (its feet in the point's cylinder) becoming its side's; a **defend** is the bot standing on a point its side owns when an enemy who stood on it the frame before is now dead while the point… | kind: interpretation; confidence: low | the lead's definition 2026-12-01; deaths only: lead ruling 2026-12-03 (Fable review L3) | Bot capture and defend (skill): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: from what the bot sees: a capture is a point the bot stands on (its… | ☐ |
+| `R-ECE9EF6F` | Bot chapter colours | with each preset (at the join and at each keep-rule change) a bot draws one of the loadout's two chapters (Space Marines) or warbands (Chaos), the install's own customizer presets: the first **60 %**, the other 40 %; colours, pattern and shoulder badges as… (%) | kind: ours; kind: estimate | decision 2026-12-02-bot-chapters-armour (approved; the matches are 40K lore, ours); the 60 % weight ours | Bot chapter colours: compare with SM1 by feel or video. Ours: with each preset (at the join and at each keep-rule change) a bot… | ☐ |
+| `R-3C0668AE` | Bot armour sets | one whole set per bot, never mixed pieces: the loadout's chapter set **35 %** of the time when it has one (Space Marines: Mk6 Corvus favoured for Sniper, Ultramarines Champion, Salamanders Veteran, Black Templars, Blood Angels Veteran (Berserker, Hammerfall)… (%) | kind: ours; kind: estimate | decision 2026-12-02-bot-chapters-armour (approved); the 35 % chance ours | Bot armour sets: compare with SM1 by counting hits to kill and by video of the health bar. Ours: one whole set per bot, never mixed pieces: the loadout's chapter set… | ☐ |
 
 *Spec section: Musou Mode: the enemies' bodies for shots (used by the simulation, Musou Mode only)*
 
@@ -6210,6 +6218,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-F8125A36` | Host a match from the client; first-run game folder screen (additions) | Matches were hosted by a player through the game's own lobby; the game found its own install | The Join screen has a "Host a match" panel when the dedicated server is bundled next to the client: it starts that server (mode, port; "This PC only" is the default, all interfaces is an explicit choice; custom emblem images off unless allowed) and joins it at 127.0.0.1, and stops it when the client quits. The client… | Owner's request 2026-10-28 (tester builds); CLAUDE.md Commands | Host a match from the client; first-run game folder screen…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-673A3BC6` | Bots in a hosted match; STOP SERVER; connect timeout (fix/connect-timeout; additions) | The game's lobby had no bots in multiplayer versus matches; a join that went nowhere was the lobby's problem | Hosting can add test bots: none by default (fix/hosting-bots-logs, owner's decision after a tester's 8 GB PC ran out of memory with the old 7), a BOTS stepper 0 to 15 chosen before hosting and split over the sides (Easy: their damage Ã—0.34); the release's host launchers start none; each bot writes its own log file.… | Owner's requests 2026-10-29; spec "Connect timeout, hosting checks and hosted bots" | Bots in a hosted match; STOP SERVER; connect timeout…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-0890F6CB` | Classic PvP bots hold the centre, roam, spread out and carry fixed loadouts (2026-11-07; test bots) | Multiplayer had no bots | With nobody to chase (enemy team wiped, or every living enemy in its spawn room or within 25 m of its door or start) each bot holds its own defensive spot round the map centre (one per eighth of the circle, by team rank), then roams a point and comes back; a bot never waits at the enemy's spawn (the old 8-15 m door… | Owner's requests 2026-11-07 (verbatim in spec "Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push"); the numbers and the once-per-match draw are ours | Classic PvP bots hold the centre, roam, spread out and…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-8CB0B5D5` | Classic PvP bot loadouts, names and skill pips (the Classic bot overhaul M0, 2026-12-01; test bots) | Multiplayer had no bots | Every Classic PvP bot uses a preset, also without `--class` (it draws a role evenly); 19 presets (the eight of 2026-11-07 and the owner's eleven; the autocannon's Outrider only in Extended), drawn only among those legal for the class and content; Warfront retainers keep the original eight. A bot keeps its preset… | Owner 2026-12-01 (decision 2026-12-01-hud-crosshair-zoom-bots: loadouts, keep rule, names, skill steps); the table values and the server-side numbering ours (spec "Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push") | Classic PvP bot loadouts, names and skill pips (the Classic…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-5FF48DF0` | Classic PvP bots on the ten imported maps (bots/new-maps, 2026-11-16; test bots) | Multiplayer had no bots | On every `mp_*` map but Manufactorum (whose bots stay as they were; never Musou Mode): the navigation graph leaves out trap cells (a pit or deck sliver no walk or drop leads back from) and drops a body cannot fall through (a 0.5 m slit in a deck); a bot stuck on a spot with no graph cell walks to the nearest cell, and… | Owner 2026-11-16 ("broken bot ai on annihilation new maps classic PvP - fix it to make it work well on the new maps"); the rules and numbers ours | Classic PvP bots on the ten imported maps (bots/new-maps…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-7CE4DE7D` | Classic PvP bots take routes round the whole map, stop at vantages, flank and drop from higher ledges (bots A2, 2026-11-25; test bots) | Multiplayer had no bots | On the Classic maps under the new-map rules (not Manufactorum), Annihilation bots each life take one of up to four spawn-to-spawn routes (the first leg ends at mid-map) (spread by rank and life) and chase long distances along routes, avoiding the most direct one; Assault (0.5) and Tactical (0.3) lives sometimes flank… | Ours (owner 2026-11-23); spec "Classic PvP bots: routes, vantages, flanks and higher drops" | Classic PvP bots take routes round the whole map, stop at…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-A2FF7A6E` | Classic PvP bots keep clear of their own grenades (bot-grenade-safety, 2026-11-11; test bots) | Multiplayer had no bots | A bot throws a frag (any item with a damaging blast) only when the target's chest and the predicted landing point are both beyond the item's own blast radius from the data + 1.5 m (3D; the frag 11.5 m), never at a target in the air, and aims at that landing point (the old script aimed 8 m short of the target and threw… | Owner 2026-11-11 ("a minimum distance at which they will throw grenades", "not ... jump in near where the grenade landed until it has exploded", "no more or very few bot suicides"); the rules and numbers ours; spec "Classic PvP bots: grenade safety" | Classic PvP bots keep clear of their own grenades…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -7191,6 +7200,14 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-7697E92B` | Chase via point (Annihilation) | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-4ED8200B` | Seize Ground | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-0C03E0FB` | Bot loadouts | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-D6F45576` | Bot without `--class` | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-38E0D9FE` | Bot loadout keep rule | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-D4C16073` | Bot names | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-12FF7561` | Bot rename | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-AD7C4E0B` | Bot skill steps | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-97974299` | Bot skill steps: cover, sound, flank | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-86BD8E9E` | Bot Legion of the Damned | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-F1CF291F` | Bot skill pip | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-703090E9` | Melee push (owner 2026-11-08: "periodically choose to close in and attempt melee combat. but taking a route that… | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-8354E634` | Concealed approach | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-3C25DD56` | Jump-pack approach | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |

@@ -51,7 +51,13 @@ public sealed partial class ClassicBotBrain
     bool OnClassicMap => _world.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The bot's skill step, 1..5 (<see cref="BotSkillSteps"/>): the memory's on a Classic PvP map, else 1 (no effect).</summary>
-    public int SkillStep => OnClassicMap ? BotSkillSteps.Clamp(LoadoutMemory.Step) : BotSkillSteps.Min;
+    public int SkillStep => OnClassicMap && !NoSkill ? BotSkillSteps.Clamp(LoadoutMemory.Step) : BotSkillSteps.Min;
+
+    /// <summary>
+    /// Fable review M2: <c>--bot-no-skill</c> (or <see cref="ClassicBotOptions.NoSkill"/>) keeps the bot at step 1, the pre-M0 aim and reactions (no error scale, no reaction shift, no Legion
+    /// of the Damned), for measurement bots (<c>--bot-accuracy</c>) and comparisons. Loadouts, names and the keep rule are unchanged.
+    /// </summary>
+    bool NoSkill => _options.NoSkill || CmdFlag("bot-no-skill");
 
     /// <summary>What the bot reports to the server (protocol 96, <see cref="BotStatus"/>): its preset key ("" none) and skill step (0 off a Classic PvP map).</summary>
     public (string Key, int Step) Status => OnClassicMap ? (_botPreset?.Preset.Key ?? "", SkillStep) : ("", 0);
@@ -101,11 +107,13 @@ public sealed partial class ClassicBotBrain
         string classWhy = "--class";
         if (options.RequestedClass == Protocol.ServerDefaultClass)
         {
-            string role = BotLoadouts.Roles[BotLoadouts.PickIndex(PresetDraw(), BotLoadouts.Roles.Count)];
+            // Fable review M1: a kept preset (the keep rule, carried over rotations) keeps its role; only a bot with none draws one.
+            bool keptRole = LoadoutMemory.Key is { } keptKey && BotLoadouts.FindAny(_config, keptKey) is { } keptPreset && BotLoadouts.Roles.Contains(keptPreset.Role);
+            string role = keptRole ? BotLoadouts.FindAny(_config, LoadoutMemory.Key!)!.Role : BotLoadouts.Roles[BotLoadouts.PickIndex(PresetDraw(), BotLoadouts.Roles.Count)];
             playerClass = BotLoadouts.ClassForRole(_config, role, options.RequestedSide);
             if (playerClass < 0) { GD.Print($"bot preset: no --class and no class of role '{role}'; the server's default loadout is used"); return options; }
             options = options with { RequestedClass = (byte)playerClass };
-            classWhy = $"no --class: role {role} drawn";
+            classWhy = keptRole ? $"no --class: role {role} of the kept preset" : $"no --class: role {role} drawn";
         }
         if (Loadouts.ClassOf(_config, playerClass) is not { } loadout) return options;
         var legal = BotLoadouts.LegalFor(_config, playerClass);
@@ -146,6 +154,7 @@ public sealed partial class ClassicBotBrain
     public void NoteOwnKills(int kills)
     {
         if (!OnClassicMap) return;
+        if (_wasAlive == false) { GD.Print($"bot skill: {kills} kill(s) credited after the bot's death ignored"); return; }   // Fable review L7: a late credit never undoes the death it follows
         for (int i = 0; i < kills; i++) LoadoutMemory.NoteKill();
     }
 
@@ -214,8 +223,8 @@ public sealed partial class ClassicBotBrain
 
     /// <summary>
     /// Captures and defends, from what the bot sees (the owner, 2026-12-01: "a kill, a point capture or a defend moves the bot one step up"). A capture: a point the bot stands on becomes its side's.
-    /// A defend (an **interpretation**, the lead's definition): the bot stands on a point its side owns and an enemy who was on it last frame is dead or gone from it while the point stays its side's
-    /// (one step a frame however many leave at once).
+    /// A defend (an **interpretation**, the lead's definition; lead ruling on the Fable review L3: only a death counts): the bot stands on a point its side owns and an enemy who was on it last frame
+    /// is now dead while the point stays its side's (one step a frame however many die at once). An enemy who walks off the point counts for nothing, so strafing across its edge cannot farm steps.
     /// </summary>
     void NotePoints(PlayerState me, BotLoadoutMemory memory)
     {
@@ -231,11 +240,18 @@ public sealed partial class ClassicBotBrain
             var enemies = new HashSet<int>();
             foreach (var o in _world.Others) if (o.Alive && o.Team != me.Team && o.Team != Team.None && On(info, o.Position)) enemies.Add(o.PlayerId);
             if (inside && owner == me.Team && _pointOwners[k] != me.Team) { memory.NoteCapture(); GD.Print($"bot skill: capture of point {info.Name}: step {memory.Step}"); }
-            else if (inside && owner == me.Team && _pointOwners[k] == me.Team && _pointEnemies[k].Any(id => !enemies.Contains(id)))
-            { memory.NoteDefend(); GD.Print($"bot skill: defend of point {info.Name} (an enemy on it died or left): step {memory.Step}"); }
+            else if (inside && owner == me.Team && _pointOwners[k] == me.Team && _pointEnemies[k].Any(id => !enemies.Contains(id) && DeadNow(id)))
+            { memory.NoteDefend(); GD.Print($"bot skill: defend of point {info.Name} (an enemy on it died): step {memory.Step}"); }
             _pointOwners[k] = owner;
             _pointEnemies[k] = enemies;
         }
+    }
+
+    /// <summary>Whether player <paramref name="id"/> is in the world and dead (one who left the match or walked away counts as alive for a defend).</summary>
+    bool DeadNow(int id)
+    {
+        foreach (var o in _world.Others) if (o.PlayerId == id) return !o.Alive;
+        return false;
     }
 
     /// <summary>Whether feet at <paramref name="feet"/> stand on the point (its cylinder, as <see cref="ControlPoint.Contains"/>).</summary>

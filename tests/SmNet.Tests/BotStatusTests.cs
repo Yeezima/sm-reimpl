@@ -54,15 +54,20 @@ public class BotStatusTests
         taken.Remove("Breacher II");   // the lowest free numeral is reused
         Assert.Equal("Breacher II", PlayerNames.Numbered("Breacher", taken.Contains));
         Assert.Equal("Daemon Eye II", PlayerNames.Numbered("Daemon Eye", n => string.Equals(n, "daemon eye", StringComparison.OrdinalIgnoreCase)));   // compared without case, the space kept
+        // Fable review nit: a stem too long for the numeral is trimmed, the numeral kept (24 characters at most).
+        string longStem = new string('X', PlayerNames.MaxLength);
+        string second = PlayerNames.Numbered(longStem, n => n.Length == PlayerNames.MaxLength && !n.Contains(' '));
+        Assert.EndsWith(" II", second);
+        Assert.True(second.Length <= PlayerNames.MaxLength);
     }
 
-    static readonly ServerOptions Options = CustomFixture.Options with
+    internal static readonly ServerOptions Options = CustomFixture.Options with
     {
         Match = CustomFixture.Options.Match! with { HonorSideRequests = true },
         MaxPlayersPerAddress = 0, JoinInterval = TimeSpan.Zero,
     };
 
-    static (Harness H, List<string> Log) Match(SimConfig? config = null, ServerOptions? options = null)
+    internal static (Harness H, List<string> Log) Match(SimConfig? config = null, ServerOptions? options = null)
     {
         var h = new Harness(LinkConditions.Perfect, 5, clients: 0, config ?? BotLoadoutsTests.Make(), options ?? Options);
         var log = new List<string>();
@@ -70,10 +75,29 @@ public class BotStatusTests
         return (h, log);
     }
 
-    static GameClient Join(Harness h, uint nonce, Team side, int playerClass, bool bot = true) =>
-        h.AddClient(nonce: nonce, options: new ClientOptions { Bot = bot, RequestedSide = side, RequestedClass = (byte)playerClass });
+    /// <summary>A client joining with class <paramref name="playerClass"/> and, with <paramref name="wear"/>, that preset's loadout in its Hello (as the bot's <c>BotPresetOnMap</c> asks).</summary>
+    internal static GameClient Join(Harness h, uint nonce, Team side, int playerClass, bool bot = true, string? wear = null)
+    {
+        var options = new ClientOptions { Bot = bot, RequestedSide = side, RequestedClass = (byte)playerClass };
+        if (wear is not null)
+        {
+            var pick = Pick(h, playerClass, wear);
+            static byte B(int i) => i < 0 ? Protocol.DefaultChoice : (byte)i;
+            options = options with
+            {
+                RequestedPrimary = B(pick.Primary), RequestedSecond = B(pick.Second), RequestedPistol = B(pick.Pistol), RequestedMelee = B(pick.Melee),
+                RequestedEquipment = B(pick.Equipment), RequestedPerk1 = B(pick.Perk1), RequestedPerk2 = B(pick.Perk2),
+            };
+        }
+        return h.AddClient(nonce: nonce, options: options);
+    }
 
-    static void Report(Harness h, GameClient c, string key, int step, int ms = 300)
+    static BotLoadoutPick Pick(Harness h, int playerClass, string key) => BotLoadouts.Resolve(h.Server.World.Config, playerClass, BotLoadouts.FindAny(h.Server.World.Config, key)!);
+
+    /// <summary>The keep rule's Setup: preset <paramref name="key"/>'s loadout from the next respawn (the bot sends it with its new key).</summary>
+    static void Wear(Harness h, GameClient c, int playerClass, string key) => c.ChangeSetup(Pick(h, playerClass, key).Choice(-1), AppearanceCode.Default, AppearanceCode.Default);
+
+    internal static void Report(Harness h, GameClient c, string key, int step, int ms = 300)
     {
         c.SendBotStatus(key, step);
         h.Run(TimeSpan.FromMilliseconds(ms));
@@ -83,11 +107,11 @@ public class BotStatusTests
     public void Bots_are_named_after_their_loadout_per_side_with_roman_numerals_and_humans_are_not()
     {
         var (h, log) = Match();
-        var a = Join(h, 100, Team.SpaceMarines, 0);
-        var b = Join(h, 101, Team.SpaceMarines, 0);
-        var c = Join(h, 102, Team.SpaceMarines, 0);
-        var d = Join(h, 103, Team.Chaos, 3);
-        var e = Join(h, 104, Team.Chaos, 3);
+        var a = Join(h, 100, Team.SpaceMarines, 0, wear: "breacher");
+        var b = Join(h, 101, Team.SpaceMarines, 0, wear: "breacher");
+        var c = Join(h, 102, Team.SpaceMarines, 0, wear: "breacher");
+        var d = Join(h, 103, Team.Chaos, 3, wear: "marksman");
+        var e = Join(h, 104, Team.Chaos, 3, wear: "marksman");
         var human = Join(h, 105, Team.Chaos, 3, bot: false);
         h.Run(TimeSpan.FromSeconds(2));
         Assert.All(h.Clients, x => Assert.Equal(ClientStatus.Connected, x.Status));
@@ -120,7 +144,7 @@ public class BotStatusTests
         a.Leave();
         h.Run(TimeSpan.FromSeconds(1));
         Assert.Equal(["Breacher II", "Breacher III"], new[] { NameOf(b), NameOf(c) });
-        var f = Join(h, 106, Team.SpaceMarines, 0);
+        var f = Join(h, 106, Team.SpaceMarines, 0, wear: "breacher");
         h.Run(TimeSpan.FromSeconds(1));
         Report(h, f, "breacher", 1);
         Assert.Equal("Breacher", NameOf(f));
@@ -130,7 +154,7 @@ public class BotStatusTests
     public void An_unknown_key_or_a_faithful_outrider_is_refused_and_a_changed_key_renames_at_the_respawn()
     {
         var (h, log) = Match();
-        var bot = Join(h, 100, Team.SpaceMarines, 2);
+        var bot = Join(h, 100, Team.SpaceMarines, 2, wear: "lancer");
         h.Run(TimeSpan.FromSeconds(2));
         int refused = h.Server.BotStatusRefused;
         Report(h, bot, "outrider", 2);   // Faithful config: the match offers no Outrider
@@ -141,6 +165,7 @@ public class BotStatusTests
 
         Report(h, bot, "lancer", 1);
         Assert.Equal("Lancer", h.Server.DisplayNameOf(bot.PlayerId));
+        Wear(h, bot, 2, "tankhunter");
         Report(h, bot, "tankhunter", 1);   // the keep rule's change: waits for the respawn
         Assert.Equal("Lancer", h.Server.DisplayNameOf(bot.PlayerId));
         Assert.Contains(log, l => l.Contains("bot loadout lancer -> tankhunter: renamed at its next respawn"));
@@ -161,9 +186,10 @@ public class BotStatusTests
         // M0 live check (Seize Ground, 2026-12-03): a bot's step change resent its pending key with a newer revision, which reset
         // the death the server had seen and logged the change again, so the rename waited one more life.
         var (h, log) = Match();
-        var bot = Join(h, 100, Team.SpaceMarines, 2);
+        var bot = Join(h, 100, Team.SpaceMarines, 2, wear: "lancer");
         h.Run(TimeSpan.FromSeconds(2));
         Report(h, bot, "lancer", 1);
+        Wear(h, bot, 2, "tankhunter");
         Report(h, bot, "tankhunter", 1);
         Report(h, bot, "tankhunter", 2);   // a kill raised the step: same key, newer revision
         Assert.True(h.Server.World.DevKill(bot.PlayerId));
@@ -176,13 +202,44 @@ public class BotStatusTests
     }
 
     [Fact]
+    public void A_name_never_claims_a_loadout_the_bot_does_not_wear()
+    {
+        // Fable review L6: a refused or defaulted Hello or Setup leaves the old loadout on, so the name follows only what the server gave.
+        var (h, log) = Match();
+        var bot = Join(h, 100, Team.SpaceMarines, 2);   // joined with the class defaults, not the Lancer's lascannon
+        h.Run(TimeSpan.FromSeconds(2));
+        string? pool = h.Server.DisplayNameOf(bot.PlayerId);
+        Report(h, bot, "lancer", 1);
+        Assert.Equal(pool, h.Server.DisplayNameOf(bot.PlayerId));   // not worn: the pool name stays
+        Wear(h, bot, 2, "lancer");
+        Assert.True(h.Server.World.DevKill(bot.PlayerId));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive is false));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive, TimeSpan.FromSeconds(30)));
+        h.Run(TimeSpan.FromMilliseconds(100));
+        Assert.Equal("Lancer", h.Server.DisplayNameOf(bot.PlayerId));   // worn from the respawn: named then
+        Assert.Contains(log, l => l.Contains("bot loadout lancer (first report, now worn): named \"Lancer\""));
+
+        // A change whose Setup never came: the respawn keeps the Lancer's loadout, so the Lancer's name.
+        Report(h, bot, "tankhunter", 1);
+        Assert.True(h.Server.World.DevKill(bot.PlayerId));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive is false));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive, TimeSpan.FromSeconds(30)));
+        h.Run(TimeSpan.FromMilliseconds(100));
+        Assert.Equal("Lancer", h.Server.DisplayNameOf(bot.PlayerId));
+        Assert.Contains(log, l => l.Contains("bot loadout lancer -> tankhunter: not renamed at the respawn"));
+    }
+
+    [Fact]
     public void Extended_takes_the_outrider_and_a_musou_or_warfront_match_takes_no_status()
     {
-        var (h, _) = Match(BotLoadoutsTests.Make(autocannon: true));
-        var havoc = Join(h, 100, Team.Chaos, 5);
-        h.Run(TimeSpan.FromSeconds(2));
-        Report(h, havoc, "outrider", 1);
-        Assert.Equal("Hellfire", h.Server.DisplayNameOf(havoc.PlayerId));
+        if (ContentExtras.Compiled)   // Fable review L8: the Outrider exists only in a build with the Extras folders
+        {
+            var (h, _) = Match(BotLoadoutsTests.Make(autocannon: true));
+            var havoc = Join(h, 100, Team.Chaos, 5, wear: "outrider");
+            h.Run(TimeSpan.FromSeconds(2));
+            Report(h, havoc, "outrider", 1);
+            Assert.Equal("Hellfire", h.Server.DisplayNameOf(havoc.PlayerId));
+        }
 
         var (n, _) = Match(options: Options with { Match = null });   // no team rules: not Classic PvP
         var lone = Join(n, 100, Team.SpaceMarines, 0);
@@ -197,7 +254,7 @@ public class BotStatusTests
     public void A_bot_look_waits_for_the_respawn_unless_the_look_now_flag_shows_it_and_humans_cannot_use_it()
     {
         var (h, log) = Match();
-        var bot = Join(h, 100, Team.SpaceMarines, 0);
+        var bot = Join(h, 100, Team.SpaceMarines, 0, wear: "gunner");
         var human = Join(h, 101, Team.Chaos, 3, bot: false);
         h.Run(TimeSpan.FromSeconds(2));
         Report(h, bot, "gunner", 1);
@@ -226,7 +283,7 @@ public class BotStatusTests
         Assert.Equal(0, VersionOf(human));
     }
 
-    static bool AppearanceTestsRun(Harness h, Func<bool> done, TimeSpan? limit = null) => CustomFixture.RunUntil(h, done, limit ?? TimeSpan.FromSeconds(5));
+    internal static bool AppearanceTestsRun(Harness h, Func<bool> done, TimeSpan? limit = null) => CustomFixture.RunUntil(h, done, limit ?? TimeSpan.FromSeconds(5));
 
     static uint SessionOf(Harness h, GameClient c) => (uint)typeof(GameClient).GetField("_session", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(c)!;
 

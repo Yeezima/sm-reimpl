@@ -228,4 +228,90 @@ public class BotKeepRuleTests
         brain.LoadoutFrame(world.Me);
         Assert.Equal(1, brain.SkillStep);
     }
+
+    [Fact]
+    public void A_classless_bot_keeps_its_kept_presets_role_across_rotations()
+    {
+        // Fable review M1: a bot without --class used to redraw its role at every join, so a rotation dropped the kept preset whenever the new role differed.
+        var memory = new BotLoadoutMemory();
+        var seen = new HashSet<string>();
+        for (int rotation = 0; rotation < 12; rotation++)
+        {
+            var brain = Brain(new MpWorld(), memory, seed: 100 + rotation * 13);   // a new view and brain each rotation, a different seed each time
+            var revised = brain.BotPresetOnMap("mp_test", new ClientOptions { RequestedClass = Protocol.ServerDefaultClass, RequestedSide = Team.SpaceMarines });
+            seen.Add($"{revised.RequestedClass}/{brain.Preset!.Preset.Key}");
+            if (rotation > 0) Assert.Equal("kept (keep rule)", brain.LoadoutReason);
+        }
+        Assert.Single(seen);   // the same class and the same preset every rotation
+        Assert.Equal(seen.Single().Split('/')[1], memory.Key);
+    }
+
+    [Fact]
+    public void Bot_no_skill_keeps_step_one_and_the_pre_m0_aim()
+    {
+        // Fable review M2: --bot-no-skill (measurement bots with --bot-accuracy) keeps the step at 1, where the aim error scale is 1 and the reaction shift 0.
+        var world = new MpWorld();
+        var brain = Brain(world, args: new BotArgs(["--bot-no-skill", "--bot-accuracy", "0.5"]));
+        brain.BotPresetOnMap("mp_test", new ClientOptions { RequestedClass = 0 });
+        brain.LoadoutFrame(world.Me);
+        brain.NoteOwnKills(4);
+        Assert.Equal(1, brain.SkillStep);
+        Assert.Equal(1, brain.Status.Step);
+        Assert.Equal(1f, BotSkillSteps.ErrorScale(brain.SkillStep));
+        Assert.Equal(0f, BotSkillSteps.ReactionShift(brain.SkillStep));
+        Assert.NotNull(brain.Preset);   // loadouts and the keep rule stay on
+        var plain = Brain(new MpWorld());
+        plain.BotPresetOnMap("mp_test", new ClientOptions { RequestedClass = 0 });
+        plain.LoadoutFrame(world.Me);
+        plain.NoteOwnKills(4);
+        Assert.Equal(5, plain.SkillStep);
+    }
+
+    [Fact]
+    public void An_enemy_walking_off_an_owned_point_is_no_defend_only_a_death_is()
+    {
+        // Fable review L3 (lead ruling): strafing across the point's edge cannot farm defends.
+        var info = new ControlPointInfo("cp_a", new Vector3(0f, 0f, 0f), 5f, 3f);
+        var world = new MpWorld { Layout = new SeizeGroundInfo(10f, 10f, 1, 5f, [info]), PointViews = [new ControlPointView(Team.SpaceMarines, Team.SpaceMarines, 1f, false)] };
+        var brain = Brain(world);
+        brain.BotPresetOnMap("mp_test", new ClientOptions { RequestedClass = 0 });
+        brain.LoadoutFrame(world.Me);
+        var on = new PlayerState(2, new Vector3(1f, 1f, 0f), Vector3.Zero, 0f, true) { Team = Team.Chaos, Alive = true };
+        for (int i = 0; i < 5; i++)
+        {
+            world.OthersList = [on];
+            brain.LoadoutFrame(world.Me);
+            world.OthersList = [on with { Position = new Vector3(8f, 0f, 0f) }];   // stepped off, alive
+            brain.LoadoutFrame(world.Me);
+        }
+        Assert.Equal(1, brain.SkillStep);
+        world.OthersList = [on];
+        brain.LoadoutFrame(world.Me);
+        world.OthersList = [];   // left the match: no defend either
+        brain.LoadoutFrame(world.Me);
+        Assert.Equal(1, brain.SkillStep);
+        world.OthersList = [on];
+        brain.LoadoutFrame(world.Me);
+        world.OthersList = [on with { Alive = false }];
+        brain.LoadoutFrame(world.Me);
+        Assert.Equal(2, brain.SkillStep);
+    }
+
+    [Fact]
+    public void Kill_credit_arriving_after_the_bots_death_is_ignored()
+    {
+        // Fable review L7: a late credit (a trade, a projectile in flight) never undoes the death it follows: the keep count and the step stay where the death put them.
+        var world = new MpWorld();
+        var brain = Brain(world);
+        brain.BotPresetOnMap("mp_test", new ClientOptions { RequestedClass = 0 });
+        brain.LoadoutFrame(world.Me);
+        world.Me = world.Me with { Alive = false };
+        brain.LoadoutFrame(world.Me);
+        brain.NoteOwnKills(1);
+        Assert.Equal(1, brain.SkillStep);
+        world.Me = world.Me with { Alive = true };
+        brain.LoadoutFrame(world.Me);
+        brain.NoteOwnKills(1);   // alive again: counted
+        Assert.Equal(2, brain.SkillStep);
+    }
 }

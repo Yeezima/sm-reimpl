@@ -132,10 +132,12 @@ public static class PlayerNames
         string clean = Sanitise(stem);
         for (int n = 1; n <= 39; n++)
         {
-            string name = n == 1 ? clean : Trim($"{clean} {Roman(n)}");
+            string numeral = n == 1 ? "" : " " + Roman(n);
+            string name = Trim(clean.Length + numeral.Length <= MaxLength ? clean + numeral : clean[..(MaxLength - numeral.Length)].TrimEnd() + numeral);   // Fable review nit: the stem is trimmed, never the numeral
             if (!taken(name)) return name;
         }
-        return Trim($"{clean} {Random.Shared.Next(40, 1000)}");   // never reached with at most 16 players
+        string digits = " " + Random.Shared.Next(40, 1000);
+        return clean[..Math.Min(clean.Length, MaxLength - digits.Length)].TrimEnd() + digits;   // never reached with at most 16 players
     }
 
     /// <summary>The pool in a seeded order (Fisher-Yates with a SplitMix-style generator: the same on every platform).</summary>
