@@ -530,11 +530,13 @@ public class WarfrontCuePriorityTests
         // the own window inside the same window costs no window; a restart does
         Assert.True(q.Settle(0, Refusal.OwnWindow, 0.05, windowRestarted: false));
         Assert.Equal(1, q[0].WindowsLeft);
-        // fix 2: a cap at its turn keeps it waiting; with no window left a restart ends it as CapDropped
+        // fix 2: a cap at its turn keeps it waiting; follow-up (lead 45): a cap refusal spends no window, a restart included, so the hard age limit ends it as CapDropped
         Assert.True(q.Settle(0, Refusal.OwnLive, 0.06, false));
         Assert.True(q[0].LastCap);
         Assert.Equal(1, q[0].WindowsLeft);
-        Assert.False(q.Settle(0, Refusal.Total, 0.16, true));
+        Assert.True(q.Settle(0, Refusal.Total, 0.16, true));
+        Assert.Equal((1, true), (q[0].WindowsLeft, q[0].LastCap));
+        q.Purge(0.30, 0.25, None, _ => true);   // its hit was at 0.02: past 0.25 s of age
         Assert.Equal((0, 1L, 0L), (q.Count, q.CapDropped, q.Expired));
         // ...an entry whose last refusal was a cap and that runs out of age counts CapDropped; one last refused by the window, Expired
         q.Add(4, 0.0, 2, 0);
