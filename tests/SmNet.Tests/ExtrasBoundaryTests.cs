@@ -197,6 +197,7 @@ public class ExtrasBoundaryTests
         ("src/SmServer/GameServer.DevTools.cs", "ExtrasDevPickFile"),      // GameServer.ExtrasDevPickFile(int, byte, int, ref bool), DevCommandKind.PickMapFile: the Mapmaker's map-file pick (unhandled: refused)
         ("src/SmServer/GameServer.DevTools.cs", "ExtrasDevPoll"),          // GameServer.ExtrasDevPoll(), every Update with the tools on: the pick's file check, run off the tick, is finished here
         ("src/SmServer/GameServer.DevTools.cs", "ExtrasDevCanPickFiles"),  // GameServer.ExtrasDevCanPickFiles(ref bool), in DevStateNow: DevState.CanPickFiles (the panel shows the CUSTOM MAP row)
+        ("src/SmServer/GameServer.DevTools.cs", "ExtrasCurrentMapFileFor"),   // GameServer.ExtrasCurrentMapFileFor(GameMode, ref string?, ref string?, ref bool), in CurrentMapFor (host rules M2): the Mapmaker map file being played and whether it offers the mode (GameServer.MapmakerDevPick.cs)
         ("client/NetworkView.Seize.cs", "ExtrasSpectateView"),      // SpectateCamera asks added content for its own spectator view first (Warfront W5c: a fallen player, a held joiner)
         ("client/Customizer/CreatorView.cs", "ExtrasStepCount"),    // CreatorView.ExtrasStepCount(ref int), the Librarian's five steps
         ("client/Customizer/CreatorView.cs", "ExtrasOpenStep"),     // CreatorView.ExtrasOpenStep(string, ref bool), OpenStep (the --step aid): an added page's own step names (Warfront: retainers)
