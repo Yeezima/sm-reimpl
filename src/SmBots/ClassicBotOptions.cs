@@ -48,4 +48,18 @@ public sealed record ClassicBotOptions
     /// (one draw per match from the process's shared generator).
     /// </summary>
     public int? PresetSeed { get; init; }
+    /// <summary>
+    /// The Classic bot overhaul M0: the loadout keep rule's and the skill step's state (<see cref="BotLoadoutMemory"/>), which outlives the brain: the client hands every brain of its process the same one,
+    /// so it carries over between matches and map rotations (a rotation makes a new networked view and brain) and the shadow brain reads the live one's step. Null: a memory of the brain's own.
+    /// </summary>
+    public BotLoadoutMemory? LoadoutMemory { get; init; }
+    /// <summary>
+    /// The Classic bot overhaul M0 (decision 2026-12-02-bot-chapters-armour): turns a drawn look (chapter and set names) into an appearance code for a side (the client's, with the install's
+    /// customizer catalogue: <c>SmContent.Customization.BotLookBuilder</c>); null, or a null answer: the bot wears the default look, as before.
+    /// </summary>
+    public Func<SmSim.Team, SmSim.BotLookPick, SmSim.AppearanceCode?>? LookCode { get; init; }
+    /// <summary>Test aid: the Legion of the Damned chance at skill step 5 (null: <see cref="SmSim.BotLooks.LegionChance"/>).</summary>
+    public double? LegionChance { get; init; }
+    /// <summary>Fable review M2: the skill steps off (step 1 always: the pre-M0 aim and reactions) for an embedder or a test; the brain also reads the <c>--bot-no-skill</c> flag itself, and either turns them off.</summary>
+    public bool NoSkill { get; init; }
 }

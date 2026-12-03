@@ -162,7 +162,7 @@ public static class SquadLoadoutBuilder
     {
         if (cls < 0 || cls >= c.Classes.Count) return null;
         string role = c.Classes[cls].Role;
-        var presets = BotLoadouts.For(role);
+        var presets = BotLoadouts.Original(role);
         ulong seed = RollSeed(runSeed, key, slot, selection);
         int start = presets.Count == 0 ? 0 : BotLoadouts.PickIndex((int)(seed >> 33), presets.Count);
         for (int t = 0; t < presets.Count; t++)

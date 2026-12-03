@@ -261,7 +261,7 @@ public class BotBrainSeamTests
         Assert.False(brain.CommittedMove(world.Me));
         Assert.Equal("", brain.Note);
 
-        // The draw itself: on a Classic PvP map the same seed gives the same preset match after match; a different seed walks the presets differently.
+        // The draw itself: on a Classic PvP map the same seed gives the same preset; the keep rule (the Classic bot overhaul M0) keeps it match after match; different seeds draw differently.
         string Picks(int seed, byte playerClass)
         {
             var w = new FlatWorld { Config = BotLoadoutsTests.Make() };
@@ -277,8 +277,8 @@ public class BotBrainSeamTests
             return string.Join(" ", picks);
         }
         Assert.Equal(Picks(5, 0), Picks(5, 0));
-        Assert.True(Picks(5, 0).Split(' ').Distinct().Count() > 1);   // the 12 draws are not all the same preset (3 tactical presets)
-        Assert.NotEqual(Picks(5, 0), Picks(6, 0));
+        Assert.Single(Picks(5, 0).Split(' ').Distinct());   // kept across the 12 matches (no deaths: the keep rule never changes it)
+        Assert.True(Enumerable.Range(1, 20).Select(seed => Picks(seed, 0).Split(' ')[0]).Distinct().Count() > 1);   // the seeds do not all draw the same preset (7 Tactical presets)
         // Not on a non-Classic map: the options are kept and no preset is drawn.
         var flat = new FlatWorld { Config = BotLoadoutsTests.Make() };
         var none = new ClassicBotBrain(flat, BotArgs.None, new ClassicBotOptions { PresetSeed = 5 }, BotLog.None);

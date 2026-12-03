@@ -89,24 +89,41 @@ static class PerkCommands
 }
 
 /// <summary>
-/// <c>smtool bot-loadouts &lt;game-dir|auto&gt;</c> (2026-11-07): the owner's fixed bot loadouts (<see cref="BotLoadouts"/>) resolved against every class of the
-/// install, by wargear name, with anything that does not match or is not legal. Read-only. Exit 1 when a preset has a problem.
+/// <c>smtool bot-loadouts &lt;game-dir|auto&gt;</c> (2026-11-07; the Classic bot overhaul M0, 2026-12-01): every Classic PvP bot preset (<see cref="BotLoadouts.ClassicAll"/>) resolved against every
+/// class of its role, in the Faithful and the Extended match config, by wargear name, with anything that does not match or is not legal and each perk's status in the simulation
+/// (<see cref="Perks.StatusOf"/>: active, partial, inert). Also whether a preset's indices are the same on both sides' class of the role (a bot the server balances onto the other side carries
+/// its indices over by position). Read-only. Exit 1 when an Extended preset has a problem or a named perk is inert.
 /// </summary>
 static class BotLoadoutCommands
 {
     public static int List(string gameDir)
     {
         if (gameDir == "auto") gameDir = GameInstall.Locate();
-        var c = GameplayTuning.Load(gameDir).Config;
         int bad = 0;
-        for (int k = 0; k < c.Classes.Count; k++)
-            foreach (var preset in BotLoadouts.For(c.Classes[k].Role))
-            {
-                var pick = BotLoadouts.Resolve(c, k, preset);
-                if (!pick.Legal) bad++;
-                Console.WriteLine($"class {k} {BotLoadouts.Describe(c, pick)}");
-            }
-        Console.WriteLine(bad == 0 ? "all presets legal" : $"{bad} preset(s) with problems");
+        foreach (var (label, extras) in new[] { ("faithful", ContentExtras.None), ("extended", ContentExtras.All) })
+        {
+            var c = GameplayTuning.LoadForMatch(gameDir, extras).Config;
+            Console.WriteLine($"== {label}: {BotLoadouts.ClassicAll(c).Count} presets");
+            for (int k = 0; k < c.Classes.Count; k++)
+                foreach (var preset in BotLoadouts.Classic(c, c.Classes[k].Role))
+                {
+                    var pick = BotLoadouts.Resolve(c, k, preset);
+                    if (!pick.Legal && extras != ContentExtras.None) bad++;
+                    string perks = string.Join(", ", new[] { preset.Perk1, preset.Perk2 }.Select(name =>
+                    {
+                        var perk = c.Perks.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                        if (perk is null) return $"{name} missing";
+                        var status = Perks.StatusOf(c, perk);
+                        if (status.Activity == PerkActivity.Inert) bad++;
+                        return $"{name} {status.Activity}{(status.Note.Length > 0 ? " (" + status.Note + ")" : "")}";
+                    }));
+                    string twin = "";
+                    int other = BotLoadouts.ClassForRole(c, c.Classes[k].Role, c.Classes[k].Side == Team.Chaos ? Team.SpaceMarines : Team.Chaos);
+                    if (pick.Legal && other >= 0 && other != k && BotLoadouts.Resolve(c, other, preset) is { Legal: true } o && o.Choice(-1) != pick.Choice(-1)) twin = $"; indices differ from class {other}'s";
+                    Console.WriteLine($"class {k} {preset.NameFor(c.Classes[k].Side)}: {BotLoadouts.Describe(c, pick)}; perk status: {perks}{twin}");
+                }
+        }
+        Console.WriteLine(bad == 0 ? "all Extended presets legal, no inert perk" : $"{bad} problem(s)");
         return bad == 0 ? 0 : 1;
     }
 }

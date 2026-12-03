@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # smbots - add and remove headless sm-reimpl bots on a Linux dedicated server (run it as root, over SSH).
 #
-#   smbots add <marines> <chaos> [--classes tactical,assault,devastator,raptor,havoc] [--accuracy 0..1] [--range <m>]
+#   smbots add <marines> <chaos> [--classes tactical,assault,devastator,raptor,havoc|random] [--accuracy 0..1] [--range <m>]
+#                                (--classes random: no --class; each bot draws its role and a legal preset itself)
 #                                [--server host:port] [--stagger <s>] [--force-count]
 #   smbots list                   running bots: id, side, class, uptime, RSS, CPU
 #   smbots remove <n|all> [--side marines|chaos]    stops the n newest bots (or all)
@@ -140,7 +141,9 @@ cmd_add() {
   fi
   local roles=() r; IFS=',' read -r -a roles <<< "$classes"
   [ "${#roles[@]}" -gt 0 ] || die "--classes is empty"
-  for r in "${roles[@]}"; do class_for "$r" marines >/dev/null || die "unknown class '$r' (tactical, assault, devastator, raptor, havoc)"; done
+  local random_classes=0
+  if [ "${#roles[@]}" -eq 1 ] && [ "${roles[0]}" = random ]; then random_classes=1
+  else for r in "${roles[@]}"; do class_for "$r" marines >/dev/null || die "unknown class '$r' (tactical, assault, devastator, raptor, havoc, or random alone)"; done; fi
 
   # Memory guard: about MB_PER_BOT per bot, and KEEP_FREE_MB stays free for the server and the system.
   local want=$((marines + chaos)) room; room=$(fits)
@@ -164,9 +167,11 @@ cmd_add() {
       break
     fi
     if [ "$side" = marines ]; then role=${roles[$((rot_m % ${#roles[@]}))]}; rot_m=$((rot_m + 1)); else role=${roles[$((rot_c % ${#roles[@]}))]}; rot_c=$((rot_c + 1)); fi
-    cls=$(class_for "$role" "$side")
+    if [ "$random_classes" -eq 1 ]; then cls=random; else cls=$(class_for "$role" "$side"); fi
     id=$(next_id); unit=$(unit_of "$id")
     extra=()
+    # --classes random: no --class, so the bot draws its role and a legal preset itself (the Classic bot overhaul M0)
+    [ "$random_classes" -eq 0 ] && extra+=(--class "$cls")
     [ -n "$accuracy" ] && extra+=(--bot-accuracy "$accuracy")
     [ -n "$range" ] && extra+=(--bot-range "$range")
     : > "$LOG_DIR/bot-$id.log"; chown "$RUN_USER":"$RUN_USER" "$LOG_DIR/bot-$id.log"
@@ -175,7 +180,7 @@ cmd_add() {
          -p "StandardOutput=append:$LOG_DIR/bot-$id.log" -p "StandardError=append:$LOG_DIR/bot-$id.log" \
          -p "WorkingDirectory=$HOME_DIR/current" \
          -E "HOME=$HOME_DIR/home" -E "SM_GAME_DIR=$GAME_DIR" -E "SM_DATA_DIR=$HOME_DIR/data" \
-         "$CLIENT" --headless -- --connect "$server" --bot --no-sound --no-hud --class "$cls" --side "$side" --game-dir "$GAME_DIR" "${extra[@]}"; then
+         "$CLIENT" --headless -- --connect "$server" --bot --no-sound --no-hud --side "$side" --game-dir "$GAME_DIR" "${extra[@]}"; then
       echo "$side $(echo "$cls" | tr ' ' '_')" > "$RUN_DIR/$id.rec"
       echo "started bot $id ($unit): $side, class '$cls'"
       started=$((started + 1))

@@ -81,6 +81,7 @@ public sealed partial class ClassicBotBrain
         _botMeleeReaction ??= new BotMeleeReaction(Math.Max(_client!.PlayerId, 0) * 15485863 + 11);
         bool swinging = target.MeleeStep > 0;
         bool began = swinging && !_botTargetSwinging && horizontal <= BotMeleeDistance + 1f;
+        _botMeleeReaction.ReactionShift = BotSkillSteps.ReactionShift(SkillStep);   // the Classic bot overhaul M0: faster reactions at a higher skill step (0 at step 1)
         _botTargetSwinging = swinging;
         return _botMeleeReaction.Step(_config!.TickSeconds, inReach ? target.PlayerId : null, began);
     }
@@ -134,6 +135,7 @@ public sealed partial class ClassicBotBrain
         if (!_botAim.IsPerfect && !CmdFlag("bot-no-discipline"))
         {
             _botDiscipline ??= new BotFireDiscipline(Math.Max(_client.PlayerId, 0) * 104729 + 7);
+            _botDiscipline.ReactionShift = BotSkillSteps.ReactionShift(SkillStep);   // the Classic bot overhaul M0: faster reactions at a higher skill step (0 at step 1)
             bool allow = _botDiscipline.Step(_config.TickSeconds, aimed ? aimTarget ?? -1 : null);
             if (aimed && !allow && (input.Buttons & InputButtons.Fire) != 0 && !_client.Predicted.Charging)
             { input = input with { Buttons = input.Buttons & ~InputButtons.Fire }; _botDisciplineHeld++; }
@@ -145,6 +147,7 @@ public sealed partial class ClassicBotBrain
         float scale = BotAimModel.DistanceScale(_botAimDistance);
         // Stream C: in the air the error is doubled (BotAirAimScale): with the same error a shot from a jump, mostly close and down onto a ground target, landed about 1.5 to 2.3 times as often as one on the ground.
         if (!BotOldTactics && (_client.Predicted.Jump != JumpPhase.None || !_client.Predicted.Grounded)) scale *= BotAirAimScale;
+        scale *= BotSkillSteps.ErrorScale(SkillStep);   // the Classic bot overhaul M0: a smaller aim error at a higher skill step (x1 at step 1; BotSkillSteps)
         (dy, dp, sy, sp) = (dy * scale, dp * scale, sy * scale, sp * scale);
         // Stream C (owner's choice 2026-11-07: "Tighten for bots"): a heavy-role bot's primary weapon has part of its scatter taken back (BotHeavySpreadCancel, BotTactics.HeavyScatterCancel).
         if (firing) { var (cy, cp) = BotHeavySpreadCancel(input); sy += cy; sp += cp; }

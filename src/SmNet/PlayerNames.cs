@@ -113,7 +113,32 @@ public static class PlayerNames
 
     static string Trim(string s) => s.Length <= MaxLength ? s : s[..MaxLength].TrimEnd();
 
-    static string Roman(int n) => n switch { 2 => "II", 3 => "III", 4 => "IV", 5 => "V", 6 => "VI", 7 => "VII", 8 => "VIII", 9 => "IX", _ => n.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+    /// <summary>
+    /// Capital Roman numerals 1..39 ("I", "II", ... "XXXIX"); anything else in digits. A match has at most 16 players, so a name's numeral never needs more (the Classic bot overhaul M0).
+    /// </summary>
+    public static string Roman(int n)
+    {
+        if (n is < 1 or > 39) return n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string[] ones = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
+        return new string('X', n / 10) + ones[n % 10];
+    }
+
+    /// <summary>
+    /// A loadout bot's name (the Classic bot overhaul M0; the owner, 2026-12-01: "Breacher, Breacher II, Breacher III"): <paramref name="stem"/> (its loadout's name on its side, spaces allowed:
+    /// "Daemon Eye") when <paramref name="taken"/> does not hold it, else the stem with the lowest free capital Roman numeral from II. Sanitised and within <see cref="MaxLength"/>.
+    /// </summary>
+    public static string Numbered(string stem, Func<string, bool> taken)
+    {
+        string clean = Sanitise(stem);
+        for (int n = 1; n <= 39; n++)
+        {
+            string numeral = n == 1 ? "" : " " + Roman(n);
+            string name = Trim(clean.Length + numeral.Length <= MaxLength ? clean + numeral : clean[..(MaxLength - numeral.Length)].TrimEnd() + numeral);   // Fable review nit: the stem is trimmed, never the numeral
+            if (!taken(name)) return name;
+        }
+        string digits = " " + Random.Shared.Next(40, 1000);
+        return clean[..Math.Min(clean.Length, MaxLength - digits.Length)].TrimEnd() + digits;   // never reached with at most 16 players
+    }
 
     /// <summary>The pool in a seeded order (Fisher-Yates with a SplitMix-style generator: the same on every platform).</summary>
     static string[] Shuffled(IReadOnlyList<string> pool, uint seed)
