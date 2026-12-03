@@ -155,9 +155,10 @@ public partial class NetworkView
     /// <summary>onhit-range-intensity (owner 2026-11-13: "yellow and red sparks"): the same spark fan in red for a hit on a body with no armour left (ours: the data has none; the red is the health-hit tint).</summary>
     void RedSparks(Vector3 end, Vector3 dir, double delay) => ArmourSparks(end, dir, delay, -1, new Color(1f, 0.12f, 0.08f));
 
-    void ArmourSparks(Vector3 end, Vector3 dir, double delay, int victim = -1, Color? tint = null)
+    void ArmourSparks(Vector3 end, Vector3 dir, double delay, int victim = -1, Color? tint = null, int attacker = -1, bool melee = false)
     {
         if (OldBoltFx || _fx is null) return;
+        if (HitContactFresh(victim, attacker, melee)) return;   // hit-signatures treatment A: the contact effect this attacker's hit of this kind drew on him stands for its sparks (review F5: keyed by attacker and kind)
         var axes = AxesFromY(-dir);
         var cap = SparkReachCap;   // hit-sparks-flashes: no spark farther than 4 m from the hit point on the body
         if (_fx.Play(ArmourSparksEffect, end, axes, ArmourSparksScale * HitFxParticleScale(end), null, null, 0f, delay, false, 0, tint: tint) is { } a) a.ReachCap = cap;

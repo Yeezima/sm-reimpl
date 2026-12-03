@@ -325,3 +325,15 @@ The owner allows them on a Faithful-profile server on the usual build (2026-12-0
 Challenge), and the catalog marks them not yet effective.
 
 **Host rules M2 (2026-12-03).** The sticky match settings, the `DevNewMatch` message, shuffled rotation and the client's content profile follow are core and run on every build. A NEW MATCH or pick may name a profile; a build without added content refuses every profile but Faithful there ("This build plays Faithful only.") and refuses an Extended server at join instead of following it. The current-map-file rule (a Mapmaker file as the map being played) sits behind `ExtrasCurrentMapFileFor` in `Extras/` with the rest of the CUSTOM MAP picker.
+
+## 16. Hit signature (`Extras/HitSignature`; hit-signatures, 2026-11-30; no flag of its own)
+
+The owner (2026-11-30): the armour clang "needs to be more of a crunch" (Extended only), and both visual treatments of a hit built for his pick. The always-on part (part S: no armour clang on a health hit, both layers on the breaking hit) and treatment A are core, both Classic profiles (`client/NetworkView.HitSignatureCore.cs`, `client/HitContactFx.cs`); only treatment B and the crunch are added content.
+
+| Piece | What |
+|---|---|
+| Gate | `HitSignatureRules.On`: Classic PvP with the Extended profile's blood flag (`Gore`), the classic-hit-effects precedent (lead ruling 2026-11-30: no new `ContentExtras` flag, so no config hash moves; no protocol change). Bends rule 2 of section 4 ("owns a flag") as that precedent did. |
+| Hooks (`// EXTRAS-HOOK`, pinned in `ExtrasBoundaryTests.Hooks`) | `ExtrasArmourHitSound` (the armour post's crunch: shape, an alternative original layer, the weapon's armour case kept or not), `ExtrasHitContact` (the contact flash), `ExtrasHitBroke` (the break tick), `ExtrasHitSignatureOn` (the start line), `ExtrasHitSignatureDefault` (B as the Classic Extended default, owner 2026-12-02), `ExtrasMeleeContactBorrow` (borrowed sparks for a strike with no armour contact; a dormant fallback, no such step known since fix 6), all declared in `client/NetworkView.HitSignatureCore.cs`, implemented once in `client/Extras/HitSignature/NetworkView.HitSignature.cs`, each returning at once outside Classic Extended. |
+| Rules | `client/Extras/HitSignature/HitSignatureRules.cs` (namespace `SmClient.Extras.HitSignature`, engine-free, linked into `SmNet.Tests` with added content): the gate, the crunch sets, the flash's size, life and colours, the break tick, the defaults. |
+| Switches | `--armour-crunch a1\|a2\|a3\|b1\|b2\|off` (default a2), `--old-armour-crunch`, `--hit-signature b` (the default; falls back to a outside Classic Extended, with a line), `--old-hit-signature` (docs/commands.md). With added content off (`--content faithful`) the core plays treatment A and the original armour sound. |
+| Not built | the victim pose hold, the impact duck, the camera micro-kick (lead ruling 2026-11-30). |

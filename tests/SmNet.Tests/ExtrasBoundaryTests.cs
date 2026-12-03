@@ -49,6 +49,13 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicHeadContact"),    // classic-hit-effects: a drawn head hit, the decal's shot when the lethal mark pairs with none (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicBlast"),          // gore-streak: a drawn detonation (called from NetworkView.Fx.cs FxDetonation), paired with the health marks it causes (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicUnpaired"),       // gore-streak: a health mark no shot, melee or charge explains, drawn as a blast's or a stomp's streak (Extras/Gore)
+        // hit-signatures (2026-11-30; docs/added-content.md "Hit signature"): each implemented once in client/Extras/HitSignature/NetworkView.HitSignature.cs, returning at once outside Classic Extended.
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasArmourHitSound"),     // the armour post of a struck hit sound: the Extended armour crunch (shape, alternative original layer)
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitContact"),         // a hit's contact (shot or strike): treatment B's contact flash
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitBroke"),           // an own hit broke a victim's armour (once per break): treatment B's break tick
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureOn"),     // the start line: whether B and a crunch are live in this match
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureDefault"), // the default treatment when no flag picks one: B in Classic Extended (owner 2026-12-02)
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasMeleeContactBorrow"),  // a strike with no armour contact effect: Classic Extended borrows a later combo step's (owner 2026-12-02)
         ("client/NetworkView.Scoreboard.cs", "ExtrasScoreboard"),  // NetworkView.ExtrasScoreboard(ref single, ref score, ref assists), the Tab scoreboard (Musou: one column, run points, no assists)
         ("client/ModelViewer.cs", "ExtrasStart"),                  // ModelViewer.ExtrasStart(args), first in _Ready on every path (remove-spear-claw 2026-11-23: --old-arsenal-spear-claw before any config or catalogue)
         ("client/ModelViewer.cs", "ExtrasTestAid"),                // ModelViewer.ExtrasTestAid(args, ref bool), before the game install is located (Ashfall kit gallery: a test view that needs no install)

@@ -520,6 +520,57 @@ public sealed class EffectCatalogue
             global, blueprints.GetValueOrDefault(GameplayTuning.MarineBlueprint), notes);
     }
 
+    /// <summary>
+    /// hit-signatures treatment A: the melee hit containers (every default <c>trigger_material_effect</c> under a melee ability's primary or secondary target actions, as
+    /// <see cref="SoundTriggers.MeleeAbilityHits"/> reads them) of <paramref name="wargear"/>, by the path the files name, each resolved to one file as the weapons' are
+    /// (<see cref="ChooseContainer"/>). Kept apart from <see cref="Containers"/>: those are compiled for every match and feed every weapon's impacts; these are read only for the
+    /// melee contact effect, and the client compiles only the entries it plays (with the melee effects). Testable without an install.
+    /// </summary>
+    public static IReadOnlyDictionary<string, MaterialEffectTable> MeleeHitContainers(IReadOnlyDictionary<string, BafDocument> wargear,
+        IReadOnlyDictionary<string, IReadOnlyList<BafDocument>> containers, List<string>? notes = null)
+    {
+        var paths = wargear.Values.SelectMany(d => SoundTriggers.MeleeAbilityHits(FxBinding.Collect(d.Root)).Select(h => h.Container))
+            .Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal);
+        var tables = new Dictionary<string, MaterialEffectTable>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths)
+        {
+            var trigger = new FxMaterialTrigger(path, "");
+            if (!containers.TryGetValue(trigger.ContainerName, out var docs) || docs.Count == 0) { notes?.Add($"melee container '{path}' not found"); continue; }
+            var list = docs.Select(d => MaterialEffectTable.Read(trigger.ContainerName, d)).ToList();
+            tables[path] = list[ChooseContainer(path, list)];
+        }
+        return tables;
+    }
+
+    /// <summary>
+    /// The melee hit containers of the named melee wargear files, read from the install (the wargear and material effect container packages, read-only): <see cref="MeleeHitContainers"/>.
+    /// A name the install lacks is left out.
+    /// </summary>
+    public static IReadOnlyDictionary<string, MaterialEffectTable> LoadMeleeHitContainers(string gameDir, IEnumerable<string> wargearNames, List<string>? notes = null)
+    {
+        var names = wargearNames.Where(n => n.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var wargear = new Dictionary<string, BafDocument>(StringComparer.OrdinalIgnoreCase);
+        using (var archive = ObpkArchive.Open(Path.Combine(gameDir, GameplayTuning.WargearPackage)))
+            archive.ReadEntries(e => archive.GroupName(e) == "attr_pc" && names.Contains(e.FileName), (e, d) => wargear.TryAdd(e.FileName, BafDocument.Read(d)));
+        var containerNames = wargear.Values.SelectMany(d => Strings(d.Root, "effect_container")).Select(Leaf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var containers = new Dictionary<string, List<BafDocument>>(StringComparer.OrdinalIgnoreCase);
+        using (var archive = ObpkArchive.Open(Path.Combine(gameDir, MaterialEffectPackage)))
+            archive.ReadEntries(e => archive.GroupName(e) == "attr_pc" && containerNames.Contains(e.FileName), (e, d) =>
+            {
+                if (!containers.TryGetValue(e.FileName, out var list)) containers[e.FileName] = list = [];
+                list.Add(BafDocument.Read(d));
+            });
+        return MeleeHitContainers(wargear, containers.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<BafDocument>)kv.Value, StringComparer.OrdinalIgnoreCase), notes);
+    }
+
+    /// <summary>What one of <paramref name="tables"/> (<see cref="MeleeHitContainers"/>) plays for a body hit on a player with the armour up or down (this catalogue's player surface).</summary>
+    public IReadOnlyList<FxPlay> ResolveMelee(IReadOnlyDictionary<string, MaterialEffectTable> tables, string container, bool armourUp)
+    {
+        if (!tables.TryGetValue(container, out var table)) return [];
+        var (name, cls) = Player.For(HitZone.Body, armourUp);
+        return table.Resolve(name, cls);
+    }
+
     /// <summary>The catalogue from already-read files (testable without an install).</summary>
     /// <param name="blueprints">Projectile blueprints by the path the wargear names.</param>
     /// <param name="containers">Material effect containers by file name, each name with every file of that name in archive order.</param>

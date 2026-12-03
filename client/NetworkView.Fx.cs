@@ -221,6 +221,7 @@ public partial class NetworkView
         if (assets.Death is { } death) GD.Print($"death effects: {death.Marines.All.Count()} marine and {death.Chaos.All.Count()} Chaos actions, {death.Families.Count} weapons by family, {death.EffectNames.Count()} effects{(death.Notes.Count > 0 ? "; " + string.Join("; ", death.Notes) : "")}");
         _fxNote = $"{assets.Catalogue.Weapons.Count} weapons, {assets.Catalogue.Thrown.Count} thrown items, {assets.Catalogue.Containers.Count} impact containers; {_fx.Status}, {_fx.MeshStatus}; {assets.Systems.Count} effects compiled, read in {assets.Milliseconds:F0} ms, atlas {watch.ElapsedMilliseconds} ms";
         GD.Print("effects: " + _fxNote);
+        if (TreatmentA) HitContactBuild();   // review finding 3: the weapons' contact effect at load (the melee part follows in LoadMeleeFx)
         return true;
     }
 
@@ -373,7 +374,7 @@ public partial class NetworkView
         if (BarrelProbe && BarrelCanLaunch(weapon)) GD.Print($"barrel-probe: own shot of {weapon.Name} ({weapon.Delivery}), muzzle {(FxPlace(_client!.PlayerId, w.MuzzleMarker) is null ? "none" : "found")} marker '{w.MuzzleMarker}'");
         if (BarrelCanLaunch(weapon) && FxPlace(_client!.PlayerId, w.MuzzleMarker) is { } ownMuzzle) BarrelNoteShot(_client.PlayerId, index, start, ownMuzzle.Position);   // fx/barrel-origin
         OwnBallLaunch(index, stage, start, dir, end, victim >= 0);   // stream B (only a shot whose stage launches a plasma projectile): the own plasma ball leaves on the release frame (NetworkView.OwnBall.cs)
-        FxShot(_client!.PlayerId, weapon, w, index, stage, endG, hit, surface, normalG, dirG, Combat.EyePosition(me, _config!), own: true, victim, ArmourUpForHit(hit, victim, own: true, OwnHitArmoured(victim)),   // protocol 22: the last hit report on this victim
+        FxShot(_client!.PlayerId, weapon, w, index, stage, endG, hit, surface, normalG, dirG, Combat.EyePosition(me, _config!), own: true, victim, ArmourUpForHit(hit, victim, own: true, OwnHitArmoured(victim, book: HitStruckRules.OwnShotBooks(weapon.Delivery))),   // protocol 22: the last hit report on this victim; review F2: only a hit-scan shot books
                hitScan ? ToGodot(start) : null, hitScan ? dirG : null);
         ExtrasOwnShotContact(me, weapon, start, dir, end);   // EXTRAS-HOOK: the contact on an added mode's enemy (Musou Mode: the flesh impact and the hit sound on the shot frame)
         if (hitScan) PredictOwnHit(me, weapon, victim, hit);   // net/responsive: the hit marker and confirmation on the shot frame (NetworkView.Responsive.cs)
@@ -613,7 +614,7 @@ public partial class NetworkView
         if (hit is ShotHit.Body or ShotHit.Head) NoteShotContact(victim, shooter, end, dir, hit == ShotHit.Head, armourUp, own, delay, w.Wargear);   // classic-hit-effects: the confirmed damage's gunfire contact (NetworkView.ClassicHitDir.cs)
         if (hit != ShotHit.World && hitFx) FxArmourHit(up, end, dir, victim, delay);
         bool sparksAtMark = hit != ShotHit.World && SmClient.ImpactRules.ClassicHitDirRules.SparksWaitForMark(HitDirLook, victim, _client?.PlayerId ?? 0, own);   // classic-hit-effects: the confirmed class decides (review of 2b89de15, finding 6; drawn by the mark, NetworkView.ClassicHitDir.cs)
-        if (hit != ShotHit.World && up && hitFx && !sparksAtMark) ArmourSparks(end, dir, delay, victim);   // fx/bolt-tracer-impact
+        if (hit != ShotHit.World && up && hitFx && !sparksAtMark) ArmourSparks(end, dir, delay, victim, attacker: shooter);   // fx/bolt-tracer-impact
         if (hit != ShotHit.World && armourUp == false && hitFx) { if (HitBurstDrawn(hit)) BloodSplashAt(end, dir, delay, victim); else if (SmClient.ImpactRules.ClassicHitDirRules.KeepRedSparks(ClassicBloodReplacesRed, victim > 0 && victim == _client?.PlayerId)) RedSparks(end, dir, delay); }   // classic-hit-effects: in Extended the confirmed blood spray replaces the red fan   // owner 2026-11-13: Classic draws red sparks, not the large burst   // fx/red-glow-blood: no armour left, a red splash
         bool terrainBlast = false;
         if (hit == ShotHit.World) ExtrasTerrainBlast(w.Wargear, end, normal, own, delay, ref terrainBlast);   // EXTRAS-HOOK: musou/autocannon-flash (owner 2026-11-15)

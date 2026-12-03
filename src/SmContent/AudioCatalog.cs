@@ -136,6 +136,15 @@ public sealed class AudioCatalog : IDisposable
     public static readonly uint MaterialType = Fnv.Hash32("material_type");
 
     /// <summary>
+    /// hit-signatures (ours): a reserved switch group no bank uses, read from a post's <see cref="SoundSwitches"/> by <see cref="Post(uint, SoundSwitches, ulong)"/> to filter the event's
+    /// Play actions: <see cref="SwitchedOnly"/> plays only the actions whose target is a switch container (a material or a state switch), <see cref="UnswitchedOnly"/> only the others.
+    /// No value set: every action, as before (pinned). Used for the breaking hit's flesh post (its common layers play once, with the armour post) and the crunch's alternative layer.
+    /// </summary>
+    public static readonly uint ActionFilterGroup = Fnv.Hash32("sm_reimpl_action_filter");
+    /// <summary>The <see cref="ActionFilterGroup"/> values.</summary>
+    public static readonly uint SwitchedOnly = Fnv.Hash32("switched_only"), UnswitchedOnly = Fnv.Hash32("unswitched_only");
+
+    /// <summary>
     /// The unnamed switch group 0x0d500bea, whose cases are 0x0d500bea and <c>default</c>. **Interpretation** (M26b,
     /// docs/discovery.md): the 0x0d500bea case is the local player's (non-positioned, richer) variant, <c>default</c>
     /// everyone else's (positioned, with distance attenuation).
@@ -295,9 +304,12 @@ public sealed class AudioCatalog : IDisposable
         if (_lib.Find(eventId) is not HircEvent ev) return new SoundPlay { EventId = eventId, Found = false };
         var play = new SoundPlay { EventId = eventId, Found = true };
         var draws = new Dictionary<uint, NodeDraw>();
+        uint? filter = switches.Get(ActionFilterGroup);   // hit-signatures: null (every bank's posts) = every action, as before
         foreach (var actionId in ev.ActionIds)
         {
             if (_lib.Find(actionId) is not HircAction a) continue;
+            if (filter is { } f && a.Kind == HircActionKind.Play && (f == SwitchedOnly || f == UnswitchedOnly)
+                && IsMaterialSwitch(a.TargetId) != (f == SwitchedOnly)) continue;
             float delay = Math.Max(0, a.Delay + Uniform(a.DelayMin, a.DelayMax)) / 1000f;
             switch (a.Kind)
             {
@@ -325,6 +337,12 @@ public sealed class AudioCatalog : IDisposable
         }
         return play;
     }
+
+    /// <summary>
+    /// hit-signatures: whether a Play action's target is one of the hit-dependent switches the action filter separates: a switch on <see cref="MaterialType"/> or a state switch (the impact
+    /// state). Any other switch (the local-player group 0x0d500bea of the fist, kick, hammer and bull-rush hits) is a common layer, as a plain sound or layer is (T0 audit 2026-11-30).
+    /// </summary>
+    bool IsMaterialSwitch(uint target) => _lib.Find(target) is HircSwitch sw && (sw.GroupType == 1 || sw.GroupId == MaterialType);
 
     /// <summary>The property a Set/Reset action kind changes, or null for other kinds.</summary>
     static SoundProperty? PropertyOf(HircActionKind kind) => kind switch
