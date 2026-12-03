@@ -236,4 +236,35 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         Assert.Equal(DeathCardRules.KillerSlain, rs.Of(ClassicItemKind.KillerSlain).Single().Text);
         Assert.Empty(rs.Of(ClassicItemKind.VitalsMeter));
     }
+
+    /// <summary>M3b review fix: a row's words wider than its bar are cut at the bar (never an ellipsis), as the banner's; the item carries the cut text the view draws.</summary>
+    [Fact]
+    public void An_over_wide_row_label_is_cut_to_its_bar()
+    {
+        string wide = new('W', 80);
+        var options = new List<SpawnChoice> { SpawnChoice.SpawnRoom, new(SpawnChoiceKind.Homer, 12) };
+        var list = SpawnListRules.Build(options, false, [], id => wide, SpawnChoice.SpawnRoom, 2f, 0f, 5f);
+        foreach (var (w, h) in Sizes)
+        {
+            var r = ClassicDeathLayout.Compute(w * 1080f / h, 1080f, new ClassicDeathInputs { List = list }, DeathScreenLayoutTests.Estimate);
+            var text = r.Of(ClassicItemKind.RowText).Single(t => t.Index == 1);
+            var bar = r.Of(ClassicItemKind.Row).Single(b => b.Index == 1);
+            Assert.True(text.Text.Length is > 1 and < 80, $"{w} x {h}: '{text.Text}' not cut");
+            Assert.StartsWith(text.Text, wide);
+            Assert.DoesNotContain("...", text.Text);
+            Assert.True(DeathScreenLayoutTests.Estimate(text.Text, text.Level) <= bar.Box.X1 - 12f * r.Unit - text.Box.X0 + 0.01f, $"{w} x {h}: '{text.Text}' still wider than its bar");
+            Assert.Equal(SpawnListRules.DefaultLabel, r.Of(ClassicItemKind.RowText).Single(t => t.Index == 0).Text);   // a label that fits is untouched
+        }
+    }
+
+    /// <summary>Owner 2026-12-03 ("hide both"): the HUD hides its centre message and point markers while the Classic screen is in use and the player is dead, or while the demo's screen is up.</summary>
+    [Fact]
+    public void The_HUD_hides_its_centre_message_only_while_the_Classic_screen_is_in_use_and_the_player_is_dead()
+    {
+        Assert.True(ClassicDeathLayout.HudCentreHidden(newScreen: true, dead: true, ended: false, demo: false));
+        Assert.False(ClassicDeathLayout.HudCentreHidden(newScreen: true, dead: false, ended: false, demo: false));   // back at the respawn
+        Assert.False(ClassicDeathLayout.HudCentreHidden(newScreen: false, dead: true, ended: false, demo: false));   // --old-death-screen, Musou Mode, Warfront
+        Assert.False(ClassicDeathLayout.HudCentreHidden(newScreen: true, dead: true, ended: true, demo: false));     // the match's end has its own screens
+        Assert.True(ClassicDeathLayout.HudCentreHidden(newScreen: false, dead: false, ended: false, demo: true));     // --death-screen-demo
+    }
 }

@@ -591,7 +591,7 @@ public static partial class Protocol
     //     No sim change; the config hash is unchanged.
     //   Host rules M1 rides the same number (decision 2026-12-01-host-rules-match-chooser; lead 43: nothing ships on 96 before host rules merges): the Challenge gains the server's content profile
     //     (u32 ContentExtras) and the match's host rules (u8 length + RuleSetCodec blob, 2 bytes for the original rules, at most 96). The client applies them (RuleSet.Apply) before it hashes its config
-    //     for the Hello; a non-default set is in the config hash ("rules"), so a client that ignores it is refused. Rapid Deployment keeps its rule: min(base respawn, 3 s).
+    //     for the Hello; a non-default set is in the config hash ("rules"), so a client that ignores it is refused. Rapid Deployment scales the base respawn x0.6 (death screen M3b's SpawnTimes; owner 2026-12-03); min(base, 3 s) with --old-spawn-times.
     //     Also in 96 (death screen redesign M4, same unshipped bump; one protocol bump per ship; the owner 2026-12-01, round 4 "Use your picks"): a new server-to-client message KillInfo (24, Protocol.KillInfo.cs, 29 bytes with the kind byte), sent only to a
     //     death's victim when another player killed: the killer's health and armour points and their maxima at the end of the kill tick, perk 1, perk 2 and his equipment slot (255 none; the
     //     original card's three items; no level), the exact distance (m) and

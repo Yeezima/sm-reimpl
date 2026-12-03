@@ -237,6 +237,22 @@ public class KillInfoTests
         Assert.Empty(GameServer.KillInfosFor(w, 0, 1));
     }
 
+    /// <summary>Re-review (L3): a killer no longer in the world when his kill resolves gets no record (the card shows no killer rows, not a made-up slain killer); a present killer does.</summary>
+    [Fact]
+    public void No_record_when_the_killer_has_left_the_world()
+    {
+        // A real kill by player 1 (present: recorded), then a kill event whose killer (player 7) is not in the world: no second record.
+        var w = Arena(P(SmTac, 0, 0), P(CsmTac, 0, 5));
+        w.Step(Idle);
+        for (int k = 0; k < 200 && w.Players[2].Alive; k++) w.Step(id => id == 1 ? new PlayerInput(0, 0, 0, 0f, k % 2 == 0 ? InputButtons.Fire : InputButtons.None) : Idle(id));
+        var kill = Assert.Single(w.KillLog);
+        var at = Assert.Single(w.KillersAtKill);
+        Assert.Equal((kill.Sequence, 1, 2, true), (at.Sequence, at.Killer, at.Victim, at.Alive));
+        w.NoteKillerAtKill(new KillEvent(kill.Sequence + 1, w.Tick, 7, 2, KillCause.Weapon, 0), w.Players[2]);
+        Assert.Equal(at, Assert.Single(w.KillersAtKill));
+        Assert.Null(w.KillerAtKillOf(kill.Sequence + 1));
+    }
+
     // ---------------------------------------------------------------- server
 
     [Fact]

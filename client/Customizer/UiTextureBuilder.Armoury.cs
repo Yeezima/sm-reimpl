@@ -216,6 +216,7 @@ public static partial class UiTextureBuilder
             FillScan(meterBlank, sf, ArmMeterChannel, 628f, 748f);
             Grey(meterBlank, sf, new Rect2(627, ArmMeterChannel.Position.Y, 4, ArmMeterChannel.Size.Y));
             Grey(meterBlank, sf, new Rect2(743, ArmMeterChannel.Position.Y, 8, ArmMeterChannel.Size.Y));
+            Grey(meterBlank, sf, new Rect2(627, ArmMeterChannel.End.Y, 124, 1));   // the bottom rim's last art row, still tinted by the fill (re-review nit)
             save("arm-meter-track", Region(meterBlank, ArmCardMeter));
             save("arm-meter-fill", Region(up, ArmMeterChannel));
         }
