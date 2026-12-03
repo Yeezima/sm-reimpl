@@ -119,6 +119,28 @@ public class ObjectiveMarkerTests
     }
 
     [Fact]
+    public void The_pinned_marker_is_85_percent_and_its_footprint_holds_the_emblem_and_the_bar_only()
+    {
+        // Step 4 (owner 2026-12-03): 85 % of the in-game original's size, the letter emblem and the capture bar; no word above, no distance below.
+        const float k = ObjectiveMarkerRules.MarkerScale;
+        Assert.Equal(0.85f, k);
+        // The movie's widest point frame (44 stage units across) at in-game scale (1.5 virtual units per stage unit), and the 62-unit capture bar with its 2-unit backing.
+        Assert.True(44f * 1.5f * k / 2f <= ObjectiveMarkerRules.FootprintHalfWidth);
+        Assert.True(62f * k / 2f + 2f <= ObjectiveMarkerRules.FootprintHalfWidth);
+        // The owned emblem (46 units at full size) above the centre; the bar's backing (centre 41, half height 4.5, 2 more) below it.
+        Assert.True(46f * k / 2f <= ObjectiveMarkerRules.FootprintTop);
+        Assert.True(41f * k + 4.5f * k + 2f <= ObjectiveMarkerRules.FootprintBottom);
+        // No room is kept for the word (52 over the centre before) or the distance (68 under it before).
+        Assert.True(ObjectiveMarkerRules.FootprintTop < 52f * k && ObjectiveMarkerRules.FootprintBottom < 68f * k);
+        // So five markers behind to the right stand 68 units apart down the right edge (22 + 42 + the 4-unit gap).
+        var vs = Virtual(1920, 1080);
+        var places = Place(vs, Enumerable.Range(0, 5).Select(_ => (vs / 2f + new Vector2(-50f, 0f), true)).ToArray());
+        var ys = places.Select(p => p.Position.Y).OrderBy(y => y).ToArray();
+        Assert.All(places, p => Assert.Equal(vs.X - ObjectiveMarkerRules.MarginX, p.Position.X, 0.01f));
+        for (int i = 1; i < ys.Length; i++) Assert.Equal(68f, ys[i] - ys[i - 1], 0.01f);
+    }
+
+    [Fact]
     public void The_old_rule_draws_every_point_in_view_at_its_place_and_shifts_right()
     {
         var vs = Virtual(1920, 1080);
