@@ -46,6 +46,9 @@ public partial class NetworkView
     readonly Queue<double> _wfLateStarts = new();
     Refusal[] _wfWhy = new Refusal[64];
     bool[] _wfIsAsk = new bool[64];
+    bool[] _wfHeld = new bool[64];   // review L1: the waiting entries held back this frame (their enemy had a fresh ask)
+    Func<WfPending, FlushHit>? _wfHitFn, _wfHitOwnFn;
+    Func<WfPending, double>? _wfHitAtFn;
     int _wfOwnPlainInWindow;   // non-killing own streaks started in the current own window (the counters' OwnWindowPeak)
     Func<ushort, double>? _wfLastAtFn;
     Func<ushort, bool>? _wfShownFn;

@@ -448,8 +448,8 @@ public class WarfrontCuePriorityTests
                     asks.Add(new StreakAsk(h.Own, h.Lethal, h.Distance, i));
                     isAsk[i] = true;
                 }
-            for (int j = Q.Count - 1; j >= 0; j--) if (enemies.Contains(Q[j].Enemy)) Q.Supersede(j);
-            for (int j = 0; j < Q.Count; j++) asks.Add(new StreakAsk(true, false, Q[j].Item.Distance, fresh.Count + j, Deferred: true));
+            var held = new bool[Q.Count];
+            OfferWaiting(Q, enemies, fresh.Count, HitOf, asks, held);   // the shipped flush steps (review L4: the glue around them is this copy)
             var why = new Refusal[fresh.Count + Q.Count];
             var admitted = new List<int>();
             LastAsks = [.. asks];
@@ -464,15 +464,13 @@ public class WarfrontCuePriorityTests
                 Spawned.Add((frame, h.Enemy, late));
             }
             MaxPlainInWindow = Math.Max(MaxPlainInWindow, PlainInWindow);
-            for (int j = Q.Count - 1; j >= 0; j--) Q.Settle(j, why[fresh.Count + j], now, restarted);
             int windows = StaggerOn ? StaggerWindows(Seconds) : 0;
-            for (int i = 0; i < fresh.Count; i++)
-            {
-                if (isAsk[i] && why[i] == Refusal.None) continue;
-                var h = fresh[i];
-                if (isAsk[i] && StaggerStarts(windows, h.Own, h.Lethal, h.Melee, wasShown: true, why[i])) Q.Add(h.Enemy, now, windows, h, why[i]);
-            }
+            SettleWaiting(Q, fresh, isAsk, held, why, HitOf, windows, now, restarted);
+            Dropped += StartWaiting(Q, fresh, isAsk, why, HitOf, _ => now, windows);
         }
+
+        public long Dropped;
+        static FlushHit HitOf(Hit h) => new(h.Enemy, h.Own, h.Lethal, h.Melee, WasShown: true, h.Distance);
     }
 
     static List<Hit> Cleave(int n, ushort first = 1) => Enumerable.Range(0, n).Select(i => new Hit((ushort)(first + i), true, false, true, 1f + i * 0.1f)).ToList();
@@ -926,5 +924,62 @@ public class WarfrontCuePriorityTests
         Assert.Equal(now.Q.Deferred, now.Q.Shown + now.Q.Lost + now.Q.Count);
         Assert.True(now.MaxPlainInWindow <= WarfrontOwnPerWindow);   // the window's rate is unchanged
         Assert.True(now.Q.Shown >= before.Q.Shown);
+    }
+
+    // T28
+    [Fact]
+    public void A_refused_fresh_hit_does_not_cost_the_waiting_hit_its_streak()
+    {
+        // review L1: a fresh ask that is refused and dropped (here an own shot, refused by the full window: no melee hit, so it starts no wait) leaves the waiting hit waiting
+        var d = new Driver();
+        d.Frame(0.0, Cleave(8));                     // seven drawn, the eighth waits
+        ushort waiting = d.Q[0].Enemy;
+        d.Frame(1 / 60.0, [new Hit(waiting, true, false, false, 1f)]);
+        Assert.Equal((1, 0L, 1L), (d.Q.Count, d.Q.Superseded, d.Dropped));
+        Assert.Equal(waiting, d.Q[0].Enemy);
+        Assert.DoesNotContain(d.LastAsks, a => a.Deferred);   // held back, not offered beside the fresh ask
+        for (int f = 2; f < 20; f++) d.Frame(f / 60.0, []);
+        Assert.Equal(1L, d.Q.Shown);                 // it bleeds at the window restart, as without the shot
+        Assert.Contains(d.Spawned, s => s.Enemy == waiting && s.Late);
+        // a held entry still loses its window at a restart (the hard age and the window count bound it as before)
+        var r = new Driver { Seconds = 0.15 };
+        r.Frame(0.0, Cleave(8));
+        ushort w = r.Q[0].Enemy;
+        r.LiveOwn = r.LiveAll = 1000;                // the caps refuse everything that is not a kill: the shot is refused and dropped again
+        r.Frame(0.16, [new Hit(w, true, false, false, 1f)]);
+        Assert.Equal((0, 0L, 1L), (r.Q.Count, r.Q.Superseded, r.Q.Expired));   // one window (0.15 s) and the restart came: it goes, as Expired
+        // a fresh ask that gets its streak supersedes the waiting hit (a kill: exempt from the caps)
+        var k = new Driver();
+        k.Frame(0.0, Cleave(8));
+        ushort kw = k.Q[0].Enemy;
+        k.Frame(1 / 60.0, [new Hit(kw, true, true, true, 1f)]);
+        Assert.Equal((0, 1L), (k.Q.Count, k.Q.Superseded));
+        Assert.Contains(k.Spawned, s => s.Enemy == kw && !s.Late);
+        // a fresh own melee hit refused by the same window starts waiting in its place (one Superseded, as before)
+        var m = new Driver();
+        m.Frame(0.0, Cleave(8));
+        ushort mw = m.Q[0].Enemy;
+        m.Frame(1 / 60.0, [new Hit(mw, true, false, true, 1f)]);
+        Assert.Equal((1, 1L, 2L), (m.Q.Count, m.Q.Superseded, m.Q.Deferred));
+        Assert.Equal(m.Q.Deferred, m.Q.Shown + m.Q.Lost + m.Q.Count);
+    }
+
+    // T29
+    [Fact]
+    public void The_others_keep_sixteen_when_late_streaks_show()
+    {
+        // review L2: 48 own showing beside 10 late ones (58 own, 58 in all): the others still get 64 - 48 = 16 under the shares, not 16 - 10
+        var asks = Enumerable.Range(0, 20).Select(i => new StreakAsk(false, false, 1f + i, i)).ToList();
+        var admitted = new List<int>();
+        AdmitStreaks(asks, 0, 58, 58, new Bucket(1000, 1000), 0.0, admitted, Order, liveLate: 10);
+        Assert.Equal(16, admitted.Count);
+        // without the shares (--old-streak-shares) the total of before: 64 - 58 = 6
+        asks = Enumerable.Range(0, 20).Select(i => new StreakAsk(false, false, 1f + i, i)).ToList();
+        AdmitStreaks(asks, 0, 58, 58, new Bucket(1000, 1000), 0.0, admitted, Order with { Shares = false }, liveLate: 10);
+        Assert.Equal(6, admitted.Count);
+        // no late streaks: unchanged (16 left beside 48 own)
+        asks = Enumerable.Range(0, 20).Select(i => new StreakAsk(false, false, 1f + i, i)).ToList();
+        AdmitStreaks(asks, 0, 48, 48, new Bucket(1000, 1000), 0.0, admitted, Order);
+        Assert.Equal(16, admitted.Count);
     }
 }
