@@ -247,7 +247,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
         _hudSnapshot = HudOptions.Store;   // HUD options: REVERT goes back to the HUD tab's settings too (OptionsView.Hud.cs)
         _toast.Visible = false;
         ShowTab(tab ?? StartTabFromArgs() ?? Tab);
-        (_tabs.TryGetValue(Tab, out var tabButton) ? tabButton : _tabs[Interface]).FocusLater();   // crosshair-1201: the CROSSHAIR tab has no button until the six-tab strip lands
+        _tabs[Tab].FocusLater();
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--options-toast") >= 0) Apply();   // screenshot aid: the SETTINGS APPLIED chip
     }
 
@@ -500,7 +500,6 @@ public sealed partial class OptionsView : UiKit.MenuPage
             "How strong the flashes over the whole screen are (a krak grenade close by, Warfront's call-outs) and the bursts of power weapon hits. 100% is the game's own; 0% turns them off."));
         Choice("Show others' emblems", OffOn, _services.Settings.ShowOthersEmblems ? 1 : 0, i => _services.UpdateSettings(x => x with { ShowOthersEmblems = i == 1 }));
         ExtrasInterfaceRows();   // EXTRAS-HOOK: added content's own interface rows (Warfront: RESET PROGRESSION, directly under SCREEN FLASHES; AddUnder)
-        AddCrosshairHook();   // crosshair-1201: a local hook to the CROSSHAIR tab until the six-tab strip lands (the lead removes it at integration)
     }
 
     void BuildSound()

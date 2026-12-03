@@ -11,8 +11,8 @@ namespace SmClient.FrontEnd;
 /// crosshair-1201 (owner decisions 2026-12-01; mockup r2 approved, images 01a to 01f, 02, 03a/03b): the Options menu's CROSSHAIR tab. On the left a fixed live preview of the crosshair at its true size over a
 /// game frame (with an "enemy under crosshair" toggle), the share code and COPY / PASTE; on the right the 27 rows in one scrolling column, the weapon type at the top. A row that does nothing for the chosen
 /// style stays in place, greyed and not focusable (<see cref="CrosshairRows"/>, sheet 01f). Every colour row has a CUSTOM... chip that opens the shared <see cref="ColourPicker"/> over the rows (Enter / A on
-/// the row opens it too). Changes apply at once, are saved with the other options and are covered by REVERT, like every other tab. The tab strip itself is the HUD work's (Dev B); until it lands,
-/// <c>--options-tab crosshair</c> and the INTERFACE tab's CROSSHAIR button open this page (a local hook the lead removes at integration).
+/// the row opens it too). Changes apply at once, are saved with the other options and are covered by REVERT, like every other tab. The tab strip is the HUD work's six tabs (Dev B; CROSSHAIR is the last);
+/// <c>--options-tab crosshair</c> opens the Options on this page (screenshot aid).
 /// </summary>
 public sealed partial class OptionsView
 {
@@ -43,7 +43,7 @@ public sealed partial class OptionsView
     CrosshairLook XL => XO.For(_xhType);
     bool XhSame => XO.SameAsMain(_xhType);
 
-    /// <summary>The picker, made the first time a colour row opens it (Dev B's team colours can use the same one).</summary>
+    /// <summary>The picker, made the first time a colour row opens it (the HUD tab's team colours open the same one: OptionsView.Hud.cs).</summary>
     public ColourPicker Picker
     {
         get
@@ -56,7 +56,7 @@ public sealed partial class OptionsView
         }
     }
 
-    /// <summary>Screenshot aid and local hook: <c>--options-tab crosshair</c> opens the Options on this tab (null: the last tab).</summary>
+    /// <summary>Screenshot aid: <c>--options-tab crosshair</c> opens the Options on this tab (null: the last tab).</summary>
     static bool _startTabUsed;
 
     static string? StartTabFromArgs()
@@ -66,15 +66,6 @@ public sealed partial class OptionsView
         var args = OS.GetCmdlineUserArgs();
         int i = Array.IndexOf(args, "--options-tab");
         return i >= 0 && i + 1 < args.Length && args[i + 1].Equals("crosshair", StringComparison.OrdinalIgnoreCase) ? Crosshair : null;
-    }
-
-    /// <summary>The INTERFACE tab's CROSSHAIR button (a local hook until the six-tab strip lands; the lead removes it at integration).</summary>
-    void AddCrosshairHook()
-    {
-        var b = UiKit.SteelButton(Crosshair, () => { ShowTab(Crosshair); _xhRows.FirstOrDefault()?.Control.FocusLater(); }, "The crosshair customizer", "CrosshairTabHook", minHeight: 52);
-        b.CustomMinimumSize = new Vector2(320f, 52f);
-        b.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-        AddWide(b);
     }
 
     void SetXh(Func<CrosshairOptions, CrosshairOptions> change) { Set(x => x.WithCrosshair(change(x.Crosshair))); RefreshXh(); }
