@@ -57,6 +57,7 @@ public class BotLooksTests
         Assert.Equal(["sm_raven_guard", "sm_doom_eagles"], BotLooks.For(P("sniper"), Team.SpaceMarines)!.Chapters);
         Assert.Equal("mk_6_corvus", BotLooks.For(P("sniper"), Team.SpaceMarines)!.ChapterSet);
         Assert.Equal("dlc1_set2", BotLooks.For(P("marksman"), Team.Chaos)!.ChapterSet);   // Daemon Eye: Alpha Legion Champion
+        if (!ContentExtras.Compiled) return;   // Fable review L8: the Outrider exists only in a build with the Extras folders
         Assert.Equal(["sm_storm_lords", "sm_white_scars"], BotLooks.For(P("outrider"), Team.SpaceMarines)!.Chapters);   // added content's own, on its preset
         Assert.Equal("spiked_havok_3", BotLooks.For(P("outrider"), Team.Chaos)!.ChapterSet);
     }

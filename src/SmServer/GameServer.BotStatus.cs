@@ -54,7 +54,13 @@ public sealed partial class GameServer
         peer.SkillStep = Math.Clamp((int)status.Step, 0, Protocol.MaxSkillStep);
         if (status.ShowLookNow) ShowBotLookNow(peer);
         if (preset is null || string.Equals(preset.Key, peer.BotKey, StringComparison.OrdinalIgnoreCase)) { peer.BotKeyPending = null; return; }
-        if (peer.BotKey is null) { NameLoadoutBot(peer, preset.Key, "first report"); return; }   // the first key replaces the join's pool name at once
+        if (peer.BotKey is null)
+        {
+            // The first key replaces the join's pool name at once, if the bot wears that loadout (Fable review L6); else as soon as it does (no death needed).
+            if (WornPreset(peer, preset)) { peer.BotKeyPending = null; NameLoadoutBot(peer, preset.Key, "first report"); }
+            else peer.BotKeyPending = preset.Key;
+            return;
+        }
         if (string.Equals(preset.Key, peer.BotKeyPending, StringComparison.OrdinalIgnoreCase)) return;   // the same change again (a newer revision for a step change): keep the death already seen (M0 live check)
         peer.BotKeyPending = preset.Key;
         peer.BotKeySawDead = !(World.Players.TryGetValue(peer.PlayerId, out var p) && p.Alive);
@@ -78,10 +84,30 @@ public sealed partial class GameServer
             if (peer.BotKeyPending is not { } key) continue;
             bool alive = World.Players.TryGetValue(peer.PlayerId, out var p) && p.Alive;
             if (!alive) { peer.BotKeySawDead = true; continue; }
-            if (!peer.BotKeySawDead) continue;
+            bool first = peer.BotKey is null;
+            if (!first && !peer.BotKeySawDead) continue;
+            bool worn = BotLoadouts.FindAny(World.Config, key) is { } preset && WornPreset(peer, preset);
+            if (first) { if (worn) { peer.BotKeyPending = null; NameLoadoutBot(peer, key, "first report, now worn"); } continue; }
             peer.BotKeyPending = null;
-            NameLoadoutBot(peer, key, "respawn");
+            peer.BotKeySawDead = false;
+            // Fable review L6: a Setup the server refused or resolved to other items leaves the old loadout on: the old name stays (the bot's next status revision asks again).
+            if (worn) NameLoadoutBot(peer, key, "respawn");
+            else Log?.Invoke($"{Describe(peer.PlayerId)} bot loadout {peer.BotKey} -> {key}: not renamed at the respawn (the loadout worn is not {key}: its Setup was refused or defaulted)");
         }
+    }
+
+    /// <summary>
+    /// Fable review L6: whether the bot's player wears <paramref name="preset"/> now (its weapons, equipment and perks as the preset resolves for its current class, every rule applied), so a name
+    /// never claims a loadout the server did not give (a refused or defaulted Setup or Hello).
+    /// </summary>
+    bool WornPreset(Peer peer, BotPreset preset)
+    {
+        if (!World.Players.TryGetValue(peer.PlayerId, out var p) || !p.Alive) return false;
+        var pick = BotLoadouts.Resolve(World.Config, p.Class, preset);
+        if (!pick.Legal) return false;
+        var want = Loadouts.Choose(World.Config, p, pick.Primary, pick.Pistol, pick.Melee, pick.Equipment, pick.Perk1, pick.Perk2, pick.Second);
+        return want.Primary == p.Primary && want.Second == p.Second && want.Pistol == p.Pistol && want.MeleeChoice == p.MeleeChoice
+            && want.Equipment == p.Equipment && want.Perk1 == p.Perk1 && want.Perk2 == p.Perk2;
     }
 
     /// <summary>Names <paramref name="peer"/> after preset <paramref name="key"/> on the side it plays, numbered against every other connected player's name.</summary>

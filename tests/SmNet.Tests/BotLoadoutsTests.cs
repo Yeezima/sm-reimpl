@@ -91,8 +91,8 @@ public class BotLoadoutsTests
         Assert.Equal(5, BotLoadouts.Classic(faithful, "heavy").Count);
         Assert.DoesNotContain(BotLoadouts.ClassicAll(faithful), p => p.Key == "outrider");
         var extended = Make(autocannon: true);
-        Assert.Equal(19, BotLoadouts.ClassicAll(extended).Count);
-        Assert.Equal(6, BotLoadouts.Classic(extended, "heavy").Count);
+        Assert.Equal(ContentExtras.Compiled ? 19 : 18, BotLoadouts.ClassicAll(extended).Count);   // Fable review L8: the Outrider exists only in a build with the Extras folders
+        Assert.Equal(ContentExtras.Compiled ? 6 : 5, BotLoadouts.Classic(extended, "heavy").Count);
 
         // Two different perks each (the original's two slots); unique lowercase keys.
         var all = BotLoadouts.ClassicAll(extended);
@@ -106,9 +106,9 @@ public class BotLoadoutsTests
     {
         var all = BotLoadouts.ClassicAll(Make(autocannon: true));
         Assert.Equal(["Sniper", "Gunner", "Raider", "Duelist", "Berserker", "Crusher", "Lancer", "Bombard", "Shocktrooper", "Breacher", "Marksman", "Grenadier", "Axeman", "Gunslinger", "Hammerfall",
-            "Suppressor", "Anchor", "Tankhunter", "Outrider"], all.Select(p => p.NameFor(Team.SpaceMarines)));
+            "Suppressor", "Anchor", "Tankhunter", .. (ContentExtras.Compiled ? new[] { "Outrider" } : [])], all.Select(p => p.NameFor(Team.SpaceMarines)));   // Fable review L8
         Assert.Equal(["Deathmark", "Warpfire", "Reaver", "Bladesworn", "Bloodletter", "Skullsplitter", "Obliterator", "Plaguecannon", "Butcher", "Scorcher", "Daemon Eye", "Ruinbringer", "Headtaker",
-            "Renegade", "Doomfall", "Havoc", "Ironclad", "Warbane", "Hellfire"], all.Select(p => p.NameFor(Team.Chaos)));
+            "Renegade", "Doomfall", "Havoc", "Ironclad", "Warbane", .. (ContentExtras.Compiled ? new[] { "Hellfire" } : [])], all.Select(p => p.NameFor(Team.Chaos)));
         // Every name travels as is (the scoreboard's sanitising keeps it) and leaves room for a numeral.
         Assert.All(all.SelectMany(p => new[] { p.NameFor(Team.SpaceMarines), p.NameFor(Team.Chaos) }), n => { Assert.Equal(n, PlayerNames.Sanitise(n)); Assert.True(n.Length + 5 <= PlayerNames.MaxLength); });
         // The two sides' names never collide (numbering per side is then the same as numbering over the match).
@@ -161,14 +161,17 @@ public class BotLoadoutsTests
         // No flag: not registered at all. The flag without the weapon (a config that could not append it): registered, but not legal, so never drawn.
         Assert.DoesNotContain(BotLoadouts.LegalFor(Make(), 2), p => p.Preset.Key == "outrider");
         var flagOnly = Make() with { Extras = ContentExtras.Autocannon };
-        Assert.Contains(BotLoadouts.ClassicAll(flagOnly), p => p.Key == "outrider");
         Assert.DoesNotContain(BotLoadouts.LegalFor(flagOnly, 5), p => p.Preset.Key == "outrider");
-        Assert.False(BotLoadouts.Resolve(flagOnly, 5, BotLoadouts.ClassicAll(flagOnly).Single(p => p.Key == "outrider")).Legal);
+        if (ContentExtras.Compiled)   // Fable review L8: the Outrider is registered only by the Extras build
+        {
+            Assert.Contains(BotLoadouts.ClassicAll(flagOnly), p => p.Key == "outrider");
+            Assert.False(BotLoadouts.Resolve(flagOnly, 5, BotLoadouts.ClassicAll(flagOnly).Single(p => p.Key == "outrider")).Legal);
+        }
         // A thousand Faithful draws for both heavy classes: never the Outrider; Extended draws it.
         var random = new Random(3);
         for (int i = 0; i < 1000; i++) Assert.NotEqual("outrider", BotLoadouts.Pick(Make(), i % 2 == 0 ? 2 : 5, random)!.Preset.Key);
         var extended = Make(autocannon: true);
-        Assert.Contains(Enumerable.Range(0, 300).Select(_ => BotLoadouts.Pick(extended, 5, random)!.Preset.Key), k => k == "outrider");
+        if (ContentExtras.Compiled) Assert.Contains(Enumerable.Range(0, 300).Select(_ => BotLoadouts.Pick(extended, 5, random)!.Preset.Key), k => k == "outrider");
     }
 
     [Fact]
