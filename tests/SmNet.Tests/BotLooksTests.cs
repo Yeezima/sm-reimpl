@@ -81,7 +81,7 @@ public class BotLooksTests
     }
 
     [Fact]
-    public void The_main_chapter_is_drawn_about_sixty_percent_and_a_chapter_set_about_thirty_five()
+    public void The_main_chapter_is_drawn_about_sixty_percent_and_the_signature_set_always()
     {
         var random = new Random(11);
         var gunner = All.Single(p => p.Key == "gunner");
@@ -93,7 +93,7 @@ public class BotLooksTests
             if (pick.Set == "ultramarines_champion") own++;
         }
         Assert.InRange(main / (double)n, 0.58, 0.62);
-        Assert.InRange(own / (double)n, 0.33, 0.37);
+        Assert.Equal(n, own);   // owner 2026-12-03: always the signature set (was about 35 %)
         // No chapter set: always an everyday set, each about an eighth.
         var raider = All.Single(p => p.Key == "raider");
         var counts = BotLooks.MarineEveryday.ToDictionary(s => s, _ => 0);
