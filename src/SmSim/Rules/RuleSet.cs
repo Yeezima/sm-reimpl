@@ -67,6 +67,8 @@ public sealed record RuleSet
     public bool Perks => this[RuleId.Perks] != 0;
     /// <summary>The player decorator HUD: a client-side switch the HUD obeys; off hides every overhead player decorator (name tags, the aimed name, the Tactical Readout / Signum Link enemy bars); spectator views are not affected.</summary>
     public bool Decorators => this[RuleId.Decorators] != 0;
+    /// <summary>Host rules M2: a <c>--maps</c> rotation plays each round in a shuffled order (RotationSupervisor.RotationTurns).</summary>
+    public bool ShuffledRotation => this[RuleId.ShuffledRotation] != 0;
     public float CaptureSeconds => this[RuleId.CaptureTime];
     public float NeutraliseSeconds => this[RuleId.NeutraliseTime];
 

@@ -34,7 +34,7 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal(RuleCatalog.All.Count, RuleCatalog.All.Select(e => e.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.DoesNotContain(RuleCatalog.All, e => e.Key.Contains("sprint", StringComparison.OrdinalIgnoreCase) || e.Label.Contains("Lethal", StringComparison.OrdinalIgnoreCase));   // no sprint-off rule; Lethal is a preset
         RuleId[] effective = [RuleId.ScoreLimit, RuleId.SeizeScoreLimit, RuleId.TimeLimit, RuleId.PlayersPerSide, RuleId.Countdown, RuleId.RespawnTime, RuleId.FriendlyFire,
-            RuleId.ArmourMax, RuleId.ArmourRegen, RuleId.Perks, RuleId.Decorators, RuleId.CaptureTime, RuleId.NeutraliseTime];
+            RuleId.ArmourMax, RuleId.ArmourRegen, RuleId.Perks, RuleId.Decorators, RuleId.CaptureTime, RuleId.NeutraliseTime, RuleId.ShuffledRotation];   // host rules M2: shuffled rotation wired
         Assert.Equal(effective.Order(), RuleCatalog.Effective.Select(e => e.Id).Order());
         Assert.Equal(RuleTier.Core, RuleCatalog.Of(RuleId.ShuffledRotation).Tier);   // mockup round 1: beside map and rotation
         Assert.Equal((20, 10, 50), (RuleCatalog.Of(RuleId.CaptureTime).Default, RuleCatalog.Of(RuleId.NeutraliseTime).Default, RuleCatalog.Of(RuleId.SeizePointSpawnExtra).Default));
@@ -288,7 +288,7 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal("This server runs another content profile (musou).", ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.Musou, ContentExtras.All));
         Assert.Equal("This build plays Faithful only.", ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.All, ContentExtras.None, extrasCompiled: false));
         Assert.DoesNotContain("--content", toFaithful);
-        Assert.Equal(ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x"), ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.None, ContentExtras.Weather));   // weather is not part of the join check
+        Assert.Equal(ConnectFailure.SettingsDifferText, ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.None, ContentExtras.Weather));   // weather is not part of the join check; host rules M2: the same profile names no lobby choice
         Assert.Equal(ConnectFailure.RejectText(RejectReason.ServerFull, "full"), ConnectFailure.RejectText(RejectReason.ServerFull, "full", ContentExtras.All, ContentExtras.None));
     }
 

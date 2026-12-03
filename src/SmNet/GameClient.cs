@@ -150,6 +150,17 @@ public sealed record ClientOptions
     /// <summary>A stall longer than this gets no more keep-alives, so a client that is truly hung still times out on the server.</summary>
     public TimeSpan KeepAliveBound { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Host rules M2 (owner 2026-12-01: "Players automatically swap to the server they joins active profile, and follow it if it changes later"): a Challenge naming another Classic PvP content
+    /// profile stops this join before its Hello with <see cref="GameClient.SwitchProfileTo"/> set, so the owner of the client joins again on that profile (<see cref="ProfileFollow"/>). Off by
+    /// default (engine-free tests and tools keep the refusal); the Godot client turns it on (restore switch <c>--no-profile-follow</c>).
+    /// </summary>
+    public bool FollowServerProfile { get; init; }
+
+    /// <summary>Host rules M2: the profile switches already made in a row for this join (the Godot client counts them across its views); at <see cref="ProfileFollow.MaxSwitches"/> the join is
+    /// refused instead of switching again (<see cref="ProfileFollow.Decide"/>).</summary>
+    public int ProfileSwitchesSoFar { get; init; }
+
     // ---- net/responsive (ours; GameClient.Latency.cs) ----
     /// <summary>The latency readout (<see cref="NetLatencyReadout"/>): seconds between two <c>NETLAT</c> lines; 0 (default): off unless <c>SM_NET_LATENCY</c> is set.</summary>
     public double LatencyReadout { get; init; }

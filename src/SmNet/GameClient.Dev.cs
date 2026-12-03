@@ -43,6 +43,17 @@ public sealed partial class GameClient
         return true;
     }
 
+    /// <summary>
+    /// Host rules M2: sends the developer tools' NEW MATCH (<see cref="DevNewMatch"/>): the mode, the map (<paramref name="map"/>: the current one, a Classic map by <paramref name="mapName"/>, or a
+    /// map file by <paramref name="fileIndex"/> and <paramref name="fileCheck"/>), the host rules and the content profile. False, and nothing sent, unless connected as a player.
+    /// </summary>
+    public bool SendDevNewMatch(GameMode mode, DevMatchMap map, string mapName, byte fileIndex, int fileCheck, ContentExtras content, RuleSet rules)
+    {
+        if (Status != ClientStatus.Connected || _options.Observer) return false;
+        _transport.Send(Protocol.Write(new DevNewMatch(_session, mode, map, mapName, fileIndex, fileCheck, content, RuleSetCodec.Encode(rules))));
+        return true;
+    }
+
     // ---- cancel-editor (protocol 80): the cancel table, kept the same as the server's ----
     readonly Dictionary<int, DevCancelSync> _cancelChunks = new();
     uint _cancelChunkHash;

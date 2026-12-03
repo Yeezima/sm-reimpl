@@ -283,6 +283,75 @@ public sealed class DevMapFilePickTests : IDisposable
         h.Run(TimeSpan.FromSeconds(0.5));
     }
 
+    // ---- host rules M2 (review M1): NEW MATCH with a map file ----
+
+    static readonly RuleSet Respawn20 = RuleSet.Default.With(RuleId.RespawnTime, 200);
+
+    static void NewMatchFile(Harness h, GameMode mode, int index, string fileName, RuleSet rules, ContentExtras content, bool wait = true)
+    {
+        Assert.True(h.Clients[0].SendDevNewMatch(mode, DevMatchMap.File, "", (byte)index, CustomMaps.PickCheck(fileName), content, rules));
+        h.Run(TimeSpan.FromSeconds(0.1));
+        if (!wait) return;
+        Assert.True(h.Server.WaitForDevFilePick(), "the map-file check finished");
+        h.Run(TimeSpan.FromSeconds(0.3));
+    }
+
+    [Fact]
+    public void A_NEW_MATCH_map_file_carries_its_mode_rules_and_profile_to_the_supervisor()
+    {
+        string arena = Save("arena.smmap", "arena", "Seize Arena");
+        var (h, _) = Make(WithModeMaps(Supervised()));
+        NewMatchFile(h, GameMode.SeizeGround, 0, "arena.smmap", Respawn20, ContentExtras.All);
+        Assert.Equal(new MatchPick(Path.GetFullPath(arena), null, "seize", Respawn20, ContentExtras.All), h.Server.Picked);
+        Assert.True(h.Server.RotationDue);
+    }
+
+    [Fact]
+    public void A_NEW_MATCH_map_file_without_capture_points_plays_Annihilation_for_that_match_and_keeps_Seize_Ground_as_the_mode()
+    {
+        Save("open.smmap", "blank", "No Points");
+        var (h, _) = Make(WithModeMaps(Supervised()));   // an Annihilation server: the target is the NEW MATCH's Seize Ground (FilePickTarget)
+        NewMatchFile(h, GameMode.SeizeGround, 0, "open.smmap", Respawn20, ContentExtras.Gore);
+        Assert.Equal(("annihilation", (string?)"seize", (ContentExtras?)ContentExtras.Gore), (h.Server.PickedModeOverride, h.Server.PickedHomeMode, h.Server.PickedContent));
+        Assert.Equal(DevNote.MapModeFallback, h.Clients[0].Dev!.Note);
+    }
+
+    [Fact]
+    public void A_NEW_MATCH_of_the_unchanged_file_being_played_restarts_only_when_nothing_else_changes()
+    {
+        string a = Save("a.smmap", "arena", "Arena A");
+        var (h, log) = Make(WithModeMaps(Supervised(current: a)), map: GameFor(a));
+        NewMatchFile(h, GameMode.Annihilation, 0, "a.smmap", RuleSet.Default, ContentExtras.Gore);   // the server's own mode, rules and profile
+        Assert.Null(h.Server.PickedMap);
+        Assert.False(h.Server.RotationDue);
+        Assert.Contains(log, l => l.Contains("is the map being played, unchanged: restart match"));
+        var (h2, _) = Make(WithModeMaps(Supervised(current: a)), map: GameFor(a));
+        NewMatchFile(h2, GameMode.Annihilation, 0, "a.smmap", Respawn20, ContentExtras.Gore);   // new rules: a switch, the same file
+        Assert.Equal(new MatchPick(Path.GetFullPath(a), null, "annihilation", Respawn20, ContentExtras.Gore), h2.Server.Picked);
+    }
+
+    [Fact]
+    public void A_plain_file_pick_during_a_NEW_MATCH_check_waits_and_the_NEW_MATCH_keeps_its_settings()
+    {
+        // review M1: the plain pick used to clear the NEW MATCH's settings before it was answered "still being checked"
+        string arena = Save("arena.smmap", "arena", "Seize Arena");
+        Save("b.smmap", "arena", "Arena B");
+        var (h, _) = Make(WithModeMaps(Supervised()));
+        using var hold = new ManualResetEventSlim(false);
+        h.Server.DevFilePickHoldForTests = hold;
+        var me = h.Clients[0];
+        NewMatchFile(h, GameMode.SeizeGround, 0, "arena.smmap", Respawn20, ContentExtras.All, wait: false);
+        h.Run(TimeSpan.FromSeconds(0.2));
+        Assert.Equal(DevNote.MapLoading, me.Dev!.Note);
+        me.SendDevCommand(DevCommandKind.PickMapFile, 1, true, CustomMaps.PickCheck("b.smmap"));
+        h.Run(TimeSpan.FromSeconds(0.3));
+        Assert.Equal((DevNote.MapLoading, "A map file is still being checked; wait a moment."), (me.Dev!.Note, me.Dev.Text));
+        hold.Set();
+        Assert.True(h.Server.WaitForDevFilePick(), "the map-file check finished");
+        h.Run(TimeSpan.FromSeconds(0.3));
+        Assert.Equal(new MatchPick(Path.GetFullPath(arena), null, "seize", Respawn20, ContentExtras.All), h.Server.Picked);
+    }
+
     [Fact]
     public void A_mode_pick_keeps_a_map_file_with_capture_points_for_Seize_Ground()
     {
@@ -398,16 +467,14 @@ public sealed class DevMapFilePickTests : IDisposable
         Assert.Equal(["--custom-map", b, "--rotation-child", "--mode", "annihilation"], rotation);
 
         string file = Path.Combine(_dir, "pick.txt");
-        File.WriteAllText(file, b + "\nannihilation");
-        Assert.Equal(b, RotationSupervisor.TakePick(file, out string? mode));
-        Assert.Equal("annihilation", mode);
+        File.WriteAllText(file, "map=" + b + "\nfallback=annihilation");
+        Assert.Equal(new MatchPick(b, "annihilation"), RotationSupervisor.TakePick(file));
         Assert.False(File.Exists(file));
-        File.WriteAllText(file, b);
-        Assert.Equal(b, RotationSupervisor.TakePick(file, out mode));
-        Assert.Null(mode);
-        File.WriteAllText(file, Path.Combine(_dir, "gone.smmap"));
+        File.WriteAllText(file, "map=" + b);
+        Assert.Equal(new MatchPick(b), RotationSupervisor.TakePick(file));
+        File.WriteAllText(file, "map=" + Path.Combine(_dir, "gone.smmap"));
         Assert.Null(RotationSupervisor.TakePick(file));
-        File.WriteAllText(file, "relative.smmap");
+        File.WriteAllText(file, "map=relative.smmap");
         Assert.Null(RotationSupervisor.TakePick(file));
     }
 }
