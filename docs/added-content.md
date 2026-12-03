@@ -1,7 +1,6 @@
 # Added content: the boundary
 
-The owner (2026-10-28, verbatim): "i want to retain the ability to separate the 'added content' work from the rest of the project at any
-time. the first 'meta' milestone for the project is still a '95% or more faithful reproduction of sm1 with a new game engine'."
+The owner's October 28 goal was to keep added content separable and target at least 95% fidelity to the original Space Marine multiplayer in the mod's Classic profile.
 
 **Added content** is a whole system, faction, mode or mechanic SM1 multiplayer did not have, removable in one piece: the Ork Boy, gore, future
 executions. The owner's changes to things SM1 had (the bolter balance, the blind grenade by facing, the spawn-room blockers above jump height,
@@ -322,3 +321,17 @@ The owner-approved player feel batch (coordination `decisions/2026-11-29-player-
 | Client | `NetworkView.cs` (the reticle's spread fraction) and `NetworkView.Spread.cs` (the view kick's handling set) pass `MoveFire` for the idle band; `NetworkView.SentShotRay` (`NetworkView.Bullets.cs`) draws the own shot on the server's ray (`MoveFire.ShotRay`: a converged shot from the state before its tick, `GameClient.TryPredictedBefore` / `SmNet.PredictedBefore`: the kept prediction, the acknowledged server state, or the newest's predecessor); `--old-move-fire` in `NetworkView.Bodies.cs`. M5 (the firing upper body over the moves): `client/Extras/FirstShot/` (`NetworkView.MoveFire.cs`, `CharacterViewer.MoveFire.cs`, the engine-free `MoveFireAim.cs`) behind the hooks `NetworkView.ExtrasMoveFireLayers` (after the rush, evade and flight poses), `NetworkView.ExtrasMoveFireRaise` (in `HipStancePlace`, after placing) and `CharacterViewer.ExtrasMoveFireOverlay` (after `ExtrasPoseOverlay`), all pinned in `ExtrasBoundaryTests.Hooks`; `HipTrack.HipFrame` and `HipTrack.ReapplyFrame` in core (the pose applied once more at the end of `Place` on a frame added content marks); client look aid `--old-move-fire-pose`. |
 | Restore | `--old-move-fire` on the server and every client (as `--old-first-shot`, a server the client starts itself does not get it); `--old-first-shot` turns move fire off too. |
 | Tests | `tests/SmNet.Tests/Extras/FirstShot/MoveFire*` (evades, charge, accuracy, isolation digests captured on f6baceca), `FirstShotPredictionTests` (move fire cases), `Extras/Warfront/Pins/MoveFireCrowdPin`, `MoveFireAimTests` (M5's arm correction, engine-free), `MoveFireReviewTests` (the client/server ray agreement, a trigger held through a move's end, `World.Step` origins, ledge, wall, death and overheat); item 1's tests of rules move fire changes run with `--old-move-fire` (`FirstShotKit.Item1`). |
+
+
+## 15. Classic host rules (host rules M1, 2026-12-01; decision 2026-12-01-host-rules-match-chooser)
+
+**Core, not added content.** The rule-set plumbing (`src/SmSim/Rules/`: `RuleCatalog`, `RuleSet`, `RuleSetCodec`, `RuleShareCode`; `SimConfig.Rules`; the Challenge's rules
+blob, protocol 96; `--rules`; `src/SmContent/RulePresetStore.cs`) and the rules that are the original's host options or the match's own timers live in the core and run on every
+profile, Faithful included, and in a build without extras: score limits, time limit, players per side, countdown, respawn time, friendly fire (Off / On), max armour, armour
+regeneration, perks on/off, the player decorator HUD, Seize capture and neutralise times (lead ruling 2026-12-02: perks, max armour and armour regeneration are original host
+options). A faithful match with every rule at its default is the original game: the default set adds nothing to the config hash and 2 bytes to the Challenge.
+
+**Variants (from M4/M5) are behind the switch.** Spawn protection, friendly fire's Reflect, the class and weapon limits, equipment off, damage, health and headshot scales, health
+regeneration off, gravity, jump pack fuel and recharge, infinite ammo and executions off will live in `Extras/HostRules/` behind `Extras*` hooks, so an extras-off build lacks them.
+The owner allows them on a Faithful-profile server on the usual build (2026-12-01). Until then `RuleSet.Validate` refuses them on the server (`--rules`) and the client (the
+Challenge), and the catalog marks them not yet effective.

@@ -2,7 +2,7 @@
 
 ## Phases (owner, 2026-10-29)
 
-Order: demo → full game → new content → standalone game + engine move as one phase.
+SM-Reimpl is an unofficial PC multiplayer mod for *Warhammer 40,000: Space Marine* (2011). It requires the original Steam installation. The original phase outline and milestone log below are historical development context.
 
 ### Phase 1: pre-alpha demo (pure sm1)
 manufactorum only. annihilation + seize ground. every class, every perk, roughly authentic.
@@ -17,7 +17,7 @@ manufactorum only. annihilation + seize ground. every class, every perk, roughly
 
 **not in it:** other maps, exterminatus, progression
 
-### Phase 2: the full game
+### Phase 2: expand multiplayer coverage
 all of sm1's multiplayer redone.
 
 - every mp map, one at a time. manufactorum is the template
@@ -31,23 +31,9 @@ exterminatus is the biggest job in here. there's no ai at all yet. maps first so
 orks (already started), gore (paused on `gore/g1-sim`), whatever's next. it all stays behind `--content` in `Extras/`
 (`docs/added-content.md`), so the faithful build never breaks.
 
-### Phase 4: a standalone game with original assets, and the engine move
-A possible later phase: the project becomes a standalone game with its own original assets, no longer reading SM1's files,
-and moves to a new engine (Unreal Engine 5 is the candidate), both done as one phase. Better visuals mostly come from new
-assets; UE5 running SM1's 2011 assets gains little. As a standalone game it would carry its own setting and names rather
-than the original game's.
-
-**Blockers to settle first:**
-- **UE5 and GPL-3.0.** The Unreal EULA and the GPL are widely considered incompatible (to be checked), which would keep GPL code from shipping linked into UE5. The port
-  would then need a licence change first, or the client stays on Godot (or another GPL-compatible engine).
-- UE5 has no official C#: the simulation and netcode would need a rewrite in C++ or an unofficial C# plugin.
-
-The server, simulation and netcode do not depend on the engine, so they carry over. Only the client is rebuilt.
-
 ### Open questions
 - does "all perks" mean as they worked at sm1 launch, or after the last patch?
 - is any of exterminatus wanted in the demo?
-- what licence would the project use for the standalone game (phase 4)?
 
 ## Milestone log
 

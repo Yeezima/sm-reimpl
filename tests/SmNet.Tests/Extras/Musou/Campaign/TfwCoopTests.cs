@@ -39,6 +39,7 @@ public class TfwCoopTests
         Assert.Equal(ClientStatus.Rejected, fifth.Status);
         Assert.Equal(RejectReason.ServerFull, fifth.RejectedBecause);
         Assert.Contains("4 players", fifth.RejectDetail);
+        Assert.Equal("The server is full (this match takes 4 players).", ConnectFailure.RejectText(fifth.RejectedBecause, fifth.RejectDetail));   // Musou's cap, said once
         Assert.Equal(4, h.Server.Players.Count);
         // A place freed is a place taken: one leaves, another joins.
         h.Clients[0].Leave();

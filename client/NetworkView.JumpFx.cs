@@ -52,6 +52,8 @@ public partial class NetworkView
     }
 
     readonly Dictionary<int, JumpFxTrack> _jumpFx = new();
+    readonly HashSet<int> _jumpSeen = new();
+    readonly List<int> _jumpGone = new();
     readonly List<FxEffect> _reticule = new();
     int _thrustFx, _apexFx, _diveFx, _dashFx, _idleFx, _reticuleShown, _burstFx;
     bool _reticuleLogged;
@@ -78,12 +80,20 @@ public partial class NetworkView
     {
         if (_client is null || _config is null || _catalogue is null || _fx is null) return;
         if (_packWatch.Count > 0) PackWatchFrame();
-        var seen = new HashSet<int>();
+        var seen = FxPlayer.OldFrame ? new HashSet<int>() : _jumpSeen;   // perf-fx-sound churn: one set and one list kept for the frame loop (--old-fx-frame: new ones each frame)
+        seen.Clear();
         JumpFxFor(me, own: true);
         OwnPackFxHide();
         seen.Add(me.PlayerId);
         foreach (var s in _lastOthers) { JumpFxFor(s, own: false); seen.Add(s.PlayerId); }
-        foreach (var gone in _jumpFx.Keys.Where(id => !seen.Contains(id)).ToList()) { StopAll(_jumpFx[gone]); _jumpFx.Remove(gone); }
+        if (FxPlayer.OldFrame)
+            foreach (var gone in _jumpFx.Keys.Where(id => !seen.Contains(id)).ToList()) { StopAll(_jumpFx[gone]); _jumpFx.Remove(gone); }
+        else
+        {
+            _jumpGone.Clear();
+            foreach (var id in _jumpFx.Keys) if (!seen.Contains(id)) _jumpGone.Add(id);   // the same keys in the same order as the query
+            foreach (var gone in _jumpGone) { StopAll(_jumpFx[gone]); _jumpFx.Remove(gone); }
+        }
         PoundIndicator(me);
     }
 

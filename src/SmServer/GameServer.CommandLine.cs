@@ -32,6 +32,8 @@ public sealed record ServerArguments
     public GameMode Mode { get; init; } = GameMode.Annihilation;
     /// <summary>False for --mode ffa (no teams).</summary>
     public bool Teams { get; init; } = true;
+    /// <summary>--rules (host rules M1): the match's host rules from a share code (<see cref="RuleShareCode"/>); null: the original rules. --score-limit, --time-limit, --friendly-fire and --countdown overlay it.</summary>
+    public RuleSet? Rules { get; init; }
     public int? ScoreLimit { get; init; }
     public float? TimeLimitMinutes { get; init; }
     public bool? FriendlyFire { get; init; }
@@ -176,6 +178,7 @@ public static class ServerCommandLine
           --map <name|none>             multiplayer map (default mp_tdm_09 when installed; none = flat placeholder ground; --content musou: tfw_war, Ashfall Citadel, generated; tfw_war_m09 restores the old Manufactorum war; both need --content musou)
           --custom-map <file.smmap>     play a Mapmaker map (added content; not with --map or --maps; clients need the same file, found by name in their maps folder, or --custom-map)
           --mode annihilation|seize|ffa match rules (default annihilation)
+          --rules <code>                host rules (Classic PvP) from a share code (SMR1-...); default the original rules; the four flags below overlay it; clients take the rules from the server
           --score-limit <1-65535>       score limit (default per mode; provisional)
           --time-limit <minutes>        time limit, 0 = none (provisional)
           --friendly-fire on|off        friendly fire (provisional default off)
@@ -242,7 +245,7 @@ public static class ServerCommandLine
 
     static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
-        ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
+        ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
 
     /// <summary>Parses the arguments; false with a one-line <paramref name="error"/> for an unknown flag, a missing or invalid value, or a stray word.</summary>
@@ -343,6 +346,11 @@ public static class ServerCommandLine
                         a = a with { Teams = value != "ffa", Mode = value == "seize" ? GameMode.SeizeGround : GameMode.Annihilation };
                     else bad = "annihilation, seize or ffa";
                     break;
+                case "--rules":
+                    if (!RuleShareCode.TryDecode(value, out var hostRules, out string rulesError)) { error = $"--rules: {rulesError}"; return false; }
+                    if (!hostRules.Validate(out string rulesRefused)) { error = $"--rules: {rulesRefused}"; return false; }
+                    a = a with { Rules = hostRules };
+                    break;
                 case "--score-limit":
                     if (Int(value) is { } limit && limit is > 0 and <= ushort.MaxValue) a = a with { ScoreLimit = limit }; else bad = "a whole number from 1 to 65535";
                     break;
@@ -422,8 +430,56 @@ public static class ServerCommandLine
             error = "--maps is Classic PvP only; Warfront runs its own stages (leave --maps out with --content warfront)";
             return false;
         }
+        if (a.Rules is { IsDefault: false } && (a.Content.HasFlag(ContentExtras.Musou) || a.Content.HasFlag(ContentExtras.Warfront)))
+        {
+            error = "--rules is Classic PvP only (not with --content musou or warfront)";
+            return false;
+        }
+        if (!a.Teams && a.Rules is { } ffaRules && FfaIgnoredRules(ffaRules) is { Length: > 0 } ignored)
+        {
+            // Host rules review: --mode ffa runs no match flow (no limits, countdown, sides or friendly fire), so a code that changes one would be silently ignored.
+            error = $"--rules: --mode ffa has no match flow, so these rules would do nothing: {ignored} (leave them at the original or play --mode annihilation or seize)";
+            return false;
+        }
         result = a;
         return true;
+    }
+
+    /// <summary>
+    /// Host rules M1: the rules this server runs: <see cref="ServerArguments.Rules"/> (default the original rules) with the older flags laid over it: --score-limit sets the
+    /// current mode's score limit (each mode keeps its own), --time-limit (minutes, to whole seconds; a time under a second is 1 s), --friendly-fire, --countdown (to tenths, halves up).
+    /// </summary>
+    public static RuleSet HostRules(ServerArguments a)
+    {
+        if (!ClassicHostRules(a)) return RuleSet.Default;   // Musou and Warfront keep the original rules in the config; their older flags reach the match rules alone (MatchRulesFor)
+        var rules = a.Rules ?? RuleSet.Default;
+        if (a.ScoreLimit is { } limit) rules = rules.With(a.Mode == GameMode.SeizeGround ? RuleId.SeizeScoreLimit : RuleId.ScoreLimit, limit);
+        if (a.TimeLimitMinutes is { } minutes)
+            rules = rules.With(RuleId.TimeLimit, minutes <= 0f ? 0 : Math.Clamp((int)MathF.Round(minutes * 60f, MidpointRounding.AwayFromZero), 1, RuleCatalog.Of(RuleId.TimeLimit).Max));
+        if (a.FriendlyFire is { } ff) rules = rules.With(RuleId.FriendlyFire, ff ? 1 : 0);
+        if (a.CountdownSeconds is { } countdown) rules = rules.With(RuleId.Countdown, Math.Clamp((int)MathF.Round(countdown * 10f, MidpointRounding.AwayFromZero), 0, RuleCatalog.Of(RuleId.Countdown).Max));
+        return rules;
+    }
+
+    /// <summary>Host rules review: true when the server plays Classic PvP (not Musou Mode or Warfront), the only place host rules apply.</summary>
+    public static bool ClassicHostRules(ServerArguments a) => !a.Content.HasFlag(ContentExtras.Musou) && !a.Content.HasFlag(ContentExtras.Warfront);
+
+    /// <summary>The match-flow rules --mode ffa ignores (it has no match flow): those the set changes, by label, comma separated; empty when none.</summary>
+    public static string FfaIgnoredRules(RuleSet rules) =>
+        string.Join(", ", new[] { RuleId.ScoreLimit, RuleId.TimeLimit, RuleId.PlayersPerSide, RuleId.Countdown, RuleId.FriendlyFire }
+            .Where(id => rules[id] != RuleCatalog.Of(id).Default).Select(id => RuleCatalog.Of(id).Label));
+
+    /// <summary>
+    /// The match rules this server starts with: in Classic PvP the host rules' match-flow part (<see cref="RuleSet.ApplyMatch"/>); in Musou Mode and Warfront the older flags
+    /// (--countdown, --time-limit, --friendly-fire, --score-limit) on the match rules alone, exactly as before host rules (the config keeps <see cref="RuleSet.Default"/>).
+    /// </summary>
+    public static MatchRules MatchRulesFor(ServerArguments a, RuleSet hostRules)
+    {
+        if (ClassicHostRules(a)) return RuleSet.ApplyMatch(new MatchRules { Mode = a.Mode }, hostRules);
+        var rules = new MatchRules { CountdownTime = a.CountdownSeconds ?? MatchRules.DefaultCountdown };
+        if (a.TimeLimitMinutes is { } minutes) rules = rules with { TimeLimit = minutes * 60f };
+        if (a.FriendlyFire is { } friendlyFire) rules = rules with { FriendlyFire = friendlyFire };
+        return rules with { Mode = a.Mode, ScoreLimit = a.ScoreLimit ?? MatchRules.For(a.Mode).ScoreLimit };
     }
 
     static int? Int(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : null;

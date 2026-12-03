@@ -903,6 +903,7 @@ public static partial class Loadouts
     /// </summary>
     public static int PerkIndex(SimConfig c, PlayerState s, int slot)
     {
+        if (!c.Rules.Perks) return -1;   // host rules M1: perks off, nobody has one (the class default perk included)
         int first = ValidPerk(c, s.Class, s.Perk1) ? s.Perk1 : DefaultPerk(c, s.Class);
         if (slot == 1) return first;
         return slot == 2 && ValidPerk(c, s.Class, s.Perk2) && s.Perk2 != first ? s.Perk2 : -1;
@@ -946,6 +947,13 @@ public static partial class Loadouts
     /// not below 0) and multipliers.
     /// </summary>
     public static BodyStats Body(SimConfig c, PlayerState s)
+    {
+        var body = PerkBody(c, s);
+        return c.Rules.TouchesBody ? c.Rules.ApplyBody(body) : body;   // host rules M1: max armour, armour regeneration
+    }
+
+    /// <summary>The body as the class and its perks leave it, before the host rules (<see cref="Body"/>).</summary>
+    static BodyStats PerkBody(SimConfig c, PlayerState s)
     {
         c = c.For(s.Class);   // Ork O4: the class's own body
         var body = new BodyStats(c.HealthMax, c.HealthRegenDelay, c.HealthRegenRate, c.ShieldMax, c.ShieldRegenDelay, c.ShieldRegenRate, 1f, 1f, 1f);

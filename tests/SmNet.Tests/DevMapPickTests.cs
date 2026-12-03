@@ -102,6 +102,7 @@ public sealed class DevMapPickTests
         h.Clients[0].SendDevCommand(DevCommandKind.PickMap, 2, true);
         h.Run(TimeSpan.FromSeconds(0.3));
         Assert.Equal("mp_tdm_17", h.Server.PickedMap);
+        Assert.Equal((DevNote.Applied, "A map or mode change is already on its way."), (h.Clients[0].Dev!.Note, h.Clients[0].Dev!.Text));   // devtools-mode-pick review: said in words, not "Done."
     }
 
     [Fact]
