@@ -208,13 +208,15 @@ public class HudRedrawTests
     {
         string redraw = File.ReadAllText(Path.Combine(RepoRoot(), "client", "HudRedraw.cs"));
         var order = Regex.Matches(Regex.Match(redraw, @"const int (SegStatus = 0[^;]*);").Groups[1].Value, @"(Seg\w+) = (\d+)").ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value));
-        Assert.Equal(9, order.Count);   // eight segments and the count
+        Assert.Equal(11, order.Count);   // ten segments and the count (HUD options added SegTags and SegCross)
         string hud = File.ReadAllText(Path.Combine(RepoRoot(), "client", "Hud.cs"));
         string body = hud[hud.IndexOf("void DrawHud()", StringComparison.Ordinal)..];
         body = body[..body.IndexOf("void DrawStatus(", StringComparison.Ordinal)];
-        // The in-game path (after the not-in-game early return) moves through the segments strictly upwards.
+        // The in-game path (after the not-in-game early return) moves through the segments strictly upwards; SegCentre is entered inside DrawCentre, called between SegCross and SegTop.
         string inGame = body[(body.IndexOf("return; }", StringComparison.Ordinal) + 1)..];
-        var seen = Regex.Matches(inGame, @"\bSeg\((Seg\w+)\)").Select(m => order[m.Groups[1].Value]).ToList();
-        Assert.Equal(Enumerable.Range(1, 7).ToList(), seen);
+        var seen = Regex.Matches(inGame, @"\bSeg\((Seg\w+)\)|\bDrawCentre\(").Select(m => m.Groups[1].Success ? order[m.Groups[1].Value] : order["SegCentre"]).ToList();
+        Assert.Equal(Enumerable.Range(1, 9).ToList(), seen);
+        string centre = hud[hud.IndexOf("void DrawCentre(", StringComparison.Ordinal)..];
+        Assert.Contains("Seg(SegCentre)", centre[..centre.IndexOf("DrawSwitchCards(", StringComparison.Ordinal)]);
     }
 }
