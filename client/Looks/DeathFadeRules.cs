@@ -50,9 +50,11 @@ public sealed class DeathFadeRules
 
     /// <summary>
     /// One frame: <paramref name="enabled"/> false (switch off, bot, spectator, match ended, disconnected, added content's screen) clears at once; <paramref name="dead"/> and
-    /// <paramref name="respawnLeft"/> are the own record's; <paramref name="dt"/> the frame's wall time. Returns the opacity.
+    /// <paramref name="respawnLeft"/> are the own record's (death screen M3b: the picked spawn row's time left, a control point's 5 s longer); <paramref name="dt"/> the frame's wall time.
+    /// <paramref name="fadeTotal"/> (M3b): the time the fade's length is taken from when it is not the time left itself (the spawn room's respawn time: Rapid Deployment's 1 s fade stays 1 s when a
+    /// point is picked); null: the time left. Returns the opacity.
     /// </summary>
-    public float Step(bool enabled, bool dead, float respawnLeft, float dt)
+    public float Step(bool enabled, bool dead, float respawnLeft, float dt, float? fadeTotal = null)
     {
         if (!enabled) { Reset(); return 0f; }
         dt = MathF.Max(0f, dt);
@@ -65,8 +67,8 @@ public sealed class DeathFadeRules
             // The time left runs on by the frame time between ticks, kept within one tick below the newest value (never above it): frames and ticks out of step give no stair.
             _left = float.IsNaN(_lastReported) ? reported : Math.Clamp(_left - dt, MathF.Max(0f, reported - TickSeconds), reported);
             _lastReported = reported;
-            _total = MathF.Max(_total, reported);
-            if (_total < CutSeconds) { _alpha = 0f; return _alpha; }   // a cut: DEPLOY, round start, instant respawn
+            _total = MathF.Max(_total, fadeTotal is { } ft && float.IsFinite(ft) ? MathF.Max(0f, ft) : reported);
+            if (_total < CutSeconds && reported < CutSeconds) { _alpha = 0f; return _alpha; }   // a cut: DEPLOY, round start, instant respawn
             if (_guarded) { _alpha = MathF.Max(0f, _alpha - dt / GuardFadeSeconds); return _alpha; }
             float target = OutAlpha(_left, _total);
             _alpha = target >= _alpha ? target : MathF.Max(target, _alpha - BackPerSecond * dt);

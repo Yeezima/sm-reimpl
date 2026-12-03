@@ -664,6 +664,7 @@ public sealed partial class GameServer
             return WithBoundedBody(WithBoundedView(peer.LastApplied, BoundedViewTick(peer, peer.LastApplied.ViewTick)), peer.LastAppliedAck, BodySlack);
         });
         if (World.DevFlags != DevToolsFlags.None) World.ApplyDevTools();   // protocol 80: infinite ammunition and jump-pack power (DevTools.cs)
+        SeizeOwnersAid();   // death screen M3b test aid SM_SEIZE_OWNERS (loopback only; GameServer.SeizeOwnersAid.cs)
         foreach (var peer in byPlayer.Values)
         {
             foreach (var stale in peer.Inputs.Keys.TakeWhile(t => t <= World.Tick).ToList()) peer.Inputs.Remove(stale);

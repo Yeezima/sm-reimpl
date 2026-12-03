@@ -61,6 +61,11 @@ public sealed partial class Hud : Control
         /// lines and the banner move down into zone F (y 310 to 500, under the countdown). False with <c>--old-death-screen</c> and in a mode with its own death screen (as before).
         /// </summary>
         public bool NewDeathScreen;
+        /// <summary>
+        /// Death screen redesign (zone F while dead, virtual units): the first reward line's baseline, the movie's reward lines' shift down, the banner's lowest baseline. The M1 values (plan section 3.1)
+        /// by default; M3b's Classic screen (the original's layout) moves them to its reward zone at the bottom centre (<c>ClassicDeathLayout.Rewards</c>).
+        /// </summary>
+        public float DeadRewardTop = 340f, DeadMovieRewardShift = 96f, DeadBannerLowest = 490f;
         public float Health, HealthMax = 1f, Shield, ShieldMax = 1f;
         // Weapon in hand.
         public bool HasWeapon;
@@ -589,10 +594,10 @@ public sealed partial class Hud : Control
         var d = Data;
         float cx = vs.X / 2f + 10f;
         bool zoneF = !d.Alive && d.NewDeathScreen;   // death screen redesign: while dead the lines sit in zone F, under the countdown
-        float y = zoneF ? DeadRewardTop : 222f;
+        float y = zoneF ? d.DeadRewardTop : 222f;
         float step = zoneF ? 38f : 44f;
         bool movie = DrawMovieRewards(vs);   // ui/hud-fidelity: the movie's reward lines (Hud.Fidelity.cs)
-        if (movie) y = 250f + 49f * _events.Count + (zoneF ? DeadMovieRewardShift : 0f);   // under the movie's reward lines (32.65 stage pixels apart)
+        if (movie) y = 250f + 49f * _events.Count + (zoneF ? d.DeadMovieRewardShift : 0f);   // under the movie's reward lines (32.65 stage pixels apart)
         if (!movie)
         foreach (var (text, at, spec) in _events)
         {
@@ -605,11 +610,9 @@ public sealed partial class Hud : Control
             y += step;
             if (RewardDescription(spec ?? RewardTable.Kill) is { Length: > 0 } description) { Txt(description, cx, y - 8f, 20, new Color(1f, 1f, 1f, a), 0, 3, 0); y += 30f; }   // headshot medal: its description
         }
-        if (d.Banner.Length > 0) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
+        if (d.Banner.Length > 0) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
     }
 
-    /// <summary>Death screen redesign (zone F, plan section 3.1): the first reward line's baseline while dead, the movie's lines' shift down, the banner's lowest baseline (virtual units; ours).</summary>
-    const float DeadRewardTop = 340f, DeadMovieRewardShift = 96f, DeadBannerLowest = 490f;
 
     /// <summary>
     /// Kill feed, top right (footage: "killer [white weapon silhouette] victim", own side gold, enemy red, right edge 187 virtual units from
