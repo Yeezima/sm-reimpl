@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4623 spec table rows: **3459 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 867 rows of the changes document.
+Scanned 4652 spec table rows: **3486 tagged**, 762 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 874 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 498 | 427 | 413 | 132 | 12 |
+| Movement (critical) | 507 | 436 | 422 | 132 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,21 +53,21 @@ Scanned 4623 spec table rows: **3459 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3459** | 3133 | 2407 | 1047 | 37 |
+| **All areas** | **3486** | 3159 | 2433 | 1048 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2217 |
-| confidence: medium | 1183 |
-| confidence: low | 1112 |
-| notes: ours | 498 |
+| kind: ours | 2242 |
+| confidence: medium | 1197 |
+| confidence: low | 1124 |
+| notes: ours | 499 |
 | kind: interpretation | 478 |
 | notes: estimate | 370 |
-| kind: estimate | 275 |
+| kind: estimate | 276 |
+| kind: provisional | 114 |
 | confidence: none (low) | 112 |
-| kind: provisional | 111 |
 | notes: provisional | 88 |
 | kind: user's knowledge | 53 |
 | kind: choice | 45 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (498)
+### Movement (gameplay-critical) (507)
 
 *Spec section: Extracted parameters*
 
@@ -2277,10 +2277,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-809F3C7D` | Unknown state | armour when the victim was never seen damaged since he spawned (or was never seen), flesh once a health mark was seen; never both | kind: ours; confidence: medium | ours | Unknown state: compare with SM1 by listening A/B at the same distance and state. Ours: armour when the victim was never seen damaged since he spawned (or… | ☐ |
 | `R-EDCB92C7` | Own player as the victim | classed from the last fall of his own shield or health within 0.25 s, with the trail sample just before that fall as "before" (review F1, 2026-12-02: comparing now with 0.25 s ago gave a health-only hit within 0.25 s of the hit that broke his armour the… (s, shield points) | kind: ours; confidence: medium | ours | Own player as the victim: compare with SM1 by listening A/B at the same distance and state. Ours: classed from the last fall of his own shield or health within 0.25 s… | ☐ |
 | `R-BDB4A678` | Armour book: a class with no armour | a class whose `ShieldMax` is 0 starts down (flesh) at first sight and never regenerates up; a report of shield left still lifts him (review F9, 2026-12-02) | kind: ours; confidence: medium | ours | Armour book: a class with no armour: compare with SM1 by listening A/B at the same distance and state. Ours: a class whose ShieldMax is 0 starts down (flesh) at first sight and… | ☐ |
-| `R-E069DCCA` | Armour book: report freshness | 2.0 (s) | kind: ours; confidence: low | ours (the old `OwnHitArmoured` window) | Armour book: report freshness: compare with SM1 by listening A/B at the same distance and state. Ours: 2.0. | ☐ |
+| `R-E069DCCA` | Armour book: report freshness | 2.0 (about 2 s from the report's arrival on the client, not from the server's damage tick) (s) | kind: ours; confidence: low | ours (the old `OwnHitArmoured` window; it is also the shortest armour regeneration delay a loadout can have, Artificer Armor's 2 s, and others' perks are not… | Armour book: report freshness: compare with SM1 by listening A/B at the same distance and state. Ours: 2.0 (about 2 s from the report's arrival on the client, not from the… | ☐ |
 | `R-F6D8D112` | Armour book: predicted break expiry | 0.75 (s) | kind: ours; confidence: low | ours | Armour book: predicted break expiry: compare with SM1 by listening A/B at the same distance and state. Ours: 0.75. | ☐ |
 | `R-6B8EC1A9` | Armour book: break margin | 0.5 (shield points) | kind: ours; confidence: low | ours (snapshot quantisation 1/255 of the maximum) | Armour book: break margin: compare with SM1 by listening A/B at the same distance and state. Ours: 0.5. | ☐ |
-| `R-065F8DBF` | Armour book: regeneration | up again the victim's class `ShieldRegenDelay` after the last damage seen (3.0 s when unknown) (s) | kind: estimate; confidence: medium; notes: ours; notes: open question | data (class body); perks of others unknown; the fallback ours | Armour book: regeneration: compare with SM1 by listening A/B at the same distance and state. Ours: up again the victim's class ShieldRegenDelay after the last damage… | ☐ |
+| `R-065F8DBF` | Armour book: regeneration | up again the victim's class `ShieldRegenDelay` after the last damage seen (3.0 s when unknown); with the host rule armour regeneration off (rate 0 in `HitBars.BodyOf`) never up again in that life (`VictimArmourBook.RegenDelayOf`: an infinite delay; a report… (s) | kind: estimate; confidence: medium; notes: ours; notes: open question | data (class body); perks of others unknown; the fallback ours | Armour book: regeneration: compare with SM1 by listening A/B at the same distance and state. Ours: up again the victim's class ShieldRegenDelay after the last damage… | ☐ |
 | `R-12C93C75` | Armour book: stale shield mark | a shield-only mark while the book has him down is ignored (it is older news, shown an interpolation delay after the report that broke the armour) | kind: ours; confidence: medium | ours | Armour book: stale shield mark: compare with SM1 by listening A/B at the same distance and state. Ours: a shield-only mark while the book has him down is ignored (it is… | ☐ |
 | `R-65CCAD8C` | Late body impact of an unpredicted own ranged hit (R3b) | one impact of the weapon in hand (hit-scan weapons only) at the victim's chest (+1.3 m) when the report has hits no own body impact sounded (matched like the predicted hits, 0.75 s) | kind: ours; confidence: medium | owner brief item 5 ("one contact cue", no drop) | Late body impact of an unpredicted own ranged hit (R3b): compare with SM1 by listening A/B at the same distance and state. Ours: one impact of the weapon in hand (hit-scan weapons only) at the… | ☐ |
 | `R-125263C6` | Others' melee hits confirmed by the damage mark | a mark change within -0.25 / +0.35 s of the candidate (the existing `Before` / `After`) confirms the inferred hit, as a fall of the own player's health does (s) | kind: ours; confidence: medium | protocol 71; owner "Include, with a clip" | Others' melee hits confirmed by the damage mark: compare with SM1 by listening A/B at the same distance and state. Ours: a mark change within -0.25 / +0.35 s of the candidate (the existing… | ☐ |
@@ -5346,7 +5346,7 @@ The Orks are an addition the owner keeps (the original multiplayer had Space Mar
 | `R-30496EEA` | Ork appearance rules | the server rebuilds an Ork's code from its look alone (`OrkAppearanceRules`): no pieces, colours, patterns, decals, lens or emblem, with or without the catalogue's rules; a look out of range is automatic and the SetupAck says Defaulted. So no custom emblem is… | kind: ours | design section 3 | Ork appearance rules: compare with SM1 by feel or video. Ours: the server rebuilds an Ork's code from its look alone… | ☐ |
 | `R-78B69A10` | Race change | a Setup naming a class of another race (to or from the Ork Boy) is acknowledged with the version the new look will have; the look, the race and the version change at the next respawn (as every loadout change); the side stays. A look of another race never… | kind: ours | customizer rule (changes at the respawn) applied to the race | Race change: compare with SM1 by feel or video. Ours: a Setup naming a class of another race (to or from the Ork Boy) is… | ☐ |
 | `R-55F1F3C3` | Ork side at the join | `GameServer.OnHello` passes `World.AssignSide(class, requested side)` to `World.Spawn(.., team:)` (the O4 rule above) | kind: ours | owner's decision (either team) | Ork side at the join: compare with SM1 by feel or video. Ours: GameServer.OnHello passes World.AssignSide(class, requested side) to… | ☐ |
-| `R-47C6CC8C` | Victim bar | the hit report's victim health and shield are the snapshot's fractions times the victim class's own maxima (`SimConfig.For(class)`; others' perks are not on the wire, as before); equal to the marine's in Parity, the boy's 85 / 0 in Data (health, shield) | kind: ours | design O5 row | Victim bar: compare with SM1 by feel or video. Ours: the hit report's victim health and shield are the snapshot's… | ☐ |
+| `R-47C6CC8C` | Victim bar | the hit report's victim health and shield are the snapshot's fractions times the victim class's own maxima (`SimConfig.For(class)`; others' perks are not on the wire, as before) under the match's host rules (`HitBars.BodyOf` applies `RuleSet.ApplyBody`: max… (health, shield) | kind: ours | design O5 row | Victim bar: compare with SM1 by feel or video. Ours: the hit report's victim health and shield are the snapshot's… | ☐ |
 
 *Spec section: The networked Ork: model and locomotion (Ork O7a; client only, not simulated, no protocol change)*
 

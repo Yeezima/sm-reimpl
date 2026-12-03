@@ -153,5 +153,12 @@ public sealed class VictimArmourBook
     /// <summary>Used when the class's delay is not known (s; ours, a guard so a break never lifts at once).</summary>
     public const float FallbackRegenDelay = 3f;
 
+    /// <summary>
+    /// The regeneration delay to feed the book for a body (<paramref name="delay"/> s, <paramref name="rate"/> shield points per s, as <c>HitBars.BodyOf</c> gives them under
+    /// the host rules): no regeneration (the host rule armour regeneration off, rate 0) is an infinite delay, so armour once down never comes up again in this life
+    /// (item 5 review M1, 2026-12-03); a report that he has shield left still lifts him.
+    /// </summary>
+    public static float RegenDelayOf(float delay, float rate) => rate <= HitFeedbackRules.DamageEpsilon ? float.PositiveInfinity : delay;
+
     static float Delay(Entry e) => e.RegenDelay > 0f ? e.RegenDelay : FallbackRegenDelay;
 }

@@ -86,9 +86,9 @@ public partial class NetworkView
             var body = HitBars.BodyOf(_config, o.Class);
             bool known = _bookMarkSeen.TryGetValue(o.PlayerId, out byte was);
             _bookMarkSeen[o.PlayerId] = o.DamageCount;
-            _armourBook.Seen(o.PlayerId, o.Alive, now, body.ShieldMax, body.ShieldRegenDelay);
+            _armourBook.Seen(o.PlayerId, o.Alive, now, body.ShieldMax, VictimArmourBook.RegenDelayOf(body.ShieldRegenDelay, body.ShieldRegenRate));
             if (known && o.Alive && PlayerHitFxRules.DamageMarkChanged(was, o.DamageCount))
-                _armourBook.Mark(o.PlayerId, now, o.DamageShield, o.DamageHealth, body.ShieldRegenDelay);
+                _armourBook.Mark(o.PlayerId, now, o.DamageShield, o.DamageHealth, VictimArmourBook.RegenDelayOf(body.ShieldRegenDelay, body.ShieldRegenRate));
         }
         if (_bookMarkSeen.Count > _lastOthers.Count || _armourBook.Count > _lastOthers.Count)   // a player who left is forgotten at once (a rejoin with his id is a first sight)
         {
@@ -103,7 +103,8 @@ public partial class NetworkView
     {
         if (_client is null || _config is null || hits.LastVictim <= 0 || hits.Hits <= 0) return;
         var victim = _lastOthers.FirstOrDefault(o => o.PlayerId == hits.LastVictim);
-        float regen = victim.PlayerId == hits.LastVictim ? HitBars.BodyOf(_config, victim.Class).ShieldRegenDelay : 0f;
+        var victimBody = victim.PlayerId == hits.LastVictim ? HitBars.BodyOf(_config, victim.Class) : null;
+        float regen = victimBody is null ? 0f : VictimArmourBook.RegenDelayOf(victimBody.ShieldRegenDelay, victimBody.ShieldRegenRate);
         int key = hits.LastMelee ? (_client.Predicted.MeleeHeavy ? VictimArmourBook.HeavyMeleeKey : VictimArmourBook.LightMeleeKey) : Loadouts.WeaponIndex(_config, _client.Predicted, _client.Predicted.Slot);
         bool wasUp = _armourBook.Up(hits.LastVictim, _connectedFor) != false;
         _armourBook.Report(hits.LastVictim, _connectedFor, hits.Hits, hits.ShieldDamage, hits.HealthDamage, hits.VictimShield, regen, key);
@@ -202,7 +203,7 @@ public partial class NetworkView
         {
             // the server's bit says his armour was already gone before this hit: the book has him down at once (sooner than his damage mark, which the interpolation delay holds back)
             var body = HitBars.BodyOf(_config, _lastOthers.FirstOrDefault(o => o.PlayerId == victim).Class);
-            _armourBook.Mark(victim, _connectedFor, shield: false, health: true, body.ShieldRegenDelay);
+            _armourBook.Mark(victim, _connectedFor, shield: false, health: true, VictimArmourBook.RegenDelayOf(body.ShieldRegenDelay, body.ShieldRegenRate));
         }
         return HitStruckRules.OfBit(shot.Armoured);
     }
