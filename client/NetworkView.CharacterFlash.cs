@@ -56,7 +56,7 @@ public partial class NetworkView
         if (point is { } at && _remotes.TryGetValue(victim, out var model) && GodotObject.IsInstanceValid(model) && model.IsInsideTree())
             _hitPoints[victim] = (model.ToLocal(at), _connectedFor);
         float delay = 5f;
-        foreach (var o in _lastOthers) if (o.PlayerId == victim) { delay = HitBars.BodyOf(_config, o.Class).ShieldRegenDelay; break; }
+        foreach (var o in _lastOthers) if (o.PlayerId == victim) { var body = HitBars.BodyOf(_config, o.Class); delay = VictimArmourBook.RegenDelayOf(body.ShieldRegenDelay, body.ShieldRegenRate); break; }   // item 5 review L3: armour regeneration off never re-arms armour up
         _armourFlash.Hit(victim, _connectedFor, armourUp ?? true, delay);
         _damageGlowAt[victim] = _connectedFor;   // onhit-range-intensity: one glow per damage event (NetworkView.PlayerDamageGlow.cs)
     }
@@ -66,7 +66,7 @@ public partial class NetworkView
     {
         if (victim <= 0 || _client is null || victim == _client.PlayerId || _config is null || NoArmourFlash) return;
         float delay = 5f;
-        foreach (var o in _lastOthers) if (o.PlayerId == victim) { delay = HitBars.BodyOf(_config, o.Class).ShieldRegenDelay; break; }
+        foreach (var o in _lastOthers) if (o.PlayerId == victim) { var body = HitBars.BodyOf(_config, o.Class); delay = VictimArmourBook.RegenDelayOf(body.ShieldRegenDelay, body.ShieldRegenRate); break; }   // item 5 review L3: armour regeneration off never re-arms armour up
         _armourFlash.Broke(victim, _connectedFor, delay);
     }
 
