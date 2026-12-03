@@ -918,7 +918,8 @@ public static class GoreStreakRules
     /// gore-cues fix 2 (lead 43, fifth rulings: the own player is never shut out more than before): a fresh own non-killing ask meets the total and the own showing cap without the
     /// cleave stagger's late streaks still showing (<paramref name="liveLate"/>, at most <paramref name="liveOwn"/>; each late one was admitted under both caps, and it never takes a
     /// fresh own hit's place), and with <see cref="AdmitRules.Shares"/> the total never refuses it while fewer than <see cref="WarfrontLiveMax"/> - <see cref="WarfrontOthersLiveMax"/>
-    /// (16) of those own show (the others' killing streaks are exempt from their 48 and could squeeze the own share). A waiting ask meets every cap in full. With no waiting ask and
+    /// (16) of those own show (the others' killing streaks are exempt from their 48 and could squeeze the own share). A waiting ask meets every cap in full. Review L2: with
+    /// <see cref="AdmitRules.Shares"/> an other's ask also meets the total without the late streaks, so each side keeps at least 16 of the 64 (a late streak shows over the total). With no waiting ask and
     /// without <see cref="AdmitRules.Shares"/> this is the admission of before.
     /// </summary>
     public static void AdmitStreaks(System.Collections.Generic.List<StreakAsk> asks, int ownInWindow, int liveOwn, int liveAll, Bucket bucket, double now, System.Collections.Generic.List<int> admitted,
@@ -939,7 +940,8 @@ public static class GoreStreakRules
             if (!a.Lethal)
             {
                 bool fresh = a.Own && !a.Deferred;
-                int all = fresh ? liveAll - late : liveAll, mine = fresh ? liveOwn - late : liveOwn;
+                // review L2: with the shares, an other's ask meets the total without the late streaks too, so the others keep their 16 when the own side shows 48 plus late ones
+                int all = fresh || (rules.Shares && !a.Own) ? liveAll - late : liveAll, mine = fresh ? liveOwn - late : liveOwn;
                 bool reserved = fresh && rules.Shares && mine < ownReserve;
                 if (all >= liveMax && !reserved) why = Refusal.Total;
                 else if (a.Own)
@@ -1198,11 +1200,77 @@ public static class GoreStreakRules
                 else if (e.From == Refusal.OwnLive) FromLiveShown++;
                 return false;
             }
-            bool cap = why != Refusal.OwnWindow;
-            if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (cap) CapDropped++; else Expired++; return false; }
-            _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft, LastCap = cap };
+            return Wait(i, e with { LastCap = why != Refusal.OwnWindow }, windowRestarted);
+        }
+
+        /// <summary>
+        /// review L1: entry <paramref name="i"/> was held back this frame (its enemy had a fresh ask) and that ask neither got its streak nor started waiting: the entry waits on as it was,
+        /// losing one window when this frame restarted the window (at none left it goes: CapDropped when its last refusal was a cap, else Expired). Returns whether it stays.
+        /// </summary>
+        public bool Keep(int i, bool windowRestarted) => Wait(i, _entries[i], windowRestarted);
+
+        bool Wait(int i, Entry e, bool windowRestarted)
+        {
+            if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (e.LastCap) CapDropped++; else Expired++; return false; }
+            _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft };
             return true;
         }
+    }
+
+    /// <summary>What the cleave stagger's flush steps read from a fresh or waiting hit (<see cref="OfferWaiting"/>, <see cref="SettleWaiting"/>, <see cref="StartWaiting"/>).</summary>
+    public readonly record struct FlushHit(ushort Enemy, bool Own, bool Lethal, bool Melee, bool WasShown, float Distance);
+
+    /// <summary>
+    /// The cleave stagger's first flush step, after the fresh asks are chosen (one per enemy): the waiting entries are offered as asks <c>fresh + j</c>; an entry whose enemy already has a
+    /// fresh ask this frame is held back (<paramref name="held"/>, review L1: it is settled by that ask's outcome in <see cref="SettleWaiting"/>, never offered beside it).
+    /// </summary>
+    public static void OfferWaiting<T>(Stagger<T> q, System.Collections.Generic.ISet<ushort> freshEnemies, int fresh, Func<T, FlushHit> hit, System.Collections.Generic.List<StreakAsk> asks, bool[] held)
+    {
+        for (int j = 0; j < q.Count; j++)
+        {
+            held[j] = freshEnemies.Contains(q[j].Enemy);
+            if (!held[j]) asks.Add(new StreakAsk(true, false, hit(q[j].Item).Distance, fresh + j, Deferred: true));
+        }
+    }
+
+    /// <summary>
+    /// The cleave stagger's settling step, after the admission (<paramref name="why"/>: the results, waiting entries at <c>fresh + j</c>): an offered entry by its result
+    /// (<see cref="Stagger{T}.Settle"/>); a held one (review L1) goes as Superseded only when its enemy's fresh ask got its streak or itself starts waiting (<see cref="StaggerStarts"/>), and
+    /// otherwise waits on (<see cref="Stagger{T}.Keep"/>): a fresh hit that is refused and dropped no longer costs the Ork its waiting streak.
+    /// </summary>
+    public static void SettleWaiting<T>(Stagger<T> q, System.Collections.Generic.IReadOnlyList<T> fresh, bool[] isAsk, bool[] held, Refusal[] why, Func<T, FlushHit> hit, int windows,
+        double now, bool windowRestarted)
+    {
+        int n = fresh.Count;
+        for (int j = q.Count - 1; j >= 0; j--)
+        {
+            if (!held[j]) { q.Settle(j, why[n + j], now, windowRestarted); continue; }
+            ushort enemy = q[j].Enemy;
+            bool took = false;
+            for (int i = 0; i < n; i++)
+            {
+                if (!isAsk[i]) continue;
+                var h = hit(fresh[i]);
+                if (h.Enemy != enemy) continue;
+                took = why[i] == Refusal.None || StaggerStarts(windows, h.Own, h.Lethal, h.Melee, h.WasShown, why[i]);
+                break;
+            }
+            if (took) q.Supersede(j); else q.Keep(j, windowRestarted);
+        }
+    }
+
+    /// <summary>The cleave stagger's last flush step: each fresh ask not admitted starts waiting when <see cref="StaggerStarts"/> says so; returns how many fresh hits were dropped (the rest).</summary>
+    public static int StartWaiting<T>(Stagger<T> q, System.Collections.Generic.IReadOnlyList<T> fresh, bool[] isAsk, Refusal[] why, Func<T, FlushHit> hit, Func<T, double> hitAt, int windows)
+    {
+        int dropped = 0;
+        for (int i = 0; i < fresh.Count; i++)
+        {
+            if (isAsk[i] && why[i] == Refusal.None) continue;
+            var h = hit(fresh[i]);
+            if (isAsk[i] && StaggerStarts(windows, h.Own, h.Lethal, h.Melee, h.WasShown, why[i])) q.Add(h.Enemy, hitAt(fresh[i]), windows, fresh[i], why[i]);
+            else dropped++;
+        }
+        return dropped;
     }
 
     /// <summary>A body <paramref name="height"/> m tall at <paramref name="distance"/> m, seen with a vertical field of view <paramref name="fovYDegrees"/> on a <paramref name="screenHeight"/>-pixel view: its height in pixels.</summary>

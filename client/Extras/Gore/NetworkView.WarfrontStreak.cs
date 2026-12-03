@@ -161,7 +161,7 @@ public partial class NetworkView
     /// <summary>
     /// The frame's admission (<see cref="GoreStreakView.BeforeFrame"/>): one ask per enemy (a killing one first), then <see cref="AdmitStreaks"/> (own first and nearest first, the own
     /// window and live caps, the bucket's token last) and the admitted ones drawn; the rest counted as dropped.
-    /// gore-cues: the waiting own melee hits of the cleave stagger are offered after the fresh ones (purged first; a fresh hit on the same enemy supersedes one), drawn where their Ork
+    /// gore-cues: the waiting own melee hits of the cleave stagger are offered after the fresh ones (purged first; an enemy with a fresh ask holds its waiting hit back, which goes only when that ask gets its streak or itself starts waiting: review L1), drawn where their Ork
     /// is shown now, and settled after the admission; a fresh own melee hit refused by the own window or (fix 3) a cap starts waiting (<see cref="StaggerStarts"/>). With every <c>--old-*</c> switch of gore-cues this is the flush of before.
     /// </summary>
     void StreakWarfrontFlush()
@@ -187,13 +187,10 @@ public partial class NetworkView
                 _wfAsks.Add(new StreakAsk(p.Own, p.Lethal, ownOrder && p.Own ? p.OwnDistance : p.Distance, i));
                 _wfIsAsk[i] = true;
             }
-        // the waiting ones (the cleave stagger): an enemy with a fresh ask this frame supersedes its waiting hit
-        for (int j = _wfStagger.Count - 1; j >= 0; j--) if (_wfFlushEnemies.Contains(_wfStagger[j].Enemy)) _wfStagger.Supersede(j);
-        for (int j = 0; j < _wfStagger.Count; j++)
-        {
-            var p = _wfStagger[j].Item;
-            _wfAsks.Add(new StreakAsk(true, false, ownOrder ? p.OwnDistance : p.Distance, fresh + j, Deferred: true));
-        }
+        // the waiting ones (the cleave stagger): offered after the fresh ones; an enemy with a fresh ask this frame holds its waiting hit back (review L1: settled by that ask's outcome)
+        if (_wfHeld.Length < _wfStagger.Count) _wfHeld = new bool[Math.Max(_wfStagger.Count, _wfHeld.Length * 2)];
+        var hitOf = ownOrder ? _wfHitOwnFn ??= p => WfFlushHit(p, true) : _wfHitFn ??= p => WfFlushHit(p, false);
+        OfferWaiting(_wfStagger, _wfFlushEnemies, fresh, hitOf, _wfAsks, _wfHeld);
         if (ownOrder) StreakWarfrontReticleAsk(fresh);
         int n = fresh + _wfStagger.Count;
         if (_wfWhy.Length < n) _wfWhy = new Refusal[Math.Max(n, _wfWhy.Length * 2)];
@@ -212,22 +209,19 @@ public partial class NetworkView
             if (late) _wfLateStarts.Enqueue(now);
         }
         if (_wfOwnPlainInWindow > _wfCounters.OwnWindowPeak) _wfCounters.OwnWindowPeak = _wfOwnPlainInWindow;
-        // the waiting ones offered this frame, from the last down (removals keep the lower indices)
-        for (int j = _wfStagger.Count - 1; j >= 0; j--) _wfStagger.Settle(j, _wfWhy[fresh + j], now, restarted);
+        int windows = OldCleaveStagger ? 0 : StaggerWindows(CleaveStaggerSeconds);
+        // the waiting ones: offered ones by their result, held ones by their enemy's fresh ask (review L1); from the last down (removals keep the lower indices)
+        SettleWaiting(_wfStagger, _wfPending, _wfIsAsk, _wfHeld, _wfWhy, hitOf, windows, now, restarted);
         // the fresh ones not admitted: an own melee hit refused by the own window or (fix 3) a cap starts waiting (the stagger on); the rest dropped as before (a waiting one refused by a cap waits on: fix 2)
-        int dropped = 0, windows = OldCleaveStagger ? 0 : StaggerWindows(CleaveStaggerSeconds);
-        for (int i = 0; i < fresh; i++)
-        {
-            if (_wfIsAsk[i] && _wfWhy[i] == Refusal.None) continue;
-            var p = _wfPending[i];
-            if (_wfIsAsk[i] && StaggerStarts(windows, p.Own, p.Lethal, p.Src == Source.Sweep, p.WasShown, _wfWhy[i]))
-                _wfStagger.Add(p.Enemy, p.HitAt, windows, p, _wfWhy[i]);
-            else dropped++;
-        }
+        int dropped = StartWaiting(_wfStagger, _wfPending, _wfIsAsk, _wfWhy, hitOf, _wfHitAtFn ??= p => p.HitAt, windows);
         view.NoteDropped(dropped + (int)(_wfStagger.Lost - lostBefore));
         if (_wfEnemyLast.Count > 2048) StreakWarfrontPrune();
         _wfPending.Clear();
     }
+
+    /// <summary>What the stagger's flush steps read from a pending hit (<paramref name="ownOrder"/>: the own-hit order's distance, from the own player's chest).</summary>
+    static FlushHit WfFlushHit(WfPending p, bool ownOrder) =>
+        new(p.Enemy, p.Own, p.Lethal, p.Src == Source.Sweep, p.WasShown, ownOrder && p.Own ? p.OwnDistance : p.Distance);
 
     /// <summary>Forgets the enemies whose last streak is past the per-enemy wait (lows: a full clear dropped every enemy's rate limit at once); the ones still waiting keep theirs.</summary>
     void StreakWarfrontPrune()
