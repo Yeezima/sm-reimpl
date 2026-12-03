@@ -150,7 +150,7 @@ public sealed partial class GameServer
             {
                 // devtools-god-custommap (protocol 95): a saved Mapmaker map is added content (Extras/GameServer.MapmakerDevPick.cs); a build or profile without it refuses here.
                 bool handled = false;
-                _pendingNewMatch = null;   // a plain file pick: the mode, rules and profile stay as they are
+                if (!_devFilePickBusy) _pendingNewMatch = null;   // a plain file pick: the mode, rules and profile stay as they are (review M1: never while a NEW MATCH's check runs; that pick is answered "still being checked")
                 ExtrasDevPickFile(peer.PlayerId, cmd.Argument, cmd.Extra, ref handled);   // EXTRAS-HOOK
                 if (!handled) { Log?.Invoke("dev tools: map file pick refused: this build or content profile has no custom maps"); Answer(DevNote.NotInThisMode, NoCustomMapsText); }
                 break;

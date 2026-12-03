@@ -157,6 +157,10 @@ public sealed record ClientOptions
     /// </summary>
     public bool FollowServerProfile { get; init; }
 
+    /// <summary>Host rules M2: the profile switches already made in a row for this join (the Godot client counts them across its views); at <see cref="ProfileFollow.MaxSwitches"/> the join is
+    /// refused instead of switching again (<see cref="ProfileFollow.Decide"/>).</summary>
+    public int ProfileSwitchesSoFar { get; init; }
+
     // ---- net/responsive (ours; GameClient.Latency.cs) ----
     /// <summary>The latency readout (<see cref="NetLatencyReadout"/>): seconds between two <c>NETLAT</c> lines; 0 (default): off unless <c>SM_NET_LATENCY</c> is set.</summary>
     public double LatencyReadout { get; init; }

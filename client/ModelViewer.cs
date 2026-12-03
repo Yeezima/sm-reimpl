@@ -428,7 +428,7 @@ public partial class ModelViewer : Node3D
                                       {
                                           Name = "Network", RequestedSide = side ?? SmSim.Team.None, PatientConnect = rejoin,
                                           ProfileOverride = _followProfile is { } follow && follow.Host == target ? follow.Content : null,   // host rules M2: the server's profile this address asked for
-                                          ProfileFollowAllowed = _profileSwitches < SmNet.ProfileFollow.MaxSwitches,   // host rules M2: past the cap the view shows its refusal (a bot ends)
+                                          ProfileSwitchesSoFar = _profileSwitches,   // host rules M2: ProfileFollow.Decide refuses at the cap (the view shows its refusal; a bot ends)
                                           ShowScoreboard = args.ContainsKey("show-scoreboard"), WaitMatchEnd = args.ContainsKey("wait-match-end"),
                                           Spectate = args.GetValueOrDefault("spectate") ?? (args.ContainsKey("spectate") ? "action" : args.ContainsKey("observe") ? "observe" : null),
                                           Observe = args.ContainsKey("observe"), ObservePose = args.GetValueOrDefault("observe-pose"), ObserveTour = args.GetValueOrDefault("observe-tour"), ObserveFollow = args.ContainsKey("observe-follow"),   // protocol 46: a spectator (NetworkView.Observer.cs)
@@ -566,7 +566,6 @@ public partial class ModelViewer : Node3D
     bool TryProfileSwitch()
     {
         if (_network is not { } view || view.ProfileSwitchWanted is not { } to || _networkArgs is not { } args || args.ContainsKey("play-demo")) return false;
-        if (_profileSwitches >= SmNet.ProfileFollow.MaxSwitches) return false;   // the view shows its refusal line
         string host = args.GetValueOrDefault("connect") ?? "";
         _profileSwitches++;
         _followProfile = (host, to);

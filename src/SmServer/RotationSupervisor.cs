@@ -417,7 +417,7 @@ static class RotationSupervisor
     {
         var (exe, host) = Self();
         int seed = Random.Shared.Next();
-        var turns = new RotationTurns(maps, replan, startRules?.ShuffledRotation == true, seed);
+        var turns = new RotationTurns(maps, replan, startRules?.ShuffledRotation == true, seed, ModeOf(args));
         Console.WriteLine($"rotation: {maps.Count} map{(maps.Count == 1 ? "" : "s")}, one match each, then round again{(turns.Shuffled ? $", each round in a shuffled order (seed {seed})" : "")}: {string.Join(", ", maps)}");
         Process? running = null;
         Console.CancelKeyPress += (_, e) => { try { if (running is { HasExited: false }) running.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } };
@@ -443,7 +443,7 @@ static class RotationSupervisor
     /// round's number, never starting a round with the map that ended the one before; a pick's mode, rules and profile stay (<see cref="Settings"/>). A picked map with a mode override (it cannot run the
     /// new mode) never stands for the new list's turn (the mode-pick review: its override used to be dropped there).
     /// </summary>
-    public sealed class RotationTurns(List<string> maps, Func<GameMode, List<string>?>? replan = null, bool shuffle = false, int seed = 0)
+    public sealed class RotationTurns(List<string> maps, Func<GameMode, List<string>?>? replan = null, bool shuffle = false, int seed = 0, string? argsMode = null)
     {
         List<string> _maps = maps;
         string? _forced;
@@ -476,7 +476,7 @@ static class RotationSupervisor
             {
                 int next = _orderRound + 1;
                 var order = new List<string>(_maps);
-                var random = new Random(HashCode.Combine(seed, next, 0x5EED));
+                var random = new Random(RoundSeed(seed, next));
                 for (int i = order.Count - 1; i > 0; i--) { int j = random.Next(i + 1); (order[i], order[j]) = (order[j], order[i]); }
                 if (_orderRound >= 0 && order[0] == _order[^1]) (order[0], order[1]) = (order[1], order[0]);   // never the same map twice across a round's edge
                 _order = order; _orderRound = next;
@@ -485,6 +485,12 @@ static class RotationSupervisor
         }
 
         void ResetOrder() { _orderRound = -1; _order = _maps; }
+
+        /// <summary>The seed of one round's draw: a fixed mix (review nit: <c>HashCode.Combine</c> differs from process to process, so the logged seed would not repeat a run).</summary>
+        internal static int RoundSeed(int seed, int round) => unchecked((int)((uint)seed * 0x9E3779B1u ^ (uint)round * 0x85EBCA77u ^ 0x5EEDu));
+
+        /// <summary>The rotation's mode as it plays now: a pick's, else its arguments' own <c>--mode</c> (Annihilation without one).</summary>
+        string EffectiveMode(MatchSettings settings) => settings.Home ?? argsMode?.ToLowerInvariant() ?? ModeWords.Annihilation;
 
         /// <summary>After a child left for the next map: the pick it handed over, if any. Returns the new list when a mode pick changed it, else null.</summary>
         public List<string>? Next(MatchPick? pick)
@@ -495,7 +501,7 @@ static class RotationSupervisor
                 var before = Settings;
                 Settings = Settings.With(pick);
                 if (pick.Rules is { } rules && rules.ShuffledRotation != Shuffled) { Shuffled = rules.ShuffledRotation; ResetOrder(); }
-                if (pick.Home is not null && pick.Home != before.Home)
+                if (pick.Home is not null && pick.Home != EffectiveMode(before))   // review L4: a NEW MATCH in the mode being played is no mode change (the list and its shuffled order stay)
                 {
                     var list = replan?.Invoke(ModeWords.Mode(pick.Home) ?? GameMode.Annihilation) is { Count: > 0 } planned ? planned : [pick.Map];   // a failed replan: the picked map alone, which offers the mode
                     _maps = changed = list;

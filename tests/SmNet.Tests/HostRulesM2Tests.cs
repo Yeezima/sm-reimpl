@@ -169,6 +169,27 @@ public sealed class HostRulesM2Tests
     }
 
     [Fact]
+    public void A_shuffled_rounds_seed_is_a_fixed_mix_and_a_pick_in_the_mode_being_played_keeps_the_list_and_its_order()
+    {
+        Assert.Equal(-1396744911, RotationSupervisor.RotationTurns.RoundSeed(1234, 2));   // review nit: the same in every process, so the logged seed repeats a run
+        var maps = new List<string> { "mp_a", "mp_b", "mp_c", "mp_d" };
+        var shuffle = RuleSet.Default.With(RuleId.ShuffledRotation, 1);
+        int replans = 0;
+        var turns = new RotationSupervisor.RotationTurns(maps, _ => { replans++; return maps; }, shuffle: true, seed: 77, argsMode: "annihilation");
+        var order = turns.Order(0).ToList();
+        turns.Next(null);
+        Assert.Equal(order[1], turns.Map);
+        Assert.Null(turns.Next(new MatchPick(order[1], null, "annihilation", shuffle)));   // review L4: NEW MATCH in the mode being played (the arguments' own)
+        Assert.Equal(0, replans);
+        Assert.Equal(order, turns.Order(0));   // the shuffled order stays
+        turns.Next(null);
+        Assert.Equal(order[2], turns.Map);   // and the rotation goes on after the picked map's turn
+        var ffa = new RotationSupervisor.RotationTurns(maps, _ => { replans++; return maps; }, argsMode: "ffa");
+        Assert.NotNull(ffa.Next(new MatchPick("mp_a", null, "annihilation")));   // ffa is another mode: team Annihilation plans its list
+        Assert.Equal(1, replans);
+    }
+
+    [Fact]
     public void The_shuffled_rotation_rule_is_core_and_effective_and_a_server_takes_it()
     {
         var shuffled = RuleSet.Default.With(RuleId.ShuffledRotation, 1);
@@ -329,6 +350,8 @@ public sealed class HostRulesM2Tests
         Assert.Equal(ProfileFollowDecision.Join, ProfileFollow.Decide(ContentExtras.All, ContentExtras.All & ~ContentExtras.Weather, extrasCompiled: true));   // weather aside
         Assert.Equal(ProfileFollowDecision.Join, ProfileFollow.Decide(ContentExtras.Musou, ContentExtras.All, extrasCompiled: true));                      // never Musou Mode
         Assert.Equal(ProfileFollowDecision.Join, ProfileFollow.Decide(ContentProfiles.WarfrontProfile, ContentExtras.None, extrasCompiled: true));         // nor Warfront
+        Assert.Equal(ProfileFollowDecision.Join, ProfileFollow.Decide(ContentExtras.All, ContentExtras.Musou, extrasCompiled: true));                      // review L3: a Musou client never follows to Classic PvP
+        Assert.Equal(ProfileFollowDecision.Join, ProfileFollow.Decide(ContentExtras.None, ContentProfiles.WarfrontProfile, extrasCompiled: true));         // nor a Warfront client
         Assert.Equal(ProfileFollowDecision.Refuse, ProfileFollow.Decide(ContentExtras.All, ContentExtras.None, extrasCompiled: false));                    // an extras-off build
         Assert.Equal(ProfileFollowDecision.Join, ProfileFollow.Decide(ContentExtras.None, ContentExtras.Weather, extrasCompiled: false));   // a Faithful server joins as it is
         Assert.Equal(ProfileFollowDecision.Refuse, ProfileFollow.Decide(ContentExtras.All | (ContentExtras)0x8000_0000u, ContentExtras.None, extrasCompiled: true));   // an unknown flag
@@ -350,6 +373,32 @@ public sealed class HostRulesM2Tests
         h.Run(TimeSpan.FromSeconds(1));
         Assert.Equal(ClientStatus.Connected, rejoin.Status);
         Assert.Null(rejoin.SwitchProfileTo);
+    }
+
+    [Fact]
+    public void The_switch_count_in_the_client_options_is_the_cap_the_join_runs()
+    {
+        // review M2: the Godot client hands the switches made in a row to each new join (ClientOptions.ProfileSwitchesSoFar), so ProfileFollow.Decide's cap is the one that runs
+        var h = new Harness(Link, seed: 9, 0, Extended);
+        var last = h.AddClient(new SimConfig(), nonce: 61, options: new ClientOptions { FollowServerProfile = true, ProfileSwitchesSoFar = ProfileFollow.MaxSwitches - 1 });
+        h.Run(TimeSpan.FromSeconds(1));
+        Assert.Equal((ClientStatus.Rejected, (ContentExtras?)ContentExtras.All), (last.Status, last.SwitchProfileTo));   // one switch left: it switches
+        var spent = h.AddClient(new SimConfig(), nonce: 62, options: new ClientOptions { FollowServerProfile = true, ProfileSwitchesSoFar = ProfileFollow.MaxSwitches });
+        h.Run(TimeSpan.FromSeconds(1));
+        Assert.Equal((ClientStatus.Rejected, RejectReason.ConfigMismatch, (ContentExtras?)null), (spent.Status, spent.RejectedBecause, spent.SwitchProfileTo));   // the refusal, no fourth switch
+        Assert.Equal("the server plays the extended profile; 3 switches in a row did not reach the match", spent.RejectDetail);
+        Assert.Empty(h.Server.World.Players);
+    }
+
+    [Fact]
+    public void A_Musou_or_Warfront_client_never_follows_a_Classic_server()
+    {
+        var h = new Harness(Link, seed: 10, 0, Extended);
+        var musou = h.AddClient(new SimConfig { Extras = ContentExtras.Musou }, nonce: 71, options: new ClientOptions { FollowServerProfile = true });
+        var warfront = h.AddClient(new SimConfig { Extras = ContentProfiles.WarfrontProfile }, nonce: 72, options: new ClientOptions { FollowServerProfile = true });
+        h.Run(TimeSpan.FromSeconds(1));
+        foreach (var c in new[] { musou, warfront })
+            Assert.Equal((ClientStatus.Rejected, RejectReason.ConfigMismatch, (ContentExtras?)null), (c.Status, c.RejectedBecause, c.SwitchProfileTo));   // the server's own refusal
     }
 
     [Fact]

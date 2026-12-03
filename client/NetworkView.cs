@@ -199,9 +199,8 @@ public partial class NetworkView : Node3D
     /// </summary>
     public ContentExtras? ProfileOverride { get; init; }
 
-    /// <summary>Host rules M2: the owner of this view will join again on the server's profile when asked (false once <see cref="SmNet.ProfileFollow.MaxSwitches"/> switches ran in a row): a
-    /// view asked to switch then neither prints the refusal nor ends a bot, since <c>ModelViewer.TryProfileSwitch</c> replaces it.</summary>
-    public bool ProfileFollowAllowed { get; init; } = true;
+    /// <summary>Host rules M2: the profile switches made in a row before this view (<see cref="ClientOptions.ProfileSwitchesSoFar"/>; <see cref="SmNet.ProfileFollow.Decide"/> refuses at the cap).</summary>
+    public int ProfileSwitchesSoFar { get; init; }
 
     /// <summary>Host rules M2 restore switch <c>--no-profile-follow</c>: a server of another profile refuses this client as before host rules M2 (the lobby line), no automatic rejoin.</summary>
     internal static readonly bool NoProfileFollow = OS.GetCmdlineUserArgs().Contains("--no-profile-follow");
@@ -332,6 +331,7 @@ public partial class NetworkView : Node3D
                 Observer = Observe,   // protocol 46: a spectator (NetworkView.Observer.cs)
                 StallKeepAlive = !NoStallKeepAlive,   // fix/stall-keepalive: a blocked main thread no longer gets the player timed out (NetworkView.Stall.cs)
                 ReviseOnMap = BotPresetWanted() ? BotPresetOnMap : null,   // 2026-11-07: a Classic PvP bot's fixed random loadout (NetworkView.BotLoadout.cs)
+                ProfileSwitchesSoFar = ProfileSwitchesSoFar,   // host rules M2: the follow's cap is ProfileFollow.Decide's
                 FollowServerProfile = DemoPlayPath is null && !NoProfileFollow,   // host rules M2: join again on the server's Classic PvP profile (--no-profile-follow: the refusal, as before)
             };
             // The front end's perks, looks and emblems (customizer, T8); a replayed demo keeps its recorded Hello.
@@ -495,13 +495,12 @@ public partial class NetworkView : Node3D
                 GD.PrintErr(ConnectionGoneText() + (_bot ? " The bot ends." : ""));   // fix/stall-keepalive: a freeze of the client or a silent server (NetworkView.Stall.cs)
                 if (_bot) GetTree().Quit(3);
             }
-            if (_client.Status == ClientStatus.Rejected && ProfileSwitchWanted is not null && ProfileFollowAllowed) { UpdateOverlay(); return; }   // host rules M2: ModelViewer joins again on the server's profile
+            if (ProfileSwitchWanted is not null) return;   // host rules M2: ModelViewer joins again on the server's profile this frame: no refusal line, no bot exit, the loading screen stays
             if (_client.Status == ClientStatus.Rejected && !_goneNoted)
             {
                 _goneNoted = true;   // added content E1: say why in the console too (a --content or --ork-data mismatch names the server's profile)
                 if (_mapRefusal is not null) GD.PrintErr(_mapRefusal);   // a map this PC refused to load (Mapmaker look in play): the plain reason first
-                string? rejectDetail = ProfileSwitchWanted is { } wanted ? $"the server plays the {ContentProfiles.Name(wanted)} profile; {SmNet.ProfileFollow.MaxSwitches} switches in a row did not reach the match" : _client.RejectDetail;   // host rules M2: the follow gave up
-                GD.PrintErr($"rejected by the server: {_client.RejectedBecause}{(string.IsNullOrEmpty(rejectDetail) ? "" : " (" + rejectDetail + ")")}" +
+                GD.PrintErr($"rejected by the server: {_client.RejectedBecause}{(string.IsNullOrEmpty(_client.RejectDetail) ? "" : " (" + _client.RejectDetail + ")")}" +
                             (_bot ? "; the bot ends (exit code 4)." : ""));
                 if (_bot) GetTree().Quit(4);   // a refused bot (bots.cmd against a server with another profile) must not idle forever
             }
