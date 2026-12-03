@@ -59,6 +59,9 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     bool NoSkill => _options.NoSkill || CmdFlag("bot-no-skill");
 
+    /// <summary>The "bot skill:" log lines' note under <see cref="NoSkill"/>: the memory still counts, but the step reported and used is 1.</summary>
+    string NoSkillNote => NoSkill ? " (--bot-no-skill: reported and used as step 1)" : "";
+
     /// <summary>What the bot reports to the server (protocol 96, <see cref="BotStatus"/>): its preset key ("" none) and skill step (0 off a Classic PvP map).</summary>
     public (string Key, int Step) Status => OnClassicMap ? (_botPreset?.Preset.Key ?? "", SkillStep) : ("", 0);
 
@@ -239,9 +242,9 @@ public sealed partial class ClassicBotBrain
             bool inside = me.Alive && me.Team != Team.None && On(info, me.Position);
             var enemies = new HashSet<int>();
             foreach (var o in _world.Others) if (o.Alive && o.Team != me.Team && o.Team != Team.None && On(info, o.Position)) enemies.Add(o.PlayerId);
-            if (inside && owner == me.Team && _pointOwners[k] != me.Team) { memory.NoteCapture(); GD.Print($"bot skill: capture of point {info.Name}: step {memory.Step}"); }
+            if (inside && owner == me.Team && _pointOwners[k] != me.Team) { memory.NoteCapture(); GD.Print($"bot skill: capture of point {info.Name}: step {memory.Step}{NoSkillNote}"); }
             else if (inside && owner == me.Team && _pointOwners[k] == me.Team && _pointEnemies[k].Any(id => !enemies.Contains(id) && DeadNow(id)))
-            { memory.NoteDefend(); GD.Print($"bot skill: defend of point {info.Name} (an enemy on it died): step {memory.Step}"); }
+            { memory.NoteDefend(); GD.Print($"bot skill: defend of point {info.Name} (an enemy on it died): step {memory.Step}{NoSkillNote}"); }
             _pointOwners[k] = owner;
             _pointEnemies[k] = enemies;
         }

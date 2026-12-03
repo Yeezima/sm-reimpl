@@ -60,6 +60,6 @@ public sealed record ClassicBotOptions
     public Func<SmSim.Team, SmSim.BotLookPick, SmSim.AppearanceCode?>? LookCode { get; init; }
     /// <summary>Test aid: the Legion of the Damned chance at skill step 5 (null: <see cref="SmSim.BotLooks.LegionChance"/>).</summary>
     public double? LegionChance { get; init; }
-    /// <summary>Fable review M2: the skill steps off (step 1 always: the pre-M0 aim and reactions); the client sets it from <c>--bot-no-skill</c>.</summary>
+    /// <summary>Fable review M2: the skill steps off (step 1 always: the pre-M0 aim and reactions) for an embedder or a test; the brain also reads the <c>--bot-no-skill</c> flag itself, and either turns them off.</summary>
     public bool NoSkill { get; init; }
 }

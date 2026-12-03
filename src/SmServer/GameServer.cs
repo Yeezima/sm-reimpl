@@ -191,6 +191,8 @@ public sealed partial class GameServer
         public string? BotKey, BotKeyPending;
         public Team BotKeyTeam;
         public bool BotKeySawDead;
+        /// <summary>Re-review polish 2: when an unworn first key is checked again (<see cref="ApplyPendingBotNames"/>).</summary>
+        public TimeSpan BotKeyNextCheck;
         /// <summary>Protocol 96: the bot's skill step as it reported it (1..5; 0 none, every human), relayed in the scoreboard rows.</summary>
         public int SkillStep;
     }

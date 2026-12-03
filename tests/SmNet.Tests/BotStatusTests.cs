@@ -202,6 +202,28 @@ public class BotStatusTests
     }
 
     [Fact]
+    public void A_status_after_the_respawn_that_applied_its_setup_renames_at_once()
+    {
+        // Re-review polish 1: the keep rule's Setup reached the server before the respawn, its status only after it: the new loadout is already worn, so the new name now.
+        var (h, log) = Match();
+        var bot = Join(h, 100, Team.SpaceMarines, 2, wear: "lancer");
+        h.Run(TimeSpan.FromSeconds(2));
+        Report(h, bot, "lancer", 1);
+        Assert.Equal("Lancer", h.Server.DisplayNameOf(bot.PlayerId));
+        Wear(h, bot, 2, "tankhunter");
+        h.Run(TimeSpan.FromMilliseconds(300));
+        Assert.True(h.Server.World.DevKill(bot.PlayerId));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive is false));
+        Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive, TimeSpan.FromSeconds(30)));
+        h.Run(TimeSpan.FromMilliseconds(100));
+        Assert.Equal("Lancer", h.Server.DisplayNameOf(bot.PlayerId));   // no status yet
+        Report(h, bot, "tankhunter", 1);
+        Assert.Equal("Tankhunter", h.Server.DisplayNameOf(bot.PlayerId));
+        Assert.Contains(log, l => l.Contains("bot loadout tankhunter (change, already worn): named \"Tankhunter\""));
+        Assert.DoesNotContain(log, l => l.Contains("renamed at its next respawn"));
+    }
+
+    [Fact]
     public void A_name_never_claims_a_loadout_the_bot_does_not_wear()
     {
         // Fable review L6: a refused or defaulted Hello or Setup leaves the old loadout on, so the name follows only what the server gave.
@@ -211,6 +233,10 @@ public class BotStatusTests
         string? pool = h.Server.DisplayNameOf(bot.PlayerId);
         Report(h, bot, "lancer", 1);
         Assert.Equal(pool, h.Server.DisplayNameOf(bot.PlayerId));   // not worn: the pool name stays
+        Report(h, bot, "lancer", 2);
+        h.Run(TimeSpan.FromSeconds(2.5));   // checked once a second, logged once (re-review polish 2)
+        Assert.Equal(pool, h.Server.DisplayNameOf(bot.PlayerId));
+        Assert.Single(log, l => l.Contains("bot loadout lancer (first report): not worn yet"));
         Wear(h, bot, 2, "lancer");
         Assert.True(h.Server.World.DevKill(bot.PlayerId));
         Assert.True(AppearanceTestsRun(h, () => h.Server.World.Players[bot.PlayerId].Alive is false));
