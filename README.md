@@ -1,9 +1,6 @@
-# sm-reimpl
+# SM-Reimpl
 
-An independent reimplementation of the **multiplayer** of *Warhammer 40,000: Space Marine* (2011, PC):
-PvP (Annihilation, Seize Ground), with Exterminatus co-op planned. The singleplayer campaign is out of scope.
-It loads content from your own legal installation at runtime. The one intentional change is
-**server-authoritative multiplayer with dedicated servers**. Everything else aims to match the original.
+SM-Reimpl is an unofficial multiplayer mod for **Warhammer 40,000: Space Marine (2011)** on PC. It requires your own Steam installation of the original game and reads it at runtime without modifying it. The mod uses a custom client and server implementation with dedicated multiplayer servers. The original single-player campaign is out of scope.
 
 > **Unofficial fan project.** sm-reimpl is an unofficial, free fan project. It is not affiliated with, endorsed by or
 > connected to Relic Entertainment, SEGA or Games Workshop. "Warhammer 40,000" and "Space Marine" are trademarks of their
@@ -201,7 +198,7 @@ description for testers (`tools/release/package/RELEASE-NOTES.md`: install steps
 | `docs/architecture.md` | Stack, content boundary, simulation and networking design |
 | `docs/roadmap.md` | Milestones and acceptance criteria |
 | `spec/behavior.md` | Gameplay parameters and their provenance |
-| `docs/changes-from-original.md` | How this reimplementation differs from the original |
+| `docs/changes-from-original.md` | How the mod differs from the original |
 
 ## License
 

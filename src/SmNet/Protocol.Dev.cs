@@ -43,6 +43,12 @@ public enum DevCommandKind : byte
     /// is refused rather than another file played.
     /// </summary>
     PickMapFile = 17,
+    /// <summary>
+    /// Protocol 96 (devtools-mode-pick; the owner 2026-12-01): ends the current match at once and starts a new one in another Classic PvP mode; argument the <see cref="GameMode"/> (0 Annihilation, 1 Seize Ground).
+    /// The current map is kept when it offers that mode, else the first map of that mode's <c>DevMapPicks.For</c> list is played. The picked mode becomes the server's mode (its supervisor's home mode) until the
+    /// next mode pick or a restart of the server, so later map picks and rotations stay in it. The mode being played is only restarted (fresh scores). Like <see cref="PickMap"/>: Classic PvP only, and only under the supervisor.
+    /// </summary>
+    PickMode = 18,
 }
 
 /// <summary>The server's answer to the last request, shown under the panel (protocol 80).</summary>
@@ -116,7 +122,7 @@ public static partial class Protocol
     {
         uint session = r.U32();
         int kind = r.U8(), argument = r.U8(), value = r.U8(), extra = r.U16();
-        if (kind is < (int)DevCommandKind.SetFlag or > (int)DevCommandKind.PickMapFile || value > 1) return null;
+        if (kind is < (int)DevCommandKind.SetFlag or > (int)DevCommandKind.PickMode || value > 1) return null;
         return new DevCommand(session, (DevCommandKind)kind, (byte)argument, value == 1, extra);
     }
 

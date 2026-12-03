@@ -36,7 +36,10 @@ public partial class NetworkView
 
     bool DevPanelOpen => _devPanel?.IsOpen == true;
 
-    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "");
+    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "", DevCurrentMode);
+
+    /// <summary>devtools-mode-pick (protocol 96): the Classic PvP mode being played, for the MODE row; null in Musou Mode and Warfront (the row is hidden there) or without a connection.</summary>
+    GameMode? DevCurrentMode() => _client is null || _config is null || _config.Extras.HasFlag(ContentExtras.Musou) ? null : _client.Match.Mode;
 
     IReadOnlyList<MapEntry>? _devMapCatalog;
     GameMode? _devMapMode;
@@ -58,6 +61,7 @@ public partial class NetworkView
         {
             _devMapMode = mode;
             _devMaps = DevMapPicks.For(_devMapCatalog, mode).Select(m => new DevToolsPanel.MapChoice(m.Name, m.DisplayName)).ToList();
+            GD.Print($"devtools: map list for {mode}: {_devMaps.Count} maps{(_devMaps.Count > 0 ? $" ({string.Join(", ", _devMaps.Select(m => m.Name))})" : "")}");   // devtools-mode-pick: a mode pick's rejoin shows the new mode's list
         }
         return _devMaps;
     }

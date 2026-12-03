@@ -78,15 +78,22 @@ public sealed partial class FxPlayer
         // The owner (2026-11-01): spent casings "should fall to the ground faster. they are far too floaty": the casing alone falls with its particle's
         // gravity times CasingGravityScale (ours); the smoke and sparks of the same spray keep the data's gravity.
         var pos = c.InParticle ? c.Pos - new Vector3(0f, (CasingGravityScale - 1f) * Drop(c.Gravity, c.Drag, c.Tau), 0f) : c.Pos;
-        var node = _casingNodes[_casingsUsed++];
+        int slot = _casingsUsed++;
+        var node = _casingNodes[slot];
         node.Transform = new Transform3D(basis, pos);
-        node.Visible = true;
+        // perf-fx-sound churn: shown only when it was hidden (the engine's Visible kept in a managed flag, the only writer is here); --old-fx-frame sets it every frame.
+        if (OldFrame || !_casingShown[slot]) node.Visible = true;
+        _casingShown[slot] = true;
     }
 
     void BeginMeshes() => _casingsUsed = 0;
 
     void FlushMeshes()
     {
-        for (int i = _casingsUsed; i < MaxCasings; i++) if (_casingNodes[i] is { } node && node.Visible) node.Visible = false;
+        for (int i = _casingsUsed; i < MaxCasings; i++)
+            if (_casingNodes[i] is { } node && (OldFrame ? node.Visible : _casingShown[i])) { node.Visible = false; _casingShown[i] = false; }
     }
+
+    /// <summary>perf-fx-sound churn: whether each casing node is visible (what the engine holds; set only here and in <see cref="LoadCasing"/>, hidden).</summary>
+    readonly bool[] _casingShown = new bool[MaxCasings];
 }

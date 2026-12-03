@@ -219,6 +219,7 @@ public sealed partial class Hud : Control
         _fontLight = Variant(330, 88);
         _fontBold = Variant(600, 92);
         _art = new HudArt(GameDir);
+        RedrawReady();   // perf-variants-1130: the segments' canvas items, before the add layer (HudRedraw.cs)
         MovieReady();   // ui/hud-fidelity (Hud.Movie.cs)
     }
 
@@ -286,7 +287,7 @@ public sealed partial class Hud : Control
             if (_lastSlotKey >= 0 && Data.SlotKey != _lastSlotKey && Data.HasOther) _popupAt = _time;
             _lastSlotKey = Data.SlotKey;
         }
-        QueueRedraw();
+        RequestRedraw();   // perf-variants-1130: only the segments that changed are drawn again; --old-hud-redraw: QueueRedraw() every frame (HudRedraw.cs)
     }
 
     // ---------------------------------------------------------------- drawing helpers
@@ -433,6 +434,16 @@ public sealed partial class Hud : Control
 
     public override void _Draw()
     {
+        if (!OldHudRedraw && !_liveDraw) { RecordOnShow(); return; }   // perf-variants-1130: the segments' items draw the recorded calls (HudRedraw.cs); the HUD's own item only on the old path
+        DrawHud();
+    }
+
+    /// <summary>
+    /// The HUD's whole drawing: on the old path straight into the HUD's canvas item from <see cref="_Draw"/>, on the new one recorded once a frame (HudRedraw.cs). <see cref="Seg"/> marks
+    /// where the next segment of the recording starts (in drawing order; nothing on the old path).
+    /// </summary>
+    void DrawHud()
+    {
         _adds.Clear();
         if (_font is null) return;
         _scale = Size.Y / RefHeight;
@@ -443,17 +454,24 @@ public sealed partial class Hud : Control
         var d = Data;
 
         DrawStatus(vs);
-        if (!d.InGame) { DrawHint(); FlushAdditive(); return; }
+        if (!d.InGame) { Seg(SegTop); DrawHint(); FlushAdditive(); return; }
         DrawDamageVignette(vs);   // ui/hud-3: the own damage as a screen-edge flash
+        Seg(SegWorld);
         DrawPlayerDecorators(vs);   // fidelity gap 10: under the panels
         DrawGrenadeMarkers(vs);   // grenade effects pass: the in-flight marker
+        Seg(SegVitals);
         DrawVitals(vs);
+        Seg(SegFeed);
         DrawEvents(vs);
         DrawKillFeed(vs);
+        Seg(SegPanels);
         DrawScorePanel(vs);
         DrawWeaponBox(vs);
+        Seg(SegMarkers);
         DrawObjectives(vs);
+        Seg(SegCentre);
         DrawCentre(vs);
+        Seg(SegTop);
         ExtrasHudDraw(vs);   // EXTRAS-HOOK: executions (X6): the Execute prompt over the server's would-be pick
         if (d.Alive && !d.Spectating) DrawMoviePrompt(vs);   // ui/hud-fidelity: the pick-up prompt
         DrawHint();

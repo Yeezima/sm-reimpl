@@ -20,6 +20,7 @@ public partial class NetworkView
     EyeGlowData? _eyeData;
     readonly Dictionary<int, EyeGlow> _eyeGlows = new();
     readonly HashSet<int> _eyeSeen = new();
+    readonly List<int> _eyeGone = new();
 
     void FxEyeGlow()
     {
@@ -68,7 +69,14 @@ public partial class NetworkView
         _eyeSeen.Clear();
         EyeGlowFor(_client.PlayerId, _local, _client.Predicted);
         foreach (var state in _lastOthers) EyeGlowFor(state.PlayerId, _remotes.GetValueOrDefault(state.PlayerId), state);
-        foreach (var id in _eyeGlows.Keys.Where(id => !_eyeSeen.Contains(id)).ToList()) { _eyeGlows[id].Stop(); _eyeGlows.Remove(id); }
+        if (FxPlayer.OldFrame)   // perf-fx-sound churn: --old-fx-frame, the query and a new list each frame
+            foreach (var id in _eyeGlows.Keys.Where(id => !_eyeSeen.Contains(id)).ToList()) { _eyeGlows[id].Stop(); _eyeGlows.Remove(id); }
+        else
+        {
+            _eyeGone.Clear();
+            foreach (var id in _eyeGlows.Keys) if (!_eyeSeen.Contains(id)) _eyeGone.Add(id);   // the same keys in the same order, into one kept list
+            foreach (var id in _eyeGone) { _eyeGlows[id].Stop(); _eyeGlows.Remove(id); }
+        }
     }
 
     void EyeGlowFor(int id, CharacterViewer? character, PlayerState state)

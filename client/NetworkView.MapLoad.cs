@@ -347,10 +347,12 @@ public partial class NetworkView
             case 3: PrewarmGrenades(); return true;   // feel/grenades-quickdraw: the grenade models, so the first throw does not stall a frame
             case 4: PrewarmPickups(); return true;   // perf/pass-1: the drops' models (the first drop cost a 100 ms frame); a lean bot never gets here (LeanMapLoaded) and warms none
             case 5: PrewarmCollision(s.World); return true;   // M40-T9: the crosshair's first ray
+            case 6 when ShardPrewarm: PrewarmShards(); return true;   // perf-variants-1130: the ground pound's chunks, drawn behind the loading screen (NetworkView.Prewarm.cs)
         }
-        if (!s.Async || NoShaderSweep || step >= WarmupSteps + SweepSteps) return false;
+        int warmups = ShardPrewarm ? WarmupSteps + 1 : WarmupSteps;
+        if (!s.Async || NoShaderSweep || step >= warmups + SweepSteps) return false;
         LoadDraws3D(true);   // the warm-ups are done: the sweep's frames draw the map
-        ShaderSweepFrame(step - WarmupSteps);
+        ShaderSweepFrame(step - warmups);
         return true;
     }
 

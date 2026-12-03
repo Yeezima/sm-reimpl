@@ -2,7 +2,7 @@ sm-reimpl tester build @VERSION@  (headless bot client for a Linux dedicated ser
 ================================================================================
 
 WHAT THIS IS
-  An unofficial fan project: an independent reimplementation of the multiplayer of Warhammer 40,000: Space Marine (2011).
+  An unofficial multiplayer mod for Warhammer 40,000: Space Marine (2011) on PC.
   It is NOT affiliated with, endorsed by or supported by Relic Entertainment, SEGA or Games Workshop.
   It is free software (GPL-3.0). This package contains NO game files: no models, textures, sounds, maps or data.
   It holds the Godot game client built for headless use (no window, no sound) and the "smbots" script that starts it as bots.

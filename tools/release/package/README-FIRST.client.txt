@@ -1,9 +1,9 @@
-SPACE MARINE MULTIPLAYER REIMPLEMENTATION - PLAYTEST BUILD @VERSION@
-==================================================================
+SM-REIMPL MULTIPLAYER MOD - PLAYTEST BUILD @VERSION@
+==================================================
 
 WHAT THIS IS
-  An unofficial fan project that recreates the multiplayer of Warhammer 40,000: Space Marine (2011) on a new
-  engine with dedicated servers. It is NOT affiliated with, endorsed by or supported by Relic Entertainment,
+  An unofficial multiplayer mod for Warhammer 40,000: Space Marine (2011) on PC.
+  It uses a custom client and dedicated servers. It is NOT affiliated with, endorsed by or supported by Relic Entertainment,
   SEGA or Games Workshop. It is free software (GPL-3.0).
   This download contains NO game files: no models, textures, sounds, maps or data.
 

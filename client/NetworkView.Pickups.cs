@@ -33,6 +33,8 @@ public partial class NetworkView
     IReadOnlyList<PickupLook> _pickupLooks = [];
     Dictionary<int, string> _pickupText = new();
     readonly Dictionary<int, PickupView> _pickupViews = new();
+    readonly HashSet<int> _pickupSeen = new();
+    readonly List<int> _pickupGone = new();
     readonly Dictionary<int, Mesh?> _pickupModels = new();
     Task<(Dictionary<string, CSystem> Systems, Dictionary<string, byte[]> Decals, List<string> Failures)>? _pickupFxLoad;
     bool _pickupFxReady;
@@ -169,7 +171,8 @@ public partial class NetworkView
         }
         PickupFx();
         var live = _client.Pickups;
-        var seen = new HashSet<int>();
+        var seen = FxPlayer.OldFrame ? new HashSet<int>() : _pickupSeen;   // perf-fx-sound churn: one set and one list kept for the frame loop (--old-fx-frame: new ones each frame)
+        seen.Clear();
         foreach (var p in live)
         {
             seen.Add(p.Id);
@@ -190,7 +193,14 @@ public partial class NetworkView
                 if (LookOf(p.Type) is { IdleFx.Length: > 0 } look) view.Idle = _fx.Play(look.IdleFx, ToGodot(p.Position), Basis.Identity, look.IdleFxScale, repeat: true);
             }
         }
-        foreach (var gone in _pickupViews.Keys.Where(id => !seen.Contains(id)).ToList()) { RemovePickupView(_pickupViews[gone]); _pickupViews.Remove(gone); }
+        if (FxPlayer.OldFrame)
+            foreach (var gone in _pickupViews.Keys.Where(id => !seen.Contains(id)).ToList()) { RemovePickupView(_pickupViews[gone]); _pickupViews.Remove(gone); }
+        else
+        {
+            _pickupGone.Clear();
+            foreach (var id in _pickupViews.Keys) if (!seen.Contains(id)) _pickupGone.Add(id);   // the same keys in the same order as the query
+            foreach (var gone in _pickupGone) { RemovePickupView(_pickupViews[gone]); _pickupViews.Remove(gone); }
+        }
 
         foreach (var e in _client.TakePickupEvents())
         {

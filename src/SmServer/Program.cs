@@ -42,7 +42,12 @@ if (cli.Maps is not null)
     try { rotationInstall = GameInstall.Locate(cli.GameDir); }
     catch (DirectoryNotFoundException) { Console.Error.WriteLine($"smserver: game not found. {GameInstall.NotFoundMessage}"); return 1; }
     if (!RotationSupervisor.TryPlan(rotationInstall, cli, out var rotation, out var rotationError)) { Console.Error.WriteLine($"smserver: {rotationError}"); return 1; }
-    return RotationSupervisor.Run(args, rotation);
+    // devtools-mode-pick (protocol 96): a rotation child's mode pick changes the rotation's mode; its list is planned again for that mode (RotationSupervisor.PlanForMode).
+    return RotationSupervisor.Run(args, rotation, newMode =>
+    {
+        try { return RotationSupervisor.PlanForMode(MapCatalog.Read(rotationInstall), cli, newMode); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"rotation: the map list is unreadable ({e.Message}); the picked map alone is played in the new mode until the next pick"); return null; }
+    });
 }
 // devtools-god-custommap: a dev-tools server that plays a map file (a Mapmaker play test) is supervised too, outside --content faithful (ServerCommandLine.DevSupervises).
 if (ServerCommandLine.DevSupervises(cli, ContentExtras.Compiled))
@@ -67,17 +72,17 @@ string? mapName = cli.Map;
 // --pickup-test <seconds> (test aid, fidelity gap 1): every that many seconds one drop of each type lies 2.5 m in front of every living
 // player (beside the drops of real deaths), for screenshots and pickup checks.
 float pickupTest = cli.PickupTestSeconds;
-var rules = new MatchRules { CountdownTime = cli.CountdownSeconds ?? MatchRules.DefaultCountdown };   // match flow (ours): "MATCH BEGINS" before play
-if (cli.TimeLimitMinutes is { } minutes) rules = rules with { TimeLimit = minutes * 60f };
-if (cli.FriendlyFire is { } friendlyFire) rules = rules with { FriendlyFire = friendlyFire };
+// Host rules M1 (decision 2026-12-01): --rules (a share code) with --score-limit, --time-limit, --friendly-fire and --countdown laid over it. The set goes to every client in
+// the Challenge and into the config hash; the match flow's part (limits, players per side, countdown, friendly fire, Seize timers) is applied to the match rules here.
+var hostRules = ServerCommandLine.HostRules(cli);
 bool teams = cli.Teams;
 var mode = cli.Mode;
-int? scoreLimit = cli.ScoreLimit;
+var rules = ServerCommandLine.MatchRulesFor(cli, hostRules);   // match flow (ours): "MATCH BEGINS" before play (the countdown rule, 5 s by default); Musou and Warfront: the older flags alone, as before host rules
 
 // --dev-tools (protocol 80): obeyed only on a server that listens on loopback alone; bots the tools add ask for a side, so it keeps requested sides too.
 bool devTools = cli.DevTools && System.Net.IPAddress.IsLoopback(bind);
 if (cli.DevTools && !devTools) Console.WriteLine($"--dev-tools: IGNORED, this server listens on {(bind.Equals(System.Net.IPAddress.Any) ? "every interface" : bind.ToString())}; the developer tools need --bind 127.0.0.1 (a public server never has them)");
-rules = rules with { Mode = mode, ScoreLimit = scoreLimit ?? MatchRules.For(mode).ScoreLimit, HonorSideRequests = cli.HonorSideRequests || devTools, RotatesAfterMatch = cli.RotationChild };
+rules = rules with { HonorSideRequests = cli.HonorSideRequests || devTools, RotatesAfterMatch = cli.RotationChild };
 if (cli.HonorSideRequests) Console.WriteLine("--honor-side-requests: a joining client's requested side is kept up to the per-side limit; balancing applies only to joins that name no side (test aid, ours)");
 
 string install;
@@ -136,6 +141,9 @@ else
     Console.WriteLine("**************************************************************************************************");
 }
 var config = tuning.Config;
+// Host rules M1: the simulation's part (respawn time, max armour, armour regeneration, perks; the whole set in the config hash). Clients apply the same set from the Challenge.
+config = RuleSet.Apply(config, hostRules);
+Console.WriteLine($"host rules: {hostRules.Describe()}{(hostRules.IsDefault ? "" : $" (share code {RuleShareCode.Encode(hostRules)}; clients take them from the server)")}");
 // sim/player-collision (protocol 43): players' capsules block each other; --no-player-collision (test aid) lets them pass as before (config hash).
 if (cli.NoPlayerCollision) config = config with { PlayerBodies = false };
 // anim/melee-interaction: --no-charge-lock (test aid) restores the M29 charge contact and stop (config hash).
@@ -413,6 +421,7 @@ if (devTools)
     // devtools-god-custommap: the mode the supervisor was started in; this match plays another only when a picked map could not run it (Annihilation); a pick returns to it where the map offers it.
     GameMode? homeMode = supervised && RotationSupervisor.HomeModeFromEnvironment() is { } home && home != mode ? home : null;
     IReadOnlyCollection<string>? homeMaps = null;
+    Dictionary<GameMode, IReadOnlyList<MapEntry>>? modeMaps = null;   // devtools-mode-pick (protocol 96): each Classic mode's pickable maps, for the mode pick
     if (supervised)
     {
         try
@@ -420,14 +429,15 @@ if (devTools)
             var catalog = MapCatalog.Read(install);
             pickable = DevMapPicks.For(catalog, mode).Select(m => m.Name).ToList();
             if (homeMode is { } h) homeMaps = DevMapPicks.For(catalog, h).Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            modeMaps = new() { [GameMode.Annihilation] = DevMapPicks.For(catalog, GameMode.Annihilation), [GameMode.SeizeGround] = DevMapPicks.For(catalog, GameMode.SeizeGround) };
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"developer tools: the map list is unreadable ({e.Message}); the map picker is off"); }
     }
     string? currentMapFile = cli.CustomMap is { } playedFile ? Path.GetFullPath(playedFile) : null;
     devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile), serverClock as ScalableClock, pickable,
-        Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile);
+        Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile, ModeMaps: modeMaps);
     if (homeMode is { } fallenFrom) Console.WriteLine($"developer tools: this match plays Annihilation because its map cannot run {(fallenFrom == GameMode.SeizeGround ? "Seize Ground" : fallenFrom.ToString())}, the server's mode; a map pick returns to it where the map offers it");
-    Console.WriteLine($"developer tools: ON (--dev-tools, loopback only; F6 in the client): invincible, freeze bots, infinite ammunition and jump pack, indefinite match, end / restart / skip match, map pick{(devSetup.Maps is { Count: > 0 } picks ? $" ({picks.Count} maps)" : " (off: needs the supervisor)")}, map file pick{(devSetup.CanChangeMap && contentExtras != ContentExtras.None && ContentExtras.Compiled ? "" : " (off)")}, god mode (one player), teleport, instant respawn, kill me / kill bots, add / remove bots, bot difficulty, time scale and pause; bots {(botExe is null ? "unavailable: no Godot executable found (--dev-bot-exe)" : $"run {Path.GetFileName(botExe)}{(botProject is null ? "" : " with the client project")}, logs in " + ProcessBotLauncher.DefaultLogFolder())}; requests from other addresses are ignored");
+    Console.WriteLine($"developer tools: ON (--dev-tools, loopback only; F6 in the client): invincible, freeze bots, infinite ammunition and jump pack, indefinite match, end / restart / skip match, map pick{(devSetup.Maps is { Count: > 0 } picks ? $" ({picks.Count} maps)" : supervised ? " (off: the map list is unreadable)" : " (off: needs the supervisor)")}, mode pick{(devSetup.ModeMaps is not null ? "" : supervised ? " (off: the map list is unreadable)" : " (off: needs the supervisor)")}, map file pick{(devSetup.CanChangeMap && contentExtras != ContentExtras.None && ContentExtras.Compiled ? "" : " (off)")}, god mode (one player), teleport, instant respawn, kill me / kill bots, add / remove bots, bot difficulty, time scale and pause; bots {(botExe is null ? "unavailable: no Godot executable found (--dev-bot-exe)" : $"run {Path.GetFileName(botExe)}{(botProject is null ? "" : " with the client project")}, logs in " + ProcessBotLauncher.DefaultLogFolder())}; requests from other addresses are ignored");
 }
 #if SM_WARFRONT
 WarfrontRunFiles.MaxHumans = cli.WarfrontMaxHumans ?? 4;
@@ -673,7 +683,7 @@ while (true)
             rotationDueAt ??= clock.Now;
             if (clock.Now - rotationDueAt > TimeSpan.FromMilliseconds(800))
             {
-                if (server.PickedMap is { } picked) RotationSupervisor.WritePick(picked, server.PickedModeOverride);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode)
+                if (server.PickedMap is { } picked) RotationSupervisor.WritePick(picked, server.PickedModeOverride, server.PickedHomeMode);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick: in the picked mode, its own from now on)
                 Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}] rotation: the match on {mapName} is over; the next map starts{(server.PickedMap is { } p ? $" ({RotationSupervisor.MapLabel(p)}, picked with the developer tools)" : "")}");
                 return ServerCommandLine.RotationExit;
             }
