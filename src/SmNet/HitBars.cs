@@ -14,6 +14,7 @@ public static class HitBars
     /// The body for a victim of <paramref name="playerClass"/> (null: the victim is not known; the config's own), under the match's host rules
     /// (<see cref="RuleSet.ApplyBody"/>: max armour, armour regeneration off), as the simulation's <c>Loadouts.Body</c> applies them, so the bars, the
     /// hit report's fractions and the hit signature's armour book read the armour the server plays (item 5 review M1, 2026-12-03). Perks are still not applied.
+    /// The ruled copy is for reading the maxima and regeneration only: never pass it on to <see cref="BodyOf"/> or <c>Loadouts.Body</c> (they would apply the rules a second time).
     /// </summary>
     public static SimConfig BodyOf(SimConfig config, int? playerClass)
     {

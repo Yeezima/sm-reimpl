@@ -210,7 +210,8 @@ public class VictimArmourBookTests
         Assert.True(br.Up(7, 1001));
         // With regeneration on, the same mark comes up again after the class delay (as before).
         var on = Fed(plain, 0);
-        on.Mark(7, 1.0, shield: false, health: true, delay);
+        var pb = HitBars.BodyOf(plain, null);
+        on.Mark(7, 1.0, shield: false, health: true, VictimArmourBook.RegenDelayOf(pb.ShieldRegenDelay, pb.ShieldRegenRate));
         Assert.True(on.Up(7, 1.0 + delay + 0.01));
     }
 
