@@ -101,6 +101,12 @@ public static class ClassicDeathLayout
     /// <summary>A level at a scale: itself at 1; one size-table level down when the design is shrunk (never under Small).</summary>
     public static int LevelAt(int level, float unit) => unit >= 0.999f ? level : level switch { >= Label => Value, Value => Caption, _ => Small };
 
+    /// <summary>
+    /// Owner 2026-12-03 ("hide both"): whether the HUD hides its centre message (the banner) and the point markers this frame: while the Classic screen is in use (not <c>--old-death-screen</c>, no
+    /// added content's own death screen) and the own player is dead in a match that has not ended, from the death until the respawn; or while the placeholder demo's screen is up.
+    /// </summary>
+    public static bool HudCentreHidden(bool newScreen, bool dead, bool ended, bool demo) => demo || (newScreen && dead && !ended);
+
     /// <summary>The reward zone (the HUD's reward lines and banner while dead) for a window; it does not depend on the screen's contents, so the HUD can place its lines before the first draw.</summary>
     public static DeathBox RewardsZone(float virtualW, float virtualH)
     {

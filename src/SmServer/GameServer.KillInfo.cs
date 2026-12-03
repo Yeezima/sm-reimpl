@@ -15,14 +15,17 @@ public sealed partial class GameServer
     /// The killer messages that go with a snapshot to <paramref name="victim"/> whose client has acknowledged every death up to <paramref name="acked"/>: one per death among the
     /// snapshot's kill entries (the same window as <see cref="KillsFor"/>) whose victim is <paramref name="victim"/> and whose killer was another player.
     /// </summary>
-    public static KillInfo[] KillInfosFor(World world, int acked, int victim)
+    public static KillInfo[] KillInfosFor(World world, int acked, int victim) => KillerRecordsFor(world, acked, victim).Select(Protocol.KillInfoOf).ToArray();
+
+    /// <summary>The simulation's records behind <see cref="KillInfosFor"/>, with their full kill sequences (the wire's message carries only the low 16 bits).</summary>
+    static KillerAtKill[] KillerRecordsFor(World world, int acked, int victim)
     {
         if (victim <= 0) return [];
-        List<KillInfo>? infos = null;
+        List<KillerAtKill>? records = null;
         foreach (var k in world.KillLog.Where(k => k.Sequence > acked).Take(Protocol.MaxSnapshotKills))
             if (k.Victim == victim && k.Killer > 0 && k.Killer != victim && k.Killer <= ushort.MaxValue && world.KillerAtKillOf(k.Sequence) is { } at)
-                (infos ??= []).Add(Protocol.KillInfoOf(at));
-        return infos?.ToArray() ?? [];
+                (records ??= []).Add(at);
+        return records?.ToArray() ?? [];
     }
 
     /// <summary>Snapshots that still carry a killer message after its kill entry was acknowledged (ours, lead 44 2026-12-03).</summary>
@@ -51,10 +54,11 @@ public sealed partial class GameServer
     void SendKillInfos(int connection, Peer peer)
     {
         if (peer.Spectator) { peer.KillInfoTail.Clear(); return; }
-        var infos = KillInfosFor(World, peer.AckedKill, peer.PlayerId);
-        foreach (var info in infos) _transport.Send(connection, Protocol.Write(info));
-        if (infos.Length == 0 && peer.KillInfoTail.Count == 0) return;
-        foreach (int s in KillInfoTailStep(peer.KillInfoTail, peer.AckedKill, infos.Select(i => i.Sequence).ToArray()))
+        var records = KillerRecordsFor(World, peer.AckedKill, peer.PlayerId);
+        foreach (var at in records) _transport.Send(connection, Protocol.Write(Protocol.KillInfoOf(at)));
+        if (records.Length == 0 && peer.KillInfoTail.Count == 0) return;
+        // Re-review nit (2026-12-03): the tail is keyed by the full kill sequence, as the acknowledgement and World.KillerAtKillOf are (the message's 16-bit sequence wrapped after 65,535 kills).
+        foreach (int s in KillInfoTailStep(peer.KillInfoTail, peer.AckedKill, records.Select(r => r.Sequence).ToArray()))
             if (World.KillerAtKillOf(s) is { } at && at.Victim == peer.PlayerId) _transport.Send(connection, Protocol.Write(Protocol.KillInfoOf(at)));
     }
 }
