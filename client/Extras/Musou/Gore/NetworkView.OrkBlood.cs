@@ -223,14 +223,17 @@ public partial class NetworkView
         string gun = OrkBloodGun(shooter);
         var plays = chaosMarine ? _catalogue.Impact(gun, head ? ShotHit.Head : ShotHit.Body, 0, armourUp: false)
             : _catalogue.Container(_catalogue.Weapon(gun)?.HitMaterial)?.Resolve(OrkFleshSurface, head ? "tough_head" : "tough_body") ?? [];
+        // stalker-impact (lead 44 ruling, 2026-12-03): the Chaos Marine's broken-ceramite container of the Stalker at 1.5 times the bolter's, as in FxImpact; the Orks' flesh is left as the data gives it
+        float stalker = chaosMarine ? StalkerImpactScale(gun, head ? ShotHit.Head : ShotHit.Body, armourUp: false) : 1f;
+        if (_goreDemo is not null) BoltFxStillsOnHit();   // stalker-impact capture aid: --bolt-fx-stills with the scripted feed
         _orkBloodHitFx++;
-        if (LogOrkBlood) GD.Print($"ORK BLOOD HIT t {_connectedFor:F2} {gun} {(head ? "head" : "body")}: {string.Join(", ", plays.Select(p => $"{p.Name} x{p.Scale:0.##} {p.Direction} {p.TriggerPoint}"))}");
+        if (LogOrkBlood) GD.Print($"ORK BLOOD HIT t {_connectedFor:F2} {gun} {(head ? "head" : "body")}: {string.Join(", ", plays.Select(p => $"{p.Name} x{p.Scale:0.##} {p.Direction} {p.TriggerPoint}"))}{(stalker != 1f ? $" (stalker x{stalker:0.###})" : "")}");
         for (int k = 0; k < plays.Count; k++)
         {
             var p = plays[k];
             var axis = p.Direction is "reflect_hit_direction" or "negative_hit_direction" or "hitpoint_normal" ? -dir : p.TriggerPoint == "exit_wound" ? dir : -dir;
             var pos = p.TriggerPoint == "exit_wound" ? end + dir * 0.35f : end - dir * 0.05f;
-            OrkBloodPlay(p.Name, pos, axis, p.Scale <= 0f ? 1f : p.Scale, game, priority, smoke: !NoShotSmoke(gun), noGrit: NoShotSmoke(gun), noMist: NoShotSmoke(gun));   // fx-cap-priority: a bolt weapon's or the autocannon's hit keeps its blood but not the smoke of the effect
+            OrkBloodPlay(p.Name, pos, axis, (p.Scale <= 0f ? 1f : p.Scale) * stalker, game, priority, smoke: !NoShotSmoke(gun), noGrit: NoShotSmoke(gun), noMist: NoShotSmoke(gun));   // fx-cap-priority: a bolt weapon's or the autocannon's hit keeps its blood but not the smoke of the effect
         }
     }
 

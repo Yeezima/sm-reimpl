@@ -175,9 +175,11 @@ public partial class NetworkView
         if (GoreOff) BloodSplashAt(endG, dirG, 0.0);
         if (OrkBloodOn) { OrkBloodHit(me, hit.Head, !GoreOrk(hit.Type), endG, dirG, end, MusouGoreFxPriority(MusouGoreSource.Own)); return; }
         if (_fx is null || _catalogue is null) return;
-        var plays = _catalogue.Impact(weapon.Name, hit.Head ? ShotHit.Head : ShotHit.Body, 0, armourUp: false);
+        var shotHit = hit.Head ? ShotHit.Head : ShotHit.Body;
+        var plays = _catalogue.Impact(weapon.Name, shotHit, 0, armourUp: false);
+        float stalker = StalkerImpactScale(weapon.Name, shotHit, armourUp: false);   // stalker-impact (lead 44 ruling, 2026-12-03): the Stalker's broken-ceramite container at 1.5 times the bolter's, as in FxImpact
         for (int k = 0; k < plays.Count; k++)
-            if (plays[k] is var p) _fx.Play(p.Name, endG - dirG * 0.05f, AxesFromY(-dirG), p.Scale <= 0f ? 1f : p.Scale, null, null, p.Lifetime, 0.0, false, 0);
+            if (plays[k] is var p) _fx.Play(p.Name, endG - dirG * 0.05f, AxesFromY(-dirG), (p.Scale <= 0f ? 1f : p.Scale) * stalker, null, null, p.Lifetime, 0.0, false, 0);
     }
 
     /// <summary>One own gun hit sound a shot (<paramref name="tick"/>: the report's tick; 0 for a predicted shot, which is always its shot's first) within the budget.</summary>
