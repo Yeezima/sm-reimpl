@@ -484,6 +484,39 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Under_max_armour_200_the_hit_reports_victim_shield_is_the_servers()
+    {
+        // Item 5 review L2 (2026-12-03): GameClient.VictimBody scales the snapshot's shield fraction by HitBars.BodyOf, which applies the host rules' body; with the class
+        // body alone the report would read half the victim's shield. Armour regeneration off, so the shield only falls and the last report matches the server's end state.
+        var rules = RuleSet.Default.With(RuleId.ArmourMax, 200).With(RuleId.ArmourRegen, 0).With(RuleId.Countdown, 0).With(RuleId.TimeLimit, 0);
+        var serverConfig = RuleSet.Apply(PerkConfig, rules);
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(20), TimeSpan.Zero, 0), 11, 0, serverConfig,
+            new ServerOptions { Match = RuleSet.ApplyMatch(new MatchRules(), rules), PeerTimeout = TimeSpan.FromMinutes(5) });
+        var victim = h.AddClient(PerkConfig, nonce: 211, options: new ClientOptions { RequestedClass = 0 });
+        var shooter = h.AddClient(PerkConfig, nonce: 212, options: new ClientOptions { RequestedClass = 1 });
+        HitReport? last = null;
+        bool stop = false;
+        PlayerInput Input(int index, uint tick)
+        {
+            if (index == 0 || stop || victim.PlayerId < 0 || shooter.PlayerId < 0) return new PlayerInput(tick, 0, 0, 0, InputButtons.None);
+            var world = h.Server.World.Players;
+            if (!world.TryGetValue(victim.PlayerId, out var v) || !world.TryGetValue(shooter.PlayerId, out var s)) return new PlayerInput(tick, 0, 0, 0, InputButtons.None);
+            var d = v.Position - s.Position;
+            return new PlayerInput(tick, 0, 0, MathF.Atan2(-d.X, d.Y), tick % 2 == 0 ? InputButtons.Fire : InputButtons.None);
+        }
+        h.Run(TimeSpan.FromSeconds(6), Input, () =>
+        {
+            if (shooter.TakeHits() is { } r && r.LastVictim == victim.PlayerId) { last = r; stop = true; }   // one report is enough: stop firing
+        });
+        h.Run(TimeSpan.FromSeconds(1), Input, () => { if (shooter.TakeHits() is { } r && r.LastVictim == victim.PlayerId) last = r; });
+        var report = Assert.IsType<HitReport>(last);
+        var server = h.Server.World.Players[victim.PlayerId];
+        output.WriteLine($"report victim shield {report.VictimShield}, server shield {server.Shield} (max {Loadouts.Body(serverConfig, server).ShieldMax})");
+        Assert.True(server.Alive && server.Shield >= 10f, $"the victim's shield {server.Shield}");
+        Assert.InRange(report.VictimShield, server.Shield - 1f, server.Shield + 1f);   // snapshot quantisation of a 200-point maximum
+    }
+
+    [Fact]
     public void Bot_and_spectator_clients_take_the_Challenge_rules_like_any_client()
     {
         // client.cmd --bot, bots.cmd and the developer tools' bots all run the Godot client's one GameClient (NetworkView); the bot and observer options change nothing in the handshake.

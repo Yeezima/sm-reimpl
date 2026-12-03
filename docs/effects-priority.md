@@ -44,6 +44,8 @@ Typical counts are from the 2026-11-15 runs (a 60-army clash: **224** live effec
 | Other player's muzzle and tracer | same, `own` false | Ally 1 (1) | CPU + GPU | yes | Classic: up to 16 players |
 | Other player's impact | FxImpact | Crowd 0 (0) | CPU + GPU | yes | |
 | Hit on the player (armour glow, sparks, flesh) | `NetworkView.HitFeedback.cs` | Hit 3 (0), reach-capped | CPU | yes | |
+| Own hit's contact effect and flash (hit-signatures treatment A / B; `--hit-signature a\|b\|off`, on by default: A in Faithful, B in Classic Extended; `--old-hit-signature` off) | `NetworkView.HitSignatureCore.cs` HitContact, `Extras/HitSignature` | Own 4 (-), reach-capped | CPU (the flash: a pool of 8 billboard nodes sharing one sphere mesh, 0.10 s) | yes | 1 a hit |
+| Others' hit contact effect (treatment A) | same | Hit 3 near the player (15 m) or on him, else Crowd 0 | CPU | yes | 1 a hit |
 | Blasts (grenade, rokkit, plasma, bolt blast, autocannon blast) | `FxDetonation` | Special 2, Hit 3 within 15 m (2) | CPU + GPU | yes | Musou: up to 6 bolt blasts a frame |
 | Musou own blood and hits | `MusouGorePriority.FxPriority` | Hit 3 (2) | GPU sprays | yes | dozens a second |
 | Musou allies' blood and hits | same | Ally 1 (1) | GPU | yes | |

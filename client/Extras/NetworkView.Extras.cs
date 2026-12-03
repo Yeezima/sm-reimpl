@@ -50,6 +50,7 @@ public partial class NetworkView
         TfwFrame(me, others, delta, _tfwSections);
         WeatherFrame(me, delta);   // weather (client/Extras/Weather): the clock, the look through the lighting grade, rain
         WarfrontFrame(me, delta);   // WARFRONT-HOOK: the stage flow (commands, panels, rejoin; client/Extras/Warfront/Stage)
+        HitSignatureFlashFrame();   // hit-signatures: treatment B's pooled contact flashes (Extras/HitSignature; returns at once unless the pool was built, Classic Extended with B)
         StreakWarfrontFrame();   // gore-streak: Warfront's streak prewarm before the first hit (Extras/Gore/NetworkView.WarfrontStreak.cs)
         SpearPoseFrame(me, others, delta);   // Musou's power spear: its clips between strikes, the fades and the spear on the hands (Musou/Arsenal/Spear/NetworkView.SpearPose.cs)
         if (_config is { } executionsConfig && executionsConfig.Extras.HasFlag(ContentExtras.Executions)) ExecutionsFrame(me, others, delta);   // EXECUTIONS-HOOK: the paired animation, camera, HUD prompt and shield shell (X5, X6)

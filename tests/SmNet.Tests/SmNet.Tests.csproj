@@ -80,6 +80,8 @@
     <Compile Include="..\..\client\Extras\Gore\ClassicBloodRules.cs" Link="ClientGore\ClassicBloodRules.cs" />
     <!-- gore-streak: the blood streak rules (table, plane, size, grit, colour), engine-free. -->
     <Compile Include="..\..\client\Extras\Gore\GoreStreakRules.cs" Link="ClientGore\GoreStreakRules.cs" />
+    <!-- hit-signatures: the readable treatment's and the armour crunch's rules (gate, crunch sets, flash), engine-free. -->
+    <Compile Include="..\..\client\Extras\HitSignature\HitSignatureRules.cs" Link="ClientHitSignature\HitSignatureRules.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">
