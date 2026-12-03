@@ -327,6 +327,7 @@ public partial class NetworkView
     {
         if (_camera is null || _gameSpace is null) return;
         _camProbeSource = "placeholder";
+        if (!me.Alive && !OldZoomSteps) { _zoomStep.Reset(); _mouseScale = 1f; }   // zoom-steps-1201 (lead 44 L1, L2): the rig does not run while dead, so the zoom step and the zoomed mouse scale end on every dead frame, before any dead view (the death camera, an added content's fallen view)
         MeleeFovUpdate(me, delta);   // camera/melee-fov-widen: before the death camera so a death ends the widening
         if (ExtrasSpectateWanted(me) && SpectateFollow(me, _gameSpace.Transform * new Vector3(me.Position.X, me.Position.Y, me.Position.Z), delta)) return;   // EXTRAS-HOOK: an added content's spectator view (a fallen player, a joiner held aboard) before the death camera
         if (DeathCamera(me, delta)) return;   // dead: the view of the own ragdoll (NetworkView.Death.cs)

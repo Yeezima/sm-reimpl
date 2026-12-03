@@ -148,6 +148,8 @@ files and is only gated at runtime (its move into `Extras/Orks` is O-S1 to O-S4)
 E2 (the profile in the front end and the customizer, the server's Ork refusal) is done on branch `extras/e2-ui`. E3's envelope (message kind 16, `ExtrasUpdate`, `GameServer.SendExtras`, `GameClient.TakeExtras`) came in with the loyalist barks (branch `extras/loyalist-barks`), without a protocol version of its own: `ContentExtras.WireVersion` 2 (the parked `extras/e3-envelope` had numbered it protocol 31; its tests are kept). Left (other tasks): G1a/G1b
 gore on the boundary; D1 the docs (changes-from-original section 0, spec headings, the register's "Added content" part).
 
+Profile-gated without a flag (zoom-steps-1201, owner 2026-12-03): the Stalker / Daemon Eye Bolter's second zoom step (5 degrees) is core client code, `client/Customizer/Model/ZoomStepRules.cs`, behind the profile check `ZoomStepRules.SpareStepOn` (exactly `ContentExtras.All`, or the Warfront flag); no `ContentExtras` bit, hash or wire change, and dormant in an `SmExtras=false` build (always the faithful profile). Spec "Second zoom step: the Stalker's 5 degree step".
+
 ## 7. Loyalist barks (`LoyalistBarks`, flag 4)
 
 The owner (2026-10-29, verbatim): "use these to create a voice line bark system for the loyalist marines only. add a keybind for the player to play the
