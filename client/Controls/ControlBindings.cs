@@ -58,7 +58,7 @@ public static class ControlActions
         new(GameAction.Weapon2, "Weapon 2 (primary)", "Weapons", InputButtons.SlotPrimary, true, true, false, false),
         new(GameAction.Weapon3, "Weapon 3 (second primary)", "Weapons", InputButtons.SlotSecond, true, true, false, false),
         new(GameAction.NextWeapon, "Next weapon", "Weapons", InputButtons.Switch, true, true, false, true),
-        new(GameAction.ZoomCycle, "Scope zoom level", "Weapons", InputButtons.None, false, true, false, false),
+        new(GameAction.ZoomCycle, "Zoom cycle (scoped weapons)", "Weapons", InputButtons.None, true, true, false, false),   // zoom-steps-1201: on the keyboard too (the original's label 120988 "Zoom Cycle")
         new(GameAction.Scoreboard, "Scoreboard (hold)", "Interface", InputButtons.None, true, true, false, false),
         new(GameAction.Shout, "Shout (Warfront)", "Interface", InputButtons.None, true, true, true, false),
     };
@@ -95,7 +95,8 @@ public sealed class BindingSet
 {
     public const int KeyboardSlots = 2, ControllerSlots = 1;
     public const string FileName = "controls.json";
-    const int Version = 1;
+    /// <summary>2 (zoom-steps-1201): Zoom cycle got a keyboard row. A version 1 file always saved it unbound there, so <see cref="FromJson"/> gives it its default (middle mouse) where that file leaves it free.</summary>
+    const int Version = 2;
 
     readonly Dictionary<GameAction, string?[]> _keyboard = new(), _controller = new();
 
@@ -107,7 +108,7 @@ public sealed class BindingSet
 
     /// <summary>
     /// Today's bindings. Keyboard (the project's documented ones): WASD, Shift sprint, left mouse fire, Left Ctrl aim, right mouse or V melee, F stun strike, Space evade / jump pack, G grenade,
-    /// R reload / vent, E use, 1 2 3 weapons, X or the mouse wheel next weapon, Tab scoreboard, Q Execute (executions X1, owner 2026-11-25; the gamepad has none: D-pad left is Warfront's orbital strike), T the sword stab (classic-stab-on-t, 2026-11-17; the T voice call is off in Classic PvP and Musou Mode reads T for its shout). Controller: the original's Xbox 360 layout (<see cref="GamepadRules.Bindings"/>).
+    /// R reload / vent, E use, 1 2 3 weapons, X or the mouse wheel next weapon, middle mouse the scope Zoom cycle (zoom-steps-1201, owner 2026-12-01), Tab scoreboard, Q Execute (executions X1, owner 2026-11-25; the gamepad has none: D-pad left is Warfront's orbital strike), T the sword stab (classic-stab-on-t, 2026-11-17; the T voice call is off in Classic PvP and Musou Mode reads T for its shout). Controller: the original's Xbox 360 layout (<see cref="GamepadRules.Bindings"/>).
     /// </summary>
     public static BindingSet Defaults()
     {
@@ -119,7 +120,7 @@ public sealed class BindingSet
         K(GameAction.Melee, "Mouse:Right", "Key:V"); K(GameAction.StunStrike, "Key:F"); K(GameAction.Jump, "Key:Space");
         K(GameAction.Grenade, "Key:G"); K(GameAction.Reload, "Key:R"); K(GameAction.Use, "Key:E");
         K(GameAction.Weapon1, "Key:Key1"); K(GameAction.Weapon2, "Key:Key2"); K(GameAction.Weapon3, "Key:Key3");
-        K(GameAction.NextWeapon, "Key:X", "Mouse:Wheel"); K(GameAction.ZoomCycle, null); K(GameAction.Scoreboard, "Key:Tab"); K(GameAction.Shout, null); K(GameAction.Stab, "Key:T"); K(GameAction.Execute, "Key:Q");
+        K(GameAction.NextWeapon, "Key:X", "Mouse:Wheel"); K(GameAction.ZoomCycle, "Mouse:Middle"); K(GameAction.Scoreboard, "Key:Tab"); K(GameAction.Shout, null); K(GameAction.Stab, "Key:T"); K(GameAction.Execute, "Key:Q");
         P(GameAction.MoveForward, null); P(GameAction.MoveBack, null); P(GameAction.MoveLeft, null); P(GameAction.MoveRight, null);
         P(GameAction.Sprint, "Pad:LeftStick"); P(GameAction.Fire, "Pad:RT"); P(GameAction.Aim, "Pad:LT");
         P(GameAction.Melee, "Pad:X"); P(GameAction.StunStrike, "Pad:Y"); P(GameAction.Jump, "Pad:A");
@@ -303,6 +304,7 @@ public sealed class BindingSet
         try { root = JsonNode.Parse(json); }
         catch (Exception) { notes.Add("The controls file could not be read; the default controls are used."); return set; }
         if (root is not JsonObject obj) { notes.Add("The controls file could not be read; the default controls are used."); return set; }
+        int fileVersion = obj["version"] is JsonValue ver && ver.TryGetValue<int>(out var vn) ? vn : 1;
         foreach (var device in new[] { BindDevice.Keyboard, BindDevice.Controller })
         {
             string key = device == BindDevice.Keyboard ? "keyboard" : "controller";
@@ -312,6 +314,8 @@ public sealed class BindingSet
             foreach (var info in ControlActions.All)
             {
                 if (!table.TryGetValue(info.Action, out var slots) || saved[info.Action.ToString()] is not JsonArray arr) continue;
+                // zoom-steps-1201: before version 2 the keyboard had no Zoom cycle row, so its saved empty slots are not a choice: the action counts as missing from the file.
+                if (device == BindDevice.Keyboard && info.Action == GameAction.ZoomCycle && fileVersion < 2 && arr.All(n => n is null)) continue;
                 fromFile.Add(info.Action);
                 for (int i = 0; i < slots.Length; i++)
                 {

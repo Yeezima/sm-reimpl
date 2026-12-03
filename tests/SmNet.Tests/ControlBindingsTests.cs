@@ -40,6 +40,47 @@ public class ControlBindingsTests
         Assert.Equal("", K(GameAction.Shout));
     }
 
+    // ---- zoom-steps-1201 (owner 2026-12-01: "a new rebindable 'Zoom cycle' key, default middle mouse") ----
+
+    [Fact]
+    public void Zoom_cycle_is_middle_mouse_on_the_keyboard_and_r3_on_the_pad()
+    {
+        var s = Fresh();
+        Assert.Equal("Mouse:Middle", s.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Null(s.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 1));
+        Assert.Equal("Pad:RightStick", s.Get(BindDevice.Controller, GameAction.ZoomCycle, 0));
+        // Middle mouse was free: no other default action holds it, and it is not reserved.
+        Assert.Equal([GameAction.ZoomCycle], s.ActionsFor(BindDevice.Keyboard, "Mouse:Middle"));
+        Assert.Null(BindingSet.Reserved(BindDevice.Keyboard, "Mouse:Middle"));
+        // The keyboard screen lists it (it was controller-only before); it presses no simulation button (client-only camera).
+        var info = ControlActions.Info(GameAction.ZoomCycle);
+        Assert.True(info.Keyboard && info.Controller && !info.ExtendedOnly);
+        Assert.Equal(InputButtons.None, info.Buttons);
+        Assert.Contains(ControlActions.For(BindDevice.Keyboard, extended: false), a => a.Action == GameAction.ZoomCycle);
+        Assert.Equal(InputButtons.None, Sample(s, BindDevice.Keyboard, ["Mouse:Middle"]).Buttons);
+    }
+
+    [Fact]
+    public void A_version_1_file_gets_middle_mouse_for_zoom_cycle_where_free()
+    {
+        // A version 1 file saved Zoom cycle's keyboard slots empty (there was no keyboard row): it gets the default.
+        var v1 = BindingSet.FromJson("""{ "version": 1, "keyboard": { "ZoomCycle": [null, null], "Reload": ["Key:K", null] } }""", out var notes);
+        Assert.Equal("Mouse:Middle", v1.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Equal("Key:K", v1.Get(BindDevice.Keyboard, GameAction.Reload, 0));
+        Assert.Empty(notes);
+        // A version 1 file that gave middle mouse to another action keeps it there; Zoom cycle stays unbound, with a note.
+        var taken = BindingSet.FromJson("""{ "version": 1, "keyboard": { "ZoomCycle": [null, null], "Jump": ["Key:Space", "Mouse:Middle"] } }""", out var takenNotes);
+        Assert.Equal("Mouse:Middle", taken.Get(BindDevice.Keyboard, GameAction.Jump, 1));
+        Assert.Null(taken.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Single(takenNotes);
+        // A version 2 file that cleared Zoom cycle keeps it cleared (the player's choice), and a saved set round-trips.
+        var cleared = Fresh();
+        cleared.Clear(BindDevice.Keyboard, GameAction.ZoomCycle, 0);
+        var back = BindingSet.FromJson(cleared.ToJson(), out _);
+        Assert.Null(back.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Contains("\"version\": 2", cleared.ToJson());
+    }
+
     [Fact]
     public void The_controller_defaults_are_the_sm1_layout_of_the_binding_table()
     {

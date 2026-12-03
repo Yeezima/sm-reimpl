@@ -18,7 +18,6 @@ namespace SmClient;
 public partial class NetworkView
 {
     PadHost? _pad;
-    int _padZoom;   // the scope zoom level R3 cycles to (reset when aim ends)
     bool _padInteractLatched;
     int _padInteractSamples;      // test aid (--pad-test): the samples that asked for a Use
     bool _padUseBlocked;          // the B that closed a menu (or was pressed under one) is not a "use" until it is let go
@@ -76,7 +75,7 @@ public partial class NetworkView
             switch (action)
             {
                 case GameAction.Use: if (!_padUseBlocked) _padInteractLatched = true; break;
-                case GameAction.ZoomCycle: if (_client?.Predicted.Aiming == true) _padZoom++; break;   // the zoom cycle (the levels of the scoped weapons)
+                case GameAction.ZoomCycle: ZoomCyclePressed(); break;   // the zoom cycle (the steps of the scoped weapons; zoom-steps-1201, NetworkView.Camera.cs)
                 case GameAction.Weapon1 or GameAction.Weapon2 or GameAction.Weapon3 or GameAction.NextWeapon: _latch.Press(button); _latch.Release(button); break;   // one tick (the simulation acts on the press edge)
             }
         }
@@ -102,7 +101,7 @@ public partial class NetworkView
     /// </summary>
     void PadLook(double delta, bool deathOrbit = false)
     {
-        if (_client is not null && !_client.Predicted.Aiming) _padZoom = 0;
+        if (_client is not null && !_client.Predicted.Aiming) _zoomStep.Reset();   // the step returns to 1 when aim ends (also in RigCamera; kept here for --old-zoom-steps)
         if (_pad is null || !PadHost.Active || _client is null) { _padHeldX = _padHeldY = 0f; return; }
         var (rx, ry) = _pad.RightStick;
         float dt = (float)delta;
