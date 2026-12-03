@@ -90,8 +90,73 @@ public sealed record DevCommand(uint Session, DevCommandKind Kind, byte Argument
 public sealed record DevState(DevToolsFlags Flags, int ToolBotsLoyalists, int ToolBotsChaos, int PlayersLoyalists, int PlayersChaos, DevNote Note, byte NoteSerial,
     int TimeScale = 0, int BotAccuracy = Protocol.DevNoValue, int BotDamage = 1000, int BotRange = 0, bool God = false, bool CanPickFiles = false, string Text = "", string NextMapFile = "") : Message;
 
+/// <summary>Where a <see cref="DevNewMatch"/>'s map comes from (host rules M2).</summary>
+public enum DevMatchMap : byte
+{
+    /// <summary>The map being played (a Classic map, or added content's map file), when it offers the chosen mode.</summary>
+    Current = 0,
+    /// <summary>A Classic map by its archive name (<see cref="DevNewMatch.MapName"/>), one of the chosen mode's pickable maps (<c>DevMapPicks.For</c>).</summary>
+    Classic = 1,
+    /// <summary>A saved Mapmaker map (added content): <see cref="DevNewMatch.FileIndex"/> into the panel's file list and <see cref="DevNewMatch.FileCheck"/>, as <see cref="DevCommandKind.PickMapFile"/>.</summary>
+    File = 2,
+}
+
+/// <summary>
+/// Client to server (host rules M2; decision 2026-12-01-host-rules-match-chooser, the NEW MATCH window's GO; ours, developer tools only): ends the match and starts a new one through the supervisor with
+/// the chosen Classic PvP <see cref="Mode"/>, map, host rules (<see cref="RulesBlob"/>, the <see cref="RuleSetCodec"/> bytes) and content profile (<see cref="Content"/>). The mode, rules and profile then
+/// stay the server's until changed or until the server restarts. Obeyed through the developer-tools gate only, like <see cref="DevCommand"/>; the answer rides <see cref="DevState"/> (note and text).
+/// Session u32, mode u8 (0 Annihilation, 1 Seize Ground), map kind u8 (<see cref="DevMatchMap"/>), then a Classic map's name (u8 length, at most <see cref="Protocol.MaxDevMapName"/> ASCII bytes) or a
+/// map file's index u8 and check u16 (nothing for the current map), the content profile u32, the rules (u8 length + blob, 1 to <see cref="RuleSetCodec.MaxBytes"/> bytes). 14 bytes for the current map
+/// and the original rules.
+/// </summary>
+public sealed record DevNewMatch(uint Session, GameMode Mode, DevMatchMap Map, string MapName, byte FileIndex, int FileCheck, ContentExtras Content, byte[] RulesBlob) : Message
+{
+    public bool Equals(DevNewMatch? other) => other is not null && Session == other.Session && Mode == other.Mode && Map == other.Map && MapName == other.MapName && FileIndex == other.FileIndex
+        && FileCheck == other.FileCheck && Content == other.Content && RulesBlob.AsSpan().SequenceEqual(other.RulesBlob);
+    public override int GetHashCode() => HashCode.Combine(Session, Mode, Map, MapName, FileIndex, FileCheck, Content, RulesBlob.Length);
+}
+
 public static partial class Protocol
 {
+    /// <summary>Longest Classic map name a <see cref="DevNewMatch"/> carries (the pick file's <c>mp_</c> + 40 characters).</summary>
+    public const int MaxDevMapName = 43;
+
+    static void WriteDevNewMatch(Writer w, DevNewMatch m)
+    {
+        if (m.RulesBlob.Length is < 1 or > RuleSetCodec.MaxBytes) throw new ArgumentException($"A DevNewMatch's rules blob is 1..{RuleSetCodec.MaxBytes} bytes.");
+        w.U8((byte)Kind.DevNewMatch); w.U32(m.Session); w.U8((byte)m.Mode); w.U8((byte)m.Map);
+        if (m.Map == DevMatchMap.Classic)
+        {
+            var name = System.Text.Encoding.ASCII.GetBytes(m.MapName ?? "");
+            if (name.Length is 0 or > MaxDevMapName) throw new ArgumentException($"A DevNewMatch's map name is 1..{MaxDevMapName} ASCII bytes.");
+            w.U8((byte)name.Length); w.Bytes(name);
+        }
+        else if (m.Map == DevMatchMap.File) { w.U8(m.FileIndex); w.U16((ushort)Math.Clamp(m.FileCheck, 0, ushort.MaxValue)); }
+        w.U32((uint)m.Content); w.U8((byte)m.RulesBlob.Length); w.Bytes(m.RulesBlob);
+    }
+
+    static DevNewMatch? ReadDevNewMatch(ref Reader r)
+    {
+        uint session = r.U32();
+        int mode = r.U8(), kind = r.U8();
+        if (mode > (int)GameMode.SeizeGround || kind > (int)DevMatchMap.File) return null;
+        string name = ""; byte index = 0; int check = 0;
+        if (kind == (int)DevMatchMap.Classic)
+        {
+            int length = r.U8();
+            if (length is 0 or > MaxDevMapName) return null;
+            var bytes = r.Bytes(length);
+            foreach (byte b in bytes) if (b is < 0x21 or > 0x7E) return null;   // printable ASCII only
+            name = System.Text.Encoding.ASCII.GetString(bytes);
+        }
+        else if (kind == (int)DevMatchMap.File) { index = r.U8(); check = r.U16(); }
+        uint content = r.U32();
+        int rulesLength = r.U8();
+        if (rulesLength is < 1 or > RuleSetCodec.MaxBytes) return null;
+        var rules = r.Bytes(rulesLength).ToArray();
+        return new DevNewMatch(session, (GameMode)mode, (DevMatchMap)kind, name, index, check, (ContentExtras)content, rules);
+    }
+
     /// <summary>Bytes of a DevCommand.</summary>
     public const int DevCommandBytes = 1 + 4 + 1 + 1 + 1 + 2;
     /// <summary>A bot accuracy on the wire that means "not set by the tools".</summary>

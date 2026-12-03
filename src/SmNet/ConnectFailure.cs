@@ -46,7 +46,9 @@ public static class ConnectFailure
     /// Host rules M1 (protocol 96): the refusal line when the Challenge named the server's content profile. A config mismatch between two profiles says what to do in words the player
     /// can act on (lead ruling 2026-12-02): the lobby's choice for a profile the lobby offers (FAITHFUL, EXTENDED), "This server runs another content profile (name)." for any other,
     /// and "This build plays Faithful only." in a build without added content. An unreadable rules blob (<see cref="RejectReason.RulesUnreadable"/>) reads
-    /// <see cref="RulesUnreadableText"/>; anything else reads as <see cref="RejectText(RejectReason?, string?)"/>. From M2 the client switches to the server's profile by itself.
+    /// <see cref="RulesUnreadableText"/>; anything else reads as <see cref="RejectText(RejectReason?, string?)"/>. Host rules M2: the Godot client follows a Classic PvP server's profile by itself
+    /// (<see cref="ProfileFollow"/>), so the lobby line shows only where it does not (Musou Mode, Warfront, too many switches in a row, <c>--no-profile-follow</c>); a config mismatch between two
+    /// clients of the same profile reads <see cref="SettingsDifferText"/> (another build, or a restore switch on one side), never the old "Enable extended mode" line.
     /// </summary>
     public static string RejectText(RejectReason? reason, string? detail, ContentExtras? serverContent, ContentExtras ownContent, bool extrasCompiled = true)
     {
@@ -59,8 +61,12 @@ public static class ConnectFailure
                 return $"The server plays the {Title(theirs)} content profile and you run {Title(ProfileName(ownContent))}: choose {theirs.ToUpperInvariant()} in the lobby before reconnecting.";
             return $"This server runs another content profile ({theirs}).";
         }
+        if (reason == RejectReason.ConfigMismatch && serverContent is not null) return SettingsDifferText;   // host rules M2: the same profile, so something else in the config differs
         return RejectText(reason, detail);
     }
+
+    /// <summary>Host rules M2: the line for a config mismatch between a client and server of the same content profile.</summary>
+    public const string SettingsDifferText = "The server's game settings differ from yours (another build, or a test switch on one side). Everyone in a match needs the same build and switches.";
 
     static ContentExtras Joined(ContentExtras extras) => extras & ~ContentExtras.Weather;   // weather is not part of the join check
 

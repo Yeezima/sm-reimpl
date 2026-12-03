@@ -342,8 +342,7 @@ public static class ServerCommandLine
                 case "--custom-map": a = a with { CustomMap = value }; break;
                 case "--maps": a = a with { Maps = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) }; break;
                 case "--mode":
-                    if (value is "annihilation" or "seize" or "ffa")
-                        a = a with { Teams = value != "ffa", Mode = value == "seize" ? GameMode.SeizeGround : GameMode.Annihilation };
+                    if (ModeWords.TryParse(value, out var parsedMode, out bool parsedTeams)) a = a with { Teams = parsedTeams, Mode = parsedMode };   // host rules M2: the one mode-word converter
                     else bad = "annihilation, seize or ffa";
                     break;
                 case "--rules":

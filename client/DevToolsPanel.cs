@@ -39,6 +39,8 @@ public partial class DevToolsPanel : CanvasLayer
     readonly Func<IReadOnlyList<MapChoice>> _maps;
     readonly Func<string> _currentMapOf;
     readonly Func<GameMode?> _currentModeOf;
+    /// <summary>Host rules M2: sends a NEW MATCH from a <c>newmatch:</c> word's argument (<see cref="DevNewMatchWords"/>); null when sent, else why not.</summary>
+    readonly Func<string, string?> _newMatch;
     readonly Dictionary<DevToolsFlags, Godot.Button> _toggles = new();
     readonly List<Godot.Button> _scaleButtons = new();
     PanelContainer? _panel;
@@ -67,9 +69,10 @@ public partial class DevToolsPanel : CanvasLayer
     }
 
     public DevToolsPanel(Func<DevState?> state, Func<DevCommandKind, byte, bool, int, bool> send, Func<List<TeleportChoice>> targets, Func<IReadOnlyList<MapChoice>>? maps = null, Func<string>? currentMap = null,
-        Func<GameMode?>? currentMode = null)
+        Func<GameMode?>? currentMode = null, Func<string, string?>? newMatch = null)
     {
         _state = state; _send = send; _targets = targets; _maps = maps ?? (() => []); _currentMapOf = currentMap ?? (() => ""); _currentModeOf = currentMode ?? (() => null);
+        _newMatch = newMatch ?? (_ => "NEW MATCH is not available here.");
         Layer = 95;
         Name = "DevTools";
     }
@@ -320,6 +323,13 @@ public partial class DevToolsPanel : CanvasLayer
                 Send(DevCommandKind.PickMap, (byte)at, true); return true;
             }
             case "mode" when DevModeWords.TryCommand(name, arg, out var modeKind, out byte modeArgument): Send(modeKind, modeArgument, true); return true;   // devtools-mode-pick (protocol 96): mode:annihilation, mode:seize
+            case "newmatch":
+            {
+                // host rules M2: newmatch:mode=seize;map=mp_tdm_17;rules=SMR1-...;content=faithful (each part optional; the NEW MATCH window is M3)
+                string? why = _newMatch(parts.Length > 1 ? string.Join(':', parts, 1, parts.Length - 1) : "");
+                if (why is not null) { SetStatus(why); GD.Print("devtools: " + why); }
+                return why is null;
+            }
             case "killme": Send(DevCommandKind.KillMe, 0, true); return true;
             case "kill" when arg is "loyal" or "chaos" or "all": Send(DevCommandKind.KillBots, (byte)(arg == "loyal" ? 0 : arg == "chaos" ? 1 : 2), true); return true;
             case "add" when arg is "loyal" or "chaos": Send(DevCommandKind.AddBot, arg == "chaos" ? DevSides.Chaos : DevSides.Loyalists, true); return true;

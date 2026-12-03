@@ -90,8 +90,8 @@ public static class RuleCatalog
             "10 s", "original data (domination decapDuration 10); host option ours (owner 2026-12-01)"),
         new(RuleId.SeizePointSpawnExtra, "point-spawn-extra", "Seize point spawn delay", "Respawn", RuleKind.Number, 0, 300, 50, 1, "s", 10, 2, RuleTier.Core, false,
             "+5 s", "owner's recollection (death screen M3b); wired after claude/death-screen-1201-m3b merges"),
-        new(RuleId.ShuffledRotation, "shuffle", "Shuffled rotation", "Rotation", RuleKind.Toggle, 0, 1, 0, 1, "", 1, 1, RuleTier.Core, false,
-            "off (fixed order)", "ours (core, beside map and rotation: owner, mockup round 1; wired in M2)", OffOn),
+        new(RuleId.ShuffledRotation, "shuffle", "Shuffled rotation", "Rotation", RuleKind.Toggle, 0, 1, 0, 1, "", 1, 1, RuleTier.Core, true,
+            "off (fixed order)", "ours (core, beside map and rotation: owner, mockup round 1; host rules M2: a --maps rotation plays each round in a shuffled order, never the same map twice across a round's edge)", OffOn),
         // ---- variants ----
         new(RuleId.SpawnProtection, "spawn-protection", "Spawn protection", "Respawn", RuleKind.Choice, 0, 1, 0, 1, "", 1, 1, RuleTier.Variant, false,
             "off (the original had none)", "ours (owner 2026-12-01: 4 s, ends early on an attack, a faint shimmer)", ["off", "4 s, ends on attack"]),

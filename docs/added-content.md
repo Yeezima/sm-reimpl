@@ -323,3 +323,5 @@ options). A faithful match with every rule at its default is the original game: 
 regeneration off, gravity, jump pack fuel and recharge, infinite ammo and executions off will live in `Extras/HostRules/` behind `Extras*` hooks, so an extras-off build lacks them.
 The owner allows them on a Faithful-profile server on the usual build (2026-12-01). Until then `RuleSet.Validate` refuses them on the server (`--rules`) and the client (the
 Challenge), and the catalog marks them not yet effective.
+
+**Host rules M2 (2026-12-03).** The sticky match settings, the `DevNewMatch` message, shuffled rotation and the client's content profile follow are core and run on every build. A NEW MATCH or pick may name a profile; a build without added content refuses every profile but Faithful there ("This build plays Faithful only.") and refuses an Extended server at join instead of following it. The current-map-file rule (a Mapmaker file as the map being played) sits behind `ExtrasCurrentMapFileFor` in `Extras/` with the rest of the CUSTOM MAP picker.
