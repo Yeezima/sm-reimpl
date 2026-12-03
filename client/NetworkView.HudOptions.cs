@@ -8,24 +8,29 @@ namespace SmClient;
 /// <summary>
 /// HUD options in the match (owner 2026-12-01; ours, client only): Hide HUD and the damage direction's switch and size.
 /// <para>
-/// <b>Hide HUD</b> (the rebindable Hide HUD key, default F10, and the Options page's SHOW HUD switch; session-only, shown at every launch: <see cref="HudSession"/>) hides everything 2D of the
-/// match: the HUD with its crosshair, the scope overlay, the damage vignette and the damage flash, the death vignette, the blindness and the screen flash, the pick-up and loadout prompts.
-/// The Esc menu, the Tab scoreboard, the match flow's countdown and result screens, Options, the F1 info and the F3 readout stay. In observer mode the key replaces H (which still works while the
-/// key is F10: F10 stays the observer's way back to the menu) and also hides the observer's own lines, tags and rings.
+/// <b>Hide HUD</b> (the rebindable Hide HUD key, default F10, and the Options page's SHOW HUD switch; session-only, shown at every launch: <see cref="HudSession"/>) hides the 2D HUD of the
+/// match: the HUD with its crosshair, the damage vignette and the damage direction flash, the death vignette, the pick-up and loadout prompts. The Esc menu, the Tab scoreboard, the match flow's
+/// countdown and result screens, Options, the F1 info and the F3 readout stay. In observer mode the key replaces H (which still works while the key is F10: F10 stays the observer's way back to
+/// the menu) and also hides the observer's own lines, tags and rings.
+/// </para>
+/// <para>
+/// <b>Gameplay effects are not HUD</b> (lead ruling on the crosshair + HUD review, H1): what limits the player's view stays under Hide HUD, <c>--no-hud</c> and the HUD opacity: the blind
+/// grenade's white-out (<c>Blindness</c>, the simulation's blind ticks), the scope overlay and its mask (its own layer, <c>ScopeOverlay</c>) and the screen flash (<c>FxFlash</c>, governed by
+/// the SCREEN FLASHES option). A connection or map status (<see cref="StatusLine"/>) still shows while the HUD is hidden: the HUD then draws its status banner only (<see cref="Hud.StatusOnly"/>).
 /// </para>
 /// </summary>
 public partial class NetworkView
 {
-    /// <summary>The parent of the HUD and the scope overlay in the HUD's layer (hidden as one by Hide HUD; the scoreboard beside it stays).</summary>
+    /// <summary>The parent of the HUD in the HUD's layer (hidden by Hide HUD; the scoreboard beside it stays). The scope overlay is not in it: it has its own layer under the HUD's.</summary>
     Control? _hudRoot;
 
-    /// <summary>The full-screen 2D layers Hide HUD hides (children of the view, by name; some are made on first use).</summary>
-    static readonly HashSet<string> HideLayers = new(StringComparer.Ordinal) { "DeathVignette", "DamageFlash", "Blindness", "FxFlash", "PickupPrompt", "LoadoutHint", "MusouDropPrompt", "WeatherWarning" };
+    /// <summary>The full-screen 2D layers Hide HUD hides (children of the view, by name; some are made on first use). Only presentation: never a gameplay effect (see the summary).</summary>
+    static readonly HashSet<string> HideLayers = new(StringComparer.Ordinal) { "DeathVignette", "DamageFlash", "PickupPrompt", "LoadoutHint" };
     readonly List<CanvasLayer> _hideLayers = new();
     int _hideScanAt = -1000;
-    bool? _hudShownApplied;
+    (bool Shown, bool Banner)? _hudShownApplied;
 
-    /// <summary>The HUD's own layer holder: the scope overlay and the HUD go in it (<see cref="AddHud"/>).</summary>
+    /// <summary>The HUD's own layer holder (<see cref="AddHud"/>).</summary>
     Control HudRoot(CanvasLayer layer)
     {
         if (_hudRoot is null)
@@ -40,10 +45,14 @@ public partial class NetworkView
     /// <summary>Whether the 2D HUD is drawn now (Show HUD, and not <c>--no-hud</c>).</summary>
     bool HudShown => HudSession.Shown && !NoHud;
 
-    /// <summary>Per frame: shows or hides the 2D layers with Show HUD (layers made since the last look are found every second).</summary>
+    /// <summary>
+    /// Per frame (also while not connected): shows or hides the 2D layers with Show HUD (layers made since the last look are found every second). While the HUD is hidden and a status is up
+    /// (connecting, refused, disconnected, a map error), the HUD stays on with its status banner only.
+    /// </summary>
     void ApplyHudShown()
     {
         bool shown = HudShown;
+        bool banner = !shown && !NoHud && StatusLine().Text.Length > 0;
         int frame = (int)Engine.GetProcessFrames();
         if (frame - _hideScanAt >= 60)
         {
@@ -54,12 +63,13 @@ public partial class NetworkView
             if (_hideLayers.Count != before) _hudShownApplied = null;
         }
         HudEditDemo();
-        if (_hudShownApplied == shown) return;
-        _hudShownApplied = shown;
-        if (_hudRoot is not null) _hudRoot.Visible = shown;
+        if (_hudShownApplied == (shown, banner)) return;
+        _hudShownApplied = (shown, banner);
+        if (_hudRoot is not null) _hudRoot.Visible = shown || banner;
+        if (_hudView is not null) _hudView.StatusOnly = banner;
         _hideLayers.RemoveAll(l => !IsInstanceValid(l));
         foreach (var l in _hideLayers) l.Visible = shown;
-        if (!_bot) GD.Print($"t {_connectedFor:F1} s: hud {(shown ? "shown" : "hidden")} (Hide HUD)");
+        if (!_bot) GD.Print($"t {_connectedFor:F1} s: hud {(shown ? "shown" : banner ? "hidden, status banner kept" : "hidden")} (Hide HUD)");
     }
 
     /// <summary>

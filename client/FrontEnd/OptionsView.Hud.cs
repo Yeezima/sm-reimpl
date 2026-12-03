@@ -38,8 +38,8 @@ public sealed partial class OptionsView
 
     void RevertHud()
     {
-        var back = _hudSnapshot;
-        HudOptions.Update(_ => back);
+        var back = _hudSnapshot.Current;   // review L5: REVERT restores the settings in use only; profiles saved or deleted meanwhile stay
+        HudOptions.Update(s => s with { Current = back });
     }
 
     void BuildHud()
@@ -225,6 +225,7 @@ public sealed partial class OptionsView
         if (_editView is not null && IsInstanceValid(_editView)) return;
         _editView = HudEditView.Open(this, InMatch, _services.GameDir, () =>
         {
+            if (!IsInstanceValid(this)) return;   // review M1: the page went with the match
             _editView = null;
             Visible = true;
             RebuildHudKeepingScroll();

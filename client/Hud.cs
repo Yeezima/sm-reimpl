@@ -458,15 +458,15 @@ public sealed partial class Hud : Control
         BeginOptions(vs);   // HUD options (2026-12-01): every part below draws in its own placement (Hud/Hud.Options.cs); identity at the defaults
 
         DrawStatus(vs);
-        if (!d.InGame) { Seg(SegTop); DrawHint(); FlushAdditive(); return; }
+        if (!d.InGame || StatusOnly) { Seg(SegTop); if (!StatusOnly) DrawHint(); FlushAdditive(); return; }   // HUD options: under Hide HUD only the status banner (review M3)
         DrawDamageVignette(vs);   // ui/hud-3: the own damage as a screen-edge flash
         Seg(SegWorld);
         Seg(SegTags);
         BeginRecolour();
         if (Shown(HudElement.NameTags)) DrawPlayerDecorators(vs);   // fidelity gap 10: under the panels
         EndRecolour();
-        DrawGrenadeMarkers(vs);   // grenade effects pass: the in-flight marker
         Seg(SegVitals);
+        DrawGrenadeMarkers(vs);   // grenade effects pass: the in-flight marker (review L2: not in SegTags, whose team colour recolour is for the name tags only)
         BeginPart(HudPart.Vitals); DrawVitals(vs); EndPart();
         Seg(SegFeed);
         BeginPart(HudPart.Prompts); DrawEvents(vs); EndPart();
@@ -621,8 +621,13 @@ public sealed partial class Hud : Control
         if (DrawMovieKillFeed(vs)) return;   // ui/hud-fidelity: the feed movie's layout (Hud.Fidelity.cs)
         float xr = vs.X - 187f, y = 127f;
         const int size = 22;
-        foreach (var (k, at) in _feed)
+        // Review L1: the feed now keeps lines for the HUD options' longest time and rows (Hud.Fidelity.cs); this fallback keeps its own: the newest FeedEntries lines younger than FeedSeconds.
+        int first = _feed.Count;
+        for (int i = _feed.Count - 1, n = 0; i >= 0 && n < FeedEntries; i--) if (_time - _feed[i].At < FeedSeconds) { first = i; n++; }
+        for (int i = first; i < _feed.Count; i++)
         {
+            var (k, at) = _feed[i];
+            if (_time - at >= FeedSeconds) continue;
             float a = (float)Math.Clamp(FeedSeconds - (_time - at), 0.0, 1.0);
             var vc = NameColour(k.VictimRel); vc.A = a;
             string victim = k.Victim + k.Suffix;

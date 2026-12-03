@@ -338,13 +338,19 @@ public sealed partial class OptionsView
         ShowTab(Crosshair);
     }
 
-    /// <summary>Called at the end of <see cref="ShowTab"/>: the panel shows only on this tab; leaving it closes the picker.</summary>
+    /// <summary>Called at the end of <see cref="ShowTab"/>: the panel shows only on this tab; any change of tab cancels an open picker (the crosshair's or the HUD tab's; review L3).</summary>
     void CrosshairTabShown()
     {
         bool on = Tab == Crosshair;
+        bool changed = _pickerTab != Tab;
+        _pickerTab = Tab;
+        if (changed && _picker is { IsOpen: true }) _picker.Cancel();
         if (_xhPanel is not null) _xhPanel.Visible = on && _concept;
-        if (!on) { _xhRows.Clear(); if (_picker is { IsOpen: true }) _picker.Cancel(); _list.Visible = true; }
+        if (!on) { _xhRows.Clear(); _list.Visible = true; }
     }
+
+    /// <summary>The tab <see cref="CrosshairTabShown"/> last saw.</summary>
+    string? _pickerTab;
 
     /// <summary>
     /// The concept layout of this tab (from <see cref="PlaceConcept"/>): the rows area split into the preview panel on the left (about a third, as the mockup's 444 of 1300) and the rows column on the right;

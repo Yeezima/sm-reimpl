@@ -57,6 +57,9 @@ public sealed partial class Hud
 
     bool Shown(HudElement e) => _opt.IsShown(e);
 
+    /// <summary>Hide HUD with a status up (connecting, refused, disconnected, a map error): only the status banner is drawn (NetworkView.ApplyHudShown; review M3).</summary>
+    public bool StatusOnly { get; set; }
+
     /// <summary>While the name tags and markers draw under a team colour set other than ORIGINAL: their added pieces stay in the segment (recoloured) instead of the add layer.</summary>
     bool _recolourDraw;
 

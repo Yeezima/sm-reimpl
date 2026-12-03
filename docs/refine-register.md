@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4667 spec table rows: **3500 tagged**, 761 not tagged (read from data with high confidence), 406 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 875 rows of the changes document.
+Scanned 4668 spec table rows: **3501 tagged**, 761 not tagged (read from data with high confidence), 406 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 875 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 4667 spec table rows: **3500 tagged**, 761 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 63 | 56 | 52 | 22 | 0 |
-| HUD and hit feedback (critical) | 127 | 121 | 83 | 18 | 0 |
+| HUD and hit feedback (critical) | 128 | 122 | 83 | 18 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
 | Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,13 +53,13 @@ Scanned 4667 spec table rows: **3500 tagged**, 761 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3500** | 3174 | 2424 | 1050 | 37 |
+| **All areas** | **3501** | 3175 | 2424 | 1050 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2256 |
+| kind: ours | 2257 |
 | confidence: medium | 1198 |
 | confidence: low | 1114 |
 | notes: ours | 500 |
@@ -1958,7 +1958,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (127)
+### HUD and hit feedback (gameplay-critical) (128)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2166,7 +2166,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-C38D55CA` | HUD scale | 75 to 125 % in steps of 5, default 100; scales every gameplay HUD part (vitals, score box and match bar, weapon box, kill feed, prompts, name tags, point markers, hit markers, damage direction, switch cards, the death text) toward its screen anchor (an… (%) | kind: ours | owner 2026-12-01 (range); the anchors ours | HUD scale: compare with SM1 with side-by-side screenshots in the same spot. Ours: 75 to 125 % in steps of 5, default 100; scales every gameplay HUD… | ☐ |
 | `R-8BFB081D` | HUD opacity | 40 to 100 % in steps of 5, default 100; the alpha of every HUD segment but the status banner and the crosshair (its own segment, `SegCross`), and of the added glow pieces outside the crosshair (%) | kind: ours | owner 2026-12-01 | HUD opacity: compare with SM1 with side-by-side screenshots in the same spot. Ours: 40 to 100 % in steps of 5, default 100; the alpha of every HUD… | ☐ |
-| `R-610D5627` | Show HUD / Hide HUD | the SHOW HUD switch and the rebindable Hide HUD key (default F10, keyboard only, KEYBINDS Interface) flip one session-only state, shown at every launch, never saved; hidden: the HUD with its crosshair, the scope overlay, the damage vignette and damage flash… | kind: ours | owner 2026-12-01 ("Everything 2D"); the kept list ours | Show HUD / Hide HUD: compare with SM1 with side-by-side screenshots in the same spot. Ours: the SHOW HUD switch and the rebindable Hide HUD key (default F10… | ☐ |
+| `R-610D5627` | Show HUD / Hide HUD | the SHOW HUD switch and the rebindable Hide HUD key (default F10, keyboard only, KEYBINDS Interface) flip one session-only state, shown at every launch, never saved; hidden: the HUD with its crosshair, the damage vignette and the damage direction flash, the… | kind: ours | owner 2026-12-01 ("Everything 2D"), narrowed by the lead's ruling below; the kept list ours | Show HUD / Hide HUD: compare with SM1 with side-by-side screenshots in the same spot. Ours: the SHOW HUD switch and the rebindable Hide HUD key (default F10… | ☐ |
+| `R-AB6E2D98` | Gameplay effects under Hide HUD | never hidden by Hide HUD, `--no-hud` or the HUD opacity: the blind grenade's white-out (`Blindness`, the simulation's blind ticks), the scope overlay and its mask (its own layer `ScopeOverlay` at the HUD's level, under it), the screen flash (`FxFlash`; the… | kind: ours | lead 44 ruling on the crosshair + HUD review (H1, 2026-12-03): gameplay effects are not HUD | Gameplay effects under Hide HUD: compare with SM1 with side-by-side screenshots in the same spot. Ours: never hidden by Hide HUD, --no-hud or the HUD opacity: the blind… | ☐ |
 | `R-5AF4E6B6` | Hide HUD in observer mode | the Hide HUD key replaces H; F10 stays the observer's way back to the menu, so while the Hide HUD key is F10 (the default) H still hides | kind: ours; confidence: medium | owner 2026-12-01 (lead); the fallback ours | Hide HUD in observer mode: compare with SM1 with side-by-side screenshots in the same spot. Ours: the Hide HUD key replaces H; F10 stays the observer's way back to the… | ☐ |
 | `R-33483E6E` | Per-element switches | kill feed, score box (the whole team score panel: match bar and score box), weapon box (with the grenade box and jump meter), hit markers, damage direction (the directional edge flash), name tags, point markers; all on by default; the vitals and prompts have… | kind: ours | owner 2026-12-01 | Per-element switches: compare with SM1 with side-by-side screenshots in the same spot. Ours: kill feed, score box (the whole team score panel: match bar and score… | ☐ |
 | `R-F3EEFCC7` | Per-element scale | 50 to 150 % in steps of 5 times the HUD scale, default 100; the elements screen's score box row sizes the match bar too, edit mode sizes them apart; damage direction's scale widens the edge flash's band (inner edge at 1.05 - 0.75 x scale of the half screen… (%) | kind: ours; confidence: medium | owner 2026-12-01 (range); the band mapping ours | Per-element scale: compare with SM1 with side-by-side screenshots in the same spot. Ours: 50 to 150 % in steps of 5 times the HUD scale, default 100; the… | ☐ |
@@ -6815,7 +6816,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-2BEB98B0` | Original team red nudged (deliberate change) | The owner's decision ("Nudge Original too"): the HUD's enemy red on the name tags and point markers turns 8 degrees of hue toward magenta (#E61412 to #E6122C, CIE76 12.1 from the original) so the ORIGINAL set clears the deuteranopia check (36.1 to 41.0, Machado 2009 full severity; the gold stays). The kill feed, the… | Whether the original's red was ever tuned for colour vision; the owner judges the look in a playtest | HUD options: Team colour sets | Original team red nudged (deliberate change): compare with SM1 by feel or video. Ours: The owner's decision ("Nudge Original too"): the HUD's enemy red on… | ☐ |
 | `C-12B19A43` | HUD tab and its options (added options) | The owner's choices: HUD scale 75-125 %, HUD opacity 40-100 % (not the crosshair), SHOW HUD and a Hide HUD key (default F10, session-only), damage vignette 0-100 %, kill feed 3-8 lines and 3-10 s, team colour sets (Original, Blue / Red, Colour-blind safe, Protanopia, Tritanopia, High contrast, Custom), named HUD… | The original had no HUD options | HUD options | HUD tab and its options (added options): compare with SM1 by feel or video. Ours: The owner's choices: HUD scale 75-125 %, HUD opacity 40-100 % (not… | ☐ |
 | `C-BA058B66` | HUD edit mode (added option) | The owner's choice: EDIT LAYOUT moves the vitals, score box, weapon box, match bar, prompts and kill feed and sizes every part (name tags, point markers, hit markers and damage direction size-only), with a 60-unit snap grid, centre and edge guides; places are kept relative to the nearest screen edges. The anchoring… | The original had no HUD layout editing | HUD options: Edit mode | HUD edit mode (added option): compare with SM1 by feel or video. Ours: The owner's choice: EDIT LAYOUT moves the vitals, score box, weapon… | ☐ |
-| `C-AB03D3D5` | Hide HUD reach | Ours: hides the HUD, crosshair, scope overlay, damage vignette and flash, death vignette, blindness, screen flash and prompts; keeps the Esc menu, Options, the scoreboard, the match flow's countdown and result screens, F1 and F3. In observer mode the key replaces H (H still works while the key is F10, the observer's… | Whether the owner wants the match flow's countdown hidden too | HUD options: Show HUD / Hide HUD | Hide HUD reach: compare with SM1 by measuring on a flat spot of the same map. Ours: Ours: hides the HUD, crosshair, scope overlay, damage vignette and… | ☐ |
+| `C-AB03D3D5` | Hide HUD reach | Ours: hides the HUD, crosshair, damage vignette and damage direction flash, death vignette and prompts; never a gameplay effect (lead ruling, review H1): the blind grenade's white-out, the scope overlay and mask and the screen flash stay, under `--no-hud` too (the scope mask was hidden by `--no-hud` before); keeps the… | Whether the owner wants the match flow's countdown hidden too | HUD options: Show HUD / Hide HUD | Hide HUD reach: compare with SM1 by measuring on a flat spot of the same map. Ours: Ours: hides the HUD, crosshair, damage vignette and damage direction… | ☐ |
 | `C-594DC1DD` | High contrast pair | Ours: lime #40FF00 and magenta #FF00FF (all three dichromacies over 130), not the mockup's cyan / magenta (42.6 for deuteranopia). | The owner's look call | HUD options: Team colour sets | High contrast pair: compare with SM1 by feel or video. Ours: Ours: lime #40FF00 and magenta #FF00FF (all three dichromacies over… | ☐ |
 
 ### Not yet reproduced

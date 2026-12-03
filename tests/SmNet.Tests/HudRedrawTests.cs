@@ -216,7 +216,14 @@ public class HudRedrawTests
         string inGame = body[(body.IndexOf("return; }", StringComparison.Ordinal) + 1)..];
         var seen = Regex.Matches(inGame, @"\bSeg\((Seg\w+)\)|\bDrawCentre\(").Select(m => m.Groups[1].Success ? order[m.Groups[1].Value] : order["SegCentre"]).ToList();
         Assert.Equal(Enumerable.Range(1, 9).ToList(), seen);
+        // DrawCentre: the crosshair in SegCross at full strength (_crossDraw), then exactly one segment change, to SegCentre, after _crossDraw is off and before the switch cards.
         string centre = hud[hud.IndexOf("void DrawCentre(", StringComparison.Ordinal)..];
-        Assert.Contains("Seg(SegCentre)", centre[..centre.IndexOf("DrawSwitchCards(", StringComparison.Ordinal)]);
+        centre = centre[..centre.IndexOf("EndPart();", centre.IndexOf("DrawSwitchCards(", StringComparison.Ordinal), StringComparison.Ordinal)];   // the whole method (it ends with the switch cards and EndPart)
+        var segs = Regex.Matches(centre, @"\bSeg\((\w+)\)").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(new[] { "SegCentre" }, segs);
+        int crossOn = centre.IndexOf("_crossDraw = true", StringComparison.Ordinal), crossOff = centre.IndexOf("_crossDraw = false", StringComparison.Ordinal);
+        int segCentre = centre.IndexOf("Seg(SegCentre)", StringComparison.Ordinal);
+        Assert.True(crossOn >= 0 && crossOff > crossOn && segCentre > crossOff, $"_crossDraw on {crossOn}, off {crossOff}, Seg(SegCentre) {segCentre}");
+        Assert.True(centre.IndexOf("DrawCrosshair(", StringComparison.Ordinal) is int draw && draw > crossOn && draw < crossOff, "the crosshair draws between _crossDraw on and off");
     }
 }
