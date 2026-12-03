@@ -6,9 +6,9 @@ using SmSim;
 namespace SmNet.Tests;
 
 /// <summary>
-/// Death screen redesign M4 (protocol 96; owner round 4, 2026-12-01): <see cref="KillInfo"/>, the victim's killer at the kill tick. The wire (28 bytes with the kind byte,
+/// Death screen redesign M4 (protocol 96; owner round 4, 2026-12-01): <see cref="KillInfo"/>, the victim's killer at the kill tick. The wire (29 bytes with the kind byte,
 /// refusals, an unknown kind tolerated), the simulation's record (<see cref="World.KillerAtKillOf"/>: the post-tick state, a trade, a posthumous blast) and the server
-/// (only the victim receives it, repeated with the kill entry until acknowledged, handed out once by the client). Synthetic classes, weapons and perks only.
+/// (only the victim receives it, repeated with the kill entry until acknowledged and 3 snapshots after, handed out once by the client). Synthetic classes, weapons and perks only.
 /// </summary>
 public class KillInfoTests
 {
@@ -99,7 +99,7 @@ public class KillInfoTests
             if (m is not KillInfo k) return;
             Assert.InRange(k.Killer, 1, ushort.MaxValue);
             Assert.InRange(k.Sequence, 0, ushort.MaxValue);
-            foreach (float v in new[] { k.Health, k.Shield, k.HealthMax, k.ShieldMax, k.Distance }) Assert.True(float.IsFinite(v) && v >= 0f);
+            foreach (float v in new[] { k.Health, k.Shield, k.HealthMax, k.ShieldMax, k.Distance }) Assert.True(float.IsFinite(v) && v >= 0f && v <= Protocol.KillInfoMaxValue);
             foreach (int i in new[] { k.Perk1, k.Perk2, k.Equipment }) Assert.InRange(i, -1, 254);
             Assert.Equal(k, Protocol.Quantize(k));                                 // a message read back is its own quantized form
         }
@@ -118,6 +118,29 @@ public class KillInfoTests
             if (rng.Next(2) == 0) b[0] = 24;                                       // half of them claim to be a KillInfo
             Valid(Protocol.Read(b));
         }
+        // The accept path: well-formed 29-byte packets (a killer, flags 0 or 1) with random float bits; many read as messages, huge values clamped.
+        int accepted = 0;
+        for (int k = 0; k < 20000; k++)
+        {
+            var b = new byte[Protocol.KillInfoBytes];
+            rng.NextBytes(b);
+            b[0] = 24;
+            if (b[3] == 0 && b[4] == 0) b[3] = 1;                                 // killer 0 is refused: keep it nonzero
+            b[Protocol.KillInfoBytes - 1] = (byte)rng.Next(2);                    // known flags only
+            if (rng.Next(2) == 0) for (int f = 0; f < 4; f++) b[5 + 4 * f + 3] &= 0x4F;   // half with small positive floats (sign bit clear, exponent kept low)
+            var m = Protocol.Read(b);
+            Valid(m);
+            if (m is KillInfo) accepted++;
+        }
+        Assert.True(accepted > 1000, $"{accepted} of 20000 well-formed packets read as a KillInfo");
+    }
+
+    [Fact]
+    public void Huge_finite_values_clamp_to_a_million()
+    {
+        var back = Assert.IsType<KillInfo>(Protocol.Read(Protocol.Write(new KillInfo(5, 2, 3e30f, 1f, 2e7f, 1f, -1, -1, float.MaxValue, true))));
+        Assert.Equal((1e6f, 1e6f, 1e6f), (back.Health, back.HealthMax, back.Distance));
+        Assert.Equal(1f, back.Shield);
     }
 
     // ---------------------------------------------------------------- simulation
@@ -283,9 +306,27 @@ public class KillInfoTests
         Assert.Empty(b.TakeKillInfo());
         Assert.Empty(a.TakeKillInfo());
         Assert.Empty(c.TakeKillInfo());
-        // Acknowledged: no copies after the entry left the snapshots.
+        // Acknowledged: once the entry has left the snapshots and the 3 after-acknowledgement copies are out, no more copies.
+        h.Run(TimeSpan.FromSeconds(1));
         int copies = spy.Sent.Count;
         h.Run(TimeSpan.FromSeconds(1));
         Assert.Equal(copies, spy.Sent.Count);
+        Assert.Empty(b.TakeKillInfo());                                              // late copies are not handed out again
+    }
+
+    [Fact]
+    public void A_killer_message_goes_out_with_three_snapshots_after_its_acknowledgement_then_stops()
+    {
+        var tail = new Dictionary<int, int>();
+        Assert.Empty(GameServer.KillInfoTailStep(tail, acked: 4, current: [5]));    // unacknowledged: sent with the entry, nothing extra
+        Assert.Empty(GameServer.KillInfoTailStep(tail, acked: 4, current: [5]));
+        var after = new List<int>();
+        for (int s = 0; s < 6; s++) after.AddRange(GameServer.KillInfoTailStep(tail, acked: 5, current: []));
+        Assert.Equal([5, 5, 5], after);                                             // exactly 3 copies after the acknowledgement
+        Assert.Empty(tail);
+        // An entry that left the window unacknowledged (pruned) is dropped, not resent.
+        GameServer.KillInfoTailStep(tail, acked: 0, current: [9]);
+        Assert.Empty(GameServer.KillInfoTailStep(tail, acked: 0, current: []));
+        Assert.Empty(tail);
     }
 }

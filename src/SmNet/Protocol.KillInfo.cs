@@ -24,11 +24,14 @@ public static partial class Protocol
     public static KillInfo KillInfoOf(KillerAtKill k) =>
         new(k.Sequence & 0xFFFF, k.Killer, k.Health, k.Shield, k.HealthMax, k.ShieldMax, k.Perk1, k.Perk2, k.Distance, k.Alive, k.Equipment);
 
-    /// <summary>A <see cref="KillInfo"/> as it reads back: 16-bit ids, finite points of at least 0, perks and equipment outside 0..254 none.</summary>
+    /// <summary>A <see cref="KillInfo"/> as it reads back: 16-bit ids, finite points from 0 to <see cref="KillInfoMaxValue"/>, perks and equipment outside 0..254 none.</summary>
     public static KillInfo Quantize(KillInfo k) => new(k.Sequence & 0xFFFF, k.Killer & 0xFFFF, Points(k.Health), Points(k.Shield), Points(k.HealthMax), Points(k.ShieldMax),
         FromPerk(ToPerk(k.Perk1)), FromPerk(ToPerk(k.Perk2)), Points(k.Distance), k.KillerAlive, FromPerk(ToPerk(k.Equipment)));
 
-    static float Points(float v) => float.IsFinite(v) && v > 0f ? v : 0f;
+    /// <summary>The largest point or distance value a <see cref="KillInfo"/> carries; bigger finite values are clamped (lead 44 review nit, 2026-12-03).</summary>
+    public const float KillInfoMaxValue = 1e6f;
+
+    static float Points(float v) => float.IsFinite(v) && v > 0f ? MathF.Min(v, KillInfoMaxValue) : 0f;
     static byte ToPerk(int perk) => perk is >= 0 and < NoPerkByte ? (byte)perk : NoPerkByte;
     static int FromPerk(byte b) => b == NoPerkByte ? -1 : b;
 
@@ -49,6 +52,6 @@ public static partial class Protocol
         int flags = r.U8();
         if (killer == 0 || (flags & ~KillInfoAlive) != 0) return null;   // no killer; unknown flags
         foreach (float v in (ReadOnlySpan<float>)[health, shield, healthMax, shieldMax, distance]) if (!float.IsFinite(v) || v < 0f) return null;
-        return new KillInfo(sequence, killer, health, shield, healthMax, shieldMax, FromPerk(perk1), FromPerk(perk2), distance, (flags & KillInfoAlive) != 0, FromPerk(equipment));
+        return new KillInfo(sequence, killer, Points(health), Points(shield), Points(healthMax), Points(shieldMax), FromPerk(perk1), FromPerk(perk2), Points(distance), (flags & KillInfoAlive) != 0, FromPerk(equipment));   // huge finite values clamp to KillInfoMaxValue
     }
 }
