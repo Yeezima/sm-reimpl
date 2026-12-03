@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4624 spec table rows: **3459 tagged**, 760 not tagged (read from data with high confidence), 405 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 868 rows of the changes document.
+Scanned 4624 spec table rows: **3460 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 868 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 4624 spec table rows: **3459 tagged**, 760 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 63 | 56 | 52 | 22 | 0 |
-| HUD and hit feedback (critical) | 110 | 104 | 76 | 17 | 0 |
+| HUD and hit feedback (critical) | 111 | 105 | 77 | 17 | 0 |
 | Sound mix (critical) | 300 | 282 | 213 | 67 | 0 |
 | Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,14 +53,14 @@ Scanned 4624 spec table rows: **3459 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3459** | 3133 | 2407 | 1047 | 37 |
+| **All areas** | **3460** | 3134 | 2408 | 1047 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2217 |
-| confidence: medium | 1183 |
+| kind: ours | 2218 |
+| confidence: medium | 1184 |
 | confidence: low | 1112 |
 | notes: ours | 498 |
 | kind: interpretation | 478 |
@@ -1958,7 +1958,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (110)
+### HUD and hit feedback (gameplay-critical) (111)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -1991,6 +1991,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-1DE71D57` | **Owner decision 56: no map noise anywhere (2026-10-30)** | confirms the row above and widens its wording: nothing the map itself emits sounds by default: the 48 emitters (fans, power lines, machines, gas pipes, the six spawn-room gate hums `play_weirdboy_shield_loop_mp` `marine_shield_01..03` /… | kind: user's knowledge | owner's decision (2026-10-30) | Owner decision 56: no map noise anywhere (2026-10-30): compare with SM1 with side-by-side screenshots in the same spot. Ours: confirms the row above and widens its wording: nothing the map itself… | ☐ |
 | `R-9B759AA2` | **Owner decision 56b: power weapons make no idle hum (2026-10-30)** | the held power sword, power axe, thunder hammer and daemon maul post no idle hum (`play_sm_power_axe_idle`, `play_sm_thunder_hammer_idle`, `play_ch_power_mace_idle`, the sword's quieter axe hum; PR fx/melee-presentation) unless `--weapon-hums`; the glow stays… | kind: user's knowledge | owner's decision (2026-10-30) | Owner decision 56b: power weapons make no idle hum…: compare with SM1 with side-by-side screenshots in the same spot. Ours: the held power sword, power axe, thunder hammer and daemon maul post… | ☐ |
 | `R-872F9604` | **Corpse ragdolls ignore dropped boxes (decision 57b)** | ragdoll bodies collide only with the map's static trimesh (layer 1) and their own layer; `PickupView` has no physics body, so a corpse cannot hit a box (it may overlap the box's mesh where it fell, a visual overlap only) | kind: user's knowledge | owner's decision (2026-10-30) | Corpse ragdolls ignore dropped boxes (decision 57b): compare with SM1 with side-by-side screenshots in the same spot. Ours: ragdoll bodies collide only with the map's static trimesh (layer 1)… | ☐ |
+| `R-E3A07B9C` | Stalker impact 1.5x the bolter's (stalker-impact, 2026-12-01; client only; every profile and mode) | client presentation only, not simulated, no wire or config-hash change. The Stalker Bolter's impact (both sides) is drawn **1.5** times as wide on screen as the bolter's for the same hit, its look kept (every element of the effect scaled by one factor, light… (factor) | kind: ours; confidence: medium | owner 2026-12-01 "make the stalker on hit flash effect be 1.5x the bolter. its currently far too large."; the reading (width, per case) ours; data and render… | Stalker impact 1.5x the bolter's (stalker-impact…: compare with SM1 with side-by-side screenshots in the same spot. Ours: client presentation only, not simulated, no wire or config-hash… | ☐ |
 
 *Spec section: In-game HUD (M44; client only, not simulated)*
 
@@ -7068,7 +7069,6 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-06411108` | Protocol 58 | Classic PvP: Deploy, respawn choice, heavy bolter count (fix/pvp-deploy-spawn; protocol 58) |
 | `R-F6252E69` | Own stim time at a reconcile (review) | Combat stims (perks/inert-2; protocol 40, the config hash changes) |
 | `R-5228203E` | Others' equipment (protocol 40) | Combat stims (perks/inert-2; protocol 40, the config hash changes) |
-| `R-20B61794` | Stalker impact 1.5x the bolter's (stalker-impact, 2026-12-01; client only, not simulated, no wire or config-hash… | Hit feedback, per-weapon decals and the silent map (M38; client only, not simulated) |
 | `R-587283EB` | **Demo file** (`--record-demo <file>`) | Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated) |
 | `R-DD23A31C` | **Replay** (`--play-demo <file>`, no server) | Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated) |
 | `R-06DC5D5F` | Replay fidelity | Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated) |

@@ -9,7 +9,9 @@ namespace SmClient;
 
 /// <summary>
 /// stalker-impact (owner, 2026-12-01: "make the stalker on hit flash effect be 1.5x the bolter. its currently far too large."; client presentation only): the Stalker Bolter's impact effects are scaled by
-/// <see cref="StalkerImpactRules.Scale"/> where <c>FxImpact</c> plays them (the map crater and the container on a player). <c>--old-stalker-impact</c> restores the sizes before.
+/// <see cref="StalkerImpactRules.Scale"/> wherever the broken-ceramite container or the map crater plays: <c>FxImpact</c> (the map crater in every mode; a body hit with no player victim, since a body or head hit
+/// on an identified player draws no container), and the Extras sites on Musou Mode's and Warfront's enemies (<c>OrkBloodHit</c>'s Chaos Marine branch, <c>MusouFx</c>'s enemy hit, <c>MusouContact</c>'s
+/// predicted own hit); the Orks' own flesh entry with the original blood on is not scaled. <c>--old-stalker-impact</c> restores the sizes before.
 /// Capture aids for the comparison (with <c>--observe --bolt-fx-demo &lt;wargear&gt; --bolt-fx-range &lt;m&gt;</c>): <c>--bolt-fx-wall</c> (the demo's shot strikes the nearest wall beside the first living player,
 /// the camera that many metres in front of it on the wall's normal), <c>--bolt-fx-stills &lt;dir&gt;</c> (a PNG of the frame before each demo shot and of the next <c>--bolt-fx-still-frames</c>, default 12, frames),
 /// <c>--stalker-impact-area</c> (the area reading: 1.5 times the area instead of the width).
