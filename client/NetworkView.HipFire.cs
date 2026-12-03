@@ -310,6 +310,8 @@ public partial class NetworkView
         bool placed = HipStancePlaceCore(character, s, t);
         if (placed) t.HipFrame = frame;
         if (placed && firstSnap) character.SnapStances();
+        // Move fire: otherwise the stances were applied at the start of the frame, before this frame's firing request; applied again now so the muzzle the effects read this frame carries it.
+        else if (placed && raise) character.ForcePose();
         return placed;
     }
 
