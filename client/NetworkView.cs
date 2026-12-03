@@ -396,6 +396,7 @@ public partial class NetworkView : Node3D
             if (_overlay is not null) _overlay.Visible = _showInfo;
             return;
         }
+        if (!_bot && HideHudInput(e)) return;   // HUD options: the Hide HUD key, default F10 (NetworkView.HudOptions.cs)
         if (!_bot && SoundTunerInput(e)) return;   // sound/tuning-tool: F7
         if (!_bot && CancelEditorInput(e)) return;   // cancel-editor: F8 (NetworkView.CancelEditor.cs)
         if (!_bot && DevToolsInput(e)) return;   // dev-tools: F6 (NetworkView.DevTools.cs)
@@ -514,6 +515,7 @@ public partial class NetworkView : Node3D
                 if (_bot) GetTree().Quit(5);
             }
             if (PickerOpen) ClosePicker();   // customizer T7: nothing to deploy to
+            ApplyHudShown();   // HUD options: the status banner shows while the HUD is hidden (review M3; NetworkView.HudOptions.cs)
             UpdateOverlay();
             return;
         }
@@ -674,6 +676,7 @@ public partial class NetworkView : Node3D
         UpdateRagdolls(delta);
         UpdateVignette(delta);
         UpdateDamageFlash(me, delta);   // M38
+        ApplyHudShown();   // HUD options: Hide HUD over the 2D layers (NetworkView.HudOptions.cs)
         Ph("weapons");
         WeaponFrame(delta);   // M24
         Ph("sound");
@@ -1965,10 +1968,15 @@ public partial class NetworkView : Node3D
 
     void AddHud(CanvasLayer layer)
     {
-        SetUpScope(layer);   // feel/scope-lascannon: under the HUD (NetworkView.Scope.cs)
-        _hudView = new Hud { GameDir = Lean ? null : _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
-        layer.AddChild(_hudView);
-        AddDeathScreen(layer);   // death screen redesign: SLAIN, the killer panel and its footer over the HUD; the fade layer (NetworkView.DeathScreen.cs)
+        // feel/scope-lascannon: the scope overlay under the HUD (NetworkView.Scope.cs). In its own layer at the HUD's level, added before the HUD's, so --no-hud and the HUD opacity keep the
+        // scope's mask (crosshair + HUD review H1); Hide HUD hides it with everything 2D (owner 2026-12-01, confirmed 2026-12-03; NetworkView.HudOptions.cs).
+        var scopeLayer = new CanvasLayer { Name = "ScopeOverlay", Layer = layer.Layer, Visible = SmClient.Customizer.Model.HudSession.Shown };
+        AddChild(scopeLayer);
+        SetUpScope(scopeLayer);
+        var root = HudRoot(layer);   // HUD options: the HUD under one holder that Hide HUD hides (NetworkView.HudOptions.cs)
+        _hudView = new Hud { GameDir = Lean ? null : _gameDir, InstallDir = _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
+        root.AddChild(_hudView);
+        AddDeathScreen(layer);   // death screen redesign: SLAIN, the killer panel and its footer over the HUD; the fade layer; its own layer, which Hide HUD hides (NetworkView.DeathScreen.cs)
         if (!_bot || HudReadout.Override is not null) layer.AddChild(_readout = new HudReadout());   // polish pass P1: the performance readout (F3 cycles it; --readout pins it, a bot too for screenshots), hidden unless chosen
     }
 

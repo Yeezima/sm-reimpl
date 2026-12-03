@@ -85,7 +85,11 @@ public partial class NetworkView
         if (Lean || _hudView is null) return;
         _deathView = new ClassicDeathScreenView { Art = _hudView, Visible = false };
         _deathView.ArmoryPressed += ArmoryClicked;
-        hudLayer.AddChild(_deathView);
+        // Hide HUD hides everything 2D (owner 2026-12-03): the death screen sits in its own layer at the HUD's level, added after the HUD's (so drawn over it), outside the HUD holder;
+        // ApplyHudShown hides it by name with the other presentation layers (NetworkView.HudOptions.cs HideLayers). A separate check: ClassicDeathUp and the layout rules are untouched.
+        var deathLayer = new CanvasLayer { Name = "DeathScreen", Layer = hudLayer.Layer, Visible = HudShown };
+        AddChild(deathLayer);
+        deathLayer.AddChild(_deathView);
         if (!DsHuman) return;
         _deathFade = new DeathFade();
         AddChild(_deathFade);
