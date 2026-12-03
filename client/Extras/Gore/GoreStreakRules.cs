@@ -1187,8 +1187,9 @@ public static class GoreStreakRules
 
         /// <summary>
         /// After a frame's admission, for entry <paramref name="i"/> offered with result <paramref name="why"/>: admitted, it goes (Shown, its wait added to <see cref="DelaySum"/>); refused by
-        /// the own window or (gore-cues fix 2) by a cap (own showing, total) it stays, and when this frame restarted the window it loses one; at none left it goes (Expired, or CapDropped
-        /// when this refusal was a cap). Settle from the last index down: removals do not move the lower entries. Returns whether the entry stays.
+        /// the own window it stays, and when this frame restarted the window it loses one; at none left it goes (Expired). Refused by a cap (own showing, total; gore-cues fix 2) it stays
+        /// and spends no window (follow-up, lead 45: only an own-window refusal at a restart does), so the hard age limit ends it (<see cref="Purge"/>: CapDropped).
+        /// Settle from the last index down: removals do not move the lower entries. Returns whether the entry stays.
         /// </summary>
         public bool Settle(int i, Refusal why, double now, bool windowRestarted)
         {
@@ -1200,19 +1201,14 @@ public static class GoreStreakRules
                 else if (e.From == Refusal.OwnLive) FromLiveShown++;
                 return false;
             }
-            return Wait(i, e with { LastCap = why != Refusal.OwnWindow }, windowRestarted);
+            bool cap = why != Refusal.OwnWindow;
+            return Wait(i, e with { LastCap = cap }, windowRestarted && !cap);
         }
 
-        /// <summary>
-        /// review L1: entry <paramref name="i"/> was held back this frame (its enemy had a fresh ask) and that ask neither got its streak nor started waiting: the entry waits on as it was,
-        /// losing one window when this frame restarted the window (at none left it goes: CapDropped when its last refusal was a cap, else Expired). Returns whether it stays.
-        /// </summary>
-        public bool Keep(int i, bool windowRestarted) => Wait(i, _entries[i], windowRestarted);
-
-        bool Wait(int i, Entry e, bool windowRestarted)
+        bool Wait(int i, Entry e, bool spendWindow)
         {
-            if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (e.LastCap) CapDropped++; else Expired++; return false; }
-            _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft };
+            if (spendWindow && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (e.LastCap) CapDropped++; else Expired++; return false; }
+            _entries[i] = e with { WindowsLeft = spendWindow ? e.WindowsLeft - 1 : e.WindowsLeft };
             return true;
         }
     }
@@ -1236,7 +1232,7 @@ public static class GoreStreakRules
     /// <summary>
     /// The cleave stagger's settling step, after the admission (<paramref name="why"/>: the results, waiting entries at <c>fresh + j</c>): an offered entry by its result
     /// (<see cref="Stagger{T}.Settle"/>); a held one (review L1) goes as Superseded only when its enemy's fresh ask got its streak or itself starts waiting (<see cref="StaggerStarts"/>), and
-    /// otherwise waits on (<see cref="Stagger{T}.Keep"/>): a fresh hit that is refused and dropped no longer costs the Ork its waiting streak.
+    /// otherwise waits on as it was, spending no window (follow-up, lead 45: a held entry in the restart frame no longer goes as Expired): a fresh hit that is refused and dropped no longer costs the Ork its waiting streak.
     /// </summary>
     public static void SettleWaiting<T>(Stagger<T> q, System.Collections.Generic.IReadOnlyList<T> fresh, bool[] isAsk, bool[] held, Refusal[] why, Func<T, FlushHit> hit, int windows,
         double now, bool windowRestarted)
@@ -1255,7 +1251,7 @@ public static class GoreStreakRules
                 took = why[i] == Refusal.None || StaggerStarts(windows, h.Own, h.Lethal, h.Melee, h.WasShown, why[i]);
                 break;
             }
-            if (took) q.Supersede(j); else q.Keep(j, windowRestarted);
+            if (took) q.Supersede(j);   // else it waits on as it was: a held frame spends no window, a restart frame included (follow-up, lead 45, closing L-a)
         }
     }
 
