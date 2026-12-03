@@ -438,11 +438,15 @@ public class CameraBoomPullTests(ITestOutputHelper output)
             Assert.Equal(r, g, 4);
         }
         Assert.Equal(1.83f, GuardFrame(new CameraBoom(), ref lr, 4.76f, 1.83f, pivotValid: false), 3);
+        // The step cut, but the capped place is not farther out than the step left the camera (it was already at the free distance last frame): no cap, and the pivot's validity is not asked.
         int asked = 0;
-        var still = new CameraBoom(); float ls = 5f;
-        Assert.False(still.CapGuardCut(1f, 5f, 5f, 5f, Dt, () => { asked++; return true; }, _ => true, out float at));
+        var still = new CameraBoom(); float ls;
+        still.Step(1f, 1f, 5f, Dt, true);
+        still.Step(0.38f, 0.38f, 5f, Dt, true);
+        Assert.True(still.LastSoft < 1f - 1e-4f);
+        Assert.False(still.CapGuardCut(1f, 1.9f, 1.9f, 5f, Dt, () => { asked++; return true; }, _ => true, out float at));
         Assert.Equal(0, asked);
-        Assert.Equal(5f, at, 4);
+        Assert.Equal(1.9f, at, 3);
         // A validated pivot on the same frame caps the cut (the same data as the spawn-wall dash test).
         var capped = new CameraBoom(); ls = DashLegs[0];
         GuardFrame(capped, ref ls, DashLegs[0], DashClear[0]);

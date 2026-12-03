@@ -136,6 +136,7 @@ public sealed class CameraBoom
         Fraction = f;
         return true;
     }
+
     /// <summary>
     /// feel/flight-camera (fix 6, review fix M1): the straight-line guard's capped cut for one frame, after the guard's <see cref="Step"/> (<paramref name="before"/>: the fraction before it,
     /// after the hold test). Applies only when the step cut (the soft fraction fell below <paramref name="before"/>) and <paramref name="clear"/> (the line's free distance in metres) is known.
@@ -157,7 +158,6 @@ public sealed class CameraBoom
         place = capped;
         return true;
     }
-
 
     /// <summary>
     /// feel/flight-camera (fix 6): the head the rig camera starts from when the way from the simulation's head <paramref name="sim"/> to the drawn head <paramref name="drawn"/> is free for
