@@ -780,14 +780,14 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered",
+   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered; Extended + Warfront (move fire, item 1b): every weapon fires during the charge, no cut.",
    "src": "src/SmSim/Combat.cs:498-508"
   },
   "charge|aim": {
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Aim ignored: no aim state, no camera change (protocol 48)",
+   "note": "Aim ignored: no aim state, no camera change (protocol 48); Extended + Warfront (move fire, item 1b): Aim ends the charge on the ground at once, into aim mode.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge|reload": {
@@ -899,14 +899,14 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered",
+   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered; Extended + Warfront (move fire, item 1b): every weapon fires during the charge, no cut.",
    "src": "src/SmSim/Combat.cs:498-508"
   },
   "charge_sprint|aim": {
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Aim ignored: no aim state, no camera change (protocol 48)",
+   "note": "Aim ignored: no aim state, no camera change (protocol 48); Extended + Warfront (move fire, item 1b): Aim ends the charge on the ground at once, into aim mode.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_sprint|reload": {
@@ -1018,7 +1018,7 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Fire dropped for the whole charge",
+   "note": "Fire dropped for the whole charge; Extended + Warfront (move fire, item 1b): every weapon fires during it, no cut.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_air|aim": {
@@ -1137,14 +1137,14 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Dropped (charge phases fire nothing)",
+   "note": "Dropped (charge phases fire nothing); Extended + Warfront (move fire, item 1b): every weapon fires during it, no cut.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_stop|aim": {
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Ignored",
+   "note": "Ignored; Extended + Warfront (move fire, item 1b): Aim ends the stop at once, into aim mode.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_stop|reload": {
@@ -1256,7 +1256,7 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Dropped for all charge phases",
+   "note": "Dropped for all charge phases; Extended + Warfront (move fire, item 1b): every weapon fires during the tackle, no cut.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "dash_attack|aim": {
@@ -1375,14 +1375,14 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Trigger dead for the whole roll, nothing buffered (protocol 51)",
+   "note": "Trigger dead for the whole roll, nothing buffered (protocol 51); Extended + Warfront (move fire, item 1b): a pistol fires during the roll (no cut; the roll is shortened to 2/3 from the first shot); rifles and heavies keep the block.",
    "src": "src/SmSim/Combat.cs:586-594"
   },
   "evade_roll|aim": {
    "state": "window",
    "from": null,
    "until": null,
-   "note": "Aim ends the roll from RangedAt 0.667 s; trigger dead on that tick",
+   "note": "Aim ends the roll from RangedAt 0.667 s; trigger dead on that tick; Extended + Warfront (move fire, item 1b): Aim ends the roll on the tick it is seen.",
    "src": "src/SmSim/Evade.cs:482-488; src/SmSim/Combat.cs:540"
   },
   "evade_roll|reload": {
@@ -1494,14 +1494,14 @@
    "state": "window",
    "from": null,
    "until": null,
-   "note": "Fire ends the hop from RangedAt 0.4525 s and fires that same tick (the hop keeps Fire)",
+   "note": "Fire ends the hop from RangedAt 0.4525 s and fires that same tick (the hop keeps Fire); Extended + Warfront (move fire, item 1b): a pistol fires during the hop and does not end it.",
    "src": "src/SmSim/Evade.cs:482-488; src/SmSim/Combat.cs:540"
   },
   "evade_hop|aim": {
    "state": "window",
    "from": null,
    "until": null,
-   "note": "Aim ends the hop from RangedAt 0.4525 s",
+   "note": "Aim ends the hop from RangedAt 0.4525 s; Extended + Warfront (move fire, item 1b): Aim ends the hop on the tick it is seen.",
    "src": "src/SmSim/Evade.cs:482-488"
   },
   "evade_hop|reload": {
@@ -1732,14 +1732,14 @@
    "state": "window",
    "from": null,
    "until": null,
-   "note": "Flight: no. Landing part: Fire from RangedAt 0.378 s ends it and fires",
+   "note": "Flight: no. Landing part: Fire from RangedAt 0.378 s ends it and fires; Extended + Warfront (move fire, item 1b): a pistol fires in the flight and the landing and ends neither (rifles and heavies: as above)",
    "src": "src/SmSim/Evade.cs:482-488"
   },
   "jp_hop|aim": {
    "state": "window",
    "from": null,
    "until": null,
-   "note": "Flight: no. Landing part: from 0.378 s",
+   "note": "Flight: no. Landing part: from 0.378 s; Extended + Warfront (move fire, item 1b): Aim gives aim mode in the flight without ending it and ends the landing part at once",
    "src": "src/SmSim/Evade.cs:482-488"
   },
   "jp_hop|reload": {
