@@ -2,7 +2,7 @@ namespace SmSim;
 
 /// <summary>
 /// A bot preset's look for one race (decision 2026-12-02-bot-chapters-armour, approved): its chapters (Space Marines) or warbands (Chaos) as the install's customizer preset names, the
-/// first the main one, and the armour set it may wear about <see cref="BotLooks.ChapterSetChance"/> of the time (a chapter's predefined set, or a favoured everyday set), null none.
+/// first the main one, and its signature armour set, worn whenever the loadout is drawn (<see cref="BotLooks.ChapterSetChance"/>; a chapter's predefined set, or a favoured everyday set), null none.
 /// </summary>
 public sealed record BotLook(IReadOnlyList<string> Chapters, string? ChapterSet);
 
@@ -16,16 +16,19 @@ public readonly record struct BotLookPick(string Chapter, string Set)
 /// <summary>
 /// The Classic bots' chapter colours and armour sets (the Classic bot overhaul M0; decision 2026-12-02-bot-chapters-armour, approved by the owner as proposed; the matches are 40K
 /// lore, ours; names only, engine-free; <c>SmContent.BotLookBuilder</c> turns a pick into an appearance code with the catalogue). Each time a bot draws a loadout it draws one of the
-/// loadout's chapters (the first <see cref="MainChapterWeight"/>, the others share the rest) and one whole armour set, never mixed pieces: the loadout's chapter set
-/// <see cref="ChapterSetChance"/> of the time when it has one, else an everyday set of its race (Chaos: plus the sets named after its class). A Space Marine bot at skill step 5 wears
+/// loadout's chapters (the first <see cref="MainChapterWeight"/>, the others share the rest) and one whole armour set, never mixed pieces: the loadout's signature (chapter) set
+/// always when it has one (owner 2026-12-03: "Always the signature set"), else an everyday set of its race (Chaos: plus the sets named after its class). A Space Marine bot at skill step 5 wears
 /// Legion of the Damned <see cref="LegionChance"/> of the time, until its next death. The look changes only with the loadout (the keep rule), at the next respawn.
 /// </summary>
 public static class BotLooks
 {
     /// <summary>The main (first) chapter's share of the draws (the decision: "about 60 %").</summary>
     public const double MainChapterWeight = 0.6;
-    /// <summary>How often a loadout with a chapter set wears it (the decision: "about 35 %").</summary>
-    public const double ChapterSetChance = 0.35;
+    /// <summary>
+    /// How often a loadout with a signature (chapter) set wears it: always (owner 2026-12-03, decision 2026-12-03-owner-cards-lead45 item 5: "Always the signature set"; supersedes the
+    /// "about 35 %" of decision 2026-12-02-bot-chapters-armour). A loadout without one keeps the everyday draw in its chapter colours.
+    /// </summary>
+    public const double ChapterSetChance = 1.0;
     /// <summary>Legion of the Damned at skill step 5, Space Marines only (the decision: "about 5 %"; ours, approved).</summary>
     public const double LegionChance = 0.05;
     /// <summary>The Legion of the Damned set (the install's <c>dlc1_set1</c>, a predefined set).</summary>
@@ -104,15 +107,15 @@ public static class BotLooks
         : MarineEveryday;
 
     /// <summary>
-    /// A look for <paramref name="preset"/> on <paramref name="side"/>: the main chapter <see cref="MainChapterWeight"/> of the time, else one of the others; the chapter set
-    /// <see cref="ChapterSetChance"/> of the time when the loadout has one, else an everyday set (<see cref="EverydayFor"/>). Null when the preset has no look for the side.
+    /// A look for <paramref name="preset"/> on <paramref name="side"/>: the main chapter <see cref="MainChapterWeight"/> of the time, else one of the others; the signature set
+    /// whenever the loadout has one (<see cref="ChapterSetChance"/>, 1), else an everyday set (<see cref="EverydayFor"/>). Null when the preset has no look for the side.
     /// </summary>
     public static BotLookPick? Draw(BotPreset preset, Team side, Random random)
     {
         if (For(preset, side) is not { Chapters.Count: > 0 } look) return null;
         string chapter = look.Chapters.Count == 1 || random.NextDouble() < MainChapterWeight ? look.Chapters[0] : look.Chapters[1 + random.Next(look.Chapters.Count - 1)];
         string set;
-        if (look.ChapterSet is { } own && random.NextDouble() < ChapterSetChance) set = own;
+        if (look.ChapterSet is { } own && (ChapterSetChance >= 1 || random.NextDouble() < ChapterSetChance)) set = own;   // always since 2026-12-03 (no draw spent)
         else { var everyday = EverydayFor(side, preset.Role); set = everyday[random.Next(everyday.Count)]; }
         return new BotLookPick(chapter, set);
     }

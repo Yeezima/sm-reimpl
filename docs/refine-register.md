@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4634 spec table rows: **3462 tagged**, 760 not tagged (read from data with high confidence), 412 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 868 rows of the changes document.
+Scanned 4634 spec table rows: **3461 tagged**, 760 not tagged (read from data with high confidence), 413 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 868 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,23 +49,23 @@ Scanned 4634 spec table rows: **3462 tagged**, 760 not tagged (read from data wi
 | Customizer and paint | 64 | 56 | 42 | 22 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 75 | 64 | 26 | 12 | 7 |
+| Networking and render smoothing | 74 | 63 | 26 | 12 | 7 |
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3462** | 3136 | 2408 | 1047 | 37 |
+| **All areas** | **3461** | 3135 | 2408 | 1047 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2219 |
+| kind: ours | 2218 |
 | confidence: medium | 1183 |
 | confidence: low | 1113 |
 | notes: ours | 498 |
 | kind: interpretation | 479 |
 | notes: estimate | 370 |
-| kind: estimate | 277 |
+| kind: estimate | 276 |
 | confidence: none (low) | 112 |
 | kind: provisional | 111 |
 | notes: provisional | 88 |
@@ -3143,7 +3143,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (75)
+### Networking and render smoothing (74)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3178,7 +3178,6 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-4007200F` | Bot capture and defend (skill) | from what the bot sees: a **capture** is a point the bot stands on (its feet in the point's cylinder) becoming its side's; a **defend** is the bot standing on a point its side owns when an enemy who stood on it the frame before is now dead while the point… | kind: interpretation; confidence: low | the lead's definition 2026-12-01; deaths only: lead ruling 2026-12-03 (Fable review L3) | Bot capture and defend (skill): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: from what the bot sees: a capture is a point the bot stands on (its… | ☐ |
 | `R-ECE9EF6F` | Bot chapter colours | with each preset (at the join and at each keep-rule change) a bot draws one of the loadout's two chapters (Space Marines) or warbands (Chaos), the install's own customizer presets: the first **60 %**, the other 40 %; colours, pattern and shoulder badges as… (%) | kind: ours; kind: estimate | decision 2026-12-02-bot-chapters-armour (approved; the matches are 40K lore, ours); the 60 % weight ours | Bot chapter colours: compare with SM1 by feel or video. Ours: with each preset (at the join and at each keep-rule change) a bot… | ☐ |
-| `R-3C0668AE` | Bot armour sets | one whole set per bot, never mixed pieces: the loadout's chapter set **35 %** of the time when it has one (Space Marines: Mk6 Corvus favoured for Sniper, Ultramarines Champion, Salamanders Veteran, Black Templars, Blood Angels Veteran (Berserker, Hammerfall)… (%) | kind: ours; kind: estimate | decision 2026-12-02-bot-chapters-armour (approved); the 35 % chance ours | Bot armour sets: compare with SM1 by counting hits to kill and by video of the health bar. Ours: one whole set per bot, never mixed pieces: the loadout's chapter set… | ☐ |
 
 *Spec section: Musou Mode: the enemies' bodies for shots (used by the simulation, Musou Mode only)*
 
@@ -7206,6 +7205,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-12FF7561` | Bot rename | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-AD7C4E0B` | Bot skill steps | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-97974299` | Bot skill steps: cover, sound, flank | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
+| `R-3C0668AE` | Bot armour sets | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-86BD8E9E` | Bot Legion of the Damned | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-F1CF291F` | Bot skill pip | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
 | `R-703090E9` | Melee push (owner 2026-11-08: "periodically choose to close in and attempt melee combat. but taking a route that… | Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change) |
