@@ -1,38 +1,63 @@
 using System;
 using System.Collections.Generic;
+using SmSim;
 
 namespace SmClient;
 
 /// <summary>
-/// The scoped weapons' zoom steps (zoom-steps-1201, owner 2026-12-01: "Second zoom step"; spec "Zoom levels of the scoped weapons"). Engine-free so the rules have unit tests
-/// (<c>ZoomStepRulesTests</c>). Client only: the camera's field of view and the mouse scale; nothing simulated, nothing on the wire.
+/// The scoped weapons' zoom steps (zoom-steps-1201, owner 2026-12-01: "Second zoom step"; owner 2026-12-03 via lead 44: the Stalker's 5 degree step in Extended and Warfront only;
+/// spec "Zoom levels of the scoped weapons"). Engine-free so the rules have unit tests (<c>ZoomStepRulesTests</c>). Client only: the camera's field of view and the mouse scale; nothing
+/// simulated, nothing on the wire.
 /// <list type="bullet">
-/// <item>Every Stalker / Daemon Eye Bolter and Lascannon has two steps in every profile, no perk needed (deliberate change: the original gated the cycle behind the Optics perks).</item>
-/// <item>The steps are the distinct values of the wargear's <c>fov_1</c> .. <c>fov_&lt;num_zoom_levels&gt;</c>; where those collapse to one value (the stalker bolter's 10 / 10), the first spare
-/// field after the count that differs (its <c>fov_3</c>, 5) is the second step (interpretation). The lascannon: 5.75 and 2.</item>
-/// <item>The step is 1 on pressing aim. It returns to 1 when aim ends, on death and when the weapon in hand changes.</item>
+/// <item>The steps are the distinct values of the wargear's <c>fov_1</c> .. <c>fov_&lt;num_zoom_levels&gt;</c>: the Lascannon's 5.75 and 2 in every profile (the original's data,
+/// <c>num_zoom_levels</c> 2).</item>
+/// <item>Where those collapse to one value (the Stalker Bolter's 10 / 10) the weapon has one step in the faithful game and every other profile; only in Classic PvP Extended and
+/// Warfront (<see cref="SpareStepOn"/>, a profile check, no flag of its own) the first spare field after the count that differs (its <c>fov_3</c>, 5) is a second step (ours, owner decision).</item>
+/// <item>A step is at least 1 degree (<see cref="MinFov"/>), so an odd value in the data never makes a needle-thin view or a frozen mouse.</item>
+/// <item>The step is 1 on pressing aim. It returns to 1 when aim ends, on death (the death camera resets it) and when the weapon in hand changes.</item>
 /// <item>A change of step blends over the aim set's <c>blend_in_time</c> (0.05 s for both scoped sets) with the same smoothstep as the aim blend.</item>
 /// <item>The mouse turns by tan(shown / 2) / tan(step 1 / 2) of the aim speed, so a step-2 pixel moves the picture as far as a step-1 pixel did (ours).</item>
 /// </list>
-/// <c>--old-zoom-steps</c> restores the previous behaviour: the steps are <c>fov_1</c> .. <c>fov_n</c> as read (the stalker's two 10s), only the pad's R3 cycles, the step resets only when aim
-/// ends, a change uses the weapon-switch blend and the mouse scale is the aim set's alone.
+/// <c>--old-zoom-steps</c> restores the previous behaviour exactly: the steps are <c>fov_1</c> .. <c>fov_n</c> as read (the stalker's two 10s), only the pad's R3 cycles, the step resets only
+/// when aim ends, a change uses the weapon-switch blend and the mouse scale is the aim set's alone.
 /// </summary>
 public static class ZoomStepRules
 {
     const float Same = 1e-3f;
 
-    /// <summary>The zoom steps of a weapon (null or empty: the weapon has no zoom levels; the aim set's own field of view is the zoom).</summary>
-    public static IReadOnlyList<float>? Steps(IReadOnlyList<float>? levels, IReadOnlyList<float>? spare, bool old)
+    /// <summary>The narrowest step and the narrowest field of view the mouse factor reads, in degrees (lead 44 ruling L3).</summary>
+    public const float MinFov = 1f;
+
+    /// <summary>
+    /// Whether a weapon whose levels collapse to one value takes its spare field as a second step: Classic PvP Extended (every flag of <see cref="ContentExtrasInfo.All"/>, exactly) and
+    /// Warfront (owner 2026-12-03). Not the faithful game, Musou Mode alone or a hand-made flag list.
+    /// </summary>
+    public static bool SpareStepOn(ContentExtras extras) => extras == ContentExtras.All || extras.HasFlag(ContentExtras.Warfront);
+
+    /// <summary>
+    /// The zoom steps of a weapon (null or empty: the weapon has no zoom levels; the aim set's own field of view is the zoom). <paramref name="spareStep"/>: <see cref="SpareStepOn"/> of the match.
+    /// </summary>
+    public static IReadOnlyList<float>? Steps(IReadOnlyList<float>? levels, IReadOnlyList<float>? spare, bool old, bool spareStep)
     {
         if (levels is null || levels.Count == 0 || old) return levels;
         var steps = new List<float>();
-        foreach (var f in levels)
-            if (!Contains(steps, f)) steps.Add(f);
-        if (steps.Count == 1 && spare is not null)
-            foreach (var f in spare)
-                if (float.IsFinite(f) && f > 0f && f < 180f && !Contains(steps, f)) { steps.Add(f); break; }
+        foreach (var level in levels)
+        {
+            float f = Plausible(level) ? MathF.Max(MinFov, level) : float.NaN;
+            if (float.IsFinite(f) && !Contains(steps, f)) steps.Add(f);
+        }
+        if (steps.Count == 0) return null;   // nothing plausible: the aim set's own field of view
+        if (steps.Count == 1 && spareStep && spare is not null)
+            foreach (var level in spare)
+            {
+                if (!Plausible(level)) continue;
+                float f = MathF.Max(MinFov, level);
+                if (!Contains(steps, f)) { steps.Add(f); break; }
+            }
         return steps;
     }
+
+    static bool Plausible(float f) => float.IsFinite(f) && f > 0f && f < 180f;
 
     static bool Contains(List<float> list, float f)
     {
@@ -41,12 +66,13 @@ public static class ZoomStepRules
     }
 
     /// <summary>
-    /// The mouse factor at a shown zoom of <paramref name="shownFov"/> degrees against the first step's <paramref name="firstFov"/>: tan(shown / 2) / tan(first / 2), at most 1 (a step never turns
-    /// faster than step 1) and 1 for a missing or implausible value.
+    /// The mouse factor at a shown zoom of <paramref name="shownFov"/> degrees against the first step's <paramref name="firstFov"/>: tan(shown / 2) / tan(first / 2), both read as at least
+    /// <see cref="MinFov"/>; at most 1 (a step never turns faster than step 1) and 1 for a missing or implausible value.
     /// </summary>
     public static float MouseFactor(float shownFov, float firstFov)
     {
-        if (!(shownFov > 0f && shownFov < 180f && firstFov > 0f && firstFov < 180f)) return 1f;
+        if (!(Plausible(shownFov) && Plausible(firstFov))) return 1f;
+        shownFov = MathF.Max(MinFov, shownFov); firstFov = MathF.Max(MinFov, firstFov);
         float r = MathF.Tan(shownFov * MathF.PI / 360f) / MathF.Tan(firstFov * MathF.PI / 360f);
         return float.IsFinite(r) ? Math.Clamp(r, 0.01f, 1f) : 1f;
     }
