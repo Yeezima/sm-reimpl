@@ -23,6 +23,7 @@ public sealed partial class OptionsView
     {
         if (!_concept || (Mathf.IsEqualApprox(_rowsScale, s) && _rowsKey == UiType.Key)) return;
         _rowsScale = s; _rowsKey = UiType.Key;
+        if (Tab == Crosshair) { StyleCrosshairRows(s); return; }   // crosshair-1201: one column beside the preview (OptionsView.Crosshair.cs)
         PlaceUnder(2);   // AddUnder rows: first where they stand in two columns, again below if the page turns out to need one
         var rows = _grid.GetChildren().OfType<Control>().ToList();
         float LabelOf(Control r) => r switch { UiKit.MenuChoice c => c.ConceptLabelWidth(s), UiKit.MenuSlider sl => sl.ConceptLabelWidth(s), _ => 0f };

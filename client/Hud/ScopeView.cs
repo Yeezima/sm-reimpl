@@ -71,7 +71,8 @@ public sealed partial class ScopeView : Control
         }
     }
 
-    readonly record struct Key(ScopeKind Kind, bool Active);
+    /// <summary>A finished picture: the kind, the variant for an enemy in the sights, and crosshair-1201's picture without the scope's centre (SCOPE CENTRE).</summary>
+    readonly record struct Key(ScopeKind Kind, bool Active, bool NoCentre = false);
     sealed class Slot { public ImageTexture? Normal, Add; public int Width, Height; public Color Edge; }
     readonly record struct Result(Key Key, ScopePicture Picture, int Generation);
 
@@ -92,6 +93,8 @@ public sealed partial class ScopeView : Control
     // ---- what to show (set each frame by the networked view) ----
     ScopeKind? _kind;
     bool _active;
+    /// <summary>crosshair-1201 (Options, CROSSHAIR, WHILE SCOPED: SCOPE CENTRE): the scope's own centre is left out (the Stalker's reticle clip is not drawn, the Lascannon's picture without its diamond).</summary>
+    bool _noCentre;
     int _frame;
     double _shownAt = double.NegativeInfinity;
 
@@ -111,10 +114,10 @@ public sealed partial class ScopeView : Control
     int _crossFrame;
 
     /// <summary>Shows (or keeps showing) the overlay; the networked view calls this every frame while aiming.</summary>
-    public void Show(ScopeKind kind, bool active, int frame, float spread = 0f)
+    public void Show(ScopeKind kind, bool active, int frame, float spread = 0f, bool noCentre = false)
     {
-        _kind = kind; _active = active; _frame = frame; _shownAt = _now;
-        Request(kind);
+        _kind = kind; _active = active; _frame = frame; _shownAt = _now; _noCentre = noCentre;
+        Request(kind, noCentre);
         RequestCross(kind, active, spread);
         Refresh();
     }
@@ -122,7 +125,7 @@ public sealed partial class ScopeView : Control
     /// <summary>Asks for the reticle clip's frame for the scatter <paramref name="spread"/> (0 the narrowest, 1 the widest of the aiming stance), once the movie is read and the stance has a clip.</summary>
     void RequestCross(ScopeKind kind, bool active, float spread)
     {
-        if (_art is not { } art || !art.HasSpread(kind)) return;
+        if (_art is not { } art || !art.HasSpread(kind) || _noCentre) return;
         if (SpreadDemo) spread = 0.5f + 0.5f * MathF.Sin((float)_now * 1.5f);
         _crossFrame = art.SpreadFrame(kind, active, spread);
         var key = new CrossKey(new Key(kind, active), _crossFrame);
@@ -140,7 +143,7 @@ public sealed partial class ScopeView : Control
     public new void Hide() { _kind = null; Visible = false; _add.Visible = false; }
 
     /// <summary>Starts the read and the renders for the weapon in hand (called while it is held, so the first zoom finds them ready).</summary>
-    public void Prewarm(ScopeKind kind) => Request(kind);
+    public void Prewarm(ScopeKind kind, bool noCentre = false) => Request(kind, noCentre);
 
     Vector2I ViewSize()
     {
@@ -148,7 +151,7 @@ public sealed partial class ScopeView : Control
         return new Vector2I(Math.Max(64, (int)vs.X), Math.Max(64, (int)vs.Y));
     }
 
-    void Request(ScopeKind kind)
+    void Request(ScopeKind kind, bool noCentre = false)
     {
         if (_gameDir is null || _artFailed) return;
         var now = ViewSize();
@@ -174,17 +177,18 @@ public sealed partial class ScopeView : Control
                 if (art is null) { _artFailed = true; _note = "the install has no Hud.gfx"; } else _note = "ready";
             });
         }
-        for (int variant = 0; variant < 2; variant++)
+        for (int variant = 0; variant < 4; variant++)
         {
-            bool active = variant == 1;
-            var key = new Key(kind, active);
+            bool active = (variant & 1) == 1, bare = variant >= 2;
+            if (bare && (!noCentre || _art is not { } withArt || !withArt.HasCentre(kind))) continue;   // the picture without its centre only for SCOPE CENTRE, and only where the picture has one
+            var key = new Key(kind, active, bare);
             if (!_requested.Add((key, _size, _generation))) continue;
             var token = _cts.Token; int gen = _generation; var size = _size;
             _lane.Post(() =>
             {
                 var art = _art;
                 if (art is null || !art.Has(kind) || token.IsCancellationRequested) return;
-                var picture = art.Render(kind, active, size.X, size.Y, token);
+                var picture = art.Render(kind, active, size.X, size.Y, token, bare);
                 _results.Enqueue(new Result(key, picture, gen));
             });
         }
@@ -243,7 +247,7 @@ public sealed partial class ScopeView : Control
     /// </summary>
     CrossSlot? CurrentCross()
     {
-        if (_kind is not { } kind) return null;
+        if (_kind is not { } kind || _noCentre) return null;   // crosshair-1201: SCOPE CENTRE leaves the reticle clip (the Stalker's ring-dot and spread ticks) out
         foreach (bool active in _active ? new[] { true, false } : new[] { false })
         {
             var variant = new Key(kind, active);
@@ -269,7 +273,9 @@ public sealed partial class ScopeView : Control
         fade = 1f;
         if (_kind is not { } kind) return null;
         if (_fades.TryGetValue(kind, out var f) && f.Length > 0) fade = f[Math.Clamp(_frame, 0, f.Length - 1)];
-        // The variant for the enemy under the crosshair; until it is built, the idle one.
+        // The variant for the enemy under the crosshair; until it is built, the idle one. With SCOPE CENTRE, the picture without the centre first.
+        if (_noCentre && _slots.TryGetValue(new Key(kind, _active, true), out var bareSlot) && bareSlot.Normal is not null) return bareSlot;
+        if (_noCentre && _slots.TryGetValue(new Key(kind, false, true), out var bareIdle) && bareIdle.Normal is not null) return bareIdle;
         if (_slots.TryGetValue(new Key(kind, _active), out var slot) && slot.Normal is not null) return slot;
         return _slots.TryGetValue(new Key(kind, false), out var idle) && idle.Normal is not null ? idle : null;
     }
