@@ -123,10 +123,14 @@ public class SoundMixPassTests
         string kind = Body("public static void SetClassicMatch(bool classic)");
         Assert.Contains("s_classicMatch = classic;", kind);
         Assert.Contains("limiter.CeilingDb = MasterLimiterCeiling(s_clipGuardOn)", kind);
-        // The network view sets it from the match each frame and puts the menus' kind back when it leaves.
+        // The network view sets it from its profile at the start (_Ready, so the loading screen already has it), from the match each frame, and puts the menus' kind back when it leaves.
         string view = File.ReadAllText(Path.Combine(root!, "client", "NetworkView.Sound.cs"));
         Assert.Contains("SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));", view);
-        Assert.Contains("SoundSystem.SetClassicMatch(true);", File.ReadAllText(Path.Combine(root!, "client", "NetworkView.cs")));
+        string main = File.ReadAllText(Path.Combine(root!, "client", "NetworkView.cs"));
+        Assert.Contains("SoundSystem.SetClassicMatch(true);", main);
+        int ready = main.IndexOf("public override void _Ready()", StringComparison.Ordinal), exit = main.IndexOf("public override void _ExitTree()", StringComparison.Ordinal);
+        int atStart = main.IndexOf("SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));", StringComparison.Ordinal);
+        Assert.True(ready >= 0 && atStart > ready && (exit < 0 || exit < ready || atStart < exit), "SetClassicMatch from the profile inside NetworkView._Ready");
     }
 
     [Fact]

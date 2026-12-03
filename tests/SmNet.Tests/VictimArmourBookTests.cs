@@ -169,6 +169,52 @@ public class VictimArmourBookTests
     }
 
     [Fact]
+    public void The_book_reads_the_host_rules_body_armour_max_0_and_200_and_regeneration_off()
+    {
+        // Item 5 review M1 (2026-12-03): the book is fed from HitBars.BodyOf, which now applies the host rules as Loadouts.Body does (bars and report scale agree).
+        var plain = new SmSim.SimConfig();
+        float baseMax = HitBars.BodyOf(plain, null).ShieldMax, delay = HitBars.BodyOf(plain, null).ShieldRegenDelay;
+        Assert.True(baseMax > 0f && delay > 0f);
+        static VictimArmourBook Fed(SmSim.SimConfig c, double now)
+        {
+            var body = HitBars.BodyOf(c, null);
+            var b = new VictimArmourBook();
+            b.Seen(7, true, now, body.ShieldMax, VictimArmourBook.RegenDelayOf(body.ShieldRegenDelay, body.ShieldRegenRate));
+            return b;
+        }
+        // Max armour 0 %: no armour at spawn, so the first hit is flesh and nothing lifts him.
+        var none = SmSim.RuleSet.Apply(plain, SmSim.RuleSet.Default.With(SmSim.RuleId.ArmourMax, 0));
+        Assert.Equal(0f, HitBars.BodyOf(none, null).ShieldMax);
+        var b0 = Fed(none, 0);
+        Assert.False(b0.Up(7, 0));
+        Assert.Equal(HitStruck.Flesh, b0.Predict(7, 0.1, Bolter));
+        Assert.False(b0.Up(7, 1000));
+        // Max armour 200 %: the spawn estimate is twice the class's, so a hit that would break 100 % armour is armour here.
+        var doubled = SmSim.RuleSet.Apply(plain, SmSim.RuleSet.Default.With(SmSim.RuleId.ArmourMax, 200));
+        Assert.Equal(2f * baseMax, HitBars.BodyOf(doubled, null).ShieldMax);
+        var b2 = Fed(doubled, 0);
+        b2.Report(7, 1.0, 1, baseMax * 0.6f, 0f, baseMax * 1.4f, delay, Bolter);   // one hit took 60 % of a plain armour: 140 % left
+        Assert.Equal(HitStruck.Armour, b2.Predict(7, 1.1, Bolter));                 // 140 - 60 = 80 left after it: armour
+        Assert.Equal(HitStruck.Armour, b2.Predict(7, 1.2, Bolter));                 // 20 left after it: still armour
+        Assert.Equal(HitStruck.Breaking, b2.Predict(7, 1.3, Bolter));               // the third breaks
+        // Armour regeneration off: down once is down for the life, however long; a report of shield left still lifts him.
+        var noRegen = SmSim.RuleSet.Apply(plain, SmSim.RuleSet.Default.With(SmSim.RuleId.ArmourRegen, 0));
+        var nb = HitBars.BodyOf(noRegen, null);
+        Assert.Equal(0f, nb.ShieldRegenRate);
+        Assert.Equal(float.PositiveInfinity, VictimArmourBook.RegenDelayOf(nb.ShieldRegenDelay, nb.ShieldRegenRate));
+        var br = Fed(noRegen, 0);
+        br.Mark(7, 1.0, shield: false, health: true, VictimArmourBook.RegenDelayOf(nb.ShieldRegenDelay, nb.ShieldRegenRate));
+        Assert.False(br.Up(7, 1.0 + delay + 1));
+        Assert.Equal(HitStruck.Flesh, br.Predict(7, 1000, Bolter));
+        br.Report(7, 1001, 1, 5f, 0f, 10f, VictimArmourBook.RegenDelayOf(nb.ShieldRegenDelay, nb.ShieldRegenRate), Bolter);
+        Assert.True(br.Up(7, 1001));
+        // With regeneration on, the same mark comes up again after the class delay (as before).
+        var on = Fed(plain, 0);
+        on.Mark(7, 1.0, shield: false, health: true, delay);
+        Assert.True(on.Up(7, 1.0 + delay + 0.01));
+    }
+
+    [Fact]
     public void A_projectile_shot_reads_the_book_without_booking()
     {
         // Review F2: an own projectile or cone shot's effects only read Up (HitStruckRules.OwnShotBooks); booking it as well put its shield into the next hit-scan estimate early.
