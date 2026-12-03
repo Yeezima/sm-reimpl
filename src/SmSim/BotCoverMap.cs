@@ -6,7 +6,8 @@ namespace SmSim;
 /// The static cover cells of one side's navigation graph for the Classic PvP fireteams (bot tactics plan M1, "Cover-point selection"; test script, **ours**): graph cells next
 /// to a wall or prop by the map plan's own cover test (1 to 4 of 8 directions blocked within <see cref="WallReach"/> m at knee-to-chest height,
 /// <see cref="NextToWall"/>) with <see cref="WallClear"/> m of room around them (<see cref="Clear"/>; M1 fix pass), at most one per <see cref="CellSize"/> m square and floor band, kept in a <see cref="Bucket"/> m grid for the per-decision search
-/// (<see cref="BotCoverPick"/>). Built once per side on the thread pool; positions only, so a graph with jump links added later uses the same set.
+/// (<see cref="BotCoverPick"/>). Built once per side on the thread pool; positions only, so a graph with jump links added later uses the same set. M1 pass 3: kept in the
+/// private nav cache folder (<see cref="LoadOrBuild"/>), so a bot process reads it instead of building it again.
 /// </summary>
 public sealed class BotCoverMap
 {
@@ -88,6 +89,101 @@ public sealed class BotCoverMap
             else tries[key] = tried + 1;
         }
         map.BuildMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        return map;
+    }
+
+    // ---- the disk cache (M1 pass 3, lead 44 ruling 2026-12-03: the first cover-map job cost about 2 s of a core in every bot process) ----
+
+    /// <summary>The cache file format; raise it whenever the build's rules change (part of the key, so an old file is never read for a new rule).</summary>
+    public const int CacheVersion = 1;
+    const uint CacheMagic = 0x42434D31;   // "BCM1"
+
+    /// <summary>
+    /// The cache key of the cells <see cref="Build"/> makes for <paramref name="graph"/> on <paramref name="world"/>: FNV-1a 64 over both collision meshes' content hashes, the
+    /// graph's node count and every node position, <see cref="CacheVersion"/> and the build's constants.
+    /// </summary>
+    public static ulong KeyFor(NavGraph graph, CollisionWorld world)
+    {
+        ulong h = Fnv(Fnv(Fnv(14695981039346656037UL, world.Character.ContentHash), world.Weapons.ContentHash), (ulong)CacheVersion);
+        foreach (float f in (ReadOnlySpan<float>)[CellSize, FloorBand, WallReach, ProbeHeight, WallClear, KneeHeight, TriesPerSquare]) h = Fnv(h, BitConverter.SingleToUInt32Bits(f));
+        h = Fnv(h, (ulong)graph.NodeCount);
+        for (int n = 0; n < graph.NodeCount; n++)
+        {
+            var p = graph.Position(n);
+            h = Fnv(Fnv(Fnv(h, BitConverter.SingleToUInt32Bits(p.X)), BitConverter.SingleToUInt32Bits(p.Y)), BitConverter.SingleToUInt32Bits(p.Z));
+        }
+        return h;
+    }
+
+    static ulong Fnv(ulong h, uint value)
+    {
+        for (int i = 0; i < 4; i++) { h ^= (value >> (8 * i)) & 0xFF; h *= 1099511628211UL; }
+        return h;
+    }
+
+    static ulong Fnv(ulong h, ulong value) => Fnv(Fnv(h, (uint)value), (uint)(value >> 32));
+
+    /// <summary>The cache file of <paramref name="mapName"/>'s cells with <paramref name="key"/> in <paramref name="dir"/>.</summary>
+    public static string FileFor(string dir, string mapName, ulong key) => Path.Combine(dir, $"{mapName}-{key:X16}.cover");
+
+    /// <summary>Writes the cells (magic, version, key, count, then x, y, z per cell).</summary>
+    public void Write(Stream stream, ulong key)
+    {
+        using var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        w.Write(CacheMagic); w.Write(CacheVersion); w.Write(key); w.Write(_cells.Count);
+        foreach (var c in _cells) { w.Write(c.X); w.Write(c.Y); w.Write(c.Z); }
+    }
+
+    /// <summary>The cells written by <see cref="Write"/> with <paramref name="key"/>; null when the stream is not such a file (another key, version or a damaged file).</summary>
+    public static BotCoverMap? Read(Stream stream, ulong key)
+    {
+        try
+        {
+            using var r = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+            if (r.ReadUInt32() != CacheMagic || r.ReadInt32() != CacheVersion || r.ReadUInt64() != key) return null;
+            int count = r.ReadInt32();
+            if (count < 0 || count > 10_000_000) return null;
+            var map = new BotCoverMap();
+            for (int i = 0; i < count; i++) map.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
+            return stream.Position == stream.Length ? map : null;
+        }
+        catch (EndOfStreamException) { return null; }
+    }
+
+    /// <summary>
+    /// The cells for <paramref name="graph"/> on <paramref name="world"/>: read from <paramref name="dir"/> when a valid file for their key is there, else built
+    /// (<see cref="Build"/>) and written there (best effort: temporary file, then a move; any IO failure only skips the write). <paramref name="note"/> says which, for logs.
+    /// </summary>
+    public static BotCoverMap LoadOrBuild(string dir, string mapName, NavGraph graph, CollisionWorld world, out string note, CancellationToken cancel = default)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        ulong key = KeyFor(graph, world);
+        string file = FileFor(dir, mapName, key);
+        try
+        {
+            if (File.Exists(file))
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (Read(stream, key) is { } cached)
+                {
+                    cached.BuildMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    note = "read from the cache";
+                    return cached;
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var map = Build(graph, world, cancel);
+        note = "built";
+        try
+        {
+            Directory.CreateDirectory(dir);
+            string temp = file + "." + Environment.ProcessId + ".tmp";
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)) map.Write(stream, key);
+            File.Move(temp, file, overwrite: true);
+            note += "; cached";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { note += $"; not cached ({e.Message})"; }
         return map;
     }
 

@@ -22,6 +22,13 @@ public class BotFireteamIsolationTests
         var world = new CollisionWorld(mesh, mesh, null, []);
         return (NavGraph.Build(world.CharacterFor(Team.SpaceMarines), null, NavSettings.From(Config)), world);
     });
+    /// <summary>M1 pass 3: the same yard without its walls (no cover cell anywhere).</summary>
+    static readonly Lazy<(NavGraph Graph, CollisionWorld World)> OpenYard = new(() =>
+    {
+        var mesh = new NavigationTests.Level().Floor(-40, -10, 40, 70).Mesh();
+        var world = new CollisionWorld(mesh, mesh, null, []);
+        return (NavGraph.Build(world.CharacterFor(Team.SpaceMarines), null, NavSettings.From(Config)), world);
+    });
 
     /// <summary>The Classic strategy as it was before the overhaul (every member the brain's own Classic method).</summary>
     sealed class TodayStrategy : IBotStrategy
@@ -35,8 +42,9 @@ public class BotFireteamIsolationTests
         public PlayerInput? Idle(ClassicBotBrain brain, PlayerState me, uint tick) => brain.ClassicIdle(me, tick);
     }
 
-    internal sealed class YardWorld(BotWork work) : IBotWorldView
+    internal sealed class YardWorld(BotWork work, bool open = false) : IBotWorldView
     {
+        public readonly (NavGraph Graph, CollisionWorld World) Ground = open ? OpenYard.Value : Yard.Value;
         public PlayerState Me = Combat.Respawned(new PlayerState(1, new Vector3(14, 55, 0), Vector3.Zero, 0f, true), BotFireteamIsolationTests.Config) with { Team = Team.SpaceMarines };
         public List<PlayerState> OthersList = [];
         public double Now;
@@ -45,7 +53,7 @@ public class BotFireteamIsolationTests
         public IReadOnlyList<PlayerState> Others => OthersList;
         public double ConnectedFor => Now;
         public SimConfig? Config => BotFireteamIsolationTests.Config;
-        public CollisionWorld? Collision => Yard.Value.World;
+        public CollisionWorld? Collision => Ground.World;
         public MatchView Match => new(MatchState.Playing, Team.None, 1000, 0, 0);
         public IReadOnlyList<ControlPointView> Points => [];
         public SeizeGroundInfo? SeizeLayout => null;
@@ -68,19 +76,28 @@ public class BotFireteamIsolationTests
     internal static ClassicBotBrain Brain(YardWorld world, string[] args, IBotStrategy? strategy = null)
     {
         var brain = new ClassicBotBrain(world, new BotArgs(args), new ClassicBotOptions { SyncPlans = true, WorkLane = "bot" }, BotLog.None, IBotHooks.None, strategy);
-        var (graph, collision) = Yard.Value;
+        var (graph, collision) = world.Ground;
         Assert.True(brain.UseGraph(Map, collision, graph, Team.SpaceMarines, ""));
         return brain;
     }
 
-    /// <summary>The scripted scene at <paramref name="tick"/>: an enemy walking a slow loop 25 to 60 m south of the bot, a teammate standing beside it, the bot walking its own input.</summary>
-    internal static void Scene(YardWorld w, uint tick, PlayerInput? last)
+    /// <summary>
+    /// The scripted scene at <paramref name="tick"/>: an enemy walking a slow loop 25 to 60 m south of the bot, a teammate standing beside it (<paramref name="buddyMoves"/>:
+    /// walking 3 m/s back and forth beside it), the bot walking its own input.
+    /// </summary>
+    internal static void Scene(YardWorld w, uint tick, PlayerInput? last, bool buddyMoves = false)
     {
         w.Now = tick / 30.0;
         var enemyAt = new Vector3(12f * MathF.Sin(tick * 0.01f), 8f + 6f * MathF.Cos(tick * 0.007f), 0f);
         w.OthersList.Clear();
         w.OthersList.Add(Player(2, Team.Chaos, enemyAt));
-        w.OthersList.Add(Player(3, Team.SpaceMarines, new Vector3(22, 55, 0)));
+        if (!buddyMoves) w.OthersList.Add(Player(3, Team.SpaceMarines, new Vector3(22, 55, 0)));
+        else
+        {
+            uint leg = tick % 120;   // 4 s each way at 3 m/s
+            float x = leg < 60 ? 18f + leg * 0.1f : 24f - (leg - 60) * 0.1f;
+            w.OthersList.Add(Player(3, Team.SpaceMarines, new Vector3(x, 58, 0)) with { Velocity = new Vector3(leg < 60 ? 3f : -3f, 0f, 0f) });
+        }
         if (last is { } input)   // the bot moves by its own input (a crude kinematic, the same for every brain fed the same input)
         {
             var forward = new Vector2(-MathF.Sin(input.Yaw), MathF.Cos(input.Yaw));
@@ -102,7 +119,7 @@ public class BotFireteamIsolationTests
         PlayerInput? last = null;
         for (uint tick = 1; tick <= 900; tick++)
         {
-            Scene(a, tick, last); Scene(b, tick, last);
+            Scene(a, tick, last, buddyMoves: true); Scene(b, tick, last, buddyMoves: true);   // M1 pass 3: a moving buddy holds no strafe under the switch either
             b.Me = a.Me;
             b.Yaw = a.Yaw; b.Pitch = a.Pitch;
             work.Poll();
@@ -139,5 +156,63 @@ public class BotFireteamIsolationTests
             if (tick % 30 == 0) Thread.Sleep(5);   // give the pool's cover map and searches time to land (they are handed on at a poll, the same one for both)
         }
         Assert.True(fireteam, "the fireteam layer drove the bot at some tick");
+    }
+
+    [Fact]
+    public void Without_a_cover_cell_the_bot_holds_where_it_stands()
+    {
+        var work = new BotWork();
+        var a = new YardWorld(work, open: true); var b = new YardWorld(work, open: true);
+        var live = Brain(a, []); var shadow = Brain(b, []);
+        PlayerInput? last = null;
+        int holding = 0;
+        for (uint tick = 1; tick <= 1500; tick++)
+        {
+            Scene(a, tick, last); Scene(b, tick, last);
+            b.Me = a.Me;
+            b.Yaw = a.Yaw; b.Pitch = a.Pitch;
+            work.Poll();
+            var ia = live.Hold(live.Step(tick));
+            var ib = shadow.Hold(shadow.Step(tick));
+            Assert.Equal(ia, ib);
+            if (live.FireteamGoalText == "Hold")
+            {
+                holding++;
+                var spot = live.FireteamSpot;
+                Assert.True(new Vector2(a.Me.Position.X - spot.X, a.Me.Position.Y - spot.Y).Length() <= 3f, $"tick {tick}: {a.Me.Position} strayed from the hold at {spot}");
+            }
+            last = ia;
+            if (tick % 30 == 0) Thread.Sleep(5);
+        }
+        Assert.True(holding > 300, $"the bot held in place ({holding} ticks)");
+    }
+
+    [Fact]
+    public void A_bot_does_not_strafe_while_its_buddy_moves()
+    {
+        var work = new BotWork();
+        var a = new YardWorld(work); var b = new YardWorld(work);
+        var live = Brain(a, []); var shadow = Brain(b, []);
+        PlayerInput? last = null;
+        int moving = 0;
+        for (uint tick = 1; tick <= 1200; tick++)
+        {
+            Scene(a, tick, last, buddyMoves: true); Scene(b, tick, last, buddyMoves: true);
+            b.Me = a.Me;
+            b.Yaw = a.Yaw; b.Pitch = a.Pitch;
+            work.Poll();
+            var ia = live.Hold(live.Step(tick));
+            var ib = shadow.Hold(shadow.Step(tick));
+            Assert.Equal(ia, ib);
+            Assert.Equal(live.FireteamBuddyMoving, shadow.FireteamBuddyMoving);
+            if (live.FireteamBuddyMoving)
+            {
+                moving++;
+                Assert.True(ClassicBotStrategy.Instance.HoldStill(live, a.Me), $"tick {tick}: the buddy moves, so no strafe");
+            }
+            last = ia;
+            if (tick % 30 == 0) Thread.Sleep(5);
+        }
+        Assert.True(moving > 100, $"the buddy counted as moving ({moving} ticks)");
     }
 }
