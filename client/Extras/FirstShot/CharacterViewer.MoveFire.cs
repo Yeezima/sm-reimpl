@@ -20,6 +20,8 @@ public partial class CharacterViewer
         public Vector3 Aim;
         /// <summary>The weight, 0 to 1 (<see cref="MoveFireAim.Weight"/>).</summary>
         public float Weight;
+        /// <summary>True: the whole upper body turns at the top of the spine (a two-handed weapon); false: the arm whose hand holds the weapon turns at the shoulder (a pistol).</summary>
+        public bool Spine;
         /// <summary>The process frame the request is for (<see cref="Engine.GetProcessFrames"/>).</summary>
         public ulong Frame;
         /// <summary>Written by the overlay: the barrel's angle to the aim before and after the turn (degrees), for the test aids.</summary>
@@ -29,7 +31,7 @@ public partial class CharacterViewer
     /// <summary>The firing arm request (null on a character that never fired inside a move).</summary>
     public MoveFireArmRequest? MoveFireArm { get; set; }
 
-    int _mfSpineA = -2, _mfLeftUpper = -1, _mfRightUpper = -1, _mfLeftHand = -1, _mfRightHand = -1;
+    int _mfSpineD = -1, _mfSpineA = -2, _mfLeftUpper = -1, _mfRightUpper = -1, _mfLeftHand = -1, _mfRightHand = -1;
 
     partial void ExtrasMoveFireOverlay()
     {
@@ -37,7 +39,7 @@ public partial class CharacterViewer
         var s = _skeleton;
         if (_mfSpineA == -2)
         {
-            _mfSpineA = s.FindBone("RIG_SpineA");
+            _mfSpineA = s.FindBone("RIG_SpineA"); _mfSpineD = s.FindBone("RIG_SpineD");
             _mfLeftUpper = s.FindBone("RIG_L_UpperArm"); _mfRightUpper = s.FindBone("RIG_R_UpperArm");
             _mfLeftHand = s.FindBone("RIG_L_Hand"); _mfRightHand = s.FindBone("RIG_R_Hand");
         }
@@ -47,7 +49,8 @@ public partial class CharacterViewer
         var muzzleLocal = toSkeleton * muzzle;
         // The arm whose hand holds the weapon: the hand nearer the muzzle.
         bool left = s.GetBoneGlobalPose(_mfLeftHand).Origin.DistanceSquaredTo(muzzleLocal) <= s.GetBoneGlobalPose(_mfRightHand).Origin.DistanceSquaredTo(muzzleLocal);
-        int upper = left ? _mfLeftUpper : _mfRightUpper;
+        int upper = request.Spine ? _mfSpineD : left ? _mfLeftUpper : _mfRightUpper;
+        if (upper < 0) return;
         var basisInverse = toSkeleton.Basis;
         var aim = (basisInverse * request.Aim).Normalized();
         var front = MoveFireAim.TorsoForward(MfN(s.GetBoneGlobalPose(_mfLeftUpper).Origin), MfN(s.GetBoneGlobalPose(_mfRightUpper).Origin), MfN(s.GetBoneGlobalPose(_mfSpineA).Origin));
