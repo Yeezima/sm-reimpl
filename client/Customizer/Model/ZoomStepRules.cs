@@ -14,7 +14,7 @@ namespace SmClient;
 /// <item>Where those collapse to one value (the Stalker Bolter's 10 / 10) the weapon has one step in the faithful game and every other profile; only in Classic PvP Extended and
 /// Warfront (<see cref="SpareStepOn"/>, a profile check, no flag of its own) the first spare field after the count that differs (its <c>fov_3</c>, 5) is a second step (ours, owner decision).</item>
 /// <item>A step is at least 1 degree (<see cref="MinFov"/>), so an odd value in the data never makes a needle-thin view or a frozen mouse.</item>
-/// <item>The step is 1 on pressing aim. It returns to 1 when aim ends, on death (the death camera resets it) and when the weapon in hand changes.</item>
+/// <item>The step is 1 on pressing aim. It returns to 1 when aim ends, on death (<c>NetworkView.FollowCamera</c> resets it on every dead frame) and when the weapon in hand changes.</item>
 /// <item>A change of step blends over the aim set's <c>blend_in_time</c> (0.05 s for both scoped sets) with the same smoothstep as the aim blend.</item>
 /// <item>The mouse turns by tan(shown / 2) / tan(step 1 / 2) of the aim speed, so a step-2 pixel moves the picture as far as a step-1 pixel did (ours).</item>
 /// </list>

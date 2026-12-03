@@ -109,7 +109,7 @@ public class ZoomStepRulesTests
     [Fact]
     public void Death_returns_to_step_1()
     {
-        // The real flow: the rig camera (and so Update) does not run while dead; the death camera calls Reset on every dead frame (NetworkView.Death.cs, lead 44 L1).
+        // The real flow: the rig camera (and so Update) does not run while dead; NetworkView.FollowCamera calls Reset on every dead frame, before any dead view (lead 44 L1).
         var z = new ZoomStepState();
         z.Update(true, true, "csm_mp_ranged_sniper_rifle");
         z.Shown(Stalker, 0.016f, 0.05f);
@@ -121,6 +121,8 @@ public class ZoomStepRulesTests
         z.Update(true, true, "csm_mp_ranged_sniper_rifle");                   // respawned with aim held at once
         Assert.Equal(10f, z.Target(Stalker));
         Assert.False(z.Shown(Stalker, 0.016f, 0.05f) < 5f);                   // blends out from the shown step 2 toward step 1, never below it
+        Assert.Equal(10f, z.Shown(Stalker, 0.05f, 0.05f), 4);                 // and is at step 1 once the blend time has passed
+        Assert.Equal(10f, z.Shown(Stalker, 0.016f, 0.05f), 4);                // and stays
         // And should the rig see a dead state (the aim bit may linger on it), Update resets too.
         z.Cycle(true, true, Stalker.Count);
         z.Update(alive: false, aiming: true, "csm_mp_ranged_sniper_rifle");
