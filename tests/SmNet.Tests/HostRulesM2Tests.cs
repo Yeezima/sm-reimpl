@@ -192,6 +192,7 @@ public sealed class HostRulesM2Tests
         ];
         foreach (var m in all) Assert.Equal(m, Protocol.Read(Protocol.Write(m)));
         Assert.Equal(14, Protocol.Write(all[0]).Length);
+        Assert.Equal(26, Protocol.Write(all[0])[0]);   // the message kind (24 KillInfo and 25 BotStatus are taken on other branches)
         var bytes = Protocol.Write(all[1]);
         var badMode = (byte[])bytes.Clone(); badMode[5] = 2;
         Assert.Null(Protocol.Read(badMode));

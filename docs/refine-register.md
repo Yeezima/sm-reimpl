@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4633 spec table rows: **3469 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 869 rows of the changes document.
+Scanned 4634 spec table rows: **3470 tagged**, 760 not tagged (read from data with high confidence), 404 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 869 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 508 | 437 | 415 | 132 | 12 |
+| Movement (critical) | 509 | 438 | 415 | 132 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 121 | 75 | 107 | 53 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 4633 spec table rows: **3469 tagged**, 760 not tagged (read from data wi
 | Core simulation (provisional values) | 902 | 855 | 670 | 242 | 1 |
 | General game design | 369 | 367 | 129 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3469** | 3143 | 2409 | 1047 | 37 |
+| **All areas** | **3470** | 3144 | 2409 | 1047 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2227 |
+| kind: ours | 2228 |
 | confidence: medium | 1185 |
 | confidence: low | 1112 |
 | notes: ours | 498 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (508)
+### Movement (gameplay-critical) (509)
 
 *Spec section: Extracted parameters*
 
@@ -309,10 +309,11 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-E41437C2` | How long a pick lasts | the mode, the rules and the content profile a pick names replace `--mode`, `--rules` (and the older `--score-limit`, `--time-limit`, `--friendly-fire`, `--countdown`, folded into one rules code first so each mode keeps its own score limit) and `--content` for… | kind: ours | the owner (2026-12-03 decision: until changed or the server restarts) | How long a pick lasts: compare with SM1 by feel or video. Ours: the mode, the rules and the content profile a pick names replace… | ☐ |
 | `R-83A50147` | A child that fails to start | the dev supervisor returns to the previous map, mode, rules and profile | kind: ours | ours | A child that fails to start: compare with SM1 by feel or video. Ours: the dev supervisor returns to the previous map, mode, rules and… | ☐ |
 | `R-286F920E` | A picked mode on a rotation | the picked map counts as the list's own turn only when it plays in the list's mode as the pick asked (a map file that fell back to Annihilation does not take the list's turn) | kind: ours | ours (M2 notes: the mode override was dropped) | A picked mode on a rotation: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: the picked map counts as the list's own turn only when it plays in… | ☐ |
-| `R-ABB51D7C` | NEW MATCH (developer tools; the host panel's GO from M3) | `DevNewMatch` (message kind 24): session, mode (Annihilation or Seize Ground; ffa is never offered: a pick names a team mode), map (the current map, a Classic map by name, at most 43 printable ASCII characters, or a CUSTOM MAP file by list index and check)… (bytes) | kind: ours | ours | NEW MATCH (developer tools; the host panel's GO from M3): compare with SM1 by feel or video. Ours: DevNewMatch (message kind 24): session, mode (Annihilation or Seize… | ☐ |
+| `R-ABB51D7C` | NEW MATCH (developer tools; the host panel's GO from M3) | `DevNewMatch` (message kind 26): session, mode (Annihilation or Seize Ground; ffa is never offered: a pick names a team mode), map (the current map, a Classic map by name, at most 43 printable ASCII characters, or a CUSTOM MAP file by list index and check)… (bytes) | kind: ours | ours | NEW MATCH (developer tools; the host panel's GO from M3): compare with SM1 by feel or video. Ours: DevNewMatch (message kind 26): session, mode (Annihilation or Seize… | ☐ |
 | `R-8888195E` | What NEW MATCH checks, in order | the developer-tools gate (loopback, `--dev-tools`, a player), Classic PvP under a supervisor (else `NoMapChange` / `NotInThisMode`), no pick already on its way, rules that decode and validate ("The host rules cannot be used: ..."), a profile that is not Musou… | kind: ours | ours | What NEW MATCH checks, in order: compare with SM1 by feel or video. Ours: the developer-tools gate (loopback, --dev-tools, a player), Classic… | ☐ |
 | `R-730E4F3E` | The client follows the server's profile | a client whose content profile differs from the server's (weather aside) stops at the server's Challenge, before its Hello, and joins again on the server's profile, with no on-screen notice (log: `join: <host> plays the X content profile; joining again on it`… | kind: ours | the owner (2026-12-03 decision) | The client follows the server's profile: compare with SM1 by feel or video. Ours: a client whose content profile differs from the server's (weather… | ☐ |
 | `R-1FE318D9` | When it does not follow | Musou Mode and Warfront servers are never joined this way (their own join paths stand); a build without added content refuses an Extended server at once ("This build plays Faithful only."); a profile with flags this build does not know is refused; after **3**… (switches) | kind: ours; confidence: medium | ours | When it does not follow: compare with SM1 by feel or video. Ours: Musou Mode and Warfront servers are never joined this way (their own… | ☐ |
+| `R-783BD919` | The loadout after a switch (known limit) | the join that follows the server's profile sends the loadout this client chose for its own profile; it is not rebuilt for the new one, so a class or item that profile lacks (an Ork Boy on a Faithful server) is refused by the server, which plays the class… | kind: ours | ours (lead decision 2026-12-03: accepted as built) | The loadout after a switch (known limit): compare with SM1 by feel or video. Ours: the join that follows the server's profile sends the loadout this… | ☐ |
 | `R-A707358B` | Same profile, other settings | a config mismatch where both sides play the same profile names no lobby choice: "The server's game settings differ from yours (another build, or a test switch on one side). Everyone in a match needs the same build and switches." | kind: ours | ours | Same profile, other settings: compare with SM1 by feel or video. Ours: a config mismatch where both sides play the same profile names no… | ☐ |
 
 *Spec section: Match flow: the start countdown, the victory / defeat splash and the next-map timer (fidelity gap 4; server and client; no protocol change)*
