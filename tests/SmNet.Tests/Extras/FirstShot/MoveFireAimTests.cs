@@ -66,7 +66,7 @@ public class MoveFireAimTests
         var barrel = Dir(-30f, -60f);
         var turned = Vector3.Transform(barrel, MoveFireAim.Correction(barrel, aim, forward, 1f));
         Assert.Equal(MoveFireAim.MaxFromTorsoDegrees, Deg(turned, forward), 1);
-        Assert.Equal(60f, Deg(turned, aim), 1);   // the rest of the way stays off
+        Assert.Equal(160f - MoveFireAim.MaxFromTorsoDegrees, Deg(turned, aim), 1);   // the rest of the way stays off
         Assert.Equal(MoveFireAim.MaxFromTorsoDegrees, Deg(MoveFireAim.ClampToCone(-forward, forward, MoveFireAim.MaxFromTorsoDegrees * MathF.PI / 180f), forward), 1);   // straight behind: any plane
     }
 
@@ -100,5 +100,33 @@ public class MoveFireAimTests
         // Curled forward in a roll (the spine leaning 90 degrees ahead): the front points at the ground.
         var g = MoveFireAim.TorsoForward(new Vector3(-0.2f, 0.5f, 0.6f), new Vector3(0.2f, 0.5f, 0.6f), new Vector3(0, 0, 0.6f))!.Value;
         Assert.InRange(Deg(g, -Vector3.UnitZ), 0f, 0.01f);
+    }
+
+    [Fact]
+    public void With_a_tolerance_a_small_error_is_left_and_a_large_one_is_brought_to_its_edge()
+    {
+        var aim = Vector3.UnitY;
+        var near = Dir(5f, 0f);
+        Assert.Equal(Quaternion.Identity, MoveFireAim.Correction(near, aim, Vector3.UnitY, 1f, toleranceDegrees: MoveFireAim.StanceToleranceDegrees));
+        var far = Dir(-89f, 66f);   // the measured first shot out of a roll
+        var turned = Vector3.Transform(far, MoveFireAim.Correction(far, aim, Vector3.UnitY, 1f, toleranceDegrees: MoveFireAim.StanceToleranceDegrees));
+        Assert.Equal(MoveFireAim.StanceToleranceDegrees, Deg(turned, aim), 1);
+        var half = Vector3.Transform(far, MoveFireAim.Correction(far, aim, Vector3.UnitY, 0.5f, toleranceDegrees: 8f));
+        Assert.InRange(Deg(half, aim), 8f, Deg(far, aim));
+    }
+
+    [Fact]
+    public void The_reach_axis_tilts_the_front_toward_the_head_and_the_frame_is_square()
+    {
+        var frame = MoveFireAim.TorsoFrame(new Vector3(-0.2f, 0, 1.5f), new Vector3(0.2f, 0, 1.5f), new Vector3(0, 0.05f, 1.0f))!.Value;
+        Assert.InRange(MathF.Abs(Vector3.Dot(frame.Forward, frame.Up)), 0f, 1e-5f);
+        Assert.InRange(Deg(frame.Up, Vector3.UnitZ), 0f, 10f);
+        var axis = MoveFireAim.ReachAxis(frame.Forward, frame.Up);
+        Assert.Equal(MoveFireAim.ReachTiltDegrees, Deg(axis, frame.Forward), 1);
+        Assert.Equal(90f - MoveFireAim.ReachTiltDegrees, Deg(axis, frame.Up), 1);
+        // A curled roll: the aim straight over the head is inside the reach cone, behind the back and low is not (straight behind lies on the cone's edge).
+        Assert.True(Deg(frame.Up, axis) < MoveFireAim.MaxFromTorsoDegrees);
+        Assert.Equal(MoveFireAim.MaxFromTorsoDegrees, Deg(-frame.Forward, axis), 1);
+        Assert.True(Deg(Vector3.Normalize(-frame.Forward - 0.5f * frame.Up), axis) > MoveFireAim.MaxFromTorsoDegrees);
     }
 }

@@ -13,7 +13,7 @@ namespace SmClient;
 /// </summary>
 public partial class CharacterViewer
 {
-    /// <summary>What the networked view asked of the firing arm, and in which process frame (only that frame's request is laid).</summary>
+    /// <summary>What the networked view asked of the firing arm, and in which process frame (that frame's and the next frame's pose applications lay it).</summary>
     public sealed class MoveFireArmRequest
     {
         /// <summary>The aim direction (Godot world space).</summary>
@@ -22,7 +22,9 @@ public partial class CharacterViewer
         public float Weight;
         /// <summary>True: the whole upper body turns at the top of the spine (a two-handed weapon); false: the arm whose hand holds the weapon turns at the shoulder (a pistol).</summary>
         public bool Spine;
-        /// <summary>The process frame the request is for (<see cref="Engine.GetProcessFrames"/>).</summary>
+        /// <summary>The barrel is turned only by what lies beyond this angle from the aim (degrees; 0: all the way; <see cref="MoveFireAim.StanceToleranceDegrees"/> on a stance).</summary>
+        public float Tolerance;
+        /// <summary>The process frame the request was made in (<see cref="Engine.GetProcessFrames"/>); it is laid in that frame and in the next one's first pose application (a stance is applied before the view places it).</summary>
         public ulong Frame;
         /// <summary>Written by the overlay: the barrel's angle to the aim before and after the turn (degrees), for the test aids.</summary>
         public float ErrorBefore = -1f, ErrorAfter = -1f;
@@ -35,7 +37,7 @@ public partial class CharacterViewer
 
     partial void ExtrasMoveFireOverlay()
     {
-        if (MoveFireArm is not { } request || request.Frame != Engine.GetProcessFrames() || request.Weight <= 1e-3f || _skeleton is null || Weapons is null) return;
+        if (MoveFireArm is not { } request || request.Frame + 1 < Engine.GetProcessFrames() || request.Weight <= 1e-3f || _skeleton is null || Weapons is null) return;
         var s = _skeleton;
         if (_mfSpineA == -2)
         {
@@ -53,15 +55,15 @@ public partial class CharacterViewer
         if (upper < 0) return;
         var basisInverse = toSkeleton.Basis;
         var aim = (basisInverse * request.Aim).Normalized();
-        var front = MoveFireAim.TorsoForward(MfN(s.GetBoneGlobalPose(_mfLeftUpper).Origin), MfN(s.GetBoneGlobalPose(_mfRightUpper).Origin), MfN(s.GetBoneGlobalPose(_mfSpineA).Origin));
-        if (front is not { } forward) return;
+        if (MoveFireAim.TorsoFrame(MfN(s.GetBoneGlobalPose(_mfLeftUpper).Origin), MfN(s.GetBoneGlobalPose(_mfRightUpper).Origin), MfN(s.GetBoneGlobalPose(_mfSpineA).Origin)) is not { } torso) return;
+        var reach = MoveFireAim.ReachAxis(torso.Forward, torso.Up);   // the cone the arm can point into: the torso's front tilted toward its head
         float weight = Math.Clamp(request.Weight, 0f, 1f);
         var barrel = (basisInverse * barrelWorld).Normalized();
         request.ErrorBefore = MoveFireAim.AngleDegrees(MfN(barrel), MfN(aim));
         // Two passes: a rigid turn of the arm turns the barrel by the same rotation; the second takes up what the skeleton's own scale or the bones' order left.
         for (int pass = 0; pass < (weight >= 0.999f ? 2 : 1); pass++)
         {
-            var q = MoveFireAim.Correction(MfN(barrel), MfN(aim), forward, weight);
+            var q = MoveFireAim.Correction(MfN(barrel), MfN(aim), reach, weight, MoveFireAim.MaxFromTorsoDegrees, request.Tolerance);
             if (q.IsIdentity) break;
             TurnBoneInSkeleton(upper, new Quaternion(q.X, q.Y, q.Z, q.W));
             if (!Weapons.TryMuzzle(out _, out barrelWorld)) break;
