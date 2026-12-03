@@ -40,6 +40,14 @@ public sealed partial class GameServer
 
     partial void ExtrasDevCanPickFiles(ref bool can) => can = FilePicksPossible;
 
+    /// <summary>Host rules M2 (moved here from the mode pick): a map file being played offers Annihilation always and Seize Ground when it has capture points (the file pick's own rule).</summary>
+    partial void ExtrasCurrentMapFileFor(GameMode mode, ref string? map, ref string? label, ref bool isFile)
+    {
+        if (_options.DevTools?.CurrentMapFile is not { } file) return;
+        isFile = true;
+        if (mode == GameMode.Annihilation || (Map?.ControlPoints?.Count ?? 0) > 0) { map = Path.GetFullPath(file); label = Path.GetFileName(file); }
+    }
+
     partial void ExtrasDevPickFile(int player, byte index, int check, ref bool handled)
     {
         if (World.Config.Extras == ContentExtras.None) return;   // the faithful profile has no custom maps: the core refuses
@@ -78,6 +86,8 @@ public sealed partial class GameServer
         if (_filePick is not { IsCompleted: true } task) return;
         _filePick = null;
         _devFilePickBusy = false;
+        var pending = _pendingNewMatch;   // host rules M2: a NEW MATCH's mode, rules and profile ride on this pick (null: a plain file pick)
+        _pendingNewMatch = null;
         FilePickResult r;
         try { r = task.Result; }
         catch (AggregateException e) { r = new FilePickResult(null, null, null, e.InnerException?.Message ?? e.Message, DevPickDirForTests ?? CustomMaps.PickDir(), -1); }
@@ -100,7 +110,7 @@ public sealed partial class GameServer
             return;
         }
         if (PickedMap is not null) { Log?.Invoke($"dev tools: map file pick {fileName} dropped: another pick came first"); Answer(DevNote.Applied, PickOnItsWay); SendDevStates(); return; }   // review: the panel leaves "Loading the map..."
-        if (_options.DevTools?.CurrentMapFile is { } current && string.Equals(Path.GetFullPath(current), r.File, StringComparison.OrdinalIgnoreCase) && Map?.Hash == r.Map.Hash)
+        if (_options.DevTools?.CurrentMapFile is { } current && string.Equals(Path.GetFullPath(current), r.File, StringComparison.OrdinalIgnoreCase) && Map?.Hash == r.Map.Hash && FilePickOnlyRestarts(pending))
         {
             // the file being played, unchanged since the server loaded it: only a fresh start (a changed file switches below and the rejoin loads the new version)
             if (World.DevRestartMatch()) { Log?.Invoke($"dev tools: map file pick {fileName} is the map being played, unchanged: restart match, fresh scores (player {_filePickPlayer})"); Answer(DevNote.Applied); }
@@ -109,9 +119,9 @@ public sealed partial class GameServer
             return;
         }
         // A map that cannot run the server's own mode loads anyway, in Annihilation (owner 2026-11-28); a map that can returns a fallen-back match to the server's mode.
-        bool fallback = HomeMode == GameMode.SeizeGround && (r.Map.ControlPoints?.Count ?? 0) == 0;
+        bool fallback = FilePickTarget(pending) == GameMode.SeizeGround && (r.Map.ControlPoints?.Count ?? 0) == 0;
         if (!World.DevPickEnd(MatchFlowWire.RotationRejoinTicks)) { Answer(DevNote.NotPlaying); SendDevStates(); return; }
-        SetPick(r.File!, fallback ? "annihilation" : null);
+        SetPick(FilePick(r.File!, fallback, pending));
         Log?.Invoke($"dev tools: map file pick {fileName} ({r.Name}){(fallback ? " in Annihilation (it has no capture points for Seize Ground)" : "")}: the match ends now and a new one starts on it (player {_filePickPlayer}); clients rejoin as after a rotation");
         Answer(fallback ? DevNote.MapModeFallback : DevNote.Applied,
             fallback ? $"Starting {fileName} in Annihilation: it has no capture points for Seize Ground." : $"Starting {fileName}; everyone rejoins in a few seconds.");

@@ -398,16 +398,14 @@ public sealed class DevMapFilePickTests : IDisposable
         Assert.Equal(["--custom-map", b, "--rotation-child", "--mode", "annihilation"], rotation);
 
         string file = Path.Combine(_dir, "pick.txt");
-        File.WriteAllText(file, b + "\nannihilation");
-        Assert.Equal(b, RotationSupervisor.TakePick(file, out string? mode));
-        Assert.Equal("annihilation", mode);
+        File.WriteAllText(file, "map=" + b + "\nfallback=annihilation");
+        Assert.Equal(new MatchPick(b, "annihilation"), RotationSupervisor.TakePick(file));
         Assert.False(File.Exists(file));
-        File.WriteAllText(file, b);
-        Assert.Equal(b, RotationSupervisor.TakePick(file, out mode));
-        Assert.Null(mode);
-        File.WriteAllText(file, Path.Combine(_dir, "gone.smmap"));
+        File.WriteAllText(file, "map=" + b);
+        Assert.Equal(new MatchPick(b), RotationSupervisor.TakePick(file));
+        File.WriteAllText(file, "map=" + Path.Combine(_dir, "gone.smmap"));
         Assert.Null(RotationSupervisor.TakePick(file));
-        File.WriteAllText(file, "relative.smmap");
+        File.WriteAllText(file, "map=relative.smmap");
         Assert.Null(RotationSupervisor.TakePick(file));
     }
 }

@@ -99,17 +99,27 @@ public sealed partial class GameServer
 
     string _devNoteText = "";
 
-    void OnDevCommand(int connection, Peer peer, DevCommand cmd)
+    /// <summary>
+    /// The developer-tools gate every request passes (<see cref="DevToolsGate"/>; host rules M2: shared by <see cref="DevCommand"/> and <see cref="DevNewMatch"/>): the tools on, a loopback requester, a
+    /// player (never a bot or spectator) and, when <paramref name="limited"/>, the per-peer rate. False when the request is to be ignored (a too-fast one has been answered).
+    /// </summary>
+    bool DevRequestAllowed(int connection, Peer peer, bool limited)
     {
         peer.LastHeard = _clock.Now;
-        if (!DevToolsOn) { NoteDevRefused("this server was not started with --dev-tools on a loopback address"); return; }
+        if (!DevToolsOn) { NoteDevRefused("this server was not started with --dev-tools on a loopback address"); return false; }
         var remote = _transport.EndPointOf(connection);
-        if (!DevToolsGate.FromLoopback(remote)) { NoteDevRefused($"{remote?.Address} is not a loopback address"); return; }
-        if (peer.Spectator || peer.Bot) return;   // a bot (or a spectator) never commands the tools
+        if (!DevToolsGate.FromLoopback(remote)) { NoteDevRefused($"{remote?.Address} is not a loopback address"); return false; }
+        if (peer.Spectator || peer.Bot) return false;   // a bot (or a spectator) never commands the tools
         // The rate limit counts real time: the server's clock stands still when paused, and a bucket on it would never refill (a pause that locks itself in). Changing the time scale is never limited.
         var real = _options.DevTools?.Clock?.Real.Now ?? _clock.Now;
         peer.DevRequests ??= new TokenBucket(DevRequestRate, DevRequestRate);
-        if (cmd.Kind != DevCommandKind.SetTimeScale && !peer.DevRequests.TryTake(real)) { Answer(DevNote.TooFast); SendDevStates(); return; }
+        if (limited && !peer.DevRequests.TryTake(real)) { Answer(DevNote.TooFast); SendDevStates(); return false; }
+        return true;
+    }
+
+    void OnDevCommand(int connection, Peer peer, DevCommand cmd)
+    {
+        if (!DevRequestAllowed(connection, peer, limited: cmd.Kind != DevCommandKind.SetTimeScale)) return;
         switch (cmd.Kind)
         {
             case DevCommandKind.SetFlag: SetDevFlag(peer, (DevToolsFlags)cmd.Argument, cmd.Value); break;
@@ -140,8 +150,9 @@ public sealed partial class GameServer
             {
                 // devtools-god-custommap (protocol 95): a saved Mapmaker map is added content (Extras/GameServer.MapmakerDevPick.cs); a build or profile without it refuses here.
                 bool handled = false;
+                _pendingNewMatch = null;   // a plain file pick: the mode, rules and profile stay as they are
                 ExtrasDevPickFile(peer.PlayerId, cmd.Argument, cmd.Extra, ref handled);   // EXTRAS-HOOK
-                if (!handled) { Log?.Invoke("dev tools: map file pick refused: this build or content profile has no custom maps"); Answer(DevNote.NotInThisMode, "Custom maps are added content: this server runs without them (--content faithful, or a build without added content)."); }
+                if (!handled) { Log?.Invoke("dev tools: map file pick refused: this build or content profile has no custom maps"); Answer(DevNote.NotInThisMode, NoCustomMapsText); }
                 break;
             }
             case DevCommandKind.KillMe:
@@ -162,33 +173,38 @@ public sealed partial class GameServer
     /// <summary>
     /// The map the tools picked (the match is ending; the server's supervisor starts it), else null: a Classic map's archive name, or (protocol 95, added content) the full path of a saved Mapmaker map file.
     /// </summary>
-    public string? PickedMap
+    public string? PickedMap => Picked?.Map;
+
+    /// <summary>
+    /// Host rules M2: the whole pick on its way to the supervisor (<see cref="RotationSupervisor.WritePick"/>): map, this match's mode override, and the mode, host rules and content profile that stay
+    /// the server's from then on; null: none. A restart (or any leaving of the end screen) cancels a pick that has not left yet.
+    /// </summary>
+    public MatchPick? Picked
     {
-        get { if (_pickedMap is not null && World.State != MatchState.Ended) { _pickedMap = null; _pickedMode = null; _pickedHome = null; } return _pickedMap; }   // a restart (or any leaving of the end screen) cancels a pick that has not left yet
-        private set => _pickedMap = value;
+        get { if (_picked is not null && World.State != MatchState.Ended) _picked = null; return _picked; }
     }
-    string? _pickedMap, _pickedMode, _pickedHome;
+    MatchPick? _picked;
 
     /// <summary>
     /// devtools-mode-pick (protocol 96): the server's new mode after a mode pick (<c>"annihilation"</c> or <c>"seize"</c>, the words of <c>--mode</c>): the supervisor plays the picked map in it and keeps it as its
     /// own mode for every later match (map picks and rotations included); null: the mode stays as it is.
     /// </summary>
-    public string? PickedHomeMode => PickedMap is null ? null : _pickedHome;
+    public string? PickedHomeMode => Picked?.Home;
 
-    /// <summary>The <c>--mode</c> word of a Classic PvP mode.</summary>
-    public static string ModeWord(GameMode mode) => mode == GameMode.SeizeGround ? "seize" : "annihilation";
+    /// <summary>Host rules M2: the host rules a NEW MATCH chose (they stay the server's from then on); null: unchanged.</summary>
+    public RuleSet? PickedRules => Picked?.Rules;
 
-    /// <summary>A mode's name in the panel's and the log's words.</summary>
-    static string ModeName(GameMode mode) => mode == GameMode.SeizeGround ? "Seize Ground" : "Annihilation";
+    /// <summary>Host rules M2: the content profile a NEW MATCH chose (it stays the server's from then on); null: unchanged.</summary>
+    public ContentExtras? PickedContent => Picked?.Content;
 
     /// <summary>
     /// devtools-god-custommap: the mode the picked map plays in when it is not the server's own (<c>"annihilation"</c>: the map cannot run the mode the server was started in); null: the server's own mode.
     /// The supervisor gives the next match <c>--mode</c> with it (RotationSupervisor.cs).
     /// </summary>
-    public string? PickedModeOverride => PickedMap is null ? null : _pickedMode;
+    public string? PickedModeOverride => Picked?.ModeOverride;
 
-    /// <summary>Records a pick (core and the added content's map-file pick): the map or file, and the mode override.</summary>
-    void SetPick(string map, string? modeOverride, string? homeMode = null) { _pickedMap = map; _pickedMode = modeOverride; _pickedHome = homeMode; }
+    /// <summary>Records a pick (map picks, mode picks, NEW MATCH and the added content's map-file pick, one path; host rules M2).</summary>
+    void SetPick(MatchPick pick) => _picked = pick;
 
     /// <summary>The mode the server was started in (its supervisor's), which a pick plays in when the map offers it.</summary>
     GameMode HomeMode => _options.DevTools?.HomeMode ?? World.Rules?.Mode ?? GameMode.Annihilation;
@@ -215,11 +231,32 @@ public sealed partial class GameServer
         // devtools-god-custommap: a match that fell back to Annihilation goes back to the server's own mode on a map that offers it (the list is this match's mode's, so a pick always runs here).
         bool fallback = _options.DevTools?.HomeModeMaps is { } home && !home.Contains(map);
         if (!World.DevPickEnd(MatchFlowWire.RotationRejoinTicks)) { Answer(DevNote.NotPlaying); return; }
-        SetPick(map, fallback ? "annihilation" : null);
+        SetPick(new MatchPick(map, fallback ? ModeWords.Annihilation : null));
         Log?.Invoke($"dev tools: map pick {map}{(fallback ? $" in Annihilation (it does not offer {HomeMode})" : "")}: the match ends now and a new one starts on it (player {peer.PlayerId}); clients rejoin as after a rotation");
-        if (fallback) Answer(DevNote.MapModeFallback, $"Starting {map} in Annihilation: it does not offer {(HomeMode == GameMode.SeizeGround ? "Seize Ground" : HomeMode.ToString())}.");
+        if (fallback) Answer(DevNote.MapModeFallback, $"Starting {map} in Annihilation: it does not offer {ModeWords.Name(HomeMode)}.");
         else Answer(DevNote.Applied);
     }
+
+    /// <summary>
+    /// The map a pick in <paramref name="mode"/> keeps from this match: the map file being played (added content, through <see cref="ExtrasCurrentMapFileFor"/>: Annihilation always, Seize Ground when
+    /// it has capture points), else the Classic map being played when <paramref name="list"/> (the mode's pickable maps) has it; null: this map does not offer the mode. <paramref name="isFile"/>: this
+    /// match plays a map file (then no Classic map is kept).
+    /// </summary>
+    (string Map, string Label)? CurrentMapFor(GameMode mode, IReadOnlyList<MapEntry> list, out bool isFile)
+    {
+        string? map = null, label = null;
+        isFile = false;
+        ExtrasCurrentMapFileFor(mode, ref map, ref label, ref isFile);   // EXTRAS-HOOK: a Mapmaker map file being played (the file pick's own mode rule)
+        if (isFile) return map is not null ? (map, label ?? map) : null;
+        if (Map?.Name is { } name && list.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } here) return (here.Name, here.DisplayName);
+        return null;
+    }
+
+    /// <summary>
+    /// Host rules M2 (the mode-pick review: the Mapmaker map-file rule behind an Extras hook): the map file being played, when this match plays one (<paramref name="isFile"/>), and whether it offers
+    /// <paramref name="mode"/> (<paramref name="map"/> its full path and <paramref name="label"/> its file name; left null when it does not). Unimplemented (a build without added content), no match plays a file.
+    /// </summary>
+    partial void ExtrasCurrentMapFileFor(GameMode mode, ref string? map, ref string? label, ref bool isFile);
 
     /// <summary>
     /// Protocol 96 (devtools-mode-pick; the owner 2026-12-01): ends the match now and starts a new one in the chosen Classic PvP mode, by the map pick's own path (<see cref="World.DevPickEnd"/>, the
@@ -228,40 +265,46 @@ public sealed partial class GameServer
     /// </summary>
     void PickMode(Peer peer, byte argument)
     {
-        if (World.Config.Extras.HasFlag(ContentExtras.Musou)) { Log?.Invoke("dev tools: mode pick refused: not in Musou Mode or Warfront"); Answer(DevNote.NotInThisMode, "The mode pick is Classic PvP only; Musou Mode and Warfront keep their own mode."); return; }
-        if (_options.DevTools?.ModeMaps is not { } modeMaps)
-        {
-            // review: a supervised server has no lists only when the install's map list could not be read (Program.cs says so at start)
-            if (_options.DevTools?.Supervised == true) { Log?.Invoke("dev tools: mode pick refused: the install's map list could not be read at start, so this server has no map lists"); Answer(DevNote.NoMapChange, "The install's map list could not be read; the mode pick is off on this server."); }
-            else { Log?.Invoke("dev tools: mode pick refused: this server cannot change its map (it does not run under its supervisor)"); Answer(DevNote.NoMapChange); }
-            return;
-        }
-        if (_devFilePickBusy) { Answer(DevNote.MapLoading, "A map file is still being checked; wait a moment."); return; }
+        if (!MatchPickPossible("mode pick", "The mode pick is Classic PvP only; Musou Mode and Warfront keep their own mode.", out var modeMaps)) return;
         if (argument > (byte)GameMode.SeizeGround) { Log?.Invoke($"dev tools: mode pick refused: no mode {argument}"); Answer(DevNote.BadValue); return; }
-        if (PickedMap is not null) { Answer(DevNote.Applied, PickOnItsWay); return; }   // a map or mode pick is already on its way: the second click changes nothing
         var mode = (GameMode)argument;
         var playing = World.Rules?.Mode ?? GameMode.Annihilation;
         if (mode == playing && mode == HomeMode)
         {
-            if (World.DevRestartMatch()) { Log?.Invoke($"dev tools: mode pick {ModeName(mode)} is the mode being played: restart match, fresh scores (player {peer.PlayerId})"); Answer(DevNote.Applied, $"{ModeName(mode)} is being played: the match restarted with fresh scores."); }
+            if (World.DevRestartMatch()) { Log?.Invoke($"dev tools: mode pick {ModeWords.Name(mode)} is the mode being played: restart match, fresh scores (player {peer.PlayerId})"); Answer(DevNote.Applied, $"{ModeWords.Name(mode)} is being played: the match restarted with fresh scores."); }
             else Answer(DevNote.NotPlaying);
             return;
         }
         var list = modeMaps.TryGetValue(mode, out var maps) ? maps : [];
-        string? map = null, label = null;
         bool kept = true;
-        if (_options.DevTools?.CurrentMapFile is { } file)
-        {
-            // added content: a map file being played offers Annihilation always and Seize Ground when it has capture points (the file pick's own rule)
-            if (mode == GameMode.Annihilation || (Map?.ControlPoints?.Count ?? 0) > 0) { map = Path.GetFullPath(file); label = Path.GetFileName(file); }
-        }
-        else if (Map?.Name is { } name && list.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } here) { map = here.Name; label = here.DisplayName; }
-        if (map is null && list.Count > 0) { map = list[0].Name; label = list[0].DisplayName; kept = false; }
-        if (map is null) { Log?.Invoke($"dev tools: mode pick {ModeName(mode)} refused: no map of this install offers it"); Answer(DevNote.MapRefused, $"No map of this install offers {ModeName(mode)}; the match goes on."); return; }
+        var chosen = CurrentMapFor(mode, list, out _);
+        if (chosen is null && list.Count > 0) { chosen = (list[0].Name, list[0].DisplayName); kept = false; }
+        if (chosen is not { } c) { Log?.Invoke($"dev tools: mode pick {ModeWords.Name(mode)} refused: no map of this install offers it"); Answer(DevNote.MapRefused, $"No map of this install offers {ModeWords.Name(mode)}; the match goes on."); return; }
         if (!World.DevPickEnd(MatchFlowWire.RotationRejoinTicks)) { Answer(DevNote.NotPlaying); return; }
-        SetPick(map, null, ModeWord(mode));
-        Log?.Invoke($"dev tools: mode pick {ModeName(mode)} on {RotationSupervisor.MapLabel(map)} ({(kept ? "the map being played" : $"the first {ModeName(mode)} map; {Map?.Name ?? "this map"} does not offer it")}): the match ends now and a new one starts in it (player {peer.PlayerId}); clients rejoin as after a rotation; {ModeName(mode)} stays the server's mode");
-        Answer(DevNote.Applied, $"{ModeName(mode)} on {label}{(kept ? " (this map)" : $" ({Map?.Name ?? "this map"} does not offer it)")}: everyone rejoins in a few seconds.");
+        SetPick(new MatchPick(c.Map, Home: ModeWords.Word(mode)));
+        Log?.Invoke($"dev tools: mode pick {ModeWords.Name(mode)} on {RotationSupervisor.MapLabel(c.Map)} ({(kept ? "the map being played" : $"the first {ModeWords.Name(mode)} map; {Map?.Name ?? "this map"} does not offer it")}): the match ends now and a new one starts in it (player {peer.PlayerId}); clients rejoin as after a rotation; {ModeWords.Name(mode)} stays the server's mode");
+        Answer(DevNote.Applied, $"{ModeWords.Name(mode)} on {c.Label}{(kept ? " (this map)" : $" ({Map?.Name ?? "this map"} does not offer it)")}: everyone rejoins in a few seconds.");
+    }
+
+    /// <summary>
+    /// The gates a mode pick and NEW MATCH share (host rules M2): Classic PvP (not Musou Mode or Warfront), a supervisor with the install's map lists, no map file being checked, no pick on its way. False
+    /// once it has answered; else the mode lists.
+    /// </summary>
+    bool MatchPickPossible(string what, string musouText, out IReadOnlyDictionary<GameMode, IReadOnlyList<MapEntry>> modeMaps)
+    {
+        modeMaps = null!;
+        if (World.Config.Extras.HasFlag(ContentExtras.Musou)) { Log?.Invoke($"dev tools: {what} refused: not in Musou Mode or Warfront"); Answer(DevNote.NotInThisMode, musouText); return false; }
+        if (_options.DevTools?.ModeMaps is not { } lists)
+        {
+            // review: a supervised server has no lists only when the install's map list could not be read (Program.cs says so at start)
+            if (_options.DevTools?.Supervised == true) { Log?.Invoke($"dev tools: {what} refused: the install's map list could not be read at start, so this server has no map lists"); Answer(DevNote.NoMapChange, $"The install's map list could not be read; the {what} is off on this server."); }
+            else { Log?.Invoke($"dev tools: {what} refused: this server cannot change its map (it does not run under its supervisor)"); Answer(DevNote.NoMapChange); }
+            return false;
+        }
+        if (_devFilePickBusy) { Answer(DevNote.MapLoading, "A map file is still being checked; wait a moment."); return false; }
+        if (PickedMap is not null) { Answer(DevNote.Applied, PickOnItsWay); return false; }   // a pick is already on its way: the second click changes nothing
+        modeMaps = lists;
+        return true;
     }
 
     /// <summary>devtools-mode-pick (review): the answer to a map or mode pick while another is already on its way (it changes nothing).</summary>

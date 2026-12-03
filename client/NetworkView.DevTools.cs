@@ -36,7 +36,20 @@ public partial class NetworkView
 
     bool DevPanelOpen => _devPanel?.IsOpen == true;
 
-    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "", DevCurrentMode);
+    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "", DevCurrentMode, DevNewMatch);
+
+    /// <summary>
+    /// Host rules M2: the <c>newmatch:</c> script word (<see cref="DevNewMatchWords"/>): a part left out keeps what the server plays now (its mode, this map, the rules and profile of its Challenge).
+    /// Null when sent, else why not.
+    /// </summary>
+    string? DevNewMatch(string arg)
+    {
+        if (_client is null || DevCurrentMode() is not { } mode) return "NEW MATCH is Classic PvP only (not Musou Mode or Warfront) and needs a connection.";
+        if (!DevNewMatchWords.TryParse(arg, mode, _client.Rules, _client.ServerContent ?? _config!.Extras, out var request, out string error)) return error;
+        if (!_client.SendDevNewMatch(request.Mode, request.Map, request.MapName, 0, 0, request.Content, request.Rules)) return "Not connected as a player.";
+        GD.Print($"devtools: new match sent: {request.Mode}, {(request.Map == DevMatchMap.Classic ? request.MapName : "this map")}, rules {(request.Rules.IsDefault ? "original" : RuleShareCode.Encode(request.Rules))}, content {ContentProfiles.Name(request.Content)}");
+        return null;
+    }
 
     /// <summary>devtools-mode-pick (protocol 96): the Classic PvP mode being played, for the MODE row; null in Musou Mode and Warfront (the row is hidden there) or without a connection.</summary>
     GameMode? DevCurrentMode() => _client is null || _config is null || _config.Extras.HasFlag(ContentExtras.Musou) ? null : _client.Match.Mode;

@@ -47,7 +47,7 @@ if (cli.Maps is not null)
     {
         try { return RotationSupervisor.PlanForMode(MapCatalog.Read(rotationInstall), cli, newMode); }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"rotation: the map list is unreadable ({e.Message}); the picked map alone is played in the new mode until the next pick"); return null; }
-    });
+    }, ServerCommandLine.HostRules(cli));   // host rules M2: the rotation's own rules (their shuffled-rotation rule)
 }
 // devtools-god-custommap: a dev-tools server that plays a map file (a Mapmaker play test) is supervised too, outside --content faithful (ServerCommandLine.DevSupervises).
 if (ServerCommandLine.DevSupervises(cli, ContentExtras.Compiled))
@@ -681,7 +681,7 @@ while (true)
             rotationDueAt ??= clock.Now;
             if (clock.Now - rotationDueAt > TimeSpan.FromMilliseconds(800))
             {
-                if (server.PickedMap is { } picked) RotationSupervisor.WritePick(picked, server.PickedModeOverride, server.PickedHomeMode);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick: in the picked mode, its own from now on)
+                if (server.Picked is { } picked) RotationSupervisor.WritePick(picked);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick / host rules M2: in the picked mode, with the picked rules and profile, its own from now on)
                 Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}] rotation: the match on {mapName} is over; the next map starts{(server.PickedMap is { } p ? $" ({RotationSupervisor.MapLabel(p)}, picked with the developer tools)" : "")}");
                 return ServerCommandLine.RotationExit;
             }
