@@ -37,7 +37,7 @@ public partial class MusouCrowdTestView
         float speed = SpeedOf(kind);
         float seconds = _flinchMode switch { "stand" => 8f, "drift" => 11f, "charge" => 5f, "blast" => 4f, "run" => 5f, "attack" => 6f, "burst" => 5f, "react" => 8f, _ => 6f };
         var centre = Vector3.Zero;
-        void Hit(float at, ushort id, float strength) { if (_flinchPrevT < at && t >= at) _crowd!.Hit(id, front, strength, kind); }
+        void Hit(float at, ushort id, float strength, bool melee = false) { if (_flinchPrevT < at && t >= at) _crowd!.Hit(id, front, strength, kind, melee: melee); }
         switch (_flinchMode)
         {
             case "stand":
@@ -45,8 +45,8 @@ public partial class MusouCrowdTestView
                 Hit(1.0f, _id, MusouOrkFlinchRules.ShotStrength("sm_mp_ranged_bolter"));
                 Hit(2.0f, _id, MusouOrkFlinchRules.ShotStrength("sm_mp_ranged_sniper_rifle"));
                 Hit(3.0f, _id, MusouOrkFlinchRules.ShotStrength("sm_mp_exotic_auto_cannon"));
-                Hit(4.0f, _id, MusouOrkFlinchRules.MeleeStrength("sm_mp_melee_power_sword", true, false));
-                Hit(5.0f, _id, MusouOrkFlinchRules.MeleeStrength("sm_mp_melee_power_sword", true, true));
+                Hit(4.0f, _id, MusouOrkFlinchRules.MeleeStrength("sm_mp_melee_power_sword", true, false), melee: true);   // heavy blows report as staggering (item 7 review 3)
+                Hit(5.0f, _id, MusouOrkFlinchRules.MeleeStrength("sm_mp_melee_power_sword", true, true), melee: true);
                 if (_flinchPrevT < 6f && t >= 6f) _crowd!.Blast(_id, front, 1f, 8f, kind);
                 break;
             case "drift":   // the feet-planted check: a hit of each strength, the worst ankle drift of each window printed

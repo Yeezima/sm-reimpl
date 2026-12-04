@@ -65,6 +65,8 @@ public abstract partial class CrowdView : Node3D
         public bool Used;
         public MusouOrkFlinchPose.Bones? FlinchBones;
         public bool FlinchResolved, Flinched;
+        /// <summary>Taken for its key this frame (its skeleton still holds another member's pose, or none): nothing to blend from.</summary>
+        public bool Fresh;
     }
     readonly List<Skinned> _skinned = new();
     readonly Dictionary<int, Skinned> _skinnedByKey = new();
@@ -87,6 +89,12 @@ public abstract partial class CrowdView : Node3D
     public const float CellMetres = 32f, CellMargin = 4f;
     /// <summary>The far (baked) tier's share of the flinch's lean and shift (ours; <see cref="MusouOrkFlinchRules.FarLean"/>).</summary>
     public const float FarStrength = 1f;
+    /// <summary>
+    /// Item 7, P5 (owner 2026-12-01): the baked tier, and a rig without the flinch bones, lean about the feet only; the root's shift along the hit (0.12 m a light hit, 0.30 m at the 2.5 cap) slid
+    /// the feet, which the simulation never moved. <c>--musou-old-ork-far</c> (or <c>--musou-old-ork-react</c>) restores the shift.
+    /// </summary>
+    public static bool OldFarShift => OldFarShiftArg;
+    static readonly bool OldFarShiftArg = Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-far") >= 0 || Array.IndexOf(OS.GetCmdlineUserArgs(), "--musou-old-ork-react") >= 0;
     /// <summary>
     /// crowd-smooth (2026-11-08, ours): a member drawn skinned stays skinned until this much past <see cref="CrowdLimits.NearMetres"/>, so one walking along the line does not swap between the
     /// skinned pose and the baked one frame by frame. <see cref="OldTierSwitch"/> (client <c>--musou-old-crowd-motion</c>): no hold.
@@ -343,7 +351,7 @@ public abstract partial class CrowdView : Node3D
                 _skinned.Add(s);
                 _builtSince++;
             }
-            s.Key = it.Key; s.Clip = -1;
+            s.Key = it.Key; s.Clip = -1; s.Fresh = true;
             _skinnedByKey[it.Key] = s;
         }
         s.Used = true;
@@ -353,7 +361,7 @@ public abstract partial class CrowdView : Node3D
         bool bones = kicked && s.FlinchBones is not null;
         var rootBasis = BasisOf(it);
         var rootAt = it.Position - new Vector3(0, 0, it.Sink);
-        if (kicked && !bones) { var (lean, shift) = MusouOrkFlinchPose.WholeBody(it.Kick); rootBasis = lean * rootBasis; rootAt += shift; }   // no bones to pose: the baked tier's lean
+        if (kicked && !bones) { var (lean, shift) = MusouOrkFlinchPose.WholeBody(it.Kick); rootBasis = lean * rootBasis; if (OldFarShift) rootAt += shift; }   // no bones to pose: the baked tier's lean (about the feet, P5)
         s.Root.Transform = new Transform3D(rootBasis.Scaled(Vector3.One * look.Scale), rootAt);
         // Beyond the half-rate distance every second frame, half the members on each (by the key's parity; the frames between keep the last pose); a changed clip poses at once.
         bool due = it.Clip != s.Clip || it.Distance <= Limits.HalfRateMetres || ((it.Key & 1) == 0) == _odd || bones || s.Flinched;   // a flinching Ork is posed every frame, and once more when it ends
@@ -362,6 +370,7 @@ public abstract partial class CrowdView : Node3D
         PoseSkinned(s, it);
         if (bones) PoseFlinch(s, it, new Basis(new Vector3(0, 0, 1), it.Yaw).Inverse() * it.Kick);
         s.Flinched = bones;
+        s.Fresh = false;
         return true;
     }
 
@@ -407,11 +416,11 @@ public abstract partial class CrowdView : Node3D
 
     protected void Pose(Skinned s, HavokBoundAnimation clip, float time)
     {
-        if (_sample.Length != clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];
+        if (_sample.Length < clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];   // grow-only
         clip.Animation.SampleInto(time, _sample);
         if (_pose.Length != s.Rest.Length) _pose = new Transform3D[s.Rest.Length];
         Array.Copy(s.Rest, _pose, s.Rest.Length);
-        for (int k = 0; k < _sample.Length; k++)
+        for (int k = 0; k < clip.Animation.TrackCount; k++)
         {
             int bone = clip.TrackToBone[k];
             if ((uint)bone < (uint)_pose.Length) _pose[bone] = MarineAssets.ToGodot(_sample[k]);
@@ -423,6 +432,57 @@ public abstract partial class CrowdView : Node3D
             s.Skeleton.SetBonePosePosition(b, t.Origin);
             s.Skeleton.SetBonePoseRotation(b, t.Basis.GetRotationQuaternion());
             s.Skeleton.SetBonePoseScale(b, t.Basis.Scale);
+        }
+    }
+
+    /// <summary>The clip's local pose at <paramref name="time"/> into <paramref name="into"/> (the rest where it has no track; the root's flat travel locked, as <see cref="Pose"/>).</summary>
+    protected void SampleLocal(Skinned s, HavokBoundAnimation clip, float time, Transform3D[] into)
+    {
+        if (_sample.Length < clip.Animation.TrackCount) _sample = new HavokTransform[clip.Animation.TrackCount];   // grow-only
+        clip.Animation.SampleInto(time, _sample);
+        Array.Copy(s.Rest, into, Math.Min(s.Rest.Length, into.Length));
+        for (int k = 0; k < clip.Animation.TrackCount; k++)
+        {
+            int bone = clip.TrackToBone[k];
+            if ((uint)bone < (uint)into.Length) into[bone] = MarineAssets.ToGodot(_sample[k]);
+        }
+        MusouVat.LockRoot(into, s.Rest);
+    }
+
+    /// <summary>Sets the skeleton to <paramref name="pose"/>; with <paramref name="fromPosition"/> / <paramref name="fromRotation"/> the share <paramref name="weight"/> of the way from that pose to it (positions lerped, rotations slerped).</summary>
+    protected static void SetPose(Skinned s, Transform3D[] pose, Vector3[]? fromPosition = null, Quaternion[]? fromRotation = null, float weight = 1f)
+    {
+        bool blend = fromPosition is not null && fromRotation is not null && weight < 1f;
+        for (int b = 0; b < pose.Length && b < s.Skeleton.GetBoneCount(); b++)
+        {
+            var t = pose[b];
+            var q = t.Basis.GetRotationQuaternion();
+            var p = t.Origin;
+            if (blend && b < fromPosition!.Length) { p = fromPosition[b].Lerp(p, weight); q = fromRotation![b].Slerp(q, weight); }
+            s.Skeleton.SetBonePosePosition(b, p);
+            s.Skeleton.SetBonePoseRotation(b, q);
+            s.Skeleton.SetBonePoseScale(b, t.Basis.Scale);
+        }
+    }
+
+    /// <summary>The skeleton's current local pose (what was drawn last), into the arrays (made or grown as needed).</summary>
+    protected static void CapturePose(Skinned s, ref Vector3[]? positions, ref Quaternion[]? rotations)
+    {
+        int n = s.Skeleton.GetBoneCount();
+        if (positions is null || positions.Length != n) positions = new Vector3[n];
+        if (rotations is null || rotations.Length != n) rotations = new Quaternion[n];
+        for (int b = 0; b < n; b++) { positions[b] = s.Skeleton.GetBonePosePosition(b); rotations[b] = s.Skeleton.GetBonePoseRotation(b); }
+    }
+
+    /// <summary>Blends the skeleton's current pose from the captured one by <paramref name="weight"/> (0: the captured pose, 1: the current one).</summary>
+    protected static void BlendFrom(Skinned s, Vector3[] positions, Quaternion[] rotations, float weight)
+    {
+        if (weight >= 1f) return;
+        int n = Math.Min(s.Skeleton.GetBoneCount(), positions.Length);
+        for (int b = 0; b < n; b++)
+        {
+            s.Skeleton.SetBonePosePosition(b, positions[b].Lerp(s.Skeleton.GetBonePosePosition(b), weight));
+            s.Skeleton.SetBonePoseRotation(b, rotations[b].Slerp(s.Skeleton.GetBonePoseRotation(b), weight));
         }
     }
 
@@ -473,7 +533,7 @@ public abstract partial class CrowdView : Node3D
         var (r0, r1, blend) = MusouVat.FramesAt(vat.Clips[it.Clip], look.SampleTime(it.Clip, it.Time));
         var basisYaw = BasisOf(it);
         var o = it.Position;
-        if (it.Kick.LengthSquared() > 1e-8f) { var (lean, shift) = MusouOrkFlinchPose.WholeBody(it.Kick, FarStrength); basisYaw = lean * basisYaw; o += shift; }   // the baked tier's jolt and lean about the feet
+        if (it.Kick.LengthSquared() > 1e-8f) { var (lean, shift) = MusouOrkFlinchPose.WholeBody(it.Kick, FarStrength); basisYaw = lean * basisYaw; if (OldFarShift) o += shift; }   // the baked tier's lean about the feet (P5: no root shift; --musou-old-ork-far: the jolt as well)
         var basis = basisYaw.Scaled(Vector3.One * look.Scale);
         int at = f.Count * 16;
         var buf = f.Buffer;
