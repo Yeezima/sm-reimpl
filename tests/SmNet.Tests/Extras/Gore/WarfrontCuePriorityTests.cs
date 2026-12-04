@@ -530,11 +530,13 @@ public class WarfrontCuePriorityTests
         // the own window inside the same window costs no window; a restart does
         Assert.True(q.Settle(0, Refusal.OwnWindow, 0.05, windowRestarted: false));
         Assert.Equal(1, q[0].WindowsLeft);
-        // fix 2: a cap at its turn keeps it waiting; with no window left a restart ends it as CapDropped
+        // fix 2: a cap at its turn keeps it waiting; follow-up (lead 45): a cap refusal spends no window, a restart included, so the hard age limit ends it as CapDropped
         Assert.True(q.Settle(0, Refusal.OwnLive, 0.06, false));
         Assert.True(q[0].LastCap);
         Assert.Equal(1, q[0].WindowsLeft);
-        Assert.False(q.Settle(0, Refusal.Total, 0.16, true));
+        Assert.True(q.Settle(0, Refusal.Total, 0.16, true));
+        Assert.Equal((1, true), (q[0].WindowsLeft, q[0].LastCap));
+        q.Purge(0.30, 0.25, None, _ => true);   // its hit was at 0.02: past 0.25 s of age
         Assert.Equal((0, 1L, 0L), (q.Count, q.CapDropped, q.Expired));
         // ...an entry whose last refusal was a cap and that runs out of age counts CapDropped; one last refused by the window, Expired
         q.Add(4, 0.0, 2, 0);
@@ -785,7 +787,7 @@ public class WarfrontCuePriorityTests
         d.LiveOwn = 20; d.LiveAll = 30;
         for (; t < 0.40; t += 1 / 60.0) d.Frame(t, []);
         Assert.Equal((3L, 0L), (d.Q.Shown, d.Q.CapDropped));
-        // a cap that never frees: CapDropped once the windows run out
+        // a cap that never frees: CapDropped once the hard age runs out (a cap refusal spends no window)
         var full = new Driver { Seconds = 0.15 };
         full.Frame(0.0, Cleave(9, 400));
         full.LiveOwn = WarfrontOwnLiveMax; full.LiveAll = WarfrontOwnLiveMax;
@@ -863,7 +865,7 @@ public class WarfrontCuePriorityTests
         live.LiveOwn = 30; live.LiveAll = 40;
         live.Frame(1 / 60.0, []);
         Assert.Equal((2L, 2L), (live.Q.Shown, live.Q.FromLiveShown));
-        // a cap that never frees: CapDropped once the windows or the age run out; the identity holds
+        // a cap that never frees: CapDropped once the age runs out (a cap refusal spends no window); the identity holds
         var stuck = new Driver { Seconds = 0.15, LiveOwn = 20, LiveAll = WarfrontLiveMax };
         stuck.Frame(0.0, Cleave(3, 700));
         for (double u = 1 / 60.0; u < 0.5; u += 1 / 60.0) stuck.Frame(u, []);
@@ -942,13 +944,20 @@ public class WarfrontCuePriorityTests
         for (int f = 2; f < 20; f++) d.Frame(f / 60.0, []);
         Assert.Equal(1L, d.Q.Shown);                 // it bleeds at the window restart, as without the shot
         Assert.Contains(d.Spawned, s => s.Enemy == waiting && s.Late);
-        // a held entry still loses its window at a restart (the hard age and the window count bound it as before)
+        // follow-up (lead 45, L-a): a held frame spends no window, the restart frame included; the caps open, seven nearer fresh melee hits fill the restarted window,
+        // so the shot on the waiting Ork is refused by the window and dropped; the held entry keeps its one window (before: it went as Expired in that frame)
         var r = new Driver { Seconds = 0.15 };
         r.Frame(0.0, Cleave(8));
         ushort w = r.Q[0].Enemy;
-        r.LiveOwn = r.LiveAll = 1000;                // the caps refuse everything that is not a kill: the shot is refused and dropped again
-        r.Frame(0.16, [new Hit(w, true, false, false, 1f)]);
-        Assert.Equal((0, 0L, 1L), (r.Q.Count, r.Q.Superseded, r.Q.Expired));   // one window (0.15 s) and the restart came: it goes, as Expired
+        var restartFrame = Enumerable.Range(0, 7).Select(i => new Hit((ushort)(100 + i), true, false, true, 0.5f + i * 0.01f)).ToList();
+        restartFrame.Add(new Hit(w, true, false, false, 1f));
+        r.Frame(0.16, restartFrame);
+        Assert.Equal((1, 0L, 0L, 1L), (r.Q.Count, r.Q.Superseded, r.Q.Expired, r.Dropped));
+        Assert.Equal((w, 1), (r.Q[0].Enemy, r.Q[0].WindowsLeft));
+        Assert.Equal(7, r.Spawned.Count(s => s.Frame == 1 && !s.Late));
+        // the window stays full until 0.31 s, so the hard age limit (0.25 s) ends it then, still as Expired, never past it
+        for (int f = 0; f < 6; f++) r.Frame(0.17 + f * 0.02, []);
+        Assert.Equal((0, 1L, 0L), (r.Q.Count, r.Q.Expired, r.Q.Shown));
         // a fresh ask that gets its streak supersedes the waiting hit (a kill: exempt from the caps)
         var k = new Driver();
         k.Frame(0.0, Cleave(8));
@@ -982,5 +991,48 @@ public class WarfrontCuePriorityTests
         asks = Enumerable.Range(0, 20).Select(i => new StreakAsk(false, false, 1f + i, i)).ToList();
         AdmitStreaks(asks, 0, 48, 48, new Bucket(1000, 1000), 0.0, admitted, Order);
         Assert.Equal(16, admitted.Count);
+    }
+
+    // T30
+    [Fact]
+    public void The_late_discount_is_capped_at_the_own_showing_cap()
+    {
+        // follow-up polish (L-b): merged late admissions count too, so the late count can pass 48; the discount stops at the own showing cap (48), so the total is passed by at most 48
+        var fresh = new StreakAsk(true, false, 1f, 0);
+        var noShares = new AdmitRules(false, true);
+        AdmitLate([fresh], 0, 60, 112, 60, noShares, out var w1);
+        Assert.Equal(Refusal.Total, w1[0]);                       // 112 - 48 (not 60) = 64: full
+        Assert.Equal([0], AdmitLate([fresh], 0, 60, 111, 60, noShares, out _));   // 111 - 48 = 63: room
+        // under the cap nothing changes: 10 late of 30 own
+        Assert.Equal([0], AdmitLate([fresh], 0, 30, 64, 10, Order, out _));
+    }
+
+    // T31
+    [Fact]
+    public void A_cap_refused_wait_survives_a_restart_and_ends_at_the_hard_age()
+    {
+        // follow-up polish: one own melee hit refused by the own showing cap waits through the restart at 0.15 s and bleeds once the cap frees at 0.20 s (age 0.15 to 0.25 s)
+        var d = new Driver { Seconds = 0.15, LiveOwn = WarfrontOwnLiveMax, LiveAll = WarfrontOwnLiveMax };
+        d.Frame(0.0, Cleave(1, 800));
+        Assert.Equal((1, 1L), (d.Q.Count, d.Q.FromLive));
+        int f = 1;
+        for (; f / 60.0 < 0.20; f++) d.Frame(f / 60.0, []);
+        Assert.Equal((1, 1), (d.Q.Count, d.Q[0].WindowsLeft));    // the restart at 0.15 s spent no window
+        d.LiveOwn = d.LiveAll = 20;
+        d.Frame(f / 60.0, []);
+        Assert.Equal((0, 1L, 1L), (d.Q.Count, d.Q.Shown, d.Q.FromLiveShown));
+        double age = d.Q.DelaySum / d.Q.Shown;
+        Assert.InRange(age, 0.15, 0.25);
+        // at the 0.3 s stagger a cap that never frees holds it through both restarts (0.15 s, 0.30 s) to the 0.40 s hard age, then CapDropped, never past it
+        var s = new Driver { Seconds = 0.3, LiveOwn = WarfrontOwnLiveMax, LiveAll = WarfrontOwnLiveMax };
+        s.Frame(0.0, Cleave(1, 900));
+        double gone = double.NaN;
+        for (int g = 1; g <= 40; g++)
+        {
+            s.Frame(g / 60.0, []);
+            if (double.IsNaN(gone) && s.Q.Count == 0) gone = g / 60.0;
+        }
+        Assert.Equal((0L, 1L, 0L), (s.Q.Shown, s.Q.CapDropped, s.Q.Expired));
+        Assert.InRange(gone, 0.40, 0.40 + 1 / 60.0 + 1e-9);
     }
 }
