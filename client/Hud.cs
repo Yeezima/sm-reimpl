@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using SmContent;
 using SmSim;
+using SmClient.Customizer.Model;
 
 namespace SmClient;
 
@@ -56,6 +57,21 @@ public sealed partial class Hud : Control
     {
         public bool InGame, Alive, Spectating;
         public float RespawnLeft;
+        /// <summary>
+        /// Death screen redesign (M1): the new death screen (<c>DeathScreenView</c>) draws the title and countdown, so the HUD draws no "KILLED" / "RESPAWN IN" line, and while dead the reward
+        /// lines and the banner move down into zone F (y 310 to 500, under the countdown). False with <c>--old-death-screen</c> and in a mode with its own death screen (as before).
+        /// </summary>
+        public bool NewDeathScreen;
+        /// <summary>
+        /// Death screen redesign (zone F while dead, virtual units): the first reward line's baseline, the movie's reward lines' shift down, the banner's lowest baseline. The M1 values (plan section 3.1)
+        /// by default; M3b's Classic screen (the original's layout) moves them to its reward zone at the bottom centre (<c>ClassicDeathLayout.Rewards</c>).
+        /// </summary>
+        public float DeadRewardTop = 340f, DeadMovieRewardShift = 96f, DeadBannerLowest = 490f;
+        /// <summary>
+        /// Death screen M3b review (owner 2026-12-03: "hide both"): the Classic death screen is up this frame, so the HUD's centre message (the banner: warm-up, waiting for both sides) and the Seize Ground
+        /// point markers drawn at the points' places in the world are not drawn; both come back at the respawn. Never set with <c>--old-death-screen</c> or in a mode with its own death screen.
+        /// </summary>
+        public bool ClassicDeathUp;
         public float Health, HealthMax = 1f, Shield, ShieldMax = 1f;
         // Weapon in hand.
         public bool HasWeapon;
@@ -163,6 +179,9 @@ public sealed partial class Hud : Control
     /// <summary>The install the art is read from (set before the HUD enters the tree; null: placeholder shapes only).</summary>
     public string? GameDir { get; init; }
 
+    /// <summary>The game install, also for a lean bot (whose <see cref="GameDir"/> is null): HUD options refuse a <c>--profile</c> inside it (<see cref="HudOptions.Ensure"/>).</summary>
+    public string? InstallDir { get; init; }
+
     const float RefHeight = 1080f;
     const double FeedSeconds = 6.0;
     const int FeedEntries = 5;
@@ -219,6 +238,7 @@ public sealed partial class Hud : Control
         _fontLight = Variant(330, 88);
         _fontBold = Variant(600, 92);
         _art = new HudArt(GameDir);
+        HudOptions.Ensure(InstallDir ?? GameDir);   // HUD options (2026-12-01): hud.json, if no front end loaded it (Hud/HudOptions.cs)
         RedrawReady();   // perf-variants-1130: the segments' canvas items, before the add layer (HudRedraw.cs)
         MovieReady();   // ui/hud-fidelity (Hud.Movie.cs)
     }
@@ -237,11 +257,11 @@ public sealed partial class Hud : Control
     /// <summary>Opens the weapon-switch cards (the HUD also opens them itself when the weapon in hand changes).</summary>
     public void ShowSwitchPopup() => _popupAt = _time;
 
-    /// <summary>Adds a kill-feed line (the newest at the bottom; at most <see cref="FeedEntries"/> for <see cref="FeedSeconds"/> s).</summary>
+    /// <summary>Adds a kill-feed line (the newest at the bottom; at most <see cref="FeedEntries"/> for <see cref="FeedSeconds"/> s, or the HUD options' lines and time when longer).</summary>
     public void AddKill(Kill kill)
     {
         _feed.Add((kill, _time));
-        while (_feed.Count > FeedEntries) _feed.RemoveAt(0);
+        while (_feed.Count > Math.Max(FeedEntries, HudSettings.MaxFeedLines)) _feed.RemoveAt(0);
         NoteKillForRewards(kill);
     }
 
@@ -271,7 +291,8 @@ public sealed partial class Hud : Control
     {
         _time += delta;
         if (Data.InGame && ShowHint) _hintFor += delta;
-        _feed.RemoveAll(f => _time - f.At > FeedSeconds);
+        _feed.RemoveAll(f => _time - f.At > Math.Max(FeedSeconds, HudSettings.MaxFeedSeconds));   // HUD options: the feed's own time decides when a line goes (Hud.Fidelity.cs)
+        ApplyOptionNodes();   // HUD options: opacity and team colours on the segments (Hud/Hud.Options.cs)
         _events.RemoveAll(e => _time - e.At > EventSeconds);
         TrackRewards();
         RunRewardsDemo();
@@ -452,28 +473,32 @@ public sealed partial class Hud : Control
         DrawSetTransformMatrix(_base);
         var vs = Size / _scale;
         var d = Data;
+        BeginOptions(vs);   // HUD options (2026-12-01): every part below draws in its own placement (Hud/Hud.Options.cs); identity at the defaults
 
         DrawStatus(vs);
-        if (!d.InGame) { Seg(SegTop); DrawHint(); FlushAdditive(); return; }
+        if (!d.InGame || StatusOnly) { Seg(SegTop); if (!StatusOnly) DrawHint(); FlushAdditive(); return; }   // HUD options: under Hide HUD only the status banner (review M3)
         DrawDamageVignette(vs);   // ui/hud-3: the own damage as a screen-edge flash
         Seg(SegWorld);
-        DrawPlayerDecorators(vs);   // fidelity gap 10: under the panels
-        DrawGrenadeMarkers(vs);   // grenade effects pass: the in-flight marker
+        Seg(SegTags);
+        BeginRecolour();
+        if (Shown(HudElement.NameTags)) DrawPlayerDecorators(vs);   // fidelity gap 10: under the panels
+        EndRecolour();
         Seg(SegVitals);
-        DrawVitals(vs);
+        DrawGrenadeMarkers(vs);   // grenade effects pass: the in-flight marker (review L2: not in SegTags, whose team colour recolour is for the name tags only)
+        BeginPart(HudPart.Vitals); DrawVitals(vs); EndPart();
         Seg(SegFeed);
-        DrawEvents(vs);
-        DrawKillFeed(vs);
+        BeginPart(HudPart.Prompts); DrawEvents(vs); EndPart();
+        if (Shown(HudElement.KillFeed)) { BeginPart(HudPart.KillFeed); DrawKillFeed(vs); EndPart(); }
         Seg(SegPanels);
-        DrawScorePanel(vs);
-        DrawWeaponBox(vs);
+        if (Shown(HudElement.ScoreBox)) { BeginPart(HudPart.MatchBar); DrawScorePanel(vs); EndPart(); }   // the movie panel draws its time and limit in the score box's placement
+        if (Shown(HudElement.WeaponBox)) { BeginPart(HudPart.WeaponBox); DrawWeaponBox(vs); EndPart(); }
         Seg(SegMarkers);
-        DrawObjectives(vs);
-        Seg(SegCentre);
-        DrawCentre(vs);
+        if (Shown(HudElement.PointMarkers)) { BeginRecolour(); DrawObjectives(vs); EndRecolour(); }
+        Seg(SegCross);
+        DrawCentre(vs);   // the crosshair here; the rest of the centre in SegCentre
         Seg(SegTop);
         ExtrasHudDraw(vs);   // EXTRAS-HOOK: executions (X6): the Execute prompt over the server's would-be pick
-        if (d.Alive && !d.Spectating) DrawMoviePrompt(vs);   // ui/hud-fidelity: the pick-up prompt
+        if (d.Alive && !d.Spectating) { BeginPart(HudPart.Prompts); DrawMoviePrompt(vs); EndPart(); }   // ui/hud-fidelity: the pick-up prompt
         DrawHint();
         FlushAdditive();   // ui/hud-fidelity: the movies' added pieces, this frame
     }
@@ -570,9 +595,12 @@ public sealed partial class Hud : Control
     void DrawDeathText(float cx)
     {
         var d = Data;
-        if (d.Alive) return;
+        if (d.Alive || d.NewDeathScreen) return;   // death screen redesign: DeathScreenView's SLAIN and countdown instead
+        var was = _base;
+        BeginScaledAbout(new Vector2(cx, 355f), _opt.Scale);   // HUD options: the death screen's lines follow the HUD scale (centred where they stand)
         Txt("KILLED", cx, 330f, 52, RedText, 0, 6, 2);
         Txt($"RESPAWN IN {MathF.Ceiling(d.RespawnLeft):F0}", cx, 380f, 28, White, 0, 4);
+        _base = was; DrawSetTransformMatrix(_base);
     }
 
     /// <summary>
@@ -583,9 +611,11 @@ public sealed partial class Hud : Control
     {
         var d = Data;
         float cx = vs.X / 2f + 10f;
-        float y = 222f;
+        bool zoneF = !d.Alive && d.NewDeathScreen;   // death screen redesign: while dead the lines sit in zone F, under the countdown
+        float y = zoneF ? d.DeadRewardTop : 222f;
+        float step = zoneF ? 38f : 44f;
         bool movie = DrawMovieRewards(vs);   // ui/hud-fidelity: the movie's reward lines (Hud.Fidelity.cs)
-        if (movie) y = 250f + 49f * _events.Count;   // under the movie's reward lines (32.65 stage pixels apart)
+        if (movie) y = 250f + 49f * _events.Count + (zoneF ? d.DeadMovieRewardShift : 0f);   // under the movie's reward lines (32.65 stage pixels apart)
         if (!movie)
         foreach (var (text, at, spec) in _events)
         {
@@ -595,11 +625,12 @@ public sealed partial class Hud : Control
             float x = cx - (tw + 52f) / 2f;
             if (!SpriteAt(HudSprites.KillMedal, new Vector2(x + 20f, y - 10f), 1.15f, new Color(1f, 1f, 1f, a))) Skull(new Vector2(x + 20f, y - 12f), 13f, new Color(Gold, a));
             Txt(line, x + 52f, y, 28, new Color(1f, 1f, 1f, a), -1, 4, 2);
-            y += 44f;
+            y += step;
             if (RewardDescription(spec ?? RewardTable.Kill) is { Length: > 0 } description) { Txt(description, cx, y - 8f, 20, new Color(1f, 1f, 1f, a), 0, 3, 0); y += 30f; }   // headshot medal: its description
         }
-        if (d.Banner.Length > 0) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : 430f, 28, Gold, 0, 5, 2);
+        if (d.Banner.Length > 0 && !d.ClassicDeathUp) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
     }
+
 
     /// <summary>
     /// Kill feed, top right (footage: "killer [white weapon silhouette] victim", own side gold, enemy red, right edge 187 virtual units from
@@ -611,8 +642,13 @@ public sealed partial class Hud : Control
         if (DrawMovieKillFeed(vs)) return;   // ui/hud-fidelity: the feed movie's layout (Hud.Fidelity.cs)
         float xr = vs.X - 187f, y = 127f;
         const int size = 22;
-        foreach (var (k, at) in _feed)
+        // Review L1: the feed now keeps lines for the HUD options' longest time and rows (Hud.Fidelity.cs); this fallback keeps its own: the newest FeedEntries lines younger than FeedSeconds.
+        int first = _feed.Count;
+        for (int i = _feed.Count - 1, n = 0; i >= 0 && n < FeedEntries; i--) if (_time - _feed[i].At < FeedSeconds) { first = i; n++; }
+        for (int i = first; i < _feed.Count; i++)
         {
+            var (k, at) = _feed[i];
+            if (_time - at >= FeedSeconds) continue;
             float a = (float)Math.Clamp(FeedSeconds - (_time - at), 0.0, 1.0);
             var vc = NameColour(k.VictimRel); vc.A = a;
             string victim = k.Victim + k.Suffix;
@@ -652,9 +688,13 @@ public sealed partial class Hud : Control
         var shadow = new Color(0f, 0f, 0f, 0.55f);
         float rs = ReticleScale;   // ui/crosshair-fov-scale
         float r = 18f * rs;
-        // ui/hud-fidelity: the original reticle (Hud.Movie.cs); the M44 circle with --old-hud or without the movie.
-        if (!d.Scoped && (OldHud || !DrawMovieReticle(c)))   // feel/scope-lascannon: the scope overlay has its own reticle (the name, hit marker and cards below stay)
+        _crossDraw = true;   // HUD options: the crosshair keeps its full strength (its own segment, SegCross)
+        // crosshair-1201: the Options' crosshair for the weapon's type (Hud/Hud.Crosshair.cs): our style, or the original reticle (ui/hud-fidelity, Hud.Movie.cs; the M44 circle with --old-hud or without the
+        // movie) at the Original style's opacity. While scoped the overlay has its own reticle (feel/scope-lascannon); our style shows there only for WHILE SCOPED: SCOPE CENTRE or OVER SCOPE.
+        DrawCrosshair(c, () =>
         {
+        if (!OldHud && DrawMovieReticle(c)) return;
+        col.A *= _reticleAlpha; shadow.A *= _reticleAlpha;
         DrawArc(c, r, 0f, MathF.Tau, 40, shadow, 4f, true);
         DrawArc(c, r, 0f, MathF.Tau, 40, col, 1.8f, true);   // line widths stay; the open part is already an angle at the live FOV (NetworkView.Spread.cs)
         float open = Math.Clamp(float.IsFinite(d.SpreadRadius) ? d.SpreadRadius : 0f, 0f, 120f);   // weapons/spread: the ticks open with the scatter (ours)
@@ -663,7 +703,9 @@ public sealed partial class Hud : Control
             DrawLine(c + dir * (r - 5f * rs + open), c + dir * (r + 6f * rs + open), shadow, 4.5f);
             DrawLine(c + dir * (r - 4f * rs + open), c + dir * (r + 5f * rs + open), col, 2f);
         }
-        }
+        });
+        _crossDraw = false;
+        Seg(SegCentre);   // HUD options: the aimed bar, the hit marker and the switch cards follow the HUD opacity and scale
         // The enemy under the crosshair (owner's decision of 2026-10-30): no name; with Tactical Readout or Signum Link, its health and shield as a thin
         // two-lane bar (from the server's bars message). Without either perk nothing shows over an enemy.
         if (d.AimedAtEnemy && d.AimedBar)
@@ -676,22 +718,12 @@ public sealed partial class Hud : Control
                 DrawRect(new Rect2(bx, by + 5f, bw * Math.Clamp(d.AimedHealth / MathF.Max(d.AimedHealthMax, 1f), 0f, 1f), 4f), RedFill);
             }
         }
-        // Hit marker: four diagonal ticks.
-        double since = _time - _hitAt;
-        double life = _hitKill ? 0.55 : 0.28;
-        bool movieMarker = !OldHud && since >= 0.0 && since < 1.0 && DrawMovieHitMarker(c, since);   // ui/hud-fidelity: the movie's hit_mc
-        if (!movieMarker && since >= 0.0 && since < life)
-        {
-            float a = (float)(1.0 - since / life);
-            var hc = _hitKill ? new Color(0.95f, 0.1f, 0.08f, a) : _hitHead ? new Color(1f, 0.9f, 0.45f, a) : new Color(1f, 1f, 1f, a);
-            float r0 = (12f + (float)since * 20f) * rs, r1 = r0 + 12f * rs;
-            foreach (var dir in new[] { new Vector2(1, 1), new Vector2(-1, 1), new Vector2(1, -1), new Vector2(-1, -1) })
-            {
-                var n = dir.Normalized();
-                DrawLine(c + n * r0, c + n * r1, new Color(0f, 0f, 0f, a * 0.6f), 5f);
-                DrawLine(c + n * r0, c + n * r1, hc, 2.5f);
-            }
-        }
+        // Hit marker: the game's own (hit_mc), the M44 ticks without the movie, or crosshair-1201's colour, size or none (Hud/Hud.Crosshair.cs);
+        // HUD options: its switch, and its own scale times the HUD scale about the centre (the crosshair tab's hit marker size multiplies on top).
+        BeginScaledAbout(c, _opt.PartScale(HudPart.HitMarkers));
+        if (Shown(HudElement.HitMarkers)) DrawHitMarker(c, _time - _hitAt);
+        BeginScaledAbout(c, _opt.Scale);   // the switch cards: the HUD scale about the centre
         DrawSwitchCards(vs / 2f);
+        EndPart();
     }
 }

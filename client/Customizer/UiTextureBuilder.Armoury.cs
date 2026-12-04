@@ -24,6 +24,8 @@ public static partial class UiTextureBuilder
     public static readonly Rect2 ArmCard = new(549, 93, 214, 67);                          // the first card; the next ones come at ArmCardPitch
     public const float ArmCardPitch = 78f;
     public static readonly Rect2 ArmCardIcon = new(561, 100, 59, 50), ArmCardText = new(628, 101, 120, 48), ArmCardMeter = new(627, 282, 124, 22);   // card 3's meter: absolute screen coordinates
+    /// <summary>The meter's channel (the painted fill) in the concept's screen coordinates: 4, 9 and 112 x 12 inside <see cref="ArmCardMeter"/> (death screen M3b review fix 2026-12-03).</summary>
+    public static readonly Rect2 ArmMeterChannel = new(631, 291, 112, 12);
 
     static Image Region(Image up, Rect2 r) => Cut4(up, 4f, r, 0f);
 
@@ -45,6 +47,13 @@ public static partial class UiTextureBuilder
             var left = Avg(lx); var right = Avg(rx);
             for (int x = x0; x < x1; x++) { var c = left.Lerp(right, (x - x0) / (float)Math.Max(1, x1 - x0 - 1)); img.SetPixel(x, y, new Color(c.R, c.G, c.B, 1f)); }
         }
+    }
+
+    /// <summary>Turns <paramref name="r"/> grey (its luminance, 0.299 R + 0.587 G + 0.114 B), keeping the shading.</summary>
+    static void Grey(Image img, float sf, Rect2 r)
+    {
+        int x0 = (int)(r.Position.X * sf), x1 = (int)(r.End.X * sf), y0 = (int)(r.Position.Y * sf), y1 = (int)(r.End.Y * sf);
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { var q = img.GetPixel(x, y); float l = 0.299f * q.R + 0.587f * q.G + 0.114f * q.B; img.SetPixel(x, y, new Color(l, l, l, q.A)); }
     }
 
     /// <summary>The mean colour of a small box (probe).</summary>
@@ -201,11 +210,15 @@ public static partial class UiTextureBuilder
             var tex = Region(clean, ArmCard);
             PolyAlpha(tex, sf, ArmCard.Position, ArmCardShape(ArmCard));
             save("arm-card", tex);
-            // the meter on card 3: the channel blank and the rainbow fill separately
+            // the meter on card 3: the channel blank and the rainbow fill separately. Death screen M3b review fix (2026-12-03): the channel is at y 291, 12 high (it was cut at 286, 11 high, 5 to 6 px too high,
+            // which left the rainbow's lower half in the "blank" track); the channel's ends inside the caps are turned grey, so no colour of the fill is left at 0 %.
             var meterBlank = (Image)up.Duplicate();
-            FillScan(meterBlank, sf, new Rect2(631, 286, 112, 11), 628f, 748f);
-            save("arm-meter-track", Region(meterBlank, new Rect2(627, 282, 124, 22)));
-            save("arm-meter-fill", Region(up, new Rect2(631, 286, 112, 11)));
+            FillScan(meterBlank, sf, ArmMeterChannel, 628f, 748f);
+            Grey(meterBlank, sf, new Rect2(627, ArmMeterChannel.Position.Y, 4, ArmMeterChannel.Size.Y));
+            Grey(meterBlank, sf, new Rect2(743, ArmMeterChannel.Position.Y, 8, ArmMeterChannel.Size.Y));
+            Grey(meterBlank, sf, new Rect2(627, ArmMeterChannel.End.Y, 124, 1));   // the bottom rim's last art row, still tinted by the fill (re-review nit)
+            save("arm-meter-track", Region(meterBlank, ArmCardMeter));
+            save("arm-meter-fill", Region(up, ArmMeterChannel));
         }
 
         // ---- plates inside the rail: dark and gold class rows, dark and gold ability tiles, the weapon row ----

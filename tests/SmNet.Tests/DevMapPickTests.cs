@@ -157,20 +157,20 @@ public sealed class DevMapPickTests
     public void A_child_that_fails_right_after_a_pick_falls_back_once_to_the_map_before_it()
     {
         var plan = new RotationSupervisor.DevPlan();
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, "mp_tdm_17", null, started: true));
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, new MatchPick("mp_tdm_17", null), started: true));
         Assert.Equal(("mp_tdm_17", (string?)null), (plan.Map, plan.Mode));
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, "c:\\maps\\open.smmap", "annihilation", started: true));
-        Assert.True(plan.Next(1, null, null, started: false));   // the map file could not start: back to the map before it, in its mode
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, new MatchPick("c:\\maps\\open.smmap", "annihilation"), started: true));
+        Assert.True(plan.Next(1, null, started: false));   // the map file could not start: back to the map before it, in its mode
         Assert.Equal(("mp_tdm_17", (string?)null), (plan.Map, plan.Mode));
-        Assert.False(plan.Next(1, null, null, started: false));   // the fallback failing too ends the server
+        Assert.False(plan.Next(1, null, started: false));   // the fallback failing too ends the server
         var first = new RotationSupervisor.DevPlan();
-        Assert.False(first.Next(4, null, null, started: false));   // a failure with no pick before it ends the server, as before
+        Assert.False(first.Next(4, null, started: false));   // a failure with no pick before it ends the server, as before
         var quit = new RotationSupervisor.DevPlan();
-        Assert.True(quit.Next(ServerCommandLine.RotationExit, "mp_tdm_17", null, started: true));
-        Assert.False(quit.Next(0, null, null, started: true));   // a clean exit after a pick is not a failure
+        Assert.True(quit.Next(ServerCommandLine.RotationExit, new MatchPick("mp_tdm_17", null), started: true));
+        Assert.False(quit.Next(0, null, started: true));   // a clean exit after a pick is not a failure
         var back = new RotationSupervisor.DevPlan();
-        Assert.True(back.Next(ServerCommandLine.RotationExit, "mp_tdm_17", null, started: true));
-        Assert.True(back.Next(2, null, null, started: false));
+        Assert.True(back.Next(ServerCommandLine.RotationExit, new MatchPick("mp_tdm_17", null), started: true));
+        Assert.True(back.Next(2, null, started: false));
         Assert.Null(back.Map);   // the server's own first map again
     }
 
@@ -179,13 +179,13 @@ public sealed class DevMapPickTests
     {
         // review: a play test's Stop (taskkill /T) kills the child before the supervisor; that exit code 1 after the match was up is no "picked map could not start"
         var plan = new RotationSupervisor.DevPlan();
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, "c:\\maps\\open.smmap", "annihilation", started: true));
-        Assert.False(plan.Next(1, null, null, started: true));
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, new MatchPick("c:\\maps\\open.smmap", "annihilation"), started: true));
+        Assert.False(plan.Next(1, null, started: true));
         Assert.Equal(("c:\\maps\\open.smmap", (string?)"annihilation"), (plan.Map, plan.Mode));   // nothing else was planned
         // and the early failure still falls back
         var early = new RotationSupervisor.DevPlan();
-        Assert.True(early.Next(ServerCommandLine.RotationExit, "c:\\maps\\open.smmap", "annihilation", started: true));
-        Assert.True(early.Next(1, null, null, started: false));
+        Assert.True(early.Next(ServerCommandLine.RotationExit, new MatchPick("c:\\maps\\open.smmap", "annihilation"), started: true));
+        Assert.True(early.Next(1, null, started: false));
         Assert.Null(early.Map);
     }
 
@@ -375,10 +375,10 @@ public sealed class DevMapPickTests
         try
         {
             Assert.Null(RotationSupervisor.TakePick(file));
-            File.WriteAllText(file, "mp_tdm_17\n");
-            Assert.Equal("mp_tdm_17", RotationSupervisor.TakePick(file));
+            File.WriteAllText(file, "map=mp_tdm_17\n");
+            Assert.Equal("mp_tdm_17", RotationSupervisor.TakePick(file)?.Map);
             Assert.False(File.Exists(file));
-            File.WriteAllText(file, "../../evil");
+            File.WriteAllText(file, "map=../../evil");
             Assert.Null(RotationSupervisor.TakePick(file));
         }
         finally { File.Delete(file); }

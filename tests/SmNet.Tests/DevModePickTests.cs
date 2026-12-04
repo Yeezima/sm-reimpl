@@ -262,27 +262,24 @@ public sealed class DevModePickTests
     // ---- the supervisors ----
 
     [Fact]
-    public void The_pick_file_carries_the_new_mode_and_old_files_read_as_before()
+    public void The_pick_file_carries_the_new_mode_as_key_value_lines()
     {
         string file = Path.Combine(Path.GetTempPath(), $"sm-pick-test-{Guid.NewGuid():N}.txt");
         try
         {
-            Assert.Equal("mp_tdm_09\nhome=seize", RotationSupervisor.PickText("mp_tdm_09", null, "seize"));
-            File.WriteAllText(file, RotationSupervisor.PickText("mp_tdm_09", null, "seize"));
-            Assert.Equal("mp_tdm_09", RotationSupervisor.TakePick(file, out var mode, out var home));
-            Assert.Equal(((string?)null, (string?)"seize"), (mode, home));
-            File.WriteAllText(file, RotationSupervisor.PickText("mp_tdm_17", "annihilation", "annihilation"));
-            Assert.Equal("mp_tdm_17", RotationSupervisor.TakePick(file, out mode, out home));
-            Assert.Equal(((string?)"annihilation", (string?)"annihilation"), (mode, home));
-            File.WriteAllText(file, "mp_tdm_17\nannihilation");   // a map pick's file, as before
-            Assert.Equal("mp_tdm_17", RotationSupervisor.TakePick(file, out mode, out home));
-            Assert.Equal(((string?)"annihilation", (string?)null), (mode, home));
-            File.WriteAllText(file, "mp_tdm_17\nhome=ffa");   // not a mode a pick gives
-            Assert.Equal("mp_tdm_17", RotationSupervisor.TakePick(file, out _, out home));
-            Assert.Null(home);
-            File.WriteAllText(file, "../../evil\nhome=seize");   // no map: no mode either
-            Assert.Null(RotationSupervisor.TakePick(file, out _, out home));
-            Assert.Null(home);
+            Assert.Equal("map=mp_tdm_09\nhome=seize", RotationSupervisor.PickText(new MatchPick("mp_tdm_09", null, "seize")));   // host rules M2: key=value throughout
+            File.WriteAllText(file, RotationSupervisor.PickText(new MatchPick("mp_tdm_09", null, "seize")));
+            Assert.Equal(new MatchPick("mp_tdm_09", null, "seize"), RotationSupervisor.TakePick(file));
+            File.WriteAllText(file, RotationSupervisor.PickText(new MatchPick("mp_tdm_17", "annihilation", "annihilation")));
+            Assert.Equal(new MatchPick("mp_tdm_17", "annihilation", "annihilation"), RotationSupervisor.TakePick(file));
+            File.WriteAllText(file, "map=mp_tdm_17\nfallback=annihilation");   // a map pick's file
+            Assert.Equal(new MatchPick("mp_tdm_17", "annihilation"), RotationSupervisor.TakePick(file));
+            File.WriteAllText(file, "map=mp_tdm_17\nhome=ffa");   // not a mode a pick gives: the whole pick is refused
+            Assert.Null(RotationSupervisor.TakePick(file));
+            File.WriteAllText(file, "mp_tdm_17\nhome=seize");   // the old positional layout is not read
+            Assert.Null(RotationSupervisor.TakePick(file));
+            File.WriteAllText(file, "map=../../evil\nhome=seize");   // no map: nothing
+            Assert.Null(RotationSupervisor.TakePick(file));
         }
         finally { File.Delete(file); }
     }
@@ -292,34 +289,35 @@ public sealed class DevModePickTests
     {
         var args = new[] { "--bind", "127.0.0.1", "--port", "27401", "--dev-tools", "--mode", "annihilation", "--map", "mp_tdm_09" };
         var plan = new RotationSupervisor.DevPlan();
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, "mp_tdm_09", null, started: true, pickHome: "seize"));   // the mode pick
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, new MatchPick("mp_tdm_09", null, "seize"), started: true));   // the mode pick
         Assert.Equal(("mp_tdm_09", (string?)null, (string?)"seize"), (plan.Map, plan.Mode, plan.Home));
-        var child = RotationSupervisor.DevChildArguments(RotationSupervisor.WithMode(args, plan.Home), plan.Map, 1, plan.Mode);
+        var child = RotationSupervisor.DevChildArguments(RotationSupervisor.WithMatch(args, plan.Settings), plan.Map, 1, plan.Mode);
         Assert.True(ServerCommandLine.TryParse(child, out var cli, out var error), error);
         Assert.Equal((GameMode.SeizeGround, "mp_tdm_09"), (cli.Mode, cli.Map));
         Assert.Single(child, a => a == "--mode");
 
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, "mp_tdm_17", null, started: true));   // a later map pick: the mode stays
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, new MatchPick("mp_tdm_17", null), started: true));   // a later map pick: the mode stays
         Assert.Equal(("mp_tdm_17", (string?)"seize"), (plan.Map, plan.Home));
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, null, null, started: true));   // a match end with no pick: the mode stays
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, null, started: true));   // a match end with no pick: the mode stays
         Assert.Equal("seize", plan.Home);
-        child = RotationSupervisor.DevChildArguments(RotationSupervisor.WithMode(args, plan.Home), plan.Map, 3, plan.Mode);
+        child = RotationSupervisor.DevChildArguments(RotationSupervisor.WithMatch(args, plan.Settings), plan.Map, 3, plan.Mode);
         Assert.True(ServerCommandLine.TryParse(child, out cli, out error), error);
         Assert.Equal((GameMode.SeizeGround, "mp_tdm_17"), (cli.Mode, cli.Map));
 
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, "mp_tdm_17", null, started: true, pickHome: "annihilation"));   // back to Annihilation
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, new MatchPick("mp_tdm_17", null, "annihilation"), started: true));   // back to Annihilation
         Assert.Equal("annihilation", plan.Home);
-        Assert.True(plan.Next(1, null, null, started: false));   // that match could not start: back to the map and the mode before it
+        Assert.True(plan.Next(1, null, started: false));   // that match could not start: back to the map and the mode before it
         Assert.Equal(("mp_tdm_17", (string?)"seize"), (plan.Map, plan.Home));
     }
 
     [Fact]
-    public void WithMode_replaces_or_adds_the_mode_and_null_leaves_the_arguments_alone()
+    public void WithMatch_replaces_or_adds_the_mode_and_no_settings_leave_the_arguments_alone()
     {
         string[] withMode = ["--port", "1", "--mode", "annihilation", "--dev-tools"];
-        Assert.Equal(["--port", "1", "--dev-tools", "--mode", "seize"], RotationSupervisor.WithMode(withMode, "seize"));
-        Assert.Equal(["--dev-tools", "--mode", "seize"], RotationSupervisor.WithMode(["--dev-tools"], "seize"));
-        Assert.Same(withMode, RotationSupervisor.WithMode(withMode, null));
+        Assert.Equal(["--port", "1", "--dev-tools", "--mode", "seize"], RotationSupervisor.WithMatch(withMode, new MatchSettings("seize")));
+        Assert.Equal(["--dev-tools", "--mode", "seize"], RotationSupervisor.WithMatch(["--dev-tools"], new MatchSettings("seize")));
+        Assert.Equal(["--dev-tools", "--mode", "seize"], RotationSupervisor.WithMatch(["--mode", "ffa", "--dev-tools"], new MatchSettings("seize")));   // a pick always names a team mode
+        Assert.Same(withMode, RotationSupervisor.WithMatch(withMode, MatchSettings.None));
     }
 
     [Fact]
@@ -330,27 +328,27 @@ public sealed class DevModePickTests
         var asked = new List<GameMode>();
         var turns = new RotationSupervisor.RotationTurns(annihilation, m => { asked.Add(m); return m == GameMode.SeizeGround ? seize : annihilation; });
         Assert.Equal("mp_tdm_09", turns.Map);
-        Assert.Null(turns.Next(null, null, null));
+        Assert.Null(turns.Next(null));
         Assert.Equal("mp_tdm_01", turns.Map);   // the rotation's own turn
 
-        Assert.Equal(seize, turns.Next("mp_dom_02", null, "seize"));   // the mode pick: the new mode's list, the picked map is its own turn
+        Assert.Equal(seize, turns.Next(new MatchPick("mp_dom_02", null, "seize")));   // the mode pick: the new mode's list, the picked map is its own turn
         Assert.Equal([GameMode.SeizeGround], asked);
         Assert.Equal(("mp_dom_02", false, (string?)"seize"), (turns.Map, turns.Forced, turns.Home));
-        Assert.Null(turns.Next(null, null, null));
+        Assert.Null(turns.Next(null));
         Assert.Equal("mp_tdm_17", turns.Map);   // the rotation goes on after the picked map, in Seize Ground
 
-        Assert.Null(turns.Next("mp_dom_02", null, null));   // a later map pick: the mode stays
+        Assert.Null(turns.Next(new MatchPick("mp_dom_02", null, null)));   // a later map pick: the mode stays
         Assert.Equal(("mp_dom_02", true, (string?)"seize"), (turns.Map, turns.Forced, turns.Home));
-        Assert.Null(turns.Next(null, null, null));
+        Assert.Null(turns.Next(null));
         Assert.Equal(("mp_tdm_09", (string?)"seize"), (turns.Map, turns.Home));   // the list's next turn, still the Seize Ground list
         Assert.Equal(seize, turns.Maps);
         Assert.Single(asked);
 
         // a picked map that is not in the new list plays first, then the new list from its start
         var other = new RotationSupervisor.RotationTurns(annihilation, m => seize);
-        Assert.Equal(seize, other.Next("mp_tdm_01", null, "seize"));
+        Assert.Equal(seize, other.Next(new MatchPick("mp_tdm_01", null, "seize")));
         Assert.Equal(("mp_tdm_01", true), (other.Map, other.Forced));
-        other.Next(null, null, null);
+        other.Next(null);
         Assert.Equal("mp_tdm_09", other.Map);
     }
 
@@ -362,18 +360,18 @@ public sealed class DevModePickTests
         foreach (Func<GameMode, List<string>?>? replan in new Func<GameMode, List<string>?>?[] { _ => null, _ => [], null })
         {
             var turns = new RotationSupervisor.RotationTurns(annihilation, replan);
-            Assert.Null(turns.Next(null, null, null));   // mp_tdm_01
-            Assert.Equal(["mp_tdm_09"], turns.Next("mp_tdm_09", null, "seize"));
+            Assert.Null(turns.Next(null));   // mp_tdm_01
+            Assert.Equal(["mp_tdm_09"], turns.Next(new MatchPick("mp_tdm_09", null, "seize")));
             Assert.Equal(("mp_tdm_09", false, (string?)"seize"), (turns.Map, turns.Forced, turns.Home));
             Assert.Equal(["mp_tdm_09"], turns.Maps);
-            turns.Next(null, null, null);
+            turns.Next(null);
             Assert.Equal("mp_tdm_09", turns.Map);   // the picked map again, in the picked mode, until another pick
             Assert.DoesNotContain("mp_tdm_01", turns.Maps);
         }
         // a picked map file (added content) alone too; the supervisor's log names it by its file name only
         string file = Path.Combine(Path.GetTempPath(), "private", "open.smmap");   // rooted on any platform
         var files = new RotationSupervisor.RotationTurns(annihilation, _ => null);
-        Assert.Equal([file], files.Next(file, null, "seize"));
+        Assert.Equal([file], files.Next(new MatchPick(file, null, "seize")));
         Assert.Equal((file, (string?)"seize"), (files.Map, files.Home));
         Assert.Equal(["open.smmap"], files.Maps.Select(RotationSupervisor.MapLabel));
     }

@@ -409,15 +409,20 @@ public class NetworkLookTests
     public void The_status_line_follows_the_acknowledgement()
     {
         Assert.Equal("", PickerRules.AckText(false, 0, null, sent: false).Text);
-        Assert.Equal(("Sending your loadout...", false), PickerRules.AckText(true, 1, null, true));
+        // Death screen redesign (owner, 2026-12-01: "No confirmation"): a change that goes through says nothing; problems still do.
+        Assert.Equal(("", false), PickerRules.AckText(true, 1, null, true));
         Assert.True(PickerRules.AckText(true, 4, null, true).Problem);
         var ok = new SetupAck(1, LoadoutChoice.Default, SetupFlags.Pending, 3);
-        Assert.Equal(("Loadout accepted: applies when you respawn", false), PickerRules.AckText(false, 0, ok, true));
+        Assert.Equal(("", false), PickerRules.AckText(false, 0, ok, true));
+        Assert.Equal(("", false), PickerRules.AckText(false, 0, ok with { Flags = SetupFlags.Pending | SetupFlags.EmblemUploading }, true));
         var defaulted = ok with { Flags = SetupFlags.Pending | SetupFlags.Defaulted };
         Assert.True(PickerRules.AckText(false, 0, defaulted, true).Problem);
         Assert.Contains("defaults", PickerRules.AckText(false, 0, defaulted, true).Text);
         var rejected = ok with { Flags = SetupFlags.Pending | SetupFlags.EmblemRejected };
         Assert.Contains("badge", PickerRules.AckText(false, 0, rejected, true).Text);
-        Assert.Contains("uploading", PickerRules.AckText(false, 0, ok with { Flags = SetupFlags.Pending | SetupFlags.EmblemUploading }, true).Text);
+        // --old-death-screen (and Musou Mode's own death screen): the old lines exactly.
+        Assert.Equal(("Sending your loadout...", false), PickerRules.AckText(true, 1, null, true, sayAccepted: true));
+        Assert.Equal(("Loadout accepted: applies when you respawn", false), PickerRules.AckText(false, 0, ok, true, sayAccepted: true));
+        Assert.Contains("uploading", PickerRules.AckText(false, 0, ok with { Flags = SetupFlags.Pending | SetupFlags.EmblemUploading }, true, sayAccepted: true).Text);
     }
 }

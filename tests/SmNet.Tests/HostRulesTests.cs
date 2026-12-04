@@ -9,7 +9,7 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// Host rules M1 (decision 2026-12-01-host-rules-match-chooser; protocol 96): the rule catalog, the canonical codec, the config hash, the Challenge transport, prediction under
-/// custom rules, the share code, the preset store, Rapid Deployment's min(base, 3 s) and the server's --rules flag (Classic PvP only; ffa and Musou/Warfront guards). Synthetic data only.
+/// custom rules, the share code, the preset store, Rapid Deployment under a custom base (death screen M3b's base times 0.6; min(base, 3 s) with --old-spawn-times) and the server's --rules flag (Classic PvP only; ffa and Musou/Warfront guards). Synthetic data only.
 /// </summary>
 public sealed class HostRulesTests(ITestOutputHelper output)
 {
@@ -34,7 +34,7 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal(RuleCatalog.All.Count, RuleCatalog.All.Select(e => e.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.DoesNotContain(RuleCatalog.All, e => e.Key.Contains("sprint", StringComparison.OrdinalIgnoreCase) || e.Label.Contains("Lethal", StringComparison.OrdinalIgnoreCase));   // no sprint-off rule; Lethal is a preset
         RuleId[] effective = [RuleId.ScoreLimit, RuleId.SeizeScoreLimit, RuleId.TimeLimit, RuleId.PlayersPerSide, RuleId.Countdown, RuleId.RespawnTime, RuleId.FriendlyFire,
-            RuleId.ArmourMax, RuleId.ArmourRegen, RuleId.Perks, RuleId.Decorators, RuleId.CaptureTime, RuleId.NeutraliseTime];
+            RuleId.ArmourMax, RuleId.ArmourRegen, RuleId.Perks, RuleId.Decorators, RuleId.CaptureTime, RuleId.NeutraliseTime, RuleId.ShuffledRotation];   // host rules M2: shuffled rotation wired
         Assert.Equal(effective.Order(), RuleCatalog.Effective.Select(e => e.Id).Order());
         Assert.Equal(RuleTier.Core, RuleCatalog.Of(RuleId.ShuffledRotation).Tier);   // mockup round 1: beside map and rotation
         Assert.Equal((20, 10, 50), (RuleCatalog.Of(RuleId.CaptureTime).Default, RuleCatalog.Of(RuleId.NeutraliseTime).Default, RuleCatalog.Of(RuleId.SeizePointSpawnExtra).Default));
@@ -62,10 +62,10 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     public void The_default_set_leaves_the_pinned_hashes_and_every_catalog_value_changes_the_hash()
     {
         var plain = new SimConfig();
-        Assert.Equal(0x6F2F6B2B1A7A41F0UL, plain.Hash());
-        Assert.Equal(0x6F2F6B2B1A7A41F0UL, RuleSet.Apply(plain, RuleSet.Default).Hash());
+        Assert.Equal(0xE670FEA6CD4A06F3UL, plain.Hash());   // death screen M3b's spawn-times line moved the pins (0x6F2F6B2B1A7A41F0 before)
+        Assert.Equal(0xE670FEA6CD4A06F3UL, RuleSet.Apply(plain, RuleSet.Default).Hash());
         Assert.Same(plain, RuleSet.Apply(plain, RuleSet.Default));
-        Assert.Equal(0x064CA4A3C79D0A1CUL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());
+        Assert.Equal(0x6C620D55C695AD85UL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());   // move fire on top of M3b (test/merge-batch-1203; 0xE04C2E8BCC56FC47 with M3b alone, 0x064CA4A3C79D0A1C before M3b)
         var seen = new HashSet<ulong> { plain.Hash() };
         foreach (var e in RuleCatalog.All)
         {
@@ -288,7 +288,7 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal("This server runs another content profile (musou).", ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.Musou, ContentExtras.All));
         Assert.Equal("This build plays Faithful only.", ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.All, ContentExtras.None, extrasCompiled: false));
         Assert.DoesNotContain("--content", toFaithful);
-        Assert.Equal(ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x"), ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.None, ContentExtras.Weather));   // weather is not part of the join check
+        Assert.Equal(ConnectFailure.SettingsDifferText, ConnectFailure.RejectText(RejectReason.ConfigMismatch, "x", ContentExtras.None, ContentExtras.Weather));   // weather is not part of the join check; host rules M2: the same profile names no lobby choice
         Assert.Equal(ConnectFailure.RejectText(RejectReason.ServerFull, "full"), ConnectFailure.RejectText(RejectReason.ServerFull, "full", ContentExtras.All, ContentExtras.None));
     }
 
@@ -370,16 +370,20 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     // ---------------------------------------------------------------- Rapid Deployment
 
     [Fact]
-    public void Rapid_Deployment_keeps_mains_rule_under_a_custom_respawn()
+    public void Rapid_Deployment_follows_SpawnTimes_under_a_custom_respawn()
     {
-        // Lead ruling 2026-12-02: the death screen M3b's SpawnTimes owns Rapid Deployment; host rules only set the base respawn (RuleSet.RespawnSeconds).
+        // Lead ruling 2026-12-02: the death screen M3b's SpawnTimes owns Rapid Deployment; host rules only set the base respawn (RuleSet.RespawnSeconds). Since M3b: the base times 0.6 in Classic;
+        // --old-spawn-times (ClassicSpawnTimes false) keeps the rule from before M3b, min(base, 3 s).
         var s = new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0, Perk1 = 0 };
-        Assert.Equal(3f, Loadouts.RespawnTime(PerkConfig, s));
+        Assert.Equal(3f, Loadouts.RespawnTime(PerkConfig, s), 4);
         var ten = RuleSet.Apply(PerkConfig, RuleSet.Default.With(RuleId.RespawnTime, 100));
         Assert.Equal((10f, 10f), (ten.RespawnTime, ten.Rules.RespawnSeconds));
-        Assert.Equal(3f, Loadouts.RespawnTime(ten, s));   // main: min(base, 3 s)
+        Assert.Equal(6f, Loadouts.RespawnTime(ten, s), 4);   // M3b: base times 0.6
         var two = RuleSet.Apply(PerkConfig, RuleSet.Default.With(RuleId.RespawnTime, 20));
-        Assert.Equal(2f, Loadouts.RespawnTime(two, s));
+        Assert.Equal(1.2f, Loadouts.RespawnTime(two, s), 4);
+        var old = PerkConfig with { ClassicSpawnTimes = false };
+        Assert.Equal(3f, Loadouts.RespawnTime(RuleSet.Apply(old, RuleSet.Default.With(RuleId.RespawnTime, 100)), s));   // --old-spawn-times: min(base, 3 s)
+        Assert.Equal(2f, Loadouts.RespawnTime(RuleSet.Apply(old, RuleSet.Default.With(RuleId.RespawnTime, 20)), s));
     }
 
     // ---------------------------------------------------------------- perks off, armour
@@ -477,6 +481,39 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal(serverConfig.Hash(), victim.Config.Hash());
         Assert.Equal(h.Server.World.Players[victim.PlayerId].Position, victim.Predicted.Position);
         Assert.Equal(h.Server.World.Players[victim.PlayerId].Shield, victim.Predicted.Shield);
+    }
+
+    [Fact]
+    public void Under_max_armour_200_the_hit_reports_victim_shield_is_the_servers()
+    {
+        // Item 5 review L2 (2026-12-03): GameClient.VictimBody scales the snapshot's shield fraction by HitBars.BodyOf, which applies the host rules' body; with the class
+        // body alone the report would read half the victim's shield. Armour regeneration off, so the shield only falls and the last report matches the server's end state.
+        var rules = RuleSet.Default.With(RuleId.ArmourMax, 200).With(RuleId.ArmourRegen, 0).With(RuleId.Countdown, 0).With(RuleId.TimeLimit, 0);
+        var serverConfig = RuleSet.Apply(PerkConfig, rules);
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(20), TimeSpan.Zero, 0), 11, 0, serverConfig,
+            new ServerOptions { Match = RuleSet.ApplyMatch(new MatchRules(), rules), PeerTimeout = TimeSpan.FromMinutes(5) });
+        var victim = h.AddClient(PerkConfig, nonce: 211, options: new ClientOptions { RequestedClass = 0 });
+        var shooter = h.AddClient(PerkConfig, nonce: 212, options: new ClientOptions { RequestedClass = 1 });
+        HitReport? last = null;
+        bool stop = false;
+        PlayerInput Input(int index, uint tick)
+        {
+            if (index == 0 || stop || victim.PlayerId < 0 || shooter.PlayerId < 0) return new PlayerInput(tick, 0, 0, 0, InputButtons.None);
+            var world = h.Server.World.Players;
+            if (!world.TryGetValue(victim.PlayerId, out var v) || !world.TryGetValue(shooter.PlayerId, out var s)) return new PlayerInput(tick, 0, 0, 0, InputButtons.None);
+            var d = v.Position - s.Position;
+            return new PlayerInput(tick, 0, 0, MathF.Atan2(-d.X, d.Y), tick % 2 == 0 ? InputButtons.Fire : InputButtons.None);
+        }
+        h.Run(TimeSpan.FromSeconds(6), Input, () =>
+        {
+            if (shooter.TakeHits() is { } r && r.LastVictim == victim.PlayerId) { last = r; stop = true; }   // one report is enough: stop firing
+        });
+        h.Run(TimeSpan.FromSeconds(1), Input, () => { if (shooter.TakeHits() is { } r && r.LastVictim == victim.PlayerId) last = r; });
+        var report = Assert.IsType<HitReport>(last);
+        var server = h.Server.World.Players[victim.PlayerId];
+        output.WriteLine($"report victim shield {report.VictimShield}, server shield {server.Shield} (max {Loadouts.Body(serverConfig, server).ShieldMax})");
+        Assert.True(server.Alive && server.Shield >= 10f, $"the victim's shield {server.Shield}");
+        Assert.InRange(report.VictimShield, server.Shield - 1f, server.Shield + 1f);   // snapshot quantisation of a 200-point maximum
     }
 
     [Fact]

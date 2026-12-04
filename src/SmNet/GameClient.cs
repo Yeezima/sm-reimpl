@@ -150,6 +150,17 @@ public sealed record ClientOptions
     /// <summary>A stall longer than this gets no more keep-alives, so a client that is truly hung still times out on the server.</summary>
     public TimeSpan KeepAliveBound { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Host rules M2 (owner 2026-12-01: "Players automatically swap to the server they joins active profile, and follow it if it changes later"): a Challenge naming another Classic PvP content
+    /// profile stops this join before its Hello with <see cref="GameClient.SwitchProfileTo"/> set, so the owner of the client joins again on that profile (<see cref="ProfileFollow"/>). Off by
+    /// default (engine-free tests and tools keep the refusal); the Godot client turns it on (restore switch <c>--no-profile-follow</c>).
+    /// </summary>
+    public bool FollowServerProfile { get; init; }
+
+    /// <summary>Host rules M2: the profile switches already made in a row for this join (the Godot client counts them across its views); at <see cref="ProfileFollow.MaxSwitches"/> the join is
+    /// refused instead of switching again (<see cref="ProfileFollow.Decide"/>).</summary>
+    public int ProfileSwitchesSoFar { get; init; }
+
     // ---- net/responsive (ours; GameClient.Latency.cs) ----
     /// <summary>The latency readout (<see cref="NetLatencyReadout"/>): seconds between two <c>NETLAT</c> lines; 0 (default): off unless <c>SM_NET_LATENCY</c> is set.</summary>
     public double LatencyReadout { get; init; }
@@ -237,6 +248,16 @@ public sealed partial class GameClient
         if (_history.TryGetValue(tick, out var entry)) { state = entry.State; return true; }
         state = default; return false;
     }
+    /// <summary>
+    /// Move fire (item 1b, review MIN-3): the own state before the input of <paramref name="tick"/> was applied, the state a converged shot of that tick leaves from
+    /// (<see cref="SmSim.MoveFire.AimedFrom"/>): the prediction after the tick before while it is kept; the server's state of the tick before when that tick was the last acknowledged
+    /// (its prediction is dropped at the acknowledgement: a frame that runs several ticks right after it, R-1); <see cref="PreviousPredicted"/> for the newest tick; else none.
+    /// </summary>
+    public bool TryPredictedBefore(uint tick, out PlayerState state) =>
+        PredictedBefore.Select(tick, t => _history.TryGetValue(t, out var h) ? h.State : null, _acknowledgedTick, _acknowledgedState, Tick, PreviousPredicted, out state);
+    /// <summary>The server tick of the newest own full record reconciled from and the authoritative state it gave (<see cref="TryPredictedBefore"/>); 0 none yet.</summary>
+    uint _acknowledgedTick;
+    PlayerState _acknowledgedState;
     /// <summary>feel/controls: the predicted state one tick before <see cref="PreviousPredicted"/> (drawn while the newest tick ran early, <see cref="DrawPair"/>).</summary>
     PlayerState _prePrevious;
     /// <summary>
@@ -349,6 +370,7 @@ public sealed partial class GameClient
                 case Scoreboard b when Status == ClientStatus.Connected && (Scoreboard is null || b.ServerTick > Scoreboard.ServerTick): Scoreboard = b; OnScoreboardAppearances(b); NoteNames(b); break;
                 case Message m and (SetupAck or Appearance or BlobRequest or BlobChunk) when Status == ClientStatus.Connected: OnAppearanceMessage(m); break;
                 case EnemyBars eb when Status == ClientStatus.Connected: OnBars(eb); break;   // protocol 44 (GameClient.Bars.cs)
+                case KillInfo ki when Status == ClientStatus.Connected: OnKillInfo(ki); break;   // protocol 96 (GameClient.KillInfo.cs)
                 case DevCancelSync sync when Status == ClientStatus.Connected: OnDevCancelSync(sync); break;   // cancel-editor (GameClient.Dev.cs)
                 case DevState dev when Status == ClientStatus.Connected: OnDevState(dev); break;   // protocol 80 (GameClient.Dev.cs)
                 case PickupUpdate p when Status == ClientStatus.Connected: OnPickups(p); break;   // protocol 26 (GameClient.Pickups.cs)
@@ -553,6 +575,7 @@ public sealed partial class GameClient
         Predicted = default;
         PreviousPredicted = default;
         _prePrevious = default;
+        _acknowledgedTick = 0; _acknowledgedState = default;
         _earlyRanAt = null;
         _tickStretch = 0; _leadFiltered = double.NaN; _slackFiltered = double.NaN; _slackWindow.Clear(); _lossWindow.Clear(); LossTicks = 1; MeasuredLoss = 0; _interpolation.Reset(); JitterGuard = 0; _firstInputTick = Tick + 1;   // net/responsive
         StartKeepAlive();   // fix/stall-keepalive
@@ -661,6 +684,7 @@ public sealed partial class GameClient
 
         // Reconcile: take the authoritative state and replay every input the server has not applied yet.
         foreach (var old in _history.Keys.Where(t => t <= s.ServerTick).ToList()) _history.Remove(old);
+        (_acknowledgedTick, _acknowledgedState) = (s.ServerTick, mine);   // move fire: the state before the tick after it (TryPredictedBefore)
         // After a client stall the snapshot can be ahead of the client's own tick: inputs for the ticks it already
         // contains can never be applied, so resume sampling after it instead of replaying them on top of it (overshoot).
         if (s.ServerTick > Tick)

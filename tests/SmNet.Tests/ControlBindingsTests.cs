@@ -40,6 +40,47 @@ public class ControlBindingsTests
         Assert.Equal("", K(GameAction.Shout));
     }
 
+    // ---- zoom-steps-1201 (owner 2026-12-01: "a new rebindable 'Zoom cycle' key, default middle mouse") ----
+
+    [Fact]
+    public void Zoom_cycle_is_middle_mouse_on_the_keyboard_and_r3_on_the_pad()
+    {
+        var s = Fresh();
+        Assert.Equal("Mouse:Middle", s.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Null(s.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 1));
+        Assert.Equal("Pad:RightStick", s.Get(BindDevice.Controller, GameAction.ZoomCycle, 0));
+        // Middle mouse was free: no other default action holds it, and it is not reserved.
+        Assert.Equal([GameAction.ZoomCycle], s.ActionsFor(BindDevice.Keyboard, "Mouse:Middle"));
+        Assert.Null(BindingSet.Reserved(BindDevice.Keyboard, "Mouse:Middle"));
+        // The keyboard screen lists it (it was controller-only before); it presses no simulation button (client-only camera).
+        var info = ControlActions.Info(GameAction.ZoomCycle);
+        Assert.True(info.Keyboard && info.Controller && !info.ExtendedOnly);
+        Assert.Equal(InputButtons.None, info.Buttons);
+        Assert.Contains(ControlActions.For(BindDevice.Keyboard, extended: false), a => a.Action == GameAction.ZoomCycle);
+        Assert.Equal(InputButtons.None, Sample(s, BindDevice.Keyboard, ["Mouse:Middle"]).Buttons);
+    }
+
+    [Fact]
+    public void A_version_1_file_gets_middle_mouse_for_zoom_cycle_where_free()
+    {
+        // A version 1 file saved Zoom cycle's keyboard slots empty (there was no keyboard row): it gets the default.
+        var v1 = BindingSet.FromJson("""{ "version": 1, "keyboard": { "ZoomCycle": [null, null], "Reload": ["Key:K", null] } }""", out var notes);
+        Assert.Equal("Mouse:Middle", v1.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Equal("Key:K", v1.Get(BindDevice.Keyboard, GameAction.Reload, 0));
+        Assert.Empty(notes);
+        // A version 1 file that gave middle mouse to another action keeps it there; Zoom cycle stays unbound, with a note.
+        var taken = BindingSet.FromJson("""{ "version": 1, "keyboard": { "ZoomCycle": [null, null], "Jump": ["Key:Space", "Mouse:Middle"] } }""", out var takenNotes);
+        Assert.Equal("Mouse:Middle", taken.Get(BindDevice.Keyboard, GameAction.Jump, 1));
+        Assert.Null(taken.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Single(takenNotes);
+        // A version 2 file that cleared Zoom cycle keeps it cleared (the player's choice), and a saved set round-trips.
+        var cleared = Fresh();
+        cleared.Clear(BindDevice.Keyboard, GameAction.ZoomCycle, 0);
+        var back = BindingSet.FromJson(cleared.ToJson(), out _);
+        Assert.Null(back.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
+        Assert.Contains("\"version\": 2", cleared.ToJson());
+    }
+
     [Fact]
     public void The_controller_defaults_are_the_sm1_layout_of_the_binding_table()
     {
@@ -284,9 +325,36 @@ public class ControlBindingsTests
         Assert.Equal(InputButtons.Execute, info.Buttons);
         Assert.True(info.ExtendedOnly && info.Keyboard && info.Controller && info.NeedsCapture);
         Assert.DoesNotContain(ControlActions.For(BindDevice.Keyboard, extended: false), a => a.Action == GameAction.Execute);
-        Assert.Equal(GameAction.Execute, Enum.GetValues<GameAction>().Last());   // appended last: the saved numbers of every older action stay
+        Assert.Equal(21, (int)GameAction.Execute);   // appended after Stab: the saved numbers of every older action stay (HUD options' Hide HUD comes after it)
         Assert.Equal(InputButtons.Execute, Sample(s, BindDevice.Keyboard, ["Key:Q"]).Buttons);
         Assert.NotEqual(InputButtons.Melee, InputButtons.Execute);   // its own action, never a melee input
+    }
+
+    // ---- HUD options (owner 2026-12-01: Hide HUD, default F10, rebindable under Interface) ----
+
+    [Fact]
+    public void Hide_hud_is_f10_on_the_keyboard_under_interface_and_appended_last()
+    {
+        var s = Fresh();
+        Assert.Equal("Key:F10", s.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        Assert.Null(s.Get(BindDevice.Keyboard, GameAction.HideHud, 1));
+        var info = ControlActions.Info(GameAction.HideHud);
+        Assert.Equal("Interface", info.Group);
+        Assert.Equal(InputButtons.None, info.Buttons);   // client only: no sim input
+        Assert.True(info.Keyboard && !info.Controller && !info.ExtendedOnly);
+        Assert.Contains(ControlActions.For(BindDevice.Keyboard, extended: false), a => a.Action == GameAction.HideHud);
+        Assert.Equal(GameAction.HideHud, Enum.GetValues<GameAction>().Last());
+        Assert.Null(BindingSet.Reserved(BindDevice.Keyboard, "Key:F10"));
+        Assert.True(s.Assign(BindDevice.Keyboard, GameAction.HideHud, 0, "Key:H"));
+        Assert.Equal("Key:H", s.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        // An old controls.json without it takes F10 where the file left it free, and none where the file bound F10 itself.
+        var loaded = BindingSet.FromJson("""{ "version": 1, "keyboard": { "Reload": ["Key:R", null] } }""", out var notes);
+        Assert.Equal("Key:F10", loaded.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        Assert.Empty(notes);
+        var taken = BindingSet.FromJson("""{ "version": 1, "keyboard": { "Reload": ["Key:F10", null] } }""", out var takenNotes);
+        Assert.Equal("Key:F10", taken.Get(BindDevice.Keyboard, GameAction.Reload, 0));
+        Assert.Null(taken.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
+        Assert.Single(takenNotes);
     }
 
     /// <summary>A controls.json saved before executions (no Execute entry) loads exactly as it was saved; Execute takes Q only where the file left it free.</summary>

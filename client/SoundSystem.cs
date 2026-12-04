@@ -205,6 +205,7 @@ public partial class SoundSystem : Node
     {
         if (on == _clipGuard) return;
         _clipGuard = on;
+        s_clipGuardOn = on;
         int hard = -1;
         for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
             if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter) { hard = i; break; }
@@ -219,7 +220,7 @@ public partial class SoundSystem : Node
         {
             var e = AudioServer.GetBusEffect(0, i);
             if (e == _softLimiter) AudioServer.SetBusEffectEnabled(0, i, on);
-            else if (e is AudioEffectHardLimiter limiter) limiter.CeilingDb = on ? MusouSoundscape.GuardMasterCeilingDb : SoundMixPass.MasterCeilingDb;
+            else if (e is AudioEffectHardLimiter limiter) limiter.CeilingDb = MasterLimiterCeiling(on);   // on: the guard's; off: the master volume's own ceiling (hit-signatures P7)
         }
     }
 
@@ -245,6 +246,8 @@ public partial class SoundSystem : Node
         public required string Bus;
         public required AudioEffectCapture Tap;
         public float Ceiling;
+        /// <summary>The hard limiter the tap sits before (null when the bus has none): its ceiling is re-read at every read (review F9: the master slider moves it).</summary>
+        public AudioEffectHardLimiter? Limiter;
         public float PeakDb = -200f, MaxReduction;
         public long Frames, Over, Over3;
     }
@@ -257,14 +260,15 @@ public partial class SoundSystem : Node
         foreach (var (name, fallback) in new[] { (BusName, -0.5f), ("Master", SoundMixPass.MasterCeilingDb) })
         {
             float ceiling = fallback;
+            AudioEffectHardLimiter? hard = null;
             int bus = AudioServer.GetBusIndex(name);
             if (bus < 0) continue;
             int at = AudioServer.GetBusEffectCount(bus);
             for (int i = 0; i < AudioServer.GetBusEffectCount(bus); i++)
-                if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter limiter) { at = i; ceiling = limiter.CeilingDb; break; }
+                if (AudioServer.GetBusEffect(bus, i) is AudioEffectHardLimiter limiter) { at = i; ceiling = limiter.CeilingDb; hard = limiter; break; }
             var tap = new AudioEffectCapture { BufferLength = 1f };
             AudioServer.AddBusEffect(bus, tap, at);
-            _meters.Add(new Meter { Bus = name, Tap = tap, Ceiling = ceiling });
+            _meters.Add(new Meter { Bus = name, Tap = tap, Ceiling = ceiling, Limiter = hard });
         }
     }
 
@@ -286,6 +290,7 @@ public partial class SoundSystem : Node
         {
             int n = m.Tap.GetFramesAvailable();
             if (n <= 0) continue;
+            if (m.Limiter is { } limiter) m.Ceiling = limiter.CeilingDb;   // review F9: the ceiling after a slider change or the clip guard
             var frames = m.Tap.GetBuffer(n);
             foreach (var f in frames)
             {
@@ -370,13 +375,45 @@ public partial class SoundSystem : Node
     public static readonly bool MixClassic = OS.GetCmdlineUserArgs().Contains("--sound-mix-classic");
 
     /// <summary>The master bus at the options' master level with the pass's 10 % boost (<see cref="SoundMixPass.MasterBusDb"/>), and a limiter on it so the boost does not clip.</summary>
+    /// <remarks>hit-signatures P7 (2026-12-01): the limiter's ceiling follows the bus volume (<see cref="SoundMixPass.MasterLimiterCeilingDb"/>), because Godot applies the volume after the
+    /// bus's effects: the output leaves at -0.3 dBFS at most (it reached +0.53 with the ceiling at -0.3 and the slider full). <c>--old-master-ceiling</c> keeps -0.3 before the volume;
+    /// Musou Mode's clip guard, while on, keeps its own ceiling. Classic PvP and the menus only: Musou Mode and Warfront keep -0.3 before the volume (<see cref="SetClassicMatch"/>).</remarks>
     public static void ApplyMasterVolume(float linear)
     {
         AudioServer.SetBusVolumeDb(0, SoundMixPass.MasterBusDb(linear, MixClassic));
-        if (MixClassic) return;
+        AudioEffectHardLimiter? existing = null;
+        for (int i = 0; i < AudioServer.GetBusEffectCount(0) && existing is null; i++)
+            existing = AudioServer.GetBusEffect(0, i) as AudioEffectHardLimiter;
+        switch (SoundMixPass.MasterLimiterPlan(MixClassic, existing is not null))   // review F8: the steps and the ceiling are pinned engine-free (SoundMixPassTests)
+        {
+            case SoundMixPass.MasterLimiterStep.Update: existing!.CeilingDb = MasterLimiterCeiling(s_clipGuardOn); break;
+            case SoundMixPass.MasterLimiterStep.Add: AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = MasterLimiterCeiling(s_clipGuardOn), PreGainDb = 0f }); break;
+        }
+    }
+
+    /// <summary><c>--old-master-ceiling</c> (restore switch, hit-signatures P7): Master's limiter at -0.3 dB ahead of the bus volume, as before.</summary>
+    public static readonly bool OldMasterCeiling = OS.GetCmdlineUserArgs().Contains("--old-master-ceiling");
+
+    /// <summary>Master's hard limiter ceiling for the bus's current volume, or the clip guard's while <paramref name="clipGuardOn"/> (<see cref="SoundMixPass.MasterLimiterCeilingFor"/>).</summary>
+    static float MasterLimiterCeiling(bool clipGuardOn) =>
+        SoundMixPass.MasterLimiterCeilingFor(AudioServer.GetBusVolumeDb(0), clipGuardOn, MusouSoundscape.GuardMasterCeilingDb, OldMasterCeiling, s_classicMatch);
+
+    /// <summary>Musou Mode's clip guard is on (it owns Master's ceiling meanwhile; the buses are shared by every sound system).</summary>
+    static bool s_clipGuardOn;
+
+    /// <summary>Review finding 2 (2026-12-02): the match is Classic PvP, or no match runs (the menus); false in Musou Mode and Warfront, which keep the old ceiling.</summary>
+    static bool s_classicMatch = true;
+
+    /// <summary>
+    /// Review finding 2: the network view tells the sound which kind of match plays (every frame; false for Musou Mode and Warfront, true again when it leaves), and Master's hard limiter
+    /// takes that kind's ceiling at once (unless the clip guard owns it). No change: nothing done.
+    /// </summary>
+    public static void SetClassicMatch(bool classic)
+    {
+        if (classic == s_classicMatch) return;
+        s_classicMatch = classic;
         for (int i = 0; i < AudioServer.GetBusEffectCount(0); i++)
-            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter) return;
-        AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = SoundMixPass.MasterCeilingDb, PreGainDb = 0f });
+            if (AudioServer.GetBusEffect(0, i) is AudioEffectHardLimiter limiter) { limiter.CeilingDb = MasterLimiterCeiling(s_clipGuardOn); break; }
     }
 
     /// <summary>
@@ -1344,7 +1381,7 @@ public partial class SoundSystem : Node
         var mix = raw ? MixOf(a) : MixOf(a).With(a.Offset);
         // ui/menu-rebuild: the Options menu's music, effects and voice volumes (0 dB at the default).
         float db = mix.VolumeDb + (raw ? 0f : GlobalGainDb + (a.Footstep ? FootstepGainDb : 0f)) + SmClient.Customizer.Model.LiveOptions.GainDb(SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event)) + SoundTuning.Live.GainDb(a.Group);   // sound/tuning-tool: the owner's group volume
-        if (!raw) db += SoundMixPass.TailGainDb(a.Offset.TailDb, _now - a.Started);   // sound/mix-and-reloads: the jump pack launch's tail
+        if (!raw) db += SoundMixPass.TailGainDb(a.Offset.TailDb, _now - a.Started, a.Offset.TailHold, a.Offset.TailFade);   // sound/mix-and-reloads: the jump pack launch's tail; hit-signatures: a post's own hold and fade (the Extended armour crunch; review F6: lands with the a2 default)
         if (!raw && (a.Emitter.LiveDb != 0f || a.Emitter.LiveLpf != 0f)) { db += a.Emitter.LiveDb; mix = mix with { Lpf = Math.Clamp(mix.Lpf + a.Emitter.LiveLpf, 0f, 100f) }; }   // weather W5: the Warfront wind bed's sheltered mix
         if (a.Emitter.Background && !raw) db += BackgroundDb;   // musou/soundscape-tuning: the far war ducks under close combat (0 outside Musou Mode)
         db += SoundMixEffect.Gain(fx);   // sound/mix-expand: the owner's per-sound volume (silenced: far under the floor)

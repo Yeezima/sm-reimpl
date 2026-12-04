@@ -65,15 +65,19 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
 
     static bool InRoom(Vector3 p, Vector3 room) => MathF.Abs(p.X - room.X) <= 5f && MathF.Abs(p.Y - room.Y) <= 5f;
 
-    /// <summary>Kills a living player through a Deploy of its current loadout (the quickest death a test can cause), and steps until it is back.</summary>
-    static PlayerState DieAndRespawn(World w, int id)
+    /// <summary>
+    /// Kills a living player through a Deploy of its current loadout (the quickest death a test can cause), and steps until it is back. <paramref name="pick"/>: the respawn choice made while dead (death
+    /// screen M3b: each death starts with the spawn room picked, so a choice is made on the death screen); a held point then waits its extra <see cref="SpawnTimes.PointExtraSeconds"/>.
+    /// </summary>
+    static PlayerState DieAndRespawn(World w, int id, SpawnChoice? pick = null, bool picked = true)
     {
         var p = w.Players[id];
         Assert.NotNull(w.SetNextLoadout(id, new LoadoutChoice(p.Class, Primary: p.Primary, Perk1: p.Perk1)));
         Assert.True(w.RequestDeploy(id));
         Run(w, 1);
         Assert.False(w.Players[id].Alive);
-        Run(w, 1);
+        if (pick is { } c) Assert.Equal(picked, w.SetSpawnChoice(id, c));
+        for (int k = 0; k < 200 && !w.Players[id].Alive; k++) Run(w, 1);
         Assert.True(w.Players[id].Alive);
         return w.Players[id];
     }
@@ -239,22 +243,18 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
         Assert.False(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 2)));                           // not itself
 
         // Chosen: next to the carrier, clear of it.
-        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 1)));
-        var back = DieAndRespawn(w, 2);
+        var back = DieAndRespawn(w, 2, new SpawnChoice(SpawnChoiceKind.Homer, 1));
         float d = Vector3.Distance(back.Position, w.Players[1].Position);
         output.WriteLine($"carrier at {carrier.Position}, respawned at {back.Position}, {d:0.00} m");
         Assert.InRange(d, 2f * Config.CapsuleRadius + 0.1f, 3.2f);
-        Assert.Equal(SpawnChoiceKind.Homer, w.SpawnChoiceOf(2).Kind);   // the choice stands
+        Assert.Equal(SpawnChoiceKind.Homer, w.SpawnChoiceOf(2).Kind);   // the choice stands while alive (death screen M3b: the next death forgets it)
 
         // A perkless ally chosen (a stale or forged choice): the spawn room.
-        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 3)));
-        Assert.True(InRoom(DieAndRespawn(w, 2).Position, MarineRoom));
+        Assert.True(InRoom(DieAndRespawn(w, 2, new SpawnChoice(SpawnChoiceKind.Homer, 3)).Position, MarineRoom));
         // An enemy carrier chosen: the spawn room.
-        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 4)));
-        Assert.True(InRoom(DieAndRespawn(w, 2).Position, MarineRoom));
+        Assert.True(InRoom(DieAndRespawn(w, 2, new SpawnChoice(SpawnChoiceKind.Homer, 4)).Position, MarineRoom));
 
         // The carrier dead: neither offered nor used.
-        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 1)));
         w.SetNextLoadout(1, new LoadoutChoice(SmTac, Perk1: ChHomer));
         w.RequestDeploy(1);
         Run(w, 1);
@@ -264,6 +264,7 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
         w.SetNextLoadout(2, new LoadoutChoice(SmTac));
         w.RequestDeploy(2);
         Run(w, 1);   // 2 dies while 1 respawns this tick: 1 is back in its room
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 1)));   // picked while dead, the carrier dead a tick before
         Run(w, 1);
         Assert.True(w.Players[2].Alive);
         Assert.True(InRoom(w.Players[2].Position, MarineRoom));
@@ -277,8 +278,7 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
         Run(w, 1);
         Assert.Equal(MatchState.Playing, w.State);
         Assert.Equal([SpawnChoice.SpawnRoom], w.SpawnOptions(2));
-        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));   // asked before it is held
-        Assert.True(InRoom(DieAndRespawn(w, 2).Position, MarineRoom));                       // not held: the spawn room
+        Assert.True(InRoom(DieAndRespawn(w, 2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)).Position, MarineRoom));   // asked before it is held: the spawn room
         Assert.False(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 5)));  // no such point
 
         // Player 1 captures A.
@@ -291,15 +291,14 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
         Assert.Equal([SpawnChoice.SpawnRoom, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)], w.SpawnOptions(2));
         Assert.Equal([SpawnChoice.SpawnRoom], w.SpawnOptions(3));   // Chaos does not hold it
 
-        var back = DieAndRespawn(w, 2);
+        var back = DieAndRespawn(w, 2, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0));   // death screen M3b: 5 s after the Deploy's immediate respawn
         output.WriteLine($"walked from {from}; capturer at {w.Players[1].Position}; respawned at {back.Position}");
         Assert.True(A.Contains(back.Position), $"{back.Position}");
         float gap = 2f * Config.CapsuleRadius + 0.1f;
         Assert.True(Vector2.Distance(new(back.Position.X, back.Position.Y), new(w.Players[1].Position.X, w.Players[1].Position.Y)) >= gap);   // not inside the capturer
 
         // A Chaos player asking for A gets its room.
-        Assert.True(w.SetSpawnChoice(3, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
-        Assert.True(InRoom(DieAndRespawn(w, 3).Position, ChaosRoom));
+        Assert.True(InRoom(DieAndRespawn(w, 3, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)).Position, ChaosRoom));
     }
 
     [Fact]
@@ -309,8 +308,7 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
         w.Spawn(1, SmTac); w.Spawn(2, CsmTac);
         Run(w, 2);
         Assert.Equal([SpawnChoice.SpawnRoom], w.SpawnOptions(1));
-        Assert.True(w.SetSpawnChoice(1, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)));
-        Assert.True(InRoom(DieAndRespawn(w, 1).Position, MarineRoom));
+        Assert.True(InRoom(DieAndRespawn(w, 1, new SpawnChoice(SpawnChoiceKind.ControlPoint, 0)).Position, MarineRoom));
     }
 
     [Fact]
@@ -504,6 +502,39 @@ public class PvpDeploySpawnTests(ITestOutputHelper output)
         Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);
         Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
         Assert.Equal(0, h.Server.SpawnRequestsStale);
+    }
+
+    /// <summary>
+    /// Death screen M3b review fix (M1): the world forgets the choice at each death; a client that keeps a standing choice (<c>--old-death-screen</c>) resends it unchanged, with the same revision,
+    /// and the server takes it again: an equal revision is a duplicate only while the world has not forgotten the choice since it was taken. Before the fix the resend was dropped and every later
+    /// respawn was in the spawn room. The deaths here are Deploy suicides (the world forgets at them too); the respawn at a carrier after a choice sent in the death is the world tests' part.
+    /// </summary>
+    [Fact]
+    public void A_standing_choice_resent_with_the_same_revision_after_a_death_is_taken_again()
+    {
+        var (h, me, a, _) = ThreeClients(11);
+        var world = h.Server.World;
+        Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // revision 1
+        Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+        Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // a duplicate before any death: no change
+        Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+        int stale = h.Server.SpawnRequestsStale;
+        for (int death = 1; death <= 2; death++)
+        {
+            int forgets = world.SpawnChoiceForgets(me.PlayerId);
+            Assert.True(world.DevKill(me.PlayerId));
+            Assert.True(CustomFixture.RunUntil(h, () => world.SpawnChoiceForgets(me.PlayerId) > forgets && world.Players[me.PlayerId].Alive, TimeSpan.FromSeconds(2)));
+            Assert.Equal(forgets + 1, world.SpawnChoiceForgets(me.PlayerId));
+            Assert.Equal(SpawnChoice.SpawnRoom, world.SpawnChoiceOf(me.PlayerId));   // forgotten at the death
+            Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // the standing choice's resend: the same choice, the same revision
+            Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+            Assert.True(me.SendSpawnChoice(Homer(a))); Settle(h);   // a further resend before the next death stays a duplicate
+            Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
+        }
+        Assert.Equal(stale, h.Server.SpawnRequestsStale);
+        Assert.True(me.SendSpawnChoiceAt(SpawnChoice.SpawnRoom, 0)); Settle(h);   // an older revision is still stale after the forgets
+        Assert.Equal(stale + 1, h.Server.SpawnRequestsStale);
+        Assert.Equal(Homer(a), world.SpawnChoiceOf(me.PlayerId));
     }
 
     [Fact]

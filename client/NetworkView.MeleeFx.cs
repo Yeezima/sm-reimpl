@@ -113,12 +113,14 @@ public partial class NetworkView
                 : _soundTriggers.ChargeHitContainers.Values.Distinct(StringComparer.OrdinalIgnoreCase)
                     .SelectMany(c => new[] { true, false }.SelectMany(up => _catalogue.Resolve(new FxMaterialTrigger(c, ""), ShotHit.Body, 0, up)))
                     .Select(p => p.Name).Distinct(StringComparer.Ordinal).ToList();
+            var contactCatalogue = TreatmentA ? _catalogue : null;   // hit-signatures treatment A: the melee hit containers' armour effects, read and compiled with the melee effects only
             _meleeFxLoad = Task.Run(() =>
             {
                 try
                 {
                     var data = MeleeEffects.Load(dir, names);
-                    var wanted = data.EffectNames.Append(SwordHitFx).Append(PowerFlash.MainEffect).Append(PowerFlash.SecondaryEffect).Concat(ChargeImpactEffects).Concat(chargeContainerFx).Distinct(StringComparer.Ordinal).ToList();
+                    var contactFx = contactCatalogue is null ? new List<string>() : HitContactMeleeLoadSafe(contactCatalogue, dir, names);   // review finding 5: its failure leaves the melee effects on
+                    var wanted = data.EffectNames.Append(SwordHitFx).Append(PowerFlash.MainEffect).Append(PowerFlash.SecondaryEffect).Concat(ChargeImpactEffects).Concat(chargeContainerFx).Concat(contactFx).Distinct(StringComparer.Ordinal).ToList();
                     var systems = library is null ? new Dictionary<string, CSystem>() : CompileSystems(library, wanted, new List<string>());
                     var decals = library is null ? new Dictionary<string, byte[]>() : library.Textures(FxPlayer.DecalNames(systems.Values));
                     return new MeleeFxLoad(data, systems, decals);
@@ -141,6 +143,7 @@ public partial class NetworkView
         if (PowerFlash.Build(loaded.Systems.Values) is { } powerCloud) _fx.Preload(new Dictionary<string, CSystem> { [PowerFlash.CloudName] = powerCloud }, new Dictionary<string, byte[]>());
         if (StompFx.Build(loaded.Systems.Values, CmdArg("stomp-ring")) is { } shockwave) _fx.Preload(new Dictionary<string, CSystem> { [StompFx.ShockwaveName] = shockwave }, new Dictionary<string, byte[]>());
         _meleeFx = loaded.Data;
+        if (TreatmentA) HitContactBuild();   // review finding 3: the melee contact effects at load, not on the first hit's frame (MeleeContactSystem keeps a guard call)
         foreach (var w in _meleeFx.Wargear) foreach (var a in _meleeFx.Stomps(w)) foreach (var e in a.Entries) if (e.Radius > 0f) PoundRing.Request(e.Radius);   // the rings' pixels on a worker now
         var withStomps = _meleeFx.Wargear.Where(w => _meleeFx.Stomps(w).Count > 0).Order(StringComparer.Ordinal).ToList();
         GD.Print($"melee effects: {withStomps.Count} wargear files with blast strikes ({string.Join(", ", withStomps.Select(w => $"{w}: {string.Join("/", _meleeFx.Stomps(w).Select(a => a.Action))}"))}); " +

@@ -414,7 +414,8 @@ public partial class ModelViewer : Node3D
             }
             int wait = args.GetValueOrDefault("wait-players") is { } w && int.TryParse(w, out var n) ? n : bot ? 2 : 1;
             var side = NetworkView.ParseSide(args.GetValueOrDefault("side"));
-            _network = new NetworkView(gameDir, args.GetValueOrDefault("connect") ?? "", bot, wait, args.ContainsKey("show-collision"), args.ContainsKey("wait-melee"), args.ContainsKey("bot-melee"),
+            string target = args.GetValueOrDefault("connect") ?? "";
+            _network = new NetworkView(gameDir, target, bot, wait, args.ContainsKey("show-collision"), args.ContainsKey("wait-melee"), args.ContainsKey("bot-melee"),
                                       args.GetValueOrDefault("class"),
                                       new LoadoutRequest(args.GetValueOrDefault("primary"), args.GetValueOrDefault("pistol"), args.GetValueOrDefault("melee"),
                                                          string.Equals(args.GetValueOrDefault("bot-loadout"), "random", StringComparison.OrdinalIgnoreCase),
@@ -426,6 +427,8 @@ public partial class ModelViewer : Node3D
                                       args.ContainsKey("wait-jump"), args.ContainsKey("bot-jump-free"))
                                       {
                                           Name = "Network", RequestedSide = side ?? SmSim.Team.None, PatientConnect = rejoin,
+                                          ProfileOverride = _followProfile is { } follow && follow.Host == target ? follow.Content : null,   // host rules M2: the server's profile this address asked for
+                                          ProfileSwitchesSoFar = _profileSwitches,   // host rules M2: ProfileFollow.Decide refuses at the cap (the view shows its refusal; a bot ends)
                                           ShowScoreboard = args.ContainsKey("show-scoreboard"), WaitMatchEnd = args.ContainsKey("wait-match-end"),
                                           Spectate = args.GetValueOrDefault("spectate") ?? (args.ContainsKey("spectate") ? "action" : args.ContainsKey("observe") ? "observe" : null),
                                           Observe = args.ContainsKey("observe"), ObservePose = args.GetValueOrDefault("observe-pose"), ObserveTour = args.GetValueOrDefault("observe-tour"), ObserveFollow = args.ContainsKey("observe-follow"),   // protocol 46: a spectator (NetworkView.Observer.cs)
@@ -492,6 +495,7 @@ public partial class ModelViewer : Node3D
     /// <summary>The Join button: leaves the front end and starts the networked view with the active loadout (the same arguments <c>--connect</c> takes).</summary>
     void OnJoin(JoinRequest request, bool rejoin = false)
     {
+        if (!rejoin) { _followProfile = null; _profileSwitches = 0; }   // host rules M2: a new join from the menu starts on the lobby's profile again
         var args = new Dictionary<string, string?>(_launchArgs, StringComparer.OrdinalIgnoreCase) { ["connect"] = request.Host };
         foreach (var (key, value) in request.Plan.ToArgs()) args[key] = value;
         if (request.Spectate) args["observe"] = "";   // protocol 46: the lobby menu's SPECTATE row (not remembered: the next Join is a player's again)
@@ -546,6 +550,33 @@ public partial class ModelViewer : Node3D
     Dictionary<string, string?>? _networkArgs;   // the arguments the running networked view was started with (a rotation rejoin reuses them)
 
     /// <summary>
+    /// Host rules M2: the content profile a server asked this client to follow (its address and the profile), which every join to that address uses (<see cref="NetworkView.ProfileOverride"/>) until
+    /// the player goes back to the menu or joins elsewhere. The lobby's remembered profile is never changed by it (lead decision 2026-12-01: it lasts for that server only).
+    /// </summary>
+    (string Host, SmSim.ContentExtras Content)? _followProfile;
+    /// <summary>Host rules M2: switches in a row without a join that reached the match (<see cref="SmNet.ProfileFollow.MaxSwitches"/> stops a loop).</summary>
+    int _profileSwitches;
+
+    /// <summary>
+    /// Host rules M2 (owner 2026-12-01: players swap to the joined server's active profile and follow it if it changes later): the join stopped at the Challenge because the server plays another
+    /// Classic PvP profile (<see cref="NetworkView.ProfileSwitchWanted"/>). The view is replaced by one joining the same address on that profile, silently: the loading screen stays. A rotation
+    /// rejoin keeps the followed profile, and its own Challenge names a profile the server changed at the match boundary, which is followed the same way. From the front end and from
+    /// <c>--connect</c> (bots included). After <see cref="SmNet.ProfileFollow.MaxSwitches"/> switches in a row the refusal line shows instead.
+    /// </summary>
+    bool TryProfileSwitch()
+    {
+        if (_network is not { } view || view.ProfileSwitchWanted is not { } to || _networkArgs is not { } args || args.ContainsKey("play-demo")) return false;
+        string host = args.GetValueOrDefault("connect") ?? "";
+        _profileSwitches++;
+        _followProfile = (host, to);
+        GD.Print($"join: {host} plays the {SmSim.ContentProfiles.Name(to)} content profile; joining again on it (switch {_profileSwitches} of at most {SmNet.ProfileFollow.MaxSwitches} in a row; the lobby's own profile is unchanged)");
+        DropNetwork();
+        if (_fromFrontEnd && FrontEndLaunch.Current is { } request) OnJoin(request, rejoin: true);
+        else StartNetwork(args, _gameDir, rejoin: true);
+        return true;
+    }
+
+    /// <summary>
     /// classic-maps-all (protocol 79): the networked view saw the end of a match on a server that rotates its maps (<see cref="NetworkView.RotateRequested"/>): it is replaced by a new one
     /// joining the same address (from the front end's Join, the same request; from <c>--connect</c>, the same arguments). The Challenge of the new join names the next map.
     /// </summary>
@@ -572,6 +603,7 @@ public partial class ModelViewer : Node3D
         DropNetwork();
         _fromFrontEnd = false;
         _musouRetried = false;   // the next join from the menu is a new one
+        _followProfile = null; _profileSwitches = 0;   // host rules M2: and starts on the lobby's own profile
         FrontEndLaunch.Current = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
         if (_frontEnd is { } oldFront) { oldFront.Release(); oldFront.GetParent()?.QueueFree(); _frontEnd = null; }   // fix/leave-cleanup: never two front ends
@@ -723,6 +755,8 @@ public partial class ModelViewer : Node3D
         if (_backHint is not null) _backHint.Visible = _network is { } hinted && hinted.ConnectionFailed;
         LeaveCheckStep();   // fix/leave-cleanup test aid (ModelViewer.LeaveCheck.cs)
         if (TryMusouRetry()) return;   // a Classic PvP join refused because of the own Musou server: stopped, joined again (no message)
+        if (TryProfileSwitch()) return;   // host rules M2: the server plays another Classic PvP profile: join again on it (no message)
+        if (_network is { JoinedOnce: true }) _profileSwitches = 0;   // a join that reached the match ends a run of switches
         if (TryRotationRejoin()) return;   // classic-maps-all: the server moves on to its next map: join the same address again
         // --auto-back <seconds> (test aid): the Esc of a join that goes nowhere, pressed after that long.
         if (_fromFrontEnd && _launchArgs.GetValueOrDefault("auto-back") is { } autoBack && double.TryParse(autoBack, System.Globalization.CultureInfo.InvariantCulture, out var backAfter)

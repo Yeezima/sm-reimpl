@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using SmContent;
 using SmSim;
+using SmClient.Customizer.Model;
 
 namespace SmClient;
 
@@ -338,7 +339,7 @@ public sealed partial class Hud
     void DrawObjectives(Vector2 vs)
     {
         var d = Data;
-        if (!d.Seize || !d.Alive) return;
+        if (!d.Seize || !d.Alive || d.ClassicDeathUp) return;   // M3b review (owner 2026-12-03): none while the Classic death screen is up
         var c = vs / 2f;
         const float mx = 80f, myTop = 215f, myBottom = 290f;   // the margins keep clamped markers off the bar and the corner panels
         var placed = new List<Vector2>();
@@ -358,6 +359,7 @@ public sealed partial class Hud
             // Markers that would sit on top of one another (e.g. two points in the same direction) are spread sideways.
             for (int tries = 0; tries < 4 && placed.Exists(q => MathF.Abs(q.X - pos.X) < 60f && MathF.Abs(q.Y - pos.Y) < 70f); tries++) pos.X += 64f;
             placed.Add(pos);
+            BeginScaledAbout(pos, _opt.PartScale(HudPart.PointMarkers));   // HUD options: each marker at its own scale times the HUD scale, about its place
             bool defend = p.Owner == Rel.Own && p.Progress >= 0.999f && !p.Contested;
             var textCol = p.Contested ? White.Lerp(RedText, 0.5f + 0.5f * MathF.Sin((float)_time * 12f)) : ClockGold;
             // ui/hud-fidelity: an owned or contested point and a point being captured show the decorator movie's art (footage t 8 s: the gold triangle, the gold eagle); a quiet
@@ -384,5 +386,6 @@ public sealed partial class Hud
             DrawCaptureBar(p, new Vector2(pos.X, pos.Y + 41f));   // fidelity gap 10: the point decorator's capture bar
             Txt($"{p.Distance:F0} m", pos.X, pos.Y + 62f, 14, new Color(0.85f, 0.85f, 0.85f, 0.85f), 0, 3);
         }
+        EndPart();
     }
 }

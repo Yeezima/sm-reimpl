@@ -280,7 +280,7 @@ public partial class NetworkView
             _wfDownLayer.AddChild(_wfDownLabel);
             AddChild(_wfDownLayer);
         }
-        _wfDownLayer.Visible = true;
+        _wfDownLayer.Visible = HudShown;   // Hide HUD hides the down line (owner 2026-12-01 "everything 2D")
         if (_wfDownLabel!.Text != line) _wfDownLabel.Text = line;
     }
 }

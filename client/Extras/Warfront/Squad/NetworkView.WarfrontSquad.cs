@@ -50,7 +50,12 @@ public partial class NetworkView
         _gameSpace.AddChild(view.Markers);
         var fit = WarfrontFitRoot(_hudView);   // the squad's HUD and panel are laid out in the 1920 by 1080 space: fitted to the window and centred (W5c second pass)
         fit.AddChild(view.Hud);
-        fit.AddChild(view.Panel);
+        // The squad panel (F4) is a menu: it stays usable under Hide HUD, so it sits in its own layer beside the HUD's (same layer number, above it), not under the hidden HUD; --no-hud hides it as before.
+        var panelLayer = new CanvasLayer { Name = "WarfrontSquadPanel", Layer = 1, Visible = !NoHud };
+        var panelFit = new SmClient.Extras.Warfront.WarfrontUiFit { Name = "WarfrontSquadPanelFit" };
+        panelLayer.AddChild(panelFit);
+        panelFit.AddChild(view.Panel);
+        AddChild(panelLayer);
         AddChild(view);
         _wfSquad = view;
     }

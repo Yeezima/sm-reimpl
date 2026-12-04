@@ -887,6 +887,7 @@ public sealed partial record SimConfig
             if (!LascannonTapReload) w.Write("old-lascannon-reload");   // sim/lascannon-tap-reload (protocol 78): only when off
             if (!ChargeAllyBump) w.Write("old-ally-bump");          // charge-ally-bump (protocol 66): only when off (older hashes unchanged)
             if (!Rules.IsDefault) { w.Write("rules"); w.Write(RuleSetCodec.Encode(Rules)); }   // host rules M1: the whole set, only when not the default (older hashes unchanged)
+            if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); w.Write(SmSim.SpawnTimes.RapidHomeFactor); w.Write(SmSim.SpawnTimes.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
             var hashed = Extras & ~ContentExtras.Weather;
@@ -1290,7 +1291,8 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             if (Collision is not null && next.Alive && (next.Position.Z < Collision.Character.Min.Z - Config.KillDepth
                     || (before.Alive && Collision.KillsPlayer(before.Position, next.Position, Config.CapsuleHeight))))
                 next = Combat.Killed(next, Config);   // fell out of the level, or into one of its kill volumes (M18)
-            if (!next.Alive && next.RespawnLeft <= 0f && !deployed)   // a Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn
+            // A Deploy's death shows for one tick (the kill feed, the scoreboard) before the respawn; death screen M3b: a picked control point waits SpawnTimes.PointExtraSeconds more.
+            if (!next.Alive && next.RespawnLeft <= 0f && !deployed && !HoldForPoint(id, next))
             {
                 next = WithNextLoadout(next);   // a loadout change waiting for this respawn
                 _respawns.Add(id);
@@ -1313,10 +1315,15 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             if (fired && next.Alive && Loadouts.InHand(Config, next) is { } weapon)   // a player who fell out of the level this tick does not shoot
             {
                 int weaponIndex = Loadouts.WeaponIndex(Config, next, next.Slot);
-                if (Shots.ProjectileOf(weapon, events.ShotStage) is { } projectile) launches.Add((id, next, input, weaponIndex, events.ShotStage, projectile, false, weapon));
+                // Move fire (item 1b, on target; Extended + Warfront): a converged shot (a real camera ray: the input's origin offset, MoveFire.Converged) leaves from the eye the shooter aimed from,
+                // before this tick's move (the client converges its shot origin on the camera ray from that eye: Combat.ShotOrigin then lies on the ray); the scatter is the state after the tick's.
+                // Before, the tick's own move (up to about 0.55 m in a dash, more in a charge) shifted the ray off the crosshair. A bot's aim error (direction offsets only) and AI send no origin
+                // offset and keep the eye after the move. The client's own-shot picture uses the same rule (MoveFire.ShotRay).
+                var aimedFrom = MoveFire.AimedFrom(before, next, input, Config);
+                if (Shots.ProjectileOf(weapon, events.ShotStage) is { } projectile) launches.Add((id, aimedFrom, input, weaponIndex, events.ShotStage, projectile, false, weapon));
                 else
                 {
-                    shots.Add((id, input, next, weapon, events.ShotStage, _shots.Count));
+                    shots.Add((id, input, aimedFrom, weapon, events.ShotStage, _shots.Count));
                     _shots.Add(new ShotEvent(Tick, id, weaponIndex, events.ShotStage, 0));   // where it went is filled in when it resolves
                 }
             }
@@ -1371,6 +1378,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         StepPickups(aliveBefore);   // fidelity gap 1: collections, expiry, the deaths' drops (Pickups.cs)
         ExtrasExecutionStep();   // EXTRAS-HOOK: executions after this tick's deaths (Classic: the finisher offers of this tick's melee kills; the lock, contact and end checks)
         StepMatch();
+        NoteDeathsForSpawnTimes();   // death screen M3b: a death of this tick starts with the spawn room picked (classic PvP; SpawnChoice.cs, SpawnTimes.cs)
         RecordBodies();   // sim/player-collision: this tick's end states, as the snapshot after it carries them (WorldBodies.cs)
     }
 

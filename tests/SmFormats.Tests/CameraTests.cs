@@ -150,6 +150,7 @@ public class CameraTests
 
         // Zoom levels (fix/camera-zoom-misc): read only where the aim set says aim_use_zoom_levels (the sniper's), not for the bolter whose wargear also lists some.
         Assert.Equal([10f, 10f], sniper.ZoomFovs);
+        Assert.Equal([5f], sniper.ZoomSpareFovs);   // zoom-steps-1201: fov_3 after num_zoom_levels 2 (the client's second stalker step, interpretation)
         Assert.Contains("zoom_levels 10 / 10", sniper.Evidence);
         Assert.Null(bolter.ZoomFovs);
 

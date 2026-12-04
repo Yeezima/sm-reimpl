@@ -272,6 +272,7 @@ public partial class NetworkView
     void UpdateSound(PlayerState me, IReadOnlyList<PlayerState> others, double delta)
     {
         if (_client is null || _config is null) return;
+        SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // review finding 2: Musou Mode and Warfront keep Master's old limiter ceiling (a no-op when unchanged)
         GrenadeTrack(me, others);   // grenade effects: who threw each frag in the world (NetworkView.GrenadeFx.cs)
         if (!SoundReady() || _sound is null || _soundTriggers is null) { SoundMeleeOthers(me, others); return; }   // hit reactions: others' inferred melee hits still flinch their victims without sound
         ClassicRecordMixFrame();   // --record-mix (test aid)
@@ -750,7 +751,14 @@ public partial class NetworkView
                     var at = new SoundEmitter { Position = ToGodot(end), Label = $"impact of P{_client.PlayerId}", OneShot = true };
                     var offset = ImpactSounds.ImpactOffset(ImpactTreatmentArg, hitSound, hitScan: weapon.Delivery == DeliveryKind.Raycast);   // sound/impacts: the owner's deeper, muddier impacts
                     if (hit == ShotHit.World) { at.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(Surfaces.NameOf(surface))); PostLevelImpact(hitSound, at, offset); }
-                    else { PostPlayerHitSound(hitSound, at, offset, ArmourUpForHit(hit, victim, own: true, OwnHitArmoured(victim))); OrkShotHit(victim, hit, index); }   // M38: armour and flesh layers together; Ork O8: a remote Ork grunts
+                    else if (!PartS) { PostPlayerHitSound(hitSound, at, offset, ArmourUpForHit(hit, victim, own: true, OwnHitArmoured(victim))); OrkShotHit(victim, hit, index); }   // M38: armour and flesh layers together; Ork O8: a remote Ork grunts (--old-hit-sound-state, Musou, Warfront)
+                    else
+                    {
+                        // hit-signatures R1: what the shot strikes by the armour book (booked once per shot; the effects and the predicted confirm read the same)
+                        PostStruckSound(hitSound, at, offset, OwnShotStruck(victim), melee: false, "R1", VictimLabel(victim));
+                        if (victim > 0) _ownImpacts.Predict(victim, hit == ShotHit.Head, _connectedFor);   // R3b: this hit's body impact has sounded
+                        OrkShotHit(victim, hit, index);
+                    }
                     CountSound(hit == ShotHit.World ? "impact" : "body hit");
                 }
             }
@@ -792,7 +800,8 @@ public partial class NetworkView
         {
             var armourUp = ArmourUpForHit(shot.Hit, shotVictim, own: false, shot.Armoured);   // the victim's armour bit: the shooter's view and the victim's alike
             ExtrasShotMaterial(shot, shotVictim, ref armourUp);   // EXTRAS-HOOK: an added mode names the material of its own target (Musou Mode: armoured Orks play armour and flesh, the others flesh)
-            PostPlayerHitSound(hitSound, at, offset, armourUp);
+            if (!PartS) PostPlayerHitSound(hitSound, at, offset, armourUp);   // --old-hit-sound-state, Musou, Warfront
+            else PostStruckSound(hitSound, at, offset, RemoteShotStruck(shot, shotVictim), melee: false, "R4", VictimLabel(shotVictim));   // hit-signatures R4: the server's armour bit (the own player: his own state)
         }
         CountSound(shot.Hit == ShotHit.World ? "impact" : "body hit");
     }
@@ -808,7 +817,7 @@ public partial class NetworkView
             // fx/melee-presentation: a charge (bull rush) or dash attack hit plays the data's charge impact, not the weapon's hit sound.
             var victim = _lastOthers.FirstOrDefault(o => o.PlayerId == hits.LastVictim);
             var at = victim.PlayerId == hits.LastVictim && hits.LastVictim > 0 ? victim.Position : me.Position;
-            PostMeleeHit(me, hits.LastVictim, at, charge: true, dash, "own hit report");
+            PostMeleeHit(me, hits.LastVictim, at, charge: true, dash, "own hit report", struck: PartS ? ReportStruck(hits) : null);   // hit-signatures M3: the report's own split
         }
         else if (hits.LastMelee)
         {
@@ -835,13 +844,14 @@ public partial class NetworkView
                 {
                     var struck = _lastOthers.FirstOrDefault(o => o.PlayerId == hits.LastVictim);
                     var spot = (struck.PlayerId == hits.LastVictim && hits.LastVictim > 0 ? struck.Position : me.Position) + new System.Numerics.Vector3(0f, 0f, 1.2f);
-                    PostDataMeleeHit(me, v.Heavy, v.Step, v.Secondary, $"P{hits.LastVictim}", ToGodot(spot), "own hit report");
+                    PostDataMeleeHit(me, v.Heavy, v.Step, v.Secondary, $"P{hits.LastVictim}", ToGodot(spot), "own hit report", struck: PartS ? ReportStruck(hits) : null, path: "M2");   // hit-signatures M2: the report's own split
                 }
                 else if (LogSound("melee")) GD.Print($"MELEE HIT SOUND t {_connectedFor:F3} P{me.PlayerId} report on P{hits.LastVictim}: already sounded at the strike");
             }
         }
         else if (rangedConfirm && !hits.LastSplash && Loadouts.InHand(_config, me) is { } w && _soundTriggers.File(w.Name) is { } wf && wf.Of("player_hit_something_action").FirstOrDefault() is { } confirm)
             HitConfirmSound(confirm, hits, w.Name);
+        if (!hits.LastMelee && !hits.LastSplash) LateBodyImpact(hits);   // hit-signatures R3b: an own ranged hit whose body impact never sounded gets one, late (Classic only)
     }
 
     readonly HitConfirmGate _hitConfirmGate = new();

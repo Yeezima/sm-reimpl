@@ -12,9 +12,9 @@ public class FirstShotIsolationTests
     [Fact]
     public void The_faithful_and_musou_hashes_do_not_move()
     {
-        // The pinned values (ConfigHashPins: None 0x6F2F6B2B1A7A41F0, Musou 0x4F982DFE8D7DFB35 for the default config) are unchanged; the restore switch alone moves nothing there.
+        // The pinned values (ConfigHashPins: None 0xE670FEA6CD4A06F3, Musou 0x4F982DFE8D7DFB35 for the default config) are unchanged; the restore switch alone moves nothing there.
         var d = new SimConfig();
-        Assert.Equal(0x6F2F6B2B1A7A41F0UL, d.Hash());
+        Assert.Equal(0xE670FEA6CD4A06F3UL, d.Hash());
         Assert.Equal(0x4F982DFE8D7DFB35UL, (d with { Extras = ContentExtras.Musou }).Hash());
         Assert.Equal(d.Hash(), (d with { OldFirstShot = true }).Hash());
         Assert.Equal((d with { Extras = ContentExtras.Musou }).Hash(), (d with { Extras = ContentExtras.Musou, OldFirstShot = true }).Hash());
@@ -27,7 +27,7 @@ public class FirstShotIsolationTests
     public void The_extended_and_warfront_hashes_move_once()
     {
         var d = new SimConfig();
-        Assert.Equal(0x064CA4A3C79D0A1CUL, (d with { Extras = ContentExtras.All }).Hash());   // 0x141DC5B87E297792 before the flag
+        Assert.Equal(0x6C620D55C695AD85UL, (d with { Extras = ContentExtras.All }).Hash());   // move fire (FirstShot.Version 2, 2026-12-01) on top of death screen M3b, recaptured on test/merge-batch-1203 (0xE04C2E8BCC56FC47 with M3b alone, 0x29E657BE51405239 with move fire alone); 0x141DC5B87E297792 before the flag
         Assert.NotEqual((d with { Extras = ContentExtras.All & ~ContentExtras.FirstShot }).Hash(), (d with { Extras = ContentExtras.All }).Hash());
         Assert.NotEqual((d with { Extras = ContentProfiles.WarfrontProfile & ~ContentExtras.FirstShot }).Hash(), (d with { Extras = ContentProfiles.WarfrontProfile }).Hash());
         Assert.True((d with { Extras = ContentExtras.All }).InstantFirstShot);

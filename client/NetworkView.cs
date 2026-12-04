@@ -193,6 +193,24 @@ public partial class NetworkView : Node3D
         }
     }
 
+    /// <summary>
+    /// Host rules M2: the content profile this view joins with instead of the lobby's or <c>--content</c> (the server's, after a join stopped to follow it; <see cref="GameClient.SwitchProfileTo"/>);
+    /// null: the usual choice. Set by <c>ModelViewer</c>; the lobby's remembered profile is never changed by it.
+    /// </summary>
+    public ContentExtras? ProfileOverride { get; init; }
+
+    /// <summary>Host rules M2: the profile switches made in a row before this view (<see cref="ClientOptions.ProfileSwitchesSoFar"/>; <see cref="SmNet.ProfileFollow.Decide"/> refuses at the cap).</summary>
+    public int ProfileSwitchesSoFar { get; init; }
+
+    /// <summary>Host rules M2 restore switch <c>--no-profile-follow</c>: a server of another profile refuses this client as before host rules M2 (the lobby line), no automatic rejoin.</summary>
+    internal static readonly bool NoProfileFollow = OS.GetCmdlineUserArgs().Contains("--no-profile-follow");
+
+    /// <summary>Host rules M2: the profile the server asked this join to switch to (the join stopped before its Hello), else null.</summary>
+    public ContentExtras? ProfileSwitchWanted => _client is { Status: ClientStatus.Rejected, SwitchProfileTo: { } to } ? to : null;
+
+    /// <summary>Host rules M2: this view reached the match (a Welcome), so a profile switch before it worked.</summary>
+    public bool JoinedOnce => _client is { PlayerId: >= 0 };
+
     /// <summary><c>--ork-data</c> (Ork O5 test aid): the Ork Boy with the data's values, as a server started with <c>--ork-data</c> (else the config hashes differ).</summary>
     static readonly bool OrkData = OS.GetCmdlineUserArgs().Contains("--ork-data");
 
@@ -258,11 +276,12 @@ public partial class NetworkView : Node3D
         {
             var endpoint = DemoPlayPath is null ? ParseEndpoint(_target) : null;   // M40 T0: a replayed demo needs no server
             // --content: the server's profile (the Ork Boy as class 6 only with the Orks; Parity, --ork-data on both for the data's values), so the config hashes agree.
-            var content = ContentArg();
+            var content = ProfileOverride ?? ContentArg();   // host rules M2: a join that follows the server's profile plays it (ModelViewer.TryProfileSwitch)
             GD.Print($"content: {ContentProfiles.Describe(content)}");
             MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData); MemStep("tuning");
             _config = WithPlayerCollisionArg(tuning.Config);   // sim/player-collision: --no-player-collision (NetworkView.Bodies.cs)
             _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(_config));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
+            SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // item 5 review nit: Master's limiter ceiling for this profile from the start (the loading screen), not only from the first sound frame
             _tuningSource = tuning.Placeholders.Any(p => p is nameof(SimConfig.Damage) or nameof(SimConfig.ClipSize) or nameof(SimConfig.HealthMax) or nameof(SimConfig.MeleeSteps) or nameof(SimConfig.Classes))
                 ? "partly placeholders (see server log)" : "from the install";
             _notes.AddRange(tuning.Notes);
@@ -313,6 +332,8 @@ public partial class NetworkView : Node3D
                 Observer = Observe,   // protocol 46: a spectator (NetworkView.Observer.cs)
                 StallKeepAlive = !NoStallKeepAlive,   // fix/stall-keepalive: a blocked main thread no longer gets the player timed out (NetworkView.Stall.cs)
                 ReviseOnMap = BotPresetWanted() ? BotPresetOnMap : null,   // 2026-11-07: a Classic PvP bot's fixed random loadout (NetworkView.BotLoadout.cs)
+                ProfileSwitchesSoFar = ProfileSwitchesSoFar,   // host rules M2: the follow's cap is ProfileFollow.Decide's
+                FollowServerProfile = DemoPlayPath is null && !NoProfileFollow,   // host rules M2: join again on the server's Classic PvP profile (--no-profile-follow: the refusal, as before)
             };
             // The front end's perks, looks and emblems (customizer, T8); a replayed demo keeps its recorded Hello.
             if (_demoPlayback is null) clientOptions = SmClient.FrontEnd.FrontEndLaunch.WithProfile(clientOptions);
@@ -347,6 +368,7 @@ public partial class NetworkView : Node3D
     public override void _ExitTree()
     {
         ExtrasExit();   // EXTRAS-HOOK: added content lets go of what it shared outside this view
+        SoundSystem.SetClassicMatch(true);   // review finding 2: the menus take Master's new limiter ceiling again
         LoadDraws3D(true);   // polish P3 review: a map load left between its build and its last warm-up never leaves the window's 3D off
         // Tell the server right away (best effort); otherwise it would drop this player only after its timeout.
         PadTeardown();
@@ -374,6 +396,7 @@ public partial class NetworkView : Node3D
             if (_overlay is not null) _overlay.Visible = _showInfo;
             return;
         }
+        if (!_bot && HideHudInput(e)) return;   // HUD options: the Hide HUD key, default F10 (NetworkView.HudOptions.cs)
         if (!_bot && SoundTunerInput(e)) return;   // sound/tuning-tool: F7
         if (!_bot && CancelEditorInput(e)) return;   // cancel-editor: F8 (NetworkView.CancelEditor.cs)
         if (!_bot && DevToolsInput(e)) return;   // dev-tools: F6 (NetworkView.DevTools.cs)
@@ -384,6 +407,7 @@ public partial class NetworkView : Node3D
         if (SpawnChoiceInput(e)) return;   // fix/pvp-deploy-spawn: the death screen's respawn choice (NetworkView.SpawnChoice.cs)
         LatencyProbeEvent(e);   // feel/controls test aid (--latency-probe): the delivery frame
         ControlEvent(e);   // feel/controls: presses and releases for the tap latch and the early tick (NetworkView.Controls.cs)
+        ZoomCycleEvent(e);   // zoom-steps-1201: the keyboard / mouse Zoom cycle (middle mouse by default; NetworkView.Camera.cs)
         bool executionLook = false;
         if (e is InputEventMouseMotion executionMotion && MouseCaptured && !OwnDead)
             ExtrasExecutionOrbitLook(-executionMotion.Relative.X * MouseYawPerPixel * MouseLook, -executionMotion.Relative.Y * SmClient.Customizer.Model.LiveOptions.MouseVertical * MouseYawPerPixel * MouseLook, ref executionLook);   // EXTRAS-HOOK: executions (X5a/X6): a locked executor's mouse orbits its camera; the view does not turn
@@ -475,6 +499,7 @@ public partial class NetworkView : Node3D
                 GD.PrintErr(ConnectionGoneText() + (_bot ? " The bot ends." : ""));   // fix/stall-keepalive: a freeze of the client or a silent server (NetworkView.Stall.cs)
                 if (_bot) GetTree().Quit(3);
             }
+            if (ProfileSwitchWanted is not null) return;   // host rules M2: ModelViewer joins again on the server's profile this frame: no refusal line, no bot exit, the loading screen stays
             if (_client.Status == ClientStatus.Rejected && !_goneNoted)
             {
                 _goneNoted = true;   // added content E1: say why in the console too (a --content or --ork-data mismatch names the server's profile)
@@ -490,6 +515,7 @@ public partial class NetworkView : Node3D
                 if (_bot) GetTree().Quit(5);
             }
             if (PickerOpen) ClosePicker();   // customizer T7: nothing to deploy to
+            ApplyHudShown();   // HUD options: the status banner shows while the HUD is hidden (review M3; NetworkView.HudOptions.cs)
             UpdateOverlay();
             return;
         }
@@ -650,12 +676,14 @@ public partial class NetworkView : Node3D
         UpdateRagdolls(delta);
         UpdateVignette(delta);
         UpdateDamageFlash(me, delta);   // M38
+        ApplyHudShown();   // HUD options: Hide HUD over the 2D layers (NetworkView.HudOptions.cs)
         Ph("weapons");
         WeaponFrame(delta);   // M24
         Ph("sound");
         UpdateSound(me, others, delta);   // M26b
         Ph("extras");   // musou/perf-pass: added content's frame is its own phase in --frame-profile (Musou Mode splits it further)
         ExtrasFrame(me, others, delta);   // EXTRAS-HOOK: added content's per-frame work after the sound (loyalist barks: barks and the FOR THE EMPEROR key)
+        DeathScreenFrame(me, delta);   // death screen redesign: after added content's frame (NetworkView.DeathScreen.cs)
         BoltSmokeSceneFrame();   // test aid --bolt-smoke-scene (NetworkView.BoltSmokeScene.cs): after the added content's camera
         Ph("brace, stims, hits");
         UpdateBraceVent(me, others);   // fidelity gap 7: the brace's and the vent's sounds and effects
@@ -719,6 +747,21 @@ public partial class NetworkView : Node3D
 
     /// <summary>An added mode's clip time for a marine's strike (Musou Mode's weight pass: the hit and end kept, the wind-up and strike retimed); none leaves it.</summary>
     partial void ExtrasAttackTime(PlayerState state, bool own, ref float attackTime);
+
+    /// <summary>
+    /// Move fire (player feel item 1b M5, <c>Extras/FirstShot/NetworkView.MoveFire.cs</c>): after a move's clip is posed (<paramref name="rush"/>: the bull rush or its stop; else the roll, hops,
+    /// dash and landing, or jump-pack flight after its layers), the firing pose: a pistol fired in any of them gets its aim pose over the holding arm and that arm turned onto the aim; any other
+    /// weapon only in the rush (the aim pose over the upper body, the spine turned). The take-off gets the shot's recoil. Does nothing outside Extended and Warfront.
+    /// </summary>
+    partial void ExtrasMoveFireLayers(CharacterViewer character, PlayerState state, bool own, bool rush);
+
+    /// <summary>
+    /// Move fire (item 1b M5): after the ready posture was placed or refused (<paramref name="placed"/>; <paramref name="entering"/> and <paramref name="fromAim"/> as <c>HipStancePlace</c> reckoned them before placing,
+    /// <paramref name="frame"/> the process frame): sets <paramref name="snap"/> to pose it at once (firing, not shown in the frame before) and <paramref name="reapply"/> to apply the pose
+    /// once more at the end of placement; asks for the 8-degree barrel correction shortly after a move's end, and drops any request when the posture was not placed. Does nothing outside
+    /// Extended and Warfront.
+    /// </summary>
+    partial void ExtrasMoveFireRaise(CharacterViewer character, PlayerState s, HipTrack t, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply);
 
     PlayerInput SampleInput(uint tick)
     {
@@ -1289,7 +1332,11 @@ public partial class NetworkView : Node3D
             if (rushRate != 1f) rushShown = MathF.Min(rushShown * rushRate, ClipLength(rush.Clip, rushShown * rushRate));
             var (rushClip, rushTime) = HammerRush(state, rush.Clip, rushShown);   // anim/melee-flow: the hammer's own sprint attack
             rushTime = MathF.Max(0f, rushTime - HitStopHold(state.PlayerId));   // anim/melee-interaction: the charge connect's hit-stop holds the collision stop too
-            if (character.Pose(rushClip, rushTime, ClipBlends.RushFor(rush.Clip))) return;
+            if (character.Pose(rushClip, rushTime, ClipBlends.RushFor(rush.Clip)))
+            {
+                ExtrasMoveFireLayers(character, state, own, rush: true);   // EXTRAS-HOOK: move fire (item 1b M5): a shot during the charge or its stop raises the weapon onto the aim
+                return;
+            }
         }
         // Attacking: the step's original clip (light or heavy, M28) at the simulation's attack time (seeked, not free-running).
         // A jump blocks melee attacks, so this only overlaps a landing.
@@ -1317,10 +1364,19 @@ public partial class NetworkView : Node3D
         }
         character.ClipFootLock = false;
         // Jump pack: take-off, flight, dive and impact win over a throw (the toss clip is a standing one) ...
-        if (ShowJumpPose(character, JumpPose(state, airborneOnly: true))) { JumpUpperLayers(character, state, throwTime); return; }   // pass 2: the wobble and the upper-body actions in flight
+        if (ShowJumpPose(character, JumpPose(state, airborneOnly: true)))
+        {
+            JumpUpperLayers(character, state, throwTime);   // pass 2: the wobble and the upper-body actions in flight
+            ExtrasMoveFireLayers(character, state, own, rush: false);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol's firing arm in flight, the shot's recoil in the take-off
+            return;
+        }
         // Evade roll (protocol 13): the class's roll clip at the shown time; the simulation moves the body, the clip is in place.
         // sim/movement-fixes: a roll or hop falling off a drop shows the fall pose after FallRules.EvadeFallDelay in the air (NetworkView.Fall.cs).
-        if (!(EvadeFallingInAir(state) && fallTrack.ChargeFall) && EvadePose(state) is { } roll && character.Pose(roll.Clip, roll.Time, ClipBlends.Evade)) return;
+        if (!(EvadeFallingInAir(state) && fallTrack.ChargeFall) && EvadePose(state) is { } roll && character.Pose(roll.Clip, roll.Time, ClipBlends.Evade))
+        {
+            ExtrasMoveFireLayers(character, state, own, rush: false);   // EXTRAS-HOOK: move fire (item 1b M5): a pistol fired inside the roll, hop, dash or landing raises its arm onto the aim before the effects read the muzzle
+            return;
+        }
         // Throwing: the toss clip at the throw's time (the simulation ends the throw at ThrowDuration, before the clip's end).
         if (throwTime is { } tt && _tossAnimation is not null && TossShown(state) && (HandoffThrow(character, state, own, _tossAnimation, tt) || character.Pose(_tossAnimation, TossClipTime(tt), ClipBlends.Throw))) return;   // feel/grenades-quickdraw: the wind-up fitted to the release
         // anim/feel-pass (NetworkView.Feel.cs): a slash whose marine moved on keeps its follow-through on the upper body over the strike's exit.
@@ -1340,6 +1396,9 @@ public partial class NetworkView : Node3D
         VentPose(character, state, own);   // fidelity gap 7: the vent clip over the upper body
         StimPose(character, state, throwTime);   // perks/inert-2: the stim's clip over the upper body (NetworkView.Stims.cs)
         HammerDrawPose(character, state);   // anim/melee-flow: the hammer taken back into both hands after the pistol (NetworkView.MeleeFlow.cs)
+        // Move fire (item 1b M5): a frame the ready posture was raised out of a move ends with the pose applied once more, so the late layers above and the firing request are both drawn
+        // (the stances are otherwise applied at the frame's start; HipTrack.ReapplyFrame is only set by added content).
+        if (HipOf(state.PlayerId).ReapplyFrame == Engine.GetProcessFrames()) character.ForcePose();
     }
 
     /// <summary>
@@ -1630,7 +1689,7 @@ public partial class NetworkView : Node3D
         {
             ClientStatus.Connecting => ($"Connecting to {_target} ...", false),
             ClientStatus.Connected => _client.MapError is { } mapError ? ("Map not loaded: " + mapError, true) : ("", false),
-            ClientStatus.Rejected => (_mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent), true),   // fix/connect-timeout: why, in plain words (a map this PC refused to load says so: _mapRefusal)
+            ClientStatus.Rejected => (_mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent, ContentExtras.Compiled), true),   // fix/connect-timeout: why, in plain words (a map this PC refused to load says so: _mapRefusal)
             ClientStatus.NoAnswer => (ConnectFailure.NoAnswerText(_target), true),
             _ => ("Disconnected (no snapshot from the server)", true),
         };
@@ -1652,7 +1711,7 @@ public partial class NetworkView : Node3D
             {
                 ClientStatus.Connecting => $"Connecting to {_target} ...",
                 ClientStatus.Connected => $"Connected to {_target}, id {_client.PlayerId}",
-                ClientStatus.Rejected => _mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent),
+                ClientStatus.Rejected => _mapRefusal ?? ConnectFailure.RejectText(_client.RejectedBecause, _client.RejectDetail, _client.ServerContent, _client.OwnContent, ContentExtras.Compiled),
                 ClientStatus.NoAnswer => ConnectFailure.NoAnswerText(_target),
                 _ => "Disconnected (no snapshot from the server)",
             };
@@ -1709,7 +1768,7 @@ public partial class NetworkView : Node3D
         if (_client?.Status != ClientStatus.Connected || _config is null) { _scopeView?.Hide(); _scopeSince = -1; return; }   // feel/scope-lascannon: no overlay without a match
         var me = _client.Predicted;
         var c = _config;
-        f.InGame = true; f.Alive = me.Alive; f.Spectating = Spectate is not null; f.RespawnLeft = me.RespawnLeft;
+        f.InGame = true; f.Alive = me.Alive; f.Spectating = Spectate is not null; f.RespawnLeft = PickedRespawnLeft(me);   // M3b review fix: the picked row's time (a point's hold, not "RESPAWN IN 0")
         var body = Loadouts.Body(c, me);   // M43: the perks' maxima (Iron Halo: shield 150)
         f.Health = me.Health; f.HealthMax = body.HealthMax; f.Shield = me.Shield; f.ShieldMax = body.ShieldMax;
         if (Loadouts.InHand(c, me) is { Recharge: { } recharge } melee0 && me.Alive)   // ui/hud-3: the melta's bar is the progress to its next shot (shot delay, then the recharged round)
@@ -1799,7 +1858,7 @@ public partial class NetworkView : Node3D
             f.SpreadRadius = SpreadPixels(me, c);   // weapons/spread: the crosshair ticks open with the scatter (NetworkView.Spread.cs)
             f.ReticleScale = _reticleFovScale;   // ui/crosshair-fov-scale: the crosshair covers the same angle at every FOV (ReticleFovScale)
             // ui/hud-fidelity: the original reticle's spread frame, aim mode and the brace (Hud.Movie.cs).
-            f.SpreadFraction = ReticleRules.SpreadFraction(inHand, me, c.MoveSpeedScale, noSpread: c.NoBulletSpread);
+            f.SpreadFraction = ReticleRules.SpreadFraction(inHand, me, c.MoveSpeedScale, noSpread: c.NoBulletSpread, idle: c.MoveFire);   // move fire (item 1b): no movement spread
             f.Aiming = me.Aiming; f.Braced = me.Brace is BracePhase.Entering or BracePhase.Braced;
         }
         f.Prompt = me.Alive ? _hudPrompt : "";   // ui/hud-fidelity (NetworkView.Pickups.cs)
@@ -1909,9 +1968,15 @@ public partial class NetworkView : Node3D
 
     void AddHud(CanvasLayer layer)
     {
-        SetUpScope(layer);   // feel/scope-lascannon: under the HUD (NetworkView.Scope.cs)
-        _hudView = new Hud { GameDir = Lean ? null : _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
-        layer.AddChild(_hudView);
+        // feel/scope-lascannon: the scope overlay under the HUD (NetworkView.Scope.cs). In its own layer at the HUD's level, added before the HUD's, so --no-hud and the HUD opacity keep the
+        // scope's mask (crosshair + HUD review H1); Hide HUD hides it with everything 2D (owner 2026-12-01, confirmed 2026-12-03; NetworkView.HudOptions.cs).
+        var scopeLayer = new CanvasLayer { Name = "ScopeOverlay", Layer = layer.Layer, Visible = SmClient.Customizer.Model.HudSession.Shown };
+        AddChild(scopeLayer);
+        SetUpScope(scopeLayer);
+        var root = HudRoot(layer);   // HUD options: the HUD under one holder that Hide HUD hides (NetworkView.HudOptions.cs)
+        _hudView = new Hud { GameDir = Lean ? null : _gameDir, InstallDir = _gameDir };   // M44: the original HUD art is read from the install (perf/lean-bots: not by a lean bot)
+        root.AddChild(_hudView);
+        AddDeathScreen(layer);   // death screen redesign: SLAIN, the killer panel and its footer over the HUD; the fade layer; its own layer, which Hide HUD hides (NetworkView.DeathScreen.cs)
         if (!_bot || HudReadout.Override is not null) layer.AddChild(_readout = new HudReadout());   // polish pass P1: the performance readout (F3 cycles it; --readout pins it, a bot too for screenshots), hidden unless chosen
     }
 

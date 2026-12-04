@@ -119,7 +119,8 @@ public class ExtrasEnvelopeTests(ITestOutputHelper output)
         Assert.True(Protocol.IsKnownKind(21));   // protocol 80: DevState
         Assert.True(Protocol.IsKnownKind(22));   // protocol 80: DevCancelEdit
         Assert.True(Protocol.IsKnownKind(23));   // protocol 80: DevCancelSync
-        Assert.False(Protocol.IsKnownKind(24));
+        Assert.True(Protocol.IsKnownKind(24));   // protocol 96: KillInfo (death screen M4)
+        Assert.False(Protocol.IsKnownKind(99));   // 24 is KillInfo (96); 25 and 26 are taken by unmerged branches (bot M0, host rules M2)
         Assert.False(Protocol.IsKnownKind(200));
         Assert.Equal(1195, Protocol.MaxSnapshotBytes);   // the envelope adds nothing to snapshots
         Assert.Equal(Protocol.SnapshotBudget, Protocol.MaxExtrasMessageBytes);
@@ -232,7 +233,7 @@ public class ExtrasEnvelopeTests(ITestOutputHelper output)
             if (!sessionWritten || i % 250 != 0) continue;
             if (h.Server.SendExtras(new ExtrasUpdate(h.Server.World.Tick, [(1, [(byte)sent])]))) sent++;
             writer.Packet(h.Clock.Now.TotalSeconds, [200, 1, 2, 3]);   // a kind from a later build
-            writer.Packet(h.Clock.Now.TotalSeconds, [24]);
+            writer.Packet(h.Clock.Now.TotalSeconds, [99]);   // an unused kind (24 is KillInfo since protocol 96; 25 and 26 are claimed by unmerged branches)
             unknown += 2;
         }
         writer.Close(h.Clock.Now.TotalSeconds);
@@ -242,7 +243,7 @@ public class ExtrasEnvelopeTests(ITestOutputHelper output)
 
         var demo = Demo.Read(ms.ToArray());
         Assert.Contains(demo.Packets, p => p.Data[0] == 16);   // the recorder kept the envelope as received
-        Assert.Equal(unknown, demo.Packets.Count(p => p.Data[0] is 200 or 24));
+        Assert.Equal(unknown, demo.Packets.Count(p => p.Data[0] is 200 or 99));
         var play = new DemoPlayback(demo);
         var replay = new GameClient(h.Config, Harness.Fingerprint, play.Transport, play.Clock, nonce: demo.Header.Nonce);
         var replayed = new List<int>();

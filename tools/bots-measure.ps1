@@ -2,13 +2,15 @@
 .SYNOPSIS
   bots-new-maps-r2 measuring harness (2026-11-16), Classic PvP, one map and mode per run. Test aid, never shipped.
 .DESCRIPTION
-  bots-measure.ps1 -Map mp_tdm_17 [-Mode annihilation|seize] [-Tag t] [-Marines 6] [-Chaos 6] [-Seconds 300] [-Client '--extra args']
+  bots-measure.ps1 -Map mp_tdm_17 [-Mode annihilation|seize] [-Tag t] [-Marines 6] [-Chaos 6] [-Seconds 300] [-Client '--extra args'] [-NoSkill]
+
+  -NoSkill: every bot gets --bot-no-skill (the Classic bot overhaul M0: skill steps off, step 1 and the pre-M0 aim and reactions), for runs comparable with measurements made before M0.
 
   One Release server on 127.0.0.1 (SM_BOT_STATS=30), headless bots through tools\godot.ps1 --background (their PIDs kept; only those are stopped), run for -Seconds after the last
   bot joined. Writes server.log and bot logs under %LOCALAPPDATA%\sm-reimpl\perf\bots-new-maps-r2\<tag>\<map>-<mode>\ and a one-line result.txt:
   stuck detections (the bots' "nav stuck" lines), "unreachable" samples, deaths by the world, then the server's last BOTSTATS line.
 #>
-param([Parameter(Mandatory)][string]$Map, [string]$Mode = 'annihilation', [string]$Tag = 'base', [int]$Marines = 6, [int]$Chaos = 6, [int]$Seconds = 300, [int]$Port = 0, [string]$Client = '')
+param([Parameter(Mandatory)][string]$Map, [string]$Mode = 'annihilation', [string]$Tag = 'base', [int]$Marines = 6, [int]$Chaos = 6, [int]$Seconds = 300, [int]$Port = 0, [string]$Client = '', [switch]$NoSkill)
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $RepoRoot 'tools\quiet-launch.ps1')
@@ -40,6 +42,7 @@ try {
             $log = Join-Path $out ("bot-{0}-{1}.log" -f $side[0], $i)
             $ga = @('--background', '--log', $log, '--'); $ca = @('--connect', "127.0.0.1:$Port", '--bot', '--no-sound', '--side', $side[0], '--class', $classes[$i % 3], '--quit-after', "$($Seconds + 400)")
             if ($Client) { $ca += @($Client -split ' ' | Where-Object { $_ }) }
+            if ($NoSkill) { $ca += '--bot-no-skill' }
             $txt = & (Join-Path $RepoRoot 'tools\godot.ps1') @ga @ca *>&1 | Out-String
             if ($txt -match 'started pid (\d+)') { $pids += [int]$Matches[1]; "bot $($Matches[1])" | Add-Content (Join-Path $out 'pids.txt') }
             else { throw "a bot did not report its pid: $txt" }

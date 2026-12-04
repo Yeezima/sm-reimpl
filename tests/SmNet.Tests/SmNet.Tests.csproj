@@ -33,10 +33,14 @@
     <Compile Include="..\..\client\Customizer\Model\MeleeMode.cs" Link="ClientMelee\MeleeMode.cs" />
     <!-- First shot (player feel item 1): the ready posture's entry fade on a first-shot frame, engine-free. -->
     <Compile Include="..\..\client\Customizer\Model\FirstShotFade.cs" Link="ClientFirstShot\FirstShotFade.cs" />
+    <!-- zoom-steps-1201: the scoped weapons' zoom steps (steps from the data, the step state, its blend and the mouse factor), engine-free. -->
+    <Compile Include="..\..\client\Customizer\Model\ZoomStepRules.cs" Link="ClientZoom\ZoomStepRules.cs" />
     <!-- perf-variants-1130: the HUD's recorded draw streams and their per-segment dirty check (engine-free; the Godot side, HudRedraw.cs, is not linked). -->
     <Compile Include="..\..\client\HudDrawList.cs" Link="ClientHud\HudDrawList.cs" />
     <!-- devtools-mode-pick (protocol 96): the developer panel's MODE row choices and its mode: script word, engine-free (DevToolsPanel, the Godot side, is not linked). -->
     <Compile Include="..\..\client\DevModeWords.cs" Link="ClientDevTools\DevModeWords.cs" />
+    <!-- Move fire (player feel item 1b M5): the firing arm's engine-free correction; dropped with Extras by -p:SmExtras=false. -->
+    <Compile Include="..\..\client\Extras\FirstShot\MoveFireAim.cs" Link="ClientFirstShot\MoveFireAim.cs" Condition="'$(SmExtras)' == 'true'" />
     <!-- Executions and melee mode: the Execute press's wait for the Start (engine-free). -->
     <Compile Include="..\..\client\Extras\Executions\FinisherPressHold.cs" Link="ClientExecutions\FinisherPressHold.cs" />
     <!-- fix/manufactorum-salmon-2: the names MapDecor does not draw on Manufactorum, engine-free. -->
@@ -80,6 +84,8 @@
     <Compile Include="..\..\client\Extras\Gore\ClassicBloodRules.cs" Link="ClientGore\ClassicBloodRules.cs" />
     <!-- gore-streak: the blood streak rules (table, plane, size, grit, colour), engine-free. -->
     <Compile Include="..\..\client\Extras\Gore\GoreStreakRules.cs" Link="ClientGore\GoreStreakRules.cs" />
+    <!-- hit-signatures: the readable treatment's and the armour crunch's rules (gate, crunch sets, flash), engine-free. -->
+    <Compile Include="..\..\client\Extras\HitSignature\HitSignatureRules.cs" Link="ClientHitSignature\HitSignatureRules.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">

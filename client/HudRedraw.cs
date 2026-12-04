@@ -25,8 +25,11 @@ public sealed partial class Hud
 
     static readonly bool RedrawStats = Array.IndexOf(OS.GetCmdlineUserArgs(), "--hud-redraw-stats") >= 0;
 
-    /// <summary>The segments in drawing order (<see cref="DrawHud"/> moves through them with <see cref="Seg"/>).</summary>
-    const int SegStatus = 0, SegWorld = 1, SegVitals = 2, SegFeed = 3, SegPanels = 4, SegMarkers = 5, SegCentre = 6, SegTop = 7, SegCount = 8;
+    /// <summary>
+    /// The segments in drawing order (<see cref="DrawHud"/> moves through them with <see cref="Seg"/>). HUD options (2026-12-01): the name tags have their own segment (<see cref="SegTags"/>, under the team
+    /// colours' recolour like the markers) and the crosshair its own (<see cref="SegCross"/>, which the HUD opacity leaves at full strength).
+    /// </summary>
+    const int SegStatus = 0, SegWorld = 1, SegTags = 2, SegVitals = 3, SegFeed = 4, SegPanels = 5, SegMarkers = 6, SegCross = 7, SegCentre = 8, SegTop = 9, SegCount = 10;
 
     // Operation codes of the recorded stream.
     const int OpRect = 1, OpLine = 2, OpXf = 3, OpCircle = 4, OpTexRect = 5, OpTexRegion = 6, OpTex = 7, OpPolyline = 8, OpPolygon = 9, OpColoredPolygon = 10, OpArc = 11,
@@ -156,7 +159,7 @@ public sealed partial class Hud
         for (int i = 0; i < SegCount; i++) parts[i] = _segs.Redraws(i).ToString(CultureInfo.InvariantCulture);
         int ops = 0;
         for (int i = 0; i < SegCount; i++) ops += _segs.Shown(i).Ops;
-        GD.Print($"hud redraw: {_segs.Frames} frames recorded; redraws per segment (status, world, vitals, feed, panels, markers, centre, top) {string.Join("/", parts)}; add layer {_addsRedraws}; {ops} draw calls shown");
+        GD.Print($"hud redraw: {_segs.Frames} frames recorded; redraws per segment (status, world, tags, vitals, feed, panels, markers, crosshair, centre, top) {string.Join("/", parts)}; add layer {_addsRedraws}; {ops} draw calls shown");
     }
 
     /// <summary>In record mode the movies' added pieces are recorded (and kept for the rewrite) instead of written; false on the old path, which writes them at once.</summary>

@@ -469,7 +469,7 @@ public sealed partial class FrontEndView : Control
             for (int i = 0; i < n; i++)
             {
                 int k = 22 - i * 3, d = 4 + i * 2;
-                side.Rows.Add(new ScoreboardView.Row { Name = names[(i + (single ? 0 : me)) % names.Length], Icon = icons[(i + me) % 4], Me = mine && i == 1, Cells = [k.ToString(), d.ToString(), (k / (double)d).ToString("0.0"), (i + 2).ToString(), (k * 100 + 50).ToString(), (24 + i * 7) + "ms"] });
+                side.Rows.Add(new ScoreboardView.Row { Name = names[(i + (single ? 0 : me)) % names.Length], Icon = icons[(i + me) % 4], Me = mine && i == 1, SkillStep = i >= 4 ? (i + me) % 5 + 1 : 0, Cells = [k.ToString(), d.ToString(), (k / (double)d).ToString("0.0"), (i + 2).ToString(), (k * 100 + 50).ToString(), (24 + i * 7) + "ms"] });
             }
             return side;
         }
@@ -518,6 +518,10 @@ public sealed partial class FrontEndView : Control
             case "graphics": ShowOptions(OptionsView.Graphics); break;
             case "sound": ShowOptions(OptionsView.Sound); break;
             case "interface": ShowOptions(OptionsView.Interface); break;
+            case "crosshair": ShowOptions(OptionsView.Crosshair); break;   // crosshair-1201
+            case "hud": ShowOptions(OptionsView.Hud); break;   // HUD options screenshot aids: the HUD tab's general screen,
+            case "hud-elements": ShowOptions(OptionsView.Hud); _options!.ScrollToEnd(); break;   // its elements screen,
+            case "hud-edit": case "hud-edit-drag": ShowOptions(OptionsView.Hud); _options!.OpenEditLayoutForTest(name.EndsWith("drag", StringComparison.OrdinalIgnoreCase)); break;   // edit mode over the sample frame
             case "controls" or "options": ShowOptions(OptionsView.Controls); break;
             default: ShowMainMenu(); break;
         }
