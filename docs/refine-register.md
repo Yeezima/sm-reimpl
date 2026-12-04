@@ -34,7 +34,7 @@ Scanned 4811 spec table rows: **3616 tagged**, 776 not tagged (read from data wi
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 558 | 486 | 438 | 136 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 141 | 95 | 121 | 56 | 3 |
+| Weapons (critical) | 141 | 95 | 121 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,19 +53,19 @@ Scanned 4811 spec table rows: **3616 tagged**, 776 not tagged (read from data wi
 | Core simulation (provisional values) | 903 | 856 | 670 | 242 | 1 |
 | General game design | 374 | 372 | 133 | 145 | 0 |
 | Ork faction | 304 | 283 | 183 | 75 | 0 |
-| **All areas** | **3616** | 3287 | 2490 | 1061 | 37 |
+| **All areas** | **3616** | 3287 | 2490 | 1060 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2360 |
-| confidence: medium | 1237 |
-| confidence: low | 1141 |
-| notes: ours | 504 |
+| kind: ours | 2361 |
+| confidence: medium | 1238 |
+| confidence: low | 1140 |
+| notes: ours | 503 |
 | kind: interpretation | 481 |
 | notes: estimate | 374 |
-| kind: estimate | 283 |
+| kind: estimate | 282 |
 | kind: provisional | 114 |
 | confidence: none (low) | 112 |
 | notes: provisional | 90 |
@@ -1348,8 +1348,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-44F1195A` | Trigger held through a move's end | on the tick a charge (the bull rush, its collision stop, the aerial tackle) or an evade (the roll, a hop, the dash) ends, a trigger still engaged (held, a plasma charge, a charged shot due, a burst) counts as the sprint pull's latch: with Shift + W held the… | kind: ours | lead 43 rulings 2026-12-01 (review I2, IMP-1, MIN-1, MIN-2) | Trigger held through a move's end: compare with SM1 by timing a run over a known distance. Ours: on the tick a charge (the bull rush, its collision stop, the aerial… | ☐ |
 | `R-B953BB54` | Firing arm in a move (client, M5) | a pistol (the pistol family above) that fires inside the roll, the heavy hop, the jump-pack dash or its landing, or in jump-pack flight, is drawn with the pistol's standing aim pose (`SM_1HR_NAV_IdleL_S_Aim_*`, the clip of the down / level / up triple nearest… | kind: ours; confidence: medium | plan C.1-C.2; QA report 5 (80 to 134 degrees off before) | Firing arm in a move (client, M5): compare with SM1 by timing a run over a known distance. Ours: a pistol (the pistol family above) that fires inside the roll, the… | ☐ |
 | `R-E49A2DCC` | Firing arm window | the arm is raised at full weight while a charge or charged shot is held and for 0.111 s after a shot, then fades out smoothly (smoothstep) to nothing at 0.311 s after the shot (0.311 window, 0.2 fade) | kind: estimate; confidence: low | plan C.1 ("a shot within 0.311 s ... fading out over 0.2 s"); the values are not from the data | Firing arm window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the arm is raised at full weight while a charge or charged shot is… | ☐ |
-| `R-81D677AF` | Firing arm clamp | the barrel is turned at most 135 degrees from a reach axis: the torso's front tilted 45 degrees toward its head (the shoulders' line and the spine read from the posed skeleton each frame), so a curled body in the roll can still point overhead and to the side… (135 about the front tilted 45) | kind: estimate; confidence: low; notes: ours | plan C.2 ("about 100 degrees ... ours"), widened on the analyzer's numbers | Firing arm clamp: compare with SM1 by feel or video. Ours: the barrel is turned at most 135 degrees from a reach axis: the… | ☐ |
-| `R-8F76773D` | Raise at a move's end (client, M5) | every weapon: while a shot or charge of this player is inside the window above with the weapon up, the ready posture (which already gives way to no sprint stop clip while the weapon is up, `SprintStopTracker`) is posed at once on any frame of the window when… (0.311) | kind: ours; confidence: medium | QA report 5 (a rifle's first two shots after a roll 90 and 40 degrees off, a charge cut 50 to 60); review 2026-12-03 (H1, M4) | Raise at a move's end (client, M5): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: every weapon: while a shot or charge of this player is inside the… | ☐ |
+| `R-81D677AF` | Firing arm clamp | the barrel is turned at most 150 degrees from a reach axis: the torso's front tilted 45 degrees toward its head (the shoulders' line and the spine read from the posed skeleton each frame), so a curled body in the roll can still point overhead and to the side… (150 about the front tilted 45) | kind: ours; confidence: medium | owner 2026-12-04 ("Widen arm reach to 150 deg"); was 135 (M5, widened from plan C.2's "about 100 degrees ... ours" on the analyzer's numbers) | Firing arm clamp: compare with SM1 by feel or video. Ours: the barrel is turned at most 150 degrees from a reach axis: the… | ☐ |
+| `R-8F76773D` | Raise at a move's end (client, M5) | every weapon: while a shot or charge of this player is inside the window above with the weapon up, the ready posture (which already gives way to no sprint stop clip while the weapon is up, `SprintStopTracker`) is posed at once on any frame of the window when… (0.311) | kind: ours; confidence: medium | QA report 5 (a rifle's first two shots after a roll 90 and 40 degrees off, a charge cut 50 to 60); review 2026-12-03 (H1, M4); batch 2 diagnosis MF-05… | Raise at a move's end (client, M5): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: every weapon: while a shot or charge of this player is inside the… | ☐ |
 | `R-296C76E5` | Raise tolerance (client, M5) | after a move's end a raised barrel is turned only by what lies beyond this angle from the aim; an ordinary hip-fire frame (3 to 6 degrees off with its recoil) is never touched (8) | kind: estimate; confidence: low; notes: ours | ours (above the measured 3 to 6 degrees of standing hip fire) | Raise tolerance (client, M5): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after a move's end a raised barrel is turned only by what lies beyond… | ☐ |
 | `R-D3D82869` | Take-off recoil (client, M5) | a shot in the jump-pack take-off gets its recoil clip as in flight (the take-off had no layers) | kind: ours; confidence: medium | plan C.1 | Take-off recoil (client, M5): compare with SM1 by feel or video. Ours: a shot in the jump-pack take-off gets its recoil clip as in flight… | ☐ |
 | `R-7120FA2A` | Firing arm of other players | the same arm from the shot records and the Charging bit; it aims at the last shot record's end point (from the eye) while that shot is inside the window, else along the aim yaw the body follows (`LocoTrack.AimYaw`; an evading record's yaw is the body's) and… | kind: interpretation; confidence: low | plan C.3 | Firing arm of other players: compare with SM1 by feel or video. Ours: the same arm from the shot records and the Charging bit; it aims at… | ☐ |

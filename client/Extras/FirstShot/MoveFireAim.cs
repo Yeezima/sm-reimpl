@@ -19,9 +19,10 @@ public static class MoveFireAim
     /// <summary>
     /// The farthest the barrel is turned from the reach axis (degrees; ours, plan C.2 named about 100 from the torso's front): beyond it the arm stops and the barrel stays off by the rest. The
     /// reach axis is the torso's front tilted <see cref="ReachTiltDegrees"/> toward its head, since an arm reaches overhead far more easily than behind the back (measured on the install's roll:
-    /// a front-only 100-degree cone left a mid-roll pistol 53 to 58 degrees off, the aim lying over the curled marine's head).
+    /// a front-only 100-degree cone left a mid-roll pistol 53 to 58 degrees off, the aim lying over the curled marine's head). Widened from 135 to 150 (owner 2026-12-04, batch 2 MF-05): the
+    /// later tap of a diagonal roll asked for 143 to 147 degrees and kept 8 to 12 degrees of barrel error at 135.
     /// </summary>
-    public const float MaxFromTorsoDegrees = 135f;
+    public const float MaxFromTorsoDegrees = 150f;
     /// <summary>The reach axis's tilt from the torso's front toward its head (degrees; ours).</summary>
     public const float ReachTiltDegrees = 45f;
     /// <summary>
@@ -139,9 +140,13 @@ public static class MoveFireAim
     /// <summary>The 8-degree correction of a raised weapon runs only this long after a move's clip (roll, hop, dash, landing, flight, charge) was last shown (seconds; ours).</summary>
     public const float AfterMoveSeconds = FireWindowSeconds;
 
-    /// <summary>The raised posture is posed at once (its stance fades ended): while raising, out of aim mode, the posture entered now or not shown in the frame before.</summary>
-    public static bool RaiseSnap(bool raise, bool oldBlend, bool aimKind, bool entering, ulong hipFrame, ulong frame) =>
-        raise && !oldBlend && !aimKind && (entering || hipFrame + 1 < frame);
+    /// <summary>
+    /// The raised posture is posed at once (its stance fades ended): while raising, out of aim mode, the posture entered now or not shown in the frame before, or on a shot frame within
+    /// <see cref="AfterMoveSeconds"/> of a move's clip (batch 2 MF-05: a held trigger raised the posture a frame or more before the first shot out of a roll, so neither snap fired and the
+    /// roll's cross-fade drew the first two shots 40 to 90 degrees off, held at the 8-degree edge only by the correction).
+    /// </summary>
+    public static bool RaiseSnap(bool raise, bool oldBlend, bool aimKind, bool entering, ulong hipFrame, ulong frame, bool shotThisFrame = false, bool afterMove = false) =>
+        raise && !oldBlend && !aimKind && (entering || hipFrame + 1 < frame || (shotThisFrame && afterMove));
 
     /// <summary>True from the frame a move was last shown until <see cref="AfterMoveSeconds"/> later.</summary>
     public static bool AfterMove(double sinceMove) => double.IsFinite(sinceMove) && sinceMove >= 0 && sinceMove <= AfterMoveSeconds;
