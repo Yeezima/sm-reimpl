@@ -287,6 +287,56 @@ public class SprintEdgeRulesTests
         Assert.False(cold.Active);
     }
 
+    // Player feel item 2 (F3): the turn-out into a strafe (sprint shown, no flag, 4.7 m/s, forward at least half of it, slowing at 12 m/s squared or more).
+    static StopFrame TurnOut(double now, bool flagOnly) => new(now, true, false, false, 4.7f, 2.5f, 14f, FrameOf(now), FlagOnly: flagOnly);
+
+    [Fact]
+    public void With_flag_only_the_turn_out_into_a_strafe_does_not_start_the_stop()
+    {
+        var clip = StopClip();
+        var stop = new SprintStopTracker();
+        stop.SprintShown(1.0);
+        for (int i = 1; i < 20; i++) Assert.Equal(StopEnd.None, stop.Update(TurnOut(1.0 + i * Frame, flagOnly: true), clip, Run));
+        Assert.False(stop.Active);
+        // The old behaviour is kept without FlagOnly: the same frame starts the heuristic stop.
+        var old = new SprintStopTracker();
+        old.SprintShown(1.0);
+        Assert.Equal(StopEnd.None, old.Update(TurnOut(1.0 + Frame, flagOnly: false), clip, Run));
+        Assert.True(old.Active);
+    }
+
+    [Fact]
+    public void With_flag_only_the_simulations_flag_starts_the_stop_and_it_plays_to_the_end()
+    {
+        var stop = new SprintStopTracker();
+        var clip = StopClip();
+        stop.SprintShown(1.0);
+        double t = 1.0 + Frame;
+        Assert.Equal(StopEnd.None, stop.Update(F(t, SimSpeed(0)) with { FlagOnly = true }, clip, Run));
+        Assert.True(stop.Active);
+        StopEnd ended = StopEnd.None;
+        for (int i = 1; i < 200 && ended == StopEnd.None; i++)
+        {
+            double since = i * Frame;
+            ended = stop.Update(F(t + since, SimSpeed(since), since < 0.833) with { FlagOnly = true }, clip, Run);
+        }
+        Assert.Equal(StopEnd.Done, ended);
+    }
+
+    [Fact]
+    public void With_flag_only_a_charge_end_still_arms_the_stop_with_the_flag()
+    {
+        var stop = new SprintStopTracker();
+        var clip = StopClip();
+        stop.ChargeEnded(5.0);
+        Assert.Equal(StopEnd.None, stop.Update(F(5.0, 8f) with { FlagOnly = true }, clip, Run));
+        Assert.True(stop.Active);
+        var noFlag = new SprintStopTracker();
+        noFlag.ChargeEnded(5.0);
+        Assert.Equal(StopEnd.None, noFlag.Update(F(5.0, 4.5f, flag: false, decel: 40f) with { FlagOnly = true }, clip, Run));
+        Assert.False(noFlag.Active);   // a charge end without the simulation's stop: no full stop clip any more (F3)
+    }
+
     [Fact]
     public void A_charge_that_ends_arms_the_stop_in_the_same_frame()
     {

@@ -399,6 +399,8 @@ public partial class NetworkView
         if (TurnSweepOn) return BotTurnSweepInput(tick);   // M40-T5 (NetworkView.TurnSweep.cs)
         if (LedgeWalk) return BotLedgeInput(tick);         // animation pass 1 (NetworkView.Ledge.cs): walks off ledges
         if (TransitionSweep) return BotTransitionInput(tick);   // animation pass 3 (NetworkView.TransitionSweep.cs): state switches for the transition probe
+        if (FeelSeq is not null) return BotFeelSeqInput(tick);   // test aid, player feel item 2 (NetworkView.FeelSequences.cs)
+        if (StrafeStopSweepOn) return BotStrafeStopInput(tick);   // test aid, player feel item 2 (NetworkView.StrafeStopSweep.cs)
         if (DirectionSweepOn) return BotDirectionInput(tick);   // anim/strafe-blend (NetworkView.DirectionSweep.cs): direction changes for the transition probe
         if (GaitSweep) return BotSweepInput(tick);
         if (ActionSweep) return BotActionInput(tick);
