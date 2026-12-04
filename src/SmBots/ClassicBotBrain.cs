@@ -117,6 +117,12 @@ public sealed partial class ClassicBotBrain
             _botAimNow = grenade == InputButtons.None && !me.Throwing;
             _botAimTarget = target.PlayerId;   // the trigger discipline's reaction delay (ClassicBotBrain.BotAim.cs)
             BotNoteEngagement(horizontal);
+            // Bot tactics M1 (Classic fireteams, ClassicBotBrain.BotFireteam.cs): a bound to the next cover cell, firing as it goes (null for every other strategy and state).
+            if (_strategy.FightGoal(this, me, target, horizontal) is { } fightGoal && Nav is not null)
+            {
+                var (step, stepSpeed, _, _) = BotSteer(me, fightGoal, "fireteam bound");
+                if (step.LengthSquared() > 1e-6f) return BotMoveInput(tick, step * stepSpeed, grenade | weaponButtons | _navJump);
+            }
             // M44a: far from the target (more than BotAdvanceBeyond m) the bot keeps firing and walks toward it along its path, so that long-range
             // fights close up (no sprint: it would stop the fire). Without a graph, or at the end of the path, it strafes as before.
             // 2026-11-08: a bot with a post (ramp top, balcony) fights from there, stepping back onto it while firing (ClassicBotBrain.BotPosts.cs).
@@ -133,7 +139,10 @@ public sealed partial class ClassicBotBrain
                 if (advance.LengthSquared() > 1e-6f && !flies)
                     return BotMoveInput(tick, BotWeave(me, advance, horizontal) * speed, grenade | weaponButtons | _navJump);   // stream C: weaving, not a straight line
             }
-            return new PlayerInput(tick, strafe, 0f, _yaw, grenade | weaponButtons, _pitch);
+            // Bot tactics M1 fix pass: a fireteam bot overwatching from its peek cell stands set instead of strafing (false for every other strategy and state);
+            // M1 pass 4: its no-cover hold strafes A/D round the spot (the default seam is the old HoldStill rule).
+            strafe = _strategy.FightStrafe(this, me, strafe, out float forward);
+            return new PlayerInput(tick, strafe, forward, _yaw, grenade | weaponButtons, _pitch);
         }
         _botMeleeReaction?.Step(_config.TickSeconds, null);   // no target in sight: the melee reaction forgets it
         _botTargetSwinging = false;
