@@ -204,6 +204,16 @@ public class BotFireteamIsolationTests
     }
 
     [Fact]
+    public void The_holds_strafe_stays_inside_the_holds_arrival_so_an_idle_bot_does_not_flip_between_walking_back_and_strafing()
+    {
+        // M1 pass 5 (pass 4's nav stuck 65 vs 2: 51 at "fireteam hold", 1.3 to 2.3 m from the spot): the swing's farthest point (its turn-back across the line, the W/S
+        // nudge's slack along it, one tick of overshoot at 5 m/s) must lie inside the distance at which the idle bot counts as at its hold.
+        float farthest = MathF.Sqrt(ClassicBotBrain.FtHoldSwing * ClassicBotBrain.FtHoldSwing + ClassicBotBrain.FtHoldLine * ClassicBotBrain.FtHoldLine) + 5f / 30f;
+        Assert.True(ClassicBotBrain.FtHoldArrive >= farthest + 0.25f, $"hold arrival {ClassicBotBrain.FtHoldArrive} m vs strafe reach {farthest:F2} m");
+        Assert.Equal(ClassicBotBrain.FtFireStray, ClassicBotBrain.FtHoldArrive);   // the same limit as the fight's step-back (FireteamPostReturn)
+    }
+
+    [Fact]
     public void The_hold_strafes_a_and_d_even_while_the_buddy_moves_and_that_strafe_is_not_counted_as_moving()
     {
         var work = new BotWork();

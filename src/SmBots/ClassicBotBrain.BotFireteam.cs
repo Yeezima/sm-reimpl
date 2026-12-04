@@ -40,7 +40,9 @@ public sealed partial class ClassicBotBrain
     /// <summary>The least spacing of cover searches (s; plan "at most 1 per 1.0 s"), the hidden check of the held cell (s), and the retry after a search found nothing (s; ours).</summary>
     const double FtSearchEvery = 1.0, FtCheckEvery = 1.0, FtRetry = 2.0;
     /// <summary>Metres from the fire cell a peeking bot may strafe before it steps back (plan "Cover stray 2 m"), from the hide cell before it walks to it, and from a cell to count as arrived (ours).</summary>
-    const float FtFireStray = 2f, FtHideArrive = 0.8f, FtArrive = 1.5f;
+    internal const float FtFireStray = 2f;
+    /// <summary>See <see cref="FtFireStray"/>: the hide cell's walk-to distance and the cell arrival (m; ours).</summary>
+    const float FtHideArrive = 0.8f, FtArrive = 1.5f;
     /// <summary>The covered enemy moving this far (m) from where it was when the cell was picked asks for a new cell (ours).</summary>
     const float FtThreatMoved = 12f;
     /// <summary>A bound sprints while unseen when more than this many metres remain (ours).</summary>
@@ -70,7 +72,13 @@ public sealed partial class ClassicBotBrain
     /// <summary>M1 pass 4 (owner 2026-12-03 "strafe a and d"; ours): metres either side of the hold spot (across the line to the enemy) at which the hold's strafe turns back.</summary>
     internal const float FtHoldSwing = 1.5f;
     /// <summary>M1 pass 4 (ours): metres off the hold's strafe line (toward or away from the enemy) before a W/S nudge brings the bot back onto it.</summary>
-    const float FtHoldLine = 0.3f;
+    internal const float FtHoldLine = 0.3f;
+    /// <summary>
+    /// M1 pass 5 (ours; the stuck regression of pass 4): metres from the hold spot within which an idle bot counts as at its hold and strafes, the hold's own step-back
+    /// limit (<see cref="FtFireStray"/>, as <see cref="FireteamPostReturn"/>). Pass 4 used the cell arrival <see cref="FtArrive"/> (1.5 m), the strafe's own turn-back
+    /// distance: each swing crossed it, the bot flipped between walking back and strafing, and the nav agent counted that as stuck (51 of 65 stuck detections).
+    /// </summary>
+    internal const float FtHoldArrive = FtFireStray;
 
     BotBound? _ft;
     int _ftLife = int.MinValue;
@@ -308,7 +316,8 @@ public sealed partial class ClassicBotBrain
     {
         if (!_ftActive || !me.Alive) return null;
         float d = Flat(me.Position, _ftSpot);
-        bool there = d <= (_ftGoal == FtGoal.Hide ? FtHideArrive : FtArrive) && MathF.Abs(me.Position.Z - _ftSpot.Z) <= 2f;
+        float arrive = _ftGoal switch { FtGoal.Hide => FtHideArrive, FtGoal.Hold => FtHoldArrive, _ => FtArrive };   // M1 pass 5: the hold's strafe stays "there"
+        bool there = d <= arrive && MathF.Abs(me.Position.Z - _ftSpot.Z) <= 2f;
         if (_ftGoal == FtGoal.Bound || !there)
         {
             string purpose = _ftGoal switch { FtGoal.Bound => "fireteam bound", FtGoal.Fire => "fireteam fire cell", FtGoal.Hold => "fireteam hold", _ => "fireteam hide cell" };
