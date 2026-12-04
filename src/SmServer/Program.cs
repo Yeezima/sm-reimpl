@@ -47,7 +47,7 @@ if (cli.Maps is not null)
     {
         try { return RotationSupervisor.PlanForMode(MapCatalog.Read(rotationInstall), cli, newMode); }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"rotation: the map list is unreadable ({e.Message}); the picked map alone is played in the new mode until the next pick"); return null; }
-    });
+    }, ServerCommandLine.HostRules(cli));   // host rules M2: the rotation's own rules (their shuffled-rotation rule)
 }
 // devtools-god-custommap: a dev-tools server that plays a map file (a Mapmaker play test) is supervised too, outside --content faithful (ServerCommandLine.DevSupervises).
 if (ServerCommandLine.DevSupervises(cli, ContentExtras.Compiled))
@@ -162,8 +162,10 @@ if (cli.OldChargeCancelDelay) config = config with { ChargeInstantCancel = false
 if (cli.OldChargeMeleeChain) config = config with { ChargeMeleeChain = false };
 if (cli.OldLedgeHop) config = config with { LedgeHopCarry = false };   // sim/ledge-charge-hop (protocol 85): restore switch, config hash
 if (cli.OldLedgeChargeAir) config = config with { LedgeChargeHalfAir = false };   // sim/ledge-charge-air (protocol 90): restore switch, config hash
+if (cli.OldSpawnTimes) config = config with { ClassicSpawnTimes = false };   // death screen M3b (2026-12-01): restore switch, config hash
 if (cli.OldHopRules) config = config with { HopRules = false };   // sim/hop-rules (protocol 72): restore switch, config hash
 if (cli.OldFirstShot) config = config with { OldFirstShot = true };   // first shot (player feel item 1, 2026-11-30): restore switch, hashed only under the first-shot flag
+if (cli.OldMoveFire) config = config with { OldMoveFire = true };   // move fire (player feel item 1b, 2026-12-01): restore switch, hashed only under the first-shot flag
 if (cli.OldLascannonReload) config = config with { LascannonTapReload = false };   // sim/lascannon-tap-reload (protocol 78): restore switch, config hash
 if (cli.OldLascannonShotFirst) config = config with { LascannonShotFirst = false };   // sim/lascannon-shot-first (2026-11-17): restore switch, config hash
 if (cli.OldCannonHold) config = config with { PlasmaCannonAutoRelease = false };   // sim/plasma-cannon-auto-release (protocol 84): restore switch, config hash
@@ -176,6 +178,7 @@ if (cli.MusouMeleeCooldown) config = config with { MusouMeleeCooldown = true };
 if (cli.MusouUncappedMeleeHeal) config = config with { MusouUncappedMeleeHeal = true };   // musou/melee-heal-cap (owner 2026-11-12): restore switch, config hash
 Console.WriteLine(config.ChargeAfterMelee ? "charge after melee: a charge starts once the attack under way has hit (owner 2026-11-12)" : "charge after melee: OLD (--old-charge-after-melee, restore switch; clients need it too): the charge waits for the attack's end");
 if (config.Extras.HasFlag(ContentExtras.FirstShot)) Console.WriteLine(config.InstantFirstShot ? "first shot: a legal press fires on its tick, a fresh press that fires ends a sprint (Extended/Warfront, 2026-11-30)" : "first shot: OLD (--old-first-shot, restore switch; clients need it too): the raise wait, the no-fire sprint and the old pistol cancel");
+if (config.Extras.HasFlag(ContentExtras.FirstShot) && config.InstantFirstShot) Console.WriteLine(config.MoveFire ? "move fire: pistols fire during rolls, hops and dashes, every weapon during the charge and tackle, no movement spread (Extended/Warfront, 2026-12-01)" : "move fire: OLD (--old-move-fire, restore switch; clients need it too): the first-shot rules alone on the move");
 Console.WriteLine(config.ChargeInstantCancel ?"charge cancel: S from the charge's second tick (owner 2026-11-12)" : "charge cancel: OLD delay (--old-charge-cancel-delay, restore switch; clients need it too): S from the rush's stick branch");
 // stims-classic (protocol 68): --old-stim-use (restore switch) brings back the 9-tick stim press and the hit cancel (config hash).
 if (cli.OldStimUse) config = config with { StimReliable = false };
@@ -595,7 +598,11 @@ server.Stepped += world =>
             _ => k.Cause.ToString(),
         };
         string who = k.Killer == 0 ? "" : k.Killer == k.Victim ? " (suicide)" : $" by {server.Describe(k.Killer)}";
-        Console.WriteLine($"tick {k.Tick}: {server.Describe(k.Victim)} killed{who} with {how}; score marines {world.ScoreOf(Team.SpaceMarines)}, chaos {world.ScoreOf(Team.Chaos)}");
+        // Protocol 96 (death screen M4): the killer at the kill tick as the victim's KillInfo carries it, so a client's panel can be checked against this line.
+        string at = world.KillerAtKillOf(k.Sequence) is { } ka
+            ? $"; killer at the kill #{k.Sequence}: {(ka.Alive ? $"health {ka.Health:F2}/{ka.HealthMax:F0} armour {ka.Shield:F2}/{ka.ShieldMax:F0}" : "slain")}, perks {ka.Perk1},{ka.Perk2}, equipment {ka.Equipment}, distance {ka.Distance:F2} m"
+            : "";
+        Console.WriteLine($"tick {k.Tick}: {server.Describe(k.Victim)} killed{who} with {how}; score marines {world.ScoreOf(Team.SpaceMarines)}, chaos {world.ScoreOf(Team.Chaos)}{at}");
     }
     foreach (var c in world.LastCaptures)
         Console.WriteLine($"tick {c.Tick}: point {Letter(c.Point)} ({world.ControlPoints[c.Point].Name}) {(c.Kind == CaptureKind.Captured ? "captured" : "neutralised")} by {c.Side}; " +
@@ -681,7 +688,7 @@ while (true)
             rotationDueAt ??= clock.Now;
             if (clock.Now - rotationDueAt > TimeSpan.FromMilliseconds(800))
             {
-                if (server.PickedMap is { } picked) RotationSupervisor.WritePick(picked, server.PickedModeOverride, server.PickedHomeMode);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick: in the picked mode, its own from now on)
+                if (server.Picked is { } picked) RotationSupervisor.WritePick(picked);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick / host rules M2: in the picked mode, with the picked rules and profile, its own from now on)
                 Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}] rotation: the match on {mapName} is over; the next map starts{(server.PickedMap is { } p ? $" ({RotationSupervisor.MapLabel(p)}, picked with the developer tools)" : "")}");
                 return ServerCommandLine.RotationExit;
             }

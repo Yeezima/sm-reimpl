@@ -60,7 +60,7 @@ public partial class NetworkView
         _grenadeBlurMaterial = new ShaderMaterial { Shader = shader };
         _grenadeBlur = new ColorRect { Name = "GrenadeBlur", Color = Colors.White, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, Material = _grenadeBlurMaterial };
         _grenadeBlur.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        var layer = new CanvasLayer { Name = "FxBlur", Layer = -1 };
+        var layer = new CanvasLayer { Name = "FxBlur", Layer = -1, Visible = SmClient.Customizer.Model.HudSession.Shown };   // Hide HUD hides it (NetworkView.HudOptions.cs)
         layer.AddChild(_grenadeBlur);
         AddChild(layer);
     }

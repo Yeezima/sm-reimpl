@@ -207,8 +207,8 @@ public class FivePerksTests(ITestOutputHelper output)
         var fast = Config with { RespawnTime = 0.5f };
         SpawnPoint[] points = [new(new Vector3(0, 0, 0), 0f), new(new Vector3(0, 5, 0), 0f), new(new Vector3(100, 100, 0), 1.25f), new(new Vector3(-100, 100, 0), 0f)];
         var w = Arena(fast, points, (1, SmTac, -1), (2, CsmTac, -1), (3, CsmTac, ChHomer));
-        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 3)));
         ShootDead(w, 2);
+        Assert.True(w.SetSpawnChoice(2, new SpawnChoice(SpawnChoiceKind.Homer, 3)));   // death screen M3b: picked while dead (each death starts with the spawn room picked)
         for (int k = 0; k < 40 && !w.Players[2].Alive; k++) w.Step(Idle);
         var back = w.Players[2];
         Assert.True(back.Alive);

@@ -24,6 +24,7 @@ The bindings below are the defaults. Every one can be changed: CONTROLS on the J
 | Input | Action | Note |
 |---|---|---|
 | Left mouse | Fire | Full-auto weapons fire while held. Semi-auto weapons fire once per press. |
+| Middle mouse (while aiming) | Zoom cycle: the scope's second zoom step | Ours (the key). Lascannon: two steps in every profile. Stalker / Daemon Eye Bolter: a second step in the extended profile and Warfront, one step with `--content faithful`. Back to the first step when you stop aiming, die or switch weapon. Controller: right stick click. |
 | Left mouse on charge weapons | Tap = normal shot, hold = charged shot | Plasma gun, plasma cannon, plasma pistol, lascannon. From memory (owner's rule). |
 | R | Reload | With launcher grenades in the air, R detonates them instead. Heavy bolter and plasma weapons use heat instead of reloads; the melta recharges by itself. |
 | 1 | Pistol | From memory. |

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using SmContent;
 using SmSim;
+using SmClient.Customizer.Model;
 
 namespace SmClient;
 
@@ -139,7 +140,7 @@ public sealed partial class Hud
             var relation = Relation(dec.Rel);
             var pos = dec.Screen / _scale;
             if (pos.X < -100f || pos.X > vs.X + 100f || pos.Y < -100f || pos.Y > vs.Y + 100f) continue;
-            float s = DecoratorRules.PlayerScale(dec.Distance);
+            float s = DecoratorRules.PlayerScale(dec.Distance) * _opt.PartScale(HudPart.NameTags);   // HUD options: the name tags' own scale times the HUD scale
             float a = DecoratorRules.PlayerAlpha(relation, dec.Distance);
             if (a <= 0.01f) continue;
             bool ally = relation == DecoratorRelation.Ally;

@@ -49,6 +49,13 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicHeadContact"),    // classic-hit-effects: a drawn head hit, the decal's shot when the lethal mark pairs with none (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicBlast"),          // gore-streak: a drawn detonation (called from NetworkView.Fx.cs FxDetonation), paired with the health marks it causes (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicUnpaired"),       // gore-streak: a health mark no shot, melee or charge explains, drawn as a blast's or a stomp's streak (Extras/Gore)
+        // hit-signatures (2026-11-30; docs/added-content.md "Hit signature"): each implemented once in client/Extras/HitSignature/NetworkView.HitSignature.cs, returning at once outside Classic Extended.
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasArmourHitSound"),     // the armour post of a struck hit sound: the Extended armour crunch (shape, alternative original layer)
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitContact"),         // a hit's contact (shot or strike): treatment B's contact flash
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitBroke"),           // an own hit broke a victim's armour (once per break): treatment B's break tick
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureOn"),     // the start line: whether B and a crunch are live in this match
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureDefault"), // the default treatment when no flag picks one: B in Classic Extended (owner 2026-12-02)
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasMeleeContactBorrow"),  // a strike with no armour contact effect: Classic Extended borrows a later combo step's (owner 2026-12-02)
         ("client/NetworkView.Scoreboard.cs", "ExtrasScoreboard"),  // NetworkView.ExtrasScoreboard(ref single, ref score, ref assists), the Tab scoreboard (Musou: one column, run points, no assists)
         ("client/ModelViewer.cs", "ExtrasStart"),                  // ModelViewer.ExtrasStart(args), first in _Ready on every path (remove-spear-claw 2026-11-23: --old-arsenal-spear-claw before any config or catalogue)
         ("client/ModelViewer.cs", "ExtrasTestAid"),                // ModelViewer.ExtrasTestAid(args, ref bool), before the game install is located (Ashfall kit gallery: a test view that needs no install)
@@ -164,12 +171,17 @@ public class ExtrasBoundaryTests
         ("client/FrontEnd/HostPanel.cs", "ExtrasHostFaction"),      // HostPanel.ExtrasHostFaction(ref string?), before HostOptions: the row's forced army becomes HostOptions.WarfrontFaction and the server's --warfront-faction (Chaos Warfront C1)
         ("client/NetworkView.Scoreboard.cs", "ExtrasScoreboardNote"),   // NetworkView.ExtrasScoreboardNote(ref string), in BuildScoreboardFrame: the one line over the score plates (Classic weather, W3: the active preset and its phase)
         ("client/CharacterViewer.cs", "ExtrasPoseOverlay"),        // CharacterViewer.ExtrasPoseOverlay(), after the pose layers in ApplyStances and ApplyPose (Musou: the Librarian's procedural cast pose; nothing unless the viewer carries one)
+        // Move fire (player feel item 1b M5, 2026-12-03; docs/added-content.md section 14): each implemented once in client/Extras/FirstShot/, a no-op unless SimConfig.MoveFire (Extended and Warfront).
+        ("client/CharacterViewer.cs", "ExtrasMoveFireOverlay"),     // CharacterViewer.ExtrasMoveFireOverlay(), after ExtrasPoseOverlay in ApplyStances and ApplyPose: the firing arm turned at the shoulder onto the aim (only in the frame the view asked and the next, on the same pose)
+        ("client/NetworkView.cs", "ExtrasMoveFireLayers"),          // NetworkView.ExtrasMoveFireLayers(CharacterViewer, PlayerState, bool own, bool rush), after the rush, evade and flight poses: a firing pistol's aim pose, recoil and shoulder turn, any weapon's in the rush; the take-off's recoil
+        ("client/NetworkView.cs", "ExtrasMoveFireRaise"),           // NetworkView.ExtrasMoveFireRaise(CharacterViewer, PlayerState, HipTrack, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply), in HipStancePlace after placing: the snap, the 8-degree correction after a move, the reapply at the end of Place
         // Musou Mode's customizer (owner 2026-11-10; client/Extras/Musou/Customizer/): the top level Standard Marines / Librarian / Heretic in place of the factions, Musou only.
         ("client/Customizer/CreatorView.cs", "ExtrasTopLevel"),     // CreatorView.ExtrasTopLevel(ref bool), in BuildSideToggle: the Musou entries instead of the faction buttons
         ("client/Customizer/CreatorView.cs", "ExtrasRefresh"),      // CreatorView.ExtrasRefresh(bool, ref bool), at the start of Refresh: the Librarian's and the Heretic's pages
         ("client/Customizer/CreatorView.cs", "ExtrasRoleLabel"),    // CreatorView.ExtrasRoleLabel(string, ref string), the class tabs and rows: the Space Marine name alone
         ("client/Customizer/CreatorView.cs", "ExtrasOwnPage"),      // CreatorView.ExtrasOwnPage(ref bool), AddedPage: the Librarian's / Heretic's page hides the slot (no rename, copy, reset, clear; step keys work)
-        ("client/NetworkView.Pickups.cs", "ExtrasPickupWalkOver"),   // the box prompt: added content that collects boxes by walking over them shows none (Warfront walk-over pickups, owner 2026-11-25)
+        ("client/NetworkView.Pickups.cs", "ExtrasPickupWalkOver"),
+        ("client/NetworkView.DeathScreen.cs", "ExtrasDeathScreen"),   // death screen redesign (2026-12-01): a mode with its own death presentation (Musou Mode, Warfront) keeps the Classic death screen and its fade out   // the box prompt: added content that collects boxes by walking over them shows none (Warfront walk-over pickups, owner 2026-11-25)
         ("client/NetworkView.Loadout.cs", "ExtrasPickerBusy"),       // PickerBusy ors in an added content's own panel that takes the game's input (Warfront W5c: the card picker, the squad panel)
         ("client/NetworkView.cs", "ExtrasExit"),                    // NetworkView.ExtrasExit(), first in _ExitTree: weather clears its static link (WeatherClientLink) so no later view keeps the grade or the F6 section
         ("client/LightingGradeView.cs", "ExtrasGrade"),             // LightingGradeView.ExtrasGrade(ref LightingGrade), once a frame before the identity check: added content's weather look is multiplied into the player's lighting preset (weather W1)
@@ -185,6 +197,7 @@ public class ExtrasBoundaryTests
         ("src/SmServer/GameServer.DevTools.cs", "ExtrasDevPickFile"),      // GameServer.ExtrasDevPickFile(int, byte, int, ref bool), DevCommandKind.PickMapFile: the Mapmaker's map-file pick (unhandled: refused)
         ("src/SmServer/GameServer.DevTools.cs", "ExtrasDevPoll"),          // GameServer.ExtrasDevPoll(), every Update with the tools on: the pick's file check, run off the tick, is finished here
         ("src/SmServer/GameServer.DevTools.cs", "ExtrasDevCanPickFiles"),  // GameServer.ExtrasDevCanPickFiles(ref bool), in DevStateNow: DevState.CanPickFiles (the panel shows the CUSTOM MAP row)
+        ("src/SmServer/GameServer.DevTools.cs", "ExtrasCurrentMapFileFor"),   // GameServer.ExtrasCurrentMapFileFor(GameMode, ref string?, ref string?, ref bool), in CurrentMapFor (host rules M2): the Mapmaker map file being played and whether it offers the mode (GameServer.MapmakerDevPick.cs)
         ("client/NetworkView.Seize.cs", "ExtrasSpectateView"),      // SpectateCamera asks added content for its own spectator view first (Warfront W5c: a fallen player, a held joiner)
         ("client/Customizer/CreatorView.cs", "ExtrasStepCount"),    // CreatorView.ExtrasStepCount(ref int), the Librarian's five steps
         ("client/Customizer/CreatorView.cs", "ExtrasOpenStep"),     // CreatorView.ExtrasOpenStep(string, ref bool), OpenStep (the --step aid): an added page's own step names (Warfront: retainers)
@@ -211,6 +224,7 @@ public class ExtrasBoundaryTests
         // (the Remote Detonators' sm_mp_eq_demolition_charge is an install name, so the name alone never decides).
         ("src/SmContent/MpClasses.cs", "ExtrasMeleeMap"),           // static MpClasses.ExtrasMeleeMap(string, ref WeaponMap?), in MeleeMapFor when no data map matches: an added melee weapon on a data weapon's map
         ("src/SmSim/Loadout.cs", "ExtrasWieldsHammer"),             // static Loadouts.ExtrasWieldsHammer(SimConfig, string, ref bool), in WieldsHammer when no data hammer matches: the spear takes the hammer's rules
+        ("src/SmSim/BotLoadouts.cs", "ExtrasPresets"),              // static BotLoadouts.ExtrasPresets(SimConfig, List<BotPreset>), in ClassicAll: the autocannon's Outrider bot preset (Extended only)
         ("src/SmContent/PerkCatalog.cs", "ExtrasItems"),            // PerkCatalog.ExtrasItems(ContentExtras, ref PerkCatalog), in For: the customizer rows of a content profile (Musou only)
         ("client/WeaponRig.cs", "ExtrasWeaponModel"),               // WeaponRig.ExtrasWeaponModel(HandRole, string, WeaponAssets, ref attachment, ref asset, ref bool), in AddItem when the catalogue has no held model
         ("client/NetworkView.Grenades.cs", "ExtrasThrownVisual"),   // NetworkView.ExtrasThrownVisual(ThrownSpec, ref ProjectileVisual?), in GrenadeModel: a thrown item drawn with another package's model

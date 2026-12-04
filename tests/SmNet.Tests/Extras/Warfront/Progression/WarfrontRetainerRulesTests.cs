@@ -210,7 +210,7 @@ public class WarfrontRetainerRulesTests
                     var m = r.Marine(key, s)!.Loadout;
                     Assert.Equal(c.Classes[cls].Name, m.ClassId);
                     // one of the owner's Classic bot presets of this class that the config allows (BotLoadouts.Resolve runs BotLoadouts.Check), or the class default when none is legal
-                    var expected = BotLoadouts.For(c.Classes[cls].Role).Select(p => BotLoadouts.Resolve(c, cls, p)).Where(p => p.Legal)
+                    var expected = BotLoadouts.Original(c.Classes[cls].Role).Select(p => BotLoadouts.Resolve(c, cls, p)).Where(p => p.Legal)
                         .Select(p => SquadLoadoutBuilder.FromChoice(c, new LoadoutChoice(cls, p.Primary, p.Pistol, p.Melee, p.Equipment, p.Perk1, p.Perk2, p.Second), look)!).ToList();
                     if (expected.Count == 0) expected.Add(SquadLoadoutBuilder.FromChoice(c, new LoadoutChoice(cls), look)!);
                     Assert.Contains(expected, e => e.Primary == m.Primary && e.Secondary == m.Secondary && e.Melee == m.Melee && e.Perks.SequenceEqual(m.Perks));

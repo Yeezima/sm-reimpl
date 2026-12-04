@@ -284,6 +284,7 @@ public partial class NetworkView
             {
                 shelterRan = true;
                 _wxRig.FullFlash = _wxModel.FullFlash;
+                _wxRig.WarningHidden = !HudShown;   // Hide HUD hides the warning text (NetworkView.HudOptions.cs)
                 _wxRig.MapSun = _sun; _wxRig.MapEnvironment = _camera?.Environment ?? _environment; _wxRig.SunSeen = _wxForceCover > 0 ? 1f - _wxShelter.Level : _wxSunSeen;   // weather fidelity tune: the layers follow the map's light at the camera
                 WeatherShelterFrame(me, delta);
                 _wxRig.SetShelter(_wxShelter.Level, _wxShelter.Tunnel);

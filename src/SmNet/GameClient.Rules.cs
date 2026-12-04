@@ -15,7 +15,7 @@ public sealed partial class GameClient
     /// <summary>Whether a Challenge's rules have been taken (the view adopts <see cref="Config"/> once this is true).</summary>
     public bool RulesReceived { get; private set; }
 
-    /// <summary>The content profile the server named in its Challenge (null before one). From M2 the client switches to it; in M1 a refusal names it.</summary>
+    /// <summary>The content profile the server named in its Challenge (null before one). Host rules M2: a client that follows profiles joins again on it (<see cref="SwitchProfileTo"/>).</summary>
     public ContentExtras? ServerContent { get; private set; }
 
     /// <summary>The content profile this client runs (its base config's, without the weather bit, which is not part of the join check).</summary>
@@ -28,8 +28,9 @@ public sealed partial class GameClient
     public bool ProfileDiffers => ServerContent is { } server && (server & ~ContentExtras.Weather) != OwnContent;
 
     /// <summary>
-    /// Takes a Challenge's profile and rules; false (and the client refused with <see cref="RejectReason.RulesUnreadable"/>, review F2/F4) when the rules blob cannot be read by
-    /// this build or holds a rule this build does not apply yet (<see cref="RuleSet.Validate"/>). Never a config mismatch, so the Musou join retry never acts on it.
+    /// Takes a Challenge's profile and rules; false when the join stops here: the client refused with <see cref="RejectReason.RulesUnreadable"/> (review F2/F4) when the rules blob cannot be read
+    /// by this build or holds a rule this build does not apply yet (<see cref="RuleSet.Validate"/>; never a config mismatch, so the Musou join retry never acts on it), or, for a client that
+    /// follows profiles (host rules M2), a config mismatch when the server plays another Classic PvP profile (<see cref="SwitchProfileTo"/> set when it joins again on it).
     /// </summary>
     bool TakeChallengeRules(Challenge c)
     {
@@ -42,8 +43,30 @@ public sealed partial class GameClient
         }
         _config = RuleSet.Apply(_baseConfig, rules);
         RulesReceived = true;
+        if (_options.FollowServerProfile && ProfileDiffers)
+        {
+            // Host rules M2: the server plays another profile. Stop before the Hello (the server would refuse it) and say which profile to join again with; a build that cannot play it is refused at once, so nothing loops.
+            switch (ProfileFollow.Decide(c.Content, OwnContent, ContentExtras.Compiled, _options.ProfileSwitchesSoFar))
+            {
+                case ProfileFollowDecision.Switch:
+                    SwitchProfileTo = c.Content;
+                    Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ConfigMismatch; RejectDetail = $"the server plays the {ContentProfiles.Name(c.Content)} profile; joining again on it";
+                    return false;
+                case ProfileFollowDecision.Refuse:
+                    Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ConfigMismatch;
+                    RejectDetail = _options.ProfileSwitchesSoFar >= ProfileFollow.MaxSwitches ? $"the server plays the {ContentProfiles.Name(c.Content)} profile; {ProfileFollow.MaxSwitches} switches in a row did not reach the match" : null;
+                    return false;
+                // Join: Musou Mode and Warfront are never followed; the Hello goes on and the server's own refusal (or the Musou join retry) speaks
+            }
+        }
         return true;
     }
+
+    /// <summary>
+    /// Host rules M2: the content profile this join stopped for (<see cref="ClientOptions.FollowServerProfile"/>): the server's, which the client's owner joins again with (a new client on that
+    /// profile); null when the join did not stop for a profile.
+    /// </summary>
+    public ContentExtras? SwitchProfileTo { get; private set; }
 
     /// <summary>
     /// Host rules review F1 (client side): a Challenge-kind packet with this client's nonce that does not parse comes from a server of another protocol (its Challenge layout

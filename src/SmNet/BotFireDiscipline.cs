@@ -33,6 +33,15 @@ public sealed class BotFireDiscipline
 
     public BotFireDiscipline(int seed) { _random = new Random(seed); }
 
+    /// <summary>
+    /// Seconds taken off each new reaction draw (the Classic bot overhaul M0: the bot's skill step, <see cref="SmSim.BotSkillSteps.ReactionShift"/>; 0 by default, today's delays). The delay never
+    /// falls below <see cref="MinReaction"/> (the owner: "never instant").
+    /// </summary>
+    public float ReactionShift { get; set; }
+
+    /// <summary>The shortest reaction delay a <see cref="ReactionShift"/> leaves (ours, an estimate).</summary>
+    public const float MinReaction = 0.05f;
+
     /// <summary>Whether the discipline currently lets the trigger be held.</summary>
     public bool Firing => _firing;
 
@@ -52,6 +61,7 @@ public sealed class BotFireDiscipline
             _target = id;
             _firing = false;
             _phaseLeft = ReactionMin + (ReactionMax - ReactionMin) * (float)_random.NextDouble();
+            if (ReactionShift > 0f) _phaseLeft = MathF.Max(MinReaction, _phaseLeft - ReactionShift);
         }
         _sinceAimed = 0f;
         _phaseLeft -= dt;

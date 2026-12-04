@@ -68,7 +68,7 @@ public partial class NetworkView
         HandlingSet? last = null;
         foreach (var (_, ev) in _frameOwnEvents)
         {
-            if (!ev.Fired || Spread.SetFor(weapon, me, ev.ShotStage, _config.MoveSpeedScale)?.Handling is not { } hs) continue;
+            if (!ev.Fired || Spread.SetFor(weapon, me, ev.ShotStage, _config.MoveSpeedScale, _config.MoveFire)?.Handling is not { } hs) continue;
             last = hs;
             _handlingKicks++;
             _climbTarget = MathF.Min(MathF.Max(hs.MaxTemporaryClimb, 0f), _climbTarget + MathF.Max(0f, hs.TemporaryClimbPerShot));
@@ -80,7 +80,7 @@ public partial class NetworkView
             _swayPermanentLeft += (_handlingRandom.Next(2) == 0 ? -1f : 1f)
                 * MathF.Max(0f, Mathf.Lerp(hs.MinPermanentSwayPerShot, hs.MaxPermanentSwayPerShot, (float)_handlingRandom.NextDouble()));
         }
-        var set = last ?? Spread.SetFor(weapon, me, 0, _config.MoveSpeedScale)?.Handling ?? HandlingSet.None;
+        var set = last ?? Spread.SetFor(weapon, me, 0, _config.MoveSpeedScale, _config.MoveFire)?.Handling ?? HandlingSet.None;   // move fire (item 1b, plan G9): the idle kick set on the move
         float dt = (float)Math.Clamp(delta, 0.0, 0.25);
         // Temporary parts: the target recovers toward 0, the shown kick follows the target at the rate.
         _climbTarget = Toward(_climbTarget, 0f, MathF.Max(0f, set.ClimbRecoveryRate) * dt);

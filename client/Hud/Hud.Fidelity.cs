@@ -4,6 +4,7 @@ using Godot;
 using SmContent;
 using SmFormats.Gfx;
 using SmSim;
+using SmClient.Customizer.Model;
 
 namespace SmClient;
 
@@ -40,12 +41,14 @@ public sealed partial class Hud
         var labels = iconSprite >= 0 ? log.Labels(iconSprite) : new Dictionary<string, int>();
         var stage = Stage(vs, 1);
         int n = 0;
-        for (int i = _feed.Count - 1; i >= 0 && n < MovieFeedRows; i--, n++)
+        // HUD options (2026-12-01): the lines (3-8; the movie's 3 rows by default, more at the rows' own pitch) and the time (3-10 s; the footage's 4 by default).
+        int rows = FeedRowsShown; double life = FeedLifeShown;
+        for (int i = _feed.Count - 1; i >= 0 && n < rows; i--, n++)
         {
             var (k, at) = _feed[i];
             double age = _time - at;
-            if (age > FeedLife) continue;
-            float alpha = (float)Math.Clamp(age / FeedFadeIn, 0.0, 1.0) * (float)Math.Clamp((FeedLife - age) / FeedFadeOut, 0.0, 1.0);
+            if (age > life) continue;
+            float alpha = (float)Math.Clamp(age / FeedFadeIn, 0.0, 1.0) * (float)Math.Clamp((life - age) / FeedFadeOut, 0.0, 1.0);
             // The row slides down from the one above when a newer line arrives.
             double since = i + 1 < _feed.Count ? _time - _feed[i + 1].At : double.MaxValue;
             float slide = n == 0 ? 0f : (float)Math.Clamp(since / FeedSlide, 0.0, 1.0);
@@ -99,6 +102,7 @@ public sealed partial class Hud
         float step = (float)(line2.ToStage.Ty - line1.ToStage.Ty);
         int eventSprite = line1.Placement.Character;
         var stage = Stage(vs, 0);
+        if (!Data.Alive && Data.NewDeathScreen) stage = Transform2D.Identity.Translated(new Vector2(0f, Data.DeadMovieRewardShift)) * stage;   // death screen redesign: zone F while dead
         // The clips' labels (fadein .. in .. fadeout).
         int iconClip = hud.Find("score_mc/xp_event_1_mc/xp_icons_mc/xp_icon_1_mc")?.Placement.Character ?? -1;
         int xpClip = hud.Find("score_mc/xp_event_1_mc/xp_mc")?.Placement.Character ?? -1;
@@ -240,25 +244,36 @@ public sealed partial class Hud
         // The block: in the original's layout where the movie has it (the timer above and right of the frame, the limit past its end); with the centred box moved to the box's middle.
         var content = layout is { } l1 ? root * new Transform2D(0f, l1.Shift) : root;
         _originalFontText = layout is null;
+        // HUD options (2026-12-01): the bars and scores in the match bar's placement (the caller's), the time and the limit in the score box's (two walks of the one panel; at the defaults both
+        // placements are the identity and the panel draws as one).
+        bool Clock(string path) => path is "kill_number" or "mp_timer_txt";
+        string? Field(string path)
+        {
+            _fieldNudge = path switch { "chaos_kills" => -ScoreRowNudge, "kill_number" => -ScoreRowNudge, _ => 0f };
+            return path switch
+            {
+                "marine_kills" => d.OwnScore.ToString(),
+                "chaos_kills" => d.EnemyScore.ToString(),
+                "kill_number" when layout is null => d.ScoreLimit > 0 ? d.ScoreLimit.ToString() : "-",
+                "mp_timer_txt" when layout is null => d.Clock,
+                _ => null,
+            };
+        }
         DrawWalk(text, panel.Placement.Character, 0, content, (path, _) => path switch
         {
             "sm_bar_mc" => own,
             "chaos_bar_mc" => enemy,
             _ => null,
         }, ch => ch == ownSprite || ch == enemySprite,
-            path =>
-            {
-                _fieldNudge = path switch { "chaos_kills" => -ScoreRowNudge, "kill_number" => -ScoreRowNudge, _ => 0f };
-                return path switch
-                {
-                    "marine_kills" => d.OwnScore.ToString(),
-                    "chaos_kills" => d.EnemyScore.ToString(),
-                    "kill_number" when layout is null => d.ScoreLimit > 0 ? d.ScoreLimit.ToString() : "-",
-                    "mp_timer_txt" when layout is null => d.Clock,
-                    _ => null,
-                };
-            }, path => path == "marine_kills" ? MovieGold : path == "chaos_kills" ? MovieRed : null,
+            path => layout is null && Clock(path) ? null : Field(path), path => path == "marine_kills" ? MovieGold : path == "chaos_kills" ? MovieRed : null,
             1f, skip: path => path is "team_1" or "team_2" || IsMarker(path));
+        if (layout is null)
+        {
+            var barsBase = _base;
+            BeginPart(HudPart.ScoreBox);
+            DrawWalk(text, panel.Placement.Character, 0, content, null, _ => false, Field, null, 1f, skip: path => !Clock(path));
+            _base = barsBase; DrawSetTransformMatrix(_base);
+        }
         _originalFontText = false;
         _fieldNudge = 0f;
         if (layout is { } l)
@@ -266,8 +281,12 @@ public sealed partial class Hud
             var timerField = text.Movie.EditTexts[text.Find("mp_score_mc/mp_timer_txt")!.Value.Placement.Character];
             var limitField = text.Movie.EditTexts[text.Find("mp_score_mc/kill_number")!.Value.Placement.Character];
             Color FieldColour(GfxEditText t) => new(t.Colour.R, t.Colour.G, t.Colour.B, t.Colour.A);
+            // HUD options (review nit): the centred box's time and limit follow the score box's placement too, as in the original layout above (identity at the defaults).
+            var barsBase = _base;
+            BeginPart(HudPart.ScoreBox);
             if (d.Clock.Length > 0) Txt(d.Clock, (content * new Vector2(l.ColumnCentre, l.TimerBase)).X, (content * new Vector2(l.ColumnCentre, l.TimerBase)).Y, l.TimerSize, FieldColour(timerField), 0, 0, l.TimerStyle);
             Txt(d.ScoreLimit > 0 ? d.ScoreLimit.ToString() : "-", (content * new Vector2(l.ColumnCentre, l.LimitBase)).X, (content * new Vector2(l.ColumnCentre, l.LimitBase)).Y, l.LimitSize, FieldColour(limitField), 0, 0, l.LimitStyle);
+            _base = barsBase; DrawSetTransformMatrix(_base);
         }
         return true;
     }

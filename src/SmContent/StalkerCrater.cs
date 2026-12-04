@@ -6,7 +6,10 @@ namespace SmContent;
 /// </summary>
 public static class StalkerCrater
 {
-    /// <summary>The size against the bolter's crater (ours).</summary>
+    /// <summary>
+    /// The crater's play scale (ours, 2026-11-02): absolute, where the bolter's own container plays the same effects at 0.3, so 5.33 times as wide. Since stalker-impact (owner 2026-12-01) the client
+    /// multiplies it by <c>StalkerImpactRules.Scale</c> (0.28125: it plays at 0.45, 1.5 times the bolter's); <c>--old-stalker-impact</c> plays it at this value.
+    /// </summary>
     public const float Scale = 1.6f;
 
     /// <summary>Whether a wargear file is the stalker bolter of either side.</summary>

@@ -148,7 +148,11 @@ public sealed partial class UiSelfTest
             await Until(() => Input.IsMouseButtonPressed(MouseButton.Middle), 5, 2);
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Middle, Pressed = false });
             await Until(() => !Input.IsMouseButtonPressed(MouseButton.Middle), 5, 2);
-            Check("controls: a mouse button binds", controls.Working.Get(KB, GameAction.Jump, 1) == "Mouse:Middle" && controls.BindButton(GameAction.Jump, 1)?.Text == "MIDDLE MOUSE");
+            // zoom-steps-1201: middle mouse is Zoom cycle's by default, so it asks first; Replace gives it to the jump.
+            await ControlsDialogShown(controls);
+            Check("controls: middle mouse asks about Zoom cycle, which had it", ControlsDialog(controls) is not null && controls.Working.Get(KB, GameAction.ZoomCycle, 0) == "Mouse:Middle");
+            await AnswerControlsDialog(controls, "Replace");
+            Check("controls: a mouse button binds", controls.Working.Get(KB, GameAction.Jump, 1) == "Mouse:Middle" && controls.BindButton(GameAction.Jump, 1)?.Text == "MIDDLE MOUSE" && controls.Working.Get(KB, GameAction.ZoomCycle, 0) is null);
             await Arm(controls, GameAction.Weapon1, 1);
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp, Pressed = true, Factor = 1f });
             await ControlsDialogShown(controls);

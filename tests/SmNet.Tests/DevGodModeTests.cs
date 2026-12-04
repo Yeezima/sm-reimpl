@@ -21,7 +21,7 @@ public sealed class DevGodModeTests
     [Fact]
     public void Protocol_95_carries_the_own_god_mode_the_file_pick_flag_and_two_short_texts()
     {
-        Assert.Equal(96, Protocol.Version);   // devtools-mode-pick raised it to 96 (DevState unchanged)
+        Assert.Equal(96, Protocol.Version);   // devtools-mode-pick raised it to 96 (DevState unchanged); death screen M4 shares 96 (KillInfo); the Classic bot overhaul M0 rides 96 too (BotStatus, the scoreboard skill step)
         var plain = new DevState(DevToolsFlags.Invincible, 1, 2, 3, 4, DevNote.Applied, 7);
         Assert.Equal(plain, Protocol.Read(Protocol.Write(plain)));
         Assert.Equal(Protocol.DevStateBytes, Protocol.Write(plain).Length);

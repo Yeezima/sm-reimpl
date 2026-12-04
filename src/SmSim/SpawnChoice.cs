@@ -31,6 +31,16 @@ public sealed partial class World
     readonly Dictionary<int, SpawnChoice> _spawnChoices = new();
     readonly HashSet<int> _deployNow = new();
     readonly HashSet<int> _deployDeaths = new();
+    // Death screen M3b (SpawnTimes.cs): players seen dead this death (the choice is forgotten once per death), and the ticks a player has been held for a control point.
+    readonly HashSet<int> _deathSeen = new();
+    readonly Dictionary<int, int> _pointHold = new();
+    readonly Dictionary<int, int> _choiceForgets = new();
+
+    /// <summary>
+    /// Death screen M3b review fix (M1): how many times the world has forgotten the player's choice at a death (<see cref="NoteDeathsForSpawnTimes"/>). The server compares it with the count when it last
+    /// took a request, so a client that resends its standing choice with the same revision after a death (<c>--old-death-screen</c>) has it taken again instead of dropped as a duplicate.
+    /// </summary>
+    public int SpawnChoiceForgets(int playerId) => _choiceForgets.GetValueOrDefault(playerId);
 
     /// <summary>A team match that is not Musou Mode (Annihilation or Seize Ground): the classic PvP rules of this file apply.</summary>
     public bool ClassicPvp => Rules is not null && !Config.Extras.HasFlag(ContentExtras.Musou);
@@ -42,8 +52,8 @@ public sealed partial class World
     public SpawnChoice SpawnChoiceOf(int playerId) => _spawnChoices.TryGetValue(playerId, out var c) ? c : SpawnChoice.SpawnRoom;
 
     /// <summary>
-    /// Sets the player's respawn choice (kept until changed; checked again at each respawn). False (nothing changed) outside classic PvP, for an unknown player, an
-    /// unknown kind or a target out of range (a point index beyond the map's, the player itself as carrier).
+    /// Sets the player's respawn choice (checked again at each respawn; kept until changed with <c>--old-spawn-times</c>, else until the next death, which starts with the spawn room: <see cref="SpawnTimes"/>).
+    /// False (nothing changed) outside classic PvP, for an unknown player, an unknown kind or a target out of range (a point index beyond the map's, the player itself as carrier).
     /// </summary>
     public bool SetSpawnChoice(int playerId, SpawnChoice choice)
     {
@@ -108,7 +118,47 @@ public sealed partial class World
     {
         _spawnChoices.Remove(playerId);
         _deployNow.Remove(playerId);
+        _deathSeen.Remove(playerId);
+        _pointHold.Remove(playerId);
+        _choiceForgets.Remove(playerId);
     }
+
+    /// <summary>
+    /// Death screen M3b (<see cref="SpawnTimes"/>): called at the end of every tick, after the tick's deaths. A classic PvP player dead at the end of the tick it died in starts its death with the spawn
+    /// room picked (the choice and the point hold are forgotten, once per death; a choice sent after that stands); a living player is cleared for its next death. Nothing with <c>--old-spawn-times</c>
+    /// (the choice stands until changed).
+    /// </summary>
+    void NoteDeathsForSpawnTimes()
+    {
+        if (!ClassicPvp || !SpawnTimes.Active(Config)) return;
+        foreach (var (id, p) in _players)
+        {
+            if (p.Alive) { if (_deathSeen.Count > 0) _deathSeen.Remove(id); continue; }
+            if (!_deathSeen.Add(id)) continue;
+            _spawnChoices.Remove(id);
+            _pointHold.Remove(id);
+            _choiceForgets[id] = _choiceForgets.GetValueOrDefault(id) + 1;
+        }
+    }
+
+    /// <summary>
+    /// Death screen M3b (<see cref="SpawnTimes"/>): whether a dead player whose respawn time is out stays dead this tick because it picked a control point it may spawn at and the point's extra
+    /// <see cref="SpawnTimes.PointExtra(SimConfig, PlayerState)"/> have not passed (5 s, 4 s with Rapid Deployment; counted in ticks from the tick the respawn time ran out). False with the rule off, outside classic PvP, with the developer tools' instant
+    /// respawn, without a point picked, and for a point that is not (or no longer) the side's: the spawn room's time, already out, applies.
+    /// </summary>
+    bool HoldForPoint(int playerId, PlayerState dead)
+    {
+        if (!ClassicPvp || !SpawnTimes.Active(Config) || (DevFlags & DevToolsFlags.InstantRespawn) != 0) return false;
+        if (!_spawnChoices.TryGetValue(playerId, out var choice) || choice.Kind != SpawnChoiceKind.ControlPoint) return false;
+        if (!Seizing || choice.Target < 0 || choice.Target >= _points.Length || dead.Team == Team.None || _points[choice.Target].Owner != dead.Team) return false;
+        int held = _pointHold.GetValueOrDefault(playerId);
+        if (held >= SpawnTimes.PointExtraTicks(Config, dead)) return false;   // the dead state still carries the perks it died with
+        _pointHold[playerId] = held + 1;
+        return true;
+    }
+
+    /// <summary>The ticks player <paramref name="playerId"/> has been held for its control point this death (tests and the log; 0 when none).</summary>
+    public int PointHoldTicks(int playerId) => _pointHold.GetValueOrDefault(playerId);
 
     /// <summary>
     /// Classic PvP's death respawn at the player's choice (see the class summary): a held control point's free spot, or the chosen living carrier's; false for the

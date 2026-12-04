@@ -50,6 +50,7 @@ public partial class NetworkView
         TfwFrame(me, others, delta, _tfwSections);
         WeatherFrame(me, delta);   // weather (client/Extras/Weather): the clock, the look through the lighting grade, rain
         WarfrontFrame(me, delta);   // WARFRONT-HOOK: the stage flow (commands, panels, rejoin; client/Extras/Warfront/Stage)
+        HitSignatureFlashFrame();   // hit-signatures: treatment B's pooled contact flashes (Extras/HitSignature; returns at once unless the pool was built, Classic Extended with B)
         StreakWarfrontFrame();   // gore-streak: Warfront's streak prewarm before the first hit (Extras/Gore/NetworkView.WarfrontStreak.cs)
         SpearPoseFrame(me, others, delta);   // Musou's power spear: its clips between strikes, the fades and the spear on the hands (Musou/Arsenal/Spear/NetworkView.SpearPose.cs)
         if (_config is { } executionsConfig && executionsConfig.Extras.HasFlag(ContentExtras.Executions)) ExecutionsFrame(me, others, delta);   // EXECUTIONS-HOOK: the paired animation, camera, HUD prompt and shield shell (X5, X6)
@@ -120,6 +121,18 @@ public partial class NetworkView
 
     /// <summary>A panel of added content that takes the game's input (Warfront's card picker and squad panel).</summary>
     partial void ExtrasPickerBusy(ref bool busy) => WarfrontPickerBusy(ref busy);   // WARFRONT-HOOK
+
+    /// <summary>
+    /// Death screen redesign (lead 43, 2026-12-01): a mode with its own death presentation keeps the core's Classic death screen out (Musou Mode, archived and untouched; Warfront, which rides
+    /// on Musou: its fallen screen comes in M5 through <c>WarfrontDeathScreen</c>). Classic PvP, Faithful and Extended, leaves it unset.
+    /// </summary>
+    partial void ExtrasDeathScreen(PlayerState me, ref bool handled)
+    {
+        WarfrontDeathScreen(me, ref handled);   // WARFRONT-HOOK: the fallen screen (M5; no body yet)
+        if (MusouActive) handled = true;   // Musou Mode and Warfront (Musou | Warfront): their KILLED line, hint label and spectate strip as before
+    }
+
+    partial void WarfrontDeathScreen(PlayerState me, ref bool handled);
 
     /// <summary>The spectator camera of added content (Warfront: a fallen player's or a held joiner's watch).</summary>
     partial void ExtrasSpectateView(PlayerState me, ref (Godot.Vector3 Eye, Godot.Vector3 Target)? view) => WarfrontSpectateView(me, ref view);   // WARFRONT-HOOK
