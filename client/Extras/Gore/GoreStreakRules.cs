@@ -933,7 +933,8 @@ public static class GoreStreakRules
         int k = rules.Doubled ? 2 : 1;
         int liveMax = WarfrontLiveMax * k, ownLiveMax = WarfrontOwnLiveMax * k, othersLiveMax = WarfrontOthersLiveMax * k, perWindow = WarfrontOwnPerWindow * k;
         int liveOthers = liveAll - liveOwn;
-        int late = Math.Clamp(liveLate, 0, Math.Max(0, liveOwn)), ownReserve = liveMax - othersLiveMax;
+        // follow-up polish: the late discount is capped at the own showing and at the own showing cap (merged late admissions count too), so the total is passed by at most 48
+        int late = Math.Clamp(liveLate, 0, Math.Min(Math.Max(0, liveOwn), ownLiveMax)), ownReserve = liveMax - othersLiveMax;
         foreach (var a in asks)
         {
             var why = Refusal.None;
@@ -1125,8 +1126,9 @@ public static class GoreStreakRules
     /// or a cap) waits here and is offered again each frame until a later admission takes it, its windows are spent, its enemy got a newer streak or is no longer shown, or it passes the
     /// hard age limit. One entry per enemy; at most <paramref name="capacity"/> (the oldest goes). Counts: every entry added is <see cref="Deferred"/> and ends as exactly one of
     /// <see cref="Shown"/>, <see cref="Expired"/>, <see cref="Superseded"/>, <see cref="Gone"/>, <see cref="CapDropped"/>, <see cref="Overflow"/>, or is still waiting.
-    /// gore-cues fix 2: a waiting hit refused by a cap (own showing, total) keeps waiting as one refused by the own window does (a showing streak may end before its windows do); it
-    /// ends as <see cref="CapDropped"/> only when its windows or its age run out while its last refusal was a cap.
+    /// gore-cues fix 2: a waiting hit refused by a cap (own showing, total) keeps waiting as one refused by the own window does (a showing streak may end before its windows do).
+    /// Follow-up (lead 45): a cap refusal or a held frame spends no window, so such a hit can wait up to the hard age limit and ends as <see cref="CapDropped"/> when its age runs out
+    /// while its last refusal was a cap; a refusal by the own window at a restart still spends a window (at none left: <see cref="Expired"/>).
     /// gore-cues fix 3 (lead 43, QA re-gate on 50c35f65): a fresh hit refused by a cap starts waiting too (<see cref="StaggerStarts"/>; its start reason in <see cref="Entry.From"/>,
     /// counted in <see cref="FromTotal"/> / <see cref="FromLive"/> and, when shown, <see cref="FromTotalShown"/> / <see cref="FromLiveShown"/>), and the queue holds
     /// <see cref="StaggerCapacity"/> (the streak pool) instead of 64, so a melee crowd's burst no longer pushes waiting hits out (QA n2-s15 Overflow 147, c1-s30 Overflow 20).
@@ -1187,8 +1189,9 @@ public static class GoreStreakRules
 
         /// <summary>
         /// After a frame's admission, for entry <paramref name="i"/> offered with result <paramref name="why"/>: admitted, it goes (Shown, its wait added to <see cref="DelaySum"/>); refused by
-        /// the own window or (gore-cues fix 2) by a cap (own showing, total) it stays, and when this frame restarted the window it loses one; at none left it goes (Expired, or CapDropped
-        /// when this refusal was a cap). Settle from the last index down: removals do not move the lower entries. Returns whether the entry stays.
+        /// the own window it stays, and when this frame restarted the window it loses one; at none left it goes (Expired). Refused by a cap (own showing, total; gore-cues fix 2) it stays
+        /// and spends no window (follow-up, lead 45: only an own-window refusal at a restart does), so the hard age limit ends it (<see cref="Purge"/>: CapDropped).
+        /// Settle from the last index down: removals do not move the lower entries. Returns whether the entry stays.
         /// </summary>
         public bool Settle(int i, Refusal why, double now, bool windowRestarted)
         {
@@ -1200,19 +1203,9 @@ public static class GoreStreakRules
                 else if (e.From == Refusal.OwnLive) FromLiveShown++;
                 return false;
             }
-            return Wait(i, e with { LastCap = why != Refusal.OwnWindow }, windowRestarted);
-        }
-
-        /// <summary>
-        /// review L1: entry <paramref name="i"/> was held back this frame (its enemy had a fresh ask) and that ask neither got its streak nor started waiting: the entry waits on as it was,
-        /// losing one window when this frame restarted the window (at none left it goes: CapDropped when its last refusal was a cap, else Expired). Returns whether it stays.
-        /// </summary>
-        public bool Keep(int i, bool windowRestarted) => Wait(i, _entries[i], windowRestarted);
-
-        bool Wait(int i, Entry e, bool windowRestarted)
-        {
-            if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); if (e.LastCap) CapDropped++; else Expired++; return false; }
-            _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft };
+            if (why != Refusal.OwnWindow) { _entries[i] = e with { LastCap = true }; return true; }   // a cap spends no window (follow-up); Purge's age limit ends it as CapDropped
+            if (windowRestarted && e.WindowsLeft <= 1) { _entries.RemoveAt(i); Expired++; return false; }
+            _entries[i] = e with { WindowsLeft = windowRestarted ? e.WindowsLeft - 1 : e.WindowsLeft, LastCap = false };
             return true;
         }
     }
@@ -1236,7 +1229,7 @@ public static class GoreStreakRules
     /// <summary>
     /// The cleave stagger's settling step, after the admission (<paramref name="why"/>: the results, waiting entries at <c>fresh + j</c>): an offered entry by its result
     /// (<see cref="Stagger{T}.Settle"/>); a held one (review L1) goes as Superseded only when its enemy's fresh ask got its streak or itself starts waiting (<see cref="StaggerStarts"/>), and
-    /// otherwise waits on (<see cref="Stagger{T}.Keep"/>): a fresh hit that is refused and dropped no longer costs the Ork its waiting streak.
+    /// otherwise waits on as it was, spending no window (follow-up, lead 45: a held entry in the restart frame no longer goes as Expired): a fresh hit that is refused and dropped no longer costs the Ork its waiting streak.
     /// </summary>
     public static void SettleWaiting<T>(Stagger<T> q, System.Collections.Generic.IReadOnlyList<T> fresh, bool[] isAsk, bool[] held, Refusal[] why, Func<T, FlushHit> hit, int windows,
         double now, bool windowRestarted)
@@ -1255,7 +1248,7 @@ public static class GoreStreakRules
                 took = why[i] == Refusal.None || StaggerStarts(windows, h.Own, h.Lethal, h.Melee, h.WasShown, why[i]);
                 break;
             }
-            if (took) q.Supersede(j); else q.Keep(j, windowRestarted);
+            if (took) q.Supersede(j);   // else it waits on as it was: a held frame spends no window, a restart frame included (follow-up, lead 45, closing L-a)
         }
     }
 
