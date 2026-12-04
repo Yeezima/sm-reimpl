@@ -17,7 +17,8 @@ namespace SmClient;
 /// <item><b>Any weapon in the bull rush</b> (or its stop): its family's standing aim pose over the upper body and the top of the spine turned onto the aim. Two-handed weapons in a roll, hop or
 /// flight keep the move's clip (plan C.1).</item>
 /// <item><b>Every weapon's shot after a move or at a charge cut</b>: the ready posture (which already wins over a sprint stop clip, <c>SprintStopTracker</c>) is posed at once while firing when
-/// it was not shown in the frame before (item 1's entry snap, also when the track's pose kind was left over from before the move), and for <see cref="MoveFireAim.AfterMoveSeconds"/> after a
+/// it was not shown in the frame before (item 1's entry snap, also when the track's pose kind was left over from before the move) or on a shot frame within
+/// <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip (MF-05: the roll's cross-fade no longer runs on under the first shots), and for <see cref="MoveFireAim.AfterMoveSeconds"/> after a
 /// move's clip a barrel more than <see cref="MoveFireAim.StanceToleranceDegrees"/> off the aim is turned back to that edge; such a frame applies the pose once more at the end of placement,
 /// after the late layers: <see cref="ExtrasMoveFireRaise"/>.</item>
 /// <item><b>Jump-pack take-off</b>: the shot's recoil, which the flight already had (C.1).</item>
@@ -124,8 +125,8 @@ public partial class NetworkView
     }
 
     /// <summary>
-    /// After the ready posture was placed or refused, while this player fires with the weapon up under move fire: posed at once when it was not shown in the frame before
-    /// (<see cref="MoveFireAim.RaiseSnap"/>); within <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip, a barrel more than <see cref="MoveFireAim.StanceToleranceDegrees"/> off the aim
+    /// After the ready posture was placed or refused, while this player fires with the weapon up under move fire: posed at once when it was not shown in the frame before, or on a shot
+    /// frame within <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip (<see cref="MoveFireAim.RaiseSnap"/>); within <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip, a barrel more than <see cref="MoveFireAim.StanceToleranceDegrees"/> off the aim
     /// is turned back to that edge (the spine for a two-handed weapon, the arm for a pistol; others only with a fresh shot end); the pose is applied once more at the end of placement on a snap,
     /// a shot frame or a new correction (<see cref="MoveFireAim.Reapply"/>). A request is dropped whenever the posture is not placed or no correction applies.
     /// </summary>
@@ -134,7 +135,9 @@ public partial class NetworkView
         bool raise = MoveFirePoseOn && _hipAnims is not null && HipData() is not null && HipReady(s) && MoveFireWeight(s) > 1e-3f;
         bool own = s.PlayerId == _client?.PlayerId;
         bool correcting = false, fresh = false;
-        if (raise && placed && _config is { } c && MoveFireAim.AfterMove(_connectedFor - _mfMoveAt.GetValueOrDefault(s.PlayerId, double.NegativeInfinity)))
+        bool afterMove = MoveFireAim.AfterMove(_connectedFor - _mfMoveAt.GetValueOrDefault(s.PlayerId, double.NegativeInfinity));
+        bool shotThisFrame = t.ShotAt == _connectedFor;
+        if (raise && placed && _config is { } c && afterMove)
         {
             var (aim, exact) = MoveFireAimWorld(s, own);
             if (own || exact)
@@ -146,7 +149,7 @@ public partial class NetworkView
             }
         }
         if (!correcting) character.MoveFireArm = null;
-        snap = placed && MoveFireAim.RaiseSnap(raise, OldFirstShotBlendArg, fromAim, entering, t.HipFrame, frame);
-        reapply = MoveFireAim.Reapply(placed, raise, snap, t.ShotAt == _connectedFor, correcting && fresh);
+        snap = placed && MoveFireAim.RaiseSnap(raise, OldFirstShotBlendArg, fromAim, entering, t.HipFrame, frame, shotThisFrame, afterMove);
+        reapply = MoveFireAim.Reapply(placed, raise, snap, shotThisFrame, correcting && fresh);
     }
 }
