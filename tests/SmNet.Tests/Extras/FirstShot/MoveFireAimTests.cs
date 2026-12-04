@@ -124,10 +124,26 @@ public class MoveFireAimTests
         var axis = MoveFireAim.ReachAxis(frame.Forward, frame.Up);
         Assert.Equal(MoveFireAim.ReachTiltDegrees, Deg(axis, frame.Forward), 1);
         Assert.Equal(90f - MoveFireAim.ReachTiltDegrees, Deg(axis, frame.Up), 1);
-        // A curled roll: the aim straight over the head is inside the reach cone, behind the back and low is not (straight behind lies on the cone's edge).
+        // A curled roll: the aim straight over the head and straight behind the back (135 degrees from the axis) are inside the reach cone, behind the back and low (about 162) is not.
         Assert.True(Deg(frame.Up, axis) < MoveFireAim.MaxFromTorsoDegrees);
-        Assert.Equal(MoveFireAim.MaxFromTorsoDegrees, Deg(-frame.Forward, axis), 1);
+        Assert.Equal(135f, Deg(-frame.Forward, axis), 1);
+        Assert.True(Deg(-frame.Forward, axis) < MoveFireAim.MaxFromTorsoDegrees);
         Assert.True(Deg(Vector3.Normalize(-frame.Forward - 0.5f * frame.Up), axis) > MoveFireAim.MaxFromTorsoDegrees);
+    }
+
+    [Fact]
+    public void The_reach_is_150_degrees_so_the_diagonal_rolls_measured_aim_is_reached_exactly()
+    {
+        // Owner 2026-12-04 (batch 2 MF-05): 135 -> 150. The later tap of a diagonal roll asked for up to 147.1 degrees from the reach axis and kept 12.1 degrees of barrel error at 135.
+        Assert.Equal(150f, MoveFireAim.MaxFromTorsoDegrees);
+        var axis = Vector3.UnitY;
+        var aim = Dir(147.1f, 0f);
+        var barrel = Dir(-60f, -40f);
+        var turned = Vector3.Transform(barrel, MoveFireAim.Correction(barrel, aim, axis, 1f));
+        Assert.InRange(Deg(turned, aim), 0f, 0.05f);
+        var beyond = Dir(165f, 0f);   // still beyond the cone: stopped at its edge
+        var stopped = Vector3.Transform(barrel, MoveFireAim.Correction(barrel, beyond, axis, 1f));
+        Assert.Equal(15f, Deg(stopped, beyond), 1);
     }
 
     [Fact]
@@ -139,6 +155,18 @@ public class MoveFireAimTests
         Assert.False(MoveFireAim.RaiseSnap(false, false, false, true, 0, 100));                              // not raising
         Assert.False(MoveFireAim.RaiseSnap(true, oldBlend: true, false, true, 0, 100));                      // --old-first-shot-blend
         Assert.False(MoveFireAim.RaiseSnap(true, false, aimKind: true, true, 0, 100));                       // the hand-over from aim mode keeps its blend
+    }
+
+    [Fact]
+    public void A_shot_frame_soon_after_a_move_snaps_the_raised_posture_even_when_shown_the_frame_before()
+    {
+        // Batch 2 MF-05: the held trigger raised the posture a frame before the first shot out of a roll; the roll's cross-fade ran on and drew the first two shots 40 to 90 degrees off.
+        Assert.True(MoveFireAim.RaiseSnap(true, false, false, entering: false, hipFrame: 99, frame: 100, shotThisFrame: true, afterMove: true));
+        Assert.False(MoveFireAim.RaiseSnap(true, false, false, entering: false, hipFrame: 99, frame: 100, shotThisFrame: true, afterMove: false));   // no move: an ordinary shot keeps its fade
+        Assert.False(MoveFireAim.RaiseSnap(true, false, false, entering: false, hipFrame: 99, frame: 100, shotThisFrame: false, afterMove: true));   // no shot this frame: the fade runs on
+        Assert.False(MoveFireAim.RaiseSnap(false, false, false, false, 99, 100, shotThisFrame: true, afterMove: true));                             // not raising
+        Assert.False(MoveFireAim.RaiseSnap(true, oldBlend: true, false, false, 99, 100, shotThisFrame: true, afterMove: true));                     // --old-first-shot-blend
+        Assert.False(MoveFireAim.RaiseSnap(true, false, aimKind: true, false, 99, 100, shotThisFrame: true, afterMove: true));                      // from aim mode
     }
 
     [Fact]
