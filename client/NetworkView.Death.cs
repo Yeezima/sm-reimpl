@@ -556,6 +556,7 @@ public partial class NetworkView
                 _cameraPlaced = false;   // the normal camera snaps to its place
                 _switchT = 1f;           // no weapon-switch ease left over from before the death
                 _aimBlend = 0f; _evadeBlend = 0f; _rigFraction.Reset(); _rigFractionA.Reset(); _rigFractionS.Reset(); _rigFractionU.Reset(); _rigFocus = 0f;
+                _rigGuard.Reset(); _rigGuardLength = 0f;   // feel/flight-camera: the wall guard and its held length start over too
             }
             return false;
         }
