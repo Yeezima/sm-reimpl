@@ -130,6 +130,7 @@ public sealed partial class ClassicBotBrain
         int? aimTarget = _botAimTarget;
         _botAimNow = false; _botAimTarget = null;
         if (_config is null || _client is null) return input;
+        input = BotLimitTurn(input);   // bot rollback R2: the close-range turn limit (Classic PvP; ClassicBotBrain.TurnLimit.cs), before the aim error
         _botAim ??= new BotAimModel(BotAccuracy, Math.Max(_client.PlayerId, 0) * 7919 + 13);
         // The trigger discipline (owner's request 2026-10-28): a reaction delay on a new target, then bursts and pauses; a charge being held goes on.
         if (!_botAim.IsPerfect && !CmdFlag("bot-no-discipline"))
