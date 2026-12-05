@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4929 spec table rows: **3705 tagged**, 800 not tagged (read from data with high confidence), 424 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 922 rows of the changes document.
+Scanned 4930 spec table rows: **3705 tagged**, 801 not tagged (read from data with high confidence), 424 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 922 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -59,9 +59,9 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2443 |
-| confidence: medium | 1260 |
-| confidence: low | 1164 |
+| kind: ours | 2442 |
+| confidence: medium | 1261 |
+| confidence: low | 1163 |
 | notes: ours | 507 |
 | kind: interpretation | 482 |
 | notes: estimate | 401 |
@@ -78,7 +78,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | notes: user's knowledge | 33 |
 | kind: placeholder | 24 |
 | notes: open question | 23 |
-| kind: gap (not reproduced) | 20 |
+| kind: gap (not reproduced) | 21 |
 | notes: placeholder | 20 |
 | notes: not reproduced (gap) | 13 |
 | notes: gap (not reproduced) | 10 |
@@ -5535,7 +5535,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-40BE0268` | Reload in the charge | a Reload press during the charge (bull rush, ledge charge, tackle) still asks for a vent; the charge ignores every other button as before; a reaction still loses the press | kind: ours; confidence: medium | owner 2026-12-05 ("ledge charge" listed) | Reload in the charge: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a Reload press during the charge (bull rush, ledge charge, tackle)… | ☐ |
 | `R-400EC75A` | Held trigger | a held trigger blocks a vent's start (also a held plasma charge: a Reload press during it is ignored, the charge goes on; the faithful game's press cancels the charge) | kind: ours; confidence: medium | owner 2026-12-05 ("you cannot vent while firing") | Held trigger: compare with SM1 by feel or video. Ours: a held trigger blocks a vent's start (also a held plasma charge: a… | ☐ |
-| `R-DB5D8549` | What stops a vent | a weapon switch (asked or under way), a throw or Grenade press, a melee attack (light, heavy, strike, stab), a hit reaction or knock-down; a weapon charge blocks it; heat 0 and death end it. No move stops it. Executions: a Classic finisher follows a melee… | kind: ours; confidence: low | lead 48 default, pending the owner's card | What stops a vent: compare with SM1 by feel or video. Ours: a weapon switch (asked or under way), a throw or Grenade press, a… | ☐ |
+| `R-0049AD9F` | Execution ends the vent | the executions code clears a running vent when a run starts and on every locked tick (`ExecutionTrack.Disarm`: the server's start and pin, the own prediction's start and pin), read through `Vent.Ends(VentStop.Execution, ...)`; both stop tables carry the… | kind: gap (not reproduced); confidence: medium | owner card 2026-12-06 | Execution ends the vent: compare with SM1 by feel or video. Ours: the executions code clears a running vent when a run starts and on… | ☐ |
 | `R-2E31D358` | Ledge charge vent presses | a vent press in a ledge charge never restarts the charge's state, clock or path (every profile; pinned in sim and in prediction against the server); in Faithful the press does nothing | confidence: medium | owner 2026-12-05 (bug report) | Ledge charge vent presses: compare with SM1 by feel or video. Ours: a vent press in a ledge charge never restarts the charge's state… | ☐ |
 | `R-BB73B2B9` | Cancel table | the vent row's cells keep the baseline's states (the gate stays idle); their notes give the vent-anywhere behaviour (a move or Fire neither stops the vent nor is dropped) | kind: ours | ours | Cancel table: compare with SM1 by feel or video. Ours: the vent row's cells keep the baseline's states (the gate stays… | ☐ |
 | `R-4046AD8E` | Restore switch | `--old-vent` on the server and every client: the faithful vent (ground only, every move and Fire stop it, the vent pose) under Extended and Warfront | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-vent on the server and every client: the faithful vent (ground… | ☐ |
