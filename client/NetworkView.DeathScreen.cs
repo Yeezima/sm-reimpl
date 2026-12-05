@@ -30,6 +30,10 @@ public partial class NetworkView
     static readonly string[] DeathArgs = OS.GetCmdlineUserArgs();
     /// <summary><c>--old-death-screen</c>: today's death screen exactly (KILLED, RESPAWN IN, the hint label with its accepted and respawned lines; no panel, no fade).</summary>
     static bool OldDeathScreen => DeathArgs.Contains("--old-death-screen");
+    /// <summary><c>--old-death-positions</c>: the Classic screen's spawn list and killer card at the original's places (before the owner's alignment and centring of 2026-12-05).</summary>
+    static bool OldDeathPositions => DeathArgs.Contains("--old-death-positions");
+    /// <summary>The mouse on the Classic death screen (owner 2026-12-05: the cursor shown by default, Space toggles the camera orbit; <see cref="DeathCursor"/>).</summary>
+    readonly DeathCursor _deathCursor = new();
     static bool NoKillerPanel => DeathArgs.Contains("--no-killer-panel");
     static bool NoDeathFade => DeathArgs.Contains("--no-death-fade");
     /// <summary>M3b: <c>--no-death-grey</c>: the world keeps its colours while dead (the vignette as before); <c>--old-death-screen</c> also keeps them.</summary>
@@ -176,20 +180,32 @@ public partial class NetworkView
         _spawnClock.Step(dead, me.RespawnLeft, Time.GetTicksMsec() / 1000.0);
         _spawnList = newScreen && dead ? SpawnList(me) : null;
         SpawnPickTestFrame(dead);
+        // Batch 4 (owner 2026-12-01 "HUD options"; follow-up card 2026-12-04): the screen follows the Options' HUD scale (the global one; the death screen has no part scale of its own).
+        if (_deathView is not null) { _deathView.Hud = HudOptions.Current; _deathView.OldPositions = OldDeathPositions; }
         if (_hudView is not null)
         {
             _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
-            // M3b: while dead the HUD's reward lines and banner sit in the reward zone at the bottom centre, between the columns (Hud.DrawEvents).
-            if (_deathView?.RewardsZone() is { } zone) { _hudView.Data.DeadRewardTop = zone.Y0 + 26f; _hudView.Data.DeadMovieRewardShift = zone.Y0 - 310f + 96f; _hudView.Data.DeadBannerLowest = zone.Y1 - 4f; }   // review nit: from the window, before the first draw too
+            // M3b: while dead the HUD's reward lines and banner sit in the reward zone at the bottom centre, between the columns (Hud.DrawEvents). Batch 4 review S1: the HUD draws them in the Prompts
+            // part's frame, so the values are the zone taken back through that placement (the zone itself sized for the lines' drawn scale).
+            if (_deathView?.HudRewardValues() is { } v)
+            {
+                _hudView.Data.DeadRewardTop = v.Top; _hudView.Data.DeadMovieRewardShift = v.MovieShift; _hudView.Data.DeadBannerLowest = v.BannerLowest;
+                _hudView.Data.DeadRewardDx = v.Dx; _hudView.Data.DeadRewardLines = v.MaxLines;   // re-review SF1: beside the score panel, or capped above it
+            }   // review nit: from the window, before the first draw too
         }
         // The fade follows the picked row's time left (a point 5 s after the spawn room); its length the spawn room's respawn time (1 s with Rapid Deployment, as approved).
         _deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);
         _deathGreyWanted = (newScreen && dead && !ended && !NoDeathGrey && DsHuman) || DeathDemoActive && !NoDeathGrey;   // M3b: the original's grey world (NetworkView.Death.cs)
         if (_deathView is null) return;
         if (_hudView is not null) _hudView.Data.ClassicDeathUp = ClassicDeathLayout.HudCentreHidden(newScreen, dead, ended, DeathDemoActive);   // owner 2026-12-03 ("hide both")
+        if (_hudView is not null) _hudView.Data.DemoDeadRewards = DeathDemoActive;   // test aid: the demo's reward lines where they go while dead
         if (DeathDemoFrame()) return;
         _deathView.DemoCaption = false;
         bool show = newScreen && dead && !ended && _connectedFor - _dsDeathAt >= DeathCardRules.ShowAfterSeconds && !_boardUp && !PickerOpen && !PickerBusy;
+        // Owner 2026-12-05: the cursor is shown while the screen is up with the HUD (a human's window); Space toggles the orbit; Hide HUD keeps the captured, orbiting mouse.
+        ApplyDeathMouse(_deathCursor.Step(show && HudShown && DsHuman && !_bot && _demoPlayback is null, dead, PickerOpen || PickerBusy || _pickerWanted));
+        _deathView.CursorRows = _deathCursor.CursorActive;
+        string cursorHint = _deathCursor.Hint(!NoDeathOrbit);
         if (show)
         {
             var card = NoKillerPanel ? null : _dsCard is { } c && DeathCardRules.Belongs(_dsCardAt, _dsDeathAt) ? c : DeathCardRules.Unknown();
@@ -201,6 +217,8 @@ public partial class NetworkView
                 Error = _dsError,
                 Armory = _pickerWanted && _pickerLayer is null ? "LOADING..." : ClassicDeathLayout.ArmoryWord,
                 ArmoryKey = DsHuman ? PadHost.Hint("ESC", "START") : "",
+                HintKey = cursorHint.Length > 0 ? DeathCursor.ToggleKey : "",
+                Hint = cursorHint,
             };
             _deathView.LateError = "";
         }
@@ -211,6 +229,7 @@ public partial class NetworkView
         }
         _deathView.Visible = show || _deathView.LateError.Length > 0;
         DeathShotsFrame(show, dead, _spawnList?.PickedLeft ?? me.RespawnLeft);
+        DeathCursorTestFrame(show);
     }
 
     /// <summary>
@@ -251,6 +270,105 @@ public partial class NetworkView
     }
 
     /// <summary>M3b: a click on the ARMORY button opens the loadout picker (as the loadout key does) while dead.</summary>
+    /// <summary>Makes the death cursor's change (<see cref="DeathCursor.Want"/>): the cursor freed, or the mouse captured again (never on a test window, as the game's own capture).</summary>
+    void ApplyDeathMouse(DeathCursor.Want change)
+    {
+        if (change == DeathCursor.Want.Free) Input.MouseMode = Input.MouseModeEnum.Visible;
+        else if (change == DeathCursor.Want.Capture) RestoreMouse(leaving: false); // the same guard as every recapture: never a test window, a bot, a replay, an error or a lost connection
+    }
+
+    /// <summary>
+    /// Owner 2026-12-05 ("press spacebar to toggle mouse movement in the death screen, default to mouse being shown, space bar to orbit with mouse"): Space while the Classic screen is up toggles the
+    /// cursor and the camera orbit (nothing with <c>--no-death-orbit</c>: the cursor stays). With the cursor free a left click on a pickable row picks it exactly as E or the wheel step does (the
+    /// respawn still waits for its timer); any other mouse press on the screen is taken here so that it never reaches the game (no capture, no fire or melee). The wheel and the keys pass on.
+    /// </summary>
+    bool DeathCursorInput(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Space })
+        {
+            if (!_deathCursor.Toggle(!NoDeathOrbit, out var change)) return false;
+            ApplyDeathMouse(change);
+            GD.Print($"t {_connectedFor:F1} s: death cursor: {(_deathCursor.Orbit ? "orbit (mouse captured)" : "cursor shown")}");
+            return true;
+        }
+        if (!_deathCursor.CursorActive || Input.MouseMode == Input.MouseModeEnum.Captured) return false;
+        if (e is not InputEventMouseButton mb || mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown or MouseButton.WheelLeft or MouseButton.WheelRight) return false;
+        if (mb.Pressed && mb.ButtonIndex == MouseButton.Left && _client is not null && _spawnList is { } list && _deathView?.RowUnder(mb.Position) is int n && n >= 0 && n < list.Rows.Count && list.Rows[n].Pickable)
+        {
+            _spawnWanted = list.Rows[n].Choice;
+            _spawnList = SpawnList(_client.Predicted);
+            _spawnSentAt = double.MinValue;   // send at once, as a key step does
+            GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} respawn choice (click): {SpawnChoiceRules.Label(_spawnWanted, _client.Scoreboard)}");
+        }
+        return true;
+    }
+
+    // ---- --death-cursor-test <prefix> (batch 4 round 2 test aid; a human client's real deaths, windowed) ----
+
+    /// <summary>
+    /// Test aid <c>--death-cursor-test &lt;prefix&gt;</c> (a human client, not <c>--bot</c>; windowed: <c>godot.cmd --windowed -- ...</c>): on each real death, once the Classic screen is up, the mouse
+    /// is moved onto the first pickable row that is not picked (a warp and a motion event through <see cref="Input.ParseInputEvent"/>), then a left press and release go in there, then Space, then
+    /// Space again; each step is logged as <c>DEATHCURSOR ...</c> (mouse mode, the row under the mouse, the outlined row, the picked row, the hint) and shot as <c>&lt;prefix&gt;-dN-&lt;step&gt;.png</c>.
+    /// The events take the same path as a person's (<c>_UnhandledInput</c>, <see cref="DeathCursorInput"/>); nothing is set directly.
+    /// </summary>
+    static string? DeathCursorTestPrefix => Array.IndexOf(DeathArgs, "--death-cursor-test") is var j && j >= 0 && j + 1 < DeathArgs.Length && !DeathArgs[j + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[j + 1] : null;
+
+    int _dcStep, _dcDeath, _dcRow = -1;
+    double _dcUpAt;
+    bool _dcWasShown;
+    Vector2 _dcAt;
+
+    void DeathCursorTestFrame(bool shown)
+    {
+        if (DeathCursorTestPrefix is not { } prefix || _bot || _deathView is null || _client is null) return;
+        if (!shown) { if (_dcWasShown && _dcStep < 8) GD.Print($"DEATHCURSOR d{_dcDeath} screen gone at step {_dcStep}"); _dcWasShown = false; return; }
+        var list = _spawnList;
+        if (!_dcWasShown)
+        {
+            _dcWasShown = true; _dcDeath++; _dcStep = 0; _dcRow = -1; _dcUpAt = _connectedFor;
+            GD.Print($"DEATHCURSOR d{_dcDeath} screen up: {DcState()} rows [{(list is null ? "" : string.Join(", ", list.Rows.Select(r => $"{r.Label}{(r.Pickable ? "" : " (grey)")}{(r.Picked ? " (picked)" : "")}")))}]");
+        }
+        double age = _connectedFor - _dcUpAt;
+        void Shot(string step) => DeathShot(prefix, $"d{_dcDeath}-{step}", list?.PickedLeft ?? 0f);
+        void Space()
+        {
+            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Keycode = Key.Space, Pressed = true });
+            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Keycode = Key.Space, Pressed = false });
+        }
+        switch (_dcStep)
+        {
+            case 0 when age >= 0.4:
+                _dcRow = list is null ? -1 : list.Rows.Select((r, i) => (r, i)).Where(x => x.r.Pickable && !x.r.Picked).Select(x => x.i).DefaultIfEmpty(-1).First();
+                if (_dcRow < 0 || _deathView.RowCentre(_dcRow) is not { } at) { GD.Print($"DEATHCURSOR d{_dcDeath} no pickable row that is not picked; stopping"); _dcStep = 8; return; }
+                _dcAt = at;
+                GetViewport().WarpMouse(at);
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+                GD.Print($"DEATHCURSOR d{_dcDeath} hover: mouse moved to ({at.X:F0}, {at.Y:F0}) over row {_dcRow} '{list!.Rows[_dcRow].Label}'");
+                _dcStep = 1; break;
+            case 1 when age >= 0.8:
+                GD.Print($"DEATHCURSOR d{_dcDeath} hover check: {DcState()} row under the mouse {_deathView.RowUnder(_deathView.MouseAt())} (OS cursor at {GetViewport().GetMousePosition().X:F0}, {GetViewport().GetMousePosition().Y:F0}), outlined row {_deathView.HoverRow}");
+                Shot("hover"); _dcStep = 2; break;
+            case 2 when age >= 1.0:
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _dcAt, GlobalPosition = _dcAt });
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _dcAt, GlobalPosition = _dcAt });
+                GD.Print($"DEATHCURSOR d{_dcDeath} click: left press and release at ({_dcAt.X:F0}, {_dcAt.Y:F0})");
+                _dcStep = 3; break;
+            case 3 when age >= 1.4:
+                GD.Print($"DEATHCURSOR d{_dcDeath} click check: picked row {(list is null ? -1 : list.Rows.Select((r, i) => (r, i)).Where(x => x.r.Picked).Select(x => x.i).DefaultIfEmpty(-1).First())} (wanted {_dcRow}) {DcState()}");
+                Shot("picked"); _dcStep = 4; break;
+            case 4 when age >= 1.6:
+                Space(); GD.Print($"DEATHCURSOR d{_dcDeath} space 1 pressed"); _dcStep = 5; break;
+            case 5 when age >= 2.0:
+                GD.Print($"DEATHCURSOR d{_dcDeath} space 1 check: {DcState()}"); Shot("orbit"); _dcStep = 6; break;
+            case 6 when age >= 2.2:
+                Space(); GD.Print($"DEATHCURSOR d{_dcDeath} space 2 pressed"); _dcStep = 7; break;
+            case 7 when age >= 2.6:
+                GD.Print($"DEATHCURSOR d{_dcDeath} space 2 check: {DcState()}"); Shot("cursor"); _dcStep = 8; break;
+        }
+    }
+
+    string DcState() => $"mouse mode {Input.MouseMode}, cursor {(_deathCursor.CursorActive ? "free" : "off")}, orbit {_deathCursor.Orbit}, hint '{_deathView?.Inputs?.HintKey} {_deathView?.Inputs?.Hint}',";
+
     void ArmoryClicked()
     {
         if (_client is null || _bot || !OwnDead || PickerOpen) return;
@@ -313,9 +431,19 @@ public partial class NetworkView
             _dsDemoStep = 0; _dsDemoAt = _connectedFor;
         }
         var demos = DeathDemoCards();
-        if (_dsDemoStep >= demos.Count) { _dsDemoStep = -2; GD.Print("DEATHDEMO done"); return false; }
+        if (_dsDemoStep >= demos.Count) { _dsDemoStep = -2; _deathView.DemoHover = -1; GD.Print("DEATHDEMO done"); return false; }
         var (name, input, late) = demos[_dsDemoStep];
+        if (_connectedFor - _dsDemoAt < 0.05 && _hudView is not null && !_dsDemoRewards)
+        {
+            // Batch 4 review stills: four made-up reward lines per card (placeholder; the HUD keeps four), drawn in the reward zone (Hud.Data.DemoDeadRewards).
+            _dsDemoRewards = true;
+            _hudView.AddEvent("+ Kill P1");
+            _hudView.AddEvent("+ Savior");
+            _hudView.AddEvent("+ Headshot");
+            _hudView.AddEvent("+ Revenge");
+        }
         _deathView.DemoCaption = true;
+        _deathView.DemoHover = name == "hover" && input?.List is { } hl ? hl.Rows.Select((r, i) => (r, i)).Where(x => x.r.Pickable && !x.r.Picked).Select(x => x.i).DefaultIfEmpty(-1).First() : -1;
         _deathView.Inputs = input;
         _deathView.LateError = late;
         _deathView.Visible = true;
@@ -328,11 +456,11 @@ public partial class NetworkView
             var l = _deathView.LastLayout;
             GD.Print($"DEATHDEMO shot {name} {(ok ? "saved" : "FAILED")} {path}; window {GetViewport().GetVisibleRect().Size}; list {l?.List}; card {l?.Card}; armory {l?.ArmoryZone}; items {l?.Items.Count ?? 0}");
         }
-        if (t >= DeathDemoHold) { _dsDemoStep++; _dsDemoAt = _connectedFor; _dsDemoShot = false; }
+        if (t >= DeathDemoHold) { _dsDemoStep++; _dsDemoAt = _connectedFor; _dsDemoShot = false; _dsDemoRewards = false; }
         return true;
     }
 
-    bool _dsDemoShot;
+    bool _dsDemoShot, _dsDemoRewards;
 
     static string DeathDemoPath(string prefix, string name)
     {
@@ -369,12 +497,22 @@ public partial class NetworkView
         SpawnListModel Seize(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, A, C], true, points, Name, picked, left, 0f, SpawnTimes.PointExtraSeconds);
         SpawnListModel Annihilation(SpawnChoice picked, float left) => SpawnListRules.Build([SpawnChoice.SpawnRoom, H1, H2], false, [], Name, picked, left, 0f, SpawnTimes.PointExtraSeconds);
         string key = PadHost.Hint("ESC", "START"), use = ControlsInput.Prompt(GameAction.Use);
-        ClassicDeathInputs Screen(SpawnListModel list, DeathCard? card, string error = "") => new() { List = list, PickKey = use, Card = card, Error = error, ArmoryKey = key };
+        // Owner 2026-12-05: the death cursor's hint under the list (the cursor shown: Space orbits the camera).
+        ClassicDeathInputs Screen(SpawnListModel list, DeathCard? card, string error = "") => new() { List = list, PickKey = use, Card = card, Error = error, ArmoryKey = key, HintKey = DeathCursor.ToggleKey, Hint = DeathCursor.OrbitWords };
+        SpawnListModel ManyHomers()
+        {
+            var options = new List<SpawnChoice> { SpawnChoice.SpawnRoom };
+            for (int i = 0; i < 7; i++) options.Add(new SpawnChoice(SpawnChoiceKind.Homer, 20 + i));
+            string[] names = ["Brother Castor", "Brother Aurex", "Brother Varro", "Brother Teodric", "Brother Malchus", "Brother Ishmael", "Brother Corvan"];
+            return SpawnListRules.Build(options, false, [], id => id >= 20 && id < 27 ? names[id - 20] : "Brother", options[3], 3f, 0f, SpawnTimes.PointExtraSeconds);
+        }
         return
         [
             ("seize-killer", Screen(Seize(SpawnChoice.SpawnRoom, 2f), killer), ""),
             ("seize-point-picked", Screen(Seize(C, 1f), killer), ""),
             ("annihilation-homers", Screen(Annihilation(H1, 3f), longName), ""),
+            ("annihilation-many-homers", Screen(ManyHomers(), killer), ""),
+            ("hover", Screen(Seize(SpawnChoice.SpawnRoom, 2f), killer), ""),   // the hover outline on the second pickable row (test aid: ClassicDeathScreenView.DemoHover)
             ("killer-slain", Screen(Seize(SpawnChoice.SpawnRoom, 4f), slain), ""),
             ("no-killinfo", Screen(Seize(SpawnChoice.SpawnRoom, 4f), noInfo), ""),
             ("ally", Screen(Annihilation(SpawnChoice.SpawnRoom, 3f), new DeathCard(DeathCardKind.Ally, DeathCardRules.SlainByAlly, "Brother Castor", "TACTICAL MARINE", Team.SpaceMarines, 0, Label(bolter), bolter, false, 5)), ""),

@@ -62,10 +62,10 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     public void The_default_set_leaves_the_pinned_hashes_and_every_catalog_value_changes_the_hash()
     {
         var plain = new SimConfig();
-        Assert.Equal(0xE670FEA6CD4A06F3UL, plain.Hash());   // death screen M3b's spawn-times line moved the pins (0x6F2F6B2B1A7A41F0 before)
-        Assert.Equal(0xE670FEA6CD4A06F3UL, RuleSet.Apply(plain, RuleSet.Default).Hash());
+        Assert.Equal(0x204E87BE4E1A3A1EUL, plain.Hash());   // death screen M3b's spawn-times line moved the pins (0x6F2F6B2B1A7A41F0 before)
+        Assert.Equal(0x204E87BE4E1A3A1EUL, RuleSet.Apply(plain, RuleSet.Default).Hash());
         Assert.Same(plain, RuleSet.Apply(plain, RuleSet.Default));
-        Assert.Equal(0x6C620D55C695AD85UL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());   // move fire on top of M3b (test/merge-batch-1203; 0xE04C2E8BCC56FC47 with M3b alone, 0x064CA4A3C79D0A1C before M3b)
+        Assert.Equal(0x83CD3088C14AC06CUL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());   // move fire on top of M3b (test/merge-batch-1203; 0xE04C2E8BCC56FC47 with M3b alone, 0x064CA4A3C79D0A1C before M3b)
         var seen = new HashSet<ulong> { plain.Hash() };
         foreach (var e in RuleCatalog.All)
         {

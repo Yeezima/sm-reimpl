@@ -126,7 +126,7 @@ bool weatherCarried = false;
 if (cli.Weather is not null && !weatherCarried) Console.WriteLine($"--weather {cli.Weather}: ignored, this profile has no weather (Classic weather needs --content weather or extended)");
 else if (weatherCarried) Console.WriteLine($"weather: capable (presentation only), preset {cli.Weather ?? "none"}{(cli.Weather is "random" ? $", random seed {weatherSeed}, map load {cli.WeatherDraw}" : "")}; developer tools (F6) can preview any preset on a loopback server");
 // Ork O5: the Ork Boy plays (class 6) when the profile has it, in the owner's Tactical parity unless --ork-data (test aid; clients need the same flag).
-var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData);
+var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData, cli.OldBolterPerks);   // b4: --old-bolter-perks (the Extended bolter's restore switch; clients need it too)
 if (!contentExtras.HasFlag(ContentExtras.Orks))
     Console.WriteLine("ork: not in this profile (no Ork class; an Ork request falls back to the default class)");
 else if (tuning.Config.Classes.Any(c => c.Race == Race.Orks))
@@ -166,6 +166,7 @@ if (cli.OldSpawnTimes) config = config with { ClassicSpawnTimes = false };   // 
 if (cli.OldHopRules) config = config with { HopRules = false };   // sim/hop-rules (protocol 72): restore switch, config hash
 if (cli.OldFirstShot) config = config with { OldFirstShot = true };   // first shot (player feel item 1, 2026-11-30): restore switch, hashed only under the first-shot flag
 if (cli.OldMoveFire) config = config with { OldMoveFire = true };   // move fire (player feel item 1b, 2026-12-01): restore switch, hashed only under the first-shot flag
+if (cli.OldMoveFireEvades) config = config with { OldMoveFireEvades = true };   // move fire in Classic's evades (batch 4, 2026-12-05): restore switch, hashed only under the first-shot flag in Classic
 if (cli.OldLascannonReload) config = config with { LascannonTapReload = false };   // sim/lascannon-tap-reload (protocol 78): restore switch, config hash
 if (cli.OldLascannonShotFirst) config = config with { LascannonShotFirst = false };   // sim/lascannon-shot-first (2026-11-17): restore switch, config hash
 if (cli.OldCannonHold) config = config with { PlasmaCannonAutoRelease = false };   // sim/plasma-cannon-auto-release (protocol 84): restore switch, config hash
@@ -179,6 +180,7 @@ if (cli.MusouUncappedMeleeHeal) config = config with { MusouUncappedMeleeHeal = 
 Console.WriteLine(config.ChargeAfterMelee ? "charge after melee: a charge starts once the attack under way has hit (owner 2026-11-12)" : "charge after melee: OLD (--old-charge-after-melee, restore switch; clients need it too): the charge waits for the attack's end");
 if (config.Extras.HasFlag(ContentExtras.FirstShot)) Console.WriteLine(config.InstantFirstShot ? "first shot: a legal press fires on its tick, a fresh press that fires ends a sprint (Extended/Warfront, 2026-11-30)" : "first shot: OLD (--old-first-shot, restore switch; clients need it too): the raise wait, the no-fire sprint and the old pistol cancel");
 if (config.Extras.HasFlag(ContentExtras.FirstShot) && config.InstantFirstShot) Console.WriteLine(config.MoveFire ? "move fire: pistols fire during rolls, hops and dashes, every weapon during the charge and tackle, no movement spread (Extended/Warfront, 2026-12-01)" : "move fire: OLD (--old-move-fire, restore switch; clients need it too): the first-shot rules alone on the move");
+if (config.MoveFire && (config.Extras & ContentExtras.Musou) == 0) Console.WriteLine(config.MoveFireNoEvadeShot ? "move fire in evades: no shot in the roll, heavy hop, Ork side hop or ledge charge, fire ends no hop; the jump-pack hop keeps pistol fire (Classic, 2026-12-05)" : "move fire in evades: OLD (--old-move-fire-evades, restore switch; clients need it too): pistols fire in every evade");
 Console.WriteLine(config.ChargeInstantCancel ?"charge cancel: S from the charge's second tick (owner 2026-11-12)" : "charge cancel: OLD delay (--old-charge-cancel-delay, restore switch; clients need it too): S from the rush's stick branch");
 // stims-classic (protocol 68): --old-stim-use (restore switch) brings back the 9-tick stim press and the hit cancel (config hash).
 if (cli.OldStimUse) config = config with { StimReliable = false };
@@ -435,7 +437,7 @@ if (devTools)
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"developer tools: the map list is unreadable ({e.Message}); the map picker is off"); }
     }
     string? currentMapFile = cli.CustomMap is { } playedFile ? Path.GetFullPath(playedFile) : null;
-    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile), serverClock as ScalableClock, pickable,
+    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile, cli.OldBolterPerks), serverClock as ScalableClock, pickable,
         Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile, ModeMaps: modeMaps);
     if (homeMode is { } fallenFrom) Console.WriteLine($"developer tools: this match plays Annihilation because its map cannot run {(fallenFrom == GameMode.SeizeGround ? "Seize Ground" : fallenFrom.ToString())}, the server's mode; a map pick returns to it where the map offers it");
     Console.WriteLine($"developer tools: ON (--dev-tools, loopback only; F6 in the client): invincible, freeze bots, infinite ammunition and jump pack, indefinite match, end / restart / skip match, map pick{(devSetup.Maps is { Count: > 0 } picks ? $" ({picks.Count} maps)" : supervised ? " (off: the map list is unreadable)" : " (off: needs the supervisor)")}, mode pick{(devSetup.ModeMaps is not null ? "" : supervised ? " (off: the map list is unreadable)" : " (off: needs the supervisor)")}, map file pick{(devSetup.CanChangeMap && contentExtras != ContentExtras.None && ContentExtras.Compiled ? "" : " (off)")}, god mode (one player), teleport, instant respawn, kill me / kill bots, add / remove bots, bot difficulty, time scale and pause; bots {(botExe is null ? "unavailable: no Godot executable found (--dev-bot-exe)" : $"run {Path.GetFileName(botExe)}{(botProject is null ? "" : " with the client project")}, logs in " + ProcessBotLauncher.DefaultLogFolder())}; requests from other addresses are ignored");

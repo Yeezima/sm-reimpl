@@ -12,7 +12,7 @@ namespace SmNet.Tests;
 public class PierceTests
 {
     static StaticMesh Floor() => new([new(-80, -80, 0), new(80, -80, 0), new(80, 80, 0), new(-80, 80, 0)], [0, 1, 2, 0, 2, 3], [0, 0]);
-    static CollisionWorld Level(params CollisionProp[] props) => new(Floor(), Floor(), props: props);
+    internal static CollisionWorld Level(params CollisionProp[] props) => new(Floor(), Floor(), props: props);
     static CollisionProp Crate(float y, float depth = 1.2f, string name = "crate") => PropTests.Box(name, new Vector3(-2f, y, 0f), new Vector3(2f, y + depth, 2.5f));
 
     static ConeSpec ExitCone(float length, float angle, float damage) => new(length, angle, 0f, 0f, new DamageSpec(damage, 0f, 1f, 1f, 1f, 1f, false), [], []);
@@ -23,7 +23,7 @@ public class PierceTests
     /// <summary>The bolter's Kraken Bolts entry: 2 points; props, bodies and heads 1; exit 10 m, 3°, 16, enemies and neutrals.</summary>
     internal static readonly PierceSpec Kraken = new(2f, 1f, ExitCone(10f, 3f, 16f), false) { BodyCost = 1f, HeadCost = 1f };
 
-    static SimConfig Armed(PierceSpec? pierce, float shield = 0f, float health = 1e6f, float head = 1f)
+    internal static SimConfig Armed(PierceSpec? pierce, float shield = 0f, float health = 1e6f, float head = 1f)
     {
         var c = new SimConfig { HealthMax = health, ShieldMax = shield, HealthRegenDelay = 1e6f, ShieldRegenDelay = 1e6f };
         return c with
@@ -34,7 +34,7 @@ public class PierceTests
     }
 
     /// <summary>Player 1 at the origin, the others at <paramref name="targets"/> facing it; player 1 fires once along +Y at eye height (bodies).</summary>
-    static (World World, ShotEvent Shot, List<HitEvent> Hits) Line(SimConfig c, CollisionWorld? level, Vector3[] targets, Vector3? aim = null)
+    internal static (World World, ShotEvent Shot, List<HitEvent> Hits) Line(SimConfig c, CollisionWorld? level, Vector3[] targets, Vector3? aim = null)
     {
         var world = new World(c, level, [new SpawnPoint(Vector3.Zero, 0f), .. targets.Select(t => new SpawnPoint(t, MathF.PI))]);
         for (int i = 0; i <= targets.Length; i++) world.Spawn(i + 1);
@@ -45,7 +45,7 @@ public class PierceTests
         return (world, Assert.Single(world.LastShots), world.LastHits.ToList());
     }
 
-    static Vector3[] Row(int count, float first = 3f, float step = 2f) => [.. Enumerable.Range(0, count).Select(k => new Vector3(0f, first + step * k, 0f))];
+    internal static Vector3[] Row(int count, float first = 3f, float step = 2f) => [.. Enumerable.Range(0, count).Select(k => new Vector3(0f, first + step * k, 0f))];
 
     // ---------------------------------------------------------------- players
 
