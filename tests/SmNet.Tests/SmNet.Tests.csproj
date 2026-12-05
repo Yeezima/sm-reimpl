@@ -28,6 +28,7 @@
     <Compile Include="..\..\client\Customizer\Model\GameOptions.cs" Link="ClientHud\GameOptions.cs" />
     <Compile Include="..\..\client\Customizer\Model\CrosshairSettings.cs" Link="ClientHud\CrosshairSettings.cs" />
     <Compile Include="..\..\client\Customizer\Model\ColourValue.cs" Link="ClientHud\ColourValue.cs" />
+    <Compile Include="..\..\client\Customizer\Model\LightingPresets.cs" Link="ClientHud\LightingPresets.cs" />   <!-- a core file: GameOptions names LightingPresetChoice (builds with SmExtras=false too) -->
     <!-- feel/bullets: the visible bullets' engine-free path rules. -->
     <Compile Include="..\..\client\Bullets\*.cs" Link="ClientBullets\%(Filename)%(Extension)" />
     <!-- fx/impact-pass: the impact pass's engine-free rules (look choice, trail path, sword flare, the melee hit gate). -->
@@ -82,7 +83,6 @@
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">
     <!-- Weather W1: the client's Godot-free weather model and look (and the lighting grade type they build on), tested here. -->
-    <Compile Include="..\..\client\Customizer\Model\LightingPresets.cs" Link="ClientWeather\LightingPresets.cs" />
     <Compile Include="..\..\client\Extras\Weather\WeatherGrade.cs" Link="ClientWeather\WeatherGrade.cs" />
     <Compile Include="..\..\client\Extras\Weather\WeatherClientModel.cs" Link="ClientWeather\WeatherClientModel.cs" />
     <Compile Include="..\..\client\Extras\Weather\WeatherSettings.cs" Link="ClientWeather\WeatherSettings.cs" />
