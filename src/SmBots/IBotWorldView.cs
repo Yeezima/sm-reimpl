@@ -56,4 +56,9 @@ public interface IBotWorldView
     string ClassLabel(int playerClass) => $"class {playerClass}";
     /// <summary>The background work the brain's jobs run on (<see cref="BotWork"/>; one per process or bot host).</summary>
     BotWork Work { get; }
+    /// <summary>
+    /// The scoreboard's players (bot rollback R2, Seize sync: a teammate's name tells its preset and so its capture eagerness, its skill step whether it is a bot); empty by default
+    /// (the Warfront retainers and the tests read nothing from it).
+    /// </summary>
+    IReadOnlyList<ScoreEntry> Roster => [];
 }

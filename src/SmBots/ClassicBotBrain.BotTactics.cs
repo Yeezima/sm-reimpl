@@ -293,6 +293,6 @@ public sealed partial class ClassicBotBrain
         GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} tactics{(BotOldTactics ? " (old)" : "")}: ground {_botGroundHits}/{_botGroundShots} ({Pct(_botGroundHits, _botGroundShots)}), " +
                  $"air {_botAirHits}/{_botAirShots} ({Pct(_botAirHits, _botAirShots)}); weapons {weapons}; melee swings {_botSwings} (missed on purpose {_botSwingMisses}), melee hits {_botMeleeHits}, " +
                  $"charges {_botCharges} (missed {_botChargeMisses}), pounds {_botPounds} (missed {_botPoundMisses}); fight ticks {_botFightTicks}, strafing {_botStrafeTicks} ({Pct(_botStrafeTicks, _botFightTicks)}), " +
-                 $"flanking {_botFlankTicks}, close {_botCloseFightTicks}, head-on runs {_botHeadOnTicks} ({Pct(_botHeadOnTicks, _botFightTicks - _botCloseFightTicks)}), weave {_botWeaveTicks}; {BotComboLog}");
+                 $"flanking {_botFlankTicks}, close {_botCloseFightTicks}, head-on runs {_botHeadOnTicks} ({Pct(_botHeadOnTicks, _botFightTicks - _botCloseFightTicks)}), weave {_botWeaveTicks}; {BotComboLog}; {BotProfileLog}; {BotSeizeSyncLog}");
     }
 }

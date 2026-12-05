@@ -311,6 +311,7 @@ public partial class NetworkView
         public StimSpec? StimOf(PlayerState s) => view.StimOf(s);
         public string ClassLabel(int playerClass) => view.ClassLabel(playerClass);
         public SmBots.BotWork Work => view._botWork;
+        public IReadOnlyList<ScoreEntry> Roster => view._client?.Scoreboard?.Players ?? [];   // bot rollback R2: Seize sync reads teammates' names and skill steps
     }
 
     /// <summary>The shadow brain's world: the live world with a view (yaw, pitch) of its own, set to the live view's before each of its steps.</summary>
@@ -338,6 +339,7 @@ public partial class NetworkView
         public StimSpec? StimOf(PlayerState s) => live.StimOf(s);
         public string ClassLabel(int playerClass) => live.ClassLabel(playerClass);
         public SmBots.BotWork Work => live.Work;
+        public IReadOnlyList<ScoreEntry> Roster => live.Roster;
     }
 
     /// <summary>The client's test aids and added content's bot, as the brain asks for them (in the old BotInput's order).</summary>

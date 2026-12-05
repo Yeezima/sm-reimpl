@@ -35,6 +35,8 @@ public sealed partial class ClassicBotBrain
 
     internal PlayerInput? ClassicBeforeFight(PlayerState me, uint tick, double phase)
     {
+        // Bot rollback R2: a braced heavy bolter with nothing to fight leaves the stance first (ClassicBotBrain.BotProfile.cs).
+        if (BotBraceExit(me, tick) is { } braceExit) return braceExit;
         // 2026-11-08: at low health, cover first, then back into the fight (Classic PvP, both modes; ClassicBotBrain.BotCover.cs).
         if (BotRetreatInput(me, tick) is { } retreatInput) return retreatInput;
         // Seize Ground (M16): go to a point not held, fight on the way and hold it (ClassicBotBrain.Seize.cs).
@@ -54,6 +56,8 @@ public sealed partial class ClassicBotBrain
     {
         // --bot-goal / --bot-route (test aid): walk the route instead of chasing (ClassicBotBrain.Nav.cs).
         if (BotRouteInput(me, tick) is { } routeInput) return routeInput;
+        // Bot rollback R2: a heavy bolter that hears an approaching enemy holds and faces it (owner: "or while they are aware of an approaching enemy by sound").
+        if (BotHoldsOnTarget && me.Alive && BotFaceHeard(me)) { _botNote = "holding: heard an enemy"; return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f); }
         if (!(BotFireWalls && NearestLivingTarget(me) is null) && BotChaseInput(me, tick) is { } chaseInput) return chaseInput;   // --bot-fire-walls: stays in its room when alone
         return null;
     }

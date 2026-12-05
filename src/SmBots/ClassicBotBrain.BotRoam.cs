@@ -143,13 +143,14 @@ public sealed partial class ClassicBotBrain
         if (!me.Alive || me.Team == Team.None || Plan is not { } plan) return null;
         _botRoamer ??= new BotRoamer(Math.Max(_client?.PlayerId ?? 0, 0) * 7919 + 17);
         int rank = BotRank(me);
+        _botRoamer.HoldShift = BotForwardHold(plan);   // bot rollback R2: the idle line, movers forward (ClassicBotBrain.BotProfile.cs)
         bool anyAlive = _lastOthers.Any(o => o.Alive && World.Hostile(me.Team, o.Team));
         if (_botRoamer.IdleGoal(plan, rank, me.Position, _connectedFor, out bool holding) is not { } goal) return null;
         string why = anyAlive ? "enemies only in or near their spawn" : "no enemy alive";
         if (holding)
         {
             var face = plan.EnemyDoor ?? plan.EnemyStart;
-            _yaw = MathF.Atan2(-(face.X - me.Position.X), face.Y - me.Position.Y);
+            if (!BotFaceHeard(me)) _yaw = MathF.Atan2(-(face.X - me.Position.X), face.Y - me.Position.Y);   // bot rollback R2: a heard enemy first
             _pitch = 0f;
             _botNote = $"holding centre spot {goal.X:F0},{goal.Y:F0} ({why})";
             NoteIdle($"holding centre spot {goal.X:F0},{goal.Y:F0},{goal.Z:F0} (rank {rank}; {why})");

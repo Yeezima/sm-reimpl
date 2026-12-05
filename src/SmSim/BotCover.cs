@@ -21,8 +21,12 @@ public sealed class BotRetreat
     public bool Active => !double.IsNaN(_since);
     public int Retreats { get; private set; }
 
-    /// <summary>Per tick with the bot's health and armour as shares of their maxima (0 to 1); returns whether it is retreating.</summary>
-    public bool Step(double now, float health, float shield)
+    /// <summary>
+    /// Per tick with the bot's health and armour as shares of their maxima (0 to 1); returns whether it is retreating. <paramref name="overwhelmed"/> (bot rollback R2, the
+    /// owner's "Overwhelmed" item, <see cref="BotProfileRules.Overwhelmed"/>) starts one at any health, at most once per <see cref="BotProfileRules.OverwhelmCooldown"/> s after the last
+    /// overwhelmed retreat began.
+    /// </summary>
+    public bool Step(double now, float health, float shield, bool overwhelmed = false)
     {
         if (Active)
         {
@@ -30,10 +34,15 @@ public sealed class BotRetreat
             if (held > Timeout || (held >= MinHold && health >= EndShare && shield >= EndShare)) _since = double.NaN;
             return Active;
         }
-        if (health > StartShare) return false;
+        if (health > StartShare && !(overwhelmed && now - _overwhelmedAt >= BotProfileRules.OverwhelmCooldown)) return false;
+        if (health > StartShare) { _overwhelmedAt = now; Overwhelms++; }
         _since = now; Retreats++;
         return true;
     }
+
+    double _overwhelmedAt = double.NegativeInfinity;
+    /// <summary>Retreats started by being overwhelmed (above the health share).</summary>
+    public int Overwhelms { get; private set; }
 
     /// <summary>Ends the retreat (the bot died).</summary>
     public void End() => _since = double.NaN;
