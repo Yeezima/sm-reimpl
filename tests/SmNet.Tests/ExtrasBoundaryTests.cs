@@ -124,6 +124,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.BoltSmokeScene.cs", "ExtrasBoltSmokeScene"),   // NetworkView.ExtrasBoltSmokeScene(in BoltScene, string, ref bool), in MusouScene: the test aid --bolt-smoke-scene plays Musou's Ork hits, kills and bolt blast (fx/bolt-smoke proof)
         ("client/NetworkView.BoltSmokeScene.cs", "ExtrasBoltSceneReady"),   // NetworkView.ExtrasBoltSceneReady(ref bool), in BoltSmokeSceneRun: waits for the Ork blood data to load (fx/bolt-smoke proof)
         ("client/NetworkView.Fx.cs", "ExtrasShakeScale"),   // NetworkView.ExtrasShakeScale(ref float), in FxApplyShake: Musou's Dreadnought player's camera shake x0.2 (owner 2026-11-18)
+        ("client/NetworkView.Fx.cs", "ExtrasFireEffect"),   // NetworkView.ExtrasFireEffect(string, ref string, ref float, ref Color?), in FxShot: the loyalist bolt weapons' yellow flash in Extended and Warfront (b4-bolter-flash, owner 2026-12-05)
         ("client/NetworkView.Fx.cs", "ExtrasShotTorrent"),   // NetworkView.ExtrasShotTorrent(int, string, Vector3, Vector3, bool), in FxShot: Musou's Dreadnought cannon draws a torrent of visual-only tracers (owner 2026-11-18)
         ("client/NetworkView.Bullets.cs", "ExtrasStreaksLive"),   // NetworkView.ExtrasStreaksLive(ref bool), UpdateBulletLines: the torrent's streaks keep the bullet mesh drawn
         ("client/NetworkView.Bullets.cs", "ExtrasDrawStreaks"),   // NetworkView.ExtrasDrawStreaks(Vector3), UpdateBulletLines: draws the torrent's streaks

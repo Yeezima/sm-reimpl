@@ -299,6 +299,12 @@ Added content, Musou Mode only; every rule below is ours or the owner's (docs/ne
 |---|---|---|---|---|
 | The Stalker / Daemon Eye Bolter's second zoom step (owner 2026-12-01 "Second zoom step"; 2026-12-03 via lead 44: Extended and Warfront only) | its zoom table gives two equal levels (10 / 10, `num_zoom_levels` 2) and a spare `fov_3` of 5 whose use is unknown | one step, 10 degrees (nothing to cycle); the Lascannon's two steps as the data gives | 10 and 5 degrees (`fov_3` as the second step), flipped by Zoom cycle while aiming. Client only; `--old-zoom-steps` restores the previous zoom | Second zoom step: the Stalker's 5 degree step |
 
+### Yellow bolt-weapon muzzle flash (b4-bolter-flash, 2026-12-05; Extended and Warfront; a profile check, no flag)
+
+| What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row |
+|---|---|---|---|---|
+| The loyalist bolter, bolt pistol, Stalker Bolter and heavy bolter muzzle flash and its light (owner 2026-12-05: "remove the blue light reflection from stalker bolter shots and make it a yellow muzzle flash with yellow reflective light. apply this to the bolt pistol, bolter, and heavy bolter as well. the stalker muzzle flash should be 1.15x and the heavy bolter 1.5x"; card answers: Extended + Warfront, of the bolter's flash, loyalist only) | each weapon's own flash: the bolter `bolter_muzzle` x0.8 (warm light 255, 199, 132; 4.8 m), the bolt pistol `bolt_pistol_muzzle` x1.5 (the same look, 6.0 m light), the Stalker `stalker_pattern_bolter_muzzle` x0.4 (cyan light 192, 255, 251; 3.2 m), the heavy bolter `heavy_bolter_muzzle` x1 (10 m light) | the data's, as the Original column | all four play the bolter's `bolter_muzzle`, sprites and light recoloured hot yellow (1.0, 0.78, 0.32; ours), at 1 / 1 / 1.15 / 1.5 times the bolter's x0.8 (0.8, 0.8, 0.92, 1.2); the light's reach grows with it (4.8, 4.8, 5.52, 7.2 m), its brightness the data's. The bolt pistol's flash is smaller than before (0.8 against 1.5). Chaos weapons, the storm bolter and Musou Mode keep theirs. Client only; `--old-bolter-flash` restores the data's flashes | Added content: yellow bolt-weapon muzzle flash |
+
 ### Hip fire on the move (`FirstShot`, flag 256, `FirstShot.Version` 2; Extended and Warfront)
 
 | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row |
