@@ -59,7 +59,7 @@ public static class PerkValues
             foreach (var slot in new[] { WeaponSlot.Ranged, WeaponSlot.Pistol })
                 foreach (int i in Loadouts.Choices(c, k, slot)) if (i >= 0 && i < c.Weapons.Count && !weapons.Contains(i)) weapons.Add(i);
         foreach (int i in weapons)
-            if (Single(c.Weapons[i].Variants, upgrade) is { } v) Add(ItemName(c.Weapons[i].Name), Weapon(c.Weapons[i], v));
+            if (Single(c.Weapons[i].Variants, upgrade) is { } v) Add(ItemName(c.Weapons[i].Name), Weapon(c.Weapons[i], v, upgrade));
 
         var thrown = new List<int>();
         foreach (int k in classes) foreach (int i in Loadouts.EquipmentChoices(c, k)) if (i >= 0 && i < c.Thrown.Count && !thrown.Contains(i)) thrown.Add(i);
@@ -143,15 +143,20 @@ public static class PerkValues
         return p;
     }
 
-    static List<string> Weapon(WeaponSpec b, WeaponSpec v)
+    static List<string> Weapon(WeaponSpec b, WeaponSpec v, string upgrade)
     {
         var p = new List<string>();
         if (v.Damage != b.Damage) p.Add($"damage {Change(b.Damage, v.Damage)} per hit");
         if (v.ShieldBodyMultiplier != b.ShieldBodyMultiplier) p.Add($"damage to armour x{N(b.ShieldBodyMultiplier)} → x{N(v.ShieldBodyMultiplier)} ({Pct(b.ShieldBodyMultiplier, v.ShieldBodyMultiplier)})");
         if (v.Bursts && !b.Bursts) p.Add($"fires {v.BurstLength}-round bursts, {N(v.BurstInterval)} s apart");
         if (v.ShotCooldown != b.ShotCooldown) p.Add($"{(v.Bursts ? "time between trigger pulls" : "time between shots")} {Change(b.ShotCooldown, v.ShotCooldown, " s")}");
-        if (v.Pierce is { Points: > 0f } pierce && b.Pierce is null)
+        // The penetration a holder of the perk shoots with (Pierces.Of: the weapon's perk entry for the upgrade first, else the variant's own) against the base's (b4 SF1: the Extended bolter
+        // already pierces, and Kraken Bolts adds one more).
+        var pierce = b.PerkPierces.FirstOrDefault(e => string.Equals(e.Upgrade, upgrade, StringComparison.OrdinalIgnoreCase))?.Spec ?? v.Pierce;
+        if (pierce is { Points: > 0f } && b.Pierce is null)
             p.Add($"passes through up to {N(pierce.Points)} {(pierce.BodyCost == 1f && pierce.PropCost == 1f ? "bodies or crates" : "targets")}");
+        else if (pierce is { Points: > 0f } && b.Pierce is { } basic && pierce.Points != basic.Points)
+            p.Add($"passes through up to {Change(basic.Points, pierce.Points)} {(pierce.BodyCost == 1f && pierce.PropCost == 1f ? "bodies or crates" : "targets")}");
         if (v.ClipSize != b.ClipSize) p.Add($"{(b.Heat is not null ? "ammunition" : "clip")} {Change(b.ClipSize, v.ClipSize)}");
         if (v.ReserveSize != b.ReserveSize) p.Add($"reserve {Change(b.ReserveSize, v.ReserveSize)}");
         if (v.Recharge is { } vr && b.Recharge is { } br && vr.RoundTime != br.RoundTime) p.Add($"a round recharges every {Change(br.RoundTime, vr.RoundTime, " s")}");

@@ -311,6 +311,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         if (ServerLaunch.ValidatePort(_port.Text, out int port) is { } portProblem) { Say(portProblem, true); if (IsVisibleInTree()) _port.GrabFocus(); return; }
         if (ServerLaunch.PortProblem(port, HolderOf) is { } taken) { Say(taken, true); if (IsVisibleInTree()) _port.GrabFocus(); CheckInstallServers(force: true); return; }
         string content = SmSim.ContentProfiles.Name(_content());   // added content E1/E2: the server gets the lobby's profile, so the client that joins it is not refused
+        bool oldBolterPerks = OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch);   // b4: the Extended bolter's restore switch reaches the hosted server and its bots (config hash)
         bool musou = Musou;
         if (musou) _mode = ServerLaunch.ModeAnnihilation;   // Musou: the mode from the profile, no bots; the reach as chosen (co-op)
         var plan = musou ? new List<BotSlot>() : HostBots.PlanSides(_loyalists, _chaos, HumanChaos);
@@ -319,7 +320,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         {
             // From the editor binary (client.cmd), the bots need the project folder; an exported game carries its own.
             string? project = OS.HasFeature("template") ? null : ProjectSettings.GlobalizePath("res://").TrimEnd('/', '\\');
-            bots = new BotLaunch(botExe, project, port, content, HumanChaos, plan, System.IO.Path.GetFullPath(BotLogs.Folder(ProjectSettings.GlobalizePath("user://"))));
+            bots = new BotLaunch(botExe, project, port, content, HumanChaos, plan, System.IO.Path.GetFullPath(BotLogs.Folder(ProjectSettings.GlobalizePath("user://"))), oldBolterPerks);
         }
         string? map = null;
         ExtrasHostMap(ref map);   // EXTRAS-HOOK: Musou Mode's Ashfall layout choice (--ashfall-layout field, draft 11; HostPanel.AshfallLayout.cs); null = the server's default map
@@ -333,7 +334,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         string? weather = null;
         ExtrasHostWeather(ref weather);   // EXTRAS-HOOK: the weather the Host panel's selector chose (null: None); the server gets it as --weather (weather W3)
         string? faction = null; ExtrasHostFaction(ref faction);   // EXTRAS-HOOK: the FACTION row's forced army (null: alternate, the server's default); the server gets it as --warfront-faction (Chaos Warfront C1)
-        var options = new HostOptions(_mode, port, _localOnly, _gameDir, _emblems, content, bots is null ? 0 : plan.Count, Difficulty, map, map is null ? chosenMaps : null, devTools, devExe, devProject, Weather: weather, WarfrontFaction: faction);
+        var options = new HostOptions(_mode, port, _localOnly, _gameDir, _emblems, content, bots is null ? 0 : plan.Count, Difficulty, map, map is null ? chosenMaps : null, devTools, devExe, devProject, Weather: weather, WarfrontFaction: faction, OldBolterPerks: oldBolterPerks);
         if (HostedServer.Start(_exe, options, bots) is { } error) { Say(error, true); return; }
         GD.Print($"host: server started on UDP {port} ({(_localOnly ? "this PC only" : "all interfaces")}); kill-on-close job: {HostedServer.Guarded}; bots planned: {plan.Count} ({options.Difficulty})");
         _pendingJoin = true;
