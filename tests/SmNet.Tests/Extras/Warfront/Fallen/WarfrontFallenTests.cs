@@ -322,4 +322,46 @@ public class WarfrontFallenTests
         string path = Path.Combine(RepoRoot(), file.Replace('/', Path.DirectorySeparatorChar));
         Assert.Contains(text, File.ReadAllText(path), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Batch 4 review S3: the fade before the landing-zone return keeps no Hide HUD gate (the owner's card for the Classic fade: it stays under Hide HUD; Warfront's follows it): its enable
+    /// expressions pinned word for word.
+    /// </summary>
+    [Fact]
+    public void The_fallen_fade_is_not_gated_by_Hide_HUD()
+    {
+        string warfront = File.ReadAllText(Path.Combine(RepoRoot(), "client", "Extras", "Warfront", "Fallen", "NetworkView.WarfrontFallen.cs"));
+        Assert.Contains("bool on = !WarfrontOldFallen && Spectate is null && !Observe;", warfront);
+        Assert.Contains("if (on && !NoDeathFade && !ended)", warfront);
+        Assert.Contains("var (enabled, dead, left) = WarfrontFallenModel.FadeStep(true, me.Alive, fadePhase, fadeSeconds);", warfront);
+        Assert.Contains("_wfFade.Step(enabled, dead, left, (float)dt);", warfront);
+        int at = warfront.IndexOf("if (on && !NoDeathFade && !ended)", StringComparison.Ordinal), end = at < 0 ? -1 : warfront.IndexOf("_wfFade?.Step(false", at, StringComparison.Ordinal);
+        Assert.True(at > 0 && end > at);
+        foreach (var gate in new[] { "HudShown", "HudSession" })
+        {
+            Assert.DoesNotContain(gate, System.Text.RegularExpressions.Regex.Match(warfront, @"bool on = [^;]*;").Value);
+            Assert.DoesNotContain(gate, warfront[at..end]);
+        }
+    }
+
+    /// <summary>
+    /// Batch 4 review N5: a gap of more than 2 s in the Down sections (a stall) no longer reads as "not down" for the fade: the newest section's phase holds and its seconds run on, so the fade does
+    /// not jump to black at once; the server's last None ends it.
+    /// </summary>
+    [Fact]
+    public void A_gap_in_the_down_sections_does_not_rush_the_fade()
+    {
+        var m = new SmClient.Extras.Warfront.Stage.WarfrontStageModel(77, "Alpha");
+        Assert.Equal((WarfrontDownPhase.None, 0f), m.DownRunOn(0));
+        Assert.True(m.ApplyDown(SmNet.Extras.Warfront.WarfrontWire.Encode(new SmNet.Extras.Warfront.WarfrontDownWire(WarfrontDownPhase.Spectator, 30f)), 10));
+        Assert.Equal("", m.DownLine(12.5));   // the screen's line is stale after 2 s (as before)
+        var (phase, seconds) = m.DownRunOn(12.5);
+        Assert.Equal(WarfrontDownPhase.Spectator, phase);
+        Assert.Equal(27.5f, seconds, 0.01f);
+        var stalled = WarfrontFallenModel.FadeStep(true, false, phase, seconds);
+        Assert.Equal(27.5f, stalled.Left, 0.01f);   // not 0 (the old rush to black)
+        Assert.Equal(0f, m.DownRunOn(100).Seconds);
+        Assert.True(m.ApplyDown(SmNet.Extras.Warfront.WarfrontWire.Encode(new SmNet.Extras.Warfront.WarfrontDownWire(WarfrontDownPhase.None, 0f)), 41));
+        Assert.Equal((WarfrontDownPhase.None, 0f), m.DownRunOn(41.5));
+    }
 }

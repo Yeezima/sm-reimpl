@@ -64,7 +64,8 @@ public partial class NetworkView
         if (on && !NoDeathFade && !ended)
         {
             if (_wfFade is null) { _wfFade = new DeathFade { Name = "WarfrontFallenFade" }; AddChild(_wfFade); }
-            var (enabled, dead, left) = WarfrontFallenModel.FadeStep(true, me.Alive, phase, seconds);
+            var (fadePhase, fadeSeconds) = m.DownRunOn(now);   // review N5: a gap in the Down sections does not end the down phase for the fade
+            var (enabled, dead, left) = WarfrontFallenModel.FadeStep(true, me.Alive, fadePhase, fadeSeconds);
             _wfFade.Step(enabled, dead, left, (float)dt);
         }
         else _wfFade?.Step(false, false, 0f, 0f);
