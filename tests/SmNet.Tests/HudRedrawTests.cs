@@ -256,6 +256,27 @@ public class HudRedrawTests
     }
 
     /// <summary>
+    /// Batch 4 re-review: the HUD applies the death screen's reward-line shift and cap while dead in both drawings (the plain lines and the movie's), and the banner moves with them; the death
+    /// screen sends both values. Source pins, word for word.
+    /// </summary>
+    [Fact]
+    public void The_HUD_applies_the_dead_reward_lines_shift_and_cap()
+    {
+        string client = Path.Combine(RepoRoot(), "client");
+        string hud = File.ReadAllText(Path.Combine(client, "Hud.cs"));
+        Assert.Contains("float cx = vs.X / 2f + 10f + (zoneF ? d.DeadRewardDx : 0f);", hud);
+        Assert.Contains("int skip = zoneF ? Math.Max(0, _events.Count - Math.Max(0, d.DeadRewardLines)) : 0;", hud);
+        Assert.Contains("if (skip > 0) { skip--; continue; }", hud);
+        Assert.Contains("Txt(d.Banner, zoneF ? cx - 10f : vs.X / 2f,", hud);
+        string movie = File.ReadAllText(Path.Combine(client, "Hud", "Hud.Fidelity.cs"));
+        Assert.Contains("if (deadZone) stage = Transform2D.Identity.Translated(new Vector2(Data.DeadRewardDx, Data.DeadMovieRewardShift)) * stage;", movie);
+        Assert.Contains("int lines = deadZone ? Math.Clamp(Data.DeadRewardLines, 0, 4) : 4;", movie);
+        Assert.Contains("for (int i = _events.Count - 1; i >= 0 && n < lines; i--, n++)", movie);
+        string wiring = File.ReadAllText(Path.Combine(client, "NetworkView.DeathScreen.cs"));
+        Assert.Contains("_hudView.Data.DeadRewardDx = v.Dx; _hudView.Data.DeadRewardLines = v.MaxLines;", wiring);
+    }
+
+    /// <summary>
     /// Hide HUD hides everything 2D of a match (owner 2026-12-01, confirmed 2026-12-03 over the H1 ruling): every named full-screen layer the core view makes is in Hide HUD's sets (the
     /// stays: the loading screen, the loadout picker, the observer's own HUD), the full-screen layers follow Show HUD (made hidden when Hide HUD is on), and each added-content 2D item
     /// hides in its own code through HudShown. Drawing only: the blind ticks and the scope's aim are the simulation's, untouched here.

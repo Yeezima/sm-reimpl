@@ -143,10 +143,10 @@ public static class ClassicDeathLayout
 
     /// <summary>
     /// The reward lines' model (batch 4 re-review SF1; ours): up to <see cref="RewardLinesKept"/> lines (the HUD keeps four), the first baseline <see cref="FirstLineDrop"/> under the zone's top,
-    /// <see cref="RewardLinePitch"/> apart (the movie's 32.65 stage pixels at 1.5, the wider of its pitch and the plain lines' 38), each reaching <see cref="RewardLineAbove"/> over and
+    /// <see cref="RewardLinePitch"/> apart (the plain lines' 38, Hud.DrawEvents; the larger of the two real pitches: the movie's 32.65 stage pixels x 1.5 x its reward scale 0.7 is about 34.3), each reaching <see cref="RewardLineAbove"/> over and
     /// <see cref="RewardLineBelow"/> under its baseline and <see cref="RewardsMinHalf"/> each side of its centre (the widest realistic line; a kill line is about 89), all times the lines' drawn scale.
     /// </summary>
-    public const float FirstLineDrop = 26f, RewardLinePitch = 49f, RewardLineAbove = 28f, RewardLineBelow = 14f;
+    public const float FirstLineDrop = 26f, RewardLinePitch = 38f, RewardLineAbove = 28f, RewardLineBelow = 14f;
     public const int RewardLinesKept = 4;
 
     /// <summary>Where the HUD's reward lines go while dead: the reward zone, the lines' centre line, how many lines are drawn (<see cref="RewardLinesKept"/> or fewer) and the box they take.</summary>
@@ -364,8 +364,8 @@ public static class ClassicDeathLayout
         return 1f;
     }
 
-    /// <summary>Whether a laid-out screen fits: every piece inside the window, no words in the centre, the groups 8 apart, every piece 8 clear of the HUD's zones and the reward zone (which stays
-    /// inside the window, clear of the score box and at least <see cref="RewardsMinHalf"/> wide each side).</summary>
+    /// <summary>Whether a laid-out screen fits: every piece inside the window, no words in the centre, the groups 8 apart, every piece 8 clear of the HUD's zones, the reward zone (which stays
+    /// inside the window) and the reward lines (which keep 8 clear of the score panel and lose no line to the screen's growth: <see cref="RewardsClearOfScore"/>).</summary>
     public static bool Fits(ClassicDeathLayoutResult r)
     {
         var centre = CentreBox(r.Virtual.W);
@@ -376,8 +376,8 @@ public static class ClassicDeathLayout
             if (i.Box.Near(r.VitalsBar, 8f) || i.Box.Near(r.Feed, 8f) || i.Box.Near(r.ScoreBox, 8f) || i.Box.Near(r.Rewards, 8f) || i.Box.Near(r.RewardLines, 8f)) return false;
         }
         if (!r.Rewards.Inside(r.Virtual)) return false;
-        // The reward zone against the score panel: both are the HUD's own, so it counts against the scale only where the screen's growth causes it (over 100 % the zone moves down beside the panel)
-        // and the zone at 100 % is clear (on a narrow window with a large HUD the panel's clock already reaches the centre line: the HUD's own meeting, which no death screen scale changes).
+        // The reward lines against the score panel (re-review SF1): RewardsAt already shifts or caps them clear of it; over 100 % the screen's growth (the zone moving down beside the panel) may
+        // not cost a line the HUD draws at 100 %.
         if (!RewardsClearOfScore(r)) return false;
         return GroupsApart(r);
     }

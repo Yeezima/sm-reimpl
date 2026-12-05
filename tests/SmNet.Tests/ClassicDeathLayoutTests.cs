@@ -508,7 +508,7 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                     var place = ClassicDeathLayout.RewardsAt(vw, vh, k, hud);
                     var (top, _, _, dx, lines) = ClassicDeathLayout.HudRewardValues(place, prompts, vw);
                     float sp = prompts.Scale, half = ClassicDeathLayout.RewardsMinHalf * sp;
-                    // The HUD's drawing of `lines` lines: baselines from `top`, the plain lines' 38 or the movie's 49 apart (the wider), centred on the shifted centre line.
+                    // The HUD's drawing of `lines` lines: baselines from `top`, RewardLinePitch apart (the plain lines' 38, the larger of the two real pitches; the movie's is about 34.3), centred on the shifted centre line.
                     float cx = prompts.MapX(vw / 2f + dx);
                     var drawn = lines == 0 ? (DeathBox?)null : new DeathBox(cx - half, prompts.MapY(top - ClassicDeathLayout.RewardLineAbove), cx + half,
                         prompts.MapY(top + ClassicDeathLayout.RewardLinePitch * (lines - 1) + ClassicDeathLayout.RewardLineBelow));
