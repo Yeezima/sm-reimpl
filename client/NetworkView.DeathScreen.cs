@@ -183,7 +183,11 @@ public partial class NetworkView
             _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
             // M3b: while dead the HUD's reward lines and banner sit in the reward zone at the bottom centre, between the columns (Hud.DrawEvents). Batch 4 review S1: the HUD draws them in the Prompts
             // part's frame, so the values are the zone taken back through that placement (the zone itself sized for the lines' drawn scale).
-            if (_deathView?.HudRewardValues() is { } v) { _hudView.Data.DeadRewardTop = v.Top; _hudView.Data.DeadMovieRewardShift = v.MovieShift; _hudView.Data.DeadBannerLowest = v.BannerLowest; }   // review nit: from the window, before the first draw too
+            if (_deathView?.HudRewardValues() is { } v)
+            {
+                _hudView.Data.DeadRewardTop = v.Top; _hudView.Data.DeadMovieRewardShift = v.MovieShift; _hudView.Data.DeadBannerLowest = v.BannerLowest;
+                _hudView.Data.DeadRewardDx = v.Dx; _hudView.Data.DeadRewardLines = v.MaxLines;   // re-review SF1: beside the score panel, or capped above it
+            }   // review nit: from the window, before the first draw too
         }
         // The fade follows the picked row's time left (a point 5 s after the spawn room); its length the spawn room's respawn time (1 s with Rapid Deployment, as approved).
         _deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);
@@ -321,10 +325,12 @@ public partial class NetworkView
         var (name, input, late) = demos[_dsDemoStep];
         if (_connectedFor - _dsDemoAt < 0.05 && _hudView is not null && !_dsDemoRewards)
         {
-            // Batch 4 review stills: two made-up reward lines per card (placeholder), drawn in the reward zone (Hud.Data.DemoDeadRewards).
+            // Batch 4 review stills: four made-up reward lines per card (placeholder; the HUD keeps four), drawn in the reward zone (Hud.Data.DemoDeadRewards).
             _dsDemoRewards = true;
             _hudView.AddEvent("+ Kill P1");
             _hudView.AddEvent("+ Savior");
+            _hudView.AddEvent("+ Headshot");
+            _hudView.AddEvent("+ Revenge");
         }
         _deathView.DemoCaption = true;
         _deathView.Inputs = input;

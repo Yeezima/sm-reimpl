@@ -146,7 +146,13 @@ public sealed partial class ClassicDeathScreenView : Control
     /// The values the HUD draws its reward lines and banner with while dead (Hud.Data's DeadRewardTop, DeadMovieRewardShift, DeadBannerLowest): the reward zone taken back through the Prompts part's
     /// placement, which the HUD draws them in (batch 4 review S1); null before the view is in the tree.
     /// </summary>
-    public (float Top, float MovieShift, float BannerLowest)? HudRewardValues() => RewardsZone() is { } zone ? ClassicDeathLayout.HudRewardValues(zone, _fitHud.Prompts) : null;
+    public (float Top, float MovieShift, float BannerLowest, float Dx, int MaxLines)? HudRewardValues()
+    {
+        var size = GetViewportRect().Size;
+        if (size.Y <= 0f) return null;
+        float k = FittedScale(size), vw = size.X / (size.Y / 1080f);
+        return ClassicDeathLayout.HudRewardValues(ClassicDeathLayout.RewardsAt(vw, 1080f, k, _fitHud), _fitHud.Prompts, vw);
+    }
 
     public override void _Draw()
     {

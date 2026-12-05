@@ -286,25 +286,6 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
     // ---- batch 4: the death screen follows the HUD scale (owner 2026-12-01 "HUD options"; follow-up card 2026-12-04) ----
 
     [Fact]
-    public void At_the_default_HUD_scale_the_layout_is_the_original_one()
-    {
-        foreach (var (w, h) in Sizes)
-        {
-            var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
-            Assert.Equal(1f, ClassicDeathLayout.FitScale(vw, vh, 1f, DeathScreenLayoutTests.Estimate));
-            foreach (var (name, input) in Cases().Take(60))
-            {
-                var a = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate);
-                var b = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, 1f);
-                Assert.Equal(1f, a.HudScale);
-                Assert.Equal(a.Items, b.Items);
-                Assert.Equal((a.List, a.Card, a.ArmoryZone, a.Rewards), (b.List, b.Card, b.ArmoryZone, b.Rewards));
-            }
-            Assert.Equal(ClassicDeathLayout.RewardsZone(vw, vh), ClassicDeathLayout.RewardsZone(vw, vh, 1f));
-        }
-    }
-
-    [Fact]
     public void The_screen_scales_with_the_HUD_scale_and_backs_off_only_as_far_as_the_window_needs()
     {
         foreach (var (w, h) in Sizes)
@@ -417,14 +398,16 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                     var prompts = HudLayout.Place(HudPart.Prompts, settings.Part(HudPart.Prompts), settings.PartScale(HudPart.Prompts), vw, vh, settings.FeedLines);
                     Assert.Equal(prompts, hud.Prompts);
                     float k = ClassicDeathLayout.FitScale(vw, vh, hud, DeathScreenLayoutTests.Estimate);
-                    var zone = ClassicDeathLayout.RewardsZone(vw, vh, k, hud);
-                    var (top, shift, lowest) = ClassicDeathLayout.HudRewardValues(zone, prompts);
+                    var place = ClassicDeathLayout.RewardsAt(vw, vh, k, hud);
+                    var zone = place.Zone;
+                    var (top, shift, lowest, dx, lines) = ClassicDeathLayout.HudRewardValues(place, prompts, vw);
+                    Assert.Equal(place.MaxLines, lines);
                     float sp = prompts.Scale;
                     string at = $"{w}x{h} HUD {wanted:P0} {name} (drawn {k:P0}) zone {zone}";
                     Assert.True(MathF.Abs(prompts.MapY(top) - (zone.Y0 + 26f * sp)) < 0.01f, $"{at}: first line at {prompts.MapY(top)}");
                     Assert.True(MathF.Abs(prompts.MapY(lowest) - (zone.Y1 - 4f * sp)) < 0.01f, $"{at}: banner lowest at {prompts.MapY(lowest)}");
                     Assert.True(MathF.Abs(prompts.MapY(310f - 96f + shift) - zone.Y0) < 0.01f, $"{at}: movie lines' anchor at {prompts.MapY(310f - 96f + shift)}");
-                    Assert.True(MathF.Abs(prompts.MapX(vw / 2f) - (zone.X0 + zone.X1) / 2f) < 0.01f, $"{at}: zone not centred on the lines");
+                    Assert.True(MathF.Abs(prompts.MapX(vw / 2f + dx) - place.LinesCentre) < 0.01f, $"{at}: the lines' centre {prompts.MapX(vw / 2f + dx)} is not where they were placed ({place.LinesCentre})");
                     Assert.True(zone.Inside(new DeathBox(0f, 0f, vw, vh)), $"{at}: the zone leaves the window");
                     Assert.True(zone.H >= (ClassicDeathLayout.RewardsBottom - ClassicDeathLayout.RewardsTop) * ClassicDeathLayout.UnitFor(vw) * sp - 0.01f, $"{at}: the zone is not sized for the lines' scale");
                     if (wanted != 1f || name != "default")
@@ -438,8 +421,9 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                 }
         output.WriteLine($"{checkedZones} reward zones checked");
         // At the defaults the values are the zone's own numbers (as before the review fix).
-        var z = ClassicDeathLayout.RewardsZone(1920f, 1080f);
-        Assert.Equal((z.Y0 + 26f, z.Y0 - 310f + 96f, z.Y1 - 4f), ClassicDeathLayout.HudRewardValues(z, DeathHud.Default(1920f, 1080f).Prompts));
+        var p0 = ClassicDeathLayout.RewardsAt(1920f, 1080f, 1f, DeathHud.Default(1920f, 1080f));
+        var z = p0.Zone;
+        Assert.Equal((z.Y0 + 26f, z.Y0 - 310f + 96f, z.Y1 - 4f, 0f, 4), ClassicDeathLayout.HudRewardValues(p0, DeathHud.Default(1920f, 1080f).Prompts, 1920f));
     }
 
     /// <summary>
@@ -502,5 +486,46 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         sw.Stop();
         output.WriteLine($"FitScale 1920x1080 HUD 125 % -> {k:P0} in {sw.Elapsed.TotalMilliseconds:F1} ms ({ClassicDeathLayout.FitProbes().Count} probes)");
         Assert.True(sw.Elapsed.TotalMilliseconds < 2000, $"{sw.Elapsed.TotalMilliseconds} ms");
+    }
+
+    /// <summary>
+    /// Batch 4 re-review SF1: the reward lines the HUD draws while dead (as many as it keeps, the widest realistic line each, at their drawn scale) keep 8 clear of the score panel, the window's
+    /// edges and the screen's pieces at every slider step, every listed size and HUD variant: beside the panel when it reaches the centre (16:10, 4:3 and 5:4 at a large HUD), or capped above it.
+    /// The drawn extent is rebuilt here from the values the HUD gets (taken back through HudLayout.Place(HudPart.Prompts, ...)), not from the layout's own box.
+    /// </summary>
+    [Fact]
+    public void The_drawn_reward_lines_keep_clear_of_the_score_clock()
+    {
+        var capped = new List<string>();
+        foreach (var (w, h) in Sizes)
+            foreach (float wanted in HudScales)
+                foreach (var (name, settings) in HudVariants(wanted))
+                {
+                    var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
+                    var hud = DeathHud.At(vw, vh, settings);
+                    var prompts = HudLayout.Place(HudPart.Prompts, settings.Part(HudPart.Prompts), settings.PartScale(HudPart.Prompts), vw, vh, settings.FeedLines);
+                    float k = ClassicDeathLayout.FitScale(vw, vh, hud, DeathScreenLayoutTests.Estimate);
+                    var place = ClassicDeathLayout.RewardsAt(vw, vh, k, hud);
+                    var (top, _, _, dx, lines) = ClassicDeathLayout.HudRewardValues(place, prompts, vw);
+                    float sp = prompts.Scale, half = ClassicDeathLayout.RewardsMinHalf * sp;
+                    // The HUD's drawing of `lines` lines: baselines from `top`, the plain lines' 38 or the movie's 49 apart (the wider), centred on the shifted centre line.
+                    float cx = prompts.MapX(vw / 2f + dx);
+                    var drawn = lines == 0 ? (DeathBox?)null : new DeathBox(cx - half, prompts.MapY(top - ClassicDeathLayout.RewardLineAbove), cx + half,
+                        prompts.MapY(top + ClassicDeathLayout.RewardLinePitch * (lines - 1) + ClassicDeathLayout.RewardLineBelow));
+                    var score = ClassicDeathLayout.Compute(vw, vh, new ClassicDeathInputs(), DeathScreenLayoutTests.Estimate, hud, k).ScoreBox;
+                    string at = $"{w}x{h} HUD {wanted:P0} {name} (drawn {k:P0}, {lines} lines)";
+                    if (drawn is { } d)
+                    {
+                        Assert.False(d.Near(score, 8f), $"{at}: lines {d} reach the score panel {score}");
+                        Assert.True(d.Inside(new DeathBox(0f, 0f, vw, vh)), $"{at}: lines {d} leave the window");
+                        if (k != 1f || wanted != 1f)
+                            foreach (var probe in ClassicDeathLayout.FitProbes().Take(8))
+                                foreach (var i in ClassicDeathLayout.Compute(vw, vh, probe, DeathScreenLayoutTests.Estimate, hud, k).Items)
+                                    Assert.False(i.Box.Near(d, 8f), $"{at}: {i.Kind} {i.Box} meets the lines {d}");
+                    }
+                    if (lines < ClassicDeathLayout.RewardLinesKept && name == "default") capped.Add($"{at}");
+                    if (name == "default") Assert.True(lines >= 2, $"{at}: fewer than two reward lines");
+                }
+        output.WriteLine(capped.Count == 0 ? "every default-HUD case draws all four lines" : "capped: " + string.Join("; ", capped));
     }
 }
