@@ -12,9 +12,9 @@ namespace SmContent.Extras.BolterPerks;
 /// Mode, Warfront and a partial <c>--content</c> list keep the data's bolter. A build without added content compiles none of this.</item>
 /// <item>Built in (<see cref="Built"/>), the four standard bolters only (not the True Grit pistol-slot bolters): Bolter Targeter's scatter sets, Kraken Bolts' penetration (its points, costs and
 /// exit cone through props) and the armour-shield multipliers x<see cref="ShieldFactor"/>; the damage (the owner's 25.4), cooldown, clip and health multipliers stay.</item>
-/// <item>With Bolter Targeter equipped: the scatter tightens by the same step again (<see cref="StepAgain"/>: each scatter value the Targeter changes is multiplied by its own Targeter / data
-/// ratio once more). With Kraken Bolts equipped: one more player pierced (<see cref="Deeper"/>: points + the body cost, 2 -> 3) and the armour-shield multipliers x<see cref="KrakenShieldFactor"/>
-/// in all. Both equipped: both. The perks keep the bolter's own cooldown and damage (not the data's Kraken 0.155 s, 23.2 or x0.8). The perks stay in every class's list and their
+/// <item>With Bolter Targeter equipped: the scatter tightens by a softened second step (<see cref="StepAgain"/>: each scatter value the Targeter changes is multiplied by its own Targeter / data
+/// ratio to the power <see cref="StepShare"/> once more). With Kraken Bolts equipped: one more player pierced (<see cref="Deeper"/>: points + the body cost, 2 -> 3) and the armour-shield
+/// multipliers x<see cref="KrakenShieldFactor"/> in all, never below the data's Kraken variant's (round 3: "At least the original (Recommended)"). Both equipped: both. The perks keep the bolter's own cooldown and damage (not the data's Kraken 0.155 s, 23.2 or x0.8). The perks stay in every class's list and their
 /// positions are the data's.</item>
 /// <item>Kraken's <c>armourshield_breaker</c> stays unread (no simulated meaning in this engine).</item>
 /// </list>
@@ -36,6 +36,13 @@ public static class ExtendedBolter
 
     /// <summary>With Kraken Bolts equipped: +40 % in all (owner 2026-12-05 "another +20% vs armour (+40% total)"; ours, an estimate).</summary>
     public const float KrakenShieldFactor = 1.4f;
+
+    /// <summary>
+    /// How much of the second step <see cref="StepAgain"/> takes, as a power of its ratio (owner 2026-12-05, round 3, "Soften it (Recommended)": "The second step goes halfway instead of fully:
+    /// about 0.2° average, clearly tighter than the built-in bolter but not a laser"). 0.2, ours: the geometric half (0.5) measures 0.057° average on the install's 4 s hip probe, a laser (the
+    /// per-shot climb falls below what decays between rounds, so the bloom never builds); 0.2 measures 0.196° (60 ticks 0.141, 240 ticks 0.175), the card's "about 0.2°".
+    /// </summary>
+    public const float StepShare = 0.2f;
 
     /// <summary>The bounds of one step's ratio in <see cref="StepAgain"/> (ours: a value never shrinks below a quarter or grows above four times in the second step).</summary>
     public const float MinRatio = 0.25f, MaxRatio = 4f;
@@ -63,7 +70,7 @@ public static class ExtendedBolter
             return Built(w, notes);
         }).ToList();
         if (!any) { notes.Add($"{Who}: no standard bolter in the config; nothing changed"); return config; }
-        notes.Add($"{Who}: the standard bolters carry Bolter Targeter's scatter, Kraken Bolts' penetration and x{ShieldFactor} vs armour; the perks add the step again, one more player and x{KrakenShieldFactor} in all (Extended, owner 2026-12-05; --old-bolter-perks restores)");
+        notes.Add($"{Who}: the standard bolters carry Bolter Targeter's scatter, Kraken Bolts' penetration and x{ShieldFactor} vs armour; the perks add a softened second step, one more player and x{KrakenShieldFactor} in all (at least the data's Kraken) (Extended, owner 2026-12-05; --old-bolter-perks restores)");
         return config with { Weapons = weapons };
     }
 
@@ -75,6 +82,7 @@ public static class ExtendedBolter
     public static WeaponSpec Built(WeaponSpec w, List<string> notes)
     {
         var targeter = w.Variants.FirstOrDefault(v => v.Upgrades.Count == 1 && v.Upgrades[0].Equals(Targeter, StringComparison.OrdinalIgnoreCase));
+        var dataKraken = w.Variants.FirstOrDefault(v => v.Upgrades.Count == 1 && v.Upgrades[0].Equals(Kraken, StringComparison.OrdinalIgnoreCase))?.Spec;
         var krakenPierce = w.PerkPierces.FirstOrDefault(p => p.Upgrade.Equals(Kraken, StringComparison.OrdinalIgnoreCase))?.Spec;
         if (targeter is null) notes.Add($"{Who}: {w.Name} has no Bolter Targeter variant; its scatter stays");
         if (krakenPierce is null) notes.Add($"{Who}: {w.Name} has no Kraken Bolts penetration entry; its penetration stays");
@@ -91,19 +99,29 @@ public static class ExtendedBolter
             Spread = spread, Pierce = builtPierce, PerkPierces = perkPierces, Variants = [],
             ShieldHeadMultiplier = s.ShieldHeadMultiplier * shield, ShieldBodyMultiplier = s.ShieldBodyMultiplier * shield,
         };
+        // Kraken equipped: x1.4 in all, never below the data's own Kraken multipliers (owner 2026-12-05, round 3, "At least the original (Recommended)").
+        WeaponSpec WithKraken(SpreadSpec? spread)
+        {
+            var k = With(w, spread, KrakenShieldFactor);
+            return dataKraken is null ? k : k with
+            {
+                ShieldHeadMultiplier = MathF.Max(k.ShieldHeadMultiplier, dataKraken.ShieldHeadMultiplier),
+                ShieldBodyMultiplier = MathF.Max(k.ShieldBodyMultiplier, dataKraken.ShieldBodyMultiplier),
+            };
+        }
         var variants = new List<UpgradeVariant<WeaponSpec>>();
         foreach (var v in w.Variants.Where(v => !v.Upgrades.Any(IsBolterPerk)))   // another perk's variant (none on the install): the built-ins on it too
             variants.Add(v with { Spec = With(v.Spec, builtSpread, ShieldFactor) });
         if (targeter is not null) variants.Add(new([Targeter], With(w, stepSpread, ShieldFactor)));
-        if (krakenPierce is not null) variants.Add(new([Kraken], With(w, builtSpread, KrakenShieldFactor)));
-        if (targeter is not null && krakenPierce is not null) variants.Add(new([Targeter, Kraken], With(w, stepSpread, KrakenShieldFactor)));
+        if (krakenPierce is not null) variants.Add(new([Kraken], WithKraken(builtSpread)));
+        if (targeter is not null && krakenPierce is not null) variants.Add(new([Targeter, Kraken], WithKraken(stepSpread)));
         return With(w, builtSpread, ShieldFactor) with { Variants = variants };
     }
 
     /// <summary>
-    /// "Spread tightens by the same step again": for every set of <paramref name="perk"/> (hip and aim, each movement; the basic shot and each stage), each scatter value that differs from
-    /// <paramref name="data"/>'s set at the same place (initial angles, per-shot increase, maxima, decay per second, decay delay) becomes perk x (perk / data) again, the ratio clamped to
-    /// [<see cref="MinRatio"/>, <see cref="MaxRatio"/>]; a value the perk leaves alone, or whose data value is 0, stays. Each maximum is kept at least its initial angle. The handling sets
+    /// "Spread tightens by the same step again", softened (round 3): for every set of <paramref name="perk"/> (hip and aim, each movement; the basic shot and each stage), each scatter value that
+    /// differs from <paramref name="data"/>'s set at the same place (initial angles, per-shot increase, maxima, decay per second, decay delay) becomes perk x (perk / data)^<see cref="StepShare"/>,
+    /// the ratio clamped to [<see cref="MinRatio"/>, <see cref="MaxRatio"/>] first; a value the perk leaves alone, or whose data value is 0, stays. Each maximum is kept at least its initial angle. The handling sets
     /// (view kick) stay the perk's. The step is a ratio, not a difference: the Targeter halves the hip initial angle (0.25 -> 0.125), and a second equal difference would reach 0.
     /// </summary>
     public static SpreadSpec? StepAgain(SpreadSpec? data, SpreadSpec? perk)
@@ -121,7 +139,7 @@ public static class ExtendedBolter
         static float Again(float data, float perk)
         {
             if (data == perk || data <= 0f || perk < 0f) return perk;
-            return perk * Math.Clamp(perk / data, MinRatio, MaxRatio);
+            return perk * MathF.Pow(Math.Clamp(perk / data, MinRatio, MaxRatio), StepShare);
         }
         float ih = Again(d.InitialHorizontal, p.InitialHorizontal), iv = Again(d.InitialVertical, p.InitialVertical);
         return new ScatterSet(ih, iv, Again(d.IncreasePerShot, p.IncreasePerShot), MathF.Max(ih, Again(d.MaxHorizontal, p.MaxHorizontal)),

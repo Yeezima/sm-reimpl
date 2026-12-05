@@ -7,8 +7,8 @@ using Xunit.Abstractions;
 namespace SmNet.Tests.Extras.BolterPerks;
 
 /// <summary>
-/// The Extended profile's standard bolter (b4, owner 2026-12-05, round 2; <see cref="ExtendedBolter"/>): Bolter Targeter's scatter, Kraken Bolts' penetration and x1.2 vs armour built in; the
-/// perks stack (the step again, one more player, x1.4 in all), keep the bolter's rate and damage and stay in every list; Extended only; the restore switch gives the data's config. Synthetic
+/// The Extended profile's standard bolter (b4, owner 2026-12-05, rounds 2 and 3; <see cref="ExtendedBolter"/>): Bolter Targeter's scatter, Kraken Bolts' penetration and x1.2 vs armour built in; the
+/// perks stack (a softened second step, one more player, x1.4 in all but never below the data's Kraken), keep the bolter's rate and damage and stay in every list; Extended only; the restore switch gives the data's config. Synthetic
 /// specs and configs (made-up numbers; the install's names only), plus install facts (read-only; skipped without it, never in CI).
 /// </summary>
 public class ExtendedBolterTests(ITestOutputHelper output)
@@ -55,34 +55,38 @@ public class ExtendedBolterTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Targeter_tightens_the_scatter_by_the_same_ratio_again()
+    public void Targeter_tightens_the_scatter_by_a_softened_second_step()
     {
         var built = ExtendedBolter.Built(Bolter(), []);
         var t = built.With(Up(ExtendedBolter.Targeter));
         var hip = t.Spread!.Basic.Sets[0]!.Scatter;
         var aim = t.Spread.Basic.Sets[3]!.Scatter;
-        // hip: 0.125 x 0.5 = 0.0625; 0.21 x 0.6 = 0.126; 2.6 x 2.6/2.4 = 2.8167. aim: 0.03 x 0.4 = 0.012; 0.17 x 0.17/0.3 = 0.0963. Max 1.5 (unchanged by the perk) stays.
-        Assert.Equal((0.0625f, 0.126f, 2.8167f, 1.5f), (Round(hip.InitialHorizontal), Round(hip.IncreasePerShot), Round(hip.DecreasePerSecond), hip.MaxHorizontal));
-        Assert.Equal((0.012f, 0.0963f), (Round(aim.InitialHorizontal), Round(aim.IncreasePerShot)));
+        // perk x (perk / data)^0.2. hip: 0.125 x 0.5^0.2 = 0.1088; 0.21 x 0.6^0.2 = 0.1896; 2.6 x (2.6/2.4)^0.2 = 2.642. aim: 0.03 x 0.4^0.2 = 0.025; 0.17 x (0.17/0.3)^0.2 = 0.1517.
+        // Max 1.5 (unchanged by the perk) stays.
+        Assert.Equal(0.2f, ExtendedBolter.StepShare);
+        Assert.Equal((0.1088f, 0.1896f, 2.642f, 1.5f), (Round(hip.InitialHorizontal), Round(hip.IncreasePerShot), Round(hip.DecreasePerSecond), hip.MaxHorizontal));
+        Assert.Equal((0.025f, 0.1517f), (Round(aim.InitialHorizontal), Round(aim.IncreasePerShot)));
         Assert.Equal((25.4f, 0.133f, 0.6f), (t.Damage, t.ShotCooldown, Round(t.ShieldHeadMultiplier)));   // x1.2 still, no Kraken
         Assert.Same(PierceTests.Kraken, Pierces.Of(t, 0, _ => false));
-        // A ratio is clamped: a value cut to a tenth only falls to a quarter again.
+        // A ratio is clamped before the power: a value cut to a tenth steps as if cut to a quarter (0.1 x 0.25^0.2 = 0.0758).
         var steep = ExtendedBolter.StepAgain(Sets(1f, 1f, 1f, 1f, 1f), Sets(0.1f, 1f, 1f, 1f, 1f))!;
-        Assert.Equal(0.025f, Round(steep.Basic.Sets[0]!.Scatter.InitialHorizontal));
+        Assert.Equal(0.0758f, Round(steep.Basic.Sets[0]!.Scatter.InitialHorizontal));
     }
 
     [Fact]
-    public void Kraken_pierces_one_more_player_and_takes_shield_to_forty_percent_more_without_its_data_rate_or_damage()
+    public void Kraken_pierces_one_more_player_and_takes_shield_to_forty_percent_more_never_below_the_datas_kraken_without_its_rate_or_damage()
     {
         var built = ExtendedBolter.Built(Bolter(), []);
         var k = built.With(Up(ExtendedBolter.Kraken));
         Assert.Equal((25.4f, 0.133f), (k.Damage, k.ShotCooldown));   // not the data's 23.2 / 0.155 s
-        Assert.Equal((0.7f, 0.707f), (Round(k.ShieldHeadMultiplier), Round(k.ShieldBodyMultiplier)));   // x1.4 of 0.5 / 0.505, not the data's x0.8
+        Assert.Equal((0.8f, 0.8f), (Round(k.ShieldHeadMultiplier), Round(k.ShieldBodyMultiplier)));   // x1.4 of 0.5 / 0.505 = 0.7 / 0.707, below the data Kraken's 0.8: the data's
+        var weak = ExtendedBolter.Built(Bolter() with { Variants = [.. Bolter().Variants.Select(v => v.Upgrades[0] == ExtendedBolter.Kraken ? v with { Spec = v.Spec with { ShieldHeadMultiplier = 0.6f, ShieldBodyMultiplier = 0.6f } } : v)] }, []);
+        Assert.Equal((0.7f, 0.707f), (Round(weak.With(Up(ExtendedBolter.Kraken)).ShieldHeadMultiplier), Round(weak.With(Up(ExtendedBolter.Kraken)).ShieldBodyMultiplier)));   // x1.4 when it is stronger
         Assert.Same(TargeterSpread, k.Spread);
         Assert.Equal(3f, Pierces.Of(k, 0, u => u == ExtendedBolter.Kraken)!.Points);
         Assert.Same(PierceTests.Kraken.Exit, Pierces.Of(k, 0, u => u == ExtendedBolter.Kraken)!.Exit);
         var both = built.With(Up(ExtendedBolter.Targeter, ExtendedBolter.Kraken));
-        Assert.Equal((0.7f, 0.0625f), (Round(both.ShieldHeadMultiplier), Round(both.Spread!.Basic.Sets[0]!.Scatter.InitialHorizontal)));
+        Assert.Equal((0.8f, 0.1088f), (Round(both.ShieldHeadMultiplier), Round(both.Spread!.Basic.Sets[0]!.Scatter.InitialHorizontal)));
         Assert.Same(both, built.With(Up(ExtendedBolter.Kraken, ExtendedBolter.Targeter)));
     }
 
@@ -187,6 +191,9 @@ public class ExtendedBolterTests(ITestOutputHelper output)
             Assert.Equal(3f, Pierces.Of(built, 0, u => u == ExtendedBolter.Kraken)?.Points);
             Assert.Equal((25.4f, data.ShotCooldown), (built.Damage, built.ShotCooldown));
             Assert.Equal(data.ShieldBodyMultiplier * 1.2f, built.ShieldBodyMultiplier, 5);
+            var dataKraken = data.With(Up(ExtendedBolter.Kraken));   // round 3: Kraken equipped, the stronger of x1.4 and the data Kraken's own multipliers (per race)
+            Assert.Equal(MathF.Max(data.ShieldBodyMultiplier * 1.4f, dataKraken.ShieldBodyMultiplier), built.With(Up(ExtendedBolter.Kraken)).ShieldBodyMultiplier, 5);
+            Assert.Equal(MathF.Max(data.ShieldHeadMultiplier * 1.4f, dataKraken.ShieldHeadMultiplier), built.With(Up(ExtendedBolter.Kraken)).ShieldHeadMultiplier, 5);
             foreach (var up in new[] { Up(ExtendedBolter.Targeter), Up(ExtendedBolter.Kraken), Up(ExtendedBolter.Targeter, ExtendedBolter.Kraken) })
                 Assert.Equal((25.4f, data.ShotCooldown), (built.With(up).Damage, built.With(up).ShotCooldown));
             Assert.Equal(Variants.Bytes(data), Variants.Bytes(Of(old, name)));   // the restore switch: the data's bolter
@@ -234,7 +241,7 @@ public class ExtendedBolterTests(ITestOutputHelper output)
     public void On_the_install_the_probe_numbers_for_each_loadout()
     {
         string dir = GameInstall.TryLocate()!.Dir;
-        var rows = new Dictionary<(string, string), (uint Gap, float Hip, int Pierced, float Shield)>();
+        var rows = new Dictionary<(string, string), (uint Gap, float Hip, int Pierced, float Shield, double Mean)>();
         foreach (var (label, extras) in new[] { ("faithful", ContentExtras.None), ("extended", ContentExtras.All) })
         {
             var c = GameplayTuning.LoadForMatch(dir, extras).Config with { HealthRegenDelay = 1e6f, ShieldRegenDelay = 1e6f };
@@ -275,7 +282,7 @@ public class ExtendedBolterTests(ITestOutputHelper output)
                     line.Step(id => id == 1 ? new PlayerInput(line.Tick, 0, 0, 0f, t == 0 ? InputButtons.Fire : InputButtons.None).WithShotDirection(to) : new PlayerInput(line.Tick, 0, 0, MathF.PI, InputButtons.None));
                     if (line.LastHits.Count > 0) { pierced = line.LastHits.Count; shield = line.LastHits.OrderBy(h => h.Distance).First().ShieldDamage; }
                 }
-                rows[(label, load)] = (gap, set.InitialHorizontal, pierced, shield);
+                rows[(label, load)] = (gap, set.InitialHorizontal, pierced, shield, angles.Average());
                 output.WriteLine($"{label,-9} {load,-8}: gap {gap} ticks; hip set initial {set.InitialHorizontal:0.####} per shot {set.IncreasePerShot:0.####} decay {set.DecreasePerSecond:0.####}; "
                     + $"rounds {angles.Count}, angle mean {angles.Average():0.###} max {angles.Max():0.###} (bound {bound:0.###}); players hit by one round {pierced}; shield damage nearest hit {shield:0.##}");
             }
@@ -283,8 +290,10 @@ public class ExtendedBolterTests(ITestOutputHelper output)
         foreach (var load in new[] { "none", "targeter", "kraken", "both" }) Assert.Equal(rows[("faithful", "none")].Gap, rows[("extended", load)].Gap);   // the bolter's own rate every time
         Assert.True(rows[("extended", "none")].Hip < rows[("faithful", "none")].Hip);
         Assert.True(rows[("extended", "targeter")].Hip < rows[("extended", "none")].Hip);
+        Assert.InRange(rows[("extended", "targeter")].Mean, 0.1, 0.35);   // round 3: "about 0.2° average ... not a laser"
         Assert.Equal((1, 3, 4, 4), (rows[("faithful", "none")].Pierced, rows[("extended", "none")].Pierced, rows[("extended", "kraken")].Pierced, rows[("extended", "both")].Pierced));
         Assert.Equal(rows[("faithful", "none")].Shield * 1.2f, rows[("extended", "none")].Shield, 1);
-        Assert.Equal(rows[("faithful", "none")].Shield * 1.4f, rows[("extended", "kraken")].Shield, 1);
+        Assert.True(rows[("extended", "kraken")].Shield >= rows[("faithful", "kraken")].Shield);   // round 3: never below Faithful's Kraken
+        Assert.Equal(rows[("extended", "kraken")].Shield, rows[("extended", "both")].Shield);
     }
 }
