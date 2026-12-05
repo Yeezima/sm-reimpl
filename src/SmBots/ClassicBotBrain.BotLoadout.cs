@@ -153,6 +153,25 @@ public sealed partial class ClassicBotBrain
 
     void NoteDecision(string why) { LoadoutReason = why; LoadoutDecisions++; }
 
+    Random? _perkRandom;
+
+    /// <summary>
+    /// Batch 4 round 3 (owner card 2026-12-05; <see cref="BotLoadouts.RandomPerk1"/>): on a Classic PvP map a bot whose perk 1 is still the class default (no preset perk, no <c>--perks</c> or
+    /// profile: the caller checks those) asks for a random perk 1 of its class instead; the draw is seeded like the preset's (<see cref="ClassicBotOptions.PresetSeed"/>), else
+    /// <see cref="Random.Shared"/>. Unchanged without a known class (the server's default class) or off a Classic PvP map (Musou Mode and Warfront bots join as before).
+    /// </summary>
+    public ClientOptions WithRandomPerk1(string map, ClientOptions options)
+    {
+        if (_config is null || !map.StartsWith("mp_", StringComparison.OrdinalIgnoreCase) || options.RequestedPerk1 != Protocol.DefaultChoice) return options;
+        if (options.RequestedClass == Protocol.ServerDefaultClass) { GD.Print("bot perk: no class asked; the server's default class keeps its default perk 1"); return options; }
+        int draw = _options.PresetSeed is { } seed ? (_perkRandom ??= new Random(seed * 17 + 3)).Next() : Random.Shared.Next();
+        int except = options.RequestedPerk2 == Protocol.DefaultChoice ? -1 : options.RequestedPerk2;
+        int k = BotLoadouts.RandomPerk1(_config, options.RequestedClass, draw, except);
+        if (k < 0) return options;
+        GD.Print($"bot perk: random perk 1 '{_config.Perks[Loadouts.PerkChoices(_config, options.RequestedClass)[k]].Name}' (choice {k} of class {options.RequestedClass}; not the class default)");
+        return options with { RequestedPerk1 = (byte)k };
+    }
+
     /// <summary>The bot's own kills, from its hit reports (<c>HitReport.Kills</c>): each sets the keep count back and moves the skill step up.</summary>
     public void NoteOwnKills(int kills)
     {
