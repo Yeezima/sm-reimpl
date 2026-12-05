@@ -92,7 +92,7 @@ public class FirstShotReviewTests(ITestOutputHelper output)
     [Fact]
     public void The_extended_set_without_the_first_shot_bit_hashes_as_before_it()
     {
-        Assert.Equal(0x2E050455AE602577UL, (new SimConfig() with { Extras = ContentExtras.All & ~ContentExtras.FirstShot }).Hash());   // death screen M3b (2026-12-01): the spawn-list timers moved it (0x141DC5B87E297792UL before)
+        Assert.Equal(0x53F8020EC18FE126UL, (new SimConfig() with { Extras = ContentExtras.All & ~ContentExtras.FirstShot }).Hash());   // death screen M3b (2026-12-01): the spawn-list timers moved it (0x141DC5B87E297792UL before)
     }
 
     [Fact]

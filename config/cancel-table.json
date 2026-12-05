@@ -266,14 +266,14 @@
  ],
  "cells": {
   "melee_light|light": {
-   "state": "queued",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Press before ComboClose queues next step; starts when hit landed and ComboOpen reached (knife X1 0.50-0.77 s). Thunder hammer / daemon maul (sim/hammer-180, Classic): the stick held back (beyond 135 degrees of the character) on the chain tick selects the Dir 180 chain (X1 -> Left Side 180, X2 -> the 180, the 180 -> Left Side 180)",
    "src": "src/SmSim/Combat.cs:634-659,664-674"
   },
   "melee_light|heavy": {
-   "state": "queued",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Heavy press before ComboClose queues heavy n+1 (replaces a queued light); none if weapon lacks it (HeavyNext -1)",
@@ -302,14 +302,14 @@
   },
   "melee_light|fire": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
    "note": "Fire ends swing from RangedAt (knife 0.433/0.500/0.604 s) and fires that tick; bolt pistol: at once if a shot leaves",
    "src": "src/SmSim/Combat.cs:680-685"
   },
   "melee_light|aim": {
-   "state": "no",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held",
    "src": "src/SmSim/Combat.cs:793-794"
@@ -322,8 +322,8 @@
    "src": "src/SmSim/Combat.cs:876-879; src/SmSim/InputBuffer.cs:102-106"
   },
   "melee_light|switch": {
-   "state": "queued",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Switch needs no swing under way; waits in the 0.3 s input buffer",
    "src": "src/SmSim/Combat.cs:706,720; InputBuffer.cs:102"
@@ -378,7 +378,7 @@
    "src": "src/SmSim/Spread.cs:200-204"
   },
   "melee_light|stab": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Stab press refused: no stab starts and nothing is queued (the key sends a 4-tick pulse, never the input buffer)",
@@ -421,14 +421,14 @@
   },
   "melee_light_last|fire": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
    "note": "Fire ends swing from RangedAt (knife 0.433/0.500/0.604 s) and fires that tick; bolt pistol: at once if a shot leaves",
    "src": "src/SmSim/Combat.cs:680-685"
   },
   "melee_light_last|aim": {
-   "state": "no",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held",
    "src": "src/SmSim/Combat.cs:793-794"
@@ -441,8 +441,8 @@
    "src": "src/SmSim/Combat.cs:876-879; src/SmSim/InputBuffer.cs:102-106"
   },
   "melee_light_last|switch": {
-   "state": "queued",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Switch needs no swing under way; waits in the 0.3 s input buffer",
    "src": "src/SmSim/Combat.cs:706,720; InputBuffer.cs:102"
@@ -497,14 +497,14 @@
    "src": "src/SmSim/Spread.cs:200-204"
   },
   "melee_light_last|stab": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Stab press refused: no stab starts and nothing is queued (the key sends a 4-tick pulse, never the input buffer)",
    "src": "src/SmSim/Combat.cs (StepPlayer stabPress: refused where a heavy press is, never queued)"
   },
   "melee_heavy|light": {
-   "state": "queued",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Light press before ComboClose queues light attack 1 after a heavy strike",
@@ -519,7 +519,7 @@
   },
   "melee_heavy|charge": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
    "note": "Charge press ends the strike once its hit landed (the stomp is excluded); else buffered",
    "src": "src/SmSim/Combat.cs:471-475; ChargeCancel.cs:106"
@@ -540,13 +540,13 @@
   },
   "melee_heavy|fire": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
    "note": "Fire ends swing from RangedAt (knife 0.433/0.500/0.604 s) and fires that tick; bolt pistol: at once if a shot leaves",
    "src": "src/SmSim/Combat.cs:680-685"
   },
   "melee_heavy|aim": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held",
@@ -560,8 +560,8 @@
    "src": "src/SmSim/Combat.cs:876-879; src/SmSim/InputBuffer.cs:102-106"
   },
   "melee_heavy|switch": {
-   "state": "queued",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Switch needs no swing under way; waits in the 0.3 s input buffer",
    "src": "src/SmSim/Combat.cs:706,720; InputBuffer.cs:102"
@@ -616,7 +616,7 @@
    "src": "src/SmSim/Spread.cs:200-204"
   },
   "melee_heavy|stab": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Stab press refused: no stab starts and nothing is queued (the key sends a 4-tick pulse, never the input buffer)",
@@ -743,13 +743,13 @@
   },
   "charge|light": {
    "state": "window",
-   "from": 1,
+   "from": 0.3,
    "until": null,
    "note": "Any tick (last included) ends the rush; swing starts same tick, no wait; lifts the 1 s charge spacing. Any class incl. Ork",
    "src": "src/SmSim/Combat.cs:462-468; src/SmSim/ChargeCancel.cs:118"
   },
   "charge|heavy": {
-   "state": "queued",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Heavy press only counts at MeleeAt (= clip end); no charge during a charge (1 s RushLock) [matrix said no; corrected to the code, CancelMatrixProbeTests: a heavy or charge press during a charge waits in the input buffer (InputBuffer.Locked: a charge phase holds every press) and starts when the charge ends]",
@@ -777,15 +777,15 @@
    "src": "src/SmSim/MeleeCancel.cs:26-45; src/SmSim/JumpEscape.cs"
   },
   "charge|fire": {
-   "state": "no",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered; Extended + Warfront (move fire, item 1b): every weapon fires during the charge, no cut.",
    "src": "src/SmSim/Combat.cs:498-508"
   },
   "charge|aim": {
-   "state": "no",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Aim ignored: no aim state, no camera change (protocol 48); Extended + Warfront (move fire, item 1b): Aim ends the charge on the ground at once, into aim mode.",
    "src": "src/SmSim/Combat.cs:501-508"
@@ -798,8 +798,8 @@
    "src": "src/SmSim/Combat.cs:503-508,876-879"
   },
   "charge|switch": {
-   "state": "queued",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Zeroed during the charge; replays only if within 0.3 s of the end",
    "src": "src/SmSim/InputBuffer.cs:102-110"
@@ -854,7 +854,7 @@
    "src": ""
   },
   "charge|stab": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Stab press refused: no stab starts and nothing is queued (the key sends a 4-tick pulse, never the input buffer)",
@@ -868,7 +868,7 @@
    "src": "src/SmSim/Combat.cs:462-468"
   },
   "charge_sprint|heavy": {
-   "state": "queued",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Heavy press only counts at MeleeAt (= clip end); no charge during a charge (1 s RushLock) [matrix said no; corrected to the code, CancelMatrixProbeTests: a heavy or charge press during a charge waits in the input buffer (InputBuffer.Locked: a charge phase holds every press) and starts when the charge ends]",
@@ -896,15 +896,15 @@
    "src": "src/SmSim/MeleeCancel.cs:26-45; src/SmSim/JumpEscape.cs"
   },
   "charge_sprint|fire": {
-   "state": "no",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered; Extended + Warfront (move fire, item 1b): every weapon fires during the charge, no cut.",
    "src": "src/SmSim/Combat.cs:498-508"
   },
   "charge_sprint|aim": {
-   "state": "no",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Aim ignored: no aim state, no camera change (protocol 48); Extended + Warfront (move fire, item 1b): Aim ends the charge on the ground at once, into aim mode.",
    "src": "src/SmSim/Combat.cs:501-508"
@@ -917,8 +917,8 @@
    "src": "src/SmSim/Combat.cs:503-508,876-879"
   },
   "charge_sprint|switch": {
-   "state": "queued",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Zeroed during the charge; replays only if within 0.3 s of the end",
    "src": "src/SmSim/InputBuffer.cs:102-110"
@@ -973,7 +973,7 @@
    "src": ""
   },
   "charge_sprint|stab": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Stab press refused: no stab starts and nothing is queued (the key sends a 4-tick pulse, never the input buffer)",
@@ -1022,7 +1022,7 @@
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_air|aim": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Aim ignored during any charge phase",
@@ -1036,8 +1036,8 @@
    "src": "src/SmSim/Combat.cs:503-508; InputBuffer.cs:102"
   },
   "charge_air|switch": {
-   "state": "queued",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Replays only if the landing is within 0.3 s of the press",
    "src": "src/SmSim/InputBuffer.cs:102-110"
@@ -1226,7 +1226,7 @@
   },
   "dash_attack|heavy": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
    "note": "Same branch as melee in the after-states; lunge ignores it",
    "src": "src/SmSim/Rush.cs:306"
@@ -1253,14 +1253,14 @@
    "src": "src/SmSim/Combat.cs:445; src/SmSim/MeleeCancel.cs:39-45"
   },
   "dash_attack|fire": {
-   "state": "no",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Dropped for all charge phases; Extended + Warfront (move fire, item 1b): every weapon fires during the tackle, no cut.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "dash_attack|aim": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Ignored",
@@ -1274,8 +1274,8 @@
    "src": "src/SmSim/InputBuffer.cs:102"
   },
   "dash_attack|switch": {
-   "state": "queued",
-   "from": null,
+   "state": "window",
+   "from": 0.3,
    "until": null,
    "note": "Replays only within 0.3 s of the end",
    "src": "src/SmSim/InputBuffer.cs:102"
@@ -1330,7 +1330,7 @@
    "src": ""
   },
   "dash_attack|stab": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Stab press refused: no stab starts and nothing is queued (the key sends a 4-tick pulse, never the input buffer)",
@@ -1375,7 +1375,7 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Trigger dead for the whole roll, nothing buffered (protocol 51); Extended + Warfront (move fire, item 1b): a pistol fires during the roll (no cut; the roll is shortened to 2/3 from the first shot); rifles and heavies keep the block.",
+   "note": "Trigger dead for the whole roll, nothing buffered (protocol 51); Extended (move fire, Classic, owner 2026-12-05): no shot at all for any weapon, a trigger held through the roll locked until released; Warfront and --old-move-fire-evades: a pistol fires during the roll (shortened to 2/3).",
    "src": "src/SmSim/Combat.cs:586-594"
   },
   "evade_roll|aim": {
@@ -1394,7 +1394,7 @@
   },
   "evade_roll|switch": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
    "note": "Switch ends the roll from SwitchAt 0.7695 s and starts the switch; earlier buffered",
    "src": "src/SmSim/Evade.cs:482-488"
@@ -1494,7 +1494,7 @@
    "state": "window",
    "from": null,
    "until": null,
-   "note": "Fire ends the hop from RangedAt 0.4525 s and fires that same tick (the hop keeps Fire); Extended + Warfront (move fire, item 1b): a pistol fires during the hop and does not end it.",
+   "note": "Fire ends the hop from RangedAt 0.4525 s and fires that same tick (the hop keeps Fire); Extended (move fire, Classic, owner 2026-12-05): no shot at all and fire ends nothing (heavy hop and Ork side hop), a held trigger locked until released; Warfront and --old-move-fire-evades: a pistol fires during the hop and does not end it.",
    "src": "src/SmSim/Evade.cs:482-488; src/SmSim/Combat.cs:540"
   },
   "evade_hop|aim": {
@@ -1512,7 +1512,7 @@
    "src": "src/SmSim/Combat.cs:881-885"
   },
   "evade_hop|switch": {
-   "state": "queued",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Heavy hop has no switch branch: acts only at the clip end (0.967 s); buffer covers last 0.3 s",
@@ -1732,7 +1732,7 @@
    "state": "window",
    "from": null,
    "until": null,
-   "note": "Flight: no. Landing part: Fire from RangedAt 0.378 s ends it and fires; Extended + Warfront (move fire, item 1b): a pistol fires in the flight and the landing and ends neither (rifles and heavies: as above)",
+   "note": "Flight: no. Landing part: Fire from RangedAt 0.378 s ends it and fires; Extended + Warfront (move fire): a pistol fires in the flight and the landing and ends neither; Extended (Classic, owner 2026-12-05): fire ends the landing for no weapon (rifles and heavies: blocked in the hop)",
    "src": "src/SmSim/Evade.cs:482-488"
   },
   "jp_hop|aim": {
@@ -4711,7 +4711,7 @@
    "src": "src/SmSim/Combat.cs; src/SmSim/StabTuning.cs"
   },
   "melee_stab|aim": {
-   "state": "no",
+   "state": "window",
    "from": null,
    "until": null,
    "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held (as a heavy strike)",

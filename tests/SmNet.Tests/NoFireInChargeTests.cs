@@ -27,6 +27,7 @@ public class NoFireInChargeTests(ITestOutputHelper output)
         ],
         RunSpeed = 6.5f, StrafeSpeed = 6f, BackSpeed = 4.5f, SprintSpeed = 10f, GroundTimeToMaxSpeed = 0.2f, MaxAcceleration = 100f,
         HealthMax = 1000f, ShieldMax = 100f, HealthRegenDelay = 1e6f, ShieldRegenDelay = 1e6f,
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default lets Fire and Aim end a charge from 0.3 s: CancelDefaultTests)
     };
 
     static PlayerState Fresh(SimConfig c, int cls, int primary, bool pistol)

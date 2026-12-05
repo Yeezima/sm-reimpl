@@ -212,6 +212,18 @@ public static class CancelGate
         return InForce(cell, ElapsedMs(c, s, row)) switch { true => true, false => false, null => null };
     }
 
+    /// <summary>
+    /// Whether the table drops the trigger on the tick a charge or an aerial tackle starts (<paramref name="s"/>: the state after the start): the gate weighs the state before the tick, which is not
+    /// in the charge yet, so move fire (which lets the trigger act during the charge) asks here. True when the charge's Fire cell is edited and closed at 0 s (the 12-05 default: window 0.3 s-end).
+    /// </summary>
+    internal static bool DropsFireOnStart(SimConfig c, PlayerState s)
+    {
+        if (!s.Alive || !Active(c)) return false;
+        int row = ActiveRow(c, s, default);
+        if (row < 0 || !c.Cancel.Active.EditedFor(row, CancelCol.Fire, Loadouts.ClassOf(c, s.Class)?.Name, Loadouts.Weapon(c, s, s.Slot)?.Name, out var cell)) return false;
+        return InForce(cell, 0) == false;
+    }
+
     /// <summary>Whether a cell lets the input through now: Yes always, No never, Window inside its times (always when the action keeps no time), Queued and not-applicable cells leave it to the rules (null).</summary>
     static bool? InForce(CancelCell cell, int elapsed) => cell.State switch
     {
