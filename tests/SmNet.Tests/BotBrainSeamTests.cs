@@ -286,4 +286,36 @@ public class BotBrainSeamTests
         Assert.Same(kept, none.BotPresetOnMap("tfw_war", kept));
         Assert.Null(none.Preset);
     }
+
+    [Fact]
+    public void A_bot_random_perk_1_keeps_its_gates_and_repeats_with_a_seed()
+    {
+        // Batch 4 round 3/4 (owner card 2026-12-05): a Classic PvP bot still on the class default perk 1 draws one; the gates keep everything else as it was.
+        ClassicBotBrain Brain(string[] args, int? seed = null) =>
+            new(new FlatWorld { Config = BotLoadoutsTests.Make() }, new BotArgs(args), new ClassicBotOptions { PresetSeed = seed }, BotLog.None);
+        var asked = new ClientOptions { RequestedClass = 0 };
+
+        // Off a Classic PvP map (Musou Mode, Warfront): unchanged (the isolation pin).
+        Assert.Same(asked, Brain([], 5).WithRandomPerk1("tfw_war", asked));
+        Assert.Same(asked, Brain([], 5).WithRandomPerk1("wf_front", asked));
+        // A perk 1 already asked for (a preset's, --perks, a profile's) is kept.
+        var set = asked with { RequestedPerk1 = 2 };
+        Assert.Same(set, Brain([], 5).WithRandomPerk1("mp_test", set));
+        // --bot-default-perk: the class default is kept (fixed-loadout probes).
+        Assert.Same(asked, Brain(["--bot-default-perk"]).WithRandomPerk1("mp_test", asked));
+        // Drawn on a Classic map; the same seed (the brain's, or --bot-perk-seed) draws the same perk, and a different seed can differ.
+        byte Draw(string[] args, int? seed = null) => Brain(args, seed).WithRandomPerk1("mp_test", asked).RequestedPerk1;
+        Assert.NotEqual(Protocol.DefaultChoice, Draw([], 5));
+        Assert.Equal(Draw([], 5), Draw([], 5));
+        Assert.Equal(Draw(["--bot-perk-seed", "9"]), Draw(["--bot-perk-seed", "9"]));
+        Assert.True(Enumerable.Range(1, 20).Select(seed => Draw(["--bot-perk-seed", seed.ToString(System.Globalization.CultureInfo.InvariantCulture)])).Distinct().Count() > 1);
+        // No class asked: drawn from class 0's list (the server's default class), the class itself still left to the server.
+        var noClass = Brain([], 5).WithRandomPerk1("mp_test", new ClientOptions());
+        Assert.NotEqual(Protocol.DefaultChoice, noClass.RequestedPerk1);
+        Assert.Equal(Protocol.ServerDefaultClass, noClass.RequestedClass);
+        // --perks and --profile win in the client, which then never calls the draw (NetworkView.BotReviseOnMap).
+        string host = File.ReadAllText(Path.Combine(HudRedrawTests.RepoRoot(), "client", "NetworkView.BotBrain.cs"));
+        Assert.Contains("bool perksChosen = args.Contains(\"--perks\") || args.Contains(\"--profile\");", host);
+        Assert.Contains("return perksChosen ? options : BotBrainOf().WithRandomPerk1(map, options);", host);
+    }
 }
