@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4875 spec table rows: **3677 tagged**, 777 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
+Scanned 4883 spec table rows: **3683 tagged**, 778 not tagged (read from data with high confidence), 422 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 897 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,16 +51,16 @@ Scanned 4875 spec table rows: **3677 tagged**, 777 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 94 | 83 | 26 | 31 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
-| General game design | 374 | 372 | 133 | 145 | 0 |
+| General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3677** | 3343 | 2525 | 1086 | 37 |
+| **All areas** | **3683** | 3349 | 2527 | 1086 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2417 |
-| confidence: medium | 1251 |
+| kind: ours | 2423 |
+| confidence: medium | 1253 |
 | confidence: low | 1162 |
 | notes: ours | 506 |
 | kind: interpretation | 481 |
@@ -4971,7 +4971,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (374)
+### General game design (380)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5491,6 +5491,17 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5D73D94A` | Rest tie (L3) | Fire and Melee pressed on the same tick from rest: the swing wins and nothing fires (every weapon; unchanged, documented); the melee camera model agrees | kind: ours | lead 43 plan 3.5 | Rest tie (L3): compare with SM1 by feel or video. Ours: Fire and Melee pressed on the same tick from rest: the swing wins and… | ☐ |
 | `R-16DC808F` | Client entry fade on a first-shot frame | the ready posture entered on the frame this player's track fired or began a charge snaps in and is posed at once in that frame (`CharacterViewer.SnapStances`; a stance fade is otherwise at least 0.15 s and applied after the view's update, which left the first… (s) | kind: ours; confidence: medium | ours (the graphs' pistol nav-to-fire blend is 0 s, the rifle's 0.1 s) | Client entry fade on a first-shot frame: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the ready posture entered on the frame this player's track fired or… | ☐ |
 | `R-3C32CDE2` | Restore switch | `--old-first-shot` on the server and every client: the faithful raise wait, the no-fire sprint and the old pistol cancel under the flag; hashed only under the flag | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-first-shot on the server and every client: the faithful raise… | ☐ |
+
+*Spec section: Added content: yellow bolt-weapon muzzle flash (b4-bolter-flash, branch `claude/b4-bolter-flash-1205`, 2026-12-05; client presentation only: no simulation, wire, protocol or config-hash change; Classic PvP Extended and Warfront, a profile check with no flag of its own)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-8C7B5426` | Which shots | a loyalist (`sm_`) weapon shown with its own effect entry (the weapon fired is the file its effects come from; a weapon that borrows another file's presentation is never changed) whose fire effect is named `bolter_muzzle`, `bolt_pistol_muzzle`… | kind: ours | owner 2026-12-05 (loyalist only) | Which shots: compare with SM1 by feel or video. Ours: a loyalist (sm_) weapon shown with its own effect entry (the weapon… | ☐ |
+| `R-CDEF94DA` | The flash | the bolter's own `bolter_muzzle` for all four, at the play's own marker | kind: ours | owner 2026-12-05; the reuse ours | The flash: compare with SM1 by feel or video. Ours: the bolter's own bolter_muzzle for all four, at the play's own marker. | ☐ |
+| `R-429E6801` | Size against the bolter's flash | bolt pistols (`sm_mp_pistol_bolt_pistol`, `_devastator`) 0.85; bolters (`sm_mp_ranged_bolter`, the Relic `_gold`, True Grit's `sm_mp_pistol_bolter(_gold)`) 1; Stalker Bolter 1.15; heavy bolter 1.5; times the bolter's play scale x0.8 (read from the catalogue's… (x) | kind: ours | owner 2026-12-05: the Stalker 1.15x and the heavy bolter 1.5x (first request); the heavy bolter "Keep as built"; the rule "Basically just make the flash bigger… | Size against the bolter's flash: compare with SM1 by measuring on a flat spot of the same map. Ours: bolt pistols (sm_mp_pistol_bolt_pistol, _devastator) 0.85; bolters… | ☐ |
+| `R-9A7250E7` | Colour | (1.0, 0.78, 0.32) on the sprites and the light (the effect player's tint: the tint's hue at each colour's brightest channel), the hot bolter yellow of the Warfront duel's flash (RGB 0..1) | kind: ours; confidence: medium | owner 2026-12-05 ("yellow"); the value ours | Colour: compare with SM1 by feel or video. Ours: (1.0, 0.78, 0.32) on the sprites and the light (the effect player's… | ☐ |
+| `R-6506F505` | Light reach and brightness | reach = the effect's `AttenEnd` 6 x the play scale: bolt pistol 4.08, bolter 4.8, Stalker 5.52, heavy bolter 7.2 (before: 6.0, 4.8, 3.2, 10); brightness the data's (intensity 1, energy 1.6, shown at least 0.1 s and fading), unchanged (m) | kind: ours; confidence: medium | the scaling ours | Light reach and brightness: compare with SM1 by measuring on a flat spot of the same map. Ours: reach = the effect's AttenEnd 6 x the play scale: bolt pistol 4.08… | ☐ |
+| `R-67222A28` | Where | Classic PvP Extended (the flags exactly `ContentExtras.All`, weather either way) and Warfront; not Faithful, not Musou Mode, not `--content weather` or any other list short of Extended; a build without added content never has it | kind: ours | owner 2026-12-05 | Where: compare with SM1 by feel or video. Ours: Classic PvP Extended (the flags exactly ContentExtras.All, weather… | ☐ |
 
 ## Part B: Ork faction
 
@@ -6428,6 +6439,12 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|---|
 | `C-D6EF9FE5` | The Stalker / Daemon Eye Bolter's second zoom step (owner 2026-12-01 "Second zoom step"; 2026-12-03 via lead 44: Extended and Warfront only) | its zoom table gives two equal levels (10 / 10, `num_zoom_levels` 2) and a spare `fov_3` of 5 whose use is unknown | one step, 10 degrees (nothing to cycle); the Lascannon's two steps as the data gives | 10 and 5 degrees (`fov_3` as the second step), flipped by Zoom cycle while aiming. Client only; `--old-zoom-steps` restores the previous zoom | Second zoom step: the Stalker's 5 degree step | The Stalker / Daemon Eye Bolter's second zoom step (owner…: compare with SM1 by shooting at the edges of the head and body and noting where shots register. Ours: its zoom table gives two equal levels (10 / 10, num_zoom_levels 2)… | ☐ |
+
+#### Yellow bolt-weapon muzzle flash (b4-bolter-flash, 2026-12-05; Extended and Warfront; a profile check, no flag)
+
+| ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|---|
+| `C-AD5BAAD2` | The loyalist bolter, bolt pistol, Stalker Bolter and heavy bolter muzzle flash and its light (owner 2026-12-05: "remove the blue light reflection from stalker bolter shots and make it a yellow muzzle flash with yellow reflective light. apply this to the bolt pistol, bolter, and heavy bolter as well. the stalker muzzle… | each weapon's own flash: the bolter `bolter_muzzle` x0.8 (warm light 255, 199, 132; 4.8 m), the bolt pistol `bolt_pistol_muzzle` x1.5 (the same look, 6.0 m light), the Stalker `stalker_pattern_bolter_muzzle` x0.4 (cyan light 192, 255, 251; 3.2 m), the heavy bolter `heavy_bolter_muzzle` x1 (10 m light) | the data's, as the Original column | all four play the bolter's `bolter_muzzle`, sprites and light recoloured hot yellow (1.0, 0.78, 0.32; ours), at 1 (bolters, the Relic and True Grit's pistol-slot bolters too) / 0.85 (bolt pistols) / 1.15 (Stalker) / 1.5 (heavy bolter) times the bolter's x0.8 (0.8, 0.68, 0.92, 1.2); the light's reach grows with it… | Added content: yellow bolt-weapon muzzle flash | The loyalist bolter, bolt pistol, Stalker Bolter and heavy…: compare with SM1 by feel or video. Ours: each weapon's own flash: the bolter bolter_muzzle x0.8 (warm light… | ☐ |
 
 #### Hip fire on the move (`FirstShot`, flag 256, `FirstShot.Version` 2; Extended and Warfront)
 
@@ -7734,4 +7751,5 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-86C8D220` | Wire | Added content: Warfront Chaos: the finale (C5) (branch `claude/chaos-finale-1125`, 2026-11-25; `WarfrontRules.Version` 28; added content, Warfront only; the Chaos section, envelope tag 51, kinds 16 and 17) |
 | `R-A5333C8D` | Test aid | Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change) |
 | `R-947B9DAB` | Test aids | HUD options (owner 2026-12-01; branch `claude/hud-options-1201`; client only, no simulation, wire, protocol, config-hash or rules-version change) |
+| `R-9DDCBE63` | Restore | Added content: yellow bolt-weapon muzzle flash (b4-bolter-flash, branch `claude/b4-bolter-flash-1205`, 2026-12-05; client presentation only: no simulation, wire, protocol or config-hash change; Classic PvP Extended and Warfront, a profile check with no flag of its own) |
 

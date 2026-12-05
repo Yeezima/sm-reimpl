@@ -352,3 +352,14 @@ The owner (2026-11-30): the armour clang "needs to be more of a crunch" (Extende
 | Rules | `client/Extras/HitSignature/HitSignatureRules.cs` (namespace `SmClient.Extras.HitSignature`, engine-free, linked into `SmNet.Tests` with added content): the gate, the crunch sets, the flash's size, life and colours, the break tick, the defaults. |
 | Switches | `--armour-crunch a1\|a2\|a3\|b1\|b2\|off` (default a2), `--old-armour-crunch`, `--hit-signature b` (the default; falls back to a outside Classic Extended, with a line), `--old-hit-signature` (docs/commands.md). With added content off (`--content faithful`) the core plays treatment A and the original armour sound. |
 | Not built | the victim pose hold, the impact duck, the camera micro-kick (lead ruling 2026-11-30). |
+
+## 17. Yellow bolt-weapon muzzle flash (`Extras/BolterFlash`; b4-bolter-flash, 2026-12-05; no flag of its own)
+
+The owner (2026-12-05): the loyalist bolter, bolt pistol, Stalker Bolter and heavy bolter fire a yellow muzzle flash with a yellow light (the Stalker's cyan light gone), sized by the gun ("Basically just make the flash bigger the more powerful the gun"): bolt pistols 0.85, bolters 1 (the Relic and True Grit's pistol-slot bolters too), the Stalker 1.15 and the heavy bolter 1.5 times the bolter's flash; Extended and Warfront, loyalist only. Client presentation only.
+
+| Piece | What |
+|---|---|
+| Gate | `BolterFlashRules.On`: Classic PvP Extended (the flags exactly `ContentExtras.All`, with the weather bit masked on both sides, since weather is not part of the join check) or the Warfront flag. No new `ContentExtras` flag, so no config hash moves and nothing reaches the wire. Bends rule 2 of section 4 ("owns a flag") as the Stalker's second zoom step (section 6) and Hit signature (section 16) do. `--content weather`, a hand-made list, Musou Mode and Faithful keep the data's flashes. |
+| Hook (`// EXTRAS-HOOK`, pinned in `ExtrasBoundaryTests.Hooks`) | `NetworkView.ExtrasFireEffect(string shooterWargear, string effectsWargear, ref string effect, ref float scale, ref Color? tint)`, declared and called in `client/NetworkView.Fx.cs` (`FxShot`, every fire effect that is not a tracer), implemented in `client/Extras/BolterFlash/NetworkView.BolterFlash.cs`. |
+| Rules | `client/Extras/BolterFlash/BolterFlashRules.cs` (namespace `SmClient.Extras.BolterFlash`, engine-free, linked into `SmNet.Tests` with added content): the gate, which files and effects (a `sm_` file shown with its own effects whose fire effect is `bolter_muzzle`, `bolt_pistol_muzzle`, `stalker_pattern_bolter_muzzle` or `heavy_bolter_muzzle`), the sizes and the colour (`Resolve`). Install pin: `SmFormats.Tests` `BolterFlashInstallPinTests`. |
+| Switch | `--old-bolter-flash` (client): the data's four flashes in every profile. A build without added content never compiles the folder; the hook compiles away. |
