@@ -355,7 +355,7 @@ The owner (2026-11-30): the armour clang "needs to be more of a crunch" (Extende
 
 ## 17. The Extended bolter (`Extras/BolterPerks`; b4, 2026-12-05; no flag of its own)
 
-The owner (2026-12-05): the standard bolter carries Bolter Targeter's scatter, Kraken Bolts' penetration and +20 % vs armour by default; the perks stay offered and stack on top (the step again; one more pierce and +40 % in all); the True Grit bolters unchanged; Extended only (spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts").
+The owner (2026-12-05): the standard bolter carries Bolter Targeter's scatter, Kraken Bolts' penetration and +20 % vs armour by default; the perks stay offered and stack on top (a softened second step, round 3 "Soften it (Recommended)": "The second step goes halfway instead of fully: about 0.2° average, clearly tighter than the built-in bolter but not a laser."; one more pierce and +40 % in all, never below the data's Kraken, round 3 "At least the original (Recommended)": "Equipped Kraken uses the stronger of +40% or the data's 0.8 multiplier: about 20.3 per hit, never below Faithful's Kraken."); the True Grit bolters unchanged; Extended only (spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts").
 
 | Piece | What |
 |---|---|
