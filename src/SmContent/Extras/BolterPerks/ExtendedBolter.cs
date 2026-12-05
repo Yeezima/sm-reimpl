@@ -110,7 +110,8 @@ public static class ExtendedBolter
             };
         }
         var variants = new List<UpgradeVariant<WeaponSpec>>();
-        // Another perk's variant (none on the install): the pierce and armour built-ins on it too; its own spread stays when it has one of its own (review N4), else the built-in's.
+        // A data variant that names a bolter perk together with another perk (none on the install) is dropped with the bolter-perk variants and not rebuilt (review N4, latent):
+        // a holder of both gets the bolter-perk variant here, without the other perk's change. Another perk's variant (none on the install): the pierce and armour built-ins on it too; its own spread stays when it has one of its own (review N4), else the built-in's.
         foreach (var v in w.Variants.Where(v => !v.Upgrades.Any(IsBolterPerk)))
             variants.Add(v with { Spec = With(v.Spec, SameSpread(v.Spec.Spread, w.Spread) ? builtSpread : v.Spec.Spread, ShieldFactor) });
         // Kraken's variant whenever the data has Kraken at all (a variant or a pierce entry; review N4: a Kraken variant without a pierce entry keeps its armour rule).
