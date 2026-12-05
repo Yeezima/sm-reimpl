@@ -41,7 +41,8 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         return equipment ? DeathCardRules.WithEquipment(card, ("Frag Grenades", "frag")) : card;
     }
 
-    static IEnumerable<(string Name, ClassicDeathInputs Input)> Cases()
+    /// <summary>Every combination of list, card, error and keys; with <paramref name="hint"/> the death cursor's hint as the live screen shows it (round 2 review SF2: ORBIT CAMERA with the keyboard keys, SHOW CURSOR with the pad's, none without keys).</summary>
+    static IEnumerable<(string Name, ClassicDeathInputs Input)> Cases(bool hint = true)
     {
         var lists = new (string, SpawnListModel?)[]
         {
@@ -65,8 +66,9 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         foreach (var (ln, list) in lists)
             foreach (var (cn, card) in cards)
                 foreach (var err in errors)
-                    foreach (var (key, armory) in new[] { ("E", "ESC"), ("B", "START"), ("", "") })
-                        yield return ($"{ln}/{cn}/{(err.Length > 0 ? "error" : "-")}/{key}", new ClassicDeathInputs { List = list, Card = card, Error = err, PickKey = key, ArmoryKey = armory, Armory = armory.Length > 0 ? ClassicDeathLayout.ArmoryWord : "LOADING..." });
+                    foreach (var (key, armory, words) in new[] { ("E", "ESC", DeathCursor.OrbitWords), ("B", "START", DeathCursor.ShowCursorWords), ("", "", "") })
+                        yield return ($"{ln}/{cn}/{(err.Length > 0 ? "error" : "-")}/{key}", new ClassicDeathInputs { List = list, Card = card, Error = err, PickKey = key, ArmoryKey = armory, Armory = armory.Length > 0 ? ClassicDeathLayout.ArmoryWord : "LOADING...",
+                            HintKey = hint && words.Length > 0 ? DeathCursor.ToggleKey : "", Hint = hint ? words : "" });
     }
 
     static bool IsText(ClassicItem i) => i.Text.Length > 0;
@@ -340,12 +342,12 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
     // ---- batch 4 review fixes (S1-S3) ----
 
     /// <summary>Every case laid out on a window, as one hash: the outlines, the reward zone and every piece (kind, row, level, text, box to 0.01).</summary>
-    static string GoldenDump(int w, int h, Func<float, float, ClassicDeathInputs, ClassicDeathLayoutResult> compute)
+    static string GoldenDump(int w, int h, Func<float, float, ClassicDeathInputs, ClassicDeathLayoutResult> compute, bool hint = true)
     {
         var sb = new System.Text.StringBuilder();
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         string B(DeathBox b) => string.Format(inv, "{0:F2} {1:F2} {2:F2} {3:F2}", b.X0, b.Y0, b.X1, b.Y1);
-        foreach (var (name, input) in Cases())
+        foreach (var (name, input) in Cases(hint))
         {
             var r = compute(w * 1080f / h, 1080f, input);
             sb.Append(name).Append('|').Append(B(r.List)).Append('|').Append(B(r.Card)).Append('|').Append(B(r.ArmoryZone)).Append('|').Append(B(r.Rewards)).Append('\n');
@@ -368,8 +370,9 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         };
         foreach (var (w, h) in Sizes)
         {
-            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, oldPositions: true)));
-            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, DeathHud.At(vw, vh, HudSettings.Default, oldPositions: true), null)));
+            // The base commit had no cursor hint: its cases without it.
+            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, oldPositions: true), hint: false));
+            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, DeathHud.At(vw, vh, HudSettings.Default, oldPositions: true), null), hint: false));
         }
     }
 
@@ -382,18 +385,51 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
     {
         var golden = new Dictionary<(int, int), string>
         {
-            [(1280, 720)] = "6E1F9688C1FBEF02", [(1600, 900)] = "6E1F9688C1FBEF02", [(1920, 1080)] = "6E1F9688C1FBEF02", [(2560, 1440)] = "6E1F9688C1FBEF02",
-            [(1024, 768)] = "0CD8E1DABBE07915", [(2560, 1080)] = "6E5D122C432D8642", [(3440, 1440)] = "8A7926D5E6FFD1DD", [(1920, 1200)] = "9D9BC6DE6DEC4851", [(1280, 1024)] = "A8BC541875DE31C7",
+            [(1280, 720)] = "4CDF51236F44130F", [(1600, 900)] = "4CDF51236F44130F", [(1920, 1080)] = "4CDF51236F44130F", [(2560, 1440)] = "4CDF51236F44130F",
+            [(1024, 768)] = "B7C32ACD142B531D", [(2560, 1080)] = "5E8AFF4883FBC7D5", [(3440, 1440)] = "698D8657BF8AFEE4", [(1920, 1200)] = "8FD4D34ACC4F5130", [(1280, 1024)] = "DD4CA7304D4D294A",
         };
         var actual = new List<string>();
         foreach (var (w, h) in Sizes)
         {
             string a = GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate));
             actual.Add($"{w}x{h} {a}");
-            Assert.Equal(golden[(w, h)], a);
             Assert.Equal(a, GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, DeathHud.At(vw, vh, HudSettings.Default), null)));
         }
         output.WriteLine(string.Join("; ", actual));
+        foreach (var (w, h) in Sizes) Assert.Equal(golden[(w, h)], actual.First(s => s.StartsWith($"{w}x{h} ", StringComparison.Ordinal))[($"{w}x{h} ").Length..]);
+    }
+
+    /// <summary>
+    /// Round 2 review SF2: <c>--old-death-positions</c> with the death cursor's hint (the switch restores the places only; the cursor and its hint stay): every case at every size keeps its
+    /// pieces apart and inside the window, the hint sits under the list (12 under its last row or error), and the layout is pinned.
+    /// </summary>
+    [Fact]
+    public void Old_death_positions_with_the_cursor_hint_lay_out_and_are_pinned()
+    {
+        var golden = new Dictionary<(int, int), string>
+        {
+            [(1280, 720)] = "D1420B245C2E2A0A", [(1600, 900)] = "D1420B245C2E2A0A", [(1920, 1080)] = "D1420B245C2E2A0A", [(2560, 1440)] = "D1420B245C2E2A0A",
+            [(1024, 768)] = "C510D881E951E5CD", [(2560, 1080)] = "DEC906C2D951C914", [(3440, 1440)] = "0673315447F89D39", [(1920, 1200)] = "652FD2BCB313DD90", [(1280, 1024)] = "901FEEF2CBCF6C28",
+        };
+        var actual = new List<string>();
+        foreach (var (w, h) in Sizes)
+        {
+            var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
+            foreach (var (name, input) in Cases().Where(c => c.Input.Hint.Length > 0 && c.Input.List is not null))
+            {
+                var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, oldPositions: true);
+                var hk = r.Of(ClassicItemKind.HintKey).Single().Box;
+                var ht = r.Of(ClassicItemKind.HintText).Single().Box;
+                float above = r.Items.Where(i => ClassicDeathLayout.GroupOf(i.Kind) == 0 && i.Kind is not (ClassicItemKind.HintKey or ClassicItemKind.HintText)).Max(i => i.Box.Y1);
+                Assert.True(MathF.Min(hk.Y0, ht.Y0) >= above + ClassicDeathLayout.ErrorGap - 0.01f, $"{w}x{h} {name}: hint {hk} {ht} under {above}");
+                Assert.True(hk.Inside(r.Virtual) && ht.Inside(r.Virtual) && ht.X0 > hk.X1, $"{w}x{h} {name}");
+                foreach (var i in r.Items) if (i.Kind is not (ClassicItemKind.HintKey or ClassicItemKind.HintText) && (i.Box.Near(hk) || i.Box.Near(ht))) Assert.Fail($"{w}x{h} {name}: {i.Kind} {i.Box} meets the hint");
+            }
+            string a = GoldenDump(w, h, (x, y, input) => ClassicDeathLayout.Compute(x, y, input, DeathScreenLayoutTests.Estimate, oldPositions: true));
+            actual.Add($"{w}x{h} {a}");
+        }
+        output.WriteLine(string.Join("; ", actual));
+        foreach (var (w, h) in Sizes) Assert.Equal(golden[(w, h)], actual.First(s => s.StartsWith($"{w}x{h} ", StringComparison.Ordinal))[($"{w}x{h} ").Length..]);
     }
 
     /// <summary>

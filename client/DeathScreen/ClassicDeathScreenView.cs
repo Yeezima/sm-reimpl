@@ -90,6 +90,20 @@ public sealed partial class ClassicDeathScreenView : Control
 
     public override void _Ready() => _font = UiKit.ConceptFont();
 
+    /// <summary>
+    /// The mouse's last place from its motion events (viewport pixels, the same coordinates as a click's), or null: none since the mouse was last captured, so the OS cursor's place is read. The
+    /// hover follows the events a click also uses, so it outlines exactly the row a click there would pick (and an injected motion, the <c>--death-cursor-test</c> aid's, is seen as a person's is).
+    /// </summary>
+    Vector2? _motionAt;
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventMouseMotion motion && Input.MouseMode != Input.MouseModeEnum.Captured) _motionAt = motion.Position;
+    }
+
+    /// <summary>Where the free cursor is for the hover (<see cref="_motionAt"/>, else the OS cursor's place).</summary>
+    public Vector2 MouseAt() => _motionAt ?? GetViewport().GetMousePosition();
+
     public override void _Process(double delta)
     {
         // The ARMORY button takes a click only while the mouse is free (a captured mouse turns the death camera).
@@ -99,8 +113,9 @@ public sealed partial class ClassicDeathScreenView : Control
         if (_armoryHit.Visible != armory) { _armoryHit.Visible = armory; if (!armory) _armoryHover = false; }
         // Owner 2026-12-05: the free cursor outlines the pickable row under it (the hit boxes are the rows' drawn boxes, scaled and moved).
         int hover = -1;
+        if (Input.MouseMode == Input.MouseModeEnum.Captured) _motionAt = null;
         if (Visible && CursorRows && Inputs?.List is { } rows && Input.MouseMode != Input.MouseModeEnum.Captured)
-            hover = RowUnder(GetViewport().GetMousePosition()) is var n && n >= 0 && n < rows.Rows.Count && rows.Rows[n].Pickable ? n : -1;
+            hover = RowUnder(MouseAt()) is var n && n >= 0 && n < rows.Rows.Count && rows.Rows[n].Pickable ? n : -1;
         if (DemoHover >= 0) hover = DemoHover;
         if (hover != HoverRow)
         {
@@ -108,6 +123,23 @@ public sealed partial class ClassicDeathScreenView : Control
             Input.SetDefaultCursorShape(hover >= 0 ? Input.CursorShape.PointingHand : Input.CursorShape.Arrow);
         }
         QueueRedraw();
+    }
+
+    /// <summary>The view leaves the tree (the match closes or the client quits): the pointing hand never outlives it.</summary>
+    public override void _ExitTree()
+    {
+        if (HoverRow >= 0) Input.SetDefaultCursorShape(Input.CursorShape.Arrow);
+        HoverRow = -1;
+        base._ExitTree();
+    }
+
+    /// <summary>Test aid (<c>--death-cursor-test</c>): the centre of a drawn spawn-list row in viewport pixels, or null when it is not drawn.</summary>
+    public Vector2? RowCentre(int index)
+    {
+        if (!Visible || CurrentLayout() is not { } layout) return null;
+        foreach (var row in layout.Of(ClassicItemKind.Row))
+            if (row.Index == index) { var r = Px(row.Box); return r.Position + r.Size / 2f; }
+        return null;
     }
 
     /// <summary>The spawn-list row under a point of the viewport (its pixels), or -1: nothing drawn, no list, or between the rows (<see cref="ClassicDeathLayout.RowAt"/>).</summary>
@@ -231,7 +263,7 @@ public sealed partial class ClassicDeathScreenView : Control
                 break;
             case ClassicItemKind.Row:
                 DrawRow(Px(item.Box), row);
-                if (item.Index == HoverRow) DrawHover(Px(item.Box));
+                if (item.Index == HoverRow) DrawHover(Px(item.Box), HoverRoom(item.Index, Px(item.Box)));
                 break;
             case ClassicItemKind.RowMarker:
                 DrawMarker(Px(item.Box), row.Pickable ? (row.Ready ? Steel.Gold : RowText) : RowOff);
@@ -310,9 +342,32 @@ public sealed partial class ClassicDeathScreenView : Control
     /// <summary>
     /// The hover outline (owner 2026-12-05; ours): a gold frame on whole pixels, the same width on every side, 2 pixels outside the bar (crisp and symmetric, as the UI's other outlines), so the picked row's own glow and the dark rows' edges keep showing.
     /// </summary>
-    void DrawHover(Rect2 bar)
+    /// <summary>The pixels free above and below a row before its neighbours' boxes (half of each gap, so that two rows' outlines could never meet), at most 4 design units scaled.</summary>
+    float HoverRoom(int index, Rect2 bar)
+    {
+        float room = 4f * _scale;
+        if (CurrentLayout() is not { } layout) return room;
+        foreach (var other in layout.Of(ClassicItemKind.Row))
+        {
+            if (other.Index == index - 1) room = MathF.Min(room, MathF.Floor((bar.Position.Y - Px(other.Box).End.Y) / 2f));
+            else if (other.Index == index + 1) room = MathF.Min(room, MathF.Floor((Px(other.Box).Position.Y - bar.End.Y) / 2f));
+        }
+        return MathF.Max(0f, room);
+    }
+
+    /// <summary>
+    /// The gold hover outline round a row: 2 design units of gap and 2 of line outside the bar, shrunk to <paramref name="room"/> (<see cref="HoverRoom"/>) so that it never reaches a neighbouring
+    /// row at the minimum gap (<see cref="ClassicDeathLayout.MinGap"/>); with under 2 pixels free the line goes on the bar's own edge (inside it).
+    /// </summary>
+    void DrawHover(Rect2 bar, float room)
     {
         float w = MathF.Max(1f, MathF.Round(2f * _scale)), gap = MathF.Max(1f, MathF.Round(2f * _scale));
+        if (gap + w > room)
+        {
+            w = MathF.Max(1f, MathF.Floor(room / 2f));
+            gap = MathF.Max(0f, room - w);
+            if (room < 2f) { w = 1f; gap = -1f; }   // no room: a 1-pixel line just inside the bar
+        }
         var r = new Rect2(bar.Position - new Vector2(gap + w, gap + w), bar.Size + new Vector2(2f * (gap + w), 2f * (gap + w)));
         DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, w)), Steel.Gold);                                      // top
         DrawRect(new Rect2(r.Position.X, r.End.Y - w, r.Size.X, w), Steel.Gold);                                    // bottom
