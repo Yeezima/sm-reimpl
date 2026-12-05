@@ -94,6 +94,7 @@ public partial class NetworkView
     {
         TfwTestInput(ref input);   // Musou/Tfw/NetworkView.TfwMelee.cs: the scripted player's buttons, nothing without it
         WeatherTestInput(ref input);   // Weather/NetworkView.WeatherTestMove.cs: the F6-only locomotion test aid (wxmove), nothing without it
+        VentMoveInput(ref input);   // VentAnywhere/NetworkView.VentMoves.cs: the F6-only move and vent capture aid (mv* words) and the ledge bot's --ledge-vent / --ledge-heat, nothing without them
         if (!BarksActive || _client is null || _config is null) return;
         var me = _client.Predicted;
         bool canShout = me.Alive && !OwnDead && IsLoyalist(me) && ControlActions.ShoutKeyLive(_config.Extras);   // classic-stab-on-t: the voice call is Musou Mode's alone now
