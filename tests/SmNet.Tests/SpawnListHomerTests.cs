@@ -90,4 +90,51 @@ public class SpawnListHomerTests(ITestOutputHelper output)
         [(1024, false, 2, 5)] = 7, [(1024, false, 4, 3)] = 7, [(1024, false, 4, 5)] = 7, [(1024, false, 7, 3)] = 7, [(1024, false, 7, 5)] = 7,
         [(1024, true, 2, 3)] = 5, [(1024, true, 2, 5)] = 6, [(1024, true, 4, 3)] = 5, [(1024, true, 4, 5)] = 6, [(1024, true, 7, 0)] = 7, [(1024, true, 7, 3)] = 5, [(1024, true, 7, 5)] = 6,
     };
+
+    // ---- Round 3 (owner card 2026-12-05, "Yes, it counts (Recommended)"): the Tactical's default perk is Teleport Homer and counts; bots draw a random perk 1 ----
+
+    static ClassLoadout Tac(string name, Team side, int defaultPerk) => new(name, 0, 1, SimConfig.PlaceholderMeleeSteps)
+    { PrimaryChoices = [0], PistolChoices = [1], Side = side, Role = "tactical", PerkChoices = [0, 1, 2], DefaultPerk = defaultPerk };
+
+    /// <summary>Perks: 0 plain, 1 Teleport Homer (the Tactical's default, as the install has it), 2 another; the Tactical's list holds all three.</summary>
+    static readonly SimConfig HomerDefault = new()
+    {
+        Weapons = [new WeaponSpec("test_rifle", WeaponSlot.Ranged, TriggerKind.SemiAuto, 20f, 0.2f, 30, 90, 1f, 250f, 250f, 250f, 1f, 1f, 1f, 1f, 1f),
+                   new WeaponSpec("test_sidearm", WeaponSlot.Pistol, TriggerKind.SemiAuto, 10f, 0.2f, 10, 40, 1f, 250f, 250f, 250f, 1f, 1f, 1f, 1f, 1f)],
+        Classes = [Tac("sm - tactical", Team.SpaceMarines, 1), Tac("csm - tactical", Team.Chaos, 1)],
+        Perks = [new PerkSpec("mp_perk_plain", null, PerkKind.Class, 1), new PerkSpec(Loadouts.TeleportHomerPerk, null, PerkKind.Class, 1), new PerkSpec("mp_perk_other", null, PerkKind.Class, 1)],
+        HealthMax = 40f, ShieldMax = 0f, RespawnTime = 5f, MaxRewindTicks = 40,
+    };
+
+    [Fact]
+    public void A_Tactical_ally_with_no_perk_choice_carries_the_default_Teleport_Homer_and_is_offered()
+    {
+        var w = new World(HomerDefault)
+        {
+            Rules = new MatchRules { TimeLimit = 0f, ScoreLimit = 1000 },
+            StartAreas = [new StartArea(Team.SpaceMarines, new Vector3(-60, 0, 0), new Vector3(10, 10, 2), 0f), new StartArea(Team.Chaos, new Vector3(60, 0, 0), new Vector3(10, 10, 2), MathF.PI)],
+        };
+        w.Spawn(1, 0);                      // no perk 1 chosen: the class default (Teleport Homer)
+        w.Spawn(2, 0, perk1Choice: 0);      // a plain perk chosen: no carrier
+        w.Spawn(3, 0, perk1Choice: 2);      // the one asking (offers do not need him dead)
+        Assert.True(w.CarriesHomer(1));
+        Assert.False(w.CarriesHomer(2));
+        Assert.Contains(new SpawnChoice(SpawnChoiceKind.Homer, 1), w.SpawnOptions(3));
+        Assert.DoesNotContain(new SpawnChoice(SpawnChoiceKind.Homer, 2), w.SpawnOptions(3));
+    }
+
+    [Fact]
+    public void A_bot_random_perk_1_draws_from_the_class_list_leaves_out_perk_2_and_keeps_Teleport_Homer_in_the_pool()
+    {
+        var seen = new HashSet<int>();
+        for (int draw = 0; draw < 60; draw++)
+        {
+            int k = BotLoadouts.RandomPerk1(HomerDefault, 0, draw, except: 2);
+            Assert.InRange(k, 0, 1);        // never perk 2's choice
+            seen.Add(k);
+        }
+        Assert.Equal([0, 1], seen.Order());  // Teleport Homer (choice 1) stays possible
+        Assert.Equal(-1, BotLoadouts.RandomPerk1(HomerDefault with { Classes = [Tac("sm - tactical", Team.SpaceMarines, 1) with { PerkChoices = [] }] }, 0, 7));
+        Assert.Equal(BotLoadouts.RandomPerk1(HomerDefault, 0, 12345), BotLoadouts.RandomPerk1(HomerDefault, 0, 12345));   // a seeded draw repeats
+    }
 }

@@ -331,7 +331,7 @@ public partial class NetworkView : Node3D
                 Bot = _bot,   // protocol 37: the Hello marks a test bot (the server's --bot-damage-scale)
                 Observer = Observe,   // protocol 46: a spectator (NetworkView.Observer.cs)
                 StallKeepAlive = !NoStallKeepAlive,   // fix/stall-keepalive: a blocked main thread no longer gets the player timed out (NetworkView.Stall.cs)
-                ReviseOnMap = BotPresetWanted() ? BotPresetOnMap : null,   // 2026-11-07: a Classic PvP bot's fixed random loadout (NetworkView.BotLoadout.cs)
+                ReviseOnMap = BotReviseOnMap(),   // 2026-11-07: a Classic PvP bot's fixed random loadout; batch 4 round 3: a random perk 1, not the class default (NetworkView.BotBrain.cs)
                 ProfileSwitchesSoFar = ProfileSwitchesSoFar,   // host rules M2: the follow's cap is ProfileFollow.Decide's
                 FollowServerProfile = DemoPlayPath is null && !NoProfileFollow,   // host rules M2: join again on the server's Classic PvP profile (--no-profile-follow: the refusal, as before)
             };

@@ -101,6 +101,16 @@ public sealed partial class ClassicDeathScreenView : Control
         if (e is InputEventMouseMotion motion && Input.MouseMode != Input.MouseModeEnum.Captured) _motionAt = motion.Position;
     }
 
+    /// <summary>The cursor left the window (or the window lost focus, Alt-Tab): no row stays outlined; the next motion inside brings the hover back.</summary>
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what is (int)NotificationWMMouseExit or (int)NotificationWMWindowFocusOut) _motionAt = OutsideWindow;
+    }
+
+    /// <summary>A place no row is ever under (the cursor outside the window).</summary>
+    static readonly Vector2 OutsideWindow = new(-1e6f, -1e6f);
+
     /// <summary>Where the free cursor is for the hover (<see cref="_motionAt"/>, else the OS cursor's place).</summary>
     public Vector2 MouseAt() => _motionAt ?? GetViewport().GetMousePosition();
 
@@ -340,23 +350,24 @@ public sealed partial class ClassicDeathScreenView : Control
     }
 
     /// <summary>
-    /// The hover outline (owner 2026-12-05; ours): a gold frame on whole pixels, the same width on every side, 2 pixels outside the bar (crisp and symmetric, as the UI's other outlines), so the picked row's own glow and the dark rows' edges keep showing.
+    /// The pixels free above and below a row before its neighbours' boxes (each gap less 1 pixel: only one row is outlined at a time, so the frame may take nearly the whole gap), at most 4 design
+    /// units scaled: at the normal gap (<see cref="ClassicDeathLayout.RowGap"/>, 6) the approved look, 2 out and 2 wide.
     /// </summary>
-    /// <summary>The pixels free above and below a row before its neighbours' boxes (half of each gap, so that two rows' outlines could never meet), at most 4 design units scaled.</summary>
     float HoverRoom(int index, Rect2 bar)
     {
         float room = 4f * _scale;
         if (CurrentLayout() is not { } layout) return room;
         foreach (var other in layout.Of(ClassicItemKind.Row))
         {
-            if (other.Index == index - 1) room = MathF.Min(room, MathF.Floor((bar.Position.Y - Px(other.Box).End.Y) / 2f));
-            else if (other.Index == index + 1) room = MathF.Min(room, MathF.Floor((Px(other.Box).Position.Y - bar.End.Y) / 2f));
+            if (other.Index == index - 1) room = MathF.Min(room, MathF.Floor(bar.Position.Y - Px(other.Box).End.Y) - 1f);
+            else if (other.Index == index + 1) room = MathF.Min(room, MathF.Floor(Px(other.Box).Position.Y - bar.End.Y) - 1f);
         }
         return MathF.Max(0f, room);
     }
 
     /// <summary>
-    /// The gold hover outline round a row: 2 design units of gap and 2 of line outside the bar, shrunk to <paramref name="room"/> (<see cref="HoverRoom"/>) so that it never reaches a neighbouring
+    /// The hover outline (owner 2026-12-05; ours): a gold frame on whole pixels, the same width on every side (crisp and symmetric, as the UI's other outlines), so the picked row's own glow and
+    /// the dark rows' edges keep showing: 2 design units of gap and 2 of line outside the bar, shrunk to <paramref name="room"/> (<see cref="HoverRoom"/>) so that it never reaches a neighbouring
     /// row at the minimum gap (<see cref="ClassicDeathLayout.MinGap"/>); with under 2 pixels free the line goes on the bar's own edge (inside it).
     /// </summary>
     void DrawHover(Rect2 bar, float room)
@@ -499,10 +510,10 @@ public sealed partial class ClassicDeathScreenView : Control
         DrawSetTransformMatrix(Transform2D.Identity);
     }
 
-    /// <summary>A line of text left-aligned in its box, vertically centred on the box's line (whole pixels); <paramref name="outline"/> adds the dark outline the lines wear over the scene.</summary>
     /// <summary>A level's pixel size times the drawn HUD scale (whole pixels; the layout's boxes are scaled by the same factor).</summary>
     int Px(int level) => _k == 1f ? UiType.Px(level) : Math.Max(1, (int)MathF.Round(UiType.Px(level) * _k));
 
+    /// <summary>A line of text left-aligned in its box, vertically centred on the box's line (whole pixels); <paramref name="outline"/> adds the dark outline the lines wear over the scene.</summary>
     void Text(string text, DeathBox box, int level, Color colour, bool outline = false)
     {
         if (_font is null || text.Length == 0) return;
