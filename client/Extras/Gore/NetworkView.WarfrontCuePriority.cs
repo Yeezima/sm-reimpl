@@ -23,7 +23,9 @@ namespace SmClient;
 /// <item>Cleave stagger (<c>--old-cleave-stagger</c>; <c>--cleave-stagger 0.15|0.3</c>, default 0.15 s): an own melee hit refused by the own window waits one (two) further windows
 /// for its streak, drawn where its Ork is shown then (<see cref="StreakWarfrontReanchor"/>; <see cref="GoreStreakRules.Stagger{T}"/>). Fix 2 (lead 43 fifth rulings): a late streak never
 /// takes a fresh own hit's place under the total or the own showing cap, and a waiting hit refused by a cap waits on for its windows. Fix 3: a fresh own melee hit refused by a cap
-/// (the total, the own showing) waits too, and the queue holds up to <see cref="GoreStreakRules.StaggerCapacity"/> (256) hits.</item>
+/// (the total, the own showing) waits too, and the queue holds up to <see cref="GoreStreakRules.StaggerCapacity"/> (256) hits. Review fixes: a fresh hit on a waiting hit's
+/// Ork replaces it only when it gets its streak or waits itself; a cap refusal or a held frame spends no window (only an own-window refusal at a restart does); with the late streaks
+/// discounted (for the others too under the shares), the showing total can reach 64 plus the late streaks still showing (at most 48: the late discount is capped at the own showing cap; 35-42 seen in the QA runs before the follow-up), kills apart.</item>
 /// <item>The measurement aid <c>--warfront-streak-limits-x2</c> (off by default, never in a release script or launcher): every streak limit and the others' bucket doubled; a banner.</item>
 /// </list>
 /// Every 10 s while Warfront hit events arrive a <c>warfront cue priority:</c> line (the rules in force first): tokens kept by source, the admission's counts (fix 3: <c>Own*</c> the

@@ -333,33 +333,42 @@ public sealed partial class Hud
     // ---------------------------------------------------------------- objective markers
 
     /// <summary>
-    /// Seize Ground objective markers (footage): the owner's emblem with the point's letter on it, "DEFEND" or "CAPTURE" in small gold
-    /// capitals above; a neutral point: its letter on a dark plate. Clamped to the screen edges when off-screen (ours), distance under it (ours).
+    /// <c>--old-point-markers</c> (restore switch, point-markers-1201): the world markers and the score row before 2026-12-01 (every point's marker drawn, in view at the point itself; the score row
+    /// in the movie's four slots).
+    /// </summary>
+    public static readonly bool OldPointMarkers = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-markers") >= 0;
+
+    readonly List<(System.Numerics.Vector2 Screen, bool Behind)> _markerInput = new();
+    readonly List<PointMarkerPlacement> _markerPlaces = new();
+
+    /// <summary>
+    /// Seize Ground objective markers (footage): the owner's emblem with the point's letter on it, "DEFEND" or "CAPTURE" in small gold capitals above; a neutral point: its letter on a dark plate.
+    /// point-markers-1201 (owner 2026-12-01: "i just want to see the edge-pinned ones marked A, B, C, D, E"): only a point off screen or behind the camera shows its marker, pinned to the screen's
+    /// edge and spread along it so that none overlap (<see cref="ObjectiveMarkerRules.Place"/>); a point in view shows none. <c>--old-point-markers</c>: every point, in view at the point
+    /// itself (ours, M44), with the word and the distance under it (ours). The pinned marker (step 4, owner 2026-12-03): the letter emblem and the capture bar at 85 %, no word, no distance
+    /// (<see cref="DrawPinnedPointMarker"/>).
     /// </summary>
     void DrawObjectives(Vector2 vs)
     {
         var d = Data;
         if (!d.Seize || !d.Alive || d.ClassicDeathUp) return;   // M3b review (owner 2026-12-03): none while the Classic death screen is up
-        var c = vs / 2f;
-        const float mx = 80f, myTop = 215f, myBottom = 290f;   // the margins keep clamped markers off the bar and the corner panels
-        var placed = new List<Vector2>();
-        foreach (var p in d.Points)
+        _markerInput.Clear();
+        foreach (var pt in d.Points)
         {
-            var pos = p.Screen / _scale;
-            bool inside = !p.Behind && pos.X > mx && pos.X < vs.X - mx && pos.Y > myTop && pos.Y < vs.Y - myBottom;
-            if (!inside)
-            {
-                var dir = pos - c;
-                if (p.Behind) dir = -dir;
-                if (dir.LengthSquared() < 1f) dir = new Vector2(0f, 1f);
-                float sx = dir.X != 0f ? (vs.X / 2f - mx) / MathF.Abs(dir.X) : float.MaxValue;
-                float sy = dir.Y != 0f ? ((dir.Y > 0 ? vs.Y / 2f - myBottom : vs.Y / 2f - myTop)) / MathF.Abs(dir.Y) : float.MaxValue;
-                pos = c + dir * MathF.Min(sx, sy);
-            }
-            // Markers that would sit on top of one another (e.g. two points in the same direction) are spread sideways.
-            for (int tries = 0; tries < 4 && placed.Exists(q => MathF.Abs(q.X - pos.X) < 60f && MathF.Abs(q.Y - pos.Y) < 70f); tries++) pos.X += 64f;
-            placed.Add(pos);
-            BeginScaledAbout(pos, _opt.PartScale(HudPart.PointMarkers));   // HUD options: each marker at its own scale times the HUD scale, about its place
+            var sp = pt.Screen / _scale;
+            _markerInput.Add((new System.Numerics.Vector2(sp.X, sp.Y), pt.Behind));
+        }
+        var size = new System.Numerics.Vector2(vs.X, vs.Y);
+        if (OldPointMarkers) ObjectiveMarkerRules.PlaceOld(_markerInput, size, _markerPlaces);
+        else ObjectiveMarkerRules.Place(_markerInput, size, _markerPlaces);
+        for (int i = 0; i < d.Points.Count; i++)
+        {
+            var p = d.Points[i];
+            var place = _markerPlaces[i];
+            if (!place.Drawn) continue;
+            var pos = new Vector2(place.Position.X, place.Position.Y);
+            BeginScaledAbout(pos, _opt.PartScale(HudPart.PointMarkers));   // HUD options: each marker at its own scale times the HUD scale, about its place (EndPart after the loop)
+            if (!OldPointMarkers) { DrawPinnedPointMarker(p, pos); continue; }
             bool defend = p.Owner == Rel.Own && p.Progress >= 0.999f && !p.Contested;
             var textCol = p.Contested ? White.Lerp(RedText, 0.5f + 0.5f * MathF.Sin((float)_time * 12f)) : ClockGold;
             // ui/hud-fidelity: an owned or contested point and a point being captured show the decorator movie's art (footage t 8 s: the gold triangle, the gold eagle); a quiet
@@ -387,5 +396,44 @@ public sealed partial class Hud
             Txt($"{p.Distance:F0} m", pos.X, pos.Y + 62f, 14, new Color(0.85f, 0.85f, 0.85f, 0.85f), 0, 3);
         }
         EndPart();
+    }
+
+    /// <summary>
+    /// One edge-pinned point marker (point-markers-1201 step 4, owner 2026-12-03: "from the in-game original's proportions, 85 % size, keep the letter emblem and capture bar, drop the word and
+    /// the distance"): the same art as before (the decorator movie's marker for an owned, contested or worked point; the dark plate for a quiet neutral one; the drawn emblem without the movie),
+    /// every size and offset at <see cref="ObjectiveMarkerRules.MarkerScale"/>, the capture bar under the emblem; no "CAPTURE" / "DEFEND", no distance.
+    /// The letter on the triangle, the eagle, the star and the drawn emblem is ours (owner 2026-12-03: "Stronger letter"): bold white with a dark outline, 22 px, where the movie holds its
+    /// <c>number_mc</c> (0.2, -5.1 stage units over the registration point) instead of the movie's small black letter, so A, C and E read clearly; the neutral plate's letter is unchanged.
+    /// </summary>
+    void DrawPinnedPointMarker(Point p, Vector2 pos)
+    {
+        const float k = ObjectiveMarkerRules.MarkerScale;
+        var bar = new Vector2(pos.X, pos.Y + 41f * k);
+        float blink = PointBlink(p);
+        if (PointLabel(p) != "neutral" && DrawMoviePointMarker(p, pos, blink, k, ownLetter: true))
+        {
+            StrongPointLetter(p, new Vector2(pos.X + 0.2f * StageToVirtual * k, pos.Y - 5.1f * StageToVirtual * k), blink);
+            DrawCaptureBar(p, bar, k);
+            return;
+        }
+        if (p.OwnerTeam == Team.None)
+        {
+            Poly(Chamfered(pos.X - 15f * k, pos.Y - 17f * k, 30f * k, 34f * k, 5f * k), new Color(0.03f, 0.03f, 0.03f, 0.8f * blink), new Color(0.75f, 0.75f, 0.75f, 0.7f * blink), 1.5f);
+            Txt(p.Letter, pos.X, pos.Y + 9f * k, (int)MathF.Round(26f * k), new Color(1f, 1f, 1f, blink), 0, 2, 2);
+        }
+        else
+        {
+            PointEmblem(p, pos, 46f * k);
+            StrongPointLetter(p, pos, blink);
+        }
+        DrawCaptureBar(p, bar, k);
+    }
+
+    /// <summary>The pinned marker's stronger letter (owner 2026-12-03: "Stronger letter"), centred on <paramref name="centre"/>: bold, white, 22 px (26 at full size, as the plate's), a 4-unit dark outline.</summary>
+    void StrongPointLetter(Point p, Vector2 centre, float blink)
+    {
+        int size = (int)MathF.Round(26f * ObjectiveMarkerRules.MarkerScale);
+        // Txt's y is the baseline: a capital's middle stands about 0.36 of the size over it.
+        Txt(p.Letter, centre.X, centre.Y + 0.36f * size, size, new Color(1f, 1f, 1f, blink), 0, 4, 2);
     }
 }

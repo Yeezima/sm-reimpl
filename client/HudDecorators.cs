@@ -101,8 +101,9 @@ public sealed partial class Hud
     /// The capture bar of a point decorator (the movie's <c>bar_capping_mc</c> / <c>bar_uncapping_mc</c>: a 100-frame clip whose fill slides in;
     /// no bar art survives in the data, so the look is ours): a neutral point shows the capturing side's progress, an owned point whose hold has
     /// been eroded shows how far its owner has lost it. Centred on <paramref name="c"/>; gold when the viewer's side is working, red when the enemy is.
+    /// 62 x 9 units times <paramref name="scale"/> (the edge-pinned marker: 0.85, point-markers-1201 step 4).
     /// </summary>
-    void DrawCaptureBar(Point p, Vector2 c)
+    void DrawCaptureBar(Point p, Vector2 c, float scale = 1f)
     {
         bool neutral = p.OwnerTeam == Team.None;
         float progress = neutral ? p.Progress : 1f - p.Progress;
@@ -111,7 +112,7 @@ public sealed partial class Hud
         // Who is working on it: the capturing side of a neutral point, the opponent of an owned point's owner.
         var worker = neutral ? p.Side : p.Owner == Rel.Own ? Rel.Enemy : Rel.Own;
         var col = worker == Rel.Enemy ? RedText : worker == Rel.Own ? Gold : NeutralGrey;
-        const float w = 62f, h = 9f;
+        float w = 62f * scale, h = 9f * scale;
         var box = new Rect2(c.X - w / 2f, c.Y - h / 2f, w, h);
         DrawRect(box.Grow(2f), new Color(0.02f, 0.02f, 0.02f, 0.8f));
         DrawRect(new Rect2(box.Position, new Vector2(w * fill, h)), col);

@@ -15,6 +15,10 @@ public static class ViewSmoothing
     public const float TeleportDistance = 3f;
     /// <summary>Seconds in which a reconciliation correction fades out of the drawn position (exponential time constant).</summary>
     public const float CorrectionSeconds = 0.1f;
+    /// <summary>feel/flight-camera (ours): ticks the own drawn position may run on past a due tick that has not run yet (steady frame clock only; before: the clamp at 1).</summary>
+    public const float RunOnTicks = 0.25f;
+    /// <summary>feel/flight-camera (ours): metres; the largest reconciliation correction <see cref="CorrectionFadeLimit"/> ever fades (a larger one is a teleport and snaps).</summary>
+    public const float MaxCorrectionFade = 12f;
 
     /// <summary>The angle wrapped into [-pi, pi).</summary>
     public static float WrapPi(float angle) => angle - MathF.Tau * MathF.Floor((angle + MathF.PI) / MathF.Tau);
@@ -41,6 +45,26 @@ public static class ViewSmoothing
         return double.IsFinite(f) ? (float)Math.Clamp(f, 0.0, 1.0) : 1f;
     }
 
+    /// <summary>feel/flight-camera: <see cref="TickFraction(double, double, double)"/> allowed to run on <paramref name="runOn"/> of a tick past 1 (clamped to [0, 1 + runOn]).</summary>
+    public static float TickFraction(double now, double nextTickAt, double tickSeconds, float runOn)
+    {
+        if (!(tickSeconds > 0)) return 1f;
+        double f = 1.0 - (nextTickAt - now) / tickSeconds;
+        double top = 1.0 + (float.IsFinite(runOn) ? Math.Max(runOn, 0f) : 0f);
+        return double.IsFinite(f) ? (float)Math.Clamp(f, 0.0, top) : 1f;
+    }
+
+    /// <summary>
+    /// feel/flight-camera: the speed-aware fade limit of a reconciliation correction (metres): what a mispredicted state could cost over the replayed ticks at this speed,
+    /// <paramref name="speed"/> (m/s) x (<paramref name="replayedTicks"/> + 2) x <paramref name="tickSeconds"/> + 1 m, within [<see cref="TeleportDistance"/>,
+    /// <see cref="MaxCorrectionFade"/>]. A real teleport (a respawn, a spawn move) is far over it at ground speeds and still snaps. Input not finite: <see cref="TeleportDistance"/>.
+    /// </summary>
+    public static float CorrectionFadeLimit(float speed, int replayedTicks, float tickSeconds)
+    {
+        float v = speed * (Math.Max(replayedTicks, 0) + 2) * tickSeconds + 1f;
+        return float.IsFinite(v) ? Math.Clamp(v, TeleportDistance, MaxCorrectionFade) : TeleportDistance;
+    }
+
     /// <summary>
     /// The drawn position between the last two predicted ticks by <paramref name="fraction"/> (<see cref="TickFraction"/>): the previous
     /// tick's at 0, the newest at 1. A step longer than <see cref="TeleportDistance"/> is not crossed.
@@ -49,6 +73,15 @@ public static class ViewSmoothing
     {
         if (!float.IsFinite(previous.X + previous.Y + previous.Z) || Vector3.Distance(previous, current) > TeleportDistance) return current;
         return Vector3.Lerp(previous, current, Math.Clamp(fraction, 0f, 1f));
+    }
+
+    /// <summary>feel/flight-camera: <see cref="Interpolate(Vector3, Vector3, float)"/> allowed to run on past the newest by <paramref name="runOn"/> of the step (fraction clamped to
+    /// [0, 1 + runOn]); the same teleport rule.</summary>
+    public static Vector3 Interpolate(Vector3 previous, Vector3 current, float fraction, float runOn)
+    {
+        if (!float.IsFinite(previous.X + previous.Y + previous.Z) || Vector3.Distance(previous, current) > TeleportDistance) return current;
+        float top = 1f + (float.IsFinite(runOn) ? MathF.Max(runOn, 0f) : 0f);
+        return previous + (current - previous) * Math.Clamp(float.IsFinite(fraction) ? fraction : 1f, 0f, top);
     }
 
     /// <summary>
@@ -90,17 +123,18 @@ public static class ViewSmoothing
 /// <summary>
 /// A reconciliation correction faded out of the drawn position: when the prediction is corrected the drawn position keeps going from where
 /// it was (the offset starts at minus the correction) and the offset decays with <see cref="ViewSmoothing.CorrectionSeconds"/>. Corrections
-/// larger than <see cref="ViewSmoothing.TeleportDistance"/> are not eased.
+/// larger than the limit given (default <see cref="ViewSmoothing.TeleportDistance"/>; feel/flight-camera: <see cref="ViewSmoothing.CorrectionFadeLimit"/>) are not eased.
 /// </summary>
 public sealed class CorrectionOffset
 {
     /// <summary>The offset to add to the drawn position.</summary>
     public Vector3 Offset { get; private set; }
 
-    /// <summary>Notes a correction: the predicted position moved by <paramref name="correction"/> (new minus old).</summary>
-    public void Add(Vector3 correction)
+    /// <summary>Notes a correction: the predicted position moved by <paramref name="correction"/> (new minus old); one longer than <paramref name="limit"/> metres snaps.</summary>
+    public void Add(Vector3 correction, float limit = ViewSmoothing.TeleportDistance)
     {
-        if (!float.IsFinite(correction.X + correction.Y + correction.Z) || correction.Length() > ViewSmoothing.TeleportDistance) { Offset = Vector3.Zero; return; }
+        if (!float.IsFinite(limit)) limit = ViewSmoothing.TeleportDistance;
+        if (!float.IsFinite(correction.X + correction.Y + correction.Z) || correction.Length() > limit) { Offset = Vector3.Zero; return; }
         Offset -= correction;
     }
 

@@ -164,7 +164,7 @@ public sealed partial class Hud
     /// <c>--hud-score-demo own,enemy,limit,clock[,file.png]</c> (screenshot aid): shows these scores, limit and clock in the score panel; with a file, saves the window's picture once the panel is drawn
     /// (<c>--hud-score-burst n</c>: n pictures 0.25 s apart, <c>file_1.png</c> .. for the blink's phases), then quits. <c>--hud-points-demo own,neutral,enemy,own-uncap,enemy-uncap,neutral-ally,neutral-enemy</c>
     /// (classic-score-hud): the Seize Ground points the panel shows, by state (own and enemy held; neutral; a held point whose hold is falling: an enemy is taking the player's point (own-uncap) or an ally is taking
-    /// the enemy's (enemy-uncap); a neutral point being captured by the player's side or the enemy), one marker each (the markers' slots: four).
+    /// the enemy's (enemy-uncap); a neutral point being captured by the player's side or the enemy), one marker each (up to five; four under <c>--old-point-markers</c>).
     /// </summary>
     static readonly string[]? ScoreDemo = ReadScoreDemo();
     static readonly string[]? PointsDemo = ReadPointsDemo();
