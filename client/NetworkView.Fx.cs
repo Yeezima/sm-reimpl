@@ -572,7 +572,9 @@ public partial class NetworkView
             {
                 Func<(Vector3 Position, Basis Axes)?>? follow = null;
                 if (p.Attached) { string marker = p.Marker; follow = () => FxPlace(shooter, marker); }
-                var played1 = fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, follow, p.Lifetime, 0.0, false, own ? FxPriority.Own : FxPriority.Ally, tint: RaceTint(w.Wargear, p.Name), smokeRein: SmokeRein, followFor: ShotFollowSeconds(w.Wargear));   // fx-cap-priority: the own muzzle goes last
+                string fireName = p.Name; float fireScale = p.Scale <= 0f ? 1f : p.Scale; Color? fireTint = RaceTint(w.Wargear, p.Name);
+                ExtrasFireEffect(w.Wargear, ref fireName, ref fireScale, ref fireTint);   // EXTRAS-HOOK: b4-bolter-flash: the loyalist bolt weapons' yellow flash in Extended and Warfront (the data's play untouched otherwise)
+                var played1 = fx.Play(fireName, place.Position, place.Axes, fireScale, null, follow, p.Lifetime, 0.0, false, own ? FxPriority.Own : FxPriority.Ally, tint: fireTint, smokeRein: SmokeRein, followFor: ShotFollowSeconds(w.Wargear));   // fx-cap-priority: the own muzzle goes last
                 if (played1 is not null) { float dust = 1f; ExtrasImpactDustShare(w.Wargear, ref dust); played1.DustShare = dust * BoltSmoke.ShareFor(w.Wargear, OldBoltSmokeFx); }   // EXTRAS-HOOK: musou/autocannon-dust: no dust or smoke from the muzzle either (1 for every other weapon)
                 if (played1 is not null && p.Attached) MeltaFollowNote(played1, shooter, p.Marker, w.Wargear);   // fx/melta-attached: --log-melta-follow
             }
@@ -591,6 +593,12 @@ public partial class NetworkView
         FxImpact(w, se, hit, surface, end, normal, dir, travel, victim, armourUp, own, shooter);
         TracerProbeShot(shooter, spec, end, normal, travel, tracered, projectileShot, hit);
     }
+
+    /// <summary>
+    /// Added content: another effect, scale or tint for a fire effect (not a tracer) of a shot of <paramref name="wargear"/> (the catalogue entry's name); left alone: the data's play. Asked per
+    /// fire effect on the main thread.
+    /// </summary>
+    partial void ExtrasFireEffect(string wargear, ref string effect, ref float scale, ref Color? tint);
 
     readonly HashSet<FxPlay> _fxPlayedScratch = new((IEqualityComparer<FxPlay>)ReferenceEqualityComparer.Instance);
 

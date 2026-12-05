@@ -41,6 +41,8 @@
     <Compile Include="..\..\client\DevModeWords.cs" Link="ClientDevTools\DevModeWords.cs" />
     <!-- Move fire (player feel item 1b M5): the firing arm's engine-free correction; dropped with Extras by -p:SmExtras=false. -->
     <Compile Include="..\..\client\Extras\FirstShot\MoveFireAim.cs" Link="ClientFirstShot\MoveFireAim.cs" Condition="'$(SmExtras)' == 'true'" />
+    <!-- b4-bolter-flash (owner 2026-12-05): the loyalist bolt weapons' yellow flash rules, engine-free; dropped with Extras by -p:SmExtras=false. -->
+    <Compile Include="..\..\client\Extras\BolterFlash\BolterFlashRules.cs" Link="ClientBolterFlash\BolterFlashRules.cs" Condition="'$(SmExtras)' == 'true'" />
     <!-- Executions and melee mode: the Execute press's wait for the Start (engine-free). -->
     <Compile Include="..\..\client\Extras\Executions\FinisherPressHold.cs" Link="ClientExecutions\FinisherPressHold.cs" />
     <!-- fix/manufactorum-salmon-2: the names MapDecor does not draw on Manufactorum, engine-free. -->
