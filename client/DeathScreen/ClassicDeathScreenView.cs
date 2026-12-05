@@ -350,12 +350,12 @@ public sealed partial class ClassicDeathScreenView : Control
     }
 
     /// <summary>
-    /// The pixels free above and below a row before its neighbours' boxes (each gap less 1 pixel: only one row is outlined at a time, so the frame may take nearly the whole gap), at most 4 design
-    /// units scaled: at the normal gap (<see cref="ClassicDeathLayout.RowGap"/>, 6) the approved look, 2 out and 2 wide.
+    /// The pixels free above and below a row before its neighbours' boxes (each gap less 1 pixel: only one row is outlined at a time, so the frame may take nearly the whole gap); infinity with no
+    /// neighbour. <see cref="ClassicDeathLayout.HoverFrame"/> caps the frame at its own rounded size (round 4), so the room only matters at a tight gap.
     /// </summary>
     float HoverRoom(int index, Rect2 bar)
     {
-        float room = 4f * _scale;
+        float room = float.PositiveInfinity;
         if (CurrentLayout() is not { } layout) return room;
         foreach (var other in layout.Of(ClassicItemKind.Row))
         {
@@ -372,13 +372,7 @@ public sealed partial class ClassicDeathScreenView : Control
     /// </summary>
     void DrawHover(Rect2 bar, float room)
     {
-        float w = MathF.Max(1f, MathF.Round(2f * _scale)), gap = MathF.Max(1f, MathF.Round(2f * _scale));
-        if (gap + w > room)
-        {
-            w = MathF.Max(1f, MathF.Floor(room / 2f));
-            gap = MathF.Max(0f, room - w);
-            if (room < 2f) { w = 1f; gap = -1f; }   // no room: a 1-pixel line just inside the bar
-        }
+        var (w, gap) = ClassicDeathLayout.HoverFrame(_scale, room);
         var r = new Rect2(bar.Position - new Vector2(gap + w, gap + w), bar.Size + new Vector2(2f * (gap + w), 2f * (gap + w)));
         DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, w)), Steel.Gold);                                      // top
         DrawRect(new Rect2(r.Position.X, r.End.Y - w, r.Size.X, w), Steel.Gold);                                    // bottom
