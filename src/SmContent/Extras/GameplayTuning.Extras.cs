@@ -17,6 +17,12 @@ namespace SmContent;
 /// </summary>
 public sealed partial record GameplayTuning
 {
+    // b4 SF1: a perk's values line on an Extended page describes the Extended bolter (the weapons alone; the class lists are the data's either way).
+    static partial void ExtrasPerkText(ref SimConfig config, ContentExtras content, bool oldBolterPerks)
+    {
+        if (ExtendedBolter.Applies(content) && !oldBolterPerks) config = ExtendedBolter.Apply(config, []);
+    }
+
     static partial void ExtrasLoad(ref SimConfig config, string gameDir, List<string> notes)
     {
         if (config.Extras.HasFlag(ContentExtras.Musou))

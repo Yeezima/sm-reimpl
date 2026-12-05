@@ -83,7 +83,7 @@ public sealed record ServerArguments
     public bool OldHopRules { get; init; }
     /// <summary>First shot (player feel item 1, 2026-11-30) restore switch <c>--old-first-shot</c>: the faithful raise wait, sprint block and pistol cancel under the first-shot flag (Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldFirstShot { get; init; }
-    /// <summary>The Extended bolter (b4, owner 2026-12-05) restore switch <c>--old-bolter-perks</c>: the data's standard bolter and Bolter Targeter and Kraken Bolts offered in Extended (<see cref="SmSim.SimConfig.OldBolterPerks"/>; config hash: clients need it too).</summary>
+    /// <summary>The Extended bolter (b4, owner 2026-12-05) restore switch <c>--old-bolter-perks</c>: the data's standard bolter, Bolter Targeter and Kraken Bolts in Extended (no built-ins, the perks' data effects) (<see cref="SmSim.SimConfig.OldBolterPerks"/>; config hash: clients need it too).</summary>
     public bool OldBolterPerks { get; init; }
     /// <summary>Death screen M3b (2026-12-01) restore switch <c>--old-spawn-times</c>: every respawn choice waits the normal time and a choice stands until changed (<see cref="SmSim.SimConfig.ClassicSpawnTimes"/>; config hash: clients need it too).</summary>
     public bool OldSpawnTimes { get; init; }

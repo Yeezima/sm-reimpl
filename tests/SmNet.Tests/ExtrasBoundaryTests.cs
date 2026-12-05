@@ -27,6 +27,7 @@ public class ExtrasBoundaryTests
         ("src/SmSim/ContentExtras.cs", "ExtrasAimWithoutWeapon"),  // SimConfig.AimsWithoutWeapon: the Musou Librarian aims (zooms) with no weapon in hand
         ("src/SmSim/ContentExtras.cs", "ExtrasNoBulletSpread"),    // SimConfig.ExtrasNoBulletSpread(ref bool), read by SimConfig.NoBulletSpread (musou/no-spread: Musou Mode's shots have no spread)          // SimConfig.ExtrasAirJumps(ref bool), read by SimConfig.JumpPackAirJumps (sim/air-jumps: Musou Mode keeps the jump-pack air jump)
         ("src/SmContent/GameplayTuning.cs", "ExtrasLoad"),         // GameplayTuning.ExtrasLoad(ref SimConfig, string, List<string>), called in LoadForMatch
+        ("src/SmContent/GameplayTuning.cs", "ExtrasPerkText"),     // GameplayTuning.ExtrasPerkText(ref SimConfig, ContentExtras, bool), called in ForPerkText: the Extended bolter on the customizer's perk text (b4 SF1, 2026-12-05)
         ("src/SmContent/Customization/ProfileView.cs", "ExtrasLookRemoved"),   // ProfileViews.ExtrasLookRemoved(ref CustomizationProfile, string), in RemoveLook: the Musou Librarian's look (musou/loadout-slots review)
         ("src/SmServer/GameServer.Envelope.cs", "ExtrasSend"),     // GameServer.ExtrasSend(), called once a tick after SendPickups (E3's envelope), only with added content
         ("client/NetworkView.Appearance.cs", "ExtrasEnsureModel"),  // NetworkView.ExtrasEnsureModel(CharacterViewer?, int, bool, PlayerState, ref CharacterViewer?), the character a player of an added class wears (Musou: the Dreadnought model)

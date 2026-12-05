@@ -110,12 +110,24 @@ public static class ExtendedBolter
             };
         }
         var variants = new List<UpgradeVariant<WeaponSpec>>();
-        foreach (var v in w.Variants.Where(v => !v.Upgrades.Any(IsBolterPerk)))   // another perk's variant (none on the install): the built-ins on it too
-            variants.Add(v with { Spec = With(v.Spec, builtSpread, ShieldFactor) });
+        // Another perk's variant (none on the install): the pierce and armour built-ins on it too; its own spread stays when it has one of its own (review N4), else the built-in's.
+        foreach (var v in w.Variants.Where(v => !v.Upgrades.Any(IsBolterPerk)))
+            variants.Add(v with { Spec = With(v.Spec, SameSpread(v.Spec.Spread, w.Spread) ? builtSpread : v.Spec.Spread, ShieldFactor) });
+        // Kraken's variant whenever the data has Kraken at all (a variant or a pierce entry; review N4: a Kraken variant without a pierce entry keeps its armour rule).
+        bool kraken = krakenPierce is not null || dataKraken is not null;
         if (targeter is not null) variants.Add(new([Targeter], With(w, stepSpread, ShieldFactor)));
-        if (krakenPierce is not null) variants.Add(new([Kraken], WithKraken(builtSpread)));
-        if (targeter is not null && krakenPierce is not null) variants.Add(new([Targeter, Kraken], WithKraken(stepSpread)));
+        if (kraken) variants.Add(new([Kraken], WithKraken(builtSpread)));
+        if (targeter is not null && kraken) variants.Add(new([Targeter, Kraken], WithKraken(stepSpread)));
         return With(w, builtSpread, ShieldFactor) with { Variants = variants };
+    }
+
+    /// <summary>Whether two spreads hold the same sets (value records): a variant that does not change the scatter carries the base's.</summary>
+    static bool SameSpread(SpreadSpec? a, SpreadSpec? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.Stages.Count != b.Stages.Count) return false;
+        static bool Same(SpreadStances? x, SpreadStances? y) => ReferenceEquals(x, y) || x is not null && y is not null && x.Sets.SequenceEqual(y.Sets);
+        return Same(a.Basic, b.Basic) && a.Stages.Zip(b.Stages).All(p => Same(p.First, p.Second));
     }
 
     /// <summary>
