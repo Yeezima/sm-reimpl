@@ -201,6 +201,19 @@ public class BotProfileRehomeTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_bot_in_melee_reach_finishes_its_strings()
+    {
+        // BR-05: a string ends on its light third or, for a class with three heavies, on the heavy after the second light attack (X X Y; the live log's "X X Y finishers").
+        var run = Fight(null, Tactical, 2.5f, 600);
+        int finishers = 0;
+        for (int k = 1; k < run.Count; k++)
+            if (run[k].Me.MeleeHeavy && run[k].Me.MeleeStep > 0 && !run[k - 1].Me.MeleeHeavy && run[k - 1].Me.MeleeStep == 2) finishers++;
+        int thirds = 0; for (int k = 1; k < run.Count; k++) if (run[k].Me.MeleeStep == 3 && !run[k].Me.MeleeHeavy && !(run[k - 1].Me.MeleeStep == 3 && !run[k - 1].Me.MeleeHeavy)) thirds++;
+        output.WriteLine($"X X Y finishers in 20 s: {finishers}, light thirds {thirds}, steps {string.Join(",", run.Select(r => (r.Me.MeleeHeavy ? "H" : "") + r.Me.MeleeStep).Distinct())}");
+        Assert.True(finishers + thirds >= 3, $"only {finishers + thirds} strings finished");   // the kit's Tactical has fewer than three heavies: its strings end on the light third
+    }
+
+    [Fact]
     public void The_profiles_never_apply_off_a_Classic_map_or_to_another_strategy()
     {
         var c = CancelGateTests.Plays(Faithful, CancelData.Shipped);

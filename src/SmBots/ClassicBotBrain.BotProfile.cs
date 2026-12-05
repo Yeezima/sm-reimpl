@@ -103,12 +103,16 @@ public sealed partial class ClassicBotBrain
 
     int _botBraces;
 
-    /// <summary>A braced bot with nothing fought for 1.5 s leaves the stance (Reload once), so it can walk again; null otherwise.</summary>
+    /// <summary>
+    /// A braced bot with nothing fought for 1.5 s leaves the stance (Reload once), so it can walk again, and stands while the stance changes (a walk then would only stall: the
+    /// stance holds the bot in place); null otherwise. A heavy bolter that hears an enemy still holds and faces it afterwards (<c>ClassicIdle</c>), unbraced.
+    /// </summary>
     PlayerInput? BotBraceExit(PlayerState me, uint tick)
     {
-        if (!ProfilesOn || me.Brace != BracePhase.Braced || _connectedFor - _lastFightAt < 1.5) return null;
-        if (BotHoldsOnTarget && BotHeard(me) is not null) return null;   // "or while they are aware of an approaching enemy by sound"
-        return new PlayerInput(tick, 0f, 0f, _yaw, me.ReloadHeld ? InputButtons.None : InputButtons.Reload, _pitch);
+        if (!ProfilesOn || me.Brace == BracePhase.None || _connectedFor - _lastFightAt < 1.5) return null;
+        bool press = me.Brace == BracePhase.Braced && !me.ReloadHeld;
+        _botNote = me.Brace == BracePhase.Braced ? "leaving the brace" : "brace changing";
+        return new PlayerInput(tick, 0f, 0f, _yaw, press ? InputButtons.Reload : InputButtons.None, _pitch);
     }
 
     // ---- Gunner: charged-shot cover ----
