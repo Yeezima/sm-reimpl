@@ -117,8 +117,8 @@ public class RetainerBrainTests(ITestOutputHelper output)
 
     static SimConfig Config() => Wiring.WarfrontSquadWiringTests.Cfg();
 
-    static ClassicBotBrain Brain(FakeWorld world, IBotStrategy? strategy) =>
-        new(world, BotArgs.None, new ClassicBotOptions { SyncPlans = true }, BotLog.None, IBotHooks.None, strategy);
+    static ClassicBotBrain Brain(FakeWorld world, IBotStrategy? strategy, string[]? args = null) =>
+        new(world, args is null ? BotArgs.None : new BotArgs(args), new ClassicBotOptions { SyncPlans = true }, BotLog.None, IBotHooks.None, strategy);
 
     static PlayerState Ork(SimConfig config, int id, Vector3 at) =>
         Combat.Respawned(new PlayerState(WarfrontRetainerBrains.OrkIdBase + id, at, Vector3.Zero, 0f, true), config) with { Team = Team.Chaos };
@@ -139,7 +139,8 @@ public class RetainerBrainTests(ITestOutputHelper output)
             var warfront = new FakeWorld(config, cls);
             var strategy = new WarfrontRetainerStrategy();
             strategy.Situation.Owner = new Vector3(0f, -3f, 0f);
-            var a = Brain(classic, null);
+            // Bot rollback 2026-12-06: the Classic bot's A/D swing is Classic PvP only (the retainers keep their fight as it was), so the Classic side runs its restore switch.
+            var a = Brain(classic, null, ["--bot-old-strafe"]);
             var b = Brain(warfront, strategy);
             int matched = 0;
             for (uint tick = 1; tick <= 300; tick++)

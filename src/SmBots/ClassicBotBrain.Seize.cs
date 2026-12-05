@@ -65,6 +65,7 @@ public sealed partial class ClassicBotBrain
             _yaw = MathF.Atan2(-dx, dy);
             _pitch = Math.Clamp(MathF.Atan2(dz, targetDistance), -MaxPitchDown, MaxPitchUp);
             buttons = BotWeaponButtons(me, tick, enemy) | BotAimButton(me, targetDistance);   // stream C: aim mode in a gunfight (ClassicBotBrain.BotTactics.cs)
+            buttons = BotMeleeCancelHold(me, buttons);   // bot rollback 2026-12-06: no cut of a melee attack before its RangedAt (ClassicBotBrain.MeleeCombo.cs)
             _botAimNow = true;                  // M44a: the aim error applies to this ranged shot (ClassicBotBrain.BotAim.cs)
             _botAimTarget = enemy.PlayerId;     // the trigger discipline's reaction delay
             BotNoteEngagement(targetDistance);

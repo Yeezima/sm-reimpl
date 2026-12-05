@@ -200,24 +200,6 @@ public partial class NetworkView
         return !args.Contains("--perks") && !args.Contains("--second") && !args.Contains("--profile") && !args.Contains("--bot-change-loadout");
     }
 
-    /// <summary>
-    /// The bot's <see cref="ClientOptions.ReviseOnMap"/>: the preset (<see cref="BotPresetWanted"/>), then, batch 4 round 3 (owner card 2026-12-05), a random perk 1 instead of the class default
-    /// (<see cref="Brain.WithRandomPerk1"/>) unless <c>--perks</c> or <c>--profile</c> chose the perks. Null for a human, a spectator or a replay.
-    /// </summary>
-    Func<string, ClientOptions, ClientOptions>? BotReviseOnMap()
-    {
-        if (!_bot || Observe || _demoPlayback is not null) return null;
-        bool preset = BotPresetWanted();
-        var args = OS.GetCmdlineUserArgs();
-        bool perksChosen = args.Contains("--perks") || args.Contains("--profile");
-        if (!preset && perksChosen) return null;
-        return (map, options) =>
-        {
-            if (preset) options = BotPresetOnMap(map, options);
-            return perksChosen ? options : BotBrainOf().WithRandomPerk1(map, options);
-        };
-    }
-
     /// <summary><see cref="ClientOptions.ReviseOnMap"/>: on a Classic PvP map, the options with a preset of the requested class's role (the live brain only: one draw).</summary>
     ClientOptions BotPresetOnMap(string map, ClientOptions options) => BotBrainOf().BotPresetOnMap(map, options);
 

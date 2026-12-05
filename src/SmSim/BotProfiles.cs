@@ -17,14 +17,14 @@ public enum BotIdleLine { Centre, Forward }
 /// </summary>
 /// <param name="Key">The preset key it belongs to (<see cref="BotPreset.Key"/>), or the role for a role default.</param>
 /// <param name="Job">The loadout's own job. Used only when the bot has no buddy (solo: cover overwatches, the others bound alone): what a pair agrees on is derived from the weapons
-/// both ends can see (<see cref="BotFireteam"/>), never from this private profile.</param>
+/// both ends can see (<c>BotFireteam</c> (removed by the bot rollback of 2026-12-06)), never from this private profile.</param>
 /// <param name="BandMin">Overwatch range band, near edge (m, flat, from the enemy the bot covers).</param>
 /// <param name="BandMax">Overwatch range band, far edge (m).</param>
-/// <param name="PeekFire">Seconds of a peek cycle at the fire cell (jittered by <see cref="BotBound.PeekJitter"/>); the overwatch dwell before a bound.</param>
+/// <param name="PeekFire">Seconds of a peek cycle at the fire cell (jittered by <c>BotBound.PeekJitter</c>); the overwatch dwell before a bound.</param>
 /// <param name="PeekHide">Seconds of a peek cycle at the hide cell (jittered).</param>
-/// <param name="Patience">Seconds the bot waits for its buddy before it goes anyway (the deadlock breaker, <see cref="BotBound"/>).</param>
+/// <param name="Patience">Seconds the bot waits for its buddy before it goes anyway (the deadlock breaker, <c>BotBound</c>).</param>
 /// <param name="HoldWhileTarget">Owner (heavy bolters): "they never move while they have a target in vision and range, or while they are aware of an approaching enemy by sound":
-/// no bound (displacement included) then. M1 applies the sight part; the sound part comes with hearing (M2, <see cref="BotBound.Facts.HeardApproach"/>).</param>
+/// no bound (displacement included) then. M1 applies the sight part; the sound part comes with hearing (M2, <c>BotBound.Facts.HeardApproach</c>).</param>
 /// <param name="FlankChance">Share of moves that flank (M2).</param>
 /// <param name="MeleeSeek">0-1, scales the melee push roll (M2).</param>
 /// <param name="ChargeOnOpenings">Owner (Duelist, Berserker): charge only on openings, an enemy reloading, hurt or alone (M2).</param>

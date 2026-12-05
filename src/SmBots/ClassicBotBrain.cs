@@ -29,6 +29,7 @@ public sealed partial class ClassicBotBrain
         double phase = t % 10.0;
         var me = _client!.Predicted;
         _botExtrasTick = false;
+        BotNoteCombo(me);   // bot rollback 2026-12-06: the melee string measurements of the "tactics:" line (ClassicBotBrain.MeleeCombo.cs)
         BotHazards(me);   // bot-grenade-safety: the bot's own live grenades and waiting rounds this tick (ClassicBotBrain.BotGrenades.cs)
         // The client's test aids that script the whole input (--jump-test, --slash-test, --hop-rules-test, --stab-recovery-test, --swing-test, --stomp-move-test,
         // --camera-test, --fire-test, --carry-test, --dash-wall-test; the client's NetworkView.*Test.cs files), in that order; none on a server.
@@ -73,7 +74,8 @@ public sealed partial class ClassicBotBrain
             // bot-grenade-safety: no charge into the bot's own live grenade (the target inside its blast, or the run through it; ClassicBotBrain.BotGrenades.cs).
             bool chargeHeld = me.Rush == RushPhase.None && BotChargeIntoOwnBlast(me, target);
             if (!chargeHeld && (meleeReady || me.Rush != RushPhase.None || _botChargeRunSince >= 0) && BotRushInput(me, tick, dx * dx + dy * dy) is { } rushInput) return rushInput;
-            if (hasMelee && sameFloor && dx * dx + dy * dy <= BotMeleeDistance * BotMeleeDistance)
+            // Bot rollback 2026-12-06: an attack under way keeps the bot in melee a little beyond BotMeleeDistance, so the string goes on (ClassicBotBrain.MeleeCombo.cs).
+            if (hasMelee && sameFloor && (dx * dx + dy * dy <= BotMeleeDistance * BotMeleeDistance || BotComboKept(me, meleeActive, dx * dx + dy * dy)))
             {
                 // Press on a released key unless a press is already buffered; the next tick releases it. During the second light
                 // attack the press is the heavy strike (M28: X X Y, the combo's third heavy strike), when the class has one.
@@ -113,16 +115,12 @@ public sealed partial class ClassicBotBrain
             if (grenade != InputButtons.None) weaponButtons &= ~InputButtons.Switch;
             // Stream C: a gunfight at range with a primary weapon is fought in aim mode, as a person does (the data's tighter aiming spread; aiming speeds), not while throwing.
             if (grenade == InputButtons.None && !me.Throwing) weaponButtons |= BotAimButton(me, horizontal);
+            // Bot rollback 2026-12-06: no Fire, Aim or Switch cuts a melee attack before its RangedAt under the cancel table (ClassicBotBrain.MeleeCombo.cs).
+            weaponButtons = BotMeleeCancelHold(me, weaponButtons);
             // M44a: a ranged shot at an enemy gets the aim error (BotApplyAim); a throw keeps the exact aim.
             _botAimNow = grenade == InputButtons.None && !me.Throwing;
             _botAimTarget = target.PlayerId;   // the trigger discipline's reaction delay (ClassicBotBrain.BotAim.cs)
             BotNoteEngagement(horizontal);
-            // Bot tactics M1 (Classic fireteams, ClassicBotBrain.BotFireteam.cs): a bound to the next cover cell, firing as it goes (null for every other strategy and state).
-            if (_strategy.FightGoal(this, me, target, horizontal) is { } fightGoal && Nav is not null)
-            {
-                var (step, stepSpeed, _, _) = BotSteer(me, fightGoal, "fireteam bound");
-                if (step.LengthSquared() > 1e-6f) return BotMoveInput(tick, step * stepSpeed, grenade | weaponButtons | _navJump);
-            }
             // M44a: far from the target (more than BotAdvanceBeyond m) the bot keeps firing and walks toward it along its path, so that long-range
             // fights close up (no sprint: it would stop the fire). Without a graph, or at the end of the path, it strafes as before.
             // 2026-11-08: a bot with a post (ramp top, balcony) fights from there, stepping back onto it while firing (ClassicBotBrain.BotPosts.cs).
@@ -139,9 +137,10 @@ public sealed partial class ClassicBotBrain
                 if (advance.LengthSquared() > 1e-6f && !flies)
                     return BotMoveInput(tick, BotWeave(me, advance, horizontal) * speed, grenade | weaponButtons | _navJump);   // stream C: weaving, not a straight line
             }
-            // Bot tactics M1 fix pass: a fireteam bot overwatching from its peek cell stands set instead of strafing (false for every other strategy and state);
-            // M1 pass 4: its no-cover hold strafes A/D round the spot (the default seam is the old HoldStill rule).
-            strafe = _strategy.FightStrafe(this, me, strafe, out float forward);
+            // Bot rollback 2026-12-06 (owner "Keep A/D strafing"): the strafe swings A/D round a spot across the line to the enemy, as the removed fireteam hold did, in every ranged
+            // fight of a Classic PvP bot (ClassicBotBrain.BotTactics.cs, BotFightSwing). --bot-old-strafe, --bot-old-tactics and every other strategy (the Warfront retainers) keep the old strafe.
+            float forward = 0f;
+            if (!BotOldTactics && !BotOldStrafe && _strategy is ClassicBotStrategy) strafe = BotFightSwing(me, strafe, out forward);
             return new PlayerInput(tick, strafe, forward, _yaw, grenade | weaponButtons, _pitch);
         }
         _botMeleeReaction?.Step(_config.TickSeconds, null);   // no target in sight: the melee reaction forgets it
