@@ -352,3 +352,14 @@ The owner (2026-11-30): the armour clang "needs to be more of a crunch" (Extende
 | Rules | `client/Extras/HitSignature/HitSignatureRules.cs` (namespace `SmClient.Extras.HitSignature`, engine-free, linked into `SmNet.Tests` with added content): the gate, the crunch sets, the flash's size, life and colours, the break tick, the defaults. |
 | Switches | `--armour-crunch a1\|a2\|a3\|b1\|b2\|off` (default a2), `--old-armour-crunch`, `--hit-signature b` (the default; falls back to a outside Classic Extended, with a line), `--old-hit-signature` (docs/commands.md). With added content off (`--content faithful`) the core plays treatment A and the original armour sound. |
 | Not built | the victim pose hold, the impact duck, the camera micro-kick (lead ruling 2026-11-30). |
+
+## 17. The Extended bolter (`Extras/BolterPerks`; b4, 2026-12-05; no flag of its own)
+
+The owner (2026-12-05): the standard bolter carries Bolter Targeter and Kraken Bolts by default, both perks hidden, Extended only (spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts").
+
+| Piece | What |
+|---|---|
+| Gate | `ExtendedBolter.Applies`: the Extended profile (every flag of `ContentExtras.All`, the weather bit either way). No new `ContentExtras` flag: a new list name would push the server's refusal of `extended` past its 200 characters (exactly 200 today, `ContentProfileTests`), and the change moves only the Extended config hash through the weapons and class perk lists it rewrites. Bends rule 2 of section 4 ("owns a flag") as the hit signature does. |
+| Hooks | none new: the existing dispatchers `GameplayTuning.ExtrasLoad` (the match config: `ExtendedBolter.Apply`, after the autocannon, before executions) and `PerkCatalog.ExtrasItems` (the customizer's Extended lists: `ExtendedBolter.Catalog`, through the core `PerkCatalog.WithoutPerks`). |
+| Switch | `--old-bolter-perks` on the server and the client (`GameplayTuning.OldBolterPerksVariable`, `SM_OLD_BOLTER_PERKS=1`, read where the match tuning loads). |
+| Faithful build | the folder compiles away; `ExtendedBolter` is only named from `Extras/` files and tests in `tests/*/Extras/BolterPerks/`. |

@@ -145,6 +145,18 @@ public sealed partial class PerkCatalog
         return classes.SequenceEqual(Classes, ReferenceEqualityComparer.Instance) ? this : new PerkCatalog(classes, All, Notes);
     }
 
+    /// <summary>
+    /// A copy without the perks <paramref name="hidden"/> names: gone from every class's list and from <see cref="All"/> (so a stored pick of one is another profile's,
+    /// <see cref="CustomizationCatalog.IsForeignPick"/>, and shows as the class default); a class whose default perk is one keeps it. Itself when nothing is hidden.
+    /// Added content's <see cref="For"/> (the Extended bolter's built-in perks, b4 2026-12-05).
+    /// </summary>
+    public PerkCatalog WithoutPerks(Func<string, bool> hidden)
+    {
+        if (!All.Any(p => hidden(p.Name)) && !Classes.Any(c => c.Perks.Any(p => hidden(p.Name)))) return this;
+        var classes = Classes.Select(c => c.Perks.Any(p => hidden(p.Name)) ? c with { Perks = c.Perks.Where(p => !hidden(p.Name)).ToList() } : c).ToList();
+        return new PerkCatalog(classes, All.Where(p => !hidden(p.Name)).ToList(), Notes);
+    }
+
     /// <summary>Added content: the catalogue a content profile offers (<see cref="For"/>); nothing without added content.</summary>
     partial void ExtrasItems(ContentExtras content, ref PerkCatalog catalog);
 

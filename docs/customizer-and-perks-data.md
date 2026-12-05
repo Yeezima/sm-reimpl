@@ -193,6 +193,8 @@ Unlock = a weapon-mastery challenge group in `global` (`challenge_groups`, type 
 | `plasma_cannon_less_heat` | Plasma Heat Sink | plasma cannon kills: 50 | SD CH | primary heat 21 -> 11 per shot |
 | `plasma_cannon_alt_fire_charge_time` | Improved Plasma Charge | plasma cannon double kills: 16 | SD CH | charge thresholds x0.55 (3 s -> 1.65 s) |
 
+Extended profile (b4, owner 2026-12-05): the standard bolters (both races, gold twins; not the True Grit pistol-slot bolter) carry Bolter Targeter's scatter sets and Kraken Bolts' penetration by default and keep their own damage, cooldown and shield multipliers; both perks are hidden from every class's list there (a saved pick plays the class default). Faithful and `--old-bolter-perks` offer both as above. Spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts".
+
 ### 2.3 Simulation features the perks need that we do not have yet (for the milestone)
 
 Present today (CLAUDE.md): hit-scan and projectile weapons, heat, charge, melee combos, heavy strikes and stuns, the charge, jump pack and ground pound, thrown grenades, health and armour shield.

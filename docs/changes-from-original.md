@@ -199,6 +199,17 @@ The owner (2026-11-11): "add the autocannon to classic pvp mode with everything 
 | Its sounds | the owner's | the install's own autocannon sounds, not Musou's Stalker Bolter swap | "Classic autocannon: sounds" |
 | Its accuracy (2026-11-14) | the owner's ("equivalent to the stalker at range in terms of accuracy and spread"); keeping the heavy view kick ours | the Stalker Bolter's scatter (aimed 0.225 deg, +0.7 a shot, max 1.8; hip 0.4 deg) instead of the heavy bolter's (1.25 deg aimed, 1.9 hip); Musou's autocannon unchanged | "Classic autocannon: accuracy" |
 
+### The Extended bolter carries Bolter Targeter and Kraken Bolts (Extended profile, no flag of its own; spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts")
+
+The owner, 2026-12-05: "make the bolter more accurate with sustained fire and penetrate armor better (basically apply both perks to the bolter by default". `--content faithful` and `--old-bolter-perks` keep the original bolter and perks.
+
+| What | Ours / the owner's | Value | Spec row |
+|---|---|---|---|
+| Standard bolters carry Bolter Targeter's scatter (both races, gold twins; not the True Grit bolter) | the owner's ("Standard bolters only"); both races ours (the lead's side-parity reading) | the accuracy perk's scatter sets in full: initial 0.25 -> 0.125 (aimed 0.075 -> 0.03), climb 0.35 -> 0.21 (aimed 0.3 -> 0.17), decay 2.4 -> 2.6 | "Scatter (Bolter Targeter built in)" |
+| Standard bolters carry Kraken Bolts' penetration, not its rate or armour multipliers | the owner's ("Armour + pierce only") | 2 points (passes two players); keeps 25.4 damage, its own cooldown and shield x0.5 / x0.505 (not 0.155 s and x0.8); the armour breaker flag has no simulated meaning here | "Penetration (Kraken Bolts built in)", "Kept values" |
+| Both perks hidden from every class and the customizer in Extended; saved picks play the class default | the owner's ("Hide them"); keeping the pick in the profile file for Faithful ours | Bolter Targeter and Kraken Bolts out of the perk lists | "The perks hidden" |
+| The Gunner / Warpfire bot preset is not drawn in Extended | ours (it names Bolter Targeter) | Faithful only | "Bots" |
+
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
 Four items SM1's multiplayer never offered, Musou Mode only: the autocannon, the lightning claw, the power spear and the Remote Detonators. W0 (claude/arsenal-w0) adds only the base: the registry, the hooks and the Musou call sites, with every entry a stub, so nothing changes yet (spec "Musou's arsenal: the base"). Each milestone adds its rows under its own heading.

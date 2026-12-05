@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4871 spec table rows: **3673 tagged**, 777 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
+Scanned 4880 spec table rows: **3677 tagged**, 782 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 900 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -44,7 +44,7 @@ Scanned 4871 spec table rows: **3673 tagged**, 777 not tagged (read from data wi
 | Sound mix (critical) | 318 | 299 | 230 | 68 | 0 |
 | Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
-| Perks | 52 | 42 | 29 | 25 | 0 |
+| Perks | 56 | 46 | 30 | 26 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
@@ -53,17 +53,17 @@ Scanned 4871 spec table rows: **3673 tagged**, 777 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 374 | 372 | 133 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3673** | 3339 | 2522 | 1086 | 37 |
+| **All areas** | **3677** | 3343 | 2523 | 1087 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2414 |
-| confidence: medium | 1249 |
+| kind: ours | 2417 |
+| confidence: medium | 1250 |
 | confidence: low | 1161 |
-| notes: ours | 506 |
-| kind: interpretation | 481 |
+| notes: ours | 507 |
+| kind: interpretation | 482 |
 | notes: estimate | 397 |
 | kind: estimate | 282 |
 | kind: provisional | 114 |
@@ -3093,7 +3093,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-0024C0C2` | Spawn spots | the simulation's own grid (2 m apart, 1 m in from the edge) over the area; the check counts them with the same rule (metres) | kind: ours; confidence: medium | `World.StartAreaSpots` | Spawn spots: compare with SM1 by feel or video. Ours: the simulation's own grid (2 m apart, 1 m in from the edge) over the… | ☐ |
 | `R-C2FC23E9` | Spawn spot room in an edited area | a grid spot (2 m grid, 1 m in from the box's edge, as before) is kept only when the vertical column at it from the record bottom - 1 m to the record top crosses the shape (`MeshVolume.Crosses`), and the same at the four points 1 m from it along the area's own… (metres) | kind: ours; confidence: medium | ours (keeps the stock 1 m margin from the edited boundary too) | Spawn spot room in an edited area: compare with SM1 by feel or video. Ours: a grid spot (2 m grid, 1 m in from the box's edge, as before) is kept… | ☐ |
 
-### Perks (52)
+### Perks (56)
 
 *Spec section: Custom classes: loadout changes, perks and the wire (T2, T3a; protocol 22)*
 
@@ -3166,6 +3166,15 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5083A15E` | Melee damage dealt | ×1.35 (Master-Crafted ×2, `exclusive`: no other melee-damage modifier exists) on the user's melee attacks, the charge, the dash attack and the slash (the whole hit, its armour-only part too); not on blasts a melee step sets off (stomps) (multiplier) | kind: interpretation; confidence: medium | `melee_damage` | Melee damage dealt: compare with SM1 by counting hits to kill and by video of the health bar. Ours: ×1.35 (Master-Crafted ×2, exclusive: no other melee-damage modifier… | ☐ |
 | `R-D2333356` | Reaction immunity | no hit reaction while the stim works (`apply_upgrade_string mp_reaction_immunity`, read as for the slams, Weapons C); damage still applies | kind: interpretation; confidence: medium | `actn_stims_activated` | Reaction immunity: compare with SM1 by watching the reaction and timing it frame by frame. Ours: no hit reaction while the stim works (apply_upgrade_string… | ☐ |
 | `R-89D79C38` | Client | the stim's clip over the upper body (the brace's leg mask) during the use instead of the toss clip, in jump-pack flight too; at the release the action's sound (`play_sm_stimpack`) and its default entry's effects (`stimpack_heal_looping` at `fx_torso`, both… | kind: ours; kind: interpretation; confidence: low | wargear; ours | Client: compare with SM1 by feel or video. Ours: the stim's clip over the upper body (the brace's leg mask) during the… | ☐ |
+
+*Spec section: Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts (b4, branch `claude/b4-bolter-perks-1205`, 2026-12-05; Extended profile only; load-time weapon and class-list change, in the config hash; no protocol, wire or extras-wire change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-50AE5CFD` | Kraken's armour breaker | the entry's `armourshield_breaker` true has no simulated meaning in this engine (no hit-scan field; `DamageSpec.ShieldBreaker`: meaning not established), so nothing more is carried: the penetration is the whole in-play change of "armour + pierce" | kind: interpretation; confidence: medium; notes: ours | the data; ours (no rule to carry) | Kraken's armour breaker: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the entry's armourshield_breaker true has no simulated meaning in… | ☐ |
+| `R-F1945CB4` | Perk variants | every bolter variant and perk pierce that needs either upgrade string is dropped (nobody holds the perks in Extended; a stray upgrade string still gets the built bolter) | kind: ours | ours | Perk variants: compare with SM1 by feel or video. Ours: every bolter variant and perk pierce that needs either upgrade string… | ☐ |
+| `R-8D8BCCBB` | Bots | a Classic preset naming a hidden perk does not resolve legally in Extended, so it is never drawn there: the Gunner / Warpfire (plasma gun, bolter, Weapon Versatility, Bolter Targeter) plays only in Faithful | kind: ours | owner 2026-12-05 ("Bots must not pick them"); the preset's exclusion is ours | Bots: compare with SM1 by feel or video. Ours: a Classic preset naming a hidden perk does not resolve legally in… | ☐ |
+| `R-23CD7165` | Restore switch | `--old-bolter-perks` on the server and every client (sets `SM_OLD_BOLTER_PERKS=1` before the match tuning loads): the data's bolter and both perks in Extended; config hash, so both sides need it | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-bolter-perks on the server and every client (sets… | ☐ |
 
 ### Death and ragdoll (13)
 
@@ -6332,6 +6341,15 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-7DAF2C6B` | Its ammunition from the drops | ours (the lead's brief: "refilled by ammo boxes"; the install's boxes name no autocannon ammunition) | each drop gives it what it gives the Space Marine heavy bolter, into the clip, capped at 120 (before 2026-11-11 the drops' amounts ended before its index, so a box gave it nothing) | "Classic autocannon: ammunition boxes" | Its ammunition from the drops: compare with SM1 by feel or video. Ours: ours (the lead's brief: "refilled by ammo boxes"; the install's boxes… | ☐ |
 | `C-4A3FFE6B` | Its sounds | the owner's | the install's own autocannon sounds, not Musou's Stalker Bolter swap | "Classic autocannon: sounds" | Its sounds: compare with SM1 by feel or video. Ours: the owner's. | ☐ |
 | `C-B99513AB` | Its accuracy (2026-11-14) | the owner's ("equivalent to the stalker at range in terms of accuracy and spread"); keeping the heavy view kick ours | the Stalker Bolter's scatter (aimed 0.225 deg, +0.7 a shot, max 1.8; hip 0.4 deg) instead of the heavy bolter's (1.25 deg aimed, 1.9 hip); Musou's autocannon unchanged | "Classic autocannon: accuracy" | Its accuracy (2026-11-14): compare with SM1 by feel or video. Ours: the owner's ("equivalent to the stalker at range in terms of accuracy… | ☐ |
+
+#### The Extended bolter carries Bolter Targeter and Kraken Bolts (Extended profile, no flag of its own; spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts")
+
+| ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-FFEEC135` | Standard bolters carry Bolter Targeter's scatter (both races, gold twins; not the True Grit bolter) | the owner's ("Standard bolters only"); both races ours (the lead's side-parity reading) | the accuracy perk's scatter sets in full: initial 0.25 -> 0.125 (aimed 0.075 -> 0.03), climb 0.35 -> 0.21 (aimed 0.3 -> 0.17), decay 2.4 -> 2.6 | "Scatter (Bolter Targeter built in)" | Standard bolters carry Bolter Targeter's scatter (both…: compare with SM1 by feel or video. Ours: the owner's ("Standard bolters only"); both races ours (the lead's… | ☐ |
+| `C-CDA6C039` | Standard bolters carry Kraken Bolts' penetration, not its rate or armour multipliers | the owner's ("Armour + pierce only") | 2 points (passes two players); keeps 25.4 damage, its own cooldown and shield x0.5 / x0.505 (not 0.155 s and x0.8); the armour breaker flag has no simulated meaning here | "Penetration (Kraken Bolts built in)", "Kept values" | Standard bolters carry Kraken Bolts' penetration, not its…: compare with SM1 by shooting through a crate or a line of players and counting who is hit. Ours: the owner's ("Armour + pierce only"). | ☐ |
+| `C-9104A751` | Both perks hidden from every class and the customizer in Extended; saved picks play the class default | the owner's ("Hide them"); keeping the pick in the profile file for Faithful ours | Bolter Targeter and Kraken Bolts out of the perk lists | "The perks hidden" | Both perks hidden from every class and the customizer in…: compare with SM1 by feel or video. Ours: the owner's ("Hide them"); keeping the pick in the profile file for… | ☐ |
+| `C-37813B02` | The Gunner / Warpfire bot preset is not drawn in Extended | ours (it names Bolter Targeter) | Faithful only | "Bots" | The Gunner / Warpfire bot preset is not drawn in Extended: compare with SM1 by feel or video. Ours: ours (it names Bolter Targeter). | ☐ |
 
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
