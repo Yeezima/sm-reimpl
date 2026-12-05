@@ -327,6 +327,13 @@ public sealed class WarfrontStageModel
     /// </summary>
     public float DownSecondsAt(double now) => DownLine(now).Length == 0 ? 0f : MathF.Max(0f, Down.SecondsLeft - (float)Math.Max(0.0, now - _downAt));
 
+    /// <summary>
+    /// Batch 4 review N5: the newest Down section's phase and its seconds run on to <paramref name="now"/>, with no staleness cut (the fade before the landing-zone return reads it, so a 2 s gap in
+    /// the sections does not read as "not down" and fade to black at once; the server's last None still ends it).
+    /// </summary>
+    public (WarfrontDownPhase Phase, float Seconds) DownRunOn(double now) =>
+        Down.Phase == WarfrontDownPhase.None ? (WarfrontDownPhase.None, 0f) : (Down.Phase, MathF.Max(0f, Down.SecondsLeft - (float)Math.Max(0.0, now - _downAt)));
+
     /// <summary>The seconds line of the down state ("DOWN 12 S", "SPECTATING 30 S"), empty when not down (or the sections stopped for 2 s: the server sends one last None).</summary>
     public string DownLine(double now)
     {
