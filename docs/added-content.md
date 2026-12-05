@@ -355,7 +355,7 @@ The owner (2026-11-30): the armour clang "needs to be more of a crunch" (Extende
 
 ## 17. Yellow bolt-weapon muzzle flash (`Extras/BolterFlash`; b4-bolter-flash, 2026-12-05; no flag of its own)
 
-The owner (2026-12-05): the loyalist bolter, bolt pistol, Stalker Bolter and heavy bolter fire a yellow muzzle flash with a yellow light (the Stalker's cyan light gone), the Stalker 1.15 and the heavy bolter 1.5 times the bolter's flash; Extended and Warfront, loyalist only. Client presentation only.
+The owner (2026-12-05): the loyalist bolter, bolt pistol, Stalker Bolter and heavy bolter fire a yellow muzzle flash with a yellow light (the Stalker's cyan light gone), sized by the gun ("Basically just make the flash bigger the more powerful the gun"): bolt pistols 0.85, bolters 1 (the Relic and True Grit's pistol-slot bolters too), the Stalker 1.15 and the heavy bolter 1.5 times the bolter's flash; Extended and Warfront, loyalist only. Client presentation only.
 
 | Piece | What |
 |---|---|

@@ -13,8 +13,8 @@ public class BolterFlashRulesTests
     [InlineData("sm_mp_ranged_bolter_gold", "bolter_muzzle", 1f)]
     [InlineData("sm_mp_pistol_bolter", "bolter_muzzle", 1f)]
     [InlineData("sm_mp_pistol_bolter_gold", "bolter_muzzle", 1f)]
-    [InlineData("sm_mp_pistol_bolt_pistol", "bolt_pistol_muzzle", 1f)]
-    [InlineData("sm_mp_pistol_bolt_pistol_devastator", "bolt_pistol_muzzle", 1f)]
+    [InlineData("sm_mp_pistol_bolt_pistol", "bolt_pistol_muzzle", 0.85f)]
+    [InlineData("sm_mp_pistol_bolt_pistol_devastator", "bolt_pistol_muzzle", 0.85f)]
     [InlineData("sm_mp_ranged_sniper_rifle", "stalker_pattern_bolter_muzzle", 1.15f)]
     [InlineData("sm_mp_exotic_heavy_bolter", "heavy_bolter_muzzle", 1.5f)]
     [InlineData("SM_MP_Exotic_Heavy_Bolter", "Heavy_Bolter_MUZZLE", 1.5f)]   // names compare ignoring case
@@ -41,7 +41,9 @@ public class BolterFlashRulesTests
 
     [Theory]
     [InlineData("sm_mp_ranged_bolter", "bolter_muzzle", 0.8f)]
-    [InlineData("sm_mp_pistol_bolt_pistol", "bolt_pistol_muzzle", 0.8f)]
+    [InlineData("sm_mp_pistol_bolt_pistol", "bolt_pistol_muzzle", 0.68f)]
+    [InlineData("sm_mp_pistol_bolt_pistol_devastator", "bolt_pistol_muzzle", 0.68f)]
+    [InlineData("sm_mp_pistol_bolter", "bolter_muzzle", 0.8f)]
     [InlineData("sm_mp_ranged_sniper_rifle", "stalker_pattern_bolter_muzzle", 0.92f)]
     [InlineData("sm_mp_exotic_heavy_bolter", "heavy_bolter_muzzle", 1.2f)]
     public void Resolve_plays_the_bolter_flash_at_the_owners_scales_in_extended_and_warfront(string wargear, string effect, float scale)
@@ -52,8 +54,18 @@ public class BolterFlashRulesTests
             Assert.NotNull(r);
             Assert.Equal("bolter_muzzle", r.Value.Effect);
             Assert.Equal(scale, r.Value.Scale, 4);
-            Assert.Equal(scale * BolterFlashRules.EffectLightReach, r.Value.Scale * BolterFlashRules.EffectLightReach, 3);   // the light's reach (FxPlayer: AttenEnd x play scale)
         }
+    }
+
+    [Theory]
+    [InlineData("sm_mp_pistol_bolt_pistol", "bolt_pistol_muzzle", 4.08f)]
+    [InlineData("sm_mp_ranged_bolter", "bolter_muzzle", 4.8f)]
+    [InlineData("sm_mp_ranged_sniper_rifle", "stalker_pattern_bolter_muzzle", 5.52f)]
+    [InlineData("sm_mp_exotic_heavy_bolter", "heavy_bolter_muzzle", 7.2f)]
+    public void The_light_reaches_the_spec_states(string wargear, string effect, float metres)
+    {
+        // FxPlayer.DrawLight: the light's reach is the effect's AttenEnd (6 m for bolter_muzzle) times the play scale.
+        Assert.Equal(metres, BolterFlashRules.Resolve(wargear, wargear, effect, ContentExtras.All, false, Base)!.Value.Scale * BolterFlashRules.EffectLightReach, 3);
     }
 
     [Fact]
@@ -64,7 +76,7 @@ public class BolterFlashRulesTests
         Assert.Null(BolterFlashRules.Resolve(stalker, stalker, fx, ContentExtras.All, restore: true, Base));        // --old-bolter-flash
         Assert.Null(BolterFlashRules.Resolve(stalker, stalker, fx, ContentExtras.None, false, Base));               // faithful
         Assert.Null(BolterFlashRules.Resolve(stalker, stalker, fx, ContentExtras.Musou, false, Base));              // Musou Mode
-        Assert.Null(BolterFlashRules.Resolve("sm_mp_exotic_autocannon", "sm_mp_exotic_heavy_bolter", "heavy_bolter_muzzle", ContentExtras.All, false, Base));   // shown with another file's effects
+        Assert.Null(BolterFlashRules.Resolve("sm_mp_exotic_auto_cannon", "sm_mp_exotic_heavy_bolter", "heavy_bolter_muzzle", ContentExtras.All, false, Base));   // shown with another file's effects
         Assert.Null(BolterFlashRules.Resolve(null, stalker, fx, ContentExtras.All, false, Base));
         Assert.NotNull(BolterFlashRules.Resolve("SM_MP_RANGED_SNIPER_RIFLE", stalker, fx, ContentExtras.All, false, Base));   // the same file in another case
         Assert.Null(BolterFlashRules.Resolve(stalker, stalker, fx, ContentExtras.All, false, 0f));                  // no bolter in the catalogue

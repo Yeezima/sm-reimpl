@@ -15,8 +15,8 @@ namespace SmClient.Extras.BolterFlash;
 /// calls the blue reflection) and <c>heavy_bolter_muzzle</c> (the heavy bolter). The Chaos files play their own <c>chaos_*</c> flashes and a <c>csm_</c> wargear is never changed; the storm bolter is not named
 /// and keeps its own.</item>
 /// <item>What: one flash for all four, the bolter's own data effect <c>bolter_muzzle</c> (<see cref="Effect"/>; its light is already warm), at <see cref="Factor"/> times the bolter's play scale (the data's
-/// x0.8): bolter and bolt pistol 1, Stalker 1.15, heavy bolter 1.5. Its sprites and its light are recoloured to <see cref="Colour"/> (the Warfront duel's hot bolter yellow) through the effect player's tint.
-/// The light's reach is the effect's (6 m) times the play scale, so it grows with the flash (bolter and pistol 4.8 m, Stalker 5.52 m, heavy bolter 7.2 m); its brightness is the data's, unchanged.</item>
+/// x0.8): bolt pistols 0.85, bolters (the Relic Bolter and True Grit's pistol-slot bolters too) 1, Stalker 1.15, heavy bolter 1.5 (owner 2026-12-05: "Basically just make the flash bigger the more powerful the gun"). Its sprites and its light are recoloured to <see cref="Colour"/> (the Warfront duel's hot bolter yellow) through the effect player's tint.
+/// The light's reach is the effect's (6 m) times the play scale, so it grows with the flash (bolt pistols 4.08 m, bolters 4.8 m, Stalker 5.52 m, heavy bolter 7.2 m); its brightness is the data's, unchanged.</item>
 /// <item>Where: <see cref="On"/>: Classic PvP Extended (the flags exactly <see cref="ContentExtrasInfo.All"/>, the weather bit either way) and Warfront; not the faithful game, Musou Mode, or any
 /// <c>--content</c> list that is not all of Extended's flags (<c>--content weather</c>, <c>--content orks,gore</c>, ...).
 /// <c>--old-bolter-flash</c> (<see cref="RestoreFlag"/>) restores the data's flashes everywhere.</item>
@@ -36,8 +36,8 @@ public static class BolterFlashRules
     /// <summary>The flash's and its light's colour (0..1 RGB; ours, the hot bolter yellow of <c>ChaosDuelLook.MuzzleColour</c>).</summary>
     public static readonly (float R, float G, float B) Colour = (1.0f, 0.78f, 0.32f);
 
-    /// <summary>The owner's sizes against the bolter's flash.</summary>
-    public const float BolterFactor = 1f, BoltPistolFactor = 1f, StalkerFactor = 1.15f, HeavyBolterFactor = 1.5f;
+    /// <summary>The owner's sizes against the bolter's flash (2026-12-05: the bigger the gun, the bigger the flash; bolt pistols 0.85, bolters 1, Stalker 1.15, heavy bolter 1.5).</summary>
+    public const float BolterFactor = 1f, BoltPistolFactor = 0.85f, StalkerFactor = 1.15f, HeavyBolterFactor = 1.5f;
 
     /// <summary>The reach of <see cref="Effect"/>'s light at play scale 1 (its data <c>AttenEnd</c>, 6 m).</summary>
     public const float EffectLightReach = 6f;

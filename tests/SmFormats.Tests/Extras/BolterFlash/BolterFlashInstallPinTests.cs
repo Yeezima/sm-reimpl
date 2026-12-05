@@ -3,7 +3,7 @@ using SmContent;
 namespace SmFormats.Tests;
 
 /// <summary>
-/// b4-bolter-flash review S3: on the player's install, the four loyalist bolt weapons name the flashes the yellow-flash rule replaces (client/Extras/BolterFlash/BolterFlashRules.cs), the bolter plays
+/// b4-bolter-flash review S3: on the player's install, the four loyalist bolt weapons name the flashes the yellow-flash rule replaces (client/Extras/BolterFlash/BolterFlashRules.cs; added content, dropped with Extras by -p:SmExtras=false), the bolter plays
 /// <c>bolter_muzzle</c> at the 0.8 the sizes are taken from, and the Chaos counterparts name their own <c>chaos_*</c> flashes (so the loyalist-only rule never reaches them). Names and numbers only.
 /// Skipped without an install (never in CI).
 /// </summary>
@@ -20,22 +20,16 @@ public class BolterFlashInstallPinTests
         }
     }
 
-    public sealed class InstallFactAttribute : FactAttribute
-    {
-        public InstallFactAttribute()
-        {
-            if (Game.Value is null) Skip = "Space Marine install not found (the pin needs the player's install; never in CI)";
-        }
-    }
-
     static IReadOnlyList<FxPlay> Fire(string wargear) =>
         Catalogue.Value!.Weapons.TryGetValue(wargear, out var w) ? w.Fire : throw new Xunit.Sdk.XunitException($"{wargear} is not in the effect catalogue");
 
     [InstallTheory]
     [InlineData("sm_mp_ranged_bolter", "bolter_muzzle", 0.8f)]
     [InlineData("sm_mp_ranged_bolter_gold", "bolter_muzzle", 0.8f)]
+    [InlineData("sm_mp_pistol_bolter", "bolter_muzzle", 0.8f)]
     [InlineData("sm_mp_pistol_bolter_gold", "bolter_muzzle", 0.8f)]
     [InlineData("sm_mp_pistol_bolt_pistol", "bolt_pistol_muzzle", 1.5f)]
+    [InlineData("sm_mp_pistol_bolt_pistol_devastator", "bolt_pistol_muzzle", 1.5f)]
     [InlineData("sm_mp_ranged_sniper_rifle", "stalker_pattern_bolter_muzzle", 0.4f)]
     [InlineData("sm_mp_exotic_heavy_bolter", "heavy_bolter_muzzle", 1f)]
     public void The_loyalist_files_name_the_flashes_the_rule_replaces(string wargear, string muzzle, float scale)
