@@ -30,6 +30,11 @@ public enum VentStop
     Move = 16,
     /// <summary>A weapon charge held (the trigger) or a charged shot due.</summary>
     WeaponCharge = 32,
+    /// <summary>
+    /// An execution (added content's finisher; plasma-vent-1206 pass 2, owner card 2026-12-06): executing (the locked executor) or being executed. Not set by <see cref="Combat"/>: the executions
+    /// code ends the vent when a run starts and on every locked tick (<c>ExecutionTrack.Disarm</c>, the server's pin and the own prediction pin alike) through <see cref="Vent.Ends"/>.
+    /// </summary>
+    Execution = 64,
 }
 
 /// <summary>
@@ -96,18 +101,20 @@ public static class Vent
     }
 
     /// <summary>Every <see cref="VentStop"/>: the faithful rules (a vent runs only while the player stands, walks, aims or sprints).</summary>
-    public const VentStop FaithfulStops = VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.Move | VentStop.WeaponCharge;
+    public const VentStop FaithfulStops = VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.Move | VentStop.WeaponCharge | VentStop.Execution;
 
     /// <summary>
-    /// What stops a vent under vent anywhere (<see cref="SimConfig.VentAnywhere"/>; plasma-vent-1206, lead default pending the owner's card, rule 4 of the brief: the ONE place to change it):
-    /// a weapon switch, a grenade throw, a melee attack (light, heavy, strike) and a hit reaction or knock-down. A move (<see cref="VentStop.Move"/>) neither blocks nor stops it. A held weapon charge
-    /// blocks it (no vent while the trigger is held: a Reload press during a held plasma charge is ignored). Executions: a Classic finisher follows a melee kill (the swing already stopped the vent);
-    /// the executor's locked input during an execution does not stop a vent (as on the ground before this change).
+    /// What stops a vent under vent anywhere (<see cref="SimConfig.VentAnywhere"/>; plasma-vent-1206, owner card 2026-12-06, rule 4 of the brief: the ONE place to change it):
+    /// a weapon switch, a grenade throw, a melee attack (light, heavy, strike), a hit reaction or knock-down and an execution (executing or being executed; owner card 2026-12-06). A move
+    /// (<see cref="VentStop.Move"/>) neither blocks nor stops it. A held weapon charge blocks it (no vent while the trigger is held: a Reload press during a held plasma charge is ignored).
     /// </summary>
-    public const VentStop AnywhereStops = VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.WeaponCharge;
+    public const VentStop AnywhereStops = VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.WeaponCharge | VentStop.Execution;
 
     /// <summary>Whether the vent may run this tick: none of <paramref name="under"/> (what is under way or asked) is in the profile's stop table.</summary>
     public static bool Free(VentStop under, bool anywhere) => (under & (anywhere ? AnywhereStops : FaithfulStops)) == 0;
+
+    /// <summary>Whether <paramref name="what"/> ends a running vent under the profile's stop table (the executions code's read of <see cref="VentStop.Execution"/>).</summary>
+    public static bool Ends(VentStop what, bool anywhere) => !Free(what, anywhere);
 
     /// <summary>
     /// Whether the in-hand weapon vents this tick (<see cref="Runs(WeaponSpec?, PlayerState, bool, bool, bool)"/>); under vent anywhere (<paramref name="anywhere"/>) Fire does not end a running vent

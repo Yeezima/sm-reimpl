@@ -218,7 +218,7 @@ public class VentAnywhereTests(ITestOutputHelper output)
         var w = Hot(c, TacticalPlasma, WeaponSlot.Pistol, heat: 90f);   // the kit's jump-pack classes carry no second weapon to switch to
         Step(ref w, c, R); Assert.True(w.Venting);
         Step(ref w, c, InputButtons.Switch); Assert.False(w.Venting, "switch");
-        Assert.Equal(Vent.AnywhereStops, VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.WeaponCharge);
+        Assert.Equal(Vent.AnywhereStops, VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.WeaponCharge | VentStop.Execution);
         Assert.Equal(0, (int)(Vent.AnywhereStops & VentStop.Move));
     }
 
@@ -286,5 +286,16 @@ public class VentAnywhereTests(ITestOutputHelper output)
         Assert.True(compared > 150 && airTicks >= 5, $"compared {compared}, air {airTicks}");
         Assert.Equal(extended, ventInCharge > 0);
         Assert.Empty(mismatches);
+    }
+    [Fact]
+    public void Pass2_an_execution_ends_a_running_vent_in_both_tables()
+    {
+        // Owner card 2026-12-06 ("Switch, grenade, melee, hits" plus executions): executing or being executed ends a running vent. Both stop tables carry it; a move ends it only in the
+        // faithful table. The executions code applies it (ExecutionTrack.Disarm at the start and in every pin): tests/SmNet.Tests/Extras/Executions/ExecutionStateTests.
+        Assert.True(Vent.Ends(VentStop.Execution, anywhere: true));
+        Assert.True(Vent.Ends(VentStop.Execution, anywhere: false));
+        Assert.False(Vent.Ends(VentStop.Move, anywhere: true));
+        Assert.True(Vent.Ends(VentStop.Move, anywhere: false));
+        Assert.NotEqual(0, (int)(Vent.FaithfulStops & VentStop.Execution));
     }
 }

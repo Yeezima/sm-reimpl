@@ -68,7 +68,8 @@ public static class ExecutionTrack
 
     /// <summary>
     /// <paramref name="s"/> with no action that could land or fire during the lock: no melee attack in progress or buffered (light or heavy), no charge held and no released charge shot waiting,
-    /// no throw in progress (its item is spent only at the release, so nothing is lost), no weapon raise or burst round waiting, and nothing in the input buffer. The server applies it when a run starts (so the swing under way never lands on the first locked tick)
+    /// no throw in progress (its item is spent only at the release, so nothing is lost), no weapon raise or burst round waiting, nothing in the input buffer, and no plasma vent running
+    /// (<see cref="VentStop.Execution"/>). The server applies it when a run starts (so the swing under way never lands on the first locked tick)
     /// and in every pin; the own prediction pin (X6) applies it at the start tick and in every pin as well.
     /// </summary>
     public static PlayerState Disarm(in PlayerState s) => s with
@@ -78,6 +79,9 @@ public static class ExecutionTrack
         Throwing = false, ThrowTime = 0f,
         RaiseTicks = 0, BurstLeft = 0,   // X3 re-review (lead 40): no waiting shot or burst round leaves on a locked tick
         Buffered = BufferedAction.None, BufferTicks = 0, BufferedCharge = false,   // and no buffered melee, roll / take-off, grenade, switch or reload replays inside Combat.StepPlayer
+        // plasma-vent-1206 pass 2 (owner card 2026-12-06): an execution ends a running plasma vent. Both stop tables carry the execution (Vent.Ends gives the same answer with and without vent
+        // anywhere), so the faithful rules and --old-vent agree; the faithful game has no executions at all.
+        Venting = s.Venting && !Vent.Ends(VentStop.Execution, anywhere: true),
     };
 
     /// <summary>Whether <paramref name="tick"/> is a locked tick of <paramref name="run"/> (<c>StartTick + 1</c> to the end tick, inclusive).</summary>

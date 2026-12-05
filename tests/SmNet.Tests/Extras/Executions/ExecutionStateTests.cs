@@ -304,6 +304,25 @@ public class ExecutionStateTests
     }
 
     [Fact]
+    public void The_start_ends_a_running_plasma_vent()
+    {
+        // plasma-vent-1206 pass 2 (owner card 2026-12-06): executing ends a running plasma vent (VentStop.Execution in both stop tables). Disarm runs at the start and in every pin
+        // (the server's and the own prediction's), so the vent stays ended for the whole lock; heat and the weapon are untouched.
+        var (w, kill) = Killed();
+        Started(w, kill);
+        var venting = w.Players[1] with { Venting = true, Heat = 60f, SinceHeat = 0f };
+        var d = ExecutionTrack.Disarm(venting);
+        Assert.False(d.Venting);
+        Assert.Equal((venting.Heat, venting.Overheated, venting.Slot), (d.Heat, d.Overheated, d.Slot));
+        Assert.False(ExecutionTrack.Disarm(d).Venting);
+        // A locked tick (no buttons) on a weapon that is not overheated starts no vent. Known gap (owner: no change needed): an overheated weapon still auto-vents inside the locked step,
+        // so it keeps cooling during the run; the next pin clears Venting again, so no vent shows on the wire.
+        var after = Combat.StepPlayer(d, MatchFlow.Locked(new PlayerInput(w.Tick + 1, 0f, 0f, d.Yaw, InputButtons.None)), w.Config, out _);
+        Assert.False(after.Venting);
+        Assert.True(after.Heat <= d.Heat);
+    }
+
+    [Fact]
     public void A_player_on_the_slide_path_can_walk_out()
     {
         // Known (spec): a player who steps onto the path after the press is not checked again; the pinned executor may overlap it. It is never trapped: it walks out.
