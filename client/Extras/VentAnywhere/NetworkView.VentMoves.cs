@@ -33,6 +33,7 @@ public partial class NetworkView
     bool _vmHeatReady, _vmWasAir;
     string? _vmClip;
     float _vmClipTime;
+    Func<string, string, bool>? _vmWord;   // the cached delegate for VentMoveLink (review F10: no new delegate every frame)
 
     /// <summary>The words are allowed now: a connected human client in an F6 developer-tools session.</summary>
     bool VentMoveGate => !_bot && _client is { Status: SmNet.ClientStatus.Connected, Dev: not null };
@@ -125,7 +126,7 @@ public partial class NetworkView
     /// <summary>Once a frame: the panel link, and with <c>--log-vent-move</c> the own drawn clip's clock while a move or a vent runs.</summary>
     void VentMoveFrame(PlayerState me)
     {
-        VentMoveLink.Word = VentMoveWord;   // assigned each frame (never a stale view's delegate)
+        VentMoveLink.Word = _vmWord ??= VentMoveWord;   // assigned each frame (never a stale view's delegate), built once per view
         if (!LogVentMove || _local is null) return;
         bool busy = _vmTracks.Count > 0 || me.Rush != RushPhase.None || Evade.Evading(me) || !me.Grounded || me.Venting;
         var ct = _local.ClipTime;

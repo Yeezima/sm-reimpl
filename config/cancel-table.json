@@ -156,7 +156,7 @@
   {
    "id": "vent",
    "label": "Plasma vent (Reload, or automatic when overheated; ~2.1 s full gun)",
-   "note": "Not an animation lock; cancelled by anything that takes the player's hands. Extended and Warfront (vent anywhere): it also runs through every move (rows above it win while a move is under way); only a switch, a throw, melee and a reaction stop it; no vent pose."
+   "note": "Not an animation lock; cancelled by anything that takes the player's hands. Extended and Warfront (vent anywhere): it also runs through every move (rows above it win while a move is under way); only a switch, a throw, melee (from the air too: the ground pound, the sword slash, the aerial tackle), a reaction and an execution stop it; a vent press with the trigger down waits up to 0.3 s for the trigger to come up; no vent pose."
   },
   {
    "id": "exec_doing",
@@ -794,7 +794,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Buttons zeroed; reload in hand runs on; press replays only if within 0.3 s of the clip end (1.19 s)",
+   "note": "Buttons zeroed; reload in hand runs on; press replays only if within 0.3 s of the clip end (1.19 s). Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:503-508,876-879"
   },
   "charge|switch": {
@@ -913,7 +913,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Buttons zeroed; reload in hand runs on; press replays only if within 0.3 s of the clip end (1.19 s)",
+   "note": "Buttons zeroed; reload in hand runs on; press replays only if within 0.3 s of the clip end (1.19 s). Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:503-508,876-879"
   },
   "charge_sprint|switch": {
@@ -1032,7 +1032,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Replays only if the landing is within 0.3 s of the press",
+   "note": "Replays only if the landing is within 0.3 s of the press. Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:503-508; InputBuffer.cs:102"
   },
   "charge_air|switch": {
@@ -1151,7 +1151,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Replays only within 0.3 s of the clip end (1.033 s)",
+   "note": "Replays only within 0.3 s of the clip end (1.033 s). Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/InputBuffer.cs:102"
   },
   "charge_stop|switch": {
@@ -1270,7 +1270,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Replays only within 0.3 s of the end of the phase",
+   "note": "Replays only within 0.3 s of the end of the phase. Extended and Warfront (vent anywhere, plasma-vent-1206): melee from the air stops a vent, so no vent starts here either (owner card 2026-12-06)",
    "src": "src/SmSim/InputBuffer.cs:102"
   },
   "dash_attack|switch": {
@@ -1389,7 +1389,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "A reload in hand carries on; new press buffered; no exit on Reload",
+   "note": "A reload in hand carries on; new press buffered; no exit on Reload. Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:881-885"
   },
   "evade_roll|switch": {
@@ -1508,7 +1508,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Reload in hand carries on; press buffered",
+   "note": "Reload in hand carries on; press buffered. Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:881-885"
   },
   "evade_hop|switch": {
@@ -1627,7 +1627,7 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Reload allowed; no cancel",
+   "note": "Reload allowed; no cancel. Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:951-965"
   },
   "jp_takeoff|switch": {
@@ -1746,7 +1746,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Reload in hand carries on; press buffered",
+   "note": "Reload in hand carries on; press buffered. Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:881-885"
   },
   "jp_hop|switch": {
@@ -1865,7 +1865,7 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Reload allowed; no cancel",
+   "note": "Reload allowed; no cancel. Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:951-965"
   },
   "jp_flight|switch": {
@@ -1984,7 +1984,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Blocked; buffered",
+   "note": "Blocked; buffered. Extended and Warfront (vent anywhere, plasma-vent-1206): melee from the air stops a vent, so no vent starts here either (owner card 2026-12-06)",
    "src": "src/SmSim/Combat.cs:532"
   },
   "jp_dive|switch": {
@@ -2103,7 +2103,7 @@
    "state": "queued",
    "from": null,
    "until": null,
-   "note": "Blocked; buffered",
+   "note": "Blocked; buffered. Extended and Warfront (vent anywhere, plasma-vent-1206): melee from the air stops a vent, so no vent starts here either (owner card 2026-12-06)",
    "src": "src/SmSim/Combat.cs:532"
   },
   "jp_recover|switch": {
@@ -2222,7 +2222,7 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Reload allowed",
+   "note": "Reload allowed. Extended and Warfront (vent anywhere, plasma-vent-1206): on a plasma weapon the press starts a vent at once and the move runs on (no buffering)",
    "src": "src/SmSim/Combat.cs:951-965"
   },
   "jp_landed|switch": {
@@ -2341,7 +2341,7 @@
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Reload press starts a reload and stops fire this tick (clip < max, reserve > 0); an empty clip reloads on the trigger",
+   "note": "Reload press starts a reload and stops fire this tick (clip < max, reserve > 0); an empty clip reloads on the trigger. Extended and Warfront (vent anywhere, plasma-vent-1206), plasma: no vent while the trigger is down (a held charge is not cancelled); the press is kept 0.3 s and starts the vent when the trigger comes up",
    "src": "src/SmSim/Combat.cs:959-965"
   },
   "hip_fire|switch": {
@@ -2460,7 +2460,7 @@
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Reload press starts a reload and stops fire; ADS stays",
+   "note": "Reload press starts a reload and stops fire; ADS stays. Extended and Warfront (vent anywhere, plasma-vent-1206), plasma: no vent while the trigger is down (a held charge is not cancelled); the press is kept 0.3 s and starts the vent when the trigger comes up",
    "src": "src/SmSim/Combat.cs:959-965"
   },
   "aim_fire|switch": {
@@ -2579,7 +2579,7 @@
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Cancels where reload_button_cancels_charging (plasma); lascannon ignores it; may start a reload same tick",
+   "note": "Cancels where reload_button_cancels_charging (plasma); lascannon ignores it; may start a reload same tick. Extended and Warfront (vent anywhere, plasma-vent-1206), plasma: no vent while the trigger is down (a held charge is not cancelled); the press is kept 0.3 s and starts the vent when the trigger comes up",
    "src": "src/SmSim/Combat.cs:927"
   },
   "charged_shot|switch": {
@@ -3839,7 +3839,7 @@
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "A melee attack stops it (every profile)",
+   "note": "A melee attack stops it (every profile); vent anywhere: so do melee attacks from the air (the ground pound, the sword slash, the aerial tackle)",
    "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|heavy": {
@@ -3930,7 +3930,7 @@
    "state": "na",
    "from": null,
    "until": null,
-   "note": "Executions are not in Classic PvP versus",
+   "note": "Faithful: executions are not in Classic PvP versus. Extended and Warfront (vent anywhere, plasma-vent-1206): an execution (executing or being executed) ends the vent (ExecutionTrack.Disarm); --old-vent keeps it running, as before the batch",
    "src": "docs/fidelity-gaps.md:23; spec/behavior.md:533 (not simulated)"
   },
   "vent|hit_react": {
