@@ -404,6 +404,7 @@ public partial class NetworkView : Node3D
         if (_bot) return;
         PickupKey(e);   // fidelity gap 1: latch an E tap between input samples
         if (LoadoutInput(e)) return;   // customizer T7: C on the death screen; while the picker is open nothing else sees the mouse and keys
+        if (DeathCursorInput(e)) return;   // owner 2026-12-05: Space toggles the death screen's cursor and the camera orbit; the free cursor's clicks pick a row and never reach the game (NetworkView.DeathScreen.cs)
         if (SpawnChoiceInput(e)) return;   // fix/pvp-deploy-spawn: the death screen's respawn choice (NetworkView.SpawnChoice.cs)
         LatencyProbeEvent(e);   // feel/controls test aid (--latency-probe): the delivery frame
         ControlEvent(e);   // feel/controls: presses and releases for the tap latch and the early tick (NetworkView.Controls.cs)
@@ -429,7 +430,7 @@ public partial class NetworkView : Node3D
             // Either direction switches (to the next weapon: two weapons toggle, three cycle; protocol 44) when the wheel is bound to Next weapon (it is by default; ui/keybinds); only while the mouse is captured, like Fire.
             if (Input.MouseMode == Input.MouseModeEnum.Captured && ControlsInput.Is(e, GameAction.NextWeapon)) _switchPending = true;
         }
-        else if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured && !ModelViewer.TestWindow)
+        else if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured && !ModelViewer.TestWindow && !_deathCursor.CursorActive)
             Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 

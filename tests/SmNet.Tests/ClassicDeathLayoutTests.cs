@@ -138,7 +138,8 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                 foreach (var (name, input) in Cases())
                 {
                     var r = At(vw, vh, input, wanted, k);
-                    foreach (var i in r.Items.Where(IsText)) Assert.False(i.Box.Near(centre), $"{w}x{h} HUD {k:P0} {name}: {i.Kind} '{i.Text}' {i.Box} in the centre {centre}");
+                    // The aligned places (owner 2026-12-05) let the pick key's cap reach the centre's edge on a narrow window at 100 % or less (ClassicDeathLayout.CentreExempt); no words.
+                    foreach (var i in r.Items.Where(IsText)) Assert.False(i.Box.Near(centre) && !ClassicDeathLayout.CentreExempt(r, i), $"{w}x{h} HUD {k:P0} {name}: {i.Kind} '{i.Text}' {i.Box} in the centre {centre}");
                 }
             }
         }
@@ -148,7 +149,7 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
     public void At_1920_by_1080_the_pieces_sit_where_the_original_puts_them()
     {
         var input = new ClassicDeathInputs { List = List(0, 4, 2, 0), Card = Killer("Kasthrax"), PickKey = "E", ArmoryKey = "ESC" };
-        var r = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate);
+        var r = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate, oldPositions: true);   // --old-death-positions: the original's places
         Assert.Equal(1f, r.Unit);
         var first = r.Of(ClassicItemKind.Row).First(i => i.Index == 0).Box;
         output.WriteLine($"first row {first}, list {r.List}, card {r.Card}, armory {r.ArmoryZone}");
@@ -294,7 +295,10 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
             float small = ClassicDeathLayout.FitScale(vw, vh, 0.75f, DeathScreenLayoutTests.Estimate), large = ClassicDeathLayout.FitScale(vw, vh, 1.25f, DeathScreenLayoutTests.Estimate);
             output.WriteLine($"{w}x{h}: HUD 75 % drawn {small:P0}, HUD 125 % drawn {large:P0}");
             Assert.Equal(0.75f, small, 0.001f);   // smaller always fits
-            Assert.InRange(large, 1.03f, 1.25f);   // larger: as far as fits (the original's layout already fills a 16:9 window)
+            // Larger: as far as fits (the original's layout already fills a 16:9 window). With the aligned places (owner 2026-12-05) 4:3 and 5:4 stay at 100 %: any growth takes the pick key's cap
+            // into the empty centre (ClassicDeathLayout.CentreExempt); --old-death-positions keeps 103 % and 104 %.
+            Assert.InRange(large, w * 3 <= h * 4 + 1 ? 1f : 1.03f, 1.25f);
+            Assert.InRange(ClassicDeathLayout.FitScale(vw, vh, 1.25f, DeathScreenLayoutTests.Estimate, oldPositions: true), 1.03f, 1.25f);
             Assert.All(ClassicDeathLayout.FitProbes(), p => Assert.True(ClassicDeathLayout.Fits(At(vw, vh, p, 1.25f, large))));
             if (large < 1.25f)
                 Assert.Contains(ClassicDeathLayout.FitProbes(), p => !ClassicDeathLayout.Fits(At(vw, vh, p, 1.25f, large + ClassicDeathLayout.FitStep)));
@@ -310,9 +314,10 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
     [InlineData(1.25f)]
     public void Each_group_scales_about_its_outer_corner(float wanted)
     {
+        // --old-death-positions: each group about its own outer corner (the aligned places: The_list_and_card_tops_align_at_every_step_and_aspect).
         var input = new ClassicDeathInputs { List = List(0, 4, 2, 0), Card = Killer("Kasthrax"), PickKey = "E", ArmoryKey = "ESC" };
-        var at1 = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate);
-        var r = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate, wanted);
+        var at1 = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate, oldPositions: true);
+        var r = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate, wanted, oldPositions: true);
         float k = r.HudScale;
         Assert.Equal(wanted, r.HudScaleWanted);
         DeathBox One(ClassicDeathLayoutResult x, ClassicItemKind kind) => x.Of(kind).First().Box;
@@ -354,7 +359,7 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
     /// every case at every listed size, not the new code against itself.
     /// </summary>
     [Fact]
-    public void At_the_default_HUD_scale_the_layout_matches_the_base_commit()
+    public void With_old_death_positions_the_default_HUD_layout_matches_the_base_commit()
     {
         var golden = new Dictionary<(int, int), string>
         {
@@ -363,9 +368,127 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         };
         foreach (var (w, h) in Sizes)
         {
-            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate)));
-            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, DeathHud.At(vw, vh, HudSettings.Default), null)));
+            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, oldPositions: true)));
+            Assert.Equal(golden[(w, h)], GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, DeathHud.At(vw, vh, HudSettings.Default, oldPositions: true), null)));
         }
+    }
+
+    /// <summary>
+    /// Owner 2026-12-05 (the aligned places): the layout at the default HUD is pinned against hashes captured when the alignment landed (an owner change: the base commit's hashes above now hold
+    /// only for <c>--old-death-positions</c>).
+    /// </summary>
+    [Fact]
+    public void At_the_default_HUD_scale_the_aligned_layout_matches_its_pinned_hashes()
+    {
+        var golden = new Dictionary<(int, int), string>
+        {
+            [(1280, 720)] = "6E1F9688C1FBEF02", [(1600, 900)] = "6E1F9688C1FBEF02", [(1920, 1080)] = "6E1F9688C1FBEF02", [(2560, 1440)] = "6E1F9688C1FBEF02",
+            [(1024, 768)] = "0CD8E1DABBE07915", [(2560, 1080)] = "6E5D122C432D8642", [(3440, 1440)] = "8A7926D5E6FFD1DD", [(1920, 1200)] = "9D9BC6DE6DEC4851", [(1280, 1024)] = "A8BC541875DE31C7",
+        };
+        var actual = new List<string>();
+        foreach (var (w, h) in Sizes)
+        {
+            string a = GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate));
+            actual.Add($"{w}x{h} {a}");
+            Assert.Equal(golden[(w, h)], a);
+            Assert.Equal(a, GoldenDump(w, h, (vw, vh, input) => ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, DeathHud.At(vw, vh, HudSettings.Default), null)));
+        }
+        output.WriteLine(string.Join("; ", actual));
+    }
+
+    /// <summary>
+    /// Owner 2026-12-05: the killer card's top (its banner's) is level with the spawn list's first row at every slider step (drawn as asked and as fitted), every listed size and HUD variant, and
+    /// the pair is centred on the window's middle (the card's span, banner top to the third item tile's bottom) wherever the vitals bar does not push it down; where it does, both move.
+    /// </summary>
+    [Fact]
+    public void The_list_and_card_tops_align_at_every_step_and_aspect()
+    {
+        var inputs = new[]
+        {
+            new ClassicDeathInputs { List = List(0, 0, 0, 0), Card = Killer("Kasthrax"), PickKey = "E", ArmoryKey = "ESC" },
+            new ClassicDeathInputs { List = List(7, 6, 6, 9), Card = Killer(new string('W', 32)), PickKey = "E", ArmoryKey = "ESC", Error = "AN ERROR" },
+            new ClassicDeathInputs { List = List(3, 5, 3, 4), Card = DeathCardRules.Unknown(), PickKey = "", ArmoryKey = "" },
+        };
+        int checks = 0;
+        var lifted = new List<string>();
+        foreach (var (w, h) in Sizes)
+            foreach (float wanted in HudScales)
+                foreach (var (name, settings) in HudVariants(wanted))
+                {
+                    var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
+                    var hud = DeathHud.At(vw, vh, settings);
+                    float fitted = ClassicDeathLayout.FitScale(vw, vh, hud, DeathScreenLayoutTests.Estimate);
+                    foreach (float k in new[] { wanted, fitted })
+                        foreach (var input in inputs)
+                        {
+                            var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, hud, k);
+                            float row = r.Of(ClassicItemKind.Row).First(i => i.Index == 0).Box.Y0, banner = r.Of(ClassicItemKind.Banner).Single().Box.Y0;
+                            string at = $"{w}x{h} HUD {wanted:P0} {name} drawn {k:P0}";
+                            Assert.True(MathF.Abs(row - banner) < 0.01f, $"{at}: first row {row}, banner {banner}");
+                            Assert.True(MathF.Abs(banner - (ClassicDeathLayout.SharedTop(vw, vh, k, hud) - r.Lift)) < 0.01f, $"{at}: banner {banner}");
+                            float drop = ClassicDeathLayout.ListDrop(vw, vh, k, hud), centred = vh / 2f - ClassicDeathLayout.CardSpan * ClassicDeathLayout.UnitFor(vw) * k / 2f;
+                            Assert.True(MathF.Abs(banner - (centred + drop - r.Lift)) < 0.01f, $"{at}: banner {banner}, centred {centred}, drop {drop}, lift {r.Lift}");
+                            if (r.Lift > 0f) lifted.Add($"{w}x{h} {wanted:P0}/{k:P0} {name}: {r.Lift:F0}");
+                            if (drop > 0f) Assert.True(r.Of(ClassicItemKind.HomeTimer).Single().Box.Y0 >= r.VitalsBar.Y1 + 8f - 0.01f || r.Of(ClassicItemKind.Row).First().Box.Y0 >= r.VitalsBar.Y1 + 8f - 0.01f, $"{at}: dropped but not clear");
+                            checks++;
+                        }
+                }
+        output.WriteLine($"{checks} aligned layouts; lifted (the list at its smallest still under its floor): {lifted.Count}" + (lifted.Count > 0 ? " e.g. " + string.Join("; ", lifted.Take(6)) : ""));
+    }
+
+    /// <summary>Owner 2026-12-05 at 1920 x 1080 and 100 %: the shared top at 330 (the card's 420 span centred on 540), the card 30 lower than the original's, the list (rows and timer) 140 lower.</summary>
+    [Fact]
+    public void At_100_percent_the_aligned_pair_is_centred_on_the_screen()
+    {
+        var input = new ClassicDeathInputs { List = List(0, 4, 2, 0), Card = Killer("Kasthrax"), PickKey = "E", ArmoryKey = "ESC" };
+        var r = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate);
+        var old = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate, oldPositions: true);
+        DeathBox One(ClassicDeathLayoutResult x, ClassicItemKind kind, int index = 0) => x.Of(kind).First(i => i.Index == index).Box;
+        Assert.Equal(330f, ClassicDeathLayout.AlignedTop);
+        Assert.Equal(330f, One(r, ClassicItemKind.Banner).Y0, 0.01f);
+        Assert.Equal(330f, One(r, ClassicItemKind.Row).Y0, 0.01f);
+        Assert.Equal(750f, One(r, ClassicItemKind.ItemTile, 2).Y1, 0.01f);
+        Assert.Equal(540f, (One(r, ClassicItemKind.Banner).Y0 + One(r, ClassicItemKind.ItemTile, 2).Y1) / 2f, 0.01f);
+        Assert.Equal(30f, One(r, ClassicItemKind.Banner).Y0 - One(old, ClassicItemKind.Banner).Y0, 0.01f);
+        Assert.Equal(140f, One(r, ClassicItemKind.Row).Y0 - One(old, ClassicItemKind.Row).Y0, 0.01f);
+        Assert.Equal(140f, r.Of(ClassicItemKind.HomeTimer).Single().Box.Y0 - old.Of(ClassicItemKind.HomeTimer).Single().Box.Y0, 0.01f);
+        Assert.Equal(One(old, ClassicItemKind.Banner).X0, One(r, ClassicItemKind.Banner).X0, 0.01f);   // across: unchanged
+        Assert.Equal(One(old, ClassicItemKind.Row).X0, One(r, ClassicItemKind.Row).X0, 0.01f);
+        Assert.Equal(old.Of(ClassicItemKind.Armory).Single().Box, r.Of(ClassicItemKind.Armory).Single().Box);   // ARMORY stays
+        // The reward zone stays where it was and gives up the card's side (8 clear of the tiles); the HUD keeps all four lines.
+        Assert.Equal((old.Rewards.X0, old.Rewards.Y0, old.Rewards.Y1), (r.Rewards.X0, r.Rewards.Y0, r.Rewards.Y1));
+        Assert.Equal(One(r, ClassicItemKind.ItemTile, 2).X0 - 8.5f, r.Rewards.X1, 0.01f);
+        Assert.Equal(4, r.RewardLinesMax);
+        output.WriteLine($"list {r.List} card {r.Card} rewards {r.Rewards} ({r.RewardLinesMax} lines)");
+    }
+
+    /// <summary>Owner 2026-12-05: a click picks the row under the cursor; the hit boxes are the rows' drawn boxes (scaled and moved), so a point in row n picks n at every scale; gaps pick nothing.</summary>
+    [Fact]
+    public void A_point_in_a_row_picks_that_row_at_every_scale()
+    {
+        var input = new ClassicDeathInputs { List = List(3, 5, 3, 4), Card = Killer("Kasthrax"), PickKey = "E", ArmoryKey = "ESC" };
+        int checks = 0;
+        foreach (var (w, h) in Sizes)
+            foreach (float k in new[] { 0.75f, 1f, 1.1f, 1.25f })
+                foreach (bool oldPlaces in new[] { false, true })
+                {
+                    var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
+                    var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, DeathHud.Default(vw, vh, k, oldPlaces), k);
+                    var rows = r.Of(ClassicItemKind.Row).ToList();
+                    Assert.True(rows.Count >= 2);
+                    foreach (var row in rows)
+                    {
+                        var b = row.Box;
+                        foreach (var (x, y) in new[] { ((b.X0 + b.X1) / 2f, (b.Y0 + b.Y1) / 2f), (b.X0 + 0.5f, b.Y0 + 0.5f), (b.X1 - 0.5f, b.Y1 - 0.5f) })
+                            Assert.Equal(row.Index, ClassicDeathLayout.RowAt(r, x, y));
+                        Assert.Equal(-1, ClassicDeathLayout.RowAt(r, b.X0 - 1f, (b.Y0 + b.Y1) / 2f));
+                        checks++;
+                    }
+                    for (int i = 1; i < rows.Count; i++)
+                        if (rows[i].Box.Y0 - rows[i - 1].Box.Y1 > 1f) Assert.Equal(-1, ClassicDeathLayout.RowAt(r, rows[i].Box.X0 + 5f, (rows[i - 1].Box.Y1 + rows[i].Box.Y0) / 2f));
+                    foreach (var t in r.Of(ClassicItemKind.HomeTimer)) Assert.Equal(-1, ClassicDeathLayout.RowAt(r, (t.Box.X0 + t.Box.X1) / 2f, (t.Box.Y0 + t.Box.Y1) / 2f));
+                }
+        output.WriteLine($"{checks} rows hit");
     }
 
     /// <summary>Some HUD layouts beside the default: a larger and a smaller prompts part, a larger vitals bar, a moved prompts part, the score panel and the feed switched off.</summary>

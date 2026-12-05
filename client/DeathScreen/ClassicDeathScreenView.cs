@@ -38,8 +38,21 @@ public sealed partial class ClassicDeathScreenView : Control
     /// <summary>The asked global HUD scale (a shorthand over <see cref="Hud"/>; the UI self-test sets it).</summary>
     public float HudScale { get => Hud.Scale; set => Hud = Hud with { Scale = value }; }
 
+    /// <summary><c>--old-death-positions</c>: the original's places for the spawn list and the killer card (before the owner's alignment of 2026-12-05; <see cref="DeathHud.OldPositions"/>).</summary>
+    public bool OldPositions { get; set; }
+
+    /// <summary>
+    /// The cursor is free over the screen (owner 2026-12-05, <see cref="DeathCursor"/>): the pickable row under it is outlined (<see cref="HoverRow"/>). The click itself is taken by the game view
+    /// (<see cref="RowUnder"/>), so the wheel and the keys keep their way there.
+    /// </summary>
+    public bool CursorRows { get; set; }
+    /// <summary>Test aid (<c>--death-screen-demo</c>'s "hover" card): a row drawn as hovered without a cursor (-1: none).</summary>
+    public int DemoHover { get; set; } = -1;
+    /// <summary>The pickable row under the free cursor (-1: none).</summary>
+    public int HoverRow { get; private set; } = -1;
+
     public ClassicDeathLayoutResult? LastLayout { get; private set; }
-    (Vector2 Size, HudSettings? Hud) _fitKey = (Vector2.Zero, null);
+    (Vector2 Size, HudSettings? Hud, bool Old) _fitKey = (Vector2.Zero, null, false);
     DeathHud _fitHud;
     float _fitted = 1f;
     /// <summary>The drawn HUD scale of what is being drawn (text sizes multiply by it).</summary>
@@ -84,7 +97,24 @@ public sealed partial class ClassicDeathScreenView : Control
         if (Visible && Inputs is { Armory.Length: > 0 } && Input.MouseMode != Input.MouseModeEnum.Captured && CurrentLayout() is { } layout)
             foreach (var a in layout.Of(ClassicItemKind.Armory)) { var r = Px(a.Box); _armoryHit.Position = r.Position; _armoryHit.Size = r.Size; armory = true; }
         if (_armoryHit.Visible != armory) { _armoryHit.Visible = armory; if (!armory) _armoryHover = false; }
+        // Owner 2026-12-05: the free cursor outlines the pickable row under it (the hit boxes are the rows' drawn boxes, scaled and moved).
+        int hover = -1;
+        if (Visible && CursorRows && Inputs?.List is { } rows && Input.MouseMode != Input.MouseModeEnum.Captured)
+            hover = RowUnder(GetViewport().GetMousePosition()) is var n && n >= 0 && n < rows.Rows.Count && rows.Rows[n].Pickable ? n : -1;
+        if (DemoHover >= 0) hover = DemoHover;
+        if (hover != HoverRow)
+        {
+            HoverRow = hover;
+            Input.SetDefaultCursorShape(hover >= 0 ? Input.CursorShape.PointingHand : Input.CursorShape.Arrow);
+        }
         QueueRedraw();
+    }
+
+    /// <summary>The spawn-list row under a point of the viewport (its pixels), or -1: nothing drawn, no list, or between the rows (<see cref="ClassicDeathLayout.RowAt"/>).</summary>
+    public int RowUnder(Vector2 viewportPos)
+    {
+        if (!Visible || Inputs?.List is null || CurrentLayout() is not { } layout || _scale <= 0f) return -1;
+        return ClassicDeathLayout.RowAt(layout, viewportPos.X / _scale, viewportPos.Y / _scale);
     }
 
     /// <summary>A text's width in virtual units at a level, as the view draws it (the layout's measure).</summary>
@@ -109,15 +139,15 @@ public sealed partial class ClassicDeathScreenView : Control
     {
         if (size.Y <= 0f) return 1f;
         var hud = Hud;
-        if (ReferenceEquals(_fitKey.Hud, hud) && _fitKey.Size == size) return _fitted;
+        if (ReferenceEquals(_fitKey.Hud, hud) && _fitKey.Size == size && _fitKey.Old == OldPositions) return _fitted;
         float vw = size.X / (size.Y / 1080f);
-        _fitHud = DeathHud.At(vw, 1080f, hud);
-        if (_fitHud.Scale == 1f) { _fitted = 1f; _fitKey = (size, hud); return 1f; }
+        _fitHud = DeathHud.At(vw, 1080f, hud, OldPositions);
+        if (_fitHud.Scale == 1f) { _fitted = 1f; _fitKey = (size, hud, OldPositions); return 1f; }
         if (_font is null) return _fitted;
         _scale = size.Y / 1080f;
         ulong t0 = Time.GetTicksUsec();
         _fitted = ClassicDeathLayout.FitScale(vw, 1080f, _fitHud, MeasureVirtual);
-        _fitKey = (size, hud);
+        _fitKey = (size, hud, OldPositions);
         GD.Print($"death screen: HUD scale {_fitHud.Scale:P0} drawn at {_fitted:P0} in {size.X:F0} x {size.Y:F0} ({(Time.GetTicksUsec() - t0) / 1000.0:F1} ms)");
         return _fitted;
     }
@@ -201,6 +231,7 @@ public sealed partial class ClassicDeathScreenView : Control
                 break;
             case ClassicItemKind.Row:
                 DrawRow(Px(item.Box), row);
+                if (item.Index == HoverRow) DrawHover(Px(item.Box));
                 break;
             case ClassicItemKind.RowMarker:
                 DrawMarker(Px(item.Box), row.Pickable ? (row.Ready ? Steel.Gold : RowText) : RowOff);
@@ -210,7 +241,11 @@ public sealed partial class ClassicDeathScreenView : Control
                 break;
             case ClassicItemKind.PickKey:
             case ClassicItemKind.ArmoryKey:
+            case ClassicItemKind.HintKey:
                 DrawKeyCap(item);
+                break;
+            case ClassicItemKind.HintText:
+                Text(item.Text, item.Box, item.Level, Steel.Text, outline: true);
                 break;
             case ClassicItemKind.ErrorLine:
                 Text(item.Text, item.Box, item.Level, ErrorRed, outline: true);
@@ -270,6 +305,19 @@ public sealed partial class ClassicDeathScreenView : Control
         float k = r.Size.Y / (artH > 0f ? artH : tex.GetHeight());
         CrispArt.Patch(this, tex, r, marginX, marginX, marginY, marginY, k, mod);
         return true;
+    }
+
+    /// <summary>
+    /// The hover outline (owner 2026-12-05; ours): a gold frame on whole pixels, the same width on every side, 2 pixels outside the bar (crisp and symmetric, as the UI's other outlines), so the picked row's own glow and the dark rows' edges keep showing.
+    /// </summary>
+    void DrawHover(Rect2 bar)
+    {
+        float w = MathF.Max(1f, MathF.Round(2f * _scale)), gap = MathF.Max(1f, MathF.Round(2f * _scale));
+        var r = new Rect2(bar.Position - new Vector2(gap + w, gap + w), bar.Size + new Vector2(2f * (gap + w), 2f * (gap + w)));
+        DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, w)), Steel.Gold);                                      // top
+        DrawRect(new Rect2(r.Position.X, r.End.Y - w, r.Size.X, w), Steel.Gold);                                    // bottom
+        DrawRect(new Rect2(r.Position.X, r.Position.Y + w, w, r.Size.Y - 2f * w), Steel.Gold);                      // left
+        DrawRect(new Rect2(r.End.X - w, r.Position.Y + w, w, r.Size.Y - 2f * w), Steel.Gold);                       // right
     }
 
     /// <summary>The small downward triangle at a row's left (ours, drawn: the original's marker shape).</summary>
