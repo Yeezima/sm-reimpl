@@ -182,15 +182,25 @@ public static class MoveFire
     public static int ReadyCount(PlayerState s, SimConfig c) => c.MoveFire && s.ReadyTicks == RollMarkTicks(c) ? c.ReadyHoldTicks : TriggerLocked(s, c) ? 0 : s.ReadyTicks;
 
     /// <summary>
-    /// The value of <see cref="PlayerState.ReadyTicks"/> that marks "the trigger was held through a no-shot evade and is not let go yet" (three above <see cref="SimConfig.ReadyHoldTicks"/>; only under
-    /// <see cref="SimConfig.MoveFireNoEvadeShot"/>; batch 4, owner 2026-12-05 "No shot at all": a trigger held through the roll's end does not fire until it is released and pressed again, a
-    /// full-auto weapon's too). Exact on the wire (the own record's u16), so the client's reconcile keeps it; no new field.
+    /// The value of <see cref="PlayerState.ReadyTicks"/> that marks "the trigger was held through a no-shot evade and is not let go yet" (only under <see cref="SimConfig.MoveFireNoEvadeShot"/>;
+    /// batch 4, owner 2026-12-05 "No shot at all": a trigger held through the roll's end does not fire until it is released and pressed again, a full-auto weapon's too). The u16 ceiling
+    /// (<see cref="SimConfig.MaxReadyTicks"/>, <see cref="TriggerLockValue"/>), the same for every config, so the readers without a config (the slim record's "weapon up" bit, the client's poses)
+    /// read it as the weapon down (<see cref="ReadyUp"/>; batch 4 round 3, review S2). Exact on the wire (the own record's u16), so the client's reconcile keeps it; no new field.
     /// </summary>
     public static int TriggerLockTicks(SimConfig c)
     {
-        System.Diagnostics.Debug.Assert(c.ReadyHoldTicks + 3 <= SimConfig.MaxReadyTicks, "move fire: the trigger lock needs ReadyHoldTicks three below the u16 ceiling");
-        return Math.Min(c.ReadyHoldTicks + 3, SimConfig.MaxReadyTicks);
+        System.Diagnostics.Debug.Assert(c.ReadyHoldTicks + 3 <= SimConfig.MaxReadyTicks, "move fire: the trigger lock needs ReadyHoldTicks below the u16 ceiling");
+        return TriggerLockValue;
     }
+
+    /// <summary>The trigger lock's value of <see cref="PlayerState.ReadyTicks"/> (<see cref="TriggerLockTicks"/>): the u16 ceiling, which no hold reaches (the data's hold is 300).</summary>
+    public const int TriggerLockValue = SimConfig.MaxReadyTicks;
+
+    /// <summary>
+    /// Whether <see cref="PlayerState.ReadyTicks"/> says the weapon is up, read without a config (the slim record's bit, the client's ready poses): above 0 and not the evade's trigger lock
+    /// (<see cref="TriggerLockValue"/>), which is the weapon down (batch 4 round 3, review S2).
+    /// </summary>
+    public static bool ReadyUp(PlayerState s) => s.ReadyTicks > 0 && s.ReadyTicks != TriggerLockValue;
 
     /// <summary>Whether <paramref name="s"/> (after its last tick) carries the evade's trigger lock (<see cref="TriggerLockTicks"/>): only under <see cref="SimConfig.MoveFireNoEvadeShot"/>.</summary>
     public static bool TriggerLocked(PlayerState s, SimConfig c) => c.MoveFireNoEvadeShot && s.ReadyTicks == TriggerLockTicks(c);

@@ -247,7 +247,7 @@ public static class CancelGate
         if (row == CancelRow.MeleeLight || row == CancelRow.MeleeLightLast || row == CancelRow.MeleeHeavy || row == CancelRow.MeleeStomp || row == CancelRow.MeleeStab)
             return s with { MeleeStep = 0, MeleeTime = 0f, MeleeQueued = false, MeleeHeavy = false, MeleeQueuedHeavy = false, MeleeLock = 0f, MeleeDirection = EvadeDirection.Forward };
         if (row == CancelRow.Charge || row == CancelRow.ChargeAir || row == CancelRow.ChargeStop || row == CancelRow.DashAttack)
-            return Rush.Cleared(s) with { RushLock = 0 };
+            return Rush.Cleared(s);   // batch 4 round 3 (owner 2026-12-05, "Keep the 1 s gap"): the charge's spacing from its start runs on (a melee attack starting lifts it, as for every charge)
         if (row == CancelRow.EvadeRoll || row == CancelRow.EvadeHop || row == CancelRow.JpHop)
             return s with { EvadeTicks = 0, EvadeDirection = EvadeDirection.Forward, EvadeLanded = false, EvadeLock = 0 };
         if (row == CancelRow.JpTakeoff || row == CancelRow.JpFlight || row == CancelRow.JpRecover || row == CancelRow.JpLanded)

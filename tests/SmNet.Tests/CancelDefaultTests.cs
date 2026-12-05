@@ -6,7 +6,8 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// The owner's 12-05 export as the Classic PvP default (spec "Cancel table"; owner 2026-12-05: "make this the default cancel animation matrix for the coming shipped release"): what it differs from the
-/// baseline in (40 cells: the 37 the export changed against the 11-23 default plus the 11-23 default's own 1.3, 6.1 and 9.1, which the export keeps), and what the cells do in play with the shipped table.
+/// baseline in (37 cells: the export minus 1.1, 1.2 and 3.1, which stay queued, owner card "Combos chain"; the aim cells 3.7, 7.7, 9.7 and 38.7 window 0.3 s-end, owner card "Aim ends after 0.3 s";
+/// the 11-23 default's own 1.3, 6.1 and 9.1 kept), and what the cells do in play with the shipped table.
 /// Cells are (action in progress) x (input); the seconds are into the action in progress. Synthetic clips only.
 /// </summary>
 public class CancelDefaultTests(ITestOutputHelper output)
@@ -25,7 +26,7 @@ public class CancelDefaultTests(ITestOutputHelper output)
         ("melee_light_last", "stab", new(CancelState.Window)),
         ("melee_heavy", "charge", new(CancelState.Window, 300)),
         ("melee_heavy", "fire", new(CancelState.Window, 300)),
-        ("melee_heavy", "aim", new(CancelState.Window)),
+        ("melee_heavy", "aim", new(CancelState.Window, 300)),
         ("melee_heavy", "switch", new(CancelState.Window, 300)),
         ("melee_heavy", "stab", new(CancelState.Window)),
         ("charge", "light", new(CancelState.Window, 300)),
@@ -40,17 +41,17 @@ public class CancelDefaultTests(ITestOutputHelper output)
         ("charge_sprint", "aim", new(CancelState.Window, 300)),
         ("charge_sprint", "switch", new(CancelState.Window, 300)),
         ("charge_sprint", "stab", new(CancelState.Window)),
-        ("charge_air", "aim", new(CancelState.Window)),
+        ("charge_air", "aim", new(CancelState.Window, 300)),
         ("charge_air", "switch", new(CancelState.Window, 300)),
         ("dash_attack", "light", new(CancelState.Yes)),
         ("dash_attack", "heavy", new(CancelState.Window, 300)),
         ("dash_attack", "fire", new(CancelState.Window, 300)),
-        ("dash_attack", "aim", new(CancelState.Window)),
+        ("dash_attack", "aim", new(CancelState.Window, 300)),
         ("dash_attack", "switch", new(CancelState.Window, 300)),
         ("dash_attack", "stab", new(CancelState.Window)),
         ("evade_roll", "switch", new(CancelState.Window, 300)),
         ("evade_hop", "switch", new(CancelState.Window)),
-        ("melee_stab", "aim", new(CancelState.Window)),
+        ("melee_stab", "aim", new(CancelState.Window, 300)),
     ];
 
     internal static bool IsExportCell(int r, int c) => ExportCells.Any(e => CancelLayout.RowIndex(e.Row) == r && CancelLayout.ColIndex(e.Col) == c);
