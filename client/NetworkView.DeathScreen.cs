@@ -229,6 +229,7 @@ public partial class NetworkView
         }
         _deathView.Visible = show || _deathView.LateError.Length > 0;
         DeathShotsFrame(show, dead, _spawnList?.PickedLeft ?? me.RespawnLeft);
+        DeathCursorTestFrame(show);
     }
 
     /// <summary>
@@ -273,7 +274,7 @@ public partial class NetworkView
     void ApplyDeathMouse(DeathCursor.Want change)
     {
         if (change == DeathCursor.Want.Free) Input.MouseMode = Input.MouseModeEnum.Visible;
-        else if (change == DeathCursor.Want.Capture && !ModelViewer.TestWindow) Input.MouseMode = Input.MouseModeEnum.Captured;
+        else if (change == DeathCursor.Want.Capture) RestoreMouse(leaving: false); // the same guard as every recapture: never a test window, a bot, a replay, an error or a lost connection
     }
 
     /// <summary>
@@ -301,6 +302,72 @@ public partial class NetworkView
         }
         return true;
     }
+
+    // ---- --death-cursor-test <prefix> (batch 4 round 2 test aid; a human client's real deaths, windowed) ----
+
+    /// <summary>
+    /// Test aid <c>--death-cursor-test &lt;prefix&gt;</c> (a human client, not <c>--bot</c>; windowed: <c>godot.cmd --windowed -- ...</c>): on each real death, once the Classic screen is up, the mouse
+    /// is moved onto the first pickable row that is not picked (a warp and a motion event through <see cref="Input.ParseInputEvent"/>), then a left press and release go in there, then Space, then
+    /// Space again; each step is logged as <c>DEATHCURSOR ...</c> (mouse mode, the row under the mouse, the outlined row, the picked row, the hint) and shot as <c>&lt;prefix&gt;-dN-&lt;step&gt;.png</c>.
+    /// The events take the same path as a person's (<c>_UnhandledInput</c>, <see cref="DeathCursorInput"/>); nothing is set directly.
+    /// </summary>
+    static string? DeathCursorTestPrefix => Array.IndexOf(DeathArgs, "--death-cursor-test") is var j && j >= 0 && j + 1 < DeathArgs.Length && !DeathArgs[j + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[j + 1] : null;
+
+    int _dcStep, _dcDeath, _dcRow = -1;
+    double _dcUpAt;
+    bool _dcWasShown;
+    Vector2 _dcAt;
+
+    void DeathCursorTestFrame(bool shown)
+    {
+        if (DeathCursorTestPrefix is not { } prefix || _bot || _deathView is null || _client is null) return;
+        if (!shown) { if (_dcWasShown && _dcStep < 8) GD.Print($"DEATHCURSOR d{_dcDeath} screen gone at step {_dcStep}"); _dcWasShown = false; return; }
+        var list = _spawnList;
+        if (!_dcWasShown)
+        {
+            _dcWasShown = true; _dcDeath++; _dcStep = 0; _dcRow = -1; _dcUpAt = _connectedFor;
+            GD.Print($"DEATHCURSOR d{_dcDeath} screen up: {DcState()} rows [{(list is null ? "" : string.Join(", ", list.Rows.Select(r => $"{r.Label}{(r.Pickable ? "" : " (grey)")}{(r.Picked ? " (picked)" : "")}")))}]");
+        }
+        double age = _connectedFor - _dcUpAt;
+        void Shot(string step) => DeathShot(prefix, $"d{_dcDeath}-{step}", list?.PickedLeft ?? 0f);
+        void Space()
+        {
+            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Keycode = Key.Space, Pressed = true });
+            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Keycode = Key.Space, Pressed = false });
+        }
+        switch (_dcStep)
+        {
+            case 0 when age >= 0.4:
+                _dcRow = list is null ? -1 : list.Rows.Select((r, i) => (r, i)).Where(x => x.r.Pickable && !x.r.Picked).Select(x => x.i).DefaultIfEmpty(-1).First();
+                if (_dcRow < 0 || _deathView.RowCentre(_dcRow) is not { } at) { GD.Print($"DEATHCURSOR d{_dcDeath} no pickable row that is not picked; stopping"); _dcStep = 8; return; }
+                _dcAt = at;
+                GetViewport().WarpMouse(at);
+                Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+                GD.Print($"DEATHCURSOR d{_dcDeath} hover: mouse moved to ({at.X:F0}, {at.Y:F0}) over row {_dcRow} '{list!.Rows[_dcRow].Label}'");
+                _dcStep = 1; break;
+            case 1 when age >= 0.8:
+                GD.Print($"DEATHCURSOR d{_dcDeath} hover check: {DcState()} row under the mouse {_deathView.RowUnder(_deathView.MouseAt())} (OS cursor at {GetViewport().GetMousePosition().X:F0}, {GetViewport().GetMousePosition().Y:F0}), outlined row {_deathView.HoverRow}");
+                Shot("hover"); _dcStep = 2; break;
+            case 2 when age >= 1.0:
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = _dcAt, GlobalPosition = _dcAt });
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = _dcAt, GlobalPosition = _dcAt });
+                GD.Print($"DEATHCURSOR d{_dcDeath} click: left press and release at ({_dcAt.X:F0}, {_dcAt.Y:F0})");
+                _dcStep = 3; break;
+            case 3 when age >= 1.4:
+                GD.Print($"DEATHCURSOR d{_dcDeath} click check: picked row {(list is null ? -1 : list.Rows.Select((r, i) => (r, i)).Where(x => x.r.Picked).Select(x => x.i).DefaultIfEmpty(-1).First())} (wanted {_dcRow}) {DcState()}");
+                Shot("picked"); _dcStep = 4; break;
+            case 4 when age >= 1.6:
+                Space(); GD.Print($"DEATHCURSOR d{_dcDeath} space 1 pressed"); _dcStep = 5; break;
+            case 5 when age >= 2.0:
+                GD.Print($"DEATHCURSOR d{_dcDeath} space 1 check: {DcState()}"); Shot("orbit"); _dcStep = 6; break;
+            case 6 when age >= 2.2:
+                Space(); GD.Print($"DEATHCURSOR d{_dcDeath} space 2 pressed"); _dcStep = 7; break;
+            case 7 when age >= 2.6:
+                GD.Print($"DEATHCURSOR d{_dcDeath} space 2 check: {DcState()}"); Shot("cursor"); _dcStep = 8; break;
+        }
+    }
+
+    string DcState() => $"mouse mode {Input.MouseMode}, cursor {(_deathCursor.CursorActive ? "free" : "off")}, orbit {_deathCursor.Orbit}, hint '{_deathView?.Inputs?.HintKey} {_deathView?.Inputs?.Hint}',";
 
     void ArmoryClicked()
     {
