@@ -190,6 +190,7 @@ public partial class NetworkView
         _deathGreyWanted = (newScreen && dead && !ended && !NoDeathGrey && DsHuman) || DeathDemoActive && !NoDeathGrey;   // M3b: the original's grey world (NetworkView.Death.cs)
         if (_deathView is null) return;
         if (_hudView is not null) _hudView.Data.ClassicDeathUp = ClassicDeathLayout.HudCentreHidden(newScreen, dead, ended, DeathDemoActive);   // owner 2026-12-03 ("hide both")
+        if (_hudView is not null) _hudView.Data.DemoDeadRewards = DeathDemoActive;   // test aid: the demo's reward lines where they go while dead
         if (DeathDemoFrame()) return;
         _deathView.DemoCaption = false;
         bool show = newScreen && dead && !ended && _connectedFor - _dsDeathAt >= DeathCardRules.ShowAfterSeconds && !_boardUp && !PickerOpen && !PickerBusy;
@@ -318,6 +319,13 @@ public partial class NetworkView
         var demos = DeathDemoCards();
         if (_dsDemoStep >= demos.Count) { _dsDemoStep = -2; GD.Print("DEATHDEMO done"); return false; }
         var (name, input, late) = demos[_dsDemoStep];
+        if (_connectedFor - _dsDemoAt < 0.05 && _hudView is not null && !_dsDemoRewards)
+        {
+            // Batch 4 review stills: two made-up reward lines per card (placeholder), drawn in the reward zone (Hud.Data.DemoDeadRewards).
+            _dsDemoRewards = true;
+            _hudView.AddEvent("+ Kill P1");
+            _hudView.AddEvent("+ Savior");
+        }
         _deathView.DemoCaption = true;
         _deathView.Inputs = input;
         _deathView.LateError = late;
@@ -331,11 +339,11 @@ public partial class NetworkView
             var l = _deathView.LastLayout;
             GD.Print($"DEATHDEMO shot {name} {(ok ? "saved" : "FAILED")} {path}; window {GetViewport().GetVisibleRect().Size}; list {l?.List}; card {l?.Card}; armory {l?.ArmoryZone}; items {l?.Items.Count ?? 0}");
         }
-        if (t >= DeathDemoHold) { _dsDemoStep++; _dsDemoAt = _connectedFor; _dsDemoShot = false; }
+        if (t >= DeathDemoHold) { _dsDemoStep++; _dsDemoAt = _connectedFor; _dsDemoShot = false; _dsDemoRewards = false; }
         return true;
     }
 
-    bool _dsDemoShot;
+    bool _dsDemoShot, _dsDemoRewards;
 
     static string DeathDemoPath(string prefix, string name)
     {

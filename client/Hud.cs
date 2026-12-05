@@ -72,6 +72,8 @@ public sealed partial class Hud : Control
         /// point markers drawn at the points' places in the world are not drawn; both come back at the respawn. Never set with <c>--old-death-screen</c> or in a mode with its own death screen.
         /// </summary>
         public bool ClassicDeathUp;
+        /// <summary>Test aid (<c>--death-screen-demo</c>, batch 4 review stills): the demo's screen is up over a living player, so the reward lines are drawn where they go while dead (the reward zone).</summary>
+        public bool DemoDeadRewards;
         public float Health, HealthMax = 1f, Shield, ShieldMax = 1f;
         // Weapon in hand.
         public bool HasWeapon;
@@ -611,7 +613,7 @@ public sealed partial class Hud : Control
     {
         var d = Data;
         float cx = vs.X / 2f + 10f;
-        bool zoneF = !d.Alive && d.NewDeathScreen;   // death screen redesign: while dead the lines sit in zone F, under the countdown
+        bool zoneF = (!d.Alive || d.DemoDeadRewards) && d.NewDeathScreen;   // death screen redesign: while dead the lines sit in zone F, under the countdown (the demo's too)
         float y = zoneF ? d.DeadRewardTop : 222f;
         float step = zoneF ? 38f : 44f;
         bool movie = DrawMovieRewards(vs);   // ui/hud-fidelity: the movie's reward lines (Hud.Fidelity.cs)
