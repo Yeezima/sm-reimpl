@@ -14,8 +14,6 @@ public class CancelDefaultTests(ITestOutputHelper output)
     /// <summary>The cells the shipped default differs from the baseline in: (row id, column id, the shipped cell). A window with no times is open for the whole action (the gate's reading).</summary>
     internal static readonly (string Row, string Col, CancelCell Cell)[] ExportCells =
     [
-        ("melee_light", "light", new(CancelState.Window)),
-        ("melee_light", "heavy", new(CancelState.Window)),
         ("melee_light", "charge", new(CancelState.Window, 500)),
         ("melee_light", "fire", new(CancelState.Window, 300)),
         ("melee_light", "aim", new(CancelState.Window, 300)),
@@ -25,7 +23,6 @@ public class CancelDefaultTests(ITestOutputHelper output)
         ("melee_light_last", "aim", new(CancelState.Window, 300)),
         ("melee_light_last", "switch", new(CancelState.Window, 300)),
         ("melee_light_last", "stab", new(CancelState.Window)),
-        ("melee_heavy", "light", new(CancelState.Window)),
         ("melee_heavy", "charge", new(CancelState.Window, 300)),
         ("melee_heavy", "fire", new(CancelState.Window, 300)),
         ("melee_heavy", "aim", new(CancelState.Window)),
@@ -93,7 +90,7 @@ public class CancelDefaultTests(ITestOutputHelper output)
             Assert.Contains(diff, d => d.Scope.IsBase && d.Row == r && d.Col == c && d.Cell == cell);
             Assert.NotEqual(CancelData.Baseline.Base(r, c), CancelData.Shipped.Base(r, c));
         }
-        Assert.Equal("1.1 1.2 1.3 1.6 1.7 1.9 1.17 2.6 2.7 2.9 2.17 3.1 3.3 3.6 3.7 3.9 3.17 5.1 5.2 5.6 5.7 5.9 5.17 6.1 6.2 6.6 6.7 6.9 6.17 7.7 7.9 9.1 9.2 9.6 9.7 9.9 9.17 10.9 11.9 38.7",
+        Assert.Equal("1.3 1.6 1.7 1.9 1.17 2.6 2.7 2.9 2.17 3.3 3.6 3.7 3.9 3.17 5.1 5.2 5.6 5.7 5.9 5.17 6.1 6.2 6.6 6.7 6.9 6.17 7.7 7.9 9.1 9.2 9.6 9.7 9.9 9.17 10.9 11.9 38.7",
             string.Join(" ", ExportCells.Select(e => CancelLayout.Number(CancelLayout.RowIndex(e.Row), CancelLayout.ColIndex(e.Col)))));
         // The evades' fire cells stay the baseline's (roll: no; heavy hop and jump-pack hop: window at RangedAt): move fire's code decides those for Extended (MoveFireNoEvadeShotTests).
         foreach (var row in new[] { "evade_roll", "evade_hop", "jp_hop" })
@@ -102,30 +99,36 @@ public class CancelDefaultTests(ITestOutputHelper output)
         Assert.False(CancelGate.Active(new SimConfig() with { Extras = ContentExtras.Musou }));   // never Musou Mode
     }
 
-    // ---- 1.1: a light press during a light swing (window with no times: open for the whole swing) ----
+    // ---- 1.1, 1.2, 3.1: kept as the 11-23 default (queued), owner 2026-12-05 "Combos chain" ----
 
     [Fact]
-    public void A_light_press_in_a_swing_ends_it_and_starts_the_first_step_again_at_any_time()
+    public void Light_presses_chain_X1_X2_X3_as_on_the_baseline()
     {
-        // The gate reads a window with no times as open for the whole action: a light press ends the swing and starts a new attack from rest (step 1), so the string does not chain to step 2.
-        var def = CancelGateTests.Plays(RushTests.Config, CancelData.Shipped);
-        var old = CancelGateTests.Plays(RushTests.Config, null);
-        int probed = 0, oldQueuedOrChained = 0;
-        for (int k = 0; k < 24; k++)
+        // The 12-05 upload had these three cells as a window with no times (a light press restarted the swing at X1); the owner kept them queued: the string chains.
+        Assert.Equal(CancelData.Baseline.Base(CancelLayout.RowIndex("melee_light"), CancelLayout.ColIndex("light")), CancelData.Shipped.Base(CancelLayout.RowIndex("melee_light"), CancelLayout.ColIndex("light")));
+        Assert.Equal(CancelData.Baseline.Base(CancelLayout.RowIndex("melee_light"), CancelLayout.ColIndex("heavy")), CancelData.Shipped.Base(CancelLayout.RowIndex("melee_light"), CancelLayout.ColIndex("heavy")));
+        Assert.Equal(CancelData.Baseline.Base(CancelLayout.RowIndex("melee_heavy"), CancelLayout.ColIndex("light")), CancelData.Shipped.Base(CancelLayout.RowIndex("melee_heavy"), CancelLayout.ColIndex("light")));
+        // A three-step light string (the thunder hammer of Hammer180Tests, no stick): a press in each step's combo window chains it, and a press early in the swing is queued and chains at the window, as on the baseline.
+        var def = Hammer180Tests.Hammer() with { Cancel = CancelLive.Of(CancelData.Shipped) };
+        var old = Hammer180Tests.Hammer();
+        foreach (var c in new[] { def, old })
         {
-            PlayerState Run(SimConfig cfg, out PlayerState before) { var s = Idle(Step(Fresh(cfg), cfg, InputButtons.Melee), cfg, k); before = s; return Step(s, cfg, InputButtons.Melee); }
-            var after = Run(def, out var b);
-            var oldAfter = Run(old, out _);
-            if (b.MeleeStep == 0) break;
-            probed++;
-            Assert.Equal(1, after.MeleeStep);
-            Assert.False(after.MeleeQueued);
-            Assert.True(after.MeleeTime < b.MeleeTime || b.MeleeTime == 0f, $"t {b.MeleeTime:F3}: the swing restarted");
-            if (oldAfter.MeleeQueued || oldAfter.MeleeStep == 2) oldQueuedOrChained++;
-            output.WriteLine($"t {b.MeleeTime:F3}: step {after.MeleeStep} at {after.MeleeTime:F3}; baseline queued {oldAfter.MeleeQueued} step {oldAfter.MeleeStep}");
+            var s = Hammer180Tests.Step(Hammer180Tests.Fresh(c), c, InputButtons.Melee);
+            Assert.Equal(1, s.MeleeStep);
+            s = Hammer180Tests.Chain(s, c);
+            Assert.Equal(2, s.MeleeStep);
+            s = Hammer180Tests.Chain(s, c);
+            Assert.Equal(3, s.MeleeStep);
+            var q = Hammer180Tests.Step(Hammer180Tests.Fresh(c), c, InputButtons.Melee);
+            q = Hammer180Tests.Step(q, c, InputButtons.None);
+            q = Hammer180Tests.Step(q, c, InputButtons.Melee);   // early in X1: queued, not a restart
+            Assert.Equal(1, q.MeleeStep);
+            Assert.True(q.MeleeTime > 0f, "an early light press restarted the swing");
+            int k = 0;
+            for (; k < 120 && q.MeleeStep == 1; k++) q = Hammer180Tests.Step(q, c, InputButtons.None);
+            output.WriteLine($"{(ReferenceEquals(c, def) ? "shipped" : "baseline")}: X1 -> X2 -> X3 by window presses; an early press reached step {q.MeleeStep} after {k} ticks");
+            Assert.Equal(2, q.MeleeStep);
         }
-        Assert.True(probed >= 12, $"only {probed} ticks of the swing probed");
-        Assert.True(oldQueuedOrChained >= 5, "the baseline queues the next step");
     }
 
     // ---- 1.3: a charge press during a light swing ----

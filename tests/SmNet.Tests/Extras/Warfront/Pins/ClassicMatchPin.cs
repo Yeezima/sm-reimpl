@@ -45,7 +45,7 @@ public class ClassicMatchPin(ITestOutputHelper output)
     // Recaptured 2026-11-23 with the owner's 11-23 cancel default (cell 1.1 back to the baseline's queued: the fixture's light presses in a swing now queue the next step); 1A6C8AC48FDD26A3... before.
     // Recaptured 2026-12-05 with the owner's 12-05 cancel default (the fixture's presses during swings and charges now play by its cells); B6C5C2A9DBFC81A4... before.
     // None and All hash identically: the fixture has no weapon, class or rule that an extended flag changes (the Classic extras only add content that this fixture lacks).
-    const string NoneReplay = "C0D7CAF29FDA694C50CA2F65AC91A61F07E38D9B90975B5B980783B27D7B04A8", AllReplay = "C0D7CAF29FDA694C50CA2F65AC91A61F07E38D9B90975B5B980783B27D7B04A8";
+    const string NoneReplay = "8ECCE16D222AF55A2FAA514F83749AD4A2921E668B52F503BA75B5526A2AFEA1", AllReplay = "8ECCE16D222AF55A2FAA514F83749AD4A2921E668B52F503BA75B5526A2AFEA1";
 
     [Fact]
     public void The_classic_replay_with_no_extras_is_as_before_Warfront()
