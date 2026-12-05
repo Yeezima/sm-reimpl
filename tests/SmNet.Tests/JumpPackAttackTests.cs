@@ -47,6 +47,7 @@ public class JumpPackAttackTests(ITestOutputHelper output)
     /// <summary>The Assault (pack, dash, dash attack, slash; Furious Charge choosable) and a marine with the bull rush (RushTests' 10 m/s, 1.2 s clip).</summary>
     internal static readonly SimConfig Config = JumpPackDashTests.Config with
     {
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default: CancelDefaultTests)
         Classes =
         [
             JumpPackDashTests.Config.Classes[0] with { PerkChoices = [0] },

@@ -129,6 +129,7 @@ public class HipFireTests(ITestOutputHelper output)
     {
         RunSpeed = 6.5f, StrafeSpeed = 6f, BackSpeed = 4.5f, SprintSpeed = 10f, GroundTimeToMaxSpeed = 0.2f, MaxAcceleration = 100f,
         HealthMax = 1e6f, WeaponSwitchTime = 0.6f,
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default lets Fire end a swing from 0.3 s: CancelDefaultTests)
     };
 
 

@@ -212,6 +212,18 @@ public static class CancelGate
         return InForce(cell, ElapsedMs(c, s, row)) switch { true => true, false => false, null => null };
     }
 
+    /// <summary>
+    /// Whether the table drops the trigger on the tick a charge or an aerial tackle starts (<paramref name="s"/>: the state after the start): the gate weighs the state before the tick, which is not
+    /// in the charge yet, so move fire (which lets the trigger act during the charge) asks here. True when the charge's Fire cell is edited and closed at 0 s (the 12-05 default: window 0.3 s-end).
+    /// </summary>
+    internal static bool DropsFireOnStart(SimConfig c, PlayerState s)
+    {
+        if (!s.Alive || !Active(c)) return false;
+        int row = ActiveRow(c, s, default);
+        if (row < 0 || !c.Cancel.Active.EditedFor(row, CancelCol.Fire, Loadouts.ClassOf(c, s.Class)?.Name, Loadouts.Weapon(c, s, s.Slot)?.Name, out var cell)) return false;
+        return InForce(cell, 0) == false;
+    }
+
     /// <summary>Whether a cell lets the input through now: Yes always, No never, Window inside its times (always when the action keeps no time), Queued and not-applicable cells leave it to the rules (null).</summary>
     static bool? InForce(CancelCell cell, int elapsed) => cell.State switch
     {
@@ -235,7 +247,7 @@ public static class CancelGate
         if (row == CancelRow.MeleeLight || row == CancelRow.MeleeLightLast || row == CancelRow.MeleeHeavy || row == CancelRow.MeleeStomp || row == CancelRow.MeleeStab)
             return s with { MeleeStep = 0, MeleeTime = 0f, MeleeQueued = false, MeleeHeavy = false, MeleeQueuedHeavy = false, MeleeLock = 0f, MeleeDirection = EvadeDirection.Forward };
         if (row == CancelRow.Charge || row == CancelRow.ChargeAir || row == CancelRow.ChargeStop || row == CancelRow.DashAttack)
-            return Rush.Cleared(s) with { RushLock = 0 };
+            return Rush.Cleared(s);   // batch 4 round 3 (owner 2026-12-05, "Keep the 1 s gap"): the charge's spacing from its start runs on (a melee attack starting lifts it, as for every charge)
         if (row == CancelRow.EvadeRoll || row == CancelRow.EvadeHop || row == CancelRow.JpHop)
             return s with { EvadeTicks = 0, EvadeDirection = EvadeDirection.Forward, EvadeLanded = false, EvadeLock = 0 };
         if (row == CancelRow.JpTakeoff || row == CancelRow.JpFlight || row == CancelRow.JpRecover || row == CancelRow.JpLanded)

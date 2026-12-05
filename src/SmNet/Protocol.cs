@@ -1603,7 +1603,7 @@ public static partial class Protocol
             MeleeChoice = FromIndex(Index(p.MeleeChoice)),
             EvadeTicks = Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks), EvadeDirection = (EvadeDirection)((EvadeByte(p) >> 6) | (((SlotByte(p) >> 1) & 1) << 2)),
             EvadeLanded = (SlotByte(p) & 8) != 0,
-            ReadyTicks = p.ReadyTicks > 0 || p.RaiseTicks > 0 ? 1 : 0,   // protocol 20: "weapon up" only
+            ReadyTicks = MoveFire.ReadyUp(p) || p.RaiseTicks > 0 ? 1 : 0,   // protocol 20: "weapon up" only (batch 4: the evade's trigger lock is the weapon down)
             Brace = (BracePhase)((SlotByte(p) >> 4) & 3), Venting = p.Venting,   // protocol 29: the phase and the vent (not the transition's ticks)
             JumpSlash = (SlotByte(p) & 128) != 0,   // protocol 30
         };
@@ -1676,7 +1676,7 @@ public static partial class Protocol
     /// </summary>
     static byte SlotByte(PlayerState p) =>
         (byte)(((int)p.Slot & 1) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && ((int)p.EvadeDirection & 4) != 0 ? 2 : 0)
-            | (p.ReadyTicks > 0 || p.RaiseTicks > 0 ? 4 : 0) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && p.EvadeLanded ? 8 : 0)
+            | (MoveFire.ReadyUp(p) || p.RaiseTicks > 0 ? 4 : 0) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && p.EvadeLanded ? 8 : 0)
             | (BraceOnWire(p) << 4) | (p.Venting ? 64 : 0) | ((JumpPack.Pounding(p.Jump) || p.Jump is JumpPhase.TakeOff or JumpPhase.Ascent) && p.JumpSlash ? 128 : 0));
 
     /// <summary>
