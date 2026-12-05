@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4873 spec table rows: **3675 tagged**, 777 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
+Scanned 4875 spec table rows: **3677 tagged**, 777 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 573 | 499 | 448 | 140 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 143 | 97 | 122 | 55 | 3 |
+| Weapons (critical) | 145 | 99 | 124 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,19 +53,19 @@ Scanned 4873 spec table rows: **3675 tagged**, 777 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 374 | 372 | 133 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3675** | 3341 | 2523 | 1086 | 37 |
+| **All areas** | **3677** | 3343 | 2525 | 1086 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2416 |
-| confidence: medium | 1250 |
-| confidence: low | 1161 |
+| kind: ours | 2417 |
+| confidence: medium | 1251 |
+| confidence: low | 1162 |
 | notes: ours | 506 |
 | kind: interpretation | 481 |
 | notes: estimate | 397 |
-| kind: estimate | 282 |
+| kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 112 |
 | notes: provisional | 90 |
@@ -1194,7 +1194,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (143)
+### Weapons (gameplay-critical) (145)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1371,7 +1371,9 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-81D677AF` | Firing arm clamp | the barrel is turned at most 150 degrees from a reach axis: the torso's front tilted 45 degrees toward its head (the shoulders' line and the spine read from the posed skeleton each frame), so a curled body in the roll can still point overhead and to the side… (150 about the front tilted 45) | kind: ours; confidence: medium | owner 2026-12-04 ("Widen arm reach to 150 deg"); was 135 (M5, widened from plan C.2's "about 100 degrees ... ours" on the analyzer's numbers) | Firing arm clamp: compare with SM1 by feel or video. Ours: the barrel is turned at most 150 degrees from a reach axis: the… | ☐ |
 | `R-8F76773D` | Raise at a move's end (client, M5) | every weapon: while a shot or charge of this player is inside the window above with the weapon up, the ready posture (which already gives way to no sprint stop clip while the weapon is up, `SprintStopTracker`) is posed at once on any frame of the window when… (0.311) | kind: ours; confidence: medium | QA report 5 (a rifle's first two shots after a roll 90 and 40 degrees off, a charge cut 50 to 60); review 2026-12-03 (H1, M4); batch 2 diagnosis MF-05… | Raise at a move's end (client, M5): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: every weapon: while a shot or charge of this player is inside the… | ☐ |
 | `R-296C76E5` | Raise tolerance (client, M5) | after a move's end a raised barrel is turned only by what lies beyond this angle from the aim, so it ends on this edge; a closer frame is left as posed. 8 before batch 4 (above the measured 3 to 6 degrees of standing hip fire); batch 2 QA round 2 then read… (4) | kind: estimate; confidence: low; notes: ours | batch 4 (lead 47 brief, 2026-12-05: post-roll shots within 5 degrees); was 8 (M5, ours) | Raise tolerance (client, M5): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after a move's end a raised barrel is turned only by what lies beyond… | ☐ |
-| `R-C4B11771` | Body on the aim after a move (client, batch 4) | on a real shot frame (a shot seen this frame, `HipTrack.RecoilAt`; not a charge held) within 0.311 s of the last frame a move's clip was shown, once no roll, hop, jump view, charge, reaction or other action clip owns the body, the drawn body takes the aim's… (unbounded follow on that frame) | kind: ours; confidence: medium | batch 4 (owner card 2026-12-04 "Accept, follow-up": a deeper fix for the body yaw lag after a roll) | Body on the aim after a move (client, batch 4): compare with SM1 by timing a run over a known distance. Ours: on a real shot frame (a shot seen this frame, HipTrack.RecoilAt; not… | ☐ |
+| `R-16E94786` | Raise correction fade-out (client, batch 4) | the correction above fades out over the last part of its 0.311 s window (its weight times a smoothstep from 1 to 0), instead of being dropped at once: at the 4-degree edge the drop left a one-frame spine step of about 2 degrees in a held-trigger rifle burst… (0.1) | kind: estimate; confidence: low | batch 4 review (2026-12-05) | Raise correction fade-out (client, batch 4): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the correction above fades out over the last part of its 0.311 s… | ☐ |
+| `R-001616ED` | Body turn limit after a move (client, batch 4) | in the frame the body takes the aim (row "Body on the aim after a move") it turns at most this far; the rest closes at the normal follow rate on later frames, so a camera flick during the roll does not flip a body (own or remote) up to 180 degrees in one… (60) | kind: ours; confidence: medium | batch 4 review (2026-12-05); the measured post-roll offsets were 9 to 36 | Body turn limit after a move (client, batch 4): compare with SM1 by timing a run over a known distance. Ours: in the frame the body takes the aim (row "Body on the aim after a… | ☐ |
+| `R-C4B11771` | Body on the aim after a move (client, batch 4) | on a real shot frame (a shot seen this frame, `HipTrack.RecoilAt`; not a charge held) within 0.311 s of the last frame a move's clip was shown, once no roll, hop, jump view, charge, reaction or other action clip owns the body, the drawn body turns onto the… (up to the limit below in that frame) | kind: ours; confidence: medium | batch 4 (owner card 2026-12-04 "Accept, follow-up": a deeper fix for the body yaw lag after a roll) | Body on the aim after a move (client, batch 4): compare with SM1 by timing a run over a known distance. Ours: on a real shot frame (a shot seen this frame, HipTrack.RecoilAt; not… | ☐ |
 | `R-D3D82869` | Take-off recoil (client, M5) | a shot in the jump-pack take-off gets its recoil clip as in flight (the take-off had no layers) | kind: ours; confidence: medium | plan C.1 | Take-off recoil (client, M5): compare with SM1 by feel or video. Ours: a shot in the jump-pack take-off gets its recoil clip as in flight… | ☐ |
 | `R-7120FA2A` | Firing arm of other players | the same arm from the shot records and the Charging bit; it aims at the last shot record's end point (from the eye) while that shot is inside the window, else along the aim yaw the body follows (`LocoTrack.AimYaw`; an evading record's yaw is the body's) and… | kind: interpretation; confidence: low | plan C.3 | Firing arm of other players: compare with SM1 by feel or video. Ours: the same arm from the shot records and the Charging bit; it aims at… | ☐ |
 | `R-EC5603F9` | Slugga in a move | no pose change this pass (the Ork's placement path is untouched): the flash and tracer as before | kind: ours; confidence: medium | plan C.4 | Slugga in a move: compare with SM1 by timing a run over a known distance. Ours: no pose change this pass (the Ork's placement path is untouched): the… | ☐ |
