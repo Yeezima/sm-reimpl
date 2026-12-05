@@ -110,6 +110,20 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     static partial void ExtrasLoad(ref SimConfig config, string gameDir, List<string> notes);
 
     /// <summary>
+    /// The config a perk's values line (<c>PerkValues</c>, the class creator and the in-match picker) is built from for a page of content profile <paramref name="content"/>, when only the data's
+    /// (the customizer's join) config is at hand: <paramref name="config"/> with the weapon changes that profile's match makes to what a perk does (b4 SF1, 2026-12-05: the Extended bolter), so the
+    /// text says what plays. The data's own config for every profile without such a change; <paramref name="oldBolterPerks"/> is the restore switch the match would load with.
+    /// </summary>
+    public static SimConfig ForPerkText(SimConfig config, ContentExtras content, bool oldBolterPerks = false)
+    {
+        ExtrasPerkText(ref config, content, oldBolterPerks);   // EXTRAS-HOOK
+        return config;
+    }
+
+    /// <summary>Hook for added content: the perk-text changes of <see cref="ForPerkText"/>. Implemented in an <c>Extras/</c> folder; leaves <paramref name="config"/> alone unless its profile is on.</summary>
+    static partial void ExtrasPerkText(ref SimConfig config, ContentExtras content, bool oldBolterPerks);
+
+    /// <summary>
     /// feel/buffer-speed (the owner's request of 2026-10-29: "when approaching the end of any animation the player should be able to buffer the next
     /// inputs"): the input buffer's press window in seconds (<see cref="SimConfig.InputBufferWindow"/>; ours: 0.3 s, 9 ticks at 30 Hz).
     /// </summary>

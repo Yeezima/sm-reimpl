@@ -223,6 +223,58 @@ public class ExtendedBolterTests(ITestOutputHelper output)
                 if (slot is "primary" or "second" && b.Count > a.Count) Assert.Equal(a, b.Take(a.Count));   // the autocannon appended
                 else Assert.Equal(a, b);
             }
+        // Every weapon but the four standard bolters is the join config's, the Ork Shoota included (owner 2026-12-05: "Keep the Shoota as is": it copies the data's bolter, Ork balance runs before).
+        foreach (var w in join.Weapons.Where(w => !ExtendedBolter.IsStandardBolter(w.Name)))
+            Assert.Equal(Variants.Bytes(w), Variants.Bytes(match.Weapons.Single(x => x.Name == w.Name)));
+        Assert.Contains(join.Weapons, w => w.Name.Contains("shoota", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// SF1 (review of bb93babe4): the class creator's and the picker's perk text on an Extended page says what plays (<see cref="GameplayTuning.ForPerkText"/> on the customizer's join config, and
+    /// the Extended match config itself): Kraken one more pierce and the armour multiplier, no rate or damage; Targeter the softened scatter. Faithful's text is the data's, unchanged.
+    /// </summary>
+    [PerkValuesTests.InstallFact]
+    public void On_the_install_the_perk_text_on_an_extended_page_describes_the_extended_bolter_and_faithful_stays()
+    {
+        string dir = GameInstall.TryLocate()!.Dir;
+        var join = GameplayTuning.LoadForMatch(dir, ContentExtras.Orks).Config;
+        var match = GameplayTuning.LoadForMatch(dir, ContentExtras.All).Config;
+        string Text(SimConfig c, string perk) => PerkValues.Text(c, c.Perks.Single(p => p.Name == perk));
+        foreach (var perk in new[] { ExtendedBolter.Targeter, ExtendedBolter.Kraken })
+        {
+            output.WriteLine($"faithful {perk}: {Text(join, perk).ReplaceLineEndings(" | ")}");
+            output.WriteLine($"extended {perk}: {Text(GameplayTuning.ForPerkText(join, ContentExtras.All), perk).ReplaceLineEndings(" | ")}");
+            Assert.Equal(Text(join, perk), Text(GameplayTuning.ForPerkText(join, ContentExtras.None), perk));   // Faithful: the data's text
+            Assert.Equal(Text(join, perk), Text(GameplayTuning.ForPerkText(join, ContentExtras.All, oldBolterPerks: true), perk));   // the restore switch: the data's
+            Assert.Equal(Text(match, perk), Text(GameplayTuning.ForPerkText(join, ContentExtras.All), perk));   // the page and the match say the same
+        }
+        string kraken = Text(GameplayTuning.ForPerkText(join, ContentExtras.All), ExtendedBolter.Kraken);
+        Assert.Contains("Bolter: ", kraken);
+        Assert.Contains("passes through up to 2 → 3 (+50%) bodies or crates", kraken);
+        Assert.Contains("damage to armour x0.606 → x0.8", kraken);   // against the built-in bolter's x1.2
+        Assert.DoesNotContain("damage 25.4", kraken);
+        Assert.DoesNotContain("time between shots", kraken);
+        Assert.DoesNotContain("Bolter (pistol slot)", kraken);   // True Grit's bolters: the data's
+        string targeter = Text(GameplayTuning.ForPerkText(join, ContentExtras.All), ExtendedBolter.Targeter);
+        Assert.Contains("hip spread 0.125° → 0.109° (−13%)", targeter);
+        Assert.DoesNotContain("0.25°", targeter);
+        string faithfulKraken = Text(join, ExtendedBolter.Kraken);
+        Assert.Contains("passes through up to 2 bodies or crates", faithfulKraken);
+        Assert.Contains("hip spread 0.25° → 0.125° (−50%)", Text(join, ExtendedBolter.Targeter));
+    }
+
+    [Fact]
+    public void A_perk_variant_with_its_own_spread_keeps_it_and_a_kraken_variant_without_a_pierce_entry_still_takes_the_armour_rule()
+    {
+        var own = Sets(0.5f, 0.5f, 0.5f, 0.5f, 1f);
+        var b = Bolter();
+        var other = new UpgradeVariant<WeaponSpec>(["mp_perk_other"], b with { Spread = own, ClipSize = 40 });
+        var same = new UpgradeVariant<WeaponSpec>(["mp_perk_same"], b with { ClipSize = 50 });
+        var built = ExtendedBolter.Built(b with { Variants = [.. b.Variants, other, same] }, []);
+        Assert.Same(own, built.With(new PerkUpgrades("mp_perk_other", null)).Spread);   // N4: its own spread stays
+        Assert.Same(TargeterSpread, built.With(new PerkUpgrades("mp_perk_same", null)).Spread);   // the base's spread: the built-in
+        var noEntry = ExtendedBolter.Built(b with { PerkPierces = [] }, []);
+        Assert.Equal(0.8f, Round(noEntry.With(Up(ExtendedBolter.Kraken)).ShieldBodyMultiplier));   // N4: kept without a pierce entry
     }
 
     static byte[] SpreadBytes(SpreadSpec? s)
