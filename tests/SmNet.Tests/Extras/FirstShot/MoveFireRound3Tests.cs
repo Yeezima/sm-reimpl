@@ -13,6 +13,8 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
 {
     static readonly SimConfig Shipped = On with { Cancel = CancelLive.Of(CancelData.Shipped) };
     public static TheoryData<bool> Tables() => [false, true];
+    /// <summary>The faithful profile (true) or extended (false) under the shipped table.</summary>
+    public static TheoryData<bool> Profiles() => [false, true];
     static SimConfig Cfg(bool shipped) => shipped ? Shipped : On;
 
     /// <summary>A Tactical with the full-auto rifle that rolls with the trigger held from tick 1; returns the state on the first tick after the roll (the lock on) and that tick's index.</summary>
@@ -304,7 +306,7 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
     // ---- the aim cells 3.7, 7.7, 9.7, 38.7: window 0.3 s-end (owner card "Aim ends after 0.3 s") ----
 
     [Theory]
-    [MemberData(nameof(Tables))]
+    [MemberData(nameof(Profiles))]
     public void Aim_in_an_aerial_tackle_does_nothing_before_0_3_s_and_ends_it_after(bool faithful)
     {
         var c = (faithful ? Faithful : On) with { Cancel = CancelLive.Of(CancelData.Shipped) };
@@ -330,7 +332,7 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
     }
 
     [Theory]
-    [MemberData(nameof(Tables))]
+    [MemberData(nameof(Profiles))]
     public void Aim_in_a_heavy_strike_does_nothing_before_0_3_s_and_ends_it_after(bool faithful)
     {
         var c = (faithful ? Faithful : On) with { Cancel = CancelLive.Of(CancelData.Shipped) };
@@ -405,11 +407,12 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
     }
 
     [Theory]
-    [MemberData(nameof(Tables))]
-    public void A_locked_trigger_never_cuts_a_charge_through_the_table(bool faithfulKit)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_locked_trigger_never_cuts_a_charge_through_the_table(bool placeholderReactions)
     {
         // A roll with the trigger held, then (still held) a charge: the charge runs its full length (the table's 5.6 would end it at 0.3 s for a trigger that is not locked).
-        var c = faithfulKit ? Shipped with { Reactions = Reaction.Placeholders } : Shipped;
+        var c = placeholderReactions ? Shipped with { Reactions = Reaction.Placeholders } : Shipped;
         var (s, _) = RolledHolding(c);
         for (int i = 0; i < 30; i++) Step(ref s, c, F | S, 0f, 1f);
         var free = s with { ReadyTicks = 0, FireHeld = false };
@@ -488,7 +491,7 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
     }
 
     [Theory]
-    [MemberData(nameof(Tables))]
+    [MemberData(nameof(Profiles))]
     public void Aim_and_switch_in_a_ledge_charge_count_the_charge_s_ground_ticks(bool faithful)
     {
         // Cells 7.7 (aim) and 7.9 (switch), window 0.3 s-end. The charge's clock (RushTicks) waits while it is held in the air (Rush.Begin, Held), so "0.3 s" counts the charge's ticks
@@ -515,7 +518,7 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
     }
 
     [Theory]
-    [MemberData(nameof(Tables))]
+    [MemberData(nameof(Profiles))]
     public void Aim_in_the_power_sword_stab_does_nothing_before_0_3_s_and_ends_it_after(bool faithful)
     {
         var c = StabKeyTests.Config() with { Cancel = CancelLive.Of(CancelData.Shipped), Extras = faithful ? ContentExtras.None : ContentExtras.FirstShot };
@@ -533,5 +536,50 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
             else { ended++; Assert.Equal(0, s.MeleeStep); }
         }
         Assert.True(refused >= 5 && ended >= 3, $"refused {refused}, ended {ended}");
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shot_cooldown_past_0_3_s_cuts_no_charge_until_the_shot_can_leave(bool heldFromStart)
+    {
+        // Round 6 (S7): the Fire column cuts only on a tick the shot (or charge start) can leave, by the simulation's own cooldown test.
+        var c = Shipped;
+        var s = Sprinted(c, Tactical, WeaponSlot.Pistol);                    // the bolt pistol: semi-automatic
+        Step(ref s, c, S | InputButtons.MeleeHeavy | (heldFromStart ? F : N), 0f, 1f);
+        Assert.Equal(RushPhase.Rush, s.Rush);
+        s = s with { Cooldown = 0.6f };                                      // 18 ticks of cooldown left, past the 0.3 s window's start
+        var shots = new List<int>(); int end = -1;
+        for (int k = 1; k < 40 && end < 0; k++)
+        {
+            bool was = s.Rush == RushPhase.Rush;
+            if (Step(ref s, c, S | F, 0f, 1f).Fired) shots.Add(k);
+            if (was && s.Rush != RushPhase.Rush) end = k;
+        }
+        output.WriteLine($"held from start {heldFromStart}: the charge ended on tick {end}; shots on {string.Join(",", shots)}");
+        Assert.True(end > 9, "the charge was cut while the cooldown ran");
+        Assert.Equal([end], shots);                                          // the cut comes with the shot, on the first tick the cooldown allows
+    }
+
+    [Fact]
+    public void Faithful_with_shift_and_w_held_fire_cuts_no_charge_the_sprint_would_block()
+    {
+        // Round 6: without the first shot, Shift + W held after the end is the sprint, which fires nothing; the Fire column then does not cut (held or fresh presses alike).
+        var c = Faithful with { Cancel = CancelLive.Of(CancelData.Shipped) };
+        int Length(Func<int, InputButtons> fire, out int shots)
+        {
+            var s = Sprinted(c, Tactical, WeaponSlot.Pistol);
+            Step(ref s, c, S | InputButtons.MeleeHeavy | fire(0), 0f, 1f);
+            shots = 0; int k = 1;
+            for (; k < 120 && s.Rush == RushPhase.Rush; k++) if (Step(ref s, c, S | fire(k), 0f, 1f).Fired) shots++;
+            return k;
+        }
+        int free = Length(_ => N, out _);
+        int held = Length(_ => F, out int heldShots);
+        int presses = Length(k => k % 3 == 0 ? F : N, out int pressShots);
+        output.WriteLine($"faithful, Shift + W held: charge {free} ticks free, {held} with the trigger held, {presses} with presses");
+        Assert.True(free > 9);
+        Assert.Equal(free, held);
+        Assert.Equal(free, presses);
+        Assert.Equal(0, heldShots + pressShots);
     }
 }

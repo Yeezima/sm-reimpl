@@ -46,7 +46,12 @@ public static class CancelGate
         public bool FireEnds;
 
         /// <summary>The state before the tick's rules: the action in progress ended when a cell said Yes (and a trigger held into a Fire end taken as a fresh press).</summary>
-        public PlayerState Begin(PlayerState s, SimConfig c) => EndRow < 0 ? s : FireEnds ? EndAction(s, c, EndRow) with { FireHeld = false } : EndAction(s, c, EndRow);
+        public PlayerState Begin(PlayerState s, SimConfig c)
+        {
+            if (EndRow < 0) return s;
+            var ended = EndAction(s, c, EndRow);
+            return FireEnds && ended != s ? ended with { FireHeld = false } : ended;   // round 6 (N8): only when the row's state really ended
+        }
 
         /// <summary>The input the tick's rules see: the dropped buttons and stick removed.</summary>
         public PlayerInput Filter(PlayerInput input)
@@ -92,7 +97,11 @@ public static class CancelGate
 
         // Batch 4 round 4 (lead 47's ruling S6): a trigger locked since a no-shot evade (MoveFire.TriggerLocked) never ends an action through the Fire column, and neither does a trigger whose
         // weapon could not fire on this tick (none in hand, mid-switch, empty, reloading, overheated or venting: MoveFire.CanCarry); the cell then acts as not in force (Fire dropped, nothing ended).
-        bool fireCannotEnd = MoveFire.TriggerLocked(s, c) || !MoveFire.CanCarry(Loadouts.InHand(c, s), s.SwitchLeft, s.Clip, s.Overheated, s.Venting, s.ReloadLeft);
+        // Round 6 (lead 47, S7 and the faithful sprint): also while the shot cooldown runs past this tick (the simulation's own test for a shot or a charge start, Combat.StepPlayerCore:
+        // the cooldown after this tick's fire step at most 1e-6 s; for every weapon, full auto too, so a cut always comes with a shot or a charge start), and while the sprint would block
+        // the shot after the end (FireBlockedBySprint: the faithful game's Shift + W held with no first shot), so a Fire end never turns into a sprint with no shot.
+        bool fireCannotEnd = MoveFire.TriggerLocked(s, c) || !MoveFire.CanCarry(Loadouts.InHand(c, s), s.SwitchLeft, s.Clip, s.Overheated, s.Venting, s.ReloadLeft)
+            || MathF.Max(0f, s.Cooldown - FireStep(s, c)) > 1e-6f || FireBlockedBySprint(s, input, c);
 
         void Consider(int col, InputButtons button, BufferedAction action, bool back = false, bool stick = false)
         {
@@ -240,6 +249,21 @@ public static class CancelGate
         CancelState.Window => elapsed < 0 || ((cell.FromMs == CancelCell.Natural || elapsed >= cell.FromMs) && (cell.UntilMs == CancelCell.Natural || elapsed <= cell.UntilMs)),
         _ => null,
     };
+
+    /// <summary>The fire clock's step of one tick for <paramref name="s"/>: <c>Combat.StepPlayerCore</c>'s <c>fireDt</c> (the stims' attack speed and added content's fire boost; the tick in Classic PvP).</summary>
+    static float FireStep(PlayerState s, SimConfig c)
+    {
+        float dt = c.TickSeconds, attackSpeed = Stims.AttackSpeed(c, s), fireBoost = s.Alive && s.FireBoostLeft > 0f ? c.FireBoost : 1f;
+        return fireBoost > 1f ? dt * MathF.Min(attackSpeed * fireBoost, c.FireBoostCap * (1f + s.AttackSpeedBonus)) : dt * attackSpeed;
+    }
+
+    /// <summary>
+    /// Whether the sprint would take the shot on the tick an action ends (round 6, lead 47): without the first shot (<see cref="SimConfig.InstantFirstShot"/>; the faithful game) Sprint held with
+    /// the stick forward on the ground, not in aim mode, is the sprint, and a sprint fires nothing (<c>Combat</c>'s sprint-no-fire rule). With the first shot the press leaves through the sprint pull.
+    /// </summary>
+    static bool FireBlockedBySprint(PlayerState s, PlayerInput input, SimConfig c) =>
+        !c.InstantFirstShot && (input.Buttons & InputButtons.Sprint) != 0 && input.MoveY > 0f && s.Grounded
+        && !((input.Buttons & InputButtons.Aim) != 0 && (Loadouts.InHand(c, s) is not null || c.AimsWithoutWeapon(s.Class)));
 
     /// <summary>The state after a damage that started no reaction: the action in progress ended when the "hit damage" cell of this action says so (Yes, or a window it is inside).</summary>
     internal static PlayerState OnDamage(PlayerState s, SimConfig c)
