@@ -169,8 +169,9 @@ public static class FootPinRules
     /// </para>
     /// <para>
     /// B3-TR-02 fix (2026-12-05): <paramref name="endedThisFrame"/>, the viewer ended the settle outright (every boot within <see cref="StopHandOffDrop"/> of the pose, no hand-off blend) in this
-    /// frame's pose, which runs before this frame's input. A re-press, a rising speed, a correction or a soft exclusion on that same frame still releases it (the viewer then slides the boots from
-    /// where they ended onto the moving pose, as a running settle's release does); nothing else happens for an ended settle (no Rest, no Cancel, no begin or arming on that frame). With the
+    /// frame's pose, which runs before this frame's input. A re-press, a rising speed or a soft exclusion on that same frame still releases it (the viewer then slides the boots from
+    /// where they ended onto the moving pose, as a running settle's release does); a correction does not (review N1: the boots are already on the pose, and a slide while the root is carried is the
+    /// drag the correction release prevents); nothing else happens for an ended settle (no Rest, no Cancel, no begin or arming on that frame). With the
     /// flight camera's landing step the drawn body comes to rest on its prediction, so the hand-off residual fell under the drop limit and the end no longer blended: a re-press on the end's frame
     /// moved the boots straight onto the run.
     /// </para>
@@ -199,7 +200,12 @@ public static class FootPinRules
         if (running || ended)
         {
             if (st.Released) return StopSettleVerdict.None;   // B1: its boots slide onto the pose, which ends the settle by itself
-            if (own && CorrectionReleases(correctionOffset)) { st.Armed = false; return ReleaseOnce(st, correction: true); }
+            if (own && CorrectionReleases(correctionOffset))
+            {
+                // Review N1: an ended settle's boots are already on the pose; reviving them for a slide while a correction carries the root would be the drag the correction release prevents.
+                if (ended) return StopSettleVerdict.None;
+                st.Armed = false; return ReleaseOnce(st, correction: true);
+            }
             st.MinSpeedSinceBegin = System.MathF.Min(st.MinSpeedSinceBegin, raw);
             if ((own && stickHeld) || raw > st.MinSpeedSinceBegin + StopCancelRise) return ReleaseOnce(st, correction: false);
             if (ended) return StopSettleVerdict.None;   // B3-TR-02 fix: an ended settle is only released on its end's frame

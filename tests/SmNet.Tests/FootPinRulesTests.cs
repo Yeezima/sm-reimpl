@@ -458,11 +458,67 @@ public class FootPinRulesTests
     [Fact]
     public void TheEndedFlagMeansNothingWhileTheSettleStillRuns()
     {
-        // running wins: the flag is only read for a settle the viewer no longer runs (a stale flag cannot turn a running settle's None into anything else).
-        var a = AtRestAfterABegin();
-        var b = AtRestAfterABegin();
-        Assert.Equal(FootPinRules.StopSettle(a, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false),
-                     FootPinRules.StopSettle(b, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false, endedThisFrame: true));
+        // running wins: the flag is only read for a settle the viewer no longer runs. A running settle still braking that comes to rest this frame says Rest with or without the flag
+        // (a wrongly honoured flag would say None: an ended settle gets no Rest).
+        var a = Running(2f);
+        var b = Running(2f);
+        Assert.Equal(StopSettleVerdict.Rest, FootPinRules.StopSettle(a, 0.20, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false));
+        Assert.Equal(StopSettleVerdict.Rest, FootPinRules.StopSettle(b, 0.20, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false, endedThisFrame: true));
+    }
+
+    [Fact]
+    public void ASoftExclusionOnTheEndFrameReleasesTheEndedSettle()
+    {
+        // The sprint, its edges, the brace or the air take over on the end's frame: the boots slide onto them as a running settle's would.
+        var st = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: false, legacyRunning: false, softExcluded: true, endedThisFrame: true));
+        Assert.Equal(1, st.Releases);
+        Assert.False(st.LastReleaseCorrection);
+        // Without the flag (an end a frame earlier) a soft exclusion has nothing to release.
+        var earlier = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(earlier, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: false, legacyRunning: false, softExcluded: true));
+    }
+
+    [Fact]
+    public void ACorrectionOnTheEndFrameLeavesTheFeetOnThePose()
+    {
+        // Review N1: the ended settle's boots are already on the pose; a correction carrying the root must not re-pin them for a slide (the drag the correction release prevents).
+        var st = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(st, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: false, legacyRunning: false, correctionOffset: 1.1f, endedThisFrame: true));
+        Assert.False(st.Released);
+        Assert.False(st.LastReleaseCorrection);
+        Assert.Equal(0, st.Releases);
+        Assert.Equal(0, st.CorrectionReleases);
+        // A re-press with the correction on the same frame: still nothing (the correction comes first, as for a running settle).
+        var pressed = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(pressed, 0.40, 0.975f, own: true, stickHeld: true, excluded: false, running: false, legacyRunning: false, correctionOffset: 1.1f, endedThisFrame: true));
+        Assert.Equal(0, pressed.Releases);
+        // A running settle still takes the correction release.
+        var running = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(running, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false, correctionOffset: 1.1f));
+        Assert.True(running.LastReleaseCorrection);
+        Assert.Equal(1, running.CorrectionReleases);
+    }
+
+    [Fact]
+    public void TheLegacyGuardDoesNotSwallowTheEndFrameRelease()
+    {
+        // The end-frame branch comes before the M40-T5 settle's guard (legacyRunning: another settle reported as running), so the re-press still releases the ended stop settle.
+        var st = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 0.40, 0.975f, own: true, stickHeld: true, excluded: false, running: false, legacyRunning: true, endedThisFrame: true));
+        Assert.Equal(1, st.Releases);
+    }
+
+    [Fact]
+    public void AnOwnRisingSpeedOnTheEndFrameReleasesWithoutTheStick()
+    {
+        // The own marine pushed off (the speed rises over its lowest since the begin by more than StopCancelRise) with the stick still let go.
+        var st = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 0.40, FootPinRules.StopCancelRise + 0.1f, own: true, stickHeld: false, excluded: false, running: false, legacyRunning: false, endedThisFrame: true));
+        Assert.Equal(1, st.Releases);
+        // Under the rise: nothing.
+        var slow = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(slow, 0.40, FootPinRules.StopCancelRise - 0.1f, own: true, stickHeld: false, excluded: false, running: false, legacyRunning: false, endedThisFrame: true));
     }
 
     [Fact]
