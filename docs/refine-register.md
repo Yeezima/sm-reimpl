@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4903 spec table rows: **3693 tagged**, 787 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 915 rows of the changes document.
+Scanned 4917 spec table rows: **3699 tagged**, 795 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 921 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -44,7 +44,7 @@ Scanned 4903 spec table rows: **3693 tagged**, 787 not tagged (read from data wi
 | Sound mix (critical) | 318 | 299 | 230 | 68 | 0 |
 | Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
-| Perks | 52 | 42 | 29 | 25 | 0 |
+| Perks | 58 | 48 | 30 | 29 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
@@ -53,18 +53,18 @@ Scanned 4903 spec table rows: **3693 tagged**, 787 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3693** | 3359 | 2531 | 1087 | 37 |
+| **All areas** | **3699** | 3365 | 2532 | 1091 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2433 |
-| confidence: medium | 1256 |
+| kind: ours | 2438 |
+| confidence: medium | 1257 |
 | confidence: low | 1163 |
-| notes: ours | 506 |
-| kind: interpretation | 481 |
-| notes: estimate | 398 |
+| notes: ours | 507 |
+| kind: interpretation | 482 |
+| notes: estimate | 401 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 112 |
@@ -3112,7 +3112,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-0024C0C2` | Spawn spots | the simulation's own grid (2 m apart, 1 m in from the edge) over the area; the check counts them with the same rule (metres) | kind: ours; confidence: medium | `World.StartAreaSpots` | Spawn spots: compare with SM1 by feel or video. Ours: the simulation's own grid (2 m apart, 1 m in from the edge) over the… | ☐ |
 | `R-C2FC23E9` | Spawn spot room in an edited area | a grid spot (2 m grid, 1 m in from the box's edge, as before) is kept only when the vertical column at it from the record bottom - 1 m to the record top crosses the shape (`MeshVolume.Crosses`), and the same at the four points 1 m from it along the area's own… (metres) | kind: ours; confidence: medium | ours (keeps the stock 1 m margin from the edited boundary too) | Spawn spot room in an edited area: compare with SM1 by feel or video. Ours: a grid spot (2 m grid, 1 m in from the box's edge, as before) is kept… | ☐ |
 
-### Perks (52)
+### Perks (58)
 
 *Spec section: Custom classes: loadout changes, perks and the wire (T2, T3a; protocol 22)*
 
@@ -3185,6 +3185,17 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5083A15E` | Melee damage dealt | ×1.35 (Master-Crafted ×2, `exclusive`: no other melee-damage modifier exists) on the user's melee attacks, the charge, the dash attack and the slash (the whole hit, its armour-only part too); not on blasts a melee step sets off (stomps) (multiplier) | kind: interpretation; confidence: medium | `melee_damage` | Melee damage dealt: compare with SM1 by counting hits to kill and by video of the health bar. Ours: ×1.35 (Master-Crafted ×2, exclusive: no other melee-damage modifier… | ☐ |
 | `R-D2333356` | Reaction immunity | no hit reaction while the stim works (`apply_upgrade_string mp_reaction_immunity`, read as for the slams, Weapons C); damage still applies | kind: interpretation; confidence: medium | `actn_stims_activated` | Reaction immunity: compare with SM1 by watching the reaction and timing it frame by frame. Ours: no hit reaction while the stim works (apply_upgrade_string… | ☐ |
 | `R-89D79C38` | Client | the stim's clip over the upper body (the brace's leg mask) during the use instead of the toss clip, in jump-pack flight too; at the release the action's sound (`play_sm_stimpack`) and its default entry's effects (`stimpack_heal_looping` at `fx_torso`, both… | kind: ours; kind: interpretation; confidence: low | wargear; ours | Client: compare with SM1 by feel or video. Ours: the stim's clip over the upper body (the brace's leg mask) during the… | ☐ |
+
+*Spec section: Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts (b4, branch `claude/b4-bolter-perks-1205`, 2026-12-05, rounds 2 and 3; Extended profile only; load-time weapon change, in the config hash; no protocol, wire or extras-wire change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-738DD827` | Armour (built in) | the bolter's armour-shield multipliers x1.2: 0.5 / 0.505 -> 0.6 / 0.606 (head / body) (multiplier) | kind: ours; notes: estimate | owner 2026-12-05 ("+ 20% vs armour"); applying it to the shield multipliers is ours | Armour (built in): compare with SM1 by counting hits to kill and by video of the health bar. Ours: the bolter's armour-shield multipliers x1.2: 0.5 / 0.505 -> 0.6 /… | ☐ |
+| `R-50AE5CFD` | Kraken's armour breaker | the entry's `armourshield_breaker` true has no simulated meaning in this engine (no hit-scan field; `DamageSpec.ShieldBreaker`: meaning not established), so it is not carried | kind: interpretation; confidence: medium; notes: ours | the data; ours (no rule to carry) | Kraken's armour breaker: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the entry's armourshield_breaker true has no simulated meaning in… | ☐ |
+| `R-8B1994BD` | Bolter Targeter equipped | the scatter tightens by a softened second step (`ExtendedBolter.StepAgain`): each scatter value the Targeter changes (initial angles, per-shot increase, maxima, decay, decay delay; hip and aim, every movement set and stage) becomes perk x (perk / data)^0.2… (degrees, degrees per s) | kind: ours; notes: estimate | owner 2026-12-05 (round 2 "Stack again"; round 3 "Soften it (Recommended)": "The second step goes halfway instead of fully: about 0.2° average, clearly tighter… | Bolter Targeter equipped: compare with SM1 with an overlaid screenshot taken from the same position. Ours: the scatter tightens by a softened second step… | ☐ |
+| `R-AA9AB892` | Kraken Bolts equipped | one more player pierced: points + the body cost (2 -> 3; costs and exit cone unchanged; `ExtendedBolter.Deeper`, the bolter's perk pierce) and the armour-shield multipliers the stronger of x1.4 the bolter's and the data's own Kraken variant's, per race and… (points, multiplier) | kind: ours; notes: estimate | owner 2026-12-05 (round 2 "pierces one more enemy and another +20% vs armour (+40% total)"; round 3 "At least the original (Recommended)": "Equipped Kraken… | Kraken Bolts equipped: compare with SM1 by feel or video. Ours: one more player pierced: points + the body cost (2 -> 3; costs and… | ☐ |
+| `R-3FFE8038` | Perk text | the class creator's and the in-match picker's values line under Bolter Targeter and Kraken Bolts says what plays: on an Extended page (the in-match picker's page is the match's own profile) it is built from the data's config with the Extended bolter applied… | kind: ours | review SF1 (lead 47); the text follows the rules | Perk text: compare with SM1 by feel or video. Ours: the class creator's and the in-match picker's values line under… | ☐ |
+| `R-23CD7165` | Restore switch | `--old-bolter-perks` on the server and every client: the data's bolter and both perks in Extended. It is a load parameter (`SimConfig.OldBolterPerks`, given to `GameplayTuning.LoadForMatch`), passed by the server to the bots it starts, and by a client started… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-bolter-perks on the server and every client: the data's bolter… | ☐ |
 
 ### Death and ragdoll (13)
 
@@ -6362,6 +6373,17 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-7DAF2C6B` | Its ammunition from the drops | ours (the lead's brief: "refilled by ammo boxes"; the install's boxes name no autocannon ammunition) | each drop gives it what it gives the Space Marine heavy bolter, into the clip, capped at 120 (before 2026-11-11 the drops' amounts ended before its index, so a box gave it nothing) | "Classic autocannon: ammunition boxes" | Its ammunition from the drops: compare with SM1 by feel or video. Ours: ours (the lead's brief: "refilled by ammo boxes"; the install's boxes… | ☐ |
 | `C-4A3FFE6B` | Its sounds | the owner's | the install's own autocannon sounds, not Musou's Stalker Bolter swap | "Classic autocannon: sounds" | Its sounds: compare with SM1 by feel or video. Ours: the owner's. | ☐ |
 | `C-B99513AB` | Its accuracy (2026-11-14) | the owner's ("equivalent to the stalker at range in terms of accuracy and spread"); keeping the heavy view kick ours | the Stalker Bolter's scatter (aimed 0.225 deg, +0.7 a shot, max 1.8; hip 0.4 deg) instead of the heavy bolter's (1.25 deg aimed, 1.9 hip); Musou's autocannon unchanged | "Classic autocannon: accuracy" | Its accuracy (2026-11-14): compare with SM1 by feel or video. Ours: the owner's ("equivalent to the stalker at range in terms of accuracy… | ☐ |
+
+#### The Extended bolter carries Bolter Targeter and Kraken Bolts (Extended profile, no flag of its own; spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts")
+
+| ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-FFEEC135` | Standard bolters carry Bolter Targeter's scatter (both races, gold twins; not the True Grit bolter) | the owner's ("Standard bolters only"); both races ours (the lead's side-parity reading) | the accuracy perk's scatter sets in full: initial 0.25 -> 0.125 (aimed 0.075 -> 0.03), climb 0.35 -> 0.21 (aimed 0.3 -> 0.17), decay 2.4 -> 2.6 | "Scatter (Bolter Targeter built in)" | Standard bolters carry Bolter Targeter's scatter (both…: compare with SM1 by feel or video. Ours: the owner's ("Standard bolters only"); both races ours (the lead's… | ☐ |
+| `C-5700536D` | Standard bolters carry Kraken Bolts' penetration and +20 % vs armour, not its rate, damage or armour multipliers | the owner's ("Pierce + 20% vs armour"); x1.2 on the shield multipliers ours | 2 points (passes two players, exit cone through props); shield x0.5 / x0.505 -> x0.6 / x0.606; keeps 25.4 damage and its own cooldown (not 0.155 s, 23.2 and x0.8); the armour breaker flag has no simulated meaning here | "Penetration (Kraken Bolts built in)", "Armour (built in)", "Kept values" | Standard bolters carry Kraken Bolts' penetration and +20 %…: compare with SM1 by shooting through a crate or a line of players and counting who is hit. Ours: the owner's ("Pierce + 20% vs armour"); x1.2 on the shield… | ☐ |
+| `C-E6028E18` | Bolter Targeter on the Extended bolter tightens the scatter by a softened second step | the owner's (round 2 "Stack again"; round 3 "Soften it (Recommended)": "The second step goes halfway instead of fully: about 0.2° average, clearly tighter than the built-in bolter but not a laser."); the ratio step, its 0.25..4 clamp and the power 0.2 (fitted to the 0.2° mean; the literal half measures 0.057°) ours | perk x (perk / data)^0.2: hip initial 0.125 -> 0.1088, climb 0.21 -> 0.1896, decay 2.6 -> 2.642; aimed 0.03 -> 0.025, climb 0.17 -> 0.1517; hip probe mean 0.196° | "Bolter Targeter equipped" | Bolter Targeter on the Extended bolter tightens the scatter…: compare with SM1 by feel or video. Ours: the owner's (round 2 "Stack again"; round 3 "Soften it… | ☐ |
+| `C-539E1CAF` | Kraken Bolts on the Extended bolter pierces one more player and takes the stronger of x1.4 and the data Kraken's armour multipliers, at the bolter's own rate and damage | the owner's (round 2 "pierces one more enemy and another +20% vs armour (+40% total)"; round 3 "At least the original (Recommended)": "Equipped Kraken uses the stronger of +40% or the data's 0.8 multiplier: about 20.3 per hit, never below Faithful's Kraken."); points + body cost and the bolter's rate and damage ours | 3 points; shield 0.8 / 0.8 on the install (x1.4 gives 0.7 / 0.707): 20.32 per hit | "Kraken Bolts equipped" | Kraken Bolts on the Extended bolter pierces one more player…: compare with SM1 by shooting through a crate or a line of players and counting who is hit. Ours: the owner's (round 2 "pierces one more enemy and another +20% vs… | ☐ |
+| `C-0B791D9D` | Both perks stay offered in every class, the customizer and the bot presets; the True Grit bolters keep the data's perk effects | the owner's ("We are not hiding them anymore"; "True grit should not have the effects ... built in") | the data's positions | "Perks in the lists", "Which bolters" | Both perks stay offered in every class, the customizer and…: compare with SM1 by feel or video. Ours: the owner's ("We are not hiding them anymore"; "True grit should not… | ☐ |
+| `C-29BEAE70` | The Ork Shoota keeps copying the data's bolter, not the Extended one | the owner's ("Keep the Shoota as is") | Shoota unchanged in Extended | "Ork Shoota" | The Ork Shoota keeps copying the data's bolter, not the…: compare with SM1 by feel or video. Ours: the owner's ("Keep the Shoota as is"). | ☐ |
 
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 

@@ -278,7 +278,7 @@ public partial class NetworkView : Node3D
             // --content: the server's profile (the Ork Boy as class 6 only with the Orks; Parity, --ork-data on both for the data's values), so the config hashes agree.
             var content = ProfileOverride ?? ContentArg();   // host rules M2: a join that follows the server's profile plays it (ModelViewer.TryProfileSwitch)
             GD.Print($"content: {ContentProfiles.Describe(content)}");
-            MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData); MemStep("tuning");
+            MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData, OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch)); MemStep("tuning");   // b4: --old-bolter-perks (the server needs it too: config hash)
             _config = WithPlayerCollisionArg(tuning.Config);   // sim/player-collision: --no-player-collision (NetworkView.Bodies.cs)
             _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(_config));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
             SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // item 5 review nit: Master's limiter ceiling for this profile from the start (the loading screen), not only from the first sound frame
