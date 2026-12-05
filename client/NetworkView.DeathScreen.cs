@@ -177,12 +177,13 @@ public partial class NetworkView
         _spawnList = newScreen && dead ? SpawnList(me) : null;
         SpawnPickTestFrame(dead);
         // Batch 4 (owner 2026-12-01 "HUD options"; follow-up card 2026-12-04): the screen follows the Options' HUD scale (the global one; the death screen has no part scale of its own).
-        if (_deathView is not null) _deathView.HudScale = HudOptions.Current.Scale;
+        if (_deathView is not null) _deathView.Hud = HudOptions.Current;
         if (_hudView is not null)
         {
             _hudView.Data.NewDeathScreen = newScreen || DeathDemoActive;
-            // M3b: while dead the HUD's reward lines and banner sit in the reward zone at the bottom centre, between the columns (Hud.DrawEvents).
-            if (_deathView?.RewardsZone() is { } zone) { _hudView.Data.DeadRewardTop = zone.Y0 + 26f; _hudView.Data.DeadMovieRewardShift = zone.Y0 - 310f + 96f; _hudView.Data.DeadBannerLowest = zone.Y1 - 4f; }   // review nit: from the window, before the first draw too
+            // M3b: while dead the HUD's reward lines and banner sit in the reward zone at the bottom centre, between the columns (Hud.DrawEvents). Batch 4 review S1: the HUD draws them in the Prompts
+            // part's frame, so the values are the zone taken back through that placement (the zone itself sized for the lines' drawn scale).
+            if (_deathView?.HudRewardValues() is { } v) { _hudView.Data.DeadRewardTop = v.Top; _hudView.Data.DeadMovieRewardShift = v.MovieShift; _hudView.Data.DeadBannerLowest = v.BannerLowest; }   // review nit: from the window, before the first draw too
         }
         // The fade follows the picked row's time left (a point 5 s after the spawn room); its length the spawn room's respawn time (1 s with Rapid Deployment, as approved).
         _deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SmClient.Customizer.Model;
 using SmNet;
 using SmSim;
 
@@ -71,8 +72,31 @@ public sealed class ClassicDeathLayoutResult
     public DeathBox List, Card, ArmoryZone;
     /// <summary>Zones the death screen keeps clear of: the HUD's vitals bar, kill feed and score box, and the reward zone (the HUD's reward lines and banner while dead).</summary>
     public DeathBox VitalsBar, Feed, ScoreBox, Rewards;
+    /// <summary>The reward zone's narrowest allowed width (window units: <see cref="ClassicDeathLayout.RewardsMinHalf"/> both sides at the reward lines' drawn scale).</summary>
+    public float RewardsMinW;
+    /// <summary>The HUD the zones were placed from (at the asked HUD scale, as the HUD draws them).</summary>
+    public DeathHud Hud;
 
     public IEnumerable<ClassicItem> Of(ClassicItemKind kind) { foreach (var i in Items) if (i.Kind == kind) yield return i; }
+}
+
+/// <summary>
+/// The HUD the Classic death screen shares the screen with (batch 4 review S2): the asked HUD scale and the drawn placements of the parts it keeps clear of or places (<see cref="HudLayout.Place"/>:
+/// the global scale times each part's own, moved parts where they were dropped), and whether the kill feed and the score panel are switched on. The HUD draws at the asked scale even when the death
+/// screen itself is drawn smaller (<see cref="ClassicDeathLayout.FitScale"/>), so the zones come from here, never from the death screen's drawn scale.
+/// </summary>
+public readonly record struct DeathHud(float Scale, HudPlacement Vitals, HudPlacement Feed, HudPlacement MatchBar, HudPlacement ScoreBox, HudPlacement Prompts, bool FeedShown, bool ScoreShown)
+{
+    /// <summary>The HUD of a settings set on a window of <paramref name="virtualW"/> x <paramref name="virtualH"/> virtual units.</summary>
+    public static DeathHud At(float virtualW, float virtualH, HudSettings s)
+    {
+        HudPlacement P(HudPart part) => HudLayout.Place(part, s.Part(part), s.PartScale(part), virtualW, virtualH, s.FeedLines);   // exactly as Hud.PlacementOf
+        return new DeathHud(ClassicDeathLayout.SafeScale(s.Scale), P(HudPart.Vitals), P(HudPart.KillFeed), P(HudPart.MatchBar), P(HudPart.ScoreBox), P(HudPart.Prompts),
+            s.PartShown(HudPart.KillFeed), s.PartShown(HudPart.MatchBar));
+    }
+
+    /// <summary>The default HUD (every part in its own place and size, every element on) at a global HUD scale.</summary>
+    public static DeathHud Default(float virtualW, float virtualH, float hudScale = 1f) => At(virtualW, virtualH, HudSettings.Default with { Scale = ClassicDeathLayout.SafeScale(hudScale) });
 }
 
 /// <summary>
@@ -117,27 +141,48 @@ public static class ClassicDeathLayout
     public static bool HudCentreHidden(bool newScreen, bool dead, bool ended, bool demo) => demo || (newScreen && dead && !ended);
 
     /// <summary>
-    /// The reward zone (the HUD's reward lines and banner while dead) for a window and a HUD scale (fitted: <see cref="FitScale"/>); it does not depend on the screen's contents, so the HUD can place
-    /// its lines before the first draw. At a HUD scale over 100 % it moves down by as much as the scaled card grows below its design bottom, and narrows to stay 8 clear of the scaled score box
-    /// (ours; the HUD's reward lines are centred and not scaled).
+    /// The reward zone (the HUD's reward lines and banner while dead) for a window, the death screen's drawn HUD scale and the HUD (<see cref="DeathHud"/>); it does not depend on the screen's
+    /// contents, so the HUD can place its lines before the first draw. The HUD draws its reward lines in the Prompts part's frame (Hud.DrawEvents inside <c>BeginPart(HudPart.Prompts)</c>), so they
+    /// are scaled by that part's drawn scale (the global scale times its own) about the part's anchor: the zone is that many times taller and wider (batch 4 review S1), centred where the frame puts
+    /// the screen's centre line, and <see cref="HudRewardValues"/> turns it into the values the HUD draws with. At a drawn scale over 100 % it moves down by as much as the scaled card grows below
+    /// its design bottom, and narrows to stay 8 clear of the score panel (ours).
     /// </summary>
-    public static DeathBox RewardsZone(float virtualW, float virtualH, float hudScale = 1f)
+    public static DeathBox RewardsZone(float virtualW, float virtualH, float hudScale, DeathHud hud)
     {
-        float u = UnitFor(virtualW), cx = virtualW / 2f, cy = virtualH / 2f, k = SafeScale(hudScale);
-        float X(float dx) => cx + (dx - DesignW / 2f) * u;
+        float u = UnitFor(virtualW), cy = virtualH / 2f, k = SafeScale(hudScale), sp = hud.Prompts.Scale;
         float Y(float dy) => cy + (dy - DesignH / 2f) * u;
-        var zone = new DeathBox(X(DesignW / 2f - RewardsHalf), Y(RewardsTop), X(DesignW / 2f + RewardsHalf), Y(RewardsBottom));
-        if (k <= 1f) return zone;
-        var (_, cay) = CardAnchor(virtualW, virtualH);
-        float down = MathF.Max(0f, cay + (Y(CardBottom) - cay) * k - Y(CardBottom));
-        zone = new DeathBox(zone.X0, zone.Y0 + down, zone.X1, zone.Y1 + down);
-        var (_, _, score) = Zones(virtualW, virtualH, k);
+        float centre = hud.Prompts.MapX(virtualW / 2f), half = RewardsHalf * u * sp, top = Y(RewardsTop);
+        if (k > 1f)
+        {
+            var (_, cay) = CardAnchor(virtualW, virtualH);
+            top += MathF.Max(0f, cay + (Y(CardBottom) - cay) * k - Y(CardBottom));
+        }
+        var zone = new DeathBox(centre - half, top, centre + half, top + (RewardsBottom - RewardsTop) * u * sp);
+        if (sp == 1f && k <= 1f && centre == virtualW / 2f) return zone;   // the original's zone (100 %: unchanged)
+        var (_, _, score) = Zones(virtualW, virtualH, hud);
         if (zone.Near(new DeathBox(float.MinValue / 4f, score.Y0, float.MaxValue / 4f, score.Y1), 8f))
         {
-            float half = MathF.Min(zone.X1 - cx, cx - (score.X1 + 8f) - 0.5f);
-            zone = new DeathBox(cx - half, zone.Y0, cx + half, zone.Y1);
+            if (score.X1 <= centre) half = MathF.Min(half, centre - (score.X1 + 8f) - 0.5f);
+            else if (score.X0 >= centre) half = MathF.Min(half, score.X0 - 8f - centre - 0.5f);
+            zone = new DeathBox(centre - half, zone.Y0, centre + half, zone.Y1);
         }
         return zone;
+    }
+
+    /// <summary>The reward zone with the default HUD at a HUD scale (asked and drawn the same).</summary>
+    public static DeathBox RewardsZone(float virtualW, float virtualH, float hudScale = 1f) => RewardsZone(virtualW, virtualH, hudScale, DeathHud.Default(virtualW, virtualH, hudScale));
+
+    /// <summary>
+    /// The values the HUD draws its reward lines with while dead (Hud.Data's DeadRewardTop, DeadMovieRewardShift and DeadBannerLowest), in the Prompts part's frame: the zone's top and bottom taken
+    /// back through the part's placement, so that once the HUD scales them (about the part's anchor) the first line sits 26 under the zone's top and the banner 4 over its bottom, each at the lines'
+    /// drawn scale. At the defaults the zone's own numbers (as before).
+    /// </summary>
+    public static (float Top, float MovieShift, float BannerLowest) HudRewardValues(DeathBox zone, HudPlacement prompts)
+    {
+        float s = prompts.Scale > 0f && float.IsFinite(prompts.Scale) ? prompts.Scale : 1f;
+        float Back(float y) => prompts.Default.Y + (y - prompts.Box.Y) / s;
+        float top = Back(zone.Y0);
+        return (top + 26f, top - 310f + 96f, Back(zone.Y1) - 4f);
     }
 
     // ---- the HUD scale (owner 2026-12-01, "HUD options": the HUD scale covers the death screen; batch 4 follow-up, 2026-12-04) ----
@@ -161,7 +206,7 @@ public static class ClassicDeathLayout
     /// <summary>The card's lowest point in the design (the third item tile's bottom).</summary>
     public const float CardBottom = ItemTop + 2f * ItemPitch + ItemTile;
     /// <summary>The reward zone's narrowest half width (design units) when it moves down beside the scaled score box.</summary>
-    public const float RewardsMinHalf = 180f;
+    public const float RewardsMinHalf = 100f;
 
     /// <summary>A design point (1920 x 1080 units) on a window: about the centre, by the unit.</summary>
     static (float X, float Y) Design(float virtualW, float virtualH, float dx, float dy)
@@ -174,27 +219,52 @@ public static class ClassicDeathLayout
     public static DeathBox ScaleAbout(DeathBox b, float ax, float ay, float k) =>
         k == 1f ? b : new DeathBox(ax + (b.X0 - ax) * k, ay + (b.Y0 - ay) * k, ax + (b.X1 - ax) * k, ay + (b.Y1 - ay) * k);
 
-    /// <summary>The HUD's zones at a HUD scale, scaled as the HUD scales those parts (<c>HudLayout</c>: the vitals bar toward the top centre, the kill feed toward the top-right corner, the score
-    /// box toward the bottom-left corner).</summary>
-    static (DeathBox Vitals, DeathBox Feed, DeathBox Score) Zones(float virtualW, float virtualH, float k)
+    /// <summary>Far off the screen: a switched-off part's zone.</summary>
+    static readonly DeathBox Nowhere = new(-1e6f, -1e6f, -1e6f + 1f, -1e6f + 1f);
+
+    /// <summary>A box of a part's default drawing where the HUD draws it (its placement).</summary>
+    static DeathBox Map(HudPlacement p, DeathBox b) => new(p.MapX(b.X0), p.MapY(b.Y0), p.MapX(b.X1), p.MapY(b.Y1));
+
+    /// <summary>
+    /// The HUD's zones where the HUD draws them (batch 4 review S2: its own placements at the asked scale, moved and per-part-scaled parts included): the vitals bar in the vitals' placement, the kill
+    /// feed in the feed's, the score panel (the team bars in the match bar's placement and the time and limit in the score box's: Hud.Fidelity draws them in those two frames). A switched-off feed or
+    /// score panel has no zone.
+    /// </summary>
+    static (DeathBox Vitals, DeathBox Feed, DeathBox Score) Zones(float virtualW, float virtualH, DeathHud hud)
     {
         float cx = virtualW / 2f;
-        var vitals = new DeathBox(cx - 300f, 122f, cx + 270f, 162f);
-        var feed = new DeathBox(MathF.Max(cx + DeathScreenLayout.CentreHalf + 8f, virtualW - 187f - 420f), 100f, virtualW - 20f, 230f);
-        var score = new DeathBox(80f, 845f, 600f, 970f);
-        return (ScaleAbout(vitals, cx, 0f, k), ScaleAbout(feed, virtualW, 0f, k), ScaleAbout(score, 0f, virtualH, k));
+        var vitals = Map(hud.Vitals, new DeathBox(cx - 300f, 122f, cx + 270f, 162f));
+        var feed = hud.FeedShown ? Map(hud.Feed, new DeathBox(MathF.Max(cx + DeathScreenLayout.CentreHalf + 8f, virtualW - 187f - 420f), 100f, virtualW - 20f, 230f)) : Nowhere;
+        var score = Nowhere;
+        if (hud.ScoreShown)
+        {
+            var bars = Map(hud.MatchBar, new DeathBox(80f, 845f, 600f, 970f));
+            var b = hud.ScoreBox.Box;
+            var clock = new DeathBox(b.X, b.Y, b.Right, b.Bottom);
+            score = new DeathBox(MathF.Min(bars.X0, clock.X0), MathF.Min(bars.Y0, clock.Y0), MathF.Max(bars.X1, clock.X1), MathF.Max(bars.Y1, clock.Y1));
+        }
+        return (vitals, feed, score);
     }
 
     /// <summary>
-    /// Lays the screen out. <paramref name="hudScale"/>: the Options' HUD scale (1: the original's layout, unchanged). With <paramref name="fit"/> the scale backs off toward 100 % as far as the window
-    /// needs (<see cref="FitScale"/>); without, it is used as given (the caller fitted it already).
+    /// Lays the screen out with the default HUD at <paramref name="hudScale"/> (the Options' HUD scale; 1: the original's layout, unchanged). With <paramref name="fit"/> the screen's scale backs off
+    /// toward 100 % as far as the window needs (<see cref="FitScale"/>); without, the screen is drawn at the asked scale.
     /// </summary>
     public static ClassicDeathLayoutResult Compute(float virtualW, float virtualH, ClassicDeathInputs input, DeathScreenLayout.Measure measure, float hudScale = 1f, bool fit = true)
     {
-        float wanted = SafeScale(hudScale);
-        float k = fit && wanted != 1f ? FitScale(virtualW, virtualH, wanted, measure) : wanted;
-        var r = ComputeAt(virtualW, virtualH, input, measure, k);
-        r.HudScaleWanted = wanted;
+        var hud = DeathHud.Default(virtualW, virtualH, hudScale);
+        return Compute(virtualW, virtualH, input, measure, hud, fit ? null : hud.Scale);
+    }
+
+    /// <summary>
+    /// Lays the screen out beside a HUD (<see cref="DeathHud"/>: its zones at the asked scale, where the HUD draws them). <paramref name="drawn"/>: the scale the screen's groups are drawn at (the
+    /// caller fitted it already); null: fitted here (<see cref="FitScale"/>).
+    /// </summary>
+    public static ClassicDeathLayoutResult Compute(float virtualW, float virtualH, ClassicDeathInputs input, DeathScreenLayout.Measure measure, DeathHud hud, float? drawn)
+    {
+        float k = drawn is { } d ? SafeScale(d) : FitScale(virtualW, virtualH, hud, measure);
+        var r = ComputeAt(virtualW, virtualH, input, measure, k, hud);
+        r.HudScaleWanted = hud.Scale;
         return r;
     }
 
@@ -204,9 +274,13 @@ public static class ClassicDeathLayout
     /// else the nearest that fits, stepping toward 100 % (where it always fits). It depends on the window and the wanted scale only, never on what this death shows, so the screen never changes size
     /// within a death. Ours.
     /// </summary>
-    public static float FitScale(float virtualW, float virtualH, float hudScale, DeathScreenLayout.Measure measure)
+    public static float FitScale(float virtualW, float virtualH, float hudScale, DeathScreenLayout.Measure measure) =>
+        FitScale(virtualW, virtualH, DeathHud.Default(virtualW, virtualH, hudScale), measure);
+
+    /// <summary>The drawn scale beside a HUD (its zones stay at the asked scale while the screen's groups back off; batch 4 review S2).</summary>
+    public static float FitScale(float virtualW, float virtualH, DeathHud hud, DeathScreenLayout.Measure measure)
     {
-        float wanted = SafeScale(hudScale);
+        float wanted = hud.Scale;
         if (wanted == 1f) return 1f;
         float dir = wanted > 1f ? -1f : 1f;
         int steps = (int)MathF.Ceiling(MathF.Abs(wanted - 1f) / FitStep);
@@ -215,7 +289,7 @@ public static class ClassicDeathLayout
         {
             float k = wanted + dir * i * FitStep;
             bool all = true;
-            foreach (var probe in probes) if (!Fits(ComputeAt(virtualW, virtualH, probe, measure, k))) { all = false; break; }
+            foreach (var probe in probes) if (!Fits(ComputeAt(virtualW, virtualH, probe, measure, k, hud))) { all = false; break; }
             if (all) return k;
         }
         return 1f;
@@ -232,7 +306,10 @@ public static class ClassicDeathLayout
             if (!i.Box.Inside(r.Virtual)) return false;
             if (i.Box.Near(r.VitalsBar, 8f) || i.Box.Near(r.Feed, 8f) || i.Box.Near(r.ScoreBox, 8f) || i.Box.Near(r.Rewards, 8f)) return false;
         }
-        if (!r.Rewards.Inside(r.Virtual) || r.Rewards.Near(r.ScoreBox) || r.Rewards.W < 2f * RewardsMinHalf * r.Unit - 0.01f) return false;
+        if (!r.Rewards.Inside(r.Virtual)) return false;
+        // The reward zone against the score panel: both are the HUD's own, so it counts against the scale only where the screen's growth causes it (over 100 % the zone moves down beside the panel)
+        // and the zone at 100 % is clear (on a narrow window with a large HUD the panel's clock already reaches the centre line: the HUD's own meeting, which no death screen scale changes).
+        if (!RewardsClearOfScore(r)) return false;
         return GroupsApart(r);
     }
 
@@ -323,25 +400,33 @@ public static class ClassicDeathLayout
         };
     }
 
-    /// <summary>The layout at a given HUD scale (no fitting): laid out at 100 %, the list's floor moved so the scaled list still ends above the reward zone, then each group scaled toward its anchor.</summary>
-    static ClassicDeathLayoutResult ComputeAt(float virtualW, float virtualH, ClassicDeathInputs input, DeathScreenLayout.Measure measure, float k)
+    /// <summary>
+    /// The layout at a given drawn scale beside a HUD (no fitting): laid out at 100 %, the list's floor moved so the scaled list still ends above the reward zone, then each group scaled toward its
+    /// anchor. The zones are the HUD's (at the asked scale), never the drawn scale's.
+    /// </summary>
+    static ClassicDeathLayoutResult ComputeAt(float virtualW, float virtualH, ClassicDeathInputs input, DeathScreenLayout.Measure measure, float k, DeathHud hud)
     {
         float u = UnitFor(virtualW), cx = virtualW / 2f, cy = virtualH / 2f;
-        var r = new ClassicDeathLayoutResult { Virtual = new DeathBox(0f, 0f, virtualW, virtualH), Unit = u, HudScale = k, HudScaleWanted = k };
-        (r.VitalsBar, r.Feed, r.ScoreBox) = Zones(virtualW, virtualH, k);
+        var r = new ClassicDeathLayoutResult { Virtual = new DeathBox(0f, 0f, virtualW, virtualH), Unit = u, HudScale = k, HudScaleWanted = hud.Scale, Hud = hud };
+        (r.VitalsBar, r.Feed, r.ScoreBox) = Zones(virtualW, virtualH, hud);
+        r.RewardsMinW = 2f * RewardsMinHalf * u * hud.Prompts.Scale;
         // Design to window: about the centre, by the unit.
         float X(float dx) => cx + (dx - DesignW / 2f) * u;
         float Y(float dy) => cy + (dy - DesignH / 2f) * u;
         DeathBox B(float x0, float y0, float x1, float y1) => new(X(x0), Y(y0), X(x1), Y(y1));
-        r.Rewards = RewardsZone(virtualW, virtualH, k);
+        r.Rewards = RewardsZone(virtualW, virtualH, k, hud);
 
         if (input.List is { } list)
         {
             // HUD scale: the list's floor (design units) such that the list, scaled toward its anchor, still ends at the original's floor.
             var (lax, lay) = ListAnchor(virtualW, virtualH);
-            float down = ListDrop(virtualW, virtualH, k);
-            float floorWindow = lay + (Y(ListFloor) - down - lay) / k;
-            float floor = (floorWindow - cy) / u + DesignH / 2f;
+            float down = ListDrop(virtualW, virtualH, k, hud);
+            float floor = ListFloor;
+            if (k != 1f || down != 0f)
+            {
+                float floorWindow = lay + (Y(ListFloor) - down - lay) / k;
+                floor = (floorWindow - cy) / u + DesignH / 2f;
+            }
             int from = r.Items.Count;
             r.List = ScaleGroup(r, from, SpawnList(r, list, input, measure, u, X, Y, B, floor), lax, lay, k, down);
         }
@@ -370,16 +455,44 @@ public static class ClassicDeathLayout
     }
 
     /// <summary>
-    /// How far the spawn list moves down at a HUD scale over 100 % (window units): as far as the scaled vitals bar grows below its 100 % bottom, plus what keeps the list's timer 8 under it
-    /// (the timer sits under the bar's left end once both are scaled). 0 at 100 % and below. Ours.
+    /// The reward zone keeps clear of the score panel (8 apart, at least <see cref="ClassicDeathLayoutResult.RewardsMinW"/> wide) where the screen's scale decides it: over 100 %, unless the zone
+    /// at 100 % already meets the panel (the HUD's own lines and clock on a narrow window with a large HUD).
     /// </summary>
-    public static float ListDrop(float virtualW, float virtualH, float k)
+    public static bool RewardsClearOfScore(ClassicDeathLayoutResult r) =>
+        r.HudScale <= 1f || !RewardsMeetScore(r.Rewards, r.ScoreBox, r.RewardsMinW) || RewardsMeetScore(RewardsZone(r.Virtual.W, r.Virtual.H, 1f, r.Hud), r.ScoreBox, r.RewardsMinW);
+
+    /// <summary>Whether a reward zone meets the score panel or was narrowed beside it past the lines' least width.</summary>
+    static bool RewardsMeetScore(DeathBox rewards, DeathBox score, float minW) => rewards.Near(score) || rewards.W < minW - 0.01f;
+
+    /// <summary>The half width (design units) of the column the list's timers stand in, centred over the first row (wider than "00:00" at its largest size).</summary>
+    public const float TimerHalf = 90f;
+
+    /// <summary>The room (design units) right of the first row the drop keeps for its pick key's cap.</summary>
+    public const float KeyRoom = KeyGap + 60f;
+
+    /// <summary>
+    /// How far the spawn list moves down (window units) to keep its timer and its first row (with the pick key's cap) 8 under the HUD's vitals bar where the HUD draws it (at the asked scale, moved
+    /// or part-scaled: <see cref="DeathHud"/>), each only where the bar comes within 8 of its column at the drawn scale; 0 when the bar stands below the first row or clear of both (at 100 % the bar
+    /// ends right of the timer and above the first row: the original's place). Ours.
+    /// </summary>
+    public static float ListDrop(float virtualW, float virtualH, float k, DeathHud hud)
     {
-        if (k <= 1f) return 0f;
-        var (vitals, _, _) = Zones(virtualW, virtualH, k);
-        var (_, lay) = ListAnchor(virtualW, virtualH);
-        return MathF.Max(0f, vitals.Y1 + 8f - lay);
+        var (vitals, _, _) = Zones(virtualW, virtualH, hud);
+        var (lax, lay) = ListAnchor(virtualW, virtualH);
+        float Sx(float dx) => lax + (Design(virtualW, virtualH, dx, 0f).X - lax) * k;
+        float Sy(float dy) => lay + (Design(virtualW, virtualH, 0f, dy).Y - lay) * k;
+        if (vitals.Y0 >= Sy(FirstTop + FirstH)) return 0f;
+        bool Over(float x0, float x1) => vitals.X1 + 8f > x0 && vitals.X0 - 8f < x1;
+        float drop = 0f;
+        // The timer's top as SpawnList places it (its line may be taller than the design's band on a narrow window).
+        float u = UnitFor(virtualW), timerTop = Design(virtualW, virtualH, 0f, FirstTop).Y - 5f * u - MathF.Max(TimerH * u, DeathScreenLayout.LineHeight(LevelAt(Label, u)));
+        if (Over(Sx(ListLeft + FirstW / 2f - TimerHalf), Sx(ListLeft + FirstW / 2f + TimerHalf))) drop = MathF.Max(drop, vitals.Y1 + 8f - (lay + (timerTop - lay) * k));
+        if (Over(Sx(ListLeft), Sx(ListLeft + FirstW + KeyRoom))) drop = MathF.Max(drop, vitals.Y1 + 8f - Sy(FirstTop));
+        return drop;
     }
+
+    /// <summary>The drop beside the default HUD at a HUD scale (asked and drawn the same).</summary>
+    public static float ListDrop(float virtualW, float virtualH, float k) => ListDrop(virtualW, virtualH, k, DeathHud.Default(virtualW, virtualH, k));
 
     static DeathBox SpawnList(ClassicDeathLayoutResult r, SpawnListModel list, ClassicDeathInputs input, DeathScreenLayout.Measure measure, float u, Func<float, float> X, Func<float, float> Y,
         Func<float, float, float, float, DeathBox> B, float listFloor)

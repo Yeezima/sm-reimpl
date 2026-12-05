@@ -21,6 +21,13 @@
   <ItemGroup>
     <!-- The networked view's engine-free look rules (customizer T7; the client's Godot code cannot be referenced from a test project). -->
     <Compile Include="..\..\client\Looks\*.cs" Link="ClientLooks\%(Filename)%(Extension)" />
+    <!-- batch 4 review S2: the Classic death screen keeps clear of the HUD where HudLayout.Place draws it -->
+    <Compile Include="..\..\client\Customizer\Model\HudLayout.cs" Link="ClientHud\HudLayout.cs" />
+    <Compile Include="..\..\client\Customizer\Model\HudSettings.cs" Link="ClientHud\HudSettings.cs" />
+    <Compile Include="..\..\client\Customizer\Model\TeamColours.cs" Link="ClientHud\TeamColours.cs" />
+    <Compile Include="..\..\client\Customizer\Model\GameOptions.cs" Link="ClientHud\GameOptions.cs" />
+    <Compile Include="..\..\client\Customizer\Model\CrosshairSettings.cs" Link="ClientHud\CrosshairSettings.cs" />
+    <Compile Include="..\..\client\Customizer\Model\ColourValue.cs" Link="ClientHud\ColourValue.cs" />
     <!-- feel/bullets: the visible bullets' engine-free path rules. -->
     <Compile Include="..\..\client\Bullets\*.cs" Link="ClientBullets\%(Filename)%(Extension)" />
     <!-- fx/impact-pass: the impact pass's engine-free rules (look choice, trail path, sword flare, the melee hit gate). -->

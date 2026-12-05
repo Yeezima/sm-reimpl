@@ -250,6 +250,9 @@ public class HudRedrawTests
         Assert.Contains("Name = \"DeathFade\"", fade);
         Assert.DoesNotContain("HudShown", fade);
         Assert.DoesNotContain("HudSession", fade);
+        // Batch 4 review S3: the fade's enable expression, pinned word for word, so it cannot gain a Hide HUD gate unnoticed (the owner's card: the fade stays under Hide HUD; Warfront's: WarfrontFallenTests).
+        Assert.Contains("_deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);", wiring);
+        foreach (var gate in new[] { "HudShown", "HudSession" }) Assert.DoesNotContain(gate, Regex.Match(wiring, @"_deathFade\?\.Step\([^;]*;").Value);
     }
 
     /// <summary>

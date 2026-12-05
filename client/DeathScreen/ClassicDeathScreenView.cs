@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using SmClient.Customizer;
+using SmClient.Customizer.Model;
 using SmClient.Looks;
 using SmSim;
 
@@ -28,13 +29,18 @@ public sealed partial class ClassicDeathScreenView : Control
     public event Action? ArmoryPressed;
 
     /// <summary>
-    /// The Options' HUD scale (owner 2026-12-01: it covers the death screen; batch 4 follow-up). The screen is drawn at it, or as near to it toward 100 % as fits the window clear of the HUD
-    /// (<see cref="ClassicDeathLayout.FitScale"/>, worked out once per window size and scale); each text at its level's size times the drawn scale.
+    /// The HUD options (owner 2026-12-01: the HUD scale covers the death screen; batch 4 follow-up): the screen is drawn at the global HUD scale, or as near to it toward 100 % as fits the window
+    /// clear of the HUD where the HUD draws its parts (<see cref="ClassicDeathLayout.FitScale"/>, worked out once per window size and settings); each text at its level's size times the drawn scale.
+    /// The HUD's reward lines while dead follow the Prompts part's placement (<see cref="HudRewardValues"/>).
     /// </summary>
-    public float HudScale { get; set; } = 1f;
+    public HudSettings Hud { get; set; } = HudSettings.Default;
+
+    /// <summary>The asked global HUD scale (a shorthand over <see cref="Hud"/>; the UI self-test sets it).</summary>
+    public float HudScale { get => Hud.Scale; set => Hud = Hud with { Scale = value }; }
 
     public ClassicDeathLayoutResult? LastLayout { get; private set; }
-    (Vector2 Size, float Wanted) _fitKey = (Vector2.Zero, float.NaN);
+    (Vector2 Size, HudSettings? Hud) _fitKey = (Vector2.Zero, null);
+    DeathHud _fitHud;
     float _fitted = 1f;
     /// <summary>The drawn HUD scale of what is being drawn (text sizes multiply by it).</summary>
     float _k = 1f;
@@ -94,19 +100,25 @@ public sealed partial class ClassicDeathScreenView : Control
         var size = GetViewportRect().Size;
         if (size.Y <= 0f || _font is null) return null;
         _scale = size.Y / 1080f;
-        return ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual, FittedScale(size), fit: false);
+        float k = FittedScale(size);
+        return ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual, _fitHud, k);
     }
 
     /// <summary>The HUD scale the screen is drawn at in a window of <paramref name="size"/> (fitted once per size and wanted scale; 1 before the font is loaded).</summary>
     public float FittedScale(Vector2 size)
     {
-        float wanted = ClassicDeathLayout.SafeScale(HudScale);
-        if (wanted == 1f || _font is null || size.Y <= 0f) return wanted == 1f ? 1f : _fitted;
-        if (_fitKey == (size, wanted)) return _fitted;
+        if (size.Y <= 0f) return 1f;
+        var hud = Hud;
+        if (ReferenceEquals(_fitKey.Hud, hud) && _fitKey.Size == size) return _fitted;
+        float vw = size.X / (size.Y / 1080f);
+        _fitHud = DeathHud.At(vw, 1080f, hud);
+        if (_fitHud.Scale == 1f) { _fitted = 1f; _fitKey = (size, hud); return 1f; }
+        if (_font is null) return _fitted;
         _scale = size.Y / 1080f;
-        _fitted = ClassicDeathLayout.FitScale(size.X / _scale, 1080f, wanted, MeasureVirtual);
-        _fitKey = (size, wanted);
-        GD.Print($"death screen: HUD scale {wanted:P0} drawn at {_fitted:P0} in {size.X:F0} x {size.Y:F0}");
+        ulong t0 = Time.GetTicksUsec();
+        _fitted = ClassicDeathLayout.FitScale(vw, 1080f, _fitHud, MeasureVirtual);
+        _fitKey = (size, hud);
+        GD.Print($"death screen: HUD scale {_fitHud.Scale:P0} drawn at {_fitted:P0} in {size.X:F0} x {size.Y:F0} ({(Time.GetTicksUsec() - t0) / 1000.0:F1} ms)");
         return _fitted;
     }
 
@@ -126,8 +138,15 @@ public sealed partial class ClassicDeathScreenView : Control
     {
         var size = GetViewportRect().Size;
         if (size.Y <= 0f) return null;
-        return ClassicDeathLayout.RewardsZone(size.X / (size.Y / 1080f), 1080f, FittedScale(size));
+        float k = FittedScale(size);
+        return ClassicDeathLayout.RewardsZone(size.X / (size.Y / 1080f), 1080f, k, _fitHud);
     }
+
+    /// <summary>
+    /// The values the HUD draws its reward lines and banner with while dead (Hud.Data's DeadRewardTop, DeadMovieRewardShift, DeadBannerLowest): the reward zone taken back through the Prompts part's
+    /// placement, which the HUD draws them in (batch 4 review S1); null before the view is in the tree.
+    /// </summary>
+    public (float Top, float MovieShift, float BannerLowest)? HudRewardValues() => RewardsZone() is { } zone ? ClassicDeathLayout.HudRewardValues(zone, _fitHud.Prompts) : null;
 
     public override void _Draw()
     {
