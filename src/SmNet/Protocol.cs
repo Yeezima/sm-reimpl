@@ -1297,7 +1297,7 @@ public static partial class Protocol
                 p = p with { PushYaw = pushYaw, PushDistance = pushDistance, PushTicks = pushTicks, BlindTicks = blind, RushLock = r.U8() };
                 int ready = r.U16(), raiseByte = r.U8(), raise = raiseByte & Combat.MaxRaiseTicks;
                 int bufferTicks = bufferLow | ((raiseByte >> 6) << 2);
-                if ((ready > 0 || raise > 0) != up) return null;   // disagrees with the slim "weapon up" bit
+                if (((ready > 0 && ready != MoveFire.TriggerLockValue) || raise > 0) != up) return null;   // disagrees with the slim "weapon up" bit (batch 4: the evade's trigger lock is the weapon down, MoveFire.ReadyUp)
                 if (buffered == 0 && bufferTicks != 0) return null;   // protocol 33: ticks without a buffered action
                 p = p with { ReadyTicks = ready, RaiseTicks = raise, BufferTicks = bufferTicks };
                 // Protocol 44: the three weapon indices are placed by the real slot in hand (the third store was read after the perk word).

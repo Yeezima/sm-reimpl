@@ -23,7 +23,7 @@ public class StabKeyTests
     internal static readonly SplashSpec StompBlast = new(7f, new DamageSpec(25f, 50f, 1f, 1f, 1f, 1f, false), [new(0f, 1f), new(7f, 1f)], false, true, "target_all");
     static readonly MeleeStep StompFinisher = new(T(40.5f), T(9.5f), 0f, 0f, T(25.5f), T(29.5f), 0f, 0f, 3.5f) { Stomp = StompBlast };
 
-    static SimConfig Config(bool marked = true) => new()
+    internal static SimConfig Config(bool marked = true) => new()
     {
         Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default: CancelDefaultTests)
         Classes =

@@ -92,11 +92,18 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
     {
         var c = Cfg(shipped);
         var (s, _) = RolledHolding(c);
+        // The swing's length with nothing held, for comparison (round 4, ruling S6: a locked trigger never ends it through the table's Fire column, 1.6 window 0.3 s-end).
+        var free = s with { ReadyTicks = 0, FireHeld = false };
+        Step(ref free, c, M);
+        int freeLength = 1;
+        for (; freeLength < 120 && free.MeleeStep > 0; freeLength++) Step(ref free, c, N);
         Step(ref s, c, F | M);
         Assert.True(s.MeleeStep > 0, "no swing");
-        int k = 0;
-        for (; k < 120 && s.MeleeStep > 0; k++) Step(ref s, c, F);
+        int k = 1;
+        for (; k < 120 && s.MeleeStep > 0; k++) Assert.False(Step(ref s, c, F).Fired, $"a shot in the swing on tick {k}");
         Assert.Equal(0, s.MeleeStep);
+        output.WriteLine($"swing length: {k} ticks with the locked trigger held, {freeLength} with nothing held");
+        Assert.Equal(freeLength, k);                                       // the locked trigger cut nothing
         Assert.True(MoveFire.TriggerLocked(s, c), "the swing cleared the lock");
         Assert.Equal(0, ShotsWhile(ref s, c, 30, F));
         ReleaseAndPressFires(ref s, c, "swing");
@@ -338,6 +345,191 @@ public class MoveFireRound3Tests(ITestOutputHelper output)
             float t = s.MeleeTime;
             Step(ref s, c, A);
             if (t < 0.3f - 1e-3f) { refused++; Assert.True(s.MeleeStep > 0, $"t {t:F3}: the strike ended"); }
+            else { ended++; Assert.Equal(0, s.MeleeStep); }
+        }
+        Assert.True(refused >= 5 && ended >= 3, $"refused {refused}, ended {ended}");
+    }
+
+    // ---- round 4: the snapshot's "weapon up" check, the locked and held triggers in the table's Fire column, the ledge and stab aim cells ----
+
+    [Fact]
+    public void A_locked_own_record_survives_the_wire()
+    {
+        var (s, _) = RolledHolding(Shipped);
+        Assert.Equal(MoveFire.TriggerLockValue, s.ReadyTicks);
+        var bytes = Protocol.Write(new Snapshot(1, 1, 1, [s], Self: s.PlayerId));
+        var snap = Assert.IsType<Snapshot>(Protocol.Read(bytes));       // review B1: the decoder's "weapon up" check refused every snapshot with the lock on
+        var back = Assert.Single(snap.Players);
+        Assert.Equal(s.ReadyTicks, back.ReadyTicks);
+        Assert.True(MoveFire.TriggerLocked(back, Shipped));
+        // As another player's (slim) record: the weapon down.
+        var other = Protocol.Write(new Snapshot(1, 1, 1, [s], Self: s.PlayerId + 1));
+        var slim = Assert.Single(Assert.IsType<Snapshot>(Protocol.Read(other)).Players);
+        Assert.Equal(0, slim.ReadyTicks);
+    }
+
+    [Fact]
+    public void Over_the_network_a_roll_with_the_trigger_held_refuses_no_snapshot()
+    {
+        var tactical = Shipped.Classes[Tactical];
+        var config = Shipped with { Classes = [tactical with { Side = Team.SpaceMarines }, tactical with { Side = Team.Chaos }] };
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(30), TimeSpan.Zero, 0), seed: 7, 0, config);
+        var client = h.AddClient(config, nonce: 93);
+        h.Run(TimeSpan.FromSeconds(1.5));
+        Assert.True(client.PlayerId > 0);
+        uint start = 0;
+        PlayerInput Input(int who, uint tick)
+        {
+            if (start == 0) start = tick + 5;
+            long k = (long)tick - start;
+            var b = k == 0 ? InputButtons.Jump : InputButtons.None;
+            if (k >= 1 && k < 90) b |= InputButtons.Fire;                    // held through the roll and 2 s past it
+            return new(tick, 0f, k == 0 ? 1f : 0f, 0f, b);
+        }
+        int refusedBefore = client.RefusedSnapshots, lockedTicks = 0, snapshotsWhileLocked = 0;
+        uint lastSnapshot = client.LatestSnapshotTick;
+        for (int i = 0; i < 4000; i++)
+        {
+            h.Step(Input);
+            if (h.Server.World.Players.TryGetValue(client.PlayerId, out var p) && MoveFire.TriggerLocked(p, config))
+            {
+                lockedTicks++;
+                if (client.LatestSnapshotTick != lastSnapshot) snapshotsWhileLocked++;
+            }
+            lastSnapshot = client.LatestSnapshotTick;
+        }
+        output.WriteLine($"locked on the server for {lockedTicks} ms; {snapshotsWhileLocked} snapshots taken meanwhile; refused {client.RefusedSnapshots - refusedBefore}");
+        Assert.True(lockedTicks > 500, "the lock never held on the server");
+        Assert.Equal(refusedBefore, client.RefusedSnapshots);
+        Assert.True(snapshotsWhileLocked > 10, "the client took no snapshot while the lock held");
+    }
+
+    [Theory]
+    [MemberData(nameof(Tables))]
+    public void A_locked_trigger_never_cuts_a_charge_through_the_table(bool faithfulKit)
+    {
+        // A roll with the trigger held, then (still held) a charge: the charge runs its full length (the table's 5.6 would end it at 0.3 s for a trigger that is not locked).
+        var c = faithfulKit ? Shipped with { Reactions = Reaction.Placeholders } : Shipped;
+        var (s, _) = RolledHolding(c);
+        for (int i = 0; i < 30; i++) Step(ref s, c, F | S, 0f, 1f);
+        var free = s with { ReadyTicks = 0, FireHeld = false };
+        Step(ref free, c, S | InputButtons.MeleeHeavy, 0f, 1f);
+        int freeLength = 1;
+        for (; freeLength < 120 && free.Rush == RushPhase.Rush; freeLength++) Step(ref free, c, S, 0f, 1f);
+        Step(ref s, c, F | S | InputButtons.MeleeHeavy, 0f, 1f);
+        Assert.Equal(RushPhase.Rush, s.Rush);
+        int k = 1;
+        for (; k < 120 && s.Rush == RushPhase.Rush; k++) Assert.False(Step(ref s, c, F | S, 0f, 1f).Fired, $"a shot in the charge on tick {k}");
+        output.WriteLine($"charge length: {k} ticks with the locked trigger held, {freeLength} without");
+        Assert.Equal(freeLength, k);
+        Assert.True(freeLength > 9, "the charge is no longer than 0.3 s");
+        Assert.True(MoveFire.TriggerLocked(s, c));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_semi_automatic_trigger_held_from_before_a_charge_fires_once_at_0_3_s(bool faithful)
+    {
+        // Under move fire (extended) the shot leaves on the end tick with Shift + W still held. Without move fire (faithful) Shift + W held keeps the weapon down as a sprint, and a fresh
+        // press that ends the charge shoots after the weapon's raise: there the held trigger must do exactly what that fresh press does, once.
+        var c = (faithful ? Faithful : On) with { Cancel = CancelLive.Of(CancelData.Shipped) };
+        var after = faithful ? F : S | F;
+        (int End, List<int> Shots) Run(bool heldFromStart)
+        {
+            var s = Sprinted(c, Tactical, WeaponSlot.Pistol);                // the bolt pistol: semi-automatic
+            Step(ref s, c, S | InputButtons.MeleeHeavy | (heldFromStart ? F : InputButtons.None), 0f, 1f);
+            Assert.Equal(RushPhase.Rush, s.Rush);
+            var shots = new List<int>(); int end = -1;
+            for (int k = 1; k < 30; k++)
+            {
+                bool was = s.Rush == RushPhase.Rush; int ticks = s.RushTicks;
+                var b = heldFromStart || k >= 9 ? after : (faithful ? InputButtons.None : S);
+                if (Step(ref s, c, b, 0f, 1f).Fired) shots.Add(k);
+                if (was && s.Rush != RushPhase.Rush && end < 0) end = ticks;
+            }
+            return (end, shots);
+        }
+        var held = Run(true); var fresh = Run(false);
+        output.WriteLine($"{(faithful ? "faithful" : "extended")}: held from before: ended after {held.End} ticks, shots on {string.Join(",", held.Shots)}; fresh press at 0.3 s: ended after {fresh.End}, shots on {string.Join(",", fresh.Shots)}");
+        Assert.Equal(9, held.End);
+        Assert.Equal(fresh.End, held.End);
+        Assert.Equal(fresh.Shots, held.Shots);                              // the 0.3 s end counts as the press
+        Assert.Single(held.Shots);                                           // one shot, none after while still held
+        if (!faithful) Assert.Equal([9], held.Shots);                        // move fire: on the end tick
+    }
+
+    [Fact]
+    public void A_charge_weapon_held_from_before_a_charge_starts_charging_at_0_3_s()
+    {
+        var c = Shipped;
+        var s = Sprinted(c, TacticalPlasma, WeaponSlot.Pistol);              // the plasma pistol: a charge weapon
+        Step(ref s, c, S | InputButtons.MeleeHeavy | F, 0f, 1f);
+        Assert.Equal(RushPhase.Rush, s.Rush);
+        for (int k = 1; k < 9; k++) { Step(ref s, c, S | F, 0f, 1f); Assert.False(s.Charging, $"charging in the charge on tick {k}"); }
+        Step(ref s, c, S | F, 0f, 1f);
+        Assert.NotEqual(RushPhase.Rush, s.Rush);
+        Assert.True(s.Charging, "the 0.3 s end did not start the weapon's charge");
+    }
+
+    [Fact]
+    public void A_held_trigger_whose_weapon_cannot_fire_cuts_no_charge()
+    {
+        var c = Shipped;
+        var s = Sprinted(c, Tactical, WeaponSlot.Ranged) with { Clip = 0 };   // empty
+        var free = s;
+        Step(ref free, c, S | InputButtons.MeleeHeavy, 0f, 1f);
+        int freeLength = 1;
+        for (; freeLength < 120 && free.Rush == RushPhase.Rush; freeLength++) Step(ref free, c, S, 0f, 1f);
+        Step(ref s, c, S | InputButtons.MeleeHeavy | F, 0f, 1f);
+        int k = 1;
+        for (; k < 120 && s.Rush == RushPhase.Rush; k++) Step(ref s, c, S | F, 0f, 1f);
+        Assert.Equal(freeLength, k);
+    }
+
+    [Theory]
+    [MemberData(nameof(Tables))]
+    public void Aim_and_switch_in_a_ledge_charge_count_the_charge_s_ground_ticks(bool faithful)
+    {
+        // Cells 7.7 (aim) and 7.9 (switch), window 0.3 s-end. The charge's clock (RushTicks) waits while it is held in the air (Rush.Begin, Held), so "0.3 s" counts the charge's ticks
+        // before it left the ledge (documented, spec "Cancel table"): a charge that left before 0.3 s is not ended in the air, one that left after is.
+        var c = (faithful ? Faithful : On) with { Cancel = CancelLive.Of(CancelData.Shipped) };
+        int early = 0, late = 0;
+        foreach (float from in new[] { -3f, -4f, -5f, -6f, -8f, -10f, -12f, -14f, -18f })
+        foreach (var press in new[] { A, InputButtons.Switch })
+        {
+            var world = Ledge(0f, 6f);
+            var start = Combat.Respawned(new PlayerState(1, new Vector3(0f, from, 6f), Vector3.Zero, 0f, true) { Class = Tactical, Equipment = 0 }, c) with { Slot = WeaponSlot.Ranged, Grounded = true };
+            (InputButtons, float) Lead(int k) => k < 20 ? (S, 1f) : k == 20 ? (S | InputButtons.MeleeHeavy, 1f) : (N, 0f);
+            var plain = RunIn(world, c, start, 70, Lead);
+            int air = plain.FindIndex(r => r.S.Rush == RushPhase.Rush && !r.S.Grounded);
+            if (air < 0 || air + 2 >= plain.Count || plain[air + 1].S.Rush != RushPhase.Rush || plain[air + 1].S.Grounded) continue;
+            int frozen = plain[air].S.RushTicks;
+            var run = RunIn(world, c, start, 70, k => { var (b, my) = Lead(k); return (b | (k == air + 1 ? press : N), my); });
+            bool ended = run[air + 1].S.Rush != RushPhase.Rush;
+            output.WriteLine($"{press} from {from} m: left the ledge after {frozen} ticks; ended in the air {ended}");
+            if (frozen < 9) { early++; Assert.False(ended, $"{press}: ended in the air with {frozen} ground ticks"); }
+            else { late++; Assert.True(ended, $"{press}: not ended in the air with {frozen} ground ticks"); }
+        }
+        Assert.True(early > 0 && late > 0, $"early {early}, late {late}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Tables))]
+    public void Aim_in_the_power_sword_stab_does_nothing_before_0_3_s_and_ends_it_after(bool faithful)
+    {
+        var c = StabKeyTests.Config() with { Cancel = CancelLive.Of(CancelData.Shipped), Extras = faithful ? ContentExtras.None : ContentExtras.FirstShot };
+        int refused = 0, ended = 0;
+        for (int idle = 0; idle < 30; idle++)
+        {
+            var s = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0 }, c);
+            s = Combat.StepPlayer(s, new PlayerInput(0, 0f, 0f, 0f, InputButtons.Stab), c, out _);
+            Assert.Equal(3, s.MeleeStep);
+            for (int i = 0; i < idle; i++) s = Combat.StepPlayer(s, new PlayerInput(0, 0f, 0f, 0f, N), c, out _);
+            if (s.MeleeStep != 3) break;
+            float t = s.MeleeTime;
+            s = Combat.StepPlayer(s, new PlayerInput(0, 0f, 0f, 0f, A), c, out _);
+            if (t < 0.3f - 1e-3f) { refused++; Assert.Equal(3, s.MeleeStep); }
             else { ended++; Assert.Equal(0, s.MeleeStep); }
         }
         Assert.True(refused >= 5 && ended >= 3, $"refused {refused}, ended {ended}");

@@ -41,9 +41,12 @@ public static class CancelGate
         public bool ZeroStick;
         public int Queue, Block;   // bits of InputBuffer.Bit
         public int EndRow = -1;
+        /// <summary>Batch 4 round 4 (lead 47's ruling S6, the owner's "Shoot at 0.3 s"): the Fire column ended the action; a trigger held from before then counts as a fresh press on this tick
+        /// (a semi-automatic weapon fires once, a charge weapon starts its charge), as the press the end stands for.</summary>
+        public bool FireEnds;
 
-        /// <summary>The state before the tick's rules: the action in progress ended when a cell said Yes.</summary>
-        public PlayerState Begin(PlayerState s, SimConfig c) => EndRow >= 0 ? EndAction(s, c, EndRow) : s;
+        /// <summary>The state before the tick's rules: the action in progress ended when a cell said Yes (and a trigger held into a Fire end taken as a fresh press).</summary>
+        public PlayerState Begin(PlayerState s, SimConfig c) => EndRow < 0 ? s : FireEnds ? EndAction(s, c, EndRow) with { FireHeld = false } : EndAction(s, c, EndRow);
 
         /// <summary>The input the tick's rules see: the dropped buttons and stick removed.</summary>
         public PlayerInput Filter(PlayerInput input)
@@ -87,6 +90,10 @@ public static class CancelGate
         int elapsed = ElapsedMs(c, s, row);
         Plan? plan = null;
 
+        // Batch 4 round 4 (lead 47's ruling S6): a trigger locked since a no-shot evade (MoveFire.TriggerLocked) never ends an action through the Fire column, and neither does a trigger whose
+        // weapon could not fire on this tick (none in hand, mid-switch, empty, reloading, overheated or venting: MoveFire.CanCarry); the cell then acts as not in force (Fire dropped, nothing ended).
+        bool fireCannotEnd = MoveFire.TriggerLocked(s, c) || !MoveFire.CanCarry(Loadouts.InHand(c, s), s.SwitchLeft, s.Clip, s.Overheated, s.Venting, s.ReloadLeft);
+
         void Consider(int col, InputButtons button, BufferedAction action, bool back = false, bool stick = false)
         {
             if (!table.EditedFor(row, col, cls, weapon, out var cell) || cell.State is CancelState.NotApplicable or CancelState.Inherit) return;
@@ -101,7 +108,8 @@ public static class CancelGate
                 default: force = false; break;
             }
             plan ??= new Plan();
-            if (force) { plan.EndRow = row; return; }
+            if (force && col == CancelCol.Fire && fireCannotEnd) force = false;
+            if (force) { plan.EndRow = row; if (col == CancelCol.Fire) plan.FireEnds = true; return; }
             plan.Drop |= button;
             if (stick || back) plan.ZeroStick = true;
             if (action != BufferedAction.None) { if (queue) plan.Queue |= InputBuffer.Bit(action); else plan.Block |= InputBuffer.Bit(action); }
@@ -241,7 +249,10 @@ public static class CancelGate
         return InForce(cell, ElapsedMs(c, s, row)) == true ? EndAction(s, c, row) : s;
     }
 
-    /// <summary>The state with the action in <paramref name="row"/> ended (the way the data's own cancels end it): nothing of it is left to wait for, and the next action may start this tick.</summary>
+    /// <summary>
+    /// The state with the action in <paramref name="row"/> ended (the way the data's own cancels end it): the next action may start this tick. A charge or tackle keeps the spacing its start set
+    /// (<see cref="PlayerState.RushLock"/>; batch 4 round 3, owner "Keep the 1 s gap"), so the next charge waits out the 1 s from that start unless a melee attack lifts it.
+    /// </summary>
     public static PlayerState EndAction(PlayerState s, SimConfig c, int row)
     {
         if (row == CancelRow.MeleeLight || row == CancelRow.MeleeLightLast || row == CancelRow.MeleeHeavy || row == CancelRow.MeleeStomp || row == CancelRow.MeleeStab)
