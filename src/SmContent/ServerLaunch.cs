@@ -9,11 +9,12 @@ namespace SmContent;
 /// <param name="ExtraArgs">Extra server arguments appended last, verbatim (added content that starts its own kind of server, e.g. the local Warfront campaign); null: none, the list is unchanged.</param>
 /// <param name="Weather">Weather W3 (added content, the extended profile only): the Classic PvP weather the server runs (<c>--weather</c>: a preset key such as <c>rain</c>, or <c>random</c>); null: none given, the server shows None. The Host panel (client/Extras/Weather) sets it; a null is the launch of every earlier build.</param>
 /// <param name="WarfrontFaction">Chaos Warfront C1 (added content, the Warfront profile only): the enemy of the next new campaign (<c>--warfront-faction</c>: <c>orks</c> or <c>chaos</c>); null: none given, the server alternates (Orks first). The Host panel (client/Extras/Warfront/Chaos) sets it; a null is the launch of every earlier build.</param>
+/// <param name="OldBolterPerks">b4 (2026-12-05): the client runs <c>--old-bolter-perks</c> (the Extended bolter's restore switch), so its hosted server and bots get it too (config hash).</param>
 /// <param name="Difficulty">Easy: the server scales the damage bots deal (<c>--bot-damage-scale</c> <see cref="HostBots.EasyDamageScale"/>); Normal: unscaled.</param>
 public sealed record HostOptions(string Mode, int Port, bool LocalOnly, string GameDir, bool AllowCustomEmblems = false, string? Content = null,
     int Bots = HostBots.DefaultCount, BotDifficulty Difficulty = BotDifficulty.Easy, string? Map = null, string? Maps = null,
     bool DevTools = false, string? DevBotExe = null, string? DevBotProject = null,
-    IReadOnlyList<string>? ExtraArgs = null, string? Weather = null, string? WarfrontFaction = null);
+    IReadOnlyList<string>? ExtraArgs = null, string? Weather = null, string? WarfrontFaction = null, bool OldBolterPerks = false);
 
 /// <summary>
 /// The pure parts of starting the bundled dedicated server from the client (the process handling is in the client): where the executable is looked for,
@@ -27,6 +28,8 @@ public static class ServerLaunch
     public const string LocalAddress = "127.0.0.1";
     /// <summary>The line the server prints once it is listening (<c>smserver on UDP &lt;port&gt;</c>).</summary>
     public const string ReadyPrefix = "smserver on UDP";
+    /// <summary>The Extended bolter's restore switch (b4, 2026-12-05), the same on the server and the client.</summary>
+    public const string OldBolterPerksSwitch = "--old-bolter-perks";
 
     /// <summary>
     /// Executable names looked for next to the client, in order: the platform's name directly beside it, then in a <c>server</c> folder below it, then in a
@@ -134,6 +137,7 @@ public static class ServerLaunch
             if (!string.IsNullOrWhiteSpace(options.DevBotExe)) { args.Add("--dev-bot-exe"); args.Add(options.DevBotExe); }
             if (!string.IsNullOrWhiteSpace(options.DevBotProject)) { args.Add("--dev-bot-project"); args.Add(options.DevBotProject); }
         }
+        if (options.OldBolterPerks) args.Add(OldBolterPerksSwitch);   // b4: the client's --old-bolter-perks reaches the server it hosts
         if (options.ExtraArgs is { Count: > 0 }) args.AddRange(options.ExtraArgs);   // added content: its own flags, after everything else
         return args;
     }

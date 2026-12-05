@@ -111,13 +111,15 @@ public static class HostBots
     /// player's <c>logs\godot.log</c>, see <see cref="BotLogs"/>), then after <c>--</c> the connect, <c>--bot --no-sound --no-hud</c>, side, class and the content profile.
     /// A headless <c>--bot</c> is a lean bot by itself (SmNet.LeanBot: perf/lean-bots' skipped loads plus perf/pass-1's frame cap and physics rate); no flag is needed.
     /// </summary>
-    public static List<string> ClientArguments(int port, BotSlot slot, string? content, string? projectPath = null, string? logFile = null)
+    /// <param name="oldBolterPerks">b4 (2026-12-05): the hosting server runs <c>--old-bolter-perks</c>, so the bot needs it too (config hash).</param>
+    public static List<string> ClientArguments(int port, BotSlot slot, string? content, string? projectPath = null, string? logFile = null, bool oldBolterPerks = false)
     {
         var args = new List<string> { "--headless" };
         if (!string.IsNullOrWhiteSpace(projectPath)) { args.Add("--path"); args.Add(projectPath); }
         if (!string.IsNullOrWhiteSpace(logFile)) { args.Add("--log-file"); args.Add(logFile); }
         args.AddRange(["--", "--connect", ServerLaunch.LocalHost(port), "--bot", "--no-sound", "--no-hud", "--side", slot.Side, "--class", slot.Class]);
         if (!string.IsNullOrWhiteSpace(content)) { args.Add("--content"); args.Add(content); }
+        if (oldBolterPerks) args.Add(ServerLaunch.OldBolterPerksSwitch);
         return args;
     }
 

@@ -29,9 +29,9 @@ public sealed partial record GameplayTuning
             config = MusouLoadout.Prepare(config with { MusouRules = MusouTuning.Load(gameDir, notes), LibrarianVariant = librarian });
         }
         else if (config.Extras.HasFlag(ContentExtras.Autocannon)) config = ClassicAutocannon.Append(config, gameDir, notes);   // Classic PvP's autocannon (owner 2026-11-11); Musou is never combined with it
-        if (ExtendedBolter.Applies(config.Extras))   // the Extended bolter (b4, owner 2026-12-05): Bolter Targeter's scatter and Kraken Bolts' penetration built in, both perks hidden
+        if (ExtendedBolter.Applies(config.Extras))   // the Extended bolter (b4, owner 2026-12-05): Bolter Targeter's scatter, Kraken Bolts' penetration and +20 % vs armour built in, the perks stacking on top
         {
-            if (Environment.GetEnvironmentVariable(OldBolterPerksVariable) == "1") notes.Add($"{ExtendedBolter.Who}: OLD (--old-bolter-perks / {OldBolterPerksVariable}=1, restore switch): the data's bolter and both perks");
+            if (config.OldBolterPerks) notes.Add($"{ExtendedBolter.Who}: OLD (--old-bolter-perks, restore switch; clients need it too): the data's bolter and bolter perks");
             else config = ExtendedBolter.Apply(config, notes);
         }
         if (config.Extras.HasFlag(ContentExtras.Executions)) ExecutionsLoad(ref config, gameDir, notes);   // EXECUTIONS-HOOK: executions X2/X3 (the catalogue on the config), after every other load so it sees the final classes and weapons

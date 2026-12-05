@@ -83,7 +83,7 @@ public sealed record ServerArguments
     public bool OldHopRules { get; init; }
     /// <summary>First shot (player feel item 1, 2026-11-30) restore switch <c>--old-first-shot</c>: the faithful raise wait, sprint block and pistol cancel under the first-shot flag (Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldFirstShot { get; init; }
-    /// <summary>The Extended bolter (b4, owner 2026-12-05) restore switch <c>--old-bolter-perks</c>: the data's standard bolter and Bolter Targeter and Kraken Bolts offered in Extended (<see cref="SmContent.GameplayTuning.OldBolterPerksVariable"/>; config hash: clients need it too).</summary>
+    /// <summary>The Extended bolter (b4, owner 2026-12-05) restore switch <c>--old-bolter-perks</c>: the data's standard bolter and Bolter Targeter and Kraken Bolts offered in Extended (<see cref="SmSim.SimConfig.OldBolterPerks"/>; config hash: clients need it too).</summary>
     public bool OldBolterPerks { get; init; }
     /// <summary>Death screen M3b (2026-12-01) restore switch <c>--old-spawn-times</c>: every respawn choice waits the normal time and a choice stands until changed (<see cref="SmSim.SimConfig.ClassicSpawnTimes"/>; config hash: clients need it too).</summary>
     public bool OldSpawnTimes { get; init; }
@@ -217,7 +217,7 @@ public static class ServerCommandLine
           --old-ledge-cancel           switch: restore: a light press keeps a ledge charge's momentum (clients need --old-ledge-cancel too)
           --old-hop-rules              switch: restore: no ledge jump after a charge, no shortening of the melee wait by a hop, no hop out of the aerial tackle (clients need --old-hop-rules too)
           --old-first-shot             switch: restore the raise wait before the first shot, the no-fire sprint and the old pistol cancel in Extended and Warfront (clients need --old-first-shot too)
-          --old-bolter-perks           switch: restore the data's standard bolter and offer Bolter Targeter and Kraken Bolts in Extended (clients need --old-bolter-perks too)
+          --old-bolter-perks           switch: the data's standard bolter and bolter perks in Extended (clients need --old-bolter-perks too)
           --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)

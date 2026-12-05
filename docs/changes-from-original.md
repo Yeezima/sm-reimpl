@@ -201,14 +201,15 @@ The owner (2026-11-11): "add the autocannon to classic pvp mode with everything 
 
 ### The Extended bolter carries Bolter Targeter and Kraken Bolts (Extended profile, no flag of its own; spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts")
 
-The owner, 2026-12-05: "make the bolter more accurate with sustained fire and penetrate armor better (basically apply both perks to the bolter by default". `--content faithful` and `--old-bolter-perks` keep the original bolter and perks.
+The owner, 2026-12-05: "make the bolter more accurate with sustained fire and penetrate armor better (basically apply both perks to the bolter by default"; round 2: "Pierce + 20% vs armour", the perks changed rather than hidden, "stack again yes for the tactical bolters", True Grit unchanged. `--content faithful` and `--old-bolter-perks` keep the original bolter and perks.
 
 | What | Ours / the owner's | Value | Spec row |
 |---|---|---|---|
 | Standard bolters carry Bolter Targeter's scatter (both races, gold twins; not the True Grit bolter) | the owner's ("Standard bolters only"); both races ours (the lead's side-parity reading) | the accuracy perk's scatter sets in full: initial 0.25 -> 0.125 (aimed 0.075 -> 0.03), climb 0.35 -> 0.21 (aimed 0.3 -> 0.17), decay 2.4 -> 2.6 | "Scatter (Bolter Targeter built in)" |
-| Standard bolters carry Kraken Bolts' penetration, not its rate or armour multipliers | the owner's ("Armour + pierce only") | 2 points (passes two players); keeps 25.4 damage, its own cooldown and shield x0.5 / x0.505 (not 0.155 s and x0.8); the armour breaker flag has no simulated meaning here | "Penetration (Kraken Bolts built in)", "Kept values" |
-| Both perks hidden from every class and the customizer in Extended; saved picks play the class default | the owner's ("Hide them"); keeping the pick in the profile file for Faithful ours | Bolter Targeter and Kraken Bolts out of the perk lists | "The perks hidden" |
-| The Gunner / Warpfire bot preset is not drawn in Extended | ours (it names Bolter Targeter) | Faithful only | "Bots" |
+| Standard bolters carry Kraken Bolts' penetration and +20 % vs armour, not its rate, damage or armour multipliers | the owner's ("Pierce + 20% vs armour"); x1.2 on the shield multipliers ours | 2 points (passes two players, exit cone through props); shield x0.5 / x0.505 -> x0.6 / x0.606; keeps 25.4 damage and its own cooldown (not 0.155 s, 23.2 and x0.8); the armour breaker flag has no simulated meaning here | "Penetration (Kraken Bolts built in)", "Armour (built in)", "Kept values" |
+| Bolter Targeter on the Extended bolter tightens the scatter by the same step again | the owner's ("Stack again"); the ratio step and its 0.25..4 clamp ours | hip initial 0.125 -> 0.0625, climb 0.21 -> 0.126, decay 2.6 -> 2.8167; aimed 0.03 -> 0.012, climb 0.17 -> 0.0963 | "Bolter Targeter equipped" |
+| Kraken Bolts on the Extended bolter pierces one more player and x1.4 vs armour in all, at the bolter's own rate and damage | the owner's ("pierces one more enemy and another +20% vs armour (+40% total)"); points + body cost and the bolter's rate and damage ours | 3 points; shield x0.7 / x0.707 (below the data Kraken's x0.8) | "Kraken Bolts equipped" |
+| Both perks stay offered in every class, the customizer and the bot presets; the True Grit bolters keep the data's perk effects | the owner's ("We are not hiding them anymore"; "True grit should not have the effects ... built in") | the data's positions | "Perks in the lists", "Which bolters" |
 
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 

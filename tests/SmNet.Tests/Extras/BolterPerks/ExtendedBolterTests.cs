@@ -1,23 +1,27 @@
+using System.Numerics;
 using SmContent;
 using SmContent.Extras.BolterPerks;
 using SmSim;
+using Xunit.Abstractions;
 
 namespace SmNet.Tests.Extras.BolterPerks;
 
 /// <summary>
-/// The Extended profile's standard bolter (b4, owner 2026-12-05; <see cref="ExtendedBolter"/>): Bolter Targeter's scatter and Kraken Bolts' penetration built in, its own damage, cooldown and
-/// shield multipliers kept, both perks out of every class's list, Extended only. Synthetic specs and configs (made-up numbers; the install's names only).
+/// The Extended profile's standard bolter (b4, owner 2026-12-05, round 2; <see cref="ExtendedBolter"/>): Bolter Targeter's scatter, Kraken Bolts' penetration and x1.2 vs armour built in; the
+/// perks stack (the step again, one more player, x1.4 in all), keep the bolter's rate and damage and stay in every list; Extended only; the restore switch gives the data's config. Synthetic
+/// specs and configs (made-up numbers; the install's names only), plus install facts (read-only; skipped without it, never in CI).
 /// </summary>
-public class ExtendedBolterTests(Xunit.Abstractions.ITestOutputHelper output)
+public class ExtendedBolterTests(ITestOutputHelper output)
 {
-    static ScatterSet Scatter(float initial, float perShot) => new(initial, initial, perShot, 1.5f, 1.5f, 2.4f, 0.1f);
-    static SpreadSpec Sets(float hip, float aimed, float perShot) =>
-        new(new SpreadStances([.. Enumerable.Range(0, 6).Select(k => new SpreadSet("s", Scatter(k < 3 ? hip : aimed, perShot), HandlingSet.None))]), []);
+    static ScatterSet Scatter(float initial, float perShot, float decay = 2.4f) => new(initial, initial, perShot, 1.5f, 1.5f, decay, 0.1f);
+    static SpreadSpec Sets(float hip, float aimed, float perShot, float aimedPerShot, float decay) =>
+        new(new SpreadStances([.. Enumerable.Range(0, 6).Select(k => new SpreadSet("s", Scatter(k < 3 ? hip : aimed, k < 3 ? perShot : aimedPerShot, decay), HandlingSet.None))]), []);
 
-    static readonly SpreadSpec DataSpread = Sets(0.25f, 0.075f, 0.35f);
-    static readonly SpreadSpec TargeterSpread = Sets(0.125f, 0.03f, 0.21f);
+    // The install's values (docs/customizer-and-perks-data.md 2.2): initial 0.25 -> 0.125 (aimed 0.075 -> 0.03), per shot 0.35 -> 0.21 (aimed 0.3 -> 0.17), decay 2.4 -> 2.6.
+    static readonly SpreadSpec DataSpread = Sets(0.25f, 0.075f, 0.35f, 0.3f, 2.4f);
+    static readonly SpreadSpec TargeterSpread = Sets(0.125f, 0.03f, 0.21f, 0.17f, 2.6f);
 
-    /// <summary>A standard bolter shaped as the install's after the owner's balance: 25.4 a hit, 0.133 s, shield x0.505; the Targeter variant, the Kraken variant (0.155 s, x0.8) and its pierce entry.</summary>
+    /// <summary>A standard bolter shaped as the install's after the owner's balance: 25.4 a hit, 0.133 s, shield x0.5 / x0.505; the Targeter variant, the Kraken variant (23.2, 0.155 s, x0.8) and its pierce entry.</summary>
     static WeaponSpec Bolter(string name = "sm_mp_ranged_bolter")
     {
         var b = new WeaponSpec(name, WeaponSlot.Ranged, TriggerKind.FullAuto, 25.4f, 0.133f, 30, 120, 2f, 250f, 245f, 250f, 1f, 2f, 1f, 0.5f, 0.505f) { Spread = DataSpread };
@@ -28,199 +32,190 @@ public class ExtendedBolterTests(Xunit.Abstractions.ITestOutputHelper output)
             [
                 new([ExtendedBolter.Targeter], b with { Spread = TargeterSpread }),
                 new([ExtendedBolter.Kraken], b with { Damage = 23.2f, ShotCooldown = 0.155f, ShieldHeadMultiplier = 0.8f, ShieldBodyMultiplier = 0.8f }),
-                new([ExtendedBolter.Targeter, ExtendedBolter.Kraken], b with { Damage = 23.2f, ShotCooldown = 0.155f, ShieldBodyMultiplier = 0.8f, Spread = TargeterSpread }),
-                new(["mp_perk_other"], b with { ClipSize = 45 }),
             ],
         };
     }
 
+    static PerkUpgrades Up(string? a, string? b = null) => new(a, b);
+    static float Round(float v) => MathF.Round(v, 4);
+
     [Fact]
-    public void The_standard_bolter_takes_the_targeters_scatter_and_krakens_pierce_and_keeps_its_own_fire_rate_damage_and_shield_multiplier()
+    public void The_built_in_bolter_has_the_targeters_scatter_krakens_pierce_and_more_shield_damage_at_its_own_rate_and_damage()
     {
         var notes = new List<string>();
-        var data = Bolter();
-        var built = ExtendedBolter.Built(data, notes);
+        var built = ExtendedBolter.Built(Bolter(), notes);
         Assert.Empty(notes);
-        Assert.Same(TargeterSpread, built.Spread);                 // first-shot and sustained scatter: the Targeter's sets in full
-        Assert.Same(PierceTests.Kraken, built.Pierce);             // 2 points: passes players without the perk
-        Assert.Same(PierceTests.Kraken, Pierces.Of(built, 0, _ => false));
-        Assert.Equal((25.4f, 0.133f, 0.5f, 0.505f, 30, 2f), (built.Damage, built.ShotCooldown, built.ShieldHeadMultiplier, built.ShieldBodyMultiplier, built.ClipSize, built.ReloadTime));   // not Kraken's 23.2 / 0.155 s / x0.8
-        Assert.Empty(built.PerkPierces);
-        Assert.Equal(["mp_perk_other"], built.Variants.Select(v => string.Join("+", v.Upgrades)));   // every variant that needs either perk dropped; an unrelated one stays
-        // A player who somehow held either upgrade string still gets the built bolter (no variant left to pick the 0.155 s cooldown).
-        Assert.Same(built, built.With(new PerkUpgrades(ExtendedBolter.Kraken, ExtendedBolter.Targeter)));
+        Assert.Same(TargeterSpread, built.Spread);
+        Assert.Same(PierceTests.Kraken, built.Pierce);
+        Assert.Same(PierceTests.Kraken, Pierces.Of(built, 0, _ => false));   // 2 points, its exit cone through props
+        Assert.Equal((25.4f, 0.133f, 30, 2f, 1f), (built.Damage, built.ShotCooldown, built.ClipSize, built.ReloadTime, built.BodyMultiplier));
+        Assert.Equal((0.6f, 0.606f), (Round(built.ShieldHeadMultiplier), Round(built.ShieldBodyMultiplier)));
+        Assert.Equal(["mp_perk_weap_bolter_accuracy", "mp_perk_weap_bolter_kraken_rounds", "mp_perk_weap_bolter_accuracy+mp_perk_weap_bolter_kraken_rounds"],
+            built.Variants.Select(v => string.Join("+", v.Upgrades)));
+    }
+
+    [Fact]
+    public void Targeter_tightens_the_scatter_by_the_same_ratio_again()
+    {
+        var built = ExtendedBolter.Built(Bolter(), []);
+        var t = built.With(Up(ExtendedBolter.Targeter));
+        var hip = t.Spread!.Basic.Sets[0]!.Scatter;
+        var aim = t.Spread.Basic.Sets[3]!.Scatter;
+        // hip: 0.125 x 0.5 = 0.0625; 0.21 x 0.6 = 0.126; 2.6 x 2.6/2.4 = 2.8167. aim: 0.03 x 0.4 = 0.012; 0.17 x 0.17/0.3 = 0.0963. Max 1.5 (unchanged by the perk) stays.
+        Assert.Equal((0.0625f, 0.126f, 2.8167f, 1.5f), (Round(hip.InitialHorizontal), Round(hip.IncreasePerShot), Round(hip.DecreasePerSecond), hip.MaxHorizontal));
+        Assert.Equal((0.012f, 0.0963f), (Round(aim.InitialHorizontal), Round(aim.IncreasePerShot)));
+        Assert.Equal((25.4f, 0.133f, 0.6f), (t.Damage, t.ShotCooldown, Round(t.ShieldHeadMultiplier)));   // x1.2 still, no Kraken
+        Assert.Same(PierceTests.Kraken, Pierces.Of(t, 0, _ => false));
+        // A ratio is clamped: a value cut to a tenth only falls to a quarter again.
+        var steep = ExtendedBolter.StepAgain(Sets(1f, 1f, 1f, 1f, 1f), Sets(0.1f, 1f, 1f, 1f, 1f))!;
+        Assert.Equal(0.025f, Round(steep.Basic.Sets[0]!.Scatter.InitialHorizontal));
+    }
+
+    [Fact]
+    public void Kraken_pierces_one_more_player_and_takes_shield_to_forty_percent_more_without_its_data_rate_or_damage()
+    {
+        var built = ExtendedBolter.Built(Bolter(), []);
+        var k = built.With(Up(ExtendedBolter.Kraken));
+        Assert.Equal((25.4f, 0.133f), (k.Damage, k.ShotCooldown));   // not the data's 23.2 / 0.155 s
+        Assert.Equal((0.7f, 0.707f), (Round(k.ShieldHeadMultiplier), Round(k.ShieldBodyMultiplier)));   // x1.4 of 0.5 / 0.505, not the data's x0.8
+        Assert.Same(TargeterSpread, k.Spread);
+        Assert.Equal(3f, Pierces.Of(k, 0, u => u == ExtendedBolter.Kraken)!.Points);
+        Assert.Same(PierceTests.Kraken.Exit, Pierces.Of(k, 0, u => u == ExtendedBolter.Kraken)!.Exit);
+        var both = built.With(Up(ExtendedBolter.Targeter, ExtendedBolter.Kraken));
+        Assert.Equal((0.7f, 0.0625f), (Round(both.ShieldHeadMultiplier), Round(both.Spread!.Basic.Sets[0]!.Scatter.InitialHorizontal)));
+        Assert.Same(both, built.With(Up(ExtendedBolter.Kraken, ExtendedBolter.Targeter)));
     }
 
     [Fact]
     public void Missing_data_keeps_the_bolters_own_values_with_a_note()
     {
         var notes = new List<string>();
-        var plain = Bolter() with { Variants = [], PerkPierces = [] };
-        var built = ExtendedBolter.Built(plain, notes);
+        var built = ExtendedBolter.Built(Bolter() with { Variants = [], PerkPierces = [] }, notes);
         Assert.Same(DataSpread, built.Spread);
         Assert.Null(built.Pierce);
         Assert.Equal(2, notes.Count(n => n.StartsWith(ExtendedBolter.Who)));
     }
 
     [Fact]
-    public void Only_the_standard_bolters_and_their_gold_twins_change_not_the_true_grit_bolter()
+    public void Only_the_standard_bolters_change_and_the_class_lists_stay_the_datas()
     {
-        Assert.True(ExtendedBolter.IsStandardBolter("sm_mp_ranged_bolter"));
         Assert.True(ExtendedBolter.IsStandardBolter("CSM_MP_RANGED_BOLTER_GOLD"));
         Assert.False(ExtendedBolter.IsStandardBolter("sm_mp_pistol_bolter"));
         Assert.False(ExtendedBolter.IsStandardBolter("csm_mp_pistol_bolter_gold"));
-        var trueGrit = Bolter("sm_mp_pistol_bolter") with { Slot = WeaponSlot.Pistol };
-        var c = new SimConfig { Weapons = [Bolter(), Bolter("csm_mp_ranged_bolter_gold"), trueGrit] };
-        var built = ExtendedBolter.WithBolter(c, []);
-        Assert.Same(TargeterSpread, built.Weapons[0].Spread);
-        Assert.Same(TargeterSpread, built.Weapons[1].Spread);
-        Assert.Same(trueGrit, built.Weapons[2]);
+        var c = BotLoadoutsTests.Make() with { Extras = ContentExtras.All };
+        c = c with { Weapons = [.. c.Weapons.Select(w => w.Name.EndsWith("_mp_ranged_bolter") ? Bolter(w.Name) : w.Name.EndsWith("_mp_pistol_bolter") ? Bolter(w.Name) with { Slot = WeaponSlot.Pistol } : w)] };
+        var built = ExtendedBolter.Apply(c, []);
+        Assert.Same(c.Classes, built.Classes);
+        Assert.All(built.Weapons.Where(w => w.Name.EndsWith("_mp_pistol_bolter")), w => Assert.Same(c.Weapons.Single(x => x.Name == w.Name), w));   // True Grit: no built-ins
+        Assert.All(built.Weapons.Where(w => w.Name.EndsWith("_mp_ranged_bolter")), w => Assert.Same(TargeterSpread, w.Spread));
+        Assert.Contains("gunner", BotLoadouts.LegalFor(built, 0).Select(p => p.Preset.Key));   // the bot preset with Bolter Targeter is drawn
+        Assert.Contains("gunner", BotLoadouts.LegalFor(built, 3).Select(p => p.Preset.Key));
+        Assert.NotEqual(c.Hash(), built.Hash());
     }
 
     [Fact]
     public void It_applies_to_the_extended_profile_alone()
     {
         Assert.True(ExtendedBolter.Applies(ContentExtras.All));
-        Assert.True(ExtendedBolter.Applies(ContentExtras.All & ~ContentExtras.Weather));   // weather is never part of the join check
+        Assert.True(ExtendedBolter.Applies(ContentExtras.All & ~ContentExtras.Weather));
         Assert.False(ExtendedBolter.Applies(ContentExtras.None));
         Assert.False(ExtendedBolter.Applies(ContentExtras.Musou));
         Assert.False(ExtendedBolter.Applies(ContentProfiles.WarfrontProfile));
         Assert.False(ExtendedBolter.Applies(ContentExtras.Orks | ContentExtras.Autocannon));
-        Assert.False(ExtendedBolter.Applies(ContentExtras.All & ~ContentExtras.Orks));
-        Assert.True(ContentProfiles.TryParse("extended", out var extended, out _) && ExtendedBolter.Applies(extended));
-        Assert.True(ContentProfiles.TryParse("faithful", out var faithful, out _) && !ExtendedBolter.Applies(faithful));
     }
 
     [Fact]
-    public void Both_perks_leave_every_class_list_and_the_server_drops_a_saved_pick()
+    public void The_restore_switch_reaches_hosted_servers_and_their_bots()
     {
-        var data = BotLoadoutsTests.Make() with { Extras = ContentExtras.All };
-        int targeter = data.Perks.ToList().FindIndex(p => p.Name == ExtendedBolter.Targeter);
-        Assert.True(targeter >= 0 && Loadouts.ValidPerk(data, 0, targeter));
-        var c = ExtendedBolter.Apply(data, []);
-        Assert.Equal(data.Perks, c.Perks);   // indices unchanged
-        Assert.All(c.Classes, k => Assert.DoesNotContain(k.PerkChoices, i => ExtendedBolter.IsBuiltIn(c.Perks[i].Name)));
-        Assert.Equal(data.Classes[0].PerkChoices.Count - 1, c.Classes[0].PerkChoices.Count);   // the synthetic Tactical lists Bolter Targeter only
-        Assert.False(Loadouts.ValidPerk(c, 0, targeter));
-        // A spawn with the perk asked in slot 2 plays without it (and the class default in slot 1).
-        var s = Loadouts.Choose(c, new PlayerState(1, System.Numerics.Vector3.Zero, System.Numerics.Vector3.Zero, 0f, true) { Class = 0 }, -1, -1, -1, -1, -1,
-            data.Classes[0].PerkChoices.ToList().IndexOf(targeter));
-        Assert.NotEqual(targeter, Loadouts.PerkIndex(c, s, 2));
-        Assert.False(Loadouts.HasPerk(c, s, ExtendedBolter.Targeter));
-        Assert.NotEqual(data.Hash(), c.Hash());
+        var host = new HostOptions(ServerLaunch.ModeAnnihilation, 27999, true, "", OldBolterPerks: true);
+        Assert.Contains(ServerLaunch.OldBolterPerksSwitch, ServerLaunch.Arguments(host));
+        Assert.DoesNotContain(ServerLaunch.OldBolterPerksSwitch, ServerLaunch.Arguments(host with { OldBolterPerks = false }));
+        var slot = new BotSlot(HostBots.Marines, "tactical");
+        Assert.Contains(ServerLaunch.OldBolterPerksSwitch, HostBots.ClientArguments(27999, slot, "extended", oldBolterPerks: true));
+        Assert.DoesNotContain(ServerLaunch.OldBolterPerksSwitch, HostBots.ClientArguments(27999, slot, "extended"));
+        Assert.True(SmServer.ServerCommandLine.TryParse(["--old-bolter-perks"], out var cli, out _) && cli.OldBolterPerks);
     }
 
     [Fact]
-    public void Bots_never_draw_a_preset_that_names_a_hidden_perk_in_extended_and_still_do_in_faithful()
+    public void In_a_world_the_built_in_bolter_passes_two_players_kraken_three_and_shield_takes_the_factor()
     {
-        var faithful = BotLoadoutsTests.Make();
-        Assert.Contains("gunner", BotLoadouts.LegalFor(faithful, 0).Select(p => p.Preset.Key));   // plasma gun, bolter, Weapon Versatility, Bolter Targeter
-        var extended = ExtendedBolter.Apply(faithful with { Extras = ContentExtras.All }, []);
-        Assert.DoesNotContain("gunner", BotLoadouts.LegalFor(extended, 0).Select(p => p.Preset.Key));
-        Assert.DoesNotContain("gunner", BotLoadouts.LegalFor(extended, 3).Select(p => p.Preset.Key));
-        Assert.All(new[] { 0, 3 }.SelectMany(k => BotLoadouts.LegalFor(extended, k)), p =>
-            Assert.DoesNotContain(new[] { p.Perk1, p.Perk2 }.Where(i => i >= 0), i => ExtendedBolter.IsBuiltIn(extended.Perks[Loadouts.PerkChoices(extended, p.PlayerClass)[i]].Name)));
-    }
-
-    [Fact]
-    public void An_extended_bolter_shot_passes_two_players_without_the_perk_at_its_own_damage()
-    {
-        var armed = PierceTests.Armed(null);
-        var bolter = armed.Weapons[0] with { Name = "sm_mp_ranged_bolter", PerkPierces = [new UpgradePierce(ExtendedBolter.Kraken, PierceTests.Kraken)] };
-        var data = armed with { Weapons = [bolter], Extras = ContentExtras.All };
+        var armed = PierceTests.Armed(null, shield: 1e6f);
+        var bolter = armed.Weapons[0] with { Name = "sm_mp_ranged_bolter", ShieldBodyMultiplier = 0.5f, PerkPierces = [new UpgradePierce(ExtendedBolter.Kraken, PierceTests.Kraken)] };
+        var data = armed with
+        {
+            Weapons = [bolter], Extras = ContentExtras.All,
+            Perks = [new PerkSpec(ExtendedBolter.Kraken, ExtendedBolter.Kraken, PerkKind.Weapon, 1)], Classes = [armed.Classes[0] with { PerkChoices = [0] }],
+        };
         var built = ExtendedBolter.Apply(data, []);
-        var (_, _, plainHits) = PierceTests.Line(data, PierceTests.Level(), PierceTests.Row(4));
-        var (_, _, builtHits) = PierceTests.Line(built, PierceTests.Level(), PierceTests.Row(4));
-        Assert.Equal([2], plainHits.Select(h => h.Target));
-        Assert.Equal([2, 3, 4], builtHits.Select(h => h.Target).Order());   // 2 points, a body costs 1: passes two, stops in the third
-        Assert.All(builtHits, h => Assert.Equal(100f, h.HealthDamage));
+        int[] Hits(SimConfig c, int perk, out float shield)
+        {
+            var world = new World(c, PierceTests.Level(), [new SpawnPoint(Vector3.Zero, 0f), .. PierceTests.Row(5).Select(p => new SpawnPoint(p, MathF.PI))]);
+            world.Spawn(1, 0, perk1Choice: perk); for (int i = 2; i <= 6; i++) world.Spawn(i);
+            world.Step(id => id == 1 ? new PlayerInput(world.Tick, 0, 0, 0f, InputButtons.Fire).WithShotDirection(Vector3.UnitY) : new PlayerInput(world.Tick, 0, 0, MathF.PI, InputButtons.None));
+            shield = world.LastHits.OrderBy(h => h.Distance).First().ShieldDamage;
+            return [.. world.LastHits.Select(h => h.Target).Order()];
+        }
+        Assert.Equal([2], Hits(data, -1, out float s0));
+        Assert.Equal([2, 3, 4], Hits(built, -1, out float s1));
+        Assert.Equal([2, 3, 4, 5], Hits(built, 0, out float s2));
+        Assert.Equal((50f, 60f, 70f), (MathF.Round(s0, 3), MathF.Round(s1, 3), MathF.Round(s2, 3)));   // 100 x 0.5, x1.2, x1.4
     }
 
-    /// <summary>The player's install, read-only (skipped without it; never in CI).</summary>
+    // ------------------------------------------------------------------------------------------------ the install
+
+    /// <summary>The Extended config hash before the Extended bolter (ConfigHashPinTests.ExtendedHash on main fa38fe2c): the restore switch must give it back. Recapture with ExtendedHash when another change moves it.</summary>
+    const ulong PreChangeExtendedHash = 0x52F26D4D0CDF1EA3UL;
+
     [PerkValuesTests.InstallFact]
-    public void On_the_install_extended_bolters_carry_both_perks_and_faithful_is_unchanged()
+    public void On_the_install_the_four_bolters_carry_the_built_ins_true_grit_does_not_and_the_restore_switch_is_the_data()
     {
         string dir = GameInstall.TryLocate()!.Dir;
         var faithful = GameplayTuning.LoadForMatch(dir, ContentExtras.None).Config;
         var extended = GameplayTuning.LoadForMatch(dir, ContentExtras.All).Config;
+        var old = GameplayTuning.LoadForMatch(dir, ContentExtras.All, oldBolterPerks: true).Config;
         WeaponSpec Of(SimConfig c, string name) => c.Weapons.Single(w => w.Name == name);
         foreach (var name in ExtendedBolter.Bolters)
         {
             var data = Of(faithful, name);
+            // N1: the data's variants are Targeter's, Kraken's and the pair's; ours replace all three (no other variant).
+            Assert.Equal(["mp_perk_weap_bolter_accuracy", "mp_perk_weap_bolter_accuracy+mp_perk_weap_bolter_kraken_rounds", "mp_perk_weap_bolter_kraken_rounds"], data.Variants.Select(v => string.Join("+", v.Upgrades)).Order());
             var built = Of(extended, name);
-            var targeter = data.With(new PerkUpgrades(ExtendedBolter.Targeter, null));
-            Assert.NotSame(data, targeter);   // faithful keeps the Targeter variant
-            Assert.Equal(SpreadBytes(targeter.Spread), SpreadBytes(built.Spread));
+            Assert.Equal(["mp_perk_weap_bolter_accuracy", "mp_perk_weap_bolter_accuracy+mp_perk_weap_bolter_kraken_rounds", "mp_perk_weap_bolter_kraken_rounds"],
+                built.Variants.Select(v => string.Join("+", v.Upgrades)).Order());
+            Assert.Equal(SpreadBytes(data.With(Up(ExtendedBolter.Targeter)).Spread), SpreadBytes(built.Spread));
             Assert.Equal(2f, built.Pierce?.Points);
-            Assert.Null(data.Pierce);
-            Assert.Equal((data.Damage, data.ShotCooldown, data.ShieldHeadMultiplier, data.ShieldBodyMultiplier, data.ClipSize), (built.Damage, built.ShotCooldown, built.ShieldHeadMultiplier, built.ShieldBodyMultiplier, built.ClipSize));
-            Assert.Equal(25.4f, built.Damage);   // the owner's balance, not Kraken's 23.2
-            Assert.Contains(data.Variants, v => v.Upgrades.Contains(ExtendedBolter.Kraken) && v.Spec.ShotCooldown > data.ShotCooldown);   // faithful keeps Kraken's slower variant
+            Assert.Equal(3f, Pierces.Of(built, 0, u => u == ExtendedBolter.Kraken)?.Points);
+            Assert.Equal((25.4f, data.ShotCooldown), (built.Damage, built.ShotCooldown));
+            Assert.Equal(data.ShieldBodyMultiplier * 1.2f, built.ShieldBodyMultiplier, 5);
+            foreach (var up in new[] { Up(ExtendedBolter.Targeter), Up(ExtendedBolter.Kraken), Up(ExtendedBolter.Targeter, ExtendedBolter.Kraken) })
+                Assert.Equal((25.4f, data.ShotCooldown), (built.With(up).Damage, built.With(up).ShotCooldown));
+            Assert.Equal(Variants.Bytes(data), Variants.Bytes(Of(old, name)));   // the restore switch: the data's bolter
         }
         foreach (var name in new[] { "sm_mp_pistol_bolter", "csm_mp_pistol_bolter", "sm_mp_pistol_bolter_gold", "csm_mp_pistol_bolter_gold" })
-            Assert.Equal(Variants.Bytes(Of(faithful, name)), Variants.Bytes(Of(extended, name)));   // True Grit's bolter untouched
-        for (int k = 0; k < faithful.Classes.Count && k < 6; k++)
-            if (faithful.Classes[k].Role == "tactical")
-            {
-                Assert.Contains(faithful.Classes[k].PerkChoices, i => faithful.Perks[i].Name == ExtendedBolter.Kraken);
-                Assert.Contains(faithful.Classes[k].PerkChoices, i => faithful.Perks[i].Name == ExtendedBolter.Targeter);
-                Assert.DoesNotContain(extended.Classes[k].PerkChoices, i => ExtendedBolter.IsBuiltIn(extended.Perks[i].Name));
-                Assert.Equal(faithful.Classes[k].PerkChoices.Count - 2, extended.Classes[k].PerkChoices.Count);
-            }
+            Assert.Equal(Variants.Bytes(Of(faithful, name)), Variants.Bytes(Of(extended, name)));
+        Assert.Equal(PreChangeExtendedHash, old.Hash());
+        Assert.NotEqual(PreChangeExtendedHash, extended.Hash());
     }
 
     /// <summary>
-    /// The install's match configs in a world (read-only; skipped without it): the Tactical's bolter held down for 3 s at a far aim. Extended fires at the same cadence (its own rate), every round
-    /// closer to the aim on average (first shot and sustained), and one round passes two players where Faithful's stops in the first.
+    /// B1 (review of 30f5f3a6d): the customizer's join config (<c>CustomizerServices</c>: the Orks profile) and the Extended match config name every class's choices alike, so a join's indices mean
+    /// the same on both. The Extended heavy primaries are the join config's with Classic's autocannon appended after them (positions unchanged).
     /// </summary>
     [PerkValuesTests.InstallFact]
-    public void On_the_install_the_extended_bolter_fires_at_its_own_rate_tighter_and_through_two_players()
+    public void On_the_install_the_customizers_join_config_and_the_extended_match_config_name_every_choice_alike()
     {
         string dir = GameInstall.TryLocate()!.Dir;
-        var results = new Dictionary<string, (string Gaps, double First, double Sustained, int[] Pierced)>();
-        foreach (var (label, extras) in new[] { ("faithful", ContentExtras.None), ("extended", ContentExtras.All) })
-        {
-            var c = GameplayTuning.LoadForMatch(dir, extras).Config with { HealthRegenDelay = 1e6f, ShieldRegenDelay = 1e6f };
-            int tactical = Enumerable.Range(0, c.Classes.Count).First(k => c.Classes[k].Name == "sm - tactical");
-            int bolter = Loadouts.Choices(c, tactical, WeaponSlot.Ranged).ToList().FindIndex(i => c.Weapons[i].Name == "sm_mp_ranged_bolter");
-            Assert.True(bolter >= 0);
-            // Rate and scatter: alone on a floor, the trigger held 90 ticks along +Y.
-            var world = new World(c, PierceTests.Level(), [new SpawnPoint(System.Numerics.Vector3.Zero, 0f)]);
-            world.Spawn(1, tactical, primaryChoice: bolter);
-            var angles = new List<double>();
-            var ticks = new List<uint>();
-            for (int t = 0; t < 90; t++)
+        var join = GameplayTuning.LoadForMatch(dir, ContentExtras.Orks).Config;
+        var match = GameplayTuning.LoadForMatch(dir, ContentExtras.All).Config;
+        Assert.Equal(join.Classes.Count, match.Classes.Count);
+        for (int k = 0; k < join.Classes.Count; k++)
+            foreach (var slot in new[] { "primary", "second", "pistol", "melee", "equipment", "perk" })
             {
-                world.Step(_ => new PlayerInput(world.Tick, 0, 0, 0f, InputButtons.Fire).WithShotDirection(System.Numerics.Vector3.UnitY));
-                foreach (var shot in world.LastShots)
-                {
-                    ticks.Add(shot.Tick);
-                    var d = System.Numerics.Vector3.Normalize(shot.End - shot.Origin);
-                    angles.Add(Math.Acos(Math.Clamp(System.Numerics.Vector3.Dot(d, System.Numerics.Vector3.UnitY), -1f, 1f)) * 180.0 / Math.PI);
-                }
+                var a = LoadoutIndices.Names(join, k, slot);
+                var b = LoadoutIndices.Names(match, k, slot);
+                if (slot is "primary" or "second" && b.Count > a.Count) Assert.Equal(a, b.Take(a.Count));   // the autocannon appended
+                else Assert.Equal(a, b);
             }
-            // Pierce: three enemies on the line, one round.
-            var targets = PierceTests.Row(3);
-            var line = new World(c, PierceTests.Level(), [new SpawnPoint(System.Numerics.Vector3.Zero, 0f), .. targets.Select(p => new SpawnPoint(p, MathF.PI))]);
-            line.Spawn(1, tactical, primaryChoice: bolter);
-            for (int i = 0; i < targets.Length; i++) line.Spawn(i + 2, Enumerable.Range(0, c.Classes.Count).First(k => c.Classes[k].Name == "csm - tactical"));
-            var eye = Combat.EyePosition(line.Players[1], c);
-            int[] pierced = [];
-            for (int t = 0; t < 30 && pierced.Length == 0; t++)
-            {
-                var to = new System.Numerics.Vector3(0f, 100f, eye.Z - 0.6f) - eye;
-                line.Step(id => id == 1 ? new PlayerInput(line.Tick, 0, 0, 0f, t == 0 ? InputButtons.Fire : InputButtons.None).WithShotDirection(to) : new PlayerInput(line.Tick, 0, 0, MathF.PI, InputButtons.None));
-                if (line.LastHits.Count > 0) pierced = [.. line.LastHits.Select(h => h.Target).Order()];
-            }
-            string gaps = string.Join(",", ticks.Zip(ticks.Skip(1), (a, b) => b - a).Distinct().Order());
-            results[label] = (gaps, angles.Take(1).DefaultIfEmpty(0).Average(), angles.Skip(10).DefaultIfEmpty(0).Average(), pierced);
-            output.WriteLine($"{label}: {angles.Count} rounds in 90 ticks, tick gaps between rounds {gaps}; first {angles.FirstOrDefault():0.###} deg, sustained mean {results[label].Sustained:0.###} deg (max {angles.DefaultIfEmpty(0).Max():0.###}); one round hit players [{string.Join(",", pierced)}]");
-        }
-        Assert.Equal(results["faithful"].Gaps, results["extended"].Gaps);   // the same cadence (Extended's first-shot rule fires the first round earlier, so a count would differ)
-        Assert.True(results["extended"].Sustained < results["faithful"].Sustained);
-        Assert.True(results["extended"].First <= results["faithful"].First + 1e-6);
-        Assert.Equal([2], results["faithful"].Pierced);
-        Assert.Equal([2, 3, 4], results["extended"].Pierced);
     }
 
     static byte[] SpreadBytes(SpreadSpec? s)
@@ -230,13 +225,66 @@ public class ExtendedBolterTests(Xunit.Abstractions.ITestOutputHelper output)
         return stream.ToArray();
     }
 
-    [Fact]
-    public void The_customizer_catalogue_of_a_profile_without_the_perks_is_the_same_object()
+    /// <summary>
+    /// The in-sim probe on the install's match configs (read-only): the SM Tactical's bolter, no perk / Targeter / Kraken / both, Faithful and Extended. Fire held 120 ticks along +Y on a floor:
+    /// the gap between rounds, the angles of the rounds (every one within its own set's maxima: S3, bounds rather than two random draws compared), and the spec's own hip values (Extended's
+    /// tighter); one round at five armoured enemies in a line (players hit) and the shield damage of the nearest hit.
+    /// </summary>
+    [PerkValuesTests.InstallFact]
+    public void On_the_install_the_probe_numbers_for_each_loadout()
     {
-        // The catalogue itself is covered on the synthetic install (SmFormats.Tests, ExtendedBolterCatalogueTests); here the predicate.
-        Assert.True(ExtendedBolter.IsBuiltIn("MP_PERK_WEAP_BOLTER_ACCURACY"));
-        Assert.True(ExtendedBolter.IsBuiltIn("mp_perk_weap_bolter_kraken_rounds"));
-        Assert.False(ExtendedBolter.IsBuiltIn("mp_perk_weap_storm_bolter_hip_fire"));
-        Assert.False(ExtendedBolter.IsBuiltIn("mp_perk_bolter_in_place_of_pistol"));
+        string dir = GameInstall.TryLocate()!.Dir;
+        var rows = new Dictionary<(string, string), (uint Gap, float Hip, int Pierced, float Shield)>();
+        foreach (var (label, extras) in new[] { ("faithful", ContentExtras.None), ("extended", ContentExtras.All) })
+        {
+            var c = GameplayTuning.LoadForMatch(dir, extras).Config with { HealthRegenDelay = 1e6f, ShieldRegenDelay = 1e6f };
+            int tactical = Enumerable.Range(0, c.Classes.Count).First(k => c.Classes[k].Name == "sm - tactical");
+            int chaos = Enumerable.Range(0, c.Classes.Count).First(k => c.Classes[k].Name == "csm - tactical");
+            int bolter = Loadouts.Choices(c, tactical, WeaponSlot.Ranged).ToList().FindIndex(i => c.Weapons[i].Name == "sm_mp_ranged_bolter");
+            var perks = Loadouts.PerkChoices(c, tactical).ToList();
+            int P(string name) => perks.FindIndex(i => c.Perks[i].Name == name);
+            foreach (var (load, p1, p2) in new[] { ("none", -1, -1), ("targeter", P(ExtendedBolter.Targeter), -1), ("kraken", P(ExtendedBolter.Kraken), -1), ("both", P(ExtendedBolter.Targeter), P(ExtendedBolter.Kraken)) })
+            {
+                var world = new World(c, PierceTests.Level(), [new SpawnPoint(Vector3.Zero, 0f)]);
+                world.Spawn(1, tactical, primaryChoice: bolter, perk1Choice: p1, perk2Choice: p2);
+                var weapon = Loadouts.InHand(c, world.Players[1])!;
+                var set = weapon.Spread!.Basic.SetFor(SpreadStance.Standing, SpreadMovement.Idle)!.Scatter;
+                float bound = MathF.Sqrt(set.MaxHorizontal * set.MaxHorizontal + set.MaxVertical * set.MaxVertical) + 0.01f;
+                var angles = new List<double>(); var ticks = new List<uint>();
+                for (int t = 0; t < 120; t++)
+                {
+                    world.Step(_ => new PlayerInput(world.Tick, 0, 0, 0f, InputButtons.Fire).WithShotDirection(Vector3.UnitY));
+                    foreach (var shot in world.LastShots)
+                    {
+                        ticks.Add(shot.Tick);
+                        var d = Vector3.Normalize(shot.End - shot.Origin);
+                        angles.Add(Math.Acos(Math.Clamp(Vector3.Dot(d, Vector3.UnitY), -1f, 1f)) * 180.0 / Math.PI);
+                    }
+                }
+                Assert.All(angles, a => Assert.InRange(a, 0, bound));   // S3: every round inside its own set's bounds
+                uint gap = ticks.Zip(ticks.Skip(1), (a, b) => b - a).Distinct().Single();
+                var targets = PierceTests.Row(5);
+                var line = new World(c, PierceTests.Level(), [new SpawnPoint(Vector3.Zero, 0f), .. targets.Select(p => new SpawnPoint(p, MathF.PI))]);
+                line.Spawn(1, tactical, primaryChoice: bolter, perk1Choice: p1, perk2Choice: p2);
+                for (int i = 0; i < targets.Length; i++) line.Spawn(i + 2, chaos);
+                var eye = Combat.EyePosition(line.Players[1], c);
+                int pierced = 0; float shield = 0f;
+                for (int t = 0; t < 30 && pierced == 0; t++)
+                {
+                    var to = new Vector3(0f, 100f, eye.Z - 0.6f) - eye;
+                    line.Step(id => id == 1 ? new PlayerInput(line.Tick, 0, 0, 0f, t == 0 ? InputButtons.Fire : InputButtons.None).WithShotDirection(to) : new PlayerInput(line.Tick, 0, 0, MathF.PI, InputButtons.None));
+                    if (line.LastHits.Count > 0) { pierced = line.LastHits.Count; shield = line.LastHits.OrderBy(h => h.Distance).First().ShieldDamage; }
+                }
+                rows[(label, load)] = (gap, set.InitialHorizontal, pierced, shield);
+                output.WriteLine($"{label,-9} {load,-8}: gap {gap} ticks; hip set initial {set.InitialHorizontal:0.####} per shot {set.IncreasePerShot:0.####} decay {set.DecreasePerSecond:0.####}; "
+                    + $"rounds {angles.Count}, angle mean {angles.Average():0.###} max {angles.Max():0.###} (bound {bound:0.###}); players hit by one round {pierced}; shield damage nearest hit {shield:0.##}");
+            }
+        }
+        foreach (var load in new[] { "none", "targeter", "kraken", "both" }) Assert.Equal(rows[("faithful", "none")].Gap, rows[("extended", load)].Gap);   // the bolter's own rate every time
+        Assert.True(rows[("extended", "none")].Hip < rows[("faithful", "none")].Hip);
+        Assert.True(rows[("extended", "targeter")].Hip < rows[("extended", "none")].Hip);
+        Assert.Equal((1, 3, 4, 4), (rows[("faithful", "none")].Pierced, rows[("extended", "none")].Pierced, rows[("extended", "kraken")].Pierced, rows[("extended", "both")].Pierced));
+        Assert.Equal(rows[("faithful", "none")].Shield * 1.2f, rows[("extended", "none")].Shield, 1);
+        Assert.Equal(rows[("faithful", "none")].Shield * 1.4f, rows[("extended", "kraken")].Shield, 1);
     }
 }

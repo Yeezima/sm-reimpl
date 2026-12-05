@@ -252,6 +252,13 @@ public sealed partial record SimConfig
     public ContentExtras Extras { get; init; }
 
     /// <summary>
+    /// The Extended bolter's restore switch (b4, owner 2026-12-05; <c>--old-bolter-perks</c> on the server and every client, given to <c>GameplayTuning.LoadForMatch</c>): read where the match
+    /// tuning loads, it keeps the data's standard bolters and bolter perks in the Extended profile. Not hashed itself: its whole effect is the weapons it leaves as the data made them (in the
+    /// hash), so a config with it hashes as the Extended config did before the change. Setting it after the load changes nothing.
+    /// </summary>
+    public bool OldBolterPerks { get; init; }
+
+    /// <summary>
     /// Hook for added content (docs/added-content.md): writes the extras' own config into the hash after the flags and
     /// <see cref="ContentExtras.WireVersion"/>; called only when <see cref="Extras"/> is not None. Implemented in an <c>Extras/</c> folder.
     /// </summary>
