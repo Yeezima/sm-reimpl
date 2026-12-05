@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4902 spec table rows: **3692 tagged**, 787 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 915 rows of the changes document.
+Scanned 4903 spec table rows: **3693 tagged**, 787 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 915 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 581 | 507 | 451 | 141 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 146 | 100 | 124 | 55 | 3 |
+| Weapons (critical) | 147 | 101 | 125 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,14 +53,14 @@ Scanned 4902 spec table rows: **3692 tagged**, 787 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3692** | 3358 | 2530 | 1087 | 37 |
+| **All areas** | **3693** | 3359 | 2531 | 1087 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2432 |
-| confidence: medium | 1255 |
+| kind: ours | 2433 |
+| confidence: medium | 1256 |
 | confidence: low | 1163 |
 | notes: ours | 506 |
 | kind: interpretation | 481 |
@@ -1207,7 +1207,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (146)
+### Weapons (gameplay-critical) (147)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1393,6 +1393,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98EF74FF` | Look aid | `--old-move-fire-pose` (client only, no hash): no firing arm, no take-off recoil and no raise at a move's end (the picture before M5; the simulation is unchanged) | kind: ours | ours | Look aid: compare with SM1 by feel or video. Ours: --old-move-fire-pose (client only, no hash): no firing arm, no… | ☐ |
 | `R-6D0C6357` | Look aid (batch 4) | `--old-post-move-yaw` (client only, no hash): the post-move picture of batch 2: the body follows the aim at 720 degrees a second on the first shot after a move, the raise tolerance is 8 degrees, and a held charge counts as a shot frame for the raise snap | kind: ours | ours | Look aid (batch 4): compare with SM1 by feel or video. Ours: --old-post-move-yaw (client only, no hash): the post-move picture of… | ☐ |
 | `R-5D32971D` | Restore switch | `--old-move-fire` on the server and every client: item 1's rules on the move under the flag; hashed only under the flag (`old-move-fire`, not written with `--old-first-shot`, so `--old-first-shot` hashes the same with or without it); `--old-first-shot`… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-move-fire on the server and every client: item 1's rules on the… | ☐ |
+| `R-1B1EF033` | Fire cuts only with a shot (Classic) | the cancel table's Fire column (light swing, heavy strike, charge, tackle) ends an action only on a tick the shot or charge start can really leave: not while the trigger is locked since a no-shot evade (it never fires until let go and pressed again), not… | kind: ours; confidence: medium | lead 47 ruling (batch 4 rounds 4 and 6), following the owner's "No shot at all" and "Shoot at 0.3 s" (2026-12-05) | Fire cuts only with a shot (Classic): compare with SM1 by feel or video. Ours: the cancel table's Fire column (light swing, heavy strike, charge… | ☐ |
 | `R-07E95168` | Restore switch (evades) | `--old-move-fire-evades` on the server and every client: the 2026-12-01 move fire in Classic's evades (pistol fire in the roll, shortened to 2/3, the heavy hop and the side hop; a heavy's fire ends the heavy hop at `RangedAt`; a full-auto trigger held through… | kind: ours | ours | Restore switch (evades): compare with SM1 by feel or video. Ours: --old-move-fire-evades on the server and every client: the 2026-12-01… | ☐ |
 
 ### Melee (gameplay-critical) (176)
@@ -6465,7 +6466,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|---|
 | `C-055FFBFE` | Hip fire on the move (player feel item 1b, owner 2026-12-01, round 2: "Hip fire is the only way to shoot without cutting an action short"; since 2026-12-05 Musou Mode, Warfront and `--old-move-fire-evades` only for the evades and the ledge charge, and the cancel table decides the charge and the tackle in Classic PvP:… | pistols raise to fire later out of a roll (`BRANCH_toPistolRanged` 1.0 s against the rifle's 0.667 s); no fire in the dash's flight; the bull rush's `BRANCH_Attack2Idle` let Fire end it from 0.467 s; the data's scatter has walking and running sets | no pistol fire in the roll (2026-11-01), none in anyone's charge (BR-02, 2026-10-31), presses lost in the dash's flight, movement spread bands | ours, reversing the 2026-10-31 and 2026-11-01 rules here: a pistol fires during the roll, every hop and the dash (flight and landing), and fire ends none of them; the roll is shortened to 2/3 of its remaining distance from the first shot (provisional); every weapon fires during the charge and the aerial tackle with no… | "Move fire: hip fire never cuts an action" | Hip fire on the move (player feel item 1b, owner…: compare with SM1 by timing a run over a known distance. Ours: pistols raise to fire later out of a roll (BRANCH_toPistolRanged 1.0… | ☐ |
-| `C-266971F7` | Classic's evades and ledge charge under move fire (batch 4, owner 2026-12-05: "remove shooting while rolling and keep shooting while hopping as assault/raptor. remove firing canceling hopping", "No shooting during a ledge charge"; Classic PvP, Extended) | pistols raise to fire later out of a roll; the heavy hop's `RangedAt` is a Fire exit; no fire in a charge | the 12-01 move fire: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge | no shot at all in the roll, the heavy hop, the Ork side hop or a ledge charge; a trigger held through them stays locked until let go (carried on the real button, read as the weapon down); fire ends no evade; the jump-pack hop keeps pistol fire; a charge the cancel table ends counts as a move's end for the latch, so a… | spec "No shot in Classic's evades", "Trigger lock after a no-shot evade", "No shot in a ledge charge (Classic)", "A table-ended charge is a move's end" | Classic's evades and ledge charge under move fire (batch 4…: compare with SM1 by timing a run over a known distance. Ours: pistols raise to fire later out of a roll; the heavy hop's RangedAt… | ☐ |
+| `C-266971F7` | Classic's evades and ledge charge under move fire (batch 4, owner 2026-12-05: "remove shooting while rolling and keep shooting while hopping as assault/raptor. remove firing canceling hopping", "No shooting during a ledge charge"; Classic PvP, Extended) | pistols raise to fire later out of a roll; the heavy hop's `RangedAt` is a Fire exit; no fire in a charge | the 12-01 move fire: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge | no shot at all in the roll, the heavy hop, the Ork side hop or a ledge charge; a trigger held through the roll, the heavy hop or the Ork side hop (not the ledge charge, which sets no lock) stays locked until let go (carried on the real button, read as the weapon down; a locked trigger ends no action through the cancel… | spec "No shot in Classic's evades", "Trigger lock after a no-shot evade", "No shot in a ledge charge (Classic)", "A table-ended charge is a move's end", "Fire cuts only with a shot (Classic)" | Classic's evades and ledge charge under move fire (batch 4…: compare with SM1 by timing a run over a known distance. Ours: pistols raise to fire later out of a roll; the heavy hop's RangedAt… | ☐ |
 
 ### Deliberate changes (owner's decisions)
 

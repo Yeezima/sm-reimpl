@@ -118,6 +118,12 @@ public static class FirstShot
 /// <item>On target: a converged shot (<see cref="Converged"/>) leaves from the eye before the tick's move (<see cref="AimedFrom"/>, <see cref="ShotRay"/>).</item>
 /// </list>
 /// Rifles and heavies keep item 1's rules in the roll, dash and hop (blocked; instant on the first tick after). The pound dive and recovery and the sword slash's dive stay locked.
+/// <para>Classic PvP since batch 4 (owner 2026-12-05; <see cref="SimConfig.MoveFireNoEvadeShot"/>, every Classic profile with move fire; restore <c>--old-move-fire-evades</c>): the list above is the
+/// 12-01 behaviour that Musou Mode, Warfront and the restore switch keep. In Classic the roll, the heavy hop and the Ork side hop take no shot at all for any weapon (so no roll shortening and
+/// no <see cref="RollMarkTicks"/>), fire ends no evade, and a trigger held through them is locked (<see cref="TriggerLockValue"/>, <see cref="TriggerLocked"/>) until let go: read as the weapon
+/// down (<see cref="ReadyUp"/>), never firing and never ending an action through the cancel table's Fire column. The jump-pack hop keeps pistol fire. The charge and tackle follow the cancel
+/// table instead of the items above (Fire and Aim nothing before 0.3 s, then they end it; <see cref="CancelGate"/>), a charge held in the air takes no shot, and a charge the table ends counts
+/// as a move's end for the latch.</para>
 /// </summary>
 public static class MoveFire
 {
