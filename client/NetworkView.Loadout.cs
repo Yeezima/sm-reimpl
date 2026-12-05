@@ -124,7 +124,7 @@ public partial class NetworkView
     /// <summary>The picker offers what the match's own profile has (added content E2: no Ork in a faithful match, whatever the saved choice says).</summary>
     CustomizerServices OfMatch(CustomizerServices services)
     {
-        if (_config is not null) { services.Content = _config.Extras; services.UseMatchConfigForPerks(_config); }   // b4 SF1: the perk text from the match's own config
+        if (_config is not null) services.Content = _config.Extras;
         services.MadeForMatch = true;   // for good (ClosePicker resets InMatch, not this): the picker never plans a Join from the services' own config, so a Musou profile starts no read of Musou's own (CustomizerServices.Arsenal.cs)
         return services;
     }
