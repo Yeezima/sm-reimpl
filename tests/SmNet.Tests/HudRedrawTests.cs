@@ -145,7 +145,7 @@ public class HudRedrawTests
 
     // ---------------------------------------------------------------- the HUD's draw calls all go through the recording
 
-    static string RepoRoot()
+    internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "SmReimpl.slnx"))) dir = dir.Parent;
@@ -225,6 +225,55 @@ public class HudRedrawTests
         int segCentre = centre.IndexOf("Seg(SegCentre)", StringComparison.Ordinal);
         Assert.True(crossOn >= 0 && crossOff > crossOn && segCentre > crossOff, $"_crossDraw on {crossOn}, off {crossOff}, Seg(SegCentre) {segCentre}");
         Assert.True(centre.IndexOf("DrawCrosshair(", StringComparison.Ordinal) is int draw && draw > crossOn && draw < crossOff, "the crosshair draws between _crossDraw on and off");
+    }
+
+    /// <summary>
+    /// Batch 4 (owner cards 2026-12-04): the Classic death screen follows Hide HUD and <c>--no-hud</c> as the rest of the HUD (its layer is a presentation layer, made with Show HUD's state and
+    /// shown only while <c>HudShown</c>, which is false under either; the grey world is the death vignette's pass, <c>DeathVignette</c>, hidden the same way), and the respawn fade stays under both (owner: "keep it visible"; a transition, not HUD): it is no presentation or full-screen
+    /// layer, and its own code never reads Show HUD or <c>--no-hud</c>.
+    /// </summary>
+    [Fact]
+    public void The_death_screen_hides_with_the_HUD_and_the_respawn_fade_stays()
+    {
+        string client = Path.Combine(RepoRoot(), "client");
+        string options = File.ReadAllText(Path.Combine(client, "NetworkView.HudOptions.cs"));
+        string Set(string name) => Regex.Match(options, name + @" = new\(StringComparer\.Ordinal\) \{([^}]*)\}").Groups[1].Value;
+        Assert.Contains("\"DeathScreen\"", Set("HideLayers"));
+        Assert.Contains("\"DeathVignette\"", Set("HideLayers"));
+        Assert.DoesNotContain("DeathFade", Set("HideLayers"));
+        Assert.DoesNotContain("DeathFade", Set("FullScreenLayers"));
+        Assert.Contains("bool HudShown => HudSession.Shown && !NoHud;", options);
+        Assert.Contains("foreach (var l in _hideLayers) l.Visible = shown;", options);
+        string wiring = File.ReadAllText(Path.Combine(client, "NetworkView.DeathScreen.cs"));
+        Assert.Contains("new CanvasLayer { Name = \"DeathScreen\", Layer = hudLayer.Layer, Visible = HudShown }", wiring);
+        string fade = File.ReadAllText(Path.Combine(client, "DeathScreen", "DeathFade.cs"));
+        Assert.Contains("Name = \"DeathFade\"", fade);
+        Assert.DoesNotContain("HudShown", fade);
+        Assert.DoesNotContain("HudSession", fade);
+        // Batch 4 review S3: the fade's enable expression, pinned word for word, so it cannot gain a Hide HUD gate unnoticed (the owner's card: the fade stays under Hide HUD; Warfront's: WarfrontFallenTests).
+        Assert.Contains("_deathFade?.Step(newScreen && !NoDeathFade && DsHuman && Spectate is null && !Observe && !ended && !DeathDemoActive, dead, _spawnList?.PickedLeft ?? me.RespawnLeft, (float)delta, me.RespawnLeft);", wiring);
+        foreach (var gate in new[] { "HudShown", "HudSession" }) Assert.DoesNotContain(gate, Regex.Match(wiring, @"_deathFade\?\.Step\([^;]*;").Value);
+    }
+
+    /// <summary>
+    /// Batch 4 re-review: the HUD applies the death screen's reward-line shift and cap while dead in both drawings (the plain lines and the movie's), and the banner moves with them; the death
+    /// screen sends both values. Source pins, word for word.
+    /// </summary>
+    [Fact]
+    public void The_HUD_applies_the_dead_reward_lines_shift_and_cap()
+    {
+        string client = Path.Combine(RepoRoot(), "client");
+        string hud = File.ReadAllText(Path.Combine(client, "Hud.cs"));
+        Assert.Contains("float cx = vs.X / 2f + 10f + (zoneF ? d.DeadRewardDx : 0f);", hud);
+        Assert.Contains("int skip = zoneF ? Math.Max(0, _events.Count - Math.Max(0, d.DeadRewardLines)) : 0;", hud);
+        Assert.Contains("if (skip > 0) { skip--; continue; }", hud);
+        Assert.Contains("Txt(d.Banner, zoneF ? cx - 10f : vs.X / 2f,", hud);
+        string movie = File.ReadAllText(Path.Combine(client, "Hud", "Hud.Fidelity.cs"));
+        Assert.Contains("if (deadZone) stage = Transform2D.Identity.Translated(new Vector2(Data.DeadRewardDx, Data.DeadMovieRewardShift)) * stage;", movie);
+        Assert.Contains("int lines = deadZone ? Math.Clamp(Data.DeadRewardLines, 0, 4) : 4;", movie);
+        Assert.Contains("for (int i = _events.Count - 1; i >= 0 && n < lines; i--, n++)", movie);
+        string wiring = File.ReadAllText(Path.Combine(client, "NetworkView.DeathScreen.cs"));
+        Assert.Contains("_hudView.Data.DeadRewardDx = v.Dx; _hudView.Data.DeadRewardLines = v.MaxLines;", wiring);
     }
 
     /// <summary>

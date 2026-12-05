@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using SmClient.Customizer;
+using SmClient.Customizer.Model;
 using SmClient.Looks;
 using SmSim;
 
@@ -27,7 +28,35 @@ public sealed partial class ClassicDeathScreenView : Control
     /// <summary>Raised by a click on the ARMORY button (the mouse must be free: the button takes the click only then).</summary>
     public event Action? ArmoryPressed;
 
+    /// <summary>
+    /// The HUD options (owner 2026-12-01: the HUD scale covers the death screen; batch 4 follow-up): the screen is drawn at the global HUD scale, or as near to it toward 100 % as fits the window
+    /// clear of the HUD where the HUD draws its parts (<see cref="ClassicDeathLayout.FitScale"/>, worked out once per window size and settings); each text at its level's size times the drawn scale.
+    /// The HUD's reward lines while dead follow the Prompts part's placement (<see cref="HudRewardValues"/>).
+    /// </summary>
+    public HudSettings Hud { get; set; } = HudSettings.Default;
+
+    /// <summary>The asked global HUD scale (a shorthand over <see cref="Hud"/>; the UI self-test sets it).</summary>
+    public float HudScale { get => Hud.Scale; set => Hud = Hud with { Scale = value }; }
+
+    /// <summary><c>--old-death-positions</c>: the original's places for the spawn list and the killer card (before the owner's alignment of 2026-12-05; <see cref="DeathHud.OldPositions"/>).</summary>
+    public bool OldPositions { get; set; }
+
+    /// <summary>
+    /// The cursor is free over the screen (owner 2026-12-05, <see cref="DeathCursor"/>): the pickable row under it is outlined (<see cref="HoverRow"/>). The click itself is taken by the game view
+    /// (<see cref="RowUnder"/>), so the wheel and the keys keep their way there.
+    /// </summary>
+    public bool CursorRows { get; set; }
+    /// <summary>Test aid (<c>--death-screen-demo</c>'s "hover" card): a row drawn as hovered without a cursor (-1: none).</summary>
+    public int DemoHover { get; set; } = -1;
+    /// <summary>The pickable row under the free cursor (-1: none).</summary>
+    public int HoverRow { get; private set; } = -1;
+
     public ClassicDeathLayoutResult? LastLayout { get; private set; }
+    (Vector2 Size, HudSettings? Hud, bool Old) _fitKey = (Vector2.Zero, null, false);
+    DeathHud _fitHud;
+    float _fitted = 1f;
+    /// <summary>The drawn HUD scale of what is being drawn (text sizes multiply by it).</summary>
+    float _k = 1f;
     // Review nit: the layout of the current Inputs for the current window size, shared by _Process (the ARMORY hit box) and _Draw (computed once per Inputs, not twice a frame).
     ClassicDeathInputs? _layoutInputs;
     Vector2 _layoutSize;
@@ -61,6 +90,30 @@ public sealed partial class ClassicDeathScreenView : Control
 
     public override void _Ready() => _font = UiKit.ConceptFont();
 
+    /// <summary>
+    /// The mouse's last place from its motion events (viewport pixels, the same coordinates as a click's), or null: none since the mouse was last captured, so the OS cursor's place is read. The
+    /// hover follows the events a click also uses, so it outlines exactly the row a click there would pick (and an injected motion, the <c>--death-cursor-test</c> aid's, is seen as a person's is).
+    /// </summary>
+    Vector2? _motionAt;
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventMouseMotion motion && Input.MouseMode != Input.MouseModeEnum.Captured) _motionAt = motion.Position;
+    }
+
+    /// <summary>The cursor left the window (or the window lost focus, Alt-Tab): no row stays outlined; the next motion inside brings the hover back.</summary>
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what is (int)NotificationWMMouseExit or (int)NotificationWMWindowFocusOut) _motionAt = OutsideWindow;
+    }
+
+    /// <summary>A place no row is ever under (the cursor outside the window).</summary>
+    static readonly Vector2 OutsideWindow = new(-1e6f, -1e6f);
+
+    /// <summary>Where the free cursor is for the hover (<see cref="_motionAt"/>, else the OS cursor's place).</summary>
+    public Vector2 MouseAt() => _motionAt ?? GetViewport().GetMousePosition();
+
     public override void _Process(double delta)
     {
         // The ARMORY button takes a click only while the mouse is free (a captured mouse turns the death camera).
@@ -68,7 +121,42 @@ public sealed partial class ClassicDeathScreenView : Control
         if (Visible && Inputs is { Armory.Length: > 0 } && Input.MouseMode != Input.MouseModeEnum.Captured && CurrentLayout() is { } layout)
             foreach (var a in layout.Of(ClassicItemKind.Armory)) { var r = Px(a.Box); _armoryHit.Position = r.Position; _armoryHit.Size = r.Size; armory = true; }
         if (_armoryHit.Visible != armory) { _armoryHit.Visible = armory; if (!armory) _armoryHover = false; }
+        // Owner 2026-12-05: the free cursor outlines the pickable row under it (the hit boxes are the rows' drawn boxes, scaled and moved).
+        int hover = -1;
+        if (Input.MouseMode == Input.MouseModeEnum.Captured) _motionAt = null;
+        if (Visible && CursorRows && Inputs?.List is { } rows && Input.MouseMode != Input.MouseModeEnum.Captured)
+            hover = RowUnder(MouseAt()) is var n && n >= 0 && n < rows.Rows.Count && rows.Rows[n].Pickable ? n : -1;
+        if (DemoHover >= 0) hover = DemoHover;
+        if (hover != HoverRow)
+        {
+            HoverRow = hover;
+            Input.SetDefaultCursorShape(hover >= 0 ? Input.CursorShape.PointingHand : Input.CursorShape.Arrow);
+        }
         QueueRedraw();
+    }
+
+    /// <summary>The view leaves the tree (the match closes or the client quits): the pointing hand never outlives it.</summary>
+    public override void _ExitTree()
+    {
+        if (HoverRow >= 0) Input.SetDefaultCursorShape(Input.CursorShape.Arrow);
+        HoverRow = -1;
+        base._ExitTree();
+    }
+
+    /// <summary>Test aid (<c>--death-cursor-test</c>): the centre of a drawn spawn-list row in viewport pixels, or null when it is not drawn.</summary>
+    public Vector2? RowCentre(int index)
+    {
+        if (!Visible || CurrentLayout() is not { } layout) return null;
+        foreach (var row in layout.Of(ClassicItemKind.Row))
+            if (row.Index == index) { var r = Px(row.Box); return r.Position + r.Size / 2f; }
+        return null;
+    }
+
+    /// <summary>The spawn-list row under a point of the viewport (its pixels), or -1: nothing drawn, no list, or between the rows (<see cref="ClassicDeathLayout.RowAt"/>).</summary>
+    public int RowUnder(Vector2 viewportPos)
+    {
+        if (!Visible || Inputs?.List is null || CurrentLayout() is not { } layout || _scale <= 0f) return -1;
+        return ClassicDeathLayout.RowAt(layout, viewportPos.X / _scale, viewportPos.Y / _scale);
     }
 
     /// <summary>A text's width in virtual units at a level, as the view draws it (the layout's measure).</summary>
@@ -78,13 +166,32 @@ public sealed partial class ClassicDeathScreenView : Control
         return _font.GetStringSize(text, HorizontalAlignment.Left, -1, UiType.Px(level)).X / MathF.Max(0.01f, _scale);
     }
 
-    /// <summary>Lays out <paramref name="input"/> for the current window (the view's own measure); null before the view is in the tree.</summary>
+    /// <summary>Lays out <paramref name="input"/> for the current window (the view's own measure) at the drawn HUD scale; null before the view is in the tree.</summary>
     public ClassicDeathLayoutResult? LayoutFor(ClassicDeathInputs input)
     {
         var size = GetViewportRect().Size;
         if (size.Y <= 0f || _font is null) return null;
         _scale = size.Y / 1080f;
-        return ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual);
+        float k = FittedScale(size);
+        return ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual, _fitHud, k);
+    }
+
+    /// <summary>The HUD scale the screen is drawn at in a window of <paramref name="size"/> (fitted once per size and wanted scale; 1 before the font is loaded).</summary>
+    public float FittedScale(Vector2 size)
+    {
+        if (size.Y <= 0f) return 1f;
+        var hud = Hud;
+        if (ReferenceEquals(_fitKey.Hud, hud) && _fitKey.Size == size && _fitKey.Old == OldPositions) return _fitted;
+        float vw = size.X / (size.Y / 1080f);
+        _fitHud = DeathHud.At(vw, 1080f, hud, OldPositions);
+        if (_fitHud.Scale == 1f) { _fitted = 1f; _fitKey = (size, hud, OldPositions); return 1f; }
+        if (_font is null) return _fitted;
+        _scale = size.Y / 1080f;
+        ulong t0 = Time.GetTicksUsec();
+        _fitted = ClassicDeathLayout.FitScale(vw, 1080f, _fitHud, MeasureVirtual);
+        _fitKey = (size, hud, OldPositions);
+        GD.Print($"death screen: HUD scale {_fitHud.Scale:P0} drawn at {_fitted:P0} in {size.X:F0} x {size.Y:F0} ({(Time.GetTicksUsec() - t0) / 1000.0:F1} ms)");
+        return _fitted;
     }
 
     /// <summary>The layout of <see cref="Inputs"/> for the current window (also <see cref="LastLayout"/>), computed once per new Inputs or window size; null without inputs or before the view is in the tree.</summary>
@@ -92,7 +199,7 @@ public sealed partial class ClassicDeathScreenView : Control
     {
         if (Inputs is not { } input) return null;
         var size = GetViewportRect().Size;
-        if (LastLayout is not null && ReferenceEquals(input, _layoutInputs) && size == _layoutSize) return LastLayout;
+        if (LastLayout is not null && ReferenceEquals(input, _layoutInputs) && size == _layoutSize && LastLayout.HudScale == FittedScale(size)) return LastLayout;
         if (LayoutFor(input) is not { } layout) return null;
         (_layoutInputs, _layoutSize, LastLayout) = (input, size, layout);
         return layout;
@@ -103,7 +210,20 @@ public sealed partial class ClassicDeathScreenView : Control
     {
         var size = GetViewportRect().Size;
         if (size.Y <= 0f) return null;
-        return ClassicDeathLayout.RewardsZone(size.X / (size.Y / 1080f), 1080f);
+        float k = FittedScale(size);
+        return ClassicDeathLayout.RewardsZone(size.X / (size.Y / 1080f), 1080f, k, _fitHud);
+    }
+
+    /// <summary>
+    /// The values the HUD draws its reward lines and banner with while dead (Hud.Data's DeadRewardTop, DeadMovieRewardShift, DeadBannerLowest): the reward zone taken back through the Prompts part's
+    /// placement, which the HUD draws them in (batch 4 review S1); null before the view is in the tree.
+    /// </summary>
+    public (float Top, float MovieShift, float BannerLowest, float Dx, int MaxLines)? HudRewardValues()
+    {
+        var size = GetViewportRect().Size;
+        if (size.Y <= 0f) return null;
+        float k = FittedScale(size), vw = size.X / (size.Y / 1080f);
+        return ClassicDeathLayout.HudRewardValues(ClassicDeathLayout.RewardsAt(vw, 1080f, k, _fitHud), _fitHud.Prompts, vw);
     }
 
     public override void _Draw()
@@ -114,11 +234,18 @@ public sealed partial class ClassicDeathScreenView : Control
             _scale = size.Y / 1080f;
             if (Inputs is { } input && CurrentLayout() is { } layout)
             {
+                _k = layout.HudScale;
                 foreach (var item in layout.Items) DrawItem(item, input);
             }
             else if (LateError.Length > 0)
+            {
+                // HUD scale: the late error line about its top centre (the old hint's place).
+                _k = FittedScale(size);
+                float cx = size.X / _scale / 2f;
                 foreach (var item in DeathScreenLayout.LateError(size.X / _scale, LateError, MeasureVirtual))
-                    Text(item.Text, item.Box, item.Level, ErrorRed, outline: true);
+                    Text(item.Text, ClassicDeathLayout.ScaleAbout(item.Box, cx, DeathScreenLayout.LateErrorTop, _k), item.Level, ErrorRed, outline: true);
+            }
+            _k = 1f;
             if (DemoCaption)
             {
                 const string caption = "PLACEHOLDER DEMONSTRATION: MADE-UP VALUES";
@@ -146,6 +273,7 @@ public sealed partial class ClassicDeathScreenView : Control
                 break;
             case ClassicItemKind.Row:
                 DrawRow(Px(item.Box), row);
+                if (item.Index == HoverRow) DrawHover(Px(item.Box), HoverRoom(item.Index, Px(item.Box)));
                 break;
             case ClassicItemKind.RowMarker:
                 DrawMarker(Px(item.Box), row.Pickable ? (row.Ready ? Steel.Gold : RowText) : RowOff);
@@ -155,7 +283,11 @@ public sealed partial class ClassicDeathScreenView : Control
                 break;
             case ClassicItemKind.PickKey:
             case ClassicItemKind.ArmoryKey:
+            case ClassicItemKind.HintKey:
                 DrawKeyCap(item);
+                break;
+            case ClassicItemKind.HintText:
+                Text(item.Text, item.Box, item.Level, Steel.Text, outline: true);
                 break;
             case ClassicItemKind.ErrorLine:
                 Text(item.Text, item.Box, item.Level, ErrorRed, outline: true);
@@ -215,6 +347,37 @@ public sealed partial class ClassicDeathScreenView : Control
         float k = r.Size.Y / (artH > 0f ? artH : tex.GetHeight());
         CrispArt.Patch(this, tex, r, marginX, marginX, marginY, marginY, k, mod);
         return true;
+    }
+
+    /// <summary>
+    /// The pixels free above and below a row before its neighbours' boxes (each gap less 1 pixel: only one row is outlined at a time, so the frame may take nearly the whole gap); infinity with no
+    /// neighbour. <see cref="ClassicDeathLayout.HoverFrame"/> caps the frame at its own rounded size (round 4), so the room only matters at a tight gap.
+    /// </summary>
+    float HoverRoom(int index, Rect2 bar)
+    {
+        float room = float.PositiveInfinity;
+        if (CurrentLayout() is not { } layout) return room;
+        foreach (var other in layout.Of(ClassicItemKind.Row))
+        {
+            if (other.Index == index - 1) room = MathF.Min(room, MathF.Floor(bar.Position.Y - Px(other.Box).End.Y) - 1f);
+            else if (other.Index == index + 1) room = MathF.Min(room, MathF.Floor(Px(other.Box).Position.Y - bar.End.Y) - 1f);
+        }
+        return MathF.Max(0f, room);
+    }
+
+    /// <summary>
+    /// The hover outline (owner 2026-12-05; ours): a gold frame on whole pixels, the same width on every side (crisp and symmetric, as the UI's other outlines), so the picked row's own glow and
+    /// the dark rows' edges keep showing: 2 design units of gap and 2 of line outside the bar, shrunk to <paramref name="room"/> (<see cref="HoverRoom"/>) so that it never reaches a neighbouring
+    /// row at the minimum gap (<see cref="ClassicDeathLayout.MinGap"/>); with under 2 pixels free the line goes on the bar's own edge (inside it).
+    /// </summary>
+    void DrawHover(Rect2 bar, float room)
+    {
+        var (w, gap) = ClassicDeathLayout.HoverFrame(_scale, room);
+        var r = new Rect2(bar.Position - new Vector2(gap + w, gap + w), bar.Size + new Vector2(2f * (gap + w), 2f * (gap + w)));
+        DrawRect(new Rect2(r.Position, new Vector2(r.Size.X, w)), Steel.Gold);                                      // top
+        DrawRect(new Rect2(r.Position.X, r.End.Y - w, r.Size.X, w), Steel.Gold);                                    // bottom
+        DrawRect(new Rect2(r.Position.X, r.Position.Y + w, w, r.Size.Y - 2f * w), Steel.Gold);                      // left
+        DrawRect(new Rect2(r.End.X - w, r.Position.Y + w, w, r.Size.Y - 2f * w), Steel.Gold);                       // right
     }
 
     /// <summary>The small downward triangle at a row's left (ours, drawn: the original's marker shape).</summary>
@@ -341,11 +504,14 @@ public sealed partial class ClassicDeathScreenView : Control
         DrawSetTransformMatrix(Transform2D.Identity);
     }
 
+    /// <summary>A level's pixel size times the drawn HUD scale (whole pixels; the layout's boxes are scaled by the same factor).</summary>
+    int Px(int level) => _k == 1f ? UiType.Px(level) : Math.Max(1, (int)MathF.Round(UiType.Px(level) * _k));
+
     /// <summary>A line of text left-aligned in its box, vertically centred on the box's line (whole pixels); <paramref name="outline"/> adds the dark outline the lines wear over the scene.</summary>
     void Text(string text, DeathBox box, int level, Color colour, bool outline = false)
     {
         if (_font is null || text.Length == 0) return;
-        int px = UiType.Px(level);
+        int px = Px(level);
         var pos = new Vector2(MathF.Round(box.X0 * _scale), Baseline(box, px));
         if (outline) DrawStringOutline(_font, pos, text, HorizontalAlignment.Left, -1, px, Math.Max(2, px / 7), Shadow);
         DrawString(_font, pos, text, HorizontalAlignment.Left, -1, px, colour);
@@ -354,7 +520,7 @@ public sealed partial class ClassicDeathScreenView : Control
     void Centred(string text, DeathBox box, int level, Color colour)
     {
         if (_font is null || text.Length == 0) return;
-        int px = UiType.Px(level);
+        int px = Px(level);
         float w = _font.GetStringSize(text, HorizontalAlignment.Left, -1, px).X;
         DrawString(_font, new Vector2(MathF.Round((box.X0 + box.X1) / 2f * _scale - w / 2f), Baseline(box, px)), text, HorizontalAlignment.Left, -1, px, colour);
     }

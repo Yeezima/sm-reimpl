@@ -12,6 +12,11 @@ public partial class NetworkView
 {
     WarfrontBattleHud? _wfBattle;
     double _wfBattleAt = -100;
+    /// <summary>The newest Battle section (death screen M5: the fallen panel's waves), with <see cref="_wfBattleAt"/>.</summary>
+    WarfrontBattleWire.Section _wfBattleLast;
+
+    /// <summary>The newest Battle section while it is fresh (3 s, as the HUD's line); null otherwise.</summary>
+    internal WarfrontBattleWire.Section? WarfrontBattleSection => Time.GetTicksMsec() / 1000.0 - _wfBattleAt <= 3.0 ? _wfBattleLast : null;
 
     /// <summary>The Battle HUD, for the tests and the screenshots.</summary>
     internal WarfrontBattleHud? WarfrontBattleView => _wfBattle;
@@ -23,10 +28,11 @@ public partial class NetworkView
         if (_hudView is null || !WarfrontBattleWire.TryDecode(payload, out var section)) return true;
         if (_wfBattle is null)
         {
-            _wfBattle = new WarfrontBattleHud { StripShown = () => WarfrontSpectating };
+            _wfBattle = new WarfrontBattleHud { StripShown = () => WarfrontSpectating || WarfrontFallenShown };   // death screen M5: the banner sits under FALLEN and its countdown while the fallen screen is up
             WarfrontFitRoot(_hudView).AddChild(_wfBattle);   // the 1920 by 1080 design space fitted to the window, like the spectator overlay that sits under its line (fallen-watch fix)
         }
         _wfBattleAt = Time.GetTicksMsec() / 1000.0;
+        _wfBattleLast = section;
         WarfrontDuelBattleSeen(section.IsFortress, _wfBattleAt);   // WARFRONT-HOOK: Chaos Warfront C5c, a Chaos fortress battle's silent closes and the shielded Lord
         _wfBattle.Apply(section, _wfBattleAt);
         return true;
