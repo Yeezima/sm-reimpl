@@ -29,7 +29,7 @@ public sealed partial class ClassicBotBrain
     /// <summary>Test read: the gunfight buttons the cancel hold took off (ticks).</summary>
     internal int MeleeCancelHolds { get; private set; }
 
-    int _botComboThirds, _botComboEarlyEnds, _botComboPrevStep;
+    int _botComboThirds, _botComboFinishers, _botComboEarlyEnds, _botComboPrevStep;
     bool _botComboPrevHeavy;
     float _botComboPrevTime;
 
@@ -41,6 +41,8 @@ public sealed partial class ClassicBotBrain
     {
         if (_config is not { } c) return;
         if (me.MeleeStep == 3 && !me.MeleeHeavy && (_botComboPrevStep != 3 || _botComboPrevHeavy)) _botComboThirds++;
+        // Bot rollback R2a: the string's heavy finisher after the second light attack (X X Y, the brain's choice for a class with three heavies) also completes a string.
+        if (me.MeleeHeavy && me.MeleeStep > 0 && !_botComboPrevHeavy && _botComboPrevStep == 2) _botComboFinishers++;
         if (_botComboPrevStep > 0 && me.MeleeStep == 0)
         {
             var list = _botComboPrevHeavy ? Loadouts.MeleeHeavy(c, me) : Loadouts.Melee(c, me);
@@ -50,7 +52,7 @@ public sealed partial class ClassicBotBrain
     }
 
     /// <summary>The "tactics:" line's melee string part.</summary>
-    string BotComboLog => $"combos: third steps {_botComboThirds}, attacks ended early {_botComboEarlyEnds}, cancel holds {MeleeCancelHolds}";
+    string BotComboLog => $"combos: third steps {_botComboThirds}, X X Y finishers {_botComboFinishers}, attacks ended early {_botComboEarlyEnds}, cancel holds {MeleeCancelHolds}";
 
     /// <summary>Whether the combo keep applies: a Classic PvP bot with a melee attack under way (or a press held or buffered) and the target within the keep distance.</summary>
     bool BotComboKept(PlayerState me, bool meleeActive, float horizontalSquared) =>
