@@ -89,13 +89,14 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     /// <see cref="SimConfig.Extras"/> set with every other added content's tuning (<see cref="ExtrasLoad"/>). <see cref="ContentExtras.None"/>, the
     /// faithful profile, is <see cref="Load"/> without the Ork exactly.
     /// </summary>
-    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false)
+    /// <param name="oldBolterPerks">The Extended bolter's restore switch (<c>--old-bolter-perks</c>, b4 2026-12-05; <see cref="SimConfig.OldBolterPerks"/>): the data's standard bolters and bolter perks in Extended. Both sides need it (the weapons are in the config hash).</param>
+    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false)
     {
         // sim/sword-ff-stab is Classic PvP's: Musou's sword keeps its stomp blast (MeleeTuning.WithoutSwordStab).
         using var stab = extras.HasFlag(ContentExtras.Musou) ? MeleeTuning.WithoutSwordStab() : null;
         var tuning = Load(gameDir, extras.HasFlag(ContentExtras.Orks) ? MatchOrk(orkData) : null);
         if (extras == ContentExtras.None) return tuning;
-        var config = tuning.Config with { Extras = extras };
+        var config = tuning.Config with { Extras = extras, OldBolterPerks = oldBolterPerks };
         var notes = tuning.Notes.ToList();
         ExtrasLoad(ref config, gameDir, notes);   // EXTRAS-HOOK
         return tuning with { Config = config, Notes = notes };
@@ -107,13 +108,6 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     /// implementation returns early unless its flag is on.
     /// </summary>
     static partial void ExtrasLoad(ref SimConfig config, string gameDir, List<string> notes);
-
-    /// <summary>
-    /// The Extended bolter's restore switch (b4, owner 2026-12-05; added content, read by <see cref="ExtrasLoad"/> under the Extended profile only): <c>1</c> keeps the data's standard bolter
-    /// and offers Bolter Targeter and Kraken Bolts as in the faithful game. The server's and the client's <c>--old-bolter-perks</c> set it before the match tuning loads; the change is in the
-    /// config hash (weapons and class perk lists), so both sides need it.
-    /// </summary>
-    public const string OldBolterPerksVariable = "SM_OLD_BOLTER_PERKS";
 
     /// <summary>
     /// feel/buffer-speed (the owner's request of 2026-10-29: "when approaching the end of any animation the player should be able to buffer the next

@@ -4,22 +4,21 @@ namespace SmContent.Extras.BolterPerks;
 
 /// <summary>
 /// The Extended profile's standard bolter (batch 4, lead 47, 2026-12-05; <b>deliberate change</b>, Classic PvP Extended only). The owner, verbatim: "1x like the bolter but make the bolter
-/// more accurate with sustained fire and penetrate armor better (basically apply both perks to the bolter by default. Make the muzzle flash the same". His card answers: standard bolters only (the
-/// two-handed bolter and its gold twin, both races; the True Grit pistol-slot bolter keeps its rules), Kraken Bolts' "armour + pierce only", both perks hidden, Extended only.
+/// more accurate with sustained fire and penetrate armor better (basically apply both perks to the bolter by default. Make the muzzle flash the same". Round 2 (2026-12-05): "Pierce + 20% vs
+/// armour"; "We are adjusting kraken and targeter to have additional affects - previous questions in this card. Account for that and leave the perks as is. We are not hiding them anymore but
+/// changing them"; "True grit should not have the effects of bolter targeter and kraken built in, only the damage bonus we implemented long ago. But stack again yes for the tactical bolters."
 /// <list type="bullet">
-/// <item><see cref="Applies"/>: the Extended profile (every flag of <see cref="ContentExtrasInfo.All"/>; the weather bit, which is never hashed nor part of the join check, may be on or off), as the
-/// extended-only presentation changes gate. Faithful, Musou Mode, Warfront and a partial <c>--content</c> list keep the data's bolter and both perks. A build without added content compiles none of this.</item>
-/// <item><see cref="WithBolter"/>: each standard bolter's default entry takes Bolter Targeter's scatter sets (its <c>mp_perk_weap_bolter_accuracy</c> variant's <see cref="WeaponSpec.Spread"/>, in full)
-/// and Kraken Bolts' penetration (its <c>mp_perk_weap_bolter_kraken_rounds</c> entry of <see cref="WeaponSpec.PerkPierces"/>: 2 points), and keeps its own damage (the owner's 25.4, applied before),
-/// cooldown, clip, shield multipliers and everything else; the Kraken variant's 0.155 s cooldown and x0.8 armour multipliers are not taken. Every perk variant and perk pierce that needs either
-/// upgrade string is dropped (nobody can hold the perks here). Kraken's <c>armourshield_breaker</c> has no simulated meaning in this engine (a hit-scan shot carries no breaker field;
-/// <c>DamageSpec.ShieldBreaker</c> is "meaning not established"), so the penetration is what "penetrate armor better" changes in play.</item>
-/// <item>Both perks leave every class's perk list (<see cref="ClassLoadout.PerkChoices"/>; <see cref="SimConfig.Perks"/> keeps them, so indices stay): the server's loadout check then gives a saved
-/// pick of one the class default (slot 1) or none (slot 2), a Join resolving by name finds neither, and no bot preset that names one resolves legally (<c>BotLoadouts.LegalFor</c>).
-/// The customizer's lists: <see cref="Catalog"/>.</item>
+/// <item><see cref="Applies"/>: the Extended profile (every flag of <see cref="ContentExtrasInfo.All"/>; the weather bit, never hashed nor part of the join check, either way). Faithful, Musou
+/// Mode, Warfront and a partial <c>--content</c> list keep the data's bolter. A build without added content compiles none of this.</item>
+/// <item>Built in (<see cref="Built"/>), the four standard bolters only (not the True Grit pistol-slot bolters): Bolter Targeter's scatter sets, Kraken Bolts' penetration (its points, costs and
+/// exit cone through props) and the armour-shield multipliers x<see cref="ShieldFactor"/>; the damage (the owner's 25.4), cooldown, clip and health multipliers stay.</item>
+/// <item>With Bolter Targeter equipped: the scatter tightens by the same step again (<see cref="StepAgain"/>: each scatter value the Targeter changes is multiplied by its own Targeter / data
+/// ratio once more). With Kraken Bolts equipped: one more player pierced (<see cref="Deeper"/>: points + the body cost, 2 -> 3) and the armour-shield multipliers x<see cref="KrakenShieldFactor"/>
+/// in all. Both equipped: both. The perks keep the bolter's own cooldown and damage (not the data's Kraken 0.155 s, 23.2 or x0.8). The perks stay in every class's list and their
+/// positions are the data's.</item>
+/// <item>Kraken's <c>armourshield_breaker</c> stays unread (no simulated meaning in this engine).</item>
 /// </list>
-/// Restore switch: <see cref="GameplayTuning.OldBolterPerksVariable"/> = 1 (the server's and the client's <c>--old-bolter-perks</c> set it before the match tuning loads; both sides need it, the
-/// weapons and class lists are in the config hash).
+/// Restore switch: <see cref="SimConfig.OldBolterPerks"/> (the server's and the client's <c>--old-bolter-perks</c>, given to <c>GameplayTuning.LoadForMatch</c>): the data's bolter and perks.
 /// </summary>
 public static class ExtendedBolter
 {
@@ -32,31 +31,29 @@ public static class ExtendedBolter
     /// <summary>Kraken Bolts' perk file and upgrade string.</summary>
     public const string Kraken = "mp_perk_weap_bolter_kraken_rounds";
 
+    /// <summary>The built-in bolter's armour-shield damage factor: +20 % (owner 2026-12-05 "Pierce + 20% vs armour"; the value is ours, an estimate).</summary>
+    public const float ShieldFactor = 1.2f;
+
+    /// <summary>With Kraken Bolts equipped: +40 % in all (owner 2026-12-05 "another +20% vs armour (+40% total)"; ours, an estimate).</summary>
+    public const float KrakenShieldFactor = 1.4f;
+
+    /// <summary>The bounds of one step's ratio in <see cref="StepAgain"/> (ours: a value never shrinks below a quarter or grows above four times in the second step).</summary>
+    public const float MinRatio = 0.25f, MaxRatio = 4f;
+
     /// <summary>The standard bolters: both races and the gold (Relic) twins. Not the True Grit pistol-slot bolters (<c>*_mp_pistol_bolter</c>, <c>*_gold</c>).</summary>
     public static readonly IReadOnlyList<string> Bolters = ["sm_mp_ranged_bolter", "sm_mp_ranged_bolter_gold", "csm_mp_ranged_bolter", "csm_mp_ranged_bolter_gold"];
 
     /// <summary>Whether <paramref name="weapon"/> is one of the <see cref="Bolters"/>.</summary>
     public static bool IsStandardBolter(string weapon) => Bolters.Any(b => b.Equals(weapon, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Whether perk file (or upgrade string) <paramref name="perk"/> is one of the two built-in perks.</summary>
-    public static bool IsBuiltIn(string perk) => perk.Equals(Targeter, StringComparison.OrdinalIgnoreCase) || perk.Equals(Kraken, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether perk file (or upgrade string) <paramref name="perk"/> is one of the two bolter perks.</summary>
+    public static bool IsBolterPerk(string perk) => perk.Equals(Targeter, StringComparison.OrdinalIgnoreCase) || perk.Equals(Kraken, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Whether a match or a customizer page of <paramref name="extras"/> has the Extended bolter: the Extended profile, the weather bit either way.</summary>
+    /// <summary>Whether a match of <paramref name="extras"/> has the Extended bolter: the Extended profile, the weather bit either way.</summary>
     public static bool Applies(ContentExtras extras) => (extras & ~ContentExtras.Weather) == (ContentExtras.All & ~ContentExtras.Weather);
 
-    /// <summary>The match config with the Extended bolter (<see cref="WithBolter"/>) and without the two perks in any class's list (<see cref="WithoutPerks"/>).</summary>
+    /// <summary>The match config with the Extended bolter on every standard bolter (<see cref="Built"/>); the class lists are untouched.</summary>
     public static SimConfig Apply(SimConfig config, List<string> notes)
-    {
-        var result = WithoutPerks(WithBolter(config, notes));
-        notes.Add($"{Who}: the standard bolters carry Bolter Targeter's scatter and Kraken Bolts' penetration; both perks hidden (Extended, owner 2026-12-05; --old-bolter-perks restores)");
-        return result;
-    }
-
-    /// <summary>
-    /// The weapons with each standard bolter changed as the type's summary says; a bolter without a Targeter variant keeps its scatter, one without a Kraken entry its penetration (a note each).
-    /// The other weapons (the True Grit bolters included) are the same objects.
-    /// </summary>
-    public static SimConfig WithBolter(SimConfig config, List<string> notes)
     {
         bool any = false;
         var weapons = config.Weapons.Select(w =>
@@ -66,37 +63,75 @@ public static class ExtendedBolter
             return Built(w, notes);
         }).ToList();
         if (!any) { notes.Add($"{Who}: no standard bolter in the config; nothing changed"); return config; }
+        notes.Add($"{Who}: the standard bolters carry Bolter Targeter's scatter, Kraken Bolts' penetration and x{ShieldFactor} vs armour; the perks add the step again, one more player and x{KrakenShieldFactor} in all (Extended, owner 2026-12-05; --old-bolter-perks restores)");
         return config with { Weapons = weapons };
     }
 
-    /// <summary>One standard bolter with both perks built in (see <see cref="WithBolter"/>).</summary>
+    /// <summary>
+    /// One standard bolter as the type's summary says: the default entry with the built-ins; variants for Targeter, Kraken and both (each with the built-ins and the perk's extra, at the default
+    /// entry's cooldown and damage), replacing the data's variants that need either string; any other variant with the built-ins too; one perk pierce for Kraken (one more player). A bolter
+    /// without a Targeter variant keeps its scatter, one without a Kraken entry its penetration (a note each).
+    /// </summary>
     public static WeaponSpec Built(WeaponSpec w, List<string> notes)
     {
         var targeter = w.Variants.FirstOrDefault(v => v.Upgrades.Count == 1 && v.Upgrades[0].Equals(Targeter, StringComparison.OrdinalIgnoreCase));
-        var kraken = w.PerkPierces.FirstOrDefault(p => p.Upgrade.Equals(Kraken, StringComparison.OrdinalIgnoreCase));
+        var krakenPierce = w.PerkPierces.FirstOrDefault(p => p.Upgrade.Equals(Kraken, StringComparison.OrdinalIgnoreCase))?.Spec;
         if (targeter is null) notes.Add($"{Who}: {w.Name} has no Bolter Targeter variant; its scatter stays");
-        if (kraken is null) notes.Add($"{Who}: {w.Name} has no Kraken Bolts penetration entry; its penetration stays");
-        return w with
+        if (krakenPierce is null) notes.Add($"{Who}: {w.Name} has no Kraken Bolts penetration entry; its penetration stays");
+
+        var builtSpread = targeter?.Spec.Spread ?? w.Spread;
+        var stepSpread = targeter is null ? w.Spread : StepAgain(w.Spread, targeter.Spec.Spread);
+        var builtPierce = krakenPierce ?? w.Pierce;
+        var deeper = krakenPierce is null ? null : Deeper(krakenPierce);
+        var perkPierces = w.PerkPierces.Where(p => !IsBolterPerk(p.Upgrade)).ToList();
+        if (deeper is not null) perkPierces.Insert(0, new UpgradePierce(Kraken, deeper));
+
+        WeaponSpec With(WeaponSpec s, SpreadSpec? spread, float shield) => s with
         {
-            Spread = targeter?.Spec.Spread ?? w.Spread,
-            Pierce = kraken?.Spec ?? w.Pierce,
-            PerkPierces = w.PerkPierces.Where(p => !IsBuiltIn(p.Upgrade)).ToList(),
-            Variants = w.Variants.Where(v => !v.Upgrades.Any(IsBuiltIn)).ToList(),
+            Spread = spread, Pierce = builtPierce, PerkPierces = perkPierces, Variants = [],
+            ShieldHeadMultiplier = s.ShieldHeadMultiplier * shield, ShieldBodyMultiplier = s.ShieldBodyMultiplier * shield,
         };
+        var variants = new List<UpgradeVariant<WeaponSpec>>();
+        foreach (var v in w.Variants.Where(v => !v.Upgrades.Any(IsBolterPerk)))   // another perk's variant (none on the install): the built-ins on it too
+            variants.Add(v with { Spec = With(v.Spec, builtSpread, ShieldFactor) });
+        if (targeter is not null) variants.Add(new([Targeter], With(w, stepSpread, ShieldFactor)));
+        if (krakenPierce is not null) variants.Add(new([Kraken], With(w, builtSpread, KrakenShieldFactor)));
+        if (targeter is not null && krakenPierce is not null) variants.Add(new([Targeter, Kraken], With(w, stepSpread, KrakenShieldFactor)));
+        return With(w, builtSpread, ShieldFactor) with { Variants = variants };
     }
 
-    /// <summary>The config with the two perks out of every class's perk list (the perks themselves stay in <see cref="SimConfig.Perks"/>, so every index is unchanged).</summary>
-    public static SimConfig WithoutPerks(SimConfig config)
+    /// <summary>
+    /// "Spread tightens by the same step again": for every set of <paramref name="perk"/> (hip and aim, each movement; the basic shot and each stage), each scatter value that differs from
+    /// <paramref name="data"/>'s set at the same place (initial angles, per-shot increase, maxima, decay per second, decay delay) becomes perk x (perk / data) again, the ratio clamped to
+    /// [<see cref="MinRatio"/>, <see cref="MaxRatio"/>]; a value the perk leaves alone, or whose data value is 0, stays. Each maximum is kept at least its initial angle. The handling sets
+    /// (view kick) stay the perk's. The step is a ratio, not a difference: the Targeter halves the hip initial angle (0.25 -> 0.125), and a second equal difference would reach 0.
+    /// </summary>
+    public static SpreadSpec? StepAgain(SpreadSpec? data, SpreadSpec? perk)
     {
-        var hidden = new HashSet<int>();
-        for (int i = 0; i < config.Perks.Count; i++) if (IsBuiltIn(config.Perks[i].Name)) hidden.Add(i);
-        if (hidden.Count == 0) return config;
-        return config with
-        {
-            Classes = config.Classes.Select(c => c.PerkChoices.Any(hidden.Contains) ? c with { PerkChoices = c.PerkChoices.Where(i => !hidden.Contains(i)).ToArray() } : c).ToList(),
-        };
+        if (data is null || perk is null) return perk;
+        return new SpreadSpec(Stances(data.Basic, perk.Basic),
+            perk.Stages.Select((s, i) => s is null ? null : i < data.Stages.Count && data.Stages[i] is { } d ? Stances(d, s) : s).ToList());
     }
 
-    /// <summary>The customizer's catalogue for the Extended profile: both perks gone from every class's list (<see cref="PerkCatalog.WithoutPerks"/>).</summary>
-    public static PerkCatalog Catalog(PerkCatalog catalog) => catalog.WithoutPerks(IsBuiltIn);
+    static SpreadStances Stances(SpreadStances data, SpreadStances perk) =>
+        new(perk.Sets.Select((s, i) => s is null || i >= data.Sets.Count || data.Sets[i] is not { } d ? s : s with { Scatter = Scatter(d.Scatter, s.Scatter) }).ToList());
+
+    static ScatterSet Scatter(ScatterSet d, ScatterSet p)
+    {
+        static float Again(float data, float perk)
+        {
+            if (data == perk || data <= 0f || perk < 0f) return perk;
+            return perk * Math.Clamp(perk / data, MinRatio, MaxRatio);
+        }
+        float ih = Again(d.InitialHorizontal, p.InitialHorizontal), iv = Again(d.InitialVertical, p.InitialVertical);
+        return new ScatterSet(ih, iv, Again(d.IncreasePerShot, p.IncreasePerShot), MathF.Max(ih, Again(d.MaxHorizontal, p.MaxHorizontal)),
+            MathF.Max(iv, Again(d.MaxVertical, p.MaxVertical)), Again(d.DecreasePerSecond, p.DecreasePerSecond), Again(d.DecreaseDelay, p.DecreaseDelay));
+    }
+
+    /// <summary>"Pierces one more enemy": the penetration with the points of one more player body added (Kraken's body cost 1: 2 -> 3 points); the costs and the exit cone stay.</summary>
+    public static PierceSpec Deeper(PierceSpec p)
+    {
+        float body = float.IsFinite(p.BodyCost) && p.BodyCost > 0f ? p.BodyCost : 1f;
+        return p with { Points = p.Points + body };
+    }
 }

@@ -193,7 +193,7 @@ Unlock = a weapon-mastery challenge group in `global` (`challenge_groups`, type 
 | `plasma_cannon_less_heat` | Plasma Heat Sink | plasma cannon kills: 50 | SD CH | primary heat 21 -> 11 per shot |
 | `plasma_cannon_alt_fire_charge_time` | Improved Plasma Charge | plasma cannon double kills: 16 | SD CH | charge thresholds x0.55 (3 s -> 1.65 s) |
 
-Extended profile (b4, owner 2026-12-05): the standard bolters (both races, gold twins; not the True Grit pistol-slot bolter) carry Bolter Targeter's scatter sets and Kraken Bolts' penetration by default and keep their own damage, cooldown and shield multipliers; both perks are hidden from every class's list there (a saved pick plays the class default). Faithful and `--old-bolter-perks` offer both as above. Spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts".
+Extended profile (b4, owner 2026-12-05, round 2): the standard bolters (both races, gold twins; not the True Grit pistol-slot bolters, which keep the table's perk effects) carry Bolter Targeter's scatter sets, Kraken Bolts' penetration and x1.2 armour-shield multipliers by default, with their own damage and cooldown. Both perks stay in every class's list and change there: Bolter Targeter tightens the scatter by the same ratio again, Kraken Bolts pierces one more player (3 points) and makes the armour multipliers x1.4 in all, both at the bolter's own rate and damage; the customizer's perk text still shows the table's values. Faithful and `--old-bolter-perks` play the table as above. Spec "Added content: the Extended bolter carries Bolter Targeter and Kraken Bolts".
 
 ### 2.3 Simulation features the perks need that we do not have yet (for the milestone)
 

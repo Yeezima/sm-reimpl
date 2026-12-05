@@ -28,7 +28,7 @@ public interface IDevBotLauncher
 /// <paramref name="logFolder"/> (not the server's console). A bot also quits by itself a few seconds after its server is gone, so none outlives a server that exits. devtools-god-custommap: on a server
 /// that plays a map file, <paramref name="customMapFile"/> (its full path) is handed to each bot with <c>--custom-map</c>, so a bot loads exactly that file, not another with the same map name.
 /// </summary>
-public sealed class ProcessBotLauncher(string exe, string? projectPath, int port, string? content, string logFolder, string? customMapFile = null) : IDevBotLauncher
+public sealed class ProcessBotLauncher(string exe, string? projectPath, int port, string? content, string logFolder, string? customMapFile = null, bool oldBolterPerks = false) : IDevBotLauncher
 {
     int _started;
 
@@ -51,7 +51,7 @@ public sealed class ProcessBotLauncher(string exe, string? projectPath, int port
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(exe) ?? "",
         };
-        foreach (var a in HostBots.ClientArguments(port, slot, content, projectPath, logPath + ".godot")) info.ArgumentList.Add(a);
+        foreach (var a in HostBots.ClientArguments(port, slot, content, projectPath, logPath + ".godot", oldBolterPerks)) info.ArgumentList.Add(a);   // b4: the server's --old-bolter-perks reaches its bots
         info.ArgumentList.Add("--dev-bot-token"); info.ArgumentList.Add(token.ToString(CultureInfo.InvariantCulture));   // the client's Hello nonce (NetworkView.Demo.cs)
         if (customMapFile is not null) { info.ArgumentList.Add("--custom-map"); info.ArgumentList.Add(customMapFile); }   // the server's own map file (Mapmaker, added content)
         try
