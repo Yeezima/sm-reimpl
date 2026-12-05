@@ -48,6 +48,7 @@ public class ReactionTests(ITestOutputHelper output)
 
     static readonly SimConfig Config = new()
     {
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default)
         Weapons = [Pistol, Rifle],
         Classes =
         [

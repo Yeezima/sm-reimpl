@@ -5,24 +5,61 @@ using Xunit.Abstractions;
 namespace SmNet.Tests;
 
 /// <summary>
-/// The owner's 11-23 export as the Classic PvP default (spec "Cancel table"; the 11-18 export with 1.1 back to the baseline's queued): what it differs from the baseline in (4 cells), and what each cell does in play with the shipped table.
+/// The owner's 12-05 export as the Classic PvP default (spec "Cancel table"; owner 2026-12-05: "make this the default cancel animation matrix for the coming shipped release"): what it differs from the
+/// baseline in (40 cells: the 37 the export changed against the 11-23 default plus the 11-23 default's own 1.3, 6.1 and 9.1, which the export keeps), and what the cells do in play with the shipped table.
 /// Cells are (action in progress) x (input); the seconds are into the action in progress. Synthetic clips only.
 /// </summary>
 public class CancelDefaultTests(ITestOutputHelper output)
 {
-    /// <summary>The four cells the shipped default differs from the baseline in: (row id, column id, the shipped cell). 1.1 (a light press in a light swing) is the baseline's queued again since the 11-23 export.</summary>
+    /// <summary>The cells the shipped default differs from the baseline in: (row id, column id, the shipped cell). A window with no times is open for the whole action (the gate's reading).</summary>
     internal static readonly (string Row, string Col, CancelCell Cell)[] ExportCells =
     [
+        ("melee_light", "light", new(CancelState.Window)),
+        ("melee_light", "heavy", new(CancelState.Window)),
         ("melee_light", "charge", new(CancelState.Window, 500)),
-        ("charge", "light", new(CancelState.Window, 1000)),
+        ("melee_light", "fire", new(CancelState.Window, 300)),
+        ("melee_light", "aim", new(CancelState.Window, 300)),
+        ("melee_light", "switch", new(CancelState.Window, 300)),
+        ("melee_light", "stab", new(CancelState.Window)),
+        ("melee_light_last", "fire", new(CancelState.Window, 300)),
+        ("melee_light_last", "aim", new(CancelState.Window, 300)),
+        ("melee_light_last", "switch", new(CancelState.Window, 300)),
+        ("melee_light_last", "stab", new(CancelState.Window)),
+        ("melee_heavy", "light", new(CancelState.Window)),
+        ("melee_heavy", "charge", new(CancelState.Window, 300)),
+        ("melee_heavy", "fire", new(CancelState.Window, 300)),
+        ("melee_heavy", "aim", new(CancelState.Window)),
+        ("melee_heavy", "switch", new(CancelState.Window, 300)),
+        ("melee_heavy", "stab", new(CancelState.Window)),
+        ("charge", "light", new(CancelState.Window, 300)),
+        ("charge", "heavy", new(CancelState.Window)),
+        ("charge", "fire", new(CancelState.Window, 300)),
+        ("charge", "aim", new(CancelState.Window, 300)),
+        ("charge", "switch", new(CancelState.Window, 300)),
+        ("charge", "stab", new(CancelState.Window)),
         ("charge_sprint", "light", new(CancelState.Window, 1000)),
+        ("charge_sprint", "heavy", new(CancelState.Window)),
+        ("charge_sprint", "fire", new(CancelState.Window, 300)),
+        ("charge_sprint", "aim", new(CancelState.Window, 300)),
+        ("charge_sprint", "switch", new(CancelState.Window, 300)),
+        ("charge_sprint", "stab", new(CancelState.Window)),
+        ("charge_air", "aim", new(CancelState.Window)),
+        ("charge_air", "switch", new(CancelState.Window, 300)),
         ("dash_attack", "light", new(CancelState.Yes)),
+        ("dash_attack", "heavy", new(CancelState.Window, 300)),
+        ("dash_attack", "fire", new(CancelState.Window, 300)),
+        ("dash_attack", "aim", new(CancelState.Window)),
+        ("dash_attack", "switch", new(CancelState.Window, 300)),
+        ("dash_attack", "stab", new(CancelState.Window)),
+        ("evade_roll", "switch", new(CancelState.Window, 300)),
+        ("evade_hop", "switch", new(CancelState.Window)),
+        ("melee_stab", "aim", new(CancelState.Window)),
     ];
 
     internal static bool IsExportCell(int r, int c) => ExportCells.Any(e => CancelLayout.RowIndex(e.Row) == r && CancelLayout.ColIndex(e.Col) == c);
 
     const float Dt = 1f / 30f;
-    const InputButtons F = InputButtons.Sprint | InputButtons.MeleeHeavy, Rmb = InputButtons.Sprint | InputButtons.Melee;
+    internal const InputButtons F = InputButtons.Sprint | InputButtons.MeleeHeavy, Rmb = InputButtons.Sprint | InputButtons.Melee;
 
     /// <summary>A charge that lasts 3 s (the synthetic clip of RushTests ends the rush at 1 s, so a window opening at 1 s could never be seen in it).</summary>
     static readonly RushSpec LongRush = RushTests.Spec with
@@ -41,7 +78,7 @@ public class CancelDefaultTests(ITestOutputHelper output)
     static PlayerState Idle(PlayerState s, SimConfig c, int ticks) { for (int i = 0; i < ticks; i++) s = Step(s, c); return s; }
 
     [Fact]
-    public void The_shipped_default_is_the_baseline_plus_exactly_the_four_exported_cells()
+    public void The_shipped_default_is_the_baseline_plus_exactly_the_exported_cells()
     {
         Assert.Null(CancelData.ShippedError);
         Assert.True(CancelData.Shipped.DiffersFromBaseline);
@@ -56,22 +93,24 @@ public class CancelDefaultTests(ITestOutputHelper output)
             Assert.Contains(diff, d => d.Scope.IsBase && d.Row == r && d.Col == c && d.Cell == cell);
             Assert.NotEqual(CancelData.Baseline.Base(r, c), CancelData.Shipped.Base(r, c));
         }
-        Assert.Equal("1.3 5.1 6.1 9.1", string.Join(" ", ExportCells.Select(e => CancelLayout.Number(CancelLayout.RowIndex(e.Row), CancelLayout.ColIndex(e.Col)))));
+        Assert.Equal("1.1 1.2 1.3 1.6 1.7 1.9 1.17 2.6 2.7 2.9 2.17 3.1 3.3 3.6 3.7 3.9 3.17 5.1 5.2 5.6 5.7 5.9 5.17 6.1 6.2 6.6 6.7 6.9 6.17 7.7 7.9 9.1 9.2 9.6 9.7 9.9 9.17 10.9 11.9 38.7",
+            string.Join(" ", ExportCells.Select(e => CancelLayout.Number(CancelLayout.RowIndex(e.Row), CancelLayout.ColIndex(e.Col)))));
+        // The evades' fire cells stay the baseline's (roll: no; heavy hop and jump-pack hop: window at RangedAt): move fire's code decides those for Extended (MoveFireNoEvadeShotTests).
+        foreach (var row in new[] { "evade_roll", "evade_hop", "jp_hop" })
+            Assert.Equal(CancelData.Baseline.Base(CancelLayout.RowIndex(row), CancelLayout.ColIndex("fire")), CancelData.Shipped.Base(CancelLayout.RowIndex(row), CancelLayout.ColIndex("fire")));
         Assert.True(CancelGate.Active(new SimConfig()));                                          // a default config plays the table
         Assert.False(CancelGate.Active(new SimConfig() with { Extras = ContentExtras.Musou }));   // never Musou Mode
     }
 
-    // ---- 1.1: a light press during a light swing (the baseline's queued again, owner's 11-23 export) ----
+    // ---- 1.1: a light press during a light swing (window with no times: open for the whole swing) ----
 
     [Fact]
-    public void A_light_press_in_a_swing_queues_the_next_step_as_the_baseline_does()
+    public void A_light_press_in_a_swing_ends_it_and_starts_the_first_step_again_at_any_time()
     {
+        // The gate reads a window with no times as open for the whole action: a light press ends the swing and starts a new attack from rest (step 1), so the string does not chain to step 2.
         var def = CancelGateTests.Plays(RushTests.Config, CancelData.Shipped);
         var old = CancelGateTests.Plays(RushTests.Config, null);
-        int r = CancelLayout.RowIndex("melee_light"), c = CancelLayout.ColIndex("light");
-        Assert.Equal(CancelData.Baseline.Base(r, c), CancelData.Shipped.Base(r, c));
-        Assert.Equal(CancelState.Queued, CancelData.Shipped.Base(r, c).State);
-        int probed = 0, queued = 0;
+        int probed = 0, oldQueuedOrChained = 0;
         for (int k = 0; k < 24; k++)
         {
             PlayerState Run(SimConfig cfg, out PlayerState before) { var s = Idle(Step(Fresh(cfg), cfg, InputButtons.Melee), cfg, k); before = s; return Step(s, cfg, InputButtons.Melee); }
@@ -79,12 +118,14 @@ public class CancelDefaultTests(ITestOutputHelper output)
             var oldAfter = Run(old, out _);
             if (b.MeleeStep == 0) break;
             probed++;
-            Assert.Equal(oldAfter, after);                      // the shipped table plays this cell exactly as the code's own rule
-            if (after.MeleeQueued) queued++;
-            output.WriteLine($"t {b.MeleeTime:F3}: queued {after.MeleeQueued}");
+            Assert.Equal(1, after.MeleeStep);
+            Assert.False(after.MeleeQueued);
+            Assert.True(after.MeleeTime < b.MeleeTime || b.MeleeTime == 0f, $"t {b.MeleeTime:F3}: the swing restarted");
+            if (oldAfter.MeleeQueued || oldAfter.MeleeStep == 2) oldQueuedOrChained++;
+            output.WriteLine($"t {b.MeleeTime:F3}: step {after.MeleeStep} at {after.MeleeTime:F3}; baseline queued {oldAfter.MeleeQueued} step {oldAfter.MeleeStep}");
         }
         Assert.True(probed >= 12, $"only {probed} ticks of the swing probed");
-        Assert.True(queued >= 5, "a press during the swing queues the next step");
+        Assert.True(oldQueuedOrChained >= 5, "the baseline queues the next step");
     }
 
     // ---- 1.3: a charge press during a light swing ----
@@ -109,12 +150,12 @@ public class CancelDefaultTests(ITestOutputHelper output)
         Assert.True(oldAllowedEarly >= 5, "the baseline lets the charge in as soon as the hit has landed (0.2 s)");
     }
 
-    // ---- 5.1 and 6.1: a light press during a charge ----
+    // ---- 5.1 (and 6.1, a row the gate does not read: the sprint-RMB charge plays row 5): a light press during a charge, window 0.3 s-end ----
 
     [Theory]
     [InlineData(false)]   // started with F (heavy) + Shift + W
     [InlineData(true)]    // started with the sprint-RMB charge (cell 6.1's row is "charge_sprint")
-    public void A_light_press_in_a_charge_is_refused_before_one_second_and_ends_it_into_a_swing_after(bool rmbStart)
+    public void A_light_press_in_a_charge_is_refused_before_0_3_s_and_ends_it_into_a_swing_after(bool rmbStart)
     {
         var def = Long(CancelData.Shipped);
         var old = Long(null);
@@ -126,7 +167,7 @@ public class CancelDefaultTests(ITestOutputHelper output)
             var oldAfter = Run(old, out _);
             Assert.Equal(RushPhase.Rush, b.Rush);
             float t = b.RushTicks * Dt;
-            if (t < 1f - 1e-3f)
+            if (t < 0.3f - 1e-3f)
             {
                 refused++;
                 Assert.Equal(RushPhase.Rush, after.Rush);          // the charge runs on
@@ -142,8 +183,8 @@ public class CancelDefaultTests(ITestOutputHelper output)
             }
         }
         output.WriteLine($"{(rmbStart ? "RMB" : "F")} start: refused {refused}, allowed {allowed}, baseline allowed early {oldAllowedEarly}");
-        Assert.True(refused >= 10 && allowed >= 5, $"refused {refused}, allowed {allowed}");
-        Assert.True(oldAllowedEarly >= 10, "the baseline ends a charge for a light press at any tick");
+        Assert.True(refused >= 4 && allowed >= 20, $"refused {refused}, allowed {allowed}");
+        Assert.True(oldAllowedEarly >= 3, "the baseline ends a charge for a light press at any tick");
     }
 
     // ---- 9.1: a light press during an aerial tackle ----
@@ -179,6 +220,62 @@ public class CancelDefaultTests(ITestOutputHelper output)
         }
         Assert.True(cut >= 2, $"only {cut} ticks of the tackle probed");
         output.WriteLine($"cut {cut} ticks; the baseline held the press for {oldHeld} of them");
+    }
+
+    // ---- 5.6, 5.7, 9.6: fire and aim during a charge and an aerial tackle, window 0.3 s-end ("Nothing until 0.3 s") ----
+
+    internal static PlayerState StepE(PlayerState s, SimConfig c, InputButtons b, float my, out SelfEvents e) => Combat.StepPlayer(s, new PlayerInput(0, 0f, my, 0f, b), c, out e);
+
+    /// <summary>A charge started by F with Shift + W, <paramref name="idle"/> ticks of it, then one tick with <paramref name="press"/>: the state before that tick and after it, and whether it fired.</summary>
+    internal static (PlayerState Before, PlayerState After, bool Fired) ChargeThen(SimConfig c, int cls, int idle, InputButtons press, WeaponSlot? slot = null)
+    {
+        var s = Fresh(c, cls);
+        if (slot is { } sl) s = s with { Slot = sl };
+        s = StepE(s, c, F, 1f, out _);
+        Assert.Equal(RushPhase.Rush, s.Rush);
+        for (int i = 0; i < idle; i++) s = StepE(s, c, InputButtons.None, 0f, out _);
+        var before = s;
+        s = StepE(s, c, press, 0f, out var e);
+        return (before, s, e.Fired);
+    }
+
+    /// <summary>The faithful rules (no move fire); Extended's move fire: <c>MoveFireCancelDefaultTests</c> (added content).</summary>
+    [Fact]
+    public void A_fire_press_in_a_charge_does_nothing_before_0_3_s_and_ends_it_and_fires_after()
+    {
+        const bool moveFire = false;
+        var c = Long(CancelData.Shipped);
+        int cls = 0;
+        WeaponSlot? slot = null;
+        int refused = 0, ended = 0;
+        for (int idle = 1; idle < 25; idle++)
+        {
+            var (before, after, fired) = ChargeThen(c, cls, idle, InputButtons.Fire, slot);
+            if (before.Rush != RushPhase.Rush) break;
+            float t = before.RushTicks * Dt;
+            if (t < 0.3f - 1e-3f)
+            {
+                refused++;
+                Assert.False(fired, $"t {t:F3}: a shot before 0.3 s");
+                Assert.Equal(RushPhase.Rush, after.Rush);
+                Assert.True(after.FireHeld, "the dropped press stays held (no shot on a later tick without a new press)");
+            }
+            else
+            {
+                ended++;
+                Assert.NotEqual(RushPhase.Rush, after.Rush);
+                // Move fire (first shot): the shot leaves on that tick. The faithful rules keep the raise wait after the charge lowered the weapon: the held trigger fires once it is up.
+                if (moveFire) Assert.True(fired, $"t {t:F3}: no shot on the tick the charge ended");
+                else
+                {
+                    var s = after; bool any = fired;
+                    for (int k = 0; k < 15 && !any; k++) { s = StepE(s, c, InputButtons.Fire, 0f, out var e); any = e.Fired; Assert.Equal(RushPhase.None, s.Rush); }
+                    Assert.True(any, $"t {t:F3}: no shot after the charge ended");
+                }
+            }
+            output.WriteLine($"move fire {moveFire}: fire at {t:F3} s -> rush {after.Rush}, fired {fired}");
+        }
+        Assert.True(refused >= 7 && ended >= 3, $"refused {refused}, ended {ended}");
     }
 
     // ---- prediction ----

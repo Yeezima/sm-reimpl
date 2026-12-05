@@ -43,6 +43,7 @@ public class Hammer180Tests(ITestOutputHelper output)
         Classes = [new ClassLoadout("hammer", -1, -1, family ? [X1, X2, X3, D180, D180Left, X2From180, X3From180] : [X1 with { BackNext = 0 }, X2 with { BackNext = 0 }, X3]) { MeleeHeavy = [Y, XY, XXY], Evade = -1 }],
         MeleeRange = 4f, MeleeConeDegrees = 60f, MeleeVerticalReach = 1.5f, InputBufferWindow = 0.3f,
         RunSpeed = 6.5f, StrafeSpeed = 6f, BackSpeed = 4.5f, SprintSpeed = 10f, GroundTimeToMaxSpeed = 0.2f, MaxAcceleration = 100f, HealthMax = 1e6f,
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default ends a swing on a light or heavy press: CancelDefaultTests)
     };
 
     static PlayerState Fresh(SimConfig c) => Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0, Team = Team.SpaceMarines }, c);

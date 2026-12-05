@@ -25,6 +25,7 @@ public class StabKeyTests
 
     static SimConfig Config(bool marked = true) => new()
     {
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default: CancelDefaultTests)
         Classes =
         [
             new ClassLoadout("sword", -1, -1, [new MeleeStep(T(30.5f), T(6.5f), T(12.5f), T(18.5f), T(15.5f), T(21.5f), 65f, 30f, 3.5f)]) { MeleeHeavy = [Quick(), StompFinisher, Stab(marked)], Side = Team.SpaceMarines },

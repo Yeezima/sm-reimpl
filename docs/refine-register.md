@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4871 spec table rows: **3673 tagged**, 777 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
+Scanned 4875 spec table rows: **3674 tagged**, 780 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 573 | 499 | 448 | 140 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 141 | 95 | 121 | 55 | 3 |
+| Weapons (critical) | 142 | 96 | 121 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,13 +53,13 @@ Scanned 4871 spec table rows: **3673 tagged**, 777 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 374 | 372 | 133 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3673** | 3339 | 2522 | 1086 | 37 |
+| **All areas** | **3674** | 3340 | 2522 | 1086 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2414 |
+| kind: ours | 2415 |
 | confidence: medium | 1249 |
 | confidence: low | 1161 |
 | notes: ours | 506 |
@@ -1194,7 +1194,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (141)
+### Weapons (gameplay-critical) (142)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1376,6 +1376,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC5603F9` | Slugga in a move | no pose change this pass (the Ork's placement path is untouched): the flash and tracer as before | kind: ours; confidence: medium | plan C.4 | Slugga in a move: compare with SM1 by timing a run over a known distance. Ours: no pose change this pass (the Ork's placement path is untouched): the… | ☐ |
 | `R-98EF74FF` | Look aid | `--old-move-fire-pose` (client only, no hash): no firing arm, no take-off recoil and no raise at a move's end (the picture before M5; the simulation is unchanged) | kind: ours | ours | Look aid: compare with SM1 by feel or video. Ours: --old-move-fire-pose (client only, no hash): no firing arm, no… | ☐ |
 | `R-5D32971D` | Restore switch | `--old-move-fire` on the server and every client: item 1's rules on the move under the flag; hashed only under the flag (`old-move-fire`, not written with `--old-first-shot`, so `--old-first-shot` hashes the same with or without it); `--old-first-shot`… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-move-fire on the server and every client: item 1's rules on the… | ☐ |
+| `R-07E95168` | Restore switch (evades) | `--old-move-fire-evades` on the server and every client: the 2026-12-01 move fire in Classic's evades (pistol fire in the roll, shortened to 2/3, the heavy hop and the side hop; a heavy's fire ends the heavy hop at `RangedAt`; a full-auto trigger held through… | kind: ours | ours | Restore switch (evades): compare with SM1 by feel or video. Ours: --old-move-fire-evades on the server and every client: the 2026-12-01… | ☐ |
 
 ### Melee (gameplay-critical) (176)
 
@@ -7283,7 +7284,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-794FECDC` | Developer tools: the mode pick (devtools-mode-pick, owner 2026-12-01; protocol 96; test aid) | Ours (the owner: "add a pick game mode option that copies the functionality of the start a new game on a new map dropdown option, except you change the game mode"): F6's MODE row (Annihilation, Seize Ground) ends the match and starts a new one in the chosen mode, on the current map when it offers the mode, else on… | Nothing: multiplayer had no developer tools; same gate as every F6 tool, Classic PvP only, only under the dev supervisor or a rotation | spec "Developer tools: the mode pick" | Developer tools: the mode pick (devtools-mode-pick, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-61593002` | Mapmaker custom maps in Classic PvP (mapmaker-ux, owner 2026-11-17; added content, `--custom-map`; no protocol or config-hash change) | The original shipped its own maps only; no tester-made maps | Ours (the owner's request): a `.smmap` file made in the Mapmaker (solid pieces, spawn areas, doors, capture points, kill zones, declared modes) is played by the server (`--custom-map`) and by clients that find the file by its `cm_` name; the map hash is the first 8 bytes of SHA-256(compiler version + the file's… | Spec "Mapmaker custom maps" | Mapmaker custom maps in Classic PvP (mapmaker-ux, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-544A2A28` | Cancel matrix editor (cancel-editor, owner 2026-11-17; protocol 80; test aid) | Multiplayer had no editor for its animation cancel rules | Ours (the owner's request, verbatim in spec "Cancel table"): F8, on the developer tools' gate (`--dev-tools`, loopback), edits the Classic PvP cancel table (state, from and until seconds, per class and weapon) live; the default table changes nothing (the gate acts only on a cell that differs from what the code does)… | Ours | Cancel matrix editor (cancel-editor, owner 2026-11-17…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
-| `C-056DE70E` | Classic PvP cancel default: the owner's 11-23 export (cancel-default, owner 2026-11-19, updated 2026-11-23; no protocol change; config hash changes for Classic PvP configs only; Musou's is unchanged) | The original's light-melee cancel rules as the code models them (the baseline) | Ours (the owner: "11-18 export", then on 2026-11-23 `cancel-table-20261123-014037.json`, applied with `smtool cancel-config apply`; the 11-23 export puts 1.1, during a light melee swing a light melee press, back to the baseline's queued, where the 11-18 export had window 0.5 s-end): 1.3 during a light melee swing, a… | Classic PvP only (Musou unaffected); builds with this default meet only builds with the same one (config hash); spec "Cancel table" | Classic PvP cancel default: the owner's 11-23 export…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
+| `C-8846DB96` | Classic PvP cancel default: the owner's 12-05 export (cancel-default, owner 2026-11-19, updated 2026-11-23 and 2026-12-05; no protocol change; config hash changes for Classic PvP configs only; Musou's and Warfront's are unchanged) | The original's cancel rules as the code models them (the baseline) | Ours (the owner, 2026-12-05: "make this the default cancel animation matrix for the coming shipped release", `cancel-table-20261205-181638.json`, applied with `smtool cancel-config apply`; the 11-19 and 11-23 defaults before it): 40 cells off the baseline, mostly fire, aim, switch and the Stab key becoming window 0.3… | Classic PvP under every profile, the faithful one included (Musou and Warfront unaffected); builds with this default meet only builds with the same one (config hash); spec "Cancel table" | Classic PvP cancel default: the owner's 12-05 export…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-28606C66` | Plasma cannon auto-release (sim/plasma-cannon-auto-release; owner 2026-11-17; protocol 84; every mode with the cannon) | The cannon's charged shot waited in the barrel until the Fire button was released (the heat running toward an overheat) | The shot leaves by itself in the tick after the charge reaches its firing stage (3 s, 1.65 s with Improved Plasma Charge), button held or not; other charge weapons unchanged. Restore switch `--old-cannon-hold` | The owner: "when the charge meter reaches the maximum ... it should release automatically at full charge, whether the player let go of lmb or not" (reference clip 3); spec "Plasma cannon auto-release" | Plasma cannon auto-release (sim/plasma-cannon-auto-release…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-35C74DBA` | Plasma cannon trail drawn soft (plasma-cannon-shots; owner 2026-11-17; client only) | The cannon's charged and normal trails drew as wide slabs with a straight cut at the young trail's start | The streamers' width keys read along the ribbon (as the plasma gun's trail does) and a young trail's tail fades over its drawn length (`FxPlayer.DrawStreamer`); look tuning is ours / estimate | The owner: "absolutely no hard lines" in the charged shot (references 1 to 4); milestones "Plasma cannon shots" | Plasma cannon trail drawn soft (plasma-cannon-shots; owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-5A4CE004` | Plasma cannon effects: squared edge fades (plasma-cannon-shots; owner 2026-11-17 "no hard lines"; client only) | The cannon's trail ribbons and glow cards were cut by the data's textures with a straight edge, a bright plateau and a hard head | Ours / estimate: the cannon's own effects (loyalist and Chaos, its impacts included) fall to zero from the axis or centre, squared, with a ribbon head that fades in over twice its width; the gun, pistol and other plasma effects keep the earlier plasma-soft-visuals curves | The owner's order ("absolutely no hard lines"; keep the data's size); constants and curves are our tuning, to check by eye (`PlasmaSoftEdges.Lateral`, `Radial`, `CannonLook`) | Plasma cannon effects: squared edge fades…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |

@@ -53,7 +53,8 @@ public class FirstShotWindowsTests(ITestOutputHelper output)
         for (int t = 1; t < 90 && first < 0; t++) if (Tap(Faithful, window, t).Count > 0) first = t;
         Assert.True(first > 0, $"{window}: no legal tick found");
         // Move fire (item 1b): a pistol fires during the dash and its landing, so the dash windows are item 1's (--old-move-fire); the rifle and heavy windows hold under move fire too.
-        var flag = window.Contains("assault") ? Item1 : Flag;
+        // Batch 4 (2026-12-05, Classic): fire no longer ends the heavy hop at RangedAt under move fire (no shot at all in it: MoveFireNoEvadeShotTests), so its window is the 12-01 rules' (--old-move-fire-evades).
+        var flag = window.Contains("assault") ? Item1 : window.Contains("heavy evade") ? Flag with { OldMoveFireEvades = true } : Flag;
         for (int t = 1; t < first; t++) Assert.Empty(Tap(flag, window, t));
         Assert.Equal(first, Assert.Single(Tap(flag, window, first)));
         var faithful = Tap(Faithful, window, first);

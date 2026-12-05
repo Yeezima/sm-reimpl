@@ -443,7 +443,10 @@ public static class Combat
         // Move fire (added content, Extended + Warfront; item 1b, owner 2026-12-01; MoveFire): hip fire never cuts an action, the shot happens during it. False in the faithful game, Musou Mode alone,
         // with --old-first-shot and with --old-move-fire. mfPistol: a pistol-family weapon in hand (the slot rule), which also fires during the roll, the hops and the jump-pack dash.
         bool mf = c.MoveFire;
-        bool mfPistol = mf && MoveFire.PistolInHand(s, Loadouts.InHand(c, s));
+        // Batch 4 (owner 2026-12-05, SimConfig.MoveFireNoEvadeShot; Classic PvP only): no shot at all in the roll, the heavy hop and the Ork side hop, and fire ends no evade; only the jump-pack
+        // hop (the dash evade) keeps a pistol's move fire. Musou Mode and Warfront keep the 2026-12-01 rules (a pistol fires in every evade).
+        bool mfEvades = c.MoveFireNoEvadeShot;
+        bool mfPistol = mf && MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && (!mfEvades || Loadouts.Evade(c, s) is { Dash: true });
         // A hit reaction (Reaction; M28): over (by time, or ended by a Jump, melee or stick input from its branch times), or
         // holding this tick: then the tick runs with no movement and no buttons (presses are lost), and the knockback moves the body.
         var sanitized = input.Sanitized();
@@ -516,6 +519,9 @@ public static class Combat
             // Move fire: nothing is dropped (the trigger acted during the charge, so it acts on the tick the charge ends too).
             fireDropped = !mf && !rushing && rushBefore.Rush != RushPhase.None && Loadouts.Rush(c, rushBefore) is not null && Rush.MoveOf(c, rushBefore) is { } endMove
                 && Rush.Time(rushBefore, c) + 1e-5f < endMove.End;
+            // Batch 4 (the 12-05 cancel default, owner "Nothing until 0.3 s"): under move fire the trigger acts during the charge, but where the table closes the charge's Fire cell at its start
+            // the start tick fires nothing either (the gate saw the state before the charge); a weapon charge carried into it is dropped as the gate's later ticks would drop it.
+            if (mf && rush.Started && CancelGate.DropsFireOnStart(c, s)) fireDropped = true;
             if (rush.Started && c.ChargeAfterMelee && s.MeleeLock > 0f) s = s with { MeleeLock = 0f };   // charge-responsive: a swing may follow the charge at once (a melee press cancelling it keeps its own cancel wait)
             if (rush.Started) used |= InputBuffer.Bit(s.Rush == RushPhase.Rush ? BufferedAction.MeleeHeavy : BufferedAction.Melee);   // the bull rush or the dash attack
             // feel/melee-lock (protocol 32): the bull rush steers to its locked target, inside the charge's cone, while it still connects.
@@ -576,7 +582,8 @@ public static class Combat
         // trigger does not end the evade at the data's BRANCH_ToRanged (RangedAt) any more; Aim and a grenade still do, the stick at BRANCH_Run as before.
         bool roll = IsRoll(evadeSpec);
         // Move fire (item 1b): a pistol's trigger ends no evade (the heavy hop's and the dash landing's RangedAt included); it fires during the move. Aim, a grenade and the stick still end it.
-        var evade = Evade.Begin(s, evadeSpec, input.Sanitized(), jumpDown && !s.JumpHeld, meleePress || heavyPress || stabPress, switchPress, (fireDown && !roll && !mfPistol) || aimDown || grenadePress, c,
+        // Batch 4 (mfEvades, Classic): the trigger ends no evade for any weapon ("remove firing canceling hopping": the heavy hop, the Ork side hop and the jump-pack hop's landing).
+        var evade = Evade.Begin(s, evadeSpec, input.Sanitized(), jumpDown && !s.JumpHeld, meleePress || heavyPress || stabPress, switchPress, (fireDown && !roll && !mfPistol && !mfEvades) || aimDown || grenadePress, c,
             jump.DashStart, jump.Started, dashDirection, world, ignoreLock: tackleCancel && jump.DashStart,
             // Move fire (lead ruling 2026-12-01, the owner: "Only aiming down sights actually cancels any movement or action"): Aim ends the roll, the hops and the dash's landing on the tick it is
             // seen (aim mode on that tick, below), not at RangedAt; the dash's flight goes on (you aim while flying). Aim held when the move starts ends it on its second tick, as with the charge.
@@ -635,9 +642,15 @@ public static class Combat
         // end) neither, as the charge's fireDropped. A charge or pending charged shot held into the roll is cancelled at its start (the M21 rule, below), a raise and a
         // burst's later rounds by the lowering. As with the sprint, the button's held state stays the real one: after the roll a full-auto trigger fires on, a
         // semi-automatic or charge weapon needs a new press. Only the roll: the heavies' hop and the jump-pack dash keep their rules (the owner named the roll).
-        bool rollCut = roll && !evade.Active && s.EvadeTicks > 0 && Evade.Move(s, c) is { } rollMove && Evade.Time(s, c) + 1e-5f < rollMove.Duration;
-        // Move fire (item 1b): not for a pistol, which fires during the roll and on its cut tick (rifles and heavies keep this rule).
-        bool rollNoFire = roll && (evading || rollCut) && !mfPistol;
+        // Batch 4 (mfEvades, owner 2026-12-05 "No shot at all"): the heavy hop and the Ork side hop take the roll's rule too (every evade but the jump-pack hop).
+        bool deadEvade = roll || (mfEvades && evadeSpec is { Dash: false });
+        bool rollCut = deadEvade && !evade.Active && s.EvadeTicks > 0 && Evade.Move(s, c) is { } rollMove && Evade.Time(s, c) + 1e-5f < rollMove.Duration;
+        // Move fire (item 1b): not for a pistol, which fires during the roll and on its cut tick (rifles and heavies keep this rule). Batch 4: mfPistol is false in Classic's dead evades.
+        bool rollNoFire = deadEvade && (evading || rollCut) && !mfPistol;
+        // Batch 4 (mfEvades; the card answer: "a trigger held through the roll's end does not fire until it is released and pressed again"): a trigger held in a dead evade stays locked after it,
+        // full auto included, until it is let go (MoveFire.TriggerLockTicks in ReadyTicks; FireHeld keeps a semi-automatic or charge weapon waiting for a new press as before).
+        bool lockHeld = mfEvades && fireDown && (rollNoFire || MoveFire.TriggerLocked(start, c));
+        bool triggerLock = lockHeld && !rollNoFire;   // after the evade: the trigger does nothing, as in it
         // First shot (added content, Extended + Warfront; FirstShot): whether this tick's fresh trigger press really fires (or starts a charge) in the weapon branch below. Conservative: what may take
         // the weapon this tick blocks it (a throw, a dive, an evade, the charge, a switch request, a swing starting from rest: the rest tie L3, a melee attack that stays). Inside a swing only a pistol
         // (its cancel, below) or a strike past its RangedAt that nothing chains leaves a shot.
@@ -646,13 +659,13 @@ public static class Combat
         {
             bool strikeStays = step > 0 && (steps[step - 1].InPlace
                 || (s.Slot != WeaponSlot.Pistol && (s.MeleeQueued || meleePress || heavyPress || stabPress || time + dt * attackSpeed < steps[step - 1].RangedAt)));
-            bool weaponBlocked = s.Throwing || grenadePress || jumpBusy || evading || reacting || rushing || noFire || rollNoFire || switchPress || strikeStays
+            bool weaponBlocked = s.Throwing || grenadePress || jumpBusy || evading || reacting || rushing || noFire || rollNoFire || triggerLock || switchPress || strikeStays
                 || (step == 0 && (meleePress || heavyPress || stabPress));
             firstLeaves = FirstShot.Leaves(s, weapon, charge, basicPress || chargePress, switchLeft, weaponBlocked, fireDt, reloadDown);
         }
         // First shot: the sprint pull. A fresh press that really fires ends the ground sprint and fires; while the trigger stays engaged (held, a charge, a charged shot due, a burst) the body runs,
         // remembered by the latch value of ReadyTicks (FirstShot.LatchTicks); on release the sprint resumes. Shift pressed onto a trigger already held sprints and blocks it (no latch): the faithful rule.
-        bool engaged = fireDown || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
+        bool engaged = (fireDown && !lockHeld) || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
         // Move fire (item 1b, lead ruling 2026-12-01): on the tick a charge (the bull rush, its collision stop, the aerial tackle) or an evade (the roll, a hop, the dash) ends, a trigger still engaged
         // counts as latched, since the move overwrote the latch: with Shift + W held the sprint pull applies (the sprint stays off while the trigger is held) and the shot, charge, burst or full auto
         // goes on exactly as standing instead of being wiped by the sprint.
@@ -661,15 +674,15 @@ public static class Combat
         // A bare Fire hold counts at a move's end only where a hold fires (review M-2, lead ruling): a full-auto weapon without a charge; a charge, a charged shot due or a burst count for every weapon.
         // A semi-automatic or a charge weapon whose charge the move cancelled, held through a move, sprints after it as before.
         bool holdFires = weapon is not null && charge is null && weapon.Trigger != TriggerKind.SemiAuto;
-        bool exitEngaged = (fireDown && holdFires) || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
+        bool exitEngaged = (fireDown && holdFires && !lockHeld) || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
         bool exitTick = mf && ((start.Rush != RushPhase.None && !rushing) || (start.EvadeTicks > 0 && !evading));
         bool moveExit = exitTick && MoveFire.CanCarry(weapon, switchLeft, s.Clip, s.Overheated, s.Venting, s.ReloadLeft);
         bool pull = first && sprintWould && (firstLeaves || (FirstShot.Latched(s, c) && engaged) || (moveExit && exitEngaged));
         bool sprintNoFire = sprintWould && !pull;
         // First shot: the pistols' swing cancel (bolt and plasma pistol) on the press tick, also on the tick a queued strike chains or a string resets (handled in the attack's block below).
-        bool pistolPull = first && step > 0 && s.Slot == WeaponSlot.Pistol && firstLeaves && !sprintNoFire && !rollNoFire;
-        bool fireHeldThroughSprint = (sprintNoFire || rollNoFire) && fireDown;
-        if (sprintNoFire || rollNoFire) fireDown = firePress = chargeDown = chargePress = basicDown = basicPress = shotWanted = false;
+        bool pistolPull = first && step > 0 && s.Slot == WeaponSlot.Pistol && firstLeaves && !sprintNoFire && !rollNoFire && !triggerLock;
+        bool fireHeldThroughSprint = (sprintNoFire || rollNoFire || triggerLock) && fireDown;
+        if (sprintNoFire || rollNoFire || triggerLock) fireDown = firePress = chargeDown = chargePress = basicDown = basicPress = shotWanted = false;
         // sim/hammer-180 (protocol 93; the owner 2026-11-25, "Add it for the hammer"): the graph's FLT_LStick_Angle_Char test, the stick against where the character faces (the latched attack
         // direction during an attack, the view at rest), read on the tick a press starts or chains a strike. Classic only (Musou reads no Dir 180 strikes and draws its own swings).
         // Review fix: once the strike in progress no longer holds its facing (past max(MoveAt, hit + dt), the rule at the body's facing below), the stick walks the body in the view's frame (Movement.Step faces
@@ -819,10 +832,10 @@ public static class Combat
         // a release of this same tick is processed first and fires (the release tie-break), and a charge still held but below its first stage fires its tap shot (lead ruling 2026-11-30, R2); a charge
         // at or above its first stage is cancelled with no shot, as before. Not for the bull rush, the roll, a ground pound, a reaction or the sprint (only the two named cuts).
         // Move fire: not the hop's cut for a pistol (the plasma pistol's charge carries into the move and builds and releases there).
-        bool ownCut = first && charging && charge is not null && (startedNow || (evade.Started && evading && !roll && !mfPistol)) && !noFire && !sprintNoFire && !rollNoFire && !jump.PoundStart && !reacting;
+        bool ownCut = first && charging && charge is not null && (startedNow || (evade.Started && evading && !roll && !mfPistol)) && !noFire && !sprintNoFire && !rollNoFire && !triggerLock && !jump.PoundStart && !reacting;
         // "Below its first stage": no stage with a shot reached (ChargeStage firing: the plasma pistol's light stage from 0 s has none), so the cut fires exactly what a release would fire as the tap.
         bool cutFires = ownCut && (!chargeDown || ChargeStage(charge, chargeTime, firing: true) == 0);
-        if (!cutFires && (step > 0 || (evade.Started && !mfPistol) || noFire || sprintNoFire || rollNoFire)) { charging = false; chargeTime = 0f; pending = 0; pendingLeft = 0f; }   // a melee attack, an evade or a sprint cancels them (and a raise: below)
+        if (!cutFires && (step > 0 || (evade.Started && !mfPistol) || noFire || sprintNoFire || rollNoFire || triggerLock)) { charging = false; chargeTime = 0f; pending = 0; pendingLeft = 0f; }   // a melee attack, an evade or a sprint cancels them (and a raise: below)
         if (jump.PoundStart) { charging = false; chargeTime = 0f; pending = 0; pendingLeft = 0f; }   // and so does a ground pound (not a reload: sim/reload-keeps)
         // Venting (Vent; fidelity gap 7): on Reload or by itself while overheated, while the player does nothing else but may aim and sprint (owner 2026-11-06); it adds to the in-hand weapon's cooling and takes the weapon (no shot, charge or reload).
         bool switching = switchPress && step == 0 && !s.Throwing && !jumpBusy && weapon is not null && holstered is not null;
@@ -1161,7 +1174,7 @@ public static class Combat
         bool weaponUp = fired || stompReleased || charging || pending > 0 || raise > 0 || aiming || quickdraw || (weapon is { WaitsToRaise: false } && !lowering && !sprinting);
         int readyTicks = weapon is null ? 0 : weaponUp ? c.ReadyHoldTicks : lowering || sprinting ? 0 : Math.Max(0, MoveFire.ReadyCount(s, c) - 1);   // move fire: the roll mark counts as the hold
         // First shot: the sprint pull's latch (FirstShot.LatchTicks, a value nothing else sets) while the trigger stays engaged after this tick; the tick it ends is an ordinary sprint tick.
-        if (pull && weapon is not null && (fireDown || (fireHeldThroughSprint && holdFires) || charging || pending > 0 || burstLeft > 0)) readyTicks = FirstShot.LatchTicks(c);   // move fire: a full-auto rifle held through the roll's cut tick
+        if (pull && weapon is not null && (fireDown || (fireHeldThroughSprint && holdFires && !lockHeld) || charging || pending > 0 || burstLeft > 0)) readyTicks = FirstShot.LatchTicks(c);   // move fire: a full-auto rifle held through the roll's cut tick
         // Planting the feet (fidelity gap 7): the press tick of a brace stops the body at once (ours, after the owner: "could not walk"; the entry
         // clip has no root motion), so a sprint does not slide on through the entry.
         if (s.Brace == BracePhase.None && brace.Phase != BracePhase.None) s = s with { Velocity = new Vector3(0f, 0f, s.Velocity.Z) };
@@ -1257,7 +1270,7 @@ public static class Combat
         // Not when a new evade or charge is under way after the tick (a charge ending into a roll: the roll's own mark and rules apply; review M-1), nor when a jump-pack jump started or runs
         // (an air jump opened by a ledge charge's Jump press lifts the pack in the air: the take-off lowers the weapon there too, so the latch never rides into the pack's flight; review Q6).
         bool exitLatch = (innerExit || exitTick || (mf && FirstShot.Latched(start, c) && !start.Grounded)) && !evading && s.Rush == RushPhase.None && jump.Phase == JumpPhase.None && !jump.Started
-            && (((fireDown || fireHeldThroughSprint) && holdFires) || charging || pending > 0 || burstLeft > 0) && MoveFire.CanCarry(weapon, switchLeft, clip, overheated, venting, reloadLeft);
+            && (((fireDown || (fireHeldThroughSprint && !lockHeld)) && holdFires) || charging || pending > 0 || burstLeft > 0) && MoveFire.CanCarry(weapon, switchLeft, clip, overheated, venting, reloadLeft);
         var (evadeTicks, evadeDirection, evadeLanded) = Evade.After(evade, evading, dashLanded);
         events = new SelfEvents(fired, shotStage, meleeHitStep, detonate, threw, jumpEvent, hitHeavy, JumpPack.SlashHits(s, pack, c));
         var result = s with
@@ -1270,7 +1283,7 @@ public static class Combat
             FireHeld = fireDown || fireHeldThroughSprint, SwitchHeld = switchDown, SlotPistolHeld = slotPistolDown, SlotPrimaryHeld = slotPrimaryDown, SlotSecondHeld = slotSecondDown,
             MeleeStep = step, MeleeTime = time, MeleeQueued = queued, MeleeHeld = meleeDown, MeleeLock = meleeLock,
             ReloadHeld = reloadDown, Charging = charging, ChargeTime = chargeTime, PendingShot = pending, PendingLeft = pendingLeft,
-            ReadyTicks = rollFired && evading ? MoveFire.RollMarkTicks(c) : exitLatch ? FirstShot.LatchTicks(c) : rollFired ? c.ReadyHoldTicks : readyTicks, RaiseTicks = raise, BurstLeft = burstLeft,   // move fire: the roll mark while the roll goes on
+            ReadyTicks = lockHeld ? MoveFire.TriggerLockTicks(c) : rollFired && evading ? MoveFire.RollMarkTicks(c) : exitLatch ? FirstShot.LatchTicks(c) : rollFired ? c.ReadyHoldTicks : readyTicks, RaiseTicks = raise, BurstLeft = burstLeft,   // move fire: the roll mark while the roll goes on
             DetonateHeld = (detonate || reloadBlocked) && reloadDown,
             ProjectilesOut = projectilesOut,
             Grenades = grenades, GrenadeCooldown = grenadeCooldown, Throwing = throwing, ThrowTime = throwTime, GrenadeHeld = grenadeDown, StimLeft = stimLeft, FireBoostLeft = fireBoostLeft,

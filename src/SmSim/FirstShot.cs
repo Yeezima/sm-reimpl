@@ -22,6 +22,21 @@ public sealed partial record SimConfig
     /// Not hashed itself (the first-shot block's version and switch cover it).
     /// </summary>
     public bool MoveFire => InstantFirstShot && !OldMoveFire;
+
+    /// <summary>
+    /// Move fire's evade restore switch (<c>--old-move-fire-evades</c> on the server and every client; ours, batch 4, 2026-12-05): true keeps the 2026-12-01 move fire in the Classic PvP evades
+    /// (a pistol fires during the roll, the heavy hop and the Ork side hop, the roll shortened to 2/3 from the first shot; fire ends no hop for a pistol only). Hashed in the first-shot block under
+    /// the flag, Classic only.
+    /// </summary>
+    public bool OldMoveFireEvades { get; init; }
+
+    /// <summary>
+    /// Move fire in the Classic PvP evades (owner 2026-12-05: "remove shooting while rolling and keep shooting while hopping as assault/raptor. remove firing canceling hopping"; card answers
+    /// "No shot at all", "Jump-pack hop only"; <see cref="SmSim.MoveFire"/>): under <see cref="MoveFire"/> in Classic PvP (not Musou Mode or Warfront, which keep the 2026-12-01 rules), the roll,
+    /// the heavy hop and the Ork side hop take no shot at all (fire is ignored for the whole move and on the tick it is cut short; a trigger held through the move's end fires only after a new
+    /// press), and fire ends no evade (the jump-pack hop keeps its pistol fire, with no cut). False with <see cref="OldMoveFireEvades"/>.
+    /// </summary>
+    public bool MoveFireNoEvadeShot => MoveFire && !OldMoveFireEvades && (Extras & ContentExtras.Musou) == 0;
 }
 
 /// <summary>
@@ -163,6 +178,20 @@ public static class MoveFire
     public static bool CanCarry(WeaponSpec? weapon, float switchLeft, int clip, bool overheated, bool venting, float reloadLeft) =>
         weapon is not null && switchLeft <= 0f && !overheated && !venting && clip > 0 && !(reloadLeft > 0f && weapon.Recharge is null);
 
-    /// <summary><see cref="PlayerState.ReadyTicks"/> as the weapon-up count: the roll mark reads as the hold (a shot has just left), everything else as it is.</summary>
-    public static int ReadyCount(PlayerState s, SimConfig c) => c.MoveFire && s.ReadyTicks == RollMarkTicks(c) ? c.ReadyHoldTicks : s.ReadyTicks;
+    /// <summary><see cref="PlayerState.ReadyTicks"/> as the weapon-up count: the roll mark reads as the hold (a shot has just left), the evade's trigger lock as down (no shot has left), everything else as it is.</summary>
+    public static int ReadyCount(PlayerState s, SimConfig c) => c.MoveFire && s.ReadyTicks == RollMarkTicks(c) ? c.ReadyHoldTicks : TriggerLocked(s, c) ? 0 : s.ReadyTicks;
+
+    /// <summary>
+    /// The value of <see cref="PlayerState.ReadyTicks"/> that marks "the trigger was held through a no-shot evade and is not let go yet" (three above <see cref="SimConfig.ReadyHoldTicks"/>; only under
+    /// <see cref="SimConfig.MoveFireNoEvadeShot"/>; batch 4, owner 2026-12-05 "No shot at all": a trigger held through the roll's end does not fire until it is released and pressed again, a
+    /// full-auto weapon's too). Exact on the wire (the own record's u16), so the client's reconcile keeps it; no new field.
+    /// </summary>
+    public static int TriggerLockTicks(SimConfig c)
+    {
+        System.Diagnostics.Debug.Assert(c.ReadyHoldTicks + 3 <= SimConfig.MaxReadyTicks, "move fire: the trigger lock needs ReadyHoldTicks three below the u16 ceiling");
+        return Math.Min(c.ReadyHoldTicks + 3, SimConfig.MaxReadyTicks);
+    }
+
+    /// <summary>Whether <paramref name="s"/> (after its last tick) carries the evade's trigger lock (<see cref="TriggerLockTicks"/>): only under <see cref="SimConfig.MoveFireNoEvadeShot"/>.</summary>
+    public static bool TriggerLocked(PlayerState s, SimConfig c) => c.MoveFireNoEvadeShot && s.ReadyTicks == TriggerLockTicks(c);
 }
