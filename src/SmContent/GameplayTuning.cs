@@ -109,6 +109,13 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     static partial void ExtrasLoad(ref SimConfig config, string gameDir, List<string> notes);
 
     /// <summary>
+    /// The Extended bolter's restore switch (b4, owner 2026-12-05; added content, read by <see cref="ExtrasLoad"/> under the Extended profile only): <c>1</c> keeps the data's standard bolter
+    /// and offers Bolter Targeter and Kraken Bolts as in the faithful game. The server's and the client's <c>--old-bolter-perks</c> set it before the match tuning loads; the change is in the
+    /// config hash (weapons and class perk lists), so both sides need it.
+    /// </summary>
+    public const string OldBolterPerksVariable = "SM_OLD_BOLTER_PERKS";
+
+    /// <summary>
     /// feel/buffer-speed (the owner's request of 2026-10-29: "when approaching the end of any animation the player should be able to buffer the next
     /// inputs"): the input buffer's press window in seconds (<see cref="SimConfig.InputBufferWindow"/>; ours: 0.3 s, 9 ticks at 30 Hz).
     /// </summary>

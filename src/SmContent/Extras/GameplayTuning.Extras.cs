@@ -1,4 +1,5 @@
 using SmContent.Extras.Autocannon;
+using SmContent.Extras.BolterPerks;
 using SmContent.Extras.Musou;
 using SmContent.Extras.Musou.Arsenal;
 using SmSim;
@@ -11,7 +12,8 @@ namespace SmContent;
 /// content's own tuning only under its own flag. The Ork is gated in <see cref="LoadForMatch"/> itself; gore and the loyalist barks read nothing here, so
 /// the extended profile loads as before Musou existed. Musou: its tuning (<see cref="MusouTuning"/>) on <see cref="SimConfig.MusouRules"/>, and its classes
 /// without a default primary (<see cref="MusouLoadout.Prepare"/>: the players spawn with the pistol alone), after its arsenal's items (<see cref="Arsenal.Append"/>). Classic PvP's autocannon
-/// (<see cref="ContentExtras.Autocannon"/>, in the extended profile; never with Musou): <see cref="ClassicAutocannon.Append"/>.
+/// (<see cref="ContentExtras.Autocannon"/>, in the extended profile; never with Musou): <see cref="ClassicAutocannon.Append"/>. The Extended profile's standard bolter (<see cref="ExtendedBolter"/>,
+/// b4 2026-12-05): after the autocannon, before executions.
 /// </summary>
 public sealed partial record GameplayTuning
 {
@@ -27,6 +29,11 @@ public sealed partial record GameplayTuning
             config = MusouLoadout.Prepare(config with { MusouRules = MusouTuning.Load(gameDir, notes), LibrarianVariant = librarian });
         }
         else if (config.Extras.HasFlag(ContentExtras.Autocannon)) config = ClassicAutocannon.Append(config, gameDir, notes);   // Classic PvP's autocannon (owner 2026-11-11); Musou is never combined with it
+        if (ExtendedBolter.Applies(config.Extras))   // the Extended bolter (b4, owner 2026-12-05): Bolter Targeter's scatter and Kraken Bolts' penetration built in, both perks hidden
+        {
+            if (Environment.GetEnvironmentVariable(OldBolterPerksVariable) == "1") notes.Add($"{ExtendedBolter.Who}: OLD (--old-bolter-perks / {OldBolterPerksVariable}=1, restore switch): the data's bolter and both perks");
+            else config = ExtendedBolter.Apply(config, notes);
+        }
         if (config.Extras.HasFlag(ContentExtras.Executions)) ExecutionsLoad(ref config, gameDir, notes);   // EXECUTIONS-HOOK: executions X2/X3 (the catalogue on the config), after every other load so it sees the final classes and weapons
     }
 

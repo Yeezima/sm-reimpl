@@ -126,6 +126,8 @@ bool weatherCarried = false;
 if (cli.Weather is not null && !weatherCarried) Console.WriteLine($"--weather {cli.Weather}: ignored, this profile has no weather (Classic weather needs --content weather or extended)");
 else if (weatherCarried) Console.WriteLine($"weather: capable (presentation only), preset {cli.Weather ?? "none"}{(cli.Weather is "random" ? $", random seed {weatherSeed}, map load {cli.WeatherDraw}" : "")}; developer tools (F6) can preview any preset on a loopback server");
 // Ork O5: the Ork Boy plays (class 6) when the profile has it, in the owner's Tactical parity unless --ork-data (test aid; clients need the same flag).
+// The Extended bolter (b4, owner 2026-12-05): --old-bolter-perks (restore switch; config hash, clients need it too) is read where the match tuning loads.
+if (cli.OldBolterPerks) Environment.SetEnvironmentVariable(GameplayTuning.OldBolterPerksVariable, "1");
 var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData);
 if (!contentExtras.HasFlag(ContentExtras.Orks))
     Console.WriteLine("ork: not in this profile (no Ork class; an Ork request falls back to the default class)");
