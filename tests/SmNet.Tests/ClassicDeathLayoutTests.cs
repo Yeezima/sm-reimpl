@@ -13,6 +13,9 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
 {
     static readonly (int W, int H)[] Sizes = [(1280, 720), (1600, 900), (1920, 1080), (2560, 1440), (1024, 768), (2560, 1080), (3440, 1440), (1920, 1200), (1280, 1024)];
 
+    /// <summary>The Options' HUD scale at its ends and default (75-125 %).</summary>
+    static readonly float[] HudScales = [0.75f, 1f, 1.25f];
+
     static ControlPointView P(Team owner) => new(owner, owner, 1f, false);
 
     static SpawnListModel List(int homers, int points, int held, int pickedIndex, float left = 2f, float overtime = 0f)
@@ -69,13 +72,15 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         int layouts = 0;
         var problems = new List<string>();
         foreach (var (w, h) in Sizes)
+        foreach (float wanted in HudScales)
         {
             var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
+            float k = ClassicDeathLayout.FitScale(vw, vh, wanted, DeathScreenLayoutTests.Estimate);
             foreach (var (name, input) in Cases())
             {
-                var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate);
+                var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, k, fit: false);
                 layouts++;
-                void Problem(string what) { if (problems.Count < 20) problems.Add($"{w}x{h} {name}: {what}"); }
+                void Problem(string what) { if (problems.Count < 20) problems.Add($"{w}x{h} HUD {wanted:P0} (drawn {k:P0}) {name}: {what}"); }
                 foreach (var i in r.Items) if (!i.Box.Inside(r.Virtual)) Problem($"{i.Kind} '{i.Text}' {i.Box} outside the window");
                 // Within a group no two pieces share area, except a picture or text drawn on its own plate (a row's text and marker on its bar, the banner's words on it, an item's tile, ARMORY's words).
                 bool OnPlate(ClassicItem a, ClassicItem b) =>
@@ -95,9 +100,8 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                 foreach (var t in r.Of(ClassicItemKind.BannerText)) foreach (var bn in r.Of(ClassicItemKind.Banner)) if (!t.Box.Inside(bn.Box, 0.5f)) Problem($"banner text {t.Box} leaves the banner {bn.Box}");
                 foreach (var t in r.Of(ClassicItemKind.ArmoryText)) foreach (var bn in r.Of(ClassicItemKind.Armory)) if (!t.Box.Inside(bn.Box, 0.5f)) Problem($"ARMORY text {t.Box} leaves its button {bn.Box}");
                 // The three groups apart; every piece clear of the HUD's zones and the reward zone by 8.
-                var groups = new[] { ("list", r.List), ("card", r.Card), ("armory", r.ArmoryZone) };
-                for (int a = 0; a < groups.Length; a++)
-                    for (int b = a + 1; b < groups.Length; b++) if (groups[a].Item2.Near(groups[b].Item2, 8f)) Problem($"{groups[a].Item1} {groups[a].Item2} too near {groups[b].Item1} {groups[b].Item2}");
+                // At 100 % the groups' outlines; at another HUD scale piece by piece across groups (ClassicDeathLayout.GroupsApart).
+                if (!ClassicDeathLayout.GroupsApart(r)) Problem($"groups too near: list {r.List} card {r.Card} armory {r.ArmoryZone}");
                 foreach (var i in r.Items)
                     foreach (var (zn, zone) in new[] { ("vitals bar", r.VitalsBar), ("kill feed", r.Feed), ("score box", r.ScoreBox), ("reward zone", r.Rewards) })
                         if (i.Box.Near(zone, 8f)) Problem($"{i.Kind}#{i.Index} '{i.Text}' {i.Box} too near the {zn} {zone}");
@@ -105,8 +109,9 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                 // Text sizes: table levels; never under 12 window pixels where the match's text scale is at least 2/3 (1280 x 720 and up at 16:9). A 1024 x 768 window runs the table at
                 // half scale (9 px Small, as every menu and HUD text there): the size table's own floor, reported, not a failure.
                 float textScale = DeathScreenLayout.TextScale(w, h);
+                // HUD scale: the text is drawn at its level times the HUD scale; under 100 % the floor goes down with it (the owner's own choice, as every HUD text).
                 foreach (var i in r.Items.Where(IsText))
-                    if (!DeathScreenLayout.Levels.Contains(i.Level) || (textScale >= 0.66f && i.Level * textScale < 11.99f)) Problem($"{i.Kind} at level {i.Level} ({i.Level * textScale:F1} px)");
+                    if (!DeathScreenLayout.Levels.Contains(i.Level) || (textScale >= 0.66f && i.Level * textScale * k < 11.99f * MathF.Min(1f, k))) Problem($"{i.Kind} at level {i.Level} ({i.Level * textScale * k:F1} px)");
                 if (input.Error.Length > 0 && input.List is not null && r.Of(ClassicItemKind.ErrorLine).Count() is var lines && (lines == 0 || lines > 2)) Problem($"the error takes {lines} lines");
             }
         }
@@ -121,10 +126,15 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         {
             var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
             var centre = new DeathBox(vw / 2f - 100f, 380f, vw / 2f + 100f, 700f);   // the original's empty centre (the banner's faded end may reach toward it on a narrow window; no words)
-            foreach (var (name, input) in Cases())
+            Assert.Equal(centre, ClassicDeathLayout.CentreBox(vw));
+            foreach (float wanted in HudScales)
             {
-                var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate);
-                foreach (var i in r.Items.Where(IsText)) Assert.False(i.Box.Near(centre), $"{w}x{h} {name}: {i.Kind} '{i.Text}' {i.Box} in the centre {centre}");
+                float k = ClassicDeathLayout.FitScale(vw, vh, wanted, DeathScreenLayoutTests.Estimate);
+                foreach (var (name, input) in Cases())
+                {
+                    var r = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, k, fit: false);
+                    foreach (var i in r.Items.Where(IsText)) Assert.False(i.Box.Near(centre), $"{w}x{h} HUD {k:P0} {name}: {i.Kind} '{i.Text}' {i.Box} in the centre {centre}");
+                }
             }
         }
     }
@@ -266,5 +276,75 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
         Assert.False(ClassicDeathLayout.HudCentreHidden(newScreen: false, dead: true, ended: false, demo: false));   // --old-death-screen, Musou Mode, Warfront
         Assert.False(ClassicDeathLayout.HudCentreHidden(newScreen: true, dead: true, ended: true, demo: false));     // the match's end has its own screens
         Assert.True(ClassicDeathLayout.HudCentreHidden(newScreen: false, dead: false, ended: false, demo: true));     // --death-screen-demo
+    }
+
+    // ---- batch 4: the death screen follows the HUD scale (owner 2026-12-01 "HUD options"; follow-up card 2026-12-04) ----
+
+    [Fact]
+    public void At_the_default_HUD_scale_the_layout_is_the_original_one()
+    {
+        foreach (var (w, h) in Sizes)
+        {
+            var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
+            Assert.Equal(1f, ClassicDeathLayout.FitScale(vw, vh, 1f, DeathScreenLayoutTests.Estimate));
+            foreach (var (name, input) in Cases().Take(60))
+            {
+                var a = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate);
+                var b = ClassicDeathLayout.Compute(vw, vh, input, DeathScreenLayoutTests.Estimate, 1f);
+                Assert.Equal(1f, a.HudScale);
+                Assert.Equal(a.Items, b.Items);
+                Assert.Equal((a.List, a.Card, a.ArmoryZone, a.Rewards), (b.List, b.Card, b.ArmoryZone, b.Rewards));
+            }
+            Assert.Equal(ClassicDeathLayout.RewardsZone(vw, vh), ClassicDeathLayout.RewardsZone(vw, vh, 1f));
+            Assert.Equal(ClassicDeathLayout.RewardsZone(vw, vh), ClassicDeathLayout.RewardsZone(vw, vh, 0.75f));   // smaller: the zone stays
+        }
+    }
+
+    [Fact]
+    public void The_screen_scales_with_the_HUD_scale_and_backs_off_only_as_far_as_the_window_needs()
+    {
+        foreach (var (w, h) in Sizes)
+        {
+            var (vw, vh) = DeathScreenLayout.VirtualSize(w, h);
+            float small = ClassicDeathLayout.FitScale(vw, vh, 0.75f, DeathScreenLayoutTests.Estimate), large = ClassicDeathLayout.FitScale(vw, vh, 1.25f, DeathScreenLayoutTests.Estimate);
+            output.WriteLine($"{w}x{h}: HUD 75 % drawn {small:P0}, HUD 125 % drawn {large:P0}");
+            Assert.Equal(0.75f, small, 0.001f);   // smaller always fits
+            Assert.InRange(large, 1.05f, 1.25f);   // larger: as far as fits (the original's layout already fills a 16:9 window)
+            Assert.All(ClassicDeathLayout.FitProbes(), p => Assert.True(ClassicDeathLayout.Fits(ClassicDeathLayout.Compute(vw, vh, p, DeathScreenLayoutTests.Estimate, large, fit: false))));
+            if (large < 1.25f)
+                Assert.Contains(ClassicDeathLayout.FitProbes(), p => !ClassicDeathLayout.Fits(ClassicDeathLayout.Compute(vw, vh, p, DeathScreenLayoutTests.Estimate, large + ClassicDeathLayout.FitStep, fit: false)));
+        }
+        // Not a number, zero or negative: 100 %; beyond the range: clamped.
+        Assert.Equal(1f, ClassicDeathLayout.SafeScale(float.NaN));
+        Assert.Equal(1f, ClassicDeathLayout.SafeScale(0f));
+        Assert.Equal(ClassicDeathLayout.MaxHudScale, ClassicDeathLayout.SafeScale(9f));
+    }
+
+    [Theory]
+    [InlineData(0.75f)]
+    [InlineData(1.25f)]
+    public void Each_group_scales_about_its_outer_corner(float wanted)
+    {
+        var input = new ClassicDeathInputs { List = List(0, 4, 2, 0), Card = Killer("Kasthrax"), PickKey = "E", ArmoryKey = "ESC" };
+        var at1 = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate);
+        var r = ClassicDeathLayout.Compute(1920f, 1080f, input, DeathScreenLayoutTests.Estimate, wanted);
+        float k = r.HudScale;
+        Assert.Equal(wanted, r.HudScaleWanted);
+        DeathBox One(ClassicDeathLayoutResult x, ClassicItemKind kind) => x.Of(kind).First().Box;
+        // The banner: its right end and top stay (the card's top-right corner), its width scales.
+        var b1 = One(at1, ClassicItemKind.Banner); var b = One(r, ClassicItemKind.Banner);
+        Assert.Equal(b1.W * k, b.W, 0.01f);
+        Assert.Equal(b1.H * k, b.H, 0.01f);
+        Assert.Equal(b1.Y0, b.Y0, 0.01f);
+        Assert.Equal(b1.X1, b.X1, 0.01f);   // the banner ends at the card's right edge
+        // The first row: its left edge stays; at most it moves down under a larger vitals bar.
+        var f1 = One(at1, ClassicItemKind.Row); var f = One(r, ClassicItemKind.Row);
+        Assert.Equal(f1.X0, f.X0, 0.01f);
+        Assert.Equal(f1.W * k, f.W, 0.01f);
+        if (k < 1f) Assert.True(f.Y0 < f1.Y0);
+        // The ARMORY button: its bottom-right corner stays.
+        var a1 = One(at1, ClassicItemKind.Armory); var a = One(r, ClassicItemKind.Armory);
+        Assert.Equal((a1.X1, a1.Y1), (a.X1, a.Y1));
+        Assert.Equal(a1.H * k, a.H, 0.01f);
     }
 }

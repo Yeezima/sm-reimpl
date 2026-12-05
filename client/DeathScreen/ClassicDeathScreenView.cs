@@ -27,7 +27,17 @@ public sealed partial class ClassicDeathScreenView : Control
     /// <summary>Raised by a click on the ARMORY button (the mouse must be free: the button takes the click only then).</summary>
     public event Action? ArmoryPressed;
 
+    /// <summary>
+    /// The Options' HUD scale (owner 2026-12-01: it covers the death screen; batch 4 follow-up). The screen is drawn at it, or as near to it toward 100 % as fits the window clear of the HUD
+    /// (<see cref="ClassicDeathLayout.FitScale"/>, worked out once per window size and scale); each text at its level's size times the drawn scale.
+    /// </summary>
+    public float HudScale { get; set; } = 1f;
+
     public ClassicDeathLayoutResult? LastLayout { get; private set; }
+    (Vector2 Size, float Wanted) _fitKey = (Vector2.Zero, float.NaN);
+    float _fitted = 1f;
+    /// <summary>The drawn HUD scale of what is being drawn (text sizes multiply by it).</summary>
+    float _k = 1f;
     // Review nit: the layout of the current Inputs for the current window size, shared by _Process (the ARMORY hit box) and _Draw (computed once per Inputs, not twice a frame).
     ClassicDeathInputs? _layoutInputs;
     Vector2 _layoutSize;
@@ -78,13 +88,26 @@ public sealed partial class ClassicDeathScreenView : Control
         return _font.GetStringSize(text, HorizontalAlignment.Left, -1, UiType.Px(level)).X / MathF.Max(0.01f, _scale);
     }
 
-    /// <summary>Lays out <paramref name="input"/> for the current window (the view's own measure); null before the view is in the tree.</summary>
+    /// <summary>Lays out <paramref name="input"/> for the current window (the view's own measure) at the drawn HUD scale; null before the view is in the tree.</summary>
     public ClassicDeathLayoutResult? LayoutFor(ClassicDeathInputs input)
     {
         var size = GetViewportRect().Size;
         if (size.Y <= 0f || _font is null) return null;
         _scale = size.Y / 1080f;
-        return ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual);
+        return ClassicDeathLayout.Compute(size.X / _scale, 1080f, input, MeasureVirtual, FittedScale(size), fit: false);
+    }
+
+    /// <summary>The HUD scale the screen is drawn at in a window of <paramref name="size"/> (fitted once per size and wanted scale; 1 before the font is loaded).</summary>
+    public float FittedScale(Vector2 size)
+    {
+        float wanted = ClassicDeathLayout.SafeScale(HudScale);
+        if (wanted == 1f || _font is null || size.Y <= 0f) return wanted == 1f ? 1f : _fitted;
+        if (_fitKey == (size, wanted)) return _fitted;
+        _scale = size.Y / 1080f;
+        _fitted = ClassicDeathLayout.FitScale(size.X / _scale, 1080f, wanted, MeasureVirtual);
+        _fitKey = (size, wanted);
+        GD.Print($"death screen: HUD scale {wanted:P0} drawn at {_fitted:P0} in {size.X:F0} x {size.Y:F0}");
+        return _fitted;
     }
 
     /// <summary>The layout of <see cref="Inputs"/> for the current window (also <see cref="LastLayout"/>), computed once per new Inputs or window size; null without inputs or before the view is in the tree.</summary>
@@ -92,7 +115,7 @@ public sealed partial class ClassicDeathScreenView : Control
     {
         if (Inputs is not { } input) return null;
         var size = GetViewportRect().Size;
-        if (LastLayout is not null && ReferenceEquals(input, _layoutInputs) && size == _layoutSize) return LastLayout;
+        if (LastLayout is not null && ReferenceEquals(input, _layoutInputs) && size == _layoutSize && LastLayout.HudScale == FittedScale(size)) return LastLayout;
         if (LayoutFor(input) is not { } layout) return null;
         (_layoutInputs, _layoutSize, LastLayout) = (input, size, layout);
         return layout;
@@ -103,7 +126,7 @@ public sealed partial class ClassicDeathScreenView : Control
     {
         var size = GetViewportRect().Size;
         if (size.Y <= 0f) return null;
-        return ClassicDeathLayout.RewardsZone(size.X / (size.Y / 1080f), 1080f);
+        return ClassicDeathLayout.RewardsZone(size.X / (size.Y / 1080f), 1080f, FittedScale(size));
     }
 
     public override void _Draw()
@@ -114,11 +137,18 @@ public sealed partial class ClassicDeathScreenView : Control
             _scale = size.Y / 1080f;
             if (Inputs is { } input && CurrentLayout() is { } layout)
             {
+                _k = layout.HudScale;
                 foreach (var item in layout.Items) DrawItem(item, input);
             }
             else if (LateError.Length > 0)
+            {
+                // HUD scale: the late error line about its top centre (the old hint's place).
+                _k = FittedScale(size);
+                float cx = size.X / _scale / 2f;
                 foreach (var item in DeathScreenLayout.LateError(size.X / _scale, LateError, MeasureVirtual))
-                    Text(item.Text, item.Box, item.Level, ErrorRed, outline: true);
+                    Text(item.Text, ClassicDeathLayout.ScaleAbout(item.Box, cx, DeathScreenLayout.LateErrorTop, _k), item.Level, ErrorRed, outline: true);
+            }
+            _k = 1f;
             if (DemoCaption)
             {
                 const string caption = "PLACEHOLDER DEMONSTRATION: MADE-UP VALUES";
@@ -342,10 +372,13 @@ public sealed partial class ClassicDeathScreenView : Control
     }
 
     /// <summary>A line of text left-aligned in its box, vertically centred on the box's line (whole pixels); <paramref name="outline"/> adds the dark outline the lines wear over the scene.</summary>
+    /// <summary>A level's pixel size times the drawn HUD scale (whole pixels; the layout's boxes are scaled by the same factor).</summary>
+    int Px(int level) => _k == 1f ? UiType.Px(level) : Math.Max(1, (int)MathF.Round(UiType.Px(level) * _k));
+
     void Text(string text, DeathBox box, int level, Color colour, bool outline = false)
     {
         if (_font is null || text.Length == 0) return;
-        int px = UiType.Px(level);
+        int px = Px(level);
         var pos = new Vector2(MathF.Round(box.X0 * _scale), Baseline(box, px));
         if (outline) DrawStringOutline(_font, pos, text, HorizontalAlignment.Left, -1, px, Math.Max(2, px / 7), Shadow);
         DrawString(_font, pos, text, HorizontalAlignment.Left, -1, px, colour);
@@ -354,7 +387,7 @@ public sealed partial class ClassicDeathScreenView : Control
     void Centred(string text, DeathBox box, int level, Color colour)
     {
         if (_font is null || text.Length == 0) return;
-        int px = UiType.Px(level);
+        int px = Px(level);
         float w = _font.GetStringSize(text, HorizontalAlignment.Left, -1, px).X;
         DrawString(_font, new Vector2(MathF.Round((box.X0 + box.X1) / 2f * _scale - w / 2f), Baseline(box, px)), text, HorizontalAlignment.Left, -1, px, colour);
     }
