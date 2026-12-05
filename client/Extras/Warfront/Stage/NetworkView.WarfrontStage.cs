@@ -34,7 +34,7 @@ public partial class NetworkView
     /// <summary>Once a frame on a Warfront server (the dispatcher's hook): commands, the clock, the panels, the rejoin, the fan-out for the later slices, the bot.</summary>
     partial void WarfrontFrame(PlayerState me, double dt)
     {
-        if (!WarfrontOn || _client is not { Status: ClientStatus.Connected } client || client.PlayerId < 0) return;
+        if (!WarfrontOn || _client is not { Status: ClientStatus.Connected } client || client.PlayerId < 0) { WarfrontFallenOff(); return; }   // death screen M5: nothing of the fallen screen outside a live Warfront match
         double now = _connectedFor;
         var m = WarfrontModel;
         m.Tick(now);
@@ -58,6 +58,7 @@ public partial class NetworkView
         WarfrontCoopFrame(me, dt);
         WarfrontBattleTick();   // W13b (routed: the lead's fan-out line)
         WarfrontChaosFrame();   // Chaos Warfront C3: the army the Hub names drawn, heard and labelled (Extras/Warfront/Chaos/NetworkView.WarfrontChaos.cs)
+        WarfrontFallenFrame(me, dt);   // death screen M5: the fallen screen and the fade before the landing-zone return, after the squad, the co-op and the Battle section (Extras/Warfront/Fallen)
     }
 
     // ---- the background layout warm-up (W5d) ---------------------------------------------------------------------------------------------
@@ -263,7 +264,8 @@ public partial class NetworkView
     /// <summary>The seconds of the viewer's down state on a line of their own, top centre (W12's spectator camera reads <see cref="WarfrontStageModel.Down"/>).</summary>
     void WarfrontDownFrame(double now)
     {
-        string line = WarfrontSpectating ? "" : WarfrontModel.DownLine(now);   // the spectator HUD carries the line while it is up
+        // The spectator HUD carries the line while it is up; death screen M5: the fallen screen replaces this label (kept behind --warfront-old-fallen).
+        string line = WarfrontSpectating || !WarfrontOldFallen ? "" : WarfrontModel.DownLine(now);
         if (line.Length == 0)
         {
             if (_wfDownLayer is not null) _wfDownLayer.Visible = false;

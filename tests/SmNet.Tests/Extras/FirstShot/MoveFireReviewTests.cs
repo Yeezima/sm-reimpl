@@ -12,6 +12,10 @@ namespace SmNet.Tests.Extras.FirstShot;
 /// </summary>
 public class MoveFireReviewTests(ITestOutputHelper output)
 {
+    /// <summary>Batch 4 (2026-12-05): these tests pin the 2026-12-01 move fire in the evades (a pistol fires in the roll, the heavy hop and the side hop), which Musou Mode and Warfront keep and
+    /// <c>--old-move-fire-evades</c> restores in Classic; Classic's own rule since (no shot in those evades) is in <see cref="MoveFireNoEvadeShotTests"/>.</summary>
+    static readonly SimConfig On = MoveFireKit.On1201;
+
     const float ViewYaw = 0.3f, ViewPitch = -0.05f;
 
     /// <summary>A synthetic camera 1 m right of, 1 m behind and 0.3 m above the eye of <paramref name="pre"/>, looking at a point 20 m along the input's view: the client's converged shot.</summary>
@@ -303,7 +307,7 @@ public class MoveFireReviewTests(ITestOutputHelper output)
 
     // ---------------------------------------------------------------- M5: collision, death, overheat
 
-    sealed class Level
+    internal sealed class Level
     {
         readonly List<Vector3> _v = new();
         readonly List<int> _i = new();
@@ -392,18 +396,18 @@ public class MoveFireReviewTests(ITestOutputHelper output)
     [Fact]
     public void A_charge_held_off_a_ledge_fires_with_its_path_unchanged_and_aim_neither_ends_it_nor_aims_in_the_air()
     {
-        // A Tactical sprints on a plateau 3 m high toward its edge and charges; the charge is held in the air off the edge (charge_air).
+        // The 12-01 rules (--old-move-fire-evades, Warfront): batch 4 round 3 takes the shot out of Classic's ledge charge (MoveFireRound3Tests). A Tactical sprints on a plateau 3 m high toward its edge and charges; the charge is held in the air off the edge (charge_air).
         var world = Ledge(0f, 3f);
-        var start = At(On, Tactical, new Vector3(0f, -12f, 3f), WeaponSlot.Ranged);
+        var start = At(On1201, Tactical, new Vector3(0f, -12f, 3f), WeaponSlot.Ranged);
         (InputButtons, float) Lead(int k) => k < 25 ? (S, 1f) : k == 25 ? (S | InputButtons.MeleeHeavy, 1f) : (N, 0f);
-        var plain = RunIn(world, On, start, 80, Lead);
+        var plain = RunIn(world, On1201, start, 80, Lead);
         var air = plain.Select((r, k) => (r, k)).Where(p => p.r.S.Rush != RushPhase.None && !p.r.S.Grounded).Select(p => p.k).ToList();
         Assert.True(air.Count >= 5, $"the charge was held in the air for {air.Count} ticks");
         int first = air[0];
-        var fire = RunIn(world, On, start, 80, k => { var (b, my) = Lead(k); return (b | (k >= first && k % 3 == 0 ? F : N), my); });
+        var fire = RunIn(world, On1201, start, 80, k => { var (b, my) = Lead(k); return (b | (k >= first && k % 3 == 0 ? F : N), my); });
         Assert.Contains(air, k => fire[k].E.Fired);
         // Aim from the first tick that starts in the air (on the tick the body leaves the edge it still starts on the ground, where Aim ends the charge).
-        var aim = RunIn(world, On, start, 80, k => { var (b, my) = Lead(k); return (b | (k > first ? A : N), my); });
+        var aim = RunIn(world, On1201, start, 80, k => { var (b, my) = Lead(k); return (b | (k > first ? A : N), my); });
         foreach (int k in air.Skip(1))
         {
             Assert.Equal(plain[k].S.Rush, fire[k].S.Rush);

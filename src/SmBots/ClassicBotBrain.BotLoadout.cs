@@ -153,6 +153,30 @@ public sealed partial class ClassicBotBrain
 
     void NoteDecision(string why) { LoadoutReason = why; LoadoutDecisions++; }
 
+    Random? _perkRandom;
+
+    /// <summary>
+    /// Batch 4 round 3 (owner card 2026-12-05; <see cref="BotLoadouts.RandomPerk1"/>): on a Classic PvP map a bot whose perk 1 is still the class default (no preset perk, no <c>--perks</c> or
+    /// profile: the caller checks those) asks for a random perk 1 of its class instead. Round 4: <c>--bot-default-perk</c> keeps the class default (the behaviour before: fixed-loadout probes);
+    /// the draw is seeded by <see cref="ClassicBotOptions.PresetSeed"/>, else <c>--bot-perk-seed &lt;n&gt;</c> (the same pick for the same seed and class), else <see cref="Random.Shared"/>. A bot
+    /// with no class asked draws from class 0's list, the server's default class without <c>--default-class</c> (the Tactical; a choice another class does not have is dropped by the server's
+    /// check, which then keeps that class's default). Unchanged off a Classic PvP map (Musou Mode and Warfront bots join as before).
+    /// </summary>
+    public ClientOptions WithRandomPerk1(string map, ClientOptions options)
+    {
+        if (_config is null || !map.StartsWith("mp_", StringComparison.OrdinalIgnoreCase) || options.RequestedPerk1 != Protocol.DefaultChoice) return options;
+        if (CmdFlag("bot-default-perk")) { GD.Print("bot perk: --bot-default-perk: the class default perk 1 is kept"); return options; }
+        int playerClass = options.RequestedClass == Protocol.ServerDefaultClass ? 0 : options.RequestedClass;
+        int? seed = _options.PresetSeed ?? (int.TryParse(CmdArg("bot-perk-seed"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int s) ? s : null);
+        int draw = seed is { } sd ? (_perkRandom ??= new Random(sd * 17 + 3)).Next() : Random.Shared.Next();
+        int except = options.RequestedPerk2 == Protocol.DefaultChoice ? -1 : options.RequestedPerk2;
+        int k = BotLoadouts.RandomPerk1(_config, playerClass, draw, except);
+        if (k < 0) return options;
+        GD.Print($"bot perk: random perk 1 '{_config.Perks[Loadouts.PerkChoices(_config, playerClass)[k]].Name}' (choice {k} of class {playerClass}{(options.RequestedClass == Protocol.ServerDefaultClass ? ", the server's default class" : "")}; " +
+                 $"{(seed is { } x ? $"seed {x}" : "unseeded")}; not the class default)");
+        return options with { RequestedPerk1 = (byte)k };
+    }
+
     /// <summary>The bot's own kills, from its hit reports (<c>HitReport.Kills</c>): each sets the keep count back and moves the skill step up.</summary>
     public void NoteOwnKills(int kills)
     {

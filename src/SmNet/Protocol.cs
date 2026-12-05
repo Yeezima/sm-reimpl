@@ -1297,7 +1297,7 @@ public static partial class Protocol
                 p = p with { PushYaw = pushYaw, PushDistance = pushDistance, PushTicks = pushTicks, BlindTicks = blind, RushLock = r.U8() };
                 int ready = r.U16(), raiseByte = r.U8(), raise = raiseByte & Combat.MaxRaiseTicks;
                 int bufferTicks = bufferLow | ((raiseByte >> 6) << 2);
-                if ((ready > 0 || raise > 0) != up) return null;   // disagrees with the slim "weapon up" bit
+                if (((ready > 0 && ready != MoveFire.TriggerLockValue) || raise > 0) != up) return null;   // disagrees with the slim "weapon up" bit (batch 4: the evade's trigger lock is the weapon down, MoveFire.ReadyUp)
                 if (buffered == 0 && bufferTicks != 0) return null;   // protocol 33: ticks without a buffered action
                 p = p with { ReadyTicks = ready, RaiseTicks = raise, BufferTicks = bufferTicks };
                 // Protocol 44: the three weapon indices are placed by the real slot in hand (the third store was read after the perk word).
@@ -1603,7 +1603,7 @@ public static partial class Protocol
             MeleeChoice = FromIndex(Index(p.MeleeChoice)),
             EvadeTicks = Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks), EvadeDirection = (EvadeDirection)((EvadeByte(p) >> 6) | (((SlotByte(p) >> 1) & 1) << 2)),
             EvadeLanded = (SlotByte(p) & 8) != 0,
-            ReadyTicks = p.ReadyTicks > 0 || p.RaiseTicks > 0 ? 1 : 0,   // protocol 20: "weapon up" only
+            ReadyTicks = MoveFire.ReadyUp(p) || p.RaiseTicks > 0 ? 1 : 0,   // protocol 20: "weapon up" only (batch 4: the evade's trigger lock is the weapon down)
             Brace = (BracePhase)((SlotByte(p) >> 4) & 3), Venting = p.Venting,   // protocol 29: the phase and the vent (not the transition's ticks)
             JumpSlash = (SlotByte(p) & 128) != 0,   // protocol 30
         };
@@ -1676,7 +1676,7 @@ public static partial class Protocol
     /// </summary>
     static byte SlotByte(PlayerState p) =>
         (byte)(((int)p.Slot & 1) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && ((int)p.EvadeDirection & 4) != 0 ? 2 : 0)
-            | (p.ReadyTicks > 0 || p.RaiseTicks > 0 ? 4 : 0) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && p.EvadeLanded ? 8 : 0)
+            | (MoveFire.ReadyUp(p) || p.RaiseTicks > 0 ? 4 : 0) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && p.EvadeLanded ? 8 : 0)
             | (BraceOnWire(p) << 4) | (p.Venting ? 64 : 0) | ((JumpPack.Pounding(p.Jump) || p.Jump is JumpPhase.TakeOff or JumpPhase.Ascent) && p.JumpSlash ? 128 : 0));
 
     /// <summary>

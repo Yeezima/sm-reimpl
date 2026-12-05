@@ -240,7 +240,7 @@ public partial class NetworkView
     /// The pistol is up: aim mode, or the simulation holding the weapon ready after a shot, raising it, charging or with a shot pending. Not <see cref="HipReady"/>, which is also false
     /// through reactions, throws, switches and melee steps (the pistol would be holstered for a stagger and pop back after it).
     /// </summary>
-    static bool PistolUp(PlayerState s) => s.Aiming || s.ReadyTicks > 0 || s.RaiseTicks > 0 || s.Charging || s.PendingShot > 0;
+    static bool PistolUp(PlayerState s) => s.Aiming || MoveFire.ReadyUp(s) || s.RaiseTicks > 0 || s.Charging || s.PendingShot > 0;   // batch 4: the trigger lock is the weapon down
 
     string? _hammerIdle; bool _hammerIdleResolved;
 

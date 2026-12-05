@@ -246,7 +246,7 @@ public partial class NetworkView
     /// </summary>
     static bool HipReady(PlayerState s) =>
         s.Alive && !s.Aiming && s.Reaction == ReactionKind.None && s.MeleeStep == 0 && !s.Throwing && s.SwitchLeft <= 0f
-        && (s.ReadyTicks > 0 || s.RaiseTicks > 0 || s.Charging || s.PendingShot > 0);
+        && (MoveFire.ReadyUp(s) || s.RaiseTicks > 0 || s.Charging || s.PendingShot > 0);   // batch 4: the evade's trigger lock is the weapon down
 
     /// <summary>
     /// The moving ready stance of a family for a movement direction (degrees from the facing, 0 forward, +90 right) and speed band:

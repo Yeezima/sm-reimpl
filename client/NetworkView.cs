@@ -278,7 +278,7 @@ public partial class NetworkView : Node3D
             // --content: the server's profile (the Ork Boy as class 6 only with the Orks; Parity, --ork-data on both for the data's values), so the config hashes agree.
             var content = ProfileOverride ?? ContentArg();   // host rules M2: a join that follows the server's profile plays it (ModelViewer.TryProfileSwitch)
             GD.Print($"content: {ContentProfiles.Describe(content)}");
-            MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData); MemStep("tuning");
+            MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData, OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch)); MemStep("tuning");   // b4: --old-bolter-perks (the server needs it too: config hash)
             _config = WithPlayerCollisionArg(tuning.Config);   // sim/player-collision: --no-player-collision (NetworkView.Bodies.cs)
             _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(_config));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
             SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // item 5 review nit: Master's limiter ceiling for this profile from the start (the loading screen), not only from the first sound frame
@@ -331,7 +331,7 @@ public partial class NetworkView : Node3D
                 Bot = _bot,   // protocol 37: the Hello marks a test bot (the server's --bot-damage-scale)
                 Observer = Observe,   // protocol 46: a spectator (NetworkView.Observer.cs)
                 StallKeepAlive = !NoStallKeepAlive,   // fix/stall-keepalive: a blocked main thread no longer gets the player timed out (NetworkView.Stall.cs)
-                ReviseOnMap = BotPresetWanted() ? BotPresetOnMap : null,   // 2026-11-07: a Classic PvP bot's fixed random loadout (NetworkView.BotLoadout.cs)
+                ReviseOnMap = BotReviseOnMap(),   // 2026-11-07: a Classic PvP bot's fixed random loadout; batch 4 round 3: a random perk 1, not the class default (NetworkView.BotBrain.cs)
                 ProfileSwitchesSoFar = ProfileSwitchesSoFar,   // host rules M2: the follow's cap is ProfileFollow.Decide's
                 FollowServerProfile = DemoPlayPath is null && !NoProfileFollow,   // host rules M2: join again on the server's Classic PvP profile (--no-profile-follow: the refusal, as before)
             };
@@ -404,6 +404,7 @@ public partial class NetworkView : Node3D
         if (_bot) return;
         PickupKey(e);   // fidelity gap 1: latch an E tap between input samples
         if (LoadoutInput(e)) return;   // customizer T7: C on the death screen; while the picker is open nothing else sees the mouse and keys
+        if (DeathCursorInput(e)) return;   // owner 2026-12-05: Space toggles the death screen's cursor and the camera orbit; the free cursor's clicks pick a row and never reach the game (NetworkView.DeathScreen.cs)
         if (SpawnChoiceInput(e)) return;   // fix/pvp-deploy-spawn: the death screen's respawn choice (NetworkView.SpawnChoice.cs)
         LatencyProbeEvent(e);   // feel/controls test aid (--latency-probe): the delivery frame
         ControlEvent(e);   // feel/controls: presses and releases for the tap latch and the early tick (NetworkView.Controls.cs)
@@ -429,7 +430,7 @@ public partial class NetworkView : Node3D
             // Either direction switches (to the next weapon: two weapons toggle, three cycle; protocol 44) when the wheel is bound to Next weapon (it is by default; ui/keybinds); only while the mouse is captured, like Fire.
             if (Input.MouseMode == Input.MouseModeEnum.Captured && ControlsInput.Is(e, GameAction.NextWeapon)) _switchPending = true;
         }
-        else if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured && !ModelViewer.TestWindow)
+        else if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured && !ModelViewer.TestWindow && !_deathCursor.CursorActive)
             Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
@@ -760,10 +761,17 @@ public partial class NetworkView : Node3D
     /// <summary>
     /// Move fire (item 1b M5): after the ready posture was placed or refused (<paramref name="placed"/>; <paramref name="entering"/> and <paramref name="fromAim"/> as <c>HipStancePlace</c> reckoned them before placing,
     /// <paramref name="frame"/> the process frame): sets <paramref name="snap"/> to pose it at once (firing, not shown in the frame before) and <paramref name="reapply"/> to apply the pose
-    /// once more at the end of placement; asks for the 8-degree barrel correction shortly after a move's end, and drops any request when the posture was not placed. Does nothing outside
+    /// once more at the end of placement; asks for the barrel correction (to the stance tolerance) shortly after a move's end, and drops any request when the posture was not placed. Does nothing outside
     /// Extended and Warfront.
     /// </summary>
     partial void ExtrasMoveFireRaise(CharacterViewer character, PlayerState s, HipTrack t, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply);
+
+    /// <summary>
+    /// Move fire (batch 4, post-roll yaw lag): before a marine's body heading is stepped (<c>BodyYawCore</c>; <paramref name="inAction"/> as <c>TurnInAction</c> reckons it,
+    /// <paramref name="planted"/> the body stands planted (<c>canTwist</c>), <paramref name="dt"/> the frame's seconds), may raise <paramref name="followRate"/> (radians a second) so a body that
+    /// is not planted turns onto the aim (up to a limit) on the first shot after a move. Does nothing outside Extended and Warfront.
+    /// </summary>
+    partial void ExtrasMoveFireBodyFollow(PlayerState s, bool inAction, bool planted, float dt, ref float followRate);
 
     PlayerInput SampleInput(uint tick)
     {

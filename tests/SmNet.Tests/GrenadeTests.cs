@@ -40,6 +40,7 @@ public class GrenadeTests(ITestOutputHelper output)
 
     internal static readonly SimConfig Config = new()
     {
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default: CancelDefaultTests)
         Weapons = [Gun, Sidearm, ChargeTests.Las],
         Thrown = [Frag, Krak, Bomb],
         Classes =

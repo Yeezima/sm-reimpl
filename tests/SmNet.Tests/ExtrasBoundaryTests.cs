@@ -27,6 +27,7 @@ public class ExtrasBoundaryTests
         ("src/SmSim/ContentExtras.cs", "ExtrasAimWithoutWeapon"),  // SimConfig.AimsWithoutWeapon: the Musou Librarian aims (zooms) with no weapon in hand
         ("src/SmSim/ContentExtras.cs", "ExtrasNoBulletSpread"),    // SimConfig.ExtrasNoBulletSpread(ref bool), read by SimConfig.NoBulletSpread (musou/no-spread: Musou Mode's shots have no spread)          // SimConfig.ExtrasAirJumps(ref bool), read by SimConfig.JumpPackAirJumps (sim/air-jumps: Musou Mode keeps the jump-pack air jump)
         ("src/SmContent/GameplayTuning.cs", "ExtrasLoad"),         // GameplayTuning.ExtrasLoad(ref SimConfig, string, List<string>), called in LoadForMatch
+        ("src/SmContent/GameplayTuning.cs", "ExtrasPerkText"),     // GameplayTuning.ExtrasPerkText(ref SimConfig, ContentExtras, bool), called in ForPerkText: the Extended bolter on the customizer's perk text (b4 SF1, 2026-12-05)
         ("src/SmContent/Customization/ProfileView.cs", "ExtrasLookRemoved"),   // ProfileViews.ExtrasLookRemoved(ref CustomizationProfile, string), in RemoveLook: the Musou Librarian's look (musou/loadout-slots review)
         ("src/SmServer/GameServer.Envelope.cs", "ExtrasSend"),     // GameServer.ExtrasSend(), called once a tick after SendPickups (E3's envelope), only with added content
         ("client/NetworkView.Appearance.cs", "ExtrasEnsureModel"),  // NetworkView.ExtrasEnsureModel(CharacterViewer?, int, bool, PlayerState, ref CharacterViewer?), the character a player of an added class wears (Musou: the Dreadnought model)
@@ -124,6 +125,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.BoltSmokeScene.cs", "ExtrasBoltSmokeScene"),   // NetworkView.ExtrasBoltSmokeScene(in BoltScene, string, ref bool), in MusouScene: the test aid --bolt-smoke-scene plays Musou's Ork hits, kills and bolt blast (fx/bolt-smoke proof)
         ("client/NetworkView.BoltSmokeScene.cs", "ExtrasBoltSceneReady"),   // NetworkView.ExtrasBoltSceneReady(ref bool), in BoltSmokeSceneRun: waits for the Ork blood data to load (fx/bolt-smoke proof)
         ("client/NetworkView.Fx.cs", "ExtrasShakeScale"),   // NetworkView.ExtrasShakeScale(ref float), in FxApplyShake: Musou's Dreadnought player's camera shake x0.2 (owner 2026-11-18)
+        ("client/NetworkView.Fx.cs", "ExtrasFireEffect"),   // NetworkView.ExtrasFireEffect(string, string, ref string, ref float, ref Color?), in FxShot: the loyalist bolt weapons' yellow flash in Extended and Warfront (b4-bolter-flash, owner 2026-12-05)
         ("client/NetworkView.Fx.cs", "ExtrasShotTorrent"),   // NetworkView.ExtrasShotTorrent(int, string, Vector3, Vector3, bool), in FxShot: Musou's Dreadnought cannon draws a torrent of visual-only tracers (owner 2026-11-18)
         ("client/NetworkView.Bullets.cs", "ExtrasStreaksLive"),   // NetworkView.ExtrasStreaksLive(ref bool), UpdateBulletLines: the torrent's streaks keep the bullet mesh drawn
         ("client/NetworkView.Bullets.cs", "ExtrasDrawStreaks"),   // NetworkView.ExtrasDrawStreaks(Vector3), UpdateBulletLines: draws the torrent's streaks
@@ -175,7 +177,8 @@ public class ExtrasBoundaryTests
         // Move fire (player feel item 1b M5, 2026-12-03; docs/added-content.md section 14): each implemented once in client/Extras/FirstShot/, a no-op unless SimConfig.MoveFire (Extended and Warfront).
         ("client/CharacterViewer.cs", "ExtrasMoveFireOverlay"),     // CharacterViewer.ExtrasMoveFireOverlay(), after ExtrasPoseOverlay in ApplyStances and ApplyPose: the firing arm turned at the shoulder onto the aim (only in the frame the view asked and the next, on the same pose)
         ("client/NetworkView.cs", "ExtrasMoveFireLayers"),          // NetworkView.ExtrasMoveFireLayers(CharacterViewer, PlayerState, bool own, bool rush), after the rush, evade and flight poses: a firing pistol's aim pose, recoil and shoulder turn, any weapon's in the rush; the take-off's recoil
-        ("client/NetworkView.cs", "ExtrasMoveFireRaise"),           // NetworkView.ExtrasMoveFireRaise(CharacterViewer, PlayerState, HipTrack, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply), in HipStancePlace after placing: the snap, the 8-degree correction after a move, the reapply at the end of Place
+        ("client/NetworkView.cs", "ExtrasMoveFireRaise"),           // NetworkView.ExtrasMoveFireRaise(CharacterViewer, PlayerState, HipTrack, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply), in HipStancePlace after placing: the snap, the stance-tolerance correction after a move, the reapply at the end of Place
+        ("client/NetworkView.cs", "ExtrasMoveFireBodyFollow"),      // NetworkView.ExtrasMoveFireBodyFollow(PlayerState, bool inAction, bool planted, float dt, ref float followRate), in BodyYawCore before the body is stepped: batch 4, the first shot after a move turns a body that is not planted onto the aim
         // Musou Mode's customizer (owner 2026-11-10; client/Extras/Musou/Customizer/): the top level Standard Marines / Librarian / Heretic in place of the factions, Musou only.
         ("client/Customizer/CreatorView.cs", "ExtrasTopLevel"),     // CreatorView.ExtrasTopLevel(ref bool), in BuildSideToggle: the Musou entries instead of the faction buttons
         ("client/Customizer/CreatorView.cs", "ExtrasRefresh"),      // CreatorView.ExtrasRefresh(bool, ref bool), at the start of Refresh: the Librarian's and the Heretic's pages
@@ -433,6 +436,32 @@ public class ExtrasBoundaryTests
             .Where(x => !IsComment(x.Text) && !HookDeclaration.IsMatch(x.Text) && HookCall.IsMatch(x.Text) && !x.Text.Contains("// EXTRAS-HOOK", StringComparison.Ordinal))
             .Select(x => $"{x.Path}({x.Line}): {x.Text.Trim()}").ToList();
         Assert.True(unmarked.Count == 0, "Extras* hook calls without the // EXTRAS-HOOK marker:\n" + string.Join("\n", unmarked));
+    }
+
+    /// <summary>
+    /// Move fire batch 4 (review): the body-turn hook's call in <c>BodyYawCore</c> and the step that reads its rate, pinned (file, text of a non-comment line), so a change that drops the call
+    /// or steps the body with the constant again fails here (the hook is a partial method: dropping its call still compiles).
+    /// </summary>
+    static readonly (string File, string Call)[] MoveFireCallSites =
+    [
+        ("client/NetworkView.TurnInPlace.cs", "ExtrasMoveFireBodyFollow(s, TurnInAction(s, throwTime), canTwist, dt, ref followRate)"),
+        ("client/NetworkView.TurnInPlace.cs", "BodyMaxTwist, followRate,"),
+        ("client/NetworkView.HipFire.cs", "ExtrasMoveFireRaise(character, s, t, entering, fromAim, placed, frame, ref snap, ref reapply)"),
+        // Review S1: the raise snap and the body turn read a real shot (MoveFireAim.ShotFrame), not ShotAt, which a held charge renews every frame.
+        ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "bool firedThisFrame = MoveFireAim.ShotFrame(OldPostMoveYawArg, t.ShotAt, t.RecoilAt, _connectedFor);"),
+        ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "MoveFireAim.RaiseSnap(raise, OldFirstShotBlendArg, fromAim, entering, t.HipFrame, frame, firedThisFrame, afterMove)"),
+        ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "MoveFireAim.BodyFollowRate(OldPostMoveYawArg, MoveFireAim.ShotFrame(OldPostMoveYawArg, t.ShotAt, t.RecoilAt, _connectedFor), afterMove, inAction, planted, dt, followRate)"),
+        // Review S2: the stance correction's weight carries the window's fade.
+        ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "MoveFireWeight(s) * MoveFireAim.AfterMoveRamp(sinceMove, OldPostMoveYawArg)"),
+    ];
+
+    [Fact]
+    public void The_move_fire_call_sites_are_in_place()
+    {
+        var sources = Sources().ToDictionary(s => s.Path, s => s.Lines);
+        var missing = MoveFireCallSites.Where(c => !sources.TryGetValue(c.File, out var lines) || !lines.Any(l => !IsComment(l) && l.Contains(c.Call, StringComparison.Ordinal)))
+            .Select(c => $"{c.File}: {c.Call}").ToList();
+        Assert.True(missing.Count == 0, "move fire's call sites are gone (batch 4: the body turn after a move relies on them): " + string.Join("; ", missing));
     }
 
     [Fact]

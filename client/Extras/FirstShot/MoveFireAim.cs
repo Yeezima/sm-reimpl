@@ -26,10 +26,16 @@ public static class MoveFireAim
     /// <summary>The reach axis's tilt from the torso's front toward its head (degrees; ours).</summary>
     public const float ReachTiltDegrees = 45f;
     /// <summary>
-    /// On a stance (the ready posture after a move), the barrel is only turned by what lies beyond this angle from the aim (degrees; ours): an ordinary hip-fire frame (QA: 3 to 6 degrees, recoil
-    /// included) is left exactly as the clips pose it, an outlier is brought back to this edge.
+    /// On a stance (the ready posture after a move), the barrel is only turned by what lies beyond this angle from the aim (degrees; ours): a frame closer than this is left exactly as the clips
+    /// pose it, an outlier is brought back to this edge. 4 since batch 4 (2026-12-05, post-roll yaw lag): batch 2 QA round 2 read rifle shots 5.9 to 6.3 degrees off inside the window, which the
+    /// old 8-degree edge (<see cref="OldStanceToleranceDegrees"/>, <c>--old-post-move-yaw</c>) left alone; the old flag's settled hip frames read 3.9 to 4.4.
     /// </summary>
-    public const float StanceToleranceDegrees = 8f;
+    public const float StanceToleranceDegrees = 4f;
+    /// <summary>The tolerance before batch 4 (degrees; ours): ordinary hip-fire frames (QA: 3 to 6 degrees, recoil included) were left as posed. <c>--old-post-move-yaw</c> restores it.</summary>
+    public const float OldStanceToleranceDegrees = 8f;
+
+    /// <summary>The tolerance in force: <see cref="StanceToleranceDegrees"/>, or <see cref="OldStanceToleranceDegrees"/> under <c>--old-post-move-yaw</c>.</summary>
+    public static float StanceTolerance(bool oldPostMoveYaw) => oldPostMoveYaw ? OldStanceToleranceDegrees : StanceToleranceDegrees;
 
     /// <summary>
     /// The weight of the firing arm (0 to 1): full while a charge is held and on the fire frame up to <see cref="FireWindowSeconds"/> minus <see cref="FadeSeconds"/> after the shot, then a
@@ -137,16 +143,72 @@ public static class MoveFireAim
 
     static Vector3 Square(Vector3 v) => Vector3.Cross(v, MathF.Abs(v.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY);
 
-    /// <summary>The 8-degree correction of a raised weapon runs only this long after a move's clip (roll, hop, dash, landing, flight, charge) was last shown (seconds; ours).</summary>
+    /// <summary>The stance correction of a raised weapon (to <see cref="StanceToleranceDegrees"/>) runs only this long after a move's clip (roll, hop, dash, landing, flight, charge) was last shown (seconds; ours).</summary>
     public const float AfterMoveSeconds = FireWindowSeconds;
+
+    /// <summary>
+    /// The stance correction fades out over the last part of <see cref="AfterMoveSeconds"/> (seconds; ours, estimate; batch 4 review S2): dropped at once at the window's end, the 4-degree
+    /// edge left a one-frame spine step of about 2 degrees in a held-trigger rifle burst. Under <c>--old-post-move-yaw</c> there is no fade (the 8-degree edge rarely acted there).
+    /// </summary>
+    public const float AfterMoveFadeSeconds = 0.1f;
+
+    /// <summary>
+    /// The weight factor of the stance correction <paramref name="sinceMove"/> seconds after a move's clip: 1 until <see cref="AfterMoveSeconds"/> minus <see cref="AfterMoveFadeSeconds"/>,
+    /// then a smoothstep to 0 at <see cref="AfterMoveSeconds"/>; 0 outside the window; always 1 inside it under <paramref name="oldPostMoveYaw"/>.
+    /// </summary>
+    public static float AfterMoveRamp(double sinceMove, bool oldPostMoveYaw)
+    {
+        if (!AfterMove(sinceMove)) return 0f;
+        if (oldPostMoveYaw) return 1f;
+        double start = AfterMoveSeconds - AfterMoveFadeSeconds;
+        if (sinceMove <= start) return 1f;
+        float x = (float)Math.Clamp((AfterMoveSeconds - sinceMove) / AfterMoveFadeSeconds, 0.0, 1.0);
+        return x * x * (3f - 2f * x);
+    }
+
+    /// <summary>
+    /// Whether this frame counts as a shot frame for the raise snap and the body's turn (batch 4 review S1): a real shot seen now (<paramref name="recoilAt"/>, set only on shots), not a
+    /// frame of a held charge (<paramref name="shotAt"/> is renewed on every frame a charge is held, which snapped every stance change of the window). Under <paramref name="oldPostMoveYaw"/>
+    /// the batch 2 reading (<paramref name="shotAt"/>).
+    /// </summary>
+    public static bool ShotFrame(bool oldPostMoveYaw, double shotAt, double recoilAt, double now) => oldPostMoveYaw ? shotAt == now : recoilAt == now;
 
     /// <summary>
     /// The raised posture is posed at once (its stance fades ended): while raising, out of aim mode, the posture entered now or not shown in the frame before, or on a shot frame within
     /// <see cref="AfterMoveSeconds"/> of a move's clip (batch 2 MF-05: a held trigger raised the posture a frame or more before the first shot out of a roll, so neither snap fired and the
-    /// roll's cross-fade drew the first two shots 40 to 90 degrees off, held at the 8-degree edge only by the correction).
+    /// roll's cross-fade drew the first two shots 40 to 90 degrees off, held at the old 8-degree edge only by the correction). <paramref name="shotThisFrame"/> is <see cref="ShotFrame"/>: a real shot on this frame
+    /// (<c>HipTrack.RecoilAt</c>), not a charge held (batch 4: <c>ShotAt</c> is renewed on every frame a charge is held, which snapped the stances on every frame of the window).
+    /// Both move arguments are required, so a caller cannot leave the term off by omission.
     /// </summary>
-    public static bool RaiseSnap(bool raise, bool oldBlend, bool aimKind, bool entering, ulong hipFrame, ulong frame, bool shotThisFrame = false, bool afterMove = false) =>
+    public static bool RaiseSnap(bool raise, bool oldBlend, bool aimKind, bool entering, ulong hipFrame, ulong frame, bool shotThisFrame, bool afterMove) =>
         raise && !oldBlend && !aimKind && (entering || hipFrame + 1 < frame || (shotThisFrame && afterMove));
+
+    /// <summary>
+    /// The drawn body takes the aim's heading at once this frame instead of following it at the turn's follow rate (batch 4, post-roll yaw lag; ours): on a real shot frame
+    /// (<paramref name="shotThisFrame"/>, not a held charge) within <see cref="AfterMoveSeconds"/> of a move's clip (<paramref name="afterMove"/>), once the move itself is over
+    /// (<paramref name="inAction"/>: no roll, hop, jump view, charge, reaction or other action clip owns the body). Batch 2 QA round 2: a roll leaves the body on the roll's heading and it
+    /// turned back at 12 degrees a frame, so the first pistol shot after a diagonal roll left the body 9 to 36 degrees off the aim and the barrel at the old 8-degree edge. A planted standing
+    /// body (<paramref name="planted"/>) keeps its own rule. Off under <c>--old-post-move-yaw</c>.
+    /// </summary>
+    public static bool BodyTakesAim(bool oldPostMoveYaw, bool shotThisFrame, bool afterMove, bool inAction, bool planted) =>
+        !oldPostMoveYaw && shotThisFrame && afterMove && !inAction && !planted;
+
+    /// <summary>
+    /// The most the body turns toward the aim in the frame it takes the aim (degrees; ours, batch 4 review S3b): a camera flick during the roll could otherwise flip the body (own or remote) up to
+    /// 180 degrees in one frame. The rest closes at the normal follow rate on later frames.
+    /// </summary>
+    public const float BodyTakeAimMaxDegrees = 60f;
+
+    /// <summary>
+    /// The follow rate (radians a second) for this frame's body step: <paramref name="normalRate"/>, or, when <see cref="BodyTakesAim"/> holds, the rate that turns up to
+    /// <see cref="BodyTakeAimMaxDegrees"/> in this frame of <paramref name="dt"/> seconds (never below <paramref name="normalRate"/>). A planted body always keeps <paramref name="normalRate"/>
+    /// (review S3a: past the 135-degree twist cap its drag reads the rate too). A frame with no usable <paramref name="dt"/> keeps the normal rate (the body snaps on such a frame anyway).
+    /// </summary>
+    public static float BodyFollowRate(bool oldPostMoveYaw, bool shotThisFrame, bool afterMove, bool inAction, bool planted, float dt, float normalRate)
+    {
+        if (!BodyTakesAim(oldPostMoveYaw, shotThisFrame, afterMove, inAction, planted) || !float.IsFinite(dt) || dt <= 0f) return normalRate;
+        return MathF.Max(normalRate, BodyTakeAimMaxDegrees * MathF.PI / 180f / dt);
+    }
 
     /// <summary>True from the frame a move was last shown until <see cref="AfterMoveSeconds"/> later.</summary>
     public static bool AfterMove(double sinceMove) => double.IsFinite(sinceMove) && sinceMove >= 0 && sinceMove <= AfterMoveSeconds;

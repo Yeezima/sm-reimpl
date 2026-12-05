@@ -197,6 +197,22 @@ public sealed class WarfrontSquadModel
         return (standing, roster, downed);
     }
 
+    /// <summary>
+    /// Death screen M5: the own retainers of this battle that are out of it (an Out event, or no World player while on the battle's roster), for the fallen screen's SQUAD row beside
+    /// <see cref="OwnCounts"/>' standing and downed.
+    /// </summary>
+    public int OwnOut()
+    {
+        int n = 0;
+        foreach (var sec in _rosters.Values)
+        {
+            if (sec.OwnerPlayer == SquadRosterSection.NoPlayer || sec.OwnerPlayer != OwnPlayer) continue;
+            foreach (var m in sec.Marines)
+                if (m.Index != SquadRosterWire.NotInBattle && (m.WorldId == SquadRosterWire.NoWorldId || _out.Contains(m.Index))) n++;
+        }
+        return n;
+    }
+
     /// <summary>The line under the XP HUD: "SQUAD 7/9", "2 DOWN" while any is downed; null when the own squad is not in the battle.</summary>
     public string? HudLine(double now)
     {

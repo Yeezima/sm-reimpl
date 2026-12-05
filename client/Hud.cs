@@ -67,11 +67,16 @@ public sealed partial class Hud : Control
         /// by default; M3b's Classic screen (the original's layout) moves them to its reward zone at the bottom centre (<c>ClassicDeathLayout.Rewards</c>).
         /// </summary>
         public float DeadRewardTop = 340f, DeadMovieRewardShift = 96f, DeadBannerLowest = 490f;
+        /// <summary>Batch 4 re-review SF1: while dead, the reward lines' sideways shift (Prompts frame units: beside the score panel when it reaches the centre) and how many of the kept lines are drawn (newest first).</summary>
+        public float DeadRewardDx;
+        public int DeadRewardLines = 4;
         /// <summary>
         /// Death screen M3b review (owner 2026-12-03: "hide both"): the Classic death screen is up this frame, so the HUD's centre message (the banner: warm-up, waiting for both sides) and the Seize Ground
         /// point markers drawn at the points' places in the world are not drawn; both come back at the respawn. Never set with <c>--old-death-screen</c> or in a mode with its own death screen.
         /// </summary>
         public bool ClassicDeathUp;
+        /// <summary>Test aid (<c>--death-screen-demo</c>, batch 4 review stills): the demo's screen is up over a living player, so the reward lines are drawn where they go while dead (the reward zone).</summary>
+        public bool DemoDeadRewards;
         public float Health, HealthMax = 1f, Shield, ShieldMax = 1f;
         // Weapon in hand.
         public bool HasWeapon;
@@ -610,15 +615,17 @@ public sealed partial class Hud : Control
     void DrawEvents(Vector2 vs)
     {
         var d = Data;
-        float cx = vs.X / 2f + 10f;
-        bool zoneF = !d.Alive && d.NewDeathScreen;   // death screen redesign: while dead the lines sit in zone F, under the countdown
+        bool zoneF = (!d.Alive || d.DemoDeadRewards) && d.NewDeathScreen;   // death screen redesign: while dead the lines sit in zone F, under the countdown (the demo's too)
+        float cx = vs.X / 2f + 10f + (zoneF ? d.DeadRewardDx : 0f);   // re-review SF1: shifted beside the score panel while dead
         float y = zoneF ? d.DeadRewardTop : 222f;
         float step = zoneF ? 38f : 44f;
         bool movie = DrawMovieRewards(vs);   // ui/hud-fidelity: the movie's reward lines (Hud.Fidelity.cs)
         if (movie) y = 250f + 49f * _events.Count + (zoneF ? d.DeadMovieRewardShift : 0f);   // under the movie's reward lines (32.65 stage pixels apart)
+        int skip = zoneF ? Math.Max(0, _events.Count - Math.Max(0, d.DeadRewardLines)) : 0;   // re-review SF1: the newest lines only, as many as the zone holds clear of the score panel
         if (!movie)
         foreach (var (text, at, spec) in _events)
         {
+            if (skip > 0) { skip--; continue; }
             float a = (float)Math.Clamp(EventSeconds - (_time - at), 0.0, 0.6) / 0.6f;
             string line = text.StartsWith("+ ", StringComparison.Ordinal) ? text[2..] : text;
             float tw = TextWidth(line, 28, 2);
@@ -628,7 +635,7 @@ public sealed partial class Hud : Control
             y += step;
             if (RewardDescription(spec ?? RewardTable.Kill) is { Length: > 0 } description) { Txt(description, cx, y - 8f, 20, new Color(1f, 1f, 1f, a), 0, 3, 0); y += 30f; }   // headshot medal: its description
         }
-        if (d.Banner.Length > 0 && !d.ClassicDeathUp) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
+        if (d.Banner.Length > 0 && !d.ClassicDeathUp) Txt(d.Banner, zoneF ? cx - 10f : vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
     }
 
 

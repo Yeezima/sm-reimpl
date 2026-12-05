@@ -100,8 +100,31 @@ public sealed partial class CustomizerServices
 
     /// <summary>Hook for added content: runs at the end of the load, on its worker, so what the content profile needs beyond the data's configuration is read before <see cref="LoadTask"/> completes (a caller that waits on it then finds <see cref="Ready"/> true).</summary>
     partial void ExtrasLoaded();
-    /// <summary>Whether each perk does anything in the simulation (the creator's NOT ACTIVE YET / PARTLY ACTIVE words); read once with the config.</summary>
-    public IReadOnlyDictionary<string, PerkStatus>? PerkActivities { get; private set; }
+    /// <summary>
+    /// Whether each perk does anything in the simulation (the creator's NOT ACTIVE YET / PARTLY ACTIVE words) and its values line, for the page's content profile (b4 SF1, 2026-12-05): the data's
+    /// config as that profile's match changes it (<see cref="GameplayTuning.ForPerkText"/>: the Extended bolter), so the text says what plays; the in-match picker's profile is the match's own
+    /// (<c>NetworkView.OfMatch</c> sets <see cref="Content"/>). Null until the config is read.
+    /// </summary>
+    public IReadOnlyDictionary<string, PerkStatus>? PerkActivities
+    {
+        get
+        {
+            var data = _perkData;
+            if (data is null) return null;
+            var content = Content;
+            var known = _perkCache;
+            if (known is not null && known.Content == content && ReferenceEquals(known.Data, data)) return known.Map;
+            var map = PerkStatuses.Of(GameplayTuning.ForPerkText(data, content, _oldBolterPerks));
+            _perkCache = new PerkCache(content, data, map);
+            return map;
+        }
+    }
+
+    sealed record PerkCache(ContentExtras Content, SimConfig Data, IReadOnlyDictionary<string, PerkStatus> Map);
+    volatile SimConfig? _perkData;
+    volatile PerkCache? _perkCache;
+    /// <summary>The client's <c>--old-bolter-perks</c> (the match would load with it), read once on the main thread in the constructor.</summary>
+    readonly bool _oldBolterPerks;
     public string? Error { get; private set; }
     public bool Ready => Catalog is not null && Session is not null && Config is not null;
     public bool Failed => Error is not null;
@@ -153,6 +176,7 @@ public sealed partial class CustomizerServices
         Latest = this;
         SmClient.FrontEnd.OptionsHost.Apply(Settings.Options);   // ui/menu-rebuild: the saved options, from the first frame
         Previews = new PreviewAssets(this);
+        _oldBolterPerks = OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch);   // before the load: the worker reads it
         LoadTask = Task.Run(Load);
     }
 
@@ -171,7 +195,9 @@ public sealed partial class CustomizerServices
             // in a build with added content), so a slot saved under Extended keeps its autocannon whichever profile the front end opens with; what a page shows is still Catalog (its own profile's).
             var session = ProfileSession.Open(catalog.For(ContentExtras.Autocannon), Store);
             lock (Notes) { Notes.AddRange(notes); Notes.AddRange(tuning.Notes); }
-            PerkActivities = PerkStatuses.Of(tuning.Config);
+            var firstContent = Content;
+            _perkCache = new PerkCache(firstContent, tuning.Config, PerkStatuses.Of(GameplayTuning.ForPerkText(tuning.Config, firstContent, _oldBolterPerks)));   // the first page's text, read on the worker
+            _perkData = tuning.Config;
             Config = tuning.Config;
             lock (_viewLock)
             {

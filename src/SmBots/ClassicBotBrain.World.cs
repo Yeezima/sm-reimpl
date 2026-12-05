@@ -193,8 +193,8 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     public PlayerInput Step(uint tick) => BotApplyAim(BotInput(tick));
 
-    /// <summary>The grenade safety's hold on the host's final input (the old <c>BotGrenadeHold</c>; Classic PvP).</summary>
-    public PlayerInput Hold(PlayerInput input) => BotGrenadeHold(input);
+    /// <summary>The grenade safety's hold on the host's final input (the old <c>BotGrenadeHold</c>; Classic PvP), then the locked trigger's release (<see cref="BotReleaseLockedTrigger"/>).</summary>
+    public PlayerInput Hold(PlayerInput input) => BotReleaseLockedTrigger(BotGrenadeHold(input));   // batch 4 round 5: a locked trigger is let go (ClassicBotBrain.TriggerLock.cs)
 
     /// <summary>While the bot is dead (the old input sampling skipped the brain then): the next life is counted when it lives again, and a push or retreat ends.</summary>
     public void NoteDead() => BotNoteDead();

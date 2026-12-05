@@ -12,7 +12,7 @@ namespace SmClient.FrontEnd;
 /// What the bots of a hosted match need: the executable (and the Godot project folder when it is the editor binary), the port, the content profile, the human's side, the
 /// plan, and the folder their own log files go to (<see cref="BotLogs"/>; null: Godot's default, which is the player's log folder; never passed by the front end).
 /// </summary>
-public sealed record BotLaunch(string Exe, string? ProjectPath, int Port, string? Content, bool HumanChaos, IReadOnlyList<BotSlot> Plan, string? LogFolder = null);
+public sealed record BotLaunch(string Exe, string? ProjectPath, int Port, string? Content, bool HumanChaos, IReadOnlyList<BotSlot> Plan, string? LogFolder = null, bool OldBolterPerks = false);
 
 /// <summary>
 /// The bots of the match this front end hosts (fix/connect-timeout, the owner's requests of 2026-10-29; rules in <see cref="HostBots"/>): headless, silent test-bot
@@ -104,7 +104,7 @@ public static class HostedBots
                 return false;
             }
         }
-        foreach (var a in HostBots.ClientArguments(launch.Port, slot, launch.Content, launch.ProjectPath, logFile)) info.ArgumentList.Add(a);
+        foreach (var a in HostBots.ClientArguments(launch.Port, slot, launch.Content, launch.ProjectPath, logFile, launch.OldBolterPerks)) info.ArgumentList.Add(a);
         try
         {
             var p = Process.Start(info);

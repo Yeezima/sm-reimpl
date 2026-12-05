@@ -29,6 +29,7 @@ public class MeleeCharge2Tests(ITestOutputHelper output)
     /// <summary>The knife's shape after this branch: backhand, kick and shoulder chain to the stomp (strike 4); the stomp chains to nothing.</summary>
     static readonly SimConfig YConfig = new()
     {
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default: CancelDefaultTests)
         Classes = [new ClassLoadout("tactical", -1, -1, [Light, Light, Light]) { MeleeHeavy = [Heavy(4), Heavy(4), Heavy(4), Heavy(0, 30f)], MeleeRush = RushTests.Spec }],
         RunSpeed = 6.5f, StrafeSpeed = 6f, BackSpeed = 4.5f, SprintSpeed = 10f, GroundTimeToMaxSpeed = 0.2f, MaxAcceleration = 100f,
     };
