@@ -56,7 +56,7 @@
   {
    "id": "evade_hop",
    "label": "Heavy hop (Devastator, Havoc: Jump key, 0.967 s; Ork side hop)",
-   "note": "Heavies keep Fire as an exit (owner named only the roll). Ork Boy: side-only hop, same machinery."
+   "note": "The faithful game: the heavies keep Fire as an exit at RangedAt (the owner named only the roll). Extended (batch 4, owner 2026-12-05): no shot and no Fire exit in the heavy hop or the Ork side hop. Ork Boy: side-only hop, same machinery."
   },
   {
    "id": "jp_takeoff",
@@ -547,9 +547,9 @@
   },
   "melee_heavy|aim": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
-   "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held",
+   "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held. Classic default (owner 2026-12-05, \"Aim ends after 0.3 s\"): Aim ends the heavy strike from 0.3 s into aim mode.",
    "src": "src/SmSim/Combat.cs:793-794"
   },
   "melee_heavy|reload": {
@@ -780,14 +780,14 @@
    "state": "window",
    "from": 0.3,
    "until": null,
-   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered; Extended + Warfront (move fire, item 1b): every weapon fires during the charge, no cut.",
+   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered (the faithful game). Classic default (owner 2026-12-05, \"Nothing until 0.3 s\"): Fire does nothing before 0.3 s and from 0.3 s ends it and fires, under move fire (Extended) too.",
    "src": "src/SmSim/Combat.cs:498-508"
   },
   "charge|aim": {
    "state": "window",
    "from": 0.3,
    "until": null,
-   "note": "Aim ignored: no aim state, no camera change (protocol 48); Extended + Warfront (move fire, item 1b): Aim ends the charge on the ground at once, into aim mode.",
+   "note": "Aim ignored: no aim state, no camera change (protocol 48; the faithful game). Classic default (owner 2026-12-05, \"Nothing until 0.3 s\"): Aim does nothing before 0.3 s and from 0.3 s ends the charge into aim mode, under move fire (Extended) too.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge|reload": {
@@ -899,14 +899,14 @@
    "state": "window",
    "from": 0.3,
    "until": null,
-   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered; Extended + Warfront (move fire, item 1b): every weapon fires during the charge, no cut.",
+   "note": "Fire dropped for the whole charge (and the tick another input ends it); never buffered (the faithful game). Classic default (owner 2026-12-05, \"Nothing until 0.3 s\"): Fire does nothing before 0.3 s and from 0.3 s ends it and fires, under move fire (Extended) too.",
    "src": "src/SmSim/Combat.cs:498-508"
   },
   "charge_sprint|aim": {
    "state": "window",
    "from": 0.3,
    "until": null,
-   "note": "Aim ignored: no aim state, no camera change (protocol 48); Extended + Warfront (move fire, item 1b): Aim ends the charge on the ground at once, into aim mode.",
+   "note": "Aim ignored: no aim state, no camera change (protocol 48; the faithful game). Classic default (owner 2026-12-05, \"Nothing until 0.3 s\"): Aim does nothing before 0.3 s and from 0.3 s ends the charge into aim mode, under move fire (Extended) too.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_sprint|reload": {
@@ -1018,14 +1018,14 @@
    "state": "no",
    "from": null,
    "until": null,
-   "note": "Fire dropped for the whole charge; Extended + Warfront (move fire, item 1b): every weapon fires during it, no cut.",
+   "note": "Fire dropped for the whole charge held in the air. Extended keeps it (owner 2026-12-05: \"No shooting during a ledge charge\"); the 12-01 move fire (Musou Mode, Warfront, --old-move-fire-evades) fires during it.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_air|aim": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
-   "note": "Aim ignored during any charge phase",
+   "note": "Aim ignored during any charge phase. Classic default (owner 2026-12-05, \"Aim ends after 0.3 s\"): Aim ends a charge held in the air from 0.3 s.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "charge_air|reload": {
@@ -1256,14 +1256,14 @@
    "state": "window",
    "from": 0.3,
    "until": null,
-   "note": "Dropped for all charge phases; Extended + Warfront (move fire, item 1b): every weapon fires during the tackle, no cut.",
+   "note": "Dropped for all charge phases (the faithful game). Classic default (owner 2026-12-05, \"Nothing until 0.3 s\"): Fire does nothing before 0.3 s and from 0.3 s ends the tackle and fires, under move fire (Extended) too.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "dash_attack|aim": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
-   "note": "Ignored",
+   "note": "Ignored. Classic default (owner 2026-12-05, \"Aim ends after 0.3 s\"): Aim ends the aerial tackle from 0.3 s.",
    "src": "src/SmSim/Combat.cs:501-508"
   },
   "dash_attack|reload": {
@@ -4712,9 +4712,9 @@
   },
   "melee_stab|aim": {
    "state": "window",
-   "from": null,
+   "from": 0.3,
    "until": null,
-   "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held (as a heavy strike)",
+   "note": "Aim mode needs no attack under way; resumes when the swing ends if Aim still held (as a heavy strike). Classic default (owner 2026-12-05, \"Aim ends after 0.3 s\"): Aim ends the stab from 0.3 s.",
    "src": "src/SmSim/Combat.cs; src/SmSim/StabTuning.cs"
   },
   "melee_stab|reload": {

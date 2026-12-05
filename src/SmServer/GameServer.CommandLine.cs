@@ -87,7 +87,7 @@ public sealed record ServerArguments
     public bool OldSpawnTimes { get; init; }
     /// <summary>Move fire (player feel item 1b, 2026-12-01) restore switch <c>--old-move-fire</c>: item 1's rules on the move under the first-shot flag (no fire during an evade or the charge, the movement spread; Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldMoveFire { get; init; }
-    /// <summary>Batch 4 (2026-12-05) restore switch <c>--old-move-fire-evades</c>: the 2026-12-01 move fire in the Classic PvP evades (a pistol fires in the roll, the heavy hop and the Ork side hop; the roll shortened to 2/3; Extended; config hash; clients need it too).</summary>
+    /// <summary>Batch 4 (2026-12-05) restore switch <c>--old-move-fire-evades</c>: the 2026-12-01 move fire in the Classic PvP evades (a pistol fires in the roll, the heavy hop and the Ork side hop, every weapon in a ledge charge; the roll shortened to 2/3; Extended; config hash; clients need it too).</summary>
     public bool OldMoveFireEvades { get; init; }
     public bool OldLedgeHop { get; init; }
     /// <summary>sim/ledge-charge-air (restore switch): a Classic PvP ledge charge falls under normal gravity (protocol 89), not 2 x (protocol 92; <see cref="SimConfig.LedgeChargeHalfAir"/>; config hash: clients need it too).</summary>
@@ -219,7 +219,7 @@ public static class ServerCommandLine
           --old-first-shot             switch: restore the raise wait before the first shot, the no-fire sprint and the old pistol cancel in Extended and Warfront (clients need --old-first-shot too)
           --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
-          --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, and a held trigger fires on after them (clients need --old-move-fire-evades too)
+          --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
           --old-stab-release           switch: restore: the power sword's stab (and Musou Mode's and Warfront's X,F thrust) locks the player to the end of its clip (clients need --old-stab-release too)
           --musou-melee-cooldown       switch: restore: Musou Mode melee keeps the combo waits instead of spam (clients need --musou-melee-cooldown too)

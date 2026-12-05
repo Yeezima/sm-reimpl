@@ -360,22 +360,32 @@ public static class Combat
         var buffer = InputBuffer.Begin(s, input, c);
         // cancel-editor (developer tools): the owner's edited cancel table (CancelGate); null, and nothing else here, with the default table, in Musou Mode and on a real server.
         var gate = CancelGate.Evaluate(s, input, c);
-        if (gate is not null) buffer = buffer with { State = gate.Begin(buffer.State, c), Input = gate.Filter(buffer.Input) };
+        bool gateEndedRush = false;
+        if (gate is not null)
+        {
+            var beforeGate = buffer.State;
+            buffer = buffer with { State = gate.Begin(buffer.State, c), Input = gate.Filter(buffer.Input) };
+            gateEndedRush = beforeGate.Rush != RushPhase.None && buffer.State.Rush == RushPhase.None;   // batch 4 round 3: the table ended a charge or tackle this tick (move fire's exit, below)
+        }
         // feel/jump-pack-2: a long buffered Jump press (held past the dash's decision) takes off committed to the small jump; whether the real button is down decides if it holds on.
         // sim/lascannon-shot-first (2026-11-17): a hop pressed with a lascannon shot due waits (at most 0.1 s, in the buffer) until the shot has left; this tick sees no Jump press.
         bool holdHop = LascannonShotFirst.Holds(c, buffer, buffer.Input);
         if (holdHop) buffer = buffer with { Input = buffer.Input with { Buttons = buffer.Input.Buttons & ~InputButtons.Jump } };
         var longJump = buffer.Replayed == BufferedAction.JumpLong ? ((input.Buttons & InputButtons.Jump) != 0 ? LongJump.Held : LongJump.Released) : LongJump.None;
-        var next = StepPlayerCore(buffer.State, buffer.Input, c, out events, world, others, out int used, longJump);
+        var next = StepPlayerCore(buffer.State, buffer.Input, c, out events, world, others, out int used, longJump, gateEndedRush);
         next = InputBuffer.End(s, input, next, buffer, used, c, (gate?.Queue ?? 0) | (holdHop ? InputBuffer.Bit(BufferedAction.Jump) : 0), gate?.Block ?? 0);
         if (holdHop) next = next with { JumpHeld = (input.Buttons & InputButtons.Jump) != 0 };   // the real button's state, so the kept press replays as an edge
         if (gate is not null) next = gate.Restore(next, input);
+        // Batch 4 round 3 (review S3): the evade's trigger lock rides the real button, not the tick's filtered input. A tick that masks Fire (a hit reaction, a brace, a swing, the gate, the charge's start)
+        // would otherwise clear it and a full-auto trigger still held would fire with no new press after it. The lock goes on while the real trigger stays down and lapses only when it is let go.
+        if (c.MoveFireNoEvadeShot && s.Alive && next.Alive && (input.Buttons & InputButtons.Fire) != 0 && MoveFire.TriggerLocked(s, c) && !MoveFire.TriggerLocked(next, c))
+            next = next with { ReadyTicks = MoveFire.TriggerLockTicks(c), FireHeld = true };
         return Spread.After(s, next, input, c, events);   // weapons/spread: the bloom and this tick's shot's scatter (Spread.cs)
     }
 
     /// <param name="used">feel/buffer-speed: the actions whose press started something this tick (bits of <see cref="InputBuffer.Bit"/>; see <see cref="InputBuffer.Locked"/>).</param>
     static PlayerState StepPlayerCore(PlayerState s, PlayerInput input, SimConfig c, out SelfEvents events, CollisionWorld? world,
-        IReadOnlyDictionary<int, PlayerState>? others, out int used, LongJump longJump = LongJump.None)
+        IReadOnlyDictionary<int, PlayerState>? others, out int used, LongJump longJump = LongJump.None, bool gateEndedRush = false)
     {
         used = 0;
         var start = s;   // feel/locks-sprint-stop: the state after the last tick (whether a sprint stop may run: SprintStop.Continues)
@@ -538,8 +548,11 @@ public static class Combat
         // pressed just before had under way (a held charge, a delayed charged shot) is cancelled with the melee attacks'.
         // Move fire (item 1b, owner 2026-12-01: "ALL weapons hip-fire DURING them, with no cut"; reverses BR-02 for Extended and Warfront): every weapon's trigger acts during the charge (the rush,
         // its collision stop, a charge held in the air) and the aerial tackle; the other buttons are still ignored (Aim ended the charge above, or does nothing in the tackle), the motion is the charge's.
-        bool chargeFire = mf && rushing && !reacting;
-        bool noFire = (rushing && !mf) || fireDropped;
+        // Batch 4 round 3 (owner 2026-12-05: "No shooting during a ledge charge"): under Classic's move-fire rules (SimConfig.MoveFireNoEvadeShot) a charge held in the air (off a ledge) takes no
+        // shot at all, as the table's cell 7.6 (no) says; a weapon charge carried into it is cancelled. The stop phases (row 8) keep move fire.
+        bool ledgeNoFire = mfEvades && rushing && s.Rush == RushPhase.Rush && (rushHeld || !s.Grounded);
+        bool chargeFire = mf && rushing && !reacting && !ledgeNoFire;
+        bool noFire = (rushing && (!mf || ledgeNoFire)) || fireDropped;
         if (fireDropped) fireDown = firePress = false;
         if (reacting || rushing)
         {
@@ -675,7 +688,9 @@ public static class Combat
         // A semi-automatic or a charge weapon whose charge the move cancelled, held through a move, sprints after it as before.
         bool holdFires = weapon is not null && charge is null && weapon.Trigger != TriggerKind.SemiAuto;
         bool exitEngaged = (fireDown && holdFires && !lockHeld) || s.Charging || s.PendingShot > 0 || (weapon is { Bursts: true } && s.BurstLeft > 0);
-        bool exitTick = mf && ((start.Rush != RushPhase.None && !rushing) || (start.EvadeTicks > 0 && !evading));
+        // Batch 4 round 3 (owner card "Shoot at 0.3 s"): a charge the cancel table ended this tick (Fire or Aim in its window) is a move's end too (gateEndedRush: the state here is already past it),
+        // so a trigger held with Shift + W latches and fires instead of turning into a sprint.
+        bool exitTick = mf && ((start.Rush != RushPhase.None && !rushing) || (start.EvadeTicks > 0 && !evading) || (gateEndedRush && !rushing));
         bool moveExit = exitTick && MoveFire.CanCarry(weapon, switchLeft, s.Clip, s.Overheated, s.Venting, s.ReloadLeft);
         bool pull = first && sprintWould && (firstLeaves || (FirstShot.Latched(s, c) && engaged) || (moveExit && exitEngaged));
         bool sprintNoFire = sprintWould && !pull;
