@@ -74,7 +74,9 @@ public partial class NetworkView
         // QA fix (fourth rulings): a prediction correction carrying the own drawn body (QA: 1.1 m after a hitch) releases the pins instead of dragging the legs behind it (the rule, once).
         float correction = own ? RootOffsetOf(s, own).Length() : 0f;
         int heldBefore = st.HeldBegins;
-        var verdict = FootPinRules.StopSettle(st, _connectedFor, raw, own, own && _ownStickHeld, excluded, running, character.Settling && !running, soft, correction);
+        // B3-TR-02 fix: the settle's end dropped its boots at once in this frame's pose (before this frame's input): a re-press on this frame still lets it go with the slide.
+        bool endedThisFrame = !running && character.StopJustEnded;
+        var verdict = FootPinRules.StopSettle(st, _connectedFor, raw, own, own && _ownStickHeld, excluded, running, character.Settling && !running, soft, correction, endedThisFrame);
         if (st.HeldBegins != heldBefore) StopHeldBegins++;
         switch (verdict)
         {

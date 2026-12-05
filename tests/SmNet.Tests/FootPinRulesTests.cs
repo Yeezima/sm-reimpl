@@ -403,6 +403,77 @@ public class FootPinRulesTests
         Assert.Equal(1, st.Releases);
     }
 
+    // B3-TR-02 fix (2026-12-05): the viewer poses before the view reads the frame's input, so a settle whose end drops its boots at once (residual under the hand-off drop) can end in the pose of
+    // the very frame whose input presses the stick again. The rule still releases it on that frame (endedThisFrame); a frame later the ended settle is gone.
+
+    /// <summary>A settle begun from a run, at rest, at clock 0.2 s (as the aim stop-go legs at their end).</summary>
+    static StopSettleState AtRestAfterABegin()
+    {
+        var st = new StopSettleState();
+        var verdicts = Run(st, Hold(2.7f, 10).Concat(new[] { 1.7f, 1.7f, 0.75f, 0.75f }).Concat(Hold(0f, 8)).ToList(), own: true, i => i < 10);
+        Assert.Equal(StopSettleVerdict.Begin, verdicts[10]);
+        Assert.Contains(StopSettleVerdict.Rest, verdicts);
+        Assert.True(st.AtRest);
+        return st;
+    }
+
+    [Fact]
+    public void ARePressOnTheFrameTheSettleEndedOutrightStillReleasesIt()
+    {
+        var st = AtRestAfterABegin();
+        // The end dropped every boot in this frame's pose (the viewer no longer runs it); this frame's input holds the stick again.
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 0.40, 0.975f, own: true, stickHeld: true, excluded: false, running: false, legacyRunning: false, endedThisFrame: true));
+        Assert.True(st.Released);
+        Assert.Equal(1, st.Releases);
+        // The viewer slides the boots (running again); no second release while they slide.
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(st, 0.40 + Frame, 1.95f, own: true, stickHeld: true, excluded: false, running: true, legacyRunning: false));
+        Assert.Equal(1, st.Releases);
+    }
+
+    [Fact]
+    public void AnEndedSettleWithoutARePressOnItsFrameDoesNothingAndIsNotReleasedLater()
+    {
+        var st = AtRestAfterABegin();
+        // The end's frame with the stick still let go: nothing (no Rest, Cancel or begin for a settle that is over).
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(st, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: false, legacyRunning: false, endedThisFrame: true));
+        Assert.False(st.Released);
+        // The next frame the stick is held: the settle ended a frame ago (the pose's own feet), so there is nothing to release, as before the fix.
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(st, 0.40 + Frame, 0.975f, own: true, stickHeld: true, excluded: false, running: false, legacyRunning: false));
+        Assert.Equal(0, st.Releases);
+    }
+
+    [Fact]
+    public void AnEndedSettleIsNotCancelledOrReleasedTwice()
+    {
+        var st = AtRestAfterABegin();
+        // An action on the end's frame: nothing to cancel (the viewer's settle is over).
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(st, 0.40, 0f, own: true, stickHeld: false, excluded: true, running: false, legacyRunning: false, endedThisFrame: true));
+        // A settle the viewer already released (its hand-off or the rule's release) is not released again on the end's frame.
+        var released = AtRestAfterABegin();
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(released, 0.30, 0.975f, own: true, stickHeld: true, excluded: false, running: true, legacyRunning: false));
+        Assert.Equal(StopSettleVerdict.None, FootPinRules.StopSettle(released, 0.45, 1.95f, own: true, stickHeld: true, excluded: false, running: false, legacyRunning: false, endedThisFrame: true));
+        Assert.Equal(1, released.Releases);
+    }
+
+    [Fact]
+    public void TheEndedFlagMeansNothingWhileTheSettleStillRuns()
+    {
+        // running wins: the flag is only read for a settle the viewer no longer runs (a stale flag cannot turn a running settle's None into anything else).
+        var a = AtRestAfterABegin();
+        var b = AtRestAfterABegin();
+        Assert.Equal(FootPinRules.StopSettle(a, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false),
+                     FootPinRules.StopSettle(b, 0.40, 0f, own: true, stickHeld: false, excluded: false, running: true, legacyRunning: false, endedThisFrame: true));
+    }
+
+    [Fact]
+    public void ARemoteSettleEndedOutrightIsReleasedByARisingSpeedOnThatFrame()
+    {
+        var st = new StopSettleState();
+        var verdicts = Run(st, Hold(5f, 10).Concat(Hold(0f, 20)).ToList(), own: false, _ => false);
+        Assert.Contains(StopSettleVerdict.BeginAtRest, verdicts);
+        Assert.Equal(StopSettleVerdict.Release, FootPinRules.StopSettle(st, 1.0, 2f, own: false, stickHeld: false, excluded: false, running: false, legacyRunning: false, endedThisFrame: true));
+    }
+
     [Fact]
     public void ARemoteStopAndGoReleasesOnceAndSettlesTheNextStop()
     {

@@ -124,6 +124,16 @@ public partial class CharacterViewer
     public bool ReleaseSettle(float seconds, bool correction = false)
     {
         if (_stopActive) return ReleaseStopSettle(seconds, correction);   // player feel item 2: the stop settle's boots slide onto the pose (once, review B1)
+        if (StopJustEnded)
+        {
+            // B3-TR-02 fix: the settle ended outright in this frame's pose; its boots slide from where they ended (the pose's own ankles, within 0.3 mm) onto the moving pose, as a release does.
+            _stopEndedFrame = ulong.MaxValue;
+            _stop[0].State = StopBoot.Landed; _stop[1].State = StopBoot.Landed;
+            _stopActive = true; _stopReleased = false;
+            if (ReleaseStopSettle(seconds, correction)) return true;
+            CancelSettle();
+            return false;
+        }
         if (NoP3 || !_settleActive) { CancelSettle(); return false; }
         for (int i = 0; i < 2; i++)
         {
@@ -138,6 +148,7 @@ public partial class CharacterViewer
     /// <summary>Drops every pin (the marine moves again, or another pose takes over).</summary>
     public void CancelSettle()
     {
+        _stopEndedFrame = ulong.MaxValue;   // B3-TR-02 fix
         if (_stopActive || _stop[0].State != StopBoot.Off || _stop[1].State != StopBoot.Off) { _stop[0] = default; _stop[1] = default; _stopActive = false; }
         if (!_settleActive && _pins[0].Phase == PinPhase.Off && _pins[1].Phase == PinPhase.Off) return;
         _pins[0] = default; _pins[1] = default;
@@ -215,6 +226,16 @@ public partial class CharacterViewer
 
     /// <summary>True while a stop settle (player feel item 2) is under way.</summary>
     public bool StopSettling => _stopActive;
+
+    /// <summary>The process frame in which the settle's end dropped every boot at once (no hand-off blend); <see cref="ulong.MaxValue"/>: none.</summary>
+    ulong _stopEndedFrame = ulong.MaxValue;
+
+    /// <summary>
+    /// B3-TR-02 fix (2026-12-05): the stop settle ended outright in this frame's pose (every boot within <see cref="FootPinRules.StopHandOffDrop"/> of the pose, dropped at once). The characters
+    /// pose before the networked view reads this frame's input, so a re-press on the end's frame finds the settle already over; the view still asks for the release
+    /// (<see cref="FootPinRules.StopSettle"/>'s <c>endedThisFrame</c>) and <see cref="ReleaseSettle"/> slides the boots from where they ended onto the moving pose.
+    /// </summary>
+    public bool StopJustEnded => !_stopActive && _stopEndedFrame == Engine.GetProcessFrames();
 
     /// <summary>Test aid counters: stop settles begun, boots that went straight from the air, steps, nudges, reach clamps, end residuals over 2 mm and the largest (m), viewer backstops before rest.</summary>
     public static int StopSettlesBegun, StopAirMoves, StopSteps, StopNudges, StopReachClamps, StopResiduals, StopViewerBackstops;
@@ -597,6 +618,8 @@ public partial class CharacterViewer
                 b.State = StopBoot.Nudge; b.ToPose = true; b.Lift = 0f; b.U = 0f; b.Start = _settleClock; b.Plan = handOff.Seconds; b.Land = _settleClock + b.Plan;
             }
             _stopReleased = true;
+            // B3-TR-02 fix: every boot dropped at once (the settle ends below, before this frame's input): a release on this frame still slides them (StopJustEnded, ReleaseSettle).
+            if (_stop[0].State == StopBoot.Off && _stop[1].State == StopBoot.Off) _stopEndedFrame = Engine.GetProcessFrames();
         }
         for (int i = 0; i < 2; i++)
         {
