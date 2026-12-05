@@ -102,14 +102,16 @@ public sealed partial class Hud
         float step = (float)(line2.ToStage.Ty - line1.ToStage.Ty);
         int eventSprite = line1.Placement.Character;
         var stage = Stage(vs, 0);
-        if ((!Data.Alive || Data.DemoDeadRewards) && Data.NewDeathScreen) stage = Transform2D.Identity.Translated(new Vector2(0f, Data.DeadMovieRewardShift)) * stage;   // death screen redesign: zone F while dead
+        bool deadZone = (!Data.Alive || Data.DemoDeadRewards) && Data.NewDeathScreen;
+        if (deadZone) stage = Transform2D.Identity.Translated(new Vector2(Data.DeadRewardDx, Data.DeadMovieRewardShift)) * stage;   // death screen redesign: zone F while dead (re-review SF1: shifted beside the score panel)
+        int lines = deadZone ? Math.Clamp(Data.DeadRewardLines, 0, 4) : 4;   // re-review SF1: capped above the score panel
         // The clips' labels (fadein .. in .. fadeout).
         int iconClip = hud.Find("score_mc/xp_event_1_mc/xp_icons_mc/xp_icon_1_mc")?.Placement.Character ?? -1;
         int xpClip = hud.Find("score_mc/xp_event_1_mc/xp_mc")?.Placement.Character ?? -1;
         int nameClip = hud.Find("score_mc/xp_event_1_mc/name_offset_mc/name_mc")?.Placement.Character ?? -1;
         int n = 0;
         double below = 0;   // headshot medal: a line with a description pushes the older lines down by the description's height
-        for (int i = _events.Count - 1; i >= 0 && n < 4; i--, n++)
+        for (int i = _events.Count - 1; i >= 0 && n < lines; i--, n++)
         {
             var (text, at, line) = _events[i];
             var spec = line ?? RewardTable.Kill;
