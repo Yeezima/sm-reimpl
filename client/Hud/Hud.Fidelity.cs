@@ -189,7 +189,13 @@ public sealed partial class Hud
     /// blinking while a point is being taken). False without the movie.
     /// </summary>
     /// <summary>What the last default score panel drew (the ui-selftest's probe): the frame's four corners in viewport pixels, the markers drawn, the side whose emblem stood at the left and the viewport it was drawn for.</summary>
-    public sealed record ScorePanelProbe(Vector2[] Frame, int Markers, Team Emblem, Vector2 Viewport);
+    public sealed record ScorePanelProbe(Vector2[] Frame, int Markers, Team Emblem, Vector2 Viewport)
+    {
+        /// <summary>point-markers-1201: the score row's markers' art middles (viewport x), their scale and the frame's middle (viewport x); empty under <c>--old-point-markers</c>.</summary>
+        public float[] MarkerCentres { get; init; } = [];
+        public float MarkerScale { get; init; } = 1f;
+        public float FrameCentreX { get; init; }
+    }
 
     ScorePanelProbe? _lastScorePanel;
 
@@ -230,9 +236,11 @@ public sealed partial class Hud
         // The aquila's and the star's own sizes and centres, from the owner's screenshots 1 and 3 (the star's spikes reach further left, its centre sits lower and nearer the scores; measured, ours).
         if (d.OwnTeam == Team.Chaos) SideEmblem(d.OwnTeam, root * new Vector2(75f, 84f), 80f, Rel.Own);
         else SideEmblem(d.OwnTeam, root * new Vector2(63f, 76f), 88f, Rel.Own);
-        // The points' markers sit above the frame where the movie puts them, one slot each (the movie has four); each blinks by its own state.
-        if (d.Seize)
-            for (int i = 0; i < d.Points.Count && i < 4; i++)
+        // The points' markers sit above the frame; each blinks by its own state. point-markers-1201 (owner 2026-12-01: "on a map with less than 5 points the markers are centered above the score
+        // line"): up to five, centred on the movie's four slots (four stand exactly in them), the row shrunk to stay left of the time when it would reach it (ObjectiveMarkerRules.ScoreRow);
+        // each is the movie's objective_marker1 moved to its place. --old-point-markers: the movie's own four slots, one point each.
+        if (d.Seize && OldPointMarkers)
+            for (int i = 0; i < d.Points.Count && i < ObjectiveMarkerRules.OldScoreRowSlots; i++)
             {
                 var point = d.Points[i];
                 string slot = $"objective_marker{i + 1}";
@@ -241,6 +249,26 @@ public sealed partial class Hud
                 DrawWalk(text, panel.Placement.Character, 0, layout is null ? root : root * new Transform2D(0f, new Vector2(0f, -ScoreMarkerLift)), (path, _) => path == slot ? frame : null, ch => ch == marker,
                     _ => null, null, PointBlink(point), skip: path => path != slot);
             }
+        else if (d.Seize && d.Points.Count > 0 && text.Find("mp_score_mc/objective_marker1") is { } slot1)
+        {
+            var row = ScoreRowPlaces(text, d.Points.Count);
+            float slotX = (float)(slot1.ToStage.Tx - panel.ToStage.Tx), slotY = (float)(slot1.ToStage.Ty - panel.ToStage.Ty);
+            var lifted = layout is null ? root : root * new Transform2D(0f, new Vector2(0f, -ScoreMarkerLift));
+            var probeXs = new float[row.Xs.Length];
+            for (int i = 0; i < row.Xs.Length; i++)
+            {
+                var point = d.Points[i];
+                int frame = markerLabels.GetValueOrDefault(PointLabel(point), 0);
+                // objective_marker1 moved from its slot to this marker's place, scaled about its art's middle.
+                var mid = new Vector2(row.Xs[i] + ScoreMarkerArtCentre.X, slotY + ScoreMarkerArtCentre.Y);
+                var at = lifted * new Transform2D(0f, mid) * new Transform2D(0f, new Vector2(row.Scale, row.Scale), 0f, Vector2.Zero) * new Transform2D(0f, -mid)
+                    * new Transform2D(0f, new Vector2(row.Xs[i] - slotX, 0f));
+                probeXs[i] = (lifted * mid).X;
+                DrawWalk(text, panel.Placement.Character, 0, at, (path, _) => path == "objective_marker1" ? frame : null, ch => ch == marker,
+                    _ => null, null, PointBlink(point), skip: path => path != "objective_marker1");
+            }
+            if (_lastScorePanel is { } probe) _lastScorePanel = probe with { Markers = row.Xs.Length, MarkerCentres = probeXs, MarkerScale = row.Scale, FrameCentreX = (root * ((band[0] + band[1] + band[2] + band[3]) / 4f)).X };
+        }
         // The block: in the original's layout where the movie has it (the timer above and right of the frame, the limit past its end); with the centred box moved to the box's middle.
         var content = layout is { } l1 ? root * new Transform2D(0f, l1.Shift) : root;
         _originalFontText = layout is null;
@@ -291,6 +319,32 @@ public sealed partial class Hud
         return true;
     }
 
+    /// <summary>
+    /// The score row's marker art middle against its registration point and its widest frame's half width (movie px): measured on the install's <c>objective_marker1</c> frames with
+    /// <c>smtool gfx-dump --path mp_score_mc/objective_marker1 --frame n</c> (the triangle and the eagle about 22.5 right and 26 under it; the Chaos star the widest, about 59 px; ours).
+    /// </summary>
+    static readonly Vector2 ScoreMarkerArtCentre = new(22.5f, 26f);
+    const float ScoreMarkerArtHalfWidth = 29.5f;
+
+    /// <summary>The score row's places (<see cref="ObjectiveMarkerRules.ScoreRow"/>) from the movie's own slots and the time left's field (its left edge, 2 px gutter).</summary>
+    static (float[] Xs, float Scale) ScoreRowPlaces(HudMovie text, int count)
+    {
+        float first = 125f, spacing = 45f, right = 315.45f;
+        if (text.Find("mp_score_mc") is { } panel)
+        {
+            if (text.Find("mp_score_mc/objective_marker1") is { } m1 && text.Find("mp_score_mc/objective_marker2") is { } m2)
+            {
+                first = (float)(m1.ToStage.Tx - panel.ToStage.Tx);
+                spacing = (float)(m2.ToStage.Tx - m1.ToStage.Tx);
+            }
+            if (text.Find("mp_score_mc/mp_timer_txt") is { } timer && text.Movie.EditTexts.TryGetValue(timer.Placement.Character, out var field))
+                right = (float)(timer.ToStage.Tx - panel.ToStage.Tx + field.X0);
+        }
+        int slots = 0;
+        while (slots < 9 && text.Find($"mp_score_mc/objective_marker{slots + 1}") is not null) slots++;
+        return ObjectiveMarkerRules.ScoreRow(count, first, spacing, Math.Max(slots, 1), ScoreMarkerArtCentre.X, ScoreMarkerArtHalfWidth, right);
+    }
+
     static int? PointIndex(string path) => path.Length > 16 && int.TryParse(path.AsSpan(16), out int i) ? i - 1 : null;
 
     // ---------------------------------------------------------------- Seize Ground markers (Decorator.gfx point decorator)
@@ -298,9 +352,10 @@ public sealed partial class Hud
     /// <summary>
     /// A control point's marker from <c>Decorator.gfx</c>'s point decorator: <c>anim_mc</c> at the frame of its state label (the pointer triangle, grey neutral, gold or red while a side
     /// captures it; the owner's eagle or Chaos star; added) at 0.5 and the point's letter in <c>number_txt</c> (black, 35 px at 0.5) over it, at the movie's own size (1 stage pixel per
-    /// movie pixel, as the footage shows it: the triangle 40 stage pixels wide). False without the movie (the caller draws the M44 marker).
+    /// movie pixel, as the footage shows it: the triangle 40 stage pixels wide), times <paramref name="scale"/> (the edge-pinned marker: 0.85, point-markers-1201 step 4). With
+    /// <paramref name="ownLetter"/> the movie's letter (<c>number_txt</c>) is left out and the caller draws a stronger one (owner 2026-12-03: "Stronger letter"). False without the movie (the caller draws the M44 marker).
     /// </summary>
-    bool DrawMoviePointMarker(Point p, Vector2 pos, float blink)
+    bool DrawMoviePointMarker(Point p, Vector2 pos, float blink, float scale = 1f, bool ownLetter = false)
     {
         if (OldHud || _movieArt?.Movies?.Decorator is not { } deco) return false;
         if (!_pointDecoratorSearched)
@@ -318,9 +373,9 @@ public sealed partial class Hud
         if (_pointDecorator < 0) return false;
         int anim = _pointAnim;
         int frame = deco.Labels(anim).GetValueOrDefault(PointLabel(p), 0);
-        var root = new Transform2D(0f, new Vector2(StageToVirtual, StageToVirtual), 0f, pos);
+        var root = new Transform2D(0f, new Vector2(StageToVirtual * scale, StageToVirtual * scale), 0f, pos);
         DrawWalk(deco, _pointDecorator, 0, root, (path, _) => path == "anim_mc" ? frame : null, ch => ch == anim,
-            path => path.EndsWith("number_txt", StringComparison.Ordinal) ? p.Letter : null, null, blink,
+            path => !ownLetter && path.EndsWith("number_txt", StringComparison.Ordinal) ? p.Letter : null, null, blink,
             skip: path => path.StartsWith("bar_", StringComparison.Ordinal));
         return true;
     }

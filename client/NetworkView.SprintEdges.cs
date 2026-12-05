@@ -250,7 +250,8 @@ public partial class NetworkView
         bool eligible = s.Alive && s.Grounded && !s.Aiming && !TurnInAction(s, null) && !(_loco.TryGetValue(s.PlayerId, out var lt) && lt.Fall.Falling);
         bool wasActive = e.Stop.Active;
         if (!wasActive) e.StopClip = InterruptClipOf(s, e) ?? StopClipOf(s, e.Family);
-        var frame = new StopFrame(_connectedFor, eligible, HipReady(s), SimSprintStopping(s), speed, forward, e.Decel, _frameNo);
+        // Player feel item 2 (F3): the full stop starts only with the simulation's flag when the simulation has the stop (a synthetic config without it keeps the heuristic); --old-sprint-edge-stop: as before.
+        var frame = new StopFrame(_connectedFor, eligible, HipReady(s), SimSprintStopping(s), speed, forward, e.Decel, _frameNo, FlagOnly: !OldSprintEdgeStop && SprintStop.On(_config));
         var ended = e.Stop.Update(frame, e.StopClip, _config.RunSpeed);
         if (ended != StopEnd.None)
         {

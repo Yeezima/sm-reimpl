@@ -95,7 +95,7 @@ public partial class MusouCrowd : CrowdView
     readonly HashSet<int> _flinchable = new();   // ids drawn last frame that flinch (MusouOrkFlinchRules.Flinches)
     /// <summary>Flinches started and Orks drawn mid-flinch (the profile's and the tests').</summary>
     public int Kicks { get; private set; }
-    public int Flinching => _kick.Count;
+    public int Flinching => _kick.Count + _reaction.Count;
     /// <summary>The ids that took a blast's kick and when (render seconds): the server's hit reports of the same blast follow about 0.2 s later and add no second kick.</summary>
     readonly Dictionary<int, float> _blastKicked = new();
     float _clock;
@@ -107,12 +107,14 @@ public partial class MusouCrowd : CrowdView
     float FlinchSize(float strength, MusouEnemyType type) { float size = MusouOrkFlinchRules.Amplitude(strength, type); WarfrontFlinchSize(type, strength, ref size); return size; }   // WARFRONT-HOOK
 
     /// <summary>A hit: the Ork <paramref name="id"/> flinches away from <paramref name="away"/> (a unit direction in game space), <paramref name="strength"/> by the weapon (<see cref="MusouOrkFlinchRules.ShotStrength"/> ...); <paramref name="type"/> sizes it.</summary>
-    public void Hit(int id, System.Numerics.Vector2 away, float strength, MusouEnemyType type)
+    public void Hit(int id, System.Numerics.Vector2 away, float strength, MusouEnemyType type, bool head = false, bool melee = false)
     {
+        NoteHit(id, away, melee);   // before the crowd's own gates (review 3 L3); the view's --no-musou-ork-flinch returns before the crowd, so then the Stagger has no side (front) and no re-blend
         if (NoOrkFlinch || !FlinchReacts(type)) return;
         float size = FlinchSize(strength, type);
         if (!(size > 0f)) return;
         if (_blastKicked.TryGetValue(id, out float at) && _clock - at < 0.6f) return;   // the blast's own kick covers the server's reports of it
+        if (NewReact) { React(id, away, size, head, blast: false); return; }   // item 7 (P1, P2): the clip played from its start, re-triggered after its window
         _kick.TryGetValue(id, out var track);
         KickVaried(ref track, id, away, size);
         _kick[id] = track;
@@ -133,9 +135,11 @@ public partial class MusouCrowd : CrowdView
     /// <summary>A blast: the Ork <paramref name="id"/> takes the explosive's kick (<see cref="MusouOrkFlinchRules.BlastStrength"/> by its distance from the centre), away from it.</summary>
     public void Blast(int id, System.Numerics.Vector2 away, float distance, float radius, MusouEnemyType type)
     {
+        NoteHit(id, away, true);   // review 3 L3
         if (NoOrkFlinch || !FlinchReacts(type)) return;
         float size = FlinchSize(MusouOrkFlinchRules.BlastStrength(distance, radius), type);
         if (!(size > 0f)) return;
+        if (NewReact) { React(id, away, size, head: false, blast: true); _blastKicked[id] = _clock; return; }
         _kick.TryGetValue(id, out var track);
         KickVaried(ref track, id, away, size);
         _kick[id] = track;
@@ -184,6 +188,8 @@ public partial class MusouCrowd : CrowdView
                 var c = track.Current();
                 kick = new Vector3(c.X, c.Y, 0f);
             }
+            else if (_reaction.Count > 0 && MusouOrkFlinchRules.DistanceScale(distance) > 0f && e.State is not (MusouEnemyState.Dying or MusouEnemyState.Knocked) && ReactionKick(e, out var drawn)) kick = drawn;   // item 7: MusouCrowd.React.cs
+            if (_staggers.Count > 0 || e.State == MusouEnemyState.Stagger) StaggerFrame(e, clip, distance, ref kick);   // item 7 (P4): MusouCrowd.Stagger.cs
             Items.Add(new Item { Key = e.Id, Type = (int)e.Type, Position = p, Yaw = e.Yaw, Time = time, Clip = clip, Distance = distance, Kick = kick, Turn = turn });
             if (dizzy) NoteDizzy(e, p, e.StateSeconds);
         }
@@ -201,6 +207,8 @@ public partial class MusouCrowd : CrowdView
             }
             foreach (var id in _kickOver) _kick.Remove(id);
         }
+        if (_reaction.Count > 0) StepReactions(delta);
+        if (_staggers.Count > 0) StepStaggers(delta);
         if (_blastKicked.Count > 64) { _kickOver.Clear(); foreach (var (id, at) in _blastKicked) if (_clock - at > 1f) _kickOver.Add(id); foreach (var id in _kickOver) _blastKicked.Remove(id); }
         _recoilOver.Clear();
         foreach (var (id, push) in _recoil) if (push.Age + delta >= SmNet.Extras.Musou.MusouContactRules.RecoilSeconds || !_seen.Contains(id)) _recoilOver.Add(id);
@@ -222,6 +230,12 @@ public partial class MusouCrowd : CrowdView
         _gone.Clear();
         foreach (var id in _gait.Keys) if (!_seen.Contains(id)) _gone.Add(id);
         foreach (var id in _gone) _gait.Remove(id);
+        if (_lastHit.Count > 0)
+        {
+            _gone.Clear();
+            foreach (var id in _lastHit.Keys) if (!_seen.Contains(id)) _gone.Add(id);
+            foreach (var id in _gone) _lastHit.Remove(id);
+        }
         AddBodyItems(camera, delta);
         Draw(delta);
     }

@@ -22,8 +22,9 @@ namespace SmNet;
 /// <item><b>Own marine ahead</b> (<see cref="ClientOptions.DrawOwnAhead"/>): <see cref="DrawPair"/> draws the newest predicted tick carried forward through the
 /// current tick toward a speculative next tick (<see cref="Ahead"/>: the last input stepped once more, as the server repeats an input it lacks), instead of between
 /// the previous tick and the newest. The drawn position and camera show an input a tick sooner; after an early tick the pair before it keeps the timeline, as before.
-/// The step a tick makes in that drawing (the new input against the speculative one, a lead catch-up) is blended out over <see cref="DrawBlendTicks"/> ticks
-/// (<see cref="OwnDrawnPosition"/>).</item>
+/// The step a tick makes in that drawing (the new input against the speculative one, a lead catch-up) is blended out (<see cref="OwnDrawnPosition"/>; feel/flight-camera:
+/// by a critically damped spring at <see cref="DrawBlendRate"/> whose state carries across ticks; <see cref="ClientOptions.SmoothDrawBlend"/> off: linearly over
+/// <see cref="DrawBlendTicks"/> ticks, re-seeded every tick).</item>
 /// <item><b>Adaptive interpolation</b> (<see cref="ClientOptions.AdaptiveInterpolation"/>): the remote players' delay follows the snapshots
 /// (<see cref="InterpolationDelayEstimator"/>), within [<see cref="InterpolationFloor"/>, <see cref="ClientOptions.MaxInterpolationDelay"/>]; before: a fixed 100 ms.</item>
 /// </list>
@@ -244,32 +245,110 @@ public sealed partial class GameClient
     /// The clip lead in ticks (net/responsive): 1 while the own marine is drawn a tick ahead (<see cref="ClientOptions.DrawOwnAhead"/>, not after an early tick before its
     /// scheduled time), else 0. A clip's drawn time is its predicted time − (1 − <see cref="ClipFraction"/> − lead) ticks (<see cref="OwnClipClock"/>), so it stays with the position.
     /// </summary>
-    public float ClipLead => _options.DrawOwnAhead && !EarlyTick.DrawsBehind(_earlyRanAt is not null, _clock.Now.TotalSeconds, _nextTickAt.TotalSeconds, ScheduledTickSeconds) ? 1f : 0f;
+    public float ClipLead => _options.DrawOwnAhead && !EarlyTick.DrawsBehind(_earlyRanAt is not null, DrawNow.TotalSeconds, _nextTickAt.TotalSeconds, ScheduledTickSeconds) ? 1f : 0f;
 
     // ---- the drawn own position: continuous across ticks ----
-    /// <summary>Ticks over which a step of the drawn own position at a tick is blended out (ours; ahead drawing only).</summary>
+    /// <summary>Ticks over which a step of the drawn own position at a tick is blended out (ours; ahead drawing only; the old kernel, <see cref="ClientOptions.SmoothDrawBlend"/> off).</summary>
     public const double DrawBlendTicks = 3;
-    System.Numerics.Vector3 _drawBlend;
+    /// <summary>feel/flight-camera (ours, provisional): 1/s, the rate of the critically damped spring that takes up a tick's step in the drawn own position (half of a step is gone
+    /// after 84 ms, 5 % is left after 238 ms; the old kernel: 57 ms and 246 ms).</summary>
+    public const double DrawBlendRate = 20.0;
+    System.Numerics.Vector3 _drawBlend, _drawBlendVel;
     TimeSpan _drawBlendAt;
+    /// <summary>feel/flight-camera: the own drawn position at the end of the last update (what that frame drew; null: none, or the old blend).</summary>
+    System.Numerics.Vector3? _drawnLastFrame;
+    /// <summary>feel/flight-camera diagnostics: tick steps of the drawn own position over <see cref="ViewSmoothing.TeleportDistance"/> that were dropped (snapped) instead of blended.</summary>
+    public int DrawBlendDrops { get; private set; }
+    float _drawnLastPairStep;   // the length of that frame's draw pair step (m per tick)
 
-    /// <summary>
-    /// The own marine's drawn position now (game space; no reconciliation fade, which the renderer adds): <see cref="DrawPair"/> interpolated, plus, while drawn ahead, what
-    /// is left of the last tick's step (<see cref="DrawBlendOffset"/>).
-    /// </summary>
-    public System.Numerics.Vector3 OwnDrawnPosition()
+    /// <summary>From the end of <see cref="Update(Func{uint, PlayerInput}, bool, double)"/>: notes what this frame draws, for the next tick's step (spring blend only).</summary>
+    void NoteDrawnFrame()
     {
-        var (from, to, f) = DrawPair();
-        return ViewSmoothing.Interpolate(from.Position, to.Position, f) + DrawBlendOffset();
+        if (!_options.SmoothDrawBlend || !_options.StopStep || !_options.DrawOwnAhead || Status != ClientStatus.Connected) { _drawnLastFrame = null; return; }
+        var (from, to, _) = DrawPair();
+        _drawnLastFrame = from.Alive && to.Alive && from.PlayerId == to.PlayerId ? OwnDrawnPosition() : null;
+        _drawnLastPairStep = System.Numerics.Vector3.Distance(from.Position, to.Position);
     }
 
     /// <summary>
-    /// While drawn ahead: the step a tick made in the drawn position (a new input's first tick toward the speculative one, a lead catch-up's ticks run at once), fading
-    /// linearly to nothing over <see cref="DrawBlendTicks"/> ticks, so the drawn marine turns onto its new path at once but never jumps. Zero in the old draw.
+    /// feel/flight-camera, the landing step (<see cref="ClientOptions.StopStep"/>): the course point a tick's step is taken from. When the new draw pair moves less than half as fast
+    /// as the old one (<paramref name="newPairStep"/> &lt; 0.5 x <paramref name="lastPairStep"/>, metres per tick: a stop), the point of the way from the last frame's drawn position
+    /// <paramref name="lastDrawn"/> to the carried-on <paramref name="course"/> nearest to the new pair's point <paramref name="pairNow"/>; otherwise (a run, a turn, a lead step), or
+    /// with no last frame, the course itself.
+    /// </summary>
+    public static System.Numerics.Vector3 StopStepCourse(System.Numerics.Vector3? lastDrawn, System.Numerics.Vector3 course, System.Numerics.Vector3 pairNow, float newPairStep, float lastPairStep)
+    {
+        if (lastDrawn is not { } last || !float.IsFinite(last.X + last.Y + last.Z) || !(newPairStep < 0.5f * lastPairStep)) return course;
+        return NearestOnSegment(last, course, pairNow);
+    }
+
+    /// <summary>The point of the segment <paramref name="a"/> to <paramref name="b"/> nearest to <paramref name="q"/>.</summary>
+    static System.Numerics.Vector3 NearestOnSegment(System.Numerics.Vector3 a, System.Numerics.Vector3 b, System.Numerics.Vector3 q)
+    {
+        var ab = b - a;
+        float l2 = ab.LengthSquared();
+        if (!(l2 > 1e-12f)) return a;
+        float t = Math.Clamp(System.Numerics.Vector3.Dot(q - a, ab) / l2, 0f, 1f);
+        return a + ab * t;
+    }
+
+    /// <summary>
+    /// The own marine's drawn position now (game space; no reconciliation fade, which the renderer adds): <see cref="DrawPair"/> interpolated, plus, while drawn ahead, what
+    /// is left of the last tick's step (<see cref="DrawBlendOffset"/>). feel/flight-camera: on the steady frame clock the pair may run on <see cref="ViewSmoothing.RunOnTicks"/>
+    /// past a due tick instead of stopping at 1.
+    /// </summary>
+    public System.Numerics.Vector3 OwnDrawnPosition() => PairPoint() + DrawBlendOffset();
+
+    /// <summary>
+    /// feel/flight-camera: <see cref="OwnDrawnPosition"/> for the own player <paramref name="playerId"/>; false (and <paramref name="position"/> unset) when either state of the
+    /// draw pair is dead or not this player. The one place the own drawn position is computed (the Godot client's <c>OwnShownState</c>).
+    /// </summary>
+    public bool TryOwnDrawnPosition(int playerId, out System.Numerics.Vector3 position)
+    {
+        var (from, to, _) = DrawPair();
+        if (!from.Alive || from.PlayerId != playerId || !to.Alive || to.PlayerId != playerId) { position = default; return false; }
+        position = OwnDrawnPosition();
+        return true;
+    }
+
+    /// <summary>The draw pair's point now: with run-on on the steady frame clock (feel/flight-camera), else the clamped fraction as before.</summary>
+    System.Numerics.Vector3 PairPoint()
+    {
+        var (from, to, f) = DrawPair();
+        return _frameSteady
+            ? ViewSmoothing.Interpolate(from.Position, to.Position, DrawFraction(ViewSmoothing.RunOnTicks), ViewSmoothing.RunOnTicks)
+            : ViewSmoothing.Interpolate(from.Position, to.Position, f);
+    }
+
+    /// <summary>
+    /// feel/flight-camera: the blend kernel, a critically damped spring toward zero at <paramref name="rate"/> (1/s), in closed form: the offset <paramref name="x"/> and its
+    /// velocity <paramref name="v"/> after <paramref name="h"/> seconds. From (s, 0) it starts with zero velocity, falls monotonically and ends smoothly; adding a new step to the
+    /// offset leaves the velocity continuous (superposition).
+    /// </summary>
+    public static (System.Numerics.Vector3 X, System.Numerics.Vector3 V) BlendKernel(System.Numerics.Vector3 x, System.Numerics.Vector3 v, double h, double rate)
+    {
+        if (!(h > 0) || !double.IsFinite(h)) return (x, v);
+        float e = (float)Math.Exp(-rate * h), w = (float)rate, t = (float)h;
+        var k = v + w * x;
+        return ((x + k * t) * e, (v - w * k * t) * e);
+    }
+
+    /// <summary>
+    /// While drawn ahead: the step a tick made in the drawn position (a new input's first tick toward the speculative one, a lead catch-up's ticks run at once), fading to
+    /// nothing, so the drawn marine turns onto its new path at once but never jumps. Zero in the old draw. feel/flight-camera: the spring (<see cref="BlendKernel"/>), evaluated
+    /// without changing its state; <see cref="ClientOptions.SmoothDrawBlend"/> off: linearly over <see cref="DrawBlendTicks"/> ticks.
     /// </summary>
     public System.Numerics.Vector3 DrawBlendOffset()
     {
-        if (_drawBlend == default) return default;
-        double left = 1.0 - (_clock.Now - _drawBlendAt).TotalSeconds / (DrawBlendTicks * _config.TickSeconds);
+        if (_drawBlend == default && _drawBlendVel == default) return default;
+        double h = (DrawNow - _drawBlendAt).TotalSeconds;
+        if (_options.SmoothDrawBlend)
+        {
+            var (x, v) = BlendKernel(_drawBlend, _drawBlendVel, h, DrawBlendRate);
+            if (x.Length() < 1e-4f && v.Length() < 1e-3f) { _drawBlend = default; _drawBlendVel = default; return default; }
+            return x;
+        }
+        double left = 1.0 - h / (DrawBlendTicks * _config.TickSeconds);
         if (left <= 0) { _drawBlend = default; return default; }
         return _drawBlend * (float)left;
     }
@@ -288,16 +367,32 @@ public sealed partial class GameClient
 
     /// <summary>
     /// After this update's ticks or lead jump: the step between the course before the update and the drawn position now becomes the blend (none past a teleport). A
-    /// reconciliation in the same update is left out of it (<see cref="LastCorrection"/>: the renderer fades that one itself).
+    /// reconciliation in the same update is left out of it (<see cref="LastCorrection"/>: the renderer fades that one itself). feel/flight-camera: the step is added to the
+    /// spring's offset and its velocity carries on (the course before already holds the old remainder); off: the blend restarts from the step.
     /// </summary>
     void BlendDrawnStep(System.Numerics.Vector3? before, TimeSpan now, int correctionBefore)
     {
         if (before is not { } b) return;
         var (from, to, _) = DrawPair();
-        if (!from.Alive || !to.Alive) { _drawBlend = default; return; }
-        var step = b - ViewSmoothing.Interpolate(from.Position, to.Position, DrawFraction());
-        if (CorrectionSerial != correctionBefore) step += LastCorrection;
-        if (!float.IsFinite(step.X + step.Y + step.Z) || step.Length() > ViewSmoothing.TeleportDistance) { _drawBlend = default; return; }
+        if (!from.Alive || !to.Alive) { _drawBlend = default; _drawBlendVel = default; return; }
+        var pairNow = PairPoint();
+        if (CorrectionSerial != correctionBefore) pairNow -= LastCorrection;   // the new pair in the frame of the course before (the renderer fades the correction itself)
+        // feel/flight-camera: the course before runs on along the old pair's line; when the new pair stops short of it (a pound's landing, a wall: the old line went on through
+        // the ground) the step is taken from the point of the way from the last frame's drawn position to that course nearest to the new pair, so the drawn marine stops there
+        // instead of overshooting and springing back (0.6 m below the ground at a 60 m/s dive's landing). Along a straight run the course and the new pair agree as before.
+        // Only when the new pair moves less than half as fast as the old one (a stop), so a run, a turn or a lead step keeps its course as before.
+        if (_options.SmoothDrawBlend && _options.StopStep) b = StopStepCourse(_drawnLastFrame, b, pairNow, System.Numerics.Vector3.Distance(from.Position, to.Position), _drawnLastPairStep);
+        var step = b - pairNow;
+        if (!float.IsFinite(step.X + step.Y + step.Z) || step.Length() > ViewSmoothing.TeleportDistance)
+        {
+            if (float.IsFinite(step.X + step.Y + step.Z)) DrawBlendDrops++;   // feel/flight-camera diagnostics: a step over the 3 m limit snapped
+            _drawBlend = default; _drawBlendVel = default; return;
+        }
+        if (_options.SmoothDrawBlend)
+        {
+            var (_, v) = _drawBlend == default && _drawBlendVel == default ? (default, default) : BlendKernel(_drawBlend, _drawBlendVel, (now - _drawBlendAt).TotalSeconds, DrawBlendRate);
+            _drawBlendVel = float.IsFinite(v.X + v.Y + v.Z) ? v : default;
+        }
         _drawBlend = step; _drawBlendAt = now;
     }
 

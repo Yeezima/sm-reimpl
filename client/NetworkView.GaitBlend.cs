@@ -274,6 +274,7 @@ public partial class NetworkView
                 w[fam.IdleStart] = idleShare * low; w[fam.IdleStart + 1] = idleShare * (1f - low - high); w[fam.IdleStart + 2] = idleShare * high;
             }
         }
+        if (FeelTrace.Enabled && _client is not null && s.PlayerId == _client.PlayerId) FeelTrace.Gait = $"{fam.Set.Key} body {body.X:F2}/{body.Y:F2} mov {moving:F3} pinmov {GaitBlend.MovingWeight(body.Length(), IdleBlendSpeed):F3} cad {cadence:F2} idle {share[cells]:F3}";   // test aid: --feel-trace (player feel item 2)
         if (!character.BlendStance(fam.Set, w, cadence, fadeSeconds)) return false;
         if (own && _showInfo) detail = $"gait blend: velocity {body.X:F1} right {body.Y:F1} forward m/s, {n} clips, cadence {cadence:F2} cycles/s (x{ratio:F2}{(exact ? "" : ", clamped")}), moving weight {moving:F2}";
         return true;
@@ -310,7 +311,10 @@ public partial class NetworkView
         if (_gaits is null) LocoData();   // the bundle is polled by the first user: a marine that is always ready (the heavy bolter) never reaches the relaxed run
         if (!GaitUsable || _locoAnims is null || HipGaitFamily(set) is not { } fam) return false;
         var t = LocoOf(s.PlayerId);
-        return GaitPlace(character, s, t, fam, s.Pitch, fadeSeconds, t.HipGaitMoving, false, out _);
+        // Player feel item 2 (F4): in a reversal the raw speed is already past the walk threshold while the damped velocity crosses zero; leaving on the damped leave speed showed the
+        // nearest-clip pose for one frame. The blend stays while the raw speed is above AimWalkAbove (its idle share carries the standing pose). --old-ready-reversal: as before.
+        bool holding = t.HipGaitMoving && (OldReadyReversal || !FootPinRules.KeepBlendThroughReversal(MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Y * s.Velocity.Y), AimWalkAbove));
+        return GaitPlace(character, s, t, fam, s.Pitch, fadeSeconds, holding, false, out _);
     }
 
     /// <summary>The F1 line about the blend space.</summary>
