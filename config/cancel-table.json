@@ -156,7 +156,7 @@
   {
    "id": "vent",
    "label": "Plasma vent (Reload, or automatic when overheated; ~2.1 s full gun)",
-   "note": "Not an animation lock; cancelled by anything that takes the player's hands."
+   "note": "Not an animation lock; cancelled by anything that takes the player's hands. Extended and Warfront (vent anywhere): it also runs through every move (rows above it win while a move is under way); only a switch, a throw, melee and a reaction stop it; no vent pose."
   },
   {
    "id": "exec_doing",
@@ -3839,43 +3839,43 @@
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "A melee attack stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "A melee attack stops it (every profile)",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|heavy": {
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Strike stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "Strike stops it (every profile)",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|charge": {
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Charge stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "Faithful: the charge stops it. Extended and Warfront (vent anywhere, plasma-vent-1206): the charge starts and the vent runs on (the cell stays the baseline's, so the gate stays idle)",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|roll": {
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Evade stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "Faithful: an evade stops it. Extended and Warfront (vent anywhere, plasma-vent-1206): the evade starts and the vent runs on",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|pack": {
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Jump-pack jump or dive stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "Faithful: a jump-pack jump or dive stops it. Extended and Warfront (vent anywhere, plasma-vent-1206): the jump starts and the vent runs on",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|fire": {
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Fire stops it when not overheated; the shot leaves the same tick",
-   "src": "src/SmSim/Vent.cs:77-79"
+   "note": "Faithful: Fire stops it when not overheated; the shot leaves the same tick. Extended and Warfront (vent anywhere, plasma-vent-1206): Fire does not stop it and fires nothing until it ends",
+   "src": "src/SmSim/Vent.cs (Vent.Runs)"
   },
   "vent|aim": {
    "state": "no",
@@ -3895,36 +3895,36 @@
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "Switch stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "Switch stops it (every profile)",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|grenade": {
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "A throw stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "A throw stops it (every profile)",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|sprint": {
    "state": "no",
    "from": null,
    "until": null,
    "note": "Sprint does not stop it (owner 2026-11-06)",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|stick": {
    "state": "no",
    "from": null,
    "until": null,
    "note": "Walking does not stop it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|back": {
    "state": "no",
    "from": null,
    "until": null,
    "note": "Walking does not stop it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|exec": {
    "state": "na",
@@ -3937,8 +3937,8 @@
    "state": "yes",
    "from": null,
    "until": null,
-   "note": "A reaction stops it",
-   "src": "src/SmSim/Combat.cs:707-710"
+   "note": "A reaction stops it (every profile)",
+   "src": "src/SmSim/Vent.cs (Vent.FaithfulStops, Vent.AnywhereStops); src/SmSim/Combat.cs (ventUnder)"
   },
   "vent|hit_plain": {
    "state": "no",
