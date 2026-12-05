@@ -375,3 +375,17 @@ The owner (2026-12-05): the standard bolter carries Bolter Targeter's scatter, K
 | Hooks | the existing dispatcher `GameplayTuning.ExtrasLoad` (the match config: `ExtendedBolter.Apply`, after the autocannon, before executions) and one new one, `GameplayTuning.ExtrasPerkText` (review SF1: `GameplayTuning.ForPerkText` gives the customizer's Extended page the weapons the match plays, so the perk values line is right, the in-match picker's page too, whose profile is the match's). The class perk lists, the customizer's catalogue and the bot presets are untouched. |
 | Switch | `--old-bolter-perks` on the server and the client: a load parameter (`SimConfig.OldBolterPerks`, the `oldBolterPerks` argument of `GameplayTuning.LoadForMatch`), no environment variable; the server passes it to the bots it starts, a client started with it to its Host panel's server and bots (`ServerLaunch.OldBolterPerksSwitch`). Its config hashes as before the change (install test). |
 | Faithful build | the folder compiles away; `ExtendedBolter` is only named from `Extras/` files and tests in `tests/*/Extras/BolterPerks/`. |
+
+## 19. Vent anywhere (`Extras/VentAnywhere`; plasma-vent-1206, 2026-12-06; the first-shot flag, no flag of its own)
+
+The owner (2026-12-05): plasma weapons vent in every move, no vent pose, no vent while firing, no delay after a shot; Extended and Warfront; Faithful keeps the original's ground-only vent; Musou Mode untouched.
+
+| Piece | What |
+|---|---|
+| Gate | `SimConfig.VentAnywhere`, read through the core hook `SimConfig.ExtrasVentAnywhere(ref bool)` (`src/SmSim/ContentExtras.cs`, pinned in `ExtrasBoundaryTests.Hooks`), implemented once in `src/SmSim/Extras/VentAnywhere/SimConfig.VentAnywhere.cs`: `Extras.HasFlag(FirstShot) && !OldVent`. Rides on the first-shot flag (in `ContentExtras.All` and `ContentProfiles.WarfrontProfile`, never in Musou Mode's profile), as move fire does; no new flag bit, so the join check and the content list are unchanged. Without the `Extras/` folders it is always false. |
+| Core code | `src/SmSim/Vent.cs`: `SimConfig.OldVent`, `VentStop`, `Vent.FaithfulStops`, `Vent.AnywhereStops` (the one stop table), `Vent.Free(VentStop, bool)`, `Vent.Runs(..., anywhere)`; `Combat.StepPlayer` (`ventUnder`, `chargeVentPress`, the weapon branch's Reload cancel of a charge); `client/NetworkView.Brace.cs` (`VentPose`: no clip under the gate). |
+| Version and hash | `vent-anywhere-1206` in the first-shot block (`SimConfig.Extras.cs`) when on: the Extended and Warfront hashes moved; the faithful and Musou-alone hashes, `Protocol.Version` and `ContentExtras.WireVersion` did not. |
+| Wire | none (the vent bit already rides every record). |
+| Restore | `--old-vent` on the server and every client (`GameServer.CommandLine.cs`, `Program.cs`, `NetworkView.Bodies.cs`); a server the client starts itself does not get it. |
+| Tests | `tests/SmNet.Tests/Extras/VentAnywhere/`. |
+

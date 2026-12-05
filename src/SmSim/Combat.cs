@@ -554,6 +554,10 @@ public static class Combat
         bool chargeFire = mf && rushing && !reacting && !ledgeNoFire;
         bool noFire = (rushing && (!mf || ledgeNoFire)) || fireDropped;
         if (fireDropped) fireDown = firePress = false;
+        // Vent anywhere (plasma-vent-1206, SimConfig.VentAnywhere; Extended + Warfront): a Reload press in the charge (the bull rush, a ledge charge, the aerial tackle) still asks for a vent; the charge
+        // ignores every other button as before. Read before the charge masks the buttons; a reaction still loses the press.
+        bool ventAnywhere = c.VentAnywhere;
+        bool chargeVentPress = ventAnywhere && rushing && !reacting && reloadPress && !reloadBlocked;
         if (reacting || rushing)
         {
             input = input with { MoveX = 0f, MoveY = 0f, Buttons = chargeFire ? input.Buttons & InputButtons.Fire : InputButtons.None };
@@ -854,11 +858,16 @@ public static class Combat
         if (jump.PoundStart) { charging = false; chargeTime = 0f; pending = 0; pendingLeft = 0f; }   // and so does a ground pound (not a reload: sim/reload-keeps)
         // Venting (Vent; fidelity gap 7): on Reload or by itself while overheated, while the player does nothing else but may aim and sprint (owner 2026-11-06); it adds to the in-hand weapon's cooling and takes the weapon (no shot, charge or reload).
         bool switching = switchPress && step == 0 && !s.Throwing && !jumpBusy && weapon is not null && holstered is not null;
-        bool ventFree = Vent.Free(reacting || rushing || step > 0 || s.Throwing || grenadePress || evading || switching || switchLeft > 0f || jumpBusy || pending > 0
-            || jump.Started || jump.Phase != JumpPhase.None
-            || (charging && !(reloadPress && !reloadBlocked && charge!.ReloadCancels)));
-        bool venting = Vent.Runs(weapon, s, ventFree, reloadPress && !reloadBlocked, fireDown);
-        if (venting && !s.Venting && reloadPress) used |= InputBuffer.Bit(BufferedAction.Reload);
+        // What is under way or asked (Vent.Free's table): the faithful rules stop the vent on all of it; vent anywhere (Extended + Warfront) only on Vent.AnywhereStops (no move stops it, and a held
+        // plasma charge blocks it: no Reload cancel of the charge into a vent, "no vent while the trigger is held"), and Fire does not end a running vent (Vent.Runs).
+        var ventUnder = (reacting ? VentStop.Reaction : VentStop.None) | (step > 0 ? VentStop.Melee : VentStop.None) | (s.Throwing || grenadePress ? VentStop.Throw : VentStop.None)
+            | (switching || switchLeft > 0f ? VentStop.Switch : VentStop.None)
+            | (rushing || evading || jumpBusy || jump.Started || jump.Phase != JumpPhase.None ? VentStop.Move : VentStop.None)
+            | (pending > 0 || (charging && (ventAnywhere || !(reloadPress && !reloadBlocked && charge!.ReloadCancels))) ? VentStop.WeaponCharge : VentStop.None);
+        bool ventFree = Vent.Free(ventUnder, ventAnywhere);
+        bool ventPress = (reloadPress && !reloadBlocked) || chargeVentPress;
+        bool venting = Vent.Runs(weapon, s, ventFree, ventPress, fireDown, ventAnywhere);
+        if (venting && !s.Venting && (reloadPress || chargeVentPress)) used |= InputBuffer.Bit(BufferedAction.Reload);
         if (venting) { charging = false; chargeTime = 0f; }
         // Both weapons cool every tick (each with its own spec), before any switch or shot of this tick.
         var (heat, overheated, sinceHeat) = Cool(weapon?.Heat, s.Heat, s.Overheated, s.SinceHeat, dt);
@@ -1094,7 +1103,8 @@ public static class Combat
                     busy = true;
                     ReleaseCharge(weapon, charge);
                 }
-                else if (reloadDown && !reloadUsed && charge.ReloadCancels) { charging = false; chargeTime = 0f; raise = 0; if (reloadPress) used |= InputBuffer.Bit(BufferedAction.Reload); }   // a reload may start below
+                // Vent anywhere (plasma-vent-1206): on a vent weapon a Reload press during a held charge is ignored ("no vent while the trigger is held"; the faithful game's press cancels the charge).
+                else if (reloadDown && !reloadUsed && charge.ReloadCancels && !(ventAnywhere && weapon.Vent is not null)) { charging = false; chargeTime = 0f; raise = 0; if (reloadPress) used |= InputBuffer.Bit(BufferedAction.Reload); }   // a reload may start below
                 else { busy = true; ChargeTick(weapon, charge); }
             }
             if (!busy && burstLeft > 0)

@@ -23,7 +23,7 @@ namespace SmClient;
 /// <item><b>Brace sounds</b>: the wargear's <c>actn_snd_hb_brace_enter</c> / <c>_exit</c> (<c>play_hb_brace_enter</c>, <c>_exit</c>) at the clips'
 /// <c>ACTN_SND_HB_Brace_*</c> tags; a braced shot posts the braced ability's fire sound (<c>play_sm_heavy_bolter_fire</c>) instead of the primary's
 /// (<see cref="BracedFireSounds"/>).</item>
-/// <item><b>Vent poses</b> (<c>SM_Plasma_Vent</c>): the stage's clip over the locomotion's upper body (low and high heat: looping idle-vent clips; the
+/// <item><b>Vent poses</b> (<c>SM_Plasma_Vent</c>; none under vent anywhere, Extended and Warfront): the stage's clip over the locomotion's upper body (low and high heat: looping idle-vent clips; the
 /// overheat: the additive overheat vent, once). Own stage from the heat (<see cref="Vent.StageOf"/>); others' heat is not on the wire, so they show
 /// the low-heat stage (interpretation).</item>
 /// <item><b>Vent sounds and effects</b>: each stage's <c>vent_actions</c> (<c>play_sm_plasma_venting_lowheat</c> / <c>_highheat</c> / <c>_overheat</c>,
@@ -187,10 +187,14 @@ public partial class NetworkView
         }
     }
 
-    /// <summary>From <see cref="Place"/> after the locomotion: the vent stage's clip over the upper body (the overheat's added).</summary>
+    /// <summary>
+    /// From <see cref="Place"/> after the locomotion: the vent stage's clip over the upper body (the overheat's added). Vent anywhere (<see cref="SimConfig.VentAnywhere"/>, Extended and Warfront;
+    /// plasma-vent-1206, owner 2026-12-05 "no vent animation anywhere"): no vent clip at all; the skeleton keeps what the move or the locomotion does and only the weapon's gas shows the vent
+    /// (<see cref="BraceVentPlayer"/>, at the weapon's vent markers, attached).
+    /// </summary>
     void VentPose(CharacterViewer character, PlayerState state, bool own)
     {
-        if (NoBraceVent || !state.Alive || !state.Venting || _config is null || BraceData()?.Vent is not { } anims) return;
+        if (NoBraceVent || !state.Alive || !state.Venting || _config is null || _config.VentAnywhere || BraceData()?.Vent is not { } anims) return;
         var t = BraceOf(state.PlayerId);
         var stage = t.Stage == VentStage.NoHeat ? VentStage.Low : t.Stage;
         if (!anims.Clips.TryGetValue(stage, out var clip) && !anims.Clips.TryGetValue(VentStage.Low, out clip)) return;
