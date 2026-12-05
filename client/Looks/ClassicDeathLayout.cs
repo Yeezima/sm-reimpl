@@ -33,6 +33,8 @@ public enum ClassicItemKind
     ItemTile, ItemText,
     /// <summary>The ARMORY button (bottom right), its words, and the loadout key's cap beside it.</summary>
     Armory, ArmoryText, ArmoryKey,
+    /// <summary>The death cursor's hint under the spawn list (owner 2026-12-05): the toggle key's cap ("SPACE") and what it does now ("ORBIT CAMERA" / "SHOW CURSOR").</summary>
+    HintKey, HintText,
 }
 
 /// <summary>One laid-out piece: where (HUD virtual units, 1080 high), what text (empty for pictures and lines), at which <c>UiType</c> level (0 for pictures), and which row or item.</summary>
@@ -52,6 +54,9 @@ public sealed record ClassicDeathInputs
     /// <summary>The ARMORY button's words (empty: no button); its key cap (the loadout key, "ESC" / "START"; empty: none).</summary>
     public string Armory { get; init; } = ClassicDeathLayout.ArmoryWord;
     public string ArmoryKey { get; init; } = "";
+    /// <summary>The death cursor's hint under the spawn list (owner 2026-12-05): the toggle key's cap and its words; either empty: none (<see cref="DeathCursor"/>).</summary>
+    public string HintKey { get; init; } = "";
+    public string Hint { get; init; } = "";
 }
 
 /// <summary>The Classic death screen laid out: the items, and the zones it shares the screen with.</summary>
@@ -75,6 +80,8 @@ public sealed class ClassicDeathLayoutResult
     /// <summary>The box the HUD's reward lines take while dead and how many it draws (<see cref="ClassicDeathLayout.RewardsAt"/>).</summary>
     public DeathBox RewardLines;
     public int RewardLinesMax;
+    /// <summary>How far both groups were lifted because the spawn list, already at its smallest, still reached under its floor (aligned places only; <see cref="ClassicDeathLayout.Frame"/>).</summary>
+    public float Lift;
     /// <summary>The HUD the zones were placed from (at the asked HUD scale, as the HUD draws them).</summary>
     public DeathHud Hud;
 
@@ -86,18 +93,21 @@ public sealed class ClassicDeathLayoutResult
 /// the global scale times each part's own, moved parts where they were dropped), and whether the kill feed and the score panel are switched on. The HUD draws at the asked scale even when the death
 /// screen itself is drawn smaller (<see cref="ClassicDeathLayout.FitScale"/>), so the zones come from here, never from the death screen's drawn scale.
 /// </summary>
-public readonly record struct DeathHud(float Scale, HudPlacement Vitals, HudPlacement Feed, HudPlacement MatchBar, HudPlacement ScoreBox, HudPlacement Prompts, bool FeedShown, bool ScoreShown)
+/// <para><see cref="OldPositions"/>: <c>--old-death-positions</c>, the original's places for the spawn list and the killer card (before the owner's alignment of 2026-12-05).</para>
+public readonly record struct DeathHud(float Scale, HudPlacement Vitals, HudPlacement Feed, HudPlacement MatchBar, HudPlacement ScoreBox, HudPlacement Prompts, bool FeedShown, bool ScoreShown,
+    bool OldPositions = false)
 {
     /// <summary>The HUD of a settings set on a window of <paramref name="virtualW"/> x <paramref name="virtualH"/> virtual units.</summary>
-    public static DeathHud At(float virtualW, float virtualH, HudSettings s)
+    public static DeathHud At(float virtualW, float virtualH, HudSettings s, bool oldPositions = false)
     {
         HudPlacement P(HudPart part) => HudLayout.Place(part, s.Part(part), s.PartScale(part), virtualW, virtualH, s.FeedLines);   // exactly as Hud.PlacementOf
         return new DeathHud(ClassicDeathLayout.SafeScale(s.Scale), P(HudPart.Vitals), P(HudPart.KillFeed), P(HudPart.MatchBar), P(HudPart.ScoreBox), P(HudPart.Prompts),
-            s.PartShown(HudPart.KillFeed), s.PartShown(HudPart.MatchBar));
+            s.PartShown(HudPart.KillFeed), s.PartShown(HudPart.MatchBar), oldPositions);
     }
 
     /// <summary>The default HUD (every part in its own place and size, every element on) at a global HUD scale.</summary>
-    public static DeathHud Default(float virtualW, float virtualH, float hudScale = 1f) => At(virtualW, virtualH, HudSettings.Default with { Scale = ClassicDeathLayout.SafeScale(hudScale) });
+    public static DeathHud Default(float virtualW, float virtualH, float hudScale = 1f, bool oldPositions = false) =>
+        At(virtualW, virtualH, HudSettings.Default with { Scale = ClassicDeathLayout.SafeScale(hudScale) }, oldPositions);
 }
 
 /// <summary>
@@ -181,32 +191,44 @@ public static class ClassicDeathLayout
         float u = UnitFor(virtualW), cy = virtualH / 2f, k = SafeScale(hudScale), sp = hud.Prompts.Scale;
         float Y(float dy) => cy + (dy - DesignH / 2f) * u;
         float centre0 = hud.Prompts.MapX(virtualW / 2f), half = RewardsHalf * u * sp, top = Y(RewardsTop);
-        if (k > 1f)
-        {
-            var (_, cay) = CardAnchor(virtualW, virtualH);
-            top += MathF.Max(0f, cay + (Y(CardBottom) - cay) * k - Y(CardBottom));
-        }
-        var zone = new DeathBox(centre0 - half, top, centre0 + half, top + (RewardsBottom - RewardsTop) * u * sp);
+        // The original's places: over 100 % the zone moves down by as much as the scaled card grows below its design bottom.
+        if (k > 1f && hud.OldPositions) top += MathF.Max(0f, CardBottomAt(virtualW, virtualH, k, hud) - Y(CardBottom));
         var (_, _, score) = Zones(virtualW, virtualH, hud);
-        float centre = centre0, lineHalf = RewardsMinHalf * sp;
+        float lineHalf = RewardsMinHalf * sp;
         bool original = sp == 1f && k <= 1f && centre0 == virtualW / 2f;   // the original's zone (100 %: unchanged)
-        float bandBottom = MathF.Max(zone.Y1, RewardLinesBox(centre0, top, sp, RewardLinesKept).Y1);
-        if (!original && score.Y0 - 8f < bandBottom && score.Y1 + 8f > zone.Y0)
+        // The aligned places (owner 2026-12-05): the card's item rows come down beside the zone (its third tile 30 lower than the original's at 100 %), so the zone stays where it was and gives up
+        // the card's side, 8 clear of the tiles' left edge, wherever the card reaches its band; where that leaves too little beside the score panel it moves down under the card instead, keeping the
+        // original's 20 between them (ours; the lines keep their place and count wherever they can).
+        float cardBottom = hud.OldPositions ? 0f : CardBottomAt(virtualW, virtualH, k, hud);
+        float tilesLeft = 0f;
+        if (!hud.OldPositions) { var f = Frame(virtualW, virtualH, k, hud); tilesLeft = f.CardAx + (Design(virtualW, virtualH, ItemLeft, 0f).X - f.CardAx) * k; }
+        bool CardBeside(DeathBox z) => !hud.OldPositions && cardBottom + 8f > z.Y0 && z.X1 > tilesLeft - 8.5f;
+        (DeathBox Zone, float Centre) Place(float t)
         {
-            float x0 = zone.X0, x1 = zone.X1;
-            if ((score.X0 + score.X1) / 2f <= centre0)
+            var z = new DeathBox(centre0 - half, t, centre0 + half, t + (RewardsBottom - RewardsTop) * u * sp);
+            if (CardBeside(z)) z = new DeathBox(z.X0, z.Y0, MathF.Max(z.X0 + 1f, tilesLeft - 8.5f), z.Y1);
+            float c = centre0;
+            float bandBottom = MathF.Max(z.Y1, RewardLinesBox(centre0, t, sp, RewardLinesKept).Y1);
+            if (!original && score.Y0 - 8f < bandBottom && score.Y1 + 8f > z.Y0)
             {
-                x0 = MathF.Max(x0, score.X1 + 8.5f);
-                x1 = MathF.Max(x1, x0 + 2f * lineHalf);   // too narrow beside the panel: the zone reaches further from it (the screen's pieces keep 8 clear of the lines: Fits)
+                float x0 = z.X0, x1 = z.X1;
+                if ((score.X0 + score.X1) / 2f <= centre0)
+                {
+                    x0 = MathF.Max(x0, score.X1 + 8.5f);
+                    x1 = MathF.Max(x1, x0 + 2f * lineHalf);   // too narrow beside the panel: the zone reaches further from it (the screen's pieces keep 8 clear of the lines: Fits)
+                }
+                else
+                {
+                    x1 = MathF.Min(x1, score.X0 - 8.5f);
+                    x0 = MathF.Min(x0, x1 - 2f * lineHalf);
+                }
+                c = (x0 + x1) / 2f;
+                z = new DeathBox(x0, z.Y0, x1, z.Y1);
             }
-            else
-            {
-                x1 = MathF.Min(x1, score.X0 - 8.5f);
-                x0 = MathF.Min(x0, x1 - 2f * lineHalf);
-            }
-            centre = (x0 + x1) / 2f;
-            zone = new DeathBox(x0, zone.Y0, x1, zone.Y1);
+            return (z, c);
         }
+        var (zone, centre) = Place(top);
+        if (CardBeside(zone)) { top = MathF.Max(top, cardBottom + (RewardsTop - CardBottom) * u); (zone, centre) = Place(top); }
         // The ARMORY button's reserve at the drawn scale (its widest word, LOADING..., and its widest key cap, START, both to its left): lines low on a narrow window stop above it.
         var (aax, aay) = ArmoryAnchor(virtualW, virtualH);
         var armory = ScaleAbout(Box(virtualW, virtualH, ArmoryRight - ArmoryW - ArmoryReserve, ArmoryBottom - ArmoryH, ArmoryRight, ArmoryBottom), aax, aay, k);
@@ -226,7 +248,7 @@ public static class ClassicDeathLayout
             // Beside the panel would leave the window: centred, capped above the panel.
             centre = centre0;
             lines = Lines(centre0);
-            zone = new DeathBox(centre0 - half, zone.Y0, centre0 + half, zone.Y1);
+            zone = new DeathBox(centre0 - half, zone.Y0, CardBeside(new DeathBox(0f, zone.Y0, centre0 + half, zone.Y1)) ? MathF.Max(centre0 - half + 1f, tilesLeft - 8.5f) : centre0 + half, zone.Y1);
         }
         return new RewardsPlace(zone, centre, lines, RewardLinesBox(centre, top, sp, lines));
     }
@@ -271,6 +293,49 @@ public static class ClassicDeathLayout
 
     /// <summary>The card's lowest point in the design (the third item tile's bottom).</summary>
     public const float CardBottom = ItemTop + 2f * ItemPitch + ItemTile;
+
+    /// <summary>
+    /// The owner's alignment (2026-12-05: "line up the top of the spawn selection element and the right side killer info element ... move both elements down on the screen to be centered
+    /// vertically"): the card's span (the banner's top to the third item tile's bottom, 420) and the shared top that centres it in the design (330: the card 30 lower, the spawn list's first row 140
+    /// lower, its timer with it). <c>--old-death-positions</c> (<see cref="DeathHud.OldPositions"/>) keeps the original's places.
+    /// </summary>
+    public const float CardSpan = CardBottom - BannerTop, AlignedTop = DesignH / 2f - CardSpan / 2f, ListShift = AlignedTop - FirstTop, CardShift = AlignedTop - BannerTop;
+
+    /// <summary>
+    /// How the spawn list and the killer card are placed at a drawn scale: each group's anchor (window units), its design shift (design units added to every y of the group) and the window move
+    /// after scaling (before the vitals drop). Original places: the list about its top-left corner (the timer's top), the card about its top-right, no shift. Aligned (owner 2026-12-05): both about
+    /// the shared top (the list's first row and the card's banner), shifted there, then moved so that the card's scaled span is centred on the window's middle; the tops stay level at every scale.
+    /// </summary>
+    public readonly record struct GroupFrame(float ListAx, float ListAy, float CardAx, float CardAy, float ListDy, float CardDy, float Centre);
+
+    public static GroupFrame Frame(float virtualW, float virtualH, float k, DeathHud hud)
+    {
+        if (hud.OldPositions)
+        {
+            var (lx, ly) = ListAnchor(virtualW, virtualH);
+            var (cx, cy) = CardAnchor(virtualW, virtualH);
+            return new GroupFrame(lx, ly, cx, cy, 0f, 0f, 0f);
+        }
+        var (ax, ay) = Design(virtualW, virtualH, ListLeft, AlignedTop);
+        var (bx, _) = Design(virtualW, virtualH, CardRight, AlignedTop);
+        return new GroupFrame(ax, ay, bx, ay, ListShift, CardShift, CardSpan * UnitFor(virtualW) * (1f - k) / 2f);
+    }
+
+    /// <summary>The card's lowest point on the window at a drawn scale (its design bottom scaled about its anchor, moved as the frame and the vitals drop move it).</summary>
+    public static float CardBottomAt(float virtualW, float virtualH, float k, DeathHud hud)
+    {
+        var f = Frame(virtualW, virtualH, k, hud);
+        float bottom = Design(virtualW, virtualH, 0f, CardBottom + f.CardDy).Y;
+        float y = f.CardAy + (bottom - f.CardAy) * k;
+        return hud.OldPositions ? y : y + f.Centre + ListDrop(virtualW, virtualH, k, hud);
+    }
+
+    /// <summary>The top both groups share on the window (the list's first row and the card's banner; aligned places only).</summary>
+    public static float SharedTop(float virtualW, float virtualH, float k, DeathHud hud)
+    {
+        var f = Frame(virtualW, virtualH, k, hud);
+        return f.CardAy + f.Centre + (hud.OldPositions ? 0f : ListDrop(virtualW, virtualH, k, hud));
+    }
     /// <summary>The reward zone's narrowest half width (design units) when it moves down beside the scaled score box.</summary>
     public const float RewardsMinHalf = 100f;
 
@@ -316,9 +381,10 @@ public static class ClassicDeathLayout
     /// Lays the screen out with the default HUD at <paramref name="hudScale"/> (the Options' HUD scale; 1: the original's layout, unchanged). With <paramref name="fit"/> the screen's scale backs off
     /// toward 100 % as far as the window needs (<see cref="FitScale"/>); without, the screen is drawn at the asked scale.
     /// </summary>
-    public static ClassicDeathLayoutResult Compute(float virtualW, float virtualH, ClassicDeathInputs input, DeathScreenLayout.Measure measure, float hudScale = 1f, bool fit = true)
+    public static ClassicDeathLayoutResult Compute(float virtualW, float virtualH, ClassicDeathInputs input, DeathScreenLayout.Measure measure, float hudScale = 1f, bool fit = true,
+        bool oldPositions = false)
     {
-        var hud = DeathHud.Default(virtualW, virtualH, hudScale);
+        var hud = DeathHud.Default(virtualW, virtualH, hudScale, oldPositions);
         return Compute(virtualW, virtualH, input, measure, hud, fit ? null : hud.Scale);
     }
 
@@ -340,8 +406,8 @@ public static class ClassicDeathLayout
     /// the ASKED scale where the HUD draws them, of the reward zone and of the reward lines, which lose no line to the screen's growth); else the nearest that fits, stepping toward 100 % (the
     /// fallback when nothing over 100 % fits). It depends on the window and the HUD settings only, never on what this death shows, so the screen never changes size within a death. Ours.
     /// </summary>
-    public static float FitScale(float virtualW, float virtualH, float hudScale, DeathScreenLayout.Measure measure) =>
-        FitScale(virtualW, virtualH, DeathHud.Default(virtualW, virtualH, hudScale), measure);
+    public static float FitScale(float virtualW, float virtualH, float hudScale, DeathScreenLayout.Measure measure, bool oldPositions = false) =>
+        FitScale(virtualW, virtualH, DeathHud.Default(virtualW, virtualH, hudScale, oldPositions), measure);
 
     /// <summary>
     /// The drawn scale beside a HUD: the screen's groups back off toward 100 % while the HUD's zones (vitals bar, kill feed, score panel) and the reward lines stay where the HUD draws them, at the
@@ -371,7 +437,7 @@ public static class ClassicDeathLayout
         var centre = CentreBox(r.Virtual.W);
         foreach (var i in r.Items)
         {
-            if (i.Text.Length > 0 && i.Box.Near(centre)) return false;
+            if (i.Text.Length > 0 && i.Box.Near(centre) && !CentreExempt(r, i)) return false;
             if (!i.Box.Inside(r.Virtual)) return false;
             if (i.Box.Near(r.VitalsBar, 8f) || i.Box.Near(r.Feed, 8f) || i.Box.Near(r.ScoreBox, 8f) || i.Box.Near(r.Rewards, 8f) || i.Box.Near(r.RewardLines, 8f)) return false;
         }
@@ -397,14 +463,31 @@ public static class ClassicDeathLayout
         return true;
     }
 
+    /// <summary>
+    /// The spawn-list row under a point (virtual units, as the layout's boxes: scaled and moved), or -1 (owner 2026-12-05: the rows take a click). The bar's own box, so the gaps between rows,
+    /// the timers, the rule and the pick key's cap pick nothing.
+    /// </summary>
+    public static int RowAt(ClassicDeathLayoutResult r, float x, float y)
+    {
+        foreach (var i in r.Items)
+            if (i.Kind == ClassicItemKind.Row && x >= i.Box.X0 && x < i.Box.X1 && y >= i.Box.Y0 && y < i.Box.Y1) return i.Index;
+        return -1;
+    }
+
     /// <summary>The group a piece belongs to: 0 the spawn list, 1 the killer card, 2 the ARMORY button.</summary>
     public static int GroupOf(ClassicItemKind kind) => kind switch
     {
         ClassicItemKind.HomeTimer or ClassicItemKind.PointTimer or ClassicItemKind.Rule or ClassicItemKind.Row or ClassicItemKind.RowMarker or ClassicItemKind.RowText or ClassicItemKind.PickKey
-            or ClassicItemKind.ErrorLine => 0,
+            or ClassicItemKind.ErrorLine or ClassicItemKind.HintKey or ClassicItemKind.HintText => 0,
         ClassicItemKind.Armory or ClassicItemKind.ArmoryText or ClassicItemKind.ArmoryKey => 2,
         _ => 1,
     };
+
+    /// <summary>
+    /// The one piece allowed into the empty centre (owner's alignment, 2026-12-05): with the aligned places the list's first row stands level with the card's banner, so on a window narrower than
+    /// 16:10 the pick key's cap beside the picked row (a key, not words) can reach the centre's edge at 100 % or less; the owner's layout stands there. Over 100 % nothing enters (the fit backs off).
+    /// </summary>
+    public static bool CentreExempt(ClassicDeathLayoutResult r, ClassicItem i) => i.Kind == ClassicItemKind.PickKey && r.HudScale <= 1f && !r.Hud.OldPositions;
 
     /// <summary>The original's empty centre (no words there; the banner's faded end may reach toward it on a narrow window).</summary>
     public static DeathBox CentreBox(float virtualW) => new(virtualW / 2f - 100f, 380f, virtualW / 2f + 100f, 700f);
@@ -464,7 +547,7 @@ public static class ClassicDeathLayout
         card = DeathCardRules.WithEquipment(DeathCardRules.WithKillInfo(card, 1, 3, 62f, 140f, 100f, 200f, true, 23f, ("Power Swordsman's Zeal of the Long Name", ""), ("Power Swordsman's Zeal of the Long Name", "")), ("Frag Grenades", ""));
         return new ClassicDeathInputs
         {
-            List = list, Card = card, PickKey = "E", ArmoryKey = "START", Armory = "LOADING...",
+            List = list, Card = card, PickKey = "E", ArmoryKey = "START", Armory = "LOADING...", HintKey = "SPACE", Hint = DeathCursor.ShowCursorWords,
             Error = "TACTICAL MARINE IS NOT A CLASS OF THE SPACE MARINES: YOU RESPAWN AS ASSAULT MARINE",
         };
     }
@@ -485,25 +568,41 @@ public static class ClassicDeathLayout
         var place = RewardsAt(virtualW, virtualH, k, hud);
         (r.Rewards, r.RewardLines, r.RewardLinesMax) = (place.Zone, place.Lines, place.MaxLines);
 
+        var f = Frame(virtualW, virtualH, k, hud);
+        float down = ListDrop(virtualW, virtualH, k, hud), move = f.Centre + down;   // the aligned places move both groups (the tops stay level); the original's only the list
         if (input.List is { } list)
         {
-            // HUD scale: the list's floor (design units) such that the list, scaled toward its anchor, still ends at the original's floor.
-            var (lax, lay) = ListAnchor(virtualW, virtualH);
-            float down = ListDrop(virtualW, virtualH, k, hud);
+            // HUD scale: the list's floor (design units, in the list's own shifted frame) such that the list, scaled toward its anchor and moved, still ends at the original's floor.
             float floor = ListFloor;
-            if (k != 1f || down != 0f)
+            if (k != 1f || move != 0f)
             {
-                float floorWindow = lay + (Y(ListFloor) - down - lay) / k;
+                float floorWindow = f.ListAy + (Y(ListFloor) - move - f.ListAy) / k;
                 floor = (floorWindow - cy) / u + DesignH / 2f;
             }
+            floor -= f.ListDy;
+            float Yl(float dy) => Y(dy + f.ListDy);
+            DeathBox Bl(float x0, float y0, float x1, float y1) => B(x0, y0 + f.ListDy, x1, y1 + f.ListDy);
             int from = r.Items.Count;
-            r.List = ScaleGroup(r, from, SpawnList(r, list, input, measure, u, X, Y, B, floor), lax, lay, k, down);
+            r.List = ScaleGroup(r, from, SpawnList(r, list, input, measure, u, X, Yl, Bl, floor), f.ListAx, f.ListAy, k, move);
+            if (!hud.OldPositions && r.List.Y1 > Y(ListFloor) + 0.01f)
+            {
+                // The rows are at their smallest and the list still reaches under its floor (many rows and an error on a narrow window): both groups rise together, the tops level, as far as the
+                // timer may (8 under the vitals bar where it stands over the list, else inside the window). Ours.
+                var vb = r.VitalsBar;
+                float ceiling = vb.X1 + 8f > r.List.X0 && vb.X0 - 8f < r.List.X1 ? vb.Y1 + 8f : 0f;
+                r.Lift = Math.Clamp(r.List.Y1 - Y(ListFloor), 0f, MathF.Max(0f, r.List.Y0 - ceiling));
+                if (r.Lift > 0f)
+                {
+                    for (int i = from; i < r.Items.Count; i++) { var b = r.Items[i].Box; r.Items[i] = r.Items[i] with { Box = new DeathBox(b.X0, b.Y0 - r.Lift, b.X1, b.Y1 - r.Lift) }; }
+                    r.List = new DeathBox(r.List.X0, r.List.Y0 - r.Lift, r.List.X1, r.List.Y1 - r.Lift);
+                }
+            }
         }
         if (input.Card is { } card)
         {
-            var (cax, cay) = CardAnchor(virtualW, virtualH);
+            DeathBox Bc(float x0, float y0, float x1, float y1) => B(x0, y0 + f.CardDy, x1, y1 + f.CardDy);
             int from = r.Items.Count;
-            r.Card = ScaleGroup(r, from, KillerCard(r, card, measure, u, B), cax, cay, k);
+            r.Card = ScaleGroup(r, from, KillerCard(r, card, measure, u, Bc), f.CardAx, f.CardAy, k, hud.OldPositions ? 0f : move - r.Lift);
         }
         if (input.Armory.Length > 0)
         {
@@ -544,15 +643,16 @@ public static class ClassicDeathLayout
     public static float ListDrop(float virtualW, float virtualH, float k, DeathHud hud)
     {
         var (vitals, _, _) = Zones(virtualW, virtualH, hud);
-        var (lax, lay) = ListAnchor(virtualW, virtualH);
+        var f = Frame(virtualW, virtualH, k, hud);
+        float lax = f.ListAx, lay = f.ListAy, sh = f.Centre;
         float Sx(float dx) => lax + (Design(virtualW, virtualH, dx, 0f).X - lax) * k;
-        float Sy(float dy) => lay + (Design(virtualW, virtualH, 0f, dy).Y - lay) * k;
+        float Sy(float dy) => lay + (Design(virtualW, virtualH, 0f, dy + f.ListDy).Y - lay) * k + sh;
         if (vitals.Y0 >= Sy(FirstTop + FirstH)) return 0f;
         bool Over(float x0, float x1) => vitals.X1 + 8f > x0 && vitals.X0 - 8f < x1;
         float drop = 0f;
         // The timer's top as SpawnList places it (its line may be taller than the design's band on a narrow window).
-        float u = UnitFor(virtualW), timerTop = Design(virtualW, virtualH, 0f, FirstTop).Y - 5f * u - MathF.Max(TimerH * u, DeathScreenLayout.LineHeight(LevelAt(Label, u)));
-        if (Over(Sx(ListLeft + FirstW / 2f - TimerHalf), Sx(ListLeft + FirstW / 2f + TimerHalf))) drop = MathF.Max(drop, vitals.Y1 + 8f - (lay + (timerTop - lay) * k));
+        float u = UnitFor(virtualW), timerTop = Design(virtualW, virtualH, 0f, FirstTop + f.ListDy).Y - 5f * u - MathF.Max(TimerH * u, DeathScreenLayout.LineHeight(LevelAt(Label, u)));
+        if (Over(Sx(ListLeft + FirstW / 2f - TimerHalf), Sx(ListLeft + FirstW / 2f + TimerHalf))) drop = MathF.Max(drop, vitals.Y1 + 8f - (lay + (timerTop - lay) * k + sh));
         if (Over(Sx(ListLeft), Sx(ListLeft + FirstW + KeyRoom))) drop = MathF.Max(drop, vitals.Y1 + 8f - Sy(FirstTop));
         return drop;
     }
@@ -569,6 +669,8 @@ public static class ClassicDeathLayout
         float errW = FirstW * u;
         var errLines = input.Error.Length > 0 ? DeathScreenLayout.Wrap(input.Error, errW, small, 2, measure) : new List<string>();
         float errH = errLines.Count > 0 ? ErrorGap + errLines.Count * DeathScreenLayout.LineHeight(small) : 0f;
+        bool hint = input.HintKey.Length > 0 && input.Hint.Length > 0;
+        if (hint) errH += ErrorGap + MathF.Max(KeyH * u, DeathScreenLayout.LineHeight(small));   // the death cursor's hint under the list and its error
         // Rows close up when there are many (design units): the first row and the rule band keep their size (the band never less than the timer's line), the others share what is left above the
         // floor, never thinner than a Small line. Rows that still do not fit (only with many Teleport Homer carriers) are left out from the last carrier up, never the picked one (ours).
         float lineMin = (DeathScreenLayout.LineHeight(small) + 2f) / u;
@@ -650,6 +752,18 @@ public static class ClassicDeathLayout
                 Grow(b);
                 ey += lh;
             }
+        }
+        if (hint)
+        {
+            // The death cursor's hint (owner 2026-12-05): the key's cap at the list's left edge, its words beside it, under the list and its error (hint style B, as the pick key).
+            float hy = outline.Y1 + ErrorGap, lh = DeathScreenLayout.LineHeight(small), hh = MathF.Max(KeyH * u, lh), kh = KeyH * u;
+            float kw = MathF.Max(KeyMin * u, measure(input.HintKey, small) + 2f * KeyPad * u), kx = X(ListLeft), cyH = hy + hh / 2f;
+            var cap = new DeathBox(kx, cyH - kh / 2f, kx + kw, cyH + kh / 2f);
+            r.Items.Add(new(ClassicItemKind.HintKey, cap, input.HintKey, small));
+            float tx = cap.X1 + KeyGap * u;
+            var words = new DeathBox(tx, cyH - lh / 2f, MathF.Min(X(ListLeft + FirstW), tx + measure(input.Hint, small)), cyH + lh / 2f);
+            r.Items.Add(new(ClassicItemKind.HintText, words, input.Hint, small));
+            Grow(cap); Grow(words);
         }
         return outline;
     }
