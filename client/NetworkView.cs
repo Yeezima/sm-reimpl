@@ -765,6 +765,12 @@ public partial class NetworkView : Node3D
     /// </summary>
     partial void ExtrasMoveFireRaise(CharacterViewer character, PlayerState s, HipTrack t, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply);
 
+    /// <summary>
+    /// Move fire (batch 4, post-roll yaw lag): before a marine's body heading is stepped (<c>BodyYawCore</c>; <paramref name="inAction"/> as <c>TurnInAction</c> reckons it), may raise
+    /// <paramref name="followRate"/> (radians a second) so the body takes the aim at once on the first shot after a move. Does nothing outside Extended and Warfront.
+    /// </summary>
+    partial void ExtrasMoveFireBodyFollow(PlayerState s, bool inAction, ref float followRate);
+
     PlayerInput SampleInput(uint tick)
     {
         Ph("input sampling");
