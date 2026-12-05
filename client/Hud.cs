@@ -635,7 +635,7 @@ public sealed partial class Hud : Control
             y += step;
             if (RewardDescription(spec ?? RewardTable.Kill) is { Length: > 0 } description) { Txt(description, cx, y - 8f, 20, new Color(1f, 1f, 1f, a), 0, 3, 0); y += 30f; }   // headshot medal: its description
         }
-        if (d.Banner.Length > 0 && !d.ClassicDeathUp) Txt(d.Banner, vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
+        if (d.Banner.Length > 0 && !d.ClassicDeathUp) Txt(d.Banner, zoneF ? cx - 10f : vs.X / 2f, d.Alive ? Math.Max(y + 12f, 275f) : zoneF ? Math.Min(y, d.DeadBannerLowest) : 430f, 28, Gold, 0, 5, 2);
     }
 
 
