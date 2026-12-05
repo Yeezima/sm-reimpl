@@ -467,6 +467,20 @@ public static class ClassicDeathLayout
     /// The spawn-list row under a point (virtual units, as the layout's boxes: scaled and moved), or -1 (owner 2026-12-05: the rows take a click). The bar's own box, so the gaps between rows,
     /// the timers, the rule and the pick key's cap pick nothing.
     /// </summary>
+    /// <summary>
+    /// The hover outline's line width and gap outside the bar in pixels (owner 2026-12-05, round 4): 2 design units each at the drawn scale, rounded to whole pixels (at least 1), the same as the
+    /// view draws them; shrunk only when <paramref name="freeRoom"/> (the pixels to the nearer neighbouring row less 1, or infinity with none) is smaller than their sum, so the approved look holds at
+    /// every window height at the normal row gap and only a tight gap (<see cref="MinGap"/>) shrinks it. Under 2 pixels free: a 1-pixel line just inside the bar (gap -1).
+    /// </summary>
+    public static (float Width, float Gap) HoverFrame(float scale, float freeRoom)
+    {
+        float w = MathF.Max(1f, MathF.Round(2f * scale)), gap = MathF.Max(1f, MathF.Round(2f * scale));
+        if (gap + w <= freeRoom) return (w, gap);
+        if (freeRoom < 2f) return (1f, -1f);
+        w = MathF.Max(1f, MathF.Floor(freeRoom / 2f));
+        return (w, MathF.Max(0f, freeRoom - w));
+    }
+
     public static int RowAt(ClassicDeathLayoutResult r, float x, float y)
     {
         foreach (var i in r.Items)

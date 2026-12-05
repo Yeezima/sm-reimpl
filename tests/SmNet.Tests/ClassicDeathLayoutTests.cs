@@ -687,4 +687,20 @@ public class ClassicDeathLayoutTests(ITestOutputHelper output)
                 }
         output.WriteLine(capped.Count == 0 ? "every default-HUD case draws all four lines" : "capped: " + string.Join("; ", capped));
     }
+
+    [Theory]
+    [InlineData(1061, 2f, 2f)]   // 1920 x 1061 (a windowed 1080p desktop): scale 0.982, still 2 out and 2 wide (round 4: the cap was 3.93 there)
+    [InlineData(1080, 2f, 2f)]
+    [InlineData(1440, 3f, 3f)]
+    public void The_hover_outline_keeps_its_size_at_the_normal_gap_and_shrinks_only_at_a_tight_one(int height, float width, float gap)
+    {
+        float scale = height / 1080f;
+        float normalRoom = MathF.Floor(ClassicDeathLayout.RowGap * scale) - 1f;
+        Assert.Equal((width, gap), ClassicDeathLayout.HoverFrame(scale, normalRoom));
+        Assert.Equal((width, gap), ClassicDeathLayout.HoverFrame(scale, float.PositiveInfinity));   // no neighbour (one row)
+        // The minimum gap: the frame fits in the room left (never reaching the neighbour), down to a 1-pixel line on the bar's edge.
+        float tightRoom = MathF.Floor(ClassicDeathLayout.MinGap * scale) - 1f;
+        var (w, g) = ClassicDeathLayout.HoverFrame(scale, tightRoom);
+        Assert.True(w >= 1f && (g < 0f || w + g <= tightRoom), $"{height}: {w} + {g} in {tightRoom}");
+    }
 }
