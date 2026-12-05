@@ -185,32 +185,76 @@ public class MoveFireAimTests
     }
 
     [Fact]
-    public void The_body_takes_the_aim_only_on_a_real_shot_after_a_move_once_the_move_is_over()
+    public void The_body_takes_the_aim_only_on_a_real_shot_after_a_move_once_the_move_is_over_and_not_when_planted()
     {
         // Batch 4: the roll left the body on its heading and it turned back at 12 degrees a frame (QA round 2: body 9 and 36 degrees off on the first pistol shot after a diagonal roll).
-        Assert.True(MoveFireAim.BodyTakesAim(oldPostMoveYaw: false, shotThisFrame: true, afterMove: true, inAction: false));
-        Assert.False(MoveFireAim.BodyTakesAim(false, shotThisFrame: false, afterMove: true, inAction: false));   // a held charge or no shot: the follow rate
-        Assert.False(MoveFireAim.BodyTakesAim(false, true, afterMove: false, inAction: false));                 // an ordinary shot, no move: the follow rate
-        Assert.False(MoveFireAim.BodyTakesAim(false, true, true, inAction: true));                              // still in the roll (or another action clip): its own heading
-        Assert.False(MoveFireAim.BodyTakesAim(oldPostMoveYaw: true, true, true, false));                       // --old-post-move-yaw
+        Assert.True(MoveFireAim.BodyTakesAim(oldPostMoveYaw: false, shotThisFrame: true, afterMove: true, inAction: false, planted: false));
+        Assert.False(MoveFireAim.BodyTakesAim(false, shotThisFrame: false, afterMove: true, inAction: false, planted: false));   // a held charge or no shot: the follow rate
+        Assert.False(MoveFireAim.BodyTakesAim(false, true, afterMove: false, inAction: false, planted: false));                 // an ordinary shot, no move: the follow rate
+        Assert.False(MoveFireAim.BodyTakesAim(false, true, true, inAction: true, planted: false));                              // still in the roll (or another action clip): its own heading
+        Assert.False(MoveFireAim.BodyTakesAim(false, true, true, false, planted: true));                                        // a planted standing body keeps its own rule (review S3a)
+        Assert.False(MoveFireAim.BodyTakesAim(oldPostMoveYaw: true, true, true, false, false));                                // --old-post-move-yaw
     }
 
     [Fact]
-    public void An_unbounded_follow_rate_puts_a_moving_body_on_the_aim_in_one_frame_and_leaves_a_planted_body_planted()
+    public void A_held_charge_is_not_a_shot_frame_but_a_real_shot_is()
     {
-        // What ExtrasMoveFireBodyFollow does with BodyYaw: a moving body (not planted) 36 degrees off the aim reaches it in one 60 fps frame; the normal rate turns 12.
-        float rate = 720f * MathF.PI / 180f, off = 36f * MathF.PI / 180f;
-        var normal = new SmNet.BodyYaw(); normal.Snap(0f);
-        normal.Step(off, 1f / 60f, canTwist: false, 0f, null, null, 0.1f, 2.4f, rate);
-        Assert.Equal(12f, normal.Yaw * 180f / MathF.PI, 1);
-        var taken = new SmNet.BodyYaw(); taken.Snap(0f);
-        taken.Step(off, 1f / 60f, canTwist: false, 0f, null, null, 0.1f, 2.4f, float.PositiveInfinity);
-        Assert.Equal(36f, taken.Yaw * 180f / MathF.PI, 3);
-        // A planted standing body inside its thresholds holds (the planted rule is unchanged by the rate).
-        var profile = SmNet.BodyYaw.Profile(new[] { 0f, 135f }, 0.833f, 1f, 0.92f);
-        var planted = new SmNet.BodyYaw(); planted.Snap(0f);
-        planted.Step(off, 1f / 60f, canTwist: true, 75f * MathF.PI / 180f, profile, profile, 0.1f, 2.4f, float.PositiveInfinity);
-        Assert.Equal(0f, planted.Yaw, 4);
+        // Review S1: ShotAt is renewed on every frame a charge is held; RecoilAt only on shots. The old switch reads ShotAt as batch 2 did.
+        double now = 10.0, earlier = 9.5;
+        Assert.False(MoveFireAim.ShotFrame(oldPostMoveYaw: false, shotAt: now, recoilAt: earlier, now));   // charge held: no snap
+        Assert.True(MoveFireAim.ShotFrame(false, shotAt: now, recoilAt: now, now));                        // a shot (or the charge's release)
+        Assert.False(MoveFireAim.ShotFrame(false, shotAt: earlier, recoilAt: earlier, now));
+        Assert.True(MoveFireAim.ShotFrame(oldPostMoveYaw: true, shotAt: now, recoilAt: earlier, now));     // batch 2: every held frame counted
+        Assert.False(MoveFireAim.ShotFrame(true, shotAt: earlier, recoilAt: now, now));
+    }
+
+    static float Turned(float startDeg, float aimDeg, bool planted, float rate)
+    {
+        var body = new SmNet.BodyYaw(); body.Snap(startDeg * MathF.PI / 180f);
+        var profile = SmNet.BodyYaw.Profile(new[] { 0f, 0f }, 0.833f, 1f, 0.92f);   // a turn clip that turns nothing: only the drag moves a planted body
+        float enter = 75f * MathF.PI / 180f, maxTwist = 135f * MathF.PI / 180f;
+        body.Step(aimDeg * MathF.PI / 180f, 1f / 60f, canTwist: planted, enter, profile, profile, 0.1f, maxTwist, rate);
+        return MathF.Abs(SmNet.ViewSmoothing.WrapPi(body.Yaw - startDeg * MathF.PI / 180f)) * 180f / MathF.PI;
+    }
+
+    [Fact]
+    public void The_turn_reaches_a_moving_bodys_aim_up_to_60_degrees_and_leaves_a_planted_body_on_its_normal_drag()
+    {
+        float normal = 720f * MathF.PI / 180f, dt = 1f / 60f;
+        float Rate(bool planted) => MoveFireAim.BodyFollowRate(false, shotThisFrame: true, afterMove: true, inAction: false, planted, dt, normal);
+        // Moving, 36 degrees off: on the aim in that frame (normal rate: 12).
+        Assert.Equal(12f, Turned(0f, 36f, planted: false, normal), 1);
+        Assert.Equal(36f, Turned(0f, 36f, planted: false, Rate(false)), 2);
+        // Review S3b: a flick of 170 degrees turns 60 in that frame, not 170.
+        Assert.Equal(MoveFireAim.BodyTakeAimMaxDegrees, Turned(0f, 170f, planted: false, Rate(false)), 2);
+        // Review S3a: planted, the aim 170 degrees off (beyond the 135 twist cap): the drag stays at the normal 12 degrees a frame. An unbounded rate (the first batch 4 commit) jumped 35.
+        Assert.Equal(12f, Turned(0f, 170f, planted: true, Rate(true)), 1);
+        Assert.Equal(35f, Turned(0f, 170f, planted: true, float.PositiveInfinity), 1);
+        // Not taking the aim (no shot), no usable frame time, or the old switch: the normal rate.
+        Assert.Equal(normal, MoveFireAim.BodyFollowRate(false, shotThisFrame: false, true, false, false, dt, normal));
+        Assert.Equal(normal, MoveFireAim.BodyFollowRate(false, true, true, false, false, float.PositiveInfinity, normal));
+        Assert.Equal(normal, MoveFireAim.BodyFollowRate(oldPostMoveYaw: true, true, true, false, false, dt, normal));
+    }
+
+    [Fact]
+    public void The_stance_correction_fades_out_over_the_windows_last_tenth_of_a_second()
+    {
+        // Review S2: dropped at once at the window's end, the 4-degree edge left a one-frame spine step.
+        Assert.Equal(1f, MoveFireAim.AfterMoveRamp(0, false));
+        Assert.Equal(1f, MoveFireAim.AfterMoveRamp(MoveFireAim.AfterMoveSeconds - MoveFireAim.AfterMoveFadeSeconds, false));
+        Assert.Equal(0.5f, MoveFireAim.AfterMoveRamp(MoveFireAim.AfterMoveSeconds - MoveFireAim.AfterMoveFadeSeconds / 2, false), 3);
+        Assert.Equal(0f, MoveFireAim.AfterMoveRamp(MoveFireAim.AfterMoveSeconds, false), 4);
+        Assert.Equal(0f, MoveFireAim.AfterMoveRamp(MoveFireAim.AfterMoveSeconds + 0.01, false));
+        Assert.Equal(0f, MoveFireAim.AfterMoveRamp(double.PositiveInfinity, false));
+        Assert.Equal(1f, MoveFireAim.AfterMoveRamp(MoveFireAim.AfterMoveSeconds, oldPostMoveYaw: true));   // the old switch: no fade
+        // Frame to frame at 60 fps the factor never steps by more than a quarter (the smoothstep's steepest slope is 1.5 per fade length; 0.1 s is 6 frames).
+        float prev = 1f;
+        for (double t = 0; t <= MoveFireAim.AfterMoveSeconds + 0.02; t += 1.0 / 60)
+        {
+            float f = MoveFireAim.AfterMoveRamp(t, false);
+            Assert.InRange(prev - f, -1e-6f, 0.26f);
+            prev = f;
+        }
     }
 
     [Fact]

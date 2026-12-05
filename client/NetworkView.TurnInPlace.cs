@@ -213,7 +213,7 @@ public partial class NetworkView
         else { StopSettleStep(character, s, t, own, throwTime); _stopStepped = true; }   // player feel item 2 (NetworkView.StopSettle.cs): the stop settle
         t.PrevStanding = t.WasStanding; t.WasStanding = standing;
         float followRate = BodyFollowRate;
-        ExtrasMoveFireBodyFollow(s, TurnInAction(s, throwTime), ref followRate);   // EXTRAS-HOOK: move fire (batch 4): the first shot after a move takes the aim at once
+        ExtrasMoveFireBodyFollow(s, TurnInAction(s, throwTime), canTwist, dt, ref followRate);   // EXTRAS-HOOK: move fire (batch 4): the first shot after a move turns the body onto the aim
         t.Body.Step(aimYaw, dt, canTwist, rig?.EnterLeft ?? 0f, rig?.EnterRight ?? 0f, rig?.LeftProfile, rig?.RightProfile, posture?.TurnBlend ?? TurnAnimations.DefaultBlend, BodyMaxTwist, followRate,
             dampSeconds: braceFrame.DampSeconds);   // batch 3 (review): the brace graph tests the damped aim angle
         // Animation pass 1: a falling marine stands on the aim-offset idle (the graph's Dropping state) without being planted: the body follows the aim (above), the idle follows the twist.

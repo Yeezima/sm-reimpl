@@ -133,7 +133,7 @@ public partial class NetworkView
     /// <summary>
     /// After the ready posture was placed or refused, while this player fires with the weapon up under move fire: posed at once when it was not shown in the frame before, or on a shot
     /// frame within <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip (<see cref="MoveFireAim.RaiseSnap"/>); within <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip, a barrel more than <see cref="MoveFireAim.StanceToleranceDegrees"/> off the aim
-    /// is turned back to that edge (the spine for a two-handed weapon, the arm for a pistol; others only with a fresh shot end); the pose is applied once more at the end of placement on a snap,
+    /// is turned back to that edge (faded out over the window's last <see cref="MoveFireAim.AfterMoveFadeSeconds"/>) (the spine for a two-handed weapon, the arm for a pistol; others only with a fresh shot end); the pose is applied once more at the end of placement on a snap,
     /// a shot frame or a new correction (<see cref="MoveFireAim.Reapply"/>). A request is dropped whenever the posture is not placed or no correction applies.
     /// </summary>
     partial void ExtrasMoveFireRaise(CharacterViewer character, PlayerState s, HipTrack t, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply)
@@ -141,9 +141,10 @@ public partial class NetworkView
         bool raise = MoveFirePoseOn && _hipAnims is not null && HipData() is not null && HipReady(s) && MoveFireWeight(s) > 1e-3f;
         bool own = s.PlayerId == _client?.PlayerId;
         bool correcting = false, fresh = false;
-        bool afterMove = MoveFireAim.AfterMove(_connectedFor - _mfMoveAt.GetValueOrDefault(s.PlayerId, double.NegativeInfinity));
+        double sinceMove = _connectedFor - _mfMoveAt.GetValueOrDefault(s.PlayerId, double.NegativeInfinity);
+        bool afterMove = MoveFireAim.AfterMove(sinceMove);
         bool shotThisFrame = t.ShotAt == _connectedFor;   // a shot or a held charge: the reapply
-        bool firedThisFrame = OldPostMoveYawArg ? shotThisFrame : t.RecoilAt == _connectedFor;   // batch 4: only a real shot snaps (ShotAt is renewed on every frame a charge is held)
+        bool firedThisFrame = MoveFireAim.ShotFrame(OldPostMoveYawArg, t.ShotAt, t.RecoilAt, _connectedFor);   // batch 4: only a real shot snaps (ShotAt is renewed on every frame a charge is held)
         if (raise && placed && _config is { } c && afterMove)
         {
             var (aim, exact) = MoveFireAimWorld(s, own);
@@ -152,7 +153,7 @@ public partial class NetworkView
                 correcting = true;
                 fresh = character.MoveFireArm is not { } prior || !MoveFireAim.RequestLive(prior.Frame, frame, prior.Key, character.MoveFirePoseKey) || prior.Tolerance <= 0f;
                 bool pistol = MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && HipFamilyOf(s) == SmContent.HipFireWeaponClass.Pistol;
-                MoveFireRequest(character, aim, MoveFireWeight(s), spine: !pistol, tolerance: MoveFireAim.StanceTolerance(OldPostMoveYawArg), frame);
+                MoveFireRequest(character, aim, MoveFireWeight(s) * MoveFireAim.AfterMoveRamp(sinceMove, OldPostMoveYawArg), spine: !pistol, tolerance: MoveFireAim.StanceTolerance(OldPostMoveYawArg), frame);   // batch 4 review S2: faded out over the window's last 0.1 s
             }
         }
         if (!correcting) character.MoveFireArm = null;
@@ -162,13 +163,14 @@ public partial class NetworkView
 
     /// <summary>
     /// Before the body heading is stepped (<c>BodyYawCore</c>, not for a planted standing body's own rule): on a real shot frame within <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's
-    /// clip, once the move is over, the body takes the aim at once (<see cref="MoveFireAim.BodyTakesAim"/>; batch 4 post-roll yaw lag), so the ready posture and the arm start from a body on
+    /// clip, once the move is over and unless the body is planted, the body turns up to <see cref="MoveFireAim.BodyTakeAimMaxDegrees"/> toward the aim in that frame (<see cref="MoveFireAim.BodyFollowRate"/>; batch 4 post-roll yaw lag), so the ready posture and the arm start from a body on
     /// the aim rather than one still turning back from the roll's heading at the follow rate. Every player alike (the others' shots are seen the same way).
     /// </summary>
-    partial void ExtrasMoveFireBodyFollow(PlayerState s, bool inAction, ref float followRate)
+    partial void ExtrasMoveFireBodyFollow(PlayerState s, bool inAction, bool planted, float dt, ref float followRate)
     {
         if (!MoveFirePoseOn || !s.Alive) return;
+        var t = HipOf(s.PlayerId);
         bool afterMove = MoveFireAim.AfterMove(_connectedFor - _mfMoveAt.GetValueOrDefault(s.PlayerId, double.NegativeInfinity));
-        if (MoveFireAim.BodyTakesAim(OldPostMoveYawArg, HipOf(s.PlayerId).RecoilAt == _connectedFor, afterMove, inAction)) followRate = float.PositiveInfinity;
+        followRate = MoveFireAim.BodyFollowRate(OldPostMoveYawArg, MoveFireAim.ShotFrame(OldPostMoveYawArg, t.ShotAt, t.RecoilAt, _connectedFor), afterMove, inAction, planted, dt, followRate);
     }
 }
