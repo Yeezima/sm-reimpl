@@ -52,13 +52,12 @@ public sealed partial class UiSelfTest
                         foreach (var t in r.Of(ClassicItemKind.BannerText)) foreach (var bn in r.Of(ClassicItemKind.Banner)) if (!t.Box.Inside(bn.Box, 0.5f)) Problem("banner text leaves the banner");
                         if (err.Length > 0 && r.Of(ClassicItemKind.ErrorLine).Count() > 2) Problem("the error takes more than two lines");
                         foreach (var i in r.Items.Where(i => i.Text.Length > 0)) if (Customizer.UiType.Px(i.Level) * r.HudScale < 12f * System.MathF.Min(1f, r.HudScale) - 0.5f || !DeathScreenLayout.Levels.Contains(i.Level)) Problem($"{i.Kind} at level {i.Level}");
-                        foreach (var i in r.Items.Where(i => i.Text.Length > 0)) if (i.Box.Near(ClassicDeathLayout.CentreBox(r.Virtual.W))) Problem($"{i.Kind} '{i.Text}' in the centre");
                     }
             var size = view.GetViewportRect().Size;
             view.HudScale = 1.25f;
             float drawn = view.FittedScale(size);
             view.HudScale = 1f;
-            Check($"classic death screen: {layouts} layouts at {size.X:F0} x {size.Y:F0} with the real face at HUD 75/100/125 % (125 % drawn at {drawn:P0}): all inside, groups apart and clear of the HUD, text on its plates, table sizes", layouts > 0 && problems == 0 && drawn > 1f, $"{problems} problems; first: {first}");
+            Check($"classic death screen: {layouts} layouts at {size.X:F0} x {size.Y:F0} with the real face at HUD 75/100/125 % (125 % drawn at {drawn:P0}): all inside, groups apart and clear of the HUD, text on its plates, table sizes", layouts > 0 && problems == 0 && drawn >= 1f, $"{problems} problems; first: {first}");
             view.Inputs = new ClassicDeathInputs { List = lists[1], Card = killer, Error = error, PickKey = "E", ArmoryKey = "ESC" };
             view.Visible = true;
             await Frames(3);

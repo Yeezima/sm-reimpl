@@ -229,7 +229,7 @@ public class HudRedrawTests
 
     /// <summary>
     /// Batch 4 (owner cards 2026-12-04): the Classic death screen follows Hide HUD and <c>--no-hud</c> as the rest of the HUD (its layer is a presentation layer, made with Show HUD's state and
-    /// shown only while <c>HudShown</c>, which is false under either), and the respawn fade stays under both (owner: "keep it visible"; a transition, not HUD): it is no presentation or full-screen
+    /// shown only while <c>HudShown</c>, which is false under either; the grey world is the death vignette's pass, <c>DeathVignette</c>, hidden the same way), and the respawn fade stays under both (owner: "keep it visible"; a transition, not HUD): it is no presentation or full-screen
     /// layer, and its own code never reads Show HUD or <c>--no-hud</c>.
     /// </summary>
     [Fact]
@@ -239,6 +239,7 @@ public class HudRedrawTests
         string options = File.ReadAllText(Path.Combine(client, "NetworkView.HudOptions.cs"));
         string Set(string name) => Regex.Match(options, name + @" = new\(StringComparer\.Ordinal\) \{([^}]*)\}").Groups[1].Value;
         Assert.Contains("\"DeathScreen\"", Set("HideLayers"));
+        Assert.Contains("\"DeathVignette\"", Set("HideLayers"));
         Assert.DoesNotContain("DeathFade", Set("HideLayers"));
         Assert.DoesNotContain("DeathFade", Set("FullScreenLayers"));
         Assert.Contains("bool HudShown => HudSession.Shown && !NoHud;", options);
