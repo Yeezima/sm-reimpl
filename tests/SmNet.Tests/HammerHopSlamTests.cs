@@ -38,6 +38,7 @@ public class HammerHopSlamTests(ITestOutputHelper output)
     /// <summary>A hammer marine without a pack (the slam and its recovery).</summary>
     static readonly SimConfig Hammer = new()
     {
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default: CancelDefaultTests)
         Classes = [HammerClass(new ClassLoadout("hammer", -1, -1, [])) with { Evade = -1 }],
         MeleeRange = 4f, MeleeConeDegrees = 60f, MeleeVerticalReach = 1.5f, InputBufferWindow = 0.3f,
         RunSpeed = 6.5f, StrafeSpeed = 6f, BackSpeed = 4.5f, SprintSpeed = 10f, GroundTimeToMaxSpeed = 0.2f, MaxAcceleration = 100f, HealthMax = 1e6f,

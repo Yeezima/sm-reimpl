@@ -178,8 +178,9 @@ public class SwordStabKeyOnlyTests
     {
         Assert.Equal(CancelData.StabRowId, CancelLayout.Rows[^1]);
         Assert.Equal(CancelData.StabColId, CancelLayout.Cols[^1]);
-        for (int c = 0; c < CancelLayout.ColCount; c++) Assert.Equal(CancelData.Baseline.Base(Row("melee_stab"), c), CancelData.Shipped.Base(Row("melee_stab"), c));
-        for (int r = 0; r < CancelLayout.RowCount; r++) Assert.Equal(CancelData.Baseline.Base(r, Col("stab")), CancelData.Shipped.Base(r, Col("stab")));
+        // The shipped default (the owner's 12-05 export) edits some of the section's cells (38.7 and the Stab key column on the melee, charge and tackle rows: CancelDefaultTests); the rest are the code's.
+        for (int c = 0; c < CancelLayout.ColCount; c++) if (!CancelDefaultTests.IsExportCell(Row("melee_stab"), c)) Assert.Equal(CancelData.Baseline.Base(Row("melee_stab"), c), CancelData.Shipped.Base(Row("melee_stab"), c));
+        for (int r = 0; r < CancelLayout.RowCount; r++) if (!CancelDefaultTests.IsExportCell(r, Col("stab"))) Assert.Equal(CancelData.Baseline.Base(r, Col("stab")), CancelData.Shipped.Base(r, Col("stab")));
         Assert.Equal(CancelState.NotApplicable, CancelData.Shipped.Base(Row("exec_doing"), Col("stab")).State);   // shown as inapplicable
         Assert.Equal(CancelState.NotApplicable, CancelData.Shipped.Base(Row("melee_stab"), Col("exec")).State);
     }
@@ -327,6 +328,14 @@ public class SwordStabKeyOnlyTests
         Assert.Equal(CancelState.No, back!.Base(Row("jp_hop"), Col("light")).State);
         Assert.Equal(CancelData.Shipped.Base(Row("melee_stab"), Col("light")), back.Base(Row("melee_stab"), Col("light")));
         Assert.Equal(CancelData.Shipped.Base(Row("hip_fire"), Col("stab")), back.Base(Row("hip_fire"), Col("stab")));
-        Assert.Single(back.DiffFromShipped());
+        // The one edit, plus the shipped default's own edits in the section, which an export without it reads as the code's defaults.
+        var diff = back.DiffFromShipped();
+        Assert.Single(diff, d => d.Row == Row("jp_hop") && d.Col == Col("light"));
+        Assert.All(diff.Where(d => !(d.Row == Row("jp_hop") && d.Col == Col("light"))), d =>
+        {
+            Assert.True(d.Row == Row("melee_stab") || d.Col == Col("stab"), $"{d}");
+            Assert.True(CancelDefaultTests.IsExportCell(d.Row, d.Col), $"{d}");
+            Assert.Equal(CancelData.Baseline.Base(d.Row, d.Col), back.Base(d.Row, d.Col));
+        });
     }
 }

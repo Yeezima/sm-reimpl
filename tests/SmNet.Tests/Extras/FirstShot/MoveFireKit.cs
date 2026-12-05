@@ -80,6 +80,8 @@ internal static class MoveFireKit
     public static readonly SimConfig Faithful = Raw with { Classes = [.. Raw.Classes.Select(cl => cl with { EquipmentChoices = [0] })] };
     public static readonly SimConfig On = Faithful with { Extras = ContentExtras.FirstShot };
     public static readonly SimConfig Item1 = On with { OldMoveFire = true };
+    /// <summary>The flag with <c>--old-move-fire-evades</c>: the 2026-12-01 move fire in the evades (a pistol fires in the roll, the heavy hop and the side hop), as Musou Mode and Warfront keep it.</summary>
+    public static readonly SimConfig On1201 = On with { OldMoveFireEvades = true };
 
     public static PlayerState Fresh(SimConfig c, int cls, WeaponSlot? slot = null)
     {

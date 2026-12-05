@@ -12,6 +12,10 @@ namespace SmNet.Tests.Extras.FirstShot;
 /// </summary>
 public class MoveFireEvadeTests(ITestOutputHelper output)
 {
+    /// <summary>Batch 4 (2026-12-05): these tests pin the 2026-12-01 move fire in the evades (a pistol fires in the roll, the heavy hop and the side hop), which Musou Mode and Warfront keep and
+    /// <c>--old-move-fire-evades</c> restores in Classic; Classic's own rule since (no shot in those evades) is in <see cref="MoveFireNoEvadeShotTests"/>.</summary>
+    static readonly SimConfig On = MoveFireKit.On1201;
+
     public static TheoryData<Move> Moves() => [Move.Roll, Move.HeavyHop, Move.SideHop, Move.Dash];
 
     [Theory]

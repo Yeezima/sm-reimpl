@@ -38,15 +38,16 @@ public class Hammer180Tests(ITestOutputHelper output)
     static readonly MeleeStep XY = new(2f, 0.367f, 1f, 1.324f, 0.824f, 1.1f, 35f, 30f, 0f) { PrimaryReaction = new ReactionEntry(0f, ReactionKind.Stun) };
     static readonly MeleeStep XXY = new(2f, 0.36f, 0.88f, 1.324f, 0.88f, 0.92f, 50f, 30f, 0f) { PrimaryReaction = new ReactionEntry(0f, ReactionKind.Stun) };
 
-    static SimConfig Hammer(bool family = true) => new()
+    internal static SimConfig Hammer(bool family = true) => new()
     {
         Classes = [new ClassLoadout("hammer", -1, -1, family ? [X1, X2, X3, D180, D180Left, X2From180, X3From180] : [X1 with { BackNext = 0 }, X2 with { BackNext = 0 }, X3]) { MeleeHeavy = [Y, XY, XXY], Evade = -1 }],
         MeleeRange = 4f, MeleeConeDegrees = 60f, MeleeVerticalReach = 1.5f, InputBufferWindow = 0.3f,
         RunSpeed = 6.5f, StrafeSpeed = 6f, BackSpeed = 4.5f, SprintSpeed = 10f, GroundTimeToMaxSpeed = 0.2f, MaxAcceleration = 100f, HealthMax = 1e6f,
+        Cancel = CancelLive.Of(CancelData.Baseline),   // the mechanics tests run by the code's own table, not the shipped default (the 12-05 default ends a swing on a light or heavy press: CancelDefaultTests)
     };
 
-    static PlayerState Fresh(SimConfig c) => Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0, Team = Team.SpaceMarines }, c);
-    static PlayerState Step(PlayerState s, SimConfig c, InputButtons b, float x = 0f, float y = 0f) => Combat.StepPlayer(s, new PlayerInput(0, x, y, 0f, b), c, out _);
+    internal static PlayerState Fresh(SimConfig c) => Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true) { Class = 0, Team = Team.SpaceMarines }, c);
+    internal static PlayerState Step(PlayerState s, SimConfig c, InputButtons b, float x = 0f, float y = 0f) => Combat.StepPlayer(s, new PlayerInput(0, x, y, 0f, b), c, out _);
 
     /// <summary>Lets the strike run (no input) until its clock reaches <paramref name="at"/> seconds.</summary>
     static PlayerState RunTo(PlayerState s, SimConfig c, float at)
@@ -57,7 +58,7 @@ public class Hammer180Tests(ITestOutputHelper output)
     }
 
     /// <summary>A light press in the combo window of the strike in progress (just after it opens), the stick at (<paramref name="x"/>, <paramref name="y"/>).</summary>
-    static PlayerState Chain(PlayerState s, SimConfig c, float x = 0f, float y = 0f, InputButtons b = InputButtons.Melee)
+    internal static PlayerState Chain(PlayerState s, SimConfig c, float x = 0f, float y = 0f, InputButtons b = InputButtons.Melee)
     {
         var m = Combat.MeleeStepOf(c, s)!.Value;
         s = RunTo(s, c, m.ComboOpen + Dt);
