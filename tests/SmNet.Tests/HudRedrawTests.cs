@@ -228,6 +228,30 @@ public class HudRedrawTests
     }
 
     /// <summary>
+    /// Batch 4 (owner cards 2026-12-04): the Classic death screen follows Hide HUD and <c>--no-hud</c> as the rest of the HUD (its layer is a presentation layer, made with Show HUD's state and
+    /// shown only while <c>HudShown</c>, which is false under either), and the respawn fade stays under both (owner: "keep it visible"; a transition, not HUD): it is no presentation or full-screen
+    /// layer, and its own code never reads Show HUD or <c>--no-hud</c>.
+    /// </summary>
+    [Fact]
+    public void The_death_screen_hides_with_the_HUD_and_the_respawn_fade_stays()
+    {
+        string client = Path.Combine(RepoRoot(), "client");
+        string options = File.ReadAllText(Path.Combine(client, "NetworkView.HudOptions.cs"));
+        string Set(string name) => Regex.Match(options, name + @" = new\(StringComparer\.Ordinal\) \{([^}]*)\}").Groups[1].Value;
+        Assert.Contains("\"DeathScreen\"", Set("HideLayers"));
+        Assert.DoesNotContain("DeathFade", Set("HideLayers"));
+        Assert.DoesNotContain("DeathFade", Set("FullScreenLayers"));
+        Assert.Contains("bool HudShown => HudSession.Shown && !NoHud;", options);
+        Assert.Contains("foreach (var l in _hideLayers) l.Visible = shown;", options);
+        string wiring = File.ReadAllText(Path.Combine(client, "NetworkView.DeathScreen.cs"));
+        Assert.Contains("new CanvasLayer { Name = \"DeathScreen\", Layer = hudLayer.Layer, Visible = HudShown }", wiring);
+        string fade = File.ReadAllText(Path.Combine(client, "DeathScreen", "DeathFade.cs"));
+        Assert.Contains("Name = \"DeathFade\"", fade);
+        Assert.DoesNotContain("HudShown", fade);
+        Assert.DoesNotContain("HudSession", fade);
+    }
+
+    /// <summary>
     /// Hide HUD hides everything 2D of a match (owner 2026-12-01, confirmed 2026-12-03 over the H1 ruling): every named full-screen layer the core view makes is in Hide HUD's sets (the
     /// stays: the loading screen, the loadout picker, the observer's own HUD), the full-screen layers follow Show HUD (made hidden when Hide HUD is on), and each added-content 2D item
     /// hides in its own code through HudShown. Drawing only: the blind ticks and the scope's aim are the simulation's, untouched here.

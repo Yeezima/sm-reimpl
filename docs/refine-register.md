@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4871 spec table rows: **3673 tagged**, 777 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
+Scanned 4873 spec table rows: **3675 tagged**, 777 not tagged (read from data with high confidence), 421 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 896 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 573 | 499 | 448 | 140 | 12 |
+| Movement (critical) | 575 | 501 | 450 | 140 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 141 | 95 | 121 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 4871 spec table rows: **3673 tagged**, 777 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 374 | 372 | 133 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3673** | 3339 | 2522 | 1086 | 37 |
+| **All areas** | **3675** | 3341 | 2524 | 1086 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2414 |
-| confidence: medium | 1249 |
+| kind: ours | 2416 |
+| confidence: medium | 1251 |
 | confidence: low | 1161 |
 | notes: ours | 506 |
 | kind: interpretation | 481 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (573)
+### Movement (gameplay-critical) (575)
 
 *Spec section: Extracted parameters*
 
@@ -381,6 +381,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-D8FA1C46` | Reward zone while dead (M3b) | the HUD's reward lines while the Classic screen is up: bottom centre, cx-270..cx+270, y 740..838 at 16:9 (scaled as the design when narrower): first baseline 26 under its top; from the window alone, so the lines sit there from the death on, not only after the… (virtual units) | kind: ours | ours | Reward zone while dead: compare with SM1 by feel or video. Ours: the HUD's reward lines while the Classic screen is up: bottom centre… | ☐ |
 | `R-338535D1` | "RESPAWN IN" with a point picked (M3b review) | the old screen's HUD line "RESPAWN IN n" and the loadout picker's banner while dead count the picked place's time: the spawn list's picked row, or with `--old-death-screen` (no list) a held point's time when the standing choice is one… (s) | kind: ours | review fix 2026-12-03 (follows the server rule, row "Respawn wait by place") | "RESPAWN IN" with a point picked: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the old screen's HUD line "RESPAWN IN n" and the loadout picker's… | ☐ |
 | `R-863A3440` | Fade with a point picked (M3b) | the respawn fade follows the picked row's time left (a point's, 5 s or with Rapid Deployment 4 s after the spawn room's), its length the spawn room's respawn time (2 s; 1 s with Rapid Deployment, also with a point picked); a pick changed to a place whose time… (s) | kind: ours | death screen brief (keep the approved fade); ours | Fade with a point picked: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the respawn fade follows the picked row's time left (a point's, 5 s… | ☐ |
+| `R-DAFDF065` | Classic death screen and the HUD scale (batch 4) | the Options' HUD scale (75 to 125 %, the global one; the death screen has no part scale) scales the Classic death screen: each group about its own outer corner in the design (the spawn list about its top-left corner: x 201, y 140; the killer card about its… (%; virtual units) | kind: ours; confidence: medium | owner 2026-12-01 ("HUD scale ... the death screen"), follow-up card 2026-12-04; the anchors, the fit and the steps ours | Classic death screen and the HUD scale (batch 4): compare with SM1 by feel or video. Ours: the Options' HUD scale (75 to 125 %, the global one; the death screen… | ☐ |
+| `R-BBC940E4` | Classic death screen under Hide HUD and `--no-hud` (batch 4) | the death screen's layer (`DeathScreen`) is a presentation layer: Hide HUD and `--no-hud` hide it with the HUD (it is made with Show HUD's state); the respawn fade (`DeathFade`, canvas layer 126) and the grey world (the death vignette's pass) stay under both… | kind: ours; confidence: medium | owner 2026-12-04 card ("DeathFade under Hide HUD: keep it visible"); owner 2026-12-01 ("Everything 2D"); the grey world's and `--no-hud`'s reach ours | Classic death screen under Hide HUD and --no-hud (batch 4): compare with SM1 by feel or video. Ours: the death screen's layer (DeathScreen) is a presentation layer: Hide… | ☐ |
 | `R-EF9CF8F2` | Death title | "SLAIN" (was "KILLED"), centred in cx-200..cx+200, y 205..250, `UiType` Label 36, red with a dark outline and drop (virtual units (1080 high)) | kind: ours | owner 2026-12-01 ("change the word killed to slain"); the place ours | Death title: compare with SM1 by feel or video. Ours: "SLAIN" (was "KILLED"), centred in cx-200..cx+200, y 205..250, UiType… | ☐ |
 | `R-CFA4DD04` | Countdown | "RESPAWN IN n" (n = the own record's respawn time left, rounded up), cx-200..cx+200, y 258..294, Caption 24, off-white (virtual units) | kind: ours | ours (the original's label was "DEPLOY IN"; owner 2026-12-01: RESPAWN IN stays) | Countdown: compare with SM1 by feel or video. Ours: "RESPAWN IN n" (n = the own record's respawn time left, rounded up)… | ☐ |
 | `R-A9488853` | Death screen layout | everything in the HUD's virtual units (1080 high; 1920 wide at 16:9, 2560 at 21:9). Centre: title and countdown only. Panel: x = max(24, cx-864), 408 wide, from y 200 (the full card with all M4 rows and two hints 408 x 478; with a two-line error 408 x 532… (virtual units) | kind: ours | plan revision 2 (75 % scale, owner-approved) | Death screen layout: compare with SM1 by feel or video. Ours: everything in the HUD's virtual units (1080 high; 1920 wide at 16:9… | ☐ |
@@ -2303,7 +2305,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-C38D55CA` | HUD scale | 75 to 125 % in steps of 5, default 100; scales every gameplay HUD part (vitals, score box and match bar, weapon box, kill feed, prompts, name tags, point markers, hit markers, damage direction, switch cards, the death text) toward its screen anchor (an… (%) | kind: ours | owner 2026-12-01 (range); the anchors ours | HUD scale: compare with SM1 with side-by-side screenshots in the same spot. Ours: 75 to 125 % in steps of 5, default 100; scales every gameplay HUD… | ☐ |
+| `R-C38D55CA` | HUD scale | 75 to 125 % in steps of 5, default 100; scales every gameplay HUD part (vitals, score box and match bar, weapon box, kill feed, prompts, name tags, point markers, hit markers, damage direction, switch cards, the death text; the Classic death screen as far as… (%) | kind: ours | owner 2026-12-01 (range); the anchors ours | HUD scale: compare with SM1 with side-by-side screenshots in the same spot. Ours: 75 to 125 % in steps of 5, default 100; scales every gameplay HUD… | ☐ |
 | `R-8BFB081D` | HUD opacity | 40 to 100 % in steps of 5, default 100; the alpha of every HUD segment but the status banner and the crosshair (its own segment, `SegCross`), and of the added glow pieces outside the crosshair (%) | kind: ours | owner 2026-12-01 | HUD opacity: compare with SM1 with side-by-side screenshots in the same spot. Ours: 40 to 100 % in steps of 5, default 100; the alpha of every HUD… | ☐ |
 | `R-610D5627` | Show HUD / Hide HUD | the SHOW HUD switch and the rebindable Hide HUD key (default F10, keyboard only, KEYBINDS Interface) flip one session-only state, shown at every launch, never saved; hidden: the HUD with its crosshair, the damage vignette and the damage direction flash, the… | kind: ours | owner 2026-12-01 ("Everything 2D"), confirmed 2026-12-03 (lead 45 card 6); the kept list ours | Show HUD / Hide HUD: compare with SM1 with side-by-side screenshots in the same spot. Ours: the SHOW HUD switch and the rebindable Hide HUD key (default F10… | ☐ |
 | `R-30C4506D` | Full-screen 2D layers under Hide HUD | hidden by Hide HUD (drawing only; the simulation is untouched: a blinded player stays blinded, the scope's aim stays): the blind grenade's white-out (`Blindness`), the scope overlay and its mask (`ScopeOverlay`), the screen flash (`FxFlash`), the grenade blur… | kind: ours | owner 2026-12-01 ("everything 2D, including the blind flash and the scope overlay"), confirmed 2026-12-03 (lead 45 card 6), reversing lead 44's H1 ruling | Full-screen 2D layers under Hide HUD: compare with SM1 with side-by-side screenshots in the same spot. Ours: hidden by Hide HUD (drawing only; the simulation is untouched: a… | ☐ |
