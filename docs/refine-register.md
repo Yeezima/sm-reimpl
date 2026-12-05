@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4902 spec table rows: **3683 tagged**, 795 not tagged (read from data with high confidence), 424 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 920 rows of the changes document.
+Scanned 4910 spec table rows: **3689 tagged**, 795 not tagged (read from data with high confidence), 426 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 921 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,22 +49,22 @@ Scanned 4902 spec table rows: **3683 tagged**, 795 not tagged (read from data wi
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 78 | 67 | 27 | 15 | 7 |
+| Networking and render smoothing | 84 | 73 | 27 | 21 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3683** | 3349 | 2533 | 1075 | 37 |
+| **All areas** | **3689** | 3355 | 2533 | 1081 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2422 |
+| kind: ours | 2428 |
 | confidence: medium | 1257 |
 | confidence: low | 1163 |
 | notes: ours | 507 |
 | kind: interpretation | 482 |
-| notes: estimate | 385 |
+| notes: estimate | 391 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
@@ -3387,7 +3387,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (78)
+### Networking and render smoothing (84)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3556,6 +3556,17 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-E4D234E8` | Prediction's speculative tick | `GameClient.Ahead()` steps the own player one tick ahead with `ExtrasPredictInput` and `ExtrasPin` at `Tick + 1`, as the prediction does | kind: ours | X1 review (lead 39) | Prediction's speculative tick: compare with SM1 by feel or video. Ours: GameClient.Ahead() steps the own player one tick ahead with… | ☐ |
+
+*Spec section: Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-EFD8DA65` | Close range | the nearest living enemy within **10 m** (3D, between the snapshot positions) turns the limit on; no enemy that close: the brain's wanted view passes unchanged (the old instant turn) (m) | kind: ours; notes: estimate | owner 2026-12-06 ("about 10 m") | Close range: compare with SM1 by measuring on a flat spot of the same map. Ours: the nearest living enemy within 10 m (3D, between the snapshot… | ☐ |
+| `R-90402530` | Turn cap by skill step | the view (yaw and pitch together) turns toward the brain's wanted aim at no more than **160, 180, 200, 220, 240** deg/s at skill steps 1 to 5 (deg/s) | kind: ours; notes: estimate | owner 2026-12-06 ("Moderate", card "Scale cap with skill steps"); the steps between 160, 200 and 240 ours | Turn cap by skill step: compare with SM1 by feel or video. Ours: the view (yaw and pitch together) turns toward the brain's wanted aim… | ☐ |
+| `R-B62A804D` | Jump or dash trigger | the same close enemy's bearing round the bot swings at **150** deg/s or more in one tick and ends at least **30** deg off the bot's view (a sprint across at 5 m is about 60 deg/s and gives none) (deg/s, deg) | kind: ours; notes: estimate | ours (the owner: "jumps right in front of them, or dashes across them") | Jump or dash trigger: compare with SM1 by feel or video. Ours: the same close enemy's bearing round the bot swings at 150 deg/s or… | ☐ |
+| `R-8D919CBB` | Re-track pause | the view holds still for a seeded uniform **0.25-0.4 s** (skill steps 1 to 4) or **0.15-0.25 s** (step 5), then re-tracks at the cap (s) | kind: ours; notes: estimate | owner 2026-12-06 ("Moderate") | Re-track pause: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the view holds still for a seeded uniform 0.25-0.4 s (skill steps 1… | ☐ |
+| `R-3D7AA744` | Re-arm | a new pause needs **0.6 s** after the last one ends, so a target that keeps dashing round the bot is tracked between pauses (s) | kind: ours; notes: estimate | ours | Re-arm: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a new pause needs 0.6 s after the last one ends, so a target that… | ☐ |
+| `R-6B931929` | Fresh start | after **0.25 s** without a bot tick (dead, out of play) the next tick takes the wanted view at once (s) | kind: ours; notes: estimate | ours | Fresh start: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after 0.25 s without a bot tick (dead, out of play) the next tick… | ☐ |
 
 ### Core simulation (provisional values) (907)
 
@@ -6554,6 +6565,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-7CE4DE7D` | Classic PvP bots take routes round the whole map, stop at vantages, flank and drop from higher ledges (bots A2, 2026-11-25; test bots) | Multiplayer had no bots | On the Classic maps under the new-map rules (not Manufactorum), Annihilation bots each life take one of up to four spawn-to-spawn routes (the first leg ends at mid-map) (spread by rank and life) and chase long distances along routes, avoiding the most direct one; Assault (0.5) and Tactical (0.3) lives sometimes flank… | Ours (owner 2026-11-23); spec "Classic PvP bots: routes, vantages, flanks and higher drops" | Classic PvP bots take routes round the whole map, stop at…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-FC2869D8` | Classic PvP bots: fireteams rolled back; A/D swing in the ranged fight; melee combos kept whole under the cancel table (bot rollback, 2026-12-06; test bots) | Multiplayer had no bots | The fireteam pairs, cover bounds, overwatch peeks and holds of 2026-12-01 are removed (archived; `--bot-no-fireteams` is accepted and does nothing) and the random bot perk 1 of 2026-12-05 is removed (bots use their presets' perks only). A Classic PvP bot fighting at range strafes A/D within 1.5 m either side of a spot… | Owner 2026-12-06 ("Remove the cover bounding and bot duo behavior", "Keep A/D strafing", melee "like they did before the bot overhaul" and working with the cancel matrix); spec "Classic PvP bots: the fireteam layer rolled back, A/D swing and melee combos" | Classic PvP bots: fireteams rolled back; A/D swing in the…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-A2FF7A6E` | Classic PvP bots keep clear of their own grenades (bot-grenade-safety, 2026-11-11; test bots) | Multiplayer had no bots | A bot throws a frag (any item with a damaging blast) only when the target's chest and the predicted landing point are both beyond the item's own blast radius from the data + 1.5 m (3D; the frag 11.5 m), never at a target in the air, and aims at that landing point (the old script aimed 8 m short of the target and threw… | Owner 2026-11-11 ("a minimum distance at which they will throw grenades", "not ... jump in near where the grenade landed until it has exploded", "no more or very few bot suicides"); the rules and numbers ours; spec "Classic PvP bots: grenade safety" | Classic PvP bots keep clear of their own grenades…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-B737B640` | Classic PvP bots turn slower up close (bot rollback R2, close-range turn limit, 2026-12-06; test bots) | Multiplayer had no bots | Within 10 m of an enemy a Classic PvP bot turns its view at no more than 160 to 240 deg/s by skill step (160, 180, 200, 220, 240), and after that enemy jumps over it or dashes across it (its bearing swings at 150 deg/s or more and ends 30 deg or more off the view) the view holds still for 0.25 to 0.4 s (0.15 to 0.25 s… | Owner 2026-12-06 ("Make bots have limited rotation ... more human like behavior reaction to fast movement at close range"; pick "Moderate"; card "Scale cap with skill steps"); spec "Classic PvP bots: close-range turn limit" | Classic PvP bots turn slower up close (bot rollback R2…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-024952BA` | Chaos weapons identical to the loyalists' (weapons task A) | The Chaos wargear files differ from their loyalist twins by one value the simulation reads (the Chaos frag grenade's `ground_angle` 54 against 65) and by effect, sound and model keys; a few unread presentation and AI-hint values differ too (the melta's recharge effect timings, the grenade launcher's unused old charge… | Every Chaos weapon, grenade, jump pack and melee combo takes its loyalist twin's numbers and behaviour (24 pairs; `SmContent.RaceParity`, applied in `MpClasses.Load` before the owner's bolter balance, perk variants and fire delays included); the Chaos names, projectile blueprints, effects, sounds and models stay… | Owner's knowledge 2026-10-28 ("weapons are identical in stats and behaviors between chaos and loyalists space marines. you only need to make them have different models"); spec "Chaos weapons follow their loyalist twins" | Chaos weapons identical to the loyalists' (weapons task A): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-5DDF7269` | Chaos plasma is purple, loyalist plasma blue (weapons task A) | The Chaos plasma gun, pistol and cannon play their own purple and magenta effects (muzzle, tracer, trails, vents, overheat), but share some loyalist-named effects with the loyalists (the charged blast, several impacts, the charging glow: cyan and blue keys) | Those loyalist-named `plasma_*` effects are recoloured purple (`FxEffect.Tint`, RGB 0.85, 0.36, 1.0: our value, from the Chaos effects' own purple) when a Chaos plasma weapon plays them (`PlasmaColour`); the loyalist plasma keeps the data's colours; the placeholder plasma ball is purple for Chaos weapons | Owner's knowledge 2026-10-28 ("the plasma of the chaos marines is purple while the marines is blue"); spec "Chaos weapons follow their loyalist twins" | Chaos plasma is purple, loyalist plasma blue (weapons task…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-B73BF04E` | Dash attack stuns (protocol 30) | The jump-pack dash attack's primary hit (`ability_dash_attack`, 75 + 25 shield) interrupts (`reaction_mp_melee`); only Furious Charge's entry stuns (100 + 50) | The primary hit always stuns (no knockback); Furious Charge keeps the data's 100 + 50 and stun; the 30 to others in reach keep the interrupt | Owner's decision 2026-10-28, an **estimate to review**: "make it always stun, but note that as an estimation that needs to be reviewed by me later"; spec "Falls, the airborne charge, the dash attack and the sword slash (protocol 30)" | Dash attack stuns (protocol 30): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -7792,4 +7804,6 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-A5333C8D` | Test aid | Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change) |
 | `R-947B9DAB` | Test aids | HUD options (owner 2026-12-01; branch `claude/hud-options-1201`; client only, no simulation, wire, protocol, config-hash or rules-version change) |
 | `R-9DDCBE63` | Restore | Added content: yellow bolt-weapon muzzle flash (b4-bolter-flash, branch `claude/b4-bolter-flash-1205`, 2026-12-05; client presentation only: no simulation, wire, protocol or config-hash change; Classic PvP Extended and Warfront, a profile check with no flag of its own) |
+| `R-6CC8C022` | Stick and log | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
+| `R-937271D2` | Off switches | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
 
