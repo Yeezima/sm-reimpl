@@ -61,15 +61,20 @@ public sealed partial class ClassicBotBrain
         bool closedIn = toTarget <= (Loadouts.JumpPack(_config, me) is not null ? BotHopper.JumpInRange : PushCloseRange);
         bool was = _botPush.Active;
         if (was && BotRetreating) _botPush.End(_connectedFor, "retreating to cover");
-        bool now = BotRecentAi ? _botPush.Step(_connectedFor, role, candidate?.PlayerId ?? -1, distance, alive, inMelee, me.SinceDamage, closedIn)
-            : _botPush.Step(_connectedFor, role, candidate?.PlayerId ?? -1, distance, alive, inMelee);
+        // Bot rollback R2 (ClassicBotBrain.BotProfile.cs): the profile's melee eagerness is the roll's chance, and a push may go bold (by skill step).
+        double? chance = ProfilesOn ? Profile.MeleeSeek : null;
+        _botPush.BoldChanceNext = ProfilesOn ? BotProfileRules.BoldChance(SkillStep) : 0;
+        bool now = BotRecentAi ? _botPush.Step(_connectedFor, role, candidate?.PlayerId ?? -1, distance, alive, inMelee, me.SinceDamage, closedIn, chance)
+            : _botPush.Step(_connectedFor, role, candidate?.PlayerId ?? -1, distance, alive, inMelee, chance: chance);
         if (now && !was)
         {
             if (!BotRecentAi) _botRushNext = Math.Min(_botRushNext, _connectedFor);   // the charge is ready once in reach
             _approachFor = -1; _approachSafe = !BotRecentAi; _approach = null;   // before the 2026-11-08 pass (Annihilation) the push needs no safe plan
-            GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} push {_botPush.Pushes} considered on P{_botPush.Target} at {distance:F0} m ({role}); planning the approach");
+            _botBoldOpen = _botPush.Bold;
+            GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} push {_botPush.Pushes} considered on P{_botPush.Target} at {distance:F0} m ({role}{(_botPush.Bold ? ", bold" : "")}); planning the approach");
         }
-        else if (was && !now) GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} push ends ({_botPush.Ended}); dashes {_botHopper?.Dashes ?? 0}, hops {_botHopper?.Hops ?? 0}");
+        else if (was && !now) _botBoldOpen = false;
+        if (was && !now) GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} push ends ({_botPush.Ended}); dashes {_botHopper?.Dashes ?? 0}, hops {_botHopper?.Hops ?? 0}");
     }
 
     /// <summary>
@@ -80,7 +85,7 @@ public sealed partial class ClassicBotBrain
     {
         if (!BotRecentAi) return;
         bool first = !_approachSafe;
-        if (plan.Safe)
+        if (plan.Safe || _botPush?.Bold == true)   // bot rollback R2: a bold push commits harder, through a seen approach too
         {
             _approachSafe = true;
             if (first)
@@ -146,6 +151,7 @@ public sealed partial class ClassicBotBrain
         if (free && !BotFloorBetween(me, me.Position + new System.Numerics.Vector3(-MathF.Sin(_yaw) * ahead, MathF.Cos(_yaw) * ahead, 0f))) return InputButtons.None;
         int hopTicks = NavJumpFlight.ShortestJumpHold(c, me.Class) + 1;
         float hopCost = pack.CostAt(hopTicks * c.TickSeconds);
+        if (ProfilesOn && Profile.SavePackForPound) hopCost = float.MaxValue / 4f;   // bot rollback R2: Hammerfall keeps its pack power for the pound (dashes only)
         var move = _botHopper.Next(_connectedFor, canDash, free, me.JumpPower, hopCost, pack.CostAt(pack.MaxHold), distance);
         if (move == BotHopper.Move.Hop) { _botJumpHoldUntil = tick + (uint)hopTicks; _botJumpHolding = true; }
         return move == BotHopper.Move.None ? InputButtons.None : InputButtons.Jump;
@@ -184,10 +190,12 @@ public sealed partial class ClassicBotBrain
         var (to, speed, _, _) = BotSteer(me, goal, $"push P{enemy.PlayerId}");
         if (to.LengthSquared() < 1e-6f) to = new Vector2(target.Position.X - me.Position.X, target.Position.Y - me.Position.Y).Normalized();
         var weapon = BotWeaponButtons(me, tick, target) & ~InputButtons.Switch;
-        _botAimNow = true; _botAimTarget = target.PlayerId;
+        var thrown = BotProfileThrow(me, target, horizontal);   // bot rollback R2: equipment on the advance, and a bold push's opener (ClassicBotBrain.BotProfile.cs)
+        if (thrown != InputButtons.None || me.Throwing) weapon = InputButtons.None;
+        _botAimNow = thrown == InputButtons.None && !me.Throwing; _botAimTarget = target.PlayerId;
         BotNoteEngagement(horizontal);
         _botNote = $"pushing P{target.PlayerId} at {horizontal:F0} m (in sight)";
         var hop = BotHopButtons(me, tick, horizontal);
-        return BotMoveInput(tick, BotWeave(me, to, horizontal) * MathF.Max(speed, 0.6f), weapon | hop | _navJump);
+        return BotMoveInput(tick, BotWeave(me, to, horizontal) * MathF.Max(speed, 0.6f), weapon | thrown | hop | _navJump);
     }
 }
