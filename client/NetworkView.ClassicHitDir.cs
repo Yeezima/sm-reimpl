@@ -35,7 +35,9 @@ public partial class NetworkView
     bool? _logHitDir;
 
     /// <summary>What this match draws of the directional look.</summary>
-    DirLook HitDirLook => ClassicHitDirRules.LookFor(MatchExtras, OldClassicHitDirFlag);
+    DirLook HitDirLook { get { var look = ClassicHitDirRules.LookFor(MatchExtras, OldClassicHitDirFlag); ExtrasClassicHitDirLook(ref look); return look; } }   // EXTRAS-HOOK: Classic gore streak off for now (owner 2026-12-06), the blood spray leaves the look (Extras/Gore)
+    /// <summary>Added content may narrow the match's hit look (Extras/Gore: Classic Extended without its streak drops the blood spray, so the original red plays).</summary>
+    partial void ExtrasClassicHitDirLook(ref DirLook look);
 
     /// <summary>Whether the Extended blood spray replaces today's red health-hit spark fan on players.</summary>
     bool ClassicBloodReplacesRed => HitDirLook.HasFlag(DirLook.BloodSpray);

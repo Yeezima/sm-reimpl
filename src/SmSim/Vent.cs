@@ -1,5 +1,43 @@
 namespace SmSim;
 
+public sealed partial record SimConfig
+{
+    /// <summary>
+    /// Vent-anywhere restore switch (<c>--old-vent</c> on the server and every client; plasma-vent-1206): true keeps the faithful vent rules (ground only, stopped by every move and by Fire, the vent pose)
+    /// under the Extended and Warfront profiles. Lives here so a build without added content compiles; read only by the vent-anywhere hook (<see cref="VentAnywhere"/>). Not hashed itself: with it on
+    /// the hash's <c>vent-anywhere-1206</c> line is absent, so the config hashes exactly as before the change.
+    /// </summary>
+    public bool OldVent { get; init; }
+}
+
+/// <summary>
+/// What may stop a plasma vent (<see cref="Vent.Free(VentStop, bool)"/>): one bit per kind of action under way or asked this tick. The faithful rules stop it on every bit
+/// (<see cref="Vent.FaithfulStops"/>); vent anywhere only on <see cref="Vent.AnywhereStops"/>.
+/// </summary>
+[Flags]
+public enum VentStop
+{
+    None = 0,
+    /// <summary>A weapon switch asked or under way.</summary>
+    Switch = 1,
+    /// <summary>A throw under way or a Grenade press.</summary>
+    Throw = 2,
+    /// <summary>A melee attack (light, heavy, strike, stab) under way.</summary>
+    Melee = 4,
+    /// <summary>A hit reaction or knock-down.</summary>
+    Reaction = 8,
+    /// <summary>A move: an evade (roll, hop, heavy hop, jump-pack hop), a jump-pack phase (take-off, flight, dive, recovery, landing) or the charge (bull rush, ledge charge, aerial tackle).</summary>
+    Move = 16,
+    /// <summary>A weapon charge held (the trigger) or a charged shot due.</summary>
+    WeaponCharge = 32,
+    /// <summary>
+    /// An execution (added content's finisher; plasma-vent-1206 pass 2, owner card 2026-12-06): executing (the locked executor) or being executed. Not set by <see cref="Combat"/>: the executions
+    /// code ends the vent when a run starts and on every locked tick (<c>ExecutionTrack.Disarm</c>, the server's pin and the own prediction pin alike) through <see cref="Vent.Ends"/>. Only in
+    /// <see cref="Vent.AnywhereStops"/>: with the faithful table (<c>--old-vent</c> under Extended or Warfront; the faithful game has no executions) a vent runs on through an execution, as before.
+    /// </summary>
+    Execution = 64,
+}
+
 /// <summary>
 /// A plasma weapon's heat vent (wargear <c>ability_utility</c> of type <c>heat_vent</c>; <c>SmContent.WeaponTuning</c>): heat
 /// vented per second by the weapon's heat fraction (<c>heat_vented</c>: 45 on every MP plasma weapon; the plasma pistol's
@@ -62,6 +100,45 @@ public static class Vent
             if (p.Distance + 1e-6f >= fraction) return p.Value;
         return v.Rates[^1].Value;
     }
+
+    /// <summary>
+    /// The faithful rules (a vent runs only while the player stands, walks, aims or sprints): every <see cref="VentStop"/> <see cref="Combat"/> sets. Not <see cref="VentStop.Execution"/>
+    /// (pass 4, review F1): <c>--old-vent</c> is a full restore, so a vent runs on through an execution there as it did before plasma-vent-1206.
+    /// </summary>
+    public const VentStop FaithfulStops = VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.Move | VentStop.WeaponCharge;
+
+    /// <summary>
+    /// What stops a vent under vent anywhere (<see cref="SimConfig.VentAnywhere"/>; plasma-vent-1206, owner card 2026-12-06, rule 4 of the brief: the ONE place to change it):
+    /// a weapon switch, a grenade throw, a melee attack (light, heavy, strike; and from the air: the ground pound and the jump-pack sword slash, their dive and recovery, and the aerial tackle,
+    /// owner card 2026-12-06 "Yes, they stop it"), a hit reaction or knock-down and an execution (executing or being executed; owner card 2026-12-06). A move (<see cref="VentStop.Move"/>) neither
+    /// blocks nor stops it. A held weapon charge blocks it (no vent while the trigger is held); a press so blocked is kept for the input buffer's window and starts the vent when the trigger comes
+    /// up (<see cref="HeldPress"/>; owner card 2026-12-06 "Yes, hold the press").
+    /// </summary>
+    public const VentStop AnywhereStops = VentStop.Switch | VentStop.Throw | VentStop.Melee | VentStop.Reaction | VentStop.WeaponCharge | VentStop.Execution;
+
+    /// <summary>Whether the vent may run this tick: none of <paramref name="under"/> (what is under way or asked) is in the profile's stop table.</summary>
+    public static bool Free(VentStop under, bool anywhere) => (under & (anywhere ? AnywhereStops : FaithfulStops)) == 0;
+
+    /// <summary>Whether <paramref name="what"/> ends a running vent under the profile's stop table (the executions code's read of <see cref="VentStop.Execution"/>).</summary>
+    public static bool Ends(VentStop what, bool anywhere) => !Free(what, anywhere);
+
+    /// <summary>
+    /// Vent anywhere's held press (pass 4, review F7; owner card 2026-12-06 "Yes, hold the press"): whether a vent press (<paramref name="press"/>) on a vent weapon that did not start a vent
+    /// (<paramref name="venting"/> false) was kept back only by the trigger: Fire down on a weapon that is not overheated, a held weapon charge or a charged shot due
+    /// (<see cref="VentStop.WeaponCharge"/>), with nothing else of the stop table under way. <see cref="Combat.StepPlayer"/> then keeps the press in the input buffer for its window
+    /// (<see cref="SimConfig.InputBufferTicks"/>, 0.3 s), replayed every tick until the trigger comes up and the vent starts. False without vent anywhere (the faithful press is dropped).
+    /// Heat is not asked: the charge's own release this tick may be what heats the weapon.
+    /// </summary>
+    public static bool HeldPress(WeaponSpec? weapon, PlayerState s, VentStop under, bool press, bool fireDown, bool venting, bool anywhere) =>
+        anywhere && press && !venting && weapon is { Vent: not null, Heat: not null } && Free(under & ~VentStop.WeaponCharge, anywhere: true)
+        && ((fireDown && !s.Overheated) || (under & VentStop.WeaponCharge) != 0);
+
+    /// <summary>
+    /// Whether the in-hand weapon vents this tick (<see cref="Runs(WeaponSpec?, PlayerState, bool, bool, bool)"/>); under vent anywhere (<paramref name="anywhere"/>) Fire does not end a running vent
+    /// (no shot until it ends), it only keeps one from starting (no vent while firing).
+    /// </summary>
+    public static bool Runs(WeaponSpec? weapon, PlayerState s, bool free, bool reloadPress, bool fireDown, bool anywhere) =>
+        Runs(weapon, s, free, reloadPress, fireDown && !(anywhere && s.Venting));
 
     /// <summary>
     /// Whether the vent may run this tick: <paramref name="busy"/> is false (no reaction or charge, melee, throw or Grenade press, evade, weapon switch under way or asked,

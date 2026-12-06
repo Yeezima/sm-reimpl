@@ -288,19 +288,51 @@ public class ExecutionStateTests
         var p = w.Players[1];
         Assert.Equal((0, 0f, false, false, false), (p.MeleeStep, p.MeleeTime, p.MeleeQueued, p.MeleeHeavy, p.MeleeQueuedHeavy));
         var armed = p with { Charging = true, ChargeTime = 1f, PendingShot = 2, PendingLeft = 0.1f, Throwing = true, ThrowTime = 0.2f, MeleeStep = 2, MeleeQueuedHeavy = true };
-        var d = ExecutionTrack.Disarm(armed);
+        var d = ExecutionTrack.Disarm(armed, ventAnywhere: true);
         Assert.Equal((false, 0f, 0, 0f, false, 0f, 0, false), (d.Charging, d.ChargeTime, d.PendingShot, d.PendingLeft, d.Throwing, d.ThrowTime, d.MeleeStep, d.MeleeQueuedHeavy));
         Assert.Equal(armed.Grenades, d.Grenades);   // nothing spent or refunded
 
         // X3 re-review (lead 40): a waiting raise or burst round and the input buffer (a buffered melee, Space, grenade, switch or reload) are cleared too, so one step under the lock fires and swings nothing.
         var buffered = p with { RaiseTicks = 3, BurstLeft = 2, Buffered = BufferedAction.Melee, BufferTicks = 5, BufferedCharge = true };
-        var cleared = ExecutionTrack.Disarm(buffered);
+        var cleared = ExecutionTrack.Disarm(buffered, ventAnywhere: true);
         Assert.Equal((0, 0, BufferedAction.None, 0, false), (cleared.RaiseTicks, cleared.BurstLeft, cleared.Buffered, cleared.BufferTicks, cleared.BufferedCharge));
         var locked = MatchFlow.Locked(new PlayerInput(w.Tick + 1, 0f, 0f, cleared.Yaw, InputButtons.None));
         var after = Combat.StepPlayer(cleared, locked, w.Config, out var events);
         Assert.False(events.Fired);
         Assert.Equal(0, events.MeleeHitStep);
         Assert.Equal(0, after.MeleeStep);
+    }
+
+    [Fact]
+    public void The_start_ends_a_running_plasma_vent()
+    {
+        // plasma-vent-1206 pass 2 (owner card 2026-12-06): executing ends a running plasma vent (VentStop.Execution in vent anywhere's stop table; pass 4: not in the faithful one, so --old-vent keeps the vent). Disarm runs at the start and in every pin
+        // (the server's and the own prediction's), so the vent stays ended for the whole lock; heat and the weapon are untouched.
+        var (w, kill) = Killed();
+        Started(w, kill);
+        var venting = w.Players[1] with { Venting = true, Heat = 60f, SinceHeat = 0f };
+        var d = ExecutionTrack.Disarm(venting, ventAnywhere: true);
+        Assert.False(d.Venting);
+        Assert.Equal((venting.Heat, venting.Overheated, venting.Slot), (d.Heat, d.Overheated, d.Slot));
+        Assert.False(ExecutionTrack.Disarm(d, ventAnywhere: true).Venting);
+        // A locked tick (no buttons) on a weapon that is not overheated starts no vent. Known gap (owner: no change needed): an overheated weapon still auto-vents inside the locked step,
+        // so it keeps cooling during the run; the next pin clears Venting again, so no vent shows on the wire.
+        var after = Combat.StepPlayer(d, MatchFlow.Locked(new PlayerInput(w.Tick + 1, 0f, 0f, d.Yaw, InputButtons.None)), w.Config, out _);
+        Assert.False(after.Venting);
+        Assert.True(after.Heat <= d.Heat);
+    }
+
+    [Fact]
+    public void The_restore_switch_keeps_the_vent_through_the_execution()
+    {
+        // Pass 4 (review F1): --old-vent is a full restore. Its faithful stop table has no execution, so the disarm keeps a running vent (main's behaviour before plasma-vent-1206);
+        // the rest of the disarm is the same. The server and the own prediction pass the match's SimConfig.VentAnywhere.
+        var (w, kill) = Killed();
+        Started(w, kill);
+        var venting = w.Players[1] with { Venting = true, Heat = 60f, SinceHeat = 0f, Charging = true };
+        var kept = ExecutionTrack.Disarm(venting, ventAnywhere: false);
+        Assert.True(kept.Venting);
+        Assert.Equal(ExecutionTrack.Disarm(venting, ventAnywhere: true) with { Venting = true }, kept);
     }
 
     [Fact]

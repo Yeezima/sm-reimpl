@@ -18,6 +18,7 @@ public partial class DevToolsPanel
     partial void ExtrasPanelPress(string name, string arg, ref bool handled)
     {
         MapmakerPanelPress(name, arg, ref handled);
+        if (!handled && SmClient.Extras.VentAnywhere.VentMoveLink.Word is { } ventMove && ventMove(name, arg)) handled = true;   // plasma-vent-1206: the vent-move capture aid's words (mvjump, mvvent:12:0.1, mvledge:vent; client/Extras/VentAnywhere)
         if (!handled) WeatherPanelPress(name, arg, ref handled);
     }
 

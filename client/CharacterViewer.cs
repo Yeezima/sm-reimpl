@@ -429,8 +429,8 @@ public partial class CharacterViewer : Node3D
                 if (g >= 0) layer.Phase = GaitPhase.PhaseAt(set.Clips[g].Gait!, strongest.Time / sm.Animation.Duration * set.Clips[g].Gait!.Duration);
             }
             _snapNoLegs = false;
-            if (_seedPhase is { } seed && set.Clips.Any(c => c.Gait is not null)) { layer.Phase = seed; _snapNoLegs = true; }   // M40-T5: the run start hands over at the foot it ended on: the legs take the cycle at once
-            _seedPhase = null;
+            if (_seedPhase is { } seed && set.Clips.Any(c => c.Gait is not null)) { layer.Phase = seed; _snapNoLegs = SeedTakesLegs(); }   // M40-T5: the run start hands over at the foot it ended on: the legs take the cycle at once
+            _seedPhase = null; _seedSoft = false;   // strafe-legs-1206: a strafe start's seed (CharacterViewer.StrafeEdges.cs) ends with it
             AttachLayer(layer);
         }
         for (int i = 0; i < weights.Length; i++)
@@ -614,14 +614,17 @@ public partial class CharacterViewer : Node3D
         // far apart and turns it through the middle of the fade in a frame or two: the Devastator's left hand flipped up to 74 degrees a frame between the ready and relaxed runs.
         bool fold = !NoFeel && (_snapActive || _layers.Count > 1);
         if (fold) FoldBegin(n);
+        StrafeLegsBegin(fold);   // strafe-legs-1206: a strafe start's leg correction per layer (CharacterViewer.StrafeEdges.cs)
         foreach (var l in _layers)
         {
             if (l.Fade <= 0f) continue;
             float fade = Smooth(l.Fade);
+            StrafeLayerBegin();   // strafe-legs-1206
             if (l.Blend is not null)
             {
                 for (int i = 0; i < l.BlendAnims.Length; i++)
                     if (l.BlendWeights[i] > 1e-3f && l.BlendAnims[i] is { } blended) Add(blended, BlendTime(l, i), fade * l.BlendWeights[i], blended: true);
+                StrafeLayerEnd(fade, blended: true);   // strafe-legs-1206
                 blendShare += fade;
                 if (fold) FoldLayer(n);
                 continue;
@@ -629,6 +632,7 @@ public partial class CharacterViewer : Node3D
             if (l.Low is not null) Add(l.Low, l.Time, fade * l.WLow);
             Add(l.Mid!, l.Time, fade * l.WMid);
             if (l.High is not null) Add(l.High, l.Time, fade * l.WHigh);
+            StrafeLayerEnd(fade, blended: false);   // strafe-legs-1206
             if (fold) FoldLayer(n);
         }
         if (fold) FoldEnd(n);

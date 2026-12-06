@@ -77,7 +77,7 @@ public partial class NetworkView
         if (ReferenceEquals(client, _execPredictClient)) return;
         _execPredictClient = client;
         _execPrediction = new ExecutionPrediction(ExecutionsState, () => _config is { } c ? ExecutionRowsOf(c) : ExecutionRowSet.Empty,
-            () => client.Status == ClientStatus.Connected ? client.PlayerId : -1, config.TickRate);
+            () => client.Status == ClientStatus.Connected ? client.PlayerId : -1, config.TickRate) { VentAnywhere = config.VentAnywhere };   // plasma-vent-1206 pass 4: --old-vent keeps the vent through an execution
         ExecutionPrediction.Install(client, config, _execPrediction);
         _execPressesSeen = 0;   // the new prediction counts from 0 (re-review 1: a reconnect must not read as a press)
         _execClassicShown = false;

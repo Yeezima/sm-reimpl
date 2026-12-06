@@ -24,7 +24,68 @@ static class GraphDump
         }
     }
 
-    static readonly string[] Modes = ["--list", "--raw-any", "--animations", "--hipfire", "--reload", "--locomotion", "--turns", "--falls", "--upper", "--clip-table", "--jump-flight", "--bones", "--gaits", "--brace", "--melee", "--root-motion", "--sprint-edges", "--pose-diff", "--twists", "--melee-flow"];
+    static readonly string[] Modes = ["--list", "--raw-any", "--animations", "--hipfire", "--reload", "--locomotion", "--turns", "--falls", "--upper", "--clip-table", "--jump-flight", "--bones", "--gaits", "--brace", "--melee", "--root-motion", "--sprint-edges", "--pose-diff", "--twists", "--melee-flow", "--legs"];
+
+    /// <summary>
+    /// <c>--legs [pattern*] [--json &lt;path&gt;]</c> (batch strafe-legs-1206; read-only): the rig's foot-IK legs (knee axis, knee limits) and, per clip, the leg baseline of
+    /// <see cref="LegGeometry.Measure"/>: the smallest lateral ankle separation and leg-to-leg distance, the largest knee hinge deviation, the knee's bend direction range and the
+    /// largest flexion its frames reach. The summary's "strafe set" (the 8-way walk / run / walk-on-the-spot loops, the aim walks and the standing idles: the clips a strafe start or
+    /// stop blends) is the gate's and the client's baseline. Numbers only, never clip bytes.
+    /// </summary>
+    static int Legs(TextWriter o, HavokCharacterFile character, string[] args)
+    {
+        foreach (var leg in HavokFootIkLeg.ReadAll(character.Pack))
+            o.WriteLine($"foot-ik leg: hip {character.Skeleton.BoneNames[leg.HipIndex]} knee {character.Skeleton.BoneNames[leg.KneeIndex]} ankle {character.Skeleton.BoneNames[leg.AnkleIndex]}: knee axis ({leg.KneeAxisLocal.X:0.###}, {leg.KneeAxisLocal.Y:0.###}, {leg.KneeAxisLocal.Z:0.###}), knee {leg.MinKneeAngleDegrees:0.#}-{leg.MaxKneeAngleDegrees:0.#} deg, ankle planted {leg.PlantedAnkleHeight:0.###} raised {leg.RaisedAnkleHeight:0.###} max {leg.MaxAnkleHeight:0.###} min {leg.MinAnkleHeight:0.###} m");
+        string? pattern = args.Length > 1 && !args[1].StartsWith("--") ? args[1] : null;
+        var rows = new List<LegClipBaseline>();
+        foreach (var name in character.AnimationNames.Where(a => pattern is null || Matches(a, pattern)))
+        {
+            HavokBoundAnimation clip;
+            try { clip = character.LoadAnimation(name); }
+            catch (Exception ex) when (ex is KeyNotFoundException or NotSupportedException or InvalidDataException) { continue; }
+            if (LegGeometry.Measure(character.Skeleton, name, clip) is { } b) rows.Add(b);
+        }
+        o.WriteLine($"{"clip",-48} {"len",6} {"sep cm",7} {"dist cm",8} {"hinge",6} {"knee fwd",13} {"flex",5} {"wander",6} sign");
+        foreach (var b in rows)
+            o.WriteLine($"{b.Clip,-48} {b.Duration,6:0.00} {b.MinLateralSeparation * 100,7:0.0} {b.MinLegDistance * 100,8:0.0} {b.MaxHingeDegrees,6:0.0} {b.MinKneeForwardDegrees,6:0}..{b.MaxKneeForwardDegrees,-5:0} {b.MaxFlexDegrees,5:0} {b.HingeAxisWanderDegrees,6:0.0} {b.LeftHingeSign:+0;-0}/{b.RightHingeSign:+0;-0}");
+        var strafe = rows.Where(b => InStrafeSet(b.Clip)).ToList();
+        void Sum(string label, List<LegClipBaseline> set)
+        {
+            if (set.Count == 0) { o.WriteLine($"== {label}: no clips"); return; }
+            var minSep = set.MinBy(b => b.MinLateralSeparation)!; var minDist = set.MinBy(b => b.MinLegDistance)!; var maxHinge = set.MaxBy(b => b.MaxHingeDegrees)!;
+            o.WriteLine($"== {label}: {set.Count} clips; lateral separation min {minSep.MinLateralSeparation * 100:0.0} cm ({minSep.Clip}); leg distance min {minDist.MinLegDistance * 100:0.0} cm ({minDist.Clip}); " +
+                        $"hinge deviation max {maxHinge.MaxHingeDegrees:0.0} deg ({maxHinge.Clip}); knee forward {set.Where(b => float.IsFinite(b.MinKneeForwardDegrees)).DefaultIfEmpty().Min(b => b?.MinKneeForwardDegrees ?? float.NaN):0}..{set.Where(b => float.IsFinite(b.MaxKneeForwardDegrees)).DefaultIfEmpty().Max(b => b?.MaxKneeForwardDegrees ?? float.NaN):0} deg; " +
+                        $"axis wander max {set.Max(b => b.HingeAxisWanderDegrees):0.0} deg; hinge signs L {string.Join("/", set.Select(b => b.LeftHingeSign).Distinct())} R {string.Join("/", set.Select(b => b.RightHingeSign).Distinct())}");
+        }
+        Sum("all listed", rows);
+        Sum("strafe set", strafe);
+        if (Opt(args, "--json") is { } json)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string F(float v) => float.IsFinite(v) ? v.ToString("0.#####", inv) : "null";
+            float Min(Func<LegClipBaseline, float> f) => strafe.Select(f).Where(float.IsFinite).DefaultIfEmpty(float.NaN).Min();
+            float Max(Func<LegClipBaseline, float> f) => strafe.Select(f).Where(float.IsFinite).DefaultIfEmpty(float.NaN).Max();
+            using var w = new StreamWriter(json);
+            w.Write("{\"strafe_set\":{");
+            w.Write($"\"min_lateral_separation\":{F(Min(b => b.MinLateralSeparation))},\"min_leg_distance\":{F(Min(b => b.MinLegDistance))},\"max_hinge_degrees\":{F(Max(b => b.MaxHingeDegrees))}," +
+                    $"\"min_knee_forward_degrees\":{F(Min(b => b.MinKneeForwardDegrees))},\"max_knee_forward_degrees\":{F(Max(b => b.MaxKneeForwardDegrees))},\"clips\":{strafe.Count}");
+            w.Write("},\"clips\":{");
+            w.Write(string.Join(",", rows.Select(b => $"\"{b.Clip}\":{{\"sep\":{F(b.MinLateralSeparation)},\"dist\":{F(b.MinLegDistance)},\"hinge\":{F(b.MaxHingeDegrees)},\"fwd_min\":{F(b.MinKneeForwardDegrees)},\"fwd_max\":{F(b.MaxKneeForwardDegrees)}}}")));
+            w.Write("}}");
+            o.WriteLine($"baseline written: {json}");
+        }
+        return 0;
+    }
+
+    /// <summary>The clips a strafe start or stop blends (the leg baseline's "strafe set"): the 8-way walk, run and walk-on-the-spot loops of every weapon family, the aim walks and the
+    /// standing idles; not the sprint, the slopes, transitions, melee or actions.</summary>
+    public static bool InStrafeSet(string clip)
+    {
+        string c = clip.ToUpperInvariant();
+        if (c.Contains("SPRINT") || c.Contains("BULLRUSH") || c.Contains("SLOPE") || c.Contains("_TRN_") || c.Contains("TURN")) return false;
+        if (!c.Contains("_NAV_")) return false;
+        return c.Contains("_RUN_") || c.Contains("_WALK") || c.Contains("_WOS_") || c.Contains("IDLE");
+    }
 
     static int RunInner(string[] args, TextWriter o)
     {
@@ -95,6 +156,7 @@ static class GraphDump
             for (int i = 0; i < bones.Count; i++) o.WriteLine($"{i,3} {bones[i]}  (parent {(character.Skeleton.Parents[i] >= 0 ? bones[character.Skeleton.Parents[i]] : "-")})");
             return 0;
         }
+        if (args[0] == "--legs") return Legs(o, character, args);
         if (args[0] == "--gaits")
         {
             // Ork O7a: the Ork's locomotion plan and the measured gait of each clip it blends (marine: the library's clips).
@@ -608,6 +670,7 @@ static class GraphDump
               smtool graph-dump --turns                the standing aim-offset idle, the turn-in-place clips and the run-start clip per weapon family (SmContent.TurnAnimations)
               smtool graph-dump --root-motion [<clip> ...]   a clip's root motion samples (default: the sprint stops SM_NAV_Bullrush2Idle_F_01 / _HalfSpeed_01)
               smtool graph-dump --clip-table            the rig profile's clip table (SmContent.RigClipTable), each clip checked against the packfile
+              smtool graph-dump --legs [<pattern*>] [--json <path>]   the foot-IK legs (knee axis, limits) and each clip's leg baseline (SmContent.LegGeometry)
               smtool graph-dump --raw-any <class> [--count n]
                                                         annotated words of any packfile object of a class
             """);

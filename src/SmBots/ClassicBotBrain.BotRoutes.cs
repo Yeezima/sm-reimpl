@@ -110,8 +110,10 @@ public sealed partial class ClassicBotBrain
         int id = Math.Max(_client?.PlayerId ?? 0, 0);
         double roll = new Random(id * 7919 + Math.Max(_botLife, 0) * 104723 + 11).NextDouble();
         string role = BotRole(me);
-        _routeFlank = role == "assault" ? roll < AssaultFlankChance : role == "tactical" && roll < TacticalFlankChance;
-        _routeVantages = (role == "heavy" && roll >= 1 - DevastatorVantageChance) || (role == "tactical" && !_routeFlank && roll < TacticalFlankChance + TacticalVantageChance);
+        // Bot rollback R2: with the profiles the life's flank chance is the profile's (ClassicBotBrain.BotProfile.cs); the vantage window follows it.
+        double flank = ProfilesOn ? Profile.FlankChance : role == "assault" ? AssaultFlankChance : role == "tactical" ? TacticalFlankChance : 0;
+        _routeFlank = roll < flank;
+        _routeVantages = (role == "heavy" && !_routeFlank && roll >= 1 - DevastatorVantageChance) || (role == "tactical" && !_routeFlank && roll < flank + TacticalVantageChance);
         int n = plan.Routes.Count, rank = BotRank(me), life = Math.Max(_botLife, 0);
         _routeOfLife = n == 0 ? -1 : _routeFlank && n >= 2 ? ((rank + life) % 2 == 0 ? 0 : n - 1) : (BotMapPlan.Spread(rank, n) + life) % n;
         // A route avoided after repeated stalls gives way to the next one that is not (none left: no route leg this life).
@@ -201,7 +203,8 @@ public sealed partial class ClassicBotBrain
     PlayerInput? BotVantageInput(PlayerState me, uint tick, PlayerState? chased, BotMapPlan plan)
     {
         BotRouteLife(me, plan);
-        if (!_routeVantages || plan.Vantages.Count == 0 || BotRetreating || chased is not { } enemy) { EndVantage(null); return null; }
+        // Bot rollback R2: a bot in a team push takes no vantage holds (ClassicBotBrain.BotProfile.cs).
+        if (!_routeVantages || plan.Vantages.Count == 0 || BotRetreating || chased is not { } enemy || BotTeamPush(me)) { EndVantage(null); return null; }
         if (_vantage < 0)
         {
             if (_connectedFor < _vantageNext) return null;
@@ -241,7 +244,12 @@ public sealed partial class ClassicBotBrain
         }
         if (_vantageArrived && _connectedFor >= _vantageUntil) { EndVantage("held"); return null; }
         // Nothing fought from it for VantageQuiet s since arriving (or since the last fight): back to the chase.
-        if (_vantageArrived && _connectedFor - Math.Max(_vantageArrivedAt, _lastFightAt) > VantageQuiet) { EndVantage("quiet"); return null; }
+        // Bot rollback R2 (owner part 1, heavies move up; ClassicBotBrain.BotProfile.cs): a heavy leaves when its nearest friendly mover is about 35 m ahead or after about 6 s quiet.
+        if (_vantageArrived && ProfilesOn && BotRole(me) == "heavy")
+        {
+            if (BotProfileRules.HeavyMovesUp(BotMoverAhead(me, enemy), _connectedFor - Math.Max(_vantageArrivedAt, _lastFightAt))) { EndVantage("moving up"); return null; }
+        }
+        else if (_vantageArrived && _connectedFor - Math.Max(_vantageArrivedAt, _lastFightAt) > VantageQuiet) { EndVantage("quiet"); return null; }
         if (!on && (!_vantageArrived || away > VantageStray || MathF.Abs(spot.Z - me.Position.Z) >= 2f))
         {
             _botNote = $"vantage-walk {_vantage + 1}: {away:F0} m";
@@ -260,6 +268,9 @@ public sealed partial class ClassicBotBrain
         _yaw = MathF.Atan2(-(enemy.Position.X - me.Position.X), enemy.Position.Y - me.Position.Y);
         _pitch = 0f;
         _botNote = $"vantage-hold {_vantage + 1}, watching P{enemy.PlayerId}";
+        // Bot rollback R3 (owner: "never just standing out in the open still"): a vantage without cover toward the watched enemy is held by sideways steps round it (ClassicBotBrain.Idle.cs).
+        if (IdleOn && _client?.Collision is { } vantageWorld && !BotIdleRules.Covered(vantageWorld, me.Position, new System.Numerics.Vector2(enemy.Position.X - me.Position.X, enemy.Position.Y - me.Position.Y)))
+            return BotShuffle(me, tick, spot, VantageStray - 0.5f);
         return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);
     }
 
@@ -279,6 +290,24 @@ public sealed partial class ClassicBotBrain
         _stallWatch.Step(_connectedFor, goal, _client!.Predicted.Position, paused: _navAgent is { } agent && (agent.WaitingAtTakeOff || agent.JumpInProgress));   // not the walk to the take-off (OnJumpLink covers that too)
 
     readonly RouteStallWatch _stallWatch = new();
+
+    /// <summary>
+    /// Heavies move up (bot rollback R2): how many metres nearer <paramref name="enemy"/> the bot's nearest living friendly mover (a teammate not of the heavy role, by its class) stands
+    /// than the bot; 0 without one.
+    /// </summary>
+    float BotMoverAhead(PlayerState me, PlayerState enemy)
+    {
+        if (_config is not { } c) return 0f;
+        PlayerState? mover = null;
+        float best = float.MaxValue;
+        foreach (var o in _lastOthers)
+        {
+            if (!o.Alive || o.Team != me.Team || o.PlayerId == me.PlayerId || Loadouts.ClassOf(c, o.Class)?.Role == "heavy") continue;
+            float d = Flat(o.Position, me.Position);
+            if (d < best) { best = d; mover = o; }
+        }
+        return mover is { } m ? Flat(me.Position, enemy.Position) - Flat(m.Position, enemy.Position) : 0f;
+    }
 
     static float Flat(V3 a, V3 b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 }

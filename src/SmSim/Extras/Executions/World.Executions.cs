@@ -121,7 +121,7 @@ public sealed partial class World
         if (Config.Executions.AtWire(run.Wire) is not { } row) return;   // the step ends it Invalid
         // Moved off last tick's pin between ticks (a respawn, a round reset, a developer tool): left where it is, so the step ends the run Invalid.
         if (Vector3.Distance(before.Position, ExecutionTrack.Pose(run, row, Tick - 1, Config.TickRate).Feet) > PinTolerance) return;
-        next = ExecutionTrack.Pin(next, run, row, Tick, Config.TickRate);
+        next = ExecutionTrack.Pin(next, run, row, Tick, Config.TickRate, Config.VentAnywhere);
     }
 
     partial void ExecutionsReactionBlocked(int target, ref bool blocked)
@@ -220,7 +220,7 @@ public sealed partial class World
     void StartExecution(ExecutionRun run)
     {
         run = ExecutionTrack.Quantize(run);   // the wire's precision, so a client's run decoded from the Start is this one
-        if (_players.TryGetValue(run.Executor, out var armed)) _players[run.Executor] = ExecutionTrack.Disarm(armed);   // the swing, charge or throw under way never lands on the first locked tick
+        if (_players.TryGetValue(run.Executor, out var armed)) _players[run.Executor] = ExecutionTrack.Disarm(armed, Config.VentAnywhere);   // the swing, charge or throw under way never lands on the first locked tick
         _executionRuns[run.Executor] = run;
         _executionRunRound[run.Executor] = RoundsBegun;
         _executionStarts.Add(run);
@@ -244,7 +244,7 @@ public sealed partial class World
         if (Config.Executions.AtWire(run.Wire) is not { } row) { EndExecution(run, ExecutionEndReason.Invalid, _executionEnds); return; }
         var pose = ExecutionTrack.Pose(run, row, Tick, Config.TickRate);
         if (Vector3.Distance(p.Position, pose.Feet) > PinTolerance) { EndExecution(run, ExecutionEndReason.Invalid, _executionEnds); return; }
-        _players[id] = ExecutionTrack.Pin(p, run, row, Tick, Config.TickRate);   // re-pinned after this tick's contacts, pushes and collisions
+        _players[id] = ExecutionTrack.Pin(p, run, row, Tick, Config.TickRate, Config.VentAnywhere);   // re-pinned after this tick's contacts, pushes and collisions
         bool warfront = Config.Extras.HasFlag(ContentExtras.Warfront);
         if (warfront)
         {

@@ -31,6 +31,15 @@ public static class GoreStreakRules
     /// <summary>The command-line switch that turns the streak off (Classic then draws no blood spray; Warfront keeps its Ork blood).</summary>
     public const string OffFlag = "no-gore-streak";
 
+    /// <summary>
+    /// The streak in Classic PvP Extended on or off (owner 2026-12-06, temporary: "temporarily remove gore and executions from classic pvp mode"; cards "Classic Extended only", gore "Streaks only"):
+    /// false, so Classic draws no streak and its health hits keep the original red (<see cref="ClassicBloodSpray"/>); Warfront unchanged; the rest of the gore flag (the armour crunch, the headshot
+    /// decal) stays. <b>True restores the Classic streak of before</b> (the one line to change back). Test switch <see cref="ClassicFlag"/> (client only).
+    /// </summary>
+    public const bool ClassicOn = false;
+    /// <summary>The command-line switch that turns the Classic streak back on for testing (client only; no wire or hash).</summary>
+    public const string ClassicFlag = "classic-gore-streak";
+
     /// <summary>One row of the per-frame table (lengths and widths in victim body heights H; fan in degrees; shares 0..1).</summary>
     /// <param name="T">Seconds after contact.</param>
     /// <param name="Exit">Reach of the main band ahead of the wound (H).</param>
@@ -97,14 +106,21 @@ public static class GoreStreakRules
     /// <summary>
     /// Whether a match draws the streak (owner card 2026-11-25: "warfront and extended, off for faithful"; Musou Mode is archived): Warfront always, Classic PvP only with
     /// <see cref="ContentExtras.Gore"/> (the Extended profile), never Faithful or Musou alone; never with <paramref name="oldLook"/> (<c>--old-gore-streak</c>) or <paramref name="off"/>
-    /// (<c>--no-gore-streak</c>).
+    /// (<c>--no-gore-streak</c>). Classic also needs <paramref name="classic"/> (<see cref="ClassicOn"/> or <c>--classic-gore-streak</c>; owner 2026-12-06: off for now).
     /// </summary>
-    public static bool Draws(ContentExtras extras, bool oldLook, bool off = false)
+    public static bool Draws(ContentExtras extras, bool oldLook, bool off = false, bool classic = ClassicOn)
     {
         if (oldLook || off) return false;
         if (extras.HasFlag(ContentExtras.Warfront)) return true;
-        return !extras.HasFlag(ContentExtras.Musou) && extras.HasFlag(ContentExtras.Gore);
+        return classic && !extras.HasFlag(ContentExtras.Musou) && extras.HasFlag(ContentExtras.Gore);
     }
+
+    /// <summary>
+    /// Whether Classic PvP keeps the Extended blood spray in its hit look (<c>ClassicHitDirRules.DirLook.BloodSpray</c>, which replaces the original red health-hit fan): only while the Classic streak
+    /// is on (<paramref name="classic"/>) or repair 4's ribbons are asked for (<paramref name="oldLook"/>, <c>--old-gore-streak</c>). Otherwise (the default since 2026-12-06) the spray is taken out,
+    /// so a Classic Extended health hit plays the original red as in Faithful, not nothing; the headshot decal and the melee sparks stay.
+    /// </summary>
+    public static bool ClassicBloodSpray(bool oldLook, bool classic = ClassicOn) => classic || oldLook;
 
     /// <summary>
     /// Whether a hit by <paramref name="wargear"/> (its data name, null when not known) of <paramref name="delivery"/> plays no streak (owner 2026-11-25: "except for plasma and melta

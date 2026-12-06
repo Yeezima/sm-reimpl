@@ -288,34 +288,23 @@ public class BotBrainSeamTests
     }
 
     [Fact]
-    public void A_bot_random_perk_1_keeps_its_gates_and_repeats_with_a_seed()
+    public void A_bot_keeps_its_preset_s_perks_with_no_random_perk_1_and_the_old_perk_switches_are_inert()
     {
-        // Batch 4 round 3/4 (owner card 2026-12-05): a Classic PvP bot still on the class default perk 1 draws one; the gates keep everything else as it was.
-        ClassicBotBrain Brain(string[] args, int? seed = null) =>
-            new(new FlatWorld { Config = BotLoadoutsTests.Make() }, new BotArgs(args), new ClassicBotOptions { PresetSeed = seed }, BotLog.None);
-        var asked = new ClientOptions { RequestedClass = 0 };
-
-        // Off a Classic PvP map (Musou Mode, Warfront): unchanged (the isolation pin).
-        Assert.Same(asked, Brain([], 5).WithRandomPerk1("tfw_war", asked));
-        Assert.Same(asked, Brain([], 5).WithRandomPerk1("wf_front", asked));
-        // A perk 1 already asked for (a preset's, --perks, a profile's) is kept.
-        var set = asked with { RequestedPerk1 = 2 };
-        Assert.Same(set, Brain([], 5).WithRandomPerk1("mp_test", set));
-        // --bot-default-perk: the class default is kept (fixed-loadout probes).
-        Assert.Same(asked, Brain(["--bot-default-perk"]).WithRandomPerk1("mp_test", asked));
-        // Drawn on a Classic map; the same seed (the brain's, or --bot-perk-seed) draws the same perk, and a different seed can differ.
-        byte Draw(string[] args, int? seed = null) => Brain(args, seed).WithRandomPerk1("mp_test", asked).RequestedPerk1;
-        Assert.NotEqual(Protocol.DefaultChoice, Draw([], 5));
-        Assert.Equal(Draw([], 5), Draw([], 5));
-        Assert.Equal(Draw(["--bot-perk-seed", "9"]), Draw(["--bot-perk-seed", "9"]));
-        Assert.True(Enumerable.Range(1, 20).Select(seed => Draw(["--bot-perk-seed", seed.ToString(System.Globalization.CultureInfo.InvariantCulture)])).Distinct().Count() > 1);
-        // No class asked: drawn from class 0's list (the server's default class), the class itself still left to the server.
-        var noClass = Brain([], 5).WithRandomPerk1("mp_test", new ClientOptions());
-        Assert.NotEqual(Protocol.DefaultChoice, noClass.RequestedPerk1);
-        Assert.Equal(Protocol.ServerDefaultClass, noClass.RequestedClass);
-        // --perks and --profile win in the client, which then never calls the draw (NetworkView.BotReviseOnMap).
-        string host = File.ReadAllText(Path.Combine(HudRedrawTests.RepoRoot(), "client", "NetworkView.BotBrain.cs"));
-        Assert.Contains("bool perksChosen = args.Contains(\"--perks\") || args.Contains(\"--profile\");", host);
-        Assert.Contains("return perksChosen ? options : BotBrainOf().WithRandomPerk1(map, options);", host);
+        // Bot rollback 2026-12-06 (owner: "Remove the random first perk. Bots only use the approved loadouts."): the batch 4 random perk 1 is gone; --bot-default-perk and
+        // --bot-perk-seed are still accepted (scripts may pass them) but change nothing.
+        ClientOptions Revised(string[] args) =>
+            new ClassicBotBrain(new FlatWorld { Config = BotLoadoutsTests.Make() }, new BotArgs(args), new ClassicBotOptions { PresetSeed = 5 }, BotLog.None)
+                .BotPresetOnMap("mp_test", new ClientOptions { RequestedClass = 0 });
+        var plain = Revised([]);
+        foreach (var args in new[] { new[] { "--bot-default-perk" }, ["--bot-perk-seed", "9"] })
+        {
+            var other = Revised(args);
+            Assert.Equal((plain.RequestedPerk1, plain.RequestedPerk2, plain.RequestedPrimary, plain.RequestedPistol), (other.RequestedPerk1, other.RequestedPerk2, other.RequestedPrimary, other.RequestedPistol));
+        }
+        // The client revises a bot's options with the preset alone (no perk draw), and nothing in the brain or the client draws a perk 1 any more.
+        string root = HudRedrawTests.RepoRoot();
+        Assert.Contains("ReviseOnMap = BotPresetWanted() ? BotPresetOnMap : null,", File.ReadAllText(Path.Combine(root, "client", "NetworkView.cs")));
+        foreach (var file in Directory.GetFiles(Path.Combine(root, "src", "SmBots"), "*.cs", SearchOption.AllDirectories).Concat(Directory.GetFiles(Path.Combine(root, "client"), "NetworkView*.cs")))
+            Assert.DoesNotContain("RandomPerk1", File.ReadAllText(file));
     }
 }

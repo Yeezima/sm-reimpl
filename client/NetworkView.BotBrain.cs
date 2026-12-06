@@ -200,24 +200,6 @@ public partial class NetworkView
         return !args.Contains("--perks") && !args.Contains("--second") && !args.Contains("--profile") && !args.Contains("--bot-change-loadout");
     }
 
-    /// <summary>
-    /// The bot's <see cref="ClientOptions.ReviseOnMap"/>: the preset (<see cref="BotPresetWanted"/>), then, batch 4 round 3 (owner card 2026-12-05), a random perk 1 instead of the class default
-    /// (<see cref="Brain.WithRandomPerk1"/>) unless <c>--perks</c> or <c>--profile</c> chose the perks. Null for a human, a spectator or a replay.
-    /// </summary>
-    Func<string, ClientOptions, ClientOptions>? BotReviseOnMap()
-    {
-        if (!_bot || Observe || _demoPlayback is not null) return null;
-        bool preset = BotPresetWanted();
-        var args = OS.GetCmdlineUserArgs();
-        bool perksChosen = args.Contains("--perks") || args.Contains("--profile");
-        if (!preset && perksChosen) return null;
-        return (map, options) =>
-        {
-            if (preset) options = BotPresetOnMap(map, options);
-            return perksChosen ? options : BotBrainOf().WithRandomPerk1(map, options);
-        };
-    }
-
     /// <summary><see cref="ClientOptions.ReviseOnMap"/>: on a Classic PvP map, the options with a preset of the requested class's role (the live brain only: one draw).</summary>
     ClientOptions BotPresetOnMap(string map, ClientOptions options) => BotBrainOf().BotPresetOnMap(map, options);
 
@@ -329,6 +311,8 @@ public partial class NetworkView
         public StimSpec? StimOf(PlayerState s) => view.StimOf(s);
         public string ClassLabel(int playerClass) => view.ClassLabel(playerClass);
         public SmBots.BotWork Work => view._botWork;
+        public IReadOnlyList<ScoreEntry> Roster => view._client?.Scoreboard?.Players ?? [];   // bot rollback R2: Seize sync reads teammates' names and skill steps
+        public IReadOnlyList<SmNet.PickupView> Pickups => view._client?.Pickups ?? [];   // bot rollback R2c: supply runs read the live drops
     }
 
     /// <summary>The shadow brain's world: the live world with a view (yaw, pitch) of its own, set to the live view's before each of its steps.</summary>
@@ -356,6 +340,8 @@ public partial class NetworkView
         public StimSpec? StimOf(PlayerState s) => live.StimOf(s);
         public string ClassLabel(int playerClass) => live.ClassLabel(playerClass);
         public SmBots.BotWork Work => live.Work;
+        public IReadOnlyList<ScoreEntry> Roster => live.Roster;
+        public IReadOnlyList<SmNet.PickupView> Pickups => live.Pickups;
     }
 
     /// <summary>The client's test aids and added content's bot, as the brain asks for them (in the old BotInput's order).</summary>

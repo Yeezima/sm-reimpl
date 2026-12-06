@@ -60,7 +60,7 @@ public partial class NetworkView
 
     partial void ExtrasHitSignatureDefault(ref string treatment)
     {
-        if (HitSignatureExtended) treatment = HitSignatureRules.DefaultTreatment;   // the owner's pick, 2026-12-02: B in Classic Extended
+        if (HitSignatureExtended) treatment = HitSignatureRules.DefaultTreatment;   // off since the owner's 2026-12-06 "old look default" (the 2026-12-02 pick was B)
     }
 
     // ---- borrowed sparks (Classic Extended, owner 2026-12-02) ----

@@ -103,7 +103,7 @@ public class FirstShotReviewTests(ITestOutputHelper output)
         Assert.Equal(WarfrontPin, now);
     }
 
-    const ulong WarfrontPin = 0x65752D29DC9E381CUL;   // recaptured 2026-12-01 (move fire, FirstShot.Version 2); 0x61C06F918B7F81EEUL with version 1 (2026-11-30); without the bit 0x6DCC61496B8E08E7UL
+    const ulong WarfrontPin = 0x2C5F68C964410184UL;   // plasma-vent-1206: the vent-anywhere-1206 line (0x65752D29DC9E381CUL before); recaptured 2026-12-01 (move fire, FirstShot.Version 2); 0x61C06F918B7F81EEUL with version 1 (2026-11-30); without the bit 0x6DCC61496B8E08E7UL
 
     // ---------------------------------------------------------------- the missing windows
 

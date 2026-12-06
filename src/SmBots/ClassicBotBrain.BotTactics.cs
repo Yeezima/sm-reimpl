@@ -30,6 +30,9 @@ public sealed partial class ClassicBotBrain
     bool? _botOldTactics;
     /// <summary><c>--bot-old-tactics</c>: the behaviour before stream C (no melee misses, exact aim in the air, the old strafe, straight advances).</summary>
     bool BotOldTactics => _botOldTactics ??= CmdFlag("bot-old-tactics");
+    bool? _botOldStrafe;
+    /// <summary><c>--bot-old-strafe</c> (bot rollback 2026-12-06, restore switch): the ranged fight's strafe in legs as before the rollback, not the A/D swing (<see cref="BotFightSwing"/>).</summary>
+    bool BotOldStrafe => _botOldStrafe ??= CmdFlag("bot-old-strafe");
     BotTactics Tactics => _botTacticsModel ??= new BotTactics(Math.Max(_client?.PlayerId ?? 0, 0) * 86028121 + 3);
     /// <summary>Whether the misses apply: not with the old tactics, a perfect aim (the probe flags) or <c>--bot-no-discipline</c> (test aids that need every hit).</summary>
     bool BotMisses => !BotOldTactics && BotAccuracy < BotAimModel.Perfect && !CmdFlag("bot-no-discipline");
@@ -122,6 +125,7 @@ public sealed partial class ClassicBotBrain
     float BotStrafe(PlayerState me, PlayerState target)
     {
         int flank = BotFlankSide(me, target);
+        _botStrafeFlanking = flank != 0;
         int wanted = flank != 0 ? flank : Tactics.StrafeSide(_connectedFor);
         if (flank != 0) _botFlankTicks++;
         if (Nav is not { } nav) return wanted;
@@ -130,6 +134,55 @@ public sealed partial class ClassicBotBrain
         if (nav.CanWalk(me.Position, right * (wanted * BotStrafeCheck))) return wanted;
         if (nav.CanWalk(me.Position, right * (-wanted * BotStrafeCheck))) { if (flank == 0) Tactics.FlipStrafe(_connectedFor); return -wanted; }
         return 0f;
+    }
+
+    /// <summary>The last <see cref="BotStrafe"/> went toward a flank (an ally engages the same enemy): the A/D swing gives way to it.</summary>
+    bool _botStrafeFlanking;
+
+    /// <summary>
+    /// Bot rollback 2026-12-06 (owner "Keep A/D strafing"; ours, the removed fireteam hold's values): metres either side of the swing spot, across the line to the enemy, at which
+    /// <see cref="BotFightSwing"/> turns back; metres off that line before a W/S nudge brings the bot back onto it; metres from the spot after which the swing takes a new spot
+    /// where the bot stands.
+    /// </summary>
+    internal const float BotSwingHalf = 1.5f, BotSwingLine = 0.3f, BotSwingRespot = 2f;
+    /// <summary>See <see cref="BotSwingHalf"/>: seconds without a swing tick after which the next ranged fight takes a new spot (ours).</summary>
+    internal const double BotSwingGap = 0.5;
+    System.Numerics.Vector3 _botSwingSpot;
+    int _botSwingSide;
+    double _botSwingSeen = double.NegativeInfinity;
+    /// <summary>Test read: the swing's spot and its side (-1 left, 1 right, 0 not chosen).</summary>
+    internal (System.Numerics.Vector3 Spot, int Side) BotSwingState => (_botSwingSpot, _botSwingSide);
+
+    /// <summary>
+    /// The ranged fight's strafe (bot rollback 2026-12-06, owner "Keep A/D strafing"): the removed fireteam hold's A/D strafe, now in every ranged fight of a Classic PvP bot, without
+    /// its stand-still peeks. Left and right across the line to the enemy round a spot, turning back <see cref="BotSwingHalf"/> m either side of it or where the ground on that side
+    /// is not walkable (<see cref="BotStrafeCheck"/>); <paramref name="forward"/> nudges the bot back onto that line when it is more than <see cref="BotSwingLine"/> m off (the line turns
+    /// with the aim). The spot is where the bot stands when a fight begins (no swing tick for <see cref="BotSwingGap"/> s) or once it is more than <see cref="BotSwingRespot"/> m away
+    /// (an advance, a post or a push moved it). A flanking strafe (<see cref="BotStrafe"/> toward an engaging ally's flank) is kept as before: <paramref name="classic"/>.
+    /// </summary>
+    float BotFightSwing(PlayerState me, float classic, out float forward)
+    {
+        forward = 0f;
+        if (_botStrafeFlanking) { _botSwingSeen = double.NegativeInfinity; return classic; }
+        if (_connectedFor - _botSwingSeen > BotSwingGap || Flat(me.Position, _botSwingSpot) > BotSwingRespot || MathF.Abs(me.Position.Z - _botSwingSpot.Z) > 2f)
+        {
+            _botSwingSpot = me.Position;
+            _botSwingSide = 0;
+        }
+        _botSwingSeen = _connectedFor;
+        var ahead = new V2(-MathF.Sin(_yaw), MathF.Cos(_yaw));
+        var right = new V2(ahead.Y, -ahead.X);
+        float ox = me.Position.X - _botSwingSpot.X, oy = me.Position.Y - _botSwingSpot.Y;
+        float lateral = ox * right.X + oy * right.Y, along = ox * ahead.X + oy * ahead.Y;
+        forward = MathF.Abs(along) > BotSwingLine ? Math.Clamp(-along, -1f, 1f) : 0f;
+        if (_botSwingSide == 0) _botSwingSide = classic < 0f ? -1 : 1;
+        if (lateral * _botSwingSide >= BotSwingHalf) _botSwingSide = -_botSwingSide;
+        if (Nav is { } nav && !nav.CanWalk(me.Position, right * (_botSwingSide * BotStrafeCheck)))
+        {
+            if (lateral * -_botSwingSide < BotSwingHalf && nav.CanWalk(me.Position, right * (-_botSwingSide * BotStrafeCheck))) _botSwingSide = -_botSwingSide;
+            else return 0f;
+        }
+        return _botSwingSide;
     }
 
     /// <summary>The nearest living ally (not this bot) that engages <paramref name="enemy"/> (<see cref="BotTactics.Engages"/>), or null.</summary>
@@ -240,6 +293,7 @@ public sealed partial class ClassicBotBrain
         GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} tactics{(BotOldTactics ? " (old)" : "")}: ground {_botGroundHits}/{_botGroundShots} ({Pct(_botGroundHits, _botGroundShots)}), " +
                  $"air {_botAirHits}/{_botAirShots} ({Pct(_botAirHits, _botAirShots)}); weapons {weapons}; melee swings {_botSwings} (missed on purpose {_botSwingMisses}), melee hits {_botMeleeHits}, " +
                  $"charges {_botCharges} (missed {_botChargeMisses}), pounds {_botPounds} (missed {_botPoundMisses}); fight ticks {_botFightTicks}, strafing {_botStrafeTicks} ({Pct(_botStrafeTicks, _botFightTicks)}), " +
-                 $"flanking {_botFlankTicks}, close {_botCloseFightTicks}, head-on runs {_botHeadOnTicks} ({Pct(_botHeadOnTicks, _botFightTicks - _botCloseFightTicks)}), weave {_botWeaveTicks}");
+                 $"flanking {_botFlankTicks}, close {_botCloseFightTicks}, head-on runs {_botHeadOnTicks} ({Pct(_botHeadOnTicks, _botFightTicks - _botCloseFightTicks)}), weave {_botWeaveTicks}; {BotComboLog}; {BotProfileLog}; {BotSupplyLog}; {BotSeizeSyncLog}");
+        LogBotIdle();   // bot rollback R3 (ClassicBotBrain.Idle.cs)
     }
 }

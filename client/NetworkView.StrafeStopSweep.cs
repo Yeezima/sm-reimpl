@@ -38,7 +38,7 @@ public partial class NetworkView
         for (int i = 0; i < 100 && a + i * step <= b + 1e-4f; i++) lasts.Add(MathF.Round((a + i * step) * 1000f) / 1000f);
         int repeat = Arg("--strafe-stop-repeat") is { } r && int.TryParse(r, out int n) ? Math.Clamp(n, 1, 20) : 1;
         string which = Arg("--strafe-stop-legs") ?? "base";
-        bool baseLegs = which is "base" or "all", extraLegs = which is "extra" or "all";
+        bool baseLegs = which is "base" or "all", extraLegs = which is "extra" or "all", startLegs = which is "starts";
         var legs = new System.Collections.Generic.List<TransitionLeg>();
         for (int pass = 0; pass < repeat; pass++)
             foreach (var (mode, hold, press) in new[] { ("relaxed", InputButtons.None, InputButtons.None), ("aim", InputButtons.Aim, InputButtons.None), ("ready", InputButtons.None, InputButtons.Fire) })
@@ -49,6 +49,12 @@ public partial class NetworkView
                         legs.Add(StrafeLeg($"{mode} L-R-L last {last:F2}", -1f, -1f, hold, press, 0.6f, last));
                         legs.Add(StrafeLeg($"{mode} R-L-R last {last:F2}", 1f, 1f, hold, press, 0.6f, last));
                     }
+                // strafe-legs-1206 L2 (--strafe-stop-legs starts): a start from standing in each of the eight directions, held 0.5 or 0.9 s, then the stop. seg0's first 0.8 s is the start the leg gate
+                // measures, seg3 the stop; forward and back are the unchanged starts and stops to compare (SL-04).
+                if (startLegs)
+                    foreach (float run in new[] { 0.5f, 0.9f })
+                        foreach (var (name, dx, dy) in new[] { ("L", -1f, 0f), ("R", 1f, 0f), ("FL", -0.7071f, 0.7071f), ("FR", 0.7071f, 0.7071f), ("BL", -0.7071f, -0.7071f), ("BR", 0.7071f, -0.7071f), ("F", 0f, 1f), ("B", 0f, -1f) })
+                            legs.Add(new($"{mode} start {name} run {run:F2}", [Seg(run, dx, dy, hold, press), Seg(0.02f, dx, dy, hold), Seg(0.02f, dx, dy, hold), Seg(2.2f, 0, 0, hold)]));
                 if (!extraLegs) continue;
                 // Review B1 (2026-12-01): a re-press inside the settle (the same key again, or the other key after a gap): the stick is let go for the gap (a settle begins), pressed again
                 // (the settle lets go: a 0.15 s slide onto the run), then let go for the leg's stop. Segments keep the base legs' shape: seg3 is the stop the gate measures.

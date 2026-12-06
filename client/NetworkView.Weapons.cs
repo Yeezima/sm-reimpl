@@ -86,6 +86,7 @@ public partial class NetworkView
                 GD.Print($"t {_connectedFor:F1} s: P{state.PlayerId}'s jump pack is drawn in {packColour.ToHtml(false)} (backpack paint {(rig.PackPaint?.Primary?.Name ?? "none: the side's default")})");
             }
             bool stowPistol = !ork && HammerHoldsBothHands(state);   // anim/melee-flow (NetworkView.MeleeFlow.cs): the hammer in both hands holsters the pistol
+            ExtrasMoveFireHoldPistol(state, ref stowPistol);   // EXTRAS-HOOK: move fire (pistol hop hold, repair round 1 B2): the hammer carrier's pistol stays in the raised hand while the hold is live
             ExtrasExecutionPistolStowed(state, ref stowPistol);   // EXTRAS-HOOK: executions (X4b review): a live executor's pistol is holstered through the move (the left hand grabs the victim)
             rig.StowPistol = stowPistol;
             var (release, take) = ork ? (0.5f, 0.5f) : SwapFractionsFor(state);   // fix/stow-right: the old weapon leaves the hand on its marker, the new one comes at its draw's tag
@@ -178,4 +179,6 @@ public partial class NetworkView
     partial void ExtrasExecutionMeleeShown(PlayerState state, ref bool shown);
     /// <summary>Hook for added content (executions, X4b review): <paramref name="stowed"/> set when this player's pistol goes to its holster regardless of the slot shown (a live executor).</summary>
     partial void ExtrasExecutionPistolStowed(PlayerState state, ref bool stowed);
+    /// <summary>Hook for added content (move fire, pistol hop hold): <paramref name="stowed"/> cleared while this player's hop hold keeps the pistol in the raised hand (a hammer carrier).</summary>
+    partial void ExtrasMoveFireHoldPistol(PlayerState state, ref bool stowed);
 }

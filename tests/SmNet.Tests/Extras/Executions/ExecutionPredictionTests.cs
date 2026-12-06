@@ -12,7 +12,7 @@ namespace SmNet.Tests.Extras.Executions;
 /// </summary>
 public class ExecutionPredictionTests
 {
-    static SimConfig Config(ContentExtras extras = ContentExtras.Executions) => new() { Extras = extras };
+    static SimConfig Config(ContentExtras extras = ContentExtras.Executions) => new() { Extras = extras, ClassicExecutions = true };   // Classic as --classic-executions turns it on (off by default since 2026-12-06)
 
     static readonly ExecutionRow Row = ExecutionTestKit.Row("C1.chainsword", gap: 1.6f, seconds: 3f, kill: 1.5f, end: 2.8f);
     static readonly ExecutionRowSet Set = ExecutionRowSet.OfAll([Row]);
@@ -175,6 +175,13 @@ public class ExecutionPredictionTests
             Assert.Null(c.ExtrasPredictInput);
             Assert.Null(c.ExtrasPin);
         }
+        {
+            // Classic Extended with Classic executions off (the default since 2026-12-06): no delegates either
+            var off = Config(ContentExtras.All) with { ClassicExecutions = false };
+            var c = new Harness(LinkConditions.Perfect, 1, 0, off).AddClient(nonce: 4);
+            Assert.False(ExecutionPrediction.Install(c, off, new ExecutionPrediction(new ExecutionClientState(), () => Set, () => c.PlayerId, off.TickRate)));
+            Assert.Null(c.ExtrasPredictInput);
+        }
         var on = Config();
         var client = new Harness(LinkConditions.Perfect, 1, 0, on).AddClient(nonce: 3);
         Assert.True(ExecutionPrediction.Install(client, on, new ExecutionPrediction(new ExecutionClientState(), () => Set, () => 1, on.TickRate)));
@@ -223,10 +230,10 @@ public class ExecutionPredictionTests
         var swinging = new PlayerState(4, new Vector3(9f, 9f, 0f), Vector3.One, 0f, true) { Alive = true, MeleeStep = 2, MeleeTime = 0.3f, MeleeQueued = true, Charging = true, ChargeTime = 1f };
         var atStart = p.Pin(swinging, 100);   // as the server: disarmed when the run starts, not moved (the first pinned tick is the next)
         Assert.Equal(swinging.Position, atStart.Position);
-        Assert.Equal(ExecutionTrack.Disarm(swinging), atStart);
+        Assert.Equal(ExecutionTrack.Disarm(swinging, ventAnywhere: true), atStart);
         Assert.Equal(0, atStart.MeleeStep);
         Assert.False(atStart.Charging);
-        Assert.Equal(ExecutionTrack.Pin(swinging, run, Row, 101, 30), p.Pin(swinging, 101));   // the shared pin: track and disarm
+        Assert.Equal(ExecutionTrack.Pin(swinging, run, Row, 101, 30, ventAnywhere: true), p.Pin(swinging, 101));   // the shared pin: track and disarm
         Assert.Equal(1, p.Disarms);
         Assert.Equal(swinging, p.Pin(swinging, 99));
     }

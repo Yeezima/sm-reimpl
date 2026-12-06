@@ -22,8 +22,9 @@ public static class HitSignatureRules
 
     /// <summary>The crunch in Classic Extended (the owner's pick from the clips, 2026-12-02: a2; <c>--armour-crunch</c> selects another, <c>--old-armour-crunch</c> = off as before the pick).</summary>
     public const string DefaultCrunch = "a2";
-    /// <summary>The visual treatment in Classic Extended (the owner's pick, 2026-12-02: B, which is A plus the own hit's contact flash); elsewhere the core's (<see cref="HitStruckRules.DefaultTreatment"/>, A).</summary>
-    public const string DefaultTreatment = "b";
+    /// <summary>The visual treatment in Classic Extended (off since the owner's 2026-12-06 "old look default"; the 2026-12-02 pick was B, which is A plus the own hit's contact flash); elsewhere the core's (<see cref="HitStruckRules.DefaultTreatment"/>, off).</summary>
+    /// Owner 2026-12-06: the old look (off) is Classic Extended's default too; the armour crunch keeps a2 (owner card "Keep crunch a2").
+    public const string DefaultTreatment = "off";
 
     /// <summary>The crunch variants, in clip order.</summary>
     public static readonly string[] CrunchNames = ["off", "a1", "a2", "a3", "b1", "b2"];
