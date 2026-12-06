@@ -67,6 +67,7 @@ public static class LeanBot
         "crosshair-demo", "hud-edit-demo", "hud-layout-demo",   // crosshair-hud-1201: the crosshair and HUD layout demos only change drawing
         "power-flash-demo", "log-power-flash", "power-flash-at",   // fx/power-flash: the hit flash demo and its log
         "pvp-hit-fx-demo", "pvp-hit-fx-every", "log-hit-fx",   // pvp-hit-fx: the shot-look demo on the nearest other player and its log
+        "log-vent-move",   // vent-anywhere-1206: the drawn vent clip per move (Extended, Warfront)
         "log-hit-signature",   // hit-signatures (2026-11-30): the HITSIG line per hit sound, contact effect, flash and break (sound and effects: a bot with it loads everything)
         "player-hit-fx", "no-player-hit-fx", "player-hit-burst", "no-damage-glow", "old-classic-hit-fx", "melta-burn-on-hit", "old-pack-death-flash", "old-pack-death-thrust", "jump-test-die", "log-pack-death",   // classic-no-player-hit-fx (owner 2026-11-11): Classic PvP's on-hit effects on players back (the before look)
         "musou-hud-demo",   // added content Musou (MU3): the Musou HUD and telegraphs with made-up values
