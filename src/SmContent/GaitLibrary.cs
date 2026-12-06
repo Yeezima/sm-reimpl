@@ -68,6 +68,7 @@ public sealed class GaitLibrary
                 foreach (var direction in set.Directions)
                     foreach (var band in direction.Bands)
                         if (band.Speed > 0f && band.Clips.MinBy(c => MathF.Abs(c.PitchDegrees)) is { } level) names.Add(level.Clip);
+                        else if (band.Speed == 0f && band.Clips.MinBy(c => MathF.Abs(c.PitchDegrees)) is { } spot) { names.Add(spot.Clip); inPlace.Add(spot.Clip); }   // strafe-legs-1206 L2: the ready run's walk-on-the-spot band (its strafe starts)
             return From(character, names, inPlace);
         });
         return new LocomotionBundle(locomotion, gaits) { Graphs = graphs };
