@@ -19,7 +19,7 @@ namespace SmBots;
 /// (<see cref="BotProfileThrow"/>), Hammerfall's saved pack power (ClassicBotBrain.BotPush.cs);</item>
 /// <item>hearing (<see cref="BotHeard"/>), overwhelmed retreat (<see cref="BotOverwhelmed"/>), movement style (Assault hops while advancing) and the Gunslinger's style (its row).</item>
 /// </list>
-/// Not target choice: bots keep shooting the nearest enemy (<see cref="BotFightTarget"/>, unchanged). Not supply runs: Classic PvP has no ammunition or equipment drops to run to.
+/// Not target choice: bots keep shooting the nearest enemy (<see cref="BotFightTarget"/>, unchanged). Supply runs: ClassicBotBrain.SupplyRun.cs (bot rollback R2c).
 /// <c>--bot-old-profiles</c> restores the R1 behaviour (role rules only). Classic PvP strategy only: the Warfront retainers and Musou Mode's bot never read a profile.
 /// </summary>
 public sealed partial class ClassicBotBrain
@@ -255,25 +255,45 @@ public sealed partial class ClassicBotBrain
 
     // ---- overwhelmed ----
 
-    /// <summary>Overwhelmed (owner part 3): the bot sees <see cref="BotProfileRules.OverwhelmMargin"/> or more enemies within their range than living teammates are near it.</summary>
+    /// <summary>
+    /// Overwhelmed (owner part 3): the bot sees <see cref="BotProfileRules.OverwhelmMargin"/> or more enemies within their range than living teammates are near it, or (R2c, "shot from
+    /// two directions") it took damage in the last <see cref="BotProfileRules.CrossfireHurtWindow"/> s while two seen enemies stand more than
+    /// <see cref="BotProfileRules.CrossfireAngle"/> degrees apart round it (<see cref="BotProfileRules.Crossfire"/>; the damage's direction itself is not in the snapshot).
+    /// </summary>
     bool BotOverwhelmed(PlayerState me)
     {
         if (!ProfilesOn || me.Team == Team.None || _client?.Collision is null) return false;
+        float hp = me.Health + me.Shield;
+        if (me.Alive && hp < _overwhelmLastHp - 0.01f) _overwhelmHurtAt = _connectedFor;
+        _overwhelmLastHp = me.Alive ? hp : float.MaxValue;
         int enemies = 0, friends = 0;
+        _overwhelmBearings.Clear();
         foreach (var o in _lastOthers)
         {
             if (!o.Alive) continue;
             float d = Flat(o.Position, me.Position);
             if (o.Team == me.Team) { if (d <= BotProfileRules.OverwhelmFriendRange) friends++; }
-            else if (World.Hostile(me.Team, o.Team) && d <= BotProfileRules.OverwhelmEnemyRange && !InEnemyRoom(me, o) && BotSees(me, o)) enemies++;
+            else if (World.Hostile(me.Team, o.Team) && d <= BotProfileRules.OverwhelmEnemyRange && !InEnemyRoom(me, o) && BotSees(me, o))
+            {
+                enemies++;
+                _overwhelmBearings.Add(MathF.Atan2(-(o.Position.X - me.Position.X), o.Position.Y - me.Position.Y));
+            }
         }
-        return BotProfileRules.Overwhelmed(enemies, friends);
+        if (BotProfileRules.Overwhelmed(enemies, friends)) return true;
+        if (_connectedFor - _overwhelmHurtAt > BotProfileRules.CrossfireHurtWindow || !BotProfileRules.Crossfire(_overwhelmBearings)) return false;
+        _botCrossfires++;
+        return true;
     }
+
+    float _overwhelmLastHp = float.MaxValue;
+    double _overwhelmHurtAt = double.NegativeInfinity;
+    readonly List<float> _overwhelmBearings = new();
+    int _botCrossfires;
 
     // ---- the log ----
 
     /// <summary>The profile part of the "tactics:" line.</summary>
     string BotProfileLog => !ProfilesOn ? "profiles off" :
         $"profile {Profile.Key}: band back {_botBandBackTicks}, charges waited {_botChargesWaited}, braces {_botBraces}, advance throws {_botAdvanceThrows}, bold openers {_botBoldOpeners}, " +
-        $"team pushes {_teamPushes}, heard turns {_botHeardTurns}, overwhelmed {_botRetreat?.Overwhelms ?? 0}";
+        $"team pushes {_teamPushes}, heard turns {_botHeardTurns}, overwhelmed {_botRetreat?.Overwhelms ?? 0} (crossfire {_botCrossfires})";
 }

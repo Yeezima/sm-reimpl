@@ -39,6 +39,8 @@ public sealed partial class ClassicBotBrain
         if (BotBraceExit(me, tick) is { } braceExit) return braceExit;
         // 2026-11-08: at low health, cover first, then back into the fight (Classic PvP, both modes; ClassicBotBrain.BotCover.cs).
         if (BotRetreatInput(me, tick) is { } retreatInput) return retreatInput;
+        // Bot rollback R2c: low on ammunition or out of equipment and not fighting, a detour to a nearby death drop (ClassicBotBrain.SupplyRun.cs).
+        if (BotSupplyRunInput(me, tick) is { } supplyInput) return supplyInput;
         // Seize Ground (M16): go to a point not held, fight on the way and hold it (ClassicBotBrain.Seize.cs).
         if (BotSeizeInput(me, tick, phase) is { } seizeInput) { _botNote = _botSeizeNote; return seizeInput; }
         return null;

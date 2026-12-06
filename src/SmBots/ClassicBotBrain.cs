@@ -55,6 +55,8 @@ public sealed partial class ClassicBotBrain
             _strategy.NoteFight(this, me, target);   // 2026-11-07: the lane leg ends; afterwards the idle cycle starts at the hold again (ClassicBotBrain.BotRoam.cs)
             // Jump pack (assault classes): jump at targets 8-30 m away and pound from above (ClassicBotBrain.Jump.cs).
             if (BotDashAttackInput(me, target, tick) is { } dashInput) return dashInput;   // protocol 30 test aid --bot-dash-attack (ClassicBotBrain.DashAttack.cs)
+            // Bot rollback R2c (hammer specials): a hop-swing bot hops the last metres and swings in the hop (ClassicBotBrain.HopSwing.cs).
+            if (BotHopSwingInput(me, target, tick, MathF.Sqrt(dx * dx + dy * dy)) is { } hopSwingInput) return hopSwingInput;
             if (BotJumpInput(me, target, tick) is { } jumpInput) return jumpInput;
             // 2026-11-08: a melee push keeps closing in sight instead of strafing until the jump, charge or melee range (ClassicBotBrain.BotPush.cs).
             if (_strategy.FightMove(this, me, target, tick, MathF.Sqrt(dx * dx + dy * dy)) is { } pushInput) return pushInput;
