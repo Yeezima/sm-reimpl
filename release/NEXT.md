@@ -27,3 +27,8 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Bots low on ammo or out of grenades pick up dropped ammo and grenades when they are not fighting.
 - At close range bots turn their aim more like a person: lower skill levels turn slower, and an Assault jumping over a bot makes it pause for a moment before it finds its target again.
 - Known: in Seize Ground bots still snag on the map more often than before; tell us where you see it.
+
+### Classic hits, blood and executions (Annihilation and Seize Ground)
+- In Extended, your own hits look as they did before the recent hit-effect change: no flash at the point of contact and no tick when armour breaks. Armour hits still crunch instead of clang. Faithful hits also go back to their earlier look.
+- Executions are off for now in Annihilation and Seize Ground: tapping Q after a melee kill does nothing there. Warfront keeps them.
+- The blood streak on hits is off for now in Annihilation and Seize Ground; hits on a character with no armour show the original red blood spray instead. Warfront keeps the streak.
