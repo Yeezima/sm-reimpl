@@ -59,8 +59,10 @@ public sealed partial class ClassicBotBrain
         // --bot-goal / --bot-route (test aid): walk the route instead of chasing (ClassicBotBrain.Nav.cs).
         if (BotRouteInput(me, tick) is { } routeInput) return routeInput;
         // Bot rollback R2: a heavy bolter that hears an approaching enemy holds and faces it (owner: "or while they are aware of an approaching enemy by sound").
-        if (BotHoldsOnTarget && me.Alive && BotFaceHeard(me)) { _botNote = "holding: heard an enemy"; return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f); }
-        if (!(BotFireWalls && NearestLivingTarget(me) is null) && BotChaseInput(me, tick) is { } chaseInput) return chaseInput;   // --bot-fire-walls: stays in its room when alone
+        if (!IdleOn && BotHoldsOnTarget && me.Alive && BotFaceHeard(me))   // bot rollback R3: with the idle behaviour it hunts toward it instead (card "brace only on a target")
+            { _botNote = "holding: heard an enemy"; return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f); }
+        if (!(BotFireWalls && NearestLivingTarget(me) is null) && BotChaseInput(me, tick) is { } chaseInput)   // --bot-fire-walls: stays in its room when alone
+            return BotStillGuard(me, tick, chaseInput, me.Position);   // bot rollback R3: no still stand in the open on the chase (ClassicBotBrain.Idle.cs)
         return null;
     }
 }

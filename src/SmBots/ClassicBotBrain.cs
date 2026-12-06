@@ -29,6 +29,7 @@ public sealed partial class ClassicBotBrain
         double phase = t % 10.0;
         var me = _client!.Predicted;
         _botExtrasTick = false;
+        BotIdleTickStart();   // bot rollback R3: the idle classification's per-tick state (ClassicBotBrain.Idle.cs)
         BotNoteCombo(me);   // bot rollback 2026-12-06: the melee string measurements of the "tactics:" line (ClassicBotBrain.MeleeCombo.cs)
         BotHazards(me);   // bot-grenade-safety: the bot's own live grenades and waiting rounds this tick (ClassicBotBrain.BotGrenades.cs)
         // The client's test aids that script the whole input (--jump-test, --slash-test, --hop-rules-test, --stab-recovery-test, --swing-test, --stomp-move-test,
