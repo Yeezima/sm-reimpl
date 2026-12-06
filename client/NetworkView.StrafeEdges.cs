@@ -10,7 +10,7 @@ namespace SmClient;
 /// Strafe start and stop (batch strafe-legs-1206 milestone L2; ours, presentation only; every profile and mode, the own marine, remote players and bots). The networked view decides what
 /// is a strafe start or stop (<see cref="StrafeEdges.IsStrafe"/>: 30 to 150 degrees off forward) and hands it to the viewer (CharacterViewer.StrafeEdges.cs):
 /// <list type="bullet">
-/// <item>A start from standing (the relaxed or ready run's blend entered while the target stance is not a gait, its damped speed near zero): the gait starts on the strafe side's foot
+/// <item>A start from standing (the relaxed or ready run's blend entered while the target stance is not a gait, its damped speed near zero): with <c>--strafe-start-foot</c> the gait starts on the strafe side's foot
 /// (<see cref="StrafeEdges.StartPhase"/>), the leg correction is per layer for <see cref="StrafeEdges.StartWindowSeconds"/>, and the ready run takes the graph's walk-on-the-spot band until its
 /// damped speed reaches the walk band (<see cref="StrafeWosUntilSpeed"/>; the relaxed run always had it).</item>
 /// <item>A stop whose last heading was a strafe: the stop settle's steps go around the other boot (<see cref="CharacterViewer.StopSettleRequest.Strafe"/>).</item>
