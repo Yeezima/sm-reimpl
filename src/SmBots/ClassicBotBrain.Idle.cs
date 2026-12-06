@@ -220,7 +220,7 @@ public sealed partial class ClassicBotBrain
         }
         if (BotIdlePauseStep(me, tick, area, plan, null) is { } paused) return paused;
         // The move leg.
-        if (_idleGoal is { } reached && (Flat(me.Position, reached) <= area.Arrive || now - _idleLegSince > BotIdleRules.LegTimeout)) _idleGoal = null;
+        if (_idleGoal is { } reached && (Flat(me.Position, reached) <= area.Arrive || now - _idleLegSince > BotIdleRules.LegTimeout || IdleWalkStuck())) _idleGoal = null;
         if (_idleGoal is null) BotIdleNextLeg(me, area, plan);
         var goal = _idleGoal ?? area.Anchor;
         _idleState = IdleState.Move;
@@ -281,8 +281,9 @@ public sealed partial class ClassicBotBrain
             // A pause is due: the nearest free cover spot in reach, else (a capper) a pause where it stands, else the stretch goes on.
             var spots = plan is null ? (IReadOnlyList<BotCoverSpot>)Array.Empty<BotCoverSpot>() : IdleSpots(plan);
             var mates = _lastOthers.Where(o => o.Alive && o.Team == me.Team && o.PlayerId != me.PlayerId).Select(o => o.Position).ToList();
+            mates.AddRange(_idleBadSpots);   // spots this bot got stuck walking to are skipped like a teammate's
             int pick = BotIdleRules.PickSpot(spots, me.Position, area.Anchor, area.SpotRadius, BotIdleRules.PauseReach, BotSeed, ++_idleSpotDraws, _idleLastSpot, mates, toward);
-            if (pick >= 0) { _idleSpot = spots[pick]; _idleSpotWalk = true; _idleSpotSince = now; continue; }
+            if (pick >= 0) { _idleSpot = spots[pick]; _idleSpotWalk = true; _idleSpotSince = now; IdleWalkBegin(); continue; }
             if (area.MayStand)
             {
                 var dir = new N2(area.Face.X - me.Position.X, area.Face.Y - me.Position.Y);
@@ -310,9 +311,11 @@ public sealed partial class ClassicBotBrain
                     cycle.BeginPause(now);
                     NoteIdle($"{area.Name}: cover pause at {spot.Spot.X:F0},{spot.Spot.Y:F0},{spot.Spot.Z:F0} for {cycle.PauseLength:F1} s, {cycle.PeeksPlanned} peek(s)");
                 }
-                else if (now - _idleSpotSince > BotIdleRules.SpotWalkTimeout)
+                else if (now - _idleSpotSince > BotIdleRules.SpotWalkTimeout || IdleWalkStuck())
                 {
                     NoteIdle($"{area.Name}: cover spot {spot.Spot.X:F0},{spot.Spot.Y:F0} not reached");
+                    if (_idleBadSpots.Count >= 16) _idleBadSpots.RemoveAt(0);
+                    _idleBadSpots.Add(spot.Spot);
                     _idleLastSpot = spot.Spot; _idleSpot = null; _idleSpotWalk = false;
                     cycle.PostponePause(now, 3.0);
                 }
@@ -371,7 +374,7 @@ public sealed partial class ClassicBotBrain
             what = area.Hunts ? "patrol" : "loop";
             if (kind != BotIdleDoing.Patrol) cycle.CountFallback(kind);
         }
-        _idleGoal = goal; _idleLegSince = _connectedFor; _idleLegWhat = what;
+        _idleGoal = goal; _idleLegSince = _connectedFor; _idleLegWhat = what; IdleWalkBegin();
         NoteIdle($"{area.Name}: {what} to {goal.Value.X:F0},{goal.Value.Y:F0},{goal.Value.Z:F0}");
     }
 
@@ -489,6 +492,21 @@ public sealed partial class ClassicBotBrain
     }
 
     int _idleGuards;
+
+    int _idleStuckBase;
+    readonly List<V3> _idleBadSpots = new();
+    /// <summary>Starts watching the navigation's stuck count for an idle walk (a leg or the walk to a cover spot).</summary>
+    void IdleWalkBegin() => _idleStuckBase = _navAgent?.StuckCount ?? 0;
+    /// <summary>
+    /// Whether the current idle walk got stuck (the navigation counted a stuck since <see cref="IdleWalkBegin"/>): the walk gives its goal up at once instead of pressing on to the
+    /// leg's or the spot walk's timeout (R3 runs: cover spots and loop cells at Seize point C that a bot could not reach counted a stuck every 1.5 s).
+    /// </summary>
+    bool IdleWalkStuck()
+    {
+        int now = _navAgent?.StuckCount ?? 0;
+        if (now < _idleStuckBase) _idleStuckBase = now;   // a new path restarts the count
+        return now > _idleStuckBase;
+    }
 
     /// <summary>Seconds after its last target a braced heavy bolter leaves the stance with the idle behaviour (card "brace only on a target"; ours; 1.5 s before).</summary>
     internal const double BraceExitAfterIdle = 0.5;
