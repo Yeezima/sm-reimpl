@@ -244,18 +244,27 @@ public sealed partial class ClassicBotBrain
             IdleMix, enemy.Position, "chase centre", FaceArea: true);
         double now = _connectedFor;
         var cycle = IdleCycle;
-        if (now - _idleLastTick > 1.0) _idleInterrupted = true;
-        _idleLastTick = now;
-        if (area.Key != _idleAreaKey || _idleInterrupted)
+        if (area.Key != _idleAreaKey) { cycle.RestartPatrol(); _idleAreaKey = area.Key; _idleSpot = null; _idleSpotWalk = false; }
+        // A fight (or time away from the centre) drops a pause under way but keeps the stretch's clock: fights come more often than a whole stretch, so a clock reset by
+        // each one would never bring a pause due (the first R3 runs: no chase pause in 4 minutes).
+        if (_idleInterrupted || now - _idleLastTick > 1.0)
         {
-            if (area.Key != _idleAreaKey) cycle.RestartPatrol();
-            _idleAreaKey = area.Key; _idleInterrupted = false;
-            cycle.Reset(now, area.Mix);   // the chase goes on first: a full stretch, not the lull's short one
-            _idleSpot = null; _idleSpotWalk = false;
+            if (_idleSpot is not null || cycle.Doing == BotIdleDoing.Pause) { _idleSpot = null; _idleSpotWalk = false; cycle.Reset(now, area.Mix); }
+            _idleInterrupted = false;
         }
+        double dt = Math.Clamp(now - _chaseClockTick, 0.0, 0.25);
+        _chaseClockTick = now; _idleLastTick = now;
+        // The stretch counts chase time near the centre with no enemy in sight (not the fights, not time elsewhere); a new one is drawn when a pause begins.
+        if (double.IsNaN(_chaseStretchLeft) || cycle.Pauses != _chasePausesSeen) { _chaseStretchLeft = cycle.Draw(area.Mix.MoveMin, area.Mix.MoveMax); _chasePausesSeen = cycle.Pauses; }
+        if (_idleSpot is null) { _chaseStretchLeft -= dt; cycle.PostponePause(now, Math.Max(0.0, _chaseStretchLeft)); }
         _idleGoal = null;   // the lull after the chase picks a fresh leg
-        return BotIdlePauseStep(me, tick, area, plan, enemy.Position);
+        var paused = BotIdlePauseStep(me, tick, area, plan, enemy.Position);
+        if (paused is null && _idleSpot is null && _chaseStretchLeft <= 0) _chaseStretchLeft = 2.5;   // no spot facing the enemy in reach: the chase goes on 2.5 s, then tries again
+        return paused;
     }
+
+    double _chaseStretchLeft = double.NaN, _chaseClockTick = double.NegativeInfinity;
+    int _chasePausesSeen = -1;
 
     /// <summary>
     /// The pause part of the cycle in <paramref name="area"/>: the walk to the cover spot, the pause with its peeks, and a due pause's pick (with <paramref name="toward"/>, the chase's
