@@ -12,7 +12,7 @@ namespace SmNet.Tests.Extras.Executions;
 /// </summary>
 public class ExecutionPredictionTests
 {
-    static SimConfig Config(ContentExtras extras = ContentExtras.Executions) => new() { Extras = extras };
+    static SimConfig Config(ContentExtras extras = ContentExtras.Executions) => new() { Extras = extras, ClassicExecutions = true };   // Classic as --classic-executions turns it on (off by default since 2026-12-06)
 
     static readonly ExecutionRow Row = ExecutionTestKit.Row("C1.chainsword", gap: 1.6f, seconds: 3f, kill: 1.5f, end: 2.8f);
     static readonly ExecutionRowSet Set = ExecutionRowSet.OfAll([Row]);
@@ -174,6 +174,13 @@ public class ExecutionPredictionTests
             Assert.False(ExecutionPrediction.Install(c, config, p));
             Assert.Null(c.ExtrasPredictInput);
             Assert.Null(c.ExtrasPin);
+        }
+        {
+            // Classic Extended with Classic executions off (the default since 2026-12-06): no delegates either
+            var off = Config(ContentExtras.All) with { ClassicExecutions = false };
+            var c = new Harness(LinkConditions.Perfect, 1, 0, off).AddClient(nonce: 4);
+            Assert.False(ExecutionPrediction.Install(c, off, new ExecutionPrediction(new ExecutionClientState(), () => Set, () => c.PlayerId, off.TickRate)));
+            Assert.Null(c.ExtrasPredictInput);
         }
         var on = Config();
         var client = new Harness(LinkConditions.Perfect, 1, 0, on).AddClient(nonce: 3);
