@@ -85,7 +85,8 @@ public partial class FeelTrace : Node
         if (_csv is not null)
             GD.Print($"FEELTRACE summary: stop settles begun {CharacterViewer.StopSettlesBegun}, releases {NetworkView.StopReleases} (prediction corrections {NetworkView.StopCorrectionReleases}), begins held for the drawn body {NetworkView.StopHeldBegins}, " +
                      $"viewer backstops before rest {CharacterViewer.StopViewerBackstops}, end residuals over 2 mm {CharacterViewer.StopResiduals} (largest {CharacterViewer.StopResidualMax * 100f:F1} cm), " +
-                     $"reach clamps {CharacterViewer.StopReachClamps}, teleport drops {CharacterViewer.PinsDroppedTeleport}, degenerate-turn ends {CharacterViewer.StopDegenerateEnds}");
+                     $"reach clamps {CharacterViewer.StopReachClamps}, teleport drops {CharacterViewer.PinsDroppedTeleport}, degenerate-turn ends {CharacterViewer.StopDegenerateEnds}; " +
+                     $"strafe-legs L2: strafe starts {NetworkView.StrafeStartsBegun} (per-layer frames {CharacterViewer.StrafeStartFrames}), strafe stops {NetworkView.StrafeStopsBegun} (bowed step frames {CharacterViewer.StrafeArcFrames}, order changes {CharacterViewer.StrafeOrderChanges})");
         _csv?.Flush(); _csv?.Dispose(); _inputs?.Flush(); _inputs?.Dispose(); _csv = null; _inputs = null;
     }
 

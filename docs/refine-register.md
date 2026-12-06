@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4924 spec table rows: **3704 tagged**, 797 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 922 rows of the changes document.
+Scanned 4933 spec table rows: **3712 tagged**, 798 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 923 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 586 | 511 | 455 | 142 | 12 |
+| Movement (critical) | 594 | 519 | 463 | 143 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 147 | 101 | 125 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 4924 spec table rows: **3704 tagged**, 797 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3704** | 3369 | 2536 | 1092 | 37 |
+| **All areas** | **3712** | 3377 | 2544 | 1093 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2441 |
-| confidence: medium | 1261 |
+| kind: ours | 2449 |
+| confidence: medium | 1269 |
 | confidence: low | 1163 |
 | notes: ours | 507 |
 | kind: interpretation | 483 |
@@ -72,8 +72,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: user's knowledge | 56 |
 | kind: choice | 46 |
 | section: provisional | 37 |
+| notes: interpretation | 35 |
 | kind: approximation | 34 |
-| notes: interpretation | 34 |
 | section: placeholder | 34 |
 | notes: user's knowledge | 33 |
 | kind: placeholder | 24 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (586)
+### Movement (gameplay-critical) (594)
 
 *Spec section: Extracted parameters*
 
@@ -740,6 +740,19 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-84E85B46` | Hinge tolerance | an IK knee may leave the hinge by 15 deg (or by what the pose it starts from already shows, if more: an authored pose is kept); beyond, its bend is turned back to that limit and the thigh twisted by the excess so the calf turns about the hinge; a straight leg… (deg) | kind: ours; confidence: medium | ours (baseline 12.6 plus a margin) | Hinge tolerance: compare with SM1 by feel or video. Ours: an IK knee may leave the hinge by 15 deg (or by what the pose it… | ☐ |
 | `R-2B627B8F` | Leg distance floor | after the leg correction, the stop settle's pins and the late pass, two legs closer than 12 cm (the baseline less 1 cm) have the movable ankle(s) pushed horizontally away from the other leg's nearest point (a held boot does not move), at most 6 cm a pass, 4… (cm) | kind: ours; confidence: medium | ours | Leg distance floor: compare with SM1 by measuring on a flat spot of the same map. Ours: after the leg correction, the stop settle's pins and the late pass… | ☐ |
 | `R-02BDD66B` | Leg gate | T12 leg distance under the baseline less 1 cm; T13 a bent knee (flexion at least 10 deg) more than 5 deg past the baseline's hinge deviation (over 90: reversed); T14 knee direction 10 deg outside the baseline's range; windows strafe start (seg0's first 0.8… (cm, deg) | kind: ours | ours | Leg gate: compare with SM1 by feel or video. Ours: T12 leg distance under the baseline less 1 cm; T13 a bent knee… | ☐ |
+
+*Spec section: Strafe start and stop legs (batch strafe-legs-1206 milestone L2; client only, not simulated)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-57573F93` | Strafe heading | a move whose sideways share is at least 0.5 of its speed (30 to 150 deg off forward, either side: the pure strafes and the four diagonals), at 0.2 m/s or more; a stop takes the last heading the marine moved at 0.5 m/s or more (-, m/s) | kind: ours; confidence: medium | ours | Strafe heading: compare with SM1 by timing a run over a known distance. Ours: a move whose sideways share is at least 0.5 of its speed (30 to 150… | ☐ |
+| `R-578D5955` | Strafe start | the relaxed or ready run blend entered while the target stance is not a gait and the damped speed it starts from is under 0.5 m/s (or no blend frame for 0.25 s), with a strafe heading (m/s, s) | kind: ours; confidence: medium | ours | Strafe start: compare with SM1 by timing a run over a known distance. Ours: the relaxed or ready run blend entered while the target stance is not… | ☐ |
+| `R-E489CE84` | Start foot | the new gait layer starts at phase 0.5 (the right foot's plant: the left boot steps out first) to the left, 0 (the left foot's plant) to the right; before, at whatever phase the last stop froze (phase) | kind: ours; confidence: medium; notes: interpretation | ours (the phase sync: interpretation) | Start foot: compare with SM1 by feel or video. Ours: the new gait layer starts at phase 0.5 (the right foot's plant: the… | ☐ |
+| `R-F2E73DB2` | Start leg correction | for 0.6 s after a strafe start, while stances cross-fade, each blend layer applies only its own correction (its clips' mean ankle less its own blended pose's ankle), weighted by its fade share; the cross-fade itself is the joints' slerp, as the original… (s) | kind: ours; confidence: medium | ours | Start leg correction: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: for 0.6 s after a strafe start, while stances cross-fade, each blend… | ☐ |
+| `R-9196D73E` | Ready run walk-on-the-spot band | a ready strafe start uses the graph's "Run Ready" walk-on-the-spot band at speed 0 (the families' `*WOS_Aim*` clips, per direction, with their pitch triples; the idle share then ends at 0.35 m/s as in the relaxed run) until the damped speed reaches 2.0 m/s… (m/s) | kind: ours; confidence: medium | the band and its clips: data (the graph); when it is used: ours | Ready run walk-on-the-spot band: compare with SM1 by timing a run over a known distance. Ours: a ready strafe start uses the graph's "Run Ready" walk-on-the-spot… | ☐ |
+| `R-98CD3F25` | Start speed ramp | none added: the damped velocity (0.06 s) already starts from the speed of the first moving frame and passes the walk band within about 0.1 s, as the graph's 18 /s logic damping would (`Damp Nav Speed For Idle or Move Check`) | kind: ours; confidence: medium | computed | Start speed ramp: compare with SM1 by feel or video. Ours: none added: the damped velocity (0.06 s) already starts from the… | ☐ |
+| `R-93C69A46` | Stop step bow | a strafe stop's planted step whose straight path would pass within 22 cm (horizontal, ankle to ankle) of the other boot bows sideways away from it, sin(pi u) shaped over the step, deep enough that its closest point keeps the 22 cm, at most 30 cm; a path… (cm) | kind: ours; confidence: medium | ours (22 cm: the clips' 13 cm leg floor plus half a boot) | Stop step bow: compare with SM1 by feel or video. Ours: a strafe stop's planted step whose straight path would pass within 22… | ☐ |
+| `R-C309749E` | Stop step order | both boots planted at a strafe stop: the boot whose two straight steps (it first against the other where it stands, then the other against its landing spot) intrude less on the 22 cm clearance steps first; equal (within 1 mm): the usual order… | kind: ours; confidence: medium | ours | Stop step order: compare with SM1 by feel or video. Ours: both boots planted at a strafe stop: the boot whose two straight… | ☐ |
 
 *Spec section: Fall pose, hard landing, walk-on-the-spot and the layer stack (animation pass 1; client only, not simulated, no protocol change)*
 
@@ -6892,6 +6905,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-102AB223` | Sprint and backpedal poses | The original sprint and backward run / walk clips chosen by the movement direction, the speed band (walk below 3.25 m/s) and a sprint threshold of 7.375 m/s (run + 0.25 x (sprint - run)), discrete nearest direction, playback rate from measured foot speeds; the sprint shows only while grounded and not rolling… | The graphs' continuous blends, their speed variables and the engine's turn smoothing | Sprint, backpedal and facing poses (M36) | Sprint and backpedal poses: compare with SM1 by timing a run over a known distance. Ours: The original sprint and backward run / walk clips chosen by the… | ☐ |
 | `C-1D3CDA2D` | Locomotion blend space | The relaxed run and the ready run (the sprint only with `--gait-sprint`: it slid more) blend the two neighbouring directions and speed bands of the original's clips by the damped ground velocity (weights from the clips' measured planted-foot strides, so the feet do not slide: planted-foot speed median < 0.3 m/s and… | The graphs' own blend (`FLT_Nav_Motion_Angle_DAMPED`, `FLT_Input_Nav_Speed_DAMPED`) and its sync (`SYNC_L1`, `SYNC_R1` are declared in the graphs, carried by no sequencer and no clip annotation), the speed-0 walk-on-the-spot end of the blend (the idle pose here), whatever the engine does to the legs (the rig carries… | Locomotion blend space (M40-T4) | Locomotion blend space: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: The relaxed run and the ready run (the sprint only with… | ☐ |
 | `C-DFBE2968` | Leg rules: knee hinge and legs apart (strafe-legs-1206) | Every IK solve of a marine leg keeps the knee on the original's hinge (the rig's foot-IK knee axis; within 15 deg, or what the source pose shows) and the leg correction, stop pins and late pass keep the two legs at least 12 cm apart (the original clips never come closer than 13 cm); measured on the strafe-stop sweep… | The original's run-time foot IK (whether and how it solved the legs at strafe starts and stops) is not known; the tolerance, the floor's margin and the push are ours | Leg rules: knee hinge and legs apart (batch strafe-legs-1206; client only, not simulated) | Leg rules: knee hinge and legs apart (strafe-legs-1206): compare with SM1 by timing a run over a known distance. Ours: Every IK solve of a marine leg keeps the knee on the original's hinge… | ☐ |
+| `C-1C886868` | Strafe start and stop legs (strafe-legs-1206 L2) | At a strafe start (30 to 150 deg off forward, from standing) the gait starts on the strafe side's foot, the leg correction applies only each blend layer's own correction through the cross-fade (no straight-line ankle interpolation from the idle stance to the stride), and the ready run takes the graph's… | The original has no strafe start / stop clip (its starts and stops are the same idle / run cross-fade, feet sliding); the start foot, the per-layer correction, when the ready walk-on-the-spot band is used and the step bow and order are ours | Strafe start and stop legs (batch strafe-legs-1206 milestone L2; client only, not simulated) | Strafe start and stop legs (strafe-legs-1206 L2): compare with SM1 by timing a run over a known distance. Ours: At a strafe start (30 to 150 deg off forward, from standing) the gait… | ☐ |
 | `C-A3EE79E2` | Blend weights smoothed over time (anim/strafe-blend) | The locomotion blend space's direction and speed weights follow the velocity through a 0.05 s critically damped spring, so a strafe, forward / back or diagonal reversal no longer flips the pose to the opposite clips in one frame (reversal pose jerk median 115 to 225 -> 5 to 6 cm/f^2 relaxed, 42 to 47 -> 10 to 15… | The graphs damp their blend parameters (`FLT_Nav_Motion_Angle_DAMPED`) with times not read; the spring and its time are ours | Weight smoothing (anim/strafe-blend) | Blend weights smoothed over time (anim/strafe-blend): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: The locomotion blend space's direction and speed weights follow the… | ☐ |
 | `C-1CAC35C7` | Action clips over a moving marine | From a melee step's `MoveAt` (the data's movement-lock end) and during a grenade throw, while the body moves, the legs follow the locomotion blend (0.1 s cross-fade) and the action clip stays on the upper body (the reload's bone mask), fading out over its last 0.15 s; before, the whole-body clip kept the feet planted… | The graphs blend the run into the attack tail themselves (`BRANCH_Melee_Run`); the mask, the fades and the throw rule are ours | Action clips hand the legs to the locomotion (M40-T4 follow-up) | Action clips over a moving marine: compare with SM1 by feel or video. Ours: From a melee step's MoveAt (the data's movement-lock end) and during… | ☐ |
 | `C-68F227C4` | Ground pound impact | The wargear's own `jumppack_land_heavy` (crater and crack decals, flash, dust, debris, shockwave sprites) played by running the effect's collision descriptions on the probed ground; **added, ours** (owner's request): a thin dark ring at the pound's blast radius (10 s), the light landing's dust at 1.6 x, 6 to 12… | Whether the original showed a ring or chunks (none in the data); how its dropper particle lands | Ground pound impact and landing effects (M41) | Ground pound impact: compare with SM1 by feel or video. Ours: The wargear's own jumppack_land_heavy (crater and crack decals… | ☐ |
