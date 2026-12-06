@@ -4,6 +4,7 @@
 #   python -I gate.py --sprint-log <client.log> --expect none|flag [--reps n]      (T9: sprint edges of --feel-seq tactical / sprint-stop with --log-sprint-edges)
 #   python -I gate.py --flips <trace.csv>                                           (T7 over a whole trace, e.g. --feel-seq moving)
 #   python -I gate.py --remote <trace.csv>                                          (T11 over a --feel-trace-remote trace of a sweeping marine: the remote stop-go)
+#   python -I gate.py --legs <trace.csv> [--leg-baseline <json>] [--legs-csv <per-window.csv>]   (T12-T14, batch strafe-legs-1206: leg-to-leg distance, knee hinge, knee direction per window)
 # Review B1 / I1 / I2 (2026-12-01): T6 counts only settles begun on a frame whose input holds the stick (the --strafe-stop-legs extra legs let go on purpose in seg1); T11: a released settle's
 # slide ends within the release time and no settle stays on while the body moves on; the legs are told apart by their input (strafe, stop-go: the stick let go in seg1, forward: seg2 forward);
 # per kind the drawn root's largest offset from the prediction during a settle and the prediction-correction releases (0 spurious ones in forward runs); T8 compares the predicted velocity and
@@ -404,6 +405,121 @@ def remote(path):
     print("T11 (remote): " + ("PASS" if ok else "FAIL") + ("" if begun > 0 and rels > 0 else " (no settle or no release in the trace)"))
     return ok
 
+# Batch strafe-legs-1206: the leg checks. The baseline is what the original clips themselves reach (smtool graph-dump --legs, the "strafe set": the 8-way walk / run / walk-on-the-spot
+# loops, the aim walks and the standing idles of the marine MP rig; measured on the install 2026-12-06). Override with --leg-baseline <json> (that command's --json output).
+LEG_BASELINE = dict(min_leg_distance=0.130, max_hinge_degrees=12.6, min_knee_forward_degrees=-52.0, max_knee_forward_degrees=74.0, min_lateral_separation=-0.757)
+DIST_TOL = 0.01    # T12: a frame whose leg-to-leg distance is more than this under the clips' minimum counts (m)
+HINGE_TOL = 5.0    # T13: a bent knee more than this over the clips' largest hinge deviation counts (degrees); over 90 is a reversed knee
+KFWD_TOL = 10.0    # T14: a bent knee's direction more than this outside the clips' range counts (degrees)
+BENT = 10.0        # T13 / T14 look at knees flexed at least this much (degrees)
+START_S = 0.8      # a strafe start: the first 0.8 s of seg0; a reversal: the first 0.5 s of seg1 / seg2; a stop: seg3
+REV_S = 0.5
+
+def leg_window(rows, i, seg_start):
+    """The window class of a frame: start, reversal, steady, stop, or other (home walk, rest)."""
+    leg = rows[i]['leg']
+    if ':' not in leg: return 'other'
+    ph = leg.split(':', 1)[1]
+    if ph == 'seg3': return 'stop'
+    if ph not in ('seg0', 'seg1', 'seg2'): return 'other'
+    dt = fnum(rows[i], 't') - seg_start.get(leg, fnum(rows[i], 't'))
+    if ph == 'seg0': return 'start' if dt <= START_S else 'steady'
+    return 'reversal' if dt <= REV_S else 'steady'
+
+def legs_check(path, baseline_path=None, out_csv=None, report_only=False):
+    rows = load(path)
+    if not rows or 'legdist_cm' not in rows[0]:
+        print("legs: the trace has no leg columns (a build before strafe-legs-1206)"); return False
+    b = dict(LEG_BASELINE)
+    if baseline_path:
+        import json
+        with open(baseline_path) as f: j = json.load(f).get('strafe_set', {})
+        for k in b:
+            if j.get(k) is not None: b[k] = j[k]
+    floor = (b['min_leg_distance'] - DIST_TOL) * 100
+    hinge_max = b['max_hinge_degrees'] + HINGE_TOL
+    kmin, kmax = b['min_knee_forward_degrees'] - KFWD_TOL, b['max_knee_forward_degrees'] + KFWD_TOL
+    seg_start = {}
+    for r in rows: seg_start.setdefault(r['leg'], fnum(r, 't'))
+    # the posture of each leg number, from its seg3 (as the stop gate) or seg0
+    mode_of = {}
+    for r in rows:
+        if ':' not in r['leg']: continue
+        n, ph = r['leg'].split(':', 1)
+        if ph in ('seg0', 'seg3') and (n not in mode_of or ph == 'seg3'):
+            st = r['state'].split('/')[0]
+            mode_of[n] = 'aim' if st.startswith('aim') else 'ready' if 'ready' in st else 'relaxed'
+    W = collections.OrderedDict()
+    def bucket(k): return W.setdefault(k, dict(frames=0, t12=0, t13=0, rev=0, t14=0, cross=0, min_dist=float('inf'), min_sep=float('inf'), max_hinge=0.0, kfwd_lo=float('inf'), kfwd_hi=float('-inf'),
+                                             eps12=0, eps13=0, legs12=set(), legs13=set(), hinge_acts=0, apart_acts=0))
+    prev_bad = {}
+    prev_acts = None
+    for i, r in enumerate(rows):
+        win = leg_window(rows, i, seg_start)
+        n = r['leg'].split(':', 1)[0] if ':' in r['leg'] else '-'
+        mode = mode_of.get(n, '-')
+        for key in ((win, mode), (win, 'all')):
+            w = bucket(key)
+            w['frames'] += 1
+        d = fnum(r, 'legdist_cm'); sep = fnum(r, 'sep_cm')
+        acts = (fnum(r, 'hinge_acts'), fnum(r, 'apart_acts'))
+        da = (0.0, 0.0) if prev_acts is None else (max(0.0, acts[0] - prev_acts[0]), max(0.0, acts[1] - prev_acts[1]))
+        prev_acts = acts
+        bad12 = d == d and d < floor
+        bad13 = rev = bad14 = False
+        hmax = 0.0
+        for side in 'lr':
+            fl, hg, kf = fnum(r, side + '_flex'), fnum(r, side + '_hinge'), fnum(r, side + '_kfwd')
+            if not (fl == fl and fl >= BENT): continue
+            if hg == hg:
+                hmax = max(hmax, hg)
+                if hg > hinge_max: bad13 = True
+                if hg > 90: rev = True
+            if kf == kf and not (kmin <= kf <= kmax): bad14 = True
+        for key in ((win, mode), (win, 'all')):
+            w = W[key]
+            if bad12: w['t12'] += 1; w['legs12'].add(n)
+            if bad13: w['t13'] += 1; w['legs13'].add(n)
+            if rev: w['rev'] += 1
+            if bad14: w['t14'] += 1
+            if sep == sep and sep < 0: w['cross'] += 1
+            if d == d: w['min_dist'] = min(w['min_dist'], d)
+            if sep == sep: w['min_sep'] = min(w['min_sep'], sep)
+            w['max_hinge'] = max(w['max_hinge'], hmax)
+            for side in 'lr':
+                kf, fl = fnum(r, side + '_kfwd'), fnum(r, side + '_flex')
+                if kf == kf and fl == fl and fl >= BENT: w['kfwd_lo'] = min(w['kfwd_lo'], kf); w['kfwd_hi'] = max(w['kfwd_hi'], kf)
+            w['hinge_acts'] += da[0]; w['apart_acts'] += da[1]
+            if bad12 and not prev_bad.get((key, 12)): w['eps12'] += 1
+            if bad13 and not prev_bad.get((key, 13)): w['eps13'] += 1
+            prev_bad[(key, 12)] = bad12; prev_bad[(key, 13)] = bad13
+    print(f"legs: {len(rows)} frames; baseline (the clips' own): leg distance min {b['min_leg_distance'] * 100:.1f} cm, hinge deviation max {b['max_hinge_degrees']:.1f} deg, knee direction "
+          f"{b['min_knee_forward_degrees']:.0f}..{b['max_knee_forward_degrees']:.0f} deg, lateral separation min {b['min_lateral_separation'] * 100:.1f} cm (the clips cross: informational)")
+    print(f"      faults: T12 leg distance under {floor:.1f} cm; T13 bent knee (flex >= {BENT:.0f}) off the hinge over {hinge_max:.1f} deg (reversed: over 90); T14 knee direction outside {kmin:.0f}..{kmax:.0f} deg")
+    fails = []
+    out = []
+    for (win, mode), w in W.items():
+        if not w['frames']: continue
+        md = w['min_dist'] if w['min_dist'] != float('inf') else float('nan')
+        ms = w['min_sep'] if w['min_sep'] != float('inf') else float('nan')
+        lo = w['kfwd_lo'] if w['kfwd_lo'] != float('inf') else float('nan'); hi = w['kfwd_hi'] if w['kfwd_hi'] != float('-inf') else float('nan')
+        line = (f"{win:8s} {mode:7s} frames {w['frames']:6d}: T12 {w['t12']:4d} frames / {w['eps12']:3d} episodes / {len(w['legs12']):3d} legs (min dist {md:5.1f} cm); "
+                f"T13 {w['t13']:4d} / {w['eps13']:3d} / {len(w['legs13']):3d} (reversed {w['rev']}, max hinge {w['max_hinge']:5.1f}); T14 {w['t14']:4d} (knee dir {lo:4.0f}..{hi:4.0f}); "
+                f"crossed {w['cross']:4d} (min sep {ms:6.1f} cm); rule acts hinge {w['hinge_acts']:.0f} apart {w['apart_acts']:.0f}")
+        print(line)
+        out.append(dict(window=win, mode=mode, frames=w['frames'], t12=w['t12'], t12_eps=w['eps12'], t12_legs=len(w['legs12']), min_dist_cm=md, t13=w['t13'], t13_eps=w['eps13'],
+                        t13_legs=len(w['legs13']), reversed=w['rev'], max_hinge=w['max_hinge'], t14=w['t14'], kfwd_lo=lo, kfwd_hi=hi, crossed=w['cross'], min_sep_cm=ms,
+                        hinge_acts=w['hinge_acts'], apart_acts=w['apart_acts']))
+        if mode == 'all' and win in ('start', 'stop'):
+            if w['t12']: fails.append(f"T12 {win} {w['t12']}")
+            if w['t13']: fails.append(f"T13 {win} {w['t13']}")
+    if out_csv and out:
+        with open(out_csv, 'w', newline='') as f:
+            wr = csv.DictWriter(f, fieldnames=list(out[0].keys())); wr.writeheader()
+            for o in out: wr.writerow(o)
+    print("LEGS GATE (strafe starts and stops, T12 + T13): " + ("PASS" if not fails else "FAIL " + "; ".join(fails)) + (" (report only)" if report_only else ""))
+    return not fails
+
 def med(v):
     v = sorted(x for x in v if x == x)
     return v[len(v) // 2] if v else float('nan')
@@ -487,7 +603,11 @@ def main():
     ap.add_argument('--reps', type=int, default=5)
     ap.add_argument('--flips')
     ap.add_argument('--remote')
+    ap.add_argument('--legs')
+    ap.add_argument('--leg-baseline')
+    ap.add_argument('--legs-csv')
     a = ap.parse_args()
+    if a.legs: sys.exit(0 if legs_check(a.legs, a.leg_baseline, a.legs_csv, a.report_only) or a.report_only else 1)
     if a.remote: sys.exit(0 if remote(a.remote) or a.report_only else 1)
     if a.sprint_log: sys.exit(0 if sprint_log(a.sprint_log, a.expect, a.reps) else 1)
     if a.flips:

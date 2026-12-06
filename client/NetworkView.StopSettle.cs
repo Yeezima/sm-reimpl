@@ -61,8 +61,10 @@ public partial class NetworkView
     void StopSettleStep(CharacterViewer character, PlayerState s, LocoTrack t, bool own, float? throwTime)
     {
         if (NoTurns || CharacterViewer.NoFootPins || CharacterViewer.NoLegIk) return;   // no settle of either kind
+        if (CharacterViewer.OriginalStrafeFade) return;   // strafe-legs-1206 L2: --original-strafe-fade: no steps, the boots slide in the graphs' run-to-idle blend (NetworkView.StrafeEdges.cs)
         var st = StopSettleOf(s.PlayerId);
         var v = own && _client is not null ? _client.Predicted.Velocity : s.Velocity;
+        StrafeHeadingNote(s, t, new System.Numerics.Vector2(v.X, v.Y));   // strafe-legs-1206 L2: the heading a stop ends
         float raw = MathF.Sqrt(v.X * v.X + v.Y * v.Y);
         int id = s.PlayerId;
         // An action, death or a charge drops a settle at once (as M40-T5 did); review M5: the sprint, its edges, the brace and the air let it go with the slide (M40-T5 released on the
@@ -84,7 +86,7 @@ public partial class NetworkView
                 if (own && FeelTrace.Enabled && _stopPoseDebug++ < 8 && RestPoseOf(s) is { } shown)   // test aid: the rest pose the settle aims at
                     GD.Print($"STOPPOSE blend {shown.Blend:F3} blended {shown.Blended} aiming {s.Aiming} ready {HipReady(s)} heavy {HeavyStaysReady(s)}: " + string.Join(" ", Array.ConvertAll(shown.Pose, p => $"{p.Clip}={p.Weight:F2}")));
                 if (RestPoseOf(s) is { } rest)
-                    character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f), rest.Blended, RootOffsetOf(s, own)));
+                    character.BeginStopSettle(new CharacterViewer.StopSettleRequest(rest.Pose, rest.Blend, verdict == StopSettleVerdict.BeginAtRest, FootPinRules.ExpectedRestSeconds(raw, 0f), rest.Blended, RootOffsetOf(s, own), Strafe: StrafeStopNow(t)));
                 break;
             case StopSettleVerdict.Rest: character.StopSettleBody(true, 0f, RootOffsetOf(s, own)); break;
             case StopSettleVerdict.Release:
