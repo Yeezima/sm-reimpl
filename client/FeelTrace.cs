@@ -9,7 +9,8 @@ namespace SmClient;
 /// Test aid (player feel item 2; off by default, no effect without the flag): <c>--feel-trace &lt;csv&gt;</c>. One row per drawn frame for the OWN character, written after every character is posed
 /// (process priority 1002, after the transition probe): engine frame, connected time, the client's sim tick, the predicted position and velocity, the drawn root, the body and aim
 /// yaw, both ankles and toes in world space, the pelvis, the right hand (weapon), the settle (foot pin) state, the stance key, the dominant clip and time, and the blend layers
-/// (weights, cadence, phase). Input ticks from the scripted bot go to a second file (<c>&lt;csv&gt;.input.csv</c>).
+/// (weights, cadence, phase), and the legs' measures (batch strafe-legs-1206: lateral ankle separation, leg-to-leg distance, knee flexion / hinge deviation / bend direction, the leg rules' acts;
+/// <see cref="CharacterViewer.LegTraceColumns"/>). Input ticks from the scripted bot go to a second file (<c>&lt;csv&gt;.input.csv</c>).
 /// </summary>
 public partial class FeelTrace : Node
 {
@@ -49,7 +50,8 @@ public partial class FeelTrace : Node
             _csv.WriteLine("frame,t,tick,leg,state,pred_x,pred_y,pred_z,vel_x,vel_y,shown_x,shown_y,root_x,root_y,root_z,body_yaw,aim_yaw," +
                            "la_x,la_y,la_z,lt_x,lt_y,lt_z,ra_x,ra_y,ra_z,rt_x,rt_y,rt_z,pel_x,pel_y,pel_z,hand_x,hand_y,hand_z," +
                            "settle,clock,hold,l_phase,l_stepat,l_steplen,l_pinned,r_phase,r_stepat,r_steplen,r_pinned," +
-                           "stop_mode,rest_clock,blend,l_state,l_u,l_steps,r_state,r_u,r_steps,resid_max_cm,reach_early,early_lands,correction_cm,pin_err_before_cm,pin_err_after_cm,releases,corr_releases,released,stance,clip,clip_t,gait,layers");
+                           "stop_mode,rest_clock,blend,l_state,l_u,l_steps,r_state,r_u,r_steps,resid_max_cm,reach_early,early_lands,correction_cm,pin_err_before_cm,pin_err_after_cm,releases,corr_releases,released,stance,clip,clip_t,gait,layers," +
+                           "sep_cm,legdist_cm,l_flex,l_hinge,l_kfwd,r_flex,r_hinge,r_kfwd,hinge_acts,apart_acts");
             _inputs = new StreamWriter(path + ".input.csv") { AutoFlush = true };
             _inputs.WriteLine("tick,t,leg,x,y,buttons");
         }
@@ -74,7 +76,7 @@ public partial class FeelTrace : Node
         string layers = c.LayerDebug().Replace(',', ';');
         _csv.WriteLine($"{Engine.GetProcessFrames()},{Time:F4},{Tick},{NetworkView.StrafeSweepLeg},{State},{V(PredPos)},{PredVel.X:F3},{PredVel.Y:F3},{ShownPos.X:F4},{ShownPos.Y:F4},{V(root)},{BodyYaw:F4},{AimYaw:F4}," +
                        $"{V(B("RIG_L_Foot"))},{V(B("RIG_L_Toe"))},{V(B("RIG_R_Foot"))},{V(B("RIG_R_Toe"))},{V(B("RIG_Pelvis"))},{V(B("RIG_R_Hand"))}," +
-                       $"{c.PinDebug()},{c.StanceKey ?? "-"},{c.Playing ?? "-"},{(ct?.Time ?? -1f):F3},{Gait.Replace(',', ';')},{layers}");
+                       $"{c.PinDebug()},{c.StanceKey ?? "-"},{c.Playing ?? "-"},{(ct?.Time ?? -1f):F3},{Gait.Replace(',', ';')},{layers},{c.LegTraceColumns()}");
     }
 
     public override void _ExitTree()

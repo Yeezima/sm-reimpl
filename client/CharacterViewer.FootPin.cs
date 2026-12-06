@@ -699,6 +699,7 @@ public partial class CharacterViewer
                 }
             }
         }
+        KeepLegsApart(StopShare(0), StopShare(1));   // strafe-legs-1206: a stepping boot goes around the planted leg, not through it
         if (_stop[0].State == StopBoot.Off && _stop[1].State == StopBoot.Off) _stopActive = false;
         // QA re-gate (2026-12-02): a turn that was not finite or had no length ends the settle this frame (the pose's own feet next frame) instead of failing every frame after it.
         if (_stopDegenerate) { _stopDegenerate = false; CancelSettle(); StopDegenerateEnds++; }
@@ -740,7 +741,11 @@ public partial class CharacterViewer
             _skeleton.SetBonePoseRotation(_legs[i].Foot, (calfRotation.Inverse() * (skeletonRotationInverse * b.HoldRotWorld)).Normalized());
             _pinErrAfter = MathF.Max(_pinErrAfter, (g * _skeleton.GetBoneGlobalPose(_legs[i].Foot).Origin).DistanceTo(b.HoldWorld));
         }
+        KeepLegsApart(StopShare(0), StopShare(1));   // strafe-legs-1206
     }
+
+    /// <summary>strafe-legs-1206: a stop boot's share of the leg separation's push (a held or landed boot stays where it is pinned).</summary>
+    float StopShare(int i) => _stop[i].State is StopBoot.Held or StopBoot.Landed ? 0f : 1f;
 
     Transform3D _stopPoseTransform;
     int _stopEarly;

@@ -21,8 +21,10 @@ public partial class CharacterViewer
 {
     sealed class Leg
     {
-        public int Pelvis, Thigh, Calf, Foot;
+        public int Pelvis, Thigh, Calf, Foot, Toe = -1;
         public int[] Chain = Array.Empty<int>();   // root first, down to the foot
+        /// <summary>strafe-legs-1206: the knee's hinge axis in the thigh's frame (the reference calf rotation applied to the original's calf-local knee axis; <see cref="SmContent.LegGeometry.HingeInThigh"/>).</summary>
+        public Vector3 HingeInThigh;
     }
 
     Leg[]? _legs;
@@ -55,9 +57,12 @@ public partial class CharacterViewer
             var chain = new List<int>();
             for (int b = foot; b >= 0; b = sk.Parents[b]) chain.Add(b);
             chain.Reverse();
-            legs.Add(new Leg { Pelvis = sk.Parents[thigh], Thigh = thigh, Calf = calf, Foot = foot, Chain = chain.ToArray() });
+            var hinge = SmContent.LegGeometry.HingeInThigh(sk.ReferencePose[calf].Rotation, SmContent.LegGeometry.KneeAxisInCalf);
+            legs.Add(new Leg { Pelvis = sk.Parents[thigh], Thigh = thigh, Calf = calf, Foot = foot, Toe = Find($"RIG_{side}_Toe"), Chain = chain.ToArray(), HingeInThigh = new Vector3(hinge.X, hinge.Y, hinge.Z) });
         }
         _legs = legs.ToArray();
+        // strafe-legs-1206: the leg rules hold for the marine rig (its bones and foot-IK data were measured); another rig (the Ork boy) keeps its legs as before.
+        _legRules = !OldStrafeLegs && _legs.Length == 2 && Find("RIG_L_Thigh") >= 0 && Find("RIG_R_Thigh") >= 0;
     }
 
     void IkBegin() { _ikClips = 0; _ikWeight = 0f; _ikTarget[0] = _ikTarget[1] = Vector3.Zero; }
@@ -93,6 +98,7 @@ public partial class CharacterViewer
     void IkApply(float amount)
     {
         if (_legs is null || _skeleton is null || _ikWeight <= 1e-4f || amount <= 1e-3f || NoLegIk) return;
+        bool solved = false;
         for (int i = 0; i < _legs.Length; i++)
         {
             var leg = _legs[i];
@@ -113,7 +119,10 @@ public partial class CharacterViewer
             if (MathF.Abs(d - distance) > 1e-3f) { IkUnreachable++; IkWorstShortfall = MathF.Max(IkWorstShortfall, MathF.Abs(d - distance)); }
             if (ankle.DistanceTo(wanted) > IkWorstMove) { IkWorstMove = ankle.DistanceTo(wanted); if (AnimProbe.Enabled) IkWorstWhere = LayerDebug() + $" amount {amount:F2}"; }
             SolveLeg(leg, wanted);
+            solved = true;
         }
+        // strafe-legs-1206: the corrected legs do not pass through each other (both ankles may move).
+        if (solved) KeepLegsApart(1f, 1f);
     }
 
     /// <summary>
@@ -137,12 +146,17 @@ public partial class CharacterViewer
         float a = (l1 * l1 - l2 * l2 + d * d) / (2f * d);
         float h = MathF.Sqrt(MathF.Max(l1 * l1 - a * a, 0f));
         var bend = (knee - hip) - u * (knee - hip).Dot(u);
-        if (bend.LengthSquared() < 1e-8f) bend = u.Cross(Vector3.Right).LengthSquared() > 1e-6f ? u.Cross(Vector3.Right) : u.Cross(Vector3.Up);
-        bend = bend.Normalized();
+        if (_legRules) bend = HingeBend(leg, thigh, hip, knee, ankle, u, bend);
+        else
+        {
+            if (bend.LengthSquared() < 1e-8f) bend = u.Cross(Vector3.Right).LengthSquared() > 1e-6f ? u.Cross(Vector3.Right) : u.Cross(Vector3.Up);
+            bend = bend.Normalized();
+        }
         var newKnee = hip + u * a + bend * h;
         var newAnkle = hip + u * d;
         // Rotate the thigh so the knee goes there (the calf and foot follow), then the calf so the ankle does, keeping the foot's blended orientation.
         var q1 = Swing(knee - hip, newKnee - hip);
+        if (_legRules) q1 = HingeTwist(leg, thigh, hip, knee, ankle, newKnee, newAnkle, q1);   // strafe-legs-1206: the calf turns about the hinge
         var thighRot = q1 * thigh.Basis.GetRotationQuaternion();
         var calfRot = q1 * calf.Basis.GetRotationQuaternion();
         var ankleAfter = newKnee + q1 * (ankle - knee);
