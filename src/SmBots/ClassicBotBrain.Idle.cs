@@ -72,7 +72,12 @@ public sealed partial class ClassicBotBrain
     internal IReadOnlyList<BotCoverSpot>? IdleSpotsNow => _idleSpots;
 
     /// <summary>Per tick at the top of <see cref="BotInput"/>.</summary>
-    void BotIdleTickStart() { _idleState = IdleState.None; _botSawEnemy = false; }
+    void BotIdleTickStart() { _idleState = IdleState.None; _idleCtx = IdleCtx.None; _botSawEnemy = false; }
+
+    /// <summary>Which idle cycle ran this tick (the classification's split; R3 repair): the centre lull, the chase near the centre, a Seize support spot, a Seize capper.</summary>
+    enum IdleCtx { None, Lull, Chase, Support, Capper }
+    IdleCtx _idleCtx;
+    readonly double[] _ctxTime = new double[5], _ctxPause = new double[5];
 
     /// <summary>The fight saw <paramref name="enemy"/>: the hunt's memory, and the idle cycle starts again after the fight.</summary>
     void BotIdleSaw(PlayerState enemy)
@@ -207,6 +212,7 @@ public sealed partial class ClassicBotBrain
     PlayerInput? BotIdleArea(PlayerState me, uint tick, IdleArea area, BotMapPlan? plan)
     {
         if (area.Loop.Count == 0) return null;
+        _idleCtx = area.Key >= 2000 ? IdleCtx.Capper : area.Key >= 1000 ? IdleCtx.Support : IdleCtx.Lull;
         double now = _connectedFor;
         var cycle = IdleCycle;
         if (now - _idleLastTick > 1.0) _idleInterrupted = true;   // back from a chase, a walk to a point or a retreat: a fresh stretch, no stale goal
@@ -242,6 +248,7 @@ public sealed partial class ClassicBotBrain
         bool pausing = _idleAreaKey == 1 && _idleSpot is not null;
         if (Flat(me.Position, plan.Centre) > BotIdleRules.ChaseCentreRadius + (pausing ? 5f : 0f)) return null;
         if (!ReferenceEquals(plan, _patrolPlan)) { _patrolPlan = plan; _patrolPoints = BotIdleRules.PatrolPoints(plan, BotForwardHold(plan)); }
+        _idleCtx = IdleCtx.Chase;
         var area = new IdleArea(1, plan.Centre, BotIdleRules.ChaseCentreRadius + 5f, _patrolPoints, BotMapPlan.Spread(BotRank(me), Math.Max(_patrolPoints.Count, 1)), true, true, false,
             IdleMix, enemy.Position, "chase centre", FaceArea: true);
         double now = _connectedFor;
@@ -542,6 +549,8 @@ public sealed partial class ClassicBotBrain
         double dt = _config.TickSeconds;
         float speed = MathF.Sqrt(me.Velocity.X * me.Velocity.X + me.Velocity.Y * me.Velocity.Y);
         bool moving = speed >= 0.4f || !me.Grounded;
+        _ctxTime[(int)_idleCtx] += dt;
+        if (_idleState is IdleState.Pause or IdleState.Peek) _ctxPause[(int)_idleCtx] += dt;
         // R3 repair: the still time a pause spends off its cover spot (at the peek cell), per excursion; two peeks that merge show here as one long stand.
         if (_idleState is IdleState.Pause or IdleState.Peek && _idleSpot is { } sp && Flat(me.Position, sp.Spot) > 0.5f)
         {
@@ -614,6 +623,7 @@ public sealed partial class ClassicBotBrain
         GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} idle stats{(IdleOn ? "" : " (old idle)")}: moving {_idleMoving:F1} s, cover pause {_idlePause:F1} s, peek {_idlePeek:F1} s, " +
                  $"still open {_idleOpen:F1} s (longest {_idleOpenLongest:F1} s, over 1 s {_idleOpenOver}), still cover {_idleCover:F1} s, capper still {_idleCapper:F1} s, retreat {_idleRetreat:F1} s, " +
                  $"other {_idleOther:F1} s; pauses {c?.Pauses ?? 0}, patrol legs {c?.PatrolLegs ?? 0}, hunt legs {c?.HuntLegs ?? 0}, assist legs {c?.AssistLegs ?? 0}, guards {_stillTimer.Fired}; " +
-                 $"peek still off cover longest {Math.Max(_peekStillLongest, _peekRunStill):F1} s, over 1 s {_peekStillOver}; blocked walking {_idleBlocked:F1} s (longest {_idleBlockedLongest:F1} s, over 1 s {_idleBlockedOver})");
+                 $"peek still off cover longest {Math.Max(_peekStillLongest, _peekRunStill):F1} s, over 1 s {_peekStillOver}; blocked walking {_idleBlocked:F1} s (longest {_idleBlockedLongest:F1} s, over 1 s {_idleBlockedOver}); " +
+                 $"cycle lull {_ctxTime[1]:F1} s (paused {_ctxPause[1]:F1} s), chase centre {_ctxTime[2]:F1} s (paused {_ctxPause[2]:F1} s), support {_ctxTime[3]:F1} s (paused {_ctxPause[3]:F1} s), capper {_ctxTime[4]:F1} s (paused {_ctxPause[4]:F1} s)");
     }
 }
