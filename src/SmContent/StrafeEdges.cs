@@ -71,6 +71,10 @@ public static class StrafeEdges
         if (!Bow(start, end, other, out float missing, out float at, out var along)) return Vector3.Zero;
         float sign = side > 0f ? 1f : side < 0f ? -1f : SideOf(start, end, other, preferSide, along);
         var dir = new Vector3(-along.Y, along.X, 0f) * sign;
+        // The clearance is kept from the boot on the bow's side: a boot that drifted onto the latched side (offset toward the bow, positive) needs that much more depth; decided afresh
+        // (the boot on the far side, offset -d) this is the clearance less d, as before.
+        var (_, closest, _) = ClosestOnStep(start, end, other);
+        missing = MathF.Max(missing, StepClearance + Vector3.Dot(Flat(other - closest), dir));
         // The bow's height at the closest point is sin(pi at); scale it so that point gains the missing clearance (the closest point rarely sits at an end: a step that only ends near the boot is
         // its landing spot's business, and the bow is capped).
         float shape = MathF.Sin(MathF.PI * Math.Clamp(at, BowAtMin, 1f - BowAtMin));

@@ -84,6 +84,10 @@ public class StrafeEdgesTests
         Assert.True(StrafeEdges.ArcOffset(start, end, after, 0.5f, Vector3.UnitY).Y < 0f);           // decided afresh it flips behind
         var latched = StrafeEdges.ArcOffset(start, end, after, 0.5f, Vector3.UnitY, side);
         Assert.True(latched.Y > 0.15f);                                                                // latched it stays in front
+        // ...and keeps the clearance from the boot now on that side (the depth counts the drift): a boot 3 cm in front of the line.
+        var drifted = new Vector3(0f, 0.03f, 0f);
+        var mid = StrafeEdges.ArcOffset(start, end, drifted, 0.5f, Vector3.UnitY, side);
+        Assert.True(mid.Y - drifted.Y >= StrafeEdges.StepClearance - 1e-3f);
         Assert.Equal(StrafeEdges.ArcOffset(start, end, before, 0.5f, Vector3.UnitY), StrafeEdges.ArcOffset(start, end, before, 0.5f, Vector3.UnitY, side));
         // No bow needed: no side to latch.
         Assert.Equal(0f, StrafeEdges.ArcSide(new(-0.3f, -0.3f, 0f), new(-0.3f, 0.4f, 0f), new(0.15f, 0f, 0f), Vector3.UnitY));
