@@ -57,25 +57,8 @@ public static class LegGeometry
     /// <summary>The distance between segments [p1, q1] and [p2, q2] (closest points, clamped to the segments).</summary>
     public static float SegmentDistance(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2)
     {
-        Vector3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
-        float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), f = Vector3.Dot(d2, r);
-        float s, t;
-        if (a <= 1e-10f && e <= 1e-10f) return r.Length();
-        if (a <= 1e-10f) { s = 0f; t = Math.Clamp(f / e, 0f, 1f); }
-        else
-        {
-            float c = Vector3.Dot(d1, r);
-            if (e <= 1e-10f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
-            else
-            {
-                float b = Vector3.Dot(d1, d2), denom = a * e - b * b;
-                s = denom > 1e-10f ? Math.Clamp((b * f - c * e) / denom, 0f, 1f) : 0f;
-                t = (b * s + f) / e;
-                if (t < 0f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
-                else if (t > 1f) { t = 1f; s = Math.Clamp((b - c) / a, 0f, 1f); }
-            }
-        }
-        return (p1 + d1 * s - (p2 + d2 * t)).Length();
+        ClosestPoints(p1, q1, p2, q2, out var c1, out var c2, out _, out _);
+        return (c1 - c2).Length();
     }
 
     /// <summary>
@@ -134,6 +117,8 @@ public static class LegGeometry
     public static Vector3 HingeBend(Vector3 current, Vector3 u, Vector3 hingeAxis, float sign, float toleranceDegrees, out bool changed)
     {
         changed = false;
+        // Review M2 (repair round 1): a non-finite input passes every "too small" guard and reached MathF.Sign(NaN), which throws inside the pose; it is left as it is instead.
+        if (!Finite(current) || !Finite(u) || !Finite(hingeAxis) || !float.IsFinite(sign) || !float.IsFinite(toleranceDegrees)) return current;
         var want = Vector3.Cross(u, hingeAxis * sign);
         bool hasCurrent = current.LengthSquared() > 1e-10f;
         if (want.LengthSquared() < 1e-8f) return hasCurrent ? Vector3.Normalize(current) : current;
@@ -142,11 +127,137 @@ public static class LegGeometry
         var cur = Vector3.Normalize(current);
         float angle = MathF.Atan2(Vector3.Dot(Vector3.Cross(want, cur), u), Vector3.Dot(want, cur));   // signed angle from want to cur about u
         float tol = toleranceDegrees * MathF.PI / 180f;
-        if (MathF.Abs(angle) <= tol) return cur;
+        if (!float.IsFinite(angle) || MathF.Abs(angle) <= tol) return cur;
         changed = true;
         float to = MathF.Sign(angle) * tol;
         return Vector3.Normalize(Vector3.Transform(want, Quaternion.CreateFromAxisAngle(u, to)));
     }
+
+    /// <summary>
+    /// The thigh twist that keeps a solved knee on the hinge (radians, signed, about the new thigh direction; 0 for none): <paramref name="carriedAxis"/> is the hinge axis after the thigh's swing,
+    /// <paramref name="newThigh"/> and <paramref name="newShin"/> the solved hip-to-knee and knee-to-ankle. When the leg plane's normal is more than <paramref name="allowDegrees"/> from the carried
+    /// axis (times <paramref name="sign"/>) about the thigh, the twist turns it back by the excess only, so the knee stays where the solve put it. 0 for a straight leg (under
+    /// <see cref="StraightFlexDegrees"/>), a degenerate or non-finite input (review M2). The client applies it as a rotation about the normalised <paramref name="newThigh"/>.
+    /// </summary>
+    public static float HingeTwistAngle(Vector3 newThigh, Vector3 newShin, Vector3 carriedAxis, float sign, float allowDegrees)
+    {
+        if (!Finite(newThigh) || !Finite(newShin) || !Finite(carriedAxis) || !float.IsFinite(sign) || !float.IsFinite(allowDegrees)) return 0f;
+        var n = Vector3.Cross(newThigh, newShin);
+        if (newThigh.LengthSquared() < 1e-8f || n.LengthSquared() < 1e-10f || newShin.LengthSquared() < 1e-10f) return 0f;
+        var k1 = Vector3.Normalize(newThigh); n = Vector3.Normalize(n);
+        float flex = MathF.Acos(Math.Clamp(Vector3.Dot(k1, Vector3.Normalize(newShin)), -1f, 1f)) * 180f / MathF.PI;
+        if (flex < StraightFlexDegrees) return 0f;   // straight enough legs have no plane to keep
+        var h = carriedAxis * sign;
+        var hp = h - k1 * Vector3.Dot(h, k1);
+        if (hp.LengthSquared() < 1e-8f) return 0f;
+        hp = Vector3.Normalize(hp);
+        float phi = MathF.Atan2(Vector3.Dot(Vector3.Cross(hp, n), k1), Vector3.Dot(hp, n));   // signed angle from the carried axis to the plane normal, about the thigh
+        if (!float.IsFinite(phi)) return 0f;
+        float excess = MathF.Abs(phi) - allowDegrees * MathF.PI / 180f;
+        return excess > 0f ? (phi < 0f ? -excess : excess) : 0f;
+    }
+
+    /// <summary>
+    /// The nearest points of two legs' segments (thigh, calf, foot), their distance, and how far down each leg the nearest point is (0 at the hip, 1 at the ankle, over 1 on the foot).
+    /// False when either leg has no segment of finite length. Allocates nothing (review M5).
+    /// </summary>
+    public static bool NearestPoints(LegPoints left, LegPoints right, out float distance, out Vector3 onLeft, out Vector3 onRight, out float alongLeft, out float alongRight)
+    {
+        distance = float.MaxValue; onLeft = onRight = Vector3.Zero; alongLeft = alongRight = 1f;
+        Span<(Vector3 A, Vector3 B)> l = stackalloc (Vector3, Vector3)[3];
+        Span<(Vector3 A, Vector3 B)> r = stackalloc (Vector3, Vector3)[3];
+        int nl = Segments(left, l), nr = Segments(right, r);
+        float lenL = left.Hip.Equals(left.Ankle) ? 1f : Vector3.Distance(left.Hip, left.Knee) + Vector3.Distance(left.Knee, left.Ankle);
+        float lenR = right.Hip.Equals(right.Ankle) ? 1f : Vector3.Distance(right.Hip, right.Knee) + Vector3.Distance(right.Knee, right.Ankle);
+        bool any = false;
+        float startL = 0f;
+        for (int i = 0; i < nl; i++)
+        {
+            float segL = Vector3.Distance(l[i].A, l[i].B), startR = 0f;
+            for (int j = 0; j < nr; j++)
+            {
+                float segR = Vector3.Distance(r[j].A, r[j].B);
+                ClosestPoints(l[i].A, l[i].B, r[j].A, r[j].B, out var pa, out var pb, out float sa, out float sb);
+                float d = Vector3.Distance(pa, pb);
+                if (d < distance)
+                {
+                    any = true; distance = d; onLeft = pa; onRight = pb;
+                    alongLeft = (startL + sa * segL) / MathF.Max(lenL, 1e-3f);
+                    alongRight = (startR + sb * segR) / MathF.Max(lenR, 1e-3f);
+                }
+                startR += segR;
+            }
+            startL += segL;
+        }
+        return any;
+    }
+
+    /// <summary>A separation contact high on a leg (its nearest point under this share of the way from the hip to the ankle) is not the ankle's to fix (ours).</summary>
+    public const float ApartAlongSkip = 0.15f;
+
+    /// <summary>The ankle's push is the missing distance divided by how far down the leg the contact is, never by less than this (ours): at most about 2.9 times the missing distance.</summary>
+    public const float ApartLeverMin = 0.35f;
+
+    /// <summary>A separation push aims this far past the floor (m; ours), so the next pass does not find the same contact at the floor's edge.</summary>
+    public const float ApartMargin = 0.005f;
+
+    /// <summary>
+    /// One pass of the leg separation (the client's leg rules): when the two legs' segments come closer than <paramref name="floor"/>, the horizontal ankle pushes (perpendicular to
+    /// <paramref name="up"/>) that move them apart, away from the other leg's nearest point (touching: along the hips' axis), shared by <paramref name="leftShare"/> / <paramref name="rightShare"/>
+    /// (0 = held), scaled by how far down the leg the contact is (<see cref="ApartLeverMin"/>, <see cref="ApartAlongSkip"/>) and capped at <paramref name="maxPush"/>.
+    /// Returns false when the legs are apart (or the input is degenerate): nothing to do. True with zero pushes when the contact is no ankle's to fix.
+    /// </summary>
+    public static bool ApartPushes(LegPoints left, LegPoints right, Vector3 up, float floor, float leftShare, float rightShare, float maxPush, out Vector3 pushLeft, out Vector3 pushRight)
+    {
+        pushLeft = pushRight = Vector3.Zero;
+        float total = leftShare + rightShare;
+        if (!(total > 1e-6f)) return false;
+        if (!NearestPoints(left, right, out float d, out var cl, out var cr, out float alongL, out float alongR) || !(d < floor)) return false;
+        var dir = cl - cr;
+        dir -= up * Vector3.Dot(dir, up);
+        if (dir.LengthSquared() < 1e-8f)
+        {
+            dir = left.Hip - right.Hip;   // touching: apart along the hips' axis (right hip to left hip, for the left leg)
+            dir -= up * Vector3.Dot(dir, up);
+            if (dir.LengthSquared() < 1e-8f) return false;
+        }
+        dir = Vector3.Normalize(dir);
+        float missing = floor - d + ApartMargin;
+        for (int i = 0; i < 2; i++)
+        {
+            float share = i == 0 ? leftShare : rightShare;
+            float alongRaw = i == 0 ? alongL : alongR;
+            if (share <= 0f || alongRaw < ApartAlongSkip) continue;
+            float along = Math.Clamp(alongRaw, ApartLeverMin, 1f);
+            var push = (i == 0 ? dir : -dir) * MathF.Min(missing * share / total / along, maxPush);
+            if (i == 0) pushLeft = push; else pushRight = push;
+        }
+        return true;
+    }
+
+    static void ClosestPoints(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2, out Vector3 c1, out Vector3 c2, out float s, out float t)
+    {
+        Vector3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+        float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), f = Vector3.Dot(d2, r);
+        if (a <= 1e-10f && e <= 1e-10f) { s = t = 0f; }
+        else if (a <= 1e-10f) { s = 0f; t = Math.Clamp(f / e, 0f, 1f); }
+        else
+        {
+            float c = Vector3.Dot(d1, r);
+            if (e <= 1e-10f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
+            else
+            {
+                float b = Vector3.Dot(d1, d2), denom = a * e - b * b;
+                s = denom > 1e-10f ? Math.Clamp((b * f - c * e) / denom, 0f, 1f) : 0f;
+                t = (b * s + f) / e;
+                if (t < 0f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
+                else if (t > 1f) { t = 1f; s = Math.Clamp((b - c) / a, 0f, 1f); }
+            }
+        }
+        c1 = p1 + d1 * s; c2 = p2 + d2 * t;
+    }
+
+    static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
     /// <summary>
     /// Keeps two wanted ankles at least <paramref name="minSeparation"/> apart along the hips' right axis (right minus left): when they are closer (or crossed), they are moved apart along

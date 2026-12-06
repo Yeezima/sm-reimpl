@@ -10,7 +10,7 @@ namespace SmClient;
 /// Strafe start and stop (batch strafe-legs-1206 milestone L2; ours, presentation only; every profile and mode, the own marine, remote players and bots). The networked view decides what
 /// is a strafe start or stop (<see cref="StrafeEdges.IsStrafe"/>: 30 to 150 degrees off forward) and hands it to the viewer (CharacterViewer.StrafeEdges.cs):
 /// <list type="bullet">
-/// <item>A start from standing (the relaxed or ready run's blend entered while the target stance is not a gait, its damped speed near zero): with <c>--strafe-start-foot</c> the gait starts on the strafe side's foot
+/// <item>A start from standing (the relaxed or ready run's blend entered while the target stance is not a gait and the body stood planted last frame or this one; <see cref="StrafeEdges.FromStanding"/>): with <c>--strafe-start-foot</c> the gait starts on the strafe side's foot
 /// (<see cref="StrafeEdges.StartPhase"/>), the leg correction is per layer for <see cref="StrafeEdges.StartWindowSeconds"/>, and the ready run takes the graph's walk-on-the-spot band until its
 /// damped speed reaches the walk band (<see cref="StrafeWosUntilSpeed"/>; the relaxed run always had it).</item>
 /// <item>A stop whose last heading was a strafe: the stop settle's steps go around the other boot (<see cref="CharacterViewer.StopSettleRequest.Strafe"/>).</item>
@@ -24,13 +24,15 @@ public partial class NetworkView
     /// <summary>The ready run's walk-on-the-spot band of a strafe start gives way to the usual ready blend at this damped speed (m/s): the graph's walk band, where the band's weight is 0 and both blends pose alike.</summary>
     const float StrafeWosUntilSpeed = 2.0f;
 
-    /// <summary>A start counts as from standing while the damped speed it starts from is below this (m/s; ours): above it the marine was already moving (a posture change, a landing).</summary>
+    /// <summary>A quick return to the gait (within <see cref="VelocityDamper.GapSeconds"/> of its last frame) counts as a start from standing while the damped speed is below this (m/s; ours).
+    /// After a longer gap only the standing flags count (<see cref="StrafeEdges.FromStanding"/>; review M3): a roll, jump, melee or sprint exit is not a start.</summary>
     const float StrafeStartFromSpeed = 0.5f;
 
     sealed class StrafeEdgeTrack
     {
         public float Right, Forward;   // the last heading the marine moved at (body frame, m/s), for its stop
         public bool Wos;               // the ready run's walk-on-the-spot band holds (a strafe start's first steps)
+        public double WosUntil;        // review M7: the band ends with the start window at the latest
     }
 
     readonly ConditionalWeakTable<LocoTrack, StrafeEdgeTrack> _strafeEdges = new();
@@ -52,7 +54,9 @@ public partial class NetworkView
         bool inGait = character.StanceKey?.StartsWith("gait:", StringComparison.Ordinal) == true;
         if (inGait) return fadeSeconds;
         double since = double.IsFinite(t.GaitAt) ? _connectedFor - t.GaitAt : double.PositiveInfinity;
-        bool fromStand = since > VelocityDamper.GapSeconds || t.Damper.Value.Length() < StrafeStartFromSpeed;
+        bool fromStand = StrafeEdges.FromStanding(t.PrevStanding, t.WasStanding, since, t.Damper.Value.Length(), VelocityDamper.GapSeconds, StrafeStartFromSpeed,
+            flagsKnown: !NoTurns && TurnData() is not null);   // review M3: BodyYawFor clears the flags through actions and keeps them false without turns
+
         if (!fromStand) return fadeSeconds;
         if (CharacterViewer.OriginalStrafeFade) fadeSeconds = CharacterViewer.OriginalStartBlend;   // every start from standing: the graphs' 'Idle To Nav'
         var se = StrafeEdgeOf(t);
@@ -63,17 +67,19 @@ public partial class NetworkView
         StrafeStartsBegun++;
         character.StrafeStartFor(StrafeEdges.StartWindowSeconds);
         if (!CharacterViewer.OriginalStrafeFade) character.SeedStrafePhase(StrafeEdges.StartPhase(right));
-        se.Wos = ready;
+        se.Wos = ready && t.Damper.Value.Length() < StrafeWosUntilSpeed;   // review M3: a start already at the walk band takes the usual ready layer and its own fade
+        se.WosUntil = _connectedFor + StrafeEdges.StartWindowSeconds;
         return fadeSeconds;
     }
 
-    /// <summary>After the blend is posed (<paramref name="placed"/>: it showed): drops a seed nothing took and ends the ready walk-on-the-spot band at the walk band or when the marine stands.</summary>
+    /// <summary>After the blend is posed (<paramref name="placed"/>: it showed): drops a seed nothing took and ends the ready walk-on-the-spot band at the walk band, when the marine stands, or at the
+    /// end of the start window (<see cref="StrafeEdges.StartWindowSeconds"/>; review M7: a marine that stays slow does not keep the band).</summary>
     void StrafeStartEnd(CharacterViewer character, LocoTrack t, bool placed)
     {
         if (CharacterViewer.OldStrafeLegs) return;
         character.ClearStrafeSeed();
         var se = StrafeEdgeOf(t);
-        if (se.Wos && (!placed || t.Damper.Value.Length() >= StrafeWosUntilSpeed)) se.Wos = false;
+        if (se.Wos && (!placed || t.Damper.Value.Length() >= StrafeWosUntilSpeed || _connectedFor >= se.WosUntil)) se.Wos = false;   // review M7: and at the end of the start window
     }
 
     /// <summary>Each stop-settle step (<see cref="StopSettleStep"/>): keeps the heading the marine last moved at (body frame), for the strafe flag of its stop.</summary>

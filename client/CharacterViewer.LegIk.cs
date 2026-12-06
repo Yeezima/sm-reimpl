@@ -136,6 +136,8 @@ public partial class CharacterViewer
         var calf = _skeleton.GetBoneGlobalPose(leg.Calf);
         var foot = _skeleton.GetBoneGlobalPose(leg.Foot);
         Vector3 hip = thigh.Origin, knee = calf.Origin, ankle = foot.Origin;
+        // strafe-legs-1206 review M2: a wanted ankle or a pose that is not finite leaves the leg as posed (the old solve wrote bad rotations; the rules' maths would have thrown).
+        if (_legRules && !(wanted.IsFinite() && hip.IsFinite() && knee.IsFinite() && ankle.IsFinite())) { LegSolvesNotFinite++; return; }
         float l1 = hip.DistanceTo(knee), l2 = knee.DistanceTo(ankle);
         var toWanted = wanted - hip;
         float distance = toWanted.Length();
@@ -146,7 +148,8 @@ public partial class CharacterViewer
         float a = (l1 * l1 - l2 * l2 + d * d) / (2f * d);
         float h = MathF.Sqrt(MathF.Max(l1 * l1 - a * a, 0f));
         var bend = (knee - hip) - u * (knee - hip).Dot(u);
-        if (_legRules) bend = HingeBend(leg, thigh, hip, knee, ankle, u, bend);
+        var hinge = _legRules ? HingeOf(leg, thigh, hip, knee, ankle) : default;   // review M5: the axis and allowance once per solve
+        if (_legRules) bend = HingeBend(hinge, u, bend);
         else
         {
             if (bend.LengthSquared() < 1e-8f) bend = u.Cross(Vector3.Right).LengthSquared() > 1e-6f ? u.Cross(Vector3.Right) : u.Cross(Vector3.Up);
@@ -156,7 +159,7 @@ public partial class CharacterViewer
         var newAnkle = hip + u * d;
         // Rotate the thigh so the knee goes there (the calf and foot follow), then the calf so the ankle does, keeping the foot's blended orientation.
         var q1 = Swing(knee - hip, newKnee - hip);
-        if (_legRules) q1 = HingeTwist(leg, thigh, hip, knee, ankle, newKnee, newAnkle, q1);   // strafe-legs-1206: the calf turns about the hinge
+        if (_legRules) q1 = HingeTwist(hinge, hip, newKnee, newAnkle, q1);   // strafe-legs-1206: the calf turns about the hinge
         var thighRot = q1 * thigh.Basis.GetRotationQuaternion();
         var calfRot = q1 * calf.Basis.GetRotationQuaternion();
         var ankleAfter = newKnee + q1 * (ankle - knee);

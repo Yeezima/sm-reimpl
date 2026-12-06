@@ -21,9 +21,15 @@ namespace SmClient;
 /// </summary>
 public partial class CharacterViewer
 {
-    /// <summary><c>--no-strafe-start</c> (test aid): strafe starts as after L1 (no start legs, no start phase, no ready walk-on-the-spot band).</summary>
-    public static readonly bool NoStrafeStart = OldStrafeLegs || OS.GetCmdlineUserArgs().Contains("--no-strafe-start");
-    /// <summary><c>--no-strafe-stop</c> (test aid): strafe stops as after L1 (straight steps, the usual step order).</summary>
+    // Review M6 (repair round 1): the switches that depend on --old-strafe-legs are properties, so the precedence does not rest on the order of static initialisers across partial files.
+    static readonly bool NoStrafeStartArg = OS.GetCmdlineUserArgs().Contains("--no-strafe-start"), NoStrafeStopArg = OS.GetCmdlineUserArgs().Contains("--no-strafe-stop"),
+        OriginalStrafeFadeArg = OS.GetCmdlineUserArgs().Contains("--original-strafe-fade");
+
+    /// <summary><c>--no-strafe-start</c> (test aid): strafe starts as after L1 (no start legs, no start phase, no ready walk-on-the-spot band). On with <c>--old-strafe-legs</c>.</summary>
+    public static bool NoStrafeStart => OldStrafeLegs || NoStrafeStartArg;
+    /// <summary><c>--no-strafe-stop</c> (test aid): strafe stops as after L1 (straight steps, the usual step order). On with <c>--old-strafe-legs</c>.</summary>
+    public static bool NoStrafeStop => OldStrafeLegs || NoStrafeStopArg;
+
     /// <summary>
     /// <c>--strafe-start-foot</c> (test aid, off by default): the gait of a strafe start begins on the strafe side's foot (<see cref="StrafeEdges.StartPhase"/>). Measured in L2 (48-leg start sweeps,
     /// bolter): the start window was clean with or without it (T12 / T13 0), but stops after a fixed seed had more end residuals and reach clamps in the ready run (5 legs of 16 against 1 to 2),
@@ -32,14 +38,13 @@ public partial class CharacterViewer
     public static readonly bool StrafeStartFoot = OS.GetCmdlineUserArgs().Contains("--strafe-start-foot");
     /// <summary><c>--strafe-start-foot-flip</c> (test aid, with --strafe-start-foot): the start foot the other way round (a strafe to the left starts at the left foot's plant).</summary>
     public static readonly bool StrafeStartFootFlip = OS.GetCmdlineUserArgs().Contains("--strafe-start-foot-flip");
-    public static readonly bool NoStrafeStop = OldStrafeLegs || OS.GetCmdlineUserArgs().Contains("--no-strafe-stop");
 
     /// <summary>
     /// <c>--original-strafe-fade</c> (launch switch, owner 2026-12-06: "build the fade and put it behind a toggle", "Launch switch only"): the original's idle / run fade at every start and stop
     /// (the graphs' 'Idle To Nav' 0.333 s in, 'Nav to Idle' 0.333 s relaxed, 0.15 s ready, 0.1 s aim out), no stop steps (the boots slide as in SM1), the leg rules still on.
     /// <c>--old-strafe-legs</c> wins over it.
     /// </summary>
-    public static readonly bool OriginalStrafeFade = !OldStrafeLegs && OS.GetCmdlineUserArgs().Contains("--original-strafe-fade");
+    public static bool OriginalStrafeFade => !OldStrafeLegs && OriginalStrafeFadeArg;
 
     /// <summary>The graphs' idle-to-run blend ('Idle To Nav', relaxed and ready, s; original, graph-dump SM_Bolter_NAV): the start fade under <see cref="OriginalStrafeFade"/>.</summary>
     public const float OriginalStartBlend = 0.333f;
@@ -158,7 +163,9 @@ public partial class CharacterViewer
         if (b.ToPose || !(b.Lift > 0f)) return Vector3.Zero;
         ref var o = ref _stop[1 - i];
         var other = o.State is StopBoot.Held or StopBoot.Landed ? toSkeleton * o.HoldWorld : _skeleton.GetBoneGlobalPose(_legs[1 - i].Foot).Origin;
-        var arc = StrafeEdges.ArcOffset(N(start), N(end), N(other), u, System.Numerics.Vector3.UnitY);   // a path straight through the boot goes around its front (the rig's Y)
+        // A path straight through the boot goes around its front (the rig's Y). Review M4: the side is decided once per step (the first frame that needs a bow) and kept.
+        if (b.ArcSide == 0f) b.ArcSide = StrafeEdges.ArcSide(N(start), N(end), N(other), System.Numerics.Vector3.UnitY);
+        var arc = StrafeEdges.ArcOffset(N(start), N(end), N(other), u, System.Numerics.Vector3.UnitY, b.ArcSide);
         if (arc.LengthSquared() > 0f) StrafeArcFrames++;
         return new Vector3(arc.X, arc.Y, arc.Z);
     }
