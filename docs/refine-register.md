@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4930 spec table rows: **3709 tagged**, 795 not tagged (read from data with high confidence), 426 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 922 rows of the changes document.
+Scanned 4935 spec table rows: **3714 tagged**, 795 not tagged (read from data with high confidence), 426 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 922 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,22 +49,22 @@ Scanned 4930 spec table rows: **3709 tagged**, 795 not tagged (read from data wi
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 104 | 93 | 27 | 41 | 7 |
+| Networking and render smoothing | 109 | 98 | 27 | 46 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3709** | 3375 | 2533 | 1101 | 37 |
+| **All areas** | **3714** | 3380 | 2533 | 1106 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2448 |
+| kind: ours | 2453 |
 | confidence: medium | 1257 |
 | confidence: low | 1163 |
 | notes: ours | 507 |
 | kind: interpretation | 482 |
-| notes: estimate | 411 |
+| notes: estimate | 416 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
@@ -3387,7 +3387,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (104)
+### Networking and render smoothing (109)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3448,8 +3448,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-78E7EEB1` | Gunner charged cover | per sighting (a new enemy, or one seen again after **2 s**), with chance **0.3** the first press in the sighting's first **1.5 s** starts a charged shot (share, s) | kind: ours; notes: estimate | owner part 2-3 ("SOMETIMES acts as charged-shot cover") | Gunner charged cover: compare with SM1 by feel or video. Ours: per sighting (a new enemy, or one seen again after 2 s), with chance… | ☐ |
 | `R-837411BA` | Equipment on advances | Assaults, Gunslinger and Grenadier throw (the brain's own throw rule and blast safety) on a push in sight and on the way to a Seize point too (the Grenadier at enemies on or near its point: point denial), not only in the standing fight | kind: ours; notes: estimate | owner part 1 | Equipment on advances: compare with SM1 by feel or video. Ours: Assaults, Gunslinger and Grenadier throw (the brain's own throw rule… | ☐ |
 | `R-034C4620` | Hammer specials | Hammerfall dashes but never hops on an approach, so its pack keeps the power for the jump and pound | kind: ours; notes: estimate | owner part 2-3 ("Hammerfall saves pack power for a pound") | Hammer specials: compare with SM1 by feel or video. Ours: Hammerfall dashes but never hops on an approach, so its pack keeps… | ☐ |
+| `R-EF147984` | Hammer specials: hop-swing | a bot whose first light attack has the hop-swing rule (the thunder hammer and the maul: `MeleeStep.HopSwing`) with its target **3.2-7 m** away (flat), free on the ground with the dash not cooling and floor between, taps Jump (the hop) toward it and presses… (m, s) | kind: ours; notes: estimate | owner profile round 2026-12-01 ("ALL hammer marines use the hop>swing combo as part of their melee"); lead ruling R2c | Hammer specials: hop-swing: compare with SM1 by feel or video. Ours: a bot whose first light attack has the hop-swing rule (the thunder… | ☐ |
 | `R-1086267D` | Hearing | an enemy outside its spawn room the bot does not fight is heard within gunfire (its aiming or charging flag) **40 m**, a jump pack **30 m**, steps faster than **4 m/s** **15 m**, times **0.75** at step 1 and the skill step's sound factor (1-1.5: **30-45 m**… (m, s) | kind: ours; notes: estimate | owner part 3 ("a bit LOWER than moderate", the moderate baseline) | Hearing: compare with SM1 by feel or video. Ours: an enemy outside its spawn room the bot does not fight is heard… | ☐ |
 | `R-DD635F36` | Overwhelmed retreat | the bot sees **2 or more** more enemies within **25 m** than living teammates within **15 m** of it: the existing retreat to cover starts at any health; at most one such start per **12 s** (m, s) | kind: ours; notes: estimate | owner part 3 (the "sees 2 or more enemies than friendlies" half; who shot it is not in the snapshot) | Overwhelmed retreat: compare with SM1 by feel or video. Ours: the bot sees 2 or more more enemies within 25 m than living teammates… | ☐ |
+| `R-DEF59323` | Overwhelmed retreat: crossfire | also overwhelmed (same retreat, same 12 s spacing): the bot lost health or armour in the last **1.5 s** while it sees two enemies (within 25 m, outside their spawn room) more than **60 deg** apart round it; friendlies near it do not cancel this half (s, deg) | kind: ours; notes: estimate | owner part 3 ("shot from 2 directions"); lead ruling R2c (damage taken while two seen enemies stand > 60 deg apart counts) | Overwhelmed retreat: crossfire: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: also overwhelmed (same retreat, same 12 s spacing): the bot lost… | ☐ |
+| `R-AA82DAE2` | Supply runs: when | a bot (Classic strategy, `mp_` map, alive, on a team) not fighting for **1.5 s**, and not a Seize Ground capper, that is low on ammunition for a carried weapon the drop refills (under **half** of a full reserve, or of a full clip for a weapon without a… (s, share) | kind: ours; notes: estimate | approved item "supply runs" (owner 2026-12-06); lead ruling R2c | Supply runs: when: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a bot (Classic strategy, mp_ map, alive, on a team) not fighting for… | ☐ |
+| `R-8D4F0AD1` | Supply runs: which drop | the nearest live drop within **25 m** (flat) and **4 m** of height that it can reach in time (straight distance x **1.4** at the run speed + **3 s** to spare within the drop's lifetime less its age, the age counted from when the bot first saw it) and that its… (m, s, share) | kind: ours; notes: estimate | ours | Supply runs: which drop: compare with SM1 by feel or video. Ours: the nearest live drop within 25 m (flat) and 4 m of height that it… | ☐ |
+| `R-FC7A5184` | Supply runs: pickup | it walks (sprinting as any walk) along the navigation graph to the drop and, within the drop's interact radius (the data's 4 m), stands and presses interact on every other tick (the world collects on the press edge); a fight, nothing left short or the drop… (tick) | kind: ours; notes: estimate | ours (the client test aid `--bot-pickups` pressed the same way) | Supply runs: pickup: compare with SM1 by feel or video. Ours: it walks (sprinting as any walk) along the navigation graph to the… | ☐ |
 | `R-C907393E` | Movement style | a jump-pack bot dashes and hops as it advances on what it fights (as on a push); Tacticals keep their roll and charge | kind: ours; notes: estimate | approved item | Movement style: compare with SM1 by timing a run over a known distance. Ours: a jump-pack bot dashes and hops as it advances on what it fights (as… | ☐ |
 | `R-1B557012` | Annihilation team pushes | push windows of **15 s** every **60 s** on the match clock (time left), the sides **30 s** apart; a bot joins a window with its profile's `PushJoin` (drawn per window); joined, it takes no vantage holds and advances on what it fights from its band's near edge (s, share) | kind: ours; notes: estimate | owner part 1 (join 20-40 % long range, 60-70 % mobile heavies, every push close Tacticals) | Annihilation team pushes: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: push windows of 15 s every 60 s on the match clock (time left), the… | ☐ |
 | `R-E5896477` | Capture eagerness | the order in which a side's bots take a Seize point's capper slots: `CaptureWeight` (raider, shocktrooper, gunslinger **0.7** ... marksman, lancer, tankhunter **0.1**), then id; teammates' weights from the preset behind their scoreboard names (share) | kind: ours; notes: estimate | owner part 1-3 (close Tacticals first, long range 10-20 %) | Capture eagerness: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the order in which a side's bots take a Seize point's capper slots:… | ☐ |

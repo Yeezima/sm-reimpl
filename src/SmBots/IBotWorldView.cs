@@ -61,4 +61,8 @@ public interface IBotWorldView
     /// (the Warfront retainers and the tests read nothing from it).
     /// </summary>
     IReadOnlyList<ScoreEntry> Roster => [];
+    /// <summary>
+    /// The live death drops as the server's pickup messages list them (bot rollback R2c, supply runs); empty by default (the Warfront retainers and the tests that do not set it).
+    /// </summary>
+    IReadOnlyList<PickupView> Pickups => [];
 }
