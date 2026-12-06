@@ -78,7 +78,9 @@ public partial class NetworkView
         if (prior.Frame == frame) return prior.At;
         var t = HipOf(s.PlayerId);
         bool hopFlight = InHopFlight(s);
-        bool jumping = s.Jump is not (JumpPhase.None or JumpPhase.TakeOff);
+        // A jump-pack jump once it leaves the ground (the take-off on the ground is shared with the hop; another player's slim record reads every jump phase, the hop's take-off
+        // included, as Ascent, so the ground test tells them apart as JumpView does).
+        bool jumping = s.Jump switch { JumpPhase.None or JumpPhase.TakeOff => false, JumpPhase.Ascent or JumpPhase.Hang or JumpPhase.Fall => !s.Grounded, _ => true };
         bool sprinting = s.SprintStop || EdgeOf(s.PlayerId).SprintLast;
         if (prior.Frame != ulong.MaxValue && prior.Frame + 1 < frame) prior.At = double.NegativeInfinity;   // a frame drawn by another path (a strike, a throw, a reaction clip ...) took the body: the hold is over
         bool taken = MoveFireAim.HoldTaken(s.Alive, s.Reaction != ReactionKind.None, s.MeleeStep > 0, s.SwitchLeft > 0f, s.ReloadLeft > 0f, s.Throwing, s.Rush != RushPhase.None, jumping, sprinting, s.Aiming, hopFlight);
@@ -87,7 +89,7 @@ public partial class NetworkView
         double at = MoveFireAim.HoldNext(prior.At, _connectedFor, shotNow, pistol, hopFlight, taken, OldHopArmHoldArg);
         _mfHold[s.PlayerId] = (at, frame);
         if (LogHopHoldArg && at != prior.At)
-            GD.Print($"HOPHOLD t {_connectedFor:F3} P{s.PlayerId} {(s.PlayerId == _client?.PlayerId ? "own" : "seen")} {(double.IsFinite(at) ? double.IsFinite(prior.At) ? "restart" : "start" : "end")} at {HopPhase(s)}{(taken ? " (taken)" : "")}");
+            GD.Print($"HOPHOLD t {_connectedFor:F3} P{s.PlayerId} {(s.PlayerId == _client?.PlayerId ? "own" : "seen")} {(double.IsFinite(at) ? MoveFireAim.HoldLive(_connectedFor - prior.At) ? "restart" : "start" : "end")} at {HopPhase(s)}{(taken ? " (taken)" : "")}");
         return at;
     }
 
