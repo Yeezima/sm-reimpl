@@ -94,6 +94,58 @@ public class StrafeEdgesTests
     }
 
     [Fact]
+    public void AnEndOnStepBowsAsInL2()
+    {
+        // Review N1 (repair round 2): a step 20 cm along X whose closest point to the other boot is an end (the boot behind the start or beyond the end, a little to the side). L2's depth was
+        // (clearance - d) / sin(pi * 0.1); R1 took the sideways offset in place of d and went to the 30 cm cap.
+        var start = new Vector3(0f, 0f, 0f); var end = new Vector3(0.20f, 0f, 0f);
+        float shape = MathF.Sin(MathF.PI * StrafeEdges.BowAtMin);
+        foreach (var other in new[] { new Vector3(-0.15f, 0.03f, 0f), new Vector3(-0.20f, 0.02f, 0f), new Vector3(0.40f, 0.02f, 0f) })
+        {
+            float d = MathF.Min(new Vector2(other.X - start.X, other.Y).Length(), new Vector2(other.X - end.X, other.Y).Length());
+            float l2Depth = MathF.Min(StrafeEdges.MaxArc, (StrafeEdges.StepClearance - d) / MathF.Max(shape, StrafeEdges.BowShapeFloor));
+            var mid = StrafeEdges.ArcOffset(start, end, other, 0.5f, Vector3.UnitY);
+            Assert.Equal(l2Depth, mid.Length(), 4);
+            Assert.True(mid.Y * other.Y < 0f);   // away from the boot
+            // Latched on the side it was decided on: the same.
+            float side = StrafeEdges.ArcSide(start, end, other, Vector3.UnitY);
+            Assert.Equal(l2Depth, StrafeEdges.ArcOffset(start, end, other, 0.5f, Vector3.UnitY, side).Length(), 4);
+        }
+        Assert.Equal(0.061f, StrafeEdges.ArcOffset(start, end, new(-0.20f, 0.02f, 0f), 0.5f, Vector3.UnitY).Length(), 3);   // the review's table: 6.1 cm (R1: 30 cm)
+    }
+
+    [Fact]
+    public void TheBowFadesOutAsTheDistanceCrossesTheClearance()
+    {
+        // Review N1: the other boot creeping away behind the start, across the 22 cm gate, decided afresh and latched on either side: the depth goes to 0 at the gate (no one-frame pop).
+        var start = new Vector3(0f, 0f, 0f); var end = new Vector3(0.20f, 0f, 0f);
+        foreach (float sideY in new[] { 0.02f, -0.02f })
+        foreach (float latched in new[] { 0f, 1f, -1f })
+        {
+            float prev = float.NaN;
+            for (float back = 0.200f; back <= 0.230f; back += 0.0005f)
+            {
+                var other = new Vector3(-back, sideY, 0f);
+                float depth = StrafeEdges.ArcOffset(start, end, other, 0.5f, Vector3.UnitY, latched).Length();
+                if (!float.IsNaN(prev)) Assert.True(MathF.Abs(depth - prev) < 0.01f, $"jump {prev:F4} -> {depth:F4} at {back:F4} (side {sideY}, latched {latched})");
+                prev = depth;
+            }
+            Assert.Equal(0f, prev);
+        }
+        // Inside the step, a boot that drifted onto the latched side still gets the clearance plus its drift (R1's M4 case, unchanged).
+        var drifted = new Vector3(0.10f, 0.03f, 0f);
+        Assert.Equal((StrafeEdges.StepClearance + 0.03f), StrafeEdges.ArcOffset(start, end, drifted, 0.5f, Vector3.UnitY, 1f).Y, 4);
+    }
+
+    [Fact]
+    public void AStartAfterAGapIsJudgedAtTheRawSpeed()
+    {
+        // Review N2: after a run that ended in a roll and a landing at rest the damper still holds the run's speed; a start from standing then reads the raw speed.
+        Assert.Equal(0.6f, StrafeEdges.StartSpeed(1.5, 0.25, rawSpeed: 0.6f, damperSpeed: 5.4f));
+        Assert.Equal(1.1f, StrafeEdges.StartSpeed(0.1, 0.25, rawSpeed: 3f, damperSpeed: 1.1f));
+    }
+
+    [Fact]
     public void NonFiniteStepPositionsGiveNoBow()
     {
         var nan = new Vector3(float.NaN, 0f, 0f);

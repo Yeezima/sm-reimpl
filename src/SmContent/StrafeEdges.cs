@@ -71,10 +71,13 @@ public static class StrafeEdges
         if (!Bow(start, end, other, out float missing, out float at, out var along)) return Vector3.Zero;
         float sign = side > 0f ? 1f : side < 0f ? -1f : SideOf(start, end, other, preferSide, along);
         var dir = new Vector3(-along.Y, along.X, 0f) * sign;
-        // The clearance is kept from the boot on the bow's side: a boot that drifted onto the latched side (offset toward the bow, positive) needs that much more depth; decided afresh
-        // (the boot on the far side, offset -d) this is the clearance less d, as before.
+        // Review N1 (repair round 2): the bow's depth counts only a boot on the bow's side. Decided afresh the other boot is never on that side (its offset x along the bow is -d inside the step,
+        // minus its sideways offset beyond an end), so the depth is the clearance less d, exactly as in L2, and goes to 0 as d reaches the clearance. A boot that drifted onto the latched side
+        // (x > 0) needs 2x more (inside the step: the clearance plus x); the extra is held within twice the missing clearance, so the depth still goes to 0 at the clearance (no one-frame pop
+        // when the distance crosses it; drifts of more than half the clearance, which a settling body does not make within one step, then keep less than the full clearance).
         var (_, closest, _) = ClosestOnStep(start, end, other);
-        missing = MathF.Max(missing, StepClearance + Vector3.Dot(Flat(other - closest), dir));
+        float x = Vector3.Dot(Flat(other - closest), dir);
+        if (x > 0f) missing += 2f * MathF.Min(x, missing);
         // The bow's height at the closest point is sin(pi at); scale it so that point gains the missing clearance (the closest point rarely sits at an end: a step that only ends near the boot is
         // its landing spot's business, and the bow is capped).
         float shape = MathF.Sin(MathF.PI * Math.Clamp(at, BowAtMin, 1f - BowAtMin));
@@ -130,6 +133,13 @@ public static class StrafeEdges
         if (!(sinceGaitSeconds > gapSeconds)) return slow;
         return flagsKnown ? prevStanding || wasStanding : true;
     }
+
+    /// <summary>
+    /// Review N2 (repair round 2): the speed a start from standing is judged at (m/s, ground). Within <paramref name="gapSeconds"/> of the last gait frame the damped speed
+    /// (<paramref name="damperSpeed"/>); after a longer gap the damper still holds that last gait frame's value until it is stepped (it then snaps to the raw speed), so the raw ground speed
+    /// (<paramref name="rawSpeed"/>).
+    /// </summary>
+    public static float StartSpeed(double sinceGaitSeconds, double gapSeconds, float rawSpeed, float damperSpeed) => sinceGaitSeconds > gapSeconds ? rawSpeed : damperSpeed;
 
     /// <summary>
     /// Which boot steps first in a stop where both are planted: the order whose two straight steps intrude less on the other boot (<see cref="Intrusion"/>: the first step against the other boot
