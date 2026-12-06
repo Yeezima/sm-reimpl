@@ -32,3 +32,7 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - In Extended, your own hits look as they did before the recent hit-effect change: no flash at the point of contact and no tick when armour breaks. Armour hits still crunch instead of clang. Faithful hits also go back to their earlier look.
 - Executions are off for now in Annihilation and Seize Ground: tapping Q after a melee kill does nothing there. Warfront keeps them.
 - The blood streak on hits is off for now in Annihilation and Seize Ground; hits on a character with no armour show the original red blood spray instead. Warfront keeps the streak.
+
+### Jump-pack pistol and strafing legs
+- Extended and Warfront: fire the bolt pistol during a jump-pack hop and the pistol arm now stays raised on target for 2 seconds; each shot restarts the 2 seconds. Thunder hammer and daemon maul carriers keep the pistol in hand during that time.
+- Legs no longer cross or bend the wrong way when you start or stop a strafe. This applies in every mode.
