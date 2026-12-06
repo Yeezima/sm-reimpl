@@ -31,14 +31,15 @@ public sealed partial class ClassicBotBrain
         var me = _client.Predicted;
         _botTurnLimit ??= new BotTurnLimit(Math.Max(_client.PlayerId, 0) * 49979687 + 3);
         int? closeId = null;
-        float bearing = 0f;
+        float bearing = 0f, closeDistance = float.MaxValue;
         if (NearestLivingTarget(me) is { } near && System.Numerics.Vector3.Distance(near.Position, me.Position) <= BotTurnLimit.CloseRange)
         {
             closeId = near.PlayerId;
             bearing = MathF.Atan2(-(near.Position.X - me.Position.X), near.Position.Y - me.Position.Y);   // direction (-sin yaw, cos yaw)
+            closeDistance = new System.Numerics.Vector2(near.Position.X - me.Position.X, near.Position.Y - me.Position.Y).Length();
         }
         int pausesBefore = _botTurnLimit.Pauses;
-        var (yaw, pitch) = _botTurnLimit.Step(_connectedFor, _config.TickSeconds, input.Yaw, input.Pitch, closeId, bearing, SkillStep);
+        var (yaw, pitch) = _botTurnLimit.Step(_connectedFor, _config.TickSeconds, input.Yaw, input.Pitch, closeId, bearing, SkillStep, closeDistance);
         if (_botTurnLimit.Pauses != pausesBefore && _bot)
             GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} turn: pause {_botTurnLimit.Pauses} after P{closeId} jumped round it (step {SkillStep}, cap {BotTurnLimit.CapDegreesPerSecond[SkillStep - BotSkillSteps.Min]:F0} deg/s)");
         float dy = BotTurnLimit.Wrap(yaw - input.Yaw);

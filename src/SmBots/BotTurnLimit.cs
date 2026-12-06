@@ -33,6 +33,9 @@ public sealed class BotTurnLimit
     /// <summary>Degrees the close enemy's bearing must be off the bot's view after the jump for a pause (a target still in the crosshair needs no reaction).</summary>
     public const float JumpOffAim = 30f;
 
+    /// <summary>Metres (flat) under which the close enemy's bearing swing is the bot's own point-blank motion, not a jump across: no pause (R2d, review polish 2; ours, estimate). The cap still applies.</summary>
+    public const float PauseMinDistance = 1.5f;
+
     /// <summary>Seconds after a pause ends before another can start (so a target that keeps dashing round the bot is still tracked between pauses).</summary>
     public const float Rearm = 0.6f;
 
@@ -75,9 +78,10 @@ public sealed class BotTurnLimit
 
     /// <summary>
     /// One input tick at <paramref name="now"/> (seconds) of <paramref name="dt"/> s: the view to send for the brain's wanted <paramref name="wantYaw"/>, <paramref name="wantPitch"/>.
-    /// <paramref name="closeTarget"/> and <paramref name="closeBearing"/> (yaw from the bot to it): the nearest enemy within <see cref="CloseRange"/>, or null when none.
+    /// <paramref name="closeTarget"/> and <paramref name="closeBearing"/> (yaw from the bot to it): the nearest enemy within <see cref="CloseRange"/>, or null when none;
+    /// <paramref name="closeDistance"/> its flat distance (under <see cref="PauseMinDistance"/>: no pause).
     /// </summary>
-    public (float Yaw, float Pitch) Step(double now, float dt, float wantYaw, float wantPitch, int? closeTarget, float closeBearing, int step)
+    public (float Yaw, float Pitch) Step(double now, float dt, float wantYaw, float wantPitch, int? closeTarget, float closeBearing, int step, float closeDistance = float.MaxValue)
     {
         if (!_has || now - _lastAt > FreshAfter) { _has = true; _yaw = wantYaw; _pitch = wantPitch; _hasBearing = false; _pause = 0f; _rearm = 0f; }
         _lastAt = now;
@@ -88,7 +92,7 @@ public sealed class BotTurnLimit
             return (wantYaw, wantPitch);
         }
         // A jump or dash across: the same enemy's bearing swung fast and ended well off the view.
-        if (_hasBearing && id == _target && _pause <= 0f && _rearm <= 0f && dt > 0f
+        if (_hasBearing && id == _target && _pause <= 0f && _rearm <= 0f && dt > 0f && closeDistance >= PauseMinDistance
             && MathF.Abs(Wrap(closeBearing - _bearing)) / dt >= JumpRate * Deg && MathF.Abs(Wrap(closeBearing - _yaw)) >= JumpOffAim * Deg)
         {
             var (lo, hi) = PauseRange(step);

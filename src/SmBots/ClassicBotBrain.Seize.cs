@@ -36,6 +36,7 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     PlayerInput? BotSeizeInput(PlayerState me, uint tick, double phase)
     {
+        _seizeCapper = false;   // R2d (review polish 5): set again below only when the Seize walk runs
         if (!SeizeGround || !me.Alive || _world.SeizeLayout is not { } layout || _botMelee || BotGoal is not null || BotRoute is not null) return null;
         var points = _client.Points;
         int best = BotSeizePoint(me, layout, points);
@@ -77,8 +78,9 @@ public sealed partial class ClassicBotBrain
             buttons = BotMeleeCancelHold(me, buttons);   // bot rollback 2026-12-06: no cut of a melee attack before its RangedAt (ClassicBotBrain.MeleeCombo.cs)
             // Bot rollback R2: equipment on the way to a point (the Grenadier's point denial, the Assaults; ClassicBotBrain.BotProfile.cs); a throw drops the trigger and the switch.
             var thrown = BotProfileThrow(me, enemy, targetDistance);
-            if (thrown != InputButtons.None || me.Throwing) buttons = thrown;
-            _botAimNow = thrown == InputButtons.None && !me.Throwing;   // M44a: the aim error applies to this ranged shot (ClassicBotBrain.BotAim.cs), not to a throw
+            bool throwing = ProfilesOn && (thrown != InputButtons.None || me.Throwing);   // R2d (review B2): off the profiles the walk sends as main did
+            if (throwing) buttons = thrown;
+            _botAimNow = !throwing;   // M44a: the aim error applies to this ranged shot (ClassicBotBrain.BotAim.cs), not to a throw
             _botAimTarget = enemy.PlayerId;     // the trigger discipline's reaction delay
             BotNoteEngagement(targetDistance);
         }

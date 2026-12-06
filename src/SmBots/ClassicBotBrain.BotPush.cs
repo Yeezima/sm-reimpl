@@ -191,8 +191,9 @@ public sealed partial class ClassicBotBrain
         if (to.LengthSquared() < 1e-6f) to = new Vector2(target.Position.X - me.Position.X, target.Position.Y - me.Position.Y).Normalized();
         var weapon = BotWeaponButtons(me, tick, target) & ~InputButtons.Switch;
         var thrown = BotProfileThrow(me, target, horizontal);   // bot rollback R2: equipment on the advance, and a bold push's opener (ClassicBotBrain.BotProfile.cs)
-        if (thrown != InputButtons.None || me.Throwing) weapon = InputButtons.None;
-        _botAimNow = thrown == InputButtons.None && !me.Throwing; _botAimTarget = target.PlayerId;
+        bool throwing = ProfilesOn && (thrown != InputButtons.None || me.Throwing);   // R2d (review B2): off the profiles (retainers, --bot-old-profiles) the push sends as main did
+        if (throwing) weapon = InputButtons.None;
+        _botAimNow = !throwing; _botAimTarget = target.PlayerId;
         BotNoteEngagement(horizontal);
         _botNote = $"pushing P{target.PlayerId} at {horizontal:F0} m (in sight)";
         var hop = BotHopButtons(me, tick, horizontal);

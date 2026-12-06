@@ -96,7 +96,7 @@ public class RetainerBrainTests(ITestOutputHelper output)
         public IReadOnlyList<PlayerState> Others => OthersList;
         public double ConnectedFor => Now;
         public SimConfig? Config { get; }
-        public CollisionWorld? Collision => null;
+        public CollisionWorld? Collision { get; set; }   // null (no collision) unless a test gives a floor
         public MatchView Match => new(MatchState.Playing, Team.None, 1000, 0, 0);
         public IReadOnlyList<ControlPointView> Points => [];
         public SeizeGroundInfo? SeizeLayout => null;
@@ -159,6 +159,49 @@ public class RetainerBrainTests(ITestOutputHelper output)
         }
         output.WriteLine($"class {cls}: {same}/{total} identical over {encounters} encounters");
         Assert.Equal(total, same);
+    }
+
+    static readonly Lazy<CollisionWorld> Floor = new(() => { var m = new NavigationTests.Level().Floor(-60, -60, 60, 60).Mesh(); return new CollisionWorld(m, m, null, []); });
+
+    [Theory]
+    [InlineData(0)]   // Tactical
+    [InlineData(1)]   // Assault
+    public void A_throw_under_way_during_a_push_in_sight_does_not_hold_back_a_retainers_trigger_as_on_main(int cls)
+    {
+        // Bot rollback R2d (review B2): the push in sight (ClassicBotBrain.BotPush.cs) drops the weapon buttons and the aim model during a throw only for a Classic PvP bot
+        // with its behaviour profile; a retainer (no profile) sends them as main did, throw or not. The bot's state shows a throw under way past its release the whole run.
+        var config = Config();
+        int retainerPushTicks = 0, retainerFire = 0, profilePushTicks = 0, profileFire = 0;
+        foreach (float distance in new[] { 12f, 16f, 20f, 24f })
+            foreach (bool profile in new[] { false, true })
+            {
+                var world = new FakeWorld(config, cls) { Collision = Floor.Value };   // the push needs a collision world
+                world.Me = world.Me with { Throwing = true, ThrowTime = 5f };
+                ClassicBotBrain brain;
+                if (profile) brain = new ClassicBotBrain(world, BotArgs.None, new ClassicBotOptions { SyncPlans = true }, BotLog.None) { ProfileOverride = BotProfiles.For("raider", "tactical") };
+                else
+                {
+                    var strategy = new WarfrontRetainerStrategy();
+                    strategy.Situation.Owner = new Vector3(0f, -3f, 0f);
+                    brain = Brain(world, strategy);
+                }
+                for (uint tick = 1; tick <= 3600; tick++)
+                {
+                    double t = tick / 30.0;
+                    float angle = (float)(t * 0.3);
+                    world.Now = t; world.OthersList.Clear();
+                    world.OthersList.Add(Ork(config, 7, new Vector3(MathF.Sin(angle) * distance, MathF.Cos(angle) * distance, 0f)));
+                    var input = brain.Hold(brain.Step(tick));
+                    if (!brain.Note.StartsWith("pushing P") || !brain.Note.EndsWith("(in sight)")) continue;
+                    bool fire = (input.Buttons & InputButtons.Fire) != 0;
+                    if (profile) { profilePushTicks++; if (fire) profileFire++; }
+                    else { retainerPushTicks++; if (fire) retainerFire++; }
+                }
+            }
+        output.WriteLine($"class {cls}: retainer push-in-sight ticks {retainerPushTicks} (Fire on {retainerFire}); profile bot {profilePushTicks} (Fire on {profileFire})");
+        Assert.True(retainerPushTicks > 0, "the retainer pushed in sight");
+        Assert.True(retainerFire > 0, "the retainer's trigger went out during the throw, as on main");
+        Assert.Equal(0, profileFire);   // the Classic PvP bot with its profile holds the trigger while it throws (bot rollback R2)
     }
 
     [Fact]

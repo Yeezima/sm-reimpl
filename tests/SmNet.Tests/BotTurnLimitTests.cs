@@ -102,6 +102,24 @@ public class BotTurnLimitTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_bearing_swing_of_a_target_under_1_5_m_is_the_bots_own_point_blank_motion_and_gives_no_pause()
+    {
+        // R2d (review polish 2): the same swing as a jump over, with the target 1 m away (no pause) and 3 m away (a pause).
+        foreach (var (distance, pauses) in new[] { (1.0f, 0), (BotTurnLimit.PauseMinDistance, 1), (3f, 1) })
+        {
+            var limit = new BotTurnLimit(5);
+            double t = 0;
+            for (int i = 0; i < 10; i++) limit.Step(t += Dt, Dt, 0f, 0f, 7, 0f, 1, distance);
+            for (int i = 1; i <= 30; i++)
+            {
+                float bearing = MathF.Min(i, 12) * (MathF.PI / 12f);
+                limit.Step(t += Dt, Dt, bearing, 0f, 7, bearing, 1, distance);
+            }
+            Assert.Equal(pauses, limit.Pauses);
+        }
+    }
+
+    [Fact]
     public void A_target_moving_round_the_bot_at_a_run_or_still_in_the_crosshair_gives_no_pause()
     {
         var limit = new BotTurnLimit(3);
