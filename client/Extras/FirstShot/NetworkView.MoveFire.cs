@@ -230,13 +230,15 @@ public partial class NetworkView
         {
             _mfPistolKept[id] = frame;
             stowed = false;
+            // M1 (re-review): HammerDrawPose ran before this hook; a stance it began under the hold (pistol up before the hop) is held off, so the restart below is the only draw.
+            if (_hammerDraw.TryGetValue(id, out var draw) && double.IsFinite(draw.Since)) _hammerDraw[id] = (true, double.NegativeInfinity);
             return;
         }
         _mfPistolKept.Remove(id);
         if (!keptLastFrame) return;
         bool stowedNow = stowed && HammerStance(state) && state.MeleeStep == 0 && state.Rush == RushPhase.None;
         bool armFree = _mfLocoFrame.TryGetValue(id, out var loco) && loco == frame && state.Reaction == ReactionKind.None && !state.Throwing && !state.Aiming && !state.Venting
-                       && LocoOf(id).Switch is null && !(_reloads.TryGetValue(id, out var reload) && reload.Player.Shown);
+                       && state.ReloadLeft <= 0f && state.SwitchLeft <= 0f && LocoOf(id).Switch is null && !(_reloads.TryGetValue(id, out var reload) && reload.Player.Shown);
         if (!MoveFireAim.HammerDrawAgain(keptLastFrame, keeps, stowedNow, armFree)) return;
         _hammerDraw[id] = (true, _connectedFor);   // HammerDrawPose plays the clip from now; HammerHoldsBothHands keeps the pistol in hand until its stow point
         stowed = false;
