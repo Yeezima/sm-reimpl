@@ -56,7 +56,7 @@ public partial class NetworkView
     }
     string? _hitSignatureArg;
 
-    /// <summary>Added content: the default treatment when no flag picks one (Classic Extended: B; owner 2026-12-02).</summary>
+    /// <summary>Added content: the default treatment when no flag picks one (Classic Extended: off since the owner's 2026-12-06 "old look default"; B from 2026-12-02).</summary>
     partial void ExtrasHitSignatureDefault(ref string treatment);
 
     /// <summary>Treatment A draws in this match (A, or B which includes it): Classic PvP only.</summary>
