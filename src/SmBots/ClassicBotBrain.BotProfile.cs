@@ -68,7 +68,7 @@ public sealed partial class ClassicBotBrain
     float BotBandBack(PlayerState me, float horizontal)
     {
         if (!ProfilesOn || horizontal >= Profile.BandMin || BotRole(me) == "assault" || PushTarget() is not null) return 0f;
-        if (SeizeGround && !BotOldSeize && _seizeJob == BotSeizeSync.Job.Capture) return 0f;   // a Seize capper keeps its point
+        if (SeizeGround && !BotOldSeize && _seizeCapper) return 0f;   // a Seize capper keeps its point
         if (Nav is { } nav && !nav.CanWalk(me.Position, new System.Numerics.Vector2(MathF.Sin(_yaw), -MathF.Cos(_yaw)) * BotStrafeCheck)) return 0f;
         _botBandBackTicks++;
         return -1f;
@@ -264,8 +264,8 @@ public sealed partial class ClassicBotBrain
     {
         if (!ProfilesOn || me.Team == Team.None || _client?.Collision is null) return false;
         float hp = me.Health + me.Shield;
-        if (me.Alive && hp < _overwhelmLastHp - 0.01f) _overwhelmHurtAt = _connectedFor;
-        _overwhelmLastHp = me.Alive ? hp : float.MaxValue;
+        if (me.Alive && !float.IsNaN(_overwhelmLastHp) && hp < _overwhelmLastHp - 0.01f) _overwhelmHurtAt = _connectedFor;
+        _overwhelmLastHp = me.Alive ? hp : float.NaN;   // R2d (review polish 7): the first health seen (a match start, a respawn) is the reference, not a loss
         int enemies = 0, friends = 0;
         _overwhelmBearings.Clear();
         foreach (var o in _lastOthers)
@@ -285,10 +285,12 @@ public sealed partial class ClassicBotBrain
         return true;
     }
 
-    float _overwhelmLastHp = float.MaxValue;
+    float _overwhelmLastHp = float.NaN;
     double _overwhelmHurtAt = double.NegativeInfinity;
     readonly List<float> _overwhelmBearings = new();
     int _botCrossfires;
+    /// <summary>Test seam (R2d): crossfire retreats started so far.</summary>
+    internal int CrossfiresSoFar => _botCrossfires;
 
     // ---- the log ----
 

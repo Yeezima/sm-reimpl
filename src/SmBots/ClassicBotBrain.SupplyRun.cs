@@ -33,12 +33,14 @@ public sealed partial class ClassicBotBrain
         BotNotePickups(pickups);
         if (!ProfilesOn || BotOldSupply || !me.Alive || me.Team == Team.None || _config?.Pickups is not { } spec || pickups.Count == 0) return BotEndSupplyRun();
         if (_connectedFor - _lastFightAt < BotSupplyRules.Quiet) return BotEndSupplyRun();
-        if (SeizeGround && !BotOldSeize && _seizeJob == BotSeizeSync.Job.Capture) return BotEndSupplyRun();   // a capper keeps its point
+        if (SeizeGround && !BotOldSeize && _seizeCapper) return BotEndSupplyRun();   // a capper keeps its point
         float speed = MathF.Max(_config.RunSpeed, 1f);
         PickupView? pick = null;
         float best = float.MaxValue;
+        var plan = Plan;
         foreach (var p in pickups)
         {
+            if (plan is not null && plan.InNoLoiterZone(p.Position)) continue;   // R2d (review polish 4): not at the enemy's door or start
             if (p.Type < 0 || p.Type >= spec.Types.Count) continue;
             var type = spec.Types[p.Type];
             float d = Flat(p.Position, me.Position);
