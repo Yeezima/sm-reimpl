@@ -58,7 +58,8 @@ public sealed partial class ClassicBotBrain
         _botRetreat ??= new BotRetreat();
         var body = Loadouts.Body(_config, me);
         bool was = _botRetreat.Active;
-        bool now = _botRetreat.Step(_connectedFor, me.Health / MathF.Max(body.HealthMax, 1f), me.Shield / MathF.Max(body.ShieldMax, 1f));
+        // Bot rollback R2: being overwhelmed starts a retreat at any health (ClassicBotBrain.BotProfile.cs).
+        bool now = _botRetreat.Step(_connectedFor, me.Health / MathF.Max(body.HealthMax, 1f), me.Shield / MathF.Max(body.ShieldMax, 1f), !_botRetreat.Active && BotOverwhelmed(me));
         if (now && !was)
         {
             _retreatSince = _connectedFor; _cover = null; _coverNone = false; _coverAt = double.NegativeInfinity;

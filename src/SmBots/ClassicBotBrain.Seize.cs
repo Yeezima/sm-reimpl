@@ -36,6 +36,7 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     PlayerInput? BotSeizeInput(PlayerState me, uint tick, double phase)
     {
+        _seizeCapper = false;   // R2d (review polish 5): set again below only when the Seize walk runs
         if (!SeizeGround || !me.Alive || _world.SeizeLayout is not { } layout || _botMelee || BotGoal is not null || BotRoute is not null) return null;
         var points = _client.Points;
         int best = BotSeizePoint(me, layout, points);
@@ -46,15 +47,24 @@ public sealed partial class ClassicBotBrain
         // Fight only an enemy it can see within BotFightRange (M19); otherwise it keeps walking without aiming at it.
         var target = BotFightTarget(me, out float targetDistance);
         bool fight = target is not null;
-        bool inside = bestDistance <= goal.Radius * BotPointInside;
-        _botSeizeNote = $"goal {PointLetter(best)} {bestDistance:F1} m{(inside ? " inside" : "")}{(Nav is null && _connectedFor < _botDetourUntil ? " detour" : "")}{(fight ? $" fighting at {targetDistance:F0} m (visible)" : "")}";
+        // Bot rollback R2, Seize sync (ClassicBotBrain.Seize.cs, BotSeizeSync): a capper walks to the point, the others to a cover or push spot fanned round it; both through a via point.
+        var (job, slot) = BotSeizeJob(me, layout, points, best, goal);
+        var stand = job == BotSeizeSync.Job.Capture ? BotPointStand(best, goal) : BotSupportStand(best, goal, job, slot, me);
+        float toStand = new Vector2(stand.X - me.Position.X, stand.Y - me.Position.Y).Length();
+        bool inside = job == BotSeizeSync.Job.Capture ? bestDistance <= goal.Radius * BotPointInside : toStand <= SupportArrived;
+        string jobText = job == BotSeizeSync.Job.Capture ? "" : $" {job.ToString().ToLowerInvariant()} spot {toStand:F0} m";
+        _botSeizeNote = $"goal {PointLetter(best)} {bestDistance:F1} m{jobText}{(inside ? " inside" : "")}{(Nav is null && _connectedFor < _botDetourUntil ? " detour" : "")}{(fight ? $" fighting at {targetDistance:F0} m (visible)" : "")}";
         if (inside)
         {
             if (fight) return null;                                                         // fight as usual, staying near
-            return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);              // hold the point
+            if (job != BotSeizeSync.Job.Capture && !BotFaceHeard(me) && BotEnemySide(me) is { } side) _yaw = MathF.Atan2(-(side.X - me.Position.X), side.Y - me.Position.Y);   // a support spot watches the enemy's side
+            else if (job == BotSeizeSync.Job.Capture) BotFaceHeard(me);
+            return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);              // hold the point (or the spot)
         }
-        // On the way: path following to the point (ClassicBotBrain.Nav.cs; until the graph is built, straight with detours).
-        var (to, speed, _, dropAhead) = BotSteer(me, BotPointStand(best, goal), $"point {PointLetter(best)}");
+        if (fight && BotHoldsOnTarget) return null;   // bot rollback R2: a heavy bolter does not walk while it has a target (it braces and fires)
+        // On the way: path following to the point (ClassicBotBrain.Nav.cs; until the graph is built, straight with detours); Seize sync: through the life's via point.
+        var walkGoal = BotSeizeVia(me, stand, best, job) ?? stand;
+        var (to, speed, _, dropAhead) = BotSteer(me, walkGoal, $"point {PointLetter(best)}");
         if (to.LengthSquared() < 1e-6f) to = new Vector2(goal.Center.X - me.Position.X, goal.Center.Y - me.Position.Y).Normalized();
         InputButtons buttons = InputButtons.None;
         if (fight && target is { } enemy)
@@ -65,7 +75,12 @@ public sealed partial class ClassicBotBrain
             _yaw = MathF.Atan2(-dx, dy);
             _pitch = Math.Clamp(MathF.Atan2(dz, targetDistance), -MaxPitchDown, MaxPitchUp);
             buttons = BotWeaponButtons(me, tick, enemy) | BotAimButton(me, targetDistance);   // stream C: aim mode in a gunfight (ClassicBotBrain.BotTactics.cs)
-            _botAimNow = true;                  // M44a: the aim error applies to this ranged shot (ClassicBotBrain.BotAim.cs)
+            buttons = BotMeleeCancelHold(me, buttons);   // bot rollback 2026-12-06: no cut of a melee attack before its RangedAt (ClassicBotBrain.MeleeCombo.cs)
+            // Bot rollback R2: equipment on the way to a point (the Grenadier's point denial, the Assaults; ClassicBotBrain.BotProfile.cs); a throw drops the trigger and the switch.
+            var thrown = BotProfileThrow(me, enemy, targetDistance);
+            bool throwing = ProfilesOn && (thrown != InputButtons.None || me.Throwing);   // R2d (review B2): off the profiles the walk sends as main did
+            if (throwing) buttons = thrown;
+            _botAimNow = !throwing;   // M44a: the aim error applies to this ranged shot (ClassicBotBrain.BotAim.cs), not to a throw
             _botAimTarget = enemy.PlayerId;     // the trigger discipline's reaction delay
             BotNoteEngagement(targetDistance);
         }

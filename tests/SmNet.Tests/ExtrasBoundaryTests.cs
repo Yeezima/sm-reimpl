@@ -101,8 +101,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.Weapons.cs", "ExtrasExecutionPistolStowed"),   // NetworkView.ExtrasExecutionPistolStowed(PlayerState, ref bool), in SyncWeapons after HammerHoldsBothHands: a live executor's pistol is holstered (X4b review)
         ("src/SmSim/Teams.cs", "ExtrasStepMatch"),                 // World.ExtrasStepMatch(ref bool handled), top of StepMatch; the core skips its flow when handled (Musou: one side)
         ("src/SmSim/Teams.cs", "ExtrasJoinSide"),                  // World.ExtrasJoinSide(ref Team, ref bool forced), in AssignClass / AssignSide (Musou: Space Marines only, no balance)
-        ("src/SmSim/BotFireteam.cs", "ExtrasCoverWeapon"),         // BotFireteam.ExtrasCoverWeapon(SimConfig, string, ref bool), in the cover-loadout test: Extended's autocannon counts as cover (bot tactics M1; pinned in pass 5)
-        ("src/SmServer/GameServer.cs", "ExtrasCreated"),         // GameServer.ExtrasCreated(), end of the constructor when Extras is not None (Musou: the nav graph, World.StartMusou)
+        ("src/SmServer/GameServer.cs", "ExtrasCreated"),           // GameServer.ExtrasCreated(), end of the constructor when Extras is not None (Musou: the nav graph, World.StartMusou)
         // Musou Mode (TF0): each returns at once unless World.Tfw is set (World.StartTfw, only on the map tfw_war under ContentExtras.Musou), or for another map.
         ("src/SmSim/Simulation.cs", "ExtrasSampled"),              // World.ExtrasSampled(int, in PlayerInput), after the input is sanitized (Musou: the Librarian reads its keys)
         ("src/SmSim/Simulation.cs", "ExtrasInputFilter"),          // World.ExtrasInputFilter(int, ref PlayerInput), after the input is sanitized: added content takes buttons off it (Musou: the Dreadnought's sprint limit)
