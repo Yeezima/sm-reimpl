@@ -331,7 +331,7 @@ public partial class NetworkView : Node3D
                 Bot = _bot,   // protocol 37: the Hello marks a test bot (the server's --bot-damage-scale)
                 Observer = Observe,   // protocol 46: a spectator (NetworkView.Observer.cs)
                 StallKeepAlive = !NoStallKeepAlive,   // fix/stall-keepalive: a blocked main thread no longer gets the player timed out (NetworkView.Stall.cs)
-                ReviseOnMap = BotReviseOnMap(),   // 2026-11-07: a Classic PvP bot's fixed random loadout; batch 4 round 3: a random perk 1, not the class default (NetworkView.BotBrain.cs)
+                ReviseOnMap = BotPresetWanted() ? BotPresetOnMap : null,   // 2026-11-07: a Classic PvP bot's fixed random loadout (NetworkView.BotLoadout.cs); bot rollback 2026-12-06: no random perk 1
                 ProfileSwitchesSoFar = ProfileSwitchesSoFar,   // host rules M2: the follow's cap is ProfileFollow.Decide's
                 FollowServerProfile = DemoPlayPath is null && !NoProfileFollow,   // host rules M2: join again on the server's Classic PvP profile (--no-profile-follow: the refusal, as before)
             };
@@ -772,6 +772,12 @@ public partial class NetworkView : Node3D
     /// is not planted turns onto the aim (up to a limit) on the first shot after a move. Does nothing outside Extended and Warfront.
     /// </summary>
     partial void ExtrasMoveFireBodyFollow(PlayerState s, bool inAction, bool planted, float dt, ref float followRate);
+
+    /// <summary>
+    /// Move fire (batch pistol-hop-arm-1206, the hop hold): after the movement and its late layers are placed, lays the raised pistol arm again while the hold of a pistol shot fired in the
+    /// jump-pack hop lasts (2 s after the last such shot), unless the ready posture, aim mode or a sprint holds the weapon. Does nothing outside Extended and Warfront.
+    /// </summary>
+    partial void ExtrasMoveFireHold(CharacterViewer character, PlayerState state, bool own);
 
     PlayerInput SampleInput(uint tick)
     {
@@ -1406,6 +1412,7 @@ public partial class NetworkView : Node3D
         VentPose(character, state, own);   // fidelity gap 7: the vent clip over the upper body
         StimPose(character, state, throwTime);   // perks/inert-2: the stim's clip over the upper body (NetworkView.Stims.cs)
         HammerDrawPose(character, state);   // anim/melee-flow: the hammer taken back into both hands after the pistol (NetworkView.MeleeFlow.cs)
+        ExtrasMoveFireHold(character, state, own);   // EXTRAS-HOOK: move fire (pistol hop hold): the pistol arm stays on the aim up to 2 s after a shot in the jump-pack hop
         // Move fire (item 1b M5): a frame the ready posture was raised out of a move ends with the pose applied once more, so the late layers above and the firing request are both drawn
         // (the stances are otherwise applied at the frame's start; HipTrack.ReapplyFrame is only set by added content).
         if (HipOf(state.PlayerId).ReapplyFrame == Engine.GetProcessFrames()) character.ForcePose();

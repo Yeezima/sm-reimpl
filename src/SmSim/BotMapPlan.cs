@@ -269,7 +269,7 @@ public sealed class BotRoamer(int seed)
         if (Doing == Activity.Hold && holds.Count == 0) Begin(Activity.Roam, now);
         if (Doing == Activity.Hold)
         {
-            var hold = holds[BotMapPlan.Spread(rank, holds.Count)];
+            var hold = Hold(holds, rank);
             if (double.IsNaN(_arrivedAt))
             {
                 if (Dist(me, hold) <= HoldRadius) { _arrivedAt = now; _holdFor = HoldMin + _random.NextDouble() * (HoldMax - HoldMin); }
@@ -285,11 +285,16 @@ public sealed class BotRoamer(int seed)
         {
             _visits++;
             Begin(Activity.Hold, now);
-            if (holds.Count > 0) return holds[BotMapPlan.Spread(rank, holds.Count)];
+            if (holds.Count > 0) return Hold(holds, rank);
             return RoamPoint(roam, rank);
         }
         return point;
     }
+
+    /// <summary>Bot rollback R2 (the profiles' idle line): moves the bot's centre hold (a forward-line mover's toward the enemy's side); null keeps it.</summary>
+    public Func<Vector3, Vector3>? HoldShift { get; set; }
+
+    Vector3 Hold(IReadOnlyList<Vector3> holds, int rank) => HoldShift is { } shift ? shift(holds[BotMapPlan.Spread(rank, holds.Count)]) : holds[BotMapPlan.Spread(rank, holds.Count)];
 
     Vector3 RoamPoint(IReadOnlyList<Vector3> roam, int rank) => roam[(BotMapPlan.Spread(rank, roam.Count) + _visits) % roam.Count];
 

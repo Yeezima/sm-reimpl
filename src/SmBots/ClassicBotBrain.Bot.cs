@@ -61,7 +61,7 @@ public sealed partial class ClassicBotBrain
         distance = float.MaxValue;
         foreach (var other in _lastOthers.Where(o => o.Alive && (me.Team == Team.None || World.Hostile(me.Team, o.Team)))
                      .OrderBy(o => System.Numerics.Vector3.DistanceSquared(o.Position, me.Position)))
-            if (BotCanFight(me, other, out distance)) return other;
+            if (BotCanFight(me, other, out distance)) { BotIdleSaw(other); return other; }   // bot rollback R3: the hunt's memory (ClassicBotBrain.Idle.cs)
         distance = float.MaxValue;
         return null;
     }

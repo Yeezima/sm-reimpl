@@ -158,19 +158,6 @@ public static partial class BotLoadouts
     /// <summary>The preset index for a draw <paramref name="draw"/> (any integer, e.g. from <see cref="Random.Next()"/>) over <paramref name="count"/> presets.</summary>
     public static int PickIndex(int draw, int count) => count <= 0 ? -1 : (int)((uint)draw % (uint)count);
 
-    /// <summary>
-    /// Batch 4 round 3 (owner card 2026-12-05, "Yes, it counts (Recommended)": a Tactical with the class default perk carries Teleport Homer, so bots get a random perk 1 instead of the default,
-    /// so that bot teams do not all become homers; <b>ours</b>, a test-bot rule): a random index into the class's perk list (<see cref="Loadouts.PerkChoices"/>, the one list the front end, the
-    /// server's check and <c>--perks</c> use), <paramref name="except"/> (an index into the same list: perk 2's) left out; -1 when the class has no other perk. Teleport Homer stays in the pool.
-    /// </summary>
-    public static int RandomPerk1(SimConfig c, int playerClass, int draw, int except = -1)
-    {
-        var perks = Loadouts.PerkChoices(c, playerClass);
-        var pool = new List<int>(perks.Count);
-        for (int i = 0; i < perks.Count; i++) if (i != except && Loadouts.ValidPerk(c, playerClass, perks[i])) pool.Add(i);
-        return pool.Count == 0 ? -1 : pool[PickIndex(draw, pool.Count)];
-    }
-
     /// <summary>A random legal Classic preset of the class's role (<see cref="LegalFor"/>; <paramref name="except"/> left out); null when the role has none.</summary>
     public static BotLoadoutPick? Pick(SimConfig c, int playerClass, Random random, string? except = null) => PickFrom(LegalFor(c, playerClass, except), random.Next());
 

@@ -50,12 +50,13 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicHeadContact"),    // classic-hit-effects: a drawn head hit, the decal's shot when the lethal mark pairs with none (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicBlast"),          // gore-streak: a drawn detonation (called from NetworkView.Fx.cs FxDetonation), paired with the health marks it causes (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicUnpaired"),       // gore-streak: a health mark no shot, melee or charge explains, drawn as a blast's or a stomp's streak (Extras/Gore)
+        ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicHitDirLook"),     // Classic gore streak off for now (owner 2026-12-06): without the streak the blood spray leaves the hit look, so the original red plays (Extras/Gore)
         // hit-signatures (2026-11-30; docs/added-content.md "Hit signature"): each implemented once in client/Extras/HitSignature/NetworkView.HitSignature.cs, returning at once outside Classic Extended.
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasArmourHitSound"),     // the armour post of a struck hit sound: the Extended armour crunch (shape, alternative original layer)
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitContact"),         // a hit's contact (shot or strike): treatment B's contact flash
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitBroke"),           // an own hit broke a victim's armour (once per break): treatment B's break tick
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureOn"),     // the start line: whether B and a crunch are live in this match
-        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureDefault"), // the default treatment when no flag picks one: B in Classic Extended (owner 2026-12-02)
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureDefault"), // the default treatment when no flag picks one in Classic Extended (off, owner 2026-12-06; B from 2026-12-02)
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasMeleeContactBorrow"),  // a strike with no armour contact effect: Classic Extended borrows a later combo step's (owner 2026-12-02)
         ("client/NetworkView.Scoreboard.cs", "ExtrasScoreboard"),  // NetworkView.ExtrasScoreboard(ref single, ref score, ref assists), the Tab scoreboard (Musou: one column, run points, no assists)
         ("client/ModelViewer.cs", "ExtrasStart"),                  // ModelViewer.ExtrasStart(args), first in _Ready on every path (remove-spear-claw 2026-11-23: --old-arsenal-spear-claw before any config or catalogue)
@@ -73,6 +74,7 @@ public class ExtrasBoundaryTests
         ("src/SmSim/AerialTackle.cs", "ExtrasAerialTackleOff"),    // SimConfig.AerialTackleOff, read by Rush.CanDashAttack and MeleeCancel.Apply: Musou Mode has no aerial tackle (owner 2026-11-12, temporary)
         ("src/SmSim/ContentExtras.cs", "ExtrasMeleeSpam"),         // SimConfig.MeleeSpam: Musou Mode ignores the melee wait (owner 2026-11-12, melee spam)
         ("src/SmSim/ContentExtras.cs", "ExtrasInstantFirstShot"),  // SimConfig.InstantFirstShot: Extended and Warfront fire the first shot on the accepting tick (player feel item 1, 2026-11-30)
+        ("src/SmSim/ContentExtras.cs", "ExtrasVentAnywhere"),      // SimConfig.VentAnywhere: Extended and Warfront vent plasma in every move, no vent pose (plasma-vent-1206, owner 2026-12-05)
         ("src/SmSim/ContentExtras.cs", "ExtrasSprintMeleeKept"),   // SimConfig.SprintMeleeKept: Musou Mode keeps a light press while sprinting a swing (owner 2026-11-15, sprint-melee-charge)
         ("src/SmSim/Stims.cs", "ExtrasEndlessClip"),              // SimConfig.ExtrasEndlessClip(WeaponSpec, ref bool), read by SimConfig.EndlessClip in the shot step: Musou's autocannon spends no round (owner 2026-11-11: "No clip in Musou mode")
         ("src/SmSim/Projectiles.cs", "ExtrasProjectileStop"),      // World.ExtrasProjectileStop(in ProjectileState, Vector3, float, ref float), in Fly before a hit is taken (Musou S4: a shield dome or a contraption stops a projectile)
@@ -100,8 +102,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.Weapons.cs", "ExtrasExecutionPistolStowed"),   // NetworkView.ExtrasExecutionPistolStowed(PlayerState, ref bool), in SyncWeapons after HammerHoldsBothHands: a live executor's pistol is holstered (X4b review)
         ("src/SmSim/Teams.cs", "ExtrasStepMatch"),                 // World.ExtrasStepMatch(ref bool handled), top of StepMatch; the core skips its flow when handled (Musou: one side)
         ("src/SmSim/Teams.cs", "ExtrasJoinSide"),                  // World.ExtrasJoinSide(ref Team, ref bool forced), in AssignClass / AssignSide (Musou: Space Marines only, no balance)
-        ("src/SmSim/BotFireteam.cs", "ExtrasCoverWeapon"),         // BotFireteam.ExtrasCoverWeapon(SimConfig, string, ref bool), in the cover-loadout test: Extended's autocannon counts as cover (bot tactics M1; pinned in pass 5)
-        ("src/SmServer/GameServer.cs", "ExtrasCreated"),         // GameServer.ExtrasCreated(), end of the constructor when Extras is not None (Musou: the nav graph, World.StartMusou)
+        ("src/SmServer/GameServer.cs", "ExtrasCreated"),           // GameServer.ExtrasCreated(), end of the constructor when Extras is not None (Musou: the nav graph, World.StartMusou)
         // Musou Mode (TF0): each returns at once unless World.Tfw is set (World.StartTfw, only on the map tfw_war under ContentExtras.Musou), or for another map.
         ("src/SmSim/Simulation.cs", "ExtrasSampled"),              // World.ExtrasSampled(int, in PlayerInput), after the input is sanitized (Musou: the Librarian reads its keys)
         ("src/SmSim/Simulation.cs", "ExtrasInputFilter"),          // World.ExtrasInputFilter(int, ref PlayerInput), after the input is sanitized: added content takes buttons off it (Musou: the Dreadnought's sprint limit)
@@ -179,6 +180,8 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.cs", "ExtrasMoveFireLayers"),          // NetworkView.ExtrasMoveFireLayers(CharacterViewer, PlayerState, bool own, bool rush), after the rush, evade and flight poses: a firing pistol's aim pose, recoil and shoulder turn, any weapon's in the rush; the take-off's recoil
         ("client/NetworkView.cs", "ExtrasMoveFireRaise"),           // NetworkView.ExtrasMoveFireRaise(CharacterViewer, PlayerState, HipTrack, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply), in HipStancePlace after placing: the snap, the stance-tolerance correction after a move, the reapply at the end of Place
         ("client/NetworkView.cs", "ExtrasMoveFireBodyFollow"),      // NetworkView.ExtrasMoveFireBodyFollow(PlayerState, bool inAction, bool planted, float dt, ref float followRate), in BodyYawCore before the body is stepped: batch 4, the first shot after a move turns a body that is not planted onto the aim
+        ("client/NetworkView.cs", "ExtrasMoveFireHold"),            // NetworkView.ExtrasMoveFireHold(CharacterViewer, PlayerState, bool own), in Place after the movement's late layers: batch pistol-hop-arm-1206, the pistol arm held on the aim up to 2 s after a shot in the jump-pack hop
+        ("client/NetworkView.Weapons.cs", "ExtrasMoveFireHoldPistol"),   // NetworkView.ExtrasMoveFireHoldPistol(PlayerState, ref bool), in SyncWeapons after HammerHoldsBothHands and before ExtrasExecutionPistolStowed: repair round 1 B2, a hammer carrier's pistol stays in the raised hand while the hop hold is live
         // Musou Mode's customizer (owner 2026-11-10; client/Extras/Musou/Customizer/): the top level Standard Marines / Librarian / Heretic in place of the factions, Musou only.
         ("client/Customizer/CreatorView.cs", "ExtrasTopLevel"),     // CreatorView.ExtrasTopLevel(ref bool), in BuildSideToggle: the Musou entries instead of the faction buttons
         ("client/Customizer/CreatorView.cs", "ExtrasRefresh"),      // CreatorView.ExtrasRefresh(bool, ref bool), at the start of Refresh: the Librarian's and the Heretic's pages
@@ -453,6 +456,10 @@ public class ExtrasBoundaryTests
         ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "MoveFireAim.BodyFollowRate(OldPostMoveYawArg, MoveFireAim.ShotFrame(OldPostMoveYawArg, t.ShotAt, t.RecoilAt, _connectedFor), afterMove, inAction, planted, dt, followRate)"),
         // Review S2: the stance correction's weight carries the window's fade.
         ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "MoveFireWeight(s) * MoveFireAim.AfterMoveRamp(sinceMove, OldPostMoveYawArg)"),
+        // Batch pistol-hop-arm-1206: the hop hold is laid over the movement after the late layers and before the end-of-placement reapply that reads its first frame.
+        ("client/NetworkView.cs", "ExtrasMoveFireHold(character, state, own);"),
+        // Repair round 1 (B2): the hold keeps a hammer carrier's pistol in hand, after the hammer's stow and before the executions' own stow, which wins.
+        ("client/NetworkView.Weapons.cs", "ExtrasMoveFireHoldPistol(state, ref stowPistol);"),
     ];
 
     [Fact]

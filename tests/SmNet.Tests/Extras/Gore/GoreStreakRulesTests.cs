@@ -405,13 +405,14 @@ public class GoreStreakRulesTests(ITestOutputHelper output)
     public void Warfront_and_extended_draw_it_faithful_and_musou_alone_never_and_the_switches_turn_it_off()
     {
         Assert.False(Draws(ContentExtras.None, false));
-        Assert.True(Draws(ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather, false));
-        Assert.True(Draws(ContentExtras.Gore, false));
-        Assert.False(Draws(ContentExtras.Orks, false));
-        Assert.False(Draws(ContentExtras.Musou, false));
+        // Classic with the streak switched on (classic: --classic-gore-streak; off by default since 2026-12-06, ClassicGoreStreakOffTests)
+        Assert.True(Draws(ContentExtras.Orks | ContentExtras.Gore | ContentExtras.LoyalistBarks | ContentExtras.Autocannon | ContentExtras.Weather, false, classic: true));
+        Assert.True(Draws(ContentExtras.Gore, false, classic: true));
+        Assert.False(Draws(ContentExtras.Orks, false, classic: true));
+        Assert.False(Draws(ContentExtras.Musou, false, classic: true));
         Assert.True(Draws(ContentExtras.Musou | ContentExtras.Warfront, false));
         Assert.False(Draws(ContentExtras.Musou | ContentExtras.Warfront, oldLook: true));
-        Assert.False(Draws(ContentExtras.Gore, oldLook: false, off: true));
+        Assert.False(Draws(ContentExtras.Gore, oldLook: false, off: true, classic: true));
     }
 
     [Theory]

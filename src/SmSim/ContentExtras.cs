@@ -351,6 +351,25 @@ public sealed partial record SimConfig
     partial void ExtrasInstantFirstShot(ref bool on);
 
     /// <summary>
+    /// Vent anywhere (plasma-vent-1206, owner 2026-12-05; <see cref="SmSim.Vent"/>): a plasma vent starts and runs on through every move (evade, roll, hop, jump-pack phases, the charge and the
+    /// ledge charge), Fire does not end it (no shot until it ends), a held trigger blocks its start, and only <see cref="Vent.AnywhereStops"/> stop it; the client shows no vent pose. True in Classic PvP
+    /// Extended and Warfront; false in the faithful game, Musou Mode alone and with the restore switch <see cref="OldVent"/>. Set by added content through <see cref="ExtrasVentAnywhere"/>; hashed in
+    /// the first-shot block (<c>SimConfig.Extras.cs</c>) when on.
+    /// </summary>
+    public bool VentAnywhere
+    {
+        get
+        {
+            bool on = false;
+            ExtrasVentAnywhere(ref on);   // EXTRAS-HOOK
+            return on;
+        }
+    }
+
+    /// <summary>Hook for added content (docs/added-content.md): sets <paramref name="on"/> when an extra lets the plasma vent run through every move (<see cref="VentAnywhere"/>).</summary>
+    partial void ExtrasVentAnywhere(ref bool on);
+
+    /// <summary>
     /// sim/sprint-melee-charge (owner 2026-11-15, decided for Musou the same day): true when added content keeps a light press while sprinting a swing (Musou Mode's input), so the sprint charge
     /// (<see cref="SprintMeleeCharge"/>) is Classic PvP only. False in Classic PvP. Set through <see cref="ExtrasSprintMeleeKept"/>.
     /// </summary>

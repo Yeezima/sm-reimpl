@@ -85,12 +85,16 @@ public sealed record ServerArguments
     public bool OldFirstShot { get; init; }
     /// <summary>The Extended bolter (b4, owner 2026-12-05) restore switch <c>--old-bolter-perks</c>: the data's standard bolter, Bolter Targeter and Kraken Bolts in Extended (no built-ins, the perks' data effects) (<see cref="SmSim.SimConfig.OldBolterPerks"/>; config hash: clients need it too).</summary>
     public bool OldBolterPerks { get; init; }
+    /// <summary>Classic executions off for now (owner 2026-12-06, temporary) test switch <c>--classic-executions</c>: Classic PvP Extended offers executions again. Parsed so the server accepts it; the effect is read by <c>GameplayTuning.ExecutionsLoad</c> from the process arguments (so rotation children, which get the same arguments, have it too). Not forwarded to a Host-panel server or to hosted or dev-tools bots: start the server and every client by hand with it (config hash: clients need it too).</summary>
+    public bool ClassicExecutions { get; init; }
     /// <summary>Death screen M3b (2026-12-01) restore switch <c>--old-spawn-times</c>: every respawn choice waits the normal time and a choice stands until changed (<see cref="SmSim.SimConfig.ClassicSpawnTimes"/>; config hash: clients need it too).</summary>
     public bool OldSpawnTimes { get; init; }
     /// <summary>Move fire (player feel item 1b, 2026-12-01) restore switch <c>--old-move-fire</c>: item 1's rules on the move under the first-shot flag (no fire during an evade or the charge, the movement spread; Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldMoveFire { get; init; }
     /// <summary>Batch 4 (2026-12-05) restore switch <c>--old-move-fire-evades</c>: the 2026-12-01 move fire in the Classic PvP evades (a pistol fires in the roll, the heavy hop and the Ork side hop, every weapon in a ledge charge; the roll shortened to 2/3; Extended; config hash; clients need it too).</summary>
     public bool OldMoveFireEvades { get; init; }
+    /// <summary>Vent anywhere (plasma-vent-1206) restore switch <c>--old-vent</c>: the faithful plasma vent under the Extended and Warfront profiles (ground only, every move and Fire stop it, the vent pose; config hash; clients need it too).</summary>
+    public bool OldVent { get; init; }
     public bool OldLedgeHop { get; init; }
     /// <summary>sim/ledge-charge-air (restore switch): a Classic PvP ledge charge falls under normal gravity (protocol 89), not 2 x (protocol 92; <see cref="SimConfig.LedgeChargeHalfAir"/>; config hash: clients need it too).</summary>
     public bool OldLedgeChargeAir { get; init; }
@@ -220,9 +224,11 @@ public static class ServerCommandLine
           --old-hop-rules              switch: restore: no ledge jump after a charge, no shortening of the melee wait by a hop, no hop out of the aerial tackle (clients need --old-hop-rules too)
           --old-first-shot             switch: restore the raise wait before the first shot, the no-fire sprint and the old pistol cancel in Extended and Warfront (clients need --old-first-shot too)
           --old-bolter-perks           switch: the data's standard bolter and bolter perks in Extended (clients need --old-bolter-perks too)
+          --classic-executions         switch: test: Classic PvP Extended offers executions again (off for now, owner 2026-12-06; clients need --classic-executions too)
           --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
           --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
+          --old-vent                   switch: restore the faithful plasma vent under Extended and Warfront: ground only, every move and Fire stop it (clients need --old-vent too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
           --old-stab-release           switch: restore: the power sword's stab (and Musou Mode's and Warfront's X,F thrust) locks the player to the end of its clip (clients need --old-stab-release too)
           --musou-melee-cooldown       switch: restore: Musou Mode melee keeps the combo waits instead of spam (clients need --musou-melee-cooldown too)
@@ -252,7 +258,7 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-bolter-perks", "--old-spawn-times", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
@@ -289,8 +295,10 @@ public static class ServerCommandLine
                     "--old-hop-rules" => a with { OldHopRules = true },
                     "--old-first-shot" => a with { OldFirstShot = true },
                     "--old-bolter-perks" => a with { OldBolterPerks = true },
+                    "--classic-executions" => a with { ClassicExecutions = true },
                     "--old-move-fire" => a with { OldMoveFire = true },
                     "--old-move-fire-evades" => a with { OldMoveFireEvades = true },
+                    "--old-vent" => a with { OldVent = true },
                     "--old-ledge-hop" => a with { OldLedgeHop = true },
                     "--old-ledge-charge-air" => a with { OldLedgeChargeAir = true },
                     "--old-spawn-times" => a with { OldSpawnTimes = true },

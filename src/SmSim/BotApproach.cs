@@ -31,6 +31,14 @@ public sealed class BotPush(int seed)
     /// <summary>The player the push goes for (-1: no push).</summary>
     public int Target { get; private set; } = -1;
     public bool Active => Target >= 0;
+    /// <summary>
+    /// Bot rollback R2 (owner 2026-12-06, "Bots do bold pushes even if they only have 1 equipment"): the push under way is bold, drawn at its start with the chance set in
+    /// <see cref="BoldChanceNext"/> (<see cref="BotProfileRules.BoldChance"/>; 0: never). A bold push opens with the bot's equipment and commits harder (no under-fire abort).
+    /// </summary>
+    public bool Bold { get; private set; }
+    double boldChance;
+    /// <summary>The bold chance for the next push start (set by the brain each tick: 0 with the profiles off).</summary>
+    public double BoldChanceNext { set => boldChance = value; }
     public int Pushes { get; private set; }
 
     /// <summary>The roll's chance for a class role (<see cref="ClassLoadout.Role"/>).</summary>
@@ -42,24 +50,26 @@ public sealed class BotPush(int seed)
     /// <summary>
     /// Per tick: <paramref name="target"/> is the enemy the bot would go for now (-1 none) at <paramref name="distance"/> m; <paramref name="targetAlive"/> whether the
     /// push's own target still lives; <paramref name="inMelee"/> whether the bot is within melee reach of it; <paramref name="sinceDamage"/> seconds since the bot was
-    /// last hurt and <paramref name="closedIn"/> whether it is already within its jump or charge range of the target. Returns whether a push is on.
+    /// last hurt and <paramref name="closedIn"/> whether it is already within its jump or charge range of the target. <paramref name="chance"/> (bot rollback R2, the profile's melee
+    /// eagerness <see cref="BotProfile.MeleeSeek"/>) replaces the role's chance when given. Returns whether a push is on.
     /// </summary>
-    public bool Step(double now, string role, int target, float distance, bool targetAlive, bool inMelee, double sinceDamage = double.MaxValue, bool closedIn = false)
+    public bool Step(double now, string role, int target, float distance, bool targetAlive, bool inMelee, double sinceDamage = double.MaxValue, bool closedIn = false, double? chance = null)
     {
         if (double.IsNaN(_nextRoll)) _nextRoll = now + RollMin + _random.NextDouble() * (RollMax - RollMin);
         if (Active)
         {
             if (!targetAlive) { End(now, "target dead or back in its spawn"); return false; }
             if (now - _since > Timeout) { End(now, "timeout"); return false; }
-            if (sinceDamage < UnderFireAbort && !closedIn && !inMelee) { End(now, "under fire"); return false; }
+            if (sinceDamage < UnderFireAbort && !closedIn && !inMelee && !Bold) { End(now, "under fire"); return false; }
             if (inMelee && double.IsNaN(_meleeSince)) _meleeSince = now;
             if (!double.IsNaN(_meleeSince) && now - _meleeSince > MeleeLinger) { End(now, "melee done"); return false; }
             return true;
         }
         if (now < _nextRoll) return false;
         _nextRoll = now + RollMin + _random.NextDouble() * (RollMax - RollMin);
-        if (target < 0 || distance > StartRange || sinceDamage < UnderFireStart || _random.NextDouble() >= ChanceFor(role)) return false;
+        if (target < 0 || distance > StartRange || sinceDamage < UnderFireStart || _random.NextDouble() >= (chance ?? ChanceFor(role))) return false;
         Target = target; _since = now; _meleeSince = double.NaN; Pushes++;
+        Bold = boldChance > 0 && _random.NextDouble() < boldChance;
         return true;
     }
 
@@ -67,7 +77,7 @@ public sealed class BotPush(int seed)
     public void End(double now, string why = "ended")
     {
         if (Active) Ended = why;
-        Target = -1; _meleeSince = double.NaN;
+        Target = -1; _meleeSince = double.NaN; Bold = false;
         if (_nextRoll < now + RollMin) _nextRoll = now + RollMin + _random.NextDouble() * (RollMax - RollMin);
     }
 }

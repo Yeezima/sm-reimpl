@@ -29,6 +29,8 @@ public sealed partial class ClassicBotBrain
         double phase = t % 10.0;
         var me = _client!.Predicted;
         _botExtrasTick = false;
+        BotIdleTickStart();   // bot rollback R3: the idle classification's per-tick state (ClassicBotBrain.Idle.cs)
+        BotNoteCombo(me);   // bot rollback 2026-12-06: the melee string measurements of the "tactics:" line (ClassicBotBrain.MeleeCombo.cs)
         BotHazards(me);   // bot-grenade-safety: the bot's own live grenades and waiting rounds this tick (ClassicBotBrain.BotGrenades.cs)
         // The client's test aids that script the whole input (--jump-test, --slash-test, --hop-rules-test, --stab-recovery-test, --swing-test, --stomp-move-test,
         // --camera-test, --fire-test, --carry-test, --dash-wall-test; the client's NetworkView.*Test.cs files), in that order; none on a server.
@@ -54,11 +56,14 @@ public sealed partial class ClassicBotBrain
             _strategy.NoteFight(this, me, target);   // 2026-11-07: the lane leg ends; afterwards the idle cycle starts at the hold again (ClassicBotBrain.BotRoam.cs)
             // Jump pack (assault classes): jump at targets 8-30 m away and pound from above (ClassicBotBrain.Jump.cs).
             if (BotDashAttackInput(me, target, tick) is { } dashInput) return dashInput;   // protocol 30 test aid --bot-dash-attack (ClassicBotBrain.DashAttack.cs)
+            // Bot rollback R2c (hammer specials): a hop-swing bot hops the last metres and swings in the hop (ClassicBotBrain.HopSwing.cs).
+            if (BotHopSwingInput(me, target, tick, MathF.Sqrt(dx * dx + dy * dy)) is { } hopSwingInput) return hopSwingInput;
             if (BotJumpInput(me, target, tick) is { } jumpInput) return jumpInput;
             // 2026-11-08: a melee push keeps closing in sight instead of strafing until the jump, charge or melee range (ClassicBotBrain.BotPush.cs).
             if (_strategy.FightMove(this, me, target, tick, MathF.Sqrt(dx * dx + dy * dy)) is { } pushInput) return pushInput;
             // Evade roll (Tactical / Devastator classes): sideways every ~6 s (ClassicBotBrain.Evade.cs).
-            if (_strategy.Post(this, me) is null && BotEvadeInput(me, tick) is { } evadeInput) return evadeInput;   // 2026-11-08: no rolls off a post's edge
+            // Bot rollback R2: a heavy bolter holding on its target does not roll (ClassicBotBrain.BotProfile.cs).
+            if (_strategy.Post(this, me) is null && !BotHoldsOnTarget && BotEvadeInput(me, tick) is { } evadeInput) return evadeInput;   // 2026-11-08: no rolls off a post's edge
             bool hasMelee = Loadouts.Melee(_config, me).Count > 0;
             // perks/inert-2: a bot carrying combat stims uses them once it has a target within 20 m (melee bots too; ours, test script).
             if (StimOf(me) is not null && BotThrow(me, target, MathF.Sqrt(dx * dx + dy * dy)) is var stimPress and not InputButtons.None)
@@ -72,8 +77,10 @@ public sealed partial class ClassicBotBrain
             bool meleeReady = BotMeleeReady(target, sameFloor && dx * dx + dy * dy <= 81f, MathF.Sqrt(dx * dx + dy * dy));
             // bot-grenade-safety: no charge into the bot's own live grenade (the target inside its blast, or the run through it; ClassicBotBrain.BotGrenades.cs).
             bool chargeHeld = me.Rush == RushPhase.None && BotChargeIntoOwnBlast(me, target);
+            chargeHeld = chargeHeld || BotChargeHeldForOpening(me, target);   // bot rollback R2: Duelist and Berserker charge only on openings (ClassicBotBrain.BotProfile.cs)
             if (!chargeHeld && (meleeReady || me.Rush != RushPhase.None || _botChargeRunSince >= 0) && BotRushInput(me, tick, dx * dx + dy * dy) is { } rushInput) return rushInput;
-            if (hasMelee && sameFloor && dx * dx + dy * dy <= BotMeleeDistance * BotMeleeDistance)
+            // Bot rollback 2026-12-06: an attack under way keeps the bot in melee a little beyond BotMeleeDistance, so the string goes on (ClassicBotBrain.MeleeCombo.cs).
+            if (hasMelee && sameFloor && (dx * dx + dy * dy <= BotMeleeDistance * BotMeleeDistance || BotComboKept(me, meleeActive, dx * dx + dy * dy)))
             {
                 // Press on a released key unless a press is already buffered; the next tick releases it. During the second light
                 // attack the press is the heavy strike (M28: X X Y, the combo's third heavy strike), when the class has one.
@@ -113,16 +120,13 @@ public sealed partial class ClassicBotBrain
             if (grenade != InputButtons.None) weaponButtons &= ~InputButtons.Switch;
             // Stream C: a gunfight at range with a primary weapon is fought in aim mode, as a person does (the data's tighter aiming spread; aiming speeds), not while throwing.
             if (grenade == InputButtons.None && !me.Throwing) weaponButtons |= BotAimButton(me, horizontal);
+            // Bot rollback 2026-12-06: no Fire, Aim or Switch cuts a melee attack before its RangedAt under the cancel table (ClassicBotBrain.MeleeCombo.cs).
+            weaponButtons = BotMeleeCancelHold(me, weaponButtons);
+            weaponButtons = BotBraceButtons(me, weaponButtons);   // bot rollback R2: the heavy bolters brace and fire long bursts (ClassicBotBrain.BotProfile.cs)
             // M44a: a ranged shot at an enemy gets the aim error (BotApplyAim); a throw keeps the exact aim.
             _botAimNow = grenade == InputButtons.None && !me.Throwing;
             _botAimTarget = target.PlayerId;   // the trigger discipline's reaction delay (ClassicBotBrain.BotAim.cs)
             BotNoteEngagement(horizontal);
-            // Bot tactics M1 (Classic fireteams, ClassicBotBrain.BotFireteam.cs): a bound to the next cover cell, firing as it goes (null for every other strategy and state).
-            if (_strategy.FightGoal(this, me, target, horizontal) is { } fightGoal && Nav is not null)
-            {
-                var (step, stepSpeed, _, _) = BotSteer(me, fightGoal, "fireteam bound");
-                if (step.LengthSquared() > 1e-6f) return BotMoveInput(tick, step * stepSpeed, grenade | weaponButtons | _navJump);
-            }
             // M44a: far from the target (more than BotAdvanceBeyond m) the bot keeps firing and walks toward it along its path, so that long-range
             // fights close up (no sprint: it would stop the fire). Without a graph, or at the end of the path, it strafes as before.
             // 2026-11-08: a bot with a post (ramp top, balcony) fights from there, stepping back onto it while firing (ClassicBotBrain.BotPosts.cs).
@@ -131,17 +135,24 @@ public sealed partial class ClassicBotBrain
                 var (back, backSpeed, _, _) = BotSteer(me, postSpot, "back to post");
                 if (back.LengthSquared() > 1e-6f) return BotMoveInput(tick, back * backSpeed, grenade | weaponButtons | _navJump);
             }
-            if (horizontal > BotAdvanceBeyond && Nav is not null && _strategy.Post(this, me) is null)
+            // Bot rollback R2: with the profiles, beyond the range band's far edge (the near edge in a team push), and never for a heavy bolter holding on its target (ClassicBotBrain.BotProfile.cs).
+            if (horizontal > BotAdvanceFrom(me) && !BotHoldsOnTarget && Nav is not null && _strategy.Post(this, me) is null)
             {
                 var (advance, speed, _, _) = BotSteer(me, BotPathGoal(target.Position), $"advance on P{target.PlayerId}");
                 // Not along a path that flies a jump link (the take-off needs the bot still); drops are fine (a spawn room's exit is one).
                 bool flies = _navAgent?.Path is { } adv && adv.Waypoints.Skip(Math.Max(_navAgent.Waypoint, 0)).Take(6).Any(w => w.Kind == NavLinkKind.Jump);
+                // Bot rollback R2 (movement style): a jump-pack bot hops and dashes as it advances, as on a push (ClassicBotBrain.BotPush.cs).
+                var hop = ProfilesOn && grenade == InputButtons.None ? BotHopButtons(me, tick, horizontal) : InputButtons.None;
                 if (advance.LengthSquared() > 1e-6f && !flies)
-                    return BotMoveInput(tick, BotWeave(me, advance, horizontal) * speed, grenade | weaponButtons | _navJump);   // stream C: weaving, not a straight line
+                    return BotMoveInput(tick, BotWeave(me, advance, horizontal) * speed, grenade | weaponButtons | _navJump | hop);   // stream C: weaving, not a straight line
             }
-            // Bot tactics M1 fix pass: a fireteam bot overwatching from its peek cell stands set instead of strafing (false for every other strategy and state);
-            // M1 pass 4: its no-cover hold strafes A/D round the spot (the default seam is the old HoldStill rule).
-            strafe = _strategy.FightStrafe(this, me, strafe, out float forward);
+            // Bot rollback 2026-12-06 (owner "Keep A/D strafing"): the strafe swings A/D round a spot across the line to the enemy, as the removed fireteam hold did, in every ranged
+            // fight of a Classic PvP bot (ClassicBotBrain.BotTactics.cs, BotFightSwing). --bot-old-strafe, --bot-old-tactics and every other strategy (the Warfront retainers) keep the old strafe.
+            float forward = 0f;
+            if (!BotOldTactics && !BotOldStrafe && _strategy is ClassicBotStrategy) strafe = BotFightSwing(me, strafe, out forward);
+            // Bot rollback R2 (ClassicBotBrain.BotProfile.cs): a heavy bolter holding on its target stands; a heavy or Tactical nearer than its band backs off while it strafes.
+            if (BotHoldsOnTarget) { strafe = 0f; forward = 0f; }
+            else if (BotBandBack(me, horizontal) is var back and < 0f) forward = back;
             return new PlayerInput(tick, strafe, forward, _yaw, grenade | weaponButtons, _pitch);
         }
         _botMeleeReaction?.Step(_config.TickSeconds, null);   // no target in sight: the melee reaction forgets it
@@ -208,7 +219,7 @@ public sealed partial class ClassicBotBrain
                 return buttons | InputButtons.Fire;
             }
             if (me.FireHeld || me.Overheated) return buttons;   // release first: a charge starts on a press edge
-            bool chargeNow = BotChargeAll || (tick * (double)c.TickSeconds + Math.Max(_client?.PlayerId ?? 0, 0) * 1.3) % BotChargeCycle >= BotChargeCycle - BotChargeWindow;
+            bool chargeNow = BotChargeAll || BotChargedCover(target) || (tick * (double)c.TickSeconds + Math.Max(_client?.PlayerId ?? 0, 0) * 1.3) % BotChargeCycle >= BotChargeCycle - BotChargeWindow;
             // bot-grenade-safety (Classic PvP; ClassicBotBrain.BotGrenades.cs): a charged shot that would burst within its own blast of the bot is not charged (the tap's basic shot instead),
             // and a basic shot that would is not fired.
             if (chargeNow && lastFiring > 0 && BotSplashShotHeld(me, weapon, lastFiring, target, note: false)) chargeNow = false;
@@ -233,7 +244,7 @@ public sealed partial class ClassicBotBrain
     InputButtons BotThrow(PlayerState me, PlayerState target, float distance)
     {
         if (me.GrenadeHeld || me.Grenades <= 0 || me.GrenadeCooldown > 0f || me.Throwing || me.MeleeStep > 0 || me.SwitchLeft > 0f
-            || me.Charging || me.PendingShot > 0 || _connectedFor - _botLastThrow < BotThrowEvery)
+            || me.Charging || me.PendingShot > 0 || (_connectedFor - _botLastThrow < BotThrowEvery && !_botBoldOpen))   // bot rollback R2: a bold push's opener skips the spacing
             return InputButtons.None;
         bool stim = StimOf(me) is not null;
         if (!stim && BotThrowSafety(me) is { } safe)
@@ -249,14 +260,14 @@ public sealed partial class ClassicBotBrain
                 }
                 return InputButtons.None;
             }
-            _botLastThrow = _connectedFor;
+            _botLastThrow = _connectedFor; if (_botBoldOpen) { _botBoldOpen = false; _botBoldOpeners++; }
             _botThrowAim = landing; _botThrowPressAim = landing;
             GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} bot presses throw at a target {distance:F1} m away ({ThrowText(me)} 3D {V3Distance(BotChest(me), BotChest(target)):F1} m, " +
                      $"landing {V3Distance(BotChest(me), landing):F1} m from the chest; safety {safe.Safety:F1} m)");
             return InputButtons.Grenade;
         }
         if (!BotGrenadeSafety.OldThrowAllowed(distance, stim, _botThrowMax)) return InputButtons.None;   // perks/inert-2: stims at any distance
-        _botLastThrow = _connectedFor;
+        _botLastThrow = _connectedFor; if (_botBoldOpen) { _botBoldOpen = false; _botBoldOpeners++; }
         GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} bot presses throw at a target {distance:F1} m away ({ThrowText(me)})");
         return InputButtons.Grenade;
     }
