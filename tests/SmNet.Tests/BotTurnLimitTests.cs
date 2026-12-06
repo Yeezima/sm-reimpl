@@ -120,6 +120,19 @@ public class BotTurnLimitTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void An_enemy_jumping_over_the_bot_counts_by_3d_distance_but_one_on_a_ledge_above_or_on_the_ground_by_flat()
+    {
+        // review 2 polish 2 (lead fix): overhead in a jump-pack move (2.5 m up, 0.3 m across) is not point-blank; the same spot on a ledge (no jump) is.
+        var me = new Vector3(10f, 20f, 0f);
+        var overhead = new Vector3(10.3f, 20f, 2.5f);
+        Assert.True(BotTurnLimit.PauseDistance(me, overhead, enemyInJump: true) >= BotTurnLimit.PauseMinDistance);
+        Assert.True(BotTurnLimit.PauseDistance(me, overhead, enemyInJump: false) < BotTurnLimit.PauseMinDistance);
+        var lunge = new Vector3(11f, 20f, 0f);   // level-ground melee at 1 m
+        Assert.Equal(1f, BotTurnLimit.PauseDistance(me, lunge, enemyInJump: false), 3);
+        Assert.Equal(1f, BotTurnLimit.PauseDistance(me, lunge, enemyInJump: true), 3);
+    }
+
+    [Fact]
     public void A_target_moving_round_the_bot_at_a_run_or_still_in_the_crosshair_gives_no_pause()
     {
         var limit = new BotTurnLimit(3);
