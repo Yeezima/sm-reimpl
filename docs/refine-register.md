@@ -28,14 +28,14 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4917 spec table rows: **3699 tagged**, 795 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 921 rows of the changes document.
+Scanned 4932 spec table rows: **3707 tagged**, 801 not tagged (read from data with high confidence), 424 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 922 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 581 | 507 | 451 | 141 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 147 | 101 | 125 | 55 | 3 |
-| Melee (critical) | 176 | 155 | 128 | 60 | 5 |
+| Melee (critical) | 177 | 156 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
@@ -51,16 +51,16 @@ Scanned 4917 spec table rows: **3699 tagged**, 795 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 94 | 83 | 26 | 31 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
-| General game design | 380 | 378 | 135 | 145 | 0 |
+| General game design | 387 | 384 | 139 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3699** | 3365 | 2532 | 1091 | 37 |
+| **All areas** | **3707** | 3372 | 2536 | 1091 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2438 |
-| confidence: medium | 1257 |
+| kind: ours | 2444 |
+| confidence: medium | 1261 |
 | confidence: low | 1163 |
 | notes: ours | 507 |
 | kind: interpretation | 482 |
@@ -78,7 +78,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | notes: user's knowledge | 33 |
 | kind: placeholder | 24 |
 | notes: open question | 23 |
-| kind: gap (not reproduced) | 20 |
+| kind: gap (not reproduced) | 21 |
 | notes: placeholder | 20 |
 | notes: not reproduced (gap) | 13 |
 | notes: gap (not reproduced) | 10 |
@@ -115,7 +115,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2D7CEC29` | Vent and cooling | a vent tick adds to the passive cooling (owner: "venting cooled the gun on top of normal cooling"); the cooling keeps its own delay since the last heat gain | kind: estimate; confidence: medium | owner 2026-10-28 | Vent and cooling: compare with SM1 by feel or video. Ours: a vent tick adds to the passive cooling (owner: "venting cooled the… | ☐ |
 | `R-99C06BDF` | Vent duration | the owner remembers about 6 s to cool a full gun while venting; the data's 45 heat/s gives about 2.1 s (plasma gun: 45/s plus 4/s after 1 s; pistol about 2.1 s, 1.4 s with Plasma Heat Sink; cannon about 3.4 s: 27/s vented while overheated plus 3/s). The owner… (s) | kind: estimate; confidence: low | wargear (owner's decision: the data's rate); owner 2026-10-28 recollection (6 s); evidence-p0 (2026-11-16): no duration in the data: `overheat_delay` and… | Vent duration: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the owner remembers about 6 s to cool a full gun while venting; the… | ☐ |
 | `R-8AA716DE` | Vent while overheated | starts by itself (the graph's `if BOOL_Wargear_Overheated` to Vent); rate × `overheat_heat_venting_multiplier` (1; plasma cannon 0.6); the overheat ends at the recovery amount; Fire is ignored meanwhile (the weapon cannot fire) (heat/s) | confidence: medium | `SM_Base_MP`, wargear | Vent while overheated: compare with SM1 by feel or video. Ours: starts by itself (the graph's if BOOL_Wargear_Overheated to Vent)… | ☐ |
-| `R-B97D37F4` | Vent goes on unless something else is done | Sprint and aim mode do **not** stop it (owner's playtest 2026-11-06: "Plasma gun cannot vent heat ... while aiming down sight. You should be able to perform this action by holding r while sprinting and while aiming down sights"; sim/vent-aim-sprint; the… | kind: estimate; confidence: medium | owner 2026-11-06 (playtest); owner 2026-10-28; `SM_Base_MP` (contradicted for Sprint) | Vent goes on unless something else is done: compare with SM1 by feel or video. Ours: Sprint and aim mode do not stop it (owner's playtest 2026-11-06:… | ☐ |
+| `R-B97D37F4` | Vent goes on unless something else is done | (Faithful; Extended and Warfront: section "Added content: vent anywhere, no vent pose") Sprint and aim mode do **not** stop it (owner's playtest 2026-11-06: "Plasma gun cannot vent heat ... while aiming down sight. You should be able to perform this action by… | kind: estimate; confidence: medium | owner 2026-11-06 (playtest); owner 2026-10-28; `SM_Base_MP` (contradicted for Sprint) | Vent goes on unless something else is done: compare with SM1 by feel or video. Ours: (Faithful; Extended and Warfront: section "Added content: vent… | ☐ |
 | `R-014BB5A2` | Overheated while aiming or sprinting | an overheated plasma player who holds Aim or sprints vents by himself like one standing still (owner 2026-11-06; replaces the earlier consequence that he waited for the passive cooling) (s) | kind: estimate; confidence: medium | owner 2026-11-06 | Overheated while aiming or sprinting: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: an overheated plasma player who holds Aim or sprints vents by himself… | ☐ |
 | `R-4B3D1BC0` | Plasma cannon overheat slow | the carrier's `speed_maximum` × 0.5 for 1.5 s from the overheat (the only MP weapon whose overheat applies modifiers); counted from the overheating heat gain (nothing adds heat while overheated) (multiplier, s) | kind: interpretation; confidence: medium | wargear `heat_info/actions/overheat` `apply_modifiers` | Plasma cannon overheat slow: compare with SM1 by feel or video. Ours: the carrier's speed_maximum × 0.5 for 1.5 s from the overheat (the… | ☐ |
 | `R-311D1ED9` | Client: brace poses | entry clip at the speed that brings its branch to the simulation's time; braced idle `SM_RNG_TB_BraceIdle_aimUp` / `BraceIdle` / `_aimDown` by pitch (±80°) with the additive `SM_RNG_TB_Brace_Fire` after each shot; exit clip over the locomotion with the… | kind: interpretation; confidence: medium | `MP_SM_HB_Brace`, `SM_Base_MP` (since install transitions batch 3 the horizontal aim blends and the turn clips are used: "Install transitions, pass 2 batch 3"… | Client: brace poses: compare with SM1 by feel or video. Ours: entry clip at the speed that brings its branch to the simulation's… | ☐ |
@@ -1396,7 +1396,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-1B1EF033` | Fire cuts only with a shot (Classic) | the cancel table's Fire column (light swing, heavy strike, charge, tackle) ends an action only on a tick the shot or charge start can really leave: not while the trigger is locked since a no-shot evade (it never fires until let go and pressed again), not… | kind: ours; confidence: medium | lead 47 ruling (batch 4 rounds 4 and 6), following the owner's "No shot at all" and "Shoot at 0.3 s" (2026-12-05) | Fire cuts only with a shot (Classic): compare with SM1 by feel or video. Ours: the cancel table's Fire column (light swing, heavy strike, charge… | ☐ |
 | `R-07E95168` | Restore switch (evades) | `--old-move-fire-evades` on the server and every client: the 2026-12-01 move fire in Classic's evades (pistol fire in the roll, shortened to 2/3, the heavy hop and the side hop; a heavy's fire ends the heavy hop at `RangedAt`; a full-auto trigger held through… | kind: ours | ours | Restore switch (evades): compare with SM1 by feel or video. Ours: --old-move-fire-evades on the server and every client: the 2026-12-01… | ☐ |
 
-### Melee (gameplay-critical) (176)
+### Melee (gameplay-critical) (177)
 
 *Spec section: Melee flow, the hammer in both hands and the transitions pass (anim/melee-flow; client only, not simulated, no protocol change)*
 
@@ -1723,6 +1723,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-30F24B30` | Cleave contact test | an Ork is struck when the flat distance from the attacker's feet minus his collision radius is within the reach (and he is inside the cone, in sight, within the vertical reach); his centre need not be inside the reach. Query slack 4 m (above the Warboss's… (metres) | kind: interpretation; confidence: medium; notes: ours | owner 2026-11-18 (collision overlap); the radius-from-feet reading ours | Cleave contact test: compare with SM1 by feel or video. Ours: an Ork is struck when the flat distance from the attacker's feet… | ☐ |
+
+*Spec section: Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-82303854` | Melee from the air | the ground pound and the jump-pack sword slash (their dive and recovery, from the start tick) and the aerial tackle (the dash attack, any of its phases) stop a running vent and start none, as every melee attack (`VentStop.Melee`) | kind: ours | owner card 2026-12-06 ("Yes, they stop it", Fable review F6) | Melee from the air: compare with SM1 by feel or video. Ours: the ground pound and the jump-pack sword slash (their dive and… | ☐ |
 
 ### Jump pack (gameplay-critical) (81)
 
@@ -4997,7 +5003,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (380)
+### General game design (387)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5528,6 +5534,18 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-9A7250E7` | Colour | (1.0, 0.78, 0.32) on the sprites and the light (the effect player's tint: the tint's hue at each colour's brightest channel), the hot bolter yellow of the Warfront duel's flash (RGB 0..1) | kind: ours; confidence: medium | owner 2026-12-05 ("yellow"); the value ours | Colour: compare with SM1 by feel or video. Ours: (1.0, 0.78, 0.32) on the sprites and the light (the effect player's… | ☐ |
 | `R-6506F505` | Light reach and brightness | reach = the effect's `AttenEnd` 6 x the play scale: bolt pistol 4.08, bolter 4.8, Stalker 5.52, heavy bolter 7.2 (before: 6.0, 4.8, 3.2, 10); brightness the data's (intensity 1, energy 1.6, shown at least 0.1 s and fading), unchanged (m) | kind: ours; confidence: medium | the scaling ours | Light reach and brightness: compare with SM1 by measuring on a flat spot of the same map. Ours: reach = the effect's AttenEnd 6 x the play scale: bolt pistol 4.08… | ☐ |
 | `R-67222A28` | Where | Classic PvP Extended (the flags exactly `ContentExtras.All`, weather either way) and Warfront; not Faithful, not Musou Mode, not `--content weather` or any other list short of Extended; a build without added content never has it | kind: ours | owner 2026-12-05 | Where: compare with SM1 by feel or video. Ours: Classic PvP Extended (the flags exactly ContentExtras.All, weather… | ☐ |
+
+*Spec section: Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-40BE0268` | Reload in the charge | a Reload press during the charge (bull rush, ledge charge; the aerial tackle stops a vent, row "Melee from the air") still asks for a vent; the charge ignores every other button as before; a reaction still loses the press | kind: ours; confidence: medium | owner 2026-12-05 ("ledge charge" listed) | Reload in the charge: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a Reload press during the charge (bull rush, ledge charge; the aerial… | ☐ |
+| `R-400EC75A` | Held trigger | a held trigger blocks a vent's start (also a held plasma charge: a Reload press during it does not cut it, the charge goes on; the faithful game's press cancels the charge) | kind: ours; confidence: medium | owner 2026-12-05 ("you cannot vent while firing") | Held trigger: compare with SM1 by feel or video. Ours: a held trigger blocks a vent's start (also a held plasma charge: a… | ☐ |
+| `R-B8DD3014` | Held vent press | a vent press that only the trigger keeps back (Fire down on a weapon not overheated, a held charge or a charged shot due; nothing else of the stop table under way) is kept for the input buffer's window (0.3 s, `SimConfig.InputBufferTicks`) and replayed each… (ticks) | kind: ours | owner card 2026-12-06 ("Yes, hold the press", Fable review F7) | Held vent press: compare with SM1 by feel or video. Ours: a vent press that only the trigger keeps back (Fire down on a weapon… | ☐ |
+| `R-0049AD9F` | Execution ends the vent | the executions code clears a running vent when a run starts and on every locked tick (`ExecutionTrack.Disarm`: the server's start and pin, the own prediction's start and pin), read through `Vent.Ends(VentStop.Execution, SimConfig.VentAnywhere)`; only vent… | kind: gap (not reproduced); confidence: medium | owner card 2026-12-06 | Execution ends the vent: compare with SM1 by feel or video. Ours: the executions code clears a running vent when a run starts and on… | ☐ |
+| `R-2E31D358` | Ledge charge vent presses | a vent press in a ledge charge never restarts the charge's state, clock or path (every profile; pinned in sim and in prediction against the server); in Faithful the press does nothing | confidence: medium | owner 2026-12-05 (bug report) | Ledge charge vent presses: compare with SM1 by feel or video. Ours: a vent press in a ledge charge never restarts the charge's state… | ☐ |
+| `R-BB73B2B9` | Cancel table | the vent row's cells keep the baseline's states (the gate stays idle); their notes give the vent-anywhere behaviour (a move or Fire neither stops the vent nor is dropped) | kind: ours | ours | Cancel table: compare with SM1 by feel or video. Ours: the vent row's cells keep the baseline's states (the gate stays… | ☐ |
+| `R-4046AD8E` | Restore switch | `--old-vent` on the server and every client: the faithful vent (ground only, every move and Fire stop it, no held press, an execution does not end it, the vent pose) under Extended and Warfront; a full restore, its hashes equal the pre-batch pins… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-vent on the server and every client: the faithful vent (ground… | ☐ |
 
 ## Part B: Ork faction
 
@@ -6489,6 +6507,12 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 |---|---|---|---|---|---|---|---|
 | `C-055FFBFE` | Hip fire on the move (player feel item 1b, owner 2026-12-01, round 2: "Hip fire is the only way to shoot without cutting an action short"; since 2026-12-05 Musou Mode, Warfront and `--old-move-fire-evades` only for the evades and the ledge charge, and the cancel table decides the charge and the tackle in Classic PvP:… | pistols raise to fire later out of a roll (`BRANCH_toPistolRanged` 1.0 s against the rifle's 0.667 s); no fire in the dash's flight; the bull rush's `BRANCH_Attack2Idle` let Fire end it from 0.467 s; the data's scatter has walking and running sets | no pistol fire in the roll (2026-11-01), none in anyone's charge (BR-02, 2026-10-31), presses lost in the dash's flight, movement spread bands | ours, reversing the 2026-10-31 and 2026-11-01 rules here: a pistol fires during the roll, every hop and the dash (flight and landing), and fire ends none of them; the roll is shortened to 2/3 of its remaining distance from the first shot (provisional); every weapon fires during the charge and the aerial tackle with no… | "Move fire: hip fire never cuts an action" | Hip fire on the move (player feel item 1b, owner…: compare with SM1 by timing a run over a known distance. Ours: pistols raise to fire later out of a roll (BRANCH_toPistolRanged 1.0… | ☐ |
 | `C-266971F7` | Classic's evades and ledge charge under move fire (batch 4, owner 2026-12-05: "remove shooting while rolling and keep shooting while hopping as assault/raptor. remove firing canceling hopping", "No shooting during a ledge charge"; Classic PvP, Extended) | pistols raise to fire later out of a roll; the heavy hop's `RangedAt` is a Fire exit; no fire in a charge | the 12-01 move fire: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge | no shot at all in the roll, the heavy hop, the Ork side hop or a ledge charge; a trigger held through the roll, the heavy hop or the Ork side hop (not the ledge charge, which sets no lock) stays locked until let go (carried on the real button, read as the weapon down; a locked trigger ends no action through the cancel… | spec "No shot in Classic's evades", "Trigger lock after a no-shot evade", "No shot in a ledge charge (Classic)", "A table-ended charge is a move's end", "Fire cuts only with a shot (Classic)" | Classic's evades and ledge charge under move fire (batch 4…: compare with SM1 by timing a run over a known distance. Ours: pistols raise to fire later out of a roll; the heavy hop's RangedAt… | ☐ |
+
+#### Vent anywhere, no vent pose (`Extras/VentAnywhere`, the first-shot flag; Extended and Warfront)
+
+| ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|---|
+| `C-0AECC519` | Plasma vent during moves, Fire during a vent, the vent pose (plasma-vent-1206, owner 2026-12-05: "no separate vent stance or animation", "you cannot vent while firing", "no delay after firing to vent") | the graph's vent state leaves on the evade and on Fire; the vent blends `SM_Plasma_Vent`'s clips over the locomotion | the vent only while standing, walking, aiming or sprinting; every move, Fire, melee, a throw, a switch and a reaction stop it; the vent clips over the upper body | the vent starts and runs on in every move (roll, hops, jump-pack phases, the charge, a ledge charge; an overheat's automatic vent in the air too), the move unchanged; Fire does not end it and fires nothing until it ends; a held trigger (a held plasma charge too: its Reload press does not cut it) blocks its start, and… | "Added content: vent anywhere, no vent pose" | Plasma vent during moves, Fire during a vent, the vent pose…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the graph's vent state leaves on the evade and on Fire; the vent… | ☐ |
 
 ### Deliberate changes (owner's decisions)
 
@@ -7808,4 +7832,5 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-A5333C8D` | Test aid | Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change) |
 | `R-947B9DAB` | Test aids | HUD options (owner 2026-12-01; branch `claude/hud-options-1201`; client only, no simulation, wire, protocol, config-hash or rules-version change) |
 | `R-9DDCBE63` | Restore | Added content: yellow bolt-weapon muzzle flash (b4-bolter-flash, branch `claude/b4-bolter-flash-1205`, 2026-12-05; client presentation only: no simulation, wire, protocol or config-hash change; Classic PvP Extended and Warfront, a profile check with no flag of its own) |
+| `R-2AD0945F` | Hash | Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change) |
 

@@ -60,24 +60,30 @@ public static class ExecutionTrack
     /// <paramref name="s"/> pinned at <paramref name="tick"/> of <paramref name="run"/>: the feet and yaw of <see cref="Pose"/>, no velocity, grounded, and <see cref="Disarm"/>ed (the
     /// locked executor's swing never carries on into the move). Nothing else is touched (health, armour, ammunition). The server's pin (X3) and the own prediction pin (X6) both call this.
     /// </summary>
-    public static PlayerState Pin(in PlayerState s, in ExecutionRun run, ExecutionRow row, uint tick, int tickRate)
+    /// <param name="ventAnywhere">The match's <see cref="SimConfig.VentAnywhere"/> (<see cref="Disarm"/>).</param>
+    public static PlayerState Pin(in PlayerState s, in ExecutionRun run, ExecutionRow row, uint tick, int tickRate, bool ventAnywhere)
     {
         var pose = Pose(run, row, tick, tickRate);
-        return Disarm(s) with { Position = pose.Feet, Yaw = pose.Yaw, Velocity = Vector3.Zero, Grounded = true };
+        return Disarm(s, ventAnywhere) with { Position = pose.Feet, Yaw = pose.Yaw, Velocity = Vector3.Zero, Grounded = true };
     }
 
     /// <summary>
     /// <paramref name="s"/> with no action that could land or fire during the lock: no melee attack in progress or buffered (light or heavy), no charge held and no released charge shot waiting,
-    /// no throw in progress (its item is spent only at the release, so nothing is lost), no weapon raise or burst round waiting, and nothing in the input buffer. The server applies it when a run starts (so the swing under way never lands on the first locked tick)
+    /// no throw in progress (its item is spent only at the release, so nothing is lost), no weapon raise or burst round waiting, nothing in the input buffer, and no plasma vent running
+    /// (<see cref="VentStop.Execution"/>, under vent anywhere only: <paramref name="ventAnywhere"/> is the match's <see cref="SimConfig.VentAnywhere"/>, false with <c>--old-vent</c>, where a vent runs on
+    /// through the execution as before plasma-vent-1206; pass 4, review F1). The server applies it when a run starts (so the swing under way never lands on the first locked tick)
     /// and in every pin; the own prediction pin (X6) applies it at the start tick and in every pin as well.
     /// </summary>
-    public static PlayerState Disarm(in PlayerState s) => s with
+    public static PlayerState Disarm(in PlayerState s, bool ventAnywhere) => s with
     {
         MeleeStep = 0, MeleeTime = 0f, MeleeQueued = false, MeleeHeavy = false, MeleeQueuedHeavy = false,
         Charging = false, ChargeTime = 0f, PendingShot = 0, PendingLeft = 0f,
         Throwing = false, ThrowTime = 0f,
         RaiseTicks = 0, BurstLeft = 0,   // X3 re-review (lead 40): no waiting shot or burst round leaves on a locked tick
         Buffered = BufferedAction.None, BufferTicks = 0, BufferedCharge = false,   // and no buffered melee, roll / take-off, grenade, switch or reload replays inside Combat.StepPlayer
+        // plasma-vent-1206 pass 2 (owner card 2026-12-06): an execution ends a running plasma vent under vent anywhere (Vent.AnywhereStops). Pass 4 (review F1): the faithful table does not carry it,
+        // so --old-vent is a full restore (the vent runs on through the execution, as on main before the batch); the faithful game has no executions at all.
+        Venting = s.Venting && !Vent.Ends(VentStop.Execution, ventAnywhere),
     };
 
     /// <summary>Whether <paramref name="tick"/> is a locked tick of <paramref name="run"/> (<c>StartTick + 1</c> to the end tick, inclusive).</summary>
