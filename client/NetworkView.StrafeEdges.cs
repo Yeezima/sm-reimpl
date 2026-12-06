@@ -42,7 +42,7 @@ public partial class NetworkView
 
     StrafeEdgeTrack StrafeEdgeOf(LocoTrack t) => _strafeEdges.GetValue(t, _ => new StrafeEdgeTrack());
 
-    bool StrafeWosOf(LocoTrack t) => !CharacterViewer.NoStrafeStart && StrafeEdgeOf(t).Wos;
+    bool StrafeWosOf(LocoTrack t) => !CharacterViewer.NoStrafeStart && StrafeEdgeOf(t) is { Wos: true } se && _connectedFor < se.WosUntil;   // review N3: never past the start window
 
     /// <summary>
     /// Before the relaxed or ready run's blend is posed: when this frame begins a strafe start from standing, tells the viewer (start legs, start foot) and returns the start's fade (the original's
@@ -67,7 +67,10 @@ public partial class NetworkView
         StrafeStartsBegun++;
         character.StrafeStartFor(StrafeEdges.StartWindowSeconds);
         if (!CharacterViewer.OriginalStrafeFade) character.SeedStrafePhase(StrafeEdges.StartPhase(right));
-        se.Wos = ready && t.Damper.Value.Length() < StrafeWosUntilSpeed;   // review M3: a start already at the walk band takes the usual ready layer and its own fade
+        // Review M3: a start already at the walk band takes the usual ready layer and its own fade. Review N2: after a gap the damper still holds the last gait frame's value (it snaps to the
+        // raw speed only when stepped, later this frame), so the raw speed decides then.
+        float speed = StrafeEdges.StartSpeed(since, VelocityDamper.GapSeconds, MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Y * s.Velocity.Y), t.Damper.Value.Length());
+        se.Wos = ready && speed < StrafeWosUntilSpeed;
         se.WosUntil = _connectedFor + StrafeEdges.StartWindowSeconds;
         return fadeSeconds;
     }
