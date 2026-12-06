@@ -150,12 +150,12 @@ public sealed class ExecutionPrediction
             : ExecutionTrack.Pin(state, run, row, tick, tickRate, ventAnywhere);
 
     /// <summary>
-    /// Sets the client's prediction delegates to <paramref name="prediction"/> when <paramref name="config"/> carries <see cref="ContentExtras.Executions"/>; otherwise clears them (the faithful game
+    /// Sets the client's prediction delegates to <paramref name="prediction"/> when <paramref name="config"/> runs executions (<see cref="ExecutionRules.Runs"/>); otherwise clears them (the faithful game
     /// and Musou Mode never run them). True when they were set.
     /// </summary>
     public static bool Install(GameClient client, SimConfig config, ExecutionPrediction prediction)
     {
-        if (!config.Extras.HasFlag(ContentExtras.Executions)) { Uninstall(client); return false; }
+        if (!ExecutionRules.Runs(config)) { Uninstall(client); return false; }   // the flag, and Warfront or Classic with --classic-executions (owner 2026-12-06: Classic off for now)
         client.ExtrasPredictInput = prediction.Input;
         client.ExtrasPin = prediction.Pin;
         return true;

@@ -15,6 +15,12 @@ public sealed partial record SimConfig
     public float ExecutionWindowSeconds { get; init; } = ExecutionRules.ClassicWindowSeconds;
 
     /// <summary>
+    /// Classic PvP executions (owner 2026-12-06, temporary): <see cref="ExecutionRules.ClassicOn"/> (false: off) unless <see cref="ExecutionRules.ClassicSwitch"/> turns them on; read through
+    /// <see cref="ExecutionRules.Runs"/>; ignored in Warfront. Hashed only when on in a Classic match (<c>SimConfig.Extras.cs</c>).
+    /// </summary>
+    public bool ClassicExecutions { get; init; } = ExecutionRules.ClassicOn;
+
+    /// <summary>
     /// Executions X3: the playable rows and their wire identity (<see cref="ExecutionRowSet"/>), filled by <c>GameplayTuning.ExecutionsLoad</c> from the install
     /// (<c>ExecutionCatalogueLoader.Load</c>); empty by default (nothing can be executed). Not hashed (lead 39: the server's rows are authoritative; <see cref="ExecutionRules.Hash"/>).
     /// </summary>

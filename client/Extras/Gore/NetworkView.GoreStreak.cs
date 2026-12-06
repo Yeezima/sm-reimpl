@@ -15,9 +15,17 @@ public partial class NetworkView
 {
     static readonly bool OldGoreStreakFlag = CmdFlag(GoreStreakRules.OldLookFlag);
     static readonly bool NoGoreStreakFlag = CmdFlag(GoreStreakRules.OffFlag);
+    /// <summary>Classic's streak (owner 2026-12-06: off for now): <see cref="GoreStreakRules.ClassicOn"/> or <c>--classic-gore-streak</c>.</summary>
+    static readonly bool ClassicGoreStreak = GoreStreakRules.ClassicOn || CmdFlag(GoreStreakRules.ClassicFlag);
 
     /// <summary>Whether this match draws the streak (<see cref="GoreStreakRules.Draws"/>).</summary>
-    bool StreakDraws => GoreStreakRules.Draws(MatchExtras, OldGoreStreakFlag, NoGoreStreakFlag);
+    bool StreakDraws => GoreStreakRules.Draws(MatchExtras, OldGoreStreakFlag, NoGoreStreakFlag, ClassicGoreStreak);
+
+    // Classic gore streak off for now (owner 2026-12-06): without the streak (or repair 4's ribbons) Classic Extended's hit look drops the blood spray, so a health hit plays the original red fan.
+    partial void ExtrasClassicHitDirLook(ref ClassicHitDirRules.DirLook look)
+    {
+        if (!GoreStreakRules.ClassicBloodSpray(OldGoreStreakFlag, ClassicGoreStreak)) look &= ~ClassicHitDirRules.DirLook.BloodSpray;
+    }
 
     GoreStreakView? _goreStreaks;
     int _streakSeed;
