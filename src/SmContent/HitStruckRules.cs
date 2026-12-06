@@ -31,10 +31,11 @@ public static class HitStruckRules
     public const bool DefaultOn = true;
 
     /// <summary>
-    /// The core's visual treatment (<c>--hit-signature a|b|off</c>): A, the data's own armour contact effect, in both Classic profiles (the owner's pick from the clips, 2026-12-02: Faithful
-    /// treatment A). Classic Extended's default is added content's (<c>HitSignatureRules.DefaultTreatment</c>, B). <c>--old-hit-signature</c>: off, the behaviour before the pick.
+    /// The core's visual treatment (<c>--hit-signature a|b|off</c>; A is the data's own armour contact effect, Classic PvP only). Off by default: the owner, 2026-12-06, "make the old look
+    /// default for extended and faithful mode, as well as warfront mode" (before: A, the owner's 2026-12-02 pick for Faithful). Classic Extended's default is added content's
+    /// (<c>HitSignatureRules.DefaultTreatment</c>, off too). <c>--old-hit-signature</c>: off.
     /// </summary>
-    public const string DefaultTreatment = "a";
+    public const string DefaultTreatment = "off";
 
     /// <summary>The class of a hit from the damage it did (an own hit report): above <see cref="HitFeedbackRules.DamageEpsilon"/> counts.</summary>
     public static HitStruck OfDamage(float shieldDamage, float healthDamage) =>

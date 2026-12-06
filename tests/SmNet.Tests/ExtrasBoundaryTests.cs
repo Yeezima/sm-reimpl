@@ -55,7 +55,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitContact"),         // a hit's contact (shot or strike): treatment B's contact flash
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitBroke"),           // an own hit broke a victim's armour (once per break): treatment B's break tick
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureOn"),     // the start line: whether B and a crunch are live in this match
-        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureDefault"), // the default treatment when no flag picks one: B in Classic Extended (owner 2026-12-02)
+        ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitSignatureDefault"), // the default treatment when no flag picks one in Classic Extended (off, owner 2026-12-06; B from 2026-12-02)
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasMeleeContactBorrow"),  // a strike with no armour contact effect: Classic Extended borrows a later combo step's (owner 2026-12-02)
         ("client/NetworkView.Scoreboard.cs", "ExtrasScoreboard"),  // NetworkView.ExtrasScoreboard(ref single, ref score, ref assists), the Tab scoreboard (Musou: one column, run points, no assists)
         ("client/ModelViewer.cs", "ExtrasStart"),                  // ModelViewer.ExtrasStart(args), first in _Ready on every path (remove-spear-claw 2026-11-23: --old-arsenal-spear-claw before any config or catalogue)

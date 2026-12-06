@@ -150,10 +150,11 @@ public class HitSignatureRulesTests
     [Fact]
     public void Defaults_after_the_owners_pick()
     {
-        // The owner's pick from the clips (2026-12-02): Classic Extended B and crunch a2; the core (Faithful) A. --old-hit-signature / --old-armour-crunch give off.
+        // The owner's pick from the clips (2026-12-02) gave Classic Extended B and crunch a2, the core (Faithful) A; the owner (2026-12-06) made the old look (treatment off)
+        // the default in Faithful, Extended and Warfront and kept crunch a2. --hit-signature a|b select the treatments; --old-armour-crunch gives crunch off.
         Assert.True(HitStruckRules.DefaultOn);
-        Assert.Equal("a", HitStruckRules.DefaultTreatment);
-        Assert.Equal("b", HitSignatureRules.DefaultTreatment);
+        Assert.Equal("off", HitStruckRules.DefaultTreatment);
+        Assert.Equal("off", HitSignatureRules.DefaultTreatment);
         Assert.Equal("a2", HitSignatureRules.DefaultCrunch);
         Assert.Contains(HitSignatureRules.DefaultCrunch, HitSignatureRules.CrunchNames);
         Assert.Equal(-12f, HitSignatureRules.BreakTickDb);
