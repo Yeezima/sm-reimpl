@@ -52,6 +52,62 @@ public static class MoveFireAim
         return x * x * (3f - 2f * x);
     }
 
+    /// <summary>
+    /// The hop hold (batch pistol-hop-arm-1206; the owner, 2026-12-06: "make it stay there for 2 seconds and return to normal position if the player doesn't shoot within 2 seconds after the
+    /// initial shot while hopping"): a pistol shot fired in the jump-pack hop's flight keeps the firing arm raised at full weight this long after the last such shot (seconds; ours, the owner's
+    /// value), then the arm fades back over <see cref="FadeSeconds"/>. A further pistol shot while the hold lasts (in the flight, the landing or after it) starts the 2 s again.
+    /// <c>--old-hop-arm-hold</c> gives back the plain <see cref="FireWindowSeconds"/>.
+    /// </summary>
+    public const float HopHoldSeconds = 2f;
+
+    /// <summary>
+    /// The hold's weight <paramref name="sinceHoldShot"/> seconds after the last held shot: 1 up to <see cref="HopHoldSeconds"/>, then a smoothstep to 0 at <see cref="HopHoldSeconds"/> plus
+    /// <see cref="FadeSeconds"/> (the move fire window's own fade); 0 when there is none (negative or not finite).
+    /// </summary>
+    public static float HoldWeight(double sinceHoldShot)
+    {
+        if (!double.IsFinite(sinceHoldShot) || sinceHoldShot < 0) return 0f;
+        if (sinceHoldShot <= HopHoldSeconds) return 1f;
+        double end = HopHoldSeconds + FadeSeconds;
+        if (sinceHoldShot >= end) return 0f;
+        float x = (float)((end - sinceHoldShot) / FadeSeconds);
+        return x * x * (3f - 2f * x);
+    }
+
+    /// <summary>Whether a hold started <paramref name="sinceHoldShot"/> seconds ago still counts for a further shot: within <see cref="HopHoldSeconds"/> (the fade does not).</summary>
+    public static bool HoldLive(double sinceHoldShot) => double.IsFinite(sinceHoldShot) && sinceHoldShot >= 0 && sinceHoldShot <= HopHoldSeconds;
+
+    /// <summary>
+    /// The time of the hold's last shot after this frame (<see cref="double.NegativeInfinity"/>: none). <paramref name="taken"/> (an action that takes the arm, <see cref="HoldTaken"/>) or
+    /// <paramref name="oldHold"/> (<c>--old-hop-arm-hold</c>) ends it. Otherwise a pistol shot seen <paramref name="now"/> (<paramref name="shotNow"/>, <paramref name="pistol"/>) starts it in the
+    /// hop's flight (<paramref name="hopFlight"/>) and restarts it anywhere while it is live (<see cref="HoldLive"/>); a shot in the landing part alone, a roll, a heavy hop or jump-pack flight
+    /// starts none (they keep <see cref="FireWindowSeconds"/>).
+    /// </summary>
+    public static double HoldNext(double holdAt, double now, bool shotNow, bool pistol, bool hopFlight, bool taken, bool oldHold)
+    {
+        if (oldHold || taken) return double.NegativeInfinity;
+        if (shotNow && pistol && (hopFlight || HoldLive(now - holdAt))) return now;
+        return holdAt;
+    }
+
+    /// <summary>
+    /// An action that takes the arm ends the hold, as it ends the plain fire window (the lead's brief: the action wins as today): death, a hit reaction, a melee attack, a weapon switch, a
+    /// reload, a throw, the bull rush, a jump-pack jump (not its take-off, which a hop shares), a sprint or its stop, or aim mode outside the hop's flight (Aim in the hop's flight keeps it,
+    /// item 1b Q1).
+    /// </summary>
+    public static bool HoldTaken(bool alive, bool reacting, bool melee, bool switching, bool reloading, bool throwing, bool rushing, bool jumping, bool sprinting, bool aiming, bool hopFlight) =>
+        !alive || reacting || melee || switching || reloading || throwing || rushing || jumping || sprinting || (aiming && !hopFlight);
+
+    /// <summary>The firing arm's weight: the larger of the fire window's (<see cref="Weight"/>) and the hop hold's (<see cref="HoldWeight"/>).</summary>
+    public static float ArmWeight(double sinceShot, bool charging, double sinceHoldShot) => Math.Max(Weight(sinceShot, charging), HoldWeight(sinceHoldShot));
+
+    /// <summary>
+    /// The hold is drawn over the locomotion after the hop (<c>NetworkView.ExtrasMoveFireHold</c>) only when its weight is up and nothing else holds the weapon: not when the ready posture was
+    /// placed this frame (<paramref name="readyPlaced"/>: it already aims, with its own correction), in aim mode, or in a sprint.
+    /// </summary>
+    public static bool HoldDrawn(float holdWeight, bool readyPlaced, bool aiming, bool sprinting) =>
+        float.IsFinite(holdWeight) && holdWeight > 1e-3f && !readyPlaced && !aiming && !sprinting;
+
     /// <summary>The angle between two directions in degrees (0 when either is zero or not finite).</summary>
     public static float AngleDegrees(Vector3 a, Vector3 b)
     {
