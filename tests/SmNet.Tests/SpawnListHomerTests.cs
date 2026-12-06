@@ -91,7 +91,7 @@ public class SpawnListHomerTests(ITestOutputHelper output)
         [(1024, true, 2, 3)] = 5, [(1024, true, 2, 5)] = 6, [(1024, true, 4, 3)] = 5, [(1024, true, 4, 5)] = 6, [(1024, true, 7, 0)] = 7, [(1024, true, 7, 3)] = 5, [(1024, true, 7, 5)] = 6,
     };
 
-    // ---- Round 3 (owner card 2026-12-05, "Yes, it counts (Recommended)"): the Tactical's default perk is Teleport Homer and counts; bots draw a random perk 1 ----
+    // ---- Round 3 (owner card 2026-12-05, "Yes, it counts (Recommended)"): the Tactical's default perk is Teleport Homer and counts (the bots' random perk 1 went with the bot rollback of 2026-12-06) ----
 
     static ClassLoadout Tac(string name, Team side, int defaultPerk) => new(name, 0, 1, SimConfig.PlaceholderMeleeSteps)
     { PrimaryChoices = [0], PistolChoices = [1], Side = side, Role = "tactical", PerkChoices = [0, 1, 2], DefaultPerk = defaultPerk };
@@ -121,20 +121,5 @@ public class SpawnListHomerTests(ITestOutputHelper output)
         Assert.False(w.CarriesHomer(2));
         Assert.Contains(new SpawnChoice(SpawnChoiceKind.Homer, 1), w.SpawnOptions(3));
         Assert.DoesNotContain(new SpawnChoice(SpawnChoiceKind.Homer, 2), w.SpawnOptions(3));
-    }
-
-    [Fact]
-    public void A_bot_random_perk_1_draws_from_the_class_list_leaves_out_perk_2_and_keeps_Teleport_Homer_in_the_pool()
-    {
-        var seen = new HashSet<int>();
-        for (int draw = 0; draw < 60; draw++)
-        {
-            int k = BotLoadouts.RandomPerk1(HomerDefault, 0, draw, except: 2);
-            Assert.InRange(k, 0, 1);        // never perk 2's choice
-            seen.Add(k);
-        }
-        Assert.Equal([0, 1], seen.Order());  // Teleport Homer (choice 1) stays possible
-        Assert.Equal(-1, BotLoadouts.RandomPerk1(HomerDefault with { Classes = [Tac("sm - tactical", Team.SpaceMarines, 1) with { PerkChoices = [] }] }, 0, 7));
-        Assert.Equal(BotLoadouts.RandomPerk1(HomerDefault, 0, 12345), BotLoadouts.RandomPerk1(HomerDefault, 0, 12345));   // a seeded draw repeats
     }
 }
