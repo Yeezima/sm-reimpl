@@ -17,10 +17,13 @@ public class BotIdleTests(ITestOutputHelper output)
     static readonly SimConfig Config = new();
     static readonly Vector3 EnemyFace = new(0, 60, 0);
 
-    /// <summary>A yard with one crate (2 m wide, 1 m deep, 1.2 m high) whose south face looks away from the enemy side (north).</summary>
+    /// <summary>
+    /// A yard with one crate (2 m wide, 1 m deep, 1.5 m high) whose south face looks away from the enemy side (north), and a low crate (1.0 m high, under the bots' 1.2 m sight line) at
+    /// x 15.
+    /// </summary>
     static readonly Lazy<(NavGraph Graph, CollisionWorld World)> Crate = new(() =>
     {
-        var level = new NavigationTests.Level().Floor(-30, -30, 30, 30).Box(new Vector3(-1, 9, 0), new Vector3(1, 10, 1.2f));
+        var level = new NavigationTests.Level().Floor(-30, -30, 30, 30).Box(new Vector3(-1, 9, 0), new Vector3(1, 10, 1.5f)).Box(new Vector3(14, 9, 0), new Vector3(16, 10, 1.0f));
         var mesh = level.Mesh();
         var world = new CollisionWorld(mesh, mesh, null, []);
         return (NavGraph.Build(world.CharacterFor(Team.SpaceMarines), null, NavSettings.From(Config)), world);
@@ -38,6 +41,8 @@ public class BotIdleTests(ITestOutputHelper output)
         Assert.False(BotIdleRules.Covered(world, new Vector3(12, 0, 0), North));       // the open yard
         Assert.False(BotIdleRules.Covered(world, new Vector3(0, 8.4f, 0), -North));    // the crate is no cover from the south
         Assert.False(BotIdleRules.Covered(world, new Vector3(1.3f, 8.4f, 0), North));  // past its edge: only one of the side rays would hit, the centre ray misses
+        Assert.False(BotIdleRules.Covered(world, new Vector3(15, 8.4f, 0), North));    // R3 repair: a 1.0 m crate is under the bots' sight line (they look at the chest, 1.2 m)
+        Assert.Equal(ClassicBotBrain.BotTargetHeight, BotIdleRules.CoverHeight);
     }
 
     [Fact]
@@ -59,6 +64,7 @@ public class BotIdleTests(ITestOutputHelper output)
         // The no-loiter rule drops spots, and an area that leaves the crate out finds none.
         Assert.Empty(BotIdleRules.Spots(graph, world, [(Vector3.Zero, 25f)], EnemyFace, Config.EyeHeight, p => true));
         Assert.Empty(BotIdleRules.Spots(graph, world, [(new Vector3(-20, -20, 0), 6f)], EnemyFace, Config.EyeHeight));
+        Assert.Empty(BotIdleRules.Spots(graph, world, [(new Vector3(15, 5, 0), 6f)], EnemyFace, Config.EyeHeight));   // the low crate gives none
     }
 
     [Fact]
@@ -94,6 +100,131 @@ public class BotIdleTests(ITestOutputHelper output)
         Assert.Equal(0, BotIdleRules.PickSpot(spots, Vector3.Zero, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, []));                                 // the nearest, no enemy given
         Assert.Equal(1, BotIdleRules.PickSpot(spots, Vector3.Zero, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, [], toward: new Vector3(0, 40, 0)));  // the one facing it
         Assert.Equal(-1, BotIdleRules.PickSpot(spots, Vector3.Zero, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, [], toward: new Vector3(40, 4, 0)));  // none faces it
+    }
+
+    [Fact]
+    public void A_chase_pause_spot_must_hide_the_bot_from_the_chased_enemy_itself()
+    {
+        // R3 repair: the spot behind the crate faces north (the enemy's door), but an enemy 60 degrees off to the north-east sees round the crate: the live cover test drops it.
+        var (graph, world) = Crate.Value;
+        var spots = BotIdleRules.Spots(graph, world, [(Vector3.Zero, 25f)], EnemyFace, Config.EyeHeight);
+        var me = new Vector3(0, 4, 0);
+        bool HiddenFrom(BotCoverSpot s, Vector3 enemy) => BotIdleRules.Covered(world, s.Spot, new Vector2(enemy.X - s.Spot.X, enemy.Y - s.Spot.Y));
+        var ahead = new Vector3(0, 40, 0);
+        var aside = new Vector3(28, 24, 0);   // about 60 degrees off north: every spot's bearing test passes, but the crate covers only some spots from it
+        Assert.True(spots.All(s => BotIdleRules.FacesToward(s, aside)));
+        int open = spots.Count(s => !HiddenFrom(s, aside));
+        output.WriteLine($"{spots.Count} spots, {open} open toward the enemy aside");
+        Assert.True(open > 0);
+        int straight = BotIdleRules.PickSpot(spots, me, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, [], ahead, s => HiddenFrom(s, ahead));
+        Assert.True(straight >= 0);
+        for (int draw = 1; draw <= 30; draw++)
+        {
+            int pick = BotIdleRules.PickSpot(spots, me, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, draw, null, [], aside, s => HiddenFrom(s, aside));
+            if (pick >= 0) Assert.True(HiddenFrom(spots[pick], aside));
+        }
+        // The test is asked only of a spot that would win, and a refused spot leaves the next one in.
+        var two = new List<BotCoverSpot> { new(new Vector3(0, 1, 0), new Vector3(1.4f, 1, 0), North), new(new Vector3(5, 1, 0), new Vector3(6.4f, 1, 0), North) };
+        Assert.Equal(1, BotIdleRules.PickSpot(two, Vector3.Zero, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, [], accept: s => s.Spot.X > 1f));
+    }
+
+    [Fact]
+    public void Two_peeks_keep_time_back_in_cover_between_them_and_a_short_pause_peeks_once()
+    {
+        // R3 repair: two peeks in a 3 s pause were 0.1 s apart (one 2 s stand at the open peek cell).
+        Assert.Single(BotIdleCycle.PeekTimes(0, 3.0, 2));
+        Assert.Single(BotIdleCycle.PeekTimes(0, 4.5, 2));
+        Assert.Single(BotIdleCycle.PeekTimes(0, 5.0, 1));
+        for (double len = 4.65; len <= BotIdleRules.PauseMax; len += 0.1)
+        {
+            var t = BotIdleCycle.PeekTimes(10, 10 + len, 2);
+            Assert.Equal(2, t.Count);
+            Assert.True(t[1] - (t[0] + BotIdleRules.PeekOut) >= BotIdleRules.PeekGap - 1e-9, $"gap at {len:F1} s");
+            Assert.True(t[0] >= 10 && t[1] + BotIdleRules.PeekOut <= 10 + len);
+        }
+        var one = BotIdleCycle.PeekTimes(0, 3.0, 1);
+        Assert.Equal(1.05, one[0], 6);   // in the middle
+        // Over many seeded pauses, peek windows never overlap and the gap rule holds.
+        var c = new BotIdleCycle(9);
+        c.Reset(0, BotIdleRules.Mix(null));
+        int pairs = 0;
+        for (int k = 0; k < 200; k++)
+        {
+            double at = 100 + k * 20;
+            c.BeginPause(at);
+            if (c.PeeksPlanned == 2) pairs++;
+            bool wasPeeking = false; double backAt = double.NegativeInfinity;
+            for (double t = at; t < at + c.PauseLength; t += 1.0 / 30)
+            {
+                bool p = c.Peeking(t);
+                if (p && !wasPeeking) { Assert.True(t - backAt >= BotIdleRules.PeekGap - 0.05, $"pause {k}: peeks {t - backAt:F2} s apart"); }
+                if (!p && wasPeeking) backAt = t;
+                wasPeeking = p;
+            }
+            c.Reset(at + c.PauseLength, BotIdleRules.Mix(null));
+        }
+        output.WriteLine($"{pairs} of 200 pauses peek twice");
+        Assert.InRange(pairs, 20, 120);
+    }
+
+    // ---- the still guard's clock ----
+
+    const double Tick30 = 1.0 / 30;
+
+    /// <summary>Steps <paramref name="timer"/> from <paramref name="from"/> for <paramref name="seconds"/> at 30 Hz; the first tick it shuffles at (s after <paramref name="from"/>), or null.</summary>
+    static double? StepFor(BotStillTimer timer, double from, double seconds, bool moving = false, bool inputMoves = false, bool exempt = false, bool covered = false)
+    {
+        for (double t = from; t < from + seconds - 1e-9; t += Tick30)
+            if (timer.Step(t, moving, inputMoves, exempt, () => covered)) return t - from;
+        return null;
+    }
+
+    [Fact]
+    public void The_still_guard_steps_a_bot_told_to_stand_in_the_open_after_0_6_s_and_never_one_in_cover()
+    {
+        var timer = new BotStillTimer();
+        var at = StepFor(timer, 0, 3);
+        Assert.NotNull(at);
+        Assert.InRange(at!.Value, BotIdleRules.OpenStillGuard - 0.01, BotIdleRules.OpenStillGuard + 0.05);
+        Assert.True(timer.Shuffling(at.Value + 0.5));
+        Assert.Equal(1, timer.Fired);
+        Assert.Null(StepFor(new BotStillTimer(), 0, 10, covered: true));
+        Assert.Null(StepFor(new BotStillTimer(), 0, 10, moving: true));
+    }
+
+    [Fact]
+    public void The_still_guard_leaves_a_walk_into_a_block_to_the_navigations_stuck_recovery()
+    {
+        // R3 repair: a bot whose input walks but that does not move (the blocked Chaos spawn exit) is the navigation's: the guard used to side-step it, breaking the stuck runs
+        // and replacing the recovery steps, so blocked episodes lasted longer.
+        var timer = new BotStillTimer();
+        Assert.Null(StepFor(timer, 0, 10, inputMoves: true));
+        Assert.Equal(0, timer.Fired);
+        // A shuffle under way gives the input back as soon as the input walks again (a recovery step is never replaced).
+        var shuffled = StepFor(timer, 20, 1);
+        Assert.NotNull(shuffled);
+        double t0 = 20 + shuffled!.Value + Tick30;
+        Assert.True(timer.Step(t0, false, false, false, () => false));
+        Assert.False(timer.Step(t0 + Tick30, false, true, false, () => false));
+        Assert.False(timer.Shuffling(t0 + 2 * Tick30));
+    }
+
+    [Fact]
+    public void The_still_guard_clock_never_carries_over_a_fight_and_a_braced_heavy_bolter_is_never_stepped()
+    {
+        // R3 repair: 262 of 304 logged guards were the heavy bolter's: a clock left over from before a braced fight fired at the first idle tick after it.
+        var timer = new BotStillTimer();
+        Assert.Null(StepFor(timer, 0, 0.5));                    // 0.5 s still, then a fight: the guard is not asked for 4 s
+        Assert.Null(StepFor(timer, 4.5, 0.5));                  // back: a fresh clock, nothing within 0.5 s
+        Assert.NotNull(StepFor(timer, 5.0, 0.3));               // ... and it fires 0.6 s after the return, not at once
+        var braced = new BotStillTimer();
+        Assert.Null(StepFor(braced, 0, 10, exempt: true));      // braced (or an enemy in sight): never
+        Assert.Equal(0, braced.Fired);
+        Assert.Null(StepFor(braced, 10, 0.5));                  // the exempt ticks cleared the clock
+        var reset = new BotStillTimer();
+        Assert.Null(StepFor(reset, 0, 0.5));
+        reset.Reset();                                          // BotIdleSaw: an enemy seen
+        Assert.Null(StepFor(reset, 0.5 + Tick30, 0.5));
     }
 
     [Fact]
@@ -251,11 +382,11 @@ public class BotIdleTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_heavy_bolter_leaves_its_brace_half_a_second_after_its_target_with_the_idle_behaviour()
+    public void A_heavy_bolter_leaves_its_brace_a_second_after_its_target_with_the_idle_behaviour()
     {
         int r3 = BraceExitTicks(true), old = BraceExitTicks(true, "--bot-old-idle");
         output.WriteLine($"brace exit after {r3} ticks (R3), {old} ticks (--bot-old-idle)");
-        Assert.InRange(r3, 12, 20);    // 0.5 s at 30 Hz
+        Assert.InRange(r3, 27, 35);    // 1.0 s at 30 Hz (R3 repair; R3 had 0.5 s)
         Assert.InRange(old, 42, 50);   // 1.5 s, as before
     }
 }
