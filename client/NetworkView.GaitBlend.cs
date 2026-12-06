@@ -163,9 +163,11 @@ public partial class NetworkView
     }
 
     /// <summary>The blend space of the ready run of a weapon family: its directions' walk and run bands, each a down / level / up pitch triple, and the standing aim triple as the idle pose.</summary>
-    GaitFamily? HipGaitFamily(HipFireSet set)
+    /// <para>strafe-legs-1206 L2: <paramref name="wos"/> adds the graph's walk-on-the-spot band at speed 0 (the original "Run Ready" blend has it: <c>SM_NAV_WOS_Aim*</c> and the families' own), used for a
+    /// strafe start's first steps only (<see cref="StrafeStartBegin"/>); null when a direction lacks it or its gait.</para>
+    GaitFamily? HipGaitFamily(HipFireSet set, bool wos = false)
     {
-        string key = "hip:" + set.Class;
+        string key = (wos ? "hip:wos:" : "hip:") + set.Class;   // "gait:hip:wos:Rifle": still a ready blend to the probes
         if (_gaitFamilies.TryGetValue(key, out var cached)) return cached;
         GaitFamily? result = null;
         var standKey = AimKeys[(int)set.Class][0];   // HipFireWeaponClass and AimClass share their order: rifle, pistol, heavy
@@ -178,7 +180,7 @@ public partial class NetworkView
             foreach (var d in set.Directions)
             {
                 var bands = new List<ClipGait>();
-                foreach (var band in new[] { d.Walk ?? d.Run, d.Run })
+                foreach (var band in wos ? new[] { d.OnTheSpot, d.Walk ?? d.Run, d.Run } : new[] { d.Walk ?? d.Run, d.Run })
                 {
                     if (band is not { Clips.Count: > 0 }) { ok = false; break; }
                     var ordered = band.Clips.OrderBy(c => c.PitchDegrees).ToList();
@@ -205,10 +207,12 @@ public partial class NetworkView
                 {
                     Set = new CharacterViewer.BlendSet("gait:" + key, clips.ToArray()), Space = new GaitSpace(directions, cyclic: true), Slots = 3,
                     IdleStart = idle, IdleSlots = 3, Weights = new float[clips.Count], Pitch = pitch.ToArray(),
+                    IdleSpeed = wos ? WosIdleBlendSpeed : IdleBlendSpeed,
                 };
             }
         }
-        if (result is null && _gaitNoted.Add(key)) { _notes.Add($"gait blend: no usable ready-run clips or gaits for {set.Class}; the nearest-clip pose shows"); GD.Print($"gait blend: no usable ready-run clips or gaits for {set.Class}; the nearest-clip pose shows"); }
+        if (result is null && wos && _gaitNoted.Add(key)) GD.Print($"gait blend: no ready walk-on-the-spot band for {set.Class}; its strafe starts use the ready run as before");
+        else if (result is null && _gaitNoted.Add(key)) { _notes.Add($"gait blend: no usable ready-run clips or gaits for {set.Class}; the nearest-clip pose shows"); GD.Print($"gait blend: no usable ready-run clips or gaits for {set.Class}; the nearest-clip pose shows"); }
         _gaitFamilies[key] = result;
         return result;
     }
@@ -299,7 +303,10 @@ public partial class NetworkView
         var family = HipFamilyOf(s) == HipFireWeaponClass.Pistol ? HipFireWeaponClass.Pistol : HipFireWeaponClass.Rifle;
         bool hammer = HammerStance(s) && RelaxedGaitFamily(data, family, hammer: true) is not null;   // anim/melee-flow (NetworkView.MeleeFlow.cs): the hammer in both hands
         if (RelaxedGaitFamily(data, family, hammer) is not { } fam) return false;
-        if (!GaitPlace(character, s, t, fam, 0f, HipRelaxFade(s, hip), t.GaitMoving, own, out var detail)) return false;
+        float fade = StrafeStartBegin(character, s, t, ready: false, HipRelaxFade(s, hip));   // strafe-legs-1206 L2 (NetworkView.StrafeEdges.cs)
+        bool placed = GaitPlace(character, s, t, fam, 0f, fade, t.GaitMoving, own, out var detail);
+        StrafeStartEnd(character, t, placed);
+        if (!placed) return false;
         hip.Kind = PoseKind.Normal;
         if (own && _showInfo) _locoNowText = $"relaxed run {(hammer ? "hammer" : family)} {detail}";
         return true;
@@ -311,10 +318,14 @@ public partial class NetworkView
         if (_gaits is null) LocoData();   // the bundle is polled by the first user: a marine that is always ready (the heavy bolter) never reaches the relaxed run
         if (!GaitUsable || _locoAnims is null || HipGaitFamily(set) is not { } fam) return false;
         var t = LocoOf(s.PlayerId);
+        fadeSeconds = StrafeStartBegin(character, s, t, ready: true, fadeSeconds);   // strafe-legs-1206 L2 (NetworkView.StrafeEdges.cs)
+        if (StrafeWosOf(t) && HipGaitFamily(set, wos: true) is { } wosFam) fam = wosFam;
         // Player feel item 2 (F4): in a reversal the raw speed is already past the walk threshold while the damped velocity crosses zero; leaving on the damped leave speed showed the
         // nearest-clip pose for one frame. The blend stays while the raw speed is above AimWalkAbove (its idle share carries the standing pose). --old-ready-reversal: as before.
         bool holding = t.HipGaitMoving && (OldReadyReversal || !FootPinRules.KeepBlendThroughReversal(MathF.Sqrt(s.Velocity.X * s.Velocity.X + s.Velocity.Y * s.Velocity.Y), AimWalkAbove));
-        return GaitPlace(character, s, t, fam, s.Pitch, fadeSeconds, holding, false, out _);
+        bool placed = GaitPlace(character, s, t, fam, s.Pitch, fadeSeconds, holding, false, out _);
+        StrafeStartEnd(character, t, placed);
+        return placed;
     }
 
     /// <summary>The F1 line about the blend space.</summary>

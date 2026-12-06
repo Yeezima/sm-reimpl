@@ -215,7 +215,8 @@ public partial class CharacterViewer
     /// for the bones a clip does not drive (<see cref="IkAdd"/>); else (a stance of one clip or a pitch triple) the drawn ankles keep those bones as posed.</param>
     /// <param name="RootOffset">Where the own drawn body will come to rest against where it is drawn (game space, m; <see cref="StopSettleBody(bool, float, Vector3)"/>), so the first moves are planned to
     /// the spot they end on (re-review minor 3); zero for remote marines.</param>
-    public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, float BlendSeconds, bool AtRest, float ExpectedRestSeconds, bool Blended = false, Vector3 RootOffset = default);
+    /// <param name="Strafe">strafe-legs-1206 L2: the stop ends a strafe (<see cref="SmContent.StrafeEdges.IsStrafe"/>): the steps bow around the other boot and the boot that would cross steps first (CharacterViewer.StrafeEdges.cs).</param>
+public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, float BlendSeconds, bool AtRest, float ExpectedRestSeconds, bool Blended = false, Vector3 RootOffset = default, bool Strafe = false);
 
     readonly StopFootState[] _stop = new StopFootState[2];
     bool _stopActive, _stopAtRest, _stopReleased;
@@ -349,7 +350,8 @@ public partial class CharacterViewer
         _stopRestClip = null; float heaviest = -1f;
         foreach (var (clip, weight) in r.RestPose) if (weight > heaviest) { heaviest = weight; _stopRestClip = clip; }
         _stopResidMax = 0f; _stopReachEarly = 0; _stopEarly = 0; _stopCorrection = 0f;
-        int first = FootPinRules.StopFirstFoot(planted[0], planted[1], toe[0], toe[1], distance[0], distance[1]);
+        _stopStrafe = r.Strafe && _legRules && !NoStrafeStop;   // strafe-legs-1206 L2
+        int first = StrafeFirstStep(FootPinRules.StopFirstFoot(planted[0], planted[1], toe[0], toe[1], distance[0], distance[1]), planted[0], planted[1], offsetSkel);
         _stopFirst = first;
         _stopBothAir = !planted[0] && !planted[1];
         StartStopMove(first, distance[first], airborne: !planted[first], first: true);
@@ -607,7 +609,7 @@ public partial class CharacterViewer
                 Vector3 drawn;
                 Quaternion drawnRotation;
                 if (b.State is StopBoot.Held or StopBoot.Landed) { drawn = toSkeleton * b.HoldWorld; drawnRotation = skeletonRotationInverse * b.HoldRotWorld; }
-                else drawn = StopWanted(ref b, toSkeleton, skeletonRotationInverse, pose.Origin, pose.Basis.GetRotationQuaternion(), out drawnRotation);
+                else drawn = StopWanted(ref b, toSkeleton, skeletonRotationInverse, pose.Origin, pose.Basis.GetRotationQuaternion(), out drawnRotation, i);
                 float residual = drawn.DistanceTo(pose.Origin);
                 // QA fix (fourth rulings, the settle-end pop): FootPinRules.StopHandOff drops a residual of at most 0.3 mm at once and blends anything larger onto the pose over StopNudgeSeconds
                 // (a 2 to 4 mm hand-off moved the boot in one frame); over 2 mm it still counts as a residual (gate T4).
@@ -638,7 +640,7 @@ public partial class CharacterViewer
             Vector3 wanted;
             Quaternion wantedRotation;
             if (b.State is StopBoot.Held or StopBoot.Landed) { wanted = toSkeleton * b.HoldWorld; wantedRotation = skeletonRotationInverse * b.HoldRotWorld; }
-            else wanted = StopWanted(ref b, toSkeleton, skeletonRotationInverse, ownPose.Origin, ownPose.Basis.GetRotationQuaternion(), out wantedRotation);
+            else wanted = StopWanted(ref b, toSkeleton, skeletonRotationInverse, ownPose.Origin, ownPose.Basis.GetRotationQuaternion(), out wantedRotation, i);
             // The reach guard (review S1, kept): a held ankle the leg cannot reach is held on the edge of the reach; a waiting boot then lets the other land at once and steps itself.
             var hip = sk.GetBoneGlobalPose(legs[i].Thigh).Origin;
             var knee = sk.GetBoneGlobalPose(legs[i].Calf).Origin;
@@ -815,7 +817,7 @@ public partial class CharacterViewer
     public static int StopDegenerateEnds;
 
     /// <summary>Where a moving or nudged boot is this frame (skeleton space) and how the foot turns: from its start to its spot (or onto the pose for a release or residual), smoothstep, with the step's arc.</summary>
-    Vector3 StopWanted(ref StopFootState b, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Vector3 poseAnkle, Quaternion poseRotation, out Quaternion rotation)
+    Vector3 StopWanted(ref StopFootState b, Transform3D toSkeleton, Quaternion skeletonRotationInverse, Vector3 poseAnkle, Quaternion poseRotation, out Quaternion rotation, int leg = -1)
     {
         var start = toSkeleton * b.HoldWorld;
         var startRotation = skeletonRotationInverse * b.HoldRotWorld;
@@ -824,7 +826,7 @@ public partial class CharacterViewer
         float u = Math.Clamp(b.U, 0f, 1f);
         float ease = u * u * (3f - 2f * u);
         rotation = StopSlerp(startRotation, endRotation, ease);
-        return start.Lerp(end, ease) + new Vector3(0f, 0f, b.Lift * MathF.Sin(MathF.PI * u));
+        return start.Lerp(end, ease) + new Vector3(0f, 0f, b.Lift * MathF.Sin(MathF.PI * u)) + (leg >= 0 ? StrafeArc(leg, start, end, ease, toSkeleton) : Vector3.Zero);   // strafe-legs-1206 L2: around the other boot
     }
 
     bool _entryFootLock;

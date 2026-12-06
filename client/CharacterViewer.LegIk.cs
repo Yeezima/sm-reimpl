@@ -108,7 +108,7 @@ public partial class CharacterViewer
             var calf = _skeleton.GetBoneGlobalPose(leg.Calf);
             var foot = _skeleton.GetBoneGlobalPose(leg.Foot);
             Vector3 hip = thigh.Origin, knee = calf.Origin, ankle = foot.Origin;
-            var wanted = ankle.Lerp(target, Math.Clamp(amount, 0f, 1f));
+            var wanted = StrafeWanted(i, ankle) ?? ankle.Lerp(target, Math.Clamp(amount, 0f, 1f));   // strafe-legs-1206: a strafe start's cross-fade is corrected per layer
             float l1 = hip.DistanceTo(knee), l2 = knee.DistanceTo(ankle);
             var toWanted = wanted - hip;
             float distance = toWanted.Length();
