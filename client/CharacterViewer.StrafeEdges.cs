@@ -24,6 +24,8 @@ public partial class CharacterViewer
     /// <summary><c>--no-strafe-start</c> (test aid): strafe starts as after L1 (no start legs, no start phase, no ready walk-on-the-spot band).</summary>
     public static readonly bool NoStrafeStart = OldStrafeLegs || OS.GetCmdlineUserArgs().Contains("--no-strafe-start");
     /// <summary><c>--no-strafe-stop</c> (test aid): strafe stops as after L1 (straight steps, the usual step order).</summary>
+    /// <summary><c>--no-strafe-start-foot</c> (test aid): strafe starts without the start foot (the gait takes the phase the last stop froze, as before).</summary>
+    public static readonly bool NoStrafeStartFoot = OS.GetCmdlineUserArgs().Contains("--no-strafe-start-foot");
     public static readonly bool NoStrafeStop = OldStrafeLegs || OS.GetCmdlineUserArgs().Contains("--no-strafe-stop");
 
     /// <summary>
@@ -57,7 +59,7 @@ public partial class CharacterViewer
     /// <summary>The next new gait layer starts at <paramref name="phase"/> (a strafe start's foot), without the run start's leg hand-off (the dead-blend snapshot keeps the legs).</summary>
     public void SeedStrafePhase(float phase)
     {
-        if (NoStrafeStart || !float.IsFinite(phase)) return;
+        if (NoStrafeStart || NoStrafeStartFoot || !float.IsFinite(phase)) return;
         _seedPhase = phase; _seedSoft = true;
     }
 
@@ -70,7 +72,8 @@ public partial class CharacterViewer
     /// <summary>Start of a frame's blend (from <see cref="ApplyStances"/>): whether this frame's leg correction is per layer.</summary>
     void StrafeLegsBegin(bool fold)
     {
-        _strafeLegsFrame = _legRules && !NoStrafeStart && fold && !NoFeel && Time.GetTicksMsec() < _strafeStartUntil;
+        _strafeLegsFrame = _legRules && !NoStrafeStart && fold && !NoFeel && Time.GetTicksMsec() < _strafeStartUntil
+            && StanceKey?.StartsWith("gait:", StringComparison.Ordinal) == true;   // a start: the gait is the stance fading in (a stop inside the window fades to the idle: corrected as before)
         _strafeLayerCorr[0] = _strafeLayerCorr[1] = Vector3.Zero;
         _strafeLayerWeight = _snapActive ? MathF.Max(0f, 1f - LayerFades()) : 0f;   // the dead-blend snapshot has a share and no correction
     }
