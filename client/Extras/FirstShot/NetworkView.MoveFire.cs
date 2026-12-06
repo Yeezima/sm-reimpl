@@ -86,7 +86,26 @@ public partial class NetworkView
         bool pistol = shotNow && MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && HipFamilyOf(s) == SmContent.HipFireWeaponClass.Pistol;
         double at = MoveFireAim.HoldNext(prior.At, _connectedFor, shotNow, pistol, hopFlight, taken, OldHopArmHoldArg);
         _mfHold[s.PlayerId] = (at, frame);
+        if (LogHopHoldArg && at != prior.At)
+            GD.Print($"HOPHOLD t {_connectedFor:F3} P{s.PlayerId} {(s.PlayerId == _client?.PlayerId ? "own" : "seen")} {(double.IsFinite(at) ? double.IsFinite(prior.At) ? "restart" : "start" : "end")} at {HopPhase(s)}{(taken ? " (taken)" : "")}");
         return at;
+    }
+
+    /// <summary><c>--log-hop-hold</c> (test aid, batch pistol-hop-arm-1206): <c>HOPHOLD</c> lines for each hold start, restart and end, and every 0.1 s per player while the arm is up (its weight, where it is drawn and the barrel's error after the turn).</summary>
+    static readonly bool LogHopHoldArg = OS.GetCmdlineUserArgs().Contains("--log-hop-hold");
+    readonly Dictionary<int, double> _mfHoldLogAt = new();
+
+    static string HopPhase(PlayerState s) => s.EvadeTicks > 0 ? s.EvadeLanded ? "landing" : "flight" : s.Grounded ? "ground" : "air";
+
+    /// <summary>The <c>--log-hop-hold</c> line of a frame the arm is drawn (at most every 0.1 s per player).</summary>
+    void HopHoldLog(CharacterViewer character, PlayerState s, float weight, string where)
+    {
+        if (!LogHopHoldArg) return;
+        if (_mfHoldLogAt.TryGetValue(s.PlayerId, out var last) && _connectedFor - last < 0.1) return;
+        _mfHoldLogAt[s.PlayerId] = _connectedFor;
+        double since = _connectedFor - (_mfHold.TryGetValue(s.PlayerId, out var h) ? h.At : double.NegativeInfinity);
+        var r = character.MoveFireArm;
+        GD.Print($"HOPHOLD t {_connectedFor:F3} P{s.PlayerId} {(s.PlayerId == _client?.PlayerId ? "own" : "seen")} {where} {HopPhase(s)} weight {weight:F2} since-hold {(double.IsFinite(since) ? since.ToString("F2") : "none")} since-shot {Math.Min(99.0, _connectedFor - HipOf(s.PlayerId).ShotAt):F2} err {(r is null ? -1f : r.ErrorBefore):F1}->{(r is null ? -1f : r.ErrorAfter):F1}");
     }
 
     /// <summary>Per player: when a move's clip (roll, hop, dash, landing, flight, charge) was last shown, for the correction after a move's end.</summary>
@@ -134,6 +153,7 @@ public partial class NetworkView
         var (aim, _) = MoveFireAimWorld(state, own);
         MoveFireRequest(character, aim, weight, spine: !pistol, tolerance: 0f, Engine.GetProcessFrames());
         character.MoveFireApplyNow();
+        if (pistol) HopHoldLog(character, state, weight, "move");
     }
 
     /// <summary>
@@ -151,7 +171,7 @@ public partial class NetworkView
         var t = HipOf(state.PlayerId);
         bool sprinting = state.SprintStop || EdgeOf(state.PlayerId).SprintLast;
         float weight = MoveFireAim.HoldWeight(_connectedFor - at);
-        if (!MoveFireAim.HoldDrawn(weight, t.HipFrame == frame, state.Aiming, sprinting)) return;
+        if (!MoveFireAim.HoldDrawn(weight, t.HipFrame == frame, state.Aiming, sprinting)) { if (weight > 1e-3f) HopHoldLog(character, state, weight, t.HipFrame == frame ? "ready" : state.Aiming ? "aim" : "sprint"); return; }
         if (HipFamilyOf(state) is not SmContent.HipFireWeaponClass.Pistol || !MoveFire.PistolInHand(state, Loadouts.InHand(c, state))) return;
         if (character.MoveFireArmMask(left: true) is not { } mask || !_aimStances.TryGetValue(AimKeys[(int)SmContent.HipFireWeaponClass.Pistol][0], out var triple)) return;
         float pitchT = Math.Clamp(state.Pitch / AimPitchRange, -1f, 1f);
@@ -162,6 +182,7 @@ public partial class NetworkView
         bool first = !_mfHoldDrawn.TryGetValue(state.PlayerId, out var last) || last + 1 < frame;
         _mfHoldDrawn[state.PlayerId] = frame;
         if (first) t.ReapplyFrame = frame;
+        HopHoldLog(character, state, weight, "hold");
     }
 
     /// <summary>Fills the character's firing request for this frame and the pose it was made on.</summary>
