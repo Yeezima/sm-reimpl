@@ -80,6 +80,23 @@ public class BotIdleTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_chase_pause_takes_only_a_spot_whose_cover_faces_the_chased_enemy()
+    {
+        var spots = new List<BotCoverSpot>
+        {
+            new(new Vector3(0, 4, 0), new Vector3(1.4f, 4, 0), new Vector2(0, -1)),    // cover facing south
+            new(new Vector3(12, 4, 0), new Vector3(13.4f, 4, 0), new Vector2(0, 1)),   // cover facing north, farther
+        };
+        Assert.True(BotIdleRules.FacesToward(spots[1], new Vector3(12, 40, 0)));
+        Assert.True(BotIdleRules.FacesToward(spots[1], new Vector3(36, 30, 0)));        // about 43 degrees off
+        Assert.False(BotIdleRules.FacesToward(spots[1], new Vector3(40, 4, 0)));        // 90 degrees off
+        Assert.False(BotIdleRules.FacesToward(spots[0], new Vector3(6, 40, 0)));
+        Assert.Equal(0, BotIdleRules.PickSpot(spots, Vector3.Zero, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, []));                                 // the nearest, no enemy given
+        Assert.Equal(1, BotIdleRules.PickSpot(spots, Vector3.Zero, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, [], toward: new Vector3(0, 40, 0)));  // the one facing it
+        Assert.Equal(-1, BotIdleRules.PickSpot(spots, Vector3.Zero, Vector3.Zero, 40f, BotIdleRules.PauseReach, 1, 1, null, [], toward: new Vector3(40, 4, 0)));  // none faces it
+    }
+
+    [Fact]
     public void The_mix_keeps_about_a_quarter_of_idle_time_in_cover_pauses_and_movers_hunt_more()
     {
         foreach (var line in new BotIdleLine?[] { null, BotIdleLine.Centre, BotIdleLine.Forward })

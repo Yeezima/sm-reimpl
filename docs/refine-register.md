@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4954 spec table rows: **3733 tagged**, 795 not tagged (read from data with high confidence), 426 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 923 rows of the changes document.
+Scanned 4955 spec table rows: **3734 tagged**, 795 not tagged (read from data with high confidence), 426 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 923 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,22 +49,22 @@ Scanned 4954 spec table rows: **3733 tagged**, 795 not tagged (read from data wi
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 128 | 117 | 27 | 65 | 7 |
+| Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3733** | 3399 | 2533 | 1125 | 37 |
+| **All areas** | **3734** | 3400 | 2533 | 1126 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2472 |
+| kind: ours | 2473 |
 | confidence: medium | 1257 |
 | confidence: low | 1163 |
 | notes: ours | 507 |
 | kind: interpretation | 482 |
-| notes: estimate | 435 |
+| notes: estimate | 436 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
@@ -3387,7 +3387,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (128)
+### Networking and render smoothing (129)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3474,6 +3474,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-81F36771` | Idle: cover | a spot has cover when a ray **1.0 m** above its floor toward the enemy side (the enemy last seen or heard in the last 20 s, else the enemy's door or start) meets geometry within **2.0 m**, and so does one of the two rays **25 deg** either side (a box or wall… (m, deg) | kind: ours; notes: estimate | owner ("take cover behind boxes"); the test ours | Idle: cover: compare with SM1 by feel or video. Ours: a spot has cover when a ray 1.0 m above its floor toward the enemy… | ☐ |
 | `R-F9F1B0B0` | Idle: cover spots | graph cells (one per metre of floor) within **40 m** of the map centre and within each Seize point's radius + **14 m**, outside the no-loiter zone, with cover toward the enemy's door (else start) and a peek cell **1.4 m** (else **2.0 m**) to one side… (m) | kind: ours; notes: estimate | ours | Idle: cover spots: compare with SM1 by measuring on a flat spot of the same map. Ours: graph cells (one per metre of floor) within 40 m of the map centre… | ☐ |
 | `R-C3CCFACE` | Idle: cover pause | after each moving stretch the bot walks (no sprint) to the nearest free cover spot within **14 m** (and **2.5 m** of height) inside its area (centre: **40 m** round the centre; Seize support: **10 m** round its spot), not one within **2.5 m** of a teammate or… (m, s) | kind: ours; notes: estimate | owner card (3-6 s, 1-2 peeks); the rest ours | Idle: cover pause: compare with SM1 by feel or video. Ours: after each moving stretch the bot walks (no sprint) to the nearest… | ☐ |
+| `R-76031A4F` | Idle: chase pauses | Annihilation chases any enemy outside its spawn area at any range, so with no enemy in sight a bot is mostly chasing: within **40 m** of the map centre (**45 m** while a pause runs) the chase takes the centre cycle's cover pauses on the same clock (a full… (m, cosine) | kind: ours; notes: estimate | owner ("take cover behind boxes and peek out occasionally to check for enemies, around the center of the map"); card "Mostly moving"; applying it to the chase… | Idle: chase pauses: compare with SM1 by feel or video. Ours: Annihilation chases any enemy outside its spawn area at any range, so… | ☐ |
 | `R-AB75696F` | Idle: mix | moving stretches between pauses (uniform): forward-line movers **12-20 s**, centre-line cover loadouts **8-14 s**, others **10-17 s** (cover-pause share at the 4.5 s mean pause about 22 %, 29 % and 25 %); the first stretch of a lull (after a fight, a chase or… (s, share) | kind: ours; notes: estimate | owner card "Mostly moving" (about 3/4 moving; profiles may weight it); values ours | Idle: mix: compare with SM1 by listening A/B at the same distance and state. Ours: moving stretches between pauses (uniform): forward-line movers 12-20… | ☐ |
 | `R-756C9CCD` | Idle: patrol | a loop through the centre holds (a forward-line mover's moved 12 m forward: the idle line) and the roam points within **35 m** of the centre, outside the no-loiter zone, ordered round the centre; each bot starts at its rank's point and goes round in a seeded… (m, s) | kind: ours; notes: estimate | owner ("patrol ... around the center of the map"); values ours | Idle: patrol: compare with SM1 by feel or video. Ours: a loop through the centre holds (a forward-line mover's moved 12 m… | ☐ |
 | `R-DB891300` | Idle: hunt | toward the enemy last seen (in a fight) or heard (the profiles' hearing) in the last **20 s**, kept at least the no-loiter radius + **8 m** from the enemy's door and start; else to a seeded plan point (roam, hold or lane) nearer the enemy's door than the… (s, m) | kind: ours; notes: estimate | owner ("hunt"); lead brief (enemy half, never the no-loiter zone); values ours | Idle: hunt: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: toward the enemy last seen (in a fight) or heard (the profiles'… | ☐ |

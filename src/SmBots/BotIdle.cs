@@ -36,6 +36,12 @@ public static class BotIdleRules
     public const float CentreCoverRadius = 40f, PointCoverMargin = 14f;
     /// <summary>A pause takes a cover spot within <see cref="PauseReach"/> m of the bot (flat; ours), at most <see cref="PauseRise"/> m above or below it.</summary>
     public const float PauseReach = 14f, PauseRise = 2.5f;
+    /// <summary>
+    /// The chase's cover pauses (Annihilation chases any enemy outside its spawn area, so the chase is most of the time with no enemy in sight): only within
+    /// <see cref="ChaseCentreRadius"/> m of the centre (owner: "around the center of the map"), at a spot whose cover faces within about 70 degrees of the chased enemy
+    /// (<see cref="ChaseFaceDot"/>, the cosine; ours).
+    /// </summary>
+    public const float ChaseCentreRadius = 40f, ChaseFaceDot = 0.3f;
     /// <summary>Seize support bots: their cover spots and loop within <see cref="SupportReach"/> m of the support stand (ours).</summary>
     public const float SupportReach = 10f, SupportLoop = 6f;
     /// <summary>Seconds a move leg or a walk to a cover spot may take before the bot moves on (ours).</summary>
@@ -143,9 +149,10 @@ public static class BotIdleRules
     /// <summary>
     /// The cover spot for a pause (index into <paramref name="spots"/>, -1 for none): within <paramref name="reach"/> m of <paramref name="me"/> (and <see cref="PauseRise"/> m of its height)
     /// and <paramref name="areaRadius"/> m of <paramref name="anchor"/>, not <paramref name="avoid"/> (the last pause's) and not within 2.5 m of a teammate; nearest first, with a small
-    /// seeded spread (<paramref name="seed"/>, <paramref name="draw"/>) so a side's bots take different boxes.
+    /// seeded spread (<paramref name="seed"/>, <paramref name="draw"/>) so a side's bots take different boxes. With <paramref name="toward"/> (the chase's enemy) only spots whose cover
+    /// faces it (<see cref="FacesToward"/>).
     /// </summary>
-    public static int PickSpot(IReadOnlyList<BotCoverSpot> spots, V3 me, V3 anchor, float areaRadius, float reach, int seed, int draw, V3? avoid, IReadOnlyList<V3> mates)
+    public static int PickSpot(IReadOnlyList<BotCoverSpot> spots, V3 me, V3 anchor, float areaRadius, float reach, int seed, int draw, V3? avoid, IReadOnlyList<V3> mates, V3? toward = null)
     {
         int best = -1;
         float bestScore = float.MaxValue;
@@ -156,6 +163,7 @@ public static class BotIdleRules
             float d = Flat(s, me);
             if (d > reach || MathF.Abs(s.Z - me.Z) > PauseRise || Flat(s, anchor) > areaRadius) continue;
             if (avoid is { } a && Flat(a, s) < 3f) continue;
+            if (toward is { } t && !FacesToward(spots[i], t)) continue;
             bool taken = false;
             foreach (var m in mates) if (Flat(m, s) < 2.5f) { taken = true; break; }
             if (taken) continue;
@@ -163,6 +171,14 @@ public static class BotIdleRules
             if (score < bestScore) { bestScore = score; best = i; }
         }
         return best;
+    }
+
+    /// <summary>Whether <paramref name="spot"/>'s cover faces <paramref name="enemy"/> (the cosine at least <see cref="ChaseFaceDot"/>; true when the enemy stands on the spot).</summary>
+    public static bool FacesToward(BotCoverSpot spot, V3 enemy)
+    {
+        var to = new N2(enemy.X - spot.Spot.X, enemy.Y - spot.Spot.Y);
+        float len = to.Length();
+        return len < 1e-3f || N2.Dot(spot.Face, to / len) >= ChaseFaceDot;
     }
 
     /// <summary>

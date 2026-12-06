@@ -42,7 +42,7 @@ public sealed partial class ClassicBotBrain
 
     /// <summary>The idle area the cycle runs in (centre, a support spot, a capped point; <see cref="BotIdleArea"/>).</summary>
     readonly record struct IdleArea(int Key, V3 Anchor, float SpotRadius, IReadOnlyList<V3> Loop, int LoopStart, bool Hunts, bool Assists, bool MayStand,
-        (double MoveMin, double MoveMax, double HuntShare) Mix, V3 Face, string Name, float Arrive = BotIdleRules.ArriveRadius);
+        (double MoveMin, double MoveMax, double HuntShare) Mix, V3 Face, string Name, float Arrive = BotIdleRules.ArriveRadius, bool FaceArea = false);
 
     int _idleAreaKey = int.MinValue;
     bool _idleInterrupted = true;
@@ -218,7 +218,79 @@ public sealed partial class ClassicBotBrain
             cycle.Reset(now, newArea ? area.Mix : (Math.Min(3.0, area.Mix.MoveMin), area.Mix.MoveMin, area.Mix.HuntShare));
             _idleGoal = null; _idleSpot = null; _idleSpotWalk = false;
         }
-        // The pause: walk to the spot, then hold and peek.
+        if (BotIdlePauseStep(me, tick, area, plan, null) is { } paused) return paused;
+        // The move leg.
+        if (_idleGoal is { } reached && (Flat(me.Position, reached) <= area.Arrive || now - _idleLegSince > BotIdleRules.LegTimeout)) _idleGoal = null;
+        if (_idleGoal is null) BotIdleNextLeg(me, area, plan);
+        var goal = _idleGoal ?? area.Anchor;
+        _idleState = IdleState.Move;
+        _botNote = $"idle ({area.Name}): {_idleLegWhat} {Flat(me.Position, goal):F0} m";
+        return BotStillGuard(me, tick, BotIdleWalk(me, tick, goal, $"idle {_idleLegWhat}", true), area.Anchor);
+    }
+
+    /// <summary>
+    /// The chase near the centre (bot rollback R3): Annihilation chases any enemy outside its spawn area at any range, so a chase is most of the time a bot has with no enemy in sight.
+    /// Within <see cref="BotIdleRules.ChaseCentreRadius"/> m of the centre (owner: "take cover behind boxes and peek out occasionally to check for enemies, around the center of the map")
+    /// the centre's cycle runs on: its cover pauses come due on the same clock (card "Mostly moving": about a quarter of the time), at a spot whose cover faces the chased enemy, and the
+    /// chase is the moving part. Not for a bot in its side's team push or retreating (the push, the post, the vantage and the lane leg return before the chase). Null: chase on.
+    /// </summary>
+    PlayerInput? BotChasePauseInput(PlayerState me, uint tick, PlayerState enemy)
+    {
+        if (!IdleOn || Plan is not { } plan || BotRetreating || BotTeamPush(me)) return null;
+        bool pausing = _idleAreaKey == 1 && _idleSpot is not null;
+        if (Flat(me.Position, plan.Centre) > BotIdleRules.ChaseCentreRadius + (pausing ? 5f : 0f)) return null;
+        if (!ReferenceEquals(plan, _patrolPlan)) { _patrolPlan = plan; _patrolPoints = BotIdleRules.PatrolPoints(plan, BotForwardHold(plan)); }
+        var area = new IdleArea(1, plan.Centre, BotIdleRules.ChaseCentreRadius + 5f, _patrolPoints, BotMapPlan.Spread(BotRank(me), Math.Max(_patrolPoints.Count, 1)), true, true, false,
+            IdleMix, enemy.Position, "chase centre", FaceArea: true);
+        double now = _connectedFor;
+        var cycle = IdleCycle;
+        if (now - _idleLastTick > 1.0) _idleInterrupted = true;
+        _idleLastTick = now;
+        if (area.Key != _idleAreaKey || _idleInterrupted)
+        {
+            if (area.Key != _idleAreaKey) cycle.RestartPatrol();
+            _idleAreaKey = area.Key; _idleInterrupted = false;
+            cycle.Reset(now, area.Mix);   // the chase goes on first: a full stretch, not the lull's short one
+            _idleSpot = null; _idleSpotWalk = false;
+        }
+        _idleGoal = null;   // the lull after the chase picks a fresh leg
+        return BotIdlePauseStep(me, tick, area, plan, enemy.Position);
+    }
+
+    /// <summary>
+    /// The pause part of the cycle in <paramref name="area"/>: the walk to the cover spot, the pause with its peeks, and a due pause's pick (with <paramref name="toward"/>, the chase's
+    /// enemy, only spots facing it). Null when no pause runs (the move leg or the chase goes on).
+    /// </summary>
+    PlayerInput? BotIdlePauseStep(PlayerState me, uint tick, IdleArea area, BotMapPlan? plan, V3? toward)
+    {
+        double now = _connectedFor;
+        var cycle = IdleCycle;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            if (BotIdleSpotStep(me, tick, area, cycle, now) is { } held) return held;
+            if (pass > 0 || !cycle.PauseDue(now)) return null;
+            // A pause is due: the nearest free cover spot in reach, else (a capper) a pause where it stands, else the stretch goes on.
+            var spots = plan is null ? (IReadOnlyList<BotCoverSpot>)Array.Empty<BotCoverSpot>() : IdleSpots(plan);
+            var mates = _lastOthers.Where(o => o.Alive && o.Team == me.Team && o.PlayerId != me.PlayerId).Select(o => o.Position).ToList();
+            int pick = BotIdleRules.PickSpot(spots, me.Position, area.Anchor, area.SpotRadius, BotIdleRules.PauseReach, BotSeed, ++_idleSpotDraws, _idleLastSpot, mates, toward);
+            if (pick >= 0) { _idleSpot = spots[pick]; _idleSpotWalk = true; _idleSpotSince = now; continue; }
+            if (area.MayStand)
+            {
+                var dir = new N2(area.Face.X - me.Position.X, area.Face.Y - me.Position.Y);
+                _idleSpot = new BotCoverSpot(me.Position, me.Position, dir.LengthSquared() > 1e-4f ? N2.Normalize(dir) : new N2(0, 1));
+                _idleSpotWalk = false;
+                cycle.BeginPause(now);
+                return BotPauseInput(me, tick, _idleSpot.Value, area);
+            }
+            cycle.PostponePause(now, 2.5);
+            return null;
+        }
+        return null;
+    }
+
+    /// <summary>The current pause spot's step: the walk to it, then the hold and peeks; null when there is none or the pause just ended (a new moving stretch starts).</summary>
+    PlayerInput? BotIdleSpotStep(PlayerState me, uint tick, IdleArea area, BotIdleCycle cycle, double now)
+    {
         if (_idleSpot is { } spot)
         {
             if (_idleSpotWalk)
@@ -250,34 +322,7 @@ public sealed partial class ClassicBotBrain
                 _idleGoal = null;
             }
         }
-        // A pause is due: the nearest free cover spot in reach, else (a capper) a pause where it stands, else the stretch goes on.
-        if (cycle.PauseDue(now))
-        {
-            var spots = plan is null ? (IReadOnlyList<BotCoverSpot>)Array.Empty<BotCoverSpot>() : IdleSpots(plan);
-            var mates = _lastOthers.Where(o => o.Alive && o.Team == me.Team && o.PlayerId != me.PlayerId).Select(o => o.Position).ToList();
-            int pick = BotIdleRules.PickSpot(spots, me.Position, area.Anchor, area.SpotRadius, BotIdleRules.PauseReach, BotSeed, ++_idleSpotDraws, _idleLastSpot, mates);
-            if (pick >= 0)
-            {
-                _idleSpot = spots[pick]; _idleSpotWalk = true; _idleSpotSince = now;
-                return BotIdleArea(me, tick, area, plan);
-            }
-            if (area.MayStand)
-            {
-                var dir = new N2(area.Face.X - me.Position.X, area.Face.Y - me.Position.Y);
-                _idleSpot = new BotCoverSpot(me.Position, me.Position, dir.LengthSquared() > 1e-4f ? N2.Normalize(dir) : new N2(0, 1));
-                _idleSpotWalk = false;
-                cycle.BeginPause(now);
-                return BotPauseInput(me, tick, _idleSpot.Value, area);
-            }
-            cycle.PostponePause(now, 2.5);
-        }
-        // The move leg.
-        if (_idleGoal is { } reached && (Flat(me.Position, reached) <= area.Arrive || now - _idleLegSince > BotIdleRules.LegTimeout)) _idleGoal = null;
-        if (_idleGoal is null) BotIdleNextLeg(me, area, plan);
-        var goal = _idleGoal ?? area.Anchor;
-        _idleState = IdleState.Move;
-        _botNote = $"idle ({area.Name}): {_idleLegWhat} {Flat(me.Position, goal):F0} m";
-        return BotStillGuard(me, tick, BotIdleWalk(me, tick, goal, $"idle {_idleLegWhat}", true), area.Anchor);
+        return null;
     }
 
     /// <summary>Chooses the next move leg (<see cref="BotIdleCycle.NextMove"/>) and its goal, snapped to the graph.</summary>
@@ -366,12 +411,13 @@ public sealed partial class ClassicBotBrain
     }
 
     /// <summary>
-    /// A cover pause at <paramref name="spot"/>: facing the enemy side (a heard enemy first), stepping back onto the spot when off it, and on a peek out to the peek cell (looking) and back.
+    /// A cover pause at <paramref name="spot"/>: facing the enemy side (a heard enemy first; the chase's enemy on a chase pause), stepping back onto the spot when off it, and on a peek out to the peek cell (looking) and back.
     /// </summary>
     PlayerInput BotPauseInput(PlayerState me, uint tick, BotCoverSpot spot, IdleArea area)
     {
         bool peeking = IdleCycle.Peeking(_connectedFor) && Flat(spot.Peek, spot.Spot) > 0.3f;
         var face = spot.Face;
+        if (area.FaceArea && new N2(area.Face.X - me.Position.X, area.Face.Y - me.Position.Y) is var toArea && toArea.LengthSquared() > 1e-4f) face = N2.Normalize(toArea);   // the chase: toward its enemy
         if (!BotFaceHeard(me)) _yaw = MathF.Atan2(-face.X, face.Y);
         _pitch = 0f;
         var target = peeking ? spot.Peek : spot.Spot;
