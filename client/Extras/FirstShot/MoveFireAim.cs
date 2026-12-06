@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using SmSim;
 
 namespace SmClient.Extras.FirstShot;
 
@@ -91,12 +92,102 @@ public static class MoveFireAim
     }
 
     /// <summary>
-    /// An action that takes the arm ends the hold, as it ends the plain fire window (the lead's brief: the action wins as today): death, a hit reaction, a melee attack, a weapon switch, a
-    /// reload, a throw, the bull rush, a jump-pack jump (not its take-off, which a hop shares), a sprint or its stop, or aim mode outside the hop's flight (Aim in the hop's flight keeps it,
-    /// item 1b Q1).
+    /// What the view sees of a player in one frame, for the hold's end rules (<see cref="HoldTaken(in HoldSeen)"/>). The record fields (<see cref="Switching"/>, <see cref="Reloading"/>) are
+    /// the own record's only: another player's slim record carries neither, so the view's own trackers (<see cref="SwitchShown"/>, <see cref="ReloadShown"/>) stand for them (repair round 1, B3).
     /// </summary>
-    public static bool HoldTaken(bool alive, bool reacting, bool melee, bool switching, bool reloading, bool throwing, bool rushing, bool jumping, bool sprinting, bool aiming, bool hopFlight) =>
-        !alive || reacting || melee || switching || reloading || throwing || rushing || jumping || sprinting || (aiming && !hopFlight);
+    public readonly record struct HoldSeen
+    {
+        public bool Alive { get; init; }
+        public bool Reacting { get; init; }
+        public bool Melee { get; init; }
+        /// <summary>The record's switch time left (own record only).</summary>
+        public bool Switching { get; init; }
+        /// <summary>The view's switch plan is live (<c>LocoTrack.Switch</c>; own and seen players).</summary>
+        public bool SwitchShown { get; init; }
+        /// <summary>The record's reload time left (own record only).</summary>
+        public bool Reloading { get; init; }
+        /// <summary>The view's reload clip is shown (<c>ReloadPlayer.Shown</c>; for another player inferred from its shots).</summary>
+        public bool ReloadShown { get; init; }
+        /// <summary>The plasma vent (every record carries it).</summary>
+        public bool Venting { get; init; }
+        public bool Throwing { get; init; }
+        public bool Rushing { get; init; }
+        public JumpPhase Jump { get; init; }
+        public bool Grounded { get; init; }
+        public bool SprintStop { get; init; }
+        /// <summary>The last locomotion placement showed the sprint loop (<c>SprintEdgeTrack.SprintLast</c>): renewed only by frames the locomotion path draws.</summary>
+        public bool SprintLast { get; init; }
+        /// <summary>The locomotion path owns this frame (not a roll, hop, jump or charge pose).</summary>
+        public bool Locomotion { get; init; }
+        public bool Aiming { get; init; }
+        public bool HopFlight { get; init; }
+    }
+
+    /// <summary>
+    /// An action that takes the arm ends the hold, as it ends the plain fire window (the lead's brief: the action wins as today): death, a hit reaction, a melee attack, a weapon switch, a
+    /// reload, the plasma vent, a throw, the bull rush, a jump-pack jump (not its take-off, which a hop shares: <see cref="HoldJumping"/>), a sprint or its stop
+    /// (<see cref="HoldSprinting"/>), or aim mode outside the hop's flight (Aim in the hop's flight keeps it, item 1b Q1).
+    /// </summary>
+    public static bool HoldTaken(in HoldSeen s) =>
+        !s.Alive || s.Reacting || s.Melee || s.Switching || s.SwitchShown || s.Reloading || s.ReloadShown || s.Venting || s.Throwing || s.Rushing
+        || HoldJumping(s.Jump, s.Grounded) || HoldSprinting(s.SprintStop, s.SprintLast, s.Locomotion) || (s.Aiming && !s.HopFlight);
+
+    /// <summary>
+    /// A jump-pack jump once it leaves the ground: the take-off on the ground is shared with the hop, and another player's slim record reads every jump phase (the hop's take-off included) as
+    /// <see cref="JumpPhase.Ascent"/>, so the ground test tells them apart as the view's <c>JumpView</c> does (c7611250: a seen second hop's take-off ended a live hold).
+    /// </summary>
+    public static bool HoldJumping(JumpPhase jump, bool grounded) => jump switch
+    {
+        JumpPhase.None or JumpPhase.TakeOff => false,
+        JumpPhase.Ascent or JumpPhase.Hang or JumpPhase.Fall => !grounded,
+        _ => true,
+    };
+
+    /// <summary>
+    /// A sprint takes the arm: the record's sprint stop, or the sprint loop shown by the locomotion placement, read only when the locomotion path owns the frame
+    /// (<paramref name="locomotion"/>). The loop flag is renewed only by frames that path draws, so in a hop entered from a sprint it still says "sprinting" through the take-off, flight and
+    /// landing (repair round 1, B1: such a hop never started the hold).
+    /// </summary>
+    public static bool HoldSprinting(bool sprintStop, bool sprintLast, bool locomotion) => sprintStop || (locomotion && sprintLast);
+
+    /// <summary>
+    /// The hold after a frame gap: a frame drawn by another pose path (a strike, a throw, a reaction clip, an execution ...) reckons no hold, so a gap of more than one process frame since the
+    /// last reckoning (<paramref name="priorFrame"/>; <see cref="ulong.MaxValue"/>: never) ends it.
+    /// </summary>
+    public static double HoldAfterGap(double holdAt, ulong priorFrame, ulong frame) =>
+        priorFrame != ulong.MaxValue && priorFrame < frame && frame - priorFrame > 1 ? double.NegativeInfinity : holdAt;
+
+    /// <summary>
+    /// A thunder hammer or daemon maul carrier keeps the pistol drawn in the raised hand while the hold is live (owner card "Keep pistol in hand", repair round 1, B2): only on a frame the
+    /// hold was reckoned (<paramref name="reckonedNow"/>: a hold path drew it), with the pistol slot shown, within <see cref="HopHoldSeconds"/> of the last held shot.
+    /// </summary>
+    public static bool HoldKeepsPistol(double sinceHoldShot, bool reckonedNow, bool pistolSlot) => reckonedNow && pistolSlot && HoldLive(sinceHoldShot);
+
+    /// <summary>
+    /// When the kept pistol is let go (<paramref name="keptLastFrame"/>, not <paramref name="keepsNow"/>) where the hammer stance would holster it (<paramref name="stowedNow"/>) and nothing
+    /// else holds the arm (<paramref name="armFree"/>: the locomotion path drew the frame, no reload, switch, vent, throw, reaction or aim), the hammer graph's pistol-to-hammer clip is started
+    /// again: the pistol goes to its holster at the clip's stow point and the hands take the hammer, as the original's pistol state hands back to the hammer after its timeout.
+    /// </summary>
+    public static bool HammerDrawAgain(bool keptLastFrame, bool keepsNow, bool stowedNow, bool armFree) => keptLastFrame && !keepsNow && stowedNow && armFree;
+
+    /// <summary>Where another player's raised arm aims (<see cref="SeenAim"/>).</summary>
+    public enum SeenArmAim
+    {
+        /// <summary>The aim yaw the body follows and the record's pitch.</summary>
+        CurrentAim,
+        /// <summary>The last shot record's end point (exact; inside <see cref="FireWindowSeconds"/>).</summary>
+        ShotEnd,
+        /// <summary>The direction of the hold's last shot, kept while the shooter is still in the hop (the record's yaw is the body's there: a diagonal hop turns it 45 degrees).</summary>
+        HeldShot,
+    }
+
+    /// <summary>
+    /// Another player's raised arm: on the last shot's end point while that shot is fresh (<paramref name="shotFresh"/>); after it, while the hold is up (<paramref name="holdUp"/>) and the shooter
+    /// still evades (<paramref name="evading"/>), along the direction of that last shot (<paramref name="hasHeldShot"/>), since the record's yaw is the body's in an evade (review S1); else along
+    /// the current aim.
+    /// </summary>
+    public static SeenArmAim SeenAim(bool shotFresh, bool evading, bool holdUp, bool hasHeldShot) =>
+        shotFresh ? SeenArmAim.ShotEnd : evading && holdUp && hasHeldShot ? SeenArmAim.HeldShot : SeenArmAim.CurrentAim;
 
     /// <summary>The firing arm's weight: the larger of the fire window's (<see cref="Weight"/>) and the hop hold's (<see cref="HoldWeight"/>).</summary>
     public static float ArmWeight(double sinceShot, bool charging, double sinceHoldShot) => Math.Max(Weight(sinceShot, charging), HoldWeight(sinceHoldShot));
