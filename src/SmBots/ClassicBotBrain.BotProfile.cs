@@ -109,7 +109,8 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     PlayerInput? BotBraceExit(PlayerState me, uint tick)
     {
-        if (!ProfilesOn || me.Brace == BracePhase.None || _connectedFor - _lastFightAt < 1.5) return null;
+        // Bot rollback R3 (card "brace only on a target"): 0.5 s after the last target with the idle behaviour, 1.5 s before (ClassicBotBrain.Idle.cs).
+        if (!ProfilesOn || me.Brace == BracePhase.None || _connectedFor - _lastFightAt < (IdleOn ? BraceExitAfterIdle : 1.5)) return null;
         bool press = me.Brace == BracePhase.Braced && !me.ReloadHeld;
         _botNote = me.Brace == BracePhase.Braced ? "leaving the brace" : "brace changing";
         return new PlayerInput(tick, 0f, 0f, _yaw, press ? InputButtons.Reload : InputButtons.None, _pitch);

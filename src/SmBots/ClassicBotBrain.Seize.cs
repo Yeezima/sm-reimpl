@@ -51,12 +51,15 @@ public sealed partial class ClassicBotBrain
         var (job, slot) = BotSeizeJob(me, layout, points, best, goal);
         var stand = job == BotSeizeSync.Job.Capture ? BotPointStand(best, goal) : BotSupportStand(best, goal, job, slot, me);
         float toStand = new Vector2(stand.X - me.Position.X, stand.Y - me.Position.Y).Length();
-        bool inside = job == BotSeizeSync.Job.Capture ? bestDistance <= goal.Radius * BotPointInside : toStand <= SupportArrived;
+        // Bot rollback R3: a support bot that reached its spot keeps its cover pauses and loop within BotIdleRules.SupportReach m of it (ClassicBotBrain.Idle.cs).
+        bool inside = job == BotSeizeSync.Job.Capture ? bestDistance <= goal.Radius * BotPointInside : toStand <= SupportArrived || BotInSupportArea(best, job, slot, toStand);
         string jobText = job == BotSeizeSync.Job.Capture ? "" : $" {job.ToString().ToLowerInvariant()} spot {toStand:F0} m";
         _botSeizeNote = $"goal {PointLetter(best)} {bestDistance:F1} m{jobText}{(inside ? " inside" : "")}{(Nav is null && _connectedFor < _botDetourUntil ? " detour" : "")}{(fight ? $" fighting at {targetDistance:F0} m (visible)" : "")}";
         if (inside)
         {
             if (fight) return null;                                                         // fight as usual, staying near
+            // Bot rollback R3 (owner card): a capper shuffles and uses cover inside the point (it may stand); a cover or push bot never stands in the open (ClassicBotBrain.Idle.cs).
+            if (IdleOn) return job == BotSeizeSync.Job.Capture ? BotCapperIdleInput(me, tick, best, goal, stand) : BotSupportIdleInput(me, tick, best, job, slot, stand);
             if (job != BotSeizeSync.Job.Capture && !BotFaceHeard(me) && BotEnemySide(me) is { } side) _yaw = MathF.Atan2(-(side.X - me.Position.X), side.Y - me.Position.Y);   // a support spot watches the enemy's side
             else if (job == BotSeizeSync.Job.Capture) BotFaceHeard(me);
             return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);              // hold the point (or the spot)
@@ -91,7 +94,8 @@ public sealed partial class ClassicBotBrain
             if (bestDistance > 8f && !dropAhead && _navAgent is not { OnJumpLink: true }) buttons = InputButtons.Sprint;
         }
         // On a jump link (slowing to the take-off cell, standing, pressing) the agent's speed counts; else full speed as before.
-        return BotMoveInput(tick, _navAgent is { OnJumpLink: true } ? to * speed : to, buttons | _navJump);
+        var walk = BotMoveInput(tick, _navAgent is { OnJumpLink: true } ? to * speed : to, buttons | _navJump);
+        return fight ? walk : BotStillGuard(me, tick, walk, me.Position);   // bot rollback R3: no still stand in the open on the way (ClassicBotBrain.Idle.cs)
     }
 
     /// <summary>
