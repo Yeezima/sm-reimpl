@@ -79,7 +79,7 @@ public sealed class BotTurnLimit
     /// <summary>
     /// One input tick at <paramref name="now"/> (seconds) of <paramref name="dt"/> s: the view to send for the brain's wanted <paramref name="wantYaw"/>, <paramref name="wantPitch"/>.
     /// <paramref name="closeTarget"/> and <paramref name="closeBearing"/> (yaw from the bot to it): the nearest enemy within <see cref="CloseRange"/>, or null when none;
-    /// <paramref name="closeDistance"/> its flat distance (under <see cref="PauseMinDistance"/>: no pause).
+    /// <paramref name="closeDistance"/> its 3D distance (under <see cref="PauseMinDistance"/>: no pause).
     /// </summary>
     public (float Yaw, float Pitch) Step(double now, float dt, float wantYaw, float wantPitch, int? closeTarget, float closeBearing, int step, float closeDistance = float.MaxValue)
     {
