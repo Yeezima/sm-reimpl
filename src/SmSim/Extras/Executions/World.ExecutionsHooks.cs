@@ -7,7 +7,7 @@ namespace SmSim;
 /// </summary>
 public sealed partial class World
 {
-    bool ExecutionsOn => Config.Extras.HasFlag(ContentExtras.Executions);
+    bool ExecutionsOn => SmSim.Extras.Executions.ExecutionRules.Runs(Config);   // the flag, and Warfront or Classic with ClassicExecutions (owner 2026-12-06: Classic off for now)
 
     partial void ExtrasExecutionInput(int id, ref PlayerInput input)
     {
