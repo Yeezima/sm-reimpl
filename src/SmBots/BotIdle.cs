@@ -25,9 +25,17 @@ public static class BotIdleRules
     public const int PeeksMin = 1, PeeksMax = 2;
     /// <summary>Seconds a peek holds the bot out of cover looking (ours).</summary>
     public const double PeekOut = 0.9;
-    /// <summary>Cover (ours): a ray at <see cref="CoverHeight"/> m above the feet toward the enemy side meets geometry within <see cref="CoverReach"/> m, and so does one of the two rays
-    /// <see cref="CoverSpread"/> degrees either side of it (a box or wall between the bot and the enemy side, not a post's edge).</summary>
-    public const float CoverHeight = 1.0f, CoverReach = 2.0f, CoverSpread = 25f;
+    /// <summary>
+    /// Two peeks (R3 repair): the first starts <see cref="PeekEdge"/> s into the pause and the second ends <see cref="PeekEdge"/> s before its end, with at least <see cref="PeekGap"/> s
+    /// back in cover between them; a pause too short for that gets one peek in its middle (two peeks in a 3 s pause merged into one 2 s stand at the open peek cell). Ours.
+    /// </summary>
+    public const double PeekEdge = 0.8, PeekGap = 1.2;
+    /// <summary>
+    /// Cover (ours): a ray at <see cref="CoverHeight"/> m above the feet toward the enemy side meets geometry within <see cref="CoverReach"/> m, and so does one of the two rays
+    /// <see cref="CoverSpread"/> degrees either side of it (a box or wall between the bot and the enemy side, not a post's edge). The height is the bots' own sight line: they look at a
+    /// target's chest (<see cref="ClassicBotBrain.BotTargetHeight"/>, 1.2 m), so a lower crate hides nothing from them (R3 repair; was 1.0 m).
+    /// </summary>
+    public const float CoverHeight = ClassicBotBrain.BotTargetHeight, CoverReach = 2.0f, CoverSpread = 25f;
     /// <summary>A peek steps <see cref="PeekStep"/> m sideways (or the far step) to a cell with <see cref="PeekView"/> m of open view toward the enemy side at eye height (ours).</summary>
     public const float PeekStep = 1.4f, PeekStepFar = 2.0f, PeekView = 8f;
     /// <summary>The patrol's area: the centre holds and the roam points within this many metres (flat) of the map centre (ours).</summary>
@@ -47,14 +55,12 @@ public static class BotIdleRules
     /// <summary>Seconds a move leg or a walk to a cover spot may take before the bot moves on (ours).</summary>
     public const double LegTimeout = 20.0, SpotWalkTimeout = 8.0;
     /// <summary>Metres within which a leg's goal (and a cover spot, <see cref="SpotArrive"/>) counts as reached (ours).</summary>
-    public const float ArriveRadius = 2.5f, SpotArrive = 0.9f;
+    public const float ArriveRadius = 2.5f, SpotArrive = 1.2f;   // the spot: past the navigation's own 1 m arrive radius (R3 repair; 0.9 m left a bot halted at 1 m waiting)
     /// <summary>Seconds an enemy last seen or heard stays the hunt's goal, and the metres a hunt keeps outside the enemy's no-loiter zone (ours).</summary>
     public const double HuntMemory = 20.0;
     public const float HuntZoneMargin = 8f;
     /// <summary>Assist (ours): a fighting teammate within <see cref="AssistRange"/> m (flat); the bot goes to a spot <see cref="AssistStand"/> m off it toward the enemy side, never onto it.</summary>
     public const float AssistRange = 40f, AssistStand = 7f;
-    /// <summary>Seconds a still capper may stand between shuffles when the point has no cover spot (ours; the owner allows cappers to stand).</summary>
-    public const double CapperStandMin = 2.0, CapperStandMax = 4.0, CapperShuffleMin = 1.5, CapperShuffleMax = 3.0;
     /// <summary>Seconds between the sideways shuffle's turns (ours).</summary>
     public const double ShuffleTurnMin = 0.8, ShuffleTurnMax = 1.4;
 
@@ -150,9 +156,10 @@ public static class BotIdleRules
     /// The cover spot for a pause (index into <paramref name="spots"/>, -1 for none): within <paramref name="reach"/> m of <paramref name="me"/> (and <see cref="PauseRise"/> m of its height)
     /// and <paramref name="areaRadius"/> m of <paramref name="anchor"/>, not <paramref name="avoid"/> (the last pause's) and not within 2.5 m of a teammate; nearest first, with a small
     /// seeded spread (<paramref name="seed"/>, <paramref name="draw"/>) so a side's bots take different boxes. With <paramref name="toward"/> (the chase's enemy) only spots whose cover
-    /// faces it (<see cref="FacesToward"/>).
+    /// faces it (<see cref="FacesToward"/>). <paramref name="accept"/> (the chase: the spot is <see cref="Covered"/> toward the chased enemy itself) is asked last.
     /// </summary>
-    public static int PickSpot(IReadOnlyList<BotCoverSpot> spots, V3 me, V3 anchor, float areaRadius, float reach, int seed, int draw, V3? avoid, IReadOnlyList<V3> mates, V3? toward = null)
+    public static int PickSpot(IReadOnlyList<BotCoverSpot> spots, V3 me, V3 anchor, float areaRadius, float reach, int seed, int draw, V3? avoid, IReadOnlyList<V3> mates, V3? toward = null,
+        Func<BotCoverSpot, bool>? accept = null)
     {
         int best = -1;
         float bestScore = float.MaxValue;
@@ -168,7 +175,9 @@ public static class BotIdleRules
             foreach (var m in mates) if (Flat(m, s) < 2.5f) { taken = true; break; }
             if (taken) continue;
             float score = d + (float)rng.NextDouble() * 6f;
-            if (score < bestScore) { bestScore = score; best = i; }
+            if (score >= bestScore) continue;
+            if (accept is not null && !accept(spots[i])) continue;   // the costly test (rays) last, only for a spot that would win
+            bestScore = score; best = i;
         }
         return best;
     }
@@ -279,8 +288,19 @@ public sealed class BotIdleCycle(int seed)
         _pauseEnd = now + BotIdleRules.PauseMin + _rng.NextDouble() * (BotIdleRules.PauseMax - BotIdleRules.PauseMin);
         int peeks = _rng.Next(BotIdleRules.PeeksMin, BotIdleRules.PeeksMax + 1);
         _peekAt.Clear();
-        double span = _pauseEnd - _pauseStart;
-        for (int k = 1; k <= peeks; k++) _peekAt.Add(_pauseStart + span * k / (peeks + 1) - BotIdleRules.PeekOut / 2);
+        _peekAt.AddRange(PeekTimes(_pauseStart, _pauseEnd, peeks));
+    }
+
+    /// <summary>
+    /// The peeks' start times for a pause from <paramref name="start"/> to <paramref name="end"/> (s): one in the middle, or two (<see cref="BotIdleRules.PeekEdge"/> s from each end) when
+    /// the pause leaves <see cref="BotIdleRules.PeekGap"/> s in cover between them, else one.
+    /// </summary>
+    public static List<double> PeekTimes(double start, double end, int peeks)
+    {
+        double span = end - start;
+        if (peeks >= 2 && span - 2 * BotIdleRules.PeekEdge - 2 * BotIdleRules.PeekOut >= BotIdleRules.PeekGap)
+            return [start + BotIdleRules.PeekEdge, end - BotIdleRules.PeekEdge - BotIdleRules.PeekOut];
+        return peeks <= 0 ? [] : [start + span / 2 - BotIdleRules.PeekOut / 2];
     }
 
     /// <summary>Whether the pause is over at <paramref name="now"/>.</summary>
@@ -338,4 +358,51 @@ public sealed class BotIdleCycle(int seed)
 
     /// <summary>A uniform draw in [<paramref name="min"/>, <paramref name="max"/>).</summary>
     public double Draw(double min, double max) => min + _rng.NextDouble() * (max - min);
+}
+
+/// <summary>
+/// The still guard's clock (bot rollback R3, owner card: never more than ~1 s still in the open; R3 repair round 1): decides per tick whether the guard steps a still bot sideways.
+/// <list type="bullet">
+/// <item>Only a bot told to stand: when the scripted input already moves (a walk into a block, the navigation's recovery steps), the navigation's own stuck handling runs and the guard
+/// stays out (it broke the stuck runs and replaced the recovery steps, so blocked spawn exits lasted longer).</item>
+/// <item>No stale clock: a tick the guard was not asked about (a fight, a pause, a brace, a walk elsewhere), or an exempt one (a braced heavy bolter, a jump), clears it.</item>
+/// </list>
+/// Engine-free, so the rules are tested without a brain.
+/// </summary>
+public sealed class BotStillTimer
+{
+    /// <summary>Seconds without a call after which the clock counts as interrupted (more than a few input ticks).</summary>
+    public const double CallGap = 0.15;
+    /// <summary>Seconds a guard's sideways shuffle lasts (ours).</summary>
+    public const double ShuffleSeconds = 1.0;
+
+    double _since = double.NaN, _guardUntil = double.NegativeInfinity, _lastCall = double.NegativeInfinity;
+
+    /// <summary>Guards fired so far.</summary>
+    public int Fired { get; private set; }
+    /// <summary>Whether a guard shuffle runs at <paramref name="now"/>.</summary>
+    public bool Shuffling(double now) => now < _guardUntil;
+
+    /// <summary>Clears the clock and any shuffle (a fight saw an enemy, a new life).</summary>
+    public void Reset() { _since = double.NaN; _guardUntil = double.NegativeInfinity; }
+
+    /// <summary>
+    /// One tick at <paramref name="now"/>: true when the bot shuffles instead of its input. <paramref name="moving"/>: the body moves (0.4 m/s or more, or airborne);
+    /// <paramref name="inputMoves"/>: the scripted input has a move; <paramref name="exempt"/>: an enemy in sight, a brace, a jump; <paramref name="covered"/>: asked only once the bot
+    /// has stood <see cref="BotIdleRules.OpenStillGuard"/> s, whether geometry hides it toward the enemy side.
+    /// </summary>
+    public bool Step(double now, bool moving, bool inputMoves, bool exempt, Func<bool> covered)
+    {
+        if (now - _lastCall > CallGap) Reset();
+        _lastCall = now;
+        if (exempt || inputMoves) { Reset(); return false; }
+        if (now < _guardUntil) return true;
+        if (moving) { _since = double.NaN; return false; }
+        if (double.IsNaN(_since)) _since = now;
+        if (now - _since < BotIdleRules.OpenStillGuard || covered()) return false;
+        _since = double.NaN;
+        _guardUntil = now + ShuffleSeconds;
+        Fired++;
+        return true;
+    }
 }

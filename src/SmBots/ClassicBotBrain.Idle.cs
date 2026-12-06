@@ -22,7 +22,7 @@ namespace SmBots;
 /// may stand (<see cref="BotCapperIdleInput"/>);</item>
 /// <item>a still bot in the open with no enemy in sight is stepped sideways after <see cref="BotIdleRules.OpenStillGuard"/> s (<see cref="BotStillGuard"/>; the chase, the idle walks, the
 /// Seize walk, an uncovered vantage hold);</item>
-/// <item>the heavy bolter leaves its brace 0.5 s after its last target and no longer stands to face a heard enemy (it hunts toward it).</item>
+/// <item>the heavy bolter leaves its brace 1 s after its last target and no longer stands to face a heard enemy (it hunts toward it).</item>
 /// </list>
 /// The bot log gains an idle classification every 10 s ("idle stats:"). <c>--bot-old-idle</c> restores 509f9a57's idle behaviour (the classification still runs).
 /// </summary>
@@ -56,7 +56,8 @@ public sealed partial class ClassicBotBrain
     int _idleSpotDraws;
     V3? _idleSeenAt;
     double _idleSeenTime = double.NegativeInfinity;
-    double _idleStillSince = double.NaN, _idleGuardUntil = double.NegativeInfinity, _shuffleTurnAt = double.NegativeInfinity;
+    readonly BotStillTimer _stillTimer = new();
+    double _shuffleTurnAt = double.NegativeInfinity;
     int _shuffleSide = 1;
 
     /// <summary>What the idle code made the bot do this tick (the classification; reset every tick).</summary>
@@ -79,6 +80,7 @@ public sealed partial class ClassicBotBrain
         _botSawEnemy = true;
         _idleSeenAt = enemy.Position; _idleSeenTime = _connectedFor;
         _idleInterrupted = true;
+        _stillTimer.Reset();   // R3 repair: no still clock carried out of a fight
     }
 
     // ---- cover spots (one build per side's plan) ----
@@ -244,7 +246,11 @@ public sealed partial class ClassicBotBrain
             IdleMix, enemy.Position, "chase centre", FaceArea: true);
         double now = _connectedFor;
         var cycle = IdleCycle;
-        if (area.Key != _idleAreaKey) { cycle.RestartPatrol(); _idleAreaKey = area.Key; _idleSpot = null; _idleSpotWalk = false; }
+        if (area.Key != _idleAreaKey)
+        {
+            cycle.RestartPatrol(); _idleAreaKey = area.Key; _idleSpot = null; _idleSpotWalk = false;
+            if (cycle.Doing == BotIdleDoing.Pause) cycle.Reset(now, area.Mix);   // R3 repair: a pause left behind elsewhere (a capper's) must not block the chase's pauses
+        }
         // A fight (or time away from the centre) drops a pause under way but keeps the stretch's clock: fights come more often than a whole stretch, so a clock reset by
         // each one would never bring a pause due (the first R3 runs: no chase pause in 4 minutes).
         if (_idleInterrupted || now - _idleLastTick > 1.0)
@@ -282,7 +288,11 @@ public sealed partial class ClassicBotBrain
             var spots = plan is null ? (IReadOnlyList<BotCoverSpot>)Array.Empty<BotCoverSpot>() : IdleSpots(plan);
             var mates = _lastOthers.Where(o => o.Alive && o.Team == me.Team && o.PlayerId != me.PlayerId).Select(o => o.Position).ToList();
             mates.AddRange(_idleBadSpots);   // spots this bot got stuck walking to are skipped like a teammate's
-            int pick = BotIdleRules.PickSpot(spots, me.Position, area.Anchor, area.SpotRadius, BotIdleRules.PauseReach, BotSeed, ++_idleSpotDraws, _idleLastSpot, mates, toward);
+            // R3 repair: a chase pause's spot must hide the bot from the chased enemy itself, not only from the enemy's door (the spot's own bearing).
+            Func<BotCoverSpot, bool>? accept = toward is { } chased && _client?.Collision is { } world
+                ? s => BotIdleRules.Covered(world, s.Spot, new N2(chased.X - s.Spot.X, chased.Y - s.Spot.Y))
+                : null;
+            int pick = BotIdleRules.PickSpot(spots, me.Position, area.Anchor, area.SpotRadius, BotIdleRules.PauseReach, BotSeed, ++_idleSpotDraws, _idleLastSpot, mates, toward, accept);
             if (pick >= 0) { _idleSpot = spots[pick]; _idleSpotWalk = true; _idleSpotSince = now; IdleWalkBegin(); continue; }
             if (area.MayStand)
             {
@@ -469,29 +479,30 @@ public sealed partial class ClassicBotBrain
     }
 
     /// <summary>
-    /// The still guard (owner: "never just standing out in the open still"; card: never more than ~1 s): when the bot, with no enemy in sight, has stood still for
-    /// <see cref="BotIdleRules.OpenStillGuard"/> s where it has no cover toward the enemy side, it shuffles sideways for about a second instead of <paramref name="input"/>.
+    /// The still guard (owner: "never just standing out in the open still"; card: never more than ~1 s): when the bot, with no enemy in sight and told to stand (<paramref name="input"/>
+    /// has no move), has stood still for <see cref="BotIdleRules.OpenStillGuard"/> s where it has no cover toward the enemy side, it shuffles sideways for about a second instead.
+    /// R3 repair round 1 (<see cref="BotStillTimer"/>): a moving input (a walk into a block, the navigation's recovery) is left to the navigation's stuck handling; a braced bot and a
+    /// jump are exempt; the clock never carries over a tick it was not asked about.
     /// </summary>
     PlayerInput BotStillGuard(PlayerState me, uint tick, PlayerInput input, V3 anchor)
     {
-        if (!IdleOn || !me.Alive || _botSawEnemy || _idleState is IdleState.Pause or IdleState.Peek or IdleState.CapperStand) return input;
+        if (!IdleOn || !me.Alive || _idleState is IdleState.Pause or IdleState.Peek or IdleState.CapperStand) return input;
         double now = _connectedFor;
-        // Not at a jump link's take-off (standing for the jump is part of the walk) or in a navigation jump.
-        if (_navAgent is { OnJumpLink: true } or { JumpInProgress: true } or { WaitingAtTakeOff: true }) { _idleStillSince = double.NaN; return input; }
-        if (now < _idleGuardUntil) return BotShuffle(me, tick, anchor, 3f);
+        // Not at a jump link's take-off (standing for the jump is part of the walk), in a navigation jump, or braced (the heavy bolter's stance holds it; BotBraceExit leaves it).
+        bool exempt = _botSawEnemy || me.Brace != BracePhase.None || _navAgent is { OnJumpLink: true } or { JumpInProgress: true } or { WaitingAtTakeOff: true };
+        bool inputMoves = MathF.Abs(input.MoveX) > 0.05f || MathF.Abs(input.MoveY) > 0.05f;
         float speed = MathF.Sqrt(me.Velocity.X * me.Velocity.X + me.Velocity.Y * me.Velocity.Y);
-        if (speed >= 0.4f || !me.Grounded) { _idleStillSince = double.NaN; return input; }
-        if (double.IsNaN(_idleStillSince)) _idleStillSince = now;
-        if (now - _idleStillSince < BotIdleRules.OpenStillGuard) return input;
-        var face = IdleFace(me, Plan);
-        if (_client?.Collision is { } world && BotIdleRules.Covered(world, me.Position, new N2(face.X - me.Position.X, face.Y - me.Position.Y))) return input;
-        _idleStillSince = double.NaN;
-        _idleGuardUntil = now + 1.0;
-        if (_idleGuards++ < 200) GD.Print($"t {now:F1} s: id {_client?.PlayerId} still guard {_idleGuards} at {me.Position.X:F0},{me.Position.Y:F0},{me.Position.Z:F0} ({_botNote})");
+        int fired = _stillTimer.Fired;
+        bool shuffle = _stillTimer.Step(now, speed >= 0.4f || !me.Grounded, inputMoves, exempt, () =>
+        {
+            var face = IdleFace(me, Plan);
+            return _client?.Collision is { } world && BotIdleRules.Covered(world, me.Position, new N2(face.X - me.Position.X, face.Y - me.Position.Y));
+        });
+        if (!shuffle) return input;
+        if (_stillTimer.Fired != fired && _stillTimer.Fired <= 200) GD.Print($"t {now:F1} s: id {_client?.PlayerId} still guard {_stillTimer.Fired} at {me.Position.X:F0},{me.Position.Y:F0},{me.Position.Z:F0} ({_botNote})");
         return BotShuffle(me, tick, anchor, 3f);
     }
 
-    int _idleGuards;
 
     int _idleStuckBase;
     readonly List<V3> _idleBadSpots = new();
@@ -508,8 +519,11 @@ public sealed partial class ClassicBotBrain
         return now > _idleStuckBase;
     }
 
-    /// <summary>Seconds after its last target a braced heavy bolter leaves the stance with the idle behaviour (card "brace only on a target"; ours; 1.5 s before).</summary>
-    internal const double BraceExitAfterIdle = 0.5;
+    /// <summary>
+    /// Seconds after its last target a braced heavy bolter leaves the stance with the idle behaviour (card "brace only on a target"; ours; 1.5 s before). R3 repair: 1.0 s (R3 had 0.5 s,
+    /// and a target out of sight for a moment made the bot leave and re-enter the stance about a quarter more often than before).
+    /// </summary>
+    internal const double BraceExitAfterIdle = 1.0;
 
     // ---- the classification (the "idle stats:" line) ----
 
@@ -520,24 +534,64 @@ public sealed partial class ClassicBotBrain
     /// Per input tick (alive, in play, no enemy in sight): which bucket the tick falls in. Moving (0.4 m/s or more), cover pause, peek, capper standing (allowed), retreat (the low-health
     /// cover), still in cover (geometry toward the enemy side, <see cref="BotIdleRules.Covered"/>) or still in the open, whose runs over <see cref="BotIdleRules.OpenStillMax"/> s are counted.
     /// </summary>
-    void BotNoteIdleTick()
+    void BotNoteIdleTick(PlayerInput input)
     {
         if (_client is null || _config is null || _strategy is not ClassicBotStrategy) return;
         var me = _client.Predicted;
-        if (!me.Alive || _botSawEnemy || _botExtrasTick || _client.Match.Effective() == MatchState.Countdown) { EndOpenRun(); return; }
+        if (!me.Alive || _botSawEnemy || _botExtrasTick || _client.Match.Effective() is MatchState.Countdown or MatchState.Ended) { EndOpenRun(); EndPeekRun(); EndBlockedRun(); return; }
         double dt = _config.TickSeconds;
         float speed = MathF.Sqrt(me.Velocity.X * me.Velocity.X + me.Velocity.Y * me.Velocity.Y);
         bool moving = speed >= 0.4f || !me.Grounded;
+        // R3 repair: the still time a pause spends off its cover spot (at the peek cell), per excursion; two peeks that merge show here as one long stand.
+        if (_idleState is IdleState.Pause or IdleState.Peek && _idleSpot is { } sp && Flat(me.Position, sp.Spot) > 0.5f)
+        {
+            if (!moving) _peekRunStill += dt;
+            _peekRunOn = true;
+        }
+        else EndPeekRun();
         if (_idleState == IdleState.Peek) { _idlePeek += dt; EndOpenRun(); return; }
         if (moving) { _idleMoving += dt; EndOpenRun(); return; }
         if (_idleState == IdleState.Pause) { _idlePause += dt; EndOpenRun(); return; }
         if (_idleState == IdleState.CapperStand || (SeizeGround && _seizeCapper)) { _idleCapper += dt; EndOpenRun(); return; }
         if (BotRetreating) { _idleRetreat += dt; EndOpenRun(); return; }
-        if (me.Brace != BracePhase.None || me.Throwing || me.MeleeStep > 0) { _idleOther += dt; EndOpenRun(); return; }
+        if (me.Brace != BracePhase.None || me.Throwing || me.MeleeStep > 0) { _idleOther += dt; EndOpenRun(); EndBlockedRun(); return; }
+        // R3 repair: still while the input walks (a block; the navigation's stuck handling owns it, not the still guard): its own bucket.
+        if (MathF.Abs(input.MoveX) > 0.05f || MathF.Abs(input.MoveY) > 0.05f)
+        {
+            _idleBlocked += dt; EndOpenRun();
+            if (double.IsNaN(_idleBlockedRun)) _idleBlockedRun = _connectedFor;
+            return;
+        }
+        EndBlockedRun();
         var face = IdleFace(me, Plan);
         if (_client.Collision is { } world && BotIdleRules.Covered(world, me.Position, new N2(face.X - me.Position.X, face.Y - me.Position.Y))) { _idleCover += dt; EndOpenRun(); return; }
         _idleOpen += dt;
         if (double.IsNaN(_idleOpenRun)) _idleOpenRun = _connectedFor;
+    }
+
+    double _idleBlocked, _idleBlockedRun = double.NaN, _idleBlockedLongest;
+    int _idleBlockedOver;
+
+    void EndBlockedRun()
+    {
+        if (double.IsNaN(_idleBlockedRun)) return;
+        double run = _connectedFor - _idleBlockedRun;
+        _idleBlockedRun = double.NaN;
+        _idleBlockedLongest = Math.Max(_idleBlockedLongest, run);
+        if (run > BotIdleRules.OpenStillMax) _idleBlockedOver++;
+    }
+
+    double _peekRunStill, _peekStillLongest;
+    bool _peekRunOn;
+    int _peekStillOver;
+
+    void EndPeekRun()
+    {
+        if (!_peekRunOn) return;
+        _peekRunOn = false;
+        _peekStillLongest = Math.Max(_peekStillLongest, _peekRunStill);
+        if (_peekRunStill > BotIdleRules.OpenStillMax) _peekStillOver++;
+        _peekRunStill = 0;
     }
 
     void EndOpenRun()
@@ -549,13 +603,17 @@ public sealed partial class ClassicBotBrain
         if (run > BotIdleRules.OpenStillMax) _idleOpenOver++;
     }
 
-    /// <summary>The "idle stats:" line (every 10 s with the tactics line): cumulative seconds per bucket, the longest still run in the open and the runs over 1 s, and the cycle's counts.</summary>
+    /// <summary>
+    /// The "idle stats:" line (every 10 s with the tactics line): cumulative seconds per bucket, the longest still run in the open and the runs over 1 s, the cycle's counts, and (R3
+    /// repair) the longest still time one pause excursion spent off its cover spot and the excursions over 1 s.
+    /// </summary>
     void LogBotIdle()
     {
         if (_strategy is not ClassicBotStrategy) return;   // the Warfront retainers' logs stay as they were
         var c = _idleCycle;
         GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} idle stats{(IdleOn ? "" : " (old idle)")}: moving {_idleMoving:F1} s, cover pause {_idlePause:F1} s, peek {_idlePeek:F1} s, " +
                  $"still open {_idleOpen:F1} s (longest {_idleOpenLongest:F1} s, over 1 s {_idleOpenOver}), still cover {_idleCover:F1} s, capper still {_idleCapper:F1} s, retreat {_idleRetreat:F1} s, " +
-                 $"other {_idleOther:F1} s; pauses {c?.Pauses ?? 0}, patrol legs {c?.PatrolLegs ?? 0}, hunt legs {c?.HuntLegs ?? 0}, assist legs {c?.AssistLegs ?? 0}, guards {_idleGuards}");
+                 $"other {_idleOther:F1} s; pauses {c?.Pauses ?? 0}, patrol legs {c?.PatrolLegs ?? 0}, hunt legs {c?.HuntLegs ?? 0}, assist legs {c?.AssistLegs ?? 0}, guards {_stillTimer.Fired}; " +
+                 $"peek still off cover longest {Math.Max(_peekStillLongest, _peekRunStill):F1} s, over 1 s {_peekStillOver}; blocked walking {_idleBlocked:F1} s (longest {_idleBlockedLongest:F1} s, over 1 s {_idleBlockedOver})");
     }
 }
