@@ -85,7 +85,7 @@ public sealed record ServerArguments
     public bool OldFirstShot { get; init; }
     /// <summary>The Extended bolter (b4, owner 2026-12-05) restore switch <c>--old-bolter-perks</c>: the data's standard bolter, Bolter Targeter and Kraken Bolts in Extended (no built-ins, the perks' data effects) (<see cref="SmSim.SimConfig.OldBolterPerks"/>; config hash: clients need it too).</summary>
     public bool OldBolterPerks { get; init; }
-    /// <summary>Classic executions off for now (owner 2026-12-06, temporary) test switch <c>--classic-executions</c>: Classic PvP Extended offers executions again (read by <c>GameplayTuning.ExecutionsLoad</c> from the process arguments; config hash: clients need it too).</summary>
+    /// <summary>Classic executions off for now (owner 2026-12-06, temporary) test switch <c>--classic-executions</c>: Classic PvP Extended offers executions again. Parsed so the server accepts it; the effect is read by <c>GameplayTuning.ExecutionsLoad</c> from the process arguments (so rotation children, which get the same arguments, have it too). Not forwarded to a Host-panel server or to hosted or dev-tools bots: start the server and every client by hand with it (config hash: clients need it too).</summary>
     public bool ClassicExecutions { get; init; }
     /// <summary>Death screen M3b (2026-12-01) restore switch <c>--old-spawn-times</c>: every respawn choice waits the normal time and a choice stands until changed (<see cref="SmSim.SimConfig.ClassicSpawnTimes"/>; config hash: clients need it too).</summary>
     public bool OldSpawnTimes { get; init; }

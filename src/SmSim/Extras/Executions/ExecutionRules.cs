@@ -30,6 +30,22 @@ public static class ExecutionRules
     public static bool Runs(SimConfig c) => c.Extras.HasFlag(ContentExtras.Executions) && (c.Extras.HasFlag(ContentExtras.Warfront) || c.ClassicExecutions);
 
     /// <summary>
+    /// Whether <paramref name="args"/> (a process's command line) carries <see cref="ClassicSwitch"/>. <c>GameplayTuning.ExecutionsLoad</c> asks it of <c>Environment.GetCommandLineArgs()</c>
+    /// on the server and on every client (a Godot client's user arguments after <c>--</c> are part of it).
+    /// </summary>
+    public static bool ClassicSwitchIn(IReadOnlyList<string> args)
+    {
+        foreach (var a in args) if (a == ClassicSwitch) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The buttons a client may send in <paramref name="c"/>'s match: without <see cref="InputButtons.Execute"/> unless <see cref="Runs"/> (repair round 1, review F1). So a client of this
+    /// build in Classic with executions off never presses Execute on the wire, and an older server that still offers cannot start a finisher this client would not draw.
+    /// </summary>
+    public static InputButtons SentButtons(SimConfig c, InputButtons buttons) => Runs(c) ? buttons : buttons & ~InputButtons.Execute;
+
+    /// <summary>
     /// Classic PvP Extended: how long after a confirmed lethal melee kill the killer may tap Execute for that kill (seconds; ours, the architect's recommendation, uncontested by the owner 2026-11-25).
     /// The default of <see cref="SimConfig.ExecutionWindowSeconds"/>, which a match may tune (hashed).
     /// </summary>
