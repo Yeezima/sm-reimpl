@@ -21,6 +21,9 @@ namespace SmClient;
 /// <see cref="MoveFireAim.AfterMoveSeconds"/> of a move's clip (MF-05: the roll's cross-fade no longer runs on under the first shots), and for <see cref="MoveFireAim.AfterMoveSeconds"/> after a
 /// move's clip a barrel more than <see cref="MoveFireAim.StanceToleranceDegrees"/> off the aim is turned back to that edge; such a frame applies the pose once more at the end of placement,
 /// after the late layers: <see cref="ExtrasMoveFireRaise"/>.</item>
+/// <item><b>The hop hold</b> (batch pistol-hop-arm-1206, the owner 2026-12-06): a pistol shot in the jump-pack hop's flight keeps the arm raised for <see cref="MoveFireAim.HopHoldSeconds"/>
+/// after the last shot (a further shot restarts it), through the landing and over the movement after it (<see cref="ExtrasMoveFireHold"/>), then the usual fade; an action that takes the
+/// arm ends it. <c>--old-hop-arm-hold</c> gives back the plain window.</item>
 /// <item><b>Jump-pack take-off</b>: the shot's recoil, which the flight already had (C.1).</item>
 /// <item><b>Others</b> get the same from their shot records and Charging bit; the arm aims at the last shot's end point while the shot is fresh (an evading record's yaw is the body's, C.3),
 /// else along the record's yaw and pitch.</item>
@@ -45,8 +48,46 @@ public partial class NetworkView
 
     bool MoveFirePoseOn => _config is { MoveFire: true } && !OldMoveFirePoseArg && !NoHipFire;
 
-    /// <summary>The firing arm's weight for a player now (0 when not firing).</summary>
-    float MoveFireWeight(PlayerState s) => s.Alive ? MoveFireAim.Weight(_connectedFor - HipOf(s.PlayerId).ShotAt, s.Charging || s.PendingShot > 0) : 0f;
+    /// <summary>
+    /// <c>--old-hop-arm-hold</c> (client look aid, batch pistol-hop-arm-1206 before/after): no hop hold; a pistol shot in the jump-pack hop raises the arm for
+    /// <see cref="MoveFireAim.FireWindowSeconds"/> only, as before.
+    /// </summary>
+    static readonly bool OldHopArmHoldArg = OS.GetCmdlineUserArgs().Contains("--old-hop-arm-hold");
+
+    /// <summary>The firing arm's weight for a player now (0 when not firing): the fire window's, or the hop hold's while it lasts (<see cref="MoveFireAim.ArmWeight"/>).</summary>
+    float MoveFireWeight(PlayerState s) => s.Alive ? MoveFireAim.ArmWeight(_connectedFor - HipOf(s.PlayerId).ShotAt, s.Charging || s.PendingShot > 0, _connectedFor - MoveFireHoldAt(s)) : 0f;
+
+    /// <summary>Per player: the time of the hop hold's last shot (absent: none) and the process frame it was last reckoned in.</summary>
+    readonly Dictionary<int, (double At, ulong Frame)> _mfHold = new();
+    /// <summary>Per player: the last process frame the hold was drawn over the locomotion (its first frame applies the pose once more).</summary>
+    readonly Dictionary<int, ulong> _mfHoldDrawn = new();
+
+    /// <summary>Whether the player is in the jump-pack hop's flight (the dash evade, <c>EvadeSpec.Dash</c>, before its landing part).</summary>
+    bool InHopFlight(PlayerState s) => s.EvadeTicks > 0 && !s.EvadeLanded && _config is { } c && Loadouts.Evade(c, s) is { Dash: true };
+
+    /// <summary>
+    /// The time of the hop hold's last shot for a player (<see cref="double.NegativeInfinity"/>: none), reckoned once a frame (<see cref="MoveFireAim.HoldNext"/>): a pistol shot seen this frame
+    /// (<c>HipTrack.RecoilAt</c>, the own prediction's or the others' shot records) in the hop's flight starts it, one while it lasts restarts it, an action that takes the arm ends it.
+    /// Off under <c>--old-hop-arm-hold</c> and wherever move fire's poses are off (the faithful game, Musou Mode alone).
+    /// </summary>
+    double MoveFireHoldAt(PlayerState s)
+    {
+        if (!MoveFirePoseOn || OldHopArmHoldArg || _config is not { } c) return double.NegativeInfinity;
+        ulong frame = Engine.GetProcessFrames();
+        var prior = _mfHold.TryGetValue(s.PlayerId, out var h) ? h : (At: double.NegativeInfinity, Frame: ulong.MaxValue);
+        if (prior.Frame == frame) return prior.At;
+        var t = HipOf(s.PlayerId);
+        bool hopFlight = InHopFlight(s);
+        bool jumping = s.Jump is not (JumpPhase.None or JumpPhase.TakeOff);
+        bool sprinting = s.SprintStop || EdgeOf(s.PlayerId).SprintLast;
+        if (prior.Frame != ulong.MaxValue && prior.Frame + 1 < frame) prior.At = double.NegativeInfinity;   // a frame drawn by another path (a strike, a throw, a reaction clip ...) took the body: the hold is over
+        bool taken = MoveFireAim.HoldTaken(s.Alive, s.Reaction != ReactionKind.None, s.MeleeStep > 0, s.SwitchLeft > 0f, s.ReloadLeft > 0f, s.Throwing, s.Rush != RushPhase.None, jumping, sprinting, s.Aiming, hopFlight);
+        bool shotNow = t.RecoilAt == _connectedFor;
+        bool pistol = shotNow && MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && HipFamilyOf(s) == SmContent.HipFireWeaponClass.Pistol;
+        double at = MoveFireAim.HoldNext(prior.At, _connectedFor, shotNow, pistol, hopFlight, taken, OldHopArmHoldArg);
+        _mfHold[s.PlayerId] = (at, frame);
+        return at;
+    }
 
     /// <summary>Per player: when a move's clip (roll, hop, dash, landing, flight, charge) was last shown, for the correction after a move's end.</summary>
     readonly Dictionary<int, double> _mfMoveAt = new();
@@ -93,6 +134,34 @@ public partial class NetworkView
         var (aim, _) = MoveFireAimWorld(state, own);
         MoveFireRequest(character, aim, weight, spine: !pistol, tolerance: 0f, Engine.GetProcessFrames());
         character.MoveFireApplyNow();
+    }
+
+    /// <summary>
+    /// The hop hold over the locomotion (batch pistol-hop-arm-1206): once the hop's clip has given way to the movement (the sim lowers the weapon on every evade tick that does not fire, so
+    /// no ready posture follows the hop), the raised pistol arm is laid again while the hold lasts: the pistol's standing aim pose over the holding arm (as in the hop) and the shoulder turn
+    /// onto the aim, at the hold's weight, so the arm stays on the aim up to 2 s after the last hop shot and then fades back. It steps aside for the ready posture (placed this frame), aim
+    /// mode and a sprint, and the hold itself ends on a reload, switch, melee attack, throw, charge, jump, sprint or aim (<see cref="MoveFireAim.HoldTaken"/>). The first frame drawn applies
+    /// the pose once more at the end of placement (the stances are otherwise applied at the frame's start).
+    /// </summary>
+    partial void ExtrasMoveFireHold(CharacterViewer character, PlayerState state, bool own)
+    {
+        if (!MoveFirePoseOn || OldHopArmHoldArg || _hipAnims is null || !state.Alive || _config is not { } c) return;
+        double at = MoveFireHoldAt(state);
+        ulong frame = Engine.GetProcessFrames();
+        var t = HipOf(state.PlayerId);
+        bool sprinting = state.SprintStop || EdgeOf(state.PlayerId).SprintLast;
+        float weight = MoveFireAim.HoldWeight(_connectedFor - at);
+        if (!MoveFireAim.HoldDrawn(weight, t.HipFrame == frame, state.Aiming, sprinting)) return;
+        if (HipFamilyOf(state) is not SmContent.HipFireWeaponClass.Pistol || !MoveFire.PistolInHand(state, Loadouts.InHand(c, state))) return;
+        if (character.MoveFireArmMask(left: true) is not { } mask || !_aimStances.TryGetValue(AimKeys[(int)SmContent.HipFireWeaponClass.Pistol][0], out var triple)) return;
+        float pitchT = Math.Clamp(state.Pitch / AimPitchRange, -1f, 1f);
+        string clip = pitchT < -0.5f && triple.Down is { } down ? down : pitchT > 0.5f && triple.Up is { } up ? up : triple.Level;
+        if (!character.SetLayer(PoseSlots.FirstFree, clip, 0f, weight, additive: false, mask)) return;
+        var (aim, _) = MoveFireAimWorld(state, own);
+        MoveFireRequest(character, aim, weight, spine: false, tolerance: 0f, frame);
+        bool first = !_mfHoldDrawn.TryGetValue(state.PlayerId, out var last) || last + 1 < frame;
+        _mfHoldDrawn[state.PlayerId] = frame;
+        if (first) t.ReapplyFrame = frame;
     }
 
     /// <summary>Fills the character's firing request for this frame and the pose it was made on.</summary>
