@@ -198,6 +198,7 @@ public partial class CharacterViewer
         public float U;                    // the move's progress, 0 to 1
         public float Start, Plan, Land;    // the move's start and planned seconds on the settle clock; its landing time once the body is at rest (NaN before)
         public float Lift;
+        public float ArcSide;              // strafe-legs-1206 review M4: the side a strafe stop's step bows to (+1 / -1), latched on the step's first bowed frame; 0 until then
         public int Steps;                  // moves begun in this settle (the gate expects at most one)
         public bool Waiting;               // held until the other boot has landed
         public bool ToPose;                // a nudge onto the pose's own ankle (a release or a residual) rather than onto the spot; it ends the boot's pin
@@ -378,7 +379,7 @@ public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, f
         b.State = plan.IsStep || airborne ? StopBoot.Moving : StopBoot.Nudge;
         b.Lift = airborne ? 0f : plan.Lift;
         b.U = 0f; b.Start = _settleClock; b.Plan = seconds; b.Land = _stopAtRest ? _settleClock + seconds : float.NaN;
-        b.Waiting = false; b.ToPose = false;
+        b.Waiting = false; b.ToPose = false; b.ArcSide = 0f;
         b.Steps++;
         if (airborne) StopAirMoves++; else if (plan.IsStep) StopSteps++; else StopNudges++;
     }
@@ -772,7 +773,8 @@ public sealed record StopSettleRequest((string Clip, float Weight)[] RestPose, f
         var start = toSkeleton * o.HoldWorld;
         float u = Math.Clamp(o.U, 0f, 1f), ease = u * u * (3f - 2f * u);
         var rest = o.RestSkel + toSkeleton.Basis * StopRootOffsetWorld();
-        var drawn = start.Lerp(rest, ease) + new Vector3(0f, 0f, o.Lift * MathF.Sin(MathF.PI * u));
+        // strafe-legs-1206 review M1: where the boot is drawn now, with a strafe stop's bow (StopWanted's point): the early landing starts from there, not from the straight line.
+        var drawn = start.Lerp(rest, ease) + new Vector3(0f, 0f, o.Lift * MathF.Sin(MathF.PI * u)) + StrafeArc(leg, start, rest, ease, toSkeleton);
         var startRotation = skeletonRotationInverse * o.HoldRotWorld;
         var target = rest;
         if (_skeleton is not null && _legs is not null)

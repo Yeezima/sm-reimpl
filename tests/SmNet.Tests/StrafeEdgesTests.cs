@@ -72,4 +72,46 @@ public class StrafeEdgesTests
         Assert.Equal(1, StrafeEdges.FirstStep(l0, l1, r0, r1));   // the right boot first: the left boot still stands well ahead of its path
         Assert.Null(StrafeEdges.FirstStep(new(-0.3f, 0, 0), new(-0.3f, 0.2f, 0), new(0.3f, 0, 0), new(0.3f, -0.2f, 0)));   // both clear: the caller's order
     }
+
+    [Fact]
+    public void ALatchedBowSideDoesNotFlipWhenTheOtherBootDriftsAcrossThePath()
+    {
+        // Review M4: the other boot a few millimetres off the path line, then drifting across it while the body settles.
+        var start = new Vector3(-0.3f, 0f, 0f); var end = new Vector3(0.3f, 0f, 0f);
+        var before = new Vector3(0f, -0.004f, 0f); var after = new Vector3(0f, 0.004f, 0f);
+        float side = StrafeEdges.ArcSide(start, end, before, Vector3.UnitY);
+        Assert.Equal(1f, side);   // the path passes in front of the boot: it bows to the front (+1, left of the step's direction +X)
+        Assert.True(StrafeEdges.ArcOffset(start, end, after, 0.5f, Vector3.UnitY).Y < 0f);           // decided afresh it flips behind
+        var latched = StrafeEdges.ArcOffset(start, end, after, 0.5f, Vector3.UnitY, side);
+        Assert.True(latched.Y > 0.15f);                                                                // latched it stays in front
+        Assert.Equal(StrafeEdges.ArcOffset(start, end, before, 0.5f, Vector3.UnitY), StrafeEdges.ArcOffset(start, end, before, 0.5f, Vector3.UnitY, side));
+        // No bow needed: no side to latch.
+        Assert.Equal(0f, StrafeEdges.ArcSide(new(-0.3f, -0.3f, 0f), new(-0.3f, 0.4f, 0f), new(0.15f, 0f, 0f), Vector3.UnitY));
+    }
+
+    [Fact]
+    public void NonFiniteStepPositionsGiveNoBow()
+    {
+        var nan = new Vector3(float.NaN, 0f, 0f);
+        Assert.Equal(Vector3.Zero, StrafeEdges.ArcOffset(nan, new(0.3f, 0f, 0f), Vector3.Zero, 0.5f, Vector3.UnitY));
+        Assert.Equal(Vector3.Zero, StrafeEdges.ArcOffset(new(-0.3f, 0f, 0f), new(0.3f, 0f, 0f), nan, 0.5f, Vector3.UnitY, 1f));
+        Assert.Equal(0f, StrafeEdges.ArcSide(nan, new(0.3f, 0f, 0f), Vector3.Zero, Vector3.UnitY));
+    }
+
+    [Fact]
+    public void OnlyAStartFromStandingIsAStart()
+    {
+        const double gap = 0.25; const float from = 0.5f;
+        // Review M3: a roll, jump, melee or sprint exit long after the last gait frame (the standing flags cleared by the action, the damper still fast) is not a start.
+        Assert.False(StrafeEdges.FromStanding(prevStanding: false, wasStanding: false, sinceGaitSeconds: 1.2, damperSpeed: 5f, gap, from, flagsKnown: true));
+        Assert.False(StrafeEdges.FromStanding(false, false, double.PositiveInfinity, 0f, gap, from, true));
+        // The body stood planted last frame (or still does this frame): a start.
+        Assert.True(StrafeEdges.FromStanding(true, false, 3.0, 0f, gap, from, true));
+        Assert.True(StrafeEdges.FromStanding(false, true, double.PositiveInfinity, 0f, gap, from, true));
+        // A quick return to the gait: the damped speed decides, as before.
+        Assert.True(StrafeEdges.FromStanding(false, false, 0.1, 0.2f, gap, from, true));
+        Assert.False(StrafeEdges.FromStanding(true, true, 0.1, 3f, gap, from, true));
+        // Without standing flags (turns off): as before, a long gap counts.
+        Assert.True(StrafeEdges.FromStanding(false, false, 1.2, 5f, gap, from, false));
+    }
 }

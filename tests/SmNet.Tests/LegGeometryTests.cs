@@ -122,4 +122,81 @@ public class LegGeometryTests
         Assert.False((ok with { MinKneeAngleDegrees = 190f }).Plausible);
         Assert.False((ok with { KneeIndex = 4 }).Plausible);
     }
+
+    [Fact]
+    public void NonFiniteInputNeverThrowsInTheHingeMaths()
+    {
+        // Review M2: NaN passed every "too small" guard and reached MathF.Sign(NaN), which throws ArithmeticException inside the pose.
+        var nan = new Vector3(float.NaN, 0f, 0f);
+        var bend = new Vector3(0f, 1f, 0f);
+        var r = LegGeometry.HingeBend(bend, nan, Vector3.UnitX, -1f, 15f, out bool changed);
+        Assert.False(changed);
+        Assert.Equal(bend, r);
+        LegGeometry.HingeBend(bend, -Vector3.UnitZ, new Vector3(float.NaN, float.NaN, float.NaN), -1f, 15f, out changed);
+        Assert.False(changed);
+        Assert.Equal(0f, LegGeometry.HingeTwistAngle(nan, new(0f, -0.3f, -0.3f), Vector3.UnitX, -1f, 15f));
+        Assert.Equal(0f, LegGeometry.HingeTwistAngle(-Vector3.UnitZ, new(0f, -0.3f, -0.3f), nan, -1f, 15f));
+        Assert.False(LegGeometry.ApartPushes(Leg(LHip, nan), Leg(RHip, new(0.12f, 0f, 0.1f)), Up, 0.12f, 1f, 1f, 0.06f, out _, out _));
+    }
+
+    /// <summary>The leg plane's normal (thigh x shin) for a knee whose bend is turned <paramref name="degrees"/> about the vertical thigh from straight back (-Y).</summary>
+    static (Vector3 Thigh, Vector3 Shin) TurnedKnee(float degrees)
+    {
+        float a = degrees * MathF.PI / 180f;
+        var thigh = new Vector3(0f, 0f, -0.45f);
+        var bendDir = new Vector3(MathF.Sin(a), -MathF.Cos(a), 0f);
+        return (thigh, bendDir * 0.3f + new Vector3(0f, 0f, -0.35f));
+    }
+
+    static float DegreesBetween(Vector3 a, Vector3 b) => MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1f, 1f)) * 180f / MathF.PI;
+
+    [Fact]
+    public void HingeTwistTurnsAnOffHingeKneeBackByTheExcessOnly()
+    {
+        // Review M8: the shipped twist. Thigh straight down, hinge axis X; a knee bent straight back has its normal along -X (sign -1 puts the axis there): no twist.
+        var (thigh, shin) = TurnedKnee(0f);
+        Assert.Equal(0f, LegGeometry.HingeTwistAngle(thigh, shin, Vector3.UnitX, -1f, 15f));
+        (thigh, shin) = TurnedKnee(10f);
+        Assert.Equal(0f, LegGeometry.HingeTwistAngle(thigh, shin, Vector3.UnitX, -1f, 15f));   // within the allowance: kept
+        foreach (float deg in new[] { 40f, -40f, 120f })
+        {
+            (thigh, shin) = TurnedKnee(deg);
+            float angle = LegGeometry.HingeTwistAngle(thigh, shin, Vector3.UnitX, -1f, 15f);
+            Assert.Equal(MathF.Abs(deg) - 15f, MathF.Abs(angle) * 180f / MathF.PI, 2);
+            // The client twists the thigh about its own direction (the knee stays; the calf is swung onto the solved ankle after it, so the leg plane is the solve's): the hinge axis the thigh
+            // carries turns toward the plane's normal until it is at the allowance.
+            var q = Quaternion.CreateFromAxisAngle(Vector3.Normalize(thigh), angle);
+            var n = Vector3.Cross(thigh, shin);
+            Assert.Equal(15f, DegreesBetween(n, Vector3.Transform(-Vector3.UnitX, q)), 1);
+        }
+        // A straight leg has no plane: nothing to keep.
+        Assert.Equal(0f, LegGeometry.HingeTwistAngle(thigh, Vector3.Normalize(thigh) * 0.4f, Vector3.UnitX, -1f, 15f));
+    }
+
+    [Fact]
+    public void ApartPushesMoveOnlyTheMovableAnklesHorizontallyAndOnlyWhenTooClose()
+    {
+        // Review M8: the shipped separation (one pass of the client's KeepLegsApart).
+        var planted = Leg(RHip, new(0.12f, 0f, 0.1f));
+        var apart = Leg(LHip, new(-0.15f, 0f, 0.1f));
+        Assert.False(LegGeometry.ApartPushes(apart, planted, Up, 0.12f, 1f, 0f, 0.06f, out var pl, out var pr));
+        Assert.Equal(Vector3.Zero, pl); Assert.Equal(Vector3.Zero, pr);
+        var through = Leg(LHip, new(0.10f, 0.02f, 0.12f));   // the left boot passing the right ankle
+        Assert.True(LegGeometry.ApartPushes(through, planted, Up, 0.12f, 1f, 0f, 0.06f, out pl, out pr));
+        Assert.Equal(Vector3.Zero, pr);                       // the planted leg is held
+        Assert.Equal(0f, pl.Z, 6);                            // horizontal
+        Assert.True(pl.Length() > 0f && pl.Length() <= 0.06f + 1e-6f);
+        Assert.True(pl.X < 0f);                               // away from the right leg, back toward its own side
+        // Both movable: opposite pushes, shared.
+        Assert.True(LegGeometry.ApartPushes(through, planted, Up, 0.12f, 1f, 1f, 0.06f, out pl, out pr));
+        Assert.True(pl.X < 0f && pr.X > 0f);                  // each scaled by how far down its own leg the contact is
+        Assert.Equal(0f, pr.Z, 6);
+        // Nobody movable: nothing to do.
+        Assert.False(LegGeometry.ApartPushes(through, planted, Up, 0.12f, 0f, 0f, 0.06f, out _, out _));
+        // The nearest points agree with the leg distance.
+        Assert.True(LegGeometry.NearestPoints(through, planted, out float d, out _, out _, out float alongL, out _));
+        Assert.Equal(LegGeometry.LegDistance(through, planted), d, 5);
+        Assert.True(alongL > LegGeometry.ApartAlongSkip);
+    }
 }
+
