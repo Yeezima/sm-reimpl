@@ -26,6 +26,8 @@ public partial class CharacterViewer
     /// <summary><c>--no-strafe-stop</c> (test aid): strafe stops as after L1 (straight steps, the usual step order).</summary>
     /// <summary><c>--no-strafe-start-foot</c> (test aid): strafe starts without the start foot (the gait takes the phase the last stop froze, as before).</summary>
     public static readonly bool NoStrafeStartFoot = OS.GetCmdlineUserArgs().Contains("--no-strafe-start-foot");
+    /// <summary><c>--strafe-start-foot-flip</c> (test aid): the start foot the other way round (a strafe to the left starts at the left foot's plant).</summary>
+    public static readonly bool StrafeStartFootFlip = OS.GetCmdlineUserArgs().Contains("--strafe-start-foot-flip");
     public static readonly bool NoStrafeStop = OldStrafeLegs || OS.GetCmdlineUserArgs().Contains("--no-strafe-stop");
 
     /// <summary>
@@ -60,7 +62,7 @@ public partial class CharacterViewer
     public void SeedStrafePhase(float phase)
     {
         if (NoStrafeStart || NoStrafeStartFoot || !float.IsFinite(phase)) return;
-        _seedPhase = phase; _seedSoft = true;
+        _seedPhase = StrafeStartFootFlip ? (phase + 0.5f) % 1f : phase; _seedSoft = true;
     }
 
     /// <summary>Clears a strafe start seed nothing used (a gait layer that was still fading out took the start).</summary>
