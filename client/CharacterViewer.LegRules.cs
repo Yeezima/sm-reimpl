@@ -38,7 +38,13 @@ public partial class CharacterViewer
     public const float HingeSign = -1f;
 
     /// <summary>Passes of the leg separation per solve.</summary>
-    public const int ApartIterations = 3;
+    public const int ApartIterations = 4;
+
+    /// <summary>The largest ankle push of one separation pass (m; ours): a deep contact is resolved over passes and frames instead of in one jump.</summary>
+    public const float ApartMaxPush = 0.06f;
+
+    /// <summary>Test aids (L1 measurement): <c>--no-hinge-twist</c> keeps the hinge's bend choice but not the thigh twist; <c>--no-leg-apart</c> drops the leg separation.</summary>
+    public static readonly bool NoHingeTwist = OS.GetCmdlineUserArgs().Contains("--no-hinge-twist"), NoLegApart = OS.GetCmdlineUserArgs().Contains("--no-leg-apart");
 
     bool _legRules;
     /// <summary>Test aid counters: IK solves whose knee the hinge rule turned (bend or thigh twist), and leg separation pushes (all marines this client drew).</summary>
@@ -70,6 +76,7 @@ public partial class CharacterViewer
     /// </summary>
     Quaternion HingeTwist(Leg leg, Transform3D thigh, Vector3 hip, Vector3 knee, Vector3 ankle, Vector3 newKnee, Vector3 newAnkle, Quaternion q1)
     {
+        if (NoHingeTwist) return q1;
         var k1 = newKnee - hip;
         var n = k1.Cross(newAnkle - newKnee);
         if (k1.LengthSquared() < 1e-8f || n.LengthSquared() < 1e-10f) return q1;
@@ -96,7 +103,7 @@ public partial class CharacterViewer
     /// </summary>
     void KeepLegsApart(float leftShare, float rightShare)
     {
-        if (!_legRules || _legs is not { Length: 2 } legs || _skeleton is null || !(leftShare + rightShare > 1e-6f)) return;
+        if (!_legRules || NoLegApart || _legs is not { Length: 2 } legs || _skeleton is null || !(leftShare + rightShare > 1e-6f)) return;
         var sk = _skeleton;
         for (int pass = 0; pass < ApartIterations; pass++)
         {
@@ -112,16 +119,18 @@ public partial class CharacterViewer
                 if (dir.LengthSquared() < 1e-8f) return;
             }
             dir = dir.Normalized();
-            float missing = LegDistanceFloor - d + 0.002f, total = leftShare + rightShare;
+            float missing = LegDistanceFloor - d + 0.005f, total = leftShare + rightShare;
             ApartActs++; _apartActsOwn++;
             for (int i = 0; i < 2; i++)
             {
                 float share = i == 0 ? leftShare : rightShare;
                 if (share <= 0f) continue;
-                // The ankle moves more than the nearest point when that point is up the leg (the leg turns about the hip).
-                float along = Math.Clamp(i == 0 ? alongL : alongR, 0.35f, 1f);
+                // The ankle moves more than the nearest point when that point is up the leg (the leg turns about the hip); a contact at the top of the thigh is not the ankle's to fix.
+                float alongRaw = i == 0 ? alongL : alongR;
+                if (alongRaw < 0.15f) continue;
+                float along = Math.Clamp(alongRaw, 0.35f, 1f);
                 var ankle = sk.GetBoneGlobalPose(legs[i].Foot).Origin;
-                var push = (i == 0 ? dir : -dir) * (missing * share / total / along);
+                var push = (i == 0 ? dir : -dir) * MathF.Min(missing * share / total / along, ApartMaxPush);
                 SolveLeg(legs[i], ankle + push);
             }
         }
