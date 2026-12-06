@@ -36,7 +36,7 @@ public sealed partial class ClassicBotBrain
         {
             closeId = near.PlayerId;
             bearing = MathF.Atan2(-(near.Position.X - me.Position.X), near.Position.Y - me.Position.Y);   // direction (-sin yaw, cos yaw)
-            closeDistance = new System.Numerics.Vector2(near.Position.X - me.Position.X, near.Position.Y - me.Position.Y).Length();
+            closeDistance = System.Numerics.Vector3.Distance(near.Position, me.Position);   // 3D: an enemy jumping over the bot is not point-blank (review 2 polish 2)
         }
         int pausesBefore = _botTurnLimit.Pauses;
         var (yaw, pitch) = _botTurnLimit.Step(_connectedFor, _config.TickSeconds, input.Yaw, input.Pitch, closeId, bearing, SkillStep, closeDistance);
