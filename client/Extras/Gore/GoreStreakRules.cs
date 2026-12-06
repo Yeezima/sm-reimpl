@@ -106,9 +106,8 @@ public static class GoreStreakRules
     /// <summary>
     /// Whether a match draws the streak (owner card 2026-11-25: "warfront and extended, off for faithful"; Musou Mode is archived): Warfront always, Classic PvP only with
     /// <see cref="ContentExtras.Gore"/> (the Extended profile), never Faithful or Musou alone; never with <paramref name="oldLook"/> (<c>--old-gore-streak</c>) or <paramref name="off"/>
-    /// (<c>--no-gore-streak</c>).
+    /// (<c>--no-gore-streak</c>). Classic also needs <paramref name="classic"/> (<see cref="ClassicOn"/> or <c>--classic-gore-streak</c>; owner 2026-12-06: off for now).
     /// </summary>
-    /// Classic also needs <paramref name="classic"/> (<see cref="ClassicOn"/> or <c>--classic-gore-streak</c>; owner 2026-12-06: off for now).
     public static bool Draws(ContentExtras extras, bool oldLook, bool off = false, bool classic = ClassicOn)
     {
         if (oldLook || off) return false;

@@ -29,5 +29,5 @@ public sealed partial record GameplayTuning
     }
 
     /// <summary>Whether this process was started with <see cref="SmSim.Extras.Executions.ExecutionRules.ClassicSwitch"/> (the server's arguments, or a client's user arguments after <c>--</c>).</summary>
-    static bool ClassicExecutionsSwitch => Array.IndexOf(Environment.GetCommandLineArgs(), SmSim.Extras.Executions.ExecutionRules.ClassicSwitch) >= 0;
+    static bool ClassicExecutionsSwitch => SmSim.Extras.Executions.ExecutionRules.ClassicSwitchIn(Environment.GetCommandLineArgs());
 }

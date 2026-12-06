@@ -46,6 +46,8 @@ public partial class NetworkView
 
     partial void ExtrasExecutionTestPress(ref PlayerInput input)
     {
+        // Classic executions off for now (owner 2026-12-06; repair round 1, review F1): the Execute bit never leaves the client while the match does not run executions, so an older server that still offers cannot start a finisher this client would not draw.
+        if (_config is { } sent) input = input with { Buttons = SmSim.Extras.Executions.ExecutionRules.SentButtons(sent, input.Buttons) };
         if (!ExecBotPress || !ExecutionsOn) return;
         if (_execPressHeld) { _execPressHeld = false; return; }   // one tick down, then up: a tap
         if (_config is { } config && config.Extras.HasFlag(ContentExtras.Warfront))
