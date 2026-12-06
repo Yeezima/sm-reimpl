@@ -38,6 +38,12 @@ public sealed class ExecutionPrediction
         _tickRate = Math.Max(1, tickRate);
     }
 
+    /// <summary>
+    /// The match's <see cref="SimConfig.VentAnywhere"/> (plasma-vent-1206 pass 4, review F1): whether the disarm ends a running plasma vent (<see cref="ExecutionTrack.Disarm"/>); false with
+    /// <c>--old-vent</c>, as on the server. True by default (Extended and Warfront, the profiles that carry executions).
+    /// </summary>
+    public bool VentAnywhere { get; init; } = true;
+
     /// <summary>Locked ticks stepped (the first prediction and the replays; a test and log counter).</summary>
     public int LockedSteps { get; private set; }
     /// <summary>Execute presses seen in the raw input (rising edges, each predicted tick once; X6 review X6-10).</summary>
@@ -116,8 +122,8 @@ public sealed class ExecutionPrediction
     public PlayerState Pin(PlayerState state, uint tick)
     {
         if (!state.Alive) return state;
-        if (Holds(tick, out var run, out var row)) { Pins++; return PinTo(state, run, row, tick, _tickRate); }
-        if (StartsAt(tick)) { Disarms++; return ExecutionTrack.Disarm(state); }
+        if (Holds(tick, out var run, out var row)) { Pins++; return PinTo(state, run, row, tick, _tickRate, VentAnywhere); }
+        if (StartsAt(tick)) { Disarms++; return ExecutionTrack.Disarm(state, VentAnywhere); }
         return state;
     }
 
@@ -138,10 +144,10 @@ public sealed class ExecutionPrediction
     /// The server's pin: <see cref="ExecutionTrack.Pin"/> (the track's feet and yaw at <paramref name="tick"/>, no velocity, grounded, disarmed; nothing else touched). A row this install lacks
     /// (null; X3: the server's run still plays) pins to the Start's origin and yaw, disarmed, so the prediction stays where the server holds the executor instead of walking off.
     /// </summary>
-    public static PlayerState PinTo(PlayerState state, in ExecutionRun run, ExecutionRow? row, uint tick, int tickRate) =>
+    public static PlayerState PinTo(PlayerState state, in ExecutionRun run, ExecutionRow? row, uint tick, int tickRate, bool ventAnywhere = true) =>
         row is null
-            ? ExecutionTrack.Disarm(state) with { Position = run.Origin, Yaw = run.Yaw, Velocity = Vector3.Zero, Grounded = true }
-            : ExecutionTrack.Pin(state, run, row, tick, tickRate);
+            ? ExecutionTrack.Disarm(state, ventAnywhere) with { Position = run.Origin, Yaw = run.Yaw, Velocity = Vector3.Zero, Grounded = true }
+            : ExecutionTrack.Pin(state, run, row, tick, tickRate, ventAnywhere);
 
     /// <summary>
     /// Sets the client's prediction delegates to <paramref name="prediction"/> when <paramref name="config"/> carries <see cref="ContentExtras.Executions"/>; otherwise clears them (the faithful game

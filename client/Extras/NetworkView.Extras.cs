@@ -48,6 +48,7 @@ public partial class NetworkView
         MusouFrame(me, others, delta, _musouSections);
         Ph("tfw: guards, armies");   // musou/perf-pass: --frame-profile's phase
         TfwFrame(me, others, delta, _tfwSections);
+        VentMoveFrame(me);   // plasma-vent-1206: the vent-move capture aid's panel link and --log-vent-move (client/Extras/VentAnywhere)
         WeatherFrame(me, delta);   // weather (client/Extras/Weather): the clock, the look through the lighting grade, rain
         WarfrontFrame(me, delta);   // WARFRONT-HOOK: the stage flow (commands, panels, rejoin; client/Extras/Warfront/Stage)
         HitSignatureFlashFrame();   // hit-signatures: treatment B's pooled contact flashes (Extras/HitSignature; returns at once unless the pool was built, Classic Extended with B)
@@ -149,5 +150,6 @@ public partial class NetworkView
     {
         MapmakerExit();
         WeatherExit();
+        VentMoveExit();
     }
 }
