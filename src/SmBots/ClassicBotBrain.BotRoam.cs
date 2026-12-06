@@ -89,7 +89,7 @@ public sealed partial class ClassicBotBrain
     /// <summary>Counts the bot's lives (called every bot tick): a respawn starts a new lane leg and sends the idle cycle back to the hold.</summary>
     void BotTrackLife(PlayerState me)
     {
-        if (me.Alive && !_botWasAlive) { _botLife++; _botRoamer?.Reset(); _viaFor = -1; }
+        if (me.Alive && !_botWasAlive) { _botLife++; _botRoamer?.Reset(); _viaFor = -1; _idleInterrupted = true; }
         _botWasAlive = me.Alive;
     }
 
@@ -141,6 +141,9 @@ public sealed partial class ClassicBotBrain
     PlayerInput? BotIdleInput(PlayerState me, uint tick)
     {
         if (!me.Alive || me.Team == Team.None || Plan is not { } plan) return null;
+        // Bot rollback R3 (owner 2026-12-06): no stand at the centre hold; patrol, hunt, assist and cover pauses with peeks instead (ClassicBotBrain.Idle.cs).
+        if (IdleOn && BotIdleCentreInput(me, tick, plan) is { } r3) return r3;
+        _idleCtx = IdleCtx.Lull;   // R3 repair: the classification's lull split for the old hold too (ClassicBotBrain.Idle.cs)
         _botRoamer ??= new BotRoamer(Math.Max(_client?.PlayerId ?? 0, 0) * 7919 + 17);
         int rank = BotRank(me);
         _botRoamer.HoldShift = BotForwardHold(plan);   // bot rollback R2: the idle line, movers forward (ClassicBotBrain.BotProfile.cs)
