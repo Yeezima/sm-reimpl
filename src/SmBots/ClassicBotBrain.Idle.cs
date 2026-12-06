@@ -543,9 +543,18 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     void BotNoteIdleTick(PlayerInput input)
     {
+        _blockedThisTick = false;
+        BotNoteIdleTickCore(input);
+        if (!_blockedThisTick) EndBlockedRun();
+    }
+
+    bool _blockedThisTick;
+
+    void BotNoteIdleTickCore(PlayerInput input)
+    {
         if (_client is null || _config is null || _strategy is not ClassicBotStrategy) return;
         var me = _client.Predicted;
-        if (!me.Alive || _botSawEnemy || _botExtrasTick || _client.Match.Effective() is MatchState.Countdown or MatchState.Ended) { EndOpenRun(); EndPeekRun(); EndBlockedRun(); return; }
+        if (!me.Alive || _botSawEnemy || _botExtrasTick || _client.Match.Effective() is MatchState.Countdown or MatchState.Ended) { EndOpenRun(); EndPeekRun(); return; }
         double dt = _config.TickSeconds;
         float speed = MathF.Sqrt(me.Velocity.X * me.Velocity.X + me.Velocity.Y * me.Velocity.Y);
         bool moving = speed >= 0.4f || !me.Grounded;
@@ -563,15 +572,14 @@ public sealed partial class ClassicBotBrain
         if (_idleState == IdleState.Pause) { _idlePause += dt; EndOpenRun(); return; }
         if (_idleState == IdleState.CapperStand || (SeizeGround && _seizeCapper)) { _idleCapper += dt; EndOpenRun(); return; }
         if (BotRetreating) { _idleRetreat += dt; EndOpenRun(); return; }
-        if (me.Brace != BracePhase.None || me.Throwing || me.MeleeStep > 0) { _idleOther += dt; EndOpenRun(); EndBlockedRun(); return; }
+        if (me.Brace != BracePhase.None || me.Throwing || me.MeleeStep > 0) { _idleOther += dt; EndOpenRun(); return; }
         // R3 repair: still while the input walks (a block; the navigation's stuck handling owns it, not the still guard): its own bucket.
         if (MathF.Abs(input.MoveX) > 0.05f || MathF.Abs(input.MoveY) > 0.05f)
         {
-            _idleBlocked += dt; EndOpenRun();
+            _idleBlocked += dt; EndOpenRun(); _blockedThisTick = true;
             if (double.IsNaN(_idleBlockedRun)) _idleBlockedRun = _connectedFor;
             return;
         }
-        EndBlockedRun();
         var face = IdleFace(me, Plan);
         if (_client.Collision is { } world && BotIdleRules.Covered(world, me.Position, new N2(face.X - me.Position.X, face.Y - me.Position.Y))) { _idleCover += dt; EndOpenRun(); return; }
         _idleOpen += dt;
