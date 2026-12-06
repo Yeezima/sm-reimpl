@@ -70,6 +70,9 @@ public sealed partial class ClassicBotBrain
 
     NavGraph? _supportGraph;
     readonly Dictionary<(int Point, BotSeizeSync.Job Job, int Slot), V3> _supportStands = new();
+    readonly Dictionary<(int Point, BotSeizeSync.Job Job, int Slot), int> _supportShift = new();
+    (int Point, BotSeizeSync.Job Job, int Slot) _supportKey = (-1, default, -1);
+    int _supportStuck, _seizeSpotsMoved;
 
     /// <summary>
     /// A support spot for point <paramref name="index"/> (<see cref="BotSeizeSync.SupportSpot"/>), snapped to the navigation graph (the next fan angle when a spot has no cell near;
@@ -79,12 +82,24 @@ public sealed partial class ClassicBotBrain
     {
         var side = BotEnemySide(me) ?? goal.Center + new V3(0f, 1f, 0f);
         if (_nav is not { } graph) return BotSeizeSync.SupportSpot(goal.Center, goal.Radius, side, job, slot);
-        if (!ReferenceEquals(graph, _supportGraph)) { _supportGraph = graph; _supportStands.Clear(); }
-        if (_supportStands.TryGetValue((index, job, slot), out var stand)) return stand;
-        stand = BotSeizeSync.SupportSpot(goal.Center, goal.Radius, side, job, slot);
+        if (!ReferenceEquals(graph, _supportGraph)) { _supportGraph = graph; _supportStands.Clear(); _supportShift.Clear(); }
+        var key = (index, job, slot);
+        int stuck = _navAgent?.StuckCount ?? 0;
+        if (_supportStands.TryGetValue(key, out var stand))
+        {
+            // R2c (BR-10): a nav stuck report on the way to this spot (not at it) moves the bot's spot on to the next fan angle for the rest of the map.
+            if (key != _supportKey) { _supportKey = key; _supportStuck = stuck; }
+            if (stuck <= _supportStuck || Flat(me.Position, stand) <= 2.5f) { _supportStuck = stuck; return stand; }
+            _supportShift[key] = _supportShift.GetValueOrDefault(key) + 1;
+            _supportStuck = stuck; _seizeSpotsMoved++;
+            _supportStands.Remove(key);
+        }
+        _supportKey = key; _supportStuck = stuck;
+        int shift = _supportShift.GetValueOrDefault(key);
+        stand = BotSeizeSync.SupportSpot(goal.Center, goal.Radius, side, job, slot + shift);
         for (int k = 0; k < BotSeizeSync.FanDegrees.Count; k++)
         {
-            var want = BotSeizeSync.SupportSpot(goal.Center, goal.Radius, side, job, slot + k);
+            var want = BotSeizeSync.SupportSpot(goal.Center, goal.Radius, side, job, slot + shift + k);
             int n = graph.Nearest(want, 5f, Math.Max(goal.HalfHeight, 3f));
             if (n >= 0 && Flat(graph.Position(n), goal.Center) > goal.Radius) { stand = graph.Position(n); break; }
         }
@@ -96,6 +111,9 @@ public sealed partial class ClassicBotBrain
     V3? _seizeVia;
     double _seizeViaSince;
     bool _seizeViaDone;
+    int _seizeViaStuck, _seizeViasDropped;
+    readonly HashSet<V3> _seizeBadVias = new();
+    BotMapPlan? _seizeBadViasPlan;
 
     /// <summary>
     /// The via point of the walk to <paramref name="stand"/> (point <paramref name="point"/>, job <paramref name="job"/>): the side's map plan's <see cref="BotMapPlan.ViaFor"/> by rank, a
@@ -112,14 +130,24 @@ public sealed partial class ClassicBotBrain
             bool flanker = ProfilesOn && new Random(BotSeed * 7919 + life * 104723 + 11).NextDouble() < Profile.FlankChance;
             int rank = flanker ? (life % 2 == 0 ? 0 : 2) : BotRank(me) + _seizeSlot;
             _seizeVia = plan.ViaFor(me.Position, stand, rank);
+            if (!ReferenceEquals(plan, _seizeBadViasPlan)) { _seizeBadViasPlan = plan; _seizeBadVias.Clear(); }
+            if (_seizeVia is { } bad && _seizeBadVias.Contains(bad)) _seizeVia = null;   // R2c: a via this bot got stuck on is not taken again
+            _seizeViaStuck = _navAgent?.StuckCount ?? 0;
             if (_seizeVia is { } v) { _seizeVias++; NoteIdle($"seize: point {PointLetter(point)} via {v.X:F0},{v.Y:F0},{v.Z:F0}{(flanker ? " (flank)" : "")} (rank {rank})"); }
         }
         if (_seizeViaDone || _seizeVia is not { } via) return null;
         if (Flat(me.Position, via) <= BotRoamer.PassRadius || _connectedFor - _seizeViaSince > 20.0) { _seizeViaDone = true; return null; }
+        // R2c (BR-10): a nav stuck report on the way to the via ends the detour (the plain walk to the goal goes on) and the bot skips that via for the rest of the map.
+        if ((_navAgent?.StuckCount ?? 0) > _seizeViaStuck)
+        {
+            _seizeViaDone = true; _seizeBadVias.Add(via); _seizeViasDropped++;
+            NoteIdle($"seize: via {via.X:F0},{via.Y:F0},{via.Z:F0} dropped (stuck on the way)");
+            return null;
+        }
         return via;
     }
 
     /// <summary>The Seize sync part of the "tactics:" line.</summary>
     string BotSeizeSyncLog => !SeizeGround ? "seize sync -" : BotOldSeize ? "seize sync off" :
-        $"seize sync: capper ticks {_seizeCapTicks}, cover {_seizeCoverTicks}, push {_seizePushTicks}, vias {_seizeVias}";
+        $"seize sync: capper ticks {_seizeCapTicks}, cover {_seizeCoverTicks}, push {_seizePushTicks}, vias {_seizeVias} (dropped {_seizeViasDropped}), spots moved {_seizeSpotsMoved}";
 }
