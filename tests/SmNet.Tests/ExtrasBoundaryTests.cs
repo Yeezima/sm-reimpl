@@ -50,6 +50,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicHeadContact"),    // classic-hit-effects: a drawn head hit, the decal's shot when the lethal mark pairs with none (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicBlast"),          // gore-streak: a drawn detonation (called from NetworkView.Fx.cs FxDetonation), paired with the health marks it causes (Extras/Gore)
         ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicUnpaired"),       // gore-streak: a health mark no shot, melee or charge explains, drawn as a blast's or a stomp's streak (Extras/Gore)
+        ("client/NetworkView.ClassicHitDir.cs", "ExtrasClassicHitDirLook"),     // Classic gore streak off for now (owner 2026-12-06): without the streak the blood spray leaves the hit look, so the original red plays (Extras/Gore)
         // hit-signatures (2026-11-30; docs/added-content.md "Hit signature"): each implemented once in client/Extras/HitSignature/NetworkView.HitSignature.cs, returning at once outside Classic Extended.
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasArmourHitSound"),     // the armour post of a struck hit sound: the Extended armour crunch (shape, alternative original layer)
         ("client/NetworkView.HitSignatureCore.cs", "ExtrasHitContact"),         // a hit's contact (shot or strike): treatment B's contact flash

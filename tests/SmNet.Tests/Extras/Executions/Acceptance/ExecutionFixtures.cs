@@ -70,6 +70,7 @@ static class ExecutionFixtures
     public static SimConfig Config(ExecutionRowSet? rows = null, ContentExtras extras = ContentExtras.Executions) => new()
     {
         Extras = extras,
+        ClassicExecutions = true,   // the Classic executions these tests cover, as --classic-executions turns them on (off by default since 2026-12-06: ClassicExecutionsOffTests)
         Executions = rows ?? ClassicSet(),
         Weapons = [Pistol],
         Classes =

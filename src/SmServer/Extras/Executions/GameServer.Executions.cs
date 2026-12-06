@@ -39,6 +39,8 @@ public sealed partial class GameServer
     {
         var c = World.Config;
         Log?.Invoke($"executions: {c.Executions.Rows.Count} rows of {c.Executions.WireIds.Count} (rules {ExecutionRules.Version}); Classic window {ExecutionRules.WindowTicks(c)} ticks");
+        if (!c.Extras.HasFlag(ContentExtras.Warfront))   // Classic executions off for now (owner 2026-12-06): no offer, no press, no finisher unless --classic-executions (server and every client)
+            Log?.Invoke(ExecutionRules.Runs(c) ? $"executions: Classic PvP executions ON ({ExecutionRules.ClassicSwitch}; clients need it too)" : $"executions: Classic PvP executions off (owner 2026-12-06, temporary; {ExecutionRules.ClassicSwitch} turns them on)");
     }
 
     partial void ExecutionsSend()

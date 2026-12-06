@@ -13,6 +13,23 @@ public static class ExecutionRules
     public const int Version = 5;
 
     /// <summary>
+    /// Classic PvP (Annihilation, Seize Ground) executions on or off (owner 2026-12-06, temporary: "temporarily remove gore and executions from classic pvp mode"; card "Classic Extended only"):
+    /// false, so a Classic match with <see cref="ContentExtras.Executions"/> (the Extended profile) offers no execution, takes no Execute press and plays no finisher; Warfront is unchanged. The
+    /// default of <see cref="SimConfig.ClassicExecutions"/>; <b>true restores the executions of before</b> (the one line to change back). Test switch <see cref="ClassicSwitch"/> on the server and
+    /// every client (config hash: the token <c>classic-executions</c>, written only when on, so the default Extended hash is the one of before).
+    /// </summary>
+    public const bool ClassicOn = false;
+
+    /// <summary>The command-line switch that turns Classic executions back on for testing (server and every client; read by <c>GameplayTuning.ExecutionsLoad</c>).</summary>
+    public const string ClassicSwitch = "--classic-executions";
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s match runs executions: the <see cref="ContentExtras.Executions"/> flag, and either Warfront (always) or Classic with <see cref="SimConfig.ClassicExecutions"/>.
+    /// The world's hooks, the server's tag 50 and the client's view all ask this, so server and client agree.
+    /// </summary>
+    public static bool Runs(SimConfig c) => c.Extras.HasFlag(ContentExtras.Executions) && (c.Extras.HasFlag(ContentExtras.Warfront) || c.ClassicExecutions);
+
+    /// <summary>
     /// Classic PvP Extended: how long after a confirmed lethal melee kill the killer may tap Execute for that kill (seconds; ours, the architect's recommendation, uncontested by the owner 2026-11-25).
     /// The default of <see cref="SimConfig.ExecutionWindowSeconds"/>, which a match may tune (hashed).
     /// </summary>

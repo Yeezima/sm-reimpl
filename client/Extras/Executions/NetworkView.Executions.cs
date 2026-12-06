@@ -18,18 +18,23 @@ public partial class NetworkView
     /// <summary>The executions the server announced (tag 50), the own offer and the overshield list.</summary>
     internal readonly ExecutionClientState ExecutionsState = new();
 
-    /// <summary>Whether this match runs executions (Classic PvP Extended, Warfront).</summary>
-    bool ExecutionsOn => _config is { } c && c.Extras.HasFlag(ContentExtras.Executions);
+    /// <summary>
+    /// Whether this match runs executions (<see cref="SmSim.Extras.Executions.ExecutionRules.Runs"/>: Warfront, and Classic PvP Extended only with <c>--classic-executions</c>; owner 2026-12-06,
+    /// Classic off for now). The same rule as the server's world, so the view never shows an offer, a prompt, a death hold or a finisher the server would not play.
+    /// </summary>
+    bool ExecutionsOn => _config is { } c && SmSim.Extras.Executions.ExecutionRules.Runs(c);
 
     partial void ExecutionsEnvelope(byte tag, byte[] payload, ref bool handled)
     {
-        if (tag != ExecutionWire.Tag || !ExecutionsOn) return;
+        if (tag != ExecutionWire.Tag || _config is not { } c || !c.Extras.HasFlag(ContentExtras.Executions)) return;
         handled = true;
+        if (!ExecutionsOn) return;   // Classic executions off: a stray tag 50 (an older server) is dropped, never drawn or prompted
         ExecutionsState.Apply(payload, _connectedFor, _client?.PlayerId ?? -1);
     }
 
     partial void ExecutionsFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta)
     {
+        if (!ExecutionsOn) return;   // Classic executions off for now (owner 2026-12-06): no prompt, prediction, camera, proxies or cues
         ExecutionsPrune();
         ExecutionsPresentFrame(me, others, delta);   // X5 (ExecutionPresenter.cs)
         ExecutionsViewFrame(me, others, delta);      // X6 (camera, input, prompt, shield)

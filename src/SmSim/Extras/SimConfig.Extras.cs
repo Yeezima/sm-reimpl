@@ -22,6 +22,7 @@ public sealed partial record SimConfig
         if (Extras.HasFlag(ContentExtras.Musou) && MusouMeleeCooldown) w.Write("melee-cooldown");   // musou/melee-spam: the restore switch --musou-melee-cooldown, only when on
         if (Extras.HasFlag(ContentExtras.Musou) && MusouOrkSwingTracking) w.Write("ork-swing-tracking");   // musou/ork-swing-commit: the restore switch --musou-ork-swing-tracking, only when on
         if (Extras.HasFlag(ContentExtras.Executions)) SmSim.Extras.Executions.ExecutionRules.Hash(w, this);   // executions X1 (docs/added-content.md section 13): only under its flag (extended, Warfront), so faithful and Musou hash as before
+        if (Extras.HasFlag(ContentExtras.Executions) && !Extras.HasFlag(ContentExtras.Warfront) && ClassicExecutions) w.Write("classic-executions");   // Classic executions off for now (owner 2026-12-06): the test switch --classic-executions, only when on, so the default Extended hash is the one of before
         if (Extras.HasFlag(ContentExtras.FirstShot)) { w.Write("first-shot"); w.Write(FirstShot.Version); if (OldFirstShot) w.Write("old-first-shot"); if (OldMoveFire && !OldFirstShot) w.Write("old-move-fire"); if (MoveFire && (Extras & ContentExtras.Musou) == 0) w.Write(OldMoveFireEvades ? "old-move-fire-evades" : "move-fire-evades-1205"); }   // first shot (player feel item 1, docs/added-content.md section 14; move fire, item 1b: version 2 and its switch, not written under --old-first-shot, which turns move fire off too): only under its flag (extended, Warfront), so faithful and Musou hash as before
     }
 
