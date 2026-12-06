@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using SmClient.Extras.FirstShot;
+using SmSim;
 
 namespace SmNet.Tests.Extras.FirstShot;
 
@@ -144,7 +145,143 @@ public class MoveFireHopHoldTests
     [InlineData(true,  false, false, false, false, false, false, false, false, true,  false, true)]    // aim mode on the ground
     [InlineData(true,  false, false, false, false, false, false, false, false, true,  true,  false)]   // Aim in the hop's flight keeps it (item 1b Q1)
     public void PA03_What_takes_the_arm(bool alive, bool reacting, bool melee, bool switching, bool reloading, bool throwing, bool rushing, bool jumping, bool sprinting, bool aiming, bool hopFlight, bool taken) =>
-        Assert.Equal(taken, MoveFireAim.HoldTaken(alive, reacting, melee, switching, reloading, throwing, rushing, jumping, sprinting, aiming, hopFlight));
+        Assert.Equal(taken, MoveFireAim.HoldTaken(new MoveFireAim.HoldSeen
+        {
+            Alive = alive, Reacting = reacting, Melee = melee, Switching = switching, Reloading = reloading, Throwing = throwing, Rushing = rushing,
+            Jump = jumping ? JumpPhase.Hang : JumpPhase.None, Grounded = !jumping, SprintLast = sprinting, Locomotion = true, Aiming = aiming, HopFlight = hopFlight,
+        }));
+
+    // Repair round 1 (review review-pistol-hop-arm-fable.md on c7611250) --------------------------------------------------------------------------
+
+    /// <summary>One frame of a timeline with what the view sees, reckoned through <see cref="MoveFireAim.HoldTaken(in MoveFireAim.HoldSeen)"/> as <c>MoveFireHoldAt</c> does.</summary>
+    static float[] RunSeen(int frames, Func<int, (bool Shot, MoveFireAim.HoldSeen Seen)> at)
+    {
+        var weights = new float[frames];
+        double holdAt = double.NegativeInfinity, shotAt = double.NegativeInfinity;
+        for (int f = 0; f < frames; f++)
+        {
+            double now = f * Frame;
+            var (shot, seen) = at(f);
+            if (shot) shotAt = now;
+            holdAt = MoveFireAim.HoldNext(holdAt, now, shot, pistol: true, seen.HopFlight, MoveFireAim.HoldTaken(seen), oldHold: false);
+            weights[f] = MoveFireAim.ArmWeight(now - shotAt, charging: false, now - holdAt);
+        }
+        return weights;
+    }
+
+    [Fact]
+    public void B1_Sprint_hop_shot_the_hold_starts()
+    {
+        // 0 to 0.5 s: the sprint loop on the locomotion path. 0.5 s: the hop out of the sprint (allowed by the sim): take-off and flight to 1.23 s, landing part to 2.38 s; the
+        // locomotion placement is not reached, so SprintLast stays true (stale) through all of it. 2.38 s on: walking, the locomotion clears the flag. One shot at 0.7 s in the flight.
+        int hop = F(0.5), landing = F(1.23), after = F(2.38), shot = F(0.7);
+        var w = RunSeen(F(4.0), f =>
+        {
+            bool loco = f < hop || f >= after;
+            var seen = new MoveFireAim.HoldSeen
+            {
+                Alive = true, Locomotion = loco, SprintLast = f < after,   // set by the sprint frames, cleared only by the first locomotion frame after the hop
+                HopFlight = f >= hop && f < landing, Grounded = f < hop || f >= landing,
+            };
+            return (f == shot, seen);
+        });
+        for (int f = shot; f < shot + F(2.0); f++) Assert.Equal(1f, w[f]);   // the hold runs its 2 s (on c7611250 the stale flag took it: down after 0.311 s)
+        Assert.Equal(0f, w[shot + F(2.0 + MoveFireAim.FadeSeconds) + 1]);
+    }
+
+    [Fact]
+    public void B1_The_sprint_loop_flag_counts_only_on_a_locomotion_frame_the_stop_always()
+    {
+        Assert.False(MoveFireAim.HoldSprinting(sprintStop: false, sprintLast: true, locomotion: false));   // a hop, jump or roll frame: the flag is stale
+        Assert.True(MoveFireAim.HoldSprinting(sprintStop: false, sprintLast: true, locomotion: true));     // a real sprint on the ground takes the arm
+        Assert.True(MoveFireAim.HoldSprinting(sprintStop: true, sprintLast: false, locomotion: false));    // the record's sprint stop, every path
+        Assert.False(MoveFireAim.HoldSprinting(false, false, true));
+    }
+
+    [Fact]
+    public void B1_A_sprint_on_the_ground_after_the_hop_still_ends_the_hold()
+    {
+        int shot = F(0.1), sprint = F(1.5);
+        var w = RunSeen(F(3.0), f => (f == shot, new MoveFireAim.HoldSeen
+        {
+            Alive = true, HopFlight = f < F(0.73), Locomotion = f >= F(1.2), SprintLast = f >= sprint, Grounded = true,
+        }));
+        Assert.Equal(1f, w[sprint - 1]);
+        Assert.Equal(0f, w[sprint]);
+    }
+
+    [Theory]
+    //          jump               grounded  jumping
+    [InlineData(JumpPhase.None,    true,     false)]
+    [InlineData(JumpPhase.TakeOff, true,     false)]   // the take-off on the ground is the hop's too
+    [InlineData(JumpPhase.Ascent,  true,     false)]   // c7611250: a seen hop's take-off reads Ascent on the ground; it must not end a live hold
+    [InlineData(JumpPhase.Ascent,  false,    true)]
+    [InlineData(JumpPhase.Hang,    false,    true)]
+    [InlineData(JumpPhase.Fall,    false,    true)]
+    [InlineData(JumpPhase.Dive,    false,    true)]
+    [InlineData(JumpPhase.Landed,  true,     true)]
+    [InlineData(JumpPhase.Recover, true,     true)]
+    public void P3_A_jump_counts_once_it_leaves_the_ground(JumpPhase jump, bool grounded, bool jumping) =>
+        Assert.Equal(jumping, MoveFireAim.HoldJumping(jump, grounded));
+
+    [Fact]
+    public void P3_A_frame_gap_ends_the_hold_a_frame_in_a_row_keeps_it()
+    {
+        Assert.Equal(5.0, MoveFireAim.HoldAfterGap(5.0, priorFrame: 99, frame: 100));
+        Assert.Equal(double.NegativeInfinity, MoveFireAim.HoldAfterGap(5.0, priorFrame: 98, frame: 100));   // a frame drawn by another pose path in between
+        Assert.Equal(5.0, MoveFireAim.HoldAfterGap(5.0, priorFrame: ulong.MaxValue, frame: 100));          // never reckoned
+        Assert.Equal(5.0, MoveFireAim.HoldAfterGap(5.0, priorFrame: 100, frame: 100));
+    }
+
+    [Theory]
+    //          switchShown reloadShown venting
+    [InlineData(true,       false,      false)]   // another player's switch: LocoTrack.Switch (the slim record has no SwitchLeft)
+    [InlineData(false,      true,       false)]   // another player's inferred reload clip shown (the slim record has no ReloadLeft)
+    [InlineData(false,      false,      true)]    // the plasma pistol's vent, own and seen
+    public void B3_Another_players_reload_switch_or_vent_ends_the_hold(bool switchShown, bool reloadShown, bool venting)
+    {
+        int shot = F(0.1), action = F(1.0);
+        var w = RunSeen(F(3.0), f => (f == shot, new MoveFireAim.HoldSeen
+        {
+            Alive = true, HopFlight = f < F(0.73), Grounded = true, Locomotion = f >= F(0.73),
+            // the record fields stay false all along, as in a slim record
+            SwitchShown = switchShown && f >= action, ReloadShown = reloadShown && f >= action, Venting = venting && f >= action,
+        }));
+        Assert.Equal(1f, w[action - 1]);
+        Assert.Equal(0f, w[action]);
+        Assert.Equal(0f, w[action + F(0.5)]);
+    }
+
+    [Fact]
+    public void B2_The_hold_keeps_the_pistol_in_hand_for_its_2_s_on_frames_it_was_reckoned()
+    {
+        Assert.True(MoveFireAim.HoldKeepsPistol(0.0, reckonedNow: true, pistolSlot: true));
+        Assert.True(MoveFireAim.HoldKeepsPistol(MoveFireAim.HopHoldSeconds, true, true));
+        Assert.False(MoveFireAim.HoldKeepsPistol(MoveFireAim.HopHoldSeconds + 0.01, true, true));   // in the fade the hammer's draw clip has the pistol
+        Assert.False(MoveFireAim.HoldKeepsPistol(1.0, reckonedNow: false, pistolSlot: true));         // a frame another pose path drew (strike, reaction, execution)
+        Assert.False(MoveFireAim.HoldKeepsPistol(1.0, true, pistolSlot: false));
+        Assert.False(MoveFireAim.HoldKeepsPistol(double.PositiveInfinity, true, true));               // no hold
+    }
+
+    [Fact]
+    public void B2_When_the_hold_lets_the_pistol_go_the_hammer_draw_starts_again_only_once_and_only_where_the_stance_would_holster_it()
+    {
+        Assert.True(MoveFireAim.HammerDrawAgain(keptLastFrame: true, keepsNow: false, stowedNow: true, armFree: true));
+        Assert.False(MoveFireAim.HammerDrawAgain(keptLastFrame: false, keepsNow: false, stowedNow: true, armFree: true));   // not kept before: the core's own draw rules
+        Assert.False(MoveFireAim.HammerDrawAgain(true, keepsNow: true, stowedNow: true, armFree: true));                   // still held
+        Assert.False(MoveFireAim.HammerDrawAgain(true, false, stowedNow: false, armFree: true));                           // no hammer stance (no hammer, pistol up, a strike)
+        Assert.False(MoveFireAim.HammerDrawAgain(true, false, true, armFree: false));                                      // a reload, switch, vent, reaction or a move owns the arm
+    }
+
+    [Fact]
+    public void S1_A_seen_players_held_arm_keeps_the_last_shots_direction_while_evading_then_follows_the_aim()
+    {
+        Assert.Equal(MoveFireAim.SeenArmAim.ShotEnd, MoveFireAim.SeenAim(shotFresh: true, evading: true, holdUp: true, hasHeldShot: true));
+        Assert.Equal(MoveFireAim.SeenArmAim.HeldShot, MoveFireAim.SeenAim(shotFresh: false, evading: true, holdUp: true, hasHeldShot: true));    // flight or landing after 0.311 s
+        Assert.Equal(MoveFireAim.SeenArmAim.CurrentAim, MoveFireAim.SeenAim(shotFresh: false, evading: false, holdUp: true, hasHeldShot: true)); // on the ground: the record's yaw is the aim again
+        Assert.Equal(MoveFireAim.SeenArmAim.CurrentAim, MoveFireAim.SeenAim(false, true, holdUp: false, hasHeldShot: true));                    // a plain window in a roll: as before
+        Assert.Equal(MoveFireAim.SeenArmAim.CurrentAim, MoveFireAim.SeenAim(false, true, true, hasHeldShot: false));
+    }
 
     [Fact]
     public void PA03_The_hold_is_drawn_over_the_movement_only_when_nothing_else_holds_the_weapon()

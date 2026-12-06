@@ -23,7 +23,8 @@ namespace SmClient;
 /// after the late layers: <see cref="ExtrasMoveFireRaise"/>.</item>
 /// <item><b>The hop hold</b> (batch pistol-hop-arm-1206, the owner 2026-12-06): a pistol shot in the jump-pack hop's flight keeps the arm raised for <see cref="MoveFireAim.HopHoldSeconds"/>
 /// after the last shot (a further shot restarts it), through the landing and over the movement after it (<see cref="ExtrasMoveFireHold"/>), then the usual fade; an action that takes the
-/// arm ends it. <c>--old-hop-arm-hold</c> gives back the plain window.</item>
+/// arm ends it. A thunder hammer or daemon maul carrier keeps the pistol in the raised hand while it lasts (<see cref="ExtrasMoveFireHoldPistol"/>). Another player's held arm keeps the
+/// last shot's direction while the shooter still evades, then follows the current aim. <c>--old-hop-arm-hold</c> gives back the plain window.</item>
 /// <item><b>Jump-pack take-off</b>: the shot's recoil, which the flight already had (C.1).</item>
 /// <item><b>Others</b> get the same from their shot records and Charging bit; the arm aims at the last shot's end point while the shot is fresh (an evading record's yaw is the body's, C.3),
 /// else along the record's yaw and pitch.</item>
@@ -54,13 +55,29 @@ public partial class NetworkView
     /// </summary>
     static readonly bool OldHopArmHoldArg = OS.GetCmdlineUserArgs().Contains("--old-hop-arm-hold");
 
-    /// <summary>The firing arm's weight for a player now (0 when not firing): the fire window's, or the hop hold's while it lasts (<see cref="MoveFireAim.ArmWeight"/>).</summary>
-    float MoveFireWeight(PlayerState s) => s.Alive ? MoveFireAim.ArmWeight(_connectedFor - HipOf(s.PlayerId).ShotAt, s.Charging || s.PendingShot > 0, _connectedFor - MoveFireHoldAt(s)) : 0f;
+    /// <summary>
+    /// The fire window's weight for a player now (0 when not firing), without the hop hold: the ready posture's raise and its correction after a move read this (review P1: with the hold
+    /// they kept "raised" for 2.2 s instead of 0.311 s).
+    /// </summary>
+    float MoveFireWeight(PlayerState s) => s.Alive ? MoveFireAim.Weight(_connectedFor - HipOf(s.PlayerId).ShotAt, s.Charging || s.PendingShot > 0) : 0f;
+
+    /// <summary>
+    /// The firing arm's weight inside a move (0 when not firing): the fire window's, or the hop hold's while it lasts (<see cref="MoveFireAim.ArmWeight"/>). <paramref name="locomotion"/>: the
+    /// caller is the locomotion path (<see cref="MoveFireAim.HoldSprinting"/>).
+    /// </summary>
+    float MoveFireArmWeight(PlayerState s, bool locomotion) =>
+        s.Alive ? MoveFireAim.ArmWeight(_connectedFor - HipOf(s.PlayerId).ShotAt, s.Charging || s.PendingShot > 0, _connectedFor - MoveFireHoldAt(s, locomotion)) : 0f;
 
     /// <summary>Per player: the time of the hop hold's last shot (absent: none) and the process frame it was last reckoned in.</summary>
     readonly Dictionary<int, (double At, ulong Frame)> _mfHold = new();
     /// <summary>Per player: the last process frame the hold was drawn over the locomotion (its first frame applies the pose once more).</summary>
     readonly Dictionary<int, ulong> _mfHoldDrawn = new();
+    /// <summary>Per player: the last process frame the locomotion path reached the hold's hook (<see cref="ExtrasMoveFireHold"/>), for the hammer's draw after the hold.</summary>
+    readonly Dictionary<int, ulong> _mfLocoFrame = new();
+    /// <summary>Per player: the last process frame the hold kept a hammer carrier's pistol in hand (<see cref="ExtrasMoveFireHoldPistol"/>).</summary>
+    readonly Dictionary<int, ulong> _mfPistolKept = new();
+    /// <summary>Per player (others): the direction of the last shot the arm aimed at (game space), kept for the rest of a hold while the shooter still evades (review S1).</summary>
+    readonly Dictionary<int, System.Numerics.Vector3> _mfHeldShotDir = new();
 
     /// <summary>Whether the player is in the jump-pack hop's flight (the dash evade, <c>EvadeSpec.Dash</c>, before its landing part).</summary>
     bool InHopFlight(PlayerState s) => s.EvadeTicks > 0 && !s.EvadeLanded && _config is { } c && Loadouts.Evade(c, s) is { Dash: true };
@@ -68,9 +85,10 @@ public partial class NetworkView
     /// <summary>
     /// The time of the hop hold's last shot for a player (<see cref="double.NegativeInfinity"/>: none), reckoned once a frame (<see cref="MoveFireAim.HoldNext"/>): a pistol shot seen this frame
     /// (<c>HipTrack.RecoilAt</c>, the own prediction's or the others' shot records) in the hop's flight starts it, one while it lasts restarts it, an action that takes the arm ends it.
-    /// Off under <c>--old-hop-arm-hold</c> and wherever move fire's poses are off (the faithful game, Musou Mode alone).
+    /// Off under <c>--old-hop-arm-hold</c> and wherever move fire's poses are off (the faithful game, Musou Mode alone). Only the hold's own paths reckon it (<see cref="ExtrasMoveFireLayers"/>
+    /// in a move, <paramref name="locomotion"/> false; <see cref="ExtrasMoveFireHold"/> over the movement, true), so a frame another pose path draws leaves a gap that ends it.
     /// </summary>
-    double MoveFireHoldAt(PlayerState s)
+    double MoveFireHoldAt(PlayerState s, bool locomotion)
     {
         if (!MoveFirePoseOn || OldHopArmHoldArg || _config is not { } c) return double.NegativeInfinity;
         ulong frame = Engine.GetProcessFrames();
@@ -78,12 +96,18 @@ public partial class NetworkView
         if (prior.Frame == frame) return prior.At;
         var t = HipOf(s.PlayerId);
         bool hopFlight = InHopFlight(s);
-        // A jump-pack jump once it leaves the ground (the take-off on the ground is shared with the hop; another player's slim record reads every jump phase, the hop's take-off
-        // included, as Ascent, so the ground test tells them apart as JumpView does).
-        bool jumping = s.Jump switch { JumpPhase.None or JumpPhase.TakeOff => false, JumpPhase.Ascent or JumpPhase.Hang or JumpPhase.Fall => !s.Grounded, _ => true };
-        bool sprinting = s.SprintStop || EdgeOf(s.PlayerId).SprintLast;
-        if (prior.Frame != ulong.MaxValue && prior.Frame + 1 < frame) prior.At = double.NegativeInfinity;   // a frame drawn by another path (a strike, a throw, a reaction clip ...) took the body: the hold is over
-        bool taken = MoveFireAim.HoldTaken(s.Alive, s.Reaction != ReactionKind.None, s.MeleeStep > 0, s.SwitchLeft > 0f, s.ReloadLeft > 0f, s.Throwing, s.Rush != RushPhase.None, jumping, sprinting, s.Aiming, hopFlight);
+        prior.At = MoveFireAim.HoldAfterGap(prior.At, prior.Frame, frame);   // a frame drawn by another path (a strike, a throw, a reaction clip ...) took the body: the hold is over
+        // Repair round 1: the jump and sprint terms are MoveFireAim's (HoldJumping, HoldSprinting: the sprint loop flag counts only on a locomotion frame, B1); another player's reload
+        // and switch come from the view's own trackers, which the slim record's missing fields cannot give (B3), and the vent ends it too.
+        var seen = new MoveFireAim.HoldSeen
+        {
+            Alive = s.Alive, Reacting = s.Reaction != ReactionKind.None, Melee = s.MeleeStep > 0,
+            Switching = s.SwitchLeft > 0f, SwitchShown = LocoOf(s.PlayerId).Switch is not null,
+            Reloading = s.ReloadLeft > 0f, ReloadShown = _reloads.TryGetValue(s.PlayerId, out var reload) && reload.Player.Shown,
+            Venting = s.Venting, Throwing = s.Throwing, Rushing = s.Rush != RushPhase.None, Jump = s.Jump, Grounded = s.Grounded,
+            SprintStop = s.SprintStop, SprintLast = EdgeOf(s.PlayerId).SprintLast, Locomotion = locomotion, Aiming = s.Aiming, HopFlight = hopFlight,
+        };
+        bool taken = MoveFireAim.HoldTaken(seen);
         bool shotNow = t.RecoilAt == _connectedFor;
         bool pistol = shotNow && MoveFire.PistolInHand(s, Loadouts.InHand(c, s)) && HipFamilyOf(s) == SmContent.HipFireWeaponClass.Pistol;
         double at = MoveFireAim.HoldNext(prior.At, _connectedFor, shotNow, pistol, hopFlight, taken, OldHopArmHoldArg);
@@ -135,7 +159,7 @@ public partial class NetworkView
         if (!MoveFirePoseOn || _hipAnims is null || !state.Alive) return;
         _mfMoveAt[state.PlayerId] = _connectedFor;
         var t = HipOf(state.PlayerId);
-        float weight = MoveFireWeight(state);
+        float weight = MoveFireArmWeight(state, locomotion: false);
         if (weight <= 1e-3f) return;
         bool takeOff = _jumpTracks.TryGetValue(state.PlayerId, out var jt) && jt.View == JumpView.Air && _connectedFor - jt.PressAt < TakeOffBranch;
         if (takeOff && character.PoseLayerClip is null) HipRecoil(character, state, t);   // C.1: the take-off had no layers; the flight has the recoil already
@@ -162,16 +186,17 @@ public partial class NetworkView
     /// The hop hold over the locomotion (batch pistol-hop-arm-1206): once the hop's clip has given way to the movement (the sim lowers the weapon on every evade tick that does not fire, so
     /// no ready posture follows the hop), the raised pistol arm is laid again while the hold lasts: the pistol's standing aim pose over the holding arm (as in the hop) and the shoulder turn
     /// onto the aim, at the hold's weight, so the arm stays on the aim up to 2 s after the last hop shot and then fades back. It steps aside for the ready posture (placed this frame), aim
-    /// mode and a sprint, and the hold itself ends on a reload, switch, melee attack, throw, charge, jump, sprint or aim (<see cref="MoveFireAim.HoldTaken"/>). The first frame drawn applies
+    /// mode and a sprint, and the hold itself ends on a reload, switch, vent, melee attack, throw, charge, jump, sprint or aim (<see cref="MoveFireAim.HoldTaken(in MoveFireAim.HoldSeen)"/>). The first frame drawn applies
     /// the pose once more at the end of placement (the stances are otherwise applied at the frame's start).
     /// </summary>
     partial void ExtrasMoveFireHold(CharacterViewer character, PlayerState state, bool own)
     {
         if (!MoveFirePoseOn || OldHopArmHoldArg || _hipAnims is null || !state.Alive || _config is not { } c) return;
-        double at = MoveFireHoldAt(state);
+        double at = MoveFireHoldAt(state, locomotion: true);
         ulong frame = Engine.GetProcessFrames();
+        _mfLocoFrame[state.PlayerId] = frame;
         var t = HipOf(state.PlayerId);
-        bool sprinting = state.SprintStop || EdgeOf(state.PlayerId).SprintLast;
+        bool sprinting = MoveFireAim.HoldSprinting(state.SprintStop, EdgeOf(state.PlayerId).SprintLast, locomotion: true);
         float weight = MoveFireAim.HoldWeight(_connectedFor - at);
         if (!MoveFireAim.HoldDrawn(weight, t.HipFrame == frame, state.Aiming, sprinting)) { if (weight > 1e-3f) HopHoldLog(character, state, weight, t.HipFrame == frame ? "ready" : state.Aiming ? "aim" : "sprint"); return; }
         if (HipFamilyOf(state) is not SmContent.HipFireWeaponClass.Pistol || !MoveFire.PistolInHand(state, Loadouts.InHand(c, state))) return;
@@ -185,6 +210,36 @@ public partial class NetworkView
         _mfHoldDrawn[state.PlayerId] = frame;
         if (first) t.ReapplyFrame = frame;
         HopHoldLog(character, state, weight, "hold");
+    }
+
+    /// <summary>
+    /// The hold and the thunder hammer / daemon maul (repair round 1, B2; owner card "Keep pistol in hand (Recommended)"): the hammer stance holsters the pistol whenever it is not up, and the
+    /// sim lowers it on every hop tick that does not fire, so the held arm pointed an empty hand at the aim. While the hold is live (<see cref="MoveFireAim.HoldKeepsPistol"/>) the pistol
+    /// stays drawn in the raised hand. When the hold lets it go (the 2 s have run out, or a sprint took it) on a frame the locomotion drew, the hammer graph's pistol-to-hammer clip is started
+    /// again (<see cref="MoveFireAim.HammerDrawAgain"/>, <c>HammerDrawPose</c>): the pistol goes to its holster at the clip's stow point and the hands take the hammer. Called in
+    /// <c>SyncWeapons</c> after <c>HammerHoldsBothHands</c> and before the executions' own stow, which wins. Reads the hold reckoned this frame; never reckons it (the frame-gap rule).
+    /// </summary>
+    partial void ExtrasMoveFireHoldPistol(PlayerState state, ref bool stowed)
+    {
+        int id = state.PlayerId;
+        if (!MoveFirePoseOn || OldHopArmHoldArg || !state.Alive) { _mfPistolKept.Remove(id); return; }
+        ulong frame = Engine.GetProcessFrames();
+        bool keeps = _mfHold.TryGetValue(id, out var hold) && MoveFireAim.HoldKeepsPistol(_connectedFor - hold.At, hold.Frame == frame, state.Slot == WeaponSlot.Pistol);
+        bool keptLastFrame = _mfPistolKept.TryGetValue(id, out var kept) && kept + 1 == frame;
+        if (keeps)
+        {
+            _mfPistolKept[id] = frame;
+            stowed = false;
+            return;
+        }
+        _mfPistolKept.Remove(id);
+        if (!keptLastFrame) return;
+        bool stowedNow = stowed && HammerStance(state) && state.MeleeStep == 0 && state.Rush == RushPhase.None;
+        bool armFree = _mfLocoFrame.TryGetValue(id, out var loco) && loco == frame && state.Reaction == ReactionKind.None && !state.Throwing && !state.Aiming && !state.Venting
+                       && LocoOf(id).Switch is null && !(_reloads.TryGetValue(id, out var reload) && reload.Player.Shown);
+        if (!MoveFireAim.HammerDrawAgain(keptLastFrame, keeps, stowedNow, armFree)) return;
+        _hammerDraw[id] = (true, _connectedFor);   // HammerDrawPose plays the clip from now; HammerHoldsBothHands keeps the pistol in hand until its stow point
+        stowed = false;
     }
 
     /// <summary>Fills the character's firing request for this frame and the pose it was made on.</summary>
@@ -212,10 +267,21 @@ public partial class NetworkView
             MoveFireNoteShots();
             var loco = LocoOf(s.PlayerId);
             aim = Combat.AimDirection(double.IsFinite(loco.BodyAt) ? loco.AimYaw : s.Yaw, s.Pitch);
-            if (_mfShotEnds.TryGetValue(s.PlayerId, out var last) && _connectedFor - last.At < MoveFireAim.FireWindowSeconds)
+            System.Numerics.Vector3 toEnd = default;
+            bool fresh = _mfShotEnds.TryGetValue(s.PlayerId, out var last) && _connectedFor - last.At < MoveFireAim.FireWindowSeconds
+                         && (toEnd = last.End - Combat.EyePosition(s, _config!)).LengthSquared() > 0.25f;
+            // Review S1: after the shot's window, while the hold is up and the shooter still evades (the record's yaw is the body's there, 45 degrees off in a diagonal hop), the arm keeps
+            // the direction of the hold's last shot; on the ground after the hop it follows the current aim.
+            bool holdUp = _mfHold.TryGetValue(s.PlayerId, out var hold) && MoveFireAim.HoldWeight(_connectedFor - hold.At) > 1e-3f;
+            switch (MoveFireAim.SeenAim(fresh, s.EvadeTicks > 0, holdUp, _mfHeldShotDir.ContainsKey(s.PlayerId)))
             {
-                var d = last.End - Combat.EyePosition(s, _config!);
-                if (d.LengthSquared() > 0.25f) { aim = System.Numerics.Vector3.Normalize(d); exact = true; }
+                case MoveFireAim.SeenArmAim.ShotEnd:
+                    aim = System.Numerics.Vector3.Normalize(toEnd); exact = true;
+                    _mfHeldShotDir[s.PlayerId] = aim;
+                    break;
+                case MoveFireAim.SeenArmAim.HeldShot:
+                    aim = _mfHeldShotDir[s.PlayerId];
+                    break;
             }
         }
         var basis = _gameSpace?.Basis ?? Basis.Identity;
