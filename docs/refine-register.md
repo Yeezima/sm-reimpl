@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4933 spec table rows: **3712 tagged**, 798 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 923 rows of the changes document.
+Scanned 4934 spec table rows: **3713 tagged**, 798 not tagged (read from data with high confidence), 423 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 923 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 594 | 519 | 463 | 142 | 12 |
+| Movement (critical) | 595 | 520 | 464 | 142 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 147 | 101 | 125 | 55 | 3 |
 | Melee (critical) | 176 | 155 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 4933 spec table rows: **3712 tagged**, 798 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 380 | 378 | 135 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3712** | 3377 | 2544 | 1092 | 37 |
+| **All areas** | **3713** | 3378 | 2545 | 1092 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2449 |
-| confidence: medium | 1269 |
+| kind: ours | 2450 |
+| confidence: medium | 1270 |
 | confidence: low | 1163 |
 | notes: ours | 507 |
 | kind: interpretation | 483 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (594)
+### Movement (gameplay-critical) (595)
 
 *Spec section: Extracted parameters*
 
@@ -753,6 +753,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98CD3F25` | Start speed ramp | none added: the damped velocity (0.06 s) already starts from the speed of the first moving frame and passes the walk band within about 0.1 s, as the graph's 18 /s logic damping would (`Damp Nav Speed For Idle or Move Check`) | kind: ours; confidence: medium | computed | Start speed ramp: compare with SM1 by feel or video. Ours: none added: the damped velocity (0.06 s) already starts from the… | ☐ |
 | `R-93C69A46` | Stop step bow | a strafe stop's planted step whose straight path would pass within 22 cm (horizontal, ankle to ankle) of the other boot bows sideways away from it, sin(pi u) shaped over the step, deep enough that its closest point keeps the 22 cm, at most 30 cm; a path… (cm) | kind: ours; confidence: medium | ours (22 cm: the clips' 13 cm leg floor plus half a boot) | Stop step bow: compare with SM1 by feel or video. Ours: a strafe stop's planted step whose straight path would pass within 22… | ☐ |
 | `R-C309749E` | Stop step order | both boots planted at a strafe stop: the boot whose two straight steps (it first against the other where it stands, then the other against its landing spot) intrude less on the 22 cm clearance steps first; equal (within 1 mm): the usual order… | kind: ours; confidence: medium | ours | Stop step order: compare with SM1 by feel or video. Ours: both boots planted at a strafe stop: the boot whose two straight… | ☐ |
+| `R-5A0251DB` | Measured (L2, 2026-12-06) | headless, `--map none`, 60 fps target, shared machine; leg gate T12 / T13 frames in the strafe start and stop windows, `--old-strafe-legs` -> L2 on the same build: bolter starts (48 legs, 8 directions) 17 / 34 -> 0 / 0, stops 35 / 522 -> 0 to 3 / 0 (11.3 to… (frames) | kind: ours; confidence: medium | measured | Measured (L2, 2026-12-06): compare with SM1 by feel or video. Ours: headless, --map none, 60 fps target, shared machine; leg gate T12 /… | ☐ |
 
 *Spec section: Fall pose, hard landing, walk-on-the-spot and the layer stack (animation pass 1; client only, not simulated, no protocol change)*
 
