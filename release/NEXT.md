@@ -9,3 +9,21 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Leave out changes a tester cannot notice (tooling, docs, refactors). Optional "### " headings group long lists.
 - Add your bullets in the same pull request as the change, when it merges.
 -->
+- Extended and Warfront game settings changed, so for those modes every player and the server need this build. Faithful Classic play is unchanged.
+
+### Plasma venting (Extended and Warfront)
+- You can vent a plasma weapon anywhere now: in the air, during a roll or hop, a jump-pack flight, a charge or a ledge charge. Moving no longer stops the vent.
+- Switching weapons, throwing a grenade, any melee attack (including the ground pound, the jump-pack slash and the aerial tackle) and being hit still stop it.
+- Venting no longer plays its own pose: your character keeps aiming or moving while the gun vents.
+- Press vent while still holding the trigger and the vent starts as soon as you let go.
+- Faithful Classic keeps the original rules.
+
+### Classic bots
+- The fireteam tactics from the last builds are gone: bots no longer pair up, bound from cover or stand still to peek. They fight the way they did before, and strafe left and right while they shoot.
+- Bots no longer get a random extra perk; they use only their class loadouts.
+- Bot melee combos finish again instead of breaking off halfway.
+- Each bot type has its own style: how far it likes to fight and when it charges. Heavy bolters brace and fire long bursts, and hammer bots hop into their swing. On maps with flank routes and in Seize Ground, some bots flank and heavies follow the attackers up. A bot that is outnumbered or shot from two sides falls back.
+- In Seize Ground at most two of a team are on a point at once (your own presence counts), and the rest cover them or push ahead. They take different routes to a point instead of one line.
+- Bots low on ammo or out of grenades pick up dropped ammo and grenades when they are not fighting.
+- At close range bots turn their aim more like a person: lower skill levels turn slower, and an Assault jumping over a bot makes it pause for a moment before it finds its target again.
+- Known: in Seize Ground bots still snag on the map more often than before; tell us where you see it.
