@@ -180,6 +180,8 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.cs", "ExtrasMoveFireLayers"),          // NetworkView.ExtrasMoveFireLayers(CharacterViewer, PlayerState, bool own, bool rush), after the rush, evade and flight poses: a firing pistol's aim pose, recoil and shoulder turn, any weapon's in the rush; the take-off's recoil
         ("client/NetworkView.cs", "ExtrasMoveFireRaise"),           // NetworkView.ExtrasMoveFireRaise(CharacterViewer, PlayerState, HipTrack, bool entering, bool fromAim, bool placed, ulong frame, ref bool snap, ref bool reapply), in HipStancePlace after placing: the snap, the stance-tolerance correction after a move, the reapply at the end of Place
         ("client/NetworkView.cs", "ExtrasMoveFireBodyFollow"),      // NetworkView.ExtrasMoveFireBodyFollow(PlayerState, bool inAction, bool planted, float dt, ref float followRate), in BodyYawCore before the body is stepped: batch 4, the first shot after a move turns a body that is not planted onto the aim
+        ("client/NetworkView.cs", "ExtrasMoveFireHold"),            // NetworkView.ExtrasMoveFireHold(CharacterViewer, PlayerState, bool own), in Place after the movement's late layers: batch pistol-hop-arm-1206, the pistol arm held on the aim up to 2 s after a shot in the jump-pack hop
+        ("client/NetworkView.Weapons.cs", "ExtrasMoveFireHoldPistol"),   // NetworkView.ExtrasMoveFireHoldPistol(PlayerState, ref bool), in SyncWeapons after HammerHoldsBothHands and before ExtrasExecutionPistolStowed: repair round 1 B2, a hammer carrier's pistol stays in the raised hand while the hop hold is live
         // Musou Mode's customizer (owner 2026-11-10; client/Extras/Musou/Customizer/): the top level Standard Marines / Librarian / Heretic in place of the factions, Musou only.
         ("client/Customizer/CreatorView.cs", "ExtrasTopLevel"),     // CreatorView.ExtrasTopLevel(ref bool), in BuildSideToggle: the Musou entries instead of the faction buttons
         ("client/Customizer/CreatorView.cs", "ExtrasRefresh"),      // CreatorView.ExtrasRefresh(bool, ref bool), at the start of Refresh: the Librarian's and the Heretic's pages
@@ -454,6 +456,10 @@ public class ExtrasBoundaryTests
         ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "MoveFireAim.BodyFollowRate(OldPostMoveYawArg, MoveFireAim.ShotFrame(OldPostMoveYawArg, t.ShotAt, t.RecoilAt, _connectedFor), afterMove, inAction, planted, dt, followRate)"),
         // Review S2: the stance correction's weight carries the window's fade.
         ("client/Extras/FirstShot/NetworkView.MoveFire.cs", "MoveFireWeight(s) * MoveFireAim.AfterMoveRamp(sinceMove, OldPostMoveYawArg)"),
+        // Batch pistol-hop-arm-1206: the hop hold is laid over the movement after the late layers and before the end-of-placement reapply that reads its first frame.
+        ("client/NetworkView.cs", "ExtrasMoveFireHold(character, state, own);"),
+        // Repair round 1 (B2): the hold keeps a hammer carrier's pistol in hand, after the hammer's stow and before the executions' own stow, which wins.
+        ("client/NetworkView.Weapons.cs", "ExtrasMoveFireHoldPistol(state, ref stowPistol);"),
     ];
 
     [Fact]
