@@ -8,7 +8,7 @@ namespace SmContent;
 /// <list type="bullet">
 /// <item><b>Which moves are strafes</b> (<see cref="IsStrafe"/>): a heading whose sideways share is at least <see cref="StrafeLateralShare"/> (30 to 150 degrees off forward, either side:
 /// the pure strafes and the four diagonals). Forward and backward runs keep their starts and stops as before.</item>
-/// <item><b>Starts</b> (<see cref="StartPhase"/>): the gait begins on the foot of the strafe's side. The shared gait phase is 0 at the left foot's plant and 0.5 at the right's
+/// <item><b>Starts</b> (<see cref="StartPhase"/>, a client test aid, off by default): the gait begins on the foot of the strafe's side. The shared gait phase is 0 at the left foot's plant and 0.5 at the right's
 /// (<see cref="GaitPhase"/>), so a strafe to the left starts at the right foot's plant (the left boot is free to step out first) and a strafe to the right at the left foot's.</item>
 /// <item><b>Stops</b>: a stepping boot goes around the other boot (<see cref="ArcOffset"/>: the straight path bowed sideways, away from the other boot, by as much as it would come closer
 /// than <see cref="StepClearance"/>), and the boot whose straight step would pass closest to the other steps first (<see cref="FirstStep"/>).</item>

@@ -13,7 +13,7 @@ namespace SmClient;
 /// <item><b>Start legs</b> (<see cref="StrafeStartFor"/>, set by the networked view for <see cref="StrafeEdges.StartWindowSeconds"/> at a strafe start): while blend layers cross-fade, the leg
 /// correction applies only each blend layer's own correction (its clips' mean ankle against its own blended pose), weighted by the layer's share; the cross-fade itself is the slerp of the
 /// joints, as in the original. A single layer is corrected exactly as before.</item>
-/// <item><b>Start phase</b> (<see cref="SeedStrafePhase"/>): the new gait layer starts on the foot of the strafe's side (<see cref="StrafeEdges.StartPhase"/>), not at the phase the last stop froze.</item>
+/// <item><b>Start phase</b> (<see cref="SeedStrafePhase"/>, only with the <c>--strafe-start-foot</c> test aid): the new gait layer starts on the foot of the strafe's side (<see cref="StrafeEdges.StartPhase"/>).</item>
 /// <item><b>Stop steps</b> (<see cref="StopSettleRequest.Strafe"/>): a stepping boot bows around the other boot (<see cref="StrafeEdges.ArcOffset"/>) and, both boots planted, the one whose straight
 /// step would pass closer to the other steps first (<see cref="StrafeEdges.FirstStep"/>).</item>
 /// </list>
@@ -24,9 +24,13 @@ public partial class CharacterViewer
     /// <summary><c>--no-strafe-start</c> (test aid): strafe starts as after L1 (no start legs, no start phase, no ready walk-on-the-spot band).</summary>
     public static readonly bool NoStrafeStart = OldStrafeLegs || OS.GetCmdlineUserArgs().Contains("--no-strafe-start");
     /// <summary><c>--no-strafe-stop</c> (test aid): strafe stops as after L1 (straight steps, the usual step order).</summary>
-    /// <summary><c>--no-strafe-start-foot</c> (test aid): strafe starts without the start foot (the gait takes the phase the last stop froze, as before).</summary>
-    public static readonly bool NoStrafeStartFoot = OS.GetCmdlineUserArgs().Contains("--no-strafe-start-foot");
-    /// <summary><c>--strafe-start-foot-flip</c> (test aid): the start foot the other way round (a strafe to the left starts at the left foot's plant).</summary>
+    /// <summary>
+    /// <c>--strafe-start-foot</c> (test aid, off by default): the gait of a strafe start begins on the strafe side's foot (<see cref="StrafeEdges.StartPhase"/>). Measured in L2 (48-leg start sweeps,
+    /// bolter): the start window was clean with or without it (T12 / T13 0), but stops after a fixed seed had more end residuals and reach clamps in the ready run (5 legs of 16 against 1 to 2),
+    /// either foot; so by default the gait takes the phase the last stop froze, as before.
+    /// </summary>
+    public static readonly bool StrafeStartFoot = OS.GetCmdlineUserArgs().Contains("--strafe-start-foot");
+    /// <summary><c>--strafe-start-foot-flip</c> (test aid, with --strafe-start-foot): the start foot the other way round (a strafe to the left starts at the left foot's plant).</summary>
     public static readonly bool StrafeStartFootFlip = OS.GetCmdlineUserArgs().Contains("--strafe-start-foot-flip");
     public static readonly bool NoStrafeStop = OldStrafeLegs || OS.GetCmdlineUserArgs().Contains("--no-strafe-stop");
 
@@ -61,7 +65,7 @@ public partial class CharacterViewer
     /// <summary>The next new gait layer starts at <paramref name="phase"/> (a strafe start's foot), without the run start's leg hand-off (the dead-blend snapshot keeps the legs).</summary>
     public void SeedStrafePhase(float phase)
     {
-        if (NoStrafeStart || NoStrafeStartFoot || !float.IsFinite(phase)) return;
+        if (NoStrafeStart || !StrafeStartFoot || !float.IsFinite(phase)) return;
         _seedPhase = StrafeStartFootFlip ? (phase + 0.5f) % 1f : phase; _seedSoft = true;
     }
 
