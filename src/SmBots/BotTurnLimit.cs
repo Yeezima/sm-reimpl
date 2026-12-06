@@ -33,8 +33,12 @@ public sealed class BotTurnLimit
     /// <summary>Degrees the close enemy's bearing must be off the bot's view after the jump for a pause (a target still in the crosshair needs no reaction).</summary>
     public const float JumpOffAim = 30f;
 
-    /// <summary>Metres (flat) under which the close enemy's bearing swing is the bot's own point-blank motion, not a jump across: no pause (R2d, review polish 2; ours, estimate). The cap still applies.</summary>
+    /// <summary>Metres (flat; 3D while the enemy is in a jump-pack move) under which the close enemy's bearing swing is the bot's own point-blank motion, not a jump across: no pause (R2d, review polish 2; ours, estimate). The cap still applies.</summary>
     public const float PauseMinDistance = 1.5f;
+
+    /// <summary>The distance compared with <see cref="PauseMinDistance"/>: flat, or 3D while the enemy is in a jump-pack move, so an enemy jumping over the bot is not point-blank while the bot's own dive or an enemy on a ledge above stays exempt (review 2 polish 2).</summary>
+    public static float PauseDistance(System.Numerics.Vector3 me, System.Numerics.Vector3 enemy, bool enemyInJump) =>
+        enemyInJump ? System.Numerics.Vector3.Distance(me, enemy) : new System.Numerics.Vector2(enemy.X - me.X, enemy.Y - me.Y).Length();
 
     /// <summary>Seconds after a pause ends before another can start (so a target that keeps dashing round the bot is still tracked between pauses).</summary>
     public const float Rearm = 0.6f;
@@ -79,7 +83,7 @@ public sealed class BotTurnLimit
     /// <summary>
     /// One input tick at <paramref name="now"/> (seconds) of <paramref name="dt"/> s: the view to send for the brain's wanted <paramref name="wantYaw"/>, <paramref name="wantPitch"/>.
     /// <paramref name="closeTarget"/> and <paramref name="closeBearing"/> (yaw from the bot to it): the nearest enemy within <see cref="CloseRange"/>, or null when none;
-    /// <paramref name="closeDistance"/> its 3D distance (under <see cref="PauseMinDistance"/>: no pause).
+    /// <paramref name="closeDistance"/> its distance (flat; 3D while it is in a jump-pack move) (under <see cref="PauseMinDistance"/>: no pause).
     /// </summary>
     public (float Yaw, float Pitch) Step(double now, float dt, float wantYaw, float wantPitch, int? closeTarget, float closeBearing, int step, float closeDistance = float.MaxValue)
     {
