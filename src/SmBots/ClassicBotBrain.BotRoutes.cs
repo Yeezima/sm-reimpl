@@ -268,6 +268,9 @@ public sealed partial class ClassicBotBrain
         _yaw = MathF.Atan2(-(enemy.Position.X - me.Position.X), enemy.Position.Y - me.Position.Y);
         _pitch = 0f;
         _botNote = $"vantage-hold {_vantage + 1}, watching P{enemy.PlayerId}";
+        // Bot rollback R3 (owner: "never just standing out in the open still"): a vantage without cover toward the watched enemy is held by sideways steps round it (ClassicBotBrain.Idle.cs).
+        if (IdleOn && _client?.Collision is { } vantageWorld && !BotIdleRules.Covered(vantageWorld, me.Position, new System.Numerics.Vector2(enemy.Position.X - me.Position.X, enemy.Position.Y - me.Position.Y)))
+            return BotShuffle(me, tick, spot, VantageStray - 0.5f);
         return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);
     }
 

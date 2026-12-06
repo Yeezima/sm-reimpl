@@ -294,5 +294,6 @@ public sealed partial class ClassicBotBrain
                  $"air {_botAirHits}/{_botAirShots} ({Pct(_botAirHits, _botAirShots)}); weapons {weapons}; melee swings {_botSwings} (missed on purpose {_botSwingMisses}), melee hits {_botMeleeHits}, " +
                  $"charges {_botCharges} (missed {_botChargeMisses}), pounds {_botPounds} (missed {_botPoundMisses}); fight ticks {_botFightTicks}, strafing {_botStrafeTicks} ({Pct(_botStrafeTicks, _botFightTicks)}), " +
                  $"flanking {_botFlankTicks}, close {_botCloseFightTicks}, head-on runs {_botHeadOnTicks} ({Pct(_botHeadOnTicks, _botFightTicks - _botCloseFightTicks)}), weave {_botWeaveTicks}; {BotComboLog}; {BotProfileLog}; {BotSupplyLog}; {BotSeizeSyncLog}");
+        LogBotIdle();   // bot rollback R3 (ClassicBotBrain.Idle.cs)
     }
 }
