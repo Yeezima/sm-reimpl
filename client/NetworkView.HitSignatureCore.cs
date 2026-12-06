@@ -38,8 +38,8 @@ public partial class NetworkView
     bool? _hitFleshSwitchedOnly;
 
     /// <summary>
-    /// <c>--hit-signature a|b|off</c>; <c>--old-hit-signature</c> = off (the behaviour before the owner's pick). With neither, the default: added content's in Classic Extended (B, owner
-    /// 2026-12-02; <see cref="ExtrasHitSignatureDefault"/>), else <see cref="HitStruckRules.DefaultTreatment"/> (A). B is added content (Extended); elsewhere it plays as A. The default
+    /// <c>--hit-signature a|b|off</c>; <c>--old-hit-signature</c> = off (the behaviour before the owner's pick). With neither, the default: added content's in Classic Extended (<see cref="ExtrasHitSignatureDefault"/>), else
+    /// <see cref="HitStruckRules.DefaultTreatment"/>: both off since the owner's 2026-12-06 "old look default" (the 2026-12-02 pick was B and A). B is added content (Extended); elsewhere it plays as A. The default
     /// is read each time (the match's profile can be known after the first ask); the flags once.
     /// </summary>
     string HitSignatureArg
