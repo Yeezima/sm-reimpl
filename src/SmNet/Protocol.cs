@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
@@ -799,9 +800,14 @@ public static partial class Protocol
     /// <summary>A player id a protocol-22 message carries: 1..65535.</summary>
     static bool PlayerId16(int id) => id is > 0 and <= ushort.MaxValue;
 
-    public static byte[] Write(Message m)
+    public static byte[] Write(Message m) => m is InputBatch inputs ? WriteInputs(inputs) : Write(m, null);
+
+    /// <summary>Writes a recipient's snapshot, optionally reusing slim records prepared from the same player array for this fanout.</summary>
+    public static byte[] WriteSnapshot(Snapshot snapshot, PreparedSnapshotPlayers? prepared) => Write(snapshot, prepared);
+
+    static byte[] Write(Message m, PreparedSnapshotPlayers? prepared)
     {
-        var w = new Writer();
+        using var w = new Writer();
         switch (m)
         {
             case Hello h: w.U8((byte)Kind.Hello); w.U16(h.ProtocolVersion); w.U64(h.ContentFingerprint); w.U64(h.ConfigHash); w.U32(h.Nonce); w.U32(h.SentMs); w.U64(h.Cookie); w.U64(h.MapHash); w.U8(h.RequestedClass);
@@ -841,19 +847,6 @@ public static partial class Protocol
                 w.U8((byte)Kind.Reject); w.U8((byte)r.Reason); w.U32(r.Nonce);
                 var detail = Encoding.UTF8.GetBytes(r.Detail.Length > 200 ? r.Detail[..200] : r.Detail);
                 w.U16((ushort)detail.Length); w.Bytes(detail); break;
-            case InputBatch b:
-                w.U8((byte)Kind.InputBatch); w.U32(b.Session); w.U32(b.SnapshotTick); w.U8((byte)Math.Min(b.Inputs.Length, MaxInputsPerBatch));
-                // 40 bytes each (protocol 12: buttons u16, shot direction offsets i16 in 1/10000 rad, shot origin offset 3 × i16 in cm; protocol 32: the melee target u16; 37: the view fraction u8; 43: the body lag u8).
-                foreach (var i in b.Inputs.Take(MaxInputsPerBatch))
-                {
-                    w.U32(i.Tick); w.F32(i.MoveX); w.F32(i.MoveY); w.F32(i.Yaw); w.U16((ushort)i.Buttons); w.F32(i.Pitch); w.U32(i.ViewTick);
-                    w.I16(ShotOffset(i.ShotYawOffset)); w.I16(ShotOffset(i.ShotPitchOffset));
-                    w.I16(OriginOffset(i.ShotOriginX)); w.I16(OriginOffset(i.ShotOriginY)); w.I16(OriginOffset(i.ShotOriginZ));
-                    w.U16((ushort)(i.MeleeTarget is > 0 and <= ushort.MaxValue ? i.MeleeTarget : 0));
-                    w.U8(ViewFractionByte(i.ViewFraction));   // protocol 37
-                    w.U8(BodyLag(i));   // protocol 43
-                }
-                break;
             case Snapshot s:
                 w.U8((byte)Kind.Snapshot); w.U32(s.ServerTick); w.U32(s.LastInputTick); w.I16(ToWire16(s.InputLead, NoLead)); w.I16(ToWire16(s.InputSlack, NoSlack));   // protocol 65
                 // Projectiles (14 bytes each): id u16, weapon u8, stage u8, flags u8, position 3 × i24 (1/64 m).
@@ -866,24 +859,24 @@ public static partial class Protocol
                     w.U16((ushort)q.Id); w.U8(Index(q.Weapon)); w.U8((byte)Math.Clamp(q.Stage, 0, byte.MaxValue)); w.U8((byte)(q.Flags & ProjectileFlags.All));
                     w.I24(Fixed(q.Position.X)); w.I24(Fixed(q.Position.Y)); w.I24(Fixed(q.Position.Z));
                 }
-                var records = SnapshotRecords(s, out int slimRecords, out int leanRecords);   // protocol 94: what fits the budget (Protocol.Lean.cs)
+                Span<int> records = stackalloc int[MaxPlayers];   // wire index to source player; shared across the player and shot blocks
+                SnapshotRecords(s, records, out int slimRecords, out int leanRecords);
+                bool reuseSlim = prepared is not null && ReferenceEquals(prepared.Source, s.Players) && s.Lean == 0;
                 w.U8((byte)(slimRecords | (leanRecords > 0 ? LeanBlockFlag : 0)));
-                foreach (var p in records.Take(slimRecords))
+                for (int k = 0; k < slimRecords; k++)
                 {
+                    int source = records[k];
+                    ref readonly var p = ref s.Players[source];
                     bool full = s.Self != 0 && p.PlayerId == s.Self;
-                    // Protocol 44: the three weapons by slot; the one in hand, the first holstered (Loadouts.Other) and the second holstered (Loadouts.Third).
-                    int WeaponOf(WeaponSlot k) => k == WeaponSlot.Pistol ? p.Pistol : k == WeaponSlot.Second ? p.Second : p.Primary;
-                    int inHand = WeaponOf(p.Slot), holstered = WeaponOf(Loadouts.Other(p.Slot)), third = WeaponOf(Loadouts.Third(p.Slot));
-                    // Slim part: everything needed to draw and interpolate a player (47 bytes).
-                    w.I32(p.PlayerId); w.V3(p.Position); w.V3(p.Velocity); w.F32(p.Yaw); w.F32(p.Pitch);
-                    w.U8((byte)((p.Grounded ? 1 : 0) | (p.Alive ? 2 : 0) | (full ? 4 : 0) | (p.Charging ? 8 : 0) | (p.Throwing ? 16 : 0)
-                        | (JumpPack.Jumping(p.Jump) ? 32 : 0) | (JumpPack.Pounding(p.Jump) ? 64 : 0) | (p.Aiming ? 128 : 0)));
-                    w.U8(ClassAndTeam(p)); w.U8(Index(inHand)); w.U8(Index(p.MeleeChoice)); w.U8(SlotByte(p));
-                    var (meleeByte, meleeTime) = MeleeField(p);
-                    w.U8(meleeByte); w.F32(meleeTime);   // protocol 17: heavy flag or a reaction (see MeleeField)
-                    w.U8(EvadeByte(p));   // protocol 13: direction (bits 0..1) << 6 | ticks (0..63; 0 not evading); bit 2 in the slot byte (14)
-                    w.U8((byte)((p.DamageCount & 7) | (p.DamageShield ? 8 : 0) | (p.DamageHealth ? 16 : 0) | (p.DamageFresh ? 32 : 0) | (p.HealthRegenWaived ? 64 : 0)));   // protocol 71: the damage mark (bits 0..5; bit 5: damaged this tick already); protocol 75: bit 6, the stim's health-regen waiver
+                    var slim = w.Reserve(SlimRecordBytes);
+                    if (reuseSlim)
+                    {
+                        prepared!.Slim.AsSpan(source * SlimRecordBytes, SlimRecordBytes).CopyTo(slim);
+                        if (full) slim[PlayerFlagsOffset] |= 4;
+                    }
+                    else WriteSlimRecord(slim, p, full);
                     if (!full) continue;
+                    int holstered = WeaponOf(p, Loadouts.Other(p.Slot)), third = WeaponOf(p, Loadouts.Third(p.Slot));
                     // The recipient's own player: everything its prediction replays from (97 more bytes). Protocol 23 (M43): first the
                     // perk word: perk 1 (bits 0..6), perk 2 (bits 7..13; 127 none) and a burst's rounds left (bits 14..15).
                     w.U16(PerkWord(p));
@@ -928,7 +921,7 @@ public static partial class Protocol
                     // Protocol 33: the raise ticks in bits 0..5 (at most Combat.MaxRaiseTicks), the buffer ticks' high 2 bits in 6..7.
                     w.U16((ushort)Math.Clamp(p.ReadyTicks, 0, SimConfig.MaxReadyTicks)); w.U8((byte)(Math.Clamp(p.RaiseTicks, 0, Combat.MaxRaiseTicks) | ((bufferTicks >> 2) << 6)));
                 }
-                if (leanRecords > 0) WriteLeanBlock(w, records, slimRecords, leanRecords);   // protocol 94 (Protocol.Lean.cs)
+                if (leanRecords > 0) WriteLeanBlock(w, s.Players, records.Slice(slimRecords, leanRecords));   // protocol 94 (Protocol.Lean.cs)
                 // Match (protocol 10; 9 bytes): state | winner << 2, ticks left, team scores.
                 var match = s.Match ?? default;
                 if (match.State == MatchState.Countdown) throw new ArgumentException("MatchState.Countdown has no wire value: send it through MatchFlowWire.ToWire (Warmup with ticks left).");
@@ -958,23 +951,24 @@ public static partial class Protocol
                 w.U16((ushort)hits.Hits); w.U16((ushort)hits.ShieldTenths); w.U16((ushort)hits.HealthTenths); w.U8((byte)hits.Kills);
                 w.U16(Id16(hits.LastVictim)); w.U8((byte)(hits.LastFlags & HitFlags.All)); w.U8(Fraction(hits.VictimHealth)); w.U8(Fraction(hits.VictimShield));
                 // Shots (protocol 16; 9 bytes each): as many of the first ones as fit the budget (see ShotView).
-                var shotRecords = new List<(int Index, ShotView Shot)>();
+                int shotCountOffset = w.Length;
+                w.U8(0);
+                int shotLimit = Math.Min(MaxSnapshotShots, Math.Max(0, (SnapshotBudget - w.Length) / ShotBytes));
+                int shotCount = 0;
                 foreach (var shot in s.Shots ?? [])
                 {
-                    int index = Array.FindIndex(records, p => p.PlayerId == shot.Shooter);   // protocol 94: among the records written
-                    if (index >= 0 && index < MaxPlayers && Encodable(shot)) shotRecords.Add((index, shot));   // 5-bit index (protocol 94; ShotInfoByte)
-                }
-                int shotCount = Math.Min(Math.Min(shotRecords.Count, MaxSnapshotShots), Math.Max(0, (SnapshotBudget - w.Length - 1) / ShotBytes));
-                w.U8((byte)shotCount);
-                for (int k = 0; k < shotCount; k++)
-                {
-                    var (index, shot) = shotRecords[k];
-                    var (x, y, z) = ShotOffset(shot.End - records[index].Position);
+                    if (shotCount == shotLimit) break;
+                    if (!Encodable(shot)) continue;
+                    int index = FindShooter(s.Players, records[..(slimRecords + leanRecords)], shot.Shooter);
+                    if (index < 0) continue;
+                    var (x, y, z) = ShotOffset(shot.End - s.Players[records[index]].Position);
                     w.U8((byte)((index & 15) | ((int)shot.Hit << 4) | (Math.Clamp(shot.Age, 0, MaxShotAge) << 6)));
                     w.U8((byte)shot.Weapon);
                     w.U8(ShotInfoByte(shot, index));   // protocol 22: bit 7 armour hit; protocol 94: the index's fifth bit (Protocol.Lean.cs)
                     w.I16(x); w.I16(y); w.I16(z);
+                    shotCount++;
                 }
+                w.SetU8(shotCountOffset, (byte)shotCount);
                 break;
             case Scoreboard b:
             {
@@ -1043,6 +1037,38 @@ public static partial class Protocol
             default: throw new ArgumentException($"Unknown message {m.GetType().Name}.");
         }
         return w.ToArray();
+    }
+
+    static byte[] WriteInputs(InputBatch batch)
+    {
+        const int headerBytes = 10, recordBytes = 40;
+        int count = Math.Min(batch.Inputs.Length, MaxInputsPerBatch);
+        var packet = new byte[headerBytes + count * recordBytes];
+        packet[0] = (byte)Kind.InputBatch;
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(1), batch.Session);
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(5), batch.SnapshotTick);
+        packet[9] = (byte)count;
+        for (int k = 0; k < count; k++)
+        {
+            ref readonly var input = ref batch.Inputs[k];
+            var record = packet.AsSpan(headerBytes + k * recordBytes, recordBytes);
+            BinaryPrimitives.WriteUInt32LittleEndian(record, input.Tick);
+            BinaryPrimitives.WriteSingleLittleEndian(record[4..], input.MoveX);
+            BinaryPrimitives.WriteSingleLittleEndian(record[8..], input.MoveY);
+            BinaryPrimitives.WriteSingleLittleEndian(record[12..], input.Yaw);
+            BinaryPrimitives.WriteUInt16LittleEndian(record[16..], (ushort)input.Buttons);
+            BinaryPrimitives.WriteSingleLittleEndian(record[18..], input.Pitch);
+            BinaryPrimitives.WriteUInt32LittleEndian(record[22..], input.ViewTick);
+            BinaryPrimitives.WriteInt16LittleEndian(record[26..], ShotOffset(input.ShotYawOffset));
+            BinaryPrimitives.WriteInt16LittleEndian(record[28..], ShotOffset(input.ShotPitchOffset));
+            BinaryPrimitives.WriteInt16LittleEndian(record[30..], OriginOffset(input.ShotOriginX));
+            BinaryPrimitives.WriteInt16LittleEndian(record[32..], OriginOffset(input.ShotOriginY));
+            BinaryPrimitives.WriteInt16LittleEndian(record[34..], OriginOffset(input.ShotOriginZ));
+            BinaryPrimitives.WriteUInt16LittleEndian(record[36..], Id16(input.MeleeTarget));
+            record[38] = ViewFractionByte(input.ViewFraction);
+            record[39] = BodyLag(input);
+        }
+        return packet;
     }
 
     /// <summary>fix/dead-melee-direction: whether a packet says it is a snapshot (what a client counts when <see cref="Read"/> refuses one).</summary>
@@ -1165,9 +1191,11 @@ public static partial class Protocol
         var inputs = new PlayerInput[n];
         for (int i = 0; i < n; i++)
         {
-            inputs[i] = new PlayerInput(r.U32(), r.F32(), r.F32(), r.F32(), (InputButtons)(r.U16() & KnownButtons), r.F32(), r.U32(), r.I16() / ShotOffsetScale, r.I16() / ShotOffsetScale,
-                r.I16() / ShotOriginScale, r.I16() / ShotOriginScale, r.I16() / ShotOriginScale, r.U16(), r.U8() / ViewFractionScale);
-            inputs[i] = inputs[i] with { BodyTick = BodyTickOf(inputs[i].Tick, r.U8()) };   // protocol 43
+            var input = new Reader(r.Bytes(InputBytes));
+            uint tick = input.U32();
+            inputs[i] = new PlayerInput(tick, input.F32(), input.F32(), input.F32(), (InputButtons)(input.U16() & KnownButtons), input.F32(), input.U32(),
+                input.I16() / ShotOffsetScale, input.I16() / ShotOffsetScale, input.I16() / ShotOriginScale, input.I16() / ShotOriginScale, input.I16() / ShotOriginScale,
+                input.U16(), input.U8() / ViewFractionScale, BodyTickOf(tick, input.U8()));
         }
         return new InputBatch(inputs, session, snapshotTick);
     }
@@ -1188,14 +1216,25 @@ public static partial class Protocol
             for (int j = 0; j < k; j++) if (projectiles[j].Id == id) return null;   // one record per projectile
             projectiles[k] = new ProjectileView(id, weapon, stage, position, (ProjectileFlags)flags);
         }
-        int countByte = r.U8(), n = countByte & ~LeanBlockFlag, leanCount = -1;   // protocol 94: bit 7, a lean block follows (Protocol.Lean.cs)
+        int countByte = r.U8(), n = countByte & ~LeanBlockFlag, leanCount = 0;   // protocol 94: bit 7, a lean block follows (Protocol.Lean.cs)
         if (n > MaxPlayers) return null;
-        var list = new List<PlayerState>(n);
-        int self = 0;
-        for (int i = 0; ; i++)
+        if ((countByte & LeanBlockFlag) != 0)
         {
-            if (i == n && leanCount < 0 && (leanCount = ReadLeanCount(ref r, countByte, n)) < 0) return null;
-            if (i >= n && i >= n + leanCount) break;
+            // The lean count follows the slim records and the recipient's optional full suffix.
+            // Inspect their flags first so the decoded states go directly into their final array.
+            var ahead = r;
+            const int flagsOffset = sizeof(int) + 8 * sizeof(float);   // id, position, velocity, yaw, pitch
+            for (int i = 0; i < n; i++)
+                if ((ahead.Bytes(SlimRecordBytes)[flagsOffset] & 4) != 0) ahead.Bytes(FullRecordBytes - SlimRecordBytes);
+            leanCount = ReadLeanCount(ref ahead, countByte, n);
+            if (leanCount < 0) return null;
+        }
+        var players = new PlayerState[n + leanCount];
+        Span<int> playerIds = stackalloc int[MaxPlayers];
+        int self = 0;
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (i == n) r.U8();   // consume the lean count read above
             bool lean = i >= n;
             int id; Vector3 position, velocity; float yaw, pitch;
             if (lean) ReadLeanHead(ref r, out id, out position, out velocity, out yaw, out pitch);   // protocol 94
@@ -1236,85 +1275,12 @@ public static partial class Protocol
             {
                 if (self != 0 || id == 0) return null;   // at most one full record, and never for id 0 ("none")
                 self = id;
-                int perks = r.U16();   // protocol 23 (M43): the perk word first
-                p = p with { Perk1 = FromPerk(perks & NoPerk), Perk2 = FromPerk((perks >> 7) & NoPerk), BurstLeft = perks >> 14 };
-                // Protocol 44: the third weapon's store and the real slot.
-                int thirdIndex = FromIndex(r.U8()), ext = r.U8();
-                if ((ext & 3) == 3) return null;
-                var meleeDirection = (EvadeDirection)((ext >> 4) & 7);   // protocol 45
-                if (meleeDirection != EvadeDirection.Forward && p.MeleeStep == 0) return null;   // a direction without an attack
-                var realSlot = (WeaponSlot)(ext & 3);
-                if ((realSlot == WeaponSlot.Pistol) != (slot == (int)WeaponSlot.Pistol)) return null;   // disagrees with the slim slot bit
-                p = p with { MeleeDirection = meleeDirection, ThirdOverheated = (ext & 4) != 0, SlotSecondHeld = (ext & 8) != 0, ThirdClip = r.U16(), ThirdReserve = r.U16(), ThirdHeat = r.F32(), ThirdSinceHeat = r.F32() };
-                p = p with { OtherReloadLeft = r.F32(), ThirdReloadLeft = r.F32() };   // protocol 45
-                p = p with { FlinchTicks = r.U8() };   // protocol 52 (sim/light-melee-flinch)
-                float meleeLock = r.F32();   // protocol 53 (feel/melee-cooldown)
-                if (!(meleeLock >= 0f && meleeLock <= 10f)) return null;
-                p = p with { MeleeLock = meleeLock };
-                float otherCooldown = r.F32(), thirdCooldown = r.F32();   // protocol 62 (sim/holstered-cooldown)
-                if (!(otherCooldown >= 0f && otherCooldown < 1e3f) || !(thirdCooldown >= 0f && thirdCooldown < 1e3f)) return null;
-                p = p with { OtherCooldown = otherCooldown, ThirdCooldown = thirdCooldown };
-                p = p with
-                {
-                    Health = r.F32(), Shield = r.F32(), Clip = r.U16(), Reserve = r.U16(), OtherClip = r.U16(), OtherReserve = r.U16(),
-                    Cooldown = r.F32(), ReloadLeft = r.F32(), SinceDamage = r.F32(), RespawnLeft = r.F32(), SwitchLeft = r.F32(),
-                };
-                int holstered = FromIndex(r.U8());
-                p = slot == (int)WeaponSlot.Pistol ? p with { Primary = holstered } : p with { Pistol = holstered };
-                p = p with { Heat = r.F32(), SinceHeat = r.F32(), OtherHeat = r.F32(), OtherSinceHeat = r.F32() };
-                p = p with { ChargeTime = r.F32(), PendingLeft = r.F32(), PendingShot = r.U8(), ProjectilesOut = r.U8() };
-                int jump = r.U8();
-                var phase = (JumpPhase)(jump & 7);
-                if (phase != JumpPhase.TakeOff && jump > (phase is JumpPhase.Ascent or JumpPhase.Hang or JumpPhase.None ? 127 : 63)) return null;   // unknown flags (protocol 24: bits 5..7 are the dash direction while taking off; 27: bit 6 the ascent's cut)
-                if (phase == JumpPhase.Ascent && (jump & 64) != 0 && (jump & 16) != 0) return null;   // a cut rise is not holding
-                if (JumpPack.Jumping(phase) != ((flags & 32) != 0) || JumpPack.Pounding(phase) != ((flags & 64) != 0)) return null;   // disagrees with the slim flags
-                if (slash && phase is JumpPhase.Hang or JumpPhase.Fall) return null;   // protocol 31: the buffered press only in the take-off and on the lift-off tick
-                p = p with
-                {
-                    Jump = phase, JumpHeld = (jump & 8) != 0, JumpHolding = (jump & 16) != 0,
-                    JumpLandMoving = phase != JumpPhase.TakeOff && (jump & 32) != 0, JumpDashDirection = phase == JumpPhase.TakeOff ? (EvadeDirection)(jump >> 5) : EvadeDirection.Forward,
-                    JumpCut = phase == JumpPhase.Ascent && (jump & 64) != 0, JumpSmall = phase == JumpPhase.Hang && (jump & 64) != 0, JumpAirOpen = phase == JumpPhase.None && (jump & 64) != 0,
-                    JumpTicks = r.U16(), JumpMark = r.U16(), JumpPower = r.F32(),
-                };
-                int exactTicks = r.U8(), evadeLock = r.U8();
-                if (Math.Min(exactTicks, Evade.MaxSlimTicks) != evadeTicks) return null;   // disagrees with the slim byte
-                p = p with { EvadeTicks = exactTicks, EvadeLock = evadeLock };
-                p = p with { Grenades = r.U8(), Equipment = FromIndex(r.U8()), GrenadeCooldown = r.F32(), ThrowTime = r.F32() };
-                int grenade = r.U8();
-                int buffered = (grenade >> 3) & 7, bufferLow = grenade >> 6;
-                if (buffered > (int)BufferedAction.JumpLong) return null;   // protocol 33: an unknown buffered action (protocol 38: 7 is the long Jump press)
-                p = p with { GrenadeHeld = (grenade & 1) != 0, SlotPistolHeld = (grenade & 2) != 0, SlotPrimaryHeld = (grenade & 4) != 0, Buffered = (BufferedAction)buffered, BufferedCharge = (ext & 128) != 0 };
-                if ((ext & 128) != 0 && p.Buffered != BufferedAction.MeleeHeavy) return null;   // protocol 45: a charge press flag without a buffered heavy press
-                int charge = r.U8();
-                // Protocol 29: a brace transition's ticks (bits 3..7 low, bit 0 high: 0..63), only while entering or exiting (and then at least 1).
-                int braceTicks = ((charge >> 3) & 31) | ((charge & 1) << 5);
-                if ((braceTicks > 0) != (bracePhase is BracePhase.Entering or BracePhase.Exiting)) return null;
-                p = p with { ReloadHeld = (charge & 2) != 0, DetonateHeld = (charge & 4) != 0, BraceTicks = braceTicks };
-                int more = r.U8();
-                if ((more & 128) != 0 && (more & 1) == 0) return null;   // a heavy buffered press without a buffered press
-                p = p with
-                {
-                    MeleeQueued = (more & 1) != 0, MeleeHeld = (more & 2) != 0, FireHeld = (more & 4) != 0, SwitchHeld = (more & 8) != 0,
-                    Overheated = (more & 16) != 0, OtherOverheated = (more & 32) != 0, MeleeHeavyHeld = (more & 64) != 0, MeleeQueuedHeavy = (more & 128) != 0,
-                };
-                int pushYaw = r.U8(), pushDistance = r.U8(), pushTicks = r.U8(), blind = r.U8();
-                if ((pushDistance == 0) != (pushTicks == 0) || (pushDistance == 0 && pushYaw != 0)) return null;   // a knockback has both or neither (and no yaw without one)
-                if (pushDistance != 0 && p.Reaction == ReactionKind.None) return null;   // a knockback outside a reaction
-                p = p with { PushYaw = pushYaw, PushDistance = pushDistance, PushTicks = pushTicks, BlindTicks = blind, RushLock = r.U8() };
-                int ready = r.U16(), raiseByte = r.U8(), raise = raiseByte & Combat.MaxRaiseTicks;
-                int bufferTicks = bufferLow | ((raiseByte >> 6) << 2);
-                if (((ready > 0 && ready != MoveFire.TriggerLockValue) || raise > 0) != up) return null;   // disagrees with the slim "weapon up" bit (batch 4: the evade's trigger lock is the weapon down, MoveFire.ReadyUp)
-                if (buffered == 0 && bufferTicks != 0) return null;   // protocol 33: ticks without a buffered action
-                p = p with { ReadyTicks = ready, RaiseTicks = raise, BufferTicks = bufferTicks };
-                // Protocol 44: the three weapon indices are placed by the real slot in hand (the third store was read after the perk word).
-                var byslot = new int[3];
-                byslot[(int)realSlot] = inHand; byslot[(int)Loadouts.Other(realSlot)] = holstered; byslot[(int)Loadouts.Third(realSlot)] = thirdIndex;
-                p = p with { Slot = realSlot, Primary = byslot[(int)WeaponSlot.Ranged], Pistol = byslot[(int)WeaponSlot.Pistol], Second = byslot[(int)WeaponSlot.Second] };
+                if (!ReadFullPlayer(new Reader(r.Bytes(FullRecordBytes - SlimRecordBytes)), ref p, flags, inHand)) return null;
             }
-            if (list.Any(q => q.PlayerId == id)) return null;   // one record per player (a duplicate would break the client)
-            list.Add(p);
+            if (playerIds[..i].Contains(id)) return null;   // one record per player (a duplicate would break the client)
+            playerIds[i] = id;
+            players[i] = p;
         }
-        var players = list.ToArray();
         n = players.Length;
         int state = r.U8();
         if (state > 63 || ((state >> 2) & 3) > (int)Team.Chaos) return null;   // unknown state bits or mode, or winner 3
@@ -1363,6 +1329,88 @@ public static partial class Protocol
             shots[k] = new ShotView(players[index].PlayerId, weapon, stage, (ShotHit)hit, surface == UnknownSurface ? -1 : surface, players[index].Position + offset, age, armoured);
         }
         return new Snapshot(tick, last, lead, players, self, projectiles, match, kills, points, hits, shots, slack, Lean: leanCount);
+    }
+
+    // The own record extends the slim state. Read and validate the whole suffix before updating this large struct once.
+    static bool ReadFullPlayer(Reader r, ref PlayerState p, int flags, int inHand)
+    {
+        int perks = r.U16();   // protocol 23
+        int thirdIndex = FromIndex(r.U8()), ext = r.U8();
+        if ((ext & 3) == 3) return false;
+        var meleeDirection = (EvadeDirection)((ext >> 4) & 7);
+        if (meleeDirection != EvadeDirection.Forward && p.MeleeStep == 0) return false;
+        var realSlot = (WeaponSlot)(ext & 3);
+        if ((realSlot == WeaponSlot.Pistol) != (p.Slot == WeaponSlot.Pistol)) return false;
+        int thirdClip = r.U16(), thirdReserve = r.U16();
+        float thirdHeat = r.F32(), thirdSinceHeat = r.F32(), otherReload = r.F32(), thirdReload = r.F32();
+        int flinch = r.U8();
+        float meleeLock = r.F32(), otherCooldown = r.F32(), thirdCooldown = r.F32();
+        if (!(meleeLock >= 0f && meleeLock <= 10f)) return false;
+        if (!(otherCooldown >= 0f && otherCooldown < 1e3f) || !(thirdCooldown >= 0f && thirdCooldown < 1e3f)) return false;
+        float health = r.F32(), shield = r.F32();
+        int clip = r.U16(), reserve = r.U16(), otherClip = r.U16(), otherReserve = r.U16();
+        float cooldown = r.F32(), reload = r.F32(), sinceDamage = r.F32(), respawn = r.F32(), switchLeft = r.F32();
+        int holstered = FromIndex(r.U8());
+        float heat = r.F32(), sinceHeat = r.F32(), otherHeat = r.F32(), otherSinceHeat = r.F32();
+        float chargeTime = r.F32(), pendingLeft = r.F32();
+        int pendingShot = r.U8(), projectilesOut = r.U8();
+        int jump = r.U8();
+        var phase = (JumpPhase)(jump & 7);
+        if (phase != JumpPhase.TakeOff && jump > (phase is JumpPhase.Ascent or JumpPhase.Hang or JumpPhase.None ? 127 : 63)) return false;   // unknown phase flags
+        if (phase == JumpPhase.Ascent && (jump & 64) != 0 && (jump & 16) != 0) return false;   // a cut rise is not holding
+        if (JumpPack.Jumping(phase) != ((flags & 32) != 0) || JumpPack.Pounding(phase) != ((flags & 64) != 0)) return false;
+        if (p.JumpSlash && phase is JumpPhase.Hang or JumpPhase.Fall) return false;
+        int jumpTicks = r.U16(), jumpMark = r.U16();
+        float jumpPower = r.F32();
+        int exactTicks = r.U8(), evadeLock = r.U8();
+        if (Math.Min(exactTicks, Evade.MaxSlimTicks) != p.EvadeTicks) return false;
+        int grenades = r.U8(), equipment = FromIndex(r.U8());
+        float grenadeCooldown = r.F32(), throwTime = r.F32();
+        int grenade = r.U8(), buffered = (grenade >> 3) & 7, bufferLow = grenade >> 6;
+        if (buffered > (int)BufferedAction.JumpLong || (ext & 128) != 0 && buffered != (int)BufferedAction.MeleeHeavy) return false;
+        int charge = r.U8(), braceTicks = ((charge >> 3) & 31) | ((charge & 1) << 5);
+        if ((braceTicks > 0) != (p.Brace is BracePhase.Entering or BracePhase.Exiting)) return false;
+        int more = r.U8();
+        if ((more & 128) != 0 && (more & 1) == 0) return false;   // a heavy buffered press needs a buffered press
+        int pushYaw = r.U8(), pushDistance = r.U8(), pushTicks = r.U8(), blind = r.U8();
+        if ((pushDistance == 0) != (pushTicks == 0) || (pushDistance == 0 && pushYaw != 0)) return false;
+        if (pushDistance != 0 && p.Reaction == ReactionKind.None) return false;
+        int rushLock = r.U8(), ready = r.U16(), raiseByte = r.U8(), raise = raiseByte & Combat.MaxRaiseTicks;
+        int bufferTicks = bufferLow | ((raiseByte >> 6) << 2);
+        if (((ready > 0 && ready != MoveFire.TriggerLockValue) || raise > 0) != (p.ReadyTicks > 0)) return false;
+        if (buffered == 0 && bufferTicks != 0) return false;
+
+        // Protocol 44: the real slot tells which stores hold the other two weapons.
+        Span<int> bySlot = stackalloc int[3];
+        bySlot[(int)realSlot] = inHand;
+        bySlot[(int)Loadouts.Other(realSlot)] = holstered;
+        bySlot[(int)Loadouts.Third(realSlot)] = thirdIndex;
+        p = p with
+        {
+            Perk1 = FromPerk(perks & NoPerk), Perk2 = FromPerk((perks >> 7) & NoPerk), BurstLeft = perks >> 14,
+            MeleeDirection = meleeDirection, ThirdOverheated = (ext & 4) != 0, SlotSecondHeld = (ext & 8) != 0,
+            ThirdClip = thirdClip, ThirdReserve = thirdReserve, ThirdHeat = thirdHeat, ThirdSinceHeat = thirdSinceHeat,
+            OtherReloadLeft = otherReload, ThirdReloadLeft = thirdReload, FlinchTicks = flinch, MeleeLock = meleeLock,
+            OtherCooldown = otherCooldown, ThirdCooldown = thirdCooldown, Health = health, Shield = shield, Clip = clip, Reserve = reserve,
+            OtherClip = otherClip, OtherReserve = otherReserve, Cooldown = cooldown, ReloadLeft = reload,
+            SinceDamage = sinceDamage, RespawnLeft = respawn, SwitchLeft = switchLeft,
+            Heat = heat, SinceHeat = sinceHeat, OtherHeat = otherHeat, OtherSinceHeat = otherSinceHeat, ChargeTime = chargeTime,
+            PendingLeft = pendingLeft, PendingShot = pendingShot, ProjectilesOut = projectilesOut,
+            Jump = phase, JumpHeld = (jump & 8) != 0, JumpHolding = (jump & 16) != 0,
+            JumpLandMoving = phase != JumpPhase.TakeOff && (jump & 32) != 0, JumpDashDirection = phase == JumpPhase.TakeOff ? (EvadeDirection)(jump >> 5) : EvadeDirection.Forward,
+            JumpCut = phase == JumpPhase.Ascent && (jump & 64) != 0, JumpSmall = phase == JumpPhase.Hang && (jump & 64) != 0, JumpAirOpen = phase == JumpPhase.None && (jump & 64) != 0,
+            JumpTicks = jumpTicks, JumpMark = jumpMark, JumpPower = jumpPower, EvadeTicks = exactTicks, EvadeLock = evadeLock,
+            Grenades = grenades, Equipment = equipment, GrenadeCooldown = grenadeCooldown, ThrowTime = throwTime,
+            GrenadeHeld = (grenade & 1) != 0, SlotPistolHeld = (grenade & 2) != 0, SlotPrimaryHeld = (grenade & 4) != 0,
+            Buffered = (BufferedAction)buffered, BufferedCharge = (ext & 128) != 0,
+            ReloadHeld = (charge & 2) != 0, DetonateHeld = (charge & 4) != 0, BraceTicks = braceTicks,
+            MeleeQueued = (more & 1) != 0, MeleeHeld = (more & 2) != 0, FireHeld = (more & 4) != 0, SwitchHeld = (more & 8) != 0,
+            Overheated = (more & 16) != 0, OtherOverheated = (more & 32) != 0, MeleeHeavyHeld = (more & 64) != 0, MeleeQueuedHeavy = (more & 128) != 0,
+            PushYaw = pushYaw, PushDistance = pushDistance, PushTicks = pushTicks, BlindTicks = blind, RushLock = rushLock,
+            ReadyTicks = ready, RaiseTicks = raise, BufferTicks = bufferTicks,
+            Slot = realSlot, Primary = bySlot[(int)WeaponSlot.Ranged], Pistol = bySlot[(int)WeaponSlot.Pistol], Second = bySlot[(int)WeaponSlot.Second],
+        };
+        return true;
     }
 
     /// <summary>Whether a shot can travel: a weapon index 0..254, a stage 0..7, a known hit kind and a finite end point.</summary>
@@ -1576,7 +1624,7 @@ public static partial class Protocol
     public const int MaxBurstLeft = WeaponSpec.MaxBurstLength - 1;
 
     /// <summary>The own record's perk word (protocol 23): perk 1 | perk 2 &lt;&lt; 7 | burst rounds left &lt;&lt; 14.</summary>
-    static ushort PerkWord(PlayerState p)
+    static ushort PerkWord(in PlayerState p)
     {
         static int Perk(int i) => i >= 0 && i < NoPerk ? i : NoPerk;
         return (ushort)(Perk(p.Perk1) | (Perk(p.Perk2) << 7) | (Math.Clamp(p.BurstLeft, 0, MaxBurstLeft) << 14));
@@ -1588,7 +1636,7 @@ public static partial class Protocol
     /// The own record's input buffer (protocol 33, feel/buffer-speed; <see cref="InputBuffer"/>): the action (3 bits) and its ticks (4 bits,
     /// at most <see cref="InputBuffer.MaxTicks"/>); none and 0 for an action out of range, and 0 ticks without an action.
     /// </summary>
-    static (BufferedAction Action, int Ticks) BufferFields(PlayerState p) =>
+    static (BufferedAction Action, int Ticks) BufferFields(in PlayerState p) =>
         p.Buffered is > BufferedAction.None and <= BufferedAction.JumpLong ?(p.Buffered, Math.Clamp(p.BufferTicks, 0, InputBuffer.MaxTicks)) : (BufferedAction.None, 0);
 
     public static PlayerState Slim(PlayerState p)
@@ -1630,7 +1678,7 @@ public static partial class Protocol
     /// overlaps an attack, so at most one is under way (a reaction wins, then a charge). Protocol 36 (feel/locks-sprint-stop): with no step, reaction or
     /// charge, the sprint stop (<see cref="PlayerState.SprintStop"/>, which none of them overlaps) is bit 6 with step 0 and time 0.
     /// </summary>
-    static (byte Byte, float Time) MeleeField(PlayerState p)
+    static (byte Byte, float Time) MeleeField(in PlayerState p)
     {
         if (p.Reaction is ReactionKind.Interrupt or ReactionKind.Stun or ReactionKind.Stagger)
             return ((byte)(128 | ((int)p.Reaction << 2) | ((int)p.ReactionDirection & 3)), Math.Clamp(p.ReactionTicks, 0, Reaction.MaxTicks));
@@ -1645,7 +1693,7 @@ public static partial class Protocol
     /// fix/dead-melee-direction: the melee direction an own record carries: the attack's while the melee field (<see cref="MeleeField"/>) carries an attack, else Forward. A reaction or a
     /// charge takes that field, and the reader refuses a direction without an attack, so a stale direction would cost every snapshot until it clears.
     /// </summary>
-    static EvadeDirection WireMeleeDirection(PlayerState p) => (MeleeField(p).Byte & (128 | 32 | 31)) is > 0 and <= 31 ? p.MeleeDirection : EvadeDirection.Forward;
+    static EvadeDirection WireMeleeDirection(in PlayerState p) => (MeleeField(p).Byte & (128 | 32 | 31)) is > 0 and <= 31 ? p.MeleeDirection : EvadeDirection.Forward;
 
     static bool WholeTicks(float time, int max) => time >= 0f && time <= max && time == MathF.Floor(time);
 
@@ -1680,7 +1728,7 @@ public static partial class Protocol
     /// the brace and bit 6 the vent; since protocol 30 bit 7 says a pound phase (dive, recovery) is the sword slash's (<see cref="PlayerState.JumpSlash"/>); since protocol 31
     /// also, in the take-off and on the lift-off tick, that a slash press is buffered (feel/jump-pack).
     /// </summary>
-    static byte SlotByte(PlayerState p) =>
+    static byte SlotByte(in PlayerState p) =>
         (byte)(((int)p.Slot & 1) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && ((int)p.EvadeDirection & 4) != 0 ? 2 : 0)
             | (MoveFire.ReadyUp(p) || p.RaiseTicks > 0 ? 4 : 0) | (Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks) > 0 && p.EvadeLanded ? 8 : 0)
             | (BraceOnWire(p) << 4) | (p.Venting ? 64 : 0) | ((JumpPack.Pounding(p.Jump) || p.Jump is JumpPhase.TakeOff or JumpPhase.Ascent) && p.JumpSlash ? 128 : 0));
@@ -1689,7 +1737,7 @@ public static partial class Protocol
     /// The brace phase a record carries (protocol 29; slot byte bits 4..5): a transition (entering, exiting) only with its ticks (1..<see cref="Brace.MaxTicks"/>),
     /// else as braced when exiting and none when entering (a state the simulation never leaves a tick in; kept readable).
     /// </summary>
-    static int BraceOnWire(PlayerState p) => p.Brace switch
+    static int BraceOnWire(in PlayerState p) => p.Brace switch
     {
         BracePhase.Braced => 2,
         BracePhase.Entering => p.BraceTicks > 0 ? 1 : 0,
@@ -1701,14 +1749,14 @@ public static partial class Protocol
     /// The own record's Reload byte: Reload held (bit 1), Detonate held (bit 2); protocol 29: a brace transition's ticks (clamped to 1..<see cref="Brace.MaxTicks"/>)
     /// in bits 3..7 (low 5) and bit 0 (bit 5); 0 outside a transition.
     /// </summary>
-    static byte ReloadByte(PlayerState p)
+    static byte ReloadByte(in PlayerState p)
     {
         int ticks = BraceOnWire(p) is 1 or 3 ? Math.Clamp(p.BraceTicks, 1, Brace.MaxTicks) : 0;
         return (byte)((p.ReloadHeld ? 2 : 0) | (p.DetonateHeld ? 4 : 0) | ((ticks & 31) << 3) | ((ticks >> 5) & 1));
     }
 
     /// <summary>The evade byte of a player record: direction bits 0..1 in bits 6..7, ticks clamped to 0..63 below; 0 when not evading.</summary>
-    static byte EvadeByte(PlayerState p)
+    static byte EvadeByte(in PlayerState p)
     {
         int ticks = Math.Clamp(p.EvadeTicks, 0, Evade.MaxSlimTicks);
         return (byte)(ticks == 0 ? 0 : ticks | (((int)p.EvadeDirection & 3) << 6));
@@ -1719,28 +1767,53 @@ public static partial class Protocol
     /// <summary>A player id in the kill feed: 0..65535 (the server allocates ids in that range); anything else is written as 0 (none).</summary>
     static ushort Id16(int id) => id is >= 0 and <= ushort.MaxValue ? (ushort)id : (ushort)0;
     /// <summary>The class (clamped to 0..63) in the low 6 bits, the team (<see cref="Team"/>; an unknown value is None) in the top 2.</summary>
-    static byte ClassAndTeam(PlayerState p) =>
+    static byte ClassAndTeam(in PlayerState p) =>
         (byte)(Math.Clamp(p.Class, 0, MaxClasses - 1) | ((p.Team is Team.SpaceMarines or Team.Chaos ? (int)p.Team : 0) << 6));
     /// <summary>An index as one byte: 0..254; anything else (none, or too large to send) is <see cref="NoIndex"/>.</summary>
     static byte Index(int index) => index is >= 0 and < NoIndex ? (byte)index : NoIndex;
     static int FromIndex(byte b) => b == NoIndex ? -1 : b;
 
-    sealed class Writer
+    sealed class Writer : IDisposable
     {
-        readonly List<byte> _b = new();
-        public int Length => _b.Count;
-        public void U8(byte v) => _b.Add(v);
-        public void U16(ushort v) { Span<byte> s = stackalloc byte[2]; BinaryPrimitives.WriteUInt16LittleEndian(s, v); _b.AddRange(s.ToArray()); }
+        byte[] _buffer = ArrayPool<byte>.Shared.Rent(SnapshotBudget);
+        public int Length { get; private set; }
+
+        public Span<byte> Reserve(int count)
+        {
+            int start = Length;
+            int end = checked(start + count);
+            if (end > _buffer.Length) Grow(end);
+            Length = end;
+            return _buffer.AsSpan(start, count);
+        }
+
+        void Grow(int capacity)
+        {
+            var larger = ArrayPool<byte>.Shared.Rent(capacity);
+            _buffer.AsSpan(0, Length).CopyTo(larger);
+            ArrayPool<byte>.Shared.Return(_buffer);
+            _buffer = larger;
+        }
+
+        public void SetU8(int index, byte value) => _buffer[index] = value;
+        public void U8(byte v) => Reserve(1)[0] = v;
+        public void U16(ushort v) => BinaryPrimitives.WriteUInt16LittleEndian(Reserve(2), v);
         public void I16(short v) => U16((ushort)v);
-        public void U32(uint v) { Span<byte> s = stackalloc byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(s, v); _b.AddRange(s.ToArray()); }
+        public void U32(uint v) => BinaryPrimitives.WriteUInt32LittleEndian(Reserve(4), v);
         public void I32(int v) => U32((uint)v);
-        public void U64(ulong v) { Span<byte> s = stackalloc byte[8]; BinaryPrimitives.WriteUInt64LittleEndian(s, v); _b.AddRange(s.ToArray()); }
+        public void U64(ulong v) => BinaryPrimitives.WriteUInt64LittleEndian(Reserve(8), v);
         public void F32(float v) => U32(BitConverter.SingleToUInt32Bits(v));
         public void V3(Vector3 v) { F32(v.X); F32(v.Y); F32(v.Z); }
-        public void I24(int v) { _b.Add((byte)v); _b.Add((byte)(v >> 8)); _b.Add((byte)(v >> 16)); }
-        public void Bytes(byte[] b) => _b.AddRange(b);
-        public void Bytes(ReadOnlySpan<byte> b) { foreach (byte x in b) _b.Add(x); }
-        public byte[] ToArray() => _b.ToArray();
+        public void I24(int v)
+        {
+            var bytes = Reserve(3);
+            bytes[0] = (byte)v;
+            bytes[1] = (byte)(v >> 8);
+            bytes[2] = (byte)(v >> 16);
+        }
+        public void Bytes(ReadOnlySpan<byte> bytes) => bytes.CopyTo(Reserve(bytes.Length));
+        public byte[] ToArray() => _buffer.AsSpan(0, Length).ToArray();
+        public void Dispose() => ArrayPool<byte>.Shared.Return(_buffer);
     }
 
     ref struct Reader(ReadOnlySpan<byte> data)

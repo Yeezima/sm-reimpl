@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Numerics;
 using SmSim;
 
@@ -30,7 +31,7 @@ public static partial class Protocol
     /// <c>Players.Length - Lean</c> players are slim (or full), the last <see cref="Snapshot.Lean"/> lean. All of them when they fit the budget with every other block of the snapshot; otherwise the later
     /// slim ones and then the later lean ones are left out (the server orders them by priority, nearest first).
     /// </summary>
-    static PlayerState[] SnapshotRecords(Snapshot s, out int slim, out int lean)
+    static void SnapshotRecords(Snapshot s, Span<int> records, out int slim, out int lean)
     {
         var all = s.Players;
         int leanIn = Math.Clamp(s.Lean, 0, all.Length), slimIn = all.Length - leanIn;
@@ -39,22 +40,29 @@ public static partial class Protocol
             int id = all[k].PlayerId;
             if (id is < 1 or > ushort.MaxValue || (s.Self != 0 && id == s.Self)) throw new ArgumentException("A lean record names a player 1..65535 that is not the recipient.");
         }
-        if (leanIn == 0 && slimIn <= MaxMatchPlayers) { slim = slimIn; lean = 0; return all; }   // a match's players always fit (MaxSnapshotBytes): protocol 91's bytes
+        if (leanIn == 0 && slimIn <= MaxMatchPlayers)
+        {
+            for (int k = 0; k < slimIn; k++) records[k] = k;
+            slim = slimIn;
+            lean = 0;
+            return;
+        }
         int room = SnapshotBudget - SnapshotOtherBytes(s);
-        int self = s.Self == 0 ? -1 : Array.FindIndex(all, 0, slimIn, p => p.PlayerId == s.Self);
+        int self = -1;
+        if (s.Self != 0)
+            for (int k = 0; k < slimIn; k++)
+                if (all[k].PlayerId == s.Self) { self = k; break; }
         int used = self >= 0 ? FullRecordBytes : 0;
-        var kept = new List<PlayerState>(Math.Min(all.Length, MaxPlayers));
+        slim = 0;
         for (int k = 0; k < slimIn; k++)
         {
-            if (k == self) { kept.Add(all[k]); continue; }
-            if (kept.Count + (self > k ? 1 : 0) >= MaxPlayers || used + SlimRecordBytes > room) continue;
-            kept.Add(all[k]);
+            if (k == self) { records[slim++] = k; continue; }
+            if (slim + (self > k ? 1 : 0) >= MaxPlayers || used + SlimRecordBytes > room) continue;
+            records[slim++] = k;
             used += SlimRecordBytes;
         }
-        slim = kept.Count;
         lean = used + 1 + LeanRecordBytes > room ? 0 : Math.Min(Math.Min(leanIn, (room - used - 1) / LeanRecordBytes), MaxPlayers - slim);
-        for (int k = 0; k < lean; k++) kept.Add(all[slimIn + k]);
-        return kept.ToArray();
+        for (int k = 0; k < lean; k++) records[slim + k] = slimIn + k;
     }
 
     /// <summary>The bytes of a snapshot besides its player records (and the lean block's count byte), with the shot records that always fit (<see cref="MinSnapshotShots"/>).</summary>
@@ -68,26 +76,79 @@ public static partial class Protocol
         13 + 1 + projectiles * 14 + 1 + 9 + 1 + kills * KillEntryBytes + 1 + points * 2 + HitBlockBytes + 1 + shots * ShotBytes
         + slimOthers * SlimRecordBytes + (full ? FullRecordBytes : 0) + (lean > 0 ? 1 + lean * LeanRecordBytes : 0);
 
-    static void WriteLeanBlock(Writer w, PlayerState[] records, int from, int count)
+    /// <summary>Slim records shared by recipients of one snapshot fanout. Keep the source array immutable until that fanout finishes.</summary>
+    public sealed class PreparedSnapshotPlayers
     {
-        w.U8((byte)count);
-        for (int k = from; k < from + count; k++)
+        internal readonly PlayerState[] Source;
+        internal readonly byte[] Slim;
+
+        internal PreparedSnapshotPlayers(PlayerState[] players)
         {
-            var p = records[k];
+            Source = players;
+            Slim = new byte[checked(players.Length * SlimRecordBytes)];
+            for (int k = 0; k < players.Length; k++)
+                WriteSlimRecord(Slim.AsSpan(k * SlimRecordBytes, SlimRecordBytes), players[k], false);
+        }
+    }
+
+    public static PreparedSnapshotPlayers PrepareSnapshotPlayers(PlayerState[] players) => new(players);
+
+    // The full and lean player records end their public fields with the same 12 bytes as a slim record.
+    const int PlayerFlagsOffset = SlimRecordBytes - 12;
+
+    static int WeaponOf(in PlayerState p, WeaponSlot slot) => slot == WeaponSlot.Pistol ? p.Pistol : slot == WeaponSlot.Second ? p.Second : p.Primary;
+
+    static void WriteSlimRecord(Span<byte> record, in PlayerState p, bool full)
+    {
+        BinaryPrimitives.WriteInt32LittleEndian(record, p.PlayerId);
+        WriteVector(record[4..], p.Position);
+        WriteVector(record[16..], p.Velocity);
+        BinaryPrimitives.WriteSingleLittleEndian(record[28..], p.Yaw);
+        BinaryPrimitives.WriteSingleLittleEndian(record[32..], p.Pitch);
+        WritePlayerFlags(record[PlayerFlagsOffset..], p, full);
+    }
+
+    static void WriteVector(Span<byte> destination, Vector3 v)
+    {
+        BinaryPrimitives.WriteSingleLittleEndian(destination, v.X);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[4..], v.Y);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[8..], v.Z);
+    }
+
+    static void WritePlayerFlags(Span<byte> tail, in PlayerState p, bool full)
+    {
+        tail[0] = (byte)((p.Grounded ? 1 : 0) | (p.Alive ? 2 : 0) | (full ? 4 : 0) | (p.Charging ? 8 : 0) | (p.Throwing ? 16 : 0)
+            | (JumpPack.Jumping(p.Jump) ? 32 : 0) | (JumpPack.Pounding(p.Jump) ? 64 : 0) | (p.Aiming ? 128 : 0));
+        tail[1] = ClassAndTeam(p);
+        tail[2] = Index(WeaponOf(p, p.Slot));
+        tail[3] = Index(p.MeleeChoice);
+        tail[4] = SlotByte(p);
+        var (meleeByte, meleeTime) = MeleeField(p);
+        tail[5] = meleeByte;
+        BinaryPrimitives.WriteSingleLittleEndian(tail[6..], meleeTime);
+        tail[10] = EvadeByte(p);
+        tail[11] = (byte)((p.DamageCount & 7) | (p.DamageShield ? 8 : 0) | (p.DamageHealth ? 16 : 0) | (p.DamageFresh ? 32 : 0) | (p.HealthRegenWaived ? 64 : 0));
+    }
+
+    static void WriteLeanBlock(Writer w, PlayerState[] players, ReadOnlySpan<int> records)
+    {
+        w.U8((byte)records.Length);
+        foreach (int source in records)
+        {
+            ref readonly var p = ref players[source];
             w.U16((ushort)p.PlayerId);
             w.I24(Fixed(p.Position.X)); w.I24(Fixed(p.Position.Y)); w.I24(Fixed(p.Position.Z));
             w.I16(LeanVelocity(p.Velocity.X)); w.I16(LeanVelocity(p.Velocity.Y)); w.I16(LeanVelocity(p.Velocity.Z));
             w.I16(LeanAngle(Wrapped(p.Yaw))); w.I16(LeanAngle(p.Pitch));
-            // The slim record's last 12 bytes, as the slim writer (Protocol.cs) writes them (a lean record is never the recipient's full one).
-            int WeaponOf(WeaponSlot slot) => slot == WeaponSlot.Pistol ? p.Pistol : slot == WeaponSlot.Second ? p.Second : p.Primary;
-            w.U8((byte)((p.Grounded ? 1 : 0) | (p.Alive ? 2 : 0) | (p.Charging ? 8 : 0) | (p.Throwing ? 16 : 0)
-                | (JumpPack.Jumping(p.Jump) ? 32 : 0) | (JumpPack.Pounding(p.Jump) ? 64 : 0) | (p.Aiming ? 128 : 0)));
-            w.U8(ClassAndTeam(p)); w.U8(Index(WeaponOf(p.Slot))); w.U8(Index(p.MeleeChoice)); w.U8(SlotByte(p));
-            var (meleeByte, meleeTime) = MeleeField(p);
-            w.U8(meleeByte); w.F32(meleeTime);
-            w.U8(EvadeByte(p));
-            w.U8((byte)((p.DamageCount & 7) | (p.DamageShield ? 8 : 0) | (p.DamageHealth ? 16 : 0) | (p.DamageFresh ? 32 : 0) | (p.HealthRegenWaived ? 64 : 0)));
+            WritePlayerFlags(w.Reserve(12), p, false);
         }
+    }
+
+    static int FindShooter(PlayerState[] players, ReadOnlySpan<int> records, int id)
+    {
+        for (int k = 0; k < records.Length; k++)
+            if (players[records[k]].PlayerId == id) return k;
+        return -1;
     }
 
     /// <summary>The lean block's count after the slim records: 0 without the flag, -1 (malformed) for an empty block or more than <see cref="MaxPlayers"/> records in all.</summary>
