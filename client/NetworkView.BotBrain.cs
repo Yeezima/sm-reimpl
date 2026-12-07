@@ -156,7 +156,7 @@ public partial class NetworkView
         if (brain.LoadoutFrame(me) is { } change)   // the loadout and both races' looks: resent until acknowledged; applied at the next respawn (Legion of the Damned at once, by the look-now flag)
             _client.ChangeSetup(change.Choice, change.SpaceMarineLook, change.ChaosLook, _client.JoinOptions.OrkLook);
         var (key, step) = brain.Status;
-        if (_client.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) _client.SendBotStatus(key, step, brain.LookNow);
+        if (BotNavigation.ClassicBotMap(_client.MapName)) _client.SendBotStatus(key, step, brain.LookNow);   // bot-custommap: Mapmaker maps too
         string name = _client.NameOf(_client.PlayerId);
         if (brain.LoadoutDecisions == _botLoadoutLogged && name == _botNameLogged) return;
         if (brain.Preset is null && brain.LoadoutDecisions == 0) return;
