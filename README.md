@@ -179,7 +179,7 @@ description for testers (`tools/release/package/RELEASE-NOTES.md`: install steps
   `SM_ENGINE_ARGS=--headless --log-file ...` and `--auto-host`) must start `game\sm-reimpl.exe`, whose HOST A MATCH finds `server\` and starts it on 127.0.0.1.
   Only processes whose executable lies in the smoke folder are stopped.
 - `-Publish` is for the owner only: after a fresh scan it runs `gh release create <tag> --repo Yeezima/sm-reimpl-releases --draft --prerelease`
-  (`<tag>` = `v<git describe>` when a tag exists, else `tester-<commit date>-<short sha>`; the date is the commit's, so a later `-SkipBuild -Publish` gives the
+  (`<tag>` = `v<git describe>` when a version tag (`v<digit>...`) exists, else `tester-<commit date>-<short sha>`; the date is the commit's, so a later `-SkipBuild -Publish` gives the
   same tag; other repositories need `-AllowOtherRepo`) with the playtest zip as the only asset and `RELEASE-NOTES.md` as the description (`-ServerAssets` adds
   the two server packages and the source zip, with their SHA-256 in the description; `-NoDraft` publishes directly, still as a pre-release; `-DryRun` /
   `-WhatIf` only prints the command). Nothing is uploaded without it. To re-package a published release: build it with `-Commit`, then

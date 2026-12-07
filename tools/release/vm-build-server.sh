@@ -6,6 +6,7 @@
 #   bash /root/setup-smserver.sh /root/sm-reimpl-server-linux-x64-<version>.tar.gz annihilation
 #
 # <release tag>: tester-<date>-<short sha> as ship.cmd names it (the commit is its last part), or any commit or tag of Yeezima/sm-reimpl.
+# <version> is git describe --match 'v[0-9]*' of that commit: a version tag, else the bare hash (archive/* tags never name it).
 # Needs git and the .NET 10 SDK (once: curl -fsSLO https://dot.net/v1/dotnet-install.sh && bash dotnet-install.sh --channel 10.0
 # --install-dir /usr/share/dotnet && ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet).
 # Writes <out dir>/sm-reimpl-server-linux-x64-<version>.tar.gz laid out like release.cmd -Linux builds it (a top folder with server.sh, SmServer and
