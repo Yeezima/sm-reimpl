@@ -16,6 +16,13 @@ public static class BotNavigation
     public const float Margin = 30f;
 
     /// <summary>
+    /// bot-custommap (owner, 2026-12-07: custom maps loaded through F6 got the old bots): whether <paramref name="map"/> is a Classic PvP map for the Classic bots' own rules (skill step,
+    /// presets and the bot status, profiles, idle behaviour, turn limit): every original <c>mp_*</c> map and every Mapmaker map (<c>cm_*</c>, Classic PvP only). Musou Mode's and Warfront's maps are neither.
+    /// </summary>
+    public static bool ClassicBotMap(string map) =>
+        map.StartsWith("mp_", StringComparison.OrdinalIgnoreCase) || map.StartsWith("cm_", StringComparison.Ordinal);
+
+    /// <summary>
     /// bots/new-maps (2026-11-16; ours): whether the Classic PvP bots' stuck rules (<see cref="NavAgent.EscapeOffGraph"/>, <see cref="NavAgent.ExcludeStuckDrops"/>) and the walk-first jump build
     /// apply on <paramref name="map"/>: every <c>mp_*</c> map but Manufactorum (<c>mp_tdm_09</c>, the owner's playtested alpha arena keeps its bots exactly as they were); never Musou Mode's maps.
     /// </summary>

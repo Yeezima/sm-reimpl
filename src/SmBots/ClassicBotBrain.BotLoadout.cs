@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SmContent;
 using SmNet;
 using SmSim;
 
@@ -47,8 +48,8 @@ public sealed partial class ClassicBotBrain
     /// <summary>The preset this bot plays (null: none, or not yet decided).</summary>
     public BotLoadoutPick? Preset => _botPreset;
 
-    /// <summary>Whether the bot plays a Classic PvP map (<c>mp_*</c>): the skill step and the bot status apply only there.</summary>
-    bool OnClassicMap => _world.MapName.StartsWith("mp_", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the bot plays a Classic PvP map (<c>mp_*</c>, or a Mapmaker <c>cm_*</c> map since bot-custommap 2026-12-07; <see cref="BotNavigation.ClassicBotMap"/>): the skill step and the bot status apply only there.</summary>
+    bool OnClassicMap => BotNavigation.ClassicBotMap(_world.MapName);
 
     /// <summary>The bot's skill step, 1..5 (<see cref="BotSkillSteps"/>): the memory's on a Classic PvP map, else 1 (no effect).</summary>
     public int SkillStep => OnClassicMap && !NoSkill ? BotSkillSteps.Clamp(LoadoutMemory.Step) : BotSkillSteps.Min;
@@ -105,7 +106,7 @@ public sealed partial class ClassicBotBrain
     /// <summary><see cref="ClientOptions.ReviseOnMap"/>: on a Classic PvP map, the options with a class (drawn when none was asked) and a preset of its role.</summary>
     public ClientOptions BotPresetOnMap(string map, ClientOptions options)
     {
-        if (_config is null || !map.StartsWith("mp_", StringComparison.OrdinalIgnoreCase)) return options;
+        if (_config is null || !BotNavigation.ClassicBotMap(map)) return options;   // bot-custommap: Mapmaker maps too
         int playerClass = options.RequestedClass;
         string classWhy = "--class";
         if (options.RequestedClass == Protocol.ServerDefaultClass)
