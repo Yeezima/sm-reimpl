@@ -154,7 +154,7 @@ by token (`@PLAY@`, `@HOST@`, ...). Next to it, for server hosts: `sm-reimpl-ser
 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `README-FIRST.txt` and `VERSION.txt`; `SHA256SUMS.txt` over all of them; and `RELEASE-NOTES.md`, the release
 description for testers (`tools/release/package/RELEASE-NOTES.md`: install steps, the controls table, known issues, the zip's SHA-256).
 
-- The version is `git describe --tags --always --dirty` of the build commit, plus the protocol version and the commit's date. A dirty tree is refused
+- The version is `git describe --tags --match 'v[0-9]*' --always --dirty` of the build commit (only version tags count; `archive/*` tags never name a build), plus the protocol version and the commit's date. A dirty tree is refused
   unless `-AllowDirty`. The client reads it from `client/BuildInfo.cs` (assembly informational version; nothing displays it yet).
 - `-Commit <rev>` builds the programs, the source zip and the shipped docs from that commit, and everything else (scripts, readmes, the release
   description, the content guard) from the current checkout: that is how a published build is re-packaged in a newer layout.
