@@ -21,11 +21,11 @@ public sealed class DevGodModeTests
     [Fact]
     public void Protocol_95_carries_the_own_god_mode_the_file_pick_flag_and_two_short_texts()
     {
-        Assert.Equal(96, Protocol.Version);   // devtools-mode-pick raised it to 96 (DevState unchanged); death screen M4 shares 96 (KillInfo); the Classic bot overhaul M0 rides 96 too (BotStatus, the scoreboard skill step)
+        Assert.Equal(97, Protocol.Version);   // devtools-mode-pick raised it to 96 (DevState unchanged); death screen M4 shares 96 (KillInfo); the Classic bot overhaul M0 rides 96 too (BotStatus, the scoreboard skill step)
         var plain = new DevState(DevToolsFlags.Invincible, 1, 2, 3, 4, DevNote.Applied, 7);
         Assert.Equal(plain, Protocol.Read(Protocol.Write(plain)));
         Assert.Equal(Protocol.DevStateBytes, Protocol.Write(plain).Length);
-        Assert.Equal(18, Protocol.DevStateBytes);
+        Assert.Equal(21, Protocol.DevStateBytes);   // protocol 97 (devtools-bot-controls): + the two queue counts and the bot count (18 before)
         var full = plain with { God = true, CanPickFiles = true, Note = DevNote.MapModeFallback, Text = "Starting arena.smmap in Annihilation: ü", NextMapFile = "arena.smmap" };
         Assert.Equal(full, Protocol.Read(Protocol.Write(full)));
         foreach (var kind in new[] { DevCommandKind.SetGod, DevCommandKind.PickMapFile })
@@ -37,9 +37,9 @@ public sealed class DevGodModeTests
         var longText = Assert.IsType<DevState>(Protocol.Read(Protocol.Write(plain with { Text = new string('é', 150) })));
         Assert.Equal(Protocol.MaxDevText / 2, longText.Text.Length);
         Assert.Equal("", Assert.IsType<DevState>(Protocol.Read(Protocol.Write(plain with { NextMapFile = new string('a', 130) + ".smmap" }))).NextMapFile);
-        var badSelf = Protocol.Write(plain); badSelf[Protocol.DevStateBytes - 3] = 4;
+        var badSelf = Protocol.Write(plain); badSelf[Protocol.DevStateBytes - 6] = 4;   // protocol 97: the self byte, then the two text lengths, the two queue counts and the bot count
         Assert.Null(Protocol.Read(badSelf));
-        var badKind = Protocol.Write(new DevCommand(5u, DevCommandKind.PickMapFile, 0, true)); badKind[5] = 19;   // the first unknown kind (18 is protocol 96's PickMode)
+        var badKind = Protocol.Write(new DevCommand(5u, DevCommandKind.PickMapFile, 0, true)); badKind[5] = (byte)DevCommandKind.KickBot + 1;   // the first unknown kind (18 is protocol 96's PickMode; 19 and 20 protocol 97's kicks)
         Assert.Null(Protocol.Read(badKind));
         // a text one byte over its limit, a file name one byte over its limit: refused (never cut on reading)
         Assert.Null(Protocol.Read(WithTexts(Protocol.Write(plain), new byte[Protocol.MaxDevText + 1], [])));
@@ -53,8 +53,9 @@ public sealed class DevGodModeTests
     /// <summary>A state packet (written with both texts empty) with these raw text bytes in place of its two empty texts (the lengths written as bytes, 0 to 255).</summary>
     static byte[] WithTexts(byte[] emptyState, byte[] text, byte[] file)
     {
-        var head = emptyState[..^2];   // everything before the two zero lengths
-        return [.. head, (byte)text.Length, .. text, (byte)file.Length, .. file];
+        var head = emptyState[..^5];   // everything before the two zero lengths (protocol 97: the queue counts and the bot count follow them)
+        var tail = emptyState[^3..];
+        return [.. head, (byte)text.Length, .. text, (byte)file.Length, .. file, .. tail];
     }
 
     // ---- the world ----

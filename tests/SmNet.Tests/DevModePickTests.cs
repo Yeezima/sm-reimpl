@@ -231,7 +231,7 @@ public sealed class DevModePickTests
     [Fact]
     public void The_mode_pick_crosses_the_wire_and_the_next_kind_is_refused()
     {
-        Assert.Equal(96u, (uint)Protocol.Version);
+        Assert.Equal(97u, (uint)Protocol.Version);
         Assert.Equal(18, (int)DevCommandKind.PickMode);
         foreach (var mode in new[] { GameMode.Annihilation, GameMode.SeizeGround })
         {
@@ -240,7 +240,7 @@ public sealed class DevModePickTests
             Assert.Equal(Protocol.DevCommandBytes, bytes.Length);
             Assert.Equal(cmd, Protocol.Read(bytes));
         }
-        var next = Protocol.Write(new DevCommand(9u, DevCommandKind.PickMode, 0, true)); next[5] = 19;
+        var next = Protocol.Write(new DevCommand(9u, DevCommandKind.PickMode, 0, true)); next[5] = (byte)DevCommandKind.KickBot + 1;   // protocol 97 added 19 and 20 (devtools-bot-controls)
         Assert.Null(Protocol.Read(next));
     }
 
