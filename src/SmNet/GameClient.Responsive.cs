@@ -85,10 +85,21 @@ public sealed partial class GameClient
         double loss = 0;
         if (_lossWindow.Count >= 20)
         {
-            var ticks = _lossWindow.Select(x => x.Tick).ToArray();
-            var gaps = ticks.Zip(ticks.Skip(1), (a, b) => (long)b - a).Where(g => g > 0).OrderBy(g => g).ToArray();
-            long span = (long)ticks.Max() - ticks.Min() + 1;
-            if (gaps.Length > 0 && gaps[gaps.Length / 2] == 1 && span > 0) loss = Math.Clamp(1.0 - (double)ticks.Distinct().Count() / span, 0, 0.9);   // only a snapshot every tick tells its losses
+            // OnSnapshot accepts strictly increasing ticks. The upper median gap is 1
+            // exactly when more than half the adjacent pairs are consecutive.
+            uint first = _lossWindow.Peek().Tick;
+            uint previous = first;
+            int consecutive = 0;
+            foreach (var sample in _lossWindow)
+            {
+                if ((long)sample.Tick - previous == 1) consecutive++;
+                previous = sample.Tick;
+            }
+            if (consecutive > (_lossWindow.Count - 1) / 2)
+            {
+                long span = (long)tick - first + 1;
+                loss = Math.Clamp(1.0 - (double)_lossWindow.Count / span, 0, 0.9);
+            }
         }
         MeasuredLoss = loss;
         int n = 1;

@@ -306,12 +306,12 @@ public sealed partial class GameServer
     // ---- crash isolation ----
 
     /// <summary>A packet handler threw: logged (throttled), and a player on that connection is dropped (the fault came from its data).</summary>
-    void OnPacketFault(int connection, byte[] packet, Exception e)
+    void OnPacketFault(int connection, int length, Exception e)
     {
         Faults++;
         string where = Where(connection);
         if (ShouldNoteFault())
-            Note($"packet from {where} ({packet.Length} bytes) failed: " + (Faults <= 5 ? e.ToString() : $"{e.GetType().Name}: {e.Message}") + Unreported());
+            Note($"packet from {where} ({length} bytes) failed: " + (Faults <= 5 ? e.ToString() : $"{e.GetType().Name}: {e.Message}") + Unreported());
         try
         {
             if (_peers.TryGetValue(connection, out var peer)) RemovePeer(connection, peer, reason: $"dropped after its packet failed ({e.GetType().Name})");

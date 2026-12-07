@@ -197,8 +197,10 @@ public sealed partial class GameClient
     readonly IClock _clock;
     ClientOptions _options;   // changed only by ReviseOnMap while connecting
     readonly uint _nonce;
-    readonly SortedDictionary<uint, (PlayerInput Input, PlayerState State)> _history = new();
-    readonly List<(uint Tick, Dictionary<int, PlayerState> Players, Dictionary<int, ProjectileView> Projectiles)> _snapshots = new();
+    readonly SortedList<uint, (PlayerInput Input, PlayerState State)> _history = new();
+    const int SnapshotHistoryLength = 64;
+    readonly List<(uint Tick, Dictionary<int, PlayerState> Players, Dictionary<int, ProjectileView> Projectiles)> _snapshots = new(SnapshotHistoryLength);
+    static readonly Dictionary<int, ProjectileView> NoProjectiles = new();
     /// <summary>Protocol 94: the lean records held through the snapshots they are missing from (<see cref="LeanHold"/>).</summary>
     readonly LeanHold _leanHold = new();
     /// <summary>Protocol 94: the held lean records put back into the newest snapshot (diagnostics and tests; 0 outside a crowded Warfront snapshot).</summary>
@@ -383,7 +385,7 @@ public sealed partial class GameClient
         uint tickBefore = Tick;
         int correctionBefore = CorrectionSerial;
         var scheduleBefore = _nextTickAt;   // a lead jump moves it (net/responsive)
-        while (_transport.TryReceive(out var packet))
+        while (_transport.TryReceiveView(out var packet))
         {
             var message = Protocol.Read(packet);
             if (message is null && Protocol.IsSnapshot(packet)) RefuseSnapshot();
@@ -499,7 +501,7 @@ public sealed partial class GameClient
         {
             input = input with { ViewTick = held, ViewFraction = 0f };   // fix/hitboxes: exactly the held snapshot
             view = ViewAt(held);
-            lockView = LockViewAt(held, Predicted);
+            lockView = ExtrasSolids is null ? view : LockViewAt(held, Predicted);
             // feel/melee-charge-2: the lock held last tick, else the one remembered from the last attack or charge (MeleeLock.LockMemory), so a quick follow-up keeps its target.
             int previous = MeleeLockTarget > 0 ? MeleeLockTarget : RecentMeleeLock(Tick);
             input = input with { MeleeTarget = MeleeLock.Choose(lockState, lockInput with { ViewTick = held }, lockView, _config, Collision, previous) };
@@ -525,8 +527,10 @@ public sealed partial class GameClient
             if (_ownEvents.Count > 256) _ownEvents.RemoveAt(0);
         }
         _history[Tick] = (input, Predicted);
-        while (_history.Count > _options.MaxHistory) _history.Remove(_history.Keys.First());
-        var recent = _history.Keys.Reverse().Take(_options.InputRedundancy).Select(t => _history[t].Input).ToArray();
+        while (_history.Count > _options.MaxHistory) _history.RemoveAt(0);
+        int count = Math.Clamp(_options.InputRedundancy, 0, _history.Count);
+        var recent = count == 0 ? [] : new PlayerInput[count];
+        for (int i = 0; i < count; i++) recent[i] = _history.GetValueAtIndex(_history.Count - 1 - i).Input;
         var batch = new InputBatch(recent, _session, _latestSnapshotTick);
         _lastBatch = batch;   // fix/stall-keepalive: what the keep-alive repeats
         _transport.Send(Protocol.Write(batch));
@@ -631,7 +635,7 @@ public sealed partial class GameClient
     /// a class this config has; weapons this config has (or -1) and a melee choice of that class (or -1); finite heat
     /// values; evade ticks and lock within a byte and a known direction (fields a slim record does not carry are 0 or -1 and pass).
     /// </summary>
-    bool Plausible(PlayerState p) =>
+    bool Plausible(in PlayerState p) =>
         float.IsFinite(p.Position.X) && float.IsFinite(p.Position.Y) && float.IsFinite(p.Position.Z) && p.Position.Length() < 1e5f
         && float.IsFinite(p.Velocity.X) && float.IsFinite(p.Velocity.Y) && float.IsFinite(p.Velocity.Z) && p.Velocity.Length() < 1e3f
         && float.IsFinite(p.Yaw) && float.IsFinite(p.Pitch) && float.IsFinite(p.Health) && float.IsFinite(p.Shield)
@@ -655,20 +659,31 @@ public sealed partial class GameClient
     void OnSnapshot(Snapshot s)
     {
         if (s.ServerTick <= _latestSnapshotTick && _snapshots.Count > 0) return;   // late or duplicate
-        if (!s.Players.All(Plausible)) { RefuseSnapshot(); return; }   // a broken or hostile server: replaying from it could stall prediction
+        foreach (ref readonly var p in s.Players.AsSpan())
+            if (!Plausible(p)) { RefuseSnapshot(); return; }   // a broken or hostile server: replaying from it could stall prediction
         var projectiles = s.Projectiles ?? [];
-        if (!projectiles.All(Plausible)) { RefuseSnapshot(); return; }
+        foreach (var projectile in projectiles)
+            if (!Plausible(projectile)) { RefuseSnapshot(); return; }
         RefusedSinceSnapshot = 0;
         NoteSnapshotLatency(s);   // net/responsive: before the arrival is stored (the gap to the previous)
         _latestSnapshotTick = s.ServerTick;
         _latestSnapshotAt = _clock.Now;
         NoteInterpolation(s.ServerTick, _latestSnapshotAt);   // net/responsive: the adaptive interpolation delay
         NoteSnapshotLoss(s.ServerTick, _latestSnapshotAt);   // net/responsive: the lead's loss term
-        var players = s.Players.ToDictionary(p => p.PlayerId);
+        // The player map stays private; public views copy the selected states. Refill the oldest map once it leaves the window.
+        Dictionary<int, PlayerState> players;
+        if (_snapshots.Count == SnapshotHistoryLength)
+        {
+            players = _snapshots[0].Players;
+            _snapshots.RemoveAt(0);
+            players.Clear();
+            players.EnsureCapacity(s.Players.Length);
+        }
+        else players = new Dictionary<int, PlayerState>(s.Players.Length);
+        foreach (ref readonly var p in s.Players.AsSpan()) players.Add(p.PlayerId, p);
         LeanSeen |= s.Lean > 0;
         LeanHeldIn = _leanHold.Apply(s.ServerTick, s.Players, s.Lean, players, _config.TickRate);   // protocol 94: a Warfront AI Marine missing from this snapshot keeps its last record a while (LeanHold); Classic sends no lean records, so nothing
-        _snapshots.Add((s.ServerTick, players, projectiles.ToDictionary(q => q.Id)));
-        if (_snapshots.Count > 64) _snapshots.RemoveAt(0);
+        _snapshots.Add((s.ServerTick, players, projectiles.Length == 0 ? NoProjectiles : projectiles.ToDictionary(q => q.Id)));
         var matchBefore = Match;
         Match = s.Match ?? default;
         // weapons/spread: a round that began since the previous snapshot respawned everyone in place (the server rested every bloom).
@@ -728,7 +743,10 @@ public sealed partial class GameClient
         if (ExtrasCarry is { } carry) mine = carry(mine, s.ServerTick);   // EXTRAS-HOOK: added content's own timers not on the wire (Musou: the Rapid Fire powerup's PlayerState.FireBoostLeft)
 
         // Reconcile: take the authoritative state and replay every input the server has not applied yet.
-        foreach (var old in _history.Keys.Where(t => t <= s.ServerTick).ToList()) _history.Remove(old);
+        int acknowledged = 0;
+        while (acknowledged < _history.Count && _history.GetKeyAtIndex(acknowledged) <= s.ServerTick) acknowledged++;
+        if (acknowledged == _history.Count) _history.Clear();
+        else for (int i = acknowledged - 1; i >= 0; i--) _history.RemoveAt(i);
         (_acknowledgedTick, _acknowledgedState) = (s.ServerTick, mine);   // move fire: the state before the tick after it (TryPredictedBefore)
         // After a client stall the snapshot can be ahead of the client's own tick: inputs for the ticks it already
         // contains can never be applied, so resume sampling after it instead of replaying them on top of it (overshoot).
@@ -748,7 +766,10 @@ public sealed partial class GameClient
         var state = mine;
         var beforeLast = mine;
         var twoBefore = mine;   // feel/controls: the state before beforeLast (DrawPair after an early tick)
-        foreach (var tick in _history.Keys.ToList())
+        // Hooks may re-enter the client. Replay the keys present at the start, independent of later history changes.
+        Span<uint> replayTicks = _history.Count <= 64 ? stackalloc uint[_history.Count] : new uint[_history.Count];
+        for (int i = 0; i < replayTicks.Length; i++) replayTicks[i] = _history.GetKeyAtIndex(i);
+        foreach (uint tick in replayTicks)
         {
             var input = _history[tick].Input;
             twoBefore = beforeLast;
@@ -952,15 +973,20 @@ public sealed partial class GameClient
     {
         if (_snapshots.Count == 0) return (0, []);
         double renderTick = RenderTick();
-        int after = _snapshots.FindIndex(x => x.Tick >= renderTick);
+        int after = FirstSnapshotAtOrAfter(renderTick);
         if (after < 0 && _options.MaxExtrapolationTicks > 0 && _snapshots.Count >= 2) return (renderTick, Extrapolated(renderTick));
         if (after <= 0)
-            return (renderTick, Others(_snapshots[after < 0 ? ^1 : 0].Players).ToList());
+        {
+            var players = _snapshots[after < 0 ? ^1 : 0].Players;
+            var held = new List<PlayerState>(players.Count);
+            foreach (var p in players.Values) if (p.PlayerId != PlayerId) held.Add(p);
+            return (renderTick, held);
+        }
         var (t0, p0, _) = _snapshots[after - 1];
         var (t1, p1, _) = _snapshots[after];
         float alpha = (float)((renderTick - t0) / (t1 - t0));
         ExtrapolatedTicks = 0;
-        var result = new List<PlayerState>();
+        var result = new List<PlayerState>(p0.Count);
         foreach (var (id, a) in p0)
         {
             if (id == PlayerId) continue;
@@ -972,8 +998,6 @@ public sealed partial class GameClient
             result.Add(a with { Position = Vector3.Lerp(a.Position, b.Position, alpha), Velocity = Vector3.Lerp(a.Velocity, b.Velocity, alpha), Yaw = yaw });
         }
         return (renderTick, result);
-
-        IEnumerable<PlayerState> Others(Dictionary<int, PlayerState> players) => players.Values.Where(p => p.PlayerId != PlayerId);
     }
 
     /// <summary>Ticks remote players were last carried past the newest snapshot (net/responsive; 0 when interpolated; diagnostics and the readout).</summary>
@@ -990,7 +1014,7 @@ public sealed partial class GameClient
         double ahead = Math.Clamp(renderTick - t1, 0, _options.MaxExtrapolationTicks);
         ExtrapolatedTicks = ahead;
         float k = t1 > t0 ? (float)(ahead / (t1 - t0)) : 0f;
-        var result = new List<PlayerState>();
+        var result = new List<PlayerState>(p1.Count);
         foreach (var (id, b) in p1)
         {
             if (id == PlayerId) continue;
@@ -1021,7 +1045,7 @@ public sealed partial class GameClient
     public IReadOnlyDictionary<int, PlayerState>? ViewAt(uint tick)
     {
         if (_snapshots.Count == 0) return null;
-        int after = _snapshots.FindIndex(x => x.Tick >= tick);
+        int after = FirstSnapshotAtOrAfter(tick);
         if (after <= 0 || _snapshots[after].Tick == tick)
         {
             var (t, players, _) = _snapshots[after < 0 ? ^1 : after];
@@ -1039,8 +1063,9 @@ public sealed partial class GameClient
     /// </summary>
     public static Dictionary<int, PlayerState> Between(uint t0, IReadOnlyDictionary<int, PlayerState> p0, uint t1, IReadOnlyDictionary<int, PlayerState> p1, uint tick, int self)
     {
-        var view = new Dictionary<int, PlayerState>();
-        if (tick == t1 && t1 != t0) { foreach (var (id, b) in p1) if (id != self) view[id] = b; return view; }
+        bool atSecond = tick == t1 && t1 != t0;
+        var view = new Dictionary<int, PlayerState>(atSecond ? p1.Count : p0.Count);
+        if (atSecond) { foreach (var (id, b) in p1) if (id != self) view[id] = b; return view; }
         float alpha = t1 > t0 ? (float)Math.Clamp((double)((long)tick - t0) / (t1 - t0), 0.0, 1.0) : 0f;
         foreach (var (id, a) in p0)
         {
@@ -1049,6 +1074,15 @@ public sealed partial class GameClient
             view[id] = a with { Position = Vector3.Lerp(a.Position, b.Position, alpha), Velocity = Vector3.Lerp(a.Velocity, b.Velocity, alpha), Yaw = LerpAngle(a.Yaw, b.Yaw, alpha) };
         }
         return view;
+    }
+
+    // Render and prediction queries usually name one of the newest few snapshots.
+    int FirstSnapshotAtOrAfter(double tick)
+    {
+        int i = _snapshots.Count - 1;
+        if (i < 0 || !(_snapshots[i].Tick >= tick)) return -1;
+        while (i > 0 && _snapshots[i - 1].Tick >= tick) i--;
+        return i;
     }
 
     /// <summary>feel/melee-lock: the tick of the held snapshot nearest <paramref name="renderTick"/> (the older one on a tie), or null before the first.</summary>
@@ -1079,7 +1113,7 @@ public sealed partial class GameClient
     {
         if (_snapshots.Count == 0) return [];
         double renderTick = RenderTick();
-        int after = _snapshots.FindIndex(x => x.Tick >= renderTick);
+        int after = FirstSnapshotAtOrAfter(renderTick);
         if (after <= 0) return Live(_snapshots[after < 0 ? ^1 : 0].Projectiles).ToList();
         var (t0, _, q0) = _snapshots[after - 1];
         var (t1, _, q1) = _snapshots[after];

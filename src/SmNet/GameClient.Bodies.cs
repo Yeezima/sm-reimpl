@@ -15,18 +15,26 @@ public sealed partial class GameClient
         _config.PlayerBodies && _snapshots.Count > 0 && _latestSnapshotTick > 0 && _latestSnapshotTick < tick && tick - _latestSnapshotTick <= PlayerCollision.MaxBodyLagTicks
             ? _latestSnapshotTick : 0;
 
+    // Reconciliation can replay the same input several times. The base bodies depend only on its held snapshot,
+    // tick, own id and config. Added-content updates can arrive between replays, so their bodies are applied anew.
+    readonly (uint Snapshot, uint Input, int Self, SimConfig? Config, BodyView? View)[] _bodyViews =
+        new (uint, uint, int, SimConfig?, BodyView?)[PlayerCollision.MaxBodyLagTicks + 1];
+
     /// <summary>The bodies an input collides with: the snapshot of its body tick (still held), seen from it to the input's tick; null without one.</summary>
     BodyView? BodiesFor(PlayerInput input)
     {
-        if (!_config.PlayerBodies || input.BodyTick == 0) return null;
-        foreach (var (tick, players, _) in _snapshots)
-            if (tick == input.BodyTick)
-            {
-                var view = PlayerCollision.See(players.Values, PlayerId, tick, input.Tick, _config);
-                ExtrasSolids?.AddBodies(tick, ref view);   // EXTRAS-HOOK: added content's solid bodies at the same tick (Musou: the big Orks; World.MusouSolids.cs on the server)
-                return view;
-            }
-        return null;
+        if (!_config.PlayerBodies || input.BodyTick == 0 || _snapshots.Count == 0 || input.BodyTick < _snapshots[0].Tick) return null;
+        ref var cached = ref _bodyViews[input.Tick % (uint)_bodyViews.Length];
+        if (cached.Snapshot != input.BodyTick || cached.Input != input.Tick || cached.Self != PlayerId || !ReferenceEquals(cached.Config, _config))
+        {
+            int i = FirstSnapshotAtOrAfter(input.BodyTick);
+            if (i < 0 || _snapshots[i].Tick != input.BodyTick) return null;
+            var players = _snapshots[i].Players;
+            cached = (input.BodyTick, input.Tick, PlayerId, _config, PlayerCollision.See(players.Values, PlayerId, input.BodyTick, input.Tick, _config));
+        }
+        var view = cached.View;
+        ExtrasSolids?.AddBodies(input.BodyTick, ref view);   // EXTRAS-HOOK: added content's solid bodies at the same tick (Musou: the big Orks; World.MusouSolids.cs on the server)
+        return view;
     }
 
     /// <summary>
