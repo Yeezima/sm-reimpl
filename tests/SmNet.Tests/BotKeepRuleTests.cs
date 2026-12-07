@@ -323,6 +323,8 @@ public class BotKeepRuleTests
         Assert.True(BotNavigation.ClassicBotMap("cm_arena"));
         Assert.False(BotNavigation.ClassicBotMap("tfw_war"));
         Assert.False(BotNavigation.ClassicBotMap(""));
+        Assert.True(BotNavigation.ClassicBotMap("MP_TDM_09"));   // the original names in any case, as NewMapRules reads them
+        Assert.False(BotNavigation.ClassicBotMap("CM_ARENA"));   // a Mapmaker wire name is lower case (CustomMap.IsCustomName)
         foreach (string map in new[] { "mp_test", "cm_test" })
         {
             var world = new MpWorld { Map = map };
@@ -335,6 +337,16 @@ public class BotKeepRuleTests
             Assert.NotEqual("", brain.Status.Key);
             Assert.True(brain.Status.Step >= BotSkillSteps.Min, map);
         }
+        // The skill step moves on a Mapmaker map, and the client sends the bot status there too.
+        var cmWorld = new MpWorld { Map = "cm_test" };
+        var cm = Brain(cmWorld);
+        cm.BotPresetOnMap("cm_test", new ClientOptions { RequestedClass = 0 });
+        cm.LoadoutFrame(cmWorld.Me);
+        cm.NoteOwnKills(1);
+        Assert.Equal(2, cm.SkillStep);
+        Assert.Equal(2, cm.Status.Step);
+        string botBrain = File.ReadAllText(Path.Combine(HudRedrawTests.RepoRoot(), "client", "NetworkView.BotBrain.cs"));
+        Assert.Contains("if (BotNavigation.ClassicBotMap(_client.MapName)) _client.SendBotStatus(", botBrain);
         var other = Brain(new MpWorld { Map = "tfw_war" });
         Assert.False(other.IdleOn);
         Assert.False(other.ProfilesOn);
