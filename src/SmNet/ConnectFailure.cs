@@ -33,6 +33,7 @@ public static class ConnectFailure
             RejectReason.MapMismatch => "The server's map could not be loaded here, or differs from yours",
             RejectReason.ServerFull => "The server is full",
             RejectReason.RulesUnreadable => RulesUnreadableText.TrimEnd('.'),
+            RejectReason.Kicked => "The developer tools removed you from the match",   // protocol 97: only bots are kicked
             null => "The server refused to let you in",
             _ => $"The server refused to let you in ({reason})",
         };

@@ -12,10 +12,11 @@ namespace SmServer;
 /// <param name="HomeModeMaps">The names of <see cref="Maps"/> that offer <see cref="HomeMode"/> (null with no home mode): a pick of one plays in the home mode again, any other in Annihilation.</param>
 /// <param name="GameDir">The game install the server reads (a picked map file's SM1 pieces come from it); null: none (graybox maps only).</param>
 /// <param name="CurrentMapFile">The full path of the map file this server plays (<c>--custom-map</c>), else null.</param>
+/// <param name="RestoreBots">Protocol 97 (devtools-bot-controls): the bots the match before a pick had (<c>--dev-restore-bots</c>), brought back through the queue at the start; null: none.</param>
 /// <param name="ModeMaps">devtools-mode-pick (protocol 96): each Classic PvP mode's pickable maps (<see cref="DevMapPicks.For"/>, in the panel's order), for the mode pick; null when this server cannot change map (a mode pick is then refused).</param>
 public sealed record DevToolsSetup(IPAddress Bind, IDevBotLauncher? Launcher, ScalableClock? Clock = null, IReadOnlyList<string>? Maps = null, bool Supervised = false,
     GameMode? HomeMode = null, IReadOnlyCollection<string>? HomeModeMaps = null, string? GameDir = null, string? CurrentMapFile = null,
-    IReadOnlyDictionary<GameMode, IReadOnlyList<MapEntry>>? ModeMaps = null)
+    IReadOnlyDictionary<GameMode, IReadOnlyList<MapEntry>>? ModeMaps = null, DevBotRestore? RestoreBots = null)
 {
     /// <summary>Whether a map pick can be obeyed at all: a supervisor starts the next map.</summary>
     public bool CanChangeMap => Supervised || Maps is { Count: > 0 };
@@ -123,8 +124,10 @@ public sealed partial class GameServer
         switch (cmd.Kind)
         {
             case DevCommandKind.SetFlag: SetDevFlag(peer, (DevToolsFlags)cmd.Argument, cmd.Value); break;
-            case DevCommandKind.AddBot when cmd.Argument <= DevSides.Chaos: AddToolBot(peer, cmd.Argument == DevSides.Chaos ? Team.Chaos : Team.SpaceMarines); break;
-            case DevCommandKind.RemoveBot when cmd.Argument <= DevSides.Chaos: RemoveToolBot(peer, cmd.Argument == DevSides.Chaos ? Team.Chaos : Team.SpaceMarines); break;
+            case DevCommandKind.AddBot when cmd.Argument <= DevSides.Chaos: AddToolBots(peer, cmd.Argument == DevSides.Chaos ? Team.Chaos : Team.SpaceMarines, DevBots.Count(cmd.Extra)); break;
+            case DevCommandKind.RemoveBot when cmd.Argument <= DevSides.Chaos: RemoveBots(peer, cmd.Argument == DevSides.Chaos ? Team.Chaos : Team.SpaceMarines, DevBots.Count(cmd.Extra)); break;
+            case DevCommandKind.KickBots when cmd.Argument <= DevSides.Both: KickBots(peer, cmd.Argument); break;   // protocol 97 (GameServer.DevBots.cs)
+            case DevCommandKind.KickBot: KickBot(peer, cmd.Extra); break;
             case DevCommandKind.EndMatch:
                 if (World.DevEndMatch()) { Log?.Invoke($"dev tools: end match now (player {peer.PlayerId}): {World.State}, winner {World.Winner}"); Answer(DevNote.Applied); }
                 else Answer(DevNote.NotPlaying);
@@ -167,6 +170,7 @@ public sealed partial class GameServer
             default: Answer(DevNote.BadValue); break;
         }
         _devDirty = true;
+        if (cmd.Kind is DevCommandKind.AddBot or DevCommandKind.RemoveBot or DevCommandKind.KickBots or DevCommandKind.KickBot) RefreshDevBotList();   // protocol 97: the answer carries the bot list as it is now
         if (DevToolsOn) SendDevStates();   // at once, not at the next tick: a paused server runs no ticks
     }
 
@@ -203,8 +207,17 @@ public sealed partial class GameServer
     /// </summary>
     public string? PickedModeOverride => Picked?.ModeOverride;
 
-    /// <summary>Records a pick (map picks, mode picks, NEW MATCH and the added content's map-file pick, one path; host rules M2).</summary>
-    void SetPick(MatchPick pick) => _picked = pick;
+    /// <summary>
+    /// Records a pick (map picks, mode picks, NEW MATCH and the added content's map-file pick, one path; host rules M2). Protocol 97 (devtools-bot-controls): the pick carries this match's bot counts
+    /// (<see cref="DevBotRestoreNow"/>), which the next match brings back, and the queue of bot starts is dropped (no process is started for a match that is ending).
+    /// </summary>
+    void SetPick(MatchPick pick)
+    {
+        var bots = DevBotRestoreNow();
+        _picked = pick with { Bots = bots.IsEmpty ? null : bots };
+        if (_toolBotQueue.Count > 0) { Log?.Invoke($"dev tools: {_toolBotQueue.Count} queued bot start(s) dropped: the match ends for a pick; the next match brings the bots back"); _toolBotQueue.Clear(); _devDirty = true; }
+        if (!bots.IsEmpty) Log?.Invoke($"dev tools: the next match brings back {bots.Loyalists} loyalist and {bots.Chaos} chaos bot(s) ({bots.OwnLoyalists} and {bots.OwnChaos} started by the tools)");
+    }
 
     /// <summary>The mode the server was started in (its supervisor's), which a pick plays in when the map offers it.</summary>
     GameMode HomeMode => _options.DevTools?.HomeMode ?? World.Rules?.Mode ?? GameMode.Annihilation;
@@ -419,51 +432,6 @@ public sealed partial class GameServer
         Answer(DevNote.Applied);
     }
 
-    void AddToolBot(Peer peer, Team team)
-    {
-        string sideName = team == Team.Chaos ? "chaos" : "loyalists";
-        if (World.Config.Extras.HasFlag(ContentExtras.Musou)) { Log?.Invoke($"dev tools: add bot ({sideName}) refused: not in Musou Mode"); Answer(DevNote.NotInThisMode); return; }
-        if (_options.DevTools?.Launcher is not { } launcher) { Log?.Invoke($"dev tools: add bot ({sideName}) refused: no Godot executable was found for the bots (--dev-bot-exe)"); Answer(DevNote.LauncherMissing); return; }
-        BindToolBots();   // bind first: a bot that joined just before the join timeout is kept
-        PruneToolBots();
-        int starting = _toolBots.Count(b => b.Connection is null);
-        int onSide = _peers.Values.Count(p => !p.Spectator && World.Players.TryGetValue(p.PlayerId, out var s) && s.Team == team) + _toolBots.Count(b => b.Connection is null && b.Team == team);
-        int total = _peers.Values.Count(p => !p.Spectator) + starting;
-        if (total >= PlayerCap) { Log?.Invoke($"dev tools: add bot ({sideName}) refused: {total} of {PlayerCap} players"); Answer(DevNote.ServerFull); return; }
-        if (World.Rules is { } rules && onSide >= rules.MaxPerSide) { Log?.Invoke($"dev tools: add bot ({sideName}) refused: the side holds {onSide} of {rules.MaxPerSide}"); Answer(DevNote.SideFull); return; }
-        if (starting >= MaxStartingToolBots) { Log?.Invoke($"dev tools: add bot ({sideName}) refused: {starting} bots are still starting"); Answer(DevNote.TooManyStarting); return; }
-        string side = team == Team.Chaos ? HostBots.Chaos : HostBots.Marines;
-        int index = _toolBotsStarted.GetValueOrDefault(team);
-        var slot = new BotSlot(side, HostBots.ClassFor(side, index));
-        uint token = (uint)System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, int.MaxValue);
-        var process = launcher.Start(slot, token, out string error);
-        if (process is null) { Log?.Invoke($"dev tools: add bot ({sideName}) failed: {error}"); Answer(DevNote.LaunchFailed); return; }
-        _toolBotsStarted[team] = index + 1;
-        _toolBots.Add(new ToolBot(process, team, token, _clock.Now));
-        Log?.Invoke($"dev tools: add bot ({sideName}, class '{slot.Class}') started, pid {process.Id} (player {peer.PlayerId} asked)");
-        Answer(DevNote.BotStarting);
-    }
-
-    void RemoveToolBot(Peer peer, Team team)
-    {
-        string sideName = team == Team.Chaos ? "chaos" : "loyalists";
-        BindToolBots();   // bind first: a bot that joined just before the join timeout is kept
-        PruneToolBots();
-        var bot = _toolBots.LastOrDefault(b => b.Team == team);
-        if (bot is null) { Log?.Invoke($"dev tools: remove bot ({sideName}): none of the tools' bots on that side"); Answer(DevNote.NoBotToRemove); return; }
-        _toolBots.Remove(bot);
-        int pid = bot.Process.Id;
-        bot.Process.Stop();
-        int removedPlayer = 0;
-        if (bot.Connection is { } connection && _peers.TryGetValue(connection, out var botPeer))
-        {
-            removedPlayer = botPeer.PlayerId;
-            RemovePeer(connection, botPeer, reason: "dev tools: bot removed");
-        }
-        Log?.Invoke($"dev tools: remove bot ({sideName}) stopped pid {pid}{(removedPlayer > 0 ? $", player {removedPlayer} removed" : " (it had not joined yet)")} (player {peer.PlayerId} asked)");
-        Answer(DevNote.BotRemoved);
-    }
-
     /// <summary>Forgets bots whose process ended and stops those whose player is gone (kicked or timed out): the tools keep no stray process.</summary>
     void PruneToolBots()
     {
@@ -508,7 +476,7 @@ public sealed partial class GameServer
         string next = PickedMap is { } picked && Path.IsPathRooted(picked) ? Path.GetFileName(picked) : "";   // a map-file pick: its name, so this PC's clients and bots load exactly it on the rejoin
         return new(World.DevFlags, _devCounts.ToolLoyalists, _devCounts.ToolChaos, _devCounts.Loyalists, _devCounts.Chaos, _devNote, _devNoteSerial,
             _devTimeScale, _devAccuracy, _devDamage >= 0 ? _devDamage : (int)Math.Round(Math.Clamp(_options.BotDamageScale, 0f, 1f) * 1000f), _devRange,
-            playerId > 0 && World.IsDevGod(playerId), files, _devNoteText, next);
+            playerId > 0 && World.IsDevGod(playerId), files, _devNoteText, next, QueuedOn(Team.SpaceMarines), QueuedOn(Team.Chaos), _devBotList);   // protocol 97: the queue and every bot
     }
 
     /// <summary>Once a tick (one null check with the tools off): the bookkeeping of the tools' bots and the state to the panels, once a second and on every change.</summary>
@@ -519,6 +487,7 @@ public sealed partial class GameServer
         {
             BindToolBots();
             PruneToolBots();
+            DevBotsTick();   // protocol 97: the bots brought back after a pick, the queue of starts and the bot list (GameServer.DevBots.cs)
             int loyalists = 0, chaos = 0;
             foreach (var p in _peers.Values)
                 if (!p.Spectator && World.Players.TryGetValue(p.PlayerId, out var s)) { if (s.Team == Team.Chaos) chaos++; else if (s.Team == Team.SpaceMarines) loyalists++; }
