@@ -314,4 +314,30 @@ public class BotKeepRuleTests
         brain.NoteOwnKills(1);   // alive again: counted
         Assert.Equal(2, brain.SkillStep);
     }
+
+    [Fact]
+    public void A_Mapmaker_map_gets_the_same_Classic_bot_rules_as_an_original_map()
+    {
+        // bot-custommap (owner, 2026-12-07): bots added on a custom map loaded through F6 played the old way, because only mp_ names counted as Classic maps.
+        Assert.True(BotNavigation.ClassicBotMap("mp_tdm_09"));
+        Assert.True(BotNavigation.ClassicBotMap("cm_arena"));
+        Assert.False(BotNavigation.ClassicBotMap("tfw_war"));
+        Assert.False(BotNavigation.ClassicBotMap(""));
+        foreach (string map in new[] { "mp_test", "cm_test" })
+        {
+            var world = new MpWorld { Map = map };
+            var brain = Brain(world);
+            Assert.True(brain.IdleOn, map);
+            Assert.True(brain.ProfilesOn, map);
+            var revised = brain.BotPresetOnMap(map, new ClientOptions { RequestedClass = Protocol.ServerDefaultClass, RequestedSide = Team.SpaceMarines });
+            Assert.NotEqual(Protocol.ServerDefaultClass, revised.RequestedClass);
+            Assert.NotNull(brain.Preset);
+            Assert.NotEqual("", brain.Status.Key);
+            Assert.True(brain.Status.Step >= BotSkillSteps.Min, map);
+        }
+        var other = Brain(new MpWorld { Map = "tfw_war" });
+        Assert.False(other.IdleOn);
+        Assert.False(other.ProfilesOn);
+        Assert.Equal(("", 0), other.Status);
+    }
 }
