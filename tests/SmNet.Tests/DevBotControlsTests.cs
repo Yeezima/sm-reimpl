@@ -295,8 +295,82 @@ public sealed class DevBotControlsTests
         Assert.Equal(r, plan.Bots);
         Assert.True(plan.Next(2, null, started: false));   // the picked map could not start: the fallback child brings the same bots
         Assert.Equal(r, plan.Bots);
-        Assert.True(plan.Next(ServerCommandLine.RotationExit, null, started: true));   // a rotation without a pick: none
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, null, started: true));   // a change of map without a pick that handed over no bots: none
         Assert.Null(plan.Bots);
+        var carried = new DevBotRestore(3, 0, 1, 0);
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, null, started: true, carried));   // round 2: the rotation's next map / SKIP without a pick hands its bots over too
+        Assert.Equal(carried, plan.Bots);
+    }
+
+    // ---- round 2: every change of map, not only picks ----
+
+    [Fact]
+    public void A_bots_only_pick_file_hands_the_counts_over_without_a_pick()
+    {
+        var r = new DevBotRestore(4, 3, 2, 3);
+        Assert.Equal("bots=4,3,2,3", RotationSupervisor.BotsText(r));
+        Assert.Equal(((MatchPick?)null, (DevBotRestore?)r), RotationSupervisor.ParseHandover([RotationSupervisor.BotsText(r)]));
+        Assert.Equal(((MatchPick?)null, (DevBotRestore?)null), RotationSupervisor.ParseHandover(["bots=9,9,10,0"]));   // broken: nothing
+        Assert.Equal(((MatchPick?)null, (DevBotRestore?)null), RotationSupervisor.ParseHandover(["bots=0,0,0,0"]));   // empty: nothing
+        Assert.Equal(((MatchPick?)null, (DevBotRestore?)null), RotationSupervisor.ParseHandover(["bots=1,1,1,1", "bots=1,1,1,1"]));   // no map and two lines: not a pick
+        var pick = new MatchPick("mp_tdm_09", Bots: r);
+        Assert.Equal(((MatchPick?)pick, (DevBotRestore?)r), RotationSupervisor.ParseHandover(RotationSupervisor.PickText(pick).Split('\n')));
+        string file = Path.Combine(Path.GetTempPath(), $"sm-test-handover-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(file, RotationSupervisor.BotsText(r));
+        Assert.Equal(((MatchPick?)null, (DevBotRestore?)r), RotationSupervisor.TakeHandover(file));
+        Assert.False(File.Exists(file));   // taken
+        Assert.Null(RotationSupervisor.TakePick(file));
+    }
+
+    [Fact]
+    public void A_rotation_childs_skip_without_a_pick_hands_its_bots_to_the_next_match_and_starts_no_more()
+    {
+        var (h, log, launcher) = Make(match: Teams with { RotatesAfterMatch = true });
+        var foreign = Foreign(h, 77, Team.Chaos);
+        Send(h, DevCommandKind.AddBot, DevSides.Loyalists, 4);   // 3 starting + 1 queued
+        Join(h, launcher, 0, Team.SpaceMarines);
+        Settle(h, 1.5);   // the queued one started
+        Assert.Equal(4, launcher.Started.Count);
+        Assert.Equal(new DevBotRestore(4, 1, 4, 0), h.Server.DevBotsForNextMatch());   // before the change is due: the counts now
+        Send(h, DevCommandKind.SkipMatch, 0, seconds: 0.2);
+        Assert.True(h.Server.RotationDue);
+        Assert.Null(h.Server.PickedMap);   // no pick: the rotation's own next map
+        Assert.Equal(new DevBotRestore(4, 1, 4, 0), h.Server.DevBotsForNextMatch());   // the counts last seen before the change was due
+        Send(h, DevCommandKind.AddBot, DevSides.Chaos, 2, seconds: 0.2);   // the match is changing map: nothing is started
+        Assert.Equal(4, launcher.Started.Count);
+        var plan = new RotationSupervisor.DevPlan();
+        Assert.True(plan.Next(ServerCommandLine.RotationExit, null, started: true, h.Server.DevBotsForNextMatch()));
+        Assert.Equal(new DevBotRestore(4, 1, 4, 0), plan.Bots);
+        Assert.Equal(["--dev-restore-bots", "4,1,4,0"], RotationSupervisor.WithDevBots([], plan.Bots));
+        GC.KeepAlive(foreign);
+    }
+
+    [Fact]
+    public void Without_bots_or_without_the_tools_nothing_is_handed_over()
+    {
+        var (h, _, _) = Make(match: Teams with { RotatesAfterMatch = true });
+        Assert.Null(h.Server.DevBotsForNextMatch());
+        var plain = new Harness(Link, seed: 5, 0, null, serverOptions: new ServerOptions { Match = Teams with { RotatesAfterMatch = true } });
+        plain.AddClient(nonce: 77, options: new ClientOptions { Bot = true, RequestedSide = Team.Chaos });
+        plain.Run(TimeSpan.FromSeconds(2.5));
+        Assert.Null(plain.Server.DevBotsForNextMatch());   // a rotation without --dev-tools hands nothing over (its bots rejoin by themselves, as before)
+    }
+
+    [Fact]
+    public void A_kicked_client_is_refused_if_it_asks_again_in_the_same_process_and_others_are_not()
+    {
+        var (h, log, _) = Make();
+        var a = Foreign(h, 77, Team.Chaos);
+        Settle(h, 1.5);
+        Send(h, DevCommandKind.KickBot, 0, a.PlayerId);
+        Assert.Equal(RejectReason.Kicked, a.RejectedBecause);
+        var again = Foreign(h, 77, Team.Chaos);   // the same client (its nonce) asks again
+        var other = Foreign(h, 78, Team.Chaos);
+        Settle(h, 2);
+        Assert.Equal(RejectReason.Kicked, again.RejectedBecause);
+        Assert.NotEqual(ClientStatus.Connected, again.Status);
+        Assert.Equal(ClientStatus.Connected, other.Status);
+        Assert.Single(Human(h).Dev!.BotList);
     }
 
     [Fact]
@@ -336,7 +410,7 @@ public sealed class DevBotControlsTests
     {
         // The match before the pick: 2 Loyalist bots (both the tools'), 3 Chaos (2 the tools', 1 from bots.cmd).
         var (h, log, launcher) = Make(restore: new DevBotRestore(2, 3, 2, 2));
-        Assert.Contains(log, l => l.StartsWith("dev tools: bringing back the bots of the match before the pick: 2 loyalist and 3 chaos"));
+        Assert.Contains(log, l => l.StartsWith("dev tools: bringing back the bots of the match before: 2 loyalist and 3 chaos"));
         Assert.Equal(3, launcher.Started.Count);   // interleaved: L, C, L start; C queued
         Assert.Equal(1, h.Server.QueuedToolBots);
         // The bots.cmd bot and one more from elsewhere rejoin by themselves before the queued start's turn.
@@ -351,7 +425,7 @@ public sealed class DevBotControlsTests
     }
 
     [Fact]
-    public void Without_a_pick_nothing_is_restored_and_a_restart_keeps_the_bots()
+    public void A_restart_keeps_the_bots_in_the_same_process()
     {
         var (h, _, launcher) = Make();
         Send(h, DevCommandKind.AddBot, DevSides.Chaos, 2);

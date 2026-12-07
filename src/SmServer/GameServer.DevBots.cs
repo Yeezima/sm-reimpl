@@ -14,7 +14,9 @@ namespace SmServer;
 /// <item>KICK (<see cref="KickBots"/>, <see cref="KickBot"/>): every bot of the match, whatever started it ("there should never be a situation where a bot was added elsewhere and now cannot be
 /// touched"). A bot the tools started is stopped by its process handle; any other bot client is sent <see cref="RejectReason.Kicked"/> and quits instead of reconnecting.</item>
 /// <item>A map, mode or custom-map pick carries the bot counts to the next match (<see cref="DevBotRestoreNow"/>, <see cref="RotationSupervisor"/>), which starts the tools' share again through the
-/// queue ("Yes, same counts again"); bots that rejoin by themselves count toward the side's total.</item>
+/// queue ("Yes, same counts again"); bots that rejoin by themselves count toward the side's total. Round 2 (lead, 2026-12-07): so does every other change of map of a supervised server, a
+/// <c>--maps</c> rotation's next map and SKIP without a pick included (<see cref="DevBotsForNextMatch"/>); a restart or a same-map skip keeps the bots in this process.</item>
+/// <item>A kicked client's nonce is refused for the rest of this server process (<see cref="_kickedNonces"/>, <see cref="KickedNonce"/>).</item>
 /// </list>
 /// A bot is a player whose Hello carried <see cref="Hello.BotFlag"/> (<see cref="IsBotPeer"/>): every launcher (the tools, bots.cmd, the Host panel, another PC's <c>--bot</c>) sets it, a human's client
 /// never does, and a spectator never counts. Musou Mode and Warfront refuse every one of these controls, as they refused adding bots before.
@@ -29,6 +31,10 @@ public sealed partial class GameServer
     readonly Dictionary<Team, int> _restoreTarget = new();
     bool _restoreApplied;
     IReadOnlyList<DevBotEntry> _devBotList = [];
+    /// <summary>Round 2: the bot counts last seen before the match's map change was due (every tenth tick), which a change of map without a pick hands to the next match.</summary>
+    DevBotRestore _lastBotSnapshot = new(0, 0, 0, 0);
+    /// <summary>Round 2: the Hello nonces of the clients the tools kicked; refused (<see cref="RejectReason.Kicked"/>) for the rest of this server process (the map's matches, restarts included).</summary>
+    readonly HashSet<uint> _kickedNonces = new();
     string _devBotSignature = "";
 
     /// <summary>The bot starts still queued (test seam and the state).</summary>
@@ -85,7 +91,7 @@ public sealed partial class GameServer
         string side = SideName(team);
         if (BotControlsRefused($"add {count} bot(s) ({side})")) return;
         if (_options.DevTools?.Launcher is null) { Log?.Invoke($"dev tools: add bot ({side}) refused: no Godot executable was found for the bots (--dev-bot-exe)"); Answer(DevNote.LauncherMissing); return; }
-        if (PickedMap is not null) { Answer(DevNote.Applied, "A map or mode change is on its way; the bots come back with the next match."); return; }
+        if (PickedMap is not null || RotationDue) { Answer(DevNote.Applied, "A map or mode change is on its way; the bots come back with the next match."); return; }
         BindToolBots();   // bind first: a bot that joined just before the join timeout is kept
         PruneToolBots();
         var (room, sideLimited, limit) = BotRoom(team);
@@ -112,7 +118,7 @@ public sealed partial class GameServer
     /// </summary>
     bool PumpToolBotQueue()
     {
-        while (_toolBotQueue.Count > 0 && StartingToolBots < MaxStartingToolBots)
+        while (_toolBotQueue.Count > 0 && StartingToolBots < MaxStartingToolBots && !RotationDue)   // round 2: no process is started for a match whose map change is due (the queued starts go to the next match)
         {
             var next = _toolBotQueue[0];
             string side = SideName(next.Team);
@@ -234,6 +240,7 @@ public sealed partial class GameServer
     /// <summary>Kicked by the dev tools (protocol 97): <see cref="RejectReason.Kicked"/> to the client (a few copies: the transport may lose one), then the player leaves the match at once.</summary>
     void KickPeer(int connection, Peer peer, string reason)
     {
+        _kickedNonces.Add(peer.Nonce);   // round 2: the same client is refused if it asks again in this process
         var packet = Protocol.Write(new Reject(RejectReason.Kicked, "kicked by the developer tools", peer.Nonce));
         for (int i = 0; i < 3; i++) _transport.Send(connection, packet);
         RemovePeer(connection, peer, reason: reason);
@@ -253,7 +260,20 @@ public sealed partial class GameServer
         return new(Math.Clamp(All(Team.SpaceMarines), ol, DevBotRestore.Max), Math.Clamp(All(Team.Chaos), oc, DevBotRestore.Max), ol, oc);
     }
 
-    /// <summary>Every tenth tick: the bots brought back after a pick (once), the queue, and the bot list the panels show.</summary>
+    /// <summary>Round 2: whether a Hello with this nonce comes from a client the tools kicked in this process (OnHello refuses it with <see cref="RejectReason.Kicked"/>).</summary>
+    internal bool KickedNonce(uint nonce) => _kickedNonces.Contains(nonce);
+
+    /// <summary>
+    /// Round 2 (lead, 2026-12-07: the line-up survives every change of map of a supervised dev-tools server): the bot counts a change of map without a pick (a <c>--maps</c> rotation's next map, SKIP)
+    /// hands to the next match: once the change is due, the counts last seen before it (the clients are leaving by then), else the counts now. Null: none (no bots, no tools, Musou Mode or Warfront).
+    /// </summary>
+    internal DevBotRestore? DevBotsForNextMatch()
+    {
+        var bots = RotationDue ? _lastBotSnapshot : DevBotRestoreNow();
+        return bots.IsEmpty ? null : bots;
+    }
+
+    /// <summary>Every tenth tick: the bots brought back after a change of map (once), the queue, the snapshot for the next change of map, and the bot list the panels show.</summary>
     void DevBotsTick()
     {
         if (!_restoreApplied)
@@ -261,8 +281,8 @@ public sealed partial class GameServer
             _restoreApplied = true;
             if (_options.DevTools?.RestoreBots is { IsEmpty: false } r)
             {
-                if (World.Config.Extras.HasFlag(ContentExtras.Musou)) Log?.Invoke("dev tools: bots of the match before the pick not brought back: Musou Mode and Warfront have no bot controls");
-                else if (_options.DevTools.Launcher is null) Log?.Invoke($"dev tools: {r.OwnLoyalists + r.OwnChaos} bot(s) of the match before the pick not brought back: no Godot executable was found for the bots");
+                if (World.Config.Extras.HasFlag(ContentExtras.Musou)) Log?.Invoke("dev tools: bots of the match before not brought back: Musou Mode and Warfront have no bot controls");
+                else if (_options.DevTools.Launcher is null) Log?.Invoke($"dev tools: {r.OwnLoyalists + r.OwnChaos} bot(s) of the match before not brought back: no Godot executable was found for the bots");
                 else
                 {
                     _restoreTarget[Team.SpaceMarines] = r.Loyalists; _restoreTarget[Team.Chaos] = r.Chaos;
@@ -271,12 +291,13 @@ public sealed partial class GameServer
                         if (i < r.OwnLoyalists) _toolBotQueue.Add(new QueuedBotStart(Team.SpaceMarines, Restore: true));
                         if (i < r.OwnChaos) _toolBotQueue.Add(new QueuedBotStart(Team.Chaos, Restore: true));
                     }
-                    Log?.Invoke($"dev tools: bringing back the bots of the match before the pick: {r.Loyalists} loyalist and {r.Chaos} chaos ({r.OwnLoyalists} and {r.OwnChaos} started here, the rest rejoin by themselves)");
+                    Log?.Invoke($"dev tools: bringing back the bots of the match before: {r.Loyalists} loyalist and {r.Chaos} chaos ({r.OwnLoyalists} and {r.OwnChaos} started here, the rest rejoin by themselves)");
                     _devDirty = true;
                 }
             }
         }
         if (_toolBotQueue.Count > 0) PumpToolBotQueue();
+        if (!RotationDue) _lastBotSnapshot = DevBotRestoreNow();   // round 2: frozen once the map change is due (its clients leave for the next map)
         RefreshDevBotList();
     }
 

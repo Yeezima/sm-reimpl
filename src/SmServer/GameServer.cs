@@ -402,6 +402,7 @@ public sealed partial class GameServer
             h.ConfigHash != World.Config.Hash() ? RejectReason.ConfigMismatch :
             h.MapHash != (Map?.Hash ?? 0) ? RejectReason.MapMismatch : null;
         if (reason is { } incompatible) { NoteRefusal(connection, incompatible, h); Refuse(connection, incompatible, h.Nonce); return; }
+        if (KickedNonce(h.Nonce)) { Refuse(connection, RejectReason.Kicked, h.Nonce); return; }   // protocol 97 round 2: a client the developer tools kicked stays out for the rest of this process
 
         if (_peers.TryGetValue(connection, out var existing) && existing.Nonce == h.Nonce)
         {
@@ -595,6 +596,7 @@ public sealed partial class GameServer
             RejectReason.ContentMismatch => ContentMismatchDetail(),
             RejectReason.ConfigMismatch => ConfigMismatchDetail(World.Config.Extras),
             RejectReason.MapMismatch => $"map '{Map?.Name}' could not be loaded or differs from the server's",
+            RejectReason.Kicked => "kicked by the developer tools",
             _ => PlayerCap < _options.MaxPlayers ? $"this match takes {PlayerCap} players" : "",   // the client's line already says "The server is full" (ConnectFailure.RejectText): only what it adds
         };
         _transport.Send(connection, Protocol.Write(new Reject(reason, detail, nonce)));
