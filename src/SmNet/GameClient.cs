@@ -406,7 +406,7 @@ public sealed partial class GameClient
                     }
                     break;
                 case Welcome w when w.Nonce == _nonce && Status == ClientStatus.Connecting: OnWelcome(w); break;
-                case Reject r when r.Nonce == _nonce && Status == ClientStatus.Connecting:
+                case Reject r when r.Nonce == _nonce && (Status == ClientStatus.Connecting || (Status == ClientStatus.Connected && r.Reason == RejectReason.Kicked)):   // protocol 97: a kick arrives while connected
                     Status = ClientStatus.Rejected; RejectedBecause = r.Reason; RejectDetail = r.Detail; break;
                 case Snapshot s when Status == ClientStatus.Connected: OnSnapshot(s); break;
                 case Scoreboard b when Status == ClientStatus.Connected && (Scoreboard is null || b.ServerTick > Scoreboard.ServerTick): Scoreboard = b; OnScoreboardAppearances(b); NoteNames(b); break;

@@ -11,7 +11,7 @@ namespace SmClient;
 /// <summary>
 /// dev-tools (owner, 2026-11-17): the in-match developer panel, styled and opened like the sound tuner (<see cref="SoundTunerPanel"/>): F6 shows or hides it, Esc closes it. It shows only
 /// what the server reports (<see cref="DevState"/>) and sends requests (<see cref="DevCommand"/>); nothing is applied here. Left column: toggles (invincible, god mode for the player alone (protocol 95), freeze bots,
-/// infinite ammunition, infinite jump pack fuel, indefinite match, instant respawn), the match buttons (end now, restart, skip), the map picker, the mode picker (protocol 96) (and, added content, the CUSTOM MAP row), kill me and kill bots. Right column: add and remove bots, teleport, the bots'
+/// infinite ammunition, infinite jump pack fuel, indefinite match, instant respawn), the match buttons (end now, restart, skip), the map picker, the mode picker (protocol 96) (and, added content, the CUSTOM MAP row), kill me and kill bots. Right column: the bots (protocol 97: a number box with ADD and REMOVE per side, KICK ALL / KICK ALL LOYALIST / KICK ALL CHAOS and one bot picked from a list), teleport, the bots'
 /// difficulty sliders and the time scale. A server that does not announce the tools (no <c>--dev-tools</c>, or not bound to loopback only) leaves F6 with a short "dev tools off" note. Test
 /// aids: <c>--dev-panel</c> opens it as soon as the server announces the tools, <c>--dev-script</c> presses controls in turn (<see cref="NetworkView"/>, NetworkView.DevTools.cs). Client only; ours.
 /// </summary>
@@ -23,12 +23,15 @@ public partial class DevToolsPanel : CanvasLayer
     public static readonly string[] ControlWords =
     [
         "inv", "god", "freeze", "ammo", "jump", "indef", "respawn", "end", "restart", "skip", "map:N|NAME", "mode:annihilation|seize", "cmap:N|FILE", "killme", "kill:loyal", "kill:chaos", "kill:all",
-        "add:loyal", "add:chaos", "rem:loyal", "rem:chaos", "tp:spawn-loyal", "tp:spawn-chaos", "tp:point:N", "tp:player:N",
+        "add:loyal[:N]", "add:chaos[:N]", "rem:loyal[:N]", "rem:chaos[:N]", "kick:all", "kick:loyal", "kick:chaos", "kickbot:ID|loyal|chaos", "tp:spawn-loyal", "tp:spawn-chaos", "tp:point:N", "tp:player:N",
         "acc:PERCENT|default", "dmg:PERCENT", "range:METRES|default", "scale:0..4",
     ];
 
     /// <summary>One teleport choice: its label, kind and index (side, point or player id).</summary>
     public readonly record struct TeleportChoice(string Label, DevTeleportKind Kind, int Index);
+
+    /// <summary>Protocol 97 (devtools-bot-controls): one bot the KICK list offers: its player id, its label (name, side, class; "added here" for the tools' own) and its side.</summary>
+    public readonly record struct BotChoice(int PlayerId, string Label, Team Team);
 
     /// <summary>One map the picker offers: the archive name and the display name (devtools-map-pick, protocol 86); its position in the list is what the wire carries.</summary>
     public readonly record struct MapChoice(string Name, string Label);
@@ -41,6 +44,12 @@ public partial class DevToolsPanel : CanvasLayer
     readonly Func<GameMode?> _currentModeOf;
     /// <summary>Host rules M2: sends a NEW MATCH from a <c>newmatch:</c> word's argument (<see cref="DevNewMatchWords"/>); null when sent, else why not.</summary>
     readonly Func<string, string?> _newMatch;
+    /// <summary>Protocol 97: every bot of the match, for the KICK list (NetworkView: the state's bot list with the scoreboard's names and classes).</summary>
+    readonly Func<List<BotChoice>> _botsOf;
+    SpinBox? _loyalCount, _chaosCount;
+    OptionButton? _botPick;
+    List<BotChoice> _botChoices = new();
+    string _botSignature = "";
     readonly Dictionary<DevToolsFlags, Godot.Button> _toggles = new();
     readonly List<Godot.Button> _scaleButtons = new();
     PanelContainer? _panel;
@@ -69,8 +78,9 @@ public partial class DevToolsPanel : CanvasLayer
     }
 
     public DevToolsPanel(Func<DevState?> state, Func<DevCommandKind, byte, bool, int, bool> send, Func<List<TeleportChoice>> targets, Func<IReadOnlyList<MapChoice>>? maps = null, Func<string>? currentMap = null,
-        Func<GameMode?>? currentMode = null, Func<string, string?>? newMatch = null)
+        Func<GameMode?>? currentMode = null, Func<string, string?>? newMatch = null, Func<List<BotChoice>>? bots = null)
     {
+        _botsOf = bots ?? (() => []);
         _state = state; _send = send; _targets = targets; _maps = maps ?? (() => []); _currentMapOf = currentMap ?? (() => ""); _currentModeOf = currentMode ?? (() => null);
         _newMatch = newMatch ?? (_ => "NEW MATCH is not available here.");
         Layer = 95;
@@ -163,14 +173,21 @@ public partial class DevToolsPanel : CanvasLayer
         Header(right, "BOTS");
         _bots = new Label { Text = "", Modulate = new Color(0.85f, 0.85f, 0.85f) };
         right.AddChild(_bots);
-        var add = Row(right);
-        add.AddChild(new Label { Text = "Add bot", CustomMinimumSize = new Vector2(110, 0) });
-        Button(add, "LOYALIST", () => Send(DevCommandKind.AddBot, DevSides.Loyalists, true), "Starts a test bot on the Space Marines (a headless client of this PC).");
-        Button(add, "CHAOS", () => Send(DevCommandKind.AddBot, DevSides.Chaos, true), "Starts a test bot on Chaos.");
-        var remove = Row(right);
-        remove.AddChild(new Label { Text = "Remove bot", CustomMinimumSize = new Vector2(110, 0) });
-        Button(remove, "LOYALIST", () => Send(DevCommandKind.RemoveBot, DevSides.Loyalists, true), "Stops the newest bot these tools started on the Space Marines.");
-        Button(remove, "CHAOS", () => Send(DevCommandKind.RemoveBot, DevSides.Chaos, true), "Stops the newest bot these tools started on Chaos.");
+        // protocol 97 (devtools-bot-controls; the owner 2026-12-07: "Number + ADD / REMOVE"): a number box per side, 1 to 8
+        _loyalCount = CountRow(right, "Loyalists", DevSides.Loyalists);
+        _chaosCount = CountRow(right, "Chaos", DevSides.Chaos);
+        var kickAll = Row(right);
+        Button(kickAll, "KICK ALL BOTS", () => Send(DevCommandKind.KickBots, DevSides.Both, true), "Every bot leaves the match, whatever started it (these tools, bots.cmd, the Host panel), and queued starts are dropped. Kicked bots do not rejoin.");
+        Button(kickAll, "KICK ALL LOYALIST BOTS", () => Send(DevCommandKind.KickBots, DevSides.Loyalists, true), "Every Space Marine bot leaves the match, whatever started it.");
+        Button(kickAll, "KICK ALL CHAOS BOTS", () => Send(DevCommandKind.KickBots, DevSides.Chaos, true), "Every Chaos bot leaves the match, whatever started it.");
+        var kickOne = Row(right);
+        _botPick = new OptionButton { Name = "BotList", CustomMinimumSize = new Vector2(330, 0), TooltipText = "Every bot in the match: name, side and class." };
+        kickOne.AddChild(_botPick);
+        Button(kickOne, "KICK", () =>
+        {
+            int i = _botPick.Selected;
+            if (i >= 0 && i < _botChoices.Count) Send(DevCommandKind.KickBot, 0, true, _botChoices[i].PlayerId);
+        }, "This bot leaves the match and does not rejoin.");
 
         Header(right, "TELEPORT (you only)");
         var tp = Row(right);
@@ -232,6 +249,18 @@ public partial class DevToolsPanel : CanvasLayer
     {
         int i = _modePick?.Selected ?? -1;
         if (i >= 0 && i < DevModeWords.Choices.Length) Send(DevCommandKind.PickMode, (byte)DevModeWords.Choices[i].Mode, true);
+    }
+
+    /// <summary>Protocol 97: one side's row: its name, a number box (1 to <see cref="DevBots.MaxCount"/>), ADD and REMOVE.</summary>
+    SpinBox CountRow(VBoxContainer into, string label, byte side)
+    {
+        var row = Row(into);
+        row.AddChild(new Label { Text = label, CustomMinimumSize = new Vector2(110, 0) });
+        var count = new SpinBox { MinValue = 1, MaxValue = DevBots.MaxCount, Step = 1, Value = 1, Rounded = true, CustomMinimumSize = new Vector2(80, 0), Name = "Count" + label, TooltipText = "How many bots ADD starts or REMOVE takes away." };
+        row.AddChild(count);
+        Button(row, "ADD", () => Send(DevCommandKind.AddBot, side, true, (int)count.Value), $"Starts that many test bots on {label} (headless clients of this PC), up to the side's and the match's room; three start at a time, the rest wait in a queue.");
+        Button(row, "REMOVE", () => Send(DevCommandKind.RemoveBot, side, true, (int)count.Value), $"Removes that many {label} bots: queued starts first, then bots these tools added (newest first), then any other bot of that side.");
+        return count;
     }
 
     static void Header(VBoxContainer into, string text) => into.AddChild(new Label { Text = text, Modulate = Blue });
@@ -332,8 +361,25 @@ public partial class DevToolsPanel : CanvasLayer
             }
             case "killme": Send(DevCommandKind.KillMe, 0, true); return true;
             case "kill" when arg is "loyal" or "chaos" or "all": Send(DevCommandKind.KillBots, (byte)(arg == "loyal" ? 0 : arg == "chaos" ? 1 : 2), true); return true;
-            case "add" when arg is "loyal" or "chaos": Send(DevCommandKind.AddBot, arg == "chaos" ? DevSides.Chaos : DevSides.Loyalists, true); return true;
-            case "rem" when arg is "loyal" or "chaos": Send(DevCommandKind.RemoveBot, arg == "chaos" ? DevSides.Chaos : DevSides.Loyalists, true); return true;
+            case "add" or "rem" when arg is "loyal" or "chaos":
+            {
+                // protocol 97: add:chaos:4, rem:loyal:2 (the count 1 to 8; left out, 1)
+                int n = 1;
+                if (parts.Length > 2 && (!Number(parts[2], out n) || n is < 1 or > DevBots.MaxCount)) return false;
+                Send(name == "add" ? DevCommandKind.AddBot : DevCommandKind.RemoveBot, arg == "chaos" ? DevSides.Chaos : DevSides.Loyalists, true, n);
+                return true;
+            }
+            case "kick" when arg is "all" or "loyal" or "chaos": Send(DevCommandKind.KickBots, arg == "all" ? DevSides.Both : arg == "chaos" ? DevSides.Chaos : DevSides.Loyalists, true); return true;
+            case "kickbot" when Number(arg, out int botId): Send(DevCommandKind.KickBot, 0, true, botId); return true;
+            case "kickbot" when arg is "loyal" or "chaos":
+            {
+                // the newest bot of that side in the list (a script does not know the ids)
+                var team = arg == "chaos" ? Team.Chaos : Team.SpaceMarines;
+                var pickBot = _botsOf().Where(b => b.Team == team).OrderByDescending(b => b.PlayerId).FirstOrDefault();
+                if (pickBot.PlayerId == 0) { SetStatus($"No {(team == Team.Chaos ? "Chaos" : "Loyalist")} bot to kick."); GD.Print("devtools: kickbot: no bot on that side"); return true; }
+                GD.Print($"devtools: kickbot: {pickBot.Label} (player {pickBot.PlayerId})");
+                Send(DevCommandKind.KickBot, 0, true, pickBot.PlayerId); return true;
+            }
             case "tp" when arg is "spawn-loyal" or "spawn-chaos": Send(DevCommandKind.Teleport, (byte)DevTeleportKind.SpawnRoom, true, arg == "spawn-chaos" ? 1 : 0); return true;
             case "tp" when arg == "point" && parts.Length > 2 && Number(parts[2], out int point): Send(DevCommandKind.Teleport, (byte)DevTeleportKind.ControlPoint, true, point); return true;
             case "tp" when arg == "player" && parts.Length > 2 && Number(parts[2], out int player): Send(DevCommandKind.Teleport, (byte)DevTeleportKind.Player, true, player); return true;
@@ -358,13 +404,13 @@ public partial class DevToolsPanel : CanvasLayer
         DevNote.Applied => "Done.",
         DevNote.BotStarting => "Bot starting (it joins in a few seconds).",
         DevNote.BotRemoved => "Bot removed.",
-        DevNote.NoBotToRemove => "No bot started by these tools on that side.",
+        DevNote.NoBotToRemove => "No bot on that side.",
         DevNote.SideFull => "That side is full.",
         DevNote.ServerFull => "The server is full (16 players).",
         DevNote.LauncherMissing => "No Godot executable found for the bots (start the server with --dev-bot-exe).",
         DevNote.LaunchFailed => "The bot could not be started (see the server log).",
         DevNote.NotInThisMode => "Bots cannot be added in this mode.",
-        DevNote.TooManyStarting => "Three bots are still starting; wait a moment.",
+        DevNote.TooManyStarting => "Three bots are still starting; wait a moment.",   // not sent since protocol 97 (the queue)
         DevNote.TooFast => "Too many requests; wait a moment.",
         DevNote.NotPlaying => "That needs a match that is being played (or you are dead).",
         DevNote.TeleportBlocked => "No free spot there, or that target is gone.",
@@ -394,6 +440,27 @@ public partial class DevToolsPanel : CanvasLayer
             if (kept is { } k && k.Kind == choices[i].Kind && k.Index == choices[i].Index) select = i;
         }
         if (choices.Count > 0) _teleport.Select(select);
+    }
+
+    /// <summary>Protocol 97: rebuilds the KICK list when the bots changed, keeping the chosen bot.</summary>
+    void RefreshBots()
+    {
+        if (_botPick is null) return;
+        var choices = _botsOf();
+        string signature = string.Join("|", choices.Select(c => $"{c.PlayerId}:{c.Label}"));
+        if (signature == _botSignature) return;
+        int keep = _botPick.Selected >= 0 && _botPick.Selected < _botChoices.Count ? _botChoices[_botPick.Selected].PlayerId : 0;
+        _botSignature = signature;
+        _botChoices = choices;
+        _botPick.Clear();
+        int select = 0;
+        for (int i = 0; i < choices.Count; i++)
+        {
+            _botPick.AddItem(choices[i].Label);
+            if (choices[i].PlayerId == keep) select = i;
+        }
+        if (choices.Count == 0) { _botPick.AddItem("(no bots in the match)"); _botPick.Disabled = true; }
+        else { _botPick.Disabled = false; _botPick.Select(select); }
     }
 
     /// <summary>Rebuilds the map list when it changed (a new mode or map), keeping the choice; hides the block when there is no list (Musou Mode).</summary>
@@ -446,7 +513,12 @@ public partial class DevToolsPanel : CanvasLayer
         if (_god is not null) ShowToggle(_god, s?.God == true);
         if (s is not null)
         {
-            if (_bots is not null) _bots.Text = $"Loyalists: {s.PlayersLoyalists} players ({s.ToolBotsLoyalists} added here)    Chaos: {s.PlayersChaos} ({s.ToolBotsChaos} added here)    cap {Protocol.MaxMatchPlayers}";
+            if (_bots is not null)
+            {
+                int bl = s.BotList.Count(b => b.Team == Team.SpaceMarines), bc = s.BotList.Count(b => b.Team == Team.Chaos);   // protocol 97: every bot, whatever started it
+                _bots.Text = $"Loyalists: {s.PlayersLoyalists} players, {bl} bots ({s.ToolBotsLoyalists} added here{(s.QueuedLoyalists > 0 ? $", {s.QueuedLoyalists} queued" : "")})\n" +
+                             $"Chaos: {s.PlayersChaos} players, {bc} bots ({s.ToolBotsChaos} added here{(s.QueuedChaos > 0 ? $", {s.QueuedChaos} queued" : "")})    cap {Protocol.MaxMatchPlayers}";
+            }
             for (int i = 0; i < _scaleButtons.Count; i++)
                 _scaleButtons[i].AddThemeColorOverride("font_color", i == s.TimeScale ? new Color(0.55f, 1f, 0.55f) : new Color(0.85f, 0.85f, 0.85f));
             // Sliders show what the server holds, unless one is being dragged (its own value is then the user's).
@@ -461,7 +533,7 @@ public partial class DevToolsPanel : CanvasLayer
             _serialSeen = true; _lastSerial = s.NoteSerial;
             if (s.Note != DevNote.None) SetStatus(s.Text.Length > 0 ? s.Text : NoteText(s.Note));   // protocol 95: the server's own words when a plain note cannot say it (why a map file was refused)
         }
-        if (IsOpen) { RefreshTargets(); RefreshMaps(); RefreshModes(); }
+        if (IsOpen) { RefreshTargets(); RefreshMaps(); RefreshModes(); RefreshBots(); }
         if (_off is not null && _off.Visible && Time.GetTicksMsec() / 1000.0 > _offUntil) _off.Visible = false;
     }
 

@@ -495,6 +495,13 @@ public partial class NetworkView : Node3D
         {
             // A connection that was up and is gone (the server stopped hearing from this client, or the client stopped hearing the server,
             // for 5 s: typically a frame that blocked that long) used to leave a silent idle process. Say so, and let a bot end (exit code 3).
+            if (_client.Status == ClientStatus.Rejected && _client.RejectedBecause == RejectReason.Kicked && !_goneNoted)
+            {
+                // protocol 97 (devtools-bot-controls): the developer tools kicked this player; a bot ends (exit code 6) instead of reconnecting, and no rotation rejoin follows (not Disconnected)
+                _goneNoted = true;
+                GD.PrintErr("kicked by the developer tools" + (_bot ? "; the bot ends (exit code 6) and does not reconnect." : "."));
+                if (_bot) GetTree().Quit(6);
+            }
             if (_connectedFor > 0 && !_goneNoted)
             {
                 _goneNoted = true;

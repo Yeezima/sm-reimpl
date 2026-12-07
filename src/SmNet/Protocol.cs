@@ -5,8 +5,9 @@ using SmSim;
 
 namespace SmNet;
 
-/// <summary>Why a join was refused. <see cref="RulesUnreadable"/> (host rules review F2) is the client's own: a server never sends it (the client refuses a Challenge whose rules it cannot read).</summary>
-public enum RejectReason : byte { ProtocolMismatch = 1, ContentMismatch = 2, ConfigMismatch = 3, ServerFull = 4, MapMismatch = 5, RulesUnreadable = 6 }
+/// <summary>Why a join was refused. <see cref="RulesUnreadable"/> (host rules review F2) is the client's own: a server never sends it (the client refuses a Challenge whose rules it cannot read).
+/// <see cref="Kicked"/> (protocol 97, devtools-bot-controls): the developer tools removed this player (a bot) from the match; a client takes it while connected too, and a bot quits instead of reconnecting.</summary>
+public enum RejectReason : byte { ProtocolMismatch = 1, ContentMismatch = 2, ConfigMismatch = 3, ServerFull = 4, MapMismatch = 5, RulesUnreadable = 6, Kicked = 7 }
 
 public abstract record Message;
 /// <summary>
@@ -605,7 +606,12 @@ public static partial class Protocol
     // 96 (the Classic bot overhaul M0, claude/bot-loadouts-1201; the owner 2026-12-01: bots named after their loadouts, a skill-step pip on the scoreboard): a new client message BotStatus (25:
     //     session, revision u16, skill step u8, preset key u8-length ASCII; Protocol.BotStatus.cs), taken only from a Hello-marked test bot in a Classic PvP match; the server names the bot from the
     //     key (a changed key at its next respawn) and relays the step in the scoreboard row's flags byte (bits 1-3: 0 none, 1..5; bit 0 stays the Homer carrier). No sim change; the config hash is unchanged.
-    public const ushort Version = 96;
+    // 97 (devtools-bot-controls, claude/devtools-bot-controls-1207; the owner 2026-12-07): developer tools only. DevCommand AddBot and RemoveBot carry a count in the extra (1..8; 0 reads as 1), the
+    //     server queues starts beyond 3 at once; RemoveBot takes bots of any origin. New DevCommandKind KickBots (19: argument 0 Loyalists, 1 Chaos, 2 both) and KickBot (20: the extra a player id).
+    //     DevState gains the queued starts per side (u8, u8) and the match's bot list (u8 count, then per bot player id u16, side u8, flags u8: bit 0 started by the tools). RejectReason.Kicked (7):
+    //     sent to a kicked bot client while it is connected; the client takes a Reject with that reason when connected too, and a bot quits (exit code 6) instead of reconnecting.
+    //     A map, mode or custom-map pick carries the bot counts to the next match (the pick file's bots= line; the child's --dev-restore-bots). No sim change; the config hash is unchanged.
+    public const ushort Version = 97;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
     /// <summary>Most spectators a server admits and a Scoreboard lists (protocol 46), so the Scoreboard stays within one packet.</summary>

@@ -36,7 +36,26 @@ public partial class NetworkView
 
     bool DevPanelOpen => _devPanel?.IsOpen == true;
 
-    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "", DevCurrentMode, DevNewMatch);
+    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "", DevCurrentMode, DevNewMatch, DevBotChoices);
+
+    /// <summary>
+    /// Protocol 97 (devtools-bot-controls): the KICK list: every bot the server lists (<see cref="DevState.Bots"/>, any origin), with the scoreboard's name and class ("P7" and no class until the
+    /// scoreboard has it), newest player last.
+    /// </summary>
+    List<DevToolsPanel.BotChoice> DevBotChoices()
+    {
+        var list = new List<DevToolsPanel.BotChoice>();
+        if (_client?.Dev is not { } state) return list;
+        var rows = _client.Scoreboard?.Players;
+        foreach (var bot in state.BotList)
+        {
+            var row = rows?.FirstOrDefault(p => p.PlayerId == bot.PlayerId);
+            string name = row is { Name.Length: > 0 } r ? r.Name : "P" + bot.PlayerId;
+            string cls = row is { } known ? " - " + ClassLabel(known.Class) : "";
+            list.Add(new(bot.PlayerId, $"{name} - {(bot.Team == Team.Chaos ? "Chaos" : "Loyalist")}{cls}{(bot.Added ? "  (added here)" : "")}", bot.Team));
+        }
+        return list;
+    }
 
     /// <summary>
     /// Host rules M2: the <c>newmatch:</c> script word (<see cref="DevNewMatchWords"/>): a part left out keeps what the server plays now (its mode, this map, the rules and profile of its Challenge).
@@ -138,7 +157,7 @@ public partial class NetworkView
         }
         if (state is not null)
         {
-            string line = $"flags={(int)state.Flags} ({state.Flags}) loyalists={state.PlayersLoyalists} (tool bots {state.ToolBotsLoyalists}) chaos={state.PlayersChaos} (tool bots {state.ToolBotsChaos}) note={state.Note}#{state.NoteSerial} scale={state.TimeScale} acc={state.BotAccuracy} dmg={state.BotDamage} range={state.BotRange} god={state.God} files={state.CanPickFiles}{(state.NextMapFile.Length > 0 ? $" next={state.NextMapFile}" : "")}{(state.Text.Length > 0 ? $" text=\"{state.Text}\"" : "")}";
+            string line = $"flags={(int)state.Flags} ({state.Flags}) loyalists={state.PlayersLoyalists} (tool bots {state.ToolBotsLoyalists}, queued {state.QueuedLoyalists}) chaos={state.PlayersChaos} (tool bots {state.ToolBotsChaos}, queued {state.QueuedChaos}) bots=[{string.Join(" ", state.BotList.Select(b => $"{b.PlayerId}:{(b.Team == Team.Chaos ? "C" : "L")}{(b.Added ? "+" : "")}"))}] note={state.Note}#{state.NoteSerial} scale={state.TimeScale} acc={state.BotAccuracy} dmg={state.BotDamage} range={state.BotRange} god={state.God} files={state.CanPickFiles}{(state.NextMapFile.Length > 0 ? $" next={state.NextMapFile}" : "")}{(state.Text.Length > 0 ? $" text=\"{state.Text}\"" : "")}";
             if (!_bot && line != _devLogged) { _devLogged = line; GD.Print("devtools: state " + line); }
         }
         if (_devPanel is null) return;

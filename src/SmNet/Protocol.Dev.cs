@@ -7,9 +7,15 @@ public enum DevCommandKind : byte
 {
     /// <summary>Sets one <see cref="DevToolsFlags"/> bit (the argument) on or off (the value).</summary>
     SetFlag = 1,
-    /// <summary>Starts a test bot (a headless client process of the server's machine) on a side: argument 0 the Loyalists (Space Marines), 1 Chaos.</summary>
+    /// <summary>
+    /// Starts test bots (headless client processes of the server's machine) on a side: argument 0 the Loyalists (Space Marines), 1 Chaos. Protocol 97 (devtools-bot-controls): the extra is how many,
+    /// 1 to <see cref="DevBots.MaxCount"/> (0 reads as 1); the server starts at most <c>GameServer.MaxStartingToolBots</c> at once and queues the rest.
+    /// </summary>
     AddBot = 2,
-    /// <summary>Stops the newest bot the tools started on a side: argument 0 the Loyalists, 1 Chaos.</summary>
+    /// <summary>
+    /// Removes bots from a side: argument 0 the Loyalists, 1 Chaos. Protocol 97: the extra is how many (1 to <see cref="DevBots.MaxCount"/>; 0 reads as 1), of any origin: queued starts first, then
+    /// the bots the tools started (newest first), then any other bot of that side (bots.cmd, the Host panel, another launcher).
+    /// </summary>
     RemoveBot = 3,
     /// <summary>Ends the current match now (the normal end screen, then the next match or map).</summary>
     EndMatch = 4,
@@ -49,6 +55,13 @@ public enum DevCommandKind : byte
     /// next mode pick or a restart of the server, so later map picks and rotations stay in it. The mode being played is only restarted (fresh scores). Like <see cref="PickMap"/>: Classic PvP only, and only under the supervisor.
     /// </summary>
     PickMode = 18,
+    /// <summary>
+    /// Protocol 97 (devtools-bot-controls; the owner 2026-12-07): kicks every bot of a side, whatever started it: argument 0 the Loyalists, 1 Chaos, 2 both. Queued starts of that side are dropped, a
+    /// bot the tools started is stopped by its process handle, any other bot client is told it was kicked (<see cref="RejectReason.Kicked"/>) and quits instead of reconnecting.
+    /// </summary>
+    KickBots = 19,
+    /// <summary>Protocol 97: kicks one bot, as <see cref="KickBots"/> does; the extra is its player id (one of <see cref="DevState.Bots"/>). A human is never kicked this way.</summary>
+    KickBot = 20,
 }
 
 /// <summary>The server's answer to the last request, shown under the panel (protocol 80).</summary>
@@ -66,11 +79,27 @@ public enum DevNote : byte
     MapModeFallback = 18,
 }
 
-/// <summary>Side arguments of <see cref="DevCommandKind.AddBot"/> and <see cref="DevCommandKind.RemoveBot"/>.</summary>
+/// <summary>Side arguments of <see cref="DevCommandKind.AddBot"/>, <see cref="DevCommandKind.RemoveBot"/> and <see cref="DevCommandKind.KickBots"/> (which also takes <see cref="Both"/>).</summary>
 public static class DevSides
 {
-    public const byte Loyalists = 0, Chaos = 1;
+    public const byte Loyalists = 0, Chaos = 1, Both = 2;
 }
+
+/// <summary>Protocol 97 (devtools-bot-controls): the panel's bot counts.</summary>
+public static class DevBots
+{
+    /// <summary>The most bots one ADD or REMOVE asks for (the panel's number box: 1 to 8, a whole side).</summary>
+    public const int MaxCount = 8;
+
+    /// <summary>The count a request's extra carries: 0 (an older panel's single press) is 1, anything above <see cref="MaxCount"/> is <see cref="MaxCount"/>.</summary>
+    public static int Count(int extra) => Math.Clamp(extra, 1, MaxCount);
+}
+
+/// <summary>
+/// Protocol 97 (devtools-bot-controls): one bot in the match, as <see cref="DevState.Bots"/> lists it: its player id, its side (<see cref="Team.SpaceMarines"/> or <see cref="Team.Chaos"/>) and whether
+/// these tools started it (<paramref name="Added"/>). A bot is a player whose Hello carried <see cref="Hello.BotFlag"/>; humans and spectators are never listed. Name and class come from the scoreboard.
+/// </summary>
+public readonly record struct DevBotEntry(int PlayerId, Team Team, bool Added);
 
 /// <summary>
 /// Client to server (protocol 80; ours): a developer-tools request from the panel. The server obeys it only when it was started with <c>--dev-tools</c>, listens on loopback alone and the
@@ -86,9 +115,24 @@ public sealed record DevCommand(uint Session, DevCommandKind Kind, byte Argument
 /// then two short UTF-8 texts with a u8 length each: <see cref="Text"/> (the answer in words when a plain note cannot say it, at most <see cref="Protocol.MaxDevText"/> bytes) and <see cref="NextMapFile"/>
 /// (while a map-file pick is on its way, that file's name without a folder, at most <see cref="Protocol.MaxDevFileName"/> bytes: the clients and bots of this PC load exactly that file when they rejoin).
 /// 18 bytes with both texts empty.
+/// Protocol 97 (devtools-bot-controls) adds the bot starts still queued per side (u8, u8; <see cref="QueuedLoyalists"/>, <see cref="QueuedChaos"/>) and every bot in the match (<see cref="Bots"/>: u8 count,
+/// at most <see cref="Protocol.MaxPlayers"/>, then per bot its player id u16, side u8 (1 Space Marines, 2 Chaos) and flags u8 (bit 0: these tools started it)). 21 bytes with no bot and both texts empty.
 /// </summary>
 public sealed record DevState(DevToolsFlags Flags, int ToolBotsLoyalists, int ToolBotsChaos, int PlayersLoyalists, int PlayersChaos, DevNote Note, byte NoteSerial,
-    int TimeScale = 0, int BotAccuracy = Protocol.DevNoValue, int BotDamage = 1000, int BotRange = 0, bool God = false, bool CanPickFiles = false, string Text = "", string NextMapFile = "") : Message;
+    int TimeScale = 0, int BotAccuracy = Protocol.DevNoValue, int BotDamage = 1000, int BotRange = 0, bool God = false, bool CanPickFiles = false, string Text = "", string NextMapFile = "",
+    int QueuedLoyalists = 0, int QueuedChaos = 0, IReadOnlyList<DevBotEntry>? Bots = null) : Message
+{
+    /// <summary>Every bot in the match (never null).</summary>
+    public IReadOnlyList<DevBotEntry> BotList => Bots ?? [];
+
+    public bool Equals(DevState? other) => other is not null && Flags == other.Flags && ToolBotsLoyalists == other.ToolBotsLoyalists && ToolBotsChaos == other.ToolBotsChaos
+        && PlayersLoyalists == other.PlayersLoyalists && PlayersChaos == other.PlayersChaos && Note == other.Note && NoteSerial == other.NoteSerial && TimeScale == other.TimeScale
+        && BotAccuracy == other.BotAccuracy && BotDamage == other.BotDamage && BotRange == other.BotRange && God == other.God && CanPickFiles == other.CanPickFiles && Text == other.Text
+        && NextMapFile == other.NextMapFile && QueuedLoyalists == other.QueuedLoyalists && QueuedChaos == other.QueuedChaos && BotList.SequenceEqual(other.BotList);
+
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Flags, ToolBotsLoyalists, ToolBotsChaos, PlayersLoyalists, PlayersChaos, Note, NoteSerial),
+        HashCode.Combine(TimeScale, BotAccuracy, BotDamage, BotRange, God, CanPickFiles, Text, NextMapFile), QueuedLoyalists, QueuedChaos, BotList.Count);
+}
 
 /// <summary>Where a <see cref="DevNewMatch"/>'s map comes from (host rules M2).</summary>
 public enum DevMatchMap : byte
@@ -161,8 +205,10 @@ public static partial class Protocol
     public const int DevCommandBytes = 1 + 4 + 1 + 1 + 1 + 2;
     /// <summary>A bot accuracy on the wire that means "not set by the tools".</summary>
     public const int DevNoValue = 0xFFFF;
-    /// <summary>Bytes of a DevState with both texts empty (protocol 95 added the self byte and the two text lengths).</summary>
-    public const int DevStateBytes = 1 + 1 + 2 + 2 + 1 + 1 + 1 + 2 + 2 + 2 + 1 + 1 + 1;
+    /// <summary>Bytes of a DevState with both texts empty and no bot (protocol 95 added the self byte and the two text lengths; protocol 97 the two queue counts and the bot count).</summary>
+    public const int DevStateBytes = 1 + 1 + 2 + 2 + 1 + 1 + 1 + 2 + 2 + 2 + 1 + 1 + 1 + 2 + 1;
+    /// <summary>Bytes of one <see cref="DevBotEntry"/> in a DevState (protocol 97).</summary>
+    public const int DevBotEntryBytes = 2 + 1 + 1;
     /// <summary>Longest <see cref="DevState.Text"/> in UTF-8 bytes (protocol 95); a longer text is cut at a character boundary.</summary>
     public const int MaxDevText = 200;
     /// <summary>Longest <see cref="DevState.NextMapFile"/> in UTF-8 bytes (protocol 95); a longer name is not sent at all (the client then finds the map by its name).</summary>
@@ -187,7 +233,7 @@ public static partial class Protocol
     {
         uint session = r.U32();
         int kind = r.U8(), argument = r.U8(), value = r.U8(), extra = r.U16();
-        if (kind is < (int)DevCommandKind.SetFlag or > (int)DevCommandKind.PickMode || value > 1) return null;
+        if (kind is < (int)DevCommandKind.SetFlag or > (int)DevCommandKind.KickBot || value > 1) return null;
         return new DevCommand(session, (DevCommandKind)kind, (byte)argument, value == 1, extra);
     }
 
@@ -205,6 +251,15 @@ public static partial class Protocol
         var file = System.Text.Encoding.UTF8.GetBytes(s.NextMapFile ?? "");
         if (file.Length > MaxDevFileName) file = [];
         w.U8((byte)file.Length); w.Bytes(file);
+        w.U8((byte)Math.Clamp(s.QueuedLoyalists, 0, MaxPlayers)); w.U8((byte)Math.Clamp(s.QueuedChaos, 0, MaxPlayers));   // protocol 97
+        var bots = s.BotList;
+        if (bots.Count > MaxPlayers) throw new ArgumentException($"A DevState lists at most {MaxPlayers} bots.");
+        w.U8((byte)bots.Count);
+        foreach (var b in bots)
+        {
+            if (b.PlayerId is < 1 or > ushort.MaxValue || b.Team is not (Team.SpaceMarines or Team.Chaos)) throw new ArgumentException("A DevState's bot names a player 1..65535 on a side.");
+            w.U16((ushort)b.PlayerId); w.U8((byte)b.Team); w.U8(b.Added ? (byte)1 : (byte)0);
+        }
     }
 
     static DevState? ReadDevState(ref Reader r)
@@ -219,8 +274,17 @@ public static partial class Protocol
         int fileLength = r.U8();
         if (fileLength > MaxDevFileName) return null;
         string file = System.Text.Encoding.UTF8.GetString(r.Bytes(fileLength));
+        int ql = r.U8(), qc = r.U8(), botCount = r.U8();   // protocol 97
+        if (ql > MaxPlayers || qc > MaxPlayers || botCount > MaxPlayers) return null;
+        var bots = new DevBotEntry[botCount];
+        for (int i = 0; i < botCount; i++)
+        {
+            int id = r.U16(), team = r.U8(), botFlags = r.U8();
+            if (id == 0 || team is not ((int)Team.SpaceMarines or (int)Team.Chaos) || (botFlags & ~1) != 0) return null;
+            bots[i] = new DevBotEntry(id, (Team)team, (botFlags & 1) != 0);
+        }
         if ((flags & ~(int)DevTools.All) != 0 || bl > MaxPlayers || bc > MaxPlayers || pl > MaxPlayers || pc > MaxPlayers || note > (int)DevNote.MapModeFallback
             || scale >= DevTools.TimeScales.Length || damage > 1000 || (accuracy > 1000 && accuracy != DevNoValue) || (self & ~3) != 0) return null;
-        return new DevState((DevToolsFlags)flags, bl, bc, pl, pc, (DevNote)note, serial, scale, accuracy, damage, range, (self & 1) != 0, (self & 2) != 0, text, file);
+        return new DevState((DevToolsFlags)flags, bl, bc, pl, pc, (DevNote)note, serial, scale, accuracy, damage, range, (self & 1) != 0, (self & 2) != 0, text, file, ql, qc, bots);
     }
 }
