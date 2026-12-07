@@ -116,6 +116,20 @@ static class RotationSupervisor
     }
 
     /// <summary>
+    /// Protocol 97 round 2 (devtools-bot-controls): a change of map without a pick (a <c>--maps</c> rotation's next map, SKIP) hands only the bot counts to the supervisor: a pick file with the one line
+    /// <c>bots=l,c,ol,oc</c> (<see cref="TakeHandover"/>). Nothing without a pick file variable.
+    /// </summary>
+    public static void WriteBots(DevBotRestore bots)
+    {
+        if (bots.IsEmpty) return;
+        if (Environment.GetEnvironmentVariable(PickFileVariable) is { Length: > 0 } path)
+            try { File.WriteAllText(path, BotsText(bots)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Console.WriteLine($"rotation: the bot counts could not be handed to the supervisor ({e.Message})"); }
+    }
+
+    /// <summary>Round 2: the text of a bots-only pick file (<see cref="WriteBots"/>).</summary>
+    public static string BotsText(DevBotRestore bots) => BotsKey + bots.Text;
+
+    /// <summary>
     /// The text of a pick file (host rules M2: key=value throughout): <c>map=</c> the Classic archive name or the map file's full path, then when given <c>fallback=annihilation</c> (this match only:
     /// the map cannot run the server's mode), <c>home=seize|annihilation</c> (the server's mode from now on), <c>rules=</c> a share code (the host rules from now on) and <c>content=</c> a profile name
     /// (the content profile from now on).
@@ -137,16 +151,31 @@ static class RotationSupervisor
     /// The pick a child left in its pick file, or null: no file, or a file that is not a whole valid pick (no <c>map=</c> line, a map that is neither a Classic archive name nor an existing
     /// <c>.smmap</c> file's full path, an unknown key, a value a pick never gives: a code this build cannot run, a Musou or Warfront profile). Nothing of a refused file is used. The file is removed.
     /// </summary>
-    public static MatchPick? TakePick(string path)
+    public static MatchPick? TakePick(string path) => TakeHandover(path).Pick;
+
+    /// <summary>
+    /// Protocol 97 round 2: what a child left in its pick file: a whole pick (<see cref="ParsePick"/>; its bots with it), or only the bot counts (a file of the one line <c>bots=</c>, <see cref="WriteBots"/>),
+    /// or nothing. The file is removed.
+    /// </summary>
+    public static (MatchPick? Pick, DevBotRestore? Bots) TakeHandover(string path)
     {
         try
         {
-            if (!File.Exists(path)) return null;
+            if (!File.Exists(path)) return (null, null);
             var lines = File.ReadAllText(path).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             File.Delete(path);
-            return ParsePick(lines);
+            return ParseHandover(lines);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return (null, null); }
+    }
+
+    /// <summary>Round 2: <see cref="TakeHandover"/> for a pick file's lines.</summary>
+    internal static (MatchPick? Pick, DevBotRestore? Bots) ParseHandover(IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 1 && lines[0].StartsWith(BotsKey, StringComparison.Ordinal))
+            return DevBotRestore.TryParse(lines[0][BotsKey.Length..], out var only) && !only.IsEmpty ? (null, only) : (null, null);
+        var pick = ParsePick(lines);
+        return (pick, pick?.Bots);
     }
 
     /// <summary>The pick in a pick file's lines (<see cref="TakePick"/>), or null.</summary>
@@ -252,7 +281,7 @@ static class RotationSupervisor
     /// <summary>
     /// Runs the server itself as a child with these arguments; its exit code, what its developer tools picked (null: nothing) and whether it got as far as listening (<see cref="WriteStarted"/>).
     /// </summary>
-    static (int Code, MatchPick? Pick, bool Started) RunChild(string exe, string[] host, IEnumerable<string> childArgs, Action<Process?> track, string? homeMode, bool watchStarted = false)
+    static (int Code, MatchPick? Pick, bool Started, DevBotRestore? Bots) RunChild(string exe, string[] host, IEnumerable<string> childArgs, Action<Process?> track, string? homeMode, bool watchStarted = false)
     {
         string id = $"{Environment.ProcessId}-{Guid.NewGuid():N}";
         string pickFile = Path.Combine(Path.GetTempPath(), $"sm-pick-{id}.txt"), startedFile = Path.Combine(Path.GetTempPath(), $"sm-started-{id}.txt");
@@ -265,10 +294,10 @@ static class RotationSupervisor
         running.WaitForExit();
         int code = running.ExitCode;
         running.Dispose(); track(null);
-        var pick = TakePick(pickFile);
+        var (pick, bots) = TakeHandover(pickFile);
         bool started = false;
         try { started = watchStarted && File.Exists(startedFile); if (started) File.Delete(startedFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return (code, pick, started);
+        return (code, pick, started, bots);
     }
 
     /// <summary>
@@ -305,9 +334,9 @@ static class RotationSupervisor
         {
             if (turn > 0) Console.WriteLine($"dev tools: starting the match on {MapLabel(plan.Map) ?? "the first map"}{(plan.Mode is not null ? $" in {plan.Mode} (the map cannot run the server's mode)" : "")}{DescribeSettings(plan.Settings, "the server's")}");
             var turnArgs = WithMatch(args, plan.Settings);   // a picked mode, rules and profile are the server's own from then on
-            var (code, pick, started) = RunChild(exe, host, WithDevBots(DevChildArguments(turnArgs, plan.Map, turn, plan.Mode), plan.Bots), p => running = p, ModeOf(turnArgs), watchStarted: true);
+            var (code, pick, started, bots) = RunChild(exe, host, WithDevBots(DevChildArguments(turnArgs, plan.Map, turn, plan.Mode), plan.Bots), p => running = p, ModeOf(turnArgs), watchStarted: true);
             string? failed = plan.Map;
-            if (!plan.Next(code, pick, started)) return code;
+            if (!plan.Next(code, pick, started, bots)) return code;
             if (code != ServerCommandLine.RotationExit) Console.WriteLine($"dev tools: the match on {MapLabel(failed)} could not run (exit code {code}); back to {MapLabel(plan.Map) ?? "the first map"}");
         }
     }
@@ -372,19 +401,19 @@ static class RotationSupervisor
         public string? Mode { get; private set; }
         /// <summary>Host rules M2: the server's mode, host rules and content profile the picks chose (each null: the arguments' own).</summary>
         public MatchSettings Settings { get; private set; } = MatchSettings.None;
-        /// <summary>Protocol 97 (devtools-bot-controls): the bots the next child brings back (the pick's bot counts; kept for the fallback child of a picked map that could not start); null: none.</summary>
+        /// <summary>Protocol 97 (devtools-bot-controls): the bots the next child brings back (the counts the last child handed over at its change of map, with or without a pick; kept for the fallback child of a picked map that could not start); null: none.</summary>
         public DevBotRestore? Bots { get; private set; }
         /// <summary>devtools-mode-pick (protocol 96): the server's mode a pick chose (<c>seize</c> or <c>annihilation</c>; it replaces <c>--mode</c> for every later child); null: the arguments' own.</summary>
         public string? Home => Settings.Home;
 
         /// <summary>After a child exited (<paramref name="started"/>: it had said it listens): true and the next map, mode and settings to start, or false (the supervisor ends with the child's code).</summary>
-        public bool Next(int code, MatchPick? pick, bool started)
+        public bool Next(int code, MatchPick? pick, bool started, DevBotRestore? bots = null)
         {
             if (code == ServerCommandLine.RotationExit)
             {
                 if (pick is not null) { _previous = (Map, Mode, Settings); Map = pick.Map; Mode = pick.ModeOverride; Settings = Settings.With(pick); _picked = true; }
                 else _picked = false;
-                Bots = pick?.Bots;   // protocol 97: only the match right after a pick brings bots back (the supervisor's own children keep theirs: a restart or skip stays in the child)
+                Bots = pick?.Bots ?? bots;   // protocol 97 round 2: every change of map brings the bots back (a restart or a same-map skip stays in the child and keeps them)
                 return true;
             }
             if (_picked && code != 0 && !started)
@@ -443,8 +472,8 @@ static class RotationSupervisor
         {
             var turnArgs = WithMatch(args, turns.Settings);   // a picked mode, rules and profile are the rotation's own from then on
             Console.WriteLine($"rotation: match {Math.Max(turns.Turn, 0) + 1} on {MapLabel(turns.Map)}{(turns.Forced ? " (picked with the developer tools)" : "")}{(turns.ForcedMode is not null ? $" in {turns.ForcedMode}" : "")}{DescribeSettings(turns.Settings, "the rotation's")}");
-            var (code, pick, _) = RunChild(exe, host, WithDevBots(ChildArguments(turnArgs, turns.Map, loads++, turns.ForcedMode), rotationBots), p => running = p, ModeOf(turnArgs));
-            rotationBots = code == ServerCommandLine.RotationExit ? pick?.Bots : null;   // protocol 97: a pick's bots come back in the next match
+            var (code, pick, _, bots) = RunChild(exe, host, WithDevBots(ChildArguments(turnArgs, turns.Map, loads++, turns.ForcedMode), rotationBots), p => running = p, ModeOf(turnArgs));
+            rotationBots = code == ServerCommandLine.RotationExit ? pick?.Bots ?? bots : null;   // protocol 97 round 2: the bots come back in the next match, picked or the rotation's own next map
             if (code != ServerCommandLine.RotationExit) return code;
             bool wasShuffled = turns.Shuffled;
             if (turns.Next(pick) is { } changed) Console.WriteLine($"rotation: the mode is now {turns.Home}; {changed.Count} map{(changed.Count == 1 ? "" : "s")}: {string.Join(", ", changed.Select(MapLabel))}");   // a picked map file by its file name only
