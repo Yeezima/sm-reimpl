@@ -68,7 +68,7 @@ public class DevToolsTests
     [Fact]
     public void The_protocol_is_80_and_the_two_messages_round_trip_and_refuse_nonsense()
     {
-        Assert.Equal(96, Protocol.Version);
+        Assert.Equal(97, Protocol.Version);
         var command = Assert.IsType<DevCommand>(Protocol.Read(Protocol.Write(new DevCommand(77u, DevCommandKind.SetFlag, (byte)DevToolsFlags.InfiniteAmmo, true))));
         Assert.Equal((77u, DevCommandKind.SetFlag, (byte)DevToolsFlags.InfiniteAmmo, true), (command.Session, command.Kind, command.Argument, command.Value));
         Assert.Equal(Protocol.DevCommandBytes, Protocol.Write(command).Length);
@@ -270,10 +270,10 @@ public class DevToolsTests
         Settle(h, 0.5);
         Assert.True(launcher.Bots[0].Stopped);
         Assert.DoesNotContain(bot.PlayerId, h.Server.Players);   // removed at once, not after the idle timeout
-        Assert.Contains(foreign.PlayerId, h.Server.Players);   // the other bot of that side is not the tools' to remove
+        Assert.Contains(foreign.PlayerId, h.Server.Players);   // protocol 97: a bot from elsewhere is removed only after the tools' own (DevBotControlsTests)
         Assert.Equal(DevNote.BotRemoved, human.Dev!.Note);
         Assert.Equal(0, human.Dev.ToolBotsChaos);
-        Assert.Contains(log, l => l.StartsWith("dev tools: remove bot (chaos) stopped pid 1000, player"));
+        Assert.Contains(log, l => l.StartsWith("dev tools: stopped bot pid 1000, player"));   // protocol 97: REMOVE takes the tools' own bot before a bot from elsewhere
     }
 
     [Fact]

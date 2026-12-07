@@ -142,6 +142,11 @@ public sealed record ServerArguments
     public string? CancelTableFile { get; init; }
     /// <summary>--dev-bot-project: the Godot project folder for those bots (default: the client folder of the checkout the server runs from; not needed for an exported game).</summary>
     public string? DevBotProject { get; init; }
+    /// <summary>
+    /// --dev-restore-bots (protocol 97, devtools-bot-controls; set by the supervisor, not typed): the bot counts the match before a map, mode or custom-map pick had (<see cref="DevBotRestore"/>), which this
+    /// match brings back through the queue of the developer tools.
+    /// </summary>
+    public DevBotRestore? DevRestoreBots { get; init; }
     /// <summary>--warfront-stage (Warfront, added content): this process is one stage child under the Warfront supervisor (one deployment's hub and battlefield; it exits with <see cref="ServerCommandLine.WarfrontStageExit"/> when the next stage is due).</summary>
     public bool WarfrontStage { get; init; }
     /// <summary>--warfront-new (Warfront): start a new run; an unfinished one is archived as abandoned.</summary>
@@ -201,6 +206,7 @@ public static class ServerCommandLine
                                         obeyed only with --bind on a loopback address (127.0.0.1) and for requests from loopback, so a public server ignores it (clients need protocol 80 as always)
           --dev-bot-exe <file>          the Godot console executable the tools' bots run (default: the one godot.cmd / client.cmd downloaded)
           --dev-bot-project <dir>       the Godot project folder for them (default: the client folder of the checkout this server runs from)
+          --dev-restore-bots <l,c,ol,oc> set by the supervisor after a map, mode or custom-map pick: the bots per side to bring back (l, c) and how many of them the tools start (ol, oc)
           --honor-side-requests         switch: keep the side a client asks for up to the per-side limit (test aid for bot fills; the balance applies only to joins with no side)
           --content <profile>           added content: faithful (SM1 alone), extended (every added content: the Ork, the barks, the autocannon, weather), musou (the
                                         experimental Musou Mode, alone; Annihilation rules only) or a list such as orks,autocannon
@@ -261,7 +267,7 @@ public static class ServerCommandLine
     static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
-         "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
+         "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
 
     /// <summary>Parses the arguments; false with a one-line <paramref name="error"/> for an unknown flag, a missing or invalid value, or a stray word.</summary>
     public static bool TryParse(IReadOnlyList<string> args, out ServerArguments result, out string error)
@@ -358,6 +364,9 @@ public static class ServerCommandLine
                     break;
                 case "--cancel-table": a = a with { CancelTableFile = value }; break;
                 case "--dev-bot-project": a = a with { DevBotProject = value }; break;
+                case "--dev-restore-bots":
+                    if (DevBotRestore.TryParse(value, out var restore)) a = a with { DevRestoreBots = restore }; else bad = "l,c,ol,oc: bots per side 0 to 16, each started-by-the-tools count at most its side's";
+                    break;
                 case "--map": a = a with { Map = value }; break;
                 case "--custom-map": a = a with { CustomMap = value }; break;
                 case "--maps": a = a with { Maps = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) }; break;
