@@ -154,7 +154,7 @@ by token (`@PLAY@`, `@HOST@`, ...). Next to it, for server hosts: `sm-reimpl-ser
 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `README-FIRST.txt` and `VERSION.txt`; `SHA256SUMS.txt` over all of them; and `RELEASE-NOTES.md`, the release
 description for testers (`tools/release/package/RELEASE-NOTES.md`: install steps, the controls table, known issues, the zip's SHA-256).
 
-- The version is `git describe --tags --always --dirty` of the build commit, plus the protocol version and the commit's date. A dirty tree is refused
+- The version is `git describe --tags --match 'v[0-9]*' --always --dirty` of the build commit (only version tags count; `archive/*` tags never name a build), plus the protocol version and the commit's date. A dirty tree is refused
   unless `-AllowDirty`. The client reads it from `client/BuildInfo.cs` (assembly informational version; nothing displays it yet).
 - `-Commit <rev>` builds the programs, the source zip and the shipped docs from that commit, and everything else (scripts, readmes, the release
   description, the content guard) from the current checkout: that is how a published build is re-packaged in a newer layout.
@@ -179,7 +179,7 @@ description for testers (`tools/release/package/RELEASE-NOTES.md`: install steps
   `SM_ENGINE_ARGS=--headless --log-file ...` and `--auto-host`) must start `game\sm-reimpl.exe`, whose HOST A MATCH finds `server\` and starts it on 127.0.0.1.
   Only processes whose executable lies in the smoke folder are stopped.
 - `-Publish` is for the owner only: after a fresh scan it runs `gh release create <tag> --repo Yeezima/sm-reimpl-releases --draft --prerelease`
-  (`<tag>` = `v<git describe>` when a tag exists, else `tester-<commit date>-<short sha>`; the date is the commit's, so a later `-SkipBuild -Publish` gives the
+  (`<tag>` = `v<git describe>` when a version tag (`v<digit>...`) exists, else `tester-<commit date>-<short sha>`; the date is the commit's, so a later `-SkipBuild -Publish` gives the
   same tag; other repositories need `-AllowOtherRepo`) with the playtest zip as the only asset and `RELEASE-NOTES.md` as the description (`-ServerAssets` adds
   the two server packages and the source zip, with their SHA-256 in the description; `-NoDraft` publishes directly, still as a pre-release; `-DryRun` /
   `-WhatIf` only prints the command). Nothing is uploaded without it. To re-package a published release: build it with `-Commit`, then

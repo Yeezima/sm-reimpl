@@ -58,7 +58,7 @@
 .PARAMETER GameDir       the game install, for the guard (files identical to the install are refused) and the smoke test; default: found as client.cmd does
 .PARAMETER Publish       OWNER ONLY. After a clean re-scan: gh release create <tag> --repo Yeezima/sm-reimpl-releases --draft --prerelease with the playtest
                          zip as the only asset and RELEASE-NOTES.md as the description (the zip's SHA-256 is in it).
-                         <tag> is v<git describe> when git describe finds a tag, else tester-<commit date>-<short sha> (a bare hash).
+                         <tag> is v<git describe> when git describe finds a version tag (v<digit>...; archive/* and other tags are ignored), else tester-<commit date>-<short sha> (a bare hash).
                          Nothing is uploaded without this switch.
 .PARAMETER ServerAssets  with -Publish: also upload the dedicated server packages and the source zip (their SHA-256 are added to the description)
 .PARAMETER AllowOtherRepo  with -Publish: allow a -Repo other than Yeezima/sm-reimpl-releases (publishing is pinned to that repository otherwise)
@@ -338,13 +338,13 @@ if ($Commit) {
     $CommitSha = (git -C $RepoRoot rev-parse --verify --quiet "$Commit^{commit}" | Out-String).Trim()
     if (-not $CommitSha) { Fail "-Commit '$Commit' is not a commit of this repository." }
     $dirty = $false
-    $describe = (git -C $RepoRoot describe --tags --always $CommitSha).Trim()
+    $describe = (git -C $RepoRoot describe --tags --match 'v[0-9]*' --always $CommitSha).Trim()
     Write-Warning "Building the programs from commit $($CommitSha.Substring(0, 7)) with the release tooling of this checkout."
 } else {
     $status = (git -C $RepoRoot status --porcelain) -join "`n"
     $dirty = [bool]$status.Trim()
     if ($dirty -and -not $AllowDirty -and -not ($Ship -and $DryRun)) { Fail "The working tree has uncommitted changes. Commit them, or pass -AllowDirty (the version then says -dirty and the source zip is HEAD only).`n$status" }
-    $describe = (git -C $RepoRoot describe --tags --always --dirty).Trim()
+    $describe = (git -C $RepoRoot describe --tags --match 'v[0-9]*' --always --dirty).Trim()
     if ($dirty -and $describe -notmatch 'dirty$') { $describe += '-dirty' }
     $CommitSha = (git -C $RepoRoot rev-parse HEAD).Trim()
 }

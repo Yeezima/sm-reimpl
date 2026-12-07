@@ -11,7 +11,7 @@ public static class BuildInfo
 {
     static readonly string[] Parts = Read();
 
-    /// <summary><c>git describe --tags --always --dirty</c> of the release build, or "dev".</summary>
+    /// <summary><c>git describe --tags --match 'v[0-9]*' --always --dirty</c> of the release build, or "dev".</summary>
     public static string Version => Parts[0];
 
     /// <summary>The build date (UTC, yyyy-MM-dd), or "" for a development build.</summary>
