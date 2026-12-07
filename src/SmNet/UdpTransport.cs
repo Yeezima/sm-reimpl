@@ -12,6 +12,7 @@ namespace SmNet;
 public sealed class UdpServerTransport : IServerTransport, IDisposable
 {
     public const int MaxPacket = 1200;
+    const int MinimumReceiveBufferBytes = 512 * 1024;
     readonly Socket _socket;
     readonly SocketDatagrams _datagrams;
     readonly EndPoint _receiveTemplate;
@@ -33,6 +34,12 @@ public sealed class UdpServerTransport : IServerTransport, IDisposable
         _maxUnpinned = maxAddresses;
         _receiveTemplate = new IPEndPoint(bind.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
         _socket = new Socket(bind.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
+        // All peers share this queue. Give input bursts room to wait between server updates.
+        try
+        {
+            if (_socket.ReceiveBufferSize < MinimumReceiveBufferBytes) _socket.ReceiveBufferSize = MinimumReceiveBufferBytes;
+        }
+        catch (Exception e) when (e is SocketException or NotSupportedException) { } // Some platforms keep an OS-managed limit.
         if (OperatingSystem.IsWindows())
         {
             // Without this, an ICMP "port unreachable" from a departed client makes the next receive fail (SIO_UDP_CONNRESET).
