@@ -179,6 +179,7 @@ public sealed partial class GameServer
         }
         _devDirty = true;
         int removed = queued + own + other;
+        BotsLeftForNextMatch(team, queued + own, removed);
         Log?.Invoke($"dev tools: remove {count} bot(s) ({side}): {removed} removed ({queued} queued start(s), {own} started by the tools, {other} other){(removedPlayers.Count > 0 ? $", players {string.Join(", ", removedPlayers)}" : "")} (player {peer.PlayerId} asked)");
         if (removed == 0) { Answer(DevNote.NoBotToRemove, $"No {SideTitle(team)} bot to remove."); return; }
         string parts = string.Join(", ", new[] { queued > 0 ? $"{queued} queued" : null, own > 0 ? $"{own} added here" : null, other > 0 ? $"{other} from elsewhere" : null }.Where(x => x is not null));
@@ -195,11 +196,15 @@ public sealed partial class GameServer
         BindToolBots();
         PruneToolBots();
         bool Covers(Team team) => which == DevSides.Both || team == (which == DevSides.Chaos ? Team.Chaos : Team.SpaceMarines);
+        var ownGone = new Dictionary<Team, int>(); var allGone = new Dictionary<Team, int>();
+        void Gone(Team t, bool own) { if (own) ownGone[t] = ownGone.GetValueOrDefault(t) + 1; allGone[t] = allGone.GetValueOrDefault(t) + 1; }
+        foreach (var q in _toolBotQueue.Where(q => Covers(q.Team))) Gone(q.Team, true);
         int queued = _toolBotQueue.RemoveAll(q => Covers(q.Team));
         foreach (var team in new[] { Team.SpaceMarines, Team.Chaos }) if (Covers(team)) _restoreTarget.Remove(team);
         int kicked = 0;
-        foreach (var bot in _toolBots.Where(b => Covers(SideOf(b)) || (which == DevSides.Both)).ToList()) { StopToolBot(bot, "dev tools: bot kicked"); kicked++; }
-        foreach (var (connection, p) in _peers.Where(kv => IsBotPeer(kv.Value) && (which == DevSides.Both || Covers(TeamOf(kv.Value)))).ToList()) { KickPeer(connection, p, "dev tools: bot kicked"); kicked++; }
+        foreach (var bot in _toolBots.Where(b => Covers(SideOf(b)) || (which == DevSides.Both)).ToList()) { Gone(SideOf(bot), true); StopToolBot(bot, "dev tools: bot kicked"); kicked++; }
+        foreach (var (connection, p) in _peers.Where(kv => IsBotPeer(kv.Value) && (which == DevSides.Both || Covers(TeamOf(kv.Value)))).ToList()) { Gone(TeamOf(p), false); KickPeer(connection, p, "dev tools: bot kicked"); kicked++; }
+        foreach (var team in new[] { Team.SpaceMarines, Team.Chaos }) BotsLeftForNextMatch(team, ownGone.GetValueOrDefault(team), allGone.GetValueOrDefault(team));
         _devDirty = true;
         Log?.Invoke($"dev tools: kick {what}: {kicked} kicked, {queued} queued start(s) dropped (player {peer.PlayerId} asked)");
         Answer(DevNote.Applied, kicked + queued == 0 ? "No bot to kick." : $"Kicked {kicked} bot{(kicked == 1 ? "" : "s")}{(queued > 0 ? $" and dropped {queued} queued start{(queued == 1 ? "" : "s")}" : "")}.");
@@ -218,11 +223,33 @@ public sealed partial class GameServer
             return;
         }
         string name = target.Value.Name is { Length: > 0 } n ? n : $"player {playerId}";
+        Team kickedTeam = TeamOf(target.Value);
+        bool wasOwn = ToolBotOn(target.Key) is not null;
         if (ToolBotOn(target.Key) is { } own) StopToolBot(own, "dev tools: bot kicked");
         else KickPeer(target.Key, target.Value, "dev tools: bot kicked");
+        BotsLeftForNextMatch(kickedTeam, wasOwn ? 1 : 0, 1);
         _devDirty = true;
         Log?.Invoke($"dev tools: kick {name} (player {playerId}) (player {peer.PlayerId} asked)");
         Answer(DevNote.Applied, $"Kicked {name}.");
+    }
+
+    /// <summary>
+    /// Review polish (lead 49): a REMOVE or KICK also lowers the line-up the next match brings back once it is already fixed: a pick's counts (<see cref="SetPick"/>) and, while a map change
+    /// without a pick is due, the frozen snapshot. Before that, the snapshot is refreshed after every bot control (<c>GameServer.DevTools.cs</c>), so a SKIP right after a control carries the new counts.
+    /// <paramref name="own"/>: the tools' share that went (started here or queued); <paramref name="all"/>: every bot of the side that went, the tools' included.
+    /// </summary>
+    void BotsLeftForNextMatch(Team team, int own, int all)
+    {
+        if (all <= 0 || team is not (Team.SpaceMarines or Team.Chaos)) return;
+        DevBotRestore Less(DevBotRestore b)
+        {
+            bool loyal = team == Team.SpaceMarines;
+            int total = Math.Max(0, (loyal ? b.Loyalists : b.Chaos) - all), mine = Math.Max(0, (loyal ? b.OwnLoyalists : b.OwnChaos) - own);
+            total = Math.Max(total, mine);
+            return loyal ? b with { Loyalists = total, OwnLoyalists = mine } : b with { Chaos = total, OwnChaos = mine };
+        }
+        if (_picked is { Bots: { } carried } pick) _picked = pick with { Bots = Less(carried) is { IsEmpty: false } left ? left : null };
+        if (RotationDue) _lastBotSnapshot = Less(_lastBotSnapshot);
     }
 
     /// <summary>Stops a tool bot by its process handle and removes its player (told it was kicked first); the removed player's id, else null (it had not joined).</summary>

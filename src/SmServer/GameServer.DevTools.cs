@@ -170,7 +170,11 @@ public sealed partial class GameServer
             default: Answer(DevNote.BadValue); break;
         }
         _devDirty = true;
-        if (cmd.Kind is DevCommandKind.AddBot or DevCommandKind.RemoveBot or DevCommandKind.KickBots or DevCommandKind.KickBot) RefreshDevBotList();   // protocol 97: the answer carries the bot list as it is now
+        if (cmd.Kind is DevCommandKind.AddBot or DevCommandKind.RemoveBot or DevCommandKind.KickBots or DevCommandKind.KickBot)
+        {
+            if (!RotationDue) _lastBotSnapshot = DevBotRestoreNow();   // review polish (lead 49): a SKIP right after a bot control carries the counts as they are now, not those of the last tenth tick
+            RefreshDevBotList();   // protocol 97: the answer carries the bot list as it is now
+        }
         if (DevToolsOn) SendDevStates();   // at once, not at the next tick: a paused server runs no ticks
     }
 

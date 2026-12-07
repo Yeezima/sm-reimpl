@@ -346,6 +346,37 @@ public sealed class DevBotControlsTests
     }
 
     [Fact]
+    public void A_skip_right_after_a_bot_control_carries_the_counts_as_they_are_then_and_a_kick_while_due_lowers_them()
+    {
+        // Review polish (lead 49): the snapshot used to refresh only every tenth tick, so KICK ALL and SKIP within a third of a second brought the kicked bots back.
+        var (h, log, launcher) = Make(match: Teams with { RotatesAfterMatch = true });
+        var chaos = Foreign(h, 78, Team.Chaos);   // keeps the match playing after the kick
+        Send(h, DevCommandKind.AddBot, DevSides.Loyalists, 2);
+        Join(h, launcher, 0, Team.SpaceMarines);
+        Join(h, launcher, 1, Team.SpaceMarines);
+        Settle(h, 1.0);
+        Assert.Equal(new DevBotRestore(2, 1, 2, 0), h.Server.DevBotsForNextMatch());
+        Send(h, DevCommandKind.KickBots, DevSides.Loyalists, seconds: 0.01);
+        Send(h, DevCommandKind.SkipMatch, 0, seconds: 0.2);
+        Assert.True(h.Server.RotationDue);
+        Assert.Equal(new DevBotRestore(0, 1, 0, 0), h.Server.DevBotsForNextMatch());   // the kicked Loyalists do not come back
+        GC.KeepAlive(chaos);
+        // A kick while the change is due lowers the frozen counts too.
+        var (h2, _, launcher2) = Make(match: Teams with { RotatesAfterMatch = true });
+        var foreign = Foreign(h2, 77, Team.Chaos);
+        Send(h2, DevCommandKind.AddBot, DevSides.Loyalists, 1);
+        Join(h2, launcher2, 0, Team.SpaceMarines);
+        Settle(h2, 1.0);
+        Send(h2, DevCommandKind.SkipMatch, 0, seconds: 0.2);
+        Assert.Equal(new DevBotRestore(1, 1, 1, 0), h2.Server.DevBotsForNextMatch());
+        Send(h2, DevCommandKind.KickBots, DevSides.Chaos, seconds: 0.2);
+        Assert.Equal(new DevBotRestore(1, 0, 1, 0), h2.Server.DevBotsForNextMatch());
+        Send(h2, DevCommandKind.RemoveBot, DevSides.Loyalists, 1, seconds: 0.2);
+        Assert.Null(h2.Server.DevBotsForNextMatch());
+        GC.KeepAlive(foreign);
+    }
+
+    [Fact]
     public void Without_bots_or_without_the_tools_nothing_is_handed_over()
     {
         var (h, _, _) = Make(match: Teams with { RotatesAfterMatch = true });
@@ -402,6 +433,9 @@ public sealed class DevBotControlsTests
         Assert.Equal(new DevBotRestore(6, 1, 6, 0), h.Server.Picked!.Bots);   // 4 started + 2 queued Loyalists (all the tools'); the foreign Chaos bot rejoins by itself
         Assert.Equal(0, h.Server.QueuedToolBots);   // no process is started for a match that is ending
         Assert.Contains("bots=6,1,6,0", RotationSupervisor.PickText(h.Server.Picked));
+        human.SendDevCommand(DevCommandKind.KickBot, 0, true, foreign.PlayerId);   // review polish: a kick after the pick lowers what the next match brings back
+        h.Run(TimeSpan.FromSeconds(0.2));
+        Assert.Equal(new DevBotRestore(6, 0, 6, 0), h.Server.Picked!.Bots);
         GC.KeepAlive(foreign);
     }
 
