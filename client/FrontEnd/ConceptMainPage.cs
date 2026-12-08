@@ -22,6 +22,17 @@ public sealed partial class ConceptMainPage : UiKit.MenuPage
     public const float RowHeight = 62f, RowGap = 12f;
 
     readonly TextureRect _overlay = new() { Name = "MenuFrame", MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
+    // Main menu v2 (owner, 2026-12-08): the overlay is resampled once to the window pixels it covers and drawn 1:1 (as the plates are, CrispArt.Fitted), instead of being sampled through its mipmaps every frame.
+    // A new size is fitted when the window has kept it for FitSettleMs (a dragged window would otherwise resample the 1948 x 2192 picture on every step); until then the mipmapped picture is shown.
+    public const string OverlayArt = "overlay-main";
+    public const int FitSettleMs = 150;
+    Vector2I _fitShown, _fitWanted;
+    ulong _fitDue;
+    bool _fitOnce;
+    /// <summary>The window pixels of the fitted overlay on screen, or (0, 0) while the mipmapped picture is shown (test aid).</summary>
+    public Vector2I OverlayPixels => _fitShown;
+    /// <summary>True while a new size waits to be fitted (test aid).</summary>
+    public bool OverlayFitPending => _fitDue > 0;
     readonly Control _wordmarkBox = new() { Name = "Wordmark", MouseFilter = MouseFilterEnum.Ignore };
     readonly Label _nameplate = UiKit.Nameplate(Tagline);
     // The older pieces.
@@ -43,7 +54,7 @@ public sealed partial class ConceptMainPage : UiKit.MenuPage
         _nameplate.Name = "Nameplate";
         if (_useOverlay)
         {
-            _overlay.Texture = ConceptArt.Get("overlay-main");
+            _overlay.Texture = ConceptArt.Get(OverlayArt);
             AddChild(_overlay); AddChild(_wordmarkBox);
             _nameplate.Modulate = Colors.Transparent;   // the words are in the picture; the label stays for the tree
             AddChild(_nameplate);
@@ -117,8 +128,13 @@ public sealed partial class ConceptMainPage : UiKit.MenuPage
     {
         // Full height at 16:9; on a narrower window no wider than half of it (the video's battlefield must stay visible).
         float s = System.Math.Min(h / Panel01.ScreenH, 0.5f * Size.X / Panel01.OverlayW); s *= MenuScale;
-        float oy = AnchorBottom ? h - Panel01.ScreenH * s : 0f;
-        _overlay.Position = new Vector2(0f, oy); _overlay.Size = new Vector2(Panel01.OverlayW * s, Panel01.ScreenH * s);
+        // The picture's rectangle is a whole number of window pixels, on a window pixel, so the fitted copy is drawn 1:1.
+        float w = UiType.WindowScale;
+        var px = new Vector2I(Mathf.Max(2, Mathf.RoundToInt(Panel01.OverlayW * s * w)), Mathf.Max(2, Mathf.RoundToInt(Panel01.ScreenH * s * w)));
+        var drawn = new Vector2(px.X / w, px.Y / w);
+        float oy = AnchorBottom ? Mathf.Round((h - drawn.Y) * w) / w : 0f;
+        _overlay.Position = new Vector2(0f, oy); _overlay.Size = drawn;
+        if (h >= 8f && Size.X >= 8f) RequestFit(px);
         var wm = Panel01.Wordmark; var np = Panel01.Nameplate;
         _wordmarkBox.Position = new Vector2(wm.Position.X * s, wm.Position.Y * s + oy); _wordmarkBox.Size = new Vector2(wm.Size.X * s, wm.Size.Y * s);
         _nameplate.Position = new Vector2(np.Position.X * s, np.Position.Y * s + oy); _nameplate.Size = new Vector2(np.Size.X * s, np.Size.Y * s);
@@ -132,6 +148,37 @@ public sealed partial class ConceptMainPage : UiKit.MenuPage
         _scroll.Size = new Vector2((Panel01.PlateX1 - Panel01.PlateX0) * s, used * s);
         PaintButtons(s, k);
         if (_foot is { } foot) { foot.Position = new Vector2(24f, Panel01.ScreenH * s - 60f + oy); foot.Size = new Vector2(Panel01.OverlayW * s, foot.GetCombinedMinimumSize().Y); }
+    }
+
+    /// <summary>The first size is fitted at once; a later one after the window has kept it for <see cref="FitSettleMs"/>, with the mipmapped picture shown meanwhile.</summary>
+    void RequestFit(Vector2I px)
+    {
+        if (px == _fitShown) { _fitDue = 0; SetProcess(false); return; }
+        _fitWanted = px;
+        if (!_fitOnce) { ApplyFit(); return; }
+        if (_fitShown != default)
+        {
+            _overlay.Texture = ConceptArt.Get(OverlayArt);
+            _overlay.TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+            _fitShown = default;
+        }
+        _fitDue = Time.GetTicksMsec() + FitSettleMs;
+        SetProcess(true);
+    }
+
+    void ApplyFit()
+    {
+        _fitDue = 0; SetProcess(false);
+        float w = UiType.WindowScale;
+        if (CrispArt.Fitted(OverlayArt, new Vector2(_fitWanted.X / w, _fitWanted.Y / w)) is not { } fitted) return;
+        _overlay.Texture = fitted;
+        _overlay.TextureFilter = TextureFilterEnum.Linear;   // 1:1: no mipmap blend
+        _fitShown = _fitWanted; _fitOnce = true;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_fitDue > 0 && Time.GetTicksMsec() >= _fitDue) ApplyFit();
     }
 
     /// <summary>
