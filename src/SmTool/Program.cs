@@ -22,6 +22,7 @@ return args switch
     ["cancel-config", .. var rest] => SmTool.CancelConfigCommand.Run(rest),
     ["sound-config", .. var rest] => SmTool.SoundConfigCommand.Run(rest),
     ["refine-register", .. var rest] => SmTool.RefineRegister.Run(rest),
+    ["playtest-results", .. var rest] => SmTool.PlaytestResults.Run(rest),
     ["scan-package", .. var rest] => SmTool.PackageScanCommand.Run(rest),
     ["make-tar", .. var rest] => SmTool.TarPackage.Run(rest),
     ["release-parts", .. var rest] => SmTool.ReleasePartsCommand.Run(rest),
@@ -144,6 +145,10 @@ static int Usage()
                                                     write the human-playtest checklist of every estimate, guess and interpretation in the spec;
                                                     --check writes nothing and exits 1 on malformed rows, rows with no kind, confidence or source, empty cells in the
                                                     changes document, or a missing or stale register (--list-untagged prints the rows no rule tagged)
+          smtool playtest-results <sheet.csv|sheet.md> [--spec f] [--changes f] | --template <pack.md> [--out f.csv] | --check-packs [docs/playtest-packs]
+                                                    playtest packs (docs/playtest-packs): a dry run over a filled results sheet that lists which spec rows it would
+                                                    update (nothing is written; exits 1 on sheet errors); --template prints a pack's blank sheet; --check-packs
+                                                    confirms every pack ID still names a register row
           smtool synth-fixture <out.oppc>           write a synthetic archive (no original data) for tooling tests
           smtool baf-dump <archive.oppc|folder> [--package <regex>] [--entry <regex>] [--list] [--grep <regex>] [--depth <n>] [--under <a/b>] [--locale] [--game <dir>]
                                                     print BAF attribute files of an archive as trees (--list: names only;
