@@ -516,6 +516,8 @@ public partial class SoundSystem : Node
         public HitCallClass? Hit;
         /// <summary>sound-reliability-1209: its player's <c>Play()</c> ran (false while a deferred start waits for <see cref="FlushStarts"/>), and the audit has its fate.</summary>
         public bool Sounded, Resolved;
+        /// <summary>sound-reliability-1209: why the voice is being released early (the audit's fate of a young cut; default: stolen).</summary>
+        public VoiceFate CutAs = VoiceFate.CutYoung;
         /// <summary>perf-fx-sound S1: the voice's mix memoised for one <see cref="_Process"/> (<see cref="_soundFrame"/>), valid while <see cref="Voice"/> is the same record.</summary>
         public int MixFrame = -1;
         public SoundVoice? MixVoice;
@@ -847,7 +849,7 @@ public partial class SoundSystem : Node
     {
         _pending.RemoveAll(p => p.Emitter == emitter);
         _repeats.RemoveAll(r => r.Emitter == emitter);
-        foreach (var a in _active.Where(a => a.Emitter == emitter).ToList()) Release(a);
+        foreach (var a in _active.Where(a => a.Emitter == emitter).ToList()) { if (a.FadeUntil <= 0) a.CutAs = VoiceFate.Stopped; Release(a); }
         _oneShots.Remove(emitter);
         _catalog.ForgetEmitter(emitter.Id);
         _mods.ForgetEmitter(emitter.Id);
@@ -905,7 +907,7 @@ public partial class SoundSystem : Node
             _stops.RemoveAt(i);
             _pending.RemoveAll(p => p.Emitter == emitter && p.Due <= due && p.Voice.Path.Contains(target));
             _repeats.RemoveAll(r => r.Emitter == emitter && r.Repeat.Path.Contains(target));
-            foreach (var a in _active.Where(a => a.Emitter == emitter && a.Voice.Path.Contains(target)).ToList()) Release(a);
+            foreach (var a in _active.Where(a => a.Emitter == emitter && a.Voice.Path.Contains(target)).ToList()) { if (a.FadeUntil <= 0) a.CutAs = VoiceFate.Stopped; Release(a); }
         }
     }
 
@@ -1195,6 +1197,7 @@ public partial class SoundSystem : Node
             if ((OldSoundStart ? _active.FirstOrDefault(x => x.Handle == handle) : ByHandle(handle)) is { } victim)
             {
                 victim.FadeUntil = _now + KillFade;
+                victim.CutAs = VoiceFate.LimitKilled;
                 LimitKills++;
                 NoteLimitNode(a, decision.Reason, drop: false);
                 LimitLog?.Invoke($"LIMIT t {_now:F3} {a.Emitter.Label}: {decision.Reason}: wem {victim.Voice.WemId} (post {victim.PostId}, {_now - victim.Started:F2}s old) fades out; new wem {a.Voice.WemId} (post {a.PostId})");
@@ -1521,7 +1524,7 @@ public partial class SoundSystem : Node
     {
         _active.Remove(a);
         if (Audit is not null && !a.Resolved && a.Player is not null)   // sound-reliability-1209: a voice that held a player ends: heard, cut young, or never sounded (stolen in its start frame)
-            Fate(a, !a.Sounded ? VoiceFate.SameFrameStolen : natural || _now - a.Started >= HitSoundAudit.HeardAfter ? VoiceFate.Heard : VoiceFate.CutYoung);
+            Fate(a, !a.Sounded ? VoiceFate.SameFrameStolen : natural || _now - a.Started >= HitSoundAudit.HeardAfter ? VoiceFate.Heard : a.CutAs);
         FreePlayer(a);
     }
 
