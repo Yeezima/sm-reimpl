@@ -154,10 +154,10 @@ public sealed partial class UiSelfTest
                         musouCreator.Activate = _ => "ACTIVE";
                         musouCreator.Reenter(); musouCreator.OpenInMatch();
                         await Frames(4);
-                        bool pauseKeeps = !musouCreator.ArmSlotsTabOpen && musouCreator.MusouEntry == SmContent.Extras.Musou.MusouCustomizerEntry.Librarian;
+                        bool pauseKeeps = !musouCreator.ArmSlotsTabOpen && musouCreator.MusouLibrarianOpen;
                         musouCreator.OpenInMatch();
                         await Frames(4);
-                        bool deathKeeps = !musouCreator.ArmSlotsTabOpen && musouCreator.MusouEntry == SmContent.Extras.Musou.MusouCustomizerEntry.Librarian;
+                        bool deathKeeps = !musouCreator.ArmSlotsTabOpen && musouCreator.MusouLibrarianOpen;
                         musouCreator.Activate = null;
                         Check("musou customizer: LOADOUT in a match keeps a Librarian on his page, never the blank SLOTS tab (pause menu and death screen)", pauseKeeps && deathKeeps && !_services.Session!.Dirty,
                             $"pause {pauseKeeps}, death {deathKeeps}, entry {musouCreator.MusouEntry}");
