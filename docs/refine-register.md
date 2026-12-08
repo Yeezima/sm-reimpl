@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4999 spec table rows: **3766 tagged**, 806 not tagged (read from data with high confidence), 427 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 929 rows of the changes document.
+Scanned 5012 spec table rows: **3777 tagged**, 808 not tagged (read from data with high confidence), 427 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 933 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,19 +51,19 @@ Scanned 4999 spec table rows: **3766 tagged**, 806 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
-| General game design | 389 | 386 | 139 | 145 | 0 |
+| General game design | 400 | 396 | 148 | 147 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3766** | 3430 | 2556 | 1128 | 37 |
+| **All areas** | **3777** | 3440 | 2565 | 1130 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2501 |
-| confidence: medium | 1280 |
-| confidence: low | 1163 |
-| notes: ours | 507 |
-| kind: interpretation | 483 |
+| kind: ours | 2505 |
+| confidence: medium | 1286 |
+| confidence: low | 1166 |
+| notes: ours | 509 |
+| kind: interpretation | 488 |
 | notes: estimate | 436 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
@@ -78,7 +78,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | notes: user's knowledge | 33 |
 | kind: placeholder | 24 |
 | notes: open question | 23 |
-| kind: gap (not reproduced) | 21 |
+| kind: gap (not reproduced) | 22 |
 | notes: placeholder | 20 |
 | notes: not reproduced (gap) | 13 |
 | notes: gap (not reproduced) | 10 |
@@ -5085,7 +5085,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (389)
+### General game design (400)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5635,6 +5635,22 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2E31D358` | Ledge charge vent presses | a vent press in a ledge charge never restarts the charge's state, clock or path (every profile; pinned in sim and in prediction against the server); in Faithful the press does nothing | confidence: medium | owner 2026-12-05 (bug report) | Ledge charge vent presses: compare with SM1 by feel or video. Ours: a vent press in a ledge charge never restarts the charge's state… | ☐ |
 | `R-BB73B2B9` | Cancel table | the vent row's cells keep the baseline's states (the gate stays idle); their notes give the vent-anywhere behaviour (a move or Fire neither stops the vent nor is dropped) | kind: ours | ours | Cancel table: compare with SM1 by feel or video. Ours: the vent row's cells keep the baseline's states (the gate stays… | ☐ |
 | `R-4046AD8E` | Restore switch | `--old-vent` on the server and every client: the faithful vent (ground only, every move and Fire stop it, no held press, an execution does not end it, the vent pose) under Extended and Warfront; a full restore, its hashes equal the pre-batch pins… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-vent on the server and every client: the faithful vent (ground… | ☐ |
+
+*Spec section: Loading tips, menu music and stingers (survey-extras, branch `claude/survey-extras-1208`, 2026-12-08; the SM1 survey's items 54, 64, 65; faithful content, no Extras gate; client only: no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-89549D8C` | Tip cycle | `cycle_time` = **6** (seconds read; 6 s when the field is missing) (s) | confidence: medium; notes: ours | install `load_tip_settings/cycle_time` | Tip cycle: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: cycle_time = 6 (seconds read; 6 s when the field is missing). | ☐ |
+| `R-28A09B8A` | Tips per mode | Classic PvP: `multiplayer_pvp`, `multiplayer` and `invalid`; a co-op mode: `coop`, `multiplayer`, `invalid`; Warfront and Musou Mode (not the original's): `multiplayer`, `invalid`. Tips with a campaign unlock, a chapter or an entity / wargear list never show | kind: interpretation; confidence: medium | `invalid` is the type of the records named "global"; the rest by the type names | Tips per mode: compare with SM1 by feel or video. Ours: Classic PvP: multiplayer_pvp, multiplayer and invalid; a co-op mode:… | ☐ |
+| `R-5957D6C3` | Tip text | the locale's `\n` is a line break; a binding token (`%SPRINT%`, `%AIM_MODE%`, `%ABILITY_RELOAD%`, `%ABILITY_CONTEXTMOTION%`, `%ABILITY_USEEQUIPMENT%`, `%ABILITY_MELEE%`, `%ABILITY_MELEE_HEAVY%`) shows the player's first keyboard binding of Sprint, Aim… | kind: interpretation; confidence: medium | install text; the pairing from the binding screen's labels | Tip text: compare with SM1 by feel or video. Ours: the locale's \n is a line break; a binding token (%SPRINT%… | ☐ |
+| `R-88AA6916` | Tip order and place | a random tip first, then a random other one every cycle (never the same twice in a row); one centred line block in the middle 60 % of the width, its bottom 8 % of the window height above the bottom, 20 px at 1080 in the loading screen's face, light grey with… | kind: ours; confidence: low | the original's loading screen layout is not read | Tip order and place: compare with SM1 by feel or video. Ours: a random tip first, then a random other one every cycle (never the… | ☐ |
+| `R-7B446D5A` | Menu music start | once every segment's track is decoded (a voice later than 0.35 s is dropped); only with the menus' own sound system (from the front end's first frame until a match takes the sounds over, and again when the front end has them back); not in a headless run… | kind: ours; confidence: medium | ours | Menu music start: compare with SM1 by feel or video. Ours: once every segment's track is decoded (a voice later than 0.35 s is… | ☐ |
+| `R-3C093EB4` | Next segment | when no voice of the music is left (and at least **1** s after the last post), `play_menu_music` (0x84ceee2b, plays the same container) is posted; the container plays one segment per post, uniform over its children, never the last one again; three posts in a… (s) | kind: ours; confidence: low | the container's playlist, random mode and transitions are not read | Next segment: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: when no voice of the music is left (and at least 1 s after the last… | ☐ |
+| `R-39F3B4D8` | Music volume | the menu music and the stingers follow the Music volume slider | kind: ours | ours (as the victory stingers) | Music volume: compare with SM1 by listening A/B at the same distance and state. Ours: the menu music and the stingers follow the Music volume slider. | ☐ |
+| `R-B5C7857B` | Capture stingers | `play_mp_point_captured_friendly` (0x3f7600ef: the `play_mp_point_captured` layer and a `UI_In_Game` segment at -14 dB) when a Seize Ground point becomes the local player's side's; `play_mp_point_captured_enemy` (0x2a746caa: the same layer and two segments at… | kind: interpretation; confidence: medium | event names hashed from the install; the moment is the scripts' (compiled, not read) | Capture stingers: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: play_mp_point_captured_friendly (0x3f7600ef: the… | ☐ |
+| `R-C7848A04` | Objective noise | `Play_Objective_Complete` no longer plays when a point passes to the local side (the friendly stinger stands for it); `--seize-objective-noise` plays both, `--no-capture-stingers` restores the sounds before | kind: interpretation; confidence: medium | `Play_Objective_Complete` is posted by the co-op `EndOfArena.gfx`; the capture events name Seize Ground's moment | Objective noise: compare with SM1 by feel or video. Ours: Play_Objective_Complete no longer plays when a point passes to the… | ☐ |
+| `R-E7456D3A` | Level-up stinger | `play_level_up` (0xe2be972c: a `UI_In_Game` segment and a 50 ms click) on Warfront's LEVEL N banner (Classic PvP has no levels: all unlocked); the original's MP HUD movie posts `Play_MP_Level_Up`, which no bank of the install has; `--no-level-up-stinger`… | kind: interpretation; confidence: low; notes: ours | install; that `play_level_up` stands for the HUD's missing event is our reading | Level-up stinger: compare with SM1 by feel or video. Ours: play_level_up (0xe2be972c: a UI_In_Game segment and a 50 ms click) on… | ☐ |
+| `R-7BFE88E6` | Hit stinger | none found: the four `UI_In_Game` music segments are the two capture stingers' and the level-up's; no hit event was identified among the bank's unnamed events | kind: gap (not reproduced) | install (docs/discovery.md "Menu music and stingers") | Hit stinger: compare with SM1 by feel or video. Ours: none found: the four UI_In_Game music segments are the two capture… | ☐ |
 
 ## Part B: Ork faction
 
@@ -7270,6 +7286,15 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-BA058B66` | HUD edit mode (added option) | The owner's choice: EDIT LAYOUT moves the vitals, score box, weapon box, match bar, prompts and kill feed and sizes every part (name tags, point markers, hit markers and damage direction size-only), with a 60-unit snap grid, centre and edge guides; places are kept relative to the nearest screen edges. The anchoring… | The original had no HUD layout editing | HUD options: Edit mode | HUD edit mode (added option): compare with SM1 by feel or video. Ours: The owner's choice: EDIT LAYOUT moves the vitals, score box, weapon… | ☐ |
 | `C-AB03D3D5` | Hide HUD reach | Ours (owner 2026-12-01 "everything 2D", confirmed 2026-12-03): hides the HUD, crosshair, damage vignette and damage direction flash, death vignette, prompts and every full-screen 2D layer: the blind grenade's white-out, the scope overlay and mask, the screen flash, the grenade blur, the slash landing's flash, and… | Whether the owner wants the match flow's countdown hidden too | HUD options: Show HUD / Hide HUD | Hide HUD reach: compare with SM1 by measuring on a flat spot of the same map. Ours: Ours (owner 2026-12-01 "everything 2D", confirmed 2026-12-03): hides… | ☐ |
 | `C-594DC1DD` | High contrast pair | Ours: lime #40FF00 and magenta #FF00FF (all three dichromacies over 130), not the mockup's cyan / magenta (42.6 for deuteranopia). | The owner's look call | HUD options: Team colour sets | High contrast pair: compare with SM1 by feel or video. Ours: Ours: lime #40FF00 and magenta #FF00FF (all three dichromacies over… | ☐ |
+
+#### Loading tips, menu music and stingers (survey-extras, 2026-12-08; faithful content, client only)
+
+| ID | Area | What we do | What is unknown | Spec | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-49F1A858` | Loading tips | The install's tips (`global.oppc` `load_tip_settings`, text from `ucs.pc`) on the loading screen, a random one every `cycle_time` (6 s), never the same twice in a row, with the player's keys for the binding tokens. Classic PvP shows the `multiplayer_pvp`, `multiplayer` and `invalid` (global) tips; Warfront and Musou… | How the original ordered and placed them, and which game types its MP screen drew | Loading tips, menu music and stingers | Loading tips: compare with SM1 by feel or video. Ours: The install's tips (global.oppc load_tip_settings, text from ucs.pc)… | ☐ |
+| `C-5F12DAEB` | Menu music | The front end posts `Play_FE_Music` (the event the original's intro movie posts) once the music is decoded, then `play_menu_music` each time a segment has ended; each post plays one of the container's three segments, never the last one again. It stops when a match takes the sounds over and starts again in the front… | The original's playlist order, loop and transitions; whether it played on the loading screen | Loading tips, menu music and stingers | Menu music: compare with SM1 by feel or video. Ours: The front end posts Play_FE_Music (the event the original's intro… | ☐ |
+| `C-8579B52C` | Seize Ground capture stingers | `play_mp_point_captured_friendly` / `_enemy` when a point changes hands to the local side / the other side, in place of `Play_Objective_Complete` for the own side's capture (`--seize-objective-noise` plays both, `--no-capture-stingers` restores the sounds before). Interpretation: the moment (the scripts that post them… | Whether the original also played the objective noise, and for whom | Loading tips, menu music and stingers | Seize Ground capture stingers: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: play_mp_point_captured_friendly / _enemy when a point changes hands… | ☐ |
+| `C-D7D473D5` | Level-up stinger (Warfront) | `play_level_up` on Warfront's LEVEL N banner. Interpretation: the original's MP HUD posts `Play_MP_Level_Up`, which no bank has, so its own level-up may have been silent; `--no-level-up-stinger` keeps it silent | Whether any original level-up played this event | Loading tips, menu music and stingers | Level-up stinger (Warfront): compare with SM1 by feel or video. Ours: play_level_up on Warfront's LEVEL N banner. Interpretation: the… | ☐ |
 
 ### Not yet reproduced
 

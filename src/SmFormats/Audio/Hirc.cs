@@ -194,6 +194,14 @@ public abstract class HircNode(HircType type, uint id, ReadOnlyMemory<byte> payl
 public sealed class HircMusicSegment(uint id, ReadOnlyMemory<byte> payload, HircNodeBase nodeBase, IReadOnlyList<uint> children)
     : HircNode(HircType.MusicSegment, id, payload, nodeBase, children);
 
+/// <summary>
+/// Music random/sequence container (v56; survey-extras 2026-12-08, the front end's music <c>Play_FE_Music</c>): node base, then the child IDs (its music segments), read as a
+/// segment's. The meter, stingers, transition rules and the playlist after them are not read (which child plays next, and its transitions, are ours: see
+/// <c>AudioCatalog</c>). Kept raw when the node base does not parse.
+/// </summary>
+public sealed class HircMusicRandomSequence(uint id, ReadOnlyMemory<byte> payload, HircNodeBase nodeBase, IReadOnlyList<uint> children)
+    : HircNode(HircType.MusicRandomSequence, id, payload, nodeBase, children);
+
 /// <summary>One audio source of a music track: as a <see cref="HircSound"/>'s, without the node base.</summary>
 public readonly record struct HircMusicSource(uint PluginId, HircStreamType StreamType, uint SourceId, uint FileId)
 {

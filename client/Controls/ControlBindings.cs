@@ -71,6 +71,26 @@ public static class ControlActions
 
     public static ActionInfo Info(GameAction action) => All.First(a => a.Action == action);
 
+    /// <summary>
+    /// survey-extras (the loading tips): the action a binding token of the original's text names (<c>%SPRINT%</c> without the percent signs), or null. The tokens are the
+    /// install's; the pairing is the binding screen's (<c>GamepadRules</c>' notes: %AIM_MODE% Aim, %ABILITY_RELOAD% Reload / Vent, %ABILITY_CONTEXTMOTION% Evade).
+    /// </summary>
+    public static GameAction? ForTextToken(string token) => token switch
+    {
+        "AIM_MODE" => GameAction.Aim,
+        "SPRINT" => GameAction.Sprint,
+        "ABILITY_RELOAD" => GameAction.Reload,
+        "ABILITY_CONTEXTMOTION" => GameAction.Jump,
+        "ABILITY_USEEQUIPMENT" => GameAction.Grenade,
+        "ABILITY_MELEE" => GameAction.Melee,
+        "ABILITY_MELEE_HEAVY" => GameAction.StunStrike,
+        _ => null,
+    };
+
+    /// <summary>The key text the loading tips show for a token: the first keyboard binding of its action (<see cref="BindingSet.Display"/>), or null when the token or the binding is unknown.</summary>
+    public static string? TextTokenKey(BindingSet bindings, string token) =>
+        ForTextToken(token) is { } action && bindings.Get(BindDevice.Keyboard, action, 0) is { Length: > 0 } input ? BindingSet.Display(input) : null;
+
     public static IEnumerable<ActionInfo> For(BindDevice device, bool extended) =>
         All.Where(a => (device == BindDevice.Keyboard ? a.Keyboard : a.Controller) && (extended || !a.ExtendedOnly));
 }

@@ -500,4 +500,37 @@ public class AudioCatalogTests
             foreach (int length in new[] { 0, 1, 3 })
                 Assert.IsType<HircRaw>(SoundBank.Parse(type, 3, new byte[length], false, out _));
     }
+    [Fact]
+    public void A_music_random_sequence_plays_one_segment_per_post_never_the_last_one_twice_and_names_every_segments_media()
+    {
+        // survey-extras (the menu music): the container's children are segments; one post plays one of them, the next post another.
+        var objects = new List<Obj>
+        {
+            Event(0xE1, 0xA1), Play(0xA1, 0x20, 0, Bank1),
+            MusicRandomSequence(0x20, new Node(0), [0x10, 0x11, 0x12]),
+            MusicSegment(0x10, new Node(0x20), [0x30]), MusicSegment(0x11, new Node(0x20), [0x31]), MusicSegment(0x12, new Node(0x20), [0x32]),
+            MusicTrack(0x30, Wem1, HircStreamType.Bank), MusicTrack(0x31, Wem2, HircStreamType.Bank), MusicTrack(0x32, Wem3, HircStreamType.Bank),
+        };
+        using var c = Catalog(objects);
+        uint last = 0;
+        var heard = new HashSet<uint>();
+        for (int i = 0; i < 30; i++)
+        {
+            var voice = Assert.Single(c.Post(0xE1, SoundSwitches.None).Voices);
+            Assert.NotEqual(last, voice.WemId);
+            Assert.False(voice.Is3D);
+            heard.Add(last = voice.WemId);
+        }
+        Assert.Equal(new uint[] { Wem1, Wem2, Wem3 }, heard.OrderBy(w => w));
+        // Prefetching needs every segment's media (music tracks' sources count as the event's wems).
+        Assert.Equal(new uint[] { Wem1, Wem2, Wem3 }, c.WemsOf(0xE1).OrderBy(w => w));
+        // A container with one segment plays it every time; one that does not parse stays raw without a failure.
+        using var single = Catalog([Event(0xE1, 0xA1), Play(0xA1, 0x20, 0, Bank1), MusicRandomSequence(0x20, new Node(0), [0x10]), MusicSegment(0x10, new Node(0), [0x30]), MusicTrack(0x30, Wem1, HircStreamType.Bank)]);
+        Assert.Equal(Wem1, Assert.Single(single.Post(0xE1, SoundSwitches.None).Voices).WemId);
+        Assert.Equal(Wem1, Assert.Single(single.Post(0xE1, SoundSwitches.None).Voices).WemId);
+        Assert.IsType<HircMusicRandomSequence>(SoundBank.Parse(HircType.MusicRandomSequence, 0x20, objects[2].Payload, false, out var error));
+        Assert.Null(error);
+        Assert.IsType<HircRaw>(SoundBank.Parse(HircType.MusicRandomSequence, 0x20, new byte[] { 1, 2 }, false, out var rawError));
+        Assert.Null(rawError);
+    }
 }
