@@ -104,6 +104,9 @@ public partial class MusouCrowd
         foreach (var id in _staggerOver) _staggers.Remove(id);
     }
 
+    /// <summary>Warfront crowd perf C1 (revival 2026-12-08): an Ork whose Stagger draws its pose (in it or blending out of it) is posed every time it is due; the rest take the base clip-only pose (the same test as <see cref="PoseSkinned"/>).</summary>
+    protected override bool ClipOnlyPose(in Item it) => it.Key <= 0 || _staggers.Count == 0 || !_staggers.ContainsKey(it.Key);
+
     protected override void PoseSkinned(Skinned s, in Item it)
     {
         if (it.Key <= 0 || _staggers.Count == 0 || !_staggers.TryGetValue(it.Key, out var st)) { base.PoseSkinned(s, it); return; }
