@@ -165,6 +165,7 @@ public partial class NetworkView
             if (dist > radius) continue;
             if (dist > 0.05f && _client.Collision?.Weapons.Raycast(origin, (chest - origin) / dist, dist) is { } blocked && blocked.Distance < dist - 0.3f) continue;
             var at = new SoundEmitter { Position = ToGodot(p.Position + new System.Numerics.Vector3(0f, 0f, 1.0f)), Label = "grenade victim", OneShot = true };
+            using var call = HitCall(HitCallClass.Blast, "grenade", $"P{p.PlayerId}");   // sound-reliability-1209
             PostAll(file.Of("hit_actions"), at, mine, "grenade victim");
             PostAll(file.Of("player_hit_actions"), at, mine, "grenade victim");
         }
