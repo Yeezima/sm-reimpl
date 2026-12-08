@@ -259,9 +259,35 @@ public sealed partial class GameServer
         int pid = bot.Process.Id;
         int? removed = null;
         if (bot.Connection is { } connection && _peers.TryGetValue(connection, out var botPeer)) { removed = botPeer.PlayerId; KickPeer(connection, botPeer, reason); }
-        bot.Process.Stop();
+        StopOffTick(bot.Process);
         Log?.Invoke($"dev tools: stopped bot pid {pid}{(removed is { } id ? $", player {id}" : " (it had not joined yet)")}");
         return removed;
+    }
+
+    /// <summary>The bounded waits for stopped tool bots to end, running off the tick thread (<see cref="StopOffTick"/>); locked on itself (the server's exit reads it from another thread).</summary>
+    readonly List<Task> _toolBotStops = new();
+
+    /// <summary>The whole wait for every stopped tool bot to end at the server's exit (<see cref="StopToolBots"/>): one bound for all of them, not one per bot.</summary>
+    public static readonly TimeSpan ToolBotStopWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// flaky-tests-1208 (lead 50 brief item 4): stops a tool bot's process without holding the tick. The kill is sent at once (<see cref="IDevBotProcess.BeginStop"/>); the wait for the process to
+    /// end (up to 3 s each) and the closing of its log run on the thread pool, so KICK ALL or REMOVE n of many bots no longer holds the server tick for n x 3 s.
+    /// </summary>
+    void StopOffTick(IDevBotProcess process)
+    {
+        process.BeginStop();
+        var stop = Task.Run(process.Stop);
+        lock (_toolBotStops) { _toolBotStops.RemoveAll(t => t.IsCompleted); _toolBotStops.Add(stop); }
+    }
+
+    /// <summary>Waits up to <paramref name="bound"/> in all for the stopped tool bots' processes to end (exit and tests); true when every wait has finished.</summary>
+    internal bool WaitForToolBotStops(TimeSpan bound)
+    {
+        Task[] pending;
+        lock (_toolBotStops) pending = _toolBotStops.ToArray();
+        try { return Task.WaitAll(pending, bound); }
+        catch (AggregateException) { return true; }   // a stop that threw has ended too (the real one catches its own failures)
     }
 
     /// <summary>Kicked by the dev tools (protocol 97): <see cref="RejectReason.Kicked"/> to the client (a few copies: the transport may lose one), then the player leaves the match at once.</summary>
