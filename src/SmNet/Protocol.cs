@@ -124,10 +124,11 @@ public sealed record Appearance(int PlayerId, ushort Version, Race Race, Appeara
 public sealed record BlobRequest(uint Session, EmblemHash Hash, int Chunk) : Message;
 
 /// <summary>
-/// Either direction (protocol 22, at most 1045 bytes): chunk <paramref name="Index"/> of <paramref name="Count"/> of the blob with this
+/// Either direction (protocol 22, at most 1049 bytes since protocol 98): chunk <paramref name="Index"/> of <paramref name="Count"/> of the blob with this
 /// hash, 1..<see cref="BlobTransfer.ChunkBytes"/> bytes of <paramref name="Data"/>. The receiver verifies the whole blob's hash.
+/// <paramref name="Session"/> (protocol 98, SEC-1): authenticates a client's upload chunk as <see cref="BlobRequest.Session"/> does its request; the server sends 0.
 /// </summary>
-public sealed record BlobChunk(EmblemHash Hash, int Index, int Count, byte[] Data) : Message;
+public sealed record BlobChunk(EmblemHash Hash, int Index, int Count, byte[] Data, uint Session = 0) : Message;
 /// <summary>
 /// Server → client: echo this cookie in the next Hello, and load <paramref name="Map"/> ("" for the flat placeholder ground).
 /// The server keeps no state until it comes back. Never larger than a Hello (map names are at most <see cref="Protocol.MaxMapName"/> bytes, the rules blob at most
@@ -288,8 +289,11 @@ public readonly record struct KillView(int Sequence, int Killer, int Victim, Kil
 /// Protocol 64 (headshot medal, scoreboard): the player's headshot kills and assists this round (0..255 each, <see cref="PlayerScore"/>); the score follows from the counts
 /// (<see cref="Score"/>, <see cref="ScoreRules.Of"/>).
 /// Protocol 96 (the Classic bot overhaul M0): <paramref name="SkillStep"/>, a test bot's skill step (1..5, <see cref="SmSim.BotSkillSteps"/>; 0 none: every human), drawn as a pip by its name.
+/// Protocol 98 (W4b fidelity close-out): the player's Seize Ground <paramref name="Captures"/>, <paramref name="Uncaptures"/> and <paramref name="Defends"/> this round (0..255 each,
+/// <see cref="PlayerScore"/>; the defend is ours), 3 bytes after the assists only in a row where one is above 0 (row flag bit 4, <see cref="Protocol.RowCountersFlag"/>). Data only: no scoreboard column
+/// shows them yet (a new column needs the owner's mockup first).
 public readonly record struct ScoreEntry(int PlayerId, Team Team, int Class, int Kills, int Deaths, ushort AppearanceVersion = 0, int Equipment = -1, string Name = "",
-    int PingMs = -1, bool Homer = false, int Headshots = 0, int Assists = 0, int SkillStep = 0)
+    int PingMs = -1, bool Homer = false, int Headshots = 0, int Assists = 0, int SkillStep = 0, int Captures = 0, int Uncaptures = 0, int Defends = 0)
 {
     /// <summary>The player's score: <see cref="ScoreRules.Of"/> of the server's counts.</summary>
     public int Score => ScoreRules.Of(Kills, Headshots);
@@ -612,7 +616,16 @@ public static partial class Protocol
     //     DevState gains the queued starts per side (u8, u8) and the match's bot list (u8 count, then per bot player id u16, side u8, flags u8: bit 0 started by the tools). RejectReason.Kicked (7):
     //     sent to a kicked bot client while it is connected; the client takes a Reject with that reason when connected too, and a bot quits (exit code 6) instead of reconnecting.
     //     A map, mode or custom-map pick carries the bot counts to the next match (the pick file's bots= line; the child's --dev-restore-bots). No sim change; the config hash is unchanged.
-    public const ushort Version = 97;
+    // 98 (SEC-1 crash-proofing, claude/sec1-crashproof-1208; agent-coordination specifications/2026-12-07-player-security-plan.md SEC-1): a BlobChunk carries the session (u32 right after the kind,
+    //     as a BlobRequest does): the server takes an upload chunk only with the uploading player's session (the server's own chunks send 0); 1049 bytes at most, was 1045. The server's lag compensation
+    //     bounds a shot's rewind by the measured round trip too (GameServer.BoundedViewTick; --old-rewind-bound restores the acknowledgement-only bound). No other layout change; no sim change; the config hash is unchanged.
+    //   Also in 98 (W4b fidelity close-out, claude/w4b-protocol-1208; the owner's picks of 2026-12-08, items 9 to 11; same unshipped bump): RewardEvents (27, server to client: the recipient's server
+    //     rewards, count u8 then sequence u16, player u16, kind u8 each; Protocol.Rewards.cs), MapVoteOffer (28, server to client) and MapVote (29, client to server; Protocol.MapVote.cs: a rotating
+    //     server's next-map vote, ours). A scoreboard row gains the player's captures, uncaptures and defends (u8 each, after the assists) when one of them is above 0, said by bit 4 of the
+    //     row's flags (so a row without them, every Annihilation row, keeps protocol 64's 19 bytes and a full Seize Ground board fits one packet: the writer keeps every one of a match's 16 rows and lists the spectators that fit after them, 2 of 4 long names on
+    //     the fullest board (W4b review M1; Protocol.ScoreboardLayout)). The simulation
+    //     counts them and decides the rewards (SmSim Rewards.cs); no movement, damage, timing or team score change; the config hash is unchanged.
+    public const ushort Version = 98;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
     /// <summary>Most spectators a server admits and a Scoreboard lists (protocol 46), so the Scoreboard stays within one packet.</summary>
@@ -628,7 +641,7 @@ public static partial class Protocol
     /// <summary>Bytes of a BlobRequest message.</summary>
     public const int BlobRequestBytes = 1 + 4 + EmblemHash.Bytes + 1;
     /// <summary>Bytes of a BlobChunk message's header (the data follows).</summary>
-    public const int BlobChunkHeaderBytes = 1 + EmblemHash.Bytes + 1 + 1 + 2;
+    public const int BlobChunkHeaderBytes = 1 + 4 + EmblemHash.Bytes + 1 + 1 + 2;   // protocol 98: + the session
     /// <summary>The loadout choices on the wire: class, primary, pistol, melee, equipment, perk 1, perk 2 (one byte each, 255 default).</summary>
     public const int ChoiceBytes = 8;
     /// <summary>Most player ids in one <see cref="AppearanceQuery"/>.</summary>
@@ -636,6 +649,12 @@ public static partial class Protocol
     /// <summary>Bytes of a Scoreboard row without its name (protocol 22: 10 + the appearance version; protocol 40: + the equipment item; protocol 41: + the
     /// name's length byte; protocol 50: + the u16 ping; protocol 58: + the flags byte). The name's bytes follow (at most <see cref="PlayerNames.MaxLength"/>).</summary>
     public const int ScoreRowBytes = 19;   // protocol 64: + headshots and assists
+    /// <summary>Protocol 98 (W4b): the bytes a scoreboard row adds when it carries counters (captures, uncaptures, defends; row flag bit 4, <see cref="RowCountersFlag"/>).</summary>
+    public const int ScoreRowCounterBytes = 3;
+    /// <summary>Protocol 98 (W4b): the row flag that says captures, uncaptures and defends follow the assists (only when one of them is above 0, so a row without them keeps protocol 64's bytes).</summary>
+    public const int RowCountersFlag = 16;
+    /// <summary>Whether a row carries the counters on the wire (protocol 98): any of them above 0 (clamped to a byte).</summary>
+    public static bool HasRowCounters(ScoreEntry e) => e.Captures > 0 || e.Uncaptures > 0 || e.Defends > 0;
     /// <summary>A scoreboard row's ping on the wire when the server has no measurement yet (protocol 50).</summary>
     public const ushort UnknownPing = ushort.MaxValue;
     /// <summary>Shot offsets travel as signed 16-bit integers in 1/10000 rad (±3.2767 rad).</summary>
@@ -749,6 +768,12 @@ public static partial class Protocol
         BotStatus = 25,
         /// <summary>Host rules M2 (protocol 96): client to server, the developer tools' NEW MATCH: mode, map, host rules and content profile (Protocol.Dev.cs).</summary>
         DevNewMatch = 26,   // host rules M2 (24 is the death screen M4's KillInfo, 25 bot M0's BotStatus)
+        /// <summary>W4b (protocol 98): server to client, the recipient's server rewards (Protocol.Rewards.cs).</summary>
+        RewardEvents = 27,
+        /// <summary>W4b (protocol 98): server to client, a rotating server's next-map vote (Protocol.MapVote.cs).</summary>
+        MapVoteOffer = 28,
+        /// <summary>W4b (protocol 98): client to server, a player's next-map vote (Protocol.MapVote.cs).</summary>
+        MapVote = 29,
     }
 
     /// <summary>Host rules review F1: the nonce of a packet of the Challenge kind (any protocol's layout: kind, nonce u32 first), or null for another kind or a shorter packet.</summary>
@@ -831,7 +856,7 @@ public static partial class Protocol
             case BlobChunk c:
                 if (c.Hash.IsNone || c.Count is < 1 or > BlobTransfer.MaxChunks || c.Index < 0 || c.Index >= c.Count || c.Data is not { Length: >= 1 and <= BlobTransfer.ChunkBytes })
                     throw new ArgumentException($"A blob chunk names a hash, an index below a count of 1..{BlobTransfer.MaxChunks} and carries 1..{BlobTransfer.ChunkBytes} bytes.");
-                w.U8((byte)Kind.BlobChunk); WriteHash(w, c.Hash); w.U8((byte)c.Index); w.U8((byte)c.Count); w.U16((ushort)c.Data.Length); w.Bytes(c.Data); break;
+                w.U8((byte)Kind.BlobChunk); w.U32(c.Session); WriteHash(w, c.Hash); w.U8((byte)c.Index); w.U8((byte)c.Count); w.U16((ushort)c.Data.Length); w.Bytes(c.Data); break;
             case Leave l: w.U8((byte)Kind.Leave); w.U32(l.Session); break;
             case Challenge c:
             {
@@ -975,7 +1000,7 @@ public static partial class Protocol
                 // Scoreboard (protocol 10): tick, flags (1 teams, 2 friendly fire, 4 Seize Ground: protocol 11), score limit,
                 // time limit, [Seize Ground block], rows of 12 bytes (protocol 22: + the appearance version; protocol 40: 13, + the equipment item;
                 // protocol 41: + the display name, a length byte and 0..24 Latin-1 bytes; protocol 50: the u16 ping before the name; protocol 58: a flags byte after the ping).
-                w.U8((byte)Kind.Scoreboard); w.U32(b.ServerTick); w.U8((byte)((b.Teams ? 1 : 0) | (b.FriendlyFire ? 2 : 0) | (b.Seize is null ? 0 : 4) | (b.Spectators is { Length: > 0 } ? 8 : 0)));
+                w.U8((byte)Kind.Scoreboard); w.U32(b.ServerTick); int boardFlagsAt = w.Length; byte boardFlags = (byte)((b.Teams ? 1 : 0) | (b.FriendlyFire ? 2 : 0) | (b.Seize is null ? 0 : 4) | (b.Spectators is { Length: > 0 } ? 8 : 0)); w.U8(boardFlags);
                 w.U16(Count(b.ScoreLimit)); w.F32(float.IsFinite(b.TimeLimit) ? Math.Max(0f, b.TimeLimit) : 0f);
                 if (b.Seize is { } seize)
                 {
@@ -994,7 +1019,8 @@ public static partial class Protocol
                         w.U8((byte)name.Length); w.Bytes(name); w.V3(p.Center); w.F32(p.Radius); w.F32(p.HalfHeight);
                     }
                 }
-                int rows = ScoreRowsThatFit(b, w.Length);   // protocol 94: at most MaxPlayers, and only the first rows that keep the board within one packet (Protocol.Lean.cs)
+                var (rows, listedSpectators) = ScoreboardLayout(b, w.Length);   // protocol 94: within one packet; W4b review (M1): a match's 16 rows always, then the spectators that fit, then further rows (Protocol.Lean.cs)
+                if (listedSpectators == 0 && b.Spectators is { Length: > 0 }) w.SetU8(boardFlagsAt, (byte)(boardFlags & ~8));   // no spectator fits (cannot happen within the protocol limits, FullestRowsBytes): no list, flag cleared
                 w.U8((byte)rows);
                 for (int k = 0; k < rows; k++)
                 {
@@ -1003,15 +1029,17 @@ public static partial class Protocol
                     w.U16(Count(e.Kills)); w.U16(Count(e.Deaths)); w.U16(e.AppearanceVersion);
                     w.U8(e.Equipment is >= 0 and < 255 ? (byte)e.Equipment : (byte)255);   // protocol 40: the equipment item (255: none)
                     w.U16(e.PingMs < 0 ? UnknownPing : (ushort)Math.Min(e.PingMs, RttEstimator.MaxMs));   // protocol 50: the ping (ms; 65535 not known)
-                    w.U8((byte)((e.Homer ? 1 : 0) | (Math.Clamp(e.SkillStep, 0, MaxSkillStep) << 1)));   // protocol 58: the row's flags (bit 0: a living Teleport Homer carrier); protocol 96: bits 1-3 the bot's skill step
+                    bool counters = HasRowCounters(e);
+                    w.U8((byte)((e.Homer ? 1 : 0) | (Math.Clamp(e.SkillStep, 0, MaxSkillStep) << 1) | (counters ? RowCountersFlag : 0)));   // protocol 58: the row's flags (bit 0: a living Teleport Homer carrier); protocol 96: bits 1-3 the bot's skill step; protocol 98: bit 4 the counters follow
                     w.U8((byte)Math.Clamp(e.Headshots, 0, 255)); w.U8((byte)Math.Clamp(e.Assists, 0, 255));   // protocol 64: headshot kills and assists
+                    if (counters) { w.U8((byte)Math.Clamp(e.Captures, 0, 255)); w.U8((byte)Math.Clamp(e.Uncaptures, 0, 255)); w.U8((byte)Math.Clamp(e.Defends, 0, 255)); }   // protocol 98 (W4b): captures, uncaptures, defends
                     var name = Encoding.Latin1.GetBytes(PlayerNames.Sanitise(e.Name));   // protocol 41: the display name (0..24 Latin-1 bytes)
                     w.U8((byte)name.Length); w.Bytes(name);
                 }
-                if (b.Spectators is { Length: > 0 } spectators)
+                if (b.Spectators is { Length: > 0 } spectators && listedSpectators > 0)
                 {
-                    // Protocol 46: the spectators, after the rows: count, then id and display name each.
-                    int listed = Math.Min(spectators.Length, MaxSpectators);
+                    // Protocol 46: the spectators, after the rows: count, then id and display name each (W4b review: those that fit after the rows).
+                    int listed = listedSpectators;
                     w.U8((byte)listed);
                     for (int k = 0; k < listed; k++)
                     {
@@ -1028,6 +1056,9 @@ public static partial class Protocol
             case BotStatus bs: WriteBotStatus(w, bs); break;   // protocol 96 (Protocol.BotStatus.cs)
             case DevCommand dc: WriteDevCommand(w, dc); break;   // protocol 80 (Protocol.Dev.cs)
             case DevNewMatch nm: WriteDevNewMatch(w, nm); break;   // host rules M2 (Protocol.Dev.cs)
+            case RewardEvents re: WriteRewards(w, re); break;   // W4b, protocol 98 (Protocol.Rewards.cs)
+            case MapVoteOffer vo: WriteMapVoteOffer(w, vo); break;   // W4b, protocol 98 (Protocol.MapVote.cs)
+            case MapVote mv: WriteMapVote(w, mv); break;
             case DevState ds: WriteDevState(w, ds); break;   // protocol 80 (Protocol.Dev.cs)
             case DevCancelEdit ce: WriteDevCancelEdit(w, ce); break;   // protocol 80 (Protocol.DevCancel.cs)
             case DevCancelSync cs: WriteDevCancelSync(w, cs); break;
@@ -1107,6 +1138,9 @@ public static partial class Protocol
                 Kind.Pickups => ReadPickups(ref r),
                 Kind.EnemyBars => ReadBars(ref r),
                 Kind.KillInfo => ReadKillInfo(ref r),   // protocol 96 (Protocol.KillInfo.cs)
+                Kind.RewardEvents => ReadRewards(ref r),   // W4b, protocol 98 (Protocol.Rewards.cs)
+                Kind.MapVoteOffer => ReadMapVoteOffer(ref r),   // W4b, protocol 98 (Protocol.MapVote.cs)
+                Kind.MapVote => ReadMapVote(ref r),
                 Kind.Extras => packet.Length <= MaxExtrasMessageBytes ? ReadExtras(ref r) : null,   // added content's envelope: oversized is refused
                 Kind.ExtrasCommand => ReadExtrasCommand(ref r),
                 _ => null,
@@ -1153,9 +1187,10 @@ public static partial class Protocol
 
     static BlobChunk? ReadBlobChunk(ref Reader r)
     {
+        uint session = r.U32();   // protocol 98 (SEC-1)
         var hash = ReadHash(ref r); int index = r.U8(), count = r.U8(), length = r.U16();
         if (hash.IsNone || count is < 1 or > BlobTransfer.MaxChunks || index >= count || length is < 1 or > BlobTransfer.ChunkBytes) return null;
-        return new BlobChunk(hash, index, count, r.Bytes(length).ToArray());   // a length beyond the packet throws: malformed
+        return new BlobChunk(hash, index, count, r.Bytes(length).ToArray(), session);   // a length beyond the packet throws: malformed
     }
 
     static Challenge? ReadChallenge(ref Reader r)
@@ -1578,14 +1613,16 @@ public static partial class Protocol
             int ping = r.U16();   // protocol 50: ms, or UnknownPing
             if (ping > RttEstimator.MaxMs && ping != UnknownPing) return null;
             int rowFlags = r.U8();   // protocol 58
-            if ((rowFlags & ~0x0F) != 0 || (rowFlags >> 1) > MaxSkillStep) return null;   // protocol 96: bits 1-3 the skill step (0..5)
+            if ((rowFlags & ~(0x0F | RowCountersFlag)) != 0 || ((rowFlags >> 1) & 7) > MaxSkillStep) return null;   // protocol 96: bits 1-3 the skill step (0..5); protocol 98: bit 4 the counters
             int headshots = r.U8(), assists = r.U8();   // protocol 64
+            int captures = 0, uncaptures = 0, defends = 0;
+            if ((rowFlags & RowCountersFlag) != 0) { captures = r.U8(); uncaptures = r.U8(); defends = r.U8(); }   // protocol 98 (W4b): only when the row carries them
             int nameLength = r.U8();   // protocol 41: the display name
             if (nameLength > PlayerNames.MaxLength) return null;
             string name = PlayerNames.Sanitise(Encoding.Latin1.GetString(r.Bytes(nameLength)));
             if (team > (int)Team.Chaos || playerClass >= MaxClasses) return null;
             for (int j = 0; j < k; j++) if (rows[j].PlayerId == id) return null;   // one row per player
-            rows[k] = new ScoreEntry(id, (Team)team, playerClass, kills, deaths, appearance, equipment == 255 ? -1 : equipment, name, ping == UnknownPing ? -1 : ping, (rowFlags & 1) != 0, headshots, assists, rowFlags >> 1);
+            rows[k] = new ScoreEntry(id, (Team)team, playerClass, kills, deaths, appearance, equipment == 255 ? -1 : equipment, name, ping == UnknownPing ? -1 : ping, (rowFlags & 1) != 0, headshots, assists, (rowFlags >> 1) & 7, captures, uncaptures, defends);
         }
         SpectatorEntry[]? spectators = null;
         if ((flags & 8) != 0)

@@ -64,7 +64,7 @@ public class EmblemTransferTests(ITestOutputHelper output)
         for (int t = 0; t < 2000; t++)
         {
             h.Step();
-            foreach (var r in CustomFixture.Drain(raw).OfType<BlobRequest>()) raw.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, bad, r.Chunk)));
+            foreach (var r in CustomFixture.Drain(raw).OfType<BlobRequest>()) raw.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, bad, r.Chunk, session)));
         }
         Assert.False(h.Server.HasEmblem(hash));
         Assert.Contains(log, l => l.Contains("failed verification"));
@@ -148,7 +148,7 @@ public class EmblemTransferTests(ITestOutputHelper output)
                 {
                     seen.Add((h.Clock.Now.TotalMilliseconds, i, r));
                     if ((serve?.Invoke(i) ?? true) && (answer?.Invoke(i, r) ?? true) && blobs.TryGetValue(r.Hash, out var blob))
-                        raw.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, blob, r.Chunk)));
+                        raw.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, blob, r.Chunk, session)));
                 }
             }
         }
@@ -258,7 +258,7 @@ public class EmblemTransferTests(ITestOutputHelper output)
         var seen = Serve(h, new[] { (raw, session, new Dictionary<EmblemHash, byte[]>()) }, TimeSpan.FromSeconds(1));
         Assert.Equal(0, h.Server.EmblemUploads);
         Assert.DoesNotContain(seen, e => e.Request.Hash == hash);
-        for (int i = 0; i < BlobTransfer.MaxChunks; i++) raw.Send(Protocol.Write(BlobTransfer.Chunk(hash, blob, i)));   // unasked: ignored
+        for (int i = 0; i < BlobTransfer.MaxChunks; i++) raw.Send(Protocol.Write(BlobTransfer.Chunk(hash, blob, i, session)));   // unasked: ignored
         CustomFixture.RunUntil(h, () => false, TimeSpan.FromMilliseconds(20));
         Assert.False(h.Server.HasEmblem(hash));
     }

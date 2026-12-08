@@ -43,5 +43,39 @@ public sealed class RttEstimator
     public static PingQuality QualityOf(int ms) => ms < 0 ? PingQuality.Unknown : ms < GoodBelowMs ? PingQuality.Good : ms < FairBelowMs ? PingQuality.Fair : PingQuality.Poor;
 }
 
+/// <summary>
+/// SEC-1 second re-review (ours): the round trip lag compensation trusts (ms), kept apart from the scoreboard's <see cref="RttEstimator"/> and fed the same
+/// acknowledgement samples. Each sample is first clamped to the current estimate plus <c>maxRiseMs</c> (the first to <c>maxRiseMs</c> itself), then smoothed with the
+/// same 1/8 gain, so no later sample (a withheld and then released acknowledgement) moves it by more than <c>maxRiseMs</c> / 8 (8.3 ms at 2 ticks of 30 Hz), a late
+/// first one sets it to at most <c>maxRiseMs</c>, and it never exceeds the scoreboard ping fed the same samples. <see cref="Decay"/> pulls it toward 0 while the
+/// acknowledgements stall, so a peer that stops acknowledging cannot keep a raised estimate.
+/// </summary>
+public sealed class RewindRttEstimator
+{
+    double _ms = -1.0;
+
+    /// <summary>Samples taken so far.</summary>
+    public int Samples { get; private set; }
+
+    /// <summary>The estimate (ms, 0..<see cref="RttEstimator.MaxMs"/>); 0 before the first sample.</summary>
+    public double Ms => _ms < 0.0 ? 0.0 : _ms;
+
+    /// <summary>Folds in one round-trip sample (ms), first clamped to the estimate plus <paramref name="maxRiseMs"/>; a non-finite one is ignored.</summary>
+    public void Add(double sampleMs, double maxRiseMs)
+    {
+        if (!double.IsFinite(sampleMs) || !double.IsFinite(maxRiseMs)) return;
+        double ceiling = Math.Min(RttEstimator.MaxMs, Ms + Math.Max(0.0, maxRiseMs));
+        double s = Math.Clamp(sampleMs, 0.0, ceiling);
+        _ms = _ms < 0.0 ? s : Math.Clamp(_ms + RttEstimator.Gain * (s - _ms), 0.0, RttEstimator.MaxMs);
+        Samples++;
+    }
+
+    /// <summary>One step of decay toward 0 (by the 1/8 gain), for a server tick in which the acknowledgements have stalled.</summary>
+    public void Decay()
+    {
+        if (_ms > 0.0) _ms -= RttEstimator.Gain * _ms;
+    }
+}
+
 /// <summary>A scoreboard ping's colour band (protocol 50; ours): green, yellow, red, or plain when not measured.</summary>
 public enum PingQuality { Unknown, Good, Fair, Poor }

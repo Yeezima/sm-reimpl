@@ -47,6 +47,12 @@ public sealed partial record ServerOptions
     /// </summary>
     public TimeSpan MaxInterpolationDelay { get; init; } = TimeSpan.FromMilliseconds(100);
     /// <summary>
+    /// SEC-1 (S2 of the hardening review; ours): lag compensation also bounds a shot's rewind by the shooter's server-measured round trip
+    /// (<see cref="GameServer.RewindAllowanceTicks"/>), so a client that stops or delays its snapshot acknowledgements cannot rewind further than its
+    /// measured ping allows. False (<c>--old-rewind-bound</c>): the acknowledgement-only bound of protocol 37..97 (within <see cref="SmSim.SimConfig.MaxRewindTicks"/>).
+    /// </summary>
+    public bool RttRewindBound { get; init; } = true;
+    /// <summary>
     /// Class (index into <see cref="SimConfig.Classes"/>) for a client that asks for the default or for a class that does
     /// not exist. Out of range itself: class 0.
     /// </summary>
@@ -58,6 +64,13 @@ public sealed partial record ServerOptions
     public MatchRules? Match { get; init; }
     /// <summary>How often every client gets a <see cref="Scoreboard"/> (ours).</summary>
     public TimeSpan ScoreboardInterval { get; init; } = TimeSpan.FromSeconds(1);
+    /// <summary>
+    /// W4b (protocol 98; ours): the next-map vote's choices, 2 or 3 Classic map names, the rotation's own next map first (the supervisor's <c>--vote-maps</c>); null or fewer than 2: no vote.
+    /// Only a rotating match holds the vote (<see cref="SmSim.MatchRules.RotatesAfterMatch"/>; GameServer.MapVote.cs).
+    /// </summary>
+    public IReadOnlyList<string>? MapVoteChoices { get; init; }
+    /// <summary>W4b: the seed of the vote's tie draw (tests); null: random.</summary>
+    public int? MapVoteSeed { get; init; }
     /// <summary>
     /// Weather W3 (<c>--weather</c>; added content, a profile with the weather flag): the Classic PvP match's weather, a preset key (<c>none</c>, <c>clear</c>, <c>low_fog</c>, <c>rain</c>, <c>thunderstorm</c>, <c>ash_squall</c>, <c>ember_wind</c>)
     /// or <c>random</c>; null is None. Plain text here so the core never names the catalog: <c>GameServer.WeatherCreated</c> (Extras/Weather) resolves it, and a build or profile without weather ignores it.
@@ -134,7 +147,10 @@ public sealed partial class GameServer
         public int PlayerId { get; } = playerId;
         public uint Nonce { get; } = nonce;
         public uint Session { get; } = session;
-        /// <summary>The most recent copy of each input, with the acknowledgement and arrival time of its first copy.</summary>
+        /// <summary>
+        /// Buffered inputs by tick. An identical later copy (the client's redundancy) keeps the acknowledgement and arrival time of the first copy; a later copy
+        /// with any other content replaces it and is stamped with its own arrival and its batch's acknowledgement (SEC-1 re-review, <see cref="OnInputs"/>).
+        /// </summary>
         public Dictionary<uint, BufferedInput> Inputs { get; } = new();
         /// <summary>Least input slack (ms) since the last snapshot (int.MaxValue: none).</summary>
         public int SlackMs = int.MaxValue;
@@ -145,6 +161,15 @@ public sealed partial class GameServer
         public uint AckedSnapshot;
         /// <summary>Acknowledged snapshot that goes with <see cref="LastApplied"/>.</summary>
         public uint LastAppliedAck;
+        /// <summary>SEC-1: the rewind (ticks back from the tick it runs in) the round trip allowed <see cref="LastApplied"/> when it arrived (<see cref="RewindAllowanceTicks"/>); -1 none.</summary>
+        public int LastAppliedRewind = -1;
+        /// <summary>SEC-1 second re-review: the credited wait (ms, capped) of <see cref="LastApplied"/>, so a repeated input's allowance can follow a falling <see cref="RewindRtt"/>.</summary>
+        public double LastAppliedWaitMs;
+        /// <summary>
+        /// SEC-1 second re-review: when the last round-trip sample came (an acknowledgement that moved forward to a snapshot still in the send ring); a gap
+        /// longer than <see cref="RewindStallTicks"/> decays <see cref="RewindRtt"/>. An acknowledgement that only creeps along snapshots too old to time gives none.
+        /// </summary>
+        public TimeSpan RewindSampleAt;
         public TimeSpan LastHeard;
         /// <summary>Newest kill-feed sequence the client has received (it acknowledged a snapshot carrying it); entries go out oldest first after it.</summary>
         public int AckedKill;
@@ -177,6 +202,8 @@ public sealed partial class GameServer
         public readonly uint[] SentTick = new uint[TimedTicks];
         public readonly TimeSpan[] SentAt = new TimeSpan[TimedTicks];
         public RttEstimator Rtt { get; } = new();
+        /// <summary>SEC-1 second re-review: the round trip lag compensation trusts, fed the same samples as <see cref="Rtt"/> but each clamped first (<see cref="RewindRttEstimator"/>).</summary>
+        public RewindRttEstimator RewindRtt { get; } = new();
         /// <summary>Added content's commands (message kind 17): this peer's rate, made at its first command.</summary>
         public TokenBucket? Commands;
         /// <summary>Protocol 58: the rate of respawn choices taken from this peer (<see cref="OnSpawnRequest"/>).</summary>
@@ -191,6 +218,8 @@ public sealed partial class GameServer
         public TokenBucket? CancelEdits;
         /// <summary>Protocol 96 (GameServer.BotStatus.cs): the rate of bot statuses taken from this peer, and the revision of the last one (null: none yet).</summary>
         public TokenBucket? BotStatusRequests;
+        /// <summary>W4b review (M2): the rate of next-map votes taken from this peer (<see cref="OnMapVote"/>; each one answered with an offer).</summary>
+        public TokenBucket? MapVotes;
         public ushort? BotStatusRevision;
         /// <summary>Protocol 96: the bot's preset key its name comes from (null: none, a pool name), the side it was named for, a changed key waiting for the respawn and whether the player was seen dead since.</summary>
         public string? BotKey, BotKeyPending;
@@ -223,9 +252,18 @@ public sealed partial class GameServer
         if (acked == 0 || acked <= peer.AckedSnapshot) return;
         int slot = (int)(acked % TimedTicks);
         if (peer.SentTick[slot] != acked) return;
-        peer.Rtt.Add((_clock.Now - peer.SentAt[slot]).TotalMilliseconds);
+        double sample = (_clock.Now - peer.SentAt[slot]).TotalMilliseconds;
+        peer.Rtt.Add(sample);
+        peer.RewindRtt.Add(sample, RewindSpikeTicks * 1000.0 / World.Config.TickRate);   // SEC-1 second re-review: the lag compensation's own, clamped estimate
+        peer.RewindSampleAt = _clock.Now;
         peer.SentTick[slot] = 0;   // one sample per snapshot
     }
+
+    /// <summary>Test seam: the round trip a player's lag compensation trusts (ms; 0 before the first sample).</summary>
+    internal double RewindRttOfForTests(int id) => _peers.Values.Single(p => p.PlayerId == id).RewindRtt.Ms;
+
+    /// <summary>Test seam: the rewind (ticks) the round trip allowed the input a player's last tick ran (-1 none).</summary>
+    internal int RewindAllowanceOfForTests(int id) => _peers.Values.Single(p => p.PlayerId == id).LastAppliedRewind;
 
     /// <summary>Test seam: a player's smoothed ping (ms; -1 not measured yet).</summary>
     internal int PingOfForTests(int id) => _peers.Values.Single(p => p.PlayerId == id).Rtt.Ms;
@@ -334,7 +372,7 @@ public sealed partial class GameServer
             bool snapshotDue = _nextTickAt > _nextSnapshotAt;
             bool memoryRunsOut = _lastSnapshotTick is { } lastSent && World.Tick - lastSent >= SmSim.World.DetonationMemoryTicks;   // codebase fix 5: a blast is kept 3 ticks; never let that many pass unsent
             if (snapshotDue || memoryRunsOut) { Guard("snapshots", SendSnapshots); _lastSnapshotTick = World.Tick; if (snapshotDue) _nextSnapshotAt += snapshotLength; TickStatsSnapshot(); }
-            if (_nextTickAt > _nextScoreboardAt) { Guard("scoreboards", SendScoreboards); _nextScoreboardAt += _options.ScoreboardInterval; }
+            if (_nextTickAt > _nextScoreboardAt) { Guard("scoreboards", SendScoreboards); Guard("map vote", MapVoteTick); _nextScoreboardAt += _options.ScoreboardInterval; }   // W4b: the next-map vote (GameServer.MapVote.cs)
             Guard("bars", SendBars);   // protocol 44: Tactical Readout / Signum Link (GameServer.Bars.cs)
             if (_options.DevTools is not null) Guard("dev tools", DevToolsTick);   // protocol 80: the developer tools' bots and state (GameServer.DevTools.cs); nothing without --dev-tools
             Guard("pickups", SendPickups);   // protocol 26: dropped pickups, outside the snapshots (GameServer.Pickups.cs)
@@ -358,17 +396,18 @@ public sealed partial class GameServer
             case Hello h: OnHello(connection, h); break;
             case InputBatch b when _peers.TryGetValue(connection, out var peer) && b.Session == peer.Session: OnInputs(peer, b); NoteInputs(connection, b); break;
             case Leave l when _peers.TryGetValue(connection, out var leaving) && l.Session == leaving.Session: RemovePeer(connection, leaving); break;
-            // Protocol 22: every client message needs the session; a chunk is taken only from the connection being pulled.
+            // Protocol 22: every client message needs the session; a chunk is taken only from the connection being pulled (protocol 98, SEC-1: with that connection's session too).
             case Setup s when _peers.TryGetValue(connection, out var setting) && s.Session == setting.Session: OnSetup(connection, setting, s); NoteActivity(connection); break;
             case AppearanceQuery q when _peers.TryGetValue(connection, out var asking) && q.Session == asking.Session: OnAppearanceQuery(connection, asking, q); break;
             case BlobRequest r when _peers.TryGetValue(connection, out var pulling) && r.Session == pulling.Session: OnBlobRequest(connection, pulling, r); break;
-            case BlobChunk c when _peers.ContainsKey(connection): OnBlobChunk(connection, c); NoteActivity(connection); break;
+            case BlobChunk c when _peers.TryGetValue(connection, out var uploading) && c.Session == uploading.Session: OnBlobChunk(connection, c); NoteActivity(connection); break;
             case ExtrasCommandMessage x when _peers.TryGetValue(connection, out var commanding) && x.Session == commanding.Session: OnExtrasCommand(commanding, x); break;
             case SpawnRequest sr when _peers.TryGetValue(connection, out var spawning) && sr.Session == spawning.Session: OnSpawnRequest(spawning, sr); break;   // protocol 58
             case BotStatus bs when _peers.TryGetValue(connection, out var botPeer) && bs.Session == botPeer.Session: OnBotStatus(botPeer, bs); break;   // protocol 96 (GameServer.BotStatus.cs)
             case DevCancelEdit ce when _peers.TryGetValue(connection, out var cancelPeer) && ce.Session == cancelPeer.Session: OnDevCancelEdit(connection, cancelPeer, ce); break;   // cancel-editor (GameServer.DevCancel.cs)
             case DevCommand dc when _peers.TryGetValue(connection, out var devPeer) && dc.Session == devPeer.Session: OnDevCommand(connection, devPeer, dc); break;   // protocol 80 (GameServer.DevTools.cs)
             case DevNewMatch nm when _peers.TryGetValue(connection, out var newMatchPeer) && nm.Session == newMatchPeer.Session: OnDevNewMatch(connection, newMatchPeer, nm); break;   // host rules M2 (GameServer.NewMatch.cs)
+            case MapVote mv when _peers.TryGetValue(connection, out var votePeer) && mv.Session == votePeer.Session: OnMapVote(connection, votePeer, mv); break;   // W4b, protocol 98 (GameServer.MapVote.cs)
             case null when oldHello is { } hello: RefuseOldHello(connection, hello, packet.Length); break;
         }
     }
@@ -632,6 +671,7 @@ public sealed partial class GameServer
             peer.AckedSnapshot = Math.Max(peer.AckedSnapshot, batch.SnapshotTick);
             // That snapshot carried the kills after the ones acknowledged when it was sent, so everything up to its newest has arrived.
             if (peer.SentKills.TryGetValue(peer.AckedSnapshot, out int newest)) peer.AckedKill = Math.Max(peer.AckedKill, newest);
+            // N2 F5: Dictionary.Remove during enumeration of its own keys is allowed since .NET Core 3.0 (Remove does not bump the version), so no copy.
             foreach (uint sent in peer.SentKills.Keys)
                 if (sent <= peer.AckedSnapshot) peer.SentKills.Remove(sent);
         }
@@ -652,9 +692,11 @@ public sealed partial class GameServer
             if ((World.Config.Extras & ContentExtras.Musou) != 0) clean = clean with { Buttons = clean.Buttons & ~InputButtons.Stab };
             // executions X1: the Execute action (bit 6) reaches the world only in a match with the executions flag (Classic PvP Extended, Warfront); every other match drops it here.
             if ((World.Config.Extras & ContentExtras.Executions) == 0) clean = clean with { Buttons = clean.Buttons & ~InputButtons.Execute };
-            peer.Inputs[input.Tick] = peer.Inputs.TryGetValue(input.Tick, out var first)
-                ? first with { Input = clean }
-                : new BufferedInput(clean, peer.AckedSnapshot, _clock.Now);
+            // SEC-1 re-review (finding 1): an identical later copy (the client's redundancy resends its history unchanged) keeps the first copy's acknowledgement and
+            // arrival, so the rewind it earned is not lost to a lost first copy; a copy whose content differs (view, buttons, anything) is a new input and is stamped
+            // now, so a placeholder sent early cannot lend its wait (and its older acknowledgement) to a shot added later.
+            if (peer.Inputs.TryGetValue(input.Tick, out var first) && first.Input == clean) continue;
+            peer.Inputs[input.Tick] = new BufferedInput(clean, peer.AckedSnapshot, _clock.Now);
             peer.NewestReceived = Math.Max(peer.NewestReceived, input.Tick);
         }
     }
@@ -666,11 +708,16 @@ public sealed partial class GameServer
         World.Step(id =>
         {
             var peer = _peersByPlayer[id];
+            // SEC-1 second re-review: no round-trip sample for longer than RewindStallTicks (an honest client gives one per snapshot it receives) decays the
+            // round trip the rewind trusts toward 0, so a peer that stops acknowledging cannot keep a raised allowance.
+            if (peer.RewindRtt.Samples > 0 && _clock.Now - peer.RewindSampleAt > TimeSpan.FromSeconds((double)RewindStallTicks / World.Config.TickRate)) peer.RewindRtt.Decay();
             if (peer.Inputs.Remove(tick, out var buffered))
             {
                 peer.SlackMs = Math.Min(peer.SlackMs, (int)Math.Round((_clock.Now - buffered.Arrival).TotalMilliseconds));   // protocol 65
                 peer.LastApplied = buffered.Input; peer.LastAppliedFromClient = tick;
                 peer.LastAppliedAck = buffered.Ack;
+                peer.LastAppliedWaitMs = CreditedWaitMs((_clock.Now - buffered.Arrival).TotalMilliseconds);
+                peer.LastAppliedRewind = RewindAllowanceTicks(peer.RewindRtt, peer.LastAppliedWaitMs);
             }
             else if (_clock.Now - peer.LastHeard > _options.NeutralInputAfter)
                 peer.LastApplied = new PlayerInput(tick, 0, 0, peer.LastApplied.Yaw, InputButtons.None);
@@ -681,12 +728,18 @@ public sealed partial class GameServer
                 var last = peer.LastApplied;
                 peer.LastApplied = last with { Tick = tick, ViewTick = last.ViewTick == 0 ? 0 : last.ViewTick + (tick - last.Tick),
                     BodyTick = last.BodyTick == 0 ? 0 : last.BodyTick + (tick - last.Tick) };   // protocol 43: the bodies too
+                // SEC-1: it keeps the allowance of the input it repeats (its view moves on with the tick); since the second re-review lowered when the round trip
+                // the rewind trusts falls (a stall decays it), so repeating one input cannot hold a raised allowance either.
+                if (peer.LastAppliedRewind >= 0) peer.LastAppliedRewind = Math.Min(peer.LastAppliedRewind, RewindAllowanceTicks(peer.RewindRtt, peer.LastAppliedWaitMs));
             }
             if (peer.Bot && (World.DevFlags & DevToolsFlags.FreezeBots) != 0) return new PlayerInput(tick, 0, 0, peer.LastApplied.Yaw, InputButtons.None);   // protocol 80: the developer tools' frozen bots (flags are set only on a loopback-only --dev-tools server)
-            return WithBoundedBody(WithBoundedView(peer.LastApplied, BoundedViewTick(peer, peer.LastApplied.ViewTick)), peer.LastAppliedAck, BodySlack);
+            var applied = WithBoundedBody(WithBoundedView(peer.LastApplied, BoundedViewTick(peer, peer.LastApplied.ViewTick)), peer.LastAppliedAck, BodySlack);
+            AppliedInputHookForTests?.Invoke(id, applied);
+            return applied;
         });
         if (World.DevFlags != DevToolsFlags.None) World.ApplyDevTools();   // protocol 80: infinite ammunition and jump-pack power (DevTools.cs)
         SeizeOwnersAid();   // death screen M3b test aid SM_SEIZE_OWNERS (loopback only; GameServer.SeizeOwnersAid.cs)
+        // N2 F5: removing the enumerated key from a Dictionary inside its own key loop is allowed since .NET Core 3.0 (Remove does not invalidate the enumerator); an Add here would not be.
         foreach (var peer in _peersByPlayer.Values)
             foreach (uint pending in peer.Inputs.Keys)
                 if (pending <= World.Tick) peer.Inputs.Remove(pending);
@@ -789,7 +842,8 @@ public sealed partial class GameServer
     /// Lag compensation trusts the client's view tick only as far back as the snapshot it had acknowledged when the
     /// input arrived allows: that snapshot minus the interpolation delay and 4 ticks. 0 (not set, or no snapshot yet)
     /// means no rewind.
-    /// A client can still fake lag by acknowledging late; <see cref="SimConfig.MaxRewindTicks"/> caps that.
+    /// A client could fake lag by acknowledging late; <see cref="SimConfig.MaxRewindTicks"/> caps that, and since SEC-1 (protocol 98) the measured round trip
+    /// bounds it too (<see cref="RewindAllowanceTicks"/>; <c>--old-rewind-bound</c> restores the acknowledgement-only bound). (Describes <see cref="BoundedViewTick"/>.)
     /// </summary>
     /// <summary>
     /// fix/hitboxes (protocol 37): an input with its view tick replaced by the bounded one; the fraction belongs to the tick the client named, so a moved
@@ -814,7 +868,42 @@ public sealed partial class GameServer
         if (viewTick == 0 || peer.LastAppliedAck == 0) return World.Tick + 1;
         // 4 ticks of slack: 2 for timing, 2 for an input whose first copies were lost (a later copy carries a newer ack).
         long slack = (long)Math.Ceiling(_options.MaxInterpolationDelay.TotalSeconds * World.Config.TickRate) + 4;
-        return (uint)Math.Max(viewTick, Math.Max(0L, (long)peer.LastAppliedAck - slack));
+        long floor = Math.Max(0L, (long)peer.LastAppliedAck - slack);
+        // SEC-1 (S2): and no further back than the measured round trip allows, so a stalled acknowledgement cannot fake lag behind a low ping.
+        if (_options.RttRewindBound && peer.LastAppliedRewind >= 0) floor = Math.Max(floor, (long)World.Tick + 1 - peer.LastAppliedRewind);
+        return (uint)Math.Max(viewTick, floor);
+    }
+
+    /// <summary>SEC-1 (ours): ticks of rewind margin beyond the round trip, the input's wait and the interpolation delay: 1 for tick rounding, 1 for a batch that still acknowledges the snapshot before, 2 for jitter.</summary>
+    internal const int RewindMarginTicks = 4;
+
+    /// <summary>
+    /// SEC-1 second re-review (ours): how far (ticks) one round-trip sample may lie above the rewind's estimate before it is smoothed (<see cref="RewindRttEstimator"/>):
+    /// 2 ticks (66.7 ms at 30 Hz), so one sample moves the estimate by at most 8.3 ms and a late first one sets it to at most 66.7 ms.
+    /// </summary>
+    internal const int RewindSpikeTicks = 2;
+
+    /// <summary>SEC-1 second re-review (ours): server ticks without a round-trip sample after which the rewind's estimate decays toward 0 by 1/8 a tick (15: 500 ms at 30 Hz; an honest client gives one per snapshot it receives, 10 to 30 a second).</summary>
+    internal const int RewindStallTicks = 15;
+
+    /// <summary>SEC-1 second re-review (ours): the most of an input's wait on the server (ticks) the allowance credits (8: 267 ms at 30 Hz; the honest client steers its wait to about 1.5 ticks on a clean link and up to about 8 with 10 % loss, see spec "Rewind wait credit").</summary>
+    internal const int RewindWaitTicks = 8;
+
+    /// <summary>The wait (ms) the allowance credits an input that waited <paramref name="waitMs"/>: 0..<see cref="RewindWaitTicks"/> ticks.</summary>
+    double CreditedWaitMs(double waitMs) => double.IsFinite(waitMs) ? Math.Clamp(waitMs, 0.0, RewindWaitTicks * 1000.0 / World.Config.TickRate) : 0.0;
+
+    /// <summary>
+    /// SEC-1 (S2 of the hardening review; ours): the furthest a shot may rewind (ticks back from the tick its input runs in) given the round trip the rewind trusts
+    /// (<paramref name="rtt"/>: each sample clamped and smoothed, decayed during a stall; 0 before the first) and how long the input waited on the server
+    /// (<paramref name="waitMs"/>, credited up to <see cref="RewindWaitTicks"/>): an honest client's view at that tick is its newest snapshot (sent one round trip
+    /// and the wait before) less its interpolation delay (at most <see cref="ServerOptions.MaxInterpolationDelay"/>), plus <see cref="RewindMarginTicks"/>.
+    /// <see cref="SmSim.SimConfig.MaxRewindTicks"/> still caps the result in the world.
+    /// </summary>
+    internal int RewindAllowanceTicks(RewindRttEstimator rtt, double waitMs)
+    {
+        double ms = rtt.Ms + CreditedWaitMs(waitMs);
+        int interpolation = (int)Math.Ceiling(_options.MaxInterpolationDelay.TotalSeconds * World.Config.TickRate);
+        return (int)Math.Ceiling(ms * World.Config.TickRate / 1000.0) + interpolation + RewindMarginTicks;
     }
 
     void SendSnapshots()
@@ -825,10 +914,11 @@ public sealed partial class GameServer
         {
             if (_peers.Count == 0) return;
             var players = World.Players.Values.ToArray();
+            // N2 F3: the shared encodings are only shortcuts; one that throws is logged and this tick's recipients each build their own (no recipient is dropped for it).
             var prepared = _peers.Count > 1 && players.Length is > 0 and <= Protocol.MaxMatchPlayers
-                ? Protocol.PrepareSnapshotPlayers(players) : null;
+                ? SharedOrNull("snapshot shared records", () => { PrepareHookForTests?.Invoke(); return Protocol.PrepareSnapshotPlayers(players); }) : null;
             // With at most one live projectile, distance cannot affect the ordering.
-            var sharedProjectiles = World.Projectiles.Count <= 1 ? ProjectilesFor(World, Vector3.Zero) : null;
+            var sharedProjectiles = World.Projectiles.Count <= 1 ? SharedOrNull("snapshot shared projectiles", () => ProjectilesFor(World, Vector3.Zero)) : null;
             var match = MatchOf(World, PickedMap is not null);
             var points = PointsOf(World);
             foreach (var (connection, peer) in _peers)
@@ -837,6 +927,19 @@ public sealed partial class GameServer
         }
         finally { _pendingShots.Clear(); }
         foreach (var (connection, peer, error) in failed ?? []) OnRecipientFault(connection, peer, "snapshot", error);
+    }
+
+    /// <summary>N2 F3: a shared part of this tick's snapshots, or null (each recipient then builds its own) when making it threw (logged, throttled, as <see cref="Guard"/>).</summary>
+    T? SharedOrNull<T>(string what, Func<T> make) where T : class
+    {
+        try { return make(); }
+        catch (Exception e) when (Recoverable(e))
+        {
+            Faults++;
+            if (ShouldNoteFault())
+                Note($"tick {World.Tick}: {what} failed, each recipient builds its own: " + (Faults <= 5 ? e.ToString() : $"{e.GetType().Name}: {e.Message}") + Unreported());
+            return null;
+        }
     }
 
     void SendSnapshotTo(int connection, Peer peer, PlayerState[] players, Protocol.PreparedSnapshotPlayers? prepared,
@@ -860,6 +963,7 @@ public sealed partial class GameServer
             Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean);
         _transport.Send(connection, Protocol.WriteSnapshot(snapshot, prepared));
         if (kills.Length != 0 || peer.KillInfoTail.Count != 0) SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)
+        if (World.RecentRewards.Count != 0) SendRewardsTo(connection, peer);   // W4b, protocol 98: the recipient's server rewards while recent (GameServer.Rewards.cs)
     }
 
     /// <summary>
@@ -924,7 +1028,8 @@ public sealed partial class GameServer
                 peer?.Rtt.Ms ?? -1,                        // protocol 50 (net/scoreboard-ping): -1 not measured yet
                 World.ClassicPvp && World.CarriesHomer(p.PlayerId),   // protocol 58 (fix/pvp-deploy-spawn): a classic PvP spawn choice for its allies
                 s.Headshots, s.Assists,                    // protocol 64 (headshot medal, scoreboard)
-                peer is { Bot: true } ? peer.SkillStep : 0);   // protocol 96: a bot's skill step (humans none)
+                peer is { Bot: true } ? peer.SkillStep : 0,   // protocol 96: a bot's skill step (humans none)
+                s.Captures, s.Uncaptures, s.Defends);      // protocol 98 (W4b): Seize Ground captures, uncaptures and defends (data only, no column yet)
         }).ToArray(), SeizeOf(World),
         Spectators: _peers.Values.Where(p => p.Spectator).OrderBy(p => p.PlayerId).Take(Protocol.MaxSpectators).Select(p => new SpectatorEntry(p.PlayerId, p.Name)).ToArray() is { Length: > 0 } listed ? listed : null);   // protocol 46
 

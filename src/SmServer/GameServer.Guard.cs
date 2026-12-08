@@ -84,6 +84,16 @@ public sealed partial class GameServer
     internal Action<int, Message?>? PacketHookForTests { get; set; }
     /// <summary>Test seam: runs before each recipient's snapshot is built, with its player id (a throw here is a recipient fault).</summary>
     internal Action<int>? SnapshotHookForTests { get; set; }
+    /// <summary>Test seam (N2 F3): runs inside the shared snapshot encoding of each tick (a throw here is a shared-part fault: every recipient builds its own).</summary>
+    internal Action? PrepareHookForTests { get; set; }
+    /// <summary>Test seam (SEC-1): each player's input as the world takes it this tick (view and body ticks bounded).</summary>
+    internal Action<int, PlayerInput>? AppliedInputHookForTests { get; set; }
+    /// <summary>Test seam (N2 F6): whether the player index holds exactly the connected peers (players and spectators), each under its own id.</summary>
+    internal bool PeerIndexConsistentForTests() =>
+        _peersByPlayer.Count == _peers.Count && _peers.Values.All(p => _peersByPlayer.TryGetValue(p.PlayerId, out var q) && ReferenceEquals(p, q));
+    /// <summary>Test seam (N2 F6): the inputs a player has buffered for later ticks (tick, the acknowledgement and arrival of the first copy, the latest copy's input).</summary>
+    internal IReadOnlyList<(uint Tick, uint Ack, TimeSpan Arrival, PlayerInput Input)> BufferedInputsForTests(int playerId) =>
+        _peersByPlayer.TryGetValue(playerId, out var peer) ? [.. peer.Inputs.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value.Ack, kv.Value.Arrival, kv.Value.Input))] : [];
 
     /// <summary>
     /// Set (once) when <see cref="ServerOptions.MaxConsecutiveTickFaults"/> ticks in a row have failed: the simulation is broken, and

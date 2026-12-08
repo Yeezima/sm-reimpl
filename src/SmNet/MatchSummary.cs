@@ -108,7 +108,10 @@ public sealed class MatchStats
 
 /// <summary>
 /// The viewer's battle record, the rows of the original's summary (locale 106085 BEST CLASS, 106086 BEST WEAPON, 106087 ENEMY KILLS, 106088 PLAYER DEATHS,
-/// 106089 KILL RATIO, 106090 TEAM ASSISTS, 106091 BEST KILLSTREAK, 106094 NEMESIS). Assists are not tracked (null).
+/// 106089 KILL RATIO, 106090 TEAM ASSISTS, 106091 BEST KILLSTREAK, 106094 NEMESIS). The record holds what the kill feed shows; the assists are not in it: the server counts
+/// them (protocol 64) and the scoreboard row carries them (<see cref="ScoreEntry.Assists"/>), where the summary can take TEAM ASSISTS from (as it can the score; protocol 98 adds the row's
+/// captures, uncaptures and defends, <see cref="ScoreEntry.Captures"/>). It does not yet: the summary still shows a dash for TEAM ASSISTS and draws none of those (a summary change waits
+/// for an owner mockup).
 /// </summary>
 public sealed record BattleRecord(
     int EnemyKills, int Deaths, double KillRatio, int BestStreak,
