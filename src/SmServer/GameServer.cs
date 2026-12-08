@@ -720,7 +720,7 @@ public sealed partial class GameServer
                     BodyTick = last.BodyTick == 0 ? 0 : last.BodyTick + (tick - last.Tick) };   // protocol 43: the bodies too
                 // SEC-1: it keeps the allowance of the input it repeats (its view moves on with the tick); since the second re-review lowered when the round trip
                 // the rewind trusts falls (a stall decays it), so repeating one input cannot hold a raised allowance either.
-                if (peer.LastAppliedRewind >= 0) peer.LastAppliedRewind = Math.Min(peer.LastAppliedRewind, RewindAllowanceTicks(peer.RewindRtt, peer.LastAppliedWaitMs));
+                                if (peer.LastAppliedRewind >= 0) peer.LastAppliedRewind = Math.Min(peer.LastAppliedRewind, RewindAllowanceTicks(peer.RewindRtt, peer.LastAppliedWaitMs));
             }
             if (peer.Bot && (World.DevFlags & DevToolsFlags.FreezeBots) != 0) return new PlayerInput(tick, 0, 0, peer.LastApplied.Yaw, InputButtons.None);   // protocol 80: the developer tools' frozen bots (flags are set only on a loopback-only --dev-tools server)
             var applied = WithBoundedBody(WithBoundedView(peer.LastApplied, BoundedViewTick(peer, peer.LastApplied.ViewTick)), peer.LastAppliedAck, BodySlack);
@@ -876,8 +876,8 @@ public sealed partial class GameServer
     /// <summary>SEC-1 second re-review (ours): server ticks without a round-trip sample after which the rewind's estimate decays toward 0 by 1/8 a tick (15: 500 ms at 30 Hz; an honest client gives one per snapshot it receives, 10 to 30 a second).</summary>
     internal const int RewindStallTicks = 15;
 
-    /// <summary>SEC-1 second re-review (ours): the most of an input's wait on the server (ticks) the allowance credits (5: 167 ms at 30 Hz; the honest client steers its wait to a tick or two, see spec "Lag-compensation bound").</summary>
-    internal const int RewindWaitTicks = 5;
+    /// <summary>SEC-1 second re-review (ours): the most of an input's wait on the server (ticks) the allowance credits (8: 267 ms at 30 Hz; the honest client steers its wait to about 1.5 ticks on a clean link and up to about 8 with 10 % loss, see spec "Rewind wait credit").</summary>
+    internal const int RewindWaitTicks = 8;
 
     /// <summary>The wait (ms) the allowance credits an input that waited <paramref name="waitMs"/>: 0..<see cref="RewindWaitTicks"/> ticks.</summary>
     double CreditedWaitMs(double waitMs) => double.IsFinite(waitMs) ? Math.Clamp(waitMs, 0.0, RewindWaitTicks * 1000.0 / World.Config.TickRate) : 0.0;
