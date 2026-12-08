@@ -661,9 +661,11 @@ public sealed partial class GameServer
             if ((World.Config.Extras & ContentExtras.Musou) != 0) clean = clean with { Buttons = clean.Buttons & ~InputButtons.Stab };
             // executions X1: the Execute action (bit 6) reaches the world only in a match with the executions flag (Classic PvP Extended, Warfront); every other match drops it here.
             if ((World.Config.Extras & ContentExtras.Executions) == 0) clean = clean with { Buttons = clean.Buttons & ~InputButtons.Execute };
-            peer.Inputs[input.Tick] = peer.Inputs.TryGetValue(input.Tick, out var first)
-                ? first with { Input = clean }
-                : new BufferedInput(clean, peer.AckedSnapshot, _clock.Now);
+            // SEC-1 re-review (finding 1): an identical later copy (the client's redundancy resends its history unchanged) keeps the first copy's acknowledgement and
+            // arrival, so the rewind it earned is not lost to a lost first copy; a copy whose content differs (view, buttons, anything) is a new input and is stamped
+            // now, so a placeholder sent early cannot lend its wait (and its older acknowledgement) to a shot added later.
+            if (peer.Inputs.TryGetValue(input.Tick, out var first) && first.Input == clean) continue;
+            peer.Inputs[input.Tick] = new BufferedInput(clean, peer.AckedSnapshot, _clock.Now);
             peer.NewestReceived = Math.Max(peer.NewestReceived, input.Tick);
         }
     }
@@ -837,16 +839,23 @@ public sealed partial class GameServer
     /// <summary>SEC-1 (ours): ticks of rewind margin beyond the round trip, the input's wait and the interpolation delay: 1 for tick rounding, 1 for a batch that still acknowledges the snapshot before, 2 for jitter.</summary>
     internal const int RewindMarginTicks = 4;
 
+    /// <summary>SEC-1 re-review (ours): how far (ticks) the latest round-trip sample may lift the allowance above the smoothed round trip at once (honest jitter).</summary>
+    internal const int RewindSpikeTicks = 2;
+
     /// <summary>
     /// SEC-1 (S2 of the hardening review; ours): the furthest a shot may rewind (ticks back from the tick its input runs in) given the shooter's round trip
-    /// <paramref name="rtt"/> (the larger of the smoothed value and the latest sample; 0 before the first) and how long the input waited on the server
+    /// <paramref name="rtt"/> (the smoothed value, raised by the latest sample by at most <see cref="RewindSpikeTicks"/>; 0 before the first) and how long the input waited on the server
     /// (<paramref name="waitMs"/>): an honest client's view at that tick is its newest snapshot (sent one round trip and the wait before) less its
     /// interpolation delay (at most <see cref="ServerOptions.MaxInterpolationDelay"/>), plus <see cref="RewindMarginTicks"/>.
     /// <see cref="SmSim.SimConfig.MaxRewindTicks"/> still caps the result in the world.
     /// </summary>
     internal int RewindAllowanceTicks(RttEstimator rtt, double waitMs)
     {
-        double ms = Math.Max(0, Math.Max(rtt.Ms, rtt.LastMs)) + (double.IsFinite(waitMs) ? Math.Clamp(waitMs, 0.0, 10_000.0) : 0.0);
+        // SEC-1 re-review (finding 2): the latest sample counts only up to RewindSpikeTicks above the smoothed value, so one acknowledgement withheld and then
+        // released (a single slow sample) cannot open the allowance; a lasting rise reaches the bound through the smoothing (1/8 per sample) like the scoreboard ping.
+        double smoothed = Math.Max(0, rtt.Ms);
+        double spike = RewindSpikeTicks * 1000.0 / World.Config.TickRate;
+        double ms = Math.Max(smoothed, Math.Min(rtt.LastMs, smoothed + spike)) + (double.IsFinite(waitMs) ? Math.Clamp(waitMs, 0.0, 10_000.0) : 0.0);
         int interpolation = (int)Math.Ceiling(_options.MaxInterpolationDelay.TotalSeconds * World.Config.TickRate);
         return (int)Math.Ceiling(ms * World.Config.TickRate / 1000.0) + interpolation + RewindMarginTicks;
     }

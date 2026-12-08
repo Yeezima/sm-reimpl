@@ -31,7 +31,7 @@ public sealed class RttEstimator
 
     double _last = -1.0;
 
-    /// <summary>The latest sample in whole milliseconds (0..<see cref="MaxMs"/>), or -1 before the first (SEC-1: the lag compensation's bound takes the larger of this and <see cref="Ms"/>, so a spike counts at once).</summary>
+    /// <summary>The latest sample in whole milliseconds (0..<see cref="MaxMs"/>), or -1 before the first (SEC-1: the lag compensation's bound lets it raise <see cref="Ms"/> by at most two ticks, so honest jitter counts at once and one withheld acknowledgement does not).</summary>
     public int LastMs => _last < 0.0 ? -1 : (int)Math.Round(_last);
 
     /// <summary>The smoothed round-trip time in whole milliseconds (0..<see cref="MaxMs"/>), or -1 before the first sample.</summary>

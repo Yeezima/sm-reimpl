@@ -36,7 +36,8 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         var hostile = h.Net.Connect(At("10.0.0.66", 4000));
         var (hostileId, session) = CustomFixture.Join(h, hostile, CustomFixture.HelloFor(h, 66));
         var strangers = Enumerable.Range(0, 4).Select(i => h.Net.Connect(At("10.0.1." + (i + 1), 5000 + i))).ToList();
-        var samples = ProtocolFuzzTests.EveryKind().Select(m => Protocol.Write(m)).ToArray();
+        // The hostile peer's own valid samples leave out Leave and Hello (either would end its session at once, and the rest of the flood would only reach a stranger's paths).
+        var samples = ProtocolFuzzTests.EveryKind().Where(m => m is not (Leave or Hello)).Select(m => Protocol.Write(m)).ToArray();
         var rng = new Random(1208);
         byte[] Hostile()
         {
@@ -90,6 +91,9 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
         Assert.All(h.Clients, c => Assert.True(h.Server.World.Players.ContainsKey(c.PlayerId)));
         Assert.True(h.Server.PeerIndexConsistentForTests());
+        // SEC-1 re-review (follow-up 4): the hostile peer is still joined, so its whole flood reached a joined player's handlers and none of them threw.
+        Assert.True(h.Server.World.Players.ContainsKey(hostileId), "the hostile peer is still joined");
+        Assert.Equal(faultsBefore, h.Server.Faults);
     }
 
     [Fact]
@@ -119,6 +123,39 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         var reject = Assert.IsType<Reject>(Assert.Single(CustomFixture.Drain(raw)));
         Assert.Equal((RejectReason.ProtocolMismatch, "server protocol 98", 97u), (reject.Reason, reject.Detail, reject.Nonce));
         Assert.Contains("another version", ConnectFailure.RejectText(reject.Reason, reject.Detail));
+    }
+
+    /// <summary>
+    /// SEC-1 re-review (follow-up 3): random and corrupted added-content commands (kind 17, every tag, weather's tag 43 too) from joined players on an extended server,
+    /// for 20 s at about the command rate: no handler throws (every sender stays joined), no tick stalls. Warfront's handlers have the same fuzz in
+    /// <c>Extras/Warfront/Isolation/WarfrontCommandFuzzTests</c>.
+    /// </summary>
+    [Fact]
+    public void Random_added_content_commands_on_an_extended_server_never_fault()
+    {
+        var h = new Harness(Link, seed: 12, clients: 3, new SimConfig { Extras = ContentExtras.All });
+        h.Run(TimeSpan.FromSeconds(1), Harness.Scripted);
+        Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
+        var rng = new Random(1209);
+        int faultsBefore = h.Server.Faults;
+        uint startTick = h.Server.World.Tick;
+        for (int step = 0; step < 200; step++)
+        {
+            h.Run(TimeSpan.FromMilliseconds(100), Harness.Scripted);
+            foreach (var c in h.Clients)
+            {
+                byte tag = rng.Next(3) switch { 0 => Protocol.WeatherCommandTag, 1 => (byte)rng.Next(1, 64), _ => (byte)rng.Next(1, 256) };
+                var payload = new byte[rng.Next(4) == 0 ? rng.Next(0, Protocol.MaxExtrasCommandPayload + 1) : rng.Next(0, 9)];
+                rng.NextBytes(payload);
+                Assert.True(c.SendExtrasCommand(tag, payload));
+            }
+        }
+        output.WriteLine($"accepted {h.Server.ExtrasCommandsAccepted}, dropped {h.Server.ExtrasCommandsDropped}, faults {h.Server.Faults - faultsBefore}");
+        Assert.True(h.Server.ExtrasCommandsAccepted > 400);
+        Assert.Equal(faultsBefore, h.Server.Faults);
+        Assert.Null(h.Server.FatalError);
+        Assert.InRange(h.Server.World.Tick - startTick, 590u, 610u);
+        Assert.All(h.Clients, c => { Assert.Equal(ClientStatus.Connected, c.Status); Assert.True(h.Server.World.Players.ContainsKey(c.PlayerId)); });
     }
 
     // ---- emblem chunk session (protocol 98) ----
@@ -161,10 +198,16 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         rtt.Add(100);
         Assert.Equal(3 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 0));   // 100 ms = 3 ticks at 30 Hz
         Assert.Equal(5 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 50));   // + 50 ms waiting: 150 ms = 4.5, rounded up
-        rtt.Add(400);   // a spike counts at once (the latest sample), though the smoothed value is still 138 ms
-        Assert.Equal(12 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 0));
+        rtt.Add(400);   // a spike counts at once only up to 2 ticks over the smoothed 138 ms (SEC-1 re-review): 204.7 ms = 6.1 ticks, rounded up
         Assert.Equal(400, rtt.LastMs);
         Assert.Equal(138, rtt.Ms);
+        Assert.Equal(7 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 0));
+        rtt.Add(150);   // a sample under the smoothed value plus 2 ticks counts whole (smoothed 139.6 ms, latest 150 ms = 4.5 ticks)
+        Assert.Equal(5 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 0));
+        var low = new RttEstimator();
+        low.Add(20);
+        low.Add(10);   // a latest sample below the smoothed value never lowers it (smoothed 18.75 ms rounds to 19)
+        Assert.Equal(1 + 3 + 4, h.Server.RewindAllowanceTicks(low, 0));
     }
 
     /// <summary>
@@ -209,6 +252,89 @@ public class Sec1HardeningTests(ITestOutputHelper output)
             Assert.True(worstHonest <= worstStalled);
         }
         else Assert.True(worstStalled >= 20, $"the old bound follows the stale acknowledgement ({worstStalled} ticks)");   // the world's 15-tick cap applies later, in the shot itself
+    }
+
+    /// <summary>
+    /// SEC-1 re-review (finding 1): a raw client on a 20 ms round trip pre-sends an empty placeholder for a tick 16 ahead, then, just before that tick runs, sends
+    /// the same tick again with Fire and a view 20 ticks back. Before the fix the later copy inherited the placeholder's 530 ms wait and old acknowledgement
+    /// (a rewind of 20 ticks, past the world's 15-tick cap); now a changed copy is stamped anew and the rewind stays within the honest bound of the stall test.
+    /// </summary>
+    [Fact]
+    public void A_placeholder_sent_early_cannot_lend_its_wait_to_a_shot_added_later()
+    {
+        var h = new Harness(Link, seed: 6, clients: 0, serverOptions: new ServerOptions { JoinInterval = TimeSpan.Zero });
+        var raw = h.Net.Connect(At("10.0.0.8", 4000));
+        var (id, session) = CustomFixture.Join(h, raw, CustomFixture.HelloFor(h, 8));
+        var applied = new Dictionary<uint, PlayerInput>();
+        h.Server.AppliedInputHookForTests = (player, input) => { if (player == id) applied[input.Tick] = input; };
+        uint newest = 0, lastSent = 0, target = 0;
+        bool attacked = false;
+        for (int ms = 0; ms < 2000; ms++)
+        {
+            h.Step();
+            foreach (var m in CustomFixture.Drain(raw)) if (m is Snapshot s) newest = Math.Max(newest, s.ServerTick);
+            uint tick = h.Server.World.Tick + 2;
+            if (newest == 0 || tick == lastSent) continue;
+            lastSent = tick;
+            if (ms >= 1000 && target == 0)
+            {
+                target = h.Server.World.Tick + 16;   // the placeholder: no buttons, an honest view, sent 16 ticks early
+                raw.Send(Protocol.Write(new InputBatch([new PlayerInput(target, 0, 0, 0, InputButtons.None, ViewTick: newest - 3)], session, newest)));
+            }
+            var input = new PlayerInput(tick, 0, 0, 0, InputButtons.None, ViewTick: Math.Max(1, newest - 3));
+            if (tick == target) { input = input with { Buttons = InputButtons.Fire, ViewTick = target - 20 }; attacked = true; }   // the shot, 20 ticks back
+            raw.Send(Protocol.Write(new InputBatch([input], session, newest)));
+        }
+        Assert.True(attacked);
+        int ping = h.Server.PingOfForTests(id);
+        var shot = applied[target];
+        long rewind = (long)shot.Tick - shot.ViewTick;
+        output.WriteLine($"ping {ping} ms, the shot's rewind {rewind} ticks");
+        Assert.InRange(ping, 15, 60);
+        Assert.True((shot.Buttons & InputButtons.Fire) != 0, "the later copy's content is taken");
+        Assert.True(rewind <= 10, $"rewind {rewind} ticks");   // as an honest input with a 2-tick lead (the stall test's bound)
+    }
+
+    /// <summary>
+    /// SEC-1 re-review (finding 2): a raw client on a 20 ms round trip withholds its acknowledgements for half a second, then acknowledges one snapshot newer (a single
+    /// 500 ms sample) and stalls there while its views fall behind. Before the fix that one sample set the allowance (500 ms: 22 ticks); now the latest sample counts
+    /// only 2 ticks over the smoothed round trip (which a single sample moves by 1/8), so the rewind stays near the measured ping.
+    /// </summary>
+    [Fact]
+    public void One_withheld_then_released_acknowledgement_cannot_open_the_rewind()
+    {
+        var h = new Harness(Link, seed: 7, clients: 0, serverOptions: new ServerOptions { JoinInterval = TimeSpan.Zero });
+        var raw = h.Net.Connect(At("10.0.0.9", 4000));
+        var (id, session) = CustomFixture.Join(h, raw, CustomFixture.HelloFor(h, 9));
+        var rewinds = new List<(uint Tick, long Rewind)>();
+        h.Server.AppliedInputHookForTests = (player, input) => { if (player == id && input.ViewTick != 0) rewinds.Add((input.Tick, (long)input.Tick - input.ViewTick)); };
+        uint newest = 0, held = 0, released = 0, lastSent = 0;
+        int pingBefore = -1;
+        for (int ms = 0; ms < 2500; ms++)
+        {
+            h.Step();
+            foreach (var m in CustomFixture.Drain(raw)) if (m is Snapshot s) newest = Math.Max(newest, s.ServerTick);
+            uint tick = h.Server.World.Tick + 2;
+            if (newest == 0 || tick == lastSent) continue;
+            lastSent = tick;
+            if (ms >= 1000 && held == 0) { held = newest; pingBefore = h.Server.PingOfForTests(id); }
+            uint ack = newest;
+            if (held != 0)
+            {
+                if (released == 0 && ms >= 1500) released = held + 1;   // after 500 ms: one snapshot newer, sent about 500 ms ago
+                ack = released != 0 ? released : held;
+            }
+            uint view = Math.Max(1, ack - 3);   // the view stays with the acknowledged snapshot as the ticks run on
+            raw.Send(Protocol.Write(new InputBatch([new PlayerInput(tick, 0, 0, 0, InputButtons.None, ViewTick: view)], session, ack)));
+        }
+        Assert.NotEqual(0u, released);
+        int pingAfter = h.Server.PingOfForTests(id);
+        long worstAfter = rewinds.Where(r => r.Tick > h.Server.World.Tick - 20).Max(r => r.Rewind);
+        output.WriteLine($"ping {pingBefore} ms before, {pingAfter} ms after the released acknowledgement; worst rewind at the end {worstAfter} ticks");
+        Assert.InRange(pingBefore, 15, 60);
+        Assert.True(pingAfter > pingBefore, "the released acknowledgement gave one long sample");
+        // smoothed (about 20 + 480 / 8 = 80 ms) + 2 ticks + the 2-tick lead's wait: ceil(7.3) + 3 + 4 = 15 at most; the one sample alone would allow 22.
+        Assert.True(worstAfter <= 15, $"rewind {worstAfter} ticks");
     }
 
     /// <summary>An honest client on a 150 ms round trip with jitter and loss: the round trip's bound moves (almost) none of its views.</summary>

@@ -173,33 +173,45 @@ public class NetcodeFollowupTests(ITestOutputHelper output)
         Check(1);
     }
 
+    /// <summary>
+    /// SEC-1 re-review (finding 1): an identical later copy (the client's redundancy) keeps the first copy's acknowledgement and arrival, so a lost first copy costs
+    /// the input nothing; a copy whose content differs is a new input, stamped with its own arrival and the acknowledgement of its batch (so an early placeholder
+    /// cannot lend its wait to a shot added later: <see cref="Sec1HardeningTests"/> has the attack).
+    /// </summary>
     [Fact]
-    public void A_repeated_input_keeps_its_first_copys_acknowledgement_and_arrival_and_takes_the_latest_content()
+    public void A_repeated_input_keeps_its_first_copys_acknowledgement_and_arrival_and_a_changed_one_is_stamped_anew()
     {
         var h = new Harness(Link, seed: 3, clients: 0, serverOptions: new ServerOptions { JoinInterval = TimeSpan.Zero });
         var raw = h.Net.Connect(At("10.0.0.5", 1000));
         var (id, session) = CustomFixture.Join(h, raw, CustomFixture.HelloFor(h, 5));
         CustomFixture.RunUntil(h, () => h.Server.World.Tick > 60, TimeSpan.FromSeconds(3));
         uint w = h.Server.World.Tick;
-        uint tick = w + 6, ack1 = w - 5;
-        var first = new PlayerInput(tick, 0.1f, 0, 0, InputButtons.None, BodyTick: tick - PlayerCollision.MaxBodyLagTicks);
-        raw.Send(Protocol.Write(new InputBatch([first], session, ack1)));
-        CustomFixture.RunUntil(h, () => h.Server.BufferedInputsForTests(id).Count > 0, TimeSpan.FromMilliseconds(50));
-        var (_, bufferedAck, arrival, _) = Assert.Single(h.Server.BufferedInputsForTests(id), b => b.Tick == tick);
+        uint same = w + 6, changed = w + 7, ack1 = w - 5;
+        var first = new PlayerInput(same, 0.1f, 0, 0, InputButtons.None, BodyTick: same - PlayerCollision.MaxBodyLagTicks);
+        var other = first with { Tick = changed, BodyTick = changed - PlayerCollision.MaxBodyLagTicks };
+        raw.Send(Protocol.Write(new InputBatch([first, other], session, ack1)));
+        CustomFixture.RunUntil(h, () => h.Server.BufferedInputsForTests(id).Count > 1, TimeSpan.FromMilliseconds(50));
+        var (_, bufferedAck, arrival, _) = Assert.Single(h.Server.BufferedInputsForTests(id), b => b.Tick == same);
         Assert.Equal(ack1, bufferedAck);
+        var otherArrival = Assert.Single(h.Server.BufferedInputsForTests(id), b => b.Tick == changed).Arrival;
         CustomFixture.RunUntil(h, () => false, TimeSpan.FromMilliseconds(60));
         uint ack2 = h.Server.World.Tick;
-        raw.Send(Protocol.Write(new InputBatch([first with { MoveX = 0.9f }], session, ack2)));
+        // The redundancy resends the first input unchanged; the second comes again with other content (what an honest client never sends).
+        raw.Send(Protocol.Write(new InputBatch([first, other with { MoveX = 0.9f }], session, ack2)));
         CustomFixture.RunUntil(h, () => false, TimeSpan.FromMilliseconds(15));
-        var again = Assert.Single(h.Server.BufferedInputsForTests(id), b => b.Tick == tick);
-        Assert.Equal((ack1, arrival, 0.9f), (again.Ack, again.Arrival, again.Input.MoveX));   // first copy's ack and arrival, latest copy's input
-        PlayerInput? applied = null;
-        h.Server.AppliedInputHookForTests = (player, input) => { if (player == id && input.Tick == tick) applied = input; };
-        Assert.True(CustomFixture.RunUntil(h, () => applied is not null, TimeSpan.FromMilliseconds(400)));
-        Assert.Equal(0.9f, applied!.Value.MoveX);
-        // The body tick is bounded by the first copy's acknowledgement (ack1 - 7), not the later one's.
-        Assert.Equal(ack1 - 7, applied.Value.BodyTick);
-        Assert.DoesNotContain(h.Server.BufferedInputsForTests(id), b => b.Tick <= tick);
+        var again = Assert.Single(h.Server.BufferedInputsForTests(id), b => b.Tick == same);
+        Assert.Equal((ack1, arrival, 0.1f), (again.Ack, again.Arrival, again.Input.MoveX));   // the identical copy: first copy's ack and arrival
+        var restamped = Assert.Single(h.Server.BufferedInputsForTests(id), b => b.Tick == changed);
+        Assert.Equal((ack2, 0.9f), (restamped.Ack, restamped.Input.MoveX));   // the changed copy: its own batch's ack, its own content
+        Assert.True(restamped.Arrival > otherArrival, "the changed copy is stamped with its own arrival");
+        var applied = new Dictionary<uint, PlayerInput>();
+        h.Server.AppliedInputHookForTests = (player, input) => { if (player == id && input.Tick is var t && (t == same || t == changed)) applied[t] = input; };
+        Assert.True(CustomFixture.RunUntil(h, () => applied.Count == 2, TimeSpan.FromMilliseconds(400)));
+        Assert.Equal(0.9f, applied[changed].MoveX);
+        // The body tick is bounded by the acknowledgement each buffered copy holds (ack - 7): the first copy's for the identical resend, the later batch's for the changed one.
+        Assert.Equal(ack1 - 7, applied[same].BodyTick);
+        Assert.Equal(ack2 - 7, applied[changed].BodyTick);
+        Assert.DoesNotContain(h.Server.BufferedInputsForTests(id), b => b.Tick <= changed);
     }
 
     [Fact]
