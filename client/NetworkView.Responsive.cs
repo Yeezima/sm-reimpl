@@ -26,6 +26,9 @@ public partial class NetworkView
     bool NoPredictedHits => _noPredictedHits ??= CmdFlag("no-predicted-hits") || OldNetFeel;
     bool? _noPredictedHits;
     readonly PredictedHitLedger _predictedHits = new();
+    /// <summary><c>--bot-predicted-hits</c> (test aid, sound-reliability-1209): a test bot predicts its own ranged hits as a human client does (the hit marker and confirmation on the shot's frame), so the audit sees the predicted path.</summary>
+    bool BotPredictedHits => _botPredictedHits ??= CmdFlag("bot-predicted-hits");
+    bool? _botPredictedHits;
 
     /// <summary>The latency switches and the readout, applied to the connection's options.</summary>
     ClientOptions WithNetFeelArgs(ClientOptions o)
@@ -63,7 +66,7 @@ public partial class NetworkView
     /// </summary>
     void PredictOwnHit(PlayerState me, WeaponSpec weapon, int victim, ShotHit hit)
     {
-        if (NoPredictedHits || _bot || _client is null || _config is null || victim <= 0 || weapon.Delivery != DeliveryKind.Raycast || hit is not (ShotHit.Body or ShotHit.Head)) return;
+        if (NoPredictedHits || (_bot && !BotPredictedHits) || _client is null || _config is null || victim <= 0 || weapon.Delivery != DeliveryKind.Raycast || hit is not (ShotHit.Body or ShotHit.Head)) return;
         var target = System.Linq.Enumerable.FirstOrDefault(_lastOthers, o => o.PlayerId == victim);
         if (target.PlayerId != victim || !target.Alive) return;
         bool teams = _client.Scoreboard?.Teams ?? true;
@@ -73,7 +76,7 @@ public partial class NetworkView
         _hudView?.ShowHitMarker(false, head);
         _client.NoteHitMarker(predicted: true);
         if (Loadouts.InHand(_config, me) is { } w && _soundTriggers?.File(w.Name) is { } wf && wf.Of("player_hit_something_action").FirstOrDefault() is { } confirm)
-            HitConfirmSound(confirm, new HitReport(1, 0f, 0f, 0, victim, head, false, false, false, 0f, 0f, OwnHitArmoured(victim) ?? true), w.Name);
+            HitConfirmSound(confirm, new HitReport(1, 0f, 0f, 0, victim, head, false, false, false, 0f, 0f, OwnHitArmoured(victim) ?? true), w.Name, "predicted");
     }
 
     /// <summary>
