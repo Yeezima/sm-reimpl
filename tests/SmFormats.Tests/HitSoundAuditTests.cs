@@ -123,4 +123,11 @@ public class HitVoiceRulesTests
     [InlineData(false, true, false, false)]
     public void A_hit_thief_passes_over_voices_not_sounded_yet(bool on, bool thiefIsHit, bool sounded, bool expected) =>
         Assert.Equal(expected, HitVoiceRules.PassOver(on, thiefIsHit, sounded));
+
+    [Theory]
+    [InlineData(true, true, true, true)]     // a hit thief takes another hit only in the second round
+    [InlineData(true, false, true, false)]   // a plain thief: no first round
+    [InlineData(false, true, true, false)]   // --old-hit-steal
+    public void A_hit_thief_passes_over_other_hits_first(bool on, bool thiefIsHit, bool candidateIsHit, bool expected) =>
+        Assert.Equal(expected, HitVoiceRules.PassOver(on, thiefIsHit, candidateSounded: true, candidateIsHit));
 }

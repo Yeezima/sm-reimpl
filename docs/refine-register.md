@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 940 rows of the changes document.
+Scanned 5061 spec table rows: **3814 tagged**, 815 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 941 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -41,7 +41,7 @@ Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data wi
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
 | HUD and hit feedback (critical) | 142 | 136 | 96 | 20 | 0 |
-| Sound mix (critical) | 318 | 299 | 230 | 68 | 0 |
+| Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 124 | 112 | 96 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 54 | 48 | 30 | 25 | 0 |
@@ -53,15 +53,15 @@ Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 423 | 419 | 163 | 156 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3811** | 3478 | 2594 | 1138 | 37 |
+| **All areas** | **3814** | 3481 | 2597 | 1138 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2535 |
-| confidence: medium | 1301 |
-| confidence: low | 1180 |
+| kind: ours | 2538 |
+| confidence: medium | 1302 |
+| confidence: low | 1182 |
 | notes: ours | 516 |
 | kind: interpretation | 495 |
 | notes: estimate | 445 |
@@ -2393,7 +2393,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-E229B219` | Team colour sets | ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue toward magenta from #E61412: CIE76 deuteranopia 36.1 to 41.0, protanopia 69.5, tritanopia 75.2, normal 87.0; 12.1 from the original red); BLUE / RED #4499FF / #F0302A (normal 125.7, deut 118.4… (CIE76 ΔE (Machado 2009, severity 1, linear sRGB, D65)) | kind: ours | owner 2026-12-01 (sets, "Nudge Original too", ΔE 40); colours ours (mockup r2 07) | Team colour sets: compare with SM1 with side-by-side screenshots in the same spot. Ours: ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue… | ☐ |
 | `R-49DEF29F` | Team colours: where | the name tags and the point markers (with their capture bars and words) through a recolour of their segments: the HUD's gold pixels take the ally colour and its red the enemy colour at the pixel's own brightness; ORIGINAL keeps the gold and turns the red's… | kind: ours; confidence: medium | owner 2026-12-01; the method ours | Team colours: where: compare with SM1 with side-by-side screenshots in the same spot. Ours: the name tags and the point markers (with their capture bars and… | ☐ |
 
-### Sound mix (gameplay-critical) (318)
+### Sound mix (gameplay-critical) (321)
 
 *Spec section: Sound playback (M26b; client only, not simulated)*
 
@@ -2540,6 +2540,14 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-ADBBE7F9` | Evade roll of others | at a ground roll's start (not a jump-pack dash, which keeps `fx_jump_evade`): `play_evade_start` posted on the roller (two foley layers and the footstep-set armour thud, the install's own); heard as movement. Before: none (the roll clips carry only foot… (event) | kind: ours; confidence: medium | owner ("Yes, from the install's sounds") | Evade roll of others: compare with SM1 by listening A/B at the same distance and state. Ours: at a ground roll's start (not a jump-pack dash, which keeps… | ☐ |
 | `R-CBDCA9F5` | Protection | other players' movement and far-movement posts are not stolen at the voice cap, not killed by another source's instance limit and not dropped by the pool while at most 20 of them hold positioned voices of the 48; the same emitter's next step still cuts the… (voices) | kind: ours; confidence: low | owner ("Yes, never cut off"); the bound ours | Protection: compare with SM1 by listening A/B at the same distance and state. Ours: other players' movement and far-movement posts are not stolen at the… | ☐ |
 | `R-5B5DFD54` | Direction | clear (default): another player's voices pan with `AudioStreamPlayer3D.PanningStrength` 1.8 (Godot's own 1) and a source straight behind is 12 low-pass units duller (cosine blend); `--sound-natural-position`: Godot's own panning, no behind cue (ranges, levels… (factor, units) | kind: ours; confidence: low | owner ("clear direction ... launch option only") | Direction: compare with SM1 by listening A/B at the same distance and state. Ours: clear (default): another player's voices pan with… | ☐ |
+
+*Spec section: On-hit sound reliability (sound-reliability-1209; owner 2026-12-08; client only, presentation only, no protocol or simulation change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-89888FBB` | On-hit steal protection | a playing on-hit voice is not taken by a voice that is not an on-hit one at the voice cap while at most 16 positioned (6 flat) on-hit voices hold players; beyond that they are ordinary voices; `--old-hit-steal` restores the steal by priority, quietness and… (voices) | kind: ours; confidence: low | owner 2026-12-08 ("make sounds reliable"); the bounds ours (a third of each cap) | On-hit steal protection: compare with SM1 by listening A/B at the same distance and state. Ours: a playing on-hit voice is not taken by a voice that is not an on-hit… | ☐ |
+| `R-31BBFB7B` | On-hit priority at the cap | an on-hit voice at the cap takes a player whatever the data's priority while within the bound above (the victim is the usual pick: lowest priority, then quietest, then oldest of the unprotected voices) (voices) | kind: ours; confidence: low | owner 2026-12-08; the rule ours | On-hit priority at the cap: compare with SM1 by listening A/B at the same distance and state. Ours: an on-hit voice at the cap takes a player whatever the data's… | ☐ |
+| `R-EF3C9CD9` | On-hit thief passes over unsounded starts | an on-hit voice that steals first passes over voices whose `Play()` still waits for the end of the frame (a 3D start of the same frame) and over other on-hit voices, taking one only when no other voice can be taken, so a burst of hits in one frame does not… (voices) | kind: ours; confidence: medium | measured cause (same-frame steals, perf-fx-sound S2's deferred start); the rule ours | On-hit thief passes over unsounded starts: compare with SM1 by listening A/B at the same distance and state. Ours: an on-hit voice that steals first passes over voices whose Play()… | ☐ |
 
 *Spec section: Match sounds and menu sounds (fidelity gap 9; client only, not simulated, no protocol change)*
 
@@ -6771,6 +6779,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-B7A40464` | The dash attack in eight directions (feel/charge-directions; protocol 39) | The dash attack lunged along the view whatever keys were held (protocol 30, our reading); the data has only the forward clip `SM_JMP_DashAtk_F` | The lunge goes the stick's way at the melee press, the nearest of eight directions (W, A, S, D and the diagonals) around the view; no stick: along the view. The body turns to the lunge and plays the forward clip (ours: no other clip exists) | Owner's knowledge 2026-10-29 ("you should be able to hold A or D or S and go in other directions, as well as the usual combinations for more directions W+A, S+D"); spec "Charge directions" | The dash attack in eight directions…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-0242E783` | Footsteps slightly quieter (sound/footsteps-2) | The footsteps play at the level the banks give them (the data's node, RTPC and bus volumes; how a positive RTPC offset is bounded is our reading, section 2 "Footsteps, second pass") | Every footstep a clip's foot tag posts (`evt_left_foot`, `evt_right_foot`, their `_rush` sprint versions and `evt_bullrush_stop_*`; both sides, the Ork Boy too) plays 3 dB under that level (`FootstepLevel.OwnerGainDb`; 3 dB is ours for "slightly"); landings and the evade's thud keep the data's level. `--footstep-gain`… | Owner's request 2026-10-29 ("make them sound like they do in the original game exactly, with slightly lower volume. note and treat this particular request as a change from pure sm1 replication"); spec "Footsteps, second pass (sound/footsteps-2)" | Footsteps slightly quieter (sound/footsteps-2): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-01628D8D` | Classic soundscape: other players are easy to hear (sound/classic-soundscape) | Another player's footsteps, rolls, charges, jump-pack hops and landings, grunts and reloads play on the banks' own curves (a footstep is about 40 dB under a shot at 50 m, dulled to 1.4 kHz; others' steps also 3 dB under the data); the pool steals the quietest voice and the nodes' instance limits cut across sources | Classic PvP only (not Musou Mode): other players' steps (the -3 dB is kept for the own player only), movement actions, evade rolls (new: the install's own `play_evade_start` foley and armour thud, heard from the roll's start), charges, landings, grunts and barks are lifted to read at 50 m (up to 8 dB over the data, a… | Owner's interview 2026-11-13 ("its difficult to hear other player's footsteps and actions ... around the player's vicinity and the map as a whole"; heard to 50 m; carry farther: grenade explosions, weapons fire of all kinds, jump-pack take-offs and hops, ground pounds; "never cut off"; reloads within about 20 m; rolls… | Classic soundscape: other players are easy to hear…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-978DEE71` | On-hit sounds kept at a full voice pool (sound-reliability-1209) | The original's voice pool and its steal rule are not in the data; ours stole the lowest priority, then the quietest, then the oldest voice, so a quiet hit or a hit started in the same frame as a burst of other sounds could be cut or never sound | On-hit voices (ranged impacts on bodies and the level, the shooter's hit confirmation, melee and charge hits, a blast's damage smack) are not stolen by other sounds while at most 16 positioned and 6 flat of them hold voices, take a voice at the cap whatever the data's priority within that bound, and an on-hit thief… | Owner 2026-12-08 ("make sounds reliable, they should never play twice when the sound is only called for once"); the bounds are ours (refine register); spec "On-hit sound reliability (sound-reliability-1209)" | On-hit sounds kept at a full voice pool…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-25E32825` | Soft hit confirm for the shooter (sound/impacts; test switch `--hit-confirm soft` since sound/original-hits) | A ranged hit on a player plays the weapon's `player_hit_something_action` for the shooter (bolters: `play_bolter_smack`): a non-positioned smack (âˆ’32 dB) plus a layer switched on the material hit (armour: âˆ’24 dB, one voice +723 to +807 cents, a shrill tick) and a kill layer when the death state is set | Only with `--hit-confirm soft` (the default until sound/original-hits, 2026-11-04; the default is now `data`: the data's event with the victim's material, as the original) only the smack layer of the same event, 10 dB quieter (âˆ’42 dB), 500 cents lower on armour and 700 on flesh, low-passed (+45, about 2.2 kHz), at… | Owner's request 2026-10-29 ("a fainter, muddier and deeper sound for the hit effect that will play for the shooter ... call of duty world at war hit sound effects as inspiration. Mark this as a change from faithful sm1"); spec "Impacts and the shooter's hit confirm (sound/impacts)" | Soft hit confirm for the shooter (sound/impacts; test…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-631F2DF2` | Deeper, muddier impacts (sound/impacts) | Bullet impacts at the destination play the hit event as the data has it (`play_bolter_hits`: layers at +200 and +600 cents, metal and armour ricochets with a 2.5 to 3.5 kHz centroid) | The bolter family's and the stalker's impacts (`--impact-treatment bolters`, default) play 400 cents lower with a low-pass (+40, about 2.7 kHz), same level and attenuation; `ballistic` treats every hit-scan weapon's impact, `off` none | Owner's request 2026-10-29 ("make the impact sounds playing at the destination of the projectile have the same deeper, muddier treatment. It's very high pitched and jarring, for bolter weapons at least"); spec "Impacts and the shooter's hit confirm (sound/impacts)" | Deeper, muddier impacts (sound/impacts): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-46165167` | Grenades bounce shorter (fix/grenades, protocol 37) | As read from the data, a thrown frag or blind grenade (and the Ork's stikkbomb) keeps 0.3 of its speed across and 0.4 up at its one ground bounce; thrown at 47.5 m/s it goes off 4.6 to 12.3 m beyond where it first lands (hops up to 5 m high) | A ground bounce first loses speed to the blueprint's own Havok material (`restituation_override` 0.65 on the normal speed, `friction_override` 2 as a Coulomb friction impulse on the speed along the ground), then the data's fractions apply: steep landings stop where they land, shallow ones skid about a metre (0 to 1.1… | Owner's request 2026-10-29 ("grenades shouldn't bounce so far when thrown"); the rule is ours; spec "Flying hitboxes, the view fraction, the grenade bounce and the bots' damage scale" | Grenades bounce shorter (fix/grenades, protocol 37): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -7639,6 +7648,8 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-80BE700C` | Lascannon beam and scope: test aids | Effect rendering (M25b; client only, not simulated) |
 | `R-1CFEF5CE` | Effect budget | Effect rendering (M25b; client only, not simulated) |
 | `R-21D6B598` | Test aids | Sound loudness: louder and farther (sound/louder-farther; owner 2026-11-08; client only, both modes, not simulated) |
+| `R-9CC9602E` | On-hit prefetch | On-hit sound reliability (sound-reliability-1209; owner 2026-12-08; client only, presentation only, no protocol or simulation change) |
+| `R-C66CBCA3` | On-hit sound audit (test aid) | On-hit sound reliability (sound-reliability-1209; owner 2026-12-08; client only, presentation only, no protocol or simulation change) |
 | `R-9A377061` | Cache bounds | Armour rendering of a customized look (customizer T6; client only, not simulated) |
 | `R-AC078FB5` | Emblem bytes | Armour rendering of a customized look (customizer T6; client only, not simulated) |
 | `R-185BAADB` | Loading in a match | Armour rendering of a customized look (customizer T6; client only, not simulated) |

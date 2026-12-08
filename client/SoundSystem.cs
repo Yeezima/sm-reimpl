@@ -1128,7 +1128,7 @@ public partial class SoundSystem : Node
             {
                 if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
                 if (HitVoiceRules.Protects(HitGuard, x.Hit is not null, a.Hit is not null, heldHits, positioned)) continue;   // sound-reliability-1209
-                if (round == 0 && HitVoiceRules.PassOver(HitGuard, a.Hit is not null, x.Sounded)) continue;
+                if (round == 0 && HitVoiceRules.PassOver(HitGuard, a.Hit is not null, x.Sounded, x.Hit is not null)) continue;
                 if (pick.Offer(x.Voice.Priority, x.Effective, x.Started)) best = x;
             }
             if (best is not null || round == 1) return best;
