@@ -743,7 +743,11 @@ public sealed partial class FrontEndView : Control
         if (args.GetValueOrDefault("hover-at") is { } hoverAt && hoverAt.Split(',') is [var hx, var hy] && float.TryParse(hx, System.Globalization.CultureInfo.InvariantCulture, out float hoverX) && float.TryParse(hy, System.Globalization.CultureInfo.InvariantCulture, out float hoverY))   // screenshot aid (ui slice 1): a mouse move to window px x,y after a second, so the control there shows its hover state
             GetTree().CreateTimer(1.0).Timeout += () => Input.ParseInputEvent(new InputEventMouseMotion { Position = new Vector2(hoverX, hoverY), GlobalPosition = new Vector2(hoverX, hoverY) });
         if (args.ContainsKey("arm-back-prompt")) GetTree().CreateTimer(0.1).Timeout += () => _creator?.ShowBackPromptDemo();   // screenshot aid: BACK with an unsaved edit, so the KEEP CHANGES / DISCARD prompt shows
-        if (args.GetValueOrDefault("arm-tab") is { } armTab) _creator?.ShowArmTab(armTab.StartsWith("s", StringComparison.OrdinalIgnoreCase));   // screenshot aid: the Armoury's CLASS or SLOTS tab
+        if (args.GetValueOrDefault("arm-tab") is { } armTab)   // screenshot aid: the Armoury's CLASS or SLOTS tab; "match": the tab LOADOUT opens in a match (OpenInMatch: SLOTS on the active slot, an added page its own)
+        {
+            if (armTab.StartsWith("m", StringComparison.OrdinalIgnoreCase)) _creator?.OpenInMatch();
+            else _creator?.ShowArmTab(armTab.StartsWith("s", StringComparison.OrdinalIgnoreCase));
+        }
         if (args.GetValueOrDefault("armoury-focus") is { Length: > 0 } focusRow) _creator?.FocusArmouryRow(focusRow);   // screenshot aid: focus a row of the step's list (the item card shows it)
         if (args.GetValueOrDefault("preview-side") is { } side) _creator?.SetPreviewRace(side.StartsWith("c", StringComparison.OrdinalIgnoreCase) ? CustomizationCatalog.Chaos : CustomizationCatalog.SpaceMarine);
         if (_appearance?.Visible == true)

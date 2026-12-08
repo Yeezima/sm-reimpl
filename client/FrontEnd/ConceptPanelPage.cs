@@ -214,6 +214,9 @@ public partial class ConceptPanelPage : UiKit.MenuPage
     void QueueSortPlate() => CallDeferred(nameof(PlaceDeferred));
     void PlaceDeferred() => Place();
 
+    /// <summary>Rows were added after the page was laid out (an added mode's <c>MatchMenu.AddRow</c>): the next layout styles every row again, so the new ones wear the plate too (ui-slice1 repair).</summary>
+    protected void RowsChanged() { _styledScale = 0f; QueueSortPlate(); }
+
     static readonly Color Light = new(0.84f, 0.83f, 0.80f), Dark = new(0.10f, 0.06f, 0.02f);
 
     /// <summary>One column narrower than the rows area and centred in it (the page's rows fit one column), or the whole width in two columns.</summary>
@@ -291,6 +294,7 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         {
             // Plate 4: one column centred in the frame, its first row at the layout's top; it may run down to the rows area's bottom.
             float f1080 = OverlayW * _sv / FixedFrameW1080, top = _frameOrigin.Y + FixedPlateRows.W * f1080, room = Mathf.Max(0f, _rowsOrigin.Y + area.Y - top);
+            FitFixedRows(room - 6f, f1080);
             h = Mathf.Min(room, _total + 6f);
             _scroll.Position = new Vector2(_frameOrigin.X + (OverlayW * _sv - _narrowW) / 2f, top);
             _scroll.Size = new Vector2(_narrowW, h);
@@ -298,6 +302,39 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         // A scroll bar only when the rows really are taller than the room (a layout rounding never shows one).
         _scroll.VerticalScrollMode = Rows.ContentHeight() > h + 4f ? ScrollContainer.ScrollMode.Auto : ScrollContainer.ScrollMode.ShowNever;
     }
+
+    /// <summary>
+    /// Review 4 (Fable, ui-slice1 repair): the pause menu's fixed rows when more rows (an added mode's <c>MatchMenu.AddRow</c>) or a longer banner (SET ACTIVE's note) than the approved 110 px pitch leaves room for:
+    /// first the gaps between the rows close up (never under 6 px at 1080p), then the plates grow shorter (never under 0.62 of the approved height: 50 px at 1080p, room for the 35 px lettering), before a scroll bar shows. With the approved rows (Classic) nothing
+    /// changes: 724 x 81 at 110 px. Every value is worked out from the approved geometry, never from the layout as it stands, so a layout pass cannot flip between two fits. Ours.
+    /// </summary>
+    void FitFixedRows(float room, float f1080)
+    {
+        float plate0 = FixedPlateRows.Y * f1080, gap0 = (FixedPlateRows.Z - FixedPlateRows.Y) * f1080, gapMin = Mathf.Min(gap0, 6f * f1080), plateMin = 0.62f * plate0;
+        var shown = Rows.GetChildren().OfType<Control>().Where(c => c.Visible && !c.TopLevel).ToList();
+        var plates = shown.OfType<Button>().Where(b => b.ThemeTypeVariation == UiKit.MenuButtonType).ToList();
+        var others = shown.Where(c => c is not Button { ThemeTypeVariation: var t } || t != UiKit.MenuButtonType).Select(c => (Gap: c.HasMeta(UiKit.MenuColumn.GapMeta), H: c.HasMeta(UiKit.MenuColumn.GapMeta) ? c.GetCombinedMinimumSize().Y : c is Label l ? LabelHeight(l) : c.GetCombinedMinimumSize().Y)).ToList();
+        // A plate never shrinks below its own lettering and art margins (a button cannot be smaller than that, whatever its minimum size says).
+        foreach (var b in plates) plateMin = Mathf.Max(plateMin, Mathf.Min(plate0, b.GetThemeFont("font").GetHeight(b.GetThemeFontSize("font_size")) + (b.GetThemeStylebox("normal")?.GetMinimumSize().Y ?? 0f)));
+        int n = Mathf.Max(0, shown.Count - 1);
+        float Content(float gap, float plate) => plates.Count * plate + others.Sum(o => o.Gap ? o.H : Mathf.Max(plate, o.H)) + gap * n;
+        float gapFit = gap0, plateFit = plate0;
+        if (Content(gap0, plate0) > room && n > 0) gapFit = Mathf.Max(gapMin, gap0 - (Content(gap0, plate0) - room) / n);
+        if (Content(gapFit, plate0) > room)
+        {
+            float lo = plateMin, hi = plate0;
+            for (int i = 0; i < 16; i++) { float mid = (lo + hi) / 2f; if (Content(gapFit, mid) > room) hi = mid; else lo = mid; }
+            plateFit = lo;
+        }
+        bool changed = false;
+        if (Mathf.Abs(Rows.RowGap - gapFit) > 0.5f) { Rows.RowGap = gapFit; changed = true; }
+        if (Mathf.Abs(Rows.RowHeight - plateFit) > 0.5f) { Rows.RowHeight = plateFit; changed = true; }
+        foreach (var b in plates) if (Mathf.Abs(b.CustomMinimumSize.Y - plateFit) > 0.5f) { b.CustomMinimumSize = new Vector2(b.CustomMinimumSize.X, plateFit); changed = true; }
+        if (changed) _total = Rows.ContentHeight();
+    }
+
+    /// <summary>A text row's own height at its width (its wrapped lines), independent of the row height it is given.</summary>
+    static float LabelHeight(Label l) => l.GetCombinedMinimumSize().Y;
 
     void StylePlate(Button b, float s, float pitch)
     {

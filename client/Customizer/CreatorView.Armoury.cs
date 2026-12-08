@@ -63,6 +63,9 @@ public sealed partial class CreatorView
     /// <summary>Shows the CLASS or the SLOTS tab of the Armoury (screenshot aid: <c>--arm-tab class|slots</c>).</summary>
     public void ShowArmTab(bool slots) { _armSlotsTab = slots; ArmouryDirty(); }
 
+    /// <summary>Whether the Armoury's SLOTS tab is the open one (test aid: UiSelfTest's in-match LOADOUT checks).</summary>
+    public bool ArmSlotsTabOpen => _armSlotsTab;
+
     /// <summary>Whether the concept layout is on (test aid).</summary>
     public bool ArmouryOn => _arm;
 
@@ -286,7 +289,7 @@ public sealed partial class CreatorView
         // ui-slice1-build-1208 (owner): a perk slot with nothing chosen shows the pack's open four-point badge; the owner's No Perk icon stays for a stored pick that plays as no perk (another build's perk).
         string? PerkPicture(int i) { string? n = LoadoutRows.PerkShown(_catalog, options, OpenClass, i); return n is null ? "no-perk" : "install:" + (_catalog.Perks.Perk(n)?.Name ?? n); }
         bool PerkEmpty(int i) => !UiSlice1.Old && !OrkLoadout.IsOrk(Role) && LoadoutRows.PerkShown(_catalog, options, OpenClass, i, out bool foreignPerk) is null && !foreignPerk;   // the Ork Boy has no perk slots to fill: his keep today's look
-        string? PerkId(int i) => PerkEmpty(i) ? EmptySlotGlyphs.Perk : PerkPicture(i);
+        string? PerkId(int i) => !IsEmpty && PerkEmpty(i) ? EmptySlotGlyphs.Perk : PerkPicture(i);   // review low 7: a slot with no class is not an empty perk slot (its tiles keep today's look)
         string Perk(int i)
         {
             string? name = LoadoutRows.PerkShown(_catalog, options, OpenClass, i, out bool foreignPerk);
@@ -636,25 +639,55 @@ public sealed partial class CreatorView
     static readonly Color ArmEmptyInk = new(0.60f, 0.58f, 0.53f);
 
     /// <summary>
-    /// A shrunk slot card's two lines inside its inner bevel (ui-slice1-build-1208, plate 2; before, the item name rode on the bottom rim): the art's rim is 3 concept px top and bottom, plus 1 px of air; the caption sits
-    /// on the top edge, the value on the bottom edge, each box its font's own line height, one line each (a name too long for one line is clipped at the card's end, never wrapped over the rim).
+    /// A shrunk slot card's two lines inside its inner bevel (ui-slice1-build-1208, plate 2; before, the item name rode on the bottom rim). Repair after the Fable review (owner, decisions item 26, "Plate size"):
+    /// the item name keeps the size it has today (the shared fit of every value), the cards being fitted by the letters' own height (all card text is upper case: cap height to baseline), not by the font's
+    /// line height; only the small slot label steps down, and only when both lines would not otherwise fit between the rims. Air is shared evenly above, between and below.
     /// </summary>
     static void ArmCompactCardText(Label cap, Label val, float k, float s)
     {
-        float top = 3f * s, bottom = (UiTextureBuilder.ArmCard.Size.Y * k - 3f) * s;
-        float capH = cap.GetThemeFont("font").GetHeight(cap.GetThemeFontSize("font_size")), valH = val.GetThemeFont("font").GetHeight(val.GetThemeFontSize("font_size"));
-        if (capH + valH > bottom - top && capH + valH > 0f)
+        var (top, bottom) = ArmCardBevel(k, s);
+        (cap.GetParent() as Control)?.SetMeta(ArmBevelMeta, new Vector2(top, bottom));   // UiSelfTest: the letters stay between these
+        foreach (var l in new[] { cap, val }) { l.AutowrapMode = TextServer.AutowrapMode.Off; l.ClipText = true; l.VerticalAlignment = VerticalAlignment.Top; l.AddThemeConstantOverride("line_spacing", 0); }
+        val.SetMeta(ArmFitSizeMeta, val.GetThemeFontSize("font_size"));   // the size today's layout gives the value (the self-test holds the value to at least this)
+        float Glyph(Label l) => ArmCapHeight(l.GetThemeFont("font"), l.GetThemeFontSize("font_size"));
+        float gap = 1f * s, valH = Glyph(val);
+        int capSize = cap.GetThemeFontSize("font_size");
+        while (capSize > 7 && Glyph(cap) + valH + gap > bottom - top) cap.AddThemeFontSizeOverride("font_size", --capSize);
+        float capH = Glyph(cap), air = Mathf.Max(0f, bottom - top - capH - valH) / 3f;
+        Font cf = cap.GetThemeFont("font"), vf = val.GetThemeFont("font"); int vs = val.GetThemeFontSize("font_size");
+        // A one-line label draws its baseline one ascent below its top: the caption's letters start at top + air, the value's baseline sits at bottom - air.
+        cap.Position = new Vector2(cap.Position.X, top + air - (cf.GetAscent(capSize) - capH)); cap.Size = new Vector2(cap.Size.X, cf.GetHeight(capSize));
+        val.Position = new Vector2(val.Position.X, bottom - air - vf.GetAscent(vs)); val.Size = new Vector2(val.Size.X, vf.GetHeight(vs));
+    }
+
+    /// <summary>The meta on a compact card's value label holding the size today's shared fit gave it (ui-slice1 repair; UiSelfTest).</summary>
+    public const string ArmFitSizeMeta = "ui_slice1_fit_size";
+    /// <summary>The meta on a compact card holding its inner bevel's top and bottom (card pixels; UiSelfTest).</summary>
+    public const string ArmBevelMeta = "ui_slice1_bevel";
+
+    /// <summary>A slot card's inner bevel, top and bottom in the card's own pixels: the art's rim (3 concept px) plus 1 px of air, at card scale <paramref name="k"/> and window scale <paramref name="s"/>.</summary>
+    public static (float Top, float Bottom) ArmCardBevel(float k, float s) => (4f * s, (UiTextureBuilder.ArmCard.Size.Y * k - 4f) * s);
+
+    /// <summary>The band a one-line, upper-case, top-aligned label's letters fill (cap top to baseline), in its parent's pixels (UiSelfTest: the card text inside the bevel).</summary>
+    public static (float Top, float Bottom) ArmGlyphBand(Label l)
+    {
+        var f = l.GetThemeFont("font"); int size = l.GetThemeFontSize("font_size");
+        float baseline = l.Position.Y + f.GetAscent(size);
+        return (baseline - ArmCapHeight(f, size), baseline);
+    }
+
+    /// <summary>The height of a capital (H) above the baseline at <paramref name="size"/>, read from the font's glyph; 0.72 of the size when the font cannot say.</summary>
+    public static float ArmCapHeight(Font f, int size)
+    {
+        var ts = TextServerManager.GetPrimaryInterface();
+        foreach (var rid in f.GetRids())
         {
-            // Two lines that do not fit the bevel's height step down together (never overlapping, never clipped by the rims): the caption and value keep their ratio.
-            float f = (bottom - top) / (capH + valH);
-            cap.AddThemeFontSizeOverride("font_size", Math.Max(8, Mathf.FloorToInt(cap.GetThemeFontSize("font_size") * f)));
-            val.AddThemeFontSizeOverride("font_size", Math.Max(9, Mathf.FloorToInt(val.GetThemeFontSize("font_size") * f)));
-            capH = cap.GetThemeFont("font").GetHeight(cap.GetThemeFontSize("font_size")); valH = val.GetThemeFont("font").GetHeight(val.GetThemeFontSize("font_size"));
+            long g = ts.FontGetGlyphIndex(rid, size, 'H', 0);
+            if (g == 0) continue;
+            var off = ts.FontGetGlyphOffset(rid, new Vector2I(size, 0), g); var sz = ts.FontGetGlyphSize(rid, new Vector2I(size, 0), g);
+            if (sz.Y > 0f && off.Y < 0f) return Mathf.Min(-off.Y, sz.Y);
         }
-        float spare = Mathf.Max(0f, bottom - top - capH - valH) / 3f;   // even air above, between and below
-        foreach (var l in new[] { cap, val }) { l.AutowrapMode = TextServer.AutowrapMode.Off; l.ClipText = true; l.VerticalAlignment = VerticalAlignment.Center; l.AddThemeConstantOverride("line_spacing", 0); }
-        cap.Position = new Vector2(cap.Position.X, top + spare); cap.Size = new Vector2(cap.Size.X, capH);
-        val.Position = new Vector2(val.Position.X, bottom - spare - valH); val.Size = new Vector2(val.Size.X, valH);
+        return 0.72f * size;
     }
 
     /// <summary>The right column: every choice row as a concept card (icon tile at the left, the name, a gold wash when chosen); headings and notes in the one face.</summary>
