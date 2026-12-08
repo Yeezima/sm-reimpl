@@ -9,3 +9,6 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Leave out changes a tester cannot notice (tooling, docs, refactors). Optional "### " headings group long lists.
 - Add your bullets in the same pull request as the change, when it merges.
 -->
+- Online play takes less work for the server and the game: snapshots, inputs and network traffic are handled faster, so a busy match should stay smoother. Same network version as the last build: it plays with it.
+- Mapmaker: the play test uses much less memory. It starts with one bot a side (was three), the editor's views pause while the game has the focus, and a warning appears before a play test when the PC is low on memory.
+- Dev tools (F6, on a server started with dev tools): kicking or removing several bots at once no longer freezes the match for a few seconds.

@@ -272,12 +272,14 @@ public sealed partial class GameServer
 
     /// <summary>
     /// flaky-tests-1208 (lead 50 brief item 4): stops a tool bot's process without holding the tick. The kill is sent at once (<see cref="IDevBotProcess.BeginStop"/>); the wait for the process to
-    /// end (up to 3 s each) and the closing of its log run on the thread pool, so KICK ALL or REMOVE n of many bots no longer holds the server tick for n x 3 s.
+    /// end (up to 3 s each) and the closing of its log run off the tick, so KICK ALL or REMOVE n of many bots no longer holds the server tick for n x 3 s.
+    /// Lead 51 (2026-12-08): each wait runs on a thread of its own (LongRunning), not a pool thread: it blocks for up to 3 s, and on a starved pool a queued wait had not even started 30 s
+    /// later (the full test run), so the exit's one bound ran out before the waits began. A dedicated thread starts at once and leaves the pool to the game.
     /// </summary>
     void StopOffTick(IDevBotProcess process)
     {
         process.BeginStop();
-        var stop = Task.Run(process.Stop);
+        var stop = Task.Factory.StartNew(process.Stop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         lock (_toolBotStops) { _toolBotStops.RemoveAll(t => t.IsCompleted); _toolBotStops.Add(stop); }
     }
 
