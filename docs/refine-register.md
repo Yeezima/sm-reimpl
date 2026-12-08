@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5002 spec table rows: **3767 tagged**, 806 not tagged (read from data with high confidence), 429 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 929 rows of the changes document.
+Scanned 5005 spec table rows: **3770 tagged**, 806 not tagged (read from data with high confidence), 429 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 929 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 601 | 526 | 469 | 143 | 12 |
+| Movement (critical) | 604 | 529 | 472 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 150 | 104 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,18 +53,18 @@ Scanned 5002 spec table rows: **3767 tagged**, 806 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 389 | 386 | 139 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3767** | 3431 | 2557 | 1129 | 37 |
+| **All areas** | **3770** | 3434 | 2560 | 1131 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2502 |
+| kind: ours | 2505 |
 | confidence: medium | 1280 |
-| confidence: low | 1164 |
+| confidence: low | 1167 |
 | notes: ours | 507 |
 | kind: interpretation | 483 |
-| notes: estimate | 437 |
+| notes: estimate | 439 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (601)
+### Movement (gameplay-critical) (604)
 
 *Spec section: Extracted parameters*
 
@@ -911,7 +911,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-72723578` | Failing simulation | after 60 ticks in a row have failed (2 s at 30 Hz) the server logs `FATAL` and exits with code 4 so a supervisor restarts it; a single good tick resets the count; 0 = never (ticks) | kind: ours; confidence: none (low) | ours | Failing simulation: compare with SM1 by feel or video. Ours: after 60 ticks in a row have failed (2 s at 30 Hz) the server logs… | ☐ |
 | `R-6701E17F` | Bans | `--ban-file`: one IP address or CIDR range per line (the address needs a dot or a colon: a bare number is ignored), `#` comments; checked every 2 s and read again when its time or size changes (a file written in the last 2 s is read once more); banned sources… (s) | kind: ours; confidence: none (low) | ours | Bans: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: --ban-file: one IP address or CIDR range per line (the address needs… | ☐ |
 | `R-63CC1230` | Refusal detail | a content mismatch names the server's Steam build (from `appmanifest_55150.acf` two folders above the install, read-only, when present) and content fingerprint; the server logs every refusal with the client's protocol, content, config or map hash (throttled… | kind: ours; confidence: none (low) | ours | Refusal detail: compare with SM1 by feel or video. Ours: a content mismatch names the server's Steam build (from… | ☐ |
-| `R-BEA93846` | Lag-compensation bound | a shot's rewind (ticks back from the tick its input runs in) is at most ceil((round trip + the input's wait on the server) x 30 / 1000) + 3 (the 100 ms longest interpolation delay) + 4 (margin: tick rounding, a batch still acknowledging the previous snapshot… (ticks (ms for the round trip and the wait)) | kind: ours; confidence: low; notes: estimate | ours (hardening review S2, SEC-1 2026-12-08, re-review fixes the same day; the margin and the 2-tick spike cap estimates: the tests show 0 of 165 honest views… | Lag-compensation bound: compare with SM1 by feel or video. Ours: a shot's rewind (ticks back from the tick its input runs in) is at… | ☐ |
+| `R-BEA93846` | Lag-compensation bound | a shot's rewind (ticks back from the tick its input runs in) is at most ceil((round trip + the input's wait on the server) x 30 / 1000) + 3 (the 100 ms longest interpolation delay) + 4 (margin: tick rounding, a batch still acknowledging the previous snapshot… (ticks (ms for the round trip and the wait)) | kind: ours; confidence: low; notes: estimate | ours (hardening review S2, SEC-1 2026-12-08, re-review fixes the same day; the margin is an estimate: 0 honest views moved at 20 ms clean (233), 20 ms with 5… | Lag-compensation bound: compare with SM1 by feel or video. Ours: a shot's rewind (ticks back from the tick its input runs in) is at… | ☐ |
+| `R-6FC2A6F7` | Rewind round trip | the round trip the lag compensation trusts, apart from the scoreboard ping and fed the same samples (one per first acknowledgement of a timed snapshot): each sample is first clamped to 0..(the estimate + 2 ticks = 66.7 ms), the first to 0..66.7 ms, then… (ms) | kind: ours; confidence: low; notes: estimate | ours (SEC-1 second re-review 2026-12-08; 2 ticks the reviewer's estimate) | Rewind round trip: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the round trip the lag compensation trusts, apart from the scoreboard… | ☐ |
+| `R-7665EB38` | Rewind stall decay | while no round-trip sample has come for more than 15 server ticks (500 ms at 30 Hz), the rewind round trip decays toward 0 by 1/8 every tick, so a client that stops acknowledging cannot keep a raised allowance (an honest client gives a sample per snapshot it… (ticks) | kind: ours; confidence: low | ours (SEC-1 second re-review 2026-12-08) | Rewind stall decay: compare with SM1 by feel or video. Ours: while no round-trip sample has come for more than 15 server ticks… | ☐ |
+| `R-10D84F04` | Rewind wait credit | the input's wait on the server counts toward the allowance up to 5 ticks (167 ms at 30 Hz); the honest client steers its wait (protocol 65): median 44 ms, most 83 ms on a clean 20 ms link; median 177 to 188 ms, most 203 to 257 ms with 10 % loss (it keeps a… (ticks) | kind: ours; confidence: low; notes: estimate | ours (SEC-1 second re-review 2026-12-08; the reviewer's estimate) | Rewind wait credit: compare with SM1 by feel or video. Ours: the input's wait on the server counts toward the allowance up to 5… | ☐ |
 
 *Spec section: Provisional values in use*
 
@@ -6818,7 +6821,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-070CE588` | Re-join while dead | A new client on a dead player's connection or address waits until that player's respawn time has run out; a leaver's death is not scored | The original's rule for players who leave or rejoin | Dedicated server hardening | Re-join while dead: compare with SM1 by feel or video. Ours: A new client on a dead player's connection or address waits until… | ☐ |
 | `C-2B7F5013` | Server stalls and faults | At most 5 ticks per update (the rest skipped and logged); a failing packet handler or snapshot drops only that player; a failing tick is logged and skipped; 60 failing ticks in a row stop the server (exit code 4) for its supervisor to restart it | Not applicable (no dedicated server in the original) | Dedicated server hardening | Server stalls and faults: compare with SM1 by feel or video. Ours: At most 5 ticks per update (the rest skipped and logged); a failing… | ☐ |
 | `C-046B5DEE` | Bans and refusals | A ban file of addresses and CIDR ranges (no reply to banned sources); content refusals name the server's Steam build | Not applicable | Dedicated server hardening | Bans and refusals: compare with SM1 by feel or video. Ours: A ban file of addresses and CIDR ranges (no reply to banned sources)… | ☐ |
-| `C-724C8613` | Lag-compensation bound (SEC-1, protocol 98; hardening review S2) | A shot's rewind is also bounded by the shooter's server-measured round trip: at most ceil((round trip + the input's wait on the server) / tick) + 3 ticks of interpolation delay + 4 ticks of margin (the round trip the smoothed ping, raised by the latest sample by at most 2 ticks; 0 before the first; the wait counted… | Not applicable (no server rewind in the original) | Dedicated server hardening | Lag-compensation bound (SEC-1, protocol 98; hardening…: compare with SM1 by feel or video. Ours: A shot's rewind is also bounded by the shooter's server-measured… | ☐ |
+| `C-724C8613` | Lag-compensation bound (SEC-1, protocol 98; hardening review S2) | A shot's rewind is also bounded by the shooter's server-measured round trip: at most ceil((round trip + the input's wait on the server) / tick) + 3 ticks of interpolation delay + 4 ticks of margin, still within the 15-tick cap. The round trip is the lag compensation's own estimate (kept apart from the scoreboard ping… | Not applicable (no server rewind in the original) | Dedicated server hardening | Lag-compensation bound (SEC-1, protocol 98; hardening…: compare with SM1 by feel or video. Ours: A shot's rewind is also bounded by the shooter's server-measured… | ☐ |
 | `C-74AA5C71` | Shot origin and direction | The client fires along the crosshair's camera ray; the server limits the direction to a 30 degree cone, the origin to 1.5 m from the eye and no shot from behind a wall | Whether shots leave from the camera, the muzzle or the eye | Camera, aim mode, shot convergence and hit confirmation (M20) | Shot origin and direction: compare with SM1 by feel or video. Ours: The client fires along the crosshair's camera ray; the server limits… | ☐ |
 | `C-CE892E29` | Hit confirmation data | Per-recipient hit counters and the last hit (victim, flags, health after) in each snapshot | The original's hit-marker data path | Camera, aim mode, shot convergence and hit confirmation (M20) | Hit confirmation data: compare with SM1 by feel or video. Ours: Per-recipient hit counters and the last hit (victim, flags, health… | ☐ |
 | `C-5B5F9F4B` | View fraction in lag compensation (protocol 37) | Every input carries how far past its view tick the client was drawing the others (1/256 steps); hit-scan shots and cones rewind targets to that point between the two ticks, as the client interpolates them (before: the nearest whole tick, up to half a tick off: 0.27 m on a 16 m/s flier, 0.4 m at 30 m/s); melee and the… | The original was peer-hosted, so it had no server rewind | Spec "Flying hitboxes, the view fraction, the grenade bounce and the bots' damage scale" | View fraction in lag compensation (protocol 37): compare with SM1 by feel or video. Ours: Every input carries how far past its view tick the client was drawing… | ☐ |

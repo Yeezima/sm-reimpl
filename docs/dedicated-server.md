@@ -191,5 +191,5 @@ ones. At most 8 per side (the server's limit). Bots are lost when the server res
 
 - No encryption or authentication of players beyond the handshake cookie and session token (hardening review: later).
 - No interest management: every player gets every other player in each snapshot.
-- Lag compensation is bounded by the player's server-measured round trip (SEC-1, protocol 98; spec "Dedicated server hardening"), but a client that delays its acknowledgements steadily looks like a laggy one and gets the rewind its measured ping allows, up to the 500 ms cap (its ping shows on the scoreboard). `--old-rewind-bound` restores the acknowledgement-only bound.
+- Lag compensation is bounded by the player's server-measured round trip (SEC-1, protocol 98; spec "Dedicated server hardening"), but a client that delays its acknowledgements steadily looks like a laggy one and gets the rewind its measured ping allows, up to the 500 ms cap (its ping shows on the scoreboard; the rewind's own round trip climbs at most 8.3 ms a sample). A single withheld or late acknowledgement no longer opens the rewind, a stall decays it, and an input's wait counts at most 5 ticks. `--old-rewind-bound` restores the acknowledgement-only bound.
 - An idle kick or ban sends no message: the client shows a lost connection after its server timeout.
