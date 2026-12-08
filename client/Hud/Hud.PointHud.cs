@@ -11,7 +11,7 @@ namespace SmClient;
 // CAPTURE or DEFEND above, the standard, the capture bar under it; the original's light beam and pad glow are the install's effects, NetworkView.SeizeBeams.cs); a point off screen or behind is an edge pin
 // with the small word; the corner row over the score bars shows one small marker per point. Two arts (Options, Interface, POINT ICONS): NEW, the banner standards (PointBanners), and ORIGINAL, the decorator
 // movie's triangles. Colours: PointHudRules.Look -> the HUD team colours (or the HUD editor's overrides). Drawn in two passes: the movie art in SegMarkers (under the team colours' recolour, as before), and
-// everything coloured directly (the words, bars, rims, banners, the NEW corner row) in SegPoints, which has no recolour, so each coloured draw gets one colour treatment. --old-point-markers keeps the old HUD.
+// everything coloured directly (the words, bars, banners, the NEW corner row) in SegPoints, which has no recolour, so each coloured draw gets one colour treatment. --old-point-markers keeps the old HUD.
 public sealed partial class Hud
 {
     /// <summary><c>--point-icons original|new</c> (capture aid, not saved): the art for this run whatever the setting.</summary>
@@ -53,6 +53,7 @@ public sealed partial class Hud
     {
         if (_rowOriginal.Count == 0 || _rowMovie is null) return;
         int marker = _rowMarker;
+        _rowMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;   // b8b round 2 (review L1): not on the --old-hud-redraw path   // b8b: the added pieces too (they go to the add layer, not this segment)
         foreach (var (frameBase, at, frame, blink) in _rowOriginal)
         {
             _base = frameBase;
@@ -60,6 +61,7 @@ public sealed partial class Hud
             DrawWalk(_rowMovie, _rowCharacter, 0, at, (path, _) => path == "objective_marker1" ? frame : null, ch => ch == marker,
                 _ => null, null, blink, skip: path => path != "objective_marker1");
         }
+        _rowMarkDraw = false;
         EndPart();
     }
 
@@ -118,7 +120,9 @@ public sealed partial class Hud
     /// <summary>SM1's triangle (the decorator movie's marker; the dark plate for a quiet neutral point; the drawn emblem without the movie) at <paramref name="k"/> of its in-game size, no word or bar.</summary>
     void DrawOriginalMarker(Point p, Vector2 pos, float k, float alpha)
     {
-        float blink = PointBlink(p) * alpha;
+        // b8b rounds 3 and 5 (owner 2026-12-09, lead 52 item 23 for both icon sets): a contested point or one a side is taking pulses (instead of the movie's flash), the same pulse as NEW.
+        float flash = PointHudRules.MarkerOpacity(LookOf(p).Pulse, ContestPulseNow, PointBlink(p));
+        float blink = flash * alpha;
         if (PointLabel(p) != "neutral" && DrawMoviePointMarker(p, pos, blink, k, ownLetter: true))
         {
             int size = (int)MathF.Round(26f * k);
@@ -132,16 +136,16 @@ public sealed partial class Hud
         }
         else
         {
-            PointEmblem(p, pos, 46f * k);
+            PointEmblem(p, pos, 46f * k, blink);   // b8b round 5 (review nit): the emblem without the movie pulses with its letter
             int size = (int)MathF.Round(26f * k);
             Txt(p.Letter, pos.X, pos.Y + 0.36f * size, size, new Color(1f, 1f, 1f, blink), 0, 4, 2);
         }
     }
 
-    // ---------------------------------------------------------------- pass 2: words, bars, rims, banners (SegPoints)
+    // ---------------------------------------------------------------- pass 2: words, bars, banners (SegPoints)
 
     /// <summary>
-    /// The second pass: for each placed point its word, NEW banner and rim, and capture bar; then the NEW corner row. Geometry (virtual units): NEW, the 96-unit art box <see cref="PointHudRules.WorldBox"/>
+    /// The second pass: for each placed point its word, NEW banner and capture bar (no frame since b8b rounds 3-4); then the NEW corner row. Geometry (virtual units): NEW, the 96-unit art box <see cref="PointHudRules.WorldBox"/>
     /// wide in the world (pins <see cref="PointHudRules.PinBox"/>), the word's baseline <see cref="PointHudSettings.LabelOffset"/> over the crossbar, the bar <see cref="PointHudSettings.BarOffset"/> under
     /// the cloth; ORIGINAL, the movie triangle's top and bottom 30 units from its centre at in-game size.
     /// </summary>
@@ -158,11 +162,11 @@ public sealed partial class Hud
                 var p = d.Points[pl.Index];
                 var look = LookOf(p);
                 BeginScaledAbout(pl.Pos, _opt.PartScale(HudPart.PointMarkers));
-                float alpha = 1f, k;
+                float alpha = look.Pulse ? ContestPulseNow : 1f, k;   // b8b rounds 3-4: the whole contested or capturing marker (art, word, bar) pulses
                 if (!pl.Pinned)
                 {
                     var (a, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance);
-                    alpha = a; k = pts.StandardScale * fade;
+                    alpha *= a; k = pts.StandardScale * fade;
                     if (d.PointBeamPreview) BeamPreview(pl.Pos, k);
                 }
                 else k = pts.EdgeScale;
@@ -175,7 +179,6 @@ public sealed partial class Hud
                     float unit = box / PointHudRules.WorldBox;   // the editor's pixel offsets at the drawn size
                     float barW = 0.78f * box * pts.BarScale, barH = MathF.Max(4f, 0.07f * box) * pts.BarScale;
                     float barY = bottom + pts.BarOffset * unit + barH / 2f;
-                    if (look.Rim != PointSlot.None) Rim(pl.Pos.X, top, box, look.BarFill > 0f ? barY + barH / 2f : bottom, Tone(look.Rim, look.Blink), alpha * markerA);
                     DrawBanner(p, look, pl.Pos, box, alpha * markerA);
                     Word(look, pl.Pos.X, top + (pl.Pinned ? -4f * k : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.WorldWordSize * k, alpha * wordA);
                     Bar(look, new Vector2(pl.Pos.X, barY), barW, barH, alpha * markerA);
@@ -211,6 +214,9 @@ public sealed partial class Hud
         }
     }
 
+    /// <summary>b8b round 3: the contested (round 4: and capturing) pulse now (<see cref="PointHudRules.ContestPulse"/> on the HUD clock at the editor's blink speed).</summary>
+    float ContestPulseNow => PointHudRules.ContestPulse(_time * _opt.Points.BlinkSpeed);
+
     void Word(PointHudLook look, float x, float baseline, float size, float alpha)
     {
         var c = Tone(look.WordColour, look.Blink);
@@ -226,15 +232,6 @@ public sealed partial class Hud
         DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, 0.85f * alpha));
         DrawRect(new Rect2(box.Position, new Vector2(w * fill, h)), new Color(PC(look.Bar), alpha));
         DrawRect(box, new Color(0.73f, 0.70f, 0.63f, 0.9f * alpha), false, MathF.Max(1f, h * 0.18f));
-    }
-
-    /// <summary>The blink / contest frame around a standard: a soft glow and a line, slightly outside the art (plate 2).</summary>
-    void Rim(float cx, float top, float box, float bottom, Color c, float alpha)
-    {
-        float m = 0.06f * box, half = 0.5f * box;
-        var r = new Rect2(cx - half - m, top - m, 2f * (half + m), bottom - top + 2f * m);
-        DrawRect(r.Grow(0.04f * box), new Color(c, 0.18f * alpha), false, 0.06f * box);
-        DrawRect(r, new Color(c, alpha), false, MathF.Max(2f, 0.035f * box));
     }
 
     /// <summary>The NEW standard: the layers of <see cref="PointHudRules.Layers"/> in one box (<paramref name="box"/> wide, centred), masks tinted with the muted slot colour; F to H take the font letter.</summary>

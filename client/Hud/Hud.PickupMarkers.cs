@@ -16,11 +16,43 @@ public sealed partial class Hud
     public const string AmmoPickupSymbol = "AmmoPickup", GrenadePickupSymbol = "GrenadePickup";
 
     /// <summary>
+    /// b8b round 3 capture aid (none saved): <c>--hud-pickup-demo d1,d2,..</c> replaces the frame's drop icons with an ammunition and a grenade icon per distance (m), side by side across the
+    /// screen's middle, each kept or dropped by <see cref="PickupMarkRules.Shown"/> as a real drop at that distance would be (with <c>--hud-score-demo</c> to save the picture).
+    /// </summary>
+    static readonly float[]? PickupDemo = ReadPickupDemo();
+
+    static float[]? ReadPickupDemo()
+    {
+        var args = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(args, "--hud-pickup-demo");
+        if (i < 0 || i + 1 >= args.Length) return null;
+        var list = new System.Collections.Generic.List<float>();
+        foreach (var t in args[i + 1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (float.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float d) && d >= 0f) list.Add(d);
+        return list.Count > 0 ? list.ToArray() : null;
+    }
+
+    void RunPickupDemo()
+    {
+        if (PickupDemo is not { } distances) return;
+        Data.PickupMarks.Clear();
+        var size = GetViewportRect().Size;
+        for (int i = 0; i < distances.Length; i++)
+        {
+            if (!PickupMarkRules.Shown(distances[i], true)) continue;
+            float x = size.X * (i + 1f) / (distances.Length + 1f);
+            Data.PickupMarks.Add(new PickupMark(new Vector2(x - 0.03f * size.X, 0.5f * size.Y), false, distances[i]));
+            Data.PickupMarks.Add(new PickupMark(new Vector2(x + 0.03f * size.X, 0.5f * size.Y), true, distances[i]));
+        }
+    }
+
+    /// <summary>
     /// The drops' icons, far ones first: each symbol's own timeline (looped at the movie's 30 fps) at <see cref="PickupMarkRules.Scale"/> of the stage size, faded by
     /// <see cref="PickupMarkRules.Alpha"/>. Drawn only with the HUD movies loaded and the symbol exported (else none: no stand-in art).
     /// </summary>
     void DrawPickupMarkers(Vector2 vs)
     {
+        RunPickupDemo();
         if (Data.PickupMarks.Count == 0 || OldHud || _movieArt?.Movies?.Decorator is not { } deco) return;
         Data.PickupMarks.Sort((a, b) => b.Distance.CompareTo(a.Distance));
         foreach (var m in Data.PickupMarks)

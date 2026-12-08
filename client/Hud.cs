@@ -515,7 +515,7 @@ public sealed partial class Hud : Control
         Seg(SegRow);
         DrawOriginalRow();   // batch 8: the ORIGINAL corner row's triangles (recorded by the score panel), under the held-colour overrides only
         Seg(SegMarkers);
-        if (Shown(HudElement.PointMarkers)) { BeginRecolour(); DrawObjectives(vs); EndRecolour(); }
+        if (Shown(HudElement.PointMarkers)) { BeginMarkerRecolour(); DrawObjectives(vs); EndRecolour(); }
         Seg(SegPoints);
         DrawPointOverlay(vs);   // seize-point-hud-1208: the point HUD's directly coloured pieces (no recolour: one colour treatment each)
         Seg(SegCross);
