@@ -125,6 +125,7 @@ public sealed partial class GameServer
     {
         public void Send(int connection, byte[] packet) { server.Count(connection, packet.Length); server.CountKinds(packet); inner.Send(connection, packet); }
         public bool TryReceive(out int connection, out byte[] packet) => inner.TryReceive(out connection, out packet);
+        public bool TryReceiveView(out int connection, out ReadOnlySpan<byte> packet) => inner.TryReceiveView(out connection, out packet);
         public void Disconnect(int connection) => inner.Disconnect(connection);
         public void Pin(int connection) => inner.Pin(connection);
         public IPEndPoint? EndPointOf(int connection) => inner.EndPointOf(connection);

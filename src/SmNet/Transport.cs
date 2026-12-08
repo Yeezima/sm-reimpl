@@ -22,6 +22,14 @@ public interface IClientTransport
 {
     void Send(byte[] packet);
     bool TryReceive(out byte[] packet);
+    /// <summary>Reads a datagram for immediate decoding. Its bytes are valid until the next receive on this transport.</summary>
+    bool TryReceiveView(out ReadOnlySpan<byte> packet)
+    {
+        bool received = TryReceive(out var owned);
+        packet = owned;
+        return received;
+    }
+
     /// <summary>
     /// True when <see cref="Send"/> may be called from a second thread while the main thread sends and receives (fix/stall-keepalive: the keep-alive thread
     /// of <see cref="GameClient"/>). Only the real UDP client says so; the in-process, recording and replay transports do not, and the keep-alive never runs on them.
@@ -34,6 +42,14 @@ public interface IServerTransport
 {
     void Send(int connection, byte[] packet);
     bool TryReceive(out int connection, out byte[] packet);
+    /// <summary>Reads a datagram for immediate decoding. Its bytes are valid until the next receive on this transport.</summary>
+    bool TryReceiveView(out int connection, out ReadOnlySpan<byte> packet)
+    {
+        bool received = TryReceive(out connection, out var owned);
+        packet = owned;
+        return received;
+    }
+
     /// <summary>Forgets a connection (timed out or left); later packets from that address get a new id.</summary>
     void Disconnect(int connection);
     /// <summary>Marks a connection as an authenticated player, so the transport never evicts it to make room.</summary>

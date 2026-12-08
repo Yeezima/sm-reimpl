@@ -28,8 +28,8 @@ public readonly record struct PlayerBody(int Id, Vector3 Feet, Vector3 Seen, flo
 public sealed class BodyView
 {
     public static readonly BodyView Empty = new([], null);
-    readonly PlayerBody[] _bodies;
-    BodyView(PlayerBody[] sorted, Vector3? self) { _bodies = sorted; Self = self; }
+    readonly IReadOnlyList<PlayerBody> _bodies;
+    BodyView(IReadOnlyList<PlayerBody> sorted, Vector3? self) { _bodies = sorted; Self = self; }
 
     public IReadOnlyList<PlayerBody> Bodies => _bodies;
     /// <summary>The stepping player's own feet at the snapshot tick (null: not in it, e.g. dead then): the push apart counts its progress from there.</summary>
@@ -37,6 +37,14 @@ public sealed class BodyView
 
     /// <summary>This view with <paramref name="more"/> bodies added (added content's, musou/boss-collision); itself when there are none.</summary>
     public BodyView With(IReadOnlyCollection<PlayerBody> more) => more.Count == 0 ? this : Of(_bodies.Concat(more), Self);
+
+    // The movement snapshot builder owns this list. Freeze it in place after ordering it.
+    internal static BodyView Take(List<PlayerBody> bodies, Vector3? self)
+    {
+        if (bodies.Count == 0 && self is null) return Empty;
+        bodies.Sort((x, y) => x.Id.CompareTo(y.Id));
+        return new BodyView(bodies.AsReadOnly(), self);
+    }
 
     public static BodyView Of(IEnumerable<PlayerBody> bodies, Vector3? self = null)
     {
@@ -141,7 +149,7 @@ public static class PlayerCollision
         if (!c.PlayerBodies || seen is null) return null;
         int ahead = tick > seenTick ? (int)Math.Min(tick - seenTick, (uint)MaxExtrapolationTicks) : 0;
         float t = ahead * c.TickSeconds;
-        var bodies = new List<PlayerBody>();
+        var bodies = new List<PlayerBody>(seen.TryGetNonEnumeratedCount(out int count) ? count : 0);
         Vector3? me = null;
         bool sized = c.HasBodyCapsules;   // a class body with a capsule of its own (a walker): every body then carries its own, so two classes' radii add; none: the shared capsule, as always
         foreach (var p in seen)
@@ -159,7 +167,7 @@ public static class PlayerCollision
             }
             else bodies.Add(new PlayerBody(p.PlayerId, p.Position + new Vector3(move.X, move.Y, 0f), p.Position));
         }
-        return BodyView.Of(bodies, me);
+        return BodyView.Take(bodies, me);
     }
 
     /// <summary>How another body lies against the stepping one, by height.</summary>
