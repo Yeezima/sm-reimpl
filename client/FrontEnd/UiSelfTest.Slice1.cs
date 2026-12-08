@@ -60,6 +60,18 @@ public sealed partial class UiSelfTest
             // The other panel pages keep their own layout (the shared page changes only where a page asks).
             Check("slice1 pause: only the pause menu asks for the fixed plate rows", esc.FixedPlateRows != Vector4.Zero && Under<ConceptPanelPage>(_front).Where(p => p != esc).All(p => p.FixedPlateRows == Vector4.Zero && !p.CentredHeading),
                 string.Join(",", Under<ConceptPanelPage>(_front).Where(p => p != esc && p.FixedPlateRows != Vector4.Zero).Select(p => p.Name)));
+            // Review 4 (ui-slice1 repair): an added mode's extra row and a long banner (SET ACTIVE's note) close the gaps, then the plates, up rather than push the banner under a scroll bar. Two extra rows with a three-line banner still need the scroll bar at 1080p: the plates stop at their lettering's own height (known limit).
+            for (int i = 0; i < 1; i++) esc.AddRow("EXTRA ROW " + (i + 1), () => { });
+            esc.Banner = "RESPAWN IN 7\nTACTICAL MARINE (CUSTOM 3) IS YOUR ACTIVE LOADOUT: YOU RESPAWN WITH IT AS SOON AS THE TIMER ALLOWS, AND IT STAYS ACTIVE FOR EVERY LATER RESPAWN OF THIS MATCH";
+            esc.Visible = false; await Frames(2);
+            esc.Open(alive: true); await Frames(8);
+            var scroll = Under<ScrollContainer>(esc).FirstOrDefault();
+            var banner = esc.FindChild("MatchBanner", true, false) as Control;
+            var plates = Under<Button>(esc).Where(b => b.Visible && (b.Name == "MenuLoadout" || b.Name == "MenuOptions" || b.Name == "MenuLeavematch" || b.Text.StartsWith("EXTRA ROW", StringComparison.OrdinalIgnoreCase))).ToList();   // the plate rows (RESUME is the tray's main action)
+            Check("slice1 pause: an added row and a long banner fit without a scroll bar, the banner inside the rows area, the plates 724 wide and no taller than 81",
+                scroll is not null && banner is not null && scroll.VerticalScrollMode == ScrollContainer.ScrollMode.ShowNever && banner.GetGlobalRect().End.Y <= scroll.GetGlobalRect().End.Y + 1f
+                && plates.Count >= 4 && plates.All(b => Mathf.Abs(b.Size.X / f - 724f) <= 4f && b.Size.Y / f <= 84f && b.Size.Y / f >= 40f),
+                $"mode {scroll?.VerticalScrollMode}, banner end {banner?.GetGlobalRect().End.Y:0} vs rows end {scroll?.GetGlobalRect().End.Y:0}, plates {string.Join(" ", plates.Select(b => $"{b.Name}:{b.Size.X / f:0}x{b.Size.Y / f:0}"))}");
         }
         finally { _front.RemoveChild(esc); esc.QueueFree(); }
     }
@@ -96,6 +108,17 @@ public sealed partial class UiSelfTest
                 string Spread(List<(float Col, float X)> list) => string.Join(" ", list.GroupBy(p => p.Col).Select(g => $"{g.Key:0}:{g.Min(p => p.X):0}-{g.Max(p => p.X):0}"));
                 Check($"slice1 options {tab}: every control of a column starts at one x", OneX(starts), Spread(starts));
                 Check($"slice1 options {tab}: every slider value of a column is right-aligned at one edge", sliders.Count == 0 || (edges.Count == sliders.Count && OneX(edges)), $"{edges.Count}/{sliders.Count} {Spread(edges)}");
+                // Review 1 (ui-slice1 repair): every slider's value is whole: its text ends inside its row and inside the scroll area, and starts after the track ("100%" read "10" at every size).
+                var cut = new List<string>();
+                var listRect = (options.List as Control)?.GetGlobalRect() ?? new Rect2();
+                foreach (var x in sliders)
+                {
+                    if (x.GetChildren().OfType<Label>().FirstOrDefault(l => l.HorizontalAlignment == HorizontalAlignment.Right) is not { } v) continue;
+                    float end = v.GetGlobalRect().End.X, width = v.GetThemeFont("font").GetStringSize(v.Text, HorizontalAlignment.Left, -1, v.GetThemeFontSize("font_size")).X;
+                    float trackEnd = x.GlobalPosition.X + x.ConceptTrackRect.End.X;
+                    if (end > x.GetGlobalRect().End.X + 1f || end > listRect.End.X + 1f || end - width < trackEnd - 1f) cut.Add($"{v.Text}: {end - width:0}-{end:0} track {trackEnd:0} row {x.GetGlobalRect().End.X:0} (size {x.Size.X:0}, min {x.CustomMinimumSize.X:0}, combined {x.GetCombinedMinimumSize().X:0}, value box {v.Position.X:0}+{v.Size.X:0}) list {listRect.End.X:0}");
+                }
+                Check($"slice1 options {tab}: every slider value shows whole, inside its row and the scroll area, clear of the track", cut.Count == 0, string.Join("; ", cut));
                 var open = FindButton(options, b => b.Text.Equals(tab, StringComparison.OrdinalIgnoreCase) && b.ThemeTypeVariation == Steel.TabType);
                 Check($"slice1 options {tab}: the open tab's focus is a ring, not its gold plate", open is not null && open.ButtonPressed && open.GetThemeStylebox("focus") is StyleBoxFlat);
                 Check($"slice1 options {tab}: the scroll bar is the painted one", options.List is ScrollContainer sc && sc.GetVScrollBar().HasMeta("ui_slice1_bar"));
@@ -162,21 +185,39 @@ public sealed partial class UiSelfTest
                 && second.GetChildren().OfType<Label>().Any(l => l.Text == "NONE" && l.GetThemeColor("font_color").V < 0.7f));
             var glyphs = EmptySlotGlyphs.All.Select(ConceptArt.Get).ToHashSet();
             Check("slice1 armoury: no other card of that loadout shows an empty glyph (primary, sidearm, melee, equipment, both perks chosen or default)", cards.Where(b => b != second).All(b => !glyphs.Contains(Pic(b))), string.Join(",", cards.Where(b => b != second && glyphs.Contains(Pic(b))).Select(b => b.Text)));
-            // Text inside the inner bevel: the caption and the value of every shrunk card stay off its rims.
-            bool Inside(Button b) => b.GetChildren().OfType<Label>().All(l => l.Position.Y >= b.Size.Y * 0.1f && l.Position.Y + l.Size.Y <= b.Size.Y * 0.9f)
-                && b.GetChildren().OfType<Label>().ToList() is [var c1, var v1] && c1.Position.Y + c1.Size.Y <= v1.Position.Y + 1f;   // and the caption never runs into the value
-            Check("slice1 armoury: the seven cards keep the label and item name inside the inner bevel, one above the other", cards.Count > 0 && cards.All(Inside), string.Join(" ", cards.Select(b => string.Join("/", b.GetChildren().OfType<Label>().Select(l => $"{l.Position.Y:0}+{l.Size.Y:0}")) + $"<{b.Size.Y:0}")));
+            // Text inside the inner bevel (review 3 and owner item 26, "Plate size"): the letters of the caption and of the item name (cap top to baseline) stay between the rims, one above the other,
+            // and the item name keeps at least today's size (the shared fit); only the slot label may step down.
+            string Bevel(Button b)
+            {
+                if (!b.HasMeta(CreatorView.ArmBevelMeta) || b.GetChildren().OfType<Label>().ToList() is not [var c1, var v1]) return "no compact text";
+                var bevel = (Vector2)b.GetMeta(CreatorView.ArmBevelMeta); var cb = CreatorView.ArmGlyphBand(c1); var vb = CreatorView.ArmGlyphBand(v1);
+                int fit = (int)v1.GetMeta(CreatorView.ArmFitSizeMeta, 0), size = v1.GetThemeFontSize("font_size");
+                bool ok = cb.Top >= bevel.X - 0.5f && vb.Bottom <= bevel.Y + 0.5f && cb.Bottom < vb.Top && size >= fit && fit > 0;
+                return ok ? "" : $"{b.Text}: cap {cb.Top:0.0}-{cb.Bottom:0.0} value {vb.Top:0.0}-{vb.Bottom:0.0} bevel {bevel.X:0.0}-{bevel.Y:0.0} size {size}/{fit}";
+            }
+            Check("slice1 armoury: seven cards keep the label and item name letters inside the inner bevel, one above the other, the name at least today's size", cards.Count == 7 && cards.All(b => Bevel(b) == ""),
+                string.Join("; ", cards.Select(Bevel).Where(x => x != "")) + $" (sizes {string.Join("/", cards.Take(1).SelectMany(b => b.GetChildren().OfType<Label>()).Select(l => l.GetThemeFontSize("font_size")))})");
             // A perk slot with nothing chosen: the open four-point badge (card and rail tile).
             creator.OpenSelection(Selection.CustomSlot(plain));
             creator.ShowArmTab(false);   // the rail tiles live on the CLASS tab
             await Frames(8);
             cards = Enumerable.Range(0, 12).Select(i => FindButton(creator, b => b.Name == "ArmSlot" + i)).Where(b => b is not null).Select(b => b!).ToList();
             var perk2 = Card("PERK 2"); var tile2 = FindButton(creator, b => b.Name == "ArmTile2");
-            Check("slice1 armoury: an unassigned perk 2 shows the empty-perk badge, not the No Perk icon", perk2 is not null && Pic(perk2) == ConceptArt.Get(EmptySlotGlyphs.Perk) && Pic(perk2) != ConceptArt.Get("no-perk"));
+            Check("slice1 armoury: six cards keep the letters inside the bevel too", cards.Count == 6 && cards.All(b => Bevel(b) == ""), string.Join("; ", cards.Select(Bevel).Where(x => x != "")));
+            // Owner item 27 (2026-12-09, "badge when empty"): an empty perk slot shows the four-point badge, as built; the No Perk icon stays only in the picker's explicit NO PERK choice (no separate explicit-none state).
+            Check("slice1 armoury: an unassigned perk 2 shows the empty-perk badge, not the No Perk icon (owner item 27)", perk2 is not null && Pic(perk2) == ConceptArt.Get(EmptySlotGlyphs.Perk) && Pic(perk2) != ConceptArt.Get("no-perk"));
             Check("slice1 armoury: ... on the rail tile too", tile2 is not null && tile2.GetChildren().OfType<TextureRect>().Any(t => t.Texture == ConceptArt.Get(EmptySlotGlyphs.Perk)),
                 tile2 is null ? "no tile" : $"{tile2.Text} vis {tile2.IsVisibleInTree()} pics {string.Join(",", tile2.GetChildren().OfType<TextureRect>().Select(t => t.Texture is null ? "null" : $"{t.Texture.GetWidth()}x{t.Texture.GetHeight()}"))} want {ConceptArt.Get(EmptySlotGlyphs.Perk)?.GetWidth()}");
             Check("slice1 armoury: perk 1 (the class default) keeps its own picture", Card("PERK 1") is { } p1 && !glyphs.Contains(Pic(p1)));
             Check("slice1 armoury: a Tactical without Weapon Versatility has no second primary card", Card("SECOND PRIMARY (KEY 3)") is null && cards.Count == 6, cards.Count.ToString());
+            // Review low 7: a slot with no class has no perk slot to call empty: its rail tiles keep today's picture, never the badge.
+            int none = Enumerable.Range(1, CustomizationProfile.MaxCustomClasses).FirstOrDefault(i => session.Working.ClassAt(i) is null);
+            if (none > 0)
+            {
+                creator.OpenSelection(Selection.CustomSlot(none)); creator.ShowArmTab(false); await Frames(8);
+                var tiles = Enumerable.Range(1, 2).Select(i => FindButton(creator, b => b.Name == "ArmTile" + i)).ToList();
+                Check("slice1 armoury: an empty custom slot's perk tiles show no empty-perk badge", tiles.All(t => t is null || !t.GetChildren().OfType<TextureRect>().Any(r => r.Texture == ConceptArt.Get(EmptySlotGlyphs.Perk))));
+            }
         }
         finally
         {

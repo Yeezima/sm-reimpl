@@ -50,6 +50,7 @@ public sealed partial class MatchMenu : ConceptPanelPage
         var row = UiKit.MenuButton(text, () => pressed());
         Rows.AddChild(row);
         Rows.MoveChild(row, _leaveButton.GetIndex());
+        RowsChanged();   // ui-slice1 repair: a row added after the first layout gets the plate look and the fixed rows' fit
         return row;
     }
 

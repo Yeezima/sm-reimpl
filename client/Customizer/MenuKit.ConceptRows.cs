@@ -260,7 +260,11 @@ public static partial class UiKit
             {
                 float left = tx + trackW + 4f * s;   // the room after the track up to the column's value edge
                 _value.HorizontalAlignment = HorizontalAlignment.Right; _value.ClipText = false;
-                _value.Position = new Vector2(left, 0f); _value.Size = new Vector2(Mathf.Max(valueW, valueEdge - left), ConceptPitch * s);
+                // Review 1 (Fable, ui-slice1 repair): the label's right edge stays on the value edge. In a narrow column (the track at its floor) the room is smaller than valueW; a wider label used to run past the edge and the
+                // scroll area cut the text ("100%" read "10"). Its box now ends at the edge, and if a text ever needs more than the room the label grows to the left (over the track's end), never past the column.
+                float room = Mathf.Max(1f, valueEdge - left);
+                _value.GrowHorizontal = GrowDirection.Begin;
+                _value.Position = new Vector2(valueEdge - room, 0f); _value.Size = new Vector2(room, ConceptPitch * s);
                 CustomMinimumSize = new Vector2(Mathf.Max(CustomMinimumSize.X, valueEdge), ConceptPitch * s);
             }
             return this;

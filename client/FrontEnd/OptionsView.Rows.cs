@@ -53,7 +53,10 @@ public sealed partial class OptionsView
         // One value width and one track width for every slider of the tab (Opus review 2): the widest value any slider shows, the shortest track the columns leave.
         var sliders = rows.OfType<UiKit.MenuSlider>().ToList();
         float valueAll = (sliders.Any(x => x.Slider.Name == "FovSlider") ? 88f : SliderValueWidth) * s;
-        float trackAll = sliders.Count == 0 ? trackW : sliders.Min(x => { int k = rows.IndexOf(x); return Mathf.Min(trackW, Mathf.Max(56f * s, colWs[k % colWs.Length] - labelWs[k % labelWs.Length] - valueAll - 16f * s)); });
+        // ui-slice1 repair (Fable review 1): with the value right-aligned at the column's edge, a column whose long label leaves little room (CONTROLS: GAMEPAD LOOK SENSITIVITY) takes a track down to 48 instead of 56,
+        // so "1.00x" fits between the track and the edge instead of running into the scroll bar's gutter. --old-ui-slice1 keeps 56.
+        float trackFloor = (UiSlice1.Old ? 56f : 48f) * s;
+        float trackAll = sliders.Count == 0 ? trackW : sliders.Min(x => { int k = rows.IndexOf(x); return Mathf.Min(trackW, Mathf.Max(trackFloor, colWs[k % colWs.Length] - labelWs[k % labelWs.Length] - valueAll - 16f * s)); });
         bool slice1 = !UiSlice1.Old;
         for (int i = 0; i < rows.Count; i++)
         {

@@ -14,7 +14,7 @@ namespace SmClient.Customizer;
 public partial class CreatorView
 {
     HBoxContainer? _padHints;
-    string _padHintSig = "";
+    (bool On, bool InMatch, bool X, bool Start, bool Y, bool Ready, float Scale)? _padHintSig;   // review low 8: a value compare each frame, no string built
     string? _backFull;
     float _padHintScale = 1f;
     static bool? _padHintsForced;
@@ -26,7 +26,7 @@ public partial class CreatorView
         set => _padHintsForced = value;
     }
 
-    bool PadHintsOn => !UiSlice1.Old && _arm && !AddedPage && (PadHost.Active || PadHintsForced);
+    bool PadHintsOn => !UiSlice1.Old && _arm && !AddedPage && !BackPromptOpen && (PadHost.Active || PadHintsForced);   // review low 8: the unsaved prompt owns the pad, so the strip steps aside
 
     /// <summary>The strip (self-test).</summary>
     public HBoxContainer? PadHintStrip => _padHints;
@@ -50,7 +50,7 @@ public partial class CreatorView
         float maxY = Size.Y - 2f - h * s;
         if (pos.Y > maxY) pos.Y = maxY;   // a short window: the row stays on screen
         _padHints.Position = pos; _padHints.Size = new Vector2(300f, h) * s; _padHints.CustomMinimumSize = Vector2.Zero;
-        if (!Mathf.IsEqualApprox(_padHintScale, s)) { _padHintScale = s; _padHintSig = ""; }
+        if (!Mathf.IsEqualApprox(_padHintScale, s)) { _padHintScale = s; _padHintSig = null; }
         UpdatePadHints();
     }
 
@@ -62,7 +62,7 @@ public partial class CreatorView
         if (_padHints is null) return;
         bool inMatch = InMatch;
         bool xOk = !IsEmpty, startOk = inMatch ? !IsEmpty && Deploy is not null : _session.Dirty, yOk = OpenClass is not null;
-        string sig = $"{on}|{inMatch}|{xOk}|{startOk}|{yOk}|{PadGlyphs.Ready}|{_padHintScale}";
+        var sig = (on, inMatch, xOk, startOk, yOk, PadGlyphs.Ready, _padHintScale);
         if (sig == _padHintSig) return;
         _padHintSig = sig;
         _padHints.Visible = on;

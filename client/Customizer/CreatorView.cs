@@ -1088,6 +1088,9 @@ public sealed partial class CreatorView : Control
     /// </summary>
     public void OpenInMatch()
     {
+        // Review 2 (Fable, ui-slice1 repair): an added page (Musou Mode's Librarian and Heretic, also in Warfront) hides the SLOTS tab's rows and has no chips there, so SLOTS would open on a blank panel.
+        // It keeps main's opening (the page on its CLASS tab, the list focused), on the death screen too, where no Reenter ran first.
+        if (AddedPage) { _armSlotsTab = false; _armPicking = false; FocusList(); return; }
         ReturnFromRevertedCopy();
         _open = LoadoutEdits.Active(_session.Working, _catalog, out _);
         _open = ValidOpen();
@@ -1095,7 +1098,8 @@ public sealed partial class CreatorView : Control
         Refresh(focusList: false);
         void FocusChip() { if (IsInsideTree() && IsVisibleInTree()) _strip.ChipOf(_open)?.GrabFocus(); }
         Callable.From(() => Callable.From(FocusChip).CallDeferred()).CallDeferred();   // after the Armoury's deferred layout has rebuilt the chips
-        if (IsInsideTree()) GetTree().CreateTimer(0.2).Timeout += FocusChip;
+        // A late second try only if the chip rebuild left nothing in the Armoury focused: it never pulls the focus back once the player has moved it.
+        if (IsInsideTree()) GetTree().CreateTimer(0.2).Timeout += () => { if (!IsInsideTree()) return; var f = GetViewport().GuiGetFocusOwner(); if (f is null || !IsAncestorOf(f)) FocusChip(); };
     }
 
     void MoveStep(int delta)

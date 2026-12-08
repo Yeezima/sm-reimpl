@@ -16,6 +16,8 @@ public static class PadGlyphs
 {
     public const string Package = "data/packages/ui_common_pc.oppc";
     const string AtlasName = "xbox_button_y";
+    /// <summary>The atlas size the boxes below were measured on: another size (another build of the art) gets the letters, never wrong crops (review low 8).</summary>
+    static readonly Vector2I AtlasSize = new(244, 252);
 
     /// <summary>The prompts' places in the atlas (px, mip 0), measured by the mockup worker on plate 5.</summary>
     static readonly Dictionary<JoyButton, Rect2> Boxes = new()
@@ -62,6 +64,7 @@ public static class PadGlyphs
             if (dds is null || image.LoadDdsFromBuffer(dds) != Error.Ok) { _failed = true; GD.Print("pad hints: the install's button art was not found; letters stand in"); return null; }
             if (image.IsCompressed()) image.Decompress();
             if (image.HasMipmaps()) image.ClearMipmaps();
+            if (image.GetSize() != AtlasSize) { _failed = true; GD.Print($"pad hints: the install's button art is {image.GetWidth()} x {image.GetHeight()}, not {AtlasSize.X} x {AtlasSize.Y}; letters stand in"); return null; }
             _atlas = ImageTexture.CreateFromImage(image);
         }
         if (!Boxes.TryGetValue(button, out var box)) return null;
