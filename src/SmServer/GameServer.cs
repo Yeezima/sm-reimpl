@@ -720,7 +720,7 @@ public sealed partial class GameServer
                     BodyTick = last.BodyTick == 0 ? 0 : last.BodyTick + (tick - last.Tick) };   // protocol 43: the bodies too
                 // SEC-1: it keeps the allowance of the input it repeats (its view moves on with the tick); since the second re-review lowered when the round trip
                 // the rewind trusts falls (a stall decays it), so repeating one input cannot hold a raised allowance either.
-                                if (peer.LastAppliedRewind >= 0) peer.LastAppliedRewind = Math.Min(peer.LastAppliedRewind, RewindAllowanceTicks(peer.RewindRtt, peer.LastAppliedWaitMs));
+                if (peer.LastAppliedRewind >= 0) peer.LastAppliedRewind = Math.Min(peer.LastAppliedRewind, RewindAllowanceTicks(peer.RewindRtt, peer.LastAppliedWaitMs));
             }
             if (peer.Bot && (World.DevFlags & DevToolsFlags.FreezeBots) != 0) return new PlayerInput(tick, 0, 0, peer.LastApplied.Yaw, InputButtons.None);   // protocol 80: the developer tools' frozen bots (flags are set only on a loopback-only --dev-tools server)
             var applied = WithBoundedBody(WithBoundedView(peer.LastApplied, BoundedViewTick(peer, peer.LastApplied.ViewTick)), peer.LastAppliedAck, BodySlack);
