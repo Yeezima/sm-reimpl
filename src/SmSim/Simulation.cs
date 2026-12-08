@@ -1177,6 +1177,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         _jumpApex.Remove(playerId);
         _scores.Remove(playerId);
         _lifeDamage.Remove(playerId);   // assists (Teams.cs)
+        ForgetDamageBy(playerId);   // W4b: the savior ledger (Rewards.cs)
         _nextLoadouts.Remove(playerId);
         ForgetSpawnChoice(playerId);
         _damageScale.Remove(playerId);

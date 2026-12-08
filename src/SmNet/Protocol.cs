@@ -622,7 +622,8 @@ public static partial class Protocol
     //   Also in 98 (W4b fidelity close-out, claude/w4b-protocol-1208; the owner's picks of 2026-12-08, items 9 to 11; same unshipped bump): RewardEvents (27, server to client: the recipient's server
     //     rewards, count u8 then sequence u16, player u16, kind u8 each; Protocol.Rewards.cs), MapVoteOffer (28, server to client) and MapVote (29, client to server; Protocol.MapVote.cs: a rotating
     //     server's next-map vote, ours). A scoreboard row gains the player's captures, uncaptures and defends (u8 each, after the assists) when one of them is above 0, said by bit 4 of the
-    //     row's flags (so a row without them, every Annihilation row, keeps protocol 64's 19 bytes and the fullest scoreboard still fits one packet). The simulation
+    //     row's flags (so a row without them, every Annihilation row, keeps protocol 64's 19 bytes and a full Seize Ground board fits one packet: the writer keeps every one of a match's 16 rows and lists the spectators that fit after them, 2 of 4 long names on
+    //     the fullest board (W4b review M1; Protocol.ScoreboardLayout)). The simulation
     //     counts them and decides the rewards (SmSim Rewards.cs); no movement, damage, timing or team score change; the config hash is unchanged.
     public const ushort Version = 98;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
@@ -999,7 +1000,7 @@ public static partial class Protocol
                 // Scoreboard (protocol 10): tick, flags (1 teams, 2 friendly fire, 4 Seize Ground: protocol 11), score limit,
                 // time limit, [Seize Ground block], rows of 12 bytes (protocol 22: + the appearance version; protocol 40: 13, + the equipment item;
                 // protocol 41: + the display name, a length byte and 0..24 Latin-1 bytes; protocol 50: the u16 ping before the name; protocol 58: a flags byte after the ping).
-                w.U8((byte)Kind.Scoreboard); w.U32(b.ServerTick); w.U8((byte)((b.Teams ? 1 : 0) | (b.FriendlyFire ? 2 : 0) | (b.Seize is null ? 0 : 4) | (b.Spectators is { Length: > 0 } ? 8 : 0)));
+                w.U8((byte)Kind.Scoreboard); w.U32(b.ServerTick); int boardFlagsAt = w.Length; byte boardFlags = (byte)((b.Teams ? 1 : 0) | (b.FriendlyFire ? 2 : 0) | (b.Seize is null ? 0 : 4) | (b.Spectators is { Length: > 0 } ? 8 : 0)); w.U8(boardFlags);
                 w.U16(Count(b.ScoreLimit)); w.F32(float.IsFinite(b.TimeLimit) ? Math.Max(0f, b.TimeLimit) : 0f);
                 if (b.Seize is { } seize)
                 {
@@ -1018,7 +1019,8 @@ public static partial class Protocol
                         w.U8((byte)name.Length); w.Bytes(name); w.V3(p.Center); w.F32(p.Radius); w.F32(p.HalfHeight);
                     }
                 }
-                int rows = ScoreRowsThatFit(b, w.Length);   // protocol 94: at most MaxPlayers, and only the first rows that keep the board within one packet (Protocol.Lean.cs)
+                var (rows, listedSpectators) = ScoreboardLayout(b, w.Length);   // protocol 94: within one packet; W4b review (M1): a match's 16 rows always, then the spectators that fit, then further rows (Protocol.Lean.cs)
+                if (listedSpectators == 0 && b.Spectators is { Length: > 0 }) w.SetU8(boardFlagsAt, (byte)(boardFlags & ~8));   // no spectator fits (cannot happen within the protocol limits, FullestRowsBytes): no list, flag cleared
                 w.U8((byte)rows);
                 for (int k = 0; k < rows; k++)
                 {
@@ -1034,10 +1036,10 @@ public static partial class Protocol
                     var name = Encoding.Latin1.GetBytes(PlayerNames.Sanitise(e.Name));   // protocol 41: the display name (0..24 Latin-1 bytes)
                     w.U8((byte)name.Length); w.Bytes(name);
                 }
-                if (b.Spectators is { Length: > 0 } spectators)
+                if (b.Spectators is { Length: > 0 } spectators && listedSpectators > 0)
                 {
-                    // Protocol 46: the spectators, after the rows: count, then id and display name each.
-                    int listed = Math.Min(spectators.Length, MaxSpectators);
+                    // Protocol 46: the spectators, after the rows: count, then id and display name each (W4b review: those that fit after the rows).
+                    int listed = listedSpectators;
                     w.U8((byte)listed);
                     for (int k = 0; k < listed; k++)
                     {

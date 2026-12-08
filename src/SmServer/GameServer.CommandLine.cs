@@ -44,8 +44,12 @@ public sealed record ServerArguments
     public TimeSpan IdleKick { get; init; } = ServerOptions.DefaultIdleKick;
     public string? BanFile { get; init; }
     public bool LimitLoopback { get; init; }
-    /// <summary>--map-vote on|off (W4b, ours): a <c>--maps</c> rotation's next-map vote (default on; it runs only in a profile with added content, never in faithful).</summary>
-    public bool MapVote { get; init; } = true;
+    /// <summary>
+    /// --map-vote on|off (W4b; the original's summary offered a vote, our rules): a <c>--maps</c> rotation's next-map vote. Default off (lead decision 2026-12-08, W4b review M3: no client has a vote
+    /// screen yet, so only a modified client could vote and pick the map alone); <c>on</c> enables it for tests. Never in the faithful profile, whatever this says
+    /// (<see cref="ServerCommandLine.MapVoteChoicesFor"/>).
+    /// </summary>
+    public bool MapVote { get; init; }
     /// <summary>--vote-maps (internal; the rotation's supervisor passes it to each child): the vote's choices, the rotation's next map first (2 or 3 names).</summary>
     public IReadOnlyList<string>? VoteMaps { get; init; }
     /// <summary>--countdown: seconds of "MATCH BEGINS" before play (null: <see cref="MatchRules.DefaultCountdown"/>).</summary>
@@ -180,6 +184,13 @@ public static class ServerCommandLine
     public const int WarfrontStageExit = 12;
 
     /// <summary>
+    /// W4b (protocol 98): the next-map vote's choices for this server, or null for no vote: only a rotation child (<c>--rotation-child</c>) whose supervisor named 2 or 3 maps (<c>--vote-maps</c>),
+    /// with <c>--map-vote on</c> (off by default, W4b review M3) and a profile other than faithful (<see cref="ContentExtras.None"/>: never in SM1-only play, whatever the flag says).
+    /// </summary>
+    public static IReadOnlyList<string>? MapVoteChoicesFor(ServerArguments cli, ContentExtras content) =>
+        cli.RotationChild && cli.MapVote && content != ContentExtras.None && cli.VoteMaps is { Count: >= 2 } maps ? maps : null;
+
+    /// <summary>
     /// Whether this start becomes the developer tools' supervisor (devtools-map-pick, RotationSupervisor.RunDev): <c>--dev-tools</c> on a loopback bind, not a child already (rotation or dev), not a
     /// <c>--maps</c> rotation and not Musou Mode. devtools-god-custommap: a server that plays a map file (<c>--custom-map</c>, a Mapmaker play test) is supervised too, but only in a build with added
     /// content (<paramref name="extrasCompiled"/>) and a profile other than <c>--content faithful</c> (no custom maps there: it runs alone, as before, and cannot change map).
@@ -203,7 +214,7 @@ public static class ServerCommandLine
           --score-limit <1-65535>       score limit (default per mode; provisional)
           --time-limit <minutes>        time limit, 0 = none (provisional)
           --friendly-fire on|off        friendly fire (provisional default off)
-          --map-vote on|off             with --maps: the next-map vote when a match ends (ours; default on; three maps, the rotation's next first; majority, ties drawn; no vote: the rotation's next map); only with added content (never --content faithful); no client screen yet
+          --map-vote on|off             with --maps: the next-map vote when a match ends (default off until a client vote screen ships; on: for tests; three maps, the rotation's next first; majority, ties drawn; no vote: the rotation's next map; our rules); never with --content faithful
           --countdown <seconds>         "MATCH BEGINS" countdown before play, 0 = none (default 5, at most 600; ours)
           --pickup-test <seconds>       test aid: one drop of each type in front of every living player this often
           --bot-damage-scale <f>        test aid: scale all damage dealt by test bots (client --bot) by f, 0 to 1 (default 1 = off; e.g. 0.34 = 66% less)

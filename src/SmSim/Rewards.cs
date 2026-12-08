@@ -83,9 +83,10 @@ public sealed partial class World
     /// <summary>Start of a tick: forget old rewards.</summary>
     void ForgetOldRewards() => _recentRewards.RemoveAll(r => Tick - r.Tick >= RewardMemoryTicks);
 
-    /// <summary>The tick's hits into the savior ledger (before the deaths are resolved): damage to another living player of any side.</summary>
+    /// <summary>The tick's hits into the savior ledger (before the deaths are resolved): damage to another living player of any side. Classic PvP only (no reward can follow elsewhere).</summary>
     void NoteRecentDamage()
     {
+        if (!ClassicPvp) return;
         foreach (var h in _hits)
         {
             float dealt = h.ShieldDamage + h.HealthDamage;
@@ -97,7 +98,8 @@ public sealed partial class World
 
     /// <summary>
     /// The rewards and the defend of a hostile kill (<paramref name="killer"/> of <paramref name="dead"/>; called while playing, before the victim's ledger is dropped). Savior: the victim damaged a
-    /// teammate of the killer (not the killer) within <see cref="ServerRewards.SaviorWindow"/>; Death From Above: the killing hit was a jump-pack landing; Long Shot: a weapon's kill from at least
+    /// teammate of the killer (not the killer) within <see cref="ServerRewards.SaviorWindow"/> and that teammate still lives at the kill (interpretation: a teammate already dead was not saved; the
+    /// client's Avenger covers that kill); Death From Above: the killing hit was a jump-pack landing; Long Shot: a weapon's kill from at least
     /// <see cref="ServerRewards.LongShotDistance"/> (the killer's and victim's positions at the end of the kill tick); a defend (ours, counted, never a reward line): Seize Ground, the killer's
     /// side holds a point that the killer or the victim stands in.
     /// </summary>
@@ -108,7 +110,7 @@ public sealed partial class World
         {
             uint window = Ticks(ServerRewards.SaviorWindow);
             foreach (var (target, at) in damaged)
-                if (target != e.Killer && Tick - at <= window && _players.TryGetValue(target, out var mate) && mate.Team == killer.Team && killer.Team != Team.None)
+                if (target != e.Killer && Tick - at <= window && _players.TryGetValue(target, out var mate) && mate.Alive && mate.Team == killer.Team && killer.Team != Team.None)
                 {
                     NoteReward(e.Killer, RewardKind.Savior);
                     break;
@@ -127,8 +129,11 @@ public sealed partial class World
         return false;
     }
 
-    /// <summary>A player died: its savior ledger ends with its life.</summary>
+    /// <summary>A player died or left the world (<see cref="Remove"/>): its savior ledger ends with its life.</summary>
     void ForgetDamageBy(int player) => _lastDamageTick.Remove(player);
+
+    /// <summary>Test aid: whether the savior ledger holds damage dealt by <paramref name="player"/>.</summary>
+    internal bool SaviorLedgerHoldsForTests(int player) => _lastDamageTick.ContainsKey(player);
 
     /// <summary>
     /// Point <paramref name="point"/> changed hands by <paramref name="side"/> this tick (<see cref="StepCapture"/>): every living player of that side standing in it gets the reward and the counter
