@@ -54,7 +54,8 @@ public sealed record PointHudSettings
     public bool RowVisible { get; init; } = true;
     /// <summary>The NEW banners' wear (rough edges, grime, specks, muted tint; owner 2026-12-08 lead 51 item 4): 100 % is the approved v3 look, 0 the clean art.</summary>
     public float Wear { get; init; } = 1f;
-    /// <summary>The blink's speed against the decorator movie's flash loop (1: the movie's 30 frames).</summary>
+    /// <summary>The contested and capturing pulse's speed against the decorator movie's flash loop (1: the movie's 30 frames); the HUD editor's "Pulse speed" (was "Blink speed", lead 52 item 32).
+    /// The JSON and share-code name stays <c>blinkSpeed</c>.</summary>
     public float BlinkSpeed { get; init; } = 1f;
     public uint HeldOurs { get; init; }
     public uint HeldEnemy { get; init; }
@@ -126,8 +127,16 @@ public sealed record PointHudSettings
         return o.Count == 0 ? null : o;
     }
 
-    /// <summary>The slots the editor offers an override for, in its order.</summary>
+    /// <summary>
+    /// The stored colour slots, in their saved and share-code order (the share code's colour bits 15-19 follow it, so it never changes). <see cref="PointSlot.Flash"/> stays here so an old
+    /// <c>hud.json</c>, profile or share code with a "Blink colour" still loads and keeps it on save; nothing draws it (owner 2026-12-09, lead 52 item 32).
+    /// </summary>
     public static readonly PointSlot[] ColourSlots = [PointSlot.HeldOurs, PointSlot.HeldEnemy, PointSlot.CaptureOurs, PointSlot.CaptureEnemy, PointSlot.Flash];
+
+    /// <summary>
+    /// The slots the HUD editor offers an override for, in its order. No "Blink colour" (owner 2026-12-09, lead 52 item 32: dead since the word blink went, items 21-23; the Flash value is ignored).
+    /// </summary>
+    public static readonly PointSlot[] EditorColourSlots = [PointSlot.HeldOurs, PointSlot.HeldEnemy, PointSlot.CaptureOurs, PointSlot.CaptureEnemy];
 
     static string Camel(string s) => char.ToLowerInvariant(s[0]) + s[1..];
 
