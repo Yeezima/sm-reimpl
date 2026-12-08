@@ -40,6 +40,9 @@ public sealed partial class CreatorView
     /// <summary>The Musou entry open now (test aid).</summary>
     public MusouCustomizerEntry MusouEntry => _musouEntry;
 
+    /// <summary>The Librarian's page is open now (test aid: lets core self-test code ask without naming an Extras namespace, ExtrasBoundaryTests).</summary>
+    public bool MusouLibrarianOpen => _musouEntry == MusouCustomizerEntry.Librarian;
+
     /// <summary>In a Musou match: PLAY AS LIBRARIAN on his page (null: the picker has no way to pick him now). Returns null when he was picked, else the reason for the status line.</summary>
     public Func<string?>? MusouLibrarianDeploy { get; set; }
 
