@@ -38,6 +38,7 @@ public partial class NetworkView
         public System.Numerics.Vector3 BaseDrawn;
         public Vector3 BaseCameraForward;
         public double Deadline;
+        public ulong DeliveredFrame, FeedbackFrame;   // DIAG
     }
 
     readonly List<(double At, Action Do)> _probeOps = new();
@@ -75,14 +76,14 @@ public partial class NetworkView
             float px = _probePanRate * (float)GetProcessDeltaTime() / (MouseYawPerPixel * MathF.Max(MouseLook, 1e-3f));
             Input.ParseInputEvent(new InputEventMouseMotion { Relative = new Vector2(px, 0f) });
         }
-        if (_probeOpIndex >= _probeOps.Count && _probeTrial is null) { LatencyProbeReport(); GetTree().Quit(0); }
+        if (_probeOpIndex >= _probeOps.Count && _probeTrial is null) { LatencyProbeReport(); TraceClose(); GetTree().Quit(0); }
     }
 
     /// <summary>From <c>_UnhandledInput</c>: the script's event arrived (the delivery frame).</summary>
     void LatencyProbeEvent(InputEvent e)
     {
         if (!LatencyProbeOn || _probeTrial is not { Delivered: null } trial || e is InputEventMouseMotion && trial.Kind != "turn") return;
-        trial.Delivered = Time.GetTicksUsec() / 1000.0;   // input is dispatched at the frame's start, before _Process
+        trial.Delivered = Time.GetTicksUsec() / 1000.0; trial.DeliveredFrame = Engine.GetProcessFrames();   // input is dispatched at the frame's start, before _Process
     }
 
     /// <summary>From the input sample: the converged shot direction this frame (for the pan's staleness check).</summary>
@@ -147,11 +148,12 @@ public partial class NetworkView
             default: sim = fb = true; break;
         }
         if (sim && t.Sim is null) t.Sim = _probeNowUs;
-        if (fb && t.Feedback is null) t.Feedback = _probeNowUs;
+        if (fb && t.Feedback is null) { t.Feedback = _probeNowUs; t.FeedbackFrame = Engine.GetProcessFrames(); }
         if ((t.Sim is not null && t.Feedback is not null) || _connectedFor > t.Deadline)
         {
             if (ProbeArgs.Contains("--latency-verbose"))
                 GD.Print($"LATENCY trial {t.Kind}: sim {(t.Sim - t.Delivered)?.ToString("F1") ?? "-"} feedback {(t.Feedback - t.Delivered)?.ToString("F1") ?? "-"} ms; grounded {me.Grounded} evade {me.EvadeTicks}/{me.EvadeLock} melee {me.MeleeStep} jump {me.Jump} alive {me.Alive} early ticks {_client.EarlyTicks}");
+            TraceTrial(t.Kind, t.DeliveredFrame, t.Delivered, t.Sim, t.Feedback, t.FeedbackFrame);   // DIAG
             _probeDone.Add(t); _probeTrial = null;
         }
     }

@@ -381,6 +381,7 @@ public partial class NetworkView : Node3D
         LooksExit();   // customizer T7: the shared assets must not keep asking this view for emblems
         TurnAimProbeFinal();   // M40-T5 (--anim-probe): the barrel-against-aim lines
         DemoClose();
+        TraceClose();   // DIAG
         _client?.Leave();
         _transport?.Dispose();
         _transport = null;
@@ -448,8 +449,10 @@ public partial class NetworkView : Node3D
         else _watchdog ??= new FrameWatchdog("player", null, FrameWatchdog.HumanStallSeconds);
         Ph("frame start");
         StallFrameStart();   // fix/stall-keepalive (NetworkView.Stall.cs)
+        TraceFrameStart();   // DIAG latency-baseline-1209
         _frameNo = (long)Engine.GetProcessFrames();   // qc/reference-pass review: read once per frame (the sprint edges' staleness)
         ProcessFrame(delta);
+        TraceFrameEnd(delta);   // DIAG latency-baseline-1209
         _watchdog?.Frame();
     }
 
@@ -484,7 +487,9 @@ public partial class NetworkView : Node3D
         LatencyProbeBeforeUpdate();   // feel/controls test aid (--latency-probe)
         // feel/flight-camera: the frame delta drives the steady frame clock of the own draw and the tick schedule (GameClient.Update). Godot's delta already follows the developer
         // tools' time scale (Engine.TimeScale), as their scaled client clock does; a replayed demo keeps the live-clock path (its DemoClock advances by the frame delta itself).
+        TraceBeforeUpdate();   // DIAG
         _client.Update(SampleInput, EarlyTickWanted, _demoPlayback is null ? delta : double.NaN);   // feel/controls: an input edge runs the next tick now (NetworkView.Controls.cs)
+        TraceAfterUpdate();   // DIAG
         AdoptServerRules();   // host rules M1: after the Challenge the view plays by the client's config (NetworkView.Rules.cs)
         DevToolsFrame();
         CancelEditorFrame();   // cancel-editor: the F8 panel (NetworkView.CancelEditor.cs)   // dev-tools (protocol 80): the panel, once a server announces the tools (NetworkView.DevTools.cs)
@@ -667,6 +672,7 @@ public partial class NetworkView : Node3D
         Ph("camera");
         FxShakeBegin();   // M25b
         FollowCamera(shown, (float)delta);
+        TraceAfterCamera();   // DIAG
         CameraProbeFrame(shown, delta);   // M40-T6 test aid (--camera-probe)
         PosProbeFrame(delta, me, shown);   // M36 test aid (--yaw-probe)
         MotionProbeFrame(delta, me, others);   // M40 T0 test aid (--motion-probe)
