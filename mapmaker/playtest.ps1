@@ -6,7 +6,7 @@
   <install>\mapmaker-project\ (the launcher copies it there with the rest of the shipped mapmaker\ folder) and uses the prebuilt game of the active version:
   <install>\versions\<tag>\server\SmServer.exe and \game\sm-reimpl.exe (with sm-reimpl.console.exe for the bots). Nothing is built, nothing is downloaded.
 
-  playtest.ps1 -Map <file.smmap> [-Mode annihilation|seize] [-Bots 3] [-Side marines|chaos] [-Class tactical] [-Port n]
+  playtest.ps1 -Map <file.smmap> [-Mode annihilation|seize] [-Bots 1] [-Side marines|chaos] [-Class tactical] [-Port n]
   playtest.ps1 -Stop                         stops only the processes the last run recorded (by id and start time), and leaves a stop marker
                                              (stop.flag) that a run still starting checks between its steps, so it ends as "stopped"
   -RunTag <letters, digits . _ ->            written into run.json (the launcher tags its runs, to recognise its own leftovers); with -Stop, only
@@ -23,7 +23,7 @@
 
   Where the build is found, in order: -VersionDir, the SM_MAPMAKER_VERSION_DIR variable (the launcher sets it when it opens the editor), the build whose
   mapmaker\ folder holds this script, then the install's current.json beside mapmaker-project\.
-  SM_PLAYTEST_STATE_DIR (test aid; a full path, read by this script and the launcher only, not by the Mapmaker's plugin) moves status.txt, run.json and
+  SM_PLAYTEST_STATE_DIR (test aid; a full path, read by this script, the launcher and the Mapmaker's plugin) moves status.txt, run.json and
   stop.flag out of <data>\tmp-build\mapmaker-playtest.
   A game window that closes with an error within 8 s of starting (the launcher's SafeModePolicy.EarlyExitWindow) is reported as a failure with the safe-mode hint.
   Starts a dedicated server on 127.0.0.1 only (a free port in 27701..27760) with --custom-map, -Bots bots on each side (hidden, no window), then the game
@@ -32,7 +32,7 @@
   Never binds every interface; never writes to the game install; the live servers' ports are never used.
 #>
 param(
-    [string]$Map = '', [ValidateSet('annihilation', 'seize')][string]$Mode = 'annihilation', [int]$Bots = 3, [ValidateSet('marines', 'chaos')][string]$Side = 'marines', [string]$Class = 'tactical',
+    [string]$Map = '', [ValidateSet('annihilation', 'seize')][string]$Mode = 'annihilation', [int]$Bots = 1, [ValidateSet('marines', 'chaos')][string]$Side = 'marines', [string]$Class = 'tactical',
     [ValidateScript({ $_ -eq 0 -or ($_ -ge 1024 -and $_ -le 65535) })][int]$Port = 0, [switch]$Stop, [switch]$Locate, [switch]$Plan, [string]$VersionDir = '', [switch]$Headless, [int]$Seconds = 30,
     [string]$ExpectHash = '', [switch]$SafeMode, [ValidatePattern('^[A-Za-z0-9._-]{0,64}$')][string]$RunTag = ''
 )

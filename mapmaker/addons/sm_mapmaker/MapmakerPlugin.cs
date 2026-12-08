@@ -88,6 +88,7 @@ public partial class MapmakerPlugin : EditorPlugin
         // gizmo plugin's release below (0xC0000005 at exit in some runs, base 40d64bfa 0 of 2). Give a running one a short, bounded chance to finish first.
         WaitForBackground(TimeSpan.FromSeconds(5));
         if (PlayRunning) StopPlayTest();   // closing the editor mid-test stops that test's server and bots (only the processes it recorded)
+        LeavePlayMemorySaving();   // the editor's 3D views as they were (they belong to the editor, which outlives a plugin reload)
         MapHost.RootChanged -= OnRootChanged;
         MapHost.Sm1Changed -= OnSm1Changed;
         try { GetUndoRedo().VersionChanged -= OnUndoVersionChanged; GetUndoRedo().HistoryChanged -= OnUndoVersionChanged; } catch (Exception) { }
@@ -157,6 +158,7 @@ public partial class MapmakerPlugin : EditorPlugin
         else if (EditModeTest.Wanted) _ = new EditModeTest(this).Run();
         else if (PerfTest.Wanted) _ = new PerfTest(this).Run();
         else if (ExitTest.Wanted) _ = new ExitTest(this).Run();
+        else if (MemTest.Wanted) _ = new MemTest(this).Run();
         else GetTree().CreateTimer(1.0).Timeout += ResumeWhenReady;
     }
 

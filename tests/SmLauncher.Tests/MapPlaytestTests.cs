@@ -124,7 +124,7 @@ public class MapPlaytestTests
         using var t = new TempDir();
         var layout = new InstallLayout(t["root"]);
         var s = Store.ReadSettings(layout);
-        Assert.Equal(new MapPlaytestChoice("", "annihilation", 3, "marines"), MapPlaytest.FromSettings(s));      // the defaults
+        Assert.Equal(new MapPlaytestChoice("", "annihilation", 1, "marines"), MapPlaytest.FromSettings(s));      // the defaults (1 bot a side since 2026-12-08)
         s.SafeMode = true;
         MapPlaytest.Remember(s, new MapPlaytestChoice(@"D:\maps\a.smmap", "seize", 0, "chaos"));
         Store.WriteSettings(layout, s);
@@ -133,10 +133,10 @@ public class MapPlaytestTests
         Assert.Equal(new MapPlaytestChoice(@"D:\maps\a.smmap", "seize", 0, "chaos"), MapPlaytest.FromSettings(back));
         // a hand-edited or older file: values out of range fall back to the defaults
         back.PlaytestMode = "musou"; back.PlaytestBots = 40; back.PlaytestSide = "orks";
-        Assert.Equal(new MapPlaytestChoice(@"D:\maps\a.smmap", "annihilation", 3, "marines"), MapPlaytest.FromSettings(back));
+        Assert.Equal(new MapPlaytestChoice(@"D:\maps\a.smmap", "annihilation", MapPlaytest.DefaultBots, "marines"), MapPlaytest.FromSettings(back));
         // settings written by an older launcher (no play test fields) still read
         File.WriteAllText(layout.SettingsFile, "{ \"lastServer\": \"1.2.3.4:27015\", \"safeMode\": false }");
-        Assert.Equal(new MapPlaytestChoice("", "annihilation", 3, "marines"), MapPlaytest.FromSettings(Store.ReadSettings(layout)));
+        Assert.Equal(new MapPlaytestChoice("", "annihilation", MapPlaytest.DefaultBots, "marines"), MapPlaytest.FromSettings(Store.ReadSettings(layout)));
     }
 
     [Fact]
