@@ -11,6 +11,8 @@ public class NavJumpResumeTests
     static readonly SimConfig Config = JumpPackTests.Config with { JumpPacks = [JumpPackTests.Pack with { ReleaseCut = true }] };
     const int Assault = 0;
     static readonly NavJumpOptions Options = new();
+    /// <summary>A bound that only stops a hung test: far above any loaded-machine build of the gap level (lead 51, 2026-12-08).</summary>
+    static readonly TimeSpan HangBound = TimeSpan.FromMinutes(10);
     const int Chunk = 8;
 
     static (CollisionWorld World, NavGraph Graph) Gap()
@@ -422,16 +424,21 @@ public class NavJumpResumeTests
                 firstBuilds++; started.Set(); release.Wait(TimeSpan.FromSeconds(60));
                 return NavJumpSet.Build(graph, world, Team.None, Config, Assault, Options, default, NavCache.JumpParts(dir, "gap", key, graph.NodeCount), Chunk);
             }, out _));
-            Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Assert.True(started.Wait(HangBound), $"the first build started ({clock.Elapsed.TotalSeconds:F0} s)");
             string secondNote = "";
             var second = OwnThread(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", key, graph.NodeCount, () => { secondBuilds++; return whole; }, out string n); secondNote = n; return s; });
-            Assert.True(watch.Seen.Wait(TimeSpan.FromSeconds(30)), "the second process found the map's lock held and waits");
-            Assert.False(second.Wait(TimeSpan.FromSeconds(3)));   // the map is being built: it waits instead of building beside it
+            Assert.True(watch.Seen.Wait(HangBound), $"the second process found the map's lock held and waits ({clock.Elapsed.TotalSeconds:F0} s)");
+            Assert.False(second.Wait(TimeSpan.FromSeconds(3)), "the map is being built: the second process waits instead of building beside it");
             release.Set();
-            Assert.True(first.Wait(TimeSpan.FromSeconds(60)) && second.Wait(TimeSpan.FromSeconds(60)));   // bounded: fails instead of hanging
+            var built = System.Diagnostics.Stopwatch.StartNew();
+            // lead 51 (2026-12-08): hang-only bounds. The first build runs after the release; in a full run one gap build took 26-60 s (A_one_thread_build: three builds in 178 s),
+            // so the old 60 s bound was a timing claim the loaded machine broke, not a hang guard.
+            Assert.True(first.Wait(HangBound), $"the first build finished ({built.Elapsed.TotalSeconds:F0} s after the release)");
+            Assert.True(second.Wait(HangBound), $"the second process finished after the first build ({built.Elapsed.TotalSeconds:F0} s after the release)");
             var a = first.Result; var b = second.Result;
-            Assert.Equal(1, firstBuilds);
-            Assert.Equal(0, secondBuilds);   // it read the finished file
+            Assert.True(firstBuilds == 1, $"one build by the first process ({firstBuilds})");
+            Assert.True(secondBuilds == 0, $"the second process read the finished file instead of building ({secondBuilds}; note: {secondNote})");
             Assert.Contains("after waiting for another build", secondNote);
             Assert.Equal(Bytes(whole), Bytes(a));
             Assert.Equal(Bytes(whole), Bytes(b));
