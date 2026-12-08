@@ -66,8 +66,8 @@
 .PARAMETER DryRun        with -Publish (alias -WhatIf): run everything but print the gh command instead of running it.
                          With -Ship: run the preflight's read-only checks (failures are reported, not fatal), build nothing, and print the release
                          description (with a placeholder hash) and every gh and git command the ship would run.
-.PARAMETER Ship          OWNER ONLY (ship.cmd). The whole release in one command: preflight (a clean main equal to origin/main, dotnet test and
-                         refine-register --check unless -SkipTests, release/NEXT.md has tester-facing bullets, the version is not released yet),
+.PARAMETER Ship          OWNER ONLY (ship.cmd). The whole release in one command: preflight (a clean main equal to origin/main, dotnet test (the main run
+                         with Category!=Timing, then the Timing tests alone) and refine-register --check unless -SkipTests, release/NEXT.md has tester-facing bullets, the version is not released yet),
                          build, content guard and smoke test, then gh release create as a published pre-release (-NotPrerelease: a normal release,
                          marked Latest) with "What's new" from release/NEXT.md at the top of the description; then release/NEXT.md is archived to
                          release/history/<version>.md and emptied in one commit on top of the shipped commit, pushed to origin/main only while
@@ -994,12 +994,19 @@ if ($Ship) {
         $ago = [DateTime]::UtcNow - $testedAt
         Write-Host ("  skip   dotnet test and refine-register --check: both passed on {0} at {1:yyyy-MM-dd HH:mm} UTC ({2:0.0} h ago; {3})" -f $CommitSha.Substring(0, 7), $testedAt, $ago.TotalHours, (Get-TestedMarkerPath $dataRoot $CommitSha)) -ForegroundColor Green
     }
-    elseif ($DryRun) { Write-Host "  would  run dotnet test and smtool refine-register --check (no marker of a green run on $($CommitSha.Substring(0, 7)) within $TestedMaxAgeHours h)" }
+    elseif ($DryRun) {
+        Write-Host "  would  run the tests (no marker of a green run on $($CommitSha.Substring(0, 7)) within $TestedMaxAgeHours h), each step only after the one before passed:"
+        Write-Host "           1. dotnet $($ReleaseTestMainArgs -join ' ')"
+        Write-Host "           2. dotnet $($ReleaseTestTimingArgs -join ' ')   (the Timing tests alone, after the main run)"
+        Write-Host "           3. smtool refine-register --check"
+    }
     else {
         Time-Step 'tests'
-        Step 'Ship preflight: dotnet test'
+        Step 'Ship preflight: dotnet test (the main run, then the Timing tests alone)'
         $r = Invoke-ReleaseTests $RepoRoot
-        Ship-Check ($r.Test -eq 0) 'dotnet test' "failed (exit $($r.Test))"
+        # Ship-Check stops the ship at the first failure, so a step that did not run (exit $null) is never judged.
+        Ship-Check ($r.Test -eq 0) 'dotnet test (Category!=Timing)' "failed (exit $($r.Test))"
+        Ship-Check ($r.Timing -eq 0) 'dotnet test (Category=Timing, alone)' "failed (exit $($r.Timing)): the wall-clock speed tests; check nothing else loaded the PC"
         Ship-Check ($r.Refine -eq 0) 'refine-register --check' 'the register is stale or a spec row lacks kind/source/confidence: run smtool refine-register, commit, merge'
         # Only a run on a tree that stayed clean at the shipped commit throughout is recorded (the ship goes on either way: the checks passed).
         $why = ''
