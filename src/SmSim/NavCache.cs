@@ -308,6 +308,13 @@ public sealed class NavBuildLock : IDisposable
     public const double MaxWaitMinutes = 45;
 
     const int Attempts = 3;
+
+    /// <summary>
+    /// Test aid (batch6-navwait-1208; null by default, product behaviour unchanged): called with the lock file once a waiter in <see cref="Acquire"/> has found the lock held and starts to wait,
+    /// so a test releases the holder only after the waiter really saw the build in progress, not after a fixed time a loaded machine could outrun.
+    /// </summary>
+    internal static Action<string>? WaitingStarted;
+
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, NavBuildLock> HeldHere = new(StringComparer.OrdinalIgnoreCase);
 
     readonly string _file;
@@ -384,7 +391,7 @@ public sealed class NavBuildLock : IDisposable
             cancel.ThrowIfCancellationRequested();
             if (TryAcquire(dir, mapName, stale) is { } held) return held;
             if (watch.Elapsed >= limit) return null;
-            if (!told) { told = true; waiting?.Invoke(); }
+            if (!told) { told = true; waiting?.Invoke(); WaitingStarted?.Invoke(FileFor(dir, mapName)); }
             cancel.WaitHandle.WaitOne(poll ?? TimeSpan.FromSeconds(PollSeconds));
         }
     }
