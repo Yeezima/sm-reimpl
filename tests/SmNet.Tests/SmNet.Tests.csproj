@@ -25,6 +25,7 @@
     <Compile Include="..\..\client\Customizer\Model\HudLayout.cs" Link="ClientHud\HudLayout.cs" />
     <Compile Include="..\..\client\Customizer\Model\HudSettings.cs" Link="ClientHud\HudSettings.cs" />
     <Compile Include="..\..\client\Customizer\Model\TeamColours.cs" Link="ClientHud\TeamColours.cs" />
+    <Compile Include="..\..\client\Customizer\Model\PointHud.cs" Link="ClientHud\PointHud.cs" />
     <Compile Include="..\..\client\Customizer\Model\GameOptions.cs" Link="ClientHud\GameOptions.cs" />
     <Compile Include="..\..\client\Customizer\Model\CrosshairSettings.cs" Link="ClientHud\CrosshairSettings.cs" />
     <Compile Include="..\..\client\Customizer\Model\ColourValue.cs" Link="ClientHud\ColourValue.cs" />
