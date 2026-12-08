@@ -55,6 +55,7 @@ public class MeltaTests(ITestOutputHelper output)
         Assert.True(hit.Cone);
         Assert.Equal((2, HitZone.Body, false, 0), (hit.Target, hit.Zone, hit.Splash, hit.Projectile));
         Assert.Equal(Distance(5f), hit.Distance, 3);
+        Assert.Equal(hit.Distance, hit.ShotDistance);   // b8b round 2 (review nit): a cone hit carries its shot distance through a world step (Long Shot)
         Assert.Equal(200f, hit.HealthDamage, 3);   // under 6.5 m: ×1; fully covered: ×1
         // With a shield, the 25 shield damage comes off it first, then the 200 (shield first, as every hit).
         var shielded = Assert.Single(Fire(WorldWith(Config with { ShieldMax = 1000f }, null, new Vector3(0, 5, 0)), 5f));

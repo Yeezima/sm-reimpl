@@ -53,7 +53,7 @@ public sealed partial class Hud
     {
         if (_rowOriginal.Count == 0 || _rowMovie is null) return;
         int marker = _rowMarker;
-        _rowMarkDraw = PointHudRules.RowRecolour(_opt.Points) is not null;   // b8b: the added pieces too (they go to the add layer, not this segment)
+        _rowMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;   // b8b round 2 (review L1): not on the --old-hud-redraw path   // b8b: the added pieces too (they go to the add layer, not this segment)
         foreach (var (frameBase, at, frame, blink) in _rowOriginal)
         {
             _base = frameBase;

@@ -77,6 +77,7 @@ public sealed partial class Hud
         var addMod = new Color(modulate.R * ka, modulate.G * ka, modulate.B * ka, 1f);
         // HUD options: the name tags' and markers' added pieces under a team colour set other than ORIGINAL carry a mark in their alpha (0.5) that the add layer's recolour reads (Hud/Hud.Options.cs).
         if (_rowMarkDraw) addMod.A = 0.25f;   // b8b: the ORIGINAL corner row under a held-colour override (the add layer recolours it with the row's colours)
+        else if (_markerMarkDraw) addMod.A = 0.125f;   // b8b round 2: the point markers under a held-colour override (the markers' colours)
         else if (_recolourDraw) addMod.A = 0.5f;
         if (add) _adds.Add((pic.Normal, screen, addMod));
         else
