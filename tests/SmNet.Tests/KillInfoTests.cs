@@ -52,7 +52,7 @@ public class KillInfoTests
     [Fact]
     public void KillInfo_is_29_bytes_with_its_kind_and_round_trips()
     {
-        Assert.Equal(97, Protocol.Version);
+        Assert.Equal(98, Protocol.Version);
         var info = new KillInfo(70001, 5, 62.4f, 0f, 100f, 50f, 3, -1, 23.4f, true, Equipment: 2);
         var bytes = Protocol.Write(info);
         Assert.Equal(Protocol.KillInfoBytes, bytes.Length);

@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4999 spec table rows: **3766 tagged**, 806 not tagged (read from data with high confidence), 427 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 929 rows of the changes document.
+Scanned 5027 spec table rows: **3785 tagged**, 812 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 932 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 600 | 525 | 468 | 142 | 12 |
+| Movement (critical) | 604 | 529 | 472 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 150 | 104 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -51,23 +51,23 @@ Scanned 4999 spec table rows: **3766 tagged**, 806 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
-| General game design | 389 | 386 | 139 | 145 | 0 |
+| General game design | 404 | 401 | 146 | 152 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3766** | 3430 | 2556 | 1128 | 37 |
+| **All areas** | **3785** | 3449 | 2567 | 1138 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2501 |
-| confidence: medium | 1280 |
-| confidence: low | 1163 |
-| notes: ours | 507 |
-| kind: interpretation | 483 |
-| notes: estimate | 436 |
-| kind: estimate | 283 |
+| kind: ours | 2515 |
+| confidence: medium | 1285 |
+| confidence: low | 1168 |
+| notes: ours | 508 |
+| kind: interpretation | 487 |
+| notes: estimate | 443 |
+| kind: estimate | 284 |
+| confidence: none (low) | 114 |
 | kind: provisional | 114 |
-| confidence: none (low) | 113 |
 | notes: provisional | 90 |
 | kind: user's knowledge | 56 |
 | kind: choice | 46 |
@@ -76,8 +76,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: approximation | 34 |
 | section: placeholder | 34 |
 | notes: user's knowledge | 33 |
+| notes: open question | 26 |
 | kind: placeholder | 24 |
-| notes: open question | 23 |
 | kind: gap (not reproduced) | 21 |
 | notes: placeholder | 20 |
 | notes: not reproduced (gap) | 13 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (600)
+### Movement (gameplay-critical) (604)
 
 *Spec section: Extracted parameters*
 
@@ -900,7 +900,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-05E5C44F` | Grenade models (client) | a thrown item is drawn with its projectile blueprint's model (`renderable_ext`): frag `frag_grenade` / `geo_frag_grenade`, blind grenade (the files' krak) `grenade_guardsman` / `pp_grenade_lodh` (Chaos twins the same models), with the model's own materials… | kind: ours; confidence: low | `ebps.oppc` `pp_grenade_multiplayer`, `pp_grenade_krak_multiplayer` (original asset loaded); the roll ours | Grenade models (client): compare with SM1 by feel or video. Ours: a thrown item is drawn with its projectile blueprint's model… | ☐ |
 | `R-C0DB7FD8` | Grenade explosion (client) | each detonation plays the blueprint's `detonate_action` effect from the install (M25b): frag `frag_grenade_explosion` (Chaos `chaos_frag_grenade_explosion`), blind grenade `krak_grenade_explosion`, plus the surface's material effect and decals, the blast… | kind: ours; confidence: medium | install (extracted); the shake and flash ours | Grenade explosion (client): compare with SM1 by feel or video. Ours: each detonation plays the blueprint's detonate_action effect from the… | ☐ |
 
-*Spec section: Dedicated server hardening (server/hardening; server only, no protocol change)*
+*Spec section: Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1)*
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
@@ -911,6 +911,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-72723578` | Failing simulation | after 60 ticks in a row have failed (2 s at 30 Hz) the server logs `FATAL` and exits with code 4 so a supervisor restarts it; a single good tick resets the count; 0 = never (ticks) | kind: ours; confidence: none (low) | ours | Failing simulation: compare with SM1 by feel or video. Ours: after 60 ticks in a row have failed (2 s at 30 Hz) the server logs… | ☐ |
 | `R-6701E17F` | Bans | `--ban-file`: one IP address or CIDR range per line (the address needs a dot or a colon: a bare number is ignored), `#` comments; checked every 2 s and read again when its time or size changes (a file written in the last 2 s is read once more); banned sources… (s) | kind: ours; confidence: none (low) | ours | Bans: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: --ban-file: one IP address or CIDR range per line (the address needs… | ☐ |
 | `R-63CC1230` | Refusal detail | a content mismatch names the server's Steam build (from `appmanifest_55150.acf` two folders above the install, read-only, when present) and content fingerprint; the server logs every refusal with the client's protocol, content, config or map hash (throttled… | kind: ours; confidence: none (low) | ours | Refusal detail: compare with SM1 by feel or video. Ours: a content mismatch names the server's Steam build (from… | ☐ |
+| `R-BEA93846` | Lag-compensation bound | a shot's rewind (ticks back from the tick its input runs in) is at most ceil((round trip + the input's wait on the server) x 30 / 1000) + 3 (the 100 ms longest interpolation delay) + 4 (margin: tick rounding, a batch still acknowledging the previous snapshot… (ticks (ms for the round trip and the wait)) | kind: ours; confidence: low; notes: estimate | ours (hardening review S2, SEC-1 2026-12-08, re-review fixes the same day; the margin is an estimate: 0 honest views moved at 20 ms clean (233), 20 ms with 5… | Lag-compensation bound: compare with SM1 by feel or video. Ours: a shot's rewind (ticks back from the tick its input runs in) is at… | ☐ |
+| `R-6FC2A6F7` | Rewind round trip | the round trip the lag compensation trusts, apart from the scoreboard ping and fed the same samples (one per first acknowledgement of a timed snapshot): each sample is first clamped to 0..(the estimate + 2 ticks = 66.7 ms), the first to 0..66.7 ms, then… (ms) | kind: ours; confidence: low; notes: estimate | ours (SEC-1 second re-review 2026-12-08; 2 ticks the reviewer's estimate) | Rewind round trip: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the round trip the lag compensation trusts, apart from the scoreboard… | ☐ |
+| `R-7665EB38` | Rewind stall decay | while no round-trip sample has come for more than 15 server ticks (500 ms at 30 Hz), the rewind round trip decays toward 0 by 1/8 every tick, so a client that stops acknowledging cannot keep a raised allowance (an honest client gives a sample per snapshot it… (ticks) | kind: ours; confidence: low | ours (SEC-1 second re-review 2026-12-08) | Rewind stall decay: compare with SM1 by feel or video. Ours: while no round-trip sample has come for more than 15 server ticks… | ☐ |
+| `R-10D84F04` | Rewind wait credit | the input's wait on the server counts toward the allowance up to 8 ticks (267 ms at 30 Hz; the credit carries no information advantage); the honest client steers its wait (protocol 65): median 44 ms, most 83 ms on a clean 20 ms link; median 177 to 202 ms… (ticks) | kind: estimate; confidence: low; notes: ours | ours (SEC-1 second re-review 2026-12-08; raised from 5 to 8 in the polish after the re-review of 81a75161c: the honest median wait at 10 % loss sat above 5) | Rewind wait credit: compare with SM1 by feel or video. Ours: the input's wait on the server counts toward the allowance up to 8… | ☐ |
 
 *Spec section: Provisional values in use*
 
@@ -5085,7 +5089,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (389)
+### General game design (404)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5635,6 +5639,26 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2E31D358` | Ledge charge vent presses | a vent press in a ledge charge never restarts the charge's state, clock or path (every profile; pinned in sim and in prediction against the server); in Faithful the press does nothing | confidence: medium | owner 2026-12-05 (bug report) | Ledge charge vent presses: compare with SM1 by feel or video. Ours: a vent press in a ledge charge never restarts the charge's state… | ☐ |
 | `R-BB73B2B9` | Cancel table | the vent row's cells keep the baseline's states (the gate stays idle); their notes give the vent-anywhere behaviour (a move or Fire neither stops the vent nor is dropped) | kind: ours | ours | Cancel table: compare with SM1 by feel or video. Ours: the vent row's cells keep the baseline's states (the gate stays… | ☐ |
 | `R-4046AD8E` | Restore switch | `--old-vent` on the server and every client: the faithful vent (ground only, every move and Fire stop it, no held press, an execution does not end it, the vent pose) under Extended and Warfront; a full restore, its hashes equal the pre-batch pins… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-vent on the server and every client: the faithful vent (ground… | ☐ |
+
+*Spec section: W4b: server rewards, point counters and next-map vote (protocol 98)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-F602EAF3` | Savior rule | the killer's victim had damaged a teammate of the killer (not the killer) within the last **5 s** (**150** ticks at 30 Hz, inclusive: the data's less-or-equal) and that teammate still lives at the kill (a teammate already dead was not saved; the client's… (s; ticks) | kind: interpretation; confidence: medium | the data's criteria 5 read as seconds since the teammate was hurt; the living teammate: W4b review | Savior rule: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the killer's victim had damaged a teammate of the killer (not the… | ☐ |
+| `R-50C9324B` | Reinforcement rule | the carrier of the homer a teammate spawns at (the Homer perk's spawn choice) gets it | kind: interpretation; confidence: medium | the description 121305 read against our homer spawn | Reinforcement rule: compare with SM1 by feel or video. Ours: the carrier of the homer a teammate spawns at (the Homer perk's spawn… | ☐ |
+| `R-066F267A` | Death from above rule | any kill by a jump-pack landing (`KillCause.JumpPack`) | kind: interpretation; confidence: medium | the description; we do not tell a ground pound from another landing kill | Death from above rule: compare with SM1 by feel or video. Ours: any kill by a jump-pack landing (KillCause.JumpPack). | ☐ |
+| `R-2B64C9AD` | Long shot rule | a weapon kill (`KillCause.Weapon`) with the killer **75 m** or more from the victim at the kill (both positions at the end of the kill tick, also when the killer is dead by then: a slow projectile that kills after its shooter died and respawned far away can… (m) | kind: interpretation; confidence: medium | the data's criteria read as metres; weapon kills only | Long shot rule: compare with SM1 by measuring on a flat spot of the same map. Ours: a weapon kill (KillCause.Weapon) with the killer 75 m or more from… | ☐ |
+| `R-7AC65F2A` | Capture credit | every living player of the capturing side inside the point at the flip gets the reward and one capture (or uncapture) on the score row | kind: ours; notes: estimate | ours (who SM1 credited is not in the data) | Capture credit: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: every living player of the capturing side inside the point at the… | ☐ |
+| `R-490E3C1E` | Defend counter | a hostile kill in Seize Ground while the killer or the victim stands inside a point the killer's side owns adds one defend to the killer's row; no reward line (the data has no defend reward) | kind: ours; confidence: low; notes: open question | ours (the original's summary lists defends; its rule is unknown) | Defend counter: compare with SM1 by feel or video. Ours: a hostile kill in Seize Ground while the killer or the victim stands… | ☐ |
+| `R-B2C00A6C` | Rewards and the score | the six rewards add nothing to the player or team score (score stays kills and headshots) | kind: ours; confidence: medium; notes: open question | ours (how SM1 summed score from experience is unknown) | Rewards and the score: compare with SM1 by feel or video. Ours: the six rewards add nothing to the player or team score (score stays… | ☐ |
+| `R-1CBC2425` | Reward delivery | each reward is kept **15** ticks (0.5 s) and sent with every snapshot to that player only (kind 27: u8 count 1..8, then u16 sequence, u16 player, u8 kind); the client drops repeats by sequence and shows the data's name in the existing reward-line style (ticks) | kind: ours | ours | Reward delivery: compare with SM1 by feel or video. Ours: each reward is kept 15 ticks (0.5 s) and sent with every snapshot to… | ☐ |
+| `R-9A63B50D` | Score row counters | captures, uncaptures, defends (u8 each, capped at 255) are sent only when one is above 0 (row flag bit 4, 3 more bytes), so a row without them is unchanged at 19 bytes. A match's 16 rows always fit one packet (the fullest Seize Ground board, 8 points and 16… (bytes) | kind: ours | ours | Score row counters: compare with SM1 by feel or video. Ours: captures, uncaptures, defends (u8 each, capped at 255) are sent only… | ☐ |
+| `R-49220623` | Next-map vote | after a rotation match ends, the players get **3** choices (2 when the rotation has only 2 maps): the rotation's next map first, then up to two others at random, the current map only when there are too few; a missing original feature with our rules (maps) | kind: ours; notes: estimate; notes: open question | ours (the original's summary screen offered a vote; its choices are unknown) | Next-map vote: compare with SM1 by feel or video. Ours: after a rotation match ends, the players get 3 choices (2 when the… | ☐ |
+| `R-A481B9BC` | Vote result | most votes wins, a tie is drawn at random among the tied; nobody voting keeps the rotation's next map | kind: ours; notes: estimate | ours | Vote result: compare with SM1 by feel or video. Ours: most votes wins, a tie is drawn at random among the tied; nobody… | ☐ |
+| `R-219DAD0F` | Vote close | **2 s** before the rotation child's rejoin margin (30 ticks) (s) | kind: ours; notes: estimate | ours | Vote close: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 2 s before the rotation child's rejoin margin (30 ticks). | ☐ |
+| `R-39EDB6E7` | Vote voters | humans only (bots and spectators neither vote nor get the offer); a player may change the vote until the close, at most **4** votes a second (token bucket, burst 4; each taken vote is answered with the offer); a player who leaves before the close is not… (votes/s) | kind: ours; notes: estimate | ours | Vote voters: compare with SM1 by feel or video. Ours: humans only (bots and spectators neither vote nor get the offer); a… | ☐ |
+| `R-46E9AB83` | Vote switch | **off by default** until a client vote screen ships (without one only a modified client could vote and pick the map alone; lead decision 2026-12-08, W4b review M3; the owner may revisit); `server.cmd --maps ... --map-vote on` enables it for tests; never in… | kind: ours | ours | Vote switch: compare with SM1 by feel or video. Ours: off by default until a client vote screen ships (without one only a… | ☐ |
+| `R-440B54E8` | Left out | death from below (50, "just jumping away" undefined), variety (15), flag rewards, assist tiers above 25 % and scoring the rewards; the client vote screen (hook `GameClient.CurrentMapVote` / `VoteForMap`) and scoreboard columns for the counters wait for an… | kind: ours; confidence: none (low) | W4b brief | Left out: compare with SM1 by feel or video. Ours: death from below (50, "just jumping away" undefined), variety (15)… | ☐ |
 
 ## Part B: Ork faction
 
@@ -6807,7 +6831,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-6823345C` | Tick, snapshot and interpolation rates | 30 Hz simulation, 30 Hz snapshots (20 before net/responsive), an adaptive 50 to 100 ms interpolation delay with up to a tick of extrapolation when a snapshot is late (100 fixed before; Musou Mode keeps 100) | The original's network rates | Provisional values in use; Network responsiveness | Tick, snapshot and interpolation rates: compare with SM1 by feel or video. Ours: 30 Hz simulation, 30 Hz snapshots (20 before net/responsive), an… | ☐ |
 | `C-4E879887` | Own marine's draw at flight speed (feel/flight-camera, 2026-11-30; client only, no protocol change; all profiles) | The original has no prediction layer (peer-hosted) | One steady clock per frame for the own draw and the client's ticks (instead of the jittering wall clock and a clamp at 1), a spring blend of each tick's step that carries across ticks and does not overshoot at a stop, and a reconciliation fade limit from the speed and the replayed ticks (3 to 12 m instead of a fixed 3… | Player feel batch item 3 (the drawn marine stalled and leapt in a jump-pack flight); `--old-draw-clock`, `--old-draw-blend`, `--old-correction-fade`, `--old-landing-step` (the tick step carried on past a stop), all of them and `--old-head-radius` `--old-flight-draw` (also implied by `--old-net-feel`) | Own marine's draw at flight speed (feel/flight-camera…: compare with SM1 with an overlaid screenshot taken from the same position. Ours: The original has no prediction layer (peer-hosted). | ☐ |
 | `C-6FE9842D` | Input lead and own drawing (net/responsive, 2026-11-09; protocol 65) | The input lead is kept at a tick plus the measured jitter of the server's input slack (40 to 55 ms on a clean link) by a proportional clock slew with a jitter guard, and a client's own stall no longer adds to it (before: whole-tick steps that left it at 3 to 5); the own marine is drawn a tick sooner, from the newest… | The original was peer-hosted; its feel on a host and on a peer is unknown | Network responsiveness | Input lead and own drawing (net/responsive, 2026-11-09…: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: The input lead is kept at a tick plus the measured jitter of the… | ☐ |
-| `C-09A36C5F` | Lag compensation | Targets rewound to the shooter's view tick, capped at 15 ticks (500 ms); the view tick is honoured only back to the last acknowledged snapshot minus the interpolation delay and 4 ticks | The original was peer-hosted, so it had no server rewind | Provisional values in use | Lag compensation: compare with SM1 by feel or video. Ours: Targets rewound to the shooter's view tick, capped at 15 ticks (500… | ☐ |
+| `C-09A36C5F` | Lag compensation | Targets rewound to the shooter's view tick, capped at 15 ticks (500 ms); the view tick is honoured only back to the last acknowledged snapshot minus the interpolation delay and 4 ticks, and (SEC-1, protocol 98) only back to the measured round trip plus the input's wait on the server, the interpolation delay and 4 ticks | The original was peer-hosted, so it had no server rewind | Provisional values in use | Lag compensation: compare with SM1 by feel or video. Ours: Targets rewound to the shooter's view tick, capped at 15 ticks (500… | ☐ |
 | `C-11F01086` | Simultaneous shots | All shots of a tick resolve after everyone has moved: a shooter killed in the same tick still lands its shot (a trade) | The original's ordering | Provisional values in use | Simultaneous shots: compare with SM1 by feel or video. Ours: All shots of a tick resolve after everyone has moved: a shooter… | ☐ |
 | `C-C329C2BA` | Silent players | After 500 ms without packets the player stops; after 5 s the player times out | Original behaviour for frozen or departed peers | Provisional values in use | Silent players: compare with SM1 by feel or video. Ours: After 500 ms without packets the player stops; after 5 s the player… | ☐ |
 | `C-1D3A41D6` | Players and joins per address | At most 4 players per IP address and one new join per address every 5 s (later Hellos wait unanswered); a joined client's repeated Hello no longer counts as being heard from | Not applicable: the original was peer-hosted with a lobby | Dedicated server hardening | Players and joins per address: compare with SM1 by feel or video. Ours: At most 4 players per IP address and one new join per address every 5… | ☐ |
@@ -6817,7 +6841,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-070CE588` | Re-join while dead | A new client on a dead player's connection or address waits until that player's respawn time has run out; a leaver's death is not scored | The original's rule for players who leave or rejoin | Dedicated server hardening | Re-join while dead: compare with SM1 by feel or video. Ours: A new client on a dead player's connection or address waits until… | ☐ |
 | `C-2B7F5013` | Server stalls and faults | At most 5 ticks per update (the rest skipped and logged); a failing packet handler or snapshot drops only that player; a failing tick is logged and skipped; 60 failing ticks in a row stop the server (exit code 4) for its supervisor to restart it | Not applicable (no dedicated server in the original) | Dedicated server hardening | Server stalls and faults: compare with SM1 by feel or video. Ours: At most 5 ticks per update (the rest skipped and logged); a failing… | ☐ |
 | `C-046B5DEE` | Bans and refusals | A ban file of addresses and CIDR ranges (no reply to banned sources); content refusals name the server's Steam build | Not applicable | Dedicated server hardening | Bans and refusals: compare with SM1 by feel or video. Ours: A ban file of addresses and CIDR ranges (no reply to banned sources)… | ☐ |
-| `C-7AAB74EF` | Lag-compensation bound (open) | Not done yet: the rewind trusts the client's acknowledged snapshot up to the 15-tick cap, so a client can fake up to 500 ms of lag; planned: bound it by the server-measured round trip (hardening review S2) | Not applicable (no server rewind in the original) | Dedicated server hardening | Lag-compensation bound (open): compare with SM1 by feel or video. Ours: Not done yet: the rewind trusts the client's acknowledged snapshot up… | ☐ |
+| `C-724C8613` | Lag-compensation bound (SEC-1, protocol 98; hardening review S2) | A shot's rewind is also bounded by the shooter's server-measured round trip: at most ceil((round trip + the input's wait on the server) / tick) + 3 ticks of interpolation delay + 4 ticks of margin, still within the 15-tick cap. The round trip is the lag compensation's own estimate (kept apart from the scoreboard ping… | Not applicable (no server rewind in the original) | Dedicated server hardening | Lag-compensation bound (SEC-1, protocol 98; hardening…: compare with SM1 by feel or video. Ours: A shot's rewind is also bounded by the shooter's server-measured… | ☐ |
 | `C-74AA5C71` | Shot origin and direction | The client fires along the crosshair's camera ray; the server limits the direction to a 30 degree cone, the origin to 1.5 m from the eye and no shot from behind a wall | Whether shots leave from the camera, the muzzle or the eye | Camera, aim mode, shot convergence and hit confirmation (M20) | Shot origin and direction: compare with SM1 by feel or video. Ours: The client fires along the crosshair's camera ray; the server limits… | ☐ |
 | `C-CE892E29` | Hit confirmation data | Per-recipient hit counters and the last hit (victim, flags, health after) in each snapshot | The original's hit-marker data path | Camera, aim mode, shot convergence and hit confirmation (M20) | Hit confirmation data: compare with SM1 by feel or video. Ours: Per-recipient hit counters and the last hit (victim, flags, health… | ☐ |
 | `C-5B5F9F4B` | View fraction in lag compensation (protocol 37) | Every input carries how far past its view tick the client was drawing the others (1/256 steps); hit-scan shots and cones rewind targets to that point between the two ticks, as the client interpolates them (before: the nearest whole tick, up to half a tick off: 0.27 m on a 16 m/s flier, 0.4 m at 30 m/s); melee and the… | The original was peer-hosted, so it had no server rewind | Spec "Flying hitboxes, the view fraction, the grenade bounce and the bots' damage scale" | View fraction in lag compensation (protocol 37): compare with SM1 by feel or video. Ours: Every input carries how far past its view tick the client was drawing… | ☐ |
@@ -6920,6 +6944,9 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-513E5221` | Seize Ground capture | Presence by feet in a cylinder; both sides present freezes the point; partial progress unwinds one tick per tick; 2 points per owned point per second | Engine-side capture rules; score interval; no team score from deaths | Seize Ground (M16) | Seize Ground capture: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Presence by feet in a cylinder; both sides present freezes the point… | ☐ |
 | `C-D67FBC20` | Spawn spots | A 2 m grid in the start area, nearest the centre first, skipping spots within 2 m of a living player | The original's per-spawn choice (in code) | Seize Ground (M16) | Spawn spots: compare with SM1 by feel or video. Ours: A 2 m grid in the start area, nearest the centre first, skipping… | ☐ |
 | `C-FC31A77A` | Blocker pairing and effect | Marine boxes stop Chaos and the reverse (constant-pool order); shots pass through | Which race number is which; whether shots pass | Seize Ground (M16) | Blocker pairing and effect: compare with SM1 by feel or video. Ours: Marine boxes stop Chaos and the reverse (constant-pool order); shots… | ☐ |
+| `C-B3D8DE8C` | Server rewards (W4b, protocol 98) | The server sends capture, uncapture, savior, reinforcement, death from above and long shot rewards with the data's names and experience; the savior's 5 and the long shot's 75 are read as seconds and metres; a jump-pack landing kill counts as a ground pound; the reward line uses the existing style; rewards add nothing… | How SM1 summed score from experience; the exact meaning of the criteria; death from below, variety and flag rewards are not reproduced | W4b: server rewards, point counters and next-map vote | Server rewards (W4b, protocol 98): compare with SM1 by feel or video. Ours: The server sends capture, uncapture, savior, reinforcement, death… | ☐ |
+| `C-9D6DD712` | Capture credit and defends (W4b) | Every living player of the side inside a point at the flip is credited with the capture or uncapture; a Seize Ground kill with the killer or victim inside a point the killer's side owns counts one defend (ours); the three counters ride on the score row, no columns drawn yet | Who SM1 credited and what a defend was | same | Capture credit and defends (W4b): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Every living player of the side inside a point at the flip is… | ☐ |
+| `C-61F0D268` | Next-map vote (W4b; a missing original feature with our rules) | The original's summary screen offered a vote; ours: after a rotation match, humans vote among 3 maps (the rotation's next first, two others at random); majority wins, ties random, no votes keeps the rotation; bots and spectators do not vote (4 votes a second per player at most). Server side only and **off by default**… | The original's choices, timing and tie rule | same | Next-map vote (W4b; a missing original feature with our…: compare with SM1 by feel or video. Ours: The original's summary screen offered a vote; ours: after a rotation… | ☐ |
 
 #### Perks (M43)
 
@@ -7656,11 +7683,13 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-9175CDEC` | `smtool graph-dump --melee [<graph prefix>]` | Melee target lock, alignment and lunge (feel/melee-lock; used by the simulation; protocol 32) |
 | `R-AD4F6782` | Weapon switch time | Melee and charge, second pass (feel/melee-charge-2; protocol 42, used by the simulation) |
 | `R-1A94F1A3` | Protocol 42 | Melee and charge, second pass (feel/melee-charge-2; protocol 42, used by the simulation) |
-| `R-D7526043` | Join rate per address | Dedicated server hardening (server/hardening; server only, no protocol change) |
-| `R-0BFCE5E9` | Repeated Hello of a joined client | Dedicated server hardening (server/hardening; server only, no protocol change) |
-| `R-D9C2F998` | Tick catch-up | Dedicated server hardening (server/hardening; server only, no protocol change) |
-| `R-2E8E90AA` | Crash isolation | Dedicated server hardening (server/hardening; server only, no protocol change) |
-| `R-82B2FE16` | UDP receive | Dedicated server hardening (server/hardening; server only, no protocol change) |
+| `R-D7526043` | Join rate per address | Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1) |
+| `R-0BFCE5E9` | Repeated Hello of a joined client | Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1) |
+| `R-D9C2F998` | Tick catch-up | Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1) |
+| `R-2E8E90AA` | Crash isolation | Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1) |
+| `R-064546EC` | Emblem chunk session | Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1) |
+| `R-3D94E116` | Packet fuzz | Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1) |
+| `R-82B2FE16` | UDP receive | Dedicated server hardening (server/hardening; server only; protocol 98 since SEC-1) |
 | `R-72F9868D` | Respawn time | Provisional values in use |
 | `R-BE29EC39` | Latency readout | Network responsiveness (net/responsive, 2026-11-09; client and server; protocol 65: the snapshot carries the input slack; no gameplay rule changed) |
 | `R-39742A91` | Test aids | Stomp impacts, the power sword and the jump-pack thrust (fx/impact-pass; client only, not simulated, no protocol change) |
@@ -7932,4 +7961,5 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-2AD0945F` | Hash | Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change) |
 | `R-6CC8C022` | Stick and log | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
 | `R-937271D2` | Off switches | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
+| `R-260416EF` | Vote wire | W4b: server rewards, point counters and next-map vote (protocol 98) |
 

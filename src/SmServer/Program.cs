@@ -465,9 +465,13 @@ var server = new GameServer(config, fingerprint, transport, serverClock, new Ser
     NameSeed = cli.NameSeed,               // names/bot-lore
     MaxSpectators = cli.MaxSpectators,     // protocol 46 (observer tooling)
     SnapshotRate = cli.SnapshotRate ?? new ServerOptions().SnapshotRate,   // net/responsive: 30 Hz (--snapshot-rate 20: before)
+    RttRewindBound = !cli.OldRewindBound,  // SEC-1 (protocol 98): the round trip bounds the rewind (--old-rewind-bound: before)
     DevTools = devSetup,                   // protocol 80: null unless --dev-tools on a loopback bind
     Weather = cli.Weather, WeatherSeed = weatherSeed, WeatherDraw = cli.WeatherDraw,   // weather W3: the extended profile's host choice (GameServer.WeatherCreated); ignored by every other profile
+    MapVoteChoices = ServerCommandLine.MapVoteChoicesFor(cli, contentExtras),   // W4b: the rotation's next-map vote (--map-vote on; off by default); never in faithful
 }, map: map);
+if (server.MapVoteChoices is { } voteMaps) Console.WriteLine($"map vote (--map-vote on; our rules): when the match ends, players vote for the next map: {string.Join(", ", voteMaps)} (no vote: {voteMaps[0]}, the rotation's next)");
+else if (cli.RotationChild && cli.VoteMaps is not null && cli.MapVote && contentExtras == ContentExtras.None) Console.WriteLine("map vote: off in the faithful profile, whatever --map-vote says");
 if (SmSim.CancelData.ShippedError is { } shippedCancelError) Console.WriteLine("cancel table: " + shippedCancelError);   // logged once, at start
 if (cli.CancelTableFile is { } cancelFile)
 {
@@ -694,8 +698,9 @@ while (true)
             if (clock.Now - rotationDueAt > TimeSpan.FromMilliseconds(800))
             {
                 if (server.Picked is { } picked) RotationSupervisor.WritePick(picked);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick / host rules M2: in the picked mode, with the picked rules and profile, its own from now on)
+                else if (server.VotedMap is { } voted) RotationSupervisor.WritePick(new MatchPick(voted, Bots: server.DevBotsForNextMatch(), Voted: true));   // W4b: the vote's winner plays next (then the rotation goes on)
                 else if (server.DevBotsForNextMatch() is { } carried) RotationSupervisor.WriteBots(carried);   // protocol 97 round 2: a change of map without a pick (the rotation's next map, SKIP) brings the bots back too
-                Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}] rotation: the match on {mapName} is over; the next map starts{(server.PickedMap is { } p ? $" ({RotationSupervisor.MapLabel(p)}, picked with the developer tools)" : "")}");
+                Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}] rotation: the match on {mapName} is over; the next map starts{(server.PickedMap is { } p ? $" ({RotationSupervisor.MapLabel(p)}, picked with the developer tools)" : server.VotedMap is { } v ? $" ({v}, the players' vote)" : "")}");
                 return ServerCommandLine.RotationExit;
             }
         }

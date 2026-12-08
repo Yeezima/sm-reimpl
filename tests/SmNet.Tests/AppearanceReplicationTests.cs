@@ -199,7 +199,7 @@ public class AppearanceReplicationTests(ITestOutputHelper output)
         {
             h.Step(input);
             if (stepped++ % 500 == 0) raw.Send(Protocol.Write(new InputBatch([], session)));
-            foreach (var r in CustomFixture.Drain(raw).OfType<BlobRequest>()) raw.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, blob, r.Chunk)));
+            foreach (var r in CustomFixture.Drain(raw).OfType<BlobRequest>()) raw.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, blob, r.Chunk, session)));
         }
         for (int i = 0; i < 3000 && !h.Server.HasEmblem(hash); i++) Step();
         ushort v2 = h.Server.AppearanceOf(id)!.Value.Version;

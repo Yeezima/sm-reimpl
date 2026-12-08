@@ -195,23 +195,53 @@ public static partial class Protocol
         return (low | (bit7 ? 16 : 0), field, false);
     }
 
-    /// <summary>The scoreboard rows written: at most <see cref="MaxPlayers"/>, and only the first that keep the board, with its spectators, within <see cref="SnapshotBudget"/> (one packet).</summary>
-    static int ScoreRowsThatFit(Scoreboard b, int written)
+    /// <summary>
+    /// The scoreboard rows and spectators written, so that the board stays within <see cref="SnapshotBudget"/> (one packet). W4b review (M1): rows come first and no row of a match's
+    /// <see cref="MaxMatchPlayers"/> players is ever left out: the first <see cref="MaxMatchPlayers"/> rows always fit (the fullest Seize Ground board, 8 points with 24-character names and 16 rows
+    /// with 24-character names and the protocol 98 counters, is 1124 bytes before its spectators; <see cref="FullestRowsBytes"/>). The spectators (at most <see cref="MaxSpectators"/>) take the room
+    /// left after those rows, the first that fit (2 of 4 long names on that fullest board); rows beyond <see cref="MaxMatchPlayers"/> (Warfront's drop pods, up to <see cref="MaxPlayers"/>) take what is
+    /// left after the spectators, the first that fit (protocol 94).
+    /// </summary>
+    static (int Rows, int Spectators) ScoreboardLayout(Scoreboard b, int written)
     {
-        int bytes = written + 1;
-        if (b.Spectators is { Length: > 0 } spectators)
-        {
-            bytes += 1;
-            foreach (var e in spectators.Take(MaxSpectators)) bytes += 4 + 1 + PlayerNames.Sanitise(e.Name).Length;
-        }
+        int bytes = written + 1;   // the row count
         int rows = 0;
         foreach (var e in b.Players)
         {
-            if (rows == MaxPlayers) break;
-            bytes += ScoreRowBytes + PlayerNames.Sanitise(e.Name).Length;
-            if (bytes > SnapshotBudget) break;
-            rows++;
+            if (rows == MaxMatchPlayers) break;
+            int row = RowBytesOf(e);
+            if (bytes + row > SnapshotBudget) break;   // cannot happen within the protocol's limits (FullestRowsBytes); a guard only
+            bytes += row; rows++;
         }
-        return rows;
+        int spectators = 0;
+        if (b.Spectators is { Length: > 0 } listed)
+        {
+            int at = bytes + 1;   // the spectator count
+            foreach (var e in listed.Take(MaxSpectators))
+            {
+                int entry = 4 + 1 + PlayerNames.Sanitise(e.Name).Length;
+                if (at + entry > SnapshotBudget) break;
+                at += entry; spectators++;
+            }
+            if (spectators > 0) bytes = at;
+        }
+        if (rows == MaxMatchPlayers)
+            foreach (var e in b.Players.Skip(rows))
+            {
+                if (rows == MaxPlayers) break;
+                int row = RowBytesOf(e);
+                if (bytes + row > SnapshotBudget) break;
+                bytes += row; rows++;
+            }
+        return (rows, spectators);
     }
+
+    /// <summary>A scoreboard row's bytes on the wire: <see cref="ScoreRowBytes"/>, the counters when it carries them (protocol 98), the name.</summary>
+    static int RowBytesOf(ScoreEntry e) => ScoreRowBytes + (HasRowCounters(e) ? ScoreRowCounterBytes : 0) + PlayerNames.Sanitise(e.Name).Length;
+
+    /// <summary>
+    /// W4b review (M1): the bytes of the fullest board before its spectators: the header (12), a Seize Ground block of <see cref="MaxSnapshotPoints"/> points with <see cref="MaxMapName"/>-character
+    /// names (15 + 8 x 45), the row count and <see cref="MaxMatchPlayers"/> rows with counters and <see cref="PlayerNames.MaxLength"/>-character names: 1124, within <see cref="SnapshotBudget"/>.
+    /// </summary>
+    public const int FullestRowsBytes = 12 + 15 + MaxSnapshotPoints * (1 + MaxMapName + 12 + 4 + 4) + 1 + MaxMatchPlayers * (ScoreRowBytes + ScoreRowCounterBytes + PlayerNames.MaxLength);
 }

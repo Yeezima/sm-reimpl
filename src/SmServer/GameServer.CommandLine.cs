@@ -44,6 +44,14 @@ public sealed record ServerArguments
     public TimeSpan IdleKick { get; init; } = ServerOptions.DefaultIdleKick;
     public string? BanFile { get; init; }
     public bool LimitLoopback { get; init; }
+    /// <summary>
+    /// --map-vote on|off (W4b; the original's summary offered a vote, our rules): a <c>--maps</c> rotation's next-map vote. Default off (lead decision 2026-12-08, W4b review M3: no client has a vote
+    /// screen yet, so only a modified client could vote and pick the map alone); <c>on</c> enables it for tests. Never in the faithful profile, whatever this says
+    /// (<see cref="ServerCommandLine.MapVoteChoicesFor"/>).
+    /// </summary>
+    public bool MapVote { get; init; }
+    /// <summary>--vote-maps (internal; the rotation's supervisor passes it to each child): the vote's choices, the rotation's next map first (2 or 3 names).</summary>
+    public IReadOnlyList<string>? VoteMaps { get; init; }
     /// <summary>--countdown: seconds of "MATCH BEGINS" before play (null: <see cref="MatchRules.DefaultCountdown"/>).</summary>
     public float? CountdownSeconds { get; init; }
     /// <summary>--pickup-test (test aid): seconds between test drops in front of every living player; 0 off.</summary>
@@ -89,6 +97,8 @@ public sealed record ServerArguments
     public bool ClassicExecutions { get; init; }
     /// <summary>Death screen M3b (2026-12-01) restore switch <c>--old-spawn-times</c>: every respawn choice waits the normal time and a choice stands until changed (<see cref="SmSim.SimConfig.ClassicSpawnTimes"/>; config hash: clients need it too).</summary>
     public bool OldSpawnTimes { get; init; }
+    /// <summary>SEC-1 (protocol 98) restore switch <c>--old-rewind-bound</c>: lag compensation bounds a shot's rewind by the acknowledged snapshot only, not also by the measured round trip (<see cref="ServerOptions.RttRewindBound"/>; server only).</summary>
+    public bool OldRewindBound { get; init; }
     /// <summary>Move fire (player feel item 1b, 2026-12-01) restore switch <c>--old-move-fire</c>: item 1's rules on the move under the first-shot flag (no fire during an evade or the charge, the movement spread; Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldMoveFire { get; init; }
     /// <summary>Batch 4 (2026-12-05) restore switch <c>--old-move-fire-evades</c>: the 2026-12-01 move fire in the Classic PvP evades (a pistol fires in the roll, the heavy hop and the Ork side hop, every weapon in a ledge charge; the roll shortened to 2/3; Extended; config hash; clients need it too).</summary>
@@ -174,6 +184,13 @@ public static class ServerCommandLine
     public const int WarfrontStageExit = 12;
 
     /// <summary>
+    /// W4b (protocol 98): the next-map vote's choices for this server, or null for no vote: only a rotation child (<c>--rotation-child</c>) whose supervisor named 2 or 3 maps (<c>--vote-maps</c>),
+    /// with <c>--map-vote on</c> (off by default, W4b review M3) and a profile other than faithful (<see cref="ContentExtras.None"/>: never in SM1-only play, whatever the flag says).
+    /// </summary>
+    public static IReadOnlyList<string>? MapVoteChoicesFor(ServerArguments cli, ContentExtras content) =>
+        cli.RotationChild && cli.MapVote && content != ContentExtras.None && cli.VoteMaps is { Count: >= 2 } maps ? maps : null;
+
+    /// <summary>
     /// Whether this start becomes the developer tools' supervisor (devtools-map-pick, RotationSupervisor.RunDev): <c>--dev-tools</c> on a loopback bind, not a child already (rotation or dev), not a
     /// <c>--maps</c> rotation and not Musou Mode. devtools-god-custommap: a server that plays a map file (<c>--custom-map</c>, a Mapmaker play test) is supervised too, but only in a build with added
     /// content (<paramref name="extrasCompiled"/>) and a profile other than <c>--content faithful</c> (no custom maps there: it runs alone, as before, and cannot change map).
@@ -197,6 +214,7 @@ public static class ServerCommandLine
           --score-limit <1-65535>       score limit (default per mode; provisional)
           --time-limit <minutes>        time limit, 0 = none (provisional)
           --friendly-fire on|off        friendly fire (provisional default off)
+          --map-vote on|off             with --maps: the next-map vote when a match ends (default off until a client vote screen ships; on: for tests; three maps, the rotation's next first; majority, ties drawn; no vote: the rotation's next map; our rules); never with --content faithful
           --countdown <seconds>         "MATCH BEGINS" countdown before play, 0 = none (default 5, at most 600; ours)
           --pickup-test <seconds>       test aid: one drop of each type in front of every living player this often
           --bot-damage-scale <f>        test aid: scale all damage dealt by test bots (client --bot) by f, 0 to 1 (default 1 = off; e.g. 0.34 = 66% less)
@@ -232,6 +250,7 @@ public static class ServerCommandLine
           --old-bolter-perks           switch: the data's standard bolter and bolter perks in Extended (clients need --old-bolter-perks too)
           --classic-executions         switch: test: Classic PvP Extended offers executions again (off for now, owner 2026-12-06; clients need --classic-executions too)
           --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
+          --old-rewind-bound           switch: restore: lag compensation trusts the acknowledged snapshot within the 15-tick cap, without the measured round trip's bound (server only)
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
           --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
           --old-vent                   switch: restore the faithful plasma vent under Extended and Warfront: ground only, every move and Fire stop it (clients need --old-vent too)
@@ -264,9 +283,9 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
-        ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
+        ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
 
     /// <summary>Parses the arguments; false with a one-line <paramref name="error"/> for an unknown flag, a missing or invalid value, or a stray word.</summary>
@@ -308,6 +327,7 @@ public static class ServerCommandLine
                     "--old-ledge-hop" => a with { OldLedgeHop = true },
                     "--old-ledge-charge-air" => a with { OldLedgeChargeAir = true },
                     "--old-spawn-times" => a with { OldSpawnTimes = true },
+                    "--old-rewind-bound" => a with { OldRewindBound = true },
                     "--old-stomp-release" => a with { OldStompRelease = true },
                     "--old-stab-release" => a with { OldStabRelease = true },
                     "--old-kick-push" => a with { OldKickPush = true },
@@ -387,6 +407,15 @@ public static class ServerCommandLine
                     break;
                 case "--friendly-fire":
                     if (value is "on" or "off") a = a with { FriendlyFire = value == "on" }; else bad = "on or off";
+                    break;
+                case "--map-vote":
+                    if (value is "on" or "off") a = a with { MapVote = value == "on" }; else bad = "on or off";
+                    break;
+                case "--vote-maps":
+                    var voteMaps = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    if (voteMaps.Length is >= 2 and <= SmNet.Protocol.MaxVoteChoices && voteMaps.All(m => SmNet.Protocol.IsMapName(m)) && voteMaps.Distinct(StringComparer.OrdinalIgnoreCase).Count() == voteMaps.Length)
+                        a = a with { VoteMaps = voteMaps };
+                    else bad = $"2 to {SmNet.Protocol.MaxVoteChoices} different map names, comma separated";
                     break;
                 case "--unlocks":
                     if (value == "all") a = a with { Unlocks = UnlockMode.All }; else bad = "'all' (no progression yet)";

@@ -37,6 +37,25 @@ public sealed partial class GameClient
         return view;
     }
 
+    /// <summary>Test seam (N2 F2): <see cref="BodiesFor"/>, through the cache.</summary>
+    internal BodyView? BodiesForTests(PlayerInput input) => BodiesFor(input);
+
+    /// <summary>Test seam (N2 F2): what <see cref="BodiesFor"/> answers without the cache (computed afresh, added content's bodies added the same way).</summary>
+    internal BodyView? UncachedBodiesForTests(PlayerInput input)
+    {
+        if (!_config.PlayerBodies || input.BodyTick == 0 || _snapshots.Count == 0 || input.BodyTick < _snapshots[0].Tick) return null;
+        int i = FirstSnapshotAtOrAfter(input.BodyTick);
+        if (i < 0 || _snapshots[i].Tick != input.BodyTick) return null;
+        var view = PlayerCollision.See(_snapshots[i].Players.Values, PlayerId, input.BodyTick, input.Tick, _config);
+        ExtrasSolids?.AddBodies(input.BodyTick, ref view);
+        return view;
+    }
+
+    /// <summary>Test seam (N2 F2, F6): the inputs of the prediction history, oldest first, and the config the client predicts with now (replaceable, as a Challenge's rules do).</summary>
+    internal IReadOnlyList<PlayerInput> HistoryInputsForTests => [.. _history.Values.Select(v => v.Input)];
+    internal IReadOnlyList<uint> HistoryTicksForTests => [.. _history.Keys];
+    internal SimConfig ConfigForTests { get => _config; set => _config = value; }
+
     /// <summary>
     /// Added content's solid bodies and melee-lock targets as this client knows them (musou/boss-collision; the client's added content sets it, null otherwise). The server's
     /// World answers the same questions from its own record (<c>World.ExtrasBodies</c>, <c>World.ExtrasLockView</c>).

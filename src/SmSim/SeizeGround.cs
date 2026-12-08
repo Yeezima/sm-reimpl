@@ -173,6 +173,7 @@ public sealed partial class World
                     if (s.Progress <= 0)
                     {
                         _captures.Add(new CaptureEvent(Tick, i, CaptureKind.Neutralised, side));
+                        CreditPoint(i, side, CaptureKind.Neutralised);   // W4b: the uncapture reward and counter (Rewards.cs)
                         s = default;
                     }
                 }
@@ -182,6 +183,7 @@ public sealed partial class World
                     if (s.Progress >= full)
                     {
                         _captures.Add(new CaptureEvent(Tick, i, CaptureKind.Captured, side));
+                        CreditPoint(i, side, CaptureKind.Captured);   // W4b: the capture reward and counter (Rewards.cs)
                         s = new PointState(side, side, hold, false);
                     }
                 }
