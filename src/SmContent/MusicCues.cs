@@ -42,8 +42,13 @@ public static class MusicCues
     public static string? PointCaptured(SmSim.Team own, SmSim.Team newOwner) =>
         own == SmSim.Team.None || newOwner == SmSim.Team.None ? null : newOwner == own ? PointCapturedFriendly : PointCapturedEnemy;
 
-    /// <summary>Whether a post sounded: the event is in the loaded banks and at least one of its voices has its media (review 2026-12-08: a stinger that does not resolve must not silence the objective noise).</summary>
-    public static bool Sounded(SoundPlay? play, Func<uint, bool> hasMedia) => play is { Found: true } && play.Voices.Exists(v => hasMedia(v.WemId));
+    /// <summary>
+    /// Whether a post sounded: the event is in the loaded banks and at least one of its voices has its media in the catalogue <b>and</b> decoded to a stream that can play now (review 2026-12-08: a
+    /// stinger that does not resolve must not silence the objective noise; batch 8, the survey re-review: catalogue media alone is not enough, a decode that failed or is still running, more than
+    /// the 0.35 s a late voice may wait, would leave an own capture silent).
+    /// </summary>
+    public static bool Sounded(SoundPlay? play, Func<uint, bool> hasMedia, Func<uint, bool> playable) =>
+        play is { Found: true } && play.Voices.Exists(v => hasMedia(v.WemId) && playable(v.WemId));
 
     /// <summary>
     /// Whether <c>Play_Objective_Complete</c> gives way for an own capture: only with the capture stingers on, without <c>--seize-objective-noise</c>, and only when the friendly

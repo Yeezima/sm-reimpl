@@ -40,6 +40,29 @@ public sealed partial class Hud
     /// <summary>The NEW corner row's markers (from the score panel, in canvas pixels): centre, box size in pixels, point index.</summary>
     readonly List<(Vector2 Centre, float Box, int Index)> _rowDraws = new();
 
+    /// <summary>
+    /// The ORIGINAL corner row's triangles (from the score panel, batch 8): the part frame they were placed in, the movie marker's transform, frame and blink. Drawn by <see cref="DrawOriginalRow"/> in
+    /// <c>SegRow</c>, right after the panels, so the held-colour overrides can reach them without the team colours' recolour (the score panel never had that).
+    /// </summary>
+    readonly List<(Transform2D Base, Transform2D At, int Frame, float Blink)> _rowOriginal = new();
+    HudMovie? _rowMovie;
+    int _rowCharacter = -1, _rowMarker = -1;
+
+    /// <summary>The ORIGINAL corner row (SegRow): the movie's objective_marker1 at each recorded place, in the score panel's own part frame.</summary>
+    void DrawOriginalRow()
+    {
+        if (_rowOriginal.Count == 0 || _rowMovie is null) return;
+        int marker = _rowMarker;
+        foreach (var (frameBase, at, frame, blink) in _rowOriginal)
+        {
+            _base = frameBase;
+            DrawSetTransformMatrix(_base);
+            DrawWalk(_rowMovie, _rowCharacter, 0, at, (path, _) => path == "objective_marker1" ? frame : null, ch => ch == marker,
+                _ => null, null, blink, skip: path => path != "objective_marker1");
+        }
+        EndPart();
+    }
+
     static PointRel RelOf(Rel r) => r switch { Rel.Own => PointRel.Friendly, Rel.Enemy => PointRel.Enemy, _ => PointRel.None };
 
     PointHudLook LookOf(Point p) => PointHudRules.Look(RelOf(p.Owner), RelOf(p.Side), p.Progress, p.Contested, PointWorking(p));

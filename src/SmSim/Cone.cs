@@ -100,7 +100,7 @@ public sealed partial class World
             if (multiplier <= 0f) continue;
             bool armoured = now.Shield > 0f;   // before this hit (hit feedback, protocol 22)
             ApplyHit(shooter, id, cone.Damage, HitZone.Body, distance, multiplier, 0, false, cone: true, weapon: Loadouts.WeaponIndex(Config, state, state.Slot),
-                direction: centre - origin);
+                direction: centre - origin, shotDistance: distance);
             if (distance < nearest && Harms(shooter, id)) { nearest = distance; outcome = outcome with { Hit = ShotHit.Body, Surface = -1, Target = id, Armoured = armoured }; }
         }
         return outcome;

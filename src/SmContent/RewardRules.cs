@@ -63,14 +63,11 @@ public static class RewardTable
     public const int AssistExperience = 13;
 
     /// <summary>
-    /// Fidelity close-out review (2026-12-08): the round win and assist lines come from the PvP table (<c>xp_settings_pvp</c>), so they show only in Classic PvP (Annihilation, Seize Ground):
-    /// never in Musou Mode or Warfront (<see cref="SmSim.ContentExtras.Musou"/>, which Warfront's profile carries too).
+    /// Whether the viewer gets the round win line when the match ends: a victory, with a side (a free-for-all has no winning team), in Classic PvP (fidelity close-out review: the round win and
+    /// assist lines come from the PvP table <c>xp_settings_pvp</c>, so never in Musou Mode or Warfront; <see cref="SmSim.ContentProfiles.ClassicPvp"/>, the shared test since batch 8).
     /// </summary>
-    public static bool ClassicPvpLines(SmSim.ContentExtras extras) => !extras.HasFlag(SmSim.ContentExtras.Musou);
-
-    /// <summary>Whether the viewer gets the round win line when the match ends: a victory, with a side (a free-for-all has no winning team), in Classic PvP (<see cref="ClassicPvpLines"/>).</summary>
     public static bool RoundWinShown(SmSim.MatchResult result, SmSim.Team own, SmSim.ContentExtras extras) =>
-        result == SmSim.MatchResult.Victory && own != SmSim.Team.None && ClassicPvpLines(extras);
+        result == SmSim.MatchResult.Victory && own != SmSim.Team.None && SmSim.ContentProfiles.ClassicPvp(extras);
 
     /// <summary>
     /// Experience of the kill streak's steps <c>killstreak x3</c> .. <c>x9</c> (50, 75, ... 200); the line shows the displayed entry's name "Killstreak" (<c>killstreak</c> is the only streak
@@ -163,7 +160,7 @@ public sealed class RewardTracker
 /// <summary>
 /// Fidelity close-out (2026-12-08): the own assists seen on the scoreboard (protocol 64 carries each player's assist count, about once a second). <see cref="Observe"/> says how many
 /// assists were added since the last look, for the reward line; the first look and any drop (a new round, a reconnect) only set the baseline. Lines come only while <c>counting</c>
-/// (the match is in play or just ended), so a late join never shows the assists made before it.
+/// (the match is in play or just ended), so a late join never shows the assists made before it. A new connection is a new match view with a new watch (no reset needed; batch 8 removed the unused one).
 /// </summary>
 public sealed class AssistWatch
 {
@@ -178,7 +175,4 @@ public sealed class AssistWatch
         if (before < 0 || now <= before || !counting) return 0;
         return Math.Min(now - before, 4);   // at most the four lines the HUD keeps
     }
-
-    /// <summary>Forgets the baseline (a new connection).</summary>
-    public void Reset() => _last = -1;
 }

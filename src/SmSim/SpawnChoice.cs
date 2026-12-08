@@ -43,7 +43,7 @@ public sealed partial class World
     public int SpawnChoiceForgets(int playerId) => _choiceForgets.GetValueOrDefault(playerId);
 
     /// <summary>A team match that is not Musou Mode (Annihilation or Seize Ground): the classic PvP rules of this file apply.</summary>
-    public bool ClassicPvp => Rules is not null && !Config.Extras.HasFlag(ContentExtras.Musou);
+    public bool ClassicPvp => Rules is not null && ContentProfiles.ClassicPvp(Config.Extras);
 
     /// <summary>Players killed this tick by a Deploy (no death blast, no drop).</summary>
     public IReadOnlyCollection<int> LastDeployDeaths => _deployDeaths;

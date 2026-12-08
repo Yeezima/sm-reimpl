@@ -512,6 +512,43 @@ public class W4bRewardTests(ITestOutputHelper output)
         Assert.Equal(rows, shortNames.Players);
     }
 
+    /// <summary>
+    /// B8-SPEC: spectators the packet budget leaves off the board are no longer dropped silently: the server counts each board that leaves one off and logs each such spectator once while it stays a
+    /// spectator (the fullest board: 2 of 4 listed); a board where everyone fits counts nothing; a spectator who leaves and comes back is logged again. The packet itself is unchanged.
+    /// </summary>
+    [Fact]
+    public void Spectators_left_off_the_fullest_board_are_counted_and_logged_once_each()
+    {
+        var seize = new SeizeGroundInfo(20f, 10f, 2, 5f, [.. Enumerable.Range(0, World.MaxControlPoints).Select(i => new ControlPointInfo(((char)('a' + i)) + new string('p', Protocol.MaxMapName - 1), new Vector3(i, 2, 3), 5f, 2f))]);
+        var rows = Enumerable.Range(1, Protocol.MaxMatchPlayers).Select(i => new ScoreEntry(i, i % 2 == 0 ? Team.Chaos : Team.SpaceMarines, 1, 65535, 65535, 65535, 3, ("Name" + i).PadRight(PlayerNames.MaxLength, 'x'), 999,
+            true, 255, 255, 0, 255, 255, 255)).ToArray();
+        var spectators = Enumerable.Range(100, Protocol.MaxSpectators).Select(i => new SpectatorEntry(i, ("Spec" + i).PadRight(PlayerNames.MaxLength, 'y'))).ToArray();
+        var board = new Scoreboard(1, true, 1, 1f, true, rows, seize, spectators);
+        var h = new Harness(new LinkConditions(TimeSpan.Zero, TimeSpan.Zero, 0), 1, 0, Config);
+        var log = new List<string>();
+        h.Server.Log += log.Add;
+        var packet = Protocol.Write(board);
+        h.Server.NoteSpectatorsLeftOff(board, packet);
+        Assert.Equal(2, h.Server.ScoreboardSpectatorsLeftOff);
+        var lines = log.Where(l => l.StartsWith("scoreboard: spectator", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Contains("spectator 102 left off the board", lines[0]);
+        Assert.Contains("2 of 4 spectators", lines[0]);
+        Assert.Contains("spectator 103 left off the board", lines[1]);
+        h.Server.NoteSpectatorsLeftOff(board, packet);   // the next second's board: counted again, not logged again
+        Assert.Equal(4, h.Server.ScoreboardSpectatorsLeftOff);
+        Assert.Equal(2, log.Count(l => l.StartsWith("scoreboard: spectator", StringComparison.Ordinal)));
+        var fits = board with { Spectators = [.. spectators.Select(e => e with { Name = "S" })] };
+        h.Server.NoteSpectatorsLeftOff(fits, Protocol.Write(fits));   // short names: everyone listed
+        Assert.Equal(4, h.Server.ScoreboardSpectatorsLeftOff);
+        var without103 = board with { Spectators = spectators[..3] };
+        h.Server.NoteSpectatorsLeftOff(without103, Protocol.Write(without103));   // 103 gone; 102 still left off: counted, already logged
+        Assert.Equal(5, h.Server.ScoreboardSpectatorsLeftOff);
+        h.Server.NoteSpectatorsLeftOff(board, packet);   // 103 back: logged again
+        Assert.Equal(3, log.Count(l => l.StartsWith("scoreboard: spectator", StringComparison.Ordinal)));
+        Assert.Equal(packet, Protocol.Write(board));   // no behaviour change on the wire
+    }
+
     // ---------------------------------------------------------------- the server
 
     [Fact]
@@ -758,5 +795,243 @@ public class W4bRewardTests(ITestOutputHelper output)
         h.Run(TimeSpan.FromSeconds(11));
         Assert.Equal(0, h.Server.MapVoteResult);   // nobody left who voted: the rotation's next map
         Assert.Null(h.Server.VotedMap);
+    }
+
+    // ---------------------------------------------------------------- batch 8: the review's remaining gaps (B8-W4B, B8-L3)
+
+    /// <summary>B8-W4B: a developer-tools map pick during play ends the match with the pick, and the vote never opens: no offer, every vote refused, no voted map; the pick goes to the supervisor.</summary>
+    [Fact]
+    public void A_developer_tools_pick_overrides_the_vote()
+    {
+        var link = new LinkConditions(TimeSpan.FromMilliseconds(2), TimeSpan.Zero, 0.0);
+        var h = new Harness(link, 5, 1, Config, new ServerOptions
+        {
+            Match = Annihilation with { RotatesAfterMatch = true, HonorSideRequests = true }, MapVoteChoices = Choices, MapVoteSeed = 5, JoinInterval = TimeSpan.Zero,
+            DevTools = new DevToolsSetup(System.Net.IPAddress.Loopback, null, null, ["mp_tdm_09", "mp_tdm_17"]),
+        });
+        h.AddClient(nonce: 12, options: new ClientOptions { RequestedClass = CsmTac, RequestedSide = Team.Chaos });
+        h.Run(TimeSpan.FromSeconds(2));
+        var me = h.Clients[0];
+        Assert.Equal(MatchState.Playing, h.Server.World.State);
+        Assert.True(me.DevActive);
+        Assert.NotNull(h.Server.MapVoteChoices);   // this server would hold a vote at the end
+        me.SendDevCommand(DevCommandKind.PickMap, 1, true);
+        h.Run(TimeSpan.FromSeconds(0.5));
+        Assert.Equal("mp_tdm_17", h.Server.PickedMap);
+        Assert.Equal(MatchState.Ended, h.Server.World.State);
+        Assert.False(me.VoteForMap(0));   // nothing offered: the client sends nothing
+        // Through the end screen and the rejoin (this harness has no supervisor, so the server starts its next match itself): the vote never opens, nothing is offered, nobody's map wins.
+        for (int step = 0; step < 15; step++)
+        {
+            h.Run(TimeSpan.FromSeconds(0.1));
+            Assert.False(h.Server.MapVoteOpen);
+            Assert.All(h.Clients, c => Assert.Null(c.CurrentMapVote));
+            Assert.Null(h.Server.VotedMap);
+        }
+        Assert.Equal(MatchState.Playing, h.Server.World.State);   // the next match started without a vote
+    }
+
+    /// <summary>B8-W4B: in a 2-map offer choice 2 (the third) is refused by the server even from a raw client that skips the client's own check; choice 1 is taken.</summary>
+    [Fact]
+    public void Choice_two_in_a_two_map_offer_is_refused()
+    {
+        var (h, a, _, _) = VoteMatch(choices: ["mp_next", "mp_other"]);
+        var raw = h.Net.Connect(new System.Net.IPEndPoint(System.Net.IPAddress.Parse("10.0.0.72"), 4000));
+        var (rawId, rawSession) = CustomFixture.Join(h, raw, CustomFixture.HelloFor(h, 72, SmTac));
+        h.Run(TimeSpan.FromSeconds(0.5));
+        Assert.True(h.Server.World.DevEndMatch());
+        h.Run(TimeSpan.FromSeconds(1.5));
+        Assert.True(h.Server.MapVoteOpen);
+        Assert.Equal(2, a.CurrentMapVote!.Choices.Length);
+        Assert.False(a.VoteForMap(2));   // the client refuses it itself
+        CustomFixture.Drain(raw);
+        int refused = h.Server.MapVotesRefused;
+        raw.Send(Protocol.Write(new MapVote(rawSession, 2)));
+        h.Run(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(refused + 1, h.Server.MapVotesRefused);
+        Assert.DoesNotContain(CustomFixture.Drain(raw), m => m is MapVoteOffer { Own: >= 0 });
+        Assert.Equal(-1, h.Server.MapVoteOfferFor(rawId).Own);
+        Assert.Equal([0, 0], h.Server.MapVoteOfferFor(a.PlayerId).Choices.Select(c => c.Votes));
+        raw.Send(Protocol.Write(new MapVote(rawSession, 1)));
+        h.Run(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(refused + 1, h.Server.MapVotesRefused);
+        Assert.Equal(1, h.Server.MapVoteOfferFor(rawId).Own);
+        Assert.Equal([0, 1], h.Server.MapVoteOfferFor(a.PlayerId).Choices.Select(c => c.Votes));
+    }
+
+    static readonly HashSet<byte> SessionFirst = [4, 9, 11, 13, 14, 17, 19, 20, 22, 25, 26, 29];   // as Sec1HardeningTests (29 the next-map vote)
+
+    /// <summary>
+    /// B8-W4B: the SEC-1 session fuzz while the vote is open: a joined peer floods garbage, truncated, padded and corrupted packets of every kind and hostile votes (any index, its own and wrong
+    /// sessions) for 2 s. No handler faults, the peer stays joined, the vote stays open and its tally only ever holds valid choices of joined humans, and an honest vote still counts.
+    /// </summary>
+    [Fact]
+    public void Fuzzed_packets_while_the_vote_is_open_never_fault_or_corrupt_the_tally()
+    {
+        var (h, a, b, _) = VoteMatch();
+        var hostile = h.Net.Connect(new System.Net.IPEndPoint(System.Net.IPAddress.Parse("10.0.0.66"), 4000));
+        var (hostileId, session) = CustomFixture.Join(h, hostile, CustomFixture.HelloFor(h, 66, SmTac));
+        h.Run(TimeSpan.FromSeconds(0.5));
+        Assert.True(h.Server.World.DevEndMatch());
+        h.Run(TimeSpan.FromSeconds(1.5));
+        Assert.True(h.Server.MapVoteOpen);
+        var samples = ProtocolFuzzTests.EveryKind().Where(m => m is not (Leave or Hello)).Select(m => Protocol.Write(m)).ToArray();
+        var rng = new Random(812);
+        byte[] With(byte[] packet) { if (packet.Length >= 5 && SessionFirst.Contains(packet[0])) BitConverter.TryWriteBytes(packet.AsSpan(1, 4), session); return packet; }
+        byte[] Hostile()
+        {
+            switch (rng.Next(6))
+            {
+                case 0: { var g = new byte[rng.Next(0, 64)]; rng.NextBytes(g); if (g.Length > 0 && rng.Next(2) == 0) g[0] = 29; return g; }   // garbage, half of it typed as a vote
+                case 1: { var v = Protocol.Write(new MapVote(session, rng.Next(-1, 3))); return v[..rng.Next(0, v.Length)]; }   // a truncated vote
+                case 2: { var v = Protocol.Write(new MapVote(session, rng.Next(-1, 3))); return [.. v, .. new byte[rng.Next(1, 16)]]; }   // a padded vote
+                case 3: { var v = Protocol.Write(new MapVote(rng.Next(3) == 0 ? (uint)rng.Next() : session, rng.Next(-1, 3))); for (int f = rng.Next(1, 3); f > 0; f--) v[rng.Next(1, v.Length)] = (byte)rng.Next(256); return v; }
+                case 4: return Protocol.Write(new MapVote(rng.Next(4) == 0 ? (uint)rng.Next() : session, rng.Next(-1, 3)));   // well-formed, own or a guessed session
+                default: { var x = (byte[])samples[rng.Next(samples.Length)].Clone(); if (rng.Next(2) == 0) x[rng.Next(1, x.Length)] = (byte)rng.Next(256); return With(x); }
+            }
+        }
+        int faultsBefore = h.Server.Faults;
+        uint startTick = h.Server.World.Tick;
+        for (int ms = 0; ms < 2000; ms++)
+        {
+            for (int k = 0; k < 6; k++) hostile.Send(Hostile());
+            h.Step();
+            while (hostile.TryReceive(out _)) { }
+            if (ms % 200 == 0)
+            {
+                var tally = h.Server.MapVoteOfferFor(a.PlayerId);
+                Assert.Equal(Choices.Length, tally.Choices.Length);
+                Assert.InRange(tally.Choices.Sum(c => c.Votes), 0, 1);   // at most the hostile peer's own vote: a and b have not voted
+            }
+        }
+        output.WriteLine($"ticks {h.Server.World.Tick - startTick}, faults {h.Server.Faults - faultsBefore}, refused {h.Server.MapVotesRefused}");
+        Assert.Null(h.Server.FatalError);
+        Assert.Equal(faultsBefore, h.Server.Faults);
+        Assert.True(h.Server.World.Players.ContainsKey(hostileId), "the hostile peer is still joined");
+        Assert.True(h.Server.MapVoteOpen);
+        Assert.Contains(h.Server.MapVoteOfferFor(hostileId).Own, new[] { -1, 0, 1, 2 });
+        Assert.True(b.VoteForMap(1));
+        h.Run(TimeSpan.FromSeconds(0.3));
+        Assert.Equal(1, h.Server.MapVoteOfferFor(b.PlayerId).Own);
+        Assert.All(new[] { a, b }, c => Assert.Equal(ClientStatus.Connected, c.Status));
+    }
+
+    /// <summary>
+    /// B8-W4B: one of two capturers disconnects halfway through a capture: the point still flips (the one left keeps taking it), only the player still there gets the reward and the counter, the
+    /// leaver gets nothing and has no row; then the last capturer leaves mid-capture of the next point and nothing flips or is given.
+    /// </summary>
+    [Fact]
+    public void A_disconnect_during_a_capture_credits_only_who_is_still_there()
+    {
+        var floor = new StaticMesh([new(-100, -100, 0), new(100, -100, 0), new(100, 100, 0), new(-100, 100, 0)], [0, 1, 2, 0, 2, 3]);
+        var collision = new CollisionWorld(floor, floor);
+        var pointA = new ControlPoint("mkr_objective_1", new Vector3(0, 0, 0), 5f, 10f);
+        var map = new GameMap("test_seize", collision, [], floor.ContentHash, [pointA],
+            [new StartArea(Team.SpaceMarines, pointA.Center, new Vector3(1, 1, 2), 0f), new StartArea(Team.Chaos, new Vector3(-30, 0, 0), new Vector3(1, 1, 2), MathF.PI)]);
+        var options = new ClientOptions { LoadMap = _ => new LoadedMap(collision, floor.ContentHash) };
+        var link = new LinkConditions(TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(5), 0.0);
+        var h = new Harness(link, 9, 0, Config, new ServerOptions { Match = Seize with { CaptureTime = 4f }, JoinInterval = TimeSpan.Zero }, map: map, clientOptions: options);
+        var stay = h.AddClient(nonce: 100, options: options with { RequestedClass = SmTac });
+        var leaver = h.AddClient(nonce: 101, options: options with { RequestedClass = SmTac, RequestedSide = Team.SpaceMarines });
+        var chaos = h.AddClient(nonce: 102, options: options with { RequestedClass = CsmTac });
+        var sent = new List<RewardEvent>();
+        h.Server.Stepped += w => sent.AddRange(w.RecentRewards.Where(r => !sent.Contains(r)));
+        Assert.True(CustomFixture.RunUntil(h, () => h.Server.World.Points[0].Progress > 0.3f, TimeSpan.FromSeconds(6)), "the capture started");
+        int leaverId = leaver.PlayerId;
+        Assert.Equal(Team.SpaceMarines, h.Server.World.Players[leaverId].Team);
+        Assert.Equal(Team.None, h.Server.World.Points[0].Owner);
+        leaver.Leave();
+        Assert.True(CustomFixture.RunUntil(h, () => !h.Server.World.Players.ContainsKey(leaverId), TimeSpan.FromSeconds(2)), "the leaver left");
+        Assert.Equal(Team.None, h.Server.World.Points[0].Owner);   // left halfway: not flipped yet
+        Assert.True(CustomFixture.RunUntil(h, () => h.Server.World.Points[0].Owner == Team.SpaceMarines, TimeSpan.FromSeconds(8)), "the one left finishes the capture");
+        h.Run(TimeSpan.FromSeconds(1.5));
+        Assert.Equal([(stay.PlayerId, RewardKind.Capture)], sent.Select(r => (r.Player, r.Kind)));
+        Assert.DoesNotContain(sent, r => r.Player == leaverId);
+        Assert.Equal(1, h.Server.World.Scores[stay.PlayerId].Captures);
+        Assert.Equal(0, h.Server.World.Scores.GetValueOrDefault(leaverId).Captures);
+        Assert.DoesNotContain(stay.Scoreboard!.Players, e => e.PlayerId == leaverId);
+        Assert.Equal((1, 0, 0), stay.Scoreboard!.Players.Where(e => e.PlayerId == stay.PlayerId).Select(e => (e.Captures, e.Uncaptures, e.Defends)).Single());
+        Assert.Equal(ClientStatus.Connected, chaos.Status);
+    }
+
+    /// <summary>
+    /// B8-W4B: a real self-kill (no Deploy): a tactical with 30 health fires the dart into a teammate 4 m away (no friendly fire) and its own blast kills it. A death without a killer's credit: no
+    /// reward of any kind (though the kill is a weapon's), no kill or score for anyone, no point counter.
+    /// </summary>
+    [Fact]
+    public void A_real_self_kill_by_the_own_blast_earns_nothing()
+    {
+        var config = TeamsTests.Config with { HealthMax = 30f };
+        var w = TeamsTests.Arena(config, Annihilation, TeamsTests.P(TeamsTests.SmTac, 0, 0, TeamsTests.DartChoice), TeamsTests.P(TeamsTests.SmTac, 0, 4), TeamsTests.P(TeamsTests.CsmTac, 40, 0));
+        for (int i = 0; i < 2; i++) w.Step(TeamsTests.Idle);
+        Assert.Equal(MatchState.Playing, w.State);
+        int before = w.LastRewardSequence;
+        var kills = new List<KillEvent>();
+        w.Step(TeamsTests.Only1(InputButtons.Fire)); kills.AddRange(w.LastKills);
+        for (int k = 0; k < 30 && w.Projectiles.Count > 0; k++) { w.Step(TeamsTests.Idle); kills.AddRange(w.LastKills); }
+        Assert.False(w.Players[1].Alive);
+        Assert.True(w.Players[2].Alive && w.Players[3].Alive);
+        var self = Assert.Single(kills);
+        Assert.Equal((1, 1, KillCause.Weapon), (self.Killer, self.Victim, self.Cause));
+        Assert.Equal(before, w.LastRewardSequence);   // no reward given at all
+        foreach (int id in new[] { 1, 2, 3 })
+        {
+            var s = w.Scores.GetValueOrDefault(id);
+            Assert.Equal((0, 0, 0, 0), (s.Kills, s.Captures, s.Uncaptures, s.Defends));
+        }
+        Assert.Equal(1, w.Scores[1].Deaths);
+    }
+
+    /// <summary>
+    /// B8-L3 (W4b review L3): Long Shot measures at shot time. A dart fired from 80 m kills a victim who is then 80 m away; the shooter runs 10 m toward the victim while the dart flies: the
+    /// kill tick's positions are 70 m apart, yet the kill is a long shot (the shot left 80 m away). The reverse: fired from 70 m, the shooter backs off to 85 m during the flight: no long shot.
+    /// Hit level: a ray shot's and a projectile's hits carry their shot distance; a lingering area's falls back.
+    /// </summary>
+    [Fact]
+    public void Long_shot_uses_the_distance_at_shot_time_not_the_kill_ticks_positions()
+    {
+        Assert.Equal(80f, ServerRewards.KillDistance(new HitEvent(1, 1, 2, HitZone.Body, 80f, 0f, 1f, true, ShotDistance: 80f), Vector3.Zero, new Vector3(0, 70, 0)));
+        Assert.Equal(70f, ServerRewards.KillDistance(new HitEvent(1, 1, 2, HitZone.Body, 3f, 0f, 1f, true, Splash: true), Vector3.Zero, new Vector3(0, 70, 0)));   // no shot distance: tick end
+        Assert.Equal(70f, ServerRewards.KillDistance(null, Vector3.Zero, new Vector3(0, 70, 0)));
+
+        (List<RewardEvent> Rewards, float AtKill, HitEvent Fatal) Fire(float from, float run)
+        {
+            var config = TeamsTests.Config with { HealthMax = 30f };
+            var w = TeamsTests.Arena(config, Annihilation, TeamsTests.P(TeamsTests.SmTac, 0, 0, TeamsTests.DartChoice), TeamsTests.P(TeamsTests.CsmTac, 0, from));
+            for (int i = 0; i < 2; i++) w.Step(TeamsTests.Idle);
+            Assert.Equal(MatchState.Playing, w.State);
+            int before = w.LastRewardSequence;
+            var rewards = new List<RewardEvent>();
+            HitEvent? fatal = null;
+            float atKill = float.NaN;
+            void Collect()
+            {
+                foreach (var r in w.RecentRewards) if (r.Sequence > before && !rewards.Contains(r)) rewards.Add(r);
+                foreach (var hit in w.LastHits) if (hit.Killed && hit.Target == 2) { fatal = hit; atKill = Vector3.Distance(w.Players[1].Position, w.Players[2].Position); }
+            }
+            w.Step(TeamsTests.Only1(InputButtons.Fire)); Collect();
+            // While the dart flies (30 m/s): player 1 walks forward (run > 0) or back (run < 0) until it has moved |run| metres.
+            var start = w.Players[1].Position;
+            for (int k = 0; k < 150 && w.Players[2].Alive; k++)
+            {
+                bool walk = Vector3.Distance(w.Players[1].Position, start) < MathF.Abs(run);
+                w.Step(id => id == 1 && walk ? new PlayerInput(0, 0, run > 0 ? 1f : -1f, 0f, InputButtons.None) : TeamsTests.Idle(id));
+                Collect();
+            }
+            Assert.False(w.Players[2].Alive);
+            return (rewards, atKill, fatal!.Value);
+        }
+
+        var closing = Fire(80f, 10f);
+        output.WriteLine($"closing: shot {closing.Fatal.ShotDistance:F1} m, at the kill {closing.AtKill:F1} m, rewards {string.Join(",", closing.Rewards.Select(r => r.Kind))}");
+        Assert.True(closing.AtKill < ServerRewards.LongShotDistance, $"the shooter closed in to {closing.AtKill} m");
+        Assert.True(closing.Fatal.ShotDistance >= ServerRewards.LongShotDistance, $"shot distance {closing.Fatal.ShotDistance}");
+        Assert.Contains(closing.Rewards, r => r.Player == 1 && r.Kind == RewardKind.LongShot);
+
+        var backing = Fire(70f, -15f);
+        output.WriteLine($"backing: shot {backing.Fatal.ShotDistance:F1} m, at the kill {backing.AtKill:F1} m, rewards {string.Join(",", backing.Rewards.Select(r => r.Kind))}");
+        Assert.True(backing.AtKill >= ServerRewards.LongShotDistance, $"the shooter backed off to {backing.AtKill} m");
+        Assert.True(backing.Fatal.ShotDistance < ServerRewards.LongShotDistance, $"shot distance {backing.Fatal.ShotDistance}");
+        Assert.DoesNotContain(backing.Rewards, r => r.Kind == RewardKind.LongShot);
     }
 }

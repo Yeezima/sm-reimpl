@@ -1070,9 +1070,11 @@ public readonly record struct SpawnPoint(Vector3 Position, float Yaw);
 /// <param name="Armoured">The target's armour shield was up (above 0) when the hit landed, before it took anything (protocol 22, hit
 /// feedback: armour hits and flesh hits differ; see <see cref="ShotEvent.Armoured"/>).</param>
 /// <param name="Perk">A perk's blast dealt it (M43; index into <see cref="SimConfig.Perks"/>; the kill feed names the perk), else -1.</param>
+/// <param name="ShotDistance">Batch 8 (W4b review L3): metres from the shooter where the shot left it to the victim where the hit landed (a ray or cone shot: along the shot with the victim rewound;
+/// a projectile: from its muzzle at launch to the victim at the impact or blast), else -1 (lingering areas, melee, landings, perk blasts). Server-side only; never on the wire.</param>
 public readonly record struct HitEvent(uint Tick, int Shooter, int Target, HitZone Zone, float Distance, float ShieldDamage, float HealthDamage, bool Killed, bool Melee = false,
     int Projectile = 0, bool Splash = false, bool Cone = false, bool Landing = false, int Weapon = -1, bool ThrownItem = false, Vector3 Direction = default,
-    bool Armoured = false, int Perk = -1);
+    bool Armoured = false, int Perk = -1, float ShotDistance = -1f);
 
 /// <summary>
 /// The authoritative world: players, the current tick, a short history of positions for lag compensation, and the hits
@@ -1553,7 +1555,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         {
             var spec = charged?.Damage ?? weapon.DirectDamage with { Damage = Combat.DamageAt(distance, weapon) };
             bool armoured = _players[id].Shield > 0f;   // before this hit (hit feedback, protocol 22)
-            ApplyHit(shooter, id, spec, zone, distance, 1f, 0, false, weapon: weaponIndex, direction: direction);
+            ApplyHit(shooter, id, spec, zone, distance, 1f, 0, false, weapon: weaponIndex, direction: direction, shotDistance: distance);
             hitIds.Add(id);
             last = (distance, id, zone, armoured);
             float cost = Pierces.PlayerCost(pierce, zone);
@@ -1593,7 +1595,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
     /// the match has ended); self damage is never filtered.
     /// </summary>
     void ApplyHit(int shooter, int target, DamageSpec spec, HitZone zone, float distance, float intensity, int projectile, bool splash, bool cone = false, bool landing = false,
-        int weapon = -1, bool thrownItem = false, Vector3 direction = default, bool melee = false, int perk = -1)
+        int weapon = -1, bool thrownItem = false, Vector3 direction = default, bool melee = false, int perk = -1, float shotDistance = -1f)
     {
         if (!_players.TryGetValue(target, out var victim) || !victim.Alive || intensity <= 0f) return;
         if (!Harms(shooter, target)) return;
@@ -1613,7 +1615,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         ShieldBroke(target, before, after, shieldOnly + shieldDamage);
         if (!splash || shieldOnly + shieldDamage + healthDamage > 0f)   // a direct hit counts even when it deals nothing
             _hits.Add(new HitEvent(Tick, shooter, target, zone, distance, shieldOnly + shieldDamage, healthDamage, !after.Alive, Projectile: projectile, Splash: splash, Cone: cone, Landing: landing,
-                Weapon: weapon, ThrownItem: thrownItem, Direction: Unit(direction), Melee: melee, Armoured: armoured, Perk: perk));
+                Weapon: weapon, ThrownItem: thrownItem, Direction: Unit(direction), Melee: melee, Armoured: armoured, Perk: perk, ShotDistance: shotDistance));
     }
 
     /// <summary>A unit vector along <paramref name="v"/>, or zero when it has no usable direction.</summary>

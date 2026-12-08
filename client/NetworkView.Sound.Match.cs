@@ -100,7 +100,7 @@ public partial class NetworkView
             {
                 bool friendly = stingers[i] == MusicCues.PointCapturedFriendly;
                 var play = PostUiEvent(stingers[i], friendly ? "capture stinger friendly" : "capture stinger enemy", once: true);
-                if (friendly && _audio is { } audio && MusicCues.Sounded(play, audio.HasMedia)) friendlySounded = true;
+                if (friendly && _audio is { } audio && _sound is { } sound && MusicCues.Sounded(play, audio.HasMedia, sound.Playable)) friendlySounded = true;   // batch 8: media decoded and playable too
             }
         }
         for (int i = 0; i < events.Count; i++)

@@ -241,6 +241,73 @@ public class PointHudTests
         Assert.Contains("PointsFaithful ?? PointHudRules.Faithful(Content)", Read("client/Hud/Hud.PointHud.cs"));
     }
 
+    /// <summary>
+    /// B8-HUD1 (review L5 follow-up): the ORIGINAL corner row's triangles take the HUD editor's held-colour overrides: the gold "Held: ours", the red "Held: enemy", each alone or both; with both at
+    /// TEAM no recolour at all (the movie's own colours, as before). Wiring: the score panel records the row instead of drawing it, the row is drawn in its own segment SegRow (after the panels, before
+    /// the markers), and that segment's material comes from <see cref="PointHudRules.RowRecolour"/> or is cleared.
+    /// </summary>
+    [Fact]
+    public void Original_corner_row_follows_the_held_colour_overrides()
+    {
+        var s = PointHudSettings.Default;
+        Assert.Null(PointHudRules.RowRecolour(s));
+        const uint blue = 0x2E7DFFFF;
+        var enemyBlue = PointHudRules.RowRecolour(s.WithOverride(PointSlot.HeldEnemy, blue));
+        Assert.Equal(new HeldRecolour(false, 0, true, blue), enemyBlue);
+        var oursCyan = PointHudRules.RowRecolour(s.WithOverride(PointSlot.HeldOurs, 0x00FFFFFF));
+        Assert.Equal(new HeldRecolour(true, 0x00FFFFFF, false, 0), oursCyan);
+        var both = PointHudRules.RowRecolour(s.WithOverride(PointSlot.HeldOurs, 0x00FFFFFF).WithOverride(PointSlot.HeldEnemy, blue));
+        Assert.Equal(new HeldRecolour(true, 0x00FFFFFF, true, blue), both);
+        // Other slots (capture, flash) do not touch the row: the triangles show held states only.
+        Assert.Null(PointHudRules.RowRecolour(s.WithOverride(PointSlot.CaptureOurs, blue)));
+
+        string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel.Replace('/', Path.DirectorySeparatorChar)));
+        var fidelity = Read("client/Hud/Hud.Fidelity.cs");
+        int rowAt = fidelity.IndexOf("bool banners = PointIconsNew;", StringComparison.Ordinal);
+        Assert.True(rowAt > 0);
+        var rowCode = fidelity.Substring(rowAt, fidelity.IndexOf("_lastScorePanel = probe with", rowAt, StringComparison.Ordinal) - rowAt);
+        Assert.Contains("_rowOriginal.Add(", rowCode);
+        Assert.DoesNotContain("DrawWalk(", rowCode);   // no longer drawn in the panels' segment
+        var hud = Read("client/Hud.cs");
+        int seg = hud.IndexOf("Seg(SegRow);", StringComparison.Ordinal);
+        Assert.True(seg > hud.IndexOf("Seg(SegPanels);", StringComparison.Ordinal) && seg < hud.IndexOf("Seg(SegMarkers);", StringComparison.Ordinal));
+        Assert.Contains("DrawOriginalRow();", hud.Substring(seg, 120));
+        var options = Read("client/Hud/Hud.Options.cs");
+        Assert.Contains("PointHudRules.RowRecolour(o.Points) is { } row", options);
+        Assert.Contains("_segNodes[SegRow].Material = _rowRecolour;", options);
+        Assert.Contains("else _segNodes[SegRow].Material = null;", options);
+    }
+
+    /// <summary>
+    /// B8-HUD2 (lead 51 review L4, low risk B): the NEW banners' worker task can no longer be inside Godot's image code while the engine shuts down. Code-path proof (the client's Godot code cannot
+    /// run in a test): the HUD's <c>_ExitTree</c> calls <c>PointBanners.Settle</c>, which asks the build to stop and waits for it with a time limit; the worker checks the stop request before every
+    /// layer's SVG parse and every layer's wear pass, and a stopped build is neither a failure nor kept (the next draw starts a new one).
+    /// </summary>
+    [Fact]
+    public void Banner_build_is_stopped_and_awaited_when_a_hud_leaves_the_tree()
+    {
+        string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel.Replace('/', Path.DirectorySeparatorChar)));
+        var movie = Read("client/Hud/Hud.Movie.cs");
+        int exit = movie.IndexOf("public override void _ExitTree()", StringComparison.Ordinal);
+        Assert.True(exit > 0);
+        Assert.Contains("PointBanners.Settle();", movie.Substring(exit, 300));
+        var banners = Read("client/Hud/PointBanners.cs");
+        Assert.Contains("static volatile bool _cancel;", banners);
+        int settle = banners.IndexOf("public static bool Settle()", StringComparison.Ordinal);
+        var settleBody = banners.Substring(settle, banners.IndexOf("public static Dictionary<string, Texture2D>? Textures", settle, StringComparison.Ordinal) - settle);
+        Assert.Contains("_cancel = true;", settleBody);
+        Assert.Contains("task.Wait(SettleTimeoutMs)", settleBody);
+        int build = banners.IndexOf("static (int Step, Dictionary<string, Image> Images)? Build(int step)", StringComparison.Ordinal);
+        int load = banners.IndexOf("static bool Load()", StringComparison.Ordinal);
+        int lift = banners.IndexOf("public static void LiftMask", StringComparison.Ordinal);
+        var buildBody = banners[build..load];
+        var loadBody = banners[load..lift];
+        Assert.Contains("if (_cancel) return null;", buildBody);
+        Assert.Contains("if (_cancel) return false;", loadBody);
+        Assert.True(loadBody.IndexOf("if (_cancel) return false;", StringComparison.Ordinal) < loadBody.IndexOf("LoadSvgFromString", StringComparison.Ordinal), "the stop is checked before each SVG parse");
+        Assert.Contains("public const int SettleTimeoutMs = 3000;", banners);
+    }
+
     [Fact]
     public void Vivid_lifts_team_colours_toward_the_original_triangles()
     {

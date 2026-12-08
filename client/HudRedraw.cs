@@ -28,9 +28,9 @@ public sealed partial class Hud
     /// <summary>
     /// The segments in drawing order (<see cref="DrawHud"/> moves through them with <see cref="Seg"/>). HUD options (2026-12-01): the name tags have their own segment (<see cref="SegTags"/>, under the team
     /// colours' recolour like the markers) and the crosshair its own (<see cref="SegCross"/>, which the HUD opacity leaves at full strength). seize-point-hud-1208: <see cref="SegPoints"/>, the point HUD's
-    /// directly coloured pieces, after the markers' recoloured segment and without its recolour.
+    /// directly coloured pieces, after the markers' recoloured segment and without its recolour. Batch 8: <see cref="SegRow"/>, the ORIGINAL corner row's triangles, under the held-colour overrides only.
     /// </summary>
-    const int SegStatus = 0, SegWorld = 1, SegTags = 2, SegVitals = 3, SegFeed = 4, SegPanels = 5, SegMarkers = 6, SegPoints = 7, SegCross = 8, SegCentre = 9, SegTop = 10, SegCount = 11;
+    const int SegStatus = 0, SegWorld = 1, SegTags = 2, SegVitals = 3, SegFeed = 4, SegPanels = 5, SegRow = 6, SegMarkers = 7, SegPoints = 8, SegCross = 9, SegCentre = 10, SegTop = 11, SegCount = 12;
 
     // Operation codes of the recorded stream.
     const int OpRect = 1, OpLine = 2, OpXf = 3, OpCircle = 4, OpTexRect = 5, OpTexRegion = 6, OpTex = 7, OpPolyline = 8, OpPolygon = 9, OpColoredPolygon = 10, OpArc = 11,

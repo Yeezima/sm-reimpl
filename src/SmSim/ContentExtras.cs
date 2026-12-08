@@ -147,6 +147,12 @@ public static class ContentProfiles
     /// </summary>
     public const string DefaultName = Extended;
 
+    /// <summary>
+    /// Whether a match of <paramref name="extras"/> is Classic PvP's (Annihilation, Seize Ground): neither Musou Mode nor Warfront (whose profile carries <see cref="ContentExtras.Musou"/> too). The one
+    /// shared test (batch 8, fidelity close-out review polish) behind <see cref="World.ClassicPvp"/>, the PvP table's reward lines and the pickup icons.
+    /// </summary>
+    public static bool ClassicPvp(ContentExtras extras) => !extras.HasFlag(ContentExtras.Musou);
+
     /// <summary>The flags of <see cref="DefaultName"/> in this build (<see cref="ContentExtras.None"/> in a build without extras).</summary>
     public static ContentExtras Default => ContentExtras.Compiled && TryParse(DefaultName, out var extras, out _) ? extras : ContentExtras.None;
 
