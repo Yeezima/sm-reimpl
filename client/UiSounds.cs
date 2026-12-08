@@ -42,12 +42,10 @@ public partial class UiSounds : Node
     readonly SoundEmitter _musicEmitter = new() { Label = "menu music" };
     readonly bool _music;
     uint[] _musicWems = [];
-    bool _musicStarted;
-    double _musicPostedAt = double.NegativeInfinity;
-    int _musicFailures;
+    readonly MenuMusicPacer _musicPacer = new();
 
     /// <summary>Least seconds between two posts of the menu music (ours: longer than the start event's 300 ms delay, so a pending segment is not posted twice).</summary>
-    public const double MusicRepostGap = 1.0;
+    public const double MusicRepostGap = MenuMusicPacer.RepostGap;
 
     /// <summary>Posts of the menu music (the start and each next segment).</summary>
     public int MusicPosts { get; private set; }
@@ -109,29 +107,25 @@ public partial class UiSounds : Node
     /// survey-extras: the front end's music. Once the music's segments are decoded (a voice later than 0.35 s is dropped, and they are streamed tracks of a few minutes), posts
     /// <see cref="MusicCues.MenuMusicStart"/> (<c>Play_FE_Music</c>, the event the original's intro movie posts); each time the segment has ended, posts
     /// <see cref="MusicCues.MenuMusicLoop"/> (<c>play_menu_music</c>), which plays another segment (the catalogue never repeats the last one). It ends with this node's sound system:
-    /// when a match takes the sounds over (<see cref="Redirect"/>), and starts again when the front end has its own sounds back. Three posts in a row without a voice stop it.
+    /// when a match takes the sounds over (<see cref="Redirect"/>), and starts again when the front end has its own sounds back. The pacing is <see cref="MenuMusicPacer"/>: three
+    /// failed posts in a row (no voice, no decoded track, or a segment over within <see cref="MenuMusicPacer.MinSegmentSeconds"/>) stop it.
     /// </summary>
     void StepMusic()
     {
         if (!_music || _redirect is not null || _sound is null) return;
-        if (!_musicStarted)
-        {
-            foreach (var w in _musicWems) if (!_sound.Decoded(w)) return;
-            _musicStarted = true;
-            PostMusic(MusicCues.MenuMusicStart);
-            return;
-        }
-        if (_musicFailures >= 3 || _now - _musicPostedAt < MusicRepostGap || _sound.HasVoices(_musicEmitter)) return;
-        PostMusic(MusicCues.MenuMusicLoop);
+        bool decoded = true;
+        if (!_musicPacer.Started) foreach (var w in _musicWems) if (!_sound.Decoded(w)) { decoded = false; break; }
+        if (_musicPacer.Step(_now, decoded, _sound.HasVoices(_musicEmitter)) is { } eventName) PostMusic(eventName);
     }
 
     void PostMusic(string eventName)
     {
-        var play = _sound!.Post(eventName, _musicEmitter);
+        var sound = _sound!;
+        var play = sound.Post(eventName, _musicEmitter);
         MusicPosts++;
-        _musicPostedAt = _now;
-        bool sounded = play is { Found: true, Voices.Count: > 0 };
-        _musicFailures = sounded ? 0 : _musicFailures + 1;
+        // review 2026-12-08: a voice whose track failed to decode does not count as sounding (a post that would play nothing every second for ever)
+        bool sounded = play is { Found: true } && play.Voices.Exists(v => !sound.Decoded(v.WemId) || sound.Playable(v.WemId));
+        _musicPacer.Posted(_now, sounded);
         if (NetworkView.LogSoundKinds.Contains("music") || NetworkView.LogSoundKinds.Contains("ui"))
             GD.Print($"MENU MUSIC {eventName} | " + (play is null ? "no catalogue" : !play.Found ? "event not in the banks" : $"{play.Voices.Count} voices" +
                 (play.Voices.Count == 0 ? "" : ": " + string.Join("; ", play.Voices.Select(v => $"wem {v.WemId} {_catalog?.Duration(v.WemId) ?? 0f:F1}s {v.VolumeDb:F1} dB")))));
@@ -179,9 +173,8 @@ public partial class UiSounds : Node
         _redirect = post;
         _redirectOwner = owner;
         if (post is null) return;
-        _musicStarted = false;   // survey-extras: the music goes with this node's sound system; it starts again from the top when the front end has its sounds back
+        _musicPacer.Reset();   // survey-extras: the music goes with this node's sound system; it starts again from the top when the front end has its sounds back
         _musicWems = [];
-        _musicFailures = 0;
         _sound?.QueueFree();
         _sound = null;
         _catalog = null;

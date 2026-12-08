@@ -22,6 +22,7 @@ public partial class NetworkView
     float _loadingTipSeconds = LoadTips.DefaultCycleSeconds;
     int _loadingTipShown = -1;
     double _loadingTipClock;
+    Vector2 _loadingTipSizeFor = new(-1f, -1f);
 
     static readonly bool NoLoadingTips = Array.IndexOf(OS.GetCmdlineUserArgs(), "--no-loading-tips") >= 0;
     static readonly bool LogLoadingTips = Array.IndexOf(OS.GetCmdlineUserArgs(), "--log-loading-tips") >= 0;
@@ -46,6 +47,7 @@ public partial class NetworkView
         _loadingTipLabel.AddThemeColorOverride("font_color", new Color(0.88f, 0.88f, 0.88f));
         _loadingTipLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.6f));
         _loadingLayer.AddChild(_loadingTipLabel);
+        _loadingTipSizeFor = new Vector2(-1f, -1f);
         string gameDir = _gameDir;
         var mode = LoadingTipMode();
         _loadingTipsLoad = Task.Run(() =>
@@ -79,11 +81,17 @@ public partial class NetworkView
         if (LogLoadingTips) GD.Print($"LOADING TIP t {_loadingTipClock:F1} #{index}: {_loadingTipLabel.Text.Replace('\n', ' ')}");
     }
 
-    /// <summary>The tip's size and place for a window height: 20 px at 1080, in the middle 60 % of the width, its bottom 8 % above the window's.</summary>
-    void SizeLoadingTip(float height)
+    /// <summary>
+    /// The tip's size and place for the window: 20 px at 1080 high, in the middle 60 % of the width, its bottom 8 % above the window's; again whenever the width or the height
+    /// changes (review 2026-12-08: a width-only resize left the old margins).
+    /// </summary>
+    void SizeLoadingTip()
     {
         if (_loadingTipLabel is null) return;
-        float width = GetViewport().GetVisibleRect().Size.X;
+        var size = GetViewport().GetVisibleRect().Size;
+        if (size == _loadingTipSizeFor) return;
+        _loadingTipSizeFor = size;
+        float width = size.X, height = size.Y;
         _loadingTipLabel.AddThemeFontSizeOverride("font_size", Mathf.Max(12, Mathf.RoundToInt(height / 1080f * 20f)));
         _loadingTipLabel.AddThemeConstantOverride("shadow_outline_size", Mathf.Max(2, Mathf.RoundToInt(height / 1080f * 6f)));
         _loadingTipLabel.OffsetLeft = Mathf.RoundToInt(width * 0.2f);

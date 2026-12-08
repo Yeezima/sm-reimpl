@@ -112,4 +112,71 @@ public class SurveyExtrasTests
         Assert.Empty(s.Step([Team.SpaceMarines, Team.SpaceMarines], Team.Chaos));
         Assert.Null(MusicCues.PointCaptured(Team.None, Team.Chaos));   // a spectator hears none
     }
+
+    static SoundPlay Play(bool found, params uint[] wems)
+    {
+        var play = new SoundPlay { Found = found };
+        foreach (var w in wems) play.Voices.Add(new SoundVoice(w, 1, 0f, -14f, 0f, 1, false, null, 50, []));
+        return play;
+    }
+
+    [Fact]
+    public void The_objective_noise_gives_way_only_to_a_friendly_stinger_that_sounded()
+    {
+        // review 2026-12-08: an own capture is never silent; the stinger counts only with its event found and a voice whose media is loaded.
+        Func<uint, bool> media = w => w == 7;
+        Assert.True(MusicCues.Sounded(Play(true, 3, 7), media));
+        Assert.False(MusicCues.Sounded(Play(true, 3), media));       // the segment's media is missing
+        Assert.False(MusicCues.Sounded(Play(true), media));          // the event resolves to nothing
+        Assert.False(MusicCues.Sounded(Play(false, 7), media));      // the event is not in the banks
+        Assert.False(MusicCues.Sounded(null, media));                // no sound system or catalogue
+        Assert.True(MusicCues.SuppressObjectiveNoise(captureStingers: true, objectiveNoise: false, friendlyStingerSounded: true));
+        Assert.False(MusicCues.SuppressObjectiveNoise(true, false, friendlyStingerSounded: false));   // the stinger did not sound: the noise plays
+        Assert.False(MusicCues.SuppressObjectiveNoise(true, objectiveNoise: true, true));              // --seize-objective-noise: both
+        Assert.False(MusicCues.SuppressObjectiveNoise(captureStingers: false, false, true));           // --no-capture-stingers: as before
+    }
+
+    [Fact]
+    public void The_menu_music_starts_once_decoded_posts_the_next_segment_after_each_and_stops_after_three_failures()
+    {
+        var m = new MenuMusicPacer();
+        Assert.Null(m.Step(0.0, decoded: false, voicesLeft: false));   // waits for the tracks' decode
+        Assert.Equal(MusicCues.MenuMusicStart, m.Step(0.5, decoded: true, voicesLeft: false));
+        m.Posted(0.5, sounded: true);
+        Assert.Null(m.Step(1.0, true, voicesLeft: false));             // within the repost gap
+        Assert.Null(m.Step(60.0, true, voicesLeft: true));             // the segment still plays
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(91.0, true, voicesLeft: false));
+        m.Posted(91.0, sounded: true);
+        Assert.Equal(0, m.Failures);
+
+        // a track that failed to decode sounds nothing: three such posts in a row stop the music (no post every second for ever)
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(200.0, true, false));
+        m.Posted(200.0, sounded: false);
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(201.5, true, false));
+        m.Posted(201.5, sounded: false);
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(203.0, true, false));
+        m.Posted(203.0, sounded: false);
+        Assert.True(m.Stopped);
+        Assert.Null(m.Step(400.0, true, false));
+
+        // segments that end at once (a voice dropped late) count too
+        m.Reset();
+        Assert.Equal(MusicCues.MenuMusicStart, m.Step(0.0, true, false));
+        m.Posted(0.0, sounded: true);
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(1.5, true, false));   // over within 5 s: failure 1
+        m.Posted(1.5, sounded: true);
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(3.0, true, false));   // failure 2
+        m.Posted(3.0, sounded: true);
+        Assert.Null(m.Step(4.5, true, false));                              // failure 3: stopped before posting
+        Assert.True(m.Stopped);
+
+        // a full segment clears the count
+        m.Reset();
+        m.Step(0.0, true, false); m.Posted(0.0, sounded: false);
+        Assert.Equal(1, m.Failures);
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(1.5, true, false)); m.Posted(1.5, sounded: true);
+        Assert.Equal(1, m.Failures);                                        // a failed post is counted once, not again when judged
+        Assert.Equal(MusicCues.MenuMusicLoop, m.Step(95.0, true, false));
+        Assert.Equal(0, m.Failures);
+    }
 }

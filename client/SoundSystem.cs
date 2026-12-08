@@ -658,6 +658,9 @@ public partial class SoundSystem : Node
     /// <summary>survey-extras (the menu music): whether a .wem's decode has finished (a stream, or a failure that will not play).</summary>
     public bool Decoded(uint wem) => _streams.ContainsKey(wem);
 
+    /// <summary>survey-extras (review 2026-12-08): whether a .wem decoded to a stream that can play (false while decoding and after a failed decode).</summary>
+    public bool Playable(uint wem) => _streams.TryGetValue(wem, out var stream) && stream is not null;
+
     /// <summary>Starts decoding these .wems in the background (prefetch, so a first shot is not late).</summary>
     public void Prefetch(IEnumerable<uint> wems)
     {
