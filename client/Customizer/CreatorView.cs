@@ -53,7 +53,7 @@ public sealed partial class CreatorView : Control
     public bool ActivateFailed { get; set; }
 
     /// <summary>In a match (M44): the text of the button that leaves the creator ("RESUME (Esc)" instead of "BACK (Esc)").</summary>
-    public string BackText { set { if (_backButton is not null) _backButton.Text = value; } }
+    public string BackText { set { if (_backButton is not null) { _backButton.Text = value; _backFull = value; UpdatePadHints(); } } }   // ui-slice1-build-1208: the pad strip takes "(Esc)" off while the pad is in use
     /// <summary>In a match (M44): shows "LEAVE MATCH" (with a confirmation) and calls this when confirmed; null hides the button.</summary>
     public Action? Leave { get => _leave; set { _leave = value; if (_leaveButton is not null) _leaveButton.Visible = value is not null; } }
     Action? _leave;
@@ -813,6 +813,7 @@ public sealed partial class CreatorView : Control
     {
         if (_status.Text.Length > 0 && Time.GetTicksMsec() / 1000.0 > _statusUntil) _status.Text = "";
         ArmouryPoll(delta);
+        if (_arm && IsVisibleInTree()) UpdatePadHints();   // ui-slice1-build-1208 (plate 5): the strip follows the device in use
     }
 
     void ChooseRole(string role)
@@ -1054,13 +1055,51 @@ public sealed partial class CreatorView : Control
             {
                 case JoyButton.LeftShoulder: MoveStep(-1); break;
                 case JoyButton.RightShoulder: MoveStep(1); break;
+                case JoyButton.X when !AddedPage && InMatch: PadSetActive(); break;   // ui-slice1-build-1208 (owner, decisions item 13): in a match X is SET ACTIVE
                 case JoyButton.X when !AddedPage: CopySlot(); break;   // copy and rename act on the open slot, which an added page hides
                 case JoyButton.Y when !AddedPage: RenameSlot(); break;
+                case JoyButton.Start when !AddedPage && InMatch: PadDeploy(); break;   // in a match Start is DEPLOY
                 case JoyButton.Start: Save(); break;
                 default: return;
             }
             GetViewport().SetInputAsHandled();
         }
+    }
+
+    /// <summary>The Armoury runs in a match (the in-match picker sets <see cref="Activate"/>): the pad's X and Start are SET ACTIVE and DEPLOY there, Copy and Save in the front end.</summary>
+    public bool InMatch => Activate is not null;
+
+    /// <summary>Pad X in a match: SET ACTIVE, the button's own path (sends the loadout for the next respawn; on DEFAULTS it only sets active, never saving over them). An empty slot says so.</summary>
+    void PadSetActive()
+    {
+        if (IsEmpty) { Say("Choose a class for this slot first."); return; }
+        SetActive();
+    }
+
+    /// <summary>Pad Start in a match: DEPLOY, the plate's own path (save, set active, respawn as soon as the timer allows). DEPLOY is off on an empty slot: nothing happens but the message.</summary>
+    void PadDeploy()
+    {
+        if (IsEmpty || Deploy is null) { Say("Choose a class for this slot first."); return; }
+        PressDeploy();
+    }
+
+    /// <summary>
+    /// LOADOUT in a match (the death screen or the pause menu; owner, decisions item 13): the Armoury opens on its SLOTS tab with the active loadout open and its chip focused. The front end keeps opening on CLASS.
+    /// </summary>
+    public void OpenInMatch()
+    {
+        // Review 2 (Fable, ui-slice1 repair): an added page (Musou Mode's Librarian and Heretic, also in Warfront) hides the SLOTS tab's rows and has no chips there, so SLOTS would open on a blank panel.
+        // It keeps main's opening (the page on its CLASS tab, the list focused), on the death screen too, where no Reenter ran first.
+        if (AddedPage) { _armSlotsTab = false; _armPicking = false; FocusList(); return; }
+        ReturnFromRevertedCopy();
+        _open = LoadoutEdits.Active(_session.Working, _catalog, out _);
+        _open = ValidOpen();
+        _armSlotsTab = true; _armPicking = false;
+        Refresh(focusList: false);
+        void FocusChip() { if (IsInsideTree() && IsVisibleInTree()) _strip.ChipOf(_open)?.GrabFocus(); }
+        Callable.From(() => Callable.From(FocusChip).CallDeferred()).CallDeferred();   // after the Armoury's deferred layout has rebuilt the chips
+        // A late second try only if the chip rebuild left nothing in the Armoury focused: it never pulls the focus back once the player has moved it.
+        if (IsInsideTree()) GetTree().CreateTimer(0.2).Timeout += () => { if (!IsInsideTree()) return; var f = GetViewport().GuiGetFocusOwner(); if (f is null || !IsAncestorOf(f)) FocusChip(); };
     }
 
     void MoveStep(int delta)

@@ -149,6 +149,18 @@ public sealed partial class UiSelfTest
                         await SendPad(JoyButton.X);
                         Check("musou customizer: F2, pad Y and pad X open no rename or copy prompt on the Librarian's page", OpenDialog() is null && !_services.Session!.Dirty);
                         OpenDialog()?.QueueFree();
+                        // ui-slice1 repair (Fable review 2): LOADOUT in a match (pause menu: Reenter then OpenInMatch; death screen: OpenInMatch alone) keeps a Librarian on his page and off the SLOTS tab,
+                        // which an added page leaves blank. Activate set = the in-match picker.
+                        musouCreator.Activate = _ => "ACTIVE";
+                        musouCreator.Reenter(); musouCreator.OpenInMatch();
+                        await Frames(4);
+                        bool pauseKeeps = !musouCreator.ArmSlotsTabOpen && musouCreator.MusouEntry == SmContent.Extras.Musou.MusouCustomizerEntry.Librarian;
+                        musouCreator.OpenInMatch();
+                        await Frames(4);
+                        bool deathKeeps = !musouCreator.ArmSlotsTabOpen && musouCreator.MusouEntry == SmContent.Extras.Musou.MusouCustomizerEntry.Librarian;
+                        musouCreator.Activate = null;
+                        Check("musou customizer: LOADOUT in a match keeps a Librarian on his page, never the blank SLOTS tab (pause menu and death screen)", pauseKeeps && deathKeeps && !_services.Session!.Dirty,
+                            $"pause {pauseKeeps}, death {deathKeeps}, entry {musouCreator.MusouEntry}");
                         // Re-review 2026-11-10: PLAY AS LIBRARIAN reads the saved profile (session.Saved), so an unsaved choice on his page never goes into a match; the saved profile must not
                         // carry a choice made on his page (his slot, 11) before SAVE. His entry is the profile's extras "musou"; the edit is reverted.
                         const string Unsaved = "selftest_unsaved_perk";
@@ -163,7 +175,7 @@ public sealed partial class UiSelfTest
                         // musou/loadout-slots review: his look's EDIT LOOK opens his slot (past the ten); back on the Standard Marines the creator must not stay on it.
                         musouCreator.OpenSelection(SmContent.Customization.Selection.CustomSlot(SmContent.Customization.CustomizationProfile.MaxCustomClasses + 1));
                         bool openedHis = musouCreator.Open.Slot == SmContent.Customization.CustomizationProfile.MaxCustomClasses + 1;
-                        marinesEntry.ButtonPressed = true;
+                        (musouCreator.FindChild("MusouStandardMarines", true, false) as Button ?? marinesEntry).ButtonPressed = true;   // Reenter above rebuilt the entry buttons
                         await Frames(3);
                         Check("musou customizer: back on the Standard Marines the open loadout is not the Librarian's slot", openedHis
                             && (musouCreator.Open.Kind != SmContent.Customization.SelectionKind.Custom || musouCreator.Open.Slot <= SmContent.Customization.CustomizationProfile.MaxCustomClasses),

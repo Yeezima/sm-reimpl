@@ -19,10 +19,11 @@ public sealed partial class CreatorView
     /// <summary>A class list row: label, icon art name, whether it is the open class and what a press does.</summary>
     public sealed record ArmClass(string Label, string? Icon, bool Selected, Action Press, string? Real = null);
     /// <summary>The weapon row and the three tiles: a label, an icon art name (or null), whether it is the step shown, and what a press does.</summary>
-    public sealed record ArmTile(string Label, string? Icon, bool Selected, Action Press);
+    public sealed record ArmTile(string Label, string? Icon, bool Selected, Action Press, bool Empty = false);
     public sealed record ArmDetail(string Weapon, string? WeaponIcon, Action WeaponPress, IReadOnlyList<ArmTile> Tiles, IReadOnlyList<ArmSlot>? Slots = null);
-    /// <summary>One loadout slot's card (owner, 2026-11-15: one card per loadout slot): the slot's name, what it holds now, an icon art name and what a press does (opens that slot's choices).</summary>
-    public sealed record ArmSlot(string Slot, string Value, string? Icon, Action Press);
+    /// <summary>One loadout slot's card (owner, 2026-11-15: one card per loadout slot): the slot's name, what it holds now, an icon art name and what a press does (opens that slot's choices).
+    /// <paramref name="Empty"/>: a genuinely empty, available slot (ui-slice1-build-1208): its icon is the pack's empty glyph and its value is dimmed.</summary>
+    public sealed record ArmSlot(string Slot, string Value, string? Icon, Action Press, bool Empty = false);
 
     bool _arm;
     Control? _armCanvas;
@@ -61,6 +62,9 @@ public sealed partial class CreatorView
 
     /// <summary>Shows the CLASS or the SLOTS tab of the Armoury (screenshot aid: <c>--arm-tab class|slots</c>).</summary>
     public void ShowArmTab(bool slots) { _armSlotsTab = slots; ArmouryDirty(); }
+
+    /// <summary>Whether the Armoury's SLOTS tab is the open one (test aid: UiSelfTest's in-match LOADOUT checks).</summary>
+    public bool ArmSlotsTabOpen => _armSlotsTab;
 
     /// <summary>Whether the concept layout is on (test aid).</summary>
     public bool ArmouryOn => _arm;
@@ -281,7 +285,11 @@ public sealed partial class CreatorView
         foreach (var p in _catalog.Perks.All) _armIds.TryAdd(p.DisplayName.ToUpperInvariant(), p.Name);   // a perk row's picture is its file's own icon
         var equipRow = equipSection.Rows.FirstOrDefault(r => r.Selected);
         string equip = equipRow?.Title ?? "NONE";
-        string? PerkId(int i) { string? n = LoadoutRows.PerkShown(_catalog, options, OpenClass, i); return n is null ? "no-perk" : "install:" + (_catalog.Perks.Perk(n)?.Name ?? n); }   // an empty perk slot has the owner's No Perk icon (brass, untinted)
+        bool equipEmpty = !UiSlice1.Old && !IsEmpty && equipSection.Selectable && equipSection.Rows.Any(r => r.Id.Length > 0) && equipRow is not { Id.Length: > 0 };   // an available equipment slot with nothing in it
+        // ui-slice1-build-1208 (owner): a perk slot with nothing chosen shows the pack's open four-point badge; the owner's No Perk icon stays for a stored pick that plays as no perk (another build's perk).
+        string? PerkPicture(int i) { string? n = LoadoutRows.PerkShown(_catalog, options, OpenClass, i); return n is null ? "no-perk" : "install:" + (_catalog.Perks.Perk(n)?.Name ?? n); }
+        bool PerkEmpty(int i) => !UiSlice1.Old && !OrkLoadout.IsOrk(Role) && LoadoutRows.PerkShown(_catalog, options, OpenClass, i, out bool foreignPerk) is null && !foreignPerk;   // the Ork Boy has no perk slots to fill: his keep today's look
+        string? PerkId(int i) => !IsEmpty && PerkEmpty(i) ? EmptySlotGlyphs.Perk : PerkPicture(i);   // review low 7: a slot with no class is not an empty perk slot (its tiles keep today's look)
         string Perk(int i)
         {
             string? name = LoadoutRows.PerkShown(_catalog, options, OpenClass, i, out bool foreignPerk);
@@ -292,14 +300,14 @@ public sealed partial class CreatorView
         bool perks = _step == Step.Perks;
         return new ArmDetail(IsEmpty ? "NO CLASS" : weapon.Length > 0 ? weapon.ToUpperInvariant() : "WEAPONS", weaponId is { Length: > 0 } ? "install:" + weaponId : null, () => Go(Step.Weapons, -1),
         [
-            new ArmTile(equip, equipRow is { Id.Length: > 0 } ? "install:" + equipRow.Id : null, _step == Step.Equipment, () => Go(Step.Equipment, -1)),
-            new ArmTile(Perk(0), PerkId(0), perks && _perkSlot == 0, () => Go(Step.Perks, 0)),
-            new ArmTile(Perk(1), PerkId(1), perks && _perkSlot == 1, () => Go(Step.Perks, 1)),
-        ], IsEmpty ? null : ArmClassSlots(equip, Perk, PerkId));
+            new ArmTile(equip, equipRow is { Id.Length: > 0 } ? "install:" + equipRow.Id : equipEmpty ? EmptySlotGlyphs.Equipment : null, _step == Step.Equipment, () => Go(Step.Equipment, -1), equipEmpty),
+            new ArmTile(Perk(0), PerkId(0), perks && _perkSlot == 0, () => Go(Step.Perks, 0), !IsEmpty && PerkEmpty(0)),
+            new ArmTile(Perk(1), PerkId(1), perks && _perkSlot == 1, () => Go(Step.Perks, 1), !IsEmpty && PerkEmpty(1)),
+        ], IsEmpty ? null : ArmClassSlots(equip, equipEmpty, Perk, PerkId, PerkEmpty));
     }
 
     /// <summary>The card per loadout slot of a class: each weapon section (primary, sidearm, melee, ...), the equipment, the two perks; a press opens that slot's choices in the right column.</summary>
-    List<ArmSlot> ArmClassSlots(string equip, Func<int, string> perk, Func<int, string?> perkId)
+    List<ArmSlot> ArmClassSlots(string equip, bool equipEmpty, Func<int, string> perk, Func<int, string?> perkId, Func<int, bool> perkEmpty)
     {
         var slots = new List<ArmSlot>();
         void Pick(Step step, int perkSlot) { _step = step; if (perkSlot >= 0) _perkSlot = perkSlot; _armPicking = true; Refresh(focusList: true); }
@@ -307,11 +315,13 @@ public sealed partial class CreatorView
         {
             var sel = section.Rows.FirstOrDefault(r => r.Selected); string heading = section.Heading; int cut = heading.IndexOf("  (", StringComparison.Ordinal); if (cut > 0) heading = heading[..cut];
             if (section.Key == "melee" && sel is { Id.Length: 0 }) continue;   // the Devastator and Havoc carry no melee weapon: no card that says NONE (owner, 2026-11-20)
-            slots.Add(new ArmSlot(heading, sel?.Title ?? "NONE", sel is { Id.Length: > 0 } ? "install:" + sel.Id : null, () => Pick(Step.Weapons, -1)));
+            // ui-slice1-build-1208: a slot the player may fill that holds nothing (a section with choices, none picked) takes the pack's empty glyph; a fixed or absent slot keeps today's look.
+            bool empty = !UiSlice1.Old && section.Selectable && sel is not { Id.Length: > 0 } && section.Rows.Any(r => r.Id.Length > 0);
+            slots.Add(new ArmSlot(heading, sel?.Title ?? "NONE", sel is { Id.Length: > 0 } ? "install:" + sel.Id : empty ? EmptySlotGlyphs.ForSection(section.Key) : null, () => Pick(Step.Weapons, -1), empty));
         }
-        slots.Add(new ArmSlot("EQUIPMENT", equip, _armIds.TryGetValue(equip.ToUpperInvariant(), out var eqId) ? "install:" + eqId : null, () => Pick(Step.Equipment, -1)));
-        slots.Add(new ArmSlot("PERK 1", perk(0), perkId(0), () => Pick(Step.Perks, 0)));
-        slots.Add(new ArmSlot("PERK 2", perk(1), perkId(1), () => Pick(Step.Perks, 1)));
+        slots.Add(new ArmSlot("EQUIPMENT", equip, _armIds.TryGetValue(equip.ToUpperInvariant(), out var eqId) ? "install:" + eqId : equipEmpty ? EmptySlotGlyphs.Equipment : null, () => Pick(Step.Equipment, -1), equipEmpty));
+        slots.Add(new ArmSlot("PERK 1", perk(0), perkId(0), () => Pick(Step.Perks, 0), perkEmpty(0)));
+        slots.Add(new ArmSlot("PERK 2", perk(1), perkId(1), () => Pick(Step.Perks, 1), perkEmpty(1)));
         return slots;
     }
 
@@ -367,6 +377,7 @@ public sealed partial class CreatorView
         Put(_armSteps!, new Rect2(ArmRailCx - ArmHeaderW / 2f, 101, ArmHeaderW, 21));
         Put(_armConfirm!, new Rect2(ArmRailCx - UiTextureBuilder.ArmConfirm.Size.X / 2f, UiTextureBuilder.ArmConfirm.Position.Y, UiTextureBuilder.ArmConfirm.Size.X, UiTextureBuilder.ArmConfirm.Size.Y));
         Put(_armBack!, UiTextureBuilder.ArmBack);
+        PlacePadHints(o, s);   // ui-slice1-build-1208 (plate 5): the pad hint strip under BACK
         string badge = "CLASSIC PVP"; ExtrasArmouryBadge(ref badge);   // EXTRAS-HOOK: the mode badge
         var detail = detail0; _armDetailNow = detail; var classes = ArmouryClasses();
         string sig = string.Join("|", classes.Select(c => c.Label + c.Selected)) + "#" + detail.Weapon + string.Join("|", detail.Tiles.Select(t => t.Label + t.Selected)) + "#" + badge + "#" + string.Join("|", _stepButtons.Select(b => b.Text + b.Visible)) + "#" + string.Join("|", _list.GetChildren().Select(c => c.GetInstanceId())) + "#" + Mathf.Round(s * 1000f) + "#" + _unsaved.Text.Length + string.Join("", _strip.Chips.Select(c => c.GetInstanceId())) + _armSlotsTab + _armPicking + string.Join("|", detail.Slots?.Select(x => x.Slot + x.Value) ?? []) + (Deploy is not null) + AddedPage;
@@ -486,7 +497,7 @@ public sealed partial class CreatorView
             PaintedButtons.Apply(b, "arm-tile-dark", "arm-tile-gold", new PaintedButtons.Pad(1, 2, 1, 2), new PaintedButtons.Pad(3, 3, 3, 3), s, true, paintedText: true, noGlow: true, cpx: s);
             string tileNote = " " + LoadoutRows.NotInBuild.ToUpperInvariant(); bool noted = t.Label.EndsWith(tileNote, StringComparison.Ordinal); string tileText = noted ? t.Label[..^tileNote.Length] : t.Label;   // a kept pick of another build keeps its note (the cut below only drops class-name suffixes)
             int paren = tileText.IndexOf(" (", StringComparison.Ordinal); var l = new Label { Text = ((paren > 0 ? tileText[..paren] : tileText) + (noted ? tileNote : "")).ToUpperInvariant(), MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, AutowrapMode = TextServer.AutowrapMode.Word };
-            ArmLabel(l, ArmTileSize, s, t.Selected ? new Color(1f, 0.95f, 0.8f) : ArmLight);
+            ArmLabel(l, ArmTileSize, s, t.Selected ? new Color(1f, 0.95f, 0.8f) : t.Empty ? ArmEmptyInk : ArmLight);
             l.Position = new Vector2(7f, 30f) * s; l.Size = new Vector2(60f, 31f) * s; b.AddChild(l); tileLabels.Add((l, l.Text, l.Size.X));   // clear of the bezels
             if (ArmIcon(t.Icon, i == 0 ? "glyph-grenade" : "glyph-perk") is { } tex)
             { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, new Rect2(new Vector2(14f, 6f) * s, new Vector2(46f, 30f) * s)); b.AddChild(ic); ArmShadow(ic, s); }
@@ -603,6 +614,7 @@ public sealed partial class CreatorView
         float k = detail.Slots.Count <= 0 ? 1f : Mathf.Clamp((223f * s - 8f * s) / (detail.Slots.Count * UiTextureBuilder.ArmCardPitch * s), 19f / UiTextureBuilder.ArmCardPitch, 1f);
         _armSlotList.AddThemeConstantOverride("separation", Mathf.RoundToInt((UiTextureBuilder.ArmCardPitch - UiTextureBuilder.ArmCard.Size.Y) * s * k));
         var slotCaps = new List<(Control, string, float)>(); var slotVals = new List<(Control, string, float)>();
+        var compact = new List<(Label Cap, Label Val)>();
         foreach (var slot in detail.Slots)
         {
             var b = new Button { Text = slot.Slot + ": " + slot.Value, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(0, UiTextureBuilder.ArmCard.Size.Y * s * k), ClipText = true, Name = "ArmSlot" + _armSlotList.GetChildCount() }; UiTooltip.Attach(b, slot.Slot + ": " + slot.Value);
@@ -614,11 +626,68 @@ public sealed partial class CreatorView
             var cap = new Label { Text = slot.Slot.ToUpperInvariant(), MouseFilter = MouseFilterEnum.Ignore, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
             ArmLabel(cap, ArmTileSize * 0.75f, s, new Color(0.97f, 0.82f, 0.4f)); cap.Position = new Vector2(ArmCardTextX(k), 4f) * s; cap.Size = new Vector2(ArmCardTextW(k), 8f) * s; b.AddChild(cap); slotCaps.Add((cap, cap.Text, cap.Size.X));   /* under the card top bevel */
             var val = new Label { Text = slot.Value.ToUpperInvariant(), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
-            ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val); slotVals.Add((val, val.Text, val.Size.X));   // caption above, the value centred in the rest, at every card count
+            ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, slot.Empty ? ArmEmptyInk : ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val); slotVals.Add((val, val.Text, val.Size.X));   // caption above, the value centred in the rest, at every card count
+            if (k < 0.85f && !UiSlice1.Old) compact.Add((cap, val));   // ui-slice1-build-1208 (plate 2): a shrunk card keeps both lines inside its inner bevel (placed once the sizes are shared)
             if (ArmIcon(slot.Icon, EngravedGlyphs.For(slot.Slot)) is { } tex) { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, new Rect2(new Vector2(8f * s * k, 67f * s * k * 0.1f), new Vector2(62f * s * k, 67f * s * k * 0.8f))); b.AddChild(ic); ArmShadow(ic, s); }
             _armSlotList.AddChild(b);
         }
         PaintedButtons.FitGroup(slotCaps, ArmUnit(ArmTileSize * 0.75f)); PaintedButtons.FitGroup(slotVals, ArmUnit(k < 0.85f ? ArmTileSize : ArmNameSize));   // one size for all the captions, one for all the values
+        foreach (var (cap, val) in compact) ArmCompactCardText(cap, val, k, s);
+    }
+
+    /// <summary>NONE in a genuinely empty slot (plate 2): the value dimmed, the empty glyph beside it.</summary>
+    static readonly Color ArmEmptyInk = new(0.60f, 0.58f, 0.53f);
+
+    /// <summary>
+    /// A shrunk slot card's two lines inside its inner bevel (ui-slice1-build-1208, plate 2; before, the item name rode on the bottom rim). Repair after the Fable review (owner, decisions item 26, "Plate size"):
+    /// the item name keeps the size it has today (the shared fit of every value), the cards being fitted by the letters' own height (all card text is upper case: cap height to baseline), not by the font's
+    /// line height; only the small slot label steps down, and only when both lines would not otherwise fit between the rims. Air is shared evenly above, between and below.
+    /// </summary>
+    static void ArmCompactCardText(Label cap, Label val, float k, float s)
+    {
+        var (top, bottom) = ArmCardBevel(k, s);
+        (cap.GetParent() as Control)?.SetMeta(ArmBevelMeta, new Vector2(top, bottom));   // UiSelfTest: the letters stay between these
+        foreach (var l in new[] { cap, val }) { l.AutowrapMode = TextServer.AutowrapMode.Off; l.ClipText = true; l.VerticalAlignment = VerticalAlignment.Top; l.AddThemeConstantOverride("line_spacing", 0); }
+        val.SetMeta(ArmFitSizeMeta, val.GetThemeFontSize("font_size"));   // the size today's layout gives the value (the self-test holds the value to at least this)
+        float Glyph(Label l) => ArmCapHeight(l.GetThemeFont("font"), l.GetThemeFontSize("font_size"));
+        float gap = 1f * s, valH = Glyph(val);
+        int capSize = cap.GetThemeFontSize("font_size");
+        while (capSize > 7 && Glyph(cap) + valH + gap > bottom - top) cap.AddThemeFontSizeOverride("font_size", --capSize);
+        float capH = Glyph(cap), air = Mathf.Max(0f, bottom - top - capH - valH) / 3f;
+        Font cf = cap.GetThemeFont("font"), vf = val.GetThemeFont("font"); int vs = val.GetThemeFontSize("font_size");
+        // A one-line label draws its baseline one ascent below its top: the caption's letters start at top + air, the value's baseline sits at bottom - air.
+        cap.Position = new Vector2(cap.Position.X, top + air - (cf.GetAscent(capSize) - capH)); cap.Size = new Vector2(cap.Size.X, cf.GetHeight(capSize));
+        val.Position = new Vector2(val.Position.X, bottom - air - vf.GetAscent(vs)); val.Size = new Vector2(val.Size.X, vf.GetHeight(vs));
+    }
+
+    /// <summary>The meta on a compact card's value label holding the size today's shared fit gave it (ui-slice1 repair; UiSelfTest).</summary>
+    public const string ArmFitSizeMeta = "ui_slice1_fit_size";
+    /// <summary>The meta on a compact card holding its inner bevel's top and bottom (card pixels; UiSelfTest).</summary>
+    public const string ArmBevelMeta = "ui_slice1_bevel";
+
+    /// <summary>A slot card's inner bevel, top and bottom in the card's own pixels: the art's rim (3 concept px) plus 1 px of air, at card scale <paramref name="k"/> and window scale <paramref name="s"/>.</summary>
+    public static (float Top, float Bottom) ArmCardBevel(float k, float s) => (4f * s, (UiTextureBuilder.ArmCard.Size.Y * k - 4f) * s);
+
+    /// <summary>The band a one-line, upper-case, top-aligned label's letters fill (cap top to baseline), in its parent's pixels (UiSelfTest: the card text inside the bevel).</summary>
+    public static (float Top, float Bottom) ArmGlyphBand(Label l)
+    {
+        var f = l.GetThemeFont("font"); int size = l.GetThemeFontSize("font_size");
+        float baseline = l.Position.Y + f.GetAscent(size);
+        return (baseline - ArmCapHeight(f, size), baseline);
+    }
+
+    /// <summary>The height of a capital (H) above the baseline at <paramref name="size"/>, read from the font's glyph; 0.72 of the size when the font cannot say.</summary>
+    public static float ArmCapHeight(Font f, int size)
+    {
+        var ts = TextServerManager.GetPrimaryInterface();
+        foreach (var rid in f.GetRids())
+        {
+            long g = ts.FontGetGlyphIndex(rid, size, 'H', 0);
+            if (g == 0) continue;
+            var off = ts.FontGetGlyphOffset(rid, new Vector2I(size, 0), g); var sz = ts.FontGetGlyphSize(rid, new Vector2I(size, 0), g);
+            if (sz.Y > 0f && off.Y < 0f) return Mathf.Min(-off.Y, sz.Y);
+        }
+        return 0.72f * size;
     }
 
     /// <summary>The right column: every choice row as a concept card (icon tile at the left, the name, a gold wash when chosen); headings and notes in the one face.</summary>

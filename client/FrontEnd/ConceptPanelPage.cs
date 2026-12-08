@@ -85,6 +85,7 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         float sv = Mathf.Max(0.2f, Mathf.Min(Size.Y * 0.95f / totalH, Size.X * 0.96f / OverlayW));
         PanelScale = sv;
         var o = new Vector2((Size.X - OverlayW * sv) / 2f, (Size.Y - totalH * sv) / 2f);
+        _sv = sv; _frameOrigin = o;
         _dim.Position = Vector2.Zero; _dim.Size = Size;
         _overlay.Position = o; _overlay.Size = new Vector2(OverlayW, totalH) * sv;
         Rect2 R(Rect2 r) => new(o + r.Position * sv, r.Size * sv);
@@ -99,7 +100,7 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         if (show)
         {
             _heading.Position = strip.Position; _heading.Size = strip.Size;
-            _heading.VerticalAlignment = VerticalAlignment.Center; _heading.HorizontalAlignment = HorizontalAlignment.Left;
+            _heading.VerticalAlignment = VerticalAlignment.Center; _heading.HorizontalAlignment = CentredHeading ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             _heading.AddThemeFontOverride("font", UiKit.ConceptFont());
             _heading.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Value));
             _heading.AddThemeColorOverride("font_color", Steel.GoldHi);
@@ -111,6 +112,19 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         Dock(R, s);
         if (_foot is { } foot) { foot.Position = new Vector2(24f, Size.Y - foot.GetCombinedMinimumSize().Y - 14f); foot.Size = new Vector2(Mathf.Min(Size.X - 48f, 1100f), foot.GetCombinedMinimumSize().Y); }
     }
+
+    /// <summary>
+    /// A page with the approved fixed rows of the pause menu (ui-slice1-build-1208, plate 4, <c>match-menu.layout.json</c>): plate rows <c>X</c> wide and <c>Y</c> tall at a pitch of <c>Z</c>, the first one's top <c>W</c> below the
+    /// frame's top, all in 1920 x 1080 pixels of the frame there (1776 px wide), one column centred in the frame. Zero (the default): the page's own layout. Ours.
+    /// </summary>
+    public Vector4 FixedPlateRows { get; set; }
+    /// <summary>The heading line (MATCH MENU) centred under the title instead of at the strip's left (plate 4).</summary>
+    public bool CentredHeading { get; set; }
+    /// <summary>The frame's width in 1080p pixels at the approved geometry (match-menu.layout.json frame rect).</summary>
+    const float FixedFrameW1080 = 1776f;
+    bool Fixed => FixedPlateRows != Vector4.Zero;
+    float _sv;
+    Vector2 _frameOrigin;
 
     /// <summary>Texts (any case) of the rows that become the page's main action in the bottom tray; the first one that is shown wins (the Host page's HOST A MATCH, then JOIN YOUR SERVER).</summary>
     public string[] PrimaryTexts { get; set; } = [];
@@ -200,6 +214,9 @@ public partial class ConceptPanelPage : UiKit.MenuPage
     void QueueSortPlate() => CallDeferred(nameof(PlaceDeferred));
     void PlaceDeferred() => Place();
 
+    /// <summary>Rows were added after the page was laid out (an added mode's <c>MatchMenu.AddRow</c>): the next layout styles every row again, so the new ones wear the plate too (ui-slice1 repair).</summary>
+    protected void RowsChanged() { _styledScale = 0f; QueueSortPlate(); }
+
     static readonly Color Light = new(0.84f, 0.83f, 0.80f), Dark = new(0.10f, 0.06f, 0.02f);
 
     /// <summary>One column narrower than the rows area and centred in it (the page's rows fit one column), or the whole width in two columns.</summary>
@@ -216,6 +233,9 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         if (Mathf.IsEqualApprox(_styledScale, s) && _styledKey == UiType.Key && Mathf.IsEqualApprox((float)GetMeta("styled_w", 0f), area.X)) { PlaceRows(area); return; }
         _styledScale = s; _styledKey = UiType.Key; SetMeta("styled_w", area.X);
         float pitchG = PagePitch, pitch = pitchG * s;
+        // The pause menu's approved rows (plate 4): the row's height and the gap under it from the layout, in this window's pixels (1080p pixels x frame scale).
+        float f1080 = OverlayW * _sv / FixedFrameW1080;
+        float fixedH = FixedPlateRows.Y * f1080, fixedGap = (FixedPlateRows.Z - FixedPlateRows.Y) * f1080;
         var all = new List<Control>(); var columns = new List<UiKit.MenuColumn> { Rows };
         void Walk(Node n)
         {
@@ -238,12 +258,13 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         {
             float colW = _narrow ? narrowW : (area.X - gap - pad) / 2f;
             foreach (var mc in columns) { mc.RowHeight = pitch; mc.RowGap = 0f; mc.CompactGaps = true; mc.ColumnGap = gap; mc.WrapHeight = _narrow ? 0f : Mathf.Max(pitch * 4f, area.Y - 4f * s); }
+            if (Fixed) { Rows.RowHeight = fixedH; Rows.RowGap = fixedGap; Rows.WrapHeight = 0f; colW = FixedPlateRows.X * f1080; _narrowW = colW; }
             foreach (var c in all)
             {
                 switch (c)
                 {
                     case UiKit.MenuChoice ch: ch.ConceptPitch = pitchG; ch.FixedPill = true; ch.UseConcept(s, labelW, Mathf.Max(ctlW, Mathf.Min(colW - labelW, ctlW * 1.3f))); break;
-                    case Button b when b.ThemeTypeVariation == UiKit.MenuButtonType: StylePlate(b, s, pitch); break;
+                    case Button b when b.ThemeTypeVariation == UiKit.MenuButtonType: StylePlate(b, s, Fixed ? fixedH : pitch); break;
                     case LineEdit le: StyleField(le, s, pitch, choices.Count == 0 ? 0f : labelW, colW); break;
                     case Label l: StyleLabel(l, s, colW); break;
                 }
@@ -253,7 +274,7 @@ public partial class ConceptPanelPage : UiKit.MenuPage
             float total = Rows.ContentHeight();
             if (OS.GetCmdlineUserArgs().Contains("--panel-debug")) GD.Print($"panel {Name}: s {s:0.00} pass {pass} narrow {_narrow} total {total:0} area {area.Y:0} rows {all.Count}");
             _total = total;
-            if (!_narrow || total <= area.Y - 2f * s) break;
+            if (Fixed || !_narrow || total <= area.Y - 2f * s) break;
             _narrow = false;
         }
         PlaceRows(area);
@@ -269,9 +290,51 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         float dy = _narrow ? Mathf.Max(0f, (area.Y - h) / 2f) : 0f;
         _scroll.Position = new Vector2(_rowsOrigin.X + (_narrow ? (area.X - _narrowW) / 2f : 0f), _rowsOrigin.Y + dy);
         _scroll.Size = new Vector2(_narrow ? _narrowW : area.X, h);
+        if (Fixed)
+        {
+            // Plate 4: one column centred in the frame, its first row at the layout's top; it may run down to the rows area's bottom.
+            float f1080 = OverlayW * _sv / FixedFrameW1080, top = _frameOrigin.Y + FixedPlateRows.W * f1080, room = Mathf.Max(0f, _rowsOrigin.Y + area.Y - top);
+            FitFixedRows(room - 6f, f1080);
+            h = Mathf.Min(room, _total + 6f);
+            _scroll.Position = new Vector2(_frameOrigin.X + (OverlayW * _sv - _narrowW) / 2f, top);
+            _scroll.Size = new Vector2(_narrowW, h);
+        }
         // A scroll bar only when the rows really are taller than the room (a layout rounding never shows one).
         _scroll.VerticalScrollMode = Rows.ContentHeight() > h + 4f ? ScrollContainer.ScrollMode.Auto : ScrollContainer.ScrollMode.ShowNever;
     }
+
+    /// <summary>
+    /// Review 4 (Fable, ui-slice1 repair): the pause menu's fixed rows when more rows (an added mode's <c>MatchMenu.AddRow</c>) or a longer banner (SET ACTIVE's note) than the approved 110 px pitch leaves room for:
+    /// first the gaps between the rows close up (never under 6 px at 1080p), then the plates grow shorter (never under 0.62 of the approved height: 50 px at 1080p, room for the 35 px lettering), before a scroll bar shows. With the approved rows (Classic) nothing
+    /// changes: 724 x 81 at 110 px. Every value is worked out from the approved geometry, never from the layout as it stands, so a layout pass cannot flip between two fits. Ours.
+    /// </summary>
+    void FitFixedRows(float room, float f1080)
+    {
+        float plate0 = FixedPlateRows.Y * f1080, gap0 = (FixedPlateRows.Z - FixedPlateRows.Y) * f1080, gapMin = Mathf.Min(gap0, 6f * f1080), plateMin = 0.62f * plate0;
+        var shown = Rows.GetChildren().OfType<Control>().Where(c => c.Visible && !c.TopLevel).ToList();
+        var plates = shown.OfType<Button>().Where(b => b.ThemeTypeVariation == UiKit.MenuButtonType).ToList();
+        var others = shown.Where(c => c is not Button { ThemeTypeVariation: var t } || t != UiKit.MenuButtonType).Select(c => (Gap: c.HasMeta(UiKit.MenuColumn.GapMeta), H: c.HasMeta(UiKit.MenuColumn.GapMeta) ? c.GetCombinedMinimumSize().Y : c is Label l ? LabelHeight(l) : c.GetCombinedMinimumSize().Y)).ToList();
+        // A plate never shrinks below its own lettering and art margins (a button cannot be smaller than that, whatever its minimum size says).
+        foreach (var b in plates) plateMin = Mathf.Max(plateMin, Mathf.Min(plate0, b.GetThemeFont("font").GetHeight(b.GetThemeFontSize("font_size")) + (b.GetThemeStylebox("normal")?.GetMinimumSize().Y ?? 0f)));
+        int n = Mathf.Max(0, shown.Count - 1);
+        float Content(float gap, float plate) => plates.Count * plate + others.Sum(o => o.Gap ? o.H : Mathf.Max(plate, o.H)) + gap * n;
+        float gapFit = gap0, plateFit = plate0;
+        if (Content(gap0, plate0) > room && n > 0) gapFit = Mathf.Max(gapMin, gap0 - (Content(gap0, plate0) - room) / n);
+        if (Content(gapFit, plate0) > room)
+        {
+            float lo = plateMin, hi = plate0;
+            for (int i = 0; i < 16; i++) { float mid = (lo + hi) / 2f; if (Content(gapFit, mid) > room) hi = mid; else lo = mid; }
+            plateFit = lo;
+        }
+        bool changed = false;
+        if (Mathf.Abs(Rows.RowGap - gapFit) > 0.5f) { Rows.RowGap = gapFit; changed = true; }
+        if (Mathf.Abs(Rows.RowHeight - plateFit) > 0.5f) { Rows.RowHeight = plateFit; changed = true; }
+        foreach (var b in plates) if (Mathf.Abs(b.CustomMinimumSize.Y - plateFit) > 0.5f) { b.CustomMinimumSize = new Vector2(b.CustomMinimumSize.X, plateFit); changed = true; }
+        if (changed) _total = Rows.ContentHeight();
+    }
+
+    /// <summary>A text row's own height at its width (its wrapped lines), independent of the row height it is given.</summary>
+    static float LabelHeight(Label l) => l.GetCombinedMinimumSize().Y;
 
     void StylePlate(Button b, float s, float pitch)
     {

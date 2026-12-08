@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Project-made art (not from the game): SM-Reimpl UI overhaul, Classic Armoury empty-slot pack, agent-coordination specifications/2026-12-08-ui-art/armoury/empty-melee.svg (2026-12-08). -->
+  <title>Empty melee weapon</title>
+  <defs>
+    <linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="64" y1="16" x2="64" y2="112">
+      <stop offset="0" stop-color="#9A8755"/>
+      <stop offset=".5" stop-color="#806D42"/>
+      <stop offset="1" stop-color="#695934"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#brass)" fill-rule="evenodd" d="M15 100L22 92H27L42 75L29 62L36 54L49 65L91 24L113 15L105 39L63 80L74 92L66 99L53 87L37 104V109L29 116ZM56 68L63 73L96 37L99 29Z"/>
+</svg>

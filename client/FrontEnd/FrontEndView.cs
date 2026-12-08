@@ -513,7 +513,7 @@ public sealed partial class FrontEndView : Control
             case "dialog": { HideAll(); ShowMainMenu(); UiKit.Dialog.Open(this, this, "Leave the match?", "You go back to the main menu.", ["Leave", "Stay"], _ => { }); break; }
             case var tfw when tfw.StartsWith("tfw-", StringComparison.OrdinalIgnoreCase): { bool handled = false; ExtrasMenuScreen(tfw, ref handled); break; }   // EXTRAS-HOOK
             case "scoreboard": case "scoreboard-single": ShowScoreboardDemo(name.EndsWith("single", StringComparison.OrdinalIgnoreCase)); break;   // screenshot aid (ui/overhaul): the Tab scoreboard with made-up rows
-            case "pause": { HideAll(); var m = new MatchMenu(() => { }, () => { }, () => { }, () => { }) { Name = "PauseDemo" }; m.Banner = "Respawn in 3"; AddChild(m); m.Open(true); break; }   // screenshot aid (ui/overhaul): the in-match Esc menu
+            case "pause": case "pause-dead": { HideAll(); var m = new MatchMenu(() => { }, () => { }, () => { }, () => { }) { Name = "PauseDemo" }; m.Banner = "Respawn in 3"; AddChild(m); m.Open(!name.EndsWith("dead", StringComparison.OrdinalIgnoreCase)); break; }   // screenshot aid (ui/overhaul): the in-match Esc menu; pause-dead (ui slice 1): opened as when dead (LOADOUT focused)
             case "summary": case "countup": ShowSummaryDemo(name.StartsWith("count", StringComparison.OrdinalIgnoreCase)); break;   // screenshot aid (ui/overhaul): the end-of-match screens with made-up figures
             case "graphics": ShowOptions(OptionsView.Graphics); break;
             case "sound": ShowOptions(OptionsView.Sound); break;
@@ -740,8 +740,14 @@ public sealed partial class FrontEndView : Control
         if (args.GetValueOrDefault("step") is { } step) _creator?.OpenStep(step);
         if (args.GetValueOrDefault("show-tooltip") is { Length: > 0 } tipName)   // screenshot aid: the hover hint of a named control, shown after a second
             GetTree().CreateTimer(0.2).Timeout += () => { var tipControl = FindChild(tipName, true, false) as Control; if (tipControl is not null) UiTooltip.ShowNow(tipControl); };
+        if (args.GetValueOrDefault("hover-at") is { } hoverAt && hoverAt.Split(',') is [var hx, var hy] && float.TryParse(hx, System.Globalization.CultureInfo.InvariantCulture, out float hoverX) && float.TryParse(hy, System.Globalization.CultureInfo.InvariantCulture, out float hoverY))   // screenshot aid (ui slice 1): a mouse move to window px x,y after a second, so the control there shows its hover state
+            GetTree().CreateTimer(1.0).Timeout += () => Input.ParseInputEvent(new InputEventMouseMotion { Position = new Vector2(hoverX, hoverY), GlobalPosition = new Vector2(hoverX, hoverY) });
         if (args.ContainsKey("arm-back-prompt")) GetTree().CreateTimer(0.1).Timeout += () => _creator?.ShowBackPromptDemo();   // screenshot aid: BACK with an unsaved edit, so the KEEP CHANGES / DISCARD prompt shows
-        if (args.GetValueOrDefault("arm-tab") is { } armTab) _creator?.ShowArmTab(armTab.StartsWith("s", StringComparison.OrdinalIgnoreCase));   // screenshot aid: the Armoury's CLASS or SLOTS tab
+        if (args.GetValueOrDefault("arm-tab") is { } armTab)   // screenshot aid: the Armoury's CLASS or SLOTS tab; "match": the tab LOADOUT opens in a match (OpenInMatch: SLOTS on the active slot, an added page its own)
+        {
+            if (armTab.StartsWith("m", StringComparison.OrdinalIgnoreCase)) _creator?.OpenInMatch();
+            else _creator?.ShowArmTab(armTab.StartsWith("s", StringComparison.OrdinalIgnoreCase));
+        }
         if (args.GetValueOrDefault("armoury-focus") is { Length: > 0 } focusRow) _creator?.FocusArmouryRow(focusRow);   // screenshot aid: focus a row of the step's list (the item card shows it)
         if (args.GetValueOrDefault("preview-side") is { } side) _creator?.SetPreviewRace(side.StartsWith("c", StringComparison.OrdinalIgnoreCase) ? CustomizationCatalog.Chaos : CustomizationCatalog.SpaceMarine);
         if (_appearance?.Visible == true)

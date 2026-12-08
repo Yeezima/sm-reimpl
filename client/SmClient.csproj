@@ -21,6 +21,8 @@
     <EmbeddedResource Include="assets/fonts/DejaVuSans-Bold.ttf" LogicalName="Fonts/DejaVuSans-Bold.ttf" />
     <EmbeddedResource Include="assets/fonts/Oswald-wght.ttf" LogicalName="Fonts/Oswald-wght.ttf" />
     <EmbeddedResource Include="assets/ui/*.png" LogicalName="Ui/%(Filename)%(Extension)" />
+    <!-- The Classic Armoury's empty-slot glyphs (ui-slice1-build-1208): project-made art from agent-coordination specifications/2026-12-08-ui-art/armoury, not game bytes. -->
+    <EmbeddedResource Include="assets/ui/*.svg" LogicalName="Ui/%(Filename)%(Extension)" />
     <EmbeddedResource Include="assets/point-markers/*.svg" LogicalName="PointMarkers/%(Filename)%(Extension)" />
   </ItemGroup>
 

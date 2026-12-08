@@ -255,7 +255,7 @@ public partial class NetworkView
         _overlayTranslucent = null;
         ApplyPickerLook(PickerRules.Translucent(UiAlive(me), _client.Match.State == MatchState.Ended));
         _pickerCreator.SetPreviewRace(me.Team == Team.Chaos ? SmContent.CustomizationCatalog.Chaos : SmContent.CustomizationCatalog.SpaceMarine);
-        if (_pickerMenu is not null) _pickerMenu.Open(UiAlive(me)); else _pickerCreator.FocusList();
+        if (_pickerMenu is not null) _pickerMenu.Open(UiAlive(me)); else _pickerCreator.OpenInMatch();   // the death screen's LOADOUT: the SLOTS tab on the active slot (ui-slice1-build-1208, decisions item 13)
         _pickerOpenedAt = _connectedFor;
         GD.Print($"t {_connectedFor:F1} s: loadout picker opened ({(me.Alive ? "alive, forced" : "dead")}); mouse free");
     }
@@ -289,7 +289,7 @@ public partial class NetworkView
         _pickerMenu.Visible = false;
         _pickerCreator.Visible = true;
         _pickerCreator.Reenter();
-        _pickerCreator.FocusList();
+        _pickerCreator.OpenInMatch();   // the pause menu's LOADOUT: the SLOTS tab on the active slot (ui-slice1-build-1208, decisions item 13)
     }
 
     void ShowPickerOptions()

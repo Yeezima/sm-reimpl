@@ -116,3 +116,19 @@ public static class EngravedGlyphs
         return 0f;
     }
 }
+
+/// <summary>
+/// The Classic Armoury's empty-slot glyphs (ui-slice1-build-1208, owner-approved plate 2): project-made muted-brass art on a 128-unit grid (<c>client/assets/ui/empty-*.svg</c>, copied from agent-coordination
+/// <c>specifications/2026-12-08-ui-art/armoury</c>), drawn untinted and only for a genuinely empty, available slot. A chosen item keeps its own picture (or the engraved fallback while that loads); a fixed, absent or
+/// locked slot keeps today's look. Ours.
+/// </summary>
+public static class EmptySlotGlyphs
+{
+    public const string None = "empty-none", Equipment = "empty-equipment", Pistol = "empty-pistol", Ranged = "empty-ranged", SecondRanged = "empty-second-ranged", Melee = "empty-melee", Perk = "empty-perk";
+    public static readonly string[] All = [None, Equipment, Pistol, Ranged, SecondRanged, Melee, Perk];
+
+    /// <summary>The glyph of an empty weapon section (<c>LoadoutRows</c> keys): primary or heavy, sidearm, melee, the Weapon Versatility second primary; the socket and dash for anything else.</summary>
+    public static string ForSection(string key) => key switch { "primary" => Ranged, "pistol" => Pistol, "melee" => Melee, "second" => SecondRanged, "equipment" => Equipment, _ => None };
+
+    public static bool Is(string? name) => name is not null && name.StartsWith("empty-", StringComparison.Ordinal);
+}

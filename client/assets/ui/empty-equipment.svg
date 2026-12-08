@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Project-made art (not from the game): SM-Reimpl UI overhaul, Classic Armoury empty-slot pack, agent-coordination specifications/2026-12-08-ui-art/armoury/empty-equipment.svg (2026-12-08). -->
+  <title>Empty equipment</title>
+  <defs>
+    <linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="64" y1="16" x2="64" y2="112">
+      <stop offset="0" stop-color="#9A8755"/>
+      <stop offset=".5" stop-color="#806D42"/>
+      <stop offset="1" stop-color="#695934"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#brass)" fill-rule="evenodd" d="M24 36H35V25H47V35H81V25H93V36H104L111 44V57L106 63V92L96 102H32L22 92V63L17 57V44ZM28 47V53L38 60H54V55H74V60H90L100 53V47ZM33 69V86L38 91H90L95 86V69L90 72H73V80H55V72H38Z"/>
+</svg>
