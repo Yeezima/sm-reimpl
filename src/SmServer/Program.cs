@@ -465,6 +465,7 @@ var server = new GameServer(config, fingerprint, transport, serverClock, new Ser
     NameSeed = cli.NameSeed,               // names/bot-lore
     MaxSpectators = cli.MaxSpectators,     // protocol 46 (observer tooling)
     SnapshotRate = cli.SnapshotRate ?? new ServerOptions().SnapshotRate,   // net/responsive: 30 Hz (--snapshot-rate 20: before)
+    RttRewindBound = !cli.OldRewindBound,  // SEC-1 (protocol 98): the round trip bounds the rewind (--old-rewind-bound: before)
     DevTools = devSetup,                   // protocol 80: null unless --dev-tools on a loopback bind
     Weather = cli.Weather, WeatherSeed = weatherSeed, WeatherDraw = cli.WeatherDraw,   // weather W3: the extended profile's host choice (GameServer.WeatherCreated); ignored by every other profile
 }, map: map);

@@ -10,4 +10,9 @@
     <ProjectReference Include="..\SmSim\SmSim.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- N2 (netcode follow-ups F2, F6): test seams for the client's body-view cache, prediction history and the UDP receive buffer. -->
+    <InternalsVisibleTo Include="SmNet.Tests" />
+  </ItemGroup>
+
 </Project>

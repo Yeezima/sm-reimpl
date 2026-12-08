@@ -231,7 +231,7 @@ public sealed class DevModePickTests
     [Fact]
     public void The_mode_pick_crosses_the_wire_and_the_next_kind_is_refused()
     {
-        Assert.Equal(97u, (uint)Protocol.Version);
+        Assert.Equal(98u, (uint)Protocol.Version);
         Assert.Equal(18, (int)DevCommandKind.PickMode);
         foreach (var mode in new[] { GameMode.Annihilation, GameMode.SeizeGround })
         {

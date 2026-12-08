@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 4999 spec table rows: **3766 tagged**, 806 not tagged (read from data with high confidence), 427 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 929 rows of the changes document.
+Scanned 5002 spec table rows: **3767 tagged**, 806 not tagged (read from data with high confidence), 429 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 929 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 600 | 525 | 468 | 142 | 12 |
+| Movement (critical) | 601 | 526 | 469 | 143 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 150 | 104 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,18 +53,18 @@ Scanned 4999 spec table rows: **3766 tagged**, 806 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 389 | 386 | 139 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3766** | 3430 | 2556 | 1128 | 37 |
+| **All areas** | **3767** | 3431 | 2557 | 1129 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2501 |
+| kind: ours | 2502 |
 | confidence: medium | 1280 |
-| confidence: low | 1163 |
+| confidence: low | 1164 |
 | notes: ours | 507 |
 | kind: interpretation | 483 |
-| notes: estimate | 436 |
+| notes: estimate | 437 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
@@ -92,7 +92,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (600)
+### Movement (gameplay-critical) (601)
 
 *Spec section: Extracted parameters*
 
@@ -911,6 +911,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-72723578` | Failing simulation | after 60 ticks in a row have failed (2 s at 30 Hz) the server logs `FATAL` and exits with code 4 so a supervisor restarts it; a single good tick resets the count; 0 = never (ticks) | kind: ours; confidence: none (low) | ours | Failing simulation: compare with SM1 by feel or video. Ours: after 60 ticks in a row have failed (2 s at 30 Hz) the server logs… | ☐ |
 | `R-6701E17F` | Bans | `--ban-file`: one IP address or CIDR range per line (the address needs a dot or a colon: a bare number is ignored), `#` comments; checked every 2 s and read again when its time or size changes (a file written in the last 2 s is read once more); banned sources… (s) | kind: ours; confidence: none (low) | ours | Bans: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: --ban-file: one IP address or CIDR range per line (the address needs… | ☐ |
 | `R-63CC1230` | Refusal detail | a content mismatch names the server's Steam build (from `appmanifest_55150.acf` two folders above the install, read-only, when present) and content fingerprint; the server logs every refusal with the client's protocol, content, config or map hash (throttled… | kind: ours; confidence: none (low) | ours | Refusal detail: compare with SM1 by feel or video. Ours: a content mismatch names the server's Steam build (from… | ☐ |
+| `R-BEA93846` | Lag-compensation bound | a shot's rewind (ticks back from the tick its input runs in) is at most ceil((round trip + the input's wait on the server) x 30 / 1000) + 3 (the 100 ms longest interpolation delay) + 4 (margin: tick rounding, a batch still acknowledging the previous snapshot… (ticks (ms for the round trip and the wait)) | kind: ours; confidence: low; notes: estimate | ours (hardening review S2, SEC-1 2026-12-08; the margin an estimate: the tests show 0 of 165 honest views moved at a 150 ms round trip, 10 ms jitter, 10 % loss) | Lag-compensation bound: compare with SM1 by feel or video. Ours: a shot's rewind (ticks back from the tick its input runs in) is at… | ☐ |
 
 *Spec section: Provisional values in use*
 
@@ -6807,7 +6808,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-6823345C` | Tick, snapshot and interpolation rates | 30 Hz simulation, 30 Hz snapshots (20 before net/responsive), an adaptive 50 to 100 ms interpolation delay with up to a tick of extrapolation when a snapshot is late (100 fixed before; Musou Mode keeps 100) | The original's network rates | Provisional values in use; Network responsiveness | Tick, snapshot and interpolation rates: compare with SM1 by feel or video. Ours: 30 Hz simulation, 30 Hz snapshots (20 before net/responsive), an… | ☐ |
 | `C-4E879887` | Own marine's draw at flight speed (feel/flight-camera, 2026-11-30; client only, no protocol change; all profiles) | The original has no prediction layer (peer-hosted) | One steady clock per frame for the own draw and the client's ticks (instead of the jittering wall clock and a clamp at 1), a spring blend of each tick's step that carries across ticks and does not overshoot at a stop, and a reconciliation fade limit from the speed and the replayed ticks (3 to 12 m instead of a fixed 3… | Player feel batch item 3 (the drawn marine stalled and leapt in a jump-pack flight); `--old-draw-clock`, `--old-draw-blend`, `--old-correction-fade`, `--old-landing-step` (the tick step carried on past a stop), all of them and `--old-head-radius` `--old-flight-draw` (also implied by `--old-net-feel`) | Own marine's draw at flight speed (feel/flight-camera…: compare with SM1 with an overlaid screenshot taken from the same position. Ours: The original has no prediction layer (peer-hosted). | ☐ |
 | `C-6FE9842D` | Input lead and own drawing (net/responsive, 2026-11-09; protocol 65) | The input lead is kept at a tick plus the measured jitter of the server's input slack (40 to 55 ms on a clean link) by a proportional clock slew with a jitter guard, and a client's own stall no longer adds to it (before: whole-tick steps that left it at 3 to 5); the own marine is drawn a tick sooner, from the newest… | The original was peer-hosted; its feel on a host and on a peer is unknown | Network responsiveness | Input lead and own drawing (net/responsive, 2026-11-09…: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: The input lead is kept at a tick plus the measured jitter of the… | ☐ |
-| `C-09A36C5F` | Lag compensation | Targets rewound to the shooter's view tick, capped at 15 ticks (500 ms); the view tick is honoured only back to the last acknowledged snapshot minus the interpolation delay and 4 ticks | The original was peer-hosted, so it had no server rewind | Provisional values in use | Lag compensation: compare with SM1 by feel or video. Ours: Targets rewound to the shooter's view tick, capped at 15 ticks (500… | ☐ |
+| `C-09A36C5F` | Lag compensation | Targets rewound to the shooter's view tick, capped at 15 ticks (500 ms); the view tick is honoured only back to the last acknowledged snapshot minus the interpolation delay and 4 ticks, and (SEC-1, protocol 98) only back to the measured round trip plus the input's wait on the server, the interpolation delay and 4 ticks | The original was peer-hosted, so it had no server rewind | Provisional values in use | Lag compensation: compare with SM1 by feel or video. Ours: Targets rewound to the shooter's view tick, capped at 15 ticks (500… | ☐ |
 | `C-11F01086` | Simultaneous shots | All shots of a tick resolve after everyone has moved: a shooter killed in the same tick still lands its shot (a trade) | The original's ordering | Provisional values in use | Simultaneous shots: compare with SM1 by feel or video. Ours: All shots of a tick resolve after everyone has moved: a shooter… | ☐ |
 | `C-C329C2BA` | Silent players | After 500 ms without packets the player stops; after 5 s the player times out | Original behaviour for frozen or departed peers | Provisional values in use | Silent players: compare with SM1 by feel or video. Ours: After 500 ms without packets the player stops; after 5 s the player… | ☐ |
 | `C-1D3A41D6` | Players and joins per address | At most 4 players per IP address and one new join per address every 5 s (later Hellos wait unanswered); a joined client's repeated Hello no longer counts as being heard from | Not applicable: the original was peer-hosted with a lobby | Dedicated server hardening | Players and joins per address: compare with SM1 by feel or video. Ours: At most 4 players per IP address and one new join per address every 5… | ☐ |
@@ -6817,7 +6818,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-070CE588` | Re-join while dead | A new client on a dead player's connection or address waits until that player's respawn time has run out; a leaver's death is not scored | The original's rule for players who leave or rejoin | Dedicated server hardening | Re-join while dead: compare with SM1 by feel or video. Ours: A new client on a dead player's connection or address waits until… | ☐ |
 | `C-2B7F5013` | Server stalls and faults | At most 5 ticks per update (the rest skipped and logged); a failing packet handler or snapshot drops only that player; a failing tick is logged and skipped; 60 failing ticks in a row stop the server (exit code 4) for its supervisor to restart it | Not applicable (no dedicated server in the original) | Dedicated server hardening | Server stalls and faults: compare with SM1 by feel or video. Ours: At most 5 ticks per update (the rest skipped and logged); a failing… | ☐ |
 | `C-046B5DEE` | Bans and refusals | A ban file of addresses and CIDR ranges (no reply to banned sources); content refusals name the server's Steam build | Not applicable | Dedicated server hardening | Bans and refusals: compare with SM1 by feel or video. Ours: A ban file of addresses and CIDR ranges (no reply to banned sources)… | ☐ |
-| `C-7AAB74EF` | Lag-compensation bound (open) | Not done yet: the rewind trusts the client's acknowledged snapshot up to the 15-tick cap, so a client can fake up to 500 ms of lag; planned: bound it by the server-measured round trip (hardening review S2) | Not applicable (no server rewind in the original) | Dedicated server hardening | Lag-compensation bound (open): compare with SM1 by feel or video. Ours: Not done yet: the rewind trusts the client's acknowledged snapshot up… | ☐ |
+| `C-724C8613` | Lag-compensation bound (SEC-1, protocol 98; hardening review S2) | A shot's rewind is also bounded by the shooter's server-measured round trip: at most ceil((round trip + the input's wait on the server) / tick) + 3 ticks of interpolation delay + 4 ticks of margin (the round trip the larger of the smoothed ping and the latest sample; 0 before the first), still within the 15-tick cap.… | Not applicable (no server rewind in the original) | Dedicated server hardening | Lag-compensation bound (SEC-1, protocol 98; hardening…: compare with SM1 by feel or video. Ours: A shot's rewind is also bounded by the shooter's server-measured… | ☐ |
 | `C-74AA5C71` | Shot origin and direction | The client fires along the crosshair's camera ray; the server limits the direction to a 30 degree cone, the origin to 1.5 m from the eye and no shot from behind a wall | Whether shots leave from the camera, the muzzle or the eye | Camera, aim mode, shot convergence and hit confirmation (M20) | Shot origin and direction: compare with SM1 by feel or video. Ours: The client fires along the crosshair's camera ray; the server limits… | ☐ |
 | `C-CE892E29` | Hit confirmation data | Per-recipient hit counters and the last hit (victim, flags, health after) in each snapshot | The original's hit-marker data path | Camera, aim mode, shot convergence and hit confirmation (M20) | Hit confirmation data: compare with SM1 by feel or video. Ours: Per-recipient hit counters and the last hit (victim, flags, health… | ☐ |
 | `C-5B5F9F4B` | View fraction in lag compensation (protocol 37) | Every input carries how far past its view tick the client was drawing the others (1/256 steps); hit-scan shots and cones rewind targets to that point between the two ticks, as the client interpolates them (before: the nearest whole tick, up to half a tick off: 0.27 m on a 16 m/s flier, 0.4 m at 30 m/s); melee and the… | The original was peer-hosted, so it had no server rewind | Spec "Flying hitboxes, the view fraction, the grenade bounce and the bots' damage scale" | View fraction in lag compensation (protocol 37): compare with SM1 by feel or video. Ours: Every input carries how far past its view tick the client was drawing… | ☐ |
@@ -7660,6 +7661,8 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-0BFCE5E9` | Repeated Hello of a joined client | Dedicated server hardening (server/hardening; server only, no protocol change) |
 | `R-D9C2F998` | Tick catch-up | Dedicated server hardening (server/hardening; server only, no protocol change) |
 | `R-2E8E90AA` | Crash isolation | Dedicated server hardening (server/hardening; server only, no protocol change) |
+| `R-064546EC` | Emblem chunk session | Dedicated server hardening (server/hardening; server only, no protocol change) |
+| `R-3D94E116` | Packet fuzz | Dedicated server hardening (server/hardening; server only, no protocol change) |
 | `R-82B2FE16` | UDP receive | Dedicated server hardening (server/hardening; server only, no protocol change) |
 | `R-72F9868D` | Respawn time | Provisional values in use |
 | `R-BE29EC39` | Latency readout | Network responsiveness (net/responsive, 2026-11-09; client and server; protocol 65: the snapshot carries the input slack; no gameplay rule changed) |

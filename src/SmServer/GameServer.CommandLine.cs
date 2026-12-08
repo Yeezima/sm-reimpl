@@ -89,6 +89,8 @@ public sealed record ServerArguments
     public bool ClassicExecutions { get; init; }
     /// <summary>Death screen M3b (2026-12-01) restore switch <c>--old-spawn-times</c>: every respawn choice waits the normal time and a choice stands until changed (<see cref="SmSim.SimConfig.ClassicSpawnTimes"/>; config hash: clients need it too).</summary>
     public bool OldSpawnTimes { get; init; }
+    /// <summary>SEC-1 (protocol 98) restore switch <c>--old-rewind-bound</c>: lag compensation bounds a shot's rewind by the acknowledged snapshot only, not also by the measured round trip (<see cref="ServerOptions.RttRewindBound"/>; server only).</summary>
+    public bool OldRewindBound { get; init; }
     /// <summary>Move fire (player feel item 1b, 2026-12-01) restore switch <c>--old-move-fire</c>: item 1's rules on the move under the first-shot flag (no fire during an evade or the charge, the movement spread; Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldMoveFire { get; init; }
     /// <summary>Batch 4 (2026-12-05) restore switch <c>--old-move-fire-evades</c>: the 2026-12-01 move fire in the Classic PvP evades (a pistol fires in the roll, the heavy hop and the Ork side hop, every weapon in a ledge charge; the roll shortened to 2/3; Extended; config hash; clients need it too).</summary>
@@ -232,6 +234,7 @@ public static class ServerCommandLine
           --old-bolter-perks           switch: the data's standard bolter and bolter perks in Extended (clients need --old-bolter-perks too)
           --classic-executions         switch: test: Classic PvP Extended offers executions again (off for now, owner 2026-12-06; clients need --classic-executions too)
           --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
+          --old-rewind-bound           switch: restore: lag compensation trusts the acknowledged snapshot within the 15-tick cap, without the measured round trip's bound (server only)
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
           --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
           --old-vent                   switch: restore the faithful plasma vent under Extended and Warfront: ground only, every move and Fire stop it (clients need --old-vent too)
@@ -264,7 +267,7 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
@@ -308,6 +311,7 @@ public static class ServerCommandLine
                     "--old-ledge-hop" => a with { OldLedgeHop = true },
                     "--old-ledge-charge-air" => a with { OldLedgeChargeAir = true },
                     "--old-spawn-times" => a with { OldSpawnTimes = true },
+                    "--old-rewind-bound" => a with { OldRewindBound = true },
                     "--old-stomp-release" => a with { OldStompRelease = true },
                     "--old-stab-release" => a with { OldStabRelease = true },
                     "--old-kick-push" => a with { OldKickPush = true },

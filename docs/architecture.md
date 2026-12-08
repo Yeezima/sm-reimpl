@@ -116,6 +116,8 @@ and the client reference it. Its seams:
 - **Handshake and sessions (M4).** Hello → Challenge (stateless keyed cookie) → Hello with cookie → Welcome with a random
   session token that every input must carry. Players time out after 5 s of silence. This stops spoofed joins and blind
   input injection; it is not encryption. Real authentication is out of scope until there is a reason for it.
+  Every client message after the Welcome carries the session, emblem upload chunks too since protocol 98 (SEC-1). Lag compensation's
+  rewind is bounded by the acknowledged snapshot and, since protocol 98, by the server-measured round trip (spec "Dedicated server hardening").
 - **Transport.** An `ITransport` abstraction with UDP and in-process loopback implementations. Loopback has configurable
   latency, jitter, and loss for tests. **Decided in M4:** no LiteNetLib for now. Every message fits one datagram,
   inputs are repeated in each packet (last 8), snapshots are newest-wins, and the handshake is resent until answered,

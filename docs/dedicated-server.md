@@ -191,6 +191,4 @@ ones. At most 8 per side (the server's limit). Bots are lost when the server res
 
 - No encryption or authentication of players beyond the handshake cookie and session token (hardening review: later).
 - No interest management: every player gets every other player in each snapshot.
-- Lag compensation trusts the client's acknowledged snapshot within the 500 ms rewind cap (review S2, open; docs/changes-from-original.md).
-- Emblem upload chunks carry no session (spec "Dedicated server hardening", open item).
 - An idle kick or ban sends no message: the client shows a lost connection after its server timeout.

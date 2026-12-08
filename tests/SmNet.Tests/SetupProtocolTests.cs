@@ -37,10 +37,10 @@ public class SetupProtocolTests(ITestOutputHelper output)
     [Fact]
     public void Protocol_22_bumps_the_version_and_keeps_snapshots_as_they_were()
     {
-        Assert.Equal(97, Protocol.Version);
+        Assert.Equal(98, Protocol.Version);
         Assert.Equal(1195, Protocol.MaxSnapshotBytes);   // protocol 21's worst case: no snapshot change
         Assert.Equal((48, 180), (Protocol.SlimRecordBytes, Protocol.FullRecordBytes));   // protocol 62: + the holstered cooldowns; protocol 53: + the melee lock; protocol 52: + the flinch byte; protocol 44: + 14 (the third weapon), 45: + 8 (the holstered reloads)   // protocol 23: + the perk word
-        Assert.Equal((178, 141, 14, 68, 22, 21), (Protocol.HelloBytes, Protocol.SetupBytes, Protocol.SetupAckBytes, Protocol.AppearanceBytes,   // protocol 28: + the Ork look
+        Assert.Equal((178, 141, 14, 68, 22, 25), (Protocol.HelloBytes, Protocol.SetupBytes, Protocol.SetupAckBytes, Protocol.AppearanceBytes,   // protocol 28: + the Ork look; protocol 98: the chunk header + the session
             Protocol.BlobRequestBytes, Protocol.BlobChunkHeaderBytes));
     }
 
@@ -130,20 +130,20 @@ public class SetupProtocolTests(ITestOutputHelper output)
         Assert.Throws<ArgumentException>(() => Protocol.Write(request with { Hash = EmblemHash.None }));
 
         var data = RandomNumberGenerator.GetBytes(BlobTransfer.ChunkBytes);
-        var chunk = new BlobChunk(SomeHash, 15, 16, data);
+        var chunk = new BlobChunk(SomeHash, 15, 16, data, 0x5E55);
         var back = RoundTrip(chunk, Protocol.BlobChunkHeaderBytes + BlobTransfer.ChunkBytes);
-        Assert.Equal((chunk.Hash, chunk.Index, chunk.Count), (back.Hash, back.Index, back.Count));
+        Assert.Equal((chunk.Hash, chunk.Index, chunk.Count, chunk.Session), (back.Hash, back.Index, back.Count, back.Session));   // protocol 98: + the session
         Assert.Equal(data, back.Data);
-        Assert.Equal(1045, Protocol.Write(chunk).Length);
+        Assert.Equal(1049, Protocol.Write(chunk).Length);   // protocol 98: + the session (1045 before)
         var small = RoundTrip(new BlobChunk(SomeHash, 0, 1, [42]), Protocol.BlobChunkHeaderBytes + 1);
         Assert.Equal(new byte[] { 42 }, small.Data);
         var c = Protocol.Write(chunk);
-        Assert.Null(Protocol.Read(Patch(c, 17, 16)));    // index = count
-        Assert.Null(Protocol.Read(Patch(c, 18, 0)));     // count 0
-        Assert.Null(Protocol.Read(Patch(c, 18, 17)));    // count 17
-        Assert.Null(Protocol.Read(Patch(Patch(c, 19, 0), 20, 0)));   // length 0
-        Assert.Null(Protocol.Read(Patch(c, 19, 1)));     // length 1025 (and beyond the data)
-        Assert.Null(Protocol.Read(Patch(Patch(c, 19, 0xFF), 20, 0x03)));   // length 1023: a byte left over
+        Assert.Null(Protocol.Read(Patch(c, 21, 16)));    // index = count
+        Assert.Null(Protocol.Read(Patch(c, 22, 0)));     // count 0
+        Assert.Null(Protocol.Read(Patch(c, 22, 17)));    // count 17
+        Assert.Null(Protocol.Read(Patch(Patch(c, 23, 0), 24, 0)));   // length 0
+        Assert.Null(Protocol.Read(Patch(c, 23, 1)));     // length 1025 (and beyond the data)
+        Assert.Null(Protocol.Read(Patch(Patch(c, 23, 0xFF), 24, 0x03)));   // length 1023: a byte left over
         Assert.Throws<ArgumentException>(() => Protocol.Write(chunk with { Data = new byte[BlobTransfer.ChunkBytes + 1] }));
         Assert.Throws<ArgumentException>(() => Protocol.Write(chunk with { Data = [] }));
         Assert.Throws<ArgumentException>(() => Protocol.Write(chunk with { Index = 16 }));

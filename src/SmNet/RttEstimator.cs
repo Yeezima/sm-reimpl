@@ -25,8 +25,14 @@ public sealed class RttEstimator
         if (!double.IsFinite(sampleMs)) return;
         double s = Math.Clamp(sampleMs, 0.0, MaxMs);
         _smoothed = _smoothed < 0.0 ? s : Math.Clamp(_smoothed + Gain * (s - _smoothed), 0.0, MaxMs);
+        _last = s;
         Samples++;
     }
+
+    double _last = -1.0;
+
+    /// <summary>The latest sample in whole milliseconds (0..<see cref="MaxMs"/>), or -1 before the first (SEC-1: the lag compensation's bound takes the larger of this and <see cref="Ms"/>, so a spike counts at once).</summary>
+    public int LastMs => _last < 0.0 ? -1 : (int)Math.Round(_last);
 
     /// <summary>The smoothed round-trip time in whole milliseconds (0..<see cref="MaxMs"/>), or -1 before the first sample.</summary>
     public int Ms => _smoothed < 0.0 ? -1 : (int)Math.Round(_smoothed);

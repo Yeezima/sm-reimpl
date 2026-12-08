@@ -60,6 +60,11 @@ public sealed class UdpServerTransport : IServerTransport, IDisposable
     /// <summary>The address and port the socket is bound to (an ephemeral port when bound to port 0).</summary>
     public IPEndPoint LocalEndPoint => (IPEndPoint)_socket.LocalEndPoint!;
 
+    /// <summary>Test seam (N2 F6): the socket's receive buffer as the OS reports it (bytes).</summary>
+    internal int ReceiveBufferBytesForTests => _socket.ReceiveBufferSize;
+    /// <summary>The receive buffer the server asks for when the OS default is smaller (512 KiB; netcode 722eca7e).</summary>
+    internal const int RequestedReceiveBufferBytes = MinimumReceiveBufferBytes;
+
     public void Send(int connection, byte[] packet)
     {
         if (packet.Length > MaxPacket || !_byId.TryGetValue(connection, out var entry)) return;
