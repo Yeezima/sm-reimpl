@@ -69,8 +69,21 @@ public partial class DevToolsPanel : CanvasLayer
     bool _serialSeen, _syncing;
     readonly Dictionary<HSlider, (double Due, Action Send)> _pending = new();
 
+    /// <summary>How long the DEV TOOLS OFF note stays (s), the last <see cref="OffFadeSeconds"/> of it fading out (owner 2026-12-08: "make it fade out after a bit"; ours).</summary>
+    public const double OffShowSeconds = 3.5, OffFadeSeconds = 0.8;
+
+    /// <summary>The note's opacity <paramref name="left"/> seconds before it goes: full until the fade starts, then down to 0.</summary>
+    public static float OffAlpha(double left) => left <= 0 ? 0f : (float)Math.Min(1.0, left / OffFadeSeconds);
+
     public override void _Process(double delta)
     {
+        // The note times out here, every frame: a server without --dev-tools sends no dev state, so Sync() never ran to hide it and it stayed up for good.
+        if (_off is not null && _off.Visible)
+        {
+            float a = OffAlpha(_offUntil - Time.GetTicksMsec() / 1000.0);
+            if (a <= 0f) _off.Visible = false;
+            else _off.Modulate = _off.Modulate with { A = a };
+        }
         if (_pending.Count == 0) return;
         double now = Time.GetTicksMsec() / 1000.0;
         foreach (var (slider, (due, send)) in _pending.ToList())
@@ -534,7 +547,6 @@ public partial class DevToolsPanel : CanvasLayer
             if (s.Note != DevNote.None) SetStatus(s.Text.Length > 0 ? s.Text : NoteText(s.Note));   // protocol 95: the server's own words when a plain note cannot say it (why a map file was refused)
         }
         if (IsOpen) { RefreshTargets(); RefreshMaps(); RefreshModes(); RefreshBots(); }
-        if (_off is not null && _off.Visible && Time.GetTicksMsec() / 1000.0 > _offUntil) _off.Visible = false;
     }
 
     void SetStatus(string text) { if (_status is not null) _status.Text = text; }
@@ -551,7 +563,8 @@ public partial class DevToolsPanel : CanvasLayer
     {
         if (_off is null) return;
         _off.Visible = true;
-        _offUntil = Time.GetTicksMsec() / 1000.0 + 3.5;
+        _off.Modulate = _off.Modulate with { A = 1f };   // a second F6 shows it at full strength again
+        _offUntil = Time.GetTicksMsec() / 1000.0 + OffShowSeconds;
     }
 
     /// <summary>Shows or hides the panel; the mouse is free while it is open and captured again when it closes.</summary>
