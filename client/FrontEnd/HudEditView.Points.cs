@@ -125,7 +125,7 @@ public sealed partial class HudEditView
         ClosePointsPanel();
     }
 
-    /// <summary>SAVE: the point settings go into the saved HUD settings at once (and so into the saved HUD profiles; the share code does not carry the point settings or the icon choice, review L2); the rest of the layout still waits for DONE.</summary>
+    /// <summary>SAVE: the point settings go into the saved HUD settings at once (and so into the saved HUD profiles and the share code, version 2 since batch 8); the rest of the layout still waits for DONE.</summary>
     void SavePoints()
     {
         var points = _work.Points;

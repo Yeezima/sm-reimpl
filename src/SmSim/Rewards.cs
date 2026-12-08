@@ -38,8 +38,18 @@ public static class ServerRewards
     /// <summary><c>rewards/savior/reward_criteria</c> 5 with <c>less_than_or_equal_to</c>, read as seconds since the opponent last damaged a teammate (interpretation, as the avenger's 5).</summary>
     public const float SaviorWindow = 5f;
 
-    /// <summary><c>rewards/long shot/reward_criteria</c> 75 with <c>greater_than_or_equal_to</c>, read as metres between killer and victim at the kill tick (interpretation).</summary>
+    /// <summary>
+    /// <c>rewards/long shot/reward_criteria</c> 75 with <c>greater_than_or_equal_to</c>, read as metres between killer and victim (interpretation), measured at shot time (<see cref="KillDistance"/>).
+    /// </summary>
     public const float LongShotDistance = 75f;
+
+    /// <summary>
+    /// The Long Shot's distance for a kill (batch 8, W4b review L3): the fatal hit's own shot-time distance (<see cref="HitEvent.ShotDistance"/>: a ray or cone shot along the shot with the victim
+    /// rewound, as the hit itself used; a projectile from its muzzle at launch to the victim at the impact or blast), so a killer who moved, died or respawned after firing is measured where the
+    /// shot left. Only a hit without one (a lingering area) falls back to the killer's and victim's positions at the end of the kill tick (as before).
+    /// </summary>
+    public static float KillDistance(HitEvent? fatal, Vector3 killerAtTickEnd, Vector3 victimAtTickEnd) =>
+        fatal is { ShotDistance: >= 0f } h && float.IsFinite(h.ShotDistance) ? h.ShotDistance : Vector3.Distance(killerAtTickEnd, victimAtTickEnd);
 
     /// <summary>
     /// The rewards of a hostile kill by its cause and the killer-to-victim distance (metres), besides the savior: Death From Above for a jump-pack landing's kill (the data: "a Jump Pack ground
@@ -100,10 +110,10 @@ public sealed partial class World
     /// The rewards and the defend of a hostile kill (<paramref name="killer"/> of <paramref name="dead"/>; called while playing, before the victim's ledger is dropped). Savior: the victim damaged a
     /// teammate of the killer (not the killer) within <see cref="ServerRewards.SaviorWindow"/> and that teammate still lives at the kill (interpretation: a teammate already dead was not saved; the
     /// client's Avenger covers that kill); Death From Above: the killing hit was a jump-pack landing; Long Shot: a weapon's kill from at least
-    /// <see cref="ServerRewards.LongShotDistance"/> (the killer's and victim's positions at the end of the kill tick); a defend (ours, counted, never a reward line): Seize Ground, the killer's
+    /// <see cref="ServerRewards.LongShotDistance"/> (at shot time, <see cref="ServerRewards.KillDistance"/>); a defend (ours, counted, never a reward line): Seize Ground, the killer's
     /// side holds a point that the killer or the victim stands in.
     /// </summary>
-    void NoteKillRewards(KillEvent e, PlayerState dead)
+    void NoteKillRewards(KillEvent e, PlayerState dead, HitEvent? fatal)
     {
         if (!_players.TryGetValue(e.Killer, out var killer)) return;
         if (_lastDamageTick.TryGetValue(e.Victim, out var damaged))
@@ -116,7 +126,7 @@ public sealed partial class World
                     break;
                 }
         }
-        foreach (var kind in ServerRewards.ForKill(e.Cause, Vector3.Distance(killer.Position, dead.Position))) NoteReward(e.Killer, kind);
+        foreach (var kind in ServerRewards.ForKill(e.Cause, ServerRewards.KillDistance(fatal, killer.Position, dead.Position))) NoteReward(e.Killer, kind);
         if (Seizing && DefendsPoint(killer, dead)) Count(e.Killer, s => s with { Defends = s.Defends + 1 });
     }
 

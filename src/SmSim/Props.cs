@@ -363,7 +363,7 @@ public sealed partial class World
                 done.Add(id);
                 float distance = p.Exit + along;
                 bool armoured = now.Shield > 0f;   // before this hit (hit feedback, protocol 22)
-                ApplyHit(shooter, id, cone.Damage, zone, distance, 1f, 0, false, weapon: weapon, direction: direction);
+                ApplyHit(shooter, id, cone.Damage, zone, distance, 1f, 0, false, weapon: weapon, direction: direction, shotDistance: distance);
                 if (distance < nearest && Harms(shooter, id))
                 {
                     nearest = distance;

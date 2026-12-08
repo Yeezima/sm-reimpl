@@ -13,7 +13,7 @@ namespace SmTool;
 public sealed record ResultRow(int Line, string Id, string Verdict, string Observed, string Units, string Method, string Clip, string Tester, string Build, string Notes);
 
 /// <summary>What the dry run would do for one sheet row.</summary>
-/// <param name="Action">"update value", "confirm", "change decision", "no update" or "error".</param>
+/// <param name="Action">"update value", "confirm", "change decision", "no update" (unclear), "no verdict" (a result without its verdict, batch 8) or "error".</param>
 /// <param name="SpecLine">The spec row's line (0 when not a spec row).</param>
 public sealed record ResultFinding(ResultRow Row, string Action, string Section, string Name, string Current, string Proposal, int SpecLine, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings);
 
@@ -116,6 +116,8 @@ public static class PlaytestResults
             catch (FormatException e) { errors.Add(e.Message); return new(); }
         }
         if (records.Count == 0) { errors.Add("the sheet is empty"); return new(); }
+        // batch 8 (batch 6 re-review): the too-many-cells error names the sheet's own separator (a semicolon sheet's cells split at semicolons, not commas)
+        string split = markdown ? "a '|'" : HeaderDelimiter(text) == ';' ? "a semicolon" : "a comma";
         var header = records[0].Cells.Select(NormHeader).ToList();
         int Col(string name) => header.IndexOf(name);
         if (Col("id") < 0) { errors.Add($"line {records[0].Line}: the header has no \"id\" column"); return new(); }
@@ -126,7 +128,7 @@ public static class PlaytestResults
         {
             string Cell(string name) { int i = Col(name); return i >= 0 && i < cells.Count ? RefineRules.Plain(cells[i]).Trim() : ""; }
             if (cells.Count > header.Count && cells.Skip(header.Count).Any(c => c.Trim().Length > 0))
-                errors.Add($"line {line}: {cells.Count} cells, the header has {header.Count} (a comma in a cell needs quotes)");
+                errors.Add($"line {line}: {cells.Count} cells, the header has {header.Count} ({split} in a cell needs {(markdown ? "escaping" : "quotes")})");
             rows.Add(new ResultRow(line, Cell("id").ToUpperInvariant(), Cell("verdict").ToLowerInvariant(), Cell("observed"), Cell("units"), Cell("method"), Cell("clip"), Cell("tester"), Cell("build"), Cell("notes")));
         }
         return rows;
@@ -174,7 +176,7 @@ public static class PlaytestResults
             {
                 // a result written down without its verdict: not skipped silently (batch 6 review F5)
                 warnings.Add("\"observed\" or \"notes\" is filled but the verdict is blank: add the verdict (same, close, differs, unclear, not-tested), or the row counts as not tested");
-                report.Findings.Add(new ResultFinding(row, "no update", "", "", "", "no verdict: not tested until one is written", 0, errors, warnings));
+                report.Findings.Add(new ResultFinding(row, "no verdict", "", "", "", "no verdict: not tested until one is written", 0, errors, warnings));   // batch 8: its own group, not "unclear"
                 continue;
             }
             if (row.Verdict.Length == 0 || row.Verdict == "not-tested") { report.Skipped++; continue; }
@@ -259,7 +261,7 @@ public static class PlaytestResults
         var sb = new StringBuilder();
         sb.AppendLine($"playtest-results (dry run): {sheetName}; nothing is written. The lead edits {specName} by hand after review.");
         foreach (var e in report.SheetErrors) sb.AppendLine("error: " + e);
-        foreach (var group in report.Findings.GroupBy(f => f.Action).OrderBy(g => Array.IndexOf(new[] { "error", "update value", "confirm", "change decision", "no update" }, g.Key)))
+        foreach (var group in report.Findings.GroupBy(f => f.Action).OrderBy(g => Array.IndexOf(new[] { "error", "update value", "confirm", "change decision", "no update", "no verdict" }, g.Key)))
         {
             sb.AppendLine();
             sb.AppendLine(group.Key switch
@@ -268,6 +270,7 @@ public static class PlaytestResults
                 "update value" => "Would update the value (differs from SM1):",
                 "confirm" => "Would confirm the value (same or close to SM1):",
                 "change decision" => $"Deliberate changes ({changesName}; the owner decides keep or revert):",
+                "no verdict" => "No verdict (counted as not tested until one is written):",   // batch 8 (batch 6 re-review): no longer under "unclear"
                 _ => "No update (unclear):",
             });
             foreach (var f in group)
@@ -283,7 +286,7 @@ public static class PlaytestResults
         }
         int Count(string a) => report.Findings.Count(f => f.Action == a);
         sb.AppendLine();
-        sb.AppendLine($"Summary: {Count("update value")} to update, {Count("confirm")} to confirm, {Count("change decision")} change decisions, {Count("no update")} unclear, {report.Skipped} not tested; {report.ErrorCount} error(s), {report.WarningCount} warning(s).");
+        sb.AppendLine($"Summary: {Count("update value")} to update, {Count("confirm")} to confirm, {Count("change decision")} change decisions, {Count("no update")} unclear, {report.Skipped + Count("no verdict")} not tested ({Count("no verdict")} of them with a result but no verdict); {report.ErrorCount} error(s), {report.WarningCount} warning(s).");
         return sb.ToString();
     }
 

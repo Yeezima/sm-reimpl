@@ -10,17 +10,21 @@ namespace SmClient.Customizer.Model;
 /// <c>SMH1-0ABC-DEFG-...</c>. Bytes: a version, the global scale, opacity and vignette (percent), the kill feed's lines and seconds, the colour set (the two custom colours only for CUSTOM), the
 /// elements' switches, then a mask of the parts with their own scale (one byte each, percent) and a mask of the moved parts (anchor byte and two signed 16-bit offsets each), and a CRC-8;
 /// written in Crockford's base 32 in groups of four. Never the crosshair (it has its own code). Engine-free.
+/// Version 2 (batch 8, lead 51 review L2): after the moved parts, the POINT ICONS choice and the HUD editor's capture point settings (a 32-bit mask of the values that differ from the defaults, then
+/// each value: scales and fractions in percent, offsets and the inset as signed 16-bit, colour overrides as 32-bit). A profile whose point settings are all default and POINT ICONS Auto still writes
+/// version 1, so those codes stay readable by older clients; version 1 codes are read as before (point settings default).
 /// </summary>
 public static class HudShareCode
 {
     public const string Prefix = "SMH1";
-    const byte Version = 1;
+    const byte Version = 1, PointsVersion = 2;
     const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
     public static string Encode(HudSettings settings)
     {
         var s = settings.Clamped();
-        var b = new List<byte> { Version, Pct(s.Scale), Pct(s.Opacity), Pct(s.Vignette), (byte)s.FeedLines, (byte)MathF.Round(s.FeedSeconds), (byte)s.Colours };
+        bool points = s.PointIcons != PointIconMode.Auto || !Equals(s.Points, PointHudSettings.Default);
+        var b = new List<byte> { points ? PointsVersion : Version, Pct(s.Scale), Pct(s.Opacity), Pct(s.Vignette), (byte)s.FeedLines, (byte)MathF.Round(s.FeedSeconds), (byte)s.Colours };
         if (s.Colours == TeamColourSet.Custom) { U32(b, s.CustomAlly); U32(b, s.CustomEnemy); }
         byte shown = 0;
         foreach (var e in Enum.GetValues<HudElement>()) if (s.IsShown(e)) shown |= (byte)(1 << (int)e);
@@ -38,6 +42,7 @@ public static class HudShareCode
                 U16(b, (ushort)(short)Math.Clamp(MathF.Round(l.Dx), short.MinValue, short.MaxValue));
                 U16(b, (ushort)(short)Math.Clamp(MathF.Round(l.Dy), short.MinValue, short.MaxValue));
             }
+        if (points) WritePoints(b, s.PointIcons, s.Points);
         b.Add(Crc8(b));
         var text = Base32(b.ToArray());
         var sb = new StringBuilder(Prefix);
@@ -58,7 +63,8 @@ public static class HudShareCode
         {
             int i = 0;
             byte Next() => i < bytes.Length - 1 ? bytes[i++] : throw new FormatException();
-            if (Next() != Version) { error = "The code is from a newer version of the game."; return null; }
+            byte version = Next();
+            if (version != Version && version != PointsVersion) { error = "The code is from a newer version of the game."; return null; }
             float scale = Next() / 100f, opacity = Next() / 100f, vignette = Next() / 100f;
             int lines = Next(); float seconds = Next();
             var colours = (TeamColourSet)Next();
@@ -78,10 +84,70 @@ public static class HudShareCode
                     float dx = (short)R16(Next), dy = (short)R16(Next);
                     if (HudLayout.Def(p).Movable) parts[(int)p] = parts[(int)p] with { Moved = true, Ax = (a / 3 % 3) / 2f, Ay = (a % 3) / 2f, Dx = dx, Dy = dy };
                 }
+            var (icons, pointSettings) = version == PointsVersion ? ReadPoints(Next) : (PointIconMode.Auto, PointHudSettings.Default);
             if (i != bytes.Length - 1) { error = "The code is damaged (extra data)."; return null; }
-            return new HudSettings { Scale = scale, Opacity = opacity, Vignette = vignette, FeedLines = lines, FeedSeconds = seconds, Colours = colours, CustomAlly = ally, CustomEnemy = enemy, Shown = shown, Parts = parts }.Clamped();
+            return new HudSettings { Scale = scale, Opacity = opacity, Vignette = vignette, FeedLines = lines, FeedSeconds = seconds, Colours = colours, CustomAlly = ally, CustomEnemy = enemy, Shown = shown, Parts = parts,
+                PointIcons = icons, Points = pointSettings }.Clamped();
         }
         catch (FormatException) { error = "The code is damaged or incomplete."; return null; }
+    }
+
+    // ---- version 2: the point settings ----
+
+    /// <summary>Field order of the point block's mask: 0-13 the editor's numbers, 14 the corner row hidden (no data), 15-19 the colour overrides (<see cref="PointHudSettings.ColourSlots"/>).</summary>
+    enum PointField { StandardScale, LabelOffset, BeamHeight, BeamWidth, BeamIntensity, EdgeScale, EdgeInset, BarScale, BarOffset, RowX, RowY, RowScale, Wear, BlinkSpeed, RowHidden, Colour0 }
+
+    static readonly PointField[] Percent = [PointField.StandardScale, PointField.BeamHeight, PointField.BeamWidth, PointField.BeamIntensity, PointField.EdgeScale, PointField.BarScale, PointField.RowScale, PointField.Wear, PointField.BlinkSpeed];
+
+    static float Get(PointHudSettings p, PointField f) => f switch
+    {
+        PointField.StandardScale => p.StandardScale, PointField.LabelOffset => p.LabelOffset, PointField.BeamHeight => p.BeamHeight, PointField.BeamWidth => p.BeamWidth,
+        PointField.BeamIntensity => p.BeamIntensity, PointField.EdgeScale => p.EdgeScale, PointField.EdgeInset => p.EdgeInset, PointField.BarScale => p.BarScale, PointField.BarOffset => p.BarOffset,
+        PointField.RowX => p.RowX, PointField.RowY => p.RowY, PointField.RowScale => p.RowScale, PointField.Wear => p.Wear, PointField.BlinkSpeed => p.BlinkSpeed, _ => 0f,
+    };
+
+    static PointHudSettings With(PointHudSettings p, PointField f, float v) => f switch
+    {
+        PointField.StandardScale => p with { StandardScale = v }, PointField.LabelOffset => p with { LabelOffset = v }, PointField.BeamHeight => p with { BeamHeight = v },
+        PointField.BeamWidth => p with { BeamWidth = v }, PointField.BeamIntensity => p with { BeamIntensity = v }, PointField.EdgeScale => p with { EdgeScale = v },
+        PointField.EdgeInset => p with { EdgeInset = v }, PointField.BarScale => p with { BarScale = v }, PointField.BarOffset => p with { BarOffset = v }, PointField.RowX => p with { RowX = v },
+        PointField.RowY => p with { RowY = v }, PointField.RowScale => p with { RowScale = v }, PointField.Wear => p with { Wear = v }, PointField.BlinkSpeed => p with { BlinkSpeed = v }, _ => p,
+    };
+
+    static void WritePoints(List<byte> b, PointIconMode icons, PointHudSettings p)
+    {
+        var d = PointHudSettings.Default;
+        b.Add((byte)icons);
+        uint mask = 0;
+        for (var f = PointField.StandardScale; f <= PointField.BlinkSpeed; f++) if (Get(p, f) != Get(d, f)) mask |= 1u << (int)f;
+        if (!p.RowVisible) mask |= 1u << (int)PointField.RowHidden;
+        var slots = PointHudSettings.ColourSlots;
+        for (int k = 0; k < slots.Length; k++) if (p.Override(slots[k]) != 0) mask |= 1u << ((int)PointField.Colour0 + k);
+        U32(b, mask);
+        for (var f = PointField.StandardScale; f <= PointField.BlinkSpeed; f++)
+        {
+            if ((mask & (1u << (int)f)) == 0) continue;
+            if (Array.IndexOf(Percent, f) >= 0) b.Add(Pct(Get(p, f)));
+            else U16(b, (ushort)(short)Math.Clamp(MathF.Round(Get(p, f)), short.MinValue, short.MaxValue));
+        }
+        for (int k = 0; k < slots.Length; k++) if ((mask & (1u << ((int)PointField.Colour0 + k))) != 0) U32(b, p.Override(slots[k]));
+    }
+
+    static (PointIconMode Icons, PointHudSettings Points) ReadPoints(Func<byte> next)
+    {
+        var icons = (PointIconMode)next();
+        if (!Enum.IsDefined(icons)) icons = PointIconMode.Auto;
+        uint mask = R32(next);
+        var p = PointHudSettings.Default;
+        for (var f = PointField.StandardScale; f <= PointField.BlinkSpeed; f++)
+        {
+            if ((mask & (1u << (int)f)) == 0) continue;
+            p = With(p, f, Array.IndexOf(Percent, f) >= 0 ? next() / 100f : (short)R16(next));
+        }
+        if ((mask & (1u << (int)PointField.RowHidden)) != 0) p = p with { RowVisible = false };
+        var slots = PointHudSettings.ColourSlots;
+        for (int k = 0; k < slots.Length; k++) if ((mask & (1u << ((int)PointField.Colour0 + k))) != 0) p = p.WithOverride(slots[k], R32(next));
+        return (icons, p);
     }
 
     static byte Pct(float v) => (byte)Math.Clamp((int)MathF.Round(v * 100f), 0, 255);

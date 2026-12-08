@@ -484,7 +484,7 @@ public sealed partial class Hud : Control
     void DrawHud()
     {
         _adds.Clear();
-        _pointPlaces.Clear(); _rowDraws.Clear();
+        _pointPlaces.Clear(); _rowDraws.Clear(); _rowOriginal.Clear();
         if (_font is null) return;
         _scale = Size.Y / RefHeight;
         if (_scale <= 0f) return;
@@ -512,6 +512,8 @@ public sealed partial class Hud : Control
         Seg(SegPanels);
         if (Shown(HudElement.ScoreBox)) { BeginPart(HudPart.MatchBar); DrawScorePanel(vs); EndPart(); }   // the movie panel draws its time and limit in the score box's placement
         if (Shown(HudElement.WeaponBox)) { BeginPart(HudPart.WeaponBox); DrawWeaponBox(vs); EndPart(); }
+        Seg(SegRow);
+        DrawOriginalRow();   // batch 8: the ORIGINAL corner row's triangles (recorded by the score panel), under the held-colour overrides only
         Seg(SegMarkers);
         if (Shown(HudElement.PointMarkers)) { BeginRecolour(); DrawObjectives(vs); EndRecolour(); }
         Seg(SegPoints);

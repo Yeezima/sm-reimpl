@@ -170,8 +170,21 @@ public readonly record struct PointHudLook(string Word, PointSlot WordColour, Po
 /// <item>The bar: a neutral point's progress in the capturing side's colour; an owned point's lost hold (1 - progress) in the opposing side's colour; hidden at 0.4 % or less.</item>
 /// </list>
 /// </summary>
+/// <summary>The held-colour overrides as a recolour of SM1's triangle art (batch 8): the art's gold takes <see cref="Ally"/> when <see cref="AllyOn"/>, its red <see cref="Enemy"/> when <see cref="EnemyOn"/>.</summary>
+public readonly record struct HeldRecolour(bool AllyOn, uint Ally, bool EnemyOn, uint Enemy);
+
 public static class PointHudRules
 {
+    /// <summary>
+    /// The ORIGINAL corner row's recolour (batch 8, lead 51 review L5 follow-up): only the HUD editor's held-colour overrides ("Held: ours" on the gold, "Held: enemy" on the red); null when both are
+    /// TEAM, so the row draws the movie's own colours exactly as before. The score panel never took the team colours' recolour, so neither does this.
+    /// </summary>
+    public static HeldRecolour? RowRecolour(PointHudSettings s)
+    {
+        uint ours = s.Override(PointSlot.HeldOurs), enemy = s.Override(PointSlot.HeldEnemy);
+        return ours == 0 && enemy == 0 ? null : new HeldRecolour(ours != 0, ours, enemy != 0, enemy);
+    }
+
     /// <summary>The bar is hidden at this fill or below (the decorator rule, <c>DecoratorRules</c> / README).</summary>
     public const float BarHidden = 0.004f;
 

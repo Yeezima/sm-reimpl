@@ -26,6 +26,39 @@ public static class MapPlaytest
     public static readonly string[] Sides = ["marines", "chaos"];
     public const int MaxBots = 6;
     public const int DefaultBots = 1;   // 2026-12-08 (was 3): each bot is a background copy of the game; docs/mapmaker.md "Play test memory"
+
+    // ---- batch 8 (lead 50 follow-up): the low-memory warning before a play test, the Mapmaker's figures (SmMapmaker PlaytestMemory, which the launcher does not reference; a test pins them equal) ----
+
+    const long MiB = 1024L * 1024;
+    /// <summary>The server and the player's game window together (the Mapmaker's measured working set, rounded up).</summary>
+    public const long GameBytes = 1800 * MiB;
+    /// <summary>One bot (a headless copy of the game).</summary>
+    public const long BotBytes = 350 * MiB;
+    /// <summary>Kept free on top, for Windows.</summary>
+    public const long MarginBytes = 1024 * MiB;
+
+    /// <summary>What a play test with <paramref name="botsPerSide"/> bots a side needs free before it starts: the game and server, every bot on both sides, and the margin.</summary>
+    public static long NeededBytes(int botsPerSide) => GameBytes + 2L * Math.Clamp(botsPerSide, 0, MaxBots) * BotBytes + MarginBytes;
+
+    /// <summary>
+    /// The warning PLAY TEST MAP shows before it starts (batch 8, as the Mapmaker's Play test since mapmaker-memory-1208), or null when there is room. <paramref name="availablePhysical"/>: the RAM
+    /// Windows reports as available; <paramref name="availableCommit"/>: how much more can be committed (commit limit minus commit charge); a negative value is "not known" and not checked.
+    /// </summary>
+    public static string? MemoryWarning(long availablePhysical, long availableCommit, int botsPerSide)
+    {
+        long need = NeededBytes(botsPerSide);
+        bool lowRam = availablePhysical >= 0 && availablePhysical < need;
+        bool lowCommit = availableCommit >= 0 && availableCommit < need;
+        if (!lowRam && !lowCommit) return null;
+        long have = lowRam && lowCommit ? Math.Min(availablePhysical, availableCommit) : lowRam ? availablePhysical : availableCommit;
+        int bots = Math.Clamp(botsPerSide, 0, MaxBots);
+        string what = bots == 0 ? "a play test with no bots" : $"a play test with {bots} bot{(bots == 1 ? "" : "s")} a side ({2 * bots} background copies of the game)";
+        string fewer = bots > 0 ? " or choose fewer bots a side" : "";
+        return $"This PC has {Gb(have)} of memory free{(lowRam ? "" : " to commit")}, and {what} needs about {Gb(need)}. "
+            + $"The game may run out of memory (a Vulkan error -2, or Windows closing programs). Close other programs{fewer}, then press PLAY TEST MAP again.";
+    }
+
+    static string Gb(long bytes) => (bytes / (1024.0 * MiB)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " GB";
     /// <summary>Test aid: the folder the script keeps its <c>status.txt</c> and <c>run.json</c> in, instead of <c>&lt;data&gt;\tmp-build\mapmaker-playtest</c> (a test run never meets a real play test's record).</summary>
     public const string StateDirVariable = "SM_PLAYTEST_STATE_DIR";
 

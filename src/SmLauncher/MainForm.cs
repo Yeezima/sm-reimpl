@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using SmLauncher.Core;
 
 namespace SmLauncher;
@@ -1076,7 +1077,34 @@ sealed class MainForm : Form
         }
         try { settings = Store.ReadSettings(_layout); MapPlaytest.Remember(settings, choice); Store.WriteSettings(_layout, settings); }
         catch (Exception e) { _log?.Write("play test map: could not save the choices: " + e.Message); }
+        // batch 8 (lead 50 follow-up): the Mapmaker's low-memory check before the play test (MapPlaytest.MemoryWarning); it starts only on "Play test anyway"
+        var (freePhysical, freeCommit) = FreeMemory();
+        if (MapPlaytest.MemoryWarning(freePhysical, freeCommit, choice.Bots) is { } low)
+        {
+            _log?.Write($"play test map: low memory ({freePhysical / (1024 * 1024)} MB available, {freeCommit / (1024 * 1024)} MB to commit; {choice.Bots} bot(s) a side): asking");
+            if (DarkBox.Show(this, low + "\n\nPlay test anyway?", "Low memory for a play test", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                SetLine("Play test not started: not enough free memory. Close other programs or choose fewer bots a side, then press PLAY TEST MAP again.", Warn);
+                return;
+            }
+        }
         StartPlaytest(dir, choice, state, _cbSafeMode.Checked);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MemoryStatusEx
+    {
+        public uint Length, MemoryLoad;
+        public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx status);
+
+    /// <summary>The RAM available and the memory still committable (the Mapmaker's own reading, MapmakerPlugin.FreeMemory); (-1, -1) when Windows does not say.</summary>
+    static (long Physical, long Commit) FreeMemory()
+    {
+        var s = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        return GlobalMemoryStatusEx(ref s) ? ((long)s.AvailPhys, (long)s.AvailPageFile) : (-1, -1);
     }
 
     bool OwnPlaytestAlive()

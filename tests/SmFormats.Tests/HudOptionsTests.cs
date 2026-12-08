@@ -242,6 +242,49 @@ public class HudOptionsTests
         }
     }
 
+    /// <summary>
+    /// B8-HUD3 (lead 51 review L2): the share code carries POINT ICONS and every capture point setting (version 2); a profile without point changes still writes version 1, the code older clients
+    /// wrote and read, and a version 1 code reads with default point settings.
+    /// </summary>
+    [Fact]
+    public void The_share_code_carries_the_point_settings_and_keeps_old_codes_readable()
+    {
+        var pts = PointHudSettings.Default with
+        {
+            StandardScale = 1.25f, LabelOffset = -30f, BeamHeight = 1.75f, BeamWidth = 0.5f, BeamIntensity = 0.35f, EdgeScale = 0.8f, EdgeInset = -40f, BarScale = 1.5f, BarOffset = 60f,
+            RowX = -600f, RowY = 245f, RowScale = 0.65f, Wear = 0.4f, BlinkSpeed = 1.7f, RowVisible = false,
+        };
+        pts = pts.WithOverride(PointSlot.HeldOurs, 0x00FFFFFF).WithOverride(PointSlot.HeldEnemy, 0x2E7DFFFF).WithOverride(PointSlot.Flash, 0xFF00FFFF);
+        foreach (var s in new[]
+        {
+            Busy() with { PointIcons = PointIconMode.Original, Points = pts },
+            HudSettings.Default with { PointIcons = PointIconMode.New },
+            HudSettings.Default with { Points = PointHudSettings.Default with { Wear = 0f } },
+            HudSettings.Default with { Points = PointHudSettings.Default.WithOverride(PointSlot.CaptureEnemy, 0xFF8000FF) },
+        })
+        {
+            string code = HudShareCode.Encode(s);
+            var back = HudShareCode.Decode(code, out var error);
+            Assert.True(back is not null, error);
+            Assert.Equal(s.Clamped(), back);
+            Assert.Equal(s.PointIcons, back!.PointIcons);
+            Assert.Equal(s.Clamped().Points, back.Points);
+        }
+        // No point changes: version 1 (the first byte after the prefix decodes to 1), byte for byte the code of the version before batch 8.
+        Assert.Equal(OldBusyCode, HudShareCode.Encode(Busy()));
+        var old = HudShareCode.Decode(OldBusyCode, out var e);
+        Assert.True(old is not null, e);
+        Assert.Equal(PointIconMode.Auto, old!.PointIcons);
+        Assert.Equal(PointHudSettings.Default, old.Points);
+        Assert.Equal(Busy().Clamped(), old);
+        // A version 2 code cut inside its point block is refused, not half-read.
+        string full = HudShareCode.Encode(Busy() with { Points = pts });
+        Assert.Null(HudShareCode.Decode(full[..^6], out _));
+    }
+
+    /// <summary><see cref="Busy"/>'s share code as written before batch 8 (version 1).</summary>
+    const string OldBusyCode = "SMH1-05SM-27G6-1431-3AHK-ZZ62-5VM0-AW02-8011-GXAG-9ZZM-04P0-400P-ZZC2-T";
+
     [Fact]
     public void A_damaged_or_foreign_code_is_refused()
     {

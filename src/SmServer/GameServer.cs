@@ -1062,7 +1062,30 @@ public sealed partial class GameServer
         if (_peers.Count == 0) return;
         RefreshBotNames();   // names/bot-lore: a bot whose race changed takes a name of its new race
         RefreshLoadoutBotNames();   // protocol 96: a loadout bot moved to the other side takes that side's name
-        var packet = Protocol.Write(ScoreboardOf());
+        var board = ScoreboardOf();
+        var packet = Protocol.Write(board);
+        NoteSpectatorsLeftOff(board, packet);
         foreach (var connection in _peers.Keys) _transport.Send(connection, packet);
+    }
+
+    /// <summary>
+    /// Batch 8 (W4b re-review): spectators the packet budget left off the scoreboard (<c>Protocol.ScoreboardLayout</c> lists the spectators that fit after a match's rows; nothing on the wire says
+    /// "and N more"). No behaviour change: counted in <see cref="ScoreboardSpectatorsLeftOff"/> (each time a board leaves one off) and logged once per spectator while it stays connected.
+    /// </summary>
+    public int ScoreboardSpectatorsLeftOff { get; private set; }
+
+    readonly HashSet<int> _spectatorsLeftOffLogged = new();
+
+    internal void NoteSpectatorsLeftOff(Scoreboard board, byte[] packet)   // internal: the test feeds it the fullest board
+    {
+        if (board.Spectators is not { Length: > 0 } wanted) { _spectatorsLeftOffLogged.Clear(); return; }
+        int listed = Protocol.Read(packet) is Scoreboard written ? written.Spectators?.Length ?? 0 : wanted.Length;
+        _spectatorsLeftOffLogged.RemoveWhere(id => !Array.Exists(wanted, e => e.PlayerId == id));   // gone, or no longer a spectator: logged again if it comes back
+        for (int k = listed; k < wanted.Length; k++)
+        {
+            ScoreboardSpectatorsLeftOff++;
+            if (_spectatorsLeftOffLogged.Add(wanted[k].PlayerId))
+                Log?.Invoke($"scoreboard: spectator {wanted[k].PlayerId} left off the board (the packet budget holds {listed} of {wanted.Length} spectators after the match's rows; logged once per spectator)");
+        }
     }
 }

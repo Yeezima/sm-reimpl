@@ -216,7 +216,7 @@ public class HudRewardTests
         Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.None, SmSim.ContentExtras.None));   // a free-for-all
         Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.Musou));
         Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
-        Assert.False(RewardTable.ClassicPvpLines(SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
+        Assert.False(SmSim.ContentProfiles.ClassicPvp(SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
     }
 
     [Fact]
@@ -232,7 +232,5 @@ public class HudRewardTests
         Assert.Equal(0, w.Observe(1, false));         // warm-up or countdown: no line, but the baseline moves
         Assert.Equal(1, w.Observe(2, true));
         Assert.Equal(4, w.Observe(20, true));         // capped at the four lines the HUD keeps
-        w.Reset();
-        Assert.Equal(0, w.Observe(25, true));
     }
 }

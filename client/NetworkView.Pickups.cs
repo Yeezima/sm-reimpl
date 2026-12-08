@@ -166,7 +166,7 @@ public partial class NetworkView
     /// </summary>
     void PickupMarkerFrame(Hud.Frame f, PlayerState me)
     {
-        if (_client is null || _camera is null || _gameSpace is null || _config?.Pickups is not { } spec || _pickupViews.Count == 0 || !PickupMarkRules.InMatch(MatchExtras)) return;   // Classic PvP only
+        if (_client is null || _camera is null || _gameSpace is null || _config?.Pickups is not { } spec || _pickupViews.Count == 0 || !ContentProfiles.ClassicPvp(MatchExtras)) return;   // Classic PvP only
         foreach (var p in _client.Pickups)
         {
             if (p.Type < 0 || p.Type >= spec.Types.Count || !_pickupViews.ContainsKey(p.Id)) continue;

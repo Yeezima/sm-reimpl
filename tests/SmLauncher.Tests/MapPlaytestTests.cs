@@ -612,4 +612,32 @@ $rows = @(
         Assert.True(code == 0, o);
         Assert.Contains("LOCATE ok|" + v + "|", o);
     }
+    /// <summary>B8-LAUNCH: PLAY TEST MAP warns before a play test the PC has no memory for, with the Mapmaker's figures (pinned equal to SmMapmaker PlaytestMemory, read as text).</summary>
+    [Fact]
+    public void Play_test_map_warns_when_memory_is_low_with_the_mapmakers_figures()
+    {
+        const long GiB = 1024L * 1024 * 1024;
+        long need = MapPlaytest.NeededBytes(2);
+        Assert.Equal(MapPlaytest.GameBytes + 4 * MapPlaytest.BotBytes + MapPlaytest.MarginBytes, need);
+        Assert.Equal(MapPlaytest.NeededBytes(MapPlaytest.MaxBots), MapPlaytest.NeededBytes(99));
+        Assert.Null(MapPlaytest.MemoryWarning(32 * GiB, 32 * GiB, 2));
+        Assert.Null(MapPlaytest.MemoryWarning(-1, -1, 6));                       // not known: no warning
+        var low = MapPlaytest.MemoryWarning(need - 1, 32 * GiB, 2);
+        Assert.NotNull(low);
+        Assert.Contains("2 bots a side (4 background copies of the game)", low);
+        Assert.Contains("choose fewer bots a side", low);
+        Assert.EndsWith("then press PLAY TEST MAP again.", low);
+        var commit = MapPlaytest.MemoryWarning(32 * GiB, MapPlaytest.NeededBytes(0) - 1, 0);
+        Assert.NotNull(commit);
+        Assert.Contains("free to commit", commit);
+        Assert.DoesNotContain("fewer bots", commit);
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "SmReimpl.slnx"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var mapmaker = File.ReadAllText(Path.Combine(dir!.FullName, "src", "SmMapmaker", "Extras", "PlaytestMemory.cs"));
+        Assert.Contains("GameBytes = " + MapPlaytest.GameBytes / (1024 * 1024) + " * MiB;", mapmaker);
+        Assert.Contains("BotBytes = " + MapPlaytest.BotBytes / (1024 * 1024) + " * MiB;", mapmaker);
+        Assert.Contains("MarginBytes = " + MapPlaytest.MarginBytes / (1024 * 1024) + " * MiB;", mapmaker);
+    }
 }

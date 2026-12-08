@@ -119,7 +119,7 @@ public sealed partial class Hud
     Material? _addPlain;
     float _opacityShown = -1f;
     (uint, uint, TeamColourSet, bool, uint, uint) _coloursShown;
-    ShaderMaterial? _markerRecolour;
+    ShaderMaterial? _markerRecolour, _rowRecolour;
 
     /// <summary>Per frame: the opacity on every segment but the status banner's and the crosshair's, the recolour's colours on the name tags' and markers' segments.</summary>
     void ApplyOptionNodes()
@@ -162,6 +162,18 @@ public sealed partial class Hud
                 if (heldEnemy != 0) { _markerRecolour.SetShaderParameter("enemy_on", true); _markerRecolour.SetShaderParameter("enemy_rotate", false); _markerRecolour.SetShaderParameter("enemy", C(heldEnemy)); }
                 _segNodes[SegMarkers].Material = _markerRecolour;
             }
+            // Batch 8: the ORIGINAL corner row (SegRow) takes the held-colour overrides only (PointHudRules.RowRecolour); none while both slots are TEAM.
+            if (PointHudRules.RowRecolour(o.Points) is { } row)
+            {
+                _rowRecolour ??= new ShaderMaterial { Shader = _recolour.Shader };
+                _rowRecolour.SetShaderParameter("ally_on", row.AllyOn);
+                _rowRecolour.SetShaderParameter("enemy_on", row.EnemyOn);
+                _rowRecolour.SetShaderParameter("enemy_rotate", false);
+                _rowRecolour.SetShaderParameter("ally", C(row.Ally));
+                _rowRecolour.SetShaderParameter("enemy", C(row.Enemy));
+                _segNodes[SegRow].Material = _rowRecolour;
+            }
+            else _segNodes[SegRow].Material = null;
             // The add layer: its own added blend until a set other than ORIGINAL marks pieces for the recolour.
             if (_addLayer is not null)
             {

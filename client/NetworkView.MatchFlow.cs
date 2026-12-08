@@ -153,7 +153,7 @@ public partial class NetworkView
     /// </summary>
     void NoteAssistRewards(MatchState state)
     {
-        int added = _assistWatch.Observe(OwnScoreEntry()?.Assists, (state is MatchState.Playing or MatchState.Ended) && SmContent.RewardTable.ClassicPvpLines(MatchExtras));   // Classic PvP only (the PvP table)
+        int added = _assistWatch.Observe(OwnScoreEntry()?.Assists, (state is MatchState.Playing or MatchState.Ended) && ContentProfiles.ClassicPvp(MatchExtras));   // Classic PvP only (the PvP table)
         for (int i = 0; i < added; i++) _hudView?.AddReward(SmContent.RewardTable.Assist);
         if (added > 0 && _bot) MatchFlowLog($"reward line: +{SmContent.RewardTable.Assist.Experience} {SmContent.RewardTable.Assist.Name} x{added} (own assists {OwnScoreEntry()?.Assists})");
     }

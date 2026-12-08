@@ -124,12 +124,17 @@ public class SurveyExtrasTests
     public void The_objective_noise_gives_way_only_to_a_friendly_stinger_that_sounded()
     {
         // review 2026-12-08: an own capture is never silent; the stinger counts only with its event found and a voice whose media is loaded.
-        Func<uint, bool> media = w => w == 7;
-        Assert.True(MusicCues.Sounded(Play(true, 3, 7), media));
-        Assert.False(MusicCues.Sounded(Play(true, 3), media));       // the segment's media is missing
-        Assert.False(MusicCues.Sounded(Play(true), media));          // the event resolves to nothing
-        Assert.False(MusicCues.Sounded(Play(false, 7), media));      // the event is not in the banks
-        Assert.False(MusicCues.Sounded(null, media));                // no sound system or catalogue
+        Func<uint, bool> media = w => w == 7 || w == 9;
+        Func<uint, bool> playable = w => w == 7 || w == 3;
+        Assert.True(MusicCues.Sounded(Play(true, 3, 7), media, playable));
+        Assert.False(MusicCues.Sounded(Play(true, 3), media, playable));       // the segment's media is missing (though something by that id would play)
+        Assert.False(MusicCues.Sounded(Play(true), media, playable));          // the event resolves to nothing
+        Assert.False(MusicCues.Sounded(Play(false, 7), media, playable));      // the event is not in the banks
+        Assert.False(MusicCues.Sounded(null, media, playable));                // no sound system or catalogue
+        // B8-SURV (batch 8, survey re-review): catalogued media that is not playable (a failed decode, or one still running) does not count: the objective noise plays.
+        Assert.False(MusicCues.Sounded(Play(true, 9), media, playable));
+        Assert.False(MusicCues.Sounded(Play(true, 7), media, _ => false));
+        Assert.True(MusicCues.Sounded(Play(true, 9, 7), media, playable));     // one playable voice with media is enough
         Assert.True(MusicCues.SuppressObjectiveNoise(captureStingers: true, objectiveNoise: false, friendlyStingerSounded: true));
         Assert.False(MusicCues.SuppressObjectiveNoise(true, false, friendlyStingerSounded: false));   // the stinger did not sound: the noise plays
         Assert.False(MusicCues.SuppressObjectiveNoise(true, objectiveNoise: true, true));              // --seize-objective-noise: both

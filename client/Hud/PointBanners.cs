@@ -13,7 +13,7 @@ namespace SmClient;
 /// item 4: "some roughness ... too sharp and clean"): rough, chipped edges, grime, fine light specks and a muted tint, the same generated noise over every layer so the layers stay in register.
 /// The mockup's SVG filter (std.js "grunge") is the model; the numbers are ours (spec "Seize point HUD: wear"). One texture set per wear step, the last <see cref="KeepSets"/> kept.
 /// Review L4: the SVG parse and the wear pass run on a worker task, never on the draw path; <see cref="Textures"/> returns the nearest finished set (or null for the first frames) until the step asked for
-/// is ready, and only the texture upload happens on the main thread. Owner 2026-12-08 ("brighter ... pop just like the old ones"): the colour masks' alpha is lifted at load (<see cref="LiftMask"/>).
+/// is ready, and only the texture upload happens on the main thread. Batch 8: <see cref="Settle"/> stops and awaits the worker when a HUD leaves the tree (quitting mid-build). Owner 2026-12-08 ("brighter ... pop just like the old ones"): the colour masks' alpha is lifted at load (<see cref="LiftMask"/>).
 /// </summary>
 public static class PointBanners
 {
@@ -25,6 +25,28 @@ public static class PointBanners
     static readonly List<(int Step, Dictionary<string, Texture2D> Set)> _sets = new();
     static volatile bool _failed;
     static Task<(int Step, Dictionary<string, Image> Images)?>? _pending;
+    /// <summary>Batch 8 (lead 51 review L4, low risk B): set by <see cref="Settle"/>; the worker stops between layers and drops its work.</summary>
+    static volatile bool _cancel;
+
+    /// <summary>The longest <see cref="Settle"/> waits for the worker (one layer's SVG parse or wear pass is far shorter).</summary>
+    public const int SettleTimeoutMs = 3000;
+
+    /// <summary>
+    /// Batch 8 (lead 51 review L4, low risk B): called when a HUD leaves the tree (a match ends, the HUD editor closes, the client quits; the engine frees the scene before it shuts its servers
+    /// down). Asks a running build to stop at its next layer and waits for it (at most <see cref="SettleTimeoutMs"/>), so no pool thread is still inside Godot's image code while the engine shuts down.
+    /// The dropped build is started again by the next <see cref="Textures"/> call. Main thread only. True when no build is left running.
+    /// </summary>
+    public static bool Settle()
+    {
+        if (_pending is not { } task) return true;
+        _cancel = true;
+        bool done;
+        try { done = task.Wait(SettleTimeoutMs); }
+        catch (AggregateException) { done = true; }   // a failed build: Textures reports it if it is still asked for
+        if (done) { if (task.IsCompletedSuccessfully) _pending = null; _cancel = false; }
+        else GD.PrintErr($"point icons: the banner build did not stop within {SettleTimeoutMs} ms");
+        return done;
+    }
 
     /// <summary>True once the art could not be read (the caller draws its plain plate).</summary>
     public static bool Failed => _failed;
@@ -67,6 +89,7 @@ public static class PointBanners
         var images = new Dictionary<string, Image>(StringComparer.Ordinal);
         foreach (var (name, img) in _clean!)
         {
+            if (_cancel) return null;   // batch 8: Settle asked the build to stop
             var worn = Worn(img, step / 20f);
             worn.GenerateMipmaps();
             images[name] = worn;
@@ -79,6 +102,7 @@ public static class PointBanners
         var clean = new Dictionary<string, Image>(StringComparer.Ordinal);
         foreach (var name in PointHudRules.AllLayers)
         {
+            if (_cancel) return false;   // batch 8: Settle asked the build to stop (not a failure: _clean stays unset and the next build loads again)
             using var stream = typeof(PointBanners).Assembly.GetManifestResourceStream("PointMarkers/" + name + ".svg");
             if (stream is null) { GD.PrintErr("point icons: layer missing: " + name); _failed = true; return false; }
             using var reader = new StreamReader(stream);

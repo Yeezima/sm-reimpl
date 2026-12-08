@@ -13,6 +13,8 @@ public enum ProjectileMotion : byte { Flying = 0, Stuck = 1, Attached = 2 }
 public readonly record struct ProjectileState(int Id, int Owner, int Weapon, int Stage, Vector3 Position, Vector3 Velocity)
 {
     public uint LaunchTick { get; init; }
+    /// <summary>Where it was launched (the muzzle at the launch tick): batch 8, the Long Shot's shot-time distance (<see cref="HitEvent.ShotDistance"/>). Server-side only.</summary>
+    public Vector3 Origin { get; init; }
     /// <summary>Seconds since launch (one tick per world step, the launch tick included).</summary>
     public float Age { get; init; }
     /// <summary>Distance flown (drives the gravity factor).</summary>
@@ -201,7 +203,7 @@ public sealed partial class World
             _nextProjectileId++;
         var p = new ProjectileState(_nextProjectileId++, owner, weapon, stage, origin, direction * spec.Speed)
         {
-            LaunchTick = Tick, Thrown = thrown, Upgraded = thrown && IsUpgradedBlueprint(weapon, spec), Remote = !thrown && stage == 0 && Shots.RemoteDetonated(source ?? Config.Weapons[weapon]),
+            LaunchTick = Tick, Origin = origin, Thrown = thrown, Upgraded = thrown && IsUpgradedBlueprint(weapon, spec), Remote = !thrown && stage == 0 && Shots.RemoteDetonated(source ?? Config.Weapons[weapon]),
             Spec = spec, Source = thrown ? null : source,
         };
         _projectiles.Add(p);
@@ -338,7 +340,7 @@ public sealed partial class World
             p = p with { Position = point, Travelled = p.Travelled + best };
             _projectiles[i] = p;
             if (!p.Thrown && Shots.DirectDamageOf(WeaponOf(p), p.Stage) is { } direct)
-                ApplyHit(p.Owner, target, direct, zone, p.Travelled, 1f, p.Id, false, weapon: p.Weapon, direction: direction);
+                ApplyHit(p.Owner, target, direct, zone, p.Travelled, 1f, p.Id, false, weapon: p.Weapon, direction: direction, shotDistance: Vector3.Distance(p.Origin, point));
             if (spec.DetonateOnCollision) { Detonate(p.Id, point, target, zone); return false; }
             if (spec.Rigid is { } body && !spec.Sticky && _players.TryGetValue(target, out var struck))
             {
@@ -453,7 +455,7 @@ public sealed partial class World
         int direct = struck >= 0 ? struck : p.Motion == ProjectileMotion.Attached ? p.AttachedTo : -1;
         if (spec.DetonateDamage is { } blastDirect && direct >= 0)
             ApplyHit(p.Owner, direct, blastDirect, zone == HitZone.None ? HitZone.Body : zone, 0f, 1f, p.Id, false, weapon: p.Weapon, thrownItem: p.Thrown,
-                direction: BlastPush(point, direct, p.Velocity));
+                direction: BlastPush(point, direct, p.Velocity), shotDistance: Vector3.Distance(p.Origin, point));
         // Every damaging blast in file order; a lingering one is applied now and stays (StepAreas).
         // EXTRAS-HOOK via SimConfig.ThrownBlastScale: Musou Mode's frag blasts reach twice as far (owner 2026-11-09); 1 everywhere else, so Classic PvP is untouched.
         // musou/aoe-pass (owner 2026-11-14): a launched projectile of a player (a null item) is scaled too, every player weapon's reach x1.25 in Musou Mode (1 elsewhere); an enemy's (Ork rocket) never.
@@ -462,7 +464,7 @@ public sealed partial class World
         foreach (var splash0 in spec.AllSplashes)
         {
             var splash = reach == 1f ? splash0 : Combat.ScaledReach(splash0, reach);
-            ApplyBlast(p.Owner, p.Id, point, splash, weapon: p.Weapon, thrownItem: p.Thrown);
+            ApplyBlast(p.Owner, p.Id, point, splash, weapon: p.Weapon, thrownItem: p.Thrown, shotFrom: p.Origin);
             if (splash.Lingers) _areas.Add(new LingeringArea(p.Id, p.Owner, p.Weapon, p.Thrown, point, splash) { Applications = 1 });
         }
         var dealt = _hits.Skip(first).ToList();
@@ -477,10 +479,11 @@ public sealed partial class World
     /// from the blast point, scaled by <see cref="Combat.SplashIntensity"/>, on the body multipliers. A blind grenade's blast
     /// (<see cref="SplashSpec.BlindOnly"/>) only blinds (<see cref="BlindBlast"/>).
     /// </summary>
+    /// <param name="shotFrom">A launched projectile's muzzle at launch (batch 8): each hit records its distance to the victim as <see cref="HitEvent.ShotDistance"/>; null: -1.</param>
     /// <param name="filtered">Honour the splash's <see cref="SplashSpec.TargetFilter"/> (M43, perk blasts: <see cref="BlastReaches"/>).</param>
     /// <param name="perk">The perk whose blast this is (M43; index into <see cref="SimConfig.Perks"/>, -1 none): recorded in the hits.</param>
     void ApplyBlast(int owner, int projectile, Vector3 point, SplashSpec splash, bool landing = false, int weapon = -1, bool thrownItem = false, bool melee = false,
-        bool filtered = false, int perk = -1)
+        bool filtered = false, int perk = -1, Vector3? shotFrom = null)
     {
         if (splash.BlindOnly) { BlindBlast(owner, projectile, point, splash); ExtrasBlast(owner, point, splash, melee); return; }   // EXTRAS-HOOK; M37: the blind grenade
         foreach (var target in _players.Keys.ToList())
@@ -494,7 +497,7 @@ public sealed partial class World
             if (splash.LineOfSight && Blocked(point, centre)) continue;
             float intensity = Combat.SplashIntensity(splash.FallOff, distance);
             ApplyHit(owner, target, splash.Damage, HitZone.Body, distance, intensity, projectile, true, landing: landing, weapon: weapon, thrownItem: thrownItem,
-                direction: BlastPush(point, target, Vector3.Zero), melee: melee, perk: perk);
+                direction: BlastPush(point, target, Vector3.Zero), melee: melee, perk: perk, shotDistance: shotFrom is { } from ? Vector3.Distance(from, centre) : -1f);
             BlastEffects(owner, target, splash, point, intensity);   // reactions and blindness (M28)
         }
         ExtrasBlast(owner, point, splash, melee);   // EXTRAS-HOOK: added content's targets of the same blast (Musou: its enemies)

@@ -45,7 +45,11 @@ public sealed partial class Hud
         _movieArt.Process();
     }
 
-    public override void _ExitTree() => _movieArt?.Stop();
+    public override void _ExitTree()
+    {
+        _movieArt?.Stop();
+        PointBanners.Settle();   // batch 8 (lead 51 review L4): no banner build left inside Godot's image code while the engine shuts down
+    }
 
     HudMovie? HudMovie => _movieArt?.Movies?.Hud;
 

@@ -14,8 +14,8 @@ namespace SmNet.Tests;
 /// </summary>
 public class TeamsTests(ITestOutputHelper output)
 {
-    const int SmTac = 0, SmJump = 1, CsmTac = 2, CsmJump = 3, Neutral = 4;
-    const int RifleChoice = 0, MeltaChoice = 1, DartChoice = 2, LingerChoice = 3, StickyChoice = 4;
+    internal const int SmTac = 0, SmJump = 1, CsmTac = 2, CsmJump = 3, Neutral = 4;   // internal: W4bRewardTests' real self-kill (batch 8) uses the dart arena
+    internal const int RifleChoice = 0, MeltaChoice = 1, DartChoice = 2, LingerChoice = 3, StickyChoice = 4;
 
     static readonly WeaponSpec Rifle = new("test_rifle", WeaponSlot.Ranged, TriggerKind.SemiAuto, 20f, 0.2f, 30, 90, 1f, 250f, 250f, 250f, 1f, 1f, 1f, 1f, 1f);
     static readonly WeaponSpec Sidearm = new("test_sidearm", WeaponSlot.Pistol, TriggerKind.SemiAuto, 10f, 0.2f, 10, 40, 1f, 250f, 250f, 250f, 1f, 1f, 1f, 1f, 1f);
@@ -36,7 +36,7 @@ public class TeamsTests(ITestOutputHelper output)
     { PistolChoices = [1], JumpPack = 0, Side = side, Role = "assault" };
 
     /// <summary>No shield and a deep health pool: damage shows as exact health losses.</summary>
-    static readonly SimConfig Config = new()
+    internal static readonly SimConfig Config = new()
     {
         Weapons = [Rifle, Sidearm, MeltaTests.Melta, DartGun, LingerGun, StickyGun],
         Thrown = [GrenadeTests.Frag],
@@ -52,7 +52,7 @@ public class TeamsTests(ITestOutputHelper output)
     static float Chest => (Config.BodyBottom + Config.BodyTop) / 2f;
 
     /// <summary>A world with players 1..n of the given classes at the given points (spawn points in that order; checked).</summary>
-    static World Arena(SimConfig config, MatchRules? rules, params (int Class, Vector3 At, int Primary)[] players)
+    internal static World Arena(SimConfig config, MatchRules? rules, params (int Class, Vector3 At, int Primary)[] players)
     {
         var world = new World(config, null, players.Select(p => new SpawnPoint(p.At, 0f)).ToArray()) { Rules = rules };
         for (int i = 0; i < players.Length; i++) world.Spawn(i + 1, players[i].Class, players[i].Primary);
@@ -60,12 +60,12 @@ public class TeamsTests(ITestOutputHelper output)
         return world;
     }
 
-    static (int, Vector3, int) P(int cls, float x, float y, int primary = RifleChoice) => (cls, new Vector3(x, y, 0), primary);
+    internal static (int, Vector3, int) P(int cls, float x, float y, int primary = RifleChoice) => (cls, new Vector3(x, y, 0), primary);
 
     /// <summary>Player 1 presses <paramref name="buttons"/> facing +Y at <paramref name="pitch"/>; everyone else idles.</summary>
-    static Func<int, PlayerInput> Only1(InputButtons buttons, float pitch = 0f, float yaw = 0f) =>
+    internal static Func<int, PlayerInput> Only1(InputButtons buttons, float pitch = 0f, float yaw = 0f) =>
         id => id == 1 ? new PlayerInput(0, 0, 0, yaw, buttons, pitch) : new PlayerInput(0, 0, 0, MathF.PI, InputButtons.None);
-    static PlayerInput Idle(int id) => new(0, 0, 0, MathF.PI, InputButtons.None);
+    internal static PlayerInput Idle(int id) => new(0, 0, 0, MathF.PI, InputButtons.None);
 
     static float Health(World w, int id) => w.Players[id].Health;
 

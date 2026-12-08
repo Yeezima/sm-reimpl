@@ -87,9 +87,30 @@ public class PlaytestResultsTests
         Assert.Equal(0, r.ErrorCount);
         Assert.Equal(1, r.Skipped);                                                  // only the blank row
         Assert.Equal(2, r.Findings.Count);
-        Assert.All(r.Findings, f => Assert.Equal("no update", f.Action));
+        Assert.All(r.Findings, f => Assert.Equal("no verdict", f.Action));   // batch 8: its own group, not "unclear"
         Assert.All(r.Findings, f => Assert.Contains("verdict is blank", Assert.Single(f.Warnings)));
         Assert.Equal(2, r.WarningCount);
+        // B8-LAUNCH (batch 6 re-review, cosmetic): the dry run prints them under their own heading and counts them as not tested, not as unclear.
+        var text = PlaytestResults.Render(r, "sheet.csv", "spec.md", "changes.md");
+        Assert.Contains("No verdict (counted as not tested until one is written):", text);
+        Assert.DoesNotContain("No update (unclear):", text);
+        Assert.Contains("0 unclear, 3 not tested (2 of them with a result but no verdict)", text);
+    }
+
+    [Fact]
+    public void Too_many_cells_names_the_sheets_own_separator_and_a_quoted_semicolon_keeps_a_comma_header()
+    {
+        // B8-LAUNCH (batch 6 re-review, cosmetic): a semicolon sheet's extra cells come from a semicolon, so the error says so (it said "comma").
+        var semi = new List<string>();
+        Run(Header.Replace(',', ';') + $"{Id("Walk speed")};Walk speed;tester;same;;;;;;;;extra;cells\n", semi);
+        Assert.Contains(semi, e => e.Contains("(a semicolon in a cell needs quotes)"));
+        var comma = new List<string>();
+        Run(Header + $"{Id("Walk speed")},Walk speed,tester,same,,,,,,,,extra,cells\n", comma);
+        Assert.Contains(comma, e => e.Contains("(a comma in a cell needs quotes)"));
+        // A comma header whose quoted cell holds semicolons stays a comma sheet (the quoted ';' is not counted).
+        var recs = PlaytestResults.ParseCsv("id,\"notes; and; more\",verdict\nR-1,\"a;b\",same\n");
+        Assert.Equal(["id", "notes; and; more", "verdict"], recs[0].Cells);
+        Assert.Equal(["R-1", "a;b", "same"], recs[1].Cells);
     }
 
     [Fact]
