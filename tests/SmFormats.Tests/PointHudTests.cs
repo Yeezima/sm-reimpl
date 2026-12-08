@@ -125,11 +125,11 @@ public class PointHudTests
     }
 
     [Fact]
-    public void The_wear_mutes_the_tint_by_eighteen_percent_at_full()
+    public void The_wear_mutes_the_tint_by_six_percent_at_full()
     {
         var (r, g, b) = PointHudRules.Muted((1.0, 0.0, 0.0), 1f);
         double y = 0.2126;
-        Assert.Equal(1.0 + (y - 1.0) * 0.18, r, 6); Assert.Equal(y * 0.18, g, 6); Assert.Equal(y * 0.18, b, 6);
+        Assert.Equal(1.0 + (y - 1.0) * 0.06, r, 6); Assert.Equal(y * 0.06, g, 6); Assert.Equal(y * 0.06, b, 6);
         Assert.Equal((1.0, 0.0, 0.0), PointHudRules.Muted((1.0, 0.0, 0.0), 0f));
     }
 
@@ -147,7 +147,8 @@ public class PointHudTests
         Assert.Equal(PointIconMode.Auto, HudSettings.Default.PointIcons);
         Assert.True(PointHudRules.UseNew(PointIconMode.Auto, faithful: false));
         Assert.False(PointHudRules.UseNew(PointIconMode.Auto, faithful: true));
-        Assert.True(PointHudRules.UseNew(PointIconMode.New, faithful: true));
+        Assert.False(PointHudRules.UseNew(PointIconMode.New, faithful: true));   // lead decision M2: faithful is always ORIGINAL
+        Assert.True(PointHudRules.UseNew(PointIconMode.New, faithful: false));
         Assert.False(PointHudRules.UseNew(PointIconMode.Original, faithful: false));
     }
 
@@ -178,7 +179,7 @@ public class PointHudTests
         var d = PointHudSettings.Default;
         Assert.Equal((1f, -12f), (d.StandardScale, d.LabelOffset));
         Assert.Equal((1f, 1f, 0.8f), (d.BeamHeight, d.BeamWidth, d.BeamIntensity));
-        Assert.Equal((1f, 0f), (d.EdgeScale, d.EdgeInset));
+        Assert.Equal((1f, 24f), (d.EdgeScale, d.EdgeInset));
         Assert.Equal((1f, 8f), (d.BarScale, d.BarOffset));
         Assert.Equal((0f, 0f, 1f, true), (d.RowX, d.RowY, d.RowScale, d.RowVisible));
         Assert.Equal((1f, 1f), (d.Wear, d.BlinkSpeed));
@@ -207,5 +208,68 @@ public class PointHudTests
         var a = new List<PointMarkerPlacement>(); var b = new List<PointMarkerPlacement>();
         ObjectiveMarkerRules.Place(pts, vs, a); ObjectiveMarkerRules.Place(pts, vs, b, ObjectiveMarkerRules.Footprint, 0f);
         Assert.Equal(a, b);
+    }
+
+    [Fact]
+    public void Faithful_gate_reads_the_content_profile()
+    {
+        Assert.True(PointHudRules.Faithful(SmSim.ContentExtras.None));
+        Assert.False(PointHudRules.Faithful(SmSim.ContentExtras.Orks));
+        foreach (var mode in new[] { PointIconMode.Auto, PointIconMode.New, PointIconMode.Original })
+            Assert.False(PointHudRules.UseNew(mode, PointHudRules.Faithful(SmSim.ContentExtras.None)));
+    }
+
+    /// <summary>
+    /// Review M1: every place that decides the point icons passes the run's or match's content profile, never the build's default (which is extended on the usual build, so a faithful run showed NEW).
+    /// The Options row, the HUD editor's sample, the edit view's two openers and the match HUD are read as source (the client's Godot code cannot be loaded in a test).
+    /// </summary>
+    [Fact]
+    public void Point_icon_gate_is_wired_to_the_run_content_not_the_build_default()
+    {
+        string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel.Replace('/', Path.DirectorySeparatorChar)));
+        var options = Read("client/FrontEnd/OptionsView.cs");
+        int row = options.IndexOf("\"Point icons\"", StringComparison.Ordinal);
+        Assert.True(row > 0);
+        var around = options.Substring(Math.Max(0, row - 900), 1500);
+        Assert.Contains("PointHudRules.Faithful(_services.Content)", around);
+        Assert.DoesNotContain("ContentProfiles.Default", around);
+        Assert.Contains("SetDisabled(true)", around);   // M2: the row is locked under faithful
+        var edit = Read("client/FrontEnd/HudEditView.cs");
+        Assert.Contains("PointsFaithful = PointHudRules.Faithful(content)", edit);
+        Assert.DoesNotContain("Content = ContentProfiles.Default", edit);
+        Assert.Contains("_services.Content);", Read("client/FrontEnd/OptionsView.Hud.cs"));
+        Assert.Contains("PointsFaithful ?? PointHudRules.Faithful(Content)", Read("client/Hud/Hud.PointHud.cs"));
+    }
+
+    [Fact]
+    public void Vivid_lifts_team_colours_toward_the_original_triangles()
+    {
+        static (double R, double G, double B) Rgb(uint c) => (((c >> 24) & 0xFF) / 255.0, ((c >> 16) & 0xFF) / 255.0, ((c >> 8) & 0xFF) / 255.0);
+        static (double S, double V) Sv((double R, double G, double B) c) { double mx = Math.Max(c.R, Math.Max(c.G, c.B)), mn = Math.Min(c.R, Math.Min(c.G, c.B)); return (mx <= 0 ? 0 : (mx - mn) / mx, mx); }
+        foreach (TeamColourSet set in Enum.GetValues<TeamColourSet>())
+        {
+            if (set == TeamColourSet.Custom) continue;
+            var pair = TeamColours.Of(set);
+            foreach (var c in new[] { pair.Ally, pair.Enemy })
+            {
+                var before = Sv(Rgb(c));
+                var after = Sv(PointHudRules.Vivid(Rgb(c)));
+                Assert.True(after.V >= Math.Min(1.0, before.V) - 1e-9 && after.V >= PointHudRules.VividValue - 1e-9, $"{set}: value {after.V:F3}");
+                Assert.True(after.S >= before.S - 1e-9, $"{set}: saturation {after.S:F3} < {before.S:F3}");
+            }
+        }
+        // The hue stays: pure red stays red.
+        var red = PointHudRules.Vivid((0.8, 0.0, 0.0));
+        Assert.Equal((0.95, 0.0, 0.0), (Math.Round(red.R, 3), red.G, red.B));
+        // Grey only brightens.
+        var grey = PointHudRules.Vivid((0.5, 0.5, 0.5));
+        Assert.Equal(grey.R, grey.G, 6); Assert.Equal(grey.G, grey.B, 6);
+    }
+
+    static string Root()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "SmReimpl.slnx"))) d = d.Parent;
+        return d?.FullName ?? throw new DirectoryNotFoundException("SmReimpl.slnx");
     }
 }

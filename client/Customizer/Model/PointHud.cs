@@ -41,9 +41,9 @@ public sealed record PointHudSettings
     public float BeamHeight { get; init; } = 1f;
     public float BeamWidth { get; init; } = 1f;
     public float BeamIntensity { get; init; } = 0.8f;
-    /// <summary>The edge-pinned markers' size and an inset added to the pin margins (0: <c>ObjectiveMarkerRules</c>' own margins).</summary>
+    /// <summary>The edge-pinned markers' size and an inset added to the pin margins (0: <c>ObjectiveMarkerRules</c>' own margins; default 24 px, mockup v3 plate 3, owner-approved 2026-12-08).</summary>
     public float EdgeScale { get; init; } = 1f;
-    public float EdgeInset { get; init; }
+    public float EdgeInset { get; init; } = 24f;
     /// <summary>The capture bar's size and its gap under the standard (plate 3: 100 %, 8 px).</summary>
     public float BarScale { get; init; } = 1f;
     public float BarOffset { get; init; } = 8f;
@@ -232,32 +232,51 @@ public static class PointHudRules
         return (1f + (FarAlpha - 1f) * t, 1f + (FarScale - 1f) * t);
     }
 
-    /// <summary>Which art a mode setting draws with: <see cref="PointIconMode.Auto"/> is NEW, ORIGINAL under the faithful profile.</summary>
-    public static bool UseNew(PointIconMode mode, bool faithful) => mode switch { PointIconMode.New => true, PointIconMode.Original => false, _ => !faithful };
+    /// <summary>
+    /// Which art a mode setting draws with: <see cref="PointIconMode.Auto"/> and <see cref="PointIconMode.New"/> are NEW; under the faithful profile always ORIGINAL (lead 51 decision M2, 2026-12-08:
+    /// neither the Options row, a stored value nor <c>--point-icons new</c> overrides it).
+    /// </summary>
+    public static bool UseNew(PointIconMode mode, bool faithful) => !faithful && mode != PointIconMode.Original;
+
+    /// <summary>Whether a run's content profile is the faithful one (<c>--content faithful</c>: no added content), the gate of <see cref="UseNew"/>. Every caller passes the run's or match's content.</summary>
+    public static bool Faithful(SmSim.ContentExtras content) => content == SmSim.ContentExtras.None;
+
+    /// <summary>The Options row's note under the faithful profile, where the row is locked to ORIGINAL.</summary>
+    public const string FaithfulNote = "Faithful content plays SM1's own triangles; NEW is not offered.";
 
     /// <summary>
     /// The NEW standard's layers in drawing order (the art's <c>draw-order.json</c>): the cloth (neutral, or the owner's base, cloth mask, trim mask, fold), the iron crossbar, the keeper tab of the side
     /// taking the point (fixed, then mask), the point's letter. Each entry: the layer name and the side whose colour tints it (None: drawn white). The bar is the HUD's own capture bar.
     /// Letters past E have no layer (null letter layer: the caller draws the font letter).
     /// </summary>
-    public static List<(string Layer, PointRel Tint)> Layers(PointRel cloth, PointRel keeper, string letter)
+    public static IReadOnlyList<(string Layer, PointRel Tint, bool Keeper)> Layers(PointRel cloth, PointRel keeper, string letter)
     {
-        var list = new List<(string, PointRel)>(9);
-        if (cloth == PointRel.None) list.Add(("neutral-fixed", PointRel.None));
-        else
+        // Review L3: built once per (cloth, keeper, letter) and kept (3 x 3 x 6 at most), so the draw allocates nothing.
+        var key = (cloth, keeper, HasLetterLayer(letter) ? letter : "");
+        lock (LayerCache)
         {
-            string s = cloth == PointRel.Friendly ? "friendly" : "enemy";
-            list.Add(($"{s}-base-fixed", PointRel.None)); list.Add(($"{s}-cloth-mask", cloth)); list.Add(($"{s}-trim-mask", cloth)); list.Add(($"{s}-fold-fixed", PointRel.None));
+            if (LayerCache.TryGetValue(key, out var hit)) return hit;
+            var list = new List<(string, PointRel, bool)>(9);
+            if (cloth == PointRel.None) list.Add(("neutral-fixed", PointRel.None, false));
+            else
+            {
+                string s = cloth == PointRel.Friendly ? "friendly" : "enemy";
+                list.Add(($"{s}-base-fixed", PointRel.None, false)); list.Add(($"{s}-cloth-mask", cloth, false)); list.Add(($"{s}-trim-mask", cloth, false)); list.Add(($"{s}-fold-fixed", PointRel.None, false));
+            }
+            list.Add(("iron-fixed", PointRel.None, false));
+            if (keeper != PointRel.None)
+            {
+                string k = keeper == PointRel.Friendly ? "friendly" : "enemy";
+                list.Add(($"{k}-keeper-fixed", PointRel.None, true)); list.Add(($"{k}-keeper-mask", keeper, true));
+            }
+            if (key.Item3.Length > 0) list.Add(("id-" + key.Item3, PointRel.None, false));
+            var built = list.ToArray();
+            LayerCache[key] = built;
+            return built;
         }
-        list.Add(("iron-fixed", PointRel.None));
-        if (keeper != PointRel.None)
-        {
-            string k = keeper == PointRel.Friendly ? "friendly" : "enemy";
-            list.Add(($"{k}-keeper-fixed", PointRel.None)); list.Add(($"{k}-keeper-mask", keeper));
-        }
-        if (HasLetterLayer(letter)) list.Add(("id-" + letter, PointRel.None));
-        return list;
     }
+
+    static readonly Dictionary<(PointRel, PointRel, string), (string Layer, PointRel Tint, bool Keeper)[]> LayerCache = new();
 
     /// <summary>Whether the art has an outlined letter layer for <paramref name="letter"/> (A to E).</summary>
     public static bool HasLetterLayer(string letter) => letter is "A" or "B" or "C" or "D" or "E";
@@ -270,12 +289,36 @@ public static class PointHudRules
     ];
 
     /// <summary>
-    /// The wear's muted tint (std.js v3 filter, <c>saturate 0.82</c> at full wear): the colour moved toward its own grey by 18 % times <paramref name="wear"/>. RGB 0..1.
+    /// The wear's muted tint: the colour moved toward its own grey by <see cref="MutedAtFullWear"/> times <paramref name="wear"/> (owner 2026-12-08 "brighter ... pop just like the old ones": 6 %, was 18 %).
+    /// RGB 0..1.
     /// </summary>
     public static (double R, double G, double B) Muted((double R, double G, double B) c, float wear)
     {
-        double k = 0.18 * Math.Clamp(wear, 0f, 1f);
+        double k = MutedAtFullWear * Math.Clamp(wear, 0f, 1f);
         double y = 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B;
         return (c.R + (y - c.R) * k, c.G + (y - c.G) * k, c.B + (y - c.B) * k);
     }
+
+    /// <summary>The wear's pull toward grey at full wear (ours, owner 2026-12-08: brighter).</summary>
+    public const double MutedAtFullWear = 0.06;
+
+    /// <summary>
+    /// The NEW banners' tint lift (owner 2026-12-08: "make the color of all the capture point icons brighter. they should pop just like the old ones"): a coloured tint's saturation times
+    /// <see cref="VividSaturation"/> and its value raised to at least <see cref="VividValue"/> (hue kept), so the team colours read like SM1's triangles (#FACC1F, #E6122C) over the dark cloth.
+    /// Greys (saturation under 0.08) only get the value lift. RGB 0..1. Ours.
+    /// </summary>
+    public static (double R, double G, double B) Vivid((double R, double G, double B) c)
+    {
+        double max = Math.Max(c.R, Math.Max(c.G, c.B)), min = Math.Min(c.R, Math.Min(c.G, c.B));
+        if (max <= 1e-6) return (VividValue * 0.25, VividValue * 0.25, VividValue * 0.25);
+        double sat = (max - min) / max;
+        double v = Math.Max(max, Math.Min(1.0, max * 1.15));
+        if (sat >= 0.08) v = Math.Max(v, VividValue);
+        double s2 = sat < 0.08 ? sat : Math.Min(1.0, sat * VividSaturation);
+        // Rebuild with the same hue: each channel's place between min and max kept.
+        double Ch(double x) { double t = max - min < 1e-9 ? 1.0 : (x - min) / (max - min); return v * (1.0 - s2 * (1.0 - t)); }
+        return (Ch(c.R), Ch(c.G), Ch(c.B));
+    }
+
+    public const double VividSaturation = 1.15, VividValue = 0.95;
 }

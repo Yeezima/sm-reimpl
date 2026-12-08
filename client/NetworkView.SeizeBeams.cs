@@ -27,10 +27,18 @@ public partial class NetworkView
         public FxEffect? Effect;
         public string Name = "";
         public Vector3 Origin;
+        /// <summary>Review L1: after a start that failed (the effect missing, the ambient pool full) the next try waits until then (seconds of <see cref="Now"/>); one error line per beam and effect.</summary>
+        public double RetryAt;
+        public string Failed = "";
     }
 
+    /// <summary>The wait before a failed beam start is tried again (ours).</summary>
+    const double BeamRetrySeconds = 5.0;
+
     readonly List<PointBeam> _pointBeams = new();
-    (float, float, float, uint) _beamTuning;
+    (float, float, float, uint, int) _beamTuning;
+
+    static double Now => Time.GetTicksMsec() / 1000.0;
 
     /// <summary>Per frame after <see cref="UpdateSeize"/>: starts, swaps, tunes and hides the points' beams.</summary>
     void UpdateSeizeBeams()
@@ -38,6 +46,7 @@ public partial class NetworkView
         var layout = _client?.Scoreboard?.Seize;
         var points = _hudView?.Data.Points;
         var opt = HudOptions.Current;
+        if (SeizeGround && layout is not null && _hudView is { PointIconsNew: true }) PointBanners.Textures(opt.Points.Wear);   // review L4: warms the NEW banners off the draw path at match load
         bool show = SeizeGround && _client?.Status == ClientStatus.Connected && layout is not null && points is not null && _fx is { IsReady: true } && _gameSpace is not null
             && HudShown && opt.IsShown(HudElement.PointMarkers) && !Hud.OldPointMarkers;
         if (!show)
@@ -58,12 +67,20 @@ public partial class NetworkView
             var rel = i < points!.Count ? points[i].Owner : Hud.Rel.None;
             string name = rel switch { Hud.Rel.Own => PointFxDefend, Hud.Rel.Enemy => PointFxCapture, _ => PointFxNeutral };
             var origin = _gameSpace!.Transform * new Vector3(info.Center.X, info.Center.Y, info.Center.Z);
-            if (b.Effect is null || b.Effect.Dead || b.Name != name || b.Origin.DistanceSquaredTo(origin) > 0.01f)
+            bool moved = b.Name != name || b.Origin.DistanceSquaredTo(origin) > 0.01f;
+            if (b.Effect is null || b.Effect.Dead || moved)
             {
+                if (b.Effect is null && !moved && Now < b.RetryAt) continue;   // a failed start waits (review L1)
                 StopBeam(b);
                 b.Name = name; b.Origin = origin;
                 b.Effect = _fx!.Play(name, origin, Basis.Identity, PointFxScale, null, null, 0f, 0.0, true, -1, ambient: true);
-                _beamTuning = default;
+                if (b.Effect is null)
+                {
+                    b.RetryAt = Now + BeamRetrySeconds;
+                    if (b.Failed != name) { b.Failed = name; GD.PrintErr($"seize ground: point beam {name} did not start (effect missing or the ambient pool full); trying again every {BeamRetrySeconds:0} s"); }
+                    continue;
+                }
+                b.Failed = ""; b.RetryAt = 0;
             }
             if (b.Effect is not { } fx) continue;
             fx.Hidden = false;
@@ -80,8 +97,10 @@ public partial class NetworkView
             }
             else fx.Tint = null;
         }
-        var tuning = (pts.BeamWidth, pts.BeamHeight, pts.BeamIntensity, pair.Ally ^ pair.Enemy);
-        if (tuning != _beamTuning) { _beamTuning = tuning; GD.Print($"seize ground: point beams ({_pointBeams.Count}): the install's mp_neutral / mp_defend / mp_captured at scale {PointFxScale * pts.BeamWidth:F2}, beam length x{pts.BeamHeight / MathF.Max(0.05f, pts.BeamWidth):F2}, strength {pts.BeamIntensity:P0}"); }
+        int started = 0;
+        foreach (var b in _pointBeams) if (b.Effect is not null) started++;
+        var tuning = (pts.BeamWidth, pts.BeamHeight, pts.BeamIntensity, pair.Ally ^ pair.Enemy, started);
+        if (tuning != _beamTuning && started > 0) { _beamTuning = tuning; GD.Print($"seize ground: point beams ({started} of {_pointBeams.Count} started): the install's mp_neutral / mp_defend / mp_captured at scale {PointFxScale * pts.BeamWidth:F2}, beam length x{pts.BeamHeight / MathF.Max(0.05f, pts.BeamWidth):F2}, strength {pts.BeamIntensity:P0}"); }
     }
 
     static void StopBeam(PointBeam b)
