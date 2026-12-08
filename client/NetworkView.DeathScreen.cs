@@ -166,6 +166,7 @@ public partial class NetworkView
     /// <summary>Once a frame after added content's frame (its overrides of the HUD's frame are in): the death screen's state, the card's life, the spawn list, the fade, the grey world and the view.</summary>
     void DeathScreenFrame(PlayerState me, double delta)
     {
+        NoteServerRewards();   // W4b (protocol 98): the server's reward lines (NetworkView.ServerRewards.cs)
         if (_deathView is null && _deathFade is null) return;
         bool connected = _client is { Status: ClientStatus.Connected } && !Left && _config is not null;
         bool newScreen = connected && DeathScreenNewOn(me);

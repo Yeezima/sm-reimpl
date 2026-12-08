@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5005 spec table rows: **3770 tagged**, 806 not tagged (read from data with high confidence), 429 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 929 rows of the changes document.
+Scanned 5027 spec table rows: **3785 tagged**, 812 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 932 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,23 +51,23 @@ Scanned 5005 spec table rows: **3770 tagged**, 806 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
-| General game design | 389 | 386 | 139 | 145 | 0 |
+| General game design | 404 | 401 | 146 | 152 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3770** | 3434 | 2560 | 1131 | 37 |
+| **All areas** | **3785** | 3449 | 2567 | 1138 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2504 |
-| confidence: medium | 1280 |
-| confidence: low | 1167 |
+| kind: ours | 2515 |
+| confidence: medium | 1285 |
+| confidence: low | 1168 |
 | notes: ours | 508 |
-| kind: interpretation | 483 |
-| notes: estimate | 438 |
+| kind: interpretation | 487 |
+| notes: estimate | 443 |
 | kind: estimate | 284 |
+| confidence: none (low) | 114 |
 | kind: provisional | 114 |
-| confidence: none (low) | 113 |
 | notes: provisional | 90 |
 | kind: user's knowledge | 56 |
 | kind: choice | 46 |
@@ -76,8 +76,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: approximation | 34 |
 | section: placeholder | 34 |
 | notes: user's knowledge | 33 |
+| notes: open question | 26 |
 | kind: placeholder | 24 |
-| notes: open question | 23 |
 | kind: gap (not reproduced) | 21 |
 | notes: placeholder | 20 |
 | notes: not reproduced (gap) | 13 |
@@ -5089,7 +5089,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (389)
+### General game design (404)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5639,6 +5639,26 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2E31D358` | Ledge charge vent presses | a vent press in a ledge charge never restarts the charge's state, clock or path (every profile; pinned in sim and in prediction against the server); in Faithful the press does nothing | confidence: medium | owner 2026-12-05 (bug report) | Ledge charge vent presses: compare with SM1 by feel or video. Ours: a vent press in a ledge charge never restarts the charge's state… | ☐ |
 | `R-BB73B2B9` | Cancel table | the vent row's cells keep the baseline's states (the gate stays idle); their notes give the vent-anywhere behaviour (a move or Fire neither stops the vent nor is dropped) | kind: ours | ours | Cancel table: compare with SM1 by feel or video. Ours: the vent row's cells keep the baseline's states (the gate stays… | ☐ |
 | `R-4046AD8E` | Restore switch | `--old-vent` on the server and every client: the faithful vent (ground only, every move and Fire stop it, no held press, an execution does not end it, the vent pose) under Extended and Warfront; a full restore, its hashes equal the pre-batch pins… | kind: ours | ours | Restore switch: compare with SM1 by feel or video. Ours: --old-vent on the server and every client: the faithful vent (ground… | ☐ |
+
+*Spec section: W4b: server rewards, point counters and next-map vote (protocol 98)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-F602EAF3` | Savior rule | the killer's victim had damaged a teammate of the killer (not the killer) within the last **5 s** (s) | kind: interpretation; confidence: medium | the data's criteria 5 read as seconds since the teammate was hurt | Savior rule: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the killer's victim had damaged a teammate of the killer (not the… | ☐ |
+| `R-50C9324B` | Reinforcement rule | the carrier of the homer a teammate spawns at (the Homer perk's spawn choice) gets it | kind: interpretation; confidence: medium | the description 121305 read against our homer spawn | Reinforcement rule: compare with SM1 by feel or video. Ours: the carrier of the homer a teammate spawns at (the Homer perk's spawn… | ☐ |
+| `R-066F267A` | Death from above rule | any kill by a jump-pack landing (`KillCause.JumpPack`) | kind: interpretation; confidence: medium | the description; we do not tell a ground pound from another landing kill | Death from above rule: compare with SM1 by feel or video. Ours: any kill by a jump-pack landing (KillCause.JumpPack). | ☐ |
+| `R-2B64C9AD` | Long shot rule | a weapon kill (`KillCause.Weapon`) with the killer **75 m** or more from the victim at the kill (m) | kind: interpretation; confidence: medium | the data's criteria read as metres; weapon kills only | Long shot rule: compare with SM1 by measuring on a flat spot of the same map. Ours: a weapon kill (KillCause.Weapon) with the killer 75 m or more from… | ☐ |
+| `R-7AC65F2A` | Capture credit | every living player of the capturing side inside the point at the flip gets the reward and one capture (or uncapture) on the score row | kind: ours; notes: estimate | ours (who SM1 credited is not in the data) | Capture credit: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: every living player of the capturing side inside the point at the… | ☐ |
+| `R-490E3C1E` | Defend counter | a hostile kill in Seize Ground while the killer or the victim stands inside a point the killer's side owns adds one defend to the killer's row; no reward line (the data has no defend reward) | kind: ours; confidence: low; notes: open question | ours (the original's summary lists defends; its rule is unknown) | Defend counter: compare with SM1 by feel or video. Ours: a hostile kill in Seize Ground while the killer or the victim stands… | ☐ |
+| `R-B2C00A6C` | Rewards and the score | the six rewards add nothing to the player or team score (score stays kills and headshots) | kind: ours; confidence: medium; notes: open question | ours (how SM1 summed score from experience is unknown) | Rewards and the score: compare with SM1 by feel or video. Ours: the six rewards add nothing to the player or team score (score stays… | ☐ |
+| `R-1CBC2425` | Reward delivery | each reward is kept **15** ticks (0.5 s) and sent with every snapshot to that player only (kind 27: u8 count 1..8, then u16 sequence, u16 player, u8 kind); the client drops repeats by sequence and shows the data's name in the existing reward-line style (ticks) | kind: ours | ours | Reward delivery: compare with SM1 by feel or video. Ours: each reward is kept 15 ticks (0.5 s) and sent with every snapshot to… | ☐ |
+| `R-9A63B50D` | Score row counters | captures, uncaptures, defends (u8 each, capped at 255) are sent only when one is above 0 (row flag bit 4, 3 more bytes), so a row without them is unchanged at 19 bytes (bytes) | kind: ours | ours | Score row counters: compare with SM1 by feel or video. Ours: captures, uncaptures, defends (u8 each, capped at 255) are sent only… | ☐ |
+| `R-49220623` | Next-map vote | after a rotation match ends, the players get **3** choices (2 when the rotation has only 2 maps): the rotation's next map first, then up to two others at random, the current map only when there are too few (maps) | kind: ours; notes: estimate; notes: open question | ours (the original offered a vote; its choices are unknown) | Next-map vote: compare with SM1 by feel or video. Ours: after a rotation match ends, the players get 3 choices (2 when the… | ☐ |
+| `R-A481B9BC` | Vote result | most votes wins, a tie is drawn at random among the tied; nobody voting keeps the rotation's next map | kind: ours; notes: estimate | ours | Vote result: compare with SM1 by feel or video. Ours: most votes wins, a tie is drawn at random among the tied; nobody… | ☐ |
+| `R-219DAD0F` | Vote close | **2 s** before the rotation child's rejoin margin (30 ticks) (s) | kind: ours; notes: estimate | ours | Vote close: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 2 s before the rotation child's rejoin margin (30 ticks). | ☐ |
+| `R-39EDB6E7` | Vote voters | humans only (bots and spectators neither vote nor get the offer); a player may change the vote until the close | kind: ours; notes: estimate | ours | Vote voters: compare with SM1 by feel or video. Ours: humans only (bots and spectators neither vote nor get the offer); a… | ☐ |
+| `R-46E9AB83` | Vote switch | on for a rotation (`--maps`) outside the faithful profile; `server.cmd --map-vote off` turns it off; a dev-tools map pick wins over the vote | kind: ours | ours | Vote switch: compare with SM1 by feel or video. Ours: on for a rotation (--maps) outside the faithful profile; server.cmd… | ☐ |
+| `R-440B54E8` | Left out | death from below (50, "just jumping away" undefined), variety (15), flag rewards, assist tiers above 25 % and scoring the rewards; the client vote screen (hook `GameClient.CurrentMapVote` / `VoteForMap`) and scoreboard columns for the counters wait for an… | kind: ours; confidence: none (low) | W4b brief | Left out: compare with SM1 by feel or video. Ours: death from below (50, "just jumping away" undefined), variety (15)… | ☐ |
 
 ## Part B: Ork faction
 
@@ -6924,6 +6944,9 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-513E5221` | Seize Ground capture | Presence by feet in a cylinder; both sides present freezes the point; partial progress unwinds one tick per tick; 2 points per owned point per second | Engine-side capture rules; score interval; no team score from deaths | Seize Ground (M16) | Seize Ground capture: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Presence by feet in a cylinder; both sides present freezes the point… | ☐ |
 | `C-D67FBC20` | Spawn spots | A 2 m grid in the start area, nearest the centre first, skipping spots within 2 m of a living player | The original's per-spawn choice (in code) | Seize Ground (M16) | Spawn spots: compare with SM1 by feel or video. Ours: A 2 m grid in the start area, nearest the centre first, skipping… | ☐ |
 | `C-FC31A77A` | Blocker pairing and effect | Marine boxes stop Chaos and the reverse (constant-pool order); shots pass through | Which race number is which; whether shots pass | Seize Ground (M16) | Blocker pairing and effect: compare with SM1 by feel or video. Ours: Marine boxes stop Chaos and the reverse (constant-pool order); shots… | ☐ |
+| `C-B3D8DE8C` | Server rewards (W4b, protocol 98) | The server sends capture, uncapture, savior, reinforcement, death from above and long shot rewards with the data's names and experience; the savior's 5 and the long shot's 75 are read as seconds and metres; a jump-pack landing kill counts as a ground pound; the reward line uses the existing style; rewards add nothing… | How SM1 summed score from experience; the exact meaning of the criteria; death from below, variety and flag rewards are not reproduced | W4b: server rewards, point counters and next-map vote | Server rewards (W4b, protocol 98): compare with SM1 by feel or video. Ours: The server sends capture, uncapture, savior, reinforcement, death… | ☐ |
+| `C-9D6DD712` | Capture credit and defends (W4b) | Every living player of the side inside a point at the flip is credited with the capture or uncapture; a Seize Ground kill with the killer or victim inside a point the killer's side owns counts one defend (ours); the three counters ride on the score row, no columns drawn yet | Who SM1 credited and what a defend was | same | Capture credit and defends (W4b): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Every living player of the side inside a point at the flip is… | ☐ |
+| `C-52967177` | Next-map vote (W4b; ours) | After a rotation match, humans vote among 3 maps (the rotation's next first, two others at random); majority wins, ties random, no votes keeps the rotation; bots do not vote; off in the faithful profile and with `--map-vote off`; no client vote screen yet (hook `GameClient.CurrentMapVote` / `VoteForMap`) | The original's choices, timing and tie rule | same | Next-map vote (W4b; ours): compare with SM1 by feel or video. Ours: After a rotation match, humans vote among 3 maps (the rotation's next… | ☐ |
 
 #### Perks (M43)
 
@@ -7938,4 +7961,5 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-2AD0945F` | Hash | Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change) |
 | `R-6CC8C022` | Stick and log | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
 | `R-937271D2` | Off switches | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
+| `R-260416EF` | Vote wire | W4b: server rewards, point counters and next-map vote (protocol 98) |
 

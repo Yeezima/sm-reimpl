@@ -181,6 +181,7 @@ public sealed partial class World
                 if (HomerSpotNear(carrier, dead.PlayerId) is not { } near) return false;
                 position = near;
                 yaw = carrier.Yaw;
+                NoteReinforcement(carrier.PlayerId);   // W4b: the carrier's Reinforcement reward (Rewards.cs)
                 return true;
             default:
                 return false;

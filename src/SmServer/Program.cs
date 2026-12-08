@@ -468,7 +468,10 @@ var server = new GameServer(config, fingerprint, transport, serverClock, new Ser
     RttRewindBound = !cli.OldRewindBound,  // SEC-1 (protocol 98): the round trip bounds the rewind (--old-rewind-bound: before)
     DevTools = devSetup,                   // protocol 80: null unless --dev-tools on a loopback bind
     Weather = cli.Weather, WeatherSeed = weatherSeed, WeatherDraw = cli.WeatherDraw,   // weather W3: the extended profile's host choice (GameServer.WeatherCreated); ignored by every other profile
+    MapVoteChoices = MapVoteFor(cli, contentExtras),   // W4b (ours): the rotation's next-map vote; never in faithful
 }, map: map);
+if (server.MapVoteChoices is { } voteMaps) Console.WriteLine($"map vote (ours): when the match ends, players vote for the next map: {string.Join(", ", voteMaps)} (no vote: {voteMaps[0]}, the rotation's next); --map-vote off turns it off");
+else if (cli.RotationChild && cli.VoteMaps is not null && cli.MapVote && contentExtras == ContentExtras.None) Console.WriteLine("map vote: off in the faithful profile (ours, added behaviour)");
 if (SmSim.CancelData.ShippedError is { } shippedCancelError) Console.WriteLine("cancel table: " + shippedCancelError);   // logged once, at start
 if (cli.CancelTableFile is { } cancelFile)
 {
@@ -695,6 +698,7 @@ while (true)
             if (clock.Now - rotationDueAt > TimeSpan.FromMilliseconds(800))
             {
                 if (server.Picked is { } picked) RotationSupervisor.WritePick(picked);   // devtools-map-pick: the supervisor starts this map next (devtools-god-custommap: or this map file, in this mode; devtools-mode-pick / host rules M2: in the picked mode, with the picked rules and profile, its own from now on)
+                else if (server.VotedMap is { } voted) RotationSupervisor.WritePick(new MatchPick(voted, Bots: server.DevBotsForNextMatch()));   // W4b: the vote's winner plays next (then the rotation goes on)
                 else if (server.DevBotsForNextMatch() is { } carried) RotationSupervisor.WriteBots(carried);   // protocol 97 round 2: a change of map without a pick (the rotation's next map, SKIP) brings the bots back too
                 Console.WriteLine($"[{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}] rotation: the match on {mapName} is over; the next map starts{(server.PickedMap is { } p ? $" ({RotationSupervisor.MapLabel(p)}, picked with the developer tools)" : "")}");
                 return ServerCommandLine.RotationExit;
@@ -745,3 +749,7 @@ static string SpawnsPerSide(GameMap map) => string.Join("; ", new[] { Team.Space
         : $"{side} at the {map.Spawns.Count} shared tdm markers, farthest from enemies (provisional; no start area)"));
 
 static string Letter(int index) => ((char)('A' + index)).ToString();
+
+// W4b (protocol 98; ours): a rotation child holds the next-map vote with the choices its supervisor named, unless --map-vote off or the faithful profile (added behaviour, never in SM1-only play).
+static IReadOnlyList<string>? MapVoteFor(ServerArguments cli, ContentExtras content) =>
+    cli.RotationChild && cli.MapVote && content != ContentExtras.None && cli.VoteMaps is { Count: >= 2 } maps ? maps : null;

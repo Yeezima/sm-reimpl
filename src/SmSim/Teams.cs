@@ -40,8 +40,10 @@ public readonly record struct KillEvent(int Sequence, uint Tick, int Killer, int
 /// <summary>
 /// A player's kills (enemies killed) and deaths in the current round; protocol 64 (headshot medal, scoreboard): the headshot kills among the kills and the
 /// assists (<see cref="ScoreRules.AssistShare"/>). <see cref="Score"/> follows from them (<see cref="ScoreRules.Of"/>).
+/// W4b (protocol 98): the Seize Ground points the player captured and neutralised (<see cref="Captures"/>, <see cref="Uncaptures"/>: with every living player of the side in the point when it
+/// flipped) and its defends (<see cref="Defends"/>, ours: a kill while the killer or the victim stood in a point the killer's side held). None of them changes the score.
 /// </summary>
-public readonly record struct PlayerScore(int Kills, int Deaths, int Headshots = 0, int Assists = 0)
+public readonly record struct PlayerScore(int Kills, int Deaths, int Headshots = 0, int Assists = 0, int Captures = 0, int Uncaptures = 0, int Defends = 0)
 {
     public int Score => ScoreRules.Of(Kills, Headshots);
 }
@@ -314,6 +316,7 @@ public sealed partial class World
     {
         _kills.Clear();
         _captures.Clear();
+        ForgetOldRewards();   // W4b: the server's rewards age out as the kills do (Rewards.cs)
         _recentKills.RemoveAll(k => Tick - k.Tick >= KillMemoryTicks);
         var alive = new List<int>();
         foreach (var (id, p) in _players) if (p.Alive) alive.Add(id);
@@ -332,6 +335,7 @@ public sealed partial class World
     void ResolveDeaths(List<int> aliveBefore)
     {
         NoteLifeDamage();
+        NoteRecentDamage();   // W4b: the savior ledger (Rewards.cs)
         var tickScores = new int[3];
         bool ended = State == MatchState.Ended;
         foreach (int victim in aliveBefore)
@@ -355,6 +359,8 @@ public sealed partial class World
             if (_killLog.Count > KillLogLength) _killLog.RemoveRange(0, _killLog.Count - KillLogLength);
             NoteKillerAtKill(e, dead);   // death screen M4 (protocol 96): the killer's post-tick state for the victim's panel (KillerAtKill.cs)
             var damagedBy = _lifeDamage.Remove(victim, out var taken) ? taken : null;
+            if (hostileKill && !ended) NoteKillRewards(e, dead);   // W4b: savior, death from above, long shot and the defend counter (Rewards.cs)
+            ForgetDamageBy(victim);
             if (ended) continue;
 
             var score = _scores.GetValueOrDefault(victim);
@@ -503,6 +509,7 @@ public sealed partial class World
         Array.Clear(_teamScores);
         foreach (var id in _scores.Keys.ToList()) _scores[id] = default;
         _lifeDamage.Clear();   // assists count within a round
+        ResetRewardLedger();   // W4b: and so does the savior's
         TicksLeft = countdown ? Ticks(Rules!.CountdownTime) : Rules!.TimeLimit > 0f ? Ticks(Rules.TimeLimit) : uint.MaxValue;
         ResetPoints();
         if (!respawn) return;
