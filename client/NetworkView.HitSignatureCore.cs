@@ -249,6 +249,7 @@ public partial class NetworkView
         var at = new SoundEmitter { Position = ToGodot(victim.Position + new Num.Vector3(0f, 0f, 1.3f)), Label = $"late impact of P{_client.PlayerId}", OneShot = true };
         var offset = ImpactSounds.ImpactOffset(ImpactTreatmentArg, hitSound, hitScan: true);
         _lateImpacts++;
+        using var call = HitCall(HitCallClass.BodyImpact, "late impact", $"P{hits.LastVictim}");   // sound-reliability-1209
         PostStruckSound(hitSound, at, offset, ReportStruck(hits), melee: false, "R3b", VictimLabel(hits.LastVictim), "late (unpredicted)");
         CountSound("body hit");
     }
@@ -271,6 +272,7 @@ public partial class NetworkView
     void PostStruckSound(string hitSound, SoundEmitter at, VoiceOffset offset, HitStruck struck, bool melee, string path, string victim, string note = "")
     {
         if (_audio is null || _sound is null) return;
+        using var call = HitCall(melee ? HitCallClass.Melee : HitCallClass.BodyImpact, path, victim);   // sound-reliability-1209 (nested in the caller's call when there is one)
         if (CombinedHitSounds) { PostPlayerHitSound(hitSound, at, offset, null); return; }   // HIT-PATH-W: the test aid's old "both" for every hit
         struck = HitStruckRules.Resolve(struck, null);
         _struckPosts++;

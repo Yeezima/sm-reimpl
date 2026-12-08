@@ -116,6 +116,7 @@ public partial class NetworkView
     void PostPlayerHitSound(string hitSound, SoundEmitter at, VoiceOffset offset = default, bool? armoured = null)
     {
         if (_audio is null || _sound is null) return;
+        using var call = HitCall(HitCallClass.BodyImpact, at.Label, at.Label);   // sound-reliability-1209: a post without an outer call (added modes' paths) is a body impact call of its own
         // fx/hit-armour-sound (owner's item 59): armour up plays the data's ceramite_armour case (the hard clang, armour state), armour down the flesh case and flesh layer; unknown plays both.
         var layers = HitSoundRules.Of(armoured, CombinedHitSounds);
         at.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(layers == HitLayers.Flesh ? "flesh" : "ceramite_armour"));
@@ -136,6 +137,7 @@ public partial class NetworkView
     void PostLevelImpact(string hitSound, SoundEmitter at, VoiceOffset offset = default)
     {
         if (_sound is null) return;
+        using var call = HitCall(HitCallClass.WorldImpact, at.Label, at.Label);   // sound-reliability-1209 (nested in the caller's call when there is one)
         var before = BeginImpactState(flesh: false);
         offset = offset.Plus(SoundMixPass.Hit(SoundSystem.MixClassic));   // sound/mix-and-reloads: on-hit sounds louder, no bass
         var play = _sound.Post(hitSound, at, offset: offset);

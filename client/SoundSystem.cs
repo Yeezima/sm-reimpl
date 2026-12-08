@@ -237,6 +237,7 @@ public partial class SoundSystem : Node
         RemoveMeters();
         if (SoundUpdateVerify) GD.Print(SoundUpdateVerifyLine() + " (end)");   // perf-fx-sound S1
         if (StealCount) GD.Print(StealLine() + " (end)");   // perf-fx-sound S2
+        if (Audit is not null) { Audit.Sweep(_now + HitSoundAudit.CloseAfter + 1); foreach (var line in Audit.Lines(_now)) GD.Print(line + " (end)"); }   // sound-reliability-1209
     }
 
     // ---- musou/sound-ab measurement (test aid): taps before the limiters measure the peaks they would cut ----
@@ -474,7 +475,7 @@ public partial class SoundSystem : Node
     public double DecodeMsTotal, DecodeMsMax;
     public int DecodesDone;
 
-    sealed record Pending(SoundVoice Voice, SoundEmitter Emitter, double Due, string Event, long PostId, bool Limited, bool Footstep, VoiceOffset Offset);
+    sealed record Pending(SoundVoice Voice, SoundEmitter Emitter, double Due, string Event, long PostId, bool Limited, bool Footstep, VoiceOffset Offset, long Call = 0, HitCallClass? Hit = null);
 
     sealed class Active
     {
@@ -510,6 +511,11 @@ public partial class SoundSystem : Node
         /// <summary>sound/editor-roll-hop: the editor entry this voice also answers to (<see cref="SoundMixCatalog.AliasOf"/>), set at its start.</summary>
         public string? Alias;
         public int FxVersion = -1;
+        /// <summary>sound-reliability-1209: the on-hit sound call the voice belongs to (0: none) and its class (null: not an on-hit sound).</summary>
+        public long Call;
+        public HitCallClass? Hit;
+        /// <summary>sound-reliability-1209: its player's <c>Play()</c> ran (false while a deferred start waits for <see cref="FlushStarts"/>), and the audit has its fate.</summary>
+        public bool Sounded, Resolved;
         /// <summary>perf-fx-sound S1: the voice's mix memoised for one <see cref="_Process"/> (<see cref="_soundFrame"/>), valid while <see cref="Voice"/> is the same record.</summary>
         public int MixFrame = -1;
         public SoundVoice? MixVoice;
@@ -812,7 +818,8 @@ public partial class SoundSystem : Node
         foreach (var voice in play.Voices)
         {
             Request(voice.WemId);
-            _pending.Add(new Pending(voice, emitter, _now + extraDelay + voice.Delay, evt, post, limited, footstep, offset));
+            _pending.Add(new Pending(voice, emitter, _now + extraDelay + voice.Delay, evt, post, limited, footstep, offset, _call, _callClass));
+            if (_call != 0) Audit?.Queued(_call);
         }
         foreach (var r in play.Repeats) _repeats.Add((r, emitter, _now + extraDelay + r.Delay + r.After, evt));
     }
@@ -974,11 +981,11 @@ public partial class SoundSystem : Node
             if (p.Due > _now) continue;
             if (!_streams.TryGetValue(p.Voice.WemId, out var stream))
             {
-                if (_now - p.Due > MaxLate) { Late++; _pending.RemoveAt(i--); FreeSpeech(p.Event, p.Emitter); }
+                if (_now - p.Due > MaxLate) { Late++; _pending.RemoveAt(i--); FreeSpeech(p.Event, p.Emitter); Audit?.Resolve(p.Call, VoiceFate.Late, _now, p.Event); }
                 continue;
             }
             _pending.RemoveAt(i--);
-            if (stream is null) continue;   // did not convert (counted by the catalogue)
+            if (stream is null) { Audit?.Resolve(p.Call, VoiceFate.Dropped, _now, p.Event); continue; }   // did not convert (counted by the catalogue)
             Start(p, stream);
         }
         UpdateActive((float)delta);
@@ -1010,19 +1017,19 @@ public partial class SoundSystem : Node
         {
             Voice = v, Emitter = p.Emitter, Player = null, Started = _now, Event = p.Event, Stream = stream, Alias = SoundMixCatalog.AliasOf(p.Event, p.Emitter.EvadeKind),
             Params = p.Emitter.Parameters.Count > 0 ? new Dictionary<uint, float>(p.Emitter.Parameters) : null,
-            PostId = p.PostId, Handle = ++_handles, Footstep = p.Footstep, Limited = p.Limited, Offset = p.Offset,
+            PostId = p.PostId, Handle = ++_handles, Footstep = p.Footstep, Limited = p.Limited, Offset = p.Offset, Call = p.Call, Hit = p.Hit,
             Group = SoundTuningGroups.IndexOf(SoundTuningGroups.Resolve(p.Event, p.Emitter.Own, p.Footstep, p.Emitter.Background, p.Emitter.Threat, p.Emitter.Label)),
         };
         if (!Audible(a))
         {
-            if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; if (!v.Is3D) ThresholdCulls++; FreeSpeech(p.Event, p.Emitter); }
+            if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; if (!v.Is3D) ThresholdCulls++; FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.OutOfRange); }
             return;
         }
         // Only a voice that will really start takes part in the instance limits (an inaudible one must not evict an audible one).
-        if (p.Limited && !NoInstanceLimits && !ApplyInstanceLimits(a)) { FreeSpeech(p.Event, p.Emitter); return; }   // musou/sound-ab: instlimit off
+        if (p.Limited && !NoInstanceLimits && !ApplyInstanceLimits(a)) { FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.LimitDrop); return; }   // musou/sound-ab: instlimit off
         if (!Acquire(a))
         {
-            if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; FreeSpeech(p.Event, p.Emitter); }
+            if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.StealFail); }
             return;
         }
         _active.Add(a);
@@ -1077,6 +1084,7 @@ public partial class SoundSystem : Node
             // Fable review M3: the last-holder rule is engine-free and tested (src/SmContent/PerfRules.cs).
             if (!SoundStartRules.PlaysNow(_deferred, i, ReferenceEquals(a.Player, player), static d => d.Player)) { stolen++; continue; }
             if (!OldSoundStart) player.Play(0f);
+            a.Sounded = true;
         }
         if (StealCount) { SameFrameSteals += stolen; StartsCounted += _deferred.Count; StartFrames++; }
         _deferred.Clear();
@@ -1106,17 +1114,37 @@ public partial class SoundSystem : Node
     /// perf-fx-sound S2: the steal's victim as the LINQ query picked it: among the stealable voices of the kind, the lowest priority, then the quietest, then the oldest (each compared as
     /// <see cref="Comparer{T}.Default"/> compares, so a NaN level sorts first), and of equal keys the first in the list (OrderBy is stable).
     /// </summary>
-    Active? StealVictim(Active a, bool positioned, int heldNow)
+    Active? StealVictim(Active a, bool positioned, int heldNow, int heldHits = 0)
     {
-        Active? best = null;
-        var pick = new SoundStealPick();   // Fable review M3: the comparison is engine-free and tested against the query (src/SmContent/PerfRules.cs)
-        foreach (var x in _active)
+        // sound-reliability-1209: an on-hit thief first passes over the voices not sounded yet (HitVoiceRules.PassOver); a second round takes them when nothing else is left.
+        bool passOver = HitVoiceRules.PassOver(HitGuard, a.Hit is not null, false);
+        for (int round = passOver ? 0 : 1; round < 2; round++)
         {
-            if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
-            if (pick.Offer(x.Voice.Priority, x.Effective, x.Started)) best = x;
+            Active? best = null;
+            var pick = new SoundStealPick();   // Fable review M3: the comparison is engine-free and tested against the query (src/SmContent/PerfRules.cs)
+            foreach (var x in _active)
+            {
+                if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
+                if (HitVoiceRules.Protects(HitGuard, x.Hit is not null, a.Hit is not null, heldHits, positioned)) continue;   // sound-reliability-1209
+                if (round == 0 && HitVoiceRules.PassOver(HitGuard, a.Hit is not null, x.Sounded)) continue;
+                if (pick.Offer(x.Voice.Priority, x.Effective, x.Started)) best = x;
+            }
+            if (best is not null || round == 1) return best;
         }
-        return best;
+        return null;
     }
+
+    /// <summary>sound-reliability-1209: the on-hit voices of a kind holding a player.</summary>
+    int CountHits(bool positioned)
+    {
+        int n = 0;
+        foreach (var x in _active) if (x.Player is not null && x.Hit is not null && x.Voice.Is3D == positioned) n++;
+        return n;
+    }
+
+    /// <summary><c>--old-hit-steal</c> (restore switch, sound-reliability-1209): on-hit voices are stolen and steal by priority, quietness and age alone, as before (<see cref="HitVoiceRules"/>).</summary>
+    public static readonly bool OldHitSteal = OS.GetCmdlineUserArgs().Contains("--old-hit-steal");
+    static bool HitGuard => !OldHitSteal;
 
     /// <summary>Voices holding a player (of one kind: <paramref name="positioned"/>; null: both), counted in a loop.</summary>
     int CountPlayers(bool? positioned)
@@ -1215,14 +1243,16 @@ public partial class SoundSystem : Node
             // such a voice takes a player whatever the priority (as the protected own lines do) from the quietest unprotected one.
             int heldNow = Scape == ScapeMode.Old ? 0 : OldSoundStart ? _active.Count(x => x.Player is not null && x.Voice.Is3D == positioned && ScapeProtected(x)) : CountHeld(positioned);
             bool holding = heldNow <= ClassicSoundscape.ProtectedVoiceCap;
-            var victim = OldSoundStart
+            int heldHits = HitGuard ? CountHits(positioned) : 0;   // sound-reliability-1209
+            bool hitRules = HitGuard && (a.Hit is not null || heldHits > 0);   // the old LINQ query (--old-sound-start) knows nothing of the on-hit rules: the loop picks then
+            var victim = OldSoundStart && !hitRules
                 ? _active.Where(x => x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))
                     .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault()
-                : StealVictim(a, positioned, heldNow);   // perf-fx-sound S2: the same pick in one loop
-            if (SoundUpdateVerify && !OldSoundStart)   // perf-fx-sound S2 verify (with --sound-update-verify): the loop's pick is the query's
+                : StealVictim(a, positioned, heldNow, heldHits);   // perf-fx-sound S2: the same pick in one loop
+            if (SoundUpdateVerify && !OldSoundStart && !hitRules)   // perf-fx-sound S2 verify (with --sound-update-verify): the loop's pick is the query's
                 VerifyNote(ReferenceEquals(victim, _active.Where(x => x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))
                     .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault()), $"steal victim for {a.Event}");
-            if (victim is null || victim.Voice.Priority > a.Voice.Priority && !Unstealable(a) && !(holding && ScapeProtected(a))) return false;   // musou/audio-pass: a protected voice takes a player whatever the priority
+            if (victim is null || victim.Voice.Priority > a.Voice.Priority && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.Overrides(HitGuard, a.Hit is not null, heldHits, positioned)) return false;   // musou/audio-pass: a protected voice takes a player whatever the priority; sound-reliability-1209: so does an on-hit voice within its bound
             // A waiting loop takes over only from a voice at least 6 dB quieter than it would be (no swapping back and forth).
             if (revive && (victim.Voice.Priority == a.Voice.Priority && victim.Effective > EffectiveNow(a) - 6f)) return false;
             Steals++;
@@ -1260,6 +1290,7 @@ public partial class SoundSystem : Node
             LoopsResumed++;
         }
         if (a.Player is AudioStreamPlayer3D a3) a3.Play(from); else ((AudioStreamPlayer)a.Player).Play(from);
+        a.Sounded = true;
         return true;
     }
 
@@ -1452,6 +1483,7 @@ public partial class SoundSystem : Node
     void UpdateActive(float delta)
     {
         FlushStarts();   // perf-fx-sound S2: the pending loop's 3D Play() calls, before any voice's Playing is read
+        AuditFrame();   // sound-reliability-1209: --sound-hit-audit
         if (StealCount && _now >= _stealPrintAt) { _stealPrintAt = _now + 10.0; GD.Print(StealLine()); }
         if (_reverb is not null) _reverb.Wet = Mathf.MoveToward(_reverb.Wet, Math.Clamp(_reverbTarget * SoundTuning.Live.ReverbScale, 0f, 1f), delta * 2f);
         for (int i = _active.Count - 1; i >= 0; i--)
@@ -1472,7 +1504,7 @@ public partial class SoundSystem : Node
                 if (a.Player is AudioStreamPlayer3D r3) r3.Play(); else ((AudioStreamPlayer)a.Player).Play();
                 playing = true;
             }
-            if (!playing) { Release(a); continue; }
+            if (!playing) { Release(a, natural: true); continue; }
             if (a.Voice.LoopCount == 0 && !Audible(a)) { Demote(a); continue; }
             Volume(a);
         }
@@ -1485,10 +1517,63 @@ public partial class SoundSystem : Node
         a.Player = null;
     }
 
-    void Release(Active a)
+    void Release(Active a, bool natural = false)
     {
         _active.Remove(a);
+        if (Audit is not null && !a.Resolved && a.Player is not null)   // sound-reliability-1209: a voice that held a player ends: heard, cut young, or never sounded (stolen in its start frame)
+            Fate(a, !a.Sounded ? VoiceFate.SameFrameStolen : natural || _now - a.Started >= HitSoundAudit.HeardAfter ? VoiceFate.Heard : VoiceFate.CutYoung);
         FreePlayer(a);
+    }
+
+    // ---- sound-reliability-1209: on-hit sound calls (the audit's logical requests; the steal protection's class) ----
+
+    /// <summary><c>--sound-hit-audit</c> (test aid, off by default): counts every on-hit call as played, out of range, missed (by reason) or doubled; <c>HIT-AUDIT</c> lines every 10 s and at the end.</summary>
+    public static readonly bool HitAuditOn = OS.GetCmdlineUserArgs().Contains("--sound-hit-audit");
+    public HitSoundAudit? Audit { get; } = HitAuditOn ? new HitSoundAudit() : null;
+    long _call;
+    HitCallClass? _callClass;
+    long _callSeq;
+    int _callDepth;
+    double _auditPrintAt = 10.0;
+
+    /// <summary>
+    /// Opens an on-hit sound call: every voice posted until <see cref="EndHitCall"/> is an on-hit voice of <paramref name="cls"/> (one logical request of the game, whatever its posts and
+    /// layers). Nested calls belong to the outer one. Returns a token for <see cref="EndHitCall"/>.
+    /// </summary>
+    public long BeginHitCall(HitCallClass cls, string source, string subject)
+    {
+        if (_callDepth++ > 0) return 0;
+        _callClass = cls;
+        _call = Audit?.BeginCall(cls, source, subject, _now) ?? --_callSeq;   // without the audit a negative id still marks the voices as on-hit
+        return _call;
+    }
+
+    /// <summary>A <c>using</c> scope for <see cref="BeginHitCall"/> / <see cref="EndHitCall"/>.</summary>
+    public HitCallScope HitCall(HitCallClass cls, string source, string subject) => new(this, BeginHitCall(cls, source, subject));
+
+    /// <summary>Closes the call <see cref="BeginHitCall"/> opened (0: a nested one, nothing to close).</summary>
+    public void EndHitCall(long token)
+    {
+        if (_callDepth > 0) _callDepth--;
+        if (_callDepth > 0 || token == 0) return;
+        if (token > 0) Audit?.EndCall(token, _now);
+        _call = 0;
+        _callClass = null;
+    }
+
+    void Fate(Active a, VoiceFate fate)
+    {
+        if (a.Resolved) return;
+        a.Resolved = true;
+        Audit?.Resolve(a.Call > 0 ? a.Call : 0, fate, _now, a.Event);
+    }
+
+    void AuditFrame()
+    {
+        if (Audit is null || _now < _auditPrintAt) return;
+        _auditPrintAt = _now + 10.0;
+        Audit.Sweep(_now);
+        foreach (var line in Audit.Lines(_now)) GD.Print(line);
     }
 
     /// <summary>One log line: posts, voices, decode times, top events and misses.</summary>
@@ -1502,4 +1587,13 @@ public partial class SoundSystem : Node
                $"M33: property actions {PropertyActions} (live {_mods.Count}), switch actions {SwitchActions}, voices on a filter bus {FilteredStarts} (bus changes {FilterChanges}), master {_masterDb:0.#} dB, loudness {Loudness}, " +
                $"barks {Barks} (dropped {BarksDropped}, no line {BarksSilent}), footsteps fix: instance-limit kills {LimitKills} drops {LimitDrops}, culled under the threshold (2D) {ThresholdCulls}, loops resumed {LoopsResumed}; events (posts/voices): {events}; events not in the banks: {misses}";
     }
+}
+
+/// <summary>sound-reliability-1209: the scope of an on-hit sound call (<see cref="SoundSystem.HitCall"/>); default: no sound system, nothing to close.</summary>
+public readonly struct HitCallScope : IDisposable
+{
+    readonly SoundSystem? _sound;
+    readonly long _token;
+    public HitCallScope(SoundSystem sound, long token) { _sound = sound; _token = token; }
+    public void Dispose() => _sound?.EndHitCall(_token);
 }
