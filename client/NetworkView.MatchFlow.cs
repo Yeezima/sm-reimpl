@@ -153,7 +153,7 @@ public partial class NetworkView
     /// </summary>
     void NoteAssistRewards(MatchState state)
     {
-        int added = _assistWatch.Observe(OwnScoreEntry()?.Assists, state is MatchState.Playing or MatchState.Ended);
+        int added = _assistWatch.Observe(OwnScoreEntry()?.Assists, (state is MatchState.Playing or MatchState.Ended) && SmContent.RewardTable.ClassicPvpLines(MatchExtras));   // Classic PvP only (the PvP table)
         for (int i = 0; i < added; i++) _hudView?.AddReward(SmContent.RewardTable.Assist);
         if (added > 0 && _bot) MatchFlowLog($"reward line: +{SmContent.RewardTable.Assist.Experience} {SmContent.RewardTable.Assist.Name} x{added} (own assists {OwnScoreEntry()?.Assists})");
     }
@@ -171,8 +171,8 @@ public partial class NetworkView
         MatchFlowLog($"match over: {_splashResult} for {SideName(own)} (winner {(match.Winner == Team.None ? "none" : SideName(match.Winner))}, " +
                      $"marines {match.MarineScore} - chaos {match.ChaosScore}); splash {MatchFlow.SplashSeconds:F1} s, then the count-up ({MatchEndTimeline.CountUpSeconds:F1} s), the battle record ({MatchEndTimeline.SummarySeconds:F1} s) and the scoreboard");
         if (MatchFlow.StingerFor(own, _splashResult) is { } stinger) PostMatchSound(stinger);
-        // Fidelity close-out (2026-12-08): the winners' round win line (rewards/round win, +250; only with sides: a free-for-all has no winning team).
-        if (_splashResult == MatchResult.Victory && own != Team.None)
+        // Fidelity close-out (2026-12-08): the winners' round win line (rewards/round win, +250; only with sides: a free-for-all has no winning team; Classic PvP only, never Musou Mode or Warfront).
+        if (SmContent.RewardTable.RoundWinShown(_splashResult, own, MatchExtras))
         {
             _hudView?.AddReward(SmContent.RewardTable.RoundWin);
             MatchFlowLog($"reward line: +{SmContent.RewardTable.RoundWin.Experience} {SmContent.RewardTable.RoundWin.Name}");

@@ -63,6 +63,16 @@ public static class RewardTable
     public const int AssistExperience = 13;
 
     /// <summary>
+    /// Fidelity close-out review (2026-12-08): the round win and assist lines come from the PvP table (<c>xp_settings_pvp</c>), so they show only in Classic PvP (Annihilation, Seize Ground):
+    /// never in Musou Mode or Warfront (<see cref="SmSim.ContentExtras.Musou"/>, which Warfront's profile carries too).
+    /// </summary>
+    public static bool ClassicPvpLines(SmSim.ContentExtras extras) => !extras.HasFlag(SmSim.ContentExtras.Musou);
+
+    /// <summary>Whether the viewer gets the round win line when the match ends: a victory, with a side (a free-for-all has no winning team), in Classic PvP (<see cref="ClassicPvpLines"/>).</summary>
+    public static bool RoundWinShown(SmSim.MatchResult result, SmSim.Team own, SmSim.ContentExtras extras) =>
+        result == SmSim.MatchResult.Victory && own != SmSim.Team.None && ClassicPvpLines(extras);
+
+    /// <summary>
     /// Experience of the kill streak's steps <c>killstreak x3</c> .. <c>x9</c> (50, 75, ... 200); the line shows the displayed entry's name "Killstreak" (<c>killstreak</c> is the only streak
     /// entry shown; <b>interpretation</b>: the step's own experience, the data's <c>cumulative</c> display type read as "per step").
     /// </summary>

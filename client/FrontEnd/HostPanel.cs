@@ -88,14 +88,12 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         ExtrasHostWeatherRow(ref weatherRow);   // EXTRAS-HOOK: the Classic weather selector (weather W3; client/Extras/Weather/HostPanel.Weather.cs); null in a build without added content
         Control? factionRow = null;
         ExtrasHostFactionRow(ref factionRow);   // EXTRAS-HOOK: Warfront's faction row (Chaos Warfront C0 seam, client/Extras/HostPanel.Extras.cs); null in a build without added content
-        var rulesRow = BuildRulesRow();   // fidelity close-out (A10 part): MATCH RULES, the host rules already in effect (HostPanel.Rules.cs)
-        foreach (var row in new Control?[] { _modeRow, _mapRow, weatherRow, factionRow, _reachRow, UiKit.MenuField("Port", _port), _emblemsRow, _difficultyRow, rulesRow, _addLoyalist, _addChaos, _clearBots, _hostButton, _stopOther })
+        foreach (var row in new Control?[] { _modeRow, _mapRow, weatherRow, factionRow, _reachRow, UiKit.MenuField("Port", _port), _emblemsRow, _difficultyRow, _addLoyalist, _addChaos, _clearBots, _hostButton, _stopOther })
         {
             if (row is null) continue;
             AddChild(row);
             _setupRows.Add(row);
         }
-        foreach (var row in BuildRulesPage()) AddChild(row);   // the MATCH RULES page's rows, hidden until the row is pressed
 
         // ---- after: running ----
         _runningText = UiKit.MenuText("", UiKit.White);
@@ -116,7 +114,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         AddChild(UiKit.MenuGap(0.5f));
         AddChild(_note);
         AddChild(UiKit.MenuGap(0.5f));
-        AddChild(UiKit.MenuButton("Back", BackOrCloseRules));   // out of the MATCH RULES page first (HostPanel.Rules.cs)
+        AddChild(UiKit.MenuButton("Back", () => _back()));
         RefreshNote();
         RefreshBots();
         Refresh();
@@ -249,9 +247,8 @@ public sealed partial class HostPanel : UiKit.MenuColumn
     {
         bool running = HostedServer.Running || _testRunningText is not null;
         if (!running) ApplyMusou();
-        foreach (var row in _setupRows) row.Visible = !running && !_rulesOpen && RowShown(row) && (row != _rulesRow || !Musou);   // MATCH RULES: Classic PvP only
+        foreach (var row in _setupRows) row.Visible = !running && RowShown(row);
         foreach (var row in _runningRows) row.Visible = running;
-        RefreshRulesRows(running);
         if (_testRunningText is not null) _runningText.Text = _testRunningText;
         else if (running && HostedServer.Options is { } o)
         {
@@ -259,7 +256,6 @@ public sealed partial class HostPanel : UiKit.MenuColumn
             string bots = count > 0 ? HostBots.CountText(count) + (pending > 0 ? $" ({pending} more joining)" : "") : pending > 0 ? $"{pending} bots joining" : "no bots";
             string hosted = SmSim.ContentProfiles.IsMusouFamily(o.Content) ? $"{(o.Content == SmSim.ContentProfiles.Warfront ? "Warfront" : "Musou")} (up to {MusouLocal.MaxPlayers} players)" : o.Mode == ServerLaunch.ModeSeize ? "Seize Ground" : "Annihilation";
             if (MapRunningText(o) is { } mapText && !SmSim.ContentProfiles.IsMusouFamily(o.Content)) hosted += ", " + mapText;
-            if (o.Rules is { } code && SmSim.RuleShareCode.TryDecode(code, out var hostedRules, out _)) hosted += $", {hostedRules.Changed.Count()} host rule{(hostedRules.Changed.Count() == 1 ? "" : "s")} changed";
             _runningText.Text = ($"Hosting {hosted} on port {o.Port}, {(o.LocalOnly ? "this PC only" : "all interfaces")}" + ", " + bots + (HostedServer.Ready ? "" : " (starting...)")).ToUpperInvariant();
         }
         _runningText.TooltipText = _runningText.Text;
@@ -338,9 +334,9 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         string? weather = null;
         ExtrasHostWeather(ref weather);   // EXTRAS-HOOK: the weather the Host panel's selector chose (null: None); the server gets it as --weather (weather W3)
         string? faction = null; ExtrasHostFaction(ref faction);   // EXTRAS-HOOK: the FACTION row's forced army (null: alternate, the server's default); the server gets it as --warfront-faction (Chaos Warfront C1)
-        var options = new HostOptions(_mode, port, _localOnly, _gameDir, _emblems, content, bots is null ? 0 : plan.Count, Difficulty, map, map is null ? chosenMaps : null, devTools, devExe, devProject, Weather: weather, WarfrontFaction: faction, OldBolterPerks: oldBolterPerks, Rules: HostRulesCode());
+        var options = new HostOptions(_mode, port, _localOnly, _gameDir, _emblems, content, bots is null ? 0 : plan.Count, Difficulty, map, map is null ? chosenMaps : null, devTools, devExe, devProject, Weather: weather, WarfrontFaction: faction, OldBolterPerks: oldBolterPerks);
         if (HostedServer.Start(_exe, options, bots) is { } error) { Say(error, true); return; }
-        GD.Print($"host: server started on UDP {port} ({(_localOnly ? "this PC only" : "all interfaces")}); kill-on-close job: {HostedServer.Guarded}; bots planned: {plan.Count} ({options.Difficulty}); host rules: {(options.Rules is null ? "original" : options.Rules + " (" + _rules.Describe() + ")")}");
+        GD.Print($"host: server started on UDP {port} ({(_localOnly ? "this PC only" : "all interfaces")}); kill-on-close job: {HostedServer.Guarded}; bots planned: {plan.Count} ({options.Difficulty})");
         _pendingJoin = true;
         _startedAt = Time.GetTicksMsec() / 1000.0;
         Say(musou ? MusouLocal.PreparingText : "Starting the server (it reads the game files first, this can take a minute)...", false);
@@ -377,7 +373,6 @@ public sealed partial class HostPanel : UiKit.MenuColumn
     public override void _Process(double delta)
     {
         _frames++;
-        RulesTestAid();   // --host-rules-open (screenshot aid, HostPanel.Rules.cs)
         if (!_autoDone && _args.ContainsKey("auto-host") && _frames > 20 && !HostedServer.Running) { _autoDone = true; StartHosting(); return; }
         // The start is watched on every page: the main menu's WARFRONT rows start a server with this page hidden.
         if (_pendingJoin)

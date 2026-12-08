@@ -22,6 +22,12 @@ public static class PickupMarkRules
     /// <summary>Whether a drop <paramref name="distance"/> m away shows its icon: only to a living viewer, within <see cref="Range"/>.</summary>
     public static bool Shown(float distance, bool viewerAlive) => viewerAlive && distance >= 0f && distance <= Range;
 
+    /// <summary>
+    /// Whether the icons are drawn at all in a match of <paramref name="extras"/> (fidelity close-out review, 2026-12-08): Classic PvP only. Musou Mode and Warfront (whose profile carries
+    /// <see cref="SmSim.ContentExtras.Musou"/>) have ammunition boxes too, but their drops and prompts are their own design and stay as they were.
+    /// </summary>
+    public static bool InMatch(SmSim.ContentExtras extras) => !extras.HasFlag(SmSim.ContentExtras.Musou);
+
     /// <summary>The icon's size (1 = the movie's stage size) at <paramref name="distance"/> m: full up to <see cref="NearDistance"/>, then down to <see cref="FarScale"/> at the range.</summary>
     public static float Scale(float distance) => 1f - (1f - FarScale) * Math.Clamp((distance - NearDistance) / (Range - NearDistance), 0f, 1f);
 
