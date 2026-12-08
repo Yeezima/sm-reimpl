@@ -11,8 +11,13 @@ public interface IDevBotProcess
     int Id { get; }
     /// <summary>Whether the process is still running.</summary>
     bool Running { get; }
-    /// <summary>Stops the process (and the Godot child the console wrapper starts) and nothing else. Safe to call twice.</summary>
+    /// <summary>Stops the process (and the Godot child the console wrapper starts) and nothing else, waiting a bounded time for it to end. Safe to call twice.</summary>
     void Stop();
+    /// <summary>
+    /// flaky-tests-1208: tells the process to end (the same kill <see cref="Stop"/> sends) without waiting for it, so the server's tick thread can stop many bots at once and leave the waiting to
+    /// <see cref="Stop"/> on another thread. The default stops at once (a process with no separate signal).
+    /// </summary>
+    void BeginStop() => Stop();
 }
 
 /// <summary>Starts the test bots the developer tools add (a headless <c>client --bot</c> process of this machine, on the server's own loopback address).</summary>
@@ -98,9 +103,17 @@ public sealed class ProcessBotLauncher(string exe, string? projectPath, int port
 
         public bool Running { get { try { return !_process.HasExited; } catch (InvalidOperationException) { return false; } } }
 
+        bool _signalled;
+
+        public void BeginStop()
+        {
+            try { if (!_process.HasExited) { _process.Kill(entireProcessTree: true); _signalled = true; } }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+        }
+
         public void Stop()
         {
-            try { if (!_process.HasExited) { _process.Kill(entireProcessTree: true); _process.WaitForExit(3000); } }
+            try { if (!_process.HasExited) { if (!_signalled) _process.Kill(entireProcessTree: true); _process.WaitForExit(3000); } }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
             lock (_lock) { _closed = true; try { _log?.Dispose(); } catch (IOException) { } }
             try { _process.Dispose(); } catch (Exception) { }
