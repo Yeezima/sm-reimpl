@@ -1120,6 +1120,7 @@ public partial class SoundSystem : Node
     {
         // sound-reliability-1209: an on-hit thief first passes over the voices not sounded yet (HitVoiceRules.PassOver); a second round takes them when nothing else is left.
         bool passOver = HitVoiceRules.PassOver(HitGuard, a.Hit is not null, false);
+        bool canOverride = HitVoiceRules.Overrides(HitGuard, a.Hit is not null, heldHits, positioned);
         for (int round = passOver ? 0 : 1; round < 2; round++)
         {
             Active? best = null;
@@ -1128,7 +1129,7 @@ public partial class SoundSystem : Node
             {
                 if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
                 if (HitVoiceRules.Protects(HitGuard, x.Hit is not null, a.Hit is not null, heldHits, positioned)) continue;   // sound-reliability-1209
-                if (round == 0 && HitVoiceRules.PassOver(HitGuard, a.Hit is not null, x.Sounded, x.Hit is not null)) continue;
+                if (round == 0 && (HitVoiceRules.PassOver(HitGuard, a.Hit is not null, x.Sounded, x.Hit is not null) || (x.Voice.Priority > a.Voice.Priority && !canOverride))) continue;   // a first-round pick the thief could not take must not hide a second-round one it can
                 if (pick.Offer(x.Voice.Priority, x.Effective, x.Started)) best = x;
             }
             if (best is not null || round == 1) return best;
