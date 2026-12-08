@@ -42,6 +42,12 @@ public sealed class DecorCache
         lock (_gate) { _key = key; _lazy = new Lazy<DecorResult>(() => result); _ = _lazy.Value; }
     }
 
+    /// <summary>Forgets the remembered result (the Mapmaker's play test frees it while the game runs; the next compile builds it again). A build in progress still hands its result to its own callers.</summary>
+    public void Clear()
+    {
+        lock (_gate) { _key = null; _lazy = null; }
+    }
+
     /// <summary>The result for <paramref name="key"/>; a caller that needs it and finds none builds it, and a second caller for the same key waits for that one build (outside the lock).</summary>
     public DecorResult GetOrBuild(string key, Func<DecorResult> build)
     {

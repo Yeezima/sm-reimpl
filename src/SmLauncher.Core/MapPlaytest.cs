@@ -25,7 +25,7 @@ public static class MapPlaytest
     public static readonly string[] Modes = ["annihilation", "seize"];
     public static readonly string[] Sides = ["marines", "chaos"];
     public const int MaxBots = 6;
-    public const int DefaultBots = 3;
+    public const int DefaultBots = 1;   // 2026-12-08 (was 3): each bot is a background copy of the game; docs/mapmaker.md "Play test memory"
     /// <summary>Test aid: the folder the script keeps its <c>status.txt</c> and <c>run.json</c> in, instead of <c>&lt;data&gt;\tmp-build\mapmaker-playtest</c> (a test run never meets a real play test's record).</summary>
     public const string StateDirVariable = "SM_PLAYTEST_STATE_DIR";
 
@@ -69,7 +69,7 @@ public static class MapPlaytest
     /// <summary>The Mapmaker library's maps folder (<c>&lt;data&gt;\mapmaker\maps</c>, SmMapmaker's <c>MapLibrary.MapsDir</c>), where Browse... opens.</summary>
     public static string MapsDir(Func<string, string?>? env = null) => Path.Combine(DataRoot(env), "mapmaker", "maps");
 
-    /// <summary>The last choices from the launcher's settings, or the defaults (Annihilation, 3 bots a side, Space Marines, no file).</summary>
+    /// <summary>The last choices from the launcher's settings, or the defaults (Annihilation, 1 bot a side, Space Marines, no file).</summary>
     public static MapPlaytestChoice FromSettings(LauncherSettings s) => new(
         s.PlaytestMap ?? "",
         s.PlaytestMode is { } m && Modes.Contains(m) ? m : Modes[0],

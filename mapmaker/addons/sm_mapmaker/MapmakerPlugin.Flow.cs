@@ -522,7 +522,8 @@ public partial class MapmakerPlugin
     public event Action? PlayStatusChanged;
     public bool PlayRunning => _playPid != 0 && OS.IsProcessRunning(_playPid);
 
-    static string PlayDir => Path.Combine(GameInstall.DataRoot, "tmp-build", "mapmaker-playtest");
+    /// <summary>The play test's state folder (status.txt, run.json); test aid: <c>SM_PLAYTEST_STATE_DIR</c> (a full path, as the scripts read it) moves it, so a test run never meets a real play test.</summary>
+    static string PlayDir => System.Environment.GetEnvironmentVariable("SM_PLAYTEST_STATE_DIR")?.Trim() is { Length: > 0 } d && Path.IsPathRooted(d) ? d : Path.Combine(GameInstall.DataRoot, "tmp-build", "mapmaker-playtest");
     static string PlayStatusFile => Path.Combine(PlayDir, "status.txt");
 
     /// <summary>The checkout the plugin runs from (the folder that has <c>tools/mapmaker-playtest.ps1</c>), or null.</summary>
@@ -592,6 +593,7 @@ public partial class MapmakerPlugin
         if (_playPid <= 0) { _playPid = 0; return Fail("Could not start PowerShell for the play test."); }
         string head = $"Playing the saved file {Path.GetFileName(path)}{unsaved}. ";
         SetPlayStatus(head + (fromInstall ? "Starting the play test: the server and the bots, then the game..." : "Starting the play test: building, then the server and the bots (the first time takes about half a minute)..."));
+        EnterPlayMemorySaving();   // the editor gives back its views' and caches' memory while the game runs (MapmakerPlugin.PlayMemory.cs)
         PollPlayStatus();
         return null;
 
@@ -620,6 +622,7 @@ public partial class MapmakerPlugin
         if (pid == _playPid)
         {
             _playPid = 0;
+            LeavePlayMemorySaving();
             string last = "";
             try { if (File.Exists(PlayStatusFile)) last = File.ReadAllText(PlayStatusFile).Trim(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             int bar = last.IndexOf('|');
