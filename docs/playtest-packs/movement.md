@@ -4,7 +4,7 @@ SM-Reimpl is an unofficial multiplayer mod for *Warhammer 40,000: Space Marine* 
 
 ## How to run this pack
 
-1. **Ours.** Start the playtest folder's host script with Faithful content and the developer tools: `3 - Host a match on this PC.cmd --content faithful --dev-tools --dev-bot-exe ..\game\sm-reimpl.console.exe`. Then join with `2 - Play.cmd`: SERVER `127.0.0.1:27015`, CONTENT Faithful. The owner can run it from the repository instead: `.\server.cmd --bind 127.0.0.1 --port 27015 --content faithful --dev-tools`, then `.\client.cmd --connect 127.0.0.1:27015`.
+1. **Ours.** Start the playtest folder's host script with Faithful content and the developer tools: `"3 - Host a match on this PC.cmd" --content faithful --dev-tools --dev-bot-exe ..\game\sm-reimpl.console.exe` in a Command Prompt opened in that folder, or in PowerShell `& ".\3 - Host a match on this PC.cmd" --content faithful --dev-tools --dev-bot-exe ..\game\sm-reimpl.console.exe` (the quotes keep the name with its spaces together). Then join with `2 - Play.cmd`: SERVER `127.0.0.1:27015`, CONTENT Faithful. The owner can run it from the repository instead: `.\server.cmd --bind 127.0.0.1 --port 27015 --content faithful --dev-tools`, then `.\client.cmd --connect 127.0.0.1:27015`.
 2. **F6** opens the developer tools. Use them to add bots, freeze them (a still target), make yourself invincible, give infinite ammunition and jump-pack power, teleport, and change the time scale. Measure at time scale 1; the slower scales are only for looking. Turn the help off for rows about damage, heat, ammunition or power.
 3. **The original.** Start a private multiplayer match on Manufactorum with the same class and loadout. A row that needs a second player in the original stays `not-tested` until you have one.
 4. **Same spot.** Both games load the same Manufactorum. Pick start and end marks you can find again (a pillar, a floor seam, a crate corner) and use them in both games.
@@ -52,7 +52,7 @@ Ours: run 5.85, strafe 5.4, backpedal 4.05, sprint 9, walk 3.24 m/s. These are t
 ### MV-02 `R-2D3077DF` Slower movement: factor (tester)
 Ours: one factor, × 0.9, on every ground and jump-pack speed.
 - **Do:** nothing new. Use MV-01's times.
-- **Same when:** the original's speeds are ours ÷ 0.9 (about 11 % faster): then the factor is wrong and the data's speeds were right, so write `differs` with `1.0`. If the original matches ours, write `same`.
+- **Same when:** the original's speeds match ours (t_ours / t_SM1 about 1.0 for every gait): write `same`. If they are ours ÷ 0.9 (about 11 % faster), the factor is wrong and the data's speeds were right: write `differs` with `1.0`.
 - **Capture:** the ratio t_ours / t_SM1 per gait from MV-01.
 
 ### MV-03 `R-93ECE75B` Aiming speeds (tester)

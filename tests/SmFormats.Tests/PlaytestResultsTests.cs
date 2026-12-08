@@ -63,6 +63,36 @@ public class PlaytestResultsTests
     }
 
     [Fact]
+    public void Csv_reader_takes_semicolons_when_the_header_uses_them()
+    {
+        // Excel's CSV save in a decimal-comma locale: semicolons between cells, commas inside values
+        var recs = PlaytestResults.ParseCsv("id;verdict;observed\nR-1;differs;3,9\n\"a;b\";same;\"x\"\"y\"\n");
+        Assert.Equal(3, recs.Count);
+        Assert.Equal(["R-1", "differs", "3,9"], recs[1].Cells);
+        Assert.Equal(["a;b", "same", "x\"y"], recs[2].Cells);
+        // a comma sheet whose cells hold semicolons stays a comma sheet
+        Assert.Equal(["x; y", "z"], PlaytestResults.ParseCsv("a,b\nx; y,z\n")[1].Cells);
+        var r = Run(Header.Replace(',', ';') + $"{Id("Walk speed")};Walk speed;tester;differs;3.9;m/s;stopwatch;clip-01.mp4;T1;b1;\n");
+        Assert.Equal(0, r.ErrorCount);
+        Assert.Equal("update value", Assert.Single(r.Findings).Action);
+    }
+
+    [Fact]
+    public void A_result_without_a_verdict_is_warned_not_skipped_silently()
+    {
+        var r = Run(Header
+            + $"{Id("Walk speed")},,tester,,3.9,m/s,stopwatch,clip-01.mp4,,,\n"
+            + $"{Id("Run speed")},,tester,,,,,,,,felt faster in SM1\n"
+            + $"{Id("Roll distance")},,tester,,,,,,,,\n");
+        Assert.Equal(0, r.ErrorCount);
+        Assert.Equal(1, r.Skipped);                                                  // only the blank row
+        Assert.Equal(2, r.Findings.Count);
+        Assert.All(r.Findings, f => Assert.Equal("no update", f.Action));
+        Assert.All(r.Findings, f => Assert.Contains("verdict is blank", Assert.Single(f.Warnings)));
+        Assert.Equal(2, r.WarningCount);
+    }
+
+    [Fact]
     public void Differs_proposes_the_observed_value_with_the_spec_line()
     {
         var r = Run(Header + $"{Id("Walk speed")},Walk speed,tester,differs,3.9,m/s,stopwatch over 20 m x5,clip-01.mp4 0:12,T1,b1,\n");

@@ -64,12 +64,20 @@ $ReleaseTestTimingArgs = @('test', '-nologo', '-v', 'quiet', '--no-build', '--fi
 
 # Runs a native command with its output (stderr too, as plain text) on the host and returns its exit code. Pass or fail is judged by the exit code only:
 # under Windows PowerShell 5.1 a caller's `2>&1` (or a log tee) turns each native stderr line into an error record, and with $ErrorActionPreference
-# 'Stop' the first one, a failing test's message, stopped the whole script (lead 49, 2026-12-07).
+# 'Stop' the first one, a failing test's message, stopped the whole script (lead 49, 2026-12-07). A command that cannot start (not found, blocked) returns -1:
+# $LASTEXITCODE is cleared first, so a stale 0 from an earlier command never counts as a pass (batch 6 review F3).
 function Invoke-NativeForExit([string]$exe, [string[]]$argv) {
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
-        & $exe @argv 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_ } } | Out-Host
-        return $LASTEXITCODE
+        $global:LASTEXITCODE = $null
+        try {
+            & $exe @argv 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_ } } | Out-Host
+        } catch {
+            Write-Host "  could not run ${exe}: $($_.Exception.Message)"
+            return -1
+        }
+        if ($null -eq $global:LASTEXITCODE) { Write-Host "  $exe did not run (no exit code)"; return -1 }
+        return $global:LASTEXITCODE
     } finally { $ErrorActionPreference = $old }
 }
 

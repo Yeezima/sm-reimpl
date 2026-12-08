@@ -349,7 +349,7 @@ public sealed class GuardIndexTests : IDisposable
         Directory.CreateDirectory(_root);
         string script = Path.Combine(_root, "release-tests.ps1");
         File.WriteAllText(script, """
-            param([string]$lib, [string]$root, [string]$main, [string]$timing)
+            param([string]$lib, [string]$root, [string]$main, [string]$timing, [string]$missing)
             $ErrorActionPreference = 'Stop'
             . $lib
             $global:calls = New-Object System.Collections.Generic.List[string]
@@ -357,6 +357,11 @@ public sealed class GuardIndexTests : IDisposable
                 $line = $args -join ' '; $global:calls.Add($line)
                 $code = if ($line -match 'Category!=Timing') { $main } elseif ($line -match 'Category=Timing') { $timing } else { '0' }
                 & cmd.exe /c "echo a failing test's message 1>&2 & exit /b $code"
+            }
+            if ($missing -eq '1') {
+                # dotnet cannot start (no such program), after an earlier command left a stale exit code 0
+                & cmd.exe /c "exit /b 0"
+                function dotnet { $global:calls.Add('missing'); & (Join-Path $root 'no-such-folder\dotnet.exe') @args }
             }
             try {
                 $r = Invoke-ReleaseTests $root
@@ -366,9 +371,9 @@ public sealed class GuardIndexTests : IDisposable
             } catch { "THREW $_" }
             foreach ($c in $global:calls) { "CALL $c" }
             """);
-        string[]? Run(int main, int timing)
+        string[]? Run(int main, int timing, bool missing = false)
         {
-            string cmd = $"& '{script}' -lib '{lib}' -root '{_root}' -main {main} -timing {timing} 2>&1 | Out-String";
+            string cmd = $"& '{script}' -lib '{lib}' -root '{_root}' -main {main} -timing {timing} -missing {(missing ? 1 : 0)} 2>&1 | Out-String";
             var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{cmd}\"")
             { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
             System.Diagnostics.Process p;
@@ -395,6 +400,35 @@ public sealed class GuardIndexTests : IDisposable
             ["RESULT test=0 timing=1 refine= marker=False why=a check failed",
              "CALL test -nologo -v quiet --filter Category!=Timing",
              "CALL test -nologo -v quiet --no-build --filter Category=Timing"], Run(0, 1)!);
+        Assert.Equal(
+            ["RESULT test=-1 timing= refine= marker=False why=a check failed", "CALL missing"], Run(0, 0, missing: true)!);              // dotnet cannot start: a stale exit code 0 never passes
+    }
+
+    [Fact]
+    public void TheShipsTimingRunMatchesTheKnownWallClockTests()
+    {
+        // The ship's second run (`dotnet test --filter Category=Timing`, tools/release/tested-marker.ps1) passes when no test matches, so the tests it exists
+        // for must keep their trait (batch 6 review F4). A source scan: the trait sits in the attribute lines right above the test method.
+        string repo = AppContext.BaseDirectory;
+        while (repo is not null && !File.Exists(Path.Combine(repo, "tools", "release", "tested-marker.ps1"))) repo = Path.GetDirectoryName(repo)!;
+        if (repo is null) return;
+        (string File, string Method)[] known =
+        [
+            (Path.Combine("tests", "SmNet.Tests", "Extras", "Musou", "Campaign", "TfwGrenadeBurstTests.cs"), "A_frag_into_a_packed_crowd_kills_it_and_its_tick_stays_within_a_frame"),
+            (Path.Combine("tests", "SmNet.Tests", "Extras", "Warfront", "Battle", "WarfrontCleaveTests.cs"), "A_Warfront_swing_strikes_every_Ork_in_the_volume_with_no_cap_and_the_server_step_stays_cheap"),
+        ];
+        foreach (var (file, method) in known)
+        {
+            string path = Path.Combine(repo, file);
+            Assert.True(File.Exists(path), $"{file} is gone: move this check with the test");
+            var lines = File.ReadAllLines(path);
+            int at = Array.FindIndex(lines, l => l.Contains($" {method}("));
+            Assert.True(at > 0, $"{method} not found in {file}");
+            int i = at - 1;
+            var attributes = new List<string>();
+            while (i >= 0 && lines[i].TrimStart().StartsWith('[')) attributes.Add(lines[i--]);
+            Assert.Contains(attributes, a => a.Contains("[Trait(\"Category\", \"Timing\")]"));
+        }
     }
 
     [Fact]

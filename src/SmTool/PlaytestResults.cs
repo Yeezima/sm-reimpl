@@ -38,12 +38,16 @@ public static class PlaytestResults
 
     // ---- reading sheets ---------------------------------------------------------------------------------------------------------------------------
 
-    /// <summary>RFC 4180 CSV: commas, double quotes (a doubled quote is a literal one), line breaks inside quotes. Returns (line, cells) per record; blank lines are dropped.</summary>
+    /// <summary>
+    /// RFC 4180 CSV: commas, double quotes (a doubled quote is a literal one), line breaks inside quotes. Returns (line, cells) per record; blank lines are dropped.
+    /// A sheet whose header row is split by semicolons (Excel's save in locales with a decimal comma) is read with semicolons instead.
+    /// </summary>
     public static List<(int Line, List<string> Cells)> ParseCsv(string text)
     {
         var records = new List<(int, List<string>)>();
         text = text.Replace("\r\n", "\n").Replace('\r', '\n');
         if (text.Length > 0 && text[0] == '﻿') text = text[1..];
+        char delimiter = HeaderDelimiter(text);
         var cells = new List<string>();
         var cur = new StringBuilder();
         bool quoted = false, any = false;
@@ -59,7 +63,7 @@ public static class PlaytestResults
                 continue;
             }
             if (c == '"') { quoted = true; any = true; }
-            else if (c == ',') { cells.Add(cur.ToString()); cur.Clear(); any = true; }
+            else if (c == delimiter) { cells.Add(cur.ToString()); cur.Clear(); any = true; }
             else if (c == '\n')
             {
                 cells.Add(cur.ToString()); cur.Clear();
@@ -72,6 +76,23 @@ public static class PlaytestResults
         cells.Add(cur.ToString());
         if (any || cells.Any(s => s.Trim().Length > 0)) records.Add((recordLine, cells));
         return records;
+    }
+
+    /// <summary>The header row's delimiter: a semicolon when the first non-blank line (quoted text aside) has more semicolons than commas, else a comma.</summary>
+    static char HeaderDelimiter(string text)
+    {
+        int commas = 0, semicolons = 0;
+        bool quoted = false, started = false;
+        foreach (char c in text)
+        {
+            if (c == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (c == '\n') { if (started) break; }
+            else if (c == ',') commas++;
+            else if (c == ';') semicolons++;
+            if (!char.IsWhiteSpace(c)) started = true;
+        }
+        return semicolons > commas ? ';' : ',';
     }
 
     static string Csv(string s) => s.IndexOfAny([',', '"', '\n', '\r']) >= 0 || s != s.Trim() ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
@@ -149,6 +170,13 @@ public static class PlaytestResults
             var errors = new List<string>();
             var warnings = new List<string>();
             if (row.Id.Length == 0 && row.Verdict.Length == 0 && row.Observed.Length == 0) continue; // a blank line of a template
+            if (row.Verdict.Length == 0 && (row.Observed.Length > 0 || row.Notes.Length > 0))
+            {
+                // a result written down without its verdict: not skipped silently (batch 6 review F5)
+                warnings.Add("\"observed\" or \"notes\" is filled but the verdict is blank: add the verdict (same, close, differs, unclear, not-tested), or the row counts as not tested");
+                report.Findings.Add(new ResultFinding(row, "no update", "", "", "", "no verdict: not tested until one is written", 0, errors, warnings));
+                continue;
+            }
             if (row.Verdict.Length == 0 || row.Verdict == "not-tested") { report.Skipped++; continue; }
             if (!Verdicts.Contains(row.Verdict)) errors.Add($"unknown verdict \"{row.Verdict}\" (same, close, differs, unclear, not-tested)");
             if (!IdRx.IsMatch(row.Id)) errors.Add($"\"{row.Id}\" is not a register ID (R-XXXXXXXX or C-XXXXXXXX)");
