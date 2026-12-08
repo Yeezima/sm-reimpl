@@ -30,7 +30,7 @@ public sealed partial class HudEditView
 
     static readonly Dictionary<PointSlot, string> SlotNames = new()
     {
-        [PointSlot.HeldOurs] = "Held: ours", [PointSlot.HeldEnemy] = "Held: enemy", [PointSlot.CaptureOurs] = "Capturing: ours", [PointSlot.CaptureEnemy] = "Capturing: enemy", [PointSlot.Flash] = "Blink colour",
+        [PointSlot.HeldOurs] = "Held: ours", [PointSlot.HeldEnemy] = "Held: enemy", [PointSlot.CaptureOurs] = "Capturing: ours", [PointSlot.CaptureEnemy] = "Capturing: enemy",   // no "Blink colour" (lead 52 item 32)
     };
 
     void OpenPointsPanel()
@@ -84,10 +84,10 @@ public sealed partial class HudEditView
         Choice("Visibility", ["OFF", "ON"], p.RowVisible ? 1 : 0, (s, i) => s with { RowVisible = i == 1 });
         Head("LOOK");
         Slider("Wear", 0, 1, PointHudSettings.BeamStep, p.Wear, Pct, (s, v) => s with { Wear = (float)v }, "PointWear");
-        Slider("Blink speed", PointHudSettings.MinBlink, PointHudSettings.MaxBlink, 0.1, p.BlinkSpeed, Pct, (s, v) => s with { BlinkSpeed = (float)v }, "PointBlinkSpeed");
+        Slider("Pulse speed",PointHudSettings.MinBlink, PointHudSettings.MaxBlink, 0.1, p.BlinkSpeed, Pct, (s, v) => s with { BlinkSpeed = (float)v }, "PointBlinkSpeed");
         Head("COLOURS (TEAM: OPTIONS, HUD, TEAM COLOURS)");
         var names = Array.ConvertAll(Swatches, w => w.Name);
-        foreach (var slot in PointHudSettings.ColourSlots)
+        foreach (var slot in PointHudSettings.EditorColourSlots)
         {
             int at = Math.Max(0, Array.FindIndex(Swatches, w => w.Colour != 0 && (w.Colour | 0xFF) == (p.Override(slot) | 0xFF)));
             var captured = slot;

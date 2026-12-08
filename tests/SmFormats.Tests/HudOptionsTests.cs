@@ -317,6 +317,45 @@ public class HudOptionsTests
             "LabelOffset", "RowScale", "RowVisible", "RowX", "RowY", "StandardScale", "Wear" }, props);
     }
 
+    /// <summary>
+    /// Owner 2026-12-09, lead 52 item 32: the HUD editor offers no "Blink colour"; an old saved setting (<c>hud.json</c>, a profile) and an old share code with one still load, keep the value on
+    /// save (stored slot order and share-code bits unchanged), and no point look uses it (the word never blinks since items 21-23).
+    /// </summary>
+    [Fact]
+    public void The_blink_colour_is_gone_from_the_editor_but_old_settings_and_codes_still_load()
+    {
+        Assert.DoesNotContain(PointSlot.Flash, PointHudSettings.EditorColourSlots);
+        Assert.Equal(PointHudSettings.ColourSlots.Where(s => s != PointSlot.Flash), PointHudSettings.EditorColourSlots);
+        Assert.Equal(PointSlot.Flash, PointHudSettings.ColourSlots[^1]);   // share-code colour bit 19: unchanged
+
+        // An old saved setting with a blink colour and speed.
+        var node = System.Text.Json.Nodes.JsonNode.Parse("""{ "flash": "#FF00FF", "blinkSpeed": 1.5, "heldEnemy": "#4499FF" }""");
+        var read = PointHudSettings.Read(node);
+        Assert.Equal(0xFF00FFFFu, read.Override(PointSlot.Flash) | 0xFF);
+        Assert.Equal(1.5f, read.BlinkSpeed);
+        var written = read.Write();
+        Assert.NotNull(written);
+        Assert.Equal(read, PointHudSettings.Read(written));   // the ignored value is not lost on save
+
+        // An old share code with a blink colour.
+        var s = HudSettings.Default with { Points = PointHudSettings.Default.WithOverride(PointSlot.Flash, 0xFF00FFFF) };
+        var back = HudShareCode.Decode(HudShareCode.Encode(s), out var error);
+        Assert.True(back is not null, error);
+        Assert.Equal(0xFF00FFFFu, back!.Points.Override(PointSlot.Flash) | 0xFF);
+
+        // Ignored: no look in any state asks for the word blink, so the flash colour is never drawn.
+        foreach (var owner in Enum.GetValues<PointRel>())
+            foreach (var side in Enum.GetValues<PointRel>())
+                foreach (bool contested in new[] { false, true })
+                    foreach (bool working in new[] { false, true })
+                    {
+                        var look = PointHudRules.Look(owner, side, 0.5f, contested, working);
+                        Assert.False(look.Blink);
+                        Assert.NotEqual(PointSlot.Flash, look.WordColour);
+                        Assert.NotEqual(PointSlot.Flash, look.Bar);
+                    }
+    }
+
     const string ShareAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
     /// <summary>A share code's bytes (the check byte last), read as <see cref="HudShareCode"/> reads them.</summary>
