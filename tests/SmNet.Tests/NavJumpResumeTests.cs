@@ -250,10 +250,12 @@ public class NavJumpResumeTests
                 Interlocked.Decrement(ref running);
                 return whole;
             }
+            using var watch = new WaitWatch(NavBuildLock.FileFor(dir, "gap"));
             var a = OwnThread(() => NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () => Builder(ref aBuilds, wait: true), out _));
             Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
             string bNote = "";
             var b = OwnThread(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", keyB, graph.NodeCount, () => Builder(ref bBuilds, wait: false), out string n); bNote = n; return s; });
+            Assert.True(watch.Seen.Wait(TimeSpan.FromSeconds(30)), "the other key found the map's lock held and waits");
             Assert.False(b.Wait(TimeSpan.FromSeconds(3)));   // the other key waits for the map's build
             Assert.Equal(0, Volatile.Read(ref bBuilds));
             release.Set();
@@ -279,6 +281,7 @@ public class NavJumpResumeTests
             using var started = new ManualResetEventSlim();
             using var release = new ManualResetEventSlim();
             int aBuilds = 0, bBuilds = 0, aAgainBuilds = 0;
+            using var watch = new WaitWatch(NavBuildLock.FileFor(dir, NavBuildLock.NameFor("gap", keyA, perKey: true)));
             var a = OwnThread(() => NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () =>
             {
                 Interlocked.Increment(ref aBuilds); started.Set(); release.Wait(TimeSpan.FromSeconds(60)); return whole;
@@ -291,6 +294,7 @@ public class NavJumpResumeTests
             Assert.True(b.Wait(TimeSpan.FromSeconds(30)), "the other key builds beside the first");
             Assert.Equal(1, bBuilds);
             Assert.False(a.IsCompleted);
+            Assert.True(watch.Seen.Wait(TimeSpan.FromSeconds(30)), "the same key found its lock held and waits");
             Assert.False(aAgain.Wait(TimeSpan.FromSeconds(2)));   // the same key waits for its build
             Assert.Equal(0, Volatile.Read(ref aAgainBuilds));
             release.Set();
@@ -309,6 +313,20 @@ public class NavJumpResumeTests
     /// full test run the pool was starved so long that a Task.Run build had not even started after 30 s; a dedicated thread starts at once, so the waits below see the lock behaviour, not the pool.
     /// </summary>
     static Task<T> OwnThread<T>(Func<T> work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    /// <summary>
+    /// batch6-navwait-1208: <see cref="Seen"/> is set once a waiter has found the given lock file held and started to wait (<see cref="NavBuildLock.WaitingStarted"/>). A test releases the
+    /// holder only after that, so a waiter starved past a fixed delay cannot arrive after the build and read the finished set without ever waiting. Clears the hook when disposed.
+    /// </summary>
+    sealed class WaitWatch : IDisposable
+    {
+        public ManualResetEventSlim Seen { get; } = new();
+
+        public WaitWatch(string lockFile) =>
+            NavBuildLock.WaitingStarted = file => { if (string.Equals(file, lockFile, StringComparison.OrdinalIgnoreCase)) Seen.Set(); };
+
+        public void Dispose() => NavBuildLock.WaitingStarted = null;   // Seen is left to the collector: a waiter of a failed test may still set it
+    }
 
     static void InterlockedMax(ref int target, int value)
     {
@@ -398,6 +416,7 @@ public class NavJumpResumeTests
             using var started = new ManualResetEventSlim();
             using var release = new ManualResetEventSlim();
             int firstBuilds = 0, secondBuilds = 0;
+            using var watch = new WaitWatch(NavBuildLock.FileFor(dir, "gap"));
             var first = OwnThread(() => NavCache.LoadOrBuildJumps(dir, "gap", key, graph.NodeCount, () =>
             {
                 firstBuilds++; started.Set(); release.Wait(TimeSpan.FromSeconds(60));
@@ -406,6 +425,7 @@ public class NavJumpResumeTests
             Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
             string secondNote = "";
             var second = OwnThread(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", key, graph.NodeCount, () => { secondBuilds++; return whole; }, out string n); secondNote = n; return s; });
+            Assert.True(watch.Seen.Wait(TimeSpan.FromSeconds(30)), "the second process found the map's lock held and waits");
             Assert.False(second.Wait(TimeSpan.FromSeconds(3)));   // the map is being built: it waits instead of building beside it
             release.Set();
             Assert.True(first.Wait(TimeSpan.FromSeconds(60)) && second.Wait(TimeSpan.FromSeconds(60)));   // bounded: fails instead of hanging
