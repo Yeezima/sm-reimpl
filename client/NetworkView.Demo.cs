@@ -196,6 +196,8 @@ public partial class NetworkView
         if (DevArg("--dev-bot-token") is { } token && uint.TryParse(token, out uint tokenNonce) && tokenNonce != 0) nonce = tokenNonce;   // dev-tools: the server's tie between a bot it started and its player (GameServer.DevTools.cs)
         _transport = new UdpClientTransport(endpoint!);
         IClientTransport transport = _transport;
+        if (double.TryParse(System.Environment.GetEnvironmentVariable("SM_DIAG_DELAY_MS"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double diagDelay) && diagDelay > 0)
+        { transport = new DiagDelayTransport(transport, diagDelay); GD.Print($"DIAG: every datagram delayed {diagDelay} ms each way"); }   // DIAG latency-baseline-1209
         if (DemoRecordPath is { } record)
         {
             // A recording that cannot start (a refused path, a file that exists, a full disk) must not stop the session: say so and play on.
