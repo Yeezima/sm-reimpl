@@ -122,6 +122,11 @@ public sealed class GfxMovie
     public Dictionary<int, GfxEditText> EditTexts { get; } = new();
     /// <summary>Font names by character id: a font the movie defines (DefineFont2/3) or imports (ImportAssets, e.g. <c>$BourgeoisBoldAlt</c>).</summary>
     public Dictionary<int, string> FontNames { get; } = new();
+    /// <summary>
+    /// The movie's exported symbols (ExportAssets, tag 56): name -> character id, e.g. <c>Decorator.gfx</c>'s <c>AmmoPickup</c> (fidelity close-out A7). Names are case-sensitive as the
+    /// exporter wrote them; a later export of the same name wins.
+    /// </summary>
+    public Dictionary<string, int> Exports { get; } = new(StringComparer.Ordinal);
     /// <summary>The root timeline's first frame.</summary>
     public GfxSprite Root { get; } = new() { Id = 0 };
 
@@ -238,6 +243,15 @@ public sealed class GfxMovie
                             int id = U16(); Byte(); Byte(); int n = Byte();
                             if ((_bit >> 3) + n <= body + len) FontNames[id] = Encoding.UTF8.GetString(_d, _bit >> 3, n).TrimEnd('\0');
                         }
+                    }
+                    catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException) { }
+                    break;
+                case 56:
+                    try
+                    {
+                        // ExportAssets: count, then id + name pairs (the symbols the engine attaches by name).
+                        int count = U16();
+                        for (int i = 0; i < count && (_bit >> 3) + 2 < body + len; i++) { int id = U16(); Exports[CString()] = id; }
                     }
                     catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException) { }
                     break;

@@ -192,4 +192,47 @@ public class HudRewardTests
         Assert.Equal(39, ReticleRules.SpreadFrame(range, 1f));
         Assert.InRange(ReticleRules.SpreadFrame(range, 0.5f), 19, 20);
     }
+
+    [Fact]
+    public void RoundWinAndAssistLinesUseTheDataTable()
+    {
+        Assert.Equal(250, RewardTable.RoundWin.Experience);          // rewards/round win: reward_experience 250
+        Assert.Equal(121379, RewardTable.RoundWin.NameId);
+        Assert.Equal(121380, RewardTable.RoundWin.DescriptionId);
+        Assert.Equal("mp_bonus_won_round", RewardTable.RoundWin.Frame);
+        Assert.Equal(121090, RewardTable.Assist.NameId);             // locale "Assist", beside 121089 "Kill"
+        Assert.Equal(13, RewardTable.Assist.Experience);             // 25 % of the kill line's 50, rounded up (ours)
+        Assert.Contains(RewardTable.RoundWin, RewardTable.All);
+        Assert.Contains(RewardTable.Assist, RewardTable.All);
+    }
+
+    [Fact]
+    public void RoundWinAndAssistLinesAreClassicPvpOnly()
+    {
+        Assert.True(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.None));
+        Assert.True(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.Chaos, SmSim.ContentExtras.Orks));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Defeat, SmSim.Team.Chaos, SmSim.ContentExtras.None));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Draw, SmSim.Team.Chaos, SmSim.ContentExtras.None));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.None, SmSim.ContentExtras.None));   // a free-for-all
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.Musou));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
+        Assert.False(RewardTable.ClassicPvpLines(SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
+    }
+
+    [Fact]
+    public void AssistWatchCountsOnlyNewAssistsInPlay()
+    {
+        var w = new AssistWatch();
+        Assert.Equal(0, w.Observe(null, true));       // no row yet
+        Assert.Equal(0, w.Observe(2, true));          // the first look only sets the baseline (a late join)
+        Assert.Equal(1, w.Observe(3, true));
+        Assert.Equal(0, w.Observe(3, true));
+        Assert.Equal(2, w.Observe(5, true));
+        Assert.Equal(0, w.Observe(0, true));          // a new round: the count dropped, baseline only
+        Assert.Equal(0, w.Observe(1, false));         // warm-up or countdown: no line, but the baseline moves
+        Assert.Equal(1, w.Observe(2, true));
+        Assert.Equal(4, w.Observe(20, true));         // capped at the four lines the HUD keeps
+        w.Reset();
+        Assert.Equal(0, w.Observe(25, true));
+    }
 }
