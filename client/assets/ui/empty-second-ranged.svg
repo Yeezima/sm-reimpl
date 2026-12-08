@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Project-made art (not from the game): SM-Reimpl UI overhaul, Classic Armoury empty-slot pack, agent-coordination specifications/2026-12-08-ui-art/armoury/empty-second-ranged.svg (2026-12-08). -->
+  <title>Empty second ranged weapon</title>
+  <defs>
+    <linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="64" y1="16" x2="64" y2="112">
+      <stop offset="0" stop-color="#9A8755"/>
+      <stop offset=".5" stop-color="#806D42"/>
+      <stop offset="1" stop-color="#695934"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#brass)" fill-rule="evenodd" d="M12 45L26 40L34 48H41L45 37H74L80 34H87V39H99L103 45H111V42H119V60H110V57H101L97 64H82L77 83L63 85L61 74H52L47 90H32L38 66H30L23 72H12ZM49 46L46 55H85L91 49V46ZM47 62L45 68H58L60 62Z"/>
+  <path fill="url(#brass)" fill-rule="evenodd" d="M88 78L91 75H99V97L96 100H88ZM106 78L109 75H117V97L114 100H106Z"/>
+</svg>

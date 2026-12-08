@@ -23,7 +23,7 @@ public sealed partial class OptionsView
     {
         if (!_concept || (Mathf.IsEqualApprox(_rowsScale, s) && _rowsKey == UiType.Key)) return;
         _rowsScale = s; _rowsKey = UiType.Key;
-        if (Tab == Crosshair) { StyleCrosshairRows(s); return; }   // crosshair-1201: one column beside the preview (OptionsView.Crosshair.cs)
+        if (Tab == Crosshair) { StyleCrosshairRows(s); StyleScrollBar(s); return; }   // crosshair-1201: one column beside the preview (OptionsView.Crosshair.cs)
         PlaceUnder(2);   // AddUnder rows: first where they stand in two columns, again below if the page turns out to need one
         var rows = _grid.GetChildren().OfType<Control>().ToList();
         float LabelOf(Control r) => r switch { UiKit.MenuChoice c => c.ConceptLabelWidth(s), UiKit.MenuSlider sl => sl.ConceptLabelWidth(s), IConceptRow cr => cr.ConceptLabelWidth(s), _ => 0f };
@@ -54,16 +54,21 @@ public sealed partial class OptionsView
         var sliders = rows.OfType<UiKit.MenuSlider>().ToList();
         float valueAll = (sliders.Any(x => x.Slider.Name == "FovSlider") ? 88f : SliderValueWidth) * s;
         float trackAll = sliders.Count == 0 ? trackW : sliders.Min(x => { int k = rows.IndexOf(x); return Mathf.Min(trackW, Mathf.Max(56f * s, colWs[k % colWs.Length] - labelWs[k % labelWs.Length] - valueAll - 16f * s)); });
+        bool slice1 = !UiSlice1.Old;
         for (int i = 0; i < rows.Count; i++)
         {
             var r = rows[i]; float labelW = labelWs[i % labelWs.Length], colW = colWs[i % colWs.Length], ctlW = colW - labelW;
             r.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            // ui-slice1-build-1208 (owner-approved plate 3): one value column per side. Every control starts at the label column plus 8 and the numbers end at one edge: the wider of the pill and the track with its value.
+            float pillCol = Mathf.Min(ctlW, Mathf.Max(pillW, 117f * s)) - Mathf.Min(8f * s, ctlW);
+            float valueEdge = labelW + 8f * s + Mathf.Min(ctlW - 8f * s, Mathf.Max(pillCol, trackAll + 6f * s + valueAll));
             switch (r)
             {
-                case UiKit.MenuChoice c: c.ConceptPitch = RowPitch; c.FixedPill = true; c.UseConcept(s, labelW, Mathf.Min(ctlW, Mathf.Max(pillW, 117f * s))); break;
+                case UiKit.MenuChoice c: c.ConceptPitch = RowPitch; c.FixedPill = true; c.FocusRing = slice1; c.StartInset = slice1 ? 8f * s : -1f; c.UseConcept(s, labelW, Mathf.Min(ctlW, Mathf.Max(pillW, 117f * s))); break;
                 case UiKit.MenuSlider sl:
-                    sl.ConceptPitch = RowPitch; sl.UseConcept(s, labelW, trackAll, valueAll);
+                    sl.ConceptPitch = RowPitch; sl.FocusRing = slice1; sl.UseConcept(s, labelW, trackAll, valueAll, slice1 ? valueEdge : 0f);
                     break;
+                case HudRow hr: hr.ValueColumn = slice1 ? valueEdge - labelW - 8f * s : 0f; hr.UseConcept(s, labelW, colW, RowPitch); break;
                 case IConceptRow cr: cr.UseConcept(s, labelW, colW, RowPitch); break;   // HUD options: the HUD tab's own rows (OptionsView.Hud.cs)
             }
             r.CustomMinimumSize = new Vector2(colW, RowPitch * s);
@@ -71,7 +76,25 @@ public sealed partial class OptionsView
         float labelW0 = labelWs[0];
         foreach (var w in _wide.GetChildren().OfType<Control>()) StyleWide(w, s, labelW0);
         _grid.UpdateMinimumSize(); _wide.UpdateMinimumSize();
+        StyleScrollBar(s);
         DumpRows();
+    }
+
+    /// <summary>
+    /// ui-slice1-build-1208 (owner-approved plate 3): the rows' scroll bar in the frame's own steel, in the gutter the columns leave at the rows area's right (they end 13 grid px before it, and the bar is 6 wide, so it
+    /// never covers a control and the layout does not move when it shows): a recessed channel with a thin steel lip and a gold grabber, warmer under the pointer. <c>--old-ui-slice1</c>: Godot's own bar.
+    /// </summary>
+    void StyleScrollBar(float s)
+    {
+        if (UiSlice1.Old) return;
+        var bar = _list.GetVScrollBar();
+        float w = Mathf.Max(4f, Mathf.Round(6f * s));
+        Steel.SteelStyle Box(Steel.Kind kind) { var b = new Steel.SteelStyle(kind, Mathf.Max(1f, 1.5f * s), w / 2f, w / 2f); return b; }
+        bar.AddThemeStyleboxOverride("scroll", Box(Steel.Kind.Recess)); bar.AddThemeStyleboxOverride("scroll_focus", Box(Steel.Kind.Recess));
+        bar.AddThemeStyleboxOverride("grabber", Box(Steel.Kind.Gold)); bar.AddThemeStyleboxOverride("grabber_highlight", Box(Steel.Kind.Gold)); bar.AddThemeStyleboxOverride("grabber_pressed", Box(Steel.Kind.Gold));
+        bar.SelfModulate = Colors.White;
+        bar.CustomMinimumSize = new Vector2(w, 0f);
+        bar.SetMeta("ui_slice1_bar", true);
     }
 
     /// <summary>Screenshot and measuring aid (<c>--dump-rows &lt;file&gt;</c>): once the page has settled, writes each row control's rectangle in the concept's screen pixels (kind, label, x, y, w, h), for <c>--ui-compare-panel ... --rows</c>.</summary>

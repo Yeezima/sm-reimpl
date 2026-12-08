@@ -55,7 +55,7 @@ public sealed partial class OptionsView
             "Hides everything 2D in a match: the HUD, the crosshair, the damage vignette, the blind flash and the scope overlay. The Esc menu and the scoreboard still work. Not saved: every launch starts shown.");
         Add(_showHudRow);
         Add(new HudRow(this, "Hide HUD key", "HideHudKeyRow", new HudRow.Part(KeyPlate(), 60f)));
-        Add(new HudRow(this, "HUD layout", "HudLayoutRow", new HudRow.Part(EditLayoutButton(), 104f)));
+        Add(new HudRow(this, "HUD layout", "HudLayoutRow", new HudRow.Part(EditLayoutButton(), 104f, Fill: true)));
         Add(new UiKit.MenuSlider("Damage vignette", 0, 1, HudSettings.VignetteStep, h.Vignette, Pct, v => SetHud(x => x with { Vignette = (float)v }), "DamageVignetteSlider",
             "How strong the screen-edge flash is when you take damage. 100% is the game's own; 0% turns it off."));
         Add(new UiKit.MenuSlider("Kill feed lines", HudSettings.MinFeedLines, HudSettings.MaxFeedLines, 1, h.FeedLines, v => $"{v:0}", v => SetHud(x => x with { FeedLines = (int)Math.Round(v) }), "KillFeedLinesSlider",
@@ -74,13 +74,19 @@ public sealed partial class OptionsView
         profile.SetDisabled(names.Count == 0);
         Add(profile);
         _profileName = Field("HudProfileName", names.Count > 0 ? names[selected] : HudOptions.Store.Selected, HudStore.MaxNameLength, "A name for SAVE (letters, digits and spaces)");
-        Add(new HudRow(this, null, "HudProfileActions", new HudRow.Part(_profileName, 80f), new HudRow.Part(Plate("Save", () => SaveProfile(), "HudProfileSave"), 46f),
-            new HudRow.Part(Plate("Load", () => LoadProfile(profile), "HudProfileLoad"), 46f), new HudRow.Part(Plate("Delete", () => DeleteProfile(profile), "HudProfileDelete"), 52f)));
+        // ui-slice1-build-1208 (plate 3): the profile and share actions are equal plates on one grid (COPY under SAVE, PASTE under LOAD), the name field as tall as the plates.
+        bool grid = !UiSlice1.Old;
+        Add(new HudRow(this, null, "HudProfileActions", new HudRow.Part(_profileName, grid ? ActionFieldW : 80f), new HudRow.Part(Plate("Save", () => SaveProfile(), "HudProfileSave"), grid ? ActionPlateW : 46f),
+            new HudRow.Part(Plate("Load", () => LoadProfile(profile), "HudProfileLoad"), grid ? ActionPlateW : 46f), new HudRow.Part(Plate("Delete", () => DeleteProfile(profile), "HudProfileDelete"), grid ? ActionPlateW : 52f)));
         // SHARE CODE: the whole HUD profile as text.
         _shareField = Field("HudShareCode", HudShareCode.Encode(h), 400, "The whole HUD profile as a code: COPY it to share, PASTE (or type it and press Enter) to use one");
         _shareField.TextSubmitted += t => ApplyShareCode(t);
-        Add(new HudRow(this, "Share code", "HudShareRow", new HudRow.Part(_shareField, 126f)));
-        Add(new HudRow(this, null, "HudShareActions", new HudRow.Part(Plate("Copy", CopyShareCode, "HudShareCopy"), 46f), new HudRow.Part(Plate("Paste", PasteShareCode, "HudSharePaste"), 46f)));
+        Add(new HudRow(this, "Share code", "HudShareRow", new HudRow.Part(_shareField, 126f, Fill: grid)));
+        if (grid)
+            Add(new HudRow(this, null, "HudShareActions", new HudRow.Part(new Control { Name = "HudShareIndent", MouseFilter = MouseFilterEnum.Ignore }, ActionFieldW),
+                new HudRow.Part(Plate("Copy", CopyShareCode, "HudShareCopy"), ActionPlateW), new HudRow.Part(Plate("Paste", PasteShareCode, "HudSharePaste"), ActionPlateW)));
+        else
+            Add(new HudRow(this, null, "HudShareActions", new HudRow.Part(Plate("Copy", CopyShareCode, "HudShareCopy"), 46f), new HudRow.Part(Plate("Paste", PasteShareCode, "HudSharePaste"), 46f)));
         // Elements screen: switch | own scale.
         string[] labels = ["Kill feed", "Score box", "Weapon box", "Hit markers", "Damage direction", "Name tags", "Point markers"];
         foreach (var e in Enum.GetValues<HudElement>())
@@ -93,6 +99,11 @@ public sealed partial class OptionsView
     }
 
     // ---- the rows' parts ----
+
+    /// <summary>The action grid of the profile and share rows (concept px, ui-slice1-build-1208): the name field, then equal plates; the share row's plates stand under the first two.</summary>
+    const float ActionFieldW = 77f, ActionPlateW = 49f;
+    /// <summary>One height for the HUD tab's plates and fields (concept px, plate 3: the field as tall as the plates).</summary>
+    const float ActionH = 24f;
 
     /// <summary>A plate button in the Options lettering (KEYBINDS' plate); <paramref name="gold"/>: the gold plate at rest (EDIT LAYOUT).</summary>
     Button Plate(string text, Action press, string name, bool gold = false)
@@ -107,13 +118,14 @@ public sealed partial class OptionsView
     {
         string key = ControlsInput.Bindings.Inputs(BindDevice.Keyboard, GameAction.HideHud).Select(BindingSet.Display).FirstOrDefault() ?? "NONE";
         var b = Plate(key.ToUpperInvariant(), () => _onKeybinds(), "HideHudKeyButton");
+        b.SetMeta("hud_key", true);   // ui-slice1-build-1208: drawn as a recessed field (HudRow)
         b.TooltipText = "The key that hides and shows the HUD in a match (Interface in KEYBINDS). In observer mode F10 stays the way back to the menu.";
         return b;
     }
 
     Button EditLayoutButton()
     {
-        var b = Plate("Edit layout", OpenEditLayout, "EditLayoutButton", gold: true);
+        var b = Plate("Edit layout", OpenEditLayout, "EditLayoutButton", gold: UiSlice1.Old);   // ui-slice1-build-1208 (owner): dark at rest, gold only on focus or press
         b.TooltipText = InMatch ? "Move and size the HUD over the live match." : "Move and size the HUD over a sample frame with every element.";
         return b;
     }
@@ -257,7 +269,10 @@ public sealed partial class OptionsView
     /// <summary>A row of the HUD tab: an optional label, then plate buttons, fields or a preview laid along the column (sizes in concept pixels).</summary>
     sealed partial class HudRow : Control, IConceptRow
     {
-        public readonly record struct Part(Control Control, float Width);
+        /// <summary>A part and its width (concept px); <paramref name="Fill"/>: on a labelled row it spans the column's control width up to the value edge (ui-slice1-build-1208: EDIT LAYOUT and the share code).</summary>
+        public readonly record struct Part(Control Control, float Width, bool Fill = false);
+        /// <summary>The column's control width from the control start to the value edge (px; set by the page before <see cref="UseConcept"/>; 0: the parts' own widths, as before ui-slice1-build-1208).</summary>
+        public float ValueColumn { get; set; }
         readonly OptionsView _page;
         readonly Label? _label;
         readonly Part[] _parts;
@@ -292,16 +307,26 @@ public sealed partial class OptionsView
                 _label.Position = Vector2.Zero; _label.Size = new Vector2(labelW, h);
             }
             float x = lw + (_label is null ? 0f : 8f * s);
-            float total = _parts.Sum(p => p.Width * s) + 6f * s * Math.Max(0, _parts.Length - 1), room = colW - x;
+            bool slice1 = !UiSlice1.Old;
+            float PartW(Part p) => slice1 && p.Fill && ValueColumn > 0f && _label is not null ? ValueColumn : p.Width * s;
+            float total = _parts.Sum(PartW) + 6f * s * Math.Max(0, _parts.Length - 1), room = colW - x;
             float k = total > room && total > 0f ? room / total : 1f;   // a narrow column squeezes the parts evenly
             foreach (var p in _parts)
             {
-                float w = p.Width * s * k;
+                float w = PartW(p) * k;
                 switch (p.Control)
                 {
+                    case Button b when slice1 && b.HasMeta("hud_key"):
+                    {
+                        // ui-slice1-build-1208 (plate 3): the Hide HUD key reads as a recessed field (it opens KEYBINDS, where the key is captured), the same well as the share code and the profile name.
+                        float fh = ActionH * s;
+                        b.CustomMinimumSize = Vector2.Zero; b.Position = new Vector2(x, (h - fh) / 2f); b.Size = new Vector2(w, fh);
+                        RecessKey(b, s);
+                        break;
+                    }
                     case Button b:
                     {
-                        float bh = 26.5f * s;
+                        float bh = slice1 ? ActionH * s : 26.5f * s;
                         b.CustomMinimumSize = Vector2.Zero; b.Position = new Vector2(x, (h - bh) / 2f); b.Size = new Vector2(w, bh);
                         bool gold = (bool)b.GetMeta("hud_gold", false);
                         b.AddThemeFontOverride("font", UiKit.ConceptFont());
@@ -317,9 +342,9 @@ public sealed partial class OptionsView
                     }
                     case LineEdit f:
                     {
-                        float fh = 22f * s;
-                        f.CustomMinimumSize = Vector2.Zero; f.Position = new Vector2(x, (h - fh) / 2f + 1f * s); f.Size = new Vector2(w, fh);
-                        StyleField(f, s);
+                        float fh = slice1 ? ActionH * s : 22f * s;
+                        f.CustomMinimumSize = Vector2.Zero; f.Position = new Vector2(x, (h - fh) / 2f + (slice1 ? 0f : 1f * s)); f.Size = new Vector2(w, fh);
+                        if (slice1) RecessField(f, s); else StyleField(f, s);
                         break;
                     }
                     default:
@@ -328,8 +353,50 @@ public sealed partial class OptionsView
                 }
                 x += w + 6f * s * k;
             }
+            if (slice1)
+            {
+                // The plates' lettering and caps make their least height taller than ActionH: every plate and field of the row takes the tallest least height, so the wells and plates line up (plate 3).
+                var boxes = _parts.Select(p => p.Control).Where(c => c is Button or LineEdit).ToList();
+                float rowH = boxes.Count == 0 ? 0f : Math.Max(ActionH * s, boxes.Max(c => c.GetCombinedMinimumSize().Y));
+                foreach (var c in boxes) { c.Size = new Vector2(c.Size.X, rowH); c.Position = new Vector2(c.Position.X, (h - rowH) / 2f); }
+            }
             CustomMinimumSize = new Vector2(colW, h);
         }
+    }
+
+    /// <summary>
+    /// ui-slice1-build-1208 (owner-approved plate 3): the Options' one recessed field (the HUD share code and profile name, the crosshair share code, the Hide HUD key): the panel pages' own sunken steel well
+    /// (<see cref="Steel.Kind.Recess"/>, an even lip all round), a gold rim (<see cref="Steel.Kind.CardGold"/>) while it has the focus or is being typed in; the row's value lettering, light ink, a gold caret.
+    /// </summary>
+    static void RecessField(LineEdit f, float s, int unit = UiType.Value)
+    {
+        f.AddThemeStyleboxOverride("normal", new Steel.SteelStyle(Steel.Kind.Recess, 5f, 8f * s, 0f));
+        f.AddThemeStyleboxOverride("read_only", new Steel.SteelStyle(Steel.Kind.Recess, 5f, 8f * s, 0f));
+        f.AddThemeStyleboxOverride("focus", new Steel.SteelStyle(Steel.Kind.CardGold, 5f, 8f * s, 0f));
+        f.AddThemeFontOverride("font", UiKit.ConceptFont());
+        f.AddThemeFontSizeOverride("font_size", UiType.Px(unit));
+        f.AddThemeColorOverride("font_color", new Color(0.93f, 0.92f, 0.89f));
+        f.AddThemeColorOverride("font_selected_color", new Color(0.93f, 0.92f, 0.89f));
+        f.AddThemeColorOverride("caret_color", Steel.GoldHi);
+        f.AddThemeColorOverride("selection_color", new Color(0.55f, 0.42f, 0.12f, 0.8f));
+        f.SetMeta("ui_slice1_recess", true);
+    }
+
+    /// <summary>The Hide HUD key in the recessed field's well (see <see cref="RecessField"/>): centred value lettering, the gold rim on focus, the well warmed under the pointer.</summary>
+    static void RecessKey(Button b, float s)
+    {
+        foreach (var st in new[] { "normal", "pressed", "hover_pressed", "disabled" }) b.AddThemeStyleboxOverride(st, new Steel.SteelStyle(Steel.Kind.Recess, 5f, 6f * s, 0f));
+        b.AddThemeStyleboxOverride("hover", new Steel.SteelStyle(Steel.Kind.Recess, 5f, 6f * s, 0f));
+        b.AddThemeStyleboxOverride("focus", new Steel.SteelStyle(Steel.Kind.CardGold, 5f, 6f * s, 0f));
+        b.SetMeta(FocusGlow.NoGlowMeta, true);
+        b.Alignment = HorizontalAlignment.Center; b.ClipText = false;
+        b.AddThemeFontOverride("font", UiKit.ConceptFont());
+        b.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Value));
+        b.AddThemeConstantOverride("outline_size", 0);
+        foreach (var c in new[] { "font_color", "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(c, new Color(0.93f, 0.92f, 0.89f));
+        foreach (var c in new[] { "font_hover_color", "font_focus_color" }) b.AddThemeColorOverride(c, Steel.GoldHi);
+        b.AddThemeColorOverride("font_disabled_color", Steel.TextOff);
+        b.SetMeta("ui_slice1_recess", true);
     }
 
     /// <summary>A text field in the Options style: a dark recess with a crisp, even line, the row's value lettering.</summary>

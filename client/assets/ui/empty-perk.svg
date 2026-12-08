@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Project-made art (not from the game): SM-Reimpl UI overhaul, Classic Armoury empty-slot pack, agent-coordination specifications/2026-12-08-ui-art/armoury/empty-perk.svg (2026-12-08). -->
+  <title>Empty perk</title>
+  <defs>
+    <linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="64" y1="16" x2="64" y2="112">
+      <stop offset="0" stop-color="#9A8755"/>
+      <stop offset=".5" stop-color="#806D42"/>
+      <stop offset="1" stop-color="#695934"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#brass)" fill-rule="evenodd" d="M64 14L78 42L91 50L114 63L89 77L79 84L65 114L50 86L39 78L14 65L40 51L50 43ZM64 38L57 55L39 64L57 73L65 90L73 73L90 63L73 56Z"/>
+</svg>

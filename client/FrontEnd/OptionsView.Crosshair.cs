@@ -372,6 +372,7 @@ public sealed partial class OptionsView
         P(_xhEnemyToggle!, D(8, 300, 300, 34));
         P(_xhShareCaption!, D(0, 350, 444, 32));
         P(_xhCode!, D(0, 384, 444, 48));
+        if (!UiSlice1.Old) RecessField(_xhCode!, s, UiType.Caption);   // ui-slice1-build-1208: the Options' one recessed field style
         P(_xhCopy!, D(0, 446, 206, 46));
         P(_xhPaste!, D(238, 446, 206, 46));
         foreach (var b in new[] { _xhCopy!, _xhPaste! })
@@ -400,13 +401,14 @@ public sealed partial class OptionsView
         labelW = Mathf.Min(labelW, Mathf.Max(100f * s, listW - pillW - chipW - chipGap - 16f * s));
         pillW = Mathf.Min(pillW, Mathf.Max(90f * s, listW - labelW - chipW - chipGap - 10f * s));
         float valueW = SliderValueWidth * s, trackW = Mathf.Max(60f * s, pillW - valueW - 6f * s);
+        bool slice1 = !UiSlice1.Old;
         foreach (var r in rows)
         {
             r.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             switch (r)
             {
-                case UiKit.MenuChoice c: c.ConceptPitch = RowPitch; c.FixedPill = true; c.UseConcept(s, labelW, pillW + 8f * s); break;
-                case UiKit.MenuSlider sl: sl.ConceptPitch = RowPitch; sl.UseConcept(s, labelW, trackW, valueW); break;
+                case UiKit.MenuChoice c: c.ConceptPitch = RowPitch; c.FixedPill = true; c.FocusRing = slice1; c.StartInset = slice1 ? 8f * s : -1f; c.UseConcept(s, labelW, pillW + 8f * s); break;
+                case UiKit.MenuSlider sl: sl.ConceptPitch = RowPitch; sl.FocusRing = slice1; sl.UseConcept(s, labelW, trackW, valueW, slice1 ? labelW + 8f * s + pillW : 0f); break;   // ui-slice1-build-1208: one control x, the numbers end where the pills do
             }
             r.CustomMinimumSize = new Vector2(listW, RowPitch * s);
         }
