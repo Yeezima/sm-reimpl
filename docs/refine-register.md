@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 940 rows of the changes document.
+Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 941 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,21 +51,21 @@ Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
-| General game design | 423 | 419 | 163 | 156 | 0 |
+| General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3811** | 3478 | 2594 | 1138 | 37 |
+| **All areas** | **3811** | 3478 | 2593 | 1137 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2535 |
-| confidence: medium | 1301 |
-| confidence: low | 1180 |
-| notes: ours | 516 |
-| kind: interpretation | 495 |
+| kind: ours | 2537 |
+| confidence: medium | 1302 |
+| confidence: low | 1178 |
+| notes: ours | 515 |
+| kind: interpretation | 494 |
 | notes: estimate | 445 |
-| kind: estimate | 285 |
+| kind: estimate | 284 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
 | notes: provisional | 90 |
@@ -5692,8 +5692,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-13713B3B` | Assist line timing | one line per assist the own scoreboard row gained since the last look (at most four at once), while the match is in play or just ended, Classic PvP only (`RewardTable.ClassicPvpLines`); the first look and any drop of the count only set the baseline | kind: ours; confidence: medium | ours (the wire carries counts, not per-kill assists) | Assist line timing: compare with SM1 by feel or video. Ours: one line per assist the own scoreboard row gained since the last look… | ☐ |
 | `R-658DEF93` | Count-up second stage | counts the viewer's score (the scoreboard's `ScoreEntry.Score`; without a row, the feed's kills times 50) under the install's score word; the rows show kills, deaths and score (points) | kind: ours; confidence: medium | the movie's `playerscore` stage; the score rule is section "Headshot medal, score and scream" | Count-up second stage: compare with SM1 by feel or video. Ours: counts the viewer's score (the scoreboard's ScoreEntry.Score; without… | ☐ |
 | `R-C37A1FF5` | Battle record TEAM ASSISTS | the viewer's own assists from the scoreboard row (protocol 64); a dash without a row (count) | kind: interpretation; confidence: low | locale 106090; "team" read as assists to the team's kills | Battle record TEAM ASSISTS: compare with SM1 by feel or video. Ours: the viewer's own assists from the scoreboard row (protocol 64); a… | ☐ |
-| `R-C533574B` | Pickup icon range | 75; drawn only for a living viewer, in Classic PvP only (`PickupMarkRules.InMatch`: Musou Mode's and Warfront's drops keep their own look) (m) | kind: interpretation; confidence: low | blueprints' `decorator_occlusion_distance` 75, read as the draw range | Pickup icon range: compare with SM1 by measuring on a flat spot of the same map. Ours: 75; drawn only for a living viewer, in Classic PvP only… | ☐ |
-| `R-9C26EEA7` | Pickup icon height, size and fade | 0.6 m over the drop; full size (the movie's stage size) up to 5 m, 55 % at 75 m; opacity 1 up to 85 % of the range, 0 at the range; seen through walls; far icons drawn first (m, share) | kind: estimate; confidence: low; notes: ours | ours | Pickup icon height, size and fade: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 0.6 m over the drop; full size (the movie's stage size) up to 5 m, 55… | ☐ |
+| `R-C533574B` | Pickup icon range | **20** (b8b round 3, owner 2026-12-08, lead 52 items 20-22: "too big", shown too far; until then 75, the blueprints' `decorator_occlusion_distance` read as the draw range, kept as `PickupMarkRules.DataRange`); drawn only for a living viewer, in Classic PvP… (m) | kind: ours | the owner's call (the data's 75 not used) | Pickup icon range: compare with SM1 by measuring on a flat spot of the same map. Ours: 20 (b8b round 3, owner 2026-12-08, lead 52 items 20-22: "too big"… | ☐ |
+| `R-9C26EEA7` | Pickup icon height, size and fade | 0.6 m over the drop; **a third** of the movie's stage size up to 5 m, then down to 75 % of that at 20 m (b8b round 3, the owner's call: about a third of the old size at every distance; until then full size to 5 m and 55 % at 75 m); opacity 1 until the last… (m, share) | kind: ours; confidence: medium | ours (the owner's call for the size and range) | Pickup icon height, size and fade: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 0.6 m over the drop; a third of the movie's stage size up to 5 m… | ☐ |
 
 ## Part B: Ork faction
 
@@ -7351,7 +7351,8 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 |---|---|---|---|---|---|---|
 | `C-CB4DD531` | Round win and assist reward lines | The winners get the data's round win line (+250, `mp_bonus_won_round`, locale 121379) when the match ends; each assist the own scoreboard row gains (protocol 64) gets an "Assist" line (locale 121090) worth 13: the data's first assist tier (`experience_percentage` 25) of the kill line's 50, rounded up (ours: the base… | Whether the original's percentage is of the kill's experience or of the victim's value; the assist's own icon; whether the round win line shows on a draw (ours: winners only) | "Fidelity close-out: reward lines, summary, pickup icons" | Round win and assist reward lines: compare with SM1 by feel or video. Ours: The winners get the data's round win line (+250, mp_bonus_won_round… | ☐ |
 | `C-9F60EB32` | Count-up and battle record fill-ins | The count-up's second stage counts the viewer's score (the movie's `playerscore` stage; before, the kills) and its rows add each player's score; the battle record's TEAM ASSISTS is the viewer's own assists from the scoreboard ("team" read as assists to the team's kills: interpretation) | The original's TEAM ASSISTS definition | same | Count-up and battle record fill-ins: compare with SM1 by feel or video. Ours: The count-up's second stage counts the viewer's score (the movie's… | ☐ |
-| `C-FD0C5DCD` | Pickup world icons | The drops' decorators are drawn from `Decorator.gfx`'s exported `AmmoPickup` / `GrenadePickup` over each lying drop within 75 m (the blueprints' `decorator_occlusion_distance`, read as a draw range), 0.6 m above it, full size up to 5 m and 55 % at 75 m, fading over the last 15 % of the range, through walls, for a… | How the engine applies the occlusion distance; whether the icon hides behind walls | same | Pickup world icons: compare with SM1 by feel or video. Ours: The drops' decorators are drawn from Decorator.gfx's exported… | ☐ |
+| `C-FD0C5DCD` | Pickup world icons | The drops' decorators are drawn from `Decorator.gfx`'s exported `AmmoPickup` / `GrenadePickup` over each lying drop within 20 m (b8b round 3, the owner's call 2026-12-08; the blueprints' `decorator_occlusion_distance` is 75, the range until then), 0.6 m above it, a third of the stage size up to 5 m and 75 % of that at… | How the engine applies the occlusion distance; whether the icon hides behind walls | same | Pickup world icons: compare with SM1 by feel or video. Ours: The drops' decorators are drawn from Decorator.gfx's exported… | ☐ |
+| `C-E9E0CEA9` | Contested capture point pulses (b8b round 3, owner 2026-12-08, lead 52 items 20-22) | A contested point's marker in the world and on the edge pins (NEW banner or ORIGINAL triangle, CAPTURE / DEFEND, bar) has no frame around it and pulses in opacity: 1 s period, never below 35 %; the ORIGINAL triangle pulses instead of the movie's combat flash, also under the faithful profile (the owner's call); the… | The original's contested look beyond the triangle's flash state | Seize point HUD: colour states | Contested capture point pulses (b8b round 3, owner…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: A contested point's marker in the world and on the edge pins (NEW… | ☐ |
 
 ### Not yet reproduced
 

@@ -7,12 +7,15 @@ namespace SmFormats.Tests;
 public sealed class PickupMarkRulesTests
 {
     [Fact]
-    public void ShownToTheLivingWithinTheBlueprintsRange()
+    public void ShownToTheLivingWithinTwentyMetres()
     {
-        Assert.Equal(75f, PickupMarkRules.Range);
+        // b8b round 3 (owner 2026-12-08, lead 52 items 20-22): 20 m, not the blueprints' 75 (kept as DataRange).
+        Assert.Equal(75f, PickupMarkRules.DataRange);
+        Assert.Equal(20f, PickupMarkRules.Range);
         Assert.True(PickupMarkRules.Shown(0f, true));
-        Assert.True(PickupMarkRules.Shown(75f, true));
-        Assert.False(PickupMarkRules.Shown(75.1f, true));
+        Assert.True(PickupMarkRules.Shown(20f, true));
+        Assert.False(PickupMarkRules.Shown(20.1f, true));
+        Assert.False(PickupMarkRules.Shown(25f, true));
         Assert.False(PickupMarkRules.Shown(10f, false));   // dead: no icons
     }
 
@@ -57,11 +60,15 @@ public sealed class PickupMarkRulesTests
     [Fact]
     public void ShrinksAndFadesWithDistance()
     {
-        Assert.Equal(1f, PickupMarkRules.Scale(2f));
-        Assert.Equal(PickupMarkRules.FarScale, PickupMarkRules.Scale(200f), 3);
-        Assert.True(PickupMarkRules.Scale(40f) < 1f && PickupMarkRules.Scale(40f) > PickupMarkRules.FarScale);
-        Assert.Equal(1f, PickupMarkRules.Alpha(60f));
-        Assert.Equal(0f, PickupMarkRules.Alpha(75f), 3);
-        Assert.InRange(PickupMarkRules.Alpha(70f), 0.01f, 0.99f);
+        // b8b round 3: a third of the old size at every distance it shows, still a little smaller far away.
+        float OldScale(float d) => 1f - 0.45f * Math.Clamp((d - 5f) / 70f, 0f, 1f);   // before b8b round 3 (FarScale 0.55 at 75 m)
+        Assert.Equal(1f / 3f, PickupMarkRules.Scale(2f), 4);
+        Assert.Equal(PickupMarkRules.SizeScale * PickupMarkRules.FarScale, PickupMarkRules.Scale(200f), 4);
+        Assert.True(PickupMarkRules.Scale(12f) < PickupMarkRules.Scale(5f) && PickupMarkRules.Scale(12f) > PickupMarkRules.Scale(20f));
+        foreach (float d in new[] { 1f, 3f, 5f, 10f, 15f, 20f })
+            Assert.InRange(PickupMarkRules.Scale(d) / OldScale(d), 0.25f, 0.34f);   // about a third of the size it had at that distance
+        Assert.Equal(1f, PickupMarkRules.Alpha(16.9f));
+        Assert.Equal(0f, PickupMarkRules.Alpha(20f), 3);
+        Assert.InRange(PickupMarkRules.Alpha(18.5f), 0.01f, 0.99f);
     }
 }

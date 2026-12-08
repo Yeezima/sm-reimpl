@@ -65,14 +65,40 @@ public class PointHudTests
         var l = PointHudRules.Look((PointRel)owner, (PointRel)side, progress, true, true);
         Assert.False(l.Blink);
         Assert.Equal(expected, l.WordColour);
-        Assert.Equal(expected, l.Rim);
+        Assert.Equal(PointSlot.None, l.Rim);   // b8b round 3 (owner 2026-12-08): no box while contested
+        Assert.True(l.Pulse);                  // the whole marker pulses instead
+    }
+
+    /// <summary>
+    /// b8b round 3 (owner 2026-12-08, lead 52 items 20-22): the contested pulse has the capture flash loop's period (1 s) and never goes below 35 %; a point being taken (not contested) keeps its
+    /// blinking frame and does not pulse; the client draws no frame for a contested marker and multiplies every part of it (art, word, bar; ORIGINAL triangle too) by the pulse, not the corner row.
+    /// </summary>
+    [Fact]
+    public void Contested_markers_pulse_without_a_box()
+    {
+        Assert.Equal(1f, PointHudRules.ContestPulsePeriod);
+        Assert.Equal(1f, PointHudRules.ContestPulse(0), 4);
+        Assert.Equal(PointHudRules.ContestPulseFloor, PointHudRules.ContestPulse(0.5), 4);
+        Assert.Equal(1f, PointHudRules.ContestPulse(1.0), 4);
+        Assert.Equal(0.35f, PointHudRules.ContestPulseFloor);
+        for (int i = 0; i < 100; i++) Assert.InRange(PointHudRules.ContestPulse(i * 0.0137), 0.35f - 1e-4f, 1f + 1e-4f);
+        var taking = PointHudRules.Look(N, F, 0.5f, false, true);
+        Assert.False(taking.Pulse);
+        Assert.Equal(PointSlot.CaptureOurs, taking.Rim);
+        Assert.False(PointHudRules.Look(F, N, 1f, false, false).Pulse);
+        var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
+        Assert.Contains("float blink = (p.Contested ? ContestPulseNow : PointBlink(p)) * alpha;", point);
+        Assert.Contains("float alpha = look.Pulse ? ContestPulseNow : 1f, k;", point);
+        Assert.Contains("alpha *= a; k = pts.StandardScale * fade;", point);
+        string row = point[point.IndexOf("if (_rowDraws.Count > 0 && neu)", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("ContestPulse", row[..row.IndexOf("/// <summary>b8b round 3: the contested pulse now", StringComparison.Ordinal)]);   // the corner row unchanged
     }
 
     [Fact]
     public void Contested_from_nothing_stays_white_without_a_rim()
     {
         var l = PointHudRules.Look(N, N, 0f, true, false);
-        Assert.Equal((PointSlot.Neutral, PointSlot.None), (l.WordColour, l.Rim));
+        Assert.Equal((PointSlot.Neutral, PointSlot.None, true), (l.WordColour, l.Rim, l.Pulse));
     }
 
     [Theory]
