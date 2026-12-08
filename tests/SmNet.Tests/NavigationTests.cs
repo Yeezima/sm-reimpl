@@ -507,9 +507,10 @@ public class NavigationTests(ITestOutputHelper output)
         var background = new NavAgent(g) { Background = true };
         var first = background.Steer(from, true, goal, 0);
         Assert.False(first.HasPath);   // nothing yet: a straight walk at the goal until the search lands
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        double t = 0;
-        while (background.Path is null && watch.Elapsed < TimeSpan.FromSeconds(10)) { Thread.Sleep(5); background.Steer(from, true, goal, t += 0.01); }
+        // flaky-tests-1208: wait on the search itself (bounded: only a hang reaches 60 s), not on a 10 s wall clock a starved thread pool outran; the next Steer takes its path.
+        Assert.NotNull(background.LastPlanTask);
+        Assert.True(background.LastPlanTask!.Wait(TimeSpan.FromSeconds(60)), "the background search finished");
+        background.Steer(from, true, goal, 0.01);
         Assert.NotNull(background.Path);
         Assert.Equal(sync.Path!.Waypoints, background.Path!.Waypoints);
         Assert.Equal(1, background.Plans);

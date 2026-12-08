@@ -250,10 +250,10 @@ public class NavJumpResumeTests
                 Interlocked.Decrement(ref running);
                 return whole;
             }
-            var a = Task.Run(() => NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () => Builder(ref aBuilds, wait: true), out _));
+            var a = OwnThread(() => NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () => Builder(ref aBuilds, wait: true), out _));
             Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
             string bNote = "";
-            var b = Task.Run(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", keyB, graph.NodeCount, () => Builder(ref bBuilds, wait: false), out string n); bNote = n; return s; });
+            var b = OwnThread(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", keyB, graph.NodeCount, () => Builder(ref bBuilds, wait: false), out string n); bNote = n; return s; });
             Assert.False(b.Wait(TimeSpan.FromSeconds(3)));   // the other key waits for the map's build
             Assert.Equal(0, Volatile.Read(ref bBuilds));
             release.Set();
@@ -279,15 +279,15 @@ public class NavJumpResumeTests
             using var started = new ManualResetEventSlim();
             using var release = new ManualResetEventSlim();
             int aBuilds = 0, bBuilds = 0, aAgainBuilds = 0;
-            var a = Task.Run(() => NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () =>
+            var a = OwnThread(() => NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () =>
             {
                 Interlocked.Increment(ref aBuilds); started.Set(); release.Wait(TimeSpan.FromSeconds(60)); return whole;
             }, out _, lockPerKey: true));
             Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
             string aAgainNote = "";
-            var aAgain = Task.Run(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () => { Interlocked.Increment(ref aAgainBuilds); return whole; }, out string n, lockPerKey: true); aAgainNote = n; return s; });
+            var aAgain = OwnThread(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", keyA, graph.NodeCount, () => { Interlocked.Increment(ref aAgainBuilds); return whole; }, out string n, lockPerKey: true); aAgainNote = n; return s; });
             // the other side's key does not wait for the first build
-            var b = Task.Run(() => NavCache.LoadOrBuildJumps(dir, "gap", keyB, graph.NodeCount, () => { Interlocked.Increment(ref bBuilds); return whole; }, out _, lockPerKey: true));
+            var b = OwnThread(() => NavCache.LoadOrBuildJumps(dir, "gap", keyB, graph.NodeCount, () => { Interlocked.Increment(ref bBuilds); return whole; }, out _, lockPerKey: true));
             Assert.True(b.Wait(TimeSpan.FromSeconds(30)), "the other key builds beside the first");
             Assert.Equal(1, bBuilds);
             Assert.False(a.IsCompleted);
@@ -303,6 +303,12 @@ public class NavJumpResumeTests
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
+
+    /// <summary>
+    /// flaky-tests-1208: runs <paramref name="work"/> on a thread of its own, not the thread pool. These tests block threads on purpose (a build held at a gate, a waiter polling the lock), and in a
+    /// full test run the pool was starved so long that a Task.Run build had not even started after 30 s; a dedicated thread starts at once, so the waits below see the lock behaviour, not the pool.
+    /// </summary>
+    static Task<T> OwnThread<T>(Func<T> work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     static void InterlockedMax(ref int target, int value)
     {
@@ -392,14 +398,14 @@ public class NavJumpResumeTests
             using var started = new ManualResetEventSlim();
             using var release = new ManualResetEventSlim();
             int firstBuilds = 0, secondBuilds = 0;
-            var first = Task.Run(() => NavCache.LoadOrBuildJumps(dir, "gap", key, graph.NodeCount, () =>
+            var first = OwnThread(() => NavCache.LoadOrBuildJumps(dir, "gap", key, graph.NodeCount, () =>
             {
                 firstBuilds++; started.Set(); release.Wait(TimeSpan.FromSeconds(60));
                 return NavJumpSet.Build(graph, world, Team.None, Config, Assault, Options, default, NavCache.JumpParts(dir, "gap", key, graph.NodeCount), Chunk);
             }, out _));
             Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
             string secondNote = "";
-            var second = Task.Run(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", key, graph.NodeCount, () => { secondBuilds++; return whole; }, out string n); secondNote = n; return s; });
+            var second = OwnThread(() => { var s = NavCache.LoadOrBuildJumps(dir, "gap", key, graph.NodeCount, () => { secondBuilds++; return whole; }, out string n); secondNote = n; return s; });
             Assert.False(second.Wait(TimeSpan.FromSeconds(3)));   // the map is being built: it waits instead of building beside it
             release.Set();
             Assert.True(first.Wait(TimeSpan.FromSeconds(60)) && second.Wait(TimeSpan.FromSeconds(60)));   // bounded: fails instead of hanging

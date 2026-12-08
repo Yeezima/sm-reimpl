@@ -52,7 +52,7 @@ public class BotBrainSeamTests
         var work = new BotWork();
         using var done = new ManualResetEventSlim();
         var task = work.Run("lane|1|nav", () => { done.Set(); return 42; }, CancellationToken.None);
-        Assert.True(done.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(done.Wait(TimeSpan.FromSeconds(60)));   // flaky-tests-1208: bounded for a hang only (10 s was outrun by a starved thread pool in full runs)
         SpinWait.SpinUntil(() => false, 50);
         Assert.False(task.IsCompleted);                    // done, but not handed on before the poll
         Assert.Same(task, work.Run("lane|1|nav", () => 7, CancellationToken.None));   // the same key: the same job (a shadow brain shares it)

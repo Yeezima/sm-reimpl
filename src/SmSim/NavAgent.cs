@@ -170,8 +170,13 @@ public sealed class NavAgent(NavGraph graph)
     public double JumpWaitSeconds { get; init; } = 3.0;
     /// <summary>Misses (landing off, or the jump never starting) after which a link is no longer planned through by this agent.</summary>
     public int JumpMissLimit { get; init; } = 2;
-    /// <summary>Test aid: milliseconds each background search sleeps before it runs (to land a plan at a chosen moment).</summary>
-    public int SearchDelayMilliseconds { get; init; }
+    /// <summary>
+    /// Test aid (flaky-tests-1208; replaced a fixed delay in milliseconds, which a loaded machine could outrun): each background search waits until this is set (at most 60 s) before it runs,
+    /// so a test lands a plan at the moment it chooses.
+    /// </summary>
+    internal ManualResetEventSlim? SearchGate { get; init; }
+    /// <summary>Test aid (flaky-tests-1208): the last background search started, kept after it is used or dropped, so a test waits on the search itself instead of a fixed time.</summary>
+    internal System.Threading.Tasks.Task? LastPlanTask { get; private set; }
     /// <summary>Jump links this agent no longer plans through.</summary>
     public int ExcludedJumps => _bad.Count;
     /// <summary>Where the flight now under way is meant to land (valid while <see cref="JumpInProgress"/>).</summary>
@@ -231,7 +236,7 @@ public sealed class NavAgent(NavGraph graph)
 
     (NavPath? Path, double Ms) Search(Vector3 position, Vector3 goal, IReadOnlySet<long>? excluded)
     {
-        if (SearchDelayMilliseconds > 0 && Background) Thread.Sleep(SearchDelayMilliseconds);
+        if (Background && SearchGate is { } gate) gate.Wait(TimeSpan.FromSeconds(60));
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         var path = Graph.FindPath(position, goal, excludedJumps: excluded);
         return (path, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -250,6 +255,7 @@ public sealed class NavAgent(NavGraph graph)
         _taskAt = now;
         var graphPosition = position;
         _planTask = System.Threading.Tasks.Task.Run(() => Search(graphPosition, goal, excluded));
+        LastPlanTask = _planTask;
     }
 
     void Apply((NavPath? Path, double Ms) result, Vector3 goal)
