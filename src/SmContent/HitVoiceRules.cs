@@ -6,8 +6,8 @@ namespace SmContent;
 /// <list type="bullet">
 /// <item>A playing on-hit voice is not taken by a voice that is not an on-hit one while at most <see cref="Cap3D"/> (positioned) or <see cref="Cap2D"/> (flat) on-hit voices hold players.</item>
 /// <item>Within that bound an on-hit voice at the cap takes a player whatever the data's priority (from the usual pick: lowest priority, then quietest, then oldest of the unprotected voices).</item>
-/// <item>An on-hit voice that steals passes over voices that have not sounded yet (a start of the same frame whose <c>Play()</c> still waits) while any sounded one can be taken, so a burst of
-/// hits in one frame does not silence its own first hits.</item>
+/// <item>An on-hit voice that steals passes over voices that have not sounded yet (a start of the same frame whose <c>Play()</c> still waits) and other on-hit voices while any other voice
+/// can be taken, so a burst of hits in one frame does not silence its own first hits.</item>
 /// </list>
 /// <c>--old-hit-steal</c> restores the voice cap's steal as before (every voice by priority, quietness and age alone).
 /// </summary>
@@ -27,6 +27,9 @@ public static class HitVoiceRules
     /// <summary>Whether a starting voice takes a player whatever the data's priority: it is an on-hit voice and the on-hit voices of its kind are within the bound.</summary>
     public static bool Overrides(bool on, bool thiefIsHit, int heldHits, bool positioned) => on && thiefIsHit && heldHits <= CapOf(positioned);
 
-    /// <summary>Whether a candidate is passed over in the first round of an on-hit thief's pick: it has not sounded yet (its start waits for the end of the frame).</summary>
-    public static bool PassOver(bool on, bool thiefIsHit, bool candidateSounded) => on && thiefIsHit && !candidateSounded;
+    /// <summary>
+    /// Whether a candidate is passed over in the first round of an on-hit thief's pick: it has not sounded yet (its start waits for the end of the frame), or it is itself an on-hit voice
+    /// (another hit is taken only when no other voice can be).
+    /// </summary>
+    public static bool PassOver(bool on, bool thiefIsHit, bool candidateSounded, bool candidateIsHit = false) => on && thiefIsHit && (!candidateSounded || candidateIsHit);
 }
