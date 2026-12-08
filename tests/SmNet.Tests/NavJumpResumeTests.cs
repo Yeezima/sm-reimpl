@@ -179,7 +179,7 @@ public class NavJumpResumeTests
             using (NavBuildLock.TryAcquire(dir, "moving", heartbeat: TimeSpan.FromMilliseconds(40), stall: TimeSpan.FromSeconds(60)))
             {
                 File.SetLastWriteTimeUtc(moving, old);
-                Assert.True(SpinWait.SpinUntil(() => File.GetLastWriteTimeUtc(moving) > old.AddMinutes(30), TimeSpan.FromSeconds(30)), "the heartbeat refreshes a lock whose build moves on");
+                Assert.True(SpinWait.SpinUntil(() => File.GetLastWriteTimeUtc(moving) > old.AddMinutes(30), HangBound), "the heartbeat refreshes a lock whose build moves on");   // lead 51: the heartbeat is a pool Timer; a starved pool can hold it past 30 s
             }
             string file = NavBuildLock.FileFor(dir, "gap");
             using var held = NavBuildLock.TryAcquire(dir, "gap", heartbeat: TimeSpan.FromMilliseconds(40), stall: TimeSpan.FromMilliseconds(200))!;
