@@ -447,7 +447,7 @@ public sealed partial class GameServer
             bool neverJoined = bot.Connection is null && _clock.Now - bot.StartedAt > ToolBotJoinTimeout;
             if (neverJoined) Log?.Invoke($"dev tools: bot pid {bot.Process.Id} did not join within {ToolBotJoinTimeout.TotalSeconds:0} s; stopped");
             if (!ended && !playerGone && !neverJoined) continue;
-            if (!ended) bot.Process.Stop();
+            if (!ended) StopOffTick(bot.Process);   // flaky-tests-1208: the wait for the exit runs off the tick
             _toolBots.RemoveAt(i);
             _devDirty = true;
         }
@@ -465,11 +465,16 @@ public sealed partial class GameServer
         }
     }
 
-    /// <summary>Stops every bot the tools started (the server's exit; safe to call twice).</summary>
+    /// <summary>
+    /// Stops every bot the tools started (the server's exit; safe to call twice): every process is told to end first, then all of them are waited for at once, within
+    /// <see cref="ToolBotStopWait"/> in all (flaky-tests-1208: it was up to 3 s per bot, one after the other).
+    /// </summary>
     public void StopToolBots()
     {
-        foreach (var bot in _toolBots.ToList()) bot.Process.Stop();
+        var bots = _toolBots.ToList();
         _toolBots.Clear();
+        foreach (var bot in bots) StopOffTick(bot.Process);
+        WaitForToolBotStops(ToolBotStopWait);
     }
 
     /// <summary>Test seam: the state player <paramref name="playerId"/> on a loopback address is sent now (protocol 95: its own god mode in it).</summary>

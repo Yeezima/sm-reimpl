@@ -111,6 +111,7 @@ public class WarfrontCleaveTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]   // a wall-clock budget: the ship runs it alone after the main suite (dotnet test --filter Category=Timing)
     public void A_Warfront_swing_strikes_every_Ork_in_the_volume_with_no_cap_and_the_server_step_stays_cheap()
     {
         var w = Ready(WarfrontWorld());

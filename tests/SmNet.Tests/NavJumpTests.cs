@@ -507,21 +507,32 @@ public class NavJumpTests(ITestOutputHelper output)
     public void A_background_plan_that_lands_after_the_lift_off_does_not_replace_the_path_of_the_flight()
     {
         var (graph, take, goal, flight) = AtTakeOff();
-        var agent = new NavAgent(graph) { Background = true, SearchDelayMilliseconds = 300 };
-        double t = 0;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        while (agent.Path is null && watch.Elapsed < TimeSpan.FromSeconds(10)) { agent.Steer(take, true, goal, t += 0.02, Body(0f)); Thread.Sleep(20); }
+        // flaky-tests-1208: the searches wait on a gate the test opens, and the test waits on the search task itself (bounded: only a hang reaches 60 s), instead of a 300 ms search
+        // delay, a 10 s wall-clock loop and a 700 ms sleep that a loaded machine could outrun.
+        using var gate = new ManualResetEventSlim(true);
+        var agent = new NavAgent(graph) { Background = true, SearchGate = gate };
+        double t = 0.02;
+        agent.Steer(take, true, goal, t, Body(0f));
+        var firstSearch = agent.LastPlanTask;
+        Assert.NotNull(firstSearch);
+        Assert.True(firstSearch!.Wait(TimeSpan.FromSeconds(60)), "the first search finished");
+        agent.Steer(take, true, goal, t += 0.02, Body(0f));
         Assert.NotNull(agent.Path);
-        // A re-plan starts while it waits for the power (the search sleeps 300 ms) ...
+        // A re-plan starts while it waits for the power (the search is held at the gate) ...
+        gate.Reset();
         t += 1.2;
         agent.Steer(take, true, goal, t, Body(0f));
+        var replan = agent.LastPlanTask;
+        Assert.NotSame(firstSearch, replan);
+        Assert.False(replan!.IsCompleted);
         // ... and the press comes with that search still out.
         t += 0.05;
         var press = agent.Steer(take, true, goal, t, Body(100f));
         Assert.True(press.Jump && agent.JumpInProgress);
         int plans = agent.Plans;
         var path = agent.Path;
-        Thread.Sleep(700);   // the search finishes now
+        gate.Set();
+        Assert.True(replan.Wait(TimeSpan.FromSeconds(60)), "the search finishes now");   // it lands during the flight
         for (int k = 0; k < 4; k++)
         {
             t += 0.03;

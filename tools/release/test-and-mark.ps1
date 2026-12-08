@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Runs the ship's checks (dotnet test, then smtool refine-register --check) on this checkout and, when both pass on a clean tree, records it for the
+  Runs the ship's checks (dotnet test without the Timing tests, then the Timing tests alone in a second dotnet test, then smtool refine-register
+  --check) on this checkout and, when all pass on a clean tree, records it for the
   HEAD commit in %LOCALAPPDATA%\sm-reimpl\tmp-build\tested\<commit sha>. A ship (ship.cmd) of the same commit within 24 hours then skips its own
   test run and says so. With uncommitted or untracked changes the checks still run, but nothing is recorded (the tested code is not the commit's).
   Exit 0 = both passed; 1 = a check failed.
@@ -21,10 +22,11 @@ if ($Check) {
 }
 $clean = (Get-TreeState $RepoRoot).Clean
 $clock = [Diagnostics.Stopwatch]::StartNew()
-Write-Host "== dotnet test and refine-register --check on $($sha.Substring(0, 7))$(if (-not $clean) { ' (uncommitted changes: no marker will be written)' })" -ForegroundColor Cyan
+Write-Host "== dotnet test (the main run, then the Timing tests alone) and refine-register --check on $($sha.Substring(0, 7))$(if (-not $clean) { ' (uncommitted changes: no marker will be written)' })" -ForegroundColor Cyan
 $r = Invoke-ReleaseTests $RepoRoot
 $secs = '{0:0}' -f $clock.Elapsed.TotalSeconds
-if ($r.Test -ne 0) { Write-Host "dotnet test failed (exit $($r.Test)) after $secs s; nothing recorded." -ForegroundColor Red; exit 1 }
+if ($r.Test -ne 0) { Write-Host "dotnet test (Category!=Timing) failed (exit $($r.Test)) after $secs s; nothing recorded." -ForegroundColor Red; exit 1 }
+if ($r.Timing -ne 0) { Write-Host "the Timing tests (dotnet test --filter Category=Timing, alone) failed (exit $($r.Timing)) after $secs s; nothing recorded." -ForegroundColor Red; exit 1 }
 if ($r.Refine -ne 0) { Write-Host "refine-register --check failed (exit $($r.Refine)) after $secs s: run smtool refine-register and commit; nothing recorded." -ForegroundColor Red; exit 1 }
 # The tree must have been the same clean commit before and after (a branch switch or an edit during the run would make the marker lie).
 $why = ''
