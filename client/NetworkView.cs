@@ -1878,8 +1878,8 @@ public partial class NetworkView : Node3D
                 }
             }
             GrenadeMarkerFrame(f, me);   // grenade effects: the own grenades' in-flight marker (NetworkView.GrenadeFx.cs)
-            FillDecorators(f, me, centre.Hit);
-            PickupMarkerFrame(f, me);   // fidelity close-out A7: the drops' world icons (NetworkView.Pickups.cs)   // the allies in view (Classic) and the aimed foe; Musou: the aimed player only (NetworkView.Match.cs)
+            FillDecorators(f, me, centre.Hit);   // the allies in view (Classic) and the aimed foe; Musou: the aimed player only (NetworkView.Match.cs)
+            PickupMarkerFrame(f, me);   // fidelity close-out A7: the drops' world icons, Classic PvP only (NetworkView.Pickups.cs)
             f.SpreadRadius = SpreadPixels(me, c);   // weapons/spread: the crosshair ticks open with the scatter (NetworkView.Spread.cs)
             f.ReticleScale = _reticleFovScale;   // ui/crosshair-fov-scale: the crosshair covers the same angle at every FOV (ReticleFovScale)
             // ui/hud-fidelity: the original reticle's spread frame, aim mode and the brace (Hud.Movie.cs).

@@ -207,6 +207,19 @@ public class HudRewardTests
     }
 
     [Fact]
+    public void RoundWinAndAssistLinesAreClassicPvpOnly()
+    {
+        Assert.True(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.None));
+        Assert.True(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.Chaos, SmSim.ContentExtras.Orks));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Defeat, SmSim.Team.Chaos, SmSim.ContentExtras.None));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Draw, SmSim.Team.Chaos, SmSim.ContentExtras.None));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.None, SmSim.ContentExtras.None));   // a free-for-all
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.Musou));
+        Assert.False(RewardTable.RoundWinShown(SmSim.MatchResult.Victory, SmSim.Team.SpaceMarines, SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
+        Assert.False(RewardTable.ClassicPvpLines(SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
+    }
+
+    [Fact]
     public void AssistWatchCountsOnlyNewAssistsInPlay()
     {
         var w = new AssistWatch();

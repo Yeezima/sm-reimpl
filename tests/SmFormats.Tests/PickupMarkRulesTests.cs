@@ -17,6 +17,15 @@ public sealed class PickupMarkRulesTests
     }
 
     [Fact]
+    public void DrawnInClassicPvpOnly()
+    {
+        Assert.True(PickupMarkRules.InMatch(SmSim.ContentExtras.None));
+        Assert.True(PickupMarkRules.InMatch(SmSim.ContentExtras.Orks | SmSim.ContentExtras.Gore));
+        Assert.False(PickupMarkRules.InMatch(SmSim.ContentExtras.Musou));
+        Assert.False(PickupMarkRules.InMatch(SmSim.ContentExtras.Musou | SmSim.ContentExtras.Warfront));
+    }
+
+    [Fact]
     public void ShrinksAndFadesWithDistance()
     {
         Assert.Equal(1f, PickupMarkRules.Scale(2f));
