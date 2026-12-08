@@ -169,7 +169,7 @@ The playtest build holds the Mapmaker (docs/mapmaker.md) and the launcher has a 
 - **PLAY TEST MAP: play test without the Mapmaker open** (owner, 2026-11-28: the editor open beside the game, its server and its bots ran PCs out of memory; a
   launcher button, this PC only). The launcher's third button (`MainForm.PlayTestMap`, `SmLauncher.Core.MapPlaytest`, `PlaytestDialog`) sits beside MAPMAKER, on under the
   same conditions and only when the active build has `mapmaker\playtest.ps1`, `server\SmServer.exe`, `game\sm-reimpl.exe` and `game\sm-reimpl.console.exe` (the tooltip
-  says why it is off). It asks for a saved `.smmap` (Browse... opens `<data>\mapmaker\maps`), the mode, bots per side (0 to 6, default 3) and the side, remembers them
+  says why it is off). It asks for a saved `.smmap` (Browse... opens `<data>\mapmaker\maps`), the mode, bots per side (0 to 6, default 1 since 2026-12-08: each bot is a background copy of the game, docs/mapmaker.md "Play test memory") and the side, remembers them
   in `launcher-settings.json`, and runs **the build's own copy** of the script hidden: `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File
   <version>\mapmaker\playtest.ps1 -Map <file> -Mode <m> -Bots <n> -Side <s> -VersionDir <version> [-SafeMode] -RunTag <tag>` (an argument list, so an install folder
   with spaces is passed whole). **Safe mode:** with "Old GPU / safe mode" ticked, `-SafeMode` gives the game window PLAY's options (`SafeModePolicy`: the Compatibility
