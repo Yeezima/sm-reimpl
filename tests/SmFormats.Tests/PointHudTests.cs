@@ -281,14 +281,25 @@ public class PointHudTests
         var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
         string replay = point[point.IndexOf("void DrawOriginalRow()", StringComparison.Ordinal)..];
         replay = replay[..replay.IndexOf("EndPart();", StringComparison.Ordinal)];
-        Assert.Contains("_rowMarkDraw = PointHudRules.RowRecolour(_opt.Points) is not null;", replay);
+        Assert.Contains("_rowMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;", replay);   // round 2 (review L1): never on --old-hud-redraw
         Assert.True(replay.IndexOf("_rowMarkDraw = PointHudRules", StringComparison.Ordinal) < replay.IndexOf("DrawWalk(", StringComparison.Ordinal));
         Assert.Contains("_rowMarkDraw = false;", replay[replay.IndexOf("DrawWalk(", StringComparison.Ordinal)..]);
         var movie = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.Movie.cs"));
         Assert.Contains("if (_rowMarkDraw) addMod.A = 0.25f;", movie);
         Assert.Contains("if (original && rowAdd is null) _addLayer.Material = _addPlain;", options);
         Assert.Contains("_addRecolour.SetShaderParameter(\"row_enemy_on\", rowAdd is { EnemyOn: true });", options);
-        Assert.Contains("marked = COLOR.a < 0.375 ? 2.0 : COLOR.a < 0.75 ? 1.0 : 0.0;", options);
+        Assert.Contains("marked = COLOR.a < 0.1875 ? 3.0 : COLOR.a < 0.375 ? 2.0 : COLOR.a < 0.75 ? 1.0 : 0.0;", options);
+        // b8b round 2 (review F1): the point markers' added pieces (the ORIGINAL eagle and star) take the markers' colours while an override is set: their own mark (0.125) in the markers'
+        // block, the marker_* uniforms copied from the markers' segment material; the team mark and the row mark keep their meanings; none of it on the --old-hud-redraw path.
+        Assert.Contains("else if (_markerMarkDraw) addMod.A = 0.125f;", movie);
+        Assert.True(movie.IndexOf("if (_rowMarkDraw) addMod.A = 0.25f;", StringComparison.Ordinal) < movie.IndexOf("else if (_markerMarkDraw)", StringComparison.Ordinal)
+            && movie.IndexOf("else if (_markerMarkDraw)", StringComparison.Ordinal) < movie.IndexOf("else if (_recolourDraw) addMod.A = 0.5f;", StringComparison.Ordinal));
+        Assert.Contains("_markerMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;", options);
+        Assert.Contains("_recolourDraw = _segNodes is not null && _opt.Colours != TeamColourSet.Original;", options);
+        Assert.Contains("void EndRecolour() { _recolourDraw = false; _markerMarkDraw = false; }", options);
+        Assert.Contains("BeginMarkerRecolour(); DrawObjectives(vs); EndRecolour();", hud);
+        foreach (var name in new[] { "ally_on", "enemy_on", "enemy_rotate", "ally", "enemy" })
+            Assert.Contains($"_addRecolour.SetShaderParameter(\"marker_{name}\", mr.GetShaderParameter(\"{name}\"));", options);
     }
 
     /// <summary>

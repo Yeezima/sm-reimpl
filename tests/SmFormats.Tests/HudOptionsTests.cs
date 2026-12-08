@@ -306,6 +306,11 @@ public class HudOptionsTests
             Assert.Null(HudShareCode.Decode(CodeOf(body), out var error));
             Assert.Equal(HudShareCode.NewerVersion, error);
         }
+        // b8b round 2 (review nit): a point icon mode this build does not know (a later mode) is refused the same way.
+        var later = bytes[..^1];
+        later[^5] = (byte)(Enum.GetValues<PointIconMode>().Max(m => (int)m) + 1);
+        Assert.Null(HudShareCode.Decode(CodeOf(later), out var iconError));
+        Assert.Equal(HudShareCode.NewerVersion, iconError);
         // 14 numeric fields, RowVisible and the five colour overrides: the fields the point block carries.
         var props = typeof(PointHudSettings).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Where(p => p.CanWrite).Select(p => p.Name).Order().ToArray();
         Assert.Equal(new[] { "BarOffset", "BarScale", "BeamHeight", "BeamIntensity", "BeamWidth", "BlinkSpeed", "CaptureEnemy", "CaptureOurs", "EdgeInset", "EdgeScale", "Flash", "HeldEnemy", "HeldOurs",

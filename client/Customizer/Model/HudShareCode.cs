@@ -141,11 +141,11 @@ public static class HudShareCode
     /// <summary>The point mask's bits this build reads: the numeric fields, RowHidden and one per colour slot. Any other bit is a later field (refused as a newer version).</summary>
     static readonly uint KnownPointBits = (1u << ((int)PointField.Colour0 + PointHudSettings.ColourSlots.Length)) - 1;
 
-    /// <summary>The point block; null when its mask names a field this build does not know.</summary>
+    /// <summary>The point block; null when its icon mode or a field its mask names is one this build does not know.</summary>
     static (PointIconMode Icons, PointHudSettings Points)? ReadPoints(Func<byte> next)
     {
         var icons = (PointIconMode)next();
-        if (!Enum.IsDefined(icons)) icons = PointIconMode.Auto;
+        if (!Enum.IsDefined(icons)) return null;   // b8b round 2 (review nit): a point icon mode added later reads as a newer version, as an unknown field does
         uint mask = R32(next);
         if ((mask & ~KnownPointBits) != 0) return null;
         var p = PointHudSettings.Default;

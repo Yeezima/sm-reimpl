@@ -1035,7 +1035,7 @@ public class W4bRewardTests(ITestOutputHelper output)
         Assert.DoesNotContain(backing.Rewards, r => r.Kind == RewardKind.LongShot);
     }
     /// <summary>
-    /// b8b (W4b review L3 follow-up): the ray and lingering-area wiring through a world step. A rifle kill's fatal hit carries its shot distance (the ray's own distance, so it equals the hit's
+    /// b8b (W4b review L3 follow-up): the ray and lingering-area wiring through a world step (the cone's: MeltaTests' first test). A rifle kill's fatal hit carries its shot distance (the ray's own distance, so it equals the hit's
     /// <see cref="HitEvent.Distance"/>); a lingering area's later applications carry the distance from the launch point, not -1.
     /// </summary>
     [Fact]
@@ -1064,5 +1064,9 @@ public class W4bRewardTests(ITestOutputHelper output)
         output.WriteLine($"lingering: {splash.Count} splash hits, shot distances {string.Join(",", splash.Select(h => h.ShotDistance.ToString("F1")))}");
         Assert.True(splash.Count >= 2, "the detonation and at least one later application hit");
         Assert.All(splash, h => Assert.True(h.ShotDistance >= 0f, $"tick {h.Tick}: shot distance {h.ShotDistance}"));
+        // b8b round 2 (review L2): every later application measures what the detonation measured (launch point to the blast's centre), not the area's own position (about 0 m).
+        float detonation = splash[0].ShotDistance;
+        Assert.True(detonation >= 10f, $"the detonation measured {detonation} m from the launch");
+        Assert.All(splash, h => Assert.Equal(detonation, h.ShotDistance, 3));
     }
 }

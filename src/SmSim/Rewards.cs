@@ -46,7 +46,7 @@ public static class ServerRewards
     /// <summary>
     /// The Long Shot's distance for a kill (batch 8, W4b review L3): the fatal hit's own shot-time distance (<see cref="HitEvent.ShotDistance"/>: a ray or cone shot along the shot with the victim
     /// rewound, as the hit itself used; a projectile from its muzzle at launch to the victim at the impact or blast), so a killer who moved, died or respawned after firing is measured where the
-    /// shot left. Only a hit without one (a lingering area) falls back to the killer's and victim's positions at the end of the kill tick (as before).
+    /// shot left (a lingering area's later applications from the launch point, b8b). Only a hit without one falls back to the killer's and victim's positions at the end of the kill tick (as before).
     /// </summary>
     public static float KillDistance(HitEvent? fatal, Vector3 killerAtTickEnd, Vector3 victimAtTickEnd) =>
         fatal is { ShotDistance: >= 0f } h && float.IsFinite(h.ShotDistance) ? h.ShotDistance : Vector3.Distance(killerAtTickEnd, victimAtTickEnd);
