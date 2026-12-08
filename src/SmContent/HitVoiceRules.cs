@@ -1,0 +1,32 @@
+namespace SmContent;
+
+/// <summary>
+/// sound-reliability-1209 (ours; client sound only, the voice caps unchanged at 48 positioned and 16 flat): how on-hit voices (a ranged impact on a body or the level, the shooter's hit
+/// confirmation, a melee hit, a blast's damage smack: every voice of a <c>SoundSystem.HitCall</c>) fare at a full voice cap.
+/// <list type="bullet">
+/// <item>A playing on-hit voice is not taken by a voice that is not an on-hit one while at most <see cref="Cap3D"/> (positioned) or <see cref="Cap2D"/> (flat) on-hit voices hold players.</item>
+/// <item>Within that bound an on-hit voice at the cap takes a player whatever the data's priority (from the usual pick: lowest priority, then quietest, then oldest of the unprotected voices).</item>
+/// <item>An on-hit voice that steals passes over voices that have not sounded yet (a start of the same frame whose <c>Play()</c> still waits) while any sounded one can be taken, so a burst of
+/// hits in one frame does not silence its own first hits.</item>
+/// </list>
+/// <c>--old-hit-steal</c> restores the voice cap's steal as before (every voice by priority, quietness and age alone).
+/// </summary>
+public static class HitVoiceRules
+{
+    /// <summary>The most positioned on-hit voices protected at once (ours: a third of the 48; beyond it on-hit voices are stolen as any other).</summary>
+    public const int Cap3D = 16;
+    /// <summary>The most flat (non-positioned) on-hit voices protected at once (ours: the hit confirmations' smack layers; a third of the 16, rounded up).</summary>
+    public const int Cap2D = 6;
+
+    /// <summary>The protection bound of a kind.</summary>
+    public static int CapOf(bool positioned) => positioned ? Cap3D : Cap2D;
+
+    /// <summary>Whether a playing voice is kept from a thief: it is an on-hit voice, the thief is not, and the on-hit voices holding players of its kind (<paramref name="heldHits"/>) are within the bound.</summary>
+    public static bool Protects(bool on, bool victimIsHit, bool thiefIsHit, int heldHits, bool positioned) => on && victimIsHit && !thiefIsHit && heldHits <= CapOf(positioned);
+
+    /// <summary>Whether a starting voice takes a player whatever the data's priority: it is an on-hit voice and the on-hit voices of its kind are within the bound.</summary>
+    public static bool Overrides(bool on, bool thiefIsHit, int heldHits, bool positioned) => on && thiefIsHit && heldHits <= CapOf(positioned);
+
+    /// <summary>Whether a candidate is passed over in the first round of an on-hit thief's pick: it has not sounded yet (its start waits for the end of the frame).</summary>
+    public static bool PassOver(bool on, bool thiefIsHit, bool candidateSounded) => on && thiefIsHit && !candidateSounded;
+}

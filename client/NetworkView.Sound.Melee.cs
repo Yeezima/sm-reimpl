@@ -80,6 +80,7 @@ public partial class NetworkView
     {
         if (_soundTriggers is null || _sound is null || _config is null || NoMeleeSounds) return null;
         var where = victimPosition + new System.Numerics.Vector3(0f, 0f, 1.2f);
+        using var call = HitCall(HitCallClass.Melee, source, $"P{victimId}");   // sound-reliability-1209 (a data hit's own call nests in this one)
         string path = attacker.PlayerId == _client?.PlayerId ? (charge ? "M3" : "M2") : charge ? "M6" : "M5";
         // sound/original-hits: a swing's hit is the data's event for its ability and rank (no synth, no layer).
         if (!charge && ProceduralHitSound(attacker, charge, dash) is null)

@@ -70,6 +70,7 @@ public partial class NetworkView
             if (LogSound("melee")) GD.Print($"MELEE HIT SOUND t {_connectedFor:F3} P{attacker.PlayerId} melee on {target} ({source}) wargear {wargear ?? "-"} strike {strike} ability {(ability.Length > 0 ? ability : "-")} rank {rank}: no hit sound in the data");
             return null;
         }
+        using var call = HitCall(HitCallClass.Melee, source, target);   // sound-reliability-1209
         foreach (var evt in events)
         {
             var e = new SoundEmitter { Position = at, Label = $"melee hit on {target}", OneShot = true };

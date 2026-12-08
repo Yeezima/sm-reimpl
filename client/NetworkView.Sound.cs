@@ -227,10 +227,32 @@ public partial class NetworkView
         }
         foreach (var f in SoundTriggers.PlayerBlueprints.Select(_soundTriggers.File).OfType<SoundFile>())
             foreach (var tag in new[] { "evt_left_foot", "evt_left_foot_rush" }) foreach (var b in f.Tag(tag)) names.Add(b.StartEvent);
+        if (!OldHitPrefetch) PrefetchHitSounds(names, own.OfType<string>(), me is { } m3 ? MeleeWargear(m3) : null);   // sound-reliability-1209: every on-hit sound decoded ahead
         var wems = names.Where(n => n.Length > 0).SelectMany(_audio.WemsOf).Distinct().ToList();
         _sound.Prefetch(wems);
         GD.Print($"sound: prefetching {wems.Count} wems of {names.Count} events ({string.Join(", ", names.Take(8))})");
         PrefetchMatchSounds();   // the Ork's lines are decoded when the first Ork shows (SoundOrk)
+    }
+
+    /// <summary><c>--old-hit-prefetch</c> (restore switch, sound-reliability-1209): only the own weapons' impacts and the own melee weapon's first hit sound are decoded ahead, as before.</summary>
+    static readonly bool OldHitPrefetch = OS.GetCmdlineUserArgs().Contains("--old-hit-prefetch");
+
+    /// <summary>
+    /// sound-reliability-1209: the on-hit sounds a match can call, decoded ahead so no first hit waits for its decode (a voice later than <see cref="SoundSystem.MaxLate"/> is dropped):
+    /// every weapon's impact (others' shots), the own weapons' hit confirmations (the Stalker's own included) and every ability's hit events of the own melee weapon.
+    /// </summary>
+    void PrefetchHitSounds(HashSet<string> names, IEnumerable<string> ownWeapons, string? melee)
+    {
+        if (_soundTriggers is null || _config is null) return;
+        foreach (var w in _config.Weapons) if (_soundTriggers.HitSound(w.Name) is { } hit) names.Add(hit);
+        foreach (var w in ownWeapons)
+        {
+            if (_soundTriggers.File(w) is { } f) foreach (var b in f.Of("player_hit_something_action")) if (StalkerHitConfirm.EventFor(SoundNameOf(w), b.StartEvent) is { } confirm) { names.Add(confirm); names.Add(b.StartEvent); }
+        }
+        if (melee is not null)
+            foreach (var key in _soundTriggers.MeleeAbilityContainers.Keys)
+                if (string.Equals(key.Wargear, melee, StringComparison.OrdinalIgnoreCase))
+                    foreach (var e in _soundTriggers.MeleeHitEvents(melee, key.Ability, key.Secondary)) names.Add(e);
     }
 
     Vector3 ToGodot(System.Numerics.Vector3 v) =>
@@ -238,6 +260,12 @@ public partial class NetworkView
 
     /// <summary><c>--regen-sound-old</c> (owner decision 2026-10-31): the armour regeneration sound at its earlier level, without the half volume and range.</summary>
     static bool RegenSoundOld => OS.GetCmdlineUserArgs().Contains("--regen-sound-old");
+
+    /// <summary>sound-reliability-1209: opens an on-hit sound call on the sound system (default: none).</summary>
+    HitCallScope HitCall(HitCallClass cls, string source, string subject) => _sound?.HitCall(cls, source, subject) ?? default;
+
+    /// <summary>A level impact's subject for the audit: its place to the metre.</summary>
+    static string WorldSubject(System.Numerics.Vector3 end) => $"w{MathF.Round(end.X)},{MathF.Round(end.Y)},{MathF.Round(end.Z)}";
 
     void CountSound(string kind) => _soundKinds[kind] = _soundKinds.GetValueOrDefault(kind) + 1;
 
@@ -748,6 +776,7 @@ public partial class NetworkView
                 var (end, hit, surface, _, _, victim) = TraceOwn(me, weapon);
                 if (hit != ShotHit.None)
                 {
+                    using var call = HitCall(hit == ShotHit.World ? HitCallClass.WorldImpact : HitCallClass.BodyImpact, "own shot", hit == ShotHit.World ? WorldSubject(end) : $"P{victim}");   // sound-reliability-1209
                     var at = new SoundEmitter { Position = ToGodot(end), Label = $"impact of P{_client.PlayerId}", OneShot = true };
                     var offset = ImpactSounds.ImpactOffset(ImpactTreatmentArg, hitSound, hitScan: weapon.Delivery == DeliveryKind.Raycast);   // sound/impacts: the owner's deeper, muddier impacts
                     if (hit == ShotHit.World) { at.Switches.Set(AudioCatalog.MaterialType, Fnv.Hash32(Surfaces.NameOf(surface))); PostLevelImpact(hitSound, at, offset); }
@@ -791,6 +820,7 @@ public partial class NetworkView
         if (_soundTriggers.HitSound(_config.Weapons[shot.Weapon].Name) is not { } hitSound) return;
         int shotVictim = shot.Hit is ShotHit.Body or ShotHit.Head ? VictimAt(shot.End, shot.Shooter) : -1;
         if (shot.Hit is ShotHit.Body or ShotHit.Head) OrkShotHit(shotVictim, shot.Hit, shot.Weapon);   // Ork O8: a remote Ork grunts at a hit
+        using var call = HitCall(shot.Hit == ShotHit.World ? HitCallClass.WorldImpact : HitCallClass.BodyImpact, "other shot", shot.Hit == ShotHit.World ? WorldSubject(shot.End) : $"P{shotVictim}");   // sound-reliability-1209
         var at = new SoundEmitter { Position = ToGodot(shot.End), Label = $"impact of P{shot.Shooter}", OneShot = true };
         // sound/impacts: the owner's deeper, muddier impacts; a cone shot (the melta) is not a ballistic one.
         var offset = ImpactSounds.ImpactOffset(ImpactTreatmentArg, hitSound, hitScan: _config.Weapons[shot.Weapon].Delivery == DeliveryKind.Raycast);
@@ -850,7 +880,7 @@ public partial class NetworkView
             }
         }
         else if (rangedConfirm && !hits.LastSplash && Loadouts.InHand(_config, me) is { } w && _soundTriggers.File(w.Name) is { } wf && wf.Of("player_hit_something_action").FirstOrDefault() is { } confirm)
-            HitConfirmSound(confirm, hits, w.Name);
+            HitConfirmSound(confirm, hits, w.Name, "report");
         if (!hits.LastMelee && !hits.LastSplash) LateBodyImpact(hits);   // hit-signatures R3b: an own ranged hit whose body impact never sounded gets one, late (Classic only)
     }
 
@@ -868,9 +898,10 @@ public partial class NetworkView
     /// change; the default until sound/original-hits, now `--hit-confirm soft`) plays only the smack layer (no material) pitched down, low-passed and 10 dB quieter, once per <see cref="ImpactSounds.HitConfirmCooldown"/>, and on a
     /// kill the data's kill layer as well (the death state set as the data's own <c>play_set_state_death_*</c> events do).
     /// </summary>
-    void HitConfirmSound(SoundBinding confirm, HitReport hits, string? wargear = null)
+    void HitConfirmSound(SoundBinding confirm, HitReport hits, string? wargear = null, string source = "report")
     {
         if (_client is null || _audio is null || _sound is null || HitConfirmArg == HitConfirmMode.Off || confirm.StartEvent.Length == 0) return;
+        using var call = HitCall(HitCallClass.Confirm, source, $"P{hits.LastVictim}");   // sound-reliability-1209
         // sound/stalker-hit-confirm (owner 2026-11-09): the Stalker / Daemon Eye Bolter's confirm is the data's play_stalker_smack at the data's level, on the shooter.
         wargear = SoundNameOf(wargear);   // an added weapon by its sound source's name (the autocannon: the Stalker's confirm)
         bool stalker = !OldStalkerHitConfirm && HitConfirmArg == HitConfirmMode.Data && StalkerHitConfirm.Is(wargear);
