@@ -169,7 +169,8 @@ try {
                 Drop-Lock; $env:APPDATA = $realAppData
                 $crowd = Get-Content -LiteralPath (Join-Path $dir 'client.log') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^musou: t ' } | Select-Object -Last 1
                 Say "$label ended; last crowd line: $crowd"
-                $results += "$label|$(if ($ok -and (Test-Path -LiteralPath (Join-Path $dir 'trace.csv'))) { 'done' } else { 'blocked' })|$dir|$t0"
+                $hasOut = (Test-Path -LiteralPath (Join-Path $dir 'trace.csv')) -or [bool](Select-String -LiteralPath (Join-Path $dir 'client.log') -Pattern 'perf: SUMMARY' -Quiet -ErrorAction SilentlyContinue)   # a build without the harness (crowd) has only the probe
+                $results += "$label|$(if ($ok -and $hasOut) { 'done' } else { 'blocked' })|$dir|$t0"
             }
             else { throw "unknown row kind '$kind'" }
         }
