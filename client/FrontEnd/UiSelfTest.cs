@@ -344,6 +344,7 @@ public sealed partial class UiSelfTest : Node
         await PadBackChecks();   // ui/pad-b-back: B on the controller backs out of menus (UiSelfTest.PadBack.cs)
         await MenuChecks();   // ui/menu-rebuild: the tree, JOIN SERVER, the bot buttons (UiSelfTest.Menus.cs)
         await MenuVideoChecks();   // the main menu's video loop (UiSelfTest.MenuVideo.cs)
+        await MainMenuV2Checks();   // main menu v2: rocks, frame mirror, 1:1 overlay (UiSelfTest.MainMenuV2.cs)
         await OptionsChecks();   // ui/menu-rebuild: the options' rows, effects and persistence
         await OptionsSaveChecks();   // the coalesced, checked save (Codex review S4)
         await ConceptChecks();   // ui/concept-redesign phase 1: the steel kit, the main menu and OPTIONS in the concept's layout (UiSelfTest.Concept.cs)
