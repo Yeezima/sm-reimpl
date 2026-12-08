@@ -270,6 +270,15 @@ public static class SyntheticWwiseWriter
             w.Write(new byte[24]);
         }));
 
+    /// <summary>A music random/sequence container as the reader takes it: node base, the segment IDs, then 40 bytes of tail that are not read (survey-extras, the menu music).</summary>
+    public static Obj MusicRandomSequence(uint id, Node node, uint[] segments) =>
+        new(HircType.MusicRandomSequence, id, Build(w =>
+        {
+            NodeBase(w, node);
+            w.Write((uint)segments.Length); foreach (var s in segments) w.Write(s);
+            w.Write(new byte[40]);
+        }));
+
     /// <summary>A music track as the reader takes it: one Vorbis source, then a tail that is not read (match flow).</summary>
     public static Obj MusicTrack(uint id, uint sourceId, HircStreamType stream = HircStreamType.Streamed, uint fileId = 0) =>
         new(HircType.MusicTrack, id, Build(w =>

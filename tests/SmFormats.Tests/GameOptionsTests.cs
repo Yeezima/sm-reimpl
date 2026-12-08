@@ -101,6 +101,8 @@ public sealed class GameOptionsTests
         Assert.Equal(SoundCategory.Music, GameOptions.CategoryOf("play_mp_sm_victory"));
         Assert.Equal(SoundCategory.Music, GameOptions.CategoryOf("play_mp_chaos_loss"));
         Assert.Equal(SoundCategory.Music, GameOptions.CategoryOf("play_mp_countdown"));
+        foreach (var music in SmContent.MusicCues.MusicEvents) Assert.Equal(SoundCategory.Music, GameOptions.CategoryOf(music));   // survey-extras: the menu music and the stingers
+        Assert.Equal(SmContent.MusicCues.MusicEvents, GameOptions.MusicEvents);   // the model's copy of the list stays the same
         Assert.Equal(SoundCategory.Effects, GameOptions.CategoryOf("play_bolter_fire"));
         Assert.Equal(-80f, GameOptions.VolumeDb(0f));
     }

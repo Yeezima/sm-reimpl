@@ -36,6 +36,9 @@ public partial class NetworkView
             if (_client is { Status: ClientStatus.Connected } c)
                 c.SendExtrasCommand(WarfrontWire.CommandTag, WarfrontWire.Encode(new WarfrontClientCommand(WarfrontClientCommandKind.Pick, Slot: slot, Pick: index)));
         };
+        // survey-extras (2026-12-08): the original's level-up stinger play_level_up (UI_In_Game) on the LEVEL N banner; --no-level-up-stinger keeps it silent as before.
+        if (!bot && !CmdFlag("no-level-up-stinger"))
+            host.Model.LevelUp += level => PostUiEvent(SmContent.MusicCues.LevelUp, $"level up stinger (level {level})", once: true);
         AddChild(host);
         return _wfProgression = host;
     }

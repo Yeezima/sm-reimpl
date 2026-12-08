@@ -196,6 +196,6 @@ public class OrkSoundTests
         Assert.Equal("Play_Menu_Move", UiSoundRules.Move);
         Assert.Equal("Play_Menu_Select", UiSoundRules.Select);
         Assert.Equal("Play_Menu_Back", UiSoundRules.Back);
-        Assert.Equal(new[] { "init", "in_game_default" }, AudioCatalog.UiPackages);
+        Assert.Equal(new[] { "init", "in_game_default", "fe_ui" }, AudioCatalog.UiPackages);   // fe_ui: the menu music (survey-extras)
     }
 }
