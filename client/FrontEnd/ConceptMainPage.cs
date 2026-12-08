@@ -74,7 +74,27 @@ public sealed partial class ConceptMainPage : UiKit.MenuPage
         Place();
     }
 
-    int VisibleRows() => Rows.GetChildren().OfType<Control>().Count(c => c.Visible);
+    // Repair F1 (2026-12-09): between two windows of the same shape (16:9 to 16:9, F11) the page keeps its virtual size, so Resized never fires and the fitted copy would be stretched.
+    // The viewport's size change re-places the page, deferred so UiType.ApplyWindow has set the new window scale first. Subscribed while in the tree (the page may leave and re-enter it).
+    Viewport? _scaleViewport;
+
+    public override void _EnterTree()
+    {
+        base._EnterTree();
+        _scaleViewport = GetViewport();
+        _scaleViewport.SizeChanged += OnWindowScale;
+    }
+
+    public override void _ExitTree()
+    {
+        if (_scaleViewport is { } viewport && IsInstanceValid(viewport)) viewport.SizeChanged -= OnWindowScale;
+        _scaleViewport = null;
+        base._ExitTree();
+    }
+
+    void OnWindowScale() => Callable.From(() => { if (IsInstanceValid(this) && IsInsideTree()) Place(); }).CallDeferred();
+
+    int VisibleRows() =>Rows.GetChildren().OfType<Control>().Count(c => c.Visible);
 
     protected override void Place()
     {

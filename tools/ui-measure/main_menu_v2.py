@@ -7,13 +7,20 @@ Bevels, outline, the letters' drop shadow, the crest, the nameplate and the plat
 The chain that makes overlay-main.png: godot.cmd -- --build-panel01 (UiTextureBuilder.P01Overlay), then wordmark_recut.py (the 2026-11-18 wordmark from the owner's reference), then this script.
 The re-cut replaced the wordmark band and the rock under it after P01Overlay, so these fixes run last, on the re-cut overlay (the file as committed at game aa72f76ac).
 The output carries a PNG text key, and an input that already has it is refused, so the fixes are never applied twice.
-usage: python -I main_menu_v2.py <overlay-main.png before v2> <out.png>
+Re-cut guard (review F7, 2026-12-09): every coordinate is tuned to that one input, so the input's sha256 must be INPUT_SHA256 (overlay-main.png at game aa72f76ac). Any other input, a
+re-cut of the overlay, a re-saved v2 output (a plain re-save drops the text key) or another tool's save, stops with exit 2 and a message: re-tune the coordinates against the new
+picture, then pass --force. With INPUT_SHA256 the output is byte-identical to OUTPUT_SHA256 with numpy 2.5.5 and Pillow 13.0.0 (the blur and polygon code set the bytes; other
+versions may differ by a few levels: compare by eye, then update OUTPUT_SHA256).
+usage: python -I main_menu_v2.py <overlay-main.png before v2> <out.png> [--force]
 """
+import hashlib
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, PngImagePlugin
 
 MARK = "sm-reimpl-main-menu-v2"
+INPUT_SHA256 = "42ddbec307bf62e15ccd8e5ce4d82f83470d6d9a80685876ae5929475532da48"   # client/assets/ui/overlay-main.png at game aa72f76ac (after wordmark_recut.py)
+OUTPUT_SHA256 = "302a8e7ef918b46cf58e0935ad1dd38c15639dd4cf8730292d909b32e5c4b3ea"   # the committed overlay-main.png (numpy 2.5.5, Pillow 13.0.0)
 
 
 def blur(a, r):
@@ -28,7 +35,9 @@ def rocks(rgb, alpha):
     ZX0, ZX1, ZY0, ZY1 = 0, 440, 400, 872
     rock = np.zeros((ZY1 - ZY0, ZX1 - ZX0, 3), np.float32)
     wsum = np.zeros((ZY1 - ZY0, 1, 1), np.float32)
-    for sy0, sy1, dy0 in [(96, 416, ZY0 - 40), (120, 330, ZY0 + 250)]:   # (source y0, y1, destination y0): the masonry above, two courses down
+    # (source y0, y1, destination y0): the masonry above, two courses down. The second clone runs 18 px past the zone's bottom (repair F5, 2026-12-09), so its feather never
+    # ends inside the zone: before, it stopped at y 860, rows 860-872 had no stone and the mask blended them toward black (a hard ledge).
+    for sy0, sy1, dy0 in [(96, 416, ZY0 - 40), (120, 360, ZY0 + 250)]:
         b = rgb[sy0:sy1, ZX0:ZX1]
         h = b.shape[0]
         w = np.minimum(np.arange(h) / 40, (h - 1 - np.arange(h)) / 40).clip(0, 1)[:, None, None]   # 40 px feather at the joins
@@ -75,10 +84,12 @@ def frame(cur):
     is traced (the rock wall behind it is cut out); the hand-over is a 30 px blend inside the amber (x 1490-1520). The crest, nameplate, plates and left side are untouched."""
     H, W = cur.shape[:2]
     AX, Y0, Y1, XB0, XB1 = 1028, 826, 2046, 1490, 1520
-    left_poly = [(640, 866), (460, 866), (412, 910), (350, 913), (300, 925), (250, 942), (232, 953), (218, 978), (212, 1003), (205, 1010), (175, 1012), (175, 1342), (238, 1346),
+    # The top follows the left steel's own top edge (traced on the input: y 877 right of x 462, the shoulder 917-956), not the dark rock above it (repair F4, 2026-12-09: the first
+    # cut started at y 866 and carried a dark strip above the right top rail and a dark lip along the right shoulder).
+    left_poly = [(640, 877), (462, 877), (420, 914), (395, 917), (330, 918), (310, 928), (300, 931), (275, 940), (250, 949), (232, 957), (218, 979), (212, 1003), (205, 1010), (175, 1012), (175, 1342), (238, 1346),
                  (238, 1690), (195, 1690), (195, 1858), (175, 1858), (175, 2046)]
     mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).polygon(left_poly + [(AX, 2046), (AX, 866)], fill=255)
+    ImageDraw.Draw(mask).polygon(left_poly + [(AX, 2046), (AX, 877)], fill=255)
     mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.2))).astype(np.float32) / 255
     shift = int(round(2 * AX - (W - 1)))   # x' = 2 AX - x
     mir = np.roll(cur[:, ::-1], shift, axis=1)
@@ -158,10 +169,21 @@ def wordmark(img):
 
 
 def main():
-    src, dst = sys.argv[1], sys.argv[2]
+    args = [a for a in sys.argv[1:] if a != "--force"]
+    force = len(args) != len(sys.argv) - 1
+    if len(args) != 2:
+        sys.exit(__doc__)
+    src, dst = args
     im = Image.open(src)
     if MARK in getattr(im, "text", {}):
         sys.exit(f"{src} already has the main menu v2 fixes")
+    with open(src, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    if digest != INPUT_SHA256 and not force:
+        print(f"main_menu_v2.py: REFUSED. {src} has sha256 {digest}, not the overlay these fixes are tuned to ({INPUT_SHA256}, game aa72f76ac).\n"
+              "The overlay was re-cut or re-saved: the frame, rock and wordmark coordinates may no longer fit. Re-tune them against the new picture, then run again with --force.",
+              file=sys.stderr)
+        sys.exit(2)
     ov = np.asarray(im.convert("RGBA")).astype(np.float32) / 255
     if ov.shape[:2] != (2192, 1948):
         sys.exit(f"unexpected size {ov.shape[1]} x {ov.shape[0]} (overlay-main.png is 1948 x 2192)")
@@ -170,7 +192,9 @@ def main():
     info = PngImagePlugin.PngInfo()
     info.add_text(MARK, "frame mirror, rocks, wordmark (tools/ui-measure/main_menu_v2.py)")
     Image.fromarray((ov * 255).astype(np.uint8), "RGBA").save(dst, pnginfo=info, optimize=True)
-    print("main menu v2:", dst)
+    with open(dst, "rb") as f:
+        out = hashlib.sha256(f.read()).hexdigest()
+    print("main menu v2:", dst, "sha256", out, "(matches OUTPUT_SHA256)" if out == OUTPUT_SHA256 else "(differs from OUTPUT_SHA256: library versions or a forced input)")
 
 
 if __name__ == "__main__":
