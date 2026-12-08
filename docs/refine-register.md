@@ -28,11 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 941 rows of the changes document.
-
-Scanned 5060 spec table rows: **3815 tagged**, 815 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 945 rows of the changes document.
-
-Scanned 5061 spec table rows: **3814 tagged**, 815 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 941 rows of the changes document.
+Scanned 5065 spec table rows: **3818 tagged**, 815 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 948 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -54,37 +50,20 @@ Scanned 5061 spec table rows: **3814 tagged**, 815 not tagged (read from data wi
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
-| Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
+| Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3811** | 3478 | 2593 | 1137 | 37 |
-
-| Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
-| General game design | 423 | 419 | 163 | 156 | 0 |
-| Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3815** | 3482 | 2597 | 1138 | 37 |
-
-| **All areas** | **3814** | 3481 | 2597 | 1138 | 37 |
+| **All areas** | **3818** | 3485 | 2599 | 1137 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2537 |
-| confidence: medium | 1302 |
-| confidence: low | 1178 |
+| kind: ours | 2544 |
+| confidence: medium | 1306 |
+| confidence: low | 1180 |
 | notes: ours | 515 |
 | kind: interpretation | 494 |
-
-| kind: ours | 2539 |
-| confidence: medium | 1304 |
-| confidence: low | 1180 |
-
-| kind: ours | 2538 |
-| confidence: medium | 1302 |
-| confidence: low | 1182 |
-| notes: ours | 516 |
-| kind: interpretation | 495 |
 | notes: estimate | 445 |
 | kind: estimate | 284 |
 | kind: provisional | 114 |
@@ -2226,11 +2205,11 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-489B36F5` | Seize point HUD: near and far | the in-world marker at camera distance d: full size and opacity up to 25 m, 70 % size and 60 % opacity from 70 m, linear between (plate 2's far standard 76 of 108 px at 60 %); the beam is a world effect and scales by perspective (m, fraction) | kind: ours; confidence: low | mockup plate 2; SM1 stills set no distance (handoff "Seize Ground near and far") | Seize point HUD: near and far: compare with SM1 with side-by-side screenshots in the same spot. Ours: the in-world marker at camera distance d: full size and opacity up to… | ☐ |
 | `R-B4BB68F0` | Seize point HUD: opacity | NEW in-world standard 75 %, its word 80 %; pins and corner row 100 %; all under the HUD opacity (fraction) | kind: ours; confidence: medium | owner 2026-12-08 lead 51 item 2 ("a touch too bold") | Seize point HUD: opacity: compare with SM1 with side-by-side screenshots in the same spot. Ours: NEW in-world standard 75 %, its word 80 %; pins and corner row 100 %… | ☐ |
 | `R-2D1474D6` | Seize point HUD: colour states | the cloth shows who holds the point (silver neutral, ally colour with one pointed tail, enemy colour with a forked tail); the keeper tab and the bar show who is taking it; being taken (one side on the point): the word in the taking side's colour (enemy… | kind: ours; kind: interpretation; kind: user's knowledge; confidence: medium | owner 2026-12-08 lead 50 item 18; mockup plate 2; README of the point-marker art | Seize point HUD: colour states: compare with SM1 with side-by-side screenshots in the same spot. Ours: the cloth shows who holds the point (silver neutral, ally colour with… | ☐ |
-| `R-BE80C234` | Seize point HUD: blink cadence | the blink's mix follows the decorator movie's flash loop (30 frames at 30 fps, bright to 10 %), times the editor's blink speed (default 1); since b8b rounds 4-5 no point state blinks its word (the pulse replaces it, lead 52 item 23) and the editor's blink… (s) | kind: interpretation; confidence: medium; notes: ours | `Decorator.gfx` flash labels (extracted); its use for the word and rim colour ours | Seize point HUD: blink cadence: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the blink's mix follows the decorator movie's flash loop (30 frames… | ☐ |
+| `R-BE80C234` | Seize point HUD: blink cadence | the blink's mix follows the decorator movie's flash loop (30 frames at 30 fps, bright to 10 %), times the speed setting (default 1); since b8b rounds 4-5 no point state blinks its word (the pulse replaces it, lead 52 item 23) and the setting scales the pulse… (s) | kind: interpretation; confidence: medium; notes: ours | `Decorator.gfx` flash labels (extracted); its use for the word and rim colour ours | Seize point HUD: blink cadence: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the blink's mix follows the decorator movie's flash loop (30 frames… | ☐ |
 | `R-CEFF6E94` | Seize point HUD: colours | every slot from Options, HUD, Team colours (the six presets and Custom; a swatch's alpha ignored): held / taking by us = ally colour, by the enemy = enemy colour, the blink's second colour white; the HUD editor can override each slot (TEAM, GOLD, RED, BLUE… | kind: ours; confidence: medium | owner 2026-12-01 team colours; README; mockup v3 | Seize point HUD: colours: compare with SM1 with side-by-side screenshots in the same spot. Ours: every slot from Options, HUD, Team colours (the six presets and… | ☐ |
 | `R-7CA91605` | Seize point HUD: banner art and wear | NEW: 19 layers (agent-coordination point-marker art: neutral, iron, friendly and enemy base / cloth mask / trim mask / fold / keeper, letters A-E; Oswald-derived letters, OFL) in the README's order, rasterised at 192 px per 96-unit box; F-H take the font… (units of the 96 viewBox) | kind: ours; confidence: low | the reviewed art (2026-12-08); owner lead 51 item 4 ("some roughness"); the mockup's std.js filter | Seize point HUD: banner art and wear: compare with SM1 with side-by-side screenshots in the same spot. Ours: NEW: 19 layers (agent-coordination point-marker art: neutral, iron… | ☐ |
 | `R-737382EE` | Seize point HUD: beam and pad glow | the install's point effects on the pad's centre: `mp_neutral` (neutral), `mp_defend` (the entity's capture action: enemy held), `mp_captured` (its defend action: held by the viewer's side), looping, scale 2.5 (`ebps.oppc` `waaagh_banner_objective`); HUD… (m, fraction) | kind: ours; confidence: medium | `ebps.oppc`, `master_fx` (`smtool fx-dump auto mp_neutral mp_defend mp_captured`) | Seize point HUD: beam and pad glow: compare with SM1 with side-by-side screenshots in the same spot. Ours: the install's point effects on the pad's centre: mp_neutral… | ☐ |
-| `R-3D3B16BC` | Seize point HUD: editor defaults | standard scale 100 %, label offset -12, beam height / width 100 %, intensity 80 %, edge scale 100 %, edge inset 24 px over the margins, bar scale 100 %, bar offset 8, corner row at the slots, 100 %, shown, wear 100 %, blink speed 100 %, every colour TEAM… (virtual units, fraction) | kind: ours; confidence: low | mockup v3 plate 3 (edge inset 24 px, owner-approved 2026-12-08) | Seize point HUD: editor defaults: compare with SM1 with side-by-side screenshots in the same spot. Ours: standard scale 100 %, label offset -12, beam height / width 100 %… | ☐ |
+| `R-3D3B16BC` | Seize point HUD: editor defaults | standard scale 100 %, label offset -12, beam height / width 100 %, intensity 80 %, edge scale 100 %, edge inset 24 px over the margins, bar scale 100 %, bar offset 8, corner row at the slots, 100 %, shown, wear 100 %, pulse speed 100 % (was "blink speed"… (virtual units, fraction) | kind: ours; confidence: low | mockup v3 plate 3 (edge inset 24 px, owner-approved 2026-12-08) | Seize point HUD: editor defaults: compare with SM1 with side-by-side screenshots in the same spot. Ours: standard scale 100 %, label offset -12, beam height / width 100 %… | ☐ |
 | `R-6F2A1EF7` | Seize point HUD: point icons | Options, Interface, POINT ICONS: ORIGINAL / NEW; stored Auto by default = NEW; under `--content faithful` (`ContentExtras.None`, the run's or match's profile) always ORIGINAL: the row is locked with a note, a stored NEW and `--point-icons new` do not override… | kind: ours | owner 2026-12-08 lead 51 item 2 | Seize point HUD: point icons: compare with SM1 with side-by-side screenshots in the same spot. Ours: Options, Interface, POINT ICONS: ORIGINAL / NEW; stored Auto by… | ☐ |
 | `R-5F2B1AAF` | Aimed enemy | its name in red 62 above the crosshair, the last hit's health / shield bar under it (virtual units) | kind: ours; kind: choice | ours (the original shows names over the players in the world) | Aimed enemy: compare with SM1 with side-by-side screenshots in the same spot. Ours: its name in red 62 above the crosshair, the last hit's health /… | ☐ |
 | `R-BA5FF800` | Font | Bahnschrift (Windows system font) at weights 330 / 450 / 600, width 88-92, for the original's "XBourgeoix OT" (`data/config/fonts.xml`; its glyphs exist only in the Scaleform font movie's atlas `fonts_en_f0.dds`); Godot's default font when Bahnschrift is… | kind: placeholder; notes: ours | ours | Font: compare with SM1 with side-by-side screenshots in the same spot. Ours: Bahnschrift (Windows system font) at weights 330 / 450 / 600, width… | ☐ |
