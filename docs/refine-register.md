@@ -30,6 +30,8 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 941 rows of the changes document.
 
+Scanned 5060 spec table rows: **3815 tagged**, 815 not tagged (read from data with high confidence), 430 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 945 rows of the changes document.
+
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 604 | 529 | 472 | 144 | 12 |
@@ -55,6 +57,11 @@ Scanned 5056 spec table rows: **3811 tagged**, 815 not tagged (read from data wi
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
 | **All areas** | **3811** | 3478 | 2593 | 1137 | 37 |
 
+| Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
+| General game design | 423 | 419 | 163 | 156 | 0 |
+| Ork faction | 317 | 293 | 196 | 78 | 0 |
+| **All areas** | **3815** | 3482 | 2597 | 1138 | 37 |
+
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
@@ -64,6 +71,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | confidence: low | 1178 |
 | notes: ours | 515 |
 | kind: interpretation | 494 |
+
+| kind: ours | 2539 |
+| confidence: medium | 1304 |
+| confidence: low | 1180 |
+| notes: ours | 516 |
+| kind: interpretation | 495 |
 | notes: estimate | 445 |
 | kind: estimate | 284 |
 | kind: provisional | 114 |
@@ -3671,7 +3684,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-3D7AA744` | Re-arm | a new pause needs **0.6 s** after the last one ends, so a target that keeps dashing round the bot is tracked between pauses (s) | kind: ours; notes: estimate | ours | Re-arm: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a new pause needs 0.6 s after the last one ends, so a target that… | ☐ |
 | `R-6B931929` | Fresh start | after **0.25 s** without a bot tick (dead, out of play) the next tick takes the wanted view at once (s) | kind: ours; notes: estimate | ours | Fresh start: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after 0.25 s without a bot tick (dead, out of play) the next tick… | ☐ |
 
-### Core simulation (provisional values) (907)
+### Core simulation (provisional values) (911)
 
 *Spec section: Provisional values in use*
 
@@ -4620,6 +4633,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-8F6E0963` | Options layout | a centred steel frame (at most 1340 px wide) with the winged crest and an OPTIONS plate over its top edge, wrapping category tabs (GRAPHICS, SOUND, CONTROLS, INTERFACE: the last holds REDUCE MOTION, CAMERA SHAKE, SCREEN FLASHES and SHOW OTHERS' EMBLEMS, moved… (UI px) | kind: estimate; confidence: medium | the concept art, panel 04 | Options layout: compare with SM1 by feel or video. Ours: a centred steel frame (at most 1340 px wide) with the winged crest… | ☐ |
 | `R-122DFD37` | Options APPLY, REVERT | APPLY keeps the options as they are (they apply and save at once, as before) as the point REVERT returns to and shows SETTINGS APPLIED for 3 s; REVERT puts every option the page edits (`GameOptions`, field of view, mouse sensitivity, reduce motion, others'… (s) | kind: ours; confidence: medium | the owner's brief ("distinct Apply/Revert/Back actions", "keep the existing settings and their current save/apply behavior"); the semantics are ours | Options APPLY, REVERT: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: APPLY keeps the options as they are (they apply and save at once, as… | ☐ |
 | `R-DD4EB753` | Steel kit | colours: gold (0.97, 0.76, 0.24) for focus and selection, dark gunmetal for inactive rows, amber (0.62, 0.34, 0.06) for the recess light, bone and steel for the crest; since 2026-11-15 (owner: "add painted textures ... match exactly the reference concept… | kind: ours; confidence: medium | ours | Steel kit: compare with SM1 by feel or video. Ours: colours: gold (0.97, 0.76, 0.24) for focus and selection, dark… | ☐ |
+| `R-DABBA100` | Pause menu plate rows (UI slice 1, 2026-12-08) | 4 rows of 724 x 81, a 110 pitch, the first row's top 349 below the frame's top, in a frame 1776 wide (scaled with the frame); heading MATCH MENU centred; when more rows or a longer banner do not fit, the gaps close up (not under 6) and then the plates shorten… (1080p px) | kind: ours | the owner's approved plate 4 (UI overhaul, 2026-12-08) | Pause menu plate rows (UI slice 1, 2026-12-08): compare with SM1 by feel or video. Ours: 4 rows of 724 x 81, a 110 pitch, the first row's top 349 below the… | ☐ |
+| `R-F2E59772` | Options grid and focus (UI slice 1, 2026-12-08) | one control start (label width + 8) and one value edge per column on every tab; focus ring 2.5 x scale outside the control, gold; recessed text fields; HUD action plates 49 wide beside 77-wide fields, 24 tall; scroll bar 6 x scale wide; the shared slider… (UI px (v2 frame)) | kind: ours; confidence: medium | the owner's approved plate 3; exact sizes ours | Options grid and focus (UI slice 1, 2026-12-08): compare with SM1 by feel or video. Ours: one control start (label width + 8) and one value edge per column on… | ☐ |
+| `R-5AFD6221` | Armoury pad hint strip (UI slice 1, 2026-12-08) | right edge on BACK's right edge, 1.5 concept px under it (kept inside the window), 15 tall; items 16 concept px apart (40 px at 1080p), glyph to text 3.2; glyph 1.2 x the text size; dimmed items at 40 % alpha; text at the Armoury tile size (concept px (Armoury map)) | kind: ours; confidence: medium | the owner's approved plate 5; glyph boxes measured in the install's atlas by the mockup worker | Armoury pad hint strip (UI slice 1, 2026-12-08): compare with SM1 by feel or video. Ours: right edge on BACK's right edge, 1.5 concept px under it (kept inside… | ☐ |
+| `R-6F2CCB27` | Armoury empty-slot glyphs (UI slice 1, 2026-12-08) | the seven approved SVGs (`client/assets/ui/empty-*.svg`) rasterised at 2x, value ink (0.60, 0.58, 0.53); compact card: the letters (cap height to baseline) of caption and value between the card's 3 concept px rims plus 1 px of air, the spare height shared… | kind: ours; confidence: medium | the owner's approved plate 2; exact ink and insets ours | Armoury empty-slot glyphs (UI slice 1, 2026-12-08): compare with SM1 by feel or video. Ours: the seven approved SVGs (client/assets/ui/empty-*.svg) rasterised at… | ☐ |
 
 *Spec section: Text inset, nine-slice caps, item pictures and hover hints (ui-core, 2026-11-20, client only; branch `claude/ui-core-1120`)*
 
@@ -7354,6 +7371,16 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-9F60EB32` | Count-up and battle record fill-ins | The count-up's second stage counts the viewer's score (the movie's `playerscore` stage; before, the kills) and its rows add each player's score; the battle record's TEAM ASSISTS is the viewer's own assists from the scoreboard ("team" read as assists to the team's kills: interpretation) | The original's TEAM ASSISTS definition | same | Count-up and battle record fill-ins: compare with SM1 by feel or video. Ours: The count-up's second stage counts the viewer's score (the movie's… | ☐ |
 | `C-FD0C5DCD` | Pickup world icons | The drops' decorators are drawn from `Decorator.gfx`'s exported `AmmoPickup` / `GrenadePickup` over each lying drop within 20 m (b8b round 3, the owner's call 2026-12-08; the blueprints' `decorator_occlusion_distance` is 75, the range until then), 0.6 m above it, a third of the stage size up to 5 m and 75 % of that at… | How the engine applies the occlusion distance; whether the icon hides behind walls | same | Pickup world icons: compare with SM1 by feel or video. Ours: The drops' decorators are drawn from Decorator.gfx's exported… | ☐ |
 | `C-E9E0CEA9` | Contested capture point pulses (b8b round 3, owner 2026-12-08, lead 52 items 20-22) | A contested point's marker in the world and on the edge pins (NEW banner or ORIGINAL triangle, CAPTURE / DEFEND, bar) has no frame around it and pulses in opacity: 1 s period, never below 35 % of its usual opacity (a factor on the in-world fade and the HUD opacity); round 4 (owner 2026-12-09, item 23): a NEW marker… | The original's contested look beyond the triangle's flash state | Seize point HUD: colour states | Contested capture point pulses (b8b round 3, owner…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: A contested point's marker in the world and on the edge pins (NEW… | ☐ |
+
+#### UI overhaul slice 1 (2026-12-08; branch `claude/ui-slice1-build-1208`; client only, no protocol change; `--old-ui-slice1` restores the look)
+
+| ID | Area | What we do | What is unknown | Spec | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-796B5CFA` | Armoury empty slots and compact cards (owner's plate 2) | Ours: an unfilled weapon, equipment or perk slot shows the plates' engraved empty glyph (`client/assets/ui/empty-*.svg`, the approved SVGs) in a dimmed ink, on the card and on the slot tile; a compact card keeps its caption and value inside the bevel; the Tactical's Weapon Versatility card reads SECOND PRIMARY (KEY 3)… | the original's own Armoury looked different (the owner's choice) | "UI concept redesign" | Armoury empty slots and compact cards (owner's plate 2): compare with SM1 by feel or video. Ours: Ours: an unfilled weapon, equipment or perk slot shows the plates'… | ☐ |
+| `C-D7940E2D` | Options rows and fields (owner's plate 3) | Ours: one control column and one value edge per column on all six tabs; keyboard and pad focus is a gold ring (no longer a lit plate); text fields and the Hide HUD key sit in recessed steel wells; EDIT LAYOUT is a dark plate; the HUD tab's profile and share actions are on one plate grid; a painted steel scroll bar.… | none (presentation only) | "UI concept redesign" | Options rows and fields (owner's plate 3): compare with SM1 by feel or video. Ours: Ours: one control column and one value edge per column on all six… | ☐ |
+| `C-EC64D73E` | Pause menu plate rows (owner's plate 4) | Ours: MATCH MENU heading centred, four plate rows of 724 x 81 px at a 110 px pitch (1080p, in the 1776 px frame), centred under the heading; RESUME focused when alive, LOADOUT when dead (as before). When an added mode's rows or a long banner do not fit, the gaps close up (not under 6 px) and then the plates grow… | none (presentation only) | "UI concept redesign" | Pause menu plate rows (owner's plate 4): compare with SM1 by feel or video. Ours: Ours: MATCH MENU heading centred, four plate rows of 724 x 81 px at a… | ☐ |
+| `C-EDC2704F` | Armoury controller flow in a match (decisions item 13) | Ours: LOADOUT (and the death picker) opens the Armoury on SLOTS with the active loadout's chip focused; in a match X is SET ACTIVE and Start is DEPLOY (an empty slot says "Choose a class for this slot first."); in the front end X stays copy and Start save. The flow also applies to the standard marines' Armoury in a… | how the original's pad drove its loadout screen | "Controller (gamepad)" | Armoury controller flow in a match (decisions item 13): compare with SM1 by feel or video. Ours: Ours: LOADOUT (and the death picker) opens the Armoury on SLOTS with… | ☐ |
+| `C-91995894` | Armoury pad hint strip (owner's plate 5, decisions item 19) | Ours: while the controller is the device in use, one row right-aligned under BACK: in a match X SET ACTIVE, START DEPLOY, Y RENAME, B BACK; in the front end X COPY, START SAVE, Y RENAME, B BACK; an action not available now is dimmed; BACK drops "(Esc)" meanwhile. The glyphs are the original's Xbox 360 prompts read… | whether the original's loadout screen showed pad prompts there | "Controller (gamepad)" | Armoury pad hint strip (owner's plate 5, decisions item 19): compare with SM1 by feel or video. Ours: Ours: while the controller is the device in use, one row… | ☐ |
 
 ### Not yet reproduced
 

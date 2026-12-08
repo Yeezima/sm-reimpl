@@ -121,7 +121,7 @@ public static class LoadoutRows
                     custom.Second is not null && ProfileWire.Neutral(item.Name).Equals(custom.Second, StringComparison.OrdinalIgnoreCase), false, !item.Simulated,
                     policy.Evaluate(i, item.Level, null), !item.Simulated ? "Sent to the server as no second primary until it is simulated" : ""));
             }
-            sections.Add(new OptionSection("second", "SECOND PRIMARY (WEAPON VERSATILITY, KEY 3)", true, secondRows, null));
+            sections.Add(new OptionSection("second", "SECOND PRIMARY (KEY 3)", true, secondRows, null));   // ui-slice1-build-1208 (owner): the perk card already names Weapon Versatility; the long label overran the compact card
         }
         return sections;
     }

@@ -35,6 +35,17 @@ public static class ConceptArt
                 var image = new Image();
                 if (image.LoadPngFromBuffer(bytes) == Error.Ok) { image.GenerateMipmaps(); tex = ImageTexture.CreateFromImage(image); }
             }
+            else
+            {
+                // A vector piece (the Armoury's empty-slot glyphs, project-made art on a 128-unit grid): rasterised once at 256 px with mipmaps, so it stays crisp from 22 to 72 px.
+                using var svg = typeof(ConceptArt).Assembly.GetManifestResourceStream("Ui/" + name + ".svg");
+                if (svg is not null)
+                {
+                    using var reader = new System.IO.StreamReader(svg);
+                    var image = new Image();
+                    if (image.LoadSvgFromString(reader.ReadToEnd(), 2f) == Error.Ok) { if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8); image.GenerateMipmaps(); tex = ImageTexture.CreateFromImage(image); }
+                }
+            }
         }
         catch (Exception e) when (e is System.IO.IOException or InvalidOperationException) { GD.PrintErr("ui texture " + name + ": " + e.Message); }
         return Cache[name] = tex;

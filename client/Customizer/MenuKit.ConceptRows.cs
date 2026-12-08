@@ -107,18 +107,27 @@ public static partial class UiKit
 
         float ConceptControlW() => _isSwitch ? ConceptSwitchW * _cs : FixedPill ? _cCtlW : Mathf.Min(_cCtlW, ConceptControlWidth(_cs));
 
+        /// <summary>When 0 or more (the Options rows since ui-slice1-build-1208): the control starts this far after the label column, where the sliders' tracks start (one control x per column), and a fixed pill ends at the column's end.</summary>
+        public float StartInset { get; set; } = -1f;
+
         Rect2 ConceptRect()
         {
             float h = (_isSwitch ? ConceptSwitchH : ConceptPillH) * _cs, w = ConceptControlW();
             float x = _labelWidth + Mathf.Min(8f * _cs, Mathf.Max(0f, _cCtlW - w));   // pills and switches start at the same x
+            if (StartInset >= 0f) { x = _labelWidth + StartInset; if (!_isSwitch) w = Mathf.Max(8f * _cs, Mathf.Min(w, _cCtlW - StartInset)); }
             return new Rect2(x, (ConceptPitch * _cs - h) / 2f, w, h);
         }
+
+        /// <summary>The keyboard and pad focus is a gold ring round the control, distinct from the open tab's gold plate (ui-slice1-build-1208, plate 3; the Options rows). Off: the art gone gold (the panel pages).</summary>
+        public bool FocusRing { get; set; }
 
         void DrawConcept()
         {
             var r = ConceptRect(); bool lit = (HasFocus() || _hover) && !Disabled;
             var c = GetCanvasItem();
-            var mod = Disabled ? new Color(0.5f, 0.5f, 0.5f) : HasFocus() ? new Color(1.75f, 1.32f, 0.58f) : lit ? ConceptArt.Warm : Colors.White;   // the focus is the painted art gone gold, not a rectangle round it
+            bool ring = FocusRing && HasFocus() && !Disabled;
+            var mod = Disabled ? new Color(0.5f, 0.5f, 0.5f) : ring ? ConceptArt.Warm : HasFocus() ? new Color(1.75f, 1.32f, 0.58f) : lit ? ConceptArt.Warm : Colors.White;   // the focus is the painted art gone gold, not a rectangle round it (or, with FocusRing, a ring)
+            if (ring) DrawFocusRing(this, r, _cs);
             if (_isSwitch)
             {
                 if (ConceptArt.Get(_index == 1 ? "opt-switch-on" : "opt-switch-off") is { } tex) { var art = tex.GetSize() / 4f * UiTextureBuilder.GridPerV2 * _cs; DrawTextureRect(tex, new Rect2(r.GetCenter() - art / 2f, art), false, mod); }   // each art at its own size (v2: ON 76 x 21, OFF 75 x 22 in the page's pixels), centred on the control
@@ -135,9 +144,23 @@ public static partial class UiKit
         }
     }
 
+    /// <summary>
+    /// The Options focus ring (ui-slice1-build-1208, plate 3): a crisp gold outline 2.5 concept px outside the control with a faint outer glow, even on all four sides, so keyboard and pad focus never reads as the open
+    /// tab's gold plate or a chosen value. Ours.
+    /// </summary>
+    public static void DrawFocusRing(CanvasItem on, Rect2 r, float s)
+    {
+        float w = Mathf.Max(1.5f, Mathf.Round(1.4f * s)), grow = 2.5f * s;
+        var ring = r.Grow(grow);
+        on.DrawRect(ring.Grow(w), new Color(1f, 0.80f, 0.32f, 0.22f), false, w);   // the glow
+        on.DrawRect(ring, new Color(1f, 0.86f, 0.42f), false, w);
+    }
+
     public sealed partial class MenuSlider
     {
         public string LabelText => _label.Text;
+        /// <summary>The focus is a gold ring round the track (see <see cref="MenuChoice.FocusRing"/>).</summary>
+        public bool FocusRing { get; set; }
         /// <summary>The row's height in concept pixels (see <see cref="MenuChoice.ConceptPitch"/>).</summary>
         public float ConceptPitch { get; set; } = ConceptRowPitch;
         /// <summary>The track's rectangle in the row's own pixels, set by <see cref="UseConcept"/> (the comparison tool reads it).</summary>
@@ -168,6 +191,7 @@ public static partial class UiKit
                 CrispArt.Patch(this, fill, new Rect2(sx, _track.Position.Y, fillW, _track.Size.Y), 22f, 6f, 6f, 6f, _k, hot ? ConceptArt.Warm : Colors.White);
                 var mod = hot ? new Color(1.18f, 1.08f, 0.9f) : Colors.White;
                 DrawTextureRect(knob, new Rect2(sx + area * ratio, _track.Position.Y + (_track.Size.Y - _kh) / 2f, _kw, _kh), false, mod);
+                if (_owner.FocusRing && slider.HasFocus() && slider.Editable) DrawFocusRing(this, _track, _k * 4f / UiTextureBuilder.GridPerV2);   // plate 3: the ring round the track
             }
         }
 
@@ -195,7 +219,8 @@ public static partial class UiKit
         }
 
         /// <summary>The concept's slider row: label column <paramref name="labelW"/>, the track <paramref name="trackW"/> wide (concept art), then the value (px; <paramref name="s"/> is the window's scale).</summary>
-        public MenuSlider UseConcept(float s, float labelW, float trackW, float valueW)
+        /// <param name="valueEdge">When above 0 (the Options rows since ui-slice1-build-1208, plate 3): the value is right-aligned with its right edge here (row pixels), so every number of a column ends at one edge.</param>
+        public MenuSlider UseConcept(float s, float labelW, float trackW, float valueW, float valueEdge = 0f)
         {
             UseSteel(labelW, valueW);
             float tx = labelW + 8f * s;   // the track starts where the pills and switches do (one control x per column)
@@ -231,6 +256,17 @@ public static partial class UiKit
             _value.HorizontalAlignment = HorizontalAlignment.Left; _value.VerticalAlignment = VerticalAlignment.Center;
             _value.SetAnchorsPreset(LayoutPreset.TopLeft);
             _value.Position = new Vector2(tx + trackW + 6f * s, 0f); _value.Size = new Vector2(valueW, ConceptPitch * s);
+            if (valueEdge > 0f)
+            {
+                float left = tx + trackW + 4f * s;   // the room after the track up to the column's value edge
+                _value.HorizontalAlignment = HorizontalAlignment.Right; _value.ClipText = false;
+                // Review 1 (Fable, ui-slice1 repair): the label's right edge stays on the value edge. In a narrow column (the track at its floor) the room is smaller than valueW; a wider label used to run past the edge and the
+                // scroll area cut the text ("100%" read "10"). Its box now ends at the edge, and if a text ever needs more than the room the label grows to the left (over the track's end), never past the column.
+                float room = Mathf.Max(1f, valueEdge - left);
+                _value.GrowHorizontal = GrowDirection.Begin;
+                _value.Position = new Vector2(valueEdge - room, 0f); _value.Size = new Vector2(room, ConceptPitch * s);
+                CustomMinimumSize = new Vector2(Mathf.Max(CustomMinimumSize.X, valueEdge), ConceptPitch * s);
+            }
             return this;
         }
     }
