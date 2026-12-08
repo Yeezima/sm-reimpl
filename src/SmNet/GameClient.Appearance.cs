@@ -123,7 +123,7 @@ public sealed partial class GameClient
             case Appearance a: OnAppearance(a); break;
             case BlobRequest r:
                 // The server pulls an own emblem: only hashes of the current setup, only verified bytes.
-                if (OwnEmblem(r.Hash) is { } blob) _transport.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, blob, r.Chunk)));
+                if (OwnEmblem(r.Hash) is { } blob) _transport.Send(Protocol.Write(BlobTransfer.Chunk(r.Hash, blob, r.Chunk, _session)));   // protocol 98: the upload carries the session
                 break;
             case BlobChunk c when _pulls.TryGetValue(c.Hash, out var pull):
                 switch (pull.Pull.Accept(c))

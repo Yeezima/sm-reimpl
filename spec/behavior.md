@@ -3368,6 +3368,8 @@ For a public tester demo of the dedicated server. The original was peer-hosted, 
 value is ours, chosen for abuse resistance, and configurable (`server.cmd --help`; operator notes in docs/dedicated-server.md).
 The per-address rules apply only where the transport knows the sender's address (UDP; in-process loopback endpoints without an
 address are exempt). Protocol 23 unchanged: refusals reuse `Reject` (`ServerFull` with a detail text), deferrals send nothing.
+SEC-1 (protocol 98, 2026-12-08; agent-coordination specifications/2026-12-07-player-security-plan.md) added the emblem chunk session, the
+lag-compensation bound and the packet fuzz suite (the last three rows before "UDP receive").
 
 | Parameter | Value | Units | Timing basis | Where | Source | Kind | Confidence |
 |---|---|---|---|---|---|---|---|
@@ -3382,14 +3384,13 @@ address are exempt). Protocol 23 unchanged: refusals reuse `Reject` (`ServerFull
 | Failing simulation | after 60 ticks in a row have failed (2 s at 30 Hz) the server logs `FATAL` and exits with code 4 so a supervisor restarts it; a single good tick resets the count; 0 = never | ticks | per tick | `ServerOptions.MaxConsecutiveTickFaults`, `GameServer.FatalError`, Program.cs | ours | ours | none |
 | Bans | `--ban-file`: one IP address or CIDR range per line (the address needs a dot or a colon: a bare number is ignored), `#` comments; checked every 2 s and read again when its time or size changes (a file written in the last 2 s is read once more); banned sources get no reply at all and connected banned players are dropped; a missing file bans no one | s | wall clock (server) | `ServerOptions.BanFile`, `BanList`, `BanFile` | ours | ours | none |
 | Refusal detail | a content mismatch names the server's Steam build (from `appmanifest_55150.acf` two folders above the install, read-only, when present) and content fingerprint; the server logs every refusal with the client's protocol, content, config or map hash (throttled per address) | - | per refusal | `GameServer.ContentMismatchDetail`, `NoteRefusal` | ours | ours | none |
+| Emblem chunk session | an emblem upload chunk (`BlobChunk`) carries the uploading player's session (protocol 98, SEC-1, as a `BlobRequest` does); the server takes a chunk only from the connection it is pulling that blob from and only with that connection's session, so a sender spoofing the player's address cannot disturb the upload; the server's own chunks carry 0 | - | per packet | `GameServer.Dispatch`, `BlobTransfer.Chunk` | ours (hardening open item, closed 2026-12-08) | engineering rule (ours) | none |
+| Lag-compensation bound | a shot's rewind (ticks back from the tick its input runs in) is at most ceil((round trip + the input's wait on the server) x 30 / 1000) + 3 (the 100 ms longest interpolation delay) + 4 (margin: tick rounding, a batch still acknowledging the previous snapshot, jitter); the round trip is the larger of the smoothed ping and its latest sample (0 ms before the first); applied with the acknowledgement's bound (acknowledged snapshot - 7) and inside the world's 15-tick cap; a repeated input keeps the allowance of the input it repeats; `--old-rewind-bound` restores the acknowledgement-only bound | ticks (ms for the round trip and the wait) | per input applied (server tick 30 Hz; round trip measured per snapshot acknowledgement) | `GameServer.RewindAllowanceTicks`, `BoundedViewTick`, `ServerOptions.RttRewindBound` | ours (hardening review S2, SEC-1 2026-12-08; the margin an estimate: the tests show 0 of 165 honest views moved at a 150 ms round trip, 10 ms jitter, 10 % loss) | ours | low |
+| Packet fuzz | every message reader answers random, truncated, extended, corrupted and oversized datagrams with null or a message, never an exception; a running server flooded with them by a joined peer and strangers keeps its tick and its honest players (tests `ProtocolFuzzTests`, `Sec1HardeningTests`) | - | per packet | `Protocol.Read`, `GameServer.Update` | ours (SEC-1) | engineering rule (ours) | none |
 | UDP receive | read until the socket reports nothing (`Poll`, then `ReceiveFrom` until would-block), not while `Available` > 0 (on Linux 0 for an empty datagram, which then blocked every packet behind it); at most 256 empty, oversized or failed datagrams skipped per call; the server socket is bound with exclusive address use on Windows, and a port in use stops the server with exit code 3 | datagrams | per call | `DatagramReceive.Next`, `UdpServerTransport` | ours | engineering rule (was ours) | none |
 
-Open (not done): a `BlobChunk` (an emblem upload chunk, protocol 22) carries no session; the server takes it only from a connection
-with a player and only for an upload it asked that connection for, and checks the whole emblem's hash before use, but a sender that
-can spoof that player's address could disturb its upload (worst case: the upload fails verification and is retried later).
-
-Open (not done, S2 of the hardening review): lag compensation trusts the client's acknowledged snapshot within the 15-tick (500 ms) rewind
-cap, so a client can fake up to 500 ms of lag; bounding the rewind by a server-measured round trip is planned (docs/changes-from-original.md).
+Closed by SEC-1 (protocol 98, 2026-12-08): the emblem chunk session and the lag-compensation bound (rows above). A client that delays every
+acknowledgement steadily still gets the rewind its (then high) measured ping allows, up to the 15-tick cap; that ping shows on the scoreboard.
 
 ## Known behavior (public, unverified)
 

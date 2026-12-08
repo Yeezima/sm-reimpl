@@ -13,7 +13,7 @@ public static class BlobTransfer
 {
     /// <summary>Bytes of a blob (an emblem).</summary>
     public const int BlobBytes = EmblemHash.BlobBytes;
-    /// <summary>Bytes of one chunk (a <see cref="BlobChunk"/> message is then 1045 bytes, under the 1200-byte packet).</summary>
+    /// <summary>Bytes of one chunk (a <see cref="BlobChunk"/> message is then 1049 bytes (protocol 98), under the 1200-byte packet).</summary>
     public const int ChunkBytes = 1024;
     /// <summary>Chunks of a blob (the count every <see cref="BlobChunk"/> of a blob carries; a 16-bit bitmap tracks them).</summary>
     public const int MaxChunks = BlobBytes / ChunkBytes;
@@ -32,12 +32,15 @@ public static class BlobTransfer
     /// <summary>Whether <paramref name="blob"/> is a whole blob whose hash is <paramref name="hash"/>.</summary>
     public static bool Verify(EmblemHash hash, ReadOnlySpan<byte> blob) => !hash.IsNone && blob.Length == BlobBytes && EmblemHash.Of(blob) == hash;
 
-    /// <summary>The chunk message for chunk <paramref name="index"/> of <paramref name="blob"/> (exactly <see cref="BlobBytes"/> bytes; the serving side).</summary>
-    public static BlobChunk Chunk(EmblemHash hash, ReadOnlySpan<byte> blob, int index)
+    /// <summary>
+    /// The chunk message for chunk <paramref name="index"/> of <paramref name="blob"/> (exactly <see cref="BlobBytes"/> bytes; the serving side). <paramref name="session"/>:
+    /// a client's session token on its upload chunks (protocol 98); the server sends 0.
+    /// </summary>
+    public static BlobChunk Chunk(EmblemHash hash, ReadOnlySpan<byte> blob, int index, uint session = 0)
     {
         if (blob.Length != BlobBytes) throw new ArgumentException($"A blob is {BlobBytes} bytes, not {blob.Length}.", nameof(blob));
         if (index is < 0 or >= MaxChunks) throw new ArgumentOutOfRangeException(nameof(index));
-        return new BlobChunk(hash, index, MaxChunks, blob.Slice(index * ChunkBytes, ChunkBytes).ToArray());
+        return new BlobChunk(hash, index, MaxChunks, blob.Slice(index * ChunkBytes, ChunkBytes).ToArray(), session);
     }
 }
 

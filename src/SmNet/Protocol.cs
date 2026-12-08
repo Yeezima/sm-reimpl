@@ -124,10 +124,11 @@ public sealed record Appearance(int PlayerId, ushort Version, Race Race, Appeara
 public sealed record BlobRequest(uint Session, EmblemHash Hash, int Chunk) : Message;
 
 /// <summary>
-/// Either direction (protocol 22, at most 1045 bytes): chunk <paramref name="Index"/> of <paramref name="Count"/> of the blob with this
+/// Either direction (protocol 22, at most 1049 bytes since protocol 98): chunk <paramref name="Index"/> of <paramref name="Count"/> of the blob with this
 /// hash, 1..<see cref="BlobTransfer.ChunkBytes"/> bytes of <paramref name="Data"/>. The receiver verifies the whole blob's hash.
+/// <paramref name="Session"/> (protocol 98, SEC-1): authenticates a client's upload chunk as <see cref="BlobRequest.Session"/> does its request; the server sends 0.
 /// </summary>
-public sealed record BlobChunk(EmblemHash Hash, int Index, int Count, byte[] Data) : Message;
+public sealed record BlobChunk(EmblemHash Hash, int Index, int Count, byte[] Data, uint Session = 0) : Message;
 /// <summary>
 /// Server → client: echo this cookie in the next Hello, and load <paramref name="Map"/> ("" for the flat placeholder ground).
 /// The server keeps no state until it comes back. Never larger than a Hello (map names are at most <see cref="Protocol.MaxMapName"/> bytes, the rules blob at most
@@ -612,7 +613,10 @@ public static partial class Protocol
     //     DevState gains the queued starts per side (u8, u8) and the match's bot list (u8 count, then per bot player id u16, side u8, flags u8: bit 0 started by the tools). RejectReason.Kicked (7):
     //     sent to a kicked bot client while it is connected; the client takes a Reject with that reason when connected too, and a bot quits (exit code 6) instead of reconnecting.
     //     A map, mode or custom-map pick carries the bot counts to the next match (the pick file's bots= line; the child's --dev-restore-bots). No sim change; the config hash is unchanged.
-    public const ushort Version = 97;
+    // 98 (SEC-1 crash-proofing, claude/sec1-crashproof-1208; agent-coordination specifications/2026-12-07-player-security-plan.md SEC-1): a BlobChunk carries the session (u32 right after the kind,
+    //     as a BlobRequest does): the server takes an upload chunk only with the uploading player's session (the server's own chunks send 0); 1049 bytes at most, was 1045. The server's lag compensation
+    //     bounds a shot's rewind by the measured round trip too (GameServer.BoundedViewTick; --old-rewind-bound restores the acknowledgement-only bound). No other layout change; no sim change; the config hash is unchanged.
+    public const ushort Version = 98;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
     /// <summary>Most spectators a server admits and a Scoreboard lists (protocol 46), so the Scoreboard stays within one packet.</summary>
@@ -628,7 +632,7 @@ public static partial class Protocol
     /// <summary>Bytes of a BlobRequest message.</summary>
     public const int BlobRequestBytes = 1 + 4 + EmblemHash.Bytes + 1;
     /// <summary>Bytes of a BlobChunk message's header (the data follows).</summary>
-    public const int BlobChunkHeaderBytes = 1 + EmblemHash.Bytes + 1 + 1 + 2;
+    public const int BlobChunkHeaderBytes = 1 + 4 + EmblemHash.Bytes + 1 + 1 + 2;   // protocol 98: + the session
     /// <summary>The loadout choices on the wire: class, primary, pistol, melee, equipment, perk 1, perk 2 (one byte each, 255 default).</summary>
     public const int ChoiceBytes = 8;
     /// <summary>Most player ids in one <see cref="AppearanceQuery"/>.</summary>
@@ -831,7 +835,7 @@ public static partial class Protocol
             case BlobChunk c:
                 if (c.Hash.IsNone || c.Count is < 1 or > BlobTransfer.MaxChunks || c.Index < 0 || c.Index >= c.Count || c.Data is not { Length: >= 1 and <= BlobTransfer.ChunkBytes })
                     throw new ArgumentException($"A blob chunk names a hash, an index below a count of 1..{BlobTransfer.MaxChunks} and carries 1..{BlobTransfer.ChunkBytes} bytes.");
-                w.U8((byte)Kind.BlobChunk); WriteHash(w, c.Hash); w.U8((byte)c.Index); w.U8((byte)c.Count); w.U16((ushort)c.Data.Length); w.Bytes(c.Data); break;
+                w.U8((byte)Kind.BlobChunk); w.U32(c.Session); WriteHash(w, c.Hash); w.U8((byte)c.Index); w.U8((byte)c.Count); w.U16((ushort)c.Data.Length); w.Bytes(c.Data); break;
             case Leave l: w.U8((byte)Kind.Leave); w.U32(l.Session); break;
             case Challenge c:
             {
@@ -1153,9 +1157,10 @@ public static partial class Protocol
 
     static BlobChunk? ReadBlobChunk(ref Reader r)
     {
+        uint session = r.U32();   // protocol 98 (SEC-1)
         var hash = ReadHash(ref r); int index = r.U8(), count = r.U8(), length = r.U16();
         if (hash.IsNone || count is < 1 or > BlobTransfer.MaxChunks || index >= count || length is < 1 or > BlobTransfer.ChunkBytes) return null;
-        return new BlobChunk(hash, index, count, r.Bytes(length).ToArray());   // a length beyond the packet throws: malformed
+        return new BlobChunk(hash, index, count, r.Bytes(length).ToArray(), session);   // a length beyond the packet throws: malformed
     }
 
     static Challenge? ReadChallenge(ref Reader r)
