@@ -24,6 +24,7 @@
     <Compile Include="..\..\src\SmTool\Dump\*.cs" Link="SmToolDump\%(Filename)%(Extension)" />
     <!-- The refine-register generator (markdown tables of the spec to the human-playtest checklist). -->
     <Compile Include="..\..\src\SmTool\RefineRegister.cs" Link="SmToolRefine\RefineRegister.cs" />
+    <Compile Include="..\..\src\SmTool\PlaytestResults.cs" Link="SmToolRefine\PlaytestResults.cs" />
     <!-- The release content guard (smtool scan-package; engine-free, tools/release/release.ps1). -->
     <Compile Include="..\..\src\SmTool\PackageScanner.cs" Link="SmToolRelease\PackageScanner.cs" />
     <Compile Include="..\..\src\SmTool\PackageScanCommand.cs" Link="SmToolRelease\PackageScanCommand.cs" />
