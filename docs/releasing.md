@@ -16,7 +16,7 @@ about 2 minutes (its bots and the front end run for fixed times) and the Godot e
 To ship a hotfix quickly, run the tests first while you write the What's new, then ship the same commit:
 
 ```powershell
-.\test-and-mark.cmd     # dotnet test + refine-register --check; green on a clean tree = recorded for this commit
+.\test-and-mark.cmd     # dotnet test (main run, then the Timing tests alone) + refine-register --check; green on a clean tree = recorded for this commit
 .\ship.cmd              # skips the tests it finds recorded for this exact commit within 24 hours (and says so)
 ```
 
@@ -205,7 +205,12 @@ and how many of the install's and the cache's files it had to hash.
 
 ## Skipping a duplicate test run
 
-`test-and-mark.cmd` (`tools\release\test-and-mark.ps1`) runs exactly the ship's checks, `dotnet test` and then `smtool refine-register --check`. When both
+`test-and-mark.cmd` (`tools\release\test-and-mark.ps1`) runs exactly the ship's checks: `dotnet test --filter "Category!=Timing"` (the main suite), then
+`dotnet test --no-build --filter "Category=Timing"` alone, then `smtool refine-register --check`; each step runs only after the one before passed. The
+Timing category (flaky-tests-1208) holds the wall-clock speed tests (`TfwGrenadeBurstTests`, `WarfrontCleaveTests`' server-step-stays-cheap swing,
+`[Trait("Category", "Timing")]`, budgets unchanged): they failed now and then under the load of the parallel main run, so they run with nothing else beside
+them. Every step is judged by its exit code only, its stderr shown as plain text: under Windows PowerShell 5.1 a caller's `2>&1` once turned a failing
+test's first stderr line into a terminating error that stopped the ship script. `ship.cmd -DryRun` lists the three steps when it would run them. When all
 pass and the tree was clean and at the same `HEAD` commit both before and after the run (no changes, no untracked files; the check lives in
 `tools\release\tested-marker.ps1`, `Invoke-ReleaseTests` and `Write-TestedMarkerIfStable`, shared with the ship), it writes
 `%LOCALAPPDATA%\sm-reimpl\tmp-build\tested\<full commit sha>` (a small text file: the commit, the UTC time, both checks passed). A ship of that commit within

@@ -92,6 +92,7 @@ public class TfwGrenadeBurstTests(ITestOutputHelper output)
     /// quiet 0.8 ms, blasts 1.1 to 1.2 ms. A first run of a process showed 34 to 73 ms once (the JIT and the other sessions' load), so the bound is on the median of three runs.
     /// </summary>
     [Theory]
+    [Trait("Category", "Timing")]   // a wall-clock budget: the ship runs it alone after the main suite (dotnet test --filter Category=Timing)
     [InlineData(150)]
     [InlineData(100)]
     public void A_frag_into_a_packed_crowd_kills_it_and_its_tick_stays_within_a_frame(int n)

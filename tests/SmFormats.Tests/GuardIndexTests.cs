@@ -336,6 +336,68 @@ public sealed class GuardIndexTests : IDisposable
     }
 
     [Fact]
+    public void TheReleaseTestsRunTheTimingTestsAloneAfterTheMainRunAndAStderrLineDoesNotStopThem()
+    {
+        // tools/release/tested-marker.ps1's Invoke-ReleaseTests (flaky-tests-1208), through Windows PowerShell with `dotnet` stubbed by a function that
+        // writes a line to native stderr: the main run without the Timing tests, then the Timing tests alone, then refine-register; a failure stops the
+        // steps after it and no marker is written. The caller's 2>&1 under $ErrorActionPreference 'Stop' once stopped the script at the first stderr line.
+        if (!OperatingSystem.IsWindows()) return;
+        string repo = AppContext.BaseDirectory;
+        while (repo is not null && !File.Exists(Path.Combine(repo, "tools", "release", "tested-marker.ps1"))) repo = Path.GetDirectoryName(repo)!;
+        if (repo is null) return;
+        string lib = Path.Combine(repo, "tools", "release", "tested-marker.ps1");
+        Directory.CreateDirectory(_root);
+        string script = Path.Combine(_root, "release-tests.ps1");
+        File.WriteAllText(script, """
+            param([string]$lib, [string]$root, [string]$main, [string]$timing)
+            $ErrorActionPreference = 'Stop'
+            . $lib
+            $global:calls = New-Object System.Collections.Generic.List[string]
+            function dotnet {
+                $line = $args -join ' '; $global:calls.Add($line)
+                $code = if ($line -match 'Category!=Timing') { $main } elseif ($line -match 'Category=Timing') { $timing } else { '0' }
+                & cmd.exe /c "echo a failing test's message 1>&2 & exit /b $code"
+            }
+            try {
+                $r = Invoke-ReleaseTests $root
+                $why = ''
+                $m = Write-TestedMarkerIfStable (Join-Path $root 'data') ('a' * 40) $r ([ref]$why)
+                "RESULT test=$($r.Test) timing=$($r.Timing) refine=$($r.Refine) marker=$([bool]$m) why=$why"
+            } catch { "THREW $_" }
+            foreach ($c in $global:calls) { "CALL $c" }
+            """);
+        string[]? Run(int main, int timing)
+        {
+            string cmd = $"& '{script}' -lib '{lib}' -root '{_root}' -main {main} -timing {timing} 2>&1 | Out-String";
+            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{cmd}\"")
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            System.Diagnostics.Process p;
+            try { p = System.Diagnostics.Process.Start(psi)!; } catch (System.ComponentModel.Win32Exception) { return null; }
+            using (p)
+            {
+                var err = p.StandardError.ReadToEndAsync();
+                string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(60_000); _ = err.Result;
+                return o.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("RESULT") || l.StartsWith("THREW") || l.StartsWith("CALL")).ToArray();
+            }
+        }
+
+        var green = Run(0, 0);
+        if (green is null) return;                                                  // no Windows PowerShell
+        Assert.Equal(
+            ["RESULT test=0 timing=0 refine=0 marker=False why=the tree was not clean, or HEAD moved, during the run",     // not a git checkout: no marker
+             "CALL test -nologo -v quiet --filter Category!=Timing",
+             "CALL test -nologo -v quiet --no-build --filter Category=Timing",
+             $"CALL run --project {Path.Combine(_root, "src", "SmTool", "SmTool.csproj")} -c Release -- refine-register --check"], green);
+        Assert.Equal(
+            ["RESULT test=1 timing= refine= marker=False why=a check failed",
+             "CALL test -nologo -v quiet --filter Category!=Timing"], Run(1, 0)!);                                        // the Timing tests wait for a green main run
+        Assert.Equal(
+            ["RESULT test=0 timing=1 refine= marker=False why=a check failed",
+             "CALL test -nologo -v quiet --filter Category!=Timing",
+             "CALL test -nologo -v quiet --no-build --filter Category=Timing"], Run(0, 1)!);
+    }
+
+    [Fact]
     public void TheBuildIdIsReadFromTheSteamManifestTwoFoldersUp()
     {
         string steamapps = Path.Combine(_root, "steamapps");

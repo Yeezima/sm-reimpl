@@ -1,5 +1,5 @@
 # The "tests passed on this commit" marker shared by test-and-mark.ps1 and release.ps1 -Ship (dot-sourced by both).
-# <data root>\tmp-build\tested\<full commit sha>: written only after `dotnet test` and `smtool refine-register --check` both passed on a clean tree at that
+# <data root>\tmp-build\tested\<full commit sha>: written only after both `dotnet test` runs (the main suite, then the Timing tests alone) and `smtool refine-register --check` passed on a clean tree at that
 # commit. A ship of the same commit within $TestedMaxAgeHours skips its own test run. The marker is a plain text file:
 #   sm-reimpl tests passed
 #   commit: <sha>
@@ -57,21 +57,40 @@ function Get-TreeState([string]$repoRoot) {
     } finally { $ErrorActionPreference = $old }
 }
 
-# The two checks a ship needs (the ship preflight and test-and-mark.ps1 both call this). Returns @{ Test = <exit>; Refine = <exit>; Sha = <HEAD before>;
-# Stable = <bool> } (refine-register is not run when dotnet test failed: Refine = $null). Stable is true only when the tree was clean and at the same HEAD
+# The test runs (flaky-tests-1208): wall-clock speed tests carry [Trait("Category", "Timing")]. The main run leaves them out; they run afterwards in a
+# second `dotnet test` of their own, so no other test loads the machine while they time a server step. Both runs must pass ("dotnet test: passed").
+$ReleaseTestMainArgs = @('test', '-nologo', '-v', 'quiet', '--filter', 'Category!=Timing')
+$ReleaseTestTimingArgs = @('test', '-nologo', '-v', 'quiet', '--no-build', '--filter', 'Category=Timing')
+
+# Runs a native command with its output (stderr too, as plain text) on the host and returns its exit code. Pass or fail is judged by the exit code only:
+# under Windows PowerShell 5.1 a caller's `2>&1` (or a log tee) turns each native stderr line into an error record, and with $ErrorActionPreference
+# 'Stop' the first one, a failing test's message, stopped the whole script (lead 49, 2026-12-07).
+function Invoke-NativeForExit([string]$exe, [string[]]$argv) {
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        & $exe @argv 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_ } } | Out-Host
+        return $LASTEXITCODE
+    } finally { $ErrorActionPreference = $old }
+}
+
+# The checks a ship needs (the ship preflight and test-and-mark.ps1 both call this): the main `dotnet test` without the Timing tests, then the Timing tests
+# alone, then refine-register --check. Returns @{ Test = <main run's exit>; Timing = <Timing run's exit>; Refine = <exit>; Sha = <HEAD before>;
+# Stable = <bool> } (a step is not run when one before it failed: its value stays $null). Stable is true only when the tree was clean and at the same HEAD
 # before and after the run: a marker may be written only for a Stable run of exactly the commit it names (Write-TestedMarkerIfStable).
 function Invoke-ReleaseTests([string]$repoRoot) {
     $before = Get-TreeState $repoRoot
-    $result = @{ Test = $null; Refine = $null; Sha = $before.Sha; Stable = $false }
+    $result = @{ Test = $null; Timing = $null; Refine = $null; Sha = $before.Sha; Stable = $false }
     Push-Location $repoRoot
     try {
-        & dotnet test -nologo -v quiet | Out-Host
-        $result.Test = $LASTEXITCODE
+        Write-Host "  dotnet $($ReleaseTestMainArgs -join ' ')"
+        $result.Test = Invoke-NativeForExit 'dotnet' $ReleaseTestMainArgs
         if ($result.Test -ne 0) { return $result }
+        Write-Host "  dotnet $($ReleaseTestTimingArgs -join ' ')   (the Timing tests alone, after the main run)"
+        $result.Timing = Invoke-NativeForExit 'dotnet' $ReleaseTestTimingArgs
+        if ($result.Timing -ne 0) { return $result }
         # The default paths, resolved from the repository root (the current folder): with absolute --spec/--changes/--out the generator names the files by
         # their leaf ("behavior.md") in the register's text, so the check against the committed register (which says "spec/behavior.md") always failed.
-        & dotnet run --project (Join-Path $repoRoot 'src\SmTool\SmTool.csproj') -c Release -- refine-register --check | Out-Host
-        $result.Refine = $LASTEXITCODE
+        $result.Refine = Invoke-NativeForExit 'dotnet' @('run', '--project', (Join-Path $repoRoot 'src\SmTool\SmTool.csproj'), '-c', 'Release', '--', 'refine-register', '--check')
         return $result
     } finally {
         Pop-Location
@@ -80,10 +99,10 @@ function Invoke-ReleaseTests([string]$repoRoot) {
     }
 }
 
-# Writes the marker only for a run whose two checks passed on a tree that stayed clean at $sha throughout. Returns the marker's path, or $null with
+# Writes the marker only for a run whose checks all passed on a tree that stayed clean at $sha throughout. Returns the marker's path, or $null with
 # $why set to the reason nothing was written.
 function Write-TestedMarkerIfStable([string]$dataRoot, [string]$sha, $result, [ref]$why) {
-    if ($result.Test -ne 0 -or $result.Refine -ne 0) { $why.Value = 'a check failed'; return $null }
+    if ($result.Test -ne 0 -or $result.Timing -ne 0 -or $result.Refine -ne 0) { $why.Value = 'a check failed'; return $null }
     if (-not $result.Stable) { $why.Value = 'the tree was not clean, or HEAD moved, during the run'; return $null }
     if ($result.Sha -ne $sha) { $why.Value = "the tests ran on $($result.Sha), not on $sha"; return $null }
     return (Write-TestedMarker $dataRoot $sha)
