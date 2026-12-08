@@ -61,7 +61,7 @@ public sealed partial class HudEditView : Control
             // (Both go under the view, in its layer: the view's own drawing, the boxes and guides, stays on top; Open adds them.)
             _backdrop = new ColorRect { Name = "SampleBackdrop", Color = new Color(0.05f, 0.055f, 0.06f, 0.86f), MouseFilter = MouseFilterEnum.Ignore };
             _backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
-            _sample = new Hud { GameDir = gameDir, Name = "SampleHud" };
+            _sample = new Hud { GameDir = gameDir, Name = "SampleHud", Content = ContentProfiles.Default };   // seize-point-hud-1208: the point icons' Auto follows the build's default profile
         }
         _hint.Text = (inMatch ? "LIVE MATCH." : "SAMPLE FRAME: EVERY ELEMENT SHOWN.") + "   DRAG TO MOVE.   CORNER HANDLE: SIZE.   HOLD SHIFT: NO SNAPPING.";
         _resetAll = Plate("Reset all", ResetAll, "EditResetAll", false);
@@ -336,7 +336,7 @@ public sealed partial class HudEditView : Control
         {
             _panel.Visible = true;
             var box = ToScreen(BoxOf(p));
-            float pw = 500f * k, ph = 50f * k;
+            float pw = (p == HudPart.PointMarkers && _pointsPanel is null ? 640f : 500f) * k, ph = 50f * k;   // seize-point-hud-1208: room for POINTS
             float py = box.Position.Y - ph - 34f * k;
             if (py < (down ? 0f : BarHeight * k) + 4f) py = box.End.Y + 22f * k;
             float px = Mathf.Clamp(box.Position.X, 4f, w - pw - 4f);
@@ -352,6 +352,7 @@ public sealed partial class HudEditView : Control
             _panel.QueueRedraw();
         }
         else _panel.Visible = false;
+        PlacePoints(k, plateSize);   // seize-point-hud-1208: the POINTS button and the CAPTURE POINTS panel (HudEditView.Points.cs)
     }
 
     static void StylePlate(Button b, Vector2 size, int fontSize, float k)
@@ -477,10 +478,11 @@ public sealed partial class HudEditView : Control
             Clock = "4:10", Banner = "WARMUP - waiting for both sides", HasWeapon = true, WeaponName = "Bolter", WeaponWargear = "sm_mp_ranged_bolter", Clip = 24, ClipMax = 30, Reserve = 270, ReserveMax = 300,
             HasGrenade = true, GrenadeName = "Frag grenade", GrenadeWargear = "sm_mp_eq_frag_grenade", Grenades = 2, Seize = true, ReticleScale = 1f,
         };
-        string[] letters = ["A", "B", "C"];
+        if (PointsPanelOpen) SamplePoints(f, vw, k);
+        string[] letters = PointsPanelOpen ? [] : ["A", "B", "C"];
         Hud.Rel[] owners = [Hud.Rel.Own, Hud.Rel.None, Hud.Rel.Enemy];
         var marker = BoxOf(HudPart.PointMarkers);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < letters.Length; i++)
             f.Points.Add(new Hud.Point { Letter = letters[i], Owner = owners[i], OwnerTeam = owners[i] == Hud.Rel.Own ? Team.SpaceMarines : owners[i] == Hud.Rel.Enemy ? Team.Chaos : Team.None, Side = Hud.Rel.None, Progress = owners[i] == Hud.Rel.None ? 0f : 1f,
                 Screen = new Vector2(marker.CentreX - 66f + 66f * i, marker.Y + 58f) * k, Distance = 30f + 10f * i });
         f.Decorators.Add(new Hud.Decorator { Name = "Heretic Varak", Rel = Hud.Rel.Enemy, Team = Team.Chaos, Screen = new Vector2(BoxOf(HudPart.NameTags).CentreX, BoxOf(HudPart.NameTags).Bottom - 8f) * k, Distance = 12f });

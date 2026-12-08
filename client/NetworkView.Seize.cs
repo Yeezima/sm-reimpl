@@ -114,6 +114,7 @@ public partial class NetworkView
     void UpdateSeize(double delta)
     {
         if (_uiLayer is not null) _uiLayer.Visible = !NoHud;
+        UpdateSeizeBeams();   // seize-point-hud-1208: the install's beam and pad glow on each point (NetworkView.SeizeBeams.cs)
         var layout = _client?.Scoreboard?.Seize;
         if (layout is not null && !ReferenceEquals(layout, _markerLayout) && (_markerLayout is null || !SameLayout(layout, _markerLayout)))
             BuildMarkers(layout);

@@ -50,6 +50,8 @@ public sealed partial class Hud : Control
         public Vector2 Screen;
         public bool Behind;
         public float Distance;
+        /// <summary>seize-point-hud-1208: metres from the camera to the marker's place (near / far fade; 0: use <see cref="Distance"/>).</summary>
+        public float ViewDistance;
     }
 
     /// <summary>What the HUD shows this frame; replaced wholesale by <see cref="NetworkView"/> every frame.</summary>
@@ -75,6 +77,8 @@ public sealed partial class Hud : Control
         /// point markers drawn at the points' places in the world are not drawn; both come back at the respawn. Never set with <c>--old-death-screen</c> or in a mode with its own death screen.
         /// </summary>
         public bool ClassicDeathUp;
+        /// <summary>seize-point-hud-1208: the HUD editor's sample frame (no 3D world): an in-world point marker gets a 2D stand-in for the beam and pad glow (in a match the install's effect draws them).</summary>
+        public bool PointBeamPreview;
         /// <summary>Test aid (<c>--death-screen-demo</c>, batch 4 review stills): the demo's screen is up over a living player, so the reward lines are drawn where they go while dead (the reward zone).</summary>
         public bool DemoDeadRewards;
         public float Health, HealthMax = 1f, Shield, ShieldMax = 1f;
@@ -471,6 +475,7 @@ public sealed partial class Hud : Control
     void DrawHud()
     {
         _adds.Clear();
+        _pointPlaces.Clear(); _rowDraws.Clear();
         if (_font is null) return;
         _scale = Size.Y / RefHeight;
         if (_scale <= 0f) return;
@@ -499,6 +504,8 @@ public sealed partial class Hud : Control
         if (Shown(HudElement.WeaponBox)) { BeginPart(HudPart.WeaponBox); DrawWeaponBox(vs); EndPart(); }
         Seg(SegMarkers);
         if (Shown(HudElement.PointMarkers)) { BeginRecolour(); DrawObjectives(vs); EndRecolour(); }
+        Seg(SegPoints);
+        DrawPointOverlay(vs);   // seize-point-hud-1208: the point HUD's directly coloured pieces (no recolour: one colour treatment each)
         Seg(SegCross);
         DrawCentre(vs);   // the crosshair here; the rest of the centre in SegCentre
         Seg(SegTop);

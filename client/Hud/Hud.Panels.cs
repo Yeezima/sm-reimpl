@@ -359,8 +359,8 @@ public sealed partial class Hud
             _markerInput.Add((new System.Numerics.Vector2(sp.X, sp.Y), pt.Behind));
         }
         var size = new System.Numerics.Vector2(vs.X, vs.Y);
-        if (OldPointMarkers) ObjectiveMarkerRules.PlaceOld(_markerInput, size, _markerPlaces);
-        else ObjectiveMarkerRules.Place(_markerInput, size, _markerPlaces);
+        if (!OldPointMarkers) { PlacePoints(vs); return; }   // seize-point-hud-1208: SM1's presentation (Hud/Hud.PointHud.cs); the words, bars and banners in DrawPointOverlay
+        ObjectiveMarkerRules.PlaceOld(_markerInput, size, _markerPlaces);
         for (int i = 0; i < d.Points.Count; i++)
         {
             var p = d.Points[i];
@@ -368,7 +368,6 @@ public sealed partial class Hud
             if (!place.Drawn) continue;
             var pos = new Vector2(place.Position.X, place.Position.Y);
             BeginScaledAbout(pos, _opt.PartScale(HudPart.PointMarkers));   // HUD options: each marker at its own scale times the HUD scale, about its place (EndPart after the loop)
-            if (!OldPointMarkers) { DrawPinnedPointMarker(p, pos); continue; }
             bool defend = p.Owner == Rel.Own && p.Progress >= 0.999f && !p.Contested;
             var textCol = p.Contested ? White.Lerp(RedText, 0.5f + 0.5f * MathF.Sin((float)_time * 12f)) : ClockGold;
             // ui/hud-fidelity: an owned or contested point and a point being captured show the decorator movie's art (footage t 8 s: the gold triangle, the gold eagle); a quiet

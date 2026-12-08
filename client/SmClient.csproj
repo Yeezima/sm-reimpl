@@ -21,6 +21,7 @@
     <EmbeddedResource Include="assets/fonts/DejaVuSans-Bold.ttf" LogicalName="Fonts/DejaVuSans-Bold.ttf" />
     <EmbeddedResource Include="assets/fonts/Oswald-wght.ttf" LogicalName="Fonts/Oswald-wght.ttf" />
     <EmbeddedResource Include="assets/ui/*.png" LogicalName="Ui/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="assets/point-markers/*.svg" LogicalName="PointMarkers/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--
