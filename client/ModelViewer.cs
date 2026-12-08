@@ -147,6 +147,7 @@ public partial class ModelViewer : Node3D
         _screenshotEvery = args.GetValueOrDefault("screenshot-every") is { } se && double.TryParse(se, System.Globalization.CultureInfo.InvariantCulture, out var every) && every > 0 ? every : null;
         _quitAfter = args.GetValueOrDefault("quit-after") is { } qa && double.TryParse(qa, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : null;
         string repoRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(ProjectSettings.GlobalizePath("res://"), ".."));
+        PresentTrace.Start(this, args, System.IO.File.Exists(System.IO.Path.Combine(repoRoot, "SmReimpl.slnx")) ? [repoRoot] : []);   // lighting-1130 timing harness (--present-trace <file>; test aid, PresentTrace.cs)
         // The owner, 2026-11-10: menu, loading screen and match change with a blink (ScreenBlink.cs); bots draw nothing, --no-screen-blink changes at once as before.
         if (!args.ContainsKey("bot") && !args.ContainsKey(ScreenBlink.OffSwitch)) AddChild(_blink = new ScreenBlink());
 

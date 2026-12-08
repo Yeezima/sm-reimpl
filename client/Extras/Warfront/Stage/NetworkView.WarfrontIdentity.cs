@@ -68,12 +68,13 @@ public partial class NetworkView
         // W5d second pass: no Identify while the band's drawing steps are still queued, so the server cannot land a player who still sees the drawing happen; the "DRAWING THE BATTLEFIELD" screen stands meanwhile (WarfrontSyncPanels)
         if (WarfrontBandBusy)
         {
-            if (_wfHeldSince < 0) { _wfHeldSince = now; GD.Print($"t {now:F1} s: warfront: identify held until the band's drawing steps are done"); }
+            if (_wfHeldSince < 0) { _wfHeldSince = now; GD.Print($"t {now:F1} s: warfront: identify held until the band's drawing steps are done"); PresentTrace.LoadingHold(true, "warfront band drawing"); }   // lighting-1130 harness: nothing without --present-trace
         }
         else if (_wfHeldSince >= 0)
         {
             GD.Print($"t {now:F1} s: warfront: the band's drawing steps are done; identify released after {now - _wfHeldSince:F2} s held");
             _wfHeldSince = -1;
+            PresentTrace.LoadingHold(false, "warfront band drawing");   // lighting-1130 harness: nothing without --present-trace
         }
         if (!WarfrontBandBusy && m.IdentifyDue(now) is { } identify)
         {
