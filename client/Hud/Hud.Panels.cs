@@ -67,9 +67,9 @@ public sealed partial class Hud
     }
 
     /// <summary>A point's emblem: its owner's (gold own, red enemy, flashing while contested), the grey diamond while neutral.</summary>
-    void PointEmblem(Point p, Vector2 c, float size)
+    void PointEmblem(Point p, Vector2 c, float size, float? opacity = null)
     {
-        float flash = PointBlink(p);   // fidelity gap 10: the movie's flash states (a contested point: the short combat flash)
+        float flash = opacity ?? PointBlink(p);   // fidelity gap 10: the movie's flash states (a contested point: the short combat flash); b8b round 5: the new point HUD passes its pulse
         if (p.OwnerTeam == Team.None)
         {
             if (!SpriteAt(HudSprites.NeutralDiamond, c, size * 0.8f / HudSprites.NeutralDiamond.Height, new Color(NeutralTint, flash)))
