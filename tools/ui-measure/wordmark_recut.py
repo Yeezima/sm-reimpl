@@ -3,6 +3,8 @@ The owner's image (2000 x 1125, outside the repo) is registered onto the 4x over
 The old letters (and their ragged matte) are removed from overlay-main.png (the rock behind them is inpainted from its surroundings, the sky stays transparent) and the new letters, their bevel and drop shadow are laid in from the
 reference. wordmark.png (the live wordmark of the non-overlay pages) is re-cut from the same pixels.
 usage: python wordmark_recut.py <client/assets/ui> <owner reference image> [<work dir for checks>]
+NOT the last step (2026-12-08): main_menu_v2.py runs after this on overlay-main.png (frame mirror, rocks, wordmark faces). After any re-run of this script, re-tune and re-run main_menu_v2.py;
+it refuses an input whose sha256 is not the one it was tuned to (docs/ui-concept-textures.md).
 """
 import sys, os
 import numpy as np
