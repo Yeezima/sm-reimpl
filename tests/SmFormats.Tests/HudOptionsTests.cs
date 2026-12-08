@@ -277,9 +277,76 @@ public class HudOptionsTests
         Assert.Equal(PointIconMode.Auto, old!.PointIcons);
         Assert.Equal(PointHudSettings.Default, old.Points);
         Assert.Equal(Busy().Clamped(), old);
-        // A version 2 code cut inside its point block is refused, not half-read.
-        string full = HudShareCode.Encode(Busy() with { Points = pts });
-        Assert.Null(HudShareCode.Decode(full[..^6], out _));
+        // A version 2 code cut inside its point block, with its check rewritten to match (so only the point block's own reading can refuse it), is refused, not half-read (b8b, review L4).
+        var full = CodeBytes(HudShareCode.Encode(Busy() with { Points = pts }));
+        for (int cut = 1; cut <= 6; cut++)
+        {
+            var body = full[..^(1 + cut)];
+            Assert.Null(HudShareCode.Decode(CodeOf(body), out var cutError));
+            Assert.Equal("The code is damaged or incomplete.", cutError);
+        }
+    }
+
+    /// <summary>
+    /// b8b (review L6): a point mask with a bit this build does not know (a field added later) is refused as a newer version, not read as damaged or dropped; and every property of
+    /// <see cref="PointHudSettings"/> is one the code carries (a new property fails here until the share code learns it).
+    /// </summary>
+    [Fact]
+    public void A_point_field_from_a_later_version_is_refused_as_newer()
+    {
+        var bytes = CodeBytes(HudShareCode.Encode(HudSettings.Default with { PointIcons = PointIconMode.New }));   // ... icons, mask 0 0 0 0, crc
+        Assert.Equal(2, bytes[0]);
+        Assert.Equal(new byte[] { 0, 0, 0, 0 }, bytes[^5..^1]);
+        Assert.NotNull(HudShareCode.Decode(CodeOf(bytes[..^1]), out _));   // rewriting the check alone changes nothing
+        foreach (int bit in new[] { 20, 21, 25, 31 })
+        {
+            var body = bytes[..^1];
+            uint mask = 1u << bit;
+            body[^4] = (byte)(mask >> 24); body[^3] = (byte)(mask >> 16); body[^2] = (byte)(mask >> 8); body[^1] = (byte)mask;
+            Assert.Null(HudShareCode.Decode(CodeOf(body), out var error));
+            Assert.Equal(HudShareCode.NewerVersion, error);
+        }
+        // b8b round 2 (review nit): a point icon mode this build does not know (a later mode) is refused the same way.
+        var later = bytes[..^1];
+        later[^5] = (byte)(Enum.GetValues<PointIconMode>().Max(m => (int)m) + 1);
+        Assert.Null(HudShareCode.Decode(CodeOf(later), out var iconError));
+        Assert.Equal(HudShareCode.NewerVersion, iconError);
+        // 14 numeric fields, RowVisible and the five colour overrides: the fields the point block carries.
+        var props = typeof(PointHudSettings).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Where(p => p.CanWrite).Select(p => p.Name).Order().ToArray();
+        Assert.Equal(new[] { "BarOffset", "BarScale", "BeamHeight", "BeamIntensity", "BeamWidth", "BlinkSpeed", "CaptureEnemy", "CaptureOurs", "EdgeInset", "EdgeScale", "Flash", "HeldEnemy", "HeldOurs",
+            "LabelOffset", "RowScale", "RowVisible", "RowX", "RowY", "StandardScale", "Wear" }, props);
+    }
+
+    const string ShareAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+    /// <summary>A share code's bytes (the check byte last), read as <see cref="HudShareCode"/> reads them.</summary>
+    static byte[] CodeBytes(string code)
+    {
+        var bytes = new List<byte>();
+        int buffer = 0, bits = 0;
+        foreach (char c in code[HudShareCode.Prefix.Length..].Replace("-", ""))
+        {
+            buffer = (buffer << 5) | ShareAlphabet.IndexOf(c); bits += 5;
+            if (bits >= 8) { bytes.Add((byte)(buffer >> (bits - 8))); bits -= 8; buffer &= (1 << bits) - 1; }
+        }
+        return bytes.ToArray();
+    }
+
+    /// <summary>A code for <paramref name="body"/> with a matching check byte (CRC-8, polynomial 0x07), as a hand-made or later-version code would be.</summary>
+    static string CodeOf(byte[] body)
+    {
+        byte crc = 0;
+        foreach (byte d in body) { crc ^= d; for (int k = 0; k < 8; k++) crc = (byte)((crc & 0x80) != 0 ? (crc << 1) ^ 0x07 : crc << 1); }
+        var data = body.Append(crc).ToArray();
+        var sb = new System.Text.StringBuilder(HudShareCode.Prefix);
+        int buffer = 0, bits = 0;
+        foreach (byte d in data)
+        {
+            buffer = (buffer << 8) | d; bits += 8;
+            while (bits >= 5) { sb.Append(ShareAlphabet[(buffer >> (bits - 5)) & 31]); bits -= 5; }
+        }
+        if (bits > 0) sb.Append(ShareAlphabet[(buffer << (5 - bits)) & 31]);
+        return sb.ToString();
     }
 
     /// <summary><see cref="Busy"/>'s share code as written before batch 8 (version 1).</summary>

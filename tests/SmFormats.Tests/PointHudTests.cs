@@ -14,7 +14,7 @@ public class PointHudTests
     public void Neutral_point_at_rest_is_silver_white_capture_no_bar()
     {
         var l = PointHudRules.Look(N, N, 0f, false, false);
-        Assert.Equal(("CAPTURE", PointSlot.Neutral, PointSlot.None, false, N, N, 0f), (l.Word, l.WordColour, l.Rim, l.Blink, l.Cloth, l.Keeper, l.BarFill));
+        Assert.Equal(("CAPTURE", PointSlot.Neutral, false, false, N, N, 0f), (l.Word, l.WordColour, l.Pulse, l.Blink, l.Cloth, l.Keeper, l.BarFill));
     }
 
     [Fact]
@@ -23,32 +23,33 @@ public class PointHudTests
         var ours = PointHudRules.Look(F, F, 1f, false, false);
         Assert.Equal(("DEFEND", PointSlot.HeldOurs, F, 0f), (ours.Word, ours.WordColour, ours.Cloth, ours.BarFill));
         var theirs = PointHudRules.Look(E, E, 1f, false, false);
-        Assert.Equal(("CAPTURE", PointSlot.Neutral, E, 0f, PointSlot.None), (theirs.Word, theirs.WordColour, theirs.Cloth, theirs.BarFill, theirs.Rim));
+        Assert.Equal(("CAPTURE", PointSlot.Neutral, E, 0f, false), (theirs.Word, theirs.WordColour, theirs.Cloth, theirs.BarFill, theirs.Pulse));
     }
 
     [Fact]
-    public void We_are_capturing_blinks_in_our_colour_with_our_tab_and_bar()
+    public void We_are_capturing_pulses_in_our_colour_with_our_tab_and_bar()
     {
+        // b8b round 4 (owner 2026-12-09, lead 52 item 23): no frame and no word blink; the whole marker pulses.
         var l = PointHudRules.Look(N, F, 0.6f, false, true);
-        Assert.True(l.Blink);
-        Assert.Equal((PointSlot.CaptureOurs, PointSlot.CaptureOurs, N, F, PointSlot.CaptureOurs), (l.WordColour, l.Rim, l.Cloth, l.Keeper, l.Bar));
+        Assert.Equal((true, false), (l.Pulse, l.Blink));
+        Assert.Equal((PointSlot.CaptureOurs, N, F, PointSlot.CaptureOurs), (l.WordColour, l.Cloth, l.Keeper, l.Bar));
         Assert.Equal(0.6f, l.BarFill, 4);
     }
 
     [Fact]
-    public void Enemy_capturing_blinks_in_the_enemy_colour_option_a()
+    public void Enemy_capturing_pulses_in_the_enemy_colour_option_a()
     {
         var l = PointHudRules.Look(N, E, 0.4f, false, true);
-        Assert.True(l.Blink);
-        Assert.Equal((PointSlot.CaptureEnemy, PointSlot.CaptureEnemy, E, PointSlot.CaptureEnemy), (l.WordColour, l.Rim, l.Keeper, l.Bar));
+        Assert.Equal((true, false), (l.Pulse, l.Blink));
+        Assert.Equal((PointSlot.CaptureEnemy, E, PointSlot.CaptureEnemy), (l.WordColour, l.Keeper, l.Bar));
     }
 
     [Fact]
     public void A_held_point_being_taken_keeps_its_owner_until_it_flips_with_the_opposing_tab_and_lost_fraction()
     {
-        // Ours at 65 % hold: gold cloth, DEFEND, enemy tab, 35 % enemy bar, blinking enemy / white.
+        // Ours at 65 % hold: gold cloth, DEFEND, enemy tab, 35 % enemy bar, the whole marker pulsing (round 4).
         var l = PointHudRules.Look(F, F, 0.65f, false, true);
-        Assert.Equal(("DEFEND", F, E, PointSlot.CaptureEnemy, true), (l.Word, l.Cloth, l.Keeper, l.Bar, l.Blink));
+        Assert.Equal(("DEFEND", F, E, PointSlot.CaptureEnemy, true), (l.Word, l.Cloth, l.Keeper, l.Bar, l.Pulse));
         Assert.Equal(0.35f, l.BarFill, 4);
         // The inverse.
         var r = PointHudRules.Look(E, E, 0.65f, false, true);
@@ -65,14 +66,75 @@ public class PointHudTests
         var l = PointHudRules.Look((PointRel)owner, (PointRel)side, progress, true, true);
         Assert.False(l.Blink);
         Assert.Equal(expected, l.WordColour);
-        Assert.Equal(expected, l.Rim);
+        Assert.True(l.Pulse);   // b8b round 3 (owner 2026-12-08): no box while contested; the whole marker pulses instead
+    }
+
+    /// <summary>
+    /// b8b round 3 (owner 2026-12-08, lead 52 items 20-22): the contested pulse has the capture flash loop's period (1 s) and never goes below 35 %; round 4 (owner 2026-12-09, item 23): a point
+    /// one side is taking pulses the same way and no state draws a frame (the client has no frame draw left); every part of a NEW marker (art, word, bar) takes the pulse, the corner row does not;
+    /// round 5 (lead 52 answer, item 23 for both icon sets): the ORIGINAL triangle pulses the same way while contested or taken, in the world and on the edge pins.
+    /// </summary>
+    [Fact]
+    public void Contested_markers_pulse_without_a_box()
+    {
+        Assert.Equal(1f, PointHudRules.ContestPulsePeriod);
+        Assert.Equal(1f, PointHudRules.ContestPulse(0), 4);
+        Assert.Equal(PointHudRules.ContestPulseFloor, PointHudRules.ContestPulse(0.5), 4);
+        Assert.Equal(1f, PointHudRules.ContestPulse(1.0), 4);
+        Assert.Equal(0.35f, PointHudRules.ContestPulseFloor);
+        for (int i = 0; i < 100; i++) Assert.InRange(PointHudRules.ContestPulse(i * 0.0137), 0.35f - 1e-4f, 1f + 1e-4f);
+        var taking = PointHudRules.Look(N, F, 0.5f, false, true);
+        Assert.Equal((true, false), (taking.Pulse, taking.Blink));
+        Assert.Null(typeof(PointHudLook).GetProperty("Rim"));   // round 4: no frame in any state
+        Assert.False(PointHudRules.Look(F, N, 1f, false, false).Pulse);
+        var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
+        Assert.Contains("float flash = PointHudRules.MarkerOpacity(LookOf(p).Pulse, ContestPulseNow, PointBlink(p));", point);
+        Assert.Contains("float blink = flash * alpha;", point);
+        Assert.Contains("float alpha = look.Pulse ? ContestPulseNow : 1f, k;", point);
+        Assert.DoesNotContain("void Rim(", point);
+        Assert.Contains("alpha *= a; k = pts.StandardScale * fade;", point);
+        string row = point[point.IndexOf("if (_rowDraws.Count > 0 && neu)", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("ContestPulse", row[..row.IndexOf("/// <summary>b8b round 3: the contested (round 4: and capturing) pulse now", StringComparison.Ordinal)]);   // the corner row unchanged
+    }
+
+    /// <summary>
+    /// b8b round 5 (owner 2026-12-09, lead 52 item 23, applied to ORIGINAL by the lead): an ORIGINAL point one side is taking pulses its whole element (1 s, 35 % floor) instead of the movie's
+    /// capture flash, in the world and on the edge pins, exactly like NEW; a steady point keeps the movie's opacity. The world and pin markers share one draw (<c>DrawOriginalMarker</c>), and the
+    /// word and bar of the second pass take the same look's pulse.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, 0.5f, false)]   // we are taking a neutral point
+    [InlineData(0, 2, 0.3f, false)]   // the enemy is taking a neutral point
+    [InlineData(1, 1, 0.6f, false)]   // the enemy is taking ours
+    [InlineData(2, 2, 0.6f, false)]   // we are taking theirs
+    [InlineData(1, 1, 1f, true)]      // contested
+    public void Original_markers_pulse_while_taken_or_contested_like_new(int owner, int side, float progress, bool contested)
+    {
+        var look = PointHudRules.Look((PointRel)owner, (PointRel)side, progress, contested, true);
+        Assert.True(look.Pulse);
+        const float movieFlash = 0.8f;
+        for (int i = 0; i <= 20; i++)
+        {
+            float pulse = PointHudRules.ContestPulse(i * 0.05);
+            Assert.Equal(pulse, PointHudRules.MarkerOpacity(look.Pulse, pulse, movieFlash));
+        }
+        Assert.Equal(PointHudRules.ContestPulseFloor, PointHudRules.MarkerOpacity(look.Pulse, PointHudRules.ContestPulse(0.5), movieFlash), 4);
+        // Steady (held, not moving): the movie's own opacity, unchanged.
+        var steady = PointHudRules.Look((PointRel)owner, (PointRel)side, progress, false, false);
+        Assert.False(steady.Pulse);
+        Assert.Equal(movieFlash, PointHudRules.MarkerOpacity(steady.Pulse, PointHudRules.ContestPulse(0.5), movieFlash));
+        // One draw for both places: the world (distance alpha) and the edge pin (1).
+        var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
+        Assert.Contains("DrawOriginalMarker(p, pos, pts.StandardScale * fade, alpha);", point);
+        Assert.Contains("else DrawOriginalMarker(p, pos, ObjectiveMarkerRules.MarkerScale * pts.EdgeScale, 1f);", point);
+        Assert.Contains("PointEmblem(p, pos, 46f * k, blink);", point);
     }
 
     [Fact]
-    public void Contested_from_nothing_stays_white_without_a_rim()
+    public void Contested_from_nothing_stays_white_and_pulses()
     {
         var l = PointHudRules.Look(N, N, 0f, true, false);
-        Assert.Equal((PointSlot.Neutral, PointSlot.None), (l.WordColour, l.Rim));
+        Assert.Equal((PointSlot.Neutral, true), (l.WordColour, l.Pulse));
     }
 
     [Theory]
@@ -84,7 +146,7 @@ public class PointHudTests
     public void A_paused_partial_capture_keeps_tab_and_bar_without_blinking()
     {
         var l = PointHudRules.Look(N, F, 0.6f, false, false);
-        Assert.Equal((false, F, PointSlot.Neutral), (l.Blink, l.Keeper, l.WordColour));
+        Assert.Equal((false, false, F, PointSlot.Neutral), (l.Blink, l.Pulse, l.Keeper, l.WordColour));
         Assert.Equal(0.6f, l.BarFill, 4);
     }
 
@@ -276,6 +338,30 @@ public class PointHudTests
         Assert.Contains("PointHudRules.RowRecolour(o.Points) is { } row", options);
         Assert.Contains("_segNodes[SegRow].Material = _rowRecolour;", options);
         Assert.Contains("else _segNodes[SegRow].Material = null;", options);
+        // b8b (the stills of aa72f76ac showed the override missing): the row's glow is added art drawn in the add layer, so the replay marks its added pieces (vertex alpha 0.25) and the
+        // add layer's shader recolours those with the row's override colours; the add layer leaves its plain material only when the set is ORIGINAL and no override is set.
+        var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
+        string replay = point[point.IndexOf("void DrawOriginalRow()", StringComparison.Ordinal)..];
+        replay = replay[..replay.IndexOf("EndPart();", StringComparison.Ordinal)];
+        Assert.Contains("_rowMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;", replay);   // round 2 (review L1): never on --old-hud-redraw
+        Assert.True(replay.IndexOf("_rowMarkDraw = PointHudRules", StringComparison.Ordinal) < replay.IndexOf("DrawWalk(", StringComparison.Ordinal));
+        Assert.Contains("_rowMarkDraw = false;", replay[replay.IndexOf("DrawWalk(", StringComparison.Ordinal)..]);
+        var movie = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.Movie.cs"));
+        Assert.Contains("if (_rowMarkDraw) addMod.A = 0.25f;", movie);
+        Assert.Contains("if (original && rowAdd is null) _addLayer.Material = _addPlain;", options);
+        Assert.Contains("_addRecolour.SetShaderParameter(\"row_enemy_on\", rowAdd is { EnemyOn: true });", options);
+        Assert.Contains("marked = COLOR.a < 0.1875 ? 3.0 : COLOR.a < 0.375 ? 2.0 : COLOR.a < 0.75 ? 1.0 : 0.0;", options);
+        // b8b round 2 (review F1): the point markers' added pieces (the ORIGINAL eagle and star) take the markers' colours while an override is set: their own mark (0.125) in the markers'
+        // block, the marker_* uniforms copied from the markers' segment material; the team mark and the row mark keep their meanings; none of it on the --old-hud-redraw path.
+        Assert.Contains("else if (_markerMarkDraw) addMod.A = 0.125f;", movie);
+        Assert.True(movie.IndexOf("if (_rowMarkDraw) addMod.A = 0.25f;", StringComparison.Ordinal) < movie.IndexOf("else if (_markerMarkDraw)", StringComparison.Ordinal)
+            && movie.IndexOf("else if (_markerMarkDraw)", StringComparison.Ordinal) < movie.IndexOf("else if (_recolourDraw) addMod.A = 0.5f;", StringComparison.Ordinal));
+        Assert.Contains("_markerMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;", options);
+        Assert.Contains("_recolourDraw = _segNodes is not null && _opt.Colours != TeamColourSet.Original;", options);
+        Assert.Contains("void EndRecolour() { _recolourDraw = false; _markerMarkDraw = false; }", options);
+        Assert.Contains("BeginMarkerRecolour(); DrawObjectives(vs); EndRecolour();", hud);
+        foreach (var name in new[] { "ally_on", "enemy_on", "enemy_rotate", "ally", "enemy" })
+            Assert.Contains($"_addRecolour.SetShaderParameter(\"marker_{name}\", mr.GetShaderParameter(\"{name}\"));", options);
     }
 
     /// <summary>
@@ -297,6 +383,11 @@ public class PointHudTests
         var settleBody = banners.Substring(settle, banners.IndexOf("public static Dictionary<string, Texture2D>? Textures", settle, StringComparison.Ordinal) - settle);
         Assert.Contains("_cancel = true;", settleBody);
         Assert.Contains("task.Wait(SettleTimeoutMs)", settleBody);
+        Assert.DoesNotContain("_pending = null", settleBody);   // b8b (review L2): a build that had already finished is kept for Textures
+        int textures = banners.IndexOf("public static Dictionary<string, Texture2D>? Textures", StringComparison.Ordinal);
+        var texturesBody = banners[textures..banners.IndexOf("static (int Step, Dictionary<string, Image> Images)? Build(int step)", StringComparison.Ordinal)];
+        int clear = texturesBody.IndexOf("_cancel = false;", StringComparison.Ordinal);
+        Assert.True(clear > 0 && clear < texturesBody.IndexOf("Task.Run(", StringComparison.Ordinal), "a stop request left by a timed-out Settle is cleared before a new build starts (b8b, review L1)");
         int build = banners.IndexOf("static (int Step, Dictionary<string, Image> Images)? Build(int step)", StringComparison.Ordinal);
         int load = banners.IndexOf("static bool Load()", StringComparison.Ordinal);
         int lift = banners.IndexOf("public static void LiftMask", StringComparison.Ordinal);

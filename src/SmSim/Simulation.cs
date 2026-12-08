@@ -1071,7 +1071,7 @@ public readonly record struct SpawnPoint(Vector3 Position, float Yaw);
 /// feedback: armour hits and flesh hits differ; see <see cref="ShotEvent.Armoured"/>).</param>
 /// <param name="Perk">A perk's blast dealt it (M43; index into <see cref="SimConfig.Perks"/>; the kill feed names the perk), else -1.</param>
 /// <param name="ShotDistance">Batch 8 (W4b review L3): metres from the shooter where the shot left it to the victim where the hit landed (a ray or cone shot: along the shot with the victim rewound;
-/// a projectile: from its muzzle at launch to the victim at the impact or blast), else -1 (lingering areas, melee, landings, perk blasts). Server-side only; never on the wire.</param>
+/// a projectile: from its muzzle at launch to the victim at the impact or blast; a lingering area's later applications: from the launch to the victim, b8b), else -1 (melee, landings, perk blasts). Server-side only; never on the wire.</param>
 public readonly record struct HitEvent(uint Tick, int Shooter, int Target, HitZone Zone, float Distance, float ShieldDamage, float HealthDamage, bool Killed, bool Melee = false,
     int Projectile = 0, bool Splash = false, bool Cone = false, bool Landing = false, int Weapon = -1, bool ThrownItem = false, Vector3 Direction = default,
     bool Armoured = false, int Perk = -1, float ShotDistance = -1f);

@@ -63,6 +63,8 @@ public readonly record struct LingeringArea(int Projectile, int Owner, int Weapo
     public float Age { get; init; }
     /// <summary>Applications so far (the detonation's included).</summary>
     public int Applications { get; init; }
+    /// <summary>b8b (review L3): where the projectile was launched, so a later application's kill measures Long Shot from the shot, not from where the owner stands by then; null: not known.</summary>
+    public Vector3? ShotFrom { get; init; }
 
 }
 
@@ -465,7 +467,7 @@ public sealed partial class World
         {
             var splash = reach == 1f ? splash0 : Combat.ScaledReach(splash0, reach);
             ApplyBlast(p.Owner, p.Id, point, splash, weapon: p.Weapon, thrownItem: p.Thrown, shotFrom: p.Origin);
-            if (splash.Lingers) _areas.Add(new LingeringArea(p.Id, p.Owner, p.Weapon, p.Thrown, point, splash) { Applications = 1 });
+            if (splash.Lingers) _areas.Add(new LingeringArea(p.Id, p.Owner, p.Weapon, p.Thrown, point, splash) { Applications = 1, ShotFrom = p.Origin });
         }
         var dealt = _hits.Skip(first).ToList();
         var e = new DetonationEvent(Tick, p.Id, p.Owner, p.Weapon, p.Stage, point, spec.AllSplashes.Select(x => x.Radius).DefaultIfEmpty(0f).Max() * reach,
@@ -537,7 +539,7 @@ public sealed partial class World
             // Application k is due at k × Period (counted, so float sums do not drift by a tick).
             if (a.Age + 1e-4f >= a.Applications * a.Splash.Period)
             {
-                ApplyBlast(a.Owner, a.Projectile, a.Position, a.Splash, weapon: a.Weapon, thrownItem: a.Thrown);
+                ApplyBlast(a.Owner, a.Projectile, a.Position, a.Splash, weapon: a.Weapon, thrownItem: a.Thrown, shotFrom: a.ShotFrom);
                 a = a with { Applications = a.Applications + 1 };
             }
             _areas[i] = a;

@@ -55,7 +55,7 @@ public static class MapPlaytest
         string what = bots == 0 ? "a play test with no bots" : $"a play test with {bots} bot{(bots == 1 ? "" : "s")} a side ({2 * bots} background copies of the game)";
         string fewer = bots > 0 ? " or choose fewer bots a side" : "";
         return $"This PC has {Gb(have)} of memory free{(lowRam ? "" : " to commit")}, and {what} needs about {Gb(need)}. "
-            + $"The game may run out of memory (a Vulkan error -2, or Windows closing programs). Close other programs{fewer}, then press PLAY TEST MAP again.";
+            + $"The game may run out of memory (a Vulkan error -2, or Windows closing programs). Close other programs{fewer} first.";   // b8b (review L8): the box asks "Play test anyway?" after it
     }
 
     static string Gb(long bytes) => (bytes / (1024.0 * MiB)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " GB";

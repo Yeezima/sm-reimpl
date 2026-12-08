@@ -34,7 +34,8 @@ public static class PointBanners
     /// <summary>
     /// Batch 8 (lead 51 review L4, low risk B): called when a HUD leaves the tree (a match ends, the HUD editor closes, the client quits; the engine frees the scene before it shuts its servers
     /// down). Asks a running build to stop at its next layer and waits for it (at most <see cref="SettleTimeoutMs"/>), so no pool thread is still inside Godot's image code while the engine shuts down.
-    /// The dropped build is started again by the next <see cref="Textures"/> call. Main thread only. True when no build is left running.
+    /// A stopped build is started again by the next <see cref="Textures"/> call; one that had already finished is kept. After a timeout the stop request stays set only until that next start
+    /// (<see cref="Textures"/> clears it before <c>Task.Run</c>; review L1). Main thread only. True when no build is left running.
     /// </summary>
     public static bool Settle()
     {
@@ -43,7 +44,7 @@ public static class PointBanners
         bool done;
         try { done = task.Wait(SettleTimeoutMs); }
         catch (AggregateException) { done = true; }   // a failed build: Textures reports it if it is still asked for
-        if (done) { if (task.IsCompletedSuccessfully) _pending = null; _cancel = false; }
+        if (done) _cancel = false;   // b8b (review L2): the finished task stays in _pending, so a build that had already finished is kept (Textures takes it); a stopped one (null result) is simply started again
         else GD.PrintErr($"point icons: the banner build did not stop within {SettleTimeoutMs} ms");
         return done;
     }
@@ -77,6 +78,7 @@ public static class PointBanners
         if (_pending is null && !_failed)
         {
             int want = step;
+            _cancel = false;   // b8b (review L1): no worker runs here (the _pending gate), so a stop request left by a Settle that timed out must not end this new build at once
             _pending = Task.Run(() => Build(want));
         }
         return _sets.Count > 0 ? _sets[^1].Set : null;
