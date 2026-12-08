@@ -4,7 +4,9 @@ using SmSim;
 namespace SmServer;
 
 /// <summary>
-/// W4b (protocol 98; the owner's pick of 2026-12-08, item 10: "Next-map vote"; ours, docs/changes-from-original.md "Next-map vote"): a rotating server's vote for the next map. Its supervisor names
+/// W4b (protocol 98; the owner's pick of 2026-12-08, item 10: "Next-map vote"; docs/changes-from-original.md "Next-map vote": a missing original feature, the original's summary screen offered a
+/// vote, with our rules): a rotating server's vote for the next map, off unless <c>--map-vote on</c> (the default until a client vote screen ships; lead decision 2026-12-08) and never in the faithful
+/// profile (<see cref="ServerCommandLine.MapVoteChoicesFor"/>). Its supervisor names
 /// the choices (<see cref="ServerOptions.MapVoteChoices"/>: the rotation's own next map first, then up to two other maps of the rotation). From the end of the match until
 /// <see cref="VoteCloseSeconds"/> before the clients rejoin, every human player gets a <see cref="MapVoteOffer"/> about once a second and may vote (<see cref="MapVote"/>; test bots and spectators
 /// do not vote, ours); then the vote closes: the most votes wins, a tie is drawn at random among the tied maps, and with no vote the rotation's next map plays (the normal rotation). A winner
@@ -100,10 +102,21 @@ public sealed partial class GameServer
         return new MapVoteOffer(choices.Select((m, i) => new MapVoteChoice(m, Math.Min(tally[i], 255))).ToArray(), _mapVotes.GetValueOrDefault(player, -1), seconds, _mapVoteResult);
     }
 
-    /// <summary>A player's vote: taken while the vote is open, from a human player (a test bot's or spectator's is ignored); -1 takes it back. The sender gets the offer at once.</summary>
+    /// <summary>W4b review (M2): votes a second taken from one peer, and the burst (ours; a person changes a vote far less often).</summary>
+    const double MapVoteRate = 4;
+
+    /// <summary>Votes refused (closed or no vote, a bot or spectator, a choice out of range, over the rate).</summary>
+    public int MapVotesRefused { get; private set; }
+
+    /// <summary>
+    /// A player's vote: taken while the vote is open, from a human player (a test bot's or spectator's is ignored), at most <see cref="MapVoteRate"/> a second per peer (W4b review M2: each taken
+    /// vote is answered); -1 takes it back. The sender gets the offer at once.
+    /// </summary>
     void OnMapVote(int connection, Peer peer, MapVote vote)
     {
-        if (!MapVoteOpen || peer.Bot || peer.Spectator || vote.Choice >= MapVoteChoices!.Count) return;
+        if (!MapVoteOpen || peer.Bot || peer.Spectator || vote.Choice >= MapVoteChoices!.Count) { MapVotesRefused++; return; }
+        peer.MapVotes ??= new TokenBucket(MapVoteRate, MapVoteRate);
+        if (!peer.MapVotes.TryTake(_clock.Now)) { MapVotesRefused++; return; }
         if (vote.Choice < 0) _mapVotes.Remove(peer.PlayerId); else _mapVotes[peer.PlayerId] = vote.Choice;
         _transport.Send(connection, Protocol.Write(MapVoteOfferFor(peer.PlayerId)));
     }

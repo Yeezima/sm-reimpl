@@ -142,10 +142,11 @@ static class RotationSupervisor
         if (pick.Rules is { } rules) lines.Add(RulesKey + RuleShareCode.Encode(rules));
         if (pick.Content is { } content) lines.Add(ContentKey + ContentProfiles.Name(content));
         if (pick.Bots is { IsEmpty: false } bots) lines.Add(BotsKey + bots.Text);   // protocol 97 (devtools-bot-controls): the bots the next match brings back
+        if (pick.Voted) lines.Add(VotedLine);   // W4b review (L4): the players' vote chose the map, not the developer tools
         return string.Join("\n", lines);
     }
 
-    const string MapKey = "map=", FallbackKey = "fallback=", HomeKey = "home=", RulesKey = "rules=", ContentKey = "content=", BotsKey = "bots=";
+    const string MapKey = "map=", FallbackKey = "fallback=", HomeKey = "home=", RulesKey = "rules=", ContentKey = "content=", BotsKey = "bots=", VotedLine = "source=vote";
 
     /// <summary>
     /// The pick a child left in its pick file, or null: no file, or a file that is not a whole valid pick (no <c>map=</c> line, a map that is neither a Classic archive name nor an existing
@@ -185,6 +186,7 @@ static class RotationSupervisor
         RuleSet? rules = null;
         ContentExtras? content = null;
         DevBotRestore? bots = null;
+        bool voted = false;
         foreach (var line in lines)
         {
             if (line.StartsWith(MapKey, StringComparison.Ordinal) && map is null)
@@ -199,9 +201,10 @@ static class RotationSupervisor
             else if (line.StartsWith(RulesKey, StringComparison.Ordinal) && RuleShareCode.TryDecode(line[RulesKey.Length..], out var decoded, out _) && decoded.Validate(out _)) rules = decoded;
             else if (line.StartsWith(ContentKey, StringComparison.Ordinal) && ContentProfiles.TryParse(line[ContentKey.Length..], out var extras, out _) && IsPickableContent(extras)) content = extras;
             else if (line.StartsWith(BotsKey, StringComparison.Ordinal) && bots is null && DevBotRestore.TryParse(line[BotsKey.Length..], out var restore)) bots = restore;   // protocol 97
+            else if (line == VotedLine) voted = true;   // W4b review (L4)
             else return null;   // an unknown key, a second map or a value a pick never gives: the whole pick is refused
         }
-        return map is null ? null : new MatchPick(map, fallback, home, rules, content, bots);
+        return map is null ? null : new MatchPick(map, fallback, home, rules, content, bots, voted);
     }
 
     /// <summary>Host rules M2: a content profile a pick may give: Classic PvP only (never Musou Mode or Warfront, which have their own servers), and only what this build has.</summary>
@@ -471,7 +474,7 @@ static class RotationSupervisor
         while (true)
         {
             var turnArgs = WithMatch(args, turns.Settings);   // a picked mode, rules and profile are the rotation's own from then on
-            Console.WriteLine($"rotation: match {Math.Max(turns.Turn, 0) + 1} on {MapLabel(turns.Map)}{(turns.Forced ? " (picked with the developer tools)" : "")}{(turns.ForcedMode is not null ? $" in {turns.ForcedMode}" : "")}{DescribeSettings(turns.Settings, "the rotation's")}");
+            Console.WriteLine($"rotation: match {Math.Max(turns.Turn, 0) + 1} on {MapLabel(turns.Map)}{(turns.Voted ? " (the players' vote)" : turns.Forced ? " (picked with the developer tools)" : "")}{(turns.ForcedMode is not null ? $" in {turns.ForcedMode}" : "")}{DescribeSettings(turns.Settings, "the rotation's")}");
             var childArgs = WithVoteMaps(WithDevBots(ChildArguments(turnArgs, turns.Map, loads++, turns.ForcedMode), rotationBots), VoteChoices(turns, turns.Map, Random.Shared));   // W4b: the next-map vote's choices
             var (code, pick, _, bots) = RunChild(exe, host, childArgs, p => running = p, ModeOf(turnArgs));
             rotationBots = code == ServerCommandLine.RotationExit ? pick?.Bots ?? bots : null;   // protocol 97 round 2: the bots come back in the next match, picked or the rotation's own next map
@@ -525,6 +528,7 @@ static class RotationSupervisor
     {
         List<string> _maps = maps;
         string? _forced;
+        bool _forcedByVote;
         int _orderRound = -1;
         List<string> _order = maps;
 
@@ -538,8 +542,10 @@ static class RotationSupervisor
         public string Map => _forced ?? Order(Math.Max(Turn, 0) / _maps.Count)[Math.Max(Turn, 0) % _maps.Count];
         /// <summary>W4b: the map the child after <see cref="Map"/>'s plays when nothing is picked (<see cref="Next"/> without a pick takes the list's next turn).</summary>
         public string Upcoming { get { int next = Math.Max(Turn + 1, 0); return Order(next / _maps.Count)[next % _maps.Count]; } }
-        /// <summary>Whether <see cref="Map"/> was picked with the developer tools.</summary>
+        /// <summary>Whether <see cref="Map"/> was picked with the developer tools (or, <see cref="Voted"/>, by the players' vote).</summary>
         public bool Forced => _forced is not null;
+        /// <summary>W4b review (L4): whether the picked <see cref="Map"/> is the next-map vote's winner (<see cref="MatchPick.Voted"/>), not a developer-tools pick.</summary>
+        public bool Voted => _forced is not null && _forcedByVote;
         /// <summary>The picked map's mode override (<c>annihilation</c>), else null.</summary>
         public string? ForcedMode { get; private set; }
         /// <summary>Host rules M2: the rotation's mode, host rules and content profile the picks chose (each null: the arguments' own).</summary>
@@ -591,7 +597,7 @@ static class RotationSupervisor
                     Turn = -1;   // the picked map plays first; the turn its match uses up (as any picked map's does) is the new list's start
                 }
             }
-            _forced = pick?.Map; ForcedMode = pick?.ModeOverride;
+            _forced = pick?.Map; ForcedMode = pick?.ModeOverride; _forcedByVote = pick?.Voted == true;
             if (pick is null) Turn++;
             return changed;
         }
@@ -602,9 +608,10 @@ static class RotationSupervisor
 /// Host rules M2: what a server's developer tools hand their supervisor at a match's end (the pick file, <see cref="RotationSupervisor.PickText"/>): the map (a Classic archive name or a map file's
 /// full path) and, for that match only, <paramref name="ModeOverride"/> (<c>annihilation</c>: the map cannot run the server's mode); then the choices that stay for every later match:
 /// <paramref name="Home"/> (the server's mode, <c>seize</c> or <c>annihilation</c>), <paramref name="Rules"/> (its host rules) and <paramref name="Content"/> (its content profile). Each null: unchanged.
-/// A map pick carries the map alone, a mode pick the map and the mode, NEW MATCH (<c>DevNewMatch</c>) all of them.
+/// A map pick carries the map alone, a mode pick the map and the mode, NEW MATCH (<c>DevNewMatch</c>) all of them. W4b: the next-map vote's winner travels as a map pick with
+/// <paramref name="Voted"/> set (the pick file's <c>source=vote</c> line), so the logs name the vote, not the developer tools.
 /// </summary>
-public sealed record MatchPick(string Map, string? ModeOverride = null, string? Home = null, RuleSet? Rules = null, ContentExtras? Content = null, DevBotRestore? Bots = null);
+public sealed record MatchPick(string Map, string? ModeOverride = null, string? Home = null, RuleSet? Rules = null, ContentExtras? Content = null, DevBotRestore? Bots = null, bool Voted = false);
 
 /// <summary>
 /// Protocol 97 (devtools-bot-controls; the owner 2026-12-07: "Yes, same counts again"): the bots a match had when the developer tools picked another map, mode or custom map, which the next match brings

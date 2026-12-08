@@ -218,6 +218,8 @@ public sealed partial class GameServer
         public TokenBucket? CancelEdits;
         /// <summary>Protocol 96 (GameServer.BotStatus.cs): the rate of bot statuses taken from this peer, and the revision of the last one (null: none yet).</summary>
         public TokenBucket? BotStatusRequests;
+        /// <summary>W4b review (M2): the rate of next-map votes taken from this peer (<see cref="OnMapVote"/>; each one answered with an offer).</summary>
+        public TokenBucket? MapVotes;
         public ushort? BotStatusRevision;
         /// <summary>Protocol 96: the bot's preset key its name comes from (null: none, a pool name), the side it was named for, a changed key waiting for the respawn and whether the player was seen dead since.</summary>
         public string? BotKey, BotKeyPending;
