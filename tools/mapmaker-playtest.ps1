@@ -2,8 +2,12 @@
 .SYNOPSIS
   Mapmaker "Play test" (docs/mapmaker.md "Play test"): from a .smmap file to playing it with bots, in one command. Added content.
 .DESCRIPTION
-  mapmaker-playtest.ps1 -Map <file.smmap> [-Mode annihilation|seize] [-Bots 3] [-Side marines|chaos] [-Class tactical] [-Port n] [-NoBuild]
+  mapmaker-playtest.ps1 -Map <file.smmap> [-Mode annihilation|seize] [-Bots 1] [-Side marines|chaos] [-Class tactical] [-Port n] [-NoBuild]
   mapmaker-playtest.ps1 -Map <file> -Test [-OutDir <folder>] [-Seconds 60]   (agents and tests: the camera is a free observer on the hidden desktop, stills in -OutDir)
+  mapmaker-playtest.ps1 -Map <file> -Headless [-Seconds 60]                   (agents and tests: the player's client is a hidden bot that stays -Seconds; no window at all)
+  -Bots: 1 a side by default (2026-12-08, docs/mapmaker.md "Play test memory": each bot is a background copy of the game; F6 adds more in the game).
+  SM_PLAYTEST_STATE_DIR (test aid; a full path, read by this script, the installed playtest.ps1, the launcher and the Mapmaker's plugin) moves status.txt and run.json out of
+  %LOCALAPPDATA%\sm-reimpl\tmp-build\mapmaker-playtest, so a test run never meets (or stops) a real play test.
   mapmaker-playtest.ps1 -Stop                                            (stops only the processes the last run recorded)
 
   1. builds the server and the client (skipped with -NoBuild);
@@ -15,14 +19,15 @@
   Never binds every interface; never touches the game install; the live ports are never used.
 #>
 param(
-    [string]$Map = '', [ValidateSet('annihilation', 'seize')][string]$Mode = 'annihilation', [int]$Bots = 3, [string]$Side = 'marines', [string]$Class = 'tactical',
-    [int]$Port = 0, [switch]$NoBuild, [switch]$Test, [string]$OutDir = '', [int]$Seconds = 60, [switch]$Stop, [double]$Every = 3,
+    [string]$Map = '', [ValidateSet('annihilation', 'seize')][string]$Mode = 'annihilation', [int]$Bots = 1, [string]$Side = 'marines', [string]$Class = 'tactical',
+    [int]$Port = 0, [switch]$NoBuild, [switch]$Test, [switch]$Headless, [string]$OutDir = '', [int]$Seconds = 60, [switch]$Stop, [double]$Every = 3,
     [string]$ExpectHash = '', [string]$ExtraPlaces = ''   # -Test only: more camera places, 'label@x,y,z,yaw,pitch|label@...' (added after the map's own tour)
 )
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'quiet-launch.ps1')
-$State = Join-Path $env:LOCALAPPDATA 'sm-reimpl\tmp-build\mapmaker-playtest'
+$StateOverride = "$env:SM_PLAYTEST_STATE_DIR".Trim()
+$State = if ($StateOverride -and [IO.Path]::IsPathRooted($StateOverride)) { $StateOverride } else { Join-Path $env:LOCALAPPDATA 'sm-reimpl\tmp-build\mapmaker-playtest' }
 $GodotConsole = Join-Path $env:LOCALAPPDATA 'sm-reimpl\tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
 # The editor reads this file to show progress: "stage|text".
 function Say([string]$stage, [string]$text) { try { Set-Content -LiteralPath (Join-Path $State 'status.txt') -Value "$stage|$text" -Encoding utf8 } catch { } Write-Host $text }
@@ -207,6 +212,16 @@ try {
         $shots = @(Get-ChildItem -LiteralPath $OutDir -Filter '*.png' -ErrorAction SilentlyContinue).Count
         Write-Host "observer exited $LASTEXITCODE; $shots still(s) in $OutDir"
         $result = if ($shots -gt 0) { "PLAYTEST ok (map $($check.wireName), mode $Mode, port $Port, $shots stills in $OutDir)" } else { "PLAYTEST failed: the observer took no stills (see $logDir\client.log)" }
+    } elseif ($Headless) {
+        # test aid: the player's client is a hidden bot (no window anywhere) that stays -Seconds; then everything this run started is stopped
+        $ha = @('--background', '--log', (Join-Path $logDir 'client.log'), '--', '--connect', "127.0.0.1:$Port", '--custom-map', $Map, '--bot', '--no-sound', '--side', $Side, '--class', $Class)
+        $txt = & (Join-Path $PSScriptRoot 'godot.ps1') @ha *>&1 | Out-String
+        if ($txt -match 'started pid (\d+)') { $cp = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue; if ($cp) { Record $cp } } else { throw "the headless client did not start: $txt" }
+        Say 'playing' "Headless play test of $($check.name) ($Mode) on 127.0.0.1:$Port for $Seconds s."
+        $until = (Get-Date).AddSeconds($Seconds)
+        while ((Get-Date) -lt $until -and -not $server.HasExited) { Start-Sleep -Milliseconds 500 }
+        Write-Host "logs in $logDir"
+        $result = "PLAYTEST ok (headless, port $Port)"
     } else {
         Say 'playing' "Playing $($check.name) ($Mode) on 127.0.0.1:$Port. F6 opens the dev tools (add or remove bots, invincible, teleport). Close the game window to stop."
         Write-Host "Playing $($check.name) ($Mode) with $Bots bots a side on 127.0.0.1:$Port. Close the game window to stop."

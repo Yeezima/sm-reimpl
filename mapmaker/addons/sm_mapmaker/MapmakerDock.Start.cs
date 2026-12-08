@@ -28,7 +28,7 @@ public partial class MapmakerDock
     readonly VBoxContainer _checkList = new();
     readonly Label _checkFacts = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(250, 0) };
     readonly OptionButton _playMode = new() { TooltipText = "Which game mode to play. Seize Ground needs at least one capture point." };
-    readonly SpinBox _playBots = new() { MinValue = 0, MaxValue = 6, Step = 1, Value = 3, TooltipText = "Bots on each side (0 to 6). They run in the background with no window." };
+    readonly SpinBox _playBots = new() { MinValue = 0, MaxValue = PlaytestMemory.MaxBotsPerSide, Step = 1, Value = PlaytestMemory.DefaultBotsPerSide, TooltipText = $"Bots on each side (0 to {PlaytestMemory.MaxBotsPerSide}, {PlaytestMemory.DefaultBotsPerSide} to start with). Each bot is a background copy of the game with no window, so every bot uses memory: about {PlaytestMemory.BotBytes / (1024 * 1024)} MB. In the game, F6 adds more." };
     readonly OptionButton _playSide = new() { TooltipText = "The side you start on." };
     readonly Label _playStatus = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(250, 0) };
     readonly Label _shareInfo = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(250, 0) };
@@ -98,7 +98,7 @@ public partial class MapmakerDock
         v.AddChild(Row(route));
         v.AddChild(_checkList);
         v.AddChild(_checkFacts);
-        Section(v, "Play test settings", "Play test (below) starts a server on this PC only, with bots. Closing the game stops it.");
+        Section(v, "Play test settings", "Play test (below) starts a server on this PC only, with bots. Closing the game stops it. While the game is in front, the editor's 3D view pauses to save memory; click into the editor to see it again.");
         _playMode.AddItem("Annihilation"); _playMode.AddItem("Seize Ground");
         _playSide.AddItem("Space Marines"); _playSide.AddItem("Chaos");
         _playMode.SizeFlagsHorizontal = SizeFlags.ExpandFill; _playSide.SizeFlagsHorizontal = SizeFlags.ExpandFill; _playBots.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -212,7 +212,43 @@ public partial class MapmakerDock
         _playFiles.PopupCenteredRatio(0.6f);
     }
 
+    ConfirmationDialog? _lowMemory;
+    string _lowMemoryFile = "";
+    public const string LowMemoryDialogName = "MapmakerLowMemory";
+    /// <summary>Test aid: the low-memory dialog (null until it was first needed).</summary>
+    public ConfirmationDialog? LowMemoryDialogControl => _lowMemory;
+
+    /// <summary>
+    /// The file was chosen: when this PC has less memory free than the play test needs (<see cref="PlaytestMemory.Warning"/>: the game and server, every bot, a margin), a dialog says so
+    /// first and the play test starts only on "Play test anyway"; otherwise it starts at once.
+    /// </summary>
     void PlayFilePicked(string file)
+    {
+        if (MapmakerPlugin.PlayMemoryWarning((int)_playBots.Value) is { } warning) { ShowLowMemory(file, warning); return; }
+        StartPicked(file);
+    }
+
+    /// <summary>Test aid: the same as choosing <paramref name="file"/> in the Play test file dialog (the low-memory check included).</summary>
+    public void TestPickPlayFile(string file) => PlayFilePicked(file);
+
+    void ShowLowMemory(string file, string warning)
+    {
+        if (_lowMemory is null)
+        {
+            _lowMemory = new ConfirmationDialog { Name = LowMemoryDialogName, Title = "Low memory for a play test", Exclusive = true, OkButtonText = "Play test anyway", CancelButtonText = "Cancel", MinSize = new Vector2I(460, 0) };
+            _lowMemory.GetLabel().AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _lowMemory.GetLabel().CustomMinimumSize = new Vector2(440, 0);
+            _lowMemory.Confirmed += () => StartPicked(_lowMemoryFile);
+            _lowMemory.Canceled += () => _playStatus.Text = "Play test not started: not enough free memory. Close other programs or lower Bots a side, then press Play test again.";
+            AddChild(_lowMemory);
+        }
+        _lowMemoryFile = file;
+        _lowMemory.DialogText = warning;
+        _playStatus.Text = "Low memory: see the dialog.";
+        _lowMemory.PopupCentered();
+    }
+
+    void StartPicked(string file)
     {
         string mode = _playMode.Selected == 1 ? "seize" : "annihilation";
         _plugin.PlayTest(file, mode, (int)_playBots.Value, _playSide.Selected == 1 ? "chaos" : "marines");
