@@ -108,13 +108,13 @@ public sealed class ProcessBotLauncher(string exe, string? projectPath, int port
         public void BeginStop()
         {
             try { if (!_process.HasExited) { _process.Kill(entireProcessTree: true); _signalled = true; } }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException or AggregateException) { }   // AggregateException: Kill(entireProcessTree) on a tree member that will not die (lead 51, batch 6 review F1)
         }
 
         public void Stop()
         {
             try { if (!_process.HasExited) { if (!_signalled) _process.Kill(entireProcessTree: true); _process.WaitForExit(3000); } }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException or AggregateException) { }
             lock (_lock) { _closed = true; try { _log?.Dispose(); } catch (IOException) { } }
             try { _process.Dispose(); } catch (Exception) { }
         }
