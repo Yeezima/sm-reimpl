@@ -161,7 +161,7 @@ public sealed partial class Hud
         for (int i = 0; i < SegCount; i++) parts[i] = _segs.Redraws(i).ToString(CultureInfo.InvariantCulture);
         int ops = 0;
         for (int i = 0; i < SegCount; i++) ops += _segs.Shown(i).Ops;
-        GD.Print($"hud redraw: {_segs.Frames} frames recorded; redraws per segment (status, world, tags, vitals, feed, panels, markers, crosshair, centre, top) {string.Join("/", parts)}; add layer {_addsRedraws}; {ops} draw calls shown");
+        GD.Print($"hud redraw: {_segs.Frames} frames recorded; redraws per segment (status, world, tags, vitals, feed, panels, row, markers, points, crosshair, centre, top) {string.Join("/", parts)}; add layer {_addsRedraws}; {ops} draw calls shown");
     }
 
     /// <summary>In record mode the movies' added pieces are recorded (and kept for the rewrite) instead of written; false on the old path, which writes them at once.</summary>

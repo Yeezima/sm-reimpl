@@ -53,6 +53,7 @@ public sealed partial class Hud
     {
         if (_rowOriginal.Count == 0 || _rowMovie is null) return;
         int marker = _rowMarker;
+        _rowMarkDraw = PointHudRules.RowRecolour(_opt.Points) is not null;   // b8b: the added pieces too (they go to the add layer, not this segment)
         foreach (var (frameBase, at, frame, blink) in _rowOriginal)
         {
             _base = frameBase;
@@ -60,6 +61,7 @@ public sealed partial class Hud
             DrawWalk(_rowMovie, _rowCharacter, 0, at, (path, _) => path == "objective_marker1" ? frame : null, ch => ch == marker,
                 _ => null, null, blink, skip: path => path != "objective_marker1");
         }
+        _rowMarkDraw = false;
         EndPart();
     }
 
