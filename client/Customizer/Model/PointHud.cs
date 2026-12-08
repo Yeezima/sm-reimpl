@@ -153,20 +153,21 @@ public sealed record PointHudSettings
 /// <summary>What one point shows this frame (plate 2), as colour slots: resolved to colours with <see cref="PointHudSettings.Resolve"/>.</summary>
 /// <param name="Word">"CAPTURE", or "DEFEND" on a point the viewer's side holds.</param>
 /// <param name="WordColour">The word's colour; with <paramref name="Blink"/> it alternates with the flash colour.</param>
-/// <param name="Rim">The blink / contest frame around the standard (<see cref="PointSlot.None"/>: none).</param>
+/// <param name="Rim">The blink frame around the standard while a side takes the point (<see cref="PointSlot.None"/>: none; never while contested since b8b round 3).</param>
 /// <param name="Blink">Whether the word and the rim blink (a side is taking the point).</param>
 /// <param name="Cloth">The standard's owner (None: the silver neutral standard).</param>
 /// <param name="Keeper">The small tab under the crossbar: the side taking the point (None: no tab).</param>
 /// <param name="BarFill">The capture bar's fill (0: hidden).</param>
 /// <param name="Bar">The bar's colour slot.</param>
-public readonly record struct PointHudLook(string Word, PointSlot WordColour, PointSlot Rim, bool Blink, PointRel Cloth, PointRel Keeper, float BarFill, PointSlot Bar);
+/// <param name="Pulse">Contested (b8b round 3, owner 2026-12-08): the whole marker (art, word, bar) pulses in opacity (<see cref="PointHudRules.ContestPulse"/>) instead of a frame.</param>
+public readonly record struct PointHudLook(string Word, PointSlot WordColour, PointSlot Rim, bool Blink, PointRel Cloth, PointRel Keeper, float BarFill, PointSlot Bar, bool Pulse = false);
 
 /// <summary>
 /// The Seize Ground point HUD's rules (seize-point-hud-1208; owner decisions 2026-12-08 lead 50 items 17-18, lead 51 items 2, 4, 5; mockup v3). Engine-free.
 /// <list type="bullet">
 /// <item>The cloth shows who holds the point; the tab and the bar who is taking it (<see cref="Look"/>).</item>
 /// <item>Being taken: the word and a rim blink between the taking side's colour and white (enemy taking: enemy colour / white, option A).</item>
-/// <item>Contested: steady, in the colour of whoever held the point, or was taking it first (a neutral point's progress side).</item>
+/// <item>Contested: in the colour of whoever held the point, or was taking it first (a neutral point's progress side); no frame, the whole marker pulses in opacity (b8b round 3).</item>
 /// <item>The bar: a neutral point's progress in the capturing side's colour; an owned point's lost hold (1 - progress) in the opposing side's colour; hidden at 0.4 % or less.</item>
 /// </list>
 /// </summary>
@@ -184,6 +185,16 @@ public static class PointHudRules
         uint ours = s.Override(PointSlot.HeldOurs), enemy = s.Override(PointSlot.HeldEnemy);
         return ours == 0 && enemy == 0 ? null : new HeldRecolour(ours != 0, ours, enemy != 0, enemy);
     }
+
+    /// <summary>
+    /// The contested pulse (b8b round 3, owner 2026-12-08, lead 52 items 20-22; ours): one in-and-out every <see cref="ContestPulsePeriod"/> s, the period of the movie's capture flash loop
+    /// (<c>DecoratorRules.FlashFrames</c> 30 at 30 fps, the enemy-capture blink), between full opacity and <see cref="ContestPulseFloor"/> (never gone).
+    /// </summary>
+    public const float ContestPulsePeriod = 1f, ContestPulseFloor = 0.35f;
+
+    /// <summary>The contested marker's opacity factor <paramref name="seconds"/> into the HUD clock (already scaled by the blink speed): a cosine between 1 and <see cref="ContestPulseFloor"/>.</summary>
+    public static float ContestPulse(double seconds) =>
+        ContestPulseFloor + (1f - ContestPulseFloor) * (0.5f + 0.5f * (float)Math.Cos(2.0 * Math.PI * seconds / ContestPulsePeriod));
 
     /// <summary>The bar is hidden at this fill or below (the decorator rule, <c>DecoratorRules</c> / README).</summary>
     public const float BarHidden = 0.004f;
@@ -231,7 +242,7 @@ public static class PointHudRules
             // Keeps the colour of whoever held it or was taking it first: the owner, else the side of a neutral point's progress (none: white, no rim).
             var lead = owner != PointRel.None ? owner : side;
             var c = owner != PointRel.None ? Held(lead) : Capture(lead);
-            return new PointHudLook(word, c, c == PointSlot.Neutral ? PointSlot.None : c, false, owner, worker, fill, bar);
+            return new PointHudLook(word, c, PointSlot.None, false, owner, worker, fill, bar, Pulse: true);   // b8b round 3 (owner 2026-12-08, lead 52 items 20-22): no box, a pulse
         }
         if (working && worker != PointRel.None)
             return new PointHudLook(word, Capture(worker), Capture(worker), true, owner, worker, fill, bar);

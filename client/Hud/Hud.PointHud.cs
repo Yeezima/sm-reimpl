@@ -120,7 +120,7 @@ public sealed partial class Hud
     /// <summary>SM1's triangle (the decorator movie's marker; the dark plate for a quiet neutral point; the drawn emblem without the movie) at <paramref name="k"/> of its in-game size, no word or bar.</summary>
     void DrawOriginalMarker(Point p, Vector2 pos, float k, float alpha)
     {
-        float blink = PointBlink(p) * alpha;
+        float blink = (p.Contested ? ContestPulseNow : PointBlink(p)) * alpha;   // b8b round 3: a contested marker pulses (instead of the movie's combat flash)
         if (PointLabel(p) != "neutral" && DrawMoviePointMarker(p, pos, blink, k, ownLetter: true))
         {
             int size = (int)MathF.Round(26f * k);
@@ -160,11 +160,11 @@ public sealed partial class Hud
                 var p = d.Points[pl.Index];
                 var look = LookOf(p);
                 BeginScaledAbout(pl.Pos, _opt.PartScale(HudPart.PointMarkers));
-                float alpha = 1f, k;
+                float alpha = look.Pulse ? ContestPulseNow : 1f, k;   // b8b round 3: the whole contested marker (art, word, bar) pulses
                 if (!pl.Pinned)
                 {
                     var (a, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance);
-                    alpha = a; k = pts.StandardScale * fade;
+                    alpha *= a; k = pts.StandardScale * fade;
                     if (d.PointBeamPreview) BeamPreview(pl.Pos, k);
                 }
                 else k = pts.EdgeScale;
@@ -212,6 +212,9 @@ public sealed partial class Hud
             DrawSetTransformMatrix(keep);
         }
     }
+
+    /// <summary>b8b round 3: the contested pulse now (<see cref="PointHudRules.ContestPulse"/> on the HUD clock at the editor's blink speed).</summary>
+    float ContestPulseNow => PointHudRules.ContestPulse(_time * _opt.Points.BlinkSpeed);
 
     void Word(PointHudLook look, float x, float baseline, float size, float alpha)
     {
