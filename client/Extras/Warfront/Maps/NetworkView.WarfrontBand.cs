@@ -204,5 +204,6 @@ public partial class NetworkView
         _warfrontBand.Visible = show;
         _warfrontShown = show;
         GD.Print(show ? "warfront: band shown" : "warfront: band hidden (the Stormbird, the Firing Range or the flight)");
+        PresentTrace.Mark(show ? "warfront band shown" : "warfront band hidden");   // lighting-1130 harness: nothing without --present-trace
     }
 }
