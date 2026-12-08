@@ -22,8 +22,12 @@ public enum VoiceFate
     StealFail,
     /// <summary>It took a player, but a later start of the same frame took that player before its <c>Play()</c>: nothing sounded.</summary>
     SameFrameStolen,
-    /// <summary>Stolen, killed by an instance limit or stopped before <see cref="HitSoundAudit.HeardAfter"/>.</summary>
+    /// <summary>Taken by another voice at the cap before <see cref="HitSoundAudit.HeardAfter"/>.</summary>
     CutYoung,
+    /// <summary>Killed by the data's instance limit (a newer instance) before <see cref="HitSoundAudit.HeardAfter"/>.</summary>
+    LimitKilled,
+    /// <summary>Ended by a Stop action or its emitter stopping before <see cref="HitSoundAudit.HeardAfter"/>.</summary>
+    Stopped,
     /// <summary>Removed while pending (a Stop action, an instance-limit cancel, the emitter stopped) or never resolved.</summary>
     Dropped,
 }
