@@ -18,7 +18,8 @@ namespace SmClient;
 /// <see cref="InputButtons.Interact"/> (the original's "Use / Execute" binding; its PC key is not in the data: E is ours). A collection plays
 /// the take effect (<c>pickup_ammo_take</c>) and sound (<c>play_pickup_ammo</c> / <c>play_pickup_grenades</c>) at the pickup, for everyone
 /// (the data's <c>apply_only_if_on_player</c> is false). Nothing is predicted: the pickup goes when the server says so.
-/// Not drawn: the HUD's world icons (<c>decorator_type</c> <c>ammo_pickup_decorator</c>), the pick-up animation (none in the MP rig).
+/// The HUD's world icons (<c>decorator_type</c> <c>ammo_pickup_decorator</c> / <c>grenade_pickup_decorator</c>; fidelity close-out A7, 2026-12-08): <see cref="PickupMarkerFrame"/>, drawn by
+/// <c>Hud.DrawPickupMarkers</c> from <c>Decorator.gfx</c>. Not drawn: the pick-up animation (none in the MP rig).
 /// <c>--no-pickups</c> draws none (and sends no Interact); <c>--bot-pickups</c> (test aid) sends bots to the nearest pickup when their
 /// ammunition or grenades are low.
 /// </summary>
@@ -157,6 +158,24 @@ public partial class NetworkView
         var (loaded, decals, fails) = _pickupFxLoad.Result;
         fx.Preload(loaded, decals);
         GD.Print($"pickups: {loaded.Count} effect(s) compiled ({string.Join(", ", loaded.Keys)}){(fails.Count > 0 ? "; not parsed: " + string.Join(", ", fails) : "")}");
+    }
+
+    /// <summary>
+    /// Fidelity close-out A7: the world icon of every drop this view draws (a model is up), for a living viewer within <see cref="PickupMarkRules.Range"/>, anchored
+    /// <see cref="PickupMarkRules.Height"/> over the drop and skipped when behind the camera. Seen through walls, as the player decorators are (ours: the engine's occlusion test is not in the data).
+    /// </summary>
+    void PickupMarkerFrame(Hud.Frame f, PlayerState me)
+    {
+        if (_client is null || _camera is null || _gameSpace is null || _config?.Pickups is not { } spec || _pickupViews.Count == 0) return;
+        foreach (var p in _client.Pickups)
+        {
+            if (p.Type < 0 || p.Type >= spec.Types.Count || !_pickupViews.ContainsKey(p.Id)) continue;
+            float distance = System.Numerics.Vector3.Distance(p.Position, me.Position);
+            if (!PickupMarkRules.Shown(distance, me.Alive)) continue;
+            var anchor = _gameSpace.Transform * new Vector3(p.Position.X, p.Position.Y, p.Position.Z + PickupMarkRules.Height);
+            if (_camera.IsPositionBehind(anchor)) continue;
+            f.PickupMarks.Add(new Hud.PickupMark(_camera.UnprojectPosition(anchor), spec.Types[p.Type].Kind != PickupKind.Ammo, distance));
+        }
     }
 
     /// <summary>Once per frame: the pickups shown, the events (effects, sounds), the prompt.</summary>

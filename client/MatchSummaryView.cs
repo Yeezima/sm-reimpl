@@ -60,10 +60,14 @@ public sealed class MatchSummaryText
 
 /// <summary>One player of the count-up's list.</summary>
 /// <summary>A count-up row; <paramref name="Name"/> without the viewer's " (you)", which the view adds after fitting the name (names/bot-lore).</summary>
-public sealed record CountUpRow(string Name, string Class, int Kills, int Deaths, bool IsViewer);
+/// <paramref name="Score"/>: the player's score from the scoreboard (fidelity close-out A3; <c>ScoreEntry.Score</c>).
+public sealed record CountUpRow(string Name, string Class, int Kills, int Deaths, bool IsViewer, int Score = 0);
 
-/// <summary>What the count-up shows: the viewer's team score and, with teams, the other side's, the viewer's kills, and the best players of the viewer's side.</summary>
-public sealed record CountUpData(string TeamLabel, int TeamScore, string? OtherLabel, int OtherScore, int ViewerKills, IReadOnlyList<CountUpRow> Rows, Color SideColour);
+/// <summary>
+/// What the count-up shows: the viewer's team score and, with teams, the other side's, the viewer's score (fidelity close-out A3: the movie's <c>playerscore</c> stage; labelled
+/// <paramref name="ScoreLabel"/>, the install's word), and the best players of the viewer's side.
+/// </summary>
+public sealed record CountUpData(string TeamLabel, int TeamScore, string? OtherLabel, int OtherScore, int ViewerScore, IReadOnlyList<CountUpRow> Rows, Color SideColour, string ScoreLabel = "SCORE");
 
 /// <summary>One row of the battle record. A null <see cref="Value"/> is drawn as a dash (not tracked or nothing yet).</summary>
 public sealed record SummaryLine(string Label, string? Value, Color? Colour = null);
@@ -74,8 +78,8 @@ public sealed record SummaryData(IReadOnlyList<SummaryLine> Lines, string? Note 
 /// <summary>
 /// The end-of-match screens after the splash (fidelity gap 4; spec/behavior.md "Match flow: the score count-up and the summary"), drawn above the HUD in the
 /// 1280x720 stage of the original's movies. **Count-up** after <c>EndOfArena.gfx</c>: a panel eases in, "Team Score" counts up from zero, then the viewer's
-/// kills do, over the list of the side's best players (the movie's own number blocks are <c>teamscore_mc</c>, <c>playerscore_mc</c>, <c>playerxp_mc</c> and four
-/// <c>player_n_mc</c> rows; the per-player score and experience are not in our data, so those are left out). **Summary** after <c>SummaryScreen.gfx</c>'s
+/// score does (fidelity close-out A3, 2026-12-08: before, the kills), over the list of the side's best players with their kills, deaths and score (the movie's own number blocks are
+/// <c>teamscore_mc</c>, <c>playerscore_mc</c>, <c>playerxp_mc</c> and four <c>player_n_mc</c> rows; experience is not in our data, so <c>playerxp_mc</c> is left out). **Summary** after <c>SummaryScreen.gfx</c>'s
 /// <c>battle_record</c> tab: the scoreboard and battle record tab names, and the record's rows under the original's labels. Panel look, positions, fonts,
 /// the counting curve and the stage lengths are **ours** (the movies' timers are script values that are not in their constant pools); the colours are the
 /// movies' text colours (gold #ffcc00, white, grey #c0c0c0, red #ff3300 for the nemesis).
@@ -187,10 +191,10 @@ public partial class MatchSummaryView : Control
         Text(_text.MatchResults, left, top + 52f * s, w, (int)(30 * s), gold, HorizontalAlignment.Center);
 
         if (alpha > 0.98f) _board.Box(this, SmClient.Customizer.Steel.Kind.Recess, new Rect2(left + 30f * s, top + 82f * s, w - 60f * s, 124f * s), 8f, s);   // the big number's well, under its text
-        // The big number: the team score, then the viewer's kills (the movie's stages 'teamscore' and 'playerscore').
+        // The big number: the team score, then the viewer's score (the movie's stages 'teamscore' and 'playerscore').
         double stageAlpha = stage == 0 ? 1.0 : CountUp.Intro(stageTime);
-        string label = stage == 0 ? _text.TeamScore : _text.Kills;
-        int target = stage == 0 ? data.TeamScore : data.ViewerKills;
+        string label = stage == 0 ? _text.TeamScore : data.ScoreLabel;
+        int target = stage == 0 ? data.TeamScore : data.ViewerScore;
         var colour = stage == 0 ? data.SideColour : White;
         Text(label, left, top + 122f * s, w, (int)(22 * s), new Color(Grey, alpha * (float)stageAlpha), HorizontalAlignment.Center);
         Text(CountUp.Value(target, stageTime).ToString(), left, top + 182f * s, w, (int)(64 * s), new Color(colour, alpha * (float)stageAlpha), HorizontalAlignment.Center);
@@ -198,13 +202,14 @@ public partial class MatchSummaryView : Control
             Text($"{other}  {CountUp.Value(data.OtherScore, stageTime)}", left, top + 212f * s, w, (int)(22 * s), new Color(Dim, alpha), HorizontalAlignment.Center);
 
         // The side's best players, their kills and deaths counting up with the first stage.
-        float colName = left + 40f * s, colClass = left + 340f * s, colKills = left + w - 170f * s, colDeaths = left + w - 60f * s;
+        float colName = left + 40f * s, colClass = left + 340f * s, colKills = left + w - 280f * s, colDeaths = left + w - 170f * s, colScore = left + w - 60f * s;
         float y = top + 240f * s;
         if (alpha > 0.98f) _board.HeaderStrip(this, new Rect2(left + 22f * s, y - 26f * s, w - 44f * s, 38f * s), s);   // the column headings' strip
         var head = new Color(Grey, alpha);
         Text(_text.Player, colName, y, 290f * s, (int)(18 * s), head, HorizontalAlignment.Left);
         Text(_text.Kills, colKills - 70f * s, y, 70f * s, (int)(18 * s), head, HorizontalAlignment.Right);
         Text(_text.Deaths, colDeaths - 80f * s, y, 80f * s, (int)(18 * s), head, HorizontalAlignment.Right);
+        Text(data.ScoreLabel, colScore - 90f * s, y, 90f * s, (int)(18 * s), head, HorizontalAlignment.Right);
         DrawRect(new Rect2(left + 30f * s, y + 8f * s, w - 60f * s, 1.5f), new Color(1f, 0.8f, 0f, 0.5f * alpha));
         y += 40f * s;
         double firstStage = stage == 0 ? stageTime : CountUp.StageSeconds;   // the rows count with the first stage and stay
@@ -215,9 +220,10 @@ public partial class MatchSummaryView : Control
             rowNo++;
             var c = row.IsViewer ? new Color(SmClient.Customizer.Steel.GoldHi, alpha) : new Color(White, alpha);   // the own row is gold, as on the scoreboard
             Text(Named(row.Name, row.IsViewer, (int)(22 * s), 290f * s), colName, y, 290f * s, (int)(22 * s), c, HorizontalAlignment.Left);
-            Text(row.Class, colClass, y, 255f * s, (int)(16 * s), new Color(Dim, alpha), HorizontalAlignment.Left);
+            Text(row.Class, colClass, y, 160f * s, (int)(16 * s), new Color(Dim, alpha), HorizontalAlignment.Left);
             Text(CountUp.Value(row.Kills, firstStage).ToString(), colKills - 70f * s, y, 70f * s, (int)(22 * s), c, HorizontalAlignment.Right);
             Text(CountUp.Value(row.Deaths, firstStage).ToString(), colDeaths - 80f * s, y, 80f * s, (int)(22 * s), c, HorizontalAlignment.Right);
+            Text(CountUp.Value(row.Score, firstStage).ToString(), colScore - 90f * s, y, 90f * s, (int)(22 * s), c, HorizontalAlignment.Right);
             y += 36f * s;
         }
     }

@@ -124,6 +124,22 @@ public class GfxTests
     }
 
     [Fact]
+    public void ReadsTheExportedSymbols()
+    {
+        // ExportAssets (56): count 2, then id + zero-terminated name pairs (fidelity close-out A7: Decorator.gfx's AmmoPickup / GrenadePickup).
+        var export = new List<byte>(BitConverter.GetBytes((ushort)2));
+        export.AddRange(BitConverter.GetBytes((ushort)2)); export.AddRange(Encoding.ASCII.GetBytes("AmmoPickup")); export.Add(0);
+        export.AddRange(BitConverter.GetBytes((ushort)1)); export.AddRange(Encoding.ASCII.GetBytes("GrenadePickup")); export.Add(0);
+        var movie = GfxMovie.Parse(Movie(Shape(1, 20 * 20, 10 * 20, Red), Sprite(2, Place(1, 1, Matrix(1, 0, 0))), Tag(56, [.. export])));
+        Assert.Equal(2, movie.Exports["AmmoPickup"]);
+        Assert.Equal(1, movie.Exports["GrenadePickup"]);
+        Assert.False(movie.Exports.ContainsKey("ammopickup"));   // names as written
+        // A truncated export list loses only its tail, never the movie.
+        var cut = GfxMovie.Parse(Movie(Tag(56, [5, 0, 2, 0, (byte)'A', 0])));
+        Assert.Equal(2, cut.Exports["A"]);
+    }
+
+    [Fact]
     public void DrawsTheRectangleWhereItIsPlacedAndHonoursTheColourTransformAndScale()
     {
         var movie = GfxMovie.Parse(Movie(Shape(1, 20 * 20, 10 * 20, Red), Sprite(2, Place(1, 1, Matrix(1, 5 * 20, 7 * 20), "", AlphaTransform(128))), Place(1, 2, Matrix(1, 30 * 20, 20 * 20), "box_mc")));

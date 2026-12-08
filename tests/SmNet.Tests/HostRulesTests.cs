@@ -687,4 +687,36 @@ public sealed class HostRulesTests(ITestOutputHelper output)
         Assert.Equal("The server is full (this match takes 4 players).", ConnectFailure.RejectText(extra.RejectedBecause, extra.RejectDetail));   // said once, not "full (server is full (...))"
         output.WriteLine($"players per side 2: cap {h.Server.PlayerCap}, fifth join {extra.RejectedBecause} \"{ConnectFailure.RejectText(extra.RejectedBecause, extra.RejectDetail ?? "")}\"");
     }
+
+    // ---- fidelity close-out (2026-12-08): the Host panel's MATCH RULES page
+
+    [Fact]
+    public void HostPanelStepsHoldEveryDefaultAndOnlyValuesThisBuildApplies()
+    {
+        foreach (var e in RuleCatalog.Effective)
+        {
+            var steps = HostRuleSteps.Of(e);
+            Assert.Contains(e.Default, steps);
+            Assert.All(steps, v => { Assert.True(e.Accepts(v), $"{e.Key} {v}"); Assert.True(e.AppliesValue(v), $"{e.Key} {v}"); });
+            Assert.Equal(steps.OrderBy(v => v), steps);
+            Assert.All(steps, v => Assert.True(RuleSet.Default.With(e.Id, v).Validate(out _), $"{e.Key} {v} refused"));
+        }
+        Assert.DoesNotContain(2, HostRuleSteps.Of(RuleCatalog.Of(RuleId.FriendlyFire)));   // reflect is not wired yet (EffectiveMax 1)
+        Assert.Equal(0, HostRuleSteps.Of(RuleCatalog.Of(RuleId.TimeLimit))[0]);              // "none"
+        var score = HostRuleSteps.Of(RuleCatalog.Of(RuleId.ScoreLimit));
+        Assert.Equal(score.ToList().IndexOf(500), HostRuleSteps.Nearest(score, 777));      // an off-list value shows on the nearest step
+    }
+
+    [Fact]
+    public void HostedRulesReachTheServerAsOneShareCode()
+    {
+        var rules = RuleSet.Default.With(RuleId.ScoreLimit, 60).With(RuleId.FriendlyFire, 1);
+        string code = RuleShareCode.Encode(rules);
+        var args = ServerLaunch.Arguments(new HostOptions(ServerLaunch.ModeAnnihilation, 27160, true, "", Rules: code));
+        int at = args.IndexOf("--rules");
+        Assert.True(at >= 0 && at + 1 < args.Count);
+        Assert.True(RuleShareCode.TryDecode(args[at + 1], out var back, out _));
+        Assert.Equal(rules, back);
+        Assert.DoesNotContain("--rules", ServerLaunch.Arguments(new HostOptions(ServerLaunch.ModeAnnihilation, 27160, true, "")));   // the original rules: no flag
+    }
 }
