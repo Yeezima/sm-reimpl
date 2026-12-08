@@ -132,7 +132,7 @@ public sealed partial class Hud
     }
 
     void RecordBody()
-    {
+    { long __hud = PresentTrace.HudT0(); try {
         _segs!.BeginFrame();
         _addsRec.Clear(); _addsSnapshot.Clear(); _addsRecorded = false;
         _seg = 0; _recXf = Transform2D.Identity; _rec = _segs.Recording(0);
@@ -152,7 +152,7 @@ public sealed partial class Hud
         }
         VerifyAfterRecord();
         if (RedrawStats && _time - _statsAt >= 10.0) { _statsAt = _time; PrintRedrawStats(); }
-    }
+    } finally { PresentTrace.HudLap(__hud); } }
 
     void PrintRedrawStats()
     {
@@ -468,7 +468,7 @@ public sealed partial class HudSegment : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
     }
 
-    public override void _Draw() { if (_owner is not null) _owner.ReplaySegment(this, _index); }
+    public override void _Draw() { long __hud = PresentTrace.HudT0(); try { if (_owner is not null) _owner.ReplaySegment(this, _index); } finally { PresentTrace.HudLap(__hud); } }
 }
 
 /// <summary>

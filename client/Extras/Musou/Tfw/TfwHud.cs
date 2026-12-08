@@ -106,14 +106,14 @@ public sealed partial class TfwHud : Control
     void Txt(string s, float x, float y, int size, Color c, int align = -1, int outline = 3, bool bold = false) => Text(this, bold ? _fontBold : _font, s, x, y, size, c, align, outline);
 
     public override void _Draw()
-    {
+    { long __hud = PresentTrace.HudT0(); try {
         if (_font is null || Data.War is null) return;
         float scale = Size.Y / RefHeight;
         if (scale <= 0f) return;
         DrawSetTransformMatrix(new Transform2D(0f, new Vector2(scale, scale), 0f, Vector2.Zero));
         DrawPrompts(Size / scale);
         DrawCapture(Size / scale);   // TfwHud.Capture.cs
-    }
+    } finally { PresentTrace.HudLap(__hud); } }
 
     /// <summary>
     /// KILLED where the match HUD's own death line stands (it is not moved: the dead see no fight), and the prompts: a strip along the bottom edge, under the weapon box's band

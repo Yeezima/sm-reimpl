@@ -212,7 +212,7 @@ public sealed partial class MusouHud : Control
     // ---------------------------------------------------------------- draw
 
     public override void _Draw()
-    {
+    { long __hud = PresentTrace.HudT0(); try {
         if (_font is null) return;
         float scale = Size.Y / RefHeight;
         if (scale <= 0f) return;
@@ -229,7 +229,7 @@ public sealed partial class MusouHud : Control
         DrawBuffs(vs);   // the own powerups beside the own bar (MusouHud.Buffs.cs)
         DrawAbilityCells(vs);   // the ability cooldown cells left of the equipment panel (MusouHud.Cells.cs)
         DrawEndPanel(vs, d);
-    }
+    } finally { PresentTrace.HudLap(__hud); } }
 
     void DrawFlash(Vector2 vs)
     {
