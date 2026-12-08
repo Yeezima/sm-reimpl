@@ -208,13 +208,14 @@ public sealed class SoundBank
     {
         error = null;
         if (type is not (HircType.Event or HircType.Action or HircType.Sound or HircType.RandomSequence
-            or HircType.Switch or HircType.Layer or HircType.ActorMixer or HircType.DialogueEvent or HircType.MusicSegment or HircType.MusicTrack))
+            or HircType.Switch or HircType.Layer or HircType.ActorMixer or HircType.DialogueEvent or HircType.MusicSegment or HircType.MusicTrack or HircType.MusicRandomSequence))
             return new HircRaw(type, id, payload);
         try
         {
             var r = new Reader(payload.Span);
             if (type == HircType.MusicSegment) return ReadMusicSegment(ref r, id, payload, feedbackInBank);   // partial reads; never a failure
             if (type == HircType.MusicTrack) return ReadMusicTrack(ref r, id, payload);
+            if (type == HircType.MusicRandomSequence) return ReadMusicRandomSequence(ref r, id, payload, feedbackInBank);
             HircObject obj = type switch
             {
                 HircType.Event => ReadEvent(ref r, id, payload),
@@ -241,6 +242,13 @@ public sealed class SoundBank
     {
         try { return new HircMusicSegment(id, payload, ReadNodeBase(ref r, feedback), ReadIds(ref r)); }
         catch (InvalidDataException) { return new HircRaw(HircType.MusicSegment, id, payload); }
+    }
+
+    /// <summary>A music random/sequence container's node base and children (survey-extras); any layout mismatch keeps it raw without counting as a failure.</summary>
+    static HircObject ReadMusicRandomSequence(ref Reader r, uint id, ReadOnlyMemory<byte> payload, bool feedback)
+    {
+        try { return new HircMusicRandomSequence(id, payload, ReadNodeBase(ref r, feedback), ReadIds(ref r)); }
+        catch (InvalidDataException) { return new HircRaw(HircType.MusicRandomSequence, id, payload); }
     }
 
     /// <summary>A music track's sources; any layout mismatch keeps the object raw without counting as a failure.</summary>

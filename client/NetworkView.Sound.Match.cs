@@ -17,6 +17,8 @@ namespace SmClient;
 public partial class NetworkView
 {
     readonly SeizeSounds _seizeSounds = new();
+    readonly PointCaptureStingers _pointStingers = new();
+    Team[] _stingerOwners = [];
     SoundEmitter? _uiEmitter;
     bool _uiConnected;
     double _voiceLogAt, _censusAt;
@@ -34,19 +36,26 @@ public partial class NetworkView
     }
 
     /// <summary>Posts an event on the non-positioned UI emitter; counted as <paramref name="kind"/>, logged with <c>--log-sound match</c> (or <c>ui</c>).</summary>
-    void PostUiEvent(string eventName, string kind, bool once = false)
+    SoundPlay? PostUiEvent(string eventName, string kind, bool once = false)
     {
-        if (_sound is null) return;
+        if (_sound is null) return null;
         _uiEmitter ??= new SoundEmitter { Label = "ui" };
         var play = _sound.Post(eventName, _uiEmitter, once: once);
         CountSound(kind);
         if (LogSound("match") || (kind == "ui" && LogSound("ui")))
             GD.Print($"MATCH SOUND t {_connectedFor:F3} {kind} event {eventName} | {VoicesText(play)}");
+        return play;
     }
 
     bool? _seizeTicks;
     /// <summary><c>--sound-seize-ticks</c> (restore switch, sound-hunt, owner 2026-10-31 "a sound heard over and over"): plays Seize Ground's capture tick (about 25 a minute while capturing) and score tick (a second apart while the side scores) again; default off. The objective-complete sound and the end tally stay.</summary>
     bool SeizeTicks => _seizeTicks ??= CmdFlag("sound-seize-ticks");
+
+    bool? _captureStingers, _seizeObjectiveNoise;
+    /// <summary><c>--no-capture-stingers</c> (restore switch, survey-extras 2026-12-08): no capture stingers, and <c>Play_Objective_Complete</c> plays again when a point passes to the own side, as before.</summary>
+    bool CaptureStingers => _captureStingers ??= !CmdFlag("no-capture-stingers");
+    /// <summary><c>--seize-objective-noise</c> (survey-extras): <c>Play_Objective_Complete</c> plays beside the friendly capture stinger (default: the stinger alone).</summary>
+    bool SeizeObjectiveNoise => _seizeObjectiveNoise ??= CmdFlag("seize-objective-noise");
 
     /// <summary>Per frame in Seize Ground: the capture tick, the objective noise and the score tick.</summary>
     void SoundSeize(PlayerState me)
@@ -60,6 +69,7 @@ public partial class NetworkView
         if (_sound is null || _client is not { Status: ClientStatus.Connected } client || !SeizeGround || client.Scoreboard?.Seize is not { } layout)
         {
             _seizeSounds.Reset();
+            _pointStingers.Reset();
             return;
         }
         var points = client.Points;
@@ -79,10 +89,25 @@ public partial class NetworkView
             GD.Print($"MATCH VOICES t {_connectedFor:F1} {_sound.Summary(6)}");   // test aid: the live voice count must stay flat while nothing is posted
         }
         var events = _seizeSounds.Step(points, inside, me.Team, score, _connectedFor);   // a buffer reused by the next step
+        bool friendlySounded = false;   // review 2026-12-08: the objective noise gives way only to a friendly stinger that actually played (event and media present)
+        // survey-extras (2026-12-08): the capture stingers play_mp_point_captured_friendly / _enemy when a point changes hands (MusicCues; --no-capture-stingers restores the sounds before).
+        if (CaptureStingers)
+        {
+            if (_stingerOwners.Length != points.Count) _stingerOwners = new Team[points.Count];
+            for (int i = 0; i < points.Count; i++) _stingerOwners[i] = points[i].Owner;
+            var stingers = _pointStingers.Step(_stingerOwners, me.Team);
+            for (int i = 0; i < stingers.Count; i++)
+            {
+                bool friendly = stingers[i] == MusicCues.PointCapturedFriendly;
+                var play = PostUiEvent(stingers[i], friendly ? "capture stinger friendly" : "capture stinger enemy", once: true);
+                if (friendly && _audio is { } audio && MusicCues.Sounded(play, audio.HasMedia)) friendlySounded = true;
+            }
+        }
         for (int i = 0; i < events.Count; i++)
         {
             var ev = events[i];
             if (!SeizeTicks && ev.Kind is SeizeSoundKind.CaptureTick or SeizeSoundKind.ScoreTick) continue;   // sound-hunt (owner 2026-10-31): the per-second ticks are off unless --sound-seize-ticks
+            if (ev.Kind == SeizeSoundKind.ObjectiveComplete && MusicCues.SuppressObjectiveNoise(CaptureStingers, SeizeObjectiveNoise, friendlySounded)) continue;   // survey-extras: the friendly capture stinger stands for the point passing to the own side (never silent: only when it played)
             PostUiEvent(SeizeSounds.EventOf(ev.Kind), ev.Kind switch
             {
                 SeizeSoundKind.CaptureTick => "seize capture tick",
@@ -97,7 +122,8 @@ public partial class NetworkView
     void PrefetchMatchSounds()
     {
         if (_audio is null || _sound is null) return;
-        var wems = new[] { SeizeSounds.CaptureTickEvent, SeizeSounds.ObjectiveCompleteEvent, SeizeSounds.PointsTotalEvent }.SelectMany(_audio.WemsOf).Distinct().ToList();
+        var wems = new[] { SeizeSounds.CaptureTickEvent, SeizeSounds.ObjectiveCompleteEvent, SeizeSounds.PointsTotalEvent, MusicCues.PointCapturedFriendly, MusicCues.PointCapturedEnemy }
+            .SelectMany(_audio.WemsOf).Distinct().ToList();   // survey-extras: the capture stingers' streamed music too (a voice later than 0.35 s is dropped); Warfront's level-up stinger is prefetched by its own extras
         _sound.Prefetch(wems);
     }
 }

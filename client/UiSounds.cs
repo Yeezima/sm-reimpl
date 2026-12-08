@@ -38,6 +38,29 @@ public partial class UiSounds : Node
     /// <summary>Counts for the log and the tests of this node.</summary>
     public int Posts { get; private set; }
 
+    // ---- survey-extras (2026-12-08): the front end's music ----
+    readonly SoundEmitter _musicEmitter = new() { Label = "menu music" };
+    readonly bool _music;
+    uint[] _musicWems = [];
+    readonly MenuMusicPacer _musicPacer = new();
+
+    /// <summary>Least seconds between two posts of the menu music (ours: longer than the start event's 300 ms delay, so a pending segment is not posted twice).</summary>
+    public const double MusicRepostGap = MenuMusicPacer.RepostGap;
+
+    /// <summary>Posts of the menu music (the start and each next segment).</summary>
+    public int MusicPosts { get; private set; }
+
+    /// <summary>
+    /// Whether the menu music plays: with the menu sounds, not with <c>--no-menu-music</c>, and not in a headless run unless <c>--menu-music</c> asks (a headless bot or self-test
+    /// would decode about 15 MB of music for nobody).
+    /// </summary>
+    public static bool MusicWanted(bool enabled)
+    {
+        var args = OS.GetCmdlineUserArgs();
+        if (!enabled || Array.IndexOf(args, "--no-menu-music") >= 0) return false;
+        return DisplayServer.GetName() != "headless" || Array.IndexOf(args, "--menu-music") >= 0;
+    }
+
     /// <summary>Whether the scene-tree handler for added buttons is connected (only while a root is attached).</summary>
     public bool Listening => _listening;
 
@@ -46,6 +69,7 @@ public partial class UiSounds : Node
         _gameDir = gameDir;
         _repoRoot = repoRoot;
         _enabled = enabled;
+        _music = MusicWanted(enabled);
         Name = "UiSounds";
         ProcessMode = ProcessModeEnum.Always;
     }
@@ -76,6 +100,35 @@ public partial class UiSounds : Node
         // The match's view is gone: this node's own sounds again, and the catalogue opens now rather than at the first press.
         if (_redirect is not null && _redirectOwner is not null && !IsInstanceValid(_redirectOwner)) { _redirect = null; _redirectOwner = null; }
         if (_enabled && _redirect is null && _sound is null && !_failed && _roots.Count > 0) TryStart();
+        StepMusic();
+    }
+
+    /// <summary>
+    /// survey-extras: the front end's music. Once the music's segments are decoded (a voice later than 0.35 s is dropped, and they are streamed tracks of a few minutes), posts
+    /// <see cref="MusicCues.MenuMusicStart"/> (<c>Play_FE_Music</c>, the event the original's intro movie posts); each time the segment has ended, posts
+    /// <see cref="MusicCues.MenuMusicLoop"/> (<c>play_menu_music</c>), which plays another segment (the catalogue never repeats the last one). It ends with this node's sound system:
+    /// when a match takes the sounds over (<see cref="Redirect"/>), and starts again when the front end has its own sounds back. The pacing is <see cref="MenuMusicPacer"/>: three
+    /// failed posts in a row (no voice, no decoded track, or a segment over within <see cref="MenuMusicPacer.MinSegmentSeconds"/>) stop it.
+    /// </summary>
+    void StepMusic()
+    {
+        if (!_music || _redirect is not null || _sound is null) return;
+        bool decoded = true;
+        if (!_musicPacer.Started) foreach (var w in _musicWems) if (!_sound.Decoded(w)) { decoded = false; break; }
+        if (_musicPacer.Step(_now, decoded, _sound.HasVoices(_musicEmitter)) is { } eventName) PostMusic(eventName);
+    }
+
+    void PostMusic(string eventName)
+    {
+        var sound = _sound!;
+        var play = sound.Post(eventName, _musicEmitter);
+        MusicPosts++;
+        // review 2026-12-08: a voice whose track failed to decode does not count as sounding (a post that would play nothing every second for ever)
+        bool sounded = play is { Found: true } && play.Voices.Exists(v => !sound.Decoded(v.WemId) || sound.Playable(v.WemId));
+        _musicPacer.Posted(_now, sounded);
+        if (NetworkView.LogSoundKinds.Contains("music") || NetworkView.LogSoundKinds.Contains("ui"))
+            GD.Print($"MENU MUSIC {eventName} | " + (play is null ? "no catalogue" : !play.Found ? "event not in the banks" : $"{play.Voices.Count} voices" +
+                (play.Voices.Count == 0 ? "" : ": " + string.Join("; ", play.Voices.Select(v => $"wem {v.WemId} {_catalog?.Duration(v.WemId) ?? 0f:F1}s {v.VolumeDb:F1} dB")))));
     }
 
     /// <summary>The keyboard or controller moved the focus (a press of a navigation key): the next focus change is a highlight move the player made.</summary>
@@ -120,6 +173,8 @@ public partial class UiSounds : Node
         _redirect = post;
         _redirectOwner = owner;
         if (post is null) return;
+        _musicPacer.Reset();   // survey-extras: the music goes with this node's sound system; it starts again from the top when the front end has its sounds back
+        _musicWems = [];
         _sound?.QueueFree();
         _sound = null;
         _catalog = null;
@@ -210,6 +265,13 @@ public partial class UiSounds : Node
         AddChild(_sound);
         var cat = _catalog;
         _sound.Prefetch(new[] { UiSoundRules.Move, UiSoundRules.Select, UiSoundRules.Back }.SelectMany(cat.WemsOf).Distinct());
+        if (_music)
+        {
+            _musicWems = cat.WemsOf(MusicCues.MenuMusicStart).Distinct().ToArray();   // survey-extras: every segment of the music container, decoded before the first post
+            _sound.Prefetch(_musicWems);
+            if (NetworkView.LogSoundKinds.Contains("music") || NetworkView.LogSoundKinds.Contains("ui"))
+                GD.Print($"MENU MUSIC prefetch {_musicWems.Length} wems: {string.Join(", ", _musicWems.Select(w => $"{w} ({cat.Duration(w):F1}s)"))}");
+        }
         GD.Print($"ui sounds: {_catalog.LoadedPackages.Count} packages in {_catalog.LoadMilliseconds:F0} ms");
         return true;
     }

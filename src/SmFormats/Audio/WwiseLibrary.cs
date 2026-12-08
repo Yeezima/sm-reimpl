@@ -21,7 +21,7 @@ public sealed record ChainAction(HircAction Action, ChainNode? Target);
 /// <summary>An event and its actions, as found in the loaded banks.</summary>
 public sealed record EventChain(uint EventId, HircEvent? Event, string? BankName, IReadOnlyList<ChainAction> Actions)
 {
-    /// <summary>Every .wem ID reachable through Play actions, over all switch values, in first-seen order.</summary>
+    /// <summary>Every .wem ID reachable through Play actions, over all switch values (and every child of a music container), in first-seen order.</summary>
     public IReadOnlyList<uint> WemIds()
     {
         var seen = new HashSet<uint>();
@@ -31,6 +31,8 @@ public sealed record EventChain(uint EventId, HircEvent? Event, string? BankName
         {
             if (!visited.Add(n)) return;                                   // shared subtrees are walked once
             if (n.Object is HircSound s && seen.Add(s.SourceId)) list.Add(s.SourceId);
+            if (n.Object is HircMusicTrack t)                              // survey-extras: music tracks' sources too (the menu music and the stingers are prefetched)
+                foreach (var src in t.Sources) if (seen.Add(src.SourceId)) list.Add(src.SourceId);
             foreach (var b in n.Branches) foreach (var c in b.Nodes) Visit(c);
         }
         foreach (var a in Actions) if (a.Target is { } t) Visit(t);

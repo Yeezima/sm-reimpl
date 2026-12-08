@@ -2766,3 +2766,24 @@ offered `sm_commandsquad` (Command Squad), `sm_rank_sargeredskull` (the game's o
 `sm_rank_tactical`, `ai_space_marine_shldrr_01` (their texture packages `sm_darkangel_3rd_tactical_dif`, `sm_rank_tactical_dif`, `sm_rank_tactical_white_iv_dif` are not
 in the install: they draw nothing). No entry names a class, so the identifiers are offered to every Space Marine look (**interpretation**).
 
+
+## Menu music and stingers (survey-extras, 2026-12-08; read-only investigation, nothing extracted into the repo)
+
+Question: which events play the front end's music and the multiplayer stingers (the SM1 survey's items 64 and 65)? The `FE_UI` bank names 5 of its 38 events, `UI_In_Game` has no events of its own (its objects are played by `In_Game_Default`'s events). Method: the constant pools of the `ui_fe.oppc` and `ui_ingame.oppc` movies (decompressed in the private cache only) were scanned for event names, and candidate names (prefixes `play_`, `play_mp_`, `stop_` with words from those movies and a sound vocabulary) were hashed (FNV-1 of the lower-cased name) against the unnamed event IDs. A name counts only when its hash equals the ID. `smtool audio-event 0x<id>` and `audio-mix <name>` resolve each one.
+
+| Event | ID | What it plays | Found by |
+|---|---|---|---|
+| `Play_FE_Music` | 0x5959cb81 | stop all; after 300 ms the `FE_UI` music random/sequence container 0x38bce02a (segments 0x21b7911d, 0x36f671bf, 0x3b879298, one streamed track each; the first 90.7 s at -28 dB on the music bus 0x2092b590); a bus volume (0x3079aa2b) and two bus mutes (0x39efb008, 0x08108291), none of them on the menus' buses; stops three switch containers | `Intro.gfx` |
+| `play_menu_music` | 0x84ceee2b | the same container, nothing else | hashing |
+| `stop_fe_music` | 0x11f1c0ef | stops the container, unmutes the two buses | hashing |
+| `play_mp_summary_screen` / `stop_mp_summary_screen` | 0xe6ea830f / 0x8289e229 | the same container on the end-of-match summary screen (not played yet) | hashing |
+| `Play_Credits_Music` / `Stop_Credits_Music` | 0xe40a12cc / 0x9b26c186 | the fourth `FE_UI` segment 0x3e62af91 (three tracks); the stop plays the menu container again | `Credits.gfx` |
+| `play_mp_point_captured_friendly` | 0x3f7600ef | the capture layer of `play_mp_point_captured` (two bank sounds, -9 dB) and the `UI_In_Game` segment 0x3b9641b1 (-14 dB) | hashing |
+| `play_mp_point_captured_enemy` | 0x2a746caa | the same layer and the segments 0x3ac1f8ab (-14 dB) and 0x2c67b46f (-12 dB) | hashing |
+| `play_level_up` | 0xe2be972c | the `UI_In_Game` segment 0x1e159042 (3.7 s) and a 50 ms streamed click | hashing |
+| `Play_MP_Level_Up` | 0xffcef6fe | **no bank of the install** (every package but the `air_*` ones searched); posted by `HudText.gfx` | `HudText.gfx` |
+| `Play_Unlock_Class` | 0xd09ce803 | a layer of two bank sounds | `EndOfArena.gfx` |
+
+Other `UI_In_Game` events named the same way (not played yet): `play_objective_new` 0x1243a814, `play_unlock_weapon` 0x1377020d, `play_unlock_perk` 0x39ba3a5d, `play_unlock_challenge` 0x2b672e48, `play_unlock_tutorial` 0xbd0997db, `play_wargear_change` 0xa628db98, `play_xp_achievement` 0xdb9a136a, `play_achievement` 0xccae054f, `play_checkpoint_reached` 0xab66f913, `play_new_chapter` 0xb95ba63e, `play_mp_countdown` 0xc91e2ebd, `stop_mp_countdown` 0x7a6f1a27, `play_mp_menu_countdown` 0xe7bbd7c5. The four `UI_In_Game` music segments are the two capture stingers' and the level-up's; no "hit" stinger was found (14 events of the bank stay unnamed: 0x1bbb8d48, 0x2a7ae127, 0x418b96ae, 0x41957c74, 0x5eabd834, 0x8b04f0e2, 0x8b50cee0, 0xb5da0e58, 0xbd40818d, 0xc89122c2, 0xd88a37ab, 0xddf9ea77, 0xed714619, 0xf24866a7).
+
+The loading tips: `global.oppc`, entry `global`, `extensions/load_tip_settings`: 123 `load_tip` records (`game_type`, `tip` text id from 111337 to 122445, `campaign_unlock`, `chapter_number`, `entities`, `wargear`) and `cycle_time` 6. The multiplayer and global texts carry seven binding tokens (`%AIM_MODE%`, `%SPRINT%`, `%ABILITY_USEEQUIPMENT%`, `%ABILITY_RELOAD%`, `%ABILITY_CONTEXTMOTION%`, `%ABILITY_MELEE_HEAVY%`, `%ABILITY_MELEE%`) and the THOUGHT OF THE DAY lines a literal `\n`. `global.oppc` also holds `music_settings` (the campaign's combat and exploration music thresholds: 15 enemies for intense combat, 1 for combat, 8 s since last attacked, 5 s and 4 s to switch), not used.

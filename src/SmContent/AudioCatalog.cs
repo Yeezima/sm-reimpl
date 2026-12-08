@@ -241,7 +241,7 @@ public sealed class AudioCatalog : IDisposable
     }
 
     /// <summary>The packages the menus' sounds need (fidelity gap 9): the global banks and the one holding <c>Play_Menu_Move</c> / <c>_Select</c> / <c>_Back</c> (embedded media).</summary>
-    public static readonly IReadOnlyList<string> UiPackages = ["init", "in_game_default"];
+    public static readonly IReadOnlyList<string> UiPackages = ["init", "in_game_default", "fe_ui"];   // fe_ui: the front end's music (Play_FE_Music; survey-extras 2026-12-08)
 
     /// <summary>
     /// Opens only <see cref="UiPackages"/> (the front end and customizer, before a match loads the full set); same cache and codebook rules as <see cref="Open"/>.
@@ -420,6 +420,9 @@ public sealed class AudioCatalog : IDisposable
                 case HircMusicSegment music:
                     AddMusic(music, delay, path, play, draws);
                     break;
+                case HircMusicRandomSequence musicList:
+                    if (PickMusic(musicList) is uint segment) Visit(segment, delay, switches, emitter, path, play, draws, depth + 1);
+                    break;
                 case HircLayer l:
                     foreach (var c in l.Children) Visit(c, delay, switches, emitter, path, play, draws, depth + 1);
                     break;
@@ -477,6 +480,28 @@ public sealed class AudioCatalog : IDisposable
         if (r.TransitionMode != 5 && (play.Voices.Count == before || length <= 0.01f)) return;
         var repeatPath = new List<uint>(path) { r.Id };
         play.Repeats.Add(new SoundRepeat(r.Id, repeatPath, delay, Math.Max(MinContinueSeconds, after), playsLeft < 0 ? -1 : playsLeft - 1, emitter));
+    }
+
+    readonly Dictionary<uint, uint> _musicLast = new();
+
+    /// <summary>
+    /// survey-extras (2026-12-08, the menu music): the segment a music random/sequence container plays for one post: uniform over its children, never the one the last post of
+    /// the same container played while it has more than one (**ours**: the container's playlist, its random/sequence mode and its transitions are not read). The caller posts again
+    /// when the segment ends (the client's <c>MenuMusic</c>).
+    /// </summary>
+    uint? PickMusic(HircMusicRandomSequence list)
+    {
+        var children = list.Children;
+        if (children.Count == 0) return null;
+        bool hasLast = _musicLast.TryGetValue(list.Id, out uint last) && children.Count > 1 && children.Contains(last);
+        int n = hasLast ? children.Count - 1 : children.Count, k = _random.Next(n), pick = 0;
+        for (int i = 0; i < children.Count; i++)
+        {
+            if (hasLast && children[i] == last) continue;
+            if (k-- == 0) { pick = i; break; }
+        }
+        _musicLast[list.Id] = children[pick];
+        return children[pick];
     }
 
     /// <summary>One node's random draws for one post (volume dB, pitch cents, LPF), shared by every voice of the post.</summary>

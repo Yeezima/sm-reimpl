@@ -146,10 +146,14 @@ public sealed record GameOptions(
     /// <summary>A slider value (0 to 1) as decibels: 1 is 0 dB, 0 is silence (-80 dB).</summary>
     public static float VolumeDb(float linear) => linear <= 0.0005f ? -80f : Math.Max(-80f, 20f * MathF.Log10(linear));
 
+    /// <summary>survey-extras (2026-12-08): the original's menu music and stinger events (the same list as <c>SmContent.MusicCues.MusicEvents</c>; this model has no SmContent reference).</summary>
+    public static readonly string[] MusicEvents = ["Play_FE_Music", "play_menu_music", "stop_fe_music", "play_mp_point_captured_friendly", "play_mp_point_captured_enemy", "play_level_up"];
+
     /// <summary>The slider a posted sound event follows: speech is voice, the match's countdown and result stingers are the game's music (its only music in a match), the rest effects.</summary>
     public static SoundCategory CategoryOf(string soundEvent)
     {
         if (soundEvent.StartsWith("speech/", StringComparison.Ordinal)) return SoundCategory.Voice;
+        if (Array.IndexOf(MusicEvents, soundEvent) >= 0) return SoundCategory.Music;   // survey-extras: the menu music and the in-game stingers (SmContent.MusicCues.MusicEvents)
         return soundEvent.StartsWith("play_mp_", StringComparison.OrdinalIgnoreCase)
                && (soundEvent.Contains("victory", StringComparison.OrdinalIgnoreCase) || soundEvent.Contains("loss", StringComparison.OrdinalIgnoreCase) || soundEvent.Contains("countdown", StringComparison.OrdinalIgnoreCase))
             ? SoundCategory.Music : SoundCategory.Effects;

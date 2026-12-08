@@ -474,4 +474,24 @@ public class ControlBindingsTests
 
     [Fact]
     public void An_empty_binding_shows_a_dash() => Assert.Equal("-", BindingSet.Display(null));
+
+    // ---- survey-extras: the loading tips' binding tokens ----
+
+    [Fact]
+    public void The_loading_tips_tokens_show_the_players_current_keys()
+    {
+        var s = Fresh();
+        Assert.Equal("Shift", ControlActions.TextTokenKey(s, "SPRINT"));
+        Assert.Equal("Ctrl", ControlActions.TextTokenKey(s, "AIM_MODE"));
+        Assert.Equal("R", ControlActions.TextTokenKey(s, "ABILITY_RELOAD"));
+        Assert.Equal("Space", ControlActions.TextTokenKey(s, "ABILITY_CONTEXTMOTION"));
+        Assert.Equal("G", ControlActions.TextTokenKey(s, "ABILITY_USEEQUIPMENT"));
+        Assert.Equal("Right mouse", ControlActions.TextTokenKey(s, "ABILITY_MELEE"));
+        Assert.Equal("F", ControlActions.TextTokenKey(s, "ABILITY_MELEE_HEAVY"));
+        Assert.Null(ControlActions.TextTokenKey(s, "NOT_A_TOKEN"));
+        Assert.True(s.Assign(BindDevice.Keyboard, GameAction.Sprint, 0, "Key:H"));   // a rebinding shows in the next tip
+        Assert.Equal("H", ControlActions.TextTokenKey(s, "SPRINT"));
+        s.Clear(BindDevice.Keyboard, GameAction.Sprint, 0);
+        Assert.Null(ControlActions.TextTokenKey(s, "SPRINT"));   // unbound: the token stays as written
+    }
 }
