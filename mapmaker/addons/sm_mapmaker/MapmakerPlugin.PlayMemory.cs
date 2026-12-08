@@ -29,13 +29,17 @@ public partial class MapmakerPlugin
     /// <summary>The play test's memory saving is on: from the start of a play test to its end (the views may be shown meanwhile while the editor is in front).</summary>
     public bool PlayMemorySaving { get; private set; }
 
-    /// <summary>A play test started: drop the rebuildable caches and pause the 3D views (when the editor is the window in front, which it is right after the button, they pause when the game window takes the focus).</summary>
+    /// <summary>
+    /// A play test started: drop the rebuildable caches; the 3D views pause when the game window takes the focus. Started from the file dialog or the low-memory dialog,
+    /// the editor's window may not report the focus yet, so the views are not paused at once (they went blank with the editor still in front): half a second later, a
+    /// window that still has no focus (the game took it before any focus notification came) pauses them.
+    /// </summary>
     void EnterPlayMemorySaving()
     {
         if (OldPlayMemory || PlayMemorySaving) return;
         PlayMemorySaving = true;
         DropRebuildableCaches();
-        if (!DisplayServer.WindowIsFocused()) PauseViews();
+        GetTree().CreateTimer(0.5).Timeout += () => { if (PlayMemorySaving && PlayRunning && !DisplayServer.WindowIsFocused()) PauseViews(); };
     }
 
     /// <summary>The play test ended (or the plugin is closing): every view back as it was.</summary>

@@ -95,6 +95,11 @@ public sealed class PlaytestMemoryTests
         Assert.True(mem.IndexOf("container.Stretch = false", StringComparison.Ordinal) < mem.IndexOf("vp.Size = new Vector2I(2, 2)", StringComparison.Ordinal));
         Assert.Contains("h.Container.Stretch = true", mem);
         Assert.Contains("NotificationApplicationFocusIn", mem);
+        // started from a dialog the editor may not report the focus yet: no pause at the start itself, only a re-check half a second later (batch 6 review F1)
+        string enter = mem[mem.IndexOf("void EnterPlayMemorySaving()", StringComparison.Ordinal)..mem.IndexOf("void LeavePlayMemorySaving()", StringComparison.Ordinal)];
+        Assert.Contains("DropRebuildableCaches();", enter);
+        Assert.DoesNotContain("if (!DisplayServer.WindowIsFocused()) PauseViews();", enter);
+        Assert.Contains("CreateTimer(0.5).Timeout += () => { if (PlayMemorySaving && PlayRunning && !DisplayServer.WindowIsFocused()) PauseViews(); }", enter);
         // the warning comes before the play test, and only "Play test anyway" starts it
         Assert.Contains("PlayMemoryWarning((int)_playBots.Value) is { } warning) { ShowLowMemory(file, warning); return; }", dock);
         Assert.Contains("_lowMemory.Confirmed += () => StartPicked(_lowMemoryFile);", dock);
