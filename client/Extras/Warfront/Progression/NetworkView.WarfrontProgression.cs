@@ -22,6 +22,10 @@ public partial class NetworkView
     WarfrontProgressionHost? _wfProgression;
     WarfrontStageState _wfProgressionStage;
     bool _wfProgressionRejoin;
+    SoundSystem? _wfLevelUpPrefetchedFor;
+
+    /// <summary>The level-up stinger plays (a human client, not <c>--no-level-up-stinger</c>).</summary>
+    bool WarfrontLevelUpStinger(bool bot) => !bot && !CmdFlag("no-level-up-stinger");
 
     WarfrontProgressionHost? WarfrontProgressionNode()
     {
@@ -37,7 +41,7 @@ public partial class NetworkView
                 c.SendExtrasCommand(WarfrontWire.CommandTag, WarfrontWire.Encode(new WarfrontClientCommand(WarfrontClientCommandKind.Pick, Slot: slot, Pick: index)));
         };
         // survey-extras (2026-12-08): the original's level-up stinger play_level_up (UI_In_Game) on the LEVEL N banner; --no-level-up-stinger keeps it silent as before.
-        if (!bot && !CmdFlag("no-level-up-stinger"))
+        if (WarfrontLevelUpStinger(bot))
             host.Model.LevelUp += level => PostUiEvent(SmContent.MusicCues.LevelUp, $"level up stinger (level {level})", once: true);
         AddChild(host);
         return _wfProgression = host;
@@ -51,6 +55,12 @@ public partial class NetworkView
     partial void WarfrontProgressionFrame(PlayerState me, double dt)
     {
         if (WarfrontProgressionNode() is not { } host) return;
+        // survey-extras (review 2026-12-08): the level-up stinger's streamed music is decoded ahead here, in Warfront's extras only (a voice later than 0.35 s is dropped); once per sound system
+        if (_sound is { } sound && _audio is { } audio && !ReferenceEquals(_wfLevelUpPrefetchedFor, sound) && WarfrontLevelUpStinger(_bot && WarfrontBotFlag))
+        {
+            sound.Prefetch(audio.WemsOf(SmContent.MusicCues.LevelUp));
+            _wfLevelUpPrefetchedFor = sound;
+        }
         var stage = WarfrontModel.Stage?.State ?? WarfrontStageState.None;
         bool rejoin = WarfrontModel.RejoinDue;
         if (stage != _wfProgressionStage && stage == WarfrontStageState.Go || rejoin && !_wfProgressionRejoin) host.Model.Reset();   // the stage moves on: nothing shown carries over

@@ -36,14 +36,15 @@ public partial class NetworkView
     }
 
     /// <summary>Posts an event on the non-positioned UI emitter; counted as <paramref name="kind"/>, logged with <c>--log-sound match</c> (or <c>ui</c>).</summary>
-    void PostUiEvent(string eventName, string kind, bool once = false)
+    SoundPlay? PostUiEvent(string eventName, string kind, bool once = false)
     {
-        if (_sound is null) return;
+        if (_sound is null) return null;
         _uiEmitter ??= new SoundEmitter { Label = "ui" };
         var play = _sound.Post(eventName, _uiEmitter, once: once);
         CountSound(kind);
         if (LogSound("match") || (kind == "ui" && LogSound("ui")))
             GD.Print($"MATCH SOUND t {_connectedFor:F3} {kind} event {eventName} | {VoicesText(play)}");
+        return play;
     }
 
     bool? _seizeTicks;
@@ -88,19 +89,25 @@ public partial class NetworkView
             GD.Print($"MATCH VOICES t {_connectedFor:F1} {_sound.Summary(6)}");   // test aid: the live voice count must stay flat while nothing is posted
         }
         var events = _seizeSounds.Step(points, inside, me.Team, score, _connectedFor);   // a buffer reused by the next step
+        bool friendlySounded = false;   // review 2026-12-08: the objective noise gives way only to a friendly stinger that actually played (event and media present)
         // survey-extras (2026-12-08): the capture stingers play_mp_point_captured_friendly / _enemy when a point changes hands (MusicCues; --no-capture-stingers restores the sounds before).
         if (CaptureStingers)
         {
             if (_stingerOwners.Length != points.Count) _stingerOwners = new Team[points.Count];
             for (int i = 0; i < points.Count; i++) _stingerOwners[i] = points[i].Owner;
             var stingers = _pointStingers.Step(_stingerOwners, me.Team);
-            for (int i = 0; i < stingers.Count; i++) PostUiEvent(stingers[i], stingers[i] == MusicCues.PointCapturedFriendly ? "capture stinger friendly" : "capture stinger enemy", once: true);
+            for (int i = 0; i < stingers.Count; i++)
+            {
+                bool friendly = stingers[i] == MusicCues.PointCapturedFriendly;
+                var play = PostUiEvent(stingers[i], friendly ? "capture stinger friendly" : "capture stinger enemy", once: true);
+                if (friendly && _audio is { } audio && MusicCues.Sounded(play, audio.HasMedia)) friendlySounded = true;
+            }
         }
         for (int i = 0; i < events.Count; i++)
         {
             var ev = events[i];
             if (!SeizeTicks && ev.Kind is SeizeSoundKind.CaptureTick or SeizeSoundKind.ScoreTick) continue;   // sound-hunt (owner 2026-10-31): the per-second ticks are off unless --sound-seize-ticks
-            if (CaptureStingers && !SeizeObjectiveNoise && ev.Kind == SeizeSoundKind.ObjectiveComplete) continue;   // survey-extras: the friendly capture stinger stands for the point passing to the own side
+            if (ev.Kind == SeizeSoundKind.ObjectiveComplete && MusicCues.SuppressObjectiveNoise(CaptureStingers, SeizeObjectiveNoise, friendlySounded)) continue;   // survey-extras: the friendly capture stinger stands for the point passing to the own side (never silent: only when it played)
             PostUiEvent(SeizeSounds.EventOf(ev.Kind), ev.Kind switch
             {
                 SeizeSoundKind.CaptureTick => "seize capture tick",
@@ -115,8 +122,8 @@ public partial class NetworkView
     void PrefetchMatchSounds()
     {
         if (_audio is null || _sound is null) return;
-        var wems = new[] { SeizeSounds.CaptureTickEvent, SeizeSounds.ObjectiveCompleteEvent, SeizeSounds.PointsTotalEvent, MusicCues.PointCapturedFriendly, MusicCues.PointCapturedEnemy, MusicCues.LevelUp }
-            .SelectMany(_audio.WemsOf).Distinct().ToList();   // survey-extras: the stingers' streamed music too (a voice later than 0.35 s is dropped)
+        var wems = new[] { SeizeSounds.CaptureTickEvent, SeizeSounds.ObjectiveCompleteEvent, SeizeSounds.PointsTotalEvent, MusicCues.PointCapturedFriendly, MusicCues.PointCapturedEnemy }
+            .SelectMany(_audio.WemsOf).Distinct().ToList();   // survey-extras: the capture stingers' streamed music too (a voice later than 0.35 s is dropped); Warfront's level-up stinger is prefetched by its own extras
         _sound.Prefetch(wems);
     }
 }
