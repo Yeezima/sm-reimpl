@@ -44,6 +44,10 @@ public sealed record ServerArguments
     public TimeSpan IdleKick { get; init; } = ServerOptions.DefaultIdleKick;
     public string? BanFile { get; init; }
     public bool LimitLoopback { get; init; }
+    /// <summary>--map-vote on|off (W4b, ours): a <c>--maps</c> rotation's next-map vote (default on; it runs only in a profile with added content, never in faithful).</summary>
+    public bool MapVote { get; init; } = true;
+    /// <summary>--vote-maps (internal; the rotation's supervisor passes it to each child): the vote's choices, the rotation's next map first (2 or 3 names).</summary>
+    public IReadOnlyList<string>? VoteMaps { get; init; }
     /// <summary>--countdown: seconds of "MATCH BEGINS" before play (null: <see cref="MatchRules.DefaultCountdown"/>).</summary>
     public float? CountdownSeconds { get; init; }
     /// <summary>--pickup-test (test aid): seconds between test drops in front of every living player; 0 off.</summary>
@@ -199,6 +203,7 @@ public static class ServerCommandLine
           --score-limit <1-65535>       score limit (default per mode; provisional)
           --time-limit <minutes>        time limit, 0 = none (provisional)
           --friendly-fire on|off        friendly fire (provisional default off)
+          --map-vote on|off             with --maps: the next-map vote when a match ends (ours; default on; three maps, the rotation's next first; majority, ties drawn; no vote: the rotation's next map); only with added content (never --content faithful); no client screen yet
           --countdown <seconds>         "MATCH BEGINS" countdown before play, 0 = none (default 5, at most 600; ours)
           --pickup-test <seconds>       test aid: one drop of each type in front of every living player this often
           --bot-damage-scale <f>        test aid: scale all damage dealt by test bots (client --bot) by f, 0 to 1 (default 1 = off; e.g. 0.34 = 66% less)
@@ -269,7 +274,7 @@ public static class ServerCommandLine
 
     static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
-        ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
+        ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
 
     /// <summary>Parses the arguments; false with a one-line <paramref name="error"/> for an unknown flag, a missing or invalid value, or a stray word.</summary>
@@ -391,6 +396,15 @@ public static class ServerCommandLine
                     break;
                 case "--friendly-fire":
                     if (value is "on" or "off") a = a with { FriendlyFire = value == "on" }; else bad = "on or off";
+                    break;
+                case "--map-vote":
+                    if (value is "on" or "off") a = a with { MapVote = value == "on" }; else bad = "on or off";
+                    break;
+                case "--vote-maps":
+                    var voteMaps = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    if (voteMaps.Length is >= 2 and <= SmNet.Protocol.MaxVoteChoices && voteMaps.All(m => SmNet.Protocol.IsMapName(m)) && voteMaps.Distinct(StringComparer.OrdinalIgnoreCase).Count() == voteMaps.Length)
+                        a = a with { VoteMaps = voteMaps };
+                    else bad = $"2 to {SmNet.Protocol.MaxVoteChoices} different map names, comma separated";
                     break;
                 case "--unlocks":
                     if (value == "all") a = a with { Unlocks = UnlockMode.All }; else bad = "'all' (no progression yet)";

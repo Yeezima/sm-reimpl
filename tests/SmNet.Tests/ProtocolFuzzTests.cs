@@ -12,7 +12,7 @@ public class ProtocolFuzzTests
 {
     static readonly EmblemHash Hash = new(7, 9);
 
-    /// <summary>One valid message of every kind the protocol has (kind bytes 1..26), the rich ones with every block filled.</summary>
+    /// <summary>One valid message of every kind the protocol has (kind bytes 1..29; W4b added 27 to 29), the rich ones with every block filled.</summary>
     internal static Message[] EveryKind() =>
     [
         new Hello(Protocol.Version, 0xDEADBEEFUL, 0x1234UL, 9, 123456, 0xC00C1E, 0xAB0DE, 1, 2, 3, 4, 5, 2, 6, 7,
@@ -43,6 +43,9 @@ public class ProtocolFuzzTests
         new KillInfo(42, 3, 50f, 20f, 100f, 100f, 1, 2, 12.5f, true, 1),
         new BotStatus(0x5E55, 3, 2, "tactical"),
         new DevNewMatch(0x5E55, GameMode.SeizeGround, DevMatchMap.Current, "", 0, 0, ContentExtras.None, RuleSetCodec.Encode(RuleSet.Default)),
+        new RewardEvents([new RewardView(65535, 3, RewardKind.Capture), new RewardView(1, 3, RewardKind.LongShot)]),   // W4b (protocol 98): kinds 27 to 29
+        new MapVoteOffer([new MapVoteChoice("mp_tdm_09", 2), new MapVoteChoice("mp_dlc2_map4", 0), new MapVoteChoice("mp_dlc1_map2", 1)], 0, 9, -1),
+        new MapVote(0x5E55, 2),
     ];
 
     static byte[][] EncodedSamples() => [.. EveryKind().Select(m => Protocol.Write(m))];
@@ -51,7 +54,7 @@ public class ProtocolFuzzTests
     public void Every_kind_has_a_sample_that_round_trips()
     {
         var samples = EncodedSamples();
-        Assert.Equal(Enumerable.Range(1, 26).Select(k => (byte)k), samples.Select(s => s[0]).Distinct().Order());
+        Assert.Equal(Enumerable.Range(1, 29).Select(k => (byte)k), samples.Select(s => s[0]).Distinct().Order());
         foreach (var bytes in samples) Assert.NotNull(Protocol.Read(bytes));
         // A lean block too (protocol 94): the golden snapshot with its last records lean.
         var lean = Protocol91GoldenTests.ClassicSnapshot() with { Lean = 6 };
@@ -104,7 +107,7 @@ public class ProtocolFuzzTests
                 reads++;
             }
         }
-        Assert.True(reads >= 26 * 1500);
+        Assert.True(reads >= 29 * 1500);
     }
 
     [Fact]

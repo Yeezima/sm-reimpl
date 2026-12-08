@@ -19,7 +19,7 @@ public class Sec1HardeningTests(ITestOutputHelper output)
     static IPEndPoint At(string ip, int port) => new(IPAddress.Parse(ip), port);
 
     /// <summary>Message kinds whose session follows the kind byte (offset 1, u32): a hostile peer that knows its session reaches their handlers.</summary>
-    static readonly HashSet<byte> SessionFirst = [4, 9, 11, 13, 14, 17, 19, 20, 22, 25, 26];
+    static readonly HashSet<byte> SessionFirst = [4, 9, 11, 13, 14, 17, 19, 20, 22, 25, 26, 29];   // W4b: 29 the next-map vote
 
     static byte[] WithSession(byte[] packet, uint session)
     {

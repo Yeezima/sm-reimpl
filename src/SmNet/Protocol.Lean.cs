@@ -208,7 +208,7 @@ public static partial class Protocol
         foreach (var e in b.Players)
         {
             if (rows == MaxPlayers) break;
-            bytes += ScoreRowBytes + PlayerNames.Sanitise(e.Name).Length;
+            bytes += ScoreRowBytes + (HasRowCounters(e) ? ScoreRowCounterBytes : 0) + PlayerNames.Sanitise(e.Name).Length;   // protocol 98: the counters when the row carries them
             if (bytes > SnapshotBudget) break;
             rows++;
         }

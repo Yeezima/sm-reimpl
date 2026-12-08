@@ -65,6 +65,13 @@ public sealed partial record ServerOptions
     /// <summary>How often every client gets a <see cref="Scoreboard"/> (ours).</summary>
     public TimeSpan ScoreboardInterval { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>
+    /// W4b (protocol 98; ours): the next-map vote's choices, 2 or 3 Classic map names, the rotation's own next map first (the supervisor's <c>--vote-maps</c>); null or fewer than 2: no vote.
+    /// Only a rotating match holds the vote (<see cref="SmSim.MatchRules.RotatesAfterMatch"/>; GameServer.MapVote.cs).
+    /// </summary>
+    public IReadOnlyList<string>? MapVoteChoices { get; init; }
+    /// <summary>W4b: the seed of the vote's tie draw (tests); null: random.</summary>
+    public int? MapVoteSeed { get; init; }
+    /// <summary>
     /// Weather W3 (<c>--weather</c>; added content, a profile with the weather flag): the Classic PvP match's weather, a preset key (<c>none</c>, <c>clear</c>, <c>low_fog</c>, <c>rain</c>, <c>thunderstorm</c>, <c>ash_squall</c>, <c>ember_wind</c>)
     /// or <c>random</c>; null is None. Plain text here so the core never names the catalog: <c>GameServer.WeatherCreated</c> (Extras/Weather) resolves it, and a build or profile without weather ignores it.
     /// </summary>
@@ -363,7 +370,7 @@ public sealed partial class GameServer
             bool snapshotDue = _nextTickAt > _nextSnapshotAt;
             bool memoryRunsOut = _lastSnapshotTick is { } lastSent && World.Tick - lastSent >= SmSim.World.DetonationMemoryTicks;   // codebase fix 5: a blast is kept 3 ticks; never let that many pass unsent
             if (snapshotDue || memoryRunsOut) { Guard("snapshots", SendSnapshots); _lastSnapshotTick = World.Tick; if (snapshotDue) _nextSnapshotAt += snapshotLength; TickStatsSnapshot(); }
-            if (_nextTickAt > _nextScoreboardAt) { Guard("scoreboards", SendScoreboards); _nextScoreboardAt += _options.ScoreboardInterval; }
+            if (_nextTickAt > _nextScoreboardAt) { Guard("scoreboards", SendScoreboards); Guard("map vote", MapVoteTick); _nextScoreboardAt += _options.ScoreboardInterval; }   // W4b: the next-map vote (GameServer.MapVote.cs)
             Guard("bars", SendBars);   // protocol 44: Tactical Readout / Signum Link (GameServer.Bars.cs)
             if (_options.DevTools is not null) Guard("dev tools", DevToolsTick);   // protocol 80: the developer tools' bots and state (GameServer.DevTools.cs); nothing without --dev-tools
             Guard("pickups", SendPickups);   // protocol 26: dropped pickups, outside the snapshots (GameServer.Pickups.cs)
@@ -398,6 +405,7 @@ public sealed partial class GameServer
             case DevCancelEdit ce when _peers.TryGetValue(connection, out var cancelPeer) && ce.Session == cancelPeer.Session: OnDevCancelEdit(connection, cancelPeer, ce); break;   // cancel-editor (GameServer.DevCancel.cs)
             case DevCommand dc when _peers.TryGetValue(connection, out var devPeer) && dc.Session == devPeer.Session: OnDevCommand(connection, devPeer, dc); break;   // protocol 80 (GameServer.DevTools.cs)
             case DevNewMatch nm when _peers.TryGetValue(connection, out var newMatchPeer) && nm.Session == newMatchPeer.Session: OnDevNewMatch(connection, newMatchPeer, nm); break;   // host rules M2 (GameServer.NewMatch.cs)
+            case MapVote mv when _peers.TryGetValue(connection, out var votePeer) && mv.Session == votePeer.Session: OnMapVote(connection, votePeer, mv); break;   // W4b, protocol 98 (GameServer.MapVote.cs)
             case null when oldHello is { } hello: RefuseOldHello(connection, hello, packet.Length); break;
         }
     }
@@ -953,6 +961,7 @@ public sealed partial class GameServer
             Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean);
         _transport.Send(connection, Protocol.WriteSnapshot(snapshot, prepared));
         if (kills.Length != 0 || peer.KillInfoTail.Count != 0) SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)
+        if (World.RecentRewards.Count != 0) SendRewardsTo(connection, peer);   // W4b, protocol 98: the recipient's server rewards while recent (GameServer.Rewards.cs)
     }
 
     /// <summary>
@@ -1017,7 +1026,8 @@ public sealed partial class GameServer
                 peer?.Rtt.Ms ?? -1,                        // protocol 50 (net/scoreboard-ping): -1 not measured yet
                 World.ClassicPvp && World.CarriesHomer(p.PlayerId),   // protocol 58 (fix/pvp-deploy-spawn): a classic PvP spawn choice for its allies
                 s.Headshots, s.Assists,                    // protocol 64 (headshot medal, scoreboard)
-                peer is { Bot: true } ? peer.SkillStep : 0);   // protocol 96: a bot's skill step (humans none)
+                peer is { Bot: true } ? peer.SkillStep : 0,   // protocol 96: a bot's skill step (humans none)
+                s.Captures, s.Uncaptures, s.Defends);      // protocol 98 (W4b): Seize Ground captures, uncaptures and defends (data only, no column yet)
         }).ToArray(), SeizeOf(World),
         Spectators: _peers.Values.Where(p => p.Spectator).OrderBy(p => p.PlayerId).Take(Protocol.MaxSpectators).Select(p => new SpectatorEntry(p.PlayerId, p.Name)).ToArray() is { Length: > 0 } listed ? listed : null);   // protocol 46
 

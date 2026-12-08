@@ -472,13 +472,45 @@ static class RotationSupervisor
         {
             var turnArgs = WithMatch(args, turns.Settings);   // a picked mode, rules and profile are the rotation's own from then on
             Console.WriteLine($"rotation: match {Math.Max(turns.Turn, 0) + 1} on {MapLabel(turns.Map)}{(turns.Forced ? " (picked with the developer tools)" : "")}{(turns.ForcedMode is not null ? $" in {turns.ForcedMode}" : "")}{DescribeSettings(turns.Settings, "the rotation's")}");
-            var (code, pick, _, bots) = RunChild(exe, host, WithDevBots(ChildArguments(turnArgs, turns.Map, loads++, turns.ForcedMode), rotationBots), p => running = p, ModeOf(turnArgs));
+            var childArgs = WithVoteMaps(WithDevBots(ChildArguments(turnArgs, turns.Map, loads++, turns.ForcedMode), rotationBots), VoteChoices(turns, turns.Map, Random.Shared));   // W4b: the next-map vote's choices
+            var (code, pick, _, bots) = RunChild(exe, host, childArgs, p => running = p, ModeOf(turnArgs));
             rotationBots = code == ServerCommandLine.RotationExit ? pick?.Bots ?? bots : null;   // protocol 97 round 2: the bots come back in the next match, picked or the rotation's own next map
             if (code != ServerCommandLine.RotationExit) return code;
             bool wasShuffled = turns.Shuffled;
             if (turns.Next(pick) is { } changed) Console.WriteLine($"rotation: the mode is now {turns.Home}; {changed.Count} map{(changed.Count == 1 ? "" : "s")}: {string.Join(", ", changed.Select(MapLabel))}");   // a picked map file by its file name only
             if (turns.Shuffled != wasShuffled) Console.WriteLine($"rotation: each round now plays {(turns.Shuffled ? $"in a shuffled order (seed {seed})" : "in the list's order")} (the picked host rules)");
         }
+    }
+
+    /// <summary>
+    /// W4b (protocol 98; ours): the next-map vote's choices for the match on <paramref name="current"/>: the rotation's own next map (<see cref="RotationTurns.Upcoming"/>) first, then up to two other maps
+    /// of the rotation drawn at random, never the map being played unless the rotation has too few others. Fewer than 2 (a one-map rotation): none, no vote. Only Classic archive names (a map file is
+    /// never offered).
+    /// </summary>
+    public static IReadOnlyList<string> VoteChoices(RotationTurns turns, string current, Random random)
+    {
+        string next = turns.Upcoming;
+        if (!Protocol.IsMapName(next)) return [];
+        var choices = new List<string> { next };
+        bool Taken(string m) => choices.Any(c => c.Equals(m, StringComparison.OrdinalIgnoreCase));
+        var others = turns.Maps.Where(m => Protocol.IsMapName(m) && !m.Equals(next, StringComparison.OrdinalIgnoreCase) && !m.Equals(current, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        while (choices.Count < Protocol.MaxVoteChoices && others.Count > 0)
+        {
+            int at = random.Next(others.Count);
+            choices.Add(others[at]); others.RemoveAt(at);
+        }
+        if (choices.Count < Protocol.MaxVoteChoices && Protocol.IsMapName(current) && turns.Maps.Any(m => m.Equals(current, StringComparison.OrdinalIgnoreCase)) && !Taken(current)) choices.Add(current);
+        return choices.Count >= 2 ? choices : [];
+    }
+
+    /// <summary>W4b: the child's arguments with <c>--vote-maps</c> (replacing any) when there are choices; unchanged otherwise.</summary>
+    public static List<string> WithVoteMaps(List<string> args, IReadOnlyList<string> choices)
+    {
+        for (int i = args.Count - 2; i >= 0; i--)
+            if (args[i] == "--vote-maps") args.RemoveRange(i, 2);
+        if (choices.Count >= 2) { args.Add("--vote-maps"); args.Add(string.Join(",", choices)); }
+        return args;
     }
 
     /// <summary>
@@ -504,6 +536,8 @@ static class RotationSupervisor
         public bool Shuffled { get; private set; } = shuffle;
         /// <summary>The map the next child plays.</summary>
         public string Map => _forced ?? Order(Math.Max(Turn, 0) / _maps.Count)[Math.Max(Turn, 0) % _maps.Count];
+        /// <summary>W4b: the map the child after <see cref="Map"/>'s plays when nothing is picked (<see cref="Next"/> without a pick takes the list's next turn).</summary>
+        public string Upcoming { get { int next = Math.Max(Turn + 1, 0); return Order(next / _maps.Count)[next % _maps.Count]; } }
         /// <summary>Whether <see cref="Map"/> was picked with the developer tools.</summary>
         public bool Forced => _forced is not null;
         /// <summary>The picked map's mode override (<c>annihilation</c>), else null.</summary>
