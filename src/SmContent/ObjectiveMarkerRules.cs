@@ -11,6 +11,12 @@ namespace SmContent;
 public readonly record struct PointMarkerPlacement(bool Drawn, bool Pinned, Vector2 Position);
 
 /// <summary>
+/// A pinned marker's footprint around its centre (virtual units): half its width, how far it reaches over and under its centre. <see cref="ObjectiveMarkerRules.Footprint"/> is the 85 % triangle without
+/// a word (point-markers-1201 step 4); seize-point-hud-1208 passes the banner's or the triangle's with the small CAPTURE / DEFEND word over it.
+/// </summary>
+public readonly record struct PinFootprint(float HalfWidth, float Top, float Bottom);
+
+/// <summary>
 /// The Seize Ground point markers' placement rules that need no engine (point-markers-1201, owner 2026-12-01: "remove completely the capture point hud icons that appear around the players
 /// screen ... i just want to see the edge-pinned ones marked A, B, C, D, E. on a map with less than 5 points the markers are centered above the score line"). The world markers: a point whose
 /// marker would stand inside the screen area draws nothing; an off-screen or behind point is pinned to the screen's edge, spread so that no two pinned markers overlap. The score row: up to five
@@ -37,6 +43,9 @@ public static class ObjectiveMarkerRules
     /// </summary>
     public const float FootprintHalfWidth = 30f, FootprintTop = 22f, FootprintBottom = 42f;
 
+    /// <summary>The step-4 footprint as a value (<see cref="Place(IReadOnlyList{ValueTuple{Vector2, bool}}, Vector2, List{PointMarkerPlacement})"/>'s).</summary>
+    public static readonly PinFootprint Footprint = new(FootprintHalfWidth, FootprintTop, FootprintBottom);
+
     /// <summary>The space left between two spread markers' footprints (virtual units, ours).</summary>
     public const float SpreadGap = 4f;
 
@@ -47,28 +56,37 @@ public static class ObjectiveMarkerRules
     public const int OldScoreRowSlots = 4;
 
     /// <summary>Whether a marker at <paramref name="screen"/> (virtual units) stands inside the screen area: in front of the camera and within the margins.</summary>
-    public static bool InView(Vector2 screen, bool behind, Vector2 viewport) =>
-        !behind && screen.X > MarginX && screen.X < viewport.X - MarginX && screen.Y > MarginTop && screen.Y < viewport.Y - MarginBottom;
+    public static bool InView(Vector2 screen, bool behind, Vector2 viewport) => InView(screen, behind, viewport, 0f);
+
+    /// <summary><see cref="InView(Vector2, bool, Vector2)"/> with the margins moved <paramref name="inset"/> further in (the HUD editor's edge inset; 0: the margins).</summary>
+    public static bool InView(Vector2 screen, bool behind, Vector2 viewport, float inset) =>
+        !behind && screen.X > MarginX + inset && screen.X < viewport.X - MarginX - inset && screen.Y > MarginTop + inset && screen.Y < viewport.Y - MarginBottom - inset;
 
     /// <summary>
     /// The place on the margins' rectangle in the point's direction from the screen's centre (a point behind the camera: the opposite direction), as M44 clamped it; <paramref name="sideEdge"/>
     /// is true when it lands on the left or right edge (else the top or bottom).
     /// </summary>
-    public static Vector2 Pin(Vector2 screen, bool behind, Vector2 viewport, out bool sideEdge)
+    public static Vector2 Pin(Vector2 screen, bool behind, Vector2 viewport, out bool sideEdge) => Pin(screen, behind, viewport, 0f, out sideEdge);
+
+    /// <summary><see cref="Pin(Vector2, bool, Vector2, out bool)"/> on the margins moved <paramref name="inset"/> further in.</summary>
+    public static Vector2 Pin(Vector2 screen, bool behind, Vector2 viewport, float inset, out bool sideEdge)
     {
         var c = viewport / 2f;
         var dir = screen - c;
         if (behind) dir = -dir;
         if (dir.LengthSquared() < 1f) dir = new Vector2(0f, 1f);
-        float sx = dir.X != 0f ? (viewport.X / 2f - MarginX) / MathF.Abs(dir.X) : float.MaxValue;
-        float sy = dir.Y != 0f ? (dir.Y > 0 ? viewport.Y / 2f - MarginBottom : viewport.Y / 2f - MarginTop) / MathF.Abs(dir.Y) : float.MaxValue;
+        float sx = dir.X != 0f ? MathF.Max(0f, viewport.X / 2f - MarginX - inset) / MathF.Abs(dir.X) : float.MaxValue;
+        float sy = dir.Y != 0f ? MathF.Max(0f, dir.Y > 0 ? viewport.Y / 2f - MarginBottom - inset : viewport.Y / 2f - MarginTop - inset) / MathF.Abs(dir.Y) : float.MaxValue;
         sideEdge = sx < sy;
         return c + dir * MathF.Min(sx, sy);
     }
 
     /// <summary>Whether two markers' footprints (centres <paramref name="a"/>, <paramref name="b"/>) overlap, with <see cref="SpreadGap"/> between them.</summary>
-    public static bool Overlap(Vector2 a, Vector2 b) =>
-        MathF.Abs(a.X - b.X) < 2f * FootprintHalfWidth + SpreadGap && MathF.Abs(a.Y - b.Y) < FootprintTop + FootprintBottom + SpreadGap;
+    public static bool Overlap(Vector2 a, Vector2 b) => Overlap(a, b, Footprint);
+
+    /// <summary>Whether two markers of footprint <paramref name="f"/> overlap, with <see cref="SpreadGap"/> between them.</summary>
+    public static bool Overlap(Vector2 a, Vector2 b, PinFootprint f) =>
+        MathF.Abs(a.X - b.X) < 2f * f.HalfWidth + SpreadGap && MathF.Abs(a.Y - b.Y) < f.Top + f.Bottom + SpreadGap;
 
     /// <summary>
     /// The markers' places this frame (the default rule): a point inside the screen area draws nothing; an off-screen or behind one is pinned to the edge (<see cref="Pin"/>), then moved along
@@ -76,16 +94,22 @@ public static class ObjectiveMarkerRules
     /// only when its edge has no such place, a row further in.
     /// <paramref name="result"/> is cleared and gets one entry per point, in order.
     /// </summary>
-    public static void Place(IReadOnlyList<(Vector2 Screen, bool Behind)> points, Vector2 viewport, List<PointMarkerPlacement> result)
+    public static void Place(IReadOnlyList<(Vector2 Screen, bool Behind)> points, Vector2 viewport, List<PointMarkerPlacement> result) => Place(points, viewport, result, Footprint, 0f);
+
+    /// <summary>
+    /// <see cref="Place(IReadOnlyList{ValueTuple{Vector2, bool}}, Vector2, List{PointMarkerPlacement})"/> for markers of footprint <paramref name="f"/> on the margins moved <paramref name="inset"/> further
+    /// in (seize-point-hud-1208: the pins with their word; the HUD editor's edge inset).
+    /// </summary>
+    public static void Place(IReadOnlyList<(Vector2 Screen, bool Behind)> points, Vector2 viewport, List<PointMarkerPlacement> result, PinFootprint f, float inset)
     {
         result.Clear();
-        float stepY = FootprintTop + FootprintBottom + SpreadGap, stepX = 2f * FootprintHalfWidth + SpreadGap;
+        float stepY = f.Top + f.Bottom + SpreadGap, stepX = 2f * f.HalfWidth + SpreadGap;
         for (int i = 0; i < points.Count; i++)
         {
             var (screen, behind) = points[i];
-            if (InView(screen, behind, viewport)) { result.Add(new PointMarkerPlacement(false, false, screen)); continue; }
-            var pos = Pin(screen, behind, viewport, out bool side);
-            if (Collides(pos, result))
+            if (InView(screen, behind, viewport, inset)) { result.Add(new PointMarkerPlacement(false, false, screen)); continue; }
+            var pos = Pin(screen, behind, viewport, inset, out bool side);
+            if (Collides(pos, result, f))
             {
                 // Along the edge first (nearest first, alternating); only when the edge has no room, a row further in (a side edge: toward the middle in x; the top or bottom: in y).
                 // Every place stays within the margins' rectangle.
@@ -100,7 +124,7 @@ public static class ObjectiveMarkerRules
                             if (depth == 0 && k == 0) continue;
                             float along = sign * k * alongStep, inward = inSign * depth * inStep;
                             var tried = side ? new Vector2(pos.X + inward, pos.Y + along) : new Vector2(pos.X + along, pos.Y + inward);
-                            if (!InMargins(tried, viewport) || Collides(tried, result)) continue;
+                            if (!InMargins(tried, viewport, inset) || Collides(tried, result, f)) continue;
                             pos = tried; found = true; break;
                         }
             }
@@ -109,12 +133,15 @@ public static class ObjectiveMarkerRules
     }
 
     /// <summary>Whether a marker centre lies on or within the margins' rectangle (where pinned markers stand).</summary>
-    public static bool InMargins(Vector2 pos, Vector2 viewport) =>
-        pos.X >= MarginX - 0.01f && pos.X <= viewport.X - MarginX + 0.01f && pos.Y >= MarginTop - 0.01f && pos.Y <= viewport.Y - MarginBottom + 0.01f;
+    public static bool InMargins(Vector2 pos, Vector2 viewport) => InMargins(pos, viewport, 0f);
 
-    static bool Collides(Vector2 pos, List<PointMarkerPlacement> placed)
+    /// <summary><see cref="InMargins(Vector2, Vector2)"/> on the margins moved <paramref name="inset"/> further in.</summary>
+    public static bool InMargins(Vector2 pos, Vector2 viewport, float inset) =>
+        pos.X >= MarginX + inset - 0.01f && pos.X <= viewport.X - MarginX - inset + 0.01f && pos.Y >= MarginTop + inset - 0.01f && pos.Y <= viewport.Y - MarginBottom - inset + 0.01f;
+
+    static bool Collides(Vector2 pos, List<PointMarkerPlacement> placed, PinFootprint f)
     {
-        foreach (var q in placed) if (q.Drawn && Overlap(q.Position, pos)) return true;
+        foreach (var q in placed) if (q.Drawn && Overlap(q.Position, pos, f)) return true;
         return false;
     }
 

@@ -67,6 +67,10 @@ public sealed record HudSettings
     /// <summary>The CUSTOM set's colours (0xRRGGBBAA); used only while <see cref="Colours"/> is <see cref="TeamColourSet.Custom"/>.</summary>
     public uint CustomAlly { get; init; } = TeamColours.Of(TeamColourSet.Original).Ally;
     public uint CustomEnemy { get; init; } = TeamColours.Of(TeamColourSet.Original).Enemy;
+    /// <summary>Options, Interface, POINT ICONS (seize-point-hud-1208): ORIGINAL (SM1's triangles) or NEW (the banner standards); Auto: NEW, ORIGINAL under the faithful profile.</summary>
+    public PointIconMode PointIcons { get; init; } = PointIconMode.Auto;
+    /// <summary>The HUD editor's capture point settings (seize-point-hud-1208, plate 3).</summary>
+    public PointHudSettings Points { get; init; } = PointHudSettings.Default;
 
     bool[] _shown = Enumerable.Repeat(true, ElementCount).ToArray();
     HudPartLayout[] _parts = Enumerable.Repeat(HudPartLayout.Default, PartCount).ToArray();
@@ -129,13 +133,15 @@ public sealed record HudSettings
         FeedLines = Math.Clamp(FeedLines, MinFeedLines, MaxFeedLines),
         FeedSeconds = GameOptions.Snap(FeedSeconds, MinFeedSeconds, MaxFeedSeconds, FeedSecondsStep, DefaultFeedSeconds),
         Colours = Enum.IsDefined(Colours) ? Colours : TeamColourSet.Original,
+        PointIcons = Enum.IsDefined(PointIcons) ? PointIcons : PointIconMode.Auto,
+        Points = (Points ?? PointHudSettings.Default).Clamped(),
         Parts = _parts.Select(p => p.Clamped()).ToArray(),
     };
 
     // ---- equality: the arrays by value ----
 
     public bool Equals(HudSettings? o) => o is not null && Scale == o.Scale && Opacity == o.Opacity && Vignette == o.Vignette && FeedLines == o.FeedLines && FeedSeconds == o.FeedSeconds
-        && Colours == o.Colours && CustomAlly == o.CustomAlly && CustomEnemy == o.CustomEnemy && _shown.SequenceEqual(o._shown) && _parts.SequenceEqual(o._parts);
+        && Colours == o.Colours && CustomAlly == o.CustomAlly && CustomEnemy == o.CustomEnemy && PointIcons == o.PointIcons && Equals(Points, o.Points) && _shown.SequenceEqual(o._shown) && _parts.SequenceEqual(o._parts);
 
     public override int GetHashCode() => HashCode.Combine(Scale, Opacity, Vignette, FeedLines, FeedSeconds, Colours, _parts.Count(p => p.Moved), _shown.Count(s => s));
 
@@ -154,11 +160,14 @@ public sealed record HudSettings
             if (l.Moved) { o["ax"] = l.Ax; o["ay"] = l.Ay; o["dx"] = l.Dx; o["dy"] = l.Dy; }
             parts[Camel(p.ToString())] = o;
         }
-        return new JsonObject
+        var o2 = new JsonObject
         {
             ["scale"] = Math.Round(Scale, 3), ["opacity"] = Math.Round(Opacity, 3), ["vignette"] = Math.Round(Vignette, 3), ["feedLines"] = FeedLines, ["feedSeconds"] = Math.Round(FeedSeconds, 3),
             ["teamColours"] = Colours.ToString(), ["customAlly"] = TeamColours.Hex(CustomAlly), ["customEnemy"] = TeamColours.Hex(CustomEnemy), ["shown"] = shown, ["parts"] = parts,
         };
+        if (PointIcons != PointIconMode.Auto) o2["pointIcons"] = PointIcons.ToString();
+        if (Points.Write() is { } points) o2["points"] = points;
+        return o2;
     }
 
     static string Camel(string s) => char.ToLowerInvariant(s[0]) + s[1..];
@@ -183,10 +192,12 @@ public sealed record HudSettings
                     parts[(int)p] = new HudPartLayout(F(l, "scale", 1f), moved, F(l, "ax", 0f), F(l, "ay", 0f), F(l, "dx", 0f), F(l, "dy", 0f)).Clamped();
                 }
         var def = Default;
+        var icons = o["pointIcons"] is JsonValue iv && iv.TryGetValue<string>(out var isv) && Enum.TryParse<PointIconMode>(isv, true, out var mode) && Enum.IsDefined(mode) ? mode : PointIconMode.Auto;
         return new HudSettings
         {
             Scale = F(o, "scale", 1f), Opacity = F(o, "opacity", 1f), Vignette = F(o, "vignette", 1f), FeedLines = I("feedLines", DefaultFeedLines), FeedSeconds = F(o, "feedSeconds", DefaultFeedSeconds),
             Colours = colours, CustomAlly = Hex("customAlly", def.CustomAlly), CustomEnemy = Hex("customEnemy", def.CustomEnemy), Shown = shown, Parts = parts,
+            PointIcons = icons, Points = PointHudSettings.Read(o["points"]),
         }.Clamped();
     }
 }

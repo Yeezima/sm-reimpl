@@ -9,7 +9,7 @@ namespace SmClient;
 /// The HUD options in the engine (owner 2026-12-01, "HUD options"; ours): the <see cref="HudStore"/> of <c>hud.json</c> beside the front end's settings (the profile folder, else the user data
 /// folder), changed live by the Options page's HUD tab and edit mode, saved half a second after the last change (a slider drag writes once). Show HUD is session-only (<see cref="HudSession"/>).
 /// <para>Test aids (never saved: with any of them the file is not written): <c>--hud-layout-demo</c> (a moved and resized layout for screenshots), <c>--hud-scale &lt;percent&gt;</c>,
-/// <c>--hud-opacity &lt;percent&gt;</c>, <c>--hud-colours &lt;set&gt;</c> (original, bluered, deuteranopia, protanopia, tritanopia, highcontrast), <c>--hud-hidden</c> (Show HUD off at launch).</para>
+/// <c>--hud-opacity &lt;percent&gt;</c>, <c>--hud-colours &lt;set&gt;</c> (original, bluered, deuteranopia, protanopia, tritanopia, highcontrast), <c>--hud-custom-colours RRGGBB,RRGGBB</c> (custom), <c>--hud-hidden</c> (Show HUD off at launch).</para>
 /// </summary>
 public static class HudOptions
 {
@@ -130,6 +130,9 @@ public static class HudOptions
         if (Arg("--hud-scale") is { } sc && float.TryParse(sc, NumberStyles.Float, CultureInfo.InvariantCulture, out var scale)) { s = s with { Scale = scale / 100f }; any = true; }
         if (Arg("--hud-opacity") is { } op && float.TryParse(op, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity)) { s = s with { Opacity = opacity / 100f }; any = true; }
         if (Arg("--hud-colours") is { } cs && Enum.TryParse<TeamColourSet>(cs, true, out var set)) { s = s with { Colours = set }; any = true; }
+        // seize-point-hud-1208 capture aid: --hud-custom-colours RRGGBB,RRGGBB (the CUSTOM set with these ally and enemy colours).
+        if (Arg("--hud-custom-colours") is { } cc && cc.Split(',') is { Length: 2 } two && TeamColours.TryParseHex(two[0], out var ally) && TeamColours.TryParseHex(two[1], out var enemy))
+        { s = s with { Colours = TeamColourSet.Custom, CustomAlly = ally, CustomEnemy = enemy }; any = true; }
         if (Flag("--hud-layout-demo"))
         {
             // A layout far from the default (the weapon box top left, the kill feed bottom right, the vitals lower and larger, the match bar centred at the bottom), every edge inside the screen.

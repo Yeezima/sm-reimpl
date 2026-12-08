@@ -256,6 +256,11 @@ public sealed partial class Hud
             var row = ScoreRowPlaces(text, d.Points.Count);
             float slotX = (float)(slot1.ToStage.Tx - panel.ToStage.Tx), slotY = (float)(slot1.ToStage.Ty - panel.ToStage.Ty);
             var lifted = layout is null ? root : root * new Transform2D(0f, new Vector2(0f, -ScoreMarkerLift));
+            // seize-point-hud-1208: the HUD editor's corner row shift (virtual units, after the panel's own placement), size and switch; NEW draws the banners later (SegPoints, DrawPointOverlay).
+            var pts = _opt.Points;
+            if (pts.RowX != 0f || pts.RowY != 0f) lifted = new Transform2D(0f, new Vector2(pts.RowX, pts.RowY)) * lifted;
+            float rowScale = row.Scale * pts.RowScale;
+            bool banners = PointIconsNew;
             var probeXs = new float[row.Xs.Length];
             for (int i = 0; i < row.Xs.Length; i++)
             {
@@ -263,9 +268,18 @@ public sealed partial class Hud
                 int frame = markerLabels.GetValueOrDefault(PointLabel(point), 0);
                 // objective_marker1 moved from its slot to this marker's place, scaled about its art's middle.
                 var mid = new Vector2(row.Xs[i] + ScoreMarkerArtCentre.X, slotY + ScoreMarkerArtCentre.Y);
-                var at = lifted * new Transform2D(0f, mid) * new Transform2D(0f, new Vector2(row.Scale, row.Scale), 0f, Vector2.Zero) * new Transform2D(0f, -mid)
+                var at = lifted * new Transform2D(0f, mid) * new Transform2D(0f, new Vector2(rowScale, rowScale), 0f, Vector2.Zero) * new Transform2D(0f, -mid)
                     * new Transform2D(0f, new Vector2(row.Xs[i] - slotX, 0f));
                 probeXs[i] = (lifted * mid).X;
+                if (!pts.RowVisible) continue;
+                if (banners)
+                {
+                    // The banner's box: PointHudRules.RowBox virtual units at the row's scale, centred on the movie marker's art middle (recorded in canvas pixels).
+                    var canvas = _base * (lifted * mid);
+                    float px = (_base * (lifted * (mid + new Vector2(1f, 0f)))).DistanceTo(canvas);   // canvas pixels per movie pixel
+                    _rowDraws.Add((canvas, PointHudRules.RowBox / StageToVirtual * rowScale * px, i));
+                    continue;
+                }
                 DrawWalk(text, panel.Placement.Character, 0, at, (path, _) => path == "objective_marker1" ? frame : null, ch => ch == marker,
                     _ => null, null, PointBlink(point), skip: path => path != "objective_marker1");
             }

@@ -26,6 +26,12 @@ under the licences below. None of it is game content.
 - Used in: the labels, tabs and buttons of the redesigned main menu and Options (`client/assets/fonts/`, embedded in the client assembly; weight 600).
 - Licence: SIL Open Font License 1.1, full text in `client/assets/fonts/LICENSE-Oswald-OFL.txt`. Downloaded with the owner's permission (2026-11-15).
 
+## Seize Ground point standards (art, bundled)
+
+- Source: the project's reviewed design assets (agent-coordination `specifications/2026-12-08-ui-art/point-markers/layers`, 19 of the 22 layer SVGs, unmodified), made for this project.
+- Used in: the NEW point icons (`client/assets/point-markers/`, embedded in the client assembly; seize-point-hud-1208).
+- The outlined point letters A to E derive from Oswald, copyright 2016 The Oswald Project Authors, SIL Open Font License 1.1; full text in `client/assets/point-markers/Oswald-OFL.txt`.
+
 ## ww2ogg (port; codebook library downloaded, not distributed)
 
 - Source: https://github.com/hcs64/ww2ogg (version 0.24, tag `0.24`, commit `4b4ca8ec4079a42488aae6344c3c52165e210eec`),

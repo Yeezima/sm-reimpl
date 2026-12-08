@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<defs>
+  <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+    <stop offset="0" stop-color="#d5ccba"/><stop offset=".23" stop-color="#a59d8e"/>
+    <stop offset=".53" stop-color="#655f56"/><stop offset="1" stop-color="#302f2a"/>
+  </linearGradient>
+  <linearGradient id="letter" x1="0" y1="0" x2=".15" y2="1" gradientUnits="objectBoundingBox">
+    <stop offset="0" stop-color="#fffdf4"/><stop offset=".55" stop-color="#f8f5e8"/><stop offset="1" stop-color="#e3dfce"/>
+  </linearGradient></defs>
+<path d="M32.75 64.5V23.5H45.78Q48.99 23.5 51.86 23.9Q54.73 24.31 56.95 25.45Q59.18 26.59 60.44 28.69Q61.71 30.79 61.71 34.23Q61.71 36.71 60.81 38.41Q59.92 40.1 58.28 41.11Q56.65 42.13 54.36 42.48Q57.26 42.79 59.24 44.03Q61.22 45.27 62.23 47.34Q63.25 49.42 63.25 52.35Q63.25 55.54 62.23 57.84Q61.22 60.15 59.3 61.61Q57.39 63.08 54.58 63.79Q51.77 64.5 48.12 64.5ZM43.8 58.17H46.15Q49.79 58.17 51.18 56.65Q52.57 55.14 52.57 52.2Q52.57 49.87 51.95 48.5Q51.33 47.14 49.91 46.51Q48.49 45.87 46.09 45.87H43.8ZM43.8 39.9H45.96Q48.49 39.9 49.79 39.27Q51.09 38.63 51.55 37.42Q52.01 36.2 52.01 34.48Q52.01 32.86 51.3 31.78Q50.59 30.69 49.2 30.13Q47.81 29.57 45.72 29.57H43.8Z" fill="url(#letter)" stroke="#151611" stroke-width="4.2" paint-order="stroke fill" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

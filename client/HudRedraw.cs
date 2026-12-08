@@ -27,9 +27,10 @@ public sealed partial class Hud
 
     /// <summary>
     /// The segments in drawing order (<see cref="DrawHud"/> moves through them with <see cref="Seg"/>). HUD options (2026-12-01): the name tags have their own segment (<see cref="SegTags"/>, under the team
-    /// colours' recolour like the markers) and the crosshair its own (<see cref="SegCross"/>, which the HUD opacity leaves at full strength).
+    /// colours' recolour like the markers) and the crosshair its own (<see cref="SegCross"/>, which the HUD opacity leaves at full strength). seize-point-hud-1208: <see cref="SegPoints"/>, the point HUD's
+    /// directly coloured pieces, after the markers' recoloured segment and without its recolour.
     /// </summary>
-    const int SegStatus = 0, SegWorld = 1, SegTags = 2, SegVitals = 3, SegFeed = 4, SegPanels = 5, SegMarkers = 6, SegCross = 7, SegCentre = 8, SegTop = 9, SegCount = 10;
+    const int SegStatus = 0, SegWorld = 1, SegTags = 2, SegVitals = 3, SegFeed = 4, SegPanels = 5, SegMarkers = 6, SegPoints = 7, SegCross = 8, SegCentre = 9, SegTop = 10, SegCount = 11;
 
     // Operation codes of the recorded stream.
     const int OpRect = 1, OpLine = 2, OpXf = 3, OpCircle = 4, OpTexRect = 5, OpTexRegion = 6, OpTex = 7, OpPolyline = 8, OpPolygon = 9, OpColoredPolygon = 10, OpArc = 11,
@@ -62,6 +63,7 @@ public sealed partial class Hud
         for (int i = 0; i < SegCount; i++)
         {
             var n = new HudSegment(this, i) { Name = "HudSeg" + i.ToString(CultureInfo.InvariantCulture) };
+            if (i == SegPoints) n.TextureFilter = TextureFilterEnum.LinearWithMipmaps;   // seize-point-hud-1208: the banners are drawn from 192 px down to about 40
             _segNodes[i] = n;
             AddChild(n);
             MoveChild(n, i);

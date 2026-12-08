@@ -137,6 +137,7 @@ public partial class NetworkView
             foreach (var plays in catalogue.Dashes.Values) foreach (var p in plays) if (p.Name.Length > 0) names.Add(p.Name);
             names.Add(ArmourSparksEffect);   // fx/bolt-tracer-impact
             foreach (var n in extraEffectNames) names.Add(n);   // EXTRAS-HOOK result: the effects an added mode plays by name (the Dreadnought's feel)
+            names.Add(PointFxNeutral); names.Add(PointFxCapture); names.Add(PointFxDefend);   // seize-point-hud-1208: the Seize Ground points' beams (NetworkView.SeizeBeams.cs)
             names.Add(SlashFlashEffect);   // fx/air-slash-landing: the perk landing's burst for the air slash (NetworkView.SlashFlash.cs)
             // F-D1: the death effects the player blueprints and jump packs bind (their ground impact runs collisions like the jump packs' other ground effects).
             DeathEffects? death = null; string? deathError = null;
