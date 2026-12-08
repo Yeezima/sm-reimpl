@@ -251,6 +251,12 @@ public static class PointHudRules
         return new PointHudLook(word, owner == PointRel.Friendly ? PointSlot.HeldOurs : PointSlot.Neutral, false, owner, worker, fill, bar);
     }
 
+    /// <summary>
+    /// The ORIGINAL triangle's opacity factor this frame (b8b round 5, owner 2026-12-09, lead 52 item 23 applied to both icon sets; ours): while the look pulses (contested, or one side taking the point)
+    /// the pulse <paramref name="pulseNow"/> replaces the movie's flash <paramref name="movieFlash"/>, in the world and on the edge pins, as the NEW standard does; otherwise the movie's flash as before.
+    /// </summary>
+    public static float MarkerOpacity(bool pulse, float pulseNow, float movieFlash) => pulse ? pulseNow : movieFlash;
+
     /// <summary>Near / far: the marker's opacity and size factor at <paramref name="distance"/> metres.</summary>
     public static (float Alpha, float Scale) DistanceFade(float distance)
     {

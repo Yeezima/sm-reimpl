@@ -72,7 +72,7 @@ public class PointHudTests
     /// <summary>
     /// b8b round 3 (owner 2026-12-08, lead 52 items 20-22): the contested pulse has the capture flash loop's period (1 s) and never goes below 35 %; round 4 (owner 2026-12-09, item 23): a point
     /// one side is taking pulses the same way and no state draws a frame (the client has no frame draw left); every part of a NEW marker (art, word, bar) takes the pulse, the corner row does not;
-    /// the ORIGINAL triangle pulses only while contested (a point being taken keeps the movie's capture flash).
+    /// round 5 (lead 52 answer, item 23 for both icon sets): the ORIGINAL triangle pulses the same way while contested or taken, in the world and on the edge pins.
     /// </summary>
     [Fact]
     public void Contested_markers_pulse_without_a_box()
@@ -88,12 +88,46 @@ public class PointHudTests
         Assert.Null(typeof(PointHudLook).GetProperty("Rim"));   // round 4: no frame in any state
         Assert.False(PointHudRules.Look(F, N, 1f, false, false).Pulse);
         var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
-        Assert.Contains("float blink = (p.Contested ? ContestPulseNow : PointBlink(p)) * alpha;", point);
+        Assert.Contains("float flash = PointHudRules.MarkerOpacity(LookOf(p).Pulse, ContestPulseNow, PointBlink(p));", point);
+        Assert.Contains("float blink = flash * alpha;", point);
         Assert.Contains("float alpha = look.Pulse ? ContestPulseNow : 1f, k;", point);
         Assert.DoesNotContain("void Rim(", point);
         Assert.Contains("alpha *= a; k = pts.StandardScale * fade;", point);
         string row = point[point.IndexOf("if (_rowDraws.Count > 0 && neu)", StringComparison.Ordinal)..];
         Assert.DoesNotContain("ContestPulse", row[..row.IndexOf("/// <summary>b8b round 3: the contested (round 4: and capturing) pulse now", StringComparison.Ordinal)]);   // the corner row unchanged
+    }
+
+    /// <summary>
+    /// b8b round 5 (owner 2026-12-09, lead 52 item 23, applied to ORIGINAL by the lead): an ORIGINAL point one side is taking pulses its whole element (1 s, 35 % floor) instead of the movie's
+    /// capture flash, in the world and on the edge pins, exactly like NEW; a steady point keeps the movie's opacity. The world and pin markers share one draw (<c>DrawOriginalMarker</c>), and the
+    /// word and bar of the second pass take the same look's pulse.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, 0.5f, false)]   // we are taking a neutral point
+    [InlineData(0, 2, 0.3f, false)]   // the enemy is taking a neutral point
+    [InlineData(1, 1, 0.6f, false)]   // the enemy is taking ours
+    [InlineData(2, 2, 0.6f, false)]   // we are taking theirs
+    [InlineData(1, 1, 1f, true)]      // contested
+    public void Original_markers_pulse_while_taken_or_contested_like_new(int owner, int side, float progress, bool contested)
+    {
+        var look = PointHudRules.Look((PointRel)owner, (PointRel)side, progress, contested, true);
+        Assert.True(look.Pulse);
+        const float movieFlash = 0.8f;
+        for (int i = 0; i <= 20; i++)
+        {
+            float pulse = PointHudRules.ContestPulse(i * 0.05);
+            Assert.Equal(pulse, PointHudRules.MarkerOpacity(look.Pulse, pulse, movieFlash));
+        }
+        Assert.Equal(PointHudRules.ContestPulseFloor, PointHudRules.MarkerOpacity(look.Pulse, PointHudRules.ContestPulse(0.5), movieFlash), 4);
+        // Steady (held, not moving): the movie's own opacity, unchanged.
+        var steady = PointHudRules.Look((PointRel)owner, (PointRel)side, progress, false, false);
+        Assert.False(steady.Pulse);
+        Assert.Equal(movieFlash, PointHudRules.MarkerOpacity(steady.Pulse, PointHudRules.ContestPulse(0.5), movieFlash));
+        // One draw for both places: the world (distance alpha) and the edge pin (1).
+        var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
+        Assert.Contains("DrawOriginalMarker(p, pos, pts.StandardScale * fade, alpha);", point);
+        Assert.Contains("else DrawOriginalMarker(p, pos, ObjectiveMarkerRules.MarkerScale * pts.EdgeScale, 1f);", point);
+        Assert.Contains("PointEmblem(p, pos, 46f * k, blink);", point);
     }
 
     [Fact]

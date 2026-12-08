@@ -120,7 +120,9 @@ public sealed partial class Hud
     /// <summary>SM1's triangle (the decorator movie's marker; the dark plate for a quiet neutral point; the drawn emblem without the movie) at <paramref name="k"/> of its in-game size, no word or bar.</summary>
     void DrawOriginalMarker(Point p, Vector2 pos, float k, float alpha)
     {
-        float blink = (p.Contested ? ContestPulseNow : PointBlink(p)) * alpha;   // b8b round 3: a contested marker pulses (instead of the movie's combat flash)
+        // b8b rounds 3 and 5 (owner 2026-12-09, lead 52 item 23 for both icon sets): a contested point or one a side is taking pulses (instead of the movie's flash), the same pulse as NEW.
+        float flash = PointHudRules.MarkerOpacity(LookOf(p).Pulse, ContestPulseNow, PointBlink(p));
+        float blink = flash * alpha;
         if (PointLabel(p) != "neutral" && DrawMoviePointMarker(p, pos, blink, k, ownLetter: true))
         {
             int size = (int)MathF.Round(26f * k);
@@ -134,7 +136,7 @@ public sealed partial class Hud
         }
         else
         {
-            PointEmblem(p, pos, 46f * k);
+            PointEmblem(p, pos, 46f * k, blink);   // b8b round 5 (review nit): the emblem without the movie pulses with its letter
             int size = (int)MathF.Round(26f * k);
             Txt(p.Letter, pos.X, pos.Y + 0.36f * size, size, new Color(1f, 1f, 1f, blink), 0, 4, 2);
         }
