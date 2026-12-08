@@ -25,7 +25,13 @@ public sealed partial class Hud
     }
 
     /// <summary>Whether the point markers draw the NEW banners this frame (else SM1's triangles).</summary>
-    public bool PointIconsNew => PointHudRules.UseNew(PointIconsArg ?? _opt.PointIcons, Content == ContentExtras.None);
+    public bool PointIconsNew => PointHudRules.UseNew(PointIconsArg ?? _opt.PointIcons, PointsFaithful ?? PointHudRules.Faithful(Content));
+
+    /// <summary>
+    /// The faithful gate for the point icons when it is not the HUD's own <see cref="Content"/> (review M1): the HUD editor's sample frame from the menu passes the run's content profile here and keeps
+    /// <see cref="Content"/> at none, so added content's HUD hooks stay off in the sample. Null: the match's content decides.
+    /// </summary>
+    public bool? PointsFaithful { get; set; }
 
     /// <summary>A point's place this frame (from <see cref="DrawObjectives"/>): in the world at its own screen place, or pinned to an edge.</summary>
     readonly record struct PointPlace(int Index, Vector2 Pos, bool Pinned);
@@ -212,6 +218,7 @@ public sealed partial class Hud
     void DrawBanner(Point p, PointHudLook look, Vector2 centre, float box, float alpha)
     {
         var set = PointBanners.Textures(_opt.Points.Wear);
+        if (set is null && !PointBanners.Failed) return;   // review L4: the art is still being rasterised off the draw path (the first frames of a Seize match)
         var rect = new Rect2(centre.X - box / 2f, centre.Y - box / 2f, box, box);
         if (set is null)
         {
@@ -220,15 +227,18 @@ public sealed partial class Hud
             Poly(Chamfered(rect.Position.X + box * 0.15f, rect.Position.Y + box * 0.1f, box * 0.7f, box * 0.7f, box * 0.08f), new Color(cloth.Darkened(0.4f), 0.85f * alpha), new Color(0.8f, 0.78f, 0.7f, alpha), 2f);
         }
         else
-            foreach (var (layer, tint) in PointHudRules.Layers(look.Cloth, look.Keeper, p.Letter))
+        {
+            var layers = PointHudRules.Layers(look.Cloth, look.Keeper, p.Letter);
+            for (int i = 0; i < layers.Count; i++)
             {
+                var (layer, tint, keeper) = layers[i];
                 if (!set.TryGetValue(layer, out var tex)) continue;
                 // The cloth and trim take the holder's colour; the keeper tab the taking side's.
-                bool keeper = layer.Contains("keeper", StringComparison.Ordinal);
                 var slot = keeper ? (tint == PointRel.Friendly ? PointSlot.CaptureOurs : PointSlot.CaptureEnemy) : (tint == PointRel.Friendly ? PointSlot.HeldOurs : PointSlot.HeldEnemy);
                 var mod = tint == PointRel.None ? new Color(1f, 1f, 1f, alpha) : Muted(PC(slot), alpha);
                 DrawTextureRect(tex, rect, false, mod);
             }
+        }
         if (set is null || !PointHudRules.HasLetterLayer(p.Letter))
         {
             int size = Math.Max(8, (int)MathF.Round(box * 0.42f));
@@ -238,7 +248,8 @@ public sealed partial class Hud
 
     Color Muted(Color c, float alpha)
     {
-        var (r, g, b) = PointHudRules.Muted((c.R, c.G, c.B), _opt.Points.Wear);
+        // Owner 2026-12-08 ("brighter ... pop just like the old ones"): the tint lifted (PointHudRules.Vivid), then the wear's light muting.
+        var (r, g, b) = PointHudRules.Muted(PointHudRules.Vivid((c.R, c.G, c.B)), _opt.Points.Wear);
         return new Color((float)r, (float)g, (float)b, alpha);
     }
 

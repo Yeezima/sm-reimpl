@@ -47,7 +47,7 @@ public sealed partial class HudEditView : Control
     /// <summary>The layout being edited (the self-test and the screenshot aid read it).</summary>
     public HudSettings Working => _work;
 
-    HudEditView(bool inMatch, string? gameDir, Action closed)
+    HudEditView(bool inMatch, string? gameDir, Action closed, ContentExtras content)
     {
         Name = "HudEditView";
         _inMatch = inMatch; _closed = closed;
@@ -61,7 +61,8 @@ public sealed partial class HudEditView : Control
             // (Both go under the view, in its layer: the view's own drawing, the boxes and guides, stays on top; Open adds them.)
             _backdrop = new ColorRect { Name = "SampleBackdrop", Color = new Color(0.05f, 0.055f, 0.06f, 0.86f), MouseFilter = MouseFilterEnum.Ignore };
             _backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
-            _sample = new Hud { GameDir = gameDir, Name = "SampleHud", Content = ContentProfiles.Default };   // seize-point-hud-1208: the point icons' Auto follows the build's default profile
+            // seize-point-hud-1208 review M1: the point icons follow the run's content profile (faithful: ORIGINAL only); Content stays none so added content's HUD hooks stay off in the sample.
+            _sample = new Hud { GameDir = gameDir, Name = "SampleHud", PointsFaithful = PointHudRules.Faithful(content) };
         }
         _hint.Text = (inMatch ? "LIVE MATCH." : "SAMPLE FRAME: EVERY ELEMENT SHOWN.") + "   DRAG TO MOVE.   CORNER HANDLE: SIZE.   HOLD SHIFT: NO SNAPPING.";
         _resetAll = Plate("Reset all", ResetAll, "EditResetAll", false);
@@ -79,9 +80,9 @@ public sealed partial class HudEditView : Control
     }
 
     /// <summary>Opens edit mode over everything (its own layer on the window's root); <paramref name="closed"/> runs after DONE or CANCEL.</summary>
-    public static HudEditView Open(Node from, bool inMatch, string? gameDir, Action closed)
+    public static HudEditView Open(Node from, bool inMatch, string? gameDir, Action closed, ContentExtras content)
     {
-        var view = new HudEditView(inMatch, gameDir, closed);
+        var view = new HudEditView(inMatch, gameDir, closed, content);
         var layer = new CanvasLayer { Name = "HudEditLayer", Layer = 70 };
         var root = new Control { Name = "HudEditRoot", Theme = UiKit.Theme, MouseFilter = MouseFilterEnum.Ignore };
         root.SetAnchorsPreset(LayoutPreset.FullRect);

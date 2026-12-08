@@ -118,7 +118,8 @@ public sealed partial class Hud
     ShaderMaterial? _recolour, _addRecolour;
     Material? _addPlain;
     float _opacityShown = -1f;
-    (uint, uint, TeamColourSet, bool) _coloursShown;
+    (uint, uint, TeamColourSet, bool, uint, uint) _coloursShown;
+    ShaderMaterial? _markerRecolour;
 
     /// <summary>Per frame: the opacity on every segment but the status banner's and the crosshair's, the recolour's colours on the name tags' and markers' segments.</summary>
     void ApplyOptionNodes()
@@ -134,7 +135,8 @@ public sealed partial class Hud
             else SelfModulate = new Color(1f, 1f, 1f, a);   // --old-hud-redraw: one canvas item (the crosshair fades with it there)
         }
         var pair = o.TeamPair;
-        var key = (pair.Item1, pair.Item2, o.Colours, _addLayer is not null);
+        uint heldOurs = o.Points.Override(PointSlot.HeldOurs), heldEnemy = o.Points.Override(PointSlot.HeldEnemy);
+        var key = (pair.Item1, pair.Item2, o.Colours, _addLayer is not null, heldOurs, heldEnemy);
         if (key != _coloursShown && _segNodes is not null)
         {
             _coloursShown = key;
@@ -150,6 +152,16 @@ public sealed partial class Hud
             _recolour.SetShaderParameter("enemy", C(pair.Item2));
             _segNodes[SegTags].Material = _recolour;
             _segNodes[SegMarkers].Material = _recolour;
+            // seize-point-hud-1208 review L5: the HUD editor's held-colour overrides reach the ORIGINAL triangles too (the markers' segment holds only the point markers): the art's gold
+            // takes "Held: ours", its red "Held: enemy"; a slot left at TEAM keeps the pair's colour.
+            if (heldOurs != 0 || heldEnemy != 0)
+            {
+                _markerRecolour ??= new ShaderMaterial { Shader = _recolour.Shader };
+                foreach (var name in new[] { "ally_on", "enemy_on", "enemy_rotate", "enemy_shift", "ally", "enemy" }) _markerRecolour.SetShaderParameter(name, _recolour.GetShaderParameter(name));
+                if (heldOurs != 0) { _markerRecolour.SetShaderParameter("ally_on", true); _markerRecolour.SetShaderParameter("ally", C(heldOurs)); }
+                if (heldEnemy != 0) { _markerRecolour.SetShaderParameter("enemy_on", true); _markerRecolour.SetShaderParameter("enemy_rotate", false); _markerRecolour.SetShaderParameter("enemy", C(heldEnemy)); }
+                _segNodes[SegMarkers].Material = _markerRecolour;
+            }
             // The add layer: its own added blend until a set other than ORIGINAL marks pieces for the recolour.
             if (_addLayer is not null)
             {
