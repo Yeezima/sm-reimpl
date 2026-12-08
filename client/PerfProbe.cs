@@ -17,9 +17,9 @@ sealed class PerfProbe
 {
     public static readonly bool On = OS.GetCmdlineUserArgs().Contains("--perf-probe");
     /// <summary>
-    /// musou/perf-pass test aid: <c>--perf-ab cells|grime|fsr|fsr-native</c> (with <c>--perf-probe</c>) switches one change on and off every window (5 s), so both meet the same scene and load:
+    /// musou/perf-pass test aid: <c>--perf-ab cells|grime|fsr|fsr-native|crowd|crowd-pose|crowd-frame|crowd-bones|crowd-batches|crowd-sort</c> (with <c>--perf-probe</c>) switches one change on and off every window (5 s), so both meet the same scene and load:
     /// <c>cells</c> the crowd's far batches per cell (off: one batch per look), <c>grime</c> Ashfall's overlay grime pass on the kit models, <c>fsr</c> FSR 2 Quality (off: the starting scaling and
-    /// anti-aliasing), <c>fsr-native</c> FSR 2 Native AA. The summary gives each state's frames, renderer CPU and GPU, draw calls and primitives.
+    /// anti-aliasing), <c>fsr-native</c> FSR 2 Native AA, <c>crowd</c> the Warfront crowd fixes C1-C5 (off: all five <c>--old-crowd-*</c>; <c>crowd-pose</c> and the like one of them, starting off). The summary gives each state's frames, renderer CPU and GPU, draw calls and primitives.
     /// </summary>
     static readonly string? Ab = Arg("perf-ab");
     /// <summary><c>--perf-ab-shots &lt;dir&gt;</c>: a PNG just before each switch and 0.6 s after it (the same view either side, for a visual comparison).</summary>
@@ -56,6 +56,14 @@ sealed class PerfProbe
         switch (Ab)
         {
             case "cells": CrowdView.OneBatch = !on; break;
+            // Warfront crowd perf C1-C5 (revival 2026-12-08, from the lighting-1130 harness): on = the new paths, off = the old ones. "crowd" flips all five; a single key flips one and leaves the
+            // others as the command line set them (give the other four --old-crowd-* for "one fix against all old").
+            case "crowd": CrowdView.OldCrowdPose = CrowdView.OldCrowdBones = CrowdView.OldCrowdBatches = CrowdView.OldCrowdSort = !on; MusouCrowd.OldCrowdFrame = !on; break;
+            case "crowd-pose": CrowdView.OldCrowdPose = !on; break;
+            case "crowd-frame": MusouCrowd.OldCrowdFrame = !on; break;
+            case "crowd-bones": CrowdView.OldCrowdBones = !on; break;
+            case "crowd-batches": CrowdView.OldCrowdBatches = !on; break;
+            case "crowd-sort": CrowdView.OldCrowdSort = !on; break;
             case "fxcull": FxPlayer.CullOffScreen = on; break;
             case "grime": AshfallGrime.SetOverlay(on); break;
             case "grimefold": AshfallGrime.SetFolded(on); break;   // the grime folded into the kit's materials against the overlay
@@ -84,6 +92,7 @@ sealed class PerfProbe
     {
         _viewport = viewport;
         RenderingServer.ViewportSetMeasureRenderTime(viewport.GetViewportRid(), true);
+        if (Ab is not null && Ab.StartsWith("crowd", StringComparison.Ordinal)) AbSet(false);   // a crowd key starts in its off state (all old), so the first window is labelled right
     }
 
     static double M(Performance.Monitor m) => Performance.GetMonitor(m);
