@@ -45,7 +45,7 @@ public sealed record ServerArguments
     public string? BanFile { get; init; }
     public bool LimitLoopback { get; init; }
     /// <summary>
-    /// --map-vote on|off (W4b; the original's summary offered a vote, our rules): a <c>--maps</c> rotation's next-map vote. Default off (lead decision 2026-12-08, W4b review M3: no client has a vote
+    /// --map-vote on|off (W4b; the original's summary offered a vote, our rules): a <c>--maps</c> rotation's next-map vote. Default off (owner-confirmed 2026-12-08, lead 52 item 2; W4b review M3: no client has a vote
     /// screen yet, so only a modified client could vote and pick the map alone); <c>on</c> enables it for tests. Never in the faithful profile, whatever this says
     /// (<see cref="ServerCommandLine.MapVoteChoicesFor"/>).
     /// </summary>

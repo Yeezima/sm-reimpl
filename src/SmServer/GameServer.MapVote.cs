@@ -5,7 +5,7 @@ namespace SmServer;
 
 /// <summary>
 /// W4b (protocol 98; the owner's pick of 2026-12-08, item 10: "Next-map vote"; docs/changes-from-original.md "Next-map vote": a missing original feature, the original's summary screen offered a
-/// vote, with our rules): a rotating server's vote for the next map, off unless <c>--map-vote on</c> (the default until a client vote screen ships; lead decision 2026-12-08) and never in the faithful
+/// vote, with our rules): a rotating server's vote for the next map, off unless <c>--map-vote on</c> (the default until a client vote screen ships; owner-confirmed 2026-12-08, lead 52 item 2) and never in the faithful
 /// profile (<see cref="ServerCommandLine.MapVoteChoicesFor"/>). Its supervisor names
 /// the choices (<see cref="ServerOptions.MapVoteChoices"/>: the rotation's own next map first, then up to two other maps of the rotation). From the end of the match until
 /// <see cref="VoteCloseSeconds"/> before the clients rejoin, every human player gets a <see cref="MapVoteOffer"/> about once a second and may vote (<see cref="MapVote"/>; test bots and spectators

@@ -64,7 +64,7 @@ public static class HudShareCode
             int i = 0;
             byte Next() => i < bytes.Length - 1 ? bytes[i++] : throw new FormatException();
             byte version = Next();
-            if (version != Version && version != PointsVersion) { error = "The code is from a newer version of the game."; return null; }
+            if (version != Version && version != PointsVersion) { error = NewerVersion; return null; }
             float scale = Next() / 100f, opacity = Next() / 100f, vignette = Next() / 100f;
             int lines = Next(); float seconds = Next();
             var colours = (TeamColourSet)Next();
@@ -84,7 +84,9 @@ public static class HudShareCode
                     float dx = (short)R16(Next), dy = (short)R16(Next);
                     if (HudLayout.Def(p).Movable) parts[(int)p] = parts[(int)p] with { Moved = true, Ax = (a / 3 % 3) / 2f, Ay = (a % 3) / 2f, Dx = dx, Dy = dy };
                 }
-            var (icons, pointSettings) = version == PointsVersion ? ReadPoints(Next) : (PointIconMode.Auto, PointHudSettings.Default);
+            var points = version == PointsVersion ? ReadPoints(Next) : (PointIconMode.Auto, PointHudSettings.Default);
+            if (points is not { } read) { error = NewerVersion; return null; }   // b8b (review L6): a point field this build does not know
+            var (icons, pointSettings) = read;
             if (i != bytes.Length - 1) { error = "The code is damaged (extra data)."; return null; }
             return new HudSettings { Scale = scale, Opacity = opacity, Vignette = vignette, FeedLines = lines, FeedSeconds = seconds, Colours = colours, CustomAlly = ally, CustomEnemy = enemy, Shown = shown, Parts = parts,
                 PointIcons = icons, Points = pointSettings }.Clamped();
@@ -133,11 +135,19 @@ public static class HudShareCode
         for (int k = 0; k < slots.Length; k++) if ((mask & (1u << ((int)PointField.Colour0 + k))) != 0) U32(b, p.Override(slots[k]));
     }
 
-    static (PointIconMode Icons, PointHudSettings Points) ReadPoints(Func<byte> next)
+    /// <summary>The refusal for a code this build cannot read whole: a later version, or (b8b, review L6) a point field added after this build.</summary>
+    public const string NewerVersion = "The code is from a newer version of the game.";
+
+    /// <summary>The point mask's bits this build reads: the numeric fields, RowHidden and one per colour slot. Any other bit is a later field (refused as a newer version).</summary>
+    static readonly uint KnownPointBits = (1u << ((int)PointField.Colour0 + PointHudSettings.ColourSlots.Length)) - 1;
+
+    /// <summary>The point block; null when its mask names a field this build does not know.</summary>
+    static (PointIconMode Icons, PointHudSettings Points)? ReadPoints(Func<byte> next)
     {
         var icons = (PointIconMode)next();
         if (!Enum.IsDefined(icons)) icons = PointIconMode.Auto;
         uint mask = R32(next);
+        if ((mask & ~KnownPointBits) != 0) return null;
         var p = PointHudSettings.Default;
         for (var f = PointField.StandardScale; f <= PointField.BlinkSpeed; f++)
         {

@@ -276,6 +276,19 @@ public class PointHudTests
         Assert.Contains("PointHudRules.RowRecolour(o.Points) is { } row", options);
         Assert.Contains("_segNodes[SegRow].Material = _rowRecolour;", options);
         Assert.Contains("else _segNodes[SegRow].Material = null;", options);
+        // b8b (the stills of aa72f76ac showed the override missing): the row's glow is added art drawn in the add layer, so the replay marks its added pieces (vertex alpha 0.25) and the
+        // add layer's shader recolours those with the row's override colours; the add layer leaves its plain material only when the set is ORIGINAL and no override is set.
+        var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
+        string replay = point[point.IndexOf("void DrawOriginalRow()", StringComparison.Ordinal)..];
+        replay = replay[..replay.IndexOf("EndPart();", StringComparison.Ordinal)];
+        Assert.Contains("_rowMarkDraw = PointHudRules.RowRecolour(_opt.Points) is not null;", replay);
+        Assert.True(replay.IndexOf("_rowMarkDraw = PointHudRules", StringComparison.Ordinal) < replay.IndexOf("DrawWalk(", StringComparison.Ordinal));
+        Assert.Contains("_rowMarkDraw = false;", replay[replay.IndexOf("DrawWalk(", StringComparison.Ordinal)..]);
+        var movie = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.Movie.cs"));
+        Assert.Contains("if (_rowMarkDraw) addMod.A = 0.25f;", movie);
+        Assert.Contains("if (original && rowAdd is null) _addLayer.Material = _addPlain;", options);
+        Assert.Contains("_addRecolour.SetShaderParameter(\"row_enemy_on\", rowAdd is { EnemyOn: true });", options);
+        Assert.Contains("marked = COLOR.a < 0.375 ? 2.0 : COLOR.a < 0.75 ? 1.0 : 0.0;", options);
     }
 
     /// <summary>
@@ -297,6 +310,11 @@ public class PointHudTests
         var settleBody = banners.Substring(settle, banners.IndexOf("public static Dictionary<string, Texture2D>? Textures", settle, StringComparison.Ordinal) - settle);
         Assert.Contains("_cancel = true;", settleBody);
         Assert.Contains("task.Wait(SettleTimeoutMs)", settleBody);
+        Assert.DoesNotContain("_pending = null", settleBody);   // b8b (review L2): a build that had already finished is kept for Textures
+        int textures = banners.IndexOf("public static Dictionary<string, Texture2D>? Textures", StringComparison.Ordinal);
+        var texturesBody = banners[textures..banners.IndexOf("static (int Step, Dictionary<string, Image> Images)? Build(int step)", StringComparison.Ordinal)];
+        int clear = texturesBody.IndexOf("_cancel = false;", StringComparison.Ordinal);
+        Assert.True(clear > 0 && clear < texturesBody.IndexOf("Task.Run(", StringComparison.Ordinal), "a stop request left by a timed-out Settle is cleared before a new build starts (b8b, review L1)");
         int build = banners.IndexOf("static (int Step, Dictionary<string, Image> Images)? Build(int step)", StringComparison.Ordinal);
         int load = banners.IndexOf("static bool Load()", StringComparison.Ordinal);
         int lift = banners.IndexOf("public static void LiftMask", StringComparison.Ordinal);

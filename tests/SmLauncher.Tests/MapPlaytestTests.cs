@@ -626,7 +626,7 @@ $rows = @(
         Assert.NotNull(low);
         Assert.Contains("2 bots a side (4 background copies of the game)", low);
         Assert.Contains("choose fewer bots a side", low);
-        Assert.EndsWith("then press PLAY TEST MAP again.", low);
+        Assert.EndsWith("Close other programs or choose fewer bots a side first.", low);   // the box then asks "Play test anyway?" (b8b, review L8)
         var commit = MapPlaytest.MemoryWarning(32 * GiB, MapPlaytest.NeededBytes(0) - 1, 0);
         Assert.NotNull(commit);
         Assert.Contains("free to commit", commit);

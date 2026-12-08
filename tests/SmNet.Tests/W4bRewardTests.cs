@@ -799,7 +799,7 @@ public class W4bRewardTests(ITestOutputHelper output)
 
     // ---------------------------------------------------------------- batch 8: the review's remaining gaps (B8-W4B, B8-L3)
 
-    /// <summary>B8-W4B: a developer-tools map pick during play ends the match with the pick, and the vote never opens: no offer, every vote refused, no voted map; the pick goes to the supervisor.</summary>
+    /// <summary>B8-W4B: a developer-tools map pick during play ends the match with the pick, and the vote never opens: no offer, the client sends no vote, no voted map; the pick goes to the supervisor.</summary>
     [Fact]
     public void A_developer_tools_pick_overrides_the_vote()
     {
@@ -918,7 +918,7 @@ public class W4bRewardTests(ITestOutputHelper output)
 
     /// <summary>
     /// B8-W4B: one of two capturers disconnects halfway through a capture: the point still flips (the one left keeps taking it), only the player still there gets the reward and the counter, the
-    /// leaver gets nothing and has no row; then the last capturer leaves mid-capture of the next point and nothing flips or is given.
+    /// leaver gets nothing and has no row.
     /// </summary>
     [Fact]
     public void A_disconnect_during_a_capture_credits_only_who_is_still_there()
@@ -985,7 +985,7 @@ public class W4bRewardTests(ITestOutputHelper output)
     /// <summary>
     /// B8-L3 (W4b review L3): Long Shot measures at shot time. A dart fired from 80 m kills a victim who is then 80 m away; the shooter runs 10 m toward the victim while the dart flies: the
     /// kill tick's positions are 70 m apart, yet the kill is a long shot (the shot left 80 m away). The reverse: fired from 70 m, the shooter backs off to 85 m during the flight: no long shot.
-    /// Hit level: a ray shot's and a projectile's hits carry their shot distance; a lingering area's falls back.
+    /// Hit level: a ray shot's and a projectile's hits carry their shot distance; a hit without one falls back to the kill tick's positions.
     /// </summary>
     [Fact]
     public void Long_shot_uses_the_distance_at_shot_time_not_the_kill_ticks_positions()
@@ -1033,5 +1033,36 @@ public class W4bRewardTests(ITestOutputHelper output)
         Assert.True(backing.AtKill >= ServerRewards.LongShotDistance, $"the shooter backed off to {backing.AtKill} m");
         Assert.True(backing.Fatal.ShotDistance < ServerRewards.LongShotDistance, $"shot distance {backing.Fatal.ShotDistance}");
         Assert.DoesNotContain(backing.Rewards, r => r.Kind == RewardKind.LongShot);
+    }
+    /// <summary>
+    /// b8b (W4b review L3 follow-up): the ray and lingering-area wiring through a world step. A rifle kill's fatal hit carries its shot distance (the ray's own distance, so it equals the hit's
+    /// <see cref="HitEvent.Distance"/>); a lingering area's later applications carry the distance from the launch point, not -1.
+    /// </summary>
+    [Fact]
+    public void A_ray_kill_and_a_lingering_areas_hits_carry_their_shot_distance()
+    {
+        var config = TeamsTests.Config with { HealthMax = 1f };
+        var w = TeamsTests.Arena(config, Annihilation, TeamsTests.P(TeamsTests.SmTac, 0, 0, TeamsTests.RifleChoice), TeamsTests.P(TeamsTests.CsmTac, 0, 20));
+        for (int i = 0; i < 2; i++) w.Step(TeamsTests.Idle);
+        HitEvent? fatal = null;
+        for (int k = 0; k < 60 && fatal is null; k++)
+        {
+            w.Step(TeamsTests.Only1(InputButtons.Fire));
+            foreach (var hit in w.LastHits) if (hit.Killed && hit.Target == 2) fatal = hit;
+        }
+        Assert.NotNull(fatal);
+        var f = fatal!.Value;
+        Assert.Equal((0, false, false), (f.Projectile, f.Splash, f.Cone));   // a ray shot
+        Assert.True(f.ShotDistance > 0f, $"shot distance {f.ShotDistance}");
+        Assert.Equal(f.Distance, f.ShotDistance);
+
+        var lw = TeamsTests.Arena(TeamsTests.Config, Annihilation, TeamsTests.P(TeamsTests.SmTac, 0, 0, TeamsTests.LingerChoice), TeamsTests.P(TeamsTests.CsmTac, 0, 12));
+        for (int i = 0; i < 2; i++) lw.Step(TeamsTests.Idle);
+        var splash = new List<HitEvent>();
+        lw.Step(TeamsTests.Only1(InputButtons.Fire)); splash.AddRange(lw.LastHits.Where(h => h.Shooter == 1 && h.Splash));
+        for (int k = 0; k < 200; k++) { lw.Step(TeamsTests.Idle); splash.AddRange(lw.LastHits.Where(h => h.Shooter == 1 && h.Splash)); }
+        output.WriteLine($"lingering: {splash.Count} splash hits, shot distances {string.Join(",", splash.Select(h => h.ShotDistance.ToString("F1")))}");
+        Assert.True(splash.Count >= 2, "the detonation and at least one later application hit");
+        Assert.All(splash, h => Assert.True(h.ShotDistance >= 0f, $"tick {h.Tick}: shot distance {h.ShotDistance}"));
     }
 }

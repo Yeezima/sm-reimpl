@@ -66,6 +66,9 @@ public sealed partial class Hud
     void BeginRecolour() => _recolourDraw = _opt.Colours != TeamColourSet.Original;
     void EndRecolour() => _recolourDraw = false;
 
+    /// <summary>b8b: while the ORIGINAL corner row replays with a held-colour override set, its added pieces carry the row mark (vertex alpha 0.25) for the add layer's recolour.</summary>
+    bool _rowMarkDraw;
+
     /// <summary>The kill feed's rows and time (the movie feed shows 3 for 4 s by default).</summary>
     int FeedRowsShown => _opt.FeedLines;
     double FeedLifeShown => _opt.FeedSeconds;
@@ -109,11 +112,20 @@ public sealed partial class Hud
         }
         """;
 
-    /// <summary>The add layer's version: added blend, and only the pieces marked in their vertex alpha (0.5: drawn while <see cref="_recolourDraw"/>) are recoloured.</summary>
+    /// <summary>
+    /// The add layer's version: added blend, and only marked pieces (in their vertex alpha) are recoloured: 0.5, drawn while <see cref="_recolourDraw"/>, with the team colours; 0.25, the ORIGINAL
+    /// corner row's added pieces while a held-colour override is set (<see cref="_rowMarkDraw"/>; b8b: the row's glow is added art, so the row segment's material alone left it red), with the
+    /// row's override colours (<c>row_*</c>). Unmarked pieces (alpha 1) keep the art's colours.
+    /// </summary>
     static string AddRecolourShader => RecolourShader
-        .Replace("shader_type canvas_item;", "shader_type canvas_item;\nrender_mode blend_add;\nvarying float marked;")
-        .Replace("void fragment() {", "void vertex() { marked = COLOR.a < 0.75 ? 1.0 : 0.0; COLOR.a = 1.0; }\nvoid fragment() {")
-        .Replace("if (ally_on || enemy_on) {", "if (marked > 0.5 && (ally_on || enemy_on)) {");
+        .Replace("shader_type canvas_item;", "shader_type canvas_item;\nrender_mode blend_add;\nvarying float marked;\nuniform bool row_ally_on = false;\nuniform bool row_enemy_on = false;\nuniform vec3 row_ally = vec3(0.98, 0.8, 0.12);\nuniform vec3 row_enemy = vec3(0.9, 0.08, 0.07);")
+        .Replace("void fragment() {", "void vertex() { marked = COLOR.a < 0.375 ? 2.0 : COLOR.a < 0.75 ? 1.0 : 0.0; COLOR.a = 1.0; }\nvoid fragment() {")
+        .Replace("if (ally_on || enemy_on) {", "bool row = marked > 1.5;\n            bool a_on = row ? row_ally_on : ally_on;\n            bool e_on = row ? row_enemy_on : enemy_on;\n            bool e_rot = !row && enemy_rotate;\n            vec3 a_col = row ? row_ally : ally;\n            vec3 e_col = row ? row_enemy : enemy;\n            if (marked > 0.5 && (a_on || e_on)) {")
+        .Replace("float gold = ally_on ?", "float gold = a_on ?")
+        .Replace("float red = enemy_on ?", "float red = e_on ?")
+        .Replace("vec3 toAlly = ally *", "vec3 toAlly = a_col *")
+        .Replace("vec3 toEnemy = enemy_rotate ?", "vec3 toEnemy = e_rot ?")
+        .Replace(": enemy * clamp(", ": e_col * clamp(");
 
     ShaderMaterial? _recolour, _addRecolour;
     Material? _addPlain;
@@ -178,11 +190,16 @@ public sealed partial class Hud
             if (_addLayer is not null)
             {
                 _addPlain ??= _addLayer.Material;
-                if (original) _addLayer.Material = _addPlain;
+                var rowAdd = PointHudRules.RowRecolour(o.Points);
+                if (original && rowAdd is null) _addLayer.Material = _addPlain;
                 else
                 {
                     _addRecolour ??= new ShaderMaterial { Shader = new Shader { Code = AddRecolourShader } };
                     foreach (var name in new[] { "ally_on", "enemy_on", "enemy_rotate", "enemy_shift", "ally", "enemy" }) _addRecolour.SetShaderParameter(name, _recolour.GetShaderParameter(name));
+                    // b8b: the corner row's added pieces (marked 0.25) take the held-colour overrides; at ORIGINAL nothing is marked 0.5, so the team parameters touch nothing there.
+                    _addRecolour.SetShaderParameter("row_ally_on", rowAdd is { AllyOn: true });
+                    _addRecolour.SetShaderParameter("row_enemy_on", rowAdd is { EnemyOn: true });
+                    if (rowAdd is { } r) { _addRecolour.SetShaderParameter("row_ally", C(r.Ally)); _addRecolour.SetShaderParameter("row_enemy", C(r.Enemy)); }
                     _addLayer.Material = _addRecolour;
                 }
             }
