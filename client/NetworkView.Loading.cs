@@ -88,6 +88,7 @@ public partial class NetworkView
         _loadingCaptionLabel.AddThemeColorOverride("font_color", new Color(0.82f, 0.82f, 0.82f));
         _loadingCaptionLabel.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.6f));
         _loadingLayer.AddChild(_loadingCaptionLabel);
+        AddLoadingTip(font);
         AddChild(_loadingLayer);
         _loadingSizeFor = -1f;
         UpdateLoadingScreen();
@@ -131,6 +132,8 @@ public partial class NetworkView
         }
         if (!show) return;
         if (_loadingCaptionLabel is not null && _loadingCaptionLabel.Text != _loadingCaption) _loadingCaptionLabel.Text = _loadingCaption;   // P2: the worker's stage
+        UpdateLoadingTip();
+        SizeLoadingTip();   // its own size check: width and height
         float height = GetViewport().GetVisibleRect().Size.Y;
         if (height == _loadingSizeFor || _loadingLabel is null) return;
         _loadingSizeFor = height;
