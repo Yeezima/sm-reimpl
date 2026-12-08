@@ -32,6 +32,8 @@ public class LeanBotTests
     [InlineData("--no-player-hit-fx")]   // onhit-range-intensity (owner 2026-11-13): the no-particle look, presentation only
     [InlineData("--player-hit-fx")]   // classic-no-player-hit-fx: the restore switch is presentation only
     [InlineData("--no-jump-death")]
+    [InlineData("--crowd-pose-verify")]   // Warfront crowd perf revival: the identical-output proofs compare the drawn crowd
+    [InlineData("--crowd-far-verify")]
     public void A_presentation_test_aid_loads_everything(string aid) =>
         Assert.False(LeanBot.Decide(bot: true, "headless", BotArgs.Append(aid)));
 
