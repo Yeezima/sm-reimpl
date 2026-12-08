@@ -147,6 +147,8 @@ public sealed partial class Hud : Control
         public readonly List<Decorator> Decorators = new();
         /// <summary>Grenade effects pass: the orange in-flight markers of the player's own thrown grenades this frame (Hud.GrenadeMarker.cs).</summary>
         public readonly List<GrenadeMark> GrenadeMarks = new();
+        /// <summary>Fidelity close-out A7: the lying drops' world icons this frame (Hud.PickupMarkers.cs; NetworkView.Pickups.cs fills them).</summary>
+        public readonly List<PickupMark> PickupMarks = new();
         /// <summary>ui/hud-fidelity: the interaction prompt ("Pick up Ammo"; empty: none) and its key, drawn by the HUD from the movie's prompt (NetworkView.Pickups.cs fills them).</summary>
         public string Prompt = "", PromptKey = "E";
         // Status.
@@ -280,6 +282,13 @@ public sealed partial class Hud : Control
         string text = victim.Length > 0 ? "+ Kill " + victim : "+ Kill";
         foreach (var earned in _rewards.OwnKill(victim, _time, headshot, Data.Alive))
             _events.Add(new EventLine(earned.Spec == RewardTable.Kill ? text : "+ " + earned.Spec.Name, _time, earned.Spec));
+        while (_events.Count > 4) _events.RemoveAt(0);
+    }
+
+    /// <summary>Fidelity close-out (2026-12-08): a reward line that is not a kill's (the round win, an assist): the reward's icon, name and experience, as the kill lines draw them.</summary>
+    public void AddReward(RewardSpec spec)
+    {
+        _events.Add(new EventLine("+ " + spec.Name, _time, spec));
         while (_events.Count > 4) _events.RemoveAt(0);
     }
 
@@ -489,6 +498,7 @@ public sealed partial class Hud : Control
         if (Shown(HudElement.NameTags)) DrawPlayerDecorators(vs);   // fidelity gap 10: under the panels
         EndRecolour();
         Seg(SegVitals);
+        DrawPickupMarkers(vs);   // fidelity close-out A7: the drops' world icons (Decorator.gfx AmmoPickup / GrenadePickup), under the grenade markers
         DrawGrenadeMarkers(vs);   // grenade effects pass: the in-flight marker (review L2: not in SegTags, whose team colour recolour is for the name tags only)
         BeginPart(HudPart.Vitals); DrawVitals(vs); EndPart();
         Seg(SegFeed);

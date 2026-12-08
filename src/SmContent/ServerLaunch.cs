@@ -10,11 +10,12 @@ namespace SmContent;
 /// <param name="Weather">Weather W3 (added content, the extended profile only): the Classic PvP weather the server runs (<c>--weather</c>: a preset key such as <c>rain</c>, or <c>random</c>); null: none given, the server shows None. The Host panel (client/Extras/Weather) sets it; a null is the launch of every earlier build.</param>
 /// <param name="WarfrontFaction">Chaos Warfront C1 (added content, the Warfront profile only): the enemy of the next new campaign (<c>--warfront-faction</c>: <c>orks</c> or <c>chaos</c>); null: none given, the server alternates (Orks first). The Host panel (client/Extras/Warfront/Chaos) sets it; a null is the launch of every earlier build.</param>
 /// <param name="OldBolterPerks">b4 (2026-12-05): the client runs <c>--old-bolter-perks</c> (the Extended bolter's restore switch), so its hosted server and bots get it too (config hash).</param>
+/// <param name="Rules">Fidelity close-out (2026-12-08): the Host panel's MATCH RULES as a share code (<c>--rules SMR1-...</c>, Classic PvP host rules); null: the original rules (no flag, every earlier launch).</param>
 /// <param name="Difficulty">Easy: the server scales the damage bots deal (<c>--bot-damage-scale</c> <see cref="HostBots.EasyDamageScale"/>); Normal: unscaled.</param>
 public sealed record HostOptions(string Mode, int Port, bool LocalOnly, string GameDir, bool AllowCustomEmblems = false, string? Content = null,
     int Bots = HostBots.DefaultCount, BotDifficulty Difficulty = BotDifficulty.Easy, string? Map = null, string? Maps = null,
     bool DevTools = false, string? DevBotExe = null, string? DevBotProject = null,
-    IReadOnlyList<string>? ExtraArgs = null, string? Weather = null, string? WarfrontFaction = null, bool OldBolterPerks = false);
+    IReadOnlyList<string>? ExtraArgs = null, string? Weather = null, string? WarfrontFaction = null, bool OldBolterPerks = false, string? Rules = null);
 
 /// <summary>
 /// The pure parts of starting the bundled dedicated server from the client (the process handling is in the client): where the executable is looked for,
@@ -129,7 +130,8 @@ public static class ServerLaunch
         if (!string.IsNullOrWhiteSpace(options.Map)) { args.Add("--map"); args.Add(options.Map); }   // draft 11: the client's --ashfall-layout field hosts tfw_war_field
         else if (!string.IsNullOrWhiteSpace(options.Maps)) { args.Add("--maps"); args.Add(options.Maps); }   // classic-maps-all: the lobby's ROTATION
         if (!string.IsNullOrWhiteSpace(options.Weather)) { args.Add("--weather"); args.Add(options.Weather); }   // weather W3: the Host panel's choice reaches the real server launch (the extended profile only; the server ignores it elsewhere)
-        if (!string.IsNullOrWhiteSpace(options.WarfrontFaction)) { args.Add("--warfront-faction"); args.Add(options.WarfrontFaction); }   // Chaos Warfront C1: the Host panel's FACTION row (the Warfront profile only)
+        if (!string.IsNullOrWhiteSpace(options.WarfrontFaction)) { args.Add("--warfront-faction"); args.Add(options.WarfrontFaction); }
+        if (!string.IsNullOrWhiteSpace(options.Rules)) { args.Add("--rules"); args.Add(options.Rules); }   // fidelity close-out: the Host panel's MATCH RULES (a share code; the server validates it)   // Chaos Warfront C1: the Host panel's FACTION row (the Warfront profile only)
         args.AddRange(HostBots.ServerArguments(options.Bots, options.Difficulty));   // bots: keep requested sides, Easy scales their damage
         if (options.DevTools && options.LocalOnly)   // dev-tools: the in-game developer tools; never on a LAN / Internet host (the server would ignore it there anyway)
         {
