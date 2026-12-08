@@ -16,10 +16,6 @@ public sealed partial class Hud
     public const string AmmoPickupSymbol = "AmmoPickup", GrenadePickupSymbol = "GrenadePickup";
 
     /// <summary>
-    /// The drops' icons, far ones first: each symbol's own timeline (looped at the movie's 30 fps) at <see cref="PickupMarkRules.Scale"/> of the stage size, faded by
-    /// <see cref="PickupMarkRules.Alpha"/>. Drawn only with the HUD movies loaded and the symbol exported (else none: no stand-in art).
-    /// </summary>
-    /// <summary>
     /// b8b round 3 capture aid (none saved): <c>--hud-pickup-demo d1,d2,..</c> replaces the frame's drop icons with an ammunition and a grenade icon per distance (m), side by side across the
     /// screen's middle, each kept or dropped by <see cref="PickupMarkRules.Shown"/> as a real drop at that distance would be (with <c>--hud-score-demo</c> to save the picture).
     /// </summary>
@@ -50,6 +46,10 @@ public sealed partial class Hud
         }
     }
 
+    /// <summary>
+    /// The drops' icons, far ones first: each symbol's own timeline (looped at the movie's 30 fps) at <see cref="PickupMarkRules.Scale"/> of the stage size, faded by
+    /// <see cref="PickupMarkRules.Alpha"/>. Drawn only with the HUD movies loaded and the symbol exported (else none: no stand-in art).
+    /// </summary>
     void DrawPickupMarkers(Vector2 vs)
     {
         RunPickupDemo();

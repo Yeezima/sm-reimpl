@@ -14,7 +14,7 @@ public class PointHudTests
     public void Neutral_point_at_rest_is_silver_white_capture_no_bar()
     {
         var l = PointHudRules.Look(N, N, 0f, false, false);
-        Assert.Equal(("CAPTURE", PointSlot.Neutral, PointSlot.None, false, N, N, 0f), (l.Word, l.WordColour, l.Rim, l.Blink, l.Cloth, l.Keeper, l.BarFill));
+        Assert.Equal(("CAPTURE", PointSlot.Neutral, false, false, N, N, 0f), (l.Word, l.WordColour, l.Pulse, l.Blink, l.Cloth, l.Keeper, l.BarFill));
     }
 
     [Fact]
@@ -23,32 +23,33 @@ public class PointHudTests
         var ours = PointHudRules.Look(F, F, 1f, false, false);
         Assert.Equal(("DEFEND", PointSlot.HeldOurs, F, 0f), (ours.Word, ours.WordColour, ours.Cloth, ours.BarFill));
         var theirs = PointHudRules.Look(E, E, 1f, false, false);
-        Assert.Equal(("CAPTURE", PointSlot.Neutral, E, 0f, PointSlot.None), (theirs.Word, theirs.WordColour, theirs.Cloth, theirs.BarFill, theirs.Rim));
+        Assert.Equal(("CAPTURE", PointSlot.Neutral, E, 0f, false), (theirs.Word, theirs.WordColour, theirs.Cloth, theirs.BarFill, theirs.Pulse));
     }
 
     [Fact]
-    public void We_are_capturing_blinks_in_our_colour_with_our_tab_and_bar()
+    public void We_are_capturing_pulses_in_our_colour_with_our_tab_and_bar()
     {
+        // b8b round 4 (owner 2026-12-09, lead 52 item 23): no frame and no word blink; the whole marker pulses.
         var l = PointHudRules.Look(N, F, 0.6f, false, true);
-        Assert.True(l.Blink);
-        Assert.Equal((PointSlot.CaptureOurs, PointSlot.CaptureOurs, N, F, PointSlot.CaptureOurs), (l.WordColour, l.Rim, l.Cloth, l.Keeper, l.Bar));
+        Assert.Equal((true, false), (l.Pulse, l.Blink));
+        Assert.Equal((PointSlot.CaptureOurs, N, F, PointSlot.CaptureOurs), (l.WordColour, l.Cloth, l.Keeper, l.Bar));
         Assert.Equal(0.6f, l.BarFill, 4);
     }
 
     [Fact]
-    public void Enemy_capturing_blinks_in_the_enemy_colour_option_a()
+    public void Enemy_capturing_pulses_in_the_enemy_colour_option_a()
     {
         var l = PointHudRules.Look(N, E, 0.4f, false, true);
-        Assert.True(l.Blink);
-        Assert.Equal((PointSlot.CaptureEnemy, PointSlot.CaptureEnemy, E, PointSlot.CaptureEnemy), (l.WordColour, l.Rim, l.Keeper, l.Bar));
+        Assert.Equal((true, false), (l.Pulse, l.Blink));
+        Assert.Equal((PointSlot.CaptureEnemy, E, PointSlot.CaptureEnemy), (l.WordColour, l.Keeper, l.Bar));
     }
 
     [Fact]
     public void A_held_point_being_taken_keeps_its_owner_until_it_flips_with_the_opposing_tab_and_lost_fraction()
     {
-        // Ours at 65 % hold: gold cloth, DEFEND, enemy tab, 35 % enemy bar, blinking enemy / white.
+        // Ours at 65 % hold: gold cloth, DEFEND, enemy tab, 35 % enemy bar, the whole marker pulsing (round 4).
         var l = PointHudRules.Look(F, F, 0.65f, false, true);
-        Assert.Equal(("DEFEND", F, E, PointSlot.CaptureEnemy, true), (l.Word, l.Cloth, l.Keeper, l.Bar, l.Blink));
+        Assert.Equal(("DEFEND", F, E, PointSlot.CaptureEnemy, true), (l.Word, l.Cloth, l.Keeper, l.Bar, l.Pulse));
         Assert.Equal(0.35f, l.BarFill, 4);
         // The inverse.
         var r = PointHudRules.Look(E, E, 0.65f, false, true);
@@ -65,13 +66,13 @@ public class PointHudTests
         var l = PointHudRules.Look((PointRel)owner, (PointRel)side, progress, true, true);
         Assert.False(l.Blink);
         Assert.Equal(expected, l.WordColour);
-        Assert.Equal(PointSlot.None, l.Rim);   // b8b round 3 (owner 2026-12-08): no box while contested
-        Assert.True(l.Pulse);                  // the whole marker pulses instead
+        Assert.True(l.Pulse);   // b8b round 3 (owner 2026-12-08): no box while contested; the whole marker pulses instead
     }
 
     /// <summary>
-    /// b8b round 3 (owner 2026-12-08, lead 52 items 20-22): the contested pulse has the capture flash loop's period (1 s) and never goes below 35 %; a point being taken (not contested) keeps its
-    /// blinking frame and does not pulse; the client draws no frame for a contested marker and multiplies every part of it (art, word, bar; ORIGINAL triangle too) by the pulse, not the corner row.
+    /// b8b round 3 (owner 2026-12-08, lead 52 items 20-22): the contested pulse has the capture flash loop's period (1 s) and never goes below 35 %; round 4 (owner 2026-12-09, item 23): a point
+    /// one side is taking pulses the same way and no state draws a frame (the client has no frame draw left); every part of a NEW marker (art, word, bar) takes the pulse, the corner row does not;
+    /// the ORIGINAL triangle pulses only while contested (a point being taken keeps the movie's capture flash).
     /// </summary>
     [Fact]
     public void Contested_markers_pulse_without_a_box()
@@ -83,22 +84,23 @@ public class PointHudTests
         Assert.Equal(0.35f, PointHudRules.ContestPulseFloor);
         for (int i = 0; i < 100; i++) Assert.InRange(PointHudRules.ContestPulse(i * 0.0137), 0.35f - 1e-4f, 1f + 1e-4f);
         var taking = PointHudRules.Look(N, F, 0.5f, false, true);
-        Assert.False(taking.Pulse);
-        Assert.Equal(PointSlot.CaptureOurs, taking.Rim);
+        Assert.Equal((true, false), (taking.Pulse, taking.Blink));
+        Assert.Null(typeof(PointHudLook).GetProperty("Rim"));   // round 4: no frame in any state
         Assert.False(PointHudRules.Look(F, N, 1f, false, false).Pulse);
         var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
         Assert.Contains("float blink = (p.Contested ? ContestPulseNow : PointBlink(p)) * alpha;", point);
         Assert.Contains("float alpha = look.Pulse ? ContestPulseNow : 1f, k;", point);
+        Assert.DoesNotContain("void Rim(", point);
         Assert.Contains("alpha *= a; k = pts.StandardScale * fade;", point);
         string row = point[point.IndexOf("if (_rowDraws.Count > 0 && neu)", StringComparison.Ordinal)..];
-        Assert.DoesNotContain("ContestPulse", row[..row.IndexOf("/// <summary>b8b round 3: the contested pulse now", StringComparison.Ordinal)]);   // the corner row unchanged
+        Assert.DoesNotContain("ContestPulse", row[..row.IndexOf("/// <summary>b8b round 3: the contested (round 4: and capturing) pulse now", StringComparison.Ordinal)]);   // the corner row unchanged
     }
 
     [Fact]
-    public void Contested_from_nothing_stays_white_without_a_rim()
+    public void Contested_from_nothing_stays_white_and_pulses()
     {
         var l = PointHudRules.Look(N, N, 0f, true, false);
-        Assert.Equal((PointSlot.Neutral, PointSlot.None, true), (l.WordColour, l.Rim, l.Pulse));
+        Assert.Equal((PointSlot.Neutral, true), (l.WordColour, l.Pulse));
     }
 
     [Theory]
@@ -110,7 +112,7 @@ public class PointHudTests
     public void A_paused_partial_capture_keeps_tab_and_bar_without_blinking()
     {
         var l = PointHudRules.Look(N, F, 0.6f, false, false);
-        Assert.Equal((false, F, PointSlot.Neutral), (l.Blink, l.Keeper, l.WordColour));
+        Assert.Equal((false, false, F, PointSlot.Neutral), (l.Blink, l.Pulse, l.Keeper, l.WordColour));
         Assert.Equal(0.6f, l.BarFill, 4);
     }
 
