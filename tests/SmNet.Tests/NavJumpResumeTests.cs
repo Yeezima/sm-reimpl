@@ -173,10 +173,10 @@ public class NavJumpResumeTests
         try
         {
             // Two locks, so no check races a timer on a loaded thread pool: a late callback only re-reads the clock, so a stalled lock stays stalled however late it runs,
-            // and the moving build's stall window (60 s) is far longer than any wait here.
+            // and the moving build's stall window (20 min, above HangBound) outlasts any wait here, so a starved heartbeat still refreshes when it finally runs.
             var old = DateTime.UtcNow.AddHours(-1);
             string moving = NavBuildLock.FileFor(dir, "moving");
-            using (NavBuildLock.TryAcquire(dir, "moving", heartbeat: TimeSpan.FromMilliseconds(40), stall: TimeSpan.FromSeconds(60)))
+            using (NavBuildLock.TryAcquire(dir, "moving", heartbeat: TimeSpan.FromMilliseconds(40), stall: TimeSpan.FromMinutes(20)))
             {
                 File.SetLastWriteTimeUtc(moving, old);
                 Assert.True(SpinWait.SpinUntil(() => File.GetLastWriteTimeUtc(moving) > old.AddMinutes(30), HangBound), "the heartbeat refreshes a lock whose build moves on");   // lead 51: the heartbeat is a pool Timer; a starved pool can hold it past 30 s
