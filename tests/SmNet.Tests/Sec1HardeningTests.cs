@@ -200,8 +200,8 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         Assert.InRange(rtt.Ms, 119.5, 120.0);
         Assert.Equal(4 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 0));   // 120 ms = 3.6 ticks at 30 Hz, rounded up
         Assert.Equal(6 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 50));   // + 50 ms waiting: 170 ms = 5.1 ticks
-        // SEC-1 second re-review (finding 3): the wait counts up to 5 ticks (167 ms): 287 ms = 8.6 ticks, however long the input waited.
-        Assert.Equal(9 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 10_000));
+        // SEC-1 second re-review (finding 3, raised in the polish): the wait counts up to 8 ticks (267 ms): 387 ms = 11.6 ticks, however long the input waited.
+        Assert.Equal(12 + 3 + 4, h.Server.RewindAllowanceTicks(rtt, 10_000));
         Assert.Equal(h.Server.RewindAllowanceTicks(rtt, GameServer.RewindWaitTicks * 1000.0 / 30), h.Server.RewindAllowanceTicks(rtt, 600));
     }
 
@@ -430,10 +430,10 @@ public class Sec1HardeningTests(ITestOutputHelper output)
 
     /// <summary>
     /// SEC-1 second re-review (finding 3): a raw client on a 20 ms link sends a shot 16 ticks before its tick (views 20 ticks back) and resends it unchanged as the tick
-    /// nears. Before (a7dffbb20) the whole 530 ms wait counted (an allowance of 24 ticks: the shot rewound the full 20); now at most 5 ticks of wait count.
+    /// nears. Before (a7dffbb20) the whole 530 ms wait counted (an allowance of 24 ticks: the shot rewound the full 20); now at most 8 ticks of wait count (17 ticks of rewind at this ping).
     /// </summary>
     [Fact]
-    public void A_shot_sent_long_before_its_tick_earns_at_most_five_ticks_of_wait()
+    public void A_shot_sent_long_before_its_tick_earns_at_most_eight_ticks_of_wait()
     {
         var h = new Harness(Link, seed: 9, clients: 0, serverOptions: new ServerOptions { JoinInterval = TimeSpan.Zero });
         var raw = h.Net.Connect(At("10.0.0.31", 4000));
@@ -465,22 +465,25 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         int bound = (int)Math.Ceiling((rtt + GameServer.RewindWaitTicks * 1000.0 / 30) * 30 / 1000) + 3 + GameServer.RewindMarginTicks;
         output.WriteLine($"ping {h.Server.PingOfForTests(id)} ms, rewind round trip {rtt:F1} ms; the early shot's rewind {rewind} ticks (bound {bound})");
         Assert.True((applied_.Buttons & InputButtons.Fire) != 0);
-        Assert.True(rewind <= bound && rewind <= 14, $"rewind {rewind} ticks");
+        Assert.True(rewind <= bound && rewind <= 17, $"rewind {rewind} ticks");
     }
 
     /// <summary>
-    /// An honest client from its join: on a 150 ms round trip with 10 ms jitter and 10 % loss, on a 20 ms one with 5 ms jitter and 10 % loss (where the 5-tick wait
-    /// credit matters most: a lossy link makes the client wait longer, and at a high ping the world's 15-tick cap binds first), and on a clean 20 ms one: the round
-    /// trip's bound moves none of its views,
-    /// and the rewind's round trip reaches 90 % of the scoreboard ping within two seconds of the first sample (the ramp: 66.7 ms at the first sample, then at most
-    /// 8.3 ms a sample). It also reports the honest input wait the credit must cover.
+    /// An honest client from its join: on a 150 ms round trip with 10 ms jitter and 10 % loss, on a 20 ms one with 5 ms jitter and 10 % loss (where the wait credit
+    /// matters most: a lossy link makes the client wait longer, and at a high ping the world's 15-tick cap binds first), on a clean 20 ms one, and on a 250 ms one with
+    /// 10 ms jitter and 10 % loss (above about 200 ms the join's ramp, 66.7 ms at the first sample and then at most 8.3 ms a sample, is short of the round trip by more than
+    /// the margin for a fraction of a second: moves in the first second after the first sample are counted as the warm-up and reported, not asserted). Up to 150 ms the
+    /// round trip's bound moves none of its views at all; at 250 ms none after the warm-up. After the warm-up every honest view leaves at least a tick of the allowance
+    /// unused, and the rewind's round trip reaches 90 % of the scoreboard ping within two seconds of the first sample. It also reports the honest input wait.
     /// </summary>
     [Theory]
     [InlineData(75, 10, 10)]
     [InlineData(10, 5, 10)]
     [InlineData(10, 0, 0)]
+    [InlineData(125, 10, 10)]
     public void Honest_high_ping_clients_keep_their_views(int oneWayMs, int jitterMs, int lossPercent)
     {
+        const int WarmUpMs = 1000;
         var link = new LinkConditions(TimeSpan.FromMilliseconds(oneWayMs), TimeSpan.FromMilliseconds(jitterMs), lossPercent / 100.0);
         var h = new Harness(link, seed: 11, clients: 1);
         var sent = new Dictionary<uint, uint>();   // input tick -> the view tick its first copy named
@@ -490,17 +493,18 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         {
             if (message is InputBatch b) foreach (var i in b.Inputs) { sent.TryAdd(i.Tick, i.ViewTick); arrived.TryAdd(i.Tick, h.Clock.Now); }
         };
-        int fresh = 0, moved = 0;
-        long headroom = long.MaxValue;   // the least allowance left over by an honest view (ticks)
+        int firstSample = -1, ramped = -1, ms = 0;
+        int fresh = 0, movedWarmUp = 0, movedAfter = 0;
+        long headroom = long.MaxValue;   // the least allowance left over by an honest view after the warm-up (ticks)
         h.Server.AppliedInputHookForTests = (player, input) =>
         {
             if (arrived.Remove(input.Tick, out var at)) waits.Add((float)(h.Clock.Now - at).TotalMilliseconds);
             if (input.ViewTick == 0 || !sent.Remove(input.Tick, out uint view) || view == 0) return;
             fresh++;
-            if (input.ViewTick != view) moved++;
-            headroom = Math.Min(headroom, h.Server.RewindAllowanceOfForTests(player) - ((long)input.Tick - view));
+            bool warmUp = firstSample < 0 || ms < firstSample + WarmUpMs;
+            if (input.ViewTick != view) { if (warmUp) movedWarmUp++; else movedAfter++; }
+            if (!warmUp) headroom = Math.Min(headroom, h.Server.RewindAllowanceOfForTests(player) - ((long)input.Tick - view));
         };
-        int firstSample = -1, ramped = -1, ms = 0;
         h.Run(TimeSpan.FromSeconds(8), Harness.Scripted, () =>
         {
             ms++;
@@ -511,11 +515,56 @@ public class Sec1HardeningTests(ITestOutputHelper output)
         });
         int player = h.Clients[0].PlayerId;
         waits.Sort();
-        output.WriteLine($"link {2 * oneWayMs} ms +- {jitterMs} ms, {lossPercent} % loss: fresh inputs with a view {fresh}, moved {moved}, ping {h.Server.PingOfForTests(player)} ms, rewind round trip {h.Server.RewindRttOfForTests(player):F1} ms, " +
-            $"ramp to 90 % {ramped - firstSample} ms after the first sample; input wait median {Harness.Percentile(waits, 0.5):F0} ms, 99th percentile {Harness.Percentile(waits, 0.99):F0} ms, most {waits[^1]:F0} ms; least allowance headroom {headroom} ticks");
+        output.WriteLine($"link {2 * oneWayMs} ms +- {jitterMs} ms, {lossPercent} % loss: fresh inputs with a view {fresh}, moved {movedWarmUp} in the warm-up and {movedAfter} after, " +
+            $"ping {h.Server.PingOfForTests(player)} ms, rewind round trip {h.Server.RewindRttOfForTests(player):F1} ms, ramp to 90 % {ramped - firstSample} ms after the first sample; " +
+            $"input wait median {Harness.Percentile(waits, 0.5):F0} ms, 99th percentile {Harness.Percentile(waits, 0.99):F0} ms, most {waits[^1]:F0} ms; least allowance headroom after the warm-up {headroom} ticks");
         Assert.True(fresh > 100);
-        Assert.Equal(0, moved);
+        Assert.Equal(0, movedAfter);
+        if (oneWayMs <= 75) Assert.Equal(0, movedWarmUp);
+        Assert.True(headroom >= 1, $"least allowance headroom {headroom} ticks");
         Assert.InRange(ramped - firstSample, 0, 2000);
+    }
+
+    /// <summary>
+    /// SEC-1 second re-review: a repeated input (none arrived for the tick) keeps the allowance of the input it repeats only while the rewind round trip allows it. A raw
+    /// client on a 120 ms link round trip sends honest inputs (views 40 ticks back) for a second, then stops acknowledging and sends only stale inputs, which keep it heard
+    /// but buffer nothing, so its last input repeats; the stall decays the round trip and the repeated input's allowance and rewind fall with it.
+    /// </summary>
+    [Fact]
+    public void A_repeated_input_cannot_keep_a_raised_allowance_through_a_stall()
+    {
+        var link = new LinkConditions(TimeSpan.FromMilliseconds(60), TimeSpan.Zero, 0);
+        var h = new Harness(link, seed: 12, clients: 0, serverOptions: new ServerOptions { JoinInterval = TimeSpan.Zero });
+        var raw = h.Net.Connect(At("10.0.0.32", 4000));
+        var (id, session) = CustomFixture.Join(h, raw, CustomFixture.HelloFor(h, 32));
+        var rewinds = new List<(int Ms, long Rewind)>();
+        int now = 0;
+        h.Server.AppliedInputHookForTests = (player, input) => { if (player == id && input.ViewTick != 0) rewinds.Add((now, (long)input.Tick - input.ViewTick)); };
+        uint newest = 0, ack = 0, lastSent = 0;
+        int allowanceAtStall = -1;
+        for (now = 0; now < 3000; now++)
+        {
+            h.Step();
+            foreach (var m in CustomFixture.Drain(raw)) if (m is Snapshot s) newest = Math.Max(newest, s.ServerTick);
+            uint tick = h.Server.World.Tick + 2;
+            if (newest == 0 || tick == lastSent) continue;
+            lastSent = tick;
+            if (now < 1000)
+            {
+                ack = newest;
+                raw.Send(Protocol.Write(new InputBatch([new PlayerInput(tick, 0, 0, 0, InputButtons.None, ViewTick: tick > 40 ? tick - 40 : 1)], session, ack)));
+                continue;
+            }
+            if (allowanceAtStall < 0) allowanceAtStall = h.Server.RewindAllowanceOfForTests(id);
+            uint stale = h.Server.World.Tick;   // already run: ignored, but the batch keeps the client heard
+            raw.Send(Protocol.Write(new InputBatch([new PlayerInput(stale, 0, 0, 0, InputButtons.None, ViewTick: stale - 40)], session, ack)));
+        }
+        int allowanceEnd = h.Server.RewindAllowanceOfForTests(id);
+        long before = rewinds.Where(r => r.Ms > 700 && r.Ms < 1000).Max(r => r.Rewind);
+        long end = rewinds.Where(r => r.Ms >= 2800).Max(r => r.Rewind);
+        output.WriteLine($"allowance {allowanceAtStall} ticks at the stall, {allowanceEnd} at the end; rewind {before} ticks before, {end} at the end of the repeats; rewind round trip {h.Server.RewindRttOfForTests(id):F1} ms");
+        Assert.True(allowanceAtStall >= allowanceEnd + 3, $"allowance {allowanceAtStall} -> {allowanceEnd}");
+        Assert.True(end <= allowanceEnd && end < before, $"rewind {before} -> {end} ticks");
     }
 
     // ---- N2 F3: the shared snapshot encoding inside fault isolation ----

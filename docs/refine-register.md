@@ -32,7 +32,7 @@ Scanned 5005 spec table rows: **3770 tagged**, 806 not tagged (read from data wi
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 604 | 529 | 472 | 145 | 12 |
+| Movement (critical) | 604 | 529 | 472 | 144 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 150 | 104 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,7 +53,7 @@ Scanned 5005 spec table rows: **3770 tagged**, 806 not tagged (read from data wi
 | Core simulation (provisional values) | 907 | 860 | 674 | 242 | 1 |
 | General game design | 389 | 386 | 139 | 145 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3770** | 3434 | 2560 | 1131 | 37 |
+| **All areas** | **3770** | 3434 | 2560 | 1130 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
@@ -64,7 +64,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | confidence: low | 1167 |
 | notes: ours | 507 |
 | kind: interpretation | 483 |
-| notes: estimate | 439 |
+| notes: estimate | 438 |
 | kind: estimate | 283 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
@@ -914,7 +914,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-BEA93846` | Lag-compensation bound | a shot's rewind (ticks back from the tick its input runs in) is at most ceil((round trip + the input's wait on the server) x 30 / 1000) + 3 (the 100 ms longest interpolation delay) + 4 (margin: tick rounding, a batch still acknowledging the previous snapshot… (ticks (ms for the round trip and the wait)) | kind: ours; confidence: low; notes: estimate | ours (hardening review S2, SEC-1 2026-12-08, re-review fixes the same day; the margin is an estimate: 0 honest views moved at 20 ms clean (233), 20 ms with 5… | Lag-compensation bound: compare with SM1 by feel or video. Ours: a shot's rewind (ticks back from the tick its input runs in) is at… | ☐ |
 | `R-6FC2A6F7` | Rewind round trip | the round trip the lag compensation trusts, apart from the scoreboard ping and fed the same samples (one per first acknowledgement of a timed snapshot): each sample is first clamped to 0..(the estimate + 2 ticks = 66.7 ms), the first to 0..66.7 ms, then… (ms) | kind: ours; confidence: low; notes: estimate | ours (SEC-1 second re-review 2026-12-08; 2 ticks the reviewer's estimate) | Rewind round trip: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the round trip the lag compensation trusts, apart from the scoreboard… | ☐ |
 | `R-7665EB38` | Rewind stall decay | while no round-trip sample has come for more than 15 server ticks (500 ms at 30 Hz), the rewind round trip decays toward 0 by 1/8 every tick, so a client that stops acknowledging cannot keep a raised allowance (an honest client gives a sample per snapshot it… (ticks) | kind: ours; confidence: low | ours (SEC-1 second re-review 2026-12-08) | Rewind stall decay: compare with SM1 by feel or video. Ours: while no round-trip sample has come for more than 15 server ticks… | ☐ |
-| `R-10D84F04` | Rewind wait credit | the input's wait on the server counts toward the allowance up to 5 ticks (167 ms at 30 Hz); the honest client steers its wait (protocol 65): median 44 ms, most 83 ms on a clean 20 ms link; median 177 to 188 ms, most 203 to 257 ms with 10 % loss (it keeps a… (ticks) | kind: ours; confidence: low; notes: estimate | ours (SEC-1 second re-review 2026-12-08; the reviewer's estimate) | Rewind wait credit: compare with SM1 by feel or video. Ours: the input's wait on the server counts toward the allowance up to 5… | ☐ |
+| `R-10D84F04` | Rewind wait credit | the input's wait on the server counts toward the allowance up to 8 ticks (267 ms at 30 Hz; the credit carries no information advantage, the cap only stops a shot pre-sent long before its tick from earning the full rewind); the honest client steers its wait… (ticks) | kind: ours; confidence: low | ours (SEC-1 second re-review 2026-12-08; raised from 5 to 8 in the polish after the re-review of 81a75161c: the honest median wait at 10 % loss sat above 5) | Rewind wait credit: compare with SM1 by feel or video. Ours: the input's wait on the server counts toward the allowance up to 8… | ☐ |
 
 *Spec section: Provisional values in use*
 
