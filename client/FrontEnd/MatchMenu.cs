@@ -19,6 +19,13 @@ public sealed partial class MatchMenu : ConceptPanelPage
     {
         _resume = resume;
         PrimaryTexts = ["RESUME"];   // RESUME is the tray's main action, as the other pages' (Opus review 2)
+        if (!UiSlice1.Old)
+        {
+            // ui-slice1-build-1208 (owner-approved plate 4, match-menu.layout.json at 1920 x 1080): the dark Options plate rows at 724 x 81, 110 px apart, the first at y 378 (349 below the frame's top at 29),
+            // the 36-unit plate lettering centred; MATCH MENU centred under PAUSED. The frame keeps its approved size; the dim stays 50 %.
+            FixedPlateRows = new Vector4(724f, 81f, 110f, 378f - 29f);
+            CentredHeading = true;
+        }
         var dim = new ColorRect { Name = "MatchDim", Color = new Color(0f, 0f, 0f, DimAlpha), MouseFilter = MouseFilterEnum.Stop };
         dim.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(dim);

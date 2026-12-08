@@ -210,7 +210,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
             b.SetMeta("painted_s", s); b.SetMeta("painted_k", UiType.Key);
             PaintedButtons.Apply(b, "opt-tab-" + ids[i] + "-dark", "opt-tab-" + ids[i] + "-gold", new PaintedButtons.Pad(3, 3, 3, 3), new PaintedButtons.Pad(3, 4, 3, 5), s, goldFocus: false, paintedText: false);
             PlateText(b, s, UiType.Plate, goldPressed: true);   // one lettering for all four tabs (owner 2026-11-15: text of one level renders identically)
-            PaintedButtons.FocusAsPlate(b, b.ButtonPressed);
+            PaintedButtons.FocusAsPlate(b, UiSlice1.Old && b.ButtonPressed);   // ui-slice1-build-1208 (plate 3): the focus is a ring even on the open (gold) tab, so it never reads as the selection
         }
         // The rows scroll inside the content area.
         var rows = V(new Rect2(UiTextureBuilder.V2Rows.Position, UiTextureBuilder.V2Rows.Size + new Vector2(0f, Ex)));
@@ -258,7 +258,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public void ShowTab(string tab)
     {
         Tab = tab;
-        foreach (var (name, b) in _tabs) { b.SetPressedNoSignal(name == tab); PaintedButtons.FocusAsPlate(b, name == tab); }
+        foreach (var (name, b) in _tabs) { b.SetPressedNoSignal(name == tab); PaintedButtons.FocusAsPlate(b, UiSlice1.Old && name == tab); }
         foreach (var box in new Container[] { _grid, _wide })
             foreach (var child in box.GetChildren()) { box.RemoveChild(child); child.QueueFree(); }
         switch (tab)

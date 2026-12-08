@@ -72,6 +72,9 @@ The mouse must be captured for fire, melee, stun strike, grenade and weapon swit
 | Mouse wheel on the preview | Zoom |
 | Arrow keys on the preview | Left and right rotate, up and down zoom |
 | Home on the preview | Reset the preview view |
+| Controller X (Armoury in a match) | SET ACTIVE: make the shown slot your loadout. LOADOUT and the death screen's picker open the Armoury on SLOTS with your active slot focused. In the main menu's Armoury X still copies a slot. |
+| Controller Start (Armoury in a match) | DEPLOY with the shown slot. In the main menu's Armoury Start still saves. An empty slot asks you to choose a class first. |
+| Controller in the Armoury | A row of button prompts under BACK shows what X, Start, Y and B do there (dimmed when not available now). It shows on your first controller press and hides on your first mouse or keyboard input. |
 
 ## What we want to know
 
