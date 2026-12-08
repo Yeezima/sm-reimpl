@@ -211,7 +211,6 @@ public sealed partial class Hud
         var d = Data;
         if (!d.Teams) return;
         d.Seize = true;
-        d.Points.Clear();
         _pointsDemoTick++;
         var mine = d.OwnTeam;
         var theirs = mine == Team.Chaos ? Team.SpaceMarines : Team.Chaos;
