@@ -230,7 +230,7 @@ public sealed partial class OptionsView
             Visible = true;
             RebuildHudKeepingScroll();
             (FindChild("EditLayoutButton", true, false) as Button)?.FocusLater();
-        });
+        }, _services.Content);
         Visible = false;
     }
 

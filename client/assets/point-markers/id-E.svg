@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<defs>
+  <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+    <stop offset="0" stop-color="#d5ccba"/><stop offset=".23" stop-color="#a59d8e"/>
+    <stop offset=".53" stop-color="#655f56"/><stop offset="1" stop-color="#302f2a"/>
+  </linearGradient>
+  <linearGradient id="letter" x1="0" y1="0" x2=".15" y2="1" gradientUnits="objectBoundingBox">
+    <stop offset="0" stop-color="#fffdf4"/><stop offset=".55" stop-color="#f8f5e8"/><stop offset="1" stop-color="#e3dfce"/>
+  </linearGradient></defs>
+<path d="M36.7 64.5V23.5H59.18V29.68H47.75V39.85H56.46V46.13H47.75V58.38H59.3V64.5Z" fill="url(#letter)" stroke="#151611" stroke-width="4.2" paint-order="stroke fill" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

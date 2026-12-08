@@ -1985,6 +1985,7 @@ public partial class NetworkView : Node3D
                 Letter = PointLetter(i), Owner = HudRelation(p.Owner), OwnerTeam = p.Owner, Side = HudRelation(p.Side), Progress = p.Progress, Contested = p.Contested,
                 Screen = _camera.UnprojectPosition(world), Behind = _camera.IsPositionBehind(world),
                 Distance = new Vector2(info.Center.X - me.Position.X, info.Center.Y - me.Position.Y).Length(),
+                ViewDistance = _camera.GlobalPosition.DistanceTo(world),
             });
         }
     }

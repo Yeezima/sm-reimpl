@@ -113,7 +113,7 @@ public partial class NetworkView
     {
         if (EditDemo is null || _editDemoOpened || _bot || _connectedFor < 4.0) return;
         _editDemoOpened = true;
-        var view = SmClient.FrontEnd.HudEditView.Open(this, true, _gameDir, () => { });
+        var view = SmClient.FrontEnd.HudEditView.Open(this, true, _gameDir, () => { }, _config?.Extras ?? SmSim.ContentExtras.None);
         if (EditDemo == "drag") GetTree().CreateTimer(1.0).Timeout += () => { if (IsInstanceValid(view)) view.DemoDrag(); };
     }
 

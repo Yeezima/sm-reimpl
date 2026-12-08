@@ -168,6 +168,16 @@ public sealed partial class Hud
     /// </summary>
     static readonly string[]? ScoreDemo = ReadScoreDemo();
     static readonly string[]? PointsDemo = ReadPointsDemo();
+    static readonly bool PointsDemoWorld = Array.IndexOf(OS.GetCmdlineUserArgs(), "--hud-points-world") >= 0;
+    static readonly bool PointsDemoGrid = Array.IndexOf(OS.GetCmdlineUserArgs(), "--hud-points-grid") >= 0;
+    static readonly string? PointsDemoLetter = ReadPointsLetter();
+
+    static string? ReadPointsLetter()
+    {
+        var args = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(args, "--hud-points-letter");
+        return i >= 0 && i + 1 < args.Length && args[i + 1].Length == 1 ? args[i + 1].ToUpperInvariant() : null;
+    }
     static readonly int ScoreBurst = ReadBurst();
     double _scoreDemoDrawn;
     int _scoreDemoShots;
@@ -201,16 +211,31 @@ public sealed partial class Hud
         var d = Data;
         if (!d.Teams) return;
         d.Seize = true;
-        d.Points.Clear();
         _pointsDemoTick++;
         var mine = d.OwnTeam;
         var theirs = mine == Team.Chaos ? Team.SpaceMarines : Team.Chaos;
+        // seize-point-hud-1208: --hud-points-world keeps the real points' places (their states replaced in order); --hud-points-grid sets them in view in a grid (plate 2 stills); --hud-points-letter L
+        // gives every point that letter. A state may end in ":far" (80 m away; else 15 m in the grid).
+        var real = PointsDemoWorld ? new List<Point>(d.Points) : null;
+        d.Points.Clear();
+        var vs = Size / MathF.Max(_scale, 0.001f);
         for (int i = 0; i < states.Length; i++)
         {
             // Progress falls slowly and steadily in the "uncap" states (the HUD reads a falling progress as an attack on the hold).
             float falling = 0.9f - (_pointsDemoTick % 400) * 0.002f;
-            var p = new Point { Letter = ((char)('A' + i)).ToString(), Behind = true, Distance = 100f };
-            switch (states[i].ToLowerInvariant())
+            string token = states[i].ToLowerInvariant();
+            bool far = token.EndsWith(":far", StringComparison.Ordinal);
+            if (far) token = token[..^4];
+            var p = new Point { Letter = PointsDemoLetter ?? ((char)('A' + i)).ToString(), Behind = true, Distance = 100f };
+            if (real is not null && i < real.Count) { p.Screen = real[i].Screen; p.Behind = real[i].Behind; p.Distance = real[i].Distance; p.ViewDistance = real[i].ViewDistance; p.Letter = PointsDemoLetter ?? real[i].Letter; }
+            else if (PointsDemoGrid)
+            {
+                int cols = Math.Min(states.Length, 4);
+                float x = vs.X * (0.2f + 0.6f * (cols == 1 ? 0.5f : (i % cols) / (float)(cols - 1)));
+                float y = (i / cols) % 2 == 0 ? 380f : 680f;
+                p.Screen = new Vector2(x, y) * _scale; p.Behind = false; p.Distance = p.ViewDistance = far ? 80f : 15f;
+            }
+            switch (token)
             {
                 case "own": p.Owner = Rel.Own; p.OwnerTeam = mine; p.Progress = 1f; break;
                 case "enemy": p.Owner = Rel.Enemy; p.OwnerTeam = theirs; p.Progress = 1f; break;
@@ -218,6 +243,15 @@ public sealed partial class Hud
                 case "enemy-uncap": p.Owner = Rel.Enemy; p.OwnerTeam = theirs; p.Progress = falling; break;
                 case "neutral-ally": p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Side = Rel.Own; p.Progress = 0.1f + (_pointsDemoTick % 400) * 0.002f; break;
                 case "neutral-enemy": p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Side = Rel.Enemy; p.Progress = 0.1f + (_pointsDemoTick % 400) * 0.002f; break;
+                // seize-point-hud-1208 (plate 2): fixed progress, steady or contested.
+                case "capture-ally": p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Side = Rel.Own; p.Progress = 0.6f + (_pointsDemoTick % 2) * 0.001f; break;
+                case "capture-enemy": p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Side = Rel.Enemy; p.Progress = 0.4f + (_pointsDemoTick % 2) * 0.001f; break;
+                case "taking-own": p.Owner = Rel.Own; p.OwnerTeam = mine; p.Progress = 0.7f - (_pointsDemoTick % 400) * 0.0002f; break;
+                case "paused-ally": p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Side = Rel.Own; p.Progress = 0.6f; break;
+                case "contest-ally": p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Side = Rel.Own; p.Progress = 0.6f; p.Contested = true; break;
+                case "contest-own": p.Owner = Rel.Own; p.OwnerTeam = mine; p.Progress = 1f; p.Contested = true; break;
+                case "contest-enemy": p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Side = Rel.Enemy; p.Progress = 0.4f; p.Contested = true; break;
+                case "contest-enemyheld": p.Owner = Rel.Enemy; p.OwnerTeam = theirs; p.Progress = 1f; p.Contested = true; break;
                 default: p.Owner = Rel.None; p.OwnerTeam = Team.None; p.Progress = 0f; break;
             }
             d.Points.Add(p);

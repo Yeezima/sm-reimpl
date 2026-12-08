@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using SmClient.Customizer;
 using SmClient.Customizer.Model;
+using SmSim;
 
 namespace SmClient.FrontEnd;
 
@@ -19,6 +20,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public const string Graphics = "GRAPHICS", Sound = "SOUND", Controls = "CONTROLS", Interface = "INTERFACE", Hud = "HUD", Crosshair = "CROSSHAIR";
     static readonly string[] Tabs = [Graphics, Sound, Controls, Interface, Hud, Crosshair];   // HUD options (owner 2026-12-01): six tabs (OptionsView.Hud.cs; CROSSHAIR is the crosshair build's)
     static readonly string[] OffOn = ["OFF", "ON"];
+    static readonly string[] PointIconNames = ["ORIGINAL", "NEW"];
+    static string PointIconsFaithfulNote => PointHudRules.FaithfulNote;
 
     /// <summary>The label column of a row, the frame's greatest width and the room above it for the crest and the plate (UI pixels).</summary>
     public const float LabelWidth = 300f, FrameMaxWidth = 1340f, TopRoom = 126f, FrameSide = 50f;
@@ -499,6 +502,19 @@ public sealed partial class OptionsView : UiKit.MenuPage
         Add(_screenFlashesRow = new UiKit.MenuSlider("Screen flashes", 0, 1, GameOptions.AccessibilityStep, O.ScreenFlashes, Percent, v => Set(x => x with { ScreenFlashes = (float)v }), "ScreenFlashesSlider",
             "How strong the flashes over the whole screen are (a krak grenade close by, Warfront's call-outs) and the bursts of power weapon hits. 100% is the game's own; 0% turns them off."));
         Choice("Show others' emblems", OffOn, _services.Settings.ShowOthersEmblems ? 1 : 0, i => _services.UpdateSettings(x => x with { ShowOthersEmblems = i == 1 }));
+        // seize-point-hud-1208 (owner 2026-12-08, mockup v3 plate 4): the Seize Ground point icons; saved with the HUD settings and applied at once (the markers, edge pins and corner row).
+        HudOptions.Ensure(_services.GameDir);
+        // Review M1: the run's content profile (the in-match picker sets it to the match's), not the build's default. M2 (lead decision): under faithful the row is locked to ORIGINAL.
+        bool faithful = PointHudRules.Faithful(_services.Content);
+        if (faithful)
+        {
+            var locked = new UiKit.MenuChoice("Point icons", [PointIconNames[0]], 0, null, PointIconsFaithfulNote);
+            locked.SetDisabled(true);
+            Add(locked);
+        }
+        else
+            Choice("Point icons", PointIconNames, PointHudRules.UseNew(HudOptions.Current.PointIcons, faithful) ? 1 : 0, i => HudOptions.Set(x => x with { PointIcons = i == 1 ? PointIconMode.New : PointIconMode.Original }),
+                "NEW: the banner standards. ORIGINAL: SM1's triangles. Applies at once in a match (markers, edge pins, corner row).");
         ExtrasInterfaceRows();   // EXTRAS-HOOK: added content's own interface rows (Warfront: RESET PROGRESSION, directly under SCREEN FLASHES; AddUnder)
     }
 
