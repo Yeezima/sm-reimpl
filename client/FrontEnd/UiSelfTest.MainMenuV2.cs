@@ -7,7 +7,7 @@ namespace SmClient.FrontEnd;
 /// <summary>
 /// Main menu v2 (owner, 2026-12-08, decisions 14-17): the overlay's rocks have stone texture where the flat grey was, the frame's right side mirrors its left steel, and the overlay is drawn 1:1 at the window's pixels.
 /// The pixel measures are on <c>overlay-main.png</c> (its own pixels; coordinates are the 4x of the Panel01 screen). Their thresholds sit between the old picture and the new one (old: rock block contrast 0.0145, flat blocks
-/// 71 %, mirrored alpha difference 0.32, right band 70 % opaque; new: 0.0193, 53 %, 0.085, 92 %).
+/// 71 %, mean colour difference 0.112 where both sides are steel, right band 70 % opaque; new: 0.0203, 49 %, 0.000, 92 %).
 /// </summary>
 public sealed partial class UiSelfTest
 {
@@ -33,37 +33,48 @@ public sealed partial class UiSelfTest
         double meanSd = sum / blocks, flatShare = flat / (double)blocks;
         Check("main menu v2: the rocks under the tower have stone texture, not flat grey", meanSd >= 0.017 && flatShare <= 0.62, $"block contrast {meanSd:F4}, flat blocks {flatShare:P0}");
 
-        // Frame: rows 1012-2046, the right steel's alpha mirrors the left's about x 1028 (the recess centre), and the right band (x 1586-1880) is solid steel.
+        // Frame: rows 1012-2030, the right steel is the left steel mirrored about x 1028 (the recess centre): where both sides are steel (alpha over 0.5) their colours match pixel for pixel
+        // (repair F2b, 2026-12-09: the first check compared alpha only, and the left alpha is 1 over the whole span, so any opaque slab passed); the right band (x 1586-1880) is solid steel.
         double diff = 0; int n = 0, opaque = 0, band = 0;
-        for (int y = 1012; y < 2046; y++)
+        for (int y = 1012; y < 2030; y++)
         {
-            for (int x = 175; x <= 470; x++) { diff += Mathf.Abs(img.GetPixel(x, y).A - img.GetPixel(2 * 1028 - x, y).A); n++; }
+            for (int x = 175; x <= 470; x++)
+            {
+                Color l = img.GetPixel(x, y), r = img.GetPixel(2 * 1028 - x, y);
+                if (l.A > 0.5f && r.A > 0.5f) { diff += (Mathf.Abs(l.R - r.R) + Mathf.Abs(l.G - r.G) + Mathf.Abs(l.B - r.B)) / 3f; n++; }
+            }
             for (int x = 1586; x <= 1880; x++) { band++; if (img.GetPixel(x, y).A > 0.5f) opaque++; }
         }
-        Check("main menu v2: the frame's right side mirrors its left steel (alpha)", diff / n <= 0.15, $"mean alpha difference {diff / n:F3}");
+        double meanDiff = n > 0 ? diff / n : 1;
+        Check("main menu v2: the frame's right steel is its left steel mirrored (colour)", n > 0 && meanDiff <= 0.03, $"mean colour difference {meanDiff:F4} over {n} steel pixel pairs");
         Check("main menu v2: the frame's right steel band has no holes", opaque / (double)band >= 0.85, $"{opaque / (double)band:P1} opaque");
 
-        // 1:1 drawing at two window sizes: the fitted copy is the overlay rectangle's window pixels, and the rectangle starts on a window pixel.
+        // 1:1 drawing: the main menu is shown ONCE, then the window changes size with no page change, including two pure scale steps (16:9 to 16:9: the page's virtual size stays
+        // 1920 x 1080, so only the viewport's size change can re-fit it; repair F1/F2a, 2026-12-09). Each step waits for the expected fitted size (a stale copy never reaches it), then
+        // measures the drawn rectangle through the viewport's real final transform (window pixels), not through the layout formula.
         var window = GetWindow();
         var original = window.Size;
         try
         {
-            foreach (var (size, expect) in new[] { (new Vector2I(1920, 1080), new Vector2I(672, 756)), (new Vector2I(2560, 1440), new Vector2I(896, 1008)) })
+            window.Size = new Vector2I(1920, 1080);
+            await Frames(3);
+            _front.ShowMainMenu();
+            await Frames(4);
+            var page = (ConceptMainPage)_front.MainPage!;
+            foreach (var (size, expect) in new[] { (new Vector2I(1920, 1080), new Vector2I(672, 756)), (new Vector2I(2560, 1440), new Vector2I(896, 1008)), (new Vector2I(1280, 720), new Vector2I(448, 504)) })
             {
                 window.Size = size;
-                _front.ShowMainMenu();
-                await Frames(4);
-                var page = (ConceptMainPage)_front.MainPage!;
-                bool settled = await Until(() => !page.OverlayFitPending && page.OverlayPixels != default, 10);
+                bool settled = await Until(() => !page.OverlayFitPending && page.OverlayPixels == expect, 10, 4);
                 var frame = (TextureRect)page.Frame;
-                float w = UiType.WindowScale;
                 var tex = frame.Texture;
-                var drawn = frame.GetGlobalRect();
-                bool whole = Mathf.Abs(drawn.Size.X * w - page.OverlayPixels.X) < 0.01f && Mathf.Abs(drawn.Size.Y * w - page.OverlayPixels.Y) < 0.01f;
-                bool onPixel = Mathf.Abs(drawn.Position.Y * w - Mathf.Round(drawn.Position.Y * w)) < 0.01f && Mathf.Abs(drawn.Position.X * w - Mathf.Round(drawn.Position.X * w)) < 0.01f;
-                Check($"main menu v2 {size.X}x{size.Y}: the overlay is drawn 1:1 ({expect.X} x {expect.Y} window px, fitted copy, no mipmaps)",
-                    settled && page.OverlayPixels == expect && tex is not null && (Vector2I)tex.GetSize() == expect && whole && onPixel && frame.TextureFilter == CanvasItem.TextureFilterEnum.Linear,
-                    $"settled {settled}, fitted {page.OverlayPixels}, texture {tex?.GetSize()}, rect {drawn} x {w:F3}, filter {frame.TextureFilter}");
+                var toWindow = GetViewport().GetFinalTransform() * frame.GetGlobalTransformWithCanvas();
+                Vector2 p0 = toWindow * Vector2.Zero, p1 = toWindow * frame.Size;
+                var px = p1 - p0;
+                bool whole = Mathf.Abs(px.X - expect.X) < 0.05f && Mathf.Abs(px.Y - expect.Y) < 0.05f;
+                bool onPixel = Mathf.Abs(p0.X - Mathf.Round(p0.X)) < 0.05f && Mathf.Abs(p0.Y - Mathf.Round(p0.Y)) < 0.05f;
+                Check($"main menu v2 {size.X}x{size.Y} (no page change): the overlay is re-fitted and drawn 1:1 ({expect.X} x {expect.Y} window px, fitted copy, no mipmaps)",
+                    settled && tex is not null && (Vector2I)tex.GetSize() == expect && whole && onPixel && frame.TextureFilter == CanvasItem.TextureFilterEnum.Linear,
+                    $"settled {settled}, fitted {page.OverlayPixels}, texture {tex?.GetSize()}, drawn {px} window px at {p0}, filter {frame.TextureFilter}, window {window.Size}");
             }
         }
         finally

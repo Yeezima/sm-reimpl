@@ -154,7 +154,7 @@ Source: `owner-ref-panel01-v2.webp` (the whole concept panel 01, 1006 x 598, scr
 realesrgan-ncnn-vulkan.exe -i panel01-v2.png -o panel01-v2-x4.png -n realesrgan-x4plus -s 4 -m models      (1006 x 598 -> 4024 x 2392)
 godot.cmd -- --build-panel01 <panel01-v2.png> --upscaled <panel01-v2-x4.png> [--out dir]                   (overlay-main.png and the ten btn-<id>-dark/-gold.png; client/assets/ui by default)
 python tools/ui-measure/wordmark_recut.py <client/assets/ui> <owner reference image>                         (2026-11-18: the wordmark re-cut into overlay-main.png and wordmark.png)
-python -I tools/ui-measure/main_menu_v2.py <overlay-main.png> <out.png>                                     (2026-12-08 main menu v2: frame mirror, rocks, wordmark faces; refuses an input it already changed)
+python -I tools/ui-measure/main_menu_v2.py <overlay-main.png> <out.png>                                     (2026-12-08 main menu v2: frame mirror, rocks, wordmark faces; refuses an input it already changed, and any input whose sha256 is not 42ddbec3...32da48, the overlay at game aa72f76ac, unless --force after re-tuning; output sha256 302a8e7e...c4b3ea with numpy 2.5.5 and Pillow 13.0.0)
 dotnet build client/SmClient.csproj                                                                          (the textures are embedded: build AFTER regenerating them)
 godot.cmd -- --ui-compare <panel01-v2.png> --ours <1920x1080 capture> [--out dir] [--tag name]
 ```
