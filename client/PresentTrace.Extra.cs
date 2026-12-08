@@ -30,13 +30,13 @@ public sealed partial class PresentTrace
     /// <summary>True only with <c>--present-trace-split</c> / <c>--present-trace-crowd</c>.</summary>
     public static bool SplitOn, CrowdOn;
     public const int XPre = 0, XPhysCb = 1, XPhysStep = 2, XProc = 3, XFlush = 4, XDraw = 5,
-        XcLoop = 6, XcBodies = 7, XcSort = 8, XcDraw = 9, XcUpload = 10, XcOther = 11, XTimeSlots = 12,
-        XTicks = 12, XcItems = 13, XcSkinned = 14, XcPosed = 15, XcPosedBody = 16, XcPosedSame = 17, XcBoneCalls = 18, XcBatches = 19, XcBatchesUsed = 20, XcFloats = 21, XcOtherItems = 22, XSlots = 23;
+        XcLoop = 6, XcBodies = 7, XcSort = 8, XcDraw = 9, XcUpload = 10, XcOther = 11, XHud = 12, XTimeSlots = 13,
+        XTicks = 13, XcItems = 14, XcSkinned = 15, XcPosed = 16, XcPosedBody = 17, XcPosedSame = 18, XcBoneCalls = 19, XcBatches = 20, XcBatchesUsed = 21, XcFloats = 22, XcOtherItems = 23, XHudDraws = 24, XSlots = 25;
     static readonly string[] XNames =
     [
         "sp_pre_us", "sp_phys_cb_us", "sp_phys_step_us", "sp_proc_us", "sp_flush_us", "sp_draw_us",
-        "cr_loop_us", "cr_bodies_us", "cr_sort_us", "cr_draw_us", "cr_upload_us", "cr_other_us",
-        "sp_ticks", "cr_items", "cr_skinned", "cr_posed", "cr_posed_body", "cr_posed_same", "cr_bone_calls", "cr_batches", "cr_batches_used", "cr_floats", "cr_other_items",
+        "cr_loop_us", "cr_bodies_us", "cr_sort_us", "cr_draw_us", "cr_upload_us", "cr_other_us", "hud_us",
+        "sp_ticks", "cr_items", "cr_skinned", "cr_posed", "cr_posed_body", "cr_posed_same", "cr_bone_calls", "cr_batches", "cr_batches_used", "cr_floats", "cr_other_items", "hud_draws",
     ];
     const int XCapacity = 400_000;   // frames with extra columns; later frames carry zeros
     static readonly long[] XAcc = new long[XSlots];
@@ -53,6 +53,9 @@ public sealed partial class PresentTrace
     public static void XAdd(int slot, long value) => XAcc[slot] += value;
     /// <summary>Adds the time since <paramref name="since"/> to a time slot and returns now.</summary>
     public static long XLap(int slot, long since) { long now = Stopwatch.GetTimestamp(); XAcc[slot] += now - since; return now; }
+    // perf-baseline-1209 (diag only): the HUD canvas items' draw and record time (hud_us) and how many ran (hud_draws), with --present-trace-split.
+    public static long HudT0() => SplitOn ? Stopwatch.GetTimestamp() : 0;
+    public static void HudLap(long t0) { if (t0 != 0) { XAcc[XHud] += Stopwatch.GetTimestamp() - t0; XAcc[XHudDraws]++; } }
 
     void StartExtra(Node host, Dictionary<string, string?> args)
     {

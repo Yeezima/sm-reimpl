@@ -472,10 +472,10 @@ public sealed partial class Hud : Control
     partial void ExtrasHudDraw(Vector2 vs);
 
     public override void _Draw()
-    {
+    { long __hud = PresentTrace.HudT0(); try {
         if (!OldHudRedraw && !_liveDraw) { RecordOnShow(); return; }   // perf-variants-1130: the segments' items draw the recorded calls (HudRedraw.cs); the HUD's own item only on the old path
         DrawHud();
-    }
+    } finally { PresentTrace.HudLap(__hud); } }
 
     /// <summary>
     /// The HUD's whole drawing: on the old path straight into the HUD's canvas item from <see cref="_Draw"/>, on the new one recorded once a frame (HudRedraw.cs). <see cref="Seg"/> marks

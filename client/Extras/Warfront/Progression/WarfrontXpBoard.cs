@@ -38,7 +38,7 @@ public sealed partial class WarfrontXpBoard : Control
     public override void _Process(double delta) { if (Visible) QueueRedraw(); }
 
     public override void _Draw()
-    {
+    { long __hud = PresentTrace.HudT0(); try {
         if (!_shown || !_model.HasProgress || _model.OfferOpen) return;
         var m = _model;
         float x0 = (StageW - SingleWidth) / 2f, w = SingleWidth;
@@ -72,7 +72,7 @@ public sealed partial class WarfrontXpBoard : Control
         board.Row(this, new Rect2(x0, y, w, RowH), true, false, 1f);
         for (int i = 0; i < counters; i++)
             Text(m.CardCounts[i].ToString(), x0 + 20f + (i + 0.5f) * cell, y + RowH / 2f, WarfrontStyle.Heading, BoardStyle.Text, 0);
-    }
+    } finally { PresentTrace.HudLap(__hud); } }
 
     /// <summary>Text centred vertically on <paramref name="cy"/>; <paramref name="align"/> -1 left, 0 centre, 1 right (as the scoreboard's).</summary>
     void Text(string text, float x, float cy, int size, Color colour, int align)
