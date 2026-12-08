@@ -113,6 +113,7 @@ public sealed partial class GameServer
     readonly ulong _contentFingerprint;
     readonly byte[] _cookieSecret = RandomNumberGenerator.GetBytes(32);
     readonly Dictionary<int, Peer> _peers = new();   // by connection id
+    readonly Dictionary<int, Peer> _peersByPlayer = new();   // includes spectators
     TimeSpan? _nextTickAt, _nextSnapshotAt, _nextScoreboardAt;
     /// <summary>The world tick of the last snapshot send (codebase fix 5): a send is forced once <see cref="SmSim.World.DetonationMemoryTicks"/> ticks pass without one, so the clock's rounding drift can never skip a detonation.</summary>
     uint? _lastSnapshotTick;
@@ -126,22 +127,22 @@ public sealed partial class GameServer
     public int Rejected { get; private set; }
     public int TimedOut { get; private set; }
 
+    readonly record struct BufferedInput(PlayerInput Input, uint Ack, TimeSpan Arrival);
+
     sealed class Peer(int playerId, uint nonce, uint session)
     {
         public int PlayerId { get; } = playerId;
         public uint Nonce { get; } = nonce;
         public uint Session { get; } = session;
-        public SortedDictionary<uint, PlayerInput> Inputs { get; } = new();
-        /// <summary>Protocol 65: when each buffered input first arrived, and the least slack (ms) of the ticks run since the last snapshot (int.MaxValue: none).</summary>
-        public Dictionary<uint, TimeSpan> ArrivedAt { get; } = new();
+        /// <summary>The most recent copy of each input, with the acknowledgement and arrival time of its first copy.</summary>
+        public Dictionary<uint, BufferedInput> Inputs { get; } = new();
+        /// <summary>Least input slack (ms) since the last snapshot (int.MaxValue: none).</summary>
         public int SlackMs = int.MaxValue;
         public PlayerInput LastApplied;
         public uint LastAppliedFromClient;
         public uint NewestReceived;
         /// <summary>Newest snapshot tick the client says it has received; only moves forward.</summary>
         public uint AckedSnapshot;
-        /// <summary>The acknowledged snapshot when each buffered input first arrived (what the client had seen when it aimed).</summary>
-        public Dictionary<uint, uint> AckAt { get; } = new();
         /// <summary>Acknowledged snapshot that goes with <see cref="LastApplied"/>.</summary>
         public uint LastAppliedAck;
         public TimeSpan LastHeard;
@@ -298,11 +299,11 @@ public sealed partial class GameServer
     {
         if (_options.DevTools is not null) DevKeepAlive();   // protocol 80: a slowed or paused server still tells its clients it is alive (GameServer.DevTools.cs)
         RefreshBans(_clock.Now);   // hardening (GameServer.Guard.cs): bans, per-address rules, idle kick, crash isolation
-        for (int handled = 0; handled < _options.MaxPacketsPerUpdate && _transport.TryReceive(out int connection, out var packet); handled++)
+        for (int handled = 0; handled < _options.MaxPacketsPerUpdate && _transport.TryReceiveView(out int connection, out var packet); handled++)
         {
             if (IsBanned(connection)) continue;   // banned sources get no reply
             try { Dispatch(connection, packet); }
-            catch (Exception e) when (Recoverable(e)) { OnPacketFault(connection, packet, e); }
+            catch (Exception e) when (Recoverable(e)) { OnPacketFault(connection, packet.Length, e); }
         }
         Guard("emblem uploads", StepUploads);
 
@@ -347,9 +348,10 @@ public sealed partial class GameServer
     }
 
     /// <summary>Handles one received packet; <see cref="Update"/> catches a throw and drops only that sender (hardening M3).</summary>
-    void Dispatch(int connection, byte[] packet)
+    void Dispatch(int connection, ReadOnlySpan<byte> packet)
     {
         var message = Protocol.Read(packet);
+        var oldHello = message is null ? Protocol.PeekHello(packet) : null;
         PacketHookForTests?.Invoke(connection, message);
         switch (message)
         {
@@ -367,7 +369,7 @@ public sealed partial class GameServer
             case DevCancelEdit ce when _peers.TryGetValue(connection, out var cancelPeer) && ce.Session == cancelPeer.Session: OnDevCancelEdit(connection, cancelPeer, ce); break;   // cancel-editor (GameServer.DevCancel.cs)
             case DevCommand dc when _peers.TryGetValue(connection, out var devPeer) && dc.Session == devPeer.Session: OnDevCommand(connection, devPeer, dc); break;   // protocol 80 (GameServer.DevTools.cs)
             case DevNewMatch nm when _peers.TryGetValue(connection, out var newMatchPeer) && nm.Session == newMatchPeer.Session: OnDevNewMatch(connection, newMatchPeer, nm); break;   // host rules M2 (GameServer.NewMatch.cs)
-            case null: RefuseOldHello(connection, packet); break;
+            case null when oldHello is { } hello: RefuseOldHello(connection, hello, packet.Length); break;
         }
     }
 
@@ -425,6 +427,7 @@ public sealed partial class GameServer
             LastHeard = _clock.Now, AckedKill = World.LastKillSequence,   // the feed starts at the join
         };
         _peers[connection] = peer;
+        _peersByPlayer.Add(peer.PlayerId, peer);
         _transport.Pin(connection);   // an authenticated player's address must never be evicted by a flood
         if (h.Spectator) { JoinSpectator(connection, peer, h); return; }
         // Class and loadout are kept across respawns until a Setup changes them (protocol 22); invalid choices get the class default.
@@ -515,11 +518,11 @@ public sealed partial class GameServer
     /// A Hello of another protocol version that this one cannot read (an older client): refused with <see cref="RejectReason.ProtocolMismatch"/>
     /// instead of silence, when the refusal is not larger than the request (no amplification; <see cref="Protocol.PeekHello"/>).
     /// </summary>
-    void RefuseOldHello(int connection, byte[] packet)
+    void RefuseOldHello(int connection, (ushort Version, uint Nonce) hello, int packetLength)
     {
-        if (Protocol.PeekHello(packet) is not { } peek || peek.Version == Protocol.Version) return;
-        var reject = Protocol.Write(new Reject(RejectReason.ProtocolMismatch, $"server protocol {Protocol.Version}", peek.Nonce));
-        if (reject.Length > packet.Length) return;
+        if (hello.Version == Protocol.Version) return;
+        var reject = Protocol.Write(new Reject(RejectReason.ProtocolMismatch, $"server protocol {Protocol.Version}", hello.Nonce));
+        if (reject.Length > packetLength) return;
         Rejected++;
         _transport.Send(connection, reject);
     }
@@ -615,6 +618,7 @@ public sealed partial class GameServer
     {
         NoteLeave(connection, peer, reason);
         _peers.Remove(connection);
+        _peersByPlayer.Remove(peer.PlayerId);
         World.Remove(peer.PlayerId);
         if (forgetAddress) _transport.Disconnect(connection);
     }
@@ -628,7 +632,8 @@ public sealed partial class GameServer
             peer.AckedSnapshot = Math.Max(peer.AckedSnapshot, batch.SnapshotTick);
             // That snapshot carried the kills after the ones acknowledged when it was sent, so everything up to its newest has arrived.
             if (peer.SentKills.TryGetValue(peer.AckedSnapshot, out int newest)) peer.AckedKill = Math.Max(peer.AckedKill, newest);
-            foreach (var old in peer.SentKills.Keys.Where(k => k <= peer.AckedSnapshot).ToList()) peer.SentKills.Remove(old);
+            foreach (uint sent in peer.SentKills.Keys)
+                if (sent <= peer.AckedSnapshot) peer.SentKills.Remove(sent);
         }
         if (peer.Spectator)
         {
@@ -647,9 +652,9 @@ public sealed partial class GameServer
             if ((World.Config.Extras & ContentExtras.Musou) != 0) clean = clean with { Buttons = clean.Buttons & ~InputButtons.Stab };
             // executions X1: the Execute action (bit 6) reaches the world only in a match with the executions flag (Classic PvP Extended, Warfront); every other match drops it here.
             if ((World.Config.Extras & ContentExtras.Executions) == 0) clean = clean with { Buttons = clean.Buttons & ~InputButtons.Execute };
-            peer.Inputs[input.Tick] = clean;
-            peer.AckAt.TryAdd(input.Tick, peer.AckedSnapshot);
-            peer.ArrivedAt.TryAdd(input.Tick, _clock.Now);   // protocol 65: the input slack
+            peer.Inputs[input.Tick] = peer.Inputs.TryGetValue(input.Tick, out var first)
+                ? first with { Input = clean }
+                : new BufferedInput(clean, peer.AckedSnapshot, _clock.Now);
             peer.NewestReceived = Math.Max(peer.NewestReceived, input.Tick);
         }
     }
@@ -658,15 +663,14 @@ public sealed partial class GameServer
     {
         ApplyPendingBotNames();   // protocol 96 (GameServer.BotStatus.cs): a bot's changed loadout renames it at its respawn
         uint tick = World.Tick + 1;
-        var byPlayer = _peers.Values.Where(p => !p.Spectator).ToDictionary(p => p.PlayerId);   // protocol 46: a spectator is not in the world
         World.Step(id =>
         {
-            var peer = byPlayer[id];
-            if (peer.Inputs.Remove(tick, out var input))
+            var peer = _peersByPlayer[id];
+            if (peer.Inputs.Remove(tick, out var buffered))
             {
-                if (peer.ArrivedAt.Remove(tick, out var arrived)) peer.SlackMs = Math.Min(peer.SlackMs, (int)Math.Round((_clock.Now - arrived).TotalMilliseconds));   // protocol 65
-                peer.LastApplied = input; peer.LastAppliedFromClient = tick;
-                peer.LastAppliedAck = peer.AckAt.Remove(tick, out uint ack) ? ack : peer.AckedSnapshot;
+                peer.SlackMs = Math.Min(peer.SlackMs, (int)Math.Round((_clock.Now - buffered.Arrival).TotalMilliseconds));   // protocol 65
+                peer.LastApplied = buffered.Input; peer.LastAppliedFromClient = tick;
+                peer.LastAppliedAck = buffered.Ack;
             }
             else if (_clock.Now - peer.LastHeard > _options.NeutralInputAfter)
                 peer.LastApplied = new PlayerInput(tick, 0, 0, peer.LastApplied.Yaw, InputButtons.None);
@@ -683,13 +687,10 @@ public sealed partial class GameServer
         });
         if (World.DevFlags != DevToolsFlags.None) World.ApplyDevTools();   // protocol 80: infinite ammunition and jump-pack power (DevTools.cs)
         SeizeOwnersAid();   // death screen M3b test aid SM_SEIZE_OWNERS (loopback only; GameServer.SeizeOwnersAid.cs)
-        foreach (var peer in byPlayer.Values)
-        {
-            foreach (var stale in peer.Inputs.Keys.TakeWhile(t => t <= World.Tick).ToList()) peer.Inputs.Remove(stale);
-            foreach (var stale in peer.AckAt.Keys.Where(t => t <= World.Tick).ToList()) peer.AckAt.Remove(stale);
-            foreach (var stale in peer.ArrivedAt.Keys.Where(t => t <= World.Tick).ToList()) peer.ArrivedAt.Remove(stale);
-        }
-        CountHits(byPlayer);
+        foreach (var peer in _peersByPlayer.Values)
+            foreach (uint pending in peer.Inputs.Keys)
+                if (pending <= World.Tick) peer.Inputs.Remove(pending);
+        CountHits();
         PromoteAppearances();   // protocol 22: respawned players take their pending appearance
         // Ray and cone shots for the next snapshots' shot records (protocol 16); projectiles travel as projectile records.
         foreach (var shot in World.LastShots) if (shot.Projectile == 0) _pendingShots.Add(shot);
@@ -712,7 +713,7 @@ public sealed partial class GameServer
     /// no hit: a stage that fires nothing hit-scan) is left out.
     /// </summary>
     public static ShotView[] ShotsFor(IReadOnlyList<ShotEvent> shots, int recipient, Vector3 viewer, uint snapshotTick) =>
-        shots.Where(s => s.Projectile == 0 && s.Shooter != recipient && (s.Hit != ShotHit.None || s.End != s.Origin))
+        shots.Count == 0 ? [] : shots.Where(s => s.Projectile == 0 && s.Shooter != recipient && (s.Hit != ShotHit.None || s.End != s.Origin))
             .OrderBy(s => DistanceToSegment(viewer, s.Origin, s.End)).ThenByDescending(s => s.Tick).ThenBy(s => s.Shooter)
             .Take(Protocol.MaxSnapshotShots)
             .Select(s => new ShotView(s.Shooter, s.Weapon, s.Stage, s.Hit, s.Surface, s.End, (int)Math.Min(snapshotTick - Math.Min(s.Tick, snapshotTick), (uint)Protocol.MaxShotAge), s.Armoured))
@@ -731,11 +732,11 @@ public sealed partial class GameServer
     /// Adds this tick's hits (<see cref="World.LastHits"/>) to each shooter's running totals (protocol 12): self damage is not
     /// counted; the latest hit names the victim and its health and shield at the end of the tick.
     /// </summary>
-    void CountHits(Dictionary<int, Peer> byPlayer)
+    void CountHits()
     {
         foreach (var h in World.LastHits)
         {
-            if (h.Shooter == h.Target || !byPlayer.TryGetValue(h.Shooter, out var peer)) continue;
+            if (h.Shooter == h.Target || !_peersByPlayer.TryGetValue(h.Shooter, out var peer) || peer.Spectator) continue;
             peer.HitCount++;
             peer.ShieldDealt += h.ShieldDamage; peer.HealthDealt += h.HealthDamage;
             if (h.Killed) peer.KillCount++;
@@ -763,6 +764,7 @@ public sealed partial class GameServer
     /// <summary>As above from explicit lists (projectiles oldest first, detonations oldest first).</summary>
     public static ProjectileView[] ProjectilesFor(IReadOnlyList<ProjectileState> projectiles, IReadOnlyList<DetonationEvent> detonations, Vector3 viewer)
     {
+        if (projectiles.Count == 0 && detonations.Count == 0) return [];
         var views = new List<ProjectileView>(Protocol.MaxSnapshotProjectiles);
         var listed = new HashSet<int>();
         for (int i = detonations.Count - 1; i >= 0 && views.Count < Protocol.MaxSnapshotProjectiles; i--)
@@ -771,6 +773,7 @@ public sealed partial class GameServer
             if (!listed.Add(d.Projectile & 0xFFFF)) continue;
             views.Add(new ProjectileView(d.Projectile & 0xFFFF, d.Weapon, d.Stage, d.Position, ProjectileFlags.Detonated | (d.Thrown ? ProjectileFlags.Thrown : 0) | (d.Thrown && d.Upgraded ? ProjectileFlags.Upgraded : 0)));
         }
+        if (views.Count == Protocol.MaxSnapshotProjectiles || projectiles.Count == 0) return views.ToArray();
         foreach (var q in projectiles.OrderBy(q => Vector3.DistanceSquared(q.Position, viewer)).ThenBy(q => q.Id))
         {
             if (views.Count >= Protocol.MaxSnapshotProjectiles) break;
@@ -820,18 +823,24 @@ public sealed partial class GameServer
         List<(int Connection, Peer Peer, Exception Error)>? failed = null;
         try
         {
+            if (_peers.Count == 0) return;
             var players = World.Players.Values.ToArray();
+            var prepared = _peers.Count > 1 && players.Length is > 0 and <= Protocol.MaxMatchPlayers
+                ? Protocol.PrepareSnapshotPlayers(players) : null;
+            // With at most one live projectile, distance cannot affect the ordering.
+            var sharedProjectiles = World.Projectiles.Count <= 1 ? ProjectilesFor(World, Vector3.Zero) : null;
             var match = MatchOf(World, PickedMap is not null);
             var points = PointsOf(World);
             foreach (var (connection, peer) in _peers)
-                try { SendSnapshotTo(connection, peer, players, match, points); }
+                try { SendSnapshotTo(connection, peer, players, prepared, sharedProjectiles, match, points); }
                 catch (Exception e) when (Recoverable(e)) { (failed ??= []).Add((connection, peer, e)); }
         }
         finally { _pendingShots.Clear(); }
         foreach (var (connection, peer, error) in failed ?? []) OnRecipientFault(connection, peer, "snapshot", error);
     }
 
-    void SendSnapshotTo(int connection, Peer peer, PlayerState[] players, MatchView match, ControlPointView[] points)
+    void SendSnapshotTo(int connection, Peer peer, PlayerState[] players, Protocol.PreparedSnapshotPlayers? prepared,
+        ProjectileView[]? sharedProjectiles, MatchView match, ControlPointView[] points)
     {
         SnapshotHookForTests?.Invoke(peer.PlayerId);
         // Per recipient: its own player in full, everyone else slim (no enemy health, ammunition or reload windows).
@@ -846,10 +855,11 @@ public sealed partial class GameServer
         var records = players;
         int lean = 0;
         ExtrasSnapshotRecords(peer.PlayerId, viewer, points.Length, ref records, ref lean);   // EXTRAS-HOOK (protocol 94): Warfront picks and orders its players for this recipient and sends its AI Marines lean
-        _transport.Send(connection, Protocol.Write(new Snapshot(World.Tick, peer.LastAppliedFromClient, lead, records, Self: peer.PlayerId,
-            Projectiles: ProjectilesFor(World, viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
-            Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean)));
-        SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)
+        var snapshot = new Snapshot(World.Tick, peer.LastAppliedFromClient, lead, records, Self: peer.PlayerId,
+            Projectiles: sharedProjectiles ?? ProjectilesFor(World, viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
+            Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean);
+        _transport.Send(connection, Protocol.WriteSnapshot(snapshot, prepared));
+        if (kills.Length != 0 || peer.KillInfoTail.Count != 0) SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)
     }
 
     /// <summary>
@@ -889,9 +899,16 @@ public sealed partial class GameServer
     /// later ones in <see cref="World.KillLog"/>, at most <see cref="Protocol.MaxSnapshotKills"/>, oldest first. They repeat
     /// until a snapshot carrying them is acknowledged, so no death is skipped however many happen at once (ours).
     /// </summary>
-    public static KillView[] KillsFor(World world, int acked) =>
-        world.KillLog.Where(k => k.Sequence > acked).Take(Protocol.MaxSnapshotKills)
+    public static KillView[] KillsFor(World world, int acked)
+    {
+        var log = world.KillLog;
+        if (log.Count == 0) return [];
+        int last = log[^1].Sequence;
+        // Oldest first, except across a signed sequence wrap: the full comparison below still handles that window.
+        if (last <= acked && log[0].Sequence <= last) return [];
+        return log.Where(k => k.Sequence > acked).Take(Protocol.MaxSnapshotKills)
             .Select(k => new KillView(k.Sequence & 0xFFFF, k.Killer, k.Victim, k.Cause, k.Index, k.Direction, k.Headshot)).ToArray();   // protocol 64: the headshot
+    }
 
     /// <summary>The scoreboard every client gets: the rules and each player's side, class, kills and deaths (by id), and its ping (protocol 50).</summary>
     public Scoreboard ScoreboardOf() => new(World.Tick, World.Rules is not null, World.Rules?.ScoreLimit ?? 0, World.Rules?.TimeLimit ?? 0f, World.Rules?.FriendlyFire ?? true,

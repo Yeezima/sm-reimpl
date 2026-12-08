@@ -90,7 +90,7 @@ public sealed partial class GameServer
     /// <summary>A class's name for the log ('sm - devastator'), or its index when out of range.</summary>
     string ClassName(int playerClass) => playerClass >= 0 && playerClass < World.Config.Classes.Count ? $"'{World.Config.Classes[playerClass].Name}'" : $"class {playerClass}";
 
-    Peer? PeerOf(int playerId) => _peers.Values.FirstOrDefault(p => p.PlayerId == playerId);
+    Peer? PeerOf(int playerId) => _peersByPlayer.GetValueOrDefault(playerId);
 
     /// <summary>The next appearance version: 1..65535, skipping 0 on the wrap (0 is the default look).</summary>
     ushort NextVersion()

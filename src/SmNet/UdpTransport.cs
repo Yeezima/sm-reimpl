@@ -12,8 +12,10 @@ namespace SmNet;
 public sealed class UdpServerTransport : IServerTransport, IDisposable
 {
     public const int MaxPacket = 1200;
+    const int MinimumReceiveBufferBytes = 512 * 1024;
     readonly Socket _socket;
     readonly SocketDatagrams _datagrams;
+    readonly EndPoint _receiveTemplate;
     readonly int _maxUnpinned;
     readonly Dictionary<EndPoint, int> _ids = new();
     readonly Dictionary<int, Entry> _byId = new();
@@ -30,7 +32,14 @@ public sealed class UdpServerTransport : IServerTransport, IDisposable
     public UdpServerTransport(IPEndPoint bind, int maxAddresses = 4096)
     {
         _maxUnpinned = maxAddresses;
+        _receiveTemplate = new IPEndPoint(bind.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
         _socket = new Socket(bind.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
+        // All peers share this queue. Give input bursts room to wait between server updates.
+        try
+        {
+            if (_socket.ReceiveBufferSize < MinimumReceiveBufferBytes) _socket.ReceiveBufferSize = MinimumReceiveBufferBytes;
+        }
+        catch (Exception e) when (e is SocketException or NotSupportedException) { } // Some platforms keep an OS-managed limit.
         if (OperatingSystem.IsWindows())
         {
             // Without this, an ICMP "port unreachable" from a departed client makes the next receive fail (SIO_UDP_CONNRESET).
@@ -59,9 +68,16 @@ public sealed class UdpServerTransport : IServerTransport, IDisposable
 
     public bool TryReceive(out int connection, out byte[] packet)
     {
+        bool received = TryReceiveView(out connection, out var view);
+        packet = view.ToArray();
+        return received;
+    }
+
+    public bool TryReceiveView(out int connection, out ReadOnlySpan<byte> packet)
+    {
         while (true)
         {
-            EndPoint from = new IPEndPoint(_socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
+            EndPoint from = _receiveTemplate;
             int n = DatagramReceive.Next(_datagrams, _buffer, ref from, MaxPacket);
             if (n < 0) break;
             if (_ids.TryGetValue(from, out connection))
@@ -76,10 +92,11 @@ public sealed class UdpServerTransport : IServerTransport, IDisposable
                 _ids[from] = connection;
                 _byId[connection] = new Entry(from, _unpinnedByAge.AddLast(connection));
             }
-            packet = _buffer[..n];
+            packet = _buffer.AsSpan(0, n);
             return true;
         }
-        (connection, packet) = (-1, []);
+        connection = -1;
+        packet = default;
         return false;
     }
 
@@ -111,9 +128,11 @@ public sealed class UdpClientTransport : IClientTransport, IDisposable
     {
         _socket = new Socket(server.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
         _socket.Connect(server);
+        _receiveTemplate = _socket.RemoteEndPoint!;
         _datagrams = new SocketDatagrams(_socket);
     }
 
+    readonly EndPoint _receiveTemplate;
     readonly object _sendLock = new();
 
     /// <summary>Safe from a second thread beside the main thread's sends (fix/stall-keepalive): one datagram at a time; a send after <see cref="Dispose"/> is dropped.</summary>
@@ -129,9 +148,16 @@ public sealed class UdpClientTransport : IClientTransport, IDisposable
 
     public bool TryReceive(out byte[] packet)
     {
-        EndPoint from = new IPEndPoint(_socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
+        bool received = TryReceiveView(out var view);
+        packet = view.ToArray();
+        return received;
+    }
+
+    public bool TryReceiveView(out ReadOnlySpan<byte> packet)
+    {
+        EndPoint from = _receiveTemplate;
         int n = DatagramReceive.Next(_datagrams, _buffer, ref from, _buffer.Length);
-        packet = n < 0 ? [] : _buffer[..n];
+        packet = n < 0 ? [] : _buffer.AsSpan(0, n);
         return n >= 0;
     }
 

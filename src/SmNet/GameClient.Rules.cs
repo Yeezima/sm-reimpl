@@ -72,7 +72,7 @@ public sealed partial class GameClient
     /// Host rules review F1 (client side): a Challenge-kind packet with this client's nonce that does not parse comes from a server of another protocol (its Challenge layout
     /// differs): refused as <see cref="RejectReason.ProtocolMismatch"/> at once instead of waiting for the connect timeout.
     /// </summary>
-    void RefuseUnreadableChallenge(byte[] packet)
+    void RefuseUnreadableChallenge(ReadOnlySpan<byte> packet)
     {
         if (Status != ClientStatus.Connecting || Protocol.PeekChallengeNonce(packet) != _nonce) return;
         Status = ClientStatus.Rejected; RejectedBecause = RejectReason.ProtocolMismatch;

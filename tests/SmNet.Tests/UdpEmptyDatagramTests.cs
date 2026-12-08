@@ -128,6 +128,30 @@ public class UdpEmptyDatagramTests
     }
 
     [Fact]
+    public void Owned_packets_survive_later_receives_on_both_endpoints()
+    {
+        using var server = new UdpServerTransport(new IPEndPoint(IPAddress.Loopback, 0));
+        using var client = new UdpClientTransport(server.LocalEndPoint);
+        byte[] first = [1, 2, 3], next = [4, 5];
+        client.Send(first);
+        byte[] keptRequest = [];
+        int connection = -1;
+        Assert.True(SpinWait.SpinUntil(() => server.TryReceive(out connection, out keptRequest), TimeSpan.FromSeconds(2)));
+        server.Send(connection, first);
+        byte[] keptReply = [];
+        Assert.True(SpinWait.SpinUntil(() => client.TryReceive(out keptReply), TimeSpan.FromSeconds(2)));
+
+        client.Send(next);
+        Assert.True(SpinWait.SpinUntil(() =>
+            server.TryReceiveView(out int sender, out var bytes) && sender == connection && bytes.SequenceEqual(next),
+            TimeSpan.FromSeconds(2)));
+        server.Send(connection, next);
+        Assert.True(SpinWait.SpinUntil(() => client.TryReceiveView(out var bytes) && bytes.SequenceEqual(next), TimeSpan.FromSeconds(2)));
+        Assert.Equal(first, keptRequest);
+        Assert.Equal(first, keptReply);
+    }
+
+    [Fact]
     public void Many_empty_datagrams_are_drained_without_losing_the_real_one()
     {
         using var transport = new UdpServerTransport(new IPEndPoint(IPAddress.Loopback, 0));
