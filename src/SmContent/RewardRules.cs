@@ -11,8 +11,8 @@ public sealed record RewardEarned(RewardSpec Spec, int Count = 0);
 
 /// <summary>
 /// The rewards of <c>xp_settings_pvp/rewards</c> (global attribute data) that a client can know from what is on the wire (ui/hud-2): the kill's own reward line, headshot, double to mega kill,
-/// killstreak, revenge, avenger, grudge and victory in death. Values (experience, icon frame, name id) and criteria are the data's; the rest of the table (assists, captures, savior, variety,
-/// long shot, death from below and above, reinforcement, round win, flag rewards) needs what the client does not receive (who damaged whom, who captured, distances, hit zones of others'
+/// killstreak, revenge, avenger, grudge and victory in death; since the fidelity close-out (2026-12-08) also the round win (the match's winner) and the assist (the own scoreboard row's count). Values (experience, icon frame, name id) and criteria are the data's; the rest of the table (captures, savior, variety,
+/// long shot, death from below and above, reinforcement, flag rewards) needs what the client does not receive (who damaged whom, who captured, distances, hit zones of others'
 /// shots) and is not reproduced. The kill line's 50 is not in the table: measured on the reference footage.
 /// </summary>
 public static class RewardTable
@@ -46,6 +46,33 @@ public static class RewardTable
     public static readonly RewardSpec KillstreakCap = new("killstreak cap", "Max Killstreak", 105729, "player_track_kill_max", 50);
 
     /// <summary>
+    /// Fidelity close-out (2026-12-08): the round win (<c>rewards/round win</c>: "Defeat the opposing team in a multiplayer game", <c>won_round</c>, 250 bonus experience, icon frame
+    /// <c>mp_bonus_won_round</c>, name 121379, description 121380). Shown on the winners' reward line when the match ends; it is not added to the scoreboard's score (that stays the server's).
+    /// </summary>
+    public static readonly RewardSpec RoundWin = new("round win", "Round Win", 121379, "mp_bonus_won_round", 250, DescriptionId: 121380);
+
+    /// <summary>
+    /// Fidelity close-out (2026-12-08): an assist's line. The table has no assist reward entry: <c>xp_settings_pvp/assists</c> pays <c>experience_percentage</c> 25 / 50 / 75 at
+    /// <c>damage_ratio</c> 0.25 / 0.5 / 0.75; the server counts assists at the lowest ratio only (<see cref="SmSim.ScoreRules.AssistShare"/>), so the line pays the first tier: 25 % of the kill
+    /// line's 50, rounded up to 13 (<see cref="AssistExperience"/>; the base of the percentage is <b>interpretation</b>). The name is locale 121090 "Assist" (beside 121089 "Kill"); the icon frame
+    /// <c>mp_bonus_assist</c> is a guess (a movie without it draws the skull).
+    /// </summary>
+    public static readonly RewardSpec Assist = new("assist", "Assist", 121090, "mp_bonus_assist", AssistExperience);
+
+    /// <summary><c>xp_settings_pvp/assists</c>' first tier (<c>experience_percentage</c> 25) of the kill line's 50: 12.5, rounded up (ours).</summary>
+    public const int AssistExperience = 13;
+
+    /// <summary>
+    /// Fidelity close-out review (2026-12-08): the round win and assist lines come from the PvP table (<c>xp_settings_pvp</c>), so they show only in Classic PvP (Annihilation, Seize Ground):
+    /// never in Musou Mode or Warfront (<see cref="SmSim.ContentExtras.Musou"/>, which Warfront's profile carries too).
+    /// </summary>
+    public static bool ClassicPvpLines(SmSim.ContentExtras extras) => !extras.HasFlag(SmSim.ContentExtras.Musou);
+
+    /// <summary>Whether the viewer gets the round win line when the match ends: a victory, with a side (a free-for-all has no winning team), in Classic PvP (<see cref="ClassicPvpLines"/>).</summary>
+    public static bool RoundWinShown(SmSim.MatchResult result, SmSim.Team own, SmSim.ContentExtras extras) =>
+        result == SmSim.MatchResult.Victory && own != SmSim.Team.None && ClassicPvpLines(extras);
+
+    /// <summary>
     /// Experience of the kill streak's steps <c>killstreak x3</c> .. <c>x9</c> (50, 75, ... 200); the line shows the displayed entry's name "Killstreak" (<c>killstreak</c> is the only streak
     /// entry shown; <b>interpretation</b>: the step's own experience, the data's <c>cumulative</c> display type read as "per step").
     /// </summary>
@@ -56,7 +83,7 @@ public static class RewardTable
 
     static IReadOnlyList<RewardSpec> BuildAll()
     {
-        var l = new List<RewardSpec> { Kill, Headshot, HeadshotKill, DoubleKill, TripleKill, QuadKill, MegaKill, Revenge, Avenger, Grudge, VictoryInDeath, MaxKillstreak, KillstreakCap };
+        var l = new List<RewardSpec> { Kill, Headshot, HeadshotKill, DoubleKill, TripleKill, QuadKill, MegaKill, Revenge, Avenger, Grudge, VictoryInDeath, MaxKillstreak, KillstreakCap, RoundWin, Assist };
         for (int n = 3; n <= 9; n++) l.Add(KillstreakStep(n));
         return l;
     }
@@ -131,4 +158,27 @@ public sealed class RewardTracker
         Died(victim);
         return list;
     }
+}
+
+/// <summary>
+/// Fidelity close-out (2026-12-08): the own assists seen on the scoreboard (protocol 64 carries each player's assist count, about once a second). <see cref="Observe"/> says how many
+/// assists were added since the last look, for the reward line; the first look and any drop (a new round, a reconnect) only set the baseline. Lines come only while <c>counting</c>
+/// (the match is in play or just ended), so a late join never shows the assists made before it.
+/// </summary>
+public sealed class AssistWatch
+{
+    int _last = -1;
+
+    /// <summary>The new assists in <paramref name="assists"/> (the own row's count; null when the row is not known) since the last call.</summary>
+    public int Observe(int? assists, bool counting)
+    {
+        if (assists is not { } now) return 0;
+        int before = _last;
+        _last = now;
+        if (before < 0 || now <= before || !counting) return 0;
+        return Math.Min(now - before, 4);   // at most the four lines the HUD keeps
+    }
+
+    /// <summary>Forgets the baseline (a new connection).</summary>
+    public void Reset() => _last = -1;
 }

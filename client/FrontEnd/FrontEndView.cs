@@ -487,8 +487,8 @@ public sealed partial class FrontEndView : Control
         var view = new MatchSummaryView { Name = "SummaryDemo" };
         if (countUp)
         {
-            var rows = new[] { new CountUpRow("Praetor_Valen", "Tactical Marine", 22, 4, false), new CountUpRow("Brother Castus", "Assault Marine", 19, 6, true), new CountUpRow("Sgt. Aurelian", "Devastator", 16, 8, false), new CountUpRow("Lexicanum", "Tactical Marine", 13, 10, false) };
-            view.SetScreen(new CountUpData("Team Score", 41, "Chaos", 37, 19, rows, new Color(0.35f, 0.55f, 1f)), null, 9.0);
+            var rows = new[] { new CountUpRow("Praetor_Valen", "Tactical Marine", 22, 4, false, 1250), new CountUpRow("Brother Castus", "Assault Marine", 19, 6, true, 1100), new CountUpRow("Sgt. Aurelian", "Devastator", 16, 8, false, 850), new CountUpRow("Lexicanum", "Tactical Marine", 13, 10, false, 700) };
+            view.SetScreen(new CountUpData("Team Score", 41, "Chaos", 37, 1100, rows, new Color(0.35f, 0.55f, 1f)), null, 9.0);
         }
         else
         {

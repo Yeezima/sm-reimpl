@@ -45,6 +45,8 @@ public partial class NetworkView
     MatchEndPhase _endPhase = MatchEndPhase.Splash;
     CountUpData? _countUpData;
     SummaryData? _summaryData;
+    /// <summary>Fidelity close-out: the own assists on the scoreboard, for the assist reward line (<see cref="SmContent.AssistWatch"/>).</summary>
+    readonly SmContent.AssistWatch _assistWatch = new();
 
     /// <summary>Adds the match flow's view on the HUD layer (after the HUD, so it draws above it).</summary>
     void AddMatchFlowUi(CanvasLayer layer)
@@ -141,6 +143,19 @@ public partial class NetworkView
         }
         _flowView.SetFrame(new MatchFlowFrame(countdown, splash, _splashResult, _client.Predicted.Team, _splashWinner, nextMap));
         UpdateEndScreens(state);
+        NoteAssistRewards(state);
+    }
+
+    /// <summary>
+    /// Fidelity close-out (2026-12-08): an assist reward line for each assist the own scoreboard row gained (protocol 64 carries the count; the server credits an assist at a quarter of
+    /// the victim's damage, <see cref="ScoreRules.AssistShare"/>). Counted in play and in the ended match (an assist on the last kill), never in warm-up or the countdown. The line comes
+    /// when the scoreboard reports it (about once a second), not at the kill (ours: the wire carries no per-kill assist).
+    /// </summary>
+    void NoteAssistRewards(MatchState state)
+    {
+        int added = _assistWatch.Observe(OwnScoreEntry()?.Assists, (state is MatchState.Playing or MatchState.Ended) && SmContent.RewardTable.ClassicPvpLines(MatchExtras));   // Classic PvP only (the PvP table)
+        for (int i = 0; i < added; i++) _hudView?.AddReward(SmContent.RewardTable.Assist);
+        if (added > 0 && _bot) MatchFlowLog($"reward line: +{SmContent.RewardTable.Assist.Experience} {SmContent.RewardTable.Assist.Name} x{added} (own assists {OwnScoreEntry()?.Assists})");
     }
 
     void StartSplash(MatchView match)
@@ -156,6 +171,12 @@ public partial class NetworkView
         MatchFlowLog($"match over: {_splashResult} for {SideName(own)} (winner {(match.Winner == Team.None ? "none" : SideName(match.Winner))}, " +
                      $"marines {match.MarineScore} - chaos {match.ChaosScore}); splash {MatchFlow.SplashSeconds:F1} s, then the count-up ({MatchEndTimeline.CountUpSeconds:F1} s), the battle record ({MatchEndTimeline.SummarySeconds:F1} s) and the scoreboard");
         if (MatchFlow.StingerFor(own, _splashResult) is { } stinger) PostMatchSound(stinger);
+        // Fidelity close-out (2026-12-08): the winners' round win line (rewards/round win, +250; only with sides: a free-for-all has no winning team; Classic PvP only, never Musou Mode or Warfront).
+        if (SmContent.RewardTable.RoundWinShown(_splashResult, own, MatchExtras))
+        {
+            _hudView?.AddReward(SmContent.RewardTable.RoundWin);
+            MatchFlowLog($"reward line: +{SmContent.RewardTable.RoundWin.Experience} {SmContent.RewardTable.RoundWin.Name}");
+        }
     }
 
     // ------------------------------------------------------------------ the end-of-match screens (count-up, battle record)
@@ -239,7 +260,7 @@ public partial class NetworkView
             {
                 case MatchEndPhase.CountUp:
                     _countUpData = BuildCountUp();
-                    MatchFlowLog($"score count-up begins (team score {_countUpData?.TeamScore}, own kills {_countUpData?.ViewerKills}, {_countUpData?.Rows.Count} rows; next map in {SecondsLeft(_client.Match):F1} s)");
+                    MatchFlowLog($"score count-up begins (team score {_countUpData?.TeamScore}, own score {_countUpData?.ViewerScore}, {_countUpData?.Rows.Count} rows; next map in {SecondsLeft(_client.Match):F1} s)");
                     _pointsSoundOn = true;
                     PostMatchSound("play_mp_points_total");   // the movie posts it for the tally (EndOfArena.gfx: Play_MP_Points_Total); where it stops is ours
                     break;
@@ -277,10 +298,12 @@ public partial class NetworkView
         string? otherLabel = teams ? (side == Team.Chaos ? _flowText.MarinesName : _flowText.ChaosName) : null;
         var entries = board?.Players ?? [];
         var rows = CountUpRows.Pick(entries, teams, side, _client.PlayerId)
-            .Select(e => new CountUpRow(HudName(e.PlayerId), ClassLabel(e.Class), e.Kills, e.Deaths, e.PlayerId == _client.PlayerId))
+            .Select(e => new CountUpRow(HudName(e.PlayerId), ClassLabel(e.Class), e.Kills, e.Deaths, e.PlayerId == _client.PlayerId, e.Score))
             .ToList();
-        int kills = OwnScoreEntry()?.Kills ?? _stats.Of(_client.PlayerId).Kills;
-        return new CountUpData(_summaryText.TeamScore, teamScore, otherLabel, otherScore, kills, rows, new Color(1f, 0.8f, 0f));
+        // Fidelity close-out (A3): the second stage counts the viewer's score (the movie's 'playerscore' stage), the server's score from the scoreboard row (ScoreRules.Of);
+        // without a row (not on the board yet) the kills the feed showed, times the kill's score.
+        int score = OwnScoreEntry()?.Score ?? ScoreRules.Of(_stats.Of(_client.PlayerId).Kills, 0);
+        return new CountUpData(_summaryText.TeamScore, teamScore, otherLabel, otherScore, score, rows, new Color(1f, 0.8f, 0f), _scoreWord);
     }
 
     SummaryData BuildSummary()
@@ -297,12 +320,12 @@ public partial class NetworkView
             new(t.EnemyKills, r.EnemyKills.ToString()),
             new(t.PlayerDeaths, r.Deaths.ToString()),
             new(t.KillRatio, r.KillRatio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)),
-            new(t.TeamAssists, null),   // assists are not on the wire
+            new(t.TeamAssists, entry is { } own ? own.Assists.ToString(System.Globalization.CultureInfo.InvariantCulture) : null),   // fidelity close-out (A3): the own assists from the scoreboard (protocol 64); "team" read as assists to the team's kills (interpretation)
             new(t.BestKillstreak, r.BestStreak.ToString()),
             new(t.Nemesis, r.Nemesis is { } n ? $"{HudName(n)}  ({r.NemesisKills} : {r.KillsOfNemesis})" : null, new Color(1f, 0.2f, 0f)),
         };
         if (_client.Scoreboard?.Seize is not null && side != Team.None) lines.Add(new SummaryLine(t.Seized, $"{r.TeamCaptures}  ({_flowText.NameOf(side)})"));
-        return new SummaryData(lines, "Counted from the kill feed this client saw. Assists are not tracked yet.");
+        return new SummaryData(lines, "Kills, deaths and assists from the server's scoreboard; the rest counted from the kill feed this client saw.");
     }
 
     /// <summary>Posts one of the match flow's events on its own emitter (not positioned); a note in the log says what the catalogue made of it.</summary>
