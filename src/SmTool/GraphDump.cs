@@ -722,6 +722,7 @@ static class GraphDump
               smtool graph-dump --root-motion [<clip> ...]   a clip's root motion samples (default: the sprint stops SM_NAV_Bullrush2Idle_F_01 / _HalfSpeed_01)
               smtool graph-dump --clip-table            the rig profile's clip table (SmContent.RigClipTable), each clip checked against the packfile
               smtool graph-dump --legs [<pattern*>] [--json <path>]   the foot-IK legs (knee axis, limits) and each clip's leg baseline (SmContent.LegGeometry)
+              smtool graph-dump --prop-axes <pattern*>   where a right-hand prop weapon points per clip, drawn and with the knife twist, and its angle to the forearm (knife-grip-1210)
               smtool graph-dump --raw-any <class> [--count n]
                                                         annotated words of any packfile object of a class
             """);

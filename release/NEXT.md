@@ -9,3 +9,4 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Leave out changes a tester cannot notice (tooling, docs, refactors). Optional "### " headings group long lists.
 - Add your bullets in the same pull request as the change, when it merges.
 -->
+- Tactical Marines and Chaos Space Marines now hold their combat knife in a reverse grip in the right hand whenever the bolt pistol is out (also in the Armoury), and the Serrated Combat Blade's green glow shows on it there.
