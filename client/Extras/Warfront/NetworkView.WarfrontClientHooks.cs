@@ -215,7 +215,7 @@ public partial class NetworkView
         if (open && !_wfPanelWas) Input.MouseMode = Input.MouseModeEnum.Visible;
         else if (!open && _wfPanelWas) RestoreMouse(leaving: false);
         _wfPanelWas = open;
-        if (_wfProgression is { } host) host.Hud.Modulate = open || _wfPeekHeld ? new Color(1f, 1f, 1f, 0f) : Colors.White;   // the XP HUD stays out of the way of the squad panel and the held map
+        // The XP HUD stays out of the way of the squad panel and the held map: WarfrontXpUnderFade (Extras/Warfront/Fallen) is its one writer, at the end of the frame, with the fade.
     }
 
     /// <summary>A child that offers the squad's keys (F4, J, Escape on its panel) before the view's own handling: children of the view see unhandled input first.</summary>
