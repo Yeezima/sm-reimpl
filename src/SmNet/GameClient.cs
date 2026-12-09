@@ -54,6 +54,10 @@ public sealed record ClientOptions
     /// <summary>feel/flight-camera (ours): with the spring blend, at a stop (the new draw pair moves less than half as fast as the old: a landing, a wall) the tick's step is
     /// taken from the way the drawn marine went, so it does not overshoot and spring back; false: the step from the old pair's line carried on (Godot <c>--old-landing-step</c>).</summary>
     public bool StopStep { get; init; } = true;
+    /// <summary>perf-batch1-1209 L4 (ours, latency): an update whose ticks start or stop the own movement (the move stick or keys from rest to moving or back, <see cref="GameClient.MoveEdge"/>)
+    /// shows the new draw pair at once instead of blending its step out, so the start or stop is drawn on the frame that sampled it (it showed a frame later); other ticks blend as before.
+    /// Presentation only: the prediction, the inputs sent and the server are unchanged. False: the step blended as before (Godot <c>--old-move-edge</c>).</summary>
+    public bool MoveEdgeAtOnce { get; init; } = true;
     /// <summary>feel/flight-camera (ours): a reconciliation correction is faded up to <see cref="ViewSmoothing.CorrectionFadeLimit"/> (speed and replay length); false: the fixed
     /// <see cref="ViewSmoothing.TeleportDistance"/> (Godot <c>--old-correction-fade</c>).</summary>
     public bool SpeedAwareFade { get; init; } = true;
@@ -383,6 +387,7 @@ public sealed partial class GameClient
         // net/responsive: the drawn own position's course before this update's snapshots and ticks (ahead drawing; GameClient.Responsive.cs).
         var drawnBefore = Status == ClientStatus.Connected ? DrawnOnCourse(DrawNow) : null;
         uint tickBefore = Tick;
+        bool? movingBefore = MovingAt(Tick);   // perf-batch1-1209 L4
         int correctionBefore = CorrectionSerial;
         var scheduleBefore = _nextTickAt;   // a lead jump moves it (net/responsive)
         while (_transport.TryReceiveView(out var packet))
@@ -467,7 +472,10 @@ public sealed partial class GameClient
             _earlyRanAt = sched;
             EarlyTicks++;
         }
-        if (Tick != tickBefore || _nextTickAt != scheduleBefore + tickLength * (Tick - tickBefore)) BlendDrawnStep(drawnBefore, sched, correctionBefore);   // net/responsive: no jump in the drawn own position at a tick or a lead jump
+        // perf-batch1-1209 L4: a movement start or stop is shown at once (the step left in, MoveEdgeAtOnce); every other tick or lead jump is blended (net/responsive: no jump in the drawn own position).
+        bool moveEdge = Tick != tickBefore && MoveEdge(movingBefore, MovingAt(Tick));
+        if (moveEdge) MoveEdges++;
+        if ((Tick != tickBefore || _nextTickAt != scheduleBefore + tickLength * (Tick - tickBefore)) && !(moveEdge && _options.MoveEdgeAtOnce)) BlendDrawnStep(drawnBefore, sched, correctionBefore);
         NoteDrawnFrame();   // feel/flight-camera
     }
 

@@ -363,12 +363,57 @@ public class FlightDrawTests(ITestOutputHelper output)
     [Fact]
     public void A_stop_does_not_overshoot_with_the_landing_step_and_does_with_it_off()
     {
-        var on = RunThenStop(new ClientOptions());
-        var off = RunThenStop(new ClientOptions { StopStep = false });
-        output.WriteLine($"overshoot past the rest place: landing step on {on.Overshoot * 100:F2} cm, off {off.Overshoot * 100:F2} cm");
+        // perf-batch1-1209 L4: the landing step is a blend rule, so it is shown with the movement stop blended (MoveEdgeAtOnce off); the default draws a stop at once (below).
+        var on = RunThenStop(new ClientOptions { MoveEdgeAtOnce = false });
+        var off = RunThenStop(new ClientOptions { StopStep = false, MoveEdgeAtOnce = false });
+        var atOnce = RunThenStop(new ClientOptions());
+        output.WriteLine($"overshoot past the rest place: landing step on {on.Overshoot * 100:F2} cm, off {off.Overshoot * 100:F2} cm; move edge at once (default) {atOnce.Overshoot * 100:F2} cm");
         Assert.True(off.Overshoot > 0.02, "the harness stop does overshoot with the option off (otherwise this test proves nothing)");
         Assert.True(on.Overshoot <= off.Overshoot + 1e-4, "never more overshoot with the landing step");
         Assert.True(on.Overshoot < 0.02, "on: under 2 cm past the rest place");
+        Assert.True(atOnce.Overshoot < 0.02, "the default (stop drawn at once): under 2 cm past the rest place");
+    }
+
+    /// <summary>perf-batch1-1209 L4: frame by frame, the own drawn position around a movement start and stop: the frame whose update ran the edge tick, its step, and the largest step after.</summary>
+    static (List<double> Steps, List<int> EdgeFrames) StartThenStop(ClientOptions options)
+    {
+        var (h, c) = Joined(options);
+        uint startAt = 0;
+        var steps = new List<double>();
+        var edges = new List<int>();
+        Vector3? last = null;
+        int edgesSeen = c.MoveEdges;
+        Frames(h, c, 4, 0, 5, t =>
+        {
+            if (startAt == 0) startAt = t + 30;
+            bool moving = t >= startAt && t < startAt + 45;
+            return new PlayerInput(t, 0, moving ? 1 : 0, 0f, InputButtons.None);
+        }, giveDelta: true, k =>
+        {
+            var p = c.OwnDrawnPosition();
+            steps.Add(last is { } l ? Vector3.Distance(p, l) : 0);
+            last = p;
+            if (c.MoveEdges != edgesSeen) { edges.Add(k); edgesSeen = c.MoveEdges; }
+        });
+        return (steps, edges);
+    }
+
+    [Fact]
+    public void A_movement_start_and_stop_are_drawn_on_the_frame_of_their_tick_and_the_step_stays_within_a_tick()
+    {
+        var config = new SimConfig();
+        var on = StartThenStop(new ClientOptions());
+        var off = StartThenStop(new ClientOptions { MoveEdgeAtOnce = false });
+        Assert.Equal(2, on.EdgeFrames.Count);
+        Assert.Equal(2, off.EdgeFrames.Count);
+        int start = on.EdgeFrames[0], startOff = off.EdgeFrames[0];
+        output.WriteLine($"start frame step: at once {on.Steps[start] * 1000:F2} mm, blended (old) {off.Steps[startOff] * 1000:F2} mm; next frame {on.Steps[start + 1] * 1000:F2} / {off.Steps[startOff + 1] * 1000:F2} mm");
+        Assert.True(on.Steps[start] > 1e-3, "at once: the drawn marine moves on the frame whose update ran the start's tick");
+        Assert.True(off.Steps[startOff] < on.Steps[start], "blended (old): less movement on that frame");
+        double tickTravel = config.RunSpeed * config.TickSeconds;
+        double worst = on.Steps.Max();
+        output.WriteLine($"largest frame step at once {worst * 1000:F2} mm (one tick at run speed {tickTravel * 1000:F1} mm)");
+        Assert.True(worst <= tickTravel, "no frame steps more than a tick's travel at run speed");
     }
 
     [Fact]

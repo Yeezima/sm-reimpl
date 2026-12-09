@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5065 spec table rows: **3818 tagged**, 815 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 948 rows of the changes document.
+Scanned 5068 spec table rows: **3821 tagged**, 815 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 950 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 604 | 529 | 472 | 144 | 12 |
+| Movement (critical) | 607 | 532 | 474 | 146 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 150 | 104 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 5065 spec table rows: **3818 tagged**, 815 not tagged (read from data wi
 | Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3818** | 3485 | 2599 | 1137 | 37 |
+| **All areas** | **3821** | 3488 | 2601 | 1139 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2544 |
-| confidence: medium | 1306 |
+| kind: ours | 2547 |
+| confidence: medium | 1308 |
 | confidence: low | 1180 |
 | notes: ours | 515 |
 | kind: interpretation | 494 |
@@ -68,7 +68,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: estimate | 284 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
-| notes: provisional | 90 |
+| notes: provisional | 92 |
 | kind: user's knowledge | 58 |
 | kind: choice | 46 |
 | section: provisional | 37 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (604)
+### Movement (gameplay-critical) (607)
 
 *Spec section: Extracted parameters*
 
@@ -649,8 +649,11 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-2543C1D9` | **Client: tap latch** | every press and release event of Fire, melee (RMB / V), the stun strike, Reload, the grenade, Switch, Jump, the slot keys, aim and sprint is noted; the next input sample holds a button pressed since the last one even when it is up again (a tap lasts one… (ticks) | kind: ours | ours | Client: tap latch: compare with SM1 by feel or video. Ours: every press and release event of Fire, melee (RMB / V), the stun… | ☐ |
 | `R-09B2E6A1` | **Client: early tick** | a press or release of a game button or a movement key (W A S D) runs the next client tick in the frame the event arrives, when no scheduled tick ran in that frame (it already sampled the edge) and the client is not already a tick ahead of its schedule (early… (ticks) | kind: ours; confidence: medium | ours | Client: early tick: compare with SM1 by feel or video. Ours: a press or release of a game button or a movement key (W A S D) runs… | ☐ |
-| `R-E82504ED` | **Client: own position after an early tick** | until the early tick's scheduled time the own model and the camera are drawn between the two states before it (`GameClient.DrawPair`), so the drawn position keeps the timeline it had without the early tick: no step and no stall (largest step per millisecond… | kind: ours | ours | Client: own position after an early tick: compare with SM1 by feel or video. Ours: until the early tick's scheduled time the own model and the camera… | ☐ |
+| `R-E82504ED` | **Client: own position after an early tick** | until the early tick's scheduled time the own model and the camera are drawn between the two states before it (`GameClient.DrawPair`), so the drawn position keeps the timeline it had without the early tick: no step and no stall (perf-batch1-1209 L4: except a… | kind: ours | ours | Client: own position after an early tick: compare with SM1 by feel or video. Ours: until the early tick's scheduled time the own model and the camera… | ☐ |
 | `R-AA0192FE` | **Client: own clips at the frame rate** | the own melee attack, stun strike, throw, reaction and charge clips are posed at the predicted time one tick back plus the fraction of the tick elapsed (as the own position, M36), never before 0, past the predicted time or backwards within one clip; after an… (s) | kind: ours | ours | Client: own clips at the frame rate: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the own melee attack, stun strike, throw, reaction and charge clips… | ☐ |
+| `R-1B7B8F49` | **Client: movement start and stop drawn at once** (perf-batch1-1209 L4, latency) | an update whose ticks start or stop the own movement (a move axis from 0 to not 0 or back, early or scheduled tick) shows the new draw pair on that frame instead of blending the tick's step out over the spring (`GameClient.DrawBlendRate`); every other tick… | kind: ours; confidence: medium | owner 2026-12-09 (latency, approval items 29-30); the rule ours | Client: movement start and stop drawn at once…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: an update whose ticks start or stop the own movement (a move axis… | ☐ |
+| `R-DE083CE8` | **Client: vsync mode** (perf-batch1-1209 L1, latency) | with vsync on (the default, unchanged): Mailbox (the newest finished frame is shown at each refresh; no tearing, no queued frames), falling back to FIFO where the driver lacks it; Options, Graphics, VSYNC MODE: LOW LATENCY (default) / STANDARD (FIFO, the… | kind: ours; confidence: medium; notes: provisional | owner 2026-12-09 (approval item 29); latency-fix-list-1209 #1 | Client: vsync mode (perf-batch1-1209 L1, latency): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: with vsync on (the default, unchanged): Mailbox (the newest finished… | ☐ |
+| `R-21E165CB` | **Client: GPU frame queue and swapchain** (perf-batch1-1209 L2/L3, latency) | frame queue 1 (was 2), swapchain images 2 (was 3), read at start; Options, Graphics, FRAME BUFFERING: LOW LATENCY (default) / STANDARD writes the old 2 / 3 to `user://engine.cfg` (the project's settings override), read at the next start; an `override.cfg`… (frames) | kind: ours; notes: provisional | owner 2026-12-09 (approval item 29); latency-fix-list-1209 #2, #3 | Client: GPU frame queue and swapchain (perf-batch1-1209…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: frame queue 1 (was 2), swapchain images 2 (was 3), read at start… | ☐ |
 | `R-2FD807F1` | **Client: fresh aim** | the converged shot's ray (the crosshair's, M20) is turned about the vertical through the drawn feet by the yaw the view has turned since the camera was placed, and its pitch raised by the pitch change (`FreshAim.Turn`); the origin's change of the rig offset… (degrees) | kind: ours | ours | Client: fresh aim: compare with SM1 with an overlaid screenshot taken from the same position. Ours: the converged shot's ray (the crosshair's, M20) is turned about the… | ☐ |
 | `R-62F9DEB4` | **Client: camera wall casts from the drawn head** | the follow camera is placed from the drawn position (M36), which after an early tick can be two ticks behind the simulation's (0.67 m sprinting, more at a jump-pack lift-off); its wall casts (M40-T6) now start from the drawn head too, or from the simulation's… (m) | kind: ours; confidence: medium | ours | Client: camera wall casts from the drawn head: compare with SM1 by measuring on a flat spot of the same map. Ours: the follow camera is placed from the drawn position (M36), which… | ☐ |
 
@@ -6878,6 +6881,8 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 |---|---|---|---|---|---|---|
 | `C-6823345C` | Tick, snapshot and interpolation rates | 30 Hz simulation, 30 Hz snapshots (20 before net/responsive), an adaptive 50 to 100 ms interpolation delay with up to a tick of extrapolation when a snapshot is late (100 fixed before; Musou Mode keeps 100) | The original's network rates | Provisional values in use; Network responsiveness | Tick, snapshot and interpolation rates: compare with SM1 by feel or video. Ours: 30 Hz simulation, 30 Hz snapshots (20 before net/responsive), an… | ☐ |
 | `C-4E879887` | Own marine's draw at flight speed (feel/flight-camera, 2026-11-30; client only, no protocol change; all profiles) | The original has no prediction layer (peer-hosted) | One steady clock per frame for the own draw and the client's ticks (instead of the jittering wall clock and a clamp at 1), a spring blend of each tick's step that carries across ticks and does not overshoot at a stop, and a reconciliation fade limit from the speed and the replayed ticks (3 to 12 m instead of a fixed 3… | Player feel batch item 3 (the drawn marine stalled and leapt in a jump-pack flight); `--old-draw-clock`, `--old-draw-blend`, `--old-correction-fade`, `--old-landing-step` (the tick step carried on past a stop), all of them and `--old-head-radius` `--old-flight-draw` (also implied by `--old-net-feel`) | Own marine's draw at flight speed (feel/flight-camera…: compare with SM1 with an overlaid screenshot taken from the same position. Ours: The original has no prediction layer (peer-hosted). | ☐ |
+| `C-B6A42F75` | Movement start and stop drawn at once (perf-batch1-1209 L4, 2026-12-09; client only, no protocol change; all profiles) | The original has no prediction layer (peer-hosted) | An update whose ticks start or stop the own movement shows the new draw pair on that frame instead of blending the step out (one frame sooner, about 8 ms); `--old-move-edge` | Responsive controls: "Client: movement start and stop drawn at once" | Movement start and stop drawn at once (perf-batch1-1209 L4…: compare with SM1 by timing a run over a known distance. Ours: The original has no prediction layer (peer-hosted). | ☐ |
+| `C-458BB8E5` | Vsync mode and frame buffering (perf-batch1-1209 L1-L3, 2026-12-09; client only; all profiles) | The original's own vsync and frame queue (not read) | Vsync on is Mailbox (FIFO fallback), the GPU frame queue 1 and swapchain 2; Options, Graphics: VSYNC MODE and FRAME BUFFERING, STANDARD restores the old FIFO and 2 / 3; `--vsync-fifo` | Responsive controls: "Client: vsync mode", "Client: GPU frame queue and swapchain" | Vsync mode and frame buffering (perf-batch1-1209 L1-L3…: compare with SM1 by feel or video. Ours: The original's own vsync and frame queue (not read). | ☐ |
 | `C-6FE9842D` | Input lead and own drawing (net/responsive, 2026-11-09; protocol 65) | The input lead is kept at a tick plus the measured jitter of the server's input slack (40 to 55 ms on a clean link) by a proportional clock slew with a jitter guard, and a client's own stall no longer adds to it (before: whole-tick steps that left it at 3 to 5); the own marine is drawn a tick sooner, from the newest… | The original was peer-hosted; its feel on a host and on a peer is unknown | Network responsiveness | Input lead and own drawing (net/responsive, 2026-11-09…: compare with SM1 by turning the view at full speed with the same input settings and timing a half turn. Ours: The input lead is kept at a tick plus the measured jitter of the… | ☐ |
 | `C-09A36C5F` | Lag compensation | Targets rewound to the shooter's view tick, capped at 15 ticks (500 ms); the view tick is honoured only back to the last acknowledged snapshot minus the interpolation delay and 4 ticks, and (SEC-1, protocol 98) only back to the measured round trip plus the input's wait on the server, the interpolation delay and 4 ticks | The original was peer-hosted, so it had no server rewind | Provisional values in use | Lag compensation: compare with SM1 by feel or video. Ours: Targets rewound to the shooter's view tick, capped at 15 ticks (500… | ☐ |
 | `C-11F01086` | Simultaneous shots | All shots of a tick resolve after everyone has moved: a shooter killed in the same tick still lands its shot (a trade) | The original's ordering | Provisional values in use | Simultaneous shots: compare with SM1 by feel or video. Ours: All shots of a tick resolve after everyone has moved: a shooter… | ☐ |

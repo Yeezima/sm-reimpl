@@ -24,6 +24,9 @@ public sealed partial class OptionsHost : CanvasLayer
     static OptionsHost? _current;
     static GameOptions _applied = GameOptions.Default;
     static readonly bool Bot = OS.GetCmdlineUserArgs().Contains("--bot");
+    /// <summary>perf-batch1-1209 L1: <c>--vsync-fifo</c>, the switch back for one run: vsync on is FIFO (the vsync before), whatever the Options row says.</summary>
+    public static readonly bool ForceFifo = OS.GetCmdlineUserArgs().Contains("--vsync-fifo");
+    static bool _startApplied;
     static readonly bool WindowLocked = DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase) || OS.GetCmdlineUserArgs().Contains("--test-window") || OS.GetCmdlineUserArgs().Contains("--ui-selftest");
 
     readonly ColorRect _brightness = new() { Name = "Brightness", MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
@@ -69,8 +72,20 @@ public sealed partial class OptionsHost : CanvasLayer
         _current?.ShowBrightness(options.Brightness);
         if (options.MuteUnfocused) Ensure(root);
         _current?.ApplyMute();
+        EngineOverrides.Sync(options.LowLatencyFrames);   // perf-batch1-1209 L2/L3: read at the next start
+        if (!_startApplied)
+        {
+            _startApplied = true;
+            // perf-batch1-1209 L1: the project starts in Mailbox; --vsync-fifo (any window, test runs included: it moves nothing) puts FIFO back. --disable-vsync stays off.
+            if (ForceFifo && DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Mailbox) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
+            GD.Print($"frame pacing: {EngineOverrides.Describe()}{(ForceFifo ? " (--vsync-fifo)" : "")}");
+        }
         if (!WindowLocked) ApplyWindow(root, options, before);
     }
+
+    /// <summary>perf-batch1-1209 L1: the vsync mode for the options: off Disabled; on Mailbox in the low-latency mode (not under <c>--vsync-fifo</c>), else Enabled (FIFO).</summary>
+    public static DisplayServer.VSyncMode VsyncModeFor(GameOptions o) =>
+        !o.Vsync ? DisplayServer.VSyncMode.Disabled : o.VsyncLowLatency && !ForceFifo ? DisplayServer.VSyncMode.Mailbox : DisplayServer.VSyncMode.Enabled;
 
     static void Ensure(Window root)
     {
@@ -87,7 +102,7 @@ public sealed partial class OptionsHost : CanvasLayer
 
     static void ApplyWindow(Window root, GameOptions now, GameOptions before)
     {
-        if (now.Vsync != before.Vsync) DisplayServer.WindowSetVsyncMode(now.Vsync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+        if (now.Vsync != before.Vsync || now.VsyncLowLatency != before.VsyncLowLatency) DisplayServer.WindowSetVsyncMode(VsyncModeFor(now));   // perf-batch1-1209 L1
         if (now.Window != before.Window)
             root.Mode = now.Window switch
             {
