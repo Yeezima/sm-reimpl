@@ -87,7 +87,9 @@ public partial class NetworkView
             var started = System.Diagnostics.Stopwatch.StartNew();
             _customMapPath = file ?? CustomMaps.Locate(name);
             GD.Print($"custom map {name}: file {(_customMapPath is null ? "(none found)" : System.IO.Path.GetFileName(_customMapPath))}{source switch { CustomMaps.PlaySource.Picked => " (picked with the developer tools)", CustomMaps.PlaySource.Given => " (--custom-map)", _ => " (found by its name)" }}");
-            _customMap = CustomMaps.LoadForPlay(name, _customMapPath, CompileOptions.ForPlay(_gameDir, textures: true));
+            // bots-custom-map-1209: a lean bot draws nothing, so it reads the SM1 pieces' meshes only, as the server does (the same solids and hash); their textures pushed a big map's load
+            // past the 675 MB GC heap a bot gets on the VM (smbots' MemoryMax 900M), the load failed and the Hello went out with map hash 0 (MapMismatch).
+            _customMap = CustomMaps.LoadForPlay(name, _customMapPath, CompileOptions.ForPlay(_gameDir, textures: !Lean));
             CurrentCustomMapFile = _customMapPath is null ? null : System.IO.Path.GetFullPath(_customMapPath);
             if (_customMap.Decor is { Placements.Count: > 0 } decor)
                 GD.Print($"custom map {name}: {decor.Placements.Count} SM1 / model placements, {decor.Triangles:N0} solid triangles from this install ({started.Elapsed.TotalSeconds:0.0} s)");
@@ -107,6 +109,9 @@ public partial class NetworkView
         }
         map = _customMap.Content;
         GD.Print($"custom map {name}: {_customMap.SolidCount} solid pieces, {map.StartAreas.Count} start areas, {map.ControlPoints.Count} capture points; hash {_customMap.Hash:X16}; nothing read from the install");
+        // bots-custom-map-1209: a lean bot keeps only the content (collision, spawns, points); the compiled pieces, SM1 placements and document are for drawing (MapmakerVisuals,
+        // ExtrasMapLook), which a lean bot never runs, and freeing them before the collision world is built keeps a big map's load under the bot's heap.
+        if (Lean) _customMap = null;
     }
 
     /// <summary>The scene of the Classic map a custom map is drawn with (read on the worker by <see cref="ExtrasMapLook"/>; null: no look set, plain daylight).</summary>

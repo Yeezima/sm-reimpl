@@ -518,6 +518,8 @@ public partial class NetworkView : Node3D
             {
                 _goneNoted = true;   // added content E1: say why in the console too (a --content or --ork-data mismatch names the server's profile)
                 if (_mapRefusal is not null) GD.PrintErr(_mapRefusal);   // a map this PC refused to load (Mapmaker look in play): the plain reason first
+                // bots-custom-map-1209: the map load failed here (the Hello then carries map hash 0 and the server says MapMismatch): the local reason, which the refusal alone hid
+                else if (_client.MapLoadFailure is { } mapError) GD.PrintErr($"map '{_client.MapName}' was not loaded on this client: {mapError}");
                 GD.PrintErr($"rejected by the server: {_client.RejectedBecause}{(string.IsNullOrEmpty(_client.RejectDetail) ? "" : " (" + _client.RejectDetail + ")")}" +
                             (_bot ? "; the bot ends (exit code 4)." : ""));
                 if (_bot) GetTree().Quit(4);   // a refused bot (bots.cmd against a server with another profile) must not idle forever
