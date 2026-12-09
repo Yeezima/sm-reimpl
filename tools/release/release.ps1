@@ -56,6 +56,11 @@
                          "3 - Host a match on this PC.cmd" starts server\SmServer.exe, game\sm-reimpl.console.exe joins it as a bot, and
                          "2 - Play.cmd" starts game\sm-reimpl.exe, whose HOST A MATCH (auto) must find server\ and join it
 .PARAMETER GameDir       the game install, for the guard (files identical to the install are refused) and the smoke test; default: found as client.cmd does
+.PARAMETER MapsDir       a folder of Mapmaker maps: every *.smmap in it (not its subfolders) is bundled into the playtest zip as game\maps\<file> and
+                         server\maps\<file>, the "maps" folder beside each program (the game and the server start in their own folders, and
+                         a custom map is looked up by its name in "maps" there; src/SmMapmaker/Extras/CustomMaps.cs SearchDirs). The files are
+                         copied as they are (never changed, never committed); the content guard scans them and the smoke test checks they were
+                         installed from the parts. Without it nothing is bundled. Not with -SkipClient.
 .PARAMETER Publish       OWNER ONLY. After a clean re-scan: gh release create <tag> --repo Yeezima/sm-reimpl-releases --draft --prerelease with the playtest
                          zip as the only asset and RELEASE-NOTES.md as the description (the zip's SHA-256 is in it).
                          <tag> is v<git describe> when git describe finds a version tag (v<digit>...; archive/* and other tags are ignored), else tester-<commit date>-<short sha> (a bare hash).
@@ -103,7 +108,7 @@
 param(
     [string]$Commit,
     [switch]$AllowDirty, [switch]$PrepareOnly, [switch]$SkipClient, [switch]$SkipServer, [switch]$SkipBuild, [switch]$Smoke, [switch]$NoAshfallKit,
-    [string]$GameDir,
+    [string]$GameDir, [string]$MapsDir,
     [switch]$Publish, [switch]$ServerAssets, [switch]$NoDraft, [Alias('WhatIf')][switch]$DryRun,
     [switch]$Ship, [switch]$SkipTests, [switch]$Draft, [switch]$Supersede, [switch]$NotPrerelease, [switch]$NoPush, [switch]$AllowEmptyNotes, [switch]$Playtest, [switch]$ArchiveOnly, [switch]$KeepPrevious,
     [switch]$Linux, [switch]$LinuxBots, [switch]$FullZip, [switch]$NoFullZip,
@@ -320,6 +325,19 @@ function Ensure-GodotLicences {
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash -ne $GodotLicenceFiles[$name]) { Remove-Item -LiteralPath $path; Fail "Godot's $name failed its pinned SHA-256 check." }
     }
     return $dir
+}
+
+# -MapsDir: the Mapmaker maps bundled beside the game and the server (game\maps\, server\maps\). Read only; checked before anything is built.
+$MapFiles = @()
+if ($MapsDir) {
+    if (-not (Test-Path -LiteralPath $MapsDir -PathType Container)) { Fail "-MapsDir '$MapsDir' is not a folder." }
+    if ($SkipClient) { Fail '-MapsDir bundles maps into the playtest zip; it cannot be combined with -SkipClient.' }
+    $MapFiles = @(Get-ChildItem -LiteralPath $MapsDir -File | Where-Object { $_.Extension -eq '.smmap' } | Sort-Object Name)
+    if ($MapFiles.Count -eq 0) { Fail "-MapsDir '$MapsDir' holds no *.smmap file." }
+    # The game and the server refuse a map file larger than this (CustomMaps.MaxFileBytes): such a file would ship but never play.
+    foreach ($mf in $MapFiles) { if ($mf.Length -gt 8000000) { Fail "The map $($mf.Name) is larger than 8 MB; the game would refuse it." } }
+    if ($SkipBuild) { Write-Warning '-SkipBuild: -MapsDir changes nothing (the packages are not built again).' }
+    foreach ($mf in $MapFiles) { Write-Host ('  map to bundle: {0} ({1:N0} KB, SHA-256 {2})' -f $mf.Name, ($mf.Length / 1KB), (Get-FileHash -Algorithm SHA256 -LiteralPath $mf.FullName).Hash.ToLowerInvariant()) }
 }
 
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail 'git is required.' }
@@ -1036,6 +1054,7 @@ if ($Ship -and $ArchiveOnly) {
 if ($Ship -and $DryRun) {
     Step "Ship DRY RUN: nothing is built, published, committed or stopped"
     Write-Host "  would build: $PlaytestName.zip and its parts ($(Split-Path -Leaf $Zips.parts) and parts\), the win64 server package$(if ($Linux) { ', the linux-x64 server package' }) and the source zip; content guard; smoke test (install from the parts; 127.0.0.1, ports 27141-27199)"
+    if ($MapFiles.Count -gt 0) { Write-Host "  would bundle $($MapFiles.Count) map(s) into game\maps and server\maps: $(($MapFiles | ForEach-Object Name) -join ', ')" }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     # The upload: which parts the parts release lacks. Needs this version's parts from an earlier build (release.cmd) to say it exactly.
     $ghReady = [bool](Get-Command gh -ErrorAction SilentlyContinue)
@@ -1340,6 +1359,17 @@ if (-not $SkipBuild) {
         Copy-Item -LiteralPath $mmStage -Destination (Join-Path $d 'mapmaker') -Recurse
         # server\: the bundled win64 server (HOST A MATCH and the Host scripts start it).
         Copy-Item -LiteralPath $serverWinDir -Destination (Join-Path $d 'server') -Recurse
+        # maps\ beside the game and the server (-MapsDir): both start in their own folders (2 - Play.cmd, the launcher, HOST A MATCH, the Host scripts) and
+        # look a custom map up by name in maps\ there, so a server playing it and a client joining it find the same file. Copied byte for byte.
+        foreach ($mf in $MapFiles) {
+            foreach ($sub in 'game', 'server') {
+                $to = Join-Path $d "$sub\maps\$($mf.Name)"
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+                Copy-Item -LiteralPath $mf.FullName -Destination $to
+                if ((Sha256 $to) -ne (Sha256 $mf.FullName)) { Fail "The map $($mf.Name) did not copy intact into $sub\maps." }
+            }
+        }
+        if ($MapFiles.Count -gt 0) { Write-Host "  Maps bundled into game\maps and server\maps: $(($MapFiles | ForEach-Object Name) -join ', ')" }
         # source\: the GPL source offer of exactly this build.
         New-Item -ItemType Directory -Force -Path (Join-Path $d 'source') | Out-Null
         Copy-Item -LiteralPath $Zips.source -Destination (Join-Path $d 'source')
@@ -1543,6 +1573,15 @@ if ($Smoke) {
         Write-Host "  top level: $($top -join ' | ')"
         foreach ($p in $LauncherTop, 'game\sm-reimpl.exe', 'game\sm-reimpl.console.exe', 'game\Launcher.ps1', 'server\SmServer.exe', "source\$SourceZipName", 'notes\VERSION.txt', 'notes\LICENSE.txt', 'mapmaker\project.godot', 'mapmaker\bin\Mapmaker.dll') {
             if (-not (Test-Path -LiteralPath (Join-Path $pkg $p))) { $fail = $true; Write-Host "  missing: $p" -ForegroundColor Red }
+        }
+        # 1a. The bundled maps (-MapsDir): installed beside the game and the server, the same bytes as the folder they came from.
+        foreach ($mf in $MapFiles) {
+            foreach ($sub in 'game', 'server') {
+                $p = Join-Path $pkg "$sub\maps\$($mf.Name)"
+                if (-not (Test-Path -LiteralPath $p)) { $fail = $true; Write-Host "  missing: $sub\maps\$($mf.Name)" -ForegroundColor Red }
+                elseif ((Sha256 $p) -ne (Sha256 $mf.FullName)) { $fail = $true; Write-Host "  differs from -MapsDir: $sub\maps\$($mf.Name)" -ForegroundColor Red }
+                else { Write-Host "  map: $sub\maps\$($mf.Name) installed (same SHA-256 as -MapsDir)" -ForegroundColor Green }
+            }
         }
         # 1b. The launcher starts headless and checks the unpacked build against notes\CONTENTS-SHA256.txt (no network, writes nothing).
         $lexe = Join-Path $pkg $LauncherTop

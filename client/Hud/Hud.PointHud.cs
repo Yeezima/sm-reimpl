@@ -14,6 +14,12 @@ namespace SmClient;
 // everything coloured directly (the words, bars, banners, the NEW corner row) in SegPoints, which has no recolour, so each coloured draw gets one colour treatment. --old-point-markers keeps the old HUD.
 public sealed partial class Hud
 {
+    /// <summary>
+    /// <c>--old-point-fade</c> (restore switch, bug batch 10): a point's in-world marker fades to 60 % opacity from 25 to 70 m again (plate 2's far opacity); by default it keeps its opacity at any
+    /// distance, so a point beyond cover reads through the level as SM1's decorator does (<see cref="PointHudRules.FarAlpha"/>).
+    /// </summary>
+    public static readonly bool OldPointFade = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-fade") >= 0;
+
     /// <summary><c>--point-icons original|new</c> (capture aid, not saved): the art for this run whatever the setting.</summary>
     static readonly PointIconMode? PointIconsArg = ReadPointIconsArg();
 
@@ -109,7 +115,7 @@ public sealed partial class Hud
             BeginScaledAbout(pos, _opt.PartScale(HudPart.PointMarkers));
             if (inWorld)
             {
-                var (alpha, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance);
+                var (alpha, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance, OldPointFade);
                 DrawOriginalMarker(p, pos, pts.StandardScale * fade, alpha);
             }
             else DrawOriginalMarker(p, pos, ObjectiveMarkerRules.MarkerScale * pts.EdgeScale, 1f);
@@ -165,7 +171,7 @@ public sealed partial class Hud
                 float alpha = look.Pulse ? ContestPulseNow : 1f, k;   // b8b rounds 3-4: the whole contested or capturing marker (art, word, bar) pulses
                 if (!pl.Pinned)
                 {
-                    var (a, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance);
+                    var (a, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance, OldPointFade);
                     alpha *= a; k = pts.StandardScale * fade;
                     if (d.PointBeamPreview) BeamPreview(pl.Pos, k);
                 }

@@ -50,8 +50,9 @@ public partial class NetworkView
         _gameSpace.AddChild(view.Markers);
         var fit = WarfrontFitRoot(_hudView);   // the squad's HUD and panel are laid out in the 1920 by 1080 space: fitted to the window and centred (W5c second pass)
         fit.AddChild(view.Hud);
-        // The squad panel (F4) is a menu: it stays usable under Hide HUD, so it sits in its own layer beside the HUD's (same layer number, above it), not under the hidden HUD; --no-hud hides it as before.
-        var panelLayer = new CanvasLayer { Name = "WarfrontSquadPanel", Layer = 1, Visible = !NoHud };
+        // The squad panel (F4) is a menu: it stays usable under Hide HUD, so it sits in its own layer, not under the hidden HUD; --no-hud hides it as before. Bug batch 10 review (finding 2): the lowest
+        // menu layer (15), over the respawn fade (10), the fallen screen (11) and the Tab scoreboard (12) as menus are, and still under the progression layer with its level-up picker (20) and the map peeks (50).
+        var panelLayer = new CanvasLayer { Name = "WarfrontSquadPanel", Layer = SmClient.Looks.DeathFadeLayers.LowestMenu, Visible = !NoHud };
         var panelFit = new SmClient.Extras.Warfront.WarfrontUiFit { Name = "WarfrontSquadPanelFit" };
         panelLayer.AddChild(panelFit);
         panelFit.AddChild(view.Panel);
