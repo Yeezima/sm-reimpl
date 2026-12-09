@@ -247,7 +247,9 @@ public class SharedCollisionMeshTests
         var content = new MapContent("cm_synthetic", "custom", [new HavokCollisionLayer(MapContent.CharacterLayer, v, i), new HavokCollisionLayer(MapContent.WeaponLayer, v, i)],
             [new MapSpawn("cm_spawn_a", new Vector3(0, 0, 1), 0f)], 42UL);
         var a = content.ToCollisionWorld();
-        var b = content.ToCollisionWorld(shareMeshes: true);
+        int between = 0;
+        var b = content.ToCollisionWorld(shareMeshes: true, betweenMeshes: () => between++);
+        Assert.Equal(1, between);   // the lean bot's compaction point between the two meshes
         Assert.True(b.Character.Shared && b.Weapons.Shared);
         Assert.False(a.Character.Shared);
         Assert.Equal(a.ContentHash, b.ContentHash);
