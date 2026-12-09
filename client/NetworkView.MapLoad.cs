@@ -127,7 +127,7 @@ public partial class NetworkView
         var map = generated ?? MapContent.Load(_gameDir, file); MemStep("map content");
         long contentMs = watch.ElapsedMilliseconds;   // polish pass P1: the LOADTIME line's stages
         SetLoadingCaption("BUILDING COLLISION");
-        var world = map.ToCollisionWorld(); MemStep("collision world");
+        var world = map.ToCollisionWorld(shareMeshes: Lean && !OldBotMapLoad); MemStep("collision world");   // bot-slim-1210: a lean bot's meshes share the level's triangles (NetworkView.Lean.cs)
         ulong hash = map.Hash;
         ExtrasMapCollision(name, ref world, ref hash);   // EXTRAS-HOOK: added content's solids beside the level, and the hash of the whole (Musou Mode's Stormbird)
         long worldMs = watch.ElapsedMilliseconds;
