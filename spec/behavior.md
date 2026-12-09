@@ -4645,7 +4645,7 @@ account name and had no bots; **every name and rule here is ours**. Code: `src/S
 The owner's request (card 38, 2026-12-09, verbatim): "add in a button to the interface options screen that allows a player to set a nickname to be used in warfront and classic pvp mode". Card 39: "Up to 24,
 anything ASCII"; "Keyboard + SKIP"; the mockups (plates 1, 2, 2b and 3) approved as shown. SM1 showed each player's Steam account name; **a typed nickname and every rule here is ours**. Code:
 `src/SmSim/PlayerNameText.cs` (the rule), `src/SmNet/Protocol.cs` (`Hello.Nickname`, the block), `src/SmServer/GameServer.Names.cs` (`NameHuman`), `client/Customizer/Model/GameOptions.cs` (saved),
-`client/Customizer/Model/NicknamePromptRule.cs`, `client/FrontEnd/OptionsView.Nickname.cs` (the row and field), `client/FrontEnd/NicknamePrompt.cs` (the first-start prompt). Tests: `NicknameTests`,
+`client/Customizer/Model/NicknamePromptRule.cs`, `client/FrontEnd/OptionsView.Nickname.cs` (the row), `client/FrontEnd/NicknameField.cs` (the field), `client/FrontEnd/NicknamePromptView.cs` (the first-start prompt). Tests: `NicknameTests`,
 `PlayerNameTests`, `GameOptionsTests`, the UI self-test's "nickname" checks.
 
 | Parameter | Value | Units | Timing basis | Where | Source | Kind | Confidence |

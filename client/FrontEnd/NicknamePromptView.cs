@@ -19,7 +19,8 @@ public sealed partial class NicknamePromptView : Control
     public const string Note = "SKIP KEEPS YOUR PLAYER NUMBER. ASKED ONCE; CHANGE IT ANY TIME IN OPTIONS, INTERFACE.";
 
     /// <summary>The window in the shared frame's own v2 pixels (two slices taller than the Armoury prompt's, for the four lines): the frame, the field, the plates and the lines' centres.</summary>
-    const float FrameW = 736f, FieldW = 408f, FieldH = 40f, FieldY = 138f, InfoY = 100f, PlateW = 224f, PlateH = 42f, PlateGap = 40f, PlateY = 220f, NoteY = 298f;
+    /// <summary>Everything stands below the frame's rule (v2 y 116) and above its bottom strip (y 347 with the two slices), as plate 3 has the line well under the title plate.</summary>
+    const float FrameW = 736f, FieldW = 408f, FieldH = 40f, FieldY = 170f, InfoY = 146f, PlateW = 224f, PlateH = 42f, PlateGap = 40f, PlateY = 244f, NoteY = 318f;
     const int Slices = 2;
     static float FrameH => PanelFrame.OverlayH + PanelFrame.ExtraV2(Slices);
 
@@ -74,19 +75,19 @@ public sealed partial class NicknamePromptView : Control
     public override void _Ready()
     {
         Place();
-        Callable.From(() => { if (!IsInstanceValid(this) || Answer is not null) return; Field.GrabFocus(); Field.Edit(); Field.CaretColumn = Field.Text.Length; }).CallDeferred();   // plate 3: the field has the focus and the caret
+        Callable.From(() => { if (!IsInstanceValid(this) || Answer is not null) return; Field.StartEdit(); }).CallDeferred();   // plate 3: the field has the focus and the caret
     }
 
     /// <summary>The window centred at about half the screen's width (plate 3: about 1000 px of a 1920 px screen), every part on the frame's own grid.</summary>
     void Place()
     {
         if (Size.X < 8f || Size.Y < 8f) return;
-        float sv = Mathf.Max(0.2f, Mathf.Min(Size.X * 0.52f / FrameW, Size.Y * 0.56f / FrameH));
+        float sv = Mathf.Max(0.2f, Mathf.Min(Size.X * 0.575f / FrameW, Size.Y * 0.6f / FrameH));   // about 1100 px of a 1920 px screen (plate 3: about 1000; the shared frame's plate is smaller than the mockup's)
         var o = new Vector2(Mathf.Round((Size.X - FrameW * sv) / 2f), Mathf.Round((Size.Y - FrameH * sv) / 2f));
         Rect2 R(Rect2 r) => new(o + r.Position * sv, r.Size * sv);
         _frame.Position = o; _frame.Size = new Vector2(FrameW, FrameH) * sv;
-        var t = R(ConceptPanelPage.TitleRectV2); _title.Position = t.Position; _title.Size = t.Size;
-        ConceptPanelPage.FitTitle(_title, t.Size.X * 0.92f);
+        var t = R(ConceptPanelPage.TitleRectV2);
+        FitTitle(t);
         float lineH = 30f;
         var info = R(new Rect2(60f, InfoY - lineH / 2f, FrameW - 120f, lineH)); _info.Position = info.Position; _info.Size = info.Size;
         var note = R(new Rect2(60f, NoteY - lineH / 2f, FrameW - 120f, lineH)); _note.Position = note.Position; _note.Size = note.Size;
@@ -115,6 +116,25 @@ public sealed partial class NicknamePromptView : Control
         _confirm.FocusNext = _confirm.GetPathTo(_skip); _skip.FocusNext = _skip.GetPathTo(Field); _confirm.FocusPrevious = _confirm.GetPathTo(Field); _skip.FocusPrevious = _skip.GetPathTo(_confirm);
     }
 
+    /// <summary>
+    /// The title on the frame's painted plate: the largest size of the table (title, primary, plate) whose capitals fill at most 60 % of the plate's height (this window's plate is smaller than OPTIONS'),
+    /// centred on the plate even when the line is taller than it.
+    /// </summary>
+    void FitTitle(Rect2 plate)
+    {
+        var font = UiKit.ConceptFont();
+        int size = UiType.Px(UiType.Plate);
+        foreach (int unit in new[] { UiType.Title, UiType.Primary, UiType.Plate })
+        {
+            int px = UiType.Px(unit);
+            if (font.GetStringSize(_title.Text, HorizontalAlignment.Left, -1, px).X <= plate.Size.X * 0.92f && px * 0.72f <= plate.Size.Y * 0.6f) { size = px; break; }
+        }
+        _title.AddThemeFontSizeOverride("font_size", UiType.Snap(size));
+        float h = Mathf.Max(plate.Size.Y, font.GetHeight(UiType.Snap(size)));
+        _title.Size = new Vector2(plate.Size.X, h);
+        _title.Position = new Vector2(plate.Position.X, Mathf.Round(plate.Position.Y + (plate.Size.Y - h) / 2f));
+    }
+
     void PlacePlates(Vector2 o, float sv)
     {
         const float mid = FrameW / 2f;
@@ -130,7 +150,7 @@ public sealed partial class NicknamePromptView : Control
     {
         if (Answer is not null || !IsVisibleInTree() || !PadHost.IsBack(e)) return;
         GetViewport().SetInputAsHandled();
-        if (Field.IsEditing()) { Field.CancelEdit(); _confirm.GrabFocus(); }
+        if (Field.Editing) { Field.CancelEdit(); _confirm.GrabFocus(); }
         else Skip();
     }
 
