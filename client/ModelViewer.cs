@@ -757,6 +757,9 @@ public partial class ModelViewer : Node3D
         // The networked view waits until it is connected and the players are in view.
         // The loading screen (2026-11-07: black and LOADING alone) covers a join still connecting; the hint shows once the join failed (Esc works in both).
         if (_backHint is not null) _backHint.Visible = _network is { } hinted && hinted.ConnectionFailed;
+        // perf-batch1 re-review finding 2: a failed or lost join (rejected, kicked, disconnected, no answer) is out of the match: the menu cap while its message waits for Esc
+        // (a retry, rotation or profile switch drops the view and joins again, which sets it back).
+        if (_fromFrontEnd && _network is { ConnectionFailed: true }) SmClient.FrontEnd.OptionsHost.SetInMatch(false);
         LeaveCheckStep();   // fix/leave-cleanup test aid (ModelViewer.LeaveCheck.cs)
         if (TryMusouRetry()) return;   // a Classic PvP join refused because of the own Musou server: stopped, joined again (no message)
         if (TryProfileSwitch()) return;   // host rules M2: the server plays another Classic PvP profile: join again on it (no message)

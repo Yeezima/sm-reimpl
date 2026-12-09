@@ -490,9 +490,9 @@ public class FlightDrawTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(1, 1)]    // the Tactical class's roll, Jump pressed for one tick with the start
-    [InlineData(0, 10)]   // the Assault class's jump pack, Jump held 10 ticks with the start (the take-off)
-    public void A_start_together_with_an_evade_or_a_jump_pack_launch_blends_or_stays_within_a_tick(int playerClass, int jumpTicks)
+    [InlineData(1, 1, 0)]    // the Tactical class's roll, Jump pressed for one tick with the start: its step (spec: 562 mm) is over a tick's travel, so it blends
+    [InlineData(0, 10, 1)]   // the Assault class's jump pack, Jump held 10 ticks with the start (the take-off): its step (spec: 55 mm) is within a tick, so it is drawn at once
+    public void A_start_together_with_an_evade_or_a_jump_pack_launch_blends_or_stays_within_a_tick(int playerClass, int jumpTicks, int drawnAtOnce)
     {
         var config = EvadeTests.Config;
         PlayerInput Input(uint t, uint startAt) =>
@@ -510,6 +510,10 @@ public class FlightDrawTests(ITestOutputHelper output)
         Assert.True(on.C.MoveStartsAtOnce == 0 || on.C.LastMoveStartStep <= tickTravel, "drawn at once only with a step within a tick's travel at run speed");
         Assert.True(Math.Abs(extra) <= tickTravel + 1e-4, "the start frame differs from the blended draw by at most a tick's travel");
         Assert.Equal(on.Steps.Take(start), off.Steps.Take(start));
+        // perf-batch1 re-review finding 4: each case's outcome pinned, not "either".
+        Assert.Equal(drawnAtOnce, on.C.MoveStartsAtOnce);
+        if (drawnAtOnce == 0) Assert.Equal(off.Steps, on.Steps);   // the roll blends exactly as with --old-move-edge, every frame
+        else Assert.True(on.C.LastMoveStartStep <= tickTravel, "the take-off's step is within a tick's travel");
     }
 
     [Fact]

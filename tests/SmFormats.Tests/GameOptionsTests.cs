@@ -120,6 +120,17 @@ public sealed class GameOptionsTests
     public void Menus_stop_at_the_refresh_rate_with_low_latency_vsync_and_matches_keep_the_fps_cap(int cap, bool inMatch, bool mailbox, double hz, int expected) =>
         Assert.Equal(expected, GameOptions.FpsCapInForce(cap, inMatch, mailbox, hz));
 
+    [Theory]
+    // perf-batch1 re-review finding 1: Godot's own --max-fps (a harness's cap) is never lifted by the menu cap or a join; the lower cap wins; without one the rule is unchanged.
+    [InlineData(144, 0, 144)]   // no command-line cap: the rule
+    [InlineData(0, 0, 0)]
+    [InlineData(0, 60, 60)]     // in a match, uncapped by the rule: the harness's 60 stays (was 0: uncapped)
+    [InlineData(144, 60, 60)]   // menus at 144 Hz: the harness's lower 60
+    [InlineData(30, 60, 30)]    // a lower FPS CAP still wins
+    [InlineData(0, -1, 0)]      // nonsense from the engine counts as none
+    public void A_command_line_frame_cap_stays_in_force(int ruleCap, int commandLine, int expected) =>
+        Assert.Equal(expected, GameOptions.WithCommandLineCap(ruleCap, commandLine));
+
     [Fact]
     public void Wrong_values_are_limited()
     {

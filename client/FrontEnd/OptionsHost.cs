@@ -86,6 +86,7 @@ public sealed partial class OptionsHost : CanvasLayer
     {
         if (_startApplied) return;
         _startApplied = true;
+        _ = CommandLineCap;   // read Godot's own --max-fps before this host first writes the cap
         if (ForceFifo && DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Mailbox) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
         GD.Print($"frame pacing: frame queue {ProjectSettings.GetSetting("rendering/rendering_device/vsync/frame_queue_size")}, swapchain {ProjectSettings.GetSetting("rendering/rendering_device/vsync/swapchain_image_count")}, vsync requested {DisplayServer.WindowGetVsyncMode()}{(ForceFifo ? " (--vsync-fifo)" : "")}");
     }
@@ -109,8 +110,15 @@ public sealed partial class OptionsHost : CanvasLayer
     public static int FpsCapInForce(int fpsCap)
     {
         bool mailbox = DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Mailbox;
-        return GameOptions.FpsCapInForce(fpsCap, _inMatch, mailbox, mailbox && !_inMatch ? DisplayServer.ScreenGetRefreshRate() : -1.0);
+        return GameOptions.WithCommandLineCap(GameOptions.FpsCapInForce(fpsCap, _inMatch, mailbox, mailbox && !_inMatch ? DisplayServer.ScreenGetRefreshRate() : -1.0), CommandLineCap);
     }
+
+    static int _commandLineCap = -1;
+    /// <summary>
+    /// Godot's own <c>--max-fps</c> (a harness's cap, 0 = none), read once before this host first writes <see cref="Engine.MaxFps"/> (<see cref="Start"/>, or the first cap applied).
+    /// perf-batch1 re-review finding 1: the menu cap and a join used to overwrite it (a run with <c>--max-fps 60</c> through the front end played its match uncapped); it now stays in force.
+    /// </summary>
+    static int CommandLineCap => _commandLineCap >= 0 ? _commandLineCap : _commandLineCap = Math.Max(0, Engine.MaxFps);
 
     /// <summary>perf-batch1-1209 (owner card 35): puts the rule's frame cap in force when it differs from the last one put (bots keep their own cap: nothing).</summary>
     static void ApplyFpsCap()
