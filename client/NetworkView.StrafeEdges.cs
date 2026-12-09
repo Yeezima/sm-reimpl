@@ -17,7 +17,8 @@ namespace SmClient;
 /// <item>The original fade, on by default since leg-fade-default-1210 (owner 2026-12-10; <see cref="CharacterViewer.OriginalStrafeFade"/>): the graph's idle-to-run blend at the start
 /// (<see cref="CharacterViewer.OriginalStartBlend"/>) and no stop settle (the boots slide in the graphs' run-to-idle blend, as in the original). <c>--our-strafe-fade</c> restores the stop steps.</item>
 /// </list>
-/// Forward and backward starts and stops, sprints, turns, reversals and steady running are untouched. <c>--old-strafe-legs</c> restores all of it.
+/// The strafe items leave forward and backward starts and stops, sprints, turns, reversals and steady running untouched; the default original fade covers every start from standing and every stop.
+/// <c>--old-strafe-legs</c> restores all of it.
 /// </summary>
 public partial class NetworkView
 {
