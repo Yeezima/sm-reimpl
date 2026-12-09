@@ -9,3 +9,6 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Leave out changes a tester cannot notice (tooling, docs, refactors). Optional "### " headings group long lists.
 - Add your bullets in the same pull request as the change, when it merges.
 -->
+
+- This build has a new network version: everyone must update, and it does not play with earlier builds.
+- Set a nickname: the first time you start, a NICKNAME box asks for the name other players see in Warfront and Classic PvP (up to 24 letters, numbers and symbols). SKIP keeps your player number. Change it any time in Options, Interface.
