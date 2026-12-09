@@ -28,6 +28,19 @@ public static class PackageScanCommand
     public static readonly string[] MapmakerProjectExtensions = [".cs", ".uid", ".tscn", ".cfg", ".godot", ".csproj"];
     public const string MapmakerPrefix = "mapmaker/";
 
+    /// <summary>Mapmaker map files (<c>.smmap</c>, JSON text) are allowed only in the <c>maps</c> folder beside the game and the server, where <c>release.ps1 -MapsDir</c>
+    /// bundles the owner's maps (lead 52, 2026-12-09: Prison Yard); every content rule (user paths, secrets, game-data magic, install identity) still scans them.</summary>
+    public static readonly string[] MapFolderPrefixes = ["game/maps/", "server/maps/"];
+    public static readonly string[] MapFileExtensions = [".smmap"];
+
+    /// <summary>The binary profile: the type allowlist plus its folder-scoped extras (the Mapmaker project, the bundled maps).</summary>
+    public static void ApplyBinaryProfile(PackageScanner scanner)
+    {
+        scanner.AllowedExtensions = new HashSet<string>(BinaryProfileExtensions, StringComparer.OrdinalIgnoreCase);
+        scanner.ScopedExtensions[MapmakerPrefix] = new HashSet<string>(MapmakerProjectExtensions, StringComparer.OrdinalIgnoreCase);
+        foreach (var prefix in MapFolderPrefixes) scanner.ScopedExtensions[prefix] = new HashSet<string>(MapFileExtensions, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Test hook: called with each package path right before it is scanned (a test makes it throw to prove an unexpected crash exits 2).</summary>
     internal static Action<string>? BeforeScanHook;
 
@@ -169,11 +182,7 @@ public static class PackageScanCommand
             Console.Error.WriteLine("scan-package: --require-install, but the game install was not found or had no files to compare");
             return 2;
         }
-        if (binaryProfile)
-        {
-            scanner.AllowedExtensions = new HashSet<string>(BinaryProfileExtensions, StringComparer.OrdinalIgnoreCase);
-            scanner.ScopedExtensions[MapmakerPrefix] = new HashSet<string>(MapmakerProjectExtensions, StringComparer.OrdinalIgnoreCase);
-        }
+        if (binaryProfile) ApplyBinaryProfile(scanner);
         if (packages.Count == 0)
         {
             Console.Error.WriteLine("usage: smtool scan-package [--against <dir>]... [--against-install <game-dir|auto>] [--secrets <config.json>]... [--secrets-env] [--require-install] [--require-secrets] [--require-pack] [--profile binary] [--source-archive <entry prefix>]... [--index-cache <dir> [--rehash]] <zip|tar.gz|folder|file>...");

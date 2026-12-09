@@ -605,6 +605,26 @@ public sealed class PackageScannerTests : IDisposable
     static HashSet<string> BinaryProfile() => new(PackageScanCommand.BinaryProfileExtensions, StringComparer.OrdinalIgnoreCase);
 
     [Fact]
+    public void MapFilesAreAllowedOnlyInTheGameAndServerMapsFoldersAndStillScanned()
+    {
+        byte[] map = Text("{\n  \"format\": \"smmap\",\n  \"formatVersion\": 4,\n  \"name\": \"Test Yard\",\n  \"modes\": [\"annihilation\"],\n  \"objects\": []\n}\n");
+        // Allowed beside the game and the server (release.ps1 -MapsDir), with the command's own binary profile.
+        Assert.Empty(Scan(Zip(("game/maps/Test Yard.smmap", map)), PackageScanCommand.ApplyBinaryProfile));
+        Assert.Empty(Scan(Zip(("server/maps/Test Yard.smmap", map)), PackageScanCommand.ApplyBinaryProfile));
+        Assert.Empty(Scan(Zip((@"Game\Maps\a.SMMAP", map)), PackageScanCommand.ApplyBinaryProfile));         // backslash and case
+        // Anywhere else still an unexpected type.
+        var outside = Scan(Zip(("a.smmap", map), ("game/a.smmap", map), ("game/mapsx/a.smmap", map), ("server/a.smmap", map), ("mapmaker/maps/a.smmap", map),
+            ("notes/maps/a.smmap", map), ("game/maps/../a.smmap", map)), PackageScanCommand.ApplyBinaryProfile);
+        foreach (var entry in new[] { "a.smmap", "game/a.smmap", "game/mapsx/a.smmap", "server/a.smmap", "mapmaker/maps/a.smmap", "notes/maps/a.smmap", "game/maps/../a.smmap" })
+            Assert.Contains(outside, f => f.Rule == "unexpected-type" && f.Entry == entry);
+        // Only .smmap is added there, and every content rule still applies to a map file.
+        Assert.Contains(Scan(Zip(("game/maps/a.tscn", Text("[gd_scene]"))), PackageScanCommand.ApplyBinaryProfile), f => f.Rule == "unexpected-type");
+        Assert.Contains(Scan(Zip(("game/maps/a.smmap", Text(Fix(@"{ ""note"": ""C:\%U%\jdoe\maps"" }")))), PackageScanCommand.ApplyBinaryProfile), f => f.Rule == "absolute-user-path");
+        Assert.Contains(Scan(Zip(("server/maps/a.smmap", Text("OBPK").Concat(Filler(100)).ToArray())), PackageScanCommand.ApplyBinaryProfile), f => f.Rule == "game-format-magic");
+        Assert.DoesNotContain(PackageScanCommand.BinaryProfileExtensions, e => e == ".smmap");
+    }
+
+    [Fact]
     public void TheMapmakerProjectTypesAreAllowedOnlyUnderTheMapmakerFolder()
     {
         void Profile(PackageScanner s)
