@@ -25,6 +25,8 @@ public sealed partial class WeaponRig
     public static bool BendCables => !OldCables;
     /// <summary><c>--cable-stats</c> (test aid): every 5 s the cables' solve time per frame over every rig is printed.</summary>
     static readonly bool CableStats = OS.GetCmdlineUserArgs().Contains("--cable-stats");
+    /// <summary><c>--cable-load N</c> (test aid, the cost measurement): every cable is solved and posed N times a frame (N heavy-weapon marines' worth of work from one).</summary>
+    static readonly int CableLoad = Math.Max(1, Array.IndexOf(OS.GetCmdlineUserArgs(), "--cable-load") is var at and >= 0 && at + 1 < OS.GetCmdlineUserArgs().Length && int.TryParse(OS.GetCmdlineUserArgs()[at + 1], out var load) ? Math.Min(load, 64) : 1);
 
     /// <summary>A model's bendable cable: its rest shape and its skinned mesh (shared by every character carrying the model).</summary>
     sealed class CableAsset(CableRest rest, ArrayMesh mesh, Skin skin)
@@ -216,17 +218,20 @@ public sealed partial class WeaponRig
             }
             if (!ReferenceEquals(c.BoneName, c.Item.Bone)) { c.BoneName = c.Item.Bone; c.Bone = _skeleton.FindBone(c.Item.Bone); }
             if (c.Bone < 0) continue;
-            var weapon = _skeleton.GetBoneGlobalPose(c.Bone) * c.Item.Holder.Transform;
-            c.Solver.Solve(ToNum(weapon), ToNum(pack * c.WeaponBind), _capsules, down, CableTuning.Default);
-            var points = c.Solver.Points;
-            var rotations = c.Solver.Rotations;
-            for (int k = 0; k < points.Length; k++)
+            for (int repeat = 0; repeat < CableLoad; repeat++)
             {
-                c.Bones.SetBonePosePosition(k, new Vector3(points[k].X, points[k].Y, points[k].Z));
-                c.Bones.SetBonePoseRotation(k, new Quaternion(rotations[k].X, rotations[k].Y, rotations[k].Z, rotations[k].W));
+                var weapon = _skeleton.GetBoneGlobalPose(c.Bone) * c.Item.Holder.Transform;
+                c.Solver.Solve(ToNum(weapon), ToNum(pack * c.WeaponBind), _capsules, down, CableTuning.Default);
+                var points = c.Solver.Points;
+                var rotations = c.Solver.Rotations;
+                for (int k = 0; k < points.Length; k++)
+                {
+                    c.Bones.SetBonePosePosition(k, new Vector3(points[k].X, points[k].Y, points[k].Z));
+                    c.Bones.SetBonePoseRotation(k, new Quaternion(rotations[k].X, rotations[k].Y, rotations[k].Z, rotations[k].W));
+                }
+                if (CableStats) _statSolves++;
             }
             c.Solved = true;
-            if (CableStats) _statSolves++;
         }
         if (!CableStats || !prepared) return;
         _statTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
