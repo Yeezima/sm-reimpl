@@ -287,7 +287,7 @@ public readonly record struct KillView(int Sequence, int Killer, int Victim, Kil
 /// equipment item (index into <see cref="SimConfig.Thrown"/>, as <see cref="Loadouts.EquipmentIndex(SimConfig, PlayerState)"/> resolves it;
 /// -1 none or unknown), so clients know whether another player's use is a throw or combat stims (slim snapshot records carry no equipment).
 /// Protocol 41 (names/bot-lore): the player's display name (<see cref="PlayerNames"/>; "" none: shown as "P&lt;id&gt;"), at most
-/// <see cref="PlayerNames.MaxLength"/> Latin-1 characters, sanitised on writing and reading (<see cref="PlayerNames.Sanitise"/>). The server names test bots today.
+/// <see cref="PlayerNames.MaxLength"/> characters (Latin-1 then; printable ASCII since protocol 99), sanitised on writing and reading (<see cref="PlayerNames.Sanitise"/>). The server names test bots today.
 /// Protocol 50 (net/scoreboard-ping; ours): the player's round-trip time as the server measures it (<see cref="RttEstimator"/>), whole milliseconds
 /// 0..<see cref="RttEstimator.MaxMs"/>, or -1 when not known yet (<see cref="Protocol.UnknownPing"/> on the wire).
 /// </summary>
@@ -1011,7 +1011,7 @@ public static partial class Protocol
             {
                 // Scoreboard (protocol 10): tick, flags (1 teams, 2 friendly fire, 4 Seize Ground: protocol 11), score limit,
                 // time limit, [Seize Ground block], rows of 12 bytes (protocol 22: + the appearance version; protocol 40: 13, + the equipment item;
-                // protocol 41: + the display name, a length byte and 0..24 Latin-1 bytes; protocol 50: the u16 ping before the name; protocol 58: a flags byte after the ping).
+                // protocol 41: + the display name, a length byte and 0..24 bytes (printable ASCII since protocol 99); protocol 50: the u16 ping before the name; protocol 58: a flags byte after the ping).
                 w.U8((byte)Kind.Scoreboard); w.U32(b.ServerTick); int boardFlagsAt = w.Length; byte boardFlags = (byte)((b.Teams ? 1 : 0) | (b.FriendlyFire ? 2 : 0) | (b.Seize is null ? 0 : 4) | (b.Spectators is { Length: > 0 } ? 8 : 0)); w.U8(boardFlags);
                 w.U16(Count(b.ScoreLimit)); w.F32(float.IsFinite(b.TimeLimit) ? Math.Max(0f, b.TimeLimit) : 0f);
                 if (b.Seize is { } seize)
@@ -1045,7 +1045,7 @@ public static partial class Protocol
                     w.U8((byte)((e.Homer ? 1 : 0) | (Math.Clamp(e.SkillStep, 0, MaxSkillStep) << 1) | (counters ? RowCountersFlag : 0)));   // protocol 58: the row's flags (bit 0: a living Teleport Homer carrier); protocol 96: bits 1-3 the bot's skill step; protocol 98: bit 4 the counters follow
                     w.U8((byte)Math.Clamp(e.Headshots, 0, 255)); w.U8((byte)Math.Clamp(e.Assists, 0, 255));   // protocol 64: headshot kills and assists
                     if (counters) { w.U8((byte)Math.Clamp(e.Captures, 0, 255)); w.U8((byte)Math.Clamp(e.Uncaptures, 0, 255)); w.U8((byte)Math.Clamp(e.Defends, 0, 255)); }   // protocol 98 (W4b): captures, uncaptures, defends
-                    var name = Encoding.Latin1.GetBytes(PlayerNames.Sanitise(e.Name));   // protocol 41: the display name (0..24 Latin-1 bytes)
+                    var name = Encoding.ASCII.GetBytes(PlayerNames.Sanitise(e.Name));   // protocol 41: the display name (0..24 bytes; printable ASCII since protocol 99, the sanitiser's rule)
                     w.U8((byte)name.Length); w.Bytes(name);
                 }
                 if (b.Spectators is { Length: > 0 } spectators && listedSpectators > 0)
@@ -1056,7 +1056,7 @@ public static partial class Protocol
                     for (int k = 0; k < listed; k++)
                     {
                         w.I32(spectators[k].PlayerId);
-                        var name = Encoding.Latin1.GetBytes(PlayerNames.Sanitise(spectators[k].Name));
+                        var name = Encoding.ASCII.GetBytes(PlayerNames.Sanitise(spectators[k].Name));
                         w.U8((byte)name.Length); w.Bytes(name);
                     }
                 }
@@ -1653,7 +1653,7 @@ public static partial class Protocol
             if ((rowFlags & RowCountersFlag) != 0) { captures = r.U8(); uncaptures = r.U8(); defends = r.U8(); }   // protocol 98 (W4b): only when the row carries them
             int nameLength = r.U8();   // protocol 41: the display name
             if (nameLength > PlayerNames.MaxLength) return null;
-            string name = PlayerNames.Sanitise(Encoding.Latin1.GetString(r.Bytes(nameLength)));
+            string name = PlayerNames.Sanitise(Encoding.Latin1.GetString(r.Bytes(nameLength)));   // each byte read as one character, so the sanitiser drops any byte outside printable ASCII (ASCII decoding would turn it into a kept '?')
             if (team > (int)Team.Chaos || playerClass >= MaxClasses) return null;
             for (int j = 0; j < k; j++) if (rows[j].PlayerId == id) return null;   // one row per player
             rows[k] = new ScoreEntry(id, (Team)team, playerClass, kills, deaths, appearance, equipment == 255 ? -1 : equipment, name, ping == UnknownPing ? -1 : ping, (rowFlags & 1) != 0, headshots, assists, (rowFlags >> 1) & 7, captures, uncaptures, defends);
