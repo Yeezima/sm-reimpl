@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5071 spec table rows: **3823 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 952 rows of the changes document.
+Scanned 5075 spec table rows: **3827 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 953 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 608 | 533 | 474 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 150 | 104 | 127 | 56 | 3 |
+| Weapons (critical) | 154 | 108 | 130 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,15 +53,15 @@ Scanned 5071 spec table rows: **3823 tagged**, 816 not tagged (read from data wi
 | Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3823** | 3490 | 2602 | 1138 | 37 |
+| **All areas** | **3827** | 3494 | 2605 | 1138 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2549 |
-| confidence: medium | 1309 |
-| confidence: low | 1180 |
+| kind: ours | 2552 |
+| confidence: medium | 1311 |
+| confidence: low | 1181 |
 | notes: ours | 515 |
 | kind: interpretation | 495 |
 | notes: estimate | 445 |
@@ -84,8 +84,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: public (unverified) | 9 |
 | notes: guess | 6 |
 | kind: guess | 5 |
+| kind: inferred | 4 |
 | notes: approximation | 4 |
-| kind: inferred | 3 |
 | notes: unverified | 3 |
 | section: approximation | 3 |
 
@@ -1243,7 +1243,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (150)
+### Weapons (gameplay-critical) (154)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1351,6 +1351,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-F49B5988` | Stow scale | chainswords 0.9, power axe and chain axe 0.85, power swords and combat knives 0.8, others 1; applied uniformly about the handle node (factor) | kind: interpretation; confidence: medium | `stow_info/scale` | Stow scale: compare with SM1 by feel or video. Ours: chainswords 0.9, power axe and chain axe 0.85, power swords and… | ☐ |
 | `R-F97C040A` | Stowed lascannon | both lascannon models (`lascannon_mp_basic`, `chaos_lascannon_mp`) are stowed upright behind the backpack instead of on `MKR_Stow_Bolter`: handle on `RIG_SpineD` at (0, −0.57, 0.15) (up, forward, left), barrel 20° from straight up toward the marine's right… (m, degrees) | kind: ours; confidence: none (low) | ours (tuned against screenshots) | Stowed lascannon: compare with SM1 with an overlaid screenshot taken from the same position. Ours: both lascannon models (lascannon_mp_basic, chaos_lascannon_mp) are… | ☐ |
+| `R-96AC7000` | Heavy weapon cables: bent along a path (heavy-cables-1210, owner 2026-12-10) | the simulated parts of the three Space Marine heavy weapons (`plasmacannon_mp_basic` and `lascannon_mp_basic` `GEO_cable`, `heavybolter_mp_basic` `GEO_belt`) are bent each frame along a curve from the weapon to the backpack instead of drawn rigid in the bind… (m (samples about 0.07 m apart)) | kind: ours; confidence: medium | owner card "Bent along a path" 2026-12-10; the original simulates them (`*_sim` siblings, not decoded) | Heavy weapon cables: bent along a path (heavy-cables-1210…: compare with SM1 by feel or video. Ours: the simulated parts of the three Space Marine heavy weapons… | ☐ |
+| `R-9063BA8F` | Heavy weapon cables: anchors | both ends from the cable's own vertices in the bind pose (the weapon tree copies the rig: its `RIG_Prop_M_Chest` is the character's bind `RIG_Prop_M_Chest`, (0, 0.374, 1.667)): the end rings' centres. Plasma cannon: weapon end (−0.216, 0.544, 1.347) at the… (m, model space (Z up)) | kind: inferred | the models' vertices (measured 2026-12-10); the backpacks' bone from their object trees | Heavy weapon cables: anchors: compare with SM1 by feel or video. Ours: both ends from the cable's own vertices in the bind pose (the weapon… | ☐ |
+| `R-DF89D930` | Heavy weapon cables: sag and stretch | slack (the curve shorter than the rest length) becomes a downward sine bow of depth sqrt(4 L slack)/pi, at most 0.25 m; a curve more than 5 % longer than the rest length is pulled toward the straight line between its ends until it is within 5 % (or straight… (m, fraction) | kind: ours; confidence: low | ours | Heavy weapon cables: sag and stretch: compare with SM1 by feel or video. Ours: slack (the curve shorter than the rest length) becomes a downward… | ☐ |
+| `R-7725F0AA` | Heavy weapon cables: body capsules | the curve is pushed outside 11 capsules (both sides): torso `RIG_Pelvis`–`RIG_NeckA` 0.27 m; upper arm `UpperArm`–`Forearm` 0.11; forearm `Forearm`–`Hand` 0.12; hand `Hand`–`Finger11` 0.07; shoulder pad on `ShoulderPad`, (±0.435, −0.085, 1.80–1.90) bind pose… (m) | kind: ours; confidence: medium | ours (measured on the default armour, 2026-12-10) | Heavy weapon cables: body capsules: compare with SM1 by shooting at the edges of the head and body and noting where shots register. Ours: the curve is pushed outside 11 capsules (both sides): torso… | ☐ |
 | `R-74661FE1` | Weapon Versatility's primary on the thigh during melee | while a melee strike is shown, a Tactical with Weapon Versatility holsters the selected primary (the slot in hand: the first or the second primary) on the outside of the left thigh, barrel down along the leg: handle on `RIG_L_Thigh` at (0.20 down the leg… (m, weight) | kind: ours; confidence: none (low) | ours (bone frame measured in the rest pose; the spot to be tuned against screenshots) | Weapon Versatility's primary on the thigh during melee: compare with SM1 by feel or video. Ours: while a melee strike is shown, a Tactical with Weapon Versatility… | ☐ |
 | `R-B1CEE447` | Power weapon hit flash | a hit with the thunder hammer, power sword, power axe or daemon maul plays the data's `thunderhammer_dmg_body` and `thunderhammer_dmg_body_secondary` at the contact point (x0.85) and our layered cloud (`power_flash_cloud`, x1.15, additive soft sprites, about… (scale, seconds, opacity 0..1) | kind: estimate; confidence: none (low); notes: ours | ours (sized by eye against the trailer; the effects are the hammer's own data) | Power weapon hit flash: compare with SM1 by feel or video. Ours: a hit with the thunder hammer, power sword, power axe or daemon maul… | ☐ |
 | `R-67181DEE` | Generated melee hit sounds (`--generated-melee-hit-sound`, off by default since sound/original-hits) | sound A (power axe, power sword), 0.5 s: sine falling from 150 to 62 Hz in about 30 ms, decay 0.15 s, second harmonic at 0.35, rumble low-passed at 420 Hz, decay 0.12 s; sound B (thunder hammer, daemon maul), 0.8 s: 120 to 46 Hz, decay 0.26 s, rumble at 300… (s, dB, Hz) | kind: estimate; confidence: none (low); notes: ours | ours (owner 2026-11-02: bassier, not late, slightly quieter) | Generated melee hit sounds (--generated-melee-hit-sound…: compare with SM1 by listening A/B at the same distance and state. Ours: sound A (power axe, power sword), 0.5 s: sine falling from 150 to 62… | ☐ |
@@ -7445,6 +7449,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-A6BD3B61` | Devastator / Havoc stomp stays in place | the owner's decision (2026-10-31): no step forward, no lunge or burst, no coasting; fixes the slide from chaining the kick (click) and the stomp (F) | the body is held in place until the stomp's move-again branch; protocol 49 | "Stomp stays in place" | Devastator / Havoc stomp stays in place: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-5318F1D9` | Bolt tracer softness and armour-hit sparks (fx/bolt-tracer-impact, owner 2026-10-31) | Ours: the pooled bolt streaks are soft glow ribbons with a thin hot core (were flat hard ribbons); a hit on raised armour adds the data's `hit_ranged_armour_generic` sparks (two copies) on top of the weapon's own armour effect; client only, no protocol change; `--old-bolt-fx` restores both; `--old-bolt-tracer` still… | the owner's reference r6 shows thin streaks and a white-gold flash | the sizes and scales are estimates for a playtest | Bolt tracer softness and armour-hit sparks…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-4A7397B2` | Stowed lascannon hangs behind the backpack (visual/lascannon-stow, owner 2026-10-31) | Ours: the data's stow marker (lower back, barrel across to the right) lets the lascannon's 1.39 m barrel through the right forearm and leg, so the two lascannon models hang upright behind the Devastator's / Havoc's backpack on `RIG_SpineD`, the barrel 20 degrees from straight up toward the marine's right; the loyalist… | the data's `stow_info` marker for every weapon | "Stowed lascannon" | Stowed lascannon hangs behind the backpack…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
+| `C-4EA2E6B9` | Heavy weapon cables bent along a path (heavy-cables-1210, owner 2026-12-10) | Ours: the original simulates the plasma cannon's and lascannon's power cables and the heavy bolter's ammunition belt (the `*_sim` nodes beside them; the simulation data is not decoded); we bend each along a smooth curve every frame from the gun to the backpack plug, blended from the model's own bind-pose drape, with… | how the original's cable moves (stiffness, swing, collision) and whether it shows when stowed | "Heavy weapon cables: bent along a path" | Heavy weapon cables bent along a path (heavy-cables-1210…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-64125B52` | Weapon Versatility's primary hangs on the left thigh during melee; the knife leaves the hand as its exit starts (fix/versatility-knife-stow, owner 2026-11-07) | Ours: with the perk the selected primary hangs on the outside of the left thigh, barrel down, for the whole of a knife light combo or stun strike instead of riding the chest prop through the strike's clip (a spot fitted by eye on `RIG_L_Thigh`); the combat knife of a strike handed over to the legs is hidden once the… | the primary on the chest prop through the strike, the knife drawn to weight 0.25 | "Weapon Versatility's primary on the thigh during melee" | Weapon Versatility's primary hangs on the left thigh during…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-CC9ECC86` | Power weapons flash on a hit (fx/power-flash, owner 2026-11-01) | Ours (provisional approximation, to refine against the trailer): a melee hit with the thunder hammer, power sword, power axe or daemon maul plays the hammer's own `thunderhammer_dmg_body` and `_secondary` effects (original data) plus a layered soft cloud of the package's own sprites, bigger than a body; blue, the… | scale 0.6 to 1 x size 0.5 (was 1), hammer and maul only (was all four), opacity 0.4 (was 1), tint (0.8, 0.1, 1.0), cap 1 + 5 per 0.6 s, close camera x0.22 inside 1.2 m | "Power weapon hit flash" | Power weapons flash on a hit (fx/power-flash, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-9A181A60` | Generated on-hit sounds for melee weapons (fx/melee-hit-sound, owner 2026-11-01 and 2026-11-02; test switch `--generated-melee-hit-sound` since sound/original-hits, 2026-11-04) | Not the default any more: the owner replaced them with the original's sounds (next row). With `--generated-melee-hit-sound` (ours, provisional) the original on-hit sounds of the power axe and power sword (sound A, 0.5 s) and of the thunder hammer and daemon maul (sound B, 0.8 s) are replaced by deep impacts generated… | A: 62 Hz note, 0.5 s; B: 46 Hz note, 0.8 s; volume x0.5 | "Generated melee hit sounds" | Generated on-hit sounds for melee weapons…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
