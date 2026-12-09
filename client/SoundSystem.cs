@@ -484,13 +484,6 @@ public partial class SoundSystem : Node
         /// <summary>sound/classic-soundscape: the voice's mix at 0 m, computed at most once per <see cref="_now"/> (a class's target is relative to it).</summary>
         public VoiceMix Mix0;
         public double Mix0At = double.NaN;
-        /// <summary>perf-batch1-1209 S3: <see cref="Mix0"/> was evaluated with no live change able to reach the voice, from these inputs (kept while they stay the same).</summary>
-        public bool Mix0Free;
-        public SoundVoice? Mix0Voice;
-        public SoundLoudness Mix0Loud;
-        public RtpcVolumeCap Mix0Cap;
-        /// <summary>perf-batch1-1209 S3: the Options slider the voice follows (found once from <see cref="Event"/>).</summary>
-        public SmClient.Customizer.Model.SoundCategory? Category;
         public Node? Player;
         public required AudioStreamOggVorbis Stream;
         public required double Started;
@@ -918,29 +911,8 @@ public partial class SoundSystem : Node
         }
     }
 
-    // ---- perf-batch1-1209 A1 (identical output): the positioned players ask the physics space for no audio area ----
-
-    /// <summary>
-    /// <c>--old-sound-area-mask</c>: every positioned player keeps the engine's default area mask (1), so each one queries the physics space for an audio
-    /// <see cref="Area3D"/> (bus override or reverb) every physics frame, as before. By default the mask is 0: no code or map in the client makes an Area3D with
-    /// an audio bus override or a reverb bus (the engine defaults are off), so the query could never find one and the sound is the same. Static so a runtime A/B
-    /// (<c>--perf-ab sound-area</c>) can flip it; the players already made follow at the next frame.
-    /// </summary>
-    public static bool OldSoundAreaMask { get; set; } = OS.GetCmdlineUserArgs().Contains("--old-sound-area-mask");
-    bool _areaMaskApplied;
-
-    uint AreaMaskNow => OldSoundAreaMask ? 1u : 0u;
-
-    void ApplyAreaMask()
-    {
-        if (_areaMaskApplied == OldSoundAreaMask) return;
-        _areaMaskApplied = OldSoundAreaMask;
-        foreach (var c in GetChildren()) if (c is AudioStreamPlayer3D p3) p3.AreaMask = AreaMaskNow;
-    }
-
     public override void _Process(double delta)
     {
-        if (_areaMaskApplied != OldSoundAreaMask) ApplyAreaMask();   // perf-batch1-1209 A1: a runtime flip (the A/B aid)
         BeginSoundFrame();   // perf-fx-sound S1: the frame's camera, read once
         try { ProcessSoundFrame(delta); }
         finally
@@ -1340,7 +1312,6 @@ public partial class SoundSystem : Node
         {
             Name = $"Voice3D_{_created3D}", Bus = BusName, AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, MaxDistance = 0f,
             AttenuationFilterCutoffHz = 20500f, AttenuationFilterDb = 0f, DopplerTracking = AudioStreamPlayer3D.DopplerTrackingEnum.Disabled,
-            AreaMask = AreaMaskNow,   // perf-batch1-1209 A1: 0 = no audio-area query (OldSoundAreaMask)
         };
         AddChild(p);
         return p;
@@ -1417,7 +1388,8 @@ public partial class SoundSystem : Node
             // sound/classic-soundscape: another player's sound of a class is raised to its range target over its own level at 0 m, and (clear direction) darkened behind the listener.
             if (a.Offset.Scape != ScapeClass.None)
             {
-                mix = ClassicSoundscape.Apply(a.Offset.Scape, mix, Mix0Of(a), far);
+                if (a.Mix0At != _now) { a.Mix0 = Loudness.Evaluate(a.Voice, Shielded(a) ? null : _mods, a.Emitter.Id, _now, 0f, a.Params, RtpcCap); a.Mix0At = _now; }
+                mix = ClassicSoundscape.Apply(a.Offset.Scape, mix, a.Mix0, far);
             }
             if (Scape == ScapeMode.Clear && ListenerCamera() is { } cam && a.Emitter.Current - cam.GlobalPosition is var to && to.LengthSquared() > 1e-4f)
                 mix = mix with { Lpf = mix.Lpf + ClassicSoundscape.RearLpfFor(Scape, false, (-cam.GlobalTransform.Basis.Z).Dot(to.Normalized())) };
@@ -1425,60 +1397,10 @@ public partial class SoundSystem : Node
         if (a.Group >= 0 && SoundTuning.Live[a.Group] is { CustomFalloff: true } tuned && a.Voice.Is3D && distance is float dist)
         {
             // sound/tuning-tool: the owner's own distance curve for the group replaces the data's: the voice's level at 0 m, then the group's fall-off (the low-pass stays the data's at this distance).
-            mix = mix with { VolumeDb = Mix0Of(a).VolumeDb + tuned.FalloffDb(dist) };
+            if (a.Mix0At != _now) { a.Mix0 = Loudness.Evaluate(a.Voice, Shielded(a) ? null : _mods, a.Emitter.Id, _now, 0f, a.Params, RtpcCap); a.Mix0At = _now; }
+            mix = mix with { VolumeDb = a.Mix0.VolumeDb + tuned.FalloffDb(dist) };
         }
         return mix;
-    }
-
-    // ---- perf-batch1-1209 S3 (identical output): the mix at 0 m and the Options category gain are kept while their inputs stay the same ----
-
-    /// <summary>
-    /// <c>--old-sound-mix</c>: a voice's mix at 0 m (<see cref="Active.Mix0"/>) is evaluated again every frame, and its Options category is found from its event name
-    /// and turned into decibels for every volume, as before. By default the mix at 0 m is kept across frames while no live Set/Reset change can reach the voice
-    /// (no entry at all, or a protected voice that ignores them): its other inputs (the voice record, the loudness rule, the RTPC cap, the parameters copied at
-    /// the start) are compared, and the clock and the emitter id only matter through those changes. The category is found once per voice (its event never
-    /// changes) and its gain once per Options record. It also sets <see cref="VoiceMixer.OldModifierLookups"/>: by default a node or bus that no live change names skips the
-    /// change lookups (the same arithmetic on its own values). Static so a runtime A/B (<c>--perf-ab sound-mix</c>) can flip it; <c>--sound-update-verify</c> compares
-    /// every kept value with a fresh one bit for bit.
-    /// </summary>
-    public static bool OldSoundMix { get => _oldSoundMix; set { _oldSoundMix = value; VoiceMixer.OldModifierLookups = value; } }
-    static bool _oldSoundMix = InitOldSoundMix(OS.GetCmdlineUserArgs().Contains("--old-sound-mix"));
-    static bool InitOldSoundMix(bool old) { VoiceMixer.OldModifierLookups = old; return old; }
-
-    /// <summary>perf-batch1-1209 S3: the voice's mix at 0 m (at most once per <see cref="_now"/>, as before; kept across frames while nothing can change it).</summary>
-    VoiceMix Mix0Of(Active a)
-    {
-        if (a.Mix0At == _now) return a.Mix0;
-        bool free = !OldSoundMix && (_mods.Count == 0 || Shielded(a));
-        if (free && a.Mix0Free && ReferenceEquals(a.Mix0Voice, a.Voice) && a.Mix0Loud == Loudness && a.Mix0Cap == RtpcCap)
-        {
-            if (SoundUpdateVerify) VerifyNote(SameBits(a.Mix0, Loudness.Evaluate(a.Voice, Shielded(a) ? null : _mods, a.Emitter.Id, _now, 0f, a.Params, RtpcCap)), $"mix at 0 m of {a.Event} '{a.Emitter.Label}' kept");
-            a.Mix0At = _now;
-            return a.Mix0;
-        }
-        a.Mix0 = Loudness.Evaluate(a.Voice, Shielded(a) ? null : _mods, a.Emitter.Id, _now, 0f, a.Params, RtpcCap);
-        a.Mix0At = _now;
-        a.Mix0Free = free; a.Mix0Voice = a.Voice; a.Mix0Loud = Loudness; a.Mix0Cap = RtpcCap;
-        return a.Mix0;
-    }
-
-    SmClient.Customizer.Model.GameOptions? _catGainFor;
-    readonly float[] _catGain = new float[3];
-
-    /// <summary>perf-batch1-1209 S3: the Options volume of the voice's category in decibels (<see cref="SmClient.Customizer.Model.LiveOptions.GainDb"/>).</summary>
-    float CategoryGainDb(Active a)
-    {
-        if (OldSoundMix) return SmClient.Customizer.Model.LiveOptions.GainDb(SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event));
-        var cat = a.Category ??= SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event);
-        var options = SmClient.Customizer.Model.LiveOptions.Current;
-        if (!ReferenceEquals(options, _catGainFor))
-        {
-            for (int i = 0; i < _catGain.Length; i++) _catGain[i] = SmClient.Customizer.Model.LiveOptions.GainDb((SmClient.Customizer.Model.SoundCategory)i);
-            _catGainFor = options;
-        }
-        float db = _catGain[(int)cat];
-        if (SoundUpdateVerify) VerifyNote(SameBits(db, SmClient.Customizer.Model.LiveOptions.GainDb(SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event))), $"category gain of {a.Event} kept");
-        return db;
     }
 
     Camera3D? _listenerCam;
@@ -1499,7 +1421,7 @@ public partial class SoundSystem : Node
         bool raw = fx is { Raw: true };   // sound/mix-expand: raw skips our passes, filters and effects (SoundMixEffect remarks)
         var mix = raw ? MixOf(a) : MixOf(a).With(a.Offset);
         // ui/menu-rebuild: the Options menu's music, effects and voice volumes (0 dB at the default).
-        float db = mix.VolumeDb + (raw ? 0f : GlobalGainDb + (a.Footstep ? FootstepGainDb : 0f)) + CategoryGainDb(a) + SoundTuning.Live.GainDb(a.Group);   // sound/tuning-tool: the owner's group volume
+        float db = mix.VolumeDb + (raw ? 0f : GlobalGainDb + (a.Footstep ? FootstepGainDb : 0f)) + SmClient.Customizer.Model.LiveOptions.GainDb(SmClient.Customizer.Model.GameOptions.CategoryOf(a.Event)) + SoundTuning.Live.GainDb(a.Group);   // sound/tuning-tool: the owner's group volume
         if (!raw) db += SoundMixPass.TailGainDb(a.Offset.TailDb, _now - a.Started, a.Offset.TailHold, a.Offset.TailFade);   // sound/mix-and-reloads: the jump pack launch's tail; hit-signatures: a post's own hold and fade (the Extended armour crunch; review F6: lands with the a2 default)
         if (!raw && (a.Emitter.LiveDb != 0f || a.Emitter.LiveLpf != 0f)) { db += a.Emitter.LiveDb; mix = mix with { Lpf = Math.Clamp(mix.Lpf + a.Emitter.LiveLpf, 0f, 100f) }; }   // weather W5: the Warfront wind bed's sheltered mix
         if (a.Emitter.Background && !raw) db += BackgroundDb;   // musou/soundscape-tuning: the far war ducks under close combat (0 outside Musou Mode)
