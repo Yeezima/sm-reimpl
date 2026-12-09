@@ -625,6 +625,35 @@ public sealed class PackageScannerTests : IDisposable
     }
 
     [Fact]
+    public void MapFolderScopeRefusesLookalikePathsHiddenArchivesAndSecrets()
+    {
+        // The release-maps review's guard gaps (finding 7, 2026-12-09): each of these was refused by reading; now pinned.
+        byte[] map = Text("{ \"format\": \"smmap\", \"name\": \"Test Yard\", \"objects\": [] }");
+        string[] lookalikes = ["./game/maps/a.smmap", "C:/game/maps/a.smmap", "x/game/maps/a.smmap", "game/maps/a.\uFF53\uFF4D\uFF4D\uFF41\uFF50", "game/maps/a.smmap."];
+        var outside = Scan(Zip(lookalikes.Select(n => (n, map)).ToArray()), PackageScanCommand.ApplyBinaryProfile);
+        foreach (var entry in lookalikes)
+            Assert.Contains(outside, f => f.Rule == "unexpected-type" && f.Entry == entry);
+
+        // A map inside a nested zip carries the outer zip's name in front, so it is not "game/maps/".
+        var nested = Scan(Zip(("inner.zip", ZipBytes(("game/maps/a.smmap", map)))), PackageScanCommand.ApplyBinaryProfile);
+        Assert.Contains(nested, f => f.Rule == "unexpected-type" && f.Entry == "inner.zip!/game/maps/a.smmap");
+
+        // A ".smmap" that is really an archive: a zip is opened and its entries scanned; a gzip cannot be looked into and is refused.
+        var zipped = Scan(Zip(("game/maps/a.smmap", ZipBytes(("data/ebps.oppc", Text("harmless synthetic bytes"))))), PackageScanCommand.ApplyBinaryProfile);
+        Assert.Contains(zipped, f => f.Rule == "forbidden-extension" && f.Entry == "game/maps/a.smmap!/data/ebps.oppc");
+        byte[] gzip = [0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0, 0x03, 0x41, 0x41];
+        Assert.Contains(Scan(Zip(("server/maps/a.smmap", gzip)), PackageScanCommand.ApplyBinaryProfile), f => f.Rule == "unscannable-archive");
+
+        // A local secret value inside a map file is refused and never printed.
+        string config = Path.Combine(_root, "maps-secrets.json");
+        string hook = "https://example.invalid/hook/" + Guid.NewGuid().ToString("N");
+        File.WriteAllText(config, "{\"discord\":{\"webhookUrl\":\"" + hook + "\"}}");
+        var secret = Scan(Zip(("game/maps/a.smmap", Text("{ \"format\": \"smmap\", \"name\": \"" + hook + "\" }"))), s => { PackageScanCommand.ApplyBinaryProfile(s); s.AddSecretsFromConfig(config); });
+        Assert.Contains(secret, f => f.Rule == "local-secret-value" && f.Entry == "game/maps/a.smmap");
+        Assert.DoesNotContain(secret, f => f.ToString().Contains(hook, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TheMapmakerProjectTypesAreAllowedOnlyUnderTheMapmakerFolder()
     {
         void Profile(PackageScanner s)
