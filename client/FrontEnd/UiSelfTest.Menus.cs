@@ -435,7 +435,21 @@ public sealed partial class UiSelfTest
             ((UiKit.MenuChoice)FindButton(options, b => b.Text.Equals("WINDOW MODE", StringComparison.OrdinalIgnoreCase))!).Step(1);
             var resolutionRow = (UiKit.MenuChoice)FindButton(options, b => b.Text.Equals("RESOLUTION", StringComparison.OrdinalIgnoreCase))!;
             await Frames(3);
-            Check("options: the FPS cap reaches the engine", Engine.MaxFps == 60, Engine.MaxFps.ToString());
+            // perf-batch1-1209 (owner card 35): in the menus with LOW LATENCY vsync in force the engine gets the lower of the FPS CAP and the refresh rate (GameOptions.FpsCapInForce).
+            Check("options: the FPS cap reaches the engine (in the menus at most the refresh rate under LOW LATENCY)", Engine.MaxFps == OptionsHost.FpsCapInForce(60) && Engine.MaxFps is > 0 and <= 60,
+                  $"{Engine.MaxFps}; vsync {DisplayServer.WindowGetVsyncMode()}, refresh {DisplayServer.ScreenGetRefreshRate():F1} Hz");
+            // perf-batch1-1209 repair (finding 8): VSYNC MODE rests while VSYNC is OFF and comes back with it ON (its value kept).
+            var vsyncRow = (UiKit.MenuChoice)FindButton(options, b => b.Text.Equals("VSYNC", StringComparison.OrdinalIgnoreCase))!;
+            var vsyncModeRow = (UiKit.MenuChoice)FindButton(options, b => b.Text.Equals("VSYNC MODE", StringComparison.OrdinalIgnoreCase))!;
+            string modeValue = vsyncModeRow.Value;
+            bool vsyncAtStart = _services.Settings.Options.Vsync, followsAtStart = vsyncModeRow.Disabled == !vsyncAtStart;
+            vsyncRow.Step(1);
+            await Frames(2);
+            bool followsStepped = _services.Settings.Options.Vsync != vsyncAtStart && vsyncModeRow.Disabled == !_services.Settings.Options.Vsync;
+            vsyncRow.Step(1);
+            await Frames(2);
+            Check("options: VSYNC MODE rests while VSYNC is OFF", followsAtStart && followsStepped && _services.Settings.Options.Vsync == vsyncAtStart && vsyncModeRow.Disabled == !vsyncAtStart && vsyncModeRow.Value == modeValue,
+                  $"vsync at start {vsyncAtStart}: follows {followsAtStart}, stepped {followsStepped}, now rests {vsyncModeRow.Disabled}, {vsyncModeRow.Value}");
             Check("options: the render scale reaches the viewport", Mathf.IsEqualApprox(GetTree().Root.Scaling3DScale, 0.75f), GetTree().Root.Scaling3DScale.ToString());
             Check("options: brightness draws its pass", OptionsHost.BrightnessActive);
             Check("options: resolution waits for WINDOWED", resolutionRow.Disabled);
@@ -490,7 +504,7 @@ public sealed partial class UiSelfTest
             _services.UpdateSettings(_ => kept);
             await Frames(3);
             // The default master level (100 %) is +0.83 dB on the bus since the mix pass's 10 % boost (sound/mix-and-reloads), 0 dB with --sound-mix-classic.
-            Check("options: restored to the defaults", Engine.MaxFps == 0 && GetTree().Root.Scaling3DScale == 1f && !OptionsHost.BrightnessActive
+            Check("options: restored to the defaults", Engine.MaxFps == OptionsHost.FpsCapInForce(0) && GetTree().Root.Scaling3DScale == 1f && !OptionsHost.BrightnessActive
                   && Mathf.Abs(AudioServer.GetBusVolumeDb(0) - SoundMixPass.MasterBusDb(new GameOptions().MasterVolume, SoundSystem.MixClassic)) < 0.01f, $"fps {Engine.MaxFps} scale {GetTree().Root.Scaling3DScale} db {AudioServer.GetBusVolumeDb(0)}");
             _front.ShowMainMenu();
             await Frames(2);

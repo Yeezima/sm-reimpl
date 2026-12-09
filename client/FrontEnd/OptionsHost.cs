@@ -51,13 +51,13 @@ public sealed partial class OptionsHost : CanvasLayer
     /// <summary>Applies what changed since the last call; safe to call before the tree is ready.</summary>
     public static void Apply(GameOptions options)
     {
+        Start();   // perf-batch1-1209 repair (finding 3): before the bot's return, so --vsync-fifo and the frame pacing line hold for bots too
         if (Bot) return;
         var before = _applied;
         _applied = options;
         var root = Tree?.Root;
         if (root is null) return;
         SmClient.Customizer.FocusGlow.Ensure(root);   // ui/focus-glow: the focused control's soft white glow, every menu
-        if (options.FpsCap != before.FpsCap) Engine.MaxFps = options.FpsCap;
         // musou/perf-pass: the upscaler decides the scaling and, when FSR 2 is on, stands in for the anti-aliasing, so either change applies both (RenderQuality.Apply).
         RenderQuality.RenderScale = options.RenderScale;
         bool upscale = options.Upscale != before.Upscale && RenderQuality.ChooseUpscale(options.Upscale);
@@ -72,14 +72,54 @@ public sealed partial class OptionsHost : CanvasLayer
         _current?.ShowBrightness(options.Brightness);
         if (options.MuteUnfocused) Ensure(root);
         _current?.ApplyMute();
-        if (!_startApplied)
-        {
-            _startApplied = true;
-            // perf-batch1-1209 L1: the project starts in Mailbox; --vsync-fifo (any window, test runs included: it moves nothing) puts FIFO back. --disable-vsync stays off.
-            if (ForceFifo && DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Mailbox) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
-            GD.Print($"frame pacing: frame queue {ProjectSettings.GetSetting("rendering/rendering_device/vsync/frame_queue_size")}, swapchain {ProjectSettings.GetSetting("rendering/rendering_device/vsync/swapchain_image_count")}, vsync {DisplayServer.WindowGetVsyncMode()}{(ForceFifo ? " (--vsync-fifo)" : "")}");
-        }
         if (!WindowLocked) ApplyWindow(root, options, before);
+        ApplyFpsCap();   // after the vsync mode: the menu cap follows it (perf-batch1-1209, owner card 35)
+    }
+
+    /// <summary>
+    /// perf-batch1-1209 L1, once per run: the project starts in Mailbox; <c>--vsync-fifo</c> (any window, test runs and bots included: it moves nothing) puts FIFO back
+    /// (<c>--disable-vsync</c> stays off), and one "frame pacing:" line names the frame queue, the swapchain and the vsync mode requested (the engine does not report the mode the
+    /// driver gave: without Mailbox support it runs FIFO). Called from the first <see cref="Apply"/> and from the app's start (<c>ModelViewer._Ready</c>), so bots and a
+    /// <c>--connect</c> without a profile (which never apply the options) get it too.
+    /// </summary>
+    public static void Start()
+    {
+        if (_startApplied) return;
+        _startApplied = true;
+        if (ForceFifo && DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Mailbox) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
+        GD.Print($"frame pacing: frame queue {ProjectSettings.GetSetting("rendering/rendering_device/vsync/frame_queue_size")}, swapchain {ProjectSettings.GetSetting("rendering/rendering_device/vsync/swapchain_image_count")}, vsync requested {DisplayServer.WindowGetVsyncMode()}{(ForceFifo ? " (--vsync-fifo)" : "")}");
+    }
+
+    static bool _inMatch;
+    /// <summary>The frame cap this host last put in force (starts at the defaults' 0, "not touched", so a run that never changes it leaves the engine and Godot's own <c>--max-fps</c> alone).</summary>
+    static int _capInForce;
+
+    /// <summary>
+    /// perf-batch1-1209 (owner card 35): a match starts (true: <c>ModelViewer.StartNetwork</c>, a <c>--connect</c> or <c>--play-demo</c> launch) or ends (false: back to the front end).
+    /// The frame cap follows (<see cref="ApplyFpsCap"/>): the player's FPS CAP in a match, the menu cap outside one.
+    /// </summary>
+    public static void SetInMatch(bool inMatch)
+    {
+        if (_inMatch == inMatch) return;
+        _inMatch = inMatch;
+        ApplyFpsCap();
+    }
+
+    /// <summary>The frame cap the rule gives now for the FPS CAP <paramref name="fpsCap"/> (<see cref="GameOptions.FpsCapInForce"/>, with the vsync mode requested and the main window's screen's refresh rate).</summary>
+    public static int FpsCapInForce(int fpsCap)
+    {
+        bool mailbox = DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Mailbox;
+        return GameOptions.FpsCapInForce(fpsCap, _inMatch, mailbox, mailbox && !_inMatch ? DisplayServer.ScreenGetRefreshRate() : -1.0);
+    }
+
+    /// <summary>perf-batch1-1209 (owner card 35): puts the rule's frame cap in force when it differs from the last one put (bots keep their own cap: nothing).</summary>
+    static void ApplyFpsCap()
+    {
+        if (Bot) return;
+        int cap = FpsCapInForce(_applied.FpsCap);
+        if (cap == _capInForce) return;
+        _capInForce = cap;
+        Engine.MaxFps = cap;
     }
 
     /// <summary>perf-batch1-1209 L1: the vsync mode for the options: off Disabled; on Mailbox in the low-latency mode (not under <c>--vsync-fifo</c>), else Enabled (FIFO).</summary>

@@ -367,11 +367,32 @@ public sealed partial class GameClient
     /// <summary>perf-batch1-1209 L4: whether the input of <paramref name="tick"/> moves (a move axis not zero); null when it is not kept (none yet, acknowledged and dropped, a spectator).</summary>
     bool? MovingAt(uint tick) => _history.TryGetValue(tick, out var h) ? h.Input.MoveX != 0f || h.Input.MoveY != 0f : null;
 
-    /// <summary>perf-batch1-1209 L4: a movement start or stop between two inputs: both known and one moves, the other does not.</summary>
-    public static bool MoveEdge(bool? movingBefore, bool? movingAfter) => movingBefore is { } a && movingAfter is { } b && a != b;
+    /// <summary>perf-batch1-1209 L4: a movement start between two inputs: both known, the first still, the second moving. (A stop is not one: drawn at once it differed by 0.2 mm, review 2026-12-09.)</summary>
+    public static bool MoveStart(bool? movingBefore, bool? movingAfter) => movingBefore == false && movingAfter == true;
 
-    /// <summary>perf-batch1-1209 L4 diagnostics: updates whose ticks started or stopped the own movement.</summary>
-    public int MoveEdges { get; private set; }
+    /// <summary>
+    /// perf-batch1-1209 L4 (repair after the review, finding 4): a movement start is drawn at once only when the update ran exactly one tick (<paramref name="ticksRun"/>) and the step the
+    /// blend would take up (<paramref name="step"/>, metres) is at most <paramref name="maxStep"/> (one tick's travel at run speed). Several ticks in one update (a long frame, a hitch) or a
+    /// larger step (an evade or a jump-pack launch with a direction pressed in the same tick) blend as before; no step (nothing drawn ahead) blends.
+    /// </summary>
+    public static bool StartDrawnAtOnce(bool moveStart, uint ticksRun, float? step, float maxStep) =>
+        moveStart && ticksRun == 1 && step is { } s && float.IsFinite(s) && s <= maxStep;
+
+    /// <summary>perf-batch1-1209 L4 diagnostics: updates whose ticks started the own movement, those of them drawn at once, and the step of the last one (metres; NaN: none drawn ahead).</summary>
+    public int MoveStarts { get; private set; }
+    public int MoveStartsAtOnce { get; private set; }
+    public float LastMoveStartStep { get; private set; } = float.NaN;
+
+    /// <summary>perf-batch1-1209 L4: the step <see cref="BlendDrawnStep"/> would take up now (the course before against the new pair's point, a correction in the update left out); null when not drawn ahead.</summary>
+    float? PendingDrawStep(System.Numerics.Vector3? before, int correctionBefore)
+    {
+        if (before is not { } b) return null;
+        var (from, to, _) = DrawPair();
+        if (!from.Alive || !to.Alive) return null;
+        var pairNow = PairPoint();
+        if (CorrectionSerial != correctionBefore) pairNow -= LastCorrection;
+        return System.Numerics.Vector3.Distance(b, pairNow);
+    }
 
     /// <summary>Before this update's ticks: where the drawn position is on the current pair's own course now (its fraction not clamped at 1); null when not drawn ahead.</summary>
     System.Numerics.Vector3? DrawnOnCourse(TimeSpan now)

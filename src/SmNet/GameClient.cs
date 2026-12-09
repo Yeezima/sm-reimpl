@@ -54,8 +54,9 @@ public sealed record ClientOptions
     /// <summary>feel/flight-camera (ours): with the spring blend, at a stop (the new draw pair moves less than half as fast as the old: a landing, a wall) the tick's step is
     /// taken from the way the drawn marine went, so it does not overshoot and spring back; false: the step from the old pair's line carried on (Godot <c>--old-landing-step</c>).</summary>
     public bool StopStep { get; init; } = true;
-    /// <summary>perf-batch1-1209 L4 (ours, latency): an update whose ticks start or stop the own movement (the move stick or keys from rest to moving or back, <see cref="GameClient.MoveEdge"/>)
-    /// shows the new draw pair at once instead of blending its step out, so the start or stop is drawn on the frame that sampled it (it showed a frame later); other ticks blend as before.
+    /// <summary>perf-batch1-1209 L4 (ours, latency): an update that ran one tick starting the own movement (the move stick or keys from rest to moving, <see cref="GameClient.MoveStart"/>)
+    /// with a step of at most one tick's travel at run speed (<see cref="GameClient.StartDrawnAtOnce"/>) shows the new draw pair at once instead of blending its step out, so the start is drawn
+    /// on the frame that sampled it (it showed a frame later); other ticks, several ticks in one update and larger start steps blend as before.
     /// Presentation only: the prediction, the inputs sent and the server are unchanged. False: the step blended as before (Godot <c>--old-move-edge</c>).</summary>
     public bool MoveEdgeAtOnce { get; init; } = true;
     /// <summary>feel/flight-camera (ours): a reconciliation correction is faded up to <see cref="ViewSmoothing.CorrectionFadeLimit"/> (speed and replay length); false: the fixed
@@ -472,10 +473,18 @@ public sealed partial class GameClient
             _earlyRanAt = sched;
             EarlyTicks++;
         }
-        // perf-batch1-1209 L4: a movement start or stop is shown at once (the step left in, MoveEdgeAtOnce); every other tick or lead jump is blended (net/responsive: no jump in the drawn own position).
-        bool moveEdge = Tick != tickBefore && MoveEdge(movingBefore, MovingAt(Tick));
-        if (moveEdge) MoveEdges++;
-        if ((Tick != tickBefore || _nextTickAt != scheduleBefore + tickLength * (Tick - tickBefore)) && !(moveEdge && _options.MoveEdgeAtOnce)) BlendDrawnStep(drawnBefore, sched, correctionBefore);
+        // perf-batch1-1209 L4: a movement start is shown at once (the step left in, MoveEdgeAtOnce) when this update ran one tick and the step is at most a tick's travel at run speed;
+        // every other tick, lead jump, several ticks in one update or larger start step is blended (net/responsive: no jump in the drawn own position).
+        bool atOnce = false;
+        if (Tick != tickBefore && MoveStart(movingBefore, MovingAt(Tick)))
+        {
+            MoveStarts++;
+            float? step = PendingDrawStep(drawnBefore, correctionBefore);
+            LastMoveStartStep = step ?? float.NaN;
+            atOnce = _options.MoveEdgeAtOnce && StartDrawnAtOnce(true, Tick - tickBefore, step, _config.RunSpeed * (float)_config.TickSeconds);
+            if (atOnce) MoveStartsAtOnce++;
+        }
+        if ((Tick != tickBefore || _nextTickAt != scheduleBefore + tickLength * (Tick - tickBefore)) && !atOnce) BlendDrawnStep(drawnBefore, sched, correctionBefore);
         NoteDrawnFrame();   // feel/flight-camera
     }
 

@@ -83,6 +83,44 @@ public sealed class GameOptionsTests
     }
 
     [Fact]
+    public void An_old_file_without_the_vsync_mode_reads_low_latency_and_standard_round_trips()
+    {
+        // perf-batch1-1209 L1: a frontend.json written before VSYNC MODE (no "vsyncLowLatency") loads LOW LATENCY, the new default; STANDARD is saved and read back.
+        string dir = Directory.CreateTempSubdirectory("sm-options").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, FrontEndSettings.FileName), "{\"options\":{\"vsync\":true,\"fpsCap\":144,\"window\":\"Borderless\"}}");
+            var old = FrontEndSettings.Load(dir).Options;
+            Assert.True(old.VsyncLowLatency);
+            Assert.True(old.Vsync);
+            Assert.Equal(144, old.FpsCap);
+
+            var standard = GameOptions.Default with { VsyncLowLatency = false };
+            Assert.Null((FrontEndSettings.Default with { Options = standard }).Save(dir));
+            var back = FrontEndSettings.Load(dir).Options;
+            Assert.False(back.VsyncLowLatency);
+            Assert.Equal(standard, back);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    // perf-batch1-1209 (owner card 35): in the menus with LOW LATENCY (Mailbox) the lower of the FPS CAP and the refresh rate; in a match, or with vsync off or STANDARD, the FPS CAP.
+    [InlineData(0, false, true, 144.0, 144)]     // menus, UNLIMITED: the refresh rate
+    [InlineData(60, false, true, 144.0, 60)]     // menus, a cap under the refresh rate: the cap
+    [InlineData(240, false, true, 144.0, 144)]   // menus, a cap over the refresh rate: the refresh rate
+    [InlineData(0, false, true, 59.94, 60)]      // a fractional rate is rounded
+    [InlineData(0, true, true, 144.0, 0)]        // in a match (the pause menu too): the FPS CAP, uncapped
+    [InlineData(120, true, true, 60.0, 120)]
+    [InlineData(0, false, false, 144.0, 0)]      // FIFO (STANDARD, --vsync-fifo) or vsync off: unchanged
+    [InlineData(90, false, false, 60.0, 90)]
+    [InlineData(0, false, true, -1.0, 0)]        // the refresh rate not read (-1, 0, NaN): no menu cap
+    [InlineData(60, false, true, 0.0, 60)]
+    [InlineData(0, false, true, double.NaN, 0)]
+    public void Menus_stop_at_the_refresh_rate_with_low_latency_vsync_and_matches_keep_the_fps_cap(int cap, bool inMatch, bool mailbox, double hz, int expected) =>
+        Assert.Equal(expected, GameOptions.FpsCapInForce(cap, inMatch, mailbox, hz));
+
+    [Fact]
     public void Wrong_values_are_limited()
     {
         var o = new GameOptions(WindowWidth: 5, FpsCap: 7, RenderScale: 9f, Brightness: float.NaN, MasterVolume: -2f, AimSensitivity: 100f).Clamped();
