@@ -4,7 +4,7 @@ using Godot;
 namespace SmClient;
 
 /// <summary>
-/// heavy-cables-1210 capture aid: <c>--spectate cam:cable-back</c>, <c>cam:cable-side</c> and <c>cam:cable-plug</c> follow the own marine exactly (the "cam:" path: no springs, cast or
+/// heavy-cables-1210 capture aid: <c>--spectate cam:cable-back</c>, <c>cam:cable-side</c> and <c>cam:cable-plug</c> (<c>cam:cable-tour</c>: each in turn for 5 s of frames) follow the own marine exactly (the "cam:" path: no springs, cast or
 /// push-out), framed from his own bones each frame: behind him, from the side of the backpack plug, and a close crop of the plug (the bent cable's pack end). For the cable footage and
 /// stills (live or in a <c>--play-demo</c> replay). Nothing else reads it.
 /// </summary>
@@ -32,8 +32,9 @@ public partial class NetworkView
         var focus = spine + Vector3.Down * 0.15f;
         Vector3 eye, target;
         string view = Spectate[4..].ToLowerInvariant();
-        bool hasPlug = _local.Weapons is { } rig && rig.TryCableEnds(out _, out var plug, out _, out _);
-        if (!hasPlug) plug = focus;
+        if (view == "cable-tour") view = (Engine.GetProcessFrames() / 150 % 3) switch { 0 => "cable-back", 1 => "cable-side", _ => "cable-plug" };   // 5 s each at Movie Maker's 30 fps
+        var plug = focus;
+        if (_local.Weapons is { } rig && rig.TryCableEnds(out _, out var packEnd, out _, out _)) plug = packEnd;
         float side = Math.Sign((plug - spine).Dot(right)); if (side == 0f) side = 1f;
         if (view == "cable-side") { eye = focus + right * (side * 2.6f) + forward * 0.3f + Vector3.Up * 0.35f; target = focus + forward * 0.25f; }
         else if (view == "cable-plug") { eye = plug + right * (side * 0.55f) - forward * 0.6f + Vector3.Up * 0.25f; target = plug; }
