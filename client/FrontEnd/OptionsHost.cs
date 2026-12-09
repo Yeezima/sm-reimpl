@@ -72,13 +72,12 @@ public sealed partial class OptionsHost : CanvasLayer
         _current?.ShowBrightness(options.Brightness);
         if (options.MuteUnfocused) Ensure(root);
         _current?.ApplyMute();
-        EngineOverrides.Sync(options.LowLatencyFrames);   // perf-batch1-1209 L2/L3: read at the next start
         if (!_startApplied)
         {
             _startApplied = true;
             // perf-batch1-1209 L1: the project starts in Mailbox; --vsync-fifo (any window, test runs included: it moves nothing) puts FIFO back. --disable-vsync stays off.
             if (ForceFifo && DisplayServer.WindowGetVsyncMode() == DisplayServer.VSyncMode.Mailbox) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
-            GD.Print($"frame pacing: {EngineOverrides.Describe()}{(ForceFifo ? " (--vsync-fifo)" : "")}");
+            GD.Print($"frame pacing: frame queue {ProjectSettings.GetSetting("rendering/rendering_device/vsync/frame_queue_size")}, swapchain {ProjectSettings.GetSetting("rendering/rendering_device/vsync/swapchain_image_count")}, vsync {DisplayServer.WindowGetVsyncMode()}{(ForceFifo ? " (--vsync-fifo)" : "")}");
         }
         if (!WindowLocked) ApplyWindow(root, options, before);
     }

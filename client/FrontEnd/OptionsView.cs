@@ -433,11 +433,9 @@ public sealed partial class OptionsView : UiKit.MenuPage
         }, "F11 switches between fullscreen and the window, anywhere.");
         Add(_windowRow);
         Choice("Vsync", OffOn, O.Vsync ? 1 : 0, i => Set(x => x with { Vsync = i == 1 }));
-        // perf-batch1-1209 L1-L3 (ours): the latency fixes' switches back.
+        // perf-batch1-1209 L1 (ours): the latency fix's switch back.
         Choice("Vsync mode", ["STANDARD", "LOW LATENCY"], O.VsyncLowLatency ? 1 : 0, i => Set(x => x with { VsyncLowLatency = i == 1 }),
             "With vsync on: LOW LATENCY shows the newest finished frame at each refresh, without tearing or queued frames (standard vsync where the graphics driver lacks it). STANDARD is the classic vsync queue.");
-        Choice("Frame buffering", ["STANDARD", "LOW LATENCY"], O.LowLatencyFrames ? 1 : 0, i => Set(x => x with { LowLatencyFrames = i == 1 }),
-            "LOW LATENCY keeps one frame in flight on the graphics card instead of two. Takes effect when the game next starts.");
         var caps = GameOptions.FpsCaps;
         Choice("FPS cap", caps.Select(c => c == 0 ? "UNLIMITED" : c.ToString()).ToArray(), Array.IndexOf(caps, O.FpsCap), i => Set(x => x with { FpsCap = caps[i] }));
         // musou/perf-pass (the owner's brief, ours): FSR 2 upscaling, default off. On, its preset sets the 3D scale and it is the anti-aliasing, so the render scale and anti-aliasing rows rest.
