@@ -9,3 +9,4 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Leave out changes a tester cannot notice (tooling, docs, refactors). Optional "### " headings group long lists.
 - Add your bullets in the same pull request as the change, when it merges.
 -->
+- The Devastator's plasma cannon and lascannon cables and the heavy bolter's ammunition belt now stay plugged into the backpack in every move (standing, running, rolling, aiming, firing) and bend around the arm and shoulder pad instead of floating stiffly beside the marine. They are hidden while the weapon is on the back.

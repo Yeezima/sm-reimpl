@@ -145,7 +145,7 @@ public sealed class WeaponAssets
         var rigidMesh = new ArrayMesh();
         var magazineMesh = new ArrayMesh();
         var stowHiddenMesh = new ArrayMesh();   // visual/lascannon-stow: the simulated parts (cable) of a model whose stow is ours, drawn only in hand
-        bool splitSimulated = !attachment.IsWorn && WeaponStowSpots.HidesSimulatedWhenStowed(attachment);
+        bool splitSimulated = !attachment.IsWorn && (WeaponStowSpots.HidesSimulatedWhenStowed(attachment) || WeaponRig.BendCables);   // heavy-cables-1210: the cables are bent apart from the rigid mesh (WeaponRig.Cables.cs)
         Vector3 magazineCentre = Vector3.Zero, magazineSize = Vector3.Zero;
         string? magazineNode = null;
         var wornMeshes = new Dictionary<string, ArrayMesh>(StringComparer.Ordinal);
@@ -509,6 +509,7 @@ public sealed partial class WeaponRig
             item.Holder.AddChild(item.StowHidden = new MeshInstance3D { Name = "InHandOnly", Mesh = inHandOnly });
         item.Node.AddChild(item.Holder);
         _items.Add(item);
+        AddCable(item);   // heavy-cables-1210: the simulated parts bent from the weapon to the backpack (WeaponRig.Cables.cs)
     }
 
     /// <summary>
@@ -527,6 +528,7 @@ public sealed partial class WeaponRig
         _worn.Clear();
         _wornAssets.Clear();
         _packMeshes.Clear();
+        ClearCables();
     }
 
     /// <summary>
@@ -673,6 +675,7 @@ public sealed partial class WeaponRig
         if (mode == i.Mode && swung == i.Swung) return;
         i.Mode = mode; i.Swung = swung;
         i.Node.Visible = mode != 2;
+        ShowCable(i, mode == 1);   // heavy-cables-1210: the bent cable only in hand
         if (mode == 2) return;
         if (i.Bone != mount!.Bone) { i.Bone = mount.Bone; i.Node.BoneName = mount.Bone; }
         i.Holder.Transform = mode == 3 ? i.Thigh : swung ? i.SwingWield : inHand ? i.Wield : i.Stow;
