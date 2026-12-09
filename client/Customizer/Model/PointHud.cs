@@ -215,8 +215,8 @@ public static class PointHudRules
     /// <summary>
     /// Near and far (plate 2 "Near / far"; ours, low confidence: the SM1 stills set no distance): up to <see cref="NearDistance"/> m the marker is full size; from <see cref="FarDistance"/> m on it is at
     /// <see cref="FarScale"/> size (plate 2's far standard: 76 of 108 px); linear between. Its opacity no longer falls with distance (<see cref="FarAlpha"/> 1; bug batch 10, owner 2026-12-09: "capture points
-    /// waypoint isn't visible through cover", card "Always show through cover"): SM1's point decorator is seen through the level to 1000 m (<c>domination_point_decorator</c>,
-    /// <c>decorator_occlusion_distance</c> 1000), while plate 2's far opacity (<see cref="OldFarAlpha"/> 60 %, on top of the NEW standard's 75 %) left a point beyond cover a faint ghost the wall showed through
+    /// waypoint isn't visible through cover", card "Always show through cover"; owner card 37: "Drop the far fade (Recommended)"): SM1's point decorator has <c>decorator_occlusion_distance</c> 1000
+    /// (<c>domination_point_decorator</c>), read as seen through the level to 1000 m (an interpretation of the field name, medium confidence), while plate 2's far opacity (<see cref="OldFarAlpha"/> 60 %, on top of the NEW standard's 75 %) left a point beyond cover a faint ghost the wall showed through
     /// (45 % for the NEW art; the ORIGINAL triangle at 60 % and 70 % size all but vanished). <c>--old-point-fade</c> restores it.
     /// </summary>
     public const float NearDistance = 25f, FarDistance = 70f, FarAlpha = 1f, FarScale = 0.7f;

@@ -13,8 +13,8 @@ namespace SmClient;
 /// Death screen redesign M5 (lead 43; owner-approved 2026-12-01): Warfront's fallen screen on the networked view. While the viewer is downed or spectating as a fallen player (the stage model's fresh Down section),
 /// <see cref="WarfrontFallenScreen"/> shows FALLEN with the phase's countdown, the six rows and the footer in the Classic screen's frame and scale; it replaces the "DOWN 12 S" label and the spectate strip (a held
 /// joiner keeps the strip). The fade before the landing-zone return is the Classic rule (<see cref="SmClient.Looks.DeathFadeRules"/>: out over the last 2 s, black at the return, in over 1 s), on its own layer; a revive
-/// in place has none. Bug batch 10 (owner 2026-12-09): the fade is <see cref="SmClient.Looks.DeathFadeLayers.Fade"/>, over the HUD and the squad panel, under the fallen screen (the death screen's layer), the
-/// progression layer with its level-up picker, the map peeks and every menu. Switches: <c>--warfront-old-fallen</c> (the label, the strip, no fade, no panel: as before), and the Classic <c>--no-death-fade</c>. Test aid <c>--warfront-fallen-shots &lt;dir&gt;</c>.
+/// in place has none. Bug batch 10 (owner 2026-12-09): the fade is <see cref="SmClient.Looks.DeathFadeLayers.Fade"/>, over the HUD, under the fallen screen (the death screen's layer), the squad panel (a menu,
+/// review finding 2), the progression layer with its level-up picker, the map peeks and every menu. Switches: <c>--warfront-old-fallen</c> (the label, the strip, no fade, no panel: as before), and the Classic <c>--no-death-fade</c>. Test aid <c>--warfront-fallen-shots &lt;dir&gt;</c>.
 /// Nothing runs outside a Warfront match; the core's Classic screen stays out of Warfront through <see cref="WarfrontDeathScreen"/>. <b>Added content; kind ours.</b>
 /// </summary>
 public partial class NetworkView
@@ -50,13 +50,15 @@ public partial class NetworkView
     }
 
     /// <summary>
-    /// Bug batch 10: the fade sits under the progression layer so its level-up picker stays usable (<see cref="SmClient.Looks.DeathFadeLayers"/>); that layer's XP box and LEVEL banner are HUD, so they
-    /// fade out with the black (their opacity 1 - the fade's) as the HUD under the fade does.
+    /// The one writer of the progression layer's XP HUD opacity (<c>Hud.Modulate</c>; review b10 finding 1: two writers a frame, the last one won). Hidden (alpha 0) while the squad panel (F4) is open
+    /// or the war map is held, so neither has the XP box and LEVEL banner over it (as before bug batch 10); otherwise 1 - the fade's, because the fade sits under the progression layer so its level-up
+    /// picker stays usable (<see cref="SmClient.Looks.DeathFadeLayers"/>) and the XP box and banner are HUD, which goes dark with the black.
     /// </summary>
     void WarfrontXpUnderFade()
     {
         if (_wfProgression is not { } prog) return;
-        float a = 1f - (_wfFade?.Alpha ?? 0f);
+        bool aside = _wfSquad is { Panel.Visible: true } || _wfPeekHeld;
+        float a = aside ? 0f : 1f - (_wfFade?.Alpha ?? 0f);
         if (prog.Hud.Modulate.A != a) prog.Hud.Modulate = new Color(1f, 1f, 1f, a);
     }
 
