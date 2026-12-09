@@ -673,6 +673,10 @@ public partial class NetworkView
     /// <summary>Added content: install wargear files the effect catalogue also reads (no class carries them) and effect names the effect load also compiles; none without added content.</summary>
     partial void ExtrasEffectWargear(List<string> names, List<string> effects);
 
+    bool? _oldPlasmaGas;
+    /// <summary><c>--old-plasma-gas</c> (plasma-gas-1210): the plasma cannon's stop-fire gas follows its vents for 0.08 s only and then hangs in the air, as before.</summary>
+    bool OldPlasmaGas => _oldPlasmaGas ??= CmdFlag("old-plasma-gas");
+
     /// <summary>Barrel smoke when a player stops firing (0.3 s without a shot).</summary>
     void FxStopFireSmoke()
     {
@@ -687,7 +691,9 @@ public partial class NetworkView
             {
                 if (FxPlace(id, p.Marker) is not { } place) continue;
                 string marker = p.Marker;
-                var smoke = _fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => FxPlace(id, marker) : null, p.Lifetime, 0.0, false, _client is not null && id == _client.PlayerId ? FxPriority.Own : 0, tint: RaceTint(w.Wargear, p.Name), smokeRein: SmokeRein, followFor: AttachFollowSeconds);
+                float followFor = Bullets.PlasmaGasFollow.FollowsWholeLife(p.Name, p.Attached, OldPlasmaGas) ? float.PositiveInfinity : AttachFollowSeconds;   // plasma-gas-1210: the cannon's vent gas rides the gun (the data's attach rule)
+                var smoke = _fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => FxPlace(id, marker) : null, p.Lifetime, 0.0, false, _client is not null && id == _client.PlayerId ? FxPriority.Own : 0, tint: RaceTint(w.Wargear, p.Name), smokeRein: SmokeRein, followFor: followFor);
+                if (smoke is not null && p.Attached && Bullets.PlasmaGasFollow.IsPlasmaGas(p.Name)) MeltaFollowNote(smoke, id, marker, w.Wargear);   // --log-melta-follow measures the gas's gap to its marker too
                 if (smoke is not null) { float dust = 1f; ExtrasImpactDustShare(w.Wargear, ref dust); smoke.DustShare = dust * BoltSmoke.ShareFor(w.Wargear, OldBoltSmokeFx); }   // EXTRAS-HOOK: the autocannon's share; musou/autocannon-dust
             }
         }
