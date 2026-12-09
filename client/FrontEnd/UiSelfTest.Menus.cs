@@ -100,7 +100,9 @@ public sealed partial class UiSelfTest
                 var musouPage = _front.ExtrasPage!;
                 Check("menu: WARFRONT opens its page on the Warfront profile", musouPage.Visible && !_front.ShowsMainMenu && _services.Content == ContentProfiles.WarfrontProfile, _services.Content.ToString());
                 var musouRows = RowTexts(musouPage).Where(r => r != "ONLINE WARFRONT").ToList();   // the online row (on since 2026-11-20) is checked in the Warfront self-test
-                Check("menu: the Warfront page has the campaign, the friends' two ways in, the customizer and Back", musouRows.SequenceEqual(["NEW CAMPAIGN", "HOST FOR FRIENDS", "JOIN A FRIEND", "CUSTOMIZER", "BACK"]) || musouRows.SequenceEqual(["CONTINUE CAMPAIGN", "NEW CAMPAIGN", "HOST FOR FRIENDS", "JOIN A FRIEND", "CUSTOMIZER", "BACK"]), string.Join(", ", musouRows));
+                // Chaos Warfront's FACTION choice stands under NEW CAMPAIGN (its value, ALTERNATE by default, is checked in the Warfront self-test); the check was stale without it (followups-b11-1210).
+                var pageRows = musouRows.Select(r => r.StartsWith("FACTION: ", StringComparison.Ordinal) ? "FACTION" : r).ToList();
+                Check("menu: the Warfront page has the campaign, its faction, the friends' two ways in, the customizer and Back", pageRows.SequenceEqual(["NEW CAMPAIGN", "FACTION", "HOST FOR FRIENDS", "JOIN A FRIEND", "CUSTOMIZER", "BACK"]) || pageRows.SequenceEqual(["CONTINUE CAMPAIGN", "NEW CAMPAIGN", "FACTION", "HOST FOR FRIENDS", "JOIN A FRIEND", "CUSTOMIZER", "BACK"]), string.Join(", ", musouRows));
                 Check("menu: Musou Mode has no row and no page any more", FindButton(main, b => b.Text.Equals("MUSOU MODE", StringComparison.OrdinalIgnoreCase)) is null && !musouRows.Contains("PLAY ON THIS PC"));
                 Check("menu: WARFRONT does not change the remembered content", FrontEndSettings.Load(_services.SettingsDirectory).Content == saved);
                 if (_front.JoinHostPanel is { } musouHost)
