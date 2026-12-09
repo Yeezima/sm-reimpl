@@ -59,10 +59,13 @@ public sealed partial class ClassicBotBrain
     public PlayerState? BotFightTarget(PlayerState me, out float distance)
     {
         distance = float.MaxValue;
+        // bot-busy-1210: the target fought last stays the target while it can still be fought, unless another is much nearer (BotStickyTarget; --bot-old-target).
+        if (BotStickyTarget(me, out distance) is { } kept) { BotIdleSaw(kept); return kept; }
         foreach (var other in _lastOthers.Where(o => o.Alive && (me.Team == Team.None || World.Hostile(me.Team, o.Team)))
                      .OrderBy(o => System.Numerics.Vector3.DistanceSquared(o.Position, me.Position)))
-            if (BotCanFight(me, other, out distance)) { BotIdleSaw(other); return other; }   // bot rollback R3: the hunt's memory (ClassicBotBrain.Idle.cs)
+            if (BotCanFight(me, other, out distance)) { BotIdleSaw(other); _stickyTarget = other.PlayerId; return other; }   // bot rollback R3: the hunt's memory (ClassicBotBrain.Idle.cs)
         distance = float.MaxValue;
+        _stickyTarget = -1;
         return null;
     }
 

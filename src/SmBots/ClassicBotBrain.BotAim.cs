@@ -184,7 +184,7 @@ public sealed partial class ClassicBotBrain
                 {
                     string full = System.IO.Path.GetFullPath(file);
                     if (full.StartsWith(System.IO.Path.GetFullPath(_gameDir), StringComparison.OrdinalIgnoreCase)) GD.PrintErr("--bot-trace: refusing to write inside the game install");
-                    else { _botTrace = new System.IO.StreamWriter(full); _botTrace.WriteLine("t,x,y,z,speed,yaw,alive,movex,movey,buttons,state"); }
+                    else { _botTrace = new System.IO.StreamWriter(full); _botTrace.WriteLine("t,x,y,z,speed,yaw,alive,movex,movey,buttons,state,brace,countdown,fight"); }   // bot-busy-1210: brace, countdown, fight (the fought enemy's id, -1 another enemy seen, 0 none) appended
                 }
                 catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or ArgumentException) { GD.PrintErr($"--bot-trace: {e.Message}"); }
             }
@@ -192,7 +192,7 @@ public sealed partial class ClassicBotBrain
         if (_botTrace is null || _client is null) return;
         var me = _client.Predicted;
         string state = _botNote.Length == 0 ? "-" : _botNote.Split(' ')[0];
-        _botTrace.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{input.Tick * _config!.TickSeconds:F3},{me.Position.X:F2},{me.Position.Y:F2},{me.Position.Z:F2},{new Vector2(me.Velocity.X, me.Velocity.Y).Length():F2},{input.Yaw:F3},{(me.Alive ? 1 : 0)},{input.MoveX:F2},{input.MoveY:F2},{(int)input.Buttons},{state}"));
+        _botTrace.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{input.Tick * _config!.TickSeconds:F3},{me.Position.X:F2},{me.Position.Y:F2},{me.Position.Z:F2},{new Vector2(me.Velocity.X, me.Velocity.Y).Length():F2},{input.Yaw:F3},{(me.Alive ? 1 : 0)},{input.MoveX:F2},{input.MoveY:F2},{(int)input.Buttons},{state},{(me.Brace != BracePhase.None ? 1 : 0)},{(_client.Match.Effective() == MatchState.Countdown ? 1 : 0)},{(_botTickEnemy is { } te ? te.PlayerId : _botSawEnemy ? -1 : 0)}"));
         if (_connectedFor - _botTraceFlushAt > 2.0) { _botTraceFlushAt = _connectedFor; _botTrace.Flush(); }
     }
 
