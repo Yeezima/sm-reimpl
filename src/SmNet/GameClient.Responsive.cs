@@ -364,6 +364,15 @@ public sealed partial class GameClient
         return _drawBlend * (float)left;
     }
 
+    /// <summary>perf-batch1-1209 L4: whether the input of <paramref name="tick"/> moves (a move axis not zero); null when it is not kept (none yet, acknowledged and dropped, a spectator).</summary>
+    bool? MovingAt(uint tick) => _history.TryGetValue(tick, out var h) ? h.Input.MoveX != 0f || h.Input.MoveY != 0f : null;
+
+    /// <summary>perf-batch1-1209 L4: a movement start or stop between two inputs: both known and one moves, the other does not.</summary>
+    public static bool MoveEdge(bool? movingBefore, bool? movingAfter) => movingBefore is { } a && movingAfter is { } b && a != b;
+
+    /// <summary>perf-batch1-1209 L4 diagnostics: updates whose ticks started or stopped the own movement.</summary>
+    public int MoveEdges { get; private set; }
+
     /// <summary>Before this update's ticks: where the drawn position is on the current pair's own course now (its fraction not clamped at 1); null when not drawn ahead.</summary>
     System.Numerics.Vector3? DrawnOnCourse(TimeSpan now)
     {
