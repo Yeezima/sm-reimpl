@@ -129,6 +129,7 @@ public partial class ModelViewer : Node3D
             }
         }
         GD.Print(SafeMode.Describe());   // hotfix/old-gpu: the renderer and whether safe mode is on (one line)
+        SmClient.FrontEnd.OptionsHost.Start();   // perf-batch1-1209: --vsync-fifo and the "frame pacing:" line for every run, bots and a --connect without a profile included
         GD.Print(RenderQuality.Apply(GetViewport()));   // M40-T7 / M42: anti-aliasing (--aa) for every view, not only the networked one
         if (VisualOverhaul.ApplyViewport(GetViewport()) is { } overhaulNote) GD.Print(overhaulNote);   // visual-overhaul proposal (--visual-overhaul on; default off)
         MarineAssets.PaintOverride = args.GetValueOrDefault("paint");
@@ -198,6 +199,7 @@ public partial class ModelViewer : Node3D
                 // M44: "Leave match" in the in-match menu goes back to the front end from a plain --connect too. A copy taken before ApplyProfileLoadout adds the class and item
                 // arguments of the profile's loadout to args: the Join that follows must use the player's saved choice, not these.
                 _gameDir = gameDir; _launchArgs = new Dictionary<string, string?>(args, args.Comparer);
+                SmClient.FrontEnd.OptionsHost.SetInMatch(true);   // perf-batch1-1209 (owner card 35): before the profile's options apply, so a match launch never takes the menu cap
                 LeaveCheckSetup(args);
                 ApplyProfileLoadout(args, gameDir);
                 StartNetwork(args, gameDir);
@@ -393,6 +395,7 @@ public partial class ModelViewer : Node3D
     {
             CustomizerServices.Latest?.FlushSave();   // a pending settings change is written before a match starts
             if (_network is not null && !keepOldForTest) DropNetwork();   // (keepOldForTest: --leave-check-double leaves the old one in the tree to prove the sweep) a view still running is never left behind a new one
+            SmClient.FrontEnd.OptionsHost.SetInMatch(true);   // perf-batch1-1209 (owner card 35): the player's FPS CAP in the match, no menu cap
             _networkArgs = args;   // classic-maps-all: a rotation rejoins with the same arguments
             // M5: networked view. It draws its own overlay and decides when a screenshot is worth taking.
             bool bot = args.ContainsKey("bot");
@@ -473,6 +476,7 @@ public partial class ModelViewer : Node3D
             view.QueueFree();
         }
         _network = null;
+        SmClient.FrontEnd.OptionsHost.SetInMatch(false);   // perf-batch1-1209 (owner card 35): out of the match, the menu cap again (a new join sets it back at once)
         _backLayer?.QueueFree();
         _backLayer = null; _backHint = null;
     }

@@ -73,6 +73,19 @@ public sealed record GameOptions(
     public GameOptions WithCrosshair(CrosshairOptions crosshair) => this with { CrosshairSaved = crosshair == CrosshairOptions.Default ? null : crosshair };
 
     public static readonly int[] FpsCaps = [0, 30, 60, 90, 120, 144, 165, 240];
+
+    /// <summary>
+    /// perf-batch1-1209 (owner card 35 "Cap menus only", ours): the frame cap in force (0 = none). In a match (the in-match pause menu included) the FPS CAP <paramref name="fpsCap"/>. Outside a
+    /// match (main menu, Options, Armoury, lobby, server browser) with LOW LATENCY vsync in force (<paramref name="mailbox"/>: Mailbox does not pace frames to the refresh rate as FIFO does)
+    /// the lower of the FPS CAP and the monitor's refresh rate <paramref name="refreshHz"/> (rounded), so the menus stop at the refresh rate as under standard vsync. A refresh rate the
+    /// engine cannot read (0, -1, not finite) leaves the FPS CAP. With vsync off or STANDARD nothing changes.
+    /// </summary>
+    public static int FpsCapInForce(int fpsCap, bool inMatch, bool mailbox, double refreshHz)
+    {
+        if (inMatch || !mailbox || !double.IsFinite(refreshHz) || refreshHz < 1) return fpsCap;
+        int hz = (int)Math.Round(refreshHz);
+        return fpsCap > 0 ? Math.Min(fpsCap, hz) : hz;
+    }
     public static readonly (int Width, int Height)[] Resolutions = [(1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160)];
 
     public const float MinRenderScale = 0.5f, MaxRenderScale = 1f, RenderScaleStep = 0.05f;

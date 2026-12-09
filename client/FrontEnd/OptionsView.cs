@@ -432,10 +432,12 @@ public sealed partial class OptionsView : UiKit.MenuPage
             resolution.SetDisabled(O.Window != WindowChoice.Windowed);
         }, "F11 switches between fullscreen and the window, anywhere.");
         Add(_windowRow);
-        Choice("Vsync", OffOn, O.Vsync ? 1 : 0, i => Set(x => x with { Vsync = i == 1 }));
-        // perf-batch1-1209 L1 (ours): the latency fix's switch back.
-        Choice("Vsync mode", ["STANDARD", "LOW LATENCY"], O.VsyncLowLatency ? 1 : 0, i => Set(x => x with { VsyncLowLatency = i == 1 }),
-            "With vsync on: LOW LATENCY shows the newest finished frame at each refresh, without tearing or queued frames (standard vsync where the graphics driver lacks it). STANDARD is the classic vsync queue.");
+        // perf-batch1-1209 L1 (ours): the latency fix's switch back. It rests (greyed, as RESOLUTION outside WINDOWED) while VSYNC is OFF, where it has no effect.
+        var vsyncMode = new UiKit.MenuChoice("Vsync mode", ["STANDARD", "LOW LATENCY"], O.VsyncLowLatency ? 1 : 0, i => Set(x => x with { VsyncLowLatency = i == 1 }),
+            "With vsync on: LOW LATENCY shows the newest finished frame at each refresh, without tearing or queued frames (standard vsync where the graphics driver lacks it); the menus stop at the monitor's refresh rate. STANDARD is the classic vsync queue.");
+        Choice("Vsync", OffOn, O.Vsync ? 1 : 0, i => { Set(x => x with { Vsync = i == 1 }); vsyncMode.SetDisabled(!O.Vsync); });
+        Add(vsyncMode);
+        vsyncMode.SetDisabled(!O.Vsync);
         var caps = GameOptions.FpsCaps;
         Choice("FPS cap", caps.Select(c => c == 0 ? "UNLIMITED" : c.ToString()).ToArray(), Array.IndexOf(caps, O.FpsCap), i => Set(x => x with { FpsCap = caps[i] }));
         // musou/perf-pass (the owner's brief, ours): FSR 2 upscaling, default off. On, its preset sets the 3D scale and it is the anti-aliasing, so the render scale and anti-aliasing rows rest.

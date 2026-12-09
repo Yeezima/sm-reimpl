@@ -363,29 +363,30 @@ public class FlightDrawTests(ITestOutputHelper output)
     [Fact]
     public void A_stop_does_not_overshoot_with_the_landing_step_and_does_with_it_off()
     {
-        // perf-batch1-1209 L4: the landing step is a blend rule, so it is shown with the movement stop blended (MoveEdgeAtOnce off); the default draws a stop at once (below).
-        var on = RunThenStop(new ClientOptions { MoveEdgeAtOnce = false });
-        var off = RunThenStop(new ClientOptions { StopStep = false, MoveEdgeAtOnce = false });
-        var atOnce = RunThenStop(new ClientOptions());
-        output.WriteLine($"overshoot past the rest place: landing step on {on.Overshoot * 100:F2} cm, off {off.Overshoot * 100:F2} cm; move edge at once (default) {atOnce.Overshoot * 100:F2} cm");
+        // perf-batch1-1209 L4 draws only a movement start at once; a stop is blended in both modes, so the landing step is shown with the default options.
+        var on = RunThenStop(new ClientOptions());
+        var off = RunThenStop(new ClientOptions { StopStep = false });
+        var startBlended = RunThenStop(new ClientOptions { MoveEdgeAtOnce = false });
+        output.WriteLine($"overshoot past the rest place: landing step on {on.Overshoot * 100:F2} cm, off {off.Overshoot * 100:F2} cm; with --old-move-edge {startBlended.Overshoot * 100:F2} cm");
         Assert.True(off.Overshoot > 0.02, "the harness stop does overshoot with the option off (otherwise this test proves nothing)");
         Assert.True(on.Overshoot <= off.Overshoot + 1e-4, "never more overshoot with the landing step");
         Assert.True(on.Overshoot < 0.02, "on: under 2 cm past the rest place");
-        Assert.True(atOnce.Overshoot < 0.02, "the default (stop drawn at once): under 2 cm past the rest place");
+        Assert.True(startBlended.Overshoot < 0.02, "the same with the movement start blended (--old-move-edge)");
     }
 
-    /// <summary>perf-batch1-1209 L4: frame by frame, the own drawn position around a movement start and stop: the frame whose update ran the edge tick, its step, and the largest step after.</summary>
-    static (List<double> Steps, List<int> EdgeFrames) StartThenStop(ClientOptions options)
+    /// <summary>perf-batch1-1209 L4: frame by frame, the own drawn position's step around a movement start (and a stop after it), the frames whose update ran a start's tick, and the client.</summary>
+    static (List<double> Steps, List<int> StartFrames, GameClient C) StartThenStop(ClientOptions options, SimConfig? config = null, Func<uint, uint, PlayerInput>? input = null, double seconds = 4)
     {
-        var (h, c) = Joined(options);
+        var (h, c) = Joined(options, config: config);
         uint startAt = 0;
         var steps = new List<double>();
-        var edges = new List<int>();
+        var starts = new List<int>();
         Vector3? last = null;
-        int edgesSeen = c.MoveEdges;
-        Frames(h, c, 4, 0, 5, t =>
+        int startsSeen = c.MoveStarts;
+        Frames(h, c, seconds, 0, 5, t =>
         {
             if (startAt == 0) startAt = t + 30;
+            if (input is not null) return input(t, startAt);
             bool moving = t >= startAt && t < startAt + 45;
             return new PlayerInput(t, 0, moving ? 1 : 0, 0f, InputButtons.None);
         }, giveDelta: true, k =>
@@ -393,27 +394,122 @@ public class FlightDrawTests(ITestOutputHelper output)
             var p = c.OwnDrawnPosition();
             steps.Add(last is { } l ? Vector3.Distance(p, l) : 0);
             last = p;
-            if (c.MoveEdges != edgesSeen) { edges.Add(k); edgesSeen = c.MoveEdges; }
+            if (c.MoveStarts != startsSeen) { starts.Add(k); startsSeen = c.MoveStarts; }
         });
-        return (steps, edges);
+        return (steps, starts, c);
+    }
+
+    static double TickTravel(SimConfig config) => config.RunSpeed * config.TickSeconds;
+
+    [Fact]
+    public void A_movement_start_is_drawn_on_the_frame_of_its_tick_and_no_frame_steps_more_than_a_tick()
+    {
+        var on = StartThenStop(new ClientOptions());
+        var off = StartThenStop(new ClientOptions { MoveEdgeAtOnce = false });
+        Assert.Single(on.StartFrames);
+        Assert.Single(off.StartFrames);
+        Assert.Equal(on.StartFrames[0], off.StartFrames[0]);
+        int start = on.StartFrames[0];
+        output.WriteLine($"start frame step: at once {on.Steps[start] * 1000:F2} mm (the step left in {on.C.LastMoveStartStep * 1000:F2} mm), blended (old) {off.Steps[start] * 1000:F2} mm; next frame {on.Steps[start + 1] * 1000:F2} / {off.Steps[start + 1] * 1000:F2} mm");
+        Assert.Equal(1, on.C.MoveStartsAtOnce);
+        Assert.Equal(0, off.C.MoveStartsAtOnce);
+        Assert.True(on.Steps[start] > 1e-3, "at once: the drawn marine moves on the frame whose update ran the start's tick");
+        Assert.True(off.Steps[start] < on.Steps[start], "blended (old): less movement on that frame");
+        Assert.Equal(on.Steps.Take(start), off.Steps.Take(start));   // identical up to the start frame: only the start differs
+        // The bound below is a ceiling both modes keep, not what tells them apart (the start frame above does): the largest frame step is under a tick's travel at run speed either way.
+        double tickTravel = TickTravel(new SimConfig());
+        output.WriteLine($"largest frame step: at once {on.Steps.Max() * 1000:F2} mm, blended {off.Steps.Max() * 1000:F2} mm (one tick at run speed {tickTravel * 1000:F1} mm)");
+        Assert.True(on.Steps.Max() <= tickTravel, "at once: no frame steps more than a tick's travel at run speed");
+        Assert.True(off.Steps.Max() <= tickTravel, "blended: the same ceiling");
     }
 
     [Fact]
-    public void A_movement_start_and_stop_are_drawn_on_the_frame_of_their_tick_and_the_step_stays_within_a_tick()
+    public void Start_drawn_at_once_needs_one_tick_and_a_step_within_a_tick_of_travel()
     {
-        var config = new SimConfig();
-        var on = StartThenStop(new ClientOptions());
-        var off = StartThenStop(new ClientOptions { MoveEdgeAtOnce = false });
-        Assert.Equal(2, on.EdgeFrames.Count);
-        Assert.Equal(2, off.EdgeFrames.Count);
-        int start = on.EdgeFrames[0], startOff = off.EdgeFrames[0];
-        output.WriteLine($"start frame step: at once {on.Steps[start] * 1000:F2} mm, blended (old) {off.Steps[startOff] * 1000:F2} mm; next frame {on.Steps[start + 1] * 1000:F2} / {off.Steps[startOff + 1] * 1000:F2} mm");
-        Assert.True(on.Steps[start] > 1e-3, "at once: the drawn marine moves on the frame whose update ran the start's tick");
-        Assert.True(off.Steps[startOff] < on.Steps[start], "blended (old): less movement on that frame");
-        double tickTravel = config.RunSpeed * config.TickSeconds;
-        double worst = on.Steps.Max();
-        output.WriteLine($"largest frame step at once {worst * 1000:F2} mm (one tick at run speed {tickTravel * 1000:F1} mm)");
-        Assert.True(worst <= tickTravel, "no frame steps more than a tick's travel at run speed");
+        const float bound = 5f / 30f;
+        Assert.True(GameClient.StartDrawnAtOnce(true, 1, 0.05f, bound));
+        Assert.True(GameClient.StartDrawnAtOnce(true, 1, bound, bound));
+        Assert.False(GameClient.StartDrawnAtOnce(true, 2, 0.05f, bound), "two ticks in one update: blended");
+        Assert.False(GameClient.StartDrawnAtOnce(true, 4, 0.05f, bound), "a long frame's ticks: blended");
+        Assert.False(GameClient.StartDrawnAtOnce(true, 1, 0.36f, bound), "a step over a tick's travel (an evade, a launch): blended");
+        Assert.False(GameClient.StartDrawnAtOnce(true, 1, null, bound), "not drawn ahead: blended");
+        Assert.False(GameClient.StartDrawnAtOnce(true, 1, float.NaN, bound));
+        Assert.False(GameClient.StartDrawnAtOnce(false, 1, 0.05f, bound), "no start: blended");
+        Assert.True(GameClient.MoveStart(false, true));
+        Assert.False(GameClient.MoveStart(true, false), "a stop is not drawn at once");
+        Assert.False(GameClient.MoveStart(null, true));
+        Assert.False(GameClient.MoveStart(true, true));
+    }
+
+    /// <summary>
+    /// perf-batch1-1209 L4 repair (review finding 4): frames at 60 fps with one frame <paramref name="hitchMs"/> late (its delta says so: a hitch, a long frame), the movement starting
+    /// at the <paramref name="startOffset"/>-th tick that late frame's update runs. Returns the drawn position per frame, the frame of the start and the client.
+    /// </summary>
+    static (List<Vector3> Drawn, int StartFrame, int HitchFrame, GameClient C) StartInLongFrame(ClientOptions options, int hitchMs, uint startOffset)
+    {
+        var (h, c) = Joined(options);
+        const int frames = 150, hitchFrame = 90;
+        uint startAt = uint.MaxValue;
+        var drawn = new List<Vector3>();
+        int startFrame = -1, startsSeen = c.MoveStarts;
+        var due = new long[frames];
+        for (int k = 0; k < frames; k++) due[k] = (long)Math.Round((k + 1) * Frame * 1000) + (k >= hitchFrame ? hitchMs : 0);
+        int next = 0;
+        for (long ms = 1; next < frames; ms++)
+        {
+            h.Clock.Advance(TimeSpan.FromMilliseconds(1));
+            h.Server.Update();
+            while (next < frames && due[next] <= ms)
+            {
+                if (next == hitchFrame) startAt = c.Tick + startOffset;   // the late frame's update runs ticks c.Tick + 1, + 2, ...: the move starts at one of them
+                double delta = next == 0 ? Frame : (due[next] - due[next - 1]) / 1000.0;
+                c.Update(t => new PlayerInput(t, 0, t >= startAt ? 1 : 0, 0f, InputButtons.None), false, delta);
+                drawn.Add(c.OwnDrawnPosition());
+                if (c.MoveStarts != startsSeen) { startFrame = next; startsSeen = c.MoveStarts; }
+                next++;
+            }
+        }
+        return (drawn, startFrame, hitchFrame, c);
+    }
+
+    [Theory]
+    [InlineData(50, 1u)]    // a 67 ms frame: two ticks, the start in the first
+    [InlineData(130, 2u)]   // a 147 ms frame: four ticks, the start in the second (the review's probe: 359 mm in one frame drawn at once)
+    public void A_start_inside_a_long_frame_is_blended_as_before(int hitchMs, uint startOffset)
+    {
+        var on = StartInLongFrame(new ClientOptions(), hitchMs, startOffset);
+        var off = StartInLongFrame(new ClientOptions { MoveEdgeAtOnce = false }, hitchMs, startOffset);
+        Assert.Equal(on.HitchFrame, on.StartFrame);
+        Assert.Equal(1, on.C.MoveStarts);
+        Assert.Equal(0, on.C.MoveStartsAtOnce);
+        int k = on.StartFrame;
+        double step = Vector3.Distance(on.Drawn[k], on.Drawn[k - 1]);
+        output.WriteLine($"{hitchMs} ms late frame, start at its tick {startOffset}: the frame steps {step * 1000:F1} mm, the step the blend took up {on.C.LastMoveStartStep * 1000:F1} mm; drawn at once {on.C.MoveStartsAtOnce}");
+        Assert.True(on.C.LastMoveStartStep > 0f, "the start had a step to blend");
+        Assert.Equal(off.Drawn, on.Drawn);   // blended exactly as with --old-move-edge, every frame
+    }
+
+    [Theory]
+    [InlineData(1, 1)]    // the Tactical class's roll, Jump pressed for one tick with the start
+    [InlineData(0, 10)]   // the Assault class's jump pack, Jump held 10 ticks with the start (the take-off)
+    public void A_start_together_with_an_evade_or_a_jump_pack_launch_blends_or_stays_within_a_tick(int playerClass, int jumpTicks)
+    {
+        var config = EvadeTests.Config;
+        PlayerInput Input(uint t, uint startAt) =>
+            new(t, 0, t >= startAt ? 1 : 0, 0f, t >= startAt && t < startAt + jumpTicks ? InputButtons.Jump : InputButtons.None);
+        var on = StartThenStop(new ClientOptions { RequestedClass = (byte)playerClass }, config, Input, seconds: 3);
+        var off = StartThenStop(new ClientOptions { RequestedClass = (byte)playerClass, MoveEdgeAtOnce = false }, config, Input, seconds: 3);
+        Assert.Single(on.StartFrames);
+        int start = on.StartFrames[0];
+        Assert.Equal(start, off.StartFrames.Single());
+        double tickTravel = TickTravel(config);
+        double extra = on.Steps[start] - off.Steps[start];
+        output.WriteLine($"class {playerClass}: start step left {on.C.LastMoveStartStep * 1000:F1} mm, drawn at once {on.C.MoveStartsAtOnce}; start frame step {on.Steps[start] * 1000:F1} mm against {off.Steps[start] * 1000:F1} blended; " +
+                         $"evading {Evade.Evading(on.C.Predicted)}, grounded {on.C.Predicted.Grounded}; largest frame step {on.Steps.Max() * 1000:F1} / {off.Steps.Max() * 1000:F1} mm");
+        Assert.True(off.Steps.Max() > tickTravel, "the evade or the launch did happen (frames step faster than a run; otherwise this test proves nothing)");
+        Assert.True(on.C.MoveStartsAtOnce == 0 || on.C.LastMoveStartStep <= tickTravel, "drawn at once only with a step within a tick's travel at run speed");
+        Assert.True(Math.Abs(extra) <= tickTravel + 1e-4, "the start frame differs from the blended draw by at most a tick's travel");
+        Assert.Equal(on.Steps.Take(start), off.Steps.Take(start));
     }
 
     [Fact]
