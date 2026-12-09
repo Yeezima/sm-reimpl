@@ -58,12 +58,11 @@ public sealed record GameOptions(
     bool InvertY = false, float AimSensitivity = 1f, float PadLookSensitivity = 1f, bool InvertPadY = false, float PadAimSensitivity = 1f,
     LightingPresetChoice Lighting = LightingPresetChoice.FaithfulRemaster, UpscaleChoice Upscale = UpscaleChoice.Off, bool GrimeFast = false,
     float CameraShake = 1f, float ScreenFlashes = 1f, ReadoutChoice Readout = ReadoutChoice.Off, CrosshairOptions? CrosshairSaved = null,
-    bool VsyncLowLatency = true, bool LowLatencyFrames = true)
+    bool VsyncLowLatency = true)
 {
-    // perf-batch1-1209 (ours, latency fixes L1-L3): VsyncLowLatency: with vsync on, Mailbox (the newest finished frame is shown at each refresh: no tearing, no queued frames; where the driver
+    // perf-batch1-1209 (ours, latency fix L1): VsyncLowLatency: with vsync on, Mailbox (the newest finished frame is shown at each refresh: no tearing, no queued frames; where the driver
     // lacks it the engine falls back to standard vsync, FIFO); off: FIFO, the vsync before. The project's default (display/window/vsync/vsync_mode) is Mailbox, so a player who changed nothing gets it
-    // without the menu touching the engine; --vsync-fifo forces FIFO for a run. LowLatencyFrames: the GPU frame queue and swapchain of the project (EngineOverrides); off writes the old 2 / 3 into
-    // user://engine.cfg, read at the next start.
+    // without the menu touching the engine; --vsync-fifo forces FIFO for a run. (L2/L3, the GPU frame queue 1 and swapchain 2, were measured and not adopted: spec/behavior.md.)
 
     public static GameOptions Default => new();
 
@@ -129,7 +128,7 @@ public sealed record GameOptions(
             B("invertY", false), F("aimSensitivity", 1f), F("padLookSensitivity", 1f), B("invertPadY", false), F("padAimSensitivity", 1f),
             E("lightingPreset", LightingPresetChoice.FaithfulRemaster), E("upscaling", UpscaleChoice.Off), B("ashfallGrimeFast", false),
             F("cameraShake", 1f), F("screenFlashes", 1f), E("performanceReadout", ReadoutChoice.Off), o["crosshair"] is JsonObject xh ? CrosshairOptions.Read(xh) : null,
-            B("vsyncLowLatency", true), B("lowLatencyFrames", true)).Clamped();
+            B("vsyncLowLatency", true)).Clamped();
     }
 
     /// <summary>The object saved in <c>frontend.json</c>.</summary>
@@ -148,7 +147,7 @@ public sealed record GameOptions(
         ["invertY"] = InvertY, ["aimSensitivity"] = Math.Round(AimSensitivity, 3), ["padLookSensitivity"] = Math.Round(PadLookSensitivity, 3), ["invertPadY"] = InvertPadY, ["padAimSensitivity"] = Math.Round(PadAimSensitivity, 3),
         ["lightingPreset"] = Lighting.ToString(), ["upscaling"] = Upscale.ToString(), ["ashfallGrimeFast"] = GrimeFast,
         ["cameraShake"] = Math.Round(CameraShake, 3), ["screenFlashes"] = Math.Round(ScreenFlashes, 3), ["performanceReadout"] = Readout.ToString(),
-        ["vsyncLowLatency"] = VsyncLowLatency, ["lowLatencyFrames"] = LowLatencyFrames,   // perf-batch1-1209 L1, L2/L3
+        ["vsyncLowLatency"] = VsyncLowLatency,   // perf-batch1-1209 L1
     };
 
     /// <summary>A slider value (0 to 1) as decibels: 1 is 0 dB, 0 is silence (-80 dB).</summary>

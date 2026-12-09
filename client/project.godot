@@ -12,8 +12,6 @@ run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
-; perf-batch1-1209 L2/L3: Options > Graphics > Frame buffering STANDARD writes the old frame queue and swapchain here (EngineOverrides.cs); read at start.
-config/project_settings_override="user://engine.cfg"
 
 [display]
 
@@ -42,11 +40,6 @@ rendering_device/fallback_to_d3d12=true
 gl_compatibility/fallback_to_angle=true
 gl_compatibility/fallback_to_native=true
 gl_compatibility/fallback_to_gles=true
-
-; perf-batch1-1209 L2/L3 (latency): one GPU frame in flight instead of two, two swapchain images instead of three. Switch back: Options > Graphics > Frame buffering STANDARD
-; (user://engine.cfg, EngineOverrides.cs) or an override.cfg next to the game with the old 2 / 3.
-rendering_device/vsync/frame_queue_size=1
-rendering_device/vsync/swapchain_image_count=2
 
 ; M40-T7: anti-aliasing defaults (the client also sets them per run from --aa, RenderQuality.cs): MSAA 4x (2) + SMAA (2).
 anti_aliasing/quality/msaa_3d=2
