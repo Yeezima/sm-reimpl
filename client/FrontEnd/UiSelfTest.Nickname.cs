@@ -58,9 +58,24 @@ public sealed partial class UiSelfTest
                 $"field {field.GlobalPosition.X:0.#} pill {(firstGrid is UiKit.MenuChoice m2 ? m2.GlobalPosition.X + m2.ConceptControlRect.Position.X : -1):0.#}");
             Check("nickname: the field is the recessed Options field and holds 24 characters", field.HasMeta("ui_slice1_recess") && field.MaxLength == PlayerNameText.MaxLength);
 
+            string Owner() => GetViewport().GuiGetFocusOwner() is { } o ? $"{o.Name} ({o.GetType().Name})" : "none";
+            // The pad reaches the field from the tab row and leaves it again, both ways, without starting an edit (batch 11 review repair, finding 9).
+            if (FindButton(options, b => b.Text.Equals("INTERFACE", StringComparison.OrdinalIgnoreCase)) is { } interfaceTab)
+            {
+                interfaceTab.GrabFocus(); await Frames(2);
+                await SendPad(JoyButton.DpadDown); await Frames(2);
+                Check("nickname: the pad's Down from the INTERFACE tab reaches the field, at rest", field.HasFocus() && !field.Editing, Owner());
+                await SendPad(JoyButton.DpadDown); await Frames(2);
+                Check("nickname: the pad's Down leaves the field for the rows below", GetViewport().GuiGetFocusOwner() is { } below && options.Grid.IsAncestorOf(below) && !field.Editing, Owner());
+                await SendPad(JoyButton.DpadUp); await Frames(2);
+                Check("nickname: the pad's Up comes back to the field", field.HasFocus() && !field.Editing, Owner());
+                await SendPad(JoyButton.DpadUp); await Frames(2);
+                Check("nickname: the pad's Up leaves the field for the tab row", GetViewport().GuiGetFocusOwner() is Button { Text: var tabText } && tabText.Equals("INTERFACE", StringComparison.OrdinalIgnoreCase) && !field.Editing, Owner());
+            }
+            else Check("nickname: the INTERFACE tab is there for the pad check", false);
+
             // Editing: the rim, the caret, the count and the hint; Esc puts the name back and stays on the page. Typing is real key events (what a keyboard sends).
             field.GrabFocus(); await Frames(2);
-            string Owner() => GetViewport().GuiGetFocusOwner() is { } o ? $"{o.Name} ({o.GetType().Name})" : "none";
             Check("nickname: the field takes the focus", field.HasFocus(), Owner());
             if (field.Editing) { field.KeepEdit(); await Frames(2); }   // focus given from code starts editing (as a click); the pad reaches the field at rest by navigation
             Check("nickname: the field rests with the focus (the ring, no caret)", field.HasFocus() && !field.Editing && !field.IsEditing());
