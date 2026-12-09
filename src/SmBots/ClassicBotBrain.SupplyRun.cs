@@ -63,6 +63,7 @@ public sealed partial class ClassicBotBrain
             if (!_supplyInReach) { _supplyInReach = true; _supplyReached++; }
             _botNote = $"supply run: picking up drop #{target.Id}";
             // A press edge every other tick (the world collects on the edge).
+            _busySkip = true;   // bot-busy-1210: the pick-up stands on the drop (ClassicBotBrain.Busy.cs)
             return new PlayerInput(tick, 0f, 0f, _yaw, tick % 2 == 0 ? InputButtons.Interact : InputButtons.None, 0f);
         }
         _botNote = $"supply run: to drop #{target.Id} at {Flat(target.Position, me.Position):F0} m";

@@ -66,7 +66,7 @@ public sealed partial class ClassicBotBrain
         // Path following on the navigation graph (ClassicBotBrain.Nav.cs); the straight walk with detours until it is built.
         var (to, speed, _, dropAhead) = BotSteer(me, goal, purpose);
         if (Nav is null && _connectedFor < _botDetourUntil) _botNote += " detour";
-        if (to.LengthSquared() < 1e-6f) return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);
+        if (to.LengthSquared() < 1e-6f) { _busyStaleYaw = true; return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f); }   // bot-busy-1210: a stale view (ClassicBotBrain.Busy.cs)
         _yaw = MathF.Atan2(-to.X, to.Y);
         _pitch = 0f;
         float remaining = (Nav is not null && _navAgent is { Path: not null } agent ? agent.Remaining : distance) + (routeVia ? _routeViaRemaining : 0f);   // bots A2: the rest of the route counts

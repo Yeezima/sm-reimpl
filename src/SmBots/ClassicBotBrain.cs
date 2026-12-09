@@ -32,14 +32,15 @@ public sealed partial class ClassicBotBrain
         BotIdleTickStart();   // bot rollback R3: the idle classification's per-tick state (ClassicBotBrain.Idle.cs)
         BotNoteCombo(me);   // bot rollback 2026-12-06: the melee string measurements of the "tactics:" line (ClassicBotBrain.MeleeCombo.cs)
         BotHazards(me);   // bot-grenade-safety: the bot's own live grenades and waiting rounds this tick (ClassicBotBrain.BotGrenades.cs)
+        BusyTickStart(me);   // bot-busy-1210: the brace's start and the busy pass's per-tick flags (ClassicBotBrain.Busy.cs)
         // The client's test aids that script the whole input (--jump-test, --slash-test, --hop-rules-test, --stab-recovery-test, --swing-test, --stomp-move-test,
         // --camera-test, --fire-test, --carry-test, --dash-wall-test; the client's NetworkView.*Test.cs files), in that order; none on a server.
-        if (_hooks.TestAidInput(me, tick) is { } testAid) return testAid;
+        if (_hooks.TestAidInput(me, tick) is { } testAid) { _busySkip = true; return testAid; }
         // A navigation jump in flight keeps its checked controls (ClassicBotBrain.Nav.cs).
-        if (BotNavFlightInput(me, tick) is { } flightInput) return flightInput;
+        if (BotNavFlightInput(me, tick) is { } flightInput) { _busySkip = true; return flightInput; }
         _strategy.Begin(this, me);   // the Classic strategy: the lives for the lane legs and the idle cycle, the periodic melee push (ClassicBotStrategy)
         // M44a: during the match's "MATCH BEGINS" countdown (attacks do not work yet) the bot holds still in its spawn room: no wasted shots, no stale path.
-        if (_client.Match.Effective() == MatchState.Countdown) { _botNote = "countdown: holding"; _navAgent?.Reset(); return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, _pitch); }
+        if (_client.Match.Effective() == MatchState.Countdown) { _busySkip = true; _botNote = "countdown: holding"; _navAgent?.Reset(); return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, _pitch); }
         _botNote = "";
         // Added content's own bot (the client's ExtrasBotInput hook, through IBotHooks.AddedContentInput; Musou Mode co-op: deploy with the team, fight the Orks).
         if (_hooks.AddedContentInput(me, tick) is { } extrasInput) { _botExtrasTick = true; return extrasInput; }   // EXTRAS-HOOK (via the client's adapter). bot-grenade-safety: the hold leaves added content's bot alone
@@ -159,6 +160,8 @@ public sealed partial class ClassicBotBrain
         _botTargetSwinging = false;
         // Nothing to fight: the strategy (Classic: the --bot-goal / --bot-route test aid's route, else the chase, hunt, roam and map centre); null runs the old circle below.
         if (_strategy.Idle(this, me, tick) is { } idleInput) return idleInput;
+        // bot-busy-1210: on a Classic PvP map a patrol over the map's points instead of the turning circle below (ClassicBotBrain.Busy.cs; --bot-old-patrol).
+        if (me.Alive && BotFallbackPatrol(me, tick) is { } patrolInput) return patrolInput;
         float turnRate = id % 2 == 0 ? 1.1f : -1.1f;   // about a 6 m running circle
         _yaw = (float)(t * turnRate % (2 * Math.PI));
         _pitch = 0f;
