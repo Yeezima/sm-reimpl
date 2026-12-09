@@ -65,6 +65,18 @@ public partial class NetworkView
     /// </summary>
     internal static readonly bool OldBotMapLoad = CmdFlag(LeanBot.OldMapLoadFlag);
 
+    /// <summary>
+    /// bot-slim-1210: in a lean bot's map load (not with <c>--old-bot-map-load</c>), a blocking, compacting full collection after the map content, between the collision world's two
+    /// meshes and after the world, so the next step's temporary arrays reuse the space the last step's garbage held instead of adding to it (the load's peak; a pause of tens of ms
+    /// that a loading bot does not feel; ours). Players never run it.
+    /// </summary>
+    void LeanSqueeze()
+    {
+        if (!Lean || OldBotMapLoad) return;
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+    }
+
     /// <summary><c>--mem-steps</c> (test aid): the live managed heap after a full collection at each named step of the start (where the memory goes).</summary>
     static readonly bool MemSteps = CmdFlag("mem-steps");
     long _memStepLast;
