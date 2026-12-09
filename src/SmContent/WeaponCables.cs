@@ -322,6 +322,7 @@ public sealed class CableSolver
     public int Pushed { get; private set; }
 
     readonly Vector3[] _blend, _push;
+    readonly bool[] _hit;
     readonly float[] _w;
     int[] _active = new int[16];
     const float PushMargin = 0.3f;
@@ -334,6 +335,7 @@ public sealed class CableSolver
         Rotations = new Quaternion[rest.Count];
         _blend = new Vector3[rest.Count];
         _push = new Vector3[rest.Count];
+        _hit = new bool[rest.Count];
         _w = new float[rest.Count];
         _ramp = new float[rest.Count];
         for (int k = 0; k < rest.Count; k++)
@@ -408,7 +410,7 @@ public sealed class CableSolver
             for (int k = 1; k < n - 1; k++) Points[k] = _blend[k] + _push[k];
             Pushed = PushOut(capsules, room, down);
             // Out of one capsule into a neighbour (an arm against a shoulder pad): settle, a little past the surface so the crease between two capsules is left too.
-            for (int again = 0, moved = Pushed; again < 6 && moved > 0; again++) moved = PushOut(capsules, room + 0.002f * (again + 1), down);
+            for (int again = 0, moved = Pushed; again < 6 && moved > 0; again++) moved = PushOut(capsules, room + 0.002f * (again + 1), down, onlyHit: true);
         }
         Points[0] = first; Points[n - 1] = last;
         LengthRatio = CurveLength(Points) / restLength;
@@ -452,18 +454,24 @@ public sealed class CableSolver
         return _activeCount;
     }
 
-    int PushOut(ReadOnlySpan<CableCapsule> capsules, float room, Vector3 down)
+    /// <summary>Pushes the samples out of the relevant capsules; <paramref name="onlyHit"/>: only the samples the previous pass moved (the settling passes). Marks the moved samples.</summary>
+    int PushOut(ReadOnlySpan<CableCapsule> capsules, float room, Vector3 down, bool onlyHit = false)
     {
         int pushed = 0;
         for (int k = 1; k < Points.Length - 1; k++)
+        {
+            if (onlyHit && !_hit[k]) continue;
+            bool hit = false;
             for (int j = 0; j < _activeCount; j++)
             {
                 var c = capsules[_active[j]];
                 var p = Points[k];
                 if (!CableGeometry.PushOutside(ref p, c, c.Radius + room, down)) continue;
                 Points[k] = Vector3.Lerp(Points[k], p, _ramp[k]);   // the ends ride their weapon and pack (a hand on the gun near the plug does not kink the cable there)
-                pushed++;
+                pushed++; hit = true;
             }
+            _hit[k] = hit;
+        }
         return pushed;
     }
 
