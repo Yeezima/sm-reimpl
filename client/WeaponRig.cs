@@ -607,11 +607,13 @@ public sealed partial class WeaponRig
         if (!GripSlideDriven) GripSlide = Math.Clamp(GripSlide + (_swinging ? 1f : -1f) * delta / (_swinging ? GripSlideDownSeconds : GripSlideUpSeconds), 0f, 1f);
         string? meleeBone = null;
         foreach (var i in _items) if (i.Role == Role.Melee && melee) meleeBone = i.Attachment.Wield?.Bone;
+        bool knifeReverse = KnifeReverseWanted(melee);   // knife-grip-1210 (WeaponRig.KnifeGrip.cs): the combat knife in the right hand, reverse grip, while the pistol is in hand
         foreach (var i in _items)
         {
             bool inHand = ((!_empty && !StimStowed) || i.Role is not (Role.Primary or Role.Second or Role.Pistol))
                           && WeaponHands.InHand(i.Role, _shown, melee, _grenadeHeld, i.Attachment.TwoHanded, i.Attachment.Wield?.Bone, meleeBone);
             if (StowPistol && i.Role == Role.Pistol) inHand = false;   // anim/melee-flow: both hands on the hammer
+            if (knifeReverse && i.Role == Role.Melee) inHand = true;   // knife-grip-1210
             // fix/versatility-knife-stow: the selected primary of a Weapon Versatility Tactical hangs on the left thigh for the strike instead of riding the chest prop through it.
             bool holster = MeleeHolster.OnThigh(i.Role, _shown, hasSecond, melee, _empty || StimStowed) && (hasSecond || !OldFfHolster);
             // fix/ff-weapon-flying (review): a primary with no stow mount has no thigh spot either; it still leaves the swung chest prop (stow marker, or not drawn), never rides the strike.
@@ -619,6 +621,7 @@ public sealed partial class WeaponRig
             // With two primaries only the one swapped out last hangs on the back; the other is not drawn.
             Apply(i, inHand, !thigh && hasSecond && i.Role is Role.Primary or Role.Second && !inHand && i.Role != onBack, thigh);
             if (i.Mode == 1 && GodotObject.IsInstanceValid(i.Holder) && (i.Swung ? i.SwingGrip : i.OneHandGrip) is { } grip) i.Holder.Transform = grip(GripSlide);   // the spear's fist slides along the shaft (one hand or two)
+            KnifeGripPose(i, knifeReverse);   // knife-grip-1210: the reverse grip, or the wield mount's for a strike
         }
     }
 
