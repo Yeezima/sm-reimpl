@@ -563,6 +563,11 @@ public sealed partial class GameClient
     public CollisionWorld? Collision { get; private set; }
     /// <summary>Why the named map could not be loaded (the server will then refuse the map hash), or null.</summary>
     public string? MapError { get; private set; }
+    /// <summary>
+    /// bots-custom-map-1209: the local reason behind a <see cref="RejectReason.MapMismatch"/> refusal when the map the server named failed to load on this client (its Hello then carried
+    /// map hash 0, so the server's refusal reads like a different map): <see cref="MapError"/>; null for any other status or refusal, or when the map loaded.
+    /// </summary>
+    public string? MapLoadFailure => Status == ClientStatus.Rejected && RejectedBecause == RejectReason.MapMismatch && MapName.Length > 0 ? MapError : null;
 
     IMapLoad? _mapLoad;
 
