@@ -16,8 +16,8 @@ public sealed partial record ServerOptions
 /// <summary>
 /// Display names (names/bot-lore, protocol 41; ours): a test bot (its Hello's <see cref="Hello.BotFlag"/>) gets a name from its race's pool when it joins,
 /// unique among the connected players; a bot whose race changes (a class change to or from the Ork Boy at a respawn) gets a name of its new race when
-/// the next scoreboard is built. Humans have no name source yet (no profile name): they keep "P&lt;id&gt;" (an empty name on the wire);
-/// <see cref="SetDisplayName"/> is the place a future name source sets one. Names travel in the scoreboard rows.
+/// the next scoreboard is built. A human takes the nickname its Hello carries (batch 11, protocol 99, <see cref="NameHuman"/>; empty: "P&lt;id&gt;", an empty name on the wire).
+/// <see cref="SetDisplayName"/> stays the hook for another name source. Names travel in the scoreboard rows.
 /// </summary>
 public sealed partial class GameServer
 {
@@ -46,6 +46,19 @@ public sealed partial class GameServer
         peer.Name = clean;
         peer.NameRace = Race.None;   // not a pool name: never renamed by race
         return true;
+    }
+
+    /// <summary>
+    /// Batch 11 (protocol 99; owner cards 38 and 39, 2026-12-09: "Up to 24, anything ASCII"; ours): a human joins with the nickname of its Hello, sanitised again here
+    /// (<see cref="PlayerNames.Sanitise"/>: printable ASCII, trimmed, at most 24). No duplicate suffix and no word filter: two humans may show the same name (the bots' names still avoid it,
+    /// <see cref="NameTaken"/>). Empty: the player shows as "P&lt;id&gt;". It is set once, at the join: a change in Options applies at the next join.
+    /// </summary>
+    void NameHuman(Peer peer, string? nickname)
+    {
+        string clean = PlayerNames.Sanitise(nickname);
+        peer.Name = clean;
+        peer.NameRace = Race.None;   // not a pool name: never renamed by race
+        if (clean.Length > 0) Log?.Invoke($"player {peer.PlayerId} joins as \"{clean}\"");
     }
 
     bool NameTaken(string name, Peer? except) =>

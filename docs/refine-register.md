@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5069 spec table rows: **3821 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 951 rows of the changes document.
+Scanned 5077 spec table rows: **3829 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 952 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -50,17 +50,17 @@ Scanned 5069 spec table rows: **3821 tagged**, 816 not tagged (read from data wi
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
-| Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
+| Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3821** | 3488 | 2601 | 1138 | 37 |
+| **All areas** | **3829** | 3496 | 2602 | 1138 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2547 |
-| confidence: medium | 1308 |
+| kind: ours | 2555 |
+| confidence: medium | 1309 |
 | confidence: low | 1180 |
 | notes: ours | 515 |
 | kind: interpretation | 494 |
@@ -3682,7 +3682,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-3D7AA744` | Re-arm | a new pause needs **0.6 s** after the last one ends, so a target that keeps dashing round the bot is tracked between pauses (s) | kind: ours; notes: estimate | ours | Re-arm: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a new pause needs 0.6 s after the last one ends, so a target that… | ☐ |
 | `R-6B931929` | Fresh start | after **0.25 s** without a bot tick (dead, out of play) the next tick takes the wanted view at once (s) | kind: ours; notes: estimate | ours | Fresh start: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after 0.25 s without a bot tick (dead, out of play) the next tick… | ☐ |
 
-### Core simulation (provisional values) (911)
+### Core simulation (provisional values) (919)
 
 *Spec section: Provisional values in use*
 
@@ -4066,11 +4066,24 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-794AA3FD` | Who gets a name | a client whose Hello marks it a test bot (protocol 37 flags byte, bit 0: `client.cmd --bot`, `bots.cmd`) gets one when it joins; humans have no name source yet (no profile name exists), so they keep "P<id>" (an empty name on the wire).… | kind: ours | owner's request; the rule ours | Who gets a name: compare with SM1 by feel or video. Ours: a client whose Hello marks it a test bot (protocol 37 flags byte, bit… | ☐ |
+| `R-794AA3FD` | Who gets a name | a client whose Hello marks it a test bot (protocol 37 flags byte, bit 0: `client.cmd --bot`, `bots.cmd`) gets one when it joins; a human takes its own nickname from the Hello since batch 11 (protocol 99; "Display names: the player nickname" below), "P<id>"… | kind: ours | owner's request; the rule ours | Who gets a name: compare with SM1 by feel or video. Ours: a client whose Hello marks it a test bot (protocol 37 flags byte, bit… | ☐ |
 | `R-DE95452D` | Name pools | one per race, original names in the style of each faction, **not** an established character of Space Marine (2011), Space Marine 2 or the wider Warhammer canon (pinned against a list of canon names by `PlayerNameTests`: no name part equal to one, containing… (names) | kind: ours | ours | Name pools: compare with SM1 by feel or video. Ours: one per race, original names in the style of each faction, not an… | ☐ |
 | `R-33823869` | Faction | the pool of the race the bot plays (`Races.Of`: the class's race, else its side's): a loyalist bot is a Brother or Sergeant, a Chaos bot a Chaos name, an Ork Boy an Ork name; a bot whose race changes at a respawn (a class change to or from the Ork Boy) takes… | kind: ours | ours | Faction: compare with SM1 by feel or video. Ours: the pool of the race the bot plays (Races.Of: the class's race, else… | ☐ |
 | `R-34533316` | Choice and uniqueness | the race's pool shuffled by the server's name seed and the race, read from the race's join order on (the n-th bot of a race named so far), the first name no connected player holds (without case); a name is free again once its player has left. More bots of one… | kind: ours | ours | Choice and uniqueness: compare with SM1 by feel or video. Ours: the race's pool shuffled by the server's name seed and the race, read… | ☐ |
+| `R-4DE26DA6` | Name characters | at most 24; printable ASCII (0x20 to 0x7E) since batch 11 (protocol 99; was Latin-1 letters and digits, space, '-', '\'' and '.' with runs of spaces collapsed): anything else dropped, leading and trailing spaces trimmed, inner spaces kept; applied when the… (characters) | kind: ours | owner card 39 ("Up to 24, anything ASCII"); the trim ours | Name characters: compare with SM1 by feel or video. Ours: at most 24; printable ASCII (0x20 to 0x7E) since batch 11 (protocol… | ☐ |
 | `R-B654BEFE` | Where names show | the HUD kill feed and the BBCode feed text, the reward line ("+ Kill Brother Aurex"), the aimed-enemy name over the crosshair, the world decorators over allies, the test-aid nameplates (`--show-markers`), the Tab scoreboard (name column widened to 31… | kind: ours | ours | Where names show: compare with SM1 by feel or video. Ours: the HUD kill feed and the BBCode feed text, the reward line ("+ Kill… | ☐ |
+
+*Spec section: Display names: the player nickname (batch 11; protocol 99)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-341D65DF` | Nickname text | up to 24 printable ASCII characters (0x20 to 0x7E) and nothing else: no duplicate suffix (two humans may show the same name), no word filter; leading and trailing spaces trimmed when kept, inner spaces as typed; empty shows the player number "P<id>" as… (characters) | kind: ours | owner card 39; the trim ours | Nickname text: compare with SM1 by feel or video. Ours: up to 24 printable ASCII characters (0x20 to 0x7E) and nothing else:… | ☐ |
+| `R-25F83360` | Where it is set | OPTIONS, INTERFACE, NICKNAME: a full-width first row (every other row keeps its place), a recessed field about 500 x 56 at 1080p (206 x 24 concept px) from the first column's control x. Click, Enter or pad A edits (gold rim, caret, the count "15/24" inside on… | kind: ours | owner plates 1, 2, 2b; layout ours | Where it is set: compare with SM1 by feel or video. Ours: OPTIONS, INTERFACE, NICKNAME: a full-width first row (every other row… | ☐ |
+| `R-F77F685D` | Saved | `frontend.json` under `"options"`: `nickname` (string) and `nicknameAsked` (bool); an older file reads as empty and not asked. Saved at once when kept; APPLY / REVERT treat the name like the other rows (REVERT leaves the asked flag). In `GameOptions`, not the… | kind: ours | ours | Saved: compare with SM1 by feel or video. Ours: frontend.json under "options": nickname (string) and nicknameAsked… | ☐ |
+| `R-7624E1DD` | When it applies | the Hello of the next join (the front end's JOIN, Warfront's campaign and host, a `--connect` with the profile); a running match keeps the name the player joined with. A live rename would be cheap (a client message and the next scoreboard row; names already… | kind: ours | ours | When it applies: compare with SM1 by feel or video. Ours: the Hello of the next join (the front end's JOIN, Warfront's campaign… | ☐ |
+| `R-27E2C0E6` | Server | a human (no bot flag) takes the nickname, sanitised again; a test bot keeps its pool or loadout name and a spectator its "Spectator <id>" whatever their Hello says; bots' names still avoid every connected player's name (without case), a human's included. The… | kind: ours | ours | Server: compare with SM1 by feel or video. Ours: a human (no bot flag) takes the nickname, sanitised again; a test bot… | ☐ |
+| `R-45587EFE` | Where it shows | wherever names show: the kill feed (the observer's BBCode feed escapes `[` and `]`), the Tab scoreboard, name tags and decorators, the aimed-enemy name, the death card's killer, the end-of-match count-up and NEMESIS, and Warfront (its Identify name and so the… | kind: ours; confidence: medium | ours | Where it shows: compare with SM1 by feel or video. Ours: wherever names show: the kill feed (the observer's BBCode feed… | ☐ |
+| `R-937A59E6` | First-start prompt | a NICKNAME window over the main menu (the shared painted frame of the Armoury prompt, the menu out of focus behind it): "OTHER PLAYERS SEE THIS NAME IN WARFRONT AND CLASSIC PVP.", the focused field (editing at once), CONFIRM and SKIP, and "SKIP KEEPS YOUR… | kind: ours | owner plate 3; the quiet-run rule ours | First-start prompt: compare with SM1 by feel or video. Ours: a NICKNAME window over the main menu (the shared painted frame of the… | ☐ |
 
 *Spec section: Player collision (sim/player-collision; protocol 43, used by the simulation)*
 
@@ -6694,7 +6707,8 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-7CD90567` | Lighting overhaul and god-ray blending | The original renderer's lighting (shaders not decoded); effect cards drawn as defined | A modern lighting pass on the original assets and data (M42): soft god rays and steam (depth, camera and edge fades), soft sun shadows, contact shading, volumetric smog with light shafts, a sun halo and a colour grade; `--lighting off\|low\|medium\|high` (default medium) | Owner's request 2026-10-28; spec "Lighting overhaul and god-ray blending (M42)" | Lighting overhaul and god-ray blending: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-0F63C83F` | Visual overhaul (proposal, pending the owner's approval) | The original renderer's lighting (shaders not decoded) | Off by default; `--visual-overhaul on` adds a narrow eye adaptation, wider contact shading and bounce light, sharper near sun shadows, 16x anisotropic filtering, debanding, stronger specular anti-aliasing, smoke banks in the sky background, smoother bloom and a finer volumetric smog grid, on top of the M42 look; the… | Owner's request 2026-11-06 (previews for approval); docs/visual-overhaul-proposal.md; spec "Visual overhaul proposal" | Visual overhaul (proposal, pending the owner's approval): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-3D924AF1` | Spawn facing | Not read; the start markers' own rotations are 0 and 180 degrees | Players face out of the room toward its exit (computed once per start area from the room's blockers) | User's decision (M22); spec "Spawn facing (M22)" | Spawn facing: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
-| `C-25DAE862` | Bots' names (names/bot-lore, protocol 41) | Each player showed as their own account name; multiplayer had no bots | Test bots take a name from a per-race pool when they join ("Brother Aurex", "Skarne the Unbroken", an Ork name for the Ork Boy; original names, none a canon character), unique while connected; humans still show as P<id> (no name source yet) | Owner's request 2026-10-29 ("give the bots lore accurate names"); the pools and rules are ours; spec "Display names: the bots' names" | Bots' names (names/bot-lore, protocol 41): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-25DAE862` | Bots' names (names/bot-lore, protocol 41) | Each player showed as their own account name; multiplayer had no bots | Test bots take a name from a per-race pool when they join ("Brother Aurex", "Skarne the Unbroken", an Ork name for the Ork Boy; original names, none a canon character), unique while connected; humans show their typed nickname since batch 11 (row below), P<id> without one | Owner's request 2026-10-29 ("give the bots lore accurate names"); the pools and rules are ours; spec "Display names: the bots' names" | Bots' names (names/bot-lore, protocol 41): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-5AB77EF8` | Player nickname (batch 11, protocol 99; client and server; all profiles) | Each player showed as their Steam account name | A typed nickname: OPTIONS, INTERFACE, NICKNAME (and a first-start prompt, asked once), up to 24 printable ASCII characters, trimmed, no duplicate suffix or word filter; sent in the Hello and given to the human at the join (bots keep their names); empty shows P<id>. No Steam name is read (the project replaces no online… | Owner cards 38 and 39, 2026-12-09 ("add in a button to the interface options screen that allows a player to set a nickname to be used in warfront and classic pvp mode"; "Up to 24, anything ASCII"); spec "Display names: the player nickname" | Player nickname (batch 11, protocol 99; client and server…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-8EAF5000` | Ping on the scoreboard (net/scoreboard-ping, protocol 50) | The scoreboard's columns (`SummaryScreen.gfx` `player_header_mc`: LEVEL, PLAYER, XP, KILLS, DEATHS, RATIO, ASSISTS; Seize Ground SEIZED, DEFENDED) have no ping; whether the original showed a connection indicator anywhere else is unknown | A PING column at the right end of the Tab and end-of-match scoreboard: the server's smoothed round trip per player in ms (from snapshot acknowledgements, a 1/8 moving average, 0..999; "â€”" not measured yet), green below 80 ms, yellow below 150, red from 150. PING includes up to one client input interval (the wait for… | Owner's request 2026-10-31 ("add ping (ms) value in the scoreboard for each player"); the method and the colour bands are ours; spec "Scoreboard ping: measurement", "smoothing", "wire and display" | Ping on the scoreboard (net/scoreboard-ping, protocol 50): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-EABBC806` | No level progression | 41 levels; items, perks, the second perk slot, custom loadout slots and classes unlock by level and challenges | Everything is available from the start; the unlock levels are kept in the catalogue only | Owner's decision 2026-10-28 ("no level progression system yet"); docs/customizer-architecture.md | No level progression: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-78D0334D` | Custom loadout slots | 6 slots, unlocked at levels 4/11/17/23/29/35 | 10 slots, all available | Owner's request 2026-10-28 | Custom loadout slots: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -7920,8 +7934,8 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-54698497` | `--bot-damage-scale f` | Flying hitboxes, the view fraction, the grenade bounce and the bots' damage scale (fix/hitboxes-grenades-bots; protocol 37) |
 | `R-5601E474` | Protocol 37 (on top of main's 36) | Flying hitboxes, the view fraction, the grenade bounce and the bots' damage scale (fix/hitboxes-grenades-bots; protocol 37) |
 | `R-A40BE858` | Name seed | Display names: the bots' names (names/bot-lore; protocol 41) |
-| `R-4DE26DA6` | Name characters | Display names: the bots' names (names/bot-lore; protocol 41) |
 | `R-A4CB19AF` | Protocol 41 | Display names: the bots' names (names/bot-lore; protocol 41) |
+| `R-B733E051` | On the wire (protocol 99) | Display names: the player nickname (batch 11; protocol 99) |
 | `R-0E87ED84` | Protocol 43 | Player collision (sim/player-collision; protocol 43, used by the simulation) |
 | `R-7B32DDE7` | Protocol 45 | Combat pass: the charge key, holstered reloads, headshots, directional melee, the ledge charge's fall (sim/combat-pass; protocol 45, used by the simulation) |
 | `R-1082D317` | Probe result (`feel/sweep1`, `--no-feel` / this build) | The feel pass: the roll's blending for every action (anim/feel-pass; client only, not simulated, no protocol change) |

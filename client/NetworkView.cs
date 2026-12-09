@@ -338,6 +338,7 @@ public partial class NetworkView : Node3D
             // The front end's perks, looks and emblems (customizer, T8); a replayed demo keeps its recorded Hello.
             if (_demoPlayback is null) clientOptions = SmClient.FrontEnd.FrontEndLaunch.WithProfile(clientOptions);
             if (_demoPlayback is null) clientOptions = WithPerkArgs(clientOptions);   // perks/inert-2 test aid: --perks a,b
+            if (_demoPlayback is null && CmdArg("nickname") is { } nick) clientOptions = clientOptions with { Nickname = SmNet.PlayerNames.Sanitise(nick) };   // batch 11 test aid: --nickname <name> (over the Options name)
             SetOwnLooks(clientOptions);   // customizer T7
             clientOptions = WithNetFeelArgs(clientOptions);   // net/responsive: the latency switches and the readout (NetworkView.Responsive.cs)
             _client = new GameClient(_config, fingerprint, clientTransport, clientClock, clientOptions, nonce: clientNonce);
