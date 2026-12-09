@@ -12,7 +12,7 @@ namespace SmClient;
 /// <para><c>--log-knife-grip</c>: one <c>KNIFEGRIP</c> line whenever a drawn player's combat knife changes between hidden, in hand (a strike's grip) and the reverse grip, with the strike, the
 /// charge, the evade and the slot shown, to find frames of a melee move where the knife is missing.</para>
 /// <para><c>--knife-grip-capture &lt;dir&gt;</c> (with <c>--bot</c>, a windowed client; a knife carrier): the bot runs a fixed script (the primary at rest, the pistol drawn, idle, run, sprint and its
-/// stop, aim, aim walk, fire, reload, roll; then the light chain, the stun strike, F + F, X + X + F and the charge with the pistol in hand, and again with the primary in hand) and saves stills at set
+/// stop, aim, aim walk, fire, reload, roll, grenade; then the light chain, the stun strike, F + F, X + X + F and the charge with the pistol in hand, and again with the primary in hand) and saves stills at set
 /// moments: <c>&lt;nn&gt;-&lt;step&gt;-&lt;ms&gt;.png</c> (the character, cropped round him) and <c>..._hand.png</c> (the right hand, 2x), each with a <c>KNIFEGRIP still</c> line. <c>--knife-grip-view
 /// side|game</c>: a fixed camera ahead and to the right of the body (default) or the game's own follow camera. <c>--knife-grip-passive</c>: no script, a still every 0.25 s from 3 s to 15 s (an
 /// execution demo).</para>
@@ -38,31 +38,33 @@ public partial class NetworkView
         new("pistol-fire", 1.2f, 0f, [0.5f, 0.9f]),
         new("pistol-reload", 1.6f, 0f, [0.15f, 0.35f, 0.55f, 0.8f]),
         new("pistol-roll", 1.5f, 180f, [0.15f, 0.35f, 0.55f, 0.8f, 1.1f]),
+        new("pistol-grenade", 1.6f, 0f, [0.2f, 0.4f, 0.6f, 0.9f, 1.3f]),
         new("pistol-light", 3.4f, 0f, [], 0.2f, 0.05f),
         new("pistol-heavy", 2.6f, 0f, [], 0.2f, 0.05f),
         new("pistol-slam", 3.0f, 0f, [], 0.2f, 0.05f),
         new("pistol-xxf", 3.6f, 0f, [], 0.2f, 0.05f),
-        new("pistol-charge", 2.6f, 180f, [], 0.15f, 0.25f),
+        new("pistol-charge", 2.9f, 180f, [], 0.15f, 0.55f),
         new("pistol-after", 1.2f, 180f, [0.8f]),
         new("primary-draw", 1.4f, 0f, [], 0.2f),
         new("primary-light", 3.4f, 0f, [], 0.2f, 0.05f),
         new("primary-heavy", 2.6f, 0f, [], 0.2f, 0.05f),
         new("primary-slam", 3.0f, 0f, [], 0.2f, 0.05f),
-        new("primary-charge", 2.6f, 180f, [], 0.15f, 0.25f),
+        new("primary-charge", 2.9f, 180f, [], 0.15f, 0.55f),
         new("primary-after", 1.2f, 180f, [0.8f]),
     ];
 
     double _kgStart = double.NaN, _kgStepStart;
     int _kgStep = -1, _kgShotIndex, _kgShots, _kgPresses, _kgPressedStep = -1;
     double _kgNextEvery;
-    float _kgYaw;
-    bool _kgDone;
+    float _kgYaw, _kgBodyYaw;
+    bool _kgDone, _kgCamLogged;
     readonly Dictionary<int, string> _kgLast = new();
 
     /// <summary>The bot's input while <c>--knife-grip-capture</c> runs its script (null otherwise; from the bot brain's test aids).</summary>
     PlayerInput? KnifeGripCaptureInput(PlayerState me, uint tick)
     {
         if (KnifeGripDir is null || CmdFlag("knife-grip-passive") || _config is null || !me.Alive) return null;
+        _kgBodyYaw = me.Yaw;
         if (double.IsNaN(_kgStart)) { _kgStart = _connectedFor + 2.5; _kgYaw = _yaw; GD.Print($"KNIFEGRIP capture: script of {KgScript.Length} steps from t {_kgStart:F1} s, view {(KnifeGripSideView ? "side" : "game")}, old grip {WeaponRig.OldKnifeGrip}"); }
         double t = _connectedFor - _kgStart;
         if (t < 0 || _kgDone) return new PlayerInput(tick, 0f, 0f, _kgYaw, InputButtons.None, 0f);
@@ -90,12 +92,13 @@ public partial class NetworkView
             case "aim-walk": b |= InputButtons.Aim; fwd = 1f; break;
             case "fire": b |= InputButtons.Aim; if ((int)(p / 0.3) % 2 == 0 && p % 0.3 < _config.TickSeconds * 1.5) b |= InputButtons.Fire; break;
             case "reload": if (first) { b |= InputButtons.Reload; _kgPresses++; } break;
+            case "grenade": if (first && p > 0.05) { b |= InputButtons.Grenade; _kgPresses++; } break;
             case "roll": if (first && p > 0.05) { b |= InputButtons.Jump; fwd = 1f; _kgPresses++; } else if (!first && p < 0.3) fwd = 1f; break;
             case "light": b |= KgChain(me, p, [false, false, false]); break;
             case "heavy": b |= KgChain(me, p, [true]); break;
             case "slam": b |= KgChain(me, p, [true, true]); break;
             case "xxf": b |= KgChain(me, p, [false, false, true]); break;
-            case "charge": fwd = 1f; if (first && p >= 0.25) { b |= InputButtons.MeleeHeavy; _kgPresses++; GD.Print($"KNIFEGRIP t {_connectedFor:F2}: W + F (charge)"); } break;
+            case "charge": fwd = 1f; b |= InputButtons.Sprint; if (first && p >= 0.6) { b |= InputButtons.MeleeHeavy; _kgPresses++; GD.Print($"KNIFEGRIP t {_connectedFor:F2}: Shift + W + F (charge)"); } break;
         }
         return new PlayerInput(tick, 0f, fwd, yaw, b, 0f);
     }
@@ -125,11 +128,12 @@ public partial class NetworkView
     {
         if (KnifeGripDir is null || !KnifeGripSideView || _local is null || !GodotObject.IsInstanceValid(_local) || _gameSpace is null) return null;
         var pos = _local.GlobalPosition;
-        var ahead = -_local.GlobalBasis.Z; ahead.Y = 0f;
+        var ahead = _gameSpace.Basis * new Vector3(-MathF.Sin(_kgBodyYaw), MathF.Cos(_kgBodyYaw), 0f); ahead.Y = 0f;   // the body's facing (game yaw; the character node itself is not turned)
         if (ahead.LengthSquared() < 1e-6f) return null;
         ahead = ahead.Normalized();
         var right = ahead.Cross(Vector3.Up).Normalized();
-        var view = (pos + ahead * 2.3f + right * 2.0f + Vector3.Up * 1.75f, pos + right * 0.25f + Vector3.Up * 1.2f);
+        var view = (pos + ahead * 1.9f + right * 1.6f + Vector3.Up * 1.6f, pos + right * 0.3f + Vector3.Up * 1.15f);
+        if (!_kgCamLogged) { _kgCamLogged = true; GD.Print($"KNIFEGRIP camera: side view ahead right of the body, body yaw {_kgBodyYaw:F2}"); }
         _spectateMode = "cam:knife-grip"; _spectateFixedParsed = true; _spectateFixed = view;   // the "cam:" exact pose (no springs, cast or push-out)
         return view;
     }
