@@ -17,9 +17,9 @@ sealed class PerfProbe
 {
     public static readonly bool On = OS.GetCmdlineUserArgs().Contains("--perf-probe");
     /// <summary>
-    /// musou/perf-pass test aid: <c>--perf-ab cells|grime|fsr|fsr-native|crowd|crowd-pose|crowd-frame|crowd-bones|crowd-batches|crowd-sort</c> (with <c>--perf-probe</c>) switches one change on and off every window (5 s), so both meet the same scene and load:
+    /// musou/perf-pass test aid: <c>--perf-ab cells|grime|fsr|fsr-native|crowd|crowd-pose|crowd-frame|crowd-bones|crowd-batches|crowd-sort|sound-area|sound-mix|hud-alloc|pb-all</c> (with <c>--perf-probe</c>) switches one change on and off every window (5 s), so both meet the same scene and load:
     /// <c>cells</c> the crowd's far batches per cell (off: one batch per look), <c>grime</c> Ashfall's overlay grime pass on the kit models, <c>fsr</c> FSR 2 Quality (off: the starting scaling and
-    /// anti-aliasing), <c>fsr-native</c> FSR 2 Native AA, <c>crowd</c> the Warfront crowd fixes C1-C5 (off: all five <c>--old-crowd-*</c>; <c>crowd-pose</c> and the like one of them, starting off). The summary gives each state's frames, renderer CPU and GPU, draw calls and primitives.
+    /// anti-aliasing), <c>fsr-native</c> FSR 2 Native AA, <c>crowd</c> the Warfront crowd fixes C1-C5 (off: all five <c>--old-crowd-*</c>; <c>crowd-pose</c> and the like one of them, starting off), <c>sound-area</c> and <c>sound-mix</c> perf-batch1-1209's A1 and S3 (off: <c>--old-sound-area-mask</c>, <c>--old-sound-mix</c>; starting off), <c>hud-alloc</c> its G2 (off: <c>--old-hud-alloc</c>), <c>pb-all</c> the three together. The summary gives each state's frames, renderer CPU and GPU, draw calls and primitives.
     /// </summary>
     static readonly string? Ab = Arg("perf-ab");
     /// <summary><c>--perf-ab-shots &lt;dir&gt;</c>: a PNG just before each switch and 0.6 s after it (the same view either side, for a visual comparison).</summary>
@@ -64,6 +64,10 @@ sealed class PerfProbe
             case "crowd-bones": CrowdView.OldCrowdBones = !on; break;
             case "crowd-batches": CrowdView.OldCrowdBatches = !on; break;
             case "crowd-sort": CrowdView.OldCrowdSort = !on; break;
+            case "sound-area": SoundSystem.OldSoundAreaMask = !on; break;   // perf-batch1-1209 A1
+            case "sound-mix": SoundSystem.OldSoundMix = !on; break;   // perf-batch1-1209 S3
+            case "hud-alloc": NetworkView.OldBossOrkScan = !on; break;   // perf-batch1-1209 G2
+            case "pb-all": SoundSystem.OldSoundAreaMask = SoundSystem.OldSoundMix = NetworkView.OldBossOrkScan = !on; break;   // perf-batch1-1209 A1 + S3 + G2 together
             case "fxcull": FxPlayer.CullOffScreen = on; break;
             case "grime": AshfallGrime.SetOverlay(on); break;
             case "grimefold": AshfallGrime.SetFolded(on); break;   // the grime folded into the kit's materials against the overlay
@@ -92,7 +96,7 @@ sealed class PerfProbe
     {
         _viewport = viewport;
         RenderingServer.ViewportSetMeasureRenderTime(viewport.GetViewportRid(), true);
-        if (Ab is not null && Ab.StartsWith("crowd", StringComparison.Ordinal)) AbSet(false);   // a crowd key starts in its off state (all old), so the first window is labelled right
+        if (Ab is not null && (Ab.StartsWith("crowd", StringComparison.Ordinal) || Ab.StartsWith("sound-", StringComparison.Ordinal) || Ab.StartsWith("pb-", StringComparison.Ordinal) || Ab == "hud-alloc")) AbSet(false);   // a crowd key starts in its off state (all old), so the first window is labelled right
     }
 
     static double M(Performance.Monitor m) => Performance.GetMonitor(m);

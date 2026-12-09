@@ -23,8 +23,26 @@ public sealed class SoundModifiers
     }
 
     readonly Dictionary<(SoundProperty Property, uint Target, ulong Scope), Entry> _entries = new();
+    readonly HashSet<uint> _targets = new();
+    int _version, _targetsVersion = -1;
 
     public int Count => _entries.Count;
+
+    /// <summary>
+    /// perf-batch1-1209 S3: whether any entry (any property, any scope) names <paramref name="target"/>. False means every <see cref="Apply(SoundProperty, uint, ulong, float, double)"/>
+    /// on it returns its own value, so a caller may skip those calls (<see cref="VoiceMixer.Evaluate"/>). The set is rebuilt after an entry was added or dropped.
+    /// </summary>
+    public bool Touches(uint target)
+    {
+        if (_entries.Count == 0) return false;
+        if (_targetsVersion != _version)
+        {
+            _targets.Clear();
+            foreach (var key in _entries.Keys) _targets.Add(key.Target);
+            _targetsVersion = _version;
+        }
+        return _targets.Contains(target);
+    }
 
     static float Lerp(double now, double start, double duration, float a, float b) =>
         duration <= 1e-6 || now >= start + duration ? b : now <= start ? a : a + (b - a) * (float)((now - start) / duration);
@@ -44,6 +62,7 @@ public sealed class SoundModifiers
             return;
         }
         float w = e is null ? 0f : WeightOf(e, now);
+        _version++;
         _entries[key] = new Entry
         {
             V0 = value, V1 = value, ValueStart = now, ValueDuration = 0, Offset = offset,
@@ -56,7 +75,7 @@ public sealed class SoundModifiers
     {
         var key = (property, target, scope);
         if (!_entries.TryGetValue(key, out var e)) return;
-        if (fadeSeconds <= 1e-6) { _entries.Remove(key); return; }
+        if (fadeSeconds <= 1e-6) { _entries.Remove(key); _version++; return; }
         e.V0 = ValueOf(e, now); e.V1 = e.V0; e.ValueStart = now; e.ValueDuration = 0;
         e.W0 = WeightOf(e, now); e.W1 = 0f; e.WeightStart = now; e.WeightDuration = fadeSeconds;
     }
@@ -98,14 +117,14 @@ public sealed class SoundModifiers
     public void ForgetEmitter(ulong emitter)
     {
         if (emitter == 0 || _entries.Count == 0) return;
-        foreach (var key in _entries.Keys.Where(k => k.Scope == emitter).ToList()) _entries.Remove(key);
+        foreach (var key in _entries.Keys.Where(k => k.Scope == emitter).ToList()) { _entries.Remove(key); _version++; }
     }
 
     /// <summary>Drops entries whose reset has finished.</summary>
     public void Prune(double now)
     {
         foreach (var kv in _entries.Where(kv => kv.Value.W1 <= 0f && now >= kv.Value.WeightStart + kv.Value.WeightDuration).ToList())
-            _entries.Remove(kv.Key);
+        { _entries.Remove(kv.Key); _version++; }
     }
 }
 
@@ -176,6 +195,13 @@ public static class RtpcVolumeCaps
 /// </summary>
 public static class VoiceMixer
 {
+    /// <summary>
+    /// perf-batch1-1209 S3 (the client's <c>--old-sound-mix</c>): every node and bus asks the live changes for each of its properties, as before. By default a node or bus that no
+    /// live change names (<see cref="SoundModifiers.Touches"/>) skips those calls and does the same arithmetic on its own values (the mute's <c>+ 0f</c> included), so the mix is the
+    /// same bit for bit. Static so a runtime A/B can flip it.
+    /// </summary>
+    public static bool OldModifierLookups { get; set; }
+
     /// <summary>What a mute subtracts, dB.</summary>
     public const float MuteDb = -96f;
 
@@ -231,7 +257,8 @@ public static class VoiceMixer
             foreach (var n in voice.Chain)
             {
                 float v = n.Volume, p = n.Pitch, l = n.Lpf, rv = 0f;
-                if (modifiers is not null)
+                if (modifiers is not null && !OldModifierLookups && !modifiers.Touches(n.Id)) v += 0f;   // perf-batch1-1209 S3: what Apply gives a target no change names (the mute adds 0)
+                else if (modifiers is not null)
                 {
                     // v is the node's volume with the live Set/Reset changes; v - n.Volume is their delta, added after the bound below.
                     v = modifiers.Apply(SoundProperty.Volume, n.Id, emitter, v, now) + modifiers.Apply(SoundProperty.Mute, n.Id, emitter, 0f, now);
@@ -263,7 +290,8 @@ public static class VoiceMixer
             foreach (var b in voice.Buses)
             {
                 float v = b.Volume;
-                if (modifiers is not null)
+                if (modifiers is not null && !OldModifierLookups && !modifiers.Touches(b.Id)) { v += 0f; pitch += 0f; lpf += 0f; }   // perf-batch1-1209 S3: as Apply gives a target no change names
+                else if (modifiers is not null)
                 {
                     v = modifiers.Apply(SoundProperty.Volume, b.Id, emitter, v, now) + modifiers.Apply(SoundProperty.Mute, b.Id, emitter, 0f, now);
                     pitch += modifiers.Apply(SoundProperty.Pitch, b.Id, emitter, 0f, now);

@@ -13,6 +13,12 @@ public partial class NetworkView
 {
     readonly TfwBossOrkHud _tfwBossOrks = new();
 
+    /// <summary>
+    /// perf-batch1-1209 G2 (identical output): <c>--old-hud-alloc</c> scans the shown enemies for the boss column's distances with interface <c>foreach</c> loops, as before (one boxed
+    /// enumerator for every enemy shown, each frame). By default the same comparisons run by index in the same order. Static so a runtime A/B (<c>--perf-ab hud-alloc</c>) can flip it.
+    /// </summary>
+    public static bool OldBossOrkScan { get; set; } = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-hud-alloc") >= 0;
+
     void TfwBossOrksFrame(in TfwWarView war)
     {
         bool fighting = war.Phase is TfwRunPhase.Battle or TfwRunPhase.FinalAssault && !war.Own.BattleWon;
@@ -31,10 +37,24 @@ public partial class NetworkView
         if ((_tfwBossOrks.Bars.Count > 0 || commander != 0) && _client is { } client && _tfwShown is { } shown)
         {
             var me = client.Predicted.Position;
-            foreach (var s in shown)
+            if (OldBossOrkScan)
             {
-                if (s.Id != commander) { bool boss = false; foreach (var b in _tfwBossOrks.Bars) if (b.Id == s.Id) { boss = true; break; } if (!boss) continue; }
-                hud.Data.Distance[s.Id] = System.Numerics.Vector3.Distance(s.Position, me);
+                foreach (var s in shown)
+                {
+                    if (s.Id != commander) { bool boss = false; foreach (var b in _tfwBossOrks.Bars) if (b.Id == s.Id) { boss = true; break; } if (!boss) continue; }
+                    hud.Data.Distance[s.Id] = System.Numerics.Vector3.Distance(s.Position, me);
+                }
+            }
+            else
+            {
+                // perf-batch1-1209 G2: the same scan by index (the interface foreach boxed a list enumerator for every enemy shown: about 54 KB a frame in a Warfront battle).
+                var bars = _tfwBossOrks.Bars;
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    var s = shown[i];
+                    if (s.Id != commander) { bool boss = false; for (int k = 0; k < bars.Count; k++) if (bars[k].Id == s.Id) { boss = true; break; } if (!boss) continue; }
+                    hud.Data.Distance[s.Id] = System.Numerics.Vector3.Distance(s.Position, me);
+                }
             }
         }
         if (MusouHudDemoCampaign && hud.Data.BossOrks.Count == 0)   // --musou-hud-demo campaign: four made-up Boss Orks, the Big Mek being hit by the own player (the edge layout's screenshots)
