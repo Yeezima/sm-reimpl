@@ -570,7 +570,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public override void _Input(InputEvent e)
     {
         if (!IsVisibleInTree() || !PadHost.IsBack(e) || _picker is { IsOpen: true }) return;   // crosshair-1201: the open colour picker takes Esc / B itself
-        if (Nickname is { Field: var nick } && nick.IsEditing()) { GetViewport().SetInputAsHandled(); nick.CancelEdit(); return; }   // batch 11 (plate 2): Esc or B cancels the nickname's edit and stays on the page
+        if (Nickname is { Field: var nick } && nick.Editing) { GetViewport().SetInputAsHandled(); nick.CancelEdit(); return; }   // batch 11 (plate 2): Esc or B cancels the nickname's edit and stays on the page
         GetViewport().SetInputAsHandled();
         _onBack();
     }

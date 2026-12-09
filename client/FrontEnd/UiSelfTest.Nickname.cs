@@ -20,6 +20,17 @@ public sealed partial class UiSelfTest
         await Frames(2);
     }
 
+    /// <summary>Types <paramref name="text"/> as key events with their characters (what a keyboard sends to the focused field).</summary>
+    async Task TypeText(string text)
+    {
+        foreach (char c in text)
+        {
+            Input.ParseInputEvent(new InputEventKey { Unicode = c, Pressed = true });
+            Input.ParseInputEvent(new InputEventKey { Unicode = c, Pressed = false });
+        }
+        await Frames(2);
+    }
+
     async Task NicknameChecks()
     {
         var kept = _services.Settings.Options;
@@ -42,34 +53,39 @@ public sealed partial class UiSelfTest
                 && row.Size.X >= options.Grid.Size.X - 2f, $"row {row.GetGlobalRect()} first {firstGrid?.GetGlobalRect()} grid {options.Grid.Size}");
             Check("nickname: the other INTERFACE rows keep their order", options.Grid.GetChildren().OfType<UiKit.MenuChoice>().FirstOrDefault()?.Text.Equals("REDUCE MOTION", StringComparison.OrdinalIgnoreCase) == true);
             var field = row.Field;
-            Check("nickname: the field shows the saved name, at rest (no caret, no count, no hint)", field.Text == "Kept Name" && !field.IsEditing() && !field.Count.Visible && !row.Hint.Visible);
+            Check("nickname: the field shows the saved name, at rest (no caret, no count, no hint)", field.Text == "Kept Name" && !field.Editing && !field.Count.Visible && !row.Hint.Visible);
             Check("nickname: the field starts at the first column's control x", firstGrid is UiKit.MenuChoice mc && Mathf.Abs(field.GlobalPosition.X - (mc.GlobalPosition.X + mc.ConceptControlRect.Position.X)) <= 1.5f,
                 $"field {field.GlobalPosition.X:0.#} pill {(firstGrid is UiKit.MenuChoice m2 ? m2.GlobalPosition.X + m2.ConceptControlRect.Position.X : -1):0.#}");
             Check("nickname: the field is the recessed Options field and holds 24 characters", field.HasMeta("ui_slice1_recess") && field.MaxLength == PlayerNameText.MaxLength);
 
-            // Editing: the rim, the caret, the count and the hint; Esc puts the name back and stays on the page.
+            // Editing: the rim, the caret, the count and the hint; Esc puts the name back and stays on the page. Typing is real key events (what a keyboard sends).
             field.GrabFocus(); await Frames(2);
-            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.A, Pressed = true }); await Frames(2);
-            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.A, Pressed = false }); await Frames(2);
-            Check("nickname: pad A on the field starts editing", field.IsEditing());
-            if (!field.IsEditing()) { field.Edit(); await Frames(2); }
-            field.Text = ""; field.InsertTextAtCaret("Brother Example"); await Frames(2);
-            Check("nickname: editing shows the count inside the field (15/24)", field.Count.Visible && field.Count.Text == "15/24", field.Count.Text);
+            string Owner() => GetViewport().GuiGetFocusOwner() is { } o ? $"{o.Name} ({o.GetType().Name})" : "none";
+            Check("nickname: the field takes the focus", field.HasFocus(), Owner());
+            if (field.Editing) { field.KeepEdit(); await Frames(2); }   // focus given from code starts editing (as a click); the pad reaches the field at rest by navigation
+            Check("nickname: the field rests with the focus (the ring, no caret)", field.HasFocus() && !field.Editing && !field.IsEditing());
+            await SendPad(JoyButton.A); await Frames(2);
+            Check("nickname: pad A on the field starts editing", field.Editing && field.IsEditing(), $"focus {Owner()}");
+            if (!field.Editing) { field.StartEdit(); await Frames(2); }
+            field.SelectAll(); await TypeText("Brother Example");
+            Check("nickname: editing shows the count inside the field (15/24)", field.Count.Visible && field.Count.Text == "15/24" && field.Text == "Brother Example", $"{field.Count.Text} '{field.Text}' focus {Owner()}");
             Check("nickname: editing shows the hint beside the field", row.Hint.Visible && (row.HintText.Contains("ENTER KEEP", StringComparison.Ordinal) && row.HintText.Contains("ESC CANCEL", StringComparison.Ordinal) || row.HintText.Contains("KEEP", StringComparison.Ordinal)), row.HintText);
             Check("nickname: the hint stands right of the field", row.Hint.GlobalPosition.X >= field.GetGlobalRect().End.X);
-            field.InsertTextAtCaret("é\t~"); await Frames(2);
+            await TypeText("é ~");
             Check("nickname: only printable ASCII can be typed", field.Text == "Brother Example~", field.Text);
             await PressKey(Godot.Key.Escape);
-            Check("nickname: Esc cancels the edit and puts the name back", !field.IsEditing() && field.Text == "Kept Name" && _services.Settings.Options.Nickname == "Kept Name", $"'{field.Text}' saved '{_services.Settings.Options.Nickname}'");
+            Check("nickname: Esc cancels the edit and puts the name back", !field.Editing && field.Text == "Kept Name" && _services.Settings.Options.Nickname == "Kept Name", $"'{field.Text}' saved '{_services.Settings.Options.Nickname}'");
             Check("nickname: Esc while editing stays on OPTIONS", options.Visible);
 
             // Enter keeps and saves (trimmed); REVERT puts it back like any row.
             options.Apply(); await Frames(2);   // the point REVERT goes back to: "Kept Name"
-            field.GrabFocus(); field.Edit(); await Frames(2);
-            field.Text = ""; field.InsertTextAtCaret("  [Ty] Grim~7  "); await Frames(2);
+            field.GrabFocus(); await Frames(1);
+            await PressKey(Godot.Key.Enter);   // Enter at rest starts editing
+            Check("nickname: Enter on the field starts editing", field.Editing, $"focus {Owner()}");
+            field.SelectAll(); await TypeText("  [Ty] Grim~7  ");
             await PressKey(Godot.Key.Enter);
-            Check("nickname: Enter keeps the name, trimmed, and saves it with the options", !field.IsEditing() && _services.Settings.Options.Nickname == "[Ty] Grim~7"
-                && FrontEndSettings.Load(_services.SettingsDirectory).Options.Nickname == "[Ty] Grim~7", $"'{_services.Settings.Options.Nickname}'");
+            Check("nickname: Enter keeps the name, trimmed, and saves it with the options", !field.Editing && _services.Settings.Options.Nickname == "[Ty] Grim~7"
+                && FrontEndSettings.Load(_services.SettingsDirectory).Options.Nickname == "[Ty] Grim~7", $"'{_services.Settings.Options.Nickname}' field '{field.Text}' editing {field.Editing} focus {Owner()}");
             if (_services.PlanFor() is { } plan)
                 Check("nickname: the next join's Hello carries it", FrontEndLaunch.Apply(new SmNet.ClientOptions(), new JoinRequest("127.0.0.1:27000", plan, _services, ContentExtras.None)).Nickname == "[Ty] Grim~7");
             bool askedBefore = _services.Settings.Options.NicknameAsked;
@@ -94,10 +110,10 @@ public sealed partial class UiSelfTest
                 && Mathf.Abs(prompt.ConfirmButton.Size.X - prompt.SkipButton.Size.X) <= 1f
                 && Mathf.Abs((prompt.ConfirmButton.GetGlobalRect().Position.X - frame.Position.X) - (frame.End.X - prompt.SkipButton.GetGlobalRect().End.X)) <= 2f,
                 $"frame {frame} confirm {prompt.ConfirmButton.GetGlobalRect()} skip {prompt.SkipButton.GetGlobalRect()}");
-            Check("nickname prompt: the field has the focus and the caret", prompt.Field.HasFocus() && prompt.Field.IsEditing());
-            prompt.Field.InsertTextAtCaret("Abc"); await Frames(2);
+            Check("nickname prompt: the field has the focus and the caret", prompt.Field.HasFocus() && prompt.Field.Editing);
+            await TypeText("Abc");
             await PressKey(Godot.Key.Escape);
-            Check("nickname prompt: Esc while typing puts the field back and stays open", _front.NicknamePrompt is not null && prompt.Field.Text == "" && !prompt.Field.IsEditing());
+            Check("nickname prompt: Esc while typing puts the field back and stays open", _front.NicknamePrompt is not null && prompt.Field.Text == "" && !prompt.Field.Editing);
             Check("nickname prompt: the main menu keeps no focus behind it", _front.MainPage!.FocusBehaviorRecursive == Control.FocusBehaviorRecursiveEnum.Disabled);
             await PressKey(Godot.Key.Escape);
             Check("nickname prompt: Esc again skips: closed, the player number stays", _front.NicknamePrompt is null && prompt.Answer == "skip" && _services.Settings.Options.Nickname == "");
@@ -107,7 +123,7 @@ public sealed partial class UiSelfTest
             // CONFIRM with Enter in the field.
             _front.ShowNicknamePrompt(); await Frames(6);
             prompt = _front.NicknamePrompt!;
-            prompt.Field.InsertTextAtCaret(" Brother Example "); await Frames(2);
+            await TypeText(" Brother Example ");
             await PressKey(Godot.Key.Enter);
             Check("nickname prompt: Enter confirms the typed name (trimmed) and saves it", _front.NicknamePrompt is null && prompt.Answer == "confirm" && _services.Settings.Options.Nickname == "Brother Example"
                 && FrontEndSettings.Load(_services.SettingsDirectory).Options.Nickname == "Brother Example", $"'{_services.Settings.Options.Nickname}'");
@@ -115,6 +131,7 @@ public sealed partial class UiSelfTest
         finally
         {
             _front.NicknamePrompt?.Skip();
+            _front.Options?.ShowTab(OptionsView.Graphics);   // the later checks open OPTIONS on GRAPHICS (Open keeps the last tab)
             _services.UpdateSettings(x => x with { Options = kept });
             _services.SaveNow();
             _front.ShowMainMenu();

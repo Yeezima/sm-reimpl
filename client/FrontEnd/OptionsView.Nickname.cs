@@ -7,139 +7,6 @@ using SmSim;
 
 namespace SmClient.FrontEnd;
 
-/// <summary>
-/// The nickname's text field (batch 11, owner cards 38 and 39, 2026-12-09, plates 1, 2 and 2b; ours), shared by OPTIONS, INTERFACE's NICKNAME row and the first-start prompt: the Options' recessed
-/// well (<see cref="OptionsView.RecessField"/>) holding the name. At rest it only shows it (a gold focus ring round it when the keyboard or pad is on it). Clicking it, Enter or pad A starts editing:
-/// the gold rim, a caret and the count ("15/24") inside on the right. Enter (or pad A) keeps, Esc (or pad B) cancels and puts back what it held; leaving the field keeps. Only printable ASCII can
-/// be typed, 24 at most (<see cref="PlayerNameText"/>); a kept name is trimmed. Typing needs a keyboard: there is no on-screen keyboard (owner card 39, "Keyboard + SKIP").
-/// </summary>
-public sealed partial class NicknameField : LineEdit
-{
-    /// <summary>A kept name (cleaned), after Enter, pad A or leaving the field while editing.</summary>
-    public event Action<string>? Kept;
-    /// <summary>Enter or pad A while editing: the name was kept (after <see cref="Kept"/>); the first-start prompt confirms on it.</summary>
-    public event Action? Submitted;
-    /// <summary>An edit cancelled with Esc or pad B (the text is back to what it held).</summary>
-    public event Action? Cancelled;
-    /// <summary>The editing state changed (the row shows or hides its hint).</summary>
-    public event Action<bool>? EditingChanged;
-
-    readonly Label _count = new() { Name = "NicknameCount", MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Visible = false };
-    string _before = "";
-    bool _cancelling;
-    float _s = 1f;
-
-    public NicknameField()
-    {
-        Name = "NicknameField";
-        MaxLength = PlayerNameText.MaxLength;
-        ContextMenuEnabled = false; VirtualKeyboardEnabled = false; EmojiMenuEnabled = false; MiddleMousePasteEnabled = false;
-        SelectAllOnFocus = false; CaretBlink = true; FocusMode = FocusModeEnum.All;
-        AddChild(_count);
-        TextChanged += OnTextChanged;
-        EditingToggled += OnEditingToggled;
-    }
-
-    /// <summary>The count's text: the characters typed and the most a name may hold ("15/24").</summary>
-    public string CountText => $"{Text.Length}/{PlayerNameText.MaxLength}";
-    /// <summary>The count label (the self-test reads it).</summary>
-    public Label Count => _count;
-
-    /// <summary>The well, the lettering and the count at scale <paramref name="s"/> (concept px to UI px): the Options' recessed field; the focus rim only while editing (at rest a ring, <see cref="_Draw"/>).</summary>
-    public void Style(float s)
-    {
-        _s = s;
-        OptionsView.RecessField(this, s);
-        float countW = UiKit.ConceptFont().GetStringSize("24/24", HorizontalAlignment.Left, -1, UiType.Px(UiType.Caption)).X;
-        foreach (var name in new[] { "normal", "read_only", "focus" })
-            if (GetThemeStylebox(name) is Steel.SteelStyle st) { var copy = (Steel.SteelStyle)st.Duplicate(); copy.SetContentMargin(Side.Right, 8f * s + countW + 8f * s); AddThemeStyleboxOverride(name, copy); }
-        _count.AddThemeFontOverride("font", UiKit.ConceptFont());
-        _count.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Caption));
-        _count.AddThemeColorOverride("font_color", Steel.TextDim);
-        _count.SetAnchorsPreset(LayoutPreset.RightWide);
-        _count.OffsetLeft = -(countW + 8f * s); _count.OffsetRight = -8f * s; _count.OffsetTop = 0f; _count.OffsetBottom = 0f;
-        ApplyEditingLook();
-    }
-
-    void ApplyEditingLook()
-    {
-        bool editing = IsEditing();
-        _count.Visible = editing;
-        _count.Text = CountText;
-        if (!editing) AddThemeStyleboxOverride("focus", new StyleBoxEmpty());   // at rest the focus is the ring (plate 1), not the rim
-        else
-        {
-            var rim = new Steel.SteelStyle(Steel.Kind.CardGold, 5f, 8f * _s, 0f);   // editing: the gold rim (plate 2)
-            rim.SetContentMargin(Side.Right, GetThemeStylebox("normal").GetMargin(Side.Right));
-            AddThemeStyleboxOverride("focus", rim);
-        }
-        QueueRedraw();
-    }
-
-    void OnTextChanged(string text)
-    {
-        string allowed = PlayerNameText.Typing(text);
-        if (allowed != text)
-        {
-            int caret = Math.Min(allowed.Length, Math.Max(0, CaretColumn - (text.Length - allowed.Length)));
-            Text = allowed;   // setting Text sends no TextChanged
-            CaretColumn = caret;
-        }
-        _count.Text = CountText;
-    }
-
-    void OnEditingToggled(bool on)
-    {
-        if (on) _before = Text;
-        else if (!_cancelling) { Text = PlayerNameText.Clean(Text); Kept?.Invoke(Text); }
-        ApplyEditingLook();
-        EditingChanged?.Invoke(on);
-    }
-
-    /// <summary>Esc or pad B while editing: back to what the field held, editing ends.</summary>
-    public void CancelEdit()
-    {
-        if (!IsEditing()) return;
-        _cancelling = true;
-        Text = _before;
-        Unedit();
-        _cancelling = false;
-        _count.Text = CountText;
-        Cancelled?.Invoke();
-    }
-
-    /// <summary>Enter or pad A while editing: the name is kept (cleaned) and editing ends.</summary>
-    public void KeepEdit() { if (IsEditing()) Unedit(); }
-
-    public override void _GuiInput(InputEvent e)
-    {
-        if (!IsEditing())
-        {
-            if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.A } || (e is InputEventKey && e.IsActionPressed("ui_accept")))
-            {
-                AcceptEvent(); Edit(); CaretColumn = Text.Length;
-            }
-            return;   // a click starts editing in the LineEdit itself
-        }
-        if (e is InputEventKey { Pressed: true, Echo: false } k && (k.Keycode is Key.Enter or Key.KpEnter) || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.A })
-        {
-            AcceptEvent(); KeepEdit(); Submitted?.Invoke(); return;
-        }
-        if (PadHost.IsBack(e)) { AcceptEvent(); CancelEdit(); }
-    }
-
-    public override void _Notification(int what)
-    {
-        base._Notification(what);
-        if (what is (int)NotificationFocusEnter or (int)NotificationFocusExit) QueueRedraw();
-    }
-
-    public override void _Draw()
-    {
-        if (HasFocus() && !IsEditing()) UiKit.DrawFocusRing(this, new Rect2(Vector2.Zero, Size), _s);   // plate 3's ring: the field has the focus, typing has not started
-    }
-}
-
 public sealed partial class OptionsView
 {
     /// <summary>The full-width rows above the two columns (batch 11: NICKNAME, the INTERFACE tab's first row).</summary>
@@ -175,7 +42,7 @@ public sealed partial class OptionsView
         {
             if (Nickname is not { } row) return;
             row.ForcePadHint = pad;
-            row.Field.GrabFocus(); row.Field.Edit(); row.Field.CaretColumn = row.Field.Text.Length;
+            row.Field.StartEdit();
         }).CallDeferred();
     }
 
