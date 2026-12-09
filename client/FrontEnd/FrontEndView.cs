@@ -252,6 +252,35 @@ public sealed partial class FrontEndView : Control
             case StartScreen.Appearance: ShowAppearance(); break;
             default: ShowMainMenu(); break;
         }
+        // batch 11 (plate 3): the first-start NICKNAME prompt over the main menu, before anything else; asked once, never in a test, bot, connect or scripted run (NicknamePromptRule).
+        if (_start == StartScreen.Join && NicknamePromptRule.ShouldAsk(_services.Settings.Options.NicknameAsked, DisplayServer.GetName() == SmNet.LeanBot.HeadlessDisplayServer, _args.Keys))
+            ShowNicknamePrompt();
+    }
+
+    NicknamePromptView? _nicknamePrompt;
+
+    /// <summary>The open first-start NICKNAME prompt, or null (the self-test reads it).</summary>
+    public NicknamePromptView? NicknamePrompt => _nicknamePrompt is { } p && IsInstanceValid(p) && !p.IsQueuedForDeletion() ? p : null;
+
+    /// <summary>
+    /// Opens the first-start NICKNAME prompt over the main menu (batch 11; the launch rule decides in <see cref="Build"/>; the self-test and <c>--nickname-prompt</c> open it directly). The asked flag is
+    /// saved at once: the prompt is asked once, whatever happens next. The main menu keeps no focus while it is open.
+    /// </summary>
+    public void ShowNicknamePrompt()
+    {
+        if (!_built || NicknamePrompt is not null) return;
+        _services.UpdateSettings(x => x with { Options = x.Options with { NicknameAsked = true } });
+        _services.SaveNow();
+        GD.Print("nickname prompt: shown (asked once)");
+        if (_main is not null) _main.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Disabled;
+        _nicknamePrompt = new NicknamePromptView(_services, () =>
+        {
+            _nicknamePrompt = null;
+            if (_main is null || !IsInstanceValid(_main)) return;
+            _main.FocusBehaviorRecursive = FocusBehaviorRecursiveEnum.Inherited;
+            if (_main.Visible) _first.GetValueOrDefault(_main)?.FocusLater();
+        });
+        AddChild(_nicknamePrompt);
     }
 
     /// <summary>The tree of pages (the owner's menu, 2026-11-01): main, PLAYER VERSUS PLAYER, HOST LOCAL LOBBY, JOIN LOCAL LOBBY and OPTIONS; the customizer and the keybinds are their own screens.</summary>
@@ -518,6 +547,7 @@ public sealed partial class FrontEndView : Control
             case "graphics": ShowOptions(OptionsView.Graphics); break;
             case "sound": ShowOptions(OptionsView.Sound); break;
             case "interface": ShowOptions(OptionsView.Interface); break;
+            case "interface-edit": case "interface-edit-pad": ShowOptions(OptionsView.Interface); _options!.EditNicknameForShot(name.EndsWith("pad", StringComparison.OrdinalIgnoreCase)); break;   // batch 11 screenshot aid: NICKNAME being edited (plates 2, 2b)
             case "crosshair": ShowOptions(OptionsView.Crosshair); break;   // crosshair-1201
             case "hud": ShowOptions(OptionsView.Hud); break;   // HUD options screenshot aids: the HUD tab's general screen,
             case "hud-elements": ShowOptions(OptionsView.Hud); _options!.ScrollToEnd(); break;   // its elements screen,

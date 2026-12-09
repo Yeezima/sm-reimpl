@@ -111,6 +111,9 @@ public sealed record ClientOptions
     public byte RequestedEquipment { get; init; } = Protocol.DefaultChoice;
     /// <summary>The side to play (protocol 10; <see cref="Team.None"/>: the class's side). The server may move the player to balance the sides.</summary>
     public Team RequestedSide { get; init; }
+    /// <summary>Protocol 99 (batch 11; ours): the player's nickname from Options, Interface (or <c>--nickname</c>), sent in the Hello; "" for none (the player shows as "P&lt;id&gt;"). A change
+    /// applies at the next join. The server ignores it for a test bot and a spectator.</summary>
+    public string Nickname { get; init; } = "";
 
     // ---- custom classes and appearances (protocol 22) ----
     /// <summary>Perk slot 1: index into the class's <see cref="ClassLoadout.PerkChoices"/>, or <see cref="Protocol.DefaultChoice"/> (the class default perk).</summary>
@@ -443,7 +446,7 @@ public sealed partial class GameClient
             {
                 _transport.Send(Protocol.Write(new Hello(Protocol.Version, _contentFingerprint, _config.Hash(), _nonce, Milliseconds(now), _cookie, _mapHash, _options.RequestedClass,
                     _options.RequestedPrimary, _options.RequestedPistol, _options.RequestedMelee, _options.RequestedEquipment, (byte)_options.RequestedSide,
-                    _options.RequestedPerk1, _options.RequestedPerk2, _options.SpaceMarineAppearance, _options.ChaosAppearance, _options.OrkLook, (byte)((_options.Bot ? Hello.BotFlag : 0) | (_options.Observer ? Hello.SpectatorFlag : 0)), _options.RequestedSecond)));
+                    _options.RequestedPerk1, _options.RequestedPerk2, _options.SpaceMarineAppearance, _options.ChaosAppearance, _options.OrkLook, (byte)((_options.Bot ? Hello.BotFlag : 0) | (_options.Observer ? Hello.SpectatorFlag : 0)), _options.RequestedSecond, _options.Nickname)));
                 _helloSentAt = now;
             }
             return;

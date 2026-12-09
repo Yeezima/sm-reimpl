@@ -347,6 +347,7 @@ public sealed partial class UiSelfTest : Node
         await MainMenuV2Checks();   // main menu v2: rocks, frame mirror, 1:1 overlay (UiSelfTest.MainMenuV2.cs)
         await OptionsChecks();   // ui/menu-rebuild: the options' rows, effects and persistence
         await OptionsSaveChecks();   // the coalesced, checked save (Codex review S4)
+        await NicknameChecks();   // batch 11: OPTIONS, INTERFACE's NICKNAME and the first-start prompt (UiSelfTest.Nickname.cs)
         await ConceptChecks();   // ui/concept-redesign phase 1: the steel kit, the main menu and OPTIONS in the concept's layout (UiSelfTest.Concept.cs)
         await PresetsGlowChecks();   // ui/lighting-presets, ui/focus-glow (UiSelfTest.PresetsGlow.cs)
         await ArmouryChecks();   // ui/concept-redesign phase 4d: the Armoury (UiSelfTest.Armoury.cs)
