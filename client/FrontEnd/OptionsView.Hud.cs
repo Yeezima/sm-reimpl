@@ -368,7 +368,7 @@ public sealed partial class OptionsView
     /// ui-slice1-build-1208 (owner-approved plate 3): the Options' one recessed field (the HUD share code and profile name, the crosshair share code, the Hide HUD key): the panel pages' own sunken steel well
     /// (<see cref="Steel.Kind.Recess"/>, an even lip all round), a gold rim (<see cref="Steel.Kind.CardGold"/>) while it has the focus or is being typed in; the row's value lettering, light ink, a gold caret.
     /// </summary>
-    static void RecessField(LineEdit f, float s, int unit = UiType.Value)
+    internal static void RecessField(LineEdit f, float s, int unit = UiType.Value)
     {
         f.AddThemeStyleboxOverride("normal", new Steel.SteelStyle(Steel.Kind.Recess, 5f, 8f * s, 0f));
         f.AddThemeStyleboxOverride("read_only", new Steel.SteelStyle(Steel.Kind.Recess, 5f, 8f * s, 0f));

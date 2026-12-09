@@ -58,8 +58,12 @@ public sealed record GameOptions(
     bool InvertY = false, float AimSensitivity = 1f, float PadLookSensitivity = 1f, bool InvertPadY = false, float PadAimSensitivity = 1f,
     LightingPresetChoice Lighting = LightingPresetChoice.FaithfulRemaster, UpscaleChoice Upscale = UpscaleChoice.Off, bool GrimeFast = false,
     float CameraShake = 1f, float ScreenFlashes = 1f, ReadoutChoice Readout = ReadoutChoice.Off, CrosshairOptions? CrosshairSaved = null,
-    bool VsyncLowLatency = true)
+    bool VsyncLowLatency = true, string Nickname = "", bool NicknameAsked = false)
 {
+    // batch 11 (owner cards 38 and 39, 2026-12-09; ours): Nickname: the name other players see in Warfront and Classic PvP (OPTIONS, INTERFACE, NICKNAME; sent in the Hello, protocol 99; a change applies at the next
+    // join), printable ASCII, trimmed, 24 at most (SmSim.PlayerNameText); "" shows the player number ("P<id>"). NicknameAsked: the first-start NICKNAME prompt was shown (asked once; NicknamePromptRule).
+    // Kept here rather than in the customization profile: it is a per-PC setting saved, applied and reverted with the other Options rows (APPLY / REVERT), and the profile holds loadouts and looks.
+
     // perf-batch1-1209 (ours, latency fix L1): VsyncLowLatency: with vsync on, Mailbox (the newest finished frame is shown at each refresh: no tearing, no queued frames; where the driver
     // lacks it the engine falls back to standard vsync, FIFO); off: FIFO, the vsync before. The project's default (display/window/vsync/vsync_mode) is Mailbox, so a player who changed nothing gets it
     // without the menu touching the engine; --vsync-fifo forces FIFO for a run. (L2/L3, the GPU frame queue 1 and swapchain 2, were measured and not adopted: spec/behavior.md.)
@@ -126,6 +130,7 @@ public sealed record GameOptions(
         CameraShake = Snap(CameraShake, 0f, 1f, AccessibilityStep, 1f), ScreenFlashes = Snap(ScreenFlashes, 0f, 1f, AccessibilityStep, 1f),
         Readout = Enum.IsDefined(Readout) ? Readout : ReadoutChoice.Off,
         CrosshairSaved = CrosshairSaved?.Clamped() is { } xh && xh != CrosshairOptions.Default ? xh : null,
+        Nickname = SmSim.PlayerNameText.Clean(Nickname),   // batch 11: a hand edit or an old build's file is cleaned like a typed name
     };
 
     /// <summary>Reads the <c>"options"</c> object of <c>frontend.json</c>; missing or wrong values are their defaults.</summary>
@@ -141,7 +146,7 @@ public sealed record GameOptions(
             B("invertY", false), F("aimSensitivity", 1f), F("padLookSensitivity", 1f), B("invertPadY", false), F("padAimSensitivity", 1f),
             E("lightingPreset", LightingPresetChoice.FaithfulRemaster), E("upscaling", UpscaleChoice.Off), B("ashfallGrimeFast", false),
             F("cameraShake", 1f), F("screenFlashes", 1f), E("performanceReadout", ReadoutChoice.Off), o["crosshair"] is JsonObject xh ? CrosshairOptions.Read(xh) : null,
-            B("vsyncLowLatency", true)).Clamped();
+            B("vsyncLowLatency", true), o["nickname"] is JsonValue nv && nv.TryGetValue<string>(out var ns) ? ns : "", B("nicknameAsked", false)).Clamped();   // batch 11: an old file has neither (empty, not asked)
     }
 
     /// <summary>The object saved in <c>frontend.json</c>.</summary>
@@ -161,6 +166,7 @@ public sealed record GameOptions(
         ["lightingPreset"] = Lighting.ToString(), ["upscaling"] = Upscale.ToString(), ["ashfallGrimeFast"] = GrimeFast,
         ["cameraShake"] = Math.Round(CameraShake, 3), ["screenFlashes"] = Math.Round(ScreenFlashes, 3), ["performanceReadout"] = Readout.ToString(),
         ["vsyncLowLatency"] = VsyncLowLatency,   // perf-batch1-1209 L1
+        ["nickname"] = Nickname, ["nicknameAsked"] = NicknameAsked,   // batch 11
     };
 
     /// <summary>A slider value (0 to 1) as decibels: 1 is 0 dB, 0 is silence (-80 dB).</summary>
