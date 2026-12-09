@@ -212,13 +212,16 @@ public partial class NetworkView
         LeaveToMenu?.Invoke();
     }
 
+    /// <summary>The loadout picker's canvas layer (the Esc menu, the Armoury, Options, Controls): over the respawn fade and the death screen (bug batch 10; <see cref="SmClient.Looks.DeathFadeLayers"/>).</summary>
+    public const int PickerLayer = 60;
+
     void BuildPicker(CustomizerServices services)
     {
         _pickerWanted = false;
         services.InMatch = true;   // the preview draws no eye glow here (a second effects library would load beside the match's)
         Input.MouseMode = Input.MouseModeEnum.Visible;
         UiKit.EnterVirtualSpace(GetWindow());
-        _pickerLayer = new CanvasLayer { Name = "LoadoutPicker", Layer = 60 };
+        _pickerLayer = new CanvasLayer { Name = "LoadoutPicker", Layer = PickerLayer };
         var root = new Control { Name = "PickerRoot", Theme = UiKit.Theme };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _pickerCreator = new CreatorView(services, PickerBack, ShowPickerAppearance) { Name = "Creator" };

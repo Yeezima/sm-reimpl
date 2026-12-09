@@ -13,7 +13,8 @@ namespace SmClient;
 /// Death screen redesign M5 (lead 43; owner-approved 2026-12-01): Warfront's fallen screen on the networked view. While the viewer is downed or spectating as a fallen player (the stage model's fresh Down section),
 /// <see cref="WarfrontFallenScreen"/> shows FALLEN with the phase's countdown, the six rows and the footer in the Classic screen's frame and scale; it replaces the "DOWN 12 S" label and the spectate strip (a held
 /// joiner keeps the strip). The fade before the landing-zone return is the Classic rule (<see cref="SmClient.Looks.DeathFadeRules"/>: out over the last 2 s, black at the return, in over 1 s), on its own layer; a revive
-/// in place has none. Switches: <c>--warfront-old-fallen</c> (the label, the strip, no fade, no panel: as before), and the Classic <c>--no-death-fade</c>. Test aid <c>--warfront-fallen-shots &lt;dir&gt;</c>.
+/// in place has none. Bug batch 10 (owner 2026-12-09): the fade is <see cref="SmClient.Looks.DeathFadeLayers.Fade"/>, over the HUD and the squad panel, under the fallen screen (the death screen's layer), the
+/// progression layer with its level-up picker, the map peeks and every menu. Switches: <c>--warfront-old-fallen</c> (the label, the strip, no fade, no panel: as before), and the Classic <c>--no-death-fade</c>. Test aid <c>--warfront-fallen-shots &lt;dir&gt;</c>.
 /// Nothing runs outside a Warfront match; the core's Classic screen stays out of Warfront through <see cref="WarfrontDeathScreen"/>. <b>Added content; kind ours.</b>
 /// </summary>
 public partial class NetworkView
@@ -44,7 +45,19 @@ public partial class NetworkView
     {
         _wfFallen?.HideScreen();
         _wfFade?.Step(false, false, 0f, 0f);
+        WarfrontXpUnderFade();
         _wfFallenPhase = WarfrontDownPhase.None;
+    }
+
+    /// <summary>
+    /// Bug batch 10: the fade sits under the progression layer so its level-up picker stays usable (<see cref="SmClient.Looks.DeathFadeLayers"/>); that layer's XP box and LEVEL banner are HUD, so they
+    /// fade out with the black (their opacity 1 - the fade's) as the HUD under the fade does.
+    /// </summary>
+    void WarfrontXpUnderFade()
+    {
+        if (_wfProgression is not { } prog) return;
+        float a = 1f - (_wfFade?.Alpha ?? 0f);
+        if (prog.Hud.Modulate.A != a) prog.Hud.Modulate = new Color(1f, 1f, 1f, a);
     }
 
     /// <summary>Once a frame at the end of Warfront's frame (after the squad, the co-op and the Battle section are read).</summary>
@@ -69,6 +82,7 @@ public partial class NetworkView
             _wfFade.Step(enabled, dead, left, (float)dt);
         }
         else _wfFade?.Step(false, false, 0f, 0f);
+        WarfrontXpUnderFade();
 
         if (phase != _wfFallenPhase)
         {
@@ -87,7 +101,7 @@ public partial class NetworkView
         if (_wfFallen is null)
         {
             _wfFallen = new WarfrontFallenScreen();
-            _hudView.GetParent().AddChild(_wfFallen);   // the HUD's layer, beside the Classic view (the same virtual units)
+            (_deathLayer ?? _hudView.GetParent()).AddChild(_wfFallen);   // bug batch 10: the death screen's layer beside the Classic view (the same virtual units), over the fallen fade; Hide HUD hides it by name
         }
         _wfFallen.Show(WarfrontFallenInputsNow(me, phase, seconds));
         if (_wfSquad is { } sq && sq.Hud.Visible) sq.Hud.Visible = false;   // the squad line and its feed sit where the panel is; the panel's SQUAD row says it

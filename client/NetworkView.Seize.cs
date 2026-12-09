@@ -110,10 +110,20 @@ public partial class NetworkView
         _uiLayer = layer;
     }
 
+    /// <summary>The Tab scoreboard's and the match flow's layer (bug batch 10: over the respawn fade; <see cref="SmClient.Looks.DeathFadeLayers.MatchUi"/>).</summary>
+    CanvasLayer? _matchUiLayer;
+
+    /// <summary>Shows or hides the HUD's layer and the match UI's layer together (they were one layer until bug batch 10).</summary>
+    void SetUiLayersVisible(bool visible)
+    {
+        if (_uiLayer is not null) _uiLayer.Visible = visible;
+        if (_matchUiLayer is not null) _matchUiLayer.Visible = visible;
+    }
+
     /// <summary>Per frame: builds the markers once the layout is known, then colours them and fills the HUD row.</summary>
     void UpdateSeize(double delta)
     {
-        if (_uiLayer is not null) _uiLayer.Visible = !NoHud;
+        SetUiLayersVisible(!NoHud);
         UpdateSeizeBeams();   // seize-point-hud-1208: the install's beam and pad glow on each point (NetworkView.SeizeBeams.cs)
         var layout = _client?.Scoreboard?.Seize;
         if (layout is not null && !ReferenceEquals(layout, _markerLayout) && (_markerLayout is null || !SameLayout(layout, _markerLayout)))

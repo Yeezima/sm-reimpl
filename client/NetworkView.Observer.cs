@@ -415,7 +415,7 @@ public partial class NetworkView
         }
         bool on = ObserverHudOn;
         _obsLayer.Visible = on;
-        if (_uiLayer is not null) _uiLayer.Visible = on && !NoHud;
+        SetUiLayersVisible(on && !NoHud);
         if (_overlay is not null) _overlay.Visible = _showInfo && on;
         if (!on) return;
         var match = _client!.Match;
