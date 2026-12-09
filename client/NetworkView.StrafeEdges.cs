@@ -14,8 +14,8 @@ namespace SmClient;
 /// (<see cref="StrafeEdges.StartPhase"/>), the leg correction is per layer for <see cref="StrafeEdges.StartWindowSeconds"/>, and the ready run takes the graph's walk-on-the-spot band until its
 /// damped speed reaches the walk band (<see cref="StrafeWosUntilSpeed"/>; the relaxed run always had it).</item>
 /// <item>A stop whose last heading was a strafe: the stop settle's steps go around the other boot (<see cref="CharacterViewer.StopSettleRequest.Strafe"/>).</item>
-/// <item><c>--original-strafe-fade</c>: the graph's idle-to-run blend at the start (<see cref="CharacterViewer.OriginalStartBlend"/>) and no stop settle (the boots slide in the graphs'
-/// run-to-idle blend, as in the original).</item>
+/// <item>The original fade, on by default since leg-fade-default-1210 (owner 2026-12-10; <see cref="CharacterViewer.OriginalStrafeFade"/>): the graph's idle-to-run blend at the start
+/// (<see cref="CharacterViewer.OriginalStartBlend"/>) and no stop settle (the boots slide in the graphs' run-to-idle blend, as in the original). <c>--our-strafe-fade</c> restores the stop steps.</item>
 /// </list>
 /// Forward and backward starts and stops, sprints, turns, reversals and steady running are untouched. <c>--old-strafe-legs</c> restores all of it.
 /// </summary>
@@ -46,7 +46,7 @@ public partial class NetworkView
 
     /// <summary>
     /// Before the relaxed or ready run's blend is posed: when this frame begins a strafe start from standing, tells the viewer (start legs, start foot) and returns the start's fade (the original's
-    /// under <c>--original-strafe-fade</c>); else <paramref name="fadeSeconds"/> unchanged.
+    /// by default; ours under <c>--our-strafe-fade</c>); else <paramref name="fadeSeconds"/> unchanged.
     /// </summary>
     float StrafeStartBegin(CharacterViewer character, PlayerState s, LocoTrack t, bool ready, float fadeSeconds)
     {
