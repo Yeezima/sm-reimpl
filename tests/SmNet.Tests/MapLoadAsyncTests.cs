@@ -88,4 +88,67 @@ public class MapLoadAsyncTests
         Step(client, clock, 1_500);
         Assert.Equal(ClientStatus.NoAnswer, client.Status);
     }
+
+    /// <summary>All Hellos the server has received so far.</summary>
+    static List<Hello> Hellos(LoopbackNetwork net)
+    {
+        var all = new List<Hello>();
+        while (net.Server.TryReceive(out _, out var packet)) if (Protocol.Read(packet) is Hello h) all.Add(h);
+        return all;
+    }
+
+    /// <summary>
+    /// bots-custom-map-1209: a bot's synchronous load (BeginLoadMap null) that stalls the main thread for 9 s, as the VM's custom map did: no Hello with the cookie leaves before the load
+    /// is done, and the first one after it carries the loaded map's hash (the VM's refusals were not a Hello sent early: see the next test).
+    /// </summary>
+    [Fact]
+    public void A_slow_synchronous_load_sends_its_hash_with_the_first_cookie_Hello()
+    {
+        var world = new CollisionWorld(new StaticMesh([], []), new StaticMesh([], []));
+        ManualClock? clockRef = null;
+        var (client, net, clock, _) = Connect(new ClientOptions { BeginLoadMap = _ => null, LoadMap = _ => { clockRef!.Advance(TimeSpan.FromSeconds(9)); return new LoadedMap(world, 0x8B0E7E85569F93B8); } });
+        clockRef = clock;
+        Step(client, clock, 1_000);
+        var cookieHellos = Hellos(net).Where(h => h.Cookie == 77).ToList();
+        Assert.NotEmpty(cookieHellos);
+        Assert.All(cookieHellos, h => Assert.Equal(0x8B0E7E85569F93B8UL, h.MapHash));
+        Assert.Null(client.MapError);
+        Assert.Null(client.MapLoadFailure);
+    }
+
+    /// <summary>
+    /// bots-custom-map-1209: a load that throws (the VM's bot: OutOfMemoryException under its 675 MB GC heap, after the custom map had compiled and printed its hash) sends map hash 0, and the
+    /// server's MapMismatch refusal then reads like a different map. <see cref="GameClient.MapLoadFailure"/> gives the local reason for the log; any other refusal, or a map that loaded, gives null.
+    /// </summary>
+    [Fact]
+    public void A_load_that_throws_names_its_error_beside_the_MapMismatch_refusal()
+    {
+        var (client, net, clock, _) = Connect(new ClientOptions { BeginLoadMap = _ => null, LoadMap = _ => throw new OutOfMemoryException() });
+        Step(client, clock, 100);
+        var hello = Assert.Single(Hellos(net), h => h.Cookie == 77);
+        Assert.Equal(0UL, hello.MapHash);
+        Assert.Null(client.MapLoadFailure);   // not refused yet
+        net.Server.Send(0, Protocol.Write(new Reject(RejectReason.MapMismatch, "map 'mp_tdm_09' could not be loaded or differs from the server's", hello.Nonce)));
+        Step(client, clock, 20);
+        Assert.Equal(ClientStatus.Rejected, client.Status);
+        Assert.StartsWith("OutOfMemoryException", client.MapLoadFailure);
+
+        // another refusal of a client whose load failed: not the map's
+        var (other, otherNet, otherClock, _) = Connect(new ClientOptions { BeginLoadMap = _ => null, LoadMap = _ => throw new OutOfMemoryException() });
+        Step(other, otherClock, 100);
+        var otherHello = Hellos(otherNet).First(h => h.Cookie == 77);
+        otherNet.Server.Send(0, Protocol.Write(new Reject(RejectReason.ServerFull, "", otherHello.Nonce)));
+        Step(other, otherClock, 20);
+        Assert.Equal(ClientStatus.Rejected, other.Status);
+        Assert.Null(other.MapLoadFailure);
+
+        // a map that loaded and is refused anyway (a different copy): no local reason
+        var (loaded, loadedNet, loadedClock, _) = Connect(new ClientOptions { BeginLoadMap = _ => null, LoadMap = _ => new LoadedMap(new CollisionWorld(new StaticMesh([], []), new StaticMesh([], [])), 5) });
+        Step(loaded, loadedClock, 100);
+        var loadedHello = Hellos(loadedNet).First(h => h.Cookie == 77);
+        Assert.Equal(5UL, loadedHello.MapHash);
+        loadedNet.Server.Send(0, Protocol.Write(new Reject(RejectReason.MapMismatch, "", loadedHello.Nonce)));
+        Step(loaded, loadedClock, 20);
+        Assert.Null(loaded.MapLoadFailure);
+    }
 }
