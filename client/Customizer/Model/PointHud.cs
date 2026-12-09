@@ -213,10 +213,16 @@ public static class PointHudRules
     public const float WorldMarkerAlpha = 0.75f, WorldWordAlpha = 0.8f;
 
     /// <summary>
-    /// Near and far (plate 2 "Near / far"; ours, low confidence: the SM1 stills set no distance): up to <see cref="NearDistance"/> m the marker is solid and full size; from <see cref="FarDistance"/> m on
-    /// it is at <see cref="FarAlpha"/> opacity and <see cref="FarScale"/> size (plate 2's far standard: 76 of 108 px at 60 %); linear between.
+    /// Near and far (plate 2 "Near / far"; ours, low confidence: the SM1 stills set no distance): up to <see cref="NearDistance"/> m the marker is full size; from <see cref="FarDistance"/> m on it is at
+    /// <see cref="FarScale"/> size (plate 2's far standard: 76 of 108 px); linear between. Its opacity no longer falls with distance (<see cref="FarAlpha"/> 1; bug batch 10, owner 2026-12-09: "capture points
+    /// waypoint isn't visible through cover", card "Always show through cover"): SM1's point decorator is seen through the level to 1000 m (<c>domination_point_decorator</c>,
+    /// <c>decorator_occlusion_distance</c> 1000), while plate 2's far opacity (<see cref="OldFarAlpha"/> 60 %, on top of the NEW standard's 75 %) left a point beyond cover a faint ghost the wall showed through
+    /// (45 % for the NEW art; the ORIGINAL triangle at 60 % and 70 % size all but vanished). <c>--old-point-fade</c> restores it.
     /// </summary>
-    public const float NearDistance = 25f, FarDistance = 70f, FarAlpha = 0.6f, FarScale = 0.7f;
+    public const float NearDistance = 25f, FarDistance = 70f, FarAlpha = 1f, FarScale = 0.7f;
+
+    /// <summary>Plate 2's far opacity until bug batch 10 (<c>--old-point-fade</c>).</summary>
+    public const float OldFarAlpha = 0.6f;
 
     /// <summary>The in-world standard's art box (the 96-unit viewBox drawn this wide, virtual units at <see cref="PointHudSettings.StandardScale"/> 1): plate 1, B 124 px of 1125 (art 90 of 96 wide).</summary>
     public const float WorldBox = 124f;
@@ -266,11 +272,12 @@ public static class PointHudRules
     /// </summary>
     public static float MarkerOpacity(bool pulse, float pulseNow, float movieFlash) => pulse ? pulseNow : movieFlash;
 
-    /// <summary>Near / far: the marker's opacity and size factor at <paramref name="distance"/> metres.</summary>
-    public static (float Alpha, float Scale) DistanceFade(float distance)
+    /// <summary>Near / far: the marker's opacity and size factor at <paramref name="distance"/> metres; <paramref name="oldFade"/> (<c>--old-point-fade</c>): the far opacity before bug batch 10.</summary>
+    public static (float Alpha, float Scale) DistanceFade(float distance, bool oldFade = false)
     {
         float t = float.IsFinite(distance) ? Math.Clamp((distance - NearDistance) / (FarDistance - NearDistance), 0f, 1f) : 0f;
-        return (1f + (FarAlpha - 1f) * t, 1f + (FarScale - 1f) * t);
+        float far = oldFade ? OldFarAlpha : FarAlpha;
+        return (1f + (far - 1f) * t, 1f + (FarScale - 1f) * t);
     }
 
     /// <summary>

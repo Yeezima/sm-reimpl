@@ -245,7 +245,7 @@ public class HudRedrawTests
         Assert.Contains("bool HudShown => HudSession.Shown && !NoHud;", options);
         Assert.Contains("foreach (var l in _hideLayers) l.Visible = shown;", options);
         string wiring = File.ReadAllText(Path.Combine(client, "NetworkView.DeathScreen.cs"));
-        Assert.Contains("new CanvasLayer { Name = \"DeathScreen\", Layer = hudLayer.Layer, Visible = HudShown }", wiring);
+        Assert.Contains("new CanvasLayer { Name = \"DeathScreen\", Layer = DeathFadeLayers.DeathScreen, Visible = HudShown }", wiring);   // bug batch 10: over the respawn fade (DeathFadeLayersTests)
         string fade = File.ReadAllText(Path.Combine(client, "DeathScreen", "DeathFade.cs"));
         Assert.Contains("Name = \"DeathFade\"", fade);
         Assert.DoesNotContain("HudShown", fade);
@@ -292,7 +292,7 @@ public class HudRedrawTests
         Assert.Equal(new[] { "Blindness", "FxBlur", "FxFlash", "ScopeOverlay", "SlashFlashScreen" }, fullScreen.Order());
         Assert.Superset(new HashSet<string> { "DeathVignette", "DamageFlash", "PickupPrompt", "LoadoutHint", "DeathScreen" }, presentation);   // DeathScreen: the Classic death screen's own layer (Hide HUD hides it, owner 2026-12-03)
         // Every named CanvasLayer of the core view is hidden by Hide HUD or a known stay.
-        var stays = new HashSet<string> { "Loading", "LoadoutPicker", "ObserverHud" };
+        var stays = new HashSet<string> { "Loading", "LoadoutPicker", "ObserverHud", "MatchUi" };   // bug batch 10: MatchUi holds the Tab scoreboard and the match flow, which Hide HUD keeps
         var offenders = new List<string>();
         var made = new Dictionary<string, string>();
         foreach (var file in Directory.GetFiles(client, "NetworkView*.cs"))

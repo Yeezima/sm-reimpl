@@ -264,10 +264,14 @@ public partial class NetworkView : Node3D
         _overlay.Visible = _showInfo;
         layer.AddChild(_overlay);
         AddHud(layer);
-        AddMatchUi(layer);
+        // Bug batch 10 (owner 2026-12-09: the menus stay on top of the respawn fade): the Tab scoreboard and the match flow's views in their own layer over the fade and the death screen
+        // (DeathFadeLayers.MatchUi), shown and hidden with the HUD's layer (SetUiLayersVisible).
+        _matchUiLayer = new CanvasLayer { Name = "MatchUi", Layer = SmClient.Looks.DeathFadeLayers.MatchUi };
+        AddMatchUi(_matchUiLayer);
         AddSeizeUi(layer);
-        layer.Visible = !NoHud;
+        SetUiLayersVisible(!NoHud);
         AddChild(layer);
+        AddChild(_matchUiLayer);
         AddVignette();
         AddDamageFlash();   // M38
         SetUpDecalLayers();   // M38
