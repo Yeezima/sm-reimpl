@@ -58,6 +58,13 @@ public partial class NetworkView
     static readonly double[] LeanCompactAt = [5.0, 25.0];
     int _leanCompactions;
 
+    /// <summary>
+    /// bot-slim-1210: <c>--old-bot-map-load</c> (for one release) builds a lean bot's collision world as before, every mesh with its own copy of the level's triangles. Without it the
+    /// meshes with props, each side's spawn-room blockers and the walls share the level's triangles (<see cref="SmSim.StaticMesh.ForSharing"/>: the same answers to every query,
+    /// Prison Yard's world about 650 MB down to about 160 MB). Players and the server always build the copying world.
+    /// </summary>
+    internal static readonly bool OldBotMapLoad = CmdFlag(LeanBot.OldMapLoadFlag);
+
     /// <summary><c>--mem-steps</c> (test aid): the live managed heap after a full collection at each named step of the start (where the memory goes).</summary>
     static readonly bool MemSteps = CmdFlag("mem-steps");
     long _memStepLast;

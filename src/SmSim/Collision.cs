@@ -29,9 +29,15 @@ public sealed class StaticMesh
     // Triangle data in BVH slot order: first vertex, the two edges from it, the unit face normal, the original triangle index.
     readonly Vector3[] _v0, _e1, _e2, _n;
     readonly int[] _tri;
+    // The tree's root node (-1: an empty mesh) and the triangles kept. A mesh of its own has its root at 0 and its slots at [0, count); a mesh in a shared store
+    // (bot-slim-1210, ForSharing) has its root and slots wherever the store put them, and its arrays are the store's (other meshes' nodes and slots beside its own).
+    readonly int _root;
+    readonly int _count;
+    // bot-slim-1210: the store whose arrays this mesh reads (null: arrays of its own, as before).
+    readonly SlotStore? _store;
 
     /// <summary>Number of triangles kept (degenerate ones are not counted).</summary>
-    public int TriangleCount => _tri.Length;
+    public int TriangleCount => _count;
     /// <summary>Bounds of the kept triangles (zero for an empty mesh).</summary>
     public Vector3 Min { get; }
     public Vector3 Max { get; }
@@ -110,7 +116,139 @@ public sealed class StaticMesh
         _materials = materials is null ? [] : (int[])materials.Clone();
     }
 
+    /// <summary>
+    /// bot-slim-1210: <see cref="ForSharing"/>'s build. The same triangles, tree and slot order as the constructor's (the same arithmetic: <see cref="Candidates.Add"/>, <see cref="Build"/>),
+    /// built with less held at once: the kept triangles go straight into the store's arrays and are put in tree order in place, and the node array is allocated at its final size.
+    /// </summary>
+    StaticMesh(Vector3[] vertices, int[] indices, int[]? materials, SlotStore.Spare room)
+    {
+        Check(vertices, indices);
+        int triangles = indices.Length / 3;
+        if (materials is not null && materials.Length != triangles)
+            throw new ArgumentException($"{materials.Length} materials for {triangles} triangles", nameof(materials));
+        _materials = materials is null ? [] : (int[])materials.Clone();
+        ContentHash = Hash(vertices, indices);
+        SourceTriangles = triangles;
+        int capacity = triangles + room.Slots(triangles);
+        Vector3[] v0 = new Vector3[capacity], e1 = new Vector3[capacity], e2 = new Vector3[capacity], n = new Vector3[capacity];
+        var tri = new int[capacity];
+        Vector3[] lo = new Vector3[triangles], hi = new Vector3[triangles], centroid = new Vector3[triangles];
+        int count = 0;
+        for (int t = 0; t < triangles; t++)
+        {
+            // Candidates.Add, written into arrays
+            Vector3 a = vertices[indices[3 * t]], b = vertices[indices[3 * t + 1]], c = vertices[indices[3 * t + 2]];
+            if (!Geometry.Finite(a) || !Geometry.Finite(b) || !Geometry.Finite(c)) continue;
+            if (!(Vector3.Cross(b - a, c - a).LengthSquared() > 1e-16f)) continue;
+            v0[count] = a; e1[count] = b - a; e2[count] = c - a; n[count] = Vector3.Normalize(Vector3.Cross(b - a, c - a)); tri[count] = t;
+            lo[count] = Vector3.Min(a, Vector3.Min(b, c));
+            hi[count] = Vector3.Max(a, Vector3.Max(b, c));
+            centroid[count] = (a + b + c) / 3f;
+            count++;
+        }
+        _count = count;
+        _root = count > 0 ? 0 : -1;
+        var order = new int[count];
+        for (int i = 0; i < count; i++) order[i] = i;
+        int nodeCount = count > 0 ? NodeCount(count) : 0;
+        var nodes = new Node[nodeCount + room.Nodes(count)];
+        if (count > 0)
+        {
+            int used = 1;
+            BuildInto(nodes, ref used, 0, order, 0, count, lo, hi, centroid);
+            Min = nodes[0].Min;
+            Max = nodes[0].Max;
+        }
+        lo = hi = centroid = null!;
+        // Slot s takes candidate order[s]: each cycle of the permutation is walked once, its first item held aside.
+        var done = new bool[count];
+        for (int s = 0; s < count; s++)
+        {
+            if (done[s]) continue;
+            done[s] = true;
+            if (order[s] == s) continue;
+            Vector3 hv0 = v0[s], he1 = e1[s], he2 = e2[s], hn = n[s]; int htri = tri[s];
+            int j = s;
+            while (true)
+            {
+                int k = order[j];
+                if (k == s) { v0[j] = hv0; e1[j] = he1; e2[j] = he2; n[j] = hn; tri[j] = htri; break; }
+                v0[j] = v0[k]; e1[j] = e1[k]; e2[j] = e2[k]; n[j] = n[k]; tri[j] = tri[k];
+                done[k] = true;
+                j = k;
+            }
+        }
+        _store = new SlotStore(nodes, v0, e1, e2, n, tri) { NodeCount = nodeCount, SlotCount = count };
+        _nodes = nodes; _v0 = v0; _e1 = e1; _e2 = e2; _n = n; _tri = tri;
+    }
+
+    /// <summary>The nodes <see cref="Build"/> makes for <paramref name="count"/> triangles (a leaf, or an inner node over the two halves).</summary>
+    static int NodeCount(int count)
+    {
+        var known = new Dictionary<int, int>();
+        int Of(int c)
+        {
+            if (c <= LeafSize) return 1;
+            if (known.TryGetValue(c, out int k)) return k;
+            int half = c / 2;
+            return known[c] = 1 + Of(half) + Of(c - half);
+        }
+        return Of(count);
+    }
+
+    /// <summary><see cref="Build"/> into an array of the final size (<paramref name="used"/>: the nodes taken so far).</summary>
+    static void BuildInto(Node[] nodes, ref int used, int index, int[] order, int start, int count, Vector3[] lo, Vector3[] hi, Vector3[] centroid)
+    {
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue), cmin = new(float.MaxValue), cmax = new(float.MinValue);
+        for (int i = start; i < start + count; i++)
+        {
+            int t = order[i];
+            min = Vector3.Min(min, lo[t]); max = Vector3.Max(max, hi[t]);
+            cmin = Vector3.Min(cmin, centroid[t]); cmax = Vector3.Max(cmax, centroid[t]);
+        }
+        if (count <= LeafSize)
+        {
+            nodes[index] = new Node { Min = min, Max = max, Start = start, Count = count };
+            return;
+        }
+        var extent = cmax - cmin;
+        int axis = extent.X >= extent.Y && extent.X >= extent.Z ? 0 : extent.Y >= extent.Z ? 1 : 2;
+        order.AsSpan(start, count).Sort(new CentroidOrder(centroid, axis));
+        int left = used;
+        used += 2;
+        nodes[index] = new Node { Min = min, Max = max, Start = left, Count = 0 };
+        int half = count / 2;
+        BuildInto(nodes, ref used, left, order, start, half, lo, hi, centroid);
+        BuildInto(nodes, ref used, left + 1, order, start + half, count - half, lo, hi, centroid);
+    }
+
+    /// <summary>
+    /// bot-slim-1210: the mesh <see cref="StaticMesh(Vector3[], int[], int[])"/> builds (the same tree, triangles, numbers, materials and hash), kept in arrays that the meshes later made from it
+    /// by <see cref="With"/> share instead of copying: each such mesh appends only its added triangles and its few new nodes to the shared arrays, and its tree is the one the copying
+    /// <see cref="With"/> builds (this mesh's root under a new root beside the added tree), so every query visits the same nodes and triangles in the same order and gives the same answer.
+    /// A <see cref="CollisionWorld"/> made from such meshes holds its level once instead of once per side, props and walls (a big Mapmaker map: about 650 MB down to about 160 MB).
+    /// When the arrays' room runs out, <see cref="With"/> moves the used part to bigger ones (the earlier meshes keep theirs). Used by lean bots only (<c>--old-bot-map-load</c>: the copying load).
+    /// </summary>
+    public static StaticMesh ForSharing(Vector3[] vertices, int[] indices, int[]? materials = null) => new(vertices, indices, materials, default(SlotStore.Spare));
+
+    /// <summary>Whether this mesh reads a shared store's arrays (<see cref="ForSharing"/> and the meshes <see cref="With"/> made from it).</summary>
+    public bool Shared => _store is not null;
+
+    /// <summary>bot-slim-1210 (test aid): whether this mesh and <paramref name="other"/> read the same triangle arrays.</summary>
+    public bool SharesTrianglesWith(StaticMesh other) => ReferenceEquals(_v0, other._v0);
+
     static Candidates Prepare(Vector3[] vertices, int[] indices)
+    {
+        Check(vertices, indices);
+        int triangles = indices.Length / 3;
+        var kept = new Candidates(triangles);
+        for (int t = 0; t < triangles; t++)
+            kept.Add(t, vertices[indices[3 * t]], vertices[indices[3 * t + 1]], vertices[indices[3 * t + 2]]);
+        return kept;
+    }
+
+    /// <summary>Whole triangles whose indices name vertices of <paramref name="vertices"/>.</summary>
+    static void Check(Vector3[] vertices, int[] indices)
     {
         ArgumentNullException.ThrowIfNull(vertices);
         ArgumentNullException.ThrowIfNull(indices);
@@ -118,11 +256,6 @@ public sealed class StaticMesh
         for (int k = 0; k < indices.Length; k++)
             if ((uint)indices[k] >= (uint)vertices.Length)
                 throw new ArgumentOutOfRangeException(nameof(indices), $"index {indices[k]} at position {k} is outside the {vertices.Length} vertices");
-        int triangles = indices.Length / 3;
-        var kept = new Candidates(triangles);
-        for (int t = 0; t < triangles; t++)
-            kept.Add(t, vertices[indices[3 * t]], vertices[indices[3 * t + 1]], vertices[indices[3 * t + 2]]);
-        return kept;
     }
 
     StaticMesh(Candidates kept, ulong hash, int sourceTriangles)
@@ -131,6 +264,8 @@ public sealed class StaticMesh
         ContentHash = hash;
         SourceTriangles = sourceTriangles;
         int count = kept.Tri.Count;
+        _count = count;
+        _root = count > 0 ? 0 : -1;
         var order = new int[count];
         for (int i = 0; i < count; i++) order[i] = i;
         Vector3[] lo = [.. kept.Lo], hi = [.. kept.Hi], centroid = [.. kept.Centroid];
@@ -143,7 +278,6 @@ public sealed class StaticMesh
             Max = nodes[0].Max;
         }
         _nodes = nodes.ToArray();
-
         _v0 = new Vector3[count]; _e1 = new Vector3[count]; _e2 = new Vector3[count]; _n = new Vector3[count];
         _tri = new int[count];
         for (int slot = 0; slot < count; slot++)
@@ -157,9 +291,23 @@ public sealed class StaticMesh
     StaticMesh(Node[] nodes, Vector3[] v0, Vector3[] e1, Vector3[] e2, Vector3[] n, int[] tri, ulong hash, int sourceTriangles, int[] materials)
     {
         _nodes = nodes; _v0 = v0; _e1 = e1; _e2 = e2; _n = n; _tri = tri; _materials = materials;
+        _count = tri.Length;
+        _root = nodes.Length > 0 ? 0 : -1;
         ContentHash = hash;
         SourceTriangles = sourceTriangles;
         if (nodes.Length > 0) { Min = nodes[0].Min; Max = nodes[0].Max; }
+    }
+
+    /// <summary>bot-slim-1210: a mesh in <paramref name="store"/> (its arrays), with its tree at <paramref name="root"/> and <paramref name="count"/> triangles kept.</summary>
+    StaticMesh(SlotStore store, int root, int count, ulong hash, int sourceTriangles, int[] materials)
+    {
+        _store = store;
+        _nodes = store.Nodes; _v0 = store.V0; _e1 = store.E1; _e2 = store.E2; _n = store.N; _tri = store.Tri; _materials = materials;
+        _root = count > 0 ? root : -1;
+        _count = count;
+        ContentHash = hash;
+        SourceTriangles = sourceTriangles;
+        if (_root >= 0) { Min = _nodes[_root].Min; Max = _nodes[_root].Max; }
     }
 
     /// <summary>
@@ -199,14 +347,15 @@ public sealed class StaticMesh
         var extra = new StaticMesh(Prepare(vertices, indices), 0, 0);
         ulong hash = Geometry.Fnv(ContentHash, Hash(vertices, indices));
         int sources = SourceTriangles + indices.Length / 3;
+        // Materials stay indexed by source triangle number: this mesh's, then the added ones' (none: -1).
+        int[] materials = addedMaterials is not null ? [.. HasMaterials ? _materials : Enumerable.Repeat(-1, SourceTriangles), .. addedMaterials]
+            : HasMaterials ? [.. _materials, .. Enumerable.Repeat(-1, indices.Length / 3)] : [];
+        if (_store is not null) return WithShared(extra, hash, sources, materials);
         int slots = _tri.Length, added = extra._tri.Length;
         Vector3[] v0 = [.. _v0, .. extra._v0], e1 = [.. _e1, .. extra._e1], e2 = [.. _e2, .. extra._e2], n = [.. _n, .. extra._n];
         var tri = new int[slots + added];
         Array.Copy(_tri, tri, slots);
         for (int k = 0; k < added; k++) tri[slots + k] = SourceTriangles + extra._tri[k];
-        // Materials stay indexed by source triangle number: this mesh's, then the added ones' (none: -1).
-        int[] materials = addedMaterials is not null ? [.. HasMaterials ? _materials : Enumerable.Repeat(-1, SourceTriangles), .. addedMaterials]
-            : HasMaterials ? [.. _materials, .. Enumerable.Repeat(-1, indices.Length / 3)] : [];
         if (added == 0) return new StaticMesh([.. _nodes], v0, e1, e2, n, tri, hash, sources, materials);
         if (slots == 0) return new StaticMesh([.. extra._nodes], v0, e1, e2, n, tri, hash, sources, materials);
 
@@ -230,6 +379,93 @@ public sealed class StaticMesh
         }
         nodes[0] = new Node { Min = Vector3.Min(_nodes[0].Min, extra._nodes[0].Min), Max = Vector3.Max(_nodes[0].Max, extra._nodes[0].Max), Start = 1, Count = 0 };
         return new StaticMesh(nodes, v0, e1, e2, n, tri, hash, sources, materials);
+    }
+
+    /// <summary>
+    /// bot-slim-1210: <see cref="WithCore"/> for a mesh in a shared store: the added triangles (<paramref name="extra"/>, a mesh of their own) and the nodes of the tree the copying path
+    /// builds are appended to the store (moved to a bigger one when the room runs out), and the result reads the store's arrays. The copying path's tree is this mesh's root under a new root,
+    /// beside the added root, each inner node's children next to each other: here the new root, a copy of this mesh's root node and the added root go one after the other, the copy
+    /// points at the same children as this mesh's root and the added nodes keep their shape (their leaves point at the appended slots), so every query walks the same nodes in the same order.
+    /// </summary>
+    StaticMesh WithShared(StaticMesh extra, ulong hash, int sources, int[] materials)
+    {
+        int added = extra._count;
+        int extraNodes = extra._root < 0 ? 0 : extra._nodes.Length;
+        bool graft = _root >= 0;
+        int newNodes = graft ? 2 + extraNodes : extraNodes;
+        var store = _store!;
+        lock (store)
+        {
+            if (added == 0) return new StaticMesh(store, _root, _count, hash, sources, materials);   // the same tree (the copying path copies it)
+            if (store.NodeCount + newNodes > store.Nodes.Length || store.SlotCount + added > store.Tri.Length)
+            {
+                var bigger = store.Grown(newNodes, added);
+                lock (bigger) return Append(bigger);
+            }
+            return Append(store);
+        }
+
+        StaticMesh Append(SlotStore into)
+        {
+            int rs = into.SlotCount, rn = into.NodeCount;
+            Array.Copy(extra._v0, 0, into.V0, rs, added); Array.Copy(extra._e1, 0, into.E1, rs, added);
+            Array.Copy(extra._e2, 0, into.E2, rs, added); Array.Copy(extra._n, 0, into.N, rs, added);
+            for (int k = 0; k < added; k++) into.Tri[rs + k] = SourceTriangles + extra._tri[k];
+            // Without a tree of this mesh (no triangles kept) the result's tree is the added one alone, as in the copying path.
+            int addedBase = graft ? rn + 2 : rn;
+            int Added(int j) => j == 0 ? addedBase : addedBase + j;
+            for (int j = 0; j < extraNodes; j++)
+            {
+                var node = extra._nodes[j];
+                node.Start = node.Count == 0 ? Added(node.Start) : node.Start + rs;
+                into.Nodes[Added(j)] = node;
+            }
+            int root = addedBase;
+            if (graft)
+            {
+                into.Nodes[rn + 1] = into.Nodes[_root];   // this mesh's root node (its children stay where they are)
+                into.Nodes[rn] = new Node { Min = Vector3.Min(into.Nodes[_root].Min, extra._nodes[0].Min), Max = Vector3.Max(into.Nodes[_root].Max, extra._nodes[0].Max), Start = rn + 1, Count = 0 };
+                root = rn;
+            }
+            into.NodeCount = rn + newNodes;
+            into.SlotCount = rs + added;
+            return new StaticMesh(into, root, _count + added, hash, sources, materials);
+        }
+    }
+
+    /// <summary>
+    /// bot-slim-1210: the arrays shared by a <see cref="ForSharing"/> mesh and the meshes <see cref="With"/> made from it: nodes and slots in use at the front, room after them.
+    /// Written only past the used part (under its lock), so a mesh reading its own nodes and slots never sees a change.
+    /// </summary>
+    sealed class SlotStore
+    {
+        public readonly Node[] Nodes;
+        public readonly Vector3[] V0, E1, E2, N;
+        public readonly int[] Tri;
+        public int NodeCount, SlotCount;
+
+        public SlotStore(Node[] nodes, Vector3[] v0, Vector3[] e1, Vector3[] e2, Vector3[] n, int[] tri) { Nodes = nodes; V0 = v0; E1 = e1; E2 = e2; N = n; Tri = tri; }
+
+        SlotStore(int nodes, int slots) : this(new Node[nodes], new Vector3[slots], new Vector3[slots], new Vector3[slots], new Vector3[slots], new int[slots]) { }
+
+        /// <summary>The room a store leaves after a mesh of <c>count</c> slots: an eighth more, at least 4096 (ours; a map's spawn-room blockers, props and walls are far fewer).</summary>
+        public readonly struct Spare
+        {
+            public int Slots(int count) => count / 8 + 4096;
+            public int Nodes(int count) => count / 8 + 4096;
+        }
+
+        /// <summary>A bigger store holding this one's used part (the same node and slot numbers), with room for <paramref name="nodes"/> and <paramref name="slots"/> more and the usual spare.</summary>
+        public SlotStore Grown(int nodes, int slots)
+        {
+            var room = default(Spare);
+            var bigger = new SlotStore(NodeCount + nodes + room.Nodes(SlotCount), SlotCount + slots + room.Slots(SlotCount));
+            Array.Copy(Nodes, bigger.Nodes, NodeCount);
+            Array.Copy(V0, bigger.V0, SlotCount); Array.Copy(E1, bigger.E1, SlotCount); Array.Copy(E2, bigger.E2, SlotCount); Array.Copy(N, bigger.N, SlotCount);
+            Array.Copy(Tri, bigger.Tri, SlotCount);
+            bigger.NodeCount = NodeCount; bigger.SlotCount = SlotCount;
+            return bigger;
+        }
     }
 
     static void Build(List<Node> nodes, int index, int[] order, int start, int count, Vector3[] lo, Vector3[] hi, Vector3[] centroid)
@@ -274,13 +510,13 @@ public sealed class StaticMesh
     /// </summary>
     public RayHit? Raycast(Vector3 origin, Vector3 direction, float maxDistance)
     {
-        if (_nodes.Length == 0 || !(maxDistance >= 0f) || !Geometry.Finite(origin) || !Geometry.Finite(direction)) return null;
+        if (_root < 0 || !(maxDistance >= 0f) || !Geometry.Finite(origin) || !Geometry.Finite(direction)) return null;
         var inv = new Vector3(Inverse(direction.X), Inverse(direction.Y), Inverse(direction.Z));
         float best = maxDistance;
         int bestSlot = -1, bestTri = int.MaxValue;
         Span<int> stack = stackalloc int[64];
         int sp = 0;
-        stack[sp++] = 0;
+        stack[sp++] = _root;
         while (sp > 0)
         {
             ref readonly Node node = ref _nodes[stack[--sp]];
@@ -353,7 +589,7 @@ public sealed class StaticMesh
     /// </summary>
     public RayHit? SweepSphere(Vector3 origin, Vector3 direction, float radius, float maxDistance)
     {
-        if (_nodes.Length == 0 || !(maxDistance >= 0f) || !(radius >= 0f) || !Geometry.Finite(origin) || !Geometry.Finite(direction)) return null;
+        if (_root < 0 || !(maxDistance >= 0f) || !(radius >= 0f) || !Geometry.Finite(origin) || !Geometry.Finite(direction)) return null;
         float near = NearestWithin(origin, radius);
         if (near < radius) radius = near * 0.99f;   // (just under, so a run parallel to the surface does not graze it)
         var inv = new Vector3(Inverse(direction.X), Inverse(direction.Y), Inverse(direction.Z));
@@ -364,7 +600,7 @@ public sealed class StaticMesh
         var bestPoint = Vector3.Zero;
         Span<int> stack = stackalloc int[64];
         int sp = 0;
-        stack[sp++] = 0;
+        stack[sp++] = _root;
         while (sp > 0)
         {
             ref readonly Node node = ref _nodes[stack[--sp]];
@@ -393,7 +629,7 @@ public sealed class StaticMesh
         float best = limit;
         Span<int> stack = stackalloc int[64];
         int sp = 0;
-        stack[sp++] = 0;
+        stack[sp++] = _root;
         while (sp > 0)
         {
             ref readonly Node node = ref _nodes[stack[--sp]];
@@ -466,10 +702,10 @@ public sealed class StaticMesh
     /// <summary>Appends, in tree order, the slots of triangles whose bounds overlap the box (used by the character motor).</summary>
     internal void Overlap(Vector3 min, Vector3 max, List<int> slots)
     {
-        if (_nodes.Length == 0) return;
+        if (_root < 0) return;
         Span<int> stack = stackalloc int[64];
         int sp = 0;
-        stack[sp++] = 0;
+        stack[sp++] = _root;
         while (sp > 0)
         {
             ref readonly Node node = ref _nodes[stack[--sp]];
