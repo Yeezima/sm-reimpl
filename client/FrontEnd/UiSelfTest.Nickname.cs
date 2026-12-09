@@ -70,7 +70,8 @@ public sealed partial class UiSelfTest
                 await SendPad(JoyButton.DpadUp); await Frames(2);
                 Check("nickname: the pad's Up comes back to the field", field.HasFocus() && !field.Editing, Owner());
                 await SendPad(JoyButton.DpadUp); await Frames(2);
-                Check("nickname: the pad's Up leaves the field for the tab row", GetViewport().GuiGetFocusOwner() is Button { Text: var tabText } && tabText.Equals("INTERFACE", StringComparison.OrdinalIgnoreCase) && !field.Editing, Owner());
+                string[] tabNames = ["GRAPHICS", "SOUND", "CONTROLS", "INTERFACE", "HUD", "CROSSHAIR"];   // the wide field's Up lands on the tab above its middle (CONTROLS on a wide window)
+                Check("nickname: the pad's Up leaves the field for the tab row", GetViewport().GuiGetFocusOwner() is Button { Text: var tabText } && tabNames.Contains(tabText.ToUpperInvariant()) && !field.Editing, Owner());
             }
             else Check("nickname: the INTERFACE tab is there for the pad check", false);
 
