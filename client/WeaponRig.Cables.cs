@@ -57,7 +57,12 @@ public sealed partial class WeaponRig
     bool _cableSignal;
     Callable _onSkeletonUpdated;
 
-    static long _statTicks, _statSolves;
+    static long _statTicks, _statSolves, _statSolveTicks;
+#if DEBUG
+    const string CSharpConfig = "debug";
+#else
+    const string CSharpConfig = "release";
+#endif
     static ulong _statFrame0;
     static double _statAt;
 
@@ -221,7 +226,9 @@ public sealed partial class WeaponRig
             for (int repeat = 0; repeat < CableLoad; repeat++)
             {
                 var weapon = _skeleton.GetBoneGlobalPose(c.Bone) * c.Item.Holder.Transform;
+                long solveStart = CableStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 c.Solver.Solve(ToNum(weapon), ToNum(pack * c.WeaponBind), _capsules, down, CableTuning.Default);
+                if (CableStats) _statSolveTicks += System.Diagnostics.Stopwatch.GetTimestamp() - solveStart;
                 var points = c.Solver.Points;
                 var rotations = c.Solver.Rotations;
                 for (int k = 0; k < points.Length; k++)
@@ -240,8 +247,8 @@ public sealed partial class WeaponRig
         if (now - _statAt < 5.0) return;
         ulong frames = Math.Max(1UL, Engine.GetProcessFrames() - _statFrame0);
         double micros = _statTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency;
-        GD.Print($"cables: {_statSolves} solves in {frames} frames ({(double)_statSolves / frames:F1} per frame), {micros / frames:F1} us per frame, {micros / Math.Max(1, _statSolves):F1} us per solve (incl. bone poses)");
-        _statTicks = 0; _statSolves = 0; _statAt = now; _statFrame0 = Engine.GetProcessFrames();
+        GD.Print($"cables: {_statSolves} solves in {frames} frames ({(double)_statSolves / frames:F1} per frame), {micros / frames:F1} us per frame, {micros / Math.Max(1, _statSolves):F1} us per cable (incl. bone poses), of which the solver {_statSolveTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, _statSolves):F1} us; C# {CSharpConfig}");
+        _statTicks = 0; _statSolves = 0; _statSolveTicks = 0; _statAt = now; _statFrame0 = Engine.GetProcessFrames();
     }
 
     /// <summary>Test aid (capture checks): the bent cable of the weapon in hand, its two ends in Godot world space and the solver's last figures; false without one in hand.</summary>

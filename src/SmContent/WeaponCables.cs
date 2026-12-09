@@ -360,7 +360,7 @@ public sealed class CableSolver
             var a = Vector3.Transform(_rest.Positions[k], weapon);
             var b = Vector3.Transform(_rest.Positions[k], pack);
             Points[k] = Vector3.Lerp(a, b, _w[k]);
-            Rotations[k] = Quaternion.Slerp(Quaternion.Concatenate(_rest.Rotations[k], qWeapon), Quaternion.Concatenate(_rest.Rotations[k], qPack), _w[k]);
+            Rotations[k] = Quaternion.Lerp(Quaternion.Concatenate(_rest.Rotations[k], qWeapon), Quaternion.Concatenate(_rest.Rotations[k], qPack), _w[k]);   // normalized lerp (shortest way): the frames are turned onto the bent tangent below anyway
         }
         var first = Points[0];
         var last = Points[n - 1];
