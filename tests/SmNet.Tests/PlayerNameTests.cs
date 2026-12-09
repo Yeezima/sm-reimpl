@@ -8,7 +8,8 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// Display names (names/bot-lore, protocol 41): the per-race pools (original names, no canon character), the seeded unique choice, the sanitiser, the
-/// scoreboard's name field on the wire, and the server naming test bots (by race, unique, reproducible with a seed) while humans keep "P&lt;id&gt;".
+/// scoreboard's name field on the wire, and the server naming test bots (by race, unique, reproducible with a seed) while a human without a nickname keeps "P&lt;id&gt;"
+/// (a human's own nickname: <c>NicknameTests</c>, batch 11).
 /// Synthetic data only.
 /// </summary>
 public class PlayerNameTests(ITestOutputHelper output)
@@ -185,15 +186,16 @@ public class PlayerNameTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_sanitiser_keeps_latin1_names_and_drops_the_rest()
+    public void The_sanitiser_keeps_printable_ascii_and_drops_the_rest()
     {
+        // Batch 11 (protocol 99; owner card 39: "Up to 24, anything ASCII"): printable ASCII only, trimmed, 24 at most (was Latin-1 letters and a few marks).
         Assert.Equal("", PlayerNames.Sanitise(null));
         Assert.Equal("", PlayerNames.Sanitise("   "));
-        Assert.Equal("Brother Aurex", PlayerNames.Sanitise("  Brother \t\n  Aurex  "));
-        Assert.Equal("colorredSkarnecolor", PlayerNames.Sanitise("[color=red]Skarne[/color]"));   // brackets and '=' and '/' gone: no BBCode survives
+        Assert.Equal("Brother  Aurex", PlayerNames.Sanitise("  Brother \t\n Aurex  "));   // tab and newline are not printable: dropped; the typed spaces stay
+        Assert.Equal("[color=red]Skarne[/b]", PlayerNames.Sanitise("[color=red]Skarne[/b]"));   // brackets are ASCII: kept (the observer's BBCode feed escapes them)
         Assert.Equal("Zoe Hel-Brakk O'Neil", PlayerNames.Sanitise("Zoe\u0000 Hel-Brakk\u001b O'Neil"));
-        Assert.Equal("Éloïse", PlayerNames.Sanitise("Éloïse"));           // Latin-1 letters stay
-        Assert.Equal("Grk", PlayerNames.Sanitise("GΩr€k"));                // outside Latin-1: dropped
+        Assert.Equal("lose", PlayerNames.Sanitise("Éloïse"));            // Latin-1 letters are not ASCII: dropped
+        Assert.Equal("Grk", PlayerNames.Sanitise("GΩr€k"));
         Assert.Equal(PlayerNames.MaxLength, PlayerNames.Sanitise(new string('a', 100)).Length);
         Assert.Equal("P7", PlayerNames.Display(7, ""));
         Assert.Equal("P7", PlayerNames.Display(7, null));
@@ -203,7 +205,7 @@ public class PlayerNameTests(ITestOutputHelper output)
     [Fact]
     public void Names_round_trip_in_the_scoreboard_and_a_full_board_stays_in_budget()
     {
-        Assert.Equal(98, Protocol.Version);
+        Assert.Equal(99, Protocol.Version);
         string longest = "Ilkarn of the Ninth Pyre";
         Assert.Equal(PlayerNames.MaxLength, longest.Length);
         var board = new Scoreboard(9, true, 41, 600f, false,
@@ -211,16 +213,16 @@ public class PlayerNameTests(ITestOutputHelper output)
             new ScoreEntry(1, Team.SpaceMarines, 0, 1, 2, 3, 0, "Brother Aurex"),
             new ScoreEntry(2, Team.Chaos, 1, 0, 0, 0, -1, longest),
             new ScoreEntry(3, Team.Chaos, 1, 0, 0),                       // a human: no name
-            new ScoreEntry(4, Team.SpaceMarines, 0, 0, 0, 0, -1, "Éloïse"),  // Latin-1
+            new ScoreEntry(4, Team.SpaceMarines, 0, 0, 0, 0, -1, "[Ty] ~Grim_7|{x}"),  // batch 11: any printable ASCII
         ]);
         var bytes = Protocol.Write(board);
         var back = Assert.IsType<Scoreboard>(Protocol.Read(bytes));
         Assert.Equal(board.Players, back.Players);
-        Assert.Equal(1 + 4 + 1 + 2 + 4 + 1 + 4 * Protocol.ScoreRowBytes + "Brother Aurex".Length + longest.Length + "Éloïse".Length, bytes.Length);   // one byte a Latin-1 letter
+        Assert.Equal(1 + 4 + 1 + 2 + 4 + 1 + 4 * Protocol.ScoreRowBytes + "Brother Aurex".Length + longest.Length + "[Ty] ~Grim_7|{x}".Length, bytes.Length);   // one byte a character
 
         // A name the writer is handed unclean is sent clean; null (a default entry) is no name.
         var dirty = Assert.IsType<Scoreboard>(Protocol.Read(Protocol.Write(board with { Players = [new ScoreEntry(1, Team.Chaos, 1, 0, 0, 0, -1, "[b]Skarne\u0007" + new string('x', 40))] })));
-        Assert.Equal(("bSkarne" + new string('x', 40))[..PlayerNames.MaxLength], dirty.Players[0].Name);
+        Assert.Equal(("[b]Skarne" + new string('x', 40))[..PlayerNames.MaxLength], dirty.Players[0].Name);
         var none = Assert.IsType<Scoreboard>(Protocol.Read(Protocol.Write(board with { Players = [default(ScoreEntry) with { PlayerId = 5 }] })));
         Assert.Equal("", none.Players[0].Name);
 
@@ -343,9 +345,9 @@ public class PlayerNameTests(ITestOutputHelper output)
         // A future name source cannot take a connected player's name; a free one is set (sanitised) and travels.
         Assert.False(h.Server.SetDisplayName(connected[0].PlayerId, names[1].ToUpperInvariant()));
         Assert.True(h.Server.SetDisplayName(connected[0].PlayerId, "  Sir\tTest [x] "));
-        Assert.Equal("Sir Test x", h.Server.DisplayNameOf(connected[0].PlayerId));
+        Assert.Equal("SirTest [x]", h.Server.DisplayNameOf(connected[0].PlayerId));   // batch 11: the tab dropped, the brackets kept
         h.Run(TimeSpan.FromSeconds(1.5));
-        Assert.Equal("Sir Test x", connected[1].NameOf(connected[0].PlayerId));
+        Assert.Equal("SirTest [x]", connected[1].NameOf(connected[0].PlayerId));
         Assert.True(h.Server.SetDisplayName(connected[0].PlayerId, null));
         h.Run(TimeSpan.FromSeconds(1.5));
         Assert.Equal($"P{connected[0].PlayerId}", connected[1].NameOf(connected[0].PlayerId));
