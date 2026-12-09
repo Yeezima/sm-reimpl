@@ -64,5 +64,26 @@ public sealed partial class UiSelfTest
             Check("classic death screen: the view draws its layout", view.LastLayout is { Items.Count: > 0 }, "no layout drawn");
         }
         finally { view.QueueFree(); }
+        RespawnFadeLayerChecks();
+    }
+
+    /// <summary>
+    /// Bug batch 10 (owner 2026-12-09: "the picker and other Ui elements like menu, armoury, options stay on top"): the respawn fade's layer (a real <see cref="DeathFade"/>) is over the HUD's layer and
+    /// the prompts, and under the death screen, the Tab scoreboard's layer, the loadout picker (Esc menu, Armoury, Options), the loading screen, the focus glow, the brightness pass and the blink.
+    /// </summary>
+    void RespawnFadeLayerChecks()
+    {
+        var fade = new DeathFade();
+        int f = fade.Layer;
+        fade.Free();
+        var above = new (string Name, int Layer)[]
+        {
+            ("death screen", DeathFadeLayers.DeathScreen), ("Tab scoreboard and match flow", DeathFadeLayers.MatchUi), ("loadout picker (Esc menu, Armoury, Options)", NetworkView.PickerLayer),
+            ("loading screen", NetworkView.LoadingLayer), ("focus glow", SmClient.Customizer.FocusGlow.GlowLayer), ("brightness pass", OptionsHost.BrightnessLayer), ("screen blink", ScreenBlink.BlinkLayer),
+        };
+        var under = above.Where(a => a.Layer <= f).Select(a => $"{a.Name} {a.Layer}").ToList();
+        bool covers = DeathFadeLayers.Covers(DeathFadeLayers.Hud) && DeathFadeLayers.Covers(DeathFadeLayers.TopPresentation) && f == DeathFadeLayers.Fade;
+        Check($"respawn fade layer {f}: over the HUD ({DeathFadeLayers.Hud}) and the prompts (up to {DeathFadeLayers.TopPresentation}); the death screen, the scoreboard, the picker {NetworkView.PickerLayer} and every menu over it",
+            covers && under.Count == 0 && DeathFadeLayers.DeathScreen < DeathFadeLayers.LowestMenu, under.Count > 0 ? "under the fade: " + string.Join(", ", under) : $"fade {f}");
     }
 }

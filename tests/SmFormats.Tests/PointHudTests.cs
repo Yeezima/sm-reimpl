@@ -195,12 +195,37 @@ public class PointHudTests
         Assert.Equal((1.0, 0.0, 0.0), PointHudRules.Muted((1.0, 0.0, 0.0), 0f));
     }
 
+    /// <summary>Bug batch 10 (owner 2026-12-09, "Always show through cover"): far points keep their opacity (only their size falls), so a point beyond cover reads at any distance.</summary>
     [Theory]
-    [InlineData(0f, 1f, 1f)] [InlineData(25f, 1f, 1f)] [InlineData(70f, 0.6f, 0.7f)] [InlineData(500f, 0.6f, 0.7f)] [InlineData(47.5f, 0.8f, 0.85f)]
-    public void Near_is_solid_and_far_is_lighter_and_smaller(float distance, float alpha, float scale)
+    [InlineData(0f, 1f)] [InlineData(25f, 1f)] [InlineData(70f, 0.7f)] [InlineData(500f, 0.7f)] [InlineData(47.5f, 0.85f)] [InlineData(1000f, 0.7f)] [InlineData(float.PositiveInfinity, 1f)]
+    public void Near_is_full_size_and_far_is_smaller_at_full_opacity(float distance, float scale)
     {
         var (a, s) = PointHudRules.DistanceFade(distance);
+        Assert.Equal(1f, a, 3); Assert.Equal(scale, s, 3);
+    }
+
+    /// <summary><c>--old-point-fade</c>: plate 2's far opacity as before bug batch 10 (60 % from 70 m, linear from 25 m).</summary>
+    [Theory]
+    [InlineData(0f, 1f, 1f)] [InlineData(25f, 1f, 1f)] [InlineData(70f, 0.6f, 0.7f)] [InlineData(500f, 0.6f, 0.7f)] [InlineData(47.5f, 0.8f, 0.85f)]
+    public void The_old_fade_is_lighter_far_away(float distance, float alpha, float scale)
+    {
+        var (a, s) = PointHudRules.DistanceFade(distance, oldFade: true);
         Assert.Equal(alpha, a, 3); Assert.Equal(scale, s, 3);
+    }
+
+    /// <summary>
+    /// Bug batch 10: nothing in the point HUD's world pass drops a point by line of sight or distance: the in-world place is skipped only behind the camera or far off the screen, every
+    /// DistanceFade call passes the restore switch, and the fade's opacity is the only distance factor (source pins).
+    /// </summary>
+    [Fact]
+    public void The_world_markers_have_no_cover_or_distance_cut()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "SmReimpl.slnx"))) root = Path.GetDirectoryName(root)!;
+        string hud = File.ReadAllText(Path.Combine(root, "client", "Hud", "Hud.PointHud.cs"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(hud, @"PointHudRules\.DistanceFade\(p\.ViewDistance > 0f \? p\.ViewDistance : p\.Distance, OldPointFade\)").Count);
+        Assert.Contains("if (inWorld && (p.Behind || !float.IsFinite(p.Screen.X))) continue;", hud);
+        foreach (var word in new[] { "IntersectRay", "RayQuery", "Occlu", "LineOfSight", "PickupMarkRules" }) Assert.DoesNotContain(word, hud);
     }
 
     [Fact]

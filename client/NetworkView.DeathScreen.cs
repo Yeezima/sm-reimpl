@@ -57,6 +57,8 @@ public partial class NetworkView
 
     ClassicDeathScreenView? _deathView;   // M3b: the Classic screen (the original's layout)
     DeathFade? _deathFade;
+    /// <summary>The death screen's canvas layer (<see cref="DeathFadeLayers.DeathScreen"/>, over the respawn fade); added content's own death screens draw in it too.</summary>
+    CanvasLayer? _deathLayer;
     readonly SpawnTimerClock _spawnClock = new();   // M3b: the seconds dead since the respawn time ran out (a point's extra 5 s)
     SpawnListModel? _spawnList;
     DeathCard? _dsCard;
@@ -89,11 +91,13 @@ public partial class NetworkView
         if (Lean || _hudView is null) return;
         _deathView = new ClassicDeathScreenView { Art = _hudView, Visible = false };
         _deathView.ArmoryPressed += ArmoryClicked;
-        // Hide HUD hides everything 2D (owner 2026-12-03): the death screen sits in its own layer at the HUD's level, added after the HUD's (so drawn over it), outside the HUD holder;
-        // ApplyHudShown hides it by name with the other presentation layers (NetworkView.HudOptions.cs HideLayers). A separate check: ClassicDeathUp and the layout rules are untouched.
-        var deathLayer = new CanvasLayer { Name = "DeathScreen", Layer = hudLayer.Layer, Visible = HudShown };
+        // Hide HUD hides everything 2D (owner 2026-12-03): the death screen sits in its own layer, outside the HUD holder; ApplyHudShown hides it by name with the other presentation layers
+        // (NetworkView.HudOptions.cs HideLayers). A separate check: ClassicDeathUp and the layout rules are untouched. Bug batch 10 (owner 2026-12-09: the picker and the menus stay on top of the
+        // fade): the layer is DeathFadeLayers.DeathScreen, over the HUD's layer and over the respawn fade (DeathFadeLayers.Fade), under every menu; Warfront's fallen screen joins it.
+        var deathLayer = new CanvasLayer { Name = "DeathScreen", Layer = DeathFadeLayers.DeathScreen, Visible = HudShown };
         AddChild(deathLayer);
         deathLayer.AddChild(_deathView);
+        _deathLayer = deathLayer;
         if (!DsHuman) return;
         _deathFade = new DeathFade();
         AddChild(_deathFade);

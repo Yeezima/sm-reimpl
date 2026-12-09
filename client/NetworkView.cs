@@ -264,10 +264,14 @@ public partial class NetworkView : Node3D
         _overlay.Visible = _showInfo;
         layer.AddChild(_overlay);
         AddHud(layer);
-        AddMatchUi(layer);
+        // Bug batch 10 (owner 2026-12-09: the menus stay on top of the respawn fade): the Tab scoreboard and the match flow's views in their own layer over the fade and the death screen
+        // (DeathFadeLayers.MatchUi), shown and hidden with the HUD's layer (SetUiLayersVisible).
+        _matchUiLayer = new CanvasLayer { Name = "MatchUi", Layer = SmClient.Looks.DeathFadeLayers.MatchUi };
+        AddMatchUi(_matchUiLayer);
         AddSeizeUi(layer);
-        layer.Visible = !NoHud;
+        SetUiLayersVisible(!NoHud);
         AddChild(layer);
+        AddChild(_matchUiLayer);
         AddVignette();
         AddDamageFlash();   // M38
         SetUpDecalLayers();   // M38
@@ -515,6 +519,8 @@ public partial class NetworkView : Node3D
             {
                 _goneNoted = true;   // added content E1: say why in the console too (a --content or --ork-data mismatch names the server's profile)
                 if (_mapRefusal is not null) GD.PrintErr(_mapRefusal);   // a map this PC refused to load (Mapmaker look in play): the plain reason first
+                // bots-custom-map-1209: the map load failed here (the Hello then carries map hash 0 and the server says MapMismatch): the local reason, which the refusal alone hid
+                else if (_client.MapLoadFailure is { } mapError) GD.PrintErr($"map '{_client.MapName}' was not loaded on this client: {mapError}");
                 GD.PrintErr($"rejected by the server: {_client.RejectedBecause}{(string.IsNullOrEmpty(_client.RejectDetail) ? "" : " (" + _client.RejectDetail + ")")}" +
                             (_bot ? "; the bot ends (exit code 4)." : ""));
                 if (_bot) GetTree().Quit(4);   // a refused bot (bots.cmd against a server with another profile) must not idle forever
