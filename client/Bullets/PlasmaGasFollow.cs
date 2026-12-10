@@ -13,12 +13,30 @@ namespace SmClient.Bullets;
 /// follows its marker for its whole life (<see cref="FollowsWholeLife"/>): the data's attach rule, kind original. Other stop-fire smoke (the bolters', the plasma pistol's
 /// <c>bolter_smoke</c>) keeps the 0.08 s.
 /// </para>
+/// <para>
+/// The Chaos cannon's <c>csm_plasma_gun_venting</c> is not in the install's effect package, so the Chaos cannon showed no post-fire gas at all. The owner chose (2026-12-10,
+/// "Use Chaos vent gas") to play its vent input's <c>chaos_plasma_gun_venting</c> there instead, at the same vent markers and attached the same way (<see cref="StopFireName"/>;
+/// kind ours). How an attached cloud moves (rigidly with the gun, the effect evaluated from its marker each frame) is our renderer's reading, shared with the vent input's gas.
+/// </para>
 /// </summary>
 public static class PlasmaGasFollow
 {
     /// <summary>Whether a stop-fire effect is a plasma gas: an effect whose name holds both <c>plasma</c> and <c>venting</c> (<c>plasma_gun_venting</c>, <c>csm_plasma_gun_venting</c>, <c>chaos_plasma_gun_venting</c>).</summary>
     public static bool IsPlasmaGas(string? effect) =>
         effect is { Length: > 0 } n && n.Contains("plasma", StringComparison.OrdinalIgnoreCase) && n.Contains("venting", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The Chaos plasma cannon's <c>stop_fire_fx</c> as its wargear names it; the install ships no effect of that name.</summary>
+    public const string ChaosStopFireGas = "csm_plasma_gun_venting";
+
+    /// <summary>The Chaos plasma cannon's vent-input gas (<c>vent_stages</c>), which the install does ship; it stands in for <see cref="ChaosStopFireGas"/>.</summary>
+    public const string ChaosVentGas = "chaos_plasma_gun_venting";
+
+    /// <summary>
+    /// The effect a stop-fire binding plays: <see cref="ChaosVentGas"/> for <see cref="ChaosStopFireGas"/> (owner, 2026-12-10, kind ours), unless <paramref name="old"/>
+    /// (<c>--old-plasma-gas</c>: the data's missing name, so nothing plays, as before); any other name unchanged.
+    /// </summary>
+    public static string StopFireName(string effect, bool old) =>
+        !old && string.Equals(effect, ChaosStopFireGas, StringComparison.OrdinalIgnoreCase) ? ChaosVentGas : effect;
 
     /// <summary>
     /// Whether a stop-fire effect the data attaches (<paramref name="attached"/>) follows its marker for its whole life: a plasma gas, unless <paramref name="old"/>
