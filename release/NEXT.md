@@ -17,5 +17,4 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - The Space Marine plasma cannon's gas after each shot now stays on the gun's vents as you move, instead of hanging in the air behind you.
 - The Space Marine heavy weapons no longer show a stiff cable or ammo belt hanging from the gun: the plasma cannon and lascannon cables and the heavy bolter belt are removed.
 - The Chaos plasma cannon now lets out purple venting gas after each shot too, matching the rest of the Chaos plasma (it showed none before), and the gas stays on the gun's vents as you move.
-
 - The ammo and grenade icons over dropped boxes in Annihilation and Seize Ground are now 15% smaller and float centred just above the box, instead of hanging off to its right.
