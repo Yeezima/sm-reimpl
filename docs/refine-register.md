@@ -28,13 +28,13 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5075 spec table rows: **3827 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 953 rows of the changes document.
+Scanned 5078 spec table rows: **3830 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 953 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
 | Movement (critical) | 608 | 533 | 474 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
-| Weapons (critical) | 154 | 108 | 130 | 56 | 3 |
+| Weapons (critical) | 157 | 111 | 133 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
@@ -53,15 +53,15 @@ Scanned 5075 spec table rows: **3827 tagged**, 816 not tagged (read from data wi
 | Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3827** | 3494 | 2605 | 1138 | 37 |
+| **All areas** | **3830** | 3497 | 2608 | 1138 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2552 |
-| confidence: medium | 1311 |
-| confidence: low | 1181 |
+| kind: ours | 2555 |
+| confidence: medium | 1312 |
+| confidence: low | 1183 |
 | notes: ours | 515 |
 | kind: interpretation | 495 |
 | notes: estimate | 445 |
@@ -1243,7 +1243,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
 
-### Weapons (gameplay-critical) (154)
+### Weapons (gameplay-critical) (157)
 
 *Spec section: Classes and default loadouts (M10, used by the simulation)*
 
@@ -1353,7 +1353,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-F97C040A` | Stowed lascannon | both lascannon models (`lascannon_mp_basic`, `chaos_lascannon_mp`) are stowed upright behind the backpack instead of on `MKR_Stow_Bolter`: handle on `RIG_SpineD` at (0, −0.57, 0.15) (up, forward, left), barrel 20° from straight up toward the marine's right… (m, degrees) | kind: ours; confidence: none (low) | ours (tuned against screenshots) | Stowed lascannon: compare with SM1 with an overlaid screenshot taken from the same position. Ours: both lascannon models (lascannon_mp_basic, chaos_lascannon_mp) are… | ☐ |
 | `R-96AC7000` | Heavy weapon cables: bent along a path (heavy-cables-1210, owner 2026-12-10) | the simulated parts of the three Space Marine heavy weapons (`plasmacannon_mp_basic` and `lascannon_mp_basic` `GEO_cable`, `heavybolter_mp_basic` `GEO_belt`) are bent each frame along a curve from the weapon to the backpack instead of drawn rigid in the bind… (m (samples about 0.07 m apart)) | kind: ours; confidence: medium | owner card "Bent along a path" 2026-12-10; the original simulates them (`*_sim` siblings, not decoded) | Heavy weapon cables: bent along a path (heavy-cables-1210…: compare with SM1 by feel or video. Ours: the simulated parts of the three Space Marine heavy weapons… | ☐ |
 | `R-9063BA8F` | Heavy weapon cables: anchors | both ends from the cable's own vertices in the bind pose (the weapon tree copies the rig: its `RIG_Prop_M_Chest` is the character's bind `RIG_Prop_M_Chest`, (0, 0.374, 1.667)): the end rings' centres. Plasma cannon: weapon end (−0.216, 0.544, 1.347) at the… (m, model space (Z up)) | kind: inferred | the models' vertices (measured 2026-12-10); the backpacks' bone from their object trees | Heavy weapon cables: anchors: compare with SM1 by feel or video. Ours: both ends from the cable's own vertices in the bind pose (the weapon… | ☐ |
-| `R-DF89D930` | Heavy weapon cables: sag and stretch | slack (the curve shorter than the rest length) becomes a downward sine bow of depth sqrt(4 L slack)/pi, at most 0.25 m; a curve more than 5 % longer than the rest length is pulled toward the straight line between its ends until it is within 5 % (or straight… (m, fraction) | kind: ours; confidence: low | ours | Heavy weapon cables: sag and stretch: compare with SM1 by feel or video. Ours: slack (the curve shorter than the rest length) becomes a downward… | ☐ |
+| `R-DF89D930` | Heavy weapon cables: sag and stretch | slack (the curve shorter than the rest length) becomes a downward sine bow of depth sqrt(4 L slack)/pi, at most 0.25 m, faded in by a smoothstep over the first 3 % of the rest length of slack (no sag pumping near the rest length; round 1, review follow-up 1)… (m, fraction) | kind: ours; confidence: low | ours | Heavy weapon cables: sag and stretch: compare with SM1 by feel or video. Ours: slack (the curve shorter than the rest length) becomes a downward… | ☐ |
+| `R-D7BFB5F5` | Heavy weapon cables: hip-height loop (round 1, owner 2026-12-10 "Good, shorter loop") | after sag and stretch, the curve is pulled toward the straight line between its two ends just far enough that its lowest point is at the hip, the `RIG_Pelvis` bone's current height (offset 0 m; about 1.22 m in the bind pose), at most 85 % of the way to the… (m, fraction) | kind: ours; confidence: low | ours | Heavy weapon cables: hip-height loop (round 1, owner…: compare with SM1 by measuring on a flat spot of the same map. Ours: after sag and stretch, the curve is pulled toward the straight line… | ☐ |
+| `R-CBECC348` | Heavy weapon cables: off screen and far (round 1, owner 2026-12-10 "Skip off-screen, thin far") | a marine whose pelvis is outside the camera's frustum grown by 3 m (or who is hidden) does not bend his cable that frame; beyond 30 m from the camera it is bent every 3rd frame (staggered by marine); within 30 m every frame as before; the Armoury preview and… (m, frames) | kind: ours; confidence: medium | owner card (distance "about 30 m"); margin and interval ours | Heavy weapon cables: off screen and far (round 1, owner…: compare with SM1 by feel or video. Ours: a marine whose pelvis is outside the camera's frustum grown by 3 m… | ☐ |
+| `R-8579F093` | Heavy weapon cables: crossings, twist and bad poses (round 1, review follow-ups 4, 5, 7) | two neighbouring samples pushed out on opposite sides of a capsule (a limb sweeping through the cable) are both moved round to one side of it (the side the unpushed curve was on; else round the limb), up to 6 passes, then settled; the frames are blended along… | kind: ours; confidence: low | ours | Heavy weapon cables: crossings, twist and bad poses (round…: compare with SM1 by feel or video. Ours: two neighbouring samples pushed out on opposite sides of a capsule (a… | ☐ |
 | `R-7725F0AA` | Heavy weapon cables: body capsules | the curve is pushed outside 11 capsules (both sides): torso `RIG_Pelvis`–`RIG_NeckA` 0.27 m; upper arm `UpperArm`–`Forearm` 0.11; forearm `Forearm`–`Hand` 0.12; hand `Hand`–`Finger11` 0.07; shoulder pad on `ShoulderPad`, (±0.435, −0.085, 1.80–1.90) bind pose… (m) | kind: ours; confidence: medium | ours (measured on the default armour, 2026-12-10) | Heavy weapon cables: body capsules: compare with SM1 by shooting at the edges of the head and body and noting where shots register. Ours: the curve is pushed outside 11 capsules (both sides): torso… | ☐ |
 | `R-74661FE1` | Weapon Versatility's primary on the thigh during melee | while a melee strike is shown, a Tactical with Weapon Versatility holsters the selected primary (the slot in hand: the first or the second primary) on the outside of the left thigh, barrel down along the leg: handle on `RIG_L_Thigh` at (0.20 down the leg… (m, weight) | kind: ours; confidence: none (low) | ours (bone frame measured in the rest pose; the spot to be tuned against screenshots) | Weapon Versatility's primary on the thigh during melee: compare with SM1 by feel or video. Ours: while a melee strike is shown, a Tactical with Weapon Versatility… | ☐ |
 | `R-B1CEE447` | Power weapon hit flash | a hit with the thunder hammer, power sword, power axe or daemon maul plays the data's `thunderhammer_dmg_body` and `thunderhammer_dmg_body_secondary` at the contact point (x0.85) and our layered cloud (`power_flash_cloud`, x1.15, additive soft sprites, about… (scale, seconds, opacity 0..1) | kind: estimate; confidence: none (low); notes: ours | ours (sized by eye against the trailer; the effects are the hammer's own data) | Power weapon hit flash: compare with SM1 by feel or video. Ours: a hit with the thunder hammer, power sword, power axe or daemon maul… | ☐ |
