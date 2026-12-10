@@ -142,6 +142,11 @@ public sealed partial class ClassicBotBrain
             if (aimed && !allow && (input.Buttons & InputButtons.Fire) != 0 && !_client.Predicted.Charging)
             { input = input with { Buttons = input.Buttons & ~InputButtons.Fire }; _botDisciplineHeld++; }
         }
+        // bot-busy-1210 round 2: the held fight facing's lead turns the shot onto the target (the shot offsets; ClassicBotBrain.FightAngle.cs). Only on an aimed tick: other ticks aim exactly.
+        if (aimed && _botFaceLead != 0f) input = input with { ShotYawOffset = input.ShotYawOffset + _botFaceLead };
+        // Round 3 (review F2, owner card "Smooth the turn"): the shot cannot reach the target from the view (the lead is clamped, a re-face or the turn toward a new enemy under way): no trigger,
+        // unless a charge is held (a release would fire it off the target).
+        if (aimed && _botFaceHoldFire && (input.Buttons & InputButtons.Fire) != 0 && !_client.Predicted.Charging) { input = input with { Buttons = input.Buttons & ~InputButtons.Fire }; _faceFireHeld++; }
         if (!aimed) { if (!_botAim.IsPerfect) _botAim.StepParts(_config.TickSeconds, false); return input; }
         bool firing = (input.Buttons & InputButtons.Fire) != 0;
         var (dy, dp, sy, sp) = _botAim.StepParts(_config.TickSeconds, firing);
@@ -159,7 +164,7 @@ public sealed partial class ClassicBotBrain
         float mx = input.MoveX * c + input.MoveY * s, my = -input.MoveX * s + input.MoveY * c;
         float pitch = Math.Clamp(input.Pitch + dp, -MaxPitchDown, MaxPitchUp);
         // The shot goes view + offsets (Combat.ShotAim keeps it within the server's cone of the view; the prediction uses the same input).
-        return input with { Yaw = input.Yaw + dy, Pitch = pitch, MoveX = Math.Clamp(mx, -1f, 1f), MoveY = Math.Clamp(my, -1f, 1f), ShotYawOffset = sy, ShotPitchOffset = sp };
+        return input with { Yaw = input.Yaw + dy, Pitch = pitch, MoveX = Math.Clamp(mx, -1f, 1f), MoveY = Math.Clamp(my, -1f, 1f), ShotYawOffset = input.ShotYawOffset + sy, ShotPitchOffset = input.ShotPitchOffset + sp };
     }
 
     // ---- trace ----
@@ -184,15 +189,15 @@ public sealed partial class ClassicBotBrain
                 {
                     string full = System.IO.Path.GetFullPath(file);
                     if (full.StartsWith(System.IO.Path.GetFullPath(_gameDir), StringComparison.OrdinalIgnoreCase)) GD.PrintErr("--bot-trace: refusing to write inside the game install");
-                    else { _botTrace = new System.IO.StreamWriter(full); _botTrace.WriteLine("t,x,y,z,speed,yaw,alive,movex,movey,buttons,state"); }
+                    else { _botTrace = new System.IO.StreamWriter(full); _botTrace.WriteLine("t,x,y,z,speed,yaw,alive,movex,movey,buttons,state,brace,countdown,fight,off,range,ideal"); }   // bot-busy-1210: brace, countdown, fight (the fought enemy's id, -1 another enemy seen, 0 none) appended; round 2: off (degrees off the target's facing), range, ideal (m; -1 outside a ranged fight)
                 }
                 catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or ArgumentException) { GD.PrintErr($"--bot-trace: {e.Message}"); }
             }
         }
         if (_botTrace is null || _client is null) return;
         var me = _client.Predicted;
-        string state = _botNote.Length == 0 ? "-" : _botNote.Split(' ')[0];
-        _botTrace.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{input.Tick * _config!.TickSeconds:F3},{me.Position.X:F2},{me.Position.Y:F2},{me.Position.Z:F2},{new Vector2(me.Velocity.X, me.Velocity.Y).Length():F2},{input.Yaw:F3},{(me.Alive ? 1 : 0)},{input.MoveX:F2},{input.MoveY:F2},{(int)input.Buttons},{state}"));
+        string state = _botNote.Length == 0 ? "-" : _botNote.Split(' ')[0].TrimEnd(',');   // bot-busy-1210 round 2 (review F7): "retreating," no longer shifts the columns
+        _botTrace.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{input.Tick * _config!.TickSeconds:F3},{me.Position.X:F2},{me.Position.Y:F2},{me.Position.Z:F2},{new Vector2(me.Velocity.X, me.Velocity.Y).Length():F2},{input.Yaw:F3},{(me.Alive ? 1 : 0)},{input.MoveX:F2},{input.MoveY:F2},{(int)input.Buttons},{state},{(me.Brace != BracePhase.None ? 1 : 0)},{(_client.Match.Effective() == MatchState.Countdown ? 1 : 0)},{(_botTickEnemy is { } te ? te.PlayerId : _botSawEnemy ? -1 : 0)},{_traceOff:F0},{_traceRange:F1},{_traceIdeal:F1}"));
         if (_connectedFor - _botTraceFlushAt > 2.0) { _botTraceFlushAt = _connectedFor; _botTrace.Flush(); }
     }
 

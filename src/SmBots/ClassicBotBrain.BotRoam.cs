@@ -49,16 +49,29 @@ public sealed partial class ClassicBotBrain
                 var cancel = _navCancel.Token;
                 string mapName = client.MapName;
                 float eye = _config?.EyeHeight ?? 1.7f;
+                // bot-busy-1210: a map without a start area for both sides takes them from its spawns (BotStartAreas; --bot-old-start-areas), the bot's own side the cluster where it spawned.
+                bool derive = StartAreasOn;
+                var spawns = map.Spawns.Select(s => s.Position).ToList();
+                V3? hint = client.Predicted.Alive ? client.Predicted.Position : null;
                 slot.PlanTask = MapJob($"plan {slot.Key}", () =>
                 {
                     long started = System.Diagnostics.Stopwatch.GetTimestamp();
                     var own = map.StartAreas.FirstOrDefault(a => a.Side == team);
                     var theirs = map.StartAreas.FirstOrDefault(a => a.Side == MatchRules.Other(team));
-                    if (team == Team.None || own is null || theirs is null) return ((BotMapPlan?)null, "no start area for both sides");
-                    var plan = BotMapPlan.Build(graph, own.Position, theirs.Position, door, centre, world, cancel, eye);
+                    if (team == Team.None) return ((BotMapPlan?)null, "no start area for both sides");
+                    string derived = "";
+                    V3 ownAt, theirAt;
+                    if (own is not null && theirs is not null) { ownAt = own.Position; theirAt = theirs.Position; }
+                    else if (derive && BotStartAreas.Derive(spawns, own?.Position, theirs?.Position, hint) is { } d)
+                    {
+                        (ownAt, theirAt) = d;
+                        derived = $"; start areas from the spawns: own {ownAt.X:F0},{ownAt.Y:F0},{ownAt.Z:F0}, enemy {theirAt.X:F0},{theirAt.Y:F0},{theirAt.Z:F0}";
+                    }
+                    else return ((BotMapPlan?)null, "no start area for both sides");
+                    var plan = BotMapPlan.Build(graph, ownAt, theirAt, door, centre, world, cancel, eye);
                     // 2026-11-08: the ramp and balcony posts (ClassicBotBrain.BotPosts.cs).
-                    if (plan is not null) plan.Posts = BotPosts.Build(mapName, graph, world, own.Position, theirs.Position, map.ControlPoints.Select(p => p.Position).ToList(), eye, cancel);
-                    return (plan, $"{System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+                    if (plan is not null) plan.Posts = BotPosts.Build(mapName, graph, world, ownAt, theirAt, map.ControlPoints.Select(p => p.Position).ToList(), eye, cancel);
+                    return (plan, $"{System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms{derived}");
                 }, cancel);
             }
             if (!slot.PlanDone && slot.PlanTask is { IsCompleted: true } task)
@@ -68,6 +81,7 @@ public sealed partial class ClassicBotBrain
                 if (task.IsCompletedSuccessfully)
                 {
                     slot.Plan = task.Result.Item1;
+                    if (slot.Plan is not null && task.Result.Item2.Contains("start areas from the spawns")) _busyDerivedPlans++;
                     static string P(V3 p) => $"{p.X:F0},{p.Y:F0},{p.Z:F0}";
                     GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} map plan ({task.Result.Item2}): {slot.Plan?.Note ?? task.Result.Item2}");
                     if (slot.Plan is { } p)
@@ -126,7 +140,7 @@ public sealed partial class ClassicBotBrain
     PlayerInput BotWalkTo(PlayerState me, uint tick, V3 goal, string purpose, float alsoAfter = 0f)
     {
         var (to, speed, _, dropAhead) = BotSteer(me, goal, purpose);
-        if (to.LengthSquared() < 1e-6f) return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f);
+        if (to.LengthSquared() < 1e-6f) { _busyStaleYaw = true; return new PlayerInput(tick, 0f, 0f, _yaw, InputButtons.None, 0f); }   // bot-busy-1210: a stale view (ClassicBotBrain.Busy.cs)
         _yaw = MathF.Atan2(-to.X, to.Y);
         _pitch = 0f;
         // alsoAfter (bots A2): metres the walk goes on past this goal (the rest of a route), so a route walked point by point still sprints like a chase.
