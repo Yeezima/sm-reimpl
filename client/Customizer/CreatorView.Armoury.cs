@@ -548,6 +548,9 @@ public sealed partial class CreatorView
             tabFit.Add((b, b.Text, share - (UiText.Old ? margin : 2f * side)));
         }
         PaintedButtons.FitGroup(tabFit, ArmUnit(ArmPillSize + 1f));   // the three tabs share the size the longest needs: the caption size while the strip has the room for it
+        // Second repair round: the words now fit each third (FitGroup above), so a tab's width no longer follows its words at all: equal thirds even while a size change is still being laid out (a tab sorted
+        // at the caption size before its step down had kept ARMOUR & PAINT wide).
+        if (!UiText.Old) foreach (var (b, _, _) in tabNeed) b.ClipText = true;
         PaintedButtons.Apply(_armPickBack!, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(1), new PaintedButtons.Pad(1), s * 0.45f, true, paintedText: false, noGlow: true, cpx: s); ArmText(_armPickBack, ArmPillSize + 1f, s, ArmLight, ArmDark);
         BuildArmSlotCards(s, detail);
         // The SLOTS tab: a dark well with the chips as plates (one lettering; the open loadout's chip gold; the state words in the tooltip, the star kept).
