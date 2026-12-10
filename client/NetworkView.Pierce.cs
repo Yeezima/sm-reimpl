@@ -47,11 +47,10 @@ public partial class NetworkView
             if (points < pierce.Points) t = world.TraceShot(start, dir, range, pierce with { Points = points });
             stop = t.Stop;
             if (pierce.Exit is { } cone)
-                foreach (var p in t.Pierced)
+                foreach (var (at, inner) in t.ExitsIntoOpen())   // spans left into the open, and a shoot-through object's inner exits (a player in its gap)
                 {
-                    if (!p.IntoOpen) continue;
-                    float reach = System.MathF.Min(cone.Length, range - p.Exit);
-                    var exit = start + dir * p.Exit;
+                    float reach = System.MathF.Min(cone.Length, range - at);
+                    var exit = start + dir * at;
                     (float Distance, PlayerState Player, HitZone Zone)? behind = null;
                     foreach (var other in _lastOthers)
                     {
@@ -59,8 +58,10 @@ public partial class NetworkView
                         var (zone, distance) = Combat.HitShapes(exit, dir, other.Position, HitBodyAsDrawn(other), reach, other.Yaw);   // fix/hitboxes: as drawn
                         if (zone != HitZone.None && (behind is null || distance < behind.Value.Distance)) behind = (distance, other, zone);
                     }
+                    // an inner exit may lead into the object's own material: only a player on a clear line from it counts (the server's line-of-sight rule)
+                    if (behind is { } bi && inner && world.Weapons.Raycast(exit + dir * 2e-3f, dir, bi.Distance) is { } wall && wall.Distance < bi.Distance - 1e-3f) continue;
                     if (behind is { } b)
-                        return new ShotPicture(p.Exit + b.Distance, b.Player, b.Zone, null, firstVictim ?? b.Player);
+                        return new ShotPicture(at + b.Distance, b.Player, b.Zone, null, firstVictim ?? b.Player);
                 }
         }
         if (last is { } l) return new ShotPicture(l.Distance, l.Player, l.Zone, null, firstVictim);

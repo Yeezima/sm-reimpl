@@ -127,4 +127,82 @@ public class WholeObjectPierceTests
         // a plain bolter stops at the first part
         Assert.Empty(Line(Armed(null), Level(TwoPart(3f)), [new(0, 11, 0)]).Hits);
     }
+
+    // ---- review S1 (owner 2026-12-10, "Hit players in the gap"): the exit action at each place the shot leaves into a gap of the object, one crate's cost for the whole object ----
+
+    [Fact]
+    public void A_player_in_the_gap_of_a_marked_object_takes_the_exit_blast_and_the_player_behind_still_does()
+    {
+        // the gap of the two-part object runs from y 4 to y 7: the player there takes the stalker's exit cone (20) from where the shot leaves the first part
+        var (_, shot, hits) = Line(Armed(Stalker), Level(TwoPart(3f)), [new(0, 5.5f, 0)]);
+        Assert.Equal([(2, 20f)], hits.Select(h => (h.Target, h.HealthDamage)));
+        Assert.Equal((ShotHit.Body, 2), (shot.Hit, shot.Target));
+        // one in the gap and one behind: each takes the blast once
+        var both = Line(Armed(Stalker), Level(TwoPart(3f)), [new(0, 5.5f, 0), new(0, 11, 0)]).Hits;
+        Assert.Equal([(2, 20f), (3, 20f)], both.OrderBy(h => h.Target).Select(h => (h.Target, h.HealthDamage)));
+        // a plain bolter still stops at the first part: nobody is hit
+        Assert.Empty(Line(Armed(null), Level(TwoPart(3f)), [new(0, 5.5f, 0)]).Hits);
+    }
+
+    [Fact]
+    public void A_shooter_in_the_gap_firing_outward_reaches_the_player_behind_the_part_ahead()
+    {
+        // parts at y -2..-1 and 2..3: the shooter at the origin stands in the gap and fires along +Y through the second part only
+        var (_, shot, hits) = Line(Armed(Stalker), Level(TwoPart(-2f)), [new(0, 7, 0)]);
+        Assert.Equal([(2, 20f)], hits.Select(h => (h.Target, h.HealthDamage)));
+        Assert.Equal((ShotHit.Body, 2), (shot.Hit, shot.Target));
+        // the trace starts at the part ahead: one crate, its exit where the shot leaves it
+        var t = Level(TwoPart(-2f)).TraceShot(new Vector3(0f, 0f, 1f), Vector3.UnitY, 100f, Stalker with { Points = 5f });
+        Assert.Equal((2f, 3f, true), (Assert.Single(t.Pierced).Entry, t.Pierced[0].Exit, t.Pierced[0].IntoOpen));
+    }
+
+    [Fact]
+    public void The_inner_exits_cost_nothing_more_the_whole_object_is_one_crate()
+    {
+        var origin = new Vector3(0f, 0f, 1f);
+        // 5 points pay exactly one crate: the whole two-part object passes, with its inner crossings listed and one entry in Pierced
+        var t = Level(TwoPart(3f)).TraceShot(origin, Vector3.UnitY, 100f, Stalker with { Points = 5f });
+        var p = Assert.Single(t.Pierced);
+        Assert.Equal((3f, 8f, true), (p.Entry, p.Exit, p.IntoOpen));
+        Assert.Equal([3f, 4f, 7f], t.InnerExits.Select(d => MathF.Round(d, 3)));
+        Assert.Null(t.Stop);
+        Assert.Equal([3f, 4f, 7f, 8f], t.ExitsIntoOpen().Select(e => MathF.Round(e.Distance, 3)));
+        // a Classic crate in the gap that the shot cannot pay for stops it there: the inner exits past it are dropped
+        var crate = PropTests.Box("crate", new Vector3(-2f, 5f, 0f), new Vector3(2f, 6f, 2.5f));
+        var stopped = Level(TwoPart(3f), crate).TraceShot(origin, Vector3.UnitY, 100f, Stalker with { Points = 5f });
+        Assert.Equal(5f, stopped.Stop!.Value.Distance, 3);
+        Assert.Equal([3f, 4f], stopped.InnerExits.Select(d => MathF.Round(d, 3)));
+        // an open sheet has a single crossing: nothing inside it
+        Assert.Empty(Level(Sheet(4f)).TraceShot(origin, Vector3.UnitY, 100f, Kraken).InnerExits);
+    }
+
+    [Fact]
+    public void Classic_props_list_no_inner_exits_and_fire_their_exit_as_before()
+    {
+        var origin = new Vector3(0f, 0f, 1f);
+        var crates = Level(PropTests.Box("a", new Vector3(-2f, 3f, 0f), new Vector3(2f, 4.2f, 2.5f)), PropTests.Box("b", new Vector3(-2f, 7f, 0f), new Vector3(2f, 8.2f, 2.5f)));
+        var t = crates.TraceShot(origin, Vector3.UnitY, 100f, Lascannon);
+        Assert.Empty(t.InnerExits);
+        Assert.Equal(t.Pierced.Where(p => p.IntoOpen).Select(p => p.Exit), t.ExitsIntoOpen().Select(e => e.Distance));
+        Assert.All(t.ExitsIntoOpen(), e => Assert.False(e.Inner));
+        // a player between two Classic crates is hit by the first crate's exit blast, as before
+        Assert.Equal([(2, 20f)], Line(Armed(Stalker), crates, [new(0, 5.5f, 0)]).Hits.Select(h => (h.Target, h.HealthDamage)));
+    }
+
+    [Fact]
+    public void A_marked_object_flush_on_the_floor_with_the_shot_ending_in_the_floor_under_it_pays_once_and_does_not_leave_it()
+    {
+        // a box standing on the level's floor (its bottom face on the floor's plane, z = 0), 5 m deep; the shot runs down into the floor at y = 5, under the box
+        var box = PropTests.Box("box", new Vector3(-2f, 3f, 0f), new Vector3(2f, 8f, 2.5f)) with { WholeObject = true };
+        var origin = new Vector3(0f, 0f, 1f);
+        var down = Vector3.Normalize(new Vector3(0f, 5f, -1f));
+        var t = Level(box).TraceShot(origin, down, 100f, Lascannon);
+        var p = Assert.Single(t.Pierced);
+        Assert.Equal(3f / 5f * MathF.Sqrt(26f), p.Entry, 3);   // the front face at y = 3
+        Assert.False(p.IntoOpen);                               // it ends in the floor inside the box: no exit blast
+        Assert.Equal(MathF.Sqrt(26f), t.Stop!.Value.Distance, 3);   // the floor stops it
+        Assert.All(t.InnerExits, d => Assert.True(d < t.Stop!.Value.Distance));
+        // nobody behind the box is reached (the floor stopped the shot inside it)
+        Assert.Empty(Line(Armed(Stalker), Level(box), [new(0, 11, 0)], aim: new Vector3(0f, 5f, 0f)).Hits);
+    }
 }

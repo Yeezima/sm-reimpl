@@ -197,6 +197,16 @@ public sealed class CoverTest(MapmakerPlugin plugin)
             history.Undo(); await Frames(4);
             Check(!Marked(floor), "and undone");
 
+            // the hidden warning (review S4): a hidden marked block still collides, so no warning; a hidden marked model has no collision, so the dock warns
+            var hideCrate = plugin.Do("Visibility", MapmakerPlugin.Op("set-visible", ("id", crate), ("visible", false)));
+            plugin.Select([crate]); await Frames(3);
+            Check(hideCrate.Ok && dock.ShootWarningText == "", $"a hidden marked block gives no warning: it still collides ('{dock.ShootWarningText}')");
+            var hideWall = plugin.Do("Visibility", MapmakerPlugin.Op("set-visible", ("id", wall), ("visible", false)));
+            plugin.Select([crate, wall]); await Frames(3);
+            Check(hideWall.Ok && dock.ShootWarningText == $"Ruin wall_{wall} is hidden, so the mark does nothing until it is shown.", $"a hidden marked model is warned about ('{dock.ShootWarningText}')");
+            history.Undo(); history.Undo(); await Settle();
+            Check(Doc.Find(wall)!.Visible && Doc.Find(crate)!.Visible && Marked(wall) && Marked(crate), "both shown again by two undos, still marked");
+
             // the keyboard in a text field, freelook, nothing selected
             plugin.Select([column]); await Frames(2);
             dock.TestFocusName(true); await Frames(2);

@@ -79,8 +79,9 @@ public partial class MapmakerDock
         else if (selection.Skipped.Count > 1) state += $" {selection.Skipped.Count} selected objects cannot be: they have nothing for shots to meet.";
         if (selected.Count == 0 || s is null) state = "Select objects, then press Shift+C over the 3D view or use this button.";
         _shootState.Text = state.Trim();
-        // a marked object that is hidden has no collision, so its mark does nothing until it is shown
-        List<MapObject> hidden = s is null ? [] : selection.Targets.Where(t => t.ShootThrough && Hidden(s.Document, t)).ToList();
+        // a marked SM1 placement, model or prefab instance that is hidden has no collision, so its mark does nothing until it is shown; a hidden block, ramp, column or invisible wall
+        // still collides (the compile has no visibility test for pieces), so it stays solid and shoot-through and gets no warning (review S4)
+        List<MapObject> hidden = s is null ? [] : selection.Targets.Where(t => t.ShootThrough && t.Piece is null && Hidden(s.Document, t)).ToList();
         _shootWarn.Visible = hidden.Count > 0;
         _shootWarn.Text = hidden.Count == 0 ? "" : $"{ShootThrough.Names(hidden)} {(hidden.Count == 1 ? "is" : "are")} hidden, so the mark does nothing until {(hidden.Count == 1 ? "it is" : "they are")} shown.";
         _shootButtonText.Text = selection.Empty || selection.TurnsOn ? (n > 1 ? $"Make all {n} shoot-through" : "Make shoot-through") : "Remove shoot-through";

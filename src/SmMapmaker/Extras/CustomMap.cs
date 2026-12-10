@@ -404,7 +404,10 @@ public sealed class CustomMap
             var size = new Vector3(ext.X + 2 * margin, ext.Y + 2 * margin, 40f);
             kills.Add(new MapKillRegion("cm_kill_floor", new Vector3((sb.Min.X + sb.Max.X) / 2f, (sb.Min.Y + sb.Max.Y) / 2f, sb.Min.Z - KillFloorDepth - 20f), 0f, size, 0));
         }
-        var verts = vertices.Count == 0 ? [Vector3.Zero, Vector3.UnitX * 0.01f, Vector3.UnitY * 0.01f] : vertices.ToArray();
+        // no level triangle: the 1 cm dummy at the origin (a layer must hold one). Also when a marked map's every solid triangle went into shoot-through props while the decoration's vertices
+        // are still appended (review S2): [0, 1, 2] must not name three vertices of a marked object. An unmarked map has vertices only with triangles, so it compiles exactly as before.
+        bool dummy = indices.Count == 0 && (vertices.Count == 0 || ShootThrough.Any(doc));
+        var verts = dummy ? [Vector3.Zero, Vector3.UnitX * 0.01f, Vector3.UnitY * 0.01f] : vertices.ToArray();
         var inds = indices.Count == 0 ? [0, 1, 2] : indices.ToArray();
         var layers = new HavokCollisionLayer[]
         {
