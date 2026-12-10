@@ -344,4 +344,24 @@ public class WeaponCablesTests
         Assert.NotEqual(CableCulling.Due(45f, 99, 0), CableCulling.Due(45f, 99, 1));
         Assert.Equal(30f, CableCulling.NearDistance);
     }
+
+    /// <summary>Round 2 (owner 2026-12-10, "speed it up first"): the solver's written-out segment test gives the shared helper's distance (the cheaper path changes no result).</summary>
+    [Fact]
+    public void The_written_out_segment_distance_matches_the_shared_helper()
+    {
+        var random = new Random(1210);
+        float R() => (float)(random.NextDouble() * 2 - 1);
+        var cap = new float[13];
+        for (int i = 0; i < 2000; i++)
+        {
+            var p0 = new Vector3(R(), R(), R());
+            var p1 = i % 7 == 0 ? p0 : p0 + 0.1f * new Vector3(R(), R(), R());   // some degenerate (zero-length) segments
+            var a = new Vector3(R(), R(), R());
+            var b = i % 5 == 0 ? a : a + new Vector3(R(), R(), R());             // some sphere capsules
+            cap[0] = a.X; cap[1] = a.Y; cap[2] = a.Z; cap[3] = b.X; cap[4] = b.Y; cap[5] = b.Z;
+            CableGeometry.SegmentClosest(p0, p1, a, b, out var onP, out var onQ);
+            float expected = Vector3.DistanceSquared(onP, onQ);
+            Assert.True(MathF.Abs(CableSolver.SegmentDistanceSquared(p0, p1, cap, 0) - expected) <= 1e-5f * (1f + expected), $"case {i}");
+        }
+    }
 }
