@@ -120,6 +120,17 @@ public sealed class GameOptionsTests
     public void Menus_stop_at_the_refresh_rate_with_low_latency_vsync_and_matches_keep_the_fps_cap(int cap, bool inMatch, bool mailbox, double hz, int expected) =>
         Assert.Equal(expected, GameOptions.FpsCapInForce(cap, inMatch, mailbox, hz));
 
+    [Theory]
+    // perf-batch1 re-review finding 1: Godot's own --max-fps (a harness's cap) is never lifted by the menu cap or a join; the lower cap wins; without one the rule is unchanged.
+    [InlineData(144, 0, 144)]   // no command-line cap: the rule
+    [InlineData(0, 0, 0)]
+    [InlineData(0, 60, 60)]     // in a match, uncapped by the rule: the harness's 60 stays (was 0: uncapped)
+    [InlineData(144, 60, 60)]   // menus at 144 Hz: the harness's lower 60
+    [InlineData(30, 60, 30)]    // a lower FPS CAP still wins
+    [InlineData(0, -1, 0)]      // nonsense from the engine counts as none
+    public void A_command_line_frame_cap_stays_in_force(int ruleCap, int commandLine, int expected) =>
+        Assert.Equal(expected, GameOptions.WithCommandLineCap(ruleCap, commandLine));
+
     [Fact]
     public void Wrong_values_are_limited()
     {
@@ -183,5 +194,55 @@ public sealed class GameOptionsTests
             Assert.Equal(LiveOptions.PadLook, LiveOptions.PadLookAim(true), 3);   // the default turns as before
         }
         finally { LiveOptions.Current = before; }
+    }
+
+    [Fact]
+    public void The_nickname_round_trips_and_an_old_file_reads_empty_and_not_asked()
+    {
+        // batch 11 (owner cards 38 and 39): OPTIONS, INTERFACE's NICKNAME and the first-start prompt's asked flag, saved with the options.
+        Assert.Equal("", GameOptions.Default.Nickname);
+        Assert.False(GameOptions.Default.NicknameAsked);
+        string dir = Directory.CreateTempSubdirectory("sm-options").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, FrontEndSettings.FileName), "{\"options\":{\"vsync\":true,\"fpsCap\":60}}");   // a file of an earlier build
+            var old = FrontEndSettings.Load(dir).Options;
+            Assert.Equal("", old.Nickname);
+            Assert.False(old.NicknameAsked);
+            Assert.Equal(60, old.FpsCap);
+
+            var named = GameOptions.Default with { Nickname = "~[Ty]~ Brother {7}", NicknameAsked = true };
+            Assert.Null((FrontEndSettings.Default with { Options = named }).Save(dir));
+            var back = FrontEndSettings.Load(dir).Options;
+            Assert.Equal("~[Ty]~ Brother {7}", back.Nickname);
+            Assert.True(back.NicknameAsked);
+            Assert.Equal(named, back);
+
+            // A hand edit is cleaned like a typed name: printable ASCII, trimmed, 24 at most; a wrong type is empty.
+            File.WriteAllText(Path.Combine(dir, FrontEndSettings.FileName), "{\"options\":{\"nickname\":\"  Gr\\u00e9t\\tchen " + new string('x', 30) + "\",\"nicknameAsked\":true}}");
+            var edited = FrontEndSettings.Load(dir).Options;
+            Assert.Equal(("Grtchen " + new string('x', 30))[..24], edited.Nickname);
+            Assert.True(edited.NicknameAsked);
+            File.WriteAllText(Path.Combine(dir, FrontEndSettings.FileName), "{\"options\":{\"nickname\":42,\"nicknameAsked\":\"yes\"}}");
+            var wrong = FrontEndSettings.Load(dir).Options;
+            Assert.Equal("", wrong.Nickname);
+            Assert.False(wrong.NicknameAsked);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void The_nickname_prompt_is_asked_once_and_never_in_a_test_bot_or_connect_run()
+    {
+        // batch 11 (plate 3): a plain launch with a window asks once.
+        Assert.True(NicknamePromptRule.ShouldAsk(asked: false, headless: false, []));
+        Assert.True(NicknamePromptRule.ShouldAsk(false, false, ["game-dir", "content", "profile"]));   // the launcher's and a player's own flags
+        Assert.False(NicknamePromptRule.ShouldAsk(asked: true, headless: false, []));                  // asked once
+        Assert.False(NicknamePromptRule.ShouldAsk(false, headless: true, []));                          // headless: nobody sees it
+        foreach (var quiet in new[] { "bot", "connect", "ui-selftest", "test-window", "screenshot", "quit-after", "menu-screen", "play-demo", "auto-join", "observe" })
+            Assert.False(NicknamePromptRule.ShouldAsk(false, false, ["menu", quiet]), quiet);
+        // The forcing flag (self-test, captures) shows it anyway.
+        Assert.True(NicknamePromptRule.ShouldAsk(true, true, [NicknamePromptRule.ForceFlag, "test-window", "screenshot"]));
+        Assert.Equal("nickname-prompt", NicknamePromptRule.ForceFlag);
     }
 }

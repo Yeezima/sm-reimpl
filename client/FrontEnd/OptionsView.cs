@@ -64,6 +64,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public Control Frame => _frame;
     public Control TabRow => _concept ? _tabHost : _tabRow;
     public Control Grid => _grid;
+    /// <summary>The rows added content put on the GRAPHICS page (<c>ExtrasGraphicsRows</c>; 0 in an extras-disabled build), so the self-test's row pin counts core rows alone (perf-batch1 re-review finding 5).</summary>
+    public int ExtrasGraphicsRowCount { get; private set; }
 
     GameOptions O => _services.Settings.Options;
     void Set(Func<GameOptions, GameOptions> change) => _services.UpdateSettings(x => x with { Options = change(x.Options) });
@@ -102,7 +104,9 @@ public sealed partial class OptionsView : UiKit.MenuPage
         var page = new VBoxContainer { Name = "OptionsPage", MouseFilter = MouseFilterEnum.Ignore };
         page.AddThemeConstantOverride("separation", 10);
         page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        page.AddChild(_grid); page.AddChild(_wide);
+        page.AddChild(_top); page.AddChild(_grid); page.AddChild(_wide);   // batch 11: the full-width rows (NICKNAME) above the columns
+        _pageBox = page;
+        _top.SizeFlagsHorizontal = SizeFlags.ExpandFill; _top.Visible = false;
         var margin = _rowsMargin;
         margin.AddThemeConstantOverride("margin_left", 6); margin.AddThemeConstantOverride("margin_right", 14); margin.AddThemeConstantOverride("margin_top", 8);
         margin.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -110,7 +114,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
         _list.AddChild(margin);
         _list.SizeFlagsVertical = SizeFlags.ExpandFill;
         _inner.AddChild(_list);
-        _grid.MinimumSizeChanged += Place; _wide.MinimumSizeChanged += Place;
+        _grid.MinimumSizeChanged += Place; _wide.MinimumSizeChanged += Place; _top.MinimumSizeChanged += Place;
         // The actions stay in view under the scrolling rows: APPLY (gold, the primary), REVERT, then BACK apart on the right.
         var actions = new HBoxContainer { Name = "OptionsActions", Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
         actions.AddThemeConstantOverride("separation", 18);
@@ -259,8 +263,9 @@ public sealed partial class OptionsView : UiKit.MenuPage
     {
         Tab = tab;
         foreach (var (name, b) in _tabs) { b.SetPressedNoSignal(name == tab); PaintedButtons.FocusAsPlate(b, UiSlice1.Old && name == tab); }
-        foreach (var box in new Container[] { _grid, _wide })
+        foreach (var box in new Container[] { _top, _grid, _wide })
             foreach (var child in box.GetChildren()) { box.RemoveChild(child); child.QueueFree(); }
+        _nicknameRow = null;
         switch (tab)
         {
             case Sound: BuildSound(); break;
@@ -271,6 +276,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
             default: BuildGraphics(); break;
         }
         CrosshairTabShown();
+        _top.Visible = _top.GetChildCount() > 0;   // an empty box would still take the page's separation
         _grid.UpdateMinimumSize(); _wide.UpdateMinimumSize();
         _list.ScrollVertical = 0;
         _rowsScale = 0f; _rowsKey = 0;
@@ -307,7 +313,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public void Revert()
     {
         var back = _snapshot;
-        _services.UpdateSettings(x => x with { SavedOptions = back.SavedOptions, FovDegrees = back.FovDegrees, MouseSensitivity = back.MouseSensitivity, ReduceMotion = back.ReduceMotion, ShowOthersEmblems = back.ShowOthersEmblems });
+        // batch 11: the nickname reverts with the other options; whether the first-start prompt was asked is not an option and stays.
+        _services.UpdateSettings(x => x with { Options = back.Options with { NicknameAsked = x.Options.NicknameAsked }, FovDegrees = back.FovDegrees, MouseSensitivity = back.MouseSensitivity, ReduceMotion = back.ReduceMotion, ShowOthersEmblems = back.ShowOthersEmblems });
         RevertHud();
         ShowTab(Tab);
         _apply.FocusLater();
@@ -480,7 +487,9 @@ public sealed partial class OptionsView : UiKit.MenuPage
         // ui/lighting-presets (the owner's request of 2026-11-06; ours, cosmetic): ten looks over the map's lighting, applied live (LightingGradeView); Faithful Remaster is today's look.
         Choice("Lighting preset", LightingPresets.Labels.Select(l => l.ToUpperInvariant()).ToArray(), (int)O.Lighting, i => Set(x => x with { Lighting = (LightingPresetChoice)i }),
             "The look of the light, haze and colour on every map. FAITHFUL REMASTER is the game's own look; the others only change the mood, never what you can see.");
+        int rowsBeforeExtras = _grid.GetChildCount() + _wide.GetChildCount();
         ExtrasGraphicsRows();   // EXTRAS-HOOK: added content's own graphics rows (weather: the storm lightning choice)
+        ExtrasGraphicsRowCount = _grid.GetChildCount() + _wide.GetChildCount() - rowsBeforeExtras;
         var renderer = new Control { Name = "RendererRow", MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0f, 34f) };
         var caption = UiKit.MenuText("RENDERER", Steel.TextDim);
         caption.ThemeTypeVariation = Steel.LabelType;
@@ -500,6 +509,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     /// </summary>
     void BuildInterface()
     {
+        AddNicknameRow();   // batch 11 (owner cards 38 and 39, plate 1): NICKNAME, the full-width first row (OptionsView.Nickname.cs); every other row keeps its place
         Choice("Reduce motion", OffOn, _services.Settings.ReduceMotion ? 1 : 0, i => _services.UpdateSettings(x => x with { ReduceMotion = i == 1 }), "No camera moves, turntable or fades in the customizer; no artillery shake in Warfront.");
         // combat feel (owner's brief, 2026-11-09): accessibility controls for the shake and the flashes; 100% is the game as before. The game has no controller vibration, so there is none to control.
         Add(new UiKit.MenuSlider("Camera shake", 0, 1, GameOptions.AccessibilityStep, O.CameraShake, Percent, v => Set(x => x with { CameraShake = (float)v }), "CameraShakeSlider",
@@ -564,6 +574,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public override void _Input(InputEvent e)
     {
         if (!IsVisibleInTree() || !PadHost.IsBack(e) || _picker is { IsOpen: true }) return;   // crosshair-1201: the open colour picker takes Esc / B itself
+        if (Nickname is { Field: var nick } && nick.Editing) { GetViewport().SetInputAsHandled(); nick.CancelEdit(); return; }   // batch 11 (plate 2): Esc or B cancels the nickname's edit and stays on the page
         GetViewport().SetInputAsHandled();
         _onBack();
     }

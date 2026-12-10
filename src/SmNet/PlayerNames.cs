@@ -7,7 +7,7 @@ namespace SmNet;
 /// Display names (names/bot-lore, protocol 41; the owner's request of 2026-10-29: "give the bots lore accurate names instead of the current P1, P2, etc.").
 /// The server gives each test bot a name from its race's pool when it joins (<see cref="Pick"/>); the names travel in the scoreboard rows
 /// (<see cref="ScoreEntry.Name"/>) and every client shows them in the kill feed, the scoreboard, the name tags, the aimed-enemy text and the
-/// end-of-match summary. A player without a name (every human today: no profile name exists yet) shows as "P&lt;id&gt;" (<see cref="Fallback"/>).
+/// end-of-match summary. A human sends the nickname typed in Options, Interface in the Hello (batch 11, protocol 99); a player without a name (a human who left it empty) shows as "P&lt;id&gt;" (<see cref="Fallback"/>).
 /// <para>
 /// **The pools are ours**: original names in the style of each faction, none of them an established character of Space Marine (2011) or of the
 /// wider Warhammer 40,000 canon (pinned by <c>PlayerNameTests</c> against a list of canon names). ASCII only (the HUD font), at most
@@ -17,8 +17,8 @@ namespace SmNet;
 /// </summary>
 public static class PlayerNames
 {
-    /// <summary>The longest name on the wire and on screen (characters, Latin-1).</summary>
-    public const int MaxLength = 24;
+    /// <summary>The longest name on the wire and on screen (characters; printable ASCII since protocol 99, <see cref="PlayerNameText"/>).</summary>
+    public const int MaxLength = PlayerNameText.MaxLength;
 
     /// <summary>
     /// Loyalist Space Marines (Ultramarines by default): "Brother" and a Latin / High Gothic style given name; a few "Sergeant" for when the
@@ -93,23 +93,11 @@ public static class PlayerNames
     }
 
     /// <summary>
-    /// A name as it may travel and be drawn: Latin-1 letters and digits, space, '-', '\'' and '.' kept (anything else dropped: control characters,
-    /// BBCode brackets, characters the HUD font may not have), runs of spaces collapsed, trimmed, at most <see cref="MaxLength"/> characters. Null
-    /// gives "". Used on every name the server sends and every name a client reads (a future client-supplied name goes through it too).
+    /// A name as it may travel and be drawn (batch 11, protocol 99; was Latin-1 letters and digits with space, '-', ''' and '.'): printable ASCII only (0x20 to 0x7E; control characters and
+    /// anything outside ASCII dropped), leading and trailing spaces trimmed, at most <see cref="MaxLength"/> characters (<see cref="PlayerNameText.Clean"/>). Null gives "". Used on every name the
+    /// server sends, every name a client reads and a human's nickname from the Hello. '[' and ']' now survive: the one BBCode text that shows names (the observer's kill feed) escapes them.
     /// </summary>
-    public static string Sanitise(string? raw)
-    {
-        if (string.IsNullOrEmpty(raw)) return "";
-        var sb = new StringBuilder(Math.Min(raw.Length, MaxLength));
-        foreach (char c in raw)
-        {
-            if (sb.Length >= MaxLength) break;
-            bool keep = c <= 'ÿ' && (char.IsLetterOrDigit(c) || c is '-' or '\'' or '.');
-            if (keep) sb.Append(c);
-            else if (char.IsWhiteSpace(c) && sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
-        }
-        return sb.ToString().Trim();
-    }
+    public static string Sanitise(string? raw) => PlayerNameText.Clean(raw);
 
     static string Trim(string s) => s.Length <= MaxLength ? s : s[..MaxLength].TrimEnd();
 
