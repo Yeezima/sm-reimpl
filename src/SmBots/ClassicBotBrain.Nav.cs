@@ -110,7 +110,9 @@ public sealed partial class ClassicBotBrain
     MapContent? _navMap;
     CollisionWorld? _navWorld;
     int _navGeneration;
-    NavGraph? _nav => _navCurrent?.Graph;
+    NavGraph? _nav => NavOverride ?? _navCurrent?.Graph;
+    /// <summary>Test seam (bot-busy-1210 round 3): a graph the brain uses instead of building its own (no navigation agent: walks go straight).</summary>
+    internal NavGraph? NavOverride { get; set; }
     NavAgent? _navAgent => _navCurrent?.Agent;
     string _navNote = "no map";
     InputButtons _navJump;          // the Jump button the navigation wants this tick (a link's press or hold)
@@ -134,6 +136,7 @@ public sealed partial class ClassicBotBrain
     {
         get
         {
+            if (NavOverride is { } forced) return forced;   // test seam
             if (!_bot || _navMap is null || _navWorld is null || _client is null || _config is null) return null;
             Ph("navigation");
             var me = _client.Predicted;

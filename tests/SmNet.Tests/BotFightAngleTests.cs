@@ -31,19 +31,20 @@ public class BotFightAngleTests(ITestOutputHelper output)
         for (int k = 1; k < 300; k++)
         {
             float bearing = 0.5f + 8f * Deg * MathF.Sin(k * Dt * 2f * MathF.PI * 0.8f);
-            var (face, lead) = f.Step(k * Dt, Dt, bearing);
+            var (face, lead, _) = f.Step(k * Dt, Dt, bearing);
             turned += MathF.Abs(BotBusyRules.Wrap(face - last)); last = face;
             Assert.Equal(bearing, face + lead, 4);
         }
         Assert.Equal(0.0, turned, 6);
-        // The target walks round the bot at 60 degrees per second: the facing follows in steps no faster than the turn rate, the shot stays within the lead.
+        // The target walks round the bot at 60 degrees per second: the facing follows in steps no faster than the turn rate passed (round 2's 90 deg/s here), the shot stays within the lead.
         float b = 0.5f;
         for (int k = 300; k < 450; k++)
         {
             b += 60f * Deg * Dt;
-            var (face, lead) = f.Step(k * Dt, Dt, b);
+            var (face, lead, clamped) = f.Step(k * Dt, Dt, b, BotAngleRules.RoundTwoTurnRate * Deg);
+            Assert.False(clamped);
             float step = MathF.Abs(BotBusyRules.Wrap(face - last));
-            Assert.True(step <= BotAngleRules.TurnRate * Deg * Dt + 1e-5f, $"tick {k}: turned {step / Deg / Dt:F0} deg/s");
+            Assert.True(step <= BotAngleRules.RoundTwoTurnRate * Deg * Dt + 1e-5f, $"tick {k}: turned {step / Deg / Dt:F0} deg/s");
             Assert.True(MathF.Abs(BotBusyRules.Wrap(b - face)) <= (BotAngleRules.HoldCone + 1f) * Deg, $"tick {k}: facing {MathF.Abs(BotBusyRules.Wrap(b - face)) / Deg:F1} deg behind");
             Assert.Equal(0f, BotBusyRules.Wrap(face + lead - b), 4);
             last = face;
@@ -99,8 +100,9 @@ public class BotFightAngleTests(ITestOutputHelper output)
                          $"(miss {old.WorstMiss:F2}); --bot-old-busy {allOld.YawRate:F1} deg/s");
         Assert.True(held.StrafeShare > 0.5, "the bot still strafes A/D in the fight");
         Assert.True(held.YawRate < 10.0, "the view does not sweep during the strafe");
-        Assert.True(old.YawRate > 2 * held.YawRate + 5, "the old behaviour turns the view with every step");
-        Assert.True(allOld.YawRate > 2 * held.YawRate + 5);
+        // Round 3: the re-face is at once beyond 10 m (round 1's speed, review F2), so the held facing's turn here rose from 1.4 to 2.7 deg/s; the old sweep is 8.7.
+        Assert.True(old.YawRate > 3 * held.YawRate, "the old behaviour turns the view with every step");
+        Assert.True(allOld.YawRate > 3 * held.YawRate);
         Assert.True(held.WorstMiss < 1.0 && held.WorstMiss <= old.WorstMiss + 0.1, "the shot stays on the target through the lead (the rest is the one tick the target moves)");
     }
 
@@ -124,7 +126,7 @@ public class BotFightAngleTests(ITestOutputHelper output)
             }
             return (kept, after);
         }
-        var held = Run();
+        var held = Run("--bot-old-sprint");   // round 3's keep lets a sideways sprint face its run after 0.4 s (BotFightRound3Tests); round 2's keep here
         var old = Run("--bot-old-fight-face");
         output.WriteLine($"held facing kept {held.Kept} of 27 ticks after sight was lost, idle view after the keep {held.After} of 57; --bot-old-fight-face kept {old.Kept}");
         Assert.Equal(27, held.Kept);

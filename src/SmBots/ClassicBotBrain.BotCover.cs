@@ -109,6 +109,7 @@ public sealed partial class ClassicBotBrain
             _pitch = Math.Clamp(MathF.Atan2(dz, MathF.Sqrt(dx * dx + dy * dy)), -MaxPitchDown, MaxPitchUp);
             var weapon = BotWeaponButtons(me, tick, enemy);
             _botAimNow = true; _botAimTarget = enemy.PlayerId;
+            _botAcqEnemy = enemy;   // bot-busy-1210 round 3: the turn toward a newly seen enemy (ClassicBotBrain.FightAngle.cs)
             _botNote = $"retreating, firing at P{enemy.PlayerId} ({toCover:F0} m to cover)";
             if (toCover <= CoverArrived) return new PlayerInput(tick, 0f, 0f, _yaw, weapon, _pitch);
             var (to, speed, _, _) = BotSteer(me, cover, "cover");

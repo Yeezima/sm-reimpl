@@ -68,6 +68,7 @@ public sealed partial class ClassicBotBrain
     {
         _busySkip = false; _busyStaleYaw = false;
         _botFaceLead = 0f; _traceOff = _traceRange = _traceIdeal = -1f;   // round 2: this tick's shot lead and fight measurements (ClassicBotBrain.FightAngle.cs)
+        _botFaceHoldFire = false; _botAcqEnemy = null;   // round 3: the held trigger and the enemy aimed at this tick (ClassicBotBrain.FightAngle.cs)
         if (me.Brace != BracePhase.None && (_busyBracePrev == BracePhase.None || !me.Alive)) { _braceSince = _connectedFor; _busyBraceCounted = false; }
         _busyBracePrev = me.Alive ? me.Brace : BracePhase.None;
     }

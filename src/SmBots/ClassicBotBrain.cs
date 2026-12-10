@@ -54,6 +54,7 @@ public sealed partial class ClassicBotBrain
             _yaw = MathF.Atan2(-dx, dy);   // direction (-sin yaw, cos yaw)
             _pitch = Math.Clamp(MathF.Atan2(dz, MathF.Sqrt(dx * dx + dy * dy)), -MaxPitchDown, MaxPitchUp);
             _botTickEnemy = target;   // stream C: the strafing and straight-run measurements (ClassicBotBrain.BotTactics.cs)
+            _botAcqEnemy = target;   // bot-busy-1210 round 3: the turn toward a newly seen enemy (ClassicBotBrain.FightAngle.cs, BotAcquirePass)
             _strategy.NoteFight(this, me, target);   // 2026-11-07: the lane leg ends; afterwards the idle cycle starts at the hold again (ClassicBotBrain.BotRoam.cs)
             // Jump pack (assault classes): jump at targets 8-30 m away and pound from above (ClassicBotBrain.Jump.cs).
             if (BotDashAttackInput(me, target, tick) is { } dashInput) return dashInput;   // protocol 30 test aid --bot-dash-attack (ClassicBotBrain.DashAttack.cs)
@@ -102,7 +103,7 @@ public sealed partial class ClassicBotBrain
             // bot-busy-1210 round 2 (ClassicBotBrain.FightAngle.cs): the ranged fight's measurements, and the held fight facing: from here _yaw is the held facing (the strafe runs across it)
             // and the shot is led to the exact bearing; --bot-old-fight-face keeps _yaw on the bearing.
             BotNoteAngle(me, target);
-            BotFightFaceStep();
+            BotFightFaceStep(me, target);
             // Strafe only onto walkable ground (navigation graph, ClassicBotBrain.Nav.cs): the other side or none otherwise.
             // Stream C: left and right in legs, toward a flank while an ally engages the same enemy (ClassicBotBrain.BotTactics.cs); --bot-old-tactics: one side, standing 2 s of every 10.
             float strafe = BotOldTactics ? BotWalkableStrafe(me, phase >= 8.0 ? 0f : id % 2 == 0 ? 1f : -1f) : BotStrafe(me, target);
@@ -114,7 +115,11 @@ public sealed partial class ClassicBotBrain
             if (grenade != InputButtons.None || (me.Throwing && me.ThrowTime <= _config.ThrowRelease + 0.05f))
             {
                 if (BotThrowAimPoint(me, target) is { } landing) { _botThrowAim = landing; BotAimThrow(me, landing); }
-                else _pitch = Math.Clamp(MathF.Atan2(target.Position.Z - (me.Position.Z + _config.EyeHeight), BotGrenadeSafety.OldAimDistance(horizontal)), -MaxPitchDown, MaxPitchUp);
+                else
+                {
+                    _pitch = Math.Clamp(MathF.Atan2(target.Position.Z - (me.Position.Z + _config.EyeHeight), BotGrenadeSafety.OldAimDistance(horizontal)), -MaxPitchDown, MaxPitchUp);
+                    if (FightFaceOn) _yaw = _botFaceBearing;   // bot-busy-1210 round 3 (review F5): the blind grenade, a stim or an old throw goes along the bearing, not the held facing
+                }
             }
             else if (!me.Throwing) { _botThrowPressAim = null; _botThrowAim = null; }   // no throw under way: a press's landing (and an aborted throw's aim) does not outlive it
             if (grenade != InputButtons.None || me.Throwing) BotFightFaceExact();   // bot-busy-1210 round 2: a throw aims exactly; the held facing continues from it

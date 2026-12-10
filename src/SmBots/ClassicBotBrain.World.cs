@@ -191,7 +191,14 @@ public sealed partial class ClassicBotBrain
     /// The bot's input for <paramref name="tick"/> (alive and in play; the host's other test aids first): the brain's decision with this tick's aim error
     /// (the old <c>BotApplyAim(BotInput(tick))</c>). It reads and turns the world's view.
     /// </summary>
-    public PlayerInput Step(uint tick) => BotApplyAim(BotFightFaceKeep(BotBusyPass(BotInput(tick))));   // bot-busy-1210: the busy pass (ClassicBotBrain.Busy.cs); round 2: the held fight facing kept a moment after sight is lost (ClassicBotBrain.FightAngle.cs)
+    public PlayerInput Step(uint tick)
+    {
+        // bot-busy-1210: the busy pass (ClassicBotBrain.Busy.cs); round 2: the held fight facing kept a moment after sight is lost; round 3: the smoothed turn toward a newly seen enemy
+        // (both ClassicBotBrain.FightAngle.cs). The view sent is kept: a new turn starts from it.
+        var input = BotApplyAim(BotAcquirePass(BotFightFaceKeep(BotBusyPass(BotInput(tick)))));
+        _botSentYaw = input.Yaw;
+        return input;
+    }
 
     /// <summary>The grenade safety's hold on the host's final input (the old <c>BotGrenadeHold</c>; Classic PvP), then the locked trigger's release (<see cref="BotReleaseLockedTrigger"/>).</summary>
     public PlayerInput Hold(PlayerInput input) => BotReleaseLockedTrigger(BotGrenadeHold(input));   // batch 4 round 5: a locked trigger is let go (ClassicBotBrain.TriggerLock.cs)
