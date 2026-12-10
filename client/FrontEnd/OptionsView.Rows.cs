@@ -47,6 +47,7 @@ public sealed partial class OptionsView
         _rowsMargin.AddThemeConstantOverride("margin_left", Mathf.RoundToInt(RowsLeft * s)); _rowsMargin.AddThemeConstantOverride("margin_top", Mathf.RoundToInt(RowsTop * s));
         _rowsMargin.AddThemeConstantOverride("margin_right", 0); _rowsMargin.AddThemeConstantOverride("margin_bottom", Mathf.RoundToInt(6f * s));
         RowLayout = (two ? 2 : 1, labelWs[0], colWs[0]);
+        StyleTop(s, labelWs[0]);   // batch 11: NICKNAME takes the first column's label width (OptionsView.Nickname.cs)
         // One pill width, one slider width and one start x for every control of a column (Opus review 1): the widest pill the tab needs, a track as long as the tightest column leaves.
         float pillW = rows.OfType<UiKit.MenuChoice>().Select(c => c.ConceptControlWidth(s)).DefaultIfEmpty(0f).Max();
         float trackW = (two ? 140f : 220f) * s;

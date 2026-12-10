@@ -14,12 +14,20 @@ public static class CustomMaps
     /// <summary>Largest <c>.smmap</c> file read at all (a shared file is somebody else's input).</summary>
     public const long MaxFileBytes = 8_000_000;
 
-    /// <summary>The folders searched for <c>*.smmap</c>, in order: <c>SM_MAPS_DIR</c>, the Mapmaker library's <c>maps</c> folder, <c>maps</c> beside the program, <c>maps</c> in the working folder.</summary>
-    public static IEnumerable<string> SearchDirs()
+    /// <summary>
+    /// The folders searched for <c>*.smmap</c>, in order: <c>SM_MAPS_DIR</c>, the Mapmaker library's <c>maps</c> folder, <c>maps</c> beside the assemblies, <c>maps</c> beside the
+    /// executable, <c>maps</c> in the working folder. The executable's folder matters for the exported client: its assemblies sit in <c>game\data_*\</c>, so the bundled
+    /// <c>game\maps</c> was otherwise found only because every launcher starts the client in <c>game\</c> (release-maps review, 2026-12-09).
+    /// </summary>
+    public static IEnumerable<string> SearchDirs() => SearchDirs(Environment.ProcessPath);
+
+    /// <summary><see cref="SearchDirs()"/> with the executable's path given (<paramref name="programPath"/>; null or empty leaves its folder out).</summary>
+    public static IEnumerable<string> SearchDirs(string? programPath)
     {
         if (Environment.GetEnvironmentVariable("SM_MAPS_DIR") is { Length: > 0 } env) yield return env;
         yield return new MapLibrary(null).MapsDir;
         yield return Path.Combine(AppContext.BaseDirectory, "maps");
+        if (!string.IsNullOrEmpty(programPath) && Path.GetDirectoryName(Path.GetFullPath(programPath)) is { Length: > 0 } programDir) yield return Path.Combine(programDir, "maps");
         yield return Path.Combine(Directory.GetCurrentDirectory(), "maps");
     }
 
@@ -46,13 +54,13 @@ public static class CustomMaps
         CustomMap.IsCustomName(name) && name!.Length <= 24 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>
-    /// The file in <see cref="SearchDirs"/> for a wire name that came from the server (<c>cm_arena</c>), or null. The name is never treated as a path; a file matches when its name (without
+    /// The file in <see cref="SearchDirs()"/> for a wire name that came from the server (<c>cm_arena</c>), or null. The name is never treated as a path; a file matches when its name (without
     /// <c>.smmap</c>) gives that wire name, or its <c>name</c> field does (read from the first 4 KB of the file, not by parsing it).
     /// </summary>
     public static string? Locate(string wireName) => LocateAll(wireName).FirstOrDefault();
 
     /// <summary>
-    /// Every file in <see cref="SearchDirs"/> that holds the map of this wire name, the most recently saved first. Many maps are left at the default name "My Map", so several files
+    /// Every file in <see cref="SearchDirs()"/> that holds the map of this wire name, the most recently saved first. Many maps are left at the default name "My Map", so several files
     /// often share one wire name: a client that is not given its file (<c>--custom-map</c>) can only guess, and the guess is the newest save (the one just being tested), never
     /// the alphabetically first (which was an old copy: owner's 2026-11-19 report that the play test showed another map).
     /// </summary>
@@ -179,7 +187,7 @@ public static class CustomMaps
         Picked,
         /// <summary>The file given with <c>--custom-map</c>.</summary>
         Given,
-        /// <summary>None chosen: the map is found by its name in <see cref="SearchDirs"/> (<see cref="LoadForPlay"/>).</summary>
+        /// <summary>None chosen: the map is found by its name in <see cref="SearchDirs()"/> (<see cref="LoadForPlay"/>).</summary>
         ByName,
     }
 
