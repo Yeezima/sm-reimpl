@@ -15,6 +15,9 @@ public static class LeanBot
     /// <summary>bots/a1-perf (2026-11-23): <c>--bot-frame-profile</c>, the <c>--frame-profile</c> phase table for a lean bot (lean-safe: it only reads clocks, so the bot stays lean and measures itself).</summary>
     public const string FrameProfileFlag = "bot-frame-profile";
 
+    /// <summary>bot-slim-1210 (2026-12-10, for one release): <c>--old-bot-map-load</c>, a lean bot's collision world with a copy of the level's triangles per mesh, as before (the shared world's switch back).</summary>
+    public const string OldMapLoadFlag = "old-bot-map-load";
+
     /// <summary>Godot's name for the display server of a <c>--headless</c> run.</summary>
     public const string HeadlessDisplayServer = "headless";
 
@@ -62,6 +65,7 @@ public static class LeanBot
         "log-loading-tips", "frame-profile", "frame-stats", "perf-tour", "look-churn", "look-log", "look-closeup", "picker-demo", "picker-on-death", "picker-deploy", "bot-change-loadout",
         "no-extra-transitions", "brace-turn-test", "no-brace-turn", "brace-turn-cam", "no-sprint-stop", "no-sprint-start", "no-turns", "log-sprint-edges", "feel-shots-dense",   // install transitions: the restore switches change what is drawn, so a lean bot would not show them
         "bot-gait", "gait-sweep", "action-sweep", "bot-turn-sweep", "turn-sweep-fire", "latency-probe", "bullet-probe", "show-shot-rays", "camera-hide-log",
+        "knife-grip-capture", "log-knife-grip",   // knife-grip-1210: the grip capture views and the grip log (presentation only)
         "input-script", "grab-frames",   // the QA input script and its own-view frame grab (InputScriptPlan; a capture of the presentation)
         "slash-trace", "claw-crackle-demo", "claw-glow-test", "run-start-log", "log-sound", "sound-mix-roll-hop-proof", "log-footsteps", "reload-capture", "reload-probe", "ork-capture", "screenshot", "screenshot-every", "text-audit",
         "record-demo", "spectate", "ragdoll-debug", "death-orbit-test", "death-cursor-test", "no-shader-sweep", "old-ragdoll-world", "hit-reaction-test", "damage-demo", "aim-test", "hud-demo", "hud-rewards-demo", "hud-headshot-demo", "hud-score-demo", "hud-vitals-demo", "hud-clip-demo", "hud-plasma-demo", "hud-switch-demo", "death-screen-demo", "death-screen-shots", "death-screen-as-human", "spawn-pick-test", "hud-launcher-demo", "scope-spread-demo", "pound-marker-demo",

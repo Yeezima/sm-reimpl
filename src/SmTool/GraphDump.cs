@@ -24,7 +24,57 @@ static class GraphDump
         }
     }
 
-    static readonly string[] Modes = ["--list", "--raw-any", "--animations", "--hipfire", "--reload", "--locomotion", "--turns", "--falls", "--upper", "--clip-table", "--jump-flight", "--bones", "--gaits", "--brace", "--melee", "--root-motion", "--sprint-edges", "--pose-diff", "--twists", "--melee-flow", "--legs"];
+    static readonly string[] Modes = ["--list", "--raw-any", "--animations", "--hipfire", "--reload", "--locomotion", "--turns", "--falls", "--upper", "--clip-table", "--jump-flight", "--bones", "--gaits", "--brace", "--melee", "--root-motion", "--sprint-edges", "--pose-diff", "--twists", "--melee-flow", "--legs", "--prop-axes"];
+
+    /// <summary>
+    /// <c>--prop-axes &lt;pattern*&gt;</c> (knife-grip-1210; read-only, numbers only): per clip at five samples, where a weapon held on the right-hand prop points (the combat knife's
+    /// blade is its model's +Z, the wield mount identity) in the body's frame, as drawn and with the data's <c>BOOL_Combat_Knife</c> twist (180 degrees about the prop's local Y),
+    /// and the angle of each to the forearm's line from the hand back to the elbow: under about 60 degrees the blade lies along the forearm (a reverse grip), near 90 it stands
+    /// out of the fist (a hammer grip).
+    /// </summary>
+    static int PropAxes(TextWriter o, HavokCharacterFile character, string pattern)
+    {
+        var sk = character.Skeleton;
+        var bones = sk.BoneNames;
+        int prop = bones.ToList().FindIndex(b => b.Equals("RIG_Prop_RHand", StringComparison.OrdinalIgnoreCase));
+        int hand = bones.ToList().FindIndex(b => b.Equals("RIG_R_Hand", StringComparison.OrdinalIgnoreCase));
+        int fore = bones.ToList().FindIndex(b => b.Equals("RIG_R_Forearm", StringComparison.OrdinalIgnoreCase));
+        if (prop < 0 || hand < 0 || fore < 0) { o.WriteLine("the rig has no RIG_Prop_RHand / RIG_R_Hand / RIG_R_Forearm"); return 1; }
+        int pelvis = bones.ToList().FindIndex(b => b.Equals("RIG_Pelvis", StringComparison.OrdinalIgnoreCase));
+        int head = bones.ToList().FindIndex(b => b.Equals("RIG_Head", StringComparison.OrdinalIgnoreCase));
+        int lArm = bones.ToList().FindIndex(b => b.Equals("RIG_L_UpperArm", StringComparison.OrdinalIgnoreCase));
+        int rArm = bones.ToList().FindIndex(b => b.Equals("RIG_R_UpperArm", StringComparison.OrdinalIgnoreCase));
+        if (pelvis < 0 || head < 0 || lArm < 0 || rArm < 0) { o.WriteLine("the rig has no pelvis / head / upper arms"); return 1; }
+        static string V(System.Numerics.Vector3 v) => $"(r {v.X,5:0.00} f {v.Y,5:0.00} u {v.Z,5:0.00})";
+        static float Deg(System.Numerics.Vector3 a, System.Numerics.Vector3 b) => MathF.Acos(Math.Clamp(System.Numerics.Vector3.Dot(System.Numerics.Vector3.Normalize(a), System.Numerics.Vector3.Normalize(b)), -1f, 1f)) * 180f / MathF.PI;
+        o.WriteLine("body frame (from the pelvis, head and shoulders): r = to the body's right, f = ahead, u = up; blade = the prop's +Z as drawn, twisted = with the 180-degree twist about the prop's Y; deg = angle to the hand-to-elbow line");
+        foreach (var name in character.AnimationNames.Where(a => Matches(a, pattern)))
+        {
+            HavokBoundAnimation clip;
+            try { clip = character.LoadAnimation(name); }
+            catch (Exception ex) when (ex is KeyNotFoundException or NotSupportedException or InvalidDataException) { continue; }
+            var local = new HavokTransform[bones.Count];
+            o.WriteLine($"== {name} ({clip.Animation.Duration:0.000} s)");
+            for (int k = 0; k <= 4; k++)
+            {
+                for (int i = 0; i < bones.Count; i++) local[i] = sk.ReferencePose[i];
+                float t = MathF.Min(clip.Animation.Duration * k / 4f, clip.Animation.Duration - 1e-4f);
+                var sample = clip.Animation.Sample(t);
+                for (int s = 0; s < sample.Length; s++) if ((uint)clip.TrackToBone[s] < (uint)local.Length) local[clip.TrackToBone[s]] = sample[s];
+                var model = sk.ModelSpace(local);
+                var up = System.Numerics.Vector3.Normalize(model[head].Translation - model[pelvis].Translation);
+                var right = model[rArm].Translation - model[lArm].Translation;
+                right = System.Numerics.Vector3.Normalize(right - System.Numerics.Vector3.Dot(right, up) * up);
+                var ahead = System.Numerics.Vector3.Cross(up, right);
+                System.Numerics.Vector3 Body(System.Numerics.Vector3 v) => new(System.Numerics.Vector3.Dot(v, right), System.Numerics.Vector3.Dot(v, ahead), System.Numerics.Vector3.Dot(v, up));
+                var blade = System.Numerics.Vector3.Normalize(System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.UnitZ, model[prop]));
+                var twisted = -blade;   // 180 degrees about the local Y turns +Z into -Z
+                var toElbow = model[fore].Translation - model[hand].Translation;
+                o.WriteLine($"  t {t,5:0.00}: blade {V(Body(blade))} {Deg(blade, toElbow),4:0} deg; twisted {V(Body(twisted))} {Deg(twisted, toElbow),4:0} deg; hand {V(Body(model[hand].Translation - model[pelvis].Translation))} m from the pelvis");
+            }
+        }
+        return 0;
+    }
 
     /// <summary>
     /// <c>--legs [pattern*] [--json &lt;path&gt;]</c> (batch strafe-legs-1206; read-only): the rig's foot-IK legs (knee axis, knee limits) and, per clip, the leg baseline of
@@ -387,6 +437,7 @@ static class GraphDump
             for (int i = 0; i < bones.Count; i++) o.WriteLine($"  {bones[i],-24} {worst[i] * 100f,7:0.0}");
             return 0;
         }
+        if (args[0] == "--prop-axes" && args.Length > 1) return PropAxes(o, character, args[1]);
         if (args[0] == "--sprint-edges")
         {
             // Animation pass 3: the sprint's start and stop clips, their blends, branches and root motion (speed profile), and the pistol's relaxed idle.
@@ -671,6 +722,7 @@ static class GraphDump
               smtool graph-dump --root-motion [<clip> ...]   a clip's root motion samples (default: the sprint stops SM_NAV_Bullrush2Idle_F_01 / _HalfSpeed_01)
               smtool graph-dump --clip-table            the rig profile's clip table (SmContent.RigClipTable), each clip checked against the packfile
               smtool graph-dump --legs [<pattern*>] [--json <path>]   the foot-IK legs (knee axis, limits) and each clip's leg baseline (SmContent.LegGeometry)
+              smtool graph-dump --prop-axes <pattern*>   where a right-hand prop weapon points per clip, drawn and with the knife twist, and its angle to the forearm (knife-grip-1210)
               smtool graph-dump --raw-any <class> [--count n]
                                                         annotated words of any packfile object of a class
             """);
