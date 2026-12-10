@@ -62,7 +62,8 @@ public static class ConceptArt
         };
         // Text never touches the plate's border (ui-core 2026-11-20): at least the page's inset, 4 concept pixels at the sides and 2 above and below; a caller that passes zero lays the text out itself.
         if (content != Vector2.Zero) content = new Vector2(Mathf.Max(content.X, PaintedButtons.Inset.X * PaintedButtons.ConceptPx), Mathf.Max(content.Y, PaintedButtons.Inset.Y * PaintedButtons.ConceptPx));
-        sb.ContentMarginLeft = content.X; sb.ContentMarginRight = content.X; sb.ContentMarginTop = content.Y; sb.ContentMarginBottom = content.Y;
+        float d = content == Vector2.Zero ? 0f : UiText.CentreOffset(UiText.RowFont, UiType.Px(UiType.Plate));   // classic-ui-1210 M1: the words' capitals in the plate's middle (the measured offset of the row face)
+        sb.ContentMarginLeft = content.X; sb.ContentMarginRight = content.X; sb.ContentMarginTop = content.Y + Mathf.Max(0f, 2f * d); sb.ContentMarginBottom = content.Y + Mathf.Max(0f, -2f * d);
         return sb;
     }
 
@@ -90,6 +91,9 @@ public static partial class Steel
 
     /// <summary>Base text sizes (virtual 1920 x 1080 pixels) of the kit's text types; <see cref="UiKit.FitMenuText"/> raises them when the window is too small to read them.</summary>
     public const int ButtonSize = UiType.Value, TabSize = UiType.Caption, RowSize = UiType.Caption, SmallSize = UiType.Small;   // ui/text-scale: every size of the kit is a size of the one table (UiType)
+
+    /// <summary>classic-ui-1210 M1: a kit text size in the ramp: tabs and rows at the row level (30) like the plates; the sizes of before under <c>--old-menu-text</c>.</summary>
+    public static int RampSize(int baseSize) => !UiText.Old && baseSize == UiType.Caption ? UiType.Value : baseSize;
 
     public static Color Mix(Color a, Color b, float t) => a.Lerp(b, Mathf.Clamp(t, 0f, 1f));
 
@@ -372,8 +376,10 @@ public static partial class Steel
     /// </summary>
     public static void AddTheme(Theme t)
     {
-        var face = CondensedFont();
-        foreach (var type in new[] { ButtonType, TabType, RowType, LabelType, PrimaryType, SmallType }) t.SetFont("font", type, face);
+        // classic-ui-1210 M1: plates, tabs, rows and labels in the ramp's row face (DejaVu Sans Bold), the small tags in Oswald capitals; the kit's Oswald for all of them under --old-menu-text.
+        var face = UiText.Old ? CondensedFont() : UiText.RowFont;
+        foreach (var type in new[] { ButtonType, TabType, RowType, LabelType, PrimaryType }) t.SetFont("font", type, face);
+        t.SetFont("font", SmallType, CondensedFont());
         foreach (var (type, size, mx, my) in new[] { (ButtonType, ButtonSize, 44f, 10f), (TabType, TabSize, 30f, 7f) })
         {
             t.SetTypeVariation(type, "Button");
@@ -387,7 +393,7 @@ public static partial class Steel
             t.SetStylebox("hover_pressed", type, (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
             t.SetStylebox("focus", type, tab ? new SteelStyle(Kind.Rim, 7f, mx, my) : (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
             t.SetStylebox("disabled", type, (StyleBox?)ConceptArt.Patch(dark, cornerMargin, contentMargin, new Color(0.5f, 0.5f, 0.5f)) ?? new SteelStyle(Kind.Off, 7f, mx, my));
-            t.SetFontSize("font_size", type, size);
+            t.SetFontSize("font_size", type, RampSize(size));
             t.SetColor("font_color", type, Text);
             t.SetColor("font_hover_color", type, White);
             t.SetColor("font_focus_color", type, tab ? Text : White);
@@ -406,7 +412,7 @@ public static partial class Steel
         // An option's label: transparent, a gold text while it has the focus.
         t.SetTypeVariation(RowType, "Button");
         foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus", "disabled" }) t.SetStylebox(state, RowType, new StyleBoxEmpty());
-        t.SetFontSize("font_size", RowType, RowSize);
+        t.SetFontSize("font_size", RowType, RampSize(RowSize));
         t.SetColor("font_color", RowType, Text);
         t.SetColor("font_hover_color", RowType, White);
         t.SetColor("font_focus_color", RowType, GoldHi);
@@ -414,11 +420,11 @@ public static partial class Steel
         t.SetColor("font_hover_pressed_color", RowType, GoldHi);
         t.SetColor("font_disabled_color", RowType, TextOff);
         t.SetTypeVariation(LabelType, "Label");
-        t.SetFontSize("font_size", LabelType, RowSize);
+        t.SetFontSize("font_size", LabelType, RampSize(RowSize));
         t.SetColor("font_color", LabelType, Text);
         t.SetTypeVariation(SmallType, "Label");
         t.SetFontSize("font_size", SmallType, SmallSize);
-        t.SetColor("font_color", SmallType, TextDim);
+        t.SetColor("font_color", SmallType, UiText.Old ? TextDim : UiText.HeaderGold);   // M1: the small type is the ramp's tag (Oswald capitals, header gold)
         // The slider: a dark channel, an amber fill, a steel knob that goes gold on focus.
         t.SetTypeVariation(SliderType, "HSlider");
         var channel = new StyleBoxFlat { BgColor = new Color(0.05f, 0.048f, 0.045f), BorderColor = new Color(0.36f, 0.37f, 0.38f), AntiAliasing = true };

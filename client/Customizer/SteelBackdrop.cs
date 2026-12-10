@@ -70,7 +70,7 @@ public sealed partial class SteelBackdrop : Control
         var board = new Rect2(b0.Position + o + (FitContent ? _applied : Vector2.Zero), b0.Size);
         _ring.Draw(GetCanvasItem(), board);   // the painted steel ring round a dark floor (Opus review 3)
         if (_title is null || !_title.Visible) return;
-        var font = UiKit.ConceptFont();
+        var font = UiKit.TitleFace();
         float w = font.GetStringSize(_title.Text, HorizontalAlignment.Left, -1, _title.GetThemeFontSize("font_size")).X;
         var plate = new Rect2(_title.Position.X + o.X - 40f, _title.Position.Y - 10f, w + 80f, _title.GetThemeFontSize("font_size") + 44f);
         _style.Plate(this, plate, 1f);
@@ -79,7 +79,7 @@ public sealed partial class SteelBackdrop : Control
     /// <summary>A page title in the plate's lettering: Oswald, light steel, at <paramref name="size"/> UI pixels.</summary>
     public static void StyleTitle(Label head, int size = UiType.Title)
     {
-        head.AddThemeFontOverride("font", UiKit.ConceptFont());
+        head.AddThemeFontOverride("font", UiKit.TitleFace());
         head.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Level(size)));
         EmbossTitle(head);
     }

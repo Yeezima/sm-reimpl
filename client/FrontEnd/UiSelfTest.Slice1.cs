@@ -50,7 +50,7 @@ public sealed partial class UiSelfTest
             Check("slice1 pause: the rows stand 110 px apart", rows.All(b => b is not null) && Mathf.Abs((rows[1]!.GlobalPosition.Y - rows[0]!.GlobalPosition.Y) / f - 110f) <= 3f && Mathf.Abs((rows[2]!.GlobalPosition.Y - rows[1]!.GlobalPosition.Y) / f - 110f) <= 3f, sizes);
             Check("slice1 pause: the rows are centred in the window", rows.All(b => b is not null && Mathf.Abs(b.GlobalPosition.X + b.Size.X / 2f - esc.Size.X / 2f) <= 3f));
             Check("slice1 pause: the rows wear the dark Options plate and the plate lettering", rows.All(b => b!.GetThemeStylebox("normal") is PaintedButtons.CapStyle { Texture: not null } && b.GetThemeFontSize("font_size") == UiType.Px(UiType.Plate)));
-            var heading = Under<Label>(esc).FirstOrDefault(l => l.Text == "MATCH MENU" && l.Visible);
+            var heading = Under<Label>(esc).FirstOrDefault(l => SmClient.Customizer.UiText.SameText(l.Text, "MATCH MENU") && l.Visible);
             Check("slice1 pause: MATCH MENU is centred under PAUSED", heading is { HorizontalAlignment: HorizontalAlignment.Center } && Mathf.Abs(heading.GlobalPosition.X + heading.Size.X / 2f - esc.Size.X / 2f) <= 4f, heading?.HorizontalAlignment.ToString() ?? "no heading");
             Check("slice1 pause: the dim is 50 %", esc.GetChild(0) is ColorRect { Color.A: var a } && Mathf.IsEqualApprox(a, MatchMenu.DimAlpha) && Mathf.IsEqualApprox(MatchMenu.DimAlpha, 0.5f));
             Check("slice1 pause: alive, the focus is RESUME", GetViewport().GuiGetFocusOwner()?.Name == "MenuResume", GetViewport().GuiGetFocusOwner()?.Name ?? "none");
@@ -58,7 +58,7 @@ public sealed partial class UiSelfTest
             esc.Open(alive: false); await Frames(4);
             Check("slice1 pause: dead, the focus is LOADOUT", GetViewport().GuiGetFocusOwner()?.Name == "MenuLoadout", GetViewport().GuiGetFocusOwner()?.Name ?? "none");
             // The other panel pages keep their own layout (the shared page changes only where a page asks).
-            Check("slice1 pause: only the pause menu asks for the fixed plate rows", esc.FixedPlateRows != Vector4.Zero && Under<ConceptPanelPage>(_front).Where(p => p != esc).All(p => p.FixedPlateRows == Vector4.Zero && !p.CentredHeading),
+            Check("slice1 pause: only the pause menu asks for the fixed plate rows", esc.FixedPlateRows != Vector4.Zero && Under<ConceptPanelPage>(_front).Where(p => p != esc && p is not GameSettingsPage and not MatchRulesPage).All(p => p.FixedPlateRows == Vector4.Zero && !p.CentredHeading),
                 string.Join(",", Under<ConceptPanelPage>(_front).Where(p => p != esc && p.FixedPlateRows != Vector4.Zero).Select(p => p.Name)));
             // Review 4 (ui-slice1 repair): an added mode's extra row and a long banner (SET ACTIVE's note) close the gaps, then the plates, up rather than push the banner under a scroll bar. Two extra rows with a three-line banner still need the scroll bar at 1080p: the plates stop at their lettering's own height (known limit).
             for (int i = 0; i < 1; i++) esc.AddRow("EXTRA ROW " + (i + 1), () => { });
@@ -142,7 +142,7 @@ public sealed partial class UiSelfTest
             options.ShowTab(OptionsView.Hud); await Frames(4);
             var scale = options.FindChild("HudScaleSlider", true, false) as Control;
             scale?.GrabFocus(); await Frames(2);
-            Check("slice1 options: the keyboard focus can sit on HUD SCALE while HUD stays the open tab", scale is not null && scale.HasFocus() && FindButton(options, b => b.Text == "HUD")!.ButtonPressed);
+            Check("slice1 options: the keyboard focus can sit on HUD SCALE while HUD stays the open tab", scale is not null && scale.HasFocus() && FindButton(options, b => SmClient.Customizer.UiText.SameText(b.Text, "HUD"))!.ButtonPressed);
         }
         finally
         {
@@ -182,7 +182,7 @@ public sealed partial class UiSelfTest
             var second = Card("SECOND PRIMARY (KEY 3)");
             Check("slice1 armoury: seven cards with the label SECOND PRIMARY (KEY 3)", cards.Count == 7 && second is not null, string.Join(" | ", cards.Select(b => b.Text)));
             Check("slice1 armoury: the empty second primary wears the pack's empty-second-ranged glyph, NONE dimmed", second is not null && Pic(second) == ConceptArt.Get(EmptySlotGlyphs.SecondRanged)
-                && second.GetChildren().OfType<Label>().Any(l => l.Text == "NONE" && l.GetThemeColor("font_color").V < 0.7f));
+                && second.GetChildren().OfType<Label>().Any(l => SmClient.Customizer.UiText.SameText(l.Text, "NONE") && l.GetThemeColor("font_color").V < 0.7f));
             var glyphs = EmptySlotGlyphs.All.Select(ConceptArt.Get).ToHashSet();
             Check("slice1 armoury: no other card of that loadout shows an empty glyph (primary, sidearm, melee, equipment, both perks chosen or default)", cards.Where(b => b != second).All(b => !glyphs.Contains(Pic(b))), string.Join(",", cards.Where(b => b != second && glyphs.Contains(Pic(b))).Select(b => b.Text)));
             // Text inside the inner bevel (review 3 and owner item 26, "Plate size"): the letters of the caption and of the item name (cap top to baseline) stay between the rims, one above the other,

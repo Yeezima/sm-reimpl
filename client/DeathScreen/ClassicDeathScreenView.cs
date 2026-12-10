@@ -88,7 +88,7 @@ public sealed partial class ClassicDeathScreenView : Control
         AddChild(_armoryHit);
     }
 
-    public override void _Ready() => _font = UiKit.ConceptFont();
+    public override void _Ready() => _font = UiKit.ConceptFontOld();   // classic-ui-1210 M1: the death screen keeps its lettering (owner, 2026-12-10)
 
     /// <summary>
     /// The mouse's last place from its motion events (viewport pixels, the same coordinates as a click's), or null: none since the mouse was last captured, so the OS cursor's place is read. The

@@ -86,11 +86,11 @@ public static partial class UiKit
         Theme.DefaultFontSize = UiType.Snap(BodySize);
         foreach (var type in new[] { "Label", "Button", "CheckButton", "CheckBox", "LineEdit", "OptionButton", "RichTextLabel", "PopupMenu" }) Theme.SetFontSize("font_size", type, UiType.Snap(BodySize));
         Theme.SetFontSize("font_size", "TooltipLabel", UiType.Snap(CaptionSize));
-        if (Theme.GetFontSize("font_size", MenuButtonType) == size && Theme.GetFontSize("font_size", Steel.RowType) == UiType.Snap(Mathf.Max(Steel.RowSize, size))) return;
+        if (Theme.GetFontSize("font_size", MenuButtonType) == size && Theme.GetFontSize("font_size", Steel.RowType) == UiType.Snap(Mathf.Max(Steel.RampSize(Steel.RowSize), size))) return;
         foreach (var type in new[] { MenuButtonType, MenuLabelType }) Theme.SetFontSize("font_size", type, size);
         // The steel kit's text (ui/concept-redesign) keeps its own larger sizes and is raised by the same rule, so it never draws under the least readable size.
         foreach (var (type, baseSize) in new[] { (Steel.ButtonType, Steel.ButtonSize), (Steel.TabType, Steel.TabSize), (Steel.RowType, Steel.RowSize), (Steel.LabelType, Steel.RowSize), (Steel.SmallType, Steel.SmallSize), (Steel.PrimaryType, Steel.ButtonSize) })
-            Theme.SetFontSize("font_size", type, UiType.Snap(Mathf.Max(baseSize, Mathf.CeilToInt(MinMenuPixels / scale))));
+            Theme.SetFontSize("font_size", type, UiType.Snap(Mathf.Max(Steel.RampSize(baseSize), Mathf.CeilToInt(MinMenuPixels / scale))));
     }
 
     /// <summary>The menus' look on the theme (from <see cref="BuildTheme"/>).</summary>
@@ -114,7 +114,7 @@ public static partial class UiKit
     /// <summary>A menu row: a transparent text button in capitals.</summary>
     public static Button MenuButton(string text, Action? onPress, string? tooltip = null)
     {
-        var b = new Button { Text = text.ToUpperInvariant(), ThemeTypeVariation = MenuButtonType, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.All, TooltipText = tooltip ?? "", Name = "Menu" + text.Replace(" ", "").Replace("'", "") };
+        var b = new Button { Text = UiText.Row(text), ThemeTypeVariation = MenuButtonType, Alignment = HorizontalAlignment.Left, FocusMode = Control.FocusModeEnum.All, TooltipText = tooltip ?? "", Name = "Menu" + text.Replace(" ", "").Replace("'", "") };
         if (onPress is not null) b.Pressed += onPress;
         return b;
     }
@@ -224,7 +224,7 @@ public static partial class UiKit
         public Label TitleLabel => _title;
         public virtual Control List => _scroll;
 
-        public string Heading { get => _heading.Text; set { _heading.Text = value.ToUpperInvariant(); _heading.Visible = value.Length > 0; } }
+        public string Heading { get => _heading.Text; set { _heading.Text = UiText.Caps(value); _heading.Visible = value.Length > 0; } }
 
         protected Control? _foot;
 
@@ -329,7 +329,7 @@ public static partial class UiKit
         {
             _values = values; Changed = changed;
             _index = Math.Clamp(index, 0, values.Length - 1);
-            Text = label.ToUpperInvariant();
+            Text = UiText.Row(label);
             ThemeTypeVariation = MenuButtonType;
             Alignment = HorizontalAlignment.Left;
             FocusMode = FocusModeEnum.All;
@@ -347,7 +347,7 @@ public static partial class UiKit
             Paint(false);
         }
 
-        void Show() { _value.Text = _steel ? _values[_index] : $"<  {_values[_index]}  >"; QueueRedraw(); }
+        void Show() { _value.Text = _steel ? UiText.Value(_values[_index]) : $"<  {UiText.Value(_values[_index])}  >"; QueueRedraw(); }
 
         void Paint() => Paint(false);
 
@@ -422,7 +422,7 @@ public static partial class UiKit
                 int size = GetThemeFontSize("font_size");
                 for (int i = 0; i < 2; i++)
                 {
-                    string word = _values[i];
+                    string word = UiText.Value(_values[i]);
                     var colour = i == _index ? (Disabled ? Steel.TextOff : Steel.Ink) : Steel.TextDim;
                     float w = font.GetStringSize(word, HorizontalAlignment.Left, -1, size).X;
                     DrawString(font, new Vector2(pill.Position.X + pill.Size.X / 2f * i + (pill.Size.X / 2f - w) / 2f, pill.Position.Y + (pill.Size.Y + font.GetAscent(size) - font.GetDescent(size)) / 2f), word, HorizontalAlignment.Left, -1, size, colour);
@@ -478,7 +478,7 @@ public static partial class UiKit
             Name = name is null ? "Slider" + label.Replace(" ", "") : name + "Row";
             MouseFilter = MouseFilterEnum.Pass;
             TooltipText = tooltip ?? "";
-            _label = MenuText(label.ToUpperInvariant());
+            _label = MenuText(UiText.Row(label));
             _label.SetAnchorsPreset(LayoutPreset.LeftWide);
             _label.OffsetRight = MenuValueColumn - 8f;
             AddChild(_label);
@@ -542,7 +542,7 @@ public static partial class UiKit
     public static Control MenuField(string label, LineEdit field)
     {
         var row = new Control { MouseFilter = Control.MouseFilterEnum.Pass, Name = "Field" + label.Replace(" ", "") };
-        var l = MenuText(label.ToUpperInvariant());
+        var l = MenuText(UiText.Row(label));
         l.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
         l.OffsetRight = MenuValueColumn - 8f;
         row.AddChild(l);

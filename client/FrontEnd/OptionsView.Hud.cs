@@ -179,7 +179,7 @@ public sealed partial class OptionsView
 
     void ApplyShareCode(string text)
     {
-        if (HudShareCode.Decode(text, out var error) is not { } s) { ShowToast(error.ToUpperInvariant().TrimEnd('.')); return; }
+        if (HudShareCode.Decode(text, out var error) is not { } s) { ShowToast(UiText.AsWritten(error).TrimEnd('.')); return; }
         HudOptions.Set(_ => s);
         RebuildHudKeepingScroll();
         ShowToast("HUD CODE APPLIED");
@@ -284,7 +284,7 @@ public sealed partial class OptionsView
             CustomMinimumSize = new Vector2(0f, 46f);
             if (label is not null)
             {
-                _label = UiKit.MenuText(label.ToUpperInvariant());
+                _label = UiKit.MenuText(UiText.Row(label));
                 _label.ThemeTypeVariation = Steel.LabelType;
                 _label.VerticalAlignment = VerticalAlignment.Center;
                 AddChild(_label);

@@ -339,6 +339,7 @@ public sealed partial class UiSelfTest : Node
         await PreviewPoseChecks();
         await OrkChecks();
         await HostChecks();
+        await HostSettingsChecks();   // classic-ui-1210 M1: GAME SETTINGS and MATCH RULES (UiSelfTest.HostSettings.cs)
         await MouseSensitivityChecks();   // ui/mouse-sensitivity (UiSelfTest.MouseSensitivity.cs)
         await ControlsChecks();   // ui/keybinds (UiSelfTest.Controls.cs)
         await PadBackChecks();   // ui/pad-b-back: B on the controller backs out of menus (UiSelfTest.PadBack.cs)
@@ -945,7 +946,7 @@ public sealed partial class UiSelfTest : Node
             Check("the default profile is extended", ContentProfiles.DefaultName == ContentProfiles.Extended && FrontEndSettings.Default.Content == ContentProfiles.Extended);
             Check("Extended never includes Musou", !ContentExtras.All.HasFlag(ContentExtras.Musou) && !_services.Content.HasFlag(ContentExtras.Musou), _services.Content.ToString());
             if (_front.JoinHostPanel is { } back)
-                { Check("the Host panel hosts a match", !back.Musou && back.HostButtonText == "HOST A MATCH", back.HostButtonText); Check("the Classic Host panel keeps its mode, map and bot rows", !back.ClassicRowsHidden); }
+                { Check("the Host panel hosts a match", !back.Musou && SmClient.Customizer.UiText.SameText(back.HostButtonText, "HOST A MATCH"), back.HostButtonText); Check("the Classic Host panel keeps its mode, map and bot rows", !back.ClassicRowsHidden); }
             row?.Step(1);
             await Frames(2);
         }

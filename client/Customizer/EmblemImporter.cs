@@ -172,7 +172,7 @@ public sealed partial class EmblemImporter : Control
         foreach (var b in new[] { _left, _right, _both }) { b.SizeFlagsHorizontal = SizeFlags.ExpandFill; apply.AddChild(b); }
         _left.Disabled = !_leftOk; _right.Disabled = !_rightOk; _both.Disabled = !(_leftOk && _rightOk);
         right.AddChild(apply);
-        right.AddChild(UiKit.Button("CANCEL (Esc)", Close, 0));
+        right.AddChild(UiKit.Button("Cancel (Esc)", Close, 0));
         row.AddChild(right);
 
         var panel = UiKit.Panel(row, 24);

@@ -40,7 +40,7 @@ public sealed partial class WarfrontFallenScreen : Control
         Visible = false;
     }
 
-    public override void _Ready() => _font = UiKit.ConceptFont();
+    public override void _Ready() => _font = UiKit.ConceptFontOld();   // classic-ui-1210 M1: the death screen keeps its lettering (owner, 2026-12-10)
 
     /// <summary>Shows the screen for this frame's inputs (the six rows, the phase's title, countdown and footer).</summary>
     public void Show(WarfrontFallenInputs input)

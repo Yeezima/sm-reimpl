@@ -131,7 +131,8 @@ public sealed partial class OptionsView
         b.AddThemeFontOverride("font", UiKit.ConceptFont());
         b.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate));
         b.AddThemeConstantOverride("outline_size", 0);
-        var light = new Color(0.84f, 0.83f, 0.80f); var dark = new Color(0.10f, 0.06f, 0.02f);
+        b.ClipText = false;
+        Color light = UiText.Old ? new Color(0.84f, 0.83f, 0.80f) : UiText.Bone, dark = UiText.Old ? new Color(0.10f, 0.06f, 0.02f) : UiText.InkOnGold;   // classic-ui-1210 M1: bone on steel, ink on gold
         foreach (var c in new[] { "font_color", "font_hover_color", "font_focus_color", "font_disabled_color" }) b.AddThemeColorOverride(c, goldRest ? dark : light);
         foreach (var c in new[] { "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(c, goldPressed ? dark : light);
     }
@@ -148,8 +149,8 @@ public sealed partial class OptionsView
             if (ConceptArt.Get("opt-plate-blank") is not null && ConceptArt.Get("opt-plate-gold-blank") is not null)
             {
                 PaintedButtons.Apply(b, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(3, 4, 3, 4), new PaintedButtons.Pad(3, 4, 3, 5), s, true, paintedText: false, noGlow: false);
-                foreach (var c in new[] { "font_color", "font_hover_color", "font_focus_color" }) b.AddThemeColorOverride(c, new Color(0.84f, 0.83f, 0.80f));
-                foreach (var c in new[] { "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(c, new Color(0.10f, 0.06f, 0.02f));
+                foreach (var c in new[] { "font_color", "font_hover_color", "font_focus_color" }) b.AddThemeColorOverride(c, UiText.Old ? new Color(0.84f, 0.83f, 0.80f) : UiText.Bone);
+                foreach (var c in new[] { "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(c, UiText.Old ? new Color(0.10f, 0.06f, 0.02f) : UiText.InkOnGold);
             }
             return;
         }

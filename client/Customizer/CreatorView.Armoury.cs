@@ -100,9 +100,9 @@ public sealed partial class CreatorView
         var pills = new HBoxContainer { Name = "ArmouryPills" }; pills.AddThemeConstantOverride("separation", 2);
         foreach (var sb in _stepButtons) Move(sb, holder);   // the steps stay (keys, tests, added pages) but the cards open them
         Button Tab(string text, string tip, Action press) { var t = new Button { Text = text, ToggleMode = true, FocusMode = FocusModeEnum.All, ClipText = true, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill }; UiTooltip.Attach(t, tip); t.Pressed += () => press(); pills.AddChild(t); return t; }
-        _armTabClass = Tab("CLASS", "The class list", () => { _armSlotsTab = false; ArmouryDirty(); });
-        _armTabSlots = Tab("SLOTS", "DEFAULTS and CUSTOM 1 to 10: pick a loadout slot", () => { _armSlotsTab = true; ArmouryDirty(); });
-        _armTabLook = Tab("ARMOUR & PAINT", "The armour pieces, colours, badges and eyes of this loadout (the appearance editor)", () => { _armTabLook!.ButtonPressed = false; OpenAppearance(); });
+        _armTabClass = Tab(UiText.Row("Class"), "The class list", () => { _armSlotsTab = false; ArmouryDirty(); });
+        _armTabSlots = Tab(UiText.Row("Slots"), "DEFAULTS and CUSTOM 1 to 10: pick a loadout slot", () => { _armSlotsTab = true; ArmouryDirty(); });
+        _armTabLook = Tab(UiText.Row("Armour & paint"), "The armour pieces, colours, badges and eyes of this loadout (the appearance editor)", () => { _armTabLook!.ButtonPressed = false; OpenAppearance(); });
         var oldSteps = _steps; var stepsMargin = (Container)oldSteps.GetParent(); stepsMargin.RemoveChild(oldSteps); holder.AddChild(oldSteps); foreach (var side in new[] { "left", "right", "top", "bottom" }) stepsMargin.AddThemeConstantOverride("margin_" + side, 0); _armSteps = stepsPanel;   // the spacer, LOOK caption and Appearance button stay in the hidden old box
         stepsMargin.AddChild(pills); _steps = pills;
         if (stepsPanel is PanelContainer sp) sp.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
@@ -129,9 +129,9 @@ public sealed partial class CreatorView
         _armWell = new Panel { Name = "ArmourySlotsWell", MouseFilter = MouseFilterEnum.Ignore, Visible = false }; _armCanvas.AddChild(_armWell);
         _armSlotScroll = new ScrollContainer { Name = "ArmourySlots", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true }; _armCanvas.AddChild(_armSlotScroll);
         _armSlotList = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill }; _armSlotScroll.AddChild(_armSlotList);
-        _armPickBack = new Button { Name = "ArmouryPickBack", Text = "< SLOTS", FocusMode = FocusModeEnum.All, Visible = false }; _armPickBack.Pressed += () => { _armPicking = false; ArmouryDirty(); }; _armCanvas.AddChild(_armPickBack);
+        _armPickBack = new Button { Name = "ArmouryPickBack", Text = UiText.Row("< Slots"), FocusMode = FocusModeEnum.All, Visible = false }; _armPickBack.Pressed += () => { _armPicking = false; ArmouryDirty(); }; _armCanvas.AddChild(_armPickBack);
         _armWings = Tex("ArmouryWings", "arm-wings", _armCanvas);
-        _armConfirm = new Button { Name = "ConfirmLoadout", Text = "CONFIRM LOADOUT", FocusMode = FocusModeEnum.All };
+        _armConfirm = new Button { Name = "ConfirmLoadout", Text = UiText.Row("Confirm loadout"), FocusMode = FocusModeEnum.All };
         _armConfirm.Pressed += ConfirmLoadout; _armCanvas.AddChild(_armConfirm);
         _armBadge = Tex("ArmouryBadge", "arm-badge", _armCanvas);
         _armBadgeText = new Label { MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; _armCanvas.AddChild(_armBadgeText);
@@ -142,9 +142,9 @@ public sealed partial class CreatorView
         _status.SizeFlagsHorizontal = SizeFlags.Fill; _status.ClipText = true; _status.HorizontalAlignment = HorizontalAlignment.Center; _status.MouseFilter = MouseFilterEnum.Ignore;
         foreach (var (name, text, tip, act) in new (string, string, string, Action)[] { ("ArmToolRename", "RENAME", "Rename this loadout (F2)", RenameSlot), ("ArmToolCopy", "COPY", "Copy this loadout to another slot", CopySlot), ("ArmToolReset", "RESET", "Put this loadout back to the class defaults", ResetSlot), ("ArmToolClear", "CLEAR", "Empty this slot", ClearSlot) })
         {
-            var tb = new Button { Name = name, Text = text, FocusMode = FocusModeEnum.All, Visible = false }; UiTooltip.Attach(tb, tip); tb.Pressed += () => act(); _armCanvas.AddChild(tb); _armTools.Add(tb);
+            var tb = new Button { Name = name, Text = UiText.Row(text), FocusMode = FocusModeEnum.All, Visible = false }; UiTooltip.Attach(tb, tip); tb.Pressed += () => act(); _armCanvas.AddChild(tb); _armTools.Add(tb);
         }
-        _armDeploy = new Button { Name = "ArmDeploy", Text = "DEPLOY", FocusMode = FocusModeEnum.All, Visible = false }; UiTooltip.Attach(_armDeploy, "Save, make this loadout active and respawn with it now"); _armDeploy.Pressed += PressDeploy; _armCanvas.AddChild(_armDeploy);
+        _armDeploy = new Button { Name = "ArmDeploy", Text = UiText.Row("Deploy"), FocusMode = FocusModeEnum.All, Visible = false }; UiTooltip.Attach(_armDeploy, "Save, make this loadout active and respawn with it now"); _armDeploy.Pressed += PressDeploy; _armCanvas.AddChild(_armDeploy);
         // BACK (the old back button is the concept's BACK plate); LEAVE MATCH is the Esc menu's row.
         Move(_backButton!, _armCanvas); _armBack = _backButton;
         if (_leaveButton is not null) Move(_leaveButton, holder);
@@ -293,12 +293,12 @@ public sealed partial class CreatorView
         string Perk(int i)
         {
             string? name = LoadoutRows.PerkShown(_catalog, options, OpenClass, i, out bool foreignPerk);
-            string text = name is null ? "NO PERK" : _catalog.Perks.Perk(name)?.DisplayName ?? name;
-            return foreignPerk ? text + " " + LoadoutRows.NotInBuild.ToUpperInvariant() : text;   // the tiles are upper case
+            string text = name is null ? UiText.Row("No perk") : _catalog.Perks.Perk(name)?.DisplayName ?? name;
+            return foreignPerk ? text + " " + UiText.Value(LoadoutRows.NotInBuild) : text;   // classic-ui-1210 M1: the tiles are Title Case (capitals under --old-menu-text)
         }
         void Go(Step step, int perk) { _step = step; if (perk >= 0) _perkSlot = perk; Refresh(focusList: true); }
         bool perks = _step == Step.Perks;
-        return new ArmDetail(IsEmpty ? "NO CLASS" : weapon.Length > 0 ? weapon.ToUpperInvariant() : "WEAPONS", weaponId is { Length: > 0 } ? "install:" + weaponId : null, () => Go(Step.Weapons, -1),
+        return new ArmDetail(IsEmpty ? UiText.Row("No class") : weapon.Length > 0 ? UiText.Row(weapon) : UiText.Row("Weapons"), weaponId is { Length: > 0 } ? "install:" + weaponId : null, () => Go(Step.Weapons, -1),
         [
             new ArmTile(equip, equipRow is { Id.Length: > 0 } ? "install:" + equipRow.Id : equipEmpty ? EmptySlotGlyphs.Equipment : null, _step == Step.Equipment, () => Go(Step.Equipment, -1), equipEmpty),
             new ArmTile(Perk(0), PerkId(0), perks && _perkSlot == 0, () => Go(Step.Perks, 0), !IsEmpty && PerkEmpty(0)),
@@ -334,7 +334,7 @@ public sealed partial class CreatorView
             // The owner's own class emblems (2026-11-20): the loyalist set on the Space Marine side, the Chaos set on the Chaos side; the Ork Boy keeps his glyph.
             bool chaos = _previewRace == SmContent.CustomizationCatalog.Chaos;
             string? icon = lower.Contains("ork") ? "glyph-ork" : lower.Contains("tact") ? (chaos ? "emblem-chaos-tactical" : "emblem-tactical") : lower.Contains("assault") || lower.Contains("raptor") ? (chaos ? "emblem-chaos-assault" : "emblem-assault") : lower.Contains("dev") || lower.Contains("hav") ? (chaos ? "emblem-chaos-havoc" : "emblem-devastator") : null;
-            rows.Add(new ArmClass(label.ToUpperInvariant(), icon, !IsEmpty && r.Equals(Role, StringComparison.OrdinalIgnoreCase), () => ChooseRole(r), RoleLabel(role)));
+            rows.Add(new ArmClass(UiText.Row(label), icon, !IsEmpty && r.Equals(Role, StringComparison.OrdinalIgnoreCase), () => ChooseRole(r), RoleLabel(role)));
         }
         ExtrasArmouryClasses(rows);   // EXTRAS-HOOK: the Librarian's row first
         return rows;
@@ -434,7 +434,7 @@ public sealed partial class CreatorView
         l.AddThemeFontOverride("font", UiKit.ConceptFont());
         l.AddThemeFontSizeOverride("font_size", ArmPx(size));
         l.AddThemeConstantOverride("outline_size", 0);
-        l.AddThemeConstantOverride("line_spacing", -Mathf.RoundToInt(0.32f * size * s));
+        l.AddThemeConstantOverride("line_spacing", -Mathf.RoundToInt((UiText.Old ? 0.32f : 0.08f) * size * s));   // classic-ui-1210 M1: the row face needs its own line height (the squeezed capitals were set tight)
         l.AddThemeColorOverride("font_color", colour);
     }
 
@@ -495,8 +495,8 @@ public sealed partial class CreatorView
             var press = t.Press; b.Pressed += () => press();
             _armTilesHost.AddChild(b); _armTileButtons.Add(b);
             PaintedButtons.Apply(b, "arm-tile-dark", "arm-tile-gold", new PaintedButtons.Pad(1, 2, 1, 2), new PaintedButtons.Pad(3, 3, 3, 3), s, true, paintedText: true, noGlow: true, cpx: s);
-            string tileNote = " " + LoadoutRows.NotInBuild.ToUpperInvariant(); bool noted = t.Label.EndsWith(tileNote, StringComparison.Ordinal); string tileText = noted ? t.Label[..^tileNote.Length] : t.Label;   // a kept pick of another build keeps its note (the cut below only drops class-name suffixes)
-            int paren = tileText.IndexOf(" (", StringComparison.Ordinal); var l = new Label { Text = ((paren > 0 ? tileText[..paren] : tileText) + (noted ? tileNote : "")).ToUpperInvariant(), MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, AutowrapMode = TextServer.AutowrapMode.Word };
+            string tileNote = " " + UiText.Value(LoadoutRows.NotInBuild); bool noted = t.Label.EndsWith(tileNote, StringComparison.Ordinal); string tileText = noted ? t.Label[..^tileNote.Length] : t.Label;   // a kept pick of another build keeps its note (the cut below only drops class-name suffixes)
+            int paren = tileText.IndexOf(" (", StringComparison.Ordinal); var l = new Label { Text = UiText.Row((paren > 0 ? tileText[..paren] : tileText) + (noted ? tileNote : "")), MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, AutowrapMode = TextServer.AutowrapMode.Word };
             ArmLabel(l, ArmTileSize, s, t.Selected ? new Color(1f, 0.95f, 0.8f) : t.Empty ? ArmEmptyInk : ArmLight);
             l.Position = new Vector2(7f, 30f) * s; l.Size = new Vector2(60f, 31f) * s; b.AddChild(l); tileLabels.Add((l, l.Text, l.Size.X));   // clear of the bezels
             if (ArmIcon(t.Icon, i == 0 ? "glyph-grenade" : "glyph-perk") is { } tex)
@@ -554,7 +554,7 @@ public sealed partial class CreatorView
         // ---- CONFIRM LOADOUT, BACK, the badge ----
         ArmPlate(_armConfirm!, "arm-confirm", "arm-confirm", default, default, s, false);
         ArmText(_armConfirm, ArmConfirmSize, s, ArmDark, ArmDark); _armConfirm.AddThemeColorOverride("font_hover_color", new Color(0.2f, 0.12f, 0.02f));
-        _armConfirm.Text = "CONFIRM LOADOUT"; _armConfirm.ClipText = false;
+        _armConfirm.Text = UiText.Row("Confirm loadout"); _armConfirm.ClipText = false;
         ArmPlate(_armBack!, "arm-back", "arm-back", default, default, s, false);
         ArmText(_armBack, ArmBackSize, s, ArmLight, ArmLight);
         ArmLabel(_armBadgeText!, ArmBadgeSize, s, ArmLight); _armBadgeText.Text = badge;
@@ -623,9 +623,9 @@ public sealed partial class CreatorView
             var gold = new Color(1.3f, 1.12f, 0.78f);
             b.AddThemeStyleboxOverride("normal", Box(Colors.White)); b.AddThemeStyleboxOverride("hover", Box(ConceptArt.Warm)); b.AddThemeStyleboxOverride("pressed", Box(gold)); b.AddThemeStyleboxOverride("focus", Box(gold)); b.AddThemeStyleboxOverride("disabled", Box(Colors.Gray));
             foreach (var n in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color" }) b.AddThemeColorOverride(n, Colors.Transparent);
-            var cap = new Label { Text = slot.Slot.ToUpperInvariant(), MouseFilter = MouseFilterEnum.Ignore, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
-            ArmLabel(cap, ArmTileSize * 0.75f, s, new Color(0.97f, 0.82f, 0.4f)); cap.Position = new Vector2(ArmCardTextX(k), 4f) * s; cap.Size = new Vector2(ArmCardTextW(k), 8f) * s; b.AddChild(cap); slotCaps.Add((cap, cap.Text, cap.Size.X));   /* under the card top bevel */
-            var val = new Label { Text = slot.Value.ToUpperInvariant(), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
+            var cap = new Label { Text = UiText.Caps(slot.Slot), MouseFilter = MouseFilterEnum.Ignore, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
+            ArmLabel(cap, ArmTileSize * 0.75f, s, UiText.Old ? new Color(0.97f, 0.82f, 0.4f) : UiText.HeaderGold); if (!UiText.Old) cap.AddThemeFontOverride("font", UiText.HeadFont);   // classic-ui-1210 M1: a card's caption is the ramp's tag (Oswald capitals) cap.Position = new Vector2(ArmCardTextX(k), 4f) * s; cap.Size = new Vector2(ArmCardTextW(k), 8f) * s; b.AddChild(cap); slotCaps.Add((cap, cap.Text, cap.Size.X));   /* under the card top bevel */
+            var val = new Label { Text = UiText.Row(slot.Value), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
             ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, slot.Empty ? ArmEmptyInk : ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val); slotVals.Add((val, val.Text, val.Size.X));   // caption above, the value centred in the rest, at every card count
             if (k < 0.85f && !UiSlice1.Old) compact.Add((cap, val));   // ui-slice1-build-1208 (plate 2): a shrunk card keeps both lines inside its inner bevel (placed once the sizes are shared)
             if (ArmIcon(slot.Icon, EngravedGlyphs.For(slot.Slot)) is { } tex) { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, new Rect2(new Vector2(8f * s * k, 67f * s * k * 0.1f), new Vector2(62f * s * k, 67f * s * k * 0.8f))); b.AddChild(ic); ArmShadow(ic, s); }
@@ -696,6 +696,7 @@ public sealed partial class CreatorView
         // The first heading of the step is the column's title above the first card (so the first card stands where the concept's does); later headings stay in the list.
         _armColumnTitle!.Text = ""; ArmLabel(_armColumnTitle, ArmTileSize, s, new Color(0.97f, 0.82f, 0.4f));
         if (_list.GetChildCount() > 0 && _list.GetChild(0) is Label first) { _armColumnTitle.Text = first.Text; first.Visible = false; }
+        if (!UiText.Old) { _armColumnTitle.Text = UiText.Caps(_armColumnTitle.Text); _armColumnTitle.AddThemeFontOverride("font", UiText.HeadFont); _armColumnTitle.AddThemeFontSizeOverride("font_size", UiText.Px(UiText.Role.Header)); _armColumnTitle.AddThemeColorOverride("font_color", UiText.HeaderGold); }   // classic-ui-1210 M1: the column's title is the one header style
         // Every option of the step fits the window without a scroll bar (owner, 2026-11-18: "scale down the options on the right so that they all fit"): the cards shrink together (art, icon well and name) until
         // the list fits the column, never under 23 concept pixels pitch (a card of about 20); a longer list scrolls as before.
         int rowsN = _list.GetChildren().OfType<UiKit.Row>().Count(), headsN = _list.GetChildren().OfType<Label>().Count(l => l.Visible && l != _list.GetChildOrNull<Label>(0));
@@ -765,7 +766,7 @@ public sealed partial class CreatorView
             ArmFitPicture(pic, new Rect2(new Vector2(8f * s * k, 67f * s * k * 0.1f), new Vector2(62f * s * k, 67f * s * k * 0.8f)), icon.StartsWith("install:", StringComparison.Ordinal) ? TextureRect.StretchModeEnum.KeepAspectCentered : TextureRect.StretchModeEnum.Scale);
             row.AddChild(pic);
         }
-        var name = new Label { Text = row.Text.ToUpperInvariant(), MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true };
+        var name = new Label { Text = UiText.Row(row.Text), MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true };
         name.SetMeta("arm_card", true); ArmLabel(name, k < 0.85f ? ArmTileSize : ArmNameSize, s, chosen ? ArmDark : ArmLight);   // a shrunk card: the caption level, one line, centred, so the name is always whole
         if (k < 0.85f) { name.AutowrapMode = TextServer.AutowrapMode.Off; name.ClipText = true; }
         name.Position = new Vector2(ArmCardTextX(k) * s, 3f * s * k); name.Size = new Vector2(ArmCardTextW(k) * s, 61f * s * k); row.AddChild(name); _armCardNames.Add((name, name.Text, name.Size.X));   // sized with its list's other names (StyleArmCards)

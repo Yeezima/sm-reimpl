@@ -292,7 +292,7 @@ public sealed partial class OptionsView
         Label Caption(string text, string name)
         {
             var l = new Label { Text = text, Name = name, MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, ClipText = true };
-            l.AddThemeFontOverride("font", UiKit.ConceptFont()); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Caption)); l.AddThemeColorOverride("font_color", Steel.TextDim);
+            l.AddThemeFontOverride("font", UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiText.Old ? UiType.Caption : UiType.Small)); l.AddThemeColorOverride("font_color", UiText.Old ? Steel.TextDim : UiText.HeaderGold);   // classic-ui-1210 M1: a caption is the ramp's tag
             _xhPanel!.AddChild(l);
             return l;
         }

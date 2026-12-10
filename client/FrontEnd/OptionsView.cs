@@ -216,6 +216,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
             PlateText(b, s, UiType.Plate, goldPressed: true);   // one lettering for all four tabs (owner 2026-11-15: text of one level renders identically)
             PaintedButtons.FocusAsPlate(b, UiSlice1.Old && b.ButtonPressed);   // ui-slice1-build-1208 (plate 3): the focus is a ring even on the open (gold) tab, so it never reads as the selection
         }
+        // classic-ui-1210 M1: the six tabs share one size (the row level, stepped down one level as a group when a word does not fit its plate: the ramp's fit rule).
+        PaintedButtons.FitGroup(Tabs.Select(tab => ((Control)_tabs[tab], _tabs[tab].Text, _tabs[tab].Size.X - (_tabs[tab].GetThemeStylebox("normal")?.GetMinimumSize().X ?? 0f))), UiType.Value);
         // The rows scroll inside the content area.
         var rows = V(new Rect2(UiTextureBuilder.V2Rows.Position, UiTextureBuilder.V2Rows.Size + new Vector2(0f, Ex)));
         float pitchPx = 29f * s, top = RowsTop * s, whole = Mathf.Max(4f, Mathf.Floor((rows.Size.Y - top - 2f * s) / pitchPx)) * pitchPx + top + 2f * s;   // whole rows only: no row is cut in half at the bottom
@@ -293,7 +295,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
         ShowToast(_services.LastSaveError is { } why ? NotSaved(why) : "\u2713  SETTINGS APPLIED");
     }
 
-    static string NotSaved(string why) => "SETTINGS NOT SAVED: " + why.ToUpperInvariant();
+    static string NotSaved(string why) => UiText.AsWritten("Settings not saved: " + why);
 
     /// <summary>The page is left (hidden or removed): a change still waiting for its coalesced save is written now.</summary>
     public override void _Notification(int what)

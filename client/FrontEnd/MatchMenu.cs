@@ -55,7 +55,7 @@ public sealed partial class MatchMenu : ConceptPanelPage
     }
 
     /// <summary>The respawn line (the picker's banner) under the rows.</summary>
-    public string Banner { set => _banner.Text = value.Replace("\n", "   ").ToUpperInvariant(); }
+    public string Banner { set => _banner.Text = UiText.AsWritten(value.Replace("\n", "   ")); }
 
     /// <summary>Shows the menu with the focus on the row a player most likely wants: RESUME, or LOADOUT while dead.</summary>
     public void Open(bool alive)
