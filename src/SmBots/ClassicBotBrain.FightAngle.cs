@@ -48,10 +48,36 @@ public sealed partial class ClassicBotBrain
         _botFaceBearing = _yaw;
         if (!FightFaceOn || _config is null) return;
         var (face, lead) = _fightFacing.Step(_connectedFor, _config.TickSeconds, _yaw);
+        _faceLastAt = _connectedFor;
         _faceLeadSum += MathF.Abs(lead);
         _faceTicks++;
         _yaw = face;
         _botFaceLead = lead;
+    }
+
+    double _faceLastAt = double.NegativeInfinity;
+    int _faceKeepTicks;
+
+    /// <summary>
+    /// Sight lost for a moment (<see cref="BotAngleRules.FaceKeep"/>): an input of a tick without a fought target keeps the held fight facing, its move turned to go the same way in the world and
+    /// Sprint dropped, so the view does not swing to the walk and back when the target shows again. Not for an action (melee, charge, roll, jump, throw, pick-up), a navigation jump, a test aid
+    /// or added content's bot. Unchanged when the held facing is off.
+    /// </summary>
+    internal PlayerInput BotFightFaceKeep(PlayerInput input)
+    {
+        if (!FightFaceOn || _client is null || _botTickEnemy is not null || _busySkip || _botExtrasTick || _connectedFor - _faceLastAt > BotAngleRules.FaceKeep) return input;
+        var me = _client.Predicted;
+        const InputButtons acting = InputButtons.Melee | InputButtons.MeleeHeavy | InputButtons.Grenade | InputButtons.Interact | InputButtons.Jump;
+        if (!me.Alive || me.MeleeStep > 0 || me.Rush != RushPhase.None || Evade.Evading(me) || me.Jump != JumpPhase.None || me.Throwing || (input.Buttons & acting) != 0
+            || _navAgent is { OnJumpLink: true } or { JumpInProgress: true } or { WaitingAtTakeOff: true })
+            return input;
+        float face = _fightFacing.Face;
+        float dy = BotBusyRules.Wrap(face - input.Yaw);
+        float c = MathF.Cos(dy), s = MathF.Sin(dy);
+        float mx = input.MoveX * c + input.MoveY * s, my = -input.MoveX * s + input.MoveY * c;
+        _yaw = face;
+        _faceKeepTicks++;
+        return input with { Yaw = face, MoveX = Math.Clamp(mx, -1f, 1f), MoveY = Math.Clamp(my, -1f, 1f), Buttons = input.Buttons & ~InputButtons.Sprint };
     }
 
     /// <summary>A throw (or another exact aim) took the view this tick: no lead, and the held facing continues from the view.</summary>
@@ -171,6 +197,6 @@ public sealed partial class ClassicBotBrain
     float _traceOff = -1f, _traceRange = -1f, _traceIdeal = -1f;
 
     /// <summary>The fight part of the "busy stats:" line.</summary>
-    string BotAngleLog => $"fight face {(FightFaceOn ? "on" : "off")} (mean lead {(_faceTicks > 0 ? _faceLeadSum / _faceTicks * 180.0 / Math.PI : 0):F1} deg), angle {(FightAngleOn ? "on" : "off")}: picks {_anglePicks}, none {_angleFails}, " +
+    string BotAngleLog => $"fight face {(FightFaceOn ? "on" : "off")} (kept after sight lost {_faceKeepTicks} ticks, mean lead {(_faceTicks > 0 ? _faceLeadSum / _faceTicks * 180.0 / Math.PI : 0):F1} deg), angle {(FightAngleOn ? "on" : "off")}: picks {_anglePicks}, none {_angleFails}, " +
         $"given up {_angleDrops}, walking {_angleMoveTicks} ticks, at spot {_angleHoldTicks}, fight ticks {_angleFightTicks}, flank {_angleFlankTicks}, in ideal range {_angleRangeTicks}";
 }

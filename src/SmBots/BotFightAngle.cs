@@ -23,8 +23,13 @@ public static class BotAngleRules
     public const float Settle = 2f;
     /// <summary>Most degrees the shot is led off the held facing toward the target through the protocol's shot offset (ours; inside the server's 30 degree shot cone with room for the scatter).</summary>
     public const float ShotLead = 15f;
-    /// <summary>Seconds without a fight-facing tick after which the next fight faces its target at once (ours).</summary>
-    public const double FaceGap = 0.5;
+    /// <summary>Seconds without a fight-facing tick after which the next fight faces its target at once (ours; as long as <see cref="FaceKeep"/>, so a target back in sight is met from the held facing).</summary>
+    public const double FaceGap = 1.0;
+    /// <summary>
+    /// Seconds after the last ranged-fight tick during which a bot that lost sight of its target keeps the held fight facing while it moves (ours; the live runs: most of the fights' view turn was
+    /// the snap between the walk's view and the target when sight came and went tick to tick).
+    /// </summary>
+    public const double FaceKeep = 1.0;
 
     // ---- the angle spot ----
 
