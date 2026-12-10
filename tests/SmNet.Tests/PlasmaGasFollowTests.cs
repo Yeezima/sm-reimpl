@@ -57,6 +57,25 @@ public class PlasmaGasFollowTests
         Assert.Equal("csm_plasma_gun_venting", PlasmaGasFollow.StopFireName("csm_plasma_gun_venting", old: true));   // --old-plasma-gas: the missing effect, nothing plays
 
     [Fact]
+    public void ChaosStandInIsTintedTheChaosPlasmaPurple()
+    {
+        // owner 2026-12-10 "Tint it purple": the stand-in's data colours read blue; it takes the one Chaos plasma purple (the muzzle flash's, the tracer's)
+        Assert.Equal(SmContent.PlasmaColour.ChaosPurple, PlasmaGasFollow.StopFireTint("csm_plasma_gun_venting", old: false));
+        Assert.Equal(SmContent.PlasmaColour.ChaosPurple, PlasmaGasFollow.StopFireTint("CSM_PLASMA_GUN_VENTING", old: false));
+        Assert.Equal((0.85f, 0.32f, 0.95f), SmContent.PlasmaColour.ChaosPurple);
+    }
+
+    [Theory]
+    [InlineData("plasma_gun_venting")]          // the loyalist gas keeps the data's colours
+    [InlineData("chaos_plasma_gun_venting")]    // the vent input's own gas (its stop-fire name never reaches here, but untinted either way)
+    [InlineData("bolter_smoke")]
+    [InlineData("melta_gun_venting")]
+    public void OtherGasIsNotTinted(string effect) => Assert.Null(PlasmaGasFollow.StopFireTint(effect, old: false));
+
+    [Fact]
+    public void TheSwitchDropsTheTint() => Assert.Null(PlasmaGasFollow.StopFireTint("csm_plasma_gun_venting", old: true));
+
+    [Fact]
     public void StopFireSmokeUsesTheRuleAtItsCallSite()
     {
         // review follow-up 5: pin the wiring in NetworkView.FxStopFireSmoke, not only the predicate
@@ -69,5 +88,6 @@ public class PlasmaGasFollowTests
         Assert.Contains("PlasmaGasFollow.FollowsWholeLife(name, p.Attached, OldPlasmaGas)", body);
         Assert.Contains("_fx.Play(name,", body);
         Assert.Contains("followFor: followFor", body);
+        Assert.Contains("tint: Bullets.PlasmaGasFollow.StopFireTint(p.Name, OldPlasmaGas)", body);
     }
 }
