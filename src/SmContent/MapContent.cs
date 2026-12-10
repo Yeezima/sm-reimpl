@@ -419,21 +419,50 @@ public sealed record MapContent(string Name, string Region, IReadOnlyList<HavokC
     /// The simulation's view: the character mesh (<see cref="CharacterLayers"/> merged in that order), the weapon mesh, the
     /// kill regions and the spawn-room blockers (solid for the other side; both layers are checked to exist when loading).
     /// </summary>
-    public CollisionWorld ToCollisionWorld()
+    /// <param name="shareMeshes">bot-slim-1210 (lean bots only): the level's two meshes are made with <see cref="StaticMesh.ForSharing"/>, so the world's meshes with props, each side's
+    /// spawn-room blockers and the walls share the level's triangles instead of copying them (the same answers to every query; measured per bot on Prison Yard: about 831 -> 403 MB private steady, peak about 1263 -> 492 MB).</param>
+    /// <param name="betweenMeshes">bot-slim-1210 (lean bots only): called after the character mesh is built, once its merged source arrays are dropped and before the weapon mesh is built
+    /// (the lean bot compacts its heap there, so the two builds' temporary arrays are not held at once).</param>
+    public CollisionWorld ToCollisionWorld(bool shareMeshes = false, Action? betweenMeshes = null)
     {
-        var vertices = new List<Vector3>();
-        var indices = new List<int>();
-        foreach (var name in CharacterLayers)
-        {
-            var l = Layer(name)!;
-            int first = vertices.Count;
-            vertices.AddRange(l.Vertices);
-            foreach (int i in l.Indices) indices.Add(first + i);
-        }
         var weapons = Layer(WeaponLayer)!;
         // M25a: shots report the surface material of the triangle they stop at (when the layer's materials were read).
         var surfaces = weapons.Materials.Length == weapons.TriangleCount ? weapons.Materials : null;
-        return new CollisionWorld(new StaticMesh([.. vertices], [.. indices]), new StaticMesh(weapons.Vertices, weapons.Indices, surfaces),
+        StaticMesh character, shots;
+        if (shareMeshes)
+        {
+            // bot-slim-1210: the merged character mesh's arrays are sized once (no list doubling, no copy to arrays); the same vertices and indices as below.
+            var vertices = new Vector3[CharacterLayers.Sum(n => Layer(n)!.Vertices.Length)];
+            var indices = new int[CharacterLayers.Sum(n => Layer(n)!.Indices.Length)];
+            int v = 0, i = 0;
+            foreach (var name in CharacterLayers)
+            {
+                var l = Layer(name)!;
+                int first = v;
+                l.Vertices.CopyTo(vertices, v);
+                v += l.Vertices.Length;
+                foreach (int k in l.Indices) indices[i++] = first + k;
+            }
+            character = StaticMesh.ForSharing(vertices, indices);
+            vertices = null!; indices = null!;
+            betweenMeshes?.Invoke();
+            shots = StaticMesh.ForSharing(weapons.Vertices, weapons.Indices, surfaces);
+        }
+        else
+        {
+            var vertices = new List<Vector3>();
+            var indices = new List<int>();
+            foreach (var name in CharacterLayers)
+            {
+                var l = Layer(name)!;
+                int first = vertices.Count;
+                vertices.AddRange(l.Vertices);
+                foreach (int i in l.Indices) indices.Add(first + i);
+            }
+            character = new StaticMesh([.. vertices], [.. indices]);
+            shots = new StaticMesh(weapons.Vertices, weapons.Indices, surfaces);
+        }
+        return new CollisionWorld(character, shots,
             KillRegions.Select(k => k.ToSim()).ToList(), SimBlockers(), Props.Select(p => p.ToSim()).ToList(), Walls.Select(w => w.ToSim()).ToList());
     }
 
