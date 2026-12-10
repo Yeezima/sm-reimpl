@@ -540,7 +540,7 @@ public sealed partial class CreatorView
             side = Mathf.Clamp((share - longest) / 2f - 1f, PaintedButtons.Inset.X * s, side);
             foreach (var (b, _, _) in tabNeed)
                 foreach (var st in new[] { "normal", "hover", "pressed", "hover_pressed", "focus", "disabled" })
-                    if (b.GetThemeStylebox(st) is StyleBox box) { box.ContentMarginLeft = side; box.ContentMarginRight = side; }
+                    if (b.GetThemeStylebox(st) is StyleBox box) { box.ContentMarginLeft = side; box.ContentMarginRight = side; if (st != "focus") b.AddThemeStyleboxOverride(st + "_mirrored", box); }   // a Button's minimum width counts its mirrored (right-to-left) styles too: the theme's wide ones held the plate open
         }
         foreach (var (b, text, margin) in tabNeed)
         {
