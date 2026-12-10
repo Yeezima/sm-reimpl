@@ -226,7 +226,7 @@ public sealed class StaticMesh
     /// bot-slim-1210: the mesh <see cref="StaticMesh(Vector3[], int[], int[])"/> builds (the same tree, triangles, numbers, materials and hash), kept in arrays that the meshes later made from it
     /// by <see cref="With"/> share instead of copying: each such mesh appends only its added triangles and its few new nodes to the shared arrays, and its tree is the one the copying
     /// <see cref="With"/> builds (this mesh's root under a new root beside the added tree), so every query visits the same nodes and triangles in the same order and gives the same answer.
-    /// A <see cref="CollisionWorld"/> made from such meshes holds its level once instead of once per side, props and walls (a big Mapmaker map: about 650 MB down to about 160 MB).
+    /// A <see cref="CollisionWorld"/> made from such meshes holds its level once instead of once per side, props and walls (bot-slim-1210, measured per bot on Prison Yard: about 831 -> 403 MB private steady, peak about 1263 -> 492 MB).
     /// When the arrays' room runs out, <see cref="With"/> moves the used part to bigger ones (the earlier meshes keep theirs). Used by lean bots only (<c>--old-bot-map-load</c>: the copying load).
     /// </summary>
     public static StaticMesh ForSharing(Vector3[] vertices, int[] indices, int[]? materials = null) => new(vertices, indices, materials, default(SlotStore.Spare));

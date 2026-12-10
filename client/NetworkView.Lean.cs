@@ -61,7 +61,7 @@ public partial class NetworkView
     /// <summary>
     /// bot-slim-1210: <c>--old-bot-map-load</c> (for one release) builds a lean bot's collision world as before, every mesh with its own copy of the level's triangles. Without it the
     /// meshes with props, each side's spawn-room blockers and the walls share the level's triangles (<see cref="SmSim.StaticMesh.ForSharing"/>: the same answers to every query,
-    /// Prison Yard's world about 650 MB down to about 160 MB). Players and the server always build the copying world.
+    /// bot-slim-1210, measured per bot on Prison Yard: about 831 -> 403 MB private steady, peak about 1263 -> 492 MB). Players and the server always build the copying world.
     /// </summary>
     internal static readonly bool OldBotMapLoad = CmdFlag(LeanBot.OldMapLoadFlag);
 
