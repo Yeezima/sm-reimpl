@@ -278,7 +278,7 @@ public sealed partial class ClassicBotBrain
         bool flank = FlankOn;
         V3? opponent = flank ? BotTargetOpponent(me, target) : null;
         if (opponent is not null) _angleBusyTicks++;
-        if (flank) _angleGivenUp.RemoveAll(g => g.Until <= now);
+        if (flank && _angleGivenUp.Count > 0) _angleGivenUp.RemoveAll(g => g.Until <= now);   // review: no delegate when the list is empty
         var area = flank ? _seizeFightArea : null;
         bool repick;
         if (_angleSpot is not { } held) repick = now >= _angleRetryAt || (opponent is not null && !_angleRetryBusy);   // round 3: an enemy turning to a teammate is worth a try at once

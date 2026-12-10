@@ -315,4 +315,15 @@ public class BotFightRound3Tests(ITestOutputHelper output)
         w.ConnectedFor = Dt; brain.Step(1);
         Assert.Null(brain.BotTargetOpponent(w.Me, w.Enemy));
     }
+
+    /// <summary>Round 3 review F2: a jump or roll already under way keeps its own input; only a grounded, non-rolling bot holds them back while it turns to a new target (source pin).</summary>
+    [Fact]
+    public void A_jump_or_roll_under_way_is_not_held_back_by_the_acquire_turn()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "SmReimpl.slnx"))) root = root.Parent;
+        Assert.NotNull(root);
+        var brain = File.ReadAllText(Path.Combine(root!.FullName, "src", "SmBots", "ClassicBotBrain.cs"));
+        Assert.Contains("bool acquiring = me.Jump == JumpPhase.None && !Evade.Evading(me) && BotAcquiring(target);", brain);
+    }
 }
