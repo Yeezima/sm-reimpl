@@ -420,7 +420,7 @@ public sealed record MapContent(string Name, string Region, IReadOnlyList<HavokC
     /// kill regions and the spawn-room blockers (solid for the other side; both layers are checked to exist when loading).
     /// </summary>
     /// <param name="shareMeshes">bot-slim-1210 (lean bots only): the level's two meshes are made with <see cref="StaticMesh.ForSharing"/>, so the world's meshes with props, each side's
-    /// spawn-room blockers and the walls share the level's triangles instead of copying them (the same answers to every query; a big Mapmaker map holds about 490 MB less).</param>
+    /// spawn-room blockers and the walls share the level's triangles instead of copying them (the same answers to every query; measured per bot on Prison Yard: about 831 -> 403 MB private steady, peak about 1263 -> 492 MB).</param>
     /// <param name="betweenMeshes">bot-slim-1210 (lean bots only): called after the character mesh is built, once its merged source arrays are dropped and before the weapon mesh is built
     /// (the lean bot compacts its heap there, so the two builds' temporary arrays are not held at once).</param>
     public CollisionWorld ToCollisionWorld(bool shareMeshes = false, Action? betweenMeshes = null)
