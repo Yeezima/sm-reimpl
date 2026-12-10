@@ -41,7 +41,7 @@ public static class PlasmaGasFollow
     /// <summary>
     /// The tint (0..1 RGB) a stop-fire binding's gas takes, or null (the data's colours, or the race tint): <see cref="SmContent.PlasmaColour.ChaosPurple"/> for the Chaos stand-in
     /// (<paramref name="dataName"/> is <see cref="ChaosStopFireGas"/>, played as <see cref="ChaosVentGas"/>). The owner, 2026-12-10 ("Tint it purple"): the stand-in's data colours read blue
-    /// (its smoke fades to (35, 22, 168), its "cool" textures), so it takes the one Chaos plasma purple of the Chaos muzzle flash, tracer and recoloured effects (kind ours). The vent input's own
+    /// (its smoke fades to (35, 22, 168); its "cool" textures turn even its purple keys blue), so it takes the one Chaos plasma purple of the Chaos muzzle flash, tracer and recoloured effects (kind ours), drawn with its textures' own hue dropped (<c>FxEffect.NeutralHue</c>; the tint alone still read blue in the first capture). The vent input's own
     /// <see cref="ChaosVentGas"/> and the loyalist gas are never tinted here; <paramref name="old"/> (<c>--old-plasma-gas</c>): null (nothing plays, as before).
     /// </summary>
     public static (float R, float G, float B)? StopFireTint(string dataName, bool old) =>
