@@ -163,7 +163,8 @@ public sealed partial class ClassicBotBrain
     float BotFightSwing(PlayerState me, float classic, out float forward)
     {
         forward = 0f;
-        if (_botStrafeFlanking && !_botAngleHolds) { _botSwingSeen = double.NegativeInfinity; return classic; }   // bot-busy-1210 round 2: at an angle spot the swing stays round the spot
+        // bot-busy-1210 round 2: at an angle spot the swing stays round the spot; round 3: unless the ally-flank strafe still opens the angle there (ClassicBotBrain.FightAngle.cs, --bot-old-flank)
+        if (_botStrafeFlanking && (!_botAngleHolds || _botAngleFlankStrafe)) { _botSwingSeen = double.NegativeInfinity; return classic; }
         if (_connectedFor - _botSwingSeen > BotSwingGap || Flat(me.Position, _botSwingSpot) > BotSwingRespot || MathF.Abs(me.Position.Z - _botSwingSpot.Z) > 2f)
         {
             _botSwingSpot = me.Position;

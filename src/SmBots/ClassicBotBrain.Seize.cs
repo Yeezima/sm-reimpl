@@ -37,6 +37,7 @@ public sealed partial class ClassicBotBrain
     PlayerInput? BotSeizeInput(PlayerState me, uint tick, double phase)
     {
         _seizeCapper = false;   // R2d (review polish 5): set again below only when the Seize walk runs
+        _seizeFightArea = null;   // bot-busy-1210 round 3 (review F7): set below for a defender fighting inside its area (ClassicBotBrain.FightAngle.cs)
         if (!SeizeGround || !me.Alive || _world.SeizeLayout is not { } layout || _botMelee || BotGoal is not null || BotRoute is not null) return null;
         var points = _client.Points;
         int best = BotSeizePoint(me, layout, points);
@@ -57,6 +58,7 @@ public sealed partial class ClassicBotBrain
         _botSeizeNote = $"goal {PointLetter(best)} {bestDistance:F1} m{jobText}{(inside ? " inside" : "")}{(Nav is null && _connectedFor < _botDetourUntil ? " detour" : "")}{(fight ? $" fighting at {targetDistance:F0} m (visible)" : "")}";
         if (inside)
         {
+            if (fight && job != BotSeizeSync.Job.Capture) _seizeFightArea = (stand, BotIdleRules.SupportReach);   // round 3 (review F7): its angle spots stay in its area
             if (fight) return null;                                                         // fight as usual, staying near
             // Bot rollback R3 (owner card): a capper shuffles and uses cover inside the point (it may stand); a cover or push bot never stands in the open (ClassicBotBrain.Idle.cs).
             if (IdleOn) return job == BotSeizeSync.Job.Capture ? BotCapperIdleInput(me, tick, best, goal, stand) : BotSupportIdleInput(me, tick, best, job, slot, stand);
@@ -85,6 +87,7 @@ public sealed partial class ClassicBotBrain
             if (throwing) buttons = thrown;
             _botAimNow = !throwing;   // M44a: the aim error applies to this ranged shot (ClassicBotBrain.BotAim.cs), not to a throw
             _botAimTarget = enemy.PlayerId;     // the trigger discipline's reaction delay
+            _botAcqEnemy = enemy;               // bot-busy-1210 round 3: the turn toward a newly seen enemy (ClassicBotBrain.FightAngle.cs)
             BotNoteEngagement(targetDistance);
         }
         else

@@ -144,6 +144,9 @@ public sealed partial class ClassicBotBrain
         }
         // bot-busy-1210 round 2: the held fight facing's lead turns the shot onto the target (the shot offsets; ClassicBotBrain.FightAngle.cs). Only on an aimed tick: other ticks aim exactly.
         if (aimed && _botFaceLead != 0f) input = input with { ShotYawOffset = input.ShotYawOffset + _botFaceLead };
+        // Round 3 (review F2, owner card "Smooth the turn"): the shot cannot reach the target from the view (the lead is clamped, a re-face or the turn toward a new enemy under way): no trigger,
+        // unless a charge is held (a release would fire it off the target).
+        if (aimed && _botFaceHoldFire && (input.Buttons & InputButtons.Fire) != 0 && !_client.Predicted.Charging) { input = input with { Buttons = input.Buttons & ~InputButtons.Fire }; _faceFireHeld++; }
         if (!aimed) { if (!_botAim.IsPerfect) _botAim.StepParts(_config.TickSeconds, false); return input; }
         bool firing = (input.Buttons & InputButtons.Fire) != 0;
         var (dy, dp, sy, sp) = _botAim.StepParts(_config.TickSeconds, firing);
