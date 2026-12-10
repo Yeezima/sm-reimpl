@@ -14,4 +14,4 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Set a nickname: the first time you start, a NICKNAME box asks for the name other players see in Warfront and Classic PvP (up to 24 letters, numbers and symbols). SKIP keeps your player number. Change it any time in Options, Interface.
 - Starting and stopping now use the original game's leg fade: your marine's feet glide into the standing pose as in the original game instead of taking small settling steps.
 - The Space Marine plasma cannon's gas after each shot now stays on the gun's vents as you move, instead of hanging in the air behind you.
-- The Chaos plasma cannon now lets out its venting gas after each shot too (it showed none before), and the gas stays on the gun's vents as you move.
+- The Chaos plasma cannon now lets out purple venting gas after each shot too, matching the rest of the Chaos plasma (it showed none before), and the gas stays on the gun's vents as you move.

@@ -16,7 +16,7 @@ namespace SmClient.Bullets;
 /// <para>
 /// The Chaos cannon's <c>csm_plasma_gun_venting</c> is not in the install's effect package, so the Chaos cannon showed no post-fire gas at all. The owner chose (2026-12-10,
 /// "Use Chaos vent gas") to play its vent input's <c>chaos_plasma_gun_venting</c> there instead, at the same vent markers and attached the same way (<see cref="StopFireName"/>;
-/// kind ours). How an attached cloud moves (rigidly with the gun, the effect evaluated from its marker each frame) is our renderer's reading, shared with the vent input's gas.
+/// kind ours), tinted the Chaos plasma purple (owner, 2026-12-10, "Tint it purple"; <see cref="StopFireTint"/>; kind ours). How an attached cloud moves (rigidly with the gun, the effect evaluated from its marker each frame) is our renderer's reading, shared with the vent input's gas.
 /// </para>
 /// </summary>
 public static class PlasmaGasFollow
@@ -37,6 +37,15 @@ public static class PlasmaGasFollow
     /// </summary>
     public static string StopFireName(string effect, bool old) =>
         !old && string.Equals(effect, ChaosStopFireGas, StringComparison.OrdinalIgnoreCase) ? ChaosVentGas : effect;
+
+    /// <summary>
+    /// The tint (0..1 RGB) a stop-fire binding's gas takes, or null (the data's colours, or the race tint): <see cref="SmContent.PlasmaColour.ChaosPurple"/> for the Chaos stand-in
+    /// (<paramref name="dataName"/> is <see cref="ChaosStopFireGas"/>, played as <see cref="ChaosVentGas"/>). The owner, 2026-12-10 ("Tint it purple"): the stand-in's data colours read blue
+    /// (its smoke fades to (35, 22, 168), its "cool" textures), so it takes the one Chaos plasma purple of the Chaos muzzle flash, tracer and recoloured effects (kind ours). The vent input's own
+    /// <see cref="ChaosVentGas"/> and the loyalist gas are never tinted here; <paramref name="old"/> (<c>--old-plasma-gas</c>): null (nothing plays, as before).
+    /// </summary>
+    public static (float R, float G, float B)? StopFireTint(string dataName, bool old) =>
+        !old && string.Equals(dataName, ChaosStopFireGas, StringComparison.OrdinalIgnoreCase) ? SmContent.PlasmaColour.ChaosPurple : null;
 
     /// <summary>
     /// Whether a stop-fire effect the data attaches (<paramref name="attached"/>) follows its marker for its whole life: a plasma gas, unless <paramref name="old"/>
