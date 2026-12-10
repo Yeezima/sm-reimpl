@@ -376,8 +376,19 @@ public sealed class CableSolver
 
     readonly Vector3[] _blend, _push;
     readonly bool[] _hit;
+    /// <summary>The samples the last crossing pass moved: only the segments next to them can cross a limb in the next pass (the others are as they were checked).</summary>
+    readonly bool[] _moved;
     readonly float[] _w;
+    /// <summary>Per sample: its arc length over the rest length, and the sine bow of the sag there (both fixed per cable).</summary>
+    readonly float[] _u, _bow;
     int[] _active = new int[16];
+    /// <summary>
+    /// The relevant capsules (<see cref="Relevant"/>) as flat floats, <see cref="CapStride"/> per capsule: axis start (3), axis end (3), radius, the axis's box low (3) and high (3).
+    /// The hot loops read these directly (round 2, owner 2026-12-10 "speed it up first": the same tests, cheaper; a sample or segment far from a capsule's box skips the exact test).
+    /// </summary>
+    float[] _cap = new float[16 * CapStride];
+    bool[] _near = new bool[16];
+    const int CapStride = 13;
     const float PushMargin = 0.3f;
     int _activeCount;
 
@@ -389,11 +400,16 @@ public sealed class CableSolver
         _blend = new Vector3[rest.Count];
         _push = new Vector3[rest.Count];
         _hit = new bool[rest.Count];
+        _moved = new bool[rest.Count];
         _w = new float[rest.Count];
         _ramp = new float[rest.Count];
+        _u = new float[rest.Count];
+        _bow = new float[rest.Count];
         for (int k = 0; k < rest.Count; k++)
         {
             float x = rest.Arc[k] / rest.Length;
+            _u[k] = x;
+            _bow[k] = MathF.Sin(MathF.PI * rest.Arc[k] / rest.Length);
             _w[k] = x * x * (3f - 2f * x);   // smoothstep: the weapon's motion near the weapon, the pack's near the pack
             float fromEnd = MathF.Min(rest.Arc[k], rest.Length - rest.Arc[k]);
             _ramp[k] = Math.Clamp(fromEnd / WeaponCables.EndRide, 0f, 1f);
@@ -495,7 +511,7 @@ public sealed class CableSolver
             {
                 float h = Vector3.Dot(Points[k], up);
                 if (h >= floor) continue;
-                float hc = Vector3.Dot(Vector3.Lerp(first, last, _rest.Arc[k] / restLength), up);
+                float hc = Vector3.Dot(Vector3.Lerp(first, last, _u[k]), up);
                 pull = MathF.Max(pull, hc > h + 1e-5f ? (floor - h) / (hc - h) : 1f);
             }
             pull = MathF.Min(pull, tuning.MaxLift);
@@ -516,27 +532,37 @@ public sealed class CableSolver
         int relevant = Relevant(capsules, room);
         if (relevant > 0)
         {
+            bool clear = false;   // a round pushed nothing: the curve is outside every capsule as it stands, so the final push below would find nothing either
             for (int round = 0; round < tuning.Iterations; round++)
             {
-                for (int k = 1; k < n - 1; k++) Points[k] = _blend[k] + _push[k];
-                if (PushOut(capsules, room, down) == 0) break;
-                for (int k = 1; k < n - 1; k++) _push[k] = Points[k] - _blend[k];
-                for (int pass = 0; pass < 2; pass++)
-                    for (int k = 1; k < n - 1; k++) _push[k] = 0.5f * _push[k] + 0.25f * (_push[k - 1] + _push[k + 1]);
+                BlendPlusPush();
+                if (PushOut(room, down) == 0) { clear = true; break; }
+                for (int k = 1; k < n - 1; k++)
+                {
+                    ref var q = ref _push[k];
+                    var pk = Points[k]; var bk = _blend[k];
+                    q.X = pk.X - bk.X; q.Y = pk.Y - bk.Y; q.Z = pk.Z - bk.Z;
+                }
+                for (int pass = 0; pass < 2; pass++) SmoothPush();
             }
-            for (int k = 1; k < n - 1; k++) Points[k] = _blend[k] + _push[k];
-            Pushed = PushOut(capsules, room, down);
+            if (clear) Pushed = 0;
+            else
+            {
+                BlendPlusPush();
+                Pushed = PushOut(room, down);
+            }
             // Out of one capsule into a neighbour (an arm against a shoulder pad): settle, a little past the surface so the crease between two capsules is left too.
-            for (int again = 0, moved = Pushed; again < 6 && moved > 0; again++) moved = PushOut(capsules, room + 0.002f * (again + 1), down, onlyHit: true);
+            for (int again = 0, moved = Pushed; again < 6 && moved > 0; again++) moved = PushOut(room + 0.002f * (again + 1), down, onlyHit: true);
             // Two neighbours pushed out on opposite sides of a limb leave the segment between them through it (an arm sweeping through the cable's path; review follow-up 4): both are
             // moved round to one side of that limb (the side the unpushed curve was on), then settled out of the other capsules again.
             Array.Clear(_sideSet);
             for (int pass = 0; pass < 6; pass++)
             {
-                int crossed = PushSegments(capsules, room, down);
+                int crossed = PushSegments(capsules, room, down, all: pass == 0);
                 if (crossed == 0) break;
                 Crossings += crossed;
-                PushOut(capsules, room, down, onlyHit: true);
+                Array.Copy(_hit, _moved, n);
+                PushOut(room, down, onlyHit: true);
             }
         }
         Points[0] = first; Points[n - 1] = last;
@@ -559,7 +585,12 @@ public sealed class CableSolver
     Vector3[] ApplySag(float sag, Vector3 down)
     {
         int n = _rest.Count;
-        for (int k = 1; k < n - 1; k++) Points[k] = _blend[k] + down * (sag * MathF.Sin(MathF.PI * _rest.Arc[k] / _rest.Length));
+        for (int k = 1; k < n - 1; k++)
+        {
+            float f = sag * _bow[k];
+            var b = _blend[k];
+            Points[k] = new Vector3(b.X + down.X * f, b.Y + down.Y * f, b.Z + down.Z * f);
+        }
         return Points;
     }
 
@@ -567,19 +598,34 @@ public sealed class CableSolver
     /// The segments between neighbouring samples that pass through a relevant capsule's core (the cable's surface inside the limb): both samples (where they are free of their weapon and
     /// pack) are moved to the capsule's chosen side, at least its radius plus <paramref name="room"/> from its axis. Returns how many samples moved; marks them for the settling pass.
     /// </summary>
-    int PushSegments(ReadOnlySpan<CableCapsule> capsules, float room, Vector3 down)
+    int PushSegments(ReadOnlySpan<CableCapsule> capsules, float room, Vector3 down, bool all)
     {
         int n = Points.Length, moved = 0;
         Array.Clear(_hit);
+        float[] cap = _cap;
         for (int k = 0; k + 1 < n; k++)
         {
             if (_ramp[k] <= 0f && _ramp[k + 1] <= 0f) continue;
+            if (!all && !_moved[k] && !_moved[k + 1] && !_hit[k]) continue;   // after the first pass: only next to the samples the last pass (or this one) moved
+            float loX = 0f, loY = 0f, loZ = 0f, hiX = 0f, hiY = 0f, hiZ = 0f;
+            bool boxed = false;
             for (int j = 0; j < _activeCount; j++)
             {
+                if (!boxed)
+                {
+                    // The segment's box (again after a capsule before this one moved its samples).
+                    var p0 = Points[k]; var p1 = Points[k + 1];
+                    loX = MathF.Min(p0.X, p1.X); loY = MathF.Min(p0.Y, p1.Y); loZ = MathF.Min(p0.Z, p1.Z);
+                    hiX = MathF.Max(p0.X, p1.X); hiY = MathF.Max(p0.Y, p1.Y); hiZ = MathF.Max(p0.Z, p1.Z);
+                    boxed = true;
+                }
+                int o = j * CapStride;
+                float core0 = cap[o + 6] + _rest.Radius;
+                // The segment's box and the capsule axis's box farther apart than the core on some axis: no point of one is within the core of the other.
+                if (loX > cap[o + 10] + core0 || hiX < cap[o + 7] - core0 || loY > cap[o + 11] + core0 || hiY < cap[o + 8] - core0 || loZ > cap[o + 12] + core0 || hiZ < cap[o + 9] - core0) continue;
+                if (SegmentDistanceSquared(Points[k], Points[k + 1], cap, o) >= core0 * core0) continue;
                 var c = capsules[_active[j]];
-                float core = c.Radius + _rest.Radius, reach = c.Radius + room;
-                CableGeometry.SegmentClosest(Points[k], Points[k + 1], c.A, c.B, out var onCable, out var onAxis);
-                if (Vector3.DistanceSquared(onCable, onAxis) >= core * core) continue;
+                float reach = c.Radius + room;
                 if (!_sideSet[j]) { _side[j] = ChooseSide(k, c, down); _sideSet[j] = true; }
                 var side = _side[j];
                 for (int i = k; i <= k + 1; i++)
@@ -588,11 +634,40 @@ public sealed class CableSolver
                     float along = Vector3.Dot(Points[i] - CableGeometry.Closest(c.A, c.B, Points[i]), side);
                     if (along >= reach) continue;
                     Points[i] += side * ((reach - along) * _ramp[i]);
-                    _hit[i] = true; moved++;
+                    _hit[i] = true; moved++; boxed = false;
                 }
             }
         }
         return moved;
+    }
+
+    /// <summary>The squared distance between segment p0-p1 and the axis of the flat capsule at <paramref name="o"/> (<see cref="CableGeometry.SegmentClosest"/> written out).</summary>
+    internal static float SegmentDistanceSquared(Vector3 p0, Vector3 p1, float[] cap, int o)
+    {
+        float q0x = cap[o], q0y = cap[o + 1], q0z = cap[o + 2];
+        float d1x = p1.X - p0.X, d1y = p1.Y - p0.Y, d1z = p1.Z - p0.Z;
+        float d2x = cap[o + 3] - q0x, d2y = cap[o + 4] - q0y, d2z = cap[o + 5] - q0z;
+        float rx = p0.X - q0x, ry = p0.Y - q0y, rz = p0.Z - q0z;
+        float a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, f = d2x * rx + d2y * ry + d2z * rz;
+        float s, t;
+        if (a <= 1e-12f && e <= 1e-12f) { s = 0f; t = 0f; }
+        else if (a <= 1e-12f) { s = 0f; t = Math.Clamp(f / e, 0f, 1f); }
+        else
+        {
+            float c = d1x * rx + d1y * ry + d1z * rz;
+            if (e <= 1e-12f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
+            else
+            {
+                float b = d1x * d2x + d1y * d2y + d1z * d2z;
+                float denom = a * e - b * b;
+                s = denom > 1e-12f ? Math.Clamp((b * f - c * e) / denom, 0f, 1f) : 0f;
+                t = (b * s + f) / e;
+                if (t < 0f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
+                else if (t > 1f) { t = 1f; s = Math.Clamp((b - c) / a, 0f, 1f); }
+            }
+        }
+        float x = p0.X + d1x * s - (q0x + d2x * t), y = p0.Y + d1y * s - (q0y + d2y * t), z = p0.Z + d1z * s - (q0z + d2z * t);
+        return x * x + y * y + z * z;
     }
 
     /// <summary>The side of capsule <paramref name="c"/> the cable goes round (unit, square to its axis): where the unpushed curve's segment <paramref name="k"/> was; else round the limb.</summary>
@@ -616,14 +691,19 @@ public sealed class CableSolver
     {
         int n = _rest.Count;
         for (int k = 1; k < n - 1; k++)
-            Points[k] = Vector3.Lerp(_blend[k], Vector3.Lerp(first, last, _rest.Arc[k] / _rest.Length), amount);
+        {
+            float u = _u[k];
+            var b = _blend[k];
+            float cx = first.X + (last.X - first.X) * u, cy = first.Y + (last.Y - first.Y) * u, cz = first.Z + (last.Z - first.Z) * u;
+            Points[k] = new Vector3(b.X + (cx - b.X) * amount, b.Y + (cy - b.Y) * amount, b.Z + (cz - b.Z) * amount);
+        }
         return Points;
     }
 
     /// <summary>Marks the capsules whose box (grown by their reach) meets the curve's box grown by the sag and push room; returns how many.</summary>
     int Relevant(ReadOnlySpan<CableCapsule> capsules, float room)
     {
-        if (_active.Length < capsules.Length) { _active = new int[capsules.Length]; _side = new Vector3[capsules.Length]; _sideSet = new bool[capsules.Length]; }   // grow once to the caller's capsule count
+        if (_active.Length < capsules.Length) { _active = new int[capsules.Length]; _side = new Vector3[capsules.Length]; _sideSet = new bool[capsules.Length]; _cap = new float[capsules.Length * CapStride]; _near = new bool[capsules.Length]; }   // grow once to the caller's capsule count
         var lo = new Vector3(float.MaxValue);
         var hi = new Vector3(float.MinValue);
         foreach (var p in Points) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
@@ -635,36 +715,127 @@ public sealed class CableSolver
             var reach = new Vector3(c.Radius + room);
             var cLo = Vector3.Min(c.A, c.B) - reach;
             var cHi = Vector3.Max(c.A, c.B) + reach;
-            if (cLo.X <= hi.X && cHi.X >= lo.X && cLo.Y <= hi.Y && cHi.Y >= lo.Y && cLo.Z <= hi.Z && cHi.Z >= lo.Z) _active[_activeCount++] = i;
+            if (cLo.X <= hi.X && cHi.X >= lo.X && cLo.Y <= hi.Y && cHi.Y >= lo.Y && cLo.Z <= hi.Z && cHi.Z >= lo.Z)
+            {
+                int o = _activeCount * CapStride;
+                var aLo = Vector3.Min(c.A, c.B); var aHi = Vector3.Max(c.A, c.B);
+                _cap[o] = c.A.X; _cap[o + 1] = c.A.Y; _cap[o + 2] = c.A.Z; _cap[o + 3] = c.B.X; _cap[o + 4] = c.B.Y; _cap[o + 5] = c.B.Z; _cap[o + 6] = c.Radius;
+                _cap[o + 7] = aLo.X; _cap[o + 8] = aLo.Y; _cap[o + 9] = aLo.Z; _cap[o + 10] = aHi.X; _cap[o + 11] = aHi.Y; _cap[o + 12] = aHi.Z;
+                _active[_activeCount++] = i;
+            }
         }
         return _activeCount;
     }
 
-    /// <summary>Pushes the samples out of the relevant capsules; <paramref name="onlyHit"/>: only the samples the previous pass moved (the settling passes). Marks the moved samples.</summary>
-    int PushOut(ReadOnlySpan<CableCapsule> capsules, float room, Vector3 down, bool onlyHit = false)
+    /// <summary>
+    /// Pushes the samples out of the relevant capsules (<see cref="CableGeometry.PushOutside"/>, written out on the flat capsule floats); <paramref name="onlyHit"/>: only the samples
+    /// the previous pass moved (the settling passes). Marks the moved samples. A sample outside a capsule axis's box grown by the push radius cannot be inside it and is not tested further.
+    /// </summary>
+    int PushOut(float room, Vector3 down, bool onlyHit = false)
     {
         int pushed = 0;
+        float[] cap = _cap;
+        // The capsules whose box (grown by the push radius) meets the box of the samples this pass looks at: the others cannot hold any of them where they stand. A sample once
+        // pushed this pass has moved, so it is tested against every capsule after that one, as before.
+        float loX = float.MaxValue, loY = float.MaxValue, loZ = float.MaxValue, hiX = float.MinValue, hiY = float.MinValue, hiZ = float.MinValue;
+        for (int k = 1; k < Points.Length - 1; k++)
+        {
+            if (onlyHit && !_hit[k]) continue;
+            var q = Points[k];
+            if (q.X < loX) loX = q.X; if (q.X > hiX) hiX = q.X;
+            if (q.Y < loY) loY = q.Y; if (q.Y > hiY) hiY = q.Y;
+            if (q.Z < loZ) loZ = q.Z; if (q.Z > hiZ) hiZ = q.Z;
+        }
+        int near = 0;
+        for (int j = 0; j < _activeCount; j++)
+        {
+            int o = j * CapStride;
+            float radius = cap[o + 6] + room;
+            _near[j] = !(hiX < cap[o + 7] - radius || loX > cap[o + 10] + radius || hiY < cap[o + 8] - radius || loY > cap[o + 11] + radius || hiZ < cap[o + 9] - radius || loZ > cap[o + 12] + radius);
+            if (_near[j]) near++;
+        }
+        if (near == 0)
+        {
+            for (int k = 1; k < Points.Length - 1; k++) _hit[k] = false;
+            return 0;
+        }
         for (int k = 1; k < Points.Length - 1; k++)
         {
             if (onlyHit && !_hit[k]) continue;
             bool hit = false;
+            var point = Points[k];
+            float px = point.X, py = point.Y, pz = point.Z;
             for (int j = 0; j < _activeCount; j++)
             {
-                var c = capsules[_active[j]];
-                var p = Points[k];
-                if (!CableGeometry.PushOutside(ref p, c, c.Radius + room, down)) continue;
-                Points[k] = Vector3.Lerp(Points[k], p, _ramp[k]);   // the ends ride their weapon and pack (a hand on the gun near the plug does not kink the cable there)
+                if (!hit && !_near[j]) continue;
+                int o = j * CapStride;
+                float radius = cap[o + 6] + room;
+                if (px < cap[o + 7] - radius || px > cap[o + 10] + radius || py < cap[o + 8] - radius || py > cap[o + 11] + radius || pz < cap[o + 9] - radius || pz > cap[o + 12] + radius) continue;
+                float ax = cap[o], ay = cap[o + 1], az = cap[o + 2];
+                float dx = cap[o + 3] - ax, dy = cap[o + 4] - ay, dz = cap[o + 5] - az;
+                float len2 = dx * dx + dy * dy + dz * dz;
+                float t = len2 < 1e-12f ? 0f : Math.Clamp(((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / len2, 0f, 1f);
+                float qx = ax + dx * t, qy = ay + dy * t, qz = az + dz * t;
+                float wx = px - qx, wy = py - qy, wz = pz - qz;
+                float d2 = wx * wx + wy * wy + wz * wz;
+                if (d2 >= radius * radius) continue;
+                float nx, ny, nz;
+                if (d2 < 1e-10f)
+                {
+                    // On the axis: leave along the fallback made square to the axis (rare; the shared helper).
+                    var p = new Vector3(px, py, pz);
+                    CableGeometry.PushOutside(ref p, new CableCapsule(new Vector3(ax, ay, az), new Vector3(cap[o + 3], cap[o + 4], cap[o + 5]), cap[o + 6]), radius, down);
+                    nx = p.X; ny = p.Y; nz = p.Z;
+                }
+                else
+                {
+                    float scale = radius / MathF.Sqrt(d2);
+                    nx = qx + wx * scale; ny = qy + wy * scale; nz = qz + wz * scale;
+                }
+                float ramp = _ramp[k];   // the ends ride their weapon and pack (a hand on the gun near the plug does not kink the cable there)
+                px += (nx - px) * ramp; py += (ny - py) * ramp; pz += (nz - pz) * ramp;
                 pushed++; hit = true;
             }
+            if (hit) Points[k] = new Vector3(px, py, pz);
             _hit[k] = hit;
         }
         return pushed;
     }
 
+    /// <summary>The samples between the ends at the blended curve plus the smoothed push.</summary>
+    void BlendPlusPush()
+    {
+        for (int k = 1; k < Points.Length - 1; k++)
+        {
+            var b = _blend[k]; var q = _push[k];
+            Points[k] = new Vector3(b.X + q.X, b.Y + q.Y, b.Z + q.Z);
+        }
+    }
+
+    /// <summary>One smoothing pass over the push, in place from the weapon end (each sample half its own push, a quarter of each neighbour's).</summary>
+    void SmoothPush()
+    {
+        var push = _push;
+        var previous = push[0];
+        for (int k = 1; k < push.Length - 1; k++)
+        {
+            var own = push[k]; var next = push[k + 1];
+            previous = new Vector3(0.5f * own.X + 0.25f * (previous.X + next.X), 0.5f * own.Y + 0.25f * (previous.Y + next.Y), 0.5f * own.Z + 0.25f * (previous.Z + next.Z));
+            push[k] = previous;
+        }
+    }
+
     static float CurveLength(Vector3[] p)
     {
         float l = 0f;
-        for (int i = 1; i < p.Length; i++) l += Vector3.Distance(p[i - 1], p[i]);
+        var a = p[0];
+        for (int i = 1; i < p.Length; i++)
+        {
+            var b = p[i];
+            float dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z;
+            l += MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+            a = b;
+        }
         return l;
     }
 
