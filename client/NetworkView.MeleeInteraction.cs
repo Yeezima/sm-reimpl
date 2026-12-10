@@ -114,7 +114,7 @@ public partial class NetworkView
                 _reactionSource[victim] = (me.PlayerId, now, false);
                 _hitFlinches++;
             }
-        ChargeShotsFrame(); SlashShotsFrame(); SwingTestFrame(all);
+        ChargeShotsFrame(); SlashShotsFrame(); SwingTestFrame(all); KnifeGripFrame(all);   // knife-grip-1210: --log-knife-grip, --knife-grip-capture
         // Expired stops and players gone.
         _chargeStopsDone.Clear();
         foreach (var (id, start) in _chargeStops) if (!MeleeInteraction.ChargeHoldActive((float)(now - start))) _chargeStopsDone.Add(id);
