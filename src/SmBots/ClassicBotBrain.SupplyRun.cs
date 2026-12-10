@@ -23,8 +23,10 @@ public sealed partial class ClassicBotBrain
     readonly HashSet<int> _pickupLive = new();
     readonly List<int> _pickupStale = new();
     int _supplyTarget = -1;
-    int _supplyRuns, _supplyReached;
+    int _supplyRuns, _supplyReached, _supplyGaveUp;
     bool _supplyInReach;
+    double _supplyReachSince;
+    readonly HashSet<int> _supplyDeclined = new();   // bot-busy-1210: drops pressed for BotBusyRules.PickupGiveUp s without being collected (not tried again while they last)
 
     /// <summary>The supply run's input this tick, or null (no run: the strategy goes on).</summary>
     PlayerInput? BotSupplyRunInput(PlayerState me, uint tick)
@@ -41,7 +43,7 @@ public sealed partial class ClassicBotBrain
         foreach (var p in pickups)
         {
             if (plan is not null && plan.InNoLoiterZone(p.Position)) continue;   // R2d (review polish 4): not at the enemy's door or start
-            if (p.Type < 0 || p.Type >= spec.Types.Count) continue;
+            if (p.Type < 0 || p.Type >= spec.Types.Count || _supplyDeclined.Contains(p.Id)) continue;
             var type = spec.Types[p.Type];
             float d = Flat(p.Position, me.Position);
             if (d > BotSupplyRules.Range || MathF.Abs(p.Position.Z - me.Position.Z) > BotSupplyRules.MaxRise) continue;
@@ -60,9 +62,12 @@ public sealed partial class ClassicBotBrain
         }
         if (Pickups.InReach(spec.Types[target.Type], target.Position, me.Position))
         {
-            if (!_supplyInReach) { _supplyInReach = true; _supplyReached++; }
+            if (!_supplyInReach) { _supplyInReach = true; _supplyReached++; _supplyReachSince = _connectedFor; }
+            // bot-busy-1210: a drop the world does not hand over (pressed for PickupGiveUp s, still there) is given up instead of standing on it (--bot-old-busy-moves keeps pressing).
+            if (BusyMovesOn && _connectedFor - _supplyReachSince >= BotBusyRules.PickupGiveUp) { _supplyDeclined.Add(target.Id); _supplyGaveUp++; return BotEndSupplyRun(); }
             _botNote = $"supply run: picking up drop #{target.Id}";
             // A press edge every other tick (the world collects on the edge).
+            _busySkip = true;   // bot-busy-1210: the pick-up stands on the drop (ClassicBotBrain.Busy.cs)
             return new PlayerInput(tick, 0f, 0f, _yaw, tick % 2 == 0 ? InputButtons.Interact : InputButtons.None, 0f);
         }
         _botNote = $"supply run: to drop #{target.Id} at {Flat(target.Position, me.Position):F0} m";
@@ -84,9 +89,9 @@ public sealed partial class ClassicBotBrain
         if (_pickupFirstSeen.Count == _pickupLive.Count) return;
         _pickupStale.Clear();
         foreach (var id in _pickupFirstSeen.Keys) if (!_pickupLive.Contains(id)) _pickupStale.Add(id);
-        foreach (var id in _pickupStale) _pickupFirstSeen.Remove(id);
+        foreach (var id in _pickupStale) { _pickupFirstSeen.Remove(id); _supplyDeclined.Remove(id); }
     }
 
     /// <summary>The supply part of the "tactics:" line.</summary>
-    string BotSupplyLog => $"supply runs {_supplyRuns}, reached {_supplyReached}, hop-swings {_hopSwings}";
+    string BotSupplyLog => $"supply runs {_supplyRuns}, reached {_supplyReached}, given up {_supplyGaveUp}, hop-swings {_hopSwings}";
 }

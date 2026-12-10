@@ -163,7 +163,8 @@ public sealed partial class ClassicBotBrain
     float BotFightSwing(PlayerState me, float classic, out float forward)
     {
         forward = 0f;
-        if (_botStrafeFlanking) { _botSwingSeen = double.NegativeInfinity; return classic; }
+        // bot-busy-1210 round 2: at an angle spot the swing stays round the spot; round 3: unless the ally-flank strafe still opens the angle there (ClassicBotBrain.FightAngle.cs, --bot-old-flank)
+        if (_botStrafeFlanking && (!_botAngleHolds || _botAngleFlankStrafe)) { _botSwingSeen = double.NegativeInfinity; return classic; }
         if (_connectedFor - _botSwingSeen > BotSwingGap || Flat(me.Position, _botSwingSpot) > BotSwingRespot || MathF.Abs(me.Position.Z - _botSwingSpot.Z) > 2f)
         {
             _botSwingSpot = me.Position;
@@ -295,5 +296,6 @@ public sealed partial class ClassicBotBrain
                  $"charges {_botCharges} (missed {_botChargeMisses}), pounds {_botPounds} (missed {_botPoundMisses}); fight ticks {_botFightTicks}, strafing {_botStrafeTicks} ({Pct(_botStrafeTicks, _botFightTicks)}), " +
                  $"flanking {_botFlankTicks}, close {_botCloseFightTicks}, head-on runs {_botHeadOnTicks} ({Pct(_botHeadOnTicks, _botFightTicks - _botCloseFightTicks)}), weave {_botWeaveTicks}; {BotComboLog}; {BotProfileLog}; {BotSupplyLog}; {BotSeizeSyncLog}");
         LogBotIdle();   // bot rollback R3 (ClassicBotBrain.Idle.cs)
+        LogBotBusy();   // bot-busy-1210 (ClassicBotBrain.Busy.cs)
     }
 }

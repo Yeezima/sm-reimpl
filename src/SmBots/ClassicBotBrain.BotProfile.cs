@@ -111,6 +111,9 @@ public sealed partial class ClassicBotBrain
     {
         // Bot rollback R3 (card "brace only on a target"): BraceExitAfterIdle (1 s; R3 repair, was 0.5 s) after the last target with the idle behaviour, 1.5 s before (ClassicBotBrain.Idle.cs).
         if (!ProfilesOn || me.Brace == BracePhase.None || _connectedFor - _lastFightAt < (IdleOn ? BraceExitAfterIdle : 1.5)) return null;
+        // bot-busy-1210 (owner: once it braces it stays braced at least 5 s): not before BotBusyRules.BraceMin after the brace began (ClassicBotBrain.Busy.cs; --bot-old-brace-hold).
+        if (BraceHeld(me)) { if (!_busyBraceCounted) { _busyBraceCounted = true; _busyBraceHeld++; } _botNote = "braced (holding the stance)"; return null; }
+        _busyBraceCounted = false;
         bool press = me.Brace == BracePhase.Braced && !me.ReloadHeld;
         _botNote = me.Brace == BracePhase.Braced ? "leaving the brace" : "brace changing";
         return new PlayerInput(tick, 0f, 0f, _yaw, press ? InputButtons.Reload : InputButtons.None, _pitch);
