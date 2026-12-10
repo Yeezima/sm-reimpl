@@ -152,6 +152,15 @@ public sealed partial class ClassicBotBrain
         return input with { Yaw = view, MoveX = Math.Clamp(mx, -1f, 1f), MoveY = Math.Clamp(my, -1f, 1f), Buttons = buttons };
     }
 
+    /// <summary>Whether the turn toward <paramref name="target"/> (newly seen) runs or would start this tick: the jump-pack jump and the roll wait for it (the view would snap with them).</summary>
+    bool BotAcquiring(PlayerState target)
+    {
+        if (!AcquireOn || _client is null) return false;
+        var me = _client.Predicted;
+        float bearing = MathF.Atan2(-(target.Position.X - me.Position.X), target.Position.Y - me.Position.Y);
+        return _acquire.WouldTurn(target.PlayerId, bearing, _botSentYaw);
+    }
+
     /// <summary>
     /// Round 3 (owner card "Smooth the turn", 2026-12-10; <see cref="BotAcquireTurn"/>): on a tick that aims at an enemy newly in sight (or another enemy than last tick's) the view swings from
     /// where it was toward the wanted aim at <see cref="BotAngleRules.AcquireRate"/> degrees per second for the bot's skill step instead of snapping, its move turned to go the same way in the

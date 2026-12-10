@@ -185,6 +185,10 @@ public sealed class BotAcquireTurn
     /// <summary>Turns started so far (for the bot's log).</summary>
     public int Starts { get; private set; }
 
+    /// <summary>Whether a fight tick against <paramref name="target"/> with this wanted view would turn (one runs, or would start from <paramref name="lastSent"/>).</summary>
+    public bool WouldTurn(int target, float wanted, float lastSent) =>
+        _active || ((!_wasFight || target != _target) && MathF.Abs(BotBusyRules.Wrap(wanted - lastSent)) > BotAngleRules.AcquireFrom * MathF.PI / 180f);
+
     /// <summary>A tick without a fight (or one an action took): no turn, and the next fight tick counts as new.</summary>
     public void NoFight() { _active = false; _wasFight = false; }
 

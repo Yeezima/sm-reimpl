@@ -60,12 +60,14 @@ public sealed partial class ClassicBotBrain
             if (BotDashAttackInput(me, target, tick) is { } dashInput) return dashInput;   // protocol 30 test aid --bot-dash-attack (ClassicBotBrain.DashAttack.cs)
             // Bot rollback R2c (hammer specials): a hop-swing bot hops the last metres and swings in the hop (ClassicBotBrain.HopSwing.cs).
             if (BotHopSwingInput(me, target, tick, MathF.Sqrt(dx * dx + dy * dy)) is { } hopSwingInput) return hopSwingInput;
-            if (BotJumpInput(me, target, tick) is { } jumpInput) return jumpInput;
+            // bot-busy-1210 round 3: no jump-pack jump or roll while the view still turns toward a newly seen enemy (they would snap it; ClassicBotBrain.FightAngle.cs, BotAcquiring).
+            bool acquiring = BotAcquiring(target);
+            if (!acquiring && BotJumpInput(me, target, tick) is { } jumpInput) return jumpInput;
             // 2026-11-08: a melee push keeps closing in sight instead of strafing until the jump, charge or melee range (ClassicBotBrain.BotPush.cs).
             if (_strategy.FightMove(this, me, target, tick, MathF.Sqrt(dx * dx + dy * dy)) is { } pushInput) return pushInput;
             // Evade roll (Tactical / Devastator classes): sideways every ~6 s (ClassicBotBrain.Evade.cs).
             // Bot rollback R2: a heavy bolter holding on its target does not roll (ClassicBotBrain.BotProfile.cs).
-            if (_strategy.Post(this, me) is null && !BotHoldsOnTarget && BotEvadeInput(me, tick) is { } evadeInput) return evadeInput;   // 2026-11-08: no rolls off a post's edge
+            if (!acquiring && _strategy.Post(this, me) is null && !BotHoldsOnTarget && BotEvadeInput(me, tick) is { } evadeInput) return evadeInput;   // 2026-11-08: no rolls off a post's edge
             bool hasMelee = Loadouts.Melee(_config, me).Count > 0;
             // perks/inert-2: a bot carrying combat stims uses them once it has a target within 20 m (melee bots too; ours, test script).
             if (StimOf(me) is not null && BotThrow(me, target, MathF.Sqrt(dx * dx + dy * dy)) is var stimPress and not InputButtons.None)
