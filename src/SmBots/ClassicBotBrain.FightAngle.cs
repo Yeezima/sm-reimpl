@@ -137,7 +137,7 @@ public sealed partial class ClassicBotBrain
             _angleKeep = BotAngleRules.KeepMin + (BotAngleRules.KeepMax - BotAngleRules.KeepMin) * (((BotSeed * 31 + _anglePickCount * 17) % 100) / 100.0);
             if (!same) { _angleArrived = false; _angleBest = Flat(me.Position, chosen.Spot); _angleProgressAt = now; _anglePicks++; }
         }
-        var spot = _angleSpot!.Value;
+        if (_angleSpot is not { } spot) return null;   // none yet and the retry not due: the old advance and back-off
         float to = Flat(me.Position, spot);
         if (to <= BotAngleRules.Arrive) _angleArrived = true;
         else if (to > BotAngleRules.Leave) _angleArrived = false;
