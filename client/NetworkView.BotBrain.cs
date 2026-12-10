@@ -364,6 +364,7 @@ public partial class NetworkView
             if (view.HopRulesTestInput(me, tick) is { } hopRules) return hopRules;   // sim/hop-rules capture aid --hop-rules-test (NetworkView.HopRulesTest.cs)
             if (view.StabRecoveryTestInput(me, tick) is { } stabRecovery) return stabRecovery;   // sim/stab-release capture aid --stab-recovery-test (NetworkView.StabRecoveryTest.cs)
             if (view.SwingTestInput(me, tick) is { } swingTest) return swingTest;   // anim/hammer-swing test aid --swing-test (NetworkView.SwingTest.cs)
+            if (view.KnifeGripCaptureInput(me, tick) is { } knifeGrip) return knifeGrip;   // knife-grip-1210 capture aid --knife-grip-capture (NetworkView.KnifeGrip.cs)
             if (view.StompMoveTestInput(me, tick) is { } stompMove) return stompMove;   // anim/stomp-to-move test aid --stomp-move-test (NetworkView.StompMoveTest.cs)
             if (view.CameraTestInput(me, tick) is { } cameraTest) return cameraTest;   // camera/hop-and-walls test aid --camera-test (NetworkView.CameraTest.cs)
             if (view.FireTestInput(me, tick) is { } fireTest) return fireTest;   // fx/weapon-visuals capture aid --fire-test (NetworkView.PowerGlow.cs)

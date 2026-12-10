@@ -254,6 +254,7 @@ public partial class NetworkView
         (Vector3 Eye, Vector3 Target)? extrasView = null;
         ExtrasSpectateView(me, ref extrasView);   // EXTRAS-HOOK: an added content's own spectator view (nothing in a faithful build)
         if (extrasView is not null) return extrasView;
+        if (KnifeGripCameraView() is { } knifeCam) return knifeCam;   // knife-grip-1210 capture aid (NetworkView.KnifeGrip.cs): the fixed side view of the own body
         if (BraceTestCameraView() is { } braceCam) return braceCam;   // --brace-turn-cam (NetworkView.BraceTurnTest.cs): the fixed world camera once the stance has started
         if (Spectate is null || _gameSpace is null) return null;
         _spectateAngle += delta;
