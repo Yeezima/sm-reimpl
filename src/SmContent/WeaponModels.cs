@@ -353,7 +353,7 @@ public sealed record BodyMarker(string Name, string Bone, Matrix4x4 Local);
 /// as for the Chaos armour; **supported by evidence**: the parts of every readable weapon fit together only so). Skinned
 /// blocks (chain teeth): identity, the vertices are in the bind pose in root space.</param>
 /// <param name="Skinned">Skinned to the weapon's own bones (chainsword teeth); drawn static in the bind pose (the chain's motion is not reproduced).</param>
-/// <param name="Simulated">A type-2 block (cables, ammunition belts) the original simulates; drawn rigid in the bind pose (**placeholder**).</param>
+/// <param name="Simulated">A type-2 block (cables, ammunition belts) the original simulates; the client does not draw it on a held weapon (no-cables-1210, owner) unless `--weapon-cables` (rigid in the bind pose, **placeholder**).</param>
 /// <param name="Visible">Drawn in the default look: near detail level, renderable, and not upgrade geometry.</param>
 public sealed record WeaponPart(int BlockIndex, string Node, Matrix4x4 ToRoot, bool Skinned, bool Simulated, bool Visible, string? HiddenBecause);
 
