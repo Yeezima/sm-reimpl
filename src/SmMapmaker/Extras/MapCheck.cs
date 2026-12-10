@@ -267,6 +267,17 @@ public static class MapCheck
         }
         r.Facts.Add($"Spawn spots: Marines {spotsBySide.GetValueOrDefault(Team.SpaceMarines)?.Count ?? 0}, Chaos {spotsBySide.GetValueOrDefault(Team.Chaos)?.Count ?? 0}. Capture points: {content.ControlPoints.Count}. Spawn doors: {content.Blockers.Count}. Kill zones: {content.KillRegions.Count(k => k.Name != "cm_kill_floor")}.");
         r.Facts.Add($"Anyone who falls {CustomMap.KillFloorDepth:0} m below the lowest floor dies, so open edges are safe to leave.");
+        // shoot-through objects (mapmaker-cover-mark-1210): a count, and a warning for a mark that does nothing
+        int shootMarked = map.ShootThroughIds.Count + map.ShootThroughEmpty.Count;
+        if (shootMarked > 0)
+            r.Facts.Add($"Shoot-through: {shootMarked} object{(shootMarked == 1 ? "" : "s")} that lascannon, stalker bolter and Kraken bolt shots pass (one crate's cost each).");
+        if (map.ShootThroughEmpty.Count > 0)
+        {
+            var empty = map.ShootThroughEmpty.Select(id => map.Document.Find(id)).OfType<MapObject>().ToList();
+            bool one = empty.Count == 1;
+            r.Issues.Add(new Issue(Severity.Warning, "shoot-empty", $"{ShootThrough.Names(empty)} {(one ? "is" : "are")} shoot-through but {(one ? "has" : "have")} nothing solid (hidden, or missing on this PC), so the mark does nothing.",
+                "Show the object, or take the mark off (select it and press Shift+C).", [.. map.ShootThroughEmpty]));
+        }
         foreach (var n in map.Notes) r.Issues.Add(new Issue(Severity.Info, "note", n));
         foreach (var m in map.Document.Modes.Where(m => !MapDocument.KnownModes.Contains(m)))
             r.Issues.Add(new Issue(Severity.Info, "unknown-mode", $"Game mode \"{m}\" is not known to this version, so nothing is checked for it and it cannot be play-tested here."));

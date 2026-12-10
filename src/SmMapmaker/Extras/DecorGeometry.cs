@@ -30,7 +30,22 @@ public sealed class DecorResult
     /// <summary>The source data the triangles were made from, by name: a hash of each used mesh block of the install, each model file and each original collision.</summary>
     public SortedDictionary<string, string> Sources { get; } = new(StringComparer.Ordinal);
 
-    public void Clear() { Placements.Clear(); Vertices.Clear(); Indices.Clear(); Sources.Clear(); }
+    /// <summary>
+    /// Which object each run of <see cref="Indices"/> came from (index start, count; in order; consecutive runs of one object merged): the compiler moves a shoot-through object's triangles out of
+    /// the level into a prop of its own (<see cref="CustomMap"/>, mapmaker-cover-mark-1210). Recorded for every object, marked or not, so the decoration never depends on the marks.
+    /// </summary>
+    public List<(string ObjectId, int Start, int Count)> ObjectRanges { get; } = [];
+
+    /// <summary>Records that <see cref="Indices"/> from <paramref name="start"/> to the end belong to <paramref name="objectId"/>.</summary>
+    internal void Claim(string objectId, int start)
+    {
+        int count = Indices.Count - start;
+        if (count <= 0) return;
+        if (ObjectRanges.Count > 0 && ObjectRanges[^1] is var last && last.ObjectId == objectId && last.Start + last.Count == start) ObjectRanges[^1] = (objectId, last.Start, last.Count + count);
+        else ObjectRanges.Add((objectId, start, count));
+    }
+
+    public void Clear() { Placements.Clear(); Vertices.Clear(); Indices.Clear(); Sources.Clear(); ObjectRanges.Clear(); }
 
     /// <summary>
     /// First 8 bytes of SHA-256 over the **source data** of the triangles (the install's mesh blocks, the model files, the original collision), not the transformed result: floating-point
@@ -224,6 +239,7 @@ public static class DecorGeometry
                     }
                 int before = result.Indices.Count;
                 Sm1Geometry.AddTriangles(scene, visuals, world, result.Vertices, result.Indices);
+                result.Claim(objectId, before);
                 if (result.Indices.Count == before && !Sm1Geometry.AllSky(scene, visuals))
                     Problem("empty-sm1-definition", $"The Space Marine definition '{asset.Definition}' (used by '{name}', {objectId}) has no triangles to collide with on this PC.");
             }
@@ -256,9 +272,10 @@ public static class DecorGeometry
                 if (!solid) continue;
                 budget.Add(m.Vertices.Length, m.Indices.Length);
                 if (m.Indices.Length == 0) Problem("empty-asset", $"The imported model '{id}' has no triangles.");
-                int first = result.Vertices.Count;
+                int first = result.Vertices.Count, firstIndex = result.Indices.Count;
                 foreach (var v in m.Vertices) { var (x, y, z) = DetMath.Transform(v.X, v.Y, v.Z, world); result.Vertices.Add(DetMath.Grid(x, y, z)); }
                 foreach (int i in m.Indices) result.Indices.Add(first + i);
+                result.Claim(objectId, firstIndex);
             }
         }
 
@@ -286,9 +303,10 @@ public static class DecorGeometry
                 cutTriangles[prefab.Id] = cut;
             }
             budget.Add(cut.Vertices.Length, cut.Indices.Length);
-            int first = result.Vertices.Count;
+            int first = result.Vertices.Count, firstIndex = result.Indices.Count;
             foreach (var v in cut.Vertices) { var (x, y, z) = DetMath.Transform(v.X, v.Y, v.Z, world); result.Vertices.Add(DetMath.Grid(x, y, z)); }
             foreach (int i in cut.Indices) result.Indices.Add(first + i);
+            result.Claim(objectId, firstIndex);
         }
     }
     /// <summary>The object's world matrix, in double, through <see cref="DetMath"/>: its local matrix times its parent chain's (row vectors), the same on every OS.</summary>
