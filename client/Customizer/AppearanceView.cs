@@ -415,7 +415,7 @@ public sealed partial class AppearanceView : Control
         var sets = race.PredefinedSets.ToList();
         if (sets.Count > 0)
         {
-            _panel.AddChild(Heading("WHOLE ARMOUR SETS (pieces, colours and badges fixed)"));
+            _panel.AddChild(Heading(UiText.Old ? "WHOLE ARMOUR SETS (pieces, colours and badges fixed)" : "Whole armour sets (pieces, colours and badges fixed)"));   // M1 review repairs: one case for the heading (sentence case at the hint level)
             if (AppearanceEdits.Locked(look))
             {
                 var none = new UiKit.Row("No set - customize", [], false, true) { Focused = () => ShowTextCard("No set", "Leave the whole set and edit parts, colours and badges again.") };
