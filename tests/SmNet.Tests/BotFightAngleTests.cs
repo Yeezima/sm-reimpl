@@ -182,6 +182,22 @@ public class BotFightAngleTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Far_beyond_the_ideal_range_the_bot_steps_in_obliquely_not_straight_at_the_enemy()
+    {
+        var enemy = new Vector3(0, 50, 0);
+        var me = Vector3.Zero;
+        var step = BotFightAngle.Pick(me, enemy, MathF.PI, 15f, [], 0, OpenFloor, _ => true)!.Value;
+        float before = 50f, after = Vector2.Distance(new(step.Spot.X, step.Spot.Y), new(enemy.X, enemy.Y));
+        float heading = MathF.Abs(MathF.Atan2(step.Spot.X, step.Spot.Y)) / Deg;   // degrees off the straight line (+y)
+        output.WriteLine($"approach step {step.Spot}: {before - after:F1} m nearer, {heading:F0} deg off the straight line");
+        Assert.True(before - after >= 5f, "it closes in");
+        Assert.InRange(heading, 15f, 60f);
+        // Every oblique step blocked from sight: the straight one is still taken.
+        var straight = BotFightAngle.Pick(me, enemy, MathF.PI, 15f, [], 0, OpenFloor, s => MathF.Abs(s.X) < 0.5f)!.Value;
+        Assert.True(MathF.Abs(straight.Spot.X) < 0.5f);
+    }
+
+    [Fact]
     public void Teammates_on_the_same_enemy_spread_round_it_instead_of_stacking()
     {
         var enemy = new Vector3(0, 30, 0);

@@ -167,7 +167,12 @@ public sealed partial class ClassicBotBrain
         float to = Flat(me.Position, spot);
         if (to <= BotAngleRules.Arrive) _angleArrived = true;
         else if (to > BotAngleRules.Leave) _angleArrived = false;
-        if (_angleArrived) { _botAngleHolds = true; _angleHoldTicks++; return null; }
+        if (_angleArrived)
+        {
+            // An approach step reached while still far beyond the ideal range: the next step at once (no 5-8 s stand-off at long range).
+            if (Flat(me.Position, target.Position) > ideal * (1f + BotAngleRules.RangeFit) + BotAngleRules.ApproachBeyond) _angleAt = double.NegativeInfinity;
+            _botAngleHolds = true; _angleHoldTicks++; return null;
+        }
         if (to < _angleBest - 0.3f) { _angleBest = to; _angleProgressAt = now; }
         else if (now - _angleProgressAt > BotAngleRules.NoProgress) { _angleSpot = null; _angleDrops++; _angleRetryAt = now + BotAngleRules.Retry; return null; }
         var (dir, speed, arrived, _) = BotSteer(me, spot, $"angle on P{target.PlayerId}");

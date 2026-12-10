@@ -57,6 +57,12 @@ public static class BotAngleRules
     public const double Retry = 1.0;
     /// <summary>Seconds between the checks that the spot still sees the enemy at a fitting range (ours).</summary>
     public const double Recheck = 0.5;
+    /// <summary>Metres beyond the ideal range's far fit at which the pick is an approach step instead of a spot on the ideal range's ring (ours: the ring is out of reach).</summary>
+    public const float ApproachBeyond = 8f;
+    /// <summary>Metres of an approach step (ours).</summary>
+    public const float ApproachStep = 12f;
+    /// <summary>Degrees off the line to the enemy at which approach steps are tried (ours: oblique first, the straight step last with a penalty).</summary>
+    public static readonly float[] ApproachOffsets = [35f, -35f, 55f, -55f, 20f, -20f, 0f];
     /// <summary>Metres (flat) from the enemy within which teammates count for the spread (ours).</summary>
     public const float MateNear = 40f;
 
@@ -139,6 +145,9 @@ public static class BotFightAngle
         const float Deg = MathF.PI / 180f;
         float fromEnemy = BotBusyRules.YawTo(enemy, me) ?? enemyYaw;
         int sideFirst = (seed & 1) == 0 ? 1 : -1;
+        // Far beyond the ideal range: an oblique step toward the enemy, not straight at it (the ring at the ideal range is out of reach).
+        if (Flat(me, enemy) > ideal * (1f + BotAngleRules.RangeFit) + BotAngleRules.ApproachBeyond)
+            return Approach(me, enemy, enemyYaw, ideal, mates, sideFirst, snap, sees, covered);
         BotAngleSpot? best = null;
         foreach (float offDeg in BotAngleRules.Offsets)
         {
@@ -164,6 +173,37 @@ public static class BotFightAngle
                 if (sep < BotAngleRules.MateSpread) score -= (BotAngleRules.MateSpread - sep) / BotAngleRules.MateSpread * 1.5f;
                 if (Flat(spot, m) < BotAngleRules.MateClear) score -= 1f;
             }
+            if (best is null || score > best.Value.Score) best = new BotAngleSpot(spot, score, cover, off);
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The approach from far beyond the ideal range (ours): points <see cref="BotAngleRules.ApproachStep"/> m from the bot at <see cref="BotAngleRules.ApproachOffsets"/> degrees off the line to the
+    /// enemy (the straight step last, with a penalty), on the graph and seeing the enemy, scored for the metres gained, a line of fire from the side, a wall beside it and room from teammates.
+    /// </summary>
+    static BotAngleSpot? Approach(V3 me, V3 enemy, float enemyYaw, float ideal, IReadOnlyList<V3> mates, int sideFirst, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? covered)
+    {
+        const float Deg = MathF.PI / 180f;
+        float toEnemy = BotBusyRules.YawTo(me, enemy) ?? 0f;
+        float now = Flat(me, enemy);
+        BotAngleSpot? best = null;
+        foreach (float offDeg in BotAngleRules.ApproachOffsets)
+        {
+            float a = toEnemy + offDeg * sideFirst * Deg;
+            var want = new V3(me.X - MathF.Sin(a) * BotAngleRules.ApproachStep, me.Y + MathF.Cos(a) * BotAngleRules.ApproachStep, me.Z);
+            if (snap(want) is not { } spot) continue;
+            float walk = Flat(spot, me);
+            if (walk > BotAngleRules.MaxWalk || walk < 3f) continue;
+            float gained = now - Flat(spot, enemy);
+            if (gained < 2f || Flat(spot, enemy) < ideal * (1f - BotAngleRules.RangeFit)) continue;
+            if (!sees(spot)) continue;
+            float off = BotAngleRules.OffFacing(enemy, enemyYaw, spot);
+            float score = gained / BotAngleRules.ApproachStep + MathF.Min(off, 120f) / 90f * 0.5f;
+            if (offDeg == 0f) score -= 0.4f;                                  // not straight at the enemy
+            bool cover = covered?.Invoke(spot) ?? false;
+            if (cover) score += 0.6f;
+            foreach (var m in mates) if (Flat(spot, m) < BotAngleRules.MateClear) score -= 1f;
             if (best is null || score > best.Value.Score) best = new BotAngleSpot(spot, score, cover, off);
         }
         return best;
