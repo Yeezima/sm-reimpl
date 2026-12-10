@@ -52,7 +52,9 @@ public static class ConceptArt
     }
 
     /// <summary>A nine-patch style of a painted piece, or null when the piece is missing. <paramref name="margin"/> is the stretchable-corner size in the texture's pixels, <paramref name="content"/> the text's margins.</summary>
-    public static StyleBoxTexture? Patch(string name, Vector2 margin, Vector2 content, Color? modulate = null, bool center = true)
+    /// <param name="ink">The face the plate's words are drawn in, and <paramref name="inkSize"/> their size: the margins move the words by that face's ink offset (<see cref="UiText.CentreOffset"/>), once.
+    /// Null (a caller that centres the words itself, a painted plate, a title that calls <see cref="UiText.InkCentre"/>): no offset (classic-ui-1210 M1 review repairs: the offset was the row face's on every plate).</param>
+    public static StyleBoxTexture? Patch(string name, Vector2 margin, Vector2 content, Color? modulate = null, bool center = true, Font? ink = null, int inkSize = 0)
     {
         if (Get(name) is not { } tex) return null;
         var sb = new StyleBoxTexture
@@ -62,7 +64,7 @@ public static class ConceptArt
         };
         // Text never touches the plate's border (ui-core 2026-11-20): at least the page's inset, 4 concept pixels at the sides and 2 above and below; a caller that passes zero lays the text out itself.
         if (content != Vector2.Zero) content = new Vector2(Mathf.Max(content.X, PaintedButtons.Inset.X * PaintedButtons.ConceptPx), Mathf.Max(content.Y, PaintedButtons.Inset.Y * PaintedButtons.ConceptPx));
-        float d = content == Vector2.Zero ? 0f : UiText.CentreOffset(UiText.RowFont, UiType.Px(UiType.Plate));   // classic-ui-1210 M1: the words' capitals in the plate's middle (the measured offset of the row face)
+        float d = content == Vector2.Zero || ink is null ? 0f : UiText.CentreOffset(ink, inkSize);   // classic-ui-1210 M1: the words' capitals in the plate's middle (the measured offset of the plate's own face)
         sb.ContentMarginLeft = content.X; sb.ContentMarginRight = content.X; sb.ContentMarginTop = content.Y + Mathf.Max(0f, 2f * d); sb.ContentMarginBottom = content.Y + Mathf.Max(0f, -2f * d);
         return sb;
     }
@@ -387,12 +389,13 @@ public static partial class Steel
             var cornerMargin = tab ? new Vector2(30f, 12f) : new Vector2(40f, 14f);
             var contentMargin = new Vector2(mx, my);
             string dark = tab ? "tab-dark" : "button-dark", gold = tab ? "tab-gold" : "button-gold";
-            t.SetStylebox("normal", type, (StyleBox?)ConceptArt.Patch(dark, cornerMargin, contentMargin) ?? new SteelStyle(Kind.Dark, 7f, mx, my));
-            t.SetStylebox("hover", type, (StyleBox?)ConceptArt.Patch(dark, cornerMargin, contentMargin, ConceptArt.Warm) ?? new SteelStyle(Kind.Hot, 7f, mx, my));
-            t.SetStylebox("pressed", type, (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
-            t.SetStylebox("hover_pressed", type, (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
-            t.SetStylebox("focus", type, tab ? new SteelStyle(Kind.Rim, 7f, mx, my) : (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
-            t.SetStylebox("disabled", type, (StyleBox?)ConceptArt.Patch(dark, cornerMargin, contentMargin, new Color(0.5f, 0.5f, 0.5f)) ?? new SteelStyle(Kind.Off, 7f, mx, my));
+            int inkPx = UiType.Px(RampSize(size));   // the plates' words: the theme face at the type's size (the ink offset of that face, once)
+            t.SetStylebox("normal", type, (StyleBox?)ConceptArt.Patch(dark, cornerMargin, contentMargin, ink: face, inkSize: inkPx) ?? new SteelStyle(Kind.Dark, 7f, mx, my));
+            t.SetStylebox("hover", type, (StyleBox?)ConceptArt.Patch(dark, cornerMargin, contentMargin, ConceptArt.Warm, ink: face, inkSize: inkPx) ?? new SteelStyle(Kind.Hot, 7f, mx, my));
+            t.SetStylebox("pressed", type, (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin, ink: face, inkSize: inkPx) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
+            t.SetStylebox("hover_pressed", type, (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin, ink: face, inkSize: inkPx) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
+            t.SetStylebox("focus", type, tab ? new SteelStyle(Kind.Rim, 7f, mx, my) : (StyleBox?)ConceptArt.Patch(gold, cornerMargin, contentMargin, ink: face, inkSize: inkPx) ?? new SteelStyle(Kind.Gold, 7f, mx, my));
+            t.SetStylebox("disabled", type, (StyleBox?)ConceptArt.Patch(dark, cornerMargin, contentMargin, new Color(0.5f, 0.5f, 0.5f), ink: face, inkSize: inkPx) ?? new SteelStyle(Kind.Off, 7f, mx, my));
             t.SetFontSize("font_size", type, RampSize(size));
             t.SetColor("font_color", type, Text);
             t.SetColor("font_hover_color", type, White);
@@ -403,7 +406,7 @@ public static partial class Steel
         }
         // The primary action (APPLY, CONFIRM LOADOUT): gold at rest, the focus a ring over it.
         t.SetTypeVariation(PrimaryType, "Button");
-        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed" }) t.SetStylebox(state, PrimaryType, (StyleBox?)ConceptArt.Patch("button-gold", new Vector2(40f, 14f), new Vector2(22f, 10f)) ?? new SteelStyle(Kind.Gold, 7f, 22f, 10f));
+        foreach (var state in new[] { "normal", "hover", "pressed", "hover_pressed" }) t.SetStylebox(state, PrimaryType, (StyleBox?)ConceptArt.Patch("button-gold", new Vector2(40f, 14f), new Vector2(22f, 10f), ink: face, inkSize: UiType.Px(ButtonSize)) ?? new SteelStyle(Kind.Gold, 7f, 22f, 10f));
         t.SetStylebox("focus", PrimaryType, new SteelStyle(Kind.Rim, 7f, 22f, 10f));
         t.SetStylebox("disabled", PrimaryType, new SteelStyle(Kind.Off, 7f, 22f, 10f));
         t.SetFontSize("font_size", PrimaryType, ButtonSize);

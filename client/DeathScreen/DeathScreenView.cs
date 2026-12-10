@@ -57,7 +57,7 @@ public sealed partial class DeathScreenView : Control
     public float MeasureVirtual(string text, int level)
     {
         if (_font is null || text.Length == 0) return 0f;
-        return _font.GetStringSize(text, HorizontalAlignment.Left, -1, UiType.Px(level)).X / MathF.Max(0.01f, _scale);
+        return _font.GetStringSize(text, HorizontalAlignment.Left, -1, UiType.PxInMatch(level)).X / MathF.Max(0.01f, _scale);
     }
 
     /// <summary>Lays out <paramref name="input"/> for the current window (the view's own measure); null before the view is in the tree.</summary>
@@ -293,7 +293,7 @@ public sealed partial class DeathScreenView : Control
     void Text(string text, DeathBox box, int level, Color colour, bool outline = false)
     {
         if (_font is null || text.Length == 0) return;
-        int px = UiType.Px(level);
+        int px = UiType.PxInMatch(level);
         var pos = new Vector2(MathF.Round(box.X0 * _scale), Baseline(box, px));
         if (outline) DrawStringOutline(_font, pos, text, HorizontalAlignment.Left, -1, px, Math.Max(2, px / 6), Shadow);
         DrawString(_font, pos, text, HorizontalAlignment.Left, -1, px, colour);
@@ -303,7 +303,7 @@ public sealed partial class DeathScreenView : Control
     void Centred(string text, DeathBox box, int level, Color colour, bool emboss = false)
     {
         if (_font is null || text.Length == 0) return;
-        int px = UiType.Px(level);
+        int px = UiType.PxInMatch(level);
         float w = _font.GetStringSize(text, HorizontalAlignment.Left, -1, px).X;
         var pos = new Vector2(MathF.Round((box.X0 + box.X1) / 2f * _scale - w / 2f), Baseline(box, px));
         if (emboss)

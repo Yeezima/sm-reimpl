@@ -27,6 +27,18 @@ public static class UiText
     /// <summary>The lettering of before M1 (<c>--old-menu-text</c>, read once); the UI self-test may set it.</summary>
     public static bool Old { get => _old ??= OS.GetCmdlineUserArgs().Contains("--" + OldSwitch); set => _old = value; }
 
+    /// <summary>
+    /// Runs <paramref name="build"/> as if <c>--old-menu-text</c> were on (M1 review repairs, B2): the in-match screens (Warfront's battle, duel, XP, squad and spectate readouts, its in-match panels,
+    /// the archived Musou panels) keep the lettering of before M1, so their theme is built once with the restore switch held on. Nothing cached inside depends on the switch.
+    /// </summary>
+    public static T WithOld<T>(Func<T> build)
+    {
+        bool? was = _old;
+        _old = true;
+        try { return build(); }
+        finally { _old = was; }
+    }
+
     /// <summary>The levels of the ramp.</summary>
     public enum Role { Title, Header, Row, Value, Small, Tag, Score }
 

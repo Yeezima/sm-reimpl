@@ -211,6 +211,6 @@ public sealed partial class ScoreboardView : Control
         float ascent = font.GetAscent(px), descent = font.GetDescent(px);
         var at = S(x, cy);
         float left = align < 0 ? at.X : align == 0 ? at.X - w / 2f : at.X - w;
-        DrawString(font, new Vector2(left, at.Y + (ascent - descent) / 2f), text, HorizontalAlignment.Left, -1, px, colour);
+        DrawString(font, new Vector2(left, at.Y + (ascent - descent) / 2f + UiText.CentreOffset(font, px)), text, HorizontalAlignment.Left, -1, px, colour);   // classic-ui-1210 M1 review repairs: the capitals in the middle of the line (the face's measured offset; none under --old-menu-text)
     }
 }

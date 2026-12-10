@@ -10,7 +10,8 @@ capitals and below the baseline. The baseline is the last ink row that still hol
 Checked: centred plates and buttons (text centred on its own control), the value of an option row (centred in its value pill,
 the arrows are a different colour and are not counted), centred labels on a plate (titles, the host screens' values) and the rows of
 the host screens (the label's inset from the plate's left against the last arrow's inset from its right). Left-aligned free text is
-listed with its gaps but not judged.
+listed with its gaps but not judged. Since the M1 review repairs, ink touching the box's edge (a plate's dark surround under dark ink)
+and, for a centred text, ink columns away from the run round the box's centre (gold arrows, rivets) are not counted as the text.
 
 usage: python -I padding_check.py <capture dir> [--tolerance 2] [--json out.json]
 Prints a table per capture and a summary; exit code 0 always (it reports, the lead judges).
@@ -39,6 +40,13 @@ def parse_audit(path):
             p = line.rstrip('\n').split('|')
             if len(p) < 11 or p[0] == 'scale':
                 continue
+            need = 0.0
+            if len(p) >= 12 and len(p[-2]) == 6 and all(c in '0123456789abcdef' for c in p[-2].lower()):
+                try:
+                    need = float(p[-1])   # the text's one-line width (audits written since the M1 review repairs)
+                    p = p[:-1]
+                except ValueError:
+                    pass
             kind, size, px, frac, face = p[0], p[1], p[2], p[3], p[4]
             ink, align, box, rect, node = p[-1], p[-2], p[-3], p[-4], p[-5]
             text = '|'.join(p[5:-5])
@@ -47,32 +55,61 @@ def parse_audit(path):
                 b = [float(v) for v in box.split(',')]
             except ValueError:
                 continue
-            items.append(dict(kind=kind, size=int(size), face=face, text=text, path=node, rect=r, box=b, align=align, ink=ink))
+            try:
+                wpx = float(px)
+            except ValueError:
+                wpx = float(size)
+            items.append(dict(kind=kind, size=int(size), px=wpx, face=face, text=text, path=node, rect=r, box=b, align=align, ink=ink, need=need))
     return items
 
 
-def ink_box(img, box, ink, tol=24):
-    """The ink's bounding box (x0, top, x1, baseline) of pixels near the ink colour inside box, or None."""
+def ink_box(img, box, ink, tol=24, window=None):
+    """The ink's bounding box (x0, top, x1, baseline) of pixels near the ink colour inside box, or None.
+
+    M1 review repairs: a piece of ink that touches the box's top or bottom edge (or its sides, when no window is given) is the plate's
+    surround or rim, not text (dark ink on a gold plate matched the plate's dark border), and is dropped while other ink remains; with a
+    window (x0, x1), the text's own width round the box's centre plus some slack, ink outside it (rivets, arrows of the text's colour) is
+    not counted."""
     W, H = img.size
     x0, y0 = max(0, int(round(box[0]))), max(0, int(round(box[1])))
     x1, y1 = min(W, int(round(box[0] + box[2]))), min(H, int(round(box[1] + box[3])))
     if x1 - x0 < 3 or y1 - y0 < 3:
         return None
+    sx0, sx1 = (max(x0, int(round(window[0]))), min(x1, int(round(window[1])))) if window else (x0, x1)
     px = img.load()
     tr, tg, tb = ink
-    rows = {}
-    xs = []
+    mask = set()
     for y in range(y0, y1):
-        n = 0
-        for x in range(x0, x1):
+        for x in range(sx0, sx1):
             r, g, b = px[x, y][:3]
             if abs(r - tr) + abs(g - tg) + abs(b - tb) <= tol:
-                n += 1
-                xs.append(x)
-        if n:
-            rows[y] = n
-    if not rows or len(xs) < 6:
+                mask.add((x, y))
+    if len(mask) < 6:
         return None
+    seen, inner = set(), set()
+    for start in mask:
+        if start in seen:
+            continue
+        piece, stack, edge = [], [start], False
+        seen.add(start)
+        while stack:
+            x, y = stack.pop()
+            piece.append((x, y))
+            if y in (y0, y1 - 1) or (window is None and x in (x0, x1 - 1)):
+                edge = True
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    q = (x + dx, y + dy)
+                    if q in mask and q not in seen:
+                        seen.add(q)
+                        stack.append(q)
+        if not edge:
+            inner.update(piece)
+    pts = inner if len(inner) >= 6 else mask
+    rows = {}
+    for x, y in pts:
+        rows[y] = rows.get(y, 0) + 1
+    xs = [x for x, _ in pts]
     busiest = max(rows.values())
     top = min(rows)
     base = max(y for y, n in rows.items() if n >= busiest * 0.25)
@@ -81,7 +118,12 @@ def ink_box(img, box, ink, tol=24):
 
 def measure(img, it, tol):
     b = it['box']
-    ib = ink_box(img, b, hex_rgb(it['ink']), tol)
+    window = None
+    slack = max(6.0, it['px'] * 0.4)
+    if it['need'] > 0 and not it['text'].startswith('[') and it['need'] + 2 * slack < b[2]:
+        cx = b[0] + b[2] / 2.0
+        window = (cx - it['need'] / 2.0 - slack, cx + it['need'] / 2.0 + slack)   # the text's width round the centre: a text off-centre by more than the slack still reads uneven
+    ib = ink_box(img, b, hex_rgb(it['ink']), tol, window)
     if ib is None:
         return None
     left = ib[0] - b[0]

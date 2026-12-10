@@ -155,9 +155,10 @@ public sealed partial class HostRuleRow : Button
         DrawString(font, new Vector2(end - ArrowW, baseline), RightArrow, HorizontalAlignment.Left, -1, size, ink);
         if (_changed)
         {
-            // The changed mark: a gold bar inside the plate's left end (the approved board), with the Reset plate as its word.
+            // The changed mark: a gold bar inside the plate's left end (the approved board), with the Reset plate as its word. It stands in the middle of the label's inset, equal air on both sides, so it never
+            // touches the first letter (M1 review repairs); the labels stay in one column with the unchanged rows'.
             float h = Size.Y * 0.56f, w = Mathf.Max(2f, Mathf.Round(3f * _s));
-            DrawRect(new Rect2(Inset * 0.42f, (Size.Y - h) / 2f, w, h), lit ? UiText.InkOnGold : UiText.GoldPlate);
+            DrawRect(new Rect2(Mathf.Round((Inset - w) / 2f), (Size.Y - h) / 2f, w, h), lit ? UiText.InkOnGold : UiText.GoldPlate);
         }
     }
 
@@ -326,8 +327,8 @@ public sealed partial class GameSettingsPage : ConceptPanelPage
             else
             {
                 var id = _session.RuleOf(def); var e = RuleCatalog.Of(id);
-                var steps = HostRuleSteps.Of(e);
-                row.SetValuesWords(steps, HostRuleSteps.Nearest(steps, _session.DraftRules[id]), v => HostRuleWords.Format(e, v));
+                var steps = HostRuleSteps.Shown(HostRuleSteps.Of(e), _session.DraftRules[id], out int at);   // an off-list value (a share code) shows as it is until it is stepped
+                row.SetValuesWords(steps, at, v => HostRuleWords.Format(e, v));
                 row.SetChanged(false);
                 row.SetLabelMark(_session.DraftRules[id] != e.Default);
             }
@@ -375,7 +376,9 @@ public sealed partial class GameSettingsPage : ConceptPanelPage
         var m = R(HostScreens.V(995f, 582f, 415f, 42f));
         More.Position = m.Position; More.Size = m.Size;
         StyleMore(s);
-        HostScreens.Place(_moreNote, R(HostScreens.V(922f, 636f, 560f, 28f)), UiText.Role.Small);
+        // The note under MORE MATCH RULES stays inside the frame (M1 review repairs): the More plate's width, wrapped to a second line when the hint level needs it (never stepped down: one level per kind of text).
+        HostScreens.Place(_moreNote, R(HostScreens.V(995f, 632f, 415f, 64f)), UiText.Role.Small);
+        _moreNote.AutowrapMode = TextServer.AutowrapMode.WordSmart; _moreNote.VerticalAlignment = VerticalAlignment.Top;
         _moreNote.AddThemeColorOverride("font_color", UiText.Muted);
         var a = R(HostScreens.V(535f, 765f, 232f, 61f)); var c = R(HostScreens.V(833f, 765f, 232f, 61f));
         Accept.Position = a.Position; Accept.Size = a.Size; Cancel.Position = c.Position; Cancel.Size = c.Size;
@@ -580,8 +583,8 @@ public sealed partial class MatchRulesPage : ConceptPanelPage
         foreach (var (row, def) in _rows)
         {
             var id = _session.RuleOf(def); var e = RuleCatalog.Of(id);
-            var steps = HostRuleSteps.Of(e);
-            row.SetValuesWords(steps, HostRuleSteps.Nearest(steps, _session.DraftRules[id]), v => HostRuleWords.Format(e, v));
+            var steps = HostRuleSteps.Shown(HostRuleSteps.Of(e), _session.DraftRules[id], out int at);   // an off-list value (a share code) shows as it is until it is stepped
+            row.SetValuesWords(steps, at, v => HostRuleWords.Format(e, v));
             row.SetChanged(_session.DraftRules[id] != e.Default);
         }
         _changed.Text = _session.DraftRules.IsDefault ? UiText.Small("No rules changed") : UiText.Small(HostRuleWords.ChangedText(_session.DraftRules));
@@ -626,7 +629,7 @@ public sealed partial class MatchRulesPage : ConceptPanelPage
         // The two columns of rules: Limits left; Armour and Loadout, then Capture Timings right. Rows at the board's 575 x 35 and pitch 39.
         // The rows' lettering: the row level when every row fits its plate with its Reset showing, else the group steps down one level (the ramp's fit rule, M0: "a label too long for its plate steps down one level as a group").
         float rowH = R(HostScreens.V(0f, 0f, 0f, 35f)).Size.Y, rowW = R(HostScreens.V(0f, 0f, 595f, 0f)).Size.X;
-        const float insetFactor = 0.6f;
+        const float insetFactor = 0.8f;   // the board's label inset (about 25 of a 30 px row): room for the changed rule's gold bar clear of the letters (M1 review repairs; 0.6 before)
         float ResetW(UiText.Role role) => Mathf.Max(R(HostScreens.V(0f, 0f, 83f, 0f)).Size.X * (role == UiText.Role.Row ? 1f : 0.85f), UiText.Width(role, "Reset") + 2f * UiText.Inset * 0.6f);
         float Column(HostRuleRow row, UiText.Role role) => row.WidestValue(role) + 2f * UiType.Snap(24);   // at least 20 window pixels between the value and each arrow
         RowRole = _rows.All(r => r.Row.NeedWidth(UiText.Role.Row, Column(r.Row, UiText.Role.Row), ResetW(UiText.Role.Row), rowH, insetFactor) <= rowW) ? UiText.Role.Row : UiText.Role.Small;

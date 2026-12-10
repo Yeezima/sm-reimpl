@@ -52,7 +52,7 @@ public sealed partial class WarfrontSquadHud : Control
     public WarfrontSquadHud(float lineLeft = 28f, float lineTop = 132f)
     {
         Name = "WarfrontSquadHud";
-        Theme = UiKit.Theme;
+        Theme = UiKit.HudTheme;   // classic-ui-1210 M1 review repairs (B2): in-match, the lettering of before M1
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsPreset(LayoutPreset.FullRect);
         var column = UiKit.VBox(4);

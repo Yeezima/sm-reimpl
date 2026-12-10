@@ -84,6 +84,12 @@ public static class UiType
     public static int Ramp(int unit) => !UiText.Old && unit is Label or Primary ? Value : unit;
 
     /// <summary>
+    /// A size of the table for an in-match screen (the death screens, Warfront's Fallen screen, the archived Musou panels): the table as it was before the ramp (36 and 48 stay 36 and 48), so those screens are
+    /// unchanged (owner default 3, 2026-12-10: "leave the in-game HUD, the death screen ... as they are"; M1 review repairs).
+    /// </summary>
+    public static int PxInMatch(int unit) => Snap(Mathf.RoundToInt(unit * TextScale));
+
+    /// <summary>
     /// A size in virtual pixels moved to the nearest one (within 3) that is a whole number of window pixels at the current <see cref="WindowScale"/>; sizes of the table already are, at every sixth.
     /// </summary>
     public static int Snap(int virtualPx, int atLeast = 6)

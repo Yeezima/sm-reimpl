@@ -157,7 +157,7 @@ public sealed partial class OptionsView
         w.CustomMinimumSize = new Vector2(0f, RowPitch * s);
         foreach (var l in w.GetChildren().OfType<Label>())
         {
-            bool caption = l.Text == "RENDERER";
+            bool caption = UiText.SameText(l.Text, "Renderer");
             l.AddThemeFontSizeOverride("font_size", UiType.Px(caption ? UiType.Label : UiType.Value)); l.AddThemeFontOverride("font", UiKit.ConceptFont());
             l.VerticalAlignment = VerticalAlignment.Center;
             if (caption) { l.OffsetRight = labelW; l.AddThemeColorOverride("font_color", new Color(0.93f, 0.92f, 0.89f)); }

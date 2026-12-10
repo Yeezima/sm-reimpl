@@ -131,12 +131,13 @@ public partial class MatchSummaryView : Control
 
     // ------------------------------------------------------------------ drawing
 
-    void Text(string text, float x, float baseline, float width, int size, Color colour, HorizontalAlignment align, bool head = false)
+    /// <param name="written">A name or a value from the match (a player's name, the nemesis, a weapon or a side): drawn exactly as it came, never re-cased (M1 review repairs).</param>
+    void Text(string text, float x, float baseline, float width, int size, Color colour, HorizontalAlignment align, bool head = false, bool written = false)
     {
         if (size < 4) return;
-        // classic-ui-1210 M1: the title, column tags and the big number in Oswald capitals, names as typed, the record's words back from capitals (one case per level); all capitals under --old-menu-text.
+        // classic-ui-1210 M1: the title, column tags and the big number in Oswald capitals, names and values as they came, the record's labels back from capitals (one case per level); all capitals under --old-menu-text.
         var font = head && !SmClient.Customizer.UiText.Old ? SmClient.Customizer.UiText.HeadFont : _font;
-        text = Fit(SmClient.Customizer.UiText.Old || head ? text.ToUpperInvariant() : SmClient.Customizer.UiText.TitleCaseIfCaps(text), size, width, font);
+        text = Fit(SmClient.Customizer.UiText.Old || head ? text.ToUpperInvariant() : written ? text : SmClient.Customizer.UiText.TitleCaseIfCaps(text), size, width, font);
         var outline = new Color(0, 0, 0, colour.A * 0.8f);
         int o = Math.Max(1, size / 22);
         foreach (var d in new[] { new Vector2(o, o), new Vector2(-o, o), new Vector2(o, -o), new Vector2(-o, -o) })
@@ -222,7 +223,7 @@ public partial class MatchSummaryView : Control
             if (alpha > 0.98f) _board.Row(this, new Rect2(left + 24f * s, y - 26f * s, w - 48f * s, 36f * s), rowNo % 2 == 1, row.IsViewer, s);
             rowNo++;
             var c = row.IsViewer ? new Color(SmClient.Customizer.Steel.GoldHi, alpha) : new Color(White, alpha);   // the own row is gold, as on the scoreboard
-            Text(Named(row.Name, row.IsViewer, (int)(22 * s), 290f * s), colName, y, 290f * s, (int)(22 * s), c, HorizontalAlignment.Left);
+            Text(Named(row.Name, row.IsViewer, (int)(22 * s), 290f * s), colName, y, 290f * s, (int)(22 * s), c, HorizontalAlignment.Left, written: true);   // the name as typed
             Text(row.Class, colClass, y, 160f * s, (int)(16 * s), new Color(Dim, alpha), HorizontalAlignment.Left);
             Text(CountUp.Value(row.Kills, firstStage).ToString(), colKills - 70f * s, y, 70f * s, (int)(22 * s), c, HorizontalAlignment.Right);
             Text(CountUp.Value(row.Deaths, firstStage).ToString(), colDeaths - 80f * s, y, 80f * s, (int)(22 * s), c, HorizontalAlignment.Right);
@@ -253,7 +254,7 @@ public partial class MatchSummaryView : Control
             Text(line.Label, left + 44f * s, y, 256f * s, (int)(22 * s), new Color(Grey, alpha), HorizontalAlignment.Left);
             bool has = line.Value is not null;
             var c = has ? line.Colour ?? White : Dim;
-            Text(has ? line.Value! : "—", left + 300f * s, y, w - 344f * s, (int)(22 * s), new Color(c, alpha), HorizontalAlignment.Right);
+            Text(has ? line.Value! : "—", left + 300f * s, y, w - 344f * s, (int)(22 * s), new Color(c, alpha), HorizontalAlignment.Right, written: true);   // the nemesis, weapon and class as they came
             y += 34f * s;   // nine rows (Seize Ground adds SEIZED) end at y 384, above the note at 424
         }
         if (data.Note is { } note)

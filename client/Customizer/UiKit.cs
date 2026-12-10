@@ -52,6 +52,13 @@ public static partial class UiKit
 
     public static Theme Theme => _theme ??= BuildTheme();
 
+    static Theme? _hudTheme;
+    /// <summary>
+    /// classic-ui-1210 M1 review repairs (B2; owner default 3, "leave the in-game HUD ... as they are"): the theme of the in-match screens (Warfront's HUD and in-match panels, the archived Musou panels):
+    /// the menus' theme as it was before M1 (the squeezed Oswald lettering at the old sizes), built once with the restore switch held on. <see cref="FitMenuText"/> raises its sizes with the menus'.
+    /// </summary>
+    public static Theme HudTheme => _hudTheme ??= UiText.WithOld(BuildTheme);
+
     public static StyleBoxFlat Box(Color fill, Color border, int borderWidth = 2, int margin = 12, int radius = 0)
     {
         var box = new StyleBoxFlat { BgColor = fill, BorderColor = border, AntiAliasing = false };
@@ -171,16 +178,18 @@ public static partial class UiKit
         l.AddThemeFontOverride("font", TitleFace()); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiText.Old ? UiType.Label : UiType.Title));   // classic-ui-1210 M1: a plate title is the title level
         SteelBackdrop.EmbossTitle(l);
         if (ink is { } c) l.AddThemeColorOverride("font_color", c);
-        if (ConceptArt.Patch("opt-plate-blank", new Vector2(60f, 30f), new Vector2(40f, 10f)) is { } plate) l.AddThemeStyleboxOverride("normal", plate);
+        // M1 review repairs: the title level's capitals clear the plate's painted chamfers (the side inset is the corner's own 60, 40 before; the squeezed old lettering keeps 40).
+        if (ConceptArt.Patch("opt-plate-blank", new Vector2(60f, 30f), new Vector2(UiText.Old ? 40f : 64f, 10f)) is { } plate) l.AddThemeStyleboxOverride("normal", plate);
         UiText.InkCentre(l, TitleFace(), UiType.Px(UiText.Old ? UiType.Label : UiType.Title));   // classic-ui-1210 M1: the capitals in the plate's middle
         return l;
     }
 
-    public static Label Text(string text, int size = BodySize, Color? colour = null, HorizontalAlignment align = HorizontalAlignment.Left, bool wrap = false)
+    /// <param name="written">A name (a player's, a loadout's, a saved look's): shown exactly as typed (<see cref="UiText.AsWritten"/>), never re-cased.</param>
+    public static Label Text(string text, int size = BodySize, Color? colour = null, HorizontalAlignment align = HorizontalAlignment.Left, bool wrap = false, bool written = false)
     {
         int level = UiType.Level(size);
         // classic-ui-1210 M1: an all-capitals text from older code is put back into words (Title Case at the row levels, sentence case for hints and captions); a text in words is kept as written.
-        var l = new Label { Text = UiText.Old ? text : level <= UiType.Caption ? UiText.SentenceCase(text) : UiText.TitleCaseIfCaps(text), HorizontalAlignment = align, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var l = new Label { Text = written ? UiText.AsWritten(text) : UiText.Old ? text : level <= UiType.Caption ? UiText.SentenceCase(text) : UiText.TitleCaseIfCaps(text), HorizontalAlignment = align, MouseFilter = Control.MouseFilterEnum.Ignore };
         l.AddThemeFontOverride("font", ConceptFont());   // ui/overhaul: one lettering in every menu
         l.AddThemeFontSizeOverride("font_size", UiType.Px(level));
         if (colour is { } c) l.AddThemeColorOverride("font_color", c);
@@ -333,9 +342,10 @@ public static partial class UiKit
         }
 
         /// <param name="glyph">The icon at the left (a check for the selected row, a padlock for a locked one); every state also has its word in <paramref name="tags"/>.</param>
-        public Row(string title, IEnumerable<string> tags, bool selected, bool enabled, Glyph.Kind? glyph = null, Color? tagColour = null, Color[]? swatches = null)
+        /// <param name="written">The title is a name (a player's, a loadout's, a saved look's): shown exactly as typed, not in Title Case (M1 review repairs).</param>
+        public Row(string title, IEnumerable<string> tags, bool selected, bool enabled, Glyph.Kind? glyph = null, Color? tagColour = null, Color[]? swatches = null, bool written = false)
         {
-            Text = UiText.Row(title);   // one case per level (classic-ui-1210 M1: Title Case rows)
+            Text = written ? UiText.AsWritten(title) : UiText.Row(title);   // one case per level (classic-ui-1210 M1: Title Case rows; a name as typed)
             Alignment = HorizontalAlignment.Left;
             ClipText = true;
             FocusMode = FocusModeEnum.All;
