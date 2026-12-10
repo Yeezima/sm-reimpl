@@ -37,6 +37,9 @@ public partial class NetworkView
     readonly HashSet<int> _pickupSeen = new();
     readonly List<int> _pickupGone = new();
     readonly Dictionary<int, Mesh?> _pickupModels = new();
+    /// <summary>pickup-icons-1210: each type's drawn box (the model's bounds in the drop's own space, game metres, Z up; the stand-in box's when there is no model), for the icon over it.</summary>
+    readonly Dictionary<int, Aabb> _pickupBounds = new();
+    readonly Vector3[] _pickupCorners = new Vector3[4];
     Task<(Dictionary<string, CSystem> Systems, Dictionary<string, byte[]> Decals, List<string> Failures)>? _pickupFxLoad;
     bool _pickupFxReady;
     Label? _pickupPrompt;
@@ -116,7 +119,10 @@ public partial class NetworkView
             mesh = _weaponAssets.Get(attachment)?.Mesh;
         }
         _pickupModels[type] = mesh;
-        GD.Print($"pickups: type {type} drawn {(mesh is null ? "as the placeholder box" : "with its original model")}");
+        // pickup-icons-1210: the box the icon floats over (the stand-in box: PickupView's 0.5 x 0.3 x 0.3 m, standing on the drop's position).
+        var bounds = mesh?.GetAabb() is { } b && b.Size.Z > 0.01f ? b : new Aabb(new Vector3(-0.25f, -0.15f, 0f), new Vector3(0.5f, 0.3f, PickupMarkRules.PlaceholderTop));
+        _pickupBounds[type] = bounds;
+        GD.Print($"pickups: type {type} drawn {(mesh is null ? "as the placeholder box" : "with its original model")}; bounds {bounds.Position.X:F2},{bounds.Position.Y:F2},{bounds.Position.Z:F2} size {bounds.Size.X:F2} x {bounds.Size.Y:F2} x {bounds.Size.Z:F2} m (top {bounds.End.Z:F2})");
         return mesh;
     }
 
@@ -161,20 +167,49 @@ public partial class NetworkView
     }
 
     /// <summary>
-    /// Fidelity close-out A7: the world icon of every drop this view draws (a model is up), for a living viewer within <see cref="PickupMarkRules.Range"/>, anchored
-    /// <see cref="PickupMarkRules.Height"/> over the drop and skipped when behind the camera. Seen through walls, as the player decorators are (ours: the engine's occlusion test is not in the data).
+    /// Fidelity close-out A7: the world icon of every drop this view draws (a model is up), for a living viewer within <see cref="PickupMarkRules.Range"/>, skipped when behind the camera.
+    /// Seen through walls, as the player decorators are (ours: the engine's occlusion test is not in the data). pickup-icons-1210 (owner 2026-12-10): the mark's point is where the icon's
+    /// bottom middle goes: over the middle of the drop's model, <see cref="PickupMarkRules.Gap"/> above its top, raised on the screen when the model's top would reach it
+    /// (<see cref="PickupMarkRules.IconBottom"/>). <c>--old-pickup-icons</c>: the point <see cref="PickupMarkRules.Height"/> over the drop's position, where the symbol's origin went.
     /// </summary>
     void PickupMarkerFrame(Hud.Frame f, PlayerState me)
     {
         if (_client is null || _camera is null || _gameSpace is null || _config?.Pickups is not { } spec || _pickupViews.Count == 0 || !ContentProfiles.ClassicPvp(MatchExtras)) return;   // Classic PvP only
+        bool old = Hud.OldPickupIcons;
+        float viewHeight = GetViewport().GetVisibleRect().Size.Y;
         foreach (var p in _client.Pickups)
         {
-            if (p.Type < 0 || p.Type >= spec.Types.Count || !_pickupViews.ContainsKey(p.Id)) continue;
+            if (p.Type < 0 || p.Type >= spec.Types.Count || !_pickupViews.TryGetValue(p.Id, out var view)) continue;
             float distance = System.Numerics.Vector3.Distance(p.Position, me.Position);
             if (!PickupMarkRules.Shown(distance, me.Alive)) continue;
-            var anchor = _gameSpace.Transform * new Vector3(p.Position.X, p.Position.Y, p.Position.Z + PickupMarkRules.Height);
+            bool grenade = spec.Types[p.Type].Kind != PickupKind.Ammo;
+            if (old || !_pickupBounds.TryGetValue(p.Type, out var box))
+            {
+                var anchor0 = _gameSpace.Transform * new Vector3(p.Position.X, p.Position.Y, p.Position.Z + PickupMarkRules.Height);
+                if (_camera.IsPositionBehind(anchor0)) continue;
+                f.PickupMarks.Add(new Hud.PickupMark(_camera.UnprojectPosition(anchor0), grenade, distance));
+                continue;
+            }
+            // The drop's own space (its place and its turn about the vertical, as PickupView draws it) to the view's.
+            var toView = _gameSpace.Transform * new Transform3D(view.Basis, new Vector3(p.Position.X, p.Position.Y, p.Position.Z));
+            var centre = box.GetCenter();
+            float top = box.End.Z;
+            var anchor = toView * new Vector3(centre.X, centre.Y, top + PickupMarkRules.Gap);
             if (_camera.IsPositionBehind(anchor)) continue;
-            f.PickupMarks.Add(new Hud.PickupMark(_camera.UnprojectPosition(anchor), spec.Types[p.Type].Kind != PickupKind.Ammo, distance));
+            var screen = _camera.UnprojectPosition(anchor);
+            _pickupCorners[0] = new Vector3(box.Position.X, box.Position.Y, top);
+            _pickupCorners[1] = new Vector3(box.End.X, box.Position.Y, top);
+            _pickupCorners[2] = new Vector3(box.Position.X, box.End.Y, top);
+            _pickupCorners[3] = new Vector3(box.End.X, box.End.Y, top);
+            float highest = float.NaN;
+            foreach (var c in _pickupCorners)
+            {
+                var w = toView * c;
+                if (_camera.IsPositionBehind(w)) continue;
+                float y = _camera.UnprojectPosition(w).Y;
+                if (float.IsNaN(highest) || y < highest) highest = y;
+            }
+            f.PickupMarks.Add(new Hud.PickupMark(new Vector2(screen.X, PickupMarkRules.IconBottom(screen.Y, highest, viewHeight)), grenade, distance));
         }
     }
 
