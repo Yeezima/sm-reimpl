@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5081 spec table rows: **3833 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 955 rows of the changes document.
+Scanned 5083 spec table rows: **3834 tagged**, 817 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 955 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -42,7 +42,7 @@ Scanned 5081 spec table rows: **3833 tagged**, 816 not tagged (read from data wi
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
 | HUD and hit feedback (critical) | 143 | 137 | 97 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
-| Effects (critical) | 124 | 112 | 96 | 50 | 0 |
+| Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 54 | 48 | 30 | 25 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
@@ -53,14 +53,14 @@ Scanned 5081 spec table rows: **3833 tagged**, 816 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3833** | 3499 | 2604 | 1139 | 37 |
+| **All areas** | **3834** | 3500 | 2605 | 1139 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2558 |
-| confidence: medium | 1311 |
+| kind: ours | 2559 |
+| confidence: medium | 1312 |
 | confidence: low | 1180 |
 | notes: ours | 516 |
 | kind: interpretation | 495 |
@@ -2897,7 +2897,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-0E6F5717` | Kill streak | one gore streak at the wound when the clock passes the row's kill frame: source sweep, lethal, heavy for the hammer, axis from the attacker 0.6 down | kind: provisional; kind: approximation; confidence: low; notes: ours | ours (the brief: reuse the current gore streak) | Kill streak: compare with SM1 by listening A/B at the same distance and state. Ours: one gore streak at the wound when the clock passes the row's kill… | ☐ |
 | `R-CEA65C8D` | Crossover rows | `O4.combat_knife` (the chainsword's arm break with the knife), `O8.chainsword` (the knife's stab with the chainsword and power sword), priority 0, wire 25 and 26; candidates until the lead's footage review; `O6.chainsword` (the axe's hack) tried and rejected:… | kind: ours; confidence: low | owner brief; Support worksheet | Crossover rows: compare with SM1 by listening A/B at the same distance and state. Ours: O4.combat_knife (the chainsword's arm break with the knife)… | ☐ |
 
-### Effects (gameplay-critical) (124)
+### Effects (gameplay-critical) (125)
 
 *Spec section: Jump-pack feel: fuel, air control, the air slash and impact effects (feel/jump-pack; protocol 31, used by the simulation)*
 
@@ -2964,6 +2964,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-FFB8D733` | Jump pack thrust and fire stop at the peak (owner, 2026-10-30) | the thrust fades in 0.08 s at the peak (before 0.35 s) and the data's looping fall effect (`action_descending_regular`) is not played; the dive's thrust and the apex burst are unchanged. `--old-pack-fall` restores both (s) | kind: ours; confidence: medium | ours (owner's change) | Jump pack thrust and fire stop at the peak (owner…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the thrust fades in 0.08 s at the peak (before 0.35 s) and the data's… | ☐ |
 | `R-8C9EA950` | Armour backpack hidden under a worn pack in `_bp` sets (owner, 2026-10-30) | the armour's backpack piece is hidden under a worn pack or weapon backpack whether the set names it `_backpack` or `_bp` (before only `_backpack`; the `_bp` sets left it inside the Devastator's pack: flicker). Not reproduced in a still frame; the cause is the… | confidence: medium; notes: ours | ours | Armour backpack hidden under a worn pack in _bp sets…: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the armour's backpack piece is hidden under a worn pack or weapon… | ☐ |
 | `R-2815CEF9` | Effects a shot attaches to the weapon stay in the world (the owner's change, 2026-10-29) | the data's `attached` flag (shell casings, muzzle effects of the plasma weapons, the lascannon's LEDs, the stop-fire smoke) made the effect follow its marker for its whole life, so after a shot the effect moved with the barrel as the player moved; now it… (s) | kind: ours; confidence: medium | ours (owner's change) | Effects a shot attaches to the weapon stay in the world…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data's attached flag (shell casings, muzzle effects of the plasma… | ☐ |
+| `R-7D7AC940` | Chaos plasma cannon post-fire gas stands in (plasma-gas-1210; owner, 2026-12-10: "Use Chaos vent… | the Chaos cannon's wargear names `csm_plasma_gun_venting` as its `stop_fire_fx`, but the install's effect package has no effect of that name, so as shipped the Chaos cannon shows no post-fire gas; the client plays the cannon's vent-input gas… | kind: ours; confidence: medium | ours (owner's change, 2026-12-10); install wargear `csm_mp_exotic_plasma_cannon` (`stop_fire_fx`, `vent_stages`), the effect package (no… | Chaos plasma cannon post-fire gas stands in…: compare with SM1 with side-by-side video of the same action. Ours: the Chaos cannon's wargear names csm_plasma_gun_venting as its… | ☐ |
 | `R-C8493B44` | Rotated atlas sprites | flag bit 0 of a `master_fx.tpage` rect: the sprite is stored turned 90° clockwise (chosen so the bolt tracer's bright head leads) | kind: provisional; confidence: low; notes: ours | ours | Rotated atlas sprites: compare with SM1 with side-by-side video of the same action. Ours: flag bit 0 of a master_fx.tpage rect: the sprite is stored turned 90°… | ☐ |
 | `R-7EC3AC95` | Blending | `AdditiveBlend` 1 additive, 0 alpha; 2 (distortion) not drawn; no soft-particle fade | kind: provisional; confidence: medium; notes: ours | ours | Blending: compare with SM1 with side-by-side video of the same action. Ours: AdditiveBlend 1 additive, 0 alpha; 2 (distortion) not drawn; no… | ☐ |
 | `R-7608E55F` | Decals | Godot `Decal` boxes with the original decal textures; at most 36 alive, oldest replaced (count) | kind: provisional; notes: ours | ours | Decals: compare with SM1 with side-by-side video of the same action. Ours: Godot Decal boxes with the original decal textures; at most 36 alive… | ☐ |
