@@ -49,7 +49,7 @@ public sealed partial class DeathScreenView : Control
         TextureFilter = TextureFilterEnum.Linear;
     }
 
-    public override void _Ready() => _font = UiKit.ConceptFont();
+    public override void _Ready() => _font = UiKit.ConceptFontOld();   // classic-ui-1210 M1: the death screen keeps its lettering (owner, 2026-12-10)
 
     public override void _Process(double delta) => QueueRedraw();
 

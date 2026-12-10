@@ -145,9 +145,9 @@ public sealed partial class FrontEndView : Control
         var box = UiKit.VBox(16);
         box.CustomMinimumSize = new Vector2(900, 0);
         box.AddChild(UiKit.PlateTitle("Error", new Color(1f, 0.55f, 0.48f)).With(t => t.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin));
-        box.AddChild(UiKit.Text("The game install could not be read:".ToUpperInvariant(), UiKit.BodySize, UiKit.White));
-        box.AddChild(UiKit.Text(error.ToUpperInvariant(), UiKit.BodySize, UiKit.LightRed, HorizontalAlignment.Left, true).With(l => l.CustomMinimumSize = new Vector2(860, 0)));
-        box.AddChild(UiKit.Text("Check that Warhammer 40,000: Space Marine is installed (or pass --game-dir), then try again.".ToUpperInvariant(), UiKit.CaptionSize, UiKit.Grey, HorizontalAlignment.Left, true).With(l => l.CustomMinimumSize = new Vector2(860, 0)));
+        box.AddChild(UiKit.Text(UiText.AsWritten("The game install could not be read:"), UiKit.BodySize, UiKit.White));
+        box.AddChild(UiKit.Text(UiText.AsWritten(error), UiKit.BodySize, UiKit.LightRed, HorizontalAlignment.Left, true).With(l => l.CustomMinimumSize = new Vector2(860, 0)));
+        box.AddChild(UiKit.Text(UiText.AsWritten("Check that Warhammer 40,000: Space Marine is installed (or pass --game-dir), then try again."), UiKit.CaptionSize, UiKit.Grey, HorizontalAlignment.Left, true).With(l => l.CustomMinimumSize = new Vector2(860, 0)));
         var buttons = UiKit.HBox(12);
         var retry = UiKit.Button("RETRY", () => { _services = _makeServices(); _loading?.QueueFree(); ShowLoading("Reading your Space Marine install..."); }, 200);
         buttons.AddChild(retry);
@@ -355,7 +355,8 @@ public sealed partial class FrontEndView : Control
         foot.AddChild(new LinkButton { Text = "Builds and issues: " + ServerLaunch.ReleasesUrl.Replace("https://", ""), Uri = ServerLaunch.ReleasesUrl }.With(l => { l.AddThemeFontOverride("font", UiKit.ConceptFont()); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Small)); l.AddThemeColorOverride("font_color", UiKit.Grey); l.AddThemeColorOverride("font_hover_color", UiKit.White); if (GameFoundNote is { Length: > 0 }) UiTooltip.Attach(l, GameFoundNote); }));   // where the game folder was found: a hover hint, not a line of the page
         _options = new OptionsView(_services, () => ShowMainMenu(), ShowControls, foot);
 
-        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options }) { if (page is null) continue; page.Visible = false; AddChild(page); }
+        BuildHostSettingsPages();   // classic-ui-1210 M1: GAME SETTINGS and MATCH RULES (FrontEndView.HostSettings.cs)
+        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }) { if (page is null) continue; page.Visible = false; AddChild(page); }
         RefreshContent();
     }
 
@@ -399,7 +400,7 @@ public sealed partial class FrontEndView : Control
         _contentRow?.SetIndex(extras == ContentExtras.None ? 0 : 1);
         if (_contentNote is null) return;
         // The refusal stays on the page; what each choice means is the CONTENT row's hover hint (owner, 2026-11-20).
-        _contentNote.Text = _contentLocked ? $"Content is fixed while your server runs ({ContentProfiles.Name(extras)}). Stop the server to change it.".ToUpperInvariant() : "";
+        _contentNote.Text = _contentLocked ? $"Content is fixed while your server runs ({ContentProfiles.Name(extras)}). Stop the server to change it.".AsWrittenText() : "";
         if (_contentRow is not null)
             UiTooltip.Attach(_contentRow, !ContentExtras.Compiled ? "This build has no added content: faithful only."
                 : extras == ContentExtras.None ? "SM1 multiplayer alone. The server must run --content faithful."
@@ -420,10 +421,10 @@ public sealed partial class FrontEndView : Control
         var profile = session.Working;
         var active = LoadoutEdits.Active(profile, catalog, out bool fellBack);
         var plan = _services.PlanFor(active);
-        string name = active.Kind == SelectionKind.Custom && profile.ClassAt(active.Slot) is { } c ? $"CUSTOM {active.Slot}  \"{c.Name}\"" : "DEFAULTS";
+        string name = active.Kind == SelectionKind.Custom && profile.ClassAt(active.Slot) is { } c ? (UiText.Old ? $"CUSTOM {active.Slot}  \"{c.Name}\"" : $"Custom {active.Slot}  \"{c.Name}\"") : UiText.Row("Defaults");   // classic-ui-1210 M1: the loadout's name as typed
         _activeLabel.Text = name;
         _activeLabel.TooltipText = _activeLabel.Text;
-        string planSummary = (plan?.Summary ?? "").ToUpperInvariant();
+        string planSummary = UiText.AsWritten(plan?.Summary ?? "");
         _summary!.Text = "";   // the plan's summary is the active loadout's hover hint, not a line of the page (the empty line keeps the page's flow)
         _activeLabel.MouseFilter = Control.MouseFilterEnum.Stop; UiTooltip.Attach(_activeLabel, planSummary);
         if (fellBack && profile.Selected.Kind == SelectionKind.Custom)
@@ -434,7 +435,7 @@ public sealed partial class FrontEndView : Control
 
     void HideAll()
     {
-        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options }) if (page is not null) page.Visible = false;
+        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }) if (page is not null) page.Visible = false;
         _controls?.Close();
         _creator!.Visible = false; _appearance!.Visible = false;
         _page = null;
@@ -536,6 +537,8 @@ public sealed partial class FrontEndView : Control
             case "lobby": ShowPage(_lobby!); break;
             case "host": ShowPage(_hostPage!); break;
             case "joinlocal": ShowPage(_joinLocalPage!); break;
+            case "gamesettings": if (_hostPage is not null) ShowPage(_hostPage); ShowGameSettings(open: true); break;   // classic-ui-1210 M1 screenshot aids
+            case "matchrules": if (_hostPage is not null) ShowPage(_hostPage); ShowGameSettings(open: true); ShowMatchRules(); break;
             case "warfront": ExtrasShowEntry(); break;   // EXTRAS-HOOK
             case "warfronthost": ExtrasShowEntry(); if (_hostPage is not null) ShowPage(_hostPage); break;   // EXTRAS-HOOK
             case "failure": HideAll(); ShowFailure("The install's data folder could not be read: made-up error for a screenshot."); break;   // screenshot aid (ui/overhaul)
@@ -641,6 +644,7 @@ public sealed partial class FrontEndView : Control
     {
         if (_page is null || _page == _main || !_page.IsVisibleInTree() || !PadHost.IsBack(e)) return;
         GetViewport().SetInputAsHandled();
+        if (HostSettingsBack()) return;   // GAME SETTINGS: Cancel; MATCH RULES: back to GAME SETTINGS with the draft
         if (_page == _lobby || _page == _extrasPage) ShowMainMenu(); else ShowPage(UpPage);
     }
 

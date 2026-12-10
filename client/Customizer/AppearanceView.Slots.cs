@@ -79,7 +79,7 @@ public sealed partial class AppearanceView
         var layout = AppearanceSlots.Layout(profile, _race);
         string? mine = Class?.Appearance.For(_race);
         _panel.AddChild(Note($"Ten saved {SideWord} appearances. Any loadout can wear one; a change to it shows on every loadout that wears it. Enter on an empty slot saves this loadout's look there."));
-        _panel.AddChild(Heading($"{SideWord.ToUpperInvariant()} APPEARANCES"));
+        _panel.AddChild(Heading(UiText.Caps($"{SideWord} appearances")));
         for (int i = 0; i < layout.Length; i++)
         {
             int slot = i + 1;
@@ -138,7 +138,7 @@ public sealed partial class AppearanceView
         var profile = _session.Working;
         string id = saved.Id;
         bool wornHere = Class?.Appearance.For(_race) == id;
-        _panel.AddChild(Heading($"SLOT {slot}: {saved.Name.ToUpperInvariant()}"));
+        _panel.AddChild(Heading(UiText.Old ? $"SLOT {slot}: {saved.Name.ToUpperInvariant()}" : $"SLOT {slot}: {saved.Name}"));   // classic-ui-1210 M1: the player's name as typed
 
         void Add(UiKit.Row row) { _panel.AddChild(row); focusables.Add(row); }
 

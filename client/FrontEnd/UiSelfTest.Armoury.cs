@@ -76,7 +76,7 @@ public sealed partial class UiSelfTest
         creator.Activate = _ => "ok";
         await Frames(4);
         var deployBtn = FindButton(creator, b => b.Name == "ArmDeploy");
-        Check("armoury: DEPLOY shows in a match", deployBtn is not null && deployBtn.Text == "DEPLOY");
+        Check("armoury: DEPLOY shows in a match", deployBtn is not null && SmClient.Customizer.UiText.SameText(deployBtn.Text, "DEPLOY"));
         FindButton(creator, b => b.Name == "ConfirmLoadout")?.EmitSignal(BaseButton.SignalName.Pressed);
         await Frames(3);
         Check("armoury: CONFIRM LOADOUT in a match does not deploy", deployed == 0);

@@ -131,15 +131,17 @@ public partial class MatchSummaryView : Control
 
     // ------------------------------------------------------------------ drawing
 
-    void Text(string text, float x, float baseline, float width, int size, Color colour, HorizontalAlignment align)
+    void Text(string text, float x, float baseline, float width, int size, Color colour, HorizontalAlignment align, bool head = false)
     {
         if (size < 4) return;
-        text = Fit(text.ToUpperInvariant(), size, width);   // one case per level: capitals, like every other screen
+        // classic-ui-1210 M1: the title, column tags and the big number in Oswald capitals, names as typed, the record's words back from capitals (one case per level); all capitals under --old-menu-text.
+        var font = head && !SmClient.Customizer.UiText.Old ? SmClient.Customizer.UiText.HeadFont : _font;
+        text = Fit(SmClient.Customizer.UiText.Old || head ? text.ToUpperInvariant() : SmClient.Customizer.UiText.TitleCaseIfCaps(text), size, width, font);
         var outline = new Color(0, 0, 0, colour.A * 0.8f);
         int o = Math.Max(1, size / 22);
         foreach (var d in new[] { new Vector2(o, o), new Vector2(-o, o), new Vector2(o, -o), new Vector2(-o, -o) })
-            DrawString(_font, new Vector2(x, baseline) + d, text, align, width, size, outline);
-        DrawString(_font, new Vector2(x, baseline), text, align, width, size, colour);
+            DrawString(font, new Vector2(x, baseline) + d, text, align, width, size, outline);
+        DrawString(font, new Vector2(x, baseline), text, align, width, size, colour);
     }
 
     /// <summary>
@@ -155,11 +157,12 @@ public partial class MatchSummaryView : Control
     }
 
     /// <summary>The text cut with "..." so that it is no wider than <paramref name="width"/> at this size (a class or weapon name that is too long).</summary>
-    string Fit(string text, int size, float width)
+    string Fit(string text, int size, float width, Font? face = null)
     {
-        if (_font is null || width <= 0f || _font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X <= width) return text;
+        var f = face ?? _font;
+        if (f is null || width <= 0f || f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X <= width) return text;
         int n = text.Length;
-        while (n > 1 && _font.GetStringSize(text[..n] + "...", HorizontalAlignment.Left, -1, size).X > width) n--;
+        while (n > 1 && f.GetStringSize(text[..n] + "...", HorizontalAlignment.Left, -1, size).X > width) n--;
         return text[..n] + "...";
     }
 
@@ -188,7 +191,7 @@ public partial class MatchSummaryView : Control
         Panel(new Rect2(left, top, w, 430f * s), alpha);
         var gold = new Color(Gold, alpha);
         if (alpha > 0.98f) _board.Plate(this, new Rect2(cx - 190f * s, top + 12f * s, 380f * s, 56f * s), s);   // ui/overhaul: the title on the concept's rivetted plate
-        Text(_text.MatchResults, left, top + 52f * s, w, (int)(30 * s), gold, HorizontalAlignment.Center);
+        Text(_text.MatchResults, left, top + 52f * s, w, (int)(30 * s), gold, HorizontalAlignment.Center, head: true);
 
         if (alpha > 0.98f) _board.Box(this, SmClient.Customizer.Steel.Kind.Recess, new Rect2(left + 30f * s, top + 82f * s, w - 60f * s, 124f * s), 8f, s);   // the big number's well, under its text
         // The big number: the team score, then the viewer's score (the movie's stages 'teamscore' and 'playerscore').
@@ -197,7 +200,7 @@ public partial class MatchSummaryView : Control
         int target = stage == 0 ? data.TeamScore : data.ViewerScore;
         var colour = stage == 0 ? data.SideColour : White;
         Text(label, left, top + 122f * s, w, (int)(22 * s), new Color(Grey, alpha * (float)stageAlpha), HorizontalAlignment.Center);
-        Text(CountUp.Value(target, stageTime).ToString(), left, top + 182f * s, w, (int)(64 * s), new Color(colour, alpha * (float)stageAlpha), HorizontalAlignment.Center);
+        Text(CountUp.Value(target, stageTime).ToString(), left, top + 182f * s, w, (int)(64 * s), new Color(colour, alpha * (float)stageAlpha), HorizontalAlignment.Center, head: true);
         if (stage == 0 && data.OtherLabel is { } other)
             Text($"{other}  {CountUp.Value(data.OtherScore, stageTime)}", left, top + 212f * s, w, (int)(22 * s), new Color(Dim, alpha), HorizontalAlignment.Center);
 
@@ -206,10 +209,10 @@ public partial class MatchSummaryView : Control
         float y = top + 240f * s;
         if (alpha > 0.98f) _board.HeaderStrip(this, new Rect2(left + 22f * s, y - 26f * s, w - 44f * s, 38f * s), s);   // the column headings' strip
         var head = new Color(Grey, alpha);
-        Text(_text.Player, colName, y, 290f * s, (int)(18 * s), head, HorizontalAlignment.Left);
-        Text(_text.Kills, colKills - 70f * s, y, 70f * s, (int)(18 * s), head, HorizontalAlignment.Right);
-        Text(_text.Deaths, colDeaths - 80f * s, y, 80f * s, (int)(18 * s), head, HorizontalAlignment.Right);
-        Text(data.ScoreLabel, colScore - 90f * s, y, 90f * s, (int)(18 * s), head, HorizontalAlignment.Right);
+        Text(_text.Player, colName, y, 290f * s, (int)(18 * s), head, HorizontalAlignment.Left, head: true);
+        Text(_text.Kills, colKills - 70f * s, y, 70f * s, (int)(18 * s), head, HorizontalAlignment.Right, head: true);
+        Text(_text.Deaths, colDeaths - 80f * s, y, 80f * s, (int)(18 * s), head, HorizontalAlignment.Right, head: true);
+        Text(data.ScoreLabel, colScore - 90f * s, y, 90f * s, (int)(18 * s), head, HorizontalAlignment.Right, head: true);
         DrawRect(new Rect2(left + 30f * s, y + 8f * s, w - 60f * s, 1.5f), new Color(1f, 0.8f, 0f, 0.5f * alpha));
         y += 40f * s;
         double firstStage = stage == 0 ? stageTime : CountUp.StageSeconds;   // the rows count with the first stage and stay

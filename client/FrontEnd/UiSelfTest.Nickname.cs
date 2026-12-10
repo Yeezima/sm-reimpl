@@ -118,8 +118,8 @@ public sealed partial class UiSelfTest
             Check("nickname prompt: opens over the main menu", prompt is not null && prompt.IsVisibleInTree() && _front.ShowsMainMenu);
             if (prompt is null) return;
             Check("nickname prompt: the asked flag is saved when it opens", _services.Settings.Options.NicknameAsked && FrontEndSettings.Load(_services.SettingsDirectory).Options.NicknameAsked);
-            Check("nickname prompt: NICKNAME on the plate, the line, CONFIRM and SKIP, the small line (plate 3)", prompt.TitleLabel.Text == "NICKNAME" && prompt.InfoLabel.Text == NicknamePromptView.Info && prompt.NoteLabel.Text == NicknamePromptView.Note
-                && prompt.ConfirmButton.Text == "CONFIRM" && prompt.SkipButton.Text == "SKIP");
+            Check("nickname prompt: NICKNAME on the plate, the line, CONFIRM and SKIP, the small line (plate 3)", SmClient.Customizer.UiText.SameText(prompt.TitleLabel.Text, "NICKNAME") && prompt.InfoLabel.Text == NicknamePromptView.Info && prompt.NoteLabel.Text == NicknamePromptView.Note
+                && SmClient.Customizer.UiText.SameText(prompt.ConfirmButton.Text, "CONFIRM") && SmClient.Customizer.UiText.SameText(prompt.SkipButton.Text, "SKIP"));
             // Nickname re-review note D: the title plate and skull are a cut of overlay-panel at fixed pixels; if that art changes layout the crest would drift silently.
             var crest = prompt.Crest.GetGlobalRect();
             var titleCentre = prompt.TitleLabel.GetGlobalRect().GetCenter();

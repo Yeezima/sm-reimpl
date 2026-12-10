@@ -26,7 +26,7 @@ public sealed partial class HostPanel
         if (_args.GetValueOrDefault("host-map") is { } wanted && _mapChoices.Any(c => c.Value.Equals(wanted, StringComparison.OrdinalIgnoreCase)))
             _map = _mapChoices.First(c => c.Value.Equals(wanted, StringComparison.OrdinalIgnoreCase)).Value;
         int index = Math.Max(0, _mapChoices.ToList().FindIndex(c => c.Value == _map));
-        var row = new UiKit.MenuChoice("Map", _mapChoices.Select(c => c.Label).ToArray(), index, i => _map = _mapChoices[i].Value,
+        var row = new UiKit.MenuChoice("Map", _mapChoices.Select(c => c.Label).ToArray(), index, i => { _map = _mapChoices[i].Value; Settings?.SetCommitted(map: _map); },
             "The map the server plays. ROTATION plays every map in turn, one match each (everyone is moved on automatically after the scoreboard).");
         row.Name = "ChoiceMap";
         return row;
