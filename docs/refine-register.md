@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5128 spec table rows: **3872 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 963 rows of the changes document.
+Scanned 5129 spec table rows: **3873 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 963 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,15 +51,15 @@ Scanned 5128 spec table rows: **3872 tagged**, 822 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 154 | 142 | 29 | 88 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 437 | 431 | 170 | 157 | 0 |
+| General game design | 438 | 432 | 170 | 157 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3872** | 3536 | 2614 | 1162 | 37 |
+| **All areas** | **3873** | 3537 | 2614 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2595 |
+| kind: ours | 2596 |
 | confidence: medium | 1319 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
@@ -5162,7 +5162,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (437)
+### General game design (438)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5773,6 +5773,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-6586219A` | Menu text ramp levels | title 54 (45 window px at 1600 x 900), header 30 (25), row / selection 30 (25), value 30 (25), small / hint 24 (20), tag 18 (15), score 72 (60); the table's old 36 (labels, plates) and 48 (main action) draw at 30 (UI px at 1080 (window px at 1600 x 900)) | kind: ours | the owner-approved M0 ramp sheet (2026-12-10) | Menu text ramp levels: compare with SM1 by feel or video. Ours: title 54 (45 window px at 1600 x 900), header 30 (25), row /… | ☐ |
 | `R-CBD7771E` | Menu text faces and case | Oswald capitals for the page title, headers, column tags and score numbers; DejaVu Sans Bold at its natural width for rows, tabs, buttons, list items and names (Title Case), values (as written, lower-case units) and hints, descriptions, status lines and table… | kind: ours | the approved M0 ramp; owner defaults 2026-12-10; M1 review repairs (2026-12-11) | Menu text faces and case: compare with SM1 by feel or video. Ours: Oswald capitals for the page title, headers, column tags and score… | ☐ |
 | `R-49CEEF20` | Menu text colours | bone #EDE8DB on steel, ink #120B04 on gold, gold plate #F7C23D, header gold #F2CC81, muted #BDBDB4 (always with a word), off #6B6B66 (sRGB) | kind: ours | the approved M0 ramp | Menu text colours: compare with SM1 by feel or video. Ours: bone #EDE8DB on steel, ink #120B04 on gold, gold plate #F7C23D… | ☐ |
+| `R-6CC9C28A` | In-match lettering (not the ramp) | the Classic HUD, the death screens, Warfront's Fallen screen, Warfront's in-match readouts, banners, squad, spectate, duel, XP and battle HUDs, the in-world DOWN tag, the XP section under the Tab scoreboard, Warfront's in-match panels (hub, travel, results… | kind: ours | owner default 3, 2026-12-10 ("leave the in-game HUD, the death screen and the main menu's painted plate words as they are"); M1 review repairs | In-match lettering (not the ramp): compare with SM1 by feel or video. Ours: the Classic HUD, the death screens, Warfront's Fallen screen… | ☐ |
 | `R-85B74AFE` | Even text padding | text on a plate or button is centred with equal space left and right and the capitals centred on the plate's height (`UiText.InkCentreY`, `CentreOffset`); the host screens' rows inset their label as far as the last arrow (or the Reset plate) ends from the… (UI px) | kind: ours; confidence: medium | the owner's M0 answer ("center things ... uneven amounts of space ... fix") | Even text padding: compare with SM1 by feel or video. Ours: text on a plate or button is centred with equal space left and right… | ☐ |
 | `R-762FCC09` | Group fit | a group of texts that share a level (the Options tabs, the MATCH RULES rows) steps down one level together when one of them does not fit its plate, then wraps (never an ellipsis); MATCH RULES' rows step to 24 (20 window px) when a row with its Reset plate… (UI px) | kind: ours; confidence: medium | the approved M0 ramp's fit rule ("a label too long for its plate steps down one level as a group, then wraps") | Group fit: compare with SM1 by feel or video. Ours: a group of texts that share a level (the Options tabs, the MATCH… | ☐ |
 | `R-44C0CCB1` | Host screens' rows | GAME SETTINGS: Game Type, Change Map, Respawn Time, Time Limit, Score Limit (the mode's own), Max Armour (as MATCH RULES and its board; the original's create-game screen says "Max. Armor", the GAME SETTINGS board "Max. Armor": one name on both screens since… | kind: ours; confidence: medium | host rules M1/M2; the approved boards 05 and 11 | Host screens' rows: compare with SM1 by feel or video. Ours: GAME SETTINGS: Game Type, Change Map, Respawn Time, Time Limit, Score… | ☐ |
