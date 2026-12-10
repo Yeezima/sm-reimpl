@@ -88,6 +88,8 @@ public class PlasmaGasFollowTests
         Assert.Contains("PlasmaGasFollow.FollowsWholeLife(name, p.Attached, OldPlasmaGas)", body);
         Assert.Contains("_fx.Play(name,", body);
         Assert.Contains("followFor: followFor", body);
-        Assert.Contains("tint: Bullets.PlasmaGasFollow.StopFireTint(p.Name, OldPlasmaGas)", body);
+        Assert.Contains("var gasTint = Bullets.PlasmaGasFollow.StopFireTint(p.Name, OldPlasmaGas);", body);
+        Assert.Contains("tint: gasTint is { } gas ? new Color(gas.R, gas.G, gas.B) : RaceTint(w.Wargear, name)", body);
+        Assert.Contains("if (smoke is not null && gasTint is not null) smoke.NeutralHue = true;", body);   // the gas's "cool" textures drew it blue under the tint
     }
 }
