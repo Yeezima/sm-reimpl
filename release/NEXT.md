@@ -9,4 +9,4 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Leave out changes a tester cannot notice (tooling, docs, refactors). Optional "### " headings group long lists.
 - Add your bullets in the same pull request as the change, when it merges.
 -->
-- The Devastator's plasma cannon and lascannon cables and the heavy bolter's ammunition belt now stay plugged into the backpack in every move (standing, running, rolling, aiming, firing) and bend around the arm and shoulder pad instead of floating stiffly beside the marine. They are hidden while the weapon is on the back.
+- The Space Marine Devastator's plasma cannon and lascannon cables and the heavy bolter's ammunition belt now stay plugged into the backpack while standing, walking, running, aiming and firing, hang in a short loop at about hip height, and bend around the arm and shoulder pad instead of floating stiffly beside the marine. They are hidden while the weapon is on the back. Rolls, hops, reloads and melee with the heavy weapon out are not checked yet: tell us if a cable clips or pops there. The Chaos heavy weapons have no cable or belt in the game's models, so they look as before.
