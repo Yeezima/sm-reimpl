@@ -108,15 +108,48 @@ public sealed partial class ClassicBotBrain
         }
         _yaw = face;
         _faceKeepTicks++;
+        _keptLastTick = true;
         return input with { Yaw = face, MoveX = Math.Clamp(mx, -1f, 1f), MoveY = Math.Clamp(my, -1f, 1f), Buttons = buttons };
     }
 
-    /// <summary>Whether this tick is an action that owns the view (dead, melee, charge, roll, jump, throw, pick-up, a navigation jump).</summary>
-    bool BotActing(PlayerState me, PlayerInput input)
+    /// <summary>
+    /// Whether this tick is an action that owns the view (dead, melee, charge, roll, jump, throw, pick-up) or, with <paramref name="nav"/>, a walk on a navigation jump link (the agent's state;
+    /// a fight's own walks leave a path over a jump link alone, so the turn toward a new enemy does not ask).
+    /// </summary>
+    bool BotActing(PlayerState me, PlayerInput input, bool nav = true)
     {
         const InputButtons acting = InputButtons.Melee | InputButtons.MeleeHeavy | InputButtons.Grenade | InputButtons.Interact | InputButtons.Jump;
         return !me.Alive || me.MeleeStep > 0 || me.Rush != RushPhase.None || Evade.Evading(me) || me.Jump != JumpPhase.None || me.Throwing || (input.Buttons & acting) != 0
-            || _navAgent is { OnJumpLink: true } or { JumpInProgress: true } or { WaitingAtTakeOff: true };
+            || (nav && _navAgent is { OnJumpLink: true } or { JumpInProgress: true } or { WaitingAtTakeOff: true });
+    }
+
+    readonly BotAcquireTurn _keepExit = new();
+    bool _keptLastTick, _keptPrev;
+    int _keepExitTicks;
+
+    /// <summary>
+    /// Round 3 (with the turn toward a new enemy, <c>--bot-old-acquire</c>): when the 1 s kept facing ends (its time is up or a sideways run let it go) the view turns from the kept facing to the
+    /// walk's at the same rate (<see cref="BotAngleRules.AcquireRate"/>) instead of snapping, its move turned to go the same way in the world and Sprint dropped while the view is more than
+    /// <see cref="BotAngleRules.FaceKeepSprintCone"/> degrees off the walk. A fight tick, an action or a navigation jump ends the turn.
+    /// </summary>
+    internal PlayerInput BotKeepExitPass(PlayerInput input)
+    {
+        bool keptNow = _keptLastTick, keptBefore = _keptPrev;
+        _keptLastTick = false; _keptPrev = keptNow;
+        if (keptNow || !AcquireOn || _client is null || _config is null || _busySkip || _botExtrasTick || _botAcqEnemy is not null || _botAimNow) { _keepExit.NoFight(); return input; }
+        var me = _client.Predicted;
+        if (BotActing(me, input)) { _keepExit.NoFight(); return input; }
+        if (!keptBefore && !_keepExit.Active) return input;   // only right after a kept tick, or a turn under way
+        float rate = BotAngleRules.AcquireRate[BotSkillSteps.Clamp(SkillStep) - BotSkillSteps.Min] * MathF.PI / 180f;
+        float view = _keepExit.Step(_config.TickSeconds, -2, input.Yaw, _botSentYaw, rate);
+        if (view == input.Yaw) return input;
+        _keepExitTicks++;
+        float dy = BotBusyRules.Wrap(view - input.Yaw);
+        float c = MathF.Cos(dy), s = MathF.Sin(dy);
+        float mx = input.MoveX * c + input.MoveY * s, my = -input.MoveX * s + input.MoveY * c;
+        var buttons = MathF.Abs(dy) > BotAngleRules.FaceKeepSprintCone * MathF.PI / 180f ? input.Buttons & ~InputButtons.Sprint : input.Buttons;
+        _yaw = view;
+        return input with { Yaw = view, MoveX = Math.Clamp(mx, -1f, 1f), MoveY = Math.Clamp(my, -1f, 1f), Buttons = buttons };
     }
 
     /// <summary>
@@ -130,7 +163,7 @@ public sealed partial class ClassicBotBrain
         if (!AcquireOn || _client is null || _config is null || _busySkip || _botExtrasTick) { _acquire.NoFight(); return input; }
         var me = _client.Predicted;
         if (_botAcqEnemy is not { } enemy || !me.Alive) { _acquire.NoFight(); return input; }
-        if (BotActing(me, input)) { _acquire.Taken(enemy.PlayerId); return input; }
+        if (BotActing(me, input, nav: false)) { _acquire.Taken(enemy.PlayerId); return input; }
         float rate = BotAngleRules.AcquireRate[BotSkillSteps.Clamp(SkillStep) - BotSkillSteps.Min] * MathF.PI / 180f;
         float view = _acquire.Step(_config.TickSeconds, enemy.PlayerId, input.Yaw, _botSentYaw, rate);
         if (view == input.Yaw) return input;
@@ -162,7 +195,7 @@ public sealed partial class ClassicBotBrain
     V3 _angleEnemyAt;
     double _angleAt, _angleKeep, _angleRetryAt, _angleCheckAt, _angleProgressAt;
     float _angleBest;
-    bool _angleArrived, _botAngleHolds, _angleBusyPick, _botAngleFlankStrafe;
+    bool _angleArrived, _botAngleHolds, _angleBusyPick, _botAngleFlankStrafe, _angleRetryBusy;
     int _angleBlind;
     int _anglePicks, _angleFails, _angleDrops, _angleMoveTicks, _angleHoldTicks, _angleFlankTicks, _angleRangeTicks, _angleFightTicks, _anglePickCount;
     int _angleFlankPicks, _angleBusyTicks, _angleBusyFightTicks, _angleBusyFlankTicks, _angleKeptOnSwitch, _angleSprintTicks, _angleFlankStrafeTicks;
@@ -239,7 +272,7 @@ public sealed partial class ClassicBotBrain
         if (flank) _angleGivenUp.RemoveAll(g => g.Until <= now);
         var area = flank ? _seizeFightArea : null;
         bool repick;
-        if (_angleSpot is not { } held) repick = now >= _angleRetryAt;
+        if (_angleSpot is not { } held) repick = now >= _angleRetryAt || (opponent is not null && !_angleRetryBusy);   // round 3: an enemy turning to a teammate is worth a try at once
         else if (!flank)
         {
             repick = now - _angleAt >= _angleKeep || target.PlayerId != _angleTarget || Flat(target.Position, _angleEnemyAt) > BotAngleRules.EnemyMoved;
@@ -261,7 +294,9 @@ public sealed partial class ClassicBotBrain
             }
             if (target.PlayerId != _angleTarget && !useless) { _angleTarget = target.PlayerId; _angleEnemyAt = target.Position; _angleKeptOnSwitch++; }   // the spot serves the new target too
             bool committed = now - _angleAt < BotAngleRules.CommitMin;
-            repick = useless || now - _angleAt >= _angleKeep
+            // An enemy that turned to a teammate since the pick: a flank at once (after a short settle); the other way round, or a moved enemy, only after the commitment.
+            bool turnedAway = opponent is not null && !_angleBusyPick && now - _angleAt >= BotAngleRules.Recheck;
+            repick = useless || turnedAway || now - _angleAt >= _angleKeep
                 || (!committed && (Flat(target.Position, _angleEnemyAt) > BotAngleRules.EnemyMoved || (opponent is not null) != _angleBusyPick));
         }
         if (repick)
@@ -276,7 +311,7 @@ public sealed partial class ClassicBotBrain
             var pick = BotFightAngle.Pick(me.Position, target.Position, target.Yaw, ideal, mates, BotSeed + _anglePickCount,
                 p => nav.Nearest(p, 3f, 3f) is var n and >= 0 && nav.Position(n) is var at && !(plan?.InNoLoiterZone(at) ?? false) ? at : null,
                 s => BotSeesFrom(s, target), BotCoveredAt, opponent, avoid, spreadSteps: flank);
-            if (pick is not { } chosen) { _angleSpot = null; _angleFails++; _angleRetryAt = now + BotAngleRules.Retry; return null; }
+            if (pick is not { } chosen) { _angleSpot = null; _angleFails++; _angleRetryAt = now + BotAngleRules.Retry; _angleRetryBusy = opponent is not null; return null; }
             bool same = _angleSpot is { } old && Flat(old, chosen.Spot) < 1.5f;
             _angleSpot = chosen.Spot; _angleTarget = target.PlayerId; _angleEnemyAt = target.Position; _angleAt = now; _angleCheckAt = now; _angleBlind = 0;
             _angleBusyPick = opponent is not null;
@@ -299,7 +334,7 @@ public sealed partial class ClassicBotBrain
         else if (now - _angleProgressAt > BotAngleRules.NoProgress)
         {
             if (flank) _angleGivenUp.Add((spot, now + BotAngleRules.GiveUpMemory));
-            _angleSpot = null; _angleDrops++; _angleRetryAt = now + BotAngleRules.Retry; return null;
+            _angleSpot = null; _angleDrops++; _angleRetryAt = now + BotAngleRules.Retry; _angleRetryBusy = opponent is not null; return null;
         }
         var (dir, speed, arrived, _) = BotSteer(me, spot, $"angle on P{target.PlayerId}");
         bool flies = _navAgent?.Path is { } path && path.Waypoints.Skip(Math.Max(_navAgent.Waypoint, 0)).Take(6).Any(w => w.Kind == NavLinkKind.Jump);
@@ -337,5 +372,5 @@ public sealed partial class ClassicBotBrain
         $"given up {_angleDrops}, walking {_angleMoveTicks} ticks, at spot {_angleHoldTicks}, fight ticks {_angleFightTicks}, flank {_angleFlankTicks}, in ideal range {_angleRangeTicks}; " +
         $"round 3: flank {(FlankOn ? "on" : "off")} (flank picks {_angleFlankPicks}, target busy {_angleBusyFightTicks} fight ticks, flank then {_angleBusyFlankTicks}, kept through a target switch {_angleKeptOnSwitch}, " +
         $"flank strafe at a spot {_angleFlankStrafeTicks}, reload sprints {_angleSprintTicks}), re-face {(RefaceOn ? "on" : "off")} (fire held {_faceFireHeld}), keep sprint {(KeepSprintOn ? "on" : "off")} " +
-        $"(sprint kept {_keepSprintTicks}, released {_keepReleases}), acquire {(AcquireOn ? "on" : "off")} (turns {_acquire.Starts}, turning ticks {_acqTicks})";
+        $"(sprint kept {_keepSprintTicks}, released {_keepReleases}), acquire {(AcquireOn ? "on" : "off")} (turns {_acquire.Starts}, turning ticks {_acqTicks}; after the keep: turns {_keepExit.Starts}, ticks {_keepExitTicks})";
 }
