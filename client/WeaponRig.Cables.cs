@@ -83,7 +83,7 @@ public sealed partial class WeaponRig
         if (_packBone < 0 || wieldBone < 0) return;
         if (_capsuleBones.Length == 0) ResolveCapsules();
 
-        var bones = new Skeleton3D { Name = $"Cable_{item.Role}_{item.Attachment.VisualName}" };
+        var bones = new Skeleton3D { Name = WeaponCables.NodeName(item.Role.ToString(), item.Attachment.VisualName) };
         for (int k = 0; k < cable.Rest.Count; k++) bones.AddBone("s" + k);
         var mesh = new MeshInstance3D
         {

@@ -43,6 +43,12 @@ public static class WeaponCables
 
     /// <summary>The bone the heavy classes' backpacks follow (every Devastator weapon pack and the Havoc's pack are rigid on it: their object trees, checked 2026-12-10).</summary>
     public const string PackBone = "RIG_SpineD";
+
+    /// <summary>
+    /// The node name of a character's bent cable (its small skeleton under the character's skeleton). It starts <c>Weapon_</c> on purpose: every walk over a character's nodes that leaves
+    /// the weapons alone (the Executions overshield shell's <c>OvershieldCoverage.Weapon</c>) skips it as it skips the weapon itself (heavy-cables-1210 review B1).
+    /// </summary>
+    public static string NodeName(string role, string visual) => $"Weapon_{role}_{visual}_Cable";
 }
 
 /// <summary>
