@@ -85,6 +85,46 @@ public class BotBusyTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_narrow_cover_still_strafes_short_or_rocks_along_the_facing_and_only_a_closed_box_stands()
+    {
+        // The bot's own position is read by the walkable test (a world offset from where it stands), as the nav graph does.
+        float yaw = 0.4f;
+        var ahead = new Vector2(-MathF.Sin(yaw), MathF.Cos(yaw));
+        var right = new Vector2(ahead.Y, -ahead.X);
+        (int Still, float LatSpan, float AlongSpan) Run(Func<Vector2, Vector2, bool> open)
+        {
+            var line = new BotBusyLine(1);
+            var p = new Vector3(20, 20, 0);
+            var start = new Vector2(p.X, p.Y);
+            int still = 0; float latMin = 0, latMax = 0, alMin = 0, alMax = 0;
+            for (int k = 0; k < 450; k++)
+            {
+                var here = new Vector2(p.X, p.Y);
+                var (mx, my) = line.Step(k * Dt, p, yaw, BotBusyRules.RetreatHalf, d => open(here - start, d));
+                if (MathF.Abs(mx) < 0.05f && MathF.Abs(my) < 0.05f) still++;
+                var v = (right * mx + ahead * my) * Walk * Dt;
+                p += new Vector3(v.X, v.Y, 0);
+                var o = new Vector2(p.X, p.Y) - start;
+                float lat = Vector2.Dot(o, right), al = Vector2.Dot(o, ahead);
+                latMin = MathF.Min(latMin, lat); latMax = MathF.Max(latMax, lat); alMin = MathF.Min(alMin, al); alMax = MathF.Max(alMax, al);
+            }
+            return (still, latMax - latMin, alMax - alMin);
+        }
+        // A cell 2.4 m wide across the facing: the 1.5 m side check fails both ways at the middle, the 0.6 m one does not.
+        var cell = Run((at, d) => MathF.Abs(Vector2.Dot(at + d, right)) < 1.2f && MathF.Abs(Vector2.Dot(at + d, ahead)) < 1.2f);
+        // A slot open only along the facing (walls 0.3 m to either side).
+        var slot = Run((at, d) => MathF.Abs(Vector2.Dot(at + d, right)) < 0.3f && MathF.Abs(Vector2.Dot(at + d, ahead)) < 1.2f);
+        // A closed box: nothing open.
+        var box = Run((_, _) => false);
+        output.WriteLine($"cell still {cell.Still}, lateral {cell.LatSpan:F2} m; slot still {slot.Still}, along {slot.AlongSpan:F2} m, lateral {slot.LatSpan:F2} m; box still {box.Still}");
+        Assert.Equal(0, cell.Still);
+        Assert.True(cell.LatSpan > 0.5f, "the cell gets a short strafe");
+        Assert.Equal(0, slot.Still);
+        Assert.True(slot.AlongSpan > 0.4f && slot.LatSpan < 0.05f, "the slot rocks along the facing, not sideways");
+        Assert.Equal(450, box.Still);
+    }
+
+    [Fact]
     public void The_held_facing_ignores_small_changes_follows_big_ones_and_settles_on_a_lasting_one()
     {
         var f = new BotHeldFacing();
