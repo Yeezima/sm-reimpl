@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5080 spec table rows: **3832 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 954 rows of the changes document.
+Scanned 5081 spec table rows: **3833 tagged**, 816 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 955 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,20 +49,20 @@ Scanned 5080 spec table rows: **3832 tagged**, 816 not tagged (read from data wi
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 129 | 118 | 27 | 66 | 7 |
+| Networking and render smoothing | 130 | 118 | 28 | 67 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3832** | 3499 | 2603 | 1138 | 37 |
+| **All areas** | **3833** | 3499 | 2604 | 1139 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
 | kind: ours | 2558 |
-| confidence: medium | 1310 |
+| confidence: medium | 1311 |
 | confidence: low | 1180 |
-| notes: ours | 515 |
+| notes: ours | 516 |
 | kind: interpretation | 495 |
 | notes: estimate | 445 |
 | kind: estimate | 284 |
@@ -3449,7 +3449,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (129)
+### Networking and render smoothing (130)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3477,6 +3477,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2450871D` | Own marine: tick step blend | the step a tick or a lead jump makes in that drawing (a new input against the speculative one, ticks run or paused at once) is taken up by a critically damped spring at **20** /s whose offset and velocity carry across ticks (half the step gone after 84 ms, 5… (1/s) | kind: ours; confidence: low | ours (net/responsive; feel/flight-camera 2026-11-30) | Own marine: tick step blend: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the step a tick or a lead jump makes in that drawing (a new input… | ☐ |
 | `R-3C2CAC91` | Adaptive interpolation delay | the larger of **1.5** snapshot intervals and the 95th-percentile snapshot gap plus the arrival jitter (98th percentile of the arrival offset less its median) plus **5 ms**, over the last **2 s** of snapshots; floor **50 ms**, ceiling **100 ms** (the server's… (ms) | kind: ours; confidence: medium | ours (net/responsive) | Adaptive interpolation delay: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the larger of 1.5 snapshot intervals and the 95th-percentile snapshot… | ☐ |
 | `R-5FCE3E5A` | Musou Mode interpolation floor | **100 ms** (its crowd is drawn at the same render tick and its far records come every 5th tick) (ms) | kind: ours; confidence: medium | ours (net/responsive) | Musou Mode interpolation floor: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 100 ms (its crowd is drawn at the same render tick and its far… | ☐ |
+
+*Spec section: Test bots: aim error, engagement range, spawn-door wait, launcher and side requests (M44a; client and server option, test aids, not simulated, no protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-5680425A` | Lean bots share the level (bot-slim-1210) | a lean bot builds its collision world with `StaticMesh.ForSharing`: the meshes with props, each side's spawn-room blockers and the walls append only their added triangles and nodes to the level's shared arrays (spare an eighth of the level plus 4096 triangles… (MB, s) | confidence: medium; notes: ours | ours | Lean bots share the level (bot-slim-1210): compare with SM1 by feel or video. Ours: a lean bot builds its collision world with StaticMesh.ForSharing: the… | ☐ |
 
 *Spec section: Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change)*
 
@@ -7119,6 +7125,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-26F70C68` | Charge cue | While charging, a pale overlay on the box's red bar and the charge mark turn gold once a release fires the charged shot | How the original shows the charge (no charging frame in the footage) | In-game HUD (M44) | Charge cue: compare with SM1 by feel or video. Ours: While charging, a pale overlay on the box's red bar and the charge… | ☐ |
 | `C-395CE39D` | Aimed enemy's name | In red above the crosshair with the last hit's health bar | The original shows names over the players in the world | In-game HUD (M44) | Aimed enemy's name: compare with SM1 by feel or video. Ours: In red above the crosshair with the last hit's health bar. | ☐ |
 | `C-FB7B99CF` | Test bots | `--bot` fights any enemy it sees up to its weapon's range (`--bot-range`; M19's 25 m is gone; line of sight is the limit) and walks toward it beyond 40 m, **aims with an error so that it misses most shots (default `--bot-accuracy 0.97` at every range since the night batch of 2026-11-06, the owner's "49 %" request… | Not applicable | Test bots (M44a); Seize Ground (M16); docs/roadmap.md "Test-bot navigation" | Test bots: compare with SM1 by feel or video. Ours: --bot fights any enemy it sees up to its weapon's range (--bot-range… | ☐ |
+| `C-340141DB` | Lean bots share the level (bot-slim-1210) | Multiplayer had no bots | Ours: a headless test bot keeps one copy of the map's collision triangles for all its collision meshes and compacts its memory three times while it loads, so 5 bots fit on a small server (Prison Yard about 0.5 GB per bot instead of about 1.3 GB at peak). Collision answers, the map hash and every player's and the… | Lean bots share the level (bot-slim-1210; test bots only) | Lean bots share the level (bot-slim-1210): compare with SM1 by feel or video. Ours: Multiplayer had no bots. | ☐ |
 | `C-08990F2F` | Test bots' tactics (stream C, owner's batch 2026-11-06 late) | Classic PvP bots deliberately miss 30 % of their melee attacks (swing turned 80 to 105 degrees off the target, a charge 60 degrees, a ground pound aimed 6 m beside), aim in the air with twice the ground's aim error (before: the exact aim), strafe left and right in 0.7 to 2 s legs, fight a ranged gunfight with a… | Not applicable (multiplayer had no bots) | Spec "Bot melee misses" to "Bot flanking" rows (Test bots table) | Test bots' tactics (stream C, owner's batch 2026-11-06 late): compare with SM1 by feel or video. Ours: Classic PvP bots deliberately miss 30 % of their melee attacks (swing… | ☐ |
 | `C-E56041B4` | Ork Boy looks (Ork O3) | The four boy meshes (`boy_ranged`, `boy_melee`, `boy_ranged_pro`, `boy_melee_pro`) and the armoured `boy_ardboy` are offered as looks; only the nearest detail level is drawn, no dismemberment stumps | The faction is an addition (docs/ork-faction-design.md); the install has these meshes but no Ork look choice | Spec "The Ork Boy model (Ork O3; client only, not simulated, no protocol change)" | Ork Boy looks (Ork O3): compare with SM1 by feel or video. Ours: The four boy meshes (boy_ranged, boy_melee, boy_ranged_pro… | ☐ |
 | `C-CEC9E01A` | Ork Boy rules where the data say nothing (Ork O4) | The slugga in the pistol slot, firing every `time_between_shots` (0.5 s); its clip of 5 (the bolt pistol's damage per clip) and reload 0.75 s; the choppa's sprint attack as the charge with a stand-in stop (still from its hit to `BRANCH_Run`); the side hop's side from the stick, else the body's sideways motion, else… | The faction is an addition (docs/ork-faction-design.md), so there is no original Ork player to compare | Spec "The Ork Boy in the simulation (Ork O4)" | Ork Boy rules where the data say nothing (Ork O4): compare with SM1 by feel or video. Ours: The slugga in the pistol slot, firing every time_between_shots (0.5… | ☐ |

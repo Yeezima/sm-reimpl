@@ -15,6 +15,9 @@ public static class LeanBot
     /// <summary>bots/a1-perf (2026-11-23): <c>--bot-frame-profile</c>, the <c>--frame-profile</c> phase table for a lean bot (lean-safe: it only reads clocks, so the bot stays lean and measures itself).</summary>
     public const string FrameProfileFlag = "bot-frame-profile";
 
+    /// <summary>bot-slim-1210 (2026-12-10, for one release): <c>--old-bot-map-load</c>, a lean bot's collision world with a copy of the level's triangles per mesh, as before (the shared world's switch back).</summary>
+    public const string OldMapLoadFlag = "old-bot-map-load";
+
     /// <summary>Godot's name for the display server of a <c>--headless</c> run.</summary>
     public const string HeadlessDisplayServer = "headless";
 
