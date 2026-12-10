@@ -36,8 +36,13 @@ public sealed record Hello(ushort ProtocolVersion, ulong ContentFingerprint, ulo
     byte RequestedMelee = Protocol.DefaultChoice, byte RequestedEquipment = Protocol.DefaultChoice, byte RequestedSide = 0,
     byte RequestedPerk1 = Protocol.DefaultChoice, byte RequestedPerk2 = Protocol.DefaultChoice,
     AppearanceCode SpaceMarineAppearance = default, AppearanceCode ChaosAppearance = default, byte OrkLook = Races.OrkLookAutomatic, byte Flags = 0,
-    byte RequestedSecond = Protocol.DefaultChoice) : Message
+    byte RequestedSecond = Protocol.DefaultChoice, string Nickname = "") : Message
 {
+    /// <summary>Protocol 99 (batch 11, the nickname; ours): the name the player typed in Options, Interface (<see cref="PlayerNames.Sanitise"/>d on both sides; "" for none: the player shows as
+    /// "P&lt;id&gt;"). It travels as a length byte and a fixed field of <see cref="PlayerNames.MaxLength"/> bytes (zero-padded), so every Hello has one size (<see cref="Protocol.HelloBytes"/>) and a
+    /// Challenge never outgrows it. The server gives it to a human player at the join; a test bot (<see cref="BotFlag"/>) and a spectator keep the server's names.</summary>
+    public string Nickname { get; init; } = PlayerNames.Sanitise(Nickname);
+
     /// <summary>Protocol 37 (test aid): the client is a test bot (<c>client.cmd --bot</c>); the server's <c>--bot-damage-scale</c> applies to it. Self-declared:
     /// it can only lower the damage its own sender deals.</summary>
     public const byte BotFlag = 1;
@@ -282,7 +287,7 @@ public readonly record struct KillView(int Sequence, int Killer, int Victim, Kil
 /// equipment item (index into <see cref="SimConfig.Thrown"/>, as <see cref="Loadouts.EquipmentIndex(SimConfig, PlayerState)"/> resolves it;
 /// -1 none or unknown), so clients know whether another player's use is a throw or combat stims (slim snapshot records carry no equipment).
 /// Protocol 41 (names/bot-lore): the player's display name (<see cref="PlayerNames"/>; "" none: shown as "P&lt;id&gt;"), at most
-/// <see cref="PlayerNames.MaxLength"/> Latin-1 characters, sanitised on writing and reading (<see cref="PlayerNames.Sanitise"/>). The server names test bots today.
+/// <see cref="PlayerNames.MaxLength"/> characters (Latin-1 then; printable ASCII since protocol 99), sanitised on writing and reading (<see cref="PlayerNames.Sanitise"/>). The server names test bots today.
 /// Protocol 50 (net/scoreboard-ping; ours): the player's round-trip time as the server measures it (<see cref="RttEstimator"/>), whole milliseconds
 /// 0..<see cref="RttEstimator.MaxMs"/>, or -1 when not known yet (<see cref="Protocol.UnknownPing"/> on the wire).
 /// </summary>
@@ -625,13 +630,20 @@ public static partial class Protocol
     //     row's flags (so a row without them, every Annihilation row, keeps protocol 64's 19 bytes and a full Seize Ground board fits one packet: the writer keeps every one of a match's 16 rows and lists the spectators that fit after them, 2 of 4 long names on
     //     the fullest board (W4b review M1; Protocol.ScoreboardLayout)). The simulation
     //     counts them and decides the rewards (SmSim Rewards.cs); no movement, damage, timing or team score change; the config hash is unchanged.
-    public const ushort Version = 98;
+    // 99 (batch 11, the nickname, claude/nickname-1209; owner cards 38 and 39, 2026-12-09: "add in a button to the interface options screen that allows a player to set a nickname to be used in warfront and classic pvp mode"):
+    //     the Hello ends with the player's nickname: a length byte (0..24) and a fixed 24-byte field of printable ASCII, zero-padded (Hello 203 bytes, was 178; one size for every Hello, so a Challenge
+    //     still never outgrows it). The server gives a human the sanitised nickname at the join (PlayerNames.Sanitise: printable ASCII, trimmed, 24 at most; no duplicate suffix, no word filter; empty: "P<id>");
+    //     a test bot keeps its pool or loadout name and a spectator its "Spectator <id>". The sanitiser keeps printable ASCII instead of Latin-1 letters (every name a client reads goes through it).
+    //     Scoreboard rows, snapshots and every other layout unchanged; no sim change; the config hash is unchanged.
+    public const ushort Version = 99;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
     /// <summary>Most spectators a server admits and a Scoreboard lists (protocol 46), so the Scoreboard stays within one packet.</summary>
     public const int MaxSpectators = 4;
-    /// <summary>Bytes of a Hello (protocol 22: 49 + 2 perk choices + 2 appearance codes; protocol 28: + the Ork look).</summary>
-    public const int HelloBytes = 54 + 2 * AppearanceCode.Size;
+    /// <summary>Bytes of a Hello (protocol 22: 49 + 2 perk choices + 2 appearance codes; protocol 28: + the Ork look; protocol 99: + the nickname's length byte and its fixed field).</summary>
+    public const int HelloBytes = 54 + 2 * AppearanceCode.Size + HelloNicknameBytes;
+    /// <summary>Protocol 99: the Hello's nickname block (a length byte 0..<see cref="PlayerNames.MaxLength"/>, then <see cref="PlayerNames.MaxLength"/> bytes of ASCII, zero-padded).</summary>
+    public const int HelloNicknameBytes = 1 + PlayerNames.MaxLength;
     /// <summary>Bytes of a Setup message (protocol 28: + the Ork look).</summary>
     public const int SetupBytes = 1 + 4 + 2 + ChoiceBytes + 2 * AppearanceCode.Size + 1 + 1;   // protocol 58: + the flags
     /// <summary>Bytes of a SetupAck message.</summary>
@@ -837,7 +849,7 @@ public static partial class Protocol
         {
             case Hello h: w.U8((byte)Kind.Hello); w.U16(h.ProtocolVersion); w.U64(h.ContentFingerprint); w.U64(h.ConfigHash); w.U32(h.Nonce); w.U32(h.SentMs); w.U64(h.Cookie); w.U64(h.MapHash); w.U8(h.RequestedClass);
                 w.U8(h.RequestedPrimary); w.U8(h.RequestedPistol); w.U8(h.RequestedMelee); w.U8(h.RequestedEquipment); w.U8(h.RequestedSide);
-                w.U8(h.RequestedPerk1); w.U8(h.RequestedPerk2); WriteCode(w, h.SpaceMarineAppearance); WriteCode(w, h.ChaosAppearance); w.U8(h.OrkLook); w.U8(h.Flags); w.U8(h.RequestedSecond); break;
+                w.U8(h.RequestedPerk1); w.U8(h.RequestedPerk2); WriteCode(w, h.SpaceMarineAppearance); WriteCode(w, h.ChaosAppearance); w.U8(h.OrkLook); w.U8(h.Flags); w.U8(h.RequestedSecond); WriteNickname(w, h.Nickname); break;
             case Setup x: w.U8((byte)Kind.Setup); w.U32(x.Session); w.U16(x.Sequence); WriteChoice(w, x.Loadout); WriteCode(w, x.SpaceMarineAppearance); WriteCode(w, x.ChaosAppearance);
                 w.U8(x.OrkLook); w.U8((byte)(x.Flags & Setup.KnownFlags)); break;
             case SetupAck a: w.U8((byte)Kind.SetupAck); w.U16(a.Sequence); WriteChoice(w, a.Loadout); w.U8((byte)(a.Flags & SetupFlags.All)); w.U16(a.AppearanceVersion); break;
@@ -999,7 +1011,7 @@ public static partial class Protocol
             {
                 // Scoreboard (protocol 10): tick, flags (1 teams, 2 friendly fire, 4 Seize Ground: protocol 11), score limit,
                 // time limit, [Seize Ground block], rows of 12 bytes (protocol 22: + the appearance version; protocol 40: 13, + the equipment item;
-                // protocol 41: + the display name, a length byte and 0..24 Latin-1 bytes; protocol 50: the u16 ping before the name; protocol 58: a flags byte after the ping).
+                // protocol 41: + the display name, a length byte and 0..24 bytes (printable ASCII since protocol 99); protocol 50: the u16 ping before the name; protocol 58: a flags byte after the ping).
                 w.U8((byte)Kind.Scoreboard); w.U32(b.ServerTick); int boardFlagsAt = w.Length; byte boardFlags = (byte)((b.Teams ? 1 : 0) | (b.FriendlyFire ? 2 : 0) | (b.Seize is null ? 0 : 4) | (b.Spectators is { Length: > 0 } ? 8 : 0)); w.U8(boardFlags);
                 w.U16(Count(b.ScoreLimit)); w.F32(float.IsFinite(b.TimeLimit) ? Math.Max(0f, b.TimeLimit) : 0f);
                 if (b.Seize is { } seize)
@@ -1033,7 +1045,7 @@ public static partial class Protocol
                     w.U8((byte)((e.Homer ? 1 : 0) | (Math.Clamp(e.SkillStep, 0, MaxSkillStep) << 1) | (counters ? RowCountersFlag : 0)));   // protocol 58: the row's flags (bit 0: a living Teleport Homer carrier); protocol 96: bits 1-3 the bot's skill step; protocol 98: bit 4 the counters follow
                     w.U8((byte)Math.Clamp(e.Headshots, 0, 255)); w.U8((byte)Math.Clamp(e.Assists, 0, 255));   // protocol 64: headshot kills and assists
                     if (counters) { w.U8((byte)Math.Clamp(e.Captures, 0, 255)); w.U8((byte)Math.Clamp(e.Uncaptures, 0, 255)); w.U8((byte)Math.Clamp(e.Defends, 0, 255)); }   // protocol 98 (W4b): captures, uncaptures, defends
-                    var name = Encoding.Latin1.GetBytes(PlayerNames.Sanitise(e.Name));   // protocol 41: the display name (0..24 Latin-1 bytes)
+                    var name = Encoding.ASCII.GetBytes(PlayerNames.Sanitise(e.Name));   // protocol 41: the display name (0..24 bytes; printable ASCII since protocol 99, the sanitiser's rule)
                     w.U8((byte)name.Length); w.Bytes(name);
                 }
                 if (b.Spectators is { Length: > 0 } spectators && listedSpectators > 0)
@@ -1044,7 +1056,7 @@ public static partial class Protocol
                     for (int k = 0; k < listed; k++)
                     {
                         w.I32(spectators[k].PlayerId);
-                        var name = Encoding.Latin1.GetBytes(PlayerNames.Sanitise(spectators[k].Name));
+                        var name = Encoding.ASCII.GetBytes(PlayerNames.Sanitise(spectators[k].Name));
                         w.U8((byte)name.Length); w.Bytes(name);
                     }
                 }
@@ -1113,8 +1125,7 @@ public static partial class Protocol
         {
             Message? m = (Kind)r.U8() switch
             {
-                Kind.Hello => new Hello(r.U16(), r.U64(), r.U64(), r.U32(), r.U32(), r.U64(), r.U64(), r.U8(), r.U8(), r.U8(), r.U8(), r.U8(), r.U8(),
-                    r.U8(), r.U8(), ReadCode(ref r), ReadCode(ref r), r.U8(), r.U8(), r.U8()),
+                Kind.Hello => ReadHello(ref r),
                 Kind.Setup => new Setup(r.U32(), r.U16(), ReadChoice(ref r), ReadCode(ref r), ReadCode(ref r), r.U8(), r.U8()) is { } setup && (setup.Flags & ~Setup.KnownFlags) == 0 ? setup : null,
                 Kind.SpawnRequest => ReadSpawnRequest(ref r),   // protocol 58 (Protocol.Spawn.cs)
                 Kind.BotStatus => ReadBotStatus(ref r),   // protocol 96 (Protocol.BotStatus.cs)
@@ -1191,6 +1202,29 @@ public static partial class Protocol
         var hash = ReadHash(ref r); int index = r.U8(), count = r.U8(), length = r.U16();
         if (hash.IsNone || count is < 1 or > BlobTransfer.MaxChunks || index >= count || length is < 1 or > BlobTransfer.ChunkBytes) return null;
         return new BlobChunk(hash, index, count, r.Bytes(length).ToArray(), session);   // a length beyond the packet throws: malformed
+    }
+
+    /// <summary>A Hello (protocol 99: with the nickname block); null when the nickname's length byte says more than <see cref="PlayerNames.MaxLength"/>.</summary>
+    static Hello? ReadHello(ref Reader r)
+    {
+        var h = new Hello(r.U16(), r.U64(), r.U64(), r.U32(), r.U32(), r.U64(), r.U64(), r.U8(), r.U8(), r.U8(), r.U8(), r.U8(), r.U8(),
+            r.U8(), r.U8(), ReadCode(ref r), ReadCode(ref r), r.U8(), r.U8(), r.U8());
+        int length = r.U8();
+        var field = r.Bytes(PlayerNames.MaxLength);
+        if (length > PlayerNames.MaxLength) return null;
+        Span<char> text = stackalloc char[PlayerNames.MaxLength];
+        for (int i = 0; i < length; i++) text[i] = (char)field[i];   // bytes above 0x7E and control bytes are dropped by the sanitiser
+        return h with { Nickname = PlayerNames.Sanitise(new string(text[..length])) };
+    }
+
+    /// <summary>The Hello's nickname block (protocol 99): the sanitised name's length, then its ASCII bytes in a zero-padded field of <see cref="PlayerNames.MaxLength"/>.</summary>
+    static void WriteNickname(Writer w, string nickname)
+    {
+        string clean = PlayerNames.Sanitise(nickname);
+        Span<byte> field = stackalloc byte[PlayerNames.MaxLength];
+        int n = System.Text.Encoding.ASCII.GetBytes(clean, field);
+        w.U8((byte)n);
+        w.Bytes(field);
     }
 
     static Challenge? ReadChallenge(ref Reader r)
@@ -1619,7 +1653,7 @@ public static partial class Protocol
             if ((rowFlags & RowCountersFlag) != 0) { captures = r.U8(); uncaptures = r.U8(); defends = r.U8(); }   // protocol 98 (W4b): only when the row carries them
             int nameLength = r.U8();   // protocol 41: the display name
             if (nameLength > PlayerNames.MaxLength) return null;
-            string name = PlayerNames.Sanitise(Encoding.Latin1.GetString(r.Bytes(nameLength)));
+            string name = PlayerNames.Sanitise(Encoding.Latin1.GetString(r.Bytes(nameLength)));   // each byte read as one character, so the sanitiser drops any byte outside printable ASCII (ASCII decoding would turn it into a kept '?')
             if (team > (int)Team.Chaos || playerClass >= MaxClasses) return null;
             for (int j = 0; j < k; j++) if (rows[j].PlayerId == id) return null;   // one row per player
             rows[k] = new ScoreEntry(id, (Team)team, playerClass, kills, deaths, appearance, equipment == 255 ? -1 : equipment, name, ping == UnknownPing ? -1 : ping, (rowFlags & 1) != 0, headshots, assists, (rowFlags >> 1) & 7, captures, uncaptures, defends);

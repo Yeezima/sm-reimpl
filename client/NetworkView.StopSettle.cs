@@ -61,7 +61,7 @@ public partial class NetworkView
     void StopSettleStep(CharacterViewer character, PlayerState s, LocoTrack t, bool own, float? throwTime)
     {
         if (NoTurns || CharacterViewer.NoFootPins || CharacterViewer.NoLegIk) return;   // no settle of either kind
-        if (CharacterViewer.OriginalStrafeFade) return;   // strafe-legs-1206 L2: --original-strafe-fade: no steps, the boots slide in the graphs' run-to-idle blend (NetworkView.StrafeEdges.cs)
+        if (CharacterViewer.OriginalStrafeFade) return;   // the original fade (default since leg-fade-default-1210; --our-strafe-fade restores the steps): no steps, the boots slide in the graphs' run-to-idle blend (NetworkView.StrafeEdges.cs)
         var st = StopSettleOf(s.PlayerId);
         var v = own && _client is not null ? _client.Predicted.Velocity : s.Velocity;
         StrafeHeadingNote(s, t, new System.Numerics.Vector2(v.X, v.Y));   // strafe-legs-1206 L2: the heading a stop ends
