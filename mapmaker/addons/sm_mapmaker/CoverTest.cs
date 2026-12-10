@@ -36,7 +36,7 @@ public sealed class CoverTest(MapmakerPlugin plugin)
     async Task Settle()
     {
         await Frames(3);
-        for (int i = 0; i < 240 && (plugin.DecorPending || plugin.Checking); i++) await Frames(5);
+        for (int i = 0; i < 240 && (plugin.DecorPending || plugin.Checking || plugin.ShootOutlinesPending); i++) await Frames(5);
         await Frames(6);
     }
 
@@ -178,11 +178,11 @@ public sealed class CoverTest(MapmakerPlugin plugin)
             // undo and redo (the editor's own history, as Ctrl+Z and Ctrl+Shift+Z)
             var ur = plugin.History;
             var history = ur.GetHistoryUndoRedo(ur.GetObjectHistoryId(MapHost.Root!));
-            history.Undo(); await Frames(6);
+            history.Undo(); await Settle();
             Check(Marked(crate) && !Marked(wall) && !Marked(crateB), "Ctrl+Z undoes the last toggle in one step");
-            history.Redo(); await Frames(6);
+            Check(plugin.ShootOutline(wall).Edges < 0 && plugin.ShootOutline(crate).Edges == 12, "the undo takes the outlines it marked away");
+            history.Redo(); await Settle();
             Check(Marked(wall) && Marked(crate) && Marked(crateB), "Ctrl+Shift+Z redoes it");
-            await Frames(3);
             Check(plugin.ShootOutline(crateB).Edges == 12, "the redo brings the outline back");
 
             // markers are skipped with the reason; a floor can be marked (owner: "mark anything")
@@ -228,15 +228,15 @@ public sealed class CoverTest(MapmakerPlugin plugin)
             ur.AddDoProperty(node, Node3D.PropertyName.Position, from + new Vector3(2, 0, 0));
             ur.AddUndoProperty(node, Node3D.PropertyName.Position, from);
             ur.CommitAction();
-            await Frames(8);
+            await Settle();
             var holder = node.FindChild("ShootThroughOutline", false, false) as Node3D;
             Check(holder is not null && plugin.ShootOutline(crateB) is { Edges: 12, Shown: true } && MathF.Abs(Doc.Get(crateB).Transform.Position.X - 9.5f) < 1e-3f, "after a gizmo move the outline is on the moved crate");
 
             // Ctrl+D keeps the mark; a group's members; a prefab of a marked object
             plugin.Select([crate]); await Frames(2);
-            var dup = plugin.DuplicateSelected(); await Frames(4);
+            var dup = plugin.DuplicateSelected(); await Settle();
             Check(dup.Ok && dup.Created.Count == 1 && Marked(dup.Created[0]) && plugin.ShootOutline(dup.Created[0]).Edges == 12, "Ctrl+D copies the mark and the copy has its outline");
-            history.Undo(); await Frames(4);
+            history.Undo(); await Settle();
             plugin.Select([wall, column]);
             Check(plugin.GroupSelected("Pair").Ok, "grouped the wall and the column");
             plugin.SelectMembers([Doc.Groups.Last().Id]); await Frames(2);
@@ -247,20 +247,15 @@ public sealed class CoverTest(MapmakerPlugin plugin)
             plugin.Select([wall]); await Frames(2);   // prefabs are made of models, SM1 pieces and prefabs (pieces stay pieces)
             var pre = dock.DoGroupToPrefab("Ruin piece", "ruin-piece"); await Frames(6);
             Check(pre is { Ok: true } && pre.Created.Count == 1 && Marked(pre.Created[0]) && plugin.Status.Contains("whole prefab is shoot-through"), $"a prefab of a marked wall is one marked instance ('{plugin.Status}')");
-            await Frames(10);
-            for (int i = 0; i < 60 && plugin.DecorPending; i++) await Frames(5);
-            await Frames(5);
+            await Settle();
             Check(pre is { Ok: true } && pre.Created.Count == 1 && plugin.ShootOutline(pre.Created[0]).Edges == wallOutline, $"the prefab instance has the wall's outline ({(pre?.Created.Count > 0 ? plugin.ShootOutline(pre.Created[0]).Edges : -1)} of {wallOutline} edges)");
-            history.Undo(); await Frames(6);   // back to the wall for the pictures
-            for (int i = 0; i < 60 && plugin.DecorPending; i++) await Frames(5);
+            history.Undo(); await Settle();   // back to the wall for the pictures
 
             // save and reopen
             string file = Path.Combine(_out, "shoot-through-demo.smmap");
             Check(plugin.SaveMap(file), "saved");
             var marks = Doc.Objects.Where(o => o.ShootThrough).Select(o => o.Id).OrderBy(x => x).ToList();
-            plugin.OpenMap(file); await Frames(10);
-            for (int i = 0; i < 60 && plugin.DecorPending; i++) await Frames(5);
-            await Frames(5);
+            plugin.OpenMap(file); await Settle();
             Check(Doc.Objects.Where(o => o.ShootThrough).Select(o => o.Id).OrderBy(x => x).SequenceEqual(marks) && MapUpgrade.VersionOfFile(file) == 5, $"reopened: the same objects are marked ({string.Join(",", marks)}), file format 5");
             Check(plugin.ShootOutline(crate).Edges == 12 && plugin.ShootOutline(wall).Edges > 12, "reopened: the outlines are drawn again");
 

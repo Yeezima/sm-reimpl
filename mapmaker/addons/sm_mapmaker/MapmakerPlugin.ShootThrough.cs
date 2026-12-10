@@ -34,7 +34,11 @@ public partial class MapmakerPlugin
         var selection = ShootSelection();
         if (ShootThrough.Op(selection) is not { } op) { SetStatus(ShootThrough.Status(selection, applied: false)); return null; }
         var r = Do(selection.TurnsOn ? "Shoot-through on" : "Shoot-through off", op);
-        if (r.Ok) SetStatus(ShootThrough.Status(selection, applied: true) + (r.Warnings.Count > 0 ? " " + string.Join(" ", r.Warnings) : ""));
+        if (r.Ok)
+        {
+            SetStatus(ShootThrough.Status(selection, applied: true) + (r.Warnings.Count > 0 ? " " + string.Join(" ", r.Warnings) : ""));
+            RefreshShootOutlines();   // the key's answer shows at once (one compile, which the check then reuses); other edits redraw on the check's beat
+        }
         return r;
     }
 
@@ -73,12 +77,27 @@ public partial class MapmakerPlugin
     /// <summary>Test aid: the outline's material (its depth test is checked).</summary>
     public static Material OutlineMaterialForTest => OutlineMaterial;
 
-    /// <summary>Redraws the outlines after the frame (many changes in one frame are one redraw).</summary>
+    /// <summary>Test aid: an outline redraw is waiting for its moment.</summary>
+    public bool ShootOutlinesPending => _shootQueued;
+
+    /// <summary>
+    /// Redraws the outlines a moment after an edit, on the check's beat (0.4 s; edits within it are one redraw, and the compile it needs is the one the check makes anyway: a held spin arrow or
+    /// a stream of edits on a big imported map never compiles more often than before). A map with no mark and no outline does nothing here.
+    /// </summary>
     void QueueShootOutlines()
     {
-        if (_shootQueued || !IsInsideTree()) return;
+        if (_shootQueued || !IsInsideTree() || Session is null) return;
+        if (_shootOutlines.Count == 0 && !ShootThrough.Any(Session.Document)) return;
         _shootQueued = true;
-        Callable.From(() => { _shootQueued = false; RefreshShootOutlines(); }).CallDeferred();
+        GetTree().CreateTimer(0.4).Timeout += () => { _shootQueued = false; if (!_closing && GodotObject.IsInstanceValid(this)) RefreshShootOutlines(); };
+    }
+
+    /// <summary>Edit mode came on or off, or its objects changed: the outlines of the objects it reshapes hide (no compile).</summary>
+    void ShootOutlinesForEditMode()
+    {
+        var editing = EditMode ? EditIds.ToHashSet() : new HashSet<string>();
+        foreach (var (id, o) in _shootOutlines) if (GodotObject.IsInstanceValid(o.Node)) o.Node.Visible = !editing.Contains(id);
+        _shootEditKey = EditMode ? string.Join(",", EditIds) : "";
     }
 
     /// <summary>
@@ -89,6 +108,7 @@ public partial class MapmakerPlugin
     {
         if (Session is null || MapHost.Root is null) { ClearShootOutlines(); return; }
         var doc = Session.Document;
+        if (_shootOutlines.Count == 0 && !ShootThrough.Any(doc)) return;   // nothing marked, nothing drawn: no compile for it
         string editKey = EditMode ? string.Join(",", EditIds) : "";
         var map = Compiled();
         if (map is null) return;
