@@ -140,6 +140,12 @@ public sealed class WeaponAssets
     public Material PackMaterial(WornPaintSurface surface, ResolvedPaint paint) =>
         _packMaterials.Get(PaintedMaterialKey.Of(surface.Key, paint, null, null), () => _materials.MakePainted(surface.Surface, MapMaterials.PaintColours.From(paint), null, null));
 
+    /// <summary>
+    /// <c>--weapon-cables</c> (launch switch): draw the held weapons' simulated parts (cables, the heavy bolter belt) rigid in the bind pose, as before
+    /// no-cables-1210. Off by default: the owner removed them (2026-12-10) because a bent cable without the original's physics snapped and clipped.
+    /// </summary>
+    public static readonly bool ShowWeaponCables = OS.GetCmdlineUserArgs().Contains("--weapon-cables");
+
     WeaponAsset Build(WeaponModel model, WeaponAttachment attachment)
     {
         var rigidMesh = new ArrayMesh();
@@ -166,7 +172,13 @@ public sealed class WeaponAssets
                 if (!wornMeshes.TryGetValue(bone, out target!)) wornMeshes[bone] = target = new ArrayMesh();
                 matrix = placed.PartToBone;
             }
-            else { target = splitSimulated && part.Simulated ? stowHiddenMesh : rigidMesh; matrix = part.ToRoot; }
+            else
+            {
+                // no-cables-1210 (owner 2026-12-10, "simply remove all cables"): a held weapon's simulated parts (plasma cannon and lascannon cables,
+                // heavy bolter belt) are not drawn; --weapon-cables restores them, rigid in the bind pose as before.
+                if (part.Simulated && !ShowWeaponCables) { hidden++; continue; }
+                target = splitSimulated && part.Simulated ? stowHiddenMesh : rigidMesh; matrix = part.ToRoot;
+            }
             var block0 = model.Model.Mesh.Blocks[part.BlockIndex];
 
             // M35: the detachable magazine is a mesh of its own around its own centre (so a copy can fall as a body of its own): a part of its own, or

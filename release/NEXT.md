@@ -15,4 +15,5 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Starting and stopping now use the original game's leg fade: your marine's feet glide into the standing pose as in the original game instead of taking small settling steps.
 - Tactical Marines and Chaos Space Marines now hold their combat knife in a reverse grip in the right hand whenever the bolt pistol is out (also in the Armoury), and the Serrated Combat Blade's green glow shows on it there.
 - The Space Marine plasma cannon's gas after each shot now stays on the gun's vents as you move, instead of hanging in the air behind you.
+- The Space Marine heavy weapons no longer show a stiff cable or ammo belt hanging from the gun: the plasma cannon and lascannon cables and the heavy bolter belt are removed.
 - The Chaos plasma cannon now lets out purple venting gas after each shot too, matching the rest of the Chaos plasma (it showed none before), and the gas stays on the gun's vents as you move.
