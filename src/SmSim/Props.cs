@@ -13,6 +13,14 @@ public sealed record CollisionProp(string Name, Vector3[] Vertices, int[] Indice
 {
     public int TriangleCount => Indices.Length / 3;
 
+    /// <summary>
+    /// A Mapmaker shoot-through object (mapmaker-cover-mark-1210, added content; spec/behavior.md "Mapmaker shoot-through mark"): any shape, open or closed (an SM1 wall's own triangles), passed
+    /// whole. A piercing shot's span through it runs from the first to the last of its triangles the ray meets before the level stops it (one search-tree lookup each way, no walk over every
+    /// triangle), and the whole object costs one <see cref="PierceSpec.PropCost"/> however many of its parts the ray crosses (owner 2026-12-10: "one crate per marked object"). A ray that meets
+    /// one of its triangles pays (an open sheet has one crossing); a ray through a gap meets nothing and pays nothing. False for every Classic prop: their closed-shape rule is unchanged.
+    /// </summary>
+    public bool WholeObject { get; init; }
+
     /// <summary>The props as given (none: empty), after checking each has finite vertices and whole, in-range triangles.</summary>
     internal static CollisionProp[] Checked(IEnumerable<CollisionProp>? props)
     {
@@ -68,6 +76,7 @@ public sealed record CollisionProp(string Name, Vector3[] Vertices, int[] Indice
                 h = Geometry.Fnv(h, BitConverter.SingleToUInt32Bits(v.Z));
             }
             foreach (int i in p.Indices) h = Geometry.Fnv(h, (uint)i);
+            if (p.WholeObject) h = Geometry.Fnv(h, 0x4C4F4857u);   // "WHOL": only a shoot-through object adds it, so every Classic prop hashes as before
         }
         return h;
     }
@@ -238,6 +247,7 @@ public sealed partial class CollisionWorld
     {
         var p = Props[k];
         if (!RayMeetsBox(origin, direction, limit, _propMin[k], _propMax[k])) return null;
+        if (_propMeshes[k] is { } whole) return WholeSpan(k, whole, origin, direction, limit);
         var hits = Crossings(p, origin, direction);
         float entry, exit;
         int triangle;
@@ -258,6 +268,19 @@ public sealed partial class CollisionWorld
         n = n.LengthSquared() > 0f ? Vector3.Normalize(n) : -direction;
         if (Vector3.Dot(n, direction) > 0f) n = -n;
         return (entry, MathF.Min(exit, limit), new RayHit(entry, origin + direction * entry, n, _propStarts[k] + triangle));
+    }
+
+    /// <summary>
+    /// A shoot-through object's span (<see cref="CollisionProp.WholeObject"/>): entry = the first of its triangles the ray meets before <paramref name="limit"/> (null: none, or only at the limit),
+    /// exit = the last one, found by a ray cast back from the limit (the entry itself when the ray meets it once, e.g. an open sheet). A shooter standing inside a closed object enters where the
+    /// ray first meets its surface (ours: an open shape has no inside to test). The entry hit names the object's triangle in <see cref="Weapons"/>.
+    /// </summary>
+    (float Entry, float Exit, RayHit Hit)? WholeSpan(int k, StaticMesh whole, Vector3 origin, Vector3 direction, float limit)
+    {
+        if (whole.Raycast(origin, direction, limit) is not { } hit || hit.Distance >= limit) return null;
+        var back = whole.Raycast(origin + direction * limit, -direction, limit - hit.Distance);
+        float exit = back is { } b ? MathF.Max(hit.Distance, limit - b.Distance) : hit.Distance;
+        return (hit.Distance, MathF.Min(exit, limit), new RayHit(hit.Distance, hit.Point, hit.Normal, _propStarts[k] + hit.Triangle));
     }
 
     /// <summary>The distinct distances (≥ 0) where a ray crosses a prop's triangles, ascending, each with a triangle.</summary>
