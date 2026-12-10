@@ -107,7 +107,9 @@ public sealed record DrawPiece(string Id, string Name, PieceSpec Piece, Matrix4x
 public sealed class CustomMap
 {
     /// <summary>Bump when the way pieces become collision, areas or points changes (it is part of the hash).</summary>
-    public const int CompilerVersion = 7;   // 7: an edited piece (stored mesh, docs/mapmaker.md "Edit mode contract") collides, walls and covers by its mesh, and an edited marker's box is its mesh's box (plus an exact volume in Volumes); 6: the new piece kinds move-wall and cover fill MapContent.Walls and MapContent.Props, and the document gained look (so every custom map's hash changes: the server and every client must run the same build); 5: the solid pieces, cylinders, marker positions and yaw and the SM1 node transforms go through the deterministic path too (the whole custom-map collision is bit-identical on every OS); 4: placement maths in double with a deterministic sin/cos, rotation snapped to 1/1000 degree (bit-identical collision on Linux and Windows); 3: decoration positions are quantised to 1/4096 m and the digest covers the source data (cross-OS); 2: SM1 placements, prefab instances and imported models are solid (docs/mapmaker.md "SM1 pieces in play"); the hash covers their triangles
+    public const int CompilerVersion = 8;   // 8: shoot-through objects (mapmaker-cover-mark-1210): a marked object's triangles leave the level and become one prop of its own (MapProp.WholeObject); only a map with a marked object hashes as 8 (HashVersionOf), every other map keeps hashing as 7 and plays on builds before 8; 7: an edited piece (stored mesh, docs/mapmaker.md "Edit mode contract") collides, walls and covers by its mesh, and an edited marker's box is its mesh's box (plus an exact volume in Volumes); 6: the new piece kinds move-wall and cover fill MapContent.Walls and MapContent.Props, and the document gained look (so every custom map's hash changes: the server and every client must run the same build); 5: the solid pieces, cylinders, marker positions and yaw and the SM1 node transforms go through the deterministic path too (the whole custom-map collision is bit-identical on every OS); 4: placement maths in double with a deterministic sin/cos, rotation snapped to 1/1000 degree (bit-identical collision on Linux and Windows); 3: decoration positions are quantised to 1/4096 m and the digest covers the source data (cross-OS); 2: SM1 placements, prefab instances and imported models are solid (docs/mapmaker.md "SM1 pieces in play"); the hash covers their triangles
+    /// <summary>The version an unmarked map hashes with (<see cref="HashVersionOf"/>): what it compiled to before shoot-through objects, so its hash and the shipped builds' ability to play it stay.</summary>
+    public const int UnmarkedCompilerVersion = 7;
     public const string Prefix = "cm_";
     /// <summary>Metres below the lowest solid piece's underside at which the map kills a falling player (ours; the pit under every custom map).</summary>
     public const float KillFloorDepth = 6f;
@@ -149,6 +151,10 @@ public sealed class CustomMap
     /// <see cref="MapCheck"/> reports <c>too-many-points</c> from it.
     /// </summary>
     public int CapturePointsPlaced { get; init; }
+    /// <summary>The object id of each shoot-through prop (<c>cm_shoot_N</c>, document order), by the prop's name (mapmaker-cover-mark-1210; the editor's outline and the tests read it).</summary>
+    public IReadOnlyDictionary<string, string> ShootThroughIds { get; init; } = new Dictionary<string, string>();
+    /// <summary>Shoot-through objects that gave no triangles (hidden, missing on this PC, nothing solid): they do nothing in play (<see cref="MapCheck"/> warns).</summary>
+    public IReadOnlyList<string> ShootThroughEmpty { get; init; } = [];
 
     public CollisionWorld ToCollisionWorld() => Content.ToCollisionWorld();
 
@@ -169,12 +175,18 @@ public sealed class CustomMap
     /// <summary>Whether a map name from the wire names a custom map.</summary>
     public static bool IsCustomName(string? name) => name is not null && name.StartsWith(Prefix, StringComparison.Ordinal) && name.Length > Prefix.Length;
 
+    /// <summary>
+    /// The compiler version a document hashes with: <see cref="CompilerVersion"/> when an object is shoot-through, else <see cref="UnmarkedCompilerVersion"/> (an unmarked map compiles exactly as before,
+    /// so its hash does not change and the shipped builds still play it; a marked map's hash differs, so a build without shoot-through objects refuses it cleanly in the handshake).
+    /// </summary>
+    public static int HashVersionOf(MapDocument doc) => ShootThrough.Any(doc) ? CompilerVersion : UnmarkedCompilerVersion;
+
     /// <summary>The hash both sides compare: the compiler version and the document's canonical text (the whole file: decoration too, so two testers with different edits do not meet).</summary>
     public static ulong HashOf(MapDocument doc, ulong? decorDigest = null)
     {
         // A map with SM1 placements, prefabs or imported models also hashes the triangles they made on this machine (DecorResult.Digest), so a PC whose install or models differ is refused.
         string tail = decorDigest is { } d ? $"\ndecoration {d:X16}" : "";
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"sm-reimpl custom map v{CompilerVersion}\n{doc.ToGameJson()}{tail}"));
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"sm-reimpl custom map v{HashVersionOf(doc)}\n{doc.ToGameJson()}{tail}"));
         return BitConverter.ToUInt64(bytes, 0);
     }
 
@@ -201,6 +213,8 @@ public sealed class CustomMap
         var volumes = new Dictionary<string, MeshVolume>(StringComparer.Ordinal);
         var recordIds = new Dictionary<string, string>(StringComparer.Ordinal);
         Bounds? solid = null;
+        // shoot-through objects (mapmaker-cover-mark-1210): each marked object's own triangles, kept out of the level and emitted as one prop in document order after the loop
+        var shoot = new Dictionary<string, (List<Vector3> Vertices, List<int> Indices)>(StringComparer.Ordinal);
         int solidCount = 0, pointNumber = 0, capturePlaced = 0, blockerMarines = 0, blockerChaos = 0, areaMarines = 0, areaChaos = 0, killNumber = 0, wallNumber = 0, coverNumber = 0;
         foreach (var o in doc.Objects)
         {
@@ -218,8 +232,12 @@ public sealed class CustomMap
                 Vector3[] moved;
                 try { moved = v.Select(p => { var (x, y, z) = DetMath.Transform(p.X, p.Y, p.Z, worldD); return DetMath.Grid(x, y, z); }).ToArray(); }
                 catch (MapException e) { notes.Add($"'{o.Name}' ({o.Id}) is left out: {e.Message}"); continue; }
-                vertices.AddRange(moved);
-                indices.AddRange(tri.Select(i => first + i));
+                if (o.ShootThrough) shoot[o.Id] = ([.. moved], [.. tri]);   // its own triangles become its prop, not level collision
+                else
+                {
+                    vertices.AddRange(moved);
+                    indices.AddRange(tri.Select(i => first + i));
+                }
                 var b = new Bounds(moved.Aggregate(Vector3.Min), moved.Aggregate(Vector3.Max));
                 solid = solid is { } s ? s.Union(b) : b;
                 solidCount++;
@@ -354,11 +372,29 @@ public sealed class CustomMap
             {
                 int first = vertices.Count;
                 vertices.AddRange(decor.Vertices);
-                indices.AddRange(decor.Indices.Select(i => first + i));
+                if (!ShootThrough.Any(doc)) indices.AddRange(decor.Indices.Select(i => first + i));   // an unmarked map: exactly as before
+                else SplitDecor(doc, decor, first, indices, shoot);
                 var db = new Bounds(decor.Vertices.Aggregate(Vector3.Min), decor.Vertices.Aggregate(Vector3.Max));
                 solid = solid is { } s0 ? s0.Union(db) : db;
                 solidCount += decor.Placements.Count(p => p.Solid);
             }
+        }
+        // One prop per shoot-through object, in document order: players and ordinary shots meet its own triangles (both meshes, as every prop), the three piercing shots pass it whole for one
+        // prop's cost (MapProp.WholeObject; owner 2026-12-10: "one crate per marked object"). Surface: none (-1), as the level's own custom-map triangles, so impacts look as before.
+        var shootIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var shootEmpty = new List<string>();
+        int shootNumber = 0;
+        foreach (var o in doc.Objects)
+        {
+            if (!o.ShootThrough) continue;
+            if (!shoot.TryGetValue(o.Id, out var mesh) || mesh.Indices.Count < 3)
+            {
+                shootEmpty.Add(o.Id);   // hidden, missing on this PC or nothing solid: MapCheck warns (shoot-empty)
+                continue;
+            }
+            string propName = $"cm_shoot_{++shootNumber}";
+            props.Add(new MapProp(propName, "shoot-through", "shoot-through", -1, [.. mesh.Vertices], [.. mesh.Indices]) { WholeObject = true });
+            shootIds[propName] = o.Id;
         }
         if (solid is { } sb)
         {
@@ -368,7 +404,10 @@ public sealed class CustomMap
             var size = new Vector3(ext.X + 2 * margin, ext.Y + 2 * margin, 40f);
             kills.Add(new MapKillRegion("cm_kill_floor", new Vector3((sb.Min.X + sb.Max.X) / 2f, (sb.Min.Y + sb.Max.Y) / 2f, sb.Min.Z - KillFloorDepth - 20f), 0f, size, 0));
         }
-        var verts = vertices.Count == 0 ? [Vector3.Zero, Vector3.UnitX * 0.01f, Vector3.UnitY * 0.01f] : vertices.ToArray();
+        // no level triangle: the 1 cm dummy at the origin (a layer must hold one). Also when a marked map's every solid triangle went into shoot-through props while the decoration's vertices
+        // are still appended (review S2): [0, 1, 2] must not name three vertices of a marked object. An unmarked map has vertices only with triangles, so it compiles exactly as before.
+        bool dummy = indices.Count == 0 && (vertices.Count == 0 || ShootThrough.Any(doc));
+        var verts = dummy ? [Vector3.Zero, Vector3.UnitX * 0.01f, Vector3.UnitY * 0.01f] : vertices.ToArray();
         var inds = indices.Count == 0 ? [0, 1, 2] : indices.ToArray();
         var layers = new HavokCollisionLayer[]
         {
@@ -386,7 +425,38 @@ public sealed class CustomMap
         {
             ControlPoints = points, StartAreas = areas, Blockers = blockers, KillRegions = kills, Walls = walls, Props = props, Notes = notes,
         };
-        return new CustomMap { Document = doc, Name = name, Content = content, Hash = hash, Pieces = pieces, SolidBounds = solid, Notes = notes, SolidCount = solidCount, Decor = decor, Volumes = volumes, RecordIds = recordIds, CapturePointsPlaced = capturePlaced };
+        return new CustomMap
+        {
+            Document = doc, Name = name, Content = content, Hash = hash, Pieces = pieces, SolidBounds = solid, Notes = notes, SolidCount = solidCount, Decor = decor, Volumes = volumes, RecordIds = recordIds,
+            CapturePointsPlaced = capturePlaced, ShootThroughIds = shootIds, ShootThroughEmpty = shootEmpty,
+        };
+    }
+
+    /// <summary>
+    /// The decoration's triangles of a map with shoot-through objects: those of unmarked objects go to the level (<paramref name="indices"/>, offset by <paramref name="first"/>, the decoration's
+    /// vertices already appended), those of each marked object to its own mesh in <paramref name="shoot"/> (vertices copied in first-use order: the same on every machine).
+    /// </summary>
+    static void SplitDecor(MapDocument doc, DecorResult decor, int first, List<int> indices, Dictionary<string, (List<Vector3> Vertices, List<int> Indices)> shoot)
+    {
+        var marked = doc.Objects.Where(o => o.ShootThrough).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
+        var remap = new Dictionary<string, Dictionary<int, int>>(StringComparer.Ordinal);
+        int at = 0;
+        void Level(int start, int count) { for (int i = start; i < start + count; i++) indices.Add(first + decor.Indices[i]); }
+        foreach (var (id, start, count) in decor.ObjectRanges)
+        {
+            if (start > at) Level(at, start - at);   // nothing is outside a range today; kept in the level if ever
+            at = start + count;
+            if (!marked.Contains(id)) { Level(start, count); continue; }
+            if (!shoot.TryGetValue(id, out var mesh)) shoot[id] = mesh = ([], []);
+            if (!remap.TryGetValue(id, out var map)) remap[id] = map = new Dictionary<int, int>();
+            for (int i = start; i < start + count; i++)
+            {
+                int v = decor.Indices[i];
+                if (!map.TryGetValue(v, out int local)) { local = mesh.Vertices.Count; map[v] = local; mesh.Vertices.Add(decor.Vertices[v]); }
+                mesh.Indices.Add(local);
+            }
+        }
+        if (decor.Indices.Count > at) Level(at, decor.Indices.Count - at);
     }
 
     /// <summary>

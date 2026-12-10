@@ -62,6 +62,7 @@ internal sealed partial class Batch(MapDocument doc, MapLibrary library, ISm1Sou
             case "rename": Rename(op); break;
             case "set-parent": SetParent(op); break;
             case "set-visible": SetVisible(op); break;
+            case ShootThrough.OpName: SetShootThrough(op); break;
             case "group": CreateGroup(op); break;
             case "group-rename": RenameGroup(op); break;
             case "group-add": GroupAdd(op); break;
@@ -221,6 +222,21 @@ internal sealed partial class Batch(MapDocument doc, MapLibrary library, ISm1Sou
         Replace(Doc.Get(id) with { Visible = vis });
     }
 
+    /// <summary>
+    /// set-shoot-through {ids, on}: marks the objects shoot-through or takes the mark off (docs/mapmaker.md "Shoot-through objects"; one batch, so one undo step). Every id must name an object that
+    /// can carry the mark (<see cref="ShootThrough.WhyNot"/>: <c>not-markable</c> names the object and why); the editor expands a selection first (<see cref="ShootThrough.Expand"/>).
+    /// </summary>
+    void SetShootThrough(JsonObject op)
+    {
+        if (op["on"] is not JsonValue v || !v.TryGetValue<bool>(out var on)) throw new MapException("bad-op", "set-shoot-through needs on: true or false.");
+        foreach (var id in Ids(op))
+        {
+            var o = Doc.Get(id);
+            if (ShootThrough.WhyNot(o) is { } why) throw new MapException("not-markable", $"'{o.Name}' ({id}) cannot be shoot-through: {why}.", id);
+            if (o.ShootThrough != on) Replace(o with { ShootThrough = on });
+        }
+    }
+
     void SetParent(JsonObject op)
     {
         var id = ReqId(op);
@@ -284,10 +300,14 @@ internal sealed partial class Batch(MapDocument doc, MapLibrary library, ISm1Sou
             var first = Doc.Get(roots[0]);
             var gone = new HashSet<string>();
             foreach (var r in roots) foreach (var n in Doc.Subtree(r)) gone.Add(n.Id);
+            // a shoot-through object grouped into a prefab: the instance takes the mark, so the whole prefab is shoot-through (one object, one crate's cost; mapmaker-cover-mark-1210). Only the
+            // objects that became its parts count (an asset or a prefab instance; the items above): a marked block or other piece removed with the selection is not in the prefab.
+            bool shoot = Doc.Objects.Any(o => gone.Contains(o.Id) && o.ShootThrough && (o.Asset is not null || o.Prefab is not null));
             Forget(Doc.Objects.Where(o => gone.Contains(o.Id)));
             Doc.Objects.RemoveAll(o => gone.Contains(o.Id));
             var id = NewId();
-            Doc.Objects.Add(new MapObject(id, prefab.Name, null, first.Layer, true, MapTransform.Identity with { Position = prefab.Origin }, null, prefab.Id, []));
+            Doc.Objects.Add(new MapObject(id, prefab.Name, null, first.Layer, true, MapTransform.Identity with { Position = prefab.Origin }, null, prefab.Id, []) { ShootThrough = shoot });
+            if (shoot) Warnings.Add($"A shoot-through object went into '{prefab.Name}', so the whole prefab is shoot-through now (Shift+C takes the mark off).");
             Created.Add(id);
         }
     }

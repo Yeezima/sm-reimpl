@@ -12,7 +12,10 @@ namespace SmContent;
 /// </summary>
 public sealed record MapProp(string Name, string Definition, string Layer, int Surface, Vector3[] Vertices, int[] Indices)
 {
-    public CollisionProp ToSim() => new(Name, Vertices, Indices, Surface);
+    /// <summary>A Mapmaker shoot-through object (mapmaker-cover-mark-1210; <see cref="CollisionProp.WholeObject"/>): any shape, open or closed, passed whole for one prop's cost. False for every Classic prop.</summary>
+    public bool WholeObject { get; init; }
+
+    public CollisionProp ToSim() => new(Name, Vertices, Indices, Surface) { WholeObject = WholeObject };
 }
 
 /// <summary>

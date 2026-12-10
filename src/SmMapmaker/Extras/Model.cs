@@ -201,6 +201,11 @@ public sealed record MapObject(
     public EditMesh? Mesh { get; init; }
     /// <summary>The map material (<see cref="MapDocument.Materials"/> id, <c>m&lt;N&gt;</c>) the piece is drawn with; null: the default grid look. Only drawn pieces (<see cref="PieceKind.IsDrawn"/>).</summary>
     public string? Material { get; init; }
+    /// <summary>
+    /// Shoot-through (mapmaker-cover-mark-1210, added content; docs/mapmaker.md "Shoot-through objects"): lascannon, stalker bolter and Kraken bolt shots pass the object as they pass Classic's
+    /// crates, one crate's cost for the whole object (<see cref="ShootThrough"/>). Game-visible (in the hash); written only when true, so an unmarked object reads and hashes as before.
+    /// </summary>
+    public bool ShootThrough { get; init; }
 
     /// <summary><paramref name="editorOnly"/> false leaves out the Classic link (<see cref="Src"/>), which is what the map's hash covers.</summary>
     public JsonObject ToNode(bool editorOnly = true)
@@ -213,6 +218,7 @@ public sealed record MapObject(
         if (Piece is not null) o["piece"] = Piece.ToNode();
         if (Mesh is not null) o["mesh"] = Mesh.ToNode();
         if (Material is not null) o["material"] = Material;
+        if (ShootThrough) o["shootThrough"] = true;
         if (editorOnly && Src is not null) o["src"] = Src.ToNode();
         if (Prefab is not null) { o["prefab"] = Prefab; o["overrides"] = new JsonArray(Overrides.Select(x => (JsonNode)x.ToNode()).ToArray()); }
         return o;
@@ -251,9 +257,13 @@ public sealed record MapObject(
         var material = Json.Str(o["material"], what + ".material", nullable: true);
         if (material is not null && !MaterialGraph.IsMaterialId(material)) throw new MapException("bad-file", $"{what}.material '{material}' is not a material id (m<N>).");
         if (material is not null && (piece is null || !PieceKind.IsDrawn(piece.Kind))) throw new MapException("bad-file", $"{what}: only a drawn piece (block, ramp, column) takes a material.");
-        return new MapObject(id, Json.Str(o["name"], what + ".name") ?? "", Json.Str(o["parent"], what + ".parent", nullable: true),
+        bool shoot = o["shootThrough"] is { } stn && Json.Bool(stn, what + ".shootThrough", "bad-file", false);
+        var obj = new MapObject(id, Json.Str(o["name"], what + ".name") ?? "", Json.Str(o["parent"], what + ".parent", nullable: true),
             Json.Str(o["layer"], what + ".layer", nullable: true) ?? "default", Json.Bool(o["visible"], what + ".visible", "bad-file", true),
-            MapTransform.FromNode(o["transform"], MapTransform.Identity, what + ".transform"), asset, prefab, overrides, piece, MapObjectSrc.FromNode(o["src"])) { Mesh = mesh, Material = material };
+            MapTransform.FromNode(o["transform"], MapTransform.Identity, what + ".transform"), asset, prefab, overrides, piece, MapObjectSrc.FromNode(o["src"])) { Mesh = mesh, Material = material, ShootThrough = shoot };
+        // a kind that can never be shoot-through (a marker, the orange cover box, an empty group) with the mark is a hostile or damaged file: the editor never writes one
+        if (shoot && SmMapmaker.ShootThrough.WhyNot(obj) is { } why) throw new MapException("bad-file", $"{what}: '{obj.Name}' cannot be shoot-through: {why}.");
+        return obj;
     }
 }
 
@@ -276,21 +286,23 @@ public sealed record MapGroup(string Id, string Name, IReadOnlyList<string> Memb
 }
 
 /// <summary>
-/// A <c>.smmap</c> document (formatVersion 3; older files are read through <see cref="MapUpgrade"/>; the optional <c>groups</c> list needs no version step; 3: the optional object <c>src</c> and map <c>look</c>). Mutable; sessions edit a clone and swap it in when a batch succeeds.
+/// A <c>.smmap</c> document (formatVersion 3, 4 or 5; older files are read through <see cref="MapUpgrade"/>; the optional <c>groups</c> list needs no version step; 3: the optional object <c>src</c> and map <c>look</c>). Mutable; sessions edit a clone and swap it in when a batch succeeds.
 /// </summary>
 public sealed class MapDocument
 {
     public const string FormatName = "smmap";
     /// <summary>The newest format this build reads and writes.</summary>
-    public const int FormatVersion = 4;
+    public const int FormatVersion = 5;
     /// <summary>The format every document is written at unless it needs more (format 3 is what the shipped builds read).</summary>
     public const int BaseFormatVersion = 3;
 
     /// <summary>
-    /// The lowest format that represents this document (lead 39 decision, 2026-11-25): 4 only when a piece carries an edited shape or a material, or the map has materials or images; else 3, so an
-    /// unedited map is never rewritten on open and stays openable by a build that reads format 3. Part of the canonical text (and so of the hash).
+    /// The lowest format that represents this document (lead 39 decision, 2026-11-25): 5 only when an object is shoot-through (mapmaker-cover-mark-1210: an older Mapmaker refuses the file
+    /// instead of dropping the marks on its next save); 4 only when a piece carries an edited shape or a material, or the map has materials or images; else 3, so an unedited map is never
+    /// rewritten on open and stays openable by a build that reads format 3. Part of the canonical text (and so of the hash).
     /// </summary>
-    public int WriteVersion => Materials.Count > 0 || Images.Count > 0 || Objects.Any(o => o.Mesh is not null || o.Material is not null) ? 4 : BaseFormatVersion;
+    public int WriteVersion => Objects.Any(o => o.ShootThrough) ? 5
+        : Materials.Count > 0 || Images.Count > 0 || Objects.Any(o => o.Mesh is not null || o.Material is not null) ? 4 : BaseFormatVersion;
 
     /// <summary>The format version the file declared when it was parsed (older than <see cref="FormatVersion"/>: the editor backs the file up before it writes the upgrade).</summary>
     public int LoadedVersion { get; private set; } = FormatVersion;
