@@ -211,8 +211,8 @@ public static partial class UiTextureBuilder
         var applyRect = Pad(V2Apply, 4f, 5f); var revertRect = Pad(V2Revert, 4f, 4f);
         Image GoldPlate() => VFade(Cut4(clean, sf, applyRect, mh), sf, 4f * V * 0.9f, 5f * V * 0.9f);
         Image DarkPlate() => VFade(Cut4(clean, sf, revertRect, mh), sf, 4f * V * 0.9f, 4f * V * 0.9f);
-        save("opt-apply-gold", GoldPlate()); save("opt-apply-dark", DarkPlate());
-        save("opt-revert-dark", DarkPlate()); save("opt-revert-gold", GoldPlate());
+        save("opt-apply-gold", MirrorCornerBlock(GoldPlate(), 60, 26)); save("opt-apply-dark", DarkPlate());   // classic-ui-m2 polish: no ornament piece in the bottom-right margin
+        save("opt-revert-dark", DarkPlate()); save("opt-revert-gold", MirrorCornerBlock(GoldPlate(), 60, 26));
         save("opt-plate-blank", DarkPlate()); save("opt-plate-gold-blank", GoldPlate());
         // BACK sits on the scene: cut exactly to its plate, alpha = its chamfered outline (hard, antialiased).
         {

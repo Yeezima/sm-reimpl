@@ -46,6 +46,12 @@ public sealed class MenuCaseTests
     [InlineData("MY EMBLEMS (3 OF 12)", "My Emblems (3 of 12)")]
     [InlineData("PRESS A TO JOIN", "Press A to Join")]
     [InlineData("HOLD A", "Hold A")]
+    [InlineData("PRESS A KEY", "Press a Key")]
+    [InlineData("PRESS A BUTTON", "Press a Button")]
+    [InlineData("USE A WEAPON", "Use a Weapon")]
+    [InlineData("HOLD A POSITION", "Hold a Position")]
+    [InlineData("TEAM A 3", "Team A 3")]
+    [InlineData("LANE A: 12", "Lane A: 12")]
     public void RowsAreTitleCase(string source, string expected) => Assert.Equal(expected, MenuCase.Title(source));
 
     [Theory]
@@ -74,6 +80,10 @@ public sealed class MenuCaseTests
     [InlineData("PRESS A TO JOIN", "Press A to join")]
     [InlineData("HOLD A OR B TO REVIVE", "Hold A or B to revive")]
     [InlineData("HOST A MATCH ON THIS PC", "Host a match on this PC")]
+    [InlineData("PRESS A KEY TO CONTINUE", "Press a key to continue")]
+    [InlineData("PRESS A OR B", "Press A or B")]
+    [InlineData("TEAM A 3", "Team A 3")]
+    [InlineData("HAS A 3 SECOND DELAY", "Has a 3 second delay")]
     public void HintsAreSentenceCase(string source, string expected) => Assert.Equal(expected, MenuCase.Sentence(source));
 
     [Fact]

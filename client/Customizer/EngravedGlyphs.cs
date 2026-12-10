@@ -9,7 +9,7 @@ namespace SmClient.Customizer;
 /// </summary>
 public static class EngravedGlyphs
 {
-    public static readonly string[] Names = ["glyph-gun", "glyph-pistol", "glyph-blade", "glyph-grenade", "glyph-perk", "glyph-ork", "glyph-pistol-fill", "glyph-grenade-fill"];
+    public static readonly string[] Names = ["glyph-gun", "glyph-pistol", "glyph-blade", "glyph-grenade", "glyph-perk", "glyph-ork", "glyph-pistol-fill", "glyph-grenade-fill", "glyph-ork-fill"];
 
     /// <summary>Makes the glyphs once and puts them in the art cache.</summary>
     public static void Register()
@@ -44,7 +44,11 @@ public static class EngravedGlyphs
         return ImageTexture.CreateFromImage(img);
     }
 
-    /// <summary>The solid white shape (alpha only, like the install's silhouettes), for the two slots whose install picture is too small to read: it takes the same engraved ink as the bolter's and the knife's.</summary>
+    /// <summary>
+    /// The solid white shape (alpha only, like the install's silhouettes), for the two slots whose install picture is too small to read: it takes the same engraved ink as the bolter's and the knife's. <c>glyph-ork-fill</c>
+    /// (classic-ui-m2 polish, owner 2026-12-11 on the Ork Boy's class icon: "Brighten it"): the Ork head as a solid shape cut to its own outline, so the Armoury's class row draws it at the Marine emblems' size and in their
+    /// off-white (the emblem PNGs are solid white shapes that fill their picture).
+    /// </summary>
     static ImageTexture MakeFill(string name)
     {
         var img = Image.CreateEmpty(N, N, false, Image.Format.Rgba8);
@@ -55,6 +59,7 @@ public static class EngravedGlyphs
                 for (int sy = 0; sy < 3; sy++) for (int sx = 0; sx < 3; sx++) a += Cover(name, x + (sx + 0.5f) / 3f, y + (sy + 0.5f) / 3f);
                 img.SetPixel(x, y, new Color(1f, 1f, 1f, a / 9f));
             }
+        if (name == "glyph-ork-fill") { var used = img.GetUsedRect().Grow(1).Intersection(new Rect2I(0, 0, N, N)); img = img.GetRegion(used); }
         img.GenerateMipmaps();
         return ImageTexture.CreateFromImage(img);
     }
@@ -105,6 +110,7 @@ public static class EngravedGlyphs
                 return Mathf.Sqrt(ax) + Mathf.Sqrt(ay) < 5.4f ? 1f : 0f;
             }
             case "glyph-ork":
+            case "glyph-ork-fill":
             {
                 // a head: the skull's disc with two eye holes and two tusks
                 float head = Disc(x, y, 48, 44, 26) + Box(x, y, 30, 52, 66, 72) > 0f ? 1f : 0f;

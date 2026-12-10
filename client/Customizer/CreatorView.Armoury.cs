@@ -149,7 +149,9 @@ public sealed partial class CreatorView
         Move(_backButton!, _armCanvas); _armBack = _backButton;
         if (_leaveButton is not null) Move(_leaveButton, holder);
         _armBack!.CustomMinimumSize = Vector2.Zero;
-        _armCanvas.MoveChild(_armWings, _armCanvas.GetChildCount() - 1);
+        // classic-ui-m2 polish (owner, 2026-12-11: "clean it up, make it consistent all around"): the wings and skull hang BEHIND the CONFIRM plate, so its steel rim shows on all four sides (it was drawn over the
+        // plate's lower edge, and the plate's art carried the skull's crown: arm-confirm.png now has its own bottom rim).
+        _armCanvas.MoveChild(_armWings, _armConfirm.GetIndex() - (_armWings.GetIndex() < _armConfirm.GetIndex() ? 1 : 0));
         Callable.From(LayoutArmoury).CallDeferred();
     }
 
@@ -331,9 +333,10 @@ public sealed partial class CreatorView
         foreach (var role in _tabRoles)
         {
             string r = role; string label = OrkLoadout.IsOrk(role) ? OrkLoadout.ClassName : LoadoutRows.ClassName(_catalog, role, _previewRace); string lower = (role + " " + label).ToLowerInvariant();
-            // The owner's own class emblems (2026-11-20): the loyalist set on the Space Marine side, the Chaos set on the Chaos side; the Ork Boy keeps his glyph.
+            // The owner's own class emblems (2026-11-20): the loyalist set on the Space Marine side, the Chaos set on the Chaos side; the Ork Boy keeps his glyph, a solid one in the emblems' off-white and size since
+            // classic-ui-m2 polish (owner, 2026-12-11: "Brighten it"; the faint engraved one under --old-menu-text).
             bool chaos = _previewRace == SmContent.CustomizationCatalog.Chaos;
-            string? icon = lower.Contains("ork") ? "glyph-ork" : lower.Contains("tact") ? (chaos ? "emblem-chaos-tactical" : "emblem-tactical") : lower.Contains("assault") || lower.Contains("raptor") ? (chaos ? "emblem-chaos-assault" : "emblem-assault") : lower.Contains("dev") || lower.Contains("hav") ? (chaos ? "emblem-chaos-havoc" : "emblem-devastator") : null;
+            string? icon = lower.Contains("ork") ? (UiText.Old ? "glyph-ork" : "glyph-ork-fill") : lower.Contains("tact") ? (chaos ? "emblem-chaos-tactical" : "emblem-tactical") : lower.Contains("assault") || lower.Contains("raptor") ? (chaos ? "emblem-chaos-assault" : "emblem-assault") : lower.Contains("dev") || lower.Contains("hav") ? (chaos ? "emblem-chaos-havoc" : "emblem-devastator") : null;
             rows.Add(new ArmClass(UiText.Row(label), icon, !IsEmpty && r.Equals(Role, StringComparison.OrdinalIgnoreCase), () => ChooseRole(r), RoleLabel(role)));
         }
         ExtrasArmouryClasses(rows);   // EXTRAS-HOOK: the Librarian's row first
@@ -515,7 +518,8 @@ public sealed partial class CreatorView
         PaintedButtons.FitGroup(tileLabels, ArmUnit(ArmTileSize));   // the three tiles share one size
         if (!UiText.Old) foreach (var (caption, icon) in tileBlocks) ArmCentreTile(caption, icon, s);
         // ---- the header tab strip: CLASS, SLOTS, ARMOUR & PAINT ----
-        // The three tabs keep the caption size they always had (owner, 2026-11-20): the strip's width is shared by what each label needs (stretch ratios), not in equal thirds, so ARMOUR & PAINT fits at that size.
+        // The three tabs keep the caption size they always had (owner, 2026-11-20). classic-ui-1210 M1 second repair round: three equal plates once the words fit (one shared side margin, the text clipped only
+        // after the fit); the strip was shared by what each label needs before.
         var tabs = new[] { _armTabClass!, _armTabSlots!, _armTabLook! };
         _armTabClass.SetPressedNoSignal(!_armSlotsTab); _armTabSlots.SetPressedNoSignal(_armSlotsTab);
         var tabNeed = new List<(Button B, float Text, float Margin)>();
@@ -681,7 +685,7 @@ public sealed partial class CreatorView
     {
         var font = caption.GetThemeFont("font"); int size = caption.GetThemeFontSize("font_size");
         float lineH = font.GetHeight(size), spacing = caption.GetThemeConstant("line_spacing");
-        int lines = caption.AutowrapMode == TextServer.AutowrapMode.Off ? 1 : Mathf.Max(1, caption.GetLineCount());
+        int lines = 1;
         if (caption.AutowrapMode != TextServer.AutowrapMode.Off)
             lines = Mathf.Max(1, Mathf.RoundToInt(font.GetMultilineStringSize(caption.Text, HorizontalAlignment.Center, caption.Size.X, size, -1, TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Mandatory).Y / lineH));
         float capH = lines * lineH + (lines - 1) * spacing;
