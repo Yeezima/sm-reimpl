@@ -65,7 +65,7 @@ public sealed class HostSettingsTests(ITestOutputHelper output)
     [Fact]
     public void TheScreensShowEveryEffectiveRuleOnceInTheBoardsOrder()
     {
-        Assert.Equal(["Game Type", "Change Map", "Respawn Time", "Time Limit", "Score Limit", "Max. Armour", "Armour Regeneration", "Friendly Fire", "Allow Perks", "Player Decorators"],
+        Assert.Equal(["Game Type", "Change Map", "Respawn Time", "Time Limit", "Score Limit", "Max Armour", "Armour Regeneration", "Friendly Fire", "Allow Perks", "Player Decorators"],
             HostSettingsRows.GameSettings.Select(r => r.Label));
         var shown = HostSettingsRows.MatchRulesRules.ToHashSet();
         Assert.Equal(RuleCatalog.Effective.Select(e => e.Id).ToHashSet(), shown);   // every rule this build applies, no variant
@@ -94,5 +94,20 @@ public sealed class HostSettingsTests(ITestOutputHelper output)
         Assert.Equal("2 rules changed", HostRuleWords.ChangedText(RuleSet.Default.With(RuleId.RespawnTime, 70).With(RuleId.ArmourMax, 125)));
         // The fixture the capture aid shows (the approved board's two edits on Seize Ground): logged so the capture script can pass it with --host-rules.
         output.WriteLine("board fixture code: " + RuleShareCode.Encode(RuleSet.Default.With(RuleId.RespawnTime, 70).With(RuleId.ArmourMax, 125)));
+    }
+    [Fact]
+    public void AnOffListValueShowsAsItIsUntilItsRowIsStepped()
+    {
+        // M1 review repairs: a share code's value that is not one of the row's steps (say 101 on the score limit, whose steps go 1..100 then by tens) shows as 777, not as the nearest step.
+        var e = RuleCatalog.Of(RuleId.ScoreLimit);
+        var steps = HostRuleSteps.Of(e);
+        int off = steps.First(v => !steps.Contains(v + 1) && e.Accepts(v + 1)) + 1;   // the first accepted value between two steps
+        var shown = HostRuleSteps.Shown(steps, off, out int at);
+        Assert.Equal(off, shown[at]);
+        Assert.Equal(steps.Length + 1, shown.Length);
+        Assert.True(shown[at - 1] < off && shown[at + 1] > off);                         // in its place: one step left or right reaches the neighbouring steps
+        Assert.Same(steps, HostRuleSteps.Shown(steps, e.Default, out int d));          // a value on the list: the list itself
+        Assert.Equal(e.Default, steps[d]);
+        output.WriteLine($"off-list {off} shown between {shown[at - 1]} and {shown[at + 1]}: {HostRuleWords.Format(e, off)}");
     }
 }

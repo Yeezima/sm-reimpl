@@ -493,10 +493,10 @@ public sealed partial class OptionsView : UiKit.MenuPage
         ExtrasGraphicsRows();   // EXTRAS-HOOK: added content's own graphics rows (weather: the storm lightning choice)
         ExtrasGraphicsRowCount = _grid.GetChildCount() + _wide.GetChildCount() - rowsBeforeExtras;
         var renderer = new Control { Name = "RendererRow", MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0f, 34f) };
-        var caption = UiKit.MenuText("RENDERER", Steel.TextDim);
+        var caption = UiKit.MenuText(UiText.Row("Renderer"), Steel.TextDim);
         caption.ThemeTypeVariation = Steel.LabelType;
         caption.SetAnchorsPreset(LayoutPreset.LeftWide); caption.OffsetRight = LabelWidth;
-        var value = UiKit.MenuText(SafeMode.Compatibility ? "COMPATIBILITY" : "FORWARD+", Steel.TextDim, clip: false);
+        var value = UiKit.MenuText(UiText.Value(SafeMode.Compatibility ? "Compatibility" : "Forward+"), Steel.TextDim, clip: false);   // M1 review repairs: the row's words and its value in the ramp's case
         value.MouseFilter = MouseFilterEnum.Stop; UiTooltip.Attach(value, "The launcher's old GPU / safe mode chooses the renderer.");
         value.ThemeTypeVariation = Steel.LabelType;
         value.SetAnchorsPreset(LayoutPreset.FullRect); value.OffsetLeft = LabelWidth; value.OffsetRight = 0f;

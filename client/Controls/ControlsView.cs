@@ -257,14 +257,14 @@ public sealed partial class ControlsView : Control
             _rows.AddChild(row);
         }
         // What cannot be rebound, so nobody looks for it.
-        _rows.AddChild(UiKit.Text("FIXED", UiType.Value, UiKit.Gold).With(l => l.CustomMinimumSize = new Vector2(0, 36)));
+        _rows.AddChild(UiKit.Text(UiText.Caps("Fixed"), UiType.Value, UiText.Old ? UiKit.Gold : UiText.Header).With(l => { l.Text = UiText.Caps("Fixed"); if (!UiText.Old) l.AddThemeFontOverride("font", UiKit.TitleFace()); }).With(l => l.CustomMinimumSize = new Vector2(0, 36)));   // M1 review repairs: the group heads' header style
         var fixedRows = _device == BindDevice.Keyboard
             ? new[] { ("Look", "Mouse"), ("Turn (keyboard)", "Left / Right arrows"), ("Game menu", "Esc"), ("Info overlay", "F1"), ("Fullscreen", "F11") }
             : new[] { ("Move", "Left stick"), ("Look", "Right stick"), ("Game menu", "Start") };
         foreach (var (label, value) in fixedRows)
         {
             var row = UiKit.HBox(10);
-            row.AddChild(UiKit.Text(label, UiType.Value, UiKit.Grey).With(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));
+            row.AddChild(UiKit.Text(UiText.Row(label), UiType.Value, UiKit.Grey).With(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));   // Title Case beside the bindable rows (M1 review repairs)
             row.AddChild(UiKit.Text(value, UiType.Value, UiKit.Grey, HorizontalAlignment.Center).With(l => l.CustomMinimumSize = new Vector2(BindWidth, 0)));
             _rows.AddChild(row);
         }

@@ -51,7 +51,7 @@ public sealed record HostSettingsRow(string Label, RuleId? Rule, string Key);
 
 /// <summary>
 /// classic-ui-1210 M1: the rows of the two approved host screens. GAME SETTINGS shows the ten common settings in the approved order (the board: Game Type, Change Map, Respawn Time, Time Limit, Score
-/// Limit, Max. Armour, Armour Regeneration, Friendly Fire, Allow Perks, Player Decorators); MATCH RULES shows every rule this build applies (<see cref="RuleCatalog.Effective"/>) in the board's groups:
+/// Limit, Max Armour, Armour Regeneration, Friendly Fire, Allow Perks, Player Decorators); MATCH RULES shows every rule this build applies (<see cref="RuleCatalog.Effective"/>) in the board's groups:
 /// Limits, Armour and Loadout, Capture Timings (Seize Ground only). The score limit row is the mode's own (<see cref="HostSettingsSession.ScoreRule"/>). Ours (labels "Armour", owner 2026-12-10).
 /// </summary>
 public static class HostSettingsRows
@@ -63,7 +63,7 @@ public static class HostSettingsRows
     [
         new("Game Type", null, GameTypeKey), new("Change Map", null, MapKey),
         new("Respawn Time", RuleId.RespawnTime, "respawn"), new("Time Limit", RuleId.TimeLimit, "time-limit"), new("Score Limit", RuleId.ScoreLimit, "score-limit"),
-        new("Max. Armour", RuleId.ArmourMax, "armour-max"), new("Armour Regeneration", RuleId.ArmourRegen, "armour-regen"), new("Friendly Fire", RuleId.FriendlyFire, "friendly-fire"),
+        new("Max Armour", RuleId.ArmourMax, "armour-max"), new("Armour Regeneration", RuleId.ArmourRegen, "armour-regen"), new("Friendly Fire", RuleId.FriendlyFire, "friendly-fire"),
         new("Allow Perks", RuleId.Perks, "perks"), new("Player Decorators", RuleId.Decorators, "decorators"),
     ];
 

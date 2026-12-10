@@ -23,6 +23,8 @@ public static class UiTextAudit
         public Rect2 Box { get; init; }
         public string Align { get; init; }
         public string Ink { get; init; }
+        /// <summary>The width the text needs on one line in window pixels (0: not measured, a control that draws its own text). The padding check looks for the text's ink only in that width round the box's centre (M1 review repairs).</summary>
+        public float Need { get; init; }
     }
 
     /// <summary>The window's stretch scale (window pixels per virtual pixel) of the viewport holding <paramref name="node"/>.</summary>
@@ -59,7 +61,7 @@ public static class UiTextAudit
                 var box = c is UiKit.MenuChoice { IsSteel: true } ch ? WindowRect(c, ch.PillRect) : c.HasMeta(PadBoxMeta) ? WindowRect(c, c.GetMeta(PadBoxMeta).AsRect2()) : rect;
                 string align = c.HasMeta(PadBoxMeta) ? "Center" : c switch { Button bb => bb.Alignment.ToString(), Label ll => ll.HorizontalAlignment.ToString(), _ => "-" };
                 into.Add(new Item(n.GetClass(), root.GetPathTo(n).ToString(), text!.Replace("\n", " / "), size, px, font?.GetFontName() ?? "?", Math.Abs(px - MathF.Round(px)) > 0.02f)
-                    { Rect = rect, Box = box, Align = align, Ink = ink.ToHtml(false) });
+                    { Rect = rect, Box = box, Align = align, Ink = ink.ToHtml(false), Need = text!.StartsWith('[') || font is null ? 0f : font.GetStringSize(text!, HorizontalAlignment.Left, -1, size).X * scale });
             }
         }
         foreach (var child in n.GetChildren()) Walk(root, child, scale, into);
@@ -84,7 +86,7 @@ public static class UiTextAudit
         var rect = root.GetViewport().GetVisibleRect().Size;
         sb.Append(CultureInfo.InvariantCulture, $"scale|{WindowScale(root):0.####}|{rect.X:0}x{rect.Y:0}\n");
         foreach (var i in Collect(root))
-            sb.Append(CultureInfo.InvariantCulture, $"{i.Kind}|{i.FontSize}|{i.WindowPx:0.##}|{(i.Fractional ? "FRAC" : "int")}|{i.Face}|{i.Text}|{i.Path}|{R(i.Rect)}|{R(i.Box)}|{i.Align}|{i.Ink}\n");
+            sb.Append(CultureInfo.InvariantCulture, $"{i.Kind}|{i.FontSize}|{i.WindowPx:0.##}|{(i.Fractional ? "FRAC" : "int")}|{i.Face}|{i.Text}|{i.Path}|{R(i.Rect)}|{R(i.Box)}|{i.Align}|{i.Ink}|{i.Need:0.#}\n");   // the last field (the text's one-line width) since the M1 review repairs
         return sb.ToString();
     }
 

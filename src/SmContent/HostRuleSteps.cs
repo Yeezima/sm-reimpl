@@ -4,7 +4,8 @@ namespace SmContent;
 
 /// <summary>
 /// The values the MATCH RULES page's arrows step through for each effective rule (ours): every value of the small ranges and toggles, and for the wide number ranges the steps a host
-/// is likely to want. Every list holds the rule's original default. A value from a share code that is not on the list is kept in the rules until its row is stepped.
+/// is likely to want. Every list holds the rule's original default. A value from a share code that is not on the list is kept in the rules until its row is stepped, and the row shows it
+/// (<see cref="Shown"/>: classic-ui-1210 M1 review repairs; before, the row showed the nearest step and only W4b's summary line named the real value).
 /// </summary>
 public static class HostRuleSteps
 {
@@ -29,6 +30,19 @@ public static class HostRuleSteps
         int best = 0;
         for (int i = 1; i < values.Length; i++) if (Math.Abs(values[i] - value) < Math.Abs(values[best] - value)) best = i;
         return best;
+    }
+
+    /// <summary>
+    /// The steps a row shows for the rule's current <paramref name="value"/>: the list itself, or for a value off the list (a share code, <c>--host-rules</c>) the list with that value put in its place, so the
+    /// row shows the real value ("777 pts") until the player steps it to a neighbouring step. <paramref name="index"/> is the value's position.
+    /// </summary>
+    public static int[] Shown(int[] values, int value, out int index)
+    {
+        index = Array.IndexOf(values, value);
+        if (index >= 0) return values;
+        var shown = values.Append(value).OrderBy(v => v).ToArray();
+        index = Array.IndexOf(shown, value);
+        return shown;
     }
 
     static IEnumerable<int> Range(int from, int to, int step)

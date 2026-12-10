@@ -163,7 +163,7 @@ public sealed partial class ClassicDeathScreenView : Control
     public float MeasureVirtual(string text, int level)
     {
         if (_font is null || text.Length == 0) return 0f;
-        return _font.GetStringSize(text, HorizontalAlignment.Left, -1, UiType.Px(level)).X / MathF.Max(0.01f, _scale);
+        return _font.GetStringSize(text, HorizontalAlignment.Left, -1, UiType.PxInMatch(level)).X / MathF.Max(0.01f, _scale);
     }
 
     /// <summary>Lays out <paramref name="input"/> for the current window (the view's own measure) at the drawn HUD scale; null before the view is in the tree.</summary>
@@ -505,7 +505,7 @@ public sealed partial class ClassicDeathScreenView : Control
     }
 
     /// <summary>A level's pixel size times the drawn HUD scale (whole pixels; the layout's boxes are scaled by the same factor).</summary>
-    int Px(int level) => _k == 1f ? UiType.Px(level) : Math.Max(1, (int)MathF.Round(UiType.Px(level) * _k));
+    int Px(int level) => _k == 1f ? UiType.PxInMatch(level) : Math.Max(1, (int)MathF.Round(UiType.PxInMatch(level) * _k));
 
     /// <summary>A line of text left-aligned in its box, vertically centred on the box's line (whole pixels); <paramref name="outline"/> adds the dark outline the lines wear over the scene.</summary>
     void Text(string text, DeathBox box, int level, Color colour, bool outline = false)

@@ -71,7 +71,7 @@ public sealed partial class AppearanceView : Control
         // ui/overhaul: the title on the concept's rivetted plate, like the other screens' titles.
         if (ConceptArt.Patch("opt-plate-blank", new Vector2(60f, 30f), new Vector2(40f, 10f)) is { } plate) { _title.AddThemeStyleboxOverride("normal", plate); _title.CustomMinimumSize = new Vector2(380f, 84f); _title.HorizontalAlignment = HorizontalAlignment.Center; _title.VerticalAlignment = VerticalAlignment.Center; }
         SteelBackdrop.EmbossTitle(_title);
-        if (!UiText.Old) { _title.Text = UiText.Caps("Appearance"); _title.AddThemeFontOverride("font", UiKit.TitleFace()); }   // classic-ui-1210 M1: a page title is Oswald capitals
+        if (!UiText.Old) { _title.Text = UiText.Caps("Appearance"); _title.AddThemeFontOverride("font", UiKit.TitleFace()); UiText.InkCentre(_title, UiKit.TitleFace(), _title.GetThemeFontSize("font_size")); }   // classic-ui-1210 M1: a page title is Oswald capitals, ink-centred on its plate by its own face (review repairs)
         header.AddChild(_title);
         header.AddChild(_lookRow);
         header.AddChild(UiKit.Text("SIDE", UiKit.CaptionSize, UiKit.Grey).With(l => l.VerticalAlignment = VerticalAlignment.Center));
@@ -827,13 +827,14 @@ public sealed partial class AppearanceView : Control
 
     // ---- the card, status, actions ----
 
-    void ShowTextCard(string title, string body, string extra = "", Color? extraColour = null, Texture2D? picture = null)
+    /// <param name="titleWritten">The title carries a name (a loadout's, a saved look's): shown as typed, not in Title Case (M1 review repairs).</param>
+    void ShowTextCard(string title, string body, string extra = "", Color? extraColour = null, Texture2D? picture = null, bool titleWritten = false)
     {
         foreach (var c in _card.GetChildren()) { _card.RemoveChild(c); c.QueueFree(); }
         var row = UiKit.HBox(12);
         var text = UiKit.VBox(4);
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        text.AddChild(UiKit.Text(UiText.Row(title), UiKit.HeaderSize - 4, UiKit.Gold).With(l => l.ClipText = true));
+        text.AddChild(UiKit.Text(titleWritten ? title : UiText.Row(title), UiKit.HeaderSize - 4, UiKit.Gold, written: titleWritten).With(l => l.ClipText = true));
         if (body.Length > 0) text.AddChild(UiKit.TextKind(UiKit.Text(UiText.AsWritten(body), UiKit.CaptionSize + 2, UiKit.White, HorizontalAlignment.Left, true), "description"));
         if (extra.Length > 0) text.AddChild(UiKit.TextKind(UiKit.Text(UiText.AsWritten(extra), UiKit.CaptionSize + 2, extraColour ?? UiKit.Grey, HorizontalAlignment.Left, true), "description"));
         row.AddChild(text);

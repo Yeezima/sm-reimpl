@@ -81,16 +81,22 @@ public static partial class UiKit
     public static void FitMenuText(Vector2 windowPixels)
     {
         float scale = Mathf.Max(0.01f, Mathf.Min(windowPixels.X / VirtualWidth, windowPixels.Y / VirtualHeight));
+        FitTheme(Theme, scale);
+        if (_hudTheme is { } hud) UiText.WithOld(() => { FitTheme(hud, scale); return 0; });   // M1 review repairs (B2): the in-match theme follows at the sizes of before M1
+    }
+
+    static void FitTheme(Theme theme, float scale)
+    {
         int size = UiType.Snap(Mathf.Max(MenuTextSize, Mathf.CeilToInt(MinMenuPixels / scale)));
         // ui/text-scale: every theme size is a size of the table (UiType) moved to a whole number of window pixels; the loose ones follow the scale too.
-        Theme.DefaultFontSize = UiType.Snap(BodySize);
-        foreach (var type in new[] { "Label", "Button", "CheckButton", "CheckBox", "LineEdit", "OptionButton", "RichTextLabel", "PopupMenu" }) Theme.SetFontSize("font_size", type, UiType.Snap(BodySize));
-        Theme.SetFontSize("font_size", "TooltipLabel", UiType.Snap(CaptionSize));
-        if (Theme.GetFontSize("font_size", MenuButtonType) == size && Theme.GetFontSize("font_size", Steel.RowType) == UiType.Snap(Mathf.Max(Steel.RampSize(Steel.RowSize), size))) return;
-        foreach (var type in new[] { MenuButtonType, MenuLabelType }) Theme.SetFontSize("font_size", type, size);
+        theme.DefaultFontSize = UiType.Snap(BodySize);
+        foreach (var type in new[] { "Label", "Button", "CheckButton", "CheckBox", "LineEdit", "OptionButton", "RichTextLabel", "PopupMenu" }) theme.SetFontSize("font_size", type, UiType.Snap(BodySize));
+        theme.SetFontSize("font_size", "TooltipLabel", UiType.Snap(CaptionSize));
+        if (theme.GetFontSize("font_size", MenuButtonType) == size && theme.GetFontSize("font_size", Steel.RowType) == UiType.Snap(Mathf.Max(Steel.RampSize(Steel.RowSize), size))) return;
+        foreach (var type in new[] { MenuButtonType, MenuLabelType }) theme.SetFontSize("font_size", type, size);
         // The steel kit's text (ui/concept-redesign) keeps its own larger sizes and is raised by the same rule, so it never draws under the least readable size.
         foreach (var (type, baseSize) in new[] { (Steel.ButtonType, Steel.ButtonSize), (Steel.TabType, Steel.TabSize), (Steel.RowType, Steel.RowSize), (Steel.LabelType, Steel.RowSize), (Steel.SmallType, Steel.SmallSize), (Steel.PrimaryType, Steel.ButtonSize) })
-            Theme.SetFontSize("font_size", type, UiType.Snap(Mathf.Max(Steel.RampSize(baseSize), Mathf.CeilToInt(MinMenuPixels / scale))));
+            theme.SetFontSize("font_size", type, UiType.Snap(Mathf.Max(Steel.RampSize(baseSize), Mathf.CeilToInt(MinMenuPixels / scale))));
     }
 
     /// <summary>The menus' look on the theme (from <see cref="BuildTheme"/>).</summary>
@@ -110,6 +116,9 @@ public static partial class UiKit
         t.SetColor("font_disabled_color", MenuButtonType, new Color(0.56f, 0.56f, 0.56f));
         t.SetColor("font_color", MenuLabelType, MenuIdle);
     }
+
+    /// <summary>A menu row of an in-match screen (Warfront's in-match panels, the archived Musou panels): capitals, as every menu row was before classic-ui-1210 M1 (M1 review repairs, B2); the face comes from <see cref="HudTheme"/>.</summary>
+    public static Button MenuButtonOld(string text, Action? onPress, string? tooltip = null) { var b = MenuButton(text, onPress, tooltip); b.Text = text.ToUpperInvariant(); return b; }
 
     /// <summary>A menu row: a transparent text button in capitals.</summary>
     public static Button MenuButton(string text, Action? onPress, string? tooltip = null)
@@ -491,8 +500,8 @@ public static partial class UiKit
             _value.SetAnchorsPreset(LayoutPreset.LeftWide);
             _value.OffsetLeft = MenuValueColumn + 254f; _value.OffsetRight = MenuValueColumn + 520f;
             AddChild(_value);
-            _value.Text = format(Slider.Value);
-            Slider.ValueChanged += v => { _value.Text = format(v); changed(v); };
+            _value.Text = UiText.Value(format(Slider.Value));   // classic-ui-1210 M1 review repairs: a slider's value in the value case ("4 s", "66° (Original)"; capitals under --old-menu-text)
+            Slider.ValueChanged += v => { _value.Text = UiText.Value(format(v)); changed(v); };
             Slider.FocusEntered += () => Paint(true); Slider.FocusExited += () => Paint(false);
             Slider.MouseEntered += () => Paint(true); Slider.MouseExited += () => Paint(Slider.HasFocus());
         }
@@ -527,7 +536,7 @@ public static partial class UiKit
         }
 
         /// <summary>Sets the words beside the slider (a range that moved with the window).</summary>
-        public void ShowValue(string text) => _value.Text = text;
+        public void ShowValue(string text) => _value.Text = UiText.Value(text);
 
         /// <summary>A slider that rests (musou/perf-pass: the render scale while FSR 2 sets the scale): not editable, drawn faded.</summary>
         public void SetDisabled(bool disabled)

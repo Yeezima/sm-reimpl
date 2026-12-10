@@ -558,6 +558,14 @@ public sealed partial class CreatorView
         ArmPlate(_armBack!, "arm-back", "arm-back", default, default, s, false);
         ArmText(_armBack, ArmBackSize, s, ArmLight, ArmLight);
         ArmLabel(_armBadgeText!, ArmBadgeSize, s, ArmLight); _armBadgeText.Text = badge;
+        if (!UiText.Old)
+        {
+            // classic-ui-1210 M1 review repairs: the mode badge's words are a plate's words (Oswald capitals, like a title), kept between the plate's wings: one step smaller at a time until they fit.
+            _armBadgeText.AddThemeFontOverride("font", UiText.HeadFont);
+            float room = UiTextureBuilder.ArmBadge.Size.X * s * 0.6f; int px = _armBadgeText.GetThemeFontSize("font_size");
+            while (px > 8 && UiText.HeadFont.GetStringSize(badge, HorizontalAlignment.Left, -1, px).X > room) px--;
+            _armBadgeText.AddThemeFontSizeOverride("font_size", px);
+        }
         // ---- the slot tools, DEPLOY and the lines under the item card ----
         var toolFit = new List<(Control, string, float)>();
         foreach (var tb in _armTools)
@@ -624,8 +632,9 @@ public sealed partial class CreatorView
             b.AddThemeStyleboxOverride("normal", Box(Colors.White)); b.AddThemeStyleboxOverride("hover", Box(ConceptArt.Warm)); b.AddThemeStyleboxOverride("pressed", Box(gold)); b.AddThemeStyleboxOverride("focus", Box(gold)); b.AddThemeStyleboxOverride("disabled", Box(Colors.Gray));
             foreach (var n in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color" }) b.AddThemeColorOverride(n, Colors.Transparent);
             var cap = new Label { Text = UiText.Caps(slot.Slot), MouseFilter = MouseFilterEnum.Ignore, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
-            ArmLabel(cap, ArmTileSize * 0.75f, s, UiText.Old ? new Color(0.97f, 0.82f, 0.4f) : UiText.HeaderGold); if (!UiText.Old) cap.AddThemeFontOverride("font", UiText.HeadFont);   // classic-ui-1210 M1: a card's caption is the ramp's tag (Oswald capitals) cap.Position = new Vector2(ArmCardTextX(k), 4f) * s; cap.Size = new Vector2(ArmCardTextW(k), 8f) * s; b.AddChild(cap); slotCaps.Add((cap, cap.Text, cap.Size.X));   /* under the card top bevel */
-            var val = new Label { Text = UiText.Row(slot.Value), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
+            ArmLabel(cap, ArmTileSize * 0.75f, s, UiText.Old ? new Color(0.97f, 0.82f, 0.4f) : UiText.HeaderGold); if (!UiText.Old) cap.AddThemeFontOverride("font", UiText.HeadFont);   /* classic-ui-1210 M1: a card's caption is the ramp's tag (Oswald capitals) */
+            cap.Position = new Vector2(ArmCardTextX(k), 4f) * s; cap.Size = new Vector2(ArmCardTextW(k), 8f) * s; b.AddChild(cap); slotCaps.Add((cap, cap.Text, cap.Size.X));   /* under the card top bevel */
+            var val = new Label { Text = UiText.Value(slot.Value), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
             ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, slot.Empty ? ArmEmptyInk : ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val); slotVals.Add((val, val.Text, val.Size.X));   // caption above, the value centred in the rest, at every card count
             if (k < 0.85f && !UiSlice1.Old) compact.Add((cap, val));   // ui-slice1-build-1208 (plate 2): a shrunk card keeps both lines inside its inner bevel (placed once the sizes are shared)
             if (ArmIcon(slot.Icon, EngravedGlyphs.For(slot.Slot)) is { } tex) { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, new Rect2(new Vector2(8f * s * k, 67f * s * k * 0.1f), new Vector2(62f * s * k, 67f * s * k * 0.8f))); b.AddChild(ic); ArmShadow(ic, s); }
@@ -766,7 +775,7 @@ public sealed partial class CreatorView
             ArmFitPicture(pic, new Rect2(new Vector2(8f * s * k, 67f * s * k * 0.1f), new Vector2(62f * s * k, 67f * s * k * 0.8f)), icon.StartsWith("install:", StringComparison.Ordinal) ? TextureRect.StretchModeEnum.KeepAspectCentered : TextureRect.StretchModeEnum.Scale);
             row.AddChild(pic);
         }
-        var name = new Label { Text = UiText.Row(row.Text), MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true };
+        var name = new Label { Text = row.Text, MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true };
         name.SetMeta("arm_card", true); ArmLabel(name, k < 0.85f ? ArmTileSize : ArmNameSize, s, chosen ? ArmDark : ArmLight);   // a shrunk card: the caption level, one line, centred, so the name is always whole
         if (k < 0.85f) { name.AutowrapMode = TextServer.AutowrapMode.Off; name.ClipText = true; }
         name.Position = new Vector2(ArmCardTextX(k) * s, 3f * s * k); name.Size = new Vector2(ArmCardTextW(k) * s, 61f * s * k); row.AddChild(name); _armCardNames.Add((name, name.Text, name.Size.X));   // sized with its list's other names (StyleArmCards)
