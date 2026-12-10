@@ -43,12 +43,47 @@ public static class WeaponCables
 
     /// <summary>The bone the heavy classes' backpacks follow (every Devastator weapon pack and the Havoc's pack are rigid on it: their object trees, checked 2026-12-10).</summary>
     public const string PackBone = "RIG_SpineD";
+    /// <summary>The bone whose height is the hip for the hip-height loop (<see cref="CableTuning.MaxLift"/>), and the marine's centre for <see cref="CableCulling"/>.</summary>
+    public const string HipBone = "RIG_Pelvis";
 
     /// <summary>
     /// The node name of a character's bent cable (its small skeleton under the character's skeleton). It starts <c>Weapon_</c> on purpose: every walk over a character's nodes that leaves
     /// the weapons alone (the Executions overshield shell's <c>OvershieldCoverage.Weapon</c>) skips it as it skips the weapon itself (heavy-cables-1210 review B1).
     /// </summary>
     public static string NodeName(string role, string visual) => $"Weapon_{role}_{visual}_Cable";
+}
+
+/// <summary>
+/// Which marines' cables are bent this frame (owner, 2026-12-10, card "Skip off-screen, thin far"; spec "Heavy weapon cables"; kind ours): a marine off screen does not bend his cable,
+/// one farther than <see cref="NearDistance"/> from the camera bends it every <see cref="FarInterval"/>-th frame (staggered by marine), the close ones every frame as before. A cable not
+/// bent this frame keeps its last shape in the marine's own space, so it still travels and turns with him.
+/// </summary>
+public static class CableCulling
+{
+    /// <summary>The room (m) round the frustum within which a marine still counts as on screen (his cable can reach past his origin; ours).</summary>
+    public const float FrustumMargin = 3f;
+    /// <summary>Within this distance (m) from the camera a cable is bent every frame (owner: "about 30 m").</summary>
+    public const float NearDistance = 30f;
+    /// <summary>Beyond <see cref="NearDistance"/>: bent every this many frames (ours).</summary>
+    public const int FarInterval = 3;
+
+    /// <summary>
+    /// Whether a point in the camera's space (Godot's: -Z forward, +X right, +Y up) is inside a perspective frustum with the given half-angle tangents, grown by
+    /// <paramref name="margin"/> (m) on every side plane and behind the eye.
+    /// </summary>
+    public static bool InView(Vector3 p, float tanHalfX, float tanHalfY, float margin)
+    {
+        if (!float.IsFinite(p.X + p.Y + p.Z)) return true;
+        float depth = -p.Z;
+        if (depth < -margin) return false;
+        if ((MathF.Abs(p.X) - depth * tanHalfX) / MathF.Sqrt(1f + tanHalfX * tanHalfX) > margin) return false;
+        if ((MathF.Abs(p.Y) - depth * tanHalfY) / MathF.Sqrt(1f + tanHalfY * tanHalfY) > margin) return false;
+        return true;
+    }
+
+    /// <summary>Whether a cable at <paramref name="distance"/> (m) from the camera is bent on process frame <paramref name="frame"/>; <paramref name="stagger"/> spreads the far ones over the frames.</summary>
+    public static bool Due(float distance, ulong frame, int stagger) =>
+        !(distance > NearDistance) || (frame + (ulong)Math.Max(0, stagger)) % FarInterval == 0;
 }
 
 /// <summary>
@@ -61,13 +96,16 @@ public sealed record CapsuleSpec(string Label, string BoneA, Vector3? BindA, str
 public readonly record struct CableCapsule(Vector3 A, Vector3 B, float Radius);
 
 /// <summary>The solver's tuning (spec "Heavy weapon cables"; kind ours).</summary>
-/// <param name="MaxStretch">How much longer than its rest length the curve may become before it is pulled toward the straight line between its ends (0.05: 5%).</param>
+/// <param name="MaxStretch">How much longer than its rest length the curve may become before it is pulled toward the straight line between its ends (0.05: 5%); the sag for slack is held to it too.</param>
 /// <param name="MaxSag">The most the slack's sag may hang down (m).</param>
 /// <param name="Clearance">Extra room (m) kept between the cable's surface and a capsule.</param>
 /// <param name="Iterations">Push-out and smoothing rounds.</param>
-public readonly record struct CableTuning(float MaxStretch, float MaxSag, float Clearance, int Iterations)
+/// <param name="SagRamp">The slack (as a fraction of the rest length) over which the sag fades in smoothly from none (0.03: about 7 cm on these cables), so a pose near the rest length does not pump the loop.</param>
+/// <param name="MaxLift">The hip-height loop (owner, 2026-12-10, "Good, shorter loop"): how far (0 to 1) the curve may be pulled toward the straight line between its ends to lift its lowest point to the hip.</param>
+/// <param name="HipOffset">Where the loop's lowest point is lifted to (m above the hip height the caller gives: the pelvis bone's height).</param>
+public readonly record struct CableTuning(float MaxStretch, float MaxSag, float Clearance, int Iterations, float SagRamp = 0.03f, float MaxLift = 0.85f, float HipOffset = 0f)
 {
-    public static readonly CableTuning Default = new(0.05f, 0.25f, 0.01f, 3);
+    public static readonly CableTuning Default = new(0.05f, 0.25f, 0.01f, 3, 0.03f, 0.85f, 0f);
 }
 
 /// <summary>
@@ -326,6 +364,15 @@ public sealed class CableSolver
     public float Straightened { get; private set; }
     /// <summary>After <see cref="Solve"/>: samples pushed out of a capsule in the last round (0: the blended curve was clear).</summary>
     public int Pushed { get; private set; }
+    /// <summary>After <see cref="Solve"/>: how far (0 to 1) the curve was pulled toward the chord to lift its loop to the hip.</summary>
+    public float Lifted { get; private set; }
+    /// <summary>After <see cref="Solve"/>: sample moves that took a segment crossing a limb round to one side of it.</summary>
+    public int Crossings { get; private set; }
+
+    Quaternion _lastWeapon, _lastPack;
+    bool _hasLast;
+    Vector3[] _side = new Vector3[16];
+    bool[] _sideSet = new bool[16];
 
     readonly Vector3[] _blend, _push;
     readonly bool[] _hit;
@@ -357,43 +404,107 @@ public sealed class CableSolver
 
     public CableRest Rest => _rest;
 
-    /// <summary>Places the samples. <paramref name="down"/>: the direction of gravity in the solver's space (unit length).</summary>
-    public void Solve(in Matrix4x4 weapon, in Matrix4x4 pack, ReadOnlySpan<CableCapsule> capsules, Vector3 down, in CableTuning tuning)
+    /// <summary>
+    /// Places the samples. <paramref name="down"/>: the direction of gravity in the solver's space (unit length). <paramref name="hip"/>: the hip's height along <c>-down</c> in the solver's space
+    /// (the pelvis bone's), to which the loop's lowest point is lifted (<see cref="CableTuning.MaxLift"/>); negative infinity: no lift. False (and the samples left as they were) when a
+    /// transform is degenerate (zero scale, collinear axes, not finite) or the result is not finite: the caller keeps the last pose.
+    /// </summary>
+    public bool Solve(in Matrix4x4 weapon, in Matrix4x4 pack, ReadOnlySpan<CableCapsule> capsules, Vector3 down, in CableTuning tuning, float hip = float.NegativeInfinity)
     {
         int n = _rest.Count;
-        var qWeapon = RotationOf(weapon);
-        var qPack = RotationOf(pack);
+        if (!TryRotationOf(weapon, out var qWeapon) || !TryRotationOf(pack, out var qPack)) return false;
+        if (!(float.IsFinite(down.X + down.Y + down.Z) && down.LengthSquared() > 0.5f)) down = -Vector3.UnitZ;
+
+        // The frames are blended along the arc from the weapon's to the pack's, keeping the way round the last solve took (each rotation's sign made continuous with its last), so a
+        // relative turn past 180 degrees about the cable keeps twisting the same way instead of flipping (review follow-up 5); it wraps only near a full turn.
+        if (_hasLast)
+        {
+            if (Quaternion.Dot(qWeapon, _lastWeapon) < 0f) qWeapon = -qWeapon;
+            if (Quaternion.Dot(qPack, _lastPack) < 0f) qPack = -qPack;
+        }
+        else if (Quaternion.Dot(qWeapon, qPack) < 0f) qPack = -qPack;
+        float d = Quaternion.Dot(qWeapon, qPack);
+        if (d < -0.995f) { qPack = -qPack; d = -d; }
+        _lastWeapon = qWeapon; _lastPack = qPack; _hasLast = true;
+        float theta = MathF.Acos(Math.Clamp(d, -1f, 1f));
+        float sinTheta = MathF.Sin(theta);
         for (int k = 0; k < n; k++)
         {
             var a = Vector3.Transform(_rest.Positions[k], weapon);
             var b = Vector3.Transform(_rest.Positions[k], pack);
-            Points[k] = Vector3.Lerp(a, b, _w[k]);
-            Rotations[k] = Quaternion.Lerp(Quaternion.Concatenate(_rest.Rotations[k], qWeapon), Quaternion.Concatenate(_rest.Rotations[k], qPack), _w[k]);   // normalized lerp (shortest way): the frames are turned onto the bent tangent below anyway
+            float w = _w[k];
+            Points[k] = Vector3.Lerp(a, b, w);
+            var qa = Quaternion.Concatenate(_rest.Rotations[k], qWeapon);
+            var qb = Quaternion.Concatenate(_rest.Rotations[k], qPack);
+            Rotations[k] = sinTheta < 1e-4f
+                ? Quaternion.Normalize(qa * (1f - w) + qb * w)
+                : Quaternion.Normalize(qa * (MathF.Sin((1f - w) * theta) / sinTheta) + qb * (MathF.Sin(w * theta) / sinTheta));   // turned onto the bent tangent below
         }
         var first = Points[0];
         var last = Points[n - 1];
         float restLength = _rest.Length;
+        float limit = restLength * (1f + tuning.MaxStretch);
 
-        // Slack becomes sag (a sine bow downward); too much length is pulled toward the straight line.
+        // Slack becomes sag (a sine bow downward), faded in smoothly over the first SagRamp of slack and held within the stretch limit; too much length is pulled toward the straight line.
         float length = CurveLength(Points);
-        Sag = 0f; Straightened = 0f;
+        Sag = 0f; Straightened = 0f; Lifted = 0f; Crossings = 0;
         if (length < restLength)
         {
             float slack = restLength - length;
-            Sag = MathF.Min(tuning.MaxSag, MathF.Sqrt(4f * restLength * slack) / MathF.PI);
-            for (int k = 1; k < n - 1; k++) Points[k] += down * (Sag * MathF.Sin(MathF.PI * _rest.Arc[k] / restLength));
+            float x = Math.Clamp(slack / MathF.Max(1e-6f, tuning.SagRamp * restLength), 0f, 1f);
+            float sag = MathF.Min(tuning.MaxSag, MathF.Sqrt(4f * restLength * slack) / MathF.PI) * x * x * (3f - 2f * x);
+            if (sag > 0f)
+            {
+                Array.Copy(Points, _blend, n);
+                ApplySag(sag, down);
+                if (CurveLength(Points) > limit)
+                {
+                    float lo = 0f, hi = sag;
+                    for (int step = 0; step < 6; step++)
+                    {
+                        float mid = 0.5f * (lo + hi);
+                        if (CurveLength(ApplySag(mid, down)) > limit) hi = mid; else lo = mid;
+                    }
+                    sag = lo;
+                    ApplySag(sag, down);
+                }
+                Sag = sag;
+            }
         }
-        else if (length > restLength * (1f + tuning.MaxStretch))
+        else if (length > limit)
         {
             Array.Copy(Points, _blend, n);
             float lo = 0f, hi = 1f;
             for (int step = 0; step < 6; step++)
             {
                 float mid = 0.5f * (lo + hi);
-                if (CurveLength(TowardChord(mid, first, last)) > restLength * (1f + tuning.MaxStretch)) lo = mid; else hi = mid;
+                if (CurveLength(TowardChord(mid, first, last)) > limit) lo = mid; else hi = mid;
             }
             Straightened = hi;
             TowardChord(hi, first, last);
+        }
+
+        // The hip-height loop (owner, 2026-12-10): the curve is pulled toward the straight line between its ends just far enough that its lowest sample is at the hip (each sample's
+        // height is linear in the pull, so the pull is exact), at most MaxLift.
+        if (float.IsFinite(hip))
+        {
+            var up = -down;
+            float floor = hip + tuning.HipOffset;
+            float pull = 0f;
+            for (int k = 1; k < n - 1; k++)
+            {
+                float h = Vector3.Dot(Points[k], up);
+                if (h >= floor) continue;
+                float hc = Vector3.Dot(Vector3.Lerp(first, last, _rest.Arc[k] / restLength), up);
+                pull = MathF.Max(pull, hc > h + 1e-5f ? (floor - h) / (hc - h) : 1f);
+            }
+            pull = MathF.Min(pull, tuning.MaxLift);
+            if (pull > 0f)
+            {
+                Array.Copy(Points, _blend, n);
+                TowardChord(pull, first, last);
+                Lifted = pull;
+            }
         }
 
         // Outside the body: push the samples out of the capsules and smooth the push (not the curve: where nothing is pushed the shape stays as modelled), again; the last round
@@ -417,9 +528,21 @@ public sealed class CableSolver
             Pushed = PushOut(capsules, room, down);
             // Out of one capsule into a neighbour (an arm against a shoulder pad): settle, a little past the surface so the crease between two capsules is left too.
             for (int again = 0, moved = Pushed; again < 6 && moved > 0; again++) moved = PushOut(capsules, room + 0.002f * (again + 1), down, onlyHit: true);
+            // Two neighbours pushed out on opposite sides of a limb leave the segment between them through it (an arm sweeping through the cable's path; review follow-up 4): both are
+            // moved round to one side of that limb (the side the unpushed curve was on), then settled out of the other capsules again.
+            Array.Clear(_sideSet);
+            for (int pass = 0; pass < 6; pass++)
+            {
+                int crossed = PushSegments(capsules, room, down);
+                if (crossed == 0) break;
+                Crossings += crossed;
+                PushOut(capsules, room, down, onlyHit: true);
+            }
         }
         Points[0] = first; Points[n - 1] = last;
-        LengthRatio = CurveLength(Points) / restLength;
+        length = CurveLength(Points);
+        if (!float.IsFinite(length)) { _hasLast = false; return false; }
+        LengthRatio = length / restLength;
 
         // Frames follow the bent curve: each blended frame turned the least way onto the new tangent; the two ends keep the weapon's and the pack's frames exactly.
         for (int k = 1; k < n - 1; k++)
@@ -430,6 +553,63 @@ public sealed class CableSolver
             var x = Vector3.Transform(Vector3.UnitX, Rotations[k]);
             Rotations[k] = Quaternion.Normalize(Quaternion.Concatenate(Rotations[k], Turn(x, t)));
         }
+        return true;
+    }
+
+    Vector3[] ApplySag(float sag, Vector3 down)
+    {
+        int n = _rest.Count;
+        for (int k = 1; k < n - 1; k++) Points[k] = _blend[k] + down * (sag * MathF.Sin(MathF.PI * _rest.Arc[k] / _rest.Length));
+        return Points;
+    }
+
+    /// <summary>
+    /// The segments between neighbouring samples that pass through a relevant capsule's core (the cable's surface inside the limb): both samples (where they are free of their weapon and
+    /// pack) are moved to the capsule's chosen side, at least its radius plus <paramref name="room"/> from its axis. Returns how many samples moved; marks them for the settling pass.
+    /// </summary>
+    int PushSegments(ReadOnlySpan<CableCapsule> capsules, float room, Vector3 down)
+    {
+        int n = Points.Length, moved = 0;
+        Array.Clear(_hit);
+        for (int k = 0; k + 1 < n; k++)
+        {
+            if (_ramp[k] <= 0f && _ramp[k + 1] <= 0f) continue;
+            for (int j = 0; j < _activeCount; j++)
+            {
+                var c = capsules[_active[j]];
+                float core = c.Radius + _rest.Radius, reach = c.Radius + room;
+                CableGeometry.SegmentClosest(Points[k], Points[k + 1], c.A, c.B, out var onCable, out var onAxis);
+                if (Vector3.DistanceSquared(onCable, onAxis) >= core * core) continue;
+                if (!_sideSet[j]) { _side[j] = ChooseSide(k, c, down); _sideSet[j] = true; }
+                var side = _side[j];
+                for (int i = k; i <= k + 1; i++)
+                {
+                    if (i == 0 || i == n - 1 || _ramp[i] <= 0f) continue;
+                    float along = Vector3.Dot(Points[i] - CableGeometry.Closest(c.A, c.B, Points[i]), side);
+                    if (along >= reach) continue;
+                    Points[i] += side * ((reach - along) * _ramp[i]);
+                    _hit[i] = true; moved++;
+                }
+            }
+        }
+        return moved;
+    }
+
+    /// <summary>The side of capsule <paramref name="c"/> the cable goes round (unit, square to its axis): where the unpushed curve's segment <paramref name="k"/> was; else round the limb.</summary>
+    Vector3 ChooseSide(int k, in CableCapsule c, Vector3 down)
+    {
+        var axis = c.B - c.A;
+        var axisDir = axis.LengthSquared() > 1e-12f ? Vector3.Normalize(axis) : Vector3.Zero;
+        var m = 0.5f * (_blend[k] + _blend[k + 1]);
+        var v = m - CableGeometry.Closest(c.A, c.B, m);
+        v -= axisDir * Vector3.Dot(v, axisDir);
+        if (v.LengthSquared() > 1e-6f) return Vector3.Normalize(v);
+        v = Vector3.Cross(axisDir, Points[k + 1] - Points[k]);
+        if (v.LengthSquared() > 1e-10f) { v = Vector3.Normalize(v); return Vector3.Dot(v, down) > 1e-3f ? -v : v; }
+        v = -down - axisDir * Vector3.Dot(-down, axisDir);
+        if (v.LengthSquared() > 1e-10f) return Vector3.Normalize(v);
+        v = Vector3.Cross(axisDir, MathF.Abs(axisDir.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY);
+        return v.LengthSquared() > 1e-10f ? Vector3.Normalize(v) : Vector3.UnitX;
     }
 
     Vector3[] TowardChord(float amount, Vector3 first, Vector3 last)
@@ -443,7 +623,7 @@ public sealed class CableSolver
     /// <summary>Marks the capsules whose box (grown by their reach) meets the curve's box grown by the sag and push room; returns how many.</summary>
     int Relevant(ReadOnlySpan<CableCapsule> capsules, float room)
     {
-        if (_active.Length < capsules.Length) _active = new int[capsules.Length];   // grows once to the caller's capsule count
+        if (_active.Length < capsules.Length) { _active = new int[capsules.Length]; _side = new Vector3[capsules.Length]; _sideSet = new bool[capsules.Length]; }   // grow once to the caller's capsule count
         var lo = new Vector3(float.MaxValue);
         var hi = new Vector3(float.MinValue);
         foreach (var p in Points) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
@@ -488,11 +668,18 @@ public sealed class CableSolver
         return l;
     }
 
-    static Quaternion RotationOf(in Matrix4x4 m)
+    /// <summary>The rotation of a transform's basis; false for a zero-scale, collinear or non-finite basis or origin (review follow-up 7: no NaN reaches the bones).</summary>
+    static bool TryRotationOf(in Matrix4x4 m, out Quaternion rotation)
     {
-        var x = Vector3.Normalize(new Vector3(m.M11, m.M12, m.M13));
+        rotation = Quaternion.Identity;
+        var x = new Vector3(m.M11, m.M12, m.M13);
         var y = new Vector3(m.M21, m.M22, m.M23);
-        return CableRest.FromAxes(x, y);
+        var origin = new Vector3(m.M41, m.M42, m.M43);
+        if (!float.IsFinite(x.X + x.Y + x.Z + y.X + y.Y + y.Z + origin.X + origin.Y + origin.Z + m.M31 + m.M32 + m.M33)) return false;
+        float x2 = x.LengthSquared(), y2 = y.LengthSquared();
+        if (x2 < 1e-10f || y2 < 1e-10f || Vector3.Cross(x, y).LengthSquared() < 1e-8f * x2 * y2) return false;
+        rotation = CableRest.FromAxes(x / MathF.Sqrt(x2), y);
+        return float.IsFinite(rotation.X + rotation.Y + rotation.Z + rotation.W);
     }
 
     /// <summary>The least rotation taking unit <paramref name="from"/> to unit <paramref name="to"/>.</summary>
@@ -519,6 +706,34 @@ public static class CableGeometry
         var d = b - a;
         float len2 = d.LengthSquared();
         return len2 < 1e-12f ? a : a + d * Math.Clamp(Vector3.Dot(p - a, d) / len2, 0f, 1f);
+    }
+
+    /// <summary>The closest points of segments p0-p1 and q0-q1 (on the first: <paramref name="onP"/>, on the second: <paramref name="onQ"/>).</summary>
+    public static void SegmentClosest(Vector3 p0, Vector3 p1, Vector3 q0, Vector3 q1, out Vector3 onP, out Vector3 onQ)
+    {
+        var d1 = p1 - p0;
+        var d2 = q1 - q0;
+        var r = p0 - q0;
+        float a = d1.LengthSquared(), e = d2.LengthSquared(), f = Vector3.Dot(d2, r);
+        float s, t;
+        if (a <= 1e-12f && e <= 1e-12f) { onP = p0; onQ = q0; return; }
+        if (a <= 1e-12f) { s = 0f; t = Math.Clamp(f / e, 0f, 1f); }
+        else
+        {
+            float c = Vector3.Dot(d1, r);
+            if (e <= 1e-12f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
+            else
+            {
+                float b = Vector3.Dot(d1, d2);
+                float denom = a * e - b * b;
+                s = denom > 1e-12f ? Math.Clamp((b * f - c * e) / denom, 0f, 1f) : 0f;
+                t = (b * s + f) / e;
+                if (t < 0f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
+                else if (t > 1f) { t = 1f; s = Math.Clamp((b - c) / a, 0f, 1f); }
+            }
+        }
+        onP = p0 + d1 * s;
+        onQ = q0 + d2 * t;
     }
 
     /// <summary>The distance from p to the capsule's axis segment.</summary>
