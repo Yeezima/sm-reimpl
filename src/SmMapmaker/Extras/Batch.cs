@@ -300,8 +300,9 @@ internal sealed partial class Batch(MapDocument doc, MapLibrary library, ISm1Sou
             var first = Doc.Get(roots[0]);
             var gone = new HashSet<string>();
             foreach (var r in roots) foreach (var n in Doc.Subtree(r)) gone.Add(n.Id);
-            // a shoot-through object grouped into a prefab: the instance takes the mark, so the whole prefab is shoot-through (one object, one crate's cost; mapmaker-cover-mark-1210)
-            bool shoot = Doc.Objects.Any(o => gone.Contains(o.Id) && o.ShootThrough);
+            // a shoot-through object grouped into a prefab: the instance takes the mark, so the whole prefab is shoot-through (one object, one crate's cost; mapmaker-cover-mark-1210). Only the
+            // objects that became its parts count (an asset or a prefab instance; the items above): a marked block or other piece removed with the selection is not in the prefab.
+            bool shoot = Doc.Objects.Any(o => gone.Contains(o.Id) && o.ShootThrough && (o.Asset is not null || o.Prefab is not null));
             Forget(Doc.Objects.Where(o => gone.Contains(o.Id)));
             Doc.Objects.RemoveAll(o => gone.Contains(o.Id));
             var id = NewId();

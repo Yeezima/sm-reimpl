@@ -121,6 +121,18 @@ public sealed class ShootThroughTests : IDisposable
     }
 
     [Fact]
+    public void Group_to_prefab_marks_the_instance_only_when_a_marked_object_became_one_of_its_parts()
+    {
+        // a marked block goes away with the selection but is not a prefab part (prefabs hold assets and prefabs only): the instance stays unmarked
+        var s = Session(Floor, Block, Wall);
+        Assert.True(Mark(s, true, "o2").Ok);
+        var g = s.Apply(Lab.Op("""{"op":"group-to-prefab","ids":["o2","o3"],"prefab":"ruin","name":"Ruin","origin":[0,0,0],"replace":true}"""));
+        Assert.True(g.Ok, g.ToJson());
+        Assert.False(s.Document.Get(g.Created[0]).ShootThrough);
+        Assert.DoesNotContain(g.Warnings, w => w.Contains("shoot-through"));
+    }
+
+    [Fact]
     public void Expand_covers_a_selected_parent_skips_markers_with_a_reason_and_decides_on_or_off()
     {
         var s = Session(Floor);
@@ -197,6 +209,26 @@ public sealed class ShootThroughTests : IDisposable
         Assert.Equal(levelTriangles(plain) - 36, levelTriangles(map));
         // the unmarked wall at y = 20 stays in the level
         Assert.Contains(map.Content.Layers.First(l => l.Name == MapContent.WeaponLayer).Vertices, v => MathF.Abs(v.Y - 20.5f) < 1e-3f);
+    }
+
+    [Fact]
+    public void A_map_whose_solid_triangles_are_all_marked_keeps_only_the_dummy_level_triangle()
+    {
+        // review S2: the decoration's vertices are appended to the level, but every decoration triangle is marked: [0, 1, 2] must not name three of the wall's vertices
+        foreach (var (ops, marks) in new[] { (new[] { Wall }, new[] { "o1" }), (new[] { Floor, Wall }, new[] { "o1", "o2" }) })
+        {
+            var s = Session(ops);
+            Assert.True(Mark(s, true, marks).Ok);
+            var map = CustomMap.Compile(s.Document, Options());
+            foreach (var layer in map.Content.Layers)
+            {
+                Assert.Equal([0, 1, 2], layer.Indices);
+                Assert.All(layer.Indices, i => Assert.True(layer.Vertices[i].Length() <= 0.01f, $"{layer.Name}: {layer.Vertices[i]}"));   // the 1 cm dummy at the origin
+            }
+            var world = map.ToCollisionWorld();
+            Assert.Equal(9.5f, world.TraceShot(new Vector3(0f, 0f, 1.5f), Vector3.UnitY, 100f, null).Stop!.Value.Distance, 3);   // the wall is still met: as a prop
+            Assert.Equal(9.5f, Assert.Single(world.TraceShot(new Vector3(0f, 0f, 1.5f), Vector3.UnitY, 100f, new PierceSpec(10f, 5f, null, true)).Pierced).Entry, 3);   // and pierced once
+        }
     }
 
     [Fact]
