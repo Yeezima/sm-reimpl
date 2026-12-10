@@ -85,6 +85,31 @@ public class BotFightRound3Tests(ITestOutputHelper output)
         Assert.True((oldAhead.Buttons & InputButtons.Sprint) == 0);
     }
 
+    [Fact]
+    public void When_the_kept_facing_ends_the_view_turns_to_the_walk_at_the_acquire_rate_and_the_switch_snaps()
+    {
+        static (float Biggest, int Ticks) Run(params string[] args)
+        {
+            var (brain, world, c) = Duel(0f, 14f, args);
+            int k = 0;
+            for (; k < 60; k++) { world.Enemy = world.Enemy with { Health = 100f, Shield = 100f }; Tick(brain, world, c, k); }
+            world.Enemy = world.Enemy with { Alive = false, Health = 0f };
+            float last = brain.FightFaceNow, biggest = 0f;
+            for (; k < 60 + 60; k++)   // the keep (1 s) and the walk after it (the idle circle's stand at 8 s turns the busy strafe's own facing: not this rule)
+            {
+                var sent = Tick(brain, world, c, k);
+                biggest = MathF.Max(biggest, MathF.Abs(BotBusyRules.Wrap(sent.Yaw - last)));
+                last = sent.Yaw;
+            }
+            return (biggest, k);
+        }
+        var smooth = Run();
+        var snap = Run("--bot-old-acquire");
+        output.WriteLine($"largest one-tick view turn over the 2 s after sight was lost: {smooth.Biggest / Deg:F1} deg; --bot-old-acquire {snap.Biggest / Deg:F1} deg");
+        Assert.True(smooth.Biggest <= BotAngleRules.AcquireRate[0] * Deg * Dt + 1e-3f, "no snap out of the keep");
+        Assert.True(snap.Biggest > 30f * Deg, "--bot-old-acquire: the walk's view comes back in one tick");
+    }
+
     // ---- review F2: the re-face ----
 
     [Fact]

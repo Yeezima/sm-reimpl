@@ -193,9 +193,9 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     public PlayerInput Step(uint tick)
     {
-        // bot-busy-1210: the busy pass (ClassicBotBrain.Busy.cs); round 2: the held fight facing kept a moment after sight is lost; round 3: the smoothed turn toward a newly seen enemy
-        // (both ClassicBotBrain.FightAngle.cs). The view sent is kept: a new turn starts from it.
-        var input = BotApplyAim(BotAcquirePass(BotFightFaceKeep(BotBusyPass(BotInput(tick)))));
+        // bot-busy-1210: the busy pass (ClassicBotBrain.Busy.cs); round 2: the held fight facing kept a moment after sight is lost; round 3: the smoothed turn out of the keep and toward a newly seen enemy
+        // (all ClassicBotBrain.FightAngle.cs). The view sent is kept: a new turn starts from it.
+        var input = BotApplyAim(BotAcquirePass(BotKeepExitPass(BotFightFaceKeep(BotBusyPass(BotInput(tick))))));
         _botSentYaw = input.Yaw;
         return input;
     }
