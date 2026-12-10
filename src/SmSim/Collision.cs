@@ -902,6 +902,7 @@ public sealed partial class CollisionWorld
         _levelCharacter = character;
         _propMin = Props.Select(p => p.Vertices.Aggregate(new Vector3(float.MaxValue), Vector3.Min)).ToArray();
         _propMax = Props.Select(p => p.Vertices.Aggregate(new Vector3(float.MinValue), Vector3.Max)).ToArray();
+        _propMeshes = Props.Select(p => p.WholeObject ? new StaticMesh(p.Vertices, p.Indices) : null).ToArray();   // shoot-through objects' own search trees (mapmaker-cover-mark-1210); none for Classic props
         KillVolumes = killVolumes?.ToArray() ?? [];
         Blockers = Raised(character, blockers);
         PlacedBlockers = SpawnBlocker.Checked(blockers).ToArray();
@@ -950,6 +951,8 @@ public sealed partial class CollisionWorld
     // The level's weapon mesh without the props (M39: the level stops every shot), and each prop's bounds.
     readonly StaticMesh _levelWeapons, _levelCharacter;
     readonly Vector3[] _propMin, _propMax;
+    // Per prop: the search tree of a shoot-through object's own triangles (CollisionProp.WholeObject), null for every other prop.
+    readonly StaticMesh?[] _propMeshes;
 
     /// <summary>The blockers checked (<see cref="SpawnBlocker.Checked"/>) and raised to <see cref="SpawnBlocker.AboveLevel"/> above the level's top (M31).</summary>
     static SpawnBlocker[] Raised(StaticMesh character, IReadOnlyList<SpawnBlocker>? blockers) =>

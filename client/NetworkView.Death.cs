@@ -356,7 +356,7 @@ public partial class NetworkView
     /// <summary>Called from <see cref="LoadMap"/>: the map's character collision (layers "2" and "8") as one static trimesh for the ragdolls.</summary>
     void BuildRagdollWorld(MapContent map) => BuildRagdollWorld(RagdollWorldFaces(map));
 
-    /// <summary>polish pass P2: the ragdoll world's triangles from the map's character layers (any thread; the heavy half of the build), for <see cref="BuildRagdollWorld(List{Vector3})"/>.</summary>
+    /// <summary>polish pass P2: the ragdoll world's triangles from the map's character layers and its shoot-through objects (any thread; the heavy half of the build), for <see cref="BuildRagdollWorld(List{Vector3})"/>.</summary>
     static List<Vector3> RagdollWorldFaces(MapContent map)
     {
         var faces = new List<Vector3>();
@@ -366,6 +366,17 @@ public partial class NetworkView
             for (int i = 0; i + 2 < layer.Indices.Length; i += 3)
             {
                 var a = layer.Vertices[layer.Indices[i]]; var b = layer.Vertices[layer.Indices[i + 1]]; var c = layer.Vertices[layer.Indices[i + 2]];
+                faces.Add(new Vector3(a.X, a.Y, a.Z)); faces.Add(new Vector3(b.X, b.Y, b.Z)); faces.Add(new Vector3(c.X, c.Y, c.Z));
+            }
+        }
+        // a Mapmaker shoot-through object (mapmaker-cover-mark-1210) left the level's layers for a prop of its own: bodies still lie on it and hit it as before it was marked.
+        // Only those: Classic props (the crates, the orange cover box) stay out of the ragdoll world as they always were.
+        foreach (var prop in map.Props)
+        {
+            if (!prop.WholeObject) continue;
+            for (int i = 0; i + 2 < prop.Indices.Length; i += 3)
+            {
+                var a = prop.Vertices[prop.Indices[i]]; var b = prop.Vertices[prop.Indices[i + 1]]; var c = prop.Vertices[prop.Indices[i + 2]];
                 faces.Add(new Vector3(a.X, a.Y, a.Z)); faces.Add(new Vector3(b.X, b.Y, b.Z)); faces.Add(new Vector3(c.X, c.Y, c.Z));
             }
         }

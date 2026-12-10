@@ -13,6 +13,14 @@ public sealed record CollisionProp(string Name, Vector3[] Vertices, int[] Indice
 {
     public int TriangleCount => Indices.Length / 3;
 
+    /// <summary>
+    /// A Mapmaker shoot-through object (mapmaker-cover-mark-1210, added content; spec/behavior.md "Mapmaker shoot-through mark"): any shape, open or closed (an SM1 wall's own triangles), passed
+    /// whole. A piercing shot's span through it runs from the first to the last of its triangles the ray meets before the level stops it (one search-tree lookup each way, no walk over every
+    /// triangle), and the whole object costs one <see cref="PierceSpec.PropCost"/> however many of its parts the ray crosses (owner 2026-12-10: "one crate per marked object"). A ray that meets
+    /// one of its triangles pays (an open sheet has one crossing); a ray through a gap meets nothing and pays nothing. False for every Classic prop: their closed-shape rule is unchanged.
+    /// </summary>
+    public bool WholeObject { get; init; }
+
     /// <summary>The props as given (none: empty), after checking each has finite vertices and whole, in-range triangles.</summary>
     internal static CollisionProp[] Checked(IEnumerable<CollisionProp>? props)
     {
@@ -68,6 +76,7 @@ public sealed record CollisionProp(string Name, Vector3[] Vertices, int[] Indice
                 h = Geometry.Fnv(h, BitConverter.SingleToUInt32Bits(v.Z));
             }
             foreach (int i in p.Indices) h = Geometry.Fnv(h, (uint)i);
+            if (p.WholeObject) h = Geometry.Fnv(h, 0x4C4F4857u);   // "WHOL": only a shoot-through object adds it, so every Classic prop hashes as before
         }
         return h;
     }
@@ -159,7 +168,27 @@ public readonly record struct PiercedProp(int Prop, float Entry, float Exit, boo
 /// Where a hit-scan ray went (<see cref="CollisionWorld.TraceShot"/>): its first weapon-collision hit (level or prop), where it
 /// stopped (the level, or a prop it could not pierce; null: it reached its range), and the props it passed through, in the order it left them.
 /// </summary>
-public readonly record struct ShotTrace(RayHit? First, RayHit? Stop, IReadOnlyList<PiercedProp> Pierced);
+public readonly record struct ShotTrace(RayHit? First, RayHit? Stop, IReadOnlyList<PiercedProp> Pierced)
+{
+    readonly IReadOnlyList<float>? _inner;
+
+    /// <summary>
+    /// The places inside a shoot-through object (<see cref="CollisionProp.WholeObject"/>, mapmaker-cover-mark-1210) where the ray crosses one of its surfaces before the last, ascending (distances from
+    /// the origin): each may lead into a gap of the object (the nook of an L or U wall, the inside of a marked bunker), so the exit action fires there too (owner 2026-12-10: "Hit players in the gap"),
+    /// at no extra cost. A crossing into the object's own material leads nowhere a player can stand: the exit cone's clear-line test stops at its next surface. Empty for every Classic prop.
+    /// </summary>
+    public IReadOnlyList<float> InnerExits { get => _inner ?? []; init => _inner = value; }
+
+    /// <summary>
+    /// Every place the exit action fires, ascending: each pierced span's exit into the open (<see cref="PiercedProp.IntoOpen"/>) and each of <see cref="InnerExits"/> (<c>Inner</c> true). Without
+    /// inner exits (every Classic trace) exactly the spans' exits in <see cref="Pierced"/> order.
+    /// </summary>
+    public IEnumerable<(float Distance, bool Inner)> ExitsIntoOpen()
+    {
+        var spans = Pierced.Where(p => p.IntoOpen).Select(p => (p.Exit, false));
+        return InnerExits.Count == 0 ? spans : spans.Concat(InnerExits.Select(d => (d, true))).OrderBy(e => e.Item1);
+    }
+}
 
 public sealed partial class CollisionWorld
 {
@@ -169,6 +198,10 @@ public sealed partial class CollisionWorld
     public const float SpanGap = 2e-3f;
     /// <summary>Hits on one prop closer than this along a ray are one hit (a shared edge or vertex; metres; ours).</summary>
     const float SameHit = 1e-5f;
+    /// <summary>Crossings of a shoot-through object's surfaces closer than this along a ray are one (<see cref="ShotTrace.InnerExits"/>; metres; ours).</summary>
+    public const float InnerStep = 1e-3f;
+    /// <summary>Most inner exits one shoot-through object adds to a trace (<see cref="ShotTrace.InnerExits"/>; a guard; ours).</summary>
+    public const int MaxInnerExits = 16;
 
     /// <summary>The prop (index into <see cref="Props"/>) a <see cref="Weapons"/> triangle belongs to, or -1 for the level's own.</summary>
     public int PropOfShotTriangle(int triangle)
@@ -186,7 +219,8 @@ public sealed partial class CollisionWorld
     /// Spans closer than <see cref="SpanGap"/> merge (touching, coplanar or overlapping crates are one span); in entry order each
     /// prop costs its <see cref="PierceSpec.PropCost"/> (**per prop**, not per span; interpretation), and the first prop the
     /// points left do not cover stops the shot at its entry. <see cref="PiercedProp.IntoOpen"/> is set on the prop that ends a
-    /// span (the exit action fires once per span, where the ray leaves it into the open).
+    /// span (the exit action fires once per span, where the ray leaves it into the open). A passed shoot-through object also lists the
+    /// crossings inside it (<see cref="ShotTrace.InnerExits"/>, before where the shot stopped), where the exit action fires as well.
     /// </summary>
     public ShotTrace TraceShot(Vector3 origin, Vector3 direction, float range, PierceSpec? pierce)
     {
@@ -201,6 +235,7 @@ public sealed partial class CollisionWorld
         spans.Sort((a, b) => a.Entry != b.Entry ? a.Entry.CompareTo(b.Entry) : a.Prop.CompareTo(b.Prop));
 
         var pierced = new List<PiercedProp>();
+        List<float>? inner = null;   // shoot-through objects' inner exits (ShotTrace.InnerExits); stays null for Classic props
         float remaining = pierce.Points;
         RayHit? stop = level;
         int i = 0;
@@ -222,11 +257,39 @@ public sealed partial class CollisionWorld
             int last = -1;
             if (open) for (int k = i; k <= j; k++) if (last < 0 || spans[k].Exit >= spans[last].Exit) last = k;
             for (int k = i; k < i + passed; k++)
+            {
                 pierced.Add(new PiercedProp(spans[k].Prop, spans[k].Entry, spans[k].Exit, k == last));
-            if (!through) return new ShotTrace(first, stop, pierced);
+                if (_propMeshes[spans[k].Prop] is { } whole) AddInnerExits(whole, origin, direction, spans[k].Entry, spans[k].Exit, ref inner);
+            }
+            if (!through) return new ShotTrace(first, stop, pierced) { InnerExits = Inner(inner, stop?.Distance ?? float.PositiveInfinity) };
             i = j + 1;
         }
-        return new ShotTrace(first, level, pierced);
+        return new ShotTrace(first, level, pierced) { InnerExits = Inner(inner, float.PositiveInfinity) };
+    }
+
+    /// <summary>
+    /// A passed shoot-through object's crossings from its <paramref name="entry"/> up to, not including, its span's <paramref name="exit"/> (<see cref="ShotTrace.InnerExits"/>): the entry, then
+    /// each next surface by a search-tree lookup from <see cref="InnerStep"/> past the last one, at most <see cref="MaxInnerExits"/>. A single closed part adds its entry only, an open sheet nothing.
+    /// </summary>
+    static void AddInnerExits(StaticMesh whole, Vector3 origin, Vector3 direction, float entry, float exit, ref List<float>? into)
+    {
+        float t = entry;
+        for (int n = 0; n < MaxInnerExits && t < exit - InnerStep; n++)
+        {
+            (into ??= []).Add(t);
+            float from = t + InnerStep;
+            if (whole.Raycast(origin + direction * from, direction, exit - from) is not { } next) break;
+            t = from + next.Distance;
+        }
+    }
+
+    /// <summary>The inner exits before where the shot stopped, ascending (none: empty).</summary>
+    static IReadOnlyList<float> Inner(List<float>? inner, float stop)
+    {
+        if (inner is null) return [];
+        inner.RemoveAll(d => d >= stop);
+        inner.Sort();
+        return inner;
     }
 
     /// <summary>
@@ -238,6 +301,7 @@ public sealed partial class CollisionWorld
     {
         var p = Props[k];
         if (!RayMeetsBox(origin, direction, limit, _propMin[k], _propMax[k])) return null;
+        if (_propMeshes[k] is { } whole) return WholeSpan(k, whole, origin, direction, limit);
         var hits = Crossings(p, origin, direction);
         float entry, exit;
         int triangle;
@@ -258,6 +322,19 @@ public sealed partial class CollisionWorld
         n = n.LengthSquared() > 0f ? Vector3.Normalize(n) : -direction;
         if (Vector3.Dot(n, direction) > 0f) n = -n;
         return (entry, MathF.Min(exit, limit), new RayHit(entry, origin + direction * entry, n, _propStarts[k] + triangle));
+    }
+
+    /// <summary>
+    /// A shoot-through object's span (<see cref="CollisionProp.WholeObject"/>): entry = the first of its triangles the ray meets before <paramref name="limit"/> (null: none, or only at the limit),
+    /// exit = the last one, found by a ray cast back from the limit (the entry itself when the ray meets it once, e.g. an open sheet). A shooter standing inside a closed object enters where the
+    /// ray first meets its surface (ours: an open shape has no inside to test). The entry hit names the object's triangle in <see cref="Weapons"/>.
+    /// </summary>
+    (float Entry, float Exit, RayHit Hit)? WholeSpan(int k, StaticMesh whole, Vector3 origin, Vector3 direction, float limit)
+    {
+        if (whole.Raycast(origin, direction, limit) is not { } hit || hit.Distance >= limit) return null;
+        var back = whole.Raycast(origin + direction * limit, -direction, limit - hit.Distance);
+        float exit = back is { } b ? MathF.Max(hit.Distance, limit - b.Distance) : hit.Distance;
+        return (hit.Distance, MathF.Min(exit, limit), new RayHit(hit.Distance, hit.Point, hit.Normal, _propStarts[k] + hit.Triangle));
     }
 
     /// <summary>The distinct distances (≥ 0) where a ray crosses a prop's triangles, ascending, each with a triangle.</summary>
@@ -322,7 +399,7 @@ public sealed partial class World
 {
     /// <summary>
     /// A hit-scan shot that passed through props and met no player before the first (<see cref="CollisionWorld.TraceShot"/>):
-    /// at each exit into the open (<see cref="PiercedProp.IntoOpen"/>) the <see cref="PierceSpec.Exit"/> cone fires along the shot, cut to what is left of the
+    /// at each exit into the open (<see cref="PiercedProp.IntoOpen"/>, and each inner exit of a shoot-through object, <see cref="ShotTrace.InnerExits"/>) the <see cref="PierceSpec.Exit"/> cone fires along the shot, cut to what is left of the
     /// shot's range. A player takes its damage once per shot (the first exit that reaches it): when the cone's axis meets the
     /// player's hit shapes (head or body as hit) or the cone covers a sample point (body), and the line from the exit point to that
     /// point is clear of weapon collision (as <c>line_of_sight</c> in the file). Returns where the shot went: the nearest damaged
@@ -337,12 +414,11 @@ public sealed partial class World
         int weapon = Loadouts.WeaponIndex(Config, state, state.Slot);
         var done = alreadyHit is null ? new HashSet<int>() : new HashSet<int>(alreadyHit);   // players the ray already hit are not hit again
         var order = seen.OrderBy(kv => kv.Key).ToList();
-        foreach (var p in trace.Pierced)
+        foreach (var (at, _) in trace.ExitsIntoOpen())   // spans left into the open, and the inner exits of shoot-through objects (mapmaker-cover-mark-1210: a player in a gap of the object)
         {
-            if (!p.IntoOpen) continue;
-            float length = MathF.Min(cone.Length, range - p.Exit);
+            float length = MathF.Min(cone.Length, range - at);
             if (!(length > 0f)) continue;
-            var exit = origin + direction * p.Exit;
+            var exit = origin + direction * at;
             var reach = cone with { Length = length };
             foreach (var (id, then) in order)
             {
@@ -361,7 +437,7 @@ public sealed partial class World
                 else continue;
                 if (Blocked(exit + direction * 2e-3f, point)) continue;
                 done.Add(id);
-                float distance = p.Exit + along;
+                float distance = at + along;
                 bool armoured = now.Shield > 0f;   // before this hit (hit feedback, protocol 22)
                 ApplyHit(shooter, id, cone.Damage, zone, distance, 1f, 0, false, weapon: weapon, direction: direction, shotDistance: distance);
                 if (distance < nearest && Harms(shooter, id))

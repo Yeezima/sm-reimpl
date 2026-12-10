@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5110 spec table rows: **3858 tagged**, 819 not tagged (read from data with high confidence), 433 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 959 rows of the changes document.
+Scanned 5118 spec table rows: **3862 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 960 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,18 +51,18 @@ Scanned 5110 spec table rows: **3858 tagged**, 819 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 154 | 142 | 29 | 88 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 423 | 419 | 162 | 155 | 0 |
+| General game design | 427 | 421 | 165 | 157 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3858** | 3524 | 2606 | 1160 | 37 |
+| **All areas** | **3862** | 3526 | 2609 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2583 |
-| confidence: medium | 1312 |
+| kind: ours | 2585 |
+| confidence: medium | 1315 |
 | confidence: low | 1180 |
-| notes: ours | 516 |
+| notes: ours | 518 |
 | kind: interpretation | 495 |
 | notes: estimate | 466 |
 | kind: estimate | 284 |
@@ -5162,7 +5162,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (423)
+### General game design (427)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5191,6 +5191,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-F2A25800` | Edited volumes in play (plan M2, 2026-11-25) | the record carries the exact shape (`SmSim.MeshVolume`, core since contract v2) into the simulation: a capture point is held, a kill zone kills (point and swept segment: `MeshVolume.Crosses`), a spawn door blocks the other side by its authored triangles plus… (rule) | kind: ours; confidence: medium | the brief's "Gameplay volumes" row | Edited volumes in play (plan M2, 2026-11-25): compare with SM1 by feel or video. Ours: the record carries the exact shape (SmSim.MeshVolume, core since… | ☐ |
 | `R-AD9ECA69` | Check: floor of an edited point | the first standable floor point in a grid over the shape's box (at most 64 x 64 samples, at least 0.5 m apart, row by row from -X -Y) that the shape holds; also the point the check's kill-zone and bot-route tests use; an unedited point keeps the middle of its… (metres) | kind: ours; confidence: low; notes: estimate | ours (an estimate of where a player stands) | Check: floor of an edited point: compare with SM1 by feel or video. Ours: the first standable floor point in a grid over the shape's box (at… | ☐ |
 | `R-3DAFFBD3` | Bots on custom maps | the new-map bot rules (stuck escape, strict drops, walk-first jump build) apply to `cm_` maps (rule) | kind: ours; confidence: low | bots/new-maps rules | Bots on custom maps: compare with SM1 by feel or video. Ours: the new-map bot rules (stuck escape, strict drops, walk-first jump… | ☐ |
+| `R-D38DBD40` | Shoot-through object: span of a piercing shot | entry = the first of the object's own triangles the ray meets before the level stops the shot (nothing met: no span, no cost); exit = the last one, by a ray cast back from that limit; a single crossing (an open sheet) is a span of zero length that still pays… (metres) | kind: ours; confidence: medium | ours (the M39 per-prop span read for any shape, open meshes included) | Shoot-through object: span of a piercing shot: compare with SM1 by feel or video. Ours: entry = the first of the object's own triangles the ray meets before… | ☐ |
+| `R-DEE5DB67` | Shoot-through object: exit blast inside it (a player in a gap) | the piercing shot's exit cone (`PierceSpec.Exit`) fires, besides where the span is left into the open, at each crossing of the object's surfaces from its entry up to the span's exit (`ShotTrace.InnerExits`: the entry, then each next surface found by a… (m, count) | confidence: medium; notes: ours | owner 2026-12-10 (card after the review: "Hit players in the gap"); the step, the cap and the clear-line filter ours | Shoot-through object: exit blast inside it (a player in a…: compare with SM1 by measuring on a flat spot of the same map. Ours: the piercing shot's exit cone (PierceSpec.Exit) fires, besides where… | ☐ |
+| `R-85287778` | Shoot-through: the editor key and rules | Shift+C over the 3D view or the Mapmaker dock (Object mode; not while a text field has the keyboard, freelook runs or a GridMap node is selected; a held key's repeats do nothing) or the Object tab's button: a selection with any unmarked object marks them all… | notes: ours | owner 2026-12-10 (Shift+C and the button; rules shown to him); the GridMap exception ours (Godot's GridMap editor binds Shift+C to Edit Z Axis) | Shoot-through: the editor key and rules: compare with SM1 by feel or video. Ours: Shift+C over the 3D view or the Mapmaker dock (Object mode; not while… | ☐ |
+| `R-55AB11E6` | Shoot-through: the editor outline | thin orange (1, 0.6, 0.15) 1 px lines on each marked object, editor only: the compiled prop's own triangles welded by position, edges that bound the surface, are shared by more than two faces, or join faces more than 30 degrees apart; at most 4000 per object… (degrees, edges) | kind: ours; confidence: medium | owner 2026-12-10 ("thin orange outline", "its own exact shape"); the angle, cap and depth bias ours | Shoot-through: the editor outline: compare with SM1 with an overlaid screenshot taken from the same position. Ours: thin orange (1, 0.6, 0.15) 1 px lines on each marked object, editor… | ☐ |
 
 *Spec section: Added content: Warfront, progression in the node battle (W3b; `WarfrontRules.Version` 3; added content, Warfront only; the W7 library wired in)*
 
@@ -6694,6 +6698,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 
 | ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
+| `C-89DD81BC` | Mapmaker shoot-through objects (mapmaker-cover-mark-1210, owner 2026-12-10; added content; format 5 and `CompilerVersion` 8 only for maps that use it; no protocol or config-hash change) | The original had no map editor; its shoot-through cover is the movable crates (M39) | The owner's ("select an object or group of objects and press a button or keybind"; its own exact shape; one crate per marked object; mark anything solid) with ours details: Shift+C or the Object tab's button marks any solid object of a custom map; the three piercing shots pass a marked object for one crate's cost… | docs/mapmaker.md "Shoot-through objects"; spec "Mapmaker custom maps" (Shoot-through rows) | Mapmaker shoot-through objects (mapmaker-cover-mark-1210…: compare with SM1 by feel or video. Ours: The original had no map editor; its shoot-through cover is the… | ☐ |
 | `C-054A87CE` | Mapmaker edited volumes in play (plan M2 of the same brief, 2026-11-25; added content; no protocol, config-hash or compiler-version change) | The original had no map editor | Ours (switch back: `CustomMap.VolumesInPlay`): an edited capture point, spawn area, spawn door or kill zone acts by its exact shape (inside the shape counts, inside only its box does not); spawn spots keep 1 m of shape round them along world X and Y; an edited door collides by its own triangles and is raised above the… | docs/mapmaker.md "Edit mode in play"; spec "Mapmaker custom maps" | Mapmaker edited volumes in play (plan M2 of the same brief…: compare with SM1 by feel or video. Ours: The original had no map editor. | ☐ |
 | `C-B3481C28` | Mapmaker edit mode contract (owner-approved brief 2026-11-25 "Blender-style controls"; added content; format 4, `CompilerVersion` 7, no protocol change) | The original had no map editor | Ours: a piece's shape is editable by vertex, edge and face (frozen topologies; round pieces are 16- or 12-sided prisms inscribed in the circle, where Classic-style round walls circumscribe); edits are in the object's own axes and the dimensions are the resulting geometry's; an edited piece collides by its mesh and an… | docs/mapmaker.md "Edit mode contract"; spec "Mapmaker custom maps" | Mapmaker edit mode contract (owner-approved brief…: compare with SM1 by feel or video. Ours: The original had no map editor. | ☐ |
 | `C-8619F81F` | Mapmaker SM1 pieces in play (owner 2026-11-19; added content; protocol and config hash unchanged, `CompilerVersion` 5) | Maps are the original's baked collision; there is no tester-placed decoration | Ours (the owner's decision "drawn means solid"): in a custom map every SM1 placement, prefab part and imported model is both drawn and solid, with collision built from the drawn meshes (so cables, cards and other thin decoration collide), each machine from its own install; `original-cut` prefabs take the original… | docs/mapmaker.md "SM1 pieces in play"; the owner's decision of 2026-11-19 | Mapmaker SM1 pieces in play (owner 2026-11-19; added…: compare with SM1 by feel or video. Ours: Maps are the original's baked collision; there is no tester-placed… | ☐ |
@@ -8066,6 +8071,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-FF465398` | Budget measure | Added content: Warfront: drop pod Marines outside the player limit (Phase B T2b: `World.WarfrontPods`, `GameServer.WarfrontSnapshot`, `Protocol.Lean`; protocol 94) |
 | `R-E82906C6` | Custom map wire name | Mapmaker custom maps (added content; ours, docs/mapmaker.md "Playing a map") |
 | `R-60F33AA0` | Custom map hash | Mapmaker custom maps (added content; ours, docs/mapmaker.md "Playing a map") |
+| `R-E9DB3649` | Shoot-through object: versions | Mapmaker custom maps (added content; ours, docs/mapmaker.md "Playing a map") |
 | `R-257C0C84` | Wire | Added content: Warfront, end of run (W15: `Extras/Warfront/Results`; pure, not yet wired to a server) |
 | `R-035F1A34` | Aux byte | Warfront squad wire and client view (warfront/w10, 2026-11-17; added content, Warfront only; `SquadWire`, `WarfrontSquadSender`/`WarfrontSquadCommands`, `client/Extras/Warfront/Squad`; the server hooks wait for W5a/W5b/W3b) |
 | `R-B1FE445D` | Vox on the wire | Added content: Warfront Guardsmen, hold, fall back, rally (Guardsmen G1/G2, owner brief 2026-11-24 rev 1, approved 2026-11-25; `Extras/Warfront/Battle/Guards/`; `WarfrontRules.Version` 31, renumbered at integration) |
