@@ -104,6 +104,34 @@ public class BotFightAngleTests(ITestOutputHelper output)
         Assert.True(held.WorstMiss < 1.0 && held.WorstMiss <= old.WorstMiss + 0.1, "the shot stays on the target through the lead (the rest is the one tick the target moves)");
     }
 
+    [Fact]
+    public void Sight_lost_for_a_moment_keeps_the_held_facing_then_the_idle_view_comes_back()
+    {
+        static (int Kept, int After) Run(params string[] args)
+        {
+            var (brain, world, c) = Duel(args);
+            int k = 0;
+            for (; k < 60; k++) { world.Enemy = world.Enemy with { Health = 100f, Shield = 100f }; Tick(brain, world, c, k); }
+            float face = brain.FightFaceNow;
+            world.Enemy = world.Enemy with { Alive = false, Health = 0f };   // gone from sight
+            int kept = 0, after = 0;
+            for (; k < 60 + 90; k++)
+            {
+                var sent = Tick(brain, world, c, k);
+                bool same = MathF.Abs(BotBusyRules.Wrap(sent.Yaw - face)) < 0.01f;
+                if (k < 60 + 27 && same) kept++;
+                if (k >= 60 + 33 && !same) after++;
+            }
+            return (kept, after);
+        }
+        var held = Run();
+        var old = Run("--bot-old-fight-face");
+        output.WriteLine($"held facing kept {held.Kept} of 27 ticks after sight was lost, idle view after the keep {held.After} of 57; --bot-old-fight-face kept {old.Kept}");
+        Assert.Equal(27, held.Kept);
+        Assert.True(held.After > 40, "after the keep the idle view runs again");
+        Assert.True(old.Kept < 27);
+    }
+
     // ---- the ideal range ----
 
     static WeaponSpec Gun(DeliveryKind delivery, float fallStart, float fallEnd, float maxRange) =>
