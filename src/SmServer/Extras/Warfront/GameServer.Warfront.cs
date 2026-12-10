@@ -413,7 +413,10 @@ public sealed partial class GameServer
         }
         if (s.KeyOf.TryGetValue(player, out ulong have)) { if (have != key) WfLog($"P{player} sent a second Identify with another key: ignored"); return; }
         if (s.KeyOf.ContainsValue(key)) { WfLog($"P{player} identified with a key already connected ({KeyTail(key)}): refused"); WarfrontNotice(s, player, "that campaign key is already connected"); return; }
-        string shown = string.IsNullOrWhiteSpace(name) ? $"P{player}" : name.Trim();
+        // Batch 11 review repair (finding 4): a human shows its Hello's nickname (sanitised at the join, NameHuman), not the Identify's text, which the client may send before its first scoreboard as
+        // "P<id>" and which the server only trimmed; a bot, or a human without a nickname, keeps the Identify's name, cleaned by the same rule (PlayerNameText: printable ASCII, trimmed, 24 at most).
+        string shown = PeerOf(player) is { Bot: false, Name: { Length: > 0 } nickname } ? nickname
+            : PlayerNames.Sanitise(name) is { Length: > 0 } clean ? clean : $"P{player}";
         WarfrontJoinKind kind;
         if (WarfrontCoopRules is { } coop)
         {

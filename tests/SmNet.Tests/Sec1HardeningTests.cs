@@ -113,15 +113,15 @@ public class Sec1HardeningTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_protocol_97_client_is_told_the_server_runs_protocol_98()
+    public void A_protocol_97_client_is_told_the_server_runs_protocol_99()
     {
-        Assert.Equal(98, Protocol.Version);
+        Assert.Equal(99, Protocol.Version);
         var h = new Harness(Link, seed: 1, clients: 0);
         var raw = h.Net.Connect(At("10.0.0.97", 4000));
         raw.Send(Protocol.Write(new Hello(97, Harness.Fingerprint, h.Config.Hash(), 97)));
         CustomFixture.RunUntil(h, () => false, TimeSpan.FromMilliseconds(30));
         var reject = Assert.IsType<Reject>(Assert.Single(CustomFixture.Drain(raw)));
-        Assert.Equal((RejectReason.ProtocolMismatch, "server protocol 98", 97u), (reject.Reason, reject.Detail, reject.Nonce));
+        Assert.Equal((RejectReason.ProtocolMismatch, "server protocol 99", 97u), (reject.Reason, reject.Detail, reject.Nonce));
         Assert.Contains("another version", ConnectFailure.RejectText(reject.Reason, reject.Detail));
     }
 

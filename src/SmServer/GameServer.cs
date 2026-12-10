@@ -491,6 +491,7 @@ public sealed partial class GameServer
         JoinAppearance(connection, peer, spawned, h);
         peer.Bot = h.Bot;
         if (h.Bot) NameBot(peer);   // names/bot-lore (protocol 41): a bot's name from its race's pool
+        else NameHuman(peer, h.Nickname);   // batch 11 (protocol 99): a human's own nickname from the Hello
         _transport.Send(connection, Protocol.Write(new Welcome(peer.PlayerId, World.Tick, World.Config.TickRate, h.Nonce, h.SentMs, peer.Session)));
         NoteJoin(connection, peer.PlayerId);
         PlayerJoined?.Invoke(spawned);

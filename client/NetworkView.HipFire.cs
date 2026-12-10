@@ -176,6 +176,7 @@ public partial class NetworkView
     {
         _frameShots = _client!.TakeShots();
         _frameOwnEvents = _client.TakeOwnEvents();
+        InputScriptOwnEvents(me);   // test aid --input-script: INSFIRE lines (NetworkView.InputScript.cs)
         double now = _connectedFor;
         var own = HipOf(_client.PlayerId);
         if (!me.Alive || me.SwitchLeft > 0f || me.MeleeStep > 0 || me.Reaction != ReactionKind.None) { own.ShotAt = double.NegativeInfinity; own.RecoilAt = double.NegativeInfinity; }

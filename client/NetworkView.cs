@@ -342,6 +342,7 @@ public partial class NetworkView : Node3D
             // The front end's perks, looks and emblems (customizer, T8); a replayed demo keeps its recorded Hello.
             if (_demoPlayback is null) clientOptions = SmClient.FrontEnd.FrontEndLaunch.WithProfile(clientOptions);
             if (_demoPlayback is null) clientOptions = WithPerkArgs(clientOptions);   // perks/inert-2 test aid: --perks a,b
+            if (_demoPlayback is null && CmdArg("nickname") is { } nick) clientOptions = clientOptions with { Nickname = SmNet.PlayerNames.Sanitise(nick) };   // batch 11 test aid: --nickname <name> (over the Options name)
             SetOwnLooks(clientOptions);   // customizer T7
             clientOptions = WithNetFeelArgs(clientOptions);   // net/responsive: the latency switches and the readout (NetworkView.Responsive.cs)
             _client = new GameClient(_config, fingerprint, clientTransport, clientClock, clientOptions, nonce: clientNonce);
@@ -385,6 +386,7 @@ public partial class NetworkView : Node3D
         LooksExit();   // customizer T7: the shared assets must not keep asking this view for emblems
         TurnAimProbeFinal();   // M40-T5 (--anim-probe): the barrel-against-aim lines
         DemoClose();
+        InputScriptEnd();
         _client?.Leave();
         _transport?.Dispose();
         _transport = null;
@@ -488,6 +490,7 @@ public partial class NetworkView : Node3D
         LatencyProbeBeforeUpdate();   // feel/controls test aid (--latency-probe)
         // feel/flight-camera: the frame delta drives the steady frame clock of the own draw and the tick schedule (GameClient.Update). Godot's delta already follows the developer
         // tools' time scale (Engine.TimeScale), as their scaled client clock does; a replayed demo keeps the live-clock path (its DemoClock advances by the frame delta itself).
+        InputScriptBeforeUpdate(delta);   // test aid --input-script (off by default): the scripted own route (NetworkView.InputScript.cs)
         _client.Update(SampleInput, EarlyTickWanted, _demoPlayback is null ? delta : double.NaN);   // feel/controls: an input edge runs the next tick now (NetworkView.Controls.cs)
         AdoptServerRules();   // host rules M1: after the Challenge the view plays by the client's config (NetworkView.Rules.cs)
         DevToolsFrame();
@@ -801,6 +804,7 @@ public partial class NetworkView : Node3D
         if (_demoPlayback is null) ExtrasExecutionTestPress(ref input);   // EXTRAS-HOOK: executions (X5 test aid --execution-bot-press): a bot taps Execute on its own Classic offer
         if (_client is not null) StepMeleeMode(_client.Predicted, input);   // camera/melee-orbit: the shared melee mode for bots, the dead and demos (a human's live input stepped it already, NetworkView.MeleeOrbit.cs)
         DemoRecordInput(input);
+        InputScriptSampled(input);   // test aid --input-script: INSSAMPLE lines
         _ownStickHeld = input.MoveX != 0f || input.MoveY != 0f;   // anim/jump-pack-blend: the sim's landing is the run landing when the stick is held at the touchdown
         NoteSentInput(input);   // feel/bullets: the shot of this tick is drawn on the ray this input carries (NetworkView.Bullets.cs)
         Ph("client update (tick step)");   // the prediction step and the send follow in GameClient.Update
