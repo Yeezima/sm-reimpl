@@ -67,6 +67,7 @@ public sealed partial class ClassicBotBrain
     void BusyTickStart(PlayerState me)
     {
         _busySkip = false; _busyStaleYaw = false;
+        _botFaceLead = 0f; _traceOff = _traceRange = _traceIdeal = -1f;   // round 2: this tick's shot lead and fight measurements (ClassicBotBrain.FightAngle.cs)
         if (me.Brace != BracePhase.None && (_busyBracePrev == BracePhase.None || !me.Alive)) { _braceSince = _connectedFor; _busyBraceCounted = false; }
         _busyBracePrev = me.Alive ? me.Brace : BracePhase.None;
     }
@@ -229,11 +230,7 @@ public sealed partial class ClassicBotBrain
     /// <summary>A map-wide patrol point for an idle patrol leg (roam points, lanes, route middles and capture points outside the no-loiter zone), by the cycle's draw; null when none.</summary>
     V3? BusyWidePatrolPoint(PlayerState me, BotMapPlan plan, Random rng)
     {
-        var points = new List<V3>(plan.RoamPoints);
-        points.AddRange(plan.Lanes);
-        foreach (var r in plan.Routes) if (r.Count > 2) points.Add(r[r.Count / 2]);
-        if (_navMap is { } map) points.AddRange(map.ControlPoints.Select(p => p.Position));
-        points.RemoveAll(p => plan.InNoLoiterZone(p) || Flat(p, me.Position) < 15f);
+        var points = BotBusyRules.WidePatrolPoints(plan.RoamPoints, plan.Lanes, plan.Routes, _navMap is { } map ? map.ControlPoints.Select(p => p.Position) : [], me.Position, plan.InNoLoiterZone);
         if (points.Count == 0) return null;
         var pick = points[rng.Next(points.Count)];
         return BotIdleSnap(pick, plan) ?? pick;
@@ -250,17 +247,12 @@ public sealed partial class ClassicBotBrain
     PlayerInput? BotFallbackPatrol(PlayerState me, uint tick)
     {
         if (!WidePatrolOn || _client?.Collision is null || _navMap is not { } map) return null;
-        var points = new List<V3>();
-        points.AddRange(map.ControlPoints.Select(p => p.Position));
-        points.AddRange(map.Spawns.Select(s => s.Position));
-        if (_mapCentre3 is { } c) points.Add(c);
-        var enemySide = BotEnemySide(me);
-        if (enemySide is { } e) points.RemoveAll(p => Flat(p, e) < BotMapPlan.NoLoiterRadius);
+        var points = BotBusyRules.FallbackPoints(map.ControlPoints.Select(p => p.Position), map.Spawns.Select(s => s.Position), _mapCentre3, BotEnemySide(me));
         if (points.Count == 0) return null;
         bool reached = _fallbackGoal is { } g && (Flat(me.Position, g) <= 3f || _connectedFor - _fallbackSince > BotIdleRules.LegTimeout);
         if (_fallbackGoal is null || reached)
         {
-            _fallbackIndex = _fallbackIndex < 0 ? BotSeed * 7 % points.Count : (_fallbackIndex + 1 + BotSeed % 3) % points.Count;
+            _fallbackIndex = BotBusyRules.NextFallback(_fallbackIndex, BotSeed, points.Count);
             _fallbackGoal = points[_fallbackIndex];
             if (Flat(me.Position, _fallbackGoal.Value) <= 3f) _fallbackGoal = points[(_fallbackIndex + 1) % points.Count];
             _fallbackSince = _connectedFor;
@@ -276,6 +268,6 @@ public sealed partial class ClassicBotBrain
     {
         if (_strategy is not ClassicBotStrategy) return;
         GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} busy stats{(BusyBase ? "" : " (old)")}: strafes {_busyStarts} ({_busyStrafeTime:F1} s), strafe-peek {_busyPeekStrafe:F1} s, capper strafe {_busyCapperStrafe:F1} s, " +
-                 $"braced watch {_busyBracedWatch:F1} s, braces held to {BotBusyRules.BraceMin:F0} s {_busyBraceHeld}, wide patrol legs {_busyWideLegs}, patrol legs without a plan {_busyFallbackLegs}, plans from derived start areas {_busyDerivedPlans}, target kept {_busyTargetKeeps} ticks, switched {_busyTargetSwitches}");
+                 $"braced watch {_busyBracedWatch:F1} s, braces held to {BotBusyRules.BraceMin:F0} s {_busyBraceHeld}, wide patrol legs {_busyWideLegs}, patrol legs without a plan {_busyFallbackLegs}, plans from derived start areas {_busyDerivedPlans}, target kept {_busyTargetKeeps} ticks, switched {_busyTargetSwitches}; {BotAngleLog}");
     }
 }

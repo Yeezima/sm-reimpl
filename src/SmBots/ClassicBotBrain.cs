@@ -99,6 +99,10 @@ public sealed partial class ClassicBotBrain
                 return new PlayerInput(tick, 0f, 0f, BotSwingYaw(me, press, MathF.Sqrt(dx * dx + dy * dy)), press ? heavy ? InputButtons.MeleeHeavy : InputButtons.Melee : InputButtons.None, _pitch);
             }
             if (_botMelee) return new PlayerInput(tick, 0f, 1f, _yaw, dx * dx + dy * dy > 36f ? InputButtons.Sprint : InputButtons.None, _pitch);
+            // bot-busy-1210 round 2 (ClassicBotBrain.FightAngle.cs): the ranged fight's measurements, and the held fight facing: from here _yaw is the held facing (the strafe runs across it)
+            // and the shot is led to the exact bearing; --bot-old-fight-face keeps _yaw on the bearing.
+            BotNoteAngle(me, target);
+            BotFightFaceStep();
             // Strafe only onto walkable ground (navigation graph, ClassicBotBrain.Nav.cs): the other side or none otherwise.
             // Stream C: left and right in legs, toward a flank while an ally engages the same enemy (ClassicBotBrain.BotTactics.cs); --bot-old-tactics: one side, standing 2 s of every 10.
             float strafe = BotOldTactics ? BotWalkableStrafe(me, phase >= 8.0 ? 0f : id % 2 == 0 ? 1f : -1f) : BotStrafe(me, target);
@@ -113,9 +117,13 @@ public sealed partial class ClassicBotBrain
                 else _pitch = Math.Clamp(MathF.Atan2(target.Position.Z - (me.Position.Z + _config.EyeHeight), BotGrenadeSafety.OldAimDistance(horizontal)), -MaxPitchDown, MaxPitchUp);
             }
             else if (!me.Throwing) { _botThrowPressAim = null; _botThrowAim = null; }   // no throw under way: a press's landing (and an aborted throw's aim) does not outlive it
+            if (grenade != InputButtons.None || me.Throwing) BotFightFaceExact();   // bot-busy-1210 round 2: a throw aims exactly; the held facing continues from it
             // The melta only reaches its cone length: beyond it, run at the target (no fire) instead of strafing.
             if (Loadouts.InHand(_config, me) is { Delivery: DeliveryKind.Cone, Cone: { } cone } && horizontal > cone.Length * 0.9f)
+            {
+                if (_yaw != _botFaceBearing && grenade == InputButtons.None && !me.Throwing) { _yaw = _botFaceBearing; BotFightFaceExact(); }   // bot-busy-1210 round 2: the run goes straight at the target
                 return BotOldTactics ? new PlayerInput(tick, 0f, 1f, _yaw, grenade, _pitch) : BotMoveInput(tick, BotWeave(me, new Vector2(-MathF.Sin(_yaw), MathF.Cos(_yaw)), horizontal), grenade);   // stream C: weaving
+            }
             // A switch in the same tick would win and swallow the throw (and its 4 s spacing), so a throw drops the switch.
             var weaponButtons = BotWeaponButtons(me, tick, target);
             if (grenade != InputButtons.None) weaponButtons &= ~InputButtons.Switch;
@@ -136,8 +144,11 @@ public sealed partial class ClassicBotBrain
                 var (back, backSpeed, _, _) = BotSteer(me, postSpot, "back to post");
                 if (back.LengthSquared() > 1e-6f) return BotMoveInput(tick, back * backSpeed, grenade | weaponButtons | _navJump);
             }
+            // bot-busy-1210 round 2 (owner: "don't just hold W at the enemy, flank and look for an angle ... in ideal range"): the walk, firing, to an angle spot at the weapon's ideal range;
+            // at the spot the A/D swing below runs round it (ClassicBotBrain.FightAngle.cs; --bot-old-angle: the advance and back-off below as before).
+            if (BotAngleInput(me, target, tick, grenade | weaponButtons) is { } angleInput) return angleInput;
             // Bot rollback R2: with the profiles, beyond the range band's far edge (the near edge in a team push), and never for a heavy bolter holding on its target (ClassicBotBrain.BotProfile.cs).
-            if (horizontal > BotAdvanceFrom(me) && !BotHoldsOnTarget && Nav is not null && _strategy.Post(this, me) is null)
+            if (!_botAngleHolds && horizontal > BotAdvanceFrom(me) && !BotHoldsOnTarget && Nav is not null && _strategy.Post(this, me) is null)
             {
                 var (advance, speed, _, _) = BotSteer(me, BotPathGoal(target.Position), $"advance on P{target.PlayerId}");
                 // Not along a path that flies a jump link (the take-off needs the bot still); drops are fine (a spawn room's exit is one).
@@ -153,7 +164,7 @@ public sealed partial class ClassicBotBrain
             if (!BotOldTactics && !BotOldStrafe && _strategy is ClassicBotStrategy) strafe = BotFightSwing(me, strafe, out forward);
             // Bot rollback R2 (ClassicBotBrain.BotProfile.cs): a heavy bolter holding on its target stands; a heavy or Tactical nearer than its band backs off while it strafes.
             if (BotHoldsOnTarget) { strafe = 0f; forward = 0f; }
-            else if (BotBandBack(me, horizontal) is var back and < 0f) forward = back;
+            else if (!_botAngleHolds && BotBandBack(me, horizontal) is var back and < 0f) forward = back;
             return new PlayerInput(tick, strafe, forward, _yaw, grenade | weaponButtons, _pitch);
         }
         _botMeleeReaction?.Step(_config.TickSeconds, null);   // no target in sight: the melee reaction forgets it
