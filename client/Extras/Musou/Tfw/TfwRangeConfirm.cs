@@ -26,10 +26,10 @@ public sealed partial class TfwRangeConfirm : Control
         text.AutowrapMode = TextServer.AutowrapMode.WordSmart; text.Size = new Vector2(800f, 120f); text.CustomMinimumSize = new Vector2(800f, 0f);   // wraps inside the ring
         AddChild(text);
         _go = UiKit.MenuButtonOld("Teleport", () => go(), "Go to the Firing Range");
-        _go.Position = new Vector2(560f, 580f); _go.Size = new Vector2(380f, 60f); _go.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate)); SteelBackdrop.StylePlate(_go, old: true);
+        _go.Position = new Vector2(560f, 580f); _go.Size = new Vector2(380f, 60f); _go.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate)); SteelBackdrop.StylePlate(_go, old: true);
         AddChild(_go);
         var back = UiKit.MenuButtonOld("Cancel", () => cancel(), "Stay in the Stormbird (Esc, or B on a controller)");
-        back.Position = new Vector2(980f, 580f); back.Size = new Vector2(380f, 60f); back.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate)); SteelBackdrop.StylePlate(back, old: true);
+        back.Position = new Vector2(980f, 580f); back.Size = new Vector2(380f, 60f); back.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate)); SteelBackdrop.StylePlate(back, old: true);
         AddChild(back);
     }
 

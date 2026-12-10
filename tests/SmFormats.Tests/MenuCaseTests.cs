@@ -39,6 +39,13 @@ public sealed class MenuCaseTests
     [InlineData("SM PLAYERS", "SM Players")]
     [InlineData("ENEMY UNDER CROSSHAIR: OFF", "Enemy Under Crosshair: Off")]
     [InlineData("Game menu", "Game Menu")]
+    [InlineData("SQUAD 3 OF 9", "Squad 3 of 9")]
+    [InlineData("Squad 3 of 9", "Squad 3 of 9")]
+    [InlineData("LOADOUTS 1, 3 AND 5", "Loadouts 1, 3 and 5")]
+    [InlineData("WAVE 2 OF 3", "Wave 2 of 3")]
+    [InlineData("MY EMBLEMS (3 OF 12)", "My Emblems (3 of 12)")]
+    [InlineData("PRESS A TO JOIN", "Press A to Join")]
+    [InlineData("HOLD A", "Hold A")]
     public void RowsAreTitleCase(string source, string expected) => Assert.Equal(expected, MenuCase.Title(source));
 
     [Theory]
@@ -63,6 +70,10 @@ public sealed class MenuCaseTests
     [InlineData("SPACE MARINES WIN. SEIZE GROUND NEXT.", "Space Marines win. Seize Ground next.")]
     [InlineData("USE E TO PICK UP A WEAPON", "Use E to pick up a weapon")]
     [InlineData("PRESS SHIFT+F", "Press Shift+F")]
+    [InlineData("RESPAWN IN 3", "Respawn in 3")]
+    [InlineData("PRESS A TO JOIN", "Press A to join")]
+    [InlineData("HOLD A OR B TO REVIVE", "Hold A or B to revive")]
+    [InlineData("HOST A MATCH ON THIS PC", "Host a match on this PC")]
     public void HintsAreSentenceCase(string source, string expected) => Assert.Equal(expected, MenuCase.Sentence(source));
 
     [Fact]

@@ -138,7 +138,7 @@ public sealed partial class AppearanceView
         var profile = _session.Working;
         string id = saved.Id;
         bool wornHere = Class?.Appearance.For(_race) == id;
-        _panel.AddChild(Heading(UiText.Old ? $"SLOT {slot}: {saved.Name.ToUpperInvariant()}" : $"SLOT {slot}: {saved.Name}"));   // classic-ui-1210 M1: the player's name as typed
+        _panel.AddChild(Heading($"SLOT {slot}: ", UiText.Old ? saved.Name.ToUpperInvariant() : saved.Name));   // classic-ui-1210 M1 (second repair round): the header in capitals, the player's name as typed
 
         void Add(UiKit.Row row) { _panel.AddChild(row); focusables.Add(row); }
 

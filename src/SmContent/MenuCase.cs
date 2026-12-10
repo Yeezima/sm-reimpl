@@ -38,6 +38,26 @@ public static class MenuCase
     /// <summary>Unit words that are lower case after a number ("4 s", "1600 x 900", "20 seconds", "1,000 pts"). Hz and FPS keep their own spelling.</summary>
     static readonly HashSet<string> Units = new(StringComparer.OrdinalIgnoreCase) { "s", "ms", "x", "px", "pts", "points", "point", "seconds", "second", "minutes", "minute", "min", "m", "sec", "bots", "bot", "players", "player", "rounds", "round" };
 
+    /// <summary>Words before a single letter that make it a key or a button ("PRESS A TO JOIN"), and words after it that an article is never followed by ("A TO", "A OR B").</summary>
+    static readonly HashSet<string> KeyVerbs = new(StringComparer.OrdinalIgnoreCase) { "press", "hold", "tap", "push", "release", "use", "key", "button", "pressing", "holding" };
+    static readonly HashSet<string> AfterKey = new(StringComparer.OrdinalIgnoreCase) { "to", "or", "and", "button", "key" };
+
+    /// <summary>Whether the single letter at <paramref name="i"/> names a key or button (kept a capital even when it is "A").</summary>
+    static bool KeyLetter(string[] words, int i)
+    {
+        string prev = "", next = "";
+        for (int j = i - 1; j >= 0; j--) if (words[j].Length > 0) { prev = Bare(words[j]); break; }
+        for (int j = i + 1; j < words.Length; j++) if (words[j].Length > 0) { next = Bare(words[j]); break; }
+        return KeyVerbs.Contains(prev) || AfterKey.Contains(next);
+    }
+
+    /// <summary>The index of the text's last word when it has a letter, else -1: a trailing number is not a word to capitalise, and the small word before it stays small ("Squad 3 of 9").</summary>
+    static int LastWord(string[] words)
+    {
+        int last = Array.FindLastIndex(words, w => w.Length > 0);
+        return last >= 0 && HasLetter(words[last]) ? last : -1;
+    }
+
     const char Quoted = '\u0001';   // stands for a quoted part while the rest is cased (no letter, no digit: every rule passes over it)
     static readonly Regex QuotedPart = new("\"[^\"]*\"", RegexOptions.CultureInvariant);
 
@@ -69,12 +89,12 @@ public static class MenuCase
         bool caps = !HasLower(text);
         var words = text.Split(' ');
         int first = Array.FindIndex(words, w => w.Length > 0);
-        int last = Array.FindLastIndex(words, HasLetter);
+        int last = LastWord(words);
         for (int i = 0; i < words.Length; i++)
         {
             if (words[i].Length == 0) continue;
             string previous = i > 0 ? words[i - 1] : "";
-            words[i] = caps && EndsWithDigit(previous) && Units.Contains(Bare(words[i])) ? words[i].ToLowerInvariant() : Word(words[i], caps, i == first, i == last, title: true);
+            words[i] = caps && EndsWithDigit(previous) && Units.Contains(Bare(words[i])) ? words[i].ToLowerInvariant() : Word(words[i], caps, i == first, i == last, title: true, KeyLetter(words, i));
         }
         return string.Join(' ', words);
     }
@@ -95,14 +115,14 @@ public static class MenuCase
     static string SentenceBare(string text)
     {
         var words = text.Split(' ');
-        int last = Array.FindLastIndex(words, HasLetter);
+        int last = LastWord(words);
         bool start = true;
         for (int i = 0; i < words.Length; i++)
         {
             string w = words[i];
             if (w.Length == 0) continue;
             string previous = i > 0 ? words[i - 1] : "";
-            words[i] = EndsWithDigit(previous) && Units.Contains(Bare(w)) ? w.ToLowerInvariant() : Word(w, true, start, i == last, title: false);
+            words[i] = EndsWithDigit(previous) && Units.Contains(Bare(w)) ? w.ToLowerInvariant() : Word(w, true, start, i == last, title: false, KeyLetter(words, i));
             if (w.EndsWith('.') || w.EndsWith('!') || w.EndsWith('?') || w.EndsWith(':')) start = true; else if (HasLetter(w) || w.Contains(Quoted)) start = false;   // a quoted name starts the sentence too
         }
         string s = string.Join(' ', words);
@@ -114,7 +134,7 @@ public static class MenuCase
     static string Bare(string w) => w.Trim('(', ')', ',', '.', ':', '*', ';');
 
     /// <summary>One word (with any punctuation round it) in its case.</summary>
-    static string Word(string w, bool fromCaps, bool first, bool last, bool title)
+    static string Word(string w, bool fromCaps, bool first, bool last, bool title, bool key = false)
     {
         // Leading and trailing punctuation stays as it is ("(OVERLAY)", "EMBLEMS,", "PLAYERS'", "FORWARD+").
         int a = 0, b = w.Length;
@@ -152,9 +172,10 @@ public static class MenuCase
         }
         if (core.Length == 1)
         {
-            // A single letter is a key, a lane or a point ("USE E", "LANE A", "SHIFT+F"): it stays a capital. Only the article "A" inside a text is lowered ("HOST A MATCH" -> "Host a Match").
+            // A single letter is a key, a lane or a point ("USE E", "LANE A", "SHIFT+F"): it stays a capital. Only the article "A" inside a text is lowered ("HOST A MATCH" -> "Host a Match"), never a
+            // controller button ("PRESS A TO JOIN": after press, hold, use..., or before to, or, and: second repair round).
             if (!fromCaps) return lead + core + tail;
-            bool article = (core == "A" || core == "a") && !first && !last;
+            bool article = (core == "A" || core == "a") && !first && !last && !key;
             return lead + (article ? "a" : core.ToUpperInvariant()) + tail;
         }
         if (!fromCaps && core.Skip(1).Any(char.IsUpper)) return lead + core + tail;   // a word of mixed case (a name) is kept
