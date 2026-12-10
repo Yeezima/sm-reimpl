@@ -673,6 +673,10 @@ public partial class NetworkView
     /// <summary>Added content: install wargear files the effect catalogue also reads (no class carries them) and effect names the effect load also compiles; none without added content.</summary>
     partial void ExtrasEffectWargear(List<string> names, List<string> effects);
 
+    bool? _oldPlasmaGas;
+    /// <summary><c>--old-plasma-gas</c> (plasma-gas-1210): the plasma cannon's stop-fire gas follows its vents for 0.08 s only and then hangs in the air, and the Chaos cannon plays its own (missing) <c>csm_plasma_gun_venting</c>, so nothing shows, as before.</summary>
+    bool OldPlasmaGas => _oldPlasmaGas ??= CmdFlag("old-plasma-gas");
+
     /// <summary>Barrel smoke when a player stops firing (0.3 s without a shot).</summary>
     void FxStopFireSmoke()
     {
@@ -687,7 +691,12 @@ public partial class NetworkView
             {
                 if (FxPlace(id, p.Marker) is not { } place) continue;
                 string marker = p.Marker;
-                var smoke = _fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => FxPlace(id, marker) : null, p.Lifetime, 0.0, false, _client is not null && id == _client.PlayerId ? FxPriority.Own : 0, tint: RaceTint(w.Wargear, p.Name), smokeRein: SmokeRein, followFor: AttachFollowSeconds);
+                string name = Bullets.PlasmaGasFollow.StopFireName(p.Name, OldPlasmaGas);   // plasma-gas-1210: the Chaos cannon's csm_plasma_gun_venting is not in the install; its vent input's chaos_plasma_gun_venting plays instead (ours, owner 2026-12-10)
+                float followFor = Bullets.PlasmaGasFollow.FollowsWholeLife(name, p.Attached, OldPlasmaGas) ? float.PositiveInfinity : AttachFollowSeconds;   // plasma-gas-1210: the cannon's vent gas rides the gun (the data's attach rule); the Chaos stand-in takes the Chaos plasma purple (StopFireTint, owner "Tint it purple")
+                var gasTint = Bullets.PlasmaGasFollow.StopFireTint(p.Name, OldPlasmaGas);   // plasma-gas-1210 repair 2 (owner "Tint it purple"): the Chaos stand-in gas in the Chaos plasma purple, its textures' blue dropped
+                var smoke = _fx.Play(name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => FxPlace(id, marker) : null, p.Lifetime, 0.0, false, _client is not null && id == _client.PlayerId ? FxPriority.Own : 0, tint: gasTint is { } gas ? new Color(gas.R, gas.G, gas.B) : RaceTint(w.Wargear, name), smokeRein: SmokeRein, followFor: followFor);
+                if (smoke is not null && gasTint is not null) smoke.NeutralHue = true;
+                if (smoke is not null && p.Attached && Bullets.PlasmaGasFollow.IsPlasmaGas(name)) MeltaFollowNote(smoke, id, marker, w.Wargear);   // --log-melta-follow measures the gas's gap to its marker too
                 if (smoke is not null) { float dust = 1f; ExtrasImpactDustShare(w.Wargear, ref dust); smoke.DustShare = dust * BoltSmoke.ShareFor(w.Wargear, OldBoltSmokeFx); }   // EXTRAS-HOOK: the autocannon's share; musou/autocannon-dust
             }
         }
