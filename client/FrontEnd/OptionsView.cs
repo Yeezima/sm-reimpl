@@ -64,6 +64,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public Control Frame => _frame;
     public Control TabRow => _concept ? _tabHost : _tabRow;
     public Control Grid => _grid;
+    /// <summary>The rows added content put on the GRAPHICS page (<c>ExtrasGraphicsRows</c>; 0 in an extras-disabled build), so the self-test's row pin counts core rows alone (perf-batch1 re-review finding 5).</summary>
+    public int ExtrasGraphicsRowCount { get; private set; }
 
     GameOptions O => _services.Settings.Options;
     void Set(Func<GameOptions, GameOptions> change) => _services.UpdateSettings(x => x with { Options = change(x.Options) });
@@ -485,7 +487,9 @@ public sealed partial class OptionsView : UiKit.MenuPage
         // ui/lighting-presets (the owner's request of 2026-11-06; ours, cosmetic): ten looks over the map's lighting, applied live (LightingGradeView); Faithful Remaster is today's look.
         Choice("Lighting preset", LightingPresets.Labels.Select(l => l.ToUpperInvariant()).ToArray(), (int)O.Lighting, i => Set(x => x with { Lighting = (LightingPresetChoice)i }),
             "The look of the light, haze and colour on every map. FAITHFUL REMASTER is the game's own look; the others only change the mood, never what you can see.");
+        int rowsBeforeExtras = _grid.GetChildCount() + _wide.GetChildCount();
         ExtrasGraphicsRows();   // EXTRAS-HOOK: added content's own graphics rows (weather: the storm lightning choice)
+        ExtrasGraphicsRowCount = _grid.GetChildCount() + _wide.GetChildCount() - rowsBeforeExtras;
         var renderer = new Control { Name = "RendererRow", MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0f, 34f) };
         var caption = UiKit.MenuText("RENDERER", Steel.TextDim);
         caption.ThemeTypeVariation = Steel.LabelType;

@@ -383,7 +383,11 @@ public sealed partial class GameClient
     public int MoveStartsAtOnce { get; private set; }
     public float LastMoveStartStep { get; private set; } = float.NaN;
 
-    /// <summary>perf-batch1-1209 L4: the step <see cref="BlendDrawnStep"/> would take up now (the course before against the new pair's point, a correction in the update left out); null when not drawn ahead.</summary>
+    /// <summary>
+    /// perf-batch1-1209 L4: the step a start drawn at once would show (the course before against the new pair's point, a correction in the update left out); null when not drawn ahead.
+    /// The course before holds the old blend's remainder (<see cref="DrawnOnCourse"/>); drawn at once that remainder stays, so it is taken out here and the bound measures the
+    /// visible jump alone (perf-batch1 re-review finding 3).
+    /// </summary>
     float? PendingDrawStep(System.Numerics.Vector3? before, int correctionBefore)
     {
         if (before is not { } b) return null;
@@ -391,7 +395,7 @@ public sealed partial class GameClient
         if (!from.Alive || !to.Alive) return null;
         var pairNow = PairPoint();
         if (CorrectionSerial != correctionBefore) pairNow -= LastCorrection;
-        return System.Numerics.Vector3.Distance(b, pairNow);
+        return System.Numerics.Vector3.Distance(b - DrawBlendOffset(), pairNow);
     }
 
     /// <summary>Before this update's ticks: where the drawn position is on the current pair's own course now (its fraction not clamped at 1); null when not drawn ahead.</summary>

@@ -90,6 +90,13 @@ public sealed record GameOptions(
         int hz = (int)Math.Round(refreshHz);
         return fpsCap > 0 ? Math.Min(fpsCap, hz) : hz;
     }
+
+    /// <summary>
+    /// perf-batch1 re-review finding 1 (test aid only, ours): the cap put in force when Godot's own <c>--max-fps</c> set one before the options applied (<paramref name="commandLineCap"/>,
+    /// 0 = none): the lower of the two, so a harness's cap is never lifted by the menu cap or a join. Without one the rule's cap <paramref name="ruleCap"/> unchanged.
+    /// </summary>
+    public static int WithCommandLineCap(int ruleCap, int commandLineCap) =>
+        commandLineCap <= 0 ? ruleCap : ruleCap <= 0 ? commandLineCap : Math.Min(ruleCap, commandLineCap);
     public static readonly (int Width, int Height)[] Resolutions = [(1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160)];
 
     public const float MinRenderScale = 0.5f, MaxRenderScale = 1f, RenderScaleStep = 0.05f;
