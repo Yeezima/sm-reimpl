@@ -49,7 +49,9 @@ public sealed partial class UiSelfTest
             Check("concept: the rows are in columns by fit (two when the labels leave room, else one) on a wide window and every choice and slider wears the steel skin", options.Grid is GridContainer { Columns: 1 or 2 } && ((GridContainer)options.Grid).Columns == options.RowLayout.Columns
                 && AllButtons(options.Grid).OfType<UiKit.MenuChoice>().All(c => c.IsSteel) && options.Grid.GetChildren().OfType<UiKit.MenuSlider>().Any());
             int graphicsRows = options.Grid.GetChildCount() + options.FindChild("OptionsWide", true, false)!.GetChildCount();
-            Check("concept: GRAPHICS is the densest tab (14 rows and the renderer line: the four interface rows moved to INTERFACE; VSYNC MODE added in perf batch 1)", graphicsRows == 15, graphicsRows.ToString());
+            // 13 core rows and the renderer line, plus added content's own rows (the weather's storm lightning: 1 on the usual build, 0 with extras disabled; perf-batch1 re-review finding 5).
+            Check("concept: GRAPHICS is the densest tab (13 core rows, added content's rows and the renderer line: the four interface rows moved to INTERFACE; VSYNC MODE added in perf batch 1)",
+                  graphicsRows - options.ExtrasGraphicsRowCount == 14, $"{graphicsRows} ({options.ExtrasGraphicsRowCount} from added content)");
             await SendKey(Key.Right);
             Check("concept: Right on a tab moves to the next tab", GetViewport().GuiGetFocusOwner() is Button { Text: "SOUND" });
             await SendKey(Key.Left);
