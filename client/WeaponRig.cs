@@ -843,8 +843,12 @@ public sealed partial class WeaponRig
         foreach (var mine in _items)
         {
             var theirs = copy._items.FirstOrDefault(i => i.Role == mine.Role);
-            if (theirs is not null && mine.Mode >= 0) copy.Apply(theirs, mine.InHand);
+            if (theirs is null || mine.Mode < 0) continue;
+            copy.Apply(theirs, mine.InHand);
+            // knife-grip-1210 review F1: a corpse never runs Update (KnifeGripPose), so an in-hand item keeps the live holder's pose (the reverse-gripped knife stays reversed).
+            if (mine.InHand) theirs.Holder.Transform = mine.Holder.Transform;
         }
+        copy.KnifeReversed = KnifeReversed;
         return copy;
     }
 
