@@ -38,17 +38,26 @@ public static class MenuCase
     /// <summary>Unit words that are lower case after a number ("4 s", "1600 x 900", "20 seconds", "1,000 pts"). Hz and FPS keep their own spelling.</summary>
     static readonly HashSet<string> Units = new(StringComparer.OrdinalIgnoreCase) { "s", "ms", "x", "px", "pts", "points", "point", "seconds", "second", "minutes", "minute", "min", "m", "sec", "bots", "bot", "players", "player", "rounds", "round" };
 
-    /// <summary>Words before a single letter that make it a key or a button ("PRESS A TO JOIN"), and words after it that an article is never followed by ("A TO", "A OR B").</summary>
-    static readonly HashSet<string> KeyVerbs = new(StringComparer.OrdinalIgnoreCase) { "press", "hold", "tap", "push", "release", "use", "key", "button", "pressing", "holding" };
-    static readonly HashSet<string> AfterKey = new(StringComparer.OrdinalIgnoreCase) { "to", "or", "and", "button", "key" };
+    /// <summary>
+    /// Words before a single letter that make it a key or a button when no plain word follows ("PRESS A +"), and words after it that an article is never followed by ("A TO", "A OR B"). classic-ui-m2 (Fable
+    /// re-review 2 follow-up 1): a key verb alone no longer makes "A" a button, so "PRESS A KEY", "USE A WEAPON", "HOLD A POSITION" keep the article; use, key and button left the lists.
+    /// </summary>
+    static readonly HashSet<string> KeyVerbs = new(StringComparer.OrdinalIgnoreCase) { "press", "hold", "tap", "push", "release", "pressing", "holding" };
+    static readonly HashSet<string> AfterKey = new(StringComparer.OrdinalIgnoreCase) { "to", "or", "and" };
 
-    /// <summary>Whether the single letter at <paramref name="i"/> names a key or button (kept a capital even when it is "A").</summary>
+    /// <summary>
+    /// Whether the single letter at <paramref name="i"/> names a key, a button, a lane or a point (kept a capital even when it is "A"): a word after it that never follows an article ("A TO"), punctuation on the letter
+    /// itself ("LANE A:"), only figures after it ("TEAM A 3": follow-up 2), or a key verb before it with no plain word after it.
+    /// </summary>
     static bool KeyLetter(string[] words, int i)
     {
         string prev = "", next = "";
         for (int j = i - 1; j >= 0; j--) if (words[j].Length > 0) { prev = Bare(words[j]); break; }
         for (int j = i + 1; j < words.Length; j++) if (words[j].Length > 0) { next = Bare(words[j]); break; }
-        return KeyVerbs.Contains(prev) || AfterKey.Contains(next);
+        string w = words[i].TrimStart('(');
+        bool punctuated = w.Length > 1 && ",.:;)".Contains(w[^1]);
+        bool figuresOnly = next.Length > 0 && words.Skip(i + 1).All(x => !HasLetter(x));
+        return punctuated || AfterKey.Contains(next) || figuresOnly || KeyVerbs.Contains(prev) && !HasLetter(next);
     }
 
     /// <summary>The index of the text's last word when it has a letter, else -1: a trailing number is not a word to capitalise, and the small word before it stays small ("Squad 3 of 9").</summary>
@@ -173,7 +182,7 @@ public static class MenuCase
         if (core.Length == 1)
         {
             // A single letter is a key, a lane or a point ("USE E", "LANE A", "SHIFT+F"): it stays a capital. Only the article "A" inside a text is lowered ("HOST A MATCH" -> "Host a Match"), never a
-            // controller button ("PRESS A TO JOIN": after press, hold, use..., or before to, or, and: second repair round).
+            // controller button or a lane ("PRESS A TO JOIN", "TEAM A 3": KeyLetter).
             if (!fromCaps) return lead + core + tail;
             bool article = (core == "A" || core == "a") && !first && !last && !key;
             return lead + (article ? "a" : core.ToUpperInvariant()) + tail;
