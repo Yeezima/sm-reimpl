@@ -171,6 +171,34 @@ public class BotSupplyRunTests(ITestOutputHelper output)
         Assert.Equal(0, presses);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_drop_the_world_does_not_hand_over_is_given_up_after_2_s_instead_of_standing_on_it(bool oldMoves)
+    {
+        // bot-busy-1210: the drop stays (the server refuses it), so the presses never collect; the bot leaves it after BotBusyRules.PickupGiveUp s (--bot-old-busy-moves: keeps pressing).
+        var world = new DropWorld(C) { Me = Fresh() with { Reserve = 60 } };
+        world.Drops.Add(new SmNet.PickupView(11, 0, new Vector3(0f, 6f, 0f)));
+        var brain = new ClassicBotBrain(world, new BotArgs(oldMoves ? ["--bot-old-busy-moves"] : []), new ClassicBotOptions(), BotLog.None)
+            { ProfileOverride = BotProfiles.Tactical with { SupplyRun = 1f }, BusyOverride = true };
+        int firstPress = -1, lastPress = -1;
+        for (int k = 0; k < 450; k++)
+        {
+            world.ConnectedFor = k * Dt;
+            var sent = brain.Hold(brain.Step((uint)k));
+            if ((sent.Buttons & InputButtons.Interact) != 0) { if (firstPress < 0) firstPress = k; lastPress = k; }
+            world.Me = Combat.StepPlayer(world.Me, sent, C, out _);
+        }
+        output.WriteLine($"old moves {oldMoves}: presses from {firstPress * Dt:F1} s to {lastPress * Dt:F1} s, note '{brain.Note}'");
+        Assert.True(firstPress > 0, "it reached the drop and pressed");
+        if (oldMoves) Assert.True(lastPress >= 440, "the old brain keeps pressing");
+        else
+        {
+            Assert.InRange((lastPress - firstPress) * Dt, BotBusyRules.PickupGiveUp - 0.2, BotBusyRules.PickupGiveUp + 0.2);
+            Assert.DoesNotContain("picking up", brain.Note);
+        }
+    }
+
     // ---- the hammer's hop-swing ----
 
     [Fact]

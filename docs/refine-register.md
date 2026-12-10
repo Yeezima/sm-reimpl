@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5081 spec table rows: **3832 tagged**, 817 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 953 rows of the changes document.
+Scanned 5082 spec table rows: **3833 tagged**, 817 not tagged (read from data with high confidence), 432 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 953 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,22 +49,22 @@ Scanned 5081 spec table rows: **3832 tagged**, 817 not tagged (read from data wi
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 138 | 127 | 27 | 75 | 7 |
+| Networking and render smoothing | 139 | 128 | 27 | 76 | 7 |
 | Core simulation (provisional values) | 911 | 864 | 677 | 242 | 1 |
 | General game design | 423 | 419 | 162 | 155 | 0 |
 | Ork faction | 317 | 293 | 196 | 78 | 0 |
-| **All areas** | **3832** | 3499 | 2602 | 1147 | 37 |
+| **All areas** | **3833** | 3500 | 2602 | 1148 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2558 |
+| kind: ours | 2559 |
 | confidence: medium | 1309 |
 | confidence: low | 1180 |
 | notes: ours | 515 |
 | kind: interpretation | 495 |
-| notes: estimate | 454 |
+| notes: estimate | 455 |
 | kind: estimate | 284 |
 | kind: provisional | 114 |
 | confidence: none (low) | 113 |
@@ -3448,7 +3448,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (138)
+### Networking and render smoothing (139)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3555,6 +3555,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-398373B9` | Busy: strafe facing | the strafe's view is held: a heard enemy, else the enemy last seen or heard in the last **20 s**, else the facing the hold chose (a walk with nowhere to go has none), else the enemy's door or start (the spawn-side named point or the map centre without a… (deg, s) | kind: ours; notes: estimate | owner ("strafes keep facing one direction ... No turning in circles"); values ours | Busy: strafe facing: compare with SM1 by timing a run over a known distance. Ours: the strafe's view is held: a heard enemy, else the enemy last seen or… | ☐ |
 | `R-5E605D8C` | Busy: strafe-peek | a cover pause (3-6 s, as before) is a strafe between the cover spot and the point **0.5** of the way to its peek cell (the whole way when that is under 0.8 m, and during each of the cycle's planned peeks), turning back within **0.35 m** of either end, facing… (fraction, m) | kind: ours; notes: estimate | owner card (the short cover peeks are not kept: they become movement); values ours | Busy: strafe-peek: compare with SM1 by timing a run over a known distance. Ours: a cover pause (3-6 s, as before) is a strafe between the cover spot… | ☐ |
 | `R-2EFB31BF` | Busy: Seize capper | a capper inside its point with nothing in sight strafes A/D round its stand, **0.6** of the inner radius (0.6 x the point's radius) either side, between **0.75** and **2.0 m**, never past **0.95** of the inner radius (back toward the stand when pushed out)… (fraction, m) | kind: ours; notes: estimate | owner card ("it stays inside the capture area and A/D strafes facing the likely enemy approach. No standing still and no circles"); values ours | Busy: Seize capper: compare with SM1 by feel or video. Ours: a capper inside its point with nothing in sight strafes A/D round its… | ☐ |
+| `R-E9221BAE` | Busy: pick-up give-up | a supply run that has pressed interact on a drop in reach for **2.0 s** while the drop is still there (the world refused it) gives that drop up and does not try it again while it lasts, instead of standing on it pressing (measured: a 12 s stand on Prison… (s) | kind: ours; notes: estimate | owner (no bot stands dead still); after-run measurement 2026-12-10; value ours | Busy: pick-up give-up: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a supply run that has pressed interact on a drop in reach for 2.0 s… | ☐ |
 | `R-04E0CCF9` | Busy: sticky target | the enemy fought last stays the target while the bot can still fight it (in range, seen, not in its spawn room) unless another it can fight is nearer than **0.6** of its distance (that one takes over); with none kept, the nearest it can fight as before (share) | kind: ours; notes: estimate | base measurement (target flips while strafing); value ours | Busy: sticky target: compare with SM1 by feel or video. Ours: the enemy fought last stays the target while the bot can still fight… | ☐ |
 | `R-48798E75` | Busy: wide patrol | **35 %** of the centre cycle's patrol legs go to a map-wide point (roam points, lanes, route middles, capture points; outside the no-loiter zone, at least **15 m** away; seeded) instead of the loop round the centre (share, m) | kind: ours; notes: estimate | owner ("patrols cover the map, not only near the centre"); values ours | Busy: wide patrol: compare with SM1 by feel or video. Ours: 35 % of the centre cycle's patrol legs go to a map-wide point (roam… | ☐ |
 | `R-1E14AC31` | Busy: patrol without a plan | when the strategy has nothing for the bot (no plan yet, no enemy to chase, at the centre) on a map with collision, it walks the map's capture points, spawns and centre one after another by its seed (the enemy start's no-loiter radius left out), a point… (m, s) | kind: ours; notes: estimate | owner ("no turning in circles"); values ours | Busy: patrol without a plan: compare with SM1 by feel or video. Ours: when the strategy has nothing for the bot (no plan yet, no enemy to… | ☐ |

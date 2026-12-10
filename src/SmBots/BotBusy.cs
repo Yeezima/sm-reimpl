@@ -46,6 +46,10 @@ public static class BotBusyRules
     public const float TargetSwitch = 0.6f;
     /// <summary>Metres the walk-ahead check looks to the side before a strafe step (as the fight's <c>BotStrafeCheck</c>).</summary>
     public const float Check = 1.5f;
+    /// <summary>Metres of the shorter side check used when both sides fail the <see cref="Check"/> (ours: a narrow cover or cell still gets a short strafe).</summary>
+    public const float ShortCheck = 0.6f;
+    /// <summary>Seconds a supply run presses interact on a drop in reach before it gives that drop up (ours: the world collects on the first press edge, so a drop still there is refused).</summary>
+    public const double PickupGiveUp = 2.0;
 
     /// <summary>An angle wrapped into -pi..pi.</summary>
     public static float Wrap(float a)
@@ -141,16 +145,28 @@ public sealed class BotBusyLine
         float lateral = ox * right.X + oy * right.Y, along = ox * ahead.X + oy * ahead.Y;
         float forward = MathF.Abs(along) > BotBusyRules.Line ? Math.Clamp(-along, -1f, 1f) * 0.6f : 0f;
         if (lateral * _side >= half) _side = -_side;
-        if (!Open(me, right * _side, walkable, keep))
+        if (!Open(me, right * _side, walkable, keep, BotBusyRules.Check))
         {
-            if (lateral * -_side < half && Open(me, right * -_side, walkable, keep)) _side = -_side;
-            else return (0f, forward != 0f ? forward : 0f);
+            if (lateral * -_side < half && Open(me, right * -_side, walkable, keep, BotBusyRules.Check)) _side = -_side;
+            // Both sides fail the full check (a narrow cover or cell): a shorter strafe on the same line, else a W/S rock along the facing; the view never turns.
+            else if (Open(me, right * _side, walkable, keep, BotBusyRules.ShortCheck)) { }
+            else if (Open(me, right * -_side, walkable, keep, BotBusyRules.ShortCheck)) _side = -_side;
+            else
+            {
+                if (along * _side >= MathF.Min(half, BotBusyRules.ShortCheck)) _side = -_side;
+                if (!Open(me, ahead * _side, walkable, keep, BotBusyRules.ShortCheck))
+                {
+                    if (!Open(me, ahead * -_side, walkable, keep, BotBusyRules.ShortCheck)) return (0f, 0f);
+                    _side = -_side;
+                }
+                return (0f, _side * speed);
+            }
         }
         return (_side * speed, forward);
     }
 
-    static bool Open(V3 me, N2 dir, Func<N2, bool>? walkable, Func<V3, bool>? keep) =>
-        (walkable is null || walkable(dir * BotBusyRules.Check)) && (keep is null || keep(new V3(me.X + dir.X * 0.75f, me.Y + dir.Y * 0.75f, me.Z)));
+    static bool Open(V3 me, N2 dir, Func<N2, bool>? walkable, Func<V3, bool>? keep, float check) =>
+        (walkable is null || walkable(dir * check)) && (keep is null || keep(new V3(me.X + dir.X * 0.75f, me.Y + dir.Y * 0.75f, me.Z)));
 
     static float Flat(V3 a, V3 b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 }
