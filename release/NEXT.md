@@ -9,4 +9,5 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Leave out changes a tester cannot notice (tooling, docs, refactors). Optional "### " headings group long lists.
 - Add your bullets in the same pull request as the change, when it merges.
 -->
-- The plasma cannon's gas after each shot now stays on the gun's vents as you move, for both Space Marines and Chaos, instead of hanging in the air behind you.
+- The Space Marine plasma cannon's gas after each shot now stays on the gun's vents as you move, instead of hanging in the air behind you.
+- The Chaos plasma cannon now lets out its venting gas after each shot too (it showed none before), and the gas stays on the gun's vents as you move.

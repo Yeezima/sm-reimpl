@@ -34,4 +34,40 @@ public class PlasmaGasFollowTests
         Assert.False(PlasmaGasFollow.FollowsWholeLife("plasma_gun_venting", attached: true, old: true));    // --old-plasma-gas
         Assert.False(PlasmaGasFollow.FollowsWholeLife("plasma_gun_venting", attached: false, old: false));  // the data does not attach it: nothing to follow
     }
+
+    [Fact]
+    public void ChaosStopFireGasPlaysTheVentInputGas()
+    {
+        // owner 2026-12-10 "Use Chaos vent gas": csm_plasma_gun_venting is not in the install; the vent input's chaos_plasma_gun_venting plays in its place and follows the vents
+        string name = PlasmaGasFollow.StopFireName("csm_plasma_gun_venting", old: false);
+        Assert.Equal("chaos_plasma_gun_venting", name);
+        Assert.True(PlasmaGasFollow.FollowsWholeLife(name, attached: true, old: false));
+        Assert.Equal("chaos_plasma_gun_venting", PlasmaGasFollow.StopFireName("CSM_PLASMA_GUN_VENTING", old: false));
+    }
+
+    [Theory]
+    [InlineData("plasma_gun_venting")]
+    [InlineData("chaos_plasma_gun_venting")]
+    [InlineData("bolter_smoke")]
+    [InlineData("chaos_autocannon_smoke")]
+    public void OtherStopFireNamesAreUnchanged(string effect) => Assert.Equal(effect, PlasmaGasFollow.StopFireName(effect, old: false));
+
+    [Fact]
+    public void TheSwitchKeepsTheChaosDataName() =>
+        Assert.Equal("csm_plasma_gun_venting", PlasmaGasFollow.StopFireName("csm_plasma_gun_venting", old: true));   // --old-plasma-gas: the missing effect, nothing plays
+
+    [Fact]
+    public void StopFireSmokeUsesTheRuleAtItsCallSite()
+    {
+        // review follow-up 5: pin the wiring in NetworkView.FxStopFireSmoke, not only the predicate
+        string src = File.ReadAllText(Path.Combine(HudRedrawTests.RepoRoot(), "client", "NetworkView.Fx.cs"));
+        int at = src.IndexOf("void FxStopFireSmoke()", StringComparison.Ordinal);
+        Assert.True(at >= 0);
+        int end = src.IndexOf("// ---- projectiles and explosions ----", at, StringComparison.Ordinal);
+        string body = src[at..end];
+        Assert.Contains("PlasmaGasFollow.StopFireName(p.Name, OldPlasmaGas)", body);
+        Assert.Contains("PlasmaGasFollow.FollowsWholeLife(name, p.Attached, OldPlasmaGas)", body);
+        Assert.Contains("_fx.Play(name,", body);
+        Assert.Contains("followFor: followFor", body);
+    }
 }
