@@ -52,6 +52,8 @@ public sealed class FxEffect
     public bool StopOnLost;
     /// <summary>M40-T13 (ours): recolours the effect's sprites, beams and streamers to this hue at their own brightness (plasma); null: the data's colours.</summary>
     public Color? Tint;
+    /// <summary>plasma-gas-1210 repair 2 (ours): every sprite, beam and streamer is drawn without its texture's own hue (its brightest channel as grey), so the colour keys and <see cref="Tint"/> decide the hue; the Chaos cannon's post-fire stand-in gas, whose "cool" textures drew it blue under a purple tint (<c>PlasmaGasFollow.StopFireTint</c>).</summary>
+    public bool NeutralHue;
     /// <summary>Metres per second of a clamped beam's bright head, replacing the element's <c>USpeed</c> (0: the element's own); set for tracers whose flight is capped.</summary>
     public float HeadSpeed;
     /// <summary>fx/visuals-2 (ours): scales the width of a clamped bright-head beam (a bolt tracer's streak) and the length of the streak's trail (metres per U); 1: the data's. Other beams are untouched.</summary>
@@ -956,7 +958,7 @@ public sealed partial class FxPlayer : Node3D
             var b = c.B * RotXYZ(ax, ay, az);
             x = b.X * (2f * radius); y = b.Z * (2f * radius);
         }
-        if (_batch.Add(n.Additive, centre, x, y, colour, rect, kind: n.Billboard ? FxBatch.QuadKind.CameraBillboard : FxBatch.QuadKind.FlatRing, rim: RimCard(e, n))) _frameQuads++;
+        if (_batch.Add(n.Additive, centre, x, y, colour, rect, kind: n.Billboard ? FxBatch.QuadKind.CameraBillboard : FxBatch.QuadKind.FlatRing, neutral: e.NeutralHue, rim: RimCard(e, n))) _frameQuads++;
     }
 
     static bool _rimLogged;
@@ -1035,7 +1037,7 @@ public sealed partial class FxPlayer : Node3D
         // M42: what the quad is, for FxBatch's fades (no edge-on fade on axis billboards; god rays get their own soft, end and near fades).
         var kind = n.GodRayFade ? (n.Billboard ? FxBatch.QuadKind.GodRayAxis : FxBatch.QuadKind.GodRay)
                                 : (n.Billboard ? FxBatch.QuadKind.AxisBillboard : FxBatch.QuadKind.FlatCard);
-        bool neutral = PlasmaColour.NeutralTexture(e.Name, n.Material.Name, e.Tint is not null);   // fx/chaos-plasma-tracer
+        bool neutral = e.NeutralHue || PlasmaColour.NeutralTexture(e.Name, n.Material.Name, e.Tint is not null);   // fx/chaos-plasma-tracer; plasma-gas-1210 repair 2
         if (!tapered)
         {
             if (_batch.Add(n.Additive, mid, axis * length, side * width, colour, rect, u0, u1, mode, kind, neutral: neutral)) _frameQuads++;   // fx/chaos-plasma-tracer
@@ -1097,7 +1099,7 @@ public sealed partial class FxPlayer : Node3D
         float widthScale = c.S;
         if (e.SmokeRein < 1f && IsSmoke(n)) widthScale *= e.SmokeRein;   // feel/muzzle-smoke
         float width0 = At(n.Width, t, 0.1f) * widthScale;
-        bool neutral = PlasmaColour.NeutralTexture(e.Name, n.Material.Name, e.Tint is not null);   // fx/chaos-plasma-tracer: the Chaos trails' streamers
+        bool neutral = e.NeutralHue || PlasmaColour.NeutralTexture(e.Name, n.Material.Name, e.Tint is not null);   // fx/chaos-plasma-tracer: the Chaos trails' streamers
         float ribbonLength = 0f;
         int used = N;   // plasma-cannon-shots: a trail younger than its full length is drawn by the first `used` steps only (the rest lie on the launch point); its fades belong to that drawn part
         if (e.SoftEdges)
