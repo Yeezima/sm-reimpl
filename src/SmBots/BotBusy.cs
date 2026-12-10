@@ -51,6 +51,50 @@ public static class BotBusyRules
     /// <summary>Seconds a supply run presses interact on a drop in reach before it gives that drop up (ours: the world collects on the first press edge, so a drop still there is refused).</summary>
     public const double PickupGiveUp = 2.0;
 
+    /// <summary>Metres (flat) from the bot within which a map-wide patrol point is not taken (ours: a leg goes somewhere).</summary>
+    public const float WideMinLeg = 15f;
+
+    /// <summary>
+    /// The map-wide patrol points (ours): roam points, lanes, the middle of each route and the capture points, without those in the enemy's no-loiter zone (<paramref name="noLoiter"/>) or within
+    /// <see cref="WideMinLeg"/> m of the bot.
+    /// </summary>
+    public static List<V3> WidePatrolPoints(IEnumerable<V3> roam, IEnumerable<V3> lanes, IEnumerable<IReadOnlyList<V3>> routes, IEnumerable<V3> capturePoints, V3 me, Func<V3, bool> noLoiter)
+    {
+        var points = new List<V3>(roam);
+        points.AddRange(lanes);
+        foreach (var r in routes) if (r.Count > 2) points.Add(r[r.Count / 2]);
+        points.AddRange(capturePoints);
+        points.RemoveAll(p => noLoiter(p) || FlatOf(p, me) < WideMinLeg);
+        return points;
+    }
+
+    /// <summary>The patrol points of a bot without a plan (ours): capture points, spawns and the centre, without those within the no-loiter radius of the enemy's side (<paramref name="enemySide"/>).</summary>
+    public static List<V3> FallbackPoints(IEnumerable<V3> capturePoints, IEnumerable<V3> spawns, V3? centre, V3? enemySide)
+    {
+        var points = new List<V3>(capturePoints);
+        points.AddRange(spawns);
+        if (centre is { } c) points.Add(c);
+        if (enemySide is { } e) points.RemoveAll(p => FlatOf(p, e) < SmSim.BotMapPlan.NoLoiterRadius);
+        return points;
+    }
+
+    /// <summary>
+    /// The next patrol point of a bot without a plan: a seeded first point, then a seeded stride of 1 to 3 made co-prime with the count, so the walk visits every point before it repeats
+    /// (round 2, review F3: a stride of 3 over 6 points visited only two of them).
+    /// </summary>
+    public static int NextFallback(int previous, int seed, int count)
+    {
+        if (count <= 0) return -1;
+        seed = Math.Abs(seed);
+        if (previous < 0 || previous >= count) return seed * 7 % count;
+        int stride = 1 + seed % 3;
+        while (count > 1 && Gcd(stride, count) != 1) stride++;
+        return (previous + stride) % count;
+    }
+
+    static int Gcd(int a, int b) { while (b != 0) (a, b) = (b, a % b); return a; }
+    static float FlatOf(V3 a, V3 b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
     /// <summary>An angle wrapped into -pi..pi.</summary>
     public static float Wrap(float a)
     {
