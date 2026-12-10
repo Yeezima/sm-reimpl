@@ -53,11 +53,12 @@ public sealed partial class WeaponRig
     readonly List<Cable> _cables = new();
     CableCapsule[] _capsules = [];
     (int A, Vector3 LocalA, int B, Vector3 LocalB, float Radius)[] _capsuleBones = [];
-    int _packBone = -1;
+    int _packBone = -1, _hipBone = -1;
+    bool _cableForce;
     bool _cableSignal;
     Callable _onSkeletonUpdated;
 
-    static long _statTicks, _statSolves, _statSolveTicks;
+    static long _statTicks, _statSolves, _statSolveTicks, _statCulled, _statThinned;
 #if DEBUG
     const string CSharpConfig = "debug";
 #else
@@ -79,6 +80,7 @@ public sealed partial class WeaponRig
         var cable = CableAssets.GetValue(item.Asset, BuildCableAsset);
         if (cable is null) return;
         if (_packBone < 0) _packBone = _skeleton.FindBone(WeaponCables.PackBone);
+        if (_hipBone < 0) _hipBone = _skeleton.FindBone(WeaponCables.HipBone);
         int wieldBone = _skeleton.FindBone(_assets.CanonicalBone(wield.Bone) ?? wield.Bone);
         if (_packBone < 0 || wieldBone < 0) return;
         if (_capsuleBones.Length == 0) ResolveCapsules();
@@ -181,7 +183,7 @@ public sealed partial class WeaponRig
             if (c.Mesh.Visible == inHand) continue;
             c.Mesh.Visible = inHand;
             // Posed at the end of this frame's processing (Apply moves the holder after this call), also when the skeleton is not updated this frame (a still preview).
-            if (inHand) _onSolveDeferred.CallDeferred();
+            if (inHand) { _cableForce = true; _onSolveDeferred.CallDeferred(); }
         }
     }
 
@@ -196,16 +198,45 @@ public sealed partial class WeaponRig
     }
 
     /// <summary>
-    /// Bends every cable in hand from the skeleton's current pose (on the character skeleton's <c>skeleton_updated</c>, and once when a cable comes into the hand). No allocation:
-    /// the solver's buffers, the capsule array and the bone indices are kept.
+    /// Whether this marine's cables are bent now (<see cref="CableCulling"/>, owner 2026-12-10 "Skip off-screen, thin far"): not when the character is hidden or off the camera's
+    /// screen (with a margin), every <see cref="CableCulling.FarInterval"/>-th frame beyond <see cref="CableCulling.NearDistance"/>, else always. No camera (or not a perspective one): always.
+    /// </summary>
+    bool CablesDue()
+    {
+        if (!_skeleton.IsVisibleInTree()) { _statCulled++; return false; }
+        if (_skeleton.GetViewport()?.GetCamera3D() is not { } camera || camera.Projection != Camera3D.ProjectionType.Perspective) return true;
+        var centre = _skeleton.GlobalTransform * (_hipBone >= 0 ? _skeleton.GetBoneGlobalPose(_hipBone).Origin : Vector3.Zero);
+        var local = camera.GlobalTransform.AffineInverse() * centre;
+        float tanHalf = MathF.Tan(Mathf.DegToRad(camera.Fov) * 0.5f);
+        var size = camera.GetViewport().GetVisibleRect().Size;
+        float aspect = size.Y > 0f ? size.X / size.Y : 1f;
+        bool keepWidth = camera.KeepAspect == Camera3D.KeepAspectEnum.Width;
+        float tanX = keepWidth ? tanHalf : tanHalf * aspect, tanY = keepWidth ? tanHalf / aspect : tanHalf;
+        if (!CableCulling.InView(ToNum(local), tanX, tanY, CableCulling.FrustumMargin)) { _statCulled++; return false; }
+        if (!CableCulling.Due(local.Length(), Engine.GetProcessFrames(), (int)(_skeleton.GetInstanceId() % CableCulling.FarInterval))) { _statThinned++; return false; }
+        return true;
+    }
+
+    /// <summary>
+    /// Bends every cable in hand from the skeleton's current pose (on the character skeleton's <c>skeleton_updated</c>, and once when a cable comes into the hand), when
+    /// <see cref="CablesDue"/>. No allocation: the solver's buffers, the capsule array and the bone indices are kept.
     /// </summary>
     void SolveCables()
     {
         if (_cables.Count == 0 || Faulted || !GodotObject.IsInstanceValid(_skeleton)) return;
-        long start = CableStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        long start = CableStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;   // the visibility test counts as cost too
+        bool force = _cableForce;
+        _cableForce = false;
+        if (!force && !CablesDue())
+        {
+            if (CableStats) _statTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            PrintCableStats();
+            return;
+        }
         bool prepared = false;
         Num.Vector3 down = default;
         Transform3D pack = default;
+        float hip = float.NegativeInfinity;
         foreach (var c in _cables)
         {
             if (!GodotObject.IsInstanceValid(c.Mesh) || !c.Mesh.Visible || c.Item.Bone is null) continue;
@@ -219,6 +250,7 @@ public sealed partial class WeaponRig
                 var gravity = _skeleton.GlobalBasis.Inverse() * Vector3.Down;
                 down = gravity.LengthSquared() > 1e-8f ? ToNum(gravity.Normalized()) : -Num.Vector3.UnitZ;
                 pack = _skeleton.GetBoneGlobalPose(_packBone) * _skeleton.GetBoneGlobalRest(_packBone).AffineInverse();   // the backpack's motion since the bind pose
+                if (_hipBone >= 0) hip = Num.Vector3.Dot(ToNum(_skeleton.GetBoneGlobalPose(_hipBone).Origin), -down);   // the hip-height loop
                 prepared = true;
             }
             if (!ReferenceEquals(c.BoneName, c.Item.Bone)) { c.BoneName = c.Item.Bone; c.Bone = _skeleton.FindBone(c.Item.Bone); }
@@ -227,8 +259,9 @@ public sealed partial class WeaponRig
             {
                 var weapon = _skeleton.GetBoneGlobalPose(c.Bone) * c.Item.Holder.Transform;
                 long solveStart = CableStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                c.Solver.Solve(ToNum(weapon), ToNum(pack * c.WeaponBind), _capsules, down, CableTuning.Default);
+                bool solved = c.Solver.Solve(ToNum(weapon), ToNum(pack * c.WeaponBind), _capsules, down, CableTuning.Default, hip);
                 if (CableStats) _statSolveTicks += System.Diagnostics.Stopwatch.GetTimestamp() - solveStart;
+                if (!solved) break;   // a degenerate pose: the last shape stays
                 var points = c.Solver.Points;
                 var rotations = c.Solver.Rotations;
                 for (int k = 0; k < points.Length; k++)
@@ -240,15 +273,21 @@ public sealed partial class WeaponRig
             }
             c.Solved = true;
         }
-        if (!CableStats || !prepared) return;
-        _statTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+        if (CableStats && prepared) _statTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+        PrintCableStats();
+    }
+
+    /// <summary><c>--cable-stats</c>: every 5 s, the cost per frame over every rig and how many rig updates were skipped off screen or thinned far away.</summary>
+    static void PrintCableStats()
+    {
+        if (!CableStats) return;
         double now = Time.GetTicksMsec() / 1000.0;
         if (_statAt == 0) { _statAt = now; _statFrame0 = Engine.GetProcessFrames(); return; }
         if (now - _statAt < 5.0) return;
         ulong frames = Math.Max(1UL, Engine.GetProcessFrames() - _statFrame0);
         double micros = _statTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency;
-        GD.Print($"cables: {_statSolves} solves in {frames} frames ({(double)_statSolves / frames:F1} per frame), {micros / frames:F1} us per frame, {micros / Math.Max(1, _statSolves):F1} us per cable (incl. bone poses), of which the solver {_statSolveTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, _statSolves):F1} us; C# {CSharpConfig}");
-        _statTicks = 0; _statSolves = 0; _statSolveTicks = 0; _statAt = now; _statFrame0 = Engine.GetProcessFrames();
+        GD.Print($"cables: {_statSolves} solves in {frames} frames ({(double)_statSolves / frames:F1} per frame), {micros / frames:F1} us per frame, {micros / Math.Max(1, _statSolves):F1} us per cable (incl. bone poses), of which the solver {_statSolveTicks * 1e6 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, _statSolves):F1} us; skipped {_statCulled} off screen, {_statThinned} thinned far; C# {CSharpConfig}");
+        _statTicks = 0; _statSolves = 0; _statSolveTicks = 0; _statCulled = 0; _statThinned = 0; _statAt = now; _statFrame0 = Engine.GetProcessFrames();
     }
 
     /// <summary>Test aid (capture checks): the bent cable of the weapon in hand, its two ends in Godot world space and the solver's last figures; false without one in hand.</summary>

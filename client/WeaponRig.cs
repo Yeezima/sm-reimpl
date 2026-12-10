@@ -144,7 +144,7 @@ public sealed class WeaponAssets
     {
         var rigidMesh = new ArrayMesh();
         var magazineMesh = new ArrayMesh();
-        var stowHiddenMesh = new ArrayMesh();   // visual/lascannon-stow: the simulated parts (cable) of a model whose stow is ours, drawn only in hand
+        var stowHiddenMesh = new ArrayMesh();   // visual/lascannon-stow, heavy-cables-1210: the simulated parts (the plasma cannon's and lascannon's cables, the heavy bolter's belt), drawn only in hand (bent: WeaponRig.Cables.cs)
         bool splitSimulated = !attachment.IsWorn && (WeaponStowSpots.HidesSimulatedWhenStowed(attachment) || WeaponRig.BendCables);   // heavy-cables-1210: the cables are bent apart from the rigid mesh (WeaponRig.Cables.cs)
         Vector3 magazineCentre = Vector3.Zero, magazineSize = Vector3.Zero;
         string? magazineNode = null;
@@ -293,7 +293,7 @@ public sealed class WeaponAsset
     public WeaponMagazine? Magazine { get; }
     /// <summary>For a worn model: per rig bone (as <see cref="Worn"/>), the paintable surface at each surface index of that mesh (null: unpainted); bones with none are absent.</summary>
     public IReadOnlyDictionary<string, WornPaintSurface?[]> WornPaint { get; init; } = new Dictionary<string, WornPaintSurface?[]>();
-    /// <summary>visual/lascannon-stow: parts drawn only while the weapon is in hand (the lascannon's simulated cable, drawn rigid; see <see cref="WeaponStowSpots"/>), in the same root space as <see cref="Mesh"/>; null for most models.</summary>
+    /// <summary>visual/lascannon-stow: parts drawn only while the weapon is in hand (the simulated cables and belt: bent by WeaponRig.Cables.cs, or rigid with <c>--old-weapon-cables</c>, where only the lascannon's is split; see <see cref="WeaponStowSpots"/>), in the same root space as <see cref="Mesh"/>; null for most models.</summary>
     public ArrayMesh? StowHidden { get; init; }
     /// <summary>Musou's power spear (W3): where a melee weapon is held while a strike is shown, when that differs from the attachment's own wield mount (carried in one hand, swung in two); null for every weapon of the data.</summary>
     public WeaponMount? SwingWield { get; init; }

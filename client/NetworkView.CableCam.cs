@@ -4,7 +4,7 @@ using Godot;
 namespace SmClient;
 
 /// <summary>
-/// heavy-cables-1210 capture aid: <c>--spectate cam:cable-back</c>, <c>cam:cable-side</c> and <c>cam:cable-plug</c> (<c>cam:cable-tour</c>: each in turn for 5 s of frames) follow the own marine exactly (the "cam:" path: no springs, cast or
+/// heavy-cables-1210 capture aid: <c>--spectate cam:cable-back</c>, <c>cam:cable-side</c> and <c>cam:cable-plug</c> (<c>cam:cable-tour</c>: each in turn for 5 s of frames; round 1: <c>cam:cable-far</c> 40 m behind him and <c>cam:cable-away</c> looking away from him, for the culling's cost line) follow the own marine exactly (the "cam:" path: no springs, cast or
 /// push-out), framed from his own bones each frame: behind him, from the side of the backpack plug, and a close crop of the plug (the bent cable's pack end). For the cable footage and
 /// stills (live or in a <c>--play-demo</c> replay). Nothing else reads it.
 /// </summary>
@@ -38,6 +38,8 @@ public partial class NetworkView
         float side = Math.Sign((plug - spine).Dot(right)); if (side == 0f) side = 1f;
         if (view == "cable-side") { eye = focus + right * (side * 2.6f) + forward * 0.3f + Vector3.Up * 0.35f; target = focus + forward * 0.25f; }
         else if (view == "cable-plug") { eye = plug + right * (side * 0.55f) - forward * 0.6f + Vector3.Up * 0.25f; target = plug; }
+        else if (view == "cable-far") { eye = focus - forward * 40f + Vector3.Up * 3f; target = focus; }   // round 1: beyond the 30 m of CableCulling (thinned)
+        else if (view == "cable-away") { eye = focus + forward * 8f + Vector3.Up * 0.7f; target = eye + forward; }   // round 1: the marine behind the camera (culled)
         else { eye = focus - forward * 2.8f + right * (side * 0.6f) + Vector3.Up * 0.7f; target = focus + forward * 0.3f; }
         _spectateMode = Spectate.ToLowerInvariant();
         _spectateFixedParsed = true;
