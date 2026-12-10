@@ -56,6 +56,8 @@ public sealed partial class NicknamePromptView : Control
     public Label NoteLabel => _note;
     public Label TitleLabel => _title;
     public Control FrameRect => _frame;
+    /// <summary>The title plate and winged skull cut from <c>overlay-panel</c> (the self-test checks it is drawn and holds the title: the cut is tied to that art's pixel layout).</summary>
+    public TextureRect Crest => _crest;
     /// <summary>How the prompt was closed: "confirm" or "skip" (null while open; the self-test reads it).</summary>
     public string? Answer { get; private set; }
 

@@ -57,10 +57,12 @@
                          "2 - Play.cmd" starts game\sm-reimpl.exe, whose HOST A MATCH (auto) must find server\ and join it
 .PARAMETER GameDir       the game install, for the guard (files identical to the install are refused) and the smoke test; default: found as client.cmd does
 .PARAMETER MapsDir       a folder of Mapmaker maps: every *.smmap in it (not its subfolders) is bundled into the playtest zip as game\maps\<file> and
-                         server\maps\<file>, the "maps" folder beside each program (the game and the server start in their own folders, and
-                         a custom map is looked up by its name in "maps" there; src/SmMapmaker/Extras/CustomMaps.cs SearchDirs). The files are
-                         copied as they are (never changed, never committed); the content guard scans them and the smoke test checks they were
-                         installed from the parts. Without it nothing is bundled. Not with -SkipClient.
+                         server\maps\<file>, the "maps" folder beside each program (a client looks a custom map up by its name in game\maps,
+                         src/SmMapmaker/Extras/CustomMaps.cs SearchDirs; the server is given the file by hand, SmServer.exe --custom-map
+                         maps\<file> from server\; the Host scripts and HOST A MATCH do not offer it). The files are copied as they are (never
+                         changed, never committed); each is pre-checked before the build (tools/release/bundled-maps.ps1: a .smmap document with a
+                         name, at most 8 MB, no ".." in its name, no two maps with one wire name); the content guard scans them and the smoke
+                         test checks they were installed from the parts. Without it nothing is bundled. Not with -SkipClient or -SkipBuild.
 .PARAMETER Publish       OWNER ONLY. After a clean re-scan: gh release create <tag> --repo Yeezima/sm-reimpl-releases --draft --prerelease with the playtest
                          zip as the only asset and RELEASE-NOTES.md as the description (the zip's SHA-256 is in it).
                          <tag> is v<git describe> when git describe finds a version tag (v<digit>...; archive/* and other tags are ignored), else tester-<commit date>-<short sha> (a bare hash).
@@ -334,9 +336,12 @@ if ($MapsDir) {
     if ($SkipClient) { Fail '-MapsDir bundles maps into the playtest zip; it cannot be combined with -SkipClient.' }
     $MapFiles = @(Get-ChildItem -LiteralPath $MapsDir -File | Where-Object { $_.Extension -eq '.smmap' } | Sort-Object Name)
     if ($MapFiles.Count -eq 0) { Fail "-MapsDir '$MapsDir' holds no *.smmap file." }
-    # The game and the server refuse a map file larger than this (CustomMaps.MaxFileBytes): such a file would ship but never play.
-    foreach ($mf in $MapFiles) { if ($mf.Length -gt 8000000) { Fail "The map $($mf.Name) is larger than 8 MB; the game would refuse it." } }
-    if ($SkipBuild) { Write-Warning '-SkipBuild: -MapsDir changes nothing (the packages are not built again).' }
+    # Each file must be a readable .smmap document of at most 8 MB (CustomMaps.MaxFileBytes) with a name field, its file name without "..", and no two maps may share
+    # a wire name (a client told that name could pick the other copy): tools/release/bundled-maps.ps1, checked before anything is built.
+    . (Join-Path $PSScriptRoot 'bundled-maps.ps1')
+    $mapProblems = @(Get-BundledMapProblems -Files $MapFiles)
+    if ($mapProblems.Count -gt 0) { Fail ("-MapsDir: " + ($mapProblems -join ' ')) }
+    if ($SkipBuild) { Fail '-MapsDir with -SkipBuild: the packages are not built again, so the maps would not be bundled (and the smoke test would miss them). Drop one of the two.' }
     foreach ($mf in $MapFiles) { Write-Host ('  map to bundle: {0} ({1:N0} KB, SHA-256 {2})' -f $mf.Name, ($mf.Length / 1KB), (Get-FileHash -Algorithm SHA256 -LiteralPath $mf.FullName).Hash.ToLowerInvariant()) }
 }
 

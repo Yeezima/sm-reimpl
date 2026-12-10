@@ -120,6 +120,12 @@ public sealed partial class UiSelfTest
             Check("nickname prompt: the asked flag is saved when it opens", _services.Settings.Options.NicknameAsked && FrontEndSettings.Load(_services.SettingsDirectory).Options.NicknameAsked);
             Check("nickname prompt: NICKNAME on the plate, the line, CONFIRM and SKIP, the small line (plate 3)", prompt.TitleLabel.Text == "NICKNAME" && prompt.InfoLabel.Text == NicknamePromptView.Info && prompt.NoteLabel.Text == NicknamePromptView.Note
                 && prompt.ConfirmButton.Text == "CONFIRM" && prompt.SkipButton.Text == "SKIP");
+            // Nickname re-review note D: the title plate and skull are a cut of overlay-panel at fixed pixels; if that art changes layout the crest would drift silently.
+            var crest = prompt.Crest.GetGlobalRect();
+            var titleCentre = prompt.TitleLabel.GetGlobalRect().GetCenter();
+            Check("nickname prompt: the title plate and skull are drawn and the title sits centred on them", prompt.Crest.Visible && prompt.Crest.Texture is not null && crest.HasPoint(titleCentre)
+                && Mathf.Abs(titleCentre.X - crest.GetCenter().X) <= 2f && prompt.TitleLabel.GetGlobalRect().Size.X <= crest.Size.X + 1f,
+                $"crest {crest} visible {prompt.Crest.Visible} texture {prompt.Crest.Texture is not null} title {prompt.TitleLabel.GetGlobalRect()}");
             var frame = prompt.FrameRect.GetGlobalRect();
             bool inside(Control c) => frame.Encloses(c.GetGlobalRect());
             Check("nickname prompt: everything sits inside the frame, the plates equal and symmetric", new Control[] { prompt.InfoLabel, prompt.Field, prompt.ConfirmButton, prompt.SkipButton, prompt.NoteLabel }.All(inside)
@@ -143,6 +149,23 @@ public sealed partial class UiSelfTest
             await PressKey(Godot.Key.Enter);
             Check("nickname prompt: Enter confirms the typed name (trimmed) and saves it", _front.NicknamePrompt is null && prompt.Answer == "confirm" && _services.Settings.Options.Nickname == "Brother Example"
                 && FrontEndSettings.Load(_services.SettingsDirectory).Options.Nickname == "Brother Example", $"'{_services.Settings.Options.Nickname}'");
+
+            // The pad drives the prompt with its own events (nickname re-review note E): B while typing puts the field back, B again skips; A while typing confirms.
+            _services.UpdateSettings(x => x with { Options = x.Options with { Nickname = "", NicknameAsked = false } });
+            _front.ShowNicknamePrompt(); await Frames(6);
+            prompt = _front.NicknamePrompt!;
+            await TypeText("Pad");
+            await SendPad(JoyButton.B); await Frames(2);
+            Check("nickname prompt: pad B while typing puts the field back and stays open", _front.NicknamePrompt is not null && prompt.Field.Text == "" && !prompt.Field.Editing, $"'{prompt.Field.Text}' editing {prompt.Field.Editing}");
+            await SendPad(JoyButton.B); await Frames(2);
+            Check("nickname prompt: pad B again skips: closed, the player number stays", _front.NicknamePrompt is null && prompt.Answer == "skip" && _services.Settings.Options.Nickname == "", prompt.Answer ?? "open");
+            _front.ShowNicknamePrompt(); await Frames(6);
+            prompt = _front.NicknamePrompt!;
+            if (!prompt.Field.Editing) { prompt.Field.StartEdit(); await Frames(2); }
+            await TypeText("Pad Brother");
+            await SendPad(JoyButton.A); await Frames(2);
+            Check("nickname prompt: pad A while typing confirms the name and saves it", _front.NicknamePrompt is null && prompt.Answer == "confirm" && _services.Settings.Options.Nickname == "Pad Brother",
+                  $"{prompt.Answer ?? "open"} '{_services.Settings.Options.Nickname}'");
         }
         finally
         {
