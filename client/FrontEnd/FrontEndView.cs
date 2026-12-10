@@ -523,7 +523,7 @@ public sealed partial class FrontEndView : Control
         else
         {
             var lines = new[] { new SummaryLine("BEST CLASS", "Assault Marine"), new SummaryLine("BEST WEAPON", "Power Sword"), new SummaryLine("ENEMY KILLS", "19"), new SummaryLine("PLAYER DEATHS", "6"), new SummaryLine("KILL RATIO", "3.2"),
-                new SummaryLine("TEAM ASSISTS", "3"), new SummaryLine("BEST KILLSTREAK", "7"), new SummaryLine("NEMESIS", "Thrall of Khorne", new Color(1f, 0.2f, 0f)), new SummaryLine("SEIZED", null) };
+                new SummaryLine("TEAM ASSISTS", "3"), new SummaryLine("BEST KILLSTREAK", "7"), new SummaryLine("NEMESIS", "Thrall of Khorne", new Color(1f, 0.2f, 0f), Written: true), new SummaryLine("SEIZED", null) };
             view.SetScreen(null, new SummaryData(lines, "Made-up figures for a screenshot"), 2.0);
         }
         AddChild(view);

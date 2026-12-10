@@ -46,7 +46,7 @@ public abstract partial class TfwPagePanel : Control
     protected Button Row(string text, Action act, float y, int size = 22, float x = Left, float width = 900f)
     {
         var b = UiKit.MenuButtonOld(text, act);
-        b.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate));
+        b.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate));
         SteelBackdrop.StylePlate(b, old: true);
         Place(b, x, y, width, Math.Max(size + 30f, 58f));
         AddChild(b);

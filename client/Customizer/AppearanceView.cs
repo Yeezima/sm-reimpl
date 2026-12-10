@@ -345,7 +345,20 @@ public sealed partial class AppearanceView : Control
     }
 
     static Label Note(string text, Color? colour = null) => UiKit.Text(UiText.AsWritten(text), UiKit.CaptionSize, colour ?? UiKit.Grey, HorizontalAlignment.Left, true);
-    static Label Heading(string text) => UiKit.Text(text, UiKit.CaptionSize, UiKit.Gold).With(l => { l.CustomMinimumSize = new Vector2(0, 30); l.ClipText = true; l.TooltipText = text; });
+    /// <summary>
+    /// A heading of the editor's list. classic-ui-1210 M1 second repair round: the ramp's one header style (Oswald capitals in header gold, as every other page's headers), and a saved look's
+    /// <paramref name="name"/> after it exactly as typed. Under <c>--old-menu-text</c> the caption-level heading of before.
+    /// </summary>
+    static Label Heading(string text, string? name = null)
+    {
+        if (UiText.Old) { string all = text + (name ?? ""); return UiKit.Text(all, UiKit.CaptionSize, UiKit.Gold).With(l => { l.CustomMinimumSize = new Vector2(0, 30); l.ClipText = true; l.TooltipText = all; }); }
+        string shown = UiText.Caps(text) + (name ?? "");
+        var h = new Label { Text = shown, MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TooltipText = shown, CustomMinimumSize = new Vector2(0, 30), VerticalAlignment = VerticalAlignment.Center };
+        h.AddThemeFontOverride("font", UiText.FontOf(UiText.Role.Header));
+        h.AddThemeFontSizeOverride("font_size", UiText.Px(UiText.Role.Header));
+        h.AddThemeColorOverride("font_color", UiText.ColourOf(UiText.Role.Header));
+        return h;
+    }
 
     // ---- focus previews (docs/customizer-design.md Z2): focusing or hovering a choice shows it on the model, Enter commits, leaving it puts the look back ----
 
@@ -415,7 +428,7 @@ public sealed partial class AppearanceView : Control
         var sets = race.PredefinedSets.ToList();
         if (sets.Count > 0)
         {
-            _panel.AddChild(Heading(UiText.Old ? "WHOLE ARMOUR SETS (pieces, colours and badges fixed)" : "Whole armour sets (pieces, colours and badges fixed)"));   // M1 review repairs: one case for the heading (sentence case at the hint level)
+            _panel.AddChild(Heading("WHOLE ARMOUR SETS (pieces, colours and badges fixed)"));   // second repair round: the header style (capitals), as the other headings
             if (AppearanceEdits.Locked(look))
             {
                 var none = new UiKit.Row("No set - customize", [], false, true) { Focused = () => ShowTextCard("No set", "Leave the whole set and edit parts, colours and badges again.") };

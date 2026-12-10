@@ -465,7 +465,11 @@ public sealed partial class CreatorView
             if (row.Icon is not null && ConceptArt.Get(row.Icon) is { } tex)
             {
                 var ico = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.LinearWithMipmaps, Modulate = row.Selected ? ArmDark : ArmLight };
-                ico.Position = new Vector2(14f * s, 0.5f * s); ico.Size = new Vector2(44f * s, 22.5f * s); b.AddChild(ico);   // a painted class emblem
+                // classic-ui-1210 M1 second repair round (owner, 2026-12-10: "Make the class icons in the armoury smaller to fit better"): the emblem in a 30 x 15.5 well round the same centre, 4 concept px clear of the
+                // row's top and bottom (it filled the row's full height before); under --old-menu-text the old 44 x 22.5 well.
+                if (UiText.Old) { ico.Position = new Vector2(14f * s, 0.5f * s); ico.Size = new Vector2(44f * s, 22.5f * s); }
+                else { ico.Position = new Vector2(36f - 15f, (23.5f - 15.5f) / 2f) * s; ico.Size = new Vector2(30f, 15.5f) * s; }
+                b.AddChild(ico);   // a painted class emblem
             }
         }
         PaintedButtons.FitGroup(classNames, ArmUnit(ArmNameSize));   // the four rows share one size
@@ -487,6 +491,7 @@ public sealed partial class CreatorView
         _armTileButtons.Clear();
         float[] tx = [7f, 84.5f, 162f];
         var tileLabels = new List<(Control, string, float)>();
+        var tileBlocks = new List<(Label Caption, TextureRect? Icon)>();
         for (int i = 0; i < 3 && i < detail.Tiles.Count; i++)
         {
             var t = detail.Tiles[i];
@@ -498,11 +503,17 @@ public sealed partial class CreatorView
             string tileNote = " " + UiText.Value(LoadoutRows.NotInBuild); bool noted = t.Label.EndsWith(tileNote, StringComparison.Ordinal); string tileText = noted ? t.Label[..^tileNote.Length] : t.Label;   // a kept pick of another build keeps its note (the cut below only drops class-name suffixes)
             int paren = tileText.IndexOf(" (", StringComparison.Ordinal); var l = new Label { Text = UiText.Row((paren > 0 ? tileText[..paren] : tileText) + (noted ? tileNote : "")), MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, AutowrapMode = TextServer.AutowrapMode.Word };
             ArmLabel(l, ArmTileSize, s, t.Selected ? new Color(1f, 0.95f, 0.8f) : t.Empty ? ArmEmptyInk : ArmLight);
-            l.Position = new Vector2(7f, 30f) * s; l.Size = new Vector2(60f, 31f) * s; b.AddChild(l); tileLabels.Add((l, l.Text, l.Size.X));   // clear of the bezels
+            // Second repair round (owner, 2026-12-10: "simply show a ?"): an empty perk slot shows only its "?" glyph, centred in the tile, no caption (the tooltip keeps "No Perk").
+            bool bare = !UiText.Old && t.Empty && t.Icon == EmptySlotGlyphs.Perk;
+            l.Position = new Vector2(7f, 30f) * s; l.Size = new Vector2(60f, 31f) * s;   // clear of the bezels
+            if (!bare) { b.AddChild(l); tileLabels.Add((l, l.Text, l.Size.X)); } else l.Free();
+            TextureRect? tileIcon = null;
             if (ArmIcon(t.Icon, i == 0 ? "glyph-grenade" : "glyph-perk") is { } tex)
-            { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, new Rect2(new Vector2(14f, 6f) * s, new Vector2(46f, 30f) * s)); b.AddChild(ic); ArmShadow(ic, s); }
+            { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, bare ? new Rect2(new Vector2(17f, 13f) * s, new Vector2(40f, 40f) * s) : new Rect2(new Vector2(14f, 6f) * s, new Vector2(46f, 30f) * s)); b.AddChild(ic); ArmShadow(ic, s); tileIcon = ic; }
+            if (!bare) tileBlocks.Add((l, tileIcon));
         }
         PaintedButtons.FitGroup(tileLabels, ArmUnit(ArmTileSize));   // the three tiles share one size
+        if (!UiText.Old) foreach (var (caption, icon) in tileBlocks) ArmCentreTile(caption, icon, s);
         // ---- the header tab strip: CLASS, SLOTS, ARMOUR & PAINT ----
         // The three tabs keep the caption size they always had (owner, 2026-11-20): the strip's width is shared by what each label needs (stretch ratios), not in equal thirds, so ARMOUR & PAINT fits at that size.
         var tabs = new[] { _armTabClass!, _armTabSlots!, _armTabLook! };
@@ -517,10 +528,24 @@ public sealed partial class CreatorView
         }
         float tabTotal = ArmHeaderW * s - 2f * (tabs.Length - 1), tabSum = tabNeed.Sum(n => n.Text + n.Margin);
         var tabFit = new List<(Control, string, float)>();
+        // classic-ui-1210 M1 second repair round (owner, 2026-12-10: "The armor and paint button is going over the edge of the UI"): a tab is never wider than its third of the strip. The plate's text margins
+        // (the painted caps, about 42 px a side) had made ARMOUR & PAINT's plate wider than its share, which pushed the strip past the frame's right edge. Every tab now takes the same side margin: the
+        // plate's own while the longest words fit their third at the caption size, else what is left of the third round those words (never under the page inset); a strip still too narrow steps the three
+        // down together (FitGroup). The words stay centred on each plate. Under --old-menu-text the margins are the plate's own, as before.
+        float share = tabTotal / tabs.Length;
+        float side = tabNeed.Count == 0 ? 0f : tabNeed.Max(n => n.Margin) / 2f;
+        if (!UiText.Old && tabNeed.Count > 0)
+        {
+            float longest = tabNeed.Max(n => n.Text);
+            side = Mathf.Clamp((share - longest) / 2f - 1f, PaintedButtons.Inset.X * s, side);
+            foreach (var (b, _, _) in tabNeed)
+                foreach (var st in new[] { "normal", "hover", "pressed", "hover_pressed", "focus", "disabled" })
+                    if (b.GetThemeStylebox(st) is StyleBox box) { box.ContentMarginLeft = side; box.ContentMarginRight = side; }
+        }
         foreach (var (b, text, margin) in tabNeed)
         {
             b.SizeFlagsStretchRatio = 1f;   // equal widths (owner, 2026-11-20)
-            tabFit.Add((b, b.Text, tabTotal / tabs.Length - margin));
+            tabFit.Add((b, b.Text, share - (UiText.Old ? margin : 2f * side)));
         }
         PaintedButtons.FitGroup(tabFit, ArmUnit(ArmPillSize + 1f));   // the three tabs share the size the longest needs: the caption size while the strip has the room for it
         PaintedButtons.Apply(_armPickBack!, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(1), new PaintedButtons.Pad(1), s * 0.45f, true, paintedText: false, noGlow: true, cpx: s); ArmText(_armPickBack, ArmPillSize + 1f, s, ArmLight, ArmDark);
@@ -642,6 +667,27 @@ public sealed partial class CreatorView
         }
         PaintedButtons.FitGroup(slotCaps, ArmUnit(ArmTileSize * 0.75f)); PaintedButtons.FitGroup(slotVals, ArmUnit(k < 0.85f ? ArmTileSize : ArmNameSize));   // one size for all the captions, one for all the values
         foreach (var (cap, val) in compact) ArmCompactCardText(cap, val, k, s);
+    }
+
+    /// <summary>
+    /// classic-ui-1210 M1 second repair round (owner, 2026-12-10: "Center all text"): a rail tile's picture well (30 concept px tall) and its caption (one or two lines at the size the three tiles share) as one block,
+    /// centred between the tile's bevels (5 to 62 concept px), the caption centred under the picture with 1 px between; a block taller than the room keeps the picture at the top and the caption on the bottom
+    /// bevel, as before. Before, the caption sat on the bottom whatever its line count.
+    /// </summary>
+    static void ArmCentreTile(Label caption, TextureRect? icon, float s)
+    {
+        var font = caption.GetThemeFont("font"); int size = caption.GetThemeFontSize("font_size");
+        float lineH = font.GetHeight(size), spacing = caption.GetThemeConstant("line_spacing");
+        int lines = caption.AutowrapMode == TextServer.AutowrapMode.Off ? 1 : Mathf.Max(1, caption.GetLineCount());
+        if (caption.AutowrapMode != TextServer.AutowrapMode.Off)
+            lines = Mathf.Max(1, Mathf.RoundToInt(font.GetMultilineStringSize(caption.Text, HorizontalAlignment.Center, caption.Size.X, size, -1, TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Mandatory).Y / lineH));
+        float capH = lines * lineH + (lines - 1) * spacing;
+        float inTop = 5f * s, inH = 57f * s, iconH = 30f * s, gap = 1f * s, block = iconH + gap + capH;
+        float top = block <= inH ? inTop + (inH - block) / 2f : inTop;
+        float capTop = block <= inH ? top + iconH + gap : inTop + inH - capH;
+        if (icon is not null) icon.Position = new Vector2(icon.Position.X, icon.Position.Y + (top - 6f * s));
+        caption.VerticalAlignment = VerticalAlignment.Top;
+        caption.Position = new Vector2(caption.Position.X, capTop); caption.Size = new Vector2(caption.Size.X, capH);
     }
 
     /// <summary>NONE in a genuinely empty slot (plate 2): the value dimmed, the empty glyph beside it.</summary>

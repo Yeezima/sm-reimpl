@@ -51,7 +51,10 @@ public sealed partial class UiSelfTest
             Check("slice1 pause: the rows are centred in the window", rows.All(b => b is not null && Mathf.Abs(b.GlobalPosition.X + b.Size.X / 2f - esc.Size.X / 2f) <= 3f));
             Check("slice1 pause: the rows wear the dark Options plate and the plate lettering", rows.All(b => b!.GetThemeStylebox("normal") is PaintedButtons.CapStyle { Texture: not null } && b.GetThemeFontSize("font_size") == UiType.Px(UiType.Plate)));
             var heading = Under<Label>(esc).FirstOrDefault(l => SmClient.Customizer.UiText.SameText(l.Text, "MATCH MENU") && l.Visible);
-            Check("slice1 pause: MATCH MENU is centred under PAUSED", heading is { HorizontalAlignment: HorizontalAlignment.Center } && Mathf.Abs(heading.GlobalPosition.X + heading.Size.X / 2f - esc.Size.X / 2f) <= 4f, heading?.HorizontalAlignment.ToString() ?? "no heading");
+            if (SmClient.Customizer.UiText.Old)
+                Check("slice1 pause: MATCH MENU is centred under PAUSED", heading is { HorizontalAlignment: HorizontalAlignment.Center } && Mathf.Abs(heading.GlobalPosition.X + heading.Size.X / 2f - esc.Size.X / 2f) <= 4f, heading?.HorizontalAlignment.ToString() ?? "no heading");
+            else
+                Check("slice1 pause: no MATCH MENU subtitle under PAUSED (owner, 2026-12-10)", heading is null, heading?.Text ?? "none");
             Check("slice1 pause: the dim is 50 %", esc.GetChild(0) is ColorRect { Color.A: var a } && Mathf.IsEqualApprox(a, MatchMenu.DimAlpha) && Mathf.IsEqualApprox(MatchMenu.DimAlpha, 0.5f));
             Check("slice1 pause: alive, the focus is RESUME", GetViewport().GuiGetFocusOwner()?.Name == "MenuResume", GetViewport().GuiGetFocusOwner()?.Name ?? "none");
             esc.Visible = false; await Frames(2);

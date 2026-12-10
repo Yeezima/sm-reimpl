@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Project-made art (not from the game): SM-Reimpl classic-ui-1210 M1 second repair round, the empty perk slot's "?" (owner, 2026-12-10: "Make the no perk selected placeholder simply show a ?"), in the brass of the Classic Armoury empty-slot pack (2026-12-11). -->
+  <title>Empty perk</title>
+  <defs>
+    <linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="64" y1="16" x2="64" y2="112">
+      <stop offset="0" stop-color="#9A8755"/>
+      <stop offset=".5" stop-color="#806D42"/>
+      <stop offset="1" stop-color="#695934"/>
+    </linearGradient>
+  </defs>
+  <path fill="none" stroke="url(#brass)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" d="M42 46C42 29 52 20 65 20C79 20 88 30 88 43C88 55 80 60 73 65C67 69 64 73 64 81V83"/>
+  <circle cx="64" cy="104" r="9" fill="url(#brass)"/>
+</svg>

@@ -70,7 +70,8 @@ public sealed record CountUpRow(string Name, string Class, int Kills, int Deaths
 public sealed record CountUpData(string TeamLabel, int TeamScore, string? OtherLabel, int OtherScore, int ViewerScore, IReadOnlyList<CountUpRow> Rows, Color SideColour, string ScoreLabel = "SCORE");
 
 /// <summary>One row of the battle record. A null <see cref="Value"/> is drawn as a dash (not tracked or nothing yet).</summary>
-public sealed record SummaryLine(string Label, string? Value, Color? Colour = null);
+/// <param name="Written">The value is a player's name (the nemesis): drawn exactly as it came, never re-cased (classic-ui-1210 M1 second repair round); the other values (class, weapon, side) are put back from capitals.</param>
+public sealed record SummaryLine(string Label, string? Value, Color? Colour = null, bool Written = false);
 
 /// <summary>The battle record screen: the rows and an optional small note under them.</summary>
 public sealed record SummaryData(IReadOnlyList<SummaryLine> Lines, string? Note = null);
@@ -254,7 +255,7 @@ public partial class MatchSummaryView : Control
             Text(line.Label, left + 44f * s, y, 256f * s, (int)(22 * s), new Color(Grey, alpha), HorizontalAlignment.Left);
             bool has = line.Value is not null;
             var c = has ? line.Colour ?? White : Dim;
-            Text(has ? line.Value! : "—", left + 300f * s, y, w - 344f * s, (int)(22 * s), new Color(c, alpha), HorizontalAlignment.Right, written: true);   // the nemesis, weapon and class as they came
+            Text(has ? line.Value! : "—", left + 300f * s, y, w - 344f * s, (int)(22 * s), new Color(c, alpha), HorizontalAlignment.Right, written: line.Written);   // the nemesis as it came; class, weapon and side values back from capitals (second repair round)
             y += 34f * s;   // nine rows (Seize Ground adds SEIZED) end at y 384, above the note at 424
         }
         if (data.Note is { } note)

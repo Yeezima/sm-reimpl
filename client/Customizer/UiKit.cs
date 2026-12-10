@@ -55,9 +55,10 @@ public static partial class UiKit
     static Theme? _hudTheme;
     /// <summary>
     /// classic-ui-1210 M1 review repairs (B2; owner default 3, "leave the in-game HUD ... as they are"): the theme of the in-match screens (Warfront's HUD and in-match panels, the archived Musou panels):
-    /// the menus' theme as it was before M1 (the squeezed Oswald lettering at the old sizes), built once with the restore switch held on. <see cref="FitMenuText"/> raises its sizes with the menus'.
+    /// the menus' theme as it was before M1 (the squeezed Oswald lettering at the old sizes), built once with the restore switch held on and fitted at once to the last window scale <see cref="FitMenuText"/> saw
+    /// (second repair round: one first built during a match no longer waits for the next menu page); <see cref="FitMenuText"/> raises its sizes with the menus' after that.
     /// </summary>
-    public static Theme HudTheme => _hudTheme ??= UiText.WithOld(BuildTheme);
+    public static Theme HudTheme => _hudTheme ??= UiText.WithOld(() => { var t = BuildTheme(); if (_fitScale is { } scale) FitTheme(t, scale); return t; });
 
     public static StyleBoxFlat Box(Color fill, Color border, int borderWidth = 2, int margin = 12, int radius = 0)
     {

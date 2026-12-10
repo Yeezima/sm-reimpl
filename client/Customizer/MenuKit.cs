@@ -77,10 +77,14 @@ public static partial class UiKit
 
     // The full-screen background of every menu but the customizer and the in-match menu (MenuBackground, the looping video since 2026-11-10, or the still picture): MenuVideo.cs.
 
+    /// <summary>The window scale of the last <see cref="FitMenuText"/> (null before the first).</summary>
+    static float? _fitScale;
+
     /// <summary>Keeps the rows' text readable: their size follows the window's scale on the virtual space, never under <see cref="MinMenuPixels"/> real pixels.</summary>
     public static void FitMenuText(Vector2 windowPixels)
     {
         float scale = Mathf.Max(0.01f, Mathf.Min(windowPixels.X / VirtualWidth, windowPixels.Y / VirtualHeight));
+        _fitScale = scale;   // HudTheme fits itself to it when it is first built (second repair round)
         FitTheme(Theme, scale);
         if (_hudTheme is { } hud) UiText.WithOld(() => { FitTheme(hud, scale); return 0; });   // M1 review repairs (B2): the in-match theme follows at the sizes of before M1
     }

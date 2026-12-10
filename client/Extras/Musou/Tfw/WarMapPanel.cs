@@ -105,7 +105,7 @@ public sealed partial class WarMapPanel : Control
         }
         _closeButton = UiKit.MenuButtonOld("Close", () => _close?.Invoke(), "Back to the Stormbird (Esc, or B on a controller)");
         Place(_closeButton, Left, Top + 76f + 3 * LaneHeight, 240f, 30f);
-        _closeButton.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate));
+        _closeButton.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate));
         _closeButton.Size = new Vector2(300f, 56f);
         SteelBackdrop.StylePlate(_closeButton, old: true);
         AddChild(_closeButton);
@@ -144,7 +144,7 @@ public sealed partial class WarMapPanel : Control
         if (_deploy is { } act)
         {
             deploy = UiKit.MenuButtonOld("Deploy " + lane, () => act(lane));
-            deploy.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate)); SteelBackdrop.StylePlate(deploy, old: true);
+            deploy.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate)); SteelBackdrop.StylePlate(deploy, old: true);
             Place(deploy, DeployColumn, y + 46f, 420f, 56f);
             AddChild(deploy);
         }
