@@ -15,7 +15,7 @@ namespace SmClient;
 /// character. A model's visible parts are baked into one <see cref="ArrayMesh"/> in the weapon's root space (vertex × the part's node
 /// transform, as <see cref="WeaponModel"/> describes), so a weapon costs one mesh instance per character. Worn models (jump packs, the
 /// Devastator backpack) are baked per rig bone instead. Label: original asset loaded; placement from the wargear's own mount fields
-/// (supported by evidence, docs/discovery.md "Weapon models"); belts, cables and chain teeth are drawn rigid in the bind pose (placeholder).
+/// (supported by evidence, docs/discovery.md "Weapon models"); chain teeth are drawn rigid in the bind pose (placeholder); belts and cables are not drawn (no-cables-1210; `--weapon-cables` draws them rigid).
 /// </summary>
 public sealed class WeaponAssets
 {
@@ -305,7 +305,7 @@ public sealed class WeaponAsset
     public WeaponMagazine? Magazine { get; }
     /// <summary>For a worn model: per rig bone (as <see cref="Worn"/>), the paintable surface at each surface index of that mesh (null: unpainted); bones with none are absent.</summary>
     public IReadOnlyDictionary<string, WornPaintSurface?[]> WornPaint { get; init; } = new Dictionary<string, WornPaintSurface?[]>();
-    /// <summary>visual/lascannon-stow: parts drawn only while the weapon is in hand (the lascannon's simulated cable, drawn rigid; see <see cref="WeaponStowSpots"/>), in the same root space as <see cref="Mesh"/>; null for most models.</summary>
+    /// <summary>visual/lascannon-stow: parts drawn only while the weapon is in hand (the lascannon's simulated cable, drawn rigid, only with `--weapon-cables` since no-cables-1210; see <see cref="WeaponStowSpots"/>), in the same root space as <see cref="Mesh"/>; null for most models.</summary>
     public ArrayMesh? StowHidden { get; init; }
     /// <summary>Musou's power spear (W3): where a melee weapon is held while a strike is shown, when that differs from the attachment's own wield mount (carried in one hand, swung in two); null for every weapon of the data.</summary>
     public WeaponMount? SwingWield { get; init; }

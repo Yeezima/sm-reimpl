@@ -17,7 +17,7 @@ namespace SmClient;
 /// </para>
 /// <para>
 /// **Ours** (spec "Stowed lascannon"): the two lascannon models hang upright behind the Devastator's / Havoc's backpack (on <c>RIG_SpineD</c>, the bone the backpack follows), the barrel
-/// 20 degrees from straight up toward the marine's right, the gun's side flat against the pack; the loyalist model's rigid placeholder cable is drawn only in hand. The data's marker
+/// 20 degrees from straight up toward the marine's right, the gun's side flat against the pack; the loyalist model's rigid placeholder cable (only with `--weapon-cables`) is drawn only in hand. The data's marker
 /// cannot hold the lascannon anywhere else on the back: the backpack fills it from 1.4 m up. The heavy bolter and the plasma cannon keep the data's marker (their muzzles also reach the
 /// right hand; left for the owner). <c>--old-lascannon-stow</c> (test aid) restores the data's marker; <c>--lascannon-stow up,forward,left,degrees</c> tries another spot.
 /// </para>
@@ -82,7 +82,7 @@ public static class WeaponStowSpots
 
     /// <summary>
     /// Whether the model's simulated parts are drawn only in hand: the Space Marine lascannon's <c>GEO_cable</c> (the power cable to the backpack, which the original simulates and we
-    /// draw rigid in its bind pose, a loop below the stock) would hang through the legs on our spot. **Ours**, with the spot; off with <c>--old-lascannon-stow</c>.
+    /// draw rigid in its bind pose only with `--weapon-cables` since no-cables-1210, a loop below the stock) would hang through the legs on our spot. **Ours**, with the spot; off with <c>--old-lascannon-stow</c>.
     /// </summary>
     public static bool HidesSimulatedWhenStowed(WeaponAttachment attachment) => !Old && attachment.Stow is { Bone: not null } && ByModel.ContainsKey(attachment.VisualName);
 
