@@ -902,6 +902,7 @@ public partial class MapmakerDock : VBoxContainer
         dimsLabel.TooltipText = "Size of the resulting shape in metres along the object's own axes (scale applied, also after an Edit mode edit). Read only.";
         v.AddChild(Row(dimsLabel, _dims));
         WallShapeSection(v);
+        ShootThroughSection(v);   // mapmaker-cover-mark-1210: after Transform (and the wall shape), before Actions (mockup 1)
         Section(v, "Actions");
         var dup = Btn("Duplicate", () => _plugin.DuplicateSelected(), "Ctrl+D over the 3D view");
         var vis = Btn("Toggle visibility", () => ToggleVisible(), "Shows or hides the selected object.");
@@ -1195,6 +1196,7 @@ public partial class MapmakerDock : VBoxContainer
         }
         else _objInfo.Text = "Nothing selected (click an object in the 3D view).";
         RefreshWallShape(s is not null && sel.Count > 0 ? s.Document.Get(sel[0]) : null);
+        RefreshShootThrough(s, sel);
         RefreshEditBar();
         _refreshing = false;
     }

@@ -24,7 +24,7 @@ public sealed record PiecePreset(string Id, string Label, string Kind, string? S
         new("column", "Column", PieceKind.Column, null, new(1.5f, 1.5f, 4), false, "Pillar", PieceKind.All.First(k => k.Id == PieceKind.Column).Tip),
         new("invisible", "Invisible wall", PieceKind.CollisionBox, null, new(4, 4, 3), false, "Invisible wall", PieceKind.All.First(k => k.Id == PieceKind.CollisionBox).Tip),
         new("move-wall", "Invisible wall (players only)", PieceKind.MoveWall, null, new(4, 1, 3), false, "Invisible wall (players only)", PieceKind.All.First(k => k.Id == PieceKind.MoveWall).Tip),
-        new("classic-cover", "Cover (shoot-through)", PieceKind.Cover, null, new(1.2f, 3f, 1.5f), false, "Cover (shoot-through)", PieceKind.All.First(k => k.Id == PieceKind.Cover).Tip),
+        new("classic-cover", "Cover (shoot-through)", PieceKind.Cover, null, new(1.2f, 3f, 1.5f), false, "Cover (shoot-through)", PieceKind.All.First(k => k.Id == PieceKind.Cover).Tip + " Or mark any object shoot-through: select it and press Shift+C."),
         new("spawn-marines", "Marine spawn", PieceKind.SpawnArea, PieceSpec.Marines, new(12, 16, 3), false, "Marine spawn area", "Where the Space Marines appear: a 12 x 16 m box on the floor, facing its green arrow. Every map needs one for each side."),
         new("spawn-chaos", "Chaos spawn", PieceKind.SpawnArea, PieceSpec.Chaos, new(12, 16, 3), false, "Chaos spawn area", "Where Chaos appears: a 12 x 16 m box on the floor, facing its green arrow. Every map needs one for each side."),
         new("door-marines", "Marine door", PieceKind.Blocker, PieceSpec.Marines, new(12, 1, 6), false, "Marine spawn door", "A shield across the exit of the Marine spawn room. Chaos cannot cross it; Marines can."),
@@ -94,6 +94,7 @@ public partial class MapmakerPlugin
     {
         if (!GodotObject.IsInstanceValid(this) || Session is null) return;   // the plugin was closed or the map was closed while the build ran
         _compiledJson = "";   // the next Compiled() finds the decoration in the cache
+        QueueShootOutlines();   // a marked SM1 piece, model or prefab gets its outline once its prop is compiled
         bool route = _routeWanted; _routeWanted = false;
         RunCheckInBackground(route);   // with the route when Check route was pressed while the decoration compiled
     }

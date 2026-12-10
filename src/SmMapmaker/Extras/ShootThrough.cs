@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json.Nodes;
 
 namespace SmMapmaker;
@@ -78,11 +79,14 @@ public static class ShootThrough
     /// <summary>Whether the document has any shoot-through object (the map then needs compiler version 8 and file format 5).</summary>
     public static bool Any(MapDocument doc) => doc.Objects.Any(o => o.ShootThrough);
 
+    /// <summary>An object as the editor's Scene dock names its node: "Ruin wall_o2".</summary>
+    public static string Label(MapObject o) => $"{o.Name}_{o.Id}";
+
     /// <summary>"Ruin wall_o2, Crate_o3 +2 more": up to <paramref name="max"/> names, then a count (the status line).</summary>
     public static string Names(IEnumerable<MapObject> objects, int max = 3)
     {
         var list = objects.ToList();
-        var shown = string.Join(", ", list.Take(max).Select(o => o.Name.Length > 0 ? o.Name : o.Id));
+        var shown = string.Join(", ", list.Take(max).Select(Label));
         return list.Count > max ? $"{shown} +{list.Count - max} more" : shown;
     }
 
@@ -99,5 +103,43 @@ public static class ShootThrough
             return selection.Skipped.Count == 0 ? "Select objects, then press Shift+C over the 3D view or use the button on the Object tab."
                 : "Nothing to mark shoot-through." + skipped;
         return $"Shoot-through {(selection.TurnsOn ? "on" : "off")}: {Names(selection.Targets)}. Ctrl+Z undoes." + skipped;
+    }
+
+    /// <summary>Faces meeting at more than this angle (degrees) show their shared edge in the outline (ours; editor only).</summary>
+    public const float OutlineCreaseDegrees = 30f;
+    /// <summary>Most outline edges drawn for one object, the longest first (ours; keeps a very detailed SM1 piece readable and cheap to draw).</summary>
+    public const int OutlineMaxEdges = 4000;
+
+    /// <summary>
+    /// The edges the editor's thin orange outline draws for a shoot-through object (mockup 3; owner 2026-12-10: "its own exact shape"): the object's own triangles (as compiled, so the outline is
+    /// the shape the shots meet) welded by position, and of their edges those that bound the surface (an open sheet's rim), are shared by more than two faces, or join faces turned more than
+    /// <paramref name="creaseDegrees"/> apart (the silhouette and feature lines; a flat face's diagonals are left out, so a box shows its 12 edges). At most <paramref name="maxEdges"/>, longest first.
+    /// </summary>
+    public static List<(Vector3 A, Vector3 B)> OutlineEdges(IReadOnlyList<Vector3> vertices, IReadOnlyList<int> indices, float creaseDegrees = OutlineCreaseDegrees, int maxEdges = OutlineMaxEdges)
+    {
+        var weld = new Dictionary<Vector3, int>();
+        var at = new List<Vector3>();
+        int W(Vector3 v) { if (!weld.TryGetValue(v, out int i)) { i = at.Count; weld[v] = i; at.Add(v); } return i; }
+        float cos = MathF.Cos(creaseDegrees * MathF.PI / 180f);
+        var edges = new Dictionary<(int, int), (Vector3 Normal, int Faces, bool Crease)>();
+        for (int t = 0; t + 2 < indices.Count; t += 3)
+        {
+            if ((uint)indices[t] >= (uint)vertices.Count || (uint)indices[t + 1] >= (uint)vertices.Count || (uint)indices[t + 2] >= (uint)vertices.Count) continue;
+            int a = W(vertices[indices[t]]), b = W(vertices[indices[t + 1]]), c = W(vertices[indices[t + 2]]);
+            if (a == b || b == c || a == c) continue;
+            var n = Vector3.Cross(at[b] - at[a], at[c] - at[a]);
+            if (!(n.LengthSquared() > 1e-14f)) continue;
+            n = Vector3.Normalize(n);
+            foreach (var (x, y) in new[] { (a, b), (b, c), (c, a) })
+            {
+                var key = x < y ? (x, y) : (y, x);
+                if (!edges.TryGetValue(key, out var e)) edges[key] = (n, 1, false);
+                else edges[key] = (e.Normal, e.Faces + 1, e.Crease || MathF.Abs(Vector3.Dot(e.Normal, n)) < cos);   // either winding: SM1 surfaces are two-sided
+            }
+        }
+        return edges.Where(kv => kv.Value.Faces != 2 || kv.Value.Crease)
+            .Select(kv => (A: at[kv.Key.Item1], B: at[kv.Key.Item2], Key: kv.Key))
+            .OrderByDescending(e => Vector3.DistanceSquared(e.A, e.B)).ThenBy(e => e.Key.Item1).ThenBy(e => e.Key.Item2)
+            .Take(maxEdges).Select(e => (e.A, e.B)).ToList();
     }
 }
