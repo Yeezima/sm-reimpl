@@ -77,7 +77,7 @@ public partial class MapmakerPlugin : EditorPlugin
         MapHost.Sm1Changed += OnSm1Changed;
         DocChanged += RecheckSoon;
         DocChanged += QueueShootOutlines;   // the shoot-through outlines follow every edit, undo and redo (mapmaker-cover-mark-1210)
-        EditChanged += QueueShootOutlines;  // and hide on the objects Edit mode is reshaping
+        EditChanged += ShootOutlinesForEditMode;   // and hide on the objects Edit mode is reshaping
         InitViewportTools();
         CallDeferred(MethodName.Startup);
     }
