@@ -134,12 +134,12 @@ public sealed class ShootThroughTests : IDisposable
         Assert.Equal("o12", Assert.Single(sel.Skipped).Object.Id);
         Assert.True(sel.TurnsOn);   // mixed: marks all
         Assert.Equal(true, (bool)ShootThrough.Op(sel)!["on"]!);
-        Assert.StartsWith("Shoot-through on: Crate, Column. Ctrl+Z undoes. Skipped Marine spawn area: a spawn area has nothing for shots to meet.", ShootThrough.Status(sel, applied: true));
+        Assert.Equal("Shoot-through on: Crate_o11, Column_o13. Ctrl+Z undoes. Skipped Marine spawn area_o12: a spawn area has nothing for shots to meet.", ShootThrough.Status(sel, applied: true));
         var all = ShootThrough.Expand(doc, ["o13"]);
         Assert.False(all.TurnsOn);   // all marked: unmarks
         Assert.Null(ShootThrough.Op(ShootThrough.Expand(doc, ["o12"])));
         Assert.Contains("Nothing to mark shoot-through", ShootThrough.Status(ShootThrough.Expand(doc, ["o12"]), applied: false));
-        Assert.Equal("a, b, c +2 more", ShootThrough.Names("abcde".Select(c => new MapObject("o1", c.ToString(), null, "default", true, MapTransform.Identity, null, null, []))));
+        Assert.Equal("a_o1, b_o1, c_o1 +2 more", ShootThrough.Names("abcde".Select(c => new MapObject("o1", c.ToString(), null, "default", true, MapTransform.Identity, null, null, []))));
     }
 
     // ---- the compile and the hash ----
@@ -247,5 +247,25 @@ public sealed class ShootThroughTests : IDisposable
         Assert.Contains(report.Facts, f => f.StartsWith("Shoot-through: 2 objects"));
         var warn = Assert.Single(report.Issues, i => i.Code == "shoot-empty");
         Assert.Equal((Severity.Warning, "o2"), (warn.Severity, warn.Ids![0]));
+    }
+
+    [Fact]
+    public void The_outline_shows_a_boxs_twelve_edges_an_open_sheets_rim_and_is_capped_longest_first()
+    {
+        var s = Session(Floor, Block, Wall);
+        Assert.True(Mark(s, true, "o2", "o3").Ok);
+        var map = CustomMap.Compile(s.Document, Options());
+        foreach (var prop in map.Content.Props) Assert.Equal(12, ShootThrough.OutlineEdges(prop.Vertices, prop.Indices).Count);   // a block and an SM1 box: no diagonals
+        Vector3[] sheet = [new(0, 0, 0), new(4, 0, 0), new(4, 0, 2), new(0, 0, 2)];
+        Assert.Equal(4, ShootThrough.OutlineEdges(sheet, [0, 1, 2, 0, 2, 3]).Count);
+        var capped = ShootThrough.OutlineEdges(map.Content.Props[0].Vertices, map.Content.Props[0].Indices, maxEdges: 4);
+        Assert.Equal(4, capped.Count);
+        Assert.All(capped, e => Assert.Equal(4f, Vector3.Distance(e.A, e.B), 3));   // the block's four 4 m edges
+        // an 8-sided column's sides join at 45 degrees: its two rims and its eight seams; the same edges whatever order the triangles come in
+        var (cv, ci) = PieceMesh.Cylinder(8);
+        var forward = ShootThrough.OutlineEdges(cv, ci);
+        var reversed = ShootThrough.OutlineEdges(cv, Enumerable.Range(0, ci.Length / 3).Reverse().SelectMany(t => new[] { ci[3 * t], ci[3 * t + 1], ci[3 * t + 2] }).ToArray());
+        Assert.Equal(forward.Count, reversed.Count);
+        Assert.Equal(24, forward.Count);   // 8 + 8 rim edges and 8 seams; the caps' spokes lie in flat faces and are not drawn
     }
 }

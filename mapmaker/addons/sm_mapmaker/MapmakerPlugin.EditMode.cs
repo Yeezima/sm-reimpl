@@ -1029,6 +1029,7 @@ public partial class MapmakerPlugin
         }
         if (k.Echo) return false;
         if (key == Key.Tab && plain && !k.ShiftPressed) { SetEditMode(false); return true; }
+        if (IsShootThroughKey(k)) { SetStatus("Shoot-through marks whole objects: press Tab for Object mode."); return true; }   // mapmaker-cover-mark-1210
         if (AltDeselect(k)) return true;
         if (!plain) return false;   // Ctrl+Z / Ctrl+Shift+Z / Ctrl+S stay the editor's
         switch (key)

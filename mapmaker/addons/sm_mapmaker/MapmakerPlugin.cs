@@ -76,6 +76,8 @@ public partial class MapmakerPlugin : EditorPlugin
         SceneSaved += OnSceneSaved;
         MapHost.Sm1Changed += OnSm1Changed;
         DocChanged += RecheckSoon;
+        DocChanged += QueueShootOutlines;   // the shoot-through outlines follow every edit, undo and redo (mapmaker-cover-mark-1210)
+        EditChanged += QueueShootOutlines;  // and hide on the objects Edit mode is reshaping
         InitViewportTools();
         CallDeferred(MethodName.Startup);
     }
@@ -159,6 +161,7 @@ public partial class MapmakerPlugin : EditorPlugin
         else if (PerfTest.Wanted) _ = new PerfTest(this).Run();
         else if (ExitTest.Wanted) _ = new ExitTest(this).Run();
         else if (MemTest.Wanted) _ = new MemTest(this).Run();
+        else if (CoverTest.Wanted) _ = new CoverTest(this).Run();
         else GetTree().CreateTimer(1.0).Timeout += ResumeWhenReady;
     }
 
@@ -455,6 +458,7 @@ public partial class MapmakerPlugin : EditorPlugin
             if (IsInsideTree()) GetTree().CreateTimer(0.5).Timeout += EditorSnap.SwitchOffBuiltIn;
         }
         ForgetSolidWorld();
+        ClearShootOutlines();   // the old map's nodes (and the outlines under them) go below
         foreach (var k in _steps.Where(x => x.Value.RootId == _activeRoot).Select(x => x.Key).ToList()) _steps.Remove(k);   // this scene's history is cleared below; other tabs keep theirs
         foreach (var n in _nodes.Values) if (GodotObject.IsInstanceValid(n)) { n.GetParent()?.RemoveChild(n); n.QueueFree(); }
         _nodes.Clear(); _contentKeys.Clear(); _viewed.Clear();
@@ -942,6 +946,7 @@ public partial class MapmakerPlugin : EditorPlugin
         {
             if (key.Keycode == Key.Escape && MapHost.Tool != Tool.Select) { SetTool(Tool.Select); GetViewport().SetInputAsHandled(); return; }
             bool over = TryRay(GetViewport().GetMousePosition(), out _, out _);
+            if (ShootThroughKey(key, over)) return;   // Shift+C: shoot-through on or off (over the 3D view or the dock)
             if (over && key.Keycode == Key.Delete && SelectedIds().Any()) { DeleteSelected(); GetViewport().SetInputAsHandled(); }
             else if (over && key.Keycode == Key.D && key.CtrlPressed && SelectedIds().Any()) { DuplicateSelected(); GetViewport().SetInputAsHandled(); }
             return;
