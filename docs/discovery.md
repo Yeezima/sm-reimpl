@@ -1133,7 +1133,7 @@ Reader: `src/SmContent/WeaponModels.cs` (`WeaponModels`, `WeaponModel`), `Object
   `fx_shellcasings`, `fx_Muzzle_plasma`, `fx_clip`, vents, `marker_collision`; melee weapons have `fx_swing`, `fx_chainsword_spray`.
 - **Interpretations and gaps:** the stow `scale` is applied uniformly about the handle node; the thunder hammer and power mace
   name `rig_prop_rhand` as their stow handle but their trees have no such node (only `RIG_Prop_M_Chest`), so the model root is
-  used; cables and belts (type-2 blocks) and the chain teeth are drawn rigid in the bind pose (the original simulates or animates
+  used; the chain teeth are drawn rigid in the bind pose and the cables and belts (type-2 blocks) are not drawn since no-cables-1210 (rigid with `--weapon-cables`; the original simulates or animates
   them); when the original switches between in hand and stowed, and what `hide_on_stow` hides exactly, come from the behaviour
   graphs and are not decoded here; backpack weapons and jump packs are painted (see "Armour paint").
 
