@@ -121,6 +121,26 @@ public class WarfrontStageTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Batch 11 review repair (finding 4): a human's campaign name is its Hello's nickname, even when its Identify went out early with the "P&lt;id&gt;" placeholder; a human without a nickname keeps the
+    /// Identify's name, cleaned like every name (printable ASCII, trimmed).
+    /// </summary>
+    [Fact]
+    public void Identity_takes_the_hello_nickname_and_cleans_the_identify_name()
+    {
+        var map = GameServer.TfwGameMap(TfwTestArena.Data, "wf_b1");
+        var options = new ClientOptions { LoadMap = _ => new LoadedMap(map.Collision, map.Hash), Nickname = "Brother Aurex" };
+        var s = new Stage { H = new Harness(LinkConditions.Perfect, 5, 1, Config, new ServerOptions { Match = Rules }, map: map, clientOptions: options) };
+        s.H.AddClient(nonce: 777, options: options with { Nickname = "" });
+        s.Tick(2);
+        Assert.All(s.H.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
+        s.Identify(0, 111, "P1");   // the placeholder a client sends before its first scoreboard
+        s.Identify(1, 222, "  Bad\nName\u0007é x  ");   // a modified client: a line break, a bell, a non-ASCII letter, spaces round it
+        s.Tick(1);
+        Assert.Equal("Brother Aurex", s.Campaign.Player(111)?.Name);
+        Assert.Equal("BadName x", s.Campaign.Player(222)?.Name);
+    }
+
     [Fact]
     public void Same_map_deploy_lands_without_a_restart_then_resolves_and_rolls()
     {

@@ -23,7 +23,7 @@ public partial class CharacterViewer
 {
     // Review M6 (repair round 1): the switches that depend on --old-strafe-legs are properties, so the precedence does not rest on the order of static initialisers across partial files.
     static readonly bool NoStrafeStartArg = OS.GetCmdlineUserArgs().Contains("--no-strafe-start"), NoStrafeStopArg = OS.GetCmdlineUserArgs().Contains("--no-strafe-stop"),
-        OriginalStrafeFadeArg = OS.GetCmdlineUserArgs().Contains("--original-strafe-fade");
+        OurStrafeFadeArg = OS.GetCmdlineUserArgs().Contains("--our-strafe-fade");
 
     /// <summary><c>--no-strafe-start</c> (test aid): strafe starts as after L1 (no start legs, no start phase, no ready walk-on-the-spot band). On with <c>--old-strafe-legs</c>.</summary>
     public static bool NoStrafeStart => OldStrafeLegs || NoStrafeStartArg;
@@ -40,11 +40,12 @@ public partial class CharacterViewer
     public static readonly bool StrafeStartFootFlip = OS.GetCmdlineUserArgs().Contains("--strafe-start-foot-flip");
 
     /// <summary>
-    /// <c>--original-strafe-fade</c> (launch switch, owner 2026-12-06: "build the fade and put it behind a toggle", "Launch switch only"): the original's idle / run fade at every start and stop
-    /// (the graphs' 'Idle To Nav' 0.333 s in, 'Nav to Idle' 0.333 s relaxed, 0.15 s ready, 0.1 s aim out), no stop steps (the boots slide as in SM1), the leg rules still on.
-    /// <c>--old-strafe-legs</c> wins over it.
+    /// The original's idle / run fade at every start and stop, ON BY DEFAULT since leg-fade-default-1210 (owner 2026-12-10: "Flick the switch to use the original game's fade for leg
+    /// animations", card "Default for everyone"; built 2026-12-06 behind the launch switch <c>--original-strafe-fade</c>, which is still accepted and changes nothing now):
+    /// the graphs' 'Idle To Nav' 0.333 s in, 'Nav to Idle' 0.333 s relaxed, 0.15 s ready, 0.1 s aim out, no stop steps (the boots slide as in SM1), the leg rules still on.
+    /// <c>--our-strafe-fade</c> (launch switch) restores the planted stop steps, the start phase and the strafe start fades of strafe-legs-1206; <c>--old-strafe-legs</c> wins over both.
     /// </summary>
-    public static bool OriginalStrafeFade => !OldStrafeLegs && OriginalStrafeFadeArg;
+    public static bool OriginalStrafeFade => !OldStrafeLegs && !OurStrafeFadeArg;
 
     /// <summary>The graphs' idle-to-run blend ('Idle To Nav', relaxed and ready, s; original, graph-dump SM_Bolter_NAV): the start fade under <see cref="OriginalStrafeFade"/>.</summary>
     public const float OriginalStartBlend = 0.333f;

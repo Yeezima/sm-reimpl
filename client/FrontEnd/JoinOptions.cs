@@ -48,6 +48,7 @@ public static class FrontEndLaunch
             SpaceMarineAppearance = plan.SpaceMarineLook, ChaosAppearance = plan.ChaosLook,
             EmblemSource = request.Services.EmblemBytes,
             CustomEmblems = request.Services.Settings.ShowOthersEmblems,
+            Nickname = SmNet.PlayerNames.Sanitise(request.Services.Settings.Options.Nickname),   // batch 11 (protocol 99): the name from OPTIONS, INTERFACE ("" shows the player number)
             SpaceMarineLimits = catalog?.LimitsFor(CustomizationCatalog.SpaceMarine), ChaosLimits = catalog?.LimitsFor(CustomizationCatalog.Chaos),
         };
     }
