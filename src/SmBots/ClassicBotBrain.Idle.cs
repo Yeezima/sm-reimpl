@@ -194,6 +194,8 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     PlayerInput BotCapperIdleInput(PlayerState me, uint tick, int point, ControlPointInfo goal, V3 stand)
     {
+        // bot-busy-1210 (owner: a capper stays inside and A/D strafes facing the likely enemy approach; no standing, no circles): the busy strafe (ClassicBotBrain.Busy.cs).
+        if (BusyMovesOn) return BotBusyCapperInput(me, tick, point, goal, stand);
         var plan = Plan;
         int key = 2000 + point;
         var centre = new V3(goal.Center.X, goal.Center.Y, stand.Z);
@@ -384,6 +386,12 @@ public sealed partial class ClassicBotBrain
             }
             if (goal is null && BotIdleRules.EnemyHalfPoint(plan, face, cycle.Rng) is { } half) { goal = BotIdleSnap(half, plan) ?? half; what = "hunt enemy half"; }
         }
+        // bot-busy-1210 (owner: patrols cover the map, not only near the centre): a share of the centre's patrol legs go anywhere on the map (ClassicBotBrain.Busy.cs).
+        if (goal is null && kind == BotIdleDoing.Patrol && area.Hunts && plan is not null && WidePatrolOn && cycle.Rng.NextDouble() < BotBusyRules.WidePatrolShare
+            && BusyWidePatrolPoint(me, plan, cycle.Rng) is { } wide)
+        {
+            goal = wide; what = "patrol wide"; _busyWideLegs++;
+        }
         if (goal is null)
         {
             int i = cycle.NextPatrol(area.Loop.Count, area.LoopStart);
@@ -449,6 +457,8 @@ public sealed partial class ClassicBotBrain
         if (area.FaceArea && new N2(area.Face.X - me.Position.X, area.Face.Y - me.Position.Y) is var toArea && toArea.LengthSquared() > 1e-4f) face = N2.Normalize(toArea);   // the chase: toward its enemy
         if (!BotFaceHeard(me)) _yaw = MathF.Atan2(-face.X, face.Y);
         _pitch = 0f;
+        // bot-busy-1210 (owner: the short cover peeks become movement): a strafe-peek instead of the stand and the peeks (ClassicBotBrain.Busy.cs).
+        if (BusyMovesOn) { _botNote = peeking ? $"idle ({area.Name}): strafe-peek out" : $"idle ({area.Name}): strafe-peek"; return BotBusyPauseInput(me, tick, spot, area, peeking, _yaw); }
         var target = peeking ? spot.Peek : spot.Spot;
         float off = Flat(me.Position, target);
         _idleState = peeking ? IdleState.Peek : area.MayStand && Flat(spot.Peek, spot.Spot) <= 0.3f ? IdleState.CapperStand : IdleState.Pause;
