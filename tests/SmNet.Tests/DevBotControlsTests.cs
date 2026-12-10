@@ -76,7 +76,7 @@ public sealed class DevBotControlsTests
     [Fact]
     public void The_new_commands_the_bot_list_and_the_kick_round_trip_and_nonsense_is_refused()
     {
-        Assert.Equal(98, Protocol.Version);
+        Assert.Equal(99, Protocol.Version);
         foreach (var kind in new[] { DevCommandKind.KickBots, DevCommandKind.KickBot })
         {
             var c = Assert.IsType<DevCommand>(Protocol.Read(Protocol.Write(new DevCommand(5u, kind, 2, true, 300))));

@@ -187,6 +187,21 @@ public sealed class CustomMapTests : IDisposable
     }
 
     [Fact]
+    public void The_executables_own_maps_folder_is_searched_whatever_the_working_folder()
+    {
+        // The exported client's assemblies live in game\data_*\, so AppContext.BaseDirectory is not game\: the bundled game\maps must be found from the executable's path,
+        // not only because the launchers happen to start the client in game\ (release-maps review finding 3, 2026-12-09).
+        string game = Path.Combine(_lab.Dir, "install", "game");
+        var dirs = CustomMaps.SearchDirs(Path.Combine(game, "SmClient.exe")).ToList();
+        int exeDir = dirs.FindIndex(d => string.Equals(d, Path.Combine(game, "maps"), StringComparison.OrdinalIgnoreCase));
+        Assert.True(exeDir >= 0, string.Join(" | ", dirs));
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "maps"), dirs[exeDir - 1]);   // after the assemblies' folder, before the working folder
+        Assert.Equal(Path.Combine(Directory.GetCurrentDirectory(), "maps"), dirs[^1]);
+        Assert.DoesNotContain(CustomMaps.SearchDirs((string?)null), d => string.Equals(d, Path.Combine(game, "maps"), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "maps"), CustomMaps.SearchDirs());   // the default reads the running program's path
+    }
+
+    [Fact]
     public void Locate_finds_a_map_by_its_name_field_without_parsing_every_file()
     {
         string dir = Path.Combine(_lab.Dir, "named");
