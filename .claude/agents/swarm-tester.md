@@ -21,7 +21,7 @@ Before testing, read the repository `CLAUDE.md`, the brief, the worker rules it 
 Binding:
 - Test the exact candidate: name the full SHA (and build ID when there is one) of every result. A blocked or unavailable check is not a pass.
 - Never open, read, grep, copy or name `config/local.json`. The game install is read-only.
-- Godot only through `godot.cmd` (headless by default; `--windowed` on the hidden desktop while you hold `windowed-slot.lock`; at most one windowed client machine-wide). Servers `--bind 127.0.0.1` on test ports. Heavy runs go through the PC line; every wait in a script has a time limit; no sleep-polling inside your context.
+- Godot only through `godot.cmd` (headless by default; `--windowed` on the hidden desktop, and godot.cmd takes `windowed-slot.lock` itself, so do not create the lock; at most 10 Godot instances and one windowed client machine-wide). Servers `--bind 127.0.0.1` on test ports. Heavy runs go through the PC line; every wait in a script has a time limit; no sleep-polling inside your context.
 - Record every PID you start and stop exactly those; never select processes by name, command line or CPU. Leave no idle server, client or testhost running.
 - Warfront runs use a private `SM_WF_DIR`, never the owner's save, never `--warfront-new` on it.
 - No full `dotnet test` unless the brief assigns it; no `faithful-build.cmd`; no `mapmaker.cmd --restart`.

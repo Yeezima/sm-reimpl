@@ -15,9 +15,12 @@ Modes (first argument):
   readonly  base, and Bash runs only one read-only command at a time (no unquoted shell operators or globs): read-only
             git (listing forms of branch and tag, with an allow-list of their options; no --no-index, no grep
             --untracked, no diff of paths outside the tree; fetch of a named remote without refspec destinations;
-            check-ignore; ls-remote), or the guard's own self-test from an sm-reimpl tree
+            check-ignore; ls-remote of a named remote or a github.com repository), or the guard's own self-test from an sm-reimpl tree
             (python -I <tree>/.claude/hooks/agent_guard.py --self-test). Write/Edit never land in any git work tree or
-            the user's Claude settings folder: the reviewer and the architect write only to their notes folder.
+            the user's Claude settings folder: the reviewer and the architect write only to their notes folder, which
+            must lie under an allowed root (a folder with a side-session-notes segment, %LOCALAPPDATA%/sm-reimpl/tmp,
+            or the temp folder); a lock file, pc-line state or a Startup folder elsewhere is refused.
+  every mode: Write/Edit never land on a path with a steamapps segment (the game install is read-only).
 
 python -I agent_guard.py --self-test   runs the built-in cases and prints "agent_guard self-test: ok (N cases)".
 """
@@ -119,6 +122,24 @@ def _fetch_ok(args):
     return all(SOURCE_REF.fullmatch(r) and ".." not in r for r in positional[1:])
 
 
+GITHUB_URL = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?(\.git)?/?")
+LS_REMOTE_FLAGS = {"--tags", "-t", "--heads", "-h", "--branches", "-b", "--refs", "--quiet", "-q", "--exit-code",
+                   "--symref", "--sort"}
+
+
+def _ls_remote_ok(args):
+    """git ls-remote [flags] [<remote> [<pattern>...]]: a configured remote name or a github.com repository URL,
+    never another URL or a path (which could start a transport program or read another folder)."""
+    positional = []
+    for a in args:
+        if a.startswith("-"):
+            if a.split("=", 1)[0] not in LS_REMOTE_FLAGS:
+                return False
+        else:
+            positional.append(a)
+    return not positional or bool(REMOTE_NAME.fullmatch(positional[0]) or GITHUB_URL.fullmatch(positional[0]))
+
+
 def _leaves_tree(arg):
     """True for a path that points outside the work tree (absolute, or with a .. segment): git diff then implies
     --no-index and reads any two files on disk."""
@@ -137,7 +158,7 @@ READONLY_GIT = {
     "ls-files": None, "ls-tree": None, "grep": None, "blame": None, "merge-base": None, "cat-file": None,
     "describe": None, "shortlog": None, "name-rev": None, "range-diff": None, "show-ref": None, "for-each-ref": None,
     "diff-tree": None, "show-branch": None, "whatchanged": None, "cherry": None, "check-ignore": None,
-    "ls-remote": None,
+    "ls-remote": None,   # replaced below by _ls_remote_ok
     "fetch": _fetch_ok,
     "branch": _branch_ok,
     "tag": _tag_ok,
@@ -145,6 +166,7 @@ READONLY_GIT = {
     "stash": lambda a: a[:1] in (["list"], ["show"]),
     "remote": lambda a: all(x in ("-v", "--verbose") for x in a),
 }
+READONLY_GIT["ls-remote"] = _ls_remote_ok
 
 
 def shell_hazard(command):
@@ -233,6 +255,8 @@ def readonly_command_reason(command, cwd=None):
             return "git fetch only from a named remote, without a:b or +a refspecs and with listed flags only"
         if sub == "diff":
             return "git diff of paths outside the work tree (implied --no-index) is not allowed"
+        if sub == "ls-remote":
+            return "git ls-remote only of a named remote or a github.com repository, with listed flags only"
         return "git " + sub + " is allowed only in its listing form, with listed options"
     return None
 
@@ -265,6 +289,25 @@ def under(path, folder):
     return p == f or p.startswith(f.rstrip("\\/") + os.sep)
 
 
+def has_segment(path, name):
+    """True when one folder or file name of path equals name (case-insensitive)."""
+    return any(s.lower() == name for s in re.split(r"[\\/]", path))
+
+
+def default_write_roots():
+    """Where a read-only role may write: its notes folder lies under one of these (plus any side-session-notes path)."""
+    roots = []
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        roots.append(os.path.join(local, "sm-reimpl", "tmp"))
+    try:
+        import tempfile
+        roots.append(tempfile.gettempdir())
+    except Exception:
+        pass
+    return roots
+
+
 def _strings(value):
     if isinstance(value, str):
         yield value
@@ -273,8 +316,9 @@ def _strings(value):
             yield from _strings(v)
 
 
-def decide(mode, tool, tool_input, cwd, home):
-    """None to allow, else the reason for refusing."""
+def decide(mode, tool, tool_input, cwd, home, write_roots=None):
+    """None to allow, else the reason for refusing. write_roots: the read-only roles' allowed roots (default:
+    default_write_roots())."""
     tool_input = tool_input if isinstance(tool_input, dict) else {}
     keys = PATH_KEYS if tool in KNOWN_TOOLS else OTHER_TOOL_KEYS
     texts = [s for k in keys for s in _strings(tool_input.get(k))]
@@ -282,12 +326,16 @@ def decide(mode, tool, tool_input, cwd, home):
         texts.append(str(tool_input.get("command") or ""))
     if any(LOCAL_JSON.search(t) for t in texts):
         return "config/local.json holds live tokens: never open, read, grep, copy or name it (CLAUDE.md hard rules)"
+    target = tool_input.get("file_path") or tool_input.get("notebook_path")
+    path = None
+    if tool in WRITE_TOOLS and target:
+        path = target if os.path.isabs(target) else os.path.join(cwd or os.getcwd(), target)
+        if has_segment(path, "steamapps"):
+            return "the game install (a steamapps folder) is read-only: never write inside it (CLAUDE.md hard rules)"
     if mode == "base":
         return None
 
-    target = tool_input.get("file_path") or tool_input.get("notebook_path")
-    if tool in WRITE_TOOLS and target:
-        path = target if os.path.isabs(target) else os.path.join(cwd or os.getcwd(), target)
+    if path is not None:
         if mode == "tester" and is_sm_reimpl_tree(path):
             return ("testers do not edit an sm-reimpl checkout: report the defect, the developer changes product and "
                     "test code (lead protocol section 9.1); write notes and evidence outside the repository")
@@ -296,6 +344,10 @@ def decide(mode, tool, tool_input, cwd, home):
                 return "read-only role: write only to your notes folder, never inside a git work tree"
             if home and under(path, os.path.join(home, ".claude")):
                 return "read-only role: the Claude settings folder is not a notes folder"
+            roots = default_write_roots() if write_roots is None else write_roots
+            if not has_segment(path, "side-session-notes") and not any(under(path, r) for r in roots):
+                return ("read-only role: write only to your notes folder (under a side-session-notes folder, "
+                        "%LOCALAPPDATA%\\sm-reimpl\\tmp or the temp folder)")
     if mode == "readonly" and tool == "Bash":
         return readonly_command_reason(str(tool_input.get("command") or ""), cwd)
     if mode == "readonly" and tool == "PowerShell":
@@ -323,10 +375,13 @@ def self_test():
         status_file = os.path.join(coord, "state", "status", "x.json")
         note_file = os.path.join(notes, "review.md")
 
+        scratch = os.path.join(tmp, "localappdata", "sm-reimpl", "tmp")
+        roots = [scratch, notes]
+
         def expect(allowed, mode, tool, inp, cwd=tmp):
             nonlocal cases
             cases += 1
-            got = decide(mode, tool, inp, cwd, home)
+            got = decide(mode, tool, inp, cwd, home, roots)
             if (got is None) != allowed:
                 raise AssertionError("case %d: %s %s %r -> %r" % (cases, mode, tool, inp, got))
 
@@ -350,6 +405,17 @@ def self_test():
         expect(False, "readonly", "Write", {"file_path": os.path.join(home, ".claude", "settings.json")})
         expect(True, "readonly", "Write", {"file_path": note_file})
         expect(True, "readonly", "Edit", {"file_path": note_file})
+        expect(True, "readonly", "Write", {"file_path": os.path.join(scratch, "review-x", "notes.md")})
+        expect(True, "readonly", "Write", {"file_path": os.path.join(tmp, "data", "side-session-notes", "s", "r.md")})
+        for elsewhere in (os.path.join(tmp, "localappdata", "sm-reimpl", "full-test.lock"),
+                          os.path.join(tmp, "localappdata", "sm-reimpl", "pc-line", "slot1.json"),
+                          os.path.join(tmp, "appdata", "Start Menu", "Programs", "Startup", "x.cmd"),
+                          os.path.join(tmp, "localappdata", "sm-reimpl", "tmp-not", "x.md")):
+            expect(False, "readonly", "Write", {"file_path": elsewhere})
+        for mode in ("base", "tester", "readonly"):
+            expect(False, mode, "Write", {"file_path": os.path.join(scratch, "SteamApps", "common", "x", "a.txt")})
+            expect(False, mode, "Edit", {"file_path": os.path.join(tmp, "steamapps", "common", "x", "a.ini")})
+        expect(True, "base", "Read", {"file_path": os.path.join(tmp, "steamapps", "common", "x", "a.ini")})
         expect(False, "readonly", "PowerShell", {"command": "git status"})
         for ok in ("git status", "git -C ../x log --oneline -20", "git diff a36134e99..HEAD -- src",
                    "git diff origin/main...HEAD --stat", "git show HEAD:docs/commands.md", "git grep -n Foo -- '*.cs'",
@@ -360,7 +426,8 @@ def self_test():
                    "git tag --list", "git tag -n5 --list 'v*'", "git tag --points-at HEAD", "git remote -v",
                    "git fetch", "git fetch origin", "git fetch --prune origin", "git fetch origin main claude/x-1211",
                    "git check-ignore -v --no-index .claude/settings.local.json", "git ls-remote --tags origin",
-                   "git ls-remote --tags https://github.com/actions/checkout"):
+                   "git ls-remote --tags https://github.com/actions/checkout",
+                   "git ls-remote --heads origin 'claude/*'", "git ls-remote https://github.com/actions/setup-dotnet.git"):
             expect(True, "readonly", "Bash", {"command": ok})
         expect(True, "readonly", "Bash", {"command": "python -I " + shlex.quote(repo_guard) + " --self-test"})
         expect(True, "readonly", "Bash", {"command": "python3 -I .claude/hooks/agent_guard.py --self-test"}, cwd=repo)
@@ -381,7 +448,9 @@ def self_test():
                     "git fetch origin +main", "git fetch origin refs/heads/a:refs/heads/b",
                     "git fetch https://example.invalid/x", "git fetch ../other", "git fetch --upload-pack=x origin",
                     "git fetch --recurse-submodules origin", "git fetch -f origin",
-                    "git ls-remote --upload-pack=evil origin",
+                    "git ls-remote --upload-pack=evil origin", "git ls-remote https://example.invalid/x",
+                    "git ls-remote ../other", "git ls-remote ext::sh", "git ls-remote http://github.com/a/b",
+                    "git ls-remote --get-url origin",
                     "python x.py", "python -I " + shlex.quote(notes_guard) + " --self-test",
                     "python -I " + shlex.quote(repo_guard), "python -c 'print(1)'",
                     "python -I .claude/hooks/agent_guard.py --self-test"):
