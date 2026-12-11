@@ -63,8 +63,10 @@ export/
 builds/
 TestResults/
 
-# Claude Code session data and agent worktrees (local only)
-.claude/
+# Claude Code session data and agent worktrees (local only); the project's agent definitions and their guard are tracked (audit item 9)
+**/.claude/*
+!/.claude/agents/
+!/.claude/hooks/
 CLAUDE.local.md
 # .mcp.json (the graphify server only) is committed but not pre-approved: each checkout approves it locally (docs/commands.md "Graphify")
 
