@@ -1,0 +1,45 @@
+name: Guards (public text, refine register, project agents)
+
+# The repository gates that need no game install (audit item 6, 2026-12-11): the public-text guard (PublicTextGuardTests: no local paths,
+# account names, personal addresses or tokens in tracked files) and the refine-register check (RefineRegisterTests, which wraps
+# `smtool refine-register --check`: docs/refine-register.md current, every spec row with kind, confidence and source), plus the project
+# agents' definitions (ProjectAgentsTests) and their PreToolUse guard's own self-test (.claude/hooks/agent_guard.py --self-test).
+# Only the SmFormats test project is built (SmFormats, SmSim, SmContent and the linked SmTool sources), no client, no Godot, no secrets.
+# The full suite still runs locally (docs/commands.md). This job reports a result on every PR; it stops a merge only once branch
+# protection on main lists the `guards` check as required (a repository setting, the owner's decision). Until then the lead reads the
+# check before merging.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guards-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Project agent guard self-test
+        run: python3 -I .claude/hooks/agent_guard.py --self-test
+      - name: Public-text guard, refine-register check and project agents
+        run: >-
+          dotnet test tests/SmFormats.Tests/SmFormats.Tests.csproj -c Release
+          --filter "FullyQualifiedName~SmFormats.Tests.PublicTextGuardTests|FullyQualifiedName~SmFormats.Tests.RefineRegisterTests|FullyQualifiedName~SmFormats.Tests.ProjectAgentsTests"
