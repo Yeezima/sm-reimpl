@@ -218,8 +218,8 @@ A ship publishes only what the owner approved, in code rather than only in the l
   honours the first two (and `agent-coordination` beside the main checkout). The ship log prints the paths it checked. Its committed text must name the shipped commit: 8 or more hex
   characters of it, or of a commit with exactly its tree (a candidate merged into main unchanged, for example by a merge commit). Then the lead's
   `verify_approval.py` (`%LOCALAPPDATA%\sm-reimpl\lead\verify_approval.py`) must pass it: committed, signed by the lead
-  key, every quoted line the owner's own typed words. It reads typed chat messages only, so an approval given only as a card answer fails: the owner then
-  types the approval (at least two words) in the lead chat.
+  key. An approval is the owner's typed words or his card answer in the lead chat, recorded in that signed `decisions/` file, which verify_approval.py
+  checks against the lead session's log (owner decision 2026-12-11, agent-coordination `decisions/2026-12-11-approval-checker-and-wording.md`).
 - **-SkipTests** is a bypass of the tests: the same decision must say `-SkipTests`.
 - **Branch sweep.** The ship runs from a single-branch clone, which holds main only, so the gate first fetches every branch of origin
   (`git fetch --prune origin +refs/heads/*:refs/remotes/origin/*`, exit code checked) and refuses when `refs/remotes/origin` then differs from
