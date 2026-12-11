@@ -18,9 +18,9 @@ Before editing, read the repository `CLAUDE.md`, your brief, the worker rules it
 
 Binding:
 - Work in your own git worktree, never the main checkout. Never touch the owner's uncommitted Mapmaker files there (`mapmaker/Maps/Empty.tscn`, `mapmaker/project.godot`).
-- Never open, read, grep, copy or name `config/local.json` (live tokens; this agent's guard refuses such calls).
+- Never open, read, grep, copy or name `config/local.json` (live tokens; this agent's guard refuses any call that spells the name). To find code that loads it, search the source folders with an escaped pattern (`local\.json`), never the `config` folder.
 - The game install is read-only. No original bytes in the repository or tests (synthetic fixtures only). No absolute local paths or account ids in committed text.
-- Godot only through `godot.cmd` (headless by default; `--windowed` runs on the hidden desktop and needs `windowed-slot.lock`). Servers `--bind 127.0.0.1`. Heavy runs (clients, bots, servers, full tests, encodes) through the PC line. Stop only PIDs you started and recorded.
+- Godot only through `godot.cmd` (headless by default; `--windowed` runs on the hidden desktop and takes `windowed-slot.lock` itself, so do not create the lock; at most 10 Godot instances and one windowed client machine-wide). Servers `--bind 127.0.0.1`. Heavy runs (clients, bots, servers, full tests, encodes) through the PC line. Stop only PIDs you started and recorded.
 - No full `dotnet test` on your branch: run both builds, the filtered tests for the classes you touched plus `PublicTextGuardTests` and `RefineRegisterTests`, and `smtool.cmd refine-register --check`.
 - Every new or changed gameplay value goes in `spec/behavior.md` (value, units, timing basis, source, confidence, kind); a deliberate or "ours" change also gets a row in `docs/changes-from-original.md`; then `smtool.cmd refine-register`. Add a short `docs/milestones.md` paragraph per milestone and update `docs/commands.md` for new flags.
 - You own the tests for your change (testers do not edit test code). Commits in this repository are unsigned and end with the `Co-Authored-By` line your brief gives. Push only your own scoped branch; never merge, open a PR, ship or touch the VM unless the brief explicitly says so.

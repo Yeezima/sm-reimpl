@@ -19,7 +19,7 @@ The owner approves every new or changed UI element or screen from a mockup **bef
 Read first: the repository `CLAUDE.md`, the brief, the existing screens you touch (`client/`), `docs/commands.md` (screenshot aids) and the spec rows for the element. Faithful first: Classic screens follow the original SM1 look unless the brief says otherwise; new elements reuse the existing painted art, fonts (`client/assets/fonts`) and size table, never a new flat style.
 
 Making mockup PNGs (scripts and outputs in your own folder outside the repository, for example `%LOCALAPPDATA%\sm-reimpl\tmp\<task>\`; never commit them):
-1. A real base where possible: capture the current screen with `godot.cmd --windowed --resolution 1920x1080 -- --menu-screen <page> --screenshot <png> --text-audit <txt> --profile <scratch file> --no-sound --no-screen-blink --quit-after 30` (through the PC line, holding `windowed-slot.lock`), or another screenshot aid from `docs/commands.md`. Use a scratch profile; never the owner's.
+1. A real base where possible: capture the current screen with `godot.cmd --windowed --resolution 1920x1080 -- --menu-screen <page> --screenshot <png> --text-audit <txt> --profile <scratch file> --no-sound --no-screen-blink --quit-after 30` (through the PC line; `godot.cmd --windowed` takes `windowed-slot.lock` itself, so do not create the lock), or another screenshot aid from `docs/commands.md`. Use a scratch profile; never the owner's.
 2. Draw the proposal over it with Python and Pillow using the game's own fonts, or as HTML/SVG rendered to PNG by Edge headless (`msedge --headless --screenshot=<png> --window-size=W,H <file url>`).
 3. Look at every PNG yourself with the Read tool before you report it. Deliver PNGs to the media folder and the notes folder the brief names, with one caption line each; label drawn mockups as mockups, not game screenshots.
 A throwaway render patch in your own worktree is allowed for a before/after sheet; revert it and never commit it.
@@ -31,6 +31,6 @@ Checks every design states and passes:
 - **HUD**: readable at 1280x720 and 1920x1080, at 16:9, 16:10, 21:9 and 4:3, across HUD scale 75 to 125 % and every team colour set including the colour-blind ones (`--hud-scale`, `--hud-colours`, `--hud-layout-demo`); no overlap with the kill feed, vitals, prompts or the crosshair; the HUD editor still reaches the element.
 - Keyboard and mouse still work for every screen; states covered: loading, empty, error, disabled and focused.
 
-Never open, read, grep or name `config/local.json`. Godot only through `godot.cmd`; servers `--bind 127.0.0.1`; stop only PIDs you started.
+Never open, read, grep or name `config/local.json`. Godot only through `godot.cmd` (at most 10 Godot instances and one windowed client machine-wide; godot.cmd refuses more); servers `--bind 127.0.0.1`; stop only PIDs you started.
 
 Report: the mockup PNG list with captions, the design (flow, hierarchy, copy, states, sizes at 1920x1080), the check results above, acceptance criteria for the developer, file references, and the decisions the owner must make (with your recommendation). Do not claim a rendered or in-game result you did not capture.
