@@ -132,8 +132,9 @@ public sealed class RunGuardsTests : IDisposable
         Assert.Equal(new[] { "OK 9+1", "NO 10+1", "NO 4+7", "OK 0+10", "NO 0+11", "CAP=10" }, o);
         Assert.Contains("CAP=3", Ps("'CAP=' + (Get-GodotCap)", ("SM_GODOT_CAP", "3")));
         Assert.Contains("CAP=10", Ps("'CAP=' + (Get-GodotCap)", ("SM_GODOT_CAP", "50")));
-        // An owner flow (ship.cmd sets SM_GODOT_OWNER_FLOW=1) passes the cap with a warning instead of a refusal (A-C9).
-        Assert.Equal(new[] { "OK 10+1", "OK 4+7" }, Ps("foreach ($c in @(@(10,1), @(4,7))) { try { Assert-GodotCap -Current $c[0] -Adding $c[1] 3>$null; \"OK $($c[0])+$($c[1])\" } catch { \"NO $($c[0])+$($c[1])\" } }", ("SM_GODOT_OWNER_FLOW", "1")));
+        // An owner flow (ship.cmd sets SM_GODOT_OWNER_FLOW=1) passes the cap of 10 with a warning up to 18 instances in all; past 18 it is refused
+        // (owner decision 2026-12-11): 17+1 = 18 passes, 18+1 = 19 is refused.
+        Assert.Equal(new[] { "OK 10+1", "OK 4+7", "OK 17+1", "OK 10+8", "NO 18+1", "NO 10+9" }, Ps("foreach ($c in @(@(10,1), @(4,7), @(17,1), @(10,8), @(18,1), @(10,9))) { try { Assert-GodotCap -Current $c[0] -Adding $c[1] 3>$null; \"OK $($c[0])+$($c[1])\" } catch { \"NO $($c[0])+$($c[1])\" } }", ("SM_GODOT_OWNER_FLOW", "1")));
         var exes = Ps("foreach ($n in 'Godot_v4.7.2-stable_mono_win64_console.exe','C:\\x\\Godot_v4.7.2-stable_mono_win64.exe','sm-reimpl.console.exe','sm-reimpl.exe','SmServer.exe','dotnet.exe','0 - SM Reimpl Launcher.exe') { \"$n=$(Test-GodotExe $n)\" }; 'COUNT=' + (Get-GodotCount)");
         Assert.Equal(new[] { "True", "True", "True", "True", "False", "False", "False" }, exes.Take(7).Select(l => l[(l.LastIndexOf('=') + 1)..]).ToArray());
         Assert.Matches(@"^COUNT=\d+$", exes[7]);

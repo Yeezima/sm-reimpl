@@ -74,10 +74,10 @@ function Test-DecisionAllowsSkipTests([string]$Text) { return ($Text -match '(?<
 # "rows" array, or a row has no branch name: an unreadable sweep must never read as "no branches".
 function ConvertFrom-SweepJson([string]$Text) {
     try { $j = $Text | ConvertFrom-Json } catch { return $null }
-    if (-not $j -or -not ($j.PSObject.Properties.Name -contains 'rows')) { return $null }
+    if (-not $j -or -not ($j.PSObject.Properties.Name -contains 'rows') -or $j.rows -isnot [array]) { return $null }
     $out = @()
-    foreach ($row in @($j.rows)) {
-        if ($null -eq $row) { continue }
+    foreach ($row in $j.rows) {
+        if ($null -eq $row) { return $null }
         $b = [string]$row.branch
         if (-not $b.Trim()) { return $null }
         $out += $b.Trim()
@@ -107,10 +107,14 @@ function Compare-RemoteBranches([string[]]$LsRemote, [string[]]$Local) {
 
 # Fetches every branch of origin into refs/remotes/origin (pruned) and checks the result against ls-remote. @{ Ok; Why }.
 function Sync-RemoteBranches([string]$RepoRoot) {
-    $f = @(& git -C $RepoRoot fetch --quiet --prune origin '+refs/heads/*:refs/remotes/origin/*' 2>&1 | ForEach-Object { [string]$_ })
-    if ($LASTEXITCODE -ne 0) { return @{ Ok = $false; Why = "fetching every branch of origin failed (exit $LASTEXITCODE): $(($f | Select-Object -Last 2) -join ' / ')" } }
-    $ls = @(& git -C $RepoRoot ls-remote --heads origin 2>$null | ForEach-Object { [string]$_ })
-    if ($LASTEXITCODE -ne 0) { return @{ Ok = $false; Why = "git ls-remote --heads origin failed (exit $LASTEXITCODE)" } }
+    # fetch and ls-remote talk to the network: each has a time limit (Invoke-NativeCapture), a stalled remote refuses instead of hanging the ship.
+    $git = (Get-Command git -ErrorAction SilentlyContinue).Source
+    if (-not $git) { return @{ Ok = $false; Why = 'git is not on PATH' } }
+    $f = Invoke-NativeCapture $git @('-C', $RepoRoot, 'fetch', '--quiet', '--prune', 'origin', '+refs/heads/*:refs/remotes/origin/*') -TimeoutSeconds 600
+    if ($f.Code -ne 0) { return @{ Ok = $false; Why = "fetching every branch of origin failed (exit $($f.Code)): $((($f.Err -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 2) -join ' / ')" } }
+    $l = Invoke-NativeCapture $git @('-C', $RepoRoot, 'ls-remote', '--heads', 'origin') -TimeoutSeconds 300
+    if ($l.Code -ne 0) { return @{ Ok = $false; Why = "git ls-remote --heads origin failed (exit $($l.Code))" } }
+    $ls = @($l.Out -split "`r?`n" | Where-Object { $_ })
     $mine = @(& git -C $RepoRoot for-each-ref '--format=%(objectname) %(refname)' refs/remotes/origin 2>$null | ForEach-Object { [string]$_ })
     if ($LASTEXITCODE -ne 0) { return @{ Ok = $false; Why = "git for-each-ref refs/remotes/origin failed (exit $LASTEXITCODE)" } }
     return (Compare-RemoteBranches $ls $mine)
@@ -133,7 +137,7 @@ function Get-UnnamedSweepBranches([string[]]$Branches, [string]$Text) {
 # Runs a program with its output and error output captured as plain text (Windows PowerShell 5.1 turns a native program's redirected stderr into
 # error records). Returns @{ Code; Out; Err }; arguments containing spaces or quotes are quoted by the Windows rules.
 function Invoke-NativeCapture([string]$Exe, [string[]]$Arguments, [int]$TimeoutSeconds = 300) {
-    $quoted = foreach ($a in $Arguments) { if ($a -eq '' -or $a -match '[\s"]') { '"' + ($a -replace '(\*)"', '$1$1\"' -replace '(\+)$', '$1$1') + '"' } else { $a } }
+    $quoted = foreach ($a in $Arguments) { if ($a -eq '' -or $a -match '[\s"]') { '"' + ($a -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' } else { $a } }
     $psi = New-Object Diagnostics.ProcessStartInfo($Exe, ($quoted -join ' '))
     $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
     $p = [Diagnostics.Process]::Start($psi)
@@ -159,7 +163,8 @@ function Invoke-ShipGates {
     if (-not $CoordRepo) { $CoordRepo = Find-CoordRepo $RepoRoot -AllowOverrides:$AllowOverrides }
     if (-not $VerifyScript) { $VerifyScript = Find-VerifyApproval -AllowOverrides:$AllowOverrides }
     if (-not $Python) { $Python = Find-Python }
-    $r.Paths = "coordination: $(if ($CoordRepo) { $CoordRepo } else { '(not found)' }); verify_approval.py: $VerifyScript; python: $Python$(if ($set.Count) { "; overrides honoured (dry run): $($set -join ', ')" })"
+    $originUrl = (& git -C $RepoRoot remote get-url origin 2>$null | Out-String).Trim()
+    $r.Paths = "origin: $(if ($originUrl) { $originUrl } else { '(none)' }); coordination: $(if ($CoordRepo) { $CoordRepo } else { '(not found)' }); verify_approval.py: $VerifyScript; python: $Python$(if ($set.Count) { "; overrides honoured (dry run): $($set -join ', ')" })"
     if (-not $Python) { $r.Approval.Why = 'python is not on PATH (verify_approval.py and branch_sweep.py need it)'; $r.Sweep.Why = $r.Approval.Why; $r.SkipTests.Why = $r.Approval.Why; return $r }
     if (-not $CoordRepo) { $r.Approval.Why = 'the agent-coordination checkout was not found (%USERPROFILE%\Documents\GitHub\agent-coordination; a dry run also honours SM_COORD_REPO)'; $r.Sweep.Why = $r.Approval.Why; $r.SkipTests.Why = $r.Approval.Why; return $r }
     $text = ''
@@ -192,7 +197,10 @@ function Invoke-ShipGates {
         if (-not $sync.Ok) { $r.Sweep.Why = "$($sync.Why); the sweep would not see every branch" }
         else {
             $sweep = Join-Path $CoordRepo 'operations\branch_sweep.py'
-            $run = Invoke-NativeCapture $Python @('-I', $sweep, '--repo', $RepoRoot, '--days', '14', '--json')
+            # 900 s: a fresh single-branch clone has no commit graph and the sweep took 94-137 s there (re-review N-C1).
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $run = Invoke-NativeCapture $Python @('-I', $sweep, '--repo', $RepoRoot, '--days', '14', '--json') -TimeoutSeconds 900
+            $took = [int]$clock.Elapsed.TotalSeconds
             $sout = $run.Out; $scode = $run.Code
             $serr = (($run.Err -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' / ')
             if ($scode -ne 0) {
@@ -204,7 +212,7 @@ function Invoke-ShipGates {
                 else {
                     $unnamed = Get-UnnamedSweepBranches $branches $text
                     if ($unnamed.Count -gt 0) { $r.Sweep.Why = "$($unnamed.Count) branch(es) with work not in main are not named in the approval: $($unnamed -join ', ') (merge them or name them in the ship question)" }
-                    else { $r.Sweep.Ok = $true; $r.Sweep.Why = "$($branches.Count) unmerged branch(es), all named in the approval ($($sync.Why))" }
+                    else { $r.Sweep.Ok = $true; $r.Sweep.Why = "$($branches.Count) unmerged branch(es), all named in the approval ($($sync.Why); sweep $took s)" }
                 }
             }
         }

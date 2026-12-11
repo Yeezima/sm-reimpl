@@ -54,7 +54,9 @@ $ti = [Array]::IndexOf([string[]]$userArgs, '--timeout')
 if ($ti -ge 0) {
     if ($ti + 1 -ge $userArgs.Count) { throw '--timeout needs a number of seconds from 1 to 14400' }
     $godotTimeout = @('--timeout', [string]$userArgs[$ti + 1])
-    $userArgs = @($userArgs | Select-Object -Index (@(0..($userArgs.Count - 1)) | Where-Object { $_ -ne $ti -and $_ -ne $ti + 1 }))
+    $rest = @(); for ($k = 0; $k -lt $userArgs.Count; $k++) { if ($k -ne $ti -and $k -ne $ti + 1) { $rest += $userArgs[$k] } }
+    $userArgs = $rest
+    if ($userArgs.Count -eq 0) { Write-Host '--timeout only applies to a --bot or --test-window run (godot.cmd); the front end has no time limit.' -ForegroundColor Yellow }
 }
 # fix/musou-local-server: the editor binary lives in Godot's tools folder, so the client finds no SmServer next to itself (a released build carries one).
 # Build the server and hand it over with --server-exe (WARFRONT and HOST LOCAL LOBBY need it), unless the caller gave one or the run has no front end. A failed build

@@ -12,8 +12,8 @@
   Get-GodotCount / Assert-GodotCap [-Adding n]
     Godot instances machine-wide: processes named Godot_*.exe, sm-reimpl.exe or sm-reimpl.console.exe whose parent is not one of them (the
     console wrapper and its real Godot child count once). The cap is 10 (owner, 2026-11-25); SM_GODOT_CAP may lower it (tests), never raise it.
-    The owner's own flows (ship.cmd and its -Playtest; release.ps1 sets SM_GODOT_OWNER_FLOW=1 for them) pass the cap with a warning instead of
-    being refused: the owner's sentence was about agents. Workers never set SM_GODOT_OWNER_FLOW. Godot started indirectly (a server's dev bots,
+    The owner's own flows (ship.cmd and its -Playtest; release.ps1 sets SM_GODOT_OWNER_FLOW=1 for them) may pass the cap with a warning up to
+    18 Godot instances in all, then are refused like any other start (owner decision 2026-12-11, ship-godot-headroom). The windowed limit is unchanged. Workers never set SM_GODOT_OWNER_FLOW. Godot started indirectly (a server's dev bots,
     a cmd.exe wrapper, client.cmd's import) is counted but not gated: the cap is a memory seatbelt, not a sandbox.
   Enter-WindowedSlot / Set-WindowedSlotPid / Exit-WindowedSlot
     windowed-slot.lock: one windowed (rendering) Godot client machine-wide. The lock names its owner: "<godot pid> quiet-launch:<owner> <utc>",
@@ -210,6 +210,7 @@ $script:GodotExePattern = '^(godot_.*|sm-reimpl|sm-reimpl\.console)\.exe$'
 
 function Test-GodotExe([string]$Path) { return ([IO.Path]::GetFileName($Path) -match $script:GodotExePattern) }
 
+$script:GodotOwnerFlowMax = 18                                  # owner, 2026-12-11 (decisions/2026-12-11-ship-godot-headroom.md): the ship's headroom
 function Get-GodotCap {
     $cap = 10                                                   # owner, 2026-11-25: 10 Godot machine-wide, 1 of them windowed
     $v = 0
@@ -230,10 +231,11 @@ function Assert-GodotCap {
     param([int]$Adding = 1, [int]$Max = (Get-GodotCap), [int]$Current = -1)
     if ($Current -lt 0) { $Current = Get-GodotCount }
     if ($Current + $Adding -gt $Max) {
-        if ($env:SM_GODOT_OWNER_FLOW -eq '1') {
-            Write-Warning "Godot cap: $Current Godot instance(s) already run and $Adding more pass the limit of $Max; starting anyway (an owner flow: ship.cmd / -Playtest)."
+        if ($env:SM_GODOT_OWNER_FLOW -eq '1' -and $Current + $Adding -le $script:GodotOwnerFlowMax) {
+            Write-Warning "Godot cap: $Current Godot instance(s) already run and $Adding more pass the limit of $Max; starting anyway (an owner flow: ship.cmd / -Playtest, up to $script:GodotOwnerFlowMax)."
             return
         }
+        if ($env:SM_GODOT_OWNER_FLOW -eq '1') { throw "Godot cap: $Current Godot instance(s) already run on this PC and $Adding more would pass even the owner flow's limit of $script:GodotOwnerFlowMax (owner, 2026-12-11). Nothing was started; wait for other runs to end." }
         throw "Godot cap: $Current Godot instance(s) already run on this PC and $Adding more would pass the limit of $Max (owner, 2026-11-25). Nothing was started; wait for other runs to end (or stop your own)."
     }
 }

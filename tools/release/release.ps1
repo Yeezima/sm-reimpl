@@ -140,6 +140,7 @@ function Stop-TimeStep {
     $script:StepName = $null
 }
 function Show-Timings([string]$outcome = 'done') {
+    if ($script:OwnerFlowSet) { $env:SM_GODOT_OWNER_FLOW = $script:OldOwnerFlow; $script:OwnerFlowSet = $false }   # $null removes it
     Stop-TimeStep
     # Show-Timings runs right before every exit of the script: the per-version run lock goes with it (audit-scripts-1211).
     if ($script:RunLock -and (Get-Command Exit-SmLock -ErrorAction SilentlyContinue)) { Exit-SmLock $script:RunLock }
@@ -165,7 +166,9 @@ if ($Ship) {
 if ($ServerAssets) { $Linux = $true }      # the server assets include the Linux package
 # The owner's own flow (audit-fixes-1211 A-C9): a ship (and its -Playtest) passes the Godot cap with a warning instead of failing mid-ship
 # (tools/run-guards.ps1). Only this process and its children see it.
-if ($Ship) { $env:SM_GODOT_OWNER_FLOW = '1' }
+# The old value comes back in Show-Timings (before every exit, the failure trap included), so an interactive window is left as it was.
+$script:OldOwnerFlow = $env:SM_GODOT_OWNER_FLOW; $script:OwnerFlowSet = $false
+if ($Ship) { $env:SM_GODOT_OWNER_FLOW = '1'; $script:OwnerFlowSet = $true }
 if ($FullZip -and $NoFullZip) { throw '-FullZip and -NoFullZip contradict each other.' }
 if ($Approval -and -not $Ship -and -not ($Publish -and $NoDraft)) { throw '-Approval belongs to -Ship (ship.cmd) or -Publish -NoDraft.' }
 foreach ($pair in @(@('SkipTests', $SkipTests), @('Draft', $Draft), @('Supersede', $Supersede), @('NotPrerelease', $NotPrerelease), @('NoPush', $NoPush), @('AllowEmptyNotes', $AllowEmptyNotes), @('ArchiveOnly', $ArchiveOnly), @('KeepPrevious', $KeepPrevious), @('FullZip', $FullZip), @('NoFullZip', $NoFullZip))) {
