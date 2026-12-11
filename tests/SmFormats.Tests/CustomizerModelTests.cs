@@ -231,7 +231,7 @@ public class CustomizerModelTests : IDisposable
     {
         var plain = LoadoutEdits.New(1, "assault", Catalog);
         var sections = LoadoutRows.Weapons(Catalog, "assault", CustomizationCatalog.SpaceMarine, plain, UnlockPolicy.All);
-        Assert.Equal("None (jump pack class)", sections[0].Rows.Single().Title);
+        Assert.Equal("None (Jump Pack Class)", sections[0].Rows.Single().Title);
         Assert.True(sections[0].Rows.Single().Fixed);
         var bolter = sections[1].Rows.Single(r => r.Id == "mp_pistol_bolter");
         Assert.Equal(UnlockKind.NeedsPerk, bolter.Lock.Kind);
@@ -240,6 +240,26 @@ public class CustomizerModelTests : IDisposable
         Assert.Contains("NEEDS PERK", bolter.Tags);
         var withPerk = plain with { Perks = ["mp_perk_bolter_in_place_of_pistol", null] };
         Assert.True(LoadoutRows.Weapons(Catalog, "assault", CustomizationCatalog.SpaceMarine, withPerk, UnlockPolicy.All)[1].Rows.Single(r => r.Id == "mp_pistol_bolter").Selectable);
+    }
+
+    [Fact]
+    public void A_weapon_row_with_no_item_is_marked_by_its_fixed_state_not_its_words()
+    {
+        // classic-ui-m2 review C5: fixed + no item = padlock, selectable + no item = socket and dash, an item keeps its picture.
+        LoadoutRows.NoneMark Mark(string role, string race, CustomClass? custom, string key, string id) =>
+            LoadoutRows.MarkOf(LoadoutRows.Weapons(Catalog, role, race, custom, UnlockPolicy.All).Single(s => s.Key == key).Rows.Single(r => r.Id == id));
+        // Tactical: every weapon row an item; with Weapon Versatility the second primary's None is a choice (socket and dash).
+        Assert.All(LoadoutRows.Weapons(Catalog, "tactical", CustomizationCatalog.SpaceMarine, null, UnlockPolicy.All).SelectMany(s => s.Rows), r => Assert.Equal(LoadoutRows.NoneMark.Item, LoadoutRows.MarkOf(r)));
+        var versatile = LoadoutEdits.SetPerk(LoadoutEdits.Create(CustomizationProfile.Default(Catalog), 1, "tactical", Catalog).Profile, 1, 1, SmSim.Loadouts.SecondWeaponPerk, Catalog).Profile.ClassAt(1)!;
+        Assert.Equal(LoadoutRows.NoneMark.SocketDash, Mark("tactical", CustomizationCatalog.SpaceMarine, versatile, "second", ""));
+        // Assault / Raptor: the primary is fixed at None (padlock).
+        Assert.Equal(LoadoutRows.NoneMark.Padlock, Mark("assault", CustomizationCatalog.SpaceMarine, null, "primary", ""));
+        Assert.Equal(LoadoutRows.NoneMark.Padlock, Mark("assault", CustomizationCatalog.Chaos, null, "primary", ""));
+        // Devastator / Havoc: the melee is fixed at None (padlock), though its words are a plain "None".
+        Assert.Equal("None", LoadoutRows.Weapons(Catalog, "heavy", CustomizationCatalog.SpaceMarine, null, UnlockPolicy.All).Single(s => s.Key == "melee").Rows.Single().Title);
+        Assert.Equal(LoadoutRows.NoneMark.Padlock, Mark("heavy", CustomizationCatalog.SpaceMarine, null, "melee", ""));
+        // The Ork Boy: every slot fixed, each with an item (no mark).
+        Assert.All(LoadoutRows.Weapons(Catalog, OrkClass.Role, OrkLoadout.Race, null, UnlockPolicy.All).SelectMany(s => s.Rows), r => Assert.Equal(LoadoutRows.NoneMark.Item, LoadoutRows.MarkOf(r)));
     }
 
     [Fact]
