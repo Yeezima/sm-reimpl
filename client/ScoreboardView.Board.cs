@@ -12,7 +12,8 @@ namespace SmClient;
 /// the fuller side (at least the window's fixed bands, about 4 rows), the scene visible round all four edges. In it: the mode on the title plate (Oswald title level); a plate per side (the menus'
 /// painted plate) with the side's emblem (the install's aquila or Chaos star, fitted in 71 x 44 without stretching, in the viewer's ally or enemy colour), its name (Oswald capitals, bone) and its
 /// score (Oswald, header gold); under each plate its roster: the column tags (Oswald 15 px, gold), rows 32 high with the names as typed and the figures in the row face (DejaVu Sans Bold 20 px), the
-/// own row with the gold wash and bar and a YOU tag, a bot's skill pips after its name, a player's shoulder emblem before the name only when one is known (no empty square). One column (Musou Mode,
+/// own row with the gold wash, bar and text (no YOU tag, owner 2026-12-11), the name centred in its column on the figures' line with a bot's skill dots under it, a player's shoulder emblem in one column
+/// at the name column's left only when one is known (no empty square). One column (Musou Mode,
 /// Warfront, free-for-all) spans both rosters' width. Columns: each the width of its tag or its digit template (fixed while the board is open), one even gap between them. A note of added content (Classic weather) goes under the window; Warfront's PROGRESSION draws inside it.
 /// Ours where the board is silent (spec "Tab scoreboard window").
 /// </summary>
@@ -21,7 +22,9 @@ public sealed partial class ScoreboardView
     // The board's geometry (1600 x 900 board pixels; geometry/07-scoreboard.json).
     // Owner 2026-12-11 ("the metallic outline ... doesn't go all the way around"): the content sits inside the frame's steel border (the picture's dark interior starts at x 282 and ends at 2662 of its
     // 2944 px: 306 and 1294 on the board), not on it as board 07's 271 to 1329 put it; the two rosters are 483 wide.
-    public const float BoardW = 1600f, BoardH = 900f, FrameW = 1200f, InnerX = 106f, InnerW = 988f, RosterGap = 22f, RosterW = (InnerW - RosterGap) / 2f;
+    // Owner 2026-12-11 ("make the scoreboards larger so that longer names fit better"): the window is 1500 wide (board 07: 1200), its painted picture kept at board 07's scale (ArtBaseW) with the two plain
+    // columns stretched (BoardFrame.Col1X0..Col2X1), so the stone, the corners, the title plate and the skulls are unchanged; 50 board px of scene stay on each side (40 px at 1280 x 720).
+    public const float BoardW = 1600f, BoardH = 900f, FrameW = 1500f, ArtBaseW = 1200f, InnerX = 106f, InnerW = FrameW - 2f * InnerX, RosterGap = 22f, RosterW = (InnerW - RosterGap) / 2f;
     const float PlateTop = 94f, PlateH = 61f, HeadTop = 169f, HeadH = 30f, RowsTop = 200f, Pitch = 32f, BottomPad = 52f, BaseH = 252f, SectionGap = 12f;
     const float EmblemW = 71f, EmblemH = 44f, PlateInset = 34f, NameInset = 12f, IconBox = 24f, IconGap = 8f;
     /// <summary>
@@ -56,7 +59,7 @@ public sealed partial class ScoreboardView
     public static float WindowHeight(int rows, bool plates, float section)
     {
         float h = BaseH + Pitch * Math.Max(1, rows) - (plates ? 0f : PlateH + 14f) + (section > 0f ? section + SectionGap : 0f);
-        return MathF.Max(h, MathF.Ceiling(BoardFrame.MinHeight(FrameW)));   // M3 review N1: the bands' full height (386), never the squeezed branch
+        return MathF.Max(h, MathF.Ceiling(BoardFrame.MinHeight(ArtBaseW)));   // M3 review N1: the bands' full height (386), never the squeezed branch
     }
 
     /// <summary>
@@ -118,12 +121,12 @@ public sealed partial class ScoreboardView
         float x0 = (BoardW - FrameW) / 2f, top = MathF.Round((BoardH - h) / 2f);
         var frameRect = BR(x0, top, FrameW, h);
         WindowRect = frameRect;
-        if (!BoardFrame.Draw(this, frameRect)) _style.Table(this, frameRect, _bs);
+        if (!BoardFrame.Draw(this, frameRect, ArtBaseW * _bs)) _style.Table(this, frameRect, _bs);
 
         // The title plate: the mode in the title level, its capitals in the plate's middle (even padding).
         if (f.Title.Length > 0)
         {
-            var plate = BoardFrame.TitlePlate(frameRect);
+            var plate = BoardFrame.TitlePlate(frameRect, ArtBaseW * _bs);
             var head = UiKit.TitleFace();
             int px = Px(TitlePx);
             string title = UiText.Caps(f.Title);
@@ -306,7 +309,7 @@ public sealed partial class ScoreboardView
     }
 
     /// <summary>The gap between a name's capitals and the skill dots under it (board px).</summary>
-    const float DotsGap = 6f;   // below the name's descenders (g, y, p reach about 0.24 em under the baseline)
+    const float DotsGap = 2.5f;   // under the capitals' foot, kept inside the row (a descender may reach the dots)
 
     /// <summary>
     /// A roster: the column tags on the header strip, then a row per player. Owner 2026-12-11: the name (one size, 20 px) with a bot's skill dots under it sits in the middle of the name column,
@@ -329,21 +332,18 @@ public sealed partial class ScoreboardView
             _style.Row(this, BR(x, ry, w, Pitch), r % 2 == 1, row.Me, _bs);
             var ink = row.Me ? UiText.HeaderGold : UiText.Bone;
             string shown = FitName(row.Name, room, CellPx);
-            float nameW = Width(_regular!, shown, CellPx);
             bool dots = row.SkillStep > 0;
-            float blockW = (icons ? IconBox + IconGap : 0f) + MathF.Max(nameW, dots ? BPipsW : 0f);
-            float bx = x + colL + (colR - colL - blockW) / 2f;
-            // Vertically: the capitals alone, or the capitals and the dots under them, centred on the row.
-            float blockH = cap + (dots ? DotsGap + BPip : 0f);
-            float capTop = ry + (Pitch - blockH) / 2f;
+            // M3 recheck (owner's eye 1, 2): a shoulder emblem keeps one column at the name column's left; the name is centred in the rest of the column on the same line as the row's figures
+            // (its capitals centred on the row, every row alike), and a bot's dots sit under it, between the capitals' foot and the row's bottom edge.
+            float nl = colL;
             if (icons)
             {
-                if (row.Icon is { } icon) DrawTextureRect(icon, BR(bx, ry + (Pitch - IconBox) / 2f, IconBox, IconBox), false);
-                bx += IconBox + IconGap;
+                if (row.Icon is { } icon) DrawTextureRect(icon, BR(x + colL, ry + (Pitch - IconBox) / 2f, IconBox, IconBox), false);
+                nl += IconBox + IconGap;
             }
-            float textW = MathF.Max(nameW, dots ? BPipsW : 0f);
-            Text(_regular!, shown, bx + textW / 2f, capTop + cap / 2f, CellPx, ink, 0);
-            if (dots) BoardPips(bx + (textW - BPipsW) / 2f, capTop + cap + DotsGap + BPip / 2f, row.SkillStep);
+            float cx = x + (nl + colR) / 2f, cy = ry + Pitch / 2f;
+            Text(_regular!, shown, cx, cy, CellPx, ink, 0);
+            if (dots) BoardPips(cx - BPipsW / 2f, MathF.Min(cy + cap / 2f + DotsGap + BPip / 2f, ry + Pitch - 1.5f - BPip / 2f), row.SkillStep);
             for (int i = 0; i < cols.Length && i < row.Cells.Length; i++) Text(_regular!, row.Cells[i], x + cols[i].X + cols[i].W / 2f, ry + Pitch / 2f, CellPx, ink, 0);
         }
     }
@@ -365,7 +365,7 @@ public sealed partial class ScoreboardView
         c.DrawRect(U(x1 - t, y0 + t, t, y1 - y0 - 2f * t), colour);
     }
 
-    const float BPip = 7f, BPipStep = 10f, BPipsW = BPipStep * 4 + BPip;   // owner 2026-12-11: the dots under the name (7 px diamonds at a 10 px step: lit and unlit readable at 1280 x 720)
+    const float BPip = 6f, BPipStep = 10f, BPipsW = BPipStep * 4 + BPip;   // owner 2026-12-11: the dots under the name (6 px diamonds at a 10 px step, under the name on the figures' line)
 
     /// <summary>A bot's skill step as five small steel diamonds (the board's size of the old <see cref="SkillPips"/>).</summary>
     void BoardPips(float x, float cy, int step)

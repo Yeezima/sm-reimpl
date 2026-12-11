@@ -17,45 +17,57 @@ public static class BoardFrame
     public const float ArtX0 = 31f, ArtX1 = 2913f, ArtY0 = 54f, ArtY1 = 1300f;
     /// <summary>The two stretching bands (overlay pixels): between the rail and the stone's aquilas, and from under the aquilas to where the stone's outline steps in.</summary>
     public const float Band1Y0 = 480f, Band1Y1 = 570f, Band2Y0 = 690f, Band2Y1 = 920f;
+    /// <summary>
+    /// Owner 2026-12-11 ("make the scoreboards larger so that longer names fit better"): the two columns that stretch when the frame is wider than its picture at the art scale (overlay pixels):
+    /// between the bottom-left corner's bevel and the top border's step up to the title plate, where the top border, the dark interior and the bottom border are all plain; and its mirror on the right.
+    /// The stone sides, the corners, the title plate with its crest and the bottom skull keep the art scale.
+    /// </summary>
+    public const float Col1X0 = 610f, Col1X1 = 780f, Col2X0 = 2164f, Col2X1 = 2334f;
     /// <summary>The title plate (overlay pixels: <see cref="FrontEnd.ConceptPanelPage.TitleRectV2"/> at 4x).</summary>
     public static readonly Rect2 TitleArt = new(1072f, 164f, 792f, 132f);
 
     static float FixedArt => (Band1Y0 - ArtY0) + (Band2Y0 - Band1Y1) + (ArtY1 - Band2Y1);
     static float BandArt => (Band1Y1 - Band1Y0) + (Band2Y1 - Band2Y0);
+    static float FixedArtX => (Col1X0 - ArtX0) + (Col2X0 - Col1X1) + (ArtX1 - Col2X1);
+    static float ColArt => (Col1X1 - Col1X0) + (Col2X1 - Col2X0);
 
-    /// <summary>The horizontal scale for a frame <paramref name="width"/> wide (pixels per overlay pixel).</summary>
-    public static float ScaleFor(float width) => width / (ArtX1 - ArtX0);
+    /// <summary>The art scale of a frame whose picture would be <paramref name="baseWidth"/> wide unstretched (drawing units per overlay pixel).</summary>
+    public static float ScaleFor(float baseWidth) => baseWidth / (ArtX1 - ArtX0);
 
-    /// <summary>The smallest height (same units as <paramref name="width"/>) the frame takes without squeezing its painted bands.</summary>
-    public static float MinHeight(float width) => FixedArt * ScaleFor(width);
+    /// <summary>The smallest height (same units as <paramref name="baseWidth"/>) the frame takes without squeezing its painted bands.</summary>
+    public static float MinHeight(float baseWidth) => FixedArt * ScaleFor(baseWidth);
 
-    /// <summary>The overlay picture with its mipmaps (drawn at about 0.4 of its size; the control draws with <c>LinearWithMipmaps</c>), or null when it is missing (the boards then draw the kit's steel table instead).</summary>
+    /// <summary>The overlay picture with its mipmaps (used only when the resampled picture cannot be made), or null when it is missing (the boards then draw the kit's steel table instead).</summary>
     public static Texture2D? Texture => PanelFrame.Texture("overlay-panel", 0);
 
-    /// <summary>Where an overlay row <paramref name="artY"/> lands in a frame drawn over <paramref name="r"/> (the same piecewise mapping the drawing uses).</summary>
-    public static float MapY(Rect2 r, float artY)
+    /// <summary>Where an overlay row <paramref name="artY"/> lands in a frame drawn over <paramref name="r"/> at the art scale of <paramref name="baseWidth"/> (the drawing's own mapping).</summary>
+    public static float MapY(Rect2 r, float artY, float baseWidth)
     {
-        var (vs, bs) = Scales(r);
-        float y = r.Position.Y;
+        var (vs, bs) = Scales(r, baseWidth);
         float Seg(float a0, float a1, float s) { float a = Math.Clamp(artY, a0, a1); return (a - a0) * s; }
-        y += Seg(ArtY0, Band1Y0, vs) + Seg(Band1Y0, Band1Y1, bs) + Seg(Band1Y1, Band2Y0, vs) + Seg(Band2Y0, Band2Y1, bs) + Seg(Band2Y1, ArtY1, vs);
-        return y;
+        return r.Position.Y + Seg(ArtY0, Band1Y0, vs) + Seg(Band1Y0, Band1Y1, bs) + Seg(Band1Y1, Band2Y0, vs) + Seg(Band2Y0, Band2Y1, bs) + Seg(Band2Y1, ArtY1, vs);
     }
 
-    /// <summary>Where an overlay column <paramref name="artX"/> lands.</summary>
-    public static float MapX(Rect2 r, float artX) => r.Position.X + (artX - ArtX0) * ScaleFor(r.Size.X);
+    /// <summary>Where an overlay column <paramref name="artX"/> lands (the stone sides and the middle at the art scale, the two plain columns stretched to the frame's width).</summary>
+    public static float MapX(Rect2 r, float artX, float baseWidth)
+    {
+        float k = ScaleFor(baseWidth);
+        float cs = MathF.Max(0f, r.Size.X - FixedArtX * k) / ColArt;   // the plain columns' scale
+        float Seg(float a0, float a1, float s) { float a = Math.Clamp(artX, a0, a1); return (a - a0) * s; }
+        return r.Position.X + Seg(ArtX0, Col1X0, k) + Seg(Col1X0, Col1X1, cs) + Seg(Col1X1, Col2X0, k) + Seg(Col2X0, Col2X1, cs) + Seg(Col2X1, ArtX1, k);
+    }
 
     /// <summary>The title plate's rectangle in a frame drawn over <paramref name="r"/>.</summary>
-    public static Rect2 TitlePlate(Rect2 r)
+    public static Rect2 TitlePlate(Rect2 r, float baseWidth)
     {
-        float x0 = MapX(r, TitleArt.Position.X), x1 = MapX(r, TitleArt.End.X), y0 = MapY(r, TitleArt.Position.Y), y1 = MapY(r, TitleArt.End.Y);
+        float x0 = MapX(r, TitleArt.Position.X, baseWidth), x1 = MapX(r, TitleArt.End.X, baseWidth), y0 = MapY(r, TitleArt.Position.Y, baseWidth), y1 = MapY(r, TitleArt.End.Y, baseWidth);
         return new Rect2(x0, y0, x1 - x0, y1 - y0);
     }
 
     /// <summary>The fixed bands' vertical scale and the stretching bands' scale for a frame over <paramref name="r"/>.</summary>
-    static (float Fixed, float Band) Scales(Rect2 r)
+    static (float Fixed, float Band) Scales(Rect2 r, float baseWidth)
     {
-        float hs = ScaleFor(r.Size.X);
+        float hs = ScaleFor(baseWidth);
         float fixedH = FixedArt * hs;
         if (r.Size.Y >= fixedH) return (hs, (r.Size.Y - fixedH) / BandArt);
         return (r.Size.Y / FixedArt, 0f);
@@ -92,83 +104,107 @@ public static class BoardFrame
     }
 
     static readonly System.Collections.Generic.Dictionary<int, ImageTexture> Sized = new();
+    static System.Threading.Tasks.Task<Image>? _job;
+    static int _jobWidth;
 
     /// <summary>
-    /// The (patched, trimmed) picture resampled once with Lanczos to <paramref name="pixelWidth"/> window pixels wide (its height in proportion), no mipmaps: drawn 1:1 it is sharp without the stair-stepped
-    /// edges and the blur of a 0.4 mipmapped draw. A few widths are kept (a window resize makes a new one).
+    /// The (patched, trimmed) picture resampled with Lanczos to <paramref name="pixelWidth"/> window pixels wide (its height in proportion), no mipmaps: drawn 1:1 it is sharp without the stair-stepped
+    /// edges and the blur of a 0.4 mipmapped draw. M3 recheck U4: the resample runs on a worker thread, one at a time (a window being dragged gets the size it ends at); until it is ready this returns
+    /// null and the frame is drawn from the mipmapped picture. Two widths are kept.
     /// </summary>
     public static ImageTexture? TextureAt(int pixelWidth)
     {
         if (pixelWidth < 16) return null;
         if (Sized.TryGetValue(pixelWidth, out var t)) return t;
-        if (Patched() is not { } src) return null;
-        var img = (Image)src.Duplicate();
-        img.Resize(pixelWidth, Math.Max(1, Mathf.RoundToInt(src.GetHeight() * pixelWidth / (float)src.GetWidth())), Image.Interpolation.Lanczos);
-        if (Sized.Count >= 4) Sized.Clear();
-        return Sized[pixelWidth] = ImageTexture.CreateFromImage(img);
+        if (_job is { IsCompleted: true } done)
+        {
+            if (done.IsCompletedSuccessfully && done.Result is { } img)
+            {
+                if (Sized.Count >= 2) Sized.Clear();
+                Sized[_jobWidth] = ImageTexture.CreateFromImage(img);
+            }
+            else GD.PrintErr("board frame: the resample failed (" + done.Exception?.GetBaseException().Message + "); the mipmapped picture is drawn");
+            _job = null;
+            if (Sized.TryGetValue(pixelWidth, out t)) return t;
+        }
+        if (_job is null && Patched() is { } src)
+        {
+            _jobWidth = pixelWidth;
+            int h = Math.Max(1, Mathf.RoundToInt(src.GetHeight() * pixelWidth / (float)src.GetWidth()));
+            _job = System.Threading.Tasks.Task.Run(() =>
+            {
+                var copy = (Image)src.Duplicate();
+                copy.Resize(pixelWidth, h, Image.Interpolation.Lanczos);
+                return copy;
+            });
+        }
+        return null;
     }
 
     /// <summary>Window pixels per drawing unit of <paramref name="c"/> (the menus' content scale times the control's own transform; 1 in a match).</summary>
     public static float PixelScale(CanvasItem c) => c.GetViewport().GetFinalTransform().Scale.X * c.GetGlobalTransformWithCanvas().Scale.X;
 
-    /// <summary>Makes the picture for a frame <paramref name="width"/> drawing units wide ahead of its first draw (the resample takes a moment).</summary>
-    public static void Warm(CanvasItem c, float width) => TextureAt(Mathf.RoundToInt(width * PixelScale(c)));
+    /// <summary>Makes the picture for a frame at the art scale of <paramref name="baseWidth"/> drawing units ahead of its first draw (the resample takes a moment).</summary>
+    public static void Warm(CanvasItem c, float baseWidth) => TextureAt(Mathf.RoundToInt(baseWidth * PixelScale(c)));
 
-    /// <summary>Draws the frame over <paramref name="r"/> into <paramref name="c"/>; false when the picture is missing.</summary>
-    public static bool Draw(Control c, Rect2 r, float alpha = 1f)
+    /// <summary>
+    /// Draws the frame over <paramref name="r"/> into <paramref name="c"/> at the art scale of <paramref name="baseWidth"/> (the frame's width when its picture is not stretched sideways); false when the
+    /// picture is missing. The resampled picture is cut in 5 x 5 pieces: the fixed rows and columns land 1:1 on whole window pixels, the plain rows and columns stretch.
+    /// </summary>
+    public static bool Draw(Control c, Rect2 r, float baseWidth, float alpha = 1f)
     {
         float px = PixelScale(c);
         if (px <= 0f) px = 1f;
-        // On whole window pixels: the frame's corner and width, so the resampled picture lands 1:1.
-        var pos = new Vector2(MathF.Round(r.Position.X * px), MathF.Round(r.Position.Y * px)) / px;
-        int pw = Mathf.RoundToInt(r.Size.X * px);
-        r = new Rect2(pos, new Vector2(pw / px, r.Size.Y));
-        if (TextureAt(pw) is not { } tex) return DrawMipmapped(c, r, alpha);
-        var (vs, bs) = Scales(r);
-        var tint = new Color(1f, 1f, 1f, alpha);
-        float kk = tex.GetHeight() / (ArtY1 - ArtY0);   // texture rows per overlay row
-        float[] art = [ArtY0, Band1Y0, Band1Y1, Band2Y0, Band2Y1, ArtY1];
-        var rows = new int[art.Length];
-        for (int i = 0; i < art.Length; i++) rows[i] = Mathf.RoundToInt((art[i] - ArtY0) * kk);
-        bool squeezed = vs < ScaleFor(r.Size.X) - 0.0001f;
-        float fixedPx = 0f;
-        for (int i = 0; i < 5; i += 2) fixedPx += rows[i + 1] - rows[i];   // bands 0, 2, 4 are fixed
-        float stretchPx = MathF.Max(0f, MathF.Round(r.Size.Y * px) - fixedPx);
-        float bandArtPx = (rows[2] - rows[1]) + (rows[4] - rows[3]);
-        float y = MathF.Round(r.Position.Y * px);
-        for (int i = 0; i < 5; i++)
-        {
-            int r0 = rows[i], r1 = rows[i + 1];
-            if (r1 <= r0) continue;
-            float h = i % 2 == 0
-                ? (squeezed ? (r1 - r0) * (r.Size.Y * px) / (fixedPx + 0.0001f) : r1 - r0)   // fixed: 1:1 (squeezed evenly below the fixed height)
-                : (squeezed || bandArtPx <= 0f ? 0f : MathF.Round(stretchPx * (r1 - r0) / bandArtPx));
-            if (h <= 0.01f) continue;
-            c.DrawTextureRectRegion(tex, new Rect2(pos.X, y / px, pw / px, h / px), new Rect2(0f, r0, tex.GetWidth(), r1 - r0), tint);
-            y += h;
-        }
+        var pos = new Vector2(MathF.Round(r.Position.X * px), MathF.Round(r.Position.Y * px));   // window pixels
+        int pw = Mathf.RoundToInt(r.Size.X * px), ph = Mathf.RoundToInt(r.Size.Y * px);
+        int basePx = Mathf.RoundToInt(baseWidth * px);
+        if (TextureAt(basePx) is { } sharp) { DrawPieces(c, sharp, Vector2.Zero, sharp.GetWidth() / (ArtX1 - ArtX0), basePx, pos, pw, ph, px, alpha); return true; }
+        // The resample is not ready yet (a worker makes it): the mipmapped picture with the same cut this frame, and one more draw asked for so the sharp one replaces it.
+        if (Texture is not { } soft) return false;
+        DrawPieces(c, soft, new Vector2(ArtX0, ArtY0), 1f, basePx, pos, pw, ph, px, alpha);
+        Callable.From(c.QueueRedraw).CallDeferred();
         return true;
     }
 
-    /// <summary>The frame drawn from the mipmapped picture (before the owner's 2026-12-11 note; used only if the resample is not possible).</summary>
-    static bool DrawMipmapped(Control c, Rect2 r, float alpha)
+    /// <summary>
+    /// The frame cut in 5 x 5 pieces from <paramref name="tex"/> (its overlay pixels start at <paramref name="origin"/>, <paramref name="kk"/> texture pixels per overlay pixel): the fixed rows and
+    /// columns at the art scale (<paramref name="basePx"/> window pixels for the unstretched width; 1:1 for the resampled picture), the plain ones stretched to the window's size, on whole pixels.
+    /// </summary>
+    static void DrawPieces(Control c, Texture2D tex, Vector2 origin, float kk, int basePx, Vector2 pos, int pw, int ph, float px, float alpha)
     {
-        if (Texture is not { } tex) return false;
-        var (vs, bs) = Scales(r);
         var tint = new Color(1f, 1f, 1f, alpha);
-        float y = r.Position.Y;
-        void Band(float a0, float a1, float s)
+        float scale = basePx / ((ArtX1 - ArtX0) * kk);   // window pixels per texture pixel in the fixed pieces (1 for the resampled picture)
+        float[] Edges(float[] art, float a0, float o) { var e = new float[art.Length]; for (int i = 0; i < art.Length; i++) e[i] = o + MathF.Round((art[i] - a0) * kk); return e; }
+        var rows = Edges([ArtY0, Band1Y0, Band1Y1, Band2Y0, Band2Y1, ArtY1], ArtY0, origin.Y);
+        var cols = Edges([ArtX0, Col1X0, Col1X1, Col2X0, Col2X1, ArtX1], ArtX0, origin.X);
+        rows[^1] = MathF.Min(rows[^1], tex.GetHeight()); cols[^1] = MathF.Min(cols[^1], tex.GetWidth());
+        // The sizes of the five pieces each way, in window pixels: fixed ones at the art scale, plain ones share what is left (squeezed evenly when there is less than the fixed size).
+        float[] Sizes(float[] e, int total)
         {
-            float h = (a1 - a0) * s;
-            if (h <= 0.01f) return;
-            c.DrawTextureRectRegion(tex, new Rect2(r.Position.X, y, r.Size.X, h), new Rect2(ArtX0, a0, ArtX1 - ArtX0, a1 - a0), tint);
-            y += h;
+            var sz = new float[5];
+            float fixedPx = MathF.Round(((e[1] - e[0]) + (e[3] - e[2]) + (e[5] - e[4])) * scale), plainSrc = (e[2] - e[1]) + (e[4] - e[3]);
+            float left = total - fixedPx;
+            for (int i = 0; i < 5; i++)
+            {
+                float n = e[i + 1] - e[i];
+                sz[i] = left < 0f ? (i % 2 == 0 ? MathF.Round(n * scale * total / MathF.Max(1f, fixedPx)) : 0f) : i % 2 == 0 ? MathF.Round(n * scale) : plainSrc <= 0f ? 0f : MathF.Round(left * n / plainSrc);
+            }
+            float sum = 0f; foreach (var v in sz) sum += v;
+            sz[left < 0f ? 2 : 3] += total - sum;   // rounding goes into a middle piece
+            return sz;
         }
-        Band(ArtY0, Band1Y0, vs);
-        Band(Band1Y0, Band1Y1, bs);
-        Band(Band1Y1, Band2Y0, vs);
-        Band(Band2Y0, Band2Y1, bs);
-        Band(Band2Y1, ArtY1, vs);
-        return true;
+        var hs = Sizes(rows, ph); var ws = Sizes(cols, pw);
+        float y = pos.Y;
+        for (int i = 0; i < 5; i++)
+        {
+            float x = pos.X;
+            for (int j = 0; j < 5; j++)
+            {
+                if (hs[i] > 0.01f && ws[j] > 0.01f && rows[i + 1] > rows[i] && cols[j + 1] > cols[j])
+                    c.DrawTextureRectRegion(tex, new Rect2(x / px, y / px, ws[j] / px, hs[i] / px), new Rect2(cols[j], rows[i], cols[j + 1] - cols[j], rows[i + 1] - rows[i]), tint);
+                x += ws[j];
+            }
+            y += hs[i];
+        }
     }
 }

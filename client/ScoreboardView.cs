@@ -109,7 +109,7 @@ public sealed partial class ScoreboardView : Control
     {
         if (!IsInsideTree()) return;
         var size = GetViewportRect().Size;
-        BoardFrame.Warm(this, 1200f * MathF.Min(size.X / 1600f, size.Y / 900f));
+        BoardFrame.Warm(this, ArtBaseW * MathF.Min(size.X / BoardW, size.Y / BoardH));
     }
 
     public override void _Process(double delta) => QueueRedraw();

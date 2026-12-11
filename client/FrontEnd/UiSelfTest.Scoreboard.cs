@@ -30,8 +30,9 @@ public sealed partial class UiSelfTest
         var c100 = ScoreboardView.ColumnsFor(heads4, temps4, [["99", "10", "1000", "100"]], tagFont, rowFont, rw);
         Check("scoreboard: ping 99 / 100, kills 9 / 99, score 999 / 1000 give the same columns", c99.SequenceEqual(c100), string.Join(", ", c99.Select(c => $"{c.X:F1}")) + " / " + string.Join(", ", c100.Select(c => $"{c.X:F1}")));
         float room = ScoreboardView.NameRoom(c99, rw, false), roomIcons = ScoreboardView.NameRoom(c99, rw, true);
-        Check("scoreboard: with four columns a name has about 224 px at 20 px (Thrall of Khorne and Apothecary Dray whole, also beside a shoulder emblem)",
-            room > 215f && rowFont.GetStringSize("Apothecary Dray", HorizontalAlignment.Left, -1, 20).X <= roomIcons, $"room {room:F1}, with emblems {roomIcons:F1}");
+        // Owner 2026-12-11 ("make the scoreboards larger so that longer names fit better"): a 24-character name (the longest a nickname takes) at 20 px: in capitals beside no emblem, mixed case beside one.
+        Check("scoreboard: the wider window gives a name about 374 px: 24 capitals whole, and 24 mixed-case characters beside a shoulder emblem",
+            rowFont.GetStringSize("BROTHER MAXIMUS AURELIAN", HorizontalAlignment.Left, -1, 20).X <= room && rowFont.GetStringSize("Vet. Sergeant Aurelianus", HorizontalAlignment.Left, -1, 20).X <= roomIcons, $"room {room:F1}, with emblems {roomIcons:F1}");
         // T1: the count-up's templates are keyed by column (DEATHS 00, SCORE 0000), not by position.
         var cu = ScoreboardView.ColumnsFor(["KILLS", "DEATHS", "SCORE"], ["00", "00", "0000"], [], tagFont, rowFont, ScoreboardView.InnerW);
         Check("count-up: SCORE gets the four-digit template, DEATHS the two-digit one", cu[2].W > cu[1].W, string.Join(", ", cu.Select(c => $"{c.W:F1}")));
@@ -41,9 +42,11 @@ public sealed partial class UiSelfTest
         Check("scoreboard: titles WARFRONT / FREE FOR ALL / none / SEIZE GROUND / ANNIHILATION",
             ScoreboardView.TitleFor("WARFRONT", true, true, false) == "WARFRONT" && ScoreboardView.TitleFor("", false, true, false) == "FREE FOR ALL" && ScoreboardView.TitleFor("", true, true, true) == ""
             && ScoreboardView.TitleFor("", true, false, true) == "SEIZE GROUND" && ScoreboardView.TitleFor("", true, false, false) == "ANNIHILATION");
-        // The note wraps within the window's inner width (M3 review C3): the live battle record note takes two lines.
-        var noteLines = ScoreboardView.Wrap(Customizer.UiText.RowFont, MatchSummaryView.SourceNote, 1058f, 20);
-        Check("battle record: the live note wraps within the 1058 px inner width", noteLines.Count >= 2 && noteLines.All(l => Customizer.UiText.RowFont.GetStringSize(l, HorizontalAlignment.Left, -1, 20).X <= 1058f), string.Join(" | ", noteLines));
+        // The note wraps within the window's inner width (M3 review C3); a note longer than the room takes two balanced lines.
+        var noteLines = ScoreboardView.Wrap(Customizer.UiText.RowFont, MatchSummaryView.SourceNote, ScoreboardView.InnerW, 20);
+        var narrow = ScoreboardView.Wrap(Customizer.UiText.RowFont, MatchSummaryView.SourceNote, 1000f, 20);
+        Check("note: a note wider than its room wraps in two lines, each inside it", narrow.Count == 2 && narrow.All(l => Customizer.UiText.RowFont.GetStringSize(l, HorizontalAlignment.Left, -1, 20).X <= 1000f), string.Join(" | ", narrow));
+        Check("battle record: the live note keeps within the window's inner width (one line in the 1500 window, two would wrap evenly)", noteLines.Count >= 1 && noteLines.All(l => Customizer.UiText.RowFont.GetStringSize(l, HorizontalAlignment.Left, -1, 20).X <= ScoreboardView.InnerW), string.Join(" | ", noteLines));
 
         // A live 8v8 board and a one-column board with a section: centred, the scene round all four edges, the section inside the window.
         var art = Customizer.BoardFrame.Texture;
@@ -66,8 +69,8 @@ public sealed partial class UiSelfTest
             var vp = view.GetViewportRect().Size;
             var w = view.WindowRect;
             float left = w.Position.X, right = vp.X - w.End.X, top = w.Position.Y, bottom = vp.Y - w.End.Y;
-            Check($"scoreboard {name}: the window is centred with scene round all four edges (3/4 of the width)",
-                w.Size.X > 0f && Math.Abs(left - right) <= 1.5f && Math.Abs(top - bottom) <= 1.5f && left > 0f && top > 0f && Math.Abs(w.Size.X / vp.X - 0.75f) < 0.01f, $"window {w}, viewport {vp}");
+            Check($"scoreboard {name}: the window is centred with scene round all four edges (1500 of the 1600 board: 15/16 of the width)",
+                w.Size.X > 0f && Math.Abs(left - right) <= 1.5f && Math.Abs(top - bottom) <= 1.5f && left > 0f && top > 0f && Math.Abs(w.Size.X / vp.X - 0.9375f) < 0.01f, $"window {w}, viewport {vp}");
             if (section > 0f)
                 Check("scoreboard: added content's section is drawn inside the window under the rows", drawn && w.Encloses(view.SectionRect) && view.SectionRect.Size.Y > 0f, $"section {view.SectionRect}, window {w}");
             view.QueueFree();
