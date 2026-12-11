@@ -13,6 +13,8 @@ namespace SmClient;
 /// The layout, the columns and the numbers are the 2026-11-07 ones: each side's big score at the top (with the side's name and, when its picture is here, its emblem) and "VS" between them, a header row of the
 /// stats' names, and a row per player: the player's icon (its shoulder emblem as it joined, grey), name, then the numbers. One column when the match has one side (Musou Mode, free-for-all), with a label
 /// over its total. Laid out on a 1920 x 1080 stage scaled to the window. What it shows comes in <see cref="Frame"/>, built by the networked view each frame.
+/// <para>That look is kept as <see cref="DrawOld"/> under <c>--old-scoreboard</c>. Since classic-ui-1210 M3 the board is the approved board 07's painted window (ScoreboardView.Board.cs): no "VS", a
+/// 1600 x 900 board, the mode on a title plate, emblems on the side plates, the rosters in the menus' text ramp.</para>
 /// </summary>
 public sealed partial class ScoreboardView : Control
 {
@@ -48,7 +50,7 @@ public sealed partial class ScoreboardView : Control
         public string[] Headers = [];
         /// <summary>The words over the single column's total (RUN SCORE in Musou Mode); empty draws none.</summary>
         public string SingleLabel = "";
-        /// <summary>A line of small text centred above the score plates (added content's note: Classic weather, W3); empty draws none.</summary>
+        /// <summary>A line of small text (added content's note: Classic weather, W3): under the window since M3, wrapped to its inner width (above the score plates under --old-scoreboard); empty draws none.</summary>
         public string Note = "";
         /// <summary>classic-ui-1210 M3: the words on the window's title plate (the mode: SEIZE GROUND, ANNIHILATION, WARFRONT); empty leaves the plate bare.</summary>
         public string Title = "";

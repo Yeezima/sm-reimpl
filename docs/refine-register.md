@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5155 spec table rows: **3899 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 968 rows of the changes document.
+Scanned 5156 spec table rows: **3900 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 968 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 5155 spec table rows: **3899 tagged**, 822 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
-| HUD and hit feedback (critical) | 148 | 142 | 97 | 20 | 0 |
+| HUD and hit feedback (critical) | 149 | 143 | 97 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,13 +53,13 @@ Scanned 5155 spec table rows: **3899 tagged**, 822 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 458 | 452 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3899** | 3563 | 2618 | 1162 | 37 |
+| **All areas** | **3900** | 3564 | 2618 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2622 |
+| kind: ours | 2623 |
 | confidence: medium | 1323 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
@@ -2154,7 +2154,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (148)
+### HUD and hit feedback (gameplay-critical) (149)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2403,9 +2403,10 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-11A443DF` | Tab scoreboard window | one window centred in the screen, 1200 px wide on the 1600 x 900 board (scaled uniformly to the window), 252 + 32 per row of the fuller side high (8v8: 508), never under the painted frame's fixed bands (386: up to four rows the window keeps that height, the… (board px) | kind: ours | approved board 07 (the 1v1 sample's 284 px is not reached: the painted bands need 386) | Tab scoreboard window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: one window centred in the screen, 1200 px wide on the 1600 x 900… | ☐ |
-| `R-16410F57` | Tab scoreboard layout | inside the window, from its top: the mode on the title plate (SEIZE GROUND, ANNIHILATION, FREE FOR ALL, WARFRONT); at +94 a plate per side (the menus' plate, 518 x 61, 22 apart), emblem 71 x 44 fitted without stretching at the plate's inset (34), the side's… (board px) | kind: ours | approved board 07 (plate inset ours: the board's 23 / 27 put words on the plate's rivets) | Tab scoreboard layout: compare with SM1 with side-by-side screenshots in the same spot. Ours: inside the window, from its top: the mode on the title plate (SEIZE… | ☐ |
-| `R-59522584` | Tab scoreboard columns | KILLS, DEATHS, RATIO, ASSISTS, SCORE, PING centred in columns 48, 50, 50, 54, 74, 65 px wide at the roster's right end (fewer columns keep the right-most widths); the name from 12 px in, shortened with "..." before the first column, after it the YOU tag (own… (board px) | kind: ours | approved board 07 | Tab scoreboard columns: compare with SM1 with side-by-side screenshots in the same spot. Ours: KILLS, DEATHS, RATIO, ASSISTS, SCORE, PING centred in columns 48, 50… | ☐ |
+| `R-11A443DF` | Tab scoreboard window | one window centred in the screen, 1200 px wide on the 1600 x 900 board (scaled uniformly to the window), 252 + 32 per row of the fuller side high (8v8: 508), never under the painted frame's fixed bands (386, rounded up: up to four rows the window keeps that… (board px) | kind: ours | approved board 07 (the 1v1 sample's 284 px is not reached: the painted bands need 386) | Tab scoreboard window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: one window centred in the screen, 1200 px wide on the 1600 x 900… | ☐ |
+| `R-16410F57` | Tab scoreboard layout | inside the window, from its top: the mode on the title plate (WARFRONT from added content; FREE FOR ALL without teams; none for a one-column team board, the archived Musou Mode; else SEIZE GROUND or ANNIHILATION: `ScoreboardView.TitleFor`); at +94 a plate per… (board px) | kind: ours | approved board 07 (plate inset ours: the board's 23 / 27 put words on the plate's rivets) | Tab scoreboard layout: compare with SM1 with side-by-side screenshots in the same spot. Ours: inside the window, from its top: the mode on the title plate… | ☐ |
+| `R-59522584` | Tab scoreboard columns | KILLS, DEATHS, RATIO, ASSISTS, SCORE, PING (the install's words), each column as wide as its content (the wider of its tag and the widest figure on the board) plus one even gap of 12 px, packed against the roster's right end with the last content 12 px from… (board px) | kind: ours | approved board 07 (widths), M3 review: even spacing between the tags | Tab scoreboard columns: compare with SM1 with side-by-side screenshots in the same spot. Ours: KILLS, DEATHS, RATIO, ASSISTS, SCORE, PING (the install's words)… | ☐ |
+| `R-2230E395` | Tab scoreboard names | as typed, 20 px DejaVu Sans Bold when every name on the board fits its room; when one does not, every name on the board takes the next level of the ramp (15 px, one name size per board), and a name still too long ends in one ellipsis character (px at 1600 x 900) | kind: ours | M3 review (owner's eye: names were cut hard, bot rows to about five letters) | Tab scoreboard names: compare with SM1 with side-by-side screenshots in the same spot. Ours: as typed, 20 px DejaVu Sans Bold when every name on the board fits… | ☐ |
 | `R-C588E1BA` | Tab scoreboard text | title 45 px Oswald capitals in bone, ink-centred on the plate with an engraved shadow; side names 25 px Oswald capitals bone; scores 40 px Oswald in header gold (#F2CC81; the board's compact plate draws 39); column tags 15 px Oswald capitals gold; names (as… (px at 1600 x 900) | kind: ours | M0 ramp, owner defaults 2026-12-10; approved board 07 | Tab scoreboard text: compare with SM1 with side-by-side screenshots in the same spot. Ours: title 45 px Oswald capitals in bone, ink-centred on the plate with an… | ☐ |
 | `R-4240186A` | Tab scoreboard emblems | the install's aquila (`hud_i7` 4, 170, 148 x 50) and Chaos star (79, 2, 103 x 83) on the side's plate, made white by brightness and drawn in the viewer's ally or enemy colour of OPTIONS, HUD, TEAM COLOURS (a spectator: the Space Marines as allies); the… (px of the 256 x 256 sheet) | kind: ours | approved board 07, handoff "Scoreboard" | Tab scoreboard emblems: compare with SM1 with side-by-side screenshots in the same spot. Ours: the install's aquila (hud_i7 4, 170, 148 x 50) and Chaos star (79, 2… | ☐ |
 
@@ -5818,7 +5819,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-86ADC96E` | Own row | the gold wash and the 5 px gold bar of before, the row's text in header gold, a YOU tag after the name (15 px Oswald gold in a thin gold box, 6 px each side, 20 px high) (board px) | kind: ours | approved board 07 | Own row: compare with SM1 by feel or video. Ours: the gold wash and the 5 px gold bar of before, the row's text in… | ☐ |
-| `R-B81EA03D` | Added content in the window | Classic weather's line under the window (20 px, the hint colour); Warfront's PROGRESSION (level, XP bar, the five card counts) inside the window 12 px under the rows: two 30 px tag strips and two 32 px rows, 1058 wide, the tags 15 px Oswald gold, the figures… (board px) | kind: ours | ours (Warfront is added content) | Added content in the window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Classic weather's line under the window (20 px, the hint colour)… | ☐ |
+| `R-B81EA03D` | Added content in the window | Classic weather's line under the window (20 px, the hint colour, wrapped to the 1058 px inner width, 26 px leading, on a dark translucent backing 12 px round the lines); Warfront's PROGRESSION (level, XP bar, the five card counts) inside the window 12 px… (board px) | kind: ours | ours (Warfront is added content) | Added content in the window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Classic weather's line under the window (20 px, the hint colour… | ☐ |
 | `R-AC47038C` | Count-up window | the scoreboard's window (four rows: 386 high) rising 50 px into place while it fades in over the first intro; MATCH RESULTS on the title plate; two plates: the viewer's side (Team Score, counting in the first stage) and beside it the other side's score in the… (board px, s) | kind: ours | ours; the stages and their lengths unchanged | Count-up window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the scoreboard's window (four rows: 386 high) rising 50 px into place… | ☐ |
 | `R-E1056201` | Battle record window | the same window; MATCH RESULTS on the title plate; the original's tabs on the plates' row: Scoreboard on the dark plate, Battle Record on the gold plate (25 px DejaVu Sans Bold, Title Case, centred; ink on gold); the rows 32 high: the label (Title Case) from… (board px, s) | kind: ours | ours; rows and words unchanged | Battle record window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the same window; MATCH RESULTS on the title plate; the original's… | ☐ |
 

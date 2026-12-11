@@ -22,8 +22,11 @@ public sealed partial class ScoreboardView
     const float BoardW = 1600f, BoardH = 900f, FrameW = 1200f, InnerX = 71f, InnerW = 1058f, RosterW = 518f, RosterGap = 22f;
     const float PlateTop = 94f, PlateH = 61f, HeadTop = 169f, HeadH = 30f, RowsTop = 200f, Pitch = 32f, BottomPad = 52f, BaseH = 252f, SectionGap = 12f;
     const float EmblemW = 71f, EmblemH = 44f, PlateInset = 34f, NameInset = 12f, IconBox = 24f, IconGap = 8f;
-    /// <summary>The six columns of the board, from the roster's left edge: kills, deaths, ratio, assists, score, ping (left, width).</summary>
-    static readonly float[] ColW6 = [48f, 50f, 50f, 54f, 74f, 65f];
+    /// <summary>
+    /// M3 review (owner's eye: "column tags touch"): the even gap between two columns' contents (the wider of the tag and the widest figure), and the inset of the last column's content from the roster's
+    /// right edge. With the six Classic columns the block is about 340 px, board 07's 341.
+    /// </summary>
+    public const float ColGap = 12f, ColRightInset = 12f;
     // Text levels at 1600 x 900 (window pixels): the title (54 at 1080), the plate's name (30), the score (48: the board's compact plate, 39 drawn there), cells (24), tags (18).
     const int TitlePx = 45, NamePx = 25, ScorePx = 40, CellPx = 20, TagPx = 15;
 
@@ -40,26 +43,49 @@ public sealed partial class ScoreboardView
     Vector2 B(float x, float y) => _bo + new Vector2(x, y) * _bs;
     Rect2 BR(float x, float y, float w, float h) => new(B(x, y), new Vector2(w, h) * _bs);
 
+    /// <summary>
+    /// The window's title (M3 review C2): added content's own (<paramref name="extras"/>, Warfront's WARFRONT) when it gives one; else FREE FOR ALL without teams, nothing for a one-column team board
+    /// (the archived Musou Mode), else the Classic mode.
+    /// </summary>
+    public static string TitleFor(string extras, bool teams, bool single, bool seize) =>
+        extras.Length > 0 ? extras : !teams ? "FREE FOR ALL" : single ? "" : seize ? "SEIZE GROUND" : "ANNIHILATION";
+
     /// <summary>The window's height in board pixels for a board with <paramref name="rows"/> rows in its fuller column (the board's 252 + 32 n, never under the painted window's fixed bands).</summary>
     public static float WindowHeight(int rows, bool plates, float section)
     {
         float h = BaseH + Pitch * Math.Max(1, rows) - (plates ? 0f : PlateH + 14f) + (section > 0f ? section + SectionGap : 0f);
-        return MathF.Max(h, MathF.Floor(BoardFrame.MinHeight(FrameW)));
+        return MathF.Max(h, MathF.Ceiling(BoardFrame.MinHeight(FrameW)));   // M3 review N1: the bands' full height (386), never the squeezed branch
     }
 
-    /// <summary>The columns' left edges and widths inside a roster <paramref name="rosterW"/> wide: the board's six, or the right-most of them for fewer (score and ping stay the widest).</summary>
-    public static (float X, float W)[] Columns(int count, float rosterW)
+    /// <summary>
+    /// The columns' left edges and widths inside a roster <paramref name="rosterW"/> wide (M3 review): each column as wide as its content (<paramref name="needs"/>: the wider of its tag and its widest figure)
+    /// plus <see cref="ColGap"/>, packed against the right edge so the last content ends <see cref="ColRightInset"/> from it; so every two neighbouring columns' contents are the same distance apart.
+    /// </summary>
+    public static (float X, float W)[] Columns(float[] needs, float rosterW)
     {
-        var cols = new (float, float)[count];
-        float x = rosterW;
-        for (int i = count - 1; i >= 0; i--)
+        var cols = new (float, float)[needs.Length];
+        float x = rosterW - ColRightInset + ColGap / 2f;
+        for (int i = needs.Length - 1; i >= 0; i--)
         {
-            int k = 6 - (count - i);   // the board's column of the same place from the right
-            float w = k >= 0 ? ColW6[k] : 50f;
+            float w = needs[i] + ColGap;
             x -= w;
             cols[i] = (x, w);
         }
         return cols;
+    }
+
+    /// <summary>The columns of a frame: every column's need measured on the tags (15 px Oswald) and on both sides' figures (20 px row face), so the two rosters line up.</summary>
+    (float X, float W)[] ColumnsOf(ScoreboardFrame f, float rosterW)
+    {
+        var needs = new float[f.Headers.Length];
+        for (int i = 0; i < needs.Length; i++)
+        {
+            needs[i] = Width(_tag!, UiText.Caps(f.Headers[i]), TagPx);
+            foreach (var side in f.Sides)
+                foreach (var row in side.Rows)
+                    if (i < row.Cells.Length) needs[i] = MathF.Max(needs[i], Width(_regular!, row.Cells[i], CellPx));
+        }
+        return Columns(needs, rosterW);
     }
 
     public override void _Draw()
@@ -99,19 +125,22 @@ public sealed partial class ScoreboardView
         float ix = x0 + InnerX;
         float rosterTop = top + (plates ? RowsTop - HeadH - 1f : RowsTop - HeadH - 1f - PlateH - 14f);
         bool icons = f.Sides.Any(s => s.Rows.Any(r => r.Icon is not null));
+        float rw = pair ? RosterW : InnerW;
+        var cols = ColumnsOf(f, rw);
+        int namePx = NameLevel(f, cols, rw, icons);
         if (pair)
         {
             for (int k = 0; k < 2; k++)
             {
                 float rx = ix + k * (RosterW + RosterGap);
                 SidePlate(rx, top + PlateTop, RosterW, f.Sides[k].Name, f.Sides[k].Emblem, f.Sides[k].EmblemTint, f.Sides[k].Score);
-                Roster(f, f.Sides[k], rx, rosterTop, RosterW, icons);
+                Roster(f, f.Sides[k], rx, rosterTop, RosterW, icons, cols, namePx);
             }
         }
         else
         {
             if (plates) SidePlate(ix, top + PlateTop, InnerW, f.SingleLabel, null, null, f.Sides[0].Score);
-            Roster(f, f.Sides[0], ix, rosterTop, InnerW, icons);
+            Roster(f, f.Sides[0], ix, rosterTop, InnerW, icons, cols, namePx);
         }
 
         SectionRect = new Rect2();
@@ -121,10 +150,37 @@ public sealed partial class ScoreboardView
             SectionRect = BR(ix, sy, InnerW, f.SectionHeight);
             section(this, SectionRect, _bs);
         }
-        if (f.Note.Length > 0) Text(_regular, UiText.Small(f.Note), BoardW / 2f, top + h + 22f, CellPx, UiText.Hint, 0);
+        if (f.Note.Length > 0)
+        {
+            var lines = Wrap(_regular, UiText.Small(f.Note), InnerW, CellPx);   // M3 review C3: the note stays within the window's inner width, in as many lines as it needs
+            float widest = 0f; foreach (var l in lines) widest = MathF.Max(widest, Width(_regular, l, CellPx));
+            NoteBacking(this, BR(BoardW / 2f - widest / 2f - NotePad, top + h + 22f - NoteLeading / 2f - NotePad / 2f, widest + 2f * NotePad, lines.Count * NoteLeading + NotePad));
+            for (int i = 0; i < lines.Count; i++) Text(_regular, lines[i], BoardW / 2f, top + h + 22f + i * NoteLeading, CellPx, UiText.Hint, 0);
+        }
     }
 
-    static readonly Dictionary<(ulong, int, int), ImageTexture> Emblems = new();
+    /// <summary>The line pitch of a wrapped note under the window (board px), and the even padding of its backing round the lines.</summary>
+    public const float NoteLeading = 26f, NotePad = 12f;
+
+    /// <summary>The note's backing: a dark wash (the rows' warm black, translucent) so the line reads over any scene (M3 review C3).</summary>
+    public static void NoteBacking(Control c, Rect2 r) => c.DrawRect(r, new Color(0.03f, 0.03f, 0.03f, 0.62f));
+
+    /// <summary>A text broken at spaces into lines no wider than <paramref name="room"/> board pixels at <paramref name="size"/> (a single word longer than the room stays whole).</summary>
+    public static List<string> Wrap(Font font, string text, float room, int size)
+    {
+        var lines = new List<string>();
+        string line = "";
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string tryLine = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && font.GetStringSize(tryLine, HorizontalAlignment.Left, -1, size).X > room) { lines.Add(line); line = word; }
+            else line = tryLine;
+        }
+        if (line.Length > 0) lines.Add(line);
+        return lines;
+    }
+
+    static readonly Dictionary<(ulong, int, int), ImageTexture?> Emblems = new();
 
     /// <summary>
     /// A side's emblem for the plate (board 07): the install's sprite (<see cref="SmContent.HudSprites.Aquila"/> or <see cref="SmContent.HudSprites.ChaosStar"/>, regions scaled from the sprite's reference sheet to
@@ -134,11 +190,11 @@ public sealed partial class ScoreboardView
     {
         if (sheet is null) return null;
         var key = (sheet.GetRid().Id, sprite.X, sprite.Y);
-        if (Emblems.TryGetValue(key, out var made)) return made;
+        if (Emblems.TryGetValue(key, out var made)) return made;   // a failure is remembered too (M3 review N3: no retry and no error line every frame)
         try
         {
             var image = sheet.GetImage();
-            if (image is null) return null;
+            if (image is null) return Emblems[key] = null;
             image = (Image)image.Duplicate();
             if (image.IsCompressed()) image.Decompress();
             if (image.HasMipmaps()) image.ClearMipmaps();
@@ -146,7 +202,7 @@ public sealed partial class ScoreboardView
             float kx = image.GetWidth() / (float)Math.Max(1, sprite.TextureWidth), ky = image.GetHeight() / (float)Math.Max(1, sprite.TextureHeight);
             var rect = new Rect2I(Mathf.RoundToInt(sprite.X * kx), Mathf.RoundToInt(sprite.Y * ky), Math.Max(1, Mathf.RoundToInt(sprite.Width * kx)), Math.Max(1, Mathf.RoundToInt(sprite.Height * ky)));
             rect = rect.Intersection(new Rect2I(0, 0, image.GetWidth(), image.GetHeight()));
-            if (rect.Size.X < 1 || rect.Size.Y < 1) return null;
+            if (rect.Size.X < 1 || rect.Size.Y < 1) return Emblems[key] = null;
             var cut = image.GetRegion(rect);
             float top = 0.001f;
             for (int y = 0; y < cut.GetHeight(); y++)
@@ -164,7 +220,7 @@ public sealed partial class ScoreboardView
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
         {
             GD.PrintErr($"scoreboard: the side emblem could not be cut ({ex.Message})");
-            return null;
+            return Emblems[key] = null;
         }
         if (Emblems.Count > 16) Emblems.Clear();
         return Emblems[key] = made;
@@ -196,16 +252,49 @@ public sealed partial class ScoreboardView
         Text(head, score.ToString(System.Globalization.CultureInfo.InvariantCulture), x + w - PlateInset, y + PlateH / 2f, ScorePx, UiText.HeaderGold, 1);
     }
 
+    /// <summary>The room a row's name has (board px): from its left (after a shoulder emblem) to the first column, less the YOU tag and the skill pips after it.</summary>
+    float NameRoom(Row row, (float X, float W)[] cols, float rosterW, bool icons)
+    {
+        float firstCol = cols.Length > 0 ? cols[0].X + ColGap / 2f : rosterW - ColRightInset;   // the first column's content edge
+        float left = NameInset + (icons ? IconBox + IconGap : 0f);
+        return firstCol - ColGap - left - (row.Me ? YouWidth() + 10f : 0f) - (row.SkillStep > 0 ? BPipsW + 10f : 0f);
+    }
+
+    /// <summary>
+    /// M3 review (owner's eye: "names are cut hard"): the names' size on this board: the row level (20 px) when every name fits its room, else the next level of the ramp (15 px, the step a text too long
+    /// for its place takes, <see cref="UiType.StepDown"/>) for every name on the board, so one board keeps one name size; a name still too long then ends in an ellipsis.
+    /// </summary>
+    int NameLevel(ScoreboardFrame f, (float X, float W)[] cols, float rosterW, bool icons)
+    {
+        foreach (var side in f.Sides)
+            foreach (var row in side.Rows)
+                if (Width(_regular!, row.Name, CellPx) > NameRoom(row, cols, rosterW, icons)) return SmallNamePx;
+        return CellPx;
+    }
+
+    /// <summary>The step-down size of the names (the ramp's tag level, 15 px at 1600 x 900).</summary>
+    const int SmallNamePx = 15;
+
+    /// <summary>The name cut to <paramref name="room"/> board pixels at <paramref name="size"/> with one ellipsis character (never the whole name when nothing fits: one letter and the ellipsis; M3 review N2).</summary>
+    string FitName(string text, float room, int size)
+    {
+        if (Width(_regular!, text, size) <= room) return text;
+        for (int n = text.Length - 1; n >= 1; n--)
+        {
+            string cut = text[..n].TrimEnd() + "\u2026";
+            if (Width(_regular!, cut, size) <= room) return cut;
+        }
+        return text[..1] + "\u2026";
+    }
+
     /// <summary>A roster: the column tags on the header strip, then a row per player.</summary>
-    void Roster(ScoreboardFrame f, Side side, float x, float y, float w, bool icons)
+    void Roster(ScoreboardFrame f, Side side, float x, float y, float w, bool icons, (float X, float W)[] cols, int namePx)
     {
         int rows = Math.Max(1, side.Rows.Count);
         _style.Table(this, BR(x, y, w, HeadH + 1f + Pitch * rows), _bs);
         _style.HeaderStrip(this, BR(x, y, w, HeadH), _bs);
-        var cols = Columns(f.Headers.Length, w);
         for (int i = 0; i < cols.Length; i++) Text(_tag!, UiText.Caps(f.Headers[i]), x + cols[i].X + cols[i].W / 2f, y + HeadH / 2f, TagPx, UiText.HeaderGold, 0);
 
-        float firstCol = cols.Length > 0 ? cols[0].X : w;
         float ry = y + HeadH + 1f;
         for (int r = 0; r < side.Rows.Count; r++, ry += Pitch)
         {
@@ -218,20 +307,14 @@ public sealed partial class ScoreboardView
                 if (row.Icon is { } icon) DrawTextureRect(icon, BR(nx, ry + (Pitch - IconBox) / 2f, IconBox, IconBox), false);
                 nx += IconBox + IconGap;
             }
-            float you = row.Me ? YouWidth() + 10f : 0f;
-            float pips = row.SkillStep > 0 ? BPipsW + 10f : 0f;
-            float room = x + firstCol - 10f - nx - you - pips;
-            string shown = FitBoard(row.Name, room);
-            Text(_regular!, shown, nx, ry + Pitch / 2f, CellPx, ink, -1);
-            float after = nx + Width(_regular!, shown, CellPx) + 10f;
-            if (row.Me) { YouTag(after, ry + Pitch / 2f); after += you; }
+            string shown = FitName(row.Name, NameRoom(row, cols, w, icons), namePx);
+            Text(_regular!, shown, nx, ry + Pitch / 2f, namePx, ink, -1);
+            float after = nx + Width(_regular!, shown, namePx) + 10f;
+            if (row.Me) { YouTag(after, ry + Pitch / 2f); after += YouWidth() + 10f; }
             if (row.SkillStep > 0) BoardPips(after, ry + Pitch / 2f, row.SkillStep);
             for (int i = 0; i < cols.Length && i < row.Cells.Length; i++) Text(_regular!, row.Cells[i], x + cols[i].X + cols[i].W / 2f, ry + Pitch / 2f, CellPx, ink, 0);
         }
     }
-
-    /// <summary>The name shortened with "..." to <paramref name="room"/> board pixels (measured at the cells' size in board pixels).</summary>
-    string FitBoard(string text, float room) => Fit(text, room, CellPx);
 
     /// <summary>The YOU tag of the own row: the tag level in gold in a thin gold box, the box's padding even on all sides.</summary>
     float YouWidth() => Width(_tag!, "YOU", TagPx) + 12f;
@@ -245,7 +328,7 @@ public sealed partial class ScoreboardView
         Text(_tag!, "YOU", x + w / 2f, cy, TagPx, UiText.HeaderGold, 0);
     }
 
-    const float BPip = 8f, BPipStep = 10f, BPipsW = BPipStep * 4 + BPip;
+    const float BPip = 7f, BPipStep = 8f, BPipsW = BPipStep * 4 + BPip;   // M3 review: a little smaller so the names keep more room
 
     /// <summary>A bot's skill step as five small steel diamonds (the board's size of the old <see cref="SkillPips"/>).</summary>
     void BoardPips(float x, float cy, int step)

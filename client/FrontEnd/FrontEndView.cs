@@ -483,7 +483,7 @@ public sealed partial class FrontEndView : Control
     {
         HideAll();
         var view = new ScoreboardView { Name = "ScoreboardDemo" };
-        string[] names = ["Praetor_Valen", "Brother Castus", "Sgt. Aurelian", "Lexicanum", "Thrall of Khorne", "Iron Warrior 7", "Apothecary Dray", "Cadian_Jack"];
+        string[] names = ["Praetor_Valen", "Brother Castus", "Sgt. Aurelian", "Lexicanum", "Thrall of Khorne", "Iron Warrior 7", "Apothecary Dray", "Vet. Sergeant Aurelianus"];   // the last a 24-character name (the longest a nickname takes)
         int[] rows = [8, 8];
         if (_args.GetValueOrDefault("board-rows") is { } spec && spec.Split(',') is { Length: >= 1 } parts)
             for (int k = 0; k < Math.Min(2, parts.Length); k++) if (int.TryParse(parts[k], out int n)) rows[k] = Math.Clamp(n, 0, 16);
@@ -592,7 +592,7 @@ public sealed partial class FrontEndView : Control
         {
             var lines = new[] { new SummaryLine("BEST CLASS", "Assault Marine"), new SummaryLine("BEST WEAPON", "Power Sword"), new SummaryLine("ENEMY KILLS", "19"), new SummaryLine("PLAYER DEATHS", "6"), new SummaryLine("KILL RATIO", "3.2"),
                 new SummaryLine("TEAM ASSISTS", "3"), new SummaryLine("BEST KILLSTREAK", "7"), new SummaryLine("NEMESIS", "Thrall of Khorne", new Color(1f, 0.2f, 0f), Written: true), new SummaryLine("SEIZED", null) };
-            view.SetScreen(null, new SummaryData(lines, "Made-up figures for a screenshot"), 2.0);
+            view.SetScreen(null, new SummaryData(lines, MatchSummaryView.SourceNote), 2.0);
         }
         AddChild(view);
     }
