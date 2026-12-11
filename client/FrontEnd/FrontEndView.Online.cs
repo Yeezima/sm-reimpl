@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using SmClient.Customizer;
@@ -29,19 +30,36 @@ public sealed partial class FrontEndView
     public static bool ReturnSpectate { get; set; }
 
     /// <summary>
-    /// The join choices of DIRECT JOIN's page (SIDE, CONTENT, SPECTATE, the active loadout). Review B2: hidden while the page serves WARFRONT's JOIN A FRIEND, which keeps its page of
-    /// before M4 (the plain address page, JOIN LOBBY, no CONNECTING page, the Warfront profile kept).
+    /// Classic's DIRECT JOIN (classic-ui-m4): the address, the join choices (SIDE, CONTENT, SPECTATE, the active loadout: boards 01 and 02 have no place for them; owner card 2026-12-11), CONNECT and
+    /// BACK. Its own page since the review (B2): WARFRONT's JOIN A FRIEND keeps the plain address page of before M4 (<see cref="JoinLocalPage"/>), with no CONNECTING page and its profile.
     /// </summary>
-    System.Collections.Generic.List<Control> _choiceRows = new();
-
-    /// <summary>The address page as Classic's DIRECT JOIN (title, header and the join choices) or, from WARFRONT, as before M4.</summary>
-    void DressJoinPage()
+    void BuildDirectJoinPage(System.Collections.Generic.List<Control> choices)
     {
-        if (OldOnlineMenu || _joinLocalPage is not ConceptPanelPage page) return;
-        bool warfront = _inExtras;
-        page.PlateTitle = warfront ? "Join lobby" : "Direct join";
-        page.Heading = warfront ? "Join local lobby" : "Direct join";
-        foreach (var c in _choiceRows) c.Visible = !warfront;
+        var page = new ConceptPanelPage("DirectJoinMenu", "Direct join", "Direct join") { PrimaryTexts = ["CONNECT"] };
+        _directAddress = new LineEdit { Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host, PlaceholderText = "host:port", MaxLength = 253, FocusMode = FocusModeEnum.All, SelectAllOnFocus = true, Name = "DirectAddress" };
+        _directAddress.TextSubmitted += _ => JoinDirect();
+        _directAddress.TextChanged += _ => Say("");
+        page.Rows.AddChild(UiKit.MenuField("Address", _directAddress));
+        page.Rows.AddChild(UiKit.MenuText("HOST OR HOST:PORT (DEFAULT PORT 27015)", UiKit.Grey));
+        foreach (var c in choices) page.Rows.AddChild(c);
+        page.Rows.AddChild(UiKit.MenuGap(0.5f));
+        page.Rows.AddChild(_connectButton = UiKit.MenuButton("Connect", JoinDirect));
+        page.Rows.AddChild(UiKit.MenuButton("Back", () => ShowPage(_lobby!)));
+        _directJoinPage = page;
+    }
+
+    UiKit.MenuPage? _directJoinPage;
+    LineEdit? _directAddress;
+
+    /// <summary>Classic's DIRECT JOIN page (null under <c>--old-online-menu</c>).</summary>
+    public UiKit.MenuPage? DirectJoinPage => _directJoinPage;
+
+    /// <summary>CONNECT on DIRECT JOIN: the typed address (remembered, as the address page does), with the CONNECTING page.</summary>
+    void JoinDirect()
+    {
+        string host = _directAddress!.Text.Trim();
+        if (FrontEndSettings.ValidateHost(host) is { } problem) { Say(problem, true); _directAddress.GrabFocus(); return; }
+        TryJoin(host, remember: true, new OnlineJoin(OnlineJoin.Direct, "Direct join", null, "Checking the address you entered…", Identity()));
     }
 
     OnlineMenuPage? _onlineMenu;
@@ -57,7 +75,7 @@ public sealed partial class FrontEndView
     public ConnectingPage? ConnectDemo => _connectDemo;
 
     /// <summary>The page with the join choices (SIDE, CONTENT, SPECTATE): DIRECT JOIN's, or the lobby page under <c>--old-online-menu</c>.</summary>
-    public UiKit.MenuPage? ChoicesPage => OldOnlineMenu ? _lobby : _joinLocalPage;
+    public UiKit.MenuPage? ChoicesPage => OldOnlineMenu ? _lobby : _directJoinPage;
 
     Control?[] OnlinePages => [_publicLobby, _privateLobby];
 
@@ -68,7 +86,7 @@ public sealed partial class FrontEndView
             versus: () => ShowPage(_publicLobby!),
             customizer: () => ShowCreatorFrom(_onlineMenu!),
             hostLocal: () => ShowPage(_hostPage!),
-            directJoin: () => ShowPage(_joinLocalPage!),
+            directJoin: () => ShowPage(_directJoinPage!),
             back: () => ShowMainMenu(),
             hostDisabledReason);
         _publicLobby = new PublicLobbyPage(JoinPublicFromLobby, () => ShowCreatorFrom(_publicLobby!), () => ShowPage(_onlineMenu), Identity, ChoicesLine);
@@ -99,7 +117,7 @@ public sealed partial class FrontEndView
     /// <summary>Esc or B on the online pages: the public and private lobbies go back to ONLINE MENU. False on any other page.</summary>
     bool OnlineBack()
     {
-        if (_onlineMenu is null || (_page != _publicLobby && _page != _privateLobby)) return false;
+        if (_onlineMenu is null || (_page != _publicLobby && _page != _privateLobby && _page != _directJoinPage)) return false;
         ShowPage(_onlineMenu);
         return true;
     }
@@ -122,14 +140,12 @@ public sealed partial class FrontEndView
     void JoinPublic(string preferred, string host) =>
         TryJoin(host, remember: false, new OnlineJoin(OnlineJoin.Public, "Versus  /  Public server", preferred, "Checking the configured server…", Identity()));
 
-    /// <summary>The CONNECTING page's description of a direct join.</summary>
-    OnlineJoin? DirectOnline() => OldOnlineMenu || _inExtras ? null : new OnlineJoin(OnlineJoin.Direct, "Direct join", null, "Checking the address you entered…", Identity());
 
     /// <summary>After a cancelled or failed join: the page it started from, its join control focused, and the reason (if any) on it.</summary>
     void ReturnToOrigin(string origin)
     {
         if (origin == OnlineJoin.Public && _publicLobby is not null) { ShowPage(_publicLobby); _publicLobby.JoinServer.FocusLater(); }
-        else if (origin == OnlineJoin.Direct && _joinLocalPage is not null) { ShowPage(_joinLocalPage); _connectButton?.FocusLater(); }
+        else if (origin == OnlineJoin.Direct && _directJoinPage is not null) { ShowPage(_directJoinPage); _connectButton?.FocusLater(); }
         else return;
         if (ReturnSpectate) { ReturnSpectate = false; _spectate?.SetIndex(1); _publicLobby?.Refresh(); }   // review C7
         if (_startMessage is { Length: > 0 }) Say(_startMessage, true);
@@ -142,6 +158,7 @@ public sealed partial class FrontEndView
         {
             case "online": if (_onlineMenu is null) return false; ShowPage(_onlineMenu); return true;
             case "public": if (_publicLobby is null) return false; ShowPage(_publicLobby); return true;
+            case "directjoin": if (_directJoinPage is null) return false; ShowPage(_directJoinPage); return true;
             case "private": if (_privateLobby is null) return false; ShowPage(_privateLobby); return true;
             case "warfrontjoin": if (!ContentExtras.Compiled) return false; ExtrasShowEntry(); if (_joinLocalPage is not null) ShowPage(_joinLocalPage); return true;   // review B2 capture aid: WARFRONT's JOIN A FRIEND page
             case "connecting": case "connecting-failed": ShowConnectingDemo(name.EndsWith("failed", StringComparison.Ordinal)); return true;

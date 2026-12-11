@@ -26,9 +26,12 @@ public partial class NetworkView
     /// classic-ui-m4 review B1: the mouse back to the match once the CONNECTING page goes (it freed the mouse for its buttons), under the same conditions as the view's own capture when it
     /// starts (never for a bot, a test window, a replay or an error).
     /// </summary>
-    public void CaptureMouseForJoin()
+    /// <returns>A text for the log: whether the view's start conditions want the capture (true for a player's join), and whether the test window (<c>--test-window</c>, every test run) kept the mouse free.</returns>
+    public string CaptureMouseForJoin()
     {
-        if (!_bot && !ModelViewer.TestWindow && _demoPlayback is null && _error == "") Input.MouseMode = Input.MouseModeEnum.Captured;
+        bool wanted = !_bot && _demoPlayback is null && _error == "";
+        if (wanted && !ModelViewer.TestWindow) Input.MouseMode = Input.MouseModeEnum.Captured;
+        return $"capture wanted {wanted}, test window {ModelViewer.TestWindow}, mouse {Input.MouseMode}";
     }
 
     /// <summary>classic-ui-m4 review B1 test aid (<c>--connect-input-test</c>): the view's own yaw and its own basic shots, to show a mouse motion turns and a first click fires.</summary>
