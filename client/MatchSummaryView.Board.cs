@@ -56,12 +56,12 @@ public partial class MatchSummaryView
     float Window(int rows, bool strip, float lift, float alpha)
     {
         float h = 252f + Pitch * Math.Max(1, rows) - (strip ? 0f : HeadH + 1f);
-        h = MathF.Max(h, MathF.Ceiling(BoardFrame.MinHeight(FrameW)));
+        h = MathF.Max(h, MathF.Ceiling(BoardFrame.MinHeight(ScoreboardView.ArtBaseW)));
         float top = MathF.Round((BoardH - h) / 2f) + lift;
         var r = BR((BoardW - FrameW) / 2f, top, FrameW, h);
         WindowRect = r;
-        if (!BoardFrame.Draw(this, r, alpha)) _board.Table(this, r, _bs);
-        var plate = BoardFrame.TitlePlate(r);
+        if (!BoardFrame.Draw(this, r, ScoreboardView.ArtBaseW * _bs, alpha)) _board.Table(this, r, _bs);
+        var plate = BoardFrame.TitlePlate(r, ScoreboardView.ArtBaseW * _bs);
         var head = UiKit.TitleFace();
         int px = Px(TitlePx);
         string title = UiText.Caps(_text.MatchResults);
@@ -128,7 +128,7 @@ public partial class MatchSummaryView
         var gold = new Color(UiText.HeaderGold, alpha);
         Line(tag, UiText.Caps(_text.Player), ix + CellInset, y + HeadH / 2f, TagPx, gold, -1);
         for (int i = 0; i < 3; i++) Line(tag, UiText.Caps(heads[i]), ix + cols[i].X + cols[i].W / 2f, y + HeadH / 2f, TagPx, gold, 0);
-        float classX = ix + 440f;
+        float classX = ix + MathF.Round(InnerW * 0.42f);   // the class column at the same share of the wider window (440 of 1058 before)
         float ry = y + HeadH + 1f;
         int r = 0;
         foreach (var row in data.Rows)

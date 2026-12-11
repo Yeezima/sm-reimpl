@@ -489,6 +489,7 @@ public sealed partial class FrontEndView : Control
             for (int k = 0; k < Math.Min(2, parts.Length); k++) if (int.TryParse(parts[k], out int n)) rows[k] = Math.Clamp(n, 0, 16);
         bool chaosView = string.Equals(_args.GetValueOrDefault("board-side"), "chaos", StringComparison.OrdinalIgnoreCase);
         bool withIcons = _args.ContainsKey("board-icons");
+        if (_args.ContainsKey("board-long-name")) names[1] = "BROTHER MAXIMUS AURELIAN";   // classic-ui M3 aid: the own row with a 24-character name in capitals (the longest a nickname takes)
         // Made-up shoulder emblems (grey, like the real board's): a ring, a cross, a diamond, a bar.
         var icons = new Texture2D[4];
         for (int k = 0; k < 4; k++)
