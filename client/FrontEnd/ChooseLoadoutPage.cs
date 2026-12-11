@@ -48,7 +48,7 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     readonly Label _previewTag = new() { Name = "PreviewTag", MouseFilter = MouseFilterEnum.Ignore, ClipText = true }, _previewName = new() { Name = "PreviewName", MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Right, ClipText = true };
     readonly Label _previewClass = new() { Name = "PreviewClass", MouseFilter = MouseFilterEnum.Ignore, ClipText = true };
     readonly TextureRect _previewEmblem = new() { Name = "PreviewEmblem", MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
-    readonly Label _note = new() { Name = "DeployNote", MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly Label _note = new() { Name = "DeployNote", MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };   // review C2: kept to DEPLOY's width
     readonly Label _status = new() { Name = "Status", MouseFilter = MouseFilterEnum.Pass, HorizontalAlignment = HorizontalAlignment.Center, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };   // review C3: one line; the whole text in its tooltip
     readonly Label _emptyNote = new() { Name = "EmptyNote", MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.WordSmart };
     readonly ColorRect _divider = new() { Name = "Divider", MouseFilter = MouseFilterEnum.Ignore, Color = new Color(0.55f, 0.55f, 0.52f, 0.35f) };
@@ -263,8 +263,8 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
 
     void PlaceAgain() { if (IsInsideTree()) Place(); }
 
-    /// <summary>The board y of DEPLOY's consequence and the status line: inside the tray, clear of its painted upper edge (review C2).</summary>
-    const float NoteY = 742f;
+    /// <summary>The board y of DEPLOY's consequence and the status line: just above the tray's painted upper edge (it steps down under DEPLOY, so no line inside the tray clears it) and under the last perk line (review C2).</summary>
+    const float NoteY = 698f;
 
     /// <summary>The preview's class name: right of the emblem, or at the column's left edge when there is no emblem (an empty slot: review nit 2).</summary>
     void PlacePreviewClass()
@@ -308,7 +308,7 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         // The footer: BACK at the tray's left, EDIT IN ARMOURY (ours) beside it, USE NEXT SPAWN and DEPLOY at the right; DEPLOY's consequence over it.
         void Foot(Button b, Rect2 r) { b.Position = r.Position; b.Size = r.Size; HostScreens.StyleFooterPlate(b, s); }
         Foot(BackButton, B(188f, 769f, 167f, 53f)); Foot(EditButton, B(371f, 769f, 355f, 53f)); Foot(UseNextButton, B(742f, 769f, 288f, 53f)); Foot(DeployButton, B(1046f, 769f, 246f, 53f));
-        // Review C2: inside the tray, under its painted edge and over the plates: the consequence centred on DEPLOY at its width, the status line over USE NEXT SPAWN and DEPLOY.
+        // Review C2: clear above the tray's painted edge: the consequence centred on DEPLOY at its width, the status line over USE NEXT SPAWN and DEPLOY.
         HostScreens.Place(_note, B(1046f, NoteY, 246f, 24f), UiText.Role.Small); _note.AddThemeColorOverride("font_color", UiText.Muted);
         HostScreens.Place(_status, B(742f, NoteY, 550f, 24f), UiText.Role.Small); _status.AddThemeColorOverride("font_color", UiText.Bone);
         if (!_status.Visible) _note.Visible = _preview is { Usable: true };
