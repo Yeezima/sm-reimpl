@@ -845,14 +845,19 @@ public sealed partial class FxPlayer : Node3D
         _gpuLeafDepth = gpu != 0 ? depth + 2 : -1;
         if (e.PointColumn && n.Looping && n.Duration <= 0.001f && Array.TrueForAll(n.Children, k => k is CBeam))
         {
-            // classic-ui-1210 M5: a point effect's light shaft, steady and upright (FxEffect.PointColumn).
-            for (int k = 0; k < n.Children.Length; k++) DrawBeam(e, (CBeam)n.Children[k], c, 0.0, Mix(seed, k + 5));
-            _gpuLeafDepth = savedLeafSkip;
+            // classic-ui-1210 M5: a point effect's light shaft, steady and upright (FxEffect.PointColumn). Re-review R3: only the beams of this looping spray take the column reading (the
+            // one-shot "godray startup" beams of mp_defend / mp_captured are read as before); R-N3: through DrawNode, so the children's own guards (hidden, --fx-skip, smoke, decals-only) hold.
+            _columnLeaf = true;
+            try { for (int k = 0; k < n.Children.Length; k++) DrawNode(e, n.Children[k], c, 0.0, depth + 1, Mix(seed, k + 5)); }
+            finally { _columnLeaf = false; _gpuLeafDepth = savedLeafSkip; }
             return;
         }
         try { DrawSprayParticles(e, n, c, age, depth, seed, gpu); }
         finally { _gpuLeafDepth = savedLeafSkip; }
     }
+
+    /// <summary>classic-ui-1210 M5: while a point effect's looping duration-0 spray draws its beams as the light shaft (<see cref="FxEffect.PointColumn"/>).</summary>
+    bool _columnLeaf;
 
     /// <summary>musou/gpu-particles: the depth at which a combo's ring and streamer children are drawn by the GPU sprays (-1: none; set by <see cref="DrawSpray"/>).</summary>
     int _gpuLeafDepth = -1;
@@ -989,7 +994,7 @@ public sealed partial class FxPlayer : Node3D
     {
         if (n.Distortion || _batch is null || !_batch.HasRoom) return;
         if (n.GodRayFade && e.Ambient && !ShowGodRays) return;   // fx/impact-pass: the map's god rays are gone (the owner's change)
-        bool column = e.PointColumn && !n.Looping && n.Duration <= 0.001f;   // classic-ui-1210 M5: a point's steady shaft (FxEffect.PointColumn)
+        bool column = _columnLeaf && e.PointColumn && !n.Looping && n.Duration <= 0.001f;   // classic-ui-1210 M5: a point's steady shaft (FxEffect.PointColumn; only from its spray, re-review R3)
         float t;
         if (column) t = 0.5f;
         else if (!LeafTime(n, age, seed, out t, out _)) return;

@@ -67,8 +67,8 @@ public sealed partial class HudEditView
             {
                 var line = new Color(UiText.HeaderGold, 0.35f);
                 float x0 = u.Scroll.Position.X, x1 = u.Scroll.Position.X + u.Scroll.Size.X;
-                panel.DrawLine(new Vector2(x0, u.Scroll.Position.Y - 6f), new Vector2(x1, u.Scroll.Position.Y - 6f), line, 1f);
-                panel.DrawLine(new Vector2(x0, u.Note.Position.Y + u.Note.Size.Y + 6f), new Vector2(x1, u.Note.Position.Y + u.Note.Size.Y + 6f), line, 1f);
+                panel.DrawLine(new Vector2(x0, u.Scroll.Position.Y - 6f * K), new Vector2(x1, u.Scroll.Position.Y - 6f * K), line, 1f);   // re-review R-N4: scaled
+                panel.DrawLine(new Vector2(x0, u.Note.Position.Y + u.Note.Size.Y + 6f * K), new Vector2(x1, u.Note.Position.Y + u.Note.Size.Y + 6f * K), line, 1f);
             }
         };
         var tag = new Label { Name = "PointsTag", Text = "CLASSIC PVP / HUD EDITOR", VerticalAlignment = VerticalAlignment.Center, Visible = !UiText.Old };
@@ -92,15 +92,24 @@ public sealed partial class HudEditView
             // classic-ui-1210 M5: a group header of the ramp (Oswald capitals, header gold); the row face at 20 units before M5 (--old-menu-text).
             var l = new Label { Text = text, VerticalAlignment = VerticalAlignment.Bottom };
             if (UiText.Old) { l.CustomMinimumSize = new Vector2(0f, 34f); l.AddThemeFontOverride("font", UiKit.ConceptFont()); l.AddThemeFontSizeOverride("font_size", 20); l.AddThemeColorOverride("font_color", Gold); }
-            else { UiText.Apply(l, UiText.Role.Header); l.CustomMinimumSize = new Vector2(0f, UiText.Px(UiText.Role.Header) + 22f); }
+            else { UiText.Apply(l, UiText.Role.Header); l.CustomMinimumSize = new Vector2(0f, UiText.Px(UiText.Role.Header) + 22f * K); }
             rows.AddChild(l);
         }
         string Pct(double v) => $"{Math.Round(v * 100):0}%";
         string Px(double v) => UiText.Old ? $"{v:+0;-0;0} px" : $"{v:0} px";   // classic-ui-1210 M5 (review N4): no plus sign, as the board writes "24 px"
+        // Re-review R-N5: every row's own label is measured once the rows exist (no hand-written list), then the columns are applied to all of them.
+        var labels = new List<string>();
+        var steelRows = new List<Control>();
         void Slider(string label, double min, double max, double step, double value, Func<double, string> fmt, Func<PointHudSettings, double, PointHudSettings> set, string name)
-            => rows.AddChild(new UiKit.MenuSlider(label, min, max, step, value, fmt, v => EditPoints(s => set(s, v)), name).UseSteel(LabelColumn, ValueColumn));
+        {
+            var r = new UiKit.MenuSlider(label, min, max, step, value, fmt, v => EditPoints(s => set(s, v)), name);
+            labels.Add(label); steelRows.Add(r); rows.AddChild(r);
+        }
         void Choice(string label, string[] values, int index, Func<PointHudSettings, int, PointHudSettings> set)
-            => rows.AddChild(new UiKit.MenuChoice(label, values, index, i => EditPoints(s => set(s, i))).UseSteel(LabelColumn));
+        {
+            var r = new UiKit.MenuChoice(label, values, index, i => EditPoints(s => set(s, i)));
+            labels.Add(label); steelRows.Add(r); rows.AddChild(r);
+        }
         Head("WORLD STANDARD");
         Slider("Standard scale", PointHudSettings.MinScale, PointHudSettings.MaxScale, PointHudSettings.ScaleStep, p.StandardScale, Pct, (s, v) => s with { StandardScale = (float)v }, "PointStandardScale");
         Slider("Label offset", PointHudSettings.MinOffset, PointHudSettings.MaxOffset, 1, p.LabelOffset, Px, (s, v) => s with { LabelOffset = (float)v }, "PointLabelOffset");
@@ -137,6 +146,10 @@ public sealed partial class HudEditView
             var captured = slot;
             Choice(SlotNames[slot], names, p.Override(slot) == 0 ? 0 : at, (s, i) => s.WithOverride(captured, Swatches[i].Colour));
         }
+        _labelColumn = UiText.Old ? 250f : MathF.Ceiling(LongestRowLabel(labels) + 0.8f * RowPx);
+        foreach (var r in steelRows)
+            if (r is UiKit.MenuSlider sl) sl.UseSteel(LabelColumn, ValueColumn);
+            else if (r is UiKit.MenuChoice ch) ch.UseSteel(LabelColumn);
         var reset = Plate("Reset points", ResetPoints, "PointsReset", false);
         var cancel = Plate("Cancel", CancelPoints, "PointsCancel", false);
         var save = Plate("Save", SavePoints, "PointsSave", true);
@@ -148,7 +161,8 @@ public sealed partial class HudEditView
     }
 
     /// <summary>The rows' label and value columns (classic-ui-1210 M5: room for the ramp's row words, "Capturing: Enemy" the longest; 250 / 90 before M5) in this view's pixels.</summary>
-    internal float LabelColumn => UiText.Old ? 250f : MathF.Ceiling(LongestRowLabel() + 0.8f * RowPx);
+    internal float LabelColumn => _labelColumn;
+    float _labelColumn = 250f;
     float ValueColumn => UiText.Old ? 90f : 124f * RowPx / UiType.Value;
 
     /// <summary>
@@ -157,13 +171,12 @@ public sealed partial class HudEditView
     /// </summary>
     internal static int RowPx => Math.Max(8, UiKit.Theme.GetFontSize("font_size", Steel.LabelType));
 
-    /// <summary>The widest row label of the panel at <see cref="RowPx"/> (the colour slots' names, "Capturing: Enemy" the longest, and the slider rows').</summary>
-    internal static float LongestRowLabel()
+    /// <summary>The widest of the panel's own row labels at <see cref="RowPx"/> ("Capturing: Enemy" today; re-review R-N5: the labels the rows were built with, not a written list).</summary>
+    internal static float LongestRowLabel(IEnumerable<string> labels)
     {
         var font = UiText.FontOf(UiText.Role.Row);
         float w = 0f;
-        foreach (var t in SlotNames.Values.Concat(new[] { "Standard scale", "Label offset", "Marker scale", "Edge inset", "Bar offset", "Position X", "Position Y", "Row scale", "Visibility", "Intensity", "Pulse speed" }))
-            w = MathF.Max(w, font.GetStringSize(UiText.Row(t), HorizontalAlignment.Left, -1, RowPx).X);
+        foreach (var t in labels) w = MathF.Max(w, font.GetStringSize(UiText.Row(t), HorizontalAlignment.Left, -1, RowPx).X);
         return w;
     }
 

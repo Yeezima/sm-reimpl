@@ -40,13 +40,30 @@ public class PointBoardTests
         // The spray branch: only a point effect's looping duration-0 spray of beams, drawn once in the effect's frame.
         Assert.Contains("if (e.PointColumn && n.Looping && n.Duration <= 0.001f && Array.TrueForAll(n.Children, k => k is CBeam))", fx);
         // The beam: steady at the curve's middle key, an additive alpha of 0 read as full, both only for that effect's duration-0 beams.
-        Assert.Contains("bool column = e.PointColumn && !n.Looping && n.Duration <= 0.001f;", fx);
+        Assert.Contains("bool column = _columnLeaf && e.PointColumn && !n.Looping && n.Duration <= 0.001f;", fx);   // re-review R3: only from the looping spray
+        Assert.Contains("_columnLeaf = true;", fx);
         Assert.Contains("if (column && n.Additive && final.A < 0.004f) final.A = alphaScale;", fx);
         // Nothing else sets the flag.
         int setters = 0;
         foreach (var file in Directory.EnumerateFiles(Path.Combine(Root(), "client"), "*.cs", SearchOption.AllDirectories))
             if (File.ReadAllText(file).Contains("PointColumn = ", StringComparison.Ordinal)) setters++;
         Assert.Equal(1, setters);
+    }
+
+    /// <summary>Re-review (owner ruling 2026-12-11, "never below 35 %"): the pulse runs from a piece's own opacity down to 35 % shown, never under it; the old product behind the switch.</summary>
+    [Fact]
+    public void Pulse_never_shows_below_35_percent()
+    {
+        float floor = PointHudRules.ContestPulseFloor;
+        Assert.Equal(0.35f, floor, 4);
+        foreach (float b in new[] { 1f, PointHudRules.WorldMarkerAlpha, PointHudRules.WorldWordAlpha })
+        {
+            Assert.Equal(b, PointHudRules.PulseShown(1f, b), 4);   // at the top of the pulse: the piece's own opacity
+            Assert.Equal(floor, PointHudRules.PulseShown(floor, b), 4);   // at the bottom: 35 % shown
+            for (float p = floor; p <= 1f; p += 0.05f) Assert.True(PointHudRules.PulseShown(p, b) >= floor - 1e-4f);
+        }
+        Assert.Equal(0.75f * floor, PointHudRules.PulseShown(floor, 0.75f, old: true), 4);   // --old-point-pulse: 26 %
+        Assert.Equal(0.2f, PointHudRules.PulseShown(floor, 0.2f), 4);   // a base already under the floor stays
     }
 
     static string Root()

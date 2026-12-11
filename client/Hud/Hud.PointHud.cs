@@ -20,6 +20,9 @@ public sealed partial class Hud
     /// </summary>
     public static readonly bool OldPointFade = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-fade") >= 0;
 
+    /// <summary><c>--old-point-pulse</c> (restore switch, classic-ui-1210 M5 re-review): the pulse multiplies the in-world opacity again (75 % x 35 % = 26 % at its lowest).</summary>
+    public static readonly bool OldPointPulse = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-pulse") >= 0;
+
     /// <summary><c>--old-point-word</c> (restore switch, classic-ui-1210 M5): the NEW standard's world word at its size before M5 (44, <see cref="PointHudRules.OldWorldWordSize"/>).</summary>
     public static readonly bool OldPointWord = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-word") >= 0;
 
@@ -65,7 +68,7 @@ public sealed partial class Hud
     {
         if (_rowOriginal.Count == 0 || _rowMovie is null) return;
         int marker = _rowMarker;
-        _rowMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;   // b8b round 2 (review L1): not on the --old-hud-redraw path   // b8b: the added pieces too (they go to the add layer, not this segment)
+        _rowMarkDraw = _segNodes is not null && RowColours(_opt) is not null;   // b8b round 2 (review L1): not on the --old-hud-redraw path   // b8b: the added pieces too (they go to the add layer, not this segment)
         foreach (var (frameBase, at, frame, blink) in _rowOriginal)
         {
             _base = frameBase;
@@ -174,7 +177,7 @@ public sealed partial class Hud
                 var p = d.Points[pl.Index];
                 var look = LookOf(p);
                 BeginScaledAbout(pl.Pos, _opt.PartScale(HudPart.PointMarkers));
-                float alpha = look.Pulse ? ContestPulseNow : 1f, k;   // b8b rounds 3-4: the whole contested or capturing marker (art, word, bar) pulses
+                float pulse = look.Pulse ? ContestPulseNow : 1f, alpha = 1f, k;   // b8b rounds 3-4: the whole contested or capturing marker (art, word, bar) pulses
                 if (!pl.Pinned)
                 {
                     var (a, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance, OldPointFade);
@@ -185,7 +188,10 @@ public sealed partial class Hud
                 if (neu)
                 {
                     float box = (pl.Pinned ? PointHudRules.PinBox : PointHudRules.WorldBox) * k;
-                    float markerA = pl.Pinned ? 1f : PointHudRules.WorldMarkerAlpha, wordA = pl.Pinned ? 1f : PointHudRules.WorldWordAlpha;
+                    // classic-ui-1210 M5 re-review (owner 2026-12-11, decisions/2026-12-11-capture-pulse.md: "never below 35 %"): the pulse runs from each piece's own opacity down to 35 % shown,
+                    // not 35 % of it (the in-world standard's 75 % fell to 26 %); --old-point-pulse multiplies as before.
+                    float markerA = PointHudRules.PulseShown(pulse, alpha * (pl.Pinned ? 1f : PointHudRules.WorldMarkerAlpha), OldPointPulse) / MathF.Max(alpha, 1e-4f);
+                    float wordA = PointHudRules.PulseShown(pulse, alpha * (pl.Pinned ? 1f : PointHudRules.WorldWordAlpha), OldPointPulse) / MathF.Max(alpha, 1e-4f);
                     float top = pl.Pos.Y - box / 2f + PointHudRules.ArtTop / PointHudRules.ViewBox * box;
                     float bottom = pl.Pos.Y - box / 2f + PointHudRules.ArtBottom / PointHudRules.ViewBox * box;
                     float unit = box / PointHudRules.WorldBox;   // the editor's pixel offsets at the drawn size
@@ -199,6 +205,7 @@ public sealed partial class Hud
                 {
                     float kk = pl.Pinned ? ObjectiveMarkerRules.MarkerScale * k : k;
                     float unit = kk;
+                    alpha = PointHudRules.PulseShown(pulse, alpha, OldPointPulse);   // the ORIGINAL word and bar at full base: the pulse as before
                     float top = pl.Pos.Y - 30f * kk, bottom = pl.Pos.Y + 30f * kk;
                     Word(look, pl.Pos.X, top + (pl.Pinned ? -2f * kk : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.OldWorldWordSize * 0.62f * k, alpha);
                     float barW = 62f * kk * pts.BarScale, barH = 9f * kk * pts.BarScale;

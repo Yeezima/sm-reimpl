@@ -76,6 +76,19 @@ public sealed partial class Hud
         _markerMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;
     }
 
+    /// <summary>
+    /// The corner row's colours (classic-ui-1210 M5 re-review R1): under NEW point icons the row draws SM1's triangles (boards 08 / 09), and it follows the team colour set like the standards: the
+    /// held colours ("Held: ours / enemy", else the set's pair) replace the art's gold and red whenever the set is not ORIGINAL or a held override is set. Under ORIGINAL icons (and
+    /// <c>--old-point-row</c>) the row keeps batch 8's rule: the held overrides only. Null: the art's own colours.
+    /// </summary>
+    HeldRecolour? RowColours(HudSettings o)
+    {
+        var held = PointHudRules.RowRecolour(o.Points);
+        if (!PointIconsNew || OldPointRow || o.Colours == TeamColourSet.Original) return held;
+        var pair = o.TeamPair;
+        return new HeldRecolour(true, o.Points.Resolve(PointSlot.HeldOurs, pair), true, o.Points.Resolve(PointSlot.HeldEnemy, pair));
+    }
+
     /// <summary>b8b round 2: while the point markers draw with a held-colour override set (<see cref="BeginMarkerRecolour"/>).</summary>
     bool _markerMarkDraw;
 
@@ -144,7 +157,7 @@ public sealed partial class Hud
     ShaderMaterial? _recolour, _addRecolour;
     Material? _addPlain;
     float _opacityShown = -1f;
-    (uint, uint, TeamColourSet, bool, uint, uint) _coloursShown;
+    (uint, uint, TeamColourSet, bool, uint, uint, bool) _coloursShown;
     ShaderMaterial? _markerRecolour, _rowRecolour;
 
     /// <summary>Per frame: the opacity on every segment but the status banner's and the crosshair's, the recolour's colours on the name tags' and markers' segments.</summary>
@@ -162,7 +175,7 @@ public sealed partial class Hud
         }
         var pair = o.TeamPair;
         uint heldOurs = o.Points.Override(PointSlot.HeldOurs), heldEnemy = o.Points.Override(PointSlot.HeldEnemy);
-        var key = (pair.Item1, pair.Item2, o.Colours, _addLayer is not null, heldOurs, heldEnemy);
+        var key = (pair.Item1, pair.Item2, o.Colours, _addLayer is not null, heldOurs, heldEnemy, PointIconsNew);
         if (key != _coloursShown && _segNodes is not null)
         {
             _coloursShown = key;
@@ -189,7 +202,7 @@ public sealed partial class Hud
                 _segNodes[SegMarkers].Material = _markerRecolour;
             }
             // Batch 8: the ORIGINAL corner row (SegRow) takes the held-colour overrides only (PointHudRules.RowRecolour); none while both slots are TEAM.
-            if (PointHudRules.RowRecolour(o.Points) is { } row)
+            if (RowColours(o) is { } row)
             {
                 _rowRecolour ??= new ShaderMaterial { Shader = _recolour.Shader };
                 _rowRecolour.SetShaderParameter("ally_on", row.AllyOn);
@@ -204,7 +217,7 @@ public sealed partial class Hud
             if (_addLayer is not null)
             {
                 _addPlain ??= _addLayer.Material;
-                var rowAdd = PointHudRules.RowRecolour(o.Points);
+                var rowAdd = RowColours(o);
                 if (original && rowAdd is null) _addLayer.Material = _addPlain;
                 else
                 {
