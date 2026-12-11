@@ -29,16 +29,20 @@ public sealed partial class HudEditView
         ("TEAM", 0u), ("GOLD", 0xFACC1FFF), ("RED", 0xE6122CFF), ("BLUE", 0x4499FFFF), ("ORANGE", 0xFF9500FF), ("CYAN", 0x00DFC8FF), ("MAGENTA", 0xFF00FFFF), ("LIME", 0x40FF00FF), ("WHITE", 0xFFFFFFFF),
     ];
 
-    static readonly Dictionary<PointSlot, string> SlotNames = new()
+    internal static readonly Dictionary<PointSlot, string> SlotNames = new()
     {
         [PointSlot.HeldOurs] = "Held: ours", [PointSlot.HeldEnemy] = "Held: enemy", [PointSlot.CaptureOurs] = "Capturing: ours", [PointSlot.CaptureEnemy] = "Capturing: enemy",   // no "Blink colour" (lead 52 item 32)
     };
 
-    /// <summary>Screenshot aid (<c>--menu-screen hud-edit-points</c>, classic-ui-1210 M5): POINT MARKERS picked and its CAPTURE POINTS panel open.</summary>
-    public void DemoPoints()
+    /// <summary>
+    /// Screenshot aid (<c>--menu-screen hud-edit-points[-end]</c>, in a match <c>--hud-edit-demo points[-end]</c>; classic-ui-1210 M5): POINT MARKERS picked and its CAPTURE POINTS panel open;
+    /// with <paramref name="end"/> its rows scrolled to the end (LOOK and COLOURS).
+    /// </summary>
+    public void DemoPoints(bool end = false)
     {
         _selected = HudPart.PointMarkers;
         OpenPointsPanel();
+        if (end && _pointsUi is { } ui) GetTree().CreateTimer(0.5).Timeout += () => { if (IsInstanceValid(ui.Scroll)) ui.Scroll.ScrollVertical = (int)ui.Scroll.GetVScrollBar().MaxValue; };
     }
 
     void OpenPointsPanel()
@@ -91,7 +95,7 @@ public sealed partial class HudEditView
             rows.AddChild(l);
         }
         string Pct(double v) => $"{Math.Round(v * 100):0}%";
-        string Px(double v) => $"{v:+0;-0;0} px";
+        string Px(double v) => UiText.Old ? $"{v:+0;-0;0} px" : $"{v:0} px";   // classic-ui-1210 M5 (review N4): no plus sign, as the board writes "24 px"
         void Slider(string label, double min, double max, double step, double value, Func<double, string> fmt, Func<PointHudSettings, double, PointHudSettings> set, string name)
             => rows.AddChild(new UiKit.MenuSlider(label, min, max, step, value, fmt, v => EditPoints(s => set(s, v)), name).UseSteel(LabelColumn, ValueColumn));
         void Choice(string label, string[] values, int index, Func<PointHudSettings, int, PointHudSettings> set)
@@ -143,11 +147,11 @@ public sealed partial class HudEditView
     }
 
     /// <summary>The rows' label and value columns (classic-ui-1210 M5: room for the ramp's row words, "Capturing: Enemy" the longest; 250 / 90 before M5) in this view's pixels.</summary>
-    float LabelColumn => (UiText.Old ? 250f : 300f) * K;
-    float ValueColumn => (UiText.Old ? 90f : 124f) * K;
+    internal float LabelColumn => UiText.Old ? 250f : 330f * K;
+    float ValueColumn => UiText.Old ? 90f : 124f * K;
 
     /// <summary>The panel's width (classic-ui-1210 M5: 780 units for the ramp's rows; 640 before M5), at most 46 % of the screen.</summary>
-    float PointsPanelWidth(float k, float w) => MathF.Min((UiText.Old ? 640f : 780f) * k, w * 0.46f);
+    float PointsPanelWidth(float k, float w) => MathF.Min((UiText.Old ? 640f : 810f) * k, w * 0.46f);
 
     /// <summary>The note over the plates (board point-editor: "Preview values use the local HUD profile.").</summary>
     internal const string NoteText = "Preview values use the local HUD profile.";
@@ -224,10 +228,10 @@ public sealed partial class HudEditView
         var panel = _pointsPanel!;
         float inset = 0.8f * plateSize;   // the ramp's text inset (20 px at 25 px rows)
         int tagSize = UiText.Px(UiText.Role.Tag), titleSize = UiText.Px(UiText.Role.Title), noteSize = UiText.Px(UiText.Role.Small);
-        EditText.Role(ui.Tag, UiText.Role.Tag, k, 18f, Gold);
-        EditText.Role(ui.Title, UiText.Role.Title, k, 30f, Ink);
-        EditText.Role(ui.Note, UiText.Role.Small, k, 18f, Ink);
-        float tagH = tagSize + 8f, titleH = titleSize + 10f;
+        EditText.Role(ui.Tag, UiText.Role.Tag);
+        EditText.Role(ui.Title, UiText.Role.Title);
+        EditText.Role(ui.Note, UiText.Role.Small);
+        float tagH = tagSize + 8f * k, titleH = titleSize + 10f * k;   // review N6: every gap scales with the view
         ui.Tag.Position = new Vector2(inset, 14f * k); ui.Tag.Size = new Vector2(pw - 2f * inset, tagH);
         ui.Title.Position = new Vector2(inset, ui.Tag.Position.Y + tagH); ui.Title.Size = new Vector2(pw - 2f * inset, titleH);
         UiText.InkCentre(ui.Title, UiText.FontOf(UiText.Role.Title), titleSize);
@@ -238,11 +242,11 @@ public sealed partial class HudEditView
         ui.Reset.Position = new Vector2(inset, by); StylePlate(ui.Reset, new Vector2(wr, bh), plateSize, k);
         ui.Save.Position = new Vector2(pw - inset - ws, by); StylePlate(ui.Save, new Vector2(ws, bh), plateSize, k);
         ui.Cancel.Position = new Vector2(ui.Save.Position.X - gap - wc, by); StylePlate(ui.Cancel, new Vector2(wc, bh), plateSize, k);
-        float noteH = noteSize + 10f, noteY = by - 12f - 6f - noteH;
+        float noteH = noteSize + 10f * k, noteY = by - 18f * k - noteH;
         ui.Note.Position = new Vector2(inset, noteY); ui.Note.Size = new Vector2(pw - 2f * inset, noteH);
         UiText.InkCentre(ui.Note, UiText.FontOf(UiText.Role.Small), noteSize);
-        float sy = ui.Title.Position.Y + titleH + 12f;
-        ui.Scroll.Position = new Vector2(inset, sy); ui.Scroll.Size = new Vector2(pw - 2f * inset, MathF.Max(0f, noteY - 12f - sy));
+        float sy = ui.Title.Position.Y + titleH + 12f * k;
+        ui.Scroll.Position = new Vector2(inset, sy); ui.Scroll.Size = new Vector2(pw - 2f * inset, MathF.Max(0f, noteY - 12f * k - sy));
     }
 
     /// <summary>The panel's layout before M5 (<c>--old-menu-text</c>): the title over the rows, three equal plates across the bottom.</summary>
@@ -272,17 +276,24 @@ public sealed partial class HudEditView
     {
         if (UiText.Old || _inMatch) return;
         var c = new Color(UiText.HeaderGold, 0.95f);
-        foreach (var (at, text) in SampleCaptionPlaces(vw, _work.Points.EdgeInset)) Tag(at, text, c);
+        foreach (var (at, text) in SampleCaptionPlaces(vw, _work.Points)) Tag(at, text, c);
     }
 
-    /// <summary>Where the sample captions stand (bottom-left corners, virtual units) and what they say; the sample points' own places are in <see cref="SamplePoints"/>.</summary>
-    internal static (Vector2 At, string Text)[] SampleCaptionPlaces(float vw, float edgeInset) =>
-    [
-        (new Vector2(vw * 0.18f - 78f, 420f + 100f), "PARTIAL CAPTURE 60%"),   // under the bar (the word is over the standard)
-        (new Vector2(vw * 0.36f - 18f, 380f - 64f), "FAR"),
-        (new Vector2(edgeInset, 520f - 70f), "SCREEN EDGE"),
-        (new Vector2(vw * 0.27f - 24f, 640f + 100f), "NEAR"),
-    ];
+    /// <summary>
+    /// Where the sample captions stand (bottom-left corners, virtual units) and what they say; the sample points' own places are in <see cref="SamplePoints"/>. Review N3: the captions under a
+    /// standard follow its scale and the bar's offset, FAR stands beside its small standard (clear of its word), and the enemy-held point is named for what it shows.
+    /// </summary>
+    internal static (Vector2 At, string Text)[] SampleCaptionPlaces(float vw, PointHudSettings p)
+    {
+        float s = p.StandardScale, under = 70f * s + MathF.Max(0f, p.BarOffset) * s + 34f;
+        return
+        [
+            (new Vector2(vw * 0.18f - 78f, 420f + under), "NEAR, CAPTURE 60%"),
+            (new Vector2(vw * 0.36f + 40f * s, 380f + 12f), "FAR"),
+            (new Vector2(p.EdgeInset, 520f - 70f), "SCREEN EDGE"),
+            (new Vector2(vw * 0.27f - 88f, 640f + under), "ENEMY HELD, 35% TAKEN"),
+        ];
+    }
 
     /// <summary>The sample frame's points while the panel is open (plate 3): near (60 % being taken by us), far, one pinned to the left edge, and an enemy-held partial capture.</summary>
     static void SamplePoints(Hud.Frame f, float vw, float k)

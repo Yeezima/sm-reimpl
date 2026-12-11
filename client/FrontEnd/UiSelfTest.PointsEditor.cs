@@ -60,6 +60,16 @@ public sealed partial class UiSelfTest
                 float leftRoom = plates[0]!.Position.X, rightRoom = panel.Size.X - plates[2]!.Position.X - plates[2]!.Size.X;
                 Check("M5 points editor: the plates' row has equal room at both ends", Mathf.Abs(leftRoom - rightRoom) <= 1f, $"{leftRoom:0.0} vs {rightRoom:0.0}");
             }
+            if (roomy && hint is not null)
+            {
+                // Review C1 / N7: the hint (the same words in a match) fits the room between the bar's name and its plates.
+                float hw = hint.GetThemeFont("font").GetStringSize(hint.Text, HorizontalAlignment.Left, -1, hint.GetThemeFontSize("font_size")).X;
+                Check("M5 points editor: the bar's hint fits its room", hw <= hint.Size.X + 0.5f, $"{hw:0} of {hint.Size.X:0}");
+                // Review C2: the longest row label ("Capturing: Enemy") clears the value column with the text inset to spare.
+                var rowFont = UiText.FontOf(UiText.Role.Row); int rowSize = UiText.Px(UiText.Role.Row);
+                float longest = HudEditView.SlotNames.Values.Concat(new[] { "Standard Scale", "Marker Scale", "Pulse Speed" }).Max(t => rowFont.GetStringSize(UiText.Row(t), HorizontalAlignment.Left, -1, rowSize).X);
+                Check("M5 points editor: the longest row label leaves the inset before its value", longest + 0.8f * rowSize <= view.LabelColumn + 0.5f, $"{longest:0} + inset vs column {view.LabelColumn:0}");
+            }
             plates[1]?.EmitSignal(BaseButton.SignalName.Pressed);   // CANCEL
             await Frames(3);
             Check("M5 points editor: CANCEL closes the panel and leaves the point settings", !view.PointsPanelOpen && HudOptions.Current.Points == before);

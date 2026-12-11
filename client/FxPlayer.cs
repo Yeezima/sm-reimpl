@@ -118,6 +118,14 @@ public sealed class FxEffect
     /// <summary>fx/impact-pass (ours): scales the length of the effect's beams that have no target (a jump pack thrust's <c>rocket</c> flame); 1: the data's length.</summary>
     public float BeamScale = 1f;
     /// <summary>
+    /// classic-ui-1210 M5 (owner 2026-12-08 item 17: "keep the tall light glow"; board 08-point-near's lit column): a Seize Ground point's own effect (<c>mp_neutral</c>, <c>mp_defend</c>,
+    /// <c>mp_captured</c>). Its light shaft is a duration-0 beam in a duration-0 looping spray; this renderer's general reading of duration 0 (a 1 ms cycle of 20 ms particles turned at random,
+    /// each beam shown <see cref="FxPlayer.MinShow"/> at its last colour key, black) never drew it, and the beam's additive colour keys carry alpha 0. For these effects only (interpretation, ours):
+    /// such a spray draws its beam children once, upright in the effect's frame, steady at the colour curve's middle key (its peak), an additive colour with alpha 0 at full alpha. Every other
+    /// effect is read as before. <c>--old-point-beams</c> (restore switch) leaves it off.
+    /// </summary>
+    public bool PointColumn;
+    /// <summary>
     /// gore-original (Musou Mode, the owner's 1.5x; ours): above 1, every spray that throws alpha-blended sprites (the blood, not the additive flashes) draws this many copies of each
     /// particle on average (<see cref="SmContent.FxAmount.Copies"/>: the whole part always, the rest by a seeded roll), each copy on its own seed. 1: the data's count (every
     /// effect but Musou's blood).
@@ -835,6 +843,13 @@ public sealed partial class FxPlayer : Node3D
         // musou/gpu-particles: while this spray's particles are drawn, the rings and streamers the GPU drew (its children, and the children of a combo child) are left out here.
         int savedLeafSkip = _gpuLeafDepth;
         _gpuLeafDepth = gpu != 0 ? depth + 2 : -1;
+        if (e.PointColumn && n.Looping && n.Duration <= 0.001f && Array.TrueForAll(n.Children, k => k is CBeam))
+        {
+            // classic-ui-1210 M5: a point effect's light shaft, steady and upright (FxEffect.PointColumn).
+            for (int k = 0; k < n.Children.Length; k++) DrawBeam(e, (CBeam)n.Children[k], c, 0.0, Mix(seed, k + 5));
+            _gpuLeafDepth = savedLeafSkip;
+            return;
+        }
         try { DrawSprayParticles(e, n, c, age, depth, seed, gpu); }
         finally { _gpuLeafDepth = savedLeafSkip; }
     }
@@ -974,7 +989,10 @@ public sealed partial class FxPlayer : Node3D
     {
         if (n.Distortion || _batch is null || !_batch.HasRoom) return;
         if (n.GodRayFade && e.Ambient && !ShowGodRays) return;   // fx/impact-pass: the map's god rays are gone (the owner's change)
-        if (!LeafTime(n, age, seed, out float t, out float dur)) return;
+        bool column = e.PointColumn && !n.Looping && n.Duration <= 0.001f;   // classic-ui-1210 M5: a point's steady shaft (FxEffect.PointColumn)
+        float t;
+        if (column) t = 0.5f;
+        else if (!LeafTime(n, age, seed, out t, out _)) return;
         var axis = c.B.Y.Normalized();
         var start = c.Pos + c.B * (new Vector3(At(n.OffX, t, 0f), At(n.OffY, t, 0f), At(n.OffZ, t, 0f)) * c.S);
         float length;
@@ -1002,7 +1020,9 @@ public sealed partial class FxPlayer : Node3D
         }
         if (!n.Additive) alphaScale *= e.DustShare;   // musou/autocannon-dust
         if (e.SoftEdges) alphaScale *= PlasmaSoftEdges.EndOn(MathF.Abs(axis.Dot((mid - _camPos).Normalized())));   // plasma-soft-visuals: a beam seen end-on is a thin straight line
-        var colour = Shade(Final(n, t, seed, alphaScale), e);
+        var final = Final(n, t, seed, alphaScale);
+        if (column && n.Additive && final.A < 0.004f) final.A = alphaScale;   // classic-ui-1210 M5: the shaft's additive keys carry alpha 0
+        var colour = Shade(final, e);
         // U range: the texture's metres per U, its scroll and offset.
         float u0, u1; int mode;
         bool clamp = n.Material.UAddressMode == 1;

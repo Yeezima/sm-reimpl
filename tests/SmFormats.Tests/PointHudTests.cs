@@ -350,7 +350,7 @@ public class PointHudTests
 
         string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel.Replace('/', Path.DirectorySeparatorChar)));
         var fidelity = Read("client/Hud/Hud.Fidelity.cs");
-        int rowAt = fidelity.IndexOf("bool banners = PointIconsNew;", StringComparison.Ordinal);
+        int rowAt = fidelity.IndexOf("bool banners = PointIconsNew && OldPointRow;", StringComparison.Ordinal);
         Assert.True(rowAt > 0);
         var rowCode = fidelity.Substring(rowAt, fidelity.IndexOf("_lastScorePanel = probe with", rowAt, StringComparison.Ordinal) - rowAt);
         Assert.Contains("_rowOriginal.Add(", rowCode);

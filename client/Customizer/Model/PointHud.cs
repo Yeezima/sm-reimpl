@@ -228,8 +228,12 @@ public static class PointHudRules
     public const float WorldBox = 124f;
     /// <summary>The edge pin's art box (plate 1: about 62 px of 1125) and the corner row's (about 40 px).</summary>
     public const float PinBox = 64f, RowBox = 42f;
-    /// <summary>The word's size in the world (plate 1: about 34 px caps of 1125) and on a pin (font px, virtual units).</summary>
-    public const int WorldWordSize = 44, PinWordSize = 16;
+    /// <summary>
+    /// The word's size in the world and on a pin (font px, virtual units). classic-ui-1210 M5: 28 in the world, so the NEW standard's CAPTURE is about as wide as the standard (approved board
+    /// 08-point-near: 78 px of word over an 82 px crossbar; with 44 it was 1.46 times the standard); <see cref="OldWorldWordSize"/> 44 (mockup v3 plate 1: about 34 px caps of 1125) before M5,
+    /// and the ORIGINAL triangle's word still takes 0.62 of the old size.
+    /// </summary>
+    public const int WorldWordSize = 28, PinWordSize = 16, OldWorldWordSize = 44;
     /// <summary>The art's top (crossbar) and the cloth's lowest point in the 96-unit viewBox.</summary>
     public const float ArtTop = 7f, ArtBottom = 82f, ViewBox = 96f;
 

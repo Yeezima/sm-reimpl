@@ -20,6 +20,12 @@ public sealed partial class Hud
     /// </summary>
     public static readonly bool OldPointFade = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-fade") >= 0;
 
+    /// <summary><c>--old-point-word</c> (restore switch, classic-ui-1210 M5): the NEW standard's world word at its size before M5 (44, <see cref="PointHudRules.OldWorldWordSize"/>).</summary>
+    public static readonly bool OldPointWord = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-word") >= 0;
+
+    /// <summary><c>--old-point-row</c> (restore switch, classic-ui-1210 M5): the corner row draws the NEW banners again under NEW point icons (default: SM1's triangles, boards 08 / 09).</summary>
+    public static readonly bool OldPointRow = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-row") >= 0;
+
     /// <summary><c>--point-icons original|new</c> (capture aid, not saved): the art for this run whatever the setting.</summary>
     static readonly PointIconMode? PointIconsArg = ReadPointIconsArg();
 
@@ -186,7 +192,7 @@ public sealed partial class Hud
                     float barW = 0.78f * box * pts.BarScale, barH = MathF.Max(4f, 0.07f * box) * pts.BarScale;
                     float barY = bottom + pts.BarOffset * unit + barH / 2f;
                     DrawBanner(p, look, pl.Pos, box, alpha * markerA);
-                    Word(look, pl.Pos.X, top + (pl.Pinned ? -4f * k : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.WorldWordSize * k, alpha * wordA);
+                    Word(look, pl.Pos.X, top + (pl.Pinned ? -4f * k : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : (OldPointWord ? PointHudRules.OldWorldWordSize : PointHudRules.WorldWordSize) * k, alpha * wordA);
                     Bar(look, new Vector2(pl.Pos.X, barY), barW, barH, alpha * markerA);
                 }
                 else
@@ -194,7 +200,7 @@ public sealed partial class Hud
                     float kk = pl.Pinned ? ObjectiveMarkerRules.MarkerScale * k : k;
                     float unit = kk;
                     float top = pl.Pos.Y - 30f * kk, bottom = pl.Pos.Y + 30f * kk;
-                    Word(look, pl.Pos.X, top + (pl.Pinned ? -2f * kk : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.WorldWordSize * 0.62f * k, alpha);
+                    Word(look, pl.Pos.X, top + (pl.Pinned ? -2f * kk : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.OldWorldWordSize * 0.62f * k, alpha);
                     float barW = 62f * kk * pts.BarScale, barH = 9f * kk * pts.BarScale;
                     Bar(look, new Vector2(pl.Pos.X, bottom + (pl.Pinned ? 4f * kk : pts.BarOffset * unit) + barH / 2f), barW, barH, alpha);
                 }
