@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5156 spec table rows: **3900 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 969 rows of the changes document.
+Scanned 5157 spec table rows: **3901 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 969 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 5156 spec table rows: **3900 tagged**, 822 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
-| HUD and hit feedback (critical) | 153 | 147 | 99 | 20 | 0 |
+| HUD and hit feedback (critical) | 154 | 148 | 99 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,13 +53,13 @@ Scanned 5156 spec table rows: **3900 tagged**, 822 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 454 | 448 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3900** | 3564 | 2620 | 1162 | 37 |
+| **All areas** | **3901** | 3565 | 2620 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2622 |
+| kind: ours | 2623 |
 | confidence: medium | 1325 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
@@ -2154,7 +2154,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (153)
+### HUD and hit feedback (gameplay-critical) (154)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2418,6 +2418,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-3DF694CD` | Seize point HUD: red shaft brightness | the enemy-held point's light shaft (`mp_defend`, colour key 72,14,7) is drawn with its colour times the factor that gives it the own-held (gold) shaft's luminance, both taken as drawn (each key after its slot's team-set or editor tint, which takes the tint's… (factor) | kind: ours | owner 2026-12-12 ("Brighter red shaft": readable like the gold one) | Seize point HUD: red shaft brightness: compare with SM1 with side-by-side screenshots in the same spot. Ours: the enemy-held point's light shaft (mp_defend, colour key 72,14,7) is… | ☐ |
 | `R-771EA5EE` | Seize point HUD: corner row letters | under NEW point icons each triangle of the corner row carries its point's letter (A to E, F to H on larger maps) centred over it, in the point words' face, colour and outline (the HUD's bold face, the pins' neutral word colour and its 3 px dark outline), 0.42… (fraction of the row box) | kind: ours | owner 2026-12-12 ("Letters on triangles"); approved board 08 (A, B, C over the row) | Seize point HUD: corner row letters: compare with SM1 with side-by-side screenshots in the same spot. Ours: under NEW point icons each triangle of the corner row carries its… | ☐ |
+| `R-2619F029` | Seize point HUD: corner row Chaos icon (M5f) | under NEW point icons a Chaos-held point's icon in the corner row (the score panel movie's Chaos star frames, HudText sprite 89) is drawn 1.75 movie px lower, the gap between the data's Chaos (y 11.05) and Marine (y 12.8) placements, so it sits at the Marine… (movie px) | kind: ours | owner 2026-12-12 ("slightly lower the chaos icons in the triangle capture point icons pinned") | Seize point HUD: corner row Chaos icon: compare with SM1 with side-by-side screenshots in the same spot. Ours: under NEW point icons a Chaos-held point's icon in the corner row… | ☐ |
 
 ### Sound mix (gameplay-critical) (321)
 

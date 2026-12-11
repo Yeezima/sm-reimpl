@@ -261,6 +261,12 @@ public static class PointHudRules
     /// </summary>
     public const float RowLetterSize = 0.42f, RowLetterGap = 0.36f;
 
+    /// <summary>
+    /// classic-ui-1210 M5f (owner 2026-12-12: "slightly lower the chaos icons in the triangle capture point icons pinned"): how far the corner row's Chaos icon is moved down under NEW icons, in the
+    /// score panel movie's pixels (HudText sprite 89: the Chaos frames place the star at y 11.05, the Marine emblem at 12.8, so the star now sits at the emblem's height: a few per cent of the icon); ours.
+    /// </summary>
+    public const float RowChaosDrop = 1.75f;
+
     /// <summary>Rec. 709 luminance of an 8-bit colour.</summary>
     public static float Luma(float r, float g, float b) => 0.2126f * r + 0.7152f * g + 0.0722f * b;
 

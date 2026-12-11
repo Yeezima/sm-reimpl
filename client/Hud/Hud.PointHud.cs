@@ -23,6 +23,9 @@ public sealed partial class Hud
     /// <summary><c>--old-point-pulse</c> (restore switch, classic-ui-1210 M5 re-review): the pulse multiplies the in-world opacity again (75 % x 35 % = 26 % at its lowest).</summary>
     public static readonly bool OldPointPulse = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-pulse") >= 0;
 
+    /// <summary><c>--old-chaos-icon</c> (restore switch, classic-ui-1210 M5f): the corner row's Chaos icon at the data's place (not lowered).</summary>
+    public static readonly bool OldChaosIcon = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-chaos-icon") >= 0;
+
     /// <summary><c>--old-row-letters</c> (restore switch, classic-ui-1210 M5f): the corner row's triangles without the letters over them (as SM1's row).</summary>
     public static readonly bool OldRowLetters = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-row-letters") >= 0;
 

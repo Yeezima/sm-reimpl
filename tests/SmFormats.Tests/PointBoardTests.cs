@@ -115,6 +115,17 @@ public class PointBoardTests
         Assert.InRange(PointHudRules.RowLetterSize, 0.3f, 0.6f);
     }
 
+    /// <summary>M5f (owner 2026-12-12, "slightly lower the chaos icons"): the corner row's Chaos icon moves down by the gap between the data's Chaos and Marine placements, under NEW icons only, behind its switch.</summary>
+    [Fact]
+    public void Corner_row_chaos_icon_sits_lower_under_new_icons()
+    {
+        Assert.Equal(12.8f - 11.05f, PointHudRules.RowChaosDrop, 3);
+        var fid = Read("client/Hud/Hud.Fidelity.cs");
+        Assert.Contains("if (!banners && PointIconsNew && !OldChaosIcon && PointLabel(point).Contains(\"chaos\", StringComparison.Ordinal)) at *= new Transform2D(0f, new Vector2(0f, PointHudRules.RowChaosDrop));", fid);
+        Assert.True(fid.IndexOf("at *= new Transform2D(0f, new Vector2(0f, PointHudRules.RowChaosDrop))", StringComparison.Ordinal) < fid.IndexOf("_rowOriginal.Add((_base, at, frame, PointBlink(point)));", StringComparison.Ordinal));
+        Assert.Contains("\"--old-chaos-icon\"", Read("client/Hud/Hud.PointHud.cs"));
+    }
+
     static string Root()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
