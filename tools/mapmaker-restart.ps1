@@ -7,13 +7,26 @@
   the SM1 map, and quits; this script then starts a new editor, which reopens both (mapmaker/addons/sm_mapmaker/EditorControl.cs). Nothing is killed.
   Control folder: %LOCALAPPDATA%\sm-reimpl\mapmaker\editor, or SM_MAPMAKER_CONTROL. -Test starts a missing editor on the hidden test desktop
   through godot.cmd (agents' own checks) instead of on the owner's desktop.
+  From a git worktree (audit-scripts-1211) it refuses, before building anything: the owner's editor must only ever be restarted onto the
+  main checkout's mapmaker\. The one exception is a test run: -Test with SM_MAPMAKER_CONTROL set to a folder other than the owner's.
 #>
 param([switch]$Test, [int]$TimeoutSeconds = 180)
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Project = Join-Path $RepoRoot 'mapmaker'
-$Control = if ($env:SM_MAPMAKER_CONTROL) { $env:SM_MAPMAKER_CONTROL } else { Join-Path $env:LOCALAPPDATA 'sm-reimpl\mapmaker\editor' }
+$OwnerControl = Join-Path $env:LOCALAPPDATA 'sm-reimpl\mapmaker\editor'
+$Control = if ($env:SM_MAPMAKER_CONTROL) { $env:SM_MAPMAKER_CONTROL } else { $OwnerControl }
 $Godot = Join-Path $env:LOCALAPPDATA 'sm-reimpl\tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe'
+
+# A worktree's .git is a file ("gitdir: ..."); the main checkout's is a folder.
+$gitEntry = Join-Path $RepoRoot '.git'
+if (Test-Path -LiteralPath $gitEntry -PathType Leaf) {
+    $privateControl = $env:SM_MAPMAKER_CONTROL -and -not [string]::Equals([IO.Path]::GetFullPath($env:SM_MAPMAKER_CONTROL).TrimEnd('\'), [IO.Path]::GetFullPath($OwnerControl).TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)
+    if (-not ($Test -and $privateControl)) {
+        Write-Host "mapmaker.cmd --restart refused: $RepoRoot is a git worktree. Only the main checkout restarts the owner's editor (it would reopen on this worktree's mapmaker\). Test runs: tools\mapmaker-restart.ps1 -Test with SM_MAPMAKER_CONTROL set to a scratch folder."
+        exit 3
+    }
+}
 
 & dotnet build (Join-Path $Project 'Mapmaker.csproj') -nologo -v quiet
 if ($LASTEXITCODE -ne 0) { Write-Host 'Mapmaker build failed; the editor was left as it is.'; exit 1 }

@@ -14,6 +14,7 @@ if defined NEEDGODOT (
 )
 if /i "%~1"=="--restart" (
   rem After a fix: build, then restart the open editor (it saves and reopens the map), or start one. tools\mapmaker-restart.ps1
+  rem Refused from a git worktree (exit 3): only the main checkout restarts the owner's editor (audit-scripts-1211).
   powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%tools\mapmaker-restart.ps1" %2 %3
   exit /b %ERRORLEVEL%
 )

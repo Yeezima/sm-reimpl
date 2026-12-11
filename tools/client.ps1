@@ -47,6 +47,17 @@ if (-not (Test-Path -LiteralPath (Join-Path $client '.godot'))) { & $Godot --hea
 $userArgs = @($args)
 $onDesktop = $userArgs -contains '--on-desktop'
 if ($onDesktop) { $userArgs = @($userArgs | Where-Object { $_ -ne '--on-desktop' }) }
+# --timeout <s> (stripped here; audit-fixes-1211): for a --bot or --test-window run, the time limit godot.cmd gives its foreground wait (default
+# 1800 s, or --quit-after plus 300 s when that is longer; at most 14400). A bot meant to sit in a long match passes --quit-after or --timeout.
+$godotTimeout = @()
+$ti = [Array]::IndexOf([string[]]$userArgs, '--timeout')
+if ($ti -ge 0) {
+    if ($ti + 1 -ge $userArgs.Count) { throw '--timeout needs a number of seconds from 1 to 14400' }
+    $godotTimeout = @('--timeout', [string]$userArgs[$ti + 1])
+    $rest = @(); for ($k = 0; $k -lt $userArgs.Count; $k++) { if ($k -ne $ti -and $k -ne $ti + 1) { $rest += $userArgs[$k] } }
+    $userArgs = $rest
+    if ($userArgs.Count -eq 0) { Write-Host '--timeout only applies to a --bot or --test-window run (godot.cmd); the front end has no time limit.' -ForegroundColor Yellow }
+}
 # fix/musou-local-server: the editor binary lives in Godot's tools folder, so the client finds no SmServer next to itself (a released build carries one).
 # Build the server and hand it over with --server-exe (WARFRONT and HOST LOCAL LOBBY need it), unless the caller gave one or the run has no front end. A failed build
 # never stops the client: an exe already there (a running server locks it) is still handed over.
@@ -69,7 +80,7 @@ if (-not ($userArgs -contains '--server-exe' -or $userArgs -contains '--viewer' 
 }
 if (-not $onDesktop -and ($userArgs -contains '--test-window' -or $userArgs -contains '--bot')) {
     $mode = @(if ($userArgs -contains '--test-window') { '--windowed' })
-    & (Join-Path $PSScriptRoot 'godot.ps1') @mode '--' @userArgs
+    & (Join-Path $PSScriptRoot 'godot.ps1') @mode @godotTimeout '--' @userArgs
     exit $LASTEXITCODE
 }
 # Quoted so the separator always reaches Godot; arguments after it go to the client (OS.GetCmdlineUserArgs).
