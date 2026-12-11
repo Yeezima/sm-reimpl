@@ -88,7 +88,6 @@ public partial class NetworkView
                 }
                 b.Failed = ""; b.RetryAt = 0;
                 b.Effect.PointColumn = !OldPointBeams;   // classic-ui-1210 M5: the light shaft drawn (FxEffect.PointColumn)
-                b.Effect.ColumnBoost = name == PointFxCapture && !OldPointRed ? SmClient.Customizer.Model.PointHudRules.RedShaftBoost : 1f;   // M5f (owner 2026-12-12): the enemy-held shaft as readable as the gold one
             }
             if (b.Effect is not { } fx) continue;
             fx.Hidden = false;
@@ -104,9 +103,13 @@ public partial class NetworkView
                 fx.Tint = new Color(((c >> 24) & 0xFF) / 255f, ((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f);
             }
             else fx.Tint = null;
+            // classic-ui-1210 M5f (owner 2026-12-12, the red shaft "readable like the gold one"; review F1): the enemy-held shaft's factor from the two colours drawn now (each key after its
+            // slot's tint), so about 2.12 at ORIGINAL and about 1 where the set's enemy colour is already as bright as its ally colour.
+            fx.ColumnBoost = name == PointFxCapture && !OldPointRed ? PointHudRules.RedShaftFactor(SlotTint(PointSlot.HeldOurs), SlotTint(PointSlot.HeldEnemy)) : 1f;
         }
         int started = 0;
         foreach (var b in _pointBeams) if (b.Effect is not null) started++;
+        uint? SlotTint(PointSlot s) => tintAll || pts.Override(s) != 0 ? pts.Resolve(s, pair) : null;
         var tuning = (pts.BeamWidth, pts.BeamHeight, pts.BeamIntensity, pair.Ally ^ pair.Enemy, started);
         if (tuning != _beamTuning && started > 0) { _beamTuning = tuning; GD.Print($"seize ground: point beams ({started} of {_pointBeams.Count} started): the install's mp_neutral / mp_defend / mp_captured at scale {PointFxScale * pts.BeamWidth:F2}, beam length x{pts.BeamHeight / MathF.Max(0.05f, pts.BeamWidth):F2}, strength {pts.BeamIntensity:P0}"); }
     }

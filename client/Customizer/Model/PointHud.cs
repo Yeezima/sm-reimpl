@@ -227,15 +227,39 @@ public static class PointHudRules
 
     /// <summary>
     /// classic-ui-1210 M5f (owner 2026-12-12: "Brighter red shaft", readable like the gold one): the factor on the enemy-held point effect's shaft colour (<c>mp_defend</c>'s key 72,14,7) that gives it
-    /// the gold shaft's luminance (<c>mp_captured</c>'s 72,55,2; Rec. 709 weights: 54.8 against 25.8); ours.
+    /// the gold shaft's luminance (<c>mp_captured</c>'s 72,55,2; Rec. 709 weights: 54.8 against 25.8) at the ORIGINAL colours; ours. Under a team colour set see <see cref="RedShaftFactor"/>.
     /// </summary>
     public static readonly float RedShaftBoost = Luma(72, 55, 2) / Luma(72, 14, 7);
 
+    /// <summary>The held shafts' colour keys in the install's data (8-bit): ours held (<c>mp_captured</c>) and enemy held (<c>mp_defend</c>).</summary>
+    public static readonly (float R, float G, float B) GoldShaftKey = (72, 55, 2), RedShaftKey = (72, 14, 7);
+
+    /// <summary>
+    /// M5f review F1: the factor on the enemy-held shaft so that its drawn colour reaches the luminance of the own-held shaft's drawn colour, never under 1. A shaft's drawn colour is its key, or with
+    /// a tint (the set's or the editor's held colour, RGBA as stored, null: none) the tint's hue at the key's brightest channel (the effects' recolour). At the ORIGINAL colours (no tints) this is
+    /// <see cref="RedShaftBoost"/>, 2.12; where the set's enemy colour is already as bright as its ally colour it is 1.
+    /// </summary>
+    public static float RedShaftFactor(uint? oursTint, uint? enemyTint)
+    {
+        float own = Luma(Drawn(GoldShaftKey, oursTint)), enemy = Luma(Drawn(RedShaftKey, enemyTint));
+        return enemy <= 0f ? 1f : MathF.Max(1f, own / enemy);
+    }
+
+    static (float R, float G, float B) Drawn((float R, float G, float B) key, uint? tint)
+    {
+        if (tint is not { } t) return key;
+        float m = MathF.Max(key.R, MathF.Max(key.G, key.B));
+        return (((t >> 24) & 0xFF) / 255f * m, ((t >> 16) & 0xFF) / 255f * m, ((t >> 8) & 0xFF) / 255f * m);
+    }
+
+    /// <summary>Rec. 709 luminance of an 8-bit colour.</summary>
+    public static float Luma((float R, float G, float B) c) => Luma(c.R, c.G, c.B);
+
     /// <summary>
     /// classic-ui-1210 M5f (owner 2026-12-12: "Letters on triangles"; board 08 draws A, B, C just over the corner row's triangles): the letter's size and its baseline's height over the triangle's
-    /// centre, as fractions of the row's box (<see cref="RowBox"/> at the row's scale; about 16 px and 19 px at 1600 x 900); ours.
+    /// centre, as fractions of the row's box (<see cref="RowBox"/> at the row's scale; about 16 px and 14 px at 1600 x 900: the baseline just over the triangle's top, review nit; 0.5 first); ours.
     /// </summary>
-    public const float RowLetterSize = 0.42f, RowLetterGap = 0.5f;
+    public const float RowLetterSize = 0.42f, RowLetterGap = 0.36f;
 
     /// <summary>Rec. 709 luminance of an 8-bit colour.</summary>
     public static float Luma(float r, float g, float b) => 0.2126f * r + 0.7152f * g + 0.0722f * b;
