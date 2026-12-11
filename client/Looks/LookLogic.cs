@@ -236,6 +236,19 @@ public static class PickerRules
     public static bool CanOpen(bool connected, bool alive, bool spectating, bool matchEnded) => connected && (!alive || spectating || matchEnded);
 
 
+    /// <summary>The picker's first page (classic-ui-m2f).</summary>
+    public enum FirstPage { Menu, Choose, Armoury }
+
+    /// <summary>
+    /// classic-ui-m2f (owner, 2026-12-11: ARMORY in one press): the page a picker opens on. The death screen's ARMORY opens CHOOSE LOADOUT directly when that page is on (Classic PvP, not under
+    /// <c>--old-loadout-picker</c>); Esc opens the pause menu; a picker opened by itself on death starts on CHOOSE LOADOUT, else the Armoury.
+    /// </summary>
+    public static FirstPage OpensOn(bool hasMenu, bool hasChoose, bool armoryDirect) =>
+        hasChoose && (armoryDirect || !hasMenu) ? FirstPage.Choose : hasMenu ? FirstPage.Menu : FirstPage.Armoury;
+
+    /// <summary>CHOOSE LOADOUT's BACK: to the pause menu when it was opened from there; closes the picker (back to the death screen) when the ARMORY opened it directly or there is no menu.</summary>
+    public static bool ChooseBackCloses(bool hasMenu, bool armoryDirect) => !hasMenu || armoryDirect;
+
     /// <summary>What Esc does in a match (customizer menu, M44).</summary>
     public enum EscAction { None, BackToMenu, OpenMenu }
 

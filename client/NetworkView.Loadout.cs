@@ -37,6 +37,8 @@ public partial class NetworkView
     ControlsView? _pickerControls;
     Label? _loadoutHint;
     bool _pickerWanted, _pickerForced;
+    /// <summary>classic-ui-m2f: the death screen's ARMORY asked for this picker with CHOOSE LOADOUT on: it opens there (the pause menu stays hidden) and its BACK closes the picker.</summary>
+    bool _pickerArmoryDirect;
     double _pickerOpenedAt, _ackShownUntil;
     double _deadFor;
     bool _botChanged, _demoOpened, _demoDeployed, _deathOpened;
@@ -185,7 +187,7 @@ public partial class NetworkView
         if (_pickerMenu is not null) _pickerMenu.Banner = _pickerCreator.Banner;
     }
 
-    void FailOpen() { _pickerWanted = false; PadMenuClosed(); RestoreMouse(leaving: false); }
+    void FailOpen() { _pickerWanted = false; _pickerArmoryDirect = false; PadMenuClosed(); RestoreMouse(leaving: false); }
 
     /// <summary>Captures the mouse again where a human is back in a connected match (never in a test window, for a bot or a replay, after a failed connection or when leaving).</summary>
     void RestoreMouse(bool leaving)
@@ -271,9 +273,12 @@ public partial class NetworkView
         _overlayTranslucent = null;
         ApplyPickerLook(PickerRules.Translucent(UiAlive(me), _client.Match.State == MatchState.Ended));
         _pickerCreator.SetPreviewRace(me.Team == Team.Chaos ? SmContent.CustomizationCatalog.Chaos : SmContent.CustomizationCatalog.SpaceMarine);
-        if (_pickerMenu is not null) _pickerMenu.Open(UiAlive(me));
-        else if (_pickerChoose is not null) _pickerChoose.Open();   // classic-ui-m2: a picker opened by itself on death starts on CHOOSE LOADOUT
-        else _pickerCreator.OpenInMatch();   // the death screen's LOADOUT: the SLOTS tab on the active slot (ui-slice1-build-1208, decisions item 13)
+        switch (PickerRules.OpensOn(_pickerMenu is not null, _pickerChoose is not null, _pickerArmoryDirect))
+        {
+            case PickerRules.FirstPage.Menu: _pickerMenu!.Open(UiAlive(me)); break;
+            case PickerRules.FirstPage.Choose: _pickerChoose!.Open(); break;   // classic-ui-m2: a picker opened by itself on death starts on CHOOSE LOADOUT; m2f: so does the death screen's ARMORY
+            default: _pickerCreator.OpenInMatch(); break;   // the death screen's LOADOUT: the SLOTS tab on the active slot (ui-slice1-build-1208, decisions item 13)
+        }
         _pickerOpenedAt = _connectedFor;
         GD.Print($"t {_connectedFor:F1} s: loadout picker opened ({(me.Alive ? "alive, forced" : "dead")}); mouse free");
     }
@@ -293,11 +298,11 @@ public partial class NetworkView
         else ClosePicker();
     }
 
-    /// <summary>CHOOSE LOADOUT's BACK (and Esc / B): nothing applied; to the Esc menu, else (opened on death) the menu closes.</summary>
+    /// <summary>CHOOSE LOADOUT's BACK (and Esc / B): nothing applied; to the Esc menu, else (opened on death, or by the death screen's ARMORY: classic-ui-m2f) the menu closes.</summary>
     void ChooseBack()
     {
-        if (_pickerMenu is not null) ShowPickerMenu();
-        else ClosePicker();
+        if (PickerRules.ChooseBackCloses(_pickerMenu is not null, _pickerArmoryDirect)) ClosePicker();
+        else ShowPickerMenu();
     }
 
     /// <summary>
@@ -400,7 +405,7 @@ public partial class NetworkView
         _pickerLayer.QueueFree();
         PadMenuClosed();   // a pad press of this frame closed it: not also a Use (NetworkView.Gamepad.cs)
         if (_pickerServices is not null) _pickerServices.InMatch = false;
-        _pickerLayer = null; _pickerCreator = null; _pickerAppearance = null; _pickerMenu = null; _pickerChoose = null; _pickerOptions = null; _pickerControls = null; _pickerForced = false; _pickerWanted = false;
+        _pickerLayer = null; _pickerCreator = null; _pickerAppearance = null; _pickerMenu = null; _pickerChoose = null; _pickerOptions = null; _pickerControls = null; _pickerForced = false; _pickerWanted = false; _pickerArmoryDirect = false;
         UiKit.LeaveVirtualSpace(GetWindow());
         RestoreMouse(leaving);
         GD.Print($"t {_connectedFor:F1} s: loadout picker closed; mouse {(Input.MouseMode == Input.MouseModeEnum.Captured ? "captured again" : "left free")}");
