@@ -73,9 +73,9 @@ public sealed partial class UiSelfTest
             Check("choose loadout: DEPLOY's consequence is written over it", page.NoteText.Length > 0, page.NoteText);
             // Review C2: the consequence fits its box, centred on DEPLOY and inside its width, under the tray's painted edge (between the preview and the plate).
             var note = page.NoteRect; var dep = page.DeployButton.GetRect();
-            bool real = page.Size.X >= 1200f;   // the fit checks only in a real window (the headless self-test window is far smaller than the frame's least scale; the captures cover 1280 and 1600)
-            Check("choose loadout (review C2): DEPLOY's consequence fits its box, centred on DEPLOY, just over the plate", (!real || page.NoteFits) && Mathf.Abs(note.GetCenter().X - dep.GetCenter().X) <= 1.5f && note.Position.X >= dep.Position.X - 0.5f && note.End.X <= dep.End.X + 0.5f
-                && (!real || note.End.Y <= dep.Position.Y + 0.5f && dep.Position.Y - note.End.Y <= dep.Size.Y), $"{page.NoteText} {note} over {dep}");
+            bool real = page.Size.X >= 1200f;   // the fit and placement checks only in a real window (in the tiny headless self-test window the footer plates grow past their boxes to their least size; the captures cover 1280 and 1600)
+            Check("choose loadout (review C2): DEPLOY's consequence fits its box, centred on DEPLOY, just over the plate", !real || page.NoteFits && Mathf.Abs(note.GetCenter().X - dep.GetCenter().X) <= 1.5f && note.Position.X >= dep.Position.X - 0.5f && note.End.X <= dep.End.X + 0.5f
+                && note.End.Y <= dep.Position.Y + 0.5f && dep.Position.Y - note.End.Y <= dep.Size.Y, $"{page.NoteText} {note} over {dep}");
             // Review C3: the USE NEXT SPAWN line fits its box for every class name of both sides, also when the profile could not be saved.
             var longLines = _services.Roles().SelectMany(r => new[] { SmContent.CustomizationCatalog.SpaceMarine, SmContent.CustomizationCatalog.Chaos }.Select(race => PickerRules.NextSpawnLine(LoadoutRows.ClassName(catalog, r, race), true))).ToList();
             Check("choose loadout (review C3): the USE NEXT SPAWN result line fits its box for every class (not saved too)", !real || longLines.All(page.StatusFits), string.Join(" | ", longLines.Where(l => !page.StatusFits(l))));
