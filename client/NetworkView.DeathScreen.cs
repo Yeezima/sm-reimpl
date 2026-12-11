@@ -58,6 +58,8 @@ public partial class NetworkView
     /// 1.5 s later <c>&lt;prefix&gt;-dN-armory.png</c>, then CHOOSE LOADOUT's BACK, and 1 s later <c>&lt;prefix&gt;-dN-armory-back.png</c>; each step logged as <c>ARMORYPRESS</c> with the shown pages.
     /// </summary>
     static bool ArmoryPressTest => DeathArgs.Contains("--armory-press-test");
+    /// <summary>With <c>--armory-press-test</c>: the press is the death screen's key, Esc, sent through <c>Input.ParseInputEvent</c> (the path a person's key takes), not the click.</summary>
+    static bool ArmoryPressEsc => DeathArgs.Contains("--armory-press-esc");
     static string? DeathDemoPrefix => Array.IndexOf(DeathArgs, "--death-screen-demo") is var i && i >= 0 && i + 1 < DeathArgs.Length && !DeathArgs[i + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[i + 1] : null;
 
     ClassicDeathScreenView? _deathView;   // M3b: the Classic screen (the original's layout)
@@ -378,13 +380,16 @@ public partial class NetworkView
 
     string DcState() => $"mouse mode {Input.MouseMode}, cursor {(_deathCursor.CursorActive ? "free" : "off")}, orbit {_deathCursor.Orbit}, hint '{_deathView?.Inputs?.HintKey} {_deathView?.Inputs?.Hint}',";
 
+    /// <summary>Whether the Classic death screen is up with its spawn list and ARMORY button (classic-ui-m2f: its key, Esc / START, then opens CHOOSE LOADOUT).</summary>
+    bool DeathScreenUp => _deathView is { Visible: true, Inputs: not null };
+
     /// <summary>M3b: a click on the ARMORY button opens the loadout picker (as the loadout key does) while dead; classic-ui-m2f: on CHOOSE LOADOUT in Classic PvP.</summary>
     void ArmoryClicked()
     {
         if (_client is null || _bot || !OwnDead || PickerOpen) return;
         // classic-ui-m2f (owner, 2026-12-11): in Classic PvP with CHOOSE LOADOUT on, one press opens that page (its BACK returns here); else the pause menu as before (--old-loadout-picker, Musou Mode, Warfront).
-        if (!_pickerWanted) _pickerArmoryDirect = ChooseLoadoutOn;
-        GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} ARMORY clicked: opening the loadout picker{(_pickerArmoryDirect ? " on CHOOSE LOADOUT" : "")}");
+        if (!_pickerWanted) _pickerRoute = ChooseLoadoutOn ? PickerRules.ChooseRoute.ArmoryClick : PickerRules.ChooseRoute.None;
+        GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} ARMORY clicked: opening the loadout picker{(_pickerRoute != PickerRules.ChooseRoute.None ? " on CHOOSE LOADOUT" : "")}");
         OpenPicker(forced: true);
     }
 
@@ -430,11 +435,18 @@ public partial class NetworkView
                 _apStep = 1; _apAt = _connectedFor; break;
             case 1 when _connectedFor - _apAt >= 1.0:
                 GD.Print($"ARMORYPRESS before: {ApState()}");
-                ArmoryClicked(); _apStep = 2; _apAt = _connectedFor; break;
+                if (ArmoryPressEsc)
+                {
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true });
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = false });
+                }
+                else ArmoryClicked();
+                _apStep = 2; _apAt = _connectedFor; break;
             case 2 when _connectedFor - _apAt >= 1.5:
                 GD.Print($"ARMORYPRESS after one press: {ApState()}");
                 DeathShot(prefix, $"d{_dsShotDeath}-armory", respawnLeft);
-                ChooseBack(); _apStep = 3; _apAt = _connectedFor; break;
+                if (_pickerChoose?.Visible == true) ChooseBack(); else ClosePicker();   // review N3: without the page (--old-loadout-picker) the pause menu's BACK, which closes it
+                _apStep = 3; _apAt = _connectedFor; break;
             case 3 when _connectedFor - _apAt >= 1.0:
                 GD.Print($"ARMORYPRESS after BACK: {ApState()}");
                 DeathShot(prefix, $"d{_dsShotDeath}-armory-back", respawnLeft);
