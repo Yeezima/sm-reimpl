@@ -66,9 +66,10 @@ public sealed partial class UiSelfTest
                 float hw = hint.GetThemeFont("font").GetStringSize(hint.Text, HorizontalAlignment.Left, -1, hint.GetThemeFontSize("font_size")).X;
                 Check("M5 points editor: the bar's hint fits its room", hw <= hint.Size.X + 0.5f, $"{hw:0} of {hint.Size.X:0}");
                 // Review C2: the longest row label ("Capturing: Enemy") clears the value column with the text inset to spare.
-                var rowFont = UiText.FontOf(UiText.Role.Row); int rowSize = UiText.Px(UiText.Role.Row);
-                float longest = HudEditView.SlotNames.Values.Concat(new[] { "Standard Scale", "Marker Scale", "Pulse Speed" }).Max(t => rowFont.GetStringSize(UiText.Row(t), HorizontalAlignment.Left, -1, rowSize).X);
-                Check("M5 points editor: the longest row label leaves the inset before its value", longest + 0.8f * rowSize <= view.LabelColumn + 0.5f, $"{longest:0} + inset vs column {view.LabelColumn:0}");
+                // The real labels: every steel label in the rows at its own size against the column (in a match the rows keep the theme's size).
+                var labels = view.FindChild("PointsRows", true, false)!.FindChildren("*", "Label", true, false).OfType<Label>().Where(l => l.ThemeTypeVariation == Steel.LabelType && l.HorizontalAlignment != HorizontalAlignment.Right).ToList();
+                var tight = labels.Where(l => l.GetThemeFont("font").GetStringSize(l.Text, HorizontalAlignment.Left, -1, l.GetThemeFontSize("font_size")).X + 0.8f * l.GetThemeFontSize("font_size") > view.LabelColumn + 0.5f).Select(l => l.Text).ToList();
+                Check("M5 points editor: every row label leaves the inset before its value", labels.Count > 0 && tight.Count == 0, $"{labels.Count} labels, column {view.LabelColumn:0}; tight: {string.Join(",", tight)}");
             }
             plates[1]?.EmitSignal(BaseButton.SignalName.Pressed);   // CANCEL
             await Frames(3);
