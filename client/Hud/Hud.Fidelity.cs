@@ -270,6 +270,9 @@ public sealed partial class Hud
                 var mid = new Vector2(row.Xs[i] + ScoreMarkerArtCentre.X, slotY + ScoreMarkerArtCentre.Y);
                 var at = lifted * new Transform2D(0f, mid) * new Transform2D(0f, new Vector2(rowScale, rowScale), 0f, Vector2.Zero) * new Transform2D(0f, -mid)
                     * new Transform2D(0f, new Vector2(row.Xs[i] - slotX, 0f));
+                // classic-ui-1210 M5f (owner 2026-12-12: "slightly lower the chaos icons in the triangle capture point icons pinned"): under NEW icons a Chaos-held point's icon in the row sits
+                // PointHudRules.RowChaosDrop movie px lower (the data places the star that much higher than the Marine emblem); --old-chaos-icon keeps the data's place.
+                if (!banners && PointIconsNew && !OldChaosIcon && PointLabel(point).Contains("chaos", StringComparison.Ordinal)) at *= new Transform2D(0f, new Vector2(0f, PointHudRules.RowChaosDrop));
                 probeXs[i] = (lifted * mid).X;
                 if (!pts.RowVisible) continue;
                 if (banners)
@@ -283,6 +286,13 @@ public sealed partial class Hud
                 // Batch 8 (review L5 follow-up): the ORIGINAL triangles are drawn later in their own segment (SegRow, DrawOriginalRow), whose material takes the HUD editor's held-colour
                 // overrides only; with every slot at TEAM it has none and the row looks as before.
                 _rowOriginal.Add((_base, at, frame, PointBlink(point)));
+                if (banners is false && PointIconsNew && !OldRowLetters)
+                {
+                    // classic-ui-1210 M5f (owner 2026-12-12: "Letters on triangles", board 08): the point's letter over its triangle, drawn with the point words (SegPoints).
+                    var canvas = _base * (lifted * mid);
+                    float px = (_base * (lifted * (mid + new Vector2(1f, 0f)))).DistanceTo(canvas);
+                    _rowLetters.Add((canvas, PointHudRules.RowBox / StageToVirtual * rowScale * px, i));
+                }
                 _rowMovie = text; _rowCharacter = panel.Placement.Character; _rowMarker = marker;
             }
             if (_lastScorePanel is { } probe) _lastScorePanel = probe with { Markers = row.Xs.Length, MarkerCentres = probeXs, MarkerScale = row.Scale, FrameCentreX = (root * ((band[0] + band[1] + band[2] + band[3]) / 4f)).X };
