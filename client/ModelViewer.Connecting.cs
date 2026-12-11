@@ -16,6 +16,8 @@ public partial class ModelViewer
 {
     CanvasLayer? _connectingLayer;
     ConnectingPage? _connectingPage;
+    bool _ownJoinRun;   // re-review RN1: the networked view comes from the player's own join or RETRY (a profile follow of it too), not a rotation rejoin
+    bool _failedMouseFreed;   // re-review RN4: the failed page frees the mouse once, on entering the failed state
 
     /// <summary>The page's layer: over the loading screen (100), under the blink (127).</summary>
     public const int ConnectingLayer = 105;   // not 110: the menus' focus glow's number (review N7)
@@ -26,6 +28,7 @@ public partial class ModelViewer
     void ShowConnectingPage(JoinRequest request)
     {
         DropConnectingPage();
+        _failedMouseFreed = false;
         if (request.Online is not { } online || _launchArgs.ContainsKey("bot")) return;
         _connectingLayer = new CanvasLayer { Name = "ConnectingLayer", Layer = ConnectingLayer };
         // The menus' own backdrop behind the frame (the loading screen's text must not show through): the same video or still as every menu page, black under it.
@@ -114,6 +117,7 @@ public partial class ModelViewer
         {
             case OnlineRules.Show.Connecting:
                 layer.Visible = true;
+                _failedMouseFreed = false;
                 if (page.Phase != ConnectPhase.Connecting) page.ShowConnecting();
                 CancelAid(page);
                 break;
@@ -121,7 +125,7 @@ public partial class ModelViewer
                 if (page.Phase != ConnectPhase.Failed || !layer.Visible) GD.Print($"CONNECTING: failed ({n!.JoinStatus}, {n.RejectedBecause})");
                 layer.Visible = true;
                 page.ShowFailed(OnlineRules.FailureTitle(n!.JoinStatus, n.RejectedBecause, n.LocalJoinError), n.FailureText);
-                Input.MouseMode = Input.MouseModeEnum.Visible;
+                if (!_failedMouseFreed) { Input.MouseMode = Input.MouseModeEnum.Visible; _failedMouseFreed = true; }   // re-review RN4: once, so PadHost may hide the cursor again
                 break;
             default:
                 if (layer.Visible)

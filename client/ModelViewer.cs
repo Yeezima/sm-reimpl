@@ -500,7 +500,7 @@ public partial class ModelViewer : Node3D
     /// <summary>The Join button: leaves the front end and starts the networked view with the active loadout (the same arguments <c>--connect</c> takes).</summary>
     void OnJoin(JoinRequest request, bool rejoin = false)
     {
-        if (!rejoin) { _followProfile = null; _profileSwitches = 0; }   // host rules M2: a new join from the menu starts on the lobby's profile again
+        if (!rejoin) { _followProfile = null; _profileSwitches = 0; _ownJoinRun = true; }   // host rules M2: a new join from the menu starts on the lobby's profile again (classic-ui-m4 RN1: and is the player's own join)
         var args = new Dictionary<string, string?>(_launchArgs, StringComparer.OrdinalIgnoreCase) { ["connect"] = request.Host };
         foreach (var (key, value) in request.Plan.ToArgs()) args[key] = value;
         if (request.Spectate) args["observe"] = "";   // protocol 46: the lobby menu's SPECTATE row (not remembered: the next Join is a player's again)
@@ -580,7 +580,7 @@ public partial class ModelViewer : Node3D
         if (_fromFrontEnd && FrontEndLaunch.Current is { } request)
         {
             OnJoin(request, rejoin: true);
-            ShowConnectingPage(request);   // classic-ui-m4 review C1: the followed join keeps the CONNECTING page (its failure page, Retry and Back); none without Online
+            if (_ownJoinRun) ShowConnectingPage(request);   // classic-ui-m4 review C1: the followed join keeps the CONNECTING page (its failure page, Retry and Back); none without Online; re-review RN1: never for a rotation rejoin's follow
         }
         else StartNetwork(args, _gameDir, rejoin: true);
         return true;
@@ -594,6 +594,7 @@ public partial class ModelViewer : Node3D
     {
         if (_network is not { } rotating || !(rotating.RotateRequested || rotating.RotationConnectionLost) || _networkArgs?.ContainsKey("play-demo") == true) return false;
         DropNetwork();
+        _ownJoinRun = false;   // classic-ui-m4 re-review RN1: a rotation rejoin (and a profile follow after it) never shows CONNECTING
         if (_fromFrontEnd && FrontEndLaunch.Current is { } request)
         {
             // Codebase fix 4: the rejoin carries the active loadout now (the customizer's working copy, as a Join from the menu does: a mid-match SET ACTIVE or DEPLOY, even if saving it failed), not the first join's; host, side intent, spectate and content stay.

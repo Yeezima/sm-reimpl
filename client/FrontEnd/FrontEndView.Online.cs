@@ -160,7 +160,7 @@ public sealed partial class FrontEndView
             case "public": if (_publicLobby is null) return false; ShowPage(_publicLobby); return true;
             case "directjoin": if (_directJoinPage is null) return false; ShowPage(_directJoinPage); return true;
             case "private": if (_privateLobby is null) return false; ShowPage(_privateLobby); return true;
-            case "warfrontjoin": if (!ContentExtras.Compiled) return false; ExtrasShowEntry(); if (_joinLocalPage is not null) ShowPage(_joinLocalPage); return true;   // review B2 capture aid: WARFRONT's JOIN A FRIEND page
+            case "warfrontjoin": if (!ContentExtras.Compiled) return false; ExtrasShowEntry(); if (_joinLocalPage is not null) ShowPage(_joinLocalPage); return true;   // review B2 capture aid: WARFRONT's JOIN A FRIEND page   // EXTRAS-HOOK
             case "connecting": case "connecting-failed": ShowConnectingDemo(name.EndsWith("failed", StringComparison.Ordinal)); return true;
             default: return false;
         }

@@ -64,7 +64,7 @@ public sealed partial class HudEditView : Control
             // seize-point-hud-1208 review M1: the point icons follow the run's content profile (faithful: ORIGINAL only); Content stays none so added content's HUD hooks stay off in the sample.
             _sample = new Hud { GameDir = gameDir, Name = "SampleHud", PointsFaithful = PointHudRules.Faithful(content) };
         }
-        _hint.Text = (inMatch ? "LIVE MATCH." : "SAMPLE FRAME: EVERY ELEMENT SHOWN.") + "   DRAG TO MOVE.   CORNER HANDLE: SIZE.   HOLD SHIFT: NO SNAPPING.";
+        _hint.Text = HintText(inMatch);
         _resetAll = Plate("Reset all", ResetAll, "EditResetAll", false);
         _cancel = Plate("Cancel", Cancel, "EditCancel", false);
         _done = Plate("Done", Done, "EditDone", true);
@@ -99,6 +99,16 @@ public sealed partial class HudEditView : Control
         view.CallDeferred(Control.MethodName.GrabFocus);
         GD.Print($"hud edit mode: open ({(inMatch ? "live match" : "sample frame")})");
         return view;
+    }
+
+    /// <summary>
+    /// The bar's hint. classic-ui-1210 M5 (owner 2026-12-10, "make all of the text consistent throughout the options"): the ramp's small level in sentence case; capitals as before under
+    /// <c>--old-menu-text</c>.
+    /// </summary>
+    internal static string HintText(bool inMatch)
+    {
+        if (UiText.Old) return (inMatch ? "LIVE MATCH." : "SAMPLE FRAME: EVERY ELEMENT SHOWN.") + "   DRAG TO MOVE.   CORNER HANDLE: SIZE.   HOLD SHIFT: NO SNAPPING.";
+        return "Drag to move.  Corner handle: size.  Shift: no snapping.";   // the same in a match and over the sample frame (review C1: a leading live-match note ran past the bar's room at 16:9); the self-test checks it fits
     }
 
     Button Plate(string text, Action press, string name, bool gold)
@@ -323,33 +333,60 @@ public sealed partial class HudEditView : Control
         float k = K, w = Size.X;
         bool down = _drag is { } d && BoxOf(d).Y < BarHeight + 8f;
         _bar.Position = new Vector2(0f, down ? Size.Y - BarHeight * k : 0f); _bar.Size = new Vector2(w, BarHeight * k);
-        int titleSize = Mathf.Max(8, Mathf.RoundToInt(34f * k)), textSize = Mathf.Max(8, Mathf.RoundToInt(19f * k)), plateSize = Mathf.Max(8, Mathf.RoundToInt(26f * k));
-        _title.AddThemeFontOverride("font", UiKit.ConceptFont()); _title.AddThemeFontSizeOverride("font_size", titleSize); _title.AddThemeColorOverride("font_color", Ink);
-        _hint.AddThemeFontOverride("font", UiKit.NoteFont()); _hint.AddThemeFontSizeOverride("font_size", textSize); _hint.AddThemeColorOverride("font_color", new Color(0.72f, 0.71f, 0.68f));
+        int plateSize = EditText.PlateSize(k);
+        EditText.Title(_title, k);
+        EditText.Hint(_hint, k);
         _title.Position = new Vector2(26f * k, 0f); _title.Size = new Vector2(250f * k, BarHeight * k);
-        float bw = 168f * k, bh = 38f * k, gap = 14f * k, by = (BarHeight * k - bh) / 2f;
+        float bw = UiText.Old ? 168f * k : MathF.Max(168f * k, new[] { _resetAll, _cancel, _done }.Max(b => EditText.PlateWidth(b, plateSize, EditText.Inset(plateSize)))), bh = UiText.Old ? 38f * k : MathF.Min(BarHeight * k - 10f * k, MathF.Round(1.6f * plateSize)), gap = 14f * k, by = (BarHeight * k - bh) / 2f;
         _done.Position = new Vector2(w - 60f * k - bw, by); _cancel.Position = new Vector2(_done.Position.X - gap - bw, by); _resetAll.Position = new Vector2(_cancel.Position.X - gap - bw, by);
         foreach (var b in new[] { _resetAll, _cancel, _done }) StylePlate(b, new Vector2(bw, bh), plateSize, k);
-        _hint.Position = new Vector2(300f * k, 0f); _hint.Size = new Vector2(Mathf.Max(0f, _resetAll.Position.X - 320f * k), BarHeight * k);
+        // classic-ui-1210 M5: the hint starts one text inset after the bar's name (its measured width), not at a fixed 300.
+        float hintX = UiText.Old ? 300f * k : _title.Position.X + EditText.Measure(_title) + 2f * EditText.Inset(plateSize);
+        _hint.Position = new Vector2(hintX, 0f); _hint.Size = new Vector2(Mathf.Max(0f, _resetAll.Position.X - hintX - 20f * k), BarHeight * k);
         _bar.QueueRedraw();
         // The selected part's panel.
-        if (_selected is { } p)
+        if (_selected is { } p && (UiText.Old || _pointsPanel is null || p != HudPart.PointMarkers))   // classic-ui-1210 M5: POINT MARKERS' own panel waits under CAPTURE POINTS (board point-editor); other parts keep theirs (review N1)
         {
             _panel.Visible = true;
             var box = ToScreen(BoxOf(p));
-            float pw = (p == HudPart.PointMarkers && _pointsPanel is null ? 640f : 500f) * k, ph = 50f * k;   // seize-point-hud-1208: room for POINTS
+            _pointsButton ??= MakePointsButton();
+            bool pointsRoom = p == HudPart.PointMarkers && _pointsPanel is null;   // seize-point-hud-1208: room for POINTS
+            _panelName.Text = HudLayout.Def(p).Label; _panelSize.Text = $"{Math.Round(_work.Part(p).Scale * 100f):0}%";
+            EditText.PartName(_panelName, plateSize); EditText.PartValue(_panelSize, plateSize);
+            float pw, ph;
+            if (UiText.Old)
+            {
+                pw = (pointsRoom ? 640f : 500f) * k; ph = 50f * k;
+                _panelName.Position = new Vector2(16f * k, 0f); _panelName.Size = new Vector2(170f * k, ph);
+                float sb = 46f * k, rb = 110f * k, bt = (ph - 34f * k) / 2f;
+                _reset.Position = new Vector2(190f * k, bt); StylePlate(_reset, new Vector2(rb, 34f * k), plateSize, k);
+                _minus.Position = new Vector2(310f * k, bt); StylePlate(_minus, new Vector2(sb, 34f * k), plateSize, k);
+                _panelSize.Position = new Vector2(358f * k, 0f); _panelSize.Size = new Vector2(80f * k, ph);
+                _plus.Position = new Vector2(446f * k, bt); StylePlate(_plus, new Vector2(sb, 34f * k), plateSize, k);
+                _pointsButtonX = 500f * k;
+            }
+            else
+            {
+                // classic-ui-1210 M5: laid out along the measured words (the ramp's row and header sizes), one text inset between pieces and at both ends.
+                float inset = EditText.Inset(plateSize), bhh = MathF.Round(1.6f * plateSize);
+                ph = bhh + inset; float bt = (ph - bhh) / 2f, x = inset;
+                float nameW = EditText.Measure(_panelName);
+                _panelName.Position = new Vector2(x, 0f); _panelName.Size = new Vector2(nameW + 2f, ph); x += nameW + inset;
+                float rw = EditText.PlateWidth(_reset, plateSize, inset), sq = bhh;
+                _reset.Position = new Vector2(x, bt); StylePlate(_reset, new Vector2(rw, bhh), plateSize, k); x += rw + inset / 2f;
+                _minus.Position = new Vector2(x, bt); StylePlate(_minus, new Vector2(sq, bhh), plateSize, k); x += sq;
+                float sizeW = EditText.MeasureText(_panelSize, "100%") + inset;
+                _panelSize.Position = new Vector2(x, 0f); _panelSize.Size = new Vector2(sizeW, ph); _panelSize.HorizontalAlignment = HorizontalAlignment.Center; x += sizeW;
+                _plus.Position = new Vector2(x, bt); StylePlate(_plus, new Vector2(sq, bhh), plateSize, k); x += sq + inset;
+                _pointsButtonX = x;
+                if (pointsRoom && _pointsButton is { } pb) x += EditText.PlateWidth(pb, plateSize, inset) + inset;
+                pw = x;
+            }
             float py = box.Position.Y - ph - 34f * k;
             if (py < (down ? 0f : BarHeight * k) + 4f) py = box.End.Y + 22f * k;
-            float px = Mathf.Clamp(box.Position.X, 4f, w - pw - 4f);
-            _panel.Position = new Vector2(px, Mathf.Clamp(py, 4f, Size.Y - ph - 4f)); _panel.Size = new Vector2(pw, ph);
-            _panelName.Text = HudLayout.Def(p).Label; _panelSize.Text = $"{Math.Round(_work.Part(p).Scale * 100f):0}%";
-            foreach (var l in new[] { _panelName, _panelSize }) { l.AddThemeFontOverride("font", UiKit.ConceptFont()); l.AddThemeFontSizeOverride("font_size", plateSize); l.AddThemeColorOverride("font_color", l == _panelName ? Gold : Ink); }
-            _panelName.Position = new Vector2(16f * k, 0f); _panelName.Size = new Vector2(170f * k, ph);
-            float sb = 46f * k, rb = 110f * k, bt = (ph - 34f * k) / 2f;
-            _reset.Position = new Vector2(190f * k, bt); StylePlate(_reset, new Vector2(rb, 34f * k), plateSize, k);
-            _minus.Position = new Vector2(310f * k, bt); StylePlate(_minus, new Vector2(sb, 34f * k), plateSize, k);
-            _panelSize.Position = new Vector2(358f * k, 0f); _panelSize.Size = new Vector2(80f * k, ph);
-            _plus.Position = new Vector2(446f * k, bt); StylePlate(_plus, new Vector2(sb, 34f * k), plateSize, k);
+            // classic-ui-1210 M5: never a clamp whose top is under its floor (the measured panel can be wider than a tiny window: the UI self-test's headless one).
+            float px = MathF.Max(4f, MathF.Min(box.Position.X, w - pw - 4f));
+            _panel.Position = new Vector2(px, MathF.Max(4f, MathF.Min(py, Size.Y - ph - 4f))); _panel.Size = new Vector2(pw, ph);
             _panel.QueueRedraw();
         }
         else _panel.Visible = false;
@@ -359,7 +396,8 @@ public sealed partial class HudEditView : Control
     static void StylePlate(Button b, Vector2 size, int fontSize, float k)
     {
         b.CustomMinimumSize = Vector2.Zero; b.Size = size;
-        b.AddThemeFontOverride("font", UiKit.ConceptFont()); b.AddThemeFontSizeOverride("font_size", fontSize);
+        b.AddThemeFontOverride("font", EditText.PlateFont); b.AddThemeFontSizeOverride("font_size", fontSize);
+        if (!UiText.Old) UiText.CentrePlate(b);
         if (Mathf.IsEqualApprox((float)b.GetMeta("edit_k", 0f), k)) return;
         b.SetMeta("edit_k", k);
         bool gold = (bool)b.GetMeta("hud_gold", false);
@@ -395,6 +433,7 @@ public sealed partial class HudEditView : Control
         // The size-only parts' samples (damage direction draws its own arc; the others are drawn by the HUD).
         foreach (var p in SizeOnly) DrawPart(p, px);
         foreach (var p in Movable) DrawPart(p, px);
+        if (PointsPanelOpen) SampleCaptions(vw);   // classic-ui-1210 M5: what each sample point shows (HudEditView.Points.cs)
         // Snap guides.
         foreach (var g in _guides)
         {
@@ -439,13 +478,15 @@ public sealed partial class HudEditView : Control
 
     void Tag(Vector2 bottomLeft, string text, Color col, bool alignRight = false, bool filled = false)
     {
-        var font = UiKit.ConceptFont(); int size = 20;
-        float w = font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X + 14f, h = 24f;
+        // classic-ui-1210 M5: the sample frame's tags at the ramp's tag level (Oswald capitals, 18 units); the row face at 20 units before M5 under --old-menu-text.
+        Font font = UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont; int size = UiText.Old ? 20 : UiType.Small;
+        if (!UiText.Old) text = text.ToUpperInvariant();
+        float w = font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X + 14f, h = UiText.Old ? 24f : size + 8f;
         float x = alignRight ? bottomLeft.X - w : bottomLeft.X;
         var r = new Rect2(x, bottomLeft.Y - h, w, h);
         DrawRect(r, filled ? new Color(0.02f, 0.10f, 0.12f, 0.92f) : new Color(0.02f, 0.02f, 0.022f, 0.85f));
         DrawRect(r, col, false, 1.2f / K);
-        DrawString(font, new Vector2(x + 7f, bottomLeft.Y - 6f), text, HorizontalAlignment.Left, -1, size, filled ? Cyan : col == Gold ? Gold : Ink);
+        DrawString(font, new Vector2(x + 7f, UiText.Old ? bottomLeft.Y - 6f : UiText.InkCentreY(font, size, r.Position.Y, h)), text, HorizontalAlignment.Left, -1, size, filled ? Cyan : col == Gold ? Gold : Ink);
     }
 
     void Dashed(Vector2 a, Vector2 b, Color c, float width, float dash)
