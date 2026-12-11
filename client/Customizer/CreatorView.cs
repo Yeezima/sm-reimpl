@@ -600,6 +600,7 @@ public sealed partial class CreatorView : Control
             UiKit.Glyph.Kind? glyph = o.Selected ? UiKit.Glyph.Kind.Check : !o.Lock.IsOpen ? UiKit.Glyph.Kind.Lock : null;   // the chosen row: a tick on the gold plate; a fixed row: a padlock at its right
             var row = new UiKit.Row(o.Title, o.Tags, o.Selected, o.Selectable || o.Selected, glyph) { Focused = () => ShowItemCard(section, o) };
             if (o.Fixed) row.AddRightGlyph(UiKit.Glyph.Kind.Lock);
+            if (section.Key is "primary" or "pistol" or "melee" or "second") row.SetMeta("none_mark", (int)LoadoutRows.MarkOf(o));   // classic-ui-m2 review C5: the Armoury's choice row picks its empty mark by this
             if (IsOrkOpen && _step is Step.Weapons or Step.Equipment) UiTooltip.Attach(row, OrkGearHint);
             row.Pressed += () => ChooseItem(section, o);
             _list.AddChild(row);
