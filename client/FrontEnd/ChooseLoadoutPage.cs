@@ -370,11 +370,15 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         PaintChoice(b, c, c.Selection == _selected, c.Selection == _src.Active());
     }
 
-    /// <summary>The padlock in the chip's top-right corner: 0.32 of the chip's height, its right inset the star's left one (0.3 of the height), 0.12 of the height from the top; whole pixels.</summary>
+    /// <summary>
+    /// The padlock in the chip's top-right corner: the drawn lock (x 24-72, y 23-82 of the glyph's 96 px square, <c>EngravedGlyphs</c>) about 0.34 of the chip's height, its right edge the star's left
+    /// inset (0.3 of the height) from the plate's right, its top 0.12 of the height down; whole pixels.
+    /// </summary>
     static void PlaceLock(Button b, TextureRect lk)
     {
-        float h = b.Size.Y, l = Mathf.Round(h * 0.32f);
-        lk.Size = new Vector2(l, l); lk.Position = new Vector2(Mathf.Round(b.Size.X - Mathf.Round(h * 0.3f) - l), Mathf.Round(h * 0.12f));
+        float h = b.Size.Y, l = Mathf.Round(h * 0.56f);
+        lk.Size = new Vector2(l, l);
+        lk.Position = new Vector2(Mathf.Round(b.Size.X - h * 0.3f - l * 72f / 96f), Mathf.Round(h * 0.12f - l * 23f / 96f));
     }
 
     /// <summary>The node name of an unavailable chip's padlock (classic-ui-m2f; the self-test finds it by this name).</summary>
