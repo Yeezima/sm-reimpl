@@ -58,7 +58,7 @@ public class HudEditTextTests
         // Wider for the ramp's rows; the old widths under the switch.
         Assert.Contains("(UiText.Old ? 640f : 780f) * k", points);
         Assert.Contains("(UiText.Old ? 250f : 300f) * K", points);
-        Assert.Contains("(UiText.Old ? 90f : 110f) * K", points);
+        Assert.Contains("(UiText.Old ? 90f : 124f) * K", points);
         // Group headers are ramp headers (the old 20-unit row face behind the switch).
         Assert.Contains("UiText.Apply(l, UiText.Role.Header)", points);
     }
