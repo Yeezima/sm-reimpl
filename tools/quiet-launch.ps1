@@ -203,7 +203,7 @@ function Start-QuietProcess {
     try {
         if ($godot) {
             Assert-GodotCap -Adding 1
-            if ($Desktop) { $slot = Enter-WindowedSlot ('quiet-launch:' + [IO.Path]::GetFileNameWithoutExtension($exe)) }
+            if ($Desktop) { $slot = Enter-WindowedSlot ('quiet-launch:' + (Get-SmRunOwner)) }
         }
         try { $id = [SmTools.QuietLaunch]::Create($exe, $line, $dir, $out, $err, $Desktop, [ref]$thread, [ref]$handle, [ref]$desk) }
         catch { Exit-WindowedSlot $slot; throw ($_.Exception.InnerException, $_.Exception | Where-Object { $_ } | Select-Object -First 1).Message }

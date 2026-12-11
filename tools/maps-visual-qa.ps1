@@ -95,10 +95,11 @@ try {
     }
     if ($server.HasExited) { throw 'server did not start' }
     $total = [int](120 + $Every * ($places.Count + 2))
+    $botTotal = if ($TagB) { 2 * $total } else { $total }   # -TagB runs the second observer after the first (one windowed client at a time)
     foreach ($side in @('marines', 'chaos')) {
         for ($i = 0; $i -lt $Bots; $i++) {
             $log = Join-Path $logDir ("bot-{0}-{1}.log" -f $side, $i)
-            $txt = & (Join-Path $RepoRoot 'tools\godot.ps1') --background --log $log -- --connect "127.0.0.1:$Port" --bot --no-sound --side $side --class tactical --quit-after "$($total + 60)" *>&1 | Out-String
+            $txt = & (Join-Path $RepoRoot 'tools\godot.ps1') --background --log $log -- --connect "127.0.0.1:$Port" --bot --no-sound --side $side --class tactical --quit-after "$($botTotal + 60)" *>&1 | Out-String
             if ($txt -match 'started pid (\d+)') { $pids += [int]$Matches[1] } else { throw "a bot did not report its pid: $txt" }
             Start-Sleep -Milliseconds 1200
         }
@@ -108,15 +109,21 @@ try {
     $eng = @(); if ($EngineArgs) { $eng = @($EngineArgs -split ' ' | Where-Object { $_ }) }
     $ga = @('--windowed') + $eng + @('--log', (Join-Path $logDir 'client.log'), '--')
     $ca = @('--connect', "127.0.0.1:$Port", '--observe', '--observe-tour', $tour, '--no-sound', '--no-hud', '--no-markers', '--screenshot', (Join-Path $out "$Tag.png"), '--screenshot-every', "$Every", '--quit-after', "$total") + $extra
-    if ($TagB) {   # classic-maps-fidelity pass 2: a second windowed observer on the same server with other client switches (the B image), same tour; only its pid is stopped
+    # Only one windowed client may run machine-wide (windowed-slot.lock, audit-fixes-1211): the A observer runs first, then (-TagB) the B observer
+    # with other client switches on the same server and the same tour. Each runs in the foreground; a refusal is shown, not discarded.
+    $txtA = & (Join-Path $RepoRoot 'tools\godot.ps1') @ga @ca *>&1 | Out-String
+    $codeA = $LASTEXITCODE
+    if ($txtA -match 'windowed slot') { Write-Warning $txtA.Trim() }
+    Write-Host "client exited $codeA; stills in $out"
+    if ($TagB) {   # classic-maps-fidelity pass 2: the B image
         $extraB = @($ClientArgsB -split ' ' | Where-Object { $_ })
-        $gaB = @('--windowed', '--background') + $eng + @('--log', (Join-Path $logDir 'clientB.log'), '--')
+        $gaB = @('--windowed') + $eng + @('--log', (Join-Path $logDir 'clientB.log'), '--')
         $caB = @('--connect', "127.0.0.1:$Port", '--observe', '--observe-tour', $tour, '--no-sound', '--no-hud', '--no-markers', '--screenshot', (Join-Path $out "$TagB.png"), '--screenshot-every', "$Every", '--quit-after', "$total") + $extraB
         $txtB = & (Join-Path $RepoRoot 'tools\godot.ps1') @gaB @caB *>&1 | Out-String
-        if ($txtB -match 'started pid (\d+)') { $pids += [int]$Matches[1] }
+        $codeB = $LASTEXITCODE
+        if ($txtB -match 'windowed slot') { Write-Warning $txtB.Trim() }
+        Write-Host "client B exited $codeB; stills in $out"
     }
-    & (Join-Path $RepoRoot 'tools\godot.ps1') @ga @ca *> $null
-    Write-Host "client exited $LASTEXITCODE; stills in $out"
 }
 finally {
     $ErrorActionPreference = 'Continue'   # root cause of the leaks: under 'Stop', taskkill's stderr ('not found') raised a terminating error and ended this block before the server was stopped

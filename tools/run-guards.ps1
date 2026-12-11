@@ -12,8 +12,12 @@
   Get-GodotCount / Assert-GodotCap [-Adding n]
     Godot instances machine-wide: processes named Godot_*.exe, sm-reimpl.exe or sm-reimpl.console.exe whose parent is not one of them (the
     console wrapper and its real Godot child count once). The cap is 10 (owner, 2026-11-25); SM_GODOT_CAP may lower it (tests), never raise it.
+    The owner's own flows (ship.cmd and its -Playtest; release.ps1 sets SM_GODOT_OWNER_FLOW=1 for them) pass the cap with a warning instead of
+    being refused: the owner's sentence was about agents. Workers never set SM_GODOT_OWNER_FLOW. Godot started indirectly (a server's dev bots,
+    a cmd.exe wrapper, client.cmd's import) is counted but not gated: the cap is a memory seatbelt, not a sandbox.
   Enter-WindowedSlot / Set-WindowedSlotPid / Exit-WindowedSlot
-    windowed-slot.lock: one windowed (rendering) Godot client machine-wide. A lock already held by this process or one of its parents (a worker
+    windowed-slot.lock: one windowed (rendering) Godot client machine-wide. The lock names its owner: "<godot pid> quiet-launch:<owner> <utc>",
+    <owner> = SM_AGENT_ID, else the checkout folder's name (Get-SmRunOwner). A lock whose Godot has ended is replaced by the next windowed start. A lock already held by this process or one of its parents (a worker
     that took the lock by hand and then runs godot.cmd --windowed), or by the PID in SM_WINDOWED_SLOT_HELD, counts as this run's own.
   Test-InsidePcLineJob / Get-PcLineBusy / Enter-FullTestLock / Exit-SmLock
     full-test.lock and the PC line (agent-coordination operations/pc-line): a full test run outside the line waits, with a time limit, while the
@@ -82,7 +86,9 @@ function Get-SmUtcStamp { [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"
 # The named mutex around every check-and-take of a lock (and around count-and-start of a Godot): reentrant on the same thread.
 function Enter-SmMutex {
     $m = New-Object Threading.Mutex($false, 'Local\sm-reimpl-locks')
-    try { $null = $m.WaitOne(30000) } catch [Threading.AbandonedMutexException] { }   # an owner that died while holding it: ours now
+    $got = $false
+    try { $got = $m.WaitOne(30000) } catch [Threading.AbandonedMutexException] { $got = $true }   # an owner that died while holding it: ours now
+    if (-not $got) { $m.Dispose(); throw 'Local\sm-reimpl-locks was held for more than 30 s by another script; nothing was started or taken. Try again.' }
     return $m
 }
 function Exit-SmMutex($Mutex) {
@@ -224,6 +230,10 @@ function Assert-GodotCap {
     param([int]$Adding = 1, [int]$Max = (Get-GodotCap), [int]$Current = -1)
     if ($Current -lt 0) { $Current = Get-GodotCount }
     if ($Current + $Adding -gt $Max) {
+        if ($env:SM_GODOT_OWNER_FLOW -eq '1') {
+            Write-Warning "Godot cap: $Current Godot instance(s) already run and $Adding more pass the limit of $Max; starting anyway (an owner flow: ship.cmd / -Playtest)."
+            return
+        }
         throw "Godot cap: $Current Godot instance(s) already run on this PC and $Adding more would pass the limit of $Max (owner, 2026-11-25). Nothing was started; wait for other runs to end (or stop your own)."
     }
 }
@@ -239,7 +249,15 @@ function Enter-WindowedSlot([string]$Who = 'windowed-godot') {
     }
     return $h
 }
-function Set-WindowedSlotPid($Handle, [int]$GodotPid) { Set-SmLockPid $Handle $GodotPid 'quiet-launch:windowed-godot' }
+# Who a lock belongs to: SM_AGENT_ID (an agent or batch id), else the checkout folder's name (a worktree is named after its task; the main
+# checkout's name means the owner or the lead). No whitespace (the lock's fields are space separated).
+function Get-SmRunOwner {
+    $o = if ($env:SM_AGENT_ID) { $env:SM_AGENT_ID } else { Split-Path -Leaf (Split-Path -Parent $PSScriptRoot) }
+    $o = ($o -replace '[^\w.-]', '_')
+    if (-not $o) { $o = 'unknown' }
+    return $o
+}
+function Set-WindowedSlotPid($Handle, [int]$GodotPid) { Set-SmLockPid $Handle $GodotPid ('quiet-launch:' + (Get-SmRunOwner)) }
 function Exit-WindowedSlot($Handle) { Exit-SmLock $Handle }
 
 # ---- full-test.lock and the PC line -------------------------------------------------------------------------------------

@@ -69,7 +69,9 @@
                          Nothing is uploaded without this switch.
 .PARAMETER ServerAssets  with -Publish: also upload the dedicated server packages and the source zip (their SHA-256 are added to the description)
 .PARAMETER AllowOtherRepo  with -Publish: allow a -Repo other than Yeezima/sm-reimpl-releases (publishing is pinned to that repository otherwise)
-.PARAMETER NoDraft       with -Publish: publish the release directly instead of a draft (it stays marked as a pre-release)
+.PARAMETER NoDraft       with -Publish: publish the release directly instead of a draft (it stays marked as a pre-release). Needs -Approval: the
+                         same owner gates as a ship (approval of exactly this commit, branch sweep) run before the build and refuse on failure.
+                         A draft (-Publish without -NoDraft) is not gated: nobody but the owner sees it until it is published by hand.
 .PARAMETER DryRun        with -Publish (alias -WhatIf): run everything but print the gh command instead of running it.
                          With -Ship: run the preflight's read-only checks (failures are reported, not fatal), build nothing, and print the release
                          description (with a placeholder hash) and every gh and git command the ship would run.
@@ -87,7 +89,9 @@
 .PARAMETER Approval      with -Ship (required; audit-scripts-1211): the owner's ship approval, a decision file of agent-coordination (decisions/<file>.md,
                          or its name). The ship refuses unless verify_approval.py passes it, it names the shipped commit (8+ hex characters of it, or of a
                          commit with exactly its tree), and every branch branch_sweep.py lists is named in it (tools/release/ship-gates.ps1).
-                         -DryRun reports these checks instead of refusing.
+                         -DryRun reports these checks instead of refusing. With -Publish -NoDraft: the same gates (see -NoDraft).
+                         A real ship refuses while SM_COORD_REPO, SM_VERIFY_APPROVAL or SM_COORD_REPO_TEST is set (-DryRun honours the first two)
+                         and prints the paths it checked.
 .PARAMETER Draft         with -Ship: create the release as a draft for the owner to check. NEXT.md is kept and -Supersede waits: after publishing the
                          draft on GitHub, run ship.cmd -ArchiveOnly [-Supersede].
 .PARAMETER ArchiveOnly   with -Ship: no build; for a release of this version that is already published (a draft the owner published by hand), archive
@@ -159,8 +163,12 @@ if ($Ship) {
     # "Updating the Vultr server"). -Linux still builds and attaches it.
 }
 if ($ServerAssets) { $Linux = $true }      # the server assets include the Linux package
+# The owner's own flow (audit-fixes-1211 A-C9): a ship (and its -Playtest) passes the Godot cap with a warning instead of failing mid-ship
+# (tools/run-guards.ps1). Only this process and its children see it.
+if ($Ship) { $env:SM_GODOT_OWNER_FLOW = '1' }
 if ($FullZip -and $NoFullZip) { throw '-FullZip and -NoFullZip contradict each other.' }
-foreach ($pair in @(@('Approval', [bool]$Approval), @('SkipTests', $SkipTests), @('Draft', $Draft), @('Supersede', $Supersede), @('NotPrerelease', $NotPrerelease), @('NoPush', $NoPush), @('AllowEmptyNotes', $AllowEmptyNotes), @('ArchiveOnly', $ArchiveOnly), @('KeepPrevious', $KeepPrevious), @('FullZip', $FullZip), @('NoFullZip', $NoFullZip))) {
+if ($Approval -and -not $Ship -and -not ($Publish -and $NoDraft)) { throw '-Approval belongs to -Ship (ship.cmd) or -Publish -NoDraft.' }
+foreach ($pair in @(@('SkipTests', $SkipTests), @('Draft', $Draft), @('Supersede', $Supersede), @('NotPrerelease', $NotPrerelease), @('NoPush', $NoPush), @('AllowEmptyNotes', $AllowEmptyNotes), @('ArchiveOnly', $ArchiveOnly), @('KeepPrevious', $KeepPrevious), @('FullZip', $FullZip), @('NoFullZip', $NoFullZip))) {
     if ($pair[1] -and -not $Ship) { throw "-$($pair[0]) belongs to -Ship (ship.cmd)." }
 }
 $ErrorActionPreference = 'Stop'
@@ -424,6 +432,19 @@ function Ship-Check([bool]$ok, [string]$what, [string]$problem) {
 $dataRoot = if ($env:SM_DATA_DIR) { $env:SM_DATA_DIR } else { Join-Path $LocalApp 'sm-reimpl' }
 $OutDir = Join-Path $dataRoot "release\$Version"
 if (Is-Inside $OutDir $RepoRoot) { Fail 'The output folder must lie outside the repository.' }
+# -Publish -NoDraft makes a release public at once, so it passes the ship's owner gates first (audit-fixes-1211 A-C1): checked before the build,
+# refused at the publish step (and here, unless -DryRun) when they fail. A draft is not gated.
+$script:PublishGates = $null
+if ($Publish -and $NoDraft) {
+    Step 'Publish -NoDraft: the owner gates (approval of this commit, branch sweep)'
+    $pg = Invoke-ShipGates -RepoRoot $RepoRoot -CommitSha $CommitSha -Approval $Approval -AllowOverrides:$DryRun
+    Write-Host "  gates checked with $($pg.Paths)"
+    $why = @(); if (-not $pg.Approval.Ok) { $why += "approval: $($pg.Approval.Why)" }; if (-not $pg.Sweep.Ok) { $why += "branch sweep: $($pg.Sweep.Why)" }
+    $script:PublishGates = @{ Ok = ($why.Count -eq 0); Why = ($why -join '; ') }
+    if ($script:PublishGates.Ok) { Write-Host "  ok     approval: $($pg.Approval.Why); branch sweep: $($pg.Sweep.Why)" -ForegroundColor Green }
+    elseif ($DryRun) { Write-Host "  WOULD REFUSE  $($script:PublishGates.Why)" -ForegroundColor Yellow }
+    else { Fail "Publish -NoDraft refused: $($script:PublishGates.Why)" }
+}
 # One run per version at a time (audit-scripts-1211): two runs of one version share _stage, _smoke and the packages. The lock names this
 # process (Show-Timings, which runs before every exit, and the failure trap remove it); a lock whose process has exited is replaced.
 # A ship's -DryRun builds nothing and takes none.
@@ -1041,7 +1062,10 @@ if ($Ship) {
     }
     # The owner's gates (audit-scripts-1211, tools/release/ship-gates.ps1): a verified approval naming exactly this commit, -SkipTests only when it
     # says so, and every unmerged branch of the sweep named in it.
-    $gates = Invoke-ShipGates -RepoRoot $RepoRoot -CommitSha $CommitSha -Approval $Approval -SkipTests:$SkipTests
+    $gates = Invoke-ShipGates -RepoRoot $RepoRoot -CommitSha $CommitSha -Approval $Approval -SkipTests:$SkipTests -AllowOverrides:$DryRun
+    Write-Host "  gates checked with $($gates.Paths)"
+    $gc = Get-GodotCount; $cap = Get-GodotCap
+    Write-Host ("  {0} Godot instance(s) run on this PC now (cap {1}); the smoke test{2} starts more and passes the cap with a warning" -f $gc, $cap, $(if ($Playtest) { ' and the playtest bots' } else { '' })) -ForegroundColor $(if ($gc -ge $cap - 2) { 'Yellow' } else { 'Gray' })
     Ship-Check $gates.Approval.Ok "owner approval of $($CommitSha.Substring(0, 8))$(if ($gates.Approval.Ok) { ": $($gates.Approval.Why)" })" $gates.Approval.Why
     if ($SkipTests) { Ship-Check $gates.SkipTests.Ok '-SkipTests approved' $gates.SkipTests.Why }
     Ship-Check $gates.Sweep.Ok "branch sweep$(if ($gates.Sweep.Ok) { ": $($gates.Sweep.Why)" })" $gates.Sweep.Why
@@ -1816,6 +1840,7 @@ if ($Smoke) {
 
 # ---- publish (owner only) --------------------------------------------------------------------------------------------
 if ($Publish) {
+    if ($NoDraft -and -not $DryRun -and -not ($script:PublishGates -and $script:PublishGates.Ok)) { Fail "Publish -NoDraft refused: the owner gates did not pass$(if ($script:PublishGates) { ": $($script:PublishGates.Why)" })" }
     Time-Step 'publish'
     Step "Publish to $Repo"
     if ($Version -match 'dirty') { Fail 'Refusing to publish a -dirty version.' }

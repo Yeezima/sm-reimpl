@@ -213,16 +213,23 @@ and how many of the install's and the cache's files it had to hash.
 A ship publishes only what the owner approved, in code rather than only in the lead protocol (`tools\release\ship-gates.ps1`, tested by
 `SmLauncher.Tests` `ShipGatesTests`). In the preflight, before the tests:
 
-- **Approval.** `-Approval decisions/<file>.md` names a decision file of the agent-coordination checkout (`SM_COORD_REPO`, else `agent-coordination` beside
-  the main checkout, else `%USERPROFILE%\Documents\GitHub\agent-coordination`). Its committed text must name the shipped commit: 8 or more hex
+- **Approval.** `-Approval decisions/<file>.md` names a decision file of the agent-coordination checkout `%USERPROFILE%\Documents\GitHub\agent-coordination`
+  (the one verify_approval.py reads). A real ship refuses while `SM_COORD_REPO`, `SM_VERIFY_APPROVAL` or `SM_COORD_REPO_TEST` is set; only `-DryRun`
+  honours the first two (and `agent-coordination` beside the main checkout). The ship log prints the paths it checked. Its committed text must name the shipped commit: 8 or more hex
   characters of it, or of a commit with exactly its tree (a candidate merged into main unchanged, for example by a merge commit). Then the lead's
-  `verify_approval.py` (`%LOCALAPPDATA%\sm-reimpl\lead\verify_approval.py`, `SM_VERIFY_APPROVAL` overrides) must pass it: committed, signed by the lead
+  `verify_approval.py` (`%LOCALAPPDATA%\sm-reimpl\lead\verify_approval.py`) must pass it: committed, signed by the lead
   key, every quoted line the owner's own typed words. It reads typed chat messages only, so an approval given only as a card answer fails: the owner then
   types the approval (at least two words) in the lead chat.
 - **-SkipTests** is a bypass of the tests: the same decision must say `-SkipTests`.
-- **Branch sweep.** `python -I <agent-coordination>\operations\branch_sweep.py --repo <this checkout> --days 14` must exit 0, and every branch it lists
-  (work not in main) must be named in the decision, as the lead protocol asks of the ship question ("named in the ship question"). A remote branch
-  `origin/x` counts as named by `x`.
+- **Branch sweep.** The ship runs from a single-branch clone, which holds main only, so the gate first fetches every branch of origin
+  (`git fetch --prune origin +refs/heads/*:refs/remotes/origin/*`, exit code checked) and refuses when `refs/remotes/origin` then differs from
+  `git ls-remote --heads origin` (a missing, extra or moved branch). Then `python -I <agent-coordination>\operations\branch_sweep.py --repo <this checkout>
+  --days 14 --json` must exit 0 with readable rows, and every branch it lists (work not in main) must be named in the decision, as the lead protocol
+  asks of the ship question ("named in the ship question"). A remote branch `origin/x` counts as named by `x`. A sweep without `--json` (the
+  local-branches-only one) is refused, and so is output that is not its JSON: an unreadable sweep never reads as "no branches". Branches that were
+  never pushed are invisible to a clone; the lead's own sweep from the main checkout (protocol section 7.2) still runs.
+- **Publish -NoDraft.** `release.cmd -Publish -NoDraft` makes a release public at once, so it needs `-Approval` too and runs the approval and sweep
+  gates before the build (a refusal stops it; `-DryRun` reports). A draft (`-Publish` without `-NoDraft`) is not gated.
 
 `-DryRun` reports each gate as `ok` or `WOULD REFUSE`. The scripts are only called here; their owners are the lead (verify_approval.py) and
 agent-coordination (branch_sweep.py).
@@ -236,8 +243,9 @@ agent-coordination (branch_sweep.py).
   removed when the run ends.
 - **One run per version.** `release.cmd` and `ship.cmd` take `%LOCALAPPDATA%\sm-reimpl\release\<version>.run.lock`: a second run of the same version
   (the same `_stage`, `_smoke` and packages) refuses while the first runs. A lock whose process has exited is replaced; a ship's `-DryRun` takes none.
-- **Godot.** Every Godot the build, the smoke test and `-Playtest` start counts against the cap of 10 Godot instances on the PC (`tools\run-guards.ps1`);
-  `-Playtest` refuses its 7 bots (and stops its new server again) when they would pass it. Each Godot import or export has a 30-minute limit, after which
+- **Godot.** Every Godot the build, the smoke test and `-Playtest` start counts against the cap of 10 Godot instances on the PC (`tools\run-guards.ps1`).
+  A ship is the owner's own flow: it sets `SM_GODOT_OWNER_FLOW=1`, so its smoke test and `-Playtest` bots pass the cap with a warning instead of failing
+  mid-ship, and the preflight prints how many Godot instances run. `release.cmd -Smoke` without `-Ship` (agents' runs) is still refused at the cap. Each Godot import or export has a 30-minute limit, after which
   the Godot it started is stopped by its PID and the step fails.
 
 ## Skipping a duplicate test run
