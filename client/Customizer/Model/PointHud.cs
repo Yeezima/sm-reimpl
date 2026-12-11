@@ -219,6 +219,12 @@ public static class PointHudRules
         return ContestPulseFloor + (@base - ContestPulseFloor) * Math.Clamp(t, 0f, 1f);
     }
 
+    /// <summary>
+    /// A part drawn at <paramref name="share"/> of a piece's opacity <paramref name="alpha"/> (the capture bar's dark track 85 %, its rim 90 %), held at the pulse floor while the piece shows at least
+    /// that much (classic-ui-1210 M5 recheck: at the pulse's low the track fell to 30 %); never above the piece; <paramref name="old"/>: the plain share (<c>--old-point-pulse</c>).
+    /// </summary>
+    public static float ShareFloored(float share, float alpha, bool old = false) => old ? share * alpha : MathF.Max(share * alpha, MathF.Min(alpha, ContestPulseFloor));
+
     /// <summary>The bar is hidden at this fill or below (the decorator rule, <c>DecoratorRules</c> / README).</summary>
     public const float BarHidden = 0.004f;
 

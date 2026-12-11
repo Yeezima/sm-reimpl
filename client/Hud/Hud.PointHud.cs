@@ -248,9 +248,10 @@ public sealed partial class Hud
         if (look.BarFill <= 0f) return;
         float fill = DecoratorRules.CaptureBarFill(DecoratorRules.CaptureBarFrame(look.BarFill));
         var box = new Rect2(c.X - w / 2f, c.Y - h / 2f, w, h);
-        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, 0.85f * alpha));
+        // classic-ui-1210 M5 recheck (owner 2026-12-11, never below 35 %): the track and rim keep their 85 % / 90 % share but never under 35 % shown while the marker itself shows that much.
+        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, PointHudRules.ShareFloored(0.85f, alpha, OldPointPulse)));
         DrawRect(new Rect2(box.Position, new Vector2(w * fill, h)), new Color(PC(look.Bar), alpha));
-        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, 0.9f * alpha), false, MathF.Max(1f, h * 0.18f));
+        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, PointHudRules.ShareFloored(0.9f, alpha, OldPointPulse)), false, MathF.Max(1f, h * 0.18f));
     }
 
     /// <summary>The NEW standard: the layers of <see cref="PointHudRules.Layers"/> in one box (<paramref name="box"/> wide, centred), masks tinted with the muted slot colour; F to H take the font letter.</summary>

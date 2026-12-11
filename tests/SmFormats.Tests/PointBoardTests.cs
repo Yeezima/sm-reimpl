@@ -64,6 +64,11 @@ public class PointBoardTests
         }
         Assert.Equal(0.75f * floor, PointHudRules.PulseShown(floor, 0.75f, old: true), 4);   // --old-point-pulse: 26 %
         Assert.Equal(0.2f, PointHudRules.PulseShown(floor, 0.2f), 4);   // a base already under the floor stays
+        // Recheck: the capture bar's track (85 %) and rim (90 %) hold 35 % at the pulse's low, keep their share above it, never exceed the piece.
+        Assert.Equal(floor, PointHudRules.ShareFloored(0.85f, floor), 4);
+        Assert.Equal(0.85f, PointHudRules.ShareFloored(0.85f, 1f), 4);
+        Assert.Equal(0.2f, PointHudRules.ShareFloored(0.9f, 0.2f), 4);
+        Assert.Equal(0.85f * floor, PointHudRules.ShareFloored(0.85f, floor, old: true), 4);
     }
 
     static string Root()
