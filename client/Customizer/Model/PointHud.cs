@@ -206,6 +206,19 @@ public static class PointHudRules
     public static float ContestPulse(double seconds) =>
         ContestPulseFloor + (1f - ContestPulseFloor) * (0.5f + 0.5f * (float)Math.Cos(2.0 * Math.PI * seconds / ContestPulsePeriod));
 
+    /// <summary>
+    /// The opacity shown for a piece of opacity <paramref name="base"/> at pulse factor <paramref name="pulse"/> (<see cref="ContestPulse"/>, 1 down to <see cref="ContestPulseFloor"/>): classic-ui-1210 M5
+    /// re-review (owner ruling 2026-12-11, "never below 35 %"): from <paramref name="base"/> down to the floor itself, so the faintest shown is 35 % (a base at or under the floor stays put);
+    /// <paramref name="old"/>: the product as before (<c>--old-point-pulse</c>).
+    /// </summary>
+    public static float PulseShown(float pulse, float @base, bool old = false)
+    {
+        if (old) return pulse * @base;
+        if (@base <= ContestPulseFloor) return @base;
+        float t = (pulse - ContestPulseFloor) / (1f - ContestPulseFloor);
+        return ContestPulseFloor + (@base - ContestPulseFloor) * Math.Clamp(t, 0f, 1f);
+    }
+
     /// <summary>The bar is hidden at this fill or below (the decorator rule, <c>DecoratorRules</c> / README).</summary>
     public const float BarHidden = 0.004f;
 
