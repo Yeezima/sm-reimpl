@@ -219,6 +219,7 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         if (b.GetNodeOrNull<Label>("Name") is { } name) name.AddThemeColorOverride("font_color", lit ? UiText.InkOnGold : ink);
         if (b.GetNodeOrNull<TextureRect>("Emblem") is { } em) em.Modulate = lit ? UiText.InkOnGold : UiText.Bone;
         if (b.GetNodeOrNull<Control>("ActiveStar") is { } star) { star.Visible = active; star.Modulate = lit ? UiText.InkOnGold : Colors.White; }
+        if (b.GetNodeOrNull<TextureRect>(LockName) is { } lk) lk.Modulate = selected || b == _hover ? UiText.InkOnGold : CreatorView.ArmEngrave;   // dark on gold, the Armoury's engraving otherwise
         if (b.GetNodeOrNull<Label>("ActiveWord") is { } word) { word.Visible = active; word.AddThemeColorOverride("font_color", lit ? UiText.InkOnGold : UiText.Muted); }
     }
 
@@ -352,8 +353,36 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         float st = Mathf.Round(r.Size.Y * 0.3f);
         star.CustomMinimumSize = Vector2.Zero; star.Size = new Vector2(st, st); star.Position = new Vector2(Mathf.Round(r.Size.Y * 0.3f), (r.Size.Y - st) / 2f);
         var c = _customs.First(x => x.B == b).C;
+        // classic-ui-m2f (owner pick A, 2026-12-11): a saved loadout not played in this content profile (an Ork loadout in Faithful) wears the Armoury's padlock in the chip's top-right corner, its
+        // right inset the star's left one, so it does not read as an empty slot at a glance; the number stays. The reason stays in the tooltip and the preview.
+        if (c.Unavailable)
+        {
+            if (b.GetNodeOrNull<TextureRect>(LockName) is not { } lk)
+            {
+                EngravedGlyphs.Register();
+                lk = new TextureRect { Name = LockName, MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                                       TextureFilter = TextureFilterEnum.LinearWithMipmaps, Texture = ConceptArt.Get(CreatorView.FixedNoneGlyph) };
+                b.AddChild(lk);
+                b.Resized += () => PlaceLock(b, lk);   // from the plate's own size (a small window grows a plate past its box)
+            }
+            PlaceLock(b, lk);
+        }
         PaintChoice(b, c, c.Selection == _selected, c.Selection == _src.Active());
     }
+
+    /// <summary>
+    /// The padlock in the chip's top-right corner: the drawn lock (x 24-72, y 23-82 of the glyph's 96 px square, <c>EngravedGlyphs</c>) about 0.34 of the chip's height, its right edge the star's left
+    /// inset (0.3 of the height) from the plate's right, its top 0.145 of the height down (review N1: a pixel clear of the plate's top rim, as in mockup A); whole pixels.
+    /// </summary>
+    static void PlaceLock(Button b, TextureRect lk)
+    {
+        float h = b.Size.Y, l = Mathf.Round(h * 0.56f);
+        lk.Size = new Vector2(l, l);
+        lk.Position = new Vector2(Mathf.Round(b.Size.X - h * 0.3f - l * 72f / 96f), Mathf.Round(h * 0.145f - l * 23f / 96f));
+    }
+
+    /// <summary>The node name of an unavailable chip's padlock (classic-ui-m2f; the self-test finds it by this name).</summary>
+    public const string LockName = "UnavailableLock";
 
     /// <summary>The painted steel plate and its gold state, kept as metas (a choice's plate is gold while it is the one shown).</summary>
     static void StylePlate(Button b, float s)
