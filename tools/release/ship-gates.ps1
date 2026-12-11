@@ -1,7 +1,8 @@
 # The ship's owner gates (audit-scripts-1211), dot-sourced by release.ps1 -Ship: the owner's approval for exactly the shipped commit and the branch
 # sweep. Both scripts belong to the coordination side and are only called here, never changed:
-#   verify_approval.py   %LOCALAPPDATA%\sm-reimpl\lead\verify_approval.py (SM_VERIFY_APPROVAL overrides): the decision file is committed, signed by
-#                        the lead key, and every quoted line is the owner's own typed words.
+#   verify_approval.py   %LOCALAPPDATA%\sm-reimpl\lead\verify_approval.py (SM_VERIFY_APPROVAL overrides in a dry run only): the decision file is
+#                        committed, signed by the lead key, and records an approval that is the owner's typed words or his card answer in the lead
+#                        chat (owner decision 2026-12-11).
 #   branch_sweep.py      <agent-coordination>\operations\branch_sweep.py: every branch with work that is not in main.
 # The agent-coordination checkout: %USERPROFILE%\Documents\GitHub\agent-coordination, the one verify_approval.py reads. Only a dry run
 # (-AllowOverrides, ship.cmd -DryRun) honours SM_COORD_REPO / SM_VERIFY_APPROVAL or the folder agent-coordination beside the main checkout; a
