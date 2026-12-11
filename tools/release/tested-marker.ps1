@@ -8,6 +8,12 @@
 #   refine-register --check: passed
 
 $TestedMaxAgeHours = 24
+# The PC line and full-test.lock (audit-scripts-1211): Invoke-ReleaseTests waits for them at most this long (SM_RELEASE_TEST_WAIT_MIN overrides it).
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'run-guards.ps1')
+$ReleaseTestWaitMinutes = 60
+if ($env:SM_RELEASE_TEST_WAIT_MIN) { $ReleaseTestWaitMinutes = [double]::Parse($env:SM_RELEASE_TEST_WAIT_MIN, [Globalization.CultureInfo]::InvariantCulture) }
+$ReleaseTestPollSeconds = 30
+if ($env:SM_RELEASE_TEST_POLL_S) { $ReleaseTestPollSeconds = [double]::Parse($env:SM_RELEASE_TEST_POLL_S, [Globalization.CultureInfo]::InvariantCulture) }
 
 function Get-TestedDataRoot {
     if ($env:SM_DATA_DIR) { return $env:SM_DATA_DIR }
@@ -85,9 +91,15 @@ function Invoke-NativeForExit([string]$exe, [string[]]$argv) {
 # alone, then refine-register --check. Returns @{ Test = <main run's exit>; Timing = <Timing run's exit>; Refine = <exit>; Sha = <HEAD before>;
 # Stable = <bool> } (a step is not run when one before it failed: its value stays $null). Stable is true only when the tree was clean and at the same HEAD
 # before and after the run: a marker may be written only for a Stable run of exactly the commit it names (Write-TestedMarkerIfStable).
+# The run is a full test on the shared PC (audit-scripts-1211): it first takes %LOCALAPPDATA%\sm-reimpl\full-test.lock, waiting while the PC line
+# runs a full test, a timing run or two jobs, or the quiet window is on (not for the line when this run is itself a pc_line job), at most
+# $ReleaseTestWaitMinutes. After that limit nothing runs: Test is -2 and Wait names what it waited for. The lock is removed when the run ends.
 function Invoke-ReleaseTests([string]$repoRoot) {
     $before = Get-TreeState $repoRoot
-    $result = @{ Test = $null; Timing = $null; Refine = $null; Sha = $before.Sha; Stable = $false }
+    $result = @{ Test = $null; Timing = $null; Refine = $null; Sha = $before.Sha; Stable = $false; Wait = $null }
+    $sha8 = if ($before.Sha) { $before.Sha.Substring(0, [Math]::Min(8, $before.Sha.Length)) } else { 'unknown' }
+    $lock = Enter-FullTestLock -Who "release-tests-$sha8" -MaxWaitMinutes $ReleaseTestWaitMinutes -PollSeconds $ReleaseTestPollSeconds
+    if (-not $lock.Ok) { $result.Test = -2; $result.Wait = $lock.Reason; return $result }
     Push-Location $repoRoot
     try {
         Write-Host "  dotnet $($ReleaseTestMainArgs -join ' ')"
@@ -102,6 +114,7 @@ function Invoke-ReleaseTests([string]$repoRoot) {
         return $result
     } finally {
         Pop-Location
+        Exit-SmLock $lock.Handle
         $after = Get-TreeState $repoRoot
         $result.Stable = $before.Clean -and $after.Clean -and $before.Sha -and ($before.Sha -eq $after.Sha)
     }

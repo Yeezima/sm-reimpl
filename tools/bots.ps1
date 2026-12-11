@@ -5,10 +5,16 @@
 .DESCRIPTION
   bots.cmd --connect <host:port> [--marines N] [--chaos M] [--classes tactical,assault,devastator|random] [--accuracy 0..1] [--range <m>]
            [--stagger <s>] [--for <seconds>] [--content <profile>] [--log-dir <dir>] [--trace-dir <dir>] [--no-build] [--allow-remote] [--extra "<more client args>"]
-  bots.cmd --stop            stops only the bots this script started, each with the Godot process it started (the Windows console build starts the
-                             real Godot as a child, so the whole process tree is stopped); their PIDs and start times are kept in
-                             %LOCALAPPDATA%\sm-reimpl\tmp-build\bots\bots.pids and a PID is stopped only while it is still the same process
-  bots.cmd --status          lists them
+           [--run <id>]
+  Each start is one run with its own PID file (audit-scripts-1211: one agent's --stop no longer stops another's bots):
+  %LOCALAPPDATA%\sm-reimpl\tmp-build\bots\runs\<id>.pids (PIDs, start times and the checkout that started them). <id> is --run <id>
+  (letters, digits, . _ -) or a new one (<date>-<time>-<pid>), printed at the start.
+  bots.cmd --stop --run <id> stops the bots of that run only, each with the Godot process it started (the Windows console build starts the
+                             real Godot as a child, so the whole process tree is stopped); a PID is stopped only while it is still the same process
+  bots.cmd --stop            stops the runs started from this checkout (this folder: the main checkout or one worktree), no other
+  bots.cmd --stop --all      stops every recorded run, from any checkout, and the bots.pids file of older versions of this script
+  bots.cmd --status          lists every recorded run (--run <id>: that one)
+  Godot cap (tools\run-guards.ps1): a start that would bring the PC past 10 Godot instances is refused before any bot starts.
 
   N and M are 0 to 6 per side. Each bot asks for its side (--side marines|chaos) and a class from --classes (default: a rotation of
   all three roles; the names are tactical, assault, devastator, or the Chaos names raptor and havoc: assault and raptor are the jump
@@ -34,20 +40,21 @@ $Tools = Join-Path $env:LOCALAPPDATA 'sm-reimpl\tools'
 $Name = 'Godot_v4.7.2-stable_mono_win64'
 $Godot = Join-Path $Tools "godot\$Name\$($Name)_console.exe"
 $State = Join-Path $env:LOCALAPPDATA 'sm-reimpl\tmp-build\bots'
-$PidFile = Join-Path $State 'bots.pids'
+$LegacyPidFile = Join-Path $State 'bots.pids'         # the one shared file of older versions (only --stop --all reads it now)
+$RunsDir = Join-Path $State 'runs'                     # one <run id>.pids per run (audit-scripts-1211)
 . (Join-Path $PSScriptRoot 'quiet-launch.ps1')   # tools/no-focus-steal: no console window, no focus change (Start-QuietProcess)
 $MaxPerSide = 6
 
 function Show-Usage { (Get-Help $PSCommandPath).Description.Text | Write-Host }
 
 # --- argument parsing ($args as typed: --name value) ---
-$opt = @{ allowremote = $false; tracedir = $null; connect = $null; marines = 0; chaos = 0; classes = $null; accuracy = $null; range = $null; stagger = 1.5; for = 0; logdir = $null; content = $null; nobuild = $false; extra = ''; stop = $false; status = $false; help = $false }
+$opt = @{ allowremote = $false; tracedir = $null; connect = $null; marines = 0; chaos = 0; classes = $null; accuracy = $null; range = $null; stagger = 1.5; for = 0; logdir = $null; content = $null; nobuild = $false; extra = ''; stop = $false; status = $false; help = $false; run = $null; allruns = $false }
 $all = @($args)
 $inv = [Globalization.CultureInfo]::InvariantCulture
 for ($i = 0; $i -lt $all.Count; $i++) {
     $a = [string]$all[$i]
     $next = $null
-    if ($a -notmatch '^(--stop|-stop|--status|-status|--no-build|-nobuild|--allow-remote|-allowremote|--help|-h|-help|/\?)$') {
+    if ($a -notmatch '^(--stop|-stop|--status|-status|--no-build|-nobuild|--allow-remote|-allowremote|--all|-all|--help|-h|-help|/\?)$') {
         if ($i + 1 -ge $all.Count) { throw "$a needs a value" }
         $i++; $next = [string]$all[$i]
     }
@@ -66,6 +73,8 @@ for ($i = 0; $i -lt $all.Count; $i++) {
         '^(--trace-dir|-tracedir)$' { $opt.tracedir = $next }
         '^(--no-build|-nobuild)$'  { $opt.nobuild = $true }
         '^(--allow-remote|-allowremote)$' { $opt.allowremote = $true }
+        '^(--run|-run)$'           { $opt.run = $next }
+        '^(--all|-all)$'           { $opt.allruns = $true }
         '^(--stop|-stop)$'         { $opt.stop = $true }
         '^(--status|-status)$'     { $opt.status = $true }
         '^(--help|-h|-help|/\?)$'  { $opt.help = $true }
@@ -74,12 +83,30 @@ for ($i = 0; $i -lt $all.Count; $i++) {
 }
 if ($opt.help) { Show-Usage; exit 0 }
 
-function Read-Pids {
-    if (-not (Test-Path -LiteralPath $PidFile)) { return @() }
-    @(Get-Content -LiteralPath $PidFile | Where-Object { $_ -match '^\d+\s' } | ForEach-Object {
+if ($opt.run -and $opt.run -notmatch '^[A-Za-z0-9._-]{1,64}$') { throw "--run '$($opt.run)': use letters, digits, '.', '_' and '-' (at most 64)" }
+if ($opt.run -and $opt.allruns) { throw '--run <id> and --all contradict each other' }
+
+function Read-Pids([string]$file) {
+    if (-not (Test-Path -LiteralPath $file)) { return @() }
+    @(Get-Content -LiteralPath $file | Where-Object { $_ -match '^\d+\s' } | ForEach-Object {
         $f = $_ -split '\s+', 3
         [pscustomobject]@{ Pid = [int]$f[0]; Start = [int64]$f[1]; Label = $f[2] }
     })
+}
+# The checkout that started a run (its "# checkout <path>" line), or '' for a file without one.
+function Get-RunCheckout([string]$file) {
+    if (-not (Test-Path -LiteralPath $file)) { return '' }
+    $line = Get-Content -LiteralPath $file -TotalCount 5 | Where-Object { $_ -like '# checkout *' } | Select-Object -First 1
+    if ($line) { return $line.Substring(11).Trim() }
+    return ''
+}
+function Get-RunFiles {
+    if (-not (Test-Path -LiteralPath $RunsDir)) { return @() }
+    return @(Get-ChildItem -LiteralPath $RunsDir -Filter '*.pids' -File | Sort-Object Name)
+}
+function Same-Checkout([string]$a, [string]$b) {
+    if (-not $a -or -not $b) { return $false }
+    return [string]::Equals([IO.Path]::GetFullPath($a).TrimEnd('\'), [IO.Path]::GetFullPath($b).TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)
 }
 
 # A recorded bot is "alive" only while the same process (same PID and start time) still runs; a process that has exited (or cannot be read) is not.
@@ -98,21 +125,36 @@ function Stop-Tree($rec) {
 }
 
 if ($opt.status) {
-    $recs = @(Read-Pids)
-    $alive = @($recs | Where-Object { Test-Same $_ })
-    Write-Host "$($alive.Count) of $($recs.Count) recorded bots running."
-    $alive | ForEach-Object { Write-Host ("  pid {0}  {1}" -f $_.Pid, $_.Label) }
+    $files = @(Get-RunFiles | Where-Object { -not $opt.run -or $_.BaseName -eq $opt.run })
+    if (Test-Path -LiteralPath $LegacyPidFile) { $files += Get-Item -LiteralPath $LegacyPidFile }
+    if ($files.Count -eq 0) { Write-Host "No recorded bot runs$(if ($opt.run) { " named $($opt.run)" })."; exit 0 }
+    foreach ($f in $files) {
+        $recs = @(Read-Pids $f.FullName)
+        $alive = @($recs | Where-Object { Test-Same $_ })
+        $name = if ($f.FullName -eq $LegacyPidFile) { 'bots.pids (older version of this script)' } else { "run $($f.BaseName)" }
+        $co = Get-RunCheckout $f.FullName
+        Write-Host ("{0}: {1} of {2} bots running{3}" -f $name, $alive.Count, $recs.Count, $(if ($co) { "; checkout $co$(if (Same-Checkout $co $RepoRoot) { ' (this one)' })" }))
+        $alive | ForEach-Object { Write-Host ("  pid {0}  {1}" -f $_.Pid, $_.Label) }
+    }
     exit 0
 }
 
 if ($opt.stop) {
-    $recs = @(Read-Pids)
-    $n = 0
-    foreach ($r in $recs) {
-        if (Stop-Tree $r) { $n++ }
+    # Which runs: --run <id> that one; --all every run and the old shared file; otherwise the runs this checkout started.
+    $files = @(Get-RunFiles | Where-Object {
+        if ($opt.run) { $_.BaseName -eq $opt.run } elseif ($opt.allruns) { $true } else { Same-Checkout (Get-RunCheckout $_.FullName) $RepoRoot }
+    })
+    if ($opt.allruns -and (Test-Path -LiteralPath $LegacyPidFile)) { $files += Get-Item -LiteralPath $LegacyPidFile }
+    if ($opt.run -and $files.Count -eq 0) { Write-Host "No recorded bot run named $($opt.run)."; exit 0 }
+    $n = 0; $recorded = 0
+    foreach ($f in $files) {
+        $recs = @(Read-Pids $f.FullName); $recorded += $recs.Count
+        foreach ($r in $recs) { if (Stop-Tree $r) { $n++ } }
+        Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
     }
-    if (Test-Path -LiteralPath $PidFile) { Remove-Item -LiteralPath $PidFile -Force }
-    Write-Host "Stopped $n bot(s) started by this script ($($recs.Count) recorded)."
+    Write-Host "Stopped $n bot(s) of $($files.Count) run(s) ($recorded recorded)."
+    $left = @(Get-RunFiles | Where-Object { @(Read-Pids $_.FullName | Where-Object { Test-Same $_ }).Count -gt 0 })
+    if ($left.Count -gt 0) { Write-Host "Left running (other runs, not stopped): $(($left | ForEach-Object { $_.BaseName }) -join ', ')" }
     exit 0
 }
 
@@ -167,7 +209,11 @@ Assert-OutsideProtected $opt.logdir '--log-dir'
 Assert-OutsideProtected $opt.tracedir '--trace-dir'
 
 if (-not (Test-Path -LiteralPath $Godot)) { throw "Godot is not installed yet: run client.cmd once (it downloads Godot 4.7.2 into $Tools\godot)." }
-if (@(Read-Pids | Where-Object { Test-Same $_ }).Count -gt 0) { throw 'Bots from an earlier run are still running: bots.cmd --stop first (or --status).' }
+$RunId = if ($opt.run) { $opt.run } else { '{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $PID }
+$PidFile = Join-Path $RunsDir "$RunId.pids"
+if (@(Read-Pids $PidFile | Where-Object { Test-Same $_ }).Count -gt 0) { throw "The bots of run $RunId are still running: bots.cmd --stop --run $RunId first (or --status)." }
+# The Godot cap (owner, 2026-11-25: 10 machine-wide): refuse before anything starts rather than half a team (each start checks again).
+Assert-GodotCap -Adding ($opt.marines + $opt.chaos)
 
 # Roles and the class name each side's bot asks for (client.cmd --class resolves these names).
 $roleNames = @{
@@ -194,10 +240,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $client '.godot'))) {
 }
 
 
-$logDir = if ($opt.logdir) { $opt.logdir } else { Join-Path $State ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+$logDir = if ($opt.logdir) { $opt.logdir } else { Join-Path $State "run-$RunId" }
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-New-Item -ItemType Directory -Force -Path $State | Out-Null
-Set-Content -LiteralPath $PidFile -Value '' -Encoding ascii
+New-Item -ItemType Directory -Force -Path $RunsDir | Out-Null
+Set-Content -LiteralPath $PidFile -Value "# checkout $RepoRoot" -Encoding ascii
+Write-Host "Bot run $RunId"
 
 $extra = @(); if ($opt.extra) { $extra = @($opt.extra -split '\s+' | Where-Object { $_ }) }
 $plan = @()
@@ -228,12 +275,12 @@ foreach ($b in $order) {
     if ($opt.stagger -gt 0 -and $n -lt $order.Count) { Start-Sleep -Milliseconds ([int]($opt.stagger * 1000)) }
 }
 Write-Host "Logs: $logDir"
-Write-Host 'Stop them with: bots.cmd --stop   (only the bots started here; PIDs in the file below)'
+Write-Host "Stop them with: bots.cmd --stop --run $RunId   (only this run's bots; PIDs in the file below)"
 Write-Host "  $PidFile"
 if ($opt.for -gt 0) {
     Write-Host "Running for $($opt.for) s, then stopping..."
     Start-Sleep -Seconds $opt.for
-    foreach ($r in Read-Pids) { [void](Stop-Tree $r) }
+    foreach ($r in Read-Pids $PidFile) { [void](Stop-Tree $r) }
     Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue
     Write-Host 'Stopped.'
 }
