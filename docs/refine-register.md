@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5150 spec table rows: **3894 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 968 rows of the changes document.
+Scanned 5153 spec table rows: **3897 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 968 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 5150 spec table rows: **3894 tagged**, 822 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
-| HUD and hit feedback (critical) | 147 | 141 | 98 | 20 | 0 |
+| HUD and hit feedback (critical) | 150 | 144 | 99 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,17 +53,17 @@ Scanned 5150 spec table rows: **3894 tagged**, 822 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 454 | 448 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3894** | 3558 | 2619 | 1162 | 37 |
+| **All areas** | **3897** | 3561 | 2620 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2617 |
-| confidence: medium | 1324 |
+| kind: ours | 2619 |
+| confidence: medium | 1325 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
-| kind: interpretation | 495 |
+| kind: interpretation | 496 |
 | notes: estimate | 466 |
 | kind: estimate | 284 |
 | confidence: none (low) | 114 |
@@ -2154,7 +2154,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (147)
+### HUD and hit feedback (gameplay-critical) (150)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2403,10 +2403,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-185EFAA3` | HUD edit mode lettering | the bar's EDIT HUD LAYOUT a header (Oswald capitals, header gold, 25 px at 1600 x 900); its hint the small level in sentence case ("Drag to move. Corner handle: size. Shift: no snapping.", with "Live match." first in a match; the menu's sample frame needs no… (px at 1600 x 900) | kind: ours | owner 2026-12-10 (text consistent in all menus); the M0 ramp | HUD edit mode lettering: compare with SM1 with side-by-side screenshots in the same spot. Ours: the bar's EDIT HUD LAYOUT a header (Oswald capitals, header gold, 25… | ☐ |
+| `R-185EFAA3` | HUD edit mode lettering | the bar's EDIT HUD LAYOUT a header (Oswald capitals, header gold, 25 px at 1600 x 900); its hint the small level in sentence case ("Drag to move. Corner handle: size. Shift: no snapping.", the same in a match: a leading "Live match." ran past the bar at 16:9… (px at 1600 x 900) | kind: ours | owner 2026-12-10 (text consistent in all menus); the M0 ramp | HUD edit mode lettering: compare with SM1 with side-by-side screenshots in the same spot. Ours: the bar's EDIT HUD LAYOUT a header (Oswald capitals, header gold, 25… | ☐ |
 | `R-6347A40C` | CAPTURE POINTS panel | the approved editor board in the ramp: the tag line CLASSIC PVP / HUD EDITOR (tag), the title CAPTURE POINTS (title, 45 px), a hairline, the grouped rows (WORLD STANDARD, GLOW, SCREEN EDGE, CAPTURE PROGRESS, SCORE ROW, LOOK, COLOURS as headers; the rows are… (virtual px (1080 high)) | kind: ours | board point-editor.svg; owner 2026-12-10 | CAPTURE POINTS panel: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the approved editor board in the ramp: the tag line CLASSIC PVP / HUD… | ☐ |
-| `R-A56787A3` | HUD editor sample captions | in the menu's sample frame with the CAPTURE POINTS panel open, each sample point carries a tag-level caption: PARTIAL CAPTURE 60% (the near neutral point being taken by the viewer's side, under its bar), FAR (the far point), SCREEN EDGE (the pinned point)… | kind: ours | board point-editor.svg's SAMPLE FRAME (NEAR, FAR, SCREEN EDGE, PARTIAL CAPTURE) | HUD editor sample captions: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the menu's sample frame with the CAPTURE POINTS panel open, each… | ☐ |
-| `R-572A7F0B` | Point colour study: alert rim and two-phase word blink | not built: the later owner ruling (2026-12-09, lead 52 item 23) removed the frame of a point being taken and replaced the yellow / white blink with the whole marker's opacity pulse (1 s, floor 35 %); the study's held face, prior-hold / prior-work contested… | kind: ours; confidence: medium | owner 2026-12-09 item 23 (the specific later ruling) over the 2026-12-08 study approved on 2026-12-10; for the lead to confirm | Point colour study: alert rim and two-phase word blink: compare with SM1 with side-by-side screenshots in the same spot. Ours: not built: the later owner ruling (2026-12-09, lead 52 item 23)… | ☐ |
+| `R-A56787A3` | HUD editor sample captions | in the menu's sample frame with the CAPTURE POINTS panel open, each sample point carries a tag-level caption: NEAR, CAPTURE 60% (the near neutral point being taken by the viewer's side, under its bar), FAR (beside the far point), SCREEN EDGE (the pinned… | kind: ours | board point-editor.svg's SAMPLE FRAME (NEAR, FAR, SCREEN EDGE, PARTIAL CAPTURE) | HUD editor sample captions: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the menu's sample frame with the CAPTURE POINTS panel open, each… | ☐ |
+| `R-DC07DBC9` | Point colour study: alert rim and its yellow / white phases | not built: no frame round a point in any state, and no yellow / white flash while the enemy captures; a point being taken or contested fades as a whole (1 s, floor 35 %, item 23); the study's held face, prior-hold / prior-work contested colours and the 35 %… | kind: ours | owner 2026-12-11 (lead 54), item 23 (2026-12-09) | Point colour study: alert rim and its yellow / white phases: compare with SM1 with side-by-side screenshots in the same spot. Ours: not built: no frame round a point in any state, and no yellow / white… | ☐ |
+| `R-2F4FC32C` | Seize point HUD: world word size (M5 review) | the NEW standard's CAPTURE / DEFEND in the world at 28 virtual px (was 44): about as wide as the standard (board 08: 78 px of word over an 82 px crossbar; at 44 the word was 1.46 times the standard's width and 1.75 times the board's); the ORIGINAL triangle's… (virtual px (1080 high)) | kind: ours; confidence: medium | approved board 08-point-near (2026-12-10); lead 54 review C-round 2026-12-11 | Seize point HUD: world word size: compare with SM1 by measuring on a flat spot of the same map. Ours: the NEW standard's CAPTURE / DEFEND in the world at 28 virtual px… | ☐ |
+| `R-DF289449` | Seize point HUD: corner row art (M5 review) | under NEW point icons the corner row draws SM1's own triangles (the decorator movie's `objective_marker1`, as under ORIGINAL) instead of small banners: boards 08 and 09 keep the existing row ("existing corner row stays"); `--old-point-row` restores the banners | kind: ours | approved boards 08 / 09 (2026-12-10) | Seize point HUD: corner row art: compare with SM1 with side-by-side screenshots in the same spot. Ours: under NEW point icons the corner row draws SM1's own triangles (the… | ☐ |
+| `R-1F8B9A12` | Seize point HUD: light shaft (M5 review) | the point effects' tall shaft (`mp_neutral`, `mp_defend`, `mp_captured`: a duration-0 `sky_beam_thick` beam in a duration-0 looping spray, colour keys 0 / 0.5 / 1 with alpha 0) was never drawn: this renderer reads duration 0 as a 1 ms emission cycle of 20 ms… (m, colour 0-255) | kind: interpretation; confidence: medium | owner 2026-12-08 item 17 ("keep the tall light glow"); board 08's lit column; install data (`smtool fx-dump`) | Seize point HUD: light shaft: compare with SM1 with side-by-side screenshots in the same spot. Ours: the point effects' tall shaft (mp_neutral, mp_defend, mp_captured: a… | ☐ |
 
 ### Sound mix (gameplay-critical) (321)
 
