@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5146 spec table rows: **3890 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 967 rows of the changes document.
+Scanned 5155 spec table rows: **3899 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 968 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 5146 spec table rows: **3890 tagged**, 822 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
-| HUD and hit feedback (critical) | 143 | 137 | 97 | 20 | 0 |
+| HUD and hit feedback (critical) | 148 | 142 | 97 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -51,15 +51,15 @@ Scanned 5146 spec table rows: **3890 tagged**, 822 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 154 | 142 | 29 | 88 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 454 | 448 | 174 | 157 | 0 |
+| General game design | 458 | 452 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3890** | 3554 | 2618 | 1162 | 37 |
+| **All areas** | **3899** | 3563 | 2618 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2613 |
+| kind: ours | 2622 |
 | confidence: medium | 1323 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
@@ -2154,7 +2154,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (143)
+### HUD and hit feedback (gameplay-critical) (148)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2398,6 +2398,16 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-CFC829C1` | HUD share code | `SMH1-` and Crockford base 32 in groups of four: version, scale, opacity, vignette, feed lines and seconds, colour set (custom colours only for CUSTOM), the switches, the scaled and moved parts (anchor byte, two signed 16-bit offsets), CRC-8; a damaged or… | kind: ours | owner 2026-12-01 ("a share code covering the whole profile"); the format ours | HUD share code: compare with SM1 with side-by-side screenshots in the same spot. Ours: SMH1- and Crockford base 32 in groups of four: version, scale… | ☐ |
 | `R-E229B219` | Team colour sets | ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue toward magenta from #E61412: CIE76 deuteranopia 36.1 to 41.0, protanopia 69.5, tritanopia 75.2, normal 87.0; 12.1 from the original red); BLUE / RED #4499FF / #F0302A (normal 125.7, deut 118.4… (CIE76 ΔE (Machado 2009, severity 1, linear sRGB, D65)) | kind: ours | owner 2026-12-01 (sets, "Nudge Original too", ΔE 40); colours ours (mockup r2 07) | Team colour sets: compare with SM1 with side-by-side screenshots in the same spot. Ours: ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue… | ☐ |
 | `R-49DEF29F` | Team colours: where | the name tags and the point markers (with their capture bars and words) through a recolour of their segments: the HUD's gold pixels take the ally colour and its red the enemy colour at the pixel's own brightness; ORIGINAL keeps the gold and turns the red's… | kind: ours; confidence: medium | owner 2026-12-01; the method ours | Team colours: where: compare with SM1 with side-by-side screenshots in the same spot. Ours: the name tags and the point markers (with their capture bars and… | ☐ |
+
+*Spec section: Classic UI M3: Tab scoreboard window, count-up and battle record (classic-ui-m3, branch `claude/classic-ui-m3-1211`, 2026-12-11; client only: no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-11A443DF` | Tab scoreboard window | one window centred in the screen, 1200 px wide on the 1600 x 900 board (scaled uniformly to the window), 252 + 32 per row of the fuller side high (8v8: 508), never under the painted frame's fixed bands (386: up to four rows the window keeps that height, the… (board px) | kind: ours | approved board 07 (the 1v1 sample's 284 px is not reached: the painted bands need 386) | Tab scoreboard window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: one window centred in the screen, 1200 px wide on the 1600 x 900… | ☐ |
+| `R-16410F57` | Tab scoreboard layout | inside the window, from its top: the mode on the title plate (SEIZE GROUND, ANNIHILATION, FREE FOR ALL, WARFRONT); at +94 a plate per side (the menus' plate, 518 x 61, 22 apart), emblem 71 x 44 fitted without stretching at the plate's inset (34), the side's… (board px) | kind: ours | approved board 07 (plate inset ours: the board's 23 / 27 put words on the plate's rivets) | Tab scoreboard layout: compare with SM1 with side-by-side screenshots in the same spot. Ours: inside the window, from its top: the mode on the title plate (SEIZE… | ☐ |
+| `R-59522584` | Tab scoreboard columns | KILLS, DEATHS, RATIO, ASSISTS, SCORE, PING centred in columns 48, 50, 50, 54, 74, 65 px wide at the roster's right end (fewer columns keep the right-most widths); the name from 12 px in, shortened with "..." before the first column, after it the YOU tag (own… (board px) | kind: ours | approved board 07 | Tab scoreboard columns: compare with SM1 with side-by-side screenshots in the same spot. Ours: KILLS, DEATHS, RATIO, ASSISTS, SCORE, PING centred in columns 48, 50… | ☐ |
+| `R-C588E1BA` | Tab scoreboard text | title 45 px Oswald capitals in bone, ink-centred on the plate with an engraved shadow; side names 25 px Oswald capitals bone; scores 40 px Oswald in header gold (#F2CC81; the board's compact plate draws 39); column tags 15 px Oswald capitals gold; names (as… (px at 1600 x 900) | kind: ours | M0 ramp, owner defaults 2026-12-10; approved board 07 | Tab scoreboard text: compare with SM1 with side-by-side screenshots in the same spot. Ours: title 45 px Oswald capitals in bone, ink-centred on the plate with an… | ☐ |
+| `R-4240186A` | Tab scoreboard emblems | the install's aquila (`hud_i7` 4, 170, 148 x 50) and Chaos star (79, 2, 103 x 83) on the side's plate, made white by brightness and drawn in the viewer's ally or enemy colour of OPTIONS, HUD, TEAM COLOURS (a spectator: the Space Marines as allies); the… (px of the 256 x 256 sheet) | kind: ours | approved board 07, handoff "Scoreboard" | Tab scoreboard emblems: compare with SM1 with side-by-side screenshots in the same spot. Ours: the install's aquila (hud_i7 4, 170, 148 x 50) and Chaos star (79, 2… | ☐ |
 
 ### Sound mix (gameplay-critical) (321)
 
@@ -5162,7 +5172,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (454)
+### General game design (458)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5802,6 +5812,15 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-044E0E97` | CHOOSE LOADOUT layout | the shared frame at the approved boards' 1560 x 896 at 1600 x 900; CLASS DEFAULTS rows 526 x 50 at a 57 pitch from y 297 (four classes with the Ork Boy share the same 180 px); CUSTOM LOADOUTS chips 100 x 50 in two rows of five (01 to 10); THIS LIFE / NEXT… (px at 1600 x 900) | kind: ours | approved board 06-loadout (`geometry/06-loadout.json`); EDIT IN ARMOURY and the four-class pitch ours | CHOOSE LOADOUT layout: compare with SM1 by feel or video. Ours: the shared frame at the approved boards' 1560 x 896 at 1600 x 900… | ☐ |
 | `R-A18652B0` | CHOOSE LOADOUT behaviour | the row or chip under the focus is shown in the preview at once (browsing and BACK apply nothing); the shown choice is the gold plate, the active loadout carries the star (and "Next spawn" on a class row), NEXT SPAWN names what the next life uses; USE NEXT… (s) | kind: ours | approved board 06-loadout and its handoff; the line timings ours | CHOOSE LOADOUT behaviour: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the row or chip under the focus is shown in the preview at once… | ☐ |
 | `R-DC788151` | CHOOSE LOADOUT routes | Classic PvP only: the pause menu's LOADOUT opens it; the death screen's ARMORY (a click) and its key (Esc / pad START while the Classic death screen is up) open it in one press (classic-ui-m2f, owner 2026-12-11 and card C1; the pause menu is built but… | kind: ours | handoff "Choose Loadout" (existing match and death routes); the ARMORY one-press route the owner's (2026-12-11); ours | CHOOSE LOADOUT routes: compare with SM1 by feel or video. Ours: Classic PvP only: the pause menu's LOADOUT opens it; the death… | ☐ |
+
+*Spec section: Classic UI M3: Tab scoreboard window, count-up and battle record (classic-ui-m3, branch `claude/classic-ui-m3-1211`, 2026-12-11; client only: no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-86ADC96E` | Own row | the gold wash and the 5 px gold bar of before, the row's text in header gold, a YOU tag after the name (15 px Oswald gold in a thin gold box, 6 px each side, 20 px high) (board px) | kind: ours | approved board 07 | Own row: compare with SM1 by feel or video. Ours: the gold wash and the 5 px gold bar of before, the row's text in… | ☐ |
+| `R-B81EA03D` | Added content in the window | Classic weather's line under the window (20 px, the hint colour); Warfront's PROGRESSION (level, XP bar, the five card counts) inside the window 12 px under the rows: two 30 px tag strips and two 32 px rows, 1058 wide, the tags 15 px Oswald gold, the figures… (board px) | kind: ours | ours (Warfront is added content) | Added content in the window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Classic weather's line under the window (20 px, the hint colour)… | ☐ |
+| `R-AC47038C` | Count-up window | the scoreboard's window (four rows: 386 high) rising 50 px into place while it fades in over the first intro; MATCH RESULTS on the title plate; two plates: the viewer's side (Team Score, counting in the first stage) and beside it the other side's score in the… (board px, s) | kind: ours | ours; the stages and their lengths unchanged | Count-up window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the scoreboard's window (four rows: 386 high) rising 50 px into place… | ☐ |
+| `R-E1056201` | Battle record window | the same window; MATCH RESULTS on the title plate; the original's tabs on the plates' row: Scoreboard on the dark plate, Battle Record on the gold plate (25 px DejaVu Sans Bold, Title Case, centred; ink on gold); the rows 32 high: the label (Title Case) from… (board px, s) | kind: ours | ours; rows and words unchanged | Battle record window: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the same window; MATCH RESULTS on the title plate; the original's… | ☐ |
 
 ## Part B: Ork faction
 
@@ -7501,6 +7520,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-EF89B126` | M1 polish (2026-12-11) | Ours, the owner's: the CONFIRM LOADOUT plate has its steel rim on all four sides and the wings and skull hang behind it (one skull); the gold APPLY / REVERT plates lose a piece of a neighbouring ornament in their corner; the Ork Boy's class icon is a solid off-white head at the Marine emblems' size | Nothing (menu art of ours) | "Classic UI M2: M1 polish, Armoury empty slots, CHOOSE LOADOUT" (rows CONFIRM LOADOUT plate to Ork Boy class icon) | M1 polish (2026-12-11): compare with SM1 by feel or video. Ours: Ours, the owner's: the CONFIRM LOADOUT plate has its steel rim on all… | ☐ |
 | `C-FC4508F5` | Armoury empty slots (board 10) | Ours after the owner-approved board 10-armoury-empty: a slot fixed at None for the class (the jump pack classes' primary) shows a padlock, the explicit None choice of an optional weapon the socket and dash; the SLOTS chips read in two lines inside their plates; a long weapon name stays in the rail | The original's Armoury pictures (not reproduced: the menus are ours) | same section (rows Armoury fixed None slot to Armoury SLOTS chips) | Armoury empty slots (board 10): compare with SM1 by feel or video. Ours: Ours after the owner-approved board 10-armoury-empty: a slot fixed at… | ☐ |
 | `C-4994A467` | CHOOSE LOADOUT (in-match quick pick) | Ours after the owner-approved board 06-loadout, modelled on the original's in-match Choose Loadout screen: LOADOUT in a Classic match opens a quick pick (class defaults, the ten custom slots, a live preview of the wargear and perks, THIS LIFE / NEXT SPAWN, BACK / USE NEXT SPAWN / DEPLOY); EDIT IN ARMOURY (not on the… | The original's Choose Loadout screen (its layout and lettering not measured; reference only) | same section (rows CHOOSE LOADOUT layout to CHOOSE LOADOUT routes) | CHOOSE LOADOUT (in-match quick pick): compare with SM1 by feel or video. Ours: Ours after the owner-approved board 06-loadout, modelled on the… | ☐ |
+| `C-2612AC1D` | Tab scoreboard, count-up and battle record (classic-ui M3, 2026-12-11) | Ours after the owner-approved board 07: the Tab scoreboard is one centred painted window (the menus' frame) with the mode on its title plate, a plate per side with the original's aquila or Chaos star in the viewer's ally or enemy colour, the side's name and score, and two rosters in the menus' text ramp (a YOU tag on… | The original's own results screen layout beyond the reference screenshot (sizes, spacing) | "Classic UI M3" | Tab scoreboard, count-up and battle record (classic-ui M3…: compare with SM1 by feel or video. Ours: Ours after the owner-approved board 07: the Tab scoreboard is one… | ☐ |
 
 ### Not yet reproduced
 
