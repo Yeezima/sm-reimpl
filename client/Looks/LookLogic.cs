@@ -239,15 +239,22 @@ public static class PickerRules
     /// <summary>The picker's first page (classic-ui-m2f).</summary>
     public enum FirstPage { Menu, Choose, Armoury }
 
-    /// <summary>
-    /// classic-ui-m2f (owner, 2026-12-11: ARMORY in one press): the page a picker opens on. The death screen's ARMORY opens CHOOSE LOADOUT directly when that page is on (Classic PvP, not under
-    /// <c>--old-loadout-picker</c>); Esc opens the pause menu; a picker opened by itself on death starts on CHOOSE LOADOUT, else the Armoury.
-    /// </summary>
-    public static FirstPage OpensOn(bool hasMenu, bool hasChoose, bool armoryDirect) =>
-        hasChoose && (armoryDirect || !hasMenu) ? FirstPage.Choose : hasMenu ? FirstPage.Menu : FirstPage.Armoury;
+    /// <summary>How the picker was asked for on the Classic death screen (classic-ui-m2f): not from it (Esc in play, a test aid), a click on its ARMORY button, or its key (Esc / pad START).</summary>
+    public enum ChooseRoute { None, ArmoryClick, DeathKey }
 
-    /// <summary>CHOOSE LOADOUT's BACK: to the pause menu when it was opened from there; closes the picker (back to the death screen) when the ARMORY opened it directly or there is no menu.</summary>
-    public static bool ChooseBackCloses(bool hasMenu, bool armoryDirect) => !hasMenu || armoryDirect;
+    /// <summary>
+    /// classic-ui-m2f (owner, 2026-12-11: ARMORY in one press; card C1 "Open Choose Loadout"): the page a picker opens on. On the Classic death screen a click on ARMORY and its key (Esc / START) open
+    /// CHOOSE LOADOUT directly when that page is on (Classic PvP, not under <c>--old-loadout-picker</c>); Esc in play opens the pause menu; a picker opened by itself on death starts on CHOOSE LOADOUT,
+    /// else the Armoury.
+    /// </summary>
+    public static FirstPage OpensOn(bool hasMenu, bool hasChoose, ChooseRoute route) =>
+        hasChoose && (route != ChooseRoute.None || !hasMenu) ? FirstPage.Choose : hasMenu ? FirstPage.Menu : FirstPage.Armoury;
+
+    /// <summary>
+    /// CHOOSE LOADOUT's BACK: closes the picker (back to the death screen) when the ARMORY click opened it or there is no menu; otherwise to the pause menu (opened from its LOADOUT, or by the death
+    /// screen's key: Options and Leave Match stay one BACK away).
+    /// </summary>
+    public static bool ChooseBackCloses(bool hasMenu, ChooseRoute route) => !hasMenu || route == ChooseRoute.ArmoryClick;
 
     /// <summary>What Esc does in a match (customizer menu, M44).</summary>
     public enum EscAction { None, BackToMenu, OpenMenu }
