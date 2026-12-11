@@ -119,7 +119,6 @@ public static class BoardFrame
     {
         if (pixelWidth < 16) return null;
         if (Sized.TryGetValue(pixelWidth, out var t)) return t;
-        if (Failed.Contains(pixelWidth) && _job is null) return null;
         if (_job is { IsCompleted: true } done)
         {
             if (done.IsCompletedSuccessfully && done.Result is { } img)
@@ -136,7 +135,7 @@ public static class BoardFrame
             _job = null;
             if (Sized.TryGetValue(pixelWidth, out t)) return t;
         }
-        if (_job is null && Patched() is { } src)
+        if (_job is null && !Failed.Contains(pixelWidth) && Patched() is { } src)   // a width whose resample failed is never started again
         {
             _jobWidth = pixelWidth;
             int h = Math.Max(1, Mathf.RoundToInt(src.GetHeight() * pixelWidth / (float)src.GetWidth()));
