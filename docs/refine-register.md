@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5146 spec table rows: **3890 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 967 rows of the changes document.
+Scanned 5150 spec table rows: **3894 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 968 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 5146 spec table rows: **3890 tagged**, 822 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
-| HUD and hit feedback (critical) | 143 | 137 | 97 | 20 | 0 |
+| HUD and hit feedback (critical) | 147 | 141 | 98 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,14 +53,14 @@ Scanned 5146 spec table rows: **3890 tagged**, 822 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 454 | 448 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3890** | 3554 | 2618 | 1162 | 37 |
+| **All areas** | **3894** | 3558 | 2619 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2613 |
-| confidence: medium | 1323 |
+| kind: ours | 2617 |
+| confidence: medium | 1324 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
 | kind: interpretation | 495 |
@@ -2154,7 +2154,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (143)
+### HUD and hit feedback (gameplay-critical) (147)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2398,6 +2398,15 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-CFC829C1` | HUD share code | `SMH1-` and Crockford base 32 in groups of four: version, scale, opacity, vignette, feed lines and seconds, colour set (custom colours only for CUSTOM), the switches, the scaled and moved parts (anchor byte, two signed 16-bit offsets), CRC-8; a damaged or… | kind: ours | owner 2026-12-01 ("a share code covering the whole profile"); the format ours | HUD share code: compare with SM1 with side-by-side screenshots in the same spot. Ours: SMH1- and Crockford base 32 in groups of four: version, scale… | ☐ |
 | `R-E229B219` | Team colour sets | ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue toward magenta from #E61412: CIE76 deuteranopia 36.1 to 41.0, protanopia 69.5, tritanopia 75.2, normal 87.0; 12.1 from the original red); BLUE / RED #4499FF / #F0302A (normal 125.7, deut 118.4… (CIE76 ΔE (Machado 2009, severity 1, linear sRGB, D65)) | kind: ours | owner 2026-12-01 (sets, "Nudge Original too", ΔE 40); colours ours (mockup r2 07) | Team colour sets: compare with SM1 with side-by-side screenshots in the same spot. Ours: ORIGINAL gold #FACC1F / red nudged to #E6122C (8 degrees of hue… | ☐ |
 | `R-49DEF29F` | Team colours: where | the name tags and the point markers (with their capture bars and words) through a recolour of their segments: the HUD's gold pixels take the ally colour and its red the enemy colour at the pixel's own brightness; ORIGINAL keeps the gold and turns the red's… | kind: ours; confidence: medium | owner 2026-12-01; the method ours | Team colours: where: compare with SM1 with side-by-side screenshots in the same spot. Ours: the name tags and the point markers (with their capture bars and… | ☐ |
+
+*Spec section: Classic UI M5: capture point markers and HUD editor controls (classic-ui-m5, branch `claude/classic-ui-m5-1211`, 2026-12-11; client only: no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-185EFAA3` | HUD edit mode lettering | the bar's EDIT HUD LAYOUT a header (Oswald capitals, header gold, 25 px at 1600 x 900); its hint the small level in sentence case ("Drag to move. Corner handle: size. Shift: no snapping.", with "Live match." first in a match; the menu's sample frame needs no… (px at 1600 x 900) | kind: ours | owner 2026-12-10 (text consistent in all menus); the M0 ramp | HUD edit mode lettering: compare with SM1 with side-by-side screenshots in the same spot. Ours: the bar's EDIT HUD LAYOUT a header (Oswald capitals, header gold, 25… | ☐ |
+| `R-6347A40C` | CAPTURE POINTS panel | the approved editor board in the ramp: the tag line CLASSIC PVP / HUD EDITOR (tag), the title CAPTURE POINTS (title, 45 px), a hairline, the grouped rows (WORLD STANDARD, GLOW, SCREEN EDGE, CAPTURE PROGRESS, SCORE ROW, LOOK, COLOURS as headers; the rows are… (virtual px (1080 high)) | kind: ours | board point-editor.svg; owner 2026-12-10 | CAPTURE POINTS panel: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the approved editor board in the ramp: the tag line CLASSIC PVP / HUD… | ☐ |
+| `R-A56787A3` | HUD editor sample captions | in the menu's sample frame with the CAPTURE POINTS panel open, each sample point carries a tag-level caption: PARTIAL CAPTURE 60% (the near neutral point being taken by the viewer's side, under its bar), FAR (the far point), SCREEN EDGE (the pinned point)… | kind: ours | board point-editor.svg's SAMPLE FRAME (NEAR, FAR, SCREEN EDGE, PARTIAL CAPTURE) | HUD editor sample captions: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the menu's sample frame with the CAPTURE POINTS panel open, each… | ☐ |
+| `R-572A7F0B` | Point colour study: alert rim and two-phase word blink | not built: the later owner ruling (2026-12-09, lead 52 item 23) removed the frame of a point being taken and replaced the yellow / white blink with the whole marker's opacity pulse (1 s, floor 35 %); the study's held face, prior-hold / prior-work contested… | kind: ours; confidence: medium | owner 2026-12-09 item 23 (the specific later ruling) over the 2026-12-08 study approved on 2026-12-10; for the lead to confirm | Point colour study: alert rim and two-phase word blink: compare with SM1 with side-by-side screenshots in the same spot. Ours: not built: the later owner ruling (2026-12-09, lead 52 item 23)… | ☐ |
 
 ### Sound mix (gameplay-critical) (321)
 
@@ -7501,6 +7510,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-EF89B126` | M1 polish (2026-12-11) | Ours, the owner's: the CONFIRM LOADOUT plate has its steel rim on all four sides and the wings and skull hang behind it (one skull); the gold APPLY / REVERT plates lose a piece of a neighbouring ornament in their corner; the Ork Boy's class icon is a solid off-white head at the Marine emblems' size | Nothing (menu art of ours) | "Classic UI M2: M1 polish, Armoury empty slots, CHOOSE LOADOUT" (rows CONFIRM LOADOUT plate to Ork Boy class icon) | M1 polish (2026-12-11): compare with SM1 by feel or video. Ours: Ours, the owner's: the CONFIRM LOADOUT plate has its steel rim on all… | ☐ |
 | `C-FC4508F5` | Armoury empty slots (board 10) | Ours after the owner-approved board 10-armoury-empty: a slot fixed at None for the class (the jump pack classes' primary) shows a padlock, the explicit None choice of an optional weapon the socket and dash; the SLOTS chips read in two lines inside their plates; a long weapon name stays in the rail | The original's Armoury pictures (not reproduced: the menus are ours) | same section (rows Armoury fixed None slot to Armoury SLOTS chips) | Armoury empty slots (board 10): compare with SM1 by feel or video. Ours: Ours after the owner-approved board 10-armoury-empty: a slot fixed at… | ☐ |
 | `C-4994A467` | CHOOSE LOADOUT (in-match quick pick) | Ours after the owner-approved board 06-loadout, modelled on the original's in-match Choose Loadout screen: LOADOUT in a Classic match opens a quick pick (class defaults, the ten custom slots, a live preview of the wargear and perks, THIS LIFE / NEXT SPAWN, BACK / USE NEXT SPAWN / DEPLOY); EDIT IN ARMOURY (not on the… | The original's Choose Loadout screen (its layout and lettering not measured; reference only) | same section (rows CHOOSE LOADOUT layout to CHOOSE LOADOUT routes) | CHOOSE LOADOUT (in-match quick pick): compare with SM1 by feel or video. Ours: Ours after the owner-approved board 06-loadout, modelled on the… | ☐ |
+| `C-46EB6DAD` | HUD edit mode in the menu text ramp (classic-ui M5) | Ours after the owner-approved HUD editor detail board (2026-12-10, "make all of the text consistent throughout the options"): HUD edit mode's bar, part panel and CAPTURE POINTS panel take the menus' one text ramp (headers in Oswald capitals; rows, plates and values in DejaVu Sans Bold; hints in sentence case); the… | — (HUD edit mode is ours, owner 2026-12-01) | spec "Classic UI M5" | HUD edit mode in the menu text ramp (classic-ui M5): compare with SM1 by feel or video. Ours: Ours after the owner-approved HUD editor detail board (2026-12-10… | ☐ |
 
 ### Not yet reproduced
 
