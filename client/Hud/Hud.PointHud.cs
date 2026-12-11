@@ -231,7 +231,7 @@ public sealed partial class Hud
                 if (index >= d.Points.Count) continue;
                 int size = Math.Max(8, (int)MathF.Round(PointHudRules.RowLetterSize * box));
                 float baseline = centre.Y - PointHudRules.RowLetterGap * box;
-                Txt(d.Points[index].Letter, centre.X, baseline, size, new Color(0.93f, 0.91f, 0.86f), 0, Math.Max(2, size / 6), 2);
+                Txt(d.Points[index].Letter, centre.X, baseline, size, PC(PointSlot.Neutral), 0, size > 30 ? 4 : 3, 2);   // review nit: the pins' neutral word's colour and outline
             }
             DrawSetTransformMatrix(keepL);
         }

@@ -79,9 +79,27 @@ public class PointBoardTests
         Assert.InRange(PointHudRules.RedShaftBoost, 2.0f, 2.2f);
         Assert.True(72 * PointHudRules.RedShaftBoost < 255f);   // no channel clips
         var beams = Read("client/NetworkView.SeizeBeams.cs");
-        Assert.Contains("b.Effect.ColumnBoost = name == PointFxCapture && !OldPointRed ? SmClient.Customizer.Model.PointHudRules.RedShaftBoost : 1f;", beams);
+        Assert.Contains("fx.ColumnBoost = name == PointFxCapture && !OldPointRed ? PointHudRules.RedShaftFactor(SlotTint(PointSlot.HeldOurs), SlotTint(PointSlot.HeldEnemy)) : 1f;", beams);
         Assert.Contains("\"--old-point-red\"", beams);
         Assert.Contains("if (column && e.ColumnBoost != 1f)", Read("client/FxPlayer.cs"));
+    }
+
+    /// <summary>
+    /// M5f review F1: the factor comes from the two shafts' drawn colours (each key after its tint: the tint's hue at the key's brightest channel), so the red is as readable as the gold, not
+    /// always 2.12 times it: 2.12 at ORIGINAL (no tints), 1 under the colour-blind set (its orange enemy already brighter than its blue ally), never under 1.
+    /// </summary>
+    [Fact]
+    public void Red_shaft_factor_follows_the_drawn_colours()
+    {
+        Assert.Equal(PointHudRules.RedShaftBoost, PointHudRules.RedShaftFactor(null, null), 4);
+        Assert.Equal(1f, PointHudRules.RedShaftFactor(0x3D8BFFFF, 0xFF9500FF), 4);   // COLOUR-BLIND SAFE (deuteranopia)
+        // An override that only darkens the ally keeps the enemy at 1; a dark red enemy override is lifted to the ally's luminance.
+        Assert.Equal(1f, PointHudRules.RedShaftFactor(0x202020FF, null), 4);
+        float lift = PointHudRules.RedShaftFactor(0xFACC1FFF, 0x800000FF);
+        float own = PointHudRules.Luma(0xFA / 255f * 72, 0xCC / 255f * 72, 0x1F / 255f * 72), enemy = PointHudRules.Luma(0x80 / 255f * 72, 0, 0);
+        Assert.Equal(own / enemy, lift, 3);
+        foreach (var pair in new[] { (0x4499FFFFu, 0xF0302AFFu), (0x3D8BFFFFu, 0xFF9500FFu), (0x4FA8FFFFu, 0xFFD700FFu), (0x00DFC8FFu, 0xFF3D7FFFu), (0x40FF00FFu, 0xFF00FFFFu) })
+            Assert.True(PointHudRules.RedShaftFactor(pair.Item1, pair.Item2) >= 1f);
     }
 
     /// <summary>M5f (owner 2026-12-12, "Letters on triangles", board 08): the corner row's triangles carry their point's letter under NEW icons only, behind its restore switch.</summary>
@@ -92,7 +110,7 @@ public class PointBoardTests
         Assert.Contains("if (banners is false && PointIconsNew && !OldRowLetters)", fid);
         var hud = Read("client/Hud/Hud.PointHud.cs");
         Assert.Contains("\"--old-row-letters\"", hud);
-        Assert.Contains("Txt(d.Points[index].Letter, centre.X, baseline, size,", hud);
+        Assert.Contains("Txt(d.Points[index].Letter, centre.X, baseline, size, PC(PointSlot.Neutral), 0, size > 30 ? 4 : 3, 2);", hud);   // review nit: the pins' word colour and outline
         Assert.Contains("_rowLetters.Clear();", Read("client/Hud.cs"));
         Assert.InRange(PointHudRules.RowLetterSize, 0.3f, 0.6f);
     }
