@@ -264,7 +264,7 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     void PlaceAgain() { if (IsInsideTree()) Place(); }
 
     /// <summary>The board y of DEPLOY's consequence and the status line: just above the tray's painted upper edge (it steps down under DEPLOY, so no line inside the tray clears it) and under the last perk line (review C2).</summary>
-    const float NoteY = 698f;
+    const float NoteY = 714f;   // the last perk line ends at 713, the tray edge sits at about 738
 
     /// <summary>The preview's class name: right of the emblem, or at the column's left edge when there is no emblem (an empty slot: review nit 2).</summary>
     void PlacePreviewClass()
