@@ -46,7 +46,7 @@ public sealed partial class WarfrontSquadMarkers : Node3D
     static Label3D Tag(int index) => new()
     {
         Name = $"SquadDown{index}", Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FontSize = 32, PixelSize = 0.0007f, FixedSize = true, Modulate = UiKit.LightRed,
-        OutlineSize = 10, OutlineModulate = new Color(0, 0, 0, 0.9f), NoDepthTest = false, Font = UiKit.ConceptFont(), DoubleSided = true,
+        OutlineSize = 10, OutlineModulate = new Color(0, 0, 0, 0.9f), NoDepthTest = false, Font = UiKit.ConceptFontOld(), DoubleSided = true,
     };
 }
 

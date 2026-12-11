@@ -73,7 +73,7 @@ public sealed partial class WarfrontCoopSelfTest : Node
             await Frames(10);
             GD.Print($"SELFTEST SIZE window {GetWindow().Size} viewport {GetViewport().GetVisibleRect().Size}");
         }
-        var root = new Control { Name = "Root", Theme = UiKit.Theme };
+        var root = new Control { Name = "Root", Theme = UiKit.HudTheme };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(root);
         var back = new ColorRect { Name = "Backdrop", Color = new Color(0.1f, 0.12f, 0.15f), MouseFilter = Control.MouseFilterEnum.Ignore };

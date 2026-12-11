@@ -29,7 +29,7 @@ public sealed partial class WarfrontProgressionHost : CanvasLayer
         Name = "WarfrontProgression";
         Layer = LayerNumber;
         Model = new WarfrontProgressModel { Bot = bot };
-        var root = new WarfrontUiFit { Name = "WarfrontProgressionRoot", Theme = UiKit.Theme };   // the 1920 by 1080 design space, fitted to the window and centred (W5c second pass)
+        var root = new WarfrontUiFit { Name = "WarfrontProgressionRoot", Theme = UiKit.HudTheme };   // the 1920 by 1080 design space, fitted to the window and centred (W5c second pass)
         AddChild(root);
         Hud = new WarfrontXpHud(Model);
         Picker = new WarfrontPickerPanel(Model);

@@ -57,7 +57,7 @@ public sealed partial class OptionsView
     /// <summary>The NICKNAME row: the label, the field (<see cref="NicknameField"/>) and the hint shown while editing.</summary>
     public sealed partial class NicknameRow : Control
     {
-        readonly Label _label = UiKit.MenuText("NICKNAME");
+        readonly Label _label = UiKit.MenuText(UiText.Row("Nickname"));
         readonly HBoxContainer _hint = new() { Name = "NicknameHint", MouseFilter = MouseFilterEnum.Ignore, Visible = false };
         readonly Action<string> _kept;
         float _s = 1f;
