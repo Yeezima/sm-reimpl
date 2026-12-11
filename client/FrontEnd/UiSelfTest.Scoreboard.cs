@@ -21,7 +21,13 @@ public sealed partial class UiSelfTest
         }
         Check("scoreboard: neighbouring columns' contents are the same 12 px apart and the last ends 12 px from the edge",
             even && Math.Abs(cols[5].X + cols[5].W / 2f + needs[5] / 2f - (518f - ScoreboardView.ColRightInset)) < 0.01f, string.Join(", ", cols.Select(c => $"{c.X:F1}/{c.W:F1}")));
-        Check("scoreboard: the six Classic columns take no more than board 07's 341 px block", 518f - cols[0].X <= 341.5f, $"{518f - cols[0].X:F1}");
+        // M3 re-review R1: the columns rest on digit templates, so ordinary live figures (a ping of 99 then 100, a ratio of 9.9 then 10.0, a score of 999 then 1000) never move them.
+        string[] heads6 = ["KILLS", "DEATHS", "RATIO", "ASSISTS", "SCORE", "PING"];
+        var tagFont = Customizer.UiText.HeadFont; var rowFont = Customizer.UiText.RowFont;
+        var c99 = ScoreboardView.ColumnsFor(heads6, [["9", "3", "9.9", "2", "999", "99"]], tagFont, rowFont, 518f);
+        var c100 = ScoreboardView.ColumnsFor(heads6, [["99", "10", "10.0", "12", "1000", "100"]], tagFont, rowFont, 518f);
+        Check("scoreboard: ping 99 / 100, ratio 9.9 / 10.0, score 999 / 1000 give the same columns", c99.SequenceEqual(c100), string.Join(", ", c99.Select(c => $"{c.X:F1}")) + " / " + string.Join(", ", c100.Select(c => $"{c.X:F1}")));
+        Check("scoreboard: the six Classic columns are a fixed block of about 360 px (board 07: 341)", 518f - c99[0].X is > 340f and < 370f, $"{518f - c99[0].X:F1}");
         float h8 = ScoreboardView.WindowHeight(8, true, 0f), h1 = ScoreboardView.WindowHeight(1, true, 0f), h6 = ScoreboardView.WindowHeight(6, true, 0f);
         Check("scoreboard: the window is 252 + 32 per row (8v8: 508, 6: 444) and never under the painted bands' 386", h8 == 508f && h6 == 444f && h1 == 386f, $"8 {h8}, 6 {h6}, 1 {h1}");
         // The title (M3 review C2): added content's own, FREE FOR ALL without teams, none for a one-column team board, else the mode.

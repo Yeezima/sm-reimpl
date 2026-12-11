@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using Godot;
 using SmClient.Customizer;
 using SmNet;
@@ -77,7 +78,7 @@ public partial class MatchSummaryView
     {
         if (text.Length == 0) return;
         int px = Px(boardPx);
-        if (room > 0f) text = Fit(text, px, room * _bs, font);
+        if (room > 0f) text = Fit(text, px, room * _bs, font, Ellipsis);
         float w = font.GetStringSize(text, HorizontalAlignment.Left, -1, px).X;
         var p = B(x, cy);
         float left = align < 0 ? p.X : align == 0 ? p.X - w / 2f : p.X - w;
@@ -120,13 +121,8 @@ public partial class MatchSummaryView
         float y = top + HeadTop;
         var tag = UiText.HeadFont;
         string[] heads = [_text.Kills, _text.Deaths, data.ScoreLabel];
-        var needs = new float[3];
-        for (int i = 0; i < 3; i++)
-        {
-            needs[i] = W(tag, UiText.Caps(heads[i]), TagPx);
-            foreach (var row in data.Rows) needs[i] = MathF.Max(needs[i], W(UiText.RowFont, (i == 0 ? row.Kills : i == 1 ? row.Deaths : row.Score).ToString(CultureInfo.InvariantCulture), CellPx));
-        }
-        var cols = ScoreboardView.Columns(needs, InnerW);   // the scoreboard's rule: each column its content's width, the same gap between them
+        var cols = ScoreboardView.ColumnsFor(heads, data.Rows.Select(r => new[] { r.Kills.ToString(CultureInfo.InvariantCulture), r.Deaths.ToString(CultureInfo.InvariantCulture), r.Score.ToString(CultureInfo.InvariantCulture) }),
+            tag, UiText.RowFont, InnerW);   // the scoreboard's rule: tag or digit template, the same gap between them
         _board.Table(this, BR(ix, y, InnerW, HeadH + 1f + Pitch * Math.Max(1, rows)), _bs);
         _board.HeaderStrip(this, BR(ix, y, InnerW, HeadH), _bs);
         var gold = new Color(UiText.HeaderGold, alpha);
@@ -140,7 +136,7 @@ public partial class MatchSummaryView
             _board.Row(this, BR(ix, ry, InnerW, Pitch), r % 2 == 1, row.IsViewer, _bs);
             var ink = new Color(row.IsViewer ? UiText.HeaderGold : UiText.Bone, alpha);
             float nameRoom = classX - 16f - (ix + CellInset) - (row.IsViewer ? YouWidth() + 10f : 0f);
-            string name = Fit(row.Name, Px(CellPx), nameRoom * _bs, UiText.RowFont);   // the name as typed
+            string name = Fit(row.Name, Px(CellPx), nameRoom * _bs, UiText.RowFont, Ellipsis);   // the name as typed
             Line(UiText.RowFont, name, ix + CellInset, ry + Pitch / 2f, CellPx, ink, -1);
             if (row.IsViewer) YouTag(ix + CellInset + UiText.RowFont.GetStringSize(name, HorizontalAlignment.Left, -1, Px(CellPx)).X / _bs + 10f, ry + Pitch / 2f, alpha);
             Line(UiText.RowFont, UiText.Value(row.Class), classX, ry + Pitch / 2f, CellPx, new Color(UiText.Muted, alpha), -1, ix + cols[0].X - 12f - classX);
@@ -190,6 +186,9 @@ public partial class MatchSummaryView
         }
     }
 
+    /// <summary>M3 re-review R4: the one ellipsis character of the scoreboard (the old drawing keeps its three full stops).</summary>
+    const string Ellipsis = "\u2026";
+
     /// <summary>A text's width in board pixels at a board size (measured at that size, as the scoreboard's columns).</summary>
     static float W(Font font, string text, int size) => font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
 
@@ -204,7 +203,7 @@ public partial class MatchSummaryView
         float w = YouWidth(), hh = 20f;
         var box = BR(x, cy - hh / 2f, w, hh);
         DrawRect(box, new Color(UiText.HeaderGold, 0.10f * alpha));
-        DrawRect(box, new Color(UiText.HeaderGold, 0.75f * alpha), false, MathF.Max(1f, _bs));
+        ScoreboardView.PixelOutline(this, box, new Color(UiText.HeaderGold, 0.75f * alpha));   // M3 re-review R2: whole pixels
         Line(UiText.HeadFont, "YOU", x + w / 2f, cy, TagPx, new Color(UiText.HeaderGold, alpha), 0);
     }
 }
