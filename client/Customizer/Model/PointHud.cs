@@ -225,6 +225,21 @@ public static class PointHudRules
     /// </summary>
     public static float ShareFloored(float share, float alpha, bool old = false) => old ? share * alpha : MathF.Max(share * alpha, MathF.Min(alpha, ContestPulseFloor));
 
+    /// <summary>
+    /// classic-ui-1210 M5f (owner 2026-12-12: "Brighter red shaft", readable like the gold one): the factor on the enemy-held point effect's shaft colour (<c>mp_defend</c>'s key 72,14,7) that gives it
+    /// the gold shaft's luminance (<c>mp_captured</c>'s 72,55,2; Rec. 709 weights: 54.8 against 25.8); ours.
+    /// </summary>
+    public static readonly float RedShaftBoost = Luma(72, 55, 2) / Luma(72, 14, 7);
+
+    /// <summary>
+    /// classic-ui-1210 M5f (owner 2026-12-12: "Letters on triangles"; board 08 draws A, B, C just over the corner row's triangles): the letter's size and its baseline's height over the triangle's
+    /// centre, as fractions of the row's box (<see cref="RowBox"/> at the row's scale; about 16 px and 19 px at 1600 x 900); ours.
+    /// </summary>
+    public const float RowLetterSize = 0.42f, RowLetterGap = 0.5f;
+
+    /// <summary>Rec. 709 luminance of an 8-bit colour.</summary>
+    public static float Luma(float r, float g, float b) => 0.2126f * r + 0.7152f * g + 0.0722f * b;
+
     /// <summary>The bar is hidden at this fill or below (the decorator rule, <c>DecoratorRules</c> / README).</summary>
     public const float BarHidden = 0.004f;
 

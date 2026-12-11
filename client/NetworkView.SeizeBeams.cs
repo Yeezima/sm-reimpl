@@ -35,6 +35,9 @@ public partial class NetworkView
     /// <summary><c>--old-point-beams</c> (restore switch, classic-ui-1210 M5): the point effects drawn by the general reading again (no light shaft, only the pad's ring).</summary>
     public static readonly bool OldPointBeams = OS.GetCmdlineUserArgs().Contains("--old-point-beams");
 
+    /// <summary><c>--old-point-red</c> (restore switch, classic-ui-1210 M5f): the enemy-held point's red shaft at the data's colour again (dimmer than the gold one).</summary>
+    public static readonly bool OldPointRed = OS.GetCmdlineUserArgs().Contains("--old-point-red");
+
     /// <summary>The wait before a failed beam start is tried again (ours).</summary>
     const double BeamRetrySeconds = 5.0;
 
@@ -85,6 +88,7 @@ public partial class NetworkView
                 }
                 b.Failed = ""; b.RetryAt = 0;
                 b.Effect.PointColumn = !OldPointBeams;   // classic-ui-1210 M5: the light shaft drawn (FxEffect.PointColumn)
+                b.Effect.ColumnBoost = name == PointFxCapture && !OldPointRed ? SmClient.Customizer.Model.PointHudRules.RedShaftBoost : 1f;   // M5f (owner 2026-12-12): the enemy-held shaft as readable as the gold one
             }
             if (b.Effect is not { } fx) continue;
             fx.Hidden = false;
