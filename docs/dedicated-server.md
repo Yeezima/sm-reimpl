@@ -11,7 +11,7 @@ stop the server with a one-line error and exit code 2.
 | Option | Default | Meaning |
 |---|---|---|
 | `--port <1-65535>` | 27015 | UDP port |
-| `--bind <ip>` | every interface | `127.0.0.1` for test runs (no firewall prompt) |
+| `--bind <ip>` | every interface (`SmServer.exe`); `127.0.0.1` through `server.cmd` | `127.0.0.1` for test runs (no firewall prompt). `server.cmd` adds `--bind 127.0.0.1` unless `--bind` is given: a public server started through it passes `--bind 0.0.0.0` |
 | `--game-dir <dir>` | located install | the game install, read-only |
 | `--map <name\|none>` | `mp_tdm_09` | map, or the flat placeholder ground |
 | `--mode annihilation\|seize\|ffa` | annihilation | match rules |
@@ -116,7 +116,7 @@ On Windows, the same loop in a `.cmd` file:
 
 ```bat
 :again
-call server.cmd --map mp_tdm_09 %*
+call server.cmd --bind 0.0.0.0 --map mp_tdm_09 %*
 set code=%errorlevel%
 if %code% GEQ 0 if %code% LEQ 3 exit /b %code%
 echo smserver exited with %code%; restarting in 5 s
