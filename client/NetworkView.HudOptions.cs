@@ -105,7 +105,7 @@ public partial class NetworkView
         return true;
     }
 
-    /// <summary>Screenshot aid <c>--hud-edit-demo [drag]</c>: edit mode opens over the live match 4 s after joining (with <c>drag</c> the weapon box held at a snap).</summary>
+    /// <summary>Screenshot aid <c>--hud-edit-demo [drag|points|points-end]</c>: edit mode opens over the live match 4 s after joining (with <c>drag</c> the weapon box held at a snap; with <c>points</c> the CAPTURE POINTS panel open, <c>points-end</c> scrolled to its end).</summary>
     static readonly string? EditDemo = Array.IndexOf(OS.GetCmdlineUserArgs(), "--hud-edit-demo") is int at and >= 0 ? (at + 1 < OS.GetCmdlineUserArgs().Length ? OS.GetCmdlineUserArgs()[at + 1] : "") : null;
     bool _editDemoOpened;
 
@@ -115,6 +115,7 @@ public partial class NetworkView
         _editDemoOpened = true;
         var view = SmClient.FrontEnd.HudEditView.Open(this, true, _gameDir, () => { }, _config?.Extras ?? SmSim.ContentExtras.None);
         if (EditDemo == "drag") GetTree().CreateTimer(1.0).Timeout += () => { if (IsInstanceValid(view)) view.DemoDrag(); };
+        if (EditDemo is "points" or "points-end") view.DemoPoints(EditDemo == "points-end");   // classic-ui-1210 M5: the CAPTURE POINTS panel over the live match
     }
 
     /// <summary>The damage direction's switch (off: the directional edge flash is not drawn) and its size (the flash band's width: its own scale times the HUD scale).</summary>

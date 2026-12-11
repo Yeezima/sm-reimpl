@@ -585,6 +585,7 @@ public sealed partial class FrontEndView : Control
             case "hud": ShowOptions(OptionsView.Hud); break;   // HUD options screenshot aids: the HUD tab's general screen,
             case "hud-elements": ShowOptions(OptionsView.Hud); _options!.ScrollToEnd(); break;   // its elements screen,
             case "hud-edit": case "hud-edit-drag": ShowOptions(OptionsView.Hud); _options!.OpenEditLayoutForTest(name.EndsWith("drag", StringComparison.OrdinalIgnoreCase)); break;   // edit mode over the sample frame
+            case "hud-edit-points": case "hud-edit-points-end": ShowOptions(OptionsView.Hud); _options!.OpenEditLayoutForTest(false, points: true, pointsEnd: name.EndsWith("end", StringComparison.OrdinalIgnoreCase)); break;   // classic-ui-1210 M5: the same with POINT MARKERS picked and CAPTURE POINTS open
             case "controls" or "options": ShowOptions(OptionsView.Controls); break;
             default: ShowMainMenu(); break;
         }

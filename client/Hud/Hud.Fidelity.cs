@@ -260,7 +260,7 @@ public sealed partial class Hud
             var pts = _opt.Points;
             if (pts.RowX != 0f || pts.RowY != 0f) lifted = new Transform2D(0f, new Vector2(pts.RowX, pts.RowY)) * lifted;
             float rowScale = row.Scale * pts.RowScale;
-            bool banners = PointIconsNew;
+            bool banners = PointIconsNew && OldPointRow;   // classic-ui-1210 M5: boards 08 / 09 keep SM1's triangles in the corner row with the NEW standards (--old-point-row: the banners)
             var probeXs = new float[row.Xs.Length];
             for (int i = 0; i < row.Xs.Length; i++)
             {
