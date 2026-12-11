@@ -23,6 +23,15 @@ public sealed partial class Hud
     /// <summary><c>--old-point-pulse</c> (restore switch, classic-ui-1210 M5 re-review): the pulse multiplies the in-world opacity again (75 % x 35 % = 26 % at its lowest).</summary>
     public static readonly bool OldPointPulse = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-pulse") >= 0;
 
+    /// <summary><c>--old-chaos-icon</c> (restore switch, classic-ui-1210 M5f): the corner row's Chaos icon at the data's place (not lowered).</summary>
+    public static readonly bool OldChaosIcon = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-chaos-icon") >= 0;
+
+    /// <summary><c>--old-row-letters</c> (restore switch, classic-ui-1210 M5f): the corner row's triangles without the letters over them (as SM1's row).</summary>
+    public static readonly bool OldRowLetters = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-row-letters") >= 0;
+
+    /// <summary>The corner row's letters (M5f): the triangle's centre and size in canvas pixels (recorded with the score panel's transform), the point's index.</summary>
+    readonly List<(Vector2 Centre, float Box, int Index)> _rowLetters = new();
+
     /// <summary><c>--old-point-word</c> (restore switch, classic-ui-1210 M5): the NEW standard's world word at its size before M5 (44, <see cref="PointHudRules.OldWorldWordSize"/>).</summary>
     public static readonly bool OldPointWord = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-word") >= 0;
 
@@ -213,6 +222,21 @@ public sealed partial class Hud
                 }
             }
             EndPart();
+        }
+        if (_rowLetters.Count > 0)
+        {
+            // classic-ui-1210 M5f (owner 2026-12-12, board 08's A B C over the triangles): each point's letter centred over its triangle in the point words' face and outline
+            // (PointHudRules.RowLetterSize / RowLetterGap of the row's box), bone white; it follows the row's place, scale and switch.
+            var keepL = _base;
+            DrawSetTransformMatrix(Transform2D.Identity);
+            foreach (var (centre, box, index) in _rowLetters)
+            {
+                if (index >= d.Points.Count) continue;
+                int size = Math.Max(8, (int)MathF.Round(PointHudRules.RowLetterSize * box));
+                float baseline = centre.Y - PointHudRules.RowLetterGap * box;
+                Txt(d.Points[index].Letter, centre.X, baseline, size, PC(PointSlot.Neutral), 0, size > 30 ? 4 : 3, 2);   // review nit: the pins' neutral word's colour and outline
+            }
+            DrawSetTransformMatrix(keepL);
         }
         if (_rowDraws.Count > 0 && neu)
         {

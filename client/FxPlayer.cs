@@ -126,6 +126,11 @@ public sealed class FxEffect
     /// </summary>
     public bool PointColumn;
     /// <summary>
+    /// classic-ui-1210 M5f (owner 2026-12-12: "Brighter red shaft", readable like the gold one): a factor on the light shaft's colour for this effect (1: the data's). Set on the enemy-held point
+    /// effect only (<c>mp_defend</c>, key 72,14,7), so its shaft has the gold one's luminance (<c>mp_captured</c>, 72,55,2); ours.
+    /// </summary>
+    public float ColumnBoost = 1f;
+    /// <summary>
     /// gore-original (Musou Mode, the owner's 1.5x; ours): above 1, every spray that throws alpha-blended sprites (the blood, not the additive flashes) draws this many copies of each
     /// particle on average (<see cref="SmContent.FxAmount.Copies"/>: the whole part always, the rest by a seeded roll), each copy on its own seed. 1: the data's count (every
     /// effect but Musou's blood).
@@ -1027,6 +1032,7 @@ public sealed partial class FxPlayer : Node3D
         if (e.SoftEdges) alphaScale *= PlasmaSoftEdges.EndOn(MathF.Abs(axis.Dot((mid - _camPos).Normalized())));   // plasma-soft-visuals: a beam seen end-on is a thin straight line
         var final = Final(n, t, seed, alphaScale);
         if (column && n.Additive && final.A < 0.004f) final.A = alphaScale;   // classic-ui-1210 M5: the shaft's additive keys carry alpha 0
+        if (column && e.ColumnBoost != 1f) final = new Color(MathF.Min(1f, final.R * e.ColumnBoost), MathF.Min(1f, final.G * e.ColumnBoost), MathF.Min(1f, final.B * e.ColumnBoost), final.A);   // M5f: the red shaft brighter
         var colour = Shade(final, e);
         // U range: the texture's metres per U, its scroll and offset.
         float u0, u1; int mode;
