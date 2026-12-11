@@ -15,7 +15,7 @@ public sealed partial class MatchMenu : ConceptPanelPage
     readonly Label _banner;
     readonly Button _resumeButton, _loadoutButton, _leaveButton;
 
-    public MatchMenu(Action resume, Action loadout, Action options, Action? leave) : base("MatchMenu", "Match menu", "Paused", 2, 0f)
+    public MatchMenu(Action resume, Action loadout, Action options, Action? leave) : base("MatchMenu", UiText.Old ? "Match menu" : "", "Paused", 2, 0f)   // owner, 2026-12-10: no MATCH MENU subtitle (back under --old-menu-text)
     {
         _resume = resume;
         PrimaryTexts = ["RESUME"];   // RESUME is the tray's main action, as the other pages' (Opus review 2)
@@ -23,7 +23,9 @@ public sealed partial class MatchMenu : ConceptPanelPage
         {
             // ui-slice1-build-1208 (owner-approved plate 4, match-menu.layout.json at 1920 x 1080): the dark Options plate rows at 724 x 81, 110 px apart, the first at y 378 (349 below the frame's top at 29),
             // the 36-unit plate lettering centred; MATCH MENU centred under PAUSED. The frame keeps its approved size; the dim stays 50 %.
-            FixedPlateRows = new Vector4(724f, 81f, 110f, 378f - 29f);
+            // classic-ui-1210 M1 second repair round (owner, 2026-12-10: "Remove the main menu text", the MATCH MENU subtitle): without the subtitle the rows and the respawn line stand 11 px (1080p) higher, so the block
+            // sits in the middle between the frame's divider and the tray (ours); under --old-menu-text the subtitle and the approved first row at 378 come back.
+            FixedPlateRows = new Vector4(724f, 81f, 110f, 378f - 29f - (UiText.Old ? 0f : 11f));
             CentredHeading = true;
         }
         var dim = new ColorRect { Name = "MatchDim", Color = new Color(0f, 0f, 0f, DimAlpha), MouseFilter = MouseFilterEnum.Stop };
@@ -55,7 +57,7 @@ public sealed partial class MatchMenu : ConceptPanelPage
     }
 
     /// <summary>The respawn line (the picker's banner) under the rows.</summary>
-    public string Banner { set => _banner.Text = value.Replace("\n", "   ").ToUpperInvariant(); }
+    public string Banner { set => _banner.Text = UiText.AsWritten(value.Replace("\n", "   ")); }
 
     /// <summary>Shows the menu with the focus on the row a player most likely wants: RESUME, or LOADOUT while dead.</summary>
     public void Open(bool alive)

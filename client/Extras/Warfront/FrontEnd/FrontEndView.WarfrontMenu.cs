@@ -121,7 +121,7 @@ public sealed partial class FrontEndView
         string? note = null;
         if (running)
         {
-            note = warfront ? "THE WARFRONT SERVER IS RUNNING." : WarfrontLocal.OtherServerText.ToUpperInvariant();
+            note = UiText.AsWritten(warfront ? "The Warfront server is running." : WarfrontLocal.OtherServerText);
             if (choices.Contains(WarfrontLocal.RejoinRow)) { main = Plate(WarfrontLocal.RejoinRow, () => WarfrontStart(newRun: false), "Joins the campaign that is running"); Add(main); first = main; }
             var stop = Plate(WarfrontLocal.StopRow, WarfrontStopServer, "Stops the server this game started on this PC");
             first ??= stop;
@@ -151,7 +151,7 @@ public sealed partial class FrontEndView
         page.SetStatus(run.CanContinue ? run.Cells : null, honor);
         if (_wfNotice.Length > 0) page.SetNote(_wfNotice, "refusal");
         else if (note is not null) page.SetNote(note, running && !warfront ? "refusal" : null);
-        else if (run.Kind == WarfrontRunKind.Newer) page.SetNote(WarfrontRunInfo.NewerText.ToUpperInvariant(), "refusal");
+        else if (run.Kind == WarfrontRunKind.Newer) page.SetNote(UiText.AsWritten(WarfrontRunInfo.NewerText), "refusal");
         else if (progress is { Newer: true }) page.SetNote(WarfrontNewerNote, "refusal");
         else if (honor is not null) page.SetNote(honor, "progress");   // counts from the honor roll (RUNS 3, VICTORIES 1, FASTEST 41:20)
         page.SetPlates(column, main);
@@ -256,7 +256,7 @@ public sealed partial class FrontEndView
         _wfPrep?.QueueFree();
         // The same frame as the page (owner, 2026-11-20): the title on the plate, the server's line and the clock as the frame's notes, CANCEL as a plate.
         var page = new ConceptPanelPage("WarfrontPreparing", "", WarfrontLocal.PreparingTitle) { Visible = false };
-        _wfStatus = UiKit.TextKind(UiKit.MenuText(WarfrontLocal.StartingText.ToUpperInvariant(), UiKit.Grey), "progress");   // the server's own progress line
+        _wfStatus = UiKit.TextKind(UiKit.MenuText(UiText.AsWritten(WarfrontLocal.StartingText), UiKit.Grey), "progress");   // the server's own progress line
         _wfElapsed = UiKit.MenuText("0:00", UiKit.Grey);
         page.Rows.AddChild(_wfStatus);
         page.Rows.AddChild(_wfElapsed);
@@ -317,7 +317,7 @@ public sealed partial class FrontEndView
         if (_wfStatus is { } status && _wfPrep is { Visible: true })
         {
             string line = _wfLastStatus;
-            status.Text = (line.Length > 0 ? line : WarfrontLocal.StartingText).ToUpperInvariant();
+            status.Text = UiText.AsWritten(line.Length > 0 ? line : WarfrontLocal.StartingText);
             status.TooltipText = status.Text;
             if (_wfElapsed is { } el) el.Text = WarfrontLocal.Elapsed(elapsed);
         }

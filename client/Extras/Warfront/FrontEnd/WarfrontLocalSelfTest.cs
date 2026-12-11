@@ -152,7 +152,7 @@ public sealed partial class WarfrontLocalSelfTest : Node
         Check("page: opens and the main menu is hidden", page is { Visible: true } && !_front.ShowsMainMenu);
         Check("page: no run gives New campaign, Host for friends, Join a friend, Customizer, Back", Rows(page).SequenceEqual(["NEW CAMPAIGN", "FACTION: ALTERNATE", "HOST FOR FRIENDS", "JOIN A FRIEND", "CUSTOMIZER", "BACK"]), string.Join(", ", Rows(page)));
         Check("page: no run, the status strip shows dashes", page is WarfrontPage { } none && none.Cells.Select(c => c.Value).SequenceEqual(["-", "-", "-"]) && none.Cells.Select(c => c.Label).SequenceEqual(["DEPLOYMENTS", "FRONTS", "LEVEL"]));
-        Check("page: the first row has the focus", GetViewport().GuiGetFocusOwner() is Button { Text: "NEW CAMPAIGN" });
+        Check("page: the first row has the focus", GetViewport().GuiGetFocusOwner() is Button { Text: var caseText6 } && SmClient.Customizer.UiText.SameText(caseText6, "NEW CAMPAIGN"));
         Check("page: text audit, no explainer text", SmClient.FrontEnd.UiSelfTest.AuditText(page!).Count == 0, string.Join(" | ", SmClient.FrontEnd.UiSelfTest.AuditText(page!)));
         // ---- codebase fix 1: RESET PROGRESSION and the loader's notice (SM_WF_DIR names a temp folder in this run) ----
         // RESET PROGRESSION lives in OPTIONS, INTERFACE since 2026-11-25 (owner: "below screen flashes"); the page has no reset plate.
@@ -253,7 +253,7 @@ public sealed partial class WarfrontLocalSelfTest : Node
         page = _front.WarfrontPage;
         Check("page: a run gives Continue, New, Customizer, Back", Rows(page).SequenceEqual(["CONTINUE CAMPAIGN", "NEW CAMPAIGN", "FACTION: ALTERNATE", "HOST FOR FRIENDS", "JOIN A FRIEND", "CUSTOMIZER", "BACK"]), string.Join(", ", Rows(page)));
         Check("page: the run's three figures are in the status strip", page is WarfrontPage { } cells && cells.Cells.Select(c => c.Value).SequenceEqual(["0", "1 / 1 / 1", "1"]), string.Join(" | ", Texts(page)));
-        Check("page: Continue has the focus", GetViewport().GuiGetFocusOwner() is Button { Text: "CONTINUE CAMPAIGN" });
+        Check("page: Continue has the focus", GetViewport().GuiGetFocusOwner() is Button { Text: var caseText7 } && SmClient.Customizer.UiText.SameText(caseText7, "CONTINUE CAMPAIGN"));
         await Still("page-with-run");
         await Press(page!, "CONTINUE CAMPAIGN");
         Check("Continue starts the server for the same run", started == false, $"started {started}");
@@ -288,7 +288,7 @@ public sealed partial class WarfrontLocalSelfTest : Node
         await Frames(3);
         page = _front.WarfrontPage;
         Check("this game's Warfront server running: only Rejoin and Stop (no New, no Continue)", Rows(page).SequenceEqual(["REJOIN CAMPAIGN", "STOP SERVER", "HOST FOR FRIENDS", "JOIN A FRIEND", "CUSTOMIZER", "BACK"]) && Find(page!, "NEW CAMPAIGN") is null && Find(page!, "CONTINUE CAMPAIGN") is null, string.Join(", ", Rows(page)));
-        Check("this game's Warfront server running: the page says so", page is WarfrontPage { } running && running.NoteLabel.Text == "THE WARFRONT SERVER IS RUNNING.", string.Join(" | ", Texts(page)));
+        Check("this game's Warfront server running: the page says so", page is WarfrontPage { } running && SmClient.Customizer.UiText.SameText(running.NoteLabel.Text, "THE WARFRONT SERVER IS RUNNING."), string.Join(" | ", Texts(page)));
         await Press(page!, "REJOIN CAMPAIGN");   // sets the Warfront profile; its configuration is read in the background (as while a real server starts)
         for (int i = 0; i < 1200 && !_front.ServicesReadyForTest; i++) await Frames(1);
         joined = null;

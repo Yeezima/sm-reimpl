@@ -322,7 +322,7 @@ public partial class NetworkView
             new(t.KillRatio, r.KillRatio.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)),
             new(t.TeamAssists, entry is { } own ? own.Assists.ToString(System.Globalization.CultureInfo.InvariantCulture) : null),   // fidelity close-out (A3): the own assists from the scoreboard (protocol 64); "team" read as assists to the team's kills (interpretation)
             new(t.BestKillstreak, r.BestStreak.ToString()),
-            new(t.Nemesis, r.Nemesis is { } n ? $"{HudName(n)}  ({r.NemesisKills} : {r.KillsOfNemesis})" : null, new Color(1f, 0.2f, 0f)),
+            new(t.Nemesis, r.Nemesis is { } n ? $"{HudName(n)}  ({r.NemesisKills} : {r.KillsOfNemesis})" : null, new Color(1f, 0.2f, 0f), Written: true),   // a player's name: as typed
         };
         if (_client.Scoreboard?.Seize is not null && side != Team.None) lines.Add(new SummaryLine(t.Seized, $"{r.TeamCaptures}  ({_flowText.NameOf(side)})"));
         return new SummaryData(lines, "Kills, deaths and assists from the server's scoreboard; the rest counted from the kill feed this client saw.");

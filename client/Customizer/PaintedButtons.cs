@@ -118,7 +118,9 @@ public static partial class PaintedButtons
     public static void SetInset(StyleBox box, CapArt caps, float cpx)
     {
         float x = (caps.RimX + Inset.X) * cpx, y = (caps.RimY + Inset.Y) * cpx;
-        box.ContentMarginLeft = x; box.ContentMarginRight = x; box.ContentMarginTop = y; box.ContentMarginBottom = y;
+        // classic-ui-1210 M1 (even padding): the plate's words are the row face at the plate level; the box moves them by the face's measured offset so the capitals sit in the plate's middle.
+        float d = UiText.CentreOffset(UiText.RowFont, UiType.Px(UiType.Plate));
+        box.ContentMarginLeft = x; box.ContentMarginRight = x; box.ContentMarginTop = y + Mathf.Max(0f, 2f * d); box.ContentMarginBottom = y + Mathf.Max(0f, -2f * d);   // the centred line moves by half the difference
     }
 
     /// <summary>

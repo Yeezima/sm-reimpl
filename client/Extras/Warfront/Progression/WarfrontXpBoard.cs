@@ -16,7 +16,7 @@ public sealed partial class WarfrontXpBoard : Control
     const float StageW = 1920f, SingleWidth = 1100f, Top = 70f, ScoreBand = 150f, HeaderH = 46f, RowH = 64f, IconPad = 14f, Gap = 24f;
 
     readonly WarfrontProgressModel _model;
-    readonly FontVariation _font = UiKit.ConceptFont();
+    readonly FontVariation _font = UiKit.ConceptFontOld();   // classic-ui-1210 M1 review repairs: unchanged until the scoreboard restyle (M3) brings the section into the ramp
 
     /// <summary>The scoreboard is up.</summary>
     public bool Shown { get => _shown; set { if (_shown == value) return; _shown = value; Visible = value && _model.HasProgress && !_model.OfferOpen; QueueRedraw(); } }

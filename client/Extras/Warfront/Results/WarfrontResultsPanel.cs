@@ -156,7 +156,7 @@ public sealed partial class WarfrontResultsPanel : Control
 
     Button Row(string text, Action act, float y, float x = Left, float width = 360f)
     {
-        var b = UiKit.MenuButton(text, act);
+        var b = UiKit.MenuButtonOld(text, act);
         Place(b, x, y, width, 52f);
         WarfrontStyle.Plate(b, ButtonSize, width);
         _frame.Stage.AddChild(b);
@@ -287,7 +287,7 @@ public sealed partial class WarfrontResultsPanel : Control
     {
         UiKit.EnterVirtualSpace(window);
         var layer = new CanvasLayer { Name = "WarfrontResults", Layer = 60 };
-        var root = new Control { Name = "WarfrontResultsRoot", Theme = UiKit.Theme };
+        var root = new Control { Name = "WarfrontResultsRoot", Theme = UiKit.HudTheme };   // in-match: the lettering of before classic-ui-1210 M1
         root.SetAnchorsPreset(LayoutPreset.FullRect);
         WarfrontResultsPanel? panel = null;
         panel = new WarfrontResultsPanel(record, warfrontDir, () => { layer.QueueFree(); UiKit.LeaveVirtualSpace(window); closed?.Invoke(); });

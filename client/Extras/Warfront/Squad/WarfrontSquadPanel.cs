@@ -34,7 +34,7 @@ public sealed partial class WarfrontSquadPanel : Control
     {
         _model = model; _className = className;
         Name = "WarfrontSquadPanel";
-        Theme = UiKit.Theme;
+        Theme = UiKit.HudTheme;   // classic-ui-1210 M1 review repairs (B2): in-match, the lettering of before M1
         Visible = false;
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
@@ -103,7 +103,7 @@ public sealed partial class WarfrontSquadPanel : Control
             if (_own)
             {
                 var edit = new LineEdit { Text = r.Name, MaxLength = 24, CustomMinimumSize = new Vector2(330, 36), SelectAllOnFocus = true, Name = $"Name{r.Slot}" };
-                edit.AddThemeFontOverride("font", UiKit.ConceptFont());
+                edit.AddThemeFontOverride("font", UiKit.ConceptFontOld());
                 edit.AddThemeFontSizeOverride("font_size", WarfrontSquadHud.TextSize);
                 edit.AddThemeColorOverride("font_color", WarfrontStyle.Ink);
                 edit.AddThemeStyleboxOverride("normal", new Steel.SteelStyle(Steel.Kind.Recess, 5f, 10f, 2f));   // the concept's field: steel rim at rest, gold under the focus
