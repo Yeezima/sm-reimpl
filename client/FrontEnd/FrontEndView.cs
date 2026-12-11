@@ -517,11 +517,11 @@ public sealed partial class FrontEndView : Control
             {
                 int k = 22 - i * 3, d = 4 + i * 2;
                 string ping = i == 6 ? SmNet.RttEstimator.Display(-1) : (24 + i * 7).ToString();   // one unknown ping (the em dash)
-                side.Rows.Add(new ScoreboardView.Row { Name = names[(i + (single ? 0 : me)) % names.Length], Icon = withIcons ? icons[(i + me) % 4] : null, Me = mineSide && i == 1, SkillStep = i >= 4 ? (i + me) % 5 + 1 : 0, Cells = [k.ToString(), d.ToString(), (k / (double)d).ToString("0.0"), (i + 2).ToString(), (k * 100 + 50).ToString(), ping] });
+                side.Rows.Add(new ScoreboardView.Row { Name = names[(i + (single ? 0 : me)) % names.Length], Icon = withIcons ? icons[(i + me) % 4] : null, Me = mineSide && i == 1, SkillStep = i >= 4 ? (i + me) % 5 + 1 : 0, Cells = ScoreboardView.Old ? [k.ToString(), d.ToString(), (k / (double)d).ToString("0.0"), (i + 2).ToString(), (k * 100 + 50).ToString(), ping] : [k.ToString(), d.ToString(), (k * 100 + 50).ToString(), ping] });   // owner 2026-12-11: four columns on the new look
             }
             return side;
         }
-        var frame = new ScoreboardView.ScoreboardFrame { Single = single, SingleScore = true, SingleLabel = single ? "TOTAL SCORE" : "", Title = single ? "WARFRONT" : "SEIZE GROUND", Headers = ["KILLS", "DEATHS", "RATIO", "ASSISTS", "SCORE", "PING"] };
+        var frame = new ScoreboardView.ScoreboardFrame { Single = single, SingleScore = true, SingleLabel = single ? "TOTAL SCORE" : "", Title = single ? "WARFRONT" : "SEIZE GROUND", Headers = ScoreboardView.Old ? ["KILLS", "DEATHS", "RATIO", "ASSISTS", "SCORE", "PING"] : ["KILLS", "DEATHS", "SCORE", "PING"], Templates = ["00", "00", "0000", "000"] };
         if (single) frame.Sides.Add(Make(5200, rows[0], 0, SmSim.Team.SpaceMarines, true));
         else
         {

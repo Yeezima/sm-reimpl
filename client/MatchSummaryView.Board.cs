@@ -22,7 +22,7 @@ namespace SmClient;
 /// </summary>
 public partial class MatchSummaryView
 {
-    const float BoardW = 1600f, BoardH = 900f, FrameW = 1200f, InnerX = 71f, InnerW = 1058f, PlateW = 518f, PlateGap = 22f;
+    const float BoardW = ScoreboardView.BoardW, BoardH = ScoreboardView.BoardH, FrameW = ScoreboardView.FrameW, InnerX = ScoreboardView.InnerX, InnerW = ScoreboardView.InnerW, PlateW = ScoreboardView.RosterW, PlateGap = ScoreboardView.RosterGap;   // the scoreboard inner box, inside the frame steel (owner 2026-12-11)
     const float PlateTop = 94f, PlateH = 61f, HeadTop = 169f, HeadH = 30f, Pitch = 32f, BottomPad = 52f, Inset = 34f, CellInset = 12f;
     const int TitlePx = 45, NamePx = 25, ScorePx = 40, CellPx = 20, TagPx = 15, TabPx = 25;
 
@@ -121,7 +121,7 @@ public partial class MatchSummaryView
         float y = top + HeadTop;
         var tag = UiText.HeadFont;
         string[] heads = [_text.Kills, _text.Deaths, data.ScoreLabel];
-        var cols = ScoreboardView.ColumnsFor(heads, data.Rows.Select(r => new[] { r.Kills.ToString(CultureInfo.InvariantCulture), r.Deaths.ToString(CultureInfo.InvariantCulture), r.Score.ToString(CultureInfo.InvariantCulture) }),
+        var cols = ScoreboardView.ColumnsFor(heads, ["00", "00", "0000"], data.Rows.Select(r => new[] { r.Kills.ToString(CultureInfo.InvariantCulture), r.Deaths.ToString(CultureInfo.InvariantCulture), r.Score.ToString(CultureInfo.InvariantCulture) }),
             tag, UiText.RowFont, InnerW);   // the scoreboard's rule: tag or digit template, the same gap between them
         _board.Table(this, BR(ix, y, InnerW, HeadH + 1f + Pitch * Math.Max(1, rows)), _bs);
         _board.HeaderStrip(this, BR(ix, y, InnerW, HeadH), _bs);
@@ -203,7 +203,7 @@ public partial class MatchSummaryView
         float w = YouWidth(), hh = 20f;
         var box = BR(x, cy - hh / 2f, w, hh);
         DrawRect(box, new Color(UiText.HeaderGold, 0.10f * alpha));
-        ScoreboardView.PixelOutline(this, box, new Color(UiText.HeaderGold, 0.75f * alpha));   // M3 re-review R2: whole pixels
+        ScoreboardView.PixelOutline(this, box, new Color(UiText.HeaderGold, 0.75f * alpha), _bs);   // M3 re-review R2: whole pixels; T2: its width follows the board
         Line(UiText.HeadFont, "YOU", x + w / 2f, cy, TagPx, new Color(UiText.HeaderGold, alpha), 0);
     }
 }
