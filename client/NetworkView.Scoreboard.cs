@@ -25,7 +25,7 @@ public partial class NetworkView
     /// <summary>Added content's scoreboard (docs/added-content.md): one column, its own score per player, its own columns. Implemented in an <c>Extras/</c> folder.</summary>
     partial void ExtrasScoreboard(ref bool single, ref Func<ScoreEntry, int>? score, ref bool assists);
 
-    /// <summary>Added content's one line over the scoreboard's score plates (Classic weather, W3: the active preset and its phase); left empty it draws none. Implemented in an <c>Extras/</c> folder.</summary>
+    /// <summary>Added content's line on the scoreboard (Classic weather, W3: the active preset and its phase): under the window since classic-ui-1210 M3 (over the score plates under <c>--old-scoreboard</c>); left empty it draws none. Implemented in an <c>Extras/</c> folder.</summary>
     partial void ExtrasScoreboardNote(ref string note);
 
     /// <summary>classic-ui-1210 M3: the window's title (the mode) when added content names its own (Warfront: WARFRONT); left empty the board names the Classic mode. Implemented in an <c>Extras/</c> folder.</summary>
@@ -98,13 +98,13 @@ public partial class NetworkView
         ExtrasScoreboard(ref single, ref scoreOf, ref assists);   // EXTRAS-HOOK: Musou Mode's one column and its points
         scoreOf ??= e => e.Score;
         string note = "";
-        ExtrasScoreboardNote(ref note);   // EXTRAS-HOOK: Classic weather's line over the plates (W3)
+        ExtrasScoreboardNote(ref note);   // EXTRAS-HOOK: Classic weather's line under the window (W3)
         var t = _summaryText;
         string score = _scoreWord;
         // classic-ui-1210 M3 (board 07): the mode on the window's title plate, added content's section inside the window.
         string title = "";
         ExtrasScoreboardTitle(ref title);   // EXTRAS-HOOK: Warfront's title
-        if (title.Length == 0 && !single) title = board.Teams ? (_client.Match.Mode == GameMode.SeizeGround ? "SEIZE GROUND" : "ANNIHILATION") : "FREE FOR ALL";
+        title = ScoreboardView.TitleFor(title, board.Teams, single, _client.Match.Mode == GameMode.SeizeGround);   // M3 review C2: a free-for-all (no teams) is named too
         float sectionH = 0f; Action<Godot.Control, Godot.Rect2, float>? section = null;
         ExtrasScoreboardSection(ref sectionH, ref section);   // EXTRAS-HOOK: Warfront's PROGRESSION
         var frame = new ScoreboardView.ScoreboardFrame
@@ -127,7 +127,7 @@ public partial class NetworkView
                 Name = side == Team.SpaceMarines ? "SPACE MARINES" : side == Team.Chaos ? "CHAOS" : "",
                 Team = side,
             };
-            if (side != Team.None)
+            if (side != Team.None && !ScoreboardView.Old)   // M3 review C1: under --old-scoreboard the old plates show the name alone, as before
             {
                 // Board 07: the faction's own emblem (the install's aquila or Chaos star), in the viewer's ally or enemy colour of the HUD's team colours (a spectator: the Space Marines as allies).
                 var sprite = side == Team.Chaos ? SmContent.HudSprites.ChaosStar : SmContent.HudSprites.Aquila;

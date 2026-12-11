@@ -10,14 +10,27 @@ public sealed partial class UiSelfTest
 {
     async Task ScoreboardChecks()
     {
-        // The board's geometry: the six columns' left edges in a 518 px roster, the height function and its floor.
-        var cols = ScoreboardView.Columns(6, 518f);
-        Check("scoreboard: the six columns sit where board 07 puts them (177, 225, 275, 325, 379, 453; widths 48 to 65)",
-            cols.Select(c => c.X).SequenceEqual([177f, 225f, 275f, 325f, 379f, 453f]) && cols[5].W == 65f, string.Join(", ", cols.Select(c => $"{c.X}/{c.W}")));
-        var four = ScoreboardView.Columns(4, 518f);
-        Check("scoreboard: four columns keep the right-most widths (assists 54, score 74, ping 65)", four.Select(c => c.W).SequenceEqual([50f, 54f, 74f, 65f]) && four[3].X + four[3].W == 518f, string.Join(", ", four.Select(c => $"{c.X}/{c.W}")));
+        // The columns (M3 review): each column its content's width plus one even gap, packed right; the last content ends 12 px from the roster's edge.
+        float[] needs = [31f, 46f, 36f, 51f, 56f, 42f];
+        var cols = ScoreboardView.Columns(needs, 518f);
+        bool even = true;
+        for (int i = 0; i + 1 < cols.Length; i++)
+        {
+            float gap = (cols[i + 1].X + cols[i + 1].W / 2f - needs[i + 1] / 2f) - (cols[i].X + cols[i].W / 2f + needs[i] / 2f);
+            even &= Math.Abs(gap - ScoreboardView.ColGap) < 0.01f;
+        }
+        Check("scoreboard: neighbouring columns' contents are the same 12 px apart and the last ends 12 px from the edge",
+            even && Math.Abs(cols[5].X + cols[5].W / 2f + needs[5] / 2f - (518f - ScoreboardView.ColRightInset)) < 0.01f, string.Join(", ", cols.Select(c => $"{c.X:F1}/{c.W:F1}")));
+        Check("scoreboard: the six Classic columns take no more than board 07's 341 px block", 518f - cols[0].X <= 341.5f, $"{518f - cols[0].X:F1}");
         float h8 = ScoreboardView.WindowHeight(8, true, 0f), h1 = ScoreboardView.WindowHeight(1, true, 0f), h6 = ScoreboardView.WindowHeight(6, true, 0f);
-        Check("scoreboard: the window is 252 + 32 per row (8v8: 508, 6: 444) and never under the painted bands' floor (1 row: 386)", h8 == 508f && h6 == 444f && h1 >= 380f && h1 <= 390f, $"8 {h8}, 6 {h6}, 1 {h1}");
+        Check("scoreboard: the window is 252 + 32 per row (8v8: 508, 6: 444) and never under the painted bands' 386", h8 == 508f && h6 == 444f && h1 == 386f, $"8 {h8}, 6 {h6}, 1 {h1}");
+        // The title (M3 review C2): added content's own, FREE FOR ALL without teams, none for a one-column team board, else the mode.
+        Check("scoreboard: titles WARFRONT / FREE FOR ALL / none / SEIZE GROUND / ANNIHILATION",
+            ScoreboardView.TitleFor("WARFRONT", true, true, false) == "WARFRONT" && ScoreboardView.TitleFor("", false, true, false) == "FREE FOR ALL" && ScoreboardView.TitleFor("", true, true, true) == ""
+            && ScoreboardView.TitleFor("", true, false, true) == "SEIZE GROUND" && ScoreboardView.TitleFor("", true, false, false) == "ANNIHILATION");
+        // The note wraps within the window's inner width (M3 review C3): the live battle record note takes two lines.
+        var noteLines = ScoreboardView.Wrap(Customizer.UiText.RowFont, MatchSummaryView.SourceNote, 1058f, 20);
+        Check("battle record: the live note wraps within the 1058 px inner width", noteLines.Count >= 2 && noteLines.All(l => Customizer.UiText.RowFont.GetStringSize(l, HorizontalAlignment.Left, -1, 20).X <= 1058f), string.Join(" | ", noteLines));
 
         // A live 8v8 board and a one-column board with a section: centred, the scene round all four edges, the section inside the window.
         var art = Customizer.BoardFrame.Texture;

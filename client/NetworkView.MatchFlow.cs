@@ -325,7 +325,7 @@ public partial class NetworkView
             new(t.Nemesis, r.Nemesis is { } n ? $"{HudName(n)}  ({r.NemesisKills} : {r.KillsOfNemesis})" : null, new Color(1f, 0.2f, 0f), Written: true),   // a player's name: as typed
         };
         if (_client.Scoreboard?.Seize is not null && side != Team.None) lines.Add(new SummaryLine(t.Seized, $"{r.TeamCaptures}  ({_flowText.NameOf(side)})"));
-        return new SummaryData(lines, "Kills, deaths and assists from the server's scoreboard; the rest counted from the kill feed this client saw.");
+        return new SummaryData(lines, MatchSummaryView.SourceNote);
     }
 
     /// <summary>Posts one of the match flow's events on its own emitter (not positioned); a note in the log says what the catalogue made of it.</summary>

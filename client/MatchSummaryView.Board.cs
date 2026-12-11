@@ -55,7 +55,7 @@ public partial class MatchSummaryView
     float Window(int rows, bool strip, float lift, float alpha)
     {
         float h = 252f + Pitch * Math.Max(1, rows) - (strip ? 0f : HeadH + 1f);
-        h = MathF.Max(h, MathF.Floor(BoardFrame.MinHeight(FrameW)));
+        h = MathF.Max(h, MathF.Ceiling(BoardFrame.MinHeight(FrameW)));
         float top = MathF.Round((BoardH - h) / 2f) + lift;
         var r = BR((BoardW - FrameW) / 2f, top, FrameW, h);
         WindowRect = r;
@@ -119,12 +119,18 @@ public partial class MatchSummaryView
         // The side's best players: tags, then a row each (the figures counting with the first stage).
         float y = top + HeadTop;
         var tag = UiText.HeadFont;
-        var cols = ScoreboardView.Columns(3, InnerW);
+        string[] heads = [_text.Kills, _text.Deaths, data.ScoreLabel];
+        var needs = new float[3];
+        for (int i = 0; i < 3; i++)
+        {
+            needs[i] = W(tag, UiText.Caps(heads[i]), TagPx);
+            foreach (var row in data.Rows) needs[i] = MathF.Max(needs[i], W(UiText.RowFont, (i == 0 ? row.Kills : i == 1 ? row.Deaths : row.Score).ToString(CultureInfo.InvariantCulture), CellPx));
+        }
+        var cols = ScoreboardView.Columns(needs, InnerW);   // the scoreboard's rule: each column its content's width, the same gap between them
         _board.Table(this, BR(ix, y, InnerW, HeadH + 1f + Pitch * Math.Max(1, rows)), _bs);
         _board.HeaderStrip(this, BR(ix, y, InnerW, HeadH), _bs);
         var gold = new Color(UiText.HeaderGold, alpha);
         Line(tag, UiText.Caps(_text.Player), ix + CellInset, y + HeadH / 2f, TagPx, gold, -1);
-        string[] heads = [_text.Kills, _text.Deaths, data.ScoreLabel];
         for (int i = 0; i < 3; i++) Line(tag, UiText.Caps(heads[i]), ix + cols[i].X + cols[i].W / 2f, y + HeadH / 2f, TagPx, gold, 0);
         float classX = ix + 440f;
         float ry = y + HeadH + 1f;
@@ -172,8 +178,23 @@ public partial class MatchSummaryView
             Line(UiText.RowFont, value, ix + InnerW - CellInset, y + Pitch / 2f, CellPx, new Color(c, alpha), 1, InnerW * 0.55f);
             y += Pitch;
         }
-        if (data.Note is { } note) Line(UiText.RowFont, UiText.Small(note), BoardW / 2f, WindowRect.End.Y / _bs - _bo.Y / _bs + 22f, CellPx, new Color(UiText.Muted, alpha), 0);
+        if (data.Note is { } note)
+        {
+            // M3 review C3: the live note (SourceNote, 1206 px on one line) wraps within the window's inner width.
+            var lines = ScoreboardView.Wrap(UiText.RowFont, UiText.Small(note), InnerW, CellPx);
+            float y0 = (WindowRect.End.Y - _bo.Y) / _bs + 22f;
+            float widest = 0f; foreach (var l in lines) widest = MathF.Max(widest, W(UiText.RowFont, l, CellPx));
+            float pad = ScoreboardView.NotePad;
+            ScoreboardView.NoteBacking(this, BR(BoardW / 2f - widest / 2f - pad, y0 - ScoreboardView.NoteLeading / 2f - pad / 2f, widest + 2f * pad, lines.Count * ScoreboardView.NoteLeading + pad));
+            for (int i = 0; i < lines.Count; i++) Line(UiText.RowFont, lines[i], BoardW / 2f, y0 + i * ScoreboardView.NoteLeading, CellPx, new Color(UiText.Muted, alpha), 0);
+        }
     }
+
+    /// <summary>A text's width in board pixels at a board size (measured at that size, as the scoreboard's columns).</summary>
+    static float W(Font font, string text, int size) => font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
+
+    /// <summary>The battle record's note: where its numbers come from (the live record's line; the screenshot aid shows the same words).</summary>
+    public const string SourceNote = "Kills, deaths and assists from the server's scoreboard; the rest counted from the kill feed this client saw.";
 
     /// <summary>The YOU tag (as the scoreboard's): the tag level in gold in a thin gold box.</summary>
     float YouWidth() => UiText.HeadFont.GetStringSize("YOU", HorizontalAlignment.Left, -1, Px(TagPx)).X / _bs + 12f;
