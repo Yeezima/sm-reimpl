@@ -65,6 +65,7 @@ public static class LeanBot
         "log-loading-tips", "frame-profile", "frame-stats", "perf-tour", "look-churn", "look-log", "look-closeup", "picker-demo", "picker-on-death", "picker-deploy", "bot-change-loadout",
         "no-extra-transitions", "brace-turn-test", "no-brace-turn", "brace-turn-cam", "no-sprint-stop", "no-sprint-start", "no-turns", "log-sprint-edges", "feel-shots-dense",   // install transitions: the restore switches change what is drawn, so a lean bot would not show them
         "bot-gait", "gait-sweep", "action-sweep", "bot-turn-sweep", "turn-sweep-fire", "latency-probe", "bullet-probe", "show-shot-rays", "camera-hide-log",
+        "connect-input-test",   // classic-ui-m4: a mouse motion and a click after a join from the online menu, logging the capture decision (presentation only)
         "knife-grip-capture", "log-knife-grip",   // knife-grip-1210: the grip capture views and the grip log (presentation only)
         "input-script", "grab-frames",   // the QA input script and its own-view frame grab (InputScriptPlan; a capture of the presentation)
         "slash-trace", "claw-crackle-demo", "claw-glow-test", "run-start-log", "log-sound", "sound-mix-roll-hop-proof", "log-footsteps", "reload-capture", "reload-probe", "ork-capture", "screenshot", "screenshot-every", "text-audit",
