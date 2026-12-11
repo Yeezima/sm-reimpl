@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5154 spec table rows: **3898 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 968 rows of the changes document.
+Scanned 5156 spec table rows: **3900 tagged**, 822 not tagged (read from data with high confidence), 434 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 969 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -40,7 +40,7 @@ Scanned 5154 spec table rows: **3898 tagged**, 822 not tagged (read from data wi
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
 | Camera (critical) | 74 | 67 | 60 | 23 | 0 |
-| HUD and hit feedback (critical) | 151 | 145 | 99 | 20 | 0 |
+| HUD and hit feedback (critical) | 153 | 147 | 99 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
 | Game modes | 48 | 44 | 46 | 19 | 1 |
@@ -53,13 +53,13 @@ Scanned 5154 spec table rows: **3898 tagged**, 822 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 454 | 448 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3898** | 3562 | 2620 | 1162 | 37 |
+| **All areas** | **3900** | 3564 | 2620 | 1162 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2620 |
+| kind: ours | 2622 |
 | confidence: medium | 1325 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
@@ -2154,7 +2154,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-76328A88` | Perk texts that no perk file uses | locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture points faster in Domination, your kills in TDM count as two for scoring purposes, +20% Score in Co-Op"), 111542 "Super Kick" ("15% to instantly explode enemies with a kick"), 111544… | confidence: medium | `ucs.pc` locale, `wargear.oppc` | Perk texts that no perk file uses: compare with SM1 with side-by-side screenshots in the same spot. Ours: locale 111538 "Quicker Stomp", 111540 "Mission Specialist" ("Capture… | ☐ |
 | `R-A93496E7` | Painting: `pattern_enabled` | in the 80 preset schemes (`custom_paint_scheme`), `pattern_enabled` appears 599 times (True 161, False 438; 519 piece entries with three colours each) beside a `decals` list per scheme: a per-piece flag of a preset, with the data's meaning not stated (the… | confidence: medium | `custom_paint_scheme.oppc` | Painting: pattern_enabled: compare with SM1 with side-by-side screenshots in the same spot. Ours: in the 80 preset schemes (custom_paint_scheme), pattern_enabled… | ☐ |
 
-### HUD and hit feedback (gameplay-critical) (151)
+### HUD and hit feedback (gameplay-critical) (153)
 
 *Spec section: Scoreboard ping on the HUD scoreboard (net/scoreboard-ping; protocol 50; ours)*
 
@@ -2411,6 +2411,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-DF289449` | Seize point HUD: corner row art (M5 review) | under NEW point icons the corner row draws SM1's own triangles (the decorator movie's `objective_marker1`, as under ORIGINAL) instead of small banners: boards 08 and 09 keep the existing row ("existing corner row stays"). Re-review R1: under NEW icons the… | kind: ours | approved boards 08 / 09 (2026-12-10) | Seize point HUD: corner row art: compare with SM1 with side-by-side screenshots in the same spot. Ours: under NEW point icons the corner row draws SM1's own triangles (the… | ☐ |
 | `R-1F8B9A12` | Seize point HUD: light shaft (M5 review) | the point effects' tall shaft (`mp_neutral`, `mp_defend`, `mp_captured`: a duration-0 `sky_beam_thick` beam in a duration-0 looping spray, colour keys 0 / 0.5 / 1 with alpha 0) was never drawn: this renderer reads duration 0 as a 1 ms emission cycle of 20 ms… (m, colour 0-255) | kind: interpretation; confidence: medium | owner 2026-12-08 item 17 ("keep the tall light glow"); board 08's lit column; install data (`smtool fx-dump`) | Seize point HUD: light shaft: compare with SM1 with side-by-side screenshots in the same spot. Ours: the point effects' tall shaft (mp_neutral, mp_defend, mp_captured: a… | ☐ |
 | `R-CA39D36F` | Seize point HUD: pulse floor shown (M5 re-review) | a pulsing piece (a point being taken or contested, in the world and on the pins) runs from its own opacity down to 35 % shown, not 35 % of it: the in-world standard 75 % to 35 % (was 26 %), its word 80 % to 35 %, pins and the ORIGINAL triangle 100 % to 35 %… (fraction) | kind: ours | owner 2026-12-11 (agent-coordination decisions/2026-12-11-capture-pulse.md: never below 35 %) | Seize point HUD: pulse floor shown: compare with SM1 with side-by-side screenshots in the same spot. Ours: a pulsing piece (a point being taken or contested, in the world and… | ☐ |
+
+*Spec section: Classic UI M5f: owner taste changes on the point HUD (classic-ui-m5f, branch `claude/classic-ui-m5f-1212`, 2026-12-12; client only: no simulation, wire, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-3DF694CD` | Seize point HUD: red shaft brightness | the enemy-held point's light shaft (`mp_defend`, colour key 72,14,7) is drawn with its colour times 2.12, the factor that gives it the gold shaft's luminance (`mp_captured`, 72,55,2; Rec. 709: 54.8 against 25.8): about 153,30,15; on that effect's shaft only… (factor) | kind: ours | owner 2026-12-12 ("Brighter red shaft": readable like the gold one) | Seize point HUD: red shaft brightness: compare with SM1 with side-by-side screenshots in the same spot. Ours: the enemy-held point's light shaft (mp_defend, colour key 72,14,7) is… | ☐ |
+| `R-771EA5EE` | Seize point HUD: corner row letters | under NEW point icons each triangle of the corner row carries its point's letter (A to E, F to H on larger maps) centred over it, in the point words' face (the HUD's bold face with its dark outline), bone white, 0.42 of the row's box (about 16 px at 1600 x… (fraction of the row box) | kind: ours | owner 2026-12-12 ("Letters on triangles"); approved board 08 (A, B, C over the row) | Seize point HUD: corner row letters: compare with SM1 with side-by-side screenshots in the same spot. Ours: under NEW point icons each triangle of the corner row carries its… | ☐ |
 
 ### Sound mix (gameplay-critical) (321)
 
@@ -7515,6 +7522,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-FC4508F5` | Armoury empty slots (board 10) | Ours after the owner-approved board 10-armoury-empty: a slot fixed at None for the class (the jump pack classes' primary) shows a padlock, the explicit None choice of an optional weapon the socket and dash; the SLOTS chips read in two lines inside their plates; a long weapon name stays in the rail | The original's Armoury pictures (not reproduced: the menus are ours) | same section (rows Armoury fixed None slot to Armoury SLOTS chips) | Armoury empty slots (board 10): compare with SM1 by feel or video. Ours: Ours after the owner-approved board 10-armoury-empty: a slot fixed at… | ☐ |
 | `C-4994A467` | CHOOSE LOADOUT (in-match quick pick) | Ours after the owner-approved board 06-loadout, modelled on the original's in-match Choose Loadout screen: LOADOUT in a Classic match opens a quick pick (class defaults, the ten custom slots, a live preview of the wargear and perks, THIS LIFE / NEXT SPAWN, BACK / USE NEXT SPAWN / DEPLOY); EDIT IN ARMOURY (not on the… | The original's Choose Loadout screen (its layout and lettering not measured; reference only) | same section (rows CHOOSE LOADOUT layout to CHOOSE LOADOUT routes) | CHOOSE LOADOUT (in-match quick pick): compare with SM1 by feel or video. Ours: Ours after the owner-approved board 06-loadout, modelled on the… | ☐ |
 | `C-46EB6DAD` | HUD edit mode in the menu text ramp (classic-ui M5) | Ours after the owner-approved HUD editor detail board (2026-12-10, "make all of the text consistent throughout the options"): HUD edit mode's bar, part panel and CAPTURE POINTS panel take the menus' one text ramp (headers in Oswald capitals; rows, plates and values in DejaVu Sans Bold; hints in sentence case); the… | — (HUD edit mode is ours, owner 2026-12-01) | spec "Classic UI M5" | HUD edit mode in the menu text ramp (classic-ui M5): compare with SM1 by feel or video. Ours: Ours after the owner-approved HUD editor detail board (2026-12-10… | ☐ |
+| `C-F638AC37` | Seize point HUD: brighter red shaft, letters on the corner row (classic-ui M5f) | Ours, the owner's taste changes of 2026-12-12: the enemy-held point's red light shaft is drawn about twice as bright as the install's colour (as bright as the gold one); under the NEW point icons the corner row's SM1 triangles carry their point's letter, as on board 08 (SM1's row has none). Restore: `--old-point-red`… | — (both are deliberate changes against the install's data and SM1's row) | spec "Classic UI M5f" | Seize point HUD: brighter red shaft, letters on the corner…: compare with SM1 by feel or video. Ours: Ours, the owner's taste changes of 2026-12-12: the enemy-held point's… | ☐ |
 
 ### Not yet reproduced
 

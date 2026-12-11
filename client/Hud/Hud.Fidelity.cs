@@ -283,6 +283,13 @@ public sealed partial class Hud
                 // Batch 8 (review L5 follow-up): the ORIGINAL triangles are drawn later in their own segment (SegRow, DrawOriginalRow), whose material takes the HUD editor's held-colour
                 // overrides only; with every slot at TEAM it has none and the row looks as before.
                 _rowOriginal.Add((_base, at, frame, PointBlink(point)));
+                if (banners is false && PointIconsNew && !OldRowLetters)
+                {
+                    // classic-ui-1210 M5f (owner 2026-12-12: "Letters on triangles", board 08): the point's letter over its triangle, drawn with the point words (SegPoints).
+                    var canvas = _base * (lifted * mid);
+                    float px = (_base * (lifted * (mid + new Vector2(1f, 0f)))).DistanceTo(canvas);
+                    _rowLetters.Add((canvas, PointHudRules.RowBox / StageToVirtual * rowScale * px, i));
+                }
                 _rowMovie = text; _rowCharacter = panel.Placement.Character; _rowMarker = marker;
             }
             if (_lastScorePanel is { } probe) _lastScorePanel = probe with { Markers = row.Xs.Length, MarkerCentres = probeXs, MarkerScale = row.Scale, FrameCentreX = (root * ((band[0] + band[1] + band[2] + band[3]) / 4f)).X };

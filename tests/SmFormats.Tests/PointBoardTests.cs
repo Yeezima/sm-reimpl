@@ -71,6 +71,32 @@ public class PointBoardTests
         Assert.Equal(0.85f * floor, PointHudRules.ShareFloored(0.85f, floor, old: true), 4);
     }
 
+    /// <summary>M5f (owner 2026-12-12, "Brighter red shaft"): the enemy-held shaft's factor gives the red key the gold key's luminance; set on that effect only, behind its restore switch.</summary>
+    [Fact]
+    public void Red_shaft_gets_the_gold_shafts_luminance()
+    {
+        Assert.Equal(PointHudRules.Luma(72, 55, 2), PointHudRules.Luma(72 * PointHudRules.RedShaftBoost, 14 * PointHudRules.RedShaftBoost, 7 * PointHudRules.RedShaftBoost), 2);
+        Assert.InRange(PointHudRules.RedShaftBoost, 2.0f, 2.2f);
+        Assert.True(72 * PointHudRules.RedShaftBoost < 255f);   // no channel clips
+        var beams = Read("client/NetworkView.SeizeBeams.cs");
+        Assert.Contains("b.Effect.ColumnBoost = name == PointFxCapture && !OldPointRed ? SmClient.Customizer.Model.PointHudRules.RedShaftBoost : 1f;", beams);
+        Assert.Contains("\"--old-point-red\"", beams);
+        Assert.Contains("if (column && e.ColumnBoost != 1f)", Read("client/FxPlayer.cs"));
+    }
+
+    /// <summary>M5f (owner 2026-12-12, "Letters on triangles", board 08): the corner row's triangles carry their point's letter under NEW icons only, behind its restore switch.</summary>
+    [Fact]
+    public void Corner_row_letters_under_new_icons_only()
+    {
+        var fid = Read("client/Hud/Hud.Fidelity.cs");
+        Assert.Contains("if (banners is false && PointIconsNew && !OldRowLetters)", fid);
+        var hud = Read("client/Hud/Hud.PointHud.cs");
+        Assert.Contains("\"--old-row-letters\"", hud);
+        Assert.Contains("Txt(d.Points[index].Letter, centre.X, baseline, size,", hud);
+        Assert.Contains("_rowLetters.Clear();", Read("client/Hud.cs"));
+        Assert.InRange(PointHudRules.RowLetterSize, 0.3f, 0.6f);
+    }
+
     static string Root()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
