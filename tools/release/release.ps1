@@ -79,9 +79,15 @@
                          marked Latest) with "What's new" from release/NEXT.md at the top of the description; then release/NEXT.md is archived to
                          release/history/<version>.md and emptied in one commit on top of the shipped commit, pushed to origin/main only while
                          origin/main is still the shipped commit (-NoPush keeps it local). See docs/releasing.md.
-.PARAMETER SkipTests     with -Ship: skip dotnet test and refine-register --check. Without it they are also skipped (and the ship says so) when both
+.PARAMETER SkipTests     with -Ship: skip dotnet test and refine-register --check (a ship bypass: the -Approval decision must say -SkipTests). Without it
+                         they are also skipped (and the ship says so) when both
                          passed on exactly this commit within the last 24 hours, as recorded by test-and-mark.cmd (or an earlier ship) in
-                         %LOCALAPPDATA%\sm-reimpl\tmp-build\tested\<commit sha>; otherwise they run, and a green run writes that marker.
+                         %LOCALAPPDATA%\sm-reimpl\tmp-build\tested\<commit sha>; otherwise they run, and a green run writes that marker. A test run takes
+                         full-test.lock and waits at most 60 minutes for the PC line (tools/release/tested-marker.ps1); a wait that runs out refuses the ship.
+.PARAMETER Approval      with -Ship (required; audit-scripts-1211): the owner's ship approval, a decision file of agent-coordination (decisions/<file>.md,
+                         or its name). The ship refuses unless verify_approval.py passes it, it names the shipped commit (8+ hex characters of it, or of a
+                         commit with exactly its tree), and every branch branch_sweep.py lists is named in it (tools/release/ship-gates.ps1).
+                         -DryRun reports these checks instead of refusing.
 .PARAMETER Draft         with -Ship: create the release as a draft for the owner to check. NEXT.md is kept and -Supersede waits: after publishing the
                          draft on GitHub, run ship.cmd -ArchiveOnly [-Supersede].
 .PARAMETER ArchiveOnly   with -Ship: no build; for a release of this version that is already published (a draft the owner published by hand), archive
@@ -103,8 +109,8 @@
   release.cmd -Smoke -Linux       (the same with the linux-x64 server package too)
   release.cmd -Commit 4fa4d46 -Smoke   (the programs of commit 4fa4d46 in this tooling's layout)
   release.cmd -SkipBuild -Publish -DryRun   (re-scan the finished packages and show the gh command)
-  ship.cmd                        (= release.ps1 -Ship: preflight, build, guard, smoke, publish, archive the What's new)
-  ship.cmd -DryRun                (the checks and the commands, nothing built or published)
+  ship.cmd -Approval decisions/<file>.md          (= release.ps1 -Ship: preflight, build, guard, smoke, publish, archive the What's new)
+  ship.cmd -Approval decisions/<file>.md -DryRun  (the checks and the commands, nothing built or published)
 #>
 [CmdletBinding()]
 param(
@@ -112,7 +118,7 @@ param(
     [switch]$AllowDirty, [switch]$PrepareOnly, [switch]$SkipClient, [switch]$SkipServer, [switch]$SkipBuild, [switch]$Smoke, [switch]$NoAshfallKit,
     [string]$GameDir, [string]$MapsDir,
     [switch]$Publish, [switch]$ServerAssets, [switch]$NoDraft, [Alias('WhatIf')][switch]$DryRun,
-    [switch]$Ship, [switch]$SkipTests, [switch]$Draft, [switch]$Supersede, [switch]$NotPrerelease, [switch]$NoPush, [switch]$AllowEmptyNotes, [switch]$Playtest, [switch]$ArchiveOnly, [switch]$KeepPrevious,
+    [switch]$Ship, [switch]$SkipTests, [string]$Approval, [switch]$Draft, [switch]$Supersede, [switch]$NotPrerelease, [switch]$NoPush, [switch]$AllowEmptyNotes, [switch]$Playtest, [switch]$ArchiveOnly, [switch]$KeepPrevious,
     [switch]$Linux, [switch]$LinuxBots, [switch]$FullZip, [switch]$NoFullZip,
     [string]$Repo = 'Yeezima/sm-reimpl-releases', [switch]$AllowOtherRepo
 )
@@ -131,6 +137,8 @@ function Stop-TimeStep {
 }
 function Show-Timings([string]$outcome = 'done') {
     Stop-TimeStep
+    # Show-Timings runs right before every exit of the script: the per-version run lock goes with it (audit-scripts-1211).
+    if ($script:RunLock -and (Get-Command Exit-SmLock -ErrorAction SilentlyContinue)) { Exit-SmLock $script:RunLock }
     if ($script:TimingsShown) { return }
     $script:TimingsShown = $true
     Write-Host ''
@@ -139,7 +147,7 @@ function Show-Timings([string]$outcome = 'done') {
     Write-Host ('  {0,-18} {1,6:0}' -f 'total', $script:RunClock.Elapsed.TotalSeconds)
 }
 # A failure anywhere still prints the timings of the steps so far, then stops the script as before.
-trap { if (Get-Command Show-Timings -ErrorAction SilentlyContinue) { Show-Timings 'failed' }; break }
+trap { if (Get-Command Show-Timings -ErrorAction SilentlyContinue) { Show-Timings 'failed' }; if ($script:RunLock -and (Get-Command Exit-SmLock -ErrorAction SilentlyContinue)) { Exit-SmLock $script:RunLock }; break }
 Time-Step 'preflight'
 if ($Repo -ne 'Yeezima/sm-reimpl-releases' -and -not $AllowOtherRepo) {
     throw "Publishing is pinned to Yeezima/sm-reimpl-releases; '$Repo' needs the explicit -AllowOtherRepo switch."
@@ -152,7 +160,7 @@ if ($Ship) {
 }
 if ($ServerAssets) { $Linux = $true }      # the server assets include the Linux package
 if ($FullZip -and $NoFullZip) { throw '-FullZip and -NoFullZip contradict each other.' }
-foreach ($pair in @(@('SkipTests', $SkipTests), @('Draft', $Draft), @('Supersede', $Supersede), @('NotPrerelease', $NotPrerelease), @('NoPush', $NoPush), @('AllowEmptyNotes', $AllowEmptyNotes), @('ArchiveOnly', $ArchiveOnly), @('KeepPrevious', $KeepPrevious), @('FullZip', $FullZip), @('NoFullZip', $NoFullZip))) {
+foreach ($pair in @(@('Approval', [bool]$Approval), @('SkipTests', $SkipTests), @('Draft', $Draft), @('Supersede', $Supersede), @('NotPrerelease', $NotPrerelease), @('NoPush', $NoPush), @('AllowEmptyNotes', $AllowEmptyNotes), @('ArchiveOnly', $ArchiveOnly), @('KeepPrevious', $KeepPrevious), @('FullZip', $FullZip), @('NoFullZip', $NoFullZip))) {
     if ($pair[1] -and -not $Ship) { throw "-$($pair[0]) belongs to -Ship (ship.cmd)." }
 }
 $ErrorActionPreference = 'Stop'
@@ -223,6 +231,7 @@ $LauncherTop = '0 - SM Reimpl Launcher.exe'
 
 . (Join-Path $PSScriptRoot 'bridge.ps1')              # Get-BridgeDecision: which earlier releases a new build hides
 . (Join-Path $PSScriptRoot 'tested-marker.ps1')      # the "tests passed on this commit" marker (Read-TestedMarker, Write-TestedMarker, Invoke-ReleaseTests)
+. (Join-Path $PSScriptRoot 'ship-gates.ps1')         # the owner's approval of this commit and the branch sweep (Invoke-ShipGates)
 function Step([string]$text) { Write-Host "== $text" -ForegroundColor Cyan }
 function Fail([string]$text) { throw $text }
 function Run-Native([string]$what, [scriptblock]$block) {
@@ -235,13 +244,20 @@ function Write-Utf8([string]$path, [string]$text) {
     [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($false)))
 }
 # Runs Godot headless with its output in files (Windows PowerShell 5.1 turns redirected native stderr into errors); fails on a non-zero exit
-# or any "ERROR:" line (an export that only logs an error still writes a broken package).
-function Invoke-Godot([string[]]$arguments, [string]$what, [switch]$Lenient) {
+# or any "ERROR:" line (an export that only logs an error still writes a broken package). Every run has a time limit (audit-scripts-1211): after
+# -TimeoutSeconds (default 1800) the Godot it started is stopped (its process tree, by its PID) and the step fails.
+function Invoke-Godot([string[]]$arguments, [string]$what, [switch]$Lenient, [int]$TimeoutSeconds = 1800) {
     $logDir = Join-Path ([IO.Path]::GetTempPath()) ('sm-release-godot-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $o = Join-Path $logDir 'out.txt'; $e = Join-Path $logDir 'err.txt'
     $p = Start-QuietProcess -FilePath $GodotConsole -ArgumentList $arguments -StdOut $o -StdErr $e
-    $p.WaitForExit()
+    if (-not $p.WaitForExit($TimeoutSeconds * 1000)) {
+        & taskkill.exe /PID $p.Id /T /F *> $null        # only the Godot started just above, with its child
+        $null = $p.WaitForExit(10000)
+        Write-Host (((Get-Content $o -ErrorAction SilentlyContinue) | Select-Object -Last 25) -join "`n")
+        Remove-Item -LiteralPath $logDir -Recurse -Force -ErrorAction SilentlyContinue
+        Fail "Godot $what did not finish within $TimeoutSeconds s; it was stopped"
+    }
     $text = ((Get-Content $o -ErrorAction SilentlyContinue) + (Get-Content $e -ErrorAction SilentlyContinue)) -join "`n"
     Remove-Item -LiteralPath $logDir -Recurse -Force -ErrorAction SilentlyContinue
     if ($p.ExitCode -ne 0 -or (-not $Lenient -and $text -match '(?m)^\s*ERROR:')) {
@@ -408,6 +424,14 @@ function Ship-Check([bool]$ok, [string]$what, [string]$problem) {
 $dataRoot = if ($env:SM_DATA_DIR) { $env:SM_DATA_DIR } else { Join-Path $LocalApp 'sm-reimpl' }
 $OutDir = Join-Path $dataRoot "release\$Version"
 if (Is-Inside $OutDir $RepoRoot) { Fail 'The output folder must lie outside the repository.' }
+# One run per version at a time (audit-scripts-1211): two runs of one version share _stage, _smoke and the packages. The lock names this
+# process (Show-Timings, which runs before every exit, and the failure trap remove it); a lock whose process has exited is replaced.
+# A ship's -DryRun builds nothing and takes none.
+$script:RunLock = $null
+if (-not ($Ship -and $DryRun)) {
+    $script:RunLock = Enter-SmLock -Path (Join-Path $dataRoot "release\$Version.run.lock") -Who 'release.ps1' -Quiet -OwnOnly
+    if (-not $script:RunLock) { Fail "Another release.cmd / ship.cmd run of $Version is running ($script:SmLockHolder in $(Join-Path $dataRoot "release\$Version.run.lock")); wait for it to end." }
+}
 
 # The game install: only for the guard and the smoke test. Read-only.
 if (-not $GameDir) {
@@ -971,6 +995,12 @@ function Start-Playtest {
     Run-Native 'dotnet build client' { dotnet build (Join-Path $client 'SmClient.csproj') -nologo -v quiet | Out-Null }
     if (-not (Test-Path -LiteralPath (Join-Path $client '.godot'))) { Invoke-Godot @('--headless', '--path', $client, '--import') 'import' -Lenient | Out-Null }
     $pidFile = Join-Path $PlaytestState 'pids.txt'
+    # The Godot cap (owner, 2026-11-25: 10 machine-wide): all bots or none (each start checks again).
+    try { Assert-GodotCap -Adding $PlaytestBots.Count } catch {
+        if (-not $sp.HasExited) { Stop-Process -Id $sp.Id -Force -ErrorAction SilentlyContinue }      # the playtest server started above
+        Remove-Item Env:\SM_GAME_DIR -ErrorAction SilentlyContinue
+        Fail "$($_.Exception.Message) The playtest server was stopped again."
+    }
     Set-Content -LiteralPath $pidFile -Value '' -Encoding ascii
     $n = 0
     foreach ($b in $PlaytestBots) {
@@ -1009,6 +1039,12 @@ if ($Ship) {
         $holders = Playtest-PortHolders
         Ship-Check (-not $holders -or $holders.Ours) "UDP $PlaytestPort is free or held by the earlier playtest server (-Playtest)" "it is held by another process (pid $(if ($holders) { $holders.Pids -join ', ' })); stop it first"
     }
+    # The owner's gates (audit-scripts-1211, tools/release/ship-gates.ps1): a verified approval naming exactly this commit, -SkipTests only when it
+    # says so, and every unmerged branch of the sweep named in it.
+    $gates = Invoke-ShipGates -RepoRoot $RepoRoot -CommitSha $CommitSha -Approval $Approval -SkipTests:$SkipTests
+    Ship-Check $gates.Approval.Ok "owner approval of $($CommitSha.Substring(0, 8))$(if ($gates.Approval.Ok) { ": $($gates.Approval.Why)" })" $gates.Approval.Why
+    if ($SkipTests) { Ship-Check $gates.SkipTests.Ok '-SkipTests approved' $gates.SkipTests.Why }
+    Ship-Check $gates.Sweep.Ok "branch sweep$(if ($gates.Sweep.Ok) { ": $($gates.Sweep.Why)" })" $gates.Sweep.Why
     # The tests: skipped by -SkipTests, or when both passed on exactly this commit within 24 hours (test-and-mark.cmd or an earlier ship wrote the marker;
     # the tree is clean here, so the commit is the code). Otherwise they run, and a green run writes the marker.
     $testedAt = if ($SkipTests -or $ArchiveOnly) { $null } else { Read-TestedMarker $dataRoot $CommitSha }
@@ -1027,6 +1063,7 @@ if ($Ship) {
         Time-Step 'tests'
         Step 'Ship preflight: dotnet test (the main run, then the Timing tests alone)'
         $r = Invoke-ReleaseTests $RepoRoot
+        Ship-Check (-not $r.Wait) 'the PC had room for the tests' "$($r.Wait); nothing ran. Ship again when the PC line is free (python -I <agent-coordination>\operations\pc-line\pc_line.py status)"
         # Ship-Check stops the ship at the first failure, so a step that did not run (exit $null) is never judged.
         Ship-Check ($r.Test -eq 0) 'dotnet test (Category!=Timing)' "failed (exit $($r.Test))"
         Ship-Check ($r.Timing -eq 0) 'dotnet test (Category=Timing, alone)' "failed (exit $($r.Timing)): the wall-clock speed tests; check nothing else loaded the PC"
