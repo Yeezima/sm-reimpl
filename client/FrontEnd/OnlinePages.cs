@@ -46,6 +46,7 @@ public sealed partial class OnlineRow : Button
     public void Configure(float s, float insetFactor = 1f, float insetPx = 0f)
     {
         _insetFactor = insetFactor; _insetPx = insetPx;
+        AddThemeFontOverride("font", UiText.FontOf(UiText.Role.Row)); AddThemeFontSizeOverride("font_size", UiText.Px(UiText.Role.Row));   // the plate's own size (its words are its labels)
         foreach (var (l, role) in new[] { (_label, UiText.Role.Row), (_status, UiText.Role.Small) })
         {
             l.AddThemeFontOverride("font", UiText.FontOf(role));
@@ -281,6 +282,7 @@ public sealed partial class OnlineMenuPage : ConceptPanelPage
         Versus.Pressed += versus; Customizer.Pressed += customizer; HostLocal.Pressed += hostLocal; DirectJoin.Pressed += directJoin;
         Back = new Button { Name = "Back", Text = UiText.Row("Back"), FocusMode = FocusModeEnum.All };
         Back.Pressed += back;
+        UiKit.TextKind(_detail, "description");   // the board's description of the focused row
         foreach (var c in new Control[] { _divider, _playTag, _localTag, _art, _detailTitle, _titleRule, _detail }) AddChild(c);
         foreach (var r in AllRows) AddChild(r);
         AddChild(Back);
@@ -389,6 +391,7 @@ public sealed partial class PublicLobbyPage : ConceptPanelPage
         foreach (var r in _modes) AddChild(r);
         foreach (var c in new Control[] { CaptureTheFlag, CaptureAndControl, Customizer, Challenges, Back, JoinServer }) AddChild(c);
         _serverNote.Text = UiText.Small(ServerNote);
+        UiKit.TextKind(_modeText, "description"); UiKit.TextKind(_serverNote, "description"); UiKit.TextKind(_choices, "description");   // board 02's mode line and server note
         Refresh();
     }
 

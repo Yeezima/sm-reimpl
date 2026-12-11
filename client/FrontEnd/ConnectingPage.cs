@@ -50,6 +50,7 @@ public sealed partial class ConnectingPage : ConceptPanelPage
         Cancel.Pressed += cancel; Retry.Pressed += retry; Back.Pressed += back;
         foreach (var c in new Control[] { _ruleL, _ruleR, _lobbyTag, Customizer, Challenges, _railNote, _emblem, _phase, _line, _preferred, _playersTag, _playersTop, Player, _playersBottom, Cancel, Retry, Back }) AddChild(c);
         _railNote.Text = UiText.Small("Unavailable while connecting");
+        UiKit.TextKind(_line, "progress"); UiKit.TextKind(_railNote, "description");   // the attempt's own line (a failure's sentence) and the rail's word
         Player.Set(join.Who);
         ShowConnecting();
     }
