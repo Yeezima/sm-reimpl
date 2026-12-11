@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using SmClient.Customizer;
 
@@ -12,6 +13,8 @@ namespace SmClient;
 /// The layout, the columns and the numbers are the 2026-11-07 ones: each side's big score at the top (with the side's name and, when its picture is here, its emblem) and "VS" between them, a header row of the
 /// stats' names, and a row per player: the player's icon (its shoulder emblem as it joined, grey), name, then the numbers. One column when the match has one side (Musou Mode, free-for-all), with a label
 /// over its total. Laid out on a 1920 x 1080 stage scaled to the window. What it shows comes in <see cref="Frame"/>, built by the networked view each frame.
+/// <para>That look is kept as <see cref="DrawOld"/> under <c>--old-scoreboard</c>. Since classic-ui-1210 M3 the board is the approved board 07's painted window (ScoreboardView.Board.cs): no "VS", a
+/// 1600 x 900 board, the mode on a title plate, emblems on the side plates, the rosters in the menus' text ramp.</para>
 /// </summary>
 public sealed partial class ScoreboardView : Control
 {
@@ -31,6 +34,10 @@ public sealed partial class ScoreboardView : Control
         /// <summary>The side's name on its score plate (SPACE MARINES, CHAOS) and its emblem when the picture is here.</summary>
         public string Name = "";
         public Texture2D? Emblem;
+        /// <summary>classic-ui-1210 M3: the side's faction (the emblem's picture follows it, whatever the viewer's side; the board's tint follows the viewer, <see cref="EmblemTint"/>).</summary>
+        public SmSim.Team Team = SmSim.Team.None;
+        /// <summary>classic-ui-1210 M3: the emblem's colour (the viewer's ally or enemy colour of the HUD's team colours); null draws the picture as it is.</summary>
+        public Color? EmblemTint;
         public List<Row> Rows = new();
     }
 
@@ -41,12 +48,30 @@ public sealed partial class ScoreboardView : Control
         /// <summary>Show the big score over a single column (Musou: the side's total).</summary>
         public bool SingleScore = true;
         public string[] Headers = [];
+        /// <summary>classic-ui-1210 M3 (T1): each column's digit template, in the order of <see cref="Headers"/> (KILLS 00, DEATHS 00, SCORE 0000, PING 000); null takes the positional default.</summary>
+        public string[]? Templates;
+        /// <summary>Owner 2026-12-11 ("Left, by its icon"): the names start at the name column's left, next to the emblem column, instead of its middle (Warfront's one-column board; Classic boards stay centred).</summary>
+        public bool NamesLeft;
         /// <summary>The words over the single column's total (RUN SCORE in Musou Mode); empty draws none.</summary>
         public string SingleLabel = "";
-        /// <summary>A line of small text centred above the score plates (added content's note: Classic weather, W3); empty draws none.</summary>
+        /// <summary>A line of small text (added content's note: Classic weather, W3): under the window since M3, wrapped to its inner width (above the score plates under --old-scoreboard); empty draws none.</summary>
         public string Note = "";
+        /// <summary>classic-ui-1210 M3: the words on the window's title plate (the mode: SEIZE GROUND, ANNIHILATION, WARFRONT); empty leaves the plate bare.</summary>
+        public string Title = "";
+        /// <summary>
+        /// classic-ui-1210 M3: the height (1600 x 900 board pixels) of a section added content draws inside the window under the rows (Warfront's PROGRESSION, <see cref="DrawSection"/>); 0 none.
+        /// </summary>
+        public float SectionHeight;
+        /// <summary>Draws that section: the view, its rectangle (window pixels) and the board's scale (window pixels per board pixel).</summary>
+        public Action<Control, Rect2, float>? DrawSection;
         public List<Side> Sides = new();
     }
+
+    /// <summary>The restore switch (<c>--old-scoreboard</c>): the Tab scoreboard, the count-up and the battle record as before classic-ui-1210 M3.</summary>
+    public const string OldSwitch = "old-scoreboard";
+    static bool? _old;
+    /// <summary>Whether the restore switch is on (read once; the UI self-test may set it).</summary>
+    public static bool Old { get => _old ??= OS.GetCmdlineUserArgs().Contains("--" + OldSwitch); set => _old = value; }
 
     /// <summary>What to draw (null: nothing).</summary>
     public ScoreboardFrame? Frame { get; set; }
@@ -69,8 +94,11 @@ public sealed partial class ScoreboardView : Control
         Name = "Scoreboard";
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsPreset(LayoutPreset.FullRect);
-        TextureFilter = TextureFilterEnum.Linear;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;   // classic-ui-1210 M3: the painted window is drawn at about 0.4 of its picture
     }
+
+    /// <summary>M3 recheck: lets a frame resample still running finish before the view leaves (at quit).</summary>
+    public override void _ExitTree() => BoardFrame.Join();
 
     public override void _Ready()
     {
@@ -78,6 +106,15 @@ public sealed partial class ScoreboardView : Control
         _regular = UiKit.ConceptFont();
         _bold = UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont;   // classic-ui-1210 M1: score numbers, side names and column tags in Oswald capitals, names and figures in the row face
         _tag = UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont;
+        if (!Old) Callable.From(WarmFrame).CallDeferred();   // classic-ui-1210 M3: the window's resampled picture is made before the first Tab press (owner 2026-12-11: sharp, not blurry)
+    }
+
+    /// <summary>Makes the painted window's picture at this window's size (the resample takes a moment).</summary>
+    void WarmFrame()
+    {
+        if (!IsInsideTree()) return;
+        var size = GetViewportRect().Size;
+        BoardFrame.Warm(this, ArtBaseW * MathF.Min(size.X / BoardW, size.Y / BoardH));
     }
 
     public override void _Process(double delta) => QueueRedraw();
@@ -88,7 +125,8 @@ public sealed partial class ScoreboardView : Control
     Vector2 S(float x, float y) => _origin + new Vector2(x, y) * _scale;
     Rect2 R(float x, float y, float w, float h) => new(S(x, y), new Vector2(w, h) * _scale);
 
-    public override void _Draw()
+    /// <summary>The drawing of before classic-ui-1210 M3 (<c>--old-scoreboard</c>): the two score plates with "VS" over two steel tables on a 1920 x 1080 stage.</summary>
+    void DrawOld()
     {
         if (Frame is not { Sides.Count: > 0 } f || _regular is null || _bold is null || _tag is null) return;
         var size = GetViewportRect().Size;

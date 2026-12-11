@@ -97,7 +97,7 @@ public sealed partial class WarfrontPickerSelfTest : Node
         Check("section 99 not ours", !_host.Section(99, new byte[] { 1 }));
         await Frames(2);
         Check("model holds level 4 (shown on the scoreboard only)", M.LevelText == "LEVEL 4" && !_host.Board.Visible, M.LevelText);
-        _host.Board.Shown = true; await Frames(2); Check("scoreboard section shows once the board is up", _host.Board.Visible);
+        _host.Board.Shown = true; await Frames(2); Check("scoreboard section shows once the board is up", _host.Board.Visible && _host.Board.HasSection);   // classic-ui-1210 M3: the Tab window draws it (DrawSection) while HasSection
         Check("no +N without pending picks", M.PendingText == "");
         Check("xp text", M.XpText.Contains("XP"), M.XpText);
         Check("counters in wire order", M.CounterText(0) == "SPD\n1" && M.CounterText(2) == "DMG\n2" && WarfrontProgressModel.CounterLabels.Length == 5);   // RET retired with the Retainer card (T0 review 2026-11-25)
@@ -237,7 +237,17 @@ public sealed partial class WarfrontPickerSelfTest : Node
 
         // 12. Stills: HUD with pending picks and a full counter row; picker with all five stat cards and no Retainer.
         _host.Section(WarfrontProgressionWire.ProgressTag, WarfrontProgressionWire.Encode(Progress(12, 2000, 3, new byte[] { 3, 2, 4, 2, 1 }, 5, 300)));
-        _host.Board.Shown = true; await Still("scoreboard-section-pending-full-counters");
+        _host.Board.Shown = true;
+        // classic-ui-1210 M3 (review N6): the section as players see it, inside the Tab scoreboard's window (the standalone table draws only under --old-scoreboard).
+        var board = new ScoreboardView { Name = "SectionBoard" };
+        var side = new ScoreboardView.Side { Score = 300 };
+        side.Rows.Add(new ScoreboardView.Row { Name = "P1", Me = true, Cells = ["12", "1", "300", "20"] });
+        board.Frame = new ScoreboardView.ScoreboardFrame { Single = true, SingleScore = true, SingleLabel = "TOTAL SCORE", Title = "WARFRONT", Headers = ["KILLS", "DEATHS", "SCORE", "PING"], Sides = { side },
+            SectionHeight = WarfrontXpBoard.SectionHeight, DrawSection = _host.Board.DrawSection };
+        AddChild(board);
+        await Still("scoreboard-section-pending-full-counters");
+        Check("the section is drawn inside the scoreboard's window", board.WindowRect.Encloses(board.SectionRect) && board.SectionRect.Size.Y > 0f, $"{board.SectionRect} in {board.WindowRect}");
+        board.QueueFree();
         _host.Section(WarfrontProgressionWire.OfferTag, WarfrontProgressionWire.Encode(Offer(11, 12.3f, false, FourStats)));
         await Still("picker-fourth-stat-card");
         // the offer as every player sees it since 2026-11-23 (owner card 2): five stat cards, no Retainer, the full 40 s

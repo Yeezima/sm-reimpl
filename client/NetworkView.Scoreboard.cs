@@ -25,8 +25,20 @@ public partial class NetworkView
     /// <summary>Added content's scoreboard (docs/added-content.md): one column, its own score per player, its own columns. Implemented in an <c>Extras/</c> folder.</summary>
     partial void ExtrasScoreboard(ref bool single, ref Func<ScoreEntry, int>? score, ref bool assists);
 
-    /// <summary>Added content's one line over the scoreboard's score plates (Classic weather, W3: the active preset and its phase); left empty it draws none. Implemented in an <c>Extras/</c> folder.</summary>
+    /// <summary>Added content's line on the scoreboard (Classic weather, W3: the active preset and its phase): under the window since classic-ui-1210 M3 (over the score plates under <c>--old-scoreboard</c>); left empty it draws none. Implemented in an <c>Extras/</c> folder.</summary>
     partial void ExtrasScoreboardNote(ref string note);
+
+    /// <summary>classic-ui-1210 M3: the window's title (the mode) when added content names its own (Warfront: WARFRONT); left empty the board names the Classic mode. Implemented in an <c>Extras/</c> folder.</summary>
+    partial void ExtrasScoreboardTitle(ref string title);
+
+    /// <summary>
+    /// classic-ui-1210 M3: a section added content draws inside the scoreboard's window under the rows (Warfront's PROGRESSION): its height in board pixels (0 none) and how it is drawn.
+    /// Implemented in an <c>Extras/</c> folder.
+    /// </summary>
+    partial void ExtrasScoreboardSection(ref float height, ref Action<Godot.Control, Godot.Rect2, float>? draw);
+
+    /// <summary>classic-ui-1210 M3 (owner 2026-12-11, "Left, by its icon"): added content puts the names at the left of their column (Warfront); the Classic board keeps them centred. Implemented in an <c>Extras/</c> folder.</summary>
+    partial void ExtrasScoreboardNamesLeft(ref bool left);
 
     /// <summary>On every new board, and while a listed player has no icon yet: the icons of players who joined since, the leavers forgotten.</summary>
     void ObserveJoinIcons()
@@ -89,15 +101,26 @@ public partial class NetworkView
         ExtrasScoreboard(ref single, ref scoreOf, ref assists);   // EXTRAS-HOOK: Musou Mode's one column and its points
         scoreOf ??= e => e.Score;
         string note = "";
-        ExtrasScoreboardNote(ref note);   // EXTRAS-HOOK: Classic weather's line over the plates (W3)
+        ExtrasScoreboardNote(ref note);   // EXTRAS-HOOK: Classic weather's line under the window (W3)
         var t = _summaryText;
         string score = _scoreWord;
+        // classic-ui-1210 M3 (board 07): the mode on the window's title plate, added content's section inside the window.
+        string title = "";
+        ExtrasScoreboardTitle(ref title);   // EXTRAS-HOOK: Warfront's title
+        title = ScoreboardView.TitleFor(title, board.Teams, single, _client.Match.Mode == GameMode.SeizeGround);   // M3 review C2: a free-for-all (no teams) is named too
+        float sectionH = 0f; Action<Godot.Control, Godot.Rect2, float>? section = null;
+        ExtrasScoreboardSection(ref sectionH, ref section);   // EXTRAS-HOOK: Warfront's PROGRESSION
+        bool namesLeft = false;
+        ExtrasScoreboardNamesLeft(ref namesLeft);   // EXTRAS-HOOK: Warfront's names by their icons
         var frame = new ScoreboardView.ScoreboardFrame
         {
             SingleLabel = single && board.Teams ? "TOTAL SCORE" : "",
-            Note = note,
+            Note = note, Title = title, SectionHeight = section is null ? 0f : sectionH, DrawSection = section,
             Single = single, SingleScore = board.Teams,   // free-for-all: no side score; Musou Mode: the column's total
-            Headers = assists ? [t.Kills, t.Deaths, t.Ratio, t.Assists, score, "PING"] : [t.Kills, t.Deaths, score, "PING"],
+            // Owner 2026-12-11 (decisions/2026-12-11-m3-scoreboard-names-and-frame.md): the new look drops RATIO and ASSISTS (KILLS, DEATHS, SCORE, PING); --old-scoreboard keeps its six.
+            Headers = assists && ScoreboardView.Old ? [t.Kills, t.Deaths, t.Ratio, t.Assists, score, "PING"] : [t.Kills, t.Deaths, score, "PING"],
+            Templates = ["00", "00", "0000", "000"],
+            NamesLeft = namesLeft,
         };
         var mine = _client.Predicted.Team;
         IEnumerable<Team> sides = single ? [Team.None] : mine == Team.Chaos ? [Team.Chaos, Team.SpaceMarines] : [Team.SpaceMarines, Team.Chaos];
@@ -110,7 +133,17 @@ public partial class NetworkView
             {
                 Score = side == Team.SpaceMarines ? match.MarineScore : side == Team.Chaos ? match.ChaosScore : entries.Sum(scoreOf),
                 Name = side == Team.SpaceMarines ? "SPACE MARINES" : side == Team.Chaos ? "CHAOS" : "",
+                Team = side,
             };
+            if (side != Team.None && !ScoreboardView.Old)   // M3 review C1: under --old-scoreboard the old plates show the name alone, as before
+            {
+                // Board 07: the faction's own emblem (the install's aquila or Chaos star), in the viewer's ally or enemy colour of the HUD's team colours (a spectator: the Space Marines as allies).
+                var sprite = side == Team.Chaos ? SmContent.HudSprites.ChaosStar : SmContent.HudSprites.Aquila;
+                column.Emblem = ScoreboardView.EmblemPicture(_hudView?.SidePiece(side)?.Texture, sprite);
+                var (ally, enemy) = SmClient.HudOptions.Current.TeamPair;
+                bool friendly = mine == Team.None ? side == Team.SpaceMarines : side == mine;
+                column.EmblemTint = new Godot.Color(friendly ? ally : enemy);
+            }
             foreach (var e in entries)
             {
                 string ratio = BattleRecord.Ratio(e.Kills, e.Deaths).ToString("0.0", CultureInfo.InvariantCulture);
@@ -119,7 +152,7 @@ public partial class NetworkView
                 {
                     Name = HudName(e.PlayerId), Icon = IconTexture(e.PlayerId), Me = e.PlayerId == _client.PlayerId,
                     SkillStep = e.SkillStep,   // protocol 96: a bot's skill pip (humans 0)
-                    Cells = assists
+                    Cells = assists && ScoreboardView.Old
                         ? [e.Kills.ToString(CultureInfo.InvariantCulture), e.Deaths.ToString(CultureInfo.InvariantCulture), ratio, e.Assists.ToString(CultureInfo.InvariantCulture), scoreOf(e).ToString(CultureInfo.InvariantCulture), ping]
                         : [e.Kills.ToString(CultureInfo.InvariantCulture), e.Deaths.ToString(CultureInfo.InvariantCulture), scoreOf(e).ToString(CultureInfo.InvariantCulture), ping],
                 });
