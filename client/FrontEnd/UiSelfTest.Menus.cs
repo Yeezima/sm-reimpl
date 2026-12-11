@@ -124,9 +124,13 @@ public sealed partial class UiSelfTest
                 for (int ready = 0; ready < 1200 && !_front.ServicesReadyForTest; ready++) await Frames(1);   // the Warfront profile's configuration is read in the background after the change of profile (a join before it is refused: the game data is not ready)
                 await PressRow("JOIN A FRIEND", musouPage);
                 Check("menu: the Warfront page's JOIN A FRIEND opens the address page", _front.JoinLocalPage!.Visible);
+                if (!FrontEndView.OldOnlineMenu)   // classic-ui-m4 review B2: Warfront's address page is the one of before M4
+                    Check("menu: ... titled JOIN LOBBY, without Classic's SIDE, CONTENT and SPECTATE", _front.JoinLocalPage is ConceptPanelPage { PlateTitle: "JOIN LOBBY" } jp && jp.Heading == "JOIN LOCAL LOBBY"
+                        && new[] { "SIDE", "CONTENT", "SPECTATE" }.All(t => FindButton(_front.JoinLocalPage!, b => b.Text.Equals(t, StringComparison.OrdinalIgnoreCase)) is not { Visible: true }), (_front.JoinLocalPage as ConceptPanelPage)?.PlateTitle ?? "");
                 joined = null;
                 if (FindEdit(_front.JoinLocalPage!) is { } musouAddress) { musouAddress.Text = "127.0.0.1:27199"; await PressRow("CONNECT", _front.JoinLocalPage!); }
                 Check("menu: ... and CONNECT joins that address on the Warfront profile", joined is { Host: "127.0.0.1:27199", Content: var joinedContent } && joinedContent == ContentProfiles.WarfrontProfile, joined?.Host ?? "no join");
+                Check("menu: ... with no CONNECTING page and no return to a Classic page (classic-ui-m4 review B2)", joined is { Online: null });
                 await SendKey(Key.Escape);
                 Check("menu: Esc there goes back to the Warfront page", musouPage.Visible);
                 // Musou Mode's customizer (owner 2026-11-10): the Musou page's CUSTOMIZER shows Standard Marines, Librarian and Heretic in place of the factions; BACK returns to the page.

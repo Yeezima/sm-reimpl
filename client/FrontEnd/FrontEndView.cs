@@ -351,13 +351,13 @@ public sealed partial class FrontEndView : Control
         }
         _hostPage = host;
 
-        var joinLocal = new ConceptPanelPage("JoinLocalMenu", OldOnlineMenu ? "Join local lobby" : "Direct join", OldOnlineMenu ? "Join lobby" : "Direct join") { PrimaryTexts = ["CONNECT"] };
+        var joinLocal = new ConceptPanelPage("JoinLocalMenu", "Join local lobby", "Join lobby") { PrimaryTexts = ["CONNECT"] };   // classic-ui-m4: titled DIRECT JOIN when opened from ONLINE MENU (DressJoinPage)
         _address = new LineEdit { Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host, PlaceholderText = "host:port", MaxLength = 253, FocusMode = FocusModeEnum.All, SelectAllOnFocus = true, Name = "LobbyAddress" };
         _address.TextSubmitted += _ => JoinLocal();
         _address.TextChanged += _ => Say("");
         joinLocal.Rows.AddChild(UiKit.MenuField("Address", _address));
         joinLocal.Rows.AddChild(UiKit.MenuText("HOST OR HOST:PORT (DEFAULT PORT 27015)", UiKit.Grey));
-        if (!OldOnlineMenu) foreach (var c in choices) joinLocal.Rows.AddChild(c);   // classic-ui-m4: the join choices live here
+        if (!OldOnlineMenu) { foreach (var c in choices) joinLocal.Rows.AddChild(c); _choiceRows = choices; }   // classic-ui-m4: the join choices live here (hidden from WARFRONT's JOIN A FRIEND)
         joinLocal.Rows.AddChild(UiKit.MenuGap(0.5f));
         joinLocal.Rows.AddChild(_connectButton = UiKit.MenuButton("Connect", JoinLocal));
         joinLocal.Rows.AddChild(UiKit.MenuButton("Back", () => ShowPage(UpPage)));
@@ -466,7 +466,7 @@ public sealed partial class FrontEndView : Control
         RefreshSummary();
         RefreshContent();
         if (page == _hostPage) _hostPanel?.FocusFirst();
-        else if (page == _joinLocalPage) { _address!.Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host; _address.FocusLater(); }
+        else if (page == _joinLocalPage) { DressJoinPage(); _address!.Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host; _address.FocusLater(); }   // classic-ui-m4 review B2: DIRECT JOIN, or WARFRONT's page of before
         else if (FocusOnline(page)) { }   // classic-ui-m4: the lobbies focus their own controls
         else
         {

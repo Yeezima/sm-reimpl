@@ -18,7 +18,7 @@ public partial class ModelViewer
     ConnectingPage? _connectingPage;
 
     /// <summary>The page's layer: over the loading screen (100), under the blink (127).</summary>
-    public const int ConnectingLayer = 110;
+    public const int ConnectingLayer = 105;   // not 110: the menus' focus glow's number (review N7)
 
     /// <summary>The CONNECTING page while it is up (the capture aids read it).</summary>
     public ConnectingPage? Connecting => _connectingPage;
@@ -29,7 +29,7 @@ public partial class ModelViewer
         if (request.Online is not { } online || _launchArgs.ContainsKey("bot")) return;
         _connectingLayer = new CanvasLayer { Name = "ConnectingLayer", Layer = ConnectingLayer };
         // The menus' own backdrop behind the frame (the loading screen's text must not show through): the same video or still as every menu page, black under it.
-        var black = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var black = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Stop };   // review C2: a click beside the buttons must not reach the match (it would capture the mouse)
         black.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _connectingLayer.AddChild(black);
         var backdrop = UiKit.MenuBackground();
@@ -44,6 +44,37 @@ public partial class ModelViewer
         GD.Print($"CONNECTING: shown for a {online.Origin} join");
         _connectingShownAt = _elapsed;
     }
+
+    /// <summary>
+    /// <c>--connect-input-test</c> (review B1 test aid): 4 s after a join reached the match, one mouse motion (200 px right) and, 0.3 s later, one left click (released 0.1 s later) go
+    /// through Godot's input queue; the log says the mouse mode, the view's yaw and its own shots before and after (<c>CONNECTINPUT</c> lines). With the mouse captured the motion turns
+    /// and the click fires; with it free the motion does nothing and the click only captures the mouse.
+    /// </summary>
+    void InputTestAfterJoin(NetworkView view)
+    {
+        if (!_launchArgs.ContainsKey("connect-input-test") || _inputTestStarted) return;
+        _inputTestStarted = true;
+        var tree = GetTree();
+        tree.CreateTimer(4.0).Timeout += () =>
+        {
+            if (!IsInstanceValid(view)) return;
+            var before = view.JoinInputProbe;
+            GD.Print($"CONNECTINPUT before: mouse {Input.MouseMode}, yaw {before.Yaw:F3}, shots {before.Shots}");
+            Input.ParseInputEvent(new InputEventMouseMotion { Relative = new Vector2(200f, 0f), Position = new Vector2(400f, 300f) });
+            tree.CreateTimer(0.3).Timeout += () =>
+            {
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = new Vector2(400f, 300f) });
+                tree.CreateTimer(0.1).Timeout += () => Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = new Vector2(400f, 300f) });
+                tree.CreateTimer(1.5).Timeout += () =>
+                {
+                    if (!IsInstanceValid(view)) return;
+                    var after = view.JoinInputProbe;
+                    GD.Print($"CONNECTINPUT after: mouse {Input.MouseMode}, yaw {after.Yaw:F3} (turned {Mathf.Abs(after.Yaw - before.Yaw) > 0.001f}), shots {after.Shots} (fired {after.Shots > before.Shots})");
+                };
+            };
+        };
+    }
+    bool _inputTestStarted;
 
     double _connectingShownAt;
     static bool _cancelAidUsed;
@@ -74,8 +105,9 @@ public partial class ModelViewer
         var n = _network;
         if (n is { ConnectionFailed: false, JoinStatus: SmNet.ClientStatus.Connected })
         {
-            GD.Print("CONNECTING: connected; the page is gone");
             DropConnectingPage();
+            n.CaptureMouseForJoin();   // review B1: the mouse back to the match, as the join captured it before M4
+            GD.Print($"CONNECTING: connected; the page is gone; mouse {Input.MouseMode}");
             return;
         }
         switch (OnlineRules.PageFor(n is not null, n?.ConnectionFailed == true, n is not null && n.JoinStatus is null or SmNet.ClientStatus.Connecting, n?.ServerAnswered == true))
@@ -92,8 +124,12 @@ public partial class ModelViewer
                 Input.MouseMode = Input.MouseModeEnum.Visible;
                 break;
             default:
-                if (layer.Visible) GD.Print("CONNECTING: the server answered; the map's loading screen takes over");
-                layer.Visible = false;
+                if (layer.Visible)
+                {
+                    layer.Visible = false;
+                    n?.CaptureMouseForJoin();   // review B1: the loading screen and the match have the mouse, as before M4
+                    GD.Print($"CONNECTING: the server answered; the map's loading screen takes over; mouse {Input.MouseMode}");
+                }
                 break;
         }
         if (_backHint is not null && layer.Visible) _backHint.Visible = false;   // the page has its own BACK
@@ -103,7 +139,7 @@ public partial class ModelViewer
     void CancelJoin()
     {
         GD.Print("CONNECTING: cancelled");
-        AtBlink(() => { if (_fromFrontEnd && _network is { } n && (n.ConnectionFailed || n.StillConnecting)) BackToFrontEnd(""); }, MenuBuilt);
+        AtBlink(() => { if (_fromFrontEnd && _network is not null) BackToFrontEnd(""); }, MenuBuilt);   // review N1: whatever the client reached meanwhile (a connected one leaves properly)
     }
 
     /// <summary>RETRY on a failed join: one new attempt with the same request (the loadout as it is now).</summary>
@@ -121,8 +157,9 @@ public partial class ModelViewer
     /// <summary>Esc or B while the page is up: CANCEL while connecting, BACK once failed (true: handled).</summary>
     bool ConnectingBack()
     {
-        if (_connectingPage is not { } page || _connectingLayer is not { Visible: true }) return false;
-        if (page.Phase == ConnectPhase.Connecting) CancelJoin(); else BackAtBlink();
+        if (_connectingPage is null) return false;
+        // Review C3: while still connecting (the page up, or hidden during the map load) Esc cancels without a message; a failed join goes Back with its reason.
+        if (_network is { ConnectionFailed: true }) BackAtBlink(); else CancelJoin();
         return true;
     }
 

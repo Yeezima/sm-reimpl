@@ -30,7 +30,7 @@ public sealed partial class OnlineRow : Button
         _label.Text = UiText.Row(label);
         _status.Text = status is { Length: > 0 } ? UiText.Small(status) : "";
         _status.Visible = _status.Text.Length > 0;
-        if (_status.Visible) Disabled = true;   // a row with a status word has no action in this build
+        if (_status.Visible) { Disabled = true; FocusMode = FocusModeEnum.None; }   // a row with a status word has no action in this build, and takes no focus (review C5)
         AddChild(_label); AddChild(_status);
         FocusEntered += Paint; FocusExited += Paint;
         MouseEntered += () => { _hover = true; Paint(); }; MouseExited += () => { _hover = false; Paint(); };
@@ -83,6 +83,8 @@ public sealed partial class OnlineRow : Button
 
     void Paint()
     {
+        var wantFocus = Disabled ? FocusModeEnum.None : FocusModeEnum.All;   // review C5: a disabled row (status word, or Host Local without a server) takes no focus
+        if (FocusMode != wantFocus) FocusMode = wantFocus;
         bool lit = (HasFocus() || _hover) && !Disabled;
         var ink = Disabled ? (_status.Visible ? UiText.Muted : UiText.Off) : lit ? UiText.InkOnGold : UiText.Bone;
         _label.AddThemeColorOverride("font_color", ink);

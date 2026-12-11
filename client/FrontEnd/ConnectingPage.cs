@@ -64,6 +64,7 @@ public sealed partial class ConnectingPage : ConceptPanelPage
         _preferred.Text = UiText.Caps(OnlineRules.PreferredLine(_join.Preferred));
         _emblem.Dim = false;
         Cancel.Visible = true; Retry.Visible = false; Back.Visible = false;
+        _railNote.Text = UiText.Small("Unavailable while connecting");
         Cancel.FocusLater();
     }
 
@@ -77,6 +78,7 @@ public sealed partial class ConnectingPage : ConceptPanelPage
         _preferred.Text = "";   // the failure's own line may take three lines; the preference is not news here
         _emblem.Dim = true;
         Cancel.Visible = false; Retry.Visible = true; Back.Visible = true;
+        _railNote.Text = UiText.Small("Unavailable");   // review N4: nothing is connecting any more
         Retry.FocusLater();
     }
 
@@ -93,7 +95,7 @@ public sealed partial class ConnectingPage : ConceptPanelPage
         HostScreens.Place(_phase, R(HostScreens.V(521f, 508f, 516f, 56f)), UiText.Role.Title);
         _phase.HorizontalAlignment = HorizontalAlignment.Center; _phase.AddThemeColorOverride("font_color", UiText.Bone);
         OnlineScreens.Note(_line, R(HostScreens.V(541f, 570f, 476f, 120f)), UiText.Bone);   // up to four lines (a failure's own line); the preference under a one-line check
-        _line.HorizontalAlignment = HorizontalAlignment.Center;
+        _line.HorizontalAlignment = HorizontalAlignment.Center; _line.MaxLinesVisible = 4; _line.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;   // review N8: a long refusal stays in its box (the whole line is in the log and on the page it returns to)
         OnlineScreens.Header(_preferred, R(HostScreens.V(521f, 628f, 516f, 34f)), HorizontalAlignment.Center);
         OnlineScreens.Header(_playersTag, R(HostScreens.V(1080f, 270f, 300f, 34f)));
         OnlineScreens.PlaceRule(_playersTop, R(HostScreens.V(1080f, 316f, 304f, 2f)));

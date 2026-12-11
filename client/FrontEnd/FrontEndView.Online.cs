@@ -4,6 +4,7 @@ using Godot;
 using SmClient.Customizer;
 using SmClient.Customizer.Model;
 using SmClient.Looks;
+using SmSim;
 
 namespace SmClient.FrontEnd;
 
@@ -23,6 +24,25 @@ public sealed partial class FrontEndView
 
     /// <summary>The page a cancelled or failed join returns to (<see cref="OnlineJoin.Origin"/>), set by the launcher before it makes the front end again; taken once.</summary>
     public static string? ReturnTo { get; set; }
+
+    /// <summary>Review C7: the cancelled or failed join was a spectator's (the SPECTATE row is not saved; it is seeded again on the return page); taken with <see cref="ReturnTo"/>.</summary>
+    public static bool ReturnSpectate { get; set; }
+
+    /// <summary>
+    /// The join choices of DIRECT JOIN's page (SIDE, CONTENT, SPECTATE, the active loadout). Review B2: hidden while the page serves WARFRONT's JOIN A FRIEND, which keeps its page of
+    /// before M4 (the plain address page, JOIN LOBBY, no CONNECTING page, the Warfront profile kept).
+    /// </summary>
+    System.Collections.Generic.List<Control> _choiceRows = new();
+
+    /// <summary>The address page as Classic's DIRECT JOIN (title, header and the join choices) or, from WARFRONT, as before M4.</summary>
+    void DressJoinPage()
+    {
+        if (OldOnlineMenu || _joinLocalPage is not ConceptPanelPage page) return;
+        bool warfront = _inExtras;
+        page.PlateTitle = warfront ? "Join lobby" : "Direct join";
+        page.Heading = warfront ? "Join local lobby" : "Direct join";
+        foreach (var c in _choiceRows) c.Visible = !warfront;
+    }
 
     OnlineMenuPage? _onlineMenu;
     PublicLobbyPage? _publicLobby;
@@ -103,7 +123,7 @@ public sealed partial class FrontEndView
         TryJoin(host, remember: false, new OnlineJoin(OnlineJoin.Public, "Versus  /  Public server", preferred, "Checking the configured server…", Identity()));
 
     /// <summary>The CONNECTING page's description of a direct join.</summary>
-    OnlineJoin? DirectOnline() => OldOnlineMenu ? null : new OnlineJoin(OnlineJoin.Direct, "Direct join", null, "Checking the address you entered…", Identity());
+    OnlineJoin? DirectOnline() => OldOnlineMenu || _inExtras ? null : new OnlineJoin(OnlineJoin.Direct, "Direct join", null, "Checking the address you entered…", Identity());
 
     /// <summary>After a cancelled or failed join: the page it started from, its join control focused, and the reason (if any) on it.</summary>
     void ReturnToOrigin(string origin)
@@ -111,6 +131,7 @@ public sealed partial class FrontEndView
         if (origin == OnlineJoin.Public && _publicLobby is not null) { ShowPage(_publicLobby); _publicLobby.JoinServer.FocusLater(); }
         else if (origin == OnlineJoin.Direct && _joinLocalPage is not null) { ShowPage(_joinLocalPage); _connectButton?.FocusLater(); }
         else return;
+        if (ReturnSpectate) { ReturnSpectate = false; _spectate?.SetIndex(1); _publicLobby?.Refresh(); }   // review C7
         if (_startMessage is { Length: > 0 }) Say(_startMessage, true);
     }
 
@@ -122,6 +143,7 @@ public sealed partial class FrontEndView
             case "online": if (_onlineMenu is null) return false; ShowPage(_onlineMenu); return true;
             case "public": if (_publicLobby is null) return false; ShowPage(_publicLobby); return true;
             case "private": if (_privateLobby is null) return false; ShowPage(_privateLobby); return true;
+            case "warfrontjoin": if (!ContentExtras.Compiled) return false; ExtrasShowEntry(); if (_joinLocalPage is not null) ShowPage(_joinLocalPage); return true;   // review B2 capture aid: WARFRONT's JOIN A FRIEND page
             case "connecting": case "connecting-failed": ShowConnectingDemo(name.EndsWith("failed", StringComparison.Ordinal)); return true;
             default: return false;
         }
@@ -134,7 +156,7 @@ public sealed partial class FrontEndView
     public ConnectingPage ShowConnectingDemo(bool failed)
     {
         HideAll();
-        void Back() { HideConnectDemo(); if (_publicLobby is not null) { ShowPage(_publicLobby); _publicLobby.JoinServer.FocusLater(); } }
+        void Back() { HideConnectDemo(); if (_publicLobby is not null) { ShowPage(_publicLobby); _publicLobby.JoinServer.FocusLater(); } else ShowMainMenu(); }   // review N6: no public lobby under --old-online-menu
         var page = new ConnectingPage(new OnlineJoin(OnlineJoin.Public, "Versus  /  Public server", PublicLobbyPage.Preferred, "Checking the configured server…", Identity()), Back, Back, Back) { Name = "ConnectingDemo" };
         AddChild(page);
         _connectDemo = page;

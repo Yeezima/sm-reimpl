@@ -60,6 +60,7 @@ public sealed partial class UiSelfTest
         var joinLocal = _front.JoinLocalPage!;
         var address = FindEdit(joinLocal);
         Check("direct join: DIRECT JOIN opens the address page with the remembered address", joinLocal.Visible && address?.Text == "10.0.0.9:27020", address?.Text ?? "null");
+        Check("direct join: titled DIRECT JOIN from ONLINE MENU", joinLocal is ConceptPanelPage { PlateTitle: "DIRECT JOIN" } && joinLocal.Heading == "DIRECT JOIN", (joinLocal as ConceptPanelPage)?.PlateTitle ?? "");
         Check("direct join: the page holds SIDE, CONTENT and SPECTATE", new[] { "SIDE", "CONTENT", "SPECTATE" }.All(t => FindButton(joinLocal, b => b.Text.Equals(t, StringComparison.OrdinalIgnoreCase)) is UiKit.MenuChoice));
         if (address is not null) address.Text = "not valid";
         setJoined(null);
@@ -108,7 +109,7 @@ public sealed partial class UiSelfTest
         Check("connecting: a failed join says why, with RETRY focused and BACK", connecting.Phase == ConnectPhase.Failed && connecting.PhaseText == "SERVER FULL" && connecting.LineText == "The server is full." && connecting.Retry.Visible && connecting.Back.Visible && !connecting.Cancel.Visible
             && GetViewport().GuiGetFocusOwner() == connecting.Retry, connecting.LineText);
         connecting.Back.EmitSignal(BaseButton.SignalName.Pressed); await Frames(4);
-        Check("connecting: BACK returns to the public lobby with JOIN SERVER focused", lobby.Visible && GetViewport().GuiGetFocusOwner() == lobby.JoinServer && !IsInstanceValid(connecting) || (lobby.Visible && connecting.IsQueuedForDeletion()));
+        Check("connecting: BACK returns to the public lobby with JOIN SERVER focused", lobby.Visible && GetViewport().GuiGetFocusOwner() == lobby.JoinServer && (!IsInstanceValid(connecting) || connecting.IsQueuedForDeletion()));
 
         // PRIVATE LOBBY (a fixture: not reachable from ONLINE MENU).
         _front.ShowMenuPage("private"); await Frames(4);

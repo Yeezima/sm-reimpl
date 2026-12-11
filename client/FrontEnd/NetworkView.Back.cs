@@ -22,6 +22,18 @@ public partial class NetworkView
     public ClientStatus? JoinStatus => _client?.Status;
     public bool LocalJoinError => _error != "";
 
+    /// <summary>
+    /// classic-ui-m4 review B1: the mouse back to the match once the CONNECTING page goes (it freed the mouse for its buttons), under the same conditions as the view's own capture when it
+    /// starts (never for a bot, a test window, a replay or an error).
+    /// </summary>
+    public void CaptureMouseForJoin()
+    {
+        if (!_bot && !ModelViewer.TestWindow && _demoPlayback is null && _error == "") Input.MouseMode = Input.MouseModeEnum.Captured;
+    }
+
+    /// <summary>classic-ui-m4 review B1 test aid (<c>--connect-input-test</c>): the view's own yaw and its own basic shots, to show a mouse motion turns and a first click fires.</summary>
+    public (float Yaw, int Shots) JoinInputProbe => (_yaw, _ownBasicShots);
+
     /// <summary>Why the server refused the join (null: not refused).</summary>
     public RejectReason? RejectedBecause => _client is { Status: ClientStatus.Rejected } c ? c.RejectedBecause : null;
 
