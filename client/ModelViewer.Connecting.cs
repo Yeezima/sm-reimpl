@@ -106,8 +106,8 @@ public partial class ModelViewer
         if (n is { ConnectionFailed: false, JoinStatus: SmNet.ClientStatus.Connected })
         {
             DropConnectingPage();
-            n.CaptureMouseForJoin();   // review B1: the mouse back to the match, as the join captured it before M4
-            GD.Print($"CONNECTING: connected; the page is gone; mouse {Input.MouseMode}");
+            string mouse = n.CaptureMouseForJoin();   // review B1: the mouse back to the match, as the join captured it before M4
+            GD.Print($"CONNECTING: connected; the page is gone; {mouse}");
             return;
         }
         switch (OnlineRules.PageFor(n is not null, n?.ConnectionFailed == true, n is not null && n.JoinStatus is null or SmNet.ClientStatus.Connecting, n?.ServerAnswered == true))
@@ -127,8 +127,8 @@ public partial class ModelViewer
                 if (layer.Visible)
                 {
                     layer.Visible = false;
-                    n?.CaptureMouseForJoin();   // review B1: the loading screen and the match have the mouse, as before M4
-                    GD.Print($"CONNECTING: the server answered; the map's loading screen takes over; mouse {Input.MouseMode}");
+                    string mouse = n?.CaptureMouseForJoin() ?? "no view";   // review B1: the loading screen and the match have the mouse, as before M4
+                    GD.Print($"CONNECTING: the server answered; the map's loading screen takes over; {mouse}");
                 }
                 break;
         }

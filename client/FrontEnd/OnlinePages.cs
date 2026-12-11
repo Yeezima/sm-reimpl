@@ -73,12 +73,15 @@ public sealed partial class OnlineRow : Button
     {
         if (Size.X <= 0f) return;
         float statusW = _status.Visible ? UiText.FontOf(UiText.Role.Small).GetStringSize(_status.Text, HorizontalAlignment.Left, -1, UiText.Px(UiText.Role.Small)).X : 0f;
-        float labelOff = UiText.CentreOffset(UiText.FontOf(UiText.Role.Row), UiText.Px(UiText.Role.Row));
-        float statusOff = UiText.CentreOffset(UiText.FontOf(UiText.Role.Small), UiText.Px(UiText.Role.Small));
+        // Review C6 (padding measured on captures): the painted plate's face sits a little low on plates under 56 board px (its bottom rim is the same art at a smaller height): one board px down there.
+        float low = _insetPx > 0f && Size.Y * 32f / _insetPx < 56f ? _insetPx / 32f : 0f;
+        float labelOff = UiText.CentreOffset(UiText.FontOf(UiText.Role.Row), UiText.Px(UiText.Role.Row)) + low;
+        float statusOff = UiText.CentreOffset(UiText.FontOf(UiText.Role.Small), UiText.Px(UiText.Role.Small)) + low;
         float right = Size.X - Inset - (statusW > 0f ? statusW + UiType.Snap(14) : 0f);
         _label.Position = new Vector2(Inset, labelOff); _label.Size = new Vector2(Mathf.Max(10f, right - Inset), Size.Y);
         _status.Position = new Vector2(Size.X - Inset - statusW, statusOff); _status.Size = new Vector2(statusW, Size.Y);
-        SetMeta(UiTextAudit.PadBoxMeta, new Rect2(Vector2.Zero, Size));
+        // The padding check judges a row with a status word as one line of ink (the label's inset against the word's); a plain row is a left-aligned label, listed but not judged.
+        if (_status.Visible) SetMeta(UiTextAudit.PadBoxMeta, new Rect2(Vector2.Zero, Size)); else if (HasMeta(UiTextAudit.PadBoxMeta)) RemoveMeta(UiTextAudit.PadBoxMeta);
     }
 
     void Paint()
@@ -89,7 +92,7 @@ public sealed partial class OnlineRow : Button
         var ink = Disabled ? (_status.Visible ? UiText.Muted : UiText.Off) : lit ? UiText.InkOnGold : UiText.Bone;
         _label.AddThemeColorOverride("font_color", ink);
         _status.AddThemeColorOverride("font_color", lit ? UiText.InkOnGold : UiText.Muted);
-        SetMeta(UiTextAudit.PadInkMeta, ink);
+        if (_status.Visible) SetMeta(UiTextAudit.PadInkMeta, ink);
         QueueRedraw();
     }
 

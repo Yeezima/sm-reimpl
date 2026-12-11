@@ -351,17 +351,17 @@ public sealed partial class FrontEndView : Control
         }
         _hostPage = host;
 
-        var joinLocal = new ConceptPanelPage("JoinLocalMenu", "Join local lobby", "Join lobby") { PrimaryTexts = ["CONNECT"] };   // classic-ui-m4: titled DIRECT JOIN when opened from ONLINE MENU (DressJoinPage)
+        var joinLocal = new ConceptPanelPage("JoinLocalMenu", "Join local lobby", "Join lobby") { PrimaryTexts = ["CONNECT"] };
         _address = new LineEdit { Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host, PlaceholderText = "host:port", MaxLength = 253, FocusMode = FocusModeEnum.All, SelectAllOnFocus = true, Name = "LobbyAddress" };
         _address.TextSubmitted += _ => JoinLocal();
         _address.TextChanged += _ => Say("");
         joinLocal.Rows.AddChild(UiKit.MenuField("Address", _address));
         joinLocal.Rows.AddChild(UiKit.MenuText("HOST OR HOST:PORT (DEFAULT PORT 27015)", UiKit.Grey));
-        if (!OldOnlineMenu) { foreach (var c in choices) joinLocal.Rows.AddChild(c); _choiceRows = choices; }   // classic-ui-m4: the join choices live here (hidden from WARFRONT's JOIN A FRIEND)
         joinLocal.Rows.AddChild(UiKit.MenuGap(0.5f));
-        joinLocal.Rows.AddChild(_connectButton = UiKit.MenuButton("Connect", JoinLocal));
+        joinLocal.Rows.AddChild(UiKit.MenuButton("Connect", JoinLocal));
         joinLocal.Rows.AddChild(UiKit.MenuButton("Back", () => ShowPage(UpPage)));
-        _joinLocalPage = joinLocal;
+        _joinLocalPage = joinLocal;   // the address page of before M4: WARFRONT's JOIN A FRIEND (and Classic's under --old-online-menu)
+        if (!OldOnlineMenu) BuildDirectJoinPage(choices);   // classic-ui-m4: Classic's DIRECT JOIN, its own page with the join choices (review B2: WARFRONT's page untouched)
 
         // The added mode's page (Warfront's, built by its partial when the row is pressed) is not built here.
 
@@ -371,7 +371,7 @@ public sealed partial class FrontEndView : Control
 
         BuildHostSettingsPages();   // classic-ui-1210 M1: GAME SETTINGS and MATCH RULES (FrontEndView.HostSettings.cs)
         if (!OldOnlineMenu) BuildOnlinePages(hostDisabled);   // classic-ui-m4: ONLINE MENU, the public lobby and the private lobby fixture
-        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }.Concat(OnlinePages)) { if (page is null) continue; page.Visible = false; AddChild(page); }
+        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _directJoinPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }.Concat(OnlinePages)) { if (page is null) continue; page.Visible = false; AddChild(page); }
         RefreshContent();
     }
 
@@ -450,7 +450,7 @@ public sealed partial class FrontEndView : Control
 
     void HideAll()
     {
-        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }.Concat(OnlinePages)) if (page is not null) page.Visible = false;
+        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _directJoinPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }.Concat(OnlinePages)) if (page is not null) page.Visible = false;
         HideConnectDemo();
         _controls?.Close();
         _creator!.Visible = false; _appearance!.Visible = false;
@@ -466,7 +466,8 @@ public sealed partial class FrontEndView : Control
         RefreshSummary();
         RefreshContent();
         if (page == _hostPage) _hostPanel?.FocusFirst();
-        else if (page == _joinLocalPage) { DressJoinPage(); _address!.Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host; _address.FocusLater(); }   // classic-ui-m4 review B2: DIRECT JOIN, or WARFRONT's page of before
+        else if (page == _joinLocalPage) { _address!.Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host; _address.FocusLater(); }
+        else if (page == _directJoinPage) { _directAddress!.Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host; _directAddress.FocusLater(); }   // classic-ui-m4
         else if (FocusOnline(page)) { }   // classic-ui-m4: the lobbies focus their own controls
         else
         {
@@ -712,7 +713,7 @@ public sealed partial class FrontEndView : Control
             else GD.Print("auto-join public: needs --host (never the configured server)");
             return;
         }
-        JoinLocal();
+        if (_directJoinPage is not null && !_inExtras) JoinDirect(); else JoinLocal();   // classic-ui-m4: Classic's DIRECT JOIN; WARFRONT's pages (and --old-online-menu) the address page
     }
 
     /// <summary>JOIN SERVER: the fixed address, nothing to type (<see cref="JoinTargets.PublicServer"/>).</summary>
@@ -723,7 +724,7 @@ public sealed partial class FrontEndView : Control
     {
         string host = _address!.Text.Trim();
         if (FrontEndSettings.ValidateHost(host) is { } problem) { Say(problem, true); _address.GrabFocus(); return; }
-        TryJoin(host, remember: true, DirectOnline());
+        TryJoin(host, remember: true);
     }
 
     void TryJoin(string host, bool remember, OnlineJoin? online = null)
