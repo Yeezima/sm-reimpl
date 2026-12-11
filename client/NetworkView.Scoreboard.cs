@@ -28,6 +28,15 @@ public partial class NetworkView
     /// <summary>Added content's one line over the scoreboard's score plates (Classic weather, W3: the active preset and its phase); left empty it draws none. Implemented in an <c>Extras/</c> folder.</summary>
     partial void ExtrasScoreboardNote(ref string note);
 
+    /// <summary>classic-ui-1210 M3: the window's title (the mode) when added content names its own (Warfront: WARFRONT); left empty the board names the Classic mode. Implemented in an <c>Extras/</c> folder.</summary>
+    partial void ExtrasScoreboardTitle(ref string title);
+
+    /// <summary>
+    /// classic-ui-1210 M3: a section added content draws inside the scoreboard's window under the rows (Warfront's PROGRESSION): its height in board pixels (0 none) and how it is drawn.
+    /// Implemented in an <c>Extras/</c> folder.
+    /// </summary>
+    partial void ExtrasScoreboardSection(ref float height, ref Action<Godot.Control, Godot.Rect2, float>? draw);
+
     /// <summary>On every new board, and while a listed player has no icon yet: the icons of players who joined since, the leavers forgotten.</summary>
     void ObserveJoinIcons()
     {
@@ -92,10 +101,16 @@ public partial class NetworkView
         ExtrasScoreboardNote(ref note);   // EXTRAS-HOOK: Classic weather's line over the plates (W3)
         var t = _summaryText;
         string score = _scoreWord;
+        // classic-ui-1210 M3 (board 07): the mode on the window's title plate, added content's section inside the window.
+        string title = "";
+        ExtrasScoreboardTitle(ref title);   // EXTRAS-HOOK: Warfront's title
+        if (title.Length == 0 && !single) title = board.Teams ? (_client.Match.Mode == GameMode.SeizeGround ? "SEIZE GROUND" : "ANNIHILATION") : "FREE FOR ALL";
+        float sectionH = 0f; Action<Godot.Control, Godot.Rect2, float>? section = null;
+        ExtrasScoreboardSection(ref sectionH, ref section);   // EXTRAS-HOOK: Warfront's PROGRESSION
         var frame = new ScoreboardView.ScoreboardFrame
         {
             SingleLabel = single && board.Teams ? "TOTAL SCORE" : "",
-            Note = note,
+            Note = note, Title = title, SectionHeight = section is null ? 0f : sectionH, DrawSection = section,
             Single = single, SingleScore = board.Teams,   // free-for-all: no side score; Musou Mode: the column's total
             Headers = assists ? [t.Kills, t.Deaths, t.Ratio, t.Assists, score, "PING"] : [t.Kills, t.Deaths, score, "PING"],
         };
@@ -110,7 +125,17 @@ public partial class NetworkView
             {
                 Score = side == Team.SpaceMarines ? match.MarineScore : side == Team.Chaos ? match.ChaosScore : entries.Sum(scoreOf),
                 Name = side == Team.SpaceMarines ? "SPACE MARINES" : side == Team.Chaos ? "CHAOS" : "",
+                Team = side,
             };
+            if (side != Team.None)
+            {
+                // Board 07: the faction's own emblem (the install's aquila or Chaos star), in the viewer's ally or enemy colour of the HUD's team colours (a spectator: the Space Marines as allies).
+                var sprite = side == Team.Chaos ? SmContent.HudSprites.ChaosStar : SmContent.HudSprites.Aquila;
+                column.Emblem = ScoreboardView.EmblemPicture(_hudView?.SidePiece(side)?.Texture, sprite);
+                var (ally, enemy) = SmClient.HudOptions.Current.TeamPair;
+                bool friendly = mine == Team.None ? side == Team.SpaceMarines : side == mine;
+                column.EmblemTint = new Godot.Color(friendly ? ally : enemy);
+            }
             foreach (var e in entries)
             {
                 string ratio = BattleRecord.Ratio(e.Kills, e.Deaths).ToString("0.0", CultureInfo.InvariantCulture);

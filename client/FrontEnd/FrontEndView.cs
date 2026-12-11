@@ -474,12 +474,21 @@ public sealed partial class FrontEndView : Control
 
     bool _opening = true, _messageProblem;
 
-    /// <summary>Screenshot aid (<c>--menu-screen scoreboard|scoreboard-single</c>): the Tab scoreboard over the menu background with made-up rows (two sides, or Musou's one column).</summary>
+    /// <summary>
+    /// Screenshot aid (<c>--menu-screen scoreboard|scoreboard-single</c>): the Tab scoreboard over the menu background with made-up rows (two sides, or one column). classic-ui-1210 M3: the window's title
+    /// SEIZE GROUND (one column: none), the install's faction emblems in the HUD's team colours, bare pings; <c>--board-rows a,b</c> sets the rows per side (default 8,8; the single column takes a),
+    /// <c>--board-side chaos</c> views from the Chaos side (Chaos first, the own row there), <c>--board-icons</c> gives the rows made-up shoulder emblems.
+    /// </summary>
     void ShowScoreboardDemo(bool single)
     {
         HideAll();
         var view = new ScoreboardView { Name = "ScoreboardDemo" };
         string[] names = ["Praetor_Valen", "Brother Castus", "Sgt. Aurelian", "Lexicanum", "Thrall of Khorne", "Iron Warrior 7", "Apothecary Dray", "Cadian_Jack"];
+        int[] rows = [8, 8];
+        if (_args.GetValueOrDefault("board-rows") is { } spec && spec.Split(',') is { Length: >= 1 } parts)
+            for (int k = 0; k < Math.Min(2, parts.Length); k++) if (int.TryParse(parts[k], out int n)) rows[k] = Math.Clamp(n, 0, 16);
+        bool chaosView = string.Equals(_args.GetValueOrDefault("board-side"), "chaos", StringComparison.OrdinalIgnoreCase);
+        bool withIcons = _args.ContainsKey("board-icons");
         // Made-up shoulder emblems (grey, like the real board's): a ring, a cross, a diamond, a bar.
         var icons = new Texture2D[4];
         for (int k = 0; k < 4; k++)
@@ -493,21 +502,51 @@ public sealed partial class FrontEndView : Control
             }
             icons[k] = ImageTexture.CreateFromImage(img);
         }
-        ScoreboardView.Side Make(int score, int n, int me, string sideName, bool mine)
+        var art = new HudArt(_services.GameDir);
+        var (ally, enemy) = HudOptions.Current.TeamPair;
+        var mine = chaosView ? SmSim.Team.Chaos : SmSim.Team.SpaceMarines;
+        ScoreboardView.Side Make(int score, int n, int me, SmSim.Team team, bool mineSide)
         {
-            var side = new ScoreboardView.Side { Score = score, Name = sideName, Emblem = icons[me % 4] };
+            var sprite = team == SmSim.Team.Chaos ? SmContent.HudSprites.ChaosStar : SmContent.HudSprites.Aquila;
+            var side = new ScoreboardView.Side
+            {
+                Score = score, Name = single ? "" : team == SmSim.Team.Chaos ? "CHAOS" : "SPACE MARINES", Team = single ? SmSim.Team.None : team,
+                Emblem = single ? null : ScoreboardView.EmblemPicture(art.Texture(sprite.Texture), sprite), EmblemTint = new Color(team == mine ? ally : enemy),
+            };
             for (int i = 0; i < n; i++)
             {
                 int k = 22 - i * 3, d = 4 + i * 2;
-                side.Rows.Add(new ScoreboardView.Row { Name = names[(i + (single ? 0 : me)) % names.Length], Icon = icons[(i + me) % 4], Me = mine && i == 1, SkillStep = i >= 4 ? (i + me) % 5 + 1 : 0, Cells = [k.ToString(), d.ToString(), (k / (double)d).ToString("0.0"), (i + 2).ToString(), (k * 100 + 50).ToString(), (24 + i * 7) + "ms"] });
+                string ping = i == 6 ? SmNet.RttEstimator.Display(-1) : (24 + i * 7).ToString();   // one unknown ping (the em dash)
+                side.Rows.Add(new ScoreboardView.Row { Name = names[(i + (single ? 0 : me)) % names.Length], Icon = withIcons ? icons[(i + me) % 4] : null, Me = mineSide && i == 1, SkillStep = i >= 4 ? (i + me) % 5 + 1 : 0, Cells = [k.ToString(), d.ToString(), (k / (double)d).ToString("0.0"), (i + 2).ToString(), (k * 100 + 50).ToString(), ping] });
             }
             return side;
         }
-        var frame = new ScoreboardView.ScoreboardFrame { Single = single, SingleScore = true, SingleLabel = single ? "TOTAL SCORE" : "", Headers = ["KILLS", "DEATHS", "RATIO", "ASSISTS", "SCORE", "PING"] };
-        frame.Sides.Add(Make(single ? 5200 : 41, single ? 4 : 8, 0, "SPACE MARINES", true));
-        if (!single) frame.Sides.Add(Make(37, 8, 3, "CHAOS", false));
+        var frame = new ScoreboardView.ScoreboardFrame { Single = single, SingleScore = true, SingleLabel = single ? "TOTAL SCORE" : "", Title = single ? "WARFRONT" : "SEIZE GROUND", Headers = ["KILLS", "DEATHS", "RATIO", "ASSISTS", "SCORE", "PING"] };
+        if (single) frame.Sides.Add(Make(5200, rows[0], 0, SmSim.Team.SpaceMarines, true));
+        else
+        {
+            var marines = Make(41, rows[0], 0, SmSim.Team.SpaceMarines, !chaosView);
+            var chaos = Make(37, rows[1], 3, SmSim.Team.Chaos, chaosView);
+            frame.Sides.Add(chaosView ? chaos : marines);
+            frame.Sides.Add(chaosView ? marines : chaos);
+        }
         view.Frame = frame;
         AddChild(view);
+        // The install's art loads in the background: the emblems are filled in once it is there (a tenth of a second at a time, as the live board does each frame).
+        void FillEmblems()
+        {
+            if (!IsInstanceValid(view)) return;
+            bool missing = false;
+            foreach (var side in frame.Sides)
+            {
+                if (side.Team == SmSim.Team.None || side.Emblem is not null) continue;
+                var sprite = side.Team == SmSim.Team.Chaos ? SmContent.HudSprites.ChaosStar : SmContent.HudSprites.Aquila;
+                side.Emblem = ScoreboardView.EmblemPicture(art.Texture(sprite.Texture), sprite);
+                missing |= side.Emblem is null && art.Art is null && art.Error.Length == 0;   // still loading (a missing sprite once loaded stops the wait)
+            }
+            if (missing) GetTree().CreateTimer(0.1).Timeout += FillEmblems;
+        }
+        FillEmblems();
     }
 
     /// <summary>The CHOOSE LOADOUT of the screenshot aid and the self-test (null until shown).</summary>

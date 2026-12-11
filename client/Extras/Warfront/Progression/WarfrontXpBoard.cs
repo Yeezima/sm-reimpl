@@ -37,8 +37,66 @@ public sealed partial class WarfrontXpBoard : Control
 
     public override void _Process(double delta) { if (Visible) QueueRedraw(); }
 
+    /// <summary>
+    /// classic-ui-1210 M3: the section's height in the scoreboard's window (board pixels at 1600 x 900): the header strip, the LEVEL row, the counters' strip and their row, at the board's 30 and 32.
+    /// </summary>
+    public const float SectionHeight = BoardHead * 2f + BoardRow * 2f + 2f;
+    const float BoardHead = 30f, BoardRow = 32f, BoardInset = 12f;
+
+    /// <summary>Whether the section has something to show now (the scoreboard reserves its room only then).</summary>
+    public bool HasSection => _model.HasProgress && !_model.OfferOpen;
+
+    /// <summary>
+    /// classic-ui-1210 M3: the section drawn by the scoreboard inside its window (<see cref="ScoreboardView.ScoreboardFrame.DrawSection"/>), in the scoreboard's own pieces and the menus' ramp:
+    /// tags in Oswald 15 px gold on the header strips (PROGRESSION, the cards to pick, the counters' names), the level, the XP and the counts in the row face at 20 px, the XP bar between them.
+    /// <paramref name="r"/> is in window pixels, <paramref name="s"/> window pixels per board pixel.
+    /// </summary>
+    public void DrawSection(Control c, Rect2 r, float s)
+    {
+        if (!HasSection) return;
+        var m = _model;
+        var style = WarfrontStyle.Board;
+        var tag = UiText.HeadFont;
+        var row = UiText.RowFont;
+        int Px(int boardPx) => Math.Max(8, UiType.Snap((int)MathF.Round(boardPx * s)));
+        void Line(Font font, string text, float x, float cy, int boardPx, Color colour, int align)
+        {
+            if (text.Length == 0) return;
+            int px = Px(boardPx);
+            float tw = font.GetStringSize(text, HorizontalAlignment.Left, -1, px).X;
+            float left = align < 0 ? x : align == 0 ? x - tw / 2f : x - tw;
+            c.DrawString(font, new Vector2(MathF.Round(left), MathF.Round(cy + (font.GetAscent(px) - font.GetDescent(px)) / 2f + UiText.CentreOffset(font, px))), text, HorizontalAlignment.Left, -1, px, colour);
+        }
+        float x0 = r.Position.X, w = r.Size.X, y = r.Position.Y, head = BoardHead * s, rowH = BoardRow * s, inset = BoardInset * s;
+        style.Table(c, new Rect2(x0, y, w, r.Size.Y), s);
+
+        style.HeaderStrip(c, new Rect2(x0, y, w, head), s);
+        Line(tag, "PROGRESSION", x0 + inset, y + head / 2f, 15, UiText.HeaderGold, -1);
+        if (m.Pending > 0) Line(tag, m.Pending == 1 ? "1 CARD TO PICK" : $"{m.Pending} CARDS TO PICK", x0 + w - inset, y + head / 2f, 15, UiText.HeaderGold, 1);
+        y += head + s;
+
+        style.Row(c, new Rect2(x0, y, w, rowH), false, false, s);
+        string level = UiText.TitleCaseIfCaps(m.LevelText);
+        Line(row, level, x0 + inset, y + rowH / 2f, 20, UiText.Bone, -1);
+        string xp = m.XpText;
+        float xpW = row.GetStringSize(xp, HorizontalAlignment.Left, -1, Px(20)).X;
+        float barX = x0 + 150f * s, barRight = x0 + w - inset - xpW - 20f * s;
+        WarfrontProgressDraw.Bar(c, new Rect2(barX, y + (rowH - 12f * s) / 2f, barRight - barX, 12f * s), m.XpFraction, BoardStyle.Gold);
+        Line(row, xp, x0 + w - inset, y + rowH / 2f, 20, UiText.Bone, 1);
+        y += rowH;
+
+        style.HeaderStrip(c, new Rect2(x0, y, w, head), s);
+        int counters = WarfrontProgressModel.CounterLabels.Length;
+        float cell = (w - 2f * inset) / counters;
+        for (int i = 0; i < counters; i++) Line(tag, WarfrontProgressModel.CounterLabels[i], x0 + inset + (i + 0.5f) * cell, y + head / 2f, 15, UiText.HeaderGold, 0);
+        y += head;
+        style.Row(c, new Rect2(x0, y, w, rowH), true, false, s);
+        for (int i = 0; i < counters; i++) Line(row, m.CardCounts[i].ToString(System.Globalization.CultureInfo.InvariantCulture), x0 + inset + (i + 0.5f) * cell, y + rowH / 2f, 20, UiText.Bone, 0);
+    }
+
     public override void _Draw()
     {
+        if (!ScoreboardView.Old) return;   // classic-ui-1210 M3: the scoreboard draws the section inside its window (DrawSection); this standalone table is the --old-scoreboard look
         if (!_shown || !_model.HasProgress || _model.OfferOpen) return;
         var m = _model;
         float x0 = (StageW - SingleWidth) / 2f, w = SingleWidth;

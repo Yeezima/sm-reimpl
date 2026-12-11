@@ -102,6 +102,7 @@ public partial class MatchSummaryView : Control
     {
         Name = "MatchSummary";
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;   // classic-ui-1210 M3: the painted window is drawn at about 0.4 of its picture
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
     }
@@ -117,12 +118,14 @@ public partial class MatchSummaryView : Control
     public void SetScreen(CountUpData? countUp, SummaryData? summary, double time)
     {
         _countUp = countUp; _summary = summary; _time = time;
+        SelfModulate = new Color(1f, 1f, 1f, BoardFade());   // classic-ui-1210 M3: the window fades in as one (no effect under --old-scoreboard)
         bool any = countUp is not null || summary is not null;
         Visible = any;
         if (any) QueueRedraw();
     }
 
-    public override void _Draw()
+    /// <summary>The drawing of before classic-ui-1210 M3 (<c>--old-scoreboard</c>): the 1280 x 720 stage's steel panel.</summary>
+    void DrawOld()
     {
         if (_font is null) return;
         float s = Math.Min(Size.Y / Stage, Size.X / 1280f);   // the 1280x720 stage fitted inside the window (a narrow window shrinks, never overflows)
