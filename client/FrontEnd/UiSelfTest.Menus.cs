@@ -575,6 +575,12 @@ public sealed partial class UiSelfTest
         _front.ShowMenuPage("joinlocal");
         await Frames(4);
         CheckPage($"fit {at}: join local lobby", _front.JoinLocalPage!, view);
+        if (_front.DirectJoinPage is { } directPage)   // classic-ui-m4: Classic's DIRECT JOIN with the join choices
+        {
+            _front.ShowMenuPage("directjoin");
+            await Frames(4);
+            CheckPage($"fit {at}: direct join", directPage, view);
+        }
         foreach (var tab in new[] { "graphics", "sound", "controls", "interface" })
         {
             _front.ShowMenuPage(tab);
