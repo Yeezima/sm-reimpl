@@ -133,6 +133,9 @@ public class PublicTextGuardTests
     {
         string root = Root();
         var files = TrackedFiles(root);
+        // In CI a failing git ls-files must fail the gate, not pass it silently (review 2026-12-11; GitHub Actions sets GITHUB_ACTIONS).
+        if (files is null && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")))
+            Assert.Fail("git ls-files failed in CI: the public-text guard scanned nothing");
         if (files is null) return;   // no git here (the source zip): the release scan's job
         Assert.True(files.Count > 100, $"git ls-files listed {files.Count} files");
 

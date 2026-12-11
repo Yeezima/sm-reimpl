@@ -105,6 +105,15 @@ public class ClassChangeInMatchTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Choose_loadouts_result_line_is_short_and_names_the_class()
+    {
+        // classic-ui-m2 review C3: one short line over the tray; the full sentence stays in the tooltip and the banner.
+        Assert.Equal("Next spawn: Tactical Marine", PickerRules.NextSpawnLine("Tactical Marine", false));
+        Assert.Equal("Next spawn: Devastator (not saved)", PickerRules.NextSpawnLine("Devastator", true));
+        Assert.True(PickerRules.NextSpawnLine("Chaos Space Marine", true).Length < PickerRules.ActivatedText("Chaos Space Marine", "Chaos", null, null).Length);
+    }
+
+    [Fact]
     public void Closing_the_menu_sends_only_a_saved_active_loadout_that_changed()
     {
         var assault = new LoadoutKey(new LoadoutChoice(0), AppearanceCode.Default, AppearanceCode.Default);

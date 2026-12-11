@@ -78,6 +78,15 @@ public static class LoadoutRows
     public static IReadOnlyList<string> CarriedWeapons(CustomizationCatalog catalog, ClassOptions options, CustomClass? custom) =>
         new[] { "primary", "pistol", "melee" }.Select(s => Effective(catalog, options, s, custom)).OfType<LoadoutItem>().Select(i => ProfileWire.Neutral(i.Name)).ToList();
 
+    /// <summary>classic-ui-m2 (board 10-armoury-empty): the mark of a weapon row that holds no item.</summary>
+    public enum NoneMark { Item, Padlock, SocketDash }
+
+    /// <summary>
+    /// classic-ui-m2 review C5: which mark a weapon row wears, by its fixed state, not its words: an item row keeps its picture; a row with no item that the class fixes (the jump pack classes' primary, the
+    /// Devastator's / Havoc's melee) the padlock; a None the player may choose (the Weapon Versatility second primary, "None (not in this build)") the socket and dash.
+    /// </summary>
+    public static NoneMark MarkOf(OptionRow row) => row.Id.Length > 0 ? NoneMark.Item : row.Selectable ? NoneMark.SocketDash : NoneMark.Padlock;
+
     public static string PrimaryHeading(string role) => role == "heavy" ? "HEAVY WEAPON" : "PRIMARY WEAPON";
 
     /// <summary>The weapon step: primary (or heavy), sidearm and melee.</summary>
@@ -93,7 +102,7 @@ public static class LoadoutRows
             if (choices.Items.Count == 0)
             {
                 // The Assault class has no primary; the Devastator no melee weapon: say so instead of leaving a gap.
-                string none = key == "primary" ? "None (jump pack class)" : "None";
+                string none = key == "primary" ? "None (Jump Pack Class)" : "None";   // classic-ui-m2 review nit 3: Title Case, as the row level is (the card showed it as written)
                 sections.Add(new OptionSection(key, heading, false, [new OptionRow("", none, "", true, true, false, Unlock.Open, "")], null));
                 continue;
             }

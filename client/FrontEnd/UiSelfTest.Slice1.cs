@@ -208,7 +208,7 @@ public sealed partial class UiSelfTest
             var perk2 = Card("PERK 2"); var tile2 = FindButton(creator, b => b.Name == "ArmTile2");
             Check("slice1 armoury: six cards keep the letters inside the bevel too", cards.Count == 6 && cards.All(b => Bevel(b) == ""), string.Join("; ", cards.Select(Bevel).Where(x => x != "")));
             // Owner item 27 (2026-12-09, "badge when empty"): an empty perk slot shows the four-point badge, as built; the No Perk icon stays only in the picker's explicit NO PERK choice (no separate explicit-none state).
-            Check("slice1 armoury: an unassigned perk 2 shows the empty-perk badge, not the No Perk icon (owner item 27)", perk2 is not null && Pic(perk2) == ConceptArt.Get(EmptySlotGlyphs.Perk) && Pic(perk2) != ConceptArt.Get("no-perk"));
+            Check("slice1 armoury: an unassigned perk 2 shows the empty-perk glyph (the \"?\" since 2026-12-10), not the No Perk icon (owner item 27)", perk2 is not null && Pic(perk2) == ConceptArt.Get(EmptySlotGlyphs.Perk) && Pic(perk2) != ConceptArt.Get("no-perk"));
             Check("slice1 armoury: ... on the rail tile too", tile2 is not null && tile2.GetChildren().OfType<TextureRect>().Any(t => t.Texture == ConceptArt.Get(EmptySlotGlyphs.Perk)),
                 tile2 is null ? "no tile" : $"{tile2.Text} vis {tile2.IsVisibleInTree()} pics {string.Join(",", tile2.GetChildren().OfType<TextureRect>().Select(t => t.Texture is null ? "null" : $"{t.Texture.GetWidth()}x{t.Texture.GetHeight()}"))} want {ConceptArt.Get(EmptySlotGlyphs.Perk)?.GetWidth()}");
             Check("slice1 armoury: perk 1 (the class default) keeps its own picture", Card("PERK 1") is { } p1 && !glyphs.Contains(Pic(p1)));
