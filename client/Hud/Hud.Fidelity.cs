@@ -270,6 +270,9 @@ public sealed partial class Hud
                 var mid = new Vector2(row.Xs[i] + ScoreMarkerArtCentre.X, slotY + ScoreMarkerArtCentre.Y);
                 var at = lifted * new Transform2D(0f, mid) * new Transform2D(0f, new Vector2(rowScale, rowScale), 0f, Vector2.Zero) * new Transform2D(0f, -mid)
                     * new Transform2D(0f, new Vector2(row.Xs[i] - slotX, 0f));
+                // classic-ui-1210 M5f (owner 2026-12-12: "slightly lower the chaos icons in the triangle capture point icons pinned"): under NEW icons a Chaos-held point's icon in the row sits
+                // PointHudRules.RowChaosDrop movie px lower (the data places the star that much higher than the Marine emblem); --old-chaos-icon keeps the data's place.
+                if (!banners && PointIconsNew && !OldChaosIcon && PointLabel(point).Contains("chaos", StringComparison.Ordinal)) at *= new Transform2D(0f, new Vector2(0f, PointHudRules.RowChaosDrop));
                 probeXs[i] = (lifted * mid).X;
                 if (!pts.RowVisible) continue;
                 if (banners)
