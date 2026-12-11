@@ -7,7 +7,7 @@ the hard rules in CLAUDE.md and the worker rules still apply in full. It catches
 globs, variables and other indirection are not caught.
 
 Modes (first argument):
-  base      every agent: no tool call may name config/local.json (it holds live tokens; CLAUDE.md hard rules). For tools
+  base      every agent: no tool call may name config/local.json (it holds live secrets; CLAUDE.md hard rules). For tools
             it does not know (MCP tools such as a terminal), the command- and path-like inputs are checked too.
   tester    base, and Write/Edit never land in an sm-reimpl checkout or worktree (testers report defects; product and
             test code go back to the developer, lead protocol section 9.1). Notes, evidence and agent-coordination
@@ -325,11 +325,11 @@ def decide(mode, tool, tool_input, cwd, home, write_roots=None):
     if tool in ("Bash", "PowerShell"):
         texts.append(str(tool_input.get("command") or ""))
     if any(LOCAL_JSON.search(t) for t in texts):
-        return "config/local.json holds live tokens: never open, read, grep, copy or name it (CLAUDE.md hard rules)"
+        return "config/local.json holds live secrets: never open, read, grep, copy or name it (CLAUDE.md hard rules)"
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
     path = None
     if tool in WRITE_TOOLS and target:
-        path = target if os.path.isabs(target) else os.path.join(cwd or os.getcwd(), target)
+        path = os.path.abspath(target if os.path.isabs(target) else os.path.join(cwd or os.getcwd(), target))
         if has_segment(path, "steamapps"):
             return "the game install (a steamapps folder) is read-only: never write inside it (CLAUDE.md hard rules)"
     if mode == "base":
@@ -407,6 +407,7 @@ def self_test():
         expect(True, "readonly", "Edit", {"file_path": note_file})
         expect(True, "readonly", "Write", {"file_path": os.path.join(scratch, "review-x", "notes.md")})
         expect(True, "readonly", "Write", {"file_path": os.path.join(tmp, "data", "side-session-notes", "s", "r.md")})
+        expect(False, "readonly", "Write", {"file_path": os.path.join(tmp, "data", "side-session-notes", "..", "x.lock")})
         for elsewhere in (os.path.join(tmp, "localappdata", "sm-reimpl", "full-test.lock"),
                           os.path.join(tmp, "localappdata", "sm-reimpl", "pc-line", "slot1.json"),
                           os.path.join(tmp, "appdata", "Start Menu", "Programs", "Startup", "x.cmd"),
