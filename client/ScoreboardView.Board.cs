@@ -341,9 +341,19 @@ public sealed partial class ScoreboardView
                 if (row.Icon is { } icon) DrawTextureRect(icon, BR(x + colL, ry + (Pitch - IconBox) / 2f, IconBox, IconBox), false);
                 nl += IconBox + IconGap;
             }
-            float cx = x + (nl + colR) / 2f, cy = ry + Pitch / 2f;
-            Text(_regular!, shown, cx, cy, CellPx, ink, 0);
-            if (dots) BoardPips(cx - BPipsW / 2f, MathF.Min(cy + cap / 2f + DotsGap + BPip / 2f, ry + Pitch - 1.5f - BPip / 2f), row.SkillStep);
+            float cy = ry + Pitch / 2f, dotsY = MathF.Min(cy + cap / 2f + DotsGap + BPip / 2f, ry + Pitch - 1.5f - BPip / 2f);
+            if (f.NamesLeft)
+            {
+                // Owner 2026-12-11 ("Left, by its icon", Warfront only): the name starts right after the emblem column, its dots under its start.
+                Text(_regular!, shown, x + nl, cy, CellPx, ink, -1);
+                if (dots) BoardPips(x + nl, dotsY, row.SkillStep);
+            }
+            else
+            {
+                float cx = x + (nl + colR) / 2f;
+                Text(_regular!, shown, cx, cy, CellPx, ink, 0);
+                if (dots) BoardPips(cx - BPipsW / 2f, dotsY, row.SkillStep);
+            }
             for (int i = 0; i < cols.Length && i < row.Cells.Length; i++) Text(_regular!, row.Cells[i], x + cols[i].X + cols[i].W / 2f, ry + Pitch / 2f, CellPx, ink, 0);
         }
     }

@@ -37,6 +37,9 @@ public partial class NetworkView
     /// </summary>
     partial void ExtrasScoreboardSection(ref float height, ref Action<Godot.Control, Godot.Rect2, float>? draw);
 
+    /// <summary>classic-ui-1210 M3 (owner 2026-12-11, "Left, by its icon"): added content puts the names at the left of their column (Warfront); the Classic board keeps them centred. Implemented in an <c>Extras/</c> folder.</summary>
+    partial void ExtrasScoreboardNamesLeft(ref bool left);
+
     /// <summary>On every new board, and while a listed player has no icon yet: the icons of players who joined since, the leavers forgotten.</summary>
     void ObserveJoinIcons()
     {
@@ -107,6 +110,8 @@ public partial class NetworkView
         title = ScoreboardView.TitleFor(title, board.Teams, single, _client.Match.Mode == GameMode.SeizeGround);   // M3 review C2: a free-for-all (no teams) is named too
         float sectionH = 0f; Action<Godot.Control, Godot.Rect2, float>? section = null;
         ExtrasScoreboardSection(ref sectionH, ref section);   // EXTRAS-HOOK: Warfront's PROGRESSION
+        bool namesLeft = false;
+        ExtrasScoreboardNamesLeft(ref namesLeft);   // EXTRAS-HOOK: Warfront's names by their icons
         var frame = new ScoreboardView.ScoreboardFrame
         {
             SingleLabel = single && board.Teams ? "TOTAL SCORE" : "",
@@ -115,6 +120,7 @@ public partial class NetworkView
             // Owner 2026-12-11 (decisions/2026-12-11-m3-scoreboard-names-and-frame.md): the new look drops RATIO and ASSISTS (KILLS, DEATHS, SCORE, PING); --old-scoreboard keeps its six.
             Headers = assists && ScoreboardView.Old ? [t.Kills, t.Deaths, t.Ratio, t.Assists, score, "PING"] : [t.Kills, t.Deaths, score, "PING"],
             Templates = ["00", "00", "0000", "000"],
+            NamesLeft = namesLeft,
         };
         var mine = _client.Predicted.Team;
         IEnumerable<Team> sides = single ? [Team.None] : mine == Team.Chaos ? [Team.Chaos, Team.SpaceMarines] : [Team.SpaceMarines, Team.Chaos];

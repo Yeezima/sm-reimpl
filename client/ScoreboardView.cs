@@ -50,6 +50,8 @@ public sealed partial class ScoreboardView : Control
         public string[] Headers = [];
         /// <summary>classic-ui-1210 M3 (T1): each column's digit template, in the order of <see cref="Headers"/> (KILLS 00, DEATHS 00, SCORE 0000, PING 000); null takes the positional default.</summary>
         public string[]? Templates;
+        /// <summary>Owner 2026-12-11 ("Left, by its icon"): the names start at the name column's left, next to the emblem column, instead of its middle (Warfront's one-column board; Classic boards stay centred).</summary>
+        public bool NamesLeft;
         /// <summary>The words over the single column's total (RUN SCORE in Musou Mode); empty draws none.</summary>
         public string SingleLabel = "";
         /// <summary>A line of small text (added content's note: Classic weather, W3): under the window since M3, wrapped to its inner width (above the score plates under --old-scoreboard); empty draws none.</summary>

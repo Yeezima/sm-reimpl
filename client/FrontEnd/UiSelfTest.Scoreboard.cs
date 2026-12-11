@@ -56,7 +56,7 @@ public sealed partial class UiSelfTest
             var view = new ScoreboardView { Name = "SelfTestBoard" };
             var frame = new ScoreboardView.ScoreboardFrame { Single = single, SingleScore = true, SingleLabel = single ? "TOTAL SCORE" : "", Title = single ? "WARFRONT" : "SEIZE GROUND", Headers = ["KILLS", "DEATHS", "SCORE", "PING"], Templates = ["00", "00", "0000", "000"] };
             bool drawn = false;
-            if (section > 0f) { frame.SectionHeight = section; frame.DrawSection = (_, _, _) => drawn = true; }
+            if (section > 0f) { frame.SectionHeight = section; frame.DrawSection = (_, _, _) => drawn = true; frame.NamesLeft = true; }   // the Warfront-like board: names by their icons
             for (int s = 0; s < (single ? 1 : 2); s++)
             {
                 var side = new ScoreboardView.Side { Score = 10 + s, Name = s == 0 ? "SPACE MARINES" : "CHAOS" };
