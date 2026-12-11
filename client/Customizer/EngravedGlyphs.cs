@@ -124,8 +124,13 @@ public static class EngravedGlyphs
 /// </summary>
 public static class EmptySlotGlyphs
 {
-    public const string None = "empty-none", Equipment = "empty-equipment", Pistol = "empty-pistol", Ranged = "empty-ranged", SecondRanged = "empty-second-ranged", Melee = "empty-melee", Perk = "empty-perk";
-    public static readonly string[] All = [None, Equipment, Pistol, Ranged, SecondRanged, Melee, Perk];
+    public const string None = "empty-none", Equipment = "empty-equipment", Pistol = "empty-pistol", Ranged = "empty-ranged", SecondRanged = "empty-second-ranged", Melee = "empty-melee", PerkStar = "empty-perk", PerkQuery = "empty-perk-query";
+    /// <summary>
+    /// The empty perk slot's glyph: a plain "?" (owner, 2026-12-10, on the M1 Armoury: "Make the no perk selected placeholder simply show a ?"; it replaces the approved board's open four-point badge), the badge under
+    /// <c>--old-menu-text</c>. Ours.
+    /// </summary>
+    public static string Perk => UiText.Old ? PerkStar : PerkQuery;
+    public static readonly string[] All = [None, Equipment, Pistol, Ranged, SecondRanged, Melee, PerkStar, PerkQuery];
 
     /// <summary>The glyph of an empty weapon section (<c>LoadoutRows</c> keys): primary or heavy, sidearm, melee, the Weapon Versatility second primary; the socket and dash for anything else.</summary>
     public static string ForSection(string key) => key switch { "primary" => Ranged, "pistol" => Pistol, "melee" => Melee, "second" => SecondRanged, "equipment" => Equipment, _ => None };

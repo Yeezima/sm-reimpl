@@ -4,7 +4,7 @@ using SmClient.Customizer;
 namespace SmClient.Extras.Warfront;
 
 /// <summary>
-/// The one look of Warfront's in-match and ship screens (owner, 2026-11-20: "the exact style of the existing main menu, options, classic pvp, armory UI"): the concept's lettering (<see cref="UiKit.ConceptFont"/>), the sizes of
+/// The one look of Warfront's in-match and ship screens (owner, 2026-11-20: "the exact style of the existing main menu, options, classic pvp, armory UI"): the concept's lettering (<see cref="UiKit.ConceptFontOld"/>: the squeezed Oswald capitals; classic-ui-1210 M1 moved the menus to the ramp and left every in-match screen as it was), the sizes of
 /// the one table (<see cref="UiType"/>: siblings share a size), the Steel palette, and the painted pieces the Tab scoreboard already draws with (<see cref="BoardStyle"/>: the opt-plate art, the recessed table, the dark strip).
 /// Every Warfront panel laid out in the 1920 by 1080 design space asks here instead of drawing flat rectangles or choosing a colour. Sizes are design pixels (the panels sit in <see cref="WarfrontUiFit"/> or in the menu's virtual space,
 /// both of which scale them), so they are the table's own numbers, not <see cref="UiType.Px"/>. Ours (spec "Warfront panel style").
@@ -28,7 +28,7 @@ public static class WarfrontStyle
     /// <summary>Puts the concept lettering, the level <paramref name="size"/> and the ink on a label; <paramref name="outline"/> adds the dark outline of a readout that lies over the field.</summary>
     public static T Skin<T>(T l, int size, Color? ink = null, bool outline = false) where T : Label
     {
-        l.AddThemeFontOverride("font", UiKit.ConceptFont());
+        l.AddThemeFontOverride("font", UiKit.ConceptFontOld());   // classic-ui-1210 M1 review repairs (B2): the in-match HUD keeps the lettering of before M1
         l.AddThemeFontSizeOverride("font_size", size);
         l.AddThemeColorOverride("font_color", ink ?? Ink);
         if (outline)
@@ -45,7 +45,7 @@ public static class WarfrontStyle
         float cpx = b.Size.Y > 0f ? b.Size.Y / 26f : 1.6f;   // the plate art is 26 concept px high: the text inset (4 x 2 concept px past the bevel, R1) scales with the plate's height
         b.TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps;
         b.Alignment = HorizontalAlignment.Center;
-        b.AddThemeFontOverride("font", UiKit.ConceptFont());
+        b.AddThemeFontOverride("font", UiKit.ConceptFontOld());
         b.AddThemeConstantOverride("outline_size", 0);
         if (PaintedButtons.Apply(b, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(3, -0.5f, 3, -0.5f), new PaintedButtons.Pad(3, -0.5f, 3, 0f), 1f, true, paintedText: false, noGlow: true, cpx: cpx))
         {

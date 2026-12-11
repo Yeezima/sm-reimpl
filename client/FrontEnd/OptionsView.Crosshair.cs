@@ -228,7 +228,7 @@ public sealed partial class OptionsView
         }
         if (_xhPreviewCaption is not null) _xhPreviewCaption.Text = "LIVE PREVIEW: " + XhTypeNames[(int)_xhType];
         if (_xhCode is not null && !_xhCode.HasFocus()) _xhCode.Text = CrosshairShareCode.Encode(XO.Main);
-        if (_xhEnemyToggle is not null) _xhEnemyToggle.Text = _xhEnemy ? "ENEMY UNDER CROSSHAIR: ON" : "ENEMY UNDER CROSSHAIR: OFF";
+        if (_xhEnemyToggle is not null) _xhEnemyToggle.Text = UiText.Row(_xhEnemy ? "Enemy under crosshair: on" : "Enemy under crosshair: off");   // M1 review repairs: a toggle's words are a row (capitals under --old-menu-text)
         _xhPreview?.QueueRedraw();
     }
 
@@ -292,7 +292,7 @@ public sealed partial class OptionsView
         Label Caption(string text, string name)
         {
             var l = new Label { Text = text, Name = name, MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, ClipText = true };
-            l.AddThemeFontOverride("font", UiKit.ConceptFont()); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Caption)); l.AddThemeColorOverride("font_color", Steel.TextDim);
+            l.AddThemeFontOverride("font", UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiText.Old ? UiType.Caption : UiType.Small)); l.AddThemeColorOverride("font_color", UiText.Old ? Steel.TextDim : UiText.HeaderGold);   // classic-ui-1210 M1: a caption is the ramp's tag
             _xhPanel!.AddChild(l);
             return l;
         }

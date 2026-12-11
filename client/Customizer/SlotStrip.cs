@@ -126,7 +126,7 @@ public sealed partial class SlotStrip : VBoxContainer
         if (active) tags.Add("ACTIVE");
         if (unsaved) tags.Add("UNSAVED");
         if (detail is null && selection.Kind == SelectionKind.Custom) tags.Add("EMPTY");
-        string head = selection.Kind == SelectionKind.Custom ? $"CUSTOM {number}" : number;
+        string head = UiText.Row(selection.Kind == SelectionKind.Custom ? $"CUSTOM {number}" : number);   // classic-ui-1210 M1 review repairs: the chip's slot line is a row ("Custom 1", "Defaults"; capitals under --old-menu-text)
         var chip = new Button
         {
             Text = $"{head}\n{Trim(width > 200 ? name : Short(name), width > 200 ? 46 : 15)}" + (detail is null ? "" : $"\n{Trim(width > 200 ? detail : Short(detail), width > 200 ? 46 : 15)}"),

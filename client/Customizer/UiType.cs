@@ -75,7 +75,19 @@ public static class UiType
     }
 
     /// <summary>A size of the table at the current scale, as a font size whose drawn size is a whole number of window pixels.</summary>
-    public static int Px(int unit) => Snap(Mathf.RoundToInt(unit * TextScale));
+    public static int Px(int unit) => Snap(Mathf.RoundToInt(Ramp(unit) * TextScale));
+
+    /// <summary>
+    /// classic-ui-1210 M1 (the owner's approved ramp): rows, plates and the main action are one level, the row level of 30 (25 window pixels at 1600 x 900), so the old 36 (labels, plates) and 48 (primary) draw at 30;
+    /// every other level is unchanged. Under <c>--old-menu-text</c> (<see cref="UiText.Old"/>) the table is as before.
+    /// </summary>
+    public static int Ramp(int unit) => !UiText.Old && unit is Label or Primary ? Value : unit;
+
+    /// <summary>
+    /// A size of the table for an in-match screen (the death screens, Warfront's Fallen screen, the archived Musou panels): the table as it was before the ramp (36 and 48 stay 36 and 48), so those screens are
+    /// unchanged (owner default 3, 2026-12-10: "leave the in-game HUD, the death screen ... as they are"; M1 review repairs).
+    /// </summary>
+    public static int PxInMatch(int unit) => Snap(Mathf.RoundToInt(unit * TextScale));
 
     /// <summary>
     /// A size in virtual pixels moved to the nearest one (within 3) that is a whole number of window pixels at the current <see cref="WindowScale"/>; sizes of the table already are, at every sixth.

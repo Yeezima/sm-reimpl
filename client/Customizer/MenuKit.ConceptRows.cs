@@ -29,8 +29,14 @@ public static partial class UiKit
     }
 
     static FontVariation? _conceptFont;
-    /// <summary>The concept's row lettering: Oswald squeezed to 84 % in width (the concept's face is narrower than Oswald at the same cap height).</summary>
-    public static FontVariation ConceptFont() => _conceptFont ??= new FontVariation { BaseFont = Steel.CondensedFont(), VariationTransform = new Transform2D(new Vector2(0.84f, 0f), new Vector2(0f, 1f), Vector2.Zero), VariationEmbolden = 0.32f, SpacingGlyph = -1 };
+    /// <summary>
+    /// The menus' row lettering: since classic-ui-1210 M1 the ramp's row face, DejaVu Sans Bold at its natural width (<see cref="UiText.RowFont"/>); under <c>--old-menu-text</c> the concept's lettering of before,
+    /// Oswald squeezed to 84 % in width (<see cref="ConceptFontOld"/>).
+    /// </summary>
+    public static FontVariation ConceptFont() => UiText.Old ? ConceptFontOld() : UiText.RowFont;
+
+    /// <summary>The concept's row lettering of before M1: Oswald squeezed to 84 % in width (the concept's face is narrower than Oswald at the same cap height).</summary>
+    public static FontVariation ConceptFontOld() => _conceptFont ??= new FontVariation { BaseFont = Steel.CondensedFont(), VariationTransform = new Transform2D(new Vector2(0.84f, 0f), new Vector2(0f, 1f), Vector2.Zero), VariationEmbolden = 0.32f, SpacingGlyph = -1 };
 
     /// <summary>A bare slider (the emblem importer's zoom) in the Options slider's own art at the window's scale <paramref name="s"/> (px per concept pixel): channel, amber fill and knob; the slider keeps its range, keys and focus.</summary>
     public static void ConceptSliderStyle(HSlider slider, float s)
@@ -50,9 +56,15 @@ public static partial class UiKit
         slider.AddThemeIconOverride("grabber", MenuSlider.ConceptKnob(s, false)); slider.AddThemeIconOverride("grabber_highlight", MenuSlider.ConceptKnob(s, true)); slider.AddThemeIconOverride("grabber_disabled", MenuSlider.ConceptKnob(s, false));
     }
 
+    /// <summary>The face of a page title on its plate and of every header: Oswald capitals (classic-ui-1210 M1 ramp); the squeezed concept face under <c>--old-menu-text</c>.</summary>
+    public static Font TitleFace() => UiText.Old ? ConceptFontOld() : UiText.HeadFont;
+
     static FontVariation? _noteFont;
-    /// <summary>The lettering of running capital notes: the concept face with open tracking (the row face is squeezed for labels and reads too tight over a whole sentence in capitals).</summary>
-    public static FontVariation NoteFont() => _noteFont ??= new FontVariation { BaseFont = Steel.CondensedFont(), VariationEmbolden = 0.1f, SpacingGlyph = 1, SpacingSpace = 3 };
+    /// <summary>The lettering of notes and hints: the ramp's row face since M1 (sentence case); under <c>--old-menu-text</c> the running capitals of before (<see cref="NoteFontOld"/>).</summary>
+    public static FontVariation NoteFont() => UiText.Old ? NoteFontOld() : UiText.RowFont;
+
+    /// <summary>The lettering of running capital notes of before M1: the concept face with open tracking (the row face is squeezed for labels and reads too tight over a whole sentence in capitals).</summary>
+    public static FontVariation NoteFontOld() => _noteFont ??= new FontVariation { BaseFont = Steel.CondensedFont(), VariationEmbolden = 0.1f, SpacingGlyph = 1, SpacingSpace = 3 };
 
     public sealed partial class MenuChoice
     {
@@ -66,7 +78,7 @@ public static partial class UiKit
         {
             if (_isSwitch) return ConceptSwitchW * s;
             var font = ConceptFont(); float w = 0f; int size = UiType.Px(UiType.Value);
-            foreach (var v in _values) w = Mathf.Max(w, font.GetStringSize(v, HorizontalAlignment.Left, -1, size).X);
+            foreach (var v in _values) w = Mathf.Max(w, font.GetStringSize(UiText.Value(v), HorizontalAlignment.Left, -1, size).X);
             return Mathf.Max(ConceptPillW * s, w + 36f * s);
         }
 
@@ -93,7 +105,9 @@ public static partial class UiKit
         void PlaceValue()
         {
             var r = ConceptRect();
-            _value.Position = r.Position; _value.Size = r.Size;
+            float d = UiText.CentreOffset(_value.GetThemeFont("font"), _value.GetThemeFontSize("font_size"));   // classic-ui-1210 M1: the value's capitals in the pill's middle
+            _value.Position = r.Position + new Vector2(0f, d); _value.Size = r.Size;
+            _value.SetMeta(UiTextAudit.PadBoxMeta, new Rect2(0f, -d, r.Size.X, r.Size.Y));   // the padding check measures it in the pill
         }
 
         /// <summary>The control's rectangle in the row's own pixels (the comparison tool reads it).</summary>
@@ -132,7 +146,7 @@ public static partial class UiKit
             {
                 if (ConceptArt.Get(_index == 1 ? "opt-switch-on" : "opt-switch-off") is { } tex) { var art = tex.GetSize() / 4f * UiTextureBuilder.GridPerV2 * _cs; DrawTextureRect(tex, new Rect2(r.GetCenter() - art / 2f, art), false, mod); }   // each art at its own size (v2: ON 76 x 21, OFF 75 x 22 in the page's pixels), centred on the control
                 var font = ConceptFont(); int size = UiType.Px(UiType.Value);
-                string word = _values[_index];
+                string word = UiText.Value(_values[_index]);
                 float artW = (ConceptArt.Get(_index == 1 ? "opt-switch-on" : "opt-switch-off")?.GetWidth() ?? 320) / 4f * UiTextureBuilder.GridPerV2 * _cs;
                 float cx = r.GetCenter().X - artW / 2f + artW * (_index == 1 ? 0.307f : 0.631f);   // the word's centre on the concept's art (ON: 308 of 283..364.5, OFF: 650.5 of 600..680 in v2)
                 float w = font.GetStringSize(word, HorizontalAlignment.Left, -1, size).X;

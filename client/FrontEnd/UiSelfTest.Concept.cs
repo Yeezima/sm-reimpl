@@ -30,20 +30,20 @@ public sealed partial class UiSelfTest
             var main = _front.MainPage!;
             var rows = RowTexts(main);
             var firstText = rows[0];
-            Check("concept: the main menu's first row has the focus (gold)", GetViewport().GuiGetFocusOwner() is Button { Text: var focused } focusButton && focused == firstText && focusButton.HasFocus(), GetViewport().GuiGetFocusOwner()?.Name ?? "none");
+            Check("concept: the main menu's first row has the focus (gold)", GetViewport().GuiGetFocusOwner() is Button { Text: var focused } focusButton && SmClient.Customizer.UiText.SameText(focused, firstText) && focusButton.HasFocus(), GetViewport().GuiGetFocusOwner()?.Name ?? "none");
             await SendKey(Key.Down);
-            Check("concept: Down moves the focus to the next row", GetViewport().GuiGetFocusOwner() is Button { Text: var second } && second == rows[1], (GetViewport().GuiGetFocusOwner() as Button)?.Text ?? "none");
+            Check("concept: Down moves the focus to the next row", GetViewport().GuiGetFocusOwner() is Button { Text: var second } && SmClient.Customizer.UiText.SameText(second, rows[1]), (GetViewport().GuiGetFocusOwner() as Button)?.Text ?? "none");
             await SendPad(JoyButton.DpadDown);
-            Check("concept: the pad's Down moves it on", GetViewport().GuiGetFocusOwner() is Button { Text: var third } && third == rows[2], (GetViewport().GuiGetFocusOwner() as Button)?.Text ?? "none");
+            Check("concept: the pad's Down moves it on", GetViewport().GuiGetFocusOwner() is Button { Text: var third } && SmClient.Customizer.UiText.SameText(third, rows[2]), (GetViewport().GuiGetFocusOwner() as Button)?.Text ?? "none");
             await SendKey(Key.Up);
             await SendPad(JoyButton.DpadUp);
-            Check("concept: Up and the pad's Up move it back", GetViewport().GuiGetFocusOwner() is Button { Text: var back } && back == firstText, (GetViewport().GuiGetFocusOwner() as Button)?.Text ?? "none");
+            Check("concept: Up and the pad's Up move it back", GetViewport().GuiGetFocusOwner() is Button { Text: var back } && SmClient.Customizer.UiText.SameText(back, firstText), (GetViewport().GuiGetFocusOwner() as Button)?.Text ?? "none");
 
             // ---- OPTIONS: from the menu by its row (Enter), the frame, the tabs ----
             await PressRow("OPTIONS", main);
             var options = _front.Options!;
             await Frames(4);
-            Check("concept: OPTIONS opens with the focus on its tab", options.Visible && GetViewport().GuiGetFocusOwner() is Button { Text: "GRAPHICS" } && options.Tab == OptionsView.Graphics, GetViewport().GuiGetFocusOwner()?.Name ?? "none");
+            Check("concept: OPTIONS opens with the focus on its tab", options.Visible && GetViewport().GuiGetFocusOwner() is Button { Text: var caseText1 } && SmClient.Customizer.UiText.SameText(caseText1, "GRAPHICS") && options.Tab == OptionsView.Graphics, GetViewport().GuiGetFocusOwner()?.Name ?? "none");
             Check("concept: OPTIONS has six category tabs (HUD options, 2026-12-01: HUD and CROSSHAIR), the open one gold (pressed)", new[] { "GRAPHICS", "SOUND", "CONTROLS", "INTERFACE", "HUD", "CROSSHAIR" }.All(t => FindButton(options, b => b.Text.Equals(t, StringComparison.OrdinalIgnoreCase) && b.ThemeTypeVariation == Steel.TabType) is not null)
                 && FindButton(options, b => b.Text.Equals("GRAPHICS", StringComparison.OrdinalIgnoreCase))!.ButtonPressed && !FindButton(options, b => b.Text.Equals("SOUND", StringComparison.OrdinalIgnoreCase))!.ButtonPressed);
             Check("concept: the rows are in columns by fit (two when the labels leave room, else one) on a wide window and every choice and slider wears the steel skin", options.Grid is GridContainer { Columns: 1 or 2 } && ((GridContainer)options.Grid).Columns == options.RowLayout.Columns
@@ -53,9 +53,9 @@ public sealed partial class UiSelfTest
             Check("concept: GRAPHICS is the densest tab (13 core rows, added content's rows and the renderer line: the four interface rows moved to INTERFACE; VSYNC MODE added in perf batch 1)",
                   graphicsRows - options.ExtrasGraphicsRowCount == 14, $"{graphicsRows} ({options.ExtrasGraphicsRowCount} from added content)");
             await SendKey(Key.Right);
-            Check("concept: Right on a tab moves to the next tab", GetViewport().GuiGetFocusOwner() is Button { Text: "SOUND" });
+            Check("concept: Right on a tab moves to the next tab", GetViewport().GuiGetFocusOwner() is Button { Text: var caseText2 } && SmClient.Customizer.UiText.SameText(caseText2, "SOUND"));
             await SendKey(Key.Left);
-            Check("concept: Left comes back", GetViewport().GuiGetFocusOwner() is Button { Text: "GRAPHICS" });
+            Check("concept: Left comes back", GetViewport().GuiGetFocusOwner() is Button { Text: var caseText3 } && SmClient.Customizer.UiText.SameText(caseText3, "GRAPHICS"));
             await SendKey(Key.Down);
             Check("concept: Down from a tab enters the rows", GetViewport().GuiGetFocusOwner() is { } inRow && options.Grid.IsAncestorOf(inRow), GetViewport().GuiGetFocusOwner()?.Name ?? "none");
 

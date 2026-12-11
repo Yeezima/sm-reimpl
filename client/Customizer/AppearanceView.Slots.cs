@@ -79,7 +79,7 @@ public sealed partial class AppearanceView
         var layout = AppearanceSlots.Layout(profile, _race);
         string? mine = Class?.Appearance.For(_race);
         _panel.AddChild(Note($"Ten saved {SideWord} appearances. Any loadout can wear one; a change to it shows on every loadout that wears it. Enter on an empty slot saves this loadout's look there."));
-        _panel.AddChild(Heading($"{SideWord.ToUpperInvariant()} APPEARANCES"));
+        _panel.AddChild(Heading(UiText.Caps($"{SideWord} appearances")));
         for (int i = 0; i < layout.Length; i++)
         {
             int slot = i + 1;
@@ -102,7 +102,7 @@ public sealed partial class AppearanceView
                 int others = wearers.Count(s => s != _slot);
                 if (others > 0) tags.Add(worn ? $"+{others} MORE" : $"{others} LOADOUT{(others == 1 ? "" : "S")}");
                 var a = saved;
-                row = new UiKit.Row($"{slot}.  {saved.Name}", tags, worn, true, worn ? UiKit.Glyph.Kind.Check : null)
+                row = new UiKit.Row($"{slot}.  {saved.Name}", tags, worn, true, worn ? UiKit.Glyph.Kind.Check : null, written: true)
                 {
                     Focused = () => { ShowSlotCard(slot, a); PreviewOn(null, a); },
                     Unfocused = PreviewEnd,
@@ -120,7 +120,7 @@ public sealed partial class AppearanceView
         string worn = wearers.Count == 0 ? "Worn by no loadout." : $"Worn by {AppearanceSlots.LoadoutList(wearers)}.";
         string set = saved.PredefinedSet is { } s ? $"\nArmour set: {Race?.Set(s)?.DisplayName ?? s}" : "";
         string chapter = saved.PresetApplied is { } p ? $"\nPaint from: {Race?.Presets.FirstOrDefault(x => x.Name == p)?.DisplayName ?? p}" : "";
-        ShowTextCard($"Slot {slot}: {saved.Name}", worn + set + chapter, "Enter opens the slot: wear it, apply it to loadouts, rename or delete it.");
+        ShowTextCard($"Slot {slot}: {saved.Name}", worn + set + chapter, "Enter opens the slot: wear it, apply it to loadouts, rename or delete it.", titleWritten: true);   // the saved look's name as typed
     }
 
     void SaveHere(int slot, AppearanceProfile look, AppearanceProfile? over)
@@ -138,7 +138,7 @@ public sealed partial class AppearanceView
         var profile = _session.Working;
         string id = saved.Id;
         bool wornHere = Class?.Appearance.For(_race) == id;
-        _panel.AddChild(Heading($"SLOT {slot}: {saved.Name.ToUpperInvariant()}"));
+        _panel.AddChild(Heading($"SLOT {slot}: ", UiText.Old ? saved.Name.ToUpperInvariant() : saved.Name));   // classic-ui-1210 M1 (second repair round): the header in capitals, the player's name as typed
 
         void Add(UiKit.Row row) { _panel.AddChild(row); focusables.Add(row); }
 
@@ -173,7 +173,7 @@ public sealed partial class AppearanceView
             bool wears = c.Appearance.For(_race) == id;
             var row = new UiKit.Row($"Loadout {c.Slot}  \"{c.Name}\"  -  {LoadoutRows.ClassName(_catalog, c.Role, _race)}", wears ? ["WEARS IT"] : [], wears, true, wears ? UiKit.Glyph.Kind.Check : null)
             {
-                Focused = () => { ShowTextCard($"Loadout {who.Slot}: {who.Name}", wears ? $"Wears slot {slot}. Enter takes it off (the default look)." : $"Enter puts slot {slot} on it.", ""); PreviewOn(who, saved); },
+                Focused = () => { ShowTextCard($"Loadout {who.Slot}: {who.Name}", wears ? $"Wears slot {slot}. Enter takes it off (the default look)." : $"Enter puts slot {slot} on it.", "", titleWritten: true); PreviewOn(who, saved); },
                 Unfocused = PreviewEnd,
             };
             row.Pressed += () => ApplyProfile(p => AppearanceSlots.SetWorn(p, who.Slot, _race, id, !wears), wears ? $"Loadout {who.Slot} wears the default look." : $"Loadout {who.Slot} wears slot {slot}.");
