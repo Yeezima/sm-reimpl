@@ -510,6 +510,35 @@ public sealed partial class FrontEndView : Control
         AddChild(view);
     }
 
+    /// <summary>The CHOOSE LOADOUT of the screenshot aid and the self-test (null until shown).</summary>
+    public ChooseLoadoutPage? ChooseDemo { get; private set; }
+
+    /// <summary>
+    /// Screenshot aid and self-test route (<c>--menu-screen chooseloadout [--choose-show default:assault|1..10]</c>): CHOOSE LOADOUT over the menu's backdrop on the profile's real choices and previews (the front end's
+    /// Armoury model), THIS LIFE a made-up Tactical Marine, NEXT SPAWN the profile's active loadout; the actions only say what they would do (no match, nothing sent, nothing saved).
+    /// </summary>
+    public ChooseLoadoutPage ShowChooseLoadoutDemo()
+    {
+        HideAll();
+        if (ChooseDemo is not null && IsInstanceValid(ChooseDemo)) ChooseDemo.QueueFree();   // a self-test may have freed it already
+        var creator = _creator!;
+        string ActiveName() { var a = creator.ActiveSelection; var p = creator.PreviewOf(a); return p.ClassName; }
+        var page = new ChooseLoadoutPage(new ChooseLoadoutSource
+        {
+            Defaults = creator.DefaultChoices, Customs = creator.CustomChoices, Preview = creator.PreviewOf, Active = () => creator.ActiveSelection, ArtReady = () => creator.PreviewArtReady,
+            Heading = () => "Space Marines / Seize Ground", ThisLife = () => "Tactical Marine", NextSpawn = ActiveName, DeployRespawnsNow = () => true,
+            Back = () => { ChooseDemo!.Visible = false; ShowMainMenu(); },
+            Edit = sel => GD.Print($"choose loadout demo: EDIT IN ARMOURY {sel}"),
+            UseNextSpawn = sel => (false, "Not in a match: nothing sent", "Not in a match: nothing is sent (screenshot aid)."),
+            Deploy = sel => (false, "Not in a match: nothing is sent (screenshot aid)."),
+        }) { Name = "ChooseLoadoutDemo" };
+        AddChild(page);
+        ChooseDemo = page;
+        page.Open();
+        if (_args.GetValueOrDefault("choose-show") is { } show && LaunchOptions.ParseLoadout(show, _services.Catalog!) is { } chosen) page.Select(chosen);
+        return page;
+    }
+
     /// <summary>Screenshot aid (<c>--menu-screen summary|countup</c>): the battle record or the count-up of the end-of-match screens.</summary>
     void ShowSummaryDemo(bool countUp)
     {
@@ -546,6 +575,7 @@ public sealed partial class FrontEndView : Control
             case var tfw when tfw.StartsWith("tfw-", StringComparison.OrdinalIgnoreCase): { bool handled = false; ExtrasMenuScreen(tfw, ref handled); break; }   // EXTRAS-HOOK
             case "scoreboard": case "scoreboard-single": ShowScoreboardDemo(name.EndsWith("single", StringComparison.OrdinalIgnoreCase)); break;   // screenshot aid (ui/overhaul): the Tab scoreboard with made-up rows
             case "pause": case "pause-dead": { HideAll(); var m = new MatchMenu(() => { }, () => { }, () => { }, () => { }) { Name = "PauseDemo" }; m.Banner = "Respawn in 3"; AddChild(m); m.Open(!name.EndsWith("dead", StringComparison.OrdinalIgnoreCase)); break; }   // screenshot aid (ui/overhaul): the in-match Esc menu; pause-dead (ui slice 1): opened as when dead (LOADOUT focused)
+            case "chooseloadout": ShowChooseLoadoutDemo(); break;   // classic-ui-m2 screenshot aid: CHOOSE LOADOUT over the menu with made-up THIS LIFE (--choose-show <loadout>: the choice shown)
             case "summary": case "countup": ShowSummaryDemo(name.StartsWith("count", StringComparison.OrdinalIgnoreCase)); break;   // screenshot aid (ui/overhaul): the end-of-match screens with made-up figures
             case "graphics": ShowOptions(OptionsView.Graphics); break;
             case "sound": ShowOptions(OptionsView.Sound); break;
@@ -845,6 +875,7 @@ public sealed partial class FrontEndView : Control
         p = LoadoutEdits.Rename(p, 3, "Jump trooper").Profile;
         if (_args.GetValueOrDefault("demo-melee") is { Length: > 0 } demoMelee) p = LoadoutEdits.SetItem(p, 3, "melee", demoMelee, catalog).Profile;   // --demo-melee <neutral name>: slot 3's melee weapon (a screenshot aid for added content's items)
         if (_args.GetValueOrDefault("demo-primary") is { Length: > 0 } demoPrimary) p = LoadoutEdits.SetItem(p, 2, "primary", demoPrimary, catalog).Profile;   // --demo-primary <neutral name>: slot 2 (the Devastator)'s primary weapon (autocannon screenshots)
+        if (_args.ContainsKey("demo-versatility")) p = LoadoutEdits.SetPerk(p, 1, 1, SmSim.Loadouts.SecondWeaponPerk, catalog).Profile;   // classic-ui-m2 screenshot aid: slot 1 (the Tactical) carries Weapon Versatility, its second primary empty
         p = LoadoutEdits.Select(p, Selection.CustomSlot(1));
         session.Seed(p);
         RefreshSummary();

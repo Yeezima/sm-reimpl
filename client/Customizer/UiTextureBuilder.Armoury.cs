@@ -56,6 +56,35 @@ public static partial class UiTextureBuilder
         for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { var q = img.GetPixel(x, y); float l = 0.299f * q.R + 0.587f * q.G + 0.114f * q.B; img.SetPixel(x, y, new Color(l, l, l, q.A)); }
     }
 
+    /// <summary>
+    /// classic-ui-m2 polish (owner, 2026-12-11: "the bottom part of the metal outline is cut off ... there's also a piece of another skull behind the primary one"): the concept's CONFIRM plate is cut where the wings
+    /// under it cover its lower rim, so its bottom carried no steel and the top of the skull. The top <paramref name="rim"/> rows (rim, dark line and bevel) are mirrored to the bottom and the interior rows down to
+    /// <paramref name="interiorBottom"/> are squeezed into the space between: the same rim on all four sides, the skull only in <c>arm-wings</c>. Ours.
+    /// </summary>
+    static Image RimBottomFromTop(Image tex, int rim, int interiorBottom)
+    {
+        int w = tex.GetWidth(), h = tex.GetHeight();
+        var top = tex.GetRegion(new Rect2I(0, 0, w, rim));
+        var mid = tex.GetRegion(new Rect2I(0, rim, w, interiorBottom - rim)); mid.Resize(w, h - 2 * rim, Image.Interpolation.Lanczos);
+        var bottom = (Image)top.Duplicate(); bottom.FlipY();
+        var res = Image.CreateEmpty(w, h, false, tex.GetFormat());
+        res.BlitRect(top, new Rect2I(0, 0, w, rim), Vector2I.Zero);
+        res.BlitRect(mid, new Rect2I(0, 0, w, h - 2 * rim), new Vector2I(0, rim));
+        res.BlitRect(bottom, new Rect2I(0, 0, w, rim), new Vector2I(0, h - rim));
+        return res;
+    }
+
+    /// <summary>
+    /// classic-ui-m2 polish: a plate whose bottom-right margin holds a piece of a neighbouring ornament (the APPLY / REVERT gold plates) gets the bottom-left corner block mirrored there instead (the plate is symmetric).
+    /// </summary>
+    static Image MirrorCornerBlock(Image img, int cols, int rows)
+    {
+        int w = img.GetWidth(), h = img.GetHeight();
+        var block = img.GetRegion(new Rect2I(0, h - rows, cols, rows)); block.FlipX();
+        img.BlitRect(block, new Rect2I(0, 0, cols, rows), new Vector2I(w - cols, h - rows));
+        return img;
+    }
+
     /// <summary>The mean colour of a small box (probe).</summary>
     static Color Probe(Image img, float sf, float x, float y, int half = 3)
     {
@@ -184,7 +213,7 @@ public static partial class UiTextureBuilder
             var tex = Region(clean, ArmConfirm);
             Vector2[] poly = Chamfer(ArmConfirm, 7f);
             PolyAlpha(tex, sf, ArmConfirm.Position, poly);
-            save("arm-confirm", tex);
+            save("arm-confirm", RimBottomFromTop(tex, (int)(11f * sf), (int)(34.5f * sf)));
             var wings = Region(up, ArmWings);
             Vector2[] wp = [new(100, 410), new(205, 410), new(208, 414), new(190, 424), new(168, 430), new(142, 430), new(120, 424), new(98, 414)];
             SceneAlpha(wings, sf, ArmWings.Position, wp, null, 0.05f, 0.5f, 0.03f);

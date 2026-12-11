@@ -32,6 +32,7 @@ public partial class NetworkView
     CreatorView? _pickerCreator;
     AppearanceView? _pickerAppearance;
     MatchMenu? _pickerMenu;        // ui/menu-rebuild: the Esc menu (Esc, Start); a picker opened by itself on death has none
+    ChooseLoadoutPage? _pickerChoose;   // classic-ui-m2: CHOOSE LOADOUT, the quick pick LOADOUT opens in Classic PvP (null: the Armoury directly, as before)
     OptionsView? _pickerOptions;
     ControlsView? _pickerControls;
     Label? _loadoutHint;
@@ -212,6 +213,12 @@ public partial class NetworkView
         LeaveToMenu?.Invoke();
     }
 
+    /// <summary>Restore switch of classic-ui-m2: <c>--old-loadout-picker</c> keeps LOADOUT opening the Armoury directly (no CHOOSE LOADOUT).</summary>
+    static readonly bool OldLoadoutPicker = OS.GetCmdlineUserArgs().Contains("--old-loadout-picker");
+
+    /// <summary>CHOOSE LOADOUT is Classic PvP's (the approved board 06): not in Musou Mode or Warfront, whose loadouts are their own, nor under the restore switch.</summary>
+    bool ChooseLoadoutOn => !OldLoadoutPicker && _config is not null && !_config.Extras.HasFlag(ContentExtras.Musou) && !_config.Extras.HasFlag(ContentExtras.Warfront);
+
     /// <summary>The loadout picker's canvas layer (the Esc menu, the Armoury, Options, Controls): over the respawn fade and the death screen (bug batch 10; <see cref="SmClient.Looks.DeathFadeLayers"/>).</summary>
     public const int PickerLayer = 60;
 
@@ -242,6 +249,12 @@ public partial class NetworkView
             root.AddChild(_pickerControls);
             _pickerCreator.Visible = false;
         }
+        if (ChooseLoadoutOn)
+        {
+            _pickerChoose = new ChooseLoadoutPage(ChooseSource(services)) { Visible = false };
+            root.AddChild(_pickerChoose);
+            if (!_pickerForced) _pickerCreator.Visible = false;
+        }
         _pickerLayer.AddChild(root);
         AddChild(_pickerLayer);
         UiSounds.Current?.Attach(_pickerLayer);   // menu sounds on the picker's buttons (fidelity gap 9); the handler ends with the layer
@@ -258,7 +271,9 @@ public partial class NetworkView
         _overlayTranslucent = null;
         ApplyPickerLook(PickerRules.Translucent(UiAlive(me), _client.Match.State == MatchState.Ended));
         _pickerCreator.SetPreviewRace(me.Team == Team.Chaos ? SmContent.CustomizationCatalog.Chaos : SmContent.CustomizationCatalog.SpaceMarine);
-        if (_pickerMenu is not null) _pickerMenu.Open(UiAlive(me)); else _pickerCreator.OpenInMatch();   // the death screen's LOADOUT: the SLOTS tab on the active slot (ui-slice1-build-1208, decisions item 13)
+        if (_pickerMenu is not null) _pickerMenu.Open(UiAlive(me));
+        else if (_pickerChoose is not null) _pickerChoose.Open();   // classic-ui-m2: a picker opened by itself on death starts on CHOOSE LOADOUT
+        else _pickerCreator.OpenInMatch();   // the death screen's LOADOUT: the SLOTS tab on the active slot (ui-slice1-build-1208, decisions item 13)
         _pickerOpenedAt = _connectedFor;
         GD.Print($"t {_connectedFor:F1} s: loadout picker opened ({(me.Alive ? "alive, forced" : "dead")}); mouse free");
     }
@@ -270,17 +285,78 @@ public partial class NetworkView
         return dim;
     }
 
-    /// <summary>The creator's BACK: to the Esc menu it was opened from, else (opened by itself on death, or a test aid with the creator hidden) the menu closes.</summary>
+    /// <summary>The creator's BACK: to CHOOSE LOADOUT when that opened it (classic-ui-m2), else to the Esc menu it was opened from, else (opened by itself on death, or a test aid with the creator hidden) the menu closes.</summary>
     void PickerBack()
     {
-        if (_pickerMenu is not null && _pickerCreator?.Visible == true) ShowPickerMenu();
+        if (_pickerChoose is not null && _pickerCreator?.Visible == true) ShowPickerChoose(keep: true);   // review C6: back on the loadout that was edited
+        else if (_pickerMenu is not null && _pickerCreator?.Visible == true) ShowPickerMenu();
         else ClosePicker();
     }
+
+    /// <summary>CHOOSE LOADOUT's BACK (and Esc / B): nothing applied; to the Esc menu, else (opened on death) the menu closes.</summary>
+    void ChooseBack()
+    {
+        if (_pickerMenu is not null) ShowPickerMenu();
+        else ClosePicker();
+    }
+
+    /// <summary>
+    /// Shows CHOOSE LOADOUT (from LOADOUT, or back from the Armoury with <paramref name="keep"/>: the choices are read again, an edit may have changed them, and the choice shown before stays). The page names
+    /// classes by the own side (review nit 8: the Armoury's faction tabs may have turned the shared preview to the other side).
+    /// </summary>
+    void ShowPickerChoose(bool keep = false)
+    {
+        if (_pickerChoose is null) return;
+        if (_pickerMenu is not null) _pickerMenu.Visible = false;
+        if (_pickerAppearance is not null) _pickerAppearance.Visible = false;
+        if (_pickerCreator is not null)
+        {
+            _pickerCreator.Visible = false;
+            if (_client is not null) _pickerCreator.SetPreviewRace(_client.Predicted.Team == Team.Chaos ? SmContent.CustomizationCatalog.Chaos : SmContent.CustomizationCatalog.SpaceMarine);
+        }
+        _pickerChoose.Open(keep);
+    }
+
+    /// <summary>EDIT IN ARMOURY: the Armoury on the chosen loadout's CLASS tab; its BACK returns here.</summary>
+    void ChooseEdit(SmContent.Customization.Selection selection)
+    {
+        if (_pickerCreator is null || _pickerChoose is null) return;
+        _pickerChoose.Visible = false;
+        _pickerCreator.Visible = true;
+        _pickerCreator.Reenter();
+        _pickerCreator.OpenSelection(selection);
+        _pickerCreator.ShowArmTab(false);
+    }
+
+    /// <summary>CHOOSE LOADOUT's data and actions: the Armoury's model for the choices and previews, the picker's own SET ACTIVE and DEPLOY paths.</summary>
+    ChooseLoadoutSource ChooseSource(CustomizerServices services) => new()
+    {
+        Defaults = () => _pickerCreator?.DefaultChoices() ?? [],
+        Customs = () => _pickerCreator?.CustomChoices() ?? [],
+        Preview = sel => _pickerCreator?.PreviewOf(sel) ?? new CreatorView.LoadoutPreview(sel, "", "", null, "", [], [], true),   // review nit 4: the art retry may run in the frame the picker closed
+        Active = () => _pickerCreator?.ActiveSelection ?? SmContent.Customization.Selection.DefaultFor(ProfileStore.FirstRole(services.Catalog!)),
+        ArtReady = () => _pickerCreator?.PreviewArtReady ?? true,
+        Heading = () => _client is null ? "" : SideName(_client.Predicted.Team) + " / " + (_client.Match.Mode == GameMode.SeizeGround ? "Seize Ground" : "Annihilation"),
+        ThisLife = () => _client is { } c && c.Predicted.PlayerId > 0 ? ClassDisplayName(c.Predicted.Class) : "",
+        NextSpawn = () => _pickerInEffect is { } k ? ClassDisplayName(k.Choice.Class) : "",
+        DeployRespawnsNow = () => DeployNow,
+        Back = ChooseBack,
+        Edit = ChooseEdit,
+        UseNextSpawn = sel =>
+        {
+            if (_pickerCreator is not null) _pickerCreator.ActivateFailed = false;
+            string full = ActivateFromPicker(sel);
+            bool ok = _pickerCreator?.ActivateFailed != true;
+            return (ok, ok ? PickerRules.NextSpawnLine(ClassDisplayName(_sentClass), _lastSaveError is not null) : full, full);   // review C3: the page's short line; the whole one in its tooltip and the banner
+        },
+        Deploy = sel => TryDeploy(sel, out string message) ? (true, message) : (false, message),
+    };
 
     void ShowPickerMenu()
     {
         if (_pickerMenu is null || _pickerCreator is null) return;
         _pickerCreator.Visible = false;
+        if (_pickerChoose is not null) _pickerChoose.Visible = false;
         if (_pickerAppearance is not null) _pickerAppearance.Visible = false;
         if (_pickerOptions is not null) _pickerOptions.Visible = false;
         _pickerMenu.Open(_client is null || UiAlive(_client.Predicted));
@@ -289,6 +365,7 @@ public partial class NetworkView
     void ShowPickerLoadout()
     {
         if (_pickerMenu is null || _pickerCreator is null) return;
+        if (_pickerChoose is not null) { ShowPickerChoose(); return; }   // classic-ui-m2: the pause menu's LOADOUT opens CHOOSE LOADOUT in Classic PvP
         _pickerMenu.Visible = false;
         _pickerCreator.Visible = true;
         _pickerCreator.Reenter();
@@ -323,7 +400,7 @@ public partial class NetworkView
         _pickerLayer.QueueFree();
         PadMenuClosed();   // a pad press of this frame closed it: not also a Use (NetworkView.Gamepad.cs)
         if (_pickerServices is not null) _pickerServices.InMatch = false;
-        _pickerLayer = null; _pickerCreator = null; _pickerAppearance = null; _pickerMenu = null; _pickerOptions = null; _pickerControls = null; _pickerForced = false; _pickerWanted = false;
+        _pickerLayer = null; _pickerCreator = null; _pickerAppearance = null; _pickerMenu = null; _pickerChoose = null; _pickerOptions = null; _pickerControls = null; _pickerForced = false; _pickerWanted = false;
         UiKit.LeaveVirtualSpace(GetWindow());
         RestoreMouse(leaving);
         GD.Print($"t {_connectedFor:F1} s: loadout picker closed; mouse {(Input.MouseMode == Input.MouseModeEnum.Captured ? "captured again" : "left free")}");
@@ -353,12 +430,21 @@ public partial class NetworkView
 
     void DeployFromPicker(SmContent.Customization.Selection selection)
     {
+        if (!TryDeploy(selection, out string message) && message.Length > 0) _pickerCreator?.Say(message, 8.0);
+    }
+
+    /// <summary>fix/pvp-deploy-spawn (protocol 58): in classic PvP a living player's DEPLOY dies and respawns at once with the loadout (the server decides; Musou Mode ignores it).</summary>
+    bool DeployNow => _client is not null && UiAlive(_client.Predicted) && _config is not null && !_config.Extras.HasFlag(ContentExtras.Musou);
+
+    /// <summary>DEPLOY (the Armoury's and CHOOSE LOADOUT's): sends and saves the loadout and closes the picker; false with the refusal otherwise (the picker stays).</summary>
+    bool TryDeploy(SmContent.Customization.Selection selection, out string message)
+    {
+        message = "";
         var services = _pickerServices;
-        if (services is null) return;
-        // fix/pvp-deploy-spawn (protocol 58): in classic PvP a living player's DEPLOY dies and respawns at once with the loadout (the server decides; Musou Mode ignores it).
-        bool now = _client is not null && UiAlive(_client.Predicted) && _config is not null && !_config.Extras.HasFlag(ContentExtras.Musou);
-        if (SendLoadout(services, selection, save: true, out string message, deploy: now)) { _pickerDeployed = true; ClosePicker(); }
-        else { _pickerCreator?.Say(message, 8.0); GD.Print("loadout picker: " + message); }
+        if (services is null) return false;
+        if (SendLoadout(services, selection, save: true, out message, deploy: DeployNow)) { _pickerDeployed = true; ClosePicker(); return true; }
+        GD.Print("loadout picker: " + message);
+        return false;
     }
 
     /// <summary>
@@ -566,7 +652,7 @@ public partial class NetworkView
             double after = _aidPickerDemoAfter;
             if (_connectedFor >= after) { _demoOpened = true; OpenPicker(forced: true); }
         }
-        // --picker-loadout (screenshot aid): a second after the Esc menu opened, its LOADOUT row is pressed (the Armoury over the match).
+        // --picker-loadout (screenshot aid): a second after the Esc menu opened, its LOADOUT row is pressed (CHOOSE LOADOUT in Classic PvP, the Armoury in Musou Mode, Warfront or under --old-loadout-picker).
         if (!_demoLoadoutShown && _pickerMenu is not null && _pickerCreator is not null && CmdFlag("picker-loadout") && _connectedFor - _pickerOpenedAt >= 1.0) { _demoLoadoutShown = true; ShowPickerLoadout(); }
         // --picker-leave: a second and a half after the picker opened, as if LEAVE MATCH had been confirmed (back to the front end).
         if (_pickerCreator is not null && _pickerForced && _aidPickerLeave && LeaveToMenu is not null && _connectedFor - _pickerOpenedAt >= 1.5) { LeaveMatchNow(); return; }

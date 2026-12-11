@@ -331,6 +331,12 @@ public static class PickerRules
     }
 
     /// <summary>
+    /// classic-ui-m2 review C3: CHOOSE LOADOUT's own short result line of USE NEXT SPAWN (one line over the tray; the full <see cref="ActivatedText"/> and any <see cref="NotSavedText"/> stay in its tooltip and the
+    /// banner): the class the next spawn plays, and "not saved" when the profile could not be written. Ours.
+    /// </summary>
+    public static string NextSpawnLine(string playedClass, bool notSaved) => notSaved ? $"Next spawn: {playedClass} (not saved)" : $"Next spawn: {playedClass}";
+
+    /// <summary>
     /// Whether closing the menu sends the active loadout (fix/class-change-in-match): only when the saved active loadout differs from what was in effect when the menu opened
     /// or was last sent (the player changed or edited the active loadout and saved, without DEPLOY or SET ACTIVE), never when the menu was closed by a deploy, when
     /// leaving the match or when not connected. Merely opening and closing the menu sends nothing: a match joined with <c>--class</c> keeps that class.
