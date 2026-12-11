@@ -10,7 +10,7 @@ public static partial class UiKit
     {
         var b = new Button
         {
-            Text = text.ToUpperInvariant(), ThemeTypeVariation = tab ? Steel.TabType : Steel.ButtonType, Alignment = HorizontalAlignment.Center, FocusMode = Control.FocusModeEnum.All,
+            Text = UiText.Row(text), ThemeTypeVariation = tab ? Steel.TabType : Steel.ButtonType, Alignment = HorizontalAlignment.Center, FocusMode = Control.FocusModeEnum.All,
             TooltipText = tooltip ?? "", Name = name ?? "Steel" + text.Replace(" ", "").Replace("'", ""), CustomMinimumSize = new Vector2(0f, minHeight), ClipText = true,
         };
         if (onPress is not null) b.Pressed += onPress;

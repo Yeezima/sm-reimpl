@@ -39,7 +39,7 @@ public partial class NetworkView
         UiKit.EnterVirtualSpace(GetWindow());
         _pickerForced = true;
         _pickerLayer = new CanvasLayer { Name = "TfwModal", Layer = 60 };
-        var root = new Control { Name = "TfwModalRoot", Theme = UiKit.Theme };
+        var root = new Control { Name = "TfwModalRoot", Theme = UiKit.HudTheme };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         root.AddChild(panel);
         _pickerLayer.AddChild(root);

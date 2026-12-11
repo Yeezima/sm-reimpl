@@ -78,7 +78,7 @@ public sealed partial class WarMapPanel : Control
         {
             // The station's screen (a menu) wears the redesigned steel board and plate; the M overlay in a battle keeps its plain dim (it is part of the play view).
             title.Position = new Vector2(Left + 30f, 70f);
-            SteelBackdrop.StyleTitle(title);
+            SteelBackdrop.StyleTitle(title, old: true);
             _steel = true;
             AddChild(new SteelBackdrop("WarMapDim", title, 0.7f) { FitContent = true });
         }
@@ -88,7 +88,7 @@ public sealed partial class WarMapPanel : Control
             dim.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(dim);
             title.AddThemeFontOverride("font", UiKit.TitleFont);
-            title.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Title));
+            title.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Title));
             title.AddThemeColorOverride("font_color", UiKit.White);
         }
         AddChild(title);
@@ -103,11 +103,11 @@ public sealed partial class WarMapPanel : Control
             AddChild(_battle);
             return;
         }
-        _closeButton = UiKit.MenuButton("Close", () => _close?.Invoke(), "Back to the Stormbird (Esc, or B on a controller)");
+        _closeButton = UiKit.MenuButtonOld("Close", () => _close?.Invoke(), "Back to the Stormbird (Esc, or B on a controller)");
         Place(_closeButton, Left, Top + 76f + 3 * LaneHeight, 240f, 30f);
-        _closeButton.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate));
+        _closeButton.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate));
         _closeButton.Size = new Vector2(300f, 56f);
-        SteelBackdrop.StylePlate(_closeButton);
+        SteelBackdrop.StylePlate(_closeButton, old: true);
         AddChild(_closeButton);
     }
 
@@ -122,8 +122,8 @@ public sealed partial class WarMapPanel : Control
     {
         var l = UiKit.MenuText("", null, clip: false);
         l.Name = name;
-        l.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Level(size)));
-        if (_steel) SteelBackdrop.StyleLine(l);
+        l.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Level(size)));
+        if (_steel) SteelBackdrop.StyleLine(l, old: true);
         Place(l, x, y, width, size + 8f);
         AddChild(l);
         return l;
@@ -143,8 +143,8 @@ public sealed partial class WarMapPanel : Control
         Button? deploy = null;
         if (_deploy is { } act)
         {
-            deploy = UiKit.MenuButton("Deploy " + lane, () => act(lane));
-            deploy.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate)); SteelBackdrop.StylePlate(deploy);
+            deploy = UiKit.MenuButtonOld("Deploy " + lane, () => act(lane));
+            deploy.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate)); SteelBackdrop.StylePlate(deploy, old: true);
             Place(deploy, DeployColumn, y + 46f, 420f, 56f);
             AddChild(deploy);
         }

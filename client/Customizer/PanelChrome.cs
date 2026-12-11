@@ -32,7 +32,7 @@ public sealed partial class PanelChrome : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
         _overlay.Texture = PanelFrame.Texture("overlay-panel", _slices);
         _title.Text = title.ToUpperInvariant();
-        _title.AddThemeFontOverride("font", UiKit.ConceptFont());
+        _title.AddThemeFontOverride("font", UiKit.TitleFace());
         SteelBackdrop.EmbossTitle(_title);
         AddChild(_dim); AddChild(_overlay); AddChild(_title);
         Resized += Layout;
@@ -50,9 +50,10 @@ public sealed partial class PanelChrome : Control
         _overlay.Position = o; _overlay.Size = new Vector2(OverlayW, totalH) * sv;
         var t = R(TitleRect); _title.Position = t.Position; _title.Size = t.Size;
         Scale = sv * 15f / 14f;
-        var font = UiKit.ConceptFont(); int size = UiType.Px(UiType.Title);
+        var font = UiKit.TitleFace(); int size = UiType.Px(UiType.Title);
         while (size > 8 && font.GetStringSize(_title.Text, HorizontalAlignment.Left, -1, size).X > t.Size.X * 0.92f) size--;
         _title.AddThemeFontSizeOverride("font_size", UiType.Snap(size));
+        UiText.InkCentre(_title, font, UiType.Snap(size));   // classic-ui-1210 M1: the capitals in the plate's middle
         Strip = R(new Rect2(RowsX, 86f, RowsW, 26f));
         RowsArea = R(new Rect2(RowsX, RowsY, RowsW, RowsBottom - RowsY + extra));
         Tray = R(new Rect2(295f, 274.5f + extra, 146.5f, 28f));

@@ -40,7 +40,7 @@ public sealed partial class WarfrontFallenScreen : Control
         Visible = false;
     }
 
-    public override void _Ready() => _font = UiKit.ConceptFont();
+    public override void _Ready() => _font = UiKit.ConceptFontOld();   // classic-ui-1210 M1: the death screen keeps its lettering (owner, 2026-12-10)
 
     /// <summary>Shows the screen for this frame's inputs (the six rows, the phase's title, countdown and footer).</summary>
     public void Show(WarfrontFallenInputs input)
@@ -96,7 +96,7 @@ public sealed partial class WarfrontFallenScreen : Control
             foreach (var item in owner.RowItems)
             {
                 var colour = item.Caption ? Steel.TextDim : item.Tone switch { WarfrontFallenTone.Warn => WarnRed, WarfrontFallenTone.Gold => Gold, _ => Steel.Text };
-                int px = UiType.Px(item.Level);
+                int px = UiType.PxInMatch(item.Level);
                 float top = (b.Y0 + item.Box.Y0) * scale, bottom = (b.Y0 + item.Box.Y1) * scale;
                 float baseline = MathF.Round((top + bottom) / 2f + (font.GetAscent(px) - font.GetDescent(px)) / 2f);
                 DrawString(font, new Vector2(MathF.Round((b.X0 + item.Box.X0) * scale), baseline), item.Text, HorizontalAlignment.Left, -1, px, colour);

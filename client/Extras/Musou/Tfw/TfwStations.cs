@@ -79,7 +79,7 @@ public partial class NetworkView
         UiKit.EnterVirtualSpace(GetWindow());
         _pickerForced = true;
         _pickerLayer = new CanvasLayer { Name = "RangeConfirm", Layer = 60 };
-        var root = new Control { Name = "RangeConfirmRoot", Theme = UiKit.Theme };
+        var root = new Control { Name = "RangeConfirmRoot", Theme = UiKit.HudTheme };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var panel = new TfwRangeConfirm(TfwGoToRange, TfwCloseConfirm);
         root.AddChild(panel);
@@ -136,7 +136,7 @@ public partial class NetworkView
         UiKit.EnterVirtualSpace(GetWindow());
         _pickerForced = true;
         _pickerLayer = new CanvasLayer { Name = "WarMap", Layer = 60 };
-        var root = new Control { Name = "WarMapRoot", Theme = UiKit.Theme };
+        var root = new Control { Name = "WarMapRoot", Theme = UiKit.HudTheme };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _tfwPanel = new WarMapPanel(TfwDeploy, TfwCloseWarMap);
         root.AddChild(_tfwPanel);
@@ -179,7 +179,7 @@ public partial class NetworkView
         if (_tfwMapHeld && _tfwPeek is null)
         {
             _tfwPeekLayer = new CanvasLayer { Name = "WarMapPeek", Layer = 50 };
-            var root = new Control { Name = "WarMapPeekRoot", Theme = UiKit.Theme, MouseFilter = Control.MouseFilterEnum.Ignore };
+            var root = new Control { Name = "WarMapPeekRoot", Theme = UiKit.HudTheme, MouseFilter = Control.MouseFilterEnum.Ignore };
             _tfwPeek = new WarMapPanel(null, null);
             root.AddChild(_tfwPeek);
             _tfwPeekLayer.AddChild(root);

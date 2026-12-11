@@ -29,17 +29,18 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         plate.Text = text.ToUpperInvariant(); plate.Visible = true;
         plate.HorizontalAlignment = HorizontalAlignment.Center; plate.VerticalAlignment = VerticalAlignment.Center; plate.MouseFilter = MouseFilterEnum.Ignore;
         plate.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
-        plate.AddThemeFontOverride("font", UiKit.ConceptFont());
+        plate.AddThemeFontOverride("font", UiKit.TitleFace());
         SteelBackdrop.EmbossTitle(plate);
     }
 
     /// <summary>The title's size: the title level, smaller only when the words do not fit the plate (<paramref name="room"/> px).</summary>
     public static void FitTitle(Label plate, float room)
     {
-        var font = UiKit.ConceptFont();
+        var font = UiKit.TitleFace();
         int size = UiType.Px(UiType.Title);
         while (size > 8 && font.GetStringSize(plate.Text, HorizontalAlignment.Left, -1, size).X > room) size--;
         plate.AddThemeFontSizeOverride("font_size", UiType.Snap(size));
+        UiText.InkCentre(plate, font, UiType.Snap(size));   // classic-ui-1210 M1: the capitals in the plate's middle
     }
 
     readonly TextureRect _overlay = new() { Name = "PanelOverlay", MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
@@ -67,7 +68,7 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         AddChild(_overlay); MoveChild(_overlay, 1);
         _overlay.Texture = PanelFrame.Texture("overlay-panel", _slices);
         _plate.Text = _titleText;
-        _plate.AddThemeFontOverride("font", UiKit.ConceptFont());
+        _plate.AddThemeFontOverride("font", UiKit.TitleFace());
         SteelBackdrop.EmbossTitle(_plate);
         AddChild(_plate);
         _scroll.ClipContents = true;
@@ -78,11 +79,24 @@ public partial class ConceptPanelPage : UiKit.MenuPage
 
     float ExtraV2 => PanelFrame.ExtraV2(_slices);
 
+    /// <summary>How much of the window's height and width the frame may fill (0.95 and 0.96: every page; the approved host boards draw it at 0.996 and 0.975, 1560 x 896 at 1600 x 900).</summary>
+    public float FrameFillY { get; set; } = 0.95f;
+    public float FrameFillX { get; set; } = 0.96f;
+
+    /// <summary>The frame's extra height (v2 pixels) of the inserted slices: a page laying out its own controls adds it below the rows area's top.</summary>
+    protected float FrameExtraV2 => ExtraV2;
+
+    /// <summary>
+    /// classic-ui-1210 M1: a page that places its own controls on the frame (<paramref name="R"/> maps a rectangle in the frame picture's v2 pixels to the page; <paramref name="s"/> is the lettering's scale) returns true, and the
+    /// shared row styling and docking are skipped. False (every other page): the rows are styled and docked as before.
+    /// </summary>
+    protected virtual bool PlaceOwn(Func<Rect2, Rect2> R, float s) => false;
+
     protected override void Place()
     {
         if (_concept is false || _plate is null || _overlay is null) { base.Place(); return; }
         float totalH = OverlayH + ExtraV2;
-        float sv = Mathf.Max(0.2f, Mathf.Min(Size.Y * 0.95f / totalH, Size.X * 0.96f / OverlayW));
+        float sv = Mathf.Max(0.2f, Mathf.Min(Size.Y * FrameFillY / totalH, Size.X * FrameFillX / OverlayW));
         PanelScale = sv;
         var o = new Vector2((Size.X - OverlayW * sv) / 2f, (Size.Y - totalH * sv) / 2f);
         _sv = sv; _frameOrigin = o;
@@ -101,13 +115,14 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         {
             _heading.Position = strip.Position; _heading.Size = strip.Size;
             _heading.VerticalAlignment = VerticalAlignment.Center; _heading.HorizontalAlignment = CentredHeading ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-            _heading.AddThemeFontOverride("font", UiKit.ConceptFont());
-            _heading.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Value));
-            _heading.AddThemeColorOverride("font_color", Steel.GoldHi);
+            _heading.AddThemeFontOverride("font", UiKit.TitleFace());   // classic-ui-1210 M1: the one header style (Oswald capitals, 25 px gold at 1600 x 900)
+            _heading.AddThemeFontSizeOverride("font_size", UiText.Px(UiText.Role.Header));
+            _heading.AddThemeColorOverride("font_color", UiText.Header);
             _heading.ClipText = true;
         }
         var rows = R(new Rect2(RowsX, RowsY, RowsW, RowsBottom - RowsY + ExtraV2));
         _rowsOrigin = rows.Position;
+        if (PlaceOwn(R, s)) return;   // classic-ui-1210 M1: a page that lays out its own controls on the frame (the host screens)
         Style(s, rows.Size);
         Dock(R, s);
         if (_foot is { } foot) { foot.Position = new Vector2(24f, Size.Y - foot.GetCombinedMinimumSize().Y - 14f); foot.Size = new Vector2(Mathf.Min(Size.X - 48f, 1100f), foot.GetCombinedMinimumSize().Y); }
@@ -217,7 +232,8 @@ public partial class ConceptPanelPage : UiKit.MenuPage
     /// <summary>Rows were added after the page was laid out (an added mode's <c>MatchMenu.AddRow</c>): the next layout styles every row again, so the new ones wear the plate too (ui-slice1 repair).</summary>
     protected void RowsChanged() { _styledScale = 0f; QueueSortPlate(); }
 
-    static readonly Color Light = new(0.84f, 0.83f, 0.80f), Dark = new(0.10f, 0.06f, 0.02f);
+    static Color Light => UiText.Old ? new Color(0.84f, 0.83f, 0.80f) : UiText.Bone;   // classic-ui-1210 M1: bone on steel, ink on gold
+    static Color Dark => UiText.Old ? new Color(0.10f, 0.06f, 0.02f) : UiText.InkOnGold;
 
     /// <summary>One column narrower than the rows area and centred in it (the page's rows fit one column), or the whole width in two columns.</summary>
     /// <summary>The rows' pitch on these pages in lettering units (the concept's Options rows are 31.2; a little tighter so the longest page, HOST, fits two columns without scrolling).</summary>
@@ -272,7 +288,7 @@ public partial class ConceptPanelPage : UiKit.MenuPage
             }
             foreach (var mc in columns) mc.UpdateMinimumSize();
             float total = Rows.ContentHeight();
-            if (OS.GetCmdlineUserArgs().Contains("--panel-debug")) GD.Print($"panel {Name}: s {s:0.00} pass {pass} narrow {_narrow} total {total:0} area {area.Y:0} rows {all.Count}");
+            if (OS.GetCmdlineUserArgs().Contains("--panel-debug")) GD.Print($"panel {Name}: s {s:0.00} pass {pass} narrow {_narrow} total {total:0} area {area.X:0}x{area.Y:0} rows {all.Count} min width {Rows.GetCombinedMinimumSize().X:0}");
             _total = total;
             if (Fixed || !_narrow || total <= area.Y - 2f * s) break;
             _narrow = false;
@@ -382,12 +398,14 @@ public partial class ConceptPanelPage : UiKit.MenuPage
         l.AddThemeFontOverride("font", UiKit.ConceptFont());
         l.AddThemeFontSizeOverride("font_size", UiType.Px(onButton ? UiType.Value : rowLabel ? UiType.Label : UiType.Caption));   // notes are the caption level
         l.VerticalAlignment = VerticalAlignment.Center;
-        if (onButton) { l.ClipText = true; l.OffsetLeft = 0; l.HorizontalAlignment = HorizontalAlignment.Right; l.OffsetRight = -14f * s; return; }
+        if (onButton) { l.SetAnchorsPreset(LayoutPreset.FullRect); l.ClipText = true; l.OffsetLeft = 0; l.OffsetTop = 0; l.OffsetBottom = 0; l.HorizontalAlignment = HorizontalAlignment.Right; l.OffsetRight = -UiText.Inset * 1.6f; return; }   // classic-ui-1210 M1: the counter spans the plate (it had no width before) and ends one plate inset from the right
         if (rowLabel) { l.ClipText = true; return; }
         // A note: wraps inside its column; its row grows to the lines it needs.
         l.AddThemeFontOverride("font", UiKit.NoteFont());   // open tracking for running capitals
         l.ClipText = false; l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _notes[l] = Mathf.Max(60f, width - 6f * s);
+        // classic-ui-1210 M1: a note keeps its own width (the column may lay it out wider than it was measured for, which ran a long note past the frame) with the one inset on each side.
+        if (!UiText.Old) l.SizeFlagsHorizontal = _narrow ? SizeFlags.ShrinkCenter : SizeFlags.ShrinkBegin;
+        _notes[l] = Mathf.Max(60f, width - (UiText.Old ? 6f * s : 2f * UiText.Inset));
         FitNote(l);
     }
 
@@ -398,8 +416,8 @@ public partial class ConceptPanelPage : UiKit.MenuPage
     void FitNote(Label l)
     {
         if (!_notes.TryGetValue(l, out float w) || !IsInstanceValid(l)) return;
-        string up = l.Text.ToUpperInvariant();
-        if (l.Text != up) l.Text = up;   // one case per level: notes are capitals like every other text
+        string up = UiText.Small(l.Text);
+        if (l.Text != up) l.Text = up;   // one case per level: notes are sentence case since classic-ui-1210 M1 (capitals under --old-menu-text)
         l.HorizontalAlignment = _narrow ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         var font = UiKit.ConceptFont(); int size = l.GetThemeFontSize("font_size");
         float h = font.GetMultilineStringSize(l.Text, HorizontalAlignment.Left, w, size, -1, TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Mandatory).Y;
