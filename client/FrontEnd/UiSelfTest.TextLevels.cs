@@ -30,7 +30,7 @@ public sealed partial class UiSelfTest
                 var node = page.GetNodeOrNull(item.Path);
                 bool isPlate = node is Button and not UiKit.MenuChoice && !(item.Path.Contains("/Choice") || item.Path.Contains("/Slider"));
                 if (isPlate && item.FontSize != plate) plates.Add($"{screen}: {item.Text} {item.FontSize}");
-                if (node is Button { Text: "BACK" }) backs.Add(item.FontSize);
+                if (node is Button { Text: var caseText5 } && SmClient.Customizer.UiText.SameText(caseText5, "BACK")) backs.Add(item.FontSize);
                 if (node is Label title && (title.Name == "PanelTitle" || title.Name == "OptionsPlate")) titles.Add(item.FontSize);
             }
         }

@@ -222,7 +222,7 @@ public sealed partial class UiSelfTest
             await Frames(3);
             Check("faithful: the creator's strip shows no Ork DEFAULTS chip after the Ork DEFAULTS were open in Extended",
                 FindButton(creator, b => b.Text.StartsWith("DEFAULTS", StringComparison.OrdinalIgnoreCase) && b.Text.Contains("Ork", StringComparison.OrdinalIgnoreCase)) is null);
-            var orkChip = FindButton(creator, b => b.Text.StartsWith($"CUSTOM {slot}\n"));
+            var orkChip = FindButton(creator, b => b.Text.StartsWith($"CUSTOM {slot}\n", StringComparison.OrdinalIgnoreCase));   // the chip reads "Custom n" since M1 (second repair round: R1)
             orkChip?.EmitSignal(BaseButton.SignalName.Pressed);
             await Frames(4);
             Check("faithful: the saved Ork slot's chip does not open the Ork editor", orkChip is not null && !creator.IsOrkOpen && creator.Open != Selection.CustomSlot(slot) && !creator.Preview.ShowsOrk,

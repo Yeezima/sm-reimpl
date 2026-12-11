@@ -79,7 +79,7 @@ public partial class NetworkView
         if (held && _wfPeek is null)
         {
             _wfPeekLayer = new CanvasLayer { Name = "WarfrontMapPeek", Layer = 50 };
-            var root = new WarfrontUiFit { Name = "WarfrontMapPeekRoot", Theme = SmClient.Customizer.UiKit.Theme };
+            var root = new WarfrontUiFit { Name = "WarfrontMapPeekRoot", Theme = SmClient.Customizer.UiKit.HudTheme };
             _wfPeek = new WarfrontHubPanel(WarfrontModel.Hub, null) { MouseFilter = Control.MouseFilterEnum.Ignore };
             for (int row = 0; row < WarfrontHubModel.Rows; row++) { var b = _wfPeek.DeployRow(row); b.MouseFilter = Control.MouseFilterEnum.Ignore; b.FocusMode = Control.FocusModeEnum.None; b.Modulate = new Color(1f, 1f, 1f, 0f); }   // read only: no deploy rows drawn
             _wfPeek.NoteSuppressed = true; _wfPeek.NoteLabel.Visible = false;   // the leader's line ("YOU LEAD: CHOOSE THE DEPLOYMENT") is not true under a read-only look

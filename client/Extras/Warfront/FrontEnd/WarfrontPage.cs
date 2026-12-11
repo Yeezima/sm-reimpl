@@ -50,7 +50,8 @@ sealed partial class WarfrontPage : ConceptPanelPage
         _strip.AddChild(_dividers);
         for (int i = 0; i < 3; i++)
         {
-            _labels[i] = Cell($"WarfrontStripLabel{i}", WarfrontStatusCells.Labels[i], Steel.GoldHi);
+            _labels[i] = Cell($"WarfrontStripLabel{i}", UiText.Caps(WarfrontStatusCells.Labels[i]), UiText.Header);
+            if (!UiText.Old) _labels[i].AddThemeFontOverride("font", UiText.HeadFont);   // classic-ui-1210 M1: the strip's heads are the ramp's tags (Oswald capitals, header gold)
             _values[i] = Cell($"WarfrontStripValue{i}", "-", Steel.Text);
             _strip.AddChild(_labels[i]); _strip.AddChild(_values[i]);
         }
@@ -153,7 +154,7 @@ sealed partial class WarfrontPage : ConceptPanelPage
         b.AddThemeConstantOverride("outline_size", 0);
         if (!PaintedButtons.Apply(b, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(3, -0.5f, 3, -0.5f), new PaintedButtons.Pad(3, -0.5f, 3, 0f), s, true, paintedText: false, goldRest: false, noGlow: true, cpx: s)) return;
         if (b.GetThemeStylebox("pressed") is { } on) { b.AddThemeStyleboxOverride("hover", on); b.AddThemeStyleboxOverride("hover_pressed", on); }
-        var light = new Color(0.84f, 0.83f, 0.80f); var dark = new Color(0.10f, 0.06f, 0.02f);
+        Color light = UiText.Old ? new Color(0.84f, 0.83f, 0.80f) : UiText.Bone, dark = UiText.Old ? new Color(0.10f, 0.06f, 0.02f) : UiText.InkOnGold;   // classic-ui-1210 M1: bone on steel, ink on gold
         b.AddThemeColorOverride("font_color", light);
         foreach (var c in new[] { "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(c, dark);
         b.AddThemeColorOverride("font_disabled_color", Steel.TextOff);

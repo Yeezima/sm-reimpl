@@ -18,7 +18,7 @@ public sealed partial class UiSelfTest
     {
         var all = new List<Button>();
         FindButtons(page.Rows, all);
-        return all.Select(b => b.Text).ToList();
+        return all.Select(b => b.Text.ToUpperInvariant()).ToList();   // classic-ui-1210 M1: rows are Title Case; the checks name them in capitals
     }
 
     async Task PressRow(string text, Node? root = null)
@@ -42,11 +42,11 @@ public sealed partial class UiSelfTest
             wanted.Add("CLASSIC PVP");
             wanted.AddRange(["ARMOURY", "OPTIONS", "EXIT"]);
             Check("menu: the main menu's rows, in order", RowTexts(main).SequenceEqual(wanted), string.Join(", ", RowTexts(main)));
-            Check("menu: the title is the project's name", main.TitleLabel.Text == "SM - REIMPL", main.TitleLabel.Text);
+            Check("menu: the title is the project's name", SmClient.Customizer.UiText.SameText(main.TitleLabel.Text, "SM - REIMPL"), main.TitleLabel.Text);
             Check("menu: a first row has the focus", GetViewport().GuiGetFocusOwner() is Button { Text: var focusedText } && focusedText == wanted[0] || FindButton(main, b => b.Text.Equals(wanted[0], StringComparison.OrdinalIgnoreCase)) is not null);
             foreach (var row in new[] { "CLASSIC PVP", "OPTIONS" })
                 Check($"menu: {row} is a dark-metal steel button", FindButton(main, b => b.Text.Equals(row, StringComparison.OrdinalIgnoreCase)) is { } rowButton && rowButton.ThemeTypeVariation == Steel.ButtonType && (rowButton.GetThemeStylebox("normal") is StyleBoxTexture || rowButton.GetThemeStylebox("normal") is Steel.SteelStyle { Kind: Steel.Kind.Dark }));
-            Check("menu: the wordmark, the crest, the frame and the nameplate are there", main is ConceptMainPage page01 && page01.Frame.IsVisibleInTree() && page01.Wordmark.IsVisibleInTree() && (main.FindChild("Crest", true, false) is not null || page01.Frame is TextureRect) && main.FindChild("Nameplate", true, false) is Label { Text: "ONE SOLDIER. MANY BATTLEFIELDS." });
+            Check("menu: the wordmark, the crest, the frame and the nameplate are there", main is ConceptMainPage page01 && page01.Frame.IsVisibleInTree() && page01.Wordmark.IsVisibleInTree() && (main.FindChild("Crest", true, false) is not null || page01.Frame is TextureRect) && main.FindChild("Nameplate", true, false) is Label { Text: var caseText4 } && SmClient.Customizer.UiText.SameText(caseText4, "ONE SOLDIER. MANY BATTLEFIELDS."));
 
             await PressRow("CLASSIC PVP", main);
             var lobby = _front.LobbyPage!;
@@ -108,7 +108,7 @@ public sealed partial class UiSelfTest
                 if (_front.JoinHostPanel is { } musouHost)
                 {
                     await PressRow("HOST FOR FRIENDS", musouPage);
-                    Check("menu: the Warfront page's HOST FOR FRIENDS opens the Host panel on the Warfront profile, without bots", _front.HostPage!.Visible && musouHost is { Musou: true, Warfront: true, BotCount: 0 } && musouHost.HostButtonText == "HOST WARFRONT", musouHost.HostButtonText);
+                    Check("menu: the Warfront page's HOST FOR FRIENDS opens the Host panel on the Warfront profile, without bots", _front.HostPage!.Visible && musouHost is { Musou: true, Warfront: true, BotCount: 0 } && SmClient.Customizer.UiText.SameText(musouHost.HostButtonText, "HOST WARFRONT"), musouHost.HostButtonText);
                     Check("menu: ... where who can join is the player's choice (co-op)", musouHost.Reach.Choosable, musouHost.Reach.ToString());
                     musouHost.ChooseReachForTest(localOnly: false);
                     Check("menu: ... and the Classic rows (mode, map, bots, difficulty) are left out", musouHost.ClassicRowsHidden);
@@ -343,7 +343,7 @@ public sealed partial class UiSelfTest
                 _services.UpdateSettings(x => x with { Options = x.Options with { MasterVolume = 0.6f } });
                 options.Apply();
                 Check("save: a failed save keeps its reason", _services.LastSaveError is { Length: > 0 } && !_services.LastSaveError.Contains(dir), _services.LastSaveError ?? "null");
-                Check("save: APPLY then says NOT SAVED, not APPLIED", options.Toast.Visible && options.Toast.Text.StartsWith("SETTINGS NOT SAVED", StringComparison.Ordinal) && !options.Toast.Text.Contains("APPLIED"), options.Toast.Text);
+                Check("save: APPLY then says NOT SAVED, not APPLIED", options.Toast.Visible && options.Toast.Text.StartsWith("SETTINGS NOT SAVED", StringComparison.OrdinalIgnoreCase) && !options.Toast.Text.Contains("APPLIED", StringComparison.OrdinalIgnoreCase), options.Toast.Text);
                 Check("save: ... and the live value stays", Mathf.IsEqualApprox(_services.Settings.Options.MasterVolume, 0.6f));
                 var shot = System.Environment.GetEnvironmentVariable("SM_SELFTEST_SHOT");   // a test aid: a screenshot of the toast, outside the repository
                 if (!string.IsNullOrEmpty(shot)) { await Frames(6); GetViewport().GetTexture().GetImage().SavePng(shot); }
@@ -359,11 +359,11 @@ public sealed partial class UiSelfTest
                 master.Value = 0.35;
                 await Until(() => !_services.SavePending, 3);
                 await Frames(2);
-                Check("save: a failed background save shows NOT SAVED without APPLY", options.Toast.Visible && options.Toast.Text.StartsWith("SETTINGS NOT SAVED", StringComparison.Ordinal), options.Toast.Text);
+                Check("save: a failed background save shows NOT SAVED without APPLY", options.Toast.Visible && options.Toast.Text.StartsWith("SETTINGS NOT SAVED", StringComparison.OrdinalIgnoreCase), options.Toast.Text);
             }
             finally { System.IO.File.SetAttributes(file, System.IO.FileAttributes.Normal); }
             options.Apply();
-            Check("save: APPLY retries and says APPLIED once it works", _services.LastSaveError is null && options.Toast.Text.Contains("APPLIED") && Mathf.IsEqualApprox(FrontEndSettings.Load(dir).Options.MasterVolume, _services.Settings.Options.MasterVolume), options.Toast.Text);
+            Check("save: APPLY retries and says APPLIED once it works", _services.LastSaveError is null && options.Toast.Text.Contains("APPLIED", StringComparison.OrdinalIgnoreCase) && Mathf.IsEqualApprox(FrontEndSettings.Load(dir).Options.MasterVolume, _services.Settings.Options.MasterVolume), options.Toast.Text);
         }
         finally
         {

@@ -44,9 +44,9 @@ public sealed partial class GameFolderSetup : Control
         box.AddChild(UiKit.PlateTitle("Game not found", new Color(1f, 0.55f, 0.48f)).With(t => t.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin));
         box.AddChild(UiKit.Text((
             "This game plays with the files of your own copy of Warhammer 40,000: Space Marine (the 2011 Steam version). Nothing from it is copied or changed. " +
-            "Install it on Steam and press RETRY, or choose the folder that contains its \"data\" folder.").ToUpperInvariant(),
+            "Install it on Steam and press Retry, or choose the folder that contains its \"data\" folder.").AsWrittenText(),
             UiKit.BodySize, UiKit.White, HorizontalAlignment.Left, true).With(l => { l.CustomMinimumSize = new Vector2(960, 0); l.AddThemeFontOverride("font", UiKit.NoteFont()); }));
-        box.AddChild(UiKit.Text(("Usually: ...\\steamapps\\common\\" + GameInstall.DefaultInstallDir).ToUpperInvariant(), UiKit.CaptionSize, UiKit.Grey, HorizontalAlignment.Left, true));
+        box.AddChild(UiKit.Text(UiText.AsWritten("Usually: ...\\steamapps\\common\\" + GameInstall.DefaultInstallDir), UiKit.CaptionSize, UiKit.Grey, HorizontalAlignment.Left, true));
 
         var row = UiKit.HBox(12);
         _path = new LineEdit { PlaceholderText = "GAME FOLDER", CustomMinimumSize = new Vector2(640, UiKit.MinHit), FocusMode = FocusModeEnum.All, SelectAllOnFocus = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -68,7 +68,7 @@ public sealed partial class GameFolderSetup : Control
         bar.AddChild(UiKit.Spacer());
         bar.AddChild(UiKit.Button("QUIT", () => CustomizerServices.Quit(GetTree()), 160));
         box.AddChild(bar);
-        box.AddChild(new LinkButton { Text = ("Help, builds and issues: " + ServerLaunch.ReleasesUrl).ToUpperInvariant(), Uri = ServerLaunch.ReleasesUrl }.With(l => l.AddThemeFontSizeOverride("font_size", UiType.Px(UiKit.CaptionSize))));
+        box.AddChild(new LinkButton { Text = UiText.AsWritten("Help, builds and issues: " + ServerLaunch.ReleasesUrl), Uri = ServerLaunch.ReleasesUrl }.With(l => l.AddThemeFontSizeOverride("font_size", UiType.Px(UiKit.CaptionSize))));
 
         var panel = UiKit.Panel(box, 28);
         var center = new CenterContainer();
@@ -165,7 +165,7 @@ public sealed partial class GameFolderSetup : Control
     void Say(string text, bool problem)
     {
         if (_message is null) return;
-        _message.Text = text.ToUpperInvariant();
+        _message.Text = UiText.AsWritten(text);
         GD.Print("game folder setup: " + text);
         _message.AddThemeColorOverride("font_color", problem ? UiKit.LightRed : UiKit.White);
     }

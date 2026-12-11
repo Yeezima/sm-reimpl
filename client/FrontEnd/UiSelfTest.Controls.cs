@@ -105,7 +105,7 @@ public sealed partial class UiSelfTest
 
             // A free key.
             await Arm(controls, GameAction.Reload, 0);
-            Check("controls: a click on an entry waits for the new input", controls.Capturing && controls.BindButton(GameAction.Reload, 0)?.Text.StartsWith("PRESS", StringComparison.Ordinal) == true);
+            Check("controls: a click on an entry waits for the new input", controls.Capturing && controls.BindButton(GameAction.Reload, 0)?.Text.StartsWith("PRESS", StringComparison.OrdinalIgnoreCase) == true);
             await SendKey(Key.K);
             Check("controls: a key rebinds the entry", !controls.Capturing && controls.Working.Get(KB, GameAction.Reload, 0) == "Key:K" && controls.BindButton(GameAction.Reload, 0)?.Text == "K", controls.Status);
             Check("controls: the new binding is in use at once (the Godot InputMap)", ControlsInput.Bindings.Get(KB, GameAction.Reload, 0) == "Key:K"
@@ -152,7 +152,7 @@ public sealed partial class UiSelfTest
             await ControlsDialogShown(controls);
             Check("controls: middle mouse asks about Zoom cycle, which had it", ControlsDialog(controls) is not null && controls.Working.Get(KB, GameAction.ZoomCycle, 0) == "Mouse:Middle");
             await AnswerControlsDialog(controls, "Replace");
-            Check("controls: a mouse button binds", controls.Working.Get(KB, GameAction.Jump, 1) == "Mouse:Middle" && controls.BindButton(GameAction.Jump, 1)?.Text == "MIDDLE MOUSE" && controls.Working.Get(KB, GameAction.ZoomCycle, 0) is null);
+            Check("controls: a mouse button binds", controls.Working.Get(KB, GameAction.Jump, 1) == "Mouse:Middle" && SmClient.Customizer.UiText.SameText(controls.BindButton(GameAction.Jump, 1)?.Text, "MIDDLE MOUSE") && controls.Working.Get(KB, GameAction.ZoomCycle, 0) is null);
             await Arm(controls, GameAction.Weapon1, 1);
             Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp, Pressed = true, Factor = 1f });
             await ControlsDialogShown(controls);

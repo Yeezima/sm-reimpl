@@ -19,7 +19,7 @@ Musou Mode, Warfront. S < 1 day, M a few days, L a week or more.
 | 8 | Players body-blocking each other | **closed** (protocols 43 and 57; spec "Player collision", "Solid bodies") | — |
 | 9 | Missing sounds | **partly**: capture tick, objective noise, score tick, menu sounds | menu music and stingers (work-order item 5) |
 | 10 | HUD indicators | **closed**: feed icons, player decorators, capture bars and flashes | over-player health bars (A8: the owner keeps the wire closed) |
-| 11 | Host options | **partly**: host rules M1/M2 (`RuleCatalog`, `--rules SMR1-`); no Host panel UI (a MATCH RULES page was built in the close-out and is held by the owner, 2026-12-08, waiting for references: branch `claude/host-rules-page-held-1208`) | the Host panel UI, the variant rules (M4/M5) and the rules the server still refuses (A10) |
+| 11 | Host options | **partly**: host rules M1/M2 (`RuleCatalog`, `--rules SMR1-`); since classic-ui-1210 M1 (2026-12-10) the Host page's GAME SETTINGS and MATCH RULES screens (the owner-approved boards) for every rule already in effect | the variant rules (M4/M5) and the rules the server still refuses (A10) |
 | 12 | Front end | **partly**: direct join, Host panel, in-match class picker | lobby, ready, team select ("SWAP RACE"); the map restarts after a match; matchmaking is out of scope |
 
 Also closed since October: the other thirteen competitive maps (classic-maps-all; the `mp_dlc3_*` entries are stubs with no data), the five perks that had no data consumer
@@ -41,7 +41,7 @@ executions and Fury exist in the original but are paused by the owner (2026-12-0
 | A7 | Pickup world icons | S | client | **done** (close-out) |
 | A8 | Over-player health bars | M | wire | owner keeps it closed |
 | A9 | Capture the Flag, Capture and Control, Dreadnought Assault, DLC3 maps | L | — | out (Dreadnought Assault cut 2026-12-08) |
-| A10 | Host panel UI and the refused rules | M | client (UI), sim (rules) | no Host panel UI (the close-out's page is held by the owner, 2026-12-08); variants M4/M5 |
+| A10 | Host panel UI and the refused rules | M | client (UI), sim (rules) | the UI for the effective rules done (classic-ui-1210 M1: GAME SETTINGS and MATCH RULES); variants M4/M5 |
 | A11 | Aim assist and Signum Link | M | weak evidence | open |
 | A12 | Classic executions and Fury | — | — | paused by the owner (2026-12-06) |
 | A13 | Melee and animation leftovers | S-M each | — | separate batch |

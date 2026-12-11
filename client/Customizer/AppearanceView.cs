@@ -71,6 +71,7 @@ public sealed partial class AppearanceView : Control
         // ui/overhaul: the title on the concept's rivetted plate, like the other screens' titles.
         if (ConceptArt.Patch("opt-plate-blank", new Vector2(60f, 30f), new Vector2(40f, 10f)) is { } plate) { _title.AddThemeStyleboxOverride("normal", plate); _title.CustomMinimumSize = new Vector2(380f, 84f); _title.HorizontalAlignment = HorizontalAlignment.Center; _title.VerticalAlignment = VerticalAlignment.Center; }
         SteelBackdrop.EmbossTitle(_title);
+        if (!UiText.Old) { _title.Text = UiText.Caps("Appearance"); _title.AddThemeFontOverride("font", UiKit.TitleFace()); UiText.InkCentre(_title, UiKit.TitleFace(), _title.GetThemeFontSize("font_size")); }   // classic-ui-1210 M1: a page title is Oswald capitals, ink-centred on its plate by its own face (review repairs)
         header.AddChild(_title);
         header.AddChild(_lookRow);
         header.AddChild(UiKit.Text("SIDE", UiKit.CaptionSize, UiKit.Grey).With(l => l.VerticalAlignment = VerticalAlignment.Center));
@@ -80,9 +81,10 @@ public sealed partial class AppearanceView : Control
         _classLabel.VerticalAlignment = VerticalAlignment.Center;
         _classLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _classLabel.ClipText = true;
+        if (!UiText.Old) { _classLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart; _classLabel.MaxLinesVisible = 2; }   // classic-ui-1210 M1: the wider row face wraps to a second line instead of being cut
         _classLabel.MouseFilter = MouseFilterEnum.Pass;
         header.AddChild(_classLabel);
-        header.AddChild(UiKit.Button("DONE (Esc)", Done, 190));
+        header.AddChild(UiKit.Button("Done (Esc)", Done, 190));
         root.AddChild(header);
 
         var main = UiKit.HBox(16);
@@ -123,7 +125,7 @@ public sealed partial class AppearanceView : Control
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _status.ClipText = true;
         bar.AddChild(_status);
-        _saveButton = UiKit.Button("SAVE (Ctrl+S)", Save, 200);
+        _saveButton = UiKit.Button("Save (Ctrl+S)", Save, 200);
         bar.AddChild(_saveButton);
         bar.AddChild(UiKit.Button("DONE - BACK TO LOADOUTS", Done, 320));
         root.AddChild(bar);
@@ -229,7 +231,7 @@ public sealed partial class AppearanceView : Control
         foreach (var (section, text) in names)
         {
             var s = section;
-            var b = new Button { Text = text, Alignment = HorizontalAlignment.Left, ToggleMode = true, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(0, 56), ThemeTypeVariation = Steel.TabType };
+            var b = new Button { Text = UiText.Row(text), Alignment = HorizontalAlignment.Left, ToggleMode = true, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(0, 56), ThemeTypeVariation = Steel.TabType };
             b.Pressed += () => { _section = s; _armourSlot = null; _slotPage = 0; Rebuild(true); };
             _sections.AddChild(b);
             _sectionButtons.Add(b);
@@ -246,7 +248,7 @@ public sealed partial class AppearanceView : Control
         _lookPicker = new OptionButton { CustomMinimumSize = new Vector2(250, UiKit.MinHit), FocusMode = FocusModeEnum.All, Disabled = Class is null };
         _lookPicker.AddThemeConstantOverride("arrow_margin", 52);   // the arrow clear of the plate's rivet (Opus review 3)
         _lookPicker.AddItem("DEFAULT LOOK", 0);
-        for (int i = 0; i < looks.Count; i++) _lookPicker.AddItem($"{AppearanceSlots.SlotOf(profile, _race, looks[i].Id)}: {looks[i].Name}".ToUpperInvariant(), i + 1);
+        for (int i = 0; i < looks.Count; i++) _lookPicker.AddItem(UiText.AsWritten($"{AppearanceSlots.SlotOf(profile, _race, looks[i].Id)}: {looks[i].Name}"), i + 1);
         _lookPicker.AddItem(looks.Count < CustomizationProfile.MaxAppearancesPerRace ? "NEW LOOK..." : "(LIBRARY FULL)", looks.Count + 1);
         int selected = own is null ? 0 : looks.FindIndex(l => l.Id == own) + 1;
         _lookPicker.Select(Math.Max(selected, 0));
@@ -288,7 +290,7 @@ public sealed partial class AppearanceView : Control
         var profile = _session.Working;
         var shared = SharedNote();
         UiKit.TextKind(_classLabel, "description");   // the open loadout's own line
-        _classLabel.Text = Class is null ? "" : $"Loadout {_slot} \"{Class.Name}\": {LoadoutRows.ClassName(_catalog, Role, _race)}{shared.Short}".ToUpperInvariant();
+        _classLabel.Text = Class is null ? "" : $"Loadout {_slot} \"{Class.Name}\": {LoadoutRows.ClassName(_catalog, Role, _race)}{shared.Short}".AsWrittenText();
         _classLabel.TooltipText = Class is null ? "" : $"Loadout {_slot} \"{Class.Name}\": {LoadoutRows.ClassName(_catalog, Role, _race)}{shared.Long}";
         for (int i = 0; i < _sectionButtons.Count; i++)
         {
@@ -342,8 +344,21 @@ public sealed partial class AppearanceView : Control
         }
     }
 
-    static Label Note(string text, Color? colour = null) => UiKit.Text(text.ToUpperInvariant(), UiKit.CaptionSize, colour ?? UiKit.Grey, HorizontalAlignment.Left, true);
-    static Label Heading(string text) => UiKit.Text(text, UiKit.CaptionSize, UiKit.Gold).With(l => { l.CustomMinimumSize = new Vector2(0, 30); l.ClipText = true; l.TooltipText = text; });
+    static Label Note(string text, Color? colour = null) => UiKit.Text(UiText.AsWritten(text), UiKit.CaptionSize, colour ?? UiKit.Grey, HorizontalAlignment.Left, true);
+    /// <summary>
+    /// A heading of the editor's list. classic-ui-1210 M1 second repair round: the ramp's one header style (Oswald capitals in header gold, as every other page's headers), and a saved look's
+    /// <paramref name="name"/> after it exactly as typed. Under <c>--old-menu-text</c> the caption-level heading of before.
+    /// </summary>
+    static Label Heading(string text, string? name = null)
+    {
+        if (UiText.Old) { string all = text + (name ?? ""); return UiKit.Text(all, UiKit.CaptionSize, UiKit.Gold).With(l => { l.CustomMinimumSize = new Vector2(0, 30); l.ClipText = true; l.TooltipText = all; }); }
+        string shown = UiText.Caps(text) + (name ?? "");
+        var h = new Label { Text = shown, MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TooltipText = shown, CustomMinimumSize = new Vector2(0, 30), VerticalAlignment = VerticalAlignment.Center };
+        h.AddThemeFontOverride("font", UiText.FontOf(UiText.Role.Header));
+        h.AddThemeFontSizeOverride("font_size", UiText.Px(UiText.Role.Header));
+        h.AddThemeColorOverride("font_color", UiText.ColourOf(UiText.Role.Header));
+        return h;
+    }
 
     // ---- focus previews (docs/customizer-design.md Z2): focusing or hovering a choice shows it on the model, Enter commits, leaving it puts the look back ----
 
@@ -413,7 +428,7 @@ public sealed partial class AppearanceView : Control
         var sets = race.PredefinedSets.ToList();
         if (sets.Count > 0)
         {
-            _panel.AddChild(Heading("WHOLE ARMOUR SETS (pieces, colours and badges fixed)"));
+            _panel.AddChild(Heading("WHOLE ARMOUR SETS (pieces, colours and badges fixed)"));   // second repair round: the header style (capitals), as the other headings
             if (AppearanceEdits.Locked(look))
             {
                 var none = new UiKit.Row("No set - customize", [], false, true) { Focused = () => ShowTextCard("No set", "Leave the whole set and edit parts, colours and badges again.") };
@@ -475,7 +490,7 @@ public sealed partial class AppearanceView : Control
         var back = UiKit.Button("< All parts", () => { _armourSlot = null; Rebuild(true); }, 0);
         _panel.AddChild(back);
         focusables.Add(back);
-        _panel.AddChild(Heading(AppearanceEdits.SlotTitle(slotName).ToUpperInvariant()));
+        _panel.AddChild(Heading(UiText.Caps(AppearanceEdits.SlotTitle(slotName))));
         bool isForced = resolved?.ForcedSlots.Contains(slotName) == true;
         if (isForced) _panel.AddChild(Note($"Set by class: {LoadoutRows.ClassName(_catalog, Role, _race)}.", UiKit.LightRed));
         foreach (var piece in AppearanceEdits.PieceRows(_catalog, look, slotName, resolved))
@@ -825,15 +840,16 @@ public sealed partial class AppearanceView : Control
 
     // ---- the card, status, actions ----
 
-    void ShowTextCard(string title, string body, string extra = "", Color? extraColour = null, Texture2D? picture = null)
+    /// <param name="titleWritten">The title carries a name (a loadout's, a saved look's): shown as typed, not in Title Case (M1 review repairs).</param>
+    void ShowTextCard(string title, string body, string extra = "", Color? extraColour = null, Texture2D? picture = null, bool titleWritten = false)
     {
         foreach (var c in _card.GetChildren()) { _card.RemoveChild(c); c.QueueFree(); }
         var row = UiKit.HBox(12);
         var text = UiKit.VBox(4);
         text.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        text.AddChild(UiKit.Text(title.ToUpperInvariant(), UiKit.HeaderSize - 4, UiKit.Gold).With(l => l.ClipText = true));
-        if (body.Length > 0) text.AddChild(UiKit.TextKind(UiKit.Text(body.ToUpperInvariant(), UiKit.CaptionSize + 2, UiKit.White, HorizontalAlignment.Left, true), "description"));
-        if (extra.Length > 0) text.AddChild(UiKit.TextKind(UiKit.Text(extra.ToUpperInvariant(), UiKit.CaptionSize + 2, extraColour ?? UiKit.Grey, HorizontalAlignment.Left, true), "description"));
+        text.AddChild(UiKit.Text(titleWritten ? title : UiText.Row(title), UiKit.HeaderSize - 4, UiKit.Gold, written: titleWritten).With(l => l.ClipText = true));
+        if (body.Length > 0) text.AddChild(UiKit.TextKind(UiKit.Text(UiText.AsWritten(body), UiKit.CaptionSize + 2, UiKit.White, HorizontalAlignment.Left, true), "description"));
+        if (extra.Length > 0) text.AddChild(UiKit.TextKind(UiKit.Text(UiText.AsWritten(extra), UiKit.CaptionSize + 2, extraColour ?? UiKit.Grey, HorizontalAlignment.Left, true), "description"));
         row.AddChild(text);
         if (picture is not null) row.AddChild(new TextureRect { Texture = picture, CustomMinimumSize = new Vector2(128, 128), StretchMode = TextureRect.StretchModeEnum.Scale, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize });
         _card.AddChild(row);
@@ -841,7 +857,7 @@ public sealed partial class AppearanceView : Control
 
     void Say(string text)
     {
-        _status.Text = text.ToUpperInvariant();
+        _status.Text = UiText.AsWritten(text);
         _status.AddThemeColorOverride("font_color", UiKit.White);
         _statusUntil = Time.GetTicksMsec() / 1000.0 + 2.5;
     }

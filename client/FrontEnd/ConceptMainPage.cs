@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Godot;
 using SmClient.Customizer;
@@ -210,7 +211,7 @@ public sealed partial class ConceptMainPage : UiKit.MenuPage
     {
         foreach (var b in Rows.GetChildren().OfType<Button>())
         {
-            var id = UiTextureBuilder.ButtonLabels.FirstOrDefault(l => l.Text == b.Text).Id;
+            var id = UiTextureBuilder.ButtonLabels.FirstOrDefault(l => string.Equals(l.Text, b.Text, StringComparison.OrdinalIgnoreCase)).Id;   // classic-ui-1210 M1: rows are Title Case now; the painted plate words stay (owner)
             if (id is null || ConceptArt.Get("btn-" + id + "-dark") is not { } dark || ConceptArt.Get("btn-" + id + "-gold") is not { } gold) continue;
             StyleBoxTexture Box(Texture2D tex, bool isGold, Color mod)
             {

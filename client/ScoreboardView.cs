@@ -59,7 +59,10 @@ public sealed partial class ScoreboardView : Control
     static readonly Color White = BoardStyle.Text, Dim = BoardStyle.Dim;
     readonly BoardStyle _style = new();
 
-    FontVariation? _regular, _bold;
+    FontVariation? _regular, _bold, _tag;
+    /// <summary>The level of names and figures (the ramp's 20 px row font at 1600 x 900; the value level under --old-menu-text) and of the column tags (15 px Oswald).</summary>
+    static int CellSize => UiText.Old ? UiType.Value : UiType.Caption;
+    static int TagSize => UiText.Old ? UiType.Caption : UiType.Small;
 
     public ScoreboardView()
     {
@@ -73,7 +76,8 @@ public sealed partial class ScoreboardView : Control
     {
         // The menus' lettering (ui/overhaul): Oswald, the face of every redesigned screen; the HUD keeps its own.
         _regular = UiKit.ConceptFont();
-        _bold = UiKit.ConceptFont();
+        _bold = UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont;   // classic-ui-1210 M1: score numbers, side names and column tags in Oswald capitals, names and figures in the row face
+        _tag = UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont;
     }
 
     public override void _Process(double delta) => QueueRedraw();
@@ -86,7 +90,7 @@ public sealed partial class ScoreboardView : Control
 
     public override void _Draw()
     {
-        if (Frame is not { Sides.Count: > 0 } f || _regular is null || _bold is null) return;
+        if (Frame is not { Sides.Count: > 0 } f || _regular is null || _bold is null || _tag is null) return;
         var size = GetViewportRect().Size;
         _scale = MathF.Min(size.X / StageW, size.Y / StageH);
         _origin = (size - new Vector2(StageW, StageH) * _scale) / 2f;
@@ -127,10 +131,10 @@ public sealed partial class ScoreboardView : Control
     {
         _style.Plate(this, R(cx - w / 2f, Top, w, ScoreBand), _scale);
         bool named = name.Length > 0;
-        if (named) Text(_regular!, name, cx + (emblem is null ? 0f : 28f), Top + 44f, UiType.Value, BoardStyle.Header, 0);
+        if (named) Text(_tag!, UiText.Old ? name : UiText.Caps(name), cx + (emblem is null ? 0f : 28f), Top + 44f, UiType.Value, BoardStyle.Header, 0);
         if (emblem is not null && named)
         {
-            float tw = _regular!.GetStringSize(name, HorizontalAlignment.Left, -1, Math.Max(8, UiType.Snap((int)MathF.Round(UiType.Value * _scale)))).X / _scale;
+            float tw = _tag!.GetStringSize(UiText.Old ? name : UiText.Caps(name), HorizontalAlignment.Left, -1, Math.Max(8, UiType.Snap((int)MathF.Round(UiType.Value * _scale)))).X / _scale;
             var r = R(cx - tw / 2f - 30f, Top + 26f, 36f, 36f);
             DrawTextureRect(emblem, r, false);
         }
@@ -146,7 +150,7 @@ public sealed partial class ScoreboardView : Control
         float statsW = width - NameX - 250f;
         float cellW = cells > 0 ? MathF.Min(118f, statsW / cells) : 0f;
         float CellX(int i) => x0 + width - 20f - (cells - i - 0.5f) * cellW;
-        for (int i = 0; i < cells; i++) Text(_regular!, f.Headers[i], CellX(i), y0 + HeaderH / 2f, UiType.Caption, BoardStyle.Header, 0);
+        for (int i = 0; i < cells; i++) Text(_tag!, UiText.Caps(f.Headers[i]), CellX(i), y0 + HeaderH / 2f, TagSize, BoardStyle.Header, 0);
 
         float y = y0 + HeaderH;
         for (int r = 0; r < side.Rows.Count; r++, y += RowH)
@@ -160,10 +164,10 @@ public sealed partial class ScoreboardView : Control
             DrawRect(iconRect, Steel.SteelMid, false, MathF.Max(1f, 1.5f * _scale));
             float nameRoom = width - NameX - cells * cellW - 30f - (row.SkillStep > 0 ? PipsW + PipGap : 0f);
             var ink = BoardStyle.Ink(row.Me);
-            string shown = Fit(row.Name, nameRoom, UiType.Value);
-            Text(_regular!, shown, x0 + NameX, y + RowH / 2f, UiType.Value, ink, -1);
-            if (row.SkillStep > 0) SkillPips(x0 + NameX + Width(_regular!, shown, UiType.Value) + PipGap, y + RowH / 2f, row.SkillStep);
-            for (int i = 0; i < cells && i < row.Cells.Length; i++) Text(_regular!, row.Cells[i], CellX(i), y + RowH / 2f, UiType.Value, ink, 0);
+            string shown = Fit(row.Name, nameRoom, CellSize);
+            Text(_regular!, shown, x0 + NameX, y + RowH / 2f, CellSize, ink, -1);
+            if (row.SkillStep > 0) SkillPips(x0 + NameX + Width(_regular!, shown, CellSize) + PipGap, y + RowH / 2f, row.SkillStep);
+            for (int i = 0; i < cells && i < row.Cells.Length; i++) Text(_regular!, row.Cells[i], CellX(i), y + RowH / 2f, CellSize, ink, 0);
         }
     }
 
@@ -207,6 +211,6 @@ public sealed partial class ScoreboardView : Control
         float ascent = font.GetAscent(px), descent = font.GetDescent(px);
         var at = S(x, cy);
         float left = align < 0 ? at.X : align == 0 ? at.X - w / 2f : at.X - w;
-        DrawString(font, new Vector2(left, at.Y + (ascent - descent) / 2f), text, HorizontalAlignment.Left, -1, px, colour);
+        DrawString(font, new Vector2(left, at.Y + (ascent - descent) / 2f + UiText.CentreOffset(font, px)), text, HorizontalAlignment.Left, -1, px, colour);   // classic-ui-1210 M1 review repairs: the capitals in the middle of the line (the face's measured offset; none under --old-menu-text)
     }
 }

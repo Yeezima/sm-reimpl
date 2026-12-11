@@ -70,17 +70,18 @@ public sealed partial class SteelBackdrop : Control
         var board = new Rect2(b0.Position + o + (FitContent ? _applied : Vector2.Zero), b0.Size);
         _ring.Draw(GetCanvasItem(), board);   // the painted steel ring round a dark floor (Opus review 3)
         if (_title is null || !_title.Visible) return;
-        var font = UiKit.ConceptFont();
+        var font = _title.GetThemeFont("font");   // the title's own face (the ramp's Oswald, or the old lettering on an in-match screen)
         float w = font.GetStringSize(_title.Text, HorizontalAlignment.Left, -1, _title.GetThemeFontSize("font_size")).X;
         var plate = new Rect2(_title.Position.X + o.X - 40f, _title.Position.Y - 10f, w + 80f, _title.GetThemeFontSize("font_size") + 44f);
         _style.Plate(this, plate, 1f);
     }
 
     /// <summary>A page title in the plate's lettering: Oswald, light steel, at <paramref name="size"/> UI pixels.</summary>
-    public static void StyleTitle(Label head, int size = UiType.Title)
+    /// <param name="old">An in-match screen: the lettering of before classic-ui-1210 M1 (M1 review repairs, B2).</param>
+    public static void StyleTitle(Label head, int size = UiType.Title, bool old = false)
     {
-        head.AddThemeFontOverride("font", UiKit.ConceptFont());
-        head.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Level(size)));
+        head.AddThemeFontOverride("font", old ? UiKit.ConceptFontOld() : UiKit.TitleFace());
+        head.AddThemeFontSizeOverride("font_size", old ? UiText.WithOld(() => UiType.Px(UiType.Level(size))) : UiType.Px(UiType.Level(size)));
         EmbossTitle(head);
     }
 
@@ -95,16 +96,17 @@ public sealed partial class SteelBackdrop : Control
     }
 
     /// <summary>A line of text of the page in the redesigned lettering (the size and colour stay the page's own).</summary>
-    public static void StyleLine(Label l) => l.AddThemeFontOverride("font", UiKit.ConceptFont());
+    public static void StyleLine(Label l, bool old = false) => l.AddThemeFontOverride("font", old ? UiKit.ConceptFontOld() : UiKit.ConceptFont());
 
     /// <summary>A row of the page as the concept's plate: dark, gold under the focus, the page's size of lettering, centred.</summary>
-    public static void StylePlate(Button b)
+    public static void StylePlate(Button b, bool old = false)
     {
         b.Alignment = HorizontalAlignment.Center;
-        b.AddThemeFontOverride("font", UiKit.ConceptFont());
+        b.AddThemeFontOverride("font", old ? UiKit.ConceptFontOld() : UiKit.ConceptFont());
         b.AddThemeConstantOverride("outline_size", 0);
         b.SetMeta(FocusGlow.NoGlowMeta, true);
-        PaintedButtons.Apply(b, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(3, -0.5f, 3, -0.5f), new PaintedButtons.Pad(3, -0.5f, 3, 0f), 2.4f, true, paintedText: false, noGlow: true);
+        bool Paint() => PaintedButtons.Apply(b, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(3, -0.5f, 3, -0.5f), new PaintedButtons.Pad(3, -0.5f, 3, 0f), 2.4f, true, paintedText: false, noGlow: true);
+        if (old) UiText.WithOld(Paint); else Paint();   // an in-match plate keeps the inset of before M1 (no ink-centring offset)
         var light = new Color(0.84f, 0.83f, 0.80f); var dark = new Color(0.10f, 0.06f, 0.02f);
         if (b.GetThemeStylebox("pressed") is { } gold) { b.AddThemeStyleboxOverride("hover", gold); b.AddThemeStyleboxOverride("hover_pressed", gold); }   // hover is the gold plate too, with dark ink
         b.AddThemeColorOverride("font_color", light);
