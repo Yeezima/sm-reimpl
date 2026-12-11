@@ -257,7 +257,8 @@ public sealed partial class UiSelfTest
                 && choose.FindChild("EmptyNote", true, false) is Label { Visible: true } un && un.Text.Contains("Unavailable here", StringComparison.OrdinalIgnoreCase)
                 && orkChoice is not null && orkChoice.TooltipText.Contains("unavailable here", StringComparison.OrdinalIgnoreCase),
                 $"{choose.Preview?.Unavailable} / {orkChoice?.TooltipText}");
-            choose.Visible = false;
+            choose.QueueFree();   // not left in the tree: later checks count the panel pages (slice1 pause: only the pause menu asks for the fixed plate rows)
+            await Frames(2);
         }
         finally
         {

@@ -520,7 +520,7 @@ public sealed partial class FrontEndView : Control
     public ChooseLoadoutPage ShowChooseLoadoutDemo()
     {
         HideAll();
-        ChooseDemo?.QueueFree();
+        if (ChooseDemo is not null && IsInstanceValid(ChooseDemo)) ChooseDemo.QueueFree();   // a self-test may have freed it already
         var creator = _creator!;
         string ActiveName() { var a = creator.ActiveSelection; var p = creator.PreviewOf(a); return p.ClassName; }
         var page = new ChooseLoadoutPage(new ChooseLoadoutSource
