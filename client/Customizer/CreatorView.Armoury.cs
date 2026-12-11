@@ -232,6 +232,7 @@ public sealed partial class CreatorView
     Texture2D? ArmIcon(string? name, string glyph)
     {
         if (name is null) return GlyphTex(glyph);
+        if (name == FixedNoneGlyph) { EngravedGlyphs.Register(); if (ConceptArt.Get(name) is { } lockTex) { _armSilhouettes.Add(lockTex); return lockTex; } }
         if (!name.StartsWith("install:", StringComparison.Ordinal)) return ConceptArt.Get(name);
         // The original's own front-end picture (owner, 2026-11-18: "ported from the original game 1:1"): the wargear or perk file names it (ui_data/icon_path), the player's install holds it (read-only, read once on a worker
         // thread, never written anywhere). Only where the file names none, or the install lacks the picture, the older shapes below stand in.
@@ -265,6 +266,9 @@ public sealed partial class CreatorView
         if (icon.Texture is not { } tex || !_armSilhouettes.Contains(tex)) return;
         icon.AddChild(new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = icon.StretchMode, TextureFilter = icon.TextureFilter, Position = new Vector2(Mathf.Max(1f, s), Mathf.Max(1f, s)), Size = icon.Size, SelfModulate = new Color(0f, 0f, 0f, 0.85f), ShowBehindParent = true });
     }
+
+    /// <summary>classic-ui-m2 (board 10-armoury-empty): the picture of a slot that is fixed at None for the class (the jump pack classes' primary): a solid padlock in the engraving ink.</summary>
+    public const string FixedNoneGlyph = "glyph-lock-fill";
 
     /// <summary>The ink of an install silhouette: a faint engraving like the glyphs.</summary>
     static readonly Color ArmEngrave = new(0.88f, 0.80f, 0.62f, 0.95f);
@@ -300,7 +304,8 @@ public sealed partial class CreatorView
         }
         void Go(Step step, int perk) { _step = step; if (perk >= 0) _perkSlot = perk; Refresh(focusList: true); }
         bool perks = _step == Step.Perks;
-        return new ArmDetail(IsEmpty ? UiText.Row("No class") : weapon.Length > 0 ? UiText.Row(weapon) : UiText.Row("Weapons"), weaponId is { Length: > 0 } ? "install:" + weaponId : null, () => Go(Step.Weapons, -1),
+        bool weaponFixedNone = !UiSlice1.Old && !IsEmpty && weapon.Length > 0 && weaponId is { Length: 0 } && weapon.StartsWith("None", StringComparison.OrdinalIgnoreCase);   // classic-ui-m2 (board 10): the padlock
+        return new ArmDetail(IsEmpty ? UiText.Row("No class") : weapon.Length > 0 ? UiText.Row(weapon) : UiText.Row("Weapons"), weaponId is { Length: > 0 } ? "install:" + weaponId : weaponFixedNone ? FixedNoneGlyph : null, () => Go(Step.Weapons, -1),
         [
             new ArmTile(equip, equipRow is { Id.Length: > 0 } ? "install:" + equipRow.Id : equipEmpty ? EmptySlotGlyphs.Equipment : null, _step == Step.Equipment, () => Go(Step.Equipment, -1), equipEmpty),
             new ArmTile(Perk(0), PerkId(0), perks && _perkSlot == 0, () => Go(Step.Perks, 0), !IsEmpty && PerkEmpty(0)),
@@ -319,7 +324,8 @@ public sealed partial class CreatorView
             if (section.Key == "melee" && sel is { Id.Length: 0 }) continue;   // the Devastator and Havoc carry no melee weapon: no card that says NONE (owner, 2026-11-20)
             // ui-slice1-build-1208: a slot the player may fill that holds nothing (a section with choices, none picked) takes the pack's empty glyph; a fixed or absent slot keeps today's look.
             bool empty = !UiSlice1.Old && section.Selectable && sel is not { Id.Length: > 0 } && section.Rows.Any(r => r.Id.Length > 0);
-            slots.Add(new ArmSlot(heading, sel?.Title ?? "NONE", sel is { Id.Length: > 0 } ? "install:" + sel.Id : empty ? EmptySlotGlyphs.ForSection(section.Key) : null, () => Pick(Step.Weapons, -1), empty));
+            bool fixedNone = !UiSlice1.Old && !section.Selectable && sel is { Id.Length: 0 };   // classic-ui-m2 (board 10): the jump pack classes' primary, fixed at None: the padlock
+            slots.Add(new ArmSlot(heading, sel?.Title ?? "NONE", sel is { Id.Length: > 0 } ? "install:" + sel.Id : empty ? EmptySlotGlyphs.ForSection(section.Key) : fixedNone ? FixedNoneGlyph : null, () => Pick(Step.Weapons, -1), empty));
         }
         slots.Add(new ArmSlot("EQUIPMENT", equip, _armIds.TryGetValue(equip.ToUpperInvariant(), out var eqId) ? "install:" + eqId : equipEmpty ? EmptySlotGlyphs.Equipment : null, () => Pick(Step.Equipment, -1), equipEmpty));
         slots.Add(new ArmSlot("PERK 1", perk(0), perkId(0), () => Pick(Step.Perks, 0), perkEmpty(0)));
@@ -483,12 +489,21 @@ public sealed partial class CreatorView
         wb.AddThemeStyleboxOverride("focus", PaintedButtons.Ring(s, 0.5f));
         foreach (var n in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color" }) wb.AddThemeColorOverride(n, Colors.Transparent);
         var iconRect = new Rect2(UiTextureBuilder.ArmWeaponIcon.Position - wr.Position, UiTextureBuilder.ArmWeaponIcon.Size);
-        _armWeaponIcon!.Texture = ArmIcon(detail.WeaponIcon, "glyph-gun"); _armWeaponIcon.Modulate = detail.WeaponIcon?.StartsWith("install:", StringComparison.Ordinal) == true ? ArmEngrave : Colors.White;
+        _armWeaponIcon!.Texture = ArmIcon(detail.WeaponIcon, "glyph-gun"); _armWeaponIcon.Modulate = detail.WeaponIcon?.StartsWith("install:", StringComparison.Ordinal) == true || detail.WeaponIcon == FixedNoneGlyph ? ArmEngrave : Colors.White;
         foreach (var old in _armWeaponIcon.GetChildren()) { _armWeaponIcon.RemoveChild(old); old.QueueFree(); }
         ArmFitPicture(_armWeaponIcon, new Rect2((iconRect.Position + new Vector2(4, 4)) * s, new Vector2(70, 28) * s));   // keeps the picture's own aspect
         ArmShadow(_armWeaponIcon, s);
         _armWeaponName!.Text = detail.Weapon; ArmLabel(_armWeaponName, ArmNameSize, s, ArmLight);
-        _armWeaponName.Position = new Vector2(UiTextureBuilder.ArmWeaponName.Position.X - wr.Position.X + 9f, UiTextureBuilder.ArmWeaponName.Position.Y - wr.Position.Y) * s; _armWeaponName.Size = new Vector2(UiTextureBuilder.ArmWeaponName.Size.X - 30f, UiTextureBuilder.ArmWeaponName.Size.Y) * s; ArmFit(_armWeaponName, ArmNameSize, _armWeaponName.Size.X);
+        _armWeaponName.Position = new Vector2(UiTextureBuilder.ArmWeaponName.Position.X - wr.Position.X + 9f, UiTextureBuilder.ArmWeaponName.Position.Y - wr.Position.Y) * s; var wnSize = new Vector2(UiTextureBuilder.ArmWeaponName.Size.X - 30f, UiTextureBuilder.ArmWeaponName.Size.Y) * s;
+        // classic-ui-m2: fitted to the width it is given (a Label is never narrower than its one-line text, so the width read back was the text's own and a long name such as None (Jump Pack Class) ran out of the
+        // rail); a name that still needs two lines takes the caption level so both lines stay in the row. Under --old-menu-text as before.
+        if (UiText.Old) { _armWeaponName.Size = wnSize; ArmFit(_armWeaponName, ArmNameSize, _armWeaponName.Size.X); }
+        else
+        {
+            _armWeaponName.AutowrapMode = TextServer.AutowrapMode.Word; _armWeaponName.Size = wnSize; ArmFit(_armWeaponName, ArmNameSize, wnSize.X);
+            if (_armWeaponName.AutowrapMode != TextServer.AutowrapMode.Off) _armWeaponName.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Caption));
+            _armWeaponName.Size = wnSize;
+        }
         // ---- the tiles ----
         foreach (var c in _armTilesHost!.GetChildren()) { _armTilesHost.RemoveChild(c); c.QueueFree(); }
         _armTileButtons.Clear();
@@ -561,22 +576,51 @@ public sealed partial class CreatorView
         _armWell!.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.055f, 0.042f, 0.022f), BorderColor = new Color(0.50f, 0.37f, 0.12f), BorderWidthLeft = 1, BorderWidthTop = 1, BorderWidthRight = 1, BorderWidthBottom = 1 });
         var openChip = _strip.Open is { } opened ? _strip.ChipOf(opened) : null;
         var chipFit = new List<(Control, string, float)>();
+        // classic-ui-m2 (M1 open item: "Custom 2 / Heavy / support" took three lines and touched the plate's rims): the chips are 74 concept px wide (three still fit the rail), their words centred with the same inset
+        // on both sides (the star no longer takes a left margin: it stands just left of the first line), never more than two lines: the group steps down one level when a name is too long, and a name still too long
+        // ends in an ellipsis (its whole name is in the tooltip). Under --old-menu-text the old chips (70 wide, the star's margin, wrapping).
+        bool oldChips = UiText.Old; float chipW = oldChips ? 70f * s : Mathf.Min(74f * s, Mathf.Floor((234f * s - 2f * 8f) / 3f));   // three to a row whatever the scale (the flow's 8 px gaps)
         foreach (var chip in _strip.Chips)
         {
-            chip.CustomMinimumSize = new Vector2(70f * s, 31f * s); chip.ClipText = false;
+            chip.CustomMinimumSize = new Vector2(chipW, 31f * s); chip.ClipText = false;
             bool isOpen = chip == openChip;
             PaintedButtons.Apply(chip, "opt-plate-blank", "opt-plate-gold-blank", new PaintedButtons.Pad(1, 1, 1, 1), new PaintedButtons.Pad(1, 1, 1, 1), s * 0.45f, true, paintedText: false, goldRest: isOpen, noGlow: true, cpx: s);
             ArmText(chip, 8.2f, s, isOpen ? ArmDark : ArmLight, ArmDark);
-            foreach (var n in new[] { "normal", "hover", "pressed", "hover_pressed", "focus", "disabled" }) if (chip.GetThemeStylebox(n) is StyleBox sb) sb.ContentMarginLeft = 14f * s;   // the star's room; the other margins are the plate's own inset
+            foreach (var n in new[] { "normal", "hover", "pressed", "hover_pressed", "focus", "disabled" })
+                if (chip.GetThemeStylebox(n) is StyleBox sb) { if (oldChips) sb.ContentMarginLeft = 14f * s; else { float m = Mathf.Max(5f * s, Mathf.Max(sb.ContentMarginLeft, sb.ContentMarginRight)); sb.ContentMarginLeft = sb.ContentMarginRight = m; } }   // the star's room (old); even sides (new)
             chip.AddThemeConstantOverride("line_spacing", -Mathf.RoundToInt(2.6f * s));
+            if (!oldChips) chip.Alignment = HorizontalAlignment.Center;
             foreach (var l in chip.GetChildren().OfType<Label>()) l.Visible = false;
-            // Two lines inside the plate (owner, 2026-11-18: the third line was cut): the slot, then its name (or its class when the name is only the slot again); the star sits in the left margin.
+            // Two lines inside the plate (owner, 2026-11-18: the third line was cut): the slot, then its name (or its class when the name is only the slot again).
             var lines = chip.Text.Split((char)10);
             if (lines.Length > 2) chip.Text = lines[0] + "\n" + (lines[1].Equals(lines[0], StringComparison.OrdinalIgnoreCase) ? lines[2] : lines[1]);
-            chipFit.Add((chip, chip.Text.Split((char)10).OrderByDescending(x => x.Length).First(), 70f * s - chip.GetThemeStylebox("normal").GetMinimumSize().X));
-            foreach (var star in chip.GetChildren().OfType<UiKit.Glyph>()) { star.Size = new Vector2(10f, 10f) * s; star.CustomMinimumSize = star.Size; star.Position = new Vector2(1.5f * s, 31f * s / 2f - 5f * s); }
+            chipFit.Add((chip, chip.Text.Split((char)10).OrderByDescending(x => x.Length).First(), chipW - chip.GetThemeStylebox("normal").GetMinimumSize().X));
+            if (oldChips) foreach (var star in chip.GetChildren().OfType<UiKit.Glyph>()) { star.Size = new Vector2(10f, 10f) * s; star.CustomMinimumSize = star.Size; star.Position = new Vector2(1.5f * s, 31f * s / 2f - 5f * s); }
         }
         PaintedButtons.FitGroup(chipFit, ArmUnit(8.2f));   // every chip of the strip shares one size
+        if (!oldChips)
+            foreach (var (c, _, avail) in chipFit)
+            {
+                var chip = (Button)c;
+                chip.AutowrapMode = TextServer.AutowrapMode.Off;   // two lines at most, whatever the fit said
+                var font = chip.GetThemeFont("font"); int px = chip.GetThemeFontSize("font_size");
+                var lines = chip.Text.Split((char)10);
+                for (int i = 0; i < lines.Length; i++)
+                    if (font.GetStringSize(lines[i], HorizontalAlignment.Left, -1, px).X > avail)
+                    {
+                        string t = lines[i];
+                        while (t.Length > 1 && font.GetStringSize(t.TrimEnd() + "\u2026", HorizontalAlignment.Left, -1, px).X > avail) t = t[..^1];
+                        lines[i] = t.TrimEnd() + "\u2026";
+                    }
+                chip.Text = string.Join("\n", lines);
+                float w1 = font.GetStringSize(lines[0], HorizontalAlignment.Left, -1, px).X, starW = 10f * s;
+                float lineH = font.GetHeight(px) - 2.6f * s, top = (31f * s - lineH * lines.Length) / 2f;
+                foreach (var star in chip.GetChildren().OfType<UiKit.Glyph>())
+                {
+                    star.Size = new Vector2(starW, starW); star.CustomMinimumSize = star.Size;
+                    star.Position = new Vector2(Mathf.Max(2f * s, (chipW - w1) / 2f - starW - 2f * s), top + (lineH - starW) / 2f);   // just left of the first line
+                }
+            }
         // ---- the rail's frame: the options window's own ring art, one continuous border all the way round ----
         if (ConceptArt.Get("frame-options") is { } ring)
         {
@@ -822,6 +866,8 @@ public sealed partial class CreatorView
         }
         foreach (var old in row.GetChildren().OfType<Node>().Where(n => n.HasMeta("arm_card")).ToList()) { row.RemoveChild(old); old.QueueFree(); }
         if (icon == "glyph-perk" && _armIds.TryGetValue(row.Text.ToUpperInvariant(), out var wargearId)) icon = "install:" + wargearId;   // a weapon or grenade of the install: its own silhouette
+        // classic-ui-m2 (board 10-armoury-empty): the explicit None of an optional weapon (the second primary) wears the socket and dash; the fixed None of the jump pack classes the padlock.
+        if (!UiSlice1.Old && _step == Step.Weapons && icon == "glyph-perk") icon = lower.StartsWith("none (jump", StringComparison.Ordinal) ? FixedNoneGlyph : lower == "none" || lower.StartsWith("none (", StringComparison.Ordinal) ? EmptySlotGlyphs.None : icon;
         if (icon is not null && ArmIcon(icon, "glyph-perk") is { } tex)
         {
             var pic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = chosen && _armSilhouettes.Contains(tex) ? ArmDark : ArmInk(tex) }.With(t => t.SetMeta("arm_card", true));

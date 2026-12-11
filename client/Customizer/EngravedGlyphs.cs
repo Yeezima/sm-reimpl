@@ -9,7 +9,7 @@ namespace SmClient.Customizer;
 /// </summary>
 public static class EngravedGlyphs
 {
-    public static readonly string[] Names = ["glyph-gun", "glyph-pistol", "glyph-blade", "glyph-grenade", "glyph-perk", "glyph-ork", "glyph-pistol-fill", "glyph-grenade-fill", "glyph-ork-fill"];
+    public static readonly string[] Names = ["glyph-gun", "glyph-pistol", "glyph-blade", "glyph-grenade", "glyph-perk", "glyph-ork", "glyph-pistol-fill", "glyph-grenade-fill", "glyph-ork-fill", "glyph-lock-fill"];
 
     /// <summary>Makes the glyphs once and puts them in the art cache.</summary>
     public static void Register()
@@ -100,6 +100,14 @@ public static class EngravedGlyphs
                 float blade = u > -14f && u < 40f && Mathf.Abs(v) < 5f ? 1f : 0f, guard = u > -20f && u < -14f && Mathf.Abs(v) < 17f ? 1f : 0f, grip = u > -40f && u <= -20f && Mathf.Abs(v) < 3.5f ? 1f : 0f;
                 float pommel = Disc(u, v, -44f, 0f, 5.5f);
                 return Math.Max(Math.Max(blade, guard), Math.Max(grip, pommel));
+            }
+            case "glyph-lock-fill":
+            {
+                // classic-ui-m2 (board 10-armoury-empty): a padlock for a slot fixed at None: the body and the shackle's arch
+                float body = Box(x, y, 24, 44, 72, 82);
+                float shackle = Math.Max(0f, Disc(x, y, 48, 42, 19) - Disc(x, y, 48, 42, 11)) * (y <= 46 ? 1f : 0f) + Box(x, y, 29, 40, 37, 46) + Box(x, y, 59, 40, 67, 46);
+                float keyhole = Math.Max(Disc(x, y, 48, 58, 5), Box(x, y, 46, 58, 50, 70));
+                return Math.Max(0f, Math.Min(1f, Math.Max(body, Math.Min(1f, shackle))) - keyhole);
             }
             case "glyph-grenade":
                 return Math.Max(Math.Max(Disc(x, y, 48, 54, 22), Box(x, y, 40, 22, 56, 34)), Box(x, y, 56, 24, 70, 28));
