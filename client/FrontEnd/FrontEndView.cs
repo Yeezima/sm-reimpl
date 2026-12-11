@@ -15,7 +15,8 @@ public enum StartScreen { Join, Creator, Appearance }
 
 /// <summary>What a join hands over: the server, the plan for the active loadout (class, item indices, perks, looks) and the shared services.</summary>
 /// <param name="Content">The content profile the match is joined with (added content E2: the lobby's choice, or <c>--content</c>); null: <c>--content</c> / the default.</param>
-public sealed record JoinRequest(string Host, JoinPlan Plan, CustomizerServices Services, SmSim.ContentExtras? Content = null, bool Spectate = false);
+/// <param name="Online">classic-ui-m4: a join from the online pages (the CONNECTING page stands over it, and a cancel or failure returns to its page); null: any other join.</param>
+public sealed record JoinRequest(string Host, JoinPlan Plan, CustomizerServices Services, SmSim.ContentExtras? Content = null, bool Spectate = false, OnlineJoin? Online = null);
 
 /// <summary>
 /// The front end (ui/menu-rebuild, the owner's Half-Life 2 style menu): a shell that waits for the install to be read, then shows the main menu (PLAYER VERSUS PLAYER, WARFRONT, OPTIONS,
@@ -177,7 +178,7 @@ public sealed partial class FrontEndView : Control
         SyncMusouRow();
         if (!_warmed) _warmed = _services.Previews.WarmStep();   // the default look is built while the menu is up
         if (!_scripted && _frames > 3) { _scripted = true; _scriptFrame = _frames; RunScript(); }
-        else if (_scripted && !_autoJoined && _args.ContainsKey("auto-join") && _frames > _scriptFrame + 10) { _autoJoined = true; JoinLocal(); }
+        else if (_scripted && !_autoJoined && _args.ContainsKey("auto-join") && _frames > _scriptFrame + 10) { _autoJoined = true; AutoJoin(); }
         if (_scripted && _args.GetValueOrDefault("preview-switch-to") is { } to) SwitchCheck(to);
         ExtrasPreviewScript();   // EXTRAS-HOOK: the scripted weapon cycle of the added arsenal (test aid)
     }
@@ -252,6 +253,7 @@ public sealed partial class FrontEndView : Control
             case StartScreen.Appearance: ShowAppearance(); break;
             default: ShowMainMenu(); break;
         }
+        if (ReturnTo is { } origin) { ReturnTo = null; ReturnToOrigin(origin); }   // classic-ui-m4: a cancelled or failed online join returns to its page
         // batch 11 (plate 3): the first-start NICKNAME prompt over the main menu, before anything else; asked once, never in a test, bot, connect or scripted run (NicknamePromptRule).
         if (_start == StartScreen.Join && NicknamePromptRule.ShouldAsk(_services.Settings.Options.NicknameAsked, DisplayServer.GetName() == SmNet.LeanBot.HeadlessDisplayServer, _args.Keys))
             ShowNicknamePrompt();
@@ -312,22 +314,33 @@ public sealed partial class FrontEndView : Control
             ?? (_args.ContainsKey("ui-selftest") ? "SmServer (UI self-test: not started)" : null);
         var hostRow = UiKit.MenuButton("Host local lobby", () => ShowPage(_hostPage!));
         if (serverExe is null) { hostRow.Disabled = true; hostRow.TooltipText = "No server was found next to the game."; }
-        _first[lobby] = hostRow;
+        if (OldOnlineMenu) _first[lobby] = hostRow;
         lobby.Rows.AddChild(hostRow);
         lobby.Rows.AddChild(UiKit.MenuButton("Join server", JoinPublicServer, "Connects to the project's server, " + JoinTargets.PublicServer));
         lobby.Rows.AddChild(UiKit.MenuButton("Join local lobby", () => ShowPage(_joinLocalPage!), "A lobby hosted on another PC: type its address"));
-        lobby.Rows.AddChild(UiKit.MenuGap(0.5f));
-        lobby.Rows.AddChild(_sideRow = new UiKit.MenuChoice("Side", ["AUTO", "SPACE MARINES", "CHAOS"], (int)_services.Settings.Side, i => { _services.UpdateSettings(x => x with { Side = (SideChoice)i }); RefreshSummary(); }, "Auto lets the server balance the teams."));
-        lobby.Rows.AddChild(BuildContentRow());
+        // The join choices (SIDE, CONTENT, SPECTATE, the active loadout): on this page under --old-online-menu, on DIRECT JOIN's page since classic-ui-m4 (boards 01 and 02 have no place for them; the public join uses them too).
+        string? hostDisabled = null;
+        var choices = new System.Collections.Generic.List<Control> { UiKit.MenuGap(0.5f) };
+        choices.Add(_sideRow = new UiKit.MenuChoice("Side", ["AUTO", "SPACE MARINES", "CHAOS"], (int)_services.Settings.Side, i => { _services.UpdateSettings(x => x with { Side = (SideChoice)i }); RefreshSummary(); }, "Auto lets the server balance the teams."));
+        choices.Add(BuildContentRow());
         // Observer tooling (protocol 46; ours): join as a spectator (a free camera, no side, slot or score) instead of a player. Not remembered: every Join is a player's unless this is set again.
-        lobby.Rows.AddChild(_spectate = new UiKit.MenuChoice("Spectate", ["OFF", "ON"], 0, null, "Watch with a free camera instead of playing (footage tool)"));
-        lobby.Rows.AddChild(UiKit.MenuGap(0.5f));
-        lobby.Rows.AddChild(_activeLabel = UiKit.MenuText("", UiKit.White));
-        lobby.Rows.AddChild(_summary = UiKit.MenuText("", UiKit.Grey));
-        lobby.Rows.AddChild(UiKit.TextKind(_contentNote = UiKit.MenuText("", UiKit.Grey), "progress"));   // the state of the content choice
-        lobby.Rows.AddChild(UiKit.MenuGap(0.5f));
-        lobby.Rows.AddChild(UiKit.MenuButton("Back", () => ShowMainMenu()));
-        _lobby = lobby;
+        choices.Add(_spectate = new UiKit.MenuChoice("Spectate", ["OFF", "ON"], 0, null, "Watch with a free camera instead of playing (footage tool)"));
+        choices.Add(UiKit.MenuGap(0.5f));
+        choices.Add(_activeLabel = UiKit.MenuText("", UiKit.White));
+        choices.Add(_summary = UiKit.MenuText("", UiKit.Grey));
+        choices.Add(UiKit.TextKind(_contentNote = UiKit.MenuText("", UiKit.Grey), "progress"));   // the state of the content choice
+        if (OldOnlineMenu)
+        {
+            foreach (var c in choices) lobby.Rows.AddChild(c);
+            lobby.Rows.AddChild(UiKit.MenuGap(0.5f));
+            lobby.Rows.AddChild(UiKit.MenuButton("Back", () => ShowMainMenu()));
+            _lobby = lobby;
+        }
+        else
+        {
+            hostDisabled = hostRow.Disabled ? hostRow.TooltipText : null;
+            lobby.Free();   // classic-ui-m4: ONLINE MENU is the lobby page (built below, after the Host panel: FrontEndView.Online.cs)
+        }
 
         var host = new ConceptPanelPage("HostMenu", "Host local lobby", "Host lobby") { PrimaryTexts = ["HOST A MATCH", "HOST WARFRONT", "JOIN YOUR SERVER"] };
         if (serverExe is not null)
@@ -347,7 +360,8 @@ public sealed partial class FrontEndView : Control
         joinLocal.Rows.AddChild(UiKit.MenuGap(0.5f));
         joinLocal.Rows.AddChild(UiKit.MenuButton("Connect", JoinLocal));
         joinLocal.Rows.AddChild(UiKit.MenuButton("Back", () => ShowPage(UpPage)));
-        _joinLocalPage = joinLocal;
+        _joinLocalPage = joinLocal;   // the address page of before M4: WARFRONT's JOIN A FRIEND (and Classic's under --old-online-menu)
+        if (!OldOnlineMenu) BuildDirectJoinPage(choices);   // classic-ui-m4: Classic's DIRECT JOIN, its own page with the join choices (review B2: WARFRONT's page untouched)
 
         // The added mode's page (Warfront's, built by its partial when the row is pressed) is not built here.
 
@@ -356,7 +370,8 @@ public sealed partial class FrontEndView : Control
         _options = new OptionsView(_services, () => ShowMainMenu(), ShowControls, foot);
 
         BuildHostSettingsPages();   // classic-ui-1210 M1: GAME SETTINGS and MATCH RULES (FrontEndView.HostSettings.cs)
-        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }) { if (page is null) continue; page.Visible = false; AddChild(page); }
+        if (!OldOnlineMenu) BuildOnlinePages(hostDisabled);   // classic-ui-m4: ONLINE MENU, the public lobby and the private lobby fixture
+        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _directJoinPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }.Concat(OnlinePages)) { if (page is null) continue; page.Visible = false; AddChild(page); }
         RefreshContent();
     }
 
@@ -435,7 +450,8 @@ public sealed partial class FrontEndView : Control
 
     void HideAll()
     {
-        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }) if (page is not null) page.Visible = false;
+        foreach (var page in new Control?[] { _main, _lobby, _hostPage, _joinLocalPage, _directJoinPage, _extrasPage, _options, _gameSettingsPage, _matchRulesPage }.Concat(OnlinePages)) if (page is not null) page.Visible = false;
+        HideConnectDemo();
         _controls?.Close();
         _creator!.Visible = false; _appearance!.Visible = false;
         _page = null;
@@ -451,6 +467,8 @@ public sealed partial class FrontEndView : Control
         RefreshContent();
         if (page == _hostPage) _hostPanel?.FocusFirst();
         else if (page == _joinLocalPage) { _address!.Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host; _address.FocusLater(); }
+        else if (page == _directJoinPage) { _directAddress!.Text = _args.GetValueOrDefault("host") ?? _services.Settings.Host; _directAddress.FocusLater(); }   // classic-ui-m4
+        else if (FocusOnline(page)) { }   // classic-ui-m4: the lobbies focus their own controls
         else
         {
             var first = _first.GetValueOrDefault(page);
@@ -561,6 +579,7 @@ public sealed partial class FrontEndView : Control
     /// <summary>Shows a page by name (<c>--menu-screen</c>, the self-test): lobby, host, joinlocal or a tab of options.</summary>
     public void ShowMenuPage(string name)
     {
+        if (ShowOnlineScreen(name.ToLowerInvariant())) return;   // classic-ui-m4: online, public, private, connecting, connecting-failed
         switch (name.ToLowerInvariant())
         {
             case "lobby": ShowPage(_lobby!); break;
@@ -624,6 +643,7 @@ public sealed partial class FrontEndView : Control
     /// <summary>The creator's BACK: to WARFRONT's page when it was opened from there (the session stays Warfront), else the main menu.</summary>
     void CreatorBack()
     {
+        if (CreatorBackOnline()) return;   // classic-ui-m4: back to the online page that opened it
         if (_inExtras && _extrasPage is not null) ShowExtrasPage();
         else ShowMainMenu();
     }
@@ -676,10 +696,26 @@ public sealed partial class FrontEndView : Control
         if (_page is null || _page == _main || !_page.IsVisibleInTree() || !PadHost.IsBack(e)) return;
         GetViewport().SetInputAsHandled();
         if (HostSettingsBack()) return;   // GAME SETTINGS: Cancel; MATCH RULES: back to GAME SETTINGS with the draft
+        if (OnlineBack()) return;   // classic-ui-m4: the lobbies back to ONLINE MENU
         if (_page == _lobby || _page == _extrasPage) ShowMainMenu(); else ShowPage(UpPage);
     }
 
     // ---- joining ----
+
+    /// <summary>
+    /// <c>--auto-join</c> (test aid): CONNECT on the address page; <c>--auto-join public --host h</c> (classic-ui-m4): the public lobby's JOIN SERVER path aimed at <c>h</c> (never the configured server:
+    /// without <c>--host</c> it does nothing).
+    /// </summary>
+    void AutoJoin()
+    {
+        if (_args.GetValueOrDefault("auto-join") is "public")
+        {
+            if (_args.GetValueOrDefault("host") is { Length: > 0 } h && _publicLobby is not null) { ShowPage(_publicLobby); JoinPublic(PublicLobbyPage.Preferred, h); }
+            else GD.Print("auto-join public: needs --host (never the configured server)");
+            return;
+        }
+        if (_directJoinPage is not null && !_inExtras) JoinDirect(); else JoinLocal();   // classic-ui-m4: Classic's DIRECT JOIN; WARFRONT's pages (and --old-online-menu) the address page
+    }
 
     /// <summary>JOIN SERVER: the fixed address, nothing to type (<see cref="JoinTargets.PublicServer"/>).</summary>
     void JoinPublicServer() => TryJoin(JoinTargets.PublicServer, remember: false);
@@ -692,7 +728,7 @@ public sealed partial class FrontEndView : Control
         TryJoin(host, remember: true);
     }
 
-    void TryJoin(string host, bool remember)
+    void TryJoin(string host, bool remember, OnlineJoin? online = null)
     {
         if (_services.Session!.Dirty)
         {
@@ -702,7 +738,7 @@ public sealed partial class FrontEndView : Control
         if (remember) _services.UpdateSettings(x => x with { Host = host });
         var plan = _services.PlanFor();
         if (plan is null) { Say("The game data is not ready yet.", true); return; }
-        var request = new JoinRequest(host, plan, _services, _services.Content, _spectate?.Index == 1);
+        var request = new JoinRequest(host, plan, _services, _services.Content, _spectate?.Index == 1, online);
         LastJoin = request;
         if (JoinOverride is { } test) test(request); else _join(request);
     }
