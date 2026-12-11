@@ -162,13 +162,13 @@ public partial class MatchSummaryView : Control
     }
 
     /// <summary>The text cut with "..." so that it is no wider than <paramref name="width"/> at this size (a class or weapon name that is too long).</summary>
-    string Fit(string text, int size, float width, Font? face = null)
+    string Fit(string text, int size, float width, Font? face = null, string ellipsis = "...")
     {
         var f = face ?? _font;
         if (f is null || width <= 0f || f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X <= width) return text;
         int n = text.Length;
-        while (n > 1 && f.GetStringSize(text[..n] + "...", HorizontalAlignment.Left, -1, size).X > width) n--;
-        return text[..n] + "...";
+        while (n > 1 && f.GetStringSize(text[..n] + ellipsis, HorizontalAlignment.Left, -1, size).X > width) n--;
+        return text[..n] + ellipsis;
     }
 
     /// <summary>The steel panel (ui/overhaul: the recessed dark panel with a steel lip and a thin gold line inside, as the menus' frames), <paramref name="alpha"/> scaling all of it.</summary>

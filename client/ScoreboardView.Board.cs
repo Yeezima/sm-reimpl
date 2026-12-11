@@ -13,7 +13,7 @@ namespace SmClient;
 /// painted plate) with the side's emblem (the install's aquila or Chaos star, fitted in 71 x 44 without stretching, in the viewer's ally or enemy colour), its name (Oswald capitals, bone) and its
 /// score (Oswald, header gold); under each plate its roster: the column tags (Oswald 15 px, gold), rows 32 high with the names as typed and the figures in the row face (DejaVu Sans Bold 20 px), the
 /// own row with the gold wash and bar and a YOU tag, a bot's skill pips after its name, a player's shoulder emblem before the name only when one is known (no empty square). One column (Musou Mode,
-/// Warfront, free-for-all) spans both rosters' width. Column widths are the board's. A note of added content (Classic weather) goes under the window; Warfront's PROGRESSION draws inside it.
+/// Warfront, free-for-all) spans both rosters' width. Columns: each the width of its tag or its digit template (fixed while the board is open), one even gap between them. A note of added content (Classic weather) goes under the window; Warfront's PROGRESSION draws inside it.
 /// Ours where the board is silent (spec "Tab scoreboard window").
 /// </summary>
 public sealed partial class ScoreboardView
@@ -74,17 +74,25 @@ public sealed partial class ScoreboardView
         return cols;
     }
 
-    /// <summary>The columns of a frame: every column's need measured on the tags (15 px Oswald) and on both sides' figures (20 px row face), so the two rosters line up.</summary>
-    (float X, float W)[] ColumnsOf(ScoreboardFrame f, float rosterW)
+    (float X, float W)[] ColumnsOf(ScoreboardFrame f, float rosterW) => ColumnsFor(f.Headers, f.Sides.SelectMany(s => s.Rows).Select(r => r.Cells), _tag!, _regular!, rosterW);
+
+    /// <summary>
+    /// The digit template of a column (M3 re-review R1): the figure width every column keeps whatever the live figures are, so ordinary values never move a column (and never change the names' room or
+    /// size) while the board is open: the last column (PING) 000, the one before it (SCORE) 0000, RATIO 00.0 on the six-column board, the others 00.
+    /// </summary>
+    public static string Template(int i, int count) => i == count - 1 ? "000" : i == count - 2 ? "0000" : count == 6 && i == 2 ? "00.0" : "00";
+
+    /// <summary>
+    /// The columns of a board: each column's need is the widest of its tag (15 px Oswald), its digit template and its figures (20 px row face) on both sides, so the two rosters line up; only a figure
+    /// wider than its template (a five-digit score, a four-digit ping) widens its column.
+    /// </summary>
+    public static (float X, float W)[] ColumnsFor(string[] headers, IEnumerable<string[]> cells, Font tag, Font row, float rosterW)
     {
-        var needs = new float[f.Headers.Length];
+        var needs = new float[headers.Length];
         for (int i = 0; i < needs.Length; i++)
-        {
-            needs[i] = Width(_tag!, UiText.Caps(f.Headers[i]), TagPx);
-            foreach (var side in f.Sides)
-                foreach (var row in side.Rows)
-                    if (i < row.Cells.Length) needs[i] = MathF.Max(needs[i], Width(_regular!, row.Cells[i], CellPx));
-        }
+            needs[i] = MathF.Max(tag.GetStringSize(UiText.Caps(headers[i]), HorizontalAlignment.Left, -1, TagPx).X, row.GetStringSize(Template(i, needs.Length), HorizontalAlignment.Left, -1, CellPx).X);
+        foreach (var c in cells)
+            for (int i = 0; i < needs.Length && i < c.Length; i++) needs[i] = MathF.Max(needs[i], row.GetStringSize(c[i], HorizontalAlignment.Left, -1, CellPx).X);
         return Columns(needs, rosterW);
     }
 
@@ -177,6 +185,18 @@ public sealed partial class ScoreboardView
             else line = tryLine;
         }
         if (line.Length > 0) lines.Add(line);
+        // M3 re-review R7: two lines are balanced (the break that makes the longer line shortest), so the last line is not a stub of two or three words.
+        if (lines.Count == 2)
+        {
+            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            float best = float.MaxValue; int at = -1;
+            for (int k = 1; k < words.Length; k++)
+            {
+                float a = font.GetStringSize(string.Join(' ', words[..k]), HorizontalAlignment.Left, -1, size).X, b = font.GetStringSize(string.Join(' ', words[k..]), HorizontalAlignment.Left, -1, size).X;
+                if (a <= room && b <= room && MathF.Max(a, b) < best) { best = MathF.Max(a, b); at = k; }
+            }
+            if (at > 0) { lines[0] = string.Join(' ', words[..at]); lines[1] = string.Join(' ', words[at..]); }
+        }
         return lines;
     }
 
@@ -278,7 +298,7 @@ public sealed partial class ScoreboardView
     /// <summary>The name cut to <paramref name="room"/> board pixels at <paramref name="size"/> with one ellipsis character (never the whole name when nothing fits: one letter and the ellipsis; M3 review N2).</summary>
     string FitName(string text, float room, int size)
     {
-        if (Width(_regular!, text, size) <= room) return text;
+        if (text.Length == 0 || Width(_regular!, text, size) <= room) return text;   // M3 re-review R6: an empty name stays empty
         for (int n = text.Length - 1; n >= 1; n--)
         {
             string cut = text[..n].TrimEnd() + "\u2026";
@@ -324,8 +344,21 @@ public sealed partial class ScoreboardView
         float w = YouWidth(), hh = 20f;
         var box = BR(x, cy - hh / 2f, w, hh);
         DrawRect(box, new Color(UiText.HeaderGold, 0.10f));
-        DrawRect(box, new Color(UiText.HeaderGold, 0.75f), false, MathF.Max(1f, _bs));
+        PixelOutline(this, box, new Color(UiText.HeaderGold, 0.75f));
         Text(_tag!, "YOU", x + w / 2f, cy, TagPx, UiText.HeaderGold, 0);
+    }
+
+    /// <summary>
+    /// A box's 1 px outline as four filled rectangles on whole window pixels (M3 re-review R2): an unfilled rectangle of 1 px lost edges where the box fell between pixels. Used by the YOU tags.
+    /// </summary>
+    public static void PixelOutline(CanvasItem c, Rect2 r, Color colour)
+    {
+        float x0 = MathF.Round(r.Position.X), y0 = MathF.Round(r.Position.Y), x1 = MathF.Round(r.End.X), y1 = MathF.Round(r.End.Y);
+        if (x1 - x0 < 2f || y1 - y0 < 2f) return;
+        c.DrawRect(new Rect2(x0, y0, x1 - x0, 1f), colour);
+        c.DrawRect(new Rect2(x0, y1 - 1f, x1 - x0, 1f), colour);
+        c.DrawRect(new Rect2(x0, y0 + 1f, 1f, y1 - y0 - 2f), colour);
+        c.DrawRect(new Rect2(x1 - 1f, y0 + 1f, 1f, y1 - y0 - 2f), colour);
     }
 
     const float BPip = 7f, BPipStep = 8f, BPipsW = BPipStep * 4 + BPip;   // M3 review: a little smaller so the names keep more room
