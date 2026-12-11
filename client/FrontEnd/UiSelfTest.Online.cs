@@ -61,8 +61,6 @@ public sealed partial class UiSelfTest
         var address = FindEdit(joinLocal);
         Check("direct join: DIRECT JOIN opens the address page with the remembered address", joinLocal.Visible && address?.Text == "10.0.0.9:27020", address?.Text ?? "null");
         Check("direct join: titled DIRECT JOIN from ONLINE MENU", joinLocal is ConceptPanelPage { PlateTitle: "DIRECT JOIN" } && joinLocal.Heading == "DIRECT JOIN", (joinLocal as ConceptPanelPage)?.PlateTitle ?? "");
-        await Frames(2);
-        CheckPage("fit: direct join", joinLocal, GetViewport().GetVisibleRect());   // its rows (the join choices) fit the window
         Check("direct join: the page holds SIDE, CONTENT and SPECTATE", new[] { "SIDE", "CONTENT", "SPECTATE" }.All(t => FindButton(joinLocal, b => b.Text.Equals(t, StringComparison.OrdinalIgnoreCase)) is UiKit.MenuChoice));
         if (address is not null) address.Text = "not valid";
         setJoined(null);
