@@ -226,11 +226,11 @@ public sealed partial class OptionsView
     public void ScrollToEnd() => Callable.From(() => { if (IsInstanceValid(_list)) _list.ScrollVertical = (int)_list.GetVScrollBar().MaxValue; }).CallDeferred();
 
     /// <summary>Screenshot aid (<c>--menu-screen hud-edit[-drag|-points]</c>): edit mode over the sample frame, with <paramref name="drag"/> a weapon box drag held at a snap, with <paramref name="points"/> the CAPTURE POINTS panel open.</summary>
-    public void OpenEditLayoutForTest(bool drag, bool points = false)
+    public void OpenEditLayoutForTest(bool drag, bool points = false, bool pointsEnd = false)
     {
         OpenEditLayout();
         if (drag && _editView is { } v) GetTree().CreateTimer(1.0).Timeout += () => { if (IsInstanceValid(v)) v.DemoDrag(); };
-        if (points && _editView is { } pv) pv.DemoPoints();
+        if (points && _editView is { } pv) pv.DemoPoints(pointsEnd);
     }
 
     void OpenEditLayout()

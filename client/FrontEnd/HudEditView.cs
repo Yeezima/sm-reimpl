@@ -108,7 +108,7 @@ public sealed partial class HudEditView : Control
     internal static string HintText(bool inMatch)
     {
         if (UiText.Old) return (inMatch ? "LIVE MATCH." : "SAMPLE FRAME: EVERY ELEMENT SHOWN.") + "   DRAG TO MOVE.   CORNER HANDLE: SIZE.   HOLD SHIFT: NO SNAPPING.";
-        return (inMatch ? "Live match.  " : "") + "Drag to move.  Corner handle: size.  Shift: no snapping.";   // fits the bar at the small level (the sample frame speaks for itself)
+        return "Drag to move.  Corner handle: size.  Shift: no snapping.";   // the same in a match and over the sample frame (review C1: a leading live-match note ran past the bar's room at 16:9); the self-test checks it fits
     }
 
     Button Plate(string text, Action press, string name, bool gold)
@@ -345,7 +345,7 @@ public sealed partial class HudEditView : Control
         _hint.Position = new Vector2(hintX, 0f); _hint.Size = new Vector2(Mathf.Max(0f, _resetAll.Position.X - hintX - 20f * k), BarHeight * k);
         _bar.QueueRedraw();
         // The selected part's panel.
-        if (_selected is { } p && (UiText.Old || _pointsPanel is null))   // classic-ui-1210 M5: the CAPTURE POINTS panel stands alone (board point-editor), the part panel waits under it
+        if (_selected is { } p && (UiText.Old || _pointsPanel is null || p != HudPart.PointMarkers))   // classic-ui-1210 M5: POINT MARKERS' own panel waits under CAPTURE POINTS (board point-editor); other parts keep theirs (review N1)
         {
             _panel.Visible = true;
             var box = ToScreen(BoxOf(p));

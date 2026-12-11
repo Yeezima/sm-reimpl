@@ -38,7 +38,8 @@ public class HudEditTextTests
         Assert.True(at > 0);
         var body = view.Substring(at, view.IndexOf("\n    }", at, StringComparison.Ordinal) - at);
         Assert.Contains("\"SAMPLE FRAME: EVERY ELEMENT SHOWN.\") + \"   DRAG TO MOVE.   CORNER HANDLE: SIZE.   HOLD SHIFT: NO SNAPPING.\"", body);   // before M5, unchanged
-        Assert.Contains("\"Drag to move.  Corner handle: size.  Shift: no snapping.\"", body);
+        Assert.Contains("return \"Drag to move.  Corner handle: size.  Shift: no snapping.\";", body);   // review C1: one text, in a match too (no "Live match." that ran past the bar)
+        Assert.DoesNotContain("\"Live match.", body);
     }
 
     [Fact]
@@ -56,9 +57,9 @@ public class HudEditTextTests
         Assert.Contains("UiText.Role.Title", body);
         Assert.Contains("UiText.Role.Tag", body);
         // Wider for the ramp's rows; the old widths under the switch.
-        Assert.Contains("(UiText.Old ? 640f : 780f) * k", points);
-        Assert.Contains("(UiText.Old ? 250f : 300f) * K", points);
-        Assert.Contains("(UiText.Old ? 90f : 124f) * K", points);
+        Assert.Contains("(UiText.Old ? 640f : 810f) * k", points);
+        Assert.Contains("UiText.Old ? 250f : 330f * K", points);   // review C2 (room for "Capturing: Enemy"), N2 (the old column unscaled)
+        Assert.Contains("UiText.Old ? 90f : 124f * K", points);
         // Group headers are ramp headers (the old 20-unit row face behind the switch).
         Assert.Contains("UiText.Apply(l, UiText.Role.Header)", points);
     }
@@ -66,8 +67,9 @@ public class HudEditTextTests
     [Fact]
     public void Capture_aid_opens_the_points_panel_and_is_documented()
     {
-        Assert.Contains("case \"hud-edit-points\":", Read("client/FrontEnd/FrontEndView.cs"));
-        Assert.Contains("pv.DemoPoints()", Read("client/FrontEnd/OptionsView.Hud.cs"));
+        Assert.Contains("case \"hud-edit-points\": case \"hud-edit-points-end\":", Read("client/FrontEnd/FrontEndView.cs"));
+        Assert.Contains("EditDemo is \"points\" or \"points-end\"", Read("client/NetworkView.HudOptions.cs"));
+        Assert.Contains("pv.DemoPoints(pointsEnd)", Read("client/FrontEnd/OptionsView.Hud.cs"));
         Assert.Contains("--menu-screen hud-edit-points", Read("docs/commands.md"));
     }
 

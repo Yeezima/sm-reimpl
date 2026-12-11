@@ -7,8 +7,8 @@ namespace SmClient.FrontEnd;
 /// classic-ui-1210 M5 (owner 2026-12-10: the designs "all approved build them but - make all of the text consistent throughout the options - titles, headers, selection text"; approved HUD editor detail
 /// board <c>point-editor.svg</c>): the lettering of HUD edit mode's own controls (the bar, the selected part's panel, the CAPTURE POINTS panel) on the menus' one ramp (<see cref="UiText"/>):
 /// the bar's name and the panels' group headers are headers (Oswald capitals, header gold), the CAPTURE POINTS panel's name a title with its tag line over it, plates and rows the row level (DejaVu Sans
-/// Bold, Title Case), the part's size a value, the hints the small level in sentence case. The HUD itself (and the size tags drawn on the sample frame) keeps its lettering (owner default 3, 2026-12-10).
-/// Under <c>--old-menu-text</c> every piece takes the sizes, faces and colours of before M5 (restore switch); the layout is the same.
+/// Bold, Title Case), the part's size a value, the hints the small level in sentence case; the sample frame's size tags (drawn by the view) the tag level. The HUD itself keeps its lettering
+/// (owner default 3, 2026-12-10). Under <c>--old-menu-text</c> every piece takes the sizes, faces, colours and fixed places of before M5 (restore switch).
 /// </summary>
 static class EditText
 {
@@ -69,12 +69,8 @@ static class EditText
     /// <summary>A plate as wide as its word plus the inset inside the bevel on both sides (the M0 ramp: "text 20 px inside the bevel").</summary>
     public static float PlateWidth(Button b, int plateSize, float inset) => Mathf.Ceil(PlateFont.GetStringSize(b.Text, HorizontalAlignment.Left, -1, plateSize).X + 2f * (inset + Bevel(plateSize)));
 
-    /// <summary>A text of the CAPTURE POINTS panel in a role (the old face and size before M5 under the restore switch: <paramref name="oldUnits"/> units, the concept face).</summary>
-    public static void Role(Label l, UiText.Role role, float k, float oldUnits, Color oldColour)
-    {
-        if (UiText.Old) { Set(l, UiKit.ConceptFont(), Old(oldUnits, k), oldColour); return; }
-        Set(l, UiText.FontOf(role), UiText.Px(role), UiText.ColourOf(role));
-    }
+    /// <summary>A text of the CAPTURE POINTS panel in a role (the ramp layout only: under the restore switch the panel takes its old path).</summary>
+    public static void Role(Label l, UiText.Role role) => Set(l, UiText.FontOf(role), UiText.Px(role), UiText.ColourOf(role));
 
     static void Set(Label l, Font font, int size, Color colour)
     {

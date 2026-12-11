@@ -32,6 +32,9 @@ public partial class NetworkView
         public string Failed = "";
     }
 
+    /// <summary><c>--old-point-beams</c> (restore switch, classic-ui-1210 M5): the point effects drawn by the general reading again (no light shaft, only the pad's ring).</summary>
+    public static readonly bool OldPointBeams = OS.GetCmdlineUserArgs().Contains("--old-point-beams");
+
     /// <summary>The wait before a failed beam start is tried again (ours).</summary>
     const double BeamRetrySeconds = 5.0;
 
@@ -81,6 +84,7 @@ public partial class NetworkView
                     continue;
                 }
                 b.Failed = ""; b.RetryAt = 0;
+                b.Effect.PointColumn = !OldPointBeams;   // classic-ui-1210 M5: the light shaft drawn (FxEffect.PointColumn)
             }
             if (b.Effect is not { } fx) continue;
             fx.Hidden = false;
