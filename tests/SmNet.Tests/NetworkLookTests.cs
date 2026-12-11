@@ -396,6 +396,27 @@ public class NetworkLookTests
         Assert.Equal(PickerRules.EscAction.OpenMenu, PickerRules.OnEscape(connected: true, connectFailing: false, menuOpen: false, human: true));   // no alive / dead input at all
     }
 
+    [Theory]
+    // hasMenu, hasChoose, route -> first page (classic-ui-m2f)
+    [InlineData(true, true, PickerRules.ChooseRoute.ArmoryClick, PickerRules.FirstPage.Choose)]   // the death screen's ARMORY click in Classic PvP: CHOOSE LOADOUT in one press
+    [InlineData(true, true, PickerRules.ChooseRoute.DeathKey, PickerRules.FirstPage.Choose)]      // owner card C1: the death screen's Esc / START too
+    [InlineData(true, true, PickerRules.ChooseRoute.None, PickerRules.FirstPage.Menu)]            // Esc in play: the pause menu
+    [InlineData(true, false, PickerRules.ChooseRoute.None, PickerRules.FirstPage.Menu)]           // --old-loadout-picker, Musou Mode or Warfront (no page, no route): the pause menu as before
+    [InlineData(true, false, PickerRules.ChooseRoute.ArmoryClick, PickerRules.FirstPage.Menu)]    // (a route without the page never skips the menu)
+    [InlineData(true, false, PickerRules.ChooseRoute.DeathKey, PickerRules.FirstPage.Menu)]
+    [InlineData(false, true, PickerRules.ChooseRoute.None, PickerRules.FirstPage.Choose)]         // opened by itself on death: CHOOSE LOADOUT (classic-ui-m2)
+    [InlineData(false, false, PickerRules.ChooseRoute.None, PickerRules.FirstPage.Armoury)]       // opened by itself without the page: the Armoury
+    public void The_picker_opens_on_the_right_page(bool hasMenu, bool hasChoose, PickerRules.ChooseRoute route, PickerRules.FirstPage expected) =>
+        Assert.Equal(expected, PickerRules.OpensOn(hasMenu, hasChoose, route));
+
+    [Theory]
+    [InlineData(true, PickerRules.ChooseRoute.None, false)]          // from the pause menu's LOADOUT: BACK returns to the pause menu
+    [InlineData(true, PickerRules.ChooseRoute.DeathKey, false)]      // from the death screen's Esc / START: BACK leads to the pause menu (Options, Leave Match)
+    [InlineData(true, PickerRules.ChooseRoute.ArmoryClick, true)]    // from the death screen's ARMORY click: BACK closes the picker (the death screen again)
+    [InlineData(false, PickerRules.ChooseRoute.None, true)]          // opened by itself on death: BACK closes it
+    public void Choose_loadout_back_returns_where_it_came_from(bool hasMenu, PickerRules.ChooseRoute route, bool closes) =>
+        Assert.Equal(closes, PickerRules.ChooseBackCloses(hasMenu, route));
+
     [Fact]
     public void The_banner_counts_the_respawn()
     {

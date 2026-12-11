@@ -257,6 +257,14 @@ public sealed partial class UiSelfTest
                 && choose.FindChild("EmptyNote", true, false) is Label { Visible: true } un && un.Text.Contains("Unavailable here", StringComparison.OrdinalIgnoreCase)
                 && orkChoice is not null && orkChoice.TooltipText.Contains("unavailable here", StringComparison.OrdinalIgnoreCase),
                 $"{choose.Preview?.Unavailable} / {orkChoice?.TooltipText}");
+            // classic-ui-m2f (owner pick A): the unavailable chip wears the padlock in its top-right corner, inside the plate, the number kept; an empty chip has none.
+            var lockNode = orkChoice?.GetNodeOrNull<TextureRect>(ChooseLoadoutPage.LockName);
+            var emptyChip = choose.CustomButtons.FirstOrDefault(cb => cb != orkChoice && cb.TooltipText.Contains("empty", StringComparison.OrdinalIgnoreCase));
+            Check("faithful: the unavailable Ork chip wears the padlock top right, inside its plate, its number kept; an empty chip has none",
+                orkChoice is not null && lockNode is { Visible: true } && lockNode.Texture == ConceptArt.Get(CreatorView.FixedNoneGlyph)
+                && lockNode.Size.X >= 4f && lockNode.Position.X + lockNode.Size.X / 2f > orkChoice.Size.X / 2f && lockNode.Position.X + lockNode.Size.X * 0.75f <= orkChoice.Size.X && lockNode.Position.Y + lockNode.Size.Y * 0.24f >= -0.5f && lockNode.Position.Y + lockNode.Size.Y * 0.24f <= orkChoice.Size.Y * 0.25f
+                && lockNode.Modulate == (choose.Selected == Selection.CustomSlot(slot) ? UiText.InkOnGold : CreatorView.ArmEngrave) && orkChoice.Text == slot.ToString("00") && emptyChip is not null && emptyChip.GetNodeOrNull<TextureRect>(ChooseLoadoutPage.LockName) is null,
+                $"{lockNode?.Position} {lockNode?.Size} in {orkChoice?.Size}; text '{orkChoice?.Text}'; empty {emptyChip?.Name}");
             choose.QueueFree();   // not left in the tree: later checks count the panel pages (slice1 pause: only the pause menu asks for the fixed plate rows)
             await Frames(2);
         }

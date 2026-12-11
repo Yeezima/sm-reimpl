@@ -271,7 +271,7 @@ public sealed partial class CreatorView
     public const string FixedNoneGlyph = "glyph-lock-fill";
 
     /// <summary>The ink of an install silhouette: a faint engraving like the glyphs.</summary>
-    static readonly Color ArmEngrave = new(0.88f, 0.80f, 0.62f, 0.95f);
+    internal static readonly Color ArmEngrave = new(0.88f, 0.80f, 0.62f, 0.95f);
 
     ArmDetail ArmouryDetail()
     {
