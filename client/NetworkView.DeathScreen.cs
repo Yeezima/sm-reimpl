@@ -53,6 +53,11 @@ public partial class NetworkView
     /// fade's opacity and the respawn time left (the fade's length can be read from the log).
     /// </summary>
     static string? DeathShotsPrefix => Array.IndexOf(DeathArgs, "--death-screen-shots") is var j && j >= 0 && j + 1 < DeathArgs.Length && !DeathArgs[j + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[j + 1] : null;
+    /// <summary>
+    /// classic-ui-m2f test aid <c>--armory-press-test</c> (with <c>--death-screen-shots</c>; windowed captures): on the first death, 1 s after the panel shot, the ARMORY button's own handler runs (as a click on it);
+    /// 1.5 s later <c>&lt;prefix&gt;-dN-armory.png</c>, then CHOOSE LOADOUT's BACK, and 1 s later <c>&lt;prefix&gt;-dN-armory-back.png</c>; each step logged as <c>ARMORYPRESS</c> with the shown pages.
+    /// </summary>
+    static bool ArmoryPressTest => DeathArgs.Contains("--armory-press-test");
     static string? DeathDemoPrefix => Array.IndexOf(DeathArgs, "--death-screen-demo") is var i && i >= 0 && i + 1 < DeathArgs.Length && !DeathArgs[i + 1].StartsWith("--", StringComparison.Ordinal) ? DeathArgs[i + 1] : null;
 
     ClassicDeathScreenView? _deathView;   // M3b: the Classic screen (the original's layout)
@@ -274,7 +279,6 @@ public partial class NetworkView
         GD.Print($"t {_connectedFor:F1} s: SPAWNPICK {SpawnPickTestSteps} steps: picked {SpawnChoiceRules.Label(_spawnWanted, _client?.Scoreboard)}; rows {string.Join(", ", _spawnList.Rows.Select(r => $"{r.Label}{(r.Pickable ? "" : " (grey)")}{(r.Picked ? " [picked]" : "")}"))}; home {_spawnList.HomeTimer} point {_spawnList.PointTimer}");
     }
 
-    /// <summary>M3b: a click on the ARMORY button opens the loadout picker (as the loadout key does) while dead.</summary>
     /// <summary>Makes the death cursor's change (<see cref="DeathCursor.Want"/>): the cursor freed, or the mouse captured again (never on a test window, as the game's own capture).</summary>
     void ApplyDeathMouse(DeathCursor.Want change)
     {
@@ -374,10 +378,13 @@ public partial class NetworkView
 
     string DcState() => $"mouse mode {Input.MouseMode}, cursor {(_deathCursor.CursorActive ? "free" : "off")}, orbit {_deathCursor.Orbit}, hint '{_deathView?.Inputs?.HintKey} {_deathView?.Inputs?.Hint}',";
 
+    /// <summary>M3b: a click on the ARMORY button opens the loadout picker (as the loadout key does) while dead; classic-ui-m2f: on CHOOSE LOADOUT in Classic PvP.</summary>
     void ArmoryClicked()
     {
         if (_client is null || _bot || !OwnDead || PickerOpen) return;
-        GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} ARMORY clicked: opening the loadout picker");
+        // classic-ui-m2f (owner, 2026-12-11): in Classic PvP with CHOOSE LOADOUT on, one press opens that page (its BACK returns here); else the pause menu as before (--old-loadout-picker, Musou Mode, Warfront).
+        if (!_pickerWanted) _pickerArmoryDirect = ChooseLoadoutOn;
+        GD.Print($"t {_connectedFor:F1} s: id {_client.PlayerId} ARMORY clicked: opening the loadout picker{(_pickerArmoryDirect ? " on CHOOSE LOADOUT" : "")}");
         OpenPicker(forced: true);
     }
 
@@ -403,6 +410,35 @@ public partial class NetworkView
         {
             _dsShotNext = _connectedFor + 1.0 / 15.0;
             DeathShot(prefix, $"d{_dsShotDeath}-fade-{(long)(Time.GetTicksMsec()):D9}", respawnLeft);
+        }
+        ArmoryPressFrame(prefix, dead, respawnLeft);
+    }
+
+    int _apStep;
+    double _apAt;
+
+    string ApState() => $"dead {OwnDead}, picker {(PickerOpen ? "open" : "closed")}, pause menu {(_pickerMenu?.Visible == true ? "shown" : "hidden")}, choose loadout {(_pickerChoose?.Visible == true ? "shown" : "hidden")}, " +
+                        $"armoury {(_pickerCreator?.Visible == true ? "shown" : "hidden")}, death screen {(_deathView?.Visible == true ? "shown" : "hidden")}";
+
+    /// <summary>The <c>--armory-press-test</c> steps (first death only).</summary>
+    void ArmoryPressFrame(string prefix, bool dead, float respawnLeft)
+    {
+        if (!ArmoryPressTest || _dsShotDeath != 1) return;
+        switch (_apStep)
+        {
+            case 0 when dead && _dsShotPanel:
+                _apStep = 1; _apAt = _connectedFor; break;
+            case 1 when _connectedFor - _apAt >= 1.0:
+                GD.Print($"ARMORYPRESS before: {ApState()}");
+                ArmoryClicked(); _apStep = 2; _apAt = _connectedFor; break;
+            case 2 when _connectedFor - _apAt >= 1.5:
+                GD.Print($"ARMORYPRESS after one press: {ApState()}");
+                DeathShot(prefix, $"d{_dsShotDeath}-armory", respawnLeft);
+                ChooseBack(); _apStep = 3; _apAt = _connectedFor; break;
+            case 3 when _connectedFor - _apAt >= 1.0:
+                GD.Print($"ARMORYPRESS after BACK: {ApState()}");
+                DeathShot(prefix, $"d{_dsShotDeath}-armory-back", respawnLeft);
+                _apStep = 4; break;
         }
     }
 

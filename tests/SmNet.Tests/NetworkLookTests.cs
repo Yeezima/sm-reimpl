@@ -396,6 +396,24 @@ public class NetworkLookTests
         Assert.Equal(PickerRules.EscAction.OpenMenu, PickerRules.OnEscape(connected: true, connectFailing: false, menuOpen: false, human: true));   // no alive / dead input at all
     }
 
+    [Theory]
+    // hasMenu, hasChoose, armoryDirect -> first page (classic-ui-m2f)
+    [InlineData(true, true, true, PickerRules.FirstPage.Choose)]      // the death screen's ARMORY in Classic PvP: CHOOSE LOADOUT in one press
+    [InlineData(true, true, false, PickerRules.FirstPage.Menu)]       // Esc: the pause menu
+    [InlineData(true, false, false, PickerRules.FirstPage.Menu)]      // ARMORY under --old-loadout-picker, Musou Mode or Warfront (no page, no direct flag): the pause menu as before
+    [InlineData(true, false, true, PickerRules.FirstPage.Menu)]       // (a direct flag without the page never skips the menu)
+    [InlineData(false, true, false, PickerRules.FirstPage.Choose)]    // opened by itself on death: CHOOSE LOADOUT (classic-ui-m2)
+    [InlineData(false, false, false, PickerRules.FirstPage.Armoury)]  // opened by itself without the page: the Armoury
+    public void The_picker_opens_on_the_right_page(bool hasMenu, bool hasChoose, bool armoryDirect, PickerRules.FirstPage expected) =>
+        Assert.Equal(expected, PickerRules.OpensOn(hasMenu, hasChoose, armoryDirect));
+
+    [Theory]
+    [InlineData(true, false, false)]   // from the pause menu's LOADOUT: BACK returns to the pause menu
+    [InlineData(true, true, true)]     // from the death screen's ARMORY: BACK closes the picker (the death screen again)
+    [InlineData(false, false, true)]   // opened by itself on death: BACK closes it
+    public void Choose_loadout_back_returns_where_it_came_from(bool hasMenu, bool armoryDirect, bool closes) =>
+        Assert.Equal(closes, PickerRules.ChooseBackCloses(hasMenu, armoryDirect));
+
     [Fact]
     public void The_banner_counts_the_respawn()
     {
