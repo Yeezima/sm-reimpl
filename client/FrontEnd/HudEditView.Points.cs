@@ -144,7 +144,7 @@ public sealed partial class HudEditView
 
     /// <summary>The rows' label and value columns (classic-ui-1210 M5: room for the ramp's row words, "Capturing: Enemy" the longest; 250 / 90 before M5) in this view's pixels.</summary>
     float LabelColumn => (UiText.Old ? 250f : 300f) * K;
-    float ValueColumn => (UiText.Old ? 90f : 110f) * K;
+    float ValueColumn => (UiText.Old ? 90f : 124f) * K;
 
     /// <summary>The panel's width (classic-ui-1210 M5: 780 units for the ramp's rows; 640 before M5), at most 46 % of the screen.</summary>
     float PointsPanelWidth(float k, float w) => MathF.Min((UiText.Old ? 640f : 780f) * k, w * 0.46f);
