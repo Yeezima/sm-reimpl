@@ -90,7 +90,8 @@ public class PointHudTests
         var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
         Assert.Contains("float flash = PointHudRules.MarkerOpacity(LookOf(p).Pulse, ContestPulseNow, PointBlink(p));", point);
         Assert.Contains("float blink = flash * alpha;", point);
-        Assert.Contains("float alpha = look.Pulse ? ContestPulseNow : 1f, k;", point);
+        Assert.Contains("float pulse = look.Pulse ? ContestPulseNow : 1f, alpha = 1f, k;", point);   // classic-ui-1210 M5 re-review: the pulse goes through PulseShown (never under 35 % shown)
+        Assert.Contains("PointHudRules.PulseShown(pulse, ", point);
         Assert.DoesNotContain("void Rim(", point);
         Assert.Contains("alpha *= a; k = pts.StandardScale * fade;", point);
         string row = point[point.IndexOf("if (_rowDraws.Count > 0 && neu)", StringComparison.Ordinal)..];
@@ -350,7 +351,7 @@ public class PointHudTests
 
         string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel.Replace('/', Path.DirectorySeparatorChar)));
         var fidelity = Read("client/Hud/Hud.Fidelity.cs");
-        int rowAt = fidelity.IndexOf("bool banners = PointIconsNew;", StringComparison.Ordinal);
+        int rowAt = fidelity.IndexOf("bool banners = PointIconsNew && OldPointRow;", StringComparison.Ordinal);
         Assert.True(rowAt > 0);
         var rowCode = fidelity.Substring(rowAt, fidelity.IndexOf("_lastScorePanel = probe with", rowAt, StringComparison.Ordinal) - rowAt);
         Assert.Contains("_rowOriginal.Add(", rowCode);
@@ -360,7 +361,8 @@ public class PointHudTests
         Assert.True(seg > hud.IndexOf("Seg(SegPanels);", StringComparison.Ordinal) && seg < hud.IndexOf("Seg(SegMarkers);", StringComparison.Ordinal));
         Assert.Contains("DrawOriginalRow();", hud.Substring(seg, 120));
         var options = Read("client/Hud/Hud.Options.cs");
-        Assert.Contains("PointHudRules.RowRecolour(o.Points) is { } row", options);
+        Assert.Contains("if (RowColours(o) is { } row)", options);   // classic-ui-1210 M5 re-review R1: RowColours = these overrides under ORIGINAL icons; under NEW the team set too
+        Assert.Contains("var held = PointHudRules.RowRecolour(o.Points);", options);
         Assert.Contains("_segNodes[SegRow].Material = _rowRecolour;", options);
         Assert.Contains("else _segNodes[SegRow].Material = null;", options);
         // b8b (the stills of aa72f76ac showed the override missing): the row's glow is added art drawn in the add layer, so the replay marks its added pieces (vertex alpha 0.25) and the
@@ -368,8 +370,8 @@ public class PointHudTests
         var point = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.PointHud.cs"));
         string replay = point[point.IndexOf("void DrawOriginalRow()", StringComparison.Ordinal)..];
         replay = replay[..replay.IndexOf("EndPart();", StringComparison.Ordinal)];
-        Assert.Contains("_rowMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;", replay);   // round 2 (review L1): never on --old-hud-redraw
-        Assert.True(replay.IndexOf("_rowMarkDraw = PointHudRules", StringComparison.Ordinal) < replay.IndexOf("DrawWalk(", StringComparison.Ordinal));
+        Assert.Contains("_rowMarkDraw = _segNodes is not null && RowColours(_opt) is not null;", replay);   // round 2 (review L1): never on --old-hud-redraw
+        Assert.True(replay.IndexOf("_rowMarkDraw = _segNodes", StringComparison.Ordinal) < replay.IndexOf("DrawWalk(", StringComparison.Ordinal));
         Assert.Contains("_rowMarkDraw = false;", replay[replay.IndexOf("DrawWalk(", StringComparison.Ordinal)..]);
         var movie = File.ReadAllText(Path.Combine(Root(), "client", "Hud", "Hud.Movie.cs"));
         Assert.Contains("if (_rowMarkDraw) addMod.A = 0.25f;", movie);
