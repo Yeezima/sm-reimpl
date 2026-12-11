@@ -102,9 +102,13 @@ public partial class MatchSummaryView : Control
     {
         Name = "MatchSummary";
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;   // classic-ui-1210 M3: the painted window is drawn at about 0.4 of its picture
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
     }
+
+    /// <summary>M3 recheck: lets a frame resample still running finish before the view leaves (at quit).</summary>
+    public override void _ExitTree() => SmClient.Customizer.BoardFrame.Join();
 
     public override void _Ready()
     {
@@ -117,12 +121,14 @@ public partial class MatchSummaryView : Control
     public void SetScreen(CountUpData? countUp, SummaryData? summary, double time)
     {
         _countUp = countUp; _summary = summary; _time = time;
+        SelfModulate = new Color(1f, 1f, 1f, BoardFade());   // classic-ui-1210 M3: the window fades in as one (no effect under --old-scoreboard)
         bool any = countUp is not null || summary is not null;
         Visible = any;
         if (any) QueueRedraw();
     }
 
-    public override void _Draw()
+    /// <summary>The drawing of before classic-ui-1210 M3 (<c>--old-scoreboard</c>): the 1280 x 720 stage's steel panel.</summary>
+    void DrawOld()
     {
         if (_font is null) return;
         float s = Math.Min(Size.Y / Stage, Size.X / 1280f);   // the 1280x720 stage fitted inside the window (a narrow window shrinks, never overflows)
@@ -159,13 +165,14 @@ public partial class MatchSummaryView : Control
     }
 
     /// <summary>The text cut with "..." so that it is no wider than <paramref name="width"/> at this size (a class or weapon name that is too long).</summary>
-    string Fit(string text, int size, float width, Font? face = null)
+    string Fit(string text, int size, float width, Font? face = null, string ellipsis = "...")
     {
         var f = face ?? _font;
         if (f is null || width <= 0f || f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X <= width) return text;
         int n = text.Length;
-        while (n > 1 && f.GetStringSize(text[..n] + "...", HorizontalAlignment.Left, -1, size).X > width) n--;
-        return text[..n] + "...";
+        string Cut(int k) => ellipsis == "..." ? text[..k] : text[..k].TrimEnd();   // M3 T3: no space before the one-character ellipsis (the old drawing's "..." as before)
+        while (n > 1 && f.GetStringSize(Cut(n) + ellipsis, HorizontalAlignment.Left, -1, size).X > width) n--;
+        return Cut(n) + ellipsis;
     }
 
     /// <summary>The steel panel (ui/overhaul: the recessed dark panel with a steel lip and a thin gold line inside, as the menus' frames), <paramref name="alpha"/> scaling all of it.</summary>
