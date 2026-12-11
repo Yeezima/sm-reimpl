@@ -522,7 +522,7 @@ public sealed partial class FrontEndView : Control
             }
             return side;
         }
-        var frame = new ScoreboardView.ScoreboardFrame { Single = single, SingleScore = true, SingleLabel = single ? "TOTAL SCORE" : "", Title = single ? "WARFRONT" : "SEIZE GROUND", Headers = ScoreboardView.Old ? ["KILLS", "DEATHS", "RATIO", "ASSISTS", "SCORE", "PING"] : ["KILLS", "DEATHS", "SCORE", "PING"], Templates = ["00", "00", "0000", "000"] };
+        var frame = new ScoreboardView.ScoreboardFrame { Single = single, SingleScore = true, SingleLabel = single ? "TOTAL SCORE" : "", Title = single ? "WARFRONT" : "SEIZE GROUND", Headers = ScoreboardView.Old ? ["KILLS", "DEATHS", "RATIO", "ASSISTS", "SCORE", "PING"] : ["KILLS", "DEATHS", "SCORE", "PING"], Templates = ["00", "00", "0000", "000"], NamesLeft = single };   // the one-column demo is titled WARFRONT: its names by their icons, as the owner chose for Warfront
         if (single) frame.Sides.Add(Make(5200, rows[0], 0, SmSim.Team.SpaceMarines, true));
         else
         {

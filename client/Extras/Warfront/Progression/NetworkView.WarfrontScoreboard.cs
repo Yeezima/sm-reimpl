@@ -14,6 +14,11 @@ public partial class NetworkView
         if (WarfrontOn) title = "WARFRONT";
     }
 
+    partial void ExtrasScoreboardNamesLeft(ref bool left)
+    {
+        if (WarfrontOn) left = true;   // owner 2026-12-11: "Left, by its icon" on the Warfront Tab board
+    }
+
     partial void ExtrasScoreboardSection(ref float height, ref Action<Control, Rect2, float>? draw)
     {
         if (!WarfrontOn || ScoreboardView.Old || _wfProgression is not { } host || !host.Board.HasSection) return;
