@@ -41,7 +41,15 @@ Keep optional feature code in `Extras/<Feature>/` behind `Extras*` hooks as desc
   tools without a usable license still is not.
 - Stack: .NET 10 LTS for readers, simulation, networking, and dedicated server; Godot 4.7.2-stable .NET for the client.
   Reasons are in `docs/architecture.md`.
-- The user wants minimal personal effort. Automate; ask only when blocked.
+- The user wants minimal personal effort: automate the work. Before building anything that is not a simple, unambiguous change, ask
+  clarifying questions whenever the request has more than one reasonable reading, with a recommended answer for each (the owner's
+  global rule of 2026-11-19 applies here too).
+- Agent team: in this repository these rules override the global swarm workflow in the user's own instructions. There is no cap on the number
+  of agents (owner, 2026-11-24); only Godot is capped (hard rules). Roles, models and efforts follow the coordination lead protocol sections
+  8 and 9: Opus Medium implements game and test code, a Sonnet tester verifies and edits neither code nor tests, Fable High reviews
+  independently. Work that may outlive the lead runs as its own session, started by the lead with that model and effort; in-process agents
+  are for short jobs and use the definitions in `.claude/agents/`, which also load for a session started as that agent
+  (`claude --agent swarm-developer`). A plain session gets no agent guard.
 
 ## Hard rules
 - Test runs (agents, bots, playtest scripts) start servers with `--bind 127.0.0.1`: a server listening on every
@@ -51,15 +59,28 @@ Keep optional feature code in `Extras/<Feature>/` behind `Extras*` hooks as desc
 - Test runs never disturb the owner's desktop (owner, 2026-10-28 and 2026-10-31: no window may flash or take focus): start Godot only through
   `godot.cmd` (headless by default, no console window); a windowed client (only when a screenshot or recording needs rendering)
   uses `godot.cmd --windowed`, which runs it on a private hidden desktop. Never run Godot or its console exe directly.
+- Godot cap (owner, 2026-11-25: "Limit godot agents to not max out memory. Nothing else should be limited in terms of parallel actions."):
+  at most 10 Godot instances on the PC and at most 1 windowed client. `godot.cmd`, `bots.cmd` and the release scripts enforce both and
+  refuse a start past either limit: wait and retry, never start Godot another way. Only an owner-approved ship may go up to 18 instances
+  (owner, 2026-12-11). Agents, builds, servers and tests are not capped. Heavy runs go through the PC line (agent-coordination
+  `operations/pc-line/`).
 - The game install is **read-only**. Open with `FileAccess.Read`. Never write, rename, or patch inside it,
   including saves, config, Steam files, and online services.
 - Private cache: `%LOCALAPPDATA%\sm-reimpl\cache` (outside the repo). Never commit or package it.
 - No original bytes in tests. Generate synthetic fixtures (`SyntheticObpkWriter`).
 - No absolute local paths or account IDs in committed files. The machine path goes in `config/local.json` (git-ignored).
   That covers docs, comments, spec rows and release notes too (owner, 2026-11-10: "Scrub local pc folder paths ands any other sensitive or identifying information from public view"): write `<media folder>\...`, `%LOCALAPPDATA%\sm-reimpl\...` or "the owner's media folder", never an expanded local path (`PublicTextGuardTests` enforces it).
+- Never open, read, print, grep, copy or name `config/local.json` in a command or tool call: it holds live secrets. This applies to every role,
+  read-only ones included. For the game path, use the discovery code or run the tools. One exception: the lease holder may hard-link the file
+  into its own fresh clone for a ship, without reading it, and removes the link afterwards.
 - Out of scope: executable decompilation, binary patching, DRM circumvention, replacing online services.
   Do not reuse code from tools without a usable license (e.g. smbod, which is decompiled).
-- Use the approved brief and the coordination lead protocol for branch pushes. The owner merges by default. Only an explicitly authorized lease holder may merge or push game main. Tester publication or deployment requires separate owner ship approval for the exact candidate. Spending requires separate owner authorization.
+- Use the approved brief and the coordination lead protocol for branch pushes; workers push only their own scoped branch and never merge.
+  Merge authority (owner, 2026-12-11): every merge into main needs the owner's yes on a card in the lead chat, except during a window or for
+  a task for which the owner has paused that approval in his own words (for example "overnight" or "this batch"); only the lease holder
+  merges, and a green check, a review verdict or the general work approval is not that yes. Tester publication or deployment requires
+  separate owner ship approval for the exact candidate, and an approved ship includes the matching VM server update (details in the
+  coordination handoff). Spending requires separate owner authorization.
 - Label results accurately: *original asset loaded* / *placeholder demonstration* / *supported by evidence* /
   *provisional approximation* / *implemented but untested*.
 - Record every gameplay parameter in `spec/behavior.md` with value, units, timing basis, source, confidence, and kind.
@@ -69,13 +90,15 @@ Keep optional feature code in `Extras/<Feature>/` behind `Extras*` hooks as desc
 ```bat
 dotnet build SmReimpl.slnx && dotnet build client/SmClient.csproj   :: both builds
 dotnet test                                                         :: all tests (fails when the refine register is stale)
+:: CI (.github/workflows/guards.yml) runs the public-text guard, the refine-register check and the agent guard's self-test on every PR and push to main
 smtool.cmd refine-register [--check]  :: regenerate docs/refine-register.md after any spec/behavior.md or changes-from-original.md edit
 faithful-build.cmd                    :: extras-disabled solution/client builds and tests (-p:SmExtras=false), work and checks deferred
-client.cmd                            :: the front end;  client.cmd --connect 127.0.0.1:<port> [--bot] [--class c] [--side s]
+client.cmd                            :: the front end (opens a game window on the desktop: owner use)
+client.cmd --connect 127.0.0.1:<port> --bot [--class c] [--side s]   :: a headless bot client; without --bot it opens a visible window
 server.cmd --bind 127.0.0.1 --port <p> [--mode annihilation|seize] [--honor-side-requests] [--bot-damage-scale f]
-bots.cmd --connect 127.0.0.1:<port> --marines N --chaos M   ::  bots.cmd --stop
+bots.cmd --connect 127.0.0.1:<port> --marines N --chaos M   ::  bots.cmd --stop [--run <id>]  (this checkout's runs, or one run)
 release.cmd -Smoke                    :: build and smoke-test the tester zip locally (PowerShell)
-ship.cmd [-DryRun] [-Playtest]        :: owner's one-command playtest release (docs/releasing.md)
+ship.cmd -Approval <decision file> [-DryRun] [-Playtest]   :: owner's one-command playtest release (docs/releasing.md)
 ```
 The full reference of every command, flag and test aid is in `docs/commands.md`.
 
