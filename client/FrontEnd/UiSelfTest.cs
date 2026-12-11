@@ -932,9 +932,9 @@ public sealed partial class UiSelfTest : Node
         var kept = session.Working;
         string originalName = _services.Settings.Content;   // restored at the end: the run must not leave its own choice in the settings file
         var originalContent = _services.Content;
-        _front.ShowMenuPage("lobby");
+        _front.ShowMenuPage(FrontEndView.OldOnlineMenu ? "lobby" : "directjoin");   // classic-ui-m4: the join choices are on DIRECT JOIN's page
         await Frames(4);
-        var row = FindButton(_front.LobbyPage!, b => b.Text.Equals("CONTENT", StringComparison.OrdinalIgnoreCase)) as UiKit.MenuChoice;
+        var row = FindButton(_front.ChoicesPage!, b => b.Text.Equals("CONTENT", StringComparison.OrdinalIgnoreCase)) as UiKit.MenuChoice;
         Check("the lobby page has the content choice", row is not null);
 
         // Extended is the default and the one that adds content; Faithful removes it, and the choice is remembered next to the profile.
