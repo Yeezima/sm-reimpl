@@ -72,7 +72,15 @@ public sealed partial class HudEditView
         var scroll = new ScrollContainer { Name = "PointsScroll", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         var rows = new VBoxContainer { Name = "PointsRows", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         rows.AddThemeConstantOverride("separation", 2);
-        scroll.AddChild(rows);
+        if (UiText.Old) scroll.AddChild(rows);
+        else
+        {
+            // classic-ui-1210 M5: the values keep the text inset clear of the scroll bar.
+            var margin = new MarginContainer { Name = "PointsRowsMargin", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            margin.AddThemeConstantOverride("margin_right", Mathf.RoundToInt(EditText.Inset(EditText.PlateSize(K))));
+            margin.AddChild(rows);
+            scroll.AddChild(margin);
+        }
         var p = _work.Points;
         void Head(string text)
         {

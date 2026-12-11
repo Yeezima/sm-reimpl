@@ -337,7 +337,7 @@ public sealed partial class HudEditView : Control
         EditText.Title(_title, k);
         EditText.Hint(_hint, k);
         _title.Position = new Vector2(26f * k, 0f); _title.Size = new Vector2(250f * k, BarHeight * k);
-        float bw = 168f * k, bh = UiText.Old ? 38f * k : MathF.Min(BarHeight * k - 10f * k, MathF.Round(1.6f * plateSize)), gap = 14f * k, by = (BarHeight * k - bh) / 2f;
+        float bw = UiText.Old ? 168f * k : MathF.Max(168f * k, new[] { _resetAll, _cancel, _done }.Max(b => EditText.PlateWidth(b, plateSize, EditText.Inset(plateSize)))), bh = UiText.Old ? 38f * k : MathF.Min(BarHeight * k - 10f * k, MathF.Round(1.6f * plateSize)), gap = 14f * k, by = (BarHeight * k - bh) / 2f;
         _done.Position = new Vector2(w - 60f * k - bw, by); _cancel.Position = new Vector2(_done.Position.X - gap - bw, by); _resetAll.Position = new Vector2(_cancel.Position.X - gap - bw, by);
         foreach (var b in new[] { _resetAll, _cancel, _done }) StylePlate(b, new Vector2(bw, bh), plateSize, k);
         // classic-ui-1210 M5: the hint starts one text inset after the bar's name (its measured width), not at a fixed 300.
@@ -345,7 +345,7 @@ public sealed partial class HudEditView : Control
         _hint.Position = new Vector2(hintX, 0f); _hint.Size = new Vector2(Mathf.Max(0f, _resetAll.Position.X - hintX - 20f * k), BarHeight * k);
         _bar.QueueRedraw();
         // The selected part's panel.
-        if (_selected is { } p)
+        if (_selected is { } p && (UiText.Old || _pointsPanel is null))   // classic-ui-1210 M5: the CAPTURE POINTS panel stands alone (board point-editor), the part panel waits under it
         {
             _panel.Visible = true;
             var box = ToScreen(BoxOf(p));
