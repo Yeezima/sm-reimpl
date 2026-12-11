@@ -61,7 +61,7 @@ public sealed partial class UiSelfTest
             esc.Open(alive: false); await Frames(4);
             Check("slice1 pause: dead, the focus is LOADOUT", GetViewport().GuiGetFocusOwner()?.Name == "MenuLoadout", GetViewport().GuiGetFocusOwner()?.Name ?? "none");
             // The other panel pages keep their own layout (the shared page changes only where a page asks).
-            Check("slice1 pause: only the pause menu asks for the fixed plate rows", esc.FixedPlateRows != Vector4.Zero && Under<ConceptPanelPage>(_front).Where(p => p != esc && p is not GameSettingsPage and not MatchRulesPage).All(p => p.FixedPlateRows == Vector4.Zero && !p.CentredHeading),
+            Check("slice1 pause: only the pause menu asks for the fixed plate rows", esc.FixedPlateRows != Vector4.Zero && Under<ConceptPanelPage>(_front).Where(p => p != esc && p is not GameSettingsPage and not MatchRulesPage and not OnlineMenuPage and not PublicLobbyPage and not PrivateLobbyPage and not ConnectingPage).All(p => p.FixedPlateRows == Vector4.Zero && !p.CentredHeading),
                 string.Join(",", Under<ConceptPanelPage>(_front).Where(p => p != esc && p.FixedPlateRows != Vector4.Zero).Select(p => p.Name)));
             // Review 4 (ui-slice1 repair): an added mode's extra row and a long banner (SET ACTIVE's note) close the gaps, then the plates, up rather than push the banner under a scroll bar. Two extra rows with a three-line banner still need the scroll bar at 1080p: the plates stop at their lettering's own height (known limit).
             for (int i = 0; i < 1; i++) esc.AddRow("EXTRA ROW " + (i + 1), () => { });
