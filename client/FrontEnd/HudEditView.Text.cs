@@ -63,8 +63,11 @@ static class EditText
     /// <summary>A text's width in a label's face and size.</summary>
     public static float MeasureText(Label l, string text) => l.GetThemeFont("font").GetStringSize(text, HorizontalAlignment.Left, -1, l.GetThemeFontSize("font_size")).X;
 
-    /// <summary>A plate as wide as its word plus the inset on both sides.</summary>
-    public static float PlateWidth(Button b, int plateSize, float inset) => Mathf.Ceil(PlateFont.GetStringSize(b.Text, HorizontalAlignment.Left, -1, plateSize).X + 2f * inset);
+    /// <summary>The painted steel plate's bevel on each side (about 8 window pixels at the 25-pixel row): the ramp's inset is measured inside it.</summary>
+    public static float Bevel(int plateSize) => 0.32f * plateSize;
+
+    /// <summary>A plate as wide as its word plus the inset inside the bevel on both sides (the M0 ramp: "text 20 px inside the bevel").</summary>
+    public static float PlateWidth(Button b, int plateSize, float inset) => Mathf.Ceil(PlateFont.GetStringSize(b.Text, HorizontalAlignment.Left, -1, plateSize).X + 2f * (inset + Bevel(plateSize)));
 
     /// <summary>A text of the CAPTURE POINTS panel in a role (the old face and size before M5 under the restore switch: <paramref name="oldUnits"/> units, the concept face).</summary>
     public static void Role(Label l, UiText.Role role, float k, float oldUnits, Color oldColour)

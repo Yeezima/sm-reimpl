@@ -54,7 +54,7 @@ public sealed partial class UiSelfTest
                 var cramped = plates.Where(b =>
                 {
                     float w = b!.GetThemeFont("font").GetStringSize(b.Text, HorizontalAlignment.Left, -1, b.GetThemeFontSize("font_size")).X;
-                    return b.Size.X - w < 1.5f * b.GetThemeFontSize("font_size") - 2f || b.Position.X < 0f || b.Position.X + b.Size.X > panel.Size.X + 0.5f;
+                    return b.Size.X - w < 2.2f * b.GetThemeFontSize("font_size") - 2f || b.Position.X < 0f || b.Position.X + b.Size.X > panel.Size.X + 0.5f;
                 }).Select(b => b!.Text).ToList();
                 Check("M5 points editor: every plate holds its word with the even inset on both sides, inside the panel", cramped.Count == 0, string.Join(",", cramped));
                 float leftRoom = plates[0]!.Position.X, rightRoom = panel.Size.X - plates[2]!.Position.X - plates[2]!.Size.X;
