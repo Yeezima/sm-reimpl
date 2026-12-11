@@ -52,6 +52,14 @@ public static partial class UiKit
 
     public static Theme Theme => _theme ??= BuildTheme();
 
+    static Theme? _hudTheme;
+    /// <summary>
+    /// classic-ui-1210 M1 review repairs (B2; owner default 3, "leave the in-game HUD ... as they are"): the theme of the in-match screens (Warfront's HUD and in-match panels, the archived Musou panels):
+    /// the menus' theme as it was before M1 (the squeezed Oswald lettering at the old sizes), built once with the restore switch held on and fitted at once to the last window scale <see cref="FitMenuText"/> saw
+    /// (second repair round: one first built during a match no longer waits for the next menu page); <see cref="FitMenuText"/> raises its sizes with the menus' after that.
+    /// </summary>
+    public static Theme HudTheme => _hudTheme ??= UiText.WithOld(() => { var t = BuildTheme(); if (_fitScale is { } scale) FitTheme(t, scale); return t; });
+
     public static StyleBoxFlat Box(Color fill, Color border, int borderWidth = 2, int margin = 12, int radius = 0)
     {
         var box = new StyleBoxFlat { BgColor = fill, BorderColor = border, AntiAliasing = false };
@@ -168,18 +176,23 @@ public static partial class UiKit
     public static Label PlateTitle(string text, Color? ink = null)
     {
         var l = new Label { Text = text.ToUpperInvariant(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(420f, 84f) };
-        l.AddThemeFontOverride("font", ConceptFont()); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Label));
+        l.AddThemeFontOverride("font", TitleFace()); l.AddThemeFontSizeOverride("font_size", UiType.Px(UiText.Old ? UiType.Label : UiType.Title));   // classic-ui-1210 M1: a plate title is the title level
         SteelBackdrop.EmbossTitle(l);
         if (ink is { } c) l.AddThemeColorOverride("font_color", c);
-        if (ConceptArt.Patch("opt-plate-blank", new Vector2(60f, 30f), new Vector2(40f, 10f)) is { } plate) l.AddThemeStyleboxOverride("normal", plate);
+        // M1 review repairs: the title level's capitals clear the plate's painted chamfers (the side inset is the corner's own 60, 40 before; the squeezed old lettering keeps 40).
+        if (ConceptArt.Patch("opt-plate-blank", new Vector2(60f, 30f), new Vector2(UiText.Old ? 40f : 64f, 10f)) is { } plate) l.AddThemeStyleboxOverride("normal", plate);
+        UiText.InkCentre(l, TitleFace(), UiType.Px(UiText.Old ? UiType.Label : UiType.Title));   // classic-ui-1210 M1: the capitals in the plate's middle
         return l;
     }
 
-    public static Label Text(string text, int size = BodySize, Color? colour = null, HorizontalAlignment align = HorizontalAlignment.Left, bool wrap = false)
+    /// <param name="written">A name (a player's, a loadout's, a saved look's): shown exactly as typed (<see cref="UiText.AsWritten"/>), never re-cased.</param>
+    public static Label Text(string text, int size = BodySize, Color? colour = null, HorizontalAlignment align = HorizontalAlignment.Left, bool wrap = false, bool written = false)
     {
-        var l = new Label { Text = text, HorizontalAlignment = align, MouseFilter = Control.MouseFilterEnum.Ignore };
+        int level = UiType.Level(size);
+        // classic-ui-1210 M1: an all-capitals text from older code is put back into words (Title Case at the row levels, sentence case for hints and captions); a text in words is kept as written.
+        var l = new Label { Text = written ? UiText.AsWritten(text) : UiText.Old ? text : level <= UiType.Caption ? UiText.SentenceCase(text) : UiText.TitleCaseIfCaps(text), HorizontalAlignment = align, MouseFilter = Control.MouseFilterEnum.Ignore };
         l.AddThemeFontOverride("font", ConceptFont());   // ui/overhaul: one lettering in every menu
-        l.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Level(size)));
+        l.AddThemeFontSizeOverride("font_size", UiType.Px(level));
         if (colour is { } c) l.AddThemeColorOverride("font_color", c);
         if (wrap) { l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.CustomMinimumSize = new Vector2(0, 0); }
         return l;
@@ -188,7 +201,7 @@ public static partial class UiKit
     public static Button Button(string text, Action onPress, int minWidth = 0, string? tooltip = null)
     {
         // ui/overhaul: every menu button is a steel plate (the kit's dark plate, gold under the focus), in the one lettering.
-        var b = new Button { Text = text.ToUpperInvariant(), FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(minWidth, MinHit), TooltipText = tooltip ?? "", ThemeTypeVariation = Steel.ButtonType, Alignment = HorizontalAlignment.Center };
+        var b = new Button { Text = UiText.Row(text), FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(minWidth, MinHit), TooltipText = tooltip ?? "", ThemeTypeVariation = Steel.ButtonType, Alignment = HorizontalAlignment.Center };
         b.Pressed += onPress;
         b.SetMeta(FocusGlow.NoGlowMeta, true);   // the plate's own gold is the focus cue: no halo behind it (Opus review 3)
         // The plate's rivets sit 40 px in from each end: the plate is never narrower than its words plus both (Opus review 1: labels over rivets).
@@ -199,7 +212,7 @@ public static partial class UiKit
 
     public static Button Toggle(string text, bool on, Action<bool> changed, int minWidth = 0)
     {
-        var b = new Button { Text = text.ToUpperInvariant(), ToggleMode = true, ButtonPressed = on, FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(minWidth, MinHit), ThemeTypeVariation = Steel.ButtonType, Alignment = HorizontalAlignment.Center };
+        var b = new Button { Text = UiText.Row(text), ToggleMode = true, ButtonPressed = on, FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(minWidth, MinHit), ThemeTypeVariation = Steel.ButtonType, Alignment = HorizontalAlignment.Center };
         b.Toggled += v => changed(v);
         return b;
     }
@@ -330,9 +343,10 @@ public static partial class UiKit
         }
 
         /// <param name="glyph">The icon at the left (a check for the selected row, a padlock for a locked one); every state also has its word in <paramref name="tags"/>.</param>
-        public Row(string title, IEnumerable<string> tags, bool selected, bool enabled, Glyph.Kind? glyph = null, Color? tagColour = null, Color[]? swatches = null)
+        /// <param name="written">The title is a name (a player's, a loadout's, a saved look's): shown exactly as typed, not in Title Case (M1 review repairs).</param>
+        public Row(string title, IEnumerable<string> tags, bool selected, bool enabled, Glyph.Kind? glyph = null, Color? tagColour = null, Color[]? swatches = null, bool written = false)
         {
-            Text = title.ToUpperInvariant();   // one case per level
+            Text = written ? UiText.AsWritten(title) : UiText.Row(title);   // one case per level (classic-ui-1210 M1: Title Case rows; a name as typed)
             Alignment = HorizontalAlignment.Left;
             ClipText = true;
             FocusMode = FocusModeEnum.All;
@@ -499,7 +513,7 @@ public static partial class UiKit
             var column = VBox(14);
             column.CustomMinimumSize = new Vector2(760, 0);
             var plateTitle = PlateTitle(title, titleColour); plateTitle.SizeFlagsHorizontal = SizeFlags.ShrinkBegin; column.AddChild(plateTitle);
-            if (body.Length > 0) { var b = Text(body.ToUpperInvariant(), BodySize, White, HorizontalAlignment.Left, true); b.AddThemeFontOverride("font", NoteFont()); b.CustomMinimumSize = new Vector2(740, 0); column.AddChild(b); }
+            if (body.Length > 0) { var b = Text(UiText.Small(body), BodySize, UiText.Bone, HorizontalAlignment.Left, true); b.AddThemeFontOverride("font", NoteFont()); b.CustomMinimumSize = new Vector2(740, 0); column.AddChild(b); }
             if (input is not null)
             {
                 _input = new LineEdit { Text = input, MaxLength = Model.LoadoutEdits.MaxNameLength, CustomMinimumSize = new Vector2(0, MinHit), SelectAllOnFocus = true };
@@ -581,7 +595,8 @@ public static partial class UiKit
         }
     }
 
-    public static string Upper(string text) => text.ToUpperInvariant();
+    /// <summary>A row's text in its case (classic-ui-1210 M1: Title Case; capitals under <c>--old-menu-text</c>). The name stays for its callers.</summary>
+    public static string Upper(string text) => UiText.Row(text);
 
     /// <summary>The width a button's text needs at its current font and size, its style's side margins included.</summary>
     public static float TextNeed(Button b)

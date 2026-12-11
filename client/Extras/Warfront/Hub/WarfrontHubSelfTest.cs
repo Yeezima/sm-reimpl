@@ -92,7 +92,7 @@ public sealed partial class WarfrontHubSelfTest : Node
             await Frames(10);
             GD.Print($"SELFTEST SIZE window {GetWindow().Size} viewport {GetViewport().GetVisibleRect().Size}");
         }
-        var root = new Control { Name = "Root", Theme = UiKit.Theme };
+        var root = new Control { Name = "Root", Theme = UiKit.HudTheme };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(root);
         _model = new WarfrontHubModel();

@@ -147,7 +147,7 @@ public sealed partial class WarfrontHubPanel : Control
         for (int row = 0; row < WarfrontHubModel.Rows; row++)
         {
             int r = row;
-            var b = UiKit.MenuButton("Deploy", () => OnRow(r));
+            var b = UiKit.MenuButtonOld("Deploy", () => OnRow(r));
             b.Name = "WarfrontDeploy" + row;
             UiKit.TextKind(b, "description");   // the target the row deploys to (lane, node, place)
             Place(b, Left, RowsTop + row * RowPitch, RowsWidth, RowPitch - 2f);
@@ -163,7 +163,7 @@ public sealed partial class WarfrontHubPanel : Control
         for (int i = 0; i < PartyRows; i++) _party[i] = Text("WarfrontParty" + i, SideLeft, RowsTop + 40f + i * 28f, BodySize, SideWidth);
         if (close is not null)
         {
-            _closeButton = UiKit.MenuButton("Close", () => _close?.Invoke());
+            _closeButton = UiKit.MenuButtonOld("Close", () => _close?.Invoke());
             UiTooltip.Attach(_closeButton, "Back to the Thunderhawk (Esc, or B on a controller)");
             Place(_closeButton, WarfrontFrame.StageW - 300f, WarfrontFrame.StageH - RowPitch, 300f, RowPitch - 2f);
             WarfrontStyle.Plate(_closeButton, HeadingSize, 300f);

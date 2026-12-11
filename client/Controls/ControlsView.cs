@@ -76,8 +76,8 @@ public sealed partial class ControlsView : Control
 
         var tabs = UiKit.HBox(8);
         var group = new ButtonGroup();
-        _tabKeyboard = new Button { Text = "KEYBOARD & MOUSE", ToggleMode = true, ButtonGroup = group, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(360, UiKit.MinHit), Name = "TabKeyboard", ThemeTypeVariation = Steel.TabType };
-        _tabController = new Button { Text = "CONTROLLER", ToggleMode = true, ButtonGroup = group, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(280, UiKit.MinHit), Name = "TabController", ThemeTypeVariation = Steel.TabType };
+        _tabKeyboard = new Button { Text = UiText.Row("Keyboard & mouse"), ToggleMode = true, ButtonGroup = group, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(360, UiKit.MinHit), Name = "TabKeyboard", ThemeTypeVariation = Steel.TabType };
+        _tabController = new Button { Text = UiText.Row("Controller"), ToggleMode = true, ButtonGroup = group, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(280, UiKit.MinHit), Name = "TabController", ThemeTypeVariation = Steel.TabType };
         _tabKeyboard.Pressed += () => SetDevice(BindDevice.Keyboard);
         _tabController.Pressed += () => SetDevice(BindDevice.Controller);
         tabs.AddChild(_tabKeyboard);
@@ -157,7 +157,7 @@ public sealed partial class ControlsView : Control
         float s = _chrome.Scale;
         if (s <= 0f || Mathf.IsEqualApprox(_platesScale, s) || ConceptArt.Get("opt-tab-controls-dark") is null) return;
         _platesScale = s;
-        var light = new Color(0.84f, 0.83f, 0.80f); var dark = new Color(0.10f, 0.06f, 0.02f);
+        Color light = UiText.Old ? new Color(0.84f, 0.83f, 0.80f) : UiText.Bone, dark = UiText.Old ? new Color(0.10f, 0.06f, 0.02f) : UiText.InkOnGold;   // classic-ui-1210 M1: bone on steel, ink on gold
         void Text(Button b, float size, bool goldRest)
         {
             b.Alignment = HorizontalAlignment.Center; b.ClipText = false;
@@ -179,7 +179,7 @@ public sealed partial class ControlsView : Control
         _reset.TopLevel = true; _reset.CustomMinimumSize = Vector2.Zero; _reset.Position = tray.Position + GlobalPosition; _reset.Size = tray.Size;
         PaintedButtons.Apply(_reset, "opt-apply-dark", "opt-apply-gold", new PaintedButtons.Pad(3, 4, 3, 4), new PaintedButtons.Pad(3, 4, 3, 5), s, true, paintedText: false, goldRest: false, noGlow: true);
         Text(_reset, UiType.Plate, false);
-        _reset.Text = "RESET TO DEFAULTS";
+        _reset.Text = UiText.Row("Reset to defaults");
     }
 
     // ---- showing ----
@@ -222,8 +222,10 @@ public sealed partial class ControlsView : Control
         foreach (var key in _binds.Keys.Where(k => k.Item1 == _device).ToList()) _binds.Remove(key);
         int slots = BindingSet.Slots(_device);
         var head = UiKit.HBox(10);
-        head.AddChild(UiKit.Text("ACTION", UiType.Caption, UiKit.Grey).With(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));
-        for (int s = 0; s < slots; s++) head.AddChild(UiKit.Text(slots == 1 ? "BUTTON" : s == 0 ? "PRIMARY" : "SECONDARY", UiType.Caption, UiKit.Grey, HorizontalAlignment.Center).With(l => l.CustomMinimumSize = new Vector2(BindWidth, 0)));
+        // classic-ui-1210 M1: the column heads are the ramp's tags (Oswald capitals, header gold); the group heads its header (Oswald capitals, gold)
+        static Label Tag(Label l) { if (!UiText.Old) { l.Text = UiText.Caps(l.Text); l.AddThemeFontOverride("font", UiText.HeadFont); l.AddThemeFontSizeOverride("font_size", UiText.Px(UiText.Role.Tag)); l.AddThemeColorOverride("font_color", UiText.HeaderGold); } return l; }
+        head.AddChild(Tag(UiKit.Text("ACTION", UiType.Caption, UiKit.Grey)).With(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));
+        for (int s = 0; s < slots; s++) head.AddChild(Tag(UiKit.Text(slots == 1 ? "BUTTON" : s == 0 ? "PRIMARY" : "SECONDARY", UiType.Caption, UiKit.Grey, HorizontalAlignment.Center)).With(l => l.CustomMinimumSize = new Vector2(BindWidth, 0)));
         _rows.AddChild(head);
         string group = "";
         Button? first = null;
@@ -232,10 +234,10 @@ public sealed partial class ControlsView : Control
             if (info.Group != group)
             {
                 group = info.Group;
-                _rows.AddChild(UiKit.Text(group.ToUpperInvariant(), UiType.Value, new Color(0.97f, 0.82f, 0.4f)).With(l => l.CustomMinimumSize = new Vector2(0, 36)));
+                _rows.AddChild(UiKit.Text(UiText.Caps(group), UiType.Value, UiText.Header).With(l => { l.Text = UiText.Caps(group); l.AddThemeFontOverride("font", UiKit.TitleFace()); }).With(l => l.CustomMinimumSize = new Vector2(0, 36)));
             }
             var row = UiKit.HBox(10);
-            row.AddChild(UiKit.Text(info.Label.ToUpperInvariant(), UiType.Value, UiKit.White).With(l => { UiKit.TextKind(l, "description"); /* an action's own name */ l.SizeFlagsHorizontal = SizeFlags.ExpandFill; l.VerticalAlignment = VerticalAlignment.Center; l.ClipText = true; l.CustomMinimumSize = new Vector2(200, 0); l.TooltipText = info.Label; l.MouseFilter = MouseFilterEnum.Pass; }));
+            row.AddChild(UiKit.Text(UiText.Row(info.Label), UiType.Value, UiText.Bone).With(l => { UiKit.TextKind(l, "description"); /* an action's own name */ l.SizeFlagsHorizontal = SizeFlags.ExpandFill; l.VerticalAlignment = VerticalAlignment.Center; l.ClipText = true; l.CustomMinimumSize = new Vector2(200, 0); l.TooltipText = info.Label; l.MouseFilter = MouseFilterEnum.Pass; }));
             var buttons = new List<Control>();
             for (int s = 0; s < slots; s++)
             {
@@ -255,14 +257,14 @@ public sealed partial class ControlsView : Control
             _rows.AddChild(row);
         }
         // What cannot be rebound, so nobody looks for it.
-        _rows.AddChild(UiKit.Text("FIXED", UiType.Value, UiKit.Gold).With(l => l.CustomMinimumSize = new Vector2(0, 36)));
+        _rows.AddChild(UiKit.Text(UiText.Caps("Fixed"), UiType.Value, UiText.Old ? UiKit.Gold : UiText.Header).With(l => { l.Text = UiText.Caps("Fixed"); if (!UiText.Old) l.AddThemeFontOverride("font", UiKit.TitleFace()); }).With(l => l.CustomMinimumSize = new Vector2(0, 36)));   // M1 review repairs: the group heads' header style
         var fixedRows = _device == BindDevice.Keyboard
             ? new[] { ("Look", "Mouse"), ("Turn (keyboard)", "Left / Right arrows"), ("Game menu", "Esc"), ("Info overlay", "F1"), ("Fullscreen", "F11") }
             : new[] { ("Move", "Left stick"), ("Look", "Right stick"), ("Game menu", "Start") };
         foreach (var (label, value) in fixedRows)
         {
             var row = UiKit.HBox(10);
-            row.AddChild(UiKit.Text(label, UiType.Value, UiKit.Grey).With(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));
+            row.AddChild(UiKit.Text(UiText.Row(label), UiType.Value, UiKit.Grey).With(l => l.SizeFlagsHorizontal = SizeFlags.ExpandFill));   // Title Case beside the bindable rows (M1 review repairs)
             row.AddChild(UiKit.Text(value, UiType.Value, UiKit.Grey, HorizontalAlignment.Center).With(l => l.CustomMinimumSize = new Vector2(BindWidth, 0)));
             _rows.AddChild(row);
         }
@@ -277,7 +279,7 @@ public sealed partial class ControlsView : Control
         {
             if (device != _device) continue;
             bool waiting = _capture is { } c && c.Device == device && c.Action == action && c.Slot == slot;
-            button.Text = waiting ? (device == BindDevice.Keyboard ? "PRESS A KEY..." : "PRESS A BUTTON...") : BindingSet.Display(_set.Get(device, action, slot)).ToUpperInvariant();
+            button.Text = waiting ? UiText.Small(device == BindDevice.Keyboard ? "Press a key..." : "Press a button...") : UiText.AsWritten(BindingSet.Display(_set.Get(device, action, slot)));
             button.AddThemeColorOverride("font_color", waiting ? UiKit.Gold : (_set.Get(device, action, slot) is null ? UiKit.Grey : UiKit.White));
             button.AddThemeColorOverride("font_hover_color", UiKit.Gold);
         }
@@ -285,7 +287,7 @@ public sealed partial class ControlsView : Control
 
     void Say(string text, bool problem = false)
     {
-        _status.Text = text.ToUpperInvariant();
+        _status.Text = UiText.AsWritten(text);
         _status.AddThemeColorOverride("font_color", problem ? UiKit.LightRed : UiKit.White);
     }
 

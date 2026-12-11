@@ -65,7 +65,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         _difficultyOverride = HostBots.ParseDifficulty(args.GetValueOrDefault("host-difficulty"));
 
         // ---- before: choices ----
-        _modeRow = new UiKit.MenuChoice("Game mode", ["ANNIHILATION", "SEIZE GROUND"], _mode == ServerLaunch.ModeSeize ? 1 : 0, i => _mode = i == 1 ? ServerLaunch.ModeSeize : ServerLaunch.ModeAnnihilation);
+        _modeRow = new UiKit.MenuChoice("Game mode", ["ANNIHILATION", "SEIZE GROUND"], _mode == ServerLaunch.ModeSeize ? 1 : 0, i => { _mode = i == 1 ? ServerLaunch.ModeSeize : ServerLaunch.ModeAnnihilation; Settings?.SetCommitted(mode: _mode); RefreshSettingsRow(); });
         _reachRow = new UiKit.MenuChoice("Who can join", ["THIS PC ONLY", "LAN / INTERNET"], _localOnly ? 0 : 1, i => { _localOnly = i == 0; RefreshNote(); }, "This PC only: 127.0.0.1. LAN / Internet: listens on all interfaces so other players can connect.");
         _port = new LineEdit { Text = args.GetValueOrDefault("host-port") ?? ServerLaunch.DefaultPort.ToString(), MaxLength = 5, FocusMode = FocusModeEnum.All, SelectAllOnFocus = true, Name = "HostPort" };
         _port.TextChanged += _ => RefreshNote();
@@ -84,11 +84,13 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         _stopOther = UiKit.MenuButton("Stop server", StopOtherServers, "Stop the server of this game that is running on this PC (started by the host launcher or an earlier menu). Never stops other programs.");
         _stopOther.Disabled = true;
         _mapRow = BuildMapRow();   // classic-maps-all: the install's competitive maps (HostPanel.Maps.cs); null when there is nothing to choose
+        Settings = new HostSettingsSession(_mode, _map, InitialRules());   // classic-ui-1210 M1: the pre-launch configuration GAME SETTINGS and MATCH RULES edit (HostPanel.Settings.cs)
+        _settingsRow = BuildSettingsRow();
         Control? weatherRow = null;
         ExtrasHostWeatherRow(ref weatherRow);   // EXTRAS-HOOK: the Classic weather selector (weather W3; client/Extras/Weather/HostPanel.Weather.cs); null in a build without added content
         Control? factionRow = null;
         ExtrasHostFactionRow(ref factionRow);   // EXTRAS-HOOK: Warfront's faction row (Chaos Warfront C0 seam, client/Extras/HostPanel.Extras.cs); null in a build without added content
-        foreach (var row in new Control?[] { _modeRow, _mapRow, weatherRow, factionRow, _reachRow, UiKit.MenuField("Port", _port), _emblemsRow, _difficultyRow, _addLoyalist, _addChaos, _clearBots, _hostButton, _stopOther })
+        foreach (var row in new Control?[] { _modeRow, _mapRow, _settingsRow, weatherRow, factionRow, _reachRow, UiKit.MenuField("Port", _port), _emblemsRow, _difficultyRow, _addLoyalist, _addChaos, _clearBots, _hostButton, _stopOther })
         {
             if (row is null) continue;
             AddChild(row);
@@ -117,6 +119,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         AddChild(UiKit.MenuButton("Back", () => _back()));
         RefreshNote();
         RefreshBots();
+        RefreshSettingsRow();
         Refresh();
     }
 
@@ -175,7 +178,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         _modeRow.SetDisabled(musou); _modeRow.SetIndex(_mode == ServerLaunch.ModeSeize ? 1 : 0);
         _mapRow?.SetDisabled(musou);   // classic-maps-all: Musou Mode plays its own map
         _reachRow.SetIndex(_localOnly ? 0 : 1);
-        _hostButton.Text = musou ? (Warfront ? "HOST WARFRONT" : "HOST MUSOU") : "HOST A MATCH";
+        _hostButton.Text = UiText.Row(musou ? (Warfront ? "Host Warfront" : "Host Musou") : "Host a match");
         _hostButton.TooltipText = musou ? $"Start a {(Warfront ? "Warfront" : "Musou")} server on this PC for up to {MusouLocal.MaxPlayers} players and join it" : "Start a server on this PC and join it";
         RefreshNote();
     }
@@ -247,7 +250,7 @@ public sealed partial class HostPanel : UiKit.MenuColumn
     {
         bool running = HostedServer.Running || _testRunningText is not null;
         if (!running) ApplyMusou();
-        foreach (var row in _setupRows) row.Visible = !running && RowShown(row);
+        foreach (var row in _setupRows) row.Visible = !running && RowShown(row) && (row != _settingsRow || !Musou);   // GAME SETTINGS: Classic PvP only
         foreach (var row in _runningRows) row.Visible = running;
         if (_testRunningText is not null) _runningText.Text = _testRunningText;
         else if (running && HostedServer.Options is { } o)
@@ -256,7 +259,8 @@ public sealed partial class HostPanel : UiKit.MenuColumn
             string bots = count > 0 ? HostBots.CountText(count) + (pending > 0 ? $" ({pending} more joining)" : "") : pending > 0 ? $"{pending} bots joining" : "no bots";
             string hosted = SmSim.ContentProfiles.IsMusouFamily(o.Content) ? $"{(o.Content == SmSim.ContentProfiles.Warfront ? "Warfront" : "Musou")} (up to {MusouLocal.MaxPlayers} players)" : o.Mode == ServerLaunch.ModeSeize ? "Seize Ground" : "Annihilation";
             if (MapRunningText(o) is { } mapText && !SmSim.ContentProfiles.IsMusouFamily(o.Content)) hosted += ", " + mapText;
-            _runningText.Text = ($"Hosting {hosted} on port {o.Port}, {(o.LocalOnly ? "this PC only" : "all interfaces")}" + ", " + bots + (HostedServer.Ready ? "" : " (starting...)")).ToUpperInvariant();
+            if (o.Rules is { } code && SmSim.RuleShareCode.TryDecode(code, out var hostedRules, out _)) hosted += ", " + HostRuleWords.ChangedText(hostedRules).ToLowerInvariant();
+            _runningText.Text = UiText.Small($"Hosting {hosted} on port {o.Port}, {(o.LocalOnly ? "this PC only" : "all interfaces")}" + ", " + bots + (HostedServer.Ready ? "" : " (starting...)"));
         }
         _runningText.TooltipText = _runningText.Text;
         _stopOther.Disabled = running || _installServers == 0;
@@ -334,9 +338,9 @@ public sealed partial class HostPanel : UiKit.MenuColumn
         string? weather = null;
         ExtrasHostWeather(ref weather);   // EXTRAS-HOOK: the weather the Host panel's selector chose (null: None); the server gets it as --weather (weather W3)
         string? faction = null; ExtrasHostFaction(ref faction);   // EXTRAS-HOOK: the FACTION row's forced army (null: alternate, the server's default); the server gets it as --warfront-faction (Chaos Warfront C1)
-        var options = new HostOptions(_mode, port, _localOnly, _gameDir, _emblems, content, bots is null ? 0 : plan.Count, Difficulty, map, map is null ? chosenMaps : null, devTools, devExe, devProject, Weather: weather, WarfrontFaction: faction, OldBolterPerks: oldBolterPerks);
+        var options = new HostOptions(_mode, port, _localOnly, _gameDir, _emblems, content, bots is null ? 0 : plan.Count, Difficulty, map, map is null ? chosenMaps : null, devTools, devExe, devProject, Weather: weather, WarfrontFaction: faction, OldBolterPerks: oldBolterPerks, Rules: HostRulesCode());
         if (HostedServer.Start(_exe, options, bots) is { } error) { Say(error, true); return; }
-        GD.Print($"host: server started on UDP {port} ({(_localOnly ? "this PC only" : "all interfaces")}); kill-on-close job: {HostedServer.Guarded}; bots planned: {plan.Count} ({options.Difficulty})");
+        GD.Print($"host: server started on UDP {port} ({(_localOnly ? "this PC only" : "all interfaces")}); kill-on-close job: {HostedServer.Guarded}; bots planned: {plan.Count} ({options.Difficulty}); host rules: {(options.Rules is null ? "original" : options.Rules + " (" + Settings.Rules.Describe() + ")")}");
         _pendingJoin = true;
         _startedAt = Time.GetTicksMsec() / 1000.0;
         Say(musou ? MusouLocal.PreparingText : "Starting the server (it reads the game files first, this can take a minute)...", false);

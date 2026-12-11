@@ -19,7 +19,7 @@ public abstract partial class TfwPagePanel : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
         var head = new Label { Name = name + "Title", Text = title, MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(Left + 30f, 70f) };
-        SteelBackdrop.StyleTitle(head);
+        SteelBackdrop.StyleTitle(head, old: true);
         AddChild(new SteelBackdrop(name + "Dim", head, 0.7f) { FitContent = true });   // ui/overhaul: the steel board and the title plate behind the page
         AddChild(head);
     }
@@ -36,8 +36,8 @@ public abstract partial class TfwPagePanel : Control
         var l = UiKit.MenuText(text.ToUpperInvariant(), colour, clip: false);
         l.Name = name;
         size = size <= 18 ? 24 : size <= 22 ? 26 : size;   // page-size lettering: the row labels and notes read at the pages' own size (Opus review 3)
-        l.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Level(size)));
-        SteelBackdrop.StyleLine(l);
+        l.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Level(size)));
+        SteelBackdrop.StyleLine(l, old: true);
         Place(l, x, y, width, size + 8f);
         AddChild(l);
         return l;
@@ -45,9 +45,9 @@ public abstract partial class TfwPagePanel : Control
 
     protected Button Row(string text, Action act, float y, int size = 22, float x = Left, float width = 900f)
     {
-        var b = UiKit.MenuButton(text, act);
-        b.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Plate));
-        SteelBackdrop.StylePlate(b);
+        var b = UiKit.MenuButtonOld(text, act);
+        b.AddThemeFontSizeOverride("font_size", UiType.PxInMatch(UiType.Plate));
+        SteelBackdrop.StylePlate(b, old: true);
         Place(b, x, y, width, Math.Max(size + 30f, 58f));
         AddChild(b);
         return b;

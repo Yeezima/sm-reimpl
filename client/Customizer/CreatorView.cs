@@ -125,7 +125,7 @@ public sealed partial class CreatorView : Control
         _activeLabel.ClipText = true;
         _activeLabel.MouseFilter = MouseFilterEnum.Pass;
         header.AddChild(_activeLabel);
-        _backButton = UiKit.Button("BACK (Esc)", () => Back(), 190);
+        _backButton = UiKit.Button("Back (Esc)", () => Back(), 190);
         header.AddChild(_backButton);
         _leaveButton = UiKit.Button("LEAVE MATCH", () => ConfirmLeave(), 220);
         _leaveButton.Visible = false;
@@ -180,7 +180,7 @@ public sealed partial class CreatorView : Control
         _status.ClipText = true;
         bar.AddChild(_status);
         _look = UiKit.Button("APPEARANCE...", OpenAppearance, 210);
-        _save = UiKit.Button("SAVE (Ctrl+S)", Save, 200);
+        _save = UiKit.Button("Save (Ctrl+S)", Save, 200);
         _setActive = UiKit.Button("SET ACTIVE", SetActive, 170);
         bar.AddChild(_look);
         bar.AddChild(_save);
@@ -471,7 +471,7 @@ public sealed partial class CreatorView : Control
         _summary.Text = empty ? $"{slotName}. Choose a class to start." :
             defaults ? $"{slotName}: {DefaultsBody}{(_arm ? "" : "  (choose anything to edit a copy)")}" :
             $"{slotName}: {customBody}";
-        if (_arm) _summary.Text = _summary.Text.ToUpperInvariant();   // one case per level (Opus review 2)
+        if (_arm) _summary.Text = UiText.AsWritten(_summary.Text);   // one case per level (Opus review 2; classic-ui-1210 M1: as written, capitals under --old-menu-text)
 
         bool dirty = _session.Dirty;
         _unsaved.Text = dirty ? "* UNSAVED" : "";
@@ -500,7 +500,7 @@ public sealed partial class CreatorView : Control
     string ActiveName(CustomizationProfile profile, Selection active)
     {
         if (active.Kind == SelectionKind.Custom && profile.ClassAt(active.Slot) is { } c) return $"CUSTOM {active.Slot} \"{c.Name}\"";
-        return "DEFAULTS " + LoadoutRows.ClassName(_catalog, active.Role ?? "", _previewRace).ToUpperInvariant();
+        return UiText.Row("Defaults " + LoadoutRows.ClassName(_catalog, active.Role ?? "", _previewRace));
     }
 
     void UpdatePreview()
@@ -711,12 +711,12 @@ public sealed partial class CreatorView : Control
     void ShowTextCard(string title, string body, string extra = "", Color? extraColour = null)
     {
         foreach (var c in _card.GetChildren()) { _card.RemoveChild(c); c.QueueFree(); }
-        _cardTitle = UiKit.Text(_arm ? title.ToUpperInvariant() : title, UiKit.HeaderSize - 4, UiKit.Gold).With(l => l.ClipText = true);
+        _cardTitle = UiKit.Text(_arm ? UiText.Row(title) : title, UiKit.HeaderSize - 4, UiKit.Gold).With(l => l.ClipText = true);
         if (_arm) _cardTitle.AddThemeFontOverride("font", UiKit.ConceptFont());   // one face on the Armoury page
         _card.AddChild(_cardTitle);
         var text = UiKit.VBox(6);
-        _cardBody = body.Length > 0 ? UiKit.Text(_arm ? body.ToUpperInvariant() : body, CardTextMax, UiKit.White, HorizontalAlignment.Left, true) : null;
-        _cardExtra = extra.Length > 0 ? UiKit.Text(_arm ? extra.ToUpperInvariant() : extra, CardTextMax, extraColour ?? UiKit.Grey, HorizontalAlignment.Left, true) : null;
+        _cardBody = body.Length > 0 ? UiKit.Text(_arm ? UiText.AsWritten(body) : body, CardTextMax, UiKit.White, HorizontalAlignment.Left, true) : null;
+        _cardExtra = extra.Length > 0 ? UiKit.Text(_arm ? UiText.AsWritten(extra) : extra, CardTextMax, extraColour ?? UiKit.Grey, HorizontalAlignment.Left, true) : null;
         if (_arm) foreach (var l in new[] { _cardBody, _cardExtra }) { l?.AddThemeFontOverride("font", UiKit.NoteFont()); }
         foreach (var l in new[] { _cardBody, _cardExtra }) if (l is not null) UiKit.TextKind(l, "description");   // the item card's own text: an item description
         if (_cardBody is not null) text.AddChild(_cardBody);

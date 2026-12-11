@@ -112,7 +112,7 @@ public partial class NetworkView
         _pickerForced = true;
         _pickerLayer = new CanvasLayer { Name = name, Layer = 60 };
         _wfLayerNow = _pickerLayer;
-        var root = new Control { Name = name + "Root", Theme = UiKit.Theme };
+        var root = new Control { Name = name + "Root", Theme = UiKit.HudTheme };   // in-match: the lettering of before classic-ui-1210 M1
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var panel = make();
         root.AddChild(panel);
