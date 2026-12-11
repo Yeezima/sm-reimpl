@@ -484,7 +484,7 @@ public sealed partial class Hud : Control
     void DrawHud()
     {
         _adds.Clear();
-        _pointPlaces.Clear(); _rowDraws.Clear(); _rowOriginal.Clear();
+        _pointPlaces.Clear(); _rowDraws.Clear(); _rowOriginal.Clear(); _rowLetters.Clear();
         if (_font is null) return;
         _scale = Size.Y / RefHeight;
         if (_scale <= 0f) return;
