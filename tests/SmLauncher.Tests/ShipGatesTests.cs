@@ -115,8 +115,9 @@ public sealed class ShipGatesTests : IDisposable
         // The old markdown table, JSON without "rows", a row without a branch, plain junk: all $null (refused). An empty "rows" is a real 0.
         var o = Ps("'A=' + ($null -eq (ConvertFrom-SweepJson '| date | tip |')); 'B=' + ($null -eq (ConvertFrom-SweepJson '{\"base\": \"main\"}')); " +
                    "'C=' + ($null -eq (ConvertFrom-SweepJson '{\"rows\": [{\"tip\": \"abc\"}]}')); 'D=' + ($null -eq (ConvertFrom-SweepJson 'x')); " +
-                   "$e = ConvertFrom-SweepJson '{\"rows\": []}'; 'E=' + ($null -eq $e) + ' ' + @($e).Count");
-        Assert.Equal(new[] { "A=True", "B=True", "C=True", "D=True", "E=False 0" }, o);
+                   "$e = ConvertFrom-SweepJson '{\"rows\": []}'; 'E=' + ($null -eq $e) + ' ' + @($e).Count; " +
+                   "'F=' + ($null -eq (ConvertFrom-SweepJson '{\"rows\": null}')); 'G=' + ($null -eq (ConvertFrom-SweepJson '{\"rows\": [null]}'))");
+        Assert.Equal(new[] { "A=True", "B=True", "C=True", "D=True", "E=False 0", "F=True", "G=True" }, o);
     }
 
     [Fact]

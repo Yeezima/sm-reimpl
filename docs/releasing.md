@@ -227,7 +227,9 @@ A ship publishes only what the owner approved, in code rather than only in the l
   --days 14 --json` must exit 0 with readable rows, and every branch it lists (work not in main) must be named in the decision, as the lead protocol
   asks of the ship question ("named in the ship question"). A remote branch `origin/x` counts as named by `x`. A sweep without `--json` (the
   local-branches-only one) is refused, and so is output that is not its JSON: an unreadable sweep never reads as "no branches". Branches that were
-  never pushed are invisible to a clone; the lead's own sweep from the main checkout (protocol section 7.2) still runs.
+  never pushed are invisible to a clone; the lead's own sweep from the main checkout (protocol section 7.2) still runs. The fetch and `ls-remote` have
+  time limits (600 s, 300 s) and the sweep 900 s; the log prints the swept `origin` and the sweep's seconds. `ship.cmd -DryRun` runs this fetch too
+  (it updates `refs/remotes/origin` of the checkout it runs from; nothing else is written).
 - **Publish -NoDraft.** `release.cmd -Publish -NoDraft` makes a release public at once, so it needs `-Approval` too and runs the approval and sweep
   gates before the build (a refusal stops it; `-DryRun` reports). A draft (`-Publish` without `-NoDraft`) is not gated.
 
@@ -244,8 +246,9 @@ agent-coordination (branch_sweep.py).
 - **One run per version.** `release.cmd` and `ship.cmd` take `%LOCALAPPDATA%\sm-reimpl\release\<version>.run.lock`: a second run of the same version
   (the same `_stage`, `_smoke` and packages) refuses while the first runs. A lock whose process has exited is replaced; a ship's `-DryRun` takes none.
 - **Godot.** Every Godot the build, the smoke test and `-Playtest` start counts against the cap of 10 Godot instances on the PC (`tools\run-guards.ps1`).
-  A ship is the owner's own flow: it sets `SM_GODOT_OWNER_FLOW=1`, so its smoke test and `-Playtest` bots pass the cap with a warning instead of failing
-  mid-ship, and the preflight prints how many Godot instances run. `release.cmd -Smoke` without `-Ship` (agents' runs) is still refused at the cap. Each Godot import or export has a 30-minute limit, after which
+  A ship is the owner's own flow: it sets `SM_GODOT_OWNER_FLOW=1` (restored when the script ends), so its smoke test and `-Playtest` bots pass the cap
+  with a warning up to 18 Godot instances in all, then are refused like any other start (owner decision 2026-12-11); the windowed limit is unchanged.
+  The preflight prints how many Godot instances run. `release.cmd -Smoke` without `-Ship` (agents' runs) is still refused at the cap. Each Godot import or export has a 30-minute limit, after which
   the Godot it started is stopped by its PID and the step fails.
 
 ## Skipping a duplicate test run
