@@ -605,15 +605,10 @@ public sealed partial class CreatorView
                 chip.AutowrapMode = TextServer.AutowrapMode.Off;   // two lines at most, whatever the fit said
                 var font = chip.GetThemeFont("font"); int px = chip.GetThemeFontSize("font_size");
                 var lines = chip.Text.Split((char)10);
-                for (int i = 0; i < lines.Length; i++)
-                    if (font.GetStringSize(lines[i], HorizontalAlignment.Left, -1, px).X > avail)
-                    {
-                        string t = lines[i];
-                        while (t.Length > 1 && font.GetStringSize(t.TrimEnd() + "\u2026", HorizontalAlignment.Left, -1, px).X > avail) t = t[..^1];
-                        lines[i] = t.TrimEnd() + "\u2026";
-                    }
-                chip.Text = string.Join("\n", lines);
-                float w1 = font.GetStringSize(lines[0], HorizontalAlignment.Left, -1, px).X, starW = 10f * s;
+                // A line still too long ends in an ellipsis on screen only (the chip's text stays whole: the tests, the screen reader and the tooltip read it).
+                bool over = lines.Any(l => font.GetStringSize(l, HorizontalAlignment.Left, -1, px).X > avail);
+                chip.ClipText = over; chip.TextOverrunBehavior = over ? TextServer.OverrunBehavior.TrimEllipsis : TextServer.OverrunBehavior.NoTrimming;
+                float w1 = Mathf.Min(avail, font.GetStringSize(lines[0], HorizontalAlignment.Left, -1, px).X), starW = 10f * s;
                 float lineH = font.GetHeight(px) - 2.6f * s, top = (31f * s - lineH * lines.Length) / 2f;
                 foreach (var star in chip.GetChildren().OfType<UiKit.Glyph>())
                 {

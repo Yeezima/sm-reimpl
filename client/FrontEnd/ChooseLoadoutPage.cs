@@ -255,7 +255,7 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         // The footer: BACK at the tray's left, EDIT IN ARMOURY (ours) beside it, USE NEXT SPAWN and DEPLOY at the right; DEPLOY's consequence over it.
         void Foot(Button b, Rect2 r) { b.Position = r.Position; b.Size = r.Size; HostScreens.StyleFooterPlate(b, s); }
         Foot(BackButton, B(188f, 769f, 167f, 53f)); Foot(EditButton, B(371f, 769f, 355f, 53f)); Foot(UseNextButton, B(742f, 769f, 288f, 53f)); Foot(DeployButton, B(1046f, 769f, 246f, 53f));
-        HostScreens.Place(_note, B(1038f, 724f, 263f, 26f), UiText.Role.Small);   // just above the tray's edge _note.AddThemeColorOverride("font_color", UiText.Muted);
+        HostScreens.Place(_note, B(1038f, 724f, 263f, 26f), UiText.Role.Small); _note.AddThemeColorOverride("font_color", UiText.Muted);   // just above the tray's edge
         HostScreens.Place(_status, B(742f, 724f, 558f, 26f), UiText.Role.Small); _status.AddThemeColorOverride("font_color", UiText.Bone);
         if (!_status.Visible) _note.Visible = true;
         LayoutPreview();

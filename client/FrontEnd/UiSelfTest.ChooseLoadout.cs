@@ -66,8 +66,8 @@ public sealed partial class UiSelfTest
             Check("choose loadout: the active loadout carries the star (and only it)", page.DefaultButtons.Concat(page.CustomButtons).All(b => (b.GetNodeOrNull<Control>("ActiveStar")?.Visible ?? false) == (b == page.ButtonOf(active))));
             Check("choose loadout: DEPLOY's consequence is written over it", page.NoteText.Length > 0, page.NoteText);
             Check("choose loadout: the footer is BACK, EDIT IN ARMOURY, USE NEXT SPAWN, DEPLOY in the row face, inside the frame",
-                new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.All(b => b.GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Row) && b.GetGlobalRect().End.X <= page.Size.X && b.Text == UiText.Row(b.Text)),
-                string.Join(", ", new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.Select(b => b.Text)));
+                page.FindChild("PanelOverlay", true, false) is Control frame && new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.All(b => b.GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Row) && b.Position.X >= frame.Position.X && b.GetRect().End.X <= frame.GetRect().End.X && b.Text == UiText.Row(b.Text)),
+                string.Join(", ", new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.Select(b => $"{b.Text} {b.GetThemeFontSize("font_size")}/{UiText.Px(UiText.Role.Row)} {b.GetRect()}")) + (page.FindChild("PanelOverlay", true, false) is Control f ? $" in {f.GetRect()}" : ""));
             // Back (Esc) leaves without applying.
             await SendKey(Key.Escape);
             await Frames(3);
@@ -97,7 +97,7 @@ public sealed partial class UiSelfTest
                     var font = c.GetThemeFont("font"); int px = c.GetThemeFontSize("font_size");
                     float room = c.Size.X - c.GetThemeStylebox("normal").GetMinimumSize().X;
                     float widest = lines.Max(l => font.GetStringSize(l, HorizontalAlignment.Left, -1, px).X);
-                    return lines.Length <= 2 && c.AutowrapMode == TextServer.AutowrapMode.Off && widest <= room + 0.5f ? "" : $"{c.Text.Replace('\n', '/')}: {lines.Length} lines, {widest:0} in {room:0}";
+                    return lines.Length <= 2 && c.AutowrapMode == TextServer.AutowrapMode.Off && (widest <= room + 0.5f || c.TextOverrunBehavior == TextServer.OverrunBehavior.TrimEllipsis) ? "" : $"{c.Text.Replace('\n', '/')}: {lines.Length} lines, {widest:0} in {room:0}";
                 }
                 Check("armoury SLOTS: every chip reads in two lines at most, inside its plate (no third line)", chips.Count >= 10 && chips.All(c => ChipProblem(c) == ""), string.Join("; ", chips.Select(ChipProblem).Where(x => x != "")));
             }
