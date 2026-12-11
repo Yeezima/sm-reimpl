@@ -479,6 +479,7 @@ public partial class ModelViewer : Node3D
         SmClient.FrontEnd.OptionsHost.SetInMatch(false);   // perf-batch1-1209 (owner card 35): out of the match, the menu cap again (a new join sets it back at once)
         _backLayer?.QueueFree();
         _backLayer = null; _backHint = null;
+        DropConnectingPage();   // classic-ui-m4: the attempt's page goes with it (a retry makes a new one)
     }
 
 
@@ -499,7 +500,7 @@ public partial class ModelViewer : Node3D
     /// <summary>The Join button: leaves the front end and starts the networked view with the active loadout (the same arguments <c>--connect</c> takes).</summary>
     void OnJoin(JoinRequest request, bool rejoin = false)
     {
-        if (!rejoin) { _followProfile = null; _profileSwitches = 0; }   // host rules M2: a new join from the menu starts on the lobby's profile again
+        if (!rejoin) { _followProfile = null; _profileSwitches = 0; _ownJoinRun = true; }   // host rules M2: a new join from the menu starts on the lobby's profile again (classic-ui-m4 RN1: and is the player's own join)
         var args = new Dictionary<string, string?>(_launchArgs, StringComparer.OrdinalIgnoreCase) { ["connect"] = request.Host };
         foreach (var (key, value) in request.Plan.ToArgs()) args[key] = value;
         if (request.Spectate) args["observe"] = "";   // protocol 46: the lobby menu's SPECTATE row (not remembered: the next Join is a player's again)
@@ -522,6 +523,7 @@ public partial class ModelViewer : Node3D
         _backHint.AddThemeConstantOverride("outline_size", 4);
         _backLayer.AddChild(_backHint);
         AddChild(_backLayer);
+        if (!rejoin) ShowConnectingPage(request);   // classic-ui-m4: a join from the online pages (ModelViewer.Connecting.cs)
     }
 
     /// <summary>
@@ -575,7 +577,11 @@ public partial class ModelViewer : Node3D
         _followProfile = (host, to);
         GD.Print($"join: {host} plays the {SmSim.ContentProfiles.Name(to)} content profile; joining again on it (switch {_profileSwitches} of at most {SmNet.ProfileFollow.MaxSwitches} in a row; the lobby's own profile is unchanged)");
         DropNetwork();
-        if (_fromFrontEnd && FrontEndLaunch.Current is { } request) OnJoin(request, rejoin: true);
+        if (_fromFrontEnd && FrontEndLaunch.Current is { } request)
+        {
+            OnJoin(request, rejoin: true);
+            if (_ownJoinRun) ShowConnectingPage(request);   // classic-ui-m4 review C1: the followed join keeps the CONNECTING page (its failure page, Retry and Back); none without Online; re-review RN1: never for a rotation rejoin's follow
+        }
         else StartNetwork(args, _gameDir, rejoin: true);
         return true;
     }
@@ -588,6 +594,7 @@ public partial class ModelViewer : Node3D
     {
         if (_network is not { } rotating || !(rotating.RotateRequested || rotating.RotationConnectionLost) || _networkArgs?.ContainsKey("play-demo") == true) return false;
         DropNetwork();
+        _ownJoinRun = false;   // classic-ui-m4 re-review RN1: a rotation rejoin (and a profile follow after it) never shows CONNECTING
         if (_fromFrontEnd && FrontEndLaunch.Current is { } request)
         {
             // Codebase fix 4: the rejoin carries the active loadout now (the customizer's working copy, as a Join from the menu does: a mid-match SET ACTIVE or DEPLOY, even if saving it failed), not the first join's; host, side intent, spectate and content stay.
@@ -604,10 +611,13 @@ public partial class ModelViewer : Node3D
     void BackToFrontEnd(string? reasonOverride = null)
     {
         string reason = reasonOverride ?? (_network?.FailureText is { Length: > 0 } text ? text : "Could not connect to the server.");
+        bool neverJoined = _network is not { JoinedOnce: true };   // classic-ui-m4 review C4: only a join that never reached the match returns to its online page
         DropNetwork();
         _fromFrontEnd = false;
         _musouRetried = false;   // the next join from the menu is a new one
         _followProfile = null; _profileSwitches = 0;   // host rules M2: and starts on the lobby's own profile
+        SmClient.FrontEnd.FrontEndView.ReturnTo = neverJoined ? FrontEndLaunch.Current?.Online?.Origin : null;   // classic-ui-m4: a cancelled or failed join back on the online page it started from (a left or lost match: the main menu, as before)
+        SmClient.FrontEnd.FrontEndView.ReturnSpectate = neverJoined && FrontEndLaunch.Current is { Online: not null, Spectate: true };   // review C7: the spectate choice survives a cancel
         FrontEndLaunch.Current = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
         if (_frontEnd is { } oldFront) { oldFront.Release(); oldFront.GetParent()?.QueueFree(); _frontEnd = null; }   // fix/leave-cleanup: never two front ends
@@ -670,7 +680,7 @@ public partial class ModelViewer : Node3D
         if (_fromFrontEnd && _network is { } n && (n.ConnectionFailed || n.StillConnecting) && (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }))
         {
             GetViewport().SetInputAsHandled();
-            BackAtBlink();
+            if (!ConnectingBack()) BackAtBlink();   // classic-ui-m4: CANCEL while connecting, BACK once failed
         }
     }
 
@@ -765,12 +775,14 @@ public partial class ModelViewer : Node3D
         if (TryProfileSwitch()) return;   // host rules M2: the server plays another Classic PvP profile: join again on it (no message)
         if (_network is { JoinedOnce: true }) _profileSwitches = 0;   // a join that reached the match ends a run of switches
         if (TryRotationRejoin()) return;   // classic-maps-all: the server moves on to its next map: join the same address again
+        UpdateConnectingPage();   // classic-ui-m4 (after the silent retries: review N3)
+        if (_network is { JoinedOnce: true } joinedView) InputTestAfterJoin(joinedView);   // --connect-input-test (review B1 test aid; any join, --old-online-menu too)
         // --auto-back <seconds> (test aid): the Esc of a join that goes nowhere, pressed after that long.
         if (_fromFrontEnd && _launchArgs.GetValueOrDefault("auto-back") is { } autoBack && double.TryParse(autoBack, System.Globalization.CultureInfo.InvariantCulture, out var backAfter)
             && _network is { } stuck && (stuck.ConnectionFailed || stuck.StillConnecting) && _elapsed > backAfter) BackAtBlink();
         if (_screenshot is null) return;
         if (_blink is { Busy: true }) return;   // no capture of a half-black frame
-        if (_network is not null ? !_network.ReadyForScreenshot : _frontEnd is not null ? !_frontEnd.ReadyForScreenshot : ++_frames != 10) return;
+        if (_network is not null ? !NetworkShotReady(_network) : _frontEnd is not null ? !_frontEnd.ReadyForScreenshot : ++_frames != 10) return;
         // --screenshot-every (showcase aid): a numbered series from the first ready frame until --quit-after.
         if (_screenshotEvery is not null && (_elapsed < _nextSeriesShot || (_onEffect && _network is { EffectInView: false }))) return;
         string name = _screenshotEvery is null ? _screenshot
