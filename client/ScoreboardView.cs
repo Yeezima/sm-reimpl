@@ -97,6 +97,9 @@ public sealed partial class ScoreboardView : Control
         TextureFilter = TextureFilterEnum.LinearWithMipmaps;   // classic-ui-1210 M3: the painted window is drawn at about 0.4 of its picture
     }
 
+    /// <summary>M3 recheck: lets a frame resample still running finish before the view leaves (at quit).</summary>
+    public override void _ExitTree() => BoardFrame.Join();
+
     public override void _Ready()
     {
         // The menus' lettering (ui/overhaul): Oswald, the face of every redesigned screen; the HUD keeps its own.

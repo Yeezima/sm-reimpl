@@ -208,7 +208,7 @@ $GodotLicenceFiles = [ordered]@{
 # tests, the developer tools (smtool, discovery, M1, movie, bots) and this release pipeline are left out of it. Every shipped binary
 # (SmServer and the Godot client, with SmSim, SmNet, SmContent and SmFormats) still builds from what remains (the GPL source offer).)
 $SourceExclude = @(
-    'CLAUDE.md', 'docs', 'spec', 'tests', '.github', 'config',
+    'CLAUDE.md', 'AGENTS.md', '.claude', 'docs', 'spec', 'tests', '.github', 'config',   # .claude: project agent files and the agent guard hook (dev only)
     'src/SmTool', 'smtool.cmd', 'smtool.sh', 'SmReimpl.slnx', 'faithful-build.cmd',
     'tools/discover.ps1', 'discover.cmd', 'tools/m1.ps1', 'm1.cmd', 'tools/movie.ps1', 'movie.cmd', 'tools/bots.ps1', 'bots.cmd',
     'tools/release', 'release.cmd', 'ship.cmd', 'test-and-mark.cmd', 'release',

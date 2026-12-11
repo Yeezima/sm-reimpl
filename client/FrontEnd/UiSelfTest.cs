@@ -355,6 +355,7 @@ public sealed partial class UiSelfTest : Node
         await Slice1Checks();   // ui-slice1-build-1208: Armoury, Options, pause menu, Armoury pad flow (UiSelfTest.Slice1.cs)
         await ChooseLoadoutChecks();   // classic-ui-m2: CHOOSE LOADOUT, the Armoury's padlock and SLOTS chips (UiSelfTest.ChooseLoadout.cs)
         await ScoreboardChecks();   // classic-ui-1210 M3: the Tab scoreboard's window, the count-up and the battle record (UiSelfTest.Scoreboard.cs)
+        await PointsEditorChecks();   // classic-ui-1210 M5: HUD edit mode's bar and CAPTURE POINTS panel in the ramp (UiSelfTest.PointsEditor.cs)
         await TextAuditChecks();   // ui-core: no explainer text (UiSelfTest.TextAudit.cs)
         await FitChecks();
         await ArmourBarChecks();   // ui/armour-bar-fix: one armour bar layer (UiSelfTest.ArmourBar.cs)

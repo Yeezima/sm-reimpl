@@ -107,6 +107,9 @@ public partial class MatchSummaryView : Control
         Visible = false;
     }
 
+    /// <summary>M3 recheck: lets a frame resample still running finish before the view leaves (at quit).</summary>
+    public override void _ExitTree() => SmClient.Customizer.BoardFrame.Join();
+
     public override void _Ready()
     {
         _font = SmClient.Customizer.UiKit.ConceptFont();   // ui/overhaul: the menus' lettering (Oswald), not the engine's fallback face
