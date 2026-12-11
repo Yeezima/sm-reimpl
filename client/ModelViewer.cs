@@ -479,6 +479,7 @@ public partial class ModelViewer : Node3D
         SmClient.FrontEnd.OptionsHost.SetInMatch(false);   // perf-batch1-1209 (owner card 35): out of the match, the menu cap again (a new join sets it back at once)
         _backLayer?.QueueFree();
         _backLayer = null; _backHint = null;
+        DropConnectingPage();   // classic-ui-m4: the attempt's page goes with it (a retry makes a new one)
     }
 
 
@@ -522,6 +523,7 @@ public partial class ModelViewer : Node3D
         _backHint.AddThemeConstantOverride("outline_size", 4);
         _backLayer.AddChild(_backHint);
         AddChild(_backLayer);
+        if (!rejoin) ShowConnectingPage(request);   // classic-ui-m4: a join from the online pages (ModelViewer.Connecting.cs)
     }
 
     /// <summary>
@@ -608,6 +610,7 @@ public partial class ModelViewer : Node3D
         _fromFrontEnd = false;
         _musouRetried = false;   // the next join from the menu is a new one
         _followProfile = null; _profileSwitches = 0;   // host rules M2: and starts on the lobby's own profile
+        SmClient.FrontEnd.FrontEndView.ReturnTo = FrontEndLaunch.Current?.Online?.Origin;   // classic-ui-m4: back on the online page the join started from
         FrontEndLaunch.Current = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
         if (_frontEnd is { } oldFront) { oldFront.Release(); oldFront.GetParent()?.QueueFree(); _frontEnd = null; }   // fix/leave-cleanup: never two front ends
@@ -670,7 +673,7 @@ public partial class ModelViewer : Node3D
         if (_fromFrontEnd && _network is { } n && (n.ConnectionFailed || n.StillConnecting) && (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Escape } || e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.B }))
         {
             GetViewport().SetInputAsHandled();
-            BackAtBlink();
+            if (!ConnectingBack()) BackAtBlink();   // classic-ui-m4: CANCEL while connecting, BACK once failed
         }
     }
 
@@ -757,6 +760,7 @@ public partial class ModelViewer : Node3D
         // The networked view waits until it is connected and the players are in view.
         // The loading screen (2026-11-07: black and LOADING alone) covers a join still connecting; the hint shows once the join failed (Esc works in both).
         if (_backHint is not null) _backHint.Visible = _network is { } hinted && hinted.ConnectionFailed;
+        UpdateConnectingPage();   // classic-ui-m4
         // perf-batch1 re-review finding 2: a failed or lost join (rejected, kicked, disconnected, no answer) is out of the match: the menu cap while its message waits for Esc
         // (a retry, rotation or profile switch drops the view and joins again, which sets it back).
         if (_fromFrontEnd && _network is { ConnectionFailed: true }) SmClient.FrontEnd.OptionsHost.SetInMatch(false);
@@ -770,7 +774,7 @@ public partial class ModelViewer : Node3D
             && _network is { } stuck && (stuck.ConnectionFailed || stuck.StillConnecting) && _elapsed > backAfter) BackAtBlink();
         if (_screenshot is null) return;
         if (_blink is { Busy: true }) return;   // no capture of a half-black frame
-        if (_network is not null ? !_network.ReadyForScreenshot : _frontEnd is not null ? !_frontEnd.ReadyForScreenshot : ++_frames != 10) return;
+        if (_network is not null ? !NetworkShotReady(_network) : _frontEnd is not null ? !_frontEnd.ReadyForScreenshot : ++_frames != 10) return;
         // --screenshot-every (showcase aid): a numbered series from the first ready frame until --quit-after.
         if (_screenshotEvery is not null && (_elapsed < _nextSeriesShot || (_onEffect && _network is { EffectInView: false }))) return;
         string name = _screenshotEvery is null ? _screenshot

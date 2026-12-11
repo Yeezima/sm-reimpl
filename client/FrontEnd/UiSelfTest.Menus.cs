@@ -48,49 +48,53 @@ public sealed partial class UiSelfTest
                 Check($"menu: {row} is a dark-metal steel button", FindButton(main, b => b.Text.Equals(row, StringComparison.OrdinalIgnoreCase)) is { } rowButton && rowButton.ThemeTypeVariation == Steel.ButtonType && (rowButton.GetThemeStylebox("normal") is StyleBoxTexture || rowButton.GetThemeStylebox("normal") is Steel.SteelStyle { Kind: Steel.Kind.Dark }));
             Check("menu: the wordmark, the crest, the frame and the nameplate are there", main is ConceptMainPage page01 && page01.Frame.IsVisibleInTree() && page01.Wordmark.IsVisibleInTree() && (main.FindChild("Crest", true, false) is not null || page01.Frame is TextureRect) && main.FindChild("Nameplate", true, false) is Label { Text: var caseText4 } && SmClient.Customizer.UiText.SameText(caseText4, "ONE SOLDIER. MANY BATTLEFIELDS."));
 
-            await PressRow("CLASSIC PVP", main);
-            var lobby = _front.LobbyPage!;
-            Check("menu: the lobby page opens", lobby.Visible && !_front.ShowsMainMenu);
-            var lobbyRows = RowTexts(lobby);
-            Check("menu: the lobby page has the three ways in", lobbyRows.Take(3).SequenceEqual(["HOST LOCAL LOBBY", "JOIN SERVER", "JOIN LOCAL LOBBY"]), string.Join(", ", lobbyRows));
-            Check("menu: no address field on the lobby page", FindEdit(lobby) is null);
+            if (FrontEndView.OldOnlineMenu)
+            {
+                await PressRow("CLASSIC PVP", main);
+                var lobby = _front.LobbyPage!;
+                Check("menu: the lobby page opens", lobby.Visible && !_front.ShowsMainMenu);
+                var lobbyRows = RowTexts(lobby);
+                Check("menu: the lobby page has the three ways in", lobbyRows.Take(3).SequenceEqual(["HOST LOCAL LOBBY", "JOIN SERVER", "JOIN LOCAL LOBBY"]), string.Join(", ", lobbyRows));
+                Check("menu: no address field on the lobby page", FindEdit(lobby) is null);
 
-            // JOIN SERVER: the fixed address, whatever the remembered one says.
-            _services.UpdateSettings(x => x with { Host = "10.0.0.9:27020" });
-            await PressRow("JOIN SERVER", lobby);
-            Check("menu: JOIN SERVER connects to the fixed address", joined?.Host == JoinTargets.PublicServer && joined.Host == "64.177.51.188:27015", joined?.Host ?? "null");
-            Check("menu: JOIN SERVER leaves the remembered address", _services.Settings.Host == "10.0.0.9:27020");
-            Check("menu: no field in the UI holds the public server's address", !AllEdits(_front).Any(e => e.Text.Contains(JoinTargets.PublicServer, StringComparison.Ordinal)));
+                // JOIN SERVER: the fixed address, whatever the remembered one says.
+                _services.UpdateSettings(x => x with { Host = "10.0.0.9:27020" });
+                await PressRow("JOIN SERVER", lobby);
+                Check("menu: JOIN SERVER connects to the fixed address", joined?.Host == JoinTargets.PublicServer && joined.Host == "64.177.51.188:27015", joined?.Host ?? "null");
+                Check("menu: JOIN SERVER leaves the remembered address", _services.Settings.Host == "10.0.0.9:27020");
+                Check("menu: no field in the UI holds the public server's address", !AllEdits(_front).Any(e => e.Text.Contains(JoinTargets.PublicServer, StringComparison.Ordinal)));
 
-            // JOIN LOCAL LOBBY: the only place an address is typed.
-            await PressRow("JOIN LOCAL LOBBY", lobby);
-            var joinLocal = _front.JoinLocalPage!;
-            var address = FindEdit(joinLocal);
-            Check("menu: JOIN LOCAL LOBBY has an address field with the remembered address", address?.Text == "10.0.0.9:27020", address?.Text ?? "null");
-            if (address is not null) address.Text = "not valid";
-            joined = null;
-            await PressRow("CONNECT", joinLocal);
-            Check("menu: a wrong address is refused", joined is null);
-            if (address is not null) address.Text = "192.168.1.20:27031";
-            await PressRow("CONNECT", joinLocal);
-            Check("menu: CONNECT joins the typed address and remembers it", joined?.Host == "192.168.1.20:27031" && FrontEndSettings.Load(_services.SettingsDirectory).Host == "192.168.1.20:27031", joined?.Host ?? "null");
-            _services.UpdateSettings(x => x with { Host = FrontEndSettings.DefaultHost });
-            await SendKey(Key.Escape);
-            Check("menu: Esc steps back to the lobby page", lobby.Visible);
+                // JOIN LOCAL LOBBY: the only place an address is typed.
+                await PressRow("JOIN LOCAL LOBBY", lobby);
+                var joinLocal = _front.JoinLocalPage!;
+                var address = FindEdit(joinLocal);
+                Check("menu: JOIN LOCAL LOBBY has an address field with the remembered address", address?.Text == "10.0.0.9:27020", address?.Text ?? "null");
+                if (address is not null) address.Text = "not valid";
+                joined = null;
+                await PressRow("CONNECT", joinLocal);
+                Check("menu: a wrong address is refused", joined is null);
+                if (address is not null) address.Text = "192.168.1.20:27031";
+                await PressRow("CONNECT", joinLocal);
+                Check("menu: CONNECT joins the typed address and remembers it", joined?.Host == "192.168.1.20:27031" && FrontEndSettings.Load(_services.SettingsDirectory).Host == "192.168.1.20:27031", joined?.Host ?? "null");
+                _services.UpdateSettings(x => x with { Host = FrontEndSettings.DefaultHost });
+                await SendKey(Key.Escape);
+                Check("menu: Esc steps back to the lobby page", lobby.Visible);
 
-            // The host page: mode, reach, the two bot buttons, one difficulty.
-            await PressRow("HOST LOCAL LOBBY", lobby);
-            var host = _front.HostPage!;
-            Check("menu: the host page opens", host.Visible);
-            Check("menu: the host page has the mode and reach rows", FindButton(host, b => b.Text.Equals("GAME MODE", StringComparison.OrdinalIgnoreCase)) is UiKit.MenuChoice { Values.Count: 2 } && FindButton(host, b => b.Text.Equals("WHO CAN JOIN", StringComparison.OrdinalIgnoreCase)) is UiKit.MenuChoice { Value: "THIS PC ONLY" });
-            Check("menu: ADD LOYALIST BOT and ADD CHAOS BOT, and one difficulty", FindButton(host, b => b.Text.Equals("ADD LOYALIST BOT", StringComparison.OrdinalIgnoreCase)) is not null && FindButton(host, b => b.Text.Equals("ADD CHAOS BOT", StringComparison.OrdinalIgnoreCase)) is not null
-                  && FindButton(host, b => b.Text.Equals("BOT DIFFICULTY", StringComparison.OrdinalIgnoreCase)) is not null && FindButton(host, b => b.Text.Contains("ADD BOT", StringComparison.OrdinalIgnoreCase)) is null);
-            await SendPad(JoyButton.B);
-            Check("menu: B steps back to the lobby page", lobby.Visible);
-            await SendKey(Key.Escape);
-            Check("menu: Esc on the lobby page goes to the main menu", _front.ShowsMainMenu);
-            await SendKey(Key.Escape);
-            Check("menu: Esc stays on the main menu", _front.ShowsMainMenu);
+                // The host page: mode, reach, the two bot buttons, one difficulty.
+                await PressRow("HOST LOCAL LOBBY", lobby);
+                var host = _front.HostPage!;
+                Check("menu: the host page opens", host.Visible);
+                Check("menu: the host page has the mode and reach rows", FindButton(host, b => b.Text.Equals("GAME MODE", StringComparison.OrdinalIgnoreCase)) is UiKit.MenuChoice { Values.Count: 2 } && FindButton(host, b => b.Text.Equals("WHO CAN JOIN", StringComparison.OrdinalIgnoreCase)) is UiKit.MenuChoice { Value: "THIS PC ONLY" });
+                Check("menu: ADD LOYALIST BOT and ADD CHAOS BOT, and one difficulty", FindButton(host, b => b.Text.Equals("ADD LOYALIST BOT", StringComparison.OrdinalIgnoreCase)) is not null && FindButton(host, b => b.Text.Equals("ADD CHAOS BOT", StringComparison.OrdinalIgnoreCase)) is not null
+                      && FindButton(host, b => b.Text.Equals("BOT DIFFICULTY", StringComparison.OrdinalIgnoreCase)) is not null && FindButton(host, b => b.Text.Contains("ADD BOT", StringComparison.OrdinalIgnoreCase)) is null);
+                await SendPad(JoyButton.B);
+                Check("menu: B steps back to the lobby page", lobby.Visible);
+                await SendKey(Key.Escape);
+                Check("menu: Esc on the lobby page goes to the main menu", _front.ShowsMainMenu);
+                await SendKey(Key.Escape);
+                Check("menu: Esc stays on the main menu", _front.ShowsMainMenu);
+            }
+            else await OnlineMenuChecks(main, () => joined, j => joined = j);   // classic-ui-m4: ONLINE MENU, the public lobby, DIRECT JOIN, the Host page, CONNECTING, PRIVATE LOBBY (UiSelfTest.Online.cs)
 
             // WARFRONT (owner 2026-11-19: it replaced Musou Mode in the menu): a row of its own; the remembered profile is not touched; its page has the campaign, the Host panel (up to 4 friends) and the address page.
             if (ContentExtras.Compiled && ContentExtras.WarfrontCompiled)

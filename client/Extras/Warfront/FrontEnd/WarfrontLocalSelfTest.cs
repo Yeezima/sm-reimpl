@@ -142,7 +142,8 @@ public sealed partial class WarfrontLocalSelfTest : Node
         await Still("main-menu");
 
         await Press(main, "CLASSIC PVP");
-        Check("Classic's lobby page is unchanged", Rows(_front.LobbyPage).Take(3).SequenceEqual(["HOST LOCAL LOBBY", "JOIN SERVER", "JOIN LOCAL LOBBY"]));
+        Check("Classic's lobby page is unchanged", FrontEndView.OldOnlineMenu ? Rows(_front.LobbyPage).Take(3).SequenceEqual(["HOST LOCAL LOBBY", "JOIN SERVER", "JOIN LOCAL LOBBY"])
+            : _front.LobbyPage == _front.OnlineMenu && _front.OnlineMenu is { Visible: true } om && om.AllRows.Select(r => r.LabelText).Take(3).SequenceEqual(["Versus", "Versus Private", "Customizer"]));   // classic-ui-m4: CLASSIC PVP opens ONLINE MENU
         _front.ShowMainMenu();
         await Frames(3);
 
