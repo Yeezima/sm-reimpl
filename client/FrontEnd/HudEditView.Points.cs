@@ -232,7 +232,7 @@ public sealed partial class HudEditView
         ui.Title.Position = new Vector2(inset, ui.Tag.Position.Y + tagH); ui.Title.Size = new Vector2(pw - 2f * inset, titleH);
         UiText.InkCentre(ui.Title, UiText.FontOf(UiText.Role.Title), titleSize);
         float bh = MathF.Round(plateSize * 1.6f), by = panel.Size.Y - bh - inset;
-        float Wide(Button b) => MathF.Ceiling(EditText.PlateFont.GetStringSize(b.Text, HorizontalAlignment.Left, -1, plateSize).X + 2f * inset);
+        float Wide(Button b) => EditText.PlateWidth(b, plateSize, inset);
         float gap = 12f * k, wr = Wide(ui.Reset), wc = Wide(ui.Cancel), ws = MathF.Max(Wide(ui.Save), wc);
         wc = ws;   // CANCEL and SAVE share a width (the board's pair)
         ui.Reset.Position = new Vector2(inset, by); StylePlate(ui.Reset, new Vector2(wr, bh), plateSize, k);
