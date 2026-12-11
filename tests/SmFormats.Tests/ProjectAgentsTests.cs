@@ -3,9 +3,11 @@ using System.Text.RegularExpressions;
 namespace SmFormats.Tests;
 
 /// <summary>
-/// The project's agent definitions (.claude/agents, audit item 9, 2026-12-11): the five specialists keep the model and effort of lead protocol sections 8 and 9
-/// (agent-coordination operations/lead-protocol.md: Opus Medium implements, a Sonnet Medium tester verifies and writes no test code, Fable High reviews; the
-/// plan is the Opus High lead's level), and each runs the PreToolUse guard (.claude/hooks/agent_guard.py) in its mode. Text only: nothing is started.
+/// The project's agent definitions (.claude/agents, audit item 9, 2026-12-11): developer, tester and reviewer keep the model and effort of lead protocol sections 8 and 9
+/// (agent-coordination operations/lead-protocol.md: Opus Medium implements, a Sonnet Medium tester verifies and writes no test code, Fable High reviews); the architect
+/// (Opus High) and designer (Opus Medium) levels are our choice, not named by the protocol. Each runs the PreToolUse guard (.claude/hooks/agent_guard.py) in its mode,
+/// and the hook allows the call when the script is missing (review 2026-12-11). No agent can start other agents. Text only: nothing is started; the guard's behaviour
+/// is checked by its own self-test (python -I .claude/hooks/agent_guard.py --self-test, run by the CI job).
 /// </summary>
 public sealed class ProjectAgentsTests
 {
@@ -39,8 +41,16 @@ public sealed class ProjectAgentsTests
         return m.Success ? m.Groups["v"].Value.Trim() : null;
     }
 
-    static string[] Tools(string frontmatter) =>
-        Field(frontmatter, "tools") is { } t ? t.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+    static string[] List(string frontmatter, string key) =>
+        Field(frontmatter, key) is { } t ? t.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
+
+    static string[] Tools(string frontmatter) => List(frontmatter, "tools");
+
+    static string Fm(string name) => Frontmatter(File.ReadAllText(Path.Combine(Root(), ".claude", "agents", name + ".md")))!;
+
+    /// <summary>The hook line: a missing guard script (or an empty CLAUDE_PROJECT_DIR) allows the call instead of refusing every call (exit 2).</summary>
+    static string HookCommand(string mode) =>
+        "command: 'f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/agent_guard.py\"; [ -f \"$f\" ] || exit 0; python -I \"$f\" " + mode + "'";
 
     [Theory]
     [MemberData(nameof(Agents))]
@@ -55,8 +65,11 @@ public sealed class ProjectAgentsTests
         Assert.Equal(model, Field(fm!, "model"));
         Assert.Equal(effort, Field(fm!, "effort"));
         Assert.Contains("PreToolUse:", fm);
-        Assert.Contains("\"$CLAUDE_PROJECT_DIR/.claude/hooks/agent_guard.py\" " + mode + "'", fm);
-        Assert.DoesNotContain("Agent", Tools(fm!));   // no recursive teams
+        Assert.Contains(HookCommand(mode), fm);
+        // No recursive teams: an explicit tool list without Agent, or Agent disallowed.
+        string[] tools = Tools(fm!);
+        Assert.True(tools.Length > 0 ? !tools.Contains("Agent") && !tools.Contains("Task") : List(fm!, "disallowedTools").Contains("Agent"),
+            name + " can start other agents");
     }
 
     [Fact]
@@ -72,6 +85,21 @@ public sealed class ProjectAgentsTests
         }
         Assert.Contains("SendMessage", Tools(Frontmatter(File.ReadAllText(Path.Combine(dir, "swarm-tester.md")))!));
         Assert.Null(Field(Frontmatter(File.ReadAllText(Path.Combine(dir, "swarm-developer.md")))!, "tools"));   // all tools
+    }
+
+    [Fact]
+    public void The_developer_has_every_tool_but_Agent_and_its_guard_sees_every_call()
+    {
+        string fm = Fm("swarm-developer");
+        Assert.Null(Field(fm, "tools"));
+        Assert.Contains("Agent", List(fm, "disallowedTools"));
+        Assert.Matches(@"(?m)^\s*- matcher: ""\*""\s*$", fm);   // MCP tools (a terminal, file tools) are checked too, not only the built-in ones
+        foreach (string name in new[] { "swarm-tester", "swarm-reviewer", "swarm-architect", "swarm-designer" })
+        {
+            string other = Fm(name);
+            Assert.NotEmpty(Tools(other));   // an explicit list of built-in tools: no MCP tool slips past the narrower matcher
+            Assert.All(Tools(other), t => Assert.DoesNotContain("mcp__", t));
+        }
     }
 
     [Fact]

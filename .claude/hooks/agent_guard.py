@@ -1,17 +1,23 @@
 """PreToolUse guard for the project's agents (.claude/agents/*.md, audit item 9, 2026-12-11).
 
 A seatbelt on top of the briefs, not a hard gate: Claude Code runs it before each tool call of an agent whose
-frontmatter names it, and exit code 2 refuses the call (the reason goes back to the agent). If Python is missing the
-hook fails open, so the hard rules in CLAUDE.md and the worker rules still apply in full.
+frontmatter names it, and exit code 2 refuses the call (the reason goes back to the agent). It fails open: without
+Python, without this file (the hook line checks that it exists first) or on unreadable input the call is allowed, so
+the hard rules in CLAUDE.md and the worker rules still apply in full. It catches a call that spells a file's name;
+globs, variables and other indirection are not caught.
 
 Modes (first argument):
-  base      every agent: no tool call may name config/local.json (it holds live tokens; CLAUDE.md hard rules).
+  base      every agent: no tool call may name config/local.json (it holds live tokens; CLAUDE.md hard rules). For tools
+            it does not know (MCP tools such as a terminal), the command- and path-like inputs are checked too.
   tester    base, and Write/Edit never land in an sm-reimpl checkout or worktree (testers report defects; product and
             test code go back to the developer, lead protocol section 9.1). Notes, evidence and agent-coordination
             status files stay writable.
-  readonly  base, and Bash runs only read-only git commands (no shell operators), and Write/Edit never land in any
-            git work tree or the user's Claude settings folder: the reviewer and the architect write only to their
-            notes folder.
+  readonly  base, and Bash runs only one read-only command at a time (no unquoted shell operators or globs): read-only
+            git (listing forms of branch and tag, with an allow-list of their options; no --no-index, no grep
+            --untracked, no diff of paths outside the tree; fetch of a named remote without refspec destinations;
+            check-ignore; ls-remote), or the guard's own self-test from an sm-reimpl tree
+            (python -I <tree>/.claude/hooks/agent_guard.py --self-test). Write/Edit never land in any git work tree or
+            the user's Claude settings folder: the reviewer and the architect write only to their notes folder.
 
 python -I agent_guard.py --self-test   runs the built-in cases and prints "agent_guard self-test: ok (N cases)".
 """
@@ -23,37 +29,116 @@ import shlex
 import sys
 
 LOCAL_JSON = re.compile(r"(?<![\w.-])local\.json(?![\w.-])", re.IGNORECASE)
-SHELL_OPERATORS = re.compile(r"[;&|<>`\r\n]|\$\(")
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+KNOWN_TOOLS = WRITE_TOOLS | {"Read", "Grep", "Glob", "Bash", "PowerShell", "SendMessage", "WebFetch", "WebSearch",
+                             "TodoWrite", "Agent", "Task", "Skill", "ToolSearch"}
 PATH_KEYS = ("file_path", "notebook_path", "path", "glob", "pattern")
+# Inputs of tools the guard does not know (MCP tools): anything that looks like a command or a path.
+OTHER_TOOL_KEYS = PATH_KEYS + ("command", "cmd", "script", "cwd", "args", "arguments", "file", "files", "filename",
+                               "paths", "source", "target", "destination", "directory", "dir")
 
 # Read-only git: subcommand -> extra check of its arguments (None: any arguments except the always-refused ones).
-ALWAYS_REFUSED_ARGS = ("--output", "--ext-diff", "-O", "--open-files-in-pager", "--exec", "--upload-pack", "--receive-pack")
-BRANCH_LIST_FLAGS = {"--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
-BRANCH_WRITE_FLAGS = {"-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force", "-u",
-                      "--set-upstream-to", "--unset-upstream", "--edit-description", "-t", "--track", "--no-track"}
+ALWAYS_REFUSED_ARGS = ("--output", "--ext-diff", "-O", "--open-files-in-pager", "--exec", "--upload-pack",
+                       "--receive-pack", "--no-index")
+SUB_REFUSED_ARGS = {
+    "grep": ("--untracked", "--no-exclude-standard"),   # would read untracked and git-ignored files
+    "blame": ("--contents",),                           # reads any file on disk
+}
+
+
+def _listing_ok(args, long_flags, short_letters, list_flags, value_flags, numeric_short=""):
+    """Allow-list check for the listing forms of git branch / git tag.
+
+    Every option must be on the allow-list (split on '='; short clusters like -av letter by letter); an option in
+    value_flags takes the next word as its value; any other word (a name or pattern) is allowed only when a list flag
+    is present, because without one git branch / git tag would create it."""
+    positional, listing, i = [], False, 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            positional += args[i + 1:]
+            break
+        if a.startswith("--"):
+            name = a.split("=", 1)[0]
+            if name not in long_flags:
+                return False
+            listing = listing or name in list_flags
+            if "=" not in a and name in value_flags:
+                i += 1
+        elif a.startswith("-") and len(a) > 1:
+            body = a[1:]
+            if numeric_short and re.fullmatch("[" + numeric_short + r"]\d*", body):
+                listing = True
+            elif not all(c in short_letters for c in body):
+                return False
+            elif any(c in "l" for c in body):
+                listing = True
+        else:
+            positional.append(a)
+        i += 1
+    return not positional or listing
+
+
+BRANCH_LONG = {"--all", "--remotes", "--verbose", "--list", "--contains", "--no-contains", "--merged", "--no-merged",
+               "--points-at", "--show-current", "--format", "--sort", "--color", "--no-color", "--column",
+               "--no-column", "--abbrev", "--no-abbrev", "--ignore-case", "--omit-empty"}
+BRANCH_LIST = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
+TAG_LONG = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--format", "--sort",
+            "--color", "--no-color", "--column", "--no-column", "--ignore-case", "--omit-empty"}
+TAG_LIST = {"--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
+VALUE_FLAGS = {"--format", "--sort", "--contains", "--no-contains", "--points-at"}
 
 
 def _branch_ok(args):
-    if any(a.split("=", 1)[0] in BRANCH_WRITE_FLAGS for a in args):
-        return False
-    positional = [a for a in args if not a.startswith("-")]
-    return not positional or any(a.split("=", 1)[0] in BRANCH_LIST_FLAGS for a in args)
+    return _listing_ok(args, BRANCH_LONG, "arvli", BRANCH_LIST, VALUE_FLAGS)
 
 
 def _tag_ok(args):
-    positional = [a for a in args if not a.startswith("-")]
-    list_flags = {"-l", "--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "-n"}
-    if any(a.split("=", 1)[0] in {"-d", "--delete", "-a", "-s", "-u", "-f", "--force", "-m", "-F"} for a in args):
+    return _listing_ok(args, TAG_LONG, "li", TAG_LIST, VALUE_FLAGS, numeric_short="n")
+
+
+REMOTE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+SOURCE_REF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./*-]*")
+FETCH_FLAGS = {"--all", "--prune", "-p", "--quiet", "-q", "--verbose", "-v", "--no-tags", "--tags", "-t",
+               "--dry-run", "--no-write-fetch-head", "--prune-tags", "-P"}
+
+
+def _fetch_ok(args):
+    """git fetch [flags] [<remote> [<source ref>...]]: writes only remote-tracking refs, tags and FETCH_HEAD.
+    A remote is a configured name (no URL or path); a refspec with a destination (a:b) or a forced one (+a) would
+    move a local branch, so only plain source names are allowed."""
+    positional = []
+    for a in args:
+        if a.startswith("-"):
+            if a not in FETCH_FLAGS:
+                return False
+        else:
+            positional.append(a)
+    if positional and not REMOTE_NAME.fullmatch(positional[0]):
         return False
-    return not positional or any(a.split("=", 1)[0] in list_flags for a in args)
+    return all(SOURCE_REF.fullmatch(r) and ".." not in r for r in positional[1:])
+
+
+def _leaves_tree(arg):
+    """True for a path that points outside the work tree (absolute, or with a .. segment): git diff then implies
+    --no-index and reads any two files on disk."""
+    if arg.startswith(("/", "\\", "~")) or re.match(r"[A-Za-z]:", arg):
+        return True
+    return ".." in re.split(r"[\\/]", arg)
+
+
+def _diff_ok(args):
+    positional = [a for a in args if not a.startswith("-")]
+    return not any(_leaves_tree(a) for a in positional)
 
 
 READONLY_GIT = {
-    "status": None, "diff": None, "log": None, "show": None, "rev-parse": None, "rev-list": None, "ls-files": None,
-    "ls-tree": None, "grep": None, "blame": None, "merge-base": None, "cat-file": None, "describe": None,
-    "shortlog": None, "name-rev": None, "range-diff": None, "show-ref": None, "for-each-ref": None, "diff-tree": None,
-    "show-branch": None, "whatchanged": None, "cherry": None,
+    "status": None, "diff": _diff_ok, "log": None, "show": None, "rev-parse": None, "rev-list": None,
+    "ls-files": None, "ls-tree": None, "grep": None, "blame": None, "merge-base": None, "cat-file": None,
+    "describe": None, "shortlog": None, "name-rev": None, "range-diff": None, "show-ref": None, "for-each-ref": None,
+    "diff-tree": None, "show-branch": None, "whatchanged": None, "cherry": None, "check-ignore": None,
+    "ls-remote": None,
+    "fetch": _fetch_ok,
     "branch": _branch_ok,
     "tag": _tag_ok,
     "worktree": lambda a: a[:1] == ["list"],
@@ -62,16 +147,67 @@ READONLY_GIT = {
 }
 
 
-def readonly_git_reason(command):
-    """None when the command is a single read-only git command, else the reason it is refused."""
-    if SHELL_OPERATORS.search(command):
-        return "only a single git command, without ; & | < > ` $( or a line break"
+def shell_hazard(command):
+    """The first shell feature outside a single-command, no-expansion form, or None.
+
+    Operators (; & | < >) and globs (* ? [) are fine inside quotes; command substitution ($( and `) is refused unless
+    single-quoted (bash expands it inside double quotes); a line break is refused anywhere."""
+    quote, i = None, 0
+    while i < len(command):
+        c = command[i]
+        if c in "\r\n":
+            return "a line break"
+        if quote == "'":
+            if c == "'":
+                quote = None
+        elif c == "\\":
+            i += 1   # the next character is literal (outside single quotes)
+        elif c == "`" or command.startswith("$(", i):
+            return "command substitution ($( or `)"
+        elif quote == '"':
+            if c == '"':
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c in ";&|<>":
+            return "the shell operator " + c + " (quote it inside a pattern)"
+        elif c in "*?[":
+            return "the unquoted glob " + c + " (quote the pattern, for example '*.cs')"
+        i += 1
+    return None
+
+
+def _is_guard_self_test(words, cwd):
+    """python -I <sm-reimpl tree>/.claude/hooks/agent_guard.py --self-test, exactly."""
+    if len(words) != 4 or words[1] != "-I" or words[3] != "--self-test":
+        return False
+    path = words[2] if os.path.isabs(words[2]) else os.path.join(cwd or os.getcwd(), words[2])
+    path = os.path.abspath(path)
+    hooks = os.path.dirname(path)
+    root = os.path.dirname(os.path.dirname(hooks))
+    return (os.path.basename(path) == "agent_guard.py" and os.path.basename(hooks) == "hooks"
+            and os.path.basename(os.path.dirname(hooks)) == ".claude" and os.path.isfile(path)
+            and os.path.exists(os.path.join(root, ".git")) and os.path.isfile(os.path.join(root, "SmReimpl.slnx")))
+
+
+def readonly_command_reason(command, cwd=None):
+    """None when the command is a single read-only git command (or the guard's self-test), else why it is refused."""
+    hazard = shell_hazard(command)
+    if hazard:
+        return "only a single command without shell features; found " + hazard
     try:
         words = shlex.split(command, posix=True)
     except ValueError:
         return "the command could not be parsed"
-    if not words or os.path.basename(words[0]).lower() not in ("git", "git.exe"):
-        return "only read-only git commands are allowed here (git status, diff, log, show, grep, ...)"
+    if not words:
+        return "empty command"
+    exe = os.path.basename(words[0]).lower()
+    if exe in ("python", "python3", "python.exe", "python3.exe"):
+        if _is_guard_self_test(words, cwd):
+            return None
+        return "python runs here only as: python -I <sm-reimpl tree>/.claude/hooks/agent_guard.py --self-test"
+    if exe not in ("git", "git.exe"):
+        return "only read-only git commands are allowed here (git status, diff, log, show, grep, fetch, ...)"
     i = 1
     while i < len(words) and words[i].startswith("-"):
         if words[i] == "-C" and i + 1 < len(words):
@@ -86,11 +222,18 @@ def readonly_git_reason(command):
     if sub not in READONLY_GIT:
         return "git " + sub + " is not read-only (allowed: " + ", ".join(sorted(READONLY_GIT)) + ")"
     for a in args:
-        if a.split("=", 1)[0] in ALWAYS_REFUSED_ARGS or (a.startswith("-O") and sub == "grep"):
-            return "git " + sub + " " + a + " writes a file or runs a program"
+        name = a.split("=", 1)[0]
+        if sub != "check-ignore" and (name in ALWAYS_REFUSED_ARGS or (a.startswith("-O") and sub == "grep")):
+            return "git " + sub + " " + a + " writes a file, runs a program or reads files outside git"
+        if name in SUB_REFUSED_ARGS.get(sub, ()):
+            return "git " + sub + " " + a + " reads untracked or ignored files"
     check = READONLY_GIT[sub]
     if check is not None and not check(args):
-        return "git " + sub + " is allowed only in its listing form"
+        if sub == "fetch":
+            return "git fetch only from a named remote, without a:b or +a refspecs and with listed flags only"
+        if sub == "diff":
+            return "git diff of paths outside the work tree (implied --no-index) is not allowed"
+        return "git " + sub + " is allowed only in its listing form, with listed options"
     return None
 
 
@@ -122,10 +265,19 @@ def under(path, folder):
     return p == f or p.startswith(f.rstrip("\\/") + os.sep)
 
 
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            yield from _strings(v)
+
+
 def decide(mode, tool, tool_input, cwd, home):
     """None to allow, else the reason for refusing."""
     tool_input = tool_input if isinstance(tool_input, dict) else {}
-    texts = [str(tool_input.get(k)) for k in PATH_KEYS if tool_input.get(k)]
+    keys = PATH_KEYS if tool in KNOWN_TOOLS else OTHER_TOOL_KEYS
+    texts = [s for k in keys for s in _strings(tool_input.get(k))]
     if tool in ("Bash", "PowerShell"):
         texts.append(str(tool_input.get("command") or ""))
     if any(LOCAL_JSON.search(t) for t in texts):
@@ -145,7 +297,7 @@ def decide(mode, tool, tool_input, cwd, home):
             if home and under(path, os.path.join(home, ".claude")):
                 return "read-only role: the Claude settings folder is not a notes folder"
     if mode == "readonly" and tool == "Bash":
-        return readonly_git_reason(str(tool_input.get("command") or ""))
+        return readonly_command_reason(str(tool_input.get("command") or ""), cwd)
     if mode == "readonly" and tool == "PowerShell":
         return "read-only role: use the Bash tool for read-only git commands"
     return None
@@ -159,17 +311,22 @@ def self_test():
         coord = os.path.join(tmp, "coord")
         notes = os.path.join(tmp, "notes")
         home = os.path.join(tmp, "home")
-        for d in (os.path.join(repo, ".git"), os.path.join(coord, ".git"), notes, os.path.join(home, ".claude")):
+        for d in (os.path.join(repo, ".git"), os.path.join(repo, ".claude", "hooks"), os.path.join(coord, ".git"),
+                  notes, os.path.join(home, ".claude")):
             os.makedirs(d)
         open(os.path.join(repo, "SmReimpl.slnx"), "w").close()
+        repo_guard = os.path.join(repo, ".claude", "hooks", "agent_guard.py")
+        notes_guard = os.path.join(notes, "agent_guard.py")
+        for f in (repo_guard, notes_guard):
+            open(f, "w").close()
         game_file = os.path.join(repo, "src", "A.cs")
         status_file = os.path.join(coord, "state", "status", "x.json")
         note_file = os.path.join(notes, "review.md")
 
-        def expect(allowed, mode, tool, inp):
+        def expect(allowed, mode, tool, inp, cwd=tmp):
             nonlocal cases
             cases += 1
-            got = decide(mode, tool, inp, tmp, home)
+            got = decide(mode, tool, inp, cwd, home)
             if (got is None) != allowed:
                 raise AssertionError("case %d: %s %s %r -> %r" % (cases, mode, tool, inp, got))
 
@@ -178,7 +335,11 @@ def self_test():
             expect(False, mode, "Bash", {"command": "type config\\local.json"})
             expect(False, mode, "Grep", {"pattern": "token", "path": "config/local.json"})
             expect(True, mode, "Read", {"file_path": os.path.join(repo, "config", "local.example.json")})
+            expect(False, mode, "mcp__terminal__run_in_terminal", {"command": "type config\\local.json"})
+            expect(False, mode, "mcp__files__read", {"paths": ["a.txt", "config/local.json"]})
+            expect(True, mode, "mcp__terminal__run_in_terminal", {"command": "dir docs", "cwd": repo})
         expect(True, "base", "Write", {"file_path": game_file})
+        expect(True, "base", "Write", {"file_path": game_file, "content": "mentions config/local.json in prose"})
         expect(True, "base", "Bash", {"command": "dotnet build SmReimpl.slnx && git commit -m x"})
         expect(False, "tester", "Edit", {"file_path": game_file})
         expect(True, "tester", "Write", {"file_path": status_file})
@@ -191,15 +352,39 @@ def self_test():
         expect(True, "readonly", "Edit", {"file_path": note_file})
         expect(False, "readonly", "PowerShell", {"command": "git status"})
         for ok in ("git status", "git -C ../x log --oneline -20", "git diff a36134e99..HEAD -- src",
-                   "git show HEAD:docs/commands.md", "git grep -n Foo -- '*.cs'", "git branch -a",
-                   "git branch --contains HEAD", "git worktree list", "git --no-pager log -1 --format='%H %s'",
-                   "git merge-base origin/main HEAD", "git tag --list", "git remote -v"):
+                   "git diff origin/main...HEAD --stat", "git show HEAD:docs/commands.md", "git grep -n Foo -- '*.cs'",
+                   "git grep -E \"a|b\" -- src", "git grep -E 'x;y' -- docs", "git grep a\\|b", "git branch -a",
+                   "git branch -vv", "git branch -av", "git branch --contains HEAD", "git branch --list 'claude/*'",
+                   "git branch --format='%(refname:short)' --sort=-committerdate", "git branch -r --merged origin/main",
+                   "git worktree list", "git --no-pager log -1 --format='%H %s'", "git merge-base origin/main HEAD",
+                   "git tag --list", "git tag -n5 --list 'v*'", "git tag --points-at HEAD", "git remote -v",
+                   "git fetch", "git fetch origin", "git fetch --prune origin", "git fetch origin main claude/x-1211",
+                   "git check-ignore -v --no-index .claude/settings.local.json", "git ls-remote --tags origin",
+                   "git ls-remote --tags https://github.com/actions/checkout"):
             expect(True, "readonly", "Bash", {"command": ok})
-        for bad in ("git commit -m x", "git checkout main", "git reset --hard", "git push", "git fetch",
-                    "git stash", "git branch -D x", "git branch newbranch", "git tag v1", "git worktree add x",
-                    "git log | head", "git status; rm -rf x", "git diff > out.txt", "git diff --output=x",
-                    "git -c core.pager=evil log", "git grep -Ovim x", "git log $(whoami)", "ls", "rm x",
-                    "git status && git push", "git remote add x y", "git stash drop"):
+        expect(True, "readonly", "Bash", {"command": "python -I " + shlex.quote(repo_guard) + " --self-test"})
+        expect(True, "readonly", "Bash", {"command": "python3 -I .claude/hooks/agent_guard.py --self-test"}, cwd=repo)
+        for bad in ("git commit -m x", "git checkout main", "git reset --hard", "git push", "git stash",
+                    "git branch -D x", "git branch newbranch", "git branch --delete-merged=main",
+                    "git branch --delete-merged main", "git branch -m a b", "git branch --set-upstream-to=origin/x",
+                    "git branch -f x HEAD", "git branch -c a b", "git branch -dr origin/x", "git tag v1",
+                    "git tag -d v1", "git tag --delete v1", "git tag -a v1 -m x", "git tag -f v1",
+                    "git worktree add x", "git log | head", "git status; rm -rf x", "git diff > out.txt",
+                    "git diff --output=x", "git -c core.pager=evil log", "git grep -Ovim x", "git log $(whoami)",
+                    "git log \"$(whoami)\"", "git log `id`", "ls", "rm x", "git status && git push",
+                    "git remote add x y", "git stash drop", "git status\ngit push",
+                    "git grep --no-index -i token -- config", "git grep --untracked token",
+                    "git grep --no-exclude-standard --untracked x", "git diff --no-index a b",
+                    "git diff ../outside/x src/y", "git diff -- C:/x src/y", "git diff /etc/passwd README.md",
+                    "git blame --contents notes.txt README.md", "git log --no-index",
+                    "git grep -n Foo -- *.cs", "git ls-files config/*", "git fetch origin main:main",
+                    "git fetch origin +main", "git fetch origin refs/heads/a:refs/heads/b",
+                    "git fetch https://example.invalid/x", "git fetch ../other", "git fetch --upload-pack=x origin",
+                    "git fetch --recurse-submodules origin", "git fetch -f origin",
+                    "git ls-remote --upload-pack=evil origin",
+                    "python x.py", "python -I " + shlex.quote(notes_guard) + " --self-test",
+                    "python -I " + shlex.quote(repo_guard), "python -c 'print(1)'",
+                    "python -I .claude/hooks/agent_guard.py --self-test"):
             expect(False, "readonly", "Bash", {"command": bad})
     print("agent_guard self-test: ok (%d cases)" % cases)
     return 0
