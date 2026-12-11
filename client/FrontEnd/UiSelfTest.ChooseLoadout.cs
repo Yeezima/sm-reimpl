@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Godot;
 using SmClient.Customizer;
 using SmClient.Customizer.Model;
+using SmClient.Looks;
 using SmContent.Customization;
 
 namespace SmClient.FrontEnd;
@@ -59,12 +60,45 @@ public sealed partial class UiSelfTest
                 page.Select(Selection.CustomSlot(empty)); await Frames(2);
                 Check("choose loadout: an empty custom slot previews as empty; USE NEXT SPAWN and DEPLOY are off", page.Preview is { Empty: true } && page.UseNextButton.Disabled && page.DeployButton.Disabled
                     && page.FindChild("EmptyNote", true, false) is Label { Visible: true } en && en.Text.Contains("empty", StringComparison.OrdinalIgnoreCase));
+                Check("choose loadout (review C7): the disabled USE NEXT SPAWN and DEPLOY take no focus", page.UseNextButton.FocusMode == Control.FocusModeEnum.None && page.DeployButton.FocusMode == Control.FocusModeEnum.None);
+                Check("choose loadout (review C2): no DEPLOY consequence while DEPLOY cannot be pressed", page.NoteText.Length == 0, page.NoteText);
+                page.Select(Selection.CustomSlot(plain)); await Frames(2);
+                Check("choose loadout (review C7): a usable choice gives USE NEXT SPAWN and DEPLOY their focus back", page.UseNextButton.FocusMode == Control.FocusModeEnum.All && page.DeployButton.FocusMode == Control.FocusModeEnum.All && !page.DeployButton.Disabled);
             }
             Check("choose loadout: browsing changed nothing (saved profile, active loadout, the Armoury's open loadout)", ReferenceEquals(session.Saved, savedBefore) && creator.Open == openBefore && creator.ActiveSelection == LoadoutEdits.Active(savedBefore, catalog, out _));
             // The active loadout's star, on that choice only.
             var active = creator.ActiveSelection;
             Check("choose loadout: the active loadout carries the star (and only it)", page.DefaultButtons.Concat(page.CustomButtons).All(b => (b.GetNodeOrNull<Control>("ActiveStar")?.Visible ?? false) == (b == page.ButtonOf(active))));
+            page.Select(active); await Frames(2);
             Check("choose loadout: DEPLOY's consequence is written over it", page.NoteText.Length > 0, page.NoteText);
+            // Review C2: the consequence fits its box, centred on DEPLOY and inside its width, under the tray's painted edge (between the preview and the plate).
+            var note = page.NoteRect; var dep = page.DeployButton.GetRect();
+            bool real = page.Size.X >= 1200f;   // the fit checks only in a real window (the headless self-test window is far smaller than the frame's least scale; the captures cover 1280 and 1600)
+            Check("choose loadout (review C2): DEPLOY's consequence fits its box, centred on DEPLOY, just over the plate", (!real || page.NoteFits) && Mathf.Abs(note.GetCenter().X - dep.GetCenter().X) <= 1.5f && note.Position.X >= dep.Position.X - 0.5f && note.End.X <= dep.End.X + 0.5f
+                && note.End.Y <= dep.Position.Y + 0.5f && dep.Position.Y - note.End.Y <= dep.Size.Y, $"{page.NoteText} {note} over {dep}");
+            // Review C3: the USE NEXT SPAWN line fits its box for every class name of both sides, also when the profile could not be saved.
+            var longLines = _services.Roles().SelectMany(r => new[] { SmContent.CustomizationCatalog.SpaceMarine, SmContent.CustomizationCatalog.Chaos }.Select(race => PickerRules.NextSpawnLine(LoadoutRows.ClassName(catalog, r, race), true))).ToList();
+            Check("choose loadout (review C3): the USE NEXT SPAWN result line fits its box for every class (not saved too)", !real || longLines.All(page.StatusFits), string.Join(" | ", longLines.Where(l => !page.StatusFits(l))));
+            // Review B1: keyboard and pad. A press on a choice takes the focus to the footer's action (USE NEXT SPAWN, or EDIT IN ARMOURY for an empty slot) and keeps the choice; pressing that keeps it too.
+            var three = Selection.CustomSlot(3);
+            bool threeUsable = session.Working.ClassAt(3) is not null;
+            page.Select(three); await Frames(3);
+            await SendKey(Key.Enter); await Frames(2);
+            var footer = threeUsable ? page.UseNextButton : page.EditButton;
+            Check("choose loadout (review B1): Enter on chip 03 moves the focus to the footer's action, chip 03 still chosen", footer.HasFocus() && page.Selected == three,
+                $"focus {page.GetViewport().GuiGetFocusOwner()?.Name}, selected {page.Selected}");
+            if (threeUsable)
+            {
+                await SendKey(Key.Enter); await Frames(2);
+                Check("choose loadout (review B1): pressing the focused USE NEXT SPAWN acts on chip 03 (it stays chosen; the line fits its box)", page.Selected == three && page.StatusText.Length > 0 && (!real || page.StatusFits(page.StatusText)),
+                    $"selected {page.Selected}, status '{page.StatusText}'");
+            }
+            page.Select(Selection.CustomSlot(plain)); await Frames(3);
+            await SendPad(JoyButton.A); await Frames(2);
+            Check("choose loadout (review B1): pad A on a filled chip moves the focus to USE NEXT SPAWN, the chip still chosen", page.UseNextButton.HasFocus() && page.Selected == Selection.CustomSlot(plain),
+                $"focus {page.GetViewport().GuiGetFocusOwner()?.Name}, selected {page.Selected}");
+            Check("choose loadout (review B1): Up from the footer returns to the chosen chip; Down from the bottom chips reaches the footer",
+                page.UseNextButton.GetNodeOrNull(page.UseNextButton.FocusNeighborTop) == page.ButtonOf(Selection.CustomSlot(plain)) && page.CustomButtons.Skip(5).All(b => b.GetNodeOrNull(b.FocusNeighborBottom) == page.FooterAction()));
             Check("choose loadout: the footer is BACK, EDIT IN ARMOURY, USE NEXT SPAWN, DEPLOY in the row face, inside the frame",
                 page.FindChild("PanelOverlay", true, false) is Control frame && new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.All(b => b.GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Row) && (page.Size.X < 1200f || b.Position.X >= frame.Position.X && b.GetRect().End.X <= frame.GetRect().End.X) && b.Text == UiText.Row(b.Text)),   // the frame check only in a real window (the headless self-test window is far smaller than the frame's least scale; the captures cover 1280 and 1600)
                 string.Join(", ", new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.Select(b => $"{b.Text} {b.GetThemeFontSize("font_size")}/{UiText.Px(UiText.Role.Row)} {b.GetRect()}")) + (page.FindChild("PanelOverlay", true, false) is Control f ? $" in {f.GetRect()}" : ""));

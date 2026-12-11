@@ -245,6 +245,19 @@ public sealed partial class UiSelfTest
             var faithfulHello = FrontEndLaunch.Apply(new SmNet.ClientOptions(), new JoinRequest("127.0.0.1:27650", faithfulPlan!, _services, ContentExtras.None));
             Check("faithful: the Hello carries no Ork class or look", faithfulHello.RequestedClass != orkClass && faithfulHello.OrkLook == Races.OrkLookAutomatic, $"{faithfulHello.RequestedClass}/{faithfulHello.OrkLook}");
             Check("faithful: the Ork loadout stays in the profile", session.Working.ClassAt(slot)?.Role == OrkLoadout.Role);
+            // classic-ui-m2 review B2 (added content E2) on CHOOSE LOADOUT: the saved Ork slot, even as the saved active loadout, is shown unavailable in the off grey, cannot be used or deployed, and the page opens on the fallback.
+            session.Seed(LoadoutEdits.Select(session.Working, Selection.CustomSlot(slot)));
+            var choose = _front.ShowChooseLoadoutDemo();
+            await Frames(4);
+            Check("faithful: CHOOSE LOADOUT does not open on a saved active Ork loadout (the first class's defaults instead)", choose.Selected == Selection.DefaultFor(ProfileStore.FirstRole(catalog)) && creator.ActiveSelection == choose.Selected, $"{choose.Selected}");
+            choose.Select(Selection.CustomSlot(slot)); await Frames(3);
+            var orkChoice = choose.ButtonOf(Selection.CustomSlot(slot));
+            Check("faithful: CHOOSE LOADOUT shows the saved Ork slot unavailable here, its reason, no gear; USE NEXT SPAWN and DEPLOY off",
+                choose.Preview is { Usable: false, Empty: false } pv && pv.Unavailable.Contains("added content") && pv.Wargear.Count == 0 && choose.UseNextButton.Disabled && choose.DeployButton.Disabled
+                && choose.FindChild("EmptyNote", true, false) is Label { Visible: true } un && un.Text.Contains("Unavailable here", StringComparison.OrdinalIgnoreCase)
+                && orkChoice is not null && orkChoice.TooltipText.Contains("unavailable here", StringComparison.OrdinalIgnoreCase),
+                $"{choose.Preview?.Unavailable} / {orkChoice?.TooltipText}");
+            choose.Visible = false;
         }
         finally
         {
