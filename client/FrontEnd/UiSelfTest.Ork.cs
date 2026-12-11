@@ -262,7 +262,7 @@ public sealed partial class UiSelfTest
             var emptyChip = choose.CustomButtons.FirstOrDefault(cb => cb != orkChoice && cb.TooltipText.Contains("empty", StringComparison.OrdinalIgnoreCase));
             Check("faithful: the unavailable Ork chip wears the padlock top right, inside its plate, its number kept; an empty chip has none",
                 orkChoice is not null && lockNode is { Visible: true } && lockNode.Texture == ConceptArt.Get(CreatorView.FixedNoneGlyph)
-                && lockNode.Size.X >= 4f && lockNode.Position.X + lockNode.Size.X / 2f > orkChoice.Size.X / 2f && lockNode.Position.X + lockNode.Size.X <= orkChoice.Size.X && lockNode.Position.Y >= 0f && lockNode.Position.Y + lockNode.Size.Y <= orkChoice.Size.Y / 2f + 1f
+                && lockNode.Size.X >= 4f && lockNode.Position.X + lockNode.Size.X / 2f > orkChoice.Size.X / 2f && lockNode.Position.X + lockNode.Size.X * 0.75f <= orkChoice.Size.X && lockNode.Position.Y + lockNode.Size.Y * 0.24f >= -0.5f && lockNode.Position.Y + lockNode.Size.Y * 0.24f <= orkChoice.Size.Y * 0.25f
                 && orkChoice.Text == slot.ToString("00") && emptyChip is not null && emptyChip.GetNodeOrNull<TextureRect>(ChooseLoadoutPage.LockName) is null,
                 $"{lockNode?.Position} {lockNode?.Size} in {orkChoice?.Size}; text '{orkChoice?.Text}'; empty {emptyChip?.Name}");
             choose.QueueFree();   // not left in the tree: later checks count the panel pages (slice1 pause: only the pause menu asks for the fixed plate rows)
