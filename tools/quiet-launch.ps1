@@ -18,12 +18,18 @@
     handle until Wait-QuietProcess sees the process end (or this shell exits). Only the three std handles are inherited by the child
     (PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so a caller's pipes never stay open in a long-lived child. Without -Desktop the first window is
     hidden (SW_HIDE); with it windows are shown normally, on the private desktop only.
+    Godot (audit-scripts-1211, tools\run-guards.ps1): starting a Godot executable (Godot_*.exe, sm-reimpl.exe, sm-reimpl.console.exe) is
+    refused when 10 Godot instances already run on the PC (the owner's cap), counted and started under one named mutex so two scripts
+    cannot both pass the count; with -Desktop it also takes windowed-slot.lock (one windowed client machine-wide), rewritten to name the
+    started Godot so the slot lives exactly as long as that client, and removed by Wait-QuietProcess when it ends.
   Wait-QuietProcess <process> [-Log <file>] [-TimeoutSeconds n]
     Waits for the process and, with -Log, copies the log's new lines to the console as they are written. Returns the exit code
     ($null after a timeout; the process is left running).
   ConvertTo-ArgumentLine <string[]>
     One command line from separate arguments (Windows quoting rules), for the rare caller that needs it.
 #>
+
+. (Join-Path $PSScriptRoot 'run-guards.ps1')   # the Godot cap and the windowed slot (audit-scripts-1211)
 
 if (-not ('SmTools.QuietLaunch' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -176,6 +182,8 @@ function ConvertTo-ArgumentLine([string[]]$Arguments) {
 
 # Private desktops this shell still holds open, by process id (a desktop whose process tree has no window yet: kept until the process ends).
 if (-not $script:QuietDesktops) { $script:QuietDesktops = @{} }
+# windowed-slot.lock handles this shell took for a windowed Godot, by process id (removed when Wait-QuietProcess sees that process end).
+if (-not $script:QuietSlots) { $script:QuietSlots = @{} }
 
 function Start-QuietProcess {
     param([Parameter(Mandatory)][string]$FilePath, [string[]]$ArgumentList = @(), [string]$WorkingDirectory = '', [Parameter(Mandatory)][string]$StdOut,
@@ -187,14 +195,26 @@ function Start-QuietProcess {
     $dir = if ($WorkingDirectory) { (Resolve-Path -LiteralPath $WorkingDirectory).ProviderPath } else { (Get-Location).ProviderPath }
     $thread = [IntPtr]::Zero; $handle = [IntPtr]::Zero; $desk = [IntPtr]::Zero
     $line = if ($PSBoundParameters.ContainsKey('RawArguments')) { $RawArguments } else { ConvertTo-ArgumentLine $ArgumentList }   # -RawArguments: a command line as is (cmd.exe /c "...")
-    try { $id = [SmTools.QuietLaunch]::Create($exe, $line, $dir, $out, $err, $Desktop, [ref]$thread, [ref]$handle, [ref]$desk) }
-    catch { throw ($_.Exception.InnerException, $_.Exception | Where-Object { $_ } | Select-Object -First 1).Message }
+    # A Godot start: the cap is counted and the process created under one mutex (a created process counts at once, even suspended), so two
+    # scripts never both pass the count; a windowed one also takes windowed-slot.lock first (audit-scripts-1211).
+    $godot = Test-GodotExe $exe
+    $slot = $null
+    $mutex = if ($godot) { Enter-SmMutex } else { $null }
+    try {
+        if ($godot) {
+            Assert-GodotCap -Adding 1
+            if ($Desktop) { $slot = Enter-WindowedSlot ('quiet-launch:' + [IO.Path]::GetFileNameWithoutExtension($exe)) }
+        }
+        try { $id = [SmTools.QuietLaunch]::Create($exe, $line, $dir, $out, $err, $Desktop, [ref]$thread, [ref]$handle, [ref]$desk) }
+        catch { Exit-WindowedSlot $slot; throw ($_.Exception.InnerException, $_.Exception | Where-Object { $_ } | Select-Object -First 1).Message }
+    } finally { Exit-SmMutex $mutex }
     try {
         $p = [Diagnostics.Process]::GetProcessById($id)
         $null = $p.Handle        # a handle of its own: ExitCode and StartTime stay readable after the process ends
-    } catch { [SmTools.QuietLaunch]::Abort($thread, $handle); [SmTools.QuietLaunch]::Close($handle); [SmTools.QuietLaunch]::CloseDesk($desk); throw }
+    } catch { [SmTools.QuietLaunch]::Abort($thread, $handle); [SmTools.QuietLaunch]::Close($handle); [SmTools.QuietLaunch]::CloseDesk($desk); Exit-WindowedSlot $slot; throw }
+    if ($slot -and $slot.Taken) { Set-WindowedSlotPid $slot $id; $script:QuietSlots[$id] = $slot }   # the slot now lives as long as this client
     try { [SmTools.QuietLaunch]::Resume($thread, $handle) }       # kills the process when it cannot be resumed
-    catch { [SmTools.QuietLaunch]::Close($handle); [SmTools.QuietLaunch]::CloseDesk($desk); throw }
+    catch { [SmTools.QuietLaunch]::Close($handle); [SmTools.QuietLaunch]::CloseDesk($desk); Exit-WindowedSlot $slot; $script:QuietSlots.Remove($id); throw }
     [SmTools.QuietLaunch]::Close($handle)
     if ($desk -ne [IntPtr]::Zero) {
         # Keep the private desktop open until the process tree has put a window on it (the window then holds the desktop) or has ended.
@@ -234,5 +254,6 @@ function Wait-QuietProcess {
     $Process.WaitForExit()
     & $copy
     if ($script:QuietDesktops.ContainsKey($Process.Id)) { [SmTools.QuietLaunch]::CloseDesk($script:QuietDesktops[$Process.Id]); $script:QuietDesktops.Remove($Process.Id) }
+    if ($script:QuietSlots.ContainsKey($Process.Id)) { Exit-WindowedSlot $script:QuietSlots[$Process.Id]; $script:QuietSlots.Remove($Process.Id) }
     return $Process.ExitCode
 }

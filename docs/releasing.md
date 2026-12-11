@@ -4,9 +4,12 @@ One command ships the next playtest build to https://github.com/Yeezima/sm-reimp
 
 ```powershell
 git switch main; git pull
-.\ship.cmd -DryRun      # the checks and every command it would run; builds and publishes nothing
-.\ship.cmd              # ship it
+.\ship.cmd -DryRun -Approval decisions/<file>.md   # the checks and every command it would run; builds and publishes nothing
+.\ship.cmd -Approval decisions/<file>.md           # ship it
 ```
+
+`-Approval` (audit-scripts-1211) names the owner's ship approval as the lease holder recorded it in agent-coordination's `decisions\`. The ship refuses
+without it; see "The owner gates" below.
 
 `ship.cmd` is `tools\release\release.ps1 -Ship`. Every run ends with a table of each step's seconds and the total (also when a step fails), so a slow
 step shows itself. Measured on the owner's PC (2026-10-29, warm build caches): `release.cmd -Smoke` about 3.5 minutes, of which the smoke test is
@@ -17,7 +20,7 @@ To ship a hotfix quickly, run the tests first while you write the What's new, th
 
 ```powershell
 .\test-and-mark.cmd     # dotnet test (main run, then the Timing tests alone) + refine-register --check; green on a clean tree = recorded for this commit
-.\ship.cmd              # skips the tests it finds recorded for this exact commit within 24 hours (and says so)
+.\ship.cmd -Approval decisions/<file>.md   # skips the tests it finds recorded for this exact commit within 24 hours (and says so)
 ```
 
 ## Before shipping: release\NEXT.md
@@ -35,7 +38,7 @@ The rest of the description (install steps, the file list, the controls table, k
 
 | Step | Checks | Stops when |
 |---|---|---|
-| 1. Preflight | on `main`; clean tree; `HEAD` = `origin/main` (after a fetch); `gh` installed and signed in; the version's tag (`tester-<date>-<short hash>`) not in the releases repo yet; `NEXT.md` has tester-facing bullets; `dotnet test`; `smtool refine-register --check` (both skipped when they passed on exactly this commit within 24 hours: see "Skipping a duplicate test run"). Prints the version, protocol and commit. | any check fails |
+| 1. Preflight | on `main`; clean tree; `HEAD` = `origin/main` (after a fetch); `gh` installed and signed in; the version's tag (`tester-<date>-<short hash>`) not in the releases repo yet; `NEXT.md` has tester-facing bullets; the owner gates (below: the approval of exactly this commit, `-SkipTests` approved, the branch sweep); `dotnet test` (after taking `full-test.lock`, waiting at most 60 minutes for the PC line); `smtool refine-register --check` (both skipped when they passed on exactly this commit within 24 hours: see "Skipping a duplicate test run"). Prints the version, protocol and commit. | any check fails |
 | 2. Build | the playtest folder (`0 - SM Reimpl Launcher.exe`, numbered launchers, `game\`, `server\`, `source\`, `notes\`) as the zip `SM-Reimpl-Playtest-<date>-<version>-Windows.zip` and as parts (`parts\sm-reimpl-part-<part>-<fingerprint>.zip` and the manifest `SM-Reimpl-Playtest-<date>-<version>-Windows.parts.json`, see "Parts"), the win64 server zip and the source zip, from a clean `git archive` of `HEAD`; the linux-x64 server package only with `-Linux` (or `-ServerAssets`) | a build or export error |
 | 3. Content guard | `smtool scan-package` over every package, every part zip and the manifest (the source zip inside the playtest zip and the source part too; the client part must hold the verified Godot pack): no game files, private files, user paths, secrets, personal e-mail addresses or unexpected file types. The install's and the private cache's file fingerprints are kept between runs in `%LOCALAPPDATA%\sm-reimpl\cache\guard\` (below) | any finding: every package is deleted |
 | 4. Smoke test | unpacks the launcher part alone (as a new tester gets it) and lets it install the build from the parts (`--install-parts`: a local folder instead of GitHub, every check of a real update), then, in the version folder it assembled, `0 - SM Reimpl Launcher.exe --selftest` verifies it, `"3 - Host a match on this PC.cmd"` starts `server\` on 127.0.0.1 (ports 27141-27199), a headless bot from `game\` joins it, `2 - Play.cmd`'s HOST A MATCH finds `server\` | the server does not start, the bot does not join, a load error |
@@ -53,7 +56,8 @@ The rest of the description (install steps, the file list, the controls table, k
 | (default) | Once the new build is published, every other published release is turned back into a draft, so testers only see the current build. Nothing is deleted: publish an old one again on GitHub if needed. `-KeepPrevious` leaves them visible. |
 | `-Supersede` | Only useful with `-KeepPrevious` (otherwise the previous release is hidden right after). Puts "A newer playtest build is out" with the new link at the top of the previous published release's description. Older releases are never deleted. |
 | `-NotPrerelease` | Publishes a normal release marked **Latest**. GitHub's `releases/latest` link only ever points at a published release that is *not* a pre-release, so without this switch that link does not move (the default stays a pre-release, the owner's earlier decision). |
-| `-SkipTests` | Skips `dotnet test` and `refine-register --check` (the guard and the smoke test still run). Without it they are skipped anyway when a green run of both on exactly this commit is recorded from the last 24 hours (below). |
+| `-Approval <file>` | Required with `ship.cmd` (audit-scripts-1211): the owner's ship approval, a decision file of agent-coordination (`decisions/<file>.md`, or its name). See "The owner gates". |
+| `-SkipTests` | Skips `dotnet test` and `refine-register --check` (the guard and the smoke test still run). A ship bypass: the `-Approval` decision must say `-SkipTests`, else the ship refuses. Without it they are skipped anyway when a green run of both on exactly this commit is recorded from the last 24 hours (below). |
 | `-Linux` | Also builds the linux-x64 server package (`sm-reimpl-server-linux-x64-<version>.tar.gz`); with `ship.cmd` it is attached to the release too. Off by default, a ship included (owner, 2026-11-08: the VM builds the server from the shipped commit, see "Updating the Vultr server"). `-ServerAssets` (with `-Publish`) turns it on by itself. |
 | `-FullZip` / `-NoFullZip` | With `ship.cmd`: upload the full playtest zip as well, or never. Without either the ship decides: the zip goes up only while no published release has a parts manifest (the bridge release, see "Parts"). |
 | `-LinuxBots` | Also builds `sm-reimpl-bots-linux-x64-<version>.tar.gz`: the Godot client exported for headless bots on a Linux server (preset "Linux/X11" in `client/export_presets.cfg`; a build of an older commit without it gets the preset added to the clean copy) and the `smbots` script (docs/dedicated-server.md, "Bots on a Linux server"). The first use downloads the Linux export templates too. Private: not in `-Publish`, `-ServerAssets` or `-Ship`, and checked by the same content guard (the `.x86_64` client and its embedded pack included). The bots must be of the server's own commit: `release.cmd -Commit <sha> -Linux -LinuxBots -SkipClient`. |
@@ -203,6 +207,38 @@ Every `release.cmd` and `ship.cmd` run ends with "Timings (done), seconds:", one
 assembling and zipping the playtest folder), content guard (with the sums and the description), smoke test, publish (the re-scan, `gh`, hiding the
 earlier builds), archive, playtest. A failed run prints "Timings (failed)" with the steps so far before the error. The guard also prints its own seconds
 and how many of the install's and the cache's files it had to hash.
+
+## The owner gates (audit-scripts-1211)
+
+A ship publishes only what the owner approved, in code rather than only in the lead protocol (`tools\release\ship-gates.ps1`, tested by
+`SmLauncher.Tests` `ShipGatesTests`). In the preflight, before the tests:
+
+- **Approval.** `-Approval decisions/<file>.md` names a decision file of the agent-coordination checkout (`SM_COORD_REPO`, else `agent-coordination` beside
+  the main checkout, else `%USERPROFILE%\Documents\GitHub\agent-coordination`). Its committed text must name the shipped commit: 8 or more hex
+  characters of it, or of a commit with exactly its tree (a candidate merged into main unchanged, for example by a merge commit). Then the lead's
+  `verify_approval.py` (`%LOCALAPPDATA%\sm-reimpl\lead\verify_approval.py`, `SM_VERIFY_APPROVAL` overrides) must pass it: committed, signed by the lead
+  key, every quoted line the owner's own typed words. It reads typed chat messages only, so an approval given only as a card answer fails: the owner then
+  types the approval (at least two words) in the lead chat.
+- **-SkipTests** is a bypass of the tests: the same decision must say `-SkipTests`.
+- **Branch sweep.** `python -I <agent-coordination>\operations\branch_sweep.py --repo <this checkout> --days 14` must exit 0, and every branch it lists
+  (work not in main) must be named in the decision, as the lead protocol asks of the ship question ("named in the ship question"). A remote branch
+  `origin/x` counts as named by `x`.
+
+`-DryRun` reports each gate as `ok` or `WOULD REFUSE`. The scripts are only called here; their owners are the lead (verify_approval.py) and
+agent-coordination (branch_sweep.py).
+
+## The shared PC (audit-scripts-1211)
+
+- **Tests.** `Invoke-ReleaseTests` (the ship and `test-and-mark.cmd`) is a full test: it takes `%LOCALAPPDATA%\sm-reimpl\full-test.lock` and waits while the
+  PC line (agent-coordination `operations\pc-line`) runs a full test, a timing run or two jobs, or the quiet window is on; at most 60 minutes
+  (`SM_RELEASE_TEST_WAIT_MIN`, `test-and-mark.cmd -MaxWaitMinutes`). Then nothing runs: the ship refuses ("the PC had room for the tests") and
+  test-and-mark exits 75. Started inside a pc_line job (`pc_line.py run --kind fulltest -- test-and-mark.cmd`) it does not wait for the line. The lock is
+  removed when the run ends.
+- **One run per version.** `release.cmd` and `ship.cmd` take `%LOCALAPPDATA%\sm-reimpl\release\<version>.run.lock`: a second run of the same version
+  (the same `_stage`, `_smoke` and packages) refuses while the first runs. A lock whose process has exited is replaced; a ship's `-DryRun` takes none.
+- **Godot.** Every Godot the build, the smoke test and `-Playtest` start counts against the cap of 10 Godot instances on the PC (`tools\run-guards.ps1`);
+  `-Playtest` refuses its 7 bots (and stops its new server again) when they would pass it. Each Godot import or export has a 30-minute limit, after which
+  the Godot it started is stopped by its PID and the step fails.
 
 ## Skipping a duplicate test run
 
