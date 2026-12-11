@@ -20,6 +20,15 @@ public sealed partial class Hud
     /// </summary>
     public static readonly bool OldPointFade = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-fade") >= 0;
 
+    /// <summary><c>--old-point-pulse</c> (restore switch, classic-ui-1210 M5 re-review): the pulse multiplies the in-world opacity again (75 % x 35 % = 26 % at its lowest).</summary>
+    public static readonly bool OldPointPulse = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-pulse") >= 0;
+
+    /// <summary><c>--old-point-word</c> (restore switch, classic-ui-1210 M5): the NEW standard's world word at its size before M5 (44, <see cref="PointHudRules.OldWorldWordSize"/>).</summary>
+    public static readonly bool OldPointWord = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-word") >= 0;
+
+    /// <summary><c>--old-point-row</c> (restore switch, classic-ui-1210 M5): the corner row draws the NEW banners again under NEW point icons (default: SM1's triangles, boards 08 / 09).</summary>
+    public static readonly bool OldPointRow = Array.IndexOf(OS.GetCmdlineUserArgs(), "--old-point-row") >= 0;
+
     /// <summary><c>--point-icons original|new</c> (capture aid, not saved): the art for this run whatever the setting.</summary>
     static readonly PointIconMode? PointIconsArg = ReadPointIconsArg();
 
@@ -59,7 +68,7 @@ public sealed partial class Hud
     {
         if (_rowOriginal.Count == 0 || _rowMovie is null) return;
         int marker = _rowMarker;
-        _rowMarkDraw = _segNodes is not null && PointHudRules.RowRecolour(_opt.Points) is not null;   // b8b round 2 (review L1): not on the --old-hud-redraw path   // b8b: the added pieces too (they go to the add layer, not this segment)
+        _rowMarkDraw = _segNodes is not null && RowColours(_opt) is not null;   // b8b round 2 (review L1): not on the --old-hud-redraw path   // b8b: the added pieces too (they go to the add layer, not this segment)
         foreach (var (frameBase, at, frame, blink) in _rowOriginal)
         {
             _base = frameBase;
@@ -168,7 +177,7 @@ public sealed partial class Hud
                 var p = d.Points[pl.Index];
                 var look = LookOf(p);
                 BeginScaledAbout(pl.Pos, _opt.PartScale(HudPart.PointMarkers));
-                float alpha = look.Pulse ? ContestPulseNow : 1f, k;   // b8b rounds 3-4: the whole contested or capturing marker (art, word, bar) pulses
+                float pulse = look.Pulse ? ContestPulseNow : 1f, alpha = 1f, k;   // b8b rounds 3-4: the whole contested or capturing marker (art, word, bar) pulses
                 if (!pl.Pinned)
                 {
                     var (a, fade) = PointHudRules.DistanceFade(p.ViewDistance > 0f ? p.ViewDistance : p.Distance, OldPointFade);
@@ -179,22 +188,26 @@ public sealed partial class Hud
                 if (neu)
                 {
                     float box = (pl.Pinned ? PointHudRules.PinBox : PointHudRules.WorldBox) * k;
-                    float markerA = pl.Pinned ? 1f : PointHudRules.WorldMarkerAlpha, wordA = pl.Pinned ? 1f : PointHudRules.WorldWordAlpha;
+                    // classic-ui-1210 M5 re-review (owner 2026-12-11, decisions/2026-12-11-capture-pulse.md: "never below 35 %"): the pulse runs from each piece's own opacity down to 35 % shown,
+                    // not 35 % of it (the in-world standard's 75 % fell to 26 %); --old-point-pulse multiplies as before.
+                    float markerA = PointHudRules.PulseShown(pulse, alpha * (pl.Pinned ? 1f : PointHudRules.WorldMarkerAlpha), OldPointPulse) / MathF.Max(alpha, 1e-4f);
+                    float wordA = PointHudRules.PulseShown(pulse, alpha * (pl.Pinned ? 1f : PointHudRules.WorldWordAlpha), OldPointPulse) / MathF.Max(alpha, 1e-4f);
                     float top = pl.Pos.Y - box / 2f + PointHudRules.ArtTop / PointHudRules.ViewBox * box;
                     float bottom = pl.Pos.Y - box / 2f + PointHudRules.ArtBottom / PointHudRules.ViewBox * box;
                     float unit = box / PointHudRules.WorldBox;   // the editor's pixel offsets at the drawn size
                     float barW = 0.78f * box * pts.BarScale, barH = MathF.Max(4f, 0.07f * box) * pts.BarScale;
                     float barY = bottom + pts.BarOffset * unit + barH / 2f;
                     DrawBanner(p, look, pl.Pos, box, alpha * markerA);
-                    Word(look, pl.Pos.X, top + (pl.Pinned ? -4f * k : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.WorldWordSize * k, alpha * wordA);
+                    Word(look, pl.Pos.X, top + (pl.Pinned ? -4f * k : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : (OldPointWord ? PointHudRules.OldWorldWordSize : PointHudRules.WorldWordSize) * k, alpha * wordA);
                     Bar(look, new Vector2(pl.Pos.X, barY), barW, barH, alpha * markerA);
                 }
                 else
                 {
                     float kk = pl.Pinned ? ObjectiveMarkerRules.MarkerScale * k : k;
                     float unit = kk;
+                    alpha = PointHudRules.PulseShown(pulse, alpha, OldPointPulse);   // the ORIGINAL word and bar at full base: the pulse as before
                     float top = pl.Pos.Y - 30f * kk, bottom = pl.Pos.Y + 30f * kk;
-                    Word(look, pl.Pos.X, top + (pl.Pinned ? -2f * kk : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.WorldWordSize * 0.62f * k, alpha);
+                    Word(look, pl.Pos.X, top + (pl.Pinned ? -2f * kk : pts.LabelOffset * unit), pl.Pinned ? PointHudRules.PinWordSize * k : PointHudRules.OldWorldWordSize * 0.62f * k, alpha);
                     float barW = 62f * kk * pts.BarScale, barH = 9f * kk * pts.BarScale;
                     Bar(look, new Vector2(pl.Pos.X, bottom + (pl.Pinned ? 4f * kk : pts.BarOffset * unit) + barH / 2f), barW, barH, alpha);
                 }
@@ -235,9 +248,10 @@ public sealed partial class Hud
         if (look.BarFill <= 0f) return;
         float fill = DecoratorRules.CaptureBarFill(DecoratorRules.CaptureBarFrame(look.BarFill));
         var box = new Rect2(c.X - w / 2f, c.Y - h / 2f, w, h);
-        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, 0.85f * alpha));
+        // classic-ui-1210 M5 recheck (owner 2026-12-11, never below 35 %): the track and rim keep their 85 % / 90 % share but never under 35 % shown while the marker itself shows that much (ours)
+        DrawRect(box.Grow(1.5f), new Color(0.04f, 0.04f, 0.04f, PointHudRules.ShareFloored(0.85f, alpha, OldPointPulse)));
         DrawRect(new Rect2(box.Position, new Vector2(w * fill, h)), new Color(PC(look.Bar), alpha));
-        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, 0.9f * alpha), false, MathF.Max(1f, h * 0.18f));
+        DrawRect(box, new Color(0.73f, 0.70f, 0.63f, PointHudRules.ShareFloored(0.9f, alpha, OldPointPulse)), false, MathF.Max(1f, h * 0.18f));
     }
 
     /// <summary>The NEW standard: the layers of <see cref="PointHudRules.Layers"/> in one box (<paramref name="box"/> wide, centred), masks tinted with the muted slot colour; F to H take the font letter.</summary>

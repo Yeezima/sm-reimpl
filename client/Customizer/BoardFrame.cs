@@ -106,16 +106,20 @@ public static class BoardFrame
     static readonly System.Collections.Generic.Dictionary<int, ImageTexture> Sized = new();
     static System.Threading.Tasks.Task<Image>? _job;
     static int _jobWidth;
+    static readonly System.Collections.Generic.HashSet<int> Failed = new();
+    static bool _failLogged;
 
     /// <summary>
     /// The (patched, trimmed) picture resampled with Lanczos to <paramref name="pixelWidth"/> window pixels wide (its height in proportion), no mipmaps: drawn 1:1 it is sharp without the stair-stepped
     /// edges and the blur of a 0.4 mipmapped draw. M3 recheck U4: the resample runs on a worker thread, one at a time (a window being dragged gets the size it ends at); until it is ready this returns
-    /// null and the frame is drawn from the mipmapped picture. Two widths are kept.
+    /// null and the frame is drawn from the mipmapped picture. Two widths are kept. A width whose resample failed is not tried again (the mipmapped picture stays), and the
+    /// failure is logged once.
     /// </summary>
     public static ImageTexture? TextureAt(int pixelWidth)
     {
         if (pixelWidth < 16) return null;
         if (Sized.TryGetValue(pixelWidth, out var t)) return t;
+        if (Failed.Contains(pixelWidth) && _job is null) return null;
         if (_job is { IsCompleted: true } done)
         {
             if (done.IsCompletedSuccessfully && done.Result is { } img)
@@ -123,7 +127,12 @@ public static class BoardFrame
                 if (Sized.Count >= 2) Sized.Clear();
                 Sized[_jobWidth] = ImageTexture.CreateFromImage(img);
             }
-            else GD.PrintErr("board frame: the resample failed (" + done.Exception?.GetBaseException().Message + "); the mipmapped picture is drawn");
+            else
+            {
+                Failed.Add(_jobWidth);
+                if (!_failLogged) GD.PrintErr("board frame: the resample failed (" + done.Exception?.GetBaseException().Message + "); the mipmapped picture is drawn");
+                _failLogged = true;
+            }
             _job = null;
             if (Sized.TryGetValue(pixelWidth, out t)) return t;
         }
@@ -139,6 +148,12 @@ public static class BoardFrame
             });
         }
         return null;
+    }
+
+    /// <summary>Waits (at most <paramref name="timeoutMs"/>) for a resample still running, so no worker touches an image while the views leave the tree at quit.</summary>
+    public static void Join(int timeoutMs = 2000)
+    {
+        try { _job?.Wait(timeoutMs); } catch (AggregateException) { }
     }
 
     /// <summary>Window pixels per drawing unit of <paramref name="c"/> (the menus' content scale times the control's own transform; 1 in a match).</summary>
