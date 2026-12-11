@@ -288,7 +288,7 @@ public partial class NetworkView
     /// <summary>The creator's BACK: to CHOOSE LOADOUT when that opened it (classic-ui-m2), else to the Esc menu it was opened from, else (opened by itself on death, or a test aid with the creator hidden) the menu closes.</summary>
     void PickerBack()
     {
-        if (_pickerChoose is not null && _pickerCreator?.Visible == true) ShowPickerChoose();
+        if (_pickerChoose is not null && _pickerCreator?.Visible == true) ShowPickerChoose(keep: true);   // review C6: back on the loadout that was edited
         else if (_pickerMenu is not null && _pickerCreator?.Visible == true) ShowPickerMenu();
         else ClosePicker();
     }
@@ -300,14 +300,21 @@ public partial class NetworkView
         else ClosePicker();
     }
 
-    /// <summary>Shows CHOOSE LOADOUT (from LOADOUT, or back from the Armoury: the choices are read again, an edit may have changed them).</summary>
-    void ShowPickerChoose()
+    /// <summary>
+    /// Shows CHOOSE LOADOUT (from LOADOUT, or back from the Armoury with <paramref name="keep"/>: the choices are read again, an edit may have changed them, and the choice shown before stays). The page names
+    /// classes by the own side (review nit 8: the Armoury's faction tabs may have turned the shared preview to the other side).
+    /// </summary>
+    void ShowPickerChoose(bool keep = false)
     {
         if (_pickerChoose is null) return;
         if (_pickerMenu is not null) _pickerMenu.Visible = false;
-        if (_pickerCreator is not null) _pickerCreator.Visible = false;
         if (_pickerAppearance is not null) _pickerAppearance.Visible = false;
-        _pickerChoose.Open();
+        if (_pickerCreator is not null)
+        {
+            _pickerCreator.Visible = false;
+            if (_client is not null) _pickerCreator.SetPreviewRace(_client.Predicted.Team == Team.Chaos ? SmContent.CustomizationCatalog.Chaos : SmContent.CustomizationCatalog.SpaceMarine);
+        }
+        _pickerChoose.Open(keep);
     }
 
     /// <summary>EDIT IN ARMOURY: the Armoury on the chosen loadout's CLASS tab; its BACK returns here.</summary>
@@ -326,7 +333,7 @@ public partial class NetworkView
     {
         Defaults = () => _pickerCreator?.DefaultChoices() ?? [],
         Customs = () => _pickerCreator?.CustomChoices() ?? [],
-        Preview = sel => _pickerCreator!.PreviewOf(sel),
+        Preview = sel => _pickerCreator?.PreviewOf(sel) ?? new CreatorView.LoadoutPreview(sel, "", "", null, "", [], [], true),   // review nit 4: the art retry may run in the frame the picker closed
         Active = () => _pickerCreator?.ActiveSelection ?? SmContent.Customization.Selection.DefaultFor(ProfileStore.FirstRole(services.Catalog!)),
         ArtReady = () => _pickerCreator?.PreviewArtReady ?? true,
         Heading = () => _client is null ? "" : SideName(_client.Predicted.Team) + " / " + (_client.Match.Mode == GameMode.SeizeGround ? "Seize Ground" : "Annihilation"),
@@ -338,8 +345,9 @@ public partial class NetworkView
         UseNextSpawn = sel =>
         {
             if (_pickerCreator is not null) _pickerCreator.ActivateFailed = false;
-            string line = ActivateFromPicker(sel);
-            return (_pickerCreator?.ActivateFailed != true, line);
+            string full = ActivateFromPicker(sel);
+            bool ok = _pickerCreator?.ActivateFailed != true;
+            return (ok, ok ? PickerRules.NextSpawnLine(ClassDisplayName(_sentClass), _lastSaveError is not null) : full, full);   // review C3: the page's short line; the whole one in its tooltip and the banner
         },
         Deploy = sel => TryDeploy(sel, out string message) ? (true, message) : (false, message),
     };
@@ -644,7 +652,7 @@ public partial class NetworkView
             double after = _aidPickerDemoAfter;
             if (_connectedFor >= after) { _demoOpened = true; OpenPicker(forced: true); }
         }
-        // --picker-loadout (screenshot aid): a second after the Esc menu opened, its LOADOUT row is pressed (the Armoury over the match).
+        // --picker-loadout (screenshot aid): a second after the Esc menu opened, its LOADOUT row is pressed (CHOOSE LOADOUT in Classic PvP, the Armoury in Musou Mode, Warfront or under --old-loadout-picker).
         if (!_demoLoadoutShown && _pickerMenu is not null && _pickerCreator is not null && CmdFlag("picker-loadout") && _connectedFor - _pickerOpenedAt >= 1.0) { _demoLoadoutShown = true; ShowPickerLoadout(); }
         // --picker-leave: a second and a half after the picker opened, as if LEAVE MATCH had been confirmed (back to the front end).
         if (_pickerCreator is not null && _pickerForced && _aidPickerLeave && LeaveToMenu is not null && _connectedFor - _pickerOpenedAt >= 1.5) { LeaveMatchNow(); return; }

@@ -25,8 +25,8 @@ public sealed class ChooseLoadoutSource
     public required Func<bool> DeployRespawnsNow { get; init; }
     public required Action Back { get; init; }
     public required Action<Selection> Edit { get; init; }
-    /// <summary>USE NEXT SPAWN: stages the loadout for the next respawn; the page stays. The line to show (what happens, or why not).</summary>
-    public required Func<Selection, (bool Ok, string Line)> UseNextSpawn { get; init; }
+    /// <summary>USE NEXT SPAWN: stages the loadout for the next respawn; the page stays. The page's short line (what happens, or why not) and the whole text (its tooltip; the banner says it too).</summary>
+    public required Func<Selection, (bool Ok, string Line, string Full)> UseNextSpawn { get; init; }
     /// <summary>DEPLOY: sends it (a living Classic player dies and respawns with it); the picker closes on success, else the refusal is shown.</summary>
     public required Func<Selection, (bool Ok, string Line)> Deploy { get; init; }
 }
@@ -44,12 +44,12 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     readonly Label _defaultsHead = new() { Name = "DefaultsHeader", MouseFilter = MouseFilterEnum.Ignore }, _customsHead = new() { Name = "CustomsHeader", MouseFilter = MouseFilterEnum.Ignore };
     readonly Label _wargearHead = new() { Name = "WargearHeader", MouseFilter = MouseFilterEnum.Ignore }, _perksHead = new() { Name = "PerksHeader", MouseFilter = MouseFilterEnum.Ignore };
     readonly Label _thisLifeTag = new() { Name = "ThisLifeTag", MouseFilter = MouseFilterEnum.Ignore }, _nextTag = new() { Name = "NextSpawnTag", MouseFilter = MouseFilterEnum.Ignore };
-    readonly Label _thisLife = new() { Name = "ThisLife", MouseFilter = MouseFilterEnum.Ignore, ClipText = true }, _next = new() { Name = "NextSpawn", MouseFilter = MouseFilterEnum.Ignore, ClipText = true };
+    readonly Label _thisLife = new() { Name = "ThisLife", MouseFilter = MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis }, _next = new() { Name = "NextSpawn", MouseFilter = MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
     readonly Label _previewTag = new() { Name = "PreviewTag", MouseFilter = MouseFilterEnum.Ignore, ClipText = true }, _previewName = new() { Name = "PreviewName", MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Right, ClipText = true };
     readonly Label _previewClass = new() { Name = "PreviewClass", MouseFilter = MouseFilterEnum.Ignore, ClipText = true };
     readonly TextureRect _previewEmblem = new() { Name = "PreviewEmblem", MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
     readonly Label _note = new() { Name = "DeployNote", MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center };
-    readonly Label _status = new() { Name = "Status", MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, ClipText = true };
+    readonly Label _status = new() { Name = "Status", MouseFilter = MouseFilterEnum.Pass, HorizontalAlignment = HorizontalAlignment.Center, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };   // review C3: one line; the whole text in its tooltip
     readonly Label _emptyNote = new() { Name = "EmptyNote", MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.WordSmart };
     readonly ColorRect _divider = new() { Name = "Divider", MouseFilter = MouseFilterEnum.Ignore, Color = new Color(0.55f, 0.55f, 0.52f, 0.35f) };
     readonly ColorRect[] _rules = Enumerable.Range(0, 4).Select(i => new ColorRect { Name = "Rule" + i, MouseFilter = MouseFilterEnum.Ignore, Color = new Color(0.55f, 0.55f, 0.52f, 0.35f) }).ToArray();
@@ -61,6 +61,9 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     Selection _selected;
     CreatorView.LoadoutPreview? _preview;
     double _statusUntil, _artRetry;
+    bool? _shownDeployNow; string? _shownThisLife;   // review C1: what the consequence line and THIS LIFE were written for
+    Button? _hover;   // review C4: the class row under the pointer (its own labels turn dark on the gold hover plate)
+    bool _pressByMouse;   // review B1: the choice's last press came from the mouse (a key or pad press moves the focus to the footer)
     float _s = 1f;
     Func<Rect2, Rect2>? _r;
 
@@ -70,6 +73,11 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     public IReadOnlyList<Button> DefaultButtons => _defaults.Select(d => d.B).ToList();
     public IReadOnlyList<Button> CustomButtons => _customs.Select(c => c.B).ToList();
     public string StatusText => _status.Visible ? _status.Text : "";
+    /// <summary>Whether a line fits the status box on one line at its size (review C3; the self-test).</summary>
+    public bool StatusFits(string line) => _status.Size.X > 0f && _status.GetThemeFont("font").GetStringSize(UiText.AsWritten(line), HorizontalAlignment.Left, -1, _status.GetThemeFontSize("font_size")).X <= _status.Size.X + 0.5f;
+    /// <summary>Whether DEPLOY's consequence line fits its box (review C2; the self-test).</summary>
+    public bool NoteFits => _note.Size.X > 0f && _note.GetThemeFont("font").GetStringSize(_note.Text, HorizontalAlignment.Left, -1, _note.GetThemeFontSize("font_size")).X <= _note.Size.X + 0.5f;
+    public Rect2 NoteRect => _note.GetRect();
     public string NoteText => _note.Visible ? _note.Text : "";
     public string ThisLifeText => _thisLife.Text;
     public string NextSpawnText => _next.Text;
@@ -117,19 +125,31 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         var b = new Button { Name = name, FocusMode = FocusModeEnum.All, ClipText = false, Text = c.Selection.Kind == SelectionKind.Custom ? c.Selection.Slot.ToString("00") : "" };
         var sel = c.Selection;
         b.FocusEntered += () => Show(sel);
-        b.Pressed += () => Show(sel);
+        // Review B1: the focus is the selection, so a key or pad press on a choice takes the focus to the footer's action (USE NEXT SPAWN; EDIT IN ARMOURY when the choice cannot be used) and keeps the choice.
+        b.GuiInput += e => { if (e is InputEventMouseButton) _pressByMouse = true; else if (e.IsActionPressed("ui_accept")) _pressByMouse = false; };
+        b.Pressed += () => { Show(sel); if (!_pressByMouse) FooterAction().GrabFocus(); _pressByMouse = false; };
+        // Review C4: the class rows' own labels follow the gold hover plate (dark on gold).
+        b.MouseEntered += () => { _hover = b; PaintChoice(b, c, c.Selection == _selected, c.Selection == _src.Active()); };
+        b.MouseExited += () => { if (_hover == b) _hover = null; PaintChoice(b, c, c.Selection == _selected, c.Selection == _src.Active()); };
         if (c.Selection.Kind == SelectionKind.Custom)
-            UiTooltip.Attach(b, c.Empty ? $"Custom {sel.Slot}: empty. Fill it in the Armoury." : $"Custom {sel.Slot}: {(c.Name.Length > 0 ? "\"" + c.Name + "\" - " : "")}{c.ClassName}");
+            UiTooltip.Attach(b, c.Empty ? $"Custom {sel.Slot}: empty. Fill it in the Armoury." : c.Unavailable ? $"Custom {sel.Slot}: {c.ClassName}, unavailable here" : $"Custom {sel.Slot}: {(c.Name.Length > 0 ? "\"" + c.Name + "\" - " : "")}{c.ClassName}");
         AddChild(b);
         return b;
     }
 
-    /// <summary>Opens the page on the active loadout, its row or chip focused.</summary>
-    public void Open()
+    /// <summary>The footer action a press on a choice leads to: USE NEXT SPAWN, or EDIT IN ARMOURY when the shown choice cannot be used (empty, or unavailable in this content profile).</summary>
+    public Button FooterAction() => _preview is { Usable: true } ? UseNextButton : EditButton;
+
+    /// <summary>
+    /// Opens the page on the active loadout, its row or chip focused; with <paramref name="keep"/> (back from EDIT IN ARMOURY, review C6) on the choice shown before, unless that slot is now empty or cannot be used
+    /// here (then the active one).
+    /// </summary>
+    public void Open(bool keep = false)
     {
         Visible = true;
-        _selected = _src.Active();
+        if (!keep) _selected = _src.Active();
         Rebuild();
+        if (keep && _preview is not { Usable: true }) { _selected = _src.Active(); Show(_selected); }
         ButtonOf(_selected)?.FocusLater();
     }
 
@@ -152,21 +172,39 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     {
         string heading = UiText.Caps(_src.Heading());
         if (Heading != heading) { Heading = heading; CallDeferred(nameof(PlaceAgain)); }
-        _thisLife.Text = UiText.Row(_src.ThisLife()); _next.Text = UiText.Row(_src.NextSpawn());
+        _shownThisLife = _src.ThisLife(); _shownDeployNow = _src.DeployRespawnsNow();
+        _thisLife.Text = UiText.Row(_shownThisLife); _next.Text = UiText.Row(_src.NextSpawn());
         bool empty = _preview?.Empty ?? true;
-        UseNextButton.Disabled = empty; DeployButton.Disabled = empty;
-        _note.Text = UiText.Small(_src.DeployRespawnsNow() ? "Respawn now with this loadout" : "Deploys at your next respawn");
+        string unavailable = _preview?.Unavailable ?? "";
+        bool usable = _preview is { Usable: true };
+        // Review C7: a disabled plate takes no focus (Godot draws the focus box over a focused disabled button); a focus on it moves to the footer's other action.
+        foreach (var b in new[] { UseNextButton, DeployButton })
+        {
+            if (!usable && b.HasFocus()) EditButton.GrabFocus();
+            b.Disabled = !usable; b.FocusMode = usable ? FocusModeEnum.All : FocusModeEnum.None;
+        }
+        // Review C2: a short consequence over DEPLOY, only when DEPLOY can be pressed.
+        _note.Text = UiText.Small(_shownDeployNow == true ? "Respawn now" : "At your next respawn");
+        _note.Visible = usable && !_status.Visible;
         var active = _src.Active();
         foreach (var (b, c) in _defaults.Concat(_customs)) PaintChoice(b, c, c.Selection == _selected, c.Selection == active);
         string tag = _selected.Kind == SelectionKind.Custom ? $"Custom {_selected.Slot:00}" : "Class defaults";
         _previewTag.Text = UiText.Caps(tag + " / " + "Preview");
-        _previewName.Text = _preview?.Name ?? "";   // as typed (owner: names as typed everywhere)
+        _previewName.Text = unavailable.Length > 0 ? UiText.Small("Unavailable here") : _preview?.Name ?? "";   // as typed (owner: names as typed everywhere)
         _previewClass.Text = empty ? UiText.Caps("Empty slot") : UiText.Caps(_preview!.ClassName);
+        _previewClass.AddThemeColorOverride("font_color", unavailable.Length > 0 ? UiText.Off : UiText.HeaderGold);
         _previewEmblem.Texture = !empty && _preview!.Emblem is { } em ? ConceptArt.Get(em) : null;
-        _previewEmblem.Modulate = UiText.Bone;
-        _emptyNote.Text = empty ? UiText.Small($"Custom {_selected.Slot} is empty. Choose a class for it in the Armoury (Edit in Armoury).") : "";
-        _emptyNote.Visible = empty;
-        foreach (var l in new Control[] { _wargearHead, _perksHead, _rules[2], _rules[3] }) l.Visible = !empty;
+        _previewEmblem.Modulate = unavailable.Length > 0 ? UiText.Off : UiText.Bone;
+        // added content E2 (review B2): a saved loadout this content profile does not play says why, with no gear.
+        _emptyNote.Text = empty ? UiText.Small($"Custom {_selected.Slot} is empty. Choose a class for it in the Armoury (Edit in Armoury).")
+            : unavailable.Length > 0 ? UiText.Small($"Unavailable here. {unavailable} The loadout is kept; switch Content to Extended to use it.") : "";
+        _emptyNote.Visible = !usable;
+        foreach (var l in new Control[] { _wargearHead, _perksHead, _rules[2], _rules[3] }) l.Visible = usable;
+        // Review B1: the footer's way back up is the shown choice; the bottom chips lead down to the footer's action.
+        if (ButtonOf(_selected) is { } shown) foreach (var f in new[] { BackButton, EditButton, UseNextButton, DeployButton }) f.FocusNeighborTop = f.GetPathTo(shown);
+        var action = FooterAction();
+        foreach (var (b, _) in _customs.Skip(5)) b.FocusNeighborBottom = b.GetPathTo(action);
+        PlacePreviewClass();
     }
 
     /// <summary>The plate of a choice: gold when it is the one shown, steel otherwise; the active loadout's star; an empty slot's number in the off grey.</summary>
@@ -174,19 +212,20 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     {
         if (b.HasMeta("dark") && b.HasMeta("gold") && b.GetMeta("dark").As<StyleBox>() is { } dark && b.GetMeta("gold").As<StyleBox>() is { } gold)
             foreach (var st in new[] { "normal", "hover", "focus", "disabled" }) b.AddThemeStyleboxOverride(st, selected ? gold : st == "hover" ? gold : dark);
-        var ink = selected ? UiText.InkOnGold : c.Empty ? UiText.Off : UiText.Bone;
+        bool lit = selected || b == _hover;   // review C4: on the gold hover plate the row's own labels are dark too (owner: dark on gold)
+        var ink = selected ? UiText.InkOnGold : c.Empty || c.Unavailable ? UiText.Off : UiText.Bone;   // added content E2: a loadout not played here in the off grey
         foreach (var col in new[] { "font_color", "font_focus_color", "font_disabled_color" }) b.AddThemeColorOverride(col, ink);
         foreach (var col in new[] { "font_hover_color", "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(col, UiText.InkOnGold);
-        if (b.GetNodeOrNull<Label>("Name") is { } name) name.AddThemeColorOverride("font_color", ink);
-        if (b.GetNodeOrNull<TextureRect>("Emblem") is { } em) em.Modulate = selected ? UiText.InkOnGold : UiText.Bone;
-        if (b.GetNodeOrNull<Control>("ActiveStar") is { } star) { star.Visible = active; star.Modulate = selected ? UiText.InkOnGold : Colors.White; }
-        if (b.GetNodeOrNull<Label>("ActiveWord") is { } word) { word.Visible = active; word.AddThemeColorOverride("font_color", selected ? UiText.InkOnGold : UiText.Muted); }
+        if (b.GetNodeOrNull<Label>("Name") is { } name) name.AddThemeColorOverride("font_color", lit ? UiText.InkOnGold : ink);
+        if (b.GetNodeOrNull<TextureRect>("Emblem") is { } em) em.Modulate = lit ? UiText.InkOnGold : UiText.Bone;
+        if (b.GetNodeOrNull<Control>("ActiveStar") is { } star) { star.Visible = active; star.Modulate = lit ? UiText.InkOnGold : Colors.White; }
+        if (b.GetNodeOrNull<Label>("ActiveWord") is { } word) { word.Visible = active; word.AddThemeColorOverride("font_color", lit ? UiText.InkOnGold : UiText.Muted); }
     }
 
     void PressUseNext()
     {
-        var (ok, line) = _src.UseNextSpawn(_selected);
-        Say(line, ok ? 6.0 : 8.0);
+        var (ok, line, full) = _src.UseNextSpawn(_selected);
+        Say(line, ok ? 6.0 : 8.0, full);
         RefreshState();
     }
 
@@ -196,19 +235,22 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         if (!ok) Say(line, 8.0);
     }
 
-    /// <summary>A line over the actions for a few seconds (what USE NEXT SPAWN did, a refusal, a save failure).</summary>
-    public void Say(string line, double seconds)
+    /// <summary>A line over the actions for a few seconds (what USE NEXT SPAWN did, a refusal, a save failure): one line in its box, the whole text (<paramref name="full"/>, else the line) in its tooltip (review C3).</summary>
+    public void Say(string line, double seconds, string? full = null)
     {
         _status.Text = UiText.AsWritten(line);
+        _status.TooltipText = UiText.AsWritten(full is { Length: > 0 } ? full : line);
         _statusUntil = Time.GetTicksMsec() / 1000.0 + seconds;
-        _status.Visible = line.Length > 0; _note.Visible = !_status.Visible;
+        _status.Visible = line.Length > 0; _note.Visible = !_status.Visible && _preview is { Usable: true };
     }
 
     public override void _Process(double delta)
     {
         base._Process(delta);
         if (!Visible) return;
-        if (_status.Visible && Time.GetTicksMsec() / 1000.0 > _statusUntil) { _status.Visible = false; _note.Visible = true; }
+        if (_status.Visible && Time.GetTicksMsec() / 1000.0 > _statusUntil) { _status.Visible = false; _note.Visible = _preview is { Usable: true }; }
+        // Review C1: the player died or respawned with the page open: DEPLOY's consequence and THIS LIFE are written again.
+        if (_shownDeployNow is { } shown && (shown != _src.DeployRespawnsNow() || _shownThisLife != _src.ThisLife())) RefreshState();
         if (_artRetry < double.MaxValue && (_artRetry -= delta) <= 0) Show(_selected);   // the install's pictures were still loading: the engraved fallbacks until they are in
     }
 
@@ -220,6 +262,17 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
     }
 
     void PlaceAgain() { if (IsInsideTree()) Place(); }
+
+    /// <summary>The board y of DEPLOY's consequence and the status line: inside the tray, clear of its painted upper edge (review C2).</summary>
+    const float NoteY = 742f;
+
+    /// <summary>The preview's class name: right of the emblem, or at the column's left edge when there is no emblem (an empty slot: review nit 2).</summary>
+    void PlacePreviewClass()
+    {
+        if (_r is not { } R) return;
+        float x = _previewEmblem.Texture is null ? 788f : 858f;
+        HostScreens.Place(_previewClass, R(HostScreens.V(x, 286f, 1388f - x, 46f)), UiText.Role.Header);
+    }
 
     protected override bool PlaceOwn(Func<Rect2, Rect2> R, float s)
     {
@@ -250,14 +303,15 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         HostScreens.Place(_previewTag, B(788f, 246f, 400f, 28f), UiText.Role.Tag); _previewTag.AddThemeColorOverride("font_color", UiText.HeaderGold);
         HostScreens.Place(_previewName, B(1100f, 246f, 288f, 28f), UiText.Role.Small); _previewName.AddThemeColorOverride("font_color", UiText.Muted);
         var em = B(792f, 286f, 52f, 46f); _previewEmblem.Position = em.Position; _previewEmblem.Size = em.Size;
-        HostScreens.Place(_previewClass, B(858f, 286f, 530f, 46f), UiText.Role.Header); _previewClass.AddThemeColorOverride("font_color", UiText.HeaderGold);
+        PlacePreviewClass();
         HostScreens.Place(_emptyNote, B(788f, 354f, 600f, 120f), UiText.Role.Small); _emptyNote.VerticalAlignment = VerticalAlignment.Top; _emptyNote.AddThemeColorOverride("font_color", UiText.Muted);
         // The footer: BACK at the tray's left, EDIT IN ARMOURY (ours) beside it, USE NEXT SPAWN and DEPLOY at the right; DEPLOY's consequence over it.
         void Foot(Button b, Rect2 r) { b.Position = r.Position; b.Size = r.Size; HostScreens.StyleFooterPlate(b, s); }
         Foot(BackButton, B(188f, 769f, 167f, 53f)); Foot(EditButton, B(371f, 769f, 355f, 53f)); Foot(UseNextButton, B(742f, 769f, 288f, 53f)); Foot(DeployButton, B(1046f, 769f, 246f, 53f));
-        HostScreens.Place(_note, B(1038f, 724f, 263f, 26f), UiText.Role.Small); _note.AddThemeColorOverride("font_color", UiText.Muted);   // just above the tray's edge
-        HostScreens.Place(_status, B(742f, 724f, 558f, 26f), UiText.Role.Small); _status.AddThemeColorOverride("font_color", UiText.Bone);
-        if (!_status.Visible) _note.Visible = true;
+        // Review C2: inside the tray, under its painted edge and over the plates: the consequence centred on DEPLOY at its width, the status line over USE NEXT SPAWN and DEPLOY.
+        HostScreens.Place(_note, B(1046f, NoteY, 246f, 24f), UiText.Role.Small); _note.AddThemeColorOverride("font_color", UiText.Muted);
+        HostScreens.Place(_status, B(742f, NoteY, 550f, 24f), UiText.Role.Small); _status.AddThemeColorOverride("font_color", UiText.Bone);
+        if (!_status.Visible) _note.Visible = _preview is { Usable: true };
         LayoutPreview();
         return true;
     }

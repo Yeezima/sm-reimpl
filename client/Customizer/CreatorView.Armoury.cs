@@ -861,8 +861,9 @@ public sealed partial class CreatorView
         }
         foreach (var old in row.GetChildren().OfType<Node>().Where(n => n.HasMeta("arm_card")).ToList()) { row.RemoveChild(old); old.QueueFree(); }
         if (icon == "glyph-perk" && _armIds.TryGetValue(row.Text.ToUpperInvariant(), out var wargearId)) icon = "install:" + wargearId;   // a weapon or grenade of the install: its own silhouette
-        // classic-ui-m2 (board 10-armoury-empty): the explicit None of an optional weapon (the second primary) wears the socket and dash; the fixed None of the jump pack classes the padlock.
-        if (!UiSlice1.Old && _step == Step.Weapons && icon == "glyph-perk") icon = lower.StartsWith("none (jump", StringComparison.Ordinal) ? FixedNoneGlyph : lower == "none" || lower.StartsWith("none (", StringComparison.Ordinal) ? EmptySlotGlyphs.None : icon;
+        // classic-ui-m2 (board 10-armoury-empty; review C5: by the row's fixed state, LoadoutRows.MarkOf): a None the class fixes (the jump pack classes' primary, the Devastator's melee) wears the padlock, a None the player may choose the socket and dash.
+        if (!UiSlice1.Old && _step == Step.Weapons && icon == "glyph-perk" && row.HasMeta("none_mark"))
+            icon = (LoadoutRows.NoneMark)row.GetMeta("none_mark").AsInt32() switch { LoadoutRows.NoneMark.Padlock => FixedNoneGlyph, LoadoutRows.NoneMark.SocketDash => EmptySlotGlyphs.None, _ => icon };
         if (icon is not null && ArmIcon(icon, "glyph-perk") is { } tex)
         {
             var pic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = chosen && _armSilhouettes.Contains(tex) ? ArmDark : ArmInk(tex) }.With(t => t.SetMeta("arm_card", true));

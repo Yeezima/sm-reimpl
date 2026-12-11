@@ -17,11 +17,20 @@ public partial class CreatorView
     /// <summary>One line of a preview: its slot word ("SIDEARM", "PERK 1"), the item ("Bolt Pistol", "No Perk"), its picture and the ink to draw it in, and whether the slot is a genuinely empty, available one.</summary>
     public sealed record PreviewLine(string Caption, string Value, Texture2D? Icon, Color Ink, bool Empty);
 
-    /// <summary>A loadout as CHOOSE LOADOUT shows it: the class (name and emblem), the slot's own name (as typed; empty for DEFAULTS or an unnamed slot), the wargear and the perk lines; <c>Empty</c> for a slot with no class.</summary>
-    public sealed record LoadoutPreview(Selection Selection, string Role, string ClassName, string? Emblem, string Name, IReadOnlyList<PreviewLine> Wargear, IReadOnlyList<PreviewLine> Perks, bool Empty);
+    /// <summary>
+    /// A loadout as CHOOSE LOADOUT shows it: the class (name and emblem), the slot's own name (as typed; empty for DEFAULTS or an unnamed slot), the wargear and the perk lines; <c>Empty</c> for a slot with no class;
+    /// <c>Unavailable</c> the reason a saved loadout is not played in this content profile (added content E2: a saved Ork loadout in Faithful; empty when it is playable). Only a <see cref="Usable"/> one is used or deployed.
+    /// </summary>
+    public sealed record LoadoutPreview(Selection Selection, string Role, string ClassName, string? Emblem, string Name, IReadOnlyList<PreviewLine> Wargear, IReadOnlyList<PreviewLine> Perks, bool Empty, string Unavailable = "")
+    {
+        public bool Usable => !Empty && Unavailable.Length == 0;
+    }
 
-    /// <summary>A choice of the quick pick: a DEFAULTS role or a custom slot (its class name, emblem, the slot's name as typed, empty or not).</summary>
-    public sealed record LoadoutChoice(Selection Selection, string ClassName, string? Emblem, string Name, bool Empty);
+    /// <summary>A choice of the quick pick: a DEFAULTS role or a custom slot (its class name, emblem, the slot's name as typed, empty or not, unavailable in this content profile or not).</summary>
+    public sealed record LoadoutChoice(Selection Selection, string ClassName, string? Emblem, string Name, bool Empty, bool Unavailable = false);
+
+    /// <summary>added content E2 (classic-ui-m2 review B2): a loadout this content profile does not play (a saved Ork slot, or the Ork DEFAULTS, in Faithful): kept in the profile, never offered as usable.</summary>
+    bool NotPlayedHere(Selection selection) => LoadoutAvailability.Unavailable(_session.Working, selection, _services.Content) || Unavailable(selection);
 
     /// <summary>The class emblem of a role on the side the preview shows (the Armoury's own: the owner's emblems, the Ork Boy's solid glyph).</summary>
     public string? ClassEmblem(string role)
@@ -46,7 +55,7 @@ public partial class CreatorView
             var c = _session.Working.ClassAt(slot);
             if (c is null) { list.Add(new LoadoutChoice(Selection.CustomSlot(slot), "", null, "", true)); continue; }
             string cls = OrkLoadout.IsOrk(c.Role) ? OrkLoadout.ClassName : LoadoutRows.ClassName(_catalog, c.Role, _previewRace);
-            list.Add(new LoadoutChoice(Selection.CustomSlot(slot), cls, ClassEmblem(c.Role), OwnName(c), false));
+            list.Add(new LoadoutChoice(Selection.CustomSlot(slot), cls, ClassEmblem(c.Role), OwnName(c), false, NotPlayedHere(Selection.CustomSlot(slot))));
         }
         return list;
     }
@@ -61,8 +70,15 @@ public partial class CreatorView
     /// <summary>The SLOTS tab's chips (the self-test reads their lines).</summary>
     public IReadOnlyList<Button> SlotChips => _strip.Chips;
 
-    /// <summary>The saved active loadout (what the next spawn uses as far as the profile knows).</summary>
-    public Selection ActiveSelection => LoadoutEdits.Active(_session.Saved, _catalog, out _);
+    /// <summary>The saved active loadout (what the next spawn uses as far as the profile knows); one this content profile does not play falls back to the first class's DEFAULTS, as the editor's open loadout does (added content E2).</summary>
+    public Selection ActiveSelection
+    {
+        get
+        {
+            var active = LoadoutEdits.Active(_session.Saved, _catalog, out _);
+            return LoadoutAvailability.Unavailable(_session.Saved, active, _services.Content) || Unavailable(active) ? Selection.DefaultFor(ProfileStore.FirstRole(_catalog)) : active;
+        }
+    }
 
     /// <summary>Whether the install's pictures are loaded (until then a preview shows the engraved fallbacks; the page asks again).</summary>
     public bool PreviewArtReady => _armArt is { Ready: true } || _armArt is { Error.Length: > 0 };
@@ -81,6 +97,7 @@ public partial class CreatorView
             string cls = role.Length == 0 ? "" : OrkLoadout.IsOrk(role) ? OrkLoadout.ClassName : LoadoutRows.ClassName(_catalog, role, _previewRace);
             string name = selection.Kind == SelectionKind.Custom && OpenClass is { } oc ? OwnName(oc) : "";
             if (IsEmpty) return new LoadoutPreview(selection, "", "", null, "", [], [], true);
+            if (NotPlayedHere(selection)) return new LoadoutPreview(selection, role, cls, ClassEmblem(role), name, [], [], false, LoadoutAvailability.Reason(_services.Content));   // added content E2: the reason, no gear
             var detail = ArmouryDetail();
             var wargear = new List<PreviewLine>(); var perks = new List<PreviewLine>();
             foreach (var slot in detail.Slots ?? [])

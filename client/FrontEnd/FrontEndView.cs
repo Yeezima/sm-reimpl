@@ -529,7 +529,7 @@ public sealed partial class FrontEndView : Control
             Heading = () => "Space Marines / Seize Ground", ThisLife = () => "Tactical Marine", NextSpawn = ActiveName, DeployRespawnsNow = () => true,
             Back = () => { ChooseDemo!.Visible = false; ShowMainMenu(); },
             Edit = sel => GD.Print($"choose loadout demo: EDIT IN ARMOURY {sel}"),
-            UseNextSpawn = sel => (false, "Not in a match: nothing is sent (screenshot aid)."),
+            UseNextSpawn = sel => (false, "Not in a match: nothing sent", "Not in a match: nothing is sent (screenshot aid)."),
             Deploy = sel => (false, "Not in a match: nothing is sent (screenshot aid)."),
         }) { Name = "ChooseLoadoutDemo" };
         AddChild(page);
