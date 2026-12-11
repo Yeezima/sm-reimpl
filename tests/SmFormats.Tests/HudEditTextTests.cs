@@ -57,9 +57,9 @@ public class HudEditTextTests
         Assert.Contains("UiText.Role.Title", body);
         Assert.Contains("UiText.Role.Tag", body);
         // Wider for the ramp's rows; the old widths under the switch.
-        Assert.Contains("(UiText.Old ? 640f : 810f) * k", points);
-        Assert.Contains("UiText.Old ? 250f : 330f * K", points);   // review C2 (room for "Capturing: Enemy"), N2 (the old column unscaled)
-        Assert.Contains("UiText.Old ? 90f : 124f * K", points);
+        Assert.Contains("UiText.Old ? 640f * k : 810f * MathF.Max(k, RowPx / (float)UiType.Value)", points);
+        Assert.Contains("UiText.Old ? 250f : MathF.Ceiling(LongestRowLabel() + 0.8f * RowPx)", points);   // review C2 (the longest label, "Capturing: Enemy", plus the inset, at the rows' own size), N2 (the old column unscaled)
+        Assert.Contains("UiText.Old ? 90f : 124f * RowPx / UiType.Value", points);
         // Group headers are ramp headers (the old 20-unit row face behind the switch).
         Assert.Contains("UiText.Apply(l, UiText.Role.Header)", points);
     }

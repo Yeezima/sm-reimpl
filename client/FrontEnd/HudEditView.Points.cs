@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using SmClient.Customizer;
 using SmClient.Customizer.Model;
@@ -147,11 +148,27 @@ public sealed partial class HudEditView
     }
 
     /// <summary>The rows' label and value columns (classic-ui-1210 M5: room for the ramp's row words, "Capturing: Enemy" the longest; 250 / 90 before M5) in this view's pixels.</summary>
-    internal float LabelColumn => UiText.Old ? 250f : 330f * K;
-    float ValueColumn => UiText.Old ? 90f : 124f * K;
+    internal float LabelColumn => UiText.Old ? 250f : MathF.Ceiling(LongestRowLabel() + 0.8f * RowPx);
+    float ValueColumn => UiText.Old ? 90f : 124f * RowPx / UiType.Value;
+
+    /// <summary>
+    /// The rows' own text size in this view's pixels (the steel rows take it from the menu theme, which a match does not scale with the view: about 30 px at 1600 x 900 in a match, 25 window px
+    /// from the menu); the label and value columns follow it, not the view (the M5 capture in a match showed "Capturing: Enemy" cut by a column scaled with the view).
+    /// </summary>
+    internal static int RowPx => Math.Max(8, UiKit.Theme.GetFontSize("font_size", Steel.LabelType));
+
+    /// <summary>The widest row label of the panel at <see cref="RowPx"/> (the colour slots' names, "Capturing: Enemy" the longest, and the slider rows').</summary>
+    internal static float LongestRowLabel()
+    {
+        var font = UiText.FontOf(UiText.Role.Row);
+        float w = 0f;
+        foreach (var t in SlotNames.Values.Concat(new[] { "Standard scale", "Label offset", "Marker scale", "Edge inset", "Bar offset", "Position X", "Position Y", "Row scale", "Visibility", "Intensity", "Pulse speed" }))
+            w = MathF.Max(w, font.GetStringSize(UiText.Row(t), HorizontalAlignment.Left, -1, RowPx).X);
+        return w;
+    }
 
     /// <summary>The panel's width (classic-ui-1210 M5: 780 units for the ramp's rows; 640 before M5), at most 46 % of the screen.</summary>
-    float PointsPanelWidth(float k, float w) => MathF.Min((UiText.Old ? 640f : 810f) * k, w * 0.46f);
+    float PointsPanelWidth(float k, float w) => MathF.Min(UiText.Old ? 640f * k : 810f * MathF.Max(k, RowPx / (float)UiType.Value), w * 0.46f);
 
     /// <summary>The note over the plates (board point-editor: "Preview values use the local HUD profile.").</summary>
     internal const string NoteText = "Preview values use the local HUD profile.";
