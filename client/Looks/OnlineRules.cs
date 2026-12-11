@@ -34,8 +34,8 @@ public static class OnlineRules
     public enum Show { Nothing, Connecting, Failed }
 
     /// <summary>
-    /// The page over a join: CONNECTING while the client waits for the server's first answer; FAILED once the join failed (a refusal, no answer, a lost server, a load error); nothing once the
-    /// server has answered (the map's loading screen takes over, then the match) or when there is no networked view.
+    /// The page over a join: CONNECTING while the client waits for the server's first answer; FAILED once the join failed (a refusal, no answer, a lost server, a load error); nothing (hidden) once the
+    /// server has answered (the map's loading screen takes over; a refusal after the answer shows the page again) or when there is no networked view.
     /// </summary>
     public static Show PageFor(bool hasView, bool failed, bool stillConnecting, bool serverAnswered) =>
         !hasView ? Show.Nothing : failed ? Show.Failed : stillConnecting && !serverAnswered ? Show.Connecting : Show.Nothing;

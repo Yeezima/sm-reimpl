@@ -64,28 +64,39 @@ public partial class ModelViewer
         _connectingLayer = null; _connectingPage = null;
     }
 
-    /// <summary>Per frame: the page follows the join (connecting, failed, or gone once the server answered).</summary>
+    /// <summary>
+    /// Per frame: the page follows the join: up while connecting; hidden once the server has answered (the map's loading screen shows the load); up again with the reason when the join fails
+    /// after all (a refusal after the Challenge, such as a full server or the rules); gone once connected.
+    /// </summary>
     void UpdateConnectingPage()
     {
-        if (_connectingPage is not { } page) return;
+        if (_connectingPage is not { } page || _connectingLayer is not { } layer) return;
         var n = _network;
+        if (n is { ConnectionFailed: false, JoinStatus: SmNet.ClientStatus.Connected })
+        {
+            GD.Print("CONNECTING: connected; the page is gone");
+            DropConnectingPage();
+            return;
+        }
         switch (OnlineRules.PageFor(n is not null, n?.ConnectionFailed == true, n is not null && n.JoinStatus is null or SmNet.ClientStatus.Connecting, n?.ServerAnswered == true))
         {
             case OnlineRules.Show.Connecting:
+                layer.Visible = true;
                 if (page.Phase != ConnectPhase.Connecting) page.ShowConnecting();
                 CancelAid(page);
                 break;
             case OnlineRules.Show.Failed:
-                if (page.Phase != ConnectPhase.Failed) GD.Print($"CONNECTING: failed ({n!.JoinStatus}, {n.RejectedBecause})");
+                if (page.Phase != ConnectPhase.Failed || !layer.Visible) GD.Print($"CONNECTING: failed ({n!.JoinStatus}, {n.RejectedBecause})");
+                layer.Visible = true;
                 page.ShowFailed(OnlineRules.FailureTitle(n!.JoinStatus, n.RejectedBecause, n.LocalJoinError), n.FailureText);
                 Input.MouseMode = Input.MouseModeEnum.Visible;
                 break;
             default:
-                GD.Print("CONNECTING: the server answered; the map's loading screen takes over");
-                DropConnectingPage();
+                if (layer.Visible) GD.Print("CONNECTING: the server answered; the map's loading screen takes over");
+                layer.Visible = false;
                 break;
         }
-        if (_backHint is not null && _connectingPage is not null) _backHint.Visible = false;   // the page has its own BACK
+        if (_backHint is not null && layer.Visible) _backHint.Visible = false;   // the page has its own BACK
     }
 
     /// <summary>CANCEL (and Esc / B while connecting): the attempt is dropped and the page that started it comes back, nothing said.</summary>
@@ -110,7 +121,7 @@ public partial class ModelViewer
     /// <summary>Esc or B while the page is up: CANCEL while connecting, BACK once failed (true: handled).</summary>
     bool ConnectingBack()
     {
-        if (_connectingPage is not { } page) return false;
+        if (_connectingPage is not { } page || _connectingLayer is not { Visible: true }) return false;
         if (page.Phase == ConnectPhase.Connecting) CancelJoin(); else BackAtBlink();
         return true;
     }
