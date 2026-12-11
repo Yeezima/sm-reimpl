@@ -167,8 +167,9 @@ public partial class MatchSummaryView : Control
         var f = face ?? _font;
         if (f is null || width <= 0f || f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X <= width) return text;
         int n = text.Length;
-        while (n > 1 && f.GetStringSize(text[..n] + ellipsis, HorizontalAlignment.Left, -1, size).X > width) n--;
-        return text[..n] + ellipsis;
+        string Cut(int k) => ellipsis == "..." ? text[..k] : text[..k].TrimEnd();   // M3 T3: no space before the one-character ellipsis (the old drawing's "..." as before)
+        while (n > 1 && f.GetStringSize(Cut(n) + ellipsis, HorizontalAlignment.Left, -1, size).X > width) n--;
+        return Cut(n) + ellipsis;
     }
 
     /// <summary>The steel panel (ui/overhaul: the recessed dark panel with a steel lip and a thin gold line inside, as the menus' frames), <paramref name="alpha"/> scaling all of it.</summary>

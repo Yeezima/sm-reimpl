@@ -48,6 +48,8 @@ public sealed partial class ScoreboardView : Control
         /// <summary>Show the big score over a single column (Musou: the side's total).</summary>
         public bool SingleScore = true;
         public string[] Headers = [];
+        /// <summary>classic-ui-1210 M3 (T1): each column's digit template, in the order of <see cref="Headers"/> (KILLS 00, DEATHS 00, SCORE 0000, PING 000); null takes the positional default.</summary>
+        public string[]? Templates;
         /// <summary>The words over the single column's total (RUN SCORE in Musou Mode); empty draws none.</summary>
         public string SingleLabel = "";
         /// <summary>A line of small text (added content's note: Classic weather, W3): under the window since M3, wrapped to its inner width (above the score plates under --old-scoreboard); empty draws none.</summary>
@@ -99,6 +101,15 @@ public sealed partial class ScoreboardView : Control
         _regular = UiKit.ConceptFont();
         _bold = UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont;   // classic-ui-1210 M1: score numbers, side names and column tags in Oswald capitals, names and figures in the row face
         _tag = UiText.Old ? UiKit.ConceptFont() : UiText.HeadFont;
+        if (!Old) Callable.From(WarmFrame).CallDeferred();   // classic-ui-1210 M3: the window's resampled picture is made before the first Tab press (owner 2026-12-11: sharp, not blurry)
+    }
+
+    /// <summary>Makes the painted window's picture at this window's size (the resample takes a moment).</summary>
+    void WarmFrame()
+    {
+        if (!IsInsideTree()) return;
+        var size = GetViewportRect().Size;
+        BoardFrame.Warm(this, 1200f * MathF.Min(size.X / 1600f, size.Y / 900f));
     }
 
     public override void _Process(double delta) => QueueRedraw();

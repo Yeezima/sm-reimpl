@@ -19,7 +19,9 @@ namespace SmClient;
 public sealed partial class ScoreboardView
 {
     // The board's geometry (1600 x 900 board pixels; geometry/07-scoreboard.json).
-    const float BoardW = 1600f, BoardH = 900f, FrameW = 1200f, InnerX = 71f, InnerW = 1058f, RosterW = 518f, RosterGap = 22f;
+    // Owner 2026-12-11 ("the metallic outline ... doesn't go all the way around"): the content sits inside the frame's steel border (the picture's dark interior starts at x 282 and ends at 2662 of its
+    // 2944 px: 306 and 1294 on the board), not on it as board 07's 271 to 1329 put it; the two rosters are 483 wide.
+    public const float BoardW = 1600f, BoardH = 900f, FrameW = 1200f, InnerX = 106f, InnerW = 988f, RosterGap = 22f, RosterW = (InnerW - RosterGap) / 2f;
     const float PlateTop = 94f, PlateH = 61f, HeadTop = 169f, HeadH = 30f, RowsTop = 200f, Pitch = 32f, BottomPad = 52f, BaseH = 252f, SectionGap = 12f;
     const float EmblemW = 71f, EmblemH = 44f, PlateInset = 34f, NameInset = 12f, IconBox = 24f, IconGap = 8f;
     /// <summary>
@@ -74,7 +76,7 @@ public sealed partial class ScoreboardView
         return cols;
     }
 
-    (float X, float W)[] ColumnsOf(ScoreboardFrame f, float rosterW) => ColumnsFor(f.Headers, f.Sides.SelectMany(s => s.Rows).Select(r => r.Cells), _tag!, _regular!, rosterW);
+    (float X, float W)[] ColumnsOf(ScoreboardFrame f, float rosterW) => ColumnsFor(f.Headers, f.Templates, f.Sides.SelectMany(s => s.Rows).Select(r => r.Cells), _tag!, _regular!, rosterW);
 
     /// <summary>
     /// The digit template of a column (M3 re-review R1): the figure width every column keeps whatever the live figures are, so ordinary values never move a column (and never change the names' room or
@@ -86,11 +88,14 @@ public sealed partial class ScoreboardView
     /// The columns of a board: each column's need is the widest of its tag (15 px Oswald), its digit template and its figures (20 px row face) on both sides, so the two rosters line up; only a figure
     /// wider than its template (a five-digit score, a four-digit ping) widens its column.
     /// </summary>
-    public static (float X, float W)[] ColumnsFor(string[] headers, IEnumerable<string[]> cells, Font tag, Font row, float rosterW)
+    public static (float X, float W)[] ColumnsFor(string[] headers, string[]? templates, IEnumerable<string[]> cells, Font tag, Font row, float rosterW)
     {
         var needs = new float[headers.Length];
         for (int i = 0; i < needs.Length; i++)
-            needs[i] = MathF.Max(tag.GetStringSize(UiText.Caps(headers[i]), HorizontalAlignment.Left, -1, TagPx).X, row.GetStringSize(Template(i, needs.Length), HorizontalAlignment.Left, -1, CellPx).X);
+        {
+            string t = templates is not null && i < templates.Length ? templates[i] : Template(i, needs.Length);   // M3 T1: the caller names each column's template (count-up: KILLS 00, DEATHS 00, SCORE 0000)
+            needs[i] = MathF.Max(tag.GetStringSize(UiText.Caps(headers[i]), HorizontalAlignment.Left, -1, TagPx).X, row.GetStringSize(t, HorizontalAlignment.Left, -1, CellPx).X);
+        }
         foreach (var c in cells)
             for (int i = 0; i < needs.Length && i < c.Length; i++) needs[i] = MathF.Max(needs[i], row.GetStringSize(c[i], HorizontalAlignment.Left, -1, CellPx).X);
         return Columns(needs, rosterW);
@@ -135,20 +140,19 @@ public sealed partial class ScoreboardView
         bool icons = f.Sides.Any(s => s.Rows.Any(r => r.Icon is not null));
         float rw = pair ? RosterW : InnerW;
         var cols = ColumnsOf(f, rw);
-        int namePx = NameLevel(f, cols, rw, icons);
         if (pair)
         {
             for (int k = 0; k < 2; k++)
             {
                 float rx = ix + k * (RosterW + RosterGap);
                 SidePlate(rx, top + PlateTop, RosterW, f.Sides[k].Name, f.Sides[k].Emblem, f.Sides[k].EmblemTint, f.Sides[k].Score);
-                Roster(f, f.Sides[k], rx, rosterTop, RosterW, icons, cols, namePx);
+                Roster(f, f.Sides[k], rx, rosterTop, RosterW, icons, cols);
             }
         }
         else
         {
             if (plates) SidePlate(ix, top + PlateTop, InnerW, f.SingleLabel, null, null, f.Sides[0].Score);
-            Roster(f, f.Sides[0], ix, rosterTop, InnerW, icons, cols, namePx);
+            Roster(f, f.Sides[0], ix, rosterTop, InnerW, icons, cols);
         }
 
         SectionRect = new Rect2();
@@ -272,28 +276,22 @@ public sealed partial class ScoreboardView
         Text(head, score.ToString(System.Globalization.CultureInfo.InvariantCulture), x + w - PlateInset, y + PlateH / 2f, ScorePx, UiText.HeaderGold, 1);
     }
 
-    /// <summary>The room a row's name has (board px): from its left (after a shoulder emblem) to the first column, less the YOU tag and the skill pips after it.</summary>
-    float NameRoom(Row row, (float X, float W)[] cols, float rosterW, bool icons)
+    /// <summary>The name column of a roster (board px, from the roster's left): from the inset to the first column's content less the even gap.</summary>
+    static (float Left, float Right) NameColumn((float X, float W)[] cols, float rosterW)
     {
         float firstCol = cols.Length > 0 ? cols[0].X + ColGap / 2f : rosterW - ColRightInset;   // the first column's content edge
-        float left = NameInset + (icons ? IconBox + IconGap : 0f);
-        return firstCol - ColGap - left - (row.Me ? YouWidth() + 10f : 0f) - (row.SkillStep > 0 ? BPipsW + 10f : 0f);
+        return (NameInset, firstCol - ColGap);
     }
 
     /// <summary>
-    /// M3 review (owner's eye: "names are cut hard"): the names' size on this board: the row level (20 px) when every name fits its room, else the next level of the ramp (15 px, the step a text too long
-    /// for its place takes, <see cref="UiType.StepDown"/>) for every name on the board, so one board keeps one name size; a name still too long then ends in an ellipsis.
+    /// The room a row's name has (board px): the name column, less a shoulder emblem when the board shows them. Owner 2026-12-11 (decisions/2026-12-11-m3-scoreboard-names-and-frame.md): no YOU tag
+    /// (the own row keeps its gold), a bot's skill dots go under the name, so neither takes room beside it.
     /// </summary>
-    int NameLevel(ScoreboardFrame f, (float X, float W)[] cols, float rosterW, bool icons)
+    public static float NameRoom((float X, float W)[] cols, float rosterW, bool icons)
     {
-        foreach (var side in f.Sides)
-            foreach (var row in side.Rows)
-                if (Width(_regular!, row.Name, CellPx) > NameRoom(row, cols, rosterW, icons)) return SmallNamePx;
-        return CellPx;
+        var (l, r) = NameColumn(cols, rosterW);
+        return r - l - (icons ? IconBox + IconGap : 0f);
     }
-
-    /// <summary>The step-down size of the names (the ramp's tag level, 15 px at 1600 x 900).</summary>
-    const int SmallNamePx = 15;
 
     /// <summary>The name cut to <paramref name="room"/> board pixels at <paramref name="size"/> with one ellipsis character (never the whole name when nothing fits: one letter and the ellipsis; M3 review N2).</summary>
     string FitName(string text, float room, int size)
@@ -301,67 +299,73 @@ public sealed partial class ScoreboardView
         if (text.Length == 0 || Width(_regular!, text, size) <= room) return text;   // M3 re-review R6: an empty name stays empty
         for (int n = text.Length - 1; n >= 1; n--)
         {
-            string cut = text[..n].TrimEnd() + "\u2026";
+            string cut = text[..n].TrimEnd() + "…";
             if (Width(_regular!, cut, size) <= room) return cut;
         }
-        return text[..1] + "\u2026";
+        return text[..1] + "…";
     }
 
-    /// <summary>A roster: the column tags on the header strip, then a row per player.</summary>
-    void Roster(ScoreboardFrame f, Side side, float x, float y, float w, bool icons, (float X, float W)[] cols, int namePx)
+    /// <summary>The gap between a name's capitals and the skill dots under it (board px).</summary>
+    const float DotsGap = 6f;   // below the name's descenders (g, y, p reach about 0.24 em under the baseline)
+
+    /// <summary>
+    /// A roster: the column tags on the header strip, then a row per player. Owner 2026-12-11: the name (one size, 20 px) with a bot's skill dots under it sits in the middle of the name column,
+    /// horizontally and vertically in the row (with a shoulder emblem, the emblem and the name together); the own row keeps its gold wash, bar and text, with no YOU tag.
+    /// </summary>
+    void Roster(ScoreboardFrame f, Side side, float x, float y, float w, bool icons, (float X, float W)[] cols)
     {
         int rows = Math.Max(1, side.Rows.Count);
         _style.Table(this, BR(x, y, w, HeadH + 1f + Pitch * rows), _bs);
         _style.HeaderStrip(this, BR(x, y, w, HeadH), _bs);
         for (int i = 0; i < cols.Length; i++) Text(_tag!, UiText.Caps(f.Headers[i]), x + cols[i].X + cols[i].W / 2f, y + HeadH / 2f, TagPx, UiText.HeaderGold, 0);
 
+        var (colL, colR) = NameColumn(cols, w);
+        float room = NameRoom(cols, w, icons);
+        float cap = UiText.CapHeight(_regular!, CellPx);
         float ry = y + HeadH + 1f;
         for (int r = 0; r < side.Rows.Count; r++, ry += Pitch)
         {
             var row = side.Rows[r];
             _style.Row(this, BR(x, ry, w, Pitch), r % 2 == 1, row.Me, _bs);
             var ink = row.Me ? UiText.HeaderGold : UiText.Bone;
-            float nx = x + NameInset;
+            string shown = FitName(row.Name, room, CellPx);
+            float nameW = Width(_regular!, shown, CellPx);
+            bool dots = row.SkillStep > 0;
+            float blockW = (icons ? IconBox + IconGap : 0f) + MathF.Max(nameW, dots ? BPipsW : 0f);
+            float bx = x + colL + (colR - colL - blockW) / 2f;
+            // Vertically: the capitals alone, or the capitals and the dots under them, centred on the row.
+            float blockH = cap + (dots ? DotsGap + BPip : 0f);
+            float capTop = ry + (Pitch - blockH) / 2f;
             if (icons)
             {
-                if (row.Icon is { } icon) DrawTextureRect(icon, BR(nx, ry + (Pitch - IconBox) / 2f, IconBox, IconBox), false);
-                nx += IconBox + IconGap;
+                if (row.Icon is { } icon) DrawTextureRect(icon, BR(bx, ry + (Pitch - IconBox) / 2f, IconBox, IconBox), false);
+                bx += IconBox + IconGap;
             }
-            string shown = FitName(row.Name, NameRoom(row, cols, w, icons), namePx);
-            Text(_regular!, shown, nx, ry + Pitch / 2f, namePx, ink, -1);
-            float after = nx + Width(_regular!, shown, namePx) + 10f;
-            if (row.Me) { YouTag(after, ry + Pitch / 2f); after += YouWidth() + 10f; }
-            if (row.SkillStep > 0) BoardPips(after, ry + Pitch / 2f, row.SkillStep);
+            float textW = MathF.Max(nameW, dots ? BPipsW : 0f);
+            Text(_regular!, shown, bx + textW / 2f, capTop + cap / 2f, CellPx, ink, 0);
+            if (dots) BoardPips(bx + (textW - BPipsW) / 2f, capTop + cap + DotsGap + BPip / 2f, row.SkillStep);
             for (int i = 0; i < cols.Length && i < row.Cells.Length; i++) Text(_regular!, row.Cells[i], x + cols[i].X + cols[i].W / 2f, ry + Pitch / 2f, CellPx, ink, 0);
         }
-    }
-
-    /// <summary>The YOU tag of the own row: the tag level in gold in a thin gold box, the box's padding even on all sides.</summary>
-    float YouWidth() => Width(_tag!, "YOU", TagPx) + 12f;
-
-    void YouTag(float x, float cy)
-    {
-        float w = YouWidth(), hh = 20f;
-        var box = BR(x, cy - hh / 2f, w, hh);
-        DrawRect(box, new Color(UiText.HeaderGold, 0.10f));
-        PixelOutline(this, box, new Color(UiText.HeaderGold, 0.75f));
-        Text(_tag!, "YOU", x + w / 2f, cy, TagPx, UiText.HeaderGold, 0);
     }
 
     /// <summary>
     /// A box's 1 px outline as four filled rectangles on whole window pixels (M3 re-review R2): an unfilled rectangle of 1 px lost edges where the box fell between pixels. Used by the YOU tags.
     /// </summary>
-    public static void PixelOutline(CanvasItem c, Rect2 r, Color colour)
+    public static void PixelOutline(CanvasItem c, Rect2 r, Color colour, float boardScale = 1f)
     {
-        float x0 = MathF.Round(r.Position.X), y0 = MathF.Round(r.Position.Y), x1 = MathF.Round(r.End.X), y1 = MathF.Round(r.End.Y);
-        if (x1 - x0 < 2f || y1 - y0 < 2f) return;
-        c.DrawRect(new Rect2(x0, y0, x1 - x0, 1f), colour);
-        c.DrawRect(new Rect2(x0, y1 - 1f, x1 - x0, 1f), colour);
-        c.DrawRect(new Rect2(x0, y0 + 1f, 1f, y1 - y0 - 2f), colour);
-        c.DrawRect(new Rect2(x1 - 1f, y0 + 1f, 1f, y1 - y0 - 2f), colour);
+        // In window pixels (the menus' content scale included), its width the board's scale (at least 1 px; M3 T2), then back to drawing units.
+        float px = BoardFrame.PixelScale(c); if (px <= 0f) px = 1f;
+        float x0 = MathF.Round(r.Position.X * px), y0 = MathF.Round(r.Position.Y * px), x1 = MathF.Round(r.End.X * px), y1 = MathF.Round(r.End.Y * px);
+        float t = MathF.Max(1f, MathF.Round(boardScale * px));
+        if (x1 - x0 < 2f * t + 1f || y1 - y0 < 2f * t + 1f) return;
+        Rect2 U(float x, float y, float w, float h) => new(x / px, y / px, w / px, h / px);
+        c.DrawRect(U(x0, y0, x1 - x0, t), colour);
+        c.DrawRect(U(x0, y1 - t, x1 - x0, t), colour);
+        c.DrawRect(U(x0, y0 + t, t, y1 - y0 - 2f * t), colour);
+        c.DrawRect(U(x1 - t, y0 + t, t, y1 - y0 - 2f * t), colour);
     }
 
-    const float BPip = 7f, BPipStep = 8f, BPipsW = BPipStep * 4 + BPip;   // M3 review: a little smaller so the names keep more room
+    const float BPip = 7f, BPipStep = 10f, BPipsW = BPipStep * 4 + BPip;   // owner 2026-12-11: the dots under the name (7 px diamonds at a 10 px step: lit and unlit readable at 1280 x 720)
 
     /// <summary>A bot's skill step as five small steel diamonds (the board's size of the old <see cref="SkillPips"/>).</summary>
     void BoardPips(float x, float cy, int step)

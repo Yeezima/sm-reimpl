@@ -112,7 +112,9 @@ public partial class NetworkView
             SingleLabel = single && board.Teams ? "TOTAL SCORE" : "",
             Note = note, Title = title, SectionHeight = section is null ? 0f : sectionH, DrawSection = section,
             Single = single, SingleScore = board.Teams,   // free-for-all: no side score; Musou Mode: the column's total
-            Headers = assists ? [t.Kills, t.Deaths, t.Ratio, t.Assists, score, "PING"] : [t.Kills, t.Deaths, score, "PING"],
+            // Owner 2026-12-11 (decisions/2026-12-11-m3-scoreboard-names-and-frame.md): the new look drops RATIO and ASSISTS (KILLS, DEATHS, SCORE, PING); --old-scoreboard keeps its six.
+            Headers = assists && ScoreboardView.Old ? [t.Kills, t.Deaths, t.Ratio, t.Assists, score, "PING"] : [t.Kills, t.Deaths, score, "PING"],
+            Templates = ["00", "00", "0000", "000"],
         };
         var mine = _client.Predicted.Team;
         IEnumerable<Team> sides = single ? [Team.None] : mine == Team.Chaos ? [Team.Chaos, Team.SpaceMarines] : [Team.SpaceMarines, Team.Chaos];
@@ -144,7 +146,7 @@ public partial class NetworkView
                 {
                     Name = HudName(e.PlayerId), Icon = IconTexture(e.PlayerId), Me = e.PlayerId == _client.PlayerId,
                     SkillStep = e.SkillStep,   // protocol 96: a bot's skill pip (humans 0)
-                    Cells = assists
+                    Cells = assists && ScoreboardView.Old
                         ? [e.Kills.ToString(CultureInfo.InvariantCulture), e.Deaths.ToString(CultureInfo.InvariantCulture), ratio, e.Assists.ToString(CultureInfo.InvariantCulture), scoreOf(e).ToString(CultureInfo.InvariantCulture), ping]
                         : [e.Kills.ToString(CultureInfo.InvariantCulture), e.Deaths.ToString(CultureInfo.InvariantCulture), scoreOf(e).ToString(CultureInfo.InvariantCulture), ping],
                 });
