@@ -384,8 +384,9 @@ public sealed partial class HudEditView : Control
             }
             float py = box.Position.Y - ph - 34f * k;
             if (py < (down ? 0f : BarHeight * k) + 4f) py = box.End.Y + 22f * k;
-            float px = Mathf.Clamp(box.Position.X, 4f, w - pw - 4f);
-            _panel.Position = new Vector2(px, Mathf.Clamp(py, 4f, Size.Y - ph - 4f)); _panel.Size = new Vector2(pw, ph);
+            // classic-ui-1210 M5: never a clamp whose top is under its floor (the measured panel can be wider than a tiny window: the UI self-test's headless one).
+            float px = MathF.Max(4f, MathF.Min(box.Position.X, w - pw - 4f));
+            _panel.Position = new Vector2(px, MathF.Max(4f, MathF.Min(py, Size.Y - ph - 4f))); _panel.Size = new Vector2(pw, ph);
             _panel.QueueRedraw();
         }
         else _panel.Visible = false;
