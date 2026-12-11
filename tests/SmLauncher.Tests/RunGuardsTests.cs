@@ -48,6 +48,8 @@ public sealed class RunGuardsTests : IDisposable
         psi.Environment.Remove("SM_GODOT_CAP");
         psi.Environment.Remove("SM_WINDOWED_SLOT_HELD");
         psi.Environment.Remove("SM_FULL_TEST_LOCK_HELD");
+        psi.Environment.Remove("SM_GODOT_OWNER_FLOW");
+        psi.Environment.Remove("SM_AGENT_ID");
         foreach (var (n, v) in env) psi.Environment[n] = v;
         using var p = Process.Start(psi)!;
         var o = p.StandardOutput.ReadToEndAsync();
@@ -114,6 +116,12 @@ public sealed class RunGuardsTests : IDisposable
         o = Ps($"$h = Enter-WindowedSlot 'test'; Set-WindowedSlotPid $h {other}; 'NOW=' + ((Get-Content (Get-WindowedSlotPath)) -split ' ')[0]; Exit-WindowedSlot $h; 'GONE=' + -not (Test-Path (Get-WindowedSlotPath))");
         Assert.Contains("NOW=" + other, o);
         Assert.Contains("GONE=True", o);
+        // The re-pointed lock still says whose client it is (A-C8): SM_AGENT_ID, else the checkout folder's name.
+        o = Ps($"$h = Enter-WindowedSlot 'test'; Set-WindowedSlotPid $h {other}; 'WHO=' + ((Get-Content (Get-WindowedSlotPath)) -split ' ')[1]; Exit-WindowedSlot $h", ("SM_AGENT_ID", "audit batch/7"));
+        Assert.Contains("WHO=quiet-launch:audit_batch_7", o);
+        string checkout = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Lib()))!);
+        o = Ps($"$h = Enter-WindowedSlot 'test'; Set-WindowedSlotPid $h {other}; 'WHO=' + ((Get-Content (Get-WindowedSlotPath)) -split ' ')[1]; Exit-WindowedSlot $h");
+        Assert.Contains("WHO=quiet-launch:" + System.Text.RegularExpressions.Regex.Replace(checkout, @"[^\w.-]", "_"), o);
     }
 
     [Fact]
@@ -124,6 +132,8 @@ public sealed class RunGuardsTests : IDisposable
         Assert.Equal(new[] { "OK 9+1", "NO 10+1", "NO 4+7", "OK 0+10", "NO 0+11", "CAP=10" }, o);
         Assert.Contains("CAP=3", Ps("'CAP=' + (Get-GodotCap)", ("SM_GODOT_CAP", "3")));
         Assert.Contains("CAP=10", Ps("'CAP=' + (Get-GodotCap)", ("SM_GODOT_CAP", "50")));
+        // An owner flow (ship.cmd sets SM_GODOT_OWNER_FLOW=1) passes the cap with a warning instead of a refusal (A-C9).
+        Assert.Equal(new[] { "OK 10+1", "OK 4+7" }, Ps("foreach ($c in @(@(10,1), @(4,7))) { try { Assert-GodotCap -Current $c[0] -Adding $c[1] 3>$null; \"OK $($c[0])+$($c[1])\" } catch { \"NO $($c[0])+$($c[1])\" } }", ("SM_GODOT_OWNER_FLOW", "1")));
         var exes = Ps("foreach ($n in 'Godot_v4.7.2-stable_mono_win64_console.exe','C:\\x\\Godot_v4.7.2-stable_mono_win64.exe','sm-reimpl.console.exe','sm-reimpl.exe','SmServer.exe','dotnet.exe','0 - SM Reimpl Launcher.exe') { \"$n=$(Test-GodotExe $n)\" }; 'COUNT=' + (Get-GodotCount)");
         Assert.Equal(new[] { "True", "True", "True", "True", "False", "False", "False" }, exes.Take(7).Select(l => l[(l.LastIndexOf('=') + 1)..]).ToArray());
         Assert.Matches(@"^COUNT=\d+$", exes[7]);

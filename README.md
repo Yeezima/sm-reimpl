@@ -62,6 +62,7 @@ client.cmd --anim SM_NAV_IdleL_S_01 --bones
 ::  --bot-goal <point> walks to one point and holds it, --bot-route <p1,p2,...> loops through points (x,y pairs or A, B, C, marines, chaos, centre, spawnN);
 ::  bot logs get a "nav:" line every 5 s (path length, progress, plans, stuck count).
 server.cmd --port 27015 --map mp_dlc2_map4
+:: server.cmd listens on 127.0.0.1 only (this PC) unless --bind is given; a server other PCs join passes --bind 0.0.0.0
 client.cmd --connect 127.0.0.1:27015
 :: Zone indicators (the Seize Ground point columns, ground-pound and landing rings and spawn-room shield planes) are hidden by default since they are not in the original; --show-markers shows them for testing.
 :: Movement aids: --bot-gait (a bot that walks every gait in turn), --no-locomotion (the old single run clip), --pan-rate <deg/s>, --yaw-probe and --no-view-smoothing (measure and compare the own model and camera smoothness: yaw, position).
