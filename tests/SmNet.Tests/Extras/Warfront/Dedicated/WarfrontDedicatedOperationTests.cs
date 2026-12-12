@@ -160,15 +160,21 @@ public class WarfrontDedicatedOperationTests : IDisposable
     {
         // The server's deploy goes to lane B's next node, another map, so it first prepares that map off the tick thread; the stub preparation is held until the rule is checked,
         // the worst case of a starved thread pool, every run (flaky-tests-1212b: the old fixed checkpoint failed exactly there under load).
+        // Review F1 (flaky-tests-1212): the stub signals when it returns, and every wall-clock wait on it is a 10-minute hang-only bound (the preparation is a Task.Run:
+        // a starved pool may start it late, which 60 s did not always cover in this batch's other tests).
         using var held = new ManualResetEventSlim(false);
+        using var returned = new ManualResetEventSlim(false);
         GameServer.WarfrontPrebuild = (map, _, progress) =>
         {
-            progress?.Invoke(30, "stub");
-            if (!held.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("hang guard: the test never released the preparation");
-            progress?.Invoke(100, "ready");
-            return map + " (stub)";
+            try
+            {
+                progress?.Invoke(30, "stub");
+                if (!held.Wait(TimeSpan.FromMinutes(10))) throw new TimeoutException("hang guard: the test never released the preparation (10 min)");
+                progress?.Invoke(100, "ready");                return map + " (stub)";
+            }
+            finally { returned.Set(); }
         };
-        try { FreshClockRule(FreshClockStage(), held.Set); }
+        try { FreshClockRule(FreshClockStage(), held.Set, returned); }
         finally { held.Set(); }   // a failed check still frees the preparation before the event is disposed
     }
 
@@ -189,7 +195,7 @@ public class WarfrontDedicatedOperationTests : IDisposable
     /// It starts when the server deploys, not when the phase leaves the ship: a deployment to another map first prepares it off the tick thread (the phase stays Ship meanwhile), and the manual
     /// clock runs far ahead of that work under load, so the old fixed checkpoint (off the ship by 160 s) failed with the deployment already under way.
     /// </summary>
-    static void FreshClockRule(Stage s, Action releasePreparation)
+    static void FreshClockRule(Stage s, Action releasePreparation, ManualResetEventSlim preparationReturned)
     {
         var wall = Stopwatch.StartNew();
         int t = 0;
@@ -211,12 +217,14 @@ public class WarfrontDedicatedOperationTests : IDisposable
         Assert.Equal(1, s.Campaign.Deployments);
         releasePreparation();
 
-        // The preparation finishes off the tick thread; a hang guard only, in wall time, with small sim steps so the stage does not run far ahead of it.
+        // The preparation finishes off the tick thread (a Task.Run the pool may start late): wait on the stub's own return, a 10-minute hang-only bound, without running
+        // the sim meanwhile; then small sim steps until the stage takes the finished preparation up at a tick (also hang-only in wall time).
         var prep = Stopwatch.StartNew();
+        Assert.True(preparationReturned.Wait(TimeSpan.FromMinutes(10)), $"hang guard: the preparation had not returned 10 min after its release: {Where()}");
         while (s.Campaign.Phase == WarfrontPhase.Ship)
         {
             Assert.True(s.Server.WarfrontPreparingForTests, $"the server's deployment stopped without leaving the ship: {Where()}");
-            Assert.True(prep.Elapsed < TimeSpan.FromSeconds(60), $"hang guard: the preparation did not finish in 60 s wall: {Where()}");
+            Assert.True(prep.Elapsed < TimeSpan.FromMinutes(10), $"hang guard: the stage did not take the finished preparation up in 10 min wall: {Where()}");
             s.Tick(0.1);
         }
         Assert.Equal(WarfrontTarget.Node(1), s.Campaign.CurrentTarget);
