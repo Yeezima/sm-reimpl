@@ -52,8 +52,9 @@ public class WarfrontDedicatedWarmupTests : IDisposable
     /// have answered "still running" (its age never exceeds the supervisor's watch, which starts before <c>launcher.Start</c>, so after each of those answers the
     /// supervisor had the warm-up window open: 100 ms against <c>PrebuildAfter</c> 60 ms) and once
     /// <paramref name="also"/> holds (null: nothing more). A 60 s hang bound ends it anyway, so a missing warm-up fails the test's assertions instead of hanging.
+    /// With <paramref name="pollsBeforeEnd"/> it instead answers "still running" to exactly that many polls, whatever its age, and ends at the next one.
     /// </summary>
-    sealed class PolledStage(int code, Func<bool>? also) : IWarfrontStageProcess
+    sealed class PolledStage(int code, Func<bool>? also, int? pollsBeforeEnd = null) : IWarfrontStageProcess
     {
         public const int AgeMs = 100, PollsAfterAge = 3;
         public static readonly TimeSpan HangBound = TimeSpan.FromSeconds(60);
@@ -65,7 +66,8 @@ public class WarfrontDedicatedWarmupTests : IDisposable
         {
             Polls++;
             if (_w.ElapsedMilliseconds >= AgeMs) PollsOld++;
-            if (PollsOld > PollsAfterAge && (also is null || also())) return true;   // more than 3: the polls before this one each gave the supervisor its window
+            if (pollsBeforeEnd is { } n) { if (Polls > n) return true; }
+            else if (PollsOld > PollsAfterAge && (also is null || also())) return true;   // more than 3: the polls before this one each gave the supervisor its window
             if (_w.Elapsed >= HangBound) { HitHangBound = true; return true; }
             Thread.Sleep(Math.Clamp(ms, 0, 5));
             return false;
@@ -78,10 +80,11 @@ public class WarfrontDedicatedWarmupTests : IDisposable
     {
         readonly Queue<(int Code, Func<bool>? Also)> _script = new(script);
         public readonly List<PolledStage> Stages = [];
+        public int? PollsBeforeEnd;
         public IWarfrontStageProcess Start(string map)
         {
             var (code, also) = _script.Dequeue();   // the tests' scripts end the loop with a code other than the next-stage one
-            var s = new PolledStage(code, also);
+            var s = new PolledStage(code, also, PollsBeforeEnd);
             Stages.Add(s);
             return s;
         }
@@ -124,11 +127,17 @@ public class WarfrontDedicatedWarmupTests : IDisposable
     [Fact]
     public void It_does_not_start_before_a_stage_has_run_long_enough()
     {
-        var stages = new StageLauncher(_dir, (0, 10));   // a stage that ends at once
+        // flaky-tests-1212 (the reverse of S4): a stage that answers "still running" to 3 supervisor polls and then ends, against a PrebuildAfter of 10 s in this test.
+        // It used to be a 10 ms stage against 60 ms: a loop thread descheduled for about 55 ms right after a "still running" answer found the stage old enough and
+        // started the warm-up. The supervisor still asks at every poll whether the stage is old enough; the stage's polls finish long before 10 s.
+        var stages = new PolledStageLauncher((0, null)) { PollsBeforeEnd = 3 };
         var pre = new PrebuildLauncher(0, -1);
+        var log = new List<string>();
         using var stop = new ManualResetEventSlim();
-        Assert.Equal(0, WarfrontSupervisor.Loop(_dir, stages, true, Fast(), stop, _ => { }, pre));
-        Assert.Empty(pre.Children);
+        var watch = Stopwatch.StartNew();
+        Assert.Equal(0, WarfrontSupervisor.Loop(_dir, stages, true, Fast() with { PrebuildAfter = TimeSpan.FromSeconds(10) }, stop, log.Add, pre));
+        Assert.True(pre.Children.Count == 0, $"{pre.Children.Count} warm-up children after {watch.Elapsed.TotalSeconds:0.0} s; {stages.Describe()}; log: {string.Join(" | ", log)}");
+        Assert.True(stages.Stages.Single().Polls == 4, stages.Describe());   // 3 "still running" answers, each followed by the supervisor's age check, then the end
     }
 
     [Fact]

@@ -591,14 +591,19 @@ $rows = @(
         string v = MakeVersion(t);
         string state = t["state"];
         Directory.CreateDirectory(state);
-        using var other = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        // flaky-tests-1212 (as S6): the stand-in lives 10 minutes (hang-only; stopped in the finally), not `ping -n 60` (about 59 s), which a slowed run outlived:
+        // it then ended by itself and the last check failed with no script defect (or, ended before the Stop, made "Stopped 0" pass without testing anything).
+        var watch = Stopwatch.StartNew();
+        using var other = Process.Start(new ProcessStartInfo("ping.exe", "-n 600 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        string State() { try { other.Refresh(); return other.HasExited ? $"{other.Id} exited with {other.ExitCode} (a kill through a handle is -1, ping's own end 0 or 1)" : $"{other.Id} running"; } catch (InvalidOperationException e) { return e.Message; } }
         try
         {
+            Assert.False(other.HasExited, $"the stand-in ended before the Stop after {watch.Elapsed.TotalSeconds:0.0} s: {State()}");
             File.WriteAllText(MapPlaytest.RunFile(state), "{\"pids\":[{\"pid\":" + other.Id + ",\"start\":" + (other.StartTime.ToFileTimeUtc() - 10_000_000) + "}],\"tag\":\"launcher-1-2\"}");   // recorded a second earlier: another process held the id then
             var (code, o) = Run(MapPlaytest.StopCommand(v), state);
-            Assert.True(code == 0, o);
-            Assert.Contains("Stopped 0 process(es)", o);
-            Assert.False(other.HasExited);
+            Assert.True(code == 0, $"{o} [{watch.Elapsed.TotalSeconds:0.0} s; {State()}]");
+            Assert.True(o.Contains("Stopped 0 process(es)", StringComparison.Ordinal), $"{o} [{watch.Elapsed.TotalSeconds:0.0} s; {State()}]");
+            Assert.False(other.HasExited, $"a process with only the recorded id is never touched [{watch.Elapsed.TotalSeconds:0.0} s; {State()}]");
         }
         finally { try { if (!other.HasExited) other.Kill(); } catch (InvalidOperationException) { } }
     }
