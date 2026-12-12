@@ -40,6 +40,12 @@ public sealed partial class GameServer
         return forts.Count > 0 ? forts[0] : null;
     }
 
+    /// <summary>A test aid (flaky-tests-1212b): one line with the phase, the deployments and the idle flags the fallback clock reads, plus that clock's start. Read only; null without a Warfront campaign.</summary>
+    internal string? WarfrontDedicatedTraceForTests => _wf is not { } s ? null
+        : $"tick {World.Tick} phase {s.Campaign.Phase} dep {s.Campaign.Deployments} leader {(s.Campaign.Leader is null ? "-" : "set")} prep {(s.Prep is null ? 0 : 1)} go {(s.Go is null ? 0 : 1)} "
+          + $"landing {(s.Landing ? 1 : 0)} arriving {(s.Arriving ? 1 : 0)} finished {(s.Finished ? 1 : 0)} leaving {(s.Leaving ? 1 : 0)} restart {(s.RestartDue ? 1 : 0)} "
+          + $"clock {(_wfShipLeader is null ? "off" : $"since {_wfShipSince}")}";
+
     void WarfrontDedicatedStep(WarfrontServerState s)
     {
         if (!WarfrontRunFiles.Dedicated) return;
