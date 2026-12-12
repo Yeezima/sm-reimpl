@@ -39,6 +39,9 @@ public sealed partial class ClassicBotBrain
     readonly List<(V3 Spot, double Until)> _wideGivenUp = new();
     /// <summary>The last tick (time) the bot aimed at an enemy (a fight or a Seize walk firing), and that enemy.</summary>
     double _wideFightAt = double.NegativeInfinity;
+    /// <summary>The enemy of the last fight tick, and whether that fight began while a wide plan moved the bot (re-review R1: only such a fight holds the next plan for AfterFight s).</summary>
+    int _wideFightTarget = -1;
+    bool _wideFightFromPeek;
     /// <summary>Whether a wide plan (or a side step) moved the bot this tick, for the measurement.</summary>
     bool _wideThisTick;
     /// <summary>The enemies known for the wide approach: where and facing which way the bot last saw, heard or learned of each, and when.</summary>
@@ -49,7 +52,7 @@ public sealed partial class ClassicBotBrain
     float _wideStepBest;
     int _wideStepPicks;
 
-    int _widePlansCorner, _widePlansOpen, _widePlansNone, _widePlansGivenUp, _wideStagesReached, _widePeeksReached, _wideMoveTicks, _wideStrafeTicks, _widePlanCalls, _wideNear, _wideUnreachable, _wideAfterFight;
+    int _widePlansCorner, _widePlansOpen, _widePlansNone, _widePlansGivenUp, _wideStagesReached, _widePeeksReached, _wideMoveTicks, _wideStrafeTicks, _widePlanCalls, _wideNear, _wideUnreachable, _wideAfterFight, _wideJumpExits;
     int _wideSteps, _wideStepsNone, _wideStepTicks, _wideSeizePlans;
 
     /// <summary>Test seams: the plan and the side step now.</summary>
@@ -61,6 +64,9 @@ public sealed partial class ClassicBotBrain
     internal int WideStepsNow => _wideSteps;
     internal int WidePlanCallsNow => _widePlanCalls;
     internal bool WideKnowsNow(int id) => _wideKnown.ContainsKey(id);
+    internal V3? WideKnownPosNow(int id) => _wideKnown.TryGetValue(id, out var k) ? k.Pos : null;
+    internal int WideTargetNow => _wideTarget;
+    internal int WidePeeksUnseenNow => _widePeeksReached;
 
     /// <summary>No wall within <see cref="BotWideRules.WallClear"/> m round <paramref name="spot"/> at waist height in 8 directions (always without collision).</summary>
     bool BotOffWall(V3 spot)
@@ -92,6 +98,19 @@ public sealed partial class ClassicBotBrain
 
     void BotWideDrop() { _wide = null; _wideStaged = false; }
 
+    readonly List<int> _wideExpired = new();
+
+    /// <summary>Re-review R3: whether <paramref name="mate"/> has <paramref name="enemy"/> in sight (one ray from its eye to his chest; always without map collision).</summary>
+    bool BotMateSees(PlayerState mate, PlayerState enemy)
+    {
+        if (_client?.Collision is not { } world || _config is null) return true;
+        var from = mate.Position + new V3(0, 0, _config.EyeHeight);
+        var to = enemy.Position + new V3(0, 0, AimHeightOf(enemy));
+        var line = to - from;
+        float length = line.Length();
+        return length <= 0.3f || world.Weapons.Raycast(from, line / length, length - 0.15f) is null;
+    }
+
     void BotWideRemember(PlayerState o) => _wideKnown[o.PlayerId] = (o.Position, o.Yaw, _connectedFor);
 
     /// <summary>
@@ -104,7 +123,11 @@ public sealed partial class ClassicBotBrain
         known = default;
         double now = _connectedFor;
         if (_wideKnown.Count > 0)
-            foreach (var id in _wideKnown.Where(k => now - k.Value.At > BotWideRules.KnownMemory).Select(k => k.Key).ToList()) _wideKnown.Remove(id);
+        {
+            _wideExpired.Clear();
+            foreach (var k in _wideKnown) if (now - k.Value.At > BotWideRules.KnownMemory) _wideExpired.Add(k.Key);
+            foreach (var id in _wideExpired) _wideKnown.Remove(id);
+        }
         var heard = BotHeard(me);
         foreach (int id in (ReadOnlySpan<int>)[_wideTarget, candidate?.PlayerId ?? -1])
         {
@@ -113,7 +136,7 @@ public sealed partial class ClassicBotBrain
             foreach (var o in _lastOthers) if (o.PlayerId == id) { found = o; break; }
             if (found is not { } e || !e.Alive || me.Team == Team.None || !World.Hostile(me.Team, e.Team) || InEnemyRoom(me, e) || InEnemyZone(me, e)) continue;
             if (heard is { } h && h.PlayerId == id) BotWideRemember(e);
-            else if (BotEngagingAlly(me, e) is { } ally && (ally.FireHeld || ally.Aiming || ally.Charging || ally.MeleeStep > 0)) BotWideRemember(e);
+            else if (BotEngagingAlly(me, e) is { } ally && (ally.FireHeld || ally.Aiming || ally.Charging || ally.MeleeStep > 0) && BotMateSees(ally, e)) BotWideRemember(e);   // re-review R3: that teammate sees him
             if (!_wideKnown.TryGetValue(id, out var k)) continue;
             if (Flat(me.Position, k.Pos) > BotWideRules.Range || MathF.Abs(k.Pos.Z - me.Position.Z) > BotWideRules.MaxDz) continue;
             known = (k.Pos, k.Yaw);
@@ -127,7 +150,7 @@ public sealed partial class ClassicBotBrain
     /// point; null (the caller's own walk runs) when off, no enemy is known, he is nearer than the smallest ring (review S4), there is no plan, or on the tick a plan ends.
     /// <paramref name="bound"/> rejects points (the Seize gain rule); <paramref name="accept"/> rejects a stage and peek point together (the capper's detour rule); <paramref name="what"/> names the walk.
     /// </summary>
-    PlayerInput? BotWideKnownInput(PlayerState me, PlayerState? candidate, uint tick, Func<V3, bool>? bound, Func<V3, V3, bool>? accept, string what)
+    PlayerInput? BotWideKnownInput(PlayerState me, PlayerState? candidate, uint tick, Func<V3, bool>? bound, Func<V3, V3, bool>? accept, string what, Func<V3, bool>? acceptPeek = null)
     {
         if (!WideOn || _config is null || Nav is not { } nav || !me.Alive) { BotWideDrop(); return null; }
         if (BotWideTarget(me, candidate, out var known) is not { } enemy) { BotWideDrop(); return null; }
@@ -136,8 +159,10 @@ public sealed partial class ClassicBotBrain
         float ideal = BotIdealRange(me), maxRange = BotEngageRange(me) - BotWideRules.EngageMargin;
         if (mine < BotWideApproach.RingRadius(ideal, BotWideRules.PeekRings.Min(), maxRange)) { _wideNear++; BotWideDrop(); return null; }   // review S4: close in as before
         double now = _connectedFor;
-        // Review S6: sight lost in a fight a moment ago: the chase as before goes straight back into it (a new wide plan would set off round the enemy and flap between the two).
-        if (now - _wideFightAt < BotWideRules.AfterFight) { _wideAfterFight++; BotWideDrop(); return null; }
+        // Review S6, narrowed by re-review R1: sight of this enemy lost a moment ago in a fight the bot entered from a wide plan's peek point: the chase as before goes straight back into
+        // it for AfterFight s (a new wide plan would set off round him and flap between the two); after any other fight only for AfterFightBrief s (a sight flicker), so a bot that just
+        // watched him go round a corner takes the corner move.
+        if (enemy.PlayerId == _wideFightTarget && now - _wideFightAt < (_wideFightFromPeek ? BotWideRules.AfterFight : BotWideRules.AfterFightBrief)) { _wideAfterFight++; BotWideDrop(); return null; }
         if (_wideGivenUp.Count > 0) _wideGivenUp.RemoveAll(g => g.Until <= now);
         bool wanted = _wide is null
             ? now >= _wideRetryAt || enemy.PlayerId != _wideTarget
@@ -149,7 +174,7 @@ public sealed partial class ClassicBotBrain
             Func<V3, bool> avoid = p => _wideGivenUp.Exists(g => Flat(g.Spot, p) < BotWideRules.GiveUpRadius) || (bound?.Invoke(p) ?? false);
             _widePlanCalls++;
             var plan = BotWideApproach.Plan(me.Position, known.Pos, known.Yaw, ideal, BotSeed + ++_widePickCount, p => BotWideSnap(nav, p, home),
-                s => BotSeesFrom(s, ghost), BotOffWall, avoid, BotWideMates(me), maxRange, accept, (a, b) => nav.FloorAlong(a, b, 0.5f, 0.75f));
+                s => BotSeesFrom(s, ghost), BotOffWall, avoid, BotWideMates(me), maxRange, accept, (a, b) => nav.FloorAlong(a, b, 0.5f, 0.75f), acceptPeek);
             _wideTarget = enemy.PlayerId; _wideEnemyAt = known.Pos; _wideAt = now;
             if (plan is not { } chosen) { BotWideDrop(); _widePlansNone++; _wideRetryAt = now + BotWideRules.Retry; return null; }
             bool same = _wide is { } old && Flat(old.Peek, chosen.Peek) < 1.5f && old.Corner == chosen.Corner;
@@ -195,7 +220,8 @@ public sealed partial class ClassicBotBrain
         // Review S2: a goal the graph does not reach (the path is partial) is given up at once.
         if (_navAgent is { Unreachable: true }) { _wideUnreachable++; BotWideGiveUp(w, now); return null; }
         // Review N5: a path over a jump link is left to the plain walk (its take-off needs the agent's own controls).
-        if (_navAgent?.Path is { } path && path.Waypoints.Skip(Math.Max(_navAgent.Waypoint, 0)).Take(6).Any(p => p.Kind == NavLinkKind.Jump)) { BotWideDrop(); _wideRetryAt = now + BotWideRules.Retry; return null; }
+        // Re-review R2: given up through BotWideGiveUp, so the peek point is remembered and not planned again every second.
+        if (BotWidePathJumps()) { _wideJumpExits++; BotWideGiveUp(w, now); return null; }
         // The path's own arrival (1 m) comes before the peek point's: the last metre or so of the strafe out goes straight (review S2: at most StraightLast m).
         if (dir.LengthSquared() < 1e-6f && toPeek && to > BotWideRules.PeekArrive && to <= BotWideRules.StraightLast) { dir = new Vector2(goal.X - me.Position.X, goal.Y - me.Position.Y).Normalized(); speed = 1f; }
         if (dir.LengthSquared() < 1e-6f) return null;
@@ -218,6 +244,15 @@ public sealed partial class ClassicBotBrain
         _wideThisTick = true; _wideLastMoveAt = now;
         _botNote = $"{what}: wide on P{enemy.PlayerId} {(toPeek ? w.Corner ? "strafing out" : "to a peek point" : "to the stage")} {to:F0} m";
         return BotMoveInput(tick, dir * speed, buttons);
+    }
+
+    /// <summary>Whether the navigation path has a jump link within its next 6 waypoints (no allocation).</summary>
+    bool BotWidePathJumps()
+    {
+        if (_navAgent?.Path is not { } path) return false;
+        int from = Math.Max(_navAgent.Waypoint, 0), to = Math.Min(path.Waypoints.Count, from + 6);
+        for (int i = from; i < to; i++) if (path.Waypoints[i].Kind == NavLinkKind.Jump) return true;
+        return false;
     }
 
     void BotWideGiveUp(BotWidePlan w, double now)
@@ -278,6 +313,7 @@ public sealed partial class ClassicBotBrain
     int _wideFirstSights, _wideFirstSightsWide, _wideToFightCount, _wideCapperTrips, _wideStuck, _wideStuckLast;
     double _wideFirstSightSum, _wideFirstSightWideSum, _wideLastSeen = double.NegativeInfinity, _wideAlive, _wideToFightSum, _wideCapperSum;
     double _wideEpisodeAt = double.NaN, _wideCapperTripAt = double.NaN;
+    int _wideSeenTicks, _wideCornerTicks;
     bool _wideWasOnPlan;
     /// <summary>Set by the Seize walk each tick: a capper outside its point, a capper inside it (the capper trip time).</summary>
     bool _wideCapperOutside, _wideCapperInside;
@@ -300,6 +336,7 @@ public sealed partial class ClassicBotBrain
         if (!me.Alive || _client.Match.Effective() != MatchState.Playing) { _wideWasOnPlan = false; _wideEpisodeAt = double.NaN; _wideCapperTripAt = double.NaN; return; }
         double now = _connectedFor;
         _wideAlive += _config.TickSeconds;
+        if (_wide is { Corner: true } && moved) _wideCornerTicks++;
         if (capOut && double.IsNaN(_wideCapperTripAt)) _wideCapperTripAt = now;
         else if (capIn && !double.IsNaN(_wideCapperTripAt)) { _wideCapperTrips++; _wideCapperSum += now - _wideCapperTripAt; _wideCapperTripAt = double.NaN; }
         else if (!capOut && !capIn) _wideCapperTripAt = double.NaN;
@@ -313,7 +350,8 @@ public sealed partial class ClassicBotBrain
                 if (_wideWasOnPlan) { _wideFirstSightsWide++; _wideFirstSightWideSum += d; }
             }
             if (!double.IsNaN(_wideEpisodeAt)) { _wideToFightCount++; _wideToFightSum += now - _wideEpisodeAt; _wideEpisodeAt = double.NaN; }
-            _wideLastSeen = now; _wideFightAt = now;
+            if (now - _wideLastSeen >= 1.0 || s.PlayerId != _wideFightTarget) _wideFightFromPeek = _wideWasOnPlan;   // a new fight: entered from a wide plan or not
+            _wideLastSeen = now; _wideFightAt = now; _wideFightTarget = s.PlayerId; _wideSeenTicks++;
             BotWideRemember(s);
         }
         _wideWasOnPlan = moved && _wide is not null;
@@ -346,6 +384,7 @@ public sealed partial class ClassicBotBrain
                  $"given up {_widePlansGivenUp}, seize {_wideSeizePlans}, stages reached {_wideStagesReached}, peeks reached unseen {_widePeeksReached}, walking {_wideMoveTicks} ticks, facing out {_wideStrafeTicks}; " +
                  $"seize side steps {_wideSteps}, none {_wideStepsNone}, stepping {_wideStepTicks} ticks; fight approach steps {_angleWideSteps}; repair: alive {_wideAlive:F1} s, plan calls {_widePlanCalls}, " +
                  $"too near {_wideNear}, after a fight {_wideAfterFight}, unreachable {_wideUnreachable}, known {_wideKnown.Count}, to first fight {_wideToFightCount} (mean {(_wideToFightCount > 0 ? _wideToFightSum / _wideToFightCount : 0):F1} s), " +
-                 $"capper trips {_wideCapperTrips} (mean {(_wideCapperTrips > 0 ? _wideCapperSum / _wideCapperTrips : 0):F1} s), nav stuck {_wideStuck}");
+                 $"capper trips {_wideCapperTrips} (mean {(_wideCapperTrips > 0 ? _wideCapperSum / _wideCapperTrips : 0):F1} s), nav stuck {_wideStuck}; " +
+                 $"round 2: in sight {_wideSeenTicks} ticks, on a corner plan {_wideCornerTicks} ticks, jump-link exits {_wideJumpExits}, nav jumps {_navAgent?.JumpsStarted ?? 0}");
     }
 }

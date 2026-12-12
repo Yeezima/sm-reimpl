@@ -72,8 +72,10 @@ public static class BotWideRules
     public const float GiveUpRadius = 2.5f;
     /// <summary>Most metres a peek point may be farther from the enemy's known position than the bot (review S4, always: never backing away from him; ours).</summary>
     public const float NoBackOff = 2f;
-    /// <summary>Seconds after the last fight tick during which a lost enemy is chased as before, not by a new wide plan (review S6: no flapping between the fight and a peek point round him; ours).</summary>
+    /// <summary>Seconds after the last fight tick, in a fight the bot entered from a wide plan, during which that enemy is chased as before, not by a new wide plan (review S6, re-review R1: no flapping between the fight and a peek point round him; ours).</summary>
     public const double AfterFight = 3.0;
+    /// <summary>Seconds after a fight not entered from a wide plan during which the lost enemy is chased as before (re-review R1: a sight flicker; ours).</summary>
+    public const double AfterFightBrief = 1.0;
 
     // ---- the side step (an enemy in sight, a goal to keep heading for) ----
 
@@ -136,7 +138,8 @@ public static class BotWideApproach
     /// <paramref name="accept"/> (the capper's detour rule) must hold for the stage and peek point chosen.</para>
     /// </summary>
     public static BotWidePlan? Plan(V3 me, V3 enemy, float enemyYaw, float ideal, int seed, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? offWall = null,
-        Func<V3, bool>? avoid = null, IReadOnlyList<V3>? mates = null, float maxRange = float.PositiveInfinity, Func<V3, V3, bool>? accept = null, Func<V3, V3, bool>? walkable = null)
+        Func<V3, bool>? avoid = null, IReadOnlyList<V3>? mates = null, float maxRange = float.PositiveInfinity, Func<V3, V3, bool>? accept = null, Func<V3, V3, bool>? walkable = null,
+        Func<V3, bool>? acceptPeek = null)
     {
         float mine = Flat(me, enemy);
         if (avoid is not null) { var inner = snap; snap = p => inner(p) is { } at && !avoid(at) ? at : null; }
@@ -173,6 +176,7 @@ public static class BotWideApproach
         int tests = 0;
         foreach (var (peek, score) in found)
         {
+            if (acceptPeek is not null && !acceptPeek(peek)) continue;   // re-review R5: the cheap necessary test (the capper's detour on the peek point alone) before any ray
             if (tests++ >= BotWideRules.PeekSightTests) break;
             if (!sees(peek)) continue;
             BotWidePlan plan = Stage(me, enemy, peek, snap, sees, offWall, walkable) is { } staged ? new BotWidePlan(staged.Stage, staged.Peek, true, score + 0.2f) : new BotWidePlan(peek, peek, false, score);

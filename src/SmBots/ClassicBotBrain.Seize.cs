@@ -84,7 +84,11 @@ public sealed partial class ClassicBotBrain
                 Func<V3, V3, bool>? detour = job == BotSeizeSync.Job.Capture
                     ? (st, pk) => mine - Flat(pk, stand) is var won && won >= gain && Flat(me.Position, st) + Flat(st, pk) <= BotWideRules.CapperDetour * won
                     : null;
-                if (BotWideKnownInput(me, BotChaseTarget(me), tick, p => Flat(p, stand) > mine - gain, detour, $"point {PointLetter(best)}") is { } wideWalk)
+                // Re-review R5: the same rule on the peek point alone first (the walk to it is at most the walk through the stage), before any stage search.
+                Func<V3, bool>? detourPeek = job == BotSeizeSync.Job.Capture
+                    ? pk => mine - Flat(pk, stand) is var won && won >= gain && Flat(me.Position, pk) <= BotWideRules.CapperDetour * won
+                    : null;
+                if (BotWideKnownInput(me, BotChaseTarget(me), tick, p => Flat(p, stand) > mine - gain, detour, $"point {PointLetter(best)}", detourPeek) is { } wideWalk)
                     return BotStillGuard(me, tick, wideWalk, me.Position);
             }
         }
