@@ -132,6 +132,10 @@ public sealed partial class UiSelfTest
                 && Mathf.Abs(prompt.ConfirmButton.Size.X - prompt.SkipButton.Size.X) <= 1f
                 && Mathf.Abs((prompt.ConfirmButton.GetGlobalRect().Position.X - frame.Position.X) - (frame.End.X - prompt.SkipButton.GetGlobalRect().End.X)) <= 2f,
                 $"frame {frame} confirm {prompt.ConfirmButton.GetGlobalRect()} skip {prompt.SkipButton.GetGlobalRect()}");
+            // ui-polish-1212 (plan item 6; nickname review note 3): the drawn text, not only the boxes: the line and the plates' words inside the frame, the title inside its plate and skull.
+            TextInFrame("nickname prompt: the drawn text of ENTER NICKNAME, CONFIRM and SKIP lies inside the frame", frame, prompt.InfoLabel, prompt.ConfirmButton, prompt.SkipButton);
+            TextInFrame("nickname prompt: the drawn title lies inside its plate and skull", crest, prompt.TitleLabel);
+            await TextFitSelfChecks();
             Check("nickname prompt: the field has the focus and the caret", prompt.Field.HasFocus() && prompt.Field.Editing);
             await TypeText("Abc");
             await PressKey(Godot.Key.Escape);

@@ -104,7 +104,11 @@ public sealed partial class UiSelfTest
             && connecting.PhaseText == "CONNECTING" && connecting.LineText.Contains("configured server", StringComparison.Ordinal) && connecting.PreferredText.EndsWith("PREFERRED", StringComparison.Ordinal), connecting.PreferredText);
         Check("connecting: CUSTOMIZER and CHALLENGES are unavailable during the attempt, with a word", connecting.Customizer.Disabled && connecting.Challenges.Disabled && connecting.FindChild("RailNote", true, false) is Label { Text.Length: > 0 });
         Check("connecting: CANCEL has the focus; RETRY and BACK are hidden", GetViewport().GuiGetFocusOwner() == connecting.Cancel && !connecting.Retry.Visible && !connecting.Back.Visible);
-        Check("connecting: the phase word is in the title face, the check line in the hint face", connecting.GetNode<Label>("Phase").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Title) && connecting.GetNode<Label>("Line").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Small));
+        var blocker = ConnectingPage.Blocker();   // re-review RR1: the black under the page over a real join (ModelViewer.ShowConnectingPage makes it with this factory)
+        Check("connecting: the page's blocker stops presses and passes no scroll event on (a sideways wheel must not reach the match)", blocker.MouseFilter == Control.MouseFilterEnum.Stop && !blocker.MouseForcePassScrollEvents,
+            $"filter {blocker.MouseFilter}, force pass scroll {blocker.MouseForcePassScrollEvents}");
+        blocker.Free();
+        Check("connecting: the phase word is in the title face, the check line in the hint face",connecting.GetNode<Label>("Phase").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Title) && connecting.GetNode<Label>("Line").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Small));
         connecting.ShowFailed(OnlineRules.FailureTitle(SmNet.ClientStatus.Rejected, SmNet.RejectReason.ServerFull, false), SmNet.ConnectFailure.RejectText(SmNet.RejectReason.ServerFull, null)); await Frames(3);
         Check("connecting: a failed join says why, with RETRY focused and BACK", connecting.Phase == ConnectPhase.Failed && connecting.PhaseText == "SERVER FULL" && connecting.LineText == "The server is full." && connecting.Retry.Visible && connecting.Back.Visible && !connecting.Cancel.Visible
             && GetViewport().GuiGetFocusOwner() == connecting.Retry, connecting.LineText);
