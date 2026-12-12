@@ -191,8 +191,8 @@ public sealed partial class ClassicBotBrain
         }
         if (_seizeViaDone || _seizeVia is not { } via) return null;
         if (Flat(me.Position, via) <= BotRoamer.PassRadius || _connectedFor - _seizeViaSince > 20.0) { _seizeViaDone = true; return null; }
-        // sg-bot-flank-1212: a side step or wide plan that took the bot nearer the stand than its via: the via is passed (no walk back to it).
-        if (WideSeizeOn && Flat(me.Position, stand) < Flat(via, stand)) { _seizeViaDone = true; return null; }
+        // sg-bot-flank-1212: a side step or wide plan (since the via was drawn, review N1) that took the bot nearer the stand than its via: the via is passed (no walk back to it).
+        if (WideSeizeOn && _wideLastMoveAt > _seizeViaSince && Flat(me.Position, stand) < Flat(via, stand)) { _seizeViaDone = true; return null; }
         // R2c (BR-10): a nav stuck report on the way to the via ends the detour (the plain walk to the goal goes on) and the bot skips that via for the rest of the map.
         if ((_navAgent?.StuckCount ?? 0) > _seizeViaStuck)
         {

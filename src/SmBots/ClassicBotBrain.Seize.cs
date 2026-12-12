@@ -54,6 +54,7 @@ public sealed partial class ClassicBotBrain
         float toStand = new Vector2(stand.X - me.Position.X, stand.Y - me.Position.Y).Length();
         // Bot rollback R3: a support bot that reached its spot keeps its cover pauses and loop within BotIdleRules.SupportReach m of it (ClassicBotBrain.Idle.cs).
         bool inside = job == BotSeizeSync.Job.Capture ? bestDistance <= goal.Radius * BotPointInside : toStand <= SupportArrived || BotInSupportArea(best, job, slot, toStand);
+        _wideCapperOutside = job == BotSeizeSync.Job.Capture && !inside; _wideCapperInside = job == BotSeizeSync.Job.Capture && inside;   // sg-bot-flank-1212: the capper trip measurement
         string jobText = job == BotSeizeSync.Job.Capture ? "" : $" {job.ToString().ToLowerInvariant()} spot {toStand:F0} m";
         _botSeizeNote = $"goal {PointLetter(best)} {bestDistance:F1} m{jobText}{(inside ? " inside" : "")}{(Nav is null && _connectedFor < _botDetourUntil ? " detour" : "")}{(fight ? $" fighting at {targetDistance:F0} m (visible)" : "")}";
         if (inside)
@@ -76,11 +77,14 @@ public sealed partial class ClassicBotBrain
         {
             float gain = job == BotSeizeSync.Job.Capture ? BotWideRules.CapperGain : BotWideRules.SupportGain;
             if (fight && target is { } seen) sideStep = BotWideSeizeStep(me, seen, stand, gain);
-            else
+            else if ((sideStep = BotWideSeizeStepUnseen(me)) is null)   // review S3: a sight flicker keeps the step under way
             {
-                _wideStep = null;
                 float mine = Flat(me.Position, stand);
-                if (BotChaseTarget(me) is { } known && BotWideKnownInput(me, known, tick, p => Flat(p, stand) > mine - gain, $"point {PointLetter(best)}") is { } wideWalk)
+                // Review S5: a capper's stage and peek point also keep the side step's detour rule (at most CapperDetour m walked per metre gained toward the stand).
+                Func<V3, V3, bool>? detour = job == BotSeizeSync.Job.Capture
+                    ? (st, pk) => mine - Flat(pk, stand) is var won && won >= gain && Flat(me.Position, st) + Flat(st, pk) <= BotWideRules.CapperDetour * won
+                    : null;
+                if (BotWideKnownInput(me, BotChaseTarget(me), tick, p => Flat(p, stand) > mine - gain, detour, $"point {PointLetter(best)}") is { } wideWalk)
                     return BotStillGuard(me, tick, wideWalk, me.Position);
             }
         }

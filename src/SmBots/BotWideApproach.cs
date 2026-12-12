@@ -27,6 +27,20 @@ public static class BotWideRules
     public const float PeekFarOk = 1.4f;
     /// <summary>Least metres (flat) from the enemy of any peek point (ours).</summary>
     public const float PeekNear = 8f;
+    /// <summary>Metres within which two candidate peek points count as the same (ours).</summary>
+    public const float PeekSame = 1f;
+    /// <summary>Metres below the bot's engage range at which the outer peek ring is capped (review N2: a ring beyond the engage range reaches sight but no fight).</summary>
+    public const float EngageMargin = 2f;
+    /// <summary>Seconds a known enemy (seen, heard or fought by a teammate) is remembered at his last known position for the wide approach (owner card 2026-12-12 "Only seen, heard or fought"; the idle hunt's 20 s memory).</summary>
+    public const double KnownMemory = 20.0;
+    /// <summary>Least seconds between two plans for any cause but the first (review S3).</summary>
+    public const double PlanEvery = 0.4;
+    /// <summary>Seconds a Seize side step is kept through a loss of sight (review S3).</summary>
+    public const double StepKeepUnseen = 1.0;
+    /// <summary>Most metres of the straight walk to a peek point when the path follower counts it arrived (review S2).</summary>
+    public const float StraightLast = 1.5f;
+    /// <summary>Metres from the bot's own start within which no peek point or stage is taken (review S2: its spawn room; <c>BotMapPlan.OwnStartClearance</c>).</summary>
+    public const float OwnStartClear = 20f;
     /// <summary>Most metres (flat) from the bot to a peek point (ours).</summary>
     public const float PeekWalk = 35f;
     /// <summary>Most sight rays tested per plan (ours: the CPU budget; the best-scored points first).</summary>
@@ -56,14 +70,17 @@ public static class BotWideRules
     /// <summary>Seconds a given-up peek point is not picked again, and metres round it that count as the same (ours).</summary>
     public const double GiveUpMemory = 10.0;
     public const float GiveUpRadius = 2.5f;
-    /// <summary>Seconds after a fight with the enemy within which a peek point may be at most <see cref="NoBackOff"/> m farther from it than the bot (ours: no backing out of a fight that just lost sight).</summary>
-    public const double AfterFight = 2.0;
+    /// <summary>Most metres a peek point may be farther from the enemy's known position than the bot (review S4, always: never backing away from him; ours).</summary>
     public const float NoBackOff = 2f;
+    /// <summary>Seconds after the last fight tick during which a lost enemy is chased as before, not by a new wide plan (review S6: no flapping between the fight and a peek point round him; ours).</summary>
+    public const double AfterFight = 3.0;
 
     // ---- the side step (an enemy in sight, a goal to keep heading for) ----
 
     /// <summary>Metres of a side step (ours).</summary>
     public const float Step = 8f;
+    /// <summary>Least metres of a side step after snapping to the graph (ours).</summary>
+    public const float StepMinWalk = 3f;
     /// <summary>Metres (flat) within which an enemy in sight is met with side steps on a Seize walk (ours: farther off the plain walk keeps the capture tempo).</summary>
     public const float StepRange = 30f;
     /// <summary>Degrees off the line to the goal at which side steps are tried (ours: wide first).</summary>
@@ -107,23 +124,28 @@ public static class BotWideApproach
     const float Deg = MathF.PI / 180f;
 
     /// <summary>The ring radii (m) for a weapon whose ideal range is <paramref name="ideal"/>.</summary>
-    public static float RingRadius(float ideal, float share) => Math.Clamp(ideal * share, BotWideRules.PeekMin, BotWideRules.PeekMax);
+    public static float RingRadius(float ideal, float share, float maxRange = float.PositiveInfinity) =>
+        Math.Clamp(ideal * share, BotWideRules.PeekMin, MathF.Max(BotWideRules.PeekMin, MathF.Min(BotWideRules.PeekMax, maxRange)));
 
     /// <summary>
     /// The plan toward an enemy at <paramref name="enemy"/> (facing <paramref name="enemyYaw"/>) that the bot at <paramref name="me"/> knows of but does not see: a peek point on a ring round the
     /// enemy that sees it (the far ring and a wide angle off the bot's straight line first, a flank, a short walk, away from teammates), and, when one exists, a stage beside it hidden from
     /// the enemy and off the wall (the corner: walk to the stage, strafe out to the peek point). Null when no point in reach sees the enemy.
+    /// <para>Repair round (review S2, S4, S5, N2): <paramref name="maxRange"/> caps the rings (the engage range less a margin); a peek point is never more than
+    /// <see cref="BotWideRules.NoBackOff"/> m farther from the enemy than the bot; <paramref name="walkable"/> must hold from the stage to the peek point (the strafe out's line);
+    /// <paramref name="accept"/> (the capper's detour rule) must hold for the stage and peek point chosen.</para>
     /// </summary>
     public static BotWidePlan? Plan(V3 me, V3 enemy, float enemyYaw, float ideal, int seed, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? offWall = null,
-        Func<V3, bool>? avoid = null, IReadOnlyList<V3>? mates = null)
+        Func<V3, bool>? avoid = null, IReadOnlyList<V3>? mates = null, float maxRange = float.PositiveInfinity, Func<V3, V3, bool>? accept = null, Func<V3, V3, bool>? walkable = null)
     {
+        float mine = Flat(me, enemy);
         if (avoid is not null) { var inner = snap; snap = p => inner(p) is { } at && !avoid(at) ? at : null; }
         float fromEnemy = BotBusyRules.YawTo(enemy, me) ?? enemyYaw;
         int sideFirst = (seed & 1) == 0 ? 1 : -1;
         var found = new List<(V3 Spot, float Score)>();
         foreach (float share in BotWideRules.PeekRings)
         {
-            float r = RingRadius(ideal, share);
+            float r = RingRadius(ideal, share, maxRange);
             for (int i = 0; i <= 2 * BotWideRules.PeekSteps; i++)
             {
                 // 0, then +-1, +-2 ... steps of PeekStep degrees round the enemy, the bot's side first.
@@ -132,9 +154,9 @@ public static class BotWideApproach
                 var want = new V3(enemy.X - MathF.Sin(a) * r, enemy.Y + MathF.Cos(a) * r, me.Z);
                 if (snap(want) is not { } spot) continue;
                 float range = Flat(spot, enemy), walk = Flat(spot, me);
-                if (range < BotWideRules.PeekNear || walk > BotWideRules.PeekWalk) continue;
+                if (range < BotWideRules.PeekNear || walk > BotWideRules.PeekWalk || range > mine + BotWideRules.NoBackOff) continue;   // never backing away from him (review S4)
                 bool dup = false;
-                foreach (var f in found) if (Flat(f.Spot, spot) < 1f) { dup = true; break; }
+                foreach (var f in found) if (Flat(f.Spot, spot) < BotWideRules.PeekSame) { dup = true; break; }
                 if (dup) continue;
                 float wide = BotBusyRules.YawTo(enemy, spot) is { } around ? MathF.Abs(BotBusyRules.Wrap(around - fromEnemy)) / Deg : 0f;
                 float score = MathF.Min(wide, BotWideRules.WideWant) / BotWideRules.WideWant * 0.6f;     // a wide angle off the straight line
@@ -153,8 +175,9 @@ public static class BotWideApproach
         {
             if (tests++ >= BotWideRules.PeekSightTests) break;
             if (!sees(peek)) continue;
-            if (Stage(me, enemy, peek, snap, sees, offWall) is { } staged) return new BotWidePlan(staged.Stage, staged.Peek, true, score + 0.2f);
-            return new BotWidePlan(peek, peek, false, score);
+            BotWidePlan plan = Stage(me, enemy, peek, snap, sees, offWall, walkable) is { } staged ? new BotWidePlan(staged.Stage, staged.Peek, true, score + 0.2f) : new BotWidePlan(peek, peek, false, score);
+            if (accept is not null && !accept(plan.Stage, plan.Peek)) continue;
+            return plan;
         }
         return null;
     }
@@ -165,7 +188,7 @@ public static class BotWideApproach
     /// <see cref="BotWideRules.StageExtra"/> m; the peek point is then moved to the first cell from that stage back toward it that sees the enemy (1 m steps), so the strafe out ends where he
     /// first comes into view. Null: none (no corner, the open plan).
     /// </summary>
-    public static (V3 Stage, V3 Peek)? Stage(V3 me, V3 enemy, V3 peek, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? offWall)
+    public static (V3 Stage, V3 Peek)? Stage(V3 me, V3 enemy, V3 peek, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? offWall, Func<V3, V3, bool>? walkable = null)
     {
         float dx = peek.X - enemy.X, dy = peek.Y - enemy.Y, len = MathF.Sqrt(dx * dx + dy * dy);
         if (len < 1e-3f) return null;
@@ -188,10 +211,12 @@ public static class BotWideApproach
                     var p = V3.Lerp(at, peek, d / back);
                     if (snap(p) is { } cell && Flat(cell, at) >= 1f && sees(cell)) { edge = cell; break; }
                 }
+                if (walkable is not null && !walkable(at, edge)) continue;   // review S2: not across a thin wall from its peek point
                 best = (at, edge); bestSide = side;
                 break;
             }
-        return best ?? Behind(me, peek, snap, sees, offWall);
+        if (best is null && Behind(me, peek, snap, sees, offWall) is { } behind && (walkable is null || walkable(behind.Stage, behind.Peek))) best = behind;
+        return best;
     }
 
     /// <summary>
@@ -234,7 +259,7 @@ public static class BotWideApproach
             var want = new V3(me.X - MathF.Sin(a) * BotWideRules.Step, me.Y + MathF.Cos(a) * BotWideRules.Step, me.Z);
             if (snap(want) is not { } spot) continue;
             float walk = Flat(spot, me);
-            if (walk < 3f) continue;
+            if (walk < BotWideRules.StepMinWalk) continue;
             float gain = before - Flat(spot, goal);
             if (gain < minGain || gain * maxDetour < walk || Flat(spot, enemy) < BotWideRules.StepNear) continue;
             if (BotBusyRules.YawTo(me, spot) is not { } run) continue;
