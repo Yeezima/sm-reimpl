@@ -39,6 +39,12 @@ public sealed partial class ConnectingPage : ConceptPanelPage
     public string LineText => _line.Text;
     public string PreferredText => _preferred.Text;
 
+    /// <summary>
+    /// The black under the page's backdrop (<c>ModelViewer.ShowConnectingPage</c>). It stops every press beside the buttons (review C2: a click must not reach the match, which would capture the
+    /// mouse) and, re-review RR1, passes no scroll event on: Godot lets wheel presses through a Stop control by default, and a sideways wheel (WheelLeft / WheelRight) would reach the networked view.
+    /// </summary>
+    public static ColorRect Blocker() => new() { Name = "Blocker", Color = Colors.Black, MouseFilter = MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
+
     public ConnectingPage(OnlineJoin join, Action cancel, Action retry, Action back) : base("Connecting", join.Breadcrumb, "Online lobby")
     {
         _join = join;

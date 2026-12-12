@@ -308,12 +308,43 @@ public sealed partial class ScoreboardView
         return text[..1] + "…";
     }
 
-    /// <summary>The gap between a name's capitals and the skill dots under it (board px).</summary>
-    const float DotsGap = 2.5f;   // under the capitals' foot, kept inside the row (a descender may reach the dots)
+    /// <summary>
+    /// ui-polish-1212 (owner 2026-12-12, "Centre name and dots as one block"): the clearance between the face's descent under a bot's name and the top of its skill dots (board px). 2 px to the
+    /// diamonds' tips leaves at least 1.5 px past their 1 px outline (half of it outside the tip).
+    /// </summary>
+    public const float DotsClear = 2f;
+
+    /// <summary>The row pitch and the skill dots' size (board px), for the self-test.</summary>
+    public const float RowPitch = Pitch, DotSize = BPip;
+
+    /// <summary>
+    /// ui-polish-1212: a bot row's name and skill dots as one block centred in the row (top to bottom: the capitals, the face's descent, <see cref="DotsClear"/>, the dots), so a descender
+    /// (Apothecary, Sergeant) never reaches the dots. <paramref name="cap"/>: the capitals' height; <paramref name="baseline"/>: how far the baseline lies under the line <c>Text</c> centres the
+    /// capitals on; <paramref name="descent"/>: the face's descent (all board px). Returns the name's centre line and the dots' centre, from the row's top. A block taller than the row starts at its top.
+    /// </summary>
+    public static (float NameCy, float DotsCy) BotRowLayout(float cap, float baseline, float descent)
+    {
+        float h = cap + descent + DotsClear + BPip;
+        float top = MathF.Max(0f, (Pitch - h) / 2f);
+        return (top + cap - baseline, top + cap + descent + DotsClear + BPip / 2f);
+    }
+
+    /// <summary>
+    /// <see cref="BotRowLayout"/> for the board's name face at the board's scale: the face measured at the size <c>Text</c> draws it (<paramref name="boardScale"/> times 20 px, snapped), in board px.
+    /// </summary>
+    public static (float NameCy, float DotsCy) BotRowPlace(Font font, float boardScale)
+    {
+        float s = boardScale > 0f ? boardScale : 1f;
+        int px = Math.Max(8, UiType.Snap((int)MathF.Round(CellPx * s)));
+        float ascent = font.GetAscent(px), descent = font.GetDescent(px);
+        float baseline = ((ascent - descent) / 2f + UiText.CentreOffset(font, px)) / s;   // as Text() places the baseline under its centre line
+        return BotRowLayout(UiText.CapHeight(font, px) / s, baseline, descent / s);
+    }
 
     /// <summary>
     /// A roster: the column tags on the header strip, then a row per player. Owner 2026-12-11: the name (one size, 20 px) with a bot's skill dots under it sits in the middle of the name column,
-    /// horizontally and vertically in the row (with a shoulder emblem, the emblem and the name together); the own row keeps its gold wash, bar and text, with no YOU tag.
+    /// horizontally and vertically in the row (with a shoulder emblem, the emblem and the name together); the own row keeps its gold wash, bar and text, with no YOU tag. A bot's name and dots
+    /// are centred in the row as one block (<see cref="BotRowLayout"/>, owner 2026-12-12); a player's name stays on the figures' line.
     /// </summary>
     void Roster(ScoreboardFrame f, Side side, float x, float y, float w, bool icons, (float X, float W)[] cols)
     {
@@ -324,7 +355,7 @@ public sealed partial class ScoreboardView
 
         var (colL, colR) = NameColumn(cols, w);
         float room = NameRoom(cols, w, icons);
-        float cap = UiText.CapHeight(_regular!, CellPx);
+        var (botNameCy, botDotsCy) = BotRowPlace(_regular!, _bs);
         float ry = y + HeadH + 1f;
         for (int r = 0; r < side.Rows.Count; r++, ry += Pitch)
         {
@@ -334,14 +365,14 @@ public sealed partial class ScoreboardView
             string shown = FitName(row.Name, room, CellPx);
             bool dots = row.SkillStep > 0;
             // M3 recheck (owner's eye 1, 2): a shoulder emblem keeps one column at the name column's left; the name is centred in the rest of the column on the same line as the row's figures
-            // (its capitals centred on the row, every row alike), and a bot's dots sit under it, between the capitals' foot and the row's bottom edge.
+            // (its capitals centred on the row), and a bot's dots sit under it; ui-polish-1212: a bot's name and dots are one block centred in the row, the dots clear of the descent.
             float nl = colL;
             if (icons)
             {
                 if (row.Icon is { } icon) DrawTextureRect(icon, BR(x + colL, ry + (Pitch - IconBox) / 2f, IconBox, IconBox), false);
                 nl += IconBox + IconGap;
             }
-            float cy = ry + Pitch / 2f, dotsY = MathF.Min(cy + cap / 2f + DotsGap + BPip / 2f, ry + Pitch - 1.5f - BPip / 2f);
+            float cy = dots ? ry + botNameCy : ry + Pitch / 2f, dotsY = ry + botDotsCy;
             if (f.NamesLeft)
             {
                 // Owner 2026-12-11 ("Left, by its icon", Warfront only): the name starts right after the emblem column, its dots under its start.

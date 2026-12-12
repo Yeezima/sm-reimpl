@@ -611,7 +611,7 @@ public partial class ModelViewer : Node3D
     void BackToFrontEnd(string? reasonOverride = null)
     {
         string reason = reasonOverride ?? (_network?.FailureText is { Length: > 0 } text ? text : "Could not connect to the server.");
-        bool neverJoined = _network is not { JoinedOnce: true };   // classic-ui-m4 review C4: only a join that never reached the match returns to its online page
+        bool neverJoined = SmClient.Looks.OnlineRules.ReturnsToOnlinePage(_ownJoinRun, _network is { JoinedOnce: true });   // classic-ui-m4 review C4: only a join that never reached the match returns to its online page (re-review RR2: and only the player's own, not a rotation rejoin)
         DropNetwork();
         _fromFrontEnd = false;
         _musouRetried = false;   // the next join from the menu is a new one

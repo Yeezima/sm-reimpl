@@ -33,6 +33,21 @@ public sealed partial class UiSelfTest
         // Owner 2026-12-11 ("make the scoreboards larger so that longer names fit better"): a 24-character name (the longest a nickname takes) at 20 px: in capitals beside no emblem, mixed case beside one.
         Check("scoreboard: the wider window gives a name about 374 px: 24 capitals whole, and 24 mixed-case characters beside a shoulder emblem",
             rowFont.GetStringSize("BROTHER MAXIMUS AURELIAN", HorizontalAlignment.Left, -1, 20).X <= room && rowFont.GetStringSize("Vet. Sergeant Aurelianus", HorizontalAlignment.Left, -1, 20).X <= roomIcons, $"room {room:F1}, with emblems {roomIcons:F1}");
+        // ui-polish-1212 (owner 2026-12-12, "Centre name and dots as one block"): a bot's dots clear the face's descent by at least 1.5 board px, the block inside the row, at the 1600 x 900 and
+        // 1280 x 720 scales (the face measured here at the size the board draws it, independently of the layout's own sums).
+        var nameFace = Customizer.UiKit.ConceptFont();
+        foreach (float s in new[] { 1f, 0.8f })
+        {
+            int px = Math.Max(8, Customizer.UiType.Snap((int)MathF.Round(20f * s)));
+            float a = nameFace.GetAscent(px), d = nameFace.GetDescent(px);
+            var (nameCy, dotsCy) = ScoreboardView.BotRowPlace(nameFace, s);
+            float baseline = nameCy + ((a - d) / 2f + Customizer.UiText.CentreOffset(nameFace, px)) / s;
+            float capTop = baseline - Customizer.UiText.CapHeight(nameFace, px) / s, descBottom = baseline + d / s;
+            float dotsTop = dotsCy - ScoreboardView.DotSize / 2f, dotsBottom = dotsCy + ScoreboardView.DotSize / 2f;
+            Check($"scoreboard: a bot's skill dots clear the name's descent by at least 1.5 px and the name and dots sit inside the row as one centred block (scale {s:F1})",
+                dotsTop - descBottom >= 1.5f - 0.01f && capTop >= 0f && dotsBottom <= ScoreboardView.RowPitch && MathF.Abs(capTop - (ScoreboardView.RowPitch - dotsBottom)) <= 0.51f,
+                $"px {px}, cap top {capTop:F2}, baseline {baseline:F2}, descent to {descBottom:F2}, dots {dotsTop:F2}..{dotsBottom:F2} of {ScoreboardView.RowPitch}");
+        }
         // T1: the count-up's templates are keyed by column (DEATHS 00, SCORE 0000), not by position.
         var cu = ScoreboardView.ColumnsFor(["KILLS", "DEATHS", "SCORE"], ["00", "00", "0000"], [], tagFont, rowFont, ScoreboardView.InnerW);
         Check("count-up: SCORE gets the four-digit template, DEATHS the two-digit one", cu[2].W > cu[1].W, string.Join(", ", cu.Select(c => $"{c.W:F1}")));

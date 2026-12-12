@@ -43,4 +43,12 @@ public class OnlineRulesTests
     [InlineData(2, false, "Side: Chaos")]
     [InlineData(2, true, "Spectating")]
     public void ChoicesLine(int side, bool spectate, string want) => Assert.Equal(want, OnlineRules.ChoicesLine(side, spectate));
+
+    /// <summary>Re-review RR2: only the player's own join that never got in returns to its online page; a failed rotation rejoin and a left or lost match go to the main menu.</summary>
+    [Theory]
+    [InlineData(true, false, true)]     // own join (or RETRY, or a profile follow of it) that never reached the match: back to its online page
+    [InlineData(true, true, false)]     // own join that got in, then the match was left or lost: the main menu
+    [InlineData(false, false, false)]   // a rotation rejoin that failed before getting in: the main menu
+    [InlineData(false, true, false)]    // a rotation rejoin that got in, then the match was left or lost: the main menu
+    public void ReturnsToOnlinePage(bool ownJoinRun, bool joinedOnce, bool want) => Assert.Equal(want, OnlineRules.ReturnsToOnlinePage(ownJoinRun, joinedOnce));
 }

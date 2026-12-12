@@ -7,7 +7,7 @@ using SmClient.Looks;
 namespace SmClient;
 
 /// <summary>
-/// classic-ui-m4: the CONNECTING page (approved board 03) over a real join from the online pages. It is made with the networked view (<see cref="OnJoin"/>, not for a rejoin), stands over the
+/// classic-ui-m4: the CONNECTING page (approved board 03) over a real join from the online pages. It is made with the networked view (<see cref="OnJoin"/>, not for a rotation rejoin; a profile follow of the player's own join or RETRY shows it again), stands over the
 /// loading screen while the client waits for the server's first answer, gives way once the server answers (the map's loading screen, then the match), and shows a failed join's reason with RETRY
 /// (one new attempt with the same request) and BACK. CANCEL (and Esc / B while connecting) drops the attempt and returns to the page that started it with nothing said; a late answer cannot reach
 /// a dropped view. Bots and <c>--old-online-menu</c> never see it. Ours.
@@ -32,7 +32,7 @@ public partial class ModelViewer
         if (request.Online is not { } online || _launchArgs.ContainsKey("bot")) return;
         _connectingLayer = new CanvasLayer { Name = "ConnectingLayer", Layer = ConnectingLayer };
         // The menus' own backdrop behind the frame (the loading screen's text must not show through): the same video or still as every menu page, black under it.
-        var black = new ColorRect { Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Stop };   // review C2: a click beside the buttons must not reach the match (it would capture the mouse)
+        var black = ConnectingPage.Blocker();   // review C2: a click beside the buttons must not reach the match (it would capture the mouse); re-review RR1: nor a sideways wheel
         black.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _connectingLayer.AddChild(black);
         var backdrop = UiKit.MenuBackground();

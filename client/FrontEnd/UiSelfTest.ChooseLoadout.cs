@@ -102,6 +102,9 @@ public sealed partial class UiSelfTest
             Check("choose loadout: the footer is BACK, EDIT IN ARMOURY, USE NEXT SPAWN, DEPLOY in the row face, inside the frame",
                 page.FindChild("PanelOverlay", true, false) is Control frame && new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.All(b => b.GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Row) && (page.Size.X < 1200f || b.Position.X >= frame.Position.X && b.GetRect().End.X <= frame.GetRect().End.X) && b.Text == UiText.Row(b.Text)),   // the frame check only in a real window (the headless self-test window is far smaller than the frame's least scale; the captures cover 1280 and 1600)
                 string.Join(", ", new[] { page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton }.Select(b => $"{b.Text} {b.GetThemeFontSize("font_size")}/{UiText.Px(UiText.Role.Row)} {b.GetRect()}")) + (page.FindChild("PanelOverlay", true, false) is Control f ? $" in {f.GetRect()}" : ""));
+            // ui-polish-1212 (plan item 6): the footer's drawn words, not only its boxes, inside the frame (a real window only, as above).
+            if (page.Size.X >= 1200f && page.FindChild("PanelOverlay", true, false) is Control footerFrame)
+                TextInFrame("choose loadout: the footer's drawn words (BACK, EDIT IN ARMOURY, USE NEXT SPAWN, DEPLOY) lie inside the frame", footerFrame.GetGlobalRect(), page.BackButton, page.EditButton, page.UseNextButton, page.DeployButton);
             // Back (Esc) leaves without applying.
             await SendKey(Key.Escape);
             await Frames(3);
