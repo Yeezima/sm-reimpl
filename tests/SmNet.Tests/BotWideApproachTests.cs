@@ -264,6 +264,22 @@ public class BotWideApproachTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Against_an_enemy_busy_with_a_teammate_the_peek_point_and_the_side_step_take_his_flank()
+    {
+        // Third round (the A/B: busy flanks fell in Seize): with the teammate he fights at (0, -20) the peek point and the side step go round him, away from that teammate's line.
+        var enemy = Vector3.Zero;
+        var opponent = new Vector3(0f, -20f, 0f);
+        var me = new Vector3(4f, -28f, 0f);
+        static float Sep(Vector3 e, Vector3 a, Vector3 b) => MathF.Abs(BotBusyRules.Wrap(BotBusyRules.YawTo(e, a)!.Value - BotBusyRules.YawTo(e, b)!.Value)) * 180f / MathF.PI;
+        var plain = BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true)!.Value;
+        var flank = BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true, opponent: opponent)!.Value;
+        output.WriteLine($"peek {Sep(enemy, flank.Peek, opponent):F0} deg round him from the teammate (without: {Sep(enemy, plain.Peek, opponent):F0} deg)");
+        Assert.True(Sep(enemy, flank.Peek, opponent) >= BotAngleRules.FlankWant);
+        var step = BotWideApproach.SideStep(new Vector3(0f, -40f, 0f), enemy, new Vector3(0f, 10f, 0f), 0f, 0, OnFloor, _ => true, opponent: new Vector3(-3f, -20f, 0f))!.Value;
+        Assert.True(step.Spot.X > 0f, $"the step {step.Spot} goes to his side away from the teammate");
+    }
+
+    [Fact]
     public void A_peek_point_never_backs_away_from_the_enemy_and_a_near_enemy_gets_no_plan()
     {
         // Review S4: the bot 9 m from the enemy, a 20 m weapon: every ring (15-26 m) is farther from him than the bot plus 2 m.
@@ -558,7 +574,7 @@ public class BotWideApproachTests(ITestOutputHelper output)
         }
         output.WriteLine($"lost at tick {lost}, corner plan at tick {cornerAt} ({(cornerAt - lost) * Dt:F1} s later); known at {brain.WideKnownPosNow(2)}");
         Assert.True(lost >= 0, "he went out of sight");
-        Assert.True(cornerAt >= 0 && (cornerAt - lost) * Dt <= 3.0, "a corner plan within 3 s of losing him");
+        Assert.True(cornerAt >= 0 && (cornerAt - lost) * Dt <= 1.5, "a corner plan within 1.5 s of losing him (recheck 2, F2: the old 3 s hold would fail this)");
         // The plan aims at where the bot last saw him, not where he is now.
         Assert.NotNull(brain.WideKnownPosNow(2));
         Assert.True(Flat(brain.WideKnownPosNow(2)!.Value, world.Players[0].Position) > 1f || world.Players[0].Position.X >= 20f);
@@ -573,14 +589,18 @@ public class BotWideApproachTests(ITestOutputHelper output)
         Assert.True(brain.WideKnowsNow(2));
         world.Players[0] = world.Players[0] with { Aiming = false, Position = new Vector3(60f, 34f, 0f) };
         bool forgot = false;
+        int forgotAt = -1;
         for (int k = 60; k < 900 && !forgot; k++)
         {
             Tick(brain, world, k);
             if (brain.WideKnownPosNow(2) is { } at) Assert.True(Flat(at, CornerEnemy) < 0.5f, $"known at {at}, not his live position");
             forgot = !brain.WideKnowsNow(2);
+            if (forgot) forgotAt = k;
         }
         output.WriteLine($"forgot him: {forgot}, peeks reached unseen {brain.WidePeeksUnseenNow}");
-        Assert.True(forgot, "forgotten at the peek point (or by the 20 s memory)");
+        Assert.True(forgot, "forgotten");
+        Assert.True(brain.WidePeeksUnseenNow >= 1, "at the peek point, not by the 20 s memory (recheck 2, F6)");
+        Assert.True((forgotAt - 60) * Dt < 15.0, $"forgotten {(forgotAt - 60) * Dt:F1} s after he went silent");
     }
 
     [Fact]
@@ -608,7 +628,7 @@ public class BotWideApproachTests(ITestOutputHelper output)
         for (; k < 45; k++) Tick(brain, world, k);
         Assert.Equal(2, brain.WideTargetNow);
         world.Players[1] = world.Players[1] with { Position = new Vector3(12f, 36f, 0f) };   // P3 now nearer the bot than P2
-        for (; k < 60; k++) { Tick(brain, world, k); Assert.True(brain.WideTargetNow == 2, $"tick {k}: target {brain.WideTargetNow}"); }
+        for (; k < 200; k++) { Tick(brain, world, k); if (brain.WidePlanNow is not null) Assert.True(brain.WideTargetNow == 2, $"tick {k}: target {brain.WideTargetNow}"); }   // F6: past several plan intervals and a 4 s keep
     }
 
     /// <summary>A Seize world on the corner: one point at the end of the east arm (38, 34), the bot a capper at (-2, 24), a heard enemy at (24, 34) between it and the point.</summary>
@@ -638,6 +658,7 @@ public class BotWideApproachTests(ITestOutputHelper output)
             last = brain.WidePlanNow;
         }
         output.WriteLine($"{plans} capper plans, all within the rules; capper {brain.SeizeCapperNow}");
+        Assert.True(brain.SeizeCapperNow, "the bot is a capper (recheck 2, F6: a support bot has no detour rule)");
         Assert.True(plans > 0, "the capper made a plan (the rules were exercised)");
     }
 }

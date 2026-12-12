@@ -76,6 +76,12 @@ public static class BotWideRules
     public const double AfterFight = 3.0;
     /// <summary>Seconds after a fight not entered from a wide plan during which the lost enemy is chased as before (re-review R1: a sight flicker; ours).</summary>
     public const double AfterFightBrief = 1.0;
+    /// <summary>Seconds a fight entered from a wide plan counts as young: only such a fight holds the next plan for AfterFight s (recheck 2, F3; ours).</summary>
+    public const double FromPeekYoung = 4.0;
+    /// <summary>Seconds wide plans on an enemy are held after a plan was given up for a jump link on its path (recheck 2, F4; ours).</summary>
+    public const double JumpHold = 6.0;
+    /// <summary>Weight of the flank term (the angle round an enemy busy with a teammate, from that teammate) in a peek point's and a side step's score (third round; ours).</summary>
+    public const float FlankWeight = 1.2f;
 
     // ---- the side step (an enemy in sight, a goal to keep heading for) ----
 
@@ -139,9 +145,10 @@ public static class BotWideApproach
     /// </summary>
     public static BotWidePlan? Plan(V3 me, V3 enemy, float enemyYaw, float ideal, int seed, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? offWall = null,
         Func<V3, bool>? avoid = null, IReadOnlyList<V3>? mates = null, float maxRange = float.PositiveInfinity, Func<V3, V3, bool>? accept = null, Func<V3, V3, bool>? walkable = null,
-        Func<V3, bool>? acceptPeek = null)
+        Func<V3, bool>? acceptPeek = null, V3? opponent = null)
     {
         float mine = Flat(me, enemy);
+        float? oppAround = opponent is { } op ? BotBusyRules.YawTo(enemy, op) : null;
         if (avoid is not null) { var inner = snap; snap = p => inner(p) is { } at && !avoid(at) ? at : null; }
         float fromEnemy = BotBusyRules.YawTo(enemy, me) ?? enemyYaw;
         int sideFirst = (seed & 1) == 0 ? 1 : -1;
@@ -169,6 +176,13 @@ public static class BotWideApproach
                 score -= MathF.Max(0f, id - range) / id * 0.8f;                                           // from a distance first: not inside the ideal range
                 score -= MathF.Max(0f, range - id * BotWideRules.PeekFarOk) / id * 0.4f;                   // nor far beyond it
                 if (mates is not null) foreach (var m in mates) if (Flat(spot, m) < BotAngleRules.MateClear) score -= 1f;
+                // Third round: an enemy busy with a teammate is flanked from his side (the round-3 flank's angle round him from that teammate, BotAngleRules.FlankWant).
+                if (oppAround is { } oa && BotBusyRules.YawTo(enemy, spot) is { } around2)
+                {
+                    float sep = MathF.Abs(BotBusyRules.Wrap(around2 - oa)) / Deg;
+                    score += MathF.Min(sep, 100f) / 90f * BotWideRules.FlankWeight;
+                    if (sep < BotAngleRules.FlankWant) score -= 1f;
+                }
                 found.Add((spot, score));
             }
         }
@@ -251,8 +265,9 @@ public static class BotWideApproach
     /// off the line to the enemy, at least <see cref="BotWideRules.StepNear"/> m from him, and still seeing him. Scored for the sideways angle, the gain and no teammate on it. Null when none.
     /// </summary>
     public static BotSideStep? SideStep(V3 me, V3 enemy, V3 goal, float minGain, int seed, Func<V3, V3?> snap, Func<V3, bool> sees, IReadOnlyList<V3>? mates = null,
-        float maxDetour = float.PositiveInfinity)
+        float maxDetour = float.PositiveInfinity, V3? opponent = null)
     {
+        float? oppAround = opponent is { } op ? BotBusyRules.YawTo(enemy, op) : null;
         if (BotBusyRules.YawTo(me, goal) is not { } toGoal || BotBusyRules.YawTo(me, enemy) is not { } toEnemy) return null;
         int sideFirst = (seed & 1) == 0 ? 1 : -1;
         float before = Flat(me, goal);
@@ -270,6 +285,8 @@ public static class BotWideApproach
             float sideways = MathF.Abs(BotBusyRules.Wrap(run - toEnemy)) / Deg;
             if (sideways < BotWideRules.StepSideways) continue;
             float score = MathF.Min(sideways, 90f) / 90f + gain / BotWideRules.Step * 0.5f;
+            // Third round: against an enemy busy with a teammate, the step toward his side (away from that teammate's line).
+            if (oppAround is { } oa && BotBusyRules.YawTo(enemy, spot) is { } around) score += MathF.Min(MathF.Abs(BotBusyRules.Wrap(around - oa)) / Deg, 100f) / 90f * BotWideRules.FlankWeight;
             if (mates is not null) foreach (var m in mates) if (Flat(spot, m) < BotAngleRules.MateClear) score -= 1f;
             if (best is { } b && score <= b.Score) continue;
             if (!sees(spot)) continue;

@@ -42,11 +42,12 @@ public sealed partial class ClassicBotBrain
         {
             // Bot rollback R3: near the centre the chase takes the idle cycle's cover pauses with peeks, facing the chased enemy (ClassicBotBrain.Idle.cs).
             if (BotChasePauseInput(me, tick, enemy) is { } pauseInput) return pauseInput;
-            // sg-bot-flank-1212: within 35 m, out of sight, the wide approach: a peek point at a wide angle, round a corner a hidden stage and the strafe out (ClassicBotBrain.WideApproach.cs).
-            if (BotWideKnownInput(me, enemy, tick, null, null, "chasing") is { } wideInput) return wideInput;
             // Stream C: with an ally already engaging it, come in from the side (a flank point; ClassicBotBrain.BotTactics.cs). 2026-11-07: else a long chase bends
             // through a via point by rank (Annihilation; ClassicBotBrain.BotRoam.cs).
             var flank = BotFlankGoal(me, enemy);
+            // sg-bot-flank-1212: within 35 m, out of sight, the wide approach: a peek point at a wide angle, round a corner a hidden stage and the strafe out (ClassicBotBrain.WideApproach.cs).
+            // Third round (the A/B: busy flanks fell in Seize): an enemy an ally already engages keeps the flank chase above; the wide approach takes the others.
+            if (flank is null && BotWideKnownInput(me, enemy, tick, null, null, "chasing") is { } wideInput) return wideInput;
             // Bots A2: a long chase goes along a spawn-to-spawn route instead (ClassicBotBrain.BotRoutes.cs; --bot-old-routes: the via point).
             routeVia = flank is null && Plan is { } chasePlan && RoutesOn(chasePlan);
             var via = flank is null ? routeVia ? BotRouteVia(me, enemy, Plan!) : BotChaseVia(me, enemy) : null;
