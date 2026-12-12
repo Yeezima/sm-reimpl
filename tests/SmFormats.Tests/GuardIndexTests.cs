@@ -354,7 +354,7 @@ public sealed class GuardIndexTests : IDisposable
             . $lib
             $global:calls = New-Object System.Collections.Generic.List[string]
             function dotnet {
-                $line = $args -join ' '; $global:calls.Add($line)
+                $line = $args -join ' '; $global:calls.Add($line + $(if ($env:SM_TIMING_ALONE) { " [SM_TIMING_ALONE=$env:SM_TIMING_ALONE]" } else { '' }))
                 $code = if ($line -match 'Category!=Timing') { $main } elseif ($line -match 'Category=Timing') { $timing } else { '0' }
                 & cmd.exe /c "echo a failing test's message 1>&2 & exit /b $code"
             }
@@ -376,6 +376,9 @@ public sealed class GuardIndexTests : IDisposable
             string cmd = $"& '{script}' -lib '{lib}' -root '{_root}' -main {main} -timing {timing} -missing {(missing ? 1 : 0)} 2>&1 | Out-String";
             var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{cmd}\"")
             { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            // flaky-tests-1212: a private PC-line root, so Invoke-ReleaseTests' wait for full-test.lock and the PC line (audit-scripts-1211) never sees the real ones.
+            // Without it, a filtered run of this test while another worker's full test held the real lock waited up to 60 minutes (seen on this branch's gate run).
+            psi.Environment["SM_PC_LINE_ROOT"] = Path.Combine(_root, "pc-line");
             System.Diagnostics.Process p;
             try { p = System.Diagnostics.Process.Start(psi)!; } catch (System.ComponentModel.Win32Exception) { return null; }
             using (p)
@@ -391,7 +394,7 @@ public sealed class GuardIndexTests : IDisposable
         Assert.Equal(
             ["RESULT test=0 timing=0 refine=0 marker=False why=the tree was not clean, or HEAD moved, during the run",     // not a git checkout: no marker
              "CALL test -nologo -v quiet --filter Category!=Timing",
-             "CALL test -nologo -v quiet --no-build --filter Category=Timing",
+             "CALL test -nologo -v quiet --no-build --filter Category=Timing [SM_TIMING_ALONE=1]",   // flaky-tests-1212: only the Timing step runs the speed tests
              $"CALL run --project {Path.Combine(_root, "src", "SmTool", "SmTool.csproj")} -c Release -- refine-register --check"], green);
         Assert.Equal(
             ["RESULT test=1 timing= refine= marker=False why=a check failed",
@@ -399,7 +402,7 @@ public sealed class GuardIndexTests : IDisposable
         Assert.Equal(
             ["RESULT test=0 timing=1 refine= marker=False why=a check failed",
              "CALL test -nologo -v quiet --filter Category!=Timing",
-             "CALL test -nologo -v quiet --no-build --filter Category=Timing"], Run(0, 1)!);
+             "CALL test -nologo -v quiet --no-build --filter Category=Timing [SM_TIMING_ALONE=1]"], Run(0, 1)!);
         Assert.Equal(
             ["RESULT test=-1 timing= refine= marker=False why=a check failed", "CALL missing"], Run(0, 0, missing: true)!);              // dotnet cannot start: a stale exit code 0 never passes
     }
@@ -409,15 +412,22 @@ public sealed class GuardIndexTests : IDisposable
     {
         // The ship's second run (`dotnet test --filter Category=Timing`, tools/release/tested-marker.ps1) passes when no test matches, so the tests it exists
         // for must keep their trait (batch 6 review F4). A source scan: the trait sits in the attribute lines right above the test method.
+        // flaky-tests-1212 (owner option B, "Skip in normal runs"): each was split. The speed half (named in `known`) also carries [TimingFact] or
+        // [TimingTheory], which skips it unless SM_TIMING_ALONE=1 (only the ship's Timing step sets it); the correctness half runs in the main suite.
         string repo = AppContext.BaseDirectory;
         while (repo is not null && !File.Exists(Path.Combine(repo, "tools", "release", "tested-marker.ps1"))) repo = Path.GetDirectoryName(repo)!;
         if (repo is null) return;
         (string File, string Method)[] known =
         [
-            (Path.Combine("tests", "SmNet.Tests", "Extras", "Musou", "Campaign", "TfwGrenadeBurstTests.cs"), "A_frag_into_a_packed_crowd_kills_it_and_its_tick_stays_within_a_frame"),
-            (Path.Combine("tests", "SmNet.Tests", "Extras", "Warfront", "Battle", "WarfrontCleaveTests.cs"), "A_Warfront_swing_strikes_every_Ork_in_the_volume_with_no_cap_and_the_server_step_stays_cheap"),
+            (Path.Combine("tests", "SmNet.Tests", "Extras", "Musou", "Campaign", "TfwGrenadeBurstTests.cs"), "A_frag_into_a_packed_crowd_keeps_its_tick_within_a_frame"),
+            (Path.Combine("tests", "SmNet.Tests", "Extras", "Warfront", "Battle", "WarfrontCleaveTests.cs"), "A_Warfront_swing_into_200_Orks_keeps_the_server_step_cheap"),
         ];
-        foreach (var (file, method) in known)
+        (string File, string Method)[] correctness =
+        [
+            (Path.Combine("tests", "SmNet.Tests", "Extras", "Musou", "Campaign", "TfwGrenadeBurstTests.cs"), "A_frag_into_a_packed_crowd_kills_it"),
+            (Path.Combine("tests", "SmNet.Tests", "Extras", "Warfront", "Battle", "WarfrontCleaveTests.cs"), "A_Warfront_swing_strikes_every_Ork_in_the_volume_with_no_cap"),
+        ];
+        List<string> AttributesOf(string file, string method)
         {
             string path = Path.Combine(repo, file);
             Assert.True(File.Exists(path), $"{file} is gone: move this check with the test");
@@ -427,8 +437,16 @@ public sealed class GuardIndexTests : IDisposable
             int i = at - 1;
             var attributes = new List<string>();
             while (i >= 0 && lines[i].TrimStart().StartsWith('[')) attributes.Add(lines[i--]);
-            Assert.Contains(attributes, a => a.Contains("[Trait(\"Category\", \"Timing\")]"));
+            return attributes;
         }
+        foreach (var (file, method) in known)
+        {
+            var attributes = AttributesOf(file, method);
+            Assert.Contains(attributes, a => a.Contains("[Trait(\"Category\", \"Timing\")]"));
+            Assert.Contains(attributes, a => a.Trim() is "[TimingFact]" or "[TimingTheory]");   // skipped in a plain dotnet test
+        }
+        foreach (var (file, method) in correctness)
+            Assert.DoesNotContain(AttributesOf(file, method), a => a.Contains("Timing"));   // the correctness half stays in the main suite
     }
 
     [Fact]
