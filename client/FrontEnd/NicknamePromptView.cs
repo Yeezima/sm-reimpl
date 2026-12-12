@@ -10,21 +10,20 @@ namespace SmClient.FrontEnd;
 /// <summary>
 /// The first-start NICKNAME prompt (batch 11, owner cards 38 and 39, 2026-12-09, plate 3; ours): a menu window over the main menu, lightly softened and dimmed behind it so the menu stays legible, in plate 3's frame
 /// (review repair: the Armoury rail's thin steel ring, <c>frame-options</c>, round a dark floor, with the shared frame's own title plate and winged skull cut from <c>overlay-panel</c>; no rule under the title, no strip
-/// above the bottom edge, no stone pillars), the live title on the plate: one line, "OTHER PLAYERS SEE THIS NAME IN WARFRONT AND CLASSIC PVP."; the focused field (<see cref="NicknameField"/>, editing at once);
+/// above the bottom edge, no stone pillars), the live title on the plate: one line, "ENTER NICKNAME" (owner, 2026-12-12: the old two lines ran past the frame); the focused field (<see cref="NicknameField"/>, editing at once);
 /// CONFIRM (the gold plate) and SKIP (the dark plate), equal and centred, on the menus' clean blank plates (<c>opt-plate-gold-blank</c>, <c>opt-plate-blank</c>: the APPLY and REVERT art without the corner fragment
-/// and the baked shadow, which only blend in on the Options frame); and the small line "SKIP KEEPS YOUR PLAYER NUMBER. ASKED ONCE; CHANGE IT ANY TIME IN OPTIONS, INTERFACE.". Enter or pad A in the field confirms; Esc or pad B
+/// and the baked shadow, which only blend in on the Options frame). No small line under the plates (owner, 2026-12-12: removed; the window ends below them). Enter or pad A in the field confirms; Esc or pad B
 /// while typing puts the field back, otherwise skips. Asked once (<see cref="NicknamePromptRule"/>): the asked flag is saved when it opens. It covers only the main menu: Warfront's first run and the loading come after it.
 /// </summary>
 public sealed partial class NicknamePromptView : Control
 {
-    public const string Info = "OTHER PLAYERS SEE THIS NAME IN WARFRONT AND CLASSIC PVP.";
-    public const string Note = "SKIP KEEPS YOUR PLAYER NUMBER. ASKED ONCE; CHANGE IT ANY TIME IN OPTIONS, INTERFACE.";
+    public const string Info = "ENTER NICKNAME";
 
     /// <summary>
-    /// The window in v2 pixels (the menus' frame pixels), measured on plate 3: the ring's outer size and thickness, the lines' centres, the field and the plates (from the ring's top edge). The title plate stands
+    /// The window in v2 pixels (the menus' frame pixels), measured on plate 3: the ring's outer size and thickness, the line's centre, the field and the plates (from the ring's top edge). The ring's inner edge sits as far below the plates as the plates sit below the field (2026-12-12: the small bottom line removed). The title plate stands
     /// centred on the ring's top edge at <see cref="TitleScale"/> times its size on the shared frame (plate 3's plate is larger than OPTIONS').
     /// </summary>
-    const float FrameW = 680f, FrameH = 296f, RingW = 14f, InfoY = 60f, FieldW = 380f, FieldH = 38f, FieldY = 84f, PlateW = 216f, PlateH = 42f, PlateGap = 38f, PlateY = 161f, NoteY = 238f;
+    const float FrameW = 680f, FrameH = 256f, RingW = 14f, InfoY = 60f, FieldW = 380f, FieldH = 38f, FieldY = 84f, PlateW = 216f, PlateH = 42f, PlateGap = 38f, PlateY = 161f;
     const float TitleScale = 1.18f, TitleDrop = 2f;
     /// <summary>The cut of the shared frame's title plate and winged skull, in its v2 pixels: the region, the plate's outline (a hexagon; its centre on the frame's middle) and the wings' box.</summary>
     static readonly Rect2I TitleCut = new(236, 8, 264, 78);
@@ -43,7 +42,6 @@ public sealed partial class NicknamePromptView : Control
     readonly TextureRect _crest = new() { Name = "NicknamePromptTitlePlate", MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
     readonly Label _title = new() { Name = "NicknamePromptTitle" };
     readonly Label _info = new() { Name = "NicknamePromptInfo", Text = Info, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-    readonly Label _note = new() { Name = "NicknamePromptNote", Text = Note, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
     readonly Button _confirm = new() { Name = "NicknameConfirm", Text = "CONFIRM", FocusMode = FocusModeEnum.All };
     readonly Button _skip = new() { Name = "NicknameSkip", Text = "SKIP", FocusMode = FocusModeEnum.All };
     float _placedScale;
@@ -53,7 +51,6 @@ public sealed partial class NicknamePromptView : Control
     public Button ConfirmButton => _confirm;
     public Button SkipButton => _skip;
     public Label InfoLabel => _info;
-    public Label NoteLabel => _note;
     public Label TitleLabel => _title;
     public Control FrameRect => _frame;
     /// <summary>The title plate and winged skull cut from <c>overlay-panel</c> (the self-test checks it is drawn and holds the title: the cut is tied to that art's pixel layout).</summary>
@@ -78,9 +75,8 @@ public sealed partial class NicknamePromptView : Control
         AddChild(_crest);
         ConceptPanelPage.StyleTitle(_title, "NICKNAME");
         AddChild(_title);
-        foreach (var l in new[] { _info, _note }) { l.AddThemeFontOverride("font", UiKit.ConceptFont()); l.AddThemeConstantOverride("outline_size", 0); AddChild(l); }
+        _info.AddThemeFontOverride("font", UiKit.ConceptFont()); _info.AddThemeConstantOverride("outline_size", 0); AddChild(_info);
         _info.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Value)); _info.AddThemeColorOverride("font_color", new Color(0.93f, 0.92f, 0.89f));
-        _note.AddThemeFontSizeOverride("font_size", UiType.Px(UiType.Caption)); _note.AddThemeColorOverride("font_color", Steel.TextDim);
         Field.Text = services.Settings.Options.Nickname;
         AddChild(Field);
         AddChild(_confirm); AddChild(_skip);
@@ -123,7 +119,6 @@ public sealed partial class NicknamePromptView : Control
         FitTitle(t);
         float lineH = 30f;
         var info = R(new Rect2(40f, InfoY - lineH / 2f, FrameW - 80f, lineH)); _info.Position = info.Position; _info.Size = info.Size;
-        var note = R(new Rect2(40f, NoteY - lineH / 2f, FrameW - 80f, lineH)); _note.Position = note.Position; _note.Size = note.Size;
         var field = R(new Rect2((FrameW - FieldW) / 2f, FieldY, FieldW, FieldH));
         float s = sv * 15f / 14f;   // the frame's v2 pixels as the menus' grid units (as the Armoury prompt)
         Field.Style(sv);

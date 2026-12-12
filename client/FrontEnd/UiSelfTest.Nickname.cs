@@ -118,7 +118,7 @@ public sealed partial class UiSelfTest
             Check("nickname prompt: opens over the main menu", prompt is not null && prompt.IsVisibleInTree() && _front.ShowsMainMenu);
             if (prompt is null) return;
             Check("nickname prompt: the asked flag is saved when it opens", _services.Settings.Options.NicknameAsked && FrontEndSettings.Load(_services.SettingsDirectory).Options.NicknameAsked);
-            Check("nickname prompt: NICKNAME on the plate, the line, CONFIRM and SKIP, the small line (plate 3)", SmClient.Customizer.UiText.SameText(prompt.TitleLabel.Text, "NICKNAME") && prompt.InfoLabel.Text == NicknamePromptView.Info && prompt.NoteLabel.Text == NicknamePromptView.Note
+            Check("nickname prompt: NICKNAME on the plate, ENTER NICKNAME, CONFIRM and SKIP, no small line (plate 3; owner 2026-12-12)", SmClient.Customizer.UiText.SameText(prompt.TitleLabel.Text, "NICKNAME") && prompt.InfoLabel.Text == NicknamePromptView.Info && NicknamePromptView.Info == "ENTER NICKNAME" && prompt.FindChild("NicknamePromptNote", true, false) is null
                 && SmClient.Customizer.UiText.SameText(prompt.ConfirmButton.Text, "CONFIRM") && SmClient.Customizer.UiText.SameText(prompt.SkipButton.Text, "SKIP"));
             // Nickname re-review note D: the title plate and skull are a cut of overlay-panel at fixed pixels; if that art changes layout the crest would drift silently.
             var crest = prompt.Crest.GetGlobalRect();
@@ -128,7 +128,7 @@ public sealed partial class UiSelfTest
                 $"crest {crest} visible {prompt.Crest.Visible} texture {prompt.Crest.Texture is not null} title {prompt.TitleLabel.GetGlobalRect()}");
             var frame = prompt.FrameRect.GetGlobalRect();
             bool inside(Control c) => frame.Encloses(c.GetGlobalRect());
-            Check("nickname prompt: everything sits inside the frame, the plates equal and symmetric", new Control[] { prompt.InfoLabel, prompt.Field, prompt.ConfirmButton, prompt.SkipButton, prompt.NoteLabel }.All(inside)
+            Check("nickname prompt: everything sits inside the frame, the plates equal and symmetric", new Control[] { prompt.InfoLabel, prompt.Field, prompt.ConfirmButton, prompt.SkipButton }.All(inside)
                 && Mathf.Abs(prompt.ConfirmButton.Size.X - prompt.SkipButton.Size.X) <= 1f
                 && Mathf.Abs((prompt.ConfirmButton.GetGlobalRect().Position.X - frame.Position.X) - (frame.End.X - prompt.SkipButton.GetGlobalRect().End.X)) <= 2f,
                 $"frame {frame} confirm {prompt.ConfirmButton.GetGlobalRect()} skip {prompt.SkipButton.GetGlobalRect()}");
