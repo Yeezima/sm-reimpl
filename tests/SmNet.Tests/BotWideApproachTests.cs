@@ -153,7 +153,7 @@ public class BotWideApproachTests(ITestOutputHelper output)
 
     // ---- the pins: recorded on unmodified main 38ced11f3 before any product edit ----
 
-    /// <summary>The input-sequence hashes of the three scenarios on main 38ced11f3 (recorded there before any product edit of this batch).</summary>
+    /// <summary>The input-sequence hashes of the three scenarios on main 38ced11f3 (the team fight and Seize hashes recorded there before any product edit; the corner hash re-recorded there after the scenario fix, see commit 1f4217f1).</summary>
     const string MainTeamFight = "cbc991fe43f472fa", MainSeizeApproach = "aa7064ffd96c3f4a", MainCornerChase = "d10322d2f657a425";
 
     [Theory]
@@ -485,18 +485,18 @@ public class BotWideApproachTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Review S6: the corner chase with the enemy pacing 16-24 m along the east arm, run 10 s past the first sight: the share of those ticks with him in sight, the fight-to-chase changes
-    /// (a fight tick followed by a wide-approach tick), and the longest still run.
+    /// Review S6, re-review R1: the corner chase with the enemy pacing 16-24 m along the east arm, both arms over the same absolute window (ticks 0-1199): the tick of first sight, the ticks
+    /// with him in sight, the changes from a fight tick to a chase tick (any non-fight tick after a fight tick while he is out of sight), and the longest still run.
     /// </summary>
-    static (double SightShare, int Flips, double LongestStill, float SightAt) PastFirstSight(params string[] args)
+    static (int First, int SeenTicks, int FightToChase, double LongestStill, float SightAt) Window(params string[] args)
     {
         var (brain, world) = CornerChase(args);
         var (_, collision) = Corner.Value;
-        int first = -1, seenTicks = 0, flips = 0;
+        int first = -1, seenTicks = 0, changes = 0;
         bool lastFight = false;
         double still = 0, longest = 0;
         float sightAt = 0f;
-        for (int k = 0; k < 1500; k++)
+        for (int k = 0; k < 1200; k++)
         {
             float x = 20f + 4f * MathF.Sin(k * Dt * 0.6f);
             world.Players[0] = world.Players[0] with { Position = new Vector3(x, 34f, 0f) };
@@ -506,27 +506,138 @@ public class BotWideApproachTests(ITestOutputHelper output)
             if (new Vector2(me.X - before.X, me.Y - before.Y).Length() < 0.01f) { still += Dt; longest = Math.Max(longest, still); } else still = 0;
             bool sees = SeesOn(collision, me, world.Players[0].Position);
             if (first < 0 && sees) { first = k; sightAt = Flat(me, world.Players[0].Position); }
-            if (first < 0) continue;
-            if (k > first + 300) break;
             if (sees) seenTicks++;
             bool fight = brain.Note.StartsWith("fighting");
-            if (lastFight && brain.Note.Contains("wide")) flips++;
+            if (lastFight && !fight && !sees) changes++;
             lastFight = fight;
         }
-        return (first < 0 ? 0 : seenTicks / 300.0, flips, longest, sightAt);
+        return (first, seenTicks, changes, longest, sightAt);
     }
 
     [Fact]
-    public void After_the_strafe_out_the_bot_keeps_the_enemy_in_sight_without_flapping_back_to_the_peek()
+    public void Over_the_same_window_both_arms_hold_the_pacing_enemy_in_sight_without_flapping()
     {
-        var wide = PastFirstSight();
-        var old = PastFirstSight("--bot-old-approach");
-        output.WriteLine($"10 s past first sight, pacing enemy: wide sight {wide.SightShare:P0}, fight-to-wide changes {wide.Flips}, longest still {wide.LongestStill:F2} s, first sight at {wide.SightAt:F1} m; " +
-                         $"--bot-old-approach sight {old.SightShare:P0}, longest still {old.LongestStill:F2} s, first sight at {old.SightAt:F1} m");
-        Assert.True(wide.SightAt > 0f, "he came into sight");
-        // Measured at the repair: wide 62 % of the 10 s with him in sight from 26 m, the switch 79 % from 16 m (it fights nearer, round the corner's edge); no flapping (0 changes).
-        // The share is the fight code's (angle spots), not the wide approach's; the live A/B compares it per arm.
-        Assert.True(wide.SightShare >= 0.5, "keeps him in sight most of the time");
-        Assert.True(wide.Flips <= 1, $"{wide.Flips} changes from the fight back to the wide approach");
+        var wide = Window();
+        var old = Window("--bot-old-approach");
+        output.WriteLine($"ticks 0-1199, pacing enemy: wide first sight tick {wide.First} at {wide.SightAt:F1} m, in sight {wide.SeenTicks} ticks, fight-to-chase {wide.FightToChase}, longest still {wide.LongestStill:F2} s; " +
+                         $"--bot-old-approach first sight tick {old.First} at {old.SightAt:F1} m, in sight {old.SeenTicks} ticks, fight-to-chase {old.FightToChase}, longest still {old.LongestStill:F2} s");
+        Assert.True(wide.First >= 0 && old.First >= 0, "both see him");
+        Assert.True(wide.SightAt >= old.SightAt + 3f, "seen from farther");
+        Assert.True(wide.SeenTicks >= 0.8 * old.SeenTicks, $"in sight {wide.SeenTicks} ticks against the switch's {old.SeenTicks}");
+        Assert.True(wide.FightToChase <= old.FightToChase + 2, $"{wide.FightToChase} fight-to-chase changes against the switch's {old.FightToChase}");
+    }
+
+    // ---- re-review R1 and R6: the brain's knowledge ----
+
+    /// <summary>The corner world with a silent enemy (never aiming) the test moves itself.</summary>
+    static (ClassicBotBrain, WideWorld) Corner2(Vector3 me, Vector3 enemy, params string[] args)
+    {
+        var (graph, collision) = Corner.Value;
+        var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, me), Collision = collision };
+        world.Players.Add(Player(2, Team.Chaos, enemy, MathF.PI));
+        var brain = Brain(world, "raider", args);
+        brain.NavOverride = graph;
+        return (brain, world);
+    }
+
+    [Fact]
+    public void An_enemy_seen_and_then_lost_round_the_corner_gets_the_corner_move()
+    {
+        // Re-review R1, the owner's prime case: the bot sees him up the corridor, he walks round the corner (silent), and within 3 s of losing him the bot makes a corner plan.
+        var (brain, world) = Corner2(new Vector3(0f, 4f, 0f), new Vector3(0f, 32f, 0f));
+        var (_, collision) = Corner.Value;
+        int lost = -1, cornerAt = -1, k = 0;
+        for (; k < 600; k++)
+        {
+            var e = world.Players[0].Position;
+            if (k >= 45 && e.X < 20f) world.Players[0] = world.Players[0] with { Position = new Vector3(MathF.Min(20f, e.X + 0.15f), 34f, 0f), Yaw = -MathF.PI / 2f };
+            Tick(brain, world, k);
+            bool sees = SeesOn(collision, world.Me.Position, world.Players[0].Position);
+            if (sees) lost = -1; else if (lost < 0 && k > 45) lost = k;
+            if (lost >= 0 && brain.WidePlanNow is { Corner: true }) { cornerAt = k; break; }
+        }
+        output.WriteLine($"lost at tick {lost}, corner plan at tick {cornerAt} ({(cornerAt - lost) * Dt:F1} s later); known at {brain.WideKnownPosNow(2)}");
+        Assert.True(lost >= 0, "he went out of sight");
+        Assert.True(cornerAt >= 0 && (cornerAt - lost) * Dt <= 3.0, "a corner plan within 3 s of losing him");
+        // The plan aims at where the bot last saw him, not where he is now.
+        Assert.NotNull(brain.WideKnownPosNow(2));
+        Assert.True(Flat(brain.WideKnownPosNow(2)!.Value, world.Players[0].Position) > 1f || world.Players[0].Position.X >= 20f);
+    }
+
+    [Fact]
+    public void The_plan_uses_the_last_known_position_and_a_peek_reached_without_him_forgets_him()
+    {
+        // R6: heard at (20, 34) for 2 s, then silent and gone behind the east end wall: the known position stays at (20, 34) and the bot, reaching its peek point without seeing him, forgets him.
+        var (brain, world) = CornerChase();
+        for (int k = 0; k < 60; k++) Tick(brain, world, k);
+        Assert.True(brain.WideKnowsNow(2));
+        world.Players[0] = world.Players[0] with { Aiming = false, Position = new Vector3(60f, 34f, 0f) };
+        bool forgot = false;
+        for (int k = 60; k < 900 && !forgot; k++)
+        {
+            Tick(brain, world, k);
+            if (brain.WideKnownPosNow(2) is { } at) Assert.True(Flat(at, CornerEnemy) < 0.5f, $"known at {at}, not his live position");
+            forgot = !brain.WideKnowsNow(2);
+        }
+        output.WriteLine($"forgot him: {forgot}, peeks reached unseen {brain.WidePeeksUnseenNow}");
+        Assert.True(forgot, "forgotten at the peek point (or by the 20 s memory)");
+    }
+
+    [Fact]
+    public void A_teammate_fighting_him_makes_him_known_only_when_that_teammate_sees_him()
+    {
+        // R3, R6: a firing teammate in the east arm facing him: known. A firing teammate facing him through the wall: not known.
+        static bool Known(Vector3 matePos, float mateYaw)
+        {
+            var (brain, world) = Corner2(new Vector3(0f, 12f, 0f), CornerEnemy);
+            world.Players.Add(Player(3, Team.SpaceMarines, matePos, mateYaw) with { FireHeld = true, Aiming = true });
+            for (int k = 0; k < 60; k++) { world.Players[1] = world.Players[1] with { FireHeld = true, Aiming = true }; Tick(brain, world, k); }
+            return brain.WideKnowsNow(2);
+        }
+        Assert.True(Known(new Vector3(34f, 34f, 0f), MathF.PI / 2f), "a teammate who sees and fires at him");
+        Assert.False(Known(new Vector3(20f, 25f, 0f), 0f), "a teammate firing at him through the wall");
+    }
+
+    [Fact]
+    public void The_wide_approach_keeps_its_enemy_when_another_known_one_becomes_the_nearer()
+    {
+        // R6, review S3: two heard enemies; the plan goes for P2; P3 then becomes the chase's nearer enemy; the wide approach stays on P2 while he is known.
+        var (brain, world) = CornerChase();
+        world.Players.Add(Player(3, Team.Chaos, new Vector3(30f, 36f, 0f), MathF.PI / 2f) with { Aiming = true });
+        int k = 0;
+        for (; k < 45; k++) Tick(brain, world, k);
+        Assert.Equal(2, brain.WideTargetNow);
+        world.Players[1] = world.Players[1] with { Position = new Vector3(12f, 36f, 0f) };   // P3 now nearer the bot than P2
+        for (; k < 60; k++) { Tick(brain, world, k); Assert.True(brain.WideTargetNow == 2, $"tick {k}: target {brain.WideTargetNow}"); }
+    }
+
+    /// <summary>A Seize world on the corner: one point at the end of the east arm (38, 34), the bot a capper at (-2, 24), a heard enemy at (24, 34) between it and the point.</summary>
+    [Fact]
+    public void A_cappers_unseen_plan_keeps_the_gain_and_detour_rules()
+    {
+        var (graph, collision) = Corner.Value;
+        var stand = new Vector3(38f, 34f, 0f);
+        var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, new Vector3(-2f, 24f, 0f)), Collision = collision, Layout = new SeizeGroundInfo(10f, 10f, 1, 1f, [new ControlPointInfo("A", stand, 3f, 3f)]) };
+        world.Players.Add(Player(2, Team.Chaos, new Vector3(24f, 34f, 0f), MathF.PI / 2f) with { Aiming = true });
+        world.Players.Add(Player(3, Team.SpaceMarines, new Vector3(34f, 34f, 0f), MathF.PI / 2f) with { FireHeld = true, Aiming = true });   // a teammate who sees and fires at him: known from the start
+        var brain = Brain(world, "raider", []);
+        brain.NavOverride = graph;
+        BotWidePlan? last = null;
+        int plans = 0;
+        for (int k = 0; k < 300; k++)
+        {
+            var before = world.Me.Position;
+            Tick(brain, world, k);
+            if (brain.WidePlanNow is { } p && (last is not { } l || l.Peek != p.Peek))
+            {
+                plans++;
+                float won = Flat(before, stand) - Flat(p.Peek, stand);
+                Assert.True(won >= BotWideRules.CapperGain - 0.6f, $"gain {won:F1} m");
+                Assert.True(Flat(before, p.Stage) + Flat(p.Stage, p.Peek) <= BotWideRules.CapperDetour * won + 1.5f, $"walk {Flat(before, p.Stage) + Flat(p.Stage, p.Peek):F1} m for {won:F1} m");
+            }
+            last = brain.WidePlanNow;
+        }
+        output.WriteLine($"{plans} capper plans, all within the rules; capper {brain.SeizeCapperNow}");
+        Assert.True(plans > 0, "the capper made a plan (the rules were exercised)");
     }
 }
