@@ -67,13 +67,16 @@ public class BotWideApproachTests(ITestOutputHelper output)
         public string Value => _h.ToString("x16");
     }
 
+    /// <summary>Full health and shield of a fresh Tactical (kept every tick: no low-health retreat).</summary>
+    static readonly PlayerState Full = Fresh(C, Tactical, WeaponSlot.Ranged);
+
     /// <summary>One tick: the brain's input through its hold, the bot stepped by the simulation (with the world's collision), the others kept alive and unhurt.</summary>
     static PlayerInput Tick(ClassicBotBrain brain, WideWorld world, int k)
     {
         world.ConnectedFor = k * Dt;
-        for (int i = 0; i < world.Players.Count; i++) world.Players[i] = world.Players[i] with { Health = 100f, Shield = 100f, Alive = true };
+        for (int i = 0; i < world.Players.Count; i++) world.Players[i] = world.Players[i] with { Health = Full.Health, Shield = Full.Shield, Alive = true };
         var sent = brain.Hold(brain.Step((uint)k));
-        world.Me = Combat.StepPlayer(world.Me, sent, C, out _, world.Collision) with { Health = 100f, Shield = 100f, Alive = true };
+        world.Me = Combat.StepPlayer(world.Me, sent, C, out _, world.Collision) with { Health = Full.Health, Shield = Full.Shield, Alive = true };
         return sent;
     }
 
@@ -113,7 +116,7 @@ public class BotWideApproachTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// An L corridor (8 m wide): north from y -10 to 38 along x -4..4, then east along y 30..38 to x 40; the inner corner at (4, 30). The bot starts at (0, 5); the enemy stands in the east
+    /// An L corridor (8 m wide): north from y -10 to 38 along x -4..4, then east along y 30..38 to x 40; the inner corner at (4, 30). The bot starts at (0, 8); the enemy stands in the east
     /// arm at (20, 34) facing the corner. The bot cannot see it until it rounds the corner.
     /// </summary>
     internal static readonly Lazy<(NavGraph Graph, CollisionWorld World)> Corner = new(() =>
@@ -130,7 +133,7 @@ public class BotWideApproachTests(ITestOutputHelper output)
     internal static (ClassicBotBrain, WideWorld) CornerChase(params string[] args)
     {
         var (graph, collision) = Corner.Value;
-        var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, new Vector3(0f, 5f, 0f)), Collision = collision };
+        var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, new Vector3(0f, 8f, 0f)), Collision = collision };
         world.Players.Add(Player(2, Team.Chaos, CornerEnemy, MathF.PI / 2f));
         var brain = Brain(world, "raider", args);
         brain.NavOverride = graph;
@@ -147,13 +150,267 @@ public class BotWideApproachTests(ITestOutputHelper output)
     // ---- the pins: recorded on unmodified main 38ced11f3 before any product edit ----
 
     /// <summary>The input-sequence hashes of the three scenarios on main 38ced11f3 (recorded there before any product edit of this batch).</summary>
-    const string MainTeamFight = "cbc991fe43f472fa", MainSeizeApproach = "aa7064ffd96c3f4a", MainCornerChase = "5a4de02d8a43fe1e";
+    const string MainTeamFight = "cbc991fe43f472fa", MainSeizeApproach = "aa7064ffd96c3f4a", MainCornerChase = "de9c7bd418abeb4c";
+
+    [Theory]
+    [InlineData("--bot-old-approach")]
+    [InlineData("--bot-old-flank")]
+    [InlineData("--bot-old-busy")]
+    public void With_the_restore_switch_the_scenarios_send_what_main_sent(string flag)
+    {
+        // --bot-old-flank and --bot-old-busy turn the wide approach off with the older layers: main with those flags is not pinned here, only that the run still equals itself on main's code
+        // paths is covered by the first switch; for them the check is that no wide-approach input is sent (the plan and the step stay empty).
+        if (flag == "--bot-old-approach")
+        {
+            Assert.Equal(MainTeamFight, Run(TeamFight(flag), 600, MoveTeamFightEnemy));
+            Assert.Equal(MainSeizeApproach, Run(SeizeApproach(flag), 600));
+            Assert.Equal(MainCornerChase, Run(CornerChase(flag), 450));
+            return;
+        }
+        foreach (var s in new[] { TeamFight(flag), SeizeApproach(flag), CornerChase(flag) })
+        {
+            for (int k = 0; k < 450; k++) Tick(s.Item1, s.Item2, k);
+            Assert.False(s.Item1.WideOn);
+            Assert.Null(s.Item1.WidePlanNow);
+            Assert.Equal(0, s.Item1.WideStepsNow);
+        }
+    }
 
     [Fact]
-    public void The_scenarios_send_what_main_sent()
+    public void Without_the_switch_the_scenarios_change()
     {
-        Assert.Equal(MainTeamFight, Run(TeamFight(), 600, MoveTeamFightEnemy));
-        Assert.Equal(MainSeizeApproach, Run(SeizeApproach(), 600));
-        Assert.Equal(MainCornerChase, Run(CornerChase(), 450));
+        Assert.NotEqual(MainTeamFight, Run(TeamFight(), 600, MoveTeamFightEnemy));
+        Assert.NotEqual(MainSeizeApproach, Run(SeizeApproach(), 600));
+        Assert.NotEqual(MainCornerChase, Run(CornerChase(), 450));
+    }
+
+    // ---- the pure geometry ----
+
+    static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Y), new(b.X, b.Y));
+    static Vector3? OnFloor(Vector3 p) => p;
+
+    static bool SeesOn(CollisionWorld world, Vector3 from, Vector3 to)
+    {
+        var a = from + new Vector3(0, 0, C.EyeHeight);
+        var b = to + new Vector3(0, 0, ClassicBotBrain.BotTargetHeight);
+        var line = b - a;
+        float length = line.Length();
+        return length <= 0.3f || world.Weapons.Raycast(a, line / length, length - 0.15f) is null;
+    }
+
+    static bool OffWallOn(CollisionWorld world, Vector3 spot)
+    {
+        for (int k = 0; k < 8; k++)
+        {
+            float a = k * MathF.PI / 4f;
+            if (world.Weapons.Raycast(spot + new Vector3(0, 0, 1.0f), new Vector3(MathF.Cos(a), MathF.Sin(a), 0), BotWideRules.WallClear) is not null) return false;
+        }
+        return true;
+    }
+
+    static Vector3? SnapOn(NavGraph g, Vector3 p) => g.Nearest(p, 3f, 3f) is var n and >= 0 ? g.Position(n) : null;
+
+    [Fact]
+    public void Round_a_corner_the_plan_stages_hidden_and_off_the_wall_then_peeks_from_range_wide_of_the_inside_corner()
+    {
+        var (graph, world) = Corner.Value;
+        var me = new Vector3(0f, 8f, 0f);
+        Assert.False(SeesOn(world, me, CornerEnemy));
+        var plan = BotWideApproach.Plan(me, CornerEnemy, MathF.PI / 2f, 18f, 0, p => SnapOn(graph, p), s => SeesOn(world, s, CornerEnemy), s => OffWallOn(world, s))!.Value;
+        output.WriteLine($"stage {plan.Stage}, peek {plan.Peek} ({Flat(plan.Peek, CornerEnemy):F1} m from the enemy), corner {plan.Corner}");
+        Assert.True(plan.Corner, "a corner plan");
+        Assert.True(SeesOn(world, plan.Peek, CornerEnemy), "the peek point sees the enemy");
+        Assert.False(SeesOn(world, plan.Stage, CornerEnemy), "the stage is hidden from it");
+        Assert.True(OffWallOn(world, plan.Stage), "the stage is off the wall");
+        Assert.True(Flat(plan.Peek, CornerEnemy) >= BotWideRules.PeekMin, "seen from a distance first");
+        Assert.InRange(Flat(plan.Stage, plan.Peek), 1f, 6f);
+        // Wide of the inside corner (4, 30): the peek point stands off it, out in the corridor.
+        Assert.True(Flat(plan.Peek, new Vector3(4f, 30f, 0f)) > 2.5f, $"peek {plan.Peek} hugs the corner");
+        // The strafe out runs across the line to the enemy, not at him.
+        var strafe = plan.Peek - plan.Stage;
+        var toEnemy = CornerEnemy - plan.Stage;
+        float off = MathF.Acos(Vector2.Dot(Vector2.Normalize(new(strafe.X, strafe.Y)), Vector2.Normalize(new(toEnemy.X, toEnemy.Y)))) * 180f / MathF.PI;
+        output.WriteLine($"strafe out {off:F0} deg off the bearing to the enemy");
+        Assert.True(off >= 50f, $"strafe out {off:F0} deg off the bearing");
+    }
+
+    [Fact]
+    public void In_the_open_the_plan_has_no_stage_and_a_bound_or_a_blind_world_gives_none()
+    {
+        var me = new Vector3(0f, -25f, 0f);
+        var enemy = Vector3.Zero;
+        var plan = BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true)!.Value;
+        Assert.False(plan.Corner);
+        Assert.Equal(plan.Stage, plan.Peek);
+        float wide = MathF.Abs(BotBusyRules.Wrap(BotBusyRules.YawTo(enemy, plan.Peek)!.Value - BotBusyRules.YawTo(enemy, me)!.Value)) * 180f / MathF.PI;
+        output.WriteLine($"open peek {plan.Peek}: {wide:F0} deg round the enemy off the bot's straight line");
+        Assert.True(wide >= 30f, "a wide angle, not the straight line");
+        Assert.Null(BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => false));
+        // A bound (the Seize gain) is kept by every point.
+        var stand = new Vector3(0f, 10f, 0f);
+        var bounded = BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true, avoid: p => Flat(p, stand) > Flat(me, stand) - BotWideRules.CapperGain);
+        Assert.True(bounded is null || Flat(bounded.Value.Peek, stand) <= Flat(me, stand) - BotWideRules.CapperGain);
+    }
+
+    [Fact]
+    public void A_side_step_gains_ground_toward_the_goal_and_runs_sideways_to_the_enemy()
+    {
+        var me = Vector3.Zero;
+        var goal = new Vector3(0f, 60f, 0f);
+        var enemy = new Vector3(0f, 40f, 0f);   // on the way, between the bot and its point
+        var step = BotWideApproach.SideStep(me, enemy, goal, BotWideRules.CapperGain, 0, OnFloor, _ => true)!.Value;
+        output.WriteLine($"step {step.Spot}: gain {step.Gain:F1} m, {step.Sideways:F0} deg off the line to the enemy");
+        Assert.True(step.Gain >= BotWideRules.CapperGain);
+        Assert.True(step.Sideways >= BotWideRules.StepSideways);
+        Assert.True(Flat(step.Spot, goal) <= Flat(me, goal) - BotWideRules.CapperGain);
+        // No step sees the enemy, or the gain cannot be had: none.
+        Assert.Null(BotWideApproach.SideStep(me, enemy, goal, BotWideRules.CapperGain, 0, OnFloor, _ => false));
+        Assert.Null(BotWideApproach.SideStep(me, enemy, goal, 9f, 0, OnFloor, _ => true));
+        // A support bot (no gain asked) may step fully sideways.
+        var support = BotWideApproach.SideStep(me, enemy, goal, BotWideRules.SupportGain, 0, OnFloor, _ => true)!.Value;
+        Assert.True(support.Sideways >= step.Sideways - 0.5f);
+    }
+
+    [Fact]
+    public void The_approach_classes_split_straight_oblique_and_sideways_moves()
+    {
+        Assert.Equal(0, BotWideApproach.ApproachClass(0f, 5f, 0f, 10f));
+        Assert.Equal(1, BotWideApproach.ApproachClass(3f, 5f, 0f, 10f));     // 31 deg
+        Assert.Equal(2, BotWideApproach.ApproachClass(5f, 1f, 0f, 10f));     // 79 deg
+        Assert.Equal(-1, BotWideApproach.ApproachClass(0f, -5f, 0f, 10f));   // away from him
+        Assert.Equal(-1, BotWideApproach.ApproachClass(0f, 0.2f, 0f, 10f));  // too slow
+    }
+
+    [Fact]
+    public void The_fight_approach_steps_go_out_wide_with_the_wide_approach_and_as_before_without()
+    {
+        var me = new Vector3(0f, -60f, 0f);
+        var enemy = Vector3.Zero;
+        static float OffLine(Vector3 me, Vector3 enemy, Vector3 spot) =>
+            MathF.Abs(BotBusyRules.Wrap(BotBusyRules.YawTo(me, spot)!.Value - BotBusyRules.YawTo(me, enemy)!.Value)) * 180f / MathF.PI;
+        var wide = BotFightAngle.Pick(me, enemy, MathF.PI, 15f, [], 0, OnFloor, _ => true, wide: true)!.Value;
+        var old = BotFightAngle.Pick(me, enemy, MathF.PI, 15f, [], 0, OnFloor, _ => true)!.Value;
+        output.WriteLine($"wide step {OffLine(me, enemy, wide.Spot):F0} deg off the line, old {OffLine(me, enemy, old.Spot):F0} deg");
+        Assert.True(OffLine(me, enemy, wide.Spot) >= 44f);
+        Assert.InRange(OffLine(me, enemy, old.Spot), 15f, 40f);   // round 2: 20-35 degree steps
+    }
+
+    // ---- the brain ----
+
+    /// <summary>
+    /// The chase round the corner: the distance (flat) at which the bot first sees the enemy, the move's angle off the bearing over the last half second before it, the longest still run (s),
+    /// how far it is from the inside corner (4, 30) then, and how far its view is off the bearing to the enemy then (deg).
+    /// </summary>
+    static (float SightAt, float OffBefore, double LongestStill, ClassicBotBrain Brain, float FromCorner, float ViewOff) ChaseToSight(params string[] args)
+    {
+        var (brain, world) = CornerChase(args);
+        var (_, collision) = Corner.Value;
+        var offs = new List<float>();
+        double still = 0, longest = 0;
+        for (int k = 0; k < 900; k++)
+        {
+            var before = world.Me.Position;
+            var sent = Tick(brain, world, k);
+            var me = world.Me.Position;
+            var moved = new Vector2(me.X - before.X, me.Y - before.Y);
+            if (moved.Length() < 0.01f) { still += Dt; longest = Math.Max(longest, still); } else still = 0;
+            if (moved.Length() > 0.01f)
+            {
+                var toEnemy = new Vector2(CornerEnemy.X - me.X, CornerEnemy.Y - me.Y);
+                offs.Add(MathF.Acos(Math.Clamp(Vector2.Dot(Vector2.Normalize(moved), Vector2.Normalize(toEnemy)), -1f, 1f)) * 180f / MathF.PI);
+                if (offs.Count > 15) offs.RemoveAt(0);
+            }
+            if (SeesOn(collision, me, CornerEnemy))
+            {
+                float bearing = MathF.Atan2(-(CornerEnemy.X - me.X), CornerEnemy.Y - me.Y);
+                return (Flat(me, CornerEnemy), offs.Count > 0 ? offs.Average() : 0f, longest, brain, Flat(me, new Vector3(4f, 30f, 0f)),
+                    MathF.Abs(BotBusyRules.Wrap(sent.Yaw - bearing)) * 180f / MathF.PI);
+            }
+        }
+        return (0f, 0f, longest, brain, 0f, 180f);
+    }
+
+    [Fact]
+    public void Round_the_corner_the_bot_keeps_off_the_wall_strafes_out_facing_him_and_sees_him_from_farther_than_with_the_switch()
+    {
+        var wide = ChaseToSight();
+        var old = ChaseToSight("--bot-old-approach");
+        output.WriteLine($"wide: first sight at {wide.SightAt:F1} m, {wide.FromCorner:F1} m from the inside corner, the move {wide.OffBefore:F0} deg off the bearing before it, the view {wide.ViewOff:F0} deg off, " +
+                         $"longest still {wide.LongestStill:F2} s; --bot-old-approach: {old.SightAt:F1} m, {old.FromCorner:F1} m from the corner, {old.OffBefore:F0} deg, view {old.ViewOff:F0} deg off");
+        Assert.True(wide.SightAt > 0f && old.SightAt > 0f, "both come round the corner");
+        Assert.True(wide.SightAt >= old.SightAt + 3f, "seen from a distance first");
+        Assert.True(wide.FromCorner >= old.FromCorner + 2f, "off the inside corner's wall");
+        Assert.True(wide.OffBefore >= 45f, "it strafes out sideways");
+        Assert.True(wide.ViewOff <= 30f, "already facing him when he comes into view");
+        Assert.True(wide.LongestStill <= 0.2, "never stands still");
+        Assert.True(wide.Brain.WidePlanNow is { Corner: true }, "on its corner plan when the enemy came in sight");
+    }
+
+    [Fact]
+    public void A_capper_side_steps_only_where_it_gains_ground_never_stands_and_still_reaches_its_point()
+    {
+        static (int Ticks, int Steps, float WorstGain, int Still, int[] Seen) Walk(params string[] args)
+        {
+            var (brain, world) = SeizeApproach(args);
+            var point = new Vector3(0f, 100f, 0f);
+            BotSideStep? last = null;
+            float worst = float.MaxValue;
+            int still = 0, stillRun = 0;
+            for (int k = 0; k < 1800; k++)
+            {
+                var before = world.Me.Position;
+                var sent = Tick(brain, world, k);
+                if (brain.WideStepNow is { } step && (last is not { } l || l.Spot != step.Spot))
+                {
+                    worst = MathF.Min(worst, Flat(before, brain.SeizeStandNow) - Flat(step.Spot, brain.SeizeStandNow));
+                    last = step;
+                }
+                bool moving = MathF.Abs(sent.MoveX) + MathF.Abs(sent.MoveY) > 0.05f;
+                stillRun = moving ? 0 : stillRun + 1;
+                still = Math.Max(still, stillRun);
+                if (Flat(world.Me.Position, point) <= 6f * 0.6f) return (k, brain.WideStepsNow, worst, still, (int[])brain.WideClassesNow.Seen.Clone());
+            }
+            return (1800, brain.WideStepsNow, worst, still, (int[])brain.WideClassesNow.Seen.Clone());
+        }
+        var wide = Walk();
+        var old = Walk("--bot-old-approach");
+        output.WriteLine($"wide: inside after {wide.Ticks} ticks, {wide.Steps} side steps (least gain {wide.WorstGain:F1} m), longest input stand {wide.Still} ticks, in-sight classes {string.Join("/", wide.Seen)}; " +
+                         $"--bot-old-approach: {old.Ticks} ticks, classes {string.Join("/", old.Seen)}");
+        Assert.True(wide.Steps > 0, "side steps on the way");
+        Assert.True(wide.WorstGain >= BotWideRules.CapperGain - 0.6f, $"every step gains ground (least {wide.WorstGain:F1} m)");   // snapped to the graph's 0.5 m cells
+        Assert.True(wide.Ticks < 1800 && wide.Ticks <= old.Ticks * 1.35, $"reaches the point: {wide.Ticks} ticks, the switch {old.Ticks}");
+        Assert.True(wide.Still <= 6, "never stands");
+        Assert.True(wide.Seen[2] + wide.Seen[1] > old.Seen[2] + old.Seen[1], "more of the approach off the straight line");
+    }
+
+    [Fact]
+    public void A_capper_inside_its_point_takes_no_side_step()
+    {
+        var (brain, world) = SeizeApproach();
+        world.Me = world.Me with { Position = new Vector3(0f, 99f, 0f) };
+        world.Players[3] = world.Players[3] with { Position = new Vector3(0f, 120f, 0f) };
+        for (int k = 0; k < 300; k++)
+        {
+            Tick(brain, world, k);
+            world.Me = world.Me with { Position = new Vector3(Math.Clamp(world.Me.Position.X, -1f, 1f), Math.Clamp(world.Me.Position.Y, 98f, 100f), 0f) };
+        }
+        Assert.Equal(0, brain.WideStepsNow);
+        Assert.Null(brain.WidePlanNow);
+    }
+
+    [Fact]
+    public void In_a_fight_from_far_the_approach_runs_more_sideways_than_with_the_switch()
+    {
+        static int[] Classes(params string[] args)
+        {
+            var (brain, world) = TeamFight(args);
+            for (int k = 0; k < 600; k++) { MoveTeamFightEnemy(world, k); Tick(brain, world, k); }
+            return brain.WideClassesNow.Seen;
+        }
+        var wide = Classes();
+        var old = Classes("--bot-old-approach");
+        output.WriteLine($"in-sight approach ticks straight/oblique/sideways: wide {string.Join("/", wide)}, --bot-old-approach {string.Join("/", old)}");
+        static float Share(int[] c) => c.Sum() > 0 ? (float)c[2] / c.Sum() : 0f;
+        Assert.True(Share(wide) > Share(old), "a larger sideways share");
     }
 }
