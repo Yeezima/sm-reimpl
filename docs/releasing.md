@@ -257,7 +257,11 @@ agent-coordination (branch_sweep.py).
 `dotnet test --no-build --filter "Category=Timing"` alone, then `smtool refine-register --check`; each step runs only after the one before passed. The
 Timing category (flaky-tests-1208) holds the wall-clock speed tests (`TfwGrenadeBurstTests`, `WarfrontCleaveTests`' server-step-stays-cheap swing,
 `[Trait("Category", "Timing")]`, budgets unchanged): they failed now and then under the load of the parallel main run, so they run with nothing else beside
-them. Every step is judged by its exit code only, its stderr shown as plain text: under Windows PowerShell 5.1 a caller's `2>&1` once turned a failing
+them. Since flaky-tests-1212 (owner option B, "Skip in normal runs") each was split: the correctness half (all 200 Orks struck; the packed crowd killed)
+is an ordinary test of the main suite, and the speed half carries `[TimingFact]`/`[TimingTheory]` as well (`tests/SmNet.Tests/TimingFactAttribute.cs`),
+which skips it with a stated reason unless `SM_TIMING_ALONE=1`. Only the Timing step sets that variable (`Invoke-ReleaseTests` in
+`tools\release\tested-marker.ps1`, restored after the step), so a plain `dotnet test` shows the speed halves as skipped instead of timing them under load;
+to run one by hand, set `SM_TIMING_ALONE=1` and nothing else on the PC. Every step is judged by its exit code only, its stderr shown as plain text: under Windows PowerShell 5.1 a caller's `2>&1` once turned a failing
 test's first stderr line into a terminating error that stopped the ship script. `ship.cmd -DryRun` lists the three steps when it would run them. When all
 pass and the tree was clean and at the same `HEAD` commit both before and after the run (no changes, no untracked files; the check lives in
 `tools\release\tested-marker.ps1`, `Invoke-ReleaseTests` and `Write-TestedMarkerIfStable`, shared with the ship), it writes

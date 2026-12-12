@@ -65,6 +65,7 @@ function Get-TreeState([string]$repoRoot) {
 
 # The test runs (flaky-tests-1208): wall-clock speed tests carry [Trait("Category", "Timing")]. The main run leaves them out; they run afterwards in a
 # second `dotnet test` of their own, so no other test loads the machine while they time a server step. Both runs must pass ("dotnet test: passed").
+# Since flaky-tests-1212 the speed tests also skip themselves unless SM_TIMING_ALONE=1, which only the second run sets (Invoke-ReleaseTests).
 $ReleaseTestMainArgs = @('test', '-nologo', '-v', 'quiet', '--filter', 'Category!=Timing')
 $ReleaseTestTimingArgs = @('test', '-nologo', '-v', 'quiet', '--no-build', '--filter', 'Category=Timing')
 
@@ -105,8 +106,13 @@ function Invoke-ReleaseTests([string]$repoRoot) {
         Write-Host "  dotnet $($ReleaseTestMainArgs -join ' ')"
         $result.Test = Invoke-NativeForExit 'dotnet' $ReleaseTestMainArgs
         if ($result.Test -ne 0) { return $result }
-        Write-Host "  dotnet $($ReleaseTestTimingArgs -join ' ')   (the Timing tests alone, after the main run)"
-        $result.Timing = Invoke-NativeForExit 'dotnet' $ReleaseTestTimingArgs
+        Write-Host "  dotnet $($ReleaseTestTimingArgs -join ' ')   (the Timing tests alone, after the main run; SM_TIMING_ALONE=1)"
+        # flaky-tests-1212 (owner option B): the speed tests ([TimingFact]/[TimingTheory]) skip themselves unless SM_TIMING_ALONE=1, so a plain dotnet test
+        # (the main run above included) never times a server step under load; set for this step only and restored after it.
+        $oldTimingAlone = $env:SM_TIMING_ALONE
+        $env:SM_TIMING_ALONE = '1'
+        try { $result.Timing = Invoke-NativeForExit 'dotnet' $ReleaseTestTimingArgs }
+        finally { $env:SM_TIMING_ALONE = $oldTimingAlone }
         if ($result.Timing -ne 0) { return $result }
         # The default paths, resolved from the repository root (the current folder): with absolute --spec/--changes/--out the generator names the files by
         # their leaf ("behavior.md") in the register's text, so the check against the committed register (which says "spec/behavior.md") always failed.

@@ -219,12 +219,17 @@ public class WarfrontDedicatedSupervisorTests : IDisposable
         var launcher = new FakeLauncher(_dir);   // one child that runs until asked
         var log = new List<string>();
         using var stop = new ManualResetEventSlim();
-        var task = Task.Run(() => WarfrontSupervisor.Loop(_dir, launcher, true, Fast(), stop, log.Add));
+        // flaky-tests-1212 S3: a 60 s grace in this test only (a hang bound). The loop takes its deadline before it writes the stop file, so with Fast()'s 300 ms a slow
+        // write or a descheduled loop thread in a full run killed the obeying child before its next poll (SawStopFile false, Killed true). The obeying child still
+        // leaves at its next 5 ms poll, so the test is no slower; the kill after the grace keeps its own test with 300 ms (A_child_that_ignores_the_stop_request...).
+        var timing = Fast() with { StopGrace = TimeSpan.FromSeconds(60) };
+        var task = Task.Run(() => WarfrontSupervisor.Loop(_dir, launcher, true, timing, stop, log.Add));
         Assert.True(SpinWait.SpinUntil(() => launcher.Children.Count > 0, TimeSpan.FromSeconds(60)));   // under load a fixed sleep could stop the loop before the child started (flake seen in a full run); bounded, so it fails instead of hanging
+        var watch = Stopwatch.StartNew();
         stop.Set();
-        Assert.True(task.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(task.Wait(TimeSpan.FromSeconds(90)), $"the loop did not end {watch.Elapsed.TotalSeconds:0.0} s after the stop request (hang bound past the 60 s grace); log: {string.Join(" | ", log.ToArray())}");
         Assert.Equal(0, task.Result);
-        Assert.True(launcher.Children[0].SawStopFile);
+        Assert.True(launcher.Children[0].SawStopFile, $"the child never saw the stop file; killed {launcher.Children[0].Killed}, {watch.Elapsed.TotalSeconds:0.0} s; log: {string.Join(" | ", log)}");
         Assert.False(launcher.Children[0].Killed);
         Assert.False(File.Exists(Path.Combine(_dir, WarfrontRunFiles.StopFile)));   // cleaned up
         Assert.Single(launcher.Maps);   // no restart

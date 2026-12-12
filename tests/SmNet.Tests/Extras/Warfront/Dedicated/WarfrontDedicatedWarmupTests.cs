@@ -45,6 +45,49 @@ public class WarfrontDedicatedWarmupTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// flaky-tests-1212 S4: a stage child that ends on a condition, not on wall time. The 250 ms of wall clock the stages used to run could pass without one supervisor
+    /// poll while the stage was at least <c>PrebuildAfter</c> old (a descheduled test thread in a full run), so no warm-up ever started. This one counts the supervisor's
+    /// polls (<see cref="IWarfrontStageProcess.WaitForExit"/> calls) and leaves only after <see cref="PollsAfterAge"/> of them that began once it was <see cref="AgeMs"/> old
+    /// have answered "still running" (its age never exceeds the supervisor's watch, which starts before <c>launcher.Start</c>, so after each of those answers the
+    /// supervisor had the warm-up window open: 100 ms against <c>PrebuildAfter</c> 60 ms) and once
+    /// <paramref name="also"/> holds (null: nothing more). A 60 s hang bound ends it anyway, so a missing warm-up fails the test's assertions instead of hanging.
+    /// </summary>
+    sealed class PolledStage(int code, Func<bool>? also) : IWarfrontStageProcess
+    {
+        public const int AgeMs = 100, PollsAfterAge = 3;
+        public static readonly TimeSpan HangBound = TimeSpan.FromSeconds(60);
+        readonly Stopwatch _w = Stopwatch.StartNew();
+        public int Polls, PollsOld;
+        public bool HitHangBound;
+        public int ExitCode => code;
+        public bool WaitForExit(int ms)
+        {
+            Polls++;
+            if (_w.ElapsedMilliseconds >= AgeMs) PollsOld++;
+            if (PollsOld > PollsAfterAge && (also is null || also())) return true;   // more than 3: the polls before this one each gave the supervisor its window
+            if (_w.Elapsed >= HangBound) { HitHangBound = true; return true; }
+            Thread.Sleep(Math.Clamp(ms, 0, 5));
+            return false;
+        }
+        public void Kill() { }
+        public void Dispose() { }
+    }
+
+    sealed class PolledStageLauncher(params (int Code, Func<bool>? Also)[] script) : IWarfrontStageLauncher
+    {
+        readonly Queue<(int Code, Func<bool>? Also)> _script = new(script);
+        public readonly List<PolledStage> Stages = [];
+        public IWarfrontStageProcess Start(string map)
+        {
+            var (code, also) = _script.Dequeue();   // the tests' scripts end the loop with a code other than the next-stage one
+            var s = new PolledStage(code, also);
+            Stages.Add(s);
+            return s;
+        }
+        public string Describe() => string.Join("; ", Stages.Select((s, i) => $"stage {i + 1}: {s.Polls} polls, {s.PollsOld} at {PolledStage.AgeMs} ms or older{(s.HitHangBound ? ", ended by the 60 s hang bound" : "")}"));
+    }
+
     sealed class PrebuildLauncher(int code, int runMs) : IWarfrontPrebuildLauncher
     {
         public readonly List<Child> Children = [];
@@ -101,26 +144,29 @@ public class WarfrontDedicatedWarmupTests : IDisposable
     [Fact]
     public void A_failed_warmup_is_logged_once_and_not_restarted_while_stages_go_on()
     {
-        // stage 1 runs 250 ms (warm-up starts at 60 ms and fails at once), asks for the next stage; stage 2 runs 250 ms and leaves cleanly.
-        var stages = new StageLauncher(_dir, (ServerCommandLine.WarfrontStageExit, 250), (0, 250));
-        var pre = new PrebuildLauncher(7, 0);
+        // stage 1 runs until the warm-up (started once the stage is 60 ms old, failing at once) has been seen ending, and asks for the next stage; stage 2 gives the
+        // supervisor the same open window for 3 polls and leaves cleanly. Both end on polls, not wall time (PolledStage, flaky-tests-1212 S4).
         var log = new List<string>();
+        var stages = new PolledStageLauncher((ServerCommandLine.WarfrontStageExit, () => log.Any(l => l.Contains("code 7"))), (0, null));
+        var pre = new PrebuildLauncher(7, 0);
         using var stop = new ManualResetEventSlim();
         Assert.Equal(0, WarfrontSupervisor.Loop(_dir, stages, true, Fast(), stop, log.Add, pre));
-        Assert.Equal(2, stages.Starts);
-        Assert.Single(pre.Children);   // once per supervisor, also not after its failure or on the second stage
+        Assert.True(stages.Stages.Count == 2, stages.Describe());
+        Assert.True(pre.Children.Count == 1, $"{pre.Children.Count} warm-up children; {stages.Describe()}; log: {string.Join(" | ", log)}");   // once per supervisor, also not after its failure or on the second stage
         Assert.Single(log, l => l.Contains("code 7") && l.Contains("not restarted"));
+        Assert.DoesNotContain(stages.Stages, s => s.HitHangBound);
     }
 
     [Fact]
     public void A_finished_warmup_is_logged_and_the_loop_ends_with_the_stage_not_the_warmup()
     {
-        var stages = new StageLauncher(_dir, (0, 250));
-        var pre = new PrebuildLauncher(0, 0);
         var log = new List<string>();
+        var stages = new PolledStageLauncher((0, () => log.Any(l => l.Contains("map warm-up finished after"))));   // ends on polls once the warm-up's end was logged (S4)
+        var pre = new PrebuildLauncher(0, 0);
         using var stop = new ManualResetEventSlim();
         Assert.Equal(0, WarfrontSupervisor.Loop(_dir, stages, true, Fast(), stop, log.Add, pre));
-        Assert.Single(log, l => l.Contains("map warm-up finished after"));
+        Assert.True(log.Count(l => l.Contains("map warm-up finished after")) == 1, $"{stages.Describe()}; log: {string.Join(" | ", log)}");
+        Assert.DoesNotContain(stages.Stages, s => s.HitHangBound);
     }
 
     [Fact]

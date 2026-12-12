@@ -9,7 +9,7 @@ namespace SmLauncher.Tests;
 /// folder with spaces), the remembered choices, the refusal of a missing file, the "already running" check against the script's run.json, and the shipped
 /// <c>mapmaker\playtest.ps1</c> run with <c>-Plan</c> from a synthetic version folder (it starts nothing). No original bytes: placeholder executables.
 /// </summary>
-public class MapPlaytestTests
+public class MapPlaytestTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     const string Tag = "tester-2026-11-28-abc1234";
 
@@ -534,28 +534,47 @@ $rows = @(
         string v = MakeVersion(t);
         string state = t["state"];
         Directory.CreateDirectory(state);
+        // flaky-tests-1212 S6: the three stand-in processes live 10 minutes (a hang-only lifetime; each is stopped in the finally). They used to be `ping -n 60`, about
+        // 59 s: a run slowed past that by a full run's load (the 12-09 failure came 71 s into a loaded SmLauncher run) let the recorded process or the bystander end
+        // by itself, which looks exactly like a Stop defect ("Stopped 0", or the bystander gone). Every assertion below is unchanged; each failure now names the step,
+        // the elapsed time and the processes' states, and a process that ended by itself is told apart from one that was killed (ping's own exit code is 0 or 1;
+        // a kill through a process handle is -1).
+        const string Ping = "-n 600 127.0.0.1";
+        var watch = Stopwatch.StartNew();
+        var steps = new List<string>();
+        void Step(string what) { steps.Add($"{watch.Elapsed.TotalSeconds:0.0} s {what}"); output.WriteLine($"S6 {watch.Elapsed.TotalSeconds:0.0} s {what}"); }
         // an unrelated process, older than the recorded one and not recorded
-        using var bystander = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        using var bystander = Process.Start(new ProcessStartInfo("ping.exe", Ping) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
         // the recorded one: a command shell with one child (ping), standing in for the dev supervisor and its server
-        using var parent = Process.Start(new ProcessStartInfo("cmd.exe", "/d /c \"ping -n 60 127.0.0.1 >nul & exit /b 0\"") { UseShellExecute = false, CreateNoWindow = true })!;
+        using var parent = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"ping {Ping} >nul & exit /b 0\"") { UseShellExecute = false, CreateNoWindow = true })!;
+        Step($"started bystander {bystander.Id}, recorded parent {parent.Id}");
+        string State(Process p) { try { p.Refresh(); return p.HasExited ? $"{p.Id} exited with {p.ExitCode}" : $"{p.Id} running"; } catch (InvalidOperationException e) { return $"{p.Id}: {e.Message}"; } }
+        string Where() => $"[{string.Join("; ", steps)}; now {watch.Elapsed.TotalSeconds:0.0} s; bystander {State(bystander)}, parent {State(parent)}]";
         int childId = 0;
         try
         {
-            for (int i = 0; i < 100 && childId == 0; i++)
+            // the parent's child, found by the process list: bounded for a hang only (60 s; was 100 queries, about 10 s unloaded)
+            int queries = 0;
+            while (childId == 0 && watch.Elapsed < TimeSpan.FromSeconds(60))
             {
                 var (_, o) = Query($"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={parent.Id}' | Select-Object -First 1).ProcessId");
+                queries++;
                 int.TryParse(o.Trim(), out childId);
                 if (childId == 0) Thread.Sleep(100);
             }
-            Assert.NotEqual(0, childId);
+            Step($"child {childId} after {queries} queries");
+            Assert.True(childId != 0, $"the recorded process's child was not found {Where()}");
             using var child = Process.GetProcessById(childId);
+            Assert.False(parent.HasExited, $"the recorded process ended before the Stop: the stand-in's lifetime, not the script {Where()}");
             File.WriteAllText(MapPlaytest.RunFile(state), "{\"pids\":[{\"pid\":" + parent.Id + ",\"start\":" + parent.StartTime.ToFileTimeUtc() + "}],\"tag\":\"launcher-1-2\"}");
             var (code, o2) = Run(MapPlaytest.StopCommand(v), state);
-            Assert.True(code == 0, o2);
-            Assert.Contains("Stopped 1 process(es)", o2);
-            Assert.True(parent.WaitForExit(10_000));
-            Assert.True(child.WaitForExit(10_000), "the recorded process's child goes with it");
-            Assert.False(bystander.HasExited, "a process that was not recorded and is not below a recorded one is never touched");
+            Step($"Stop exited {code}: {o2.Trim()}");
+            Assert.True(code == 0, $"{o2} {Where()}");
+            Assert.True(o2.Contains("Stopped 1 process(es)", StringComparison.Ordinal), $"Stop did not report the recorded process: {o2} {Where()}");
+            Assert.True(parent.WaitForExit(60_000), $"the recorded process still runs 60 s after the Stop (hang bound) {Where()}");
+            Assert.True(child.WaitForExit(60_000), $"the recorded process's child goes with it (60 s hang bound); child {State(child)} {Where()}");
+            Step("parent and child gone");
+            Assert.False(bystander.HasExited, $"a process that was not recorded and is not below a recorded one is never touched {Where()}");
         }
         finally
         {
