@@ -209,6 +209,8 @@ public sealed partial class ClassicBotBrain
     int _anglePicks, _angleFails, _angleDrops, _angleMoveTicks, _angleHoldTicks, _angleFlankTicks, _angleRangeTicks, _angleFightTicks, _anglePickCount;
     int _angleFlankPicks, _angleBusyTicks, _angleBusyFightTicks, _angleBusyFlankTicks, _angleKeptOnSwitch, _angleSprintTicks, _angleFlankStrafeTicks;
     double _faceLeadSum; int _faceTicks;
+    /// <summary>sg-bot-flank-1212: approach steps picked with the wide approach on (the "wide stats:" line).</summary>
+    int _angleWideSteps;
     /// <summary>Round 3 (review F1): spots given up lately (not reached), each with the time it is forgotten.</summary>
     readonly List<(V3 Spot, double Until)> _angleGivenUp = new();
     /// <summary>Round 3 (review F7): a Seize defender fighting inside its area keeps its spots within it (centre, radius m); null otherwise. Set by the Seize walk each tick.</summary>
@@ -319,13 +321,14 @@ public sealed partial class ClassicBotBrain
                 : null;
             var pick = BotFightAngle.Pick(me.Position, target.Position, target.Yaw, ideal, mates, BotSeed + _anglePickCount,
                 p => nav.Nearest(p, 3f, 3f) is var n and >= 0 && nav.Position(n) is var at && !(plan?.InNoLoiterZone(at) ?? false) ? at : null,
-                s => BotSeesFrom(s, target), BotCoveredAt, opponent, avoid, spreadSteps: flank);
+                s => BotSeesFrom(s, target), BotCoveredAt, opponent, avoid, spreadSteps: flank, wide: WideOn);   // sg-bot-flank-1212: the wide approach steps (ClassicBotBrain.WideApproach.cs)
             if (pick is not { } chosen) { _angleSpot = null; _angleFails++; _angleRetryAt = now + BotAngleRules.Retry; _angleRetryBusy = opponent is not null; return null; }
             bool same = _angleSpot is { } old && Flat(old, chosen.Spot) < 1.5f;
             _angleSpot = chosen.Spot; _angleTarget = target.PlayerId; _angleEnemyAt = target.Position; _angleAt = now; _angleCheckAt = now; _angleBlind = 0;
             _angleBusyPick = opponent is not null;
             _angleKeep = BotAngleRules.KeepMin + (BotAngleRules.KeepMax - BotAngleRules.KeepMin) * (((BotSeed * 31 + _anglePickCount * 17) % 100) / 100.0);
             if (!same) { _angleArrived = false; _angleBest = Flat(me.Position, chosen.Spot); _angleProgressAt = now; _anglePicks++; if (_angleBusyPick) _angleFlankPicks++; }
+            if (!same && WideOn && opponent is null && Flat(me.Position, target.Position) > ideal * (1f + BotAngleRules.RangeFit) + BotAngleRules.ApproachBeyond) _angleWideSteps++;
         }
         if (_angleSpot is not { } spot) return null;   // none yet and the retry not due: the old advance and back-off (and the ally-flank strafe)
         float to = Flat(me.Position, spot);

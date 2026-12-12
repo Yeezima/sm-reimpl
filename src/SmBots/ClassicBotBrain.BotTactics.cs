@@ -297,5 +297,6 @@ public sealed partial class ClassicBotBrain
                  $"flanking {_botFlankTicks}, close {_botCloseFightTicks}, head-on runs {_botHeadOnTicks} ({Pct(_botHeadOnTicks, _botFightTicks - _botCloseFightTicks)}), weave {_botWeaveTicks}; {BotComboLog}; {BotProfileLog}; {BotSupplyLog}; {BotSeizeSyncLog}");
         LogBotIdle();   // bot rollback R3 (ClassicBotBrain.Idle.cs)
         LogBotBusy();   // bot-busy-1210 (ClassicBotBrain.Busy.cs)
+        LogBotWide();   // sg-bot-flank-1212 (ClassicBotBrain.WideApproach.cs)
     }
 }

@@ -69,7 +69,22 @@ public sealed partial class ClassicBotBrain
         if (fight && BotHoldsOnTarget) return null;   // bot rollback R2: a heavy bolter does not walk while it has a target (it braces and fires)
         // On the way: path following to the point (ClassicBotBrain.Nav.cs; until the graph is built, straight with detours); Seize sync: through the life's via point.
         var walkGoal = BotSeizeVia(me, stand, best, job) ?? stand;
-        var (to, speed, _, dropAhead) = BotSteer(me, walkGoal, $"point {PointLetter(best)}");
+        // sg-bot-flank-1212 (the wide approach; ClassicBotBrain.WideApproach.cs): an enemy in sight is fought from side steps that also gain ground toward the stand (a capper 3 m, a support
+        // bot 0 m: "keep heading for the point"); a known enemy out of sight within 35 m is approached by the wide plan under the same bound. --bot-old-approach: the plain walk.
+        V3? sideStep = null;
+        if (WideSeizeOn)
+        {
+            float gain = job == BotSeizeSync.Job.Capture ? BotWideRules.CapperGain : BotWideRules.SupportGain;
+            if (fight && target is { } seen) sideStep = BotWideSeizeStep(me, seen, stand, gain);
+            else
+            {
+                _wideStep = null;
+                float mine = Flat(me.Position, stand);
+                if (BotChaseTarget(me) is { } known && BotWideKnownInput(me, known, tick, p => Flat(p, stand) > mine - gain, $"point {PointLetter(best)}") is { } wideWalk)
+                    return BotStillGuard(me, tick, wideWalk, me.Position);
+            }
+        }
+        var (to, speed, _, dropAhead) = BotSteer(me, sideStep ?? walkGoal, sideStep is null ? $"point {PointLetter(best)}" : $"point {PointLetter(best)} side step");
         if (to.LengthSquared() < 1e-6f) to = new Vector2(goal.Center.X - me.Position.X, goal.Center.Y - me.Position.Y).Normalized();
         InputButtons buttons = InputButtons.None;
         if (fight && target is { } enemy)

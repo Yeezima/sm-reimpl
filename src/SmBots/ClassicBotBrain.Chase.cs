@@ -42,6 +42,8 @@ public sealed partial class ClassicBotBrain
         {
             // Bot rollback R3: near the centre the chase takes the idle cycle's cover pauses with peeks, facing the chased enemy (ClassicBotBrain.Idle.cs).
             if (BotChasePauseInput(me, tick, enemy) is { } pauseInput) return pauseInput;
+            // sg-bot-flank-1212: within 35 m, out of sight, the wide approach: a peek point at a wide angle, round a corner a hidden stage and the strafe out (ClassicBotBrain.WideApproach.cs).
+            if (BotWideKnownInput(me, enemy, tick, null, "chasing") is { } wideInput) return wideInput;
             // Stream C: with an ally already engaging it, come in from the side (a flank point; ClassicBotBrain.BotTactics.cs). 2026-11-07: else a long chase bends
             // through a via point by rank (Annihilation; ClassicBotBrain.BotRoam.cs).
             var flank = BotFlankGoal(me, enemy);

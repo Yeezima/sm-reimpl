@@ -126,6 +126,7 @@ public sealed partial class ClassicBotBrain
         ReadBotAimFlags();
         BotTrace(input);
         BotNoteIdleTick(input);   // bot rollback R3: the idle classification (ClassicBotBrain.Idle.cs)
+        BotNoteWide();   // sg-bot-flank-1212: the approach classes and first sights, switch on or off (ClassicBotBrain.WideApproach.cs)
         BotNoteMove(input);   // stream C measurements (ClassicBotBrain.BotTactics.cs)
         bool aimed = _botAimNow;
         int? aimTarget = _botAimTarget;
