@@ -5,9 +5,10 @@ using SmClient.Looks;
 
 namespace SmClient.FrontEnd;
 
-// ui-polish-1212 (plan item 6): a check on the drawn text, not the control's box. A box can sit inside its frame while its text runs past it (the nickname prompt's old two lines did at
-// the owner's window size); DrawnTextRect places the measured text in the box as Godot draws it, and TextInFrame compares its width with the frame (TextFit's arithmetic, 1 px tolerance).
-// Labels and buttons only; custom-drawn text (the scoreboard's) is not covered. It proves the fit at the window size the self-test runs at.
+// ui-polish-1212 (plan item 6): a check on the drawn text, not the control's box. A label or button that neither wraps nor clips is never narrower than its text, so its box grows past the
+// frame with it and the box check already fails (the nickname prompt's old two lines did: that windowed row failed and sat in the accepted baseline). What this check adds is text that runs
+// past a box that stays small: a wrapping label or button with a word longer than its line. DrawnTextRect places the measured text in the box as Godot draws it, and TextInFrame compares its
+// width with the frame (TextFit's arithmetic, 1 px tolerance). Labels and buttons only; custom-drawn text (the scoreboard's) is not covered. It proves the fit at the window size the self-test runs at.
 public sealed partial class UiSelfTest
 {
     /// <summary>
@@ -62,6 +63,9 @@ public sealed partial class UiSelfTest
         Vector2 a = xf * new Vector2(x0, y0), z = xf * new Vector2(x1, y1);
         return new Rect2(a, z - a).Abs();
     }
+
+    /// <summary>Fable review note 4: a row that runs only in a real window says so when it does not run (a by-name comparison of failures cannot see an absent row).</summary>
+    static void SkipRow(string name, string why) => GD.Print($"SELFTEST SKIP {name} - {why}");
 
     /// <summary>The drawn text of every control lies across inside the frame (within <see cref="TextFit.Tolerance"/>); the detail names each text's span and its overflow.</summary>
     bool TextInFrame(string name, Rect2 frame, params Control[] controls)

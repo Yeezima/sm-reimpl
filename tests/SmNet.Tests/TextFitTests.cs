@@ -32,7 +32,7 @@ public class TextFitTests
     [Fact]
     public void ABoxInsideTheFrameCanStillOverflowWithItsText()
     {
-        // The case the box check missed: a 200 px box centred in a 240 px frame, its text 300 px long.
+        // The case a box check cannot see (a wrapping control with a word longer than its line): a 200 px box centred in a 240 px frame, its text 300 px long.
         var (start, end) = TextFit.InkSpan(20f, 200f, 300f, TextFit.Align.Center);
         Assert.False(TextFit.Inside(start, end, 0f, 240f));
         Assert.Equal(30f, TextFit.Overflow(start, end, 0f, 240f), 3);

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using SmClient.Customizer;
 using SmClient.Looks;
@@ -45,6 +47,26 @@ public sealed partial class ConnectingPage : ConceptPanelPage
     /// </summary>
     public static ColorRect Blocker() => new() { Name = "Blocker", Color = Colors.Black, MouseFilter = MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
 
+    /// <summary>
+    /// Fable review finding 2: the page's own buttons (CANCEL, RETRY, BACK, the disabled rail rows) are Stop controls too, and Godot passes a wheel press over them on to the page root and from
+    /// there, unhandled, to the networked view. Once the page is built every control on it that stops the mouse passes no scroll event on either.
+    /// </summary>
+    public override void _Ready()
+    {
+        base._Ready();
+        foreach (var c in Stoppers(this)) c.MouseForcePassScrollEvents = false;
+    }
+
+    /// <summary>Every control under <paramref name="root"/> (itself included) that stops the mouse.</summary>
+    static IEnumerable<Control> Stoppers(Node root)
+    {
+        if (root is Control { MouseFilter: MouseFilterEnum.Stop } c) yield return c;
+        foreach (var child in root.GetChildren()) foreach (var s in Stoppers(child)) yield return s;
+    }
+
+    /// <summary>The controls on the page that stop the mouse yet still pass a wheel press on (the self-test expects none).</summary>
+    public IReadOnlyList<Control> ScrollPassers() => Stoppers(this).Where(c => c.MouseForcePassScrollEvents).ToList();
+
     public ConnectingPage(OnlineJoin join, Action cancel, Action retry, Action back) : base("Connecting", join.Breadcrumb, "Online lobby")
     {
         _join = join;
@@ -54,6 +76,7 @@ public sealed partial class ConnectingPage : ConceptPanelPage
         Retry = new Button { Name = "Retry", Text = UiText.Row("Retry"), FocusMode = FocusModeEnum.All, Visible = false };
         Back = new Button { Name = "Back", Text = UiText.Row("Back"), FocusMode = FocusModeEnum.All, Visible = false };
         Cancel.Pressed += cancel; Retry.Pressed += retry; Back.Pressed += back;
+        foreach (var b in new Button[] { Cancel, Retry, Back, Customizer, Challenges }) b.MouseForcePassScrollEvents = false;   // review finding 2: a sideways wheel over a button stays on the page (_Ready covers the rest)
         foreach (var c in new Control[] { _ruleL, _ruleR, _lobbyTag, Customizer, Challenges, _railNote, _emblem, _phase, _line, _preferred, _playersTag, _playersTop, Player, _playersBottom, Cancel, Retry, Back }) AddChild(c);
         _railNote.Text = UiText.Small("Unavailable while connecting");
         UiKit.TextKind(_line, "progress"); UiKit.TextKind(_railNote, "description");   // the attempt's own line (a failure's sentence) and the rail's word

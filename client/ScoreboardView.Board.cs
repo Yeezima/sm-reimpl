@@ -310,7 +310,7 @@ public sealed partial class ScoreboardView
 
     /// <summary>
     /// ui-polish-1212 (owner 2026-12-12, "Centre name and dots as one block"): the clearance between the face's descent under a bot's name and the top of its skill dots (board px). 2 px to the
-    /// diamonds' tips leaves at least 1.5 px past their 1 px outline (half of it outside the tip).
+    /// diamonds' tips; past their outline (one window pixel, half of it outside the tip) that is 1.5 px at 1600 x 900 and about 1.4 board px (1.1 window px) at 1280 x 720.
     /// </summary>
     public const float DotsClear = 2f;
 
@@ -406,7 +406,7 @@ public sealed partial class ScoreboardView
         c.DrawRect(U(x1 - t, y0 + t, t, y1 - y0 - 2f * t), colour);
     }
 
-    const float BPip = 6f, BPipStep = 10f, BPipsW = BPipStep * 4 + BPip;   // owner 2026-12-11: the dots under the name (6 px diamonds at a 10 px step, under the name on the figures' line)
+    const float BPip = 6f, BPipStep = 10f, BPipsW = BPipStep * 4 + BPip;   // owner 2026-12-11: the dots under the name (6 px diamonds at a 10 px step); since ui-polish-1212 the name and dots are one block centred in the row (BotRowLayout)
 
     /// <summary>A bot's skill step as five small steel diamonds (the board's size of the old <see cref="SkillPips"/>).</summary>
     void BoardPips(float x, float cy, int step)
