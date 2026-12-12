@@ -70,14 +70,23 @@ public class BotBrainSeamTests
         object map = new(), collision = new(), config = new(), otherLoad = new();
         Assert.Equal(work.MapScope("mp_m09", map, collision, config), work.MapScope("mp_m09", map, collision, config));   // every brain on the loaded map: one scope
         Assert.NotEqual(work.MapScope("mp_m09", map, collision, config), work.MapScope("mp_m09", otherLoad, collision, config));   // another load of the map: another
-        var search = work.Run("brain lane 1|1|cover 1", () => 1, CancellationToken.None);
-        var kept = work.Run("map x|nav", () => 2, CancellationToken.None);
+        // flaky-tests-1212 S5: each job's body sets its own flags, so a failure says whether the pool ever started it (a starved pool in a full run: not a BotWork bug)
+        // or whether it ran and was never handed on (a real BotWork bug).
+        int searchRan = 0, keptRan = 0;
+        var search = work.Run("brain lane 1|1|cover 1", () => { Volatile.Write(ref searchRan, 1); return 1; }, CancellationToken.None);
+        var kept = work.Run("map x|nav", () => { Volatile.Write(ref keptRan, 1); return 2; }, CancellationToken.None);
         Assert.Equal(2, work.Keys);
         work.Forget(search);                               // taken: the key goes, the holder keeps its task
         Assert.Equal(1, work.Keys);
         work.Forget("map x|nav");
         Assert.Equal(0, work.Keys);
-        Assert.True(PollUntil(work, () => search.IsCompleted && kept.IsCompleted));   // bounded: a bare .Result after a short loop blocked forever (series-37 hang)
+        // Bounded for a hang only (10 min; was 60 s, which a starved thread pool outran in a full run, merge batch 12 on 12-10): a bare .Result after a short loop
+        // blocked forever (series-37 hang).
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        bool both = PollUntil(work, () => search.IsCompleted && kept.IsCompleted, seconds: 600);
+        Assert.True(both, $"after {watch.Elapsed.TotalSeconds:0} s (hang-only bound): search job's body ran {Volatile.Read(ref searchRan) == 1}, its task handed on {search.IsCompleted}; "
+            + $"map job's body ran {Volatile.Read(ref keptRan) == 1}, its task handed on {kept.IsCompleted}; not yet handed on {work.Running} "
+            + "(a body that ran but was never handed on at a poll is a BotWork bug; one that never ran is a starved thread pool)");
         Assert.Equal(1, search.Result);                    // a forgotten job still finishes at a poll
         Assert.Equal(0, work.Running);
     }
