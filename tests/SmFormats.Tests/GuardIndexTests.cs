@@ -379,6 +379,7 @@ public sealed class GuardIndexTests : IDisposable
             // flaky-tests-1212: a private PC-line root, so Invoke-ReleaseTests' wait for full-test.lock and the PC line (audit-scripts-1211) never sees the real ones.
             // Without it, a filtered run of this test while another worker's full test held the real lock waited up to 60 minutes (seen on this branch's gate run).
             psi.Environment["SM_PC_LINE_ROOT"] = Path.Combine(_root, "pc-line");
+            psi.Environment.Remove("SM_TIMING_ALONE");   // review N6: a shell that set it by hand must not change the expected CALL lines (only the Timing call carries it)
             System.Diagnostics.Process p;
             try { p = System.Diagnostics.Process.Start(psi)!; } catch (System.ComponentModel.Win32Exception) { return null; }
             using (p)
@@ -447,6 +448,14 @@ public sealed class GuardIndexTests : IDisposable
         }
         foreach (var (file, method) in correctness)
             Assert.DoesNotContain(AttributesOf(file, method), a => a.Contains("Timing"));   // the correctness half stays in the main suite
+        // Review F3: a skipped test does not fail `dotnet test`, so the Timing step would go green without timing anything if the attribute's variable or value
+        // and the script's drifted apart. Both sides are pinned to the same name and value here.
+        string attribute = File.ReadAllText(Path.Combine(repo, "tests", "SmNet.Tests", "TimingFactAttribute.cs"));
+        Assert.Contains("public const string Variable = \"SM_TIMING_ALONE\";", attribute);
+        Assert.Contains("Environment.GetEnvironmentVariable(Variable) == \"1\"", attribute);
+        Assert.Contains("if (!TimingAlone.On) Skip = TimingAlone.SkipReason;", attribute);
+        string script = File.ReadAllText(Path.Combine(repo, "tools", "release", "tested-marker.ps1"));
+        Assert.Contains("$env:SM_TIMING_ALONE = '1'", script);
     }
 
     [Fact]

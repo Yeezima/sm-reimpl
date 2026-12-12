@@ -109,10 +109,12 @@ public class WarfrontDedicatedWarmupTests : IDisposable
     {
         var stages = new StageLauncher(_dir);   // one stage that runs until asked
         var pre = new PrebuildLauncher(0, -1);
-        var log = new List<string>();
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         using var stop = new ManualResetEventSlim();
-        var task = Task.Run(() => WarfrontSupervisor.Loop(_dir, stages, true, Fast(), stop, log.Add, pre));
-        Assert.True(SpinWait.SpinUntil(() => pre.Children.Count == 1, 60000));   // 60 s: in a full run the loaded thread pool started the loop's Task.Run more than 5 s late (series-37 integration)
+        // review N3 (flaky-tests-1212): the loop on its own thread, not the pool (in a full run the loaded pool started the loop's Task.Run more than 5 s late, series-37
+        // integration, and 60 s was outrun by such a pool elsewhere in this batch); the wait for the warm-up is a 10-minute hang-only bound.
+        var task = WarfrontDedicatedSupervisorTests.OwnThread(() => WarfrontSupervisor.Loop(_dir, stages, true, Fast(), stop, log.Enqueue, pre));
+        Assert.True(SpinWait.SpinUntil(() => pre.Children.Count == 1, TimeSpan.FromMinutes(10)), $"no warm-up child (hang-only bound, 10 min); loop task {task.Status}; log: {string.Join(" | ", log)}");
         Thread.Sleep(100);
         Assert.Single(pre.Children);
         Assert.False(pre.Children[0].Killed);
