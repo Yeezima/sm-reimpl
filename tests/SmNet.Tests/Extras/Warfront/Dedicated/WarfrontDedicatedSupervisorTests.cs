@@ -254,14 +254,19 @@ public class WarfrontDedicatedSupervisorTests : IDisposable
     [Fact]
     public void A_stop_during_the_restart_wait_ends_without_another_child()
     {
+        // flaky-tests-1212 (failed once in this batch's second load loop: no "restart 1" within 60 s, i.e. the loop's Task.Run had not run on a starved thread pool):
+        // the loop runs on its own thread (LongRunning), the log is a concurrent queue (read here while the loop writes it), the wait for "restart 1" is a hang-only
+        // bound (10 min) with a message, and the restart wait is 10 min (was 30 s), so a slow test thread can never see it end and a second child start before the stop.
         var launcher = new FakeLauncher(_dir, (4, 0));
-        var log = new List<string>();
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         using var stop = new ManualResetEventSlim();
-        var timing = Fast() with { Backoff = [TimeSpan.FromSeconds(30)] };
-        var task = Task.Run(() => WarfrontSupervisor.Loop(_dir, launcher, true, timing, stop, log.Add));
-        Assert.True(SpinWait.SpinUntil(() => log.Any(l => l.Contains("restart 1 ")), TimeSpan.FromSeconds(60)));
+        var timing = Fast() with { Backoff = [TimeSpan.FromMinutes(10)] };
+        var watch = Stopwatch.StartNew();
+        var task = Task.Factory.StartNew(() => WarfrontSupervisor.Loop(_dir, launcher, true, timing, stop, log.Enqueue), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Assert.True(SpinWait.SpinUntil(() => log.Any(l => l.Contains("restart 1 ")), TimeSpan.FromMinutes(10)),
+            $"no restart line after {watch.Elapsed.TotalSeconds:0} s (hang-only bound); loop task {task.Status}, {launcher.Maps.Count} children; log: {string.Join(" | ", log)}");
         stop.Set();
-        Assert.True(task.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(task.Wait(TimeSpan.FromSeconds(60)), $"the loop did not end 60 s after the stop (hang bound); log: {string.Join(" | ", log)}");
         Assert.Equal(0, task.Result);
         Assert.Single(launcher.Maps);
     }
