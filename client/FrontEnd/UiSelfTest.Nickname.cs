@@ -132,13 +132,15 @@ public sealed partial class UiSelfTest
                 && Mathf.Abs(prompt.ConfirmButton.Size.X - prompt.SkipButton.Size.X) <= 1f
                 && Mathf.Abs((prompt.ConfirmButton.GetGlobalRect().Position.X - frame.Position.X) - (frame.End.X - prompt.SkipButton.GetGlobalRect().End.X)) <= 2f,
                 $"frame {frame} confirm {prompt.ConfirmButton.GetGlobalRect()} skip {prompt.SkipButton.GetGlobalRect()}");
-            // ui-polish-1212 (plan item 6; nickname review note 3): the drawn text, not only the boxes: the line and the plates' words inside the frame, the title inside its plate and skull.
+            // ui-polish-1212 (plan item 6): the drawn text as well as the boxes: the line and the plates' words inside the frame, the title inside its plate and skull (a wrapping control's long word included).
             // A real window only (as the CHOOSE LOADOUT footer's frame check): in the headless self-test window the frame is about 136 px wide, far under the window's least scale, and text has a least size.
+            const string infoRow = "nickname prompt: the drawn text of ENTER NICKNAME, CONFIRM and SKIP lies inside the frame", titleRow = "nickname prompt: the drawn title lies inside its plate and skull";
             if (frame.Size.X >= 400f)
             {
-                TextInFrame("nickname prompt: the drawn text of ENTER NICKNAME, CONFIRM and SKIP lies inside the frame", frame, prompt.InfoLabel, prompt.ConfirmButton, prompt.SkipButton);
-                TextInFrame("nickname prompt: the drawn title lies inside its plate and skull", crest, prompt.TitleLabel);
+                TextInFrame(infoRow, frame, prompt.InfoLabel, prompt.ConfirmButton, prompt.SkipButton);
+                TextInFrame(titleRow, crest, prompt.TitleLabel);
             }
+            else { SkipRow(infoRow, $"frame {frame.Size.X:F0} px wide: a real window only"); SkipRow(titleRow, $"frame {frame.Size.X:F0} px wide: a real window only"); }
             await TextFitSelfChecks();
             Check("nickname prompt: the field has the focus and the caret", prompt.Field.HasFocus() && prompt.Field.Editing);
             await TypeText("Abc");

@@ -105,10 +105,13 @@ public sealed partial class UiSelfTest
         Check("connecting: CUSTOMIZER and CHALLENGES are unavailable during the attempt, with a word", connecting.Customizer.Disabled && connecting.Challenges.Disabled && connecting.FindChild("RailNote", true, false) is Label { Text.Length: > 0 });
         Check("connecting: CANCEL has the focus; RETRY and BACK are hidden", GetViewport().GuiGetFocusOwner() == connecting.Cancel && !connecting.Retry.Visible && !connecting.Back.Visible);
         var blocker = ConnectingPage.Blocker();   // re-review RR1: the black under the page over a real join (ModelViewer.ShowConnectingPage makes it with this factory)
-        Check("connecting: the page's blocker stops presses and passes no scroll event on (a sideways wheel must not reach the match)", blocker.MouseFilter == Control.MouseFilterEnum.Stop && !blocker.MouseForcePassScrollEvents,
-            $"filter {blocker.MouseFilter}, force pass scroll {blocker.MouseForcePassScrollEvents}");
+        var passers = connecting.ScrollPassers();   // review finding 2: CANCEL, RETRY, BACK and the rail rows too
+        Check("connecting: the blocker and every control on the page that stops the mouse (CANCEL, RETRY, BACK, the rail rows) pass no scroll event on to the match",
+            blocker.MouseFilter == Control.MouseFilterEnum.Stop && !blocker.MouseForcePassScrollEvents && passers.Count == 0
+            && new Control[] { connecting.Cancel, connecting.Retry, connecting.Back, connecting.Customizer, connecting.Challenges }.All(b => b.MouseFilter == Control.MouseFilterEnum.Stop && !b.MouseForcePassScrollEvents),
+            $"blocker filter {blocker.MouseFilter}, force pass scroll {blocker.MouseForcePassScrollEvents}; still passing: {string.Join(", ", passers.Select(p => p.Name))}");
         blocker.Free();
-        Check("connecting: the phase word is in the title face, the check line in the hint face",connecting.GetNode<Label>("Phase").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Title) && connecting.GetNode<Label>("Line").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Small));
+        Check("connecting: the phase word is in the title face, the check line in the hint face", connecting.GetNode<Label>("Phase").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Title) && connecting.GetNode<Label>("Line").GetThemeFontSize("font_size") == UiText.Px(UiText.Role.Small));
         connecting.ShowFailed(OnlineRules.FailureTitle(SmNet.ClientStatus.Rejected, SmNet.RejectReason.ServerFull, false), SmNet.ConnectFailure.RejectText(SmNet.RejectReason.ServerFull, null)); await Frames(3);
         Check("connecting: a failed join says why, with RETRY focused and BACK", connecting.Phase == ConnectPhase.Failed && connecting.PhaseText == "SERVER FULL" && connecting.LineText == "The server is full." && connecting.Retry.Visible && connecting.Back.Visible && !connecting.Cancel.Visible
             && GetViewport().GuiGetFocusOwner() == connecting.Retry, connecting.LineText);

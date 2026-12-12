@@ -3,8 +3,8 @@ using System;
 namespace SmClient.Looks;
 
 /// <summary>
-/// ui-polish-1212 (plan item 6): the engine-free arithmetic of the UI self-test's drawn-text check (tests link this file; no Godot types here). A control's box can sit inside a frame while its text
-/// runs past it (a word longer than a wrapped line, a box placed by hand); the check places the measured text in the box by the control's alignment and compares that span with the frame. Ours (a test aid).
+/// ui-polish-1212 (plan item 6): the engine-free arithmetic of the UI self-test's drawn-text check (tests link this file; no Godot types here). A wrapping control's box can sit inside a frame while its text
+/// runs past it (a word longer than its line; a label or button that neither wraps nor clips grows its box with the text, which a box check already catches); the check places the measured text in the box by the control's alignment and compares that span with the frame. Ours (a test aid).
 /// </summary>
 public static class TextFit
 {

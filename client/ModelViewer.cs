@@ -611,13 +611,13 @@ public partial class ModelViewer : Node3D
     void BackToFrontEnd(string? reasonOverride = null)
     {
         string reason = reasonOverride ?? (_network?.FailureText is { Length: > 0 } text ? text : "Could not connect to the server.");
-        bool neverJoined = SmClient.Looks.OnlineRules.ReturnsToOnlinePage(_ownJoinRun, _network is { JoinedOnce: true });   // classic-ui-m4 review C4: only a join that never reached the match returns to its online page (re-review RR2: and only the player's own, not a rotation rejoin)
+        bool toOnlinePage = SmClient.Looks.OnlineRules.ReturnsToOnlinePage(_ownJoinRun, _network is { JoinedOnce: true });   // classic-ui-m4 review C4: only a join that never reached the match returns to its online page (re-review RR2: and only the player's own, not a rotation rejoin)
         DropNetwork();
         _fromFrontEnd = false;
         _musouRetried = false;   // the next join from the menu is a new one
         _followProfile = null; _profileSwitches = 0;   // host rules M2: and starts on the lobby's own profile
-        SmClient.FrontEnd.FrontEndView.ReturnTo = neverJoined ? FrontEndLaunch.Current?.Online?.Origin : null;   // classic-ui-m4: a cancelled or failed join back on the online page it started from (a left or lost match: the main menu, as before)
-        SmClient.FrontEnd.FrontEndView.ReturnSpectate = neverJoined && FrontEndLaunch.Current is { Online: not null, Spectate: true };   // review C7: the spectate choice survives a cancel
+        SmClient.FrontEnd.FrontEndView.ReturnTo = toOnlinePage ? FrontEndLaunch.Current?.Online?.Origin : null;   // classic-ui-m4: a cancelled or failed join back on the online page it started from (a left or lost match: the main menu, as before)
+        SmClient.FrontEnd.FrontEndView.ReturnSpectate = toOnlinePage && FrontEndLaunch.Current is { Online: not null, Spectate: true };   // review C7: the spectate choice survives a cancel
         FrontEndLaunch.Current = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
         if (_frontEnd is { } oldFront) { oldFront.Release(); oldFront.GetParent()?.QueueFree(); _frontEnd = null; }   // fix/leave-cleanup: never two front ends
