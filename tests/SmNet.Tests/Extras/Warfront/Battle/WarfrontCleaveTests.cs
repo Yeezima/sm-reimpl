@@ -110,9 +110,9 @@ public class WarfrontCleaveTests
         Assert.True(Health(w2, outside) > before[outside] - Struck, "an Ork wholly beyond it is not");
     }
 
+    /// <summary>The correctness half (flaky-tests-1212 split): runs in the main suite, no clock.</summary>
     [Fact]
-    [Trait("Category", "Timing")]   // a wall-clock budget: the ship runs it alone after the main suite (dotnet test --filter Category=Timing)
-    public void A_Warfront_swing_strikes_every_Ork_in_the_volume_with_no_cap_and_the_server_step_stays_cheap()
+    public void A_Warfront_swing_strikes_every_Ork_in_the_volume_with_no_cap()
     {
         var w = Ready(WarfrontWorld());
         var ids = new List<ushort>();
@@ -120,6 +120,16 @@ public class WarfrontCleaveTests
         Swing(w, ids, out var before);
         int hit = ids.Count(i => Health(w, i) < before[i] - Struck);
         Assert.True(ids.Count == hit, $"{hit} of {ids.Count} struck; struck indexes {string.Join(",", ids.Select((id, k) => (id, k)).Where(t => Health(w, t.id) < before[t.id] - Struck).Select(t => t.k))}; drops {string.Join(",", ids.Take(12).Select(i => before[i] - Health(w, i)))}");   // all 200: the war's cap is already the whole pool, Warfront keeps it so
+    }
+
+    /// <summary>The speed half (flaky-tests-1212 split, owner option B): skipped in a plain <c>dotnet test</c>, run alone by the ship's Timing step (<see cref="TimingAlone"/>). Budget unchanged.</summary>
+    [TimingFact]
+    [Trait("Category", "Timing")]   // a wall-clock budget: the ship runs it alone after the main suite (dotnet test --filter Category=Timing, SM_TIMING_ALONE=1)
+    public void A_Warfront_swing_into_200_Orks_keeps_the_server_step_cheap()
+    {
+        // The test exactly as before the split: the first swing (also the correctness half's check) warms the cleave path up, so the timed ticks below do not pay
+        // its JIT (without it the timed swing measured 41 ms in a Timing-only run on a busy PC).
+        A_Warfront_swing_strikes_every_Ork_in_the_volume_with_no_cap();
         // The swing tick's cost with 200 Orks in the volume, against ordinary ticks (a loose bound: the CI box is shared).
         var w2 = Ready(WarfrontWorld());
         for (int i = 0; i < 200; i++) Boy(w2, 1.2f + 0.02f * (i % 100), (i % 9 - 4) * 4f);

@@ -1083,7 +1083,7 @@ if ($Ship) {
     elseif ($DryRun) {
         Write-Host "  would  run the tests (no marker of a green run on $($CommitSha.Substring(0, 7)) within $TestedMaxAgeHours h), each step only after the one before passed:"
         Write-Host "           1. dotnet $($ReleaseTestMainArgs -join ' ')"
-        Write-Host "           2. dotnet $($ReleaseTestTimingArgs -join ' ')   (the Timing tests alone, after the main run)"
+        Write-Host "           2. dotnet $($ReleaseTestTimingArgs -join ' ')   (the Timing tests alone, after the main run; SM_TIMING_ALONE=1)"
         Write-Host "           3. smtool refine-register --check"
     }
     else {

@@ -92,10 +92,22 @@ public class TfwGrenadeBurstTests(ITestOutputHelper output)
     /// quiet 0.8 ms, blasts 1.1 to 1.2 ms. A first run of a process showed 34 to 73 ms once (the JIT and the other sessions' load), so the bound is on the median of three runs.
     /// </summary>
     [Theory]
-    [Trait("Category", "Timing")]   // a wall-clock budget: the ship runs it alone after the main suite (dotnet test --filter Category=Timing)
     [InlineData(150)]
     [InlineData(100)]
-    public void A_frag_into_a_packed_crowd_kills_it_and_its_tick_stays_within_a_frame(int n)
+    public void A_frag_into_a_packed_crowd_kills_it(int n)
+    {
+        // The correctness half (flaky-tests-1212 split): runs in the main suite, no clock. One burst: the frags go off (Measure asserts it) and kill.
+        var b = Measure(n);
+        output.WriteLine($"GRENADEBURST n {n}: killed {b.Killed} (tick {b.BlastTick})");
+        Assert.True(b.Killed > 0, $"{b.Killed} of {n}");
+    }
+
+    /// <summary>The speed half (flaky-tests-1212 split, owner option B): skipped in a plain <c>dotnet test</c>, run alone by the ship's Timing step (<see cref="TimingAlone"/>). Budget unchanged.</summary>
+    [TimingTheory]
+    [Trait("Category", "Timing")]   // a wall-clock budget: the ship runs it alone after the main suite (dotnet test --filter Category=Timing, SM_TIMING_ALONE=1)
+    [InlineData(150)]
+    [InlineData(100)]
+    public void A_frag_into_a_packed_crowd_keeps_its_tick_within_a_frame(int n)
     {
         var runs = new List<Burst>();
         for (int r = 0; r < 3; r++)
