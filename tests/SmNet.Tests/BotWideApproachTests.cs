@@ -116,8 +116,9 @@ public class BotWideApproachTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// An L corridor (8 m wide): north from y -10 to 38 along x -4..4, then east along y 30..38 to x 40; the inner corner at (4, 30). The bot starts at (0, 8); the enemy stands in the east
-    /// arm at (20, 34) facing the corner. The bot cannot see it until it rounds the corner.
+    /// An L corridor (8 m wide): north from y -10 to 38 along x -4..4, then east along y 30..38 to x 40; the inner corner at (4, 30). The bot starts at (0, 12); the enemy stands in the east
+    /// arm at (20, 34) facing the corner, aiming (so the bot hears him within 30 m: the wide approach's "known"; owner card "Only seen, heard or fought"). The bot cannot see him until it
+    /// rounds the corner.
     /// </summary>
     internal static readonly Lazy<(NavGraph Graph, CollisionWorld World)> Corner = new(() =>
     {
@@ -130,11 +131,14 @@ public class BotWideApproachTests(ITestOutputHelper output)
 
     internal static readonly Vector3 CornerEnemy = new(20f, 34f, 0f);
 
-    internal static (ClassicBotBrain, WideWorld) CornerChase(params string[] args)
+    internal static (ClassicBotBrain, WideWorld) CornerChase(params string[] args) => CornerChaseWith(true, args);
+
+    /// <summary>The corner chase; <paramref name="heard"/> false: a silent enemy the bot neither sees, hears nor learns of from a teammate.</summary>
+    internal static (ClassicBotBrain, WideWorld) CornerChaseWith(bool heard, params string[] args)
     {
         var (graph, collision) = Corner.Value;
-        var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, new Vector3(0f, 8f, 0f)), Collision = collision };
-        world.Players.Add(Player(2, Team.Chaos, CornerEnemy, MathF.PI / 2f));
+        var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, new Vector3(0f, 12f, 0f)), Collision = collision };
+        world.Players.Add(Player(2, Team.Chaos, CornerEnemy, MathF.PI / 2f) with { Aiming = heard });
         var brain = Brain(world, "raider", args);
         brain.NavOverride = graph;
         return (brain, world);
@@ -150,7 +154,7 @@ public class BotWideApproachTests(ITestOutputHelper output)
     // ---- the pins: recorded on unmodified main 38ced11f3 before any product edit ----
 
     /// <summary>The input-sequence hashes of the three scenarios on main 38ced11f3 (recorded there before any product edit of this batch).</summary>
-    const string MainTeamFight = "cbc991fe43f472fa", MainSeizeApproach = "aa7064ffd96c3f4a", MainCornerChase = "de9c7bd418abeb4c";
+    const string MainTeamFight = "cbc991fe43f472fa", MainSeizeApproach = "aa7064ffd96c3f4a", MainCornerChase = "d10322d2f657a425";
 
     [Theory]
     [InlineData("--bot-old-approach")]
@@ -249,7 +253,40 @@ public class BotWideApproachTests(ITestOutputHelper output)
         // A bound (the Seize gain) is kept by every point.
         var stand = new Vector3(0f, 10f, 0f);
         var bounded = BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true, avoid: p => Flat(p, stand) > Flat(me, stand) - BotWideRules.CapperGain);
-        Assert.True(bounded is null || Flat(bounded.Value.Peek, stand) <= Flat(me, stand) - BotWideRules.CapperGain);
+        Assert.NotNull(bounded);   // review N6: the bound is met, not dodged by a null
+        Assert.True(Flat(bounded.Value.Peek, stand) <= Flat(me, stand) - BotWideRules.CapperGain);
+        Assert.True(Flat(bounded.Value.Stage, stand) <= Flat(me, stand) - BotWideRules.CapperGain);
+        // Review S5: an accept rule (the capper's detour) that refuses every stage and peek point gives none.
+        Assert.Null(BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true, accept: (_, _) => false));
+        // Review N2: the rings are capped below the engage range.
+        var capped = BotWideApproach.Plan(me, enemy, MathF.PI, 40f, 0, OnFloor, _ => true, maxRange: 16f)!.Value;
+        Assert.True(Flat(capped.Peek, enemy) <= 16.5f, $"peek {Flat(capped.Peek, enemy):F1} m from the enemy");
+    }
+
+    [Fact]
+    public void A_peek_point_never_backs_away_from_the_enemy_and_a_near_enemy_gets_no_plan()
+    {
+        // Review S4: the bot 9 m from the enemy, a 20 m weapon: every ring (15-26 m) is farther from him than the bot plus 2 m.
+        var enemy = Vector3.Zero;
+        Assert.Null(BotWideApproach.Plan(new Vector3(0f, -9f, 0f), enemy, MathF.PI, 20f, 0, OnFloor, _ => true));
+        // From 25 m the peek point is at most 2 m farther than the bot.
+        var me = new Vector3(0f, -25f, 0f);
+        var plan = BotWideApproach.Plan(me, enemy, MathF.PI, 20f, 0, OnFloor, _ => true)!.Value;
+        Assert.True(Flat(plan.Peek, enemy) <= Flat(me, enemy) + BotWideRules.NoBackOff + 0.01f);
+    }
+
+    [Fact]
+    public void A_stage_across_an_unwalkable_line_from_its_peek_point_is_not_taken()
+    {
+        // Review S2: the corner's stage must be walkable to its peek point (no thin wall between them).
+        var (graph, world) = Corner.Value;
+        var me = new Vector3(0f, 8f, 0f);
+        var plan = BotWideApproach.Plan(me, CornerEnemy, MathF.PI / 2f, 18f, 0, p => SnapOn(graph, p), s => SeesOn(world, s, CornerEnemy), s => OffWallOn(world, s),
+            walkable: (_, _) => false);
+        Assert.True(plan is null || !plan.Value.Corner);
+        var walkable = BotWideApproach.Plan(me, CornerEnemy, MathF.PI / 2f, 18f, 0, p => SnapOn(graph, p), s => SeesOn(world, s, CornerEnemy), s => OffWallOn(world, s),
+            walkable: (a, b) => graph.FloorAlong(a, b, 0.5f, 0.75f))!.Value;
+        Assert.True(walkable.Corner);
     }
 
     [Fact]
@@ -412,5 +449,84 @@ public class BotWideApproachTests(ITestOutputHelper output)
         output.WriteLine($"in-sight approach ticks straight/oblique/sideways: wide {string.Join("/", wide)}, --bot-old-approach {string.Join("/", old)}");
         static float Share(int[] c) => c.Sum() > 0 ? (float)c[2] / c.Sum() : 0f;
         Assert.True(Share(wide) > Share(old), "a larger sideways share");
+    }
+
+    [Fact]
+    public void An_enemy_the_bot_has_not_seen_heard_or_learned_of_is_chased_as_before()
+    {
+        // Owner card 2026-12-12 "Only seen, heard or fought": a silent enemy behind the corner gets no wide plan; until the bot sees him it sends what the switch sends.
+        var (wide, ww) = CornerChaseWith(false);
+        var (old, ow) = CornerChaseWith(false, "--bot-old-approach");
+        var (_, collision) = Corner.Value;
+        int k = 0;
+        for (; k < 900 && !SeesOn(collision, ww.Me.Position, CornerEnemy); k++)
+        {
+            var a = Tick(wide, ww, k);
+            var b = Tick(old, ow, k);
+            Assert.Equal(b, a);
+        }
+        output.WriteLine($"same inputs for {k} ticks until first sight");
+        Assert.True(k > 30, "the chase ran a while");
+        Assert.Equal(0, wide.WidePlanCallsNow);
+        Assert.False(wide.WideKnowsNow(2) && k < 900 && wide.WidePlanNow is not null);
+    }
+
+    [Fact]
+    public void Plans_are_made_at_most_every_PlanEvery_seconds()
+    {
+        // Review S3: the corner chase with a heard enemy, 15 s.
+        var (brain, world) = CornerChase();
+        const int ticks = 450;
+        for (int k = 0; k < ticks; k++) Tick(brain, world, k);
+        double seconds = ticks * Dt;
+        output.WriteLine($"{brain.WidePlanCallsNow} plans in {seconds:F0} s");
+        Assert.True(brain.WidePlanCallsNow > 0);
+        Assert.True(brain.WidePlanCallsNow <= seconds / BotWideRules.PlanEvery + 1);
+    }
+
+    /// <summary>
+    /// Review S6: the corner chase with the enemy pacing 16-24 m along the east arm, run 10 s past the first sight: the share of those ticks with him in sight, the fight-to-chase changes
+    /// (a fight tick followed by a wide-approach tick), and the longest still run.
+    /// </summary>
+    static (double SightShare, int Flips, double LongestStill, float SightAt) PastFirstSight(params string[] args)
+    {
+        var (brain, world) = CornerChase(args);
+        var (_, collision) = Corner.Value;
+        int first = -1, seenTicks = 0, flips = 0;
+        bool lastFight = false;
+        double still = 0, longest = 0;
+        float sightAt = 0f;
+        for (int k = 0; k < 1500; k++)
+        {
+            float x = 20f + 4f * MathF.Sin(k * Dt * 0.6f);
+            world.Players[0] = world.Players[0] with { Position = new Vector3(x, 34f, 0f) };
+            var before = world.Me.Position;
+            Tick(brain, world, k);
+            var me = world.Me.Position;
+            if (new Vector2(me.X - before.X, me.Y - before.Y).Length() < 0.01f) { still += Dt; longest = Math.Max(longest, still); } else still = 0;
+            bool sees = SeesOn(collision, me, world.Players[0].Position);
+            if (first < 0 && sees) { first = k; sightAt = Flat(me, world.Players[0].Position); }
+            if (first < 0) continue;
+            if (k > first + 300) break;
+            if (sees) seenTicks++;
+            bool fight = brain.Note.StartsWith("fighting");
+            if (lastFight && brain.Note.Contains("wide")) flips++;
+            lastFight = fight;
+        }
+        return (first < 0 ? 0 : seenTicks / 300.0, flips, longest, sightAt);
+    }
+
+    [Fact]
+    public void After_the_strafe_out_the_bot_keeps_the_enemy_in_sight_without_flapping_back_to_the_peek()
+    {
+        var wide = PastFirstSight();
+        var old = PastFirstSight("--bot-old-approach");
+        output.WriteLine($"10 s past first sight, pacing enemy: wide sight {wide.SightShare:P0}, fight-to-wide changes {wide.Flips}, longest still {wide.LongestStill:F2} s, first sight at {wide.SightAt:F1} m; " +
+                         $"--bot-old-approach sight {old.SightShare:P0}, longest still {old.LongestStill:F2} s, first sight at {old.SightAt:F1} m");
+        Assert.True(wide.SightAt > 0f, "he came into sight");
+        // Measured at the repair: wide 62 % of the 10 s with him in sight from 26 m, the switch 79 % from 16 m (it fights nearer, round the corner's edge); no flapping (0 changes).
+        // The share is the fight code's (angle spots), not the wide approach's; the live A/B compares it per arm.
+        Assert.True(wide.SightShare >= 0.5, "keeps him in sight most of the time");
+        Assert.True(wide.Flips <= 1, $"{wide.Flips} changes from the fight back to the wide approach");
     }
 }
