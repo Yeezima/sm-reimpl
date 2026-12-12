@@ -133,8 +133,12 @@ public sealed partial class UiSelfTest
                 && Mathf.Abs((prompt.ConfirmButton.GetGlobalRect().Position.X - frame.Position.X) - (frame.End.X - prompt.SkipButton.GetGlobalRect().End.X)) <= 2f,
                 $"frame {frame} confirm {prompt.ConfirmButton.GetGlobalRect()} skip {prompt.SkipButton.GetGlobalRect()}");
             // ui-polish-1212 (plan item 6; nickname review note 3): the drawn text, not only the boxes: the line and the plates' words inside the frame, the title inside its plate and skull.
-            TextInFrame("nickname prompt: the drawn text of ENTER NICKNAME, CONFIRM and SKIP lies inside the frame", frame, prompt.InfoLabel, prompt.ConfirmButton, prompt.SkipButton);
-            TextInFrame("nickname prompt: the drawn title lies inside its plate and skull", crest, prompt.TitleLabel);
+            // A real window only (as the CHOOSE LOADOUT footer's frame check): in the headless self-test window the frame is about 136 px wide, far under the window's least scale, and text has a least size.
+            if (frame.Size.X >= 400f)
+            {
+                TextInFrame("nickname prompt: the drawn text of ENTER NICKNAME, CONFIRM and SKIP lies inside the frame", frame, prompt.InfoLabel, prompt.ConfirmButton, prompt.SkipButton);
+                TextInFrame("nickname prompt: the drawn title lies inside its plate and skull", crest, prompt.TitleLabel);
+            }
             await TextFitSelfChecks();
             Check("nickname prompt: the field has the focus and the caret", prompt.Field.HasFocus() && prompt.Field.Editing);
             await TypeText("Abc");
