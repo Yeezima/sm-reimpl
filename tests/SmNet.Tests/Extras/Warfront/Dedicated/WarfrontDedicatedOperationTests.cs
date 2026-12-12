@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using SmNet.Extras.Warfront;
 using SmNet.Tests.Extras.Musou.Campaign;
@@ -157,20 +158,67 @@ public class WarfrontDedicatedOperationTests : IDisposable
     [Fact]
     public void A_leader_who_deployed_starts_a_fresh_clock_when_back_on_the_ship()
     {
+        // The server's deploy goes to lane B's next node, another map, so it first prepares that map off the tick thread; the stub preparation is held until the rule is checked,
+        // the worst case of a starved thread pool, every run (flaky-tests-1212b: the old fixed checkpoint failed exactly there under load).
+        using var held = new ManualResetEventSlim(false);
+        GameServer.WarfrontPrebuild = (map, _, progress) =>
+        {
+            progress?.Invoke(30, "stub");
+            if (!held.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("hang guard: the test never released the preparation");
+            progress?.Invoke(100, "ready");
+            return map + " (stub)";
+        };
+        try { FreshClockRule(FreshClockStage(), held.Set); }
+        finally { held.Set(); }   // a failed check still frees the preparation before the event is disposed
+    }
+
+    Stage FreshClockStage()
+    {
         Env("SM_WF_ROLLS", "WW");
         Env("SM_WF_RESOLVE", "win");
-        Seed([3, 1, 3]);   // lane B stays the lowest after its win (2), so the server's deploy is on this map too
+        Seed([3, 1, 3]);   // lane B is the lowest before and after its win (2): the server's deploy is lane B again (its node 2, another map: prepared first)
         var s = StartStage(1);
         s.Identify(0, 111, "Alpha");
         s.Tick(30);
         s.Send(0, new WarfrontClientCommand(WarfrontClientCommandKind.Deploy, Target: WarfrontTarget.Node(1)));
-        s.Tick(20);   // travel, landing, the aid's five seconds: back on the ship
+        return s;
+    }
+
+    /// <summary>
+    /// The rule itself, observed a second at a time (flaky-tests-1212b): the server's own deployment starts 90 to 96 s (90 s, one 5 s retry, the 1 s step) after the squad is back on the ship.
+    /// It starts when the server deploys, not when the phase leaves the ship: a deployment to another map first prepares it off the tick thread (the phase stays Ship meanwhile), and the manual
+    /// clock runs far ahead of that work under load, so the old fixed checkpoint (off the ship by 160 s) failed with the deployment already under way.
+    /// </summary>
+    static void FreshClockRule(Stage s, Action releasePreparation)
+    {
+        var wall = Stopwatch.StartNew();
+        int t = 0;
+        bool ServerDeployStarted() => s.Campaign.Phase != WarfrontPhase.Ship || s.Server.WarfrontPreparingForTests;
+        string Where() => $"at {t} s after the leader's deploy ({wall.Elapsed.TotalSeconds:0.0} s wall): {s.Server.WarfrontDedicatedTraceForTests}";
+        while (!(s.Campaign.Deployments == 1 && s.Campaign.Phase == WarfrontPhase.Ship))   // travel, landing, the aid's five seconds: back on the ship
+        {
+            Assert.True(t < 120, $"the leader's deployment never came back to the ship: {Where()}");
+            s.Tick(1); t++;
+        }
+        int back = t;
+        while (!ServerDeployStarted())
+        {
+            Assert.Equal(1, s.Campaign.Deployments);   // nothing else deployed meanwhile: the leader's own deploy did not leave a running clock
+            Assert.True(t - back < 300, $"the server never deployed after the return at {back} s: {Where()}");
+            s.Tick(1); t++;
+        }
+        Assert.True(t - back is >= 90 and <= 96, $"the server deployed {t - back} s after the return (rule: 90 to 96 s; the clock restarts when the ship is reached again): {Where()}");
         Assert.Equal(1, s.Campaign.Deployments);
-        Assert.Equal(WarfrontPhase.Ship, s.Campaign.Phase);
-        s.Tick(70);
-        Assert.Equal(1, s.Campaign.Deployments);   // the leader's own deploy did not leave a running clock
-        s.Tick(40);
-        Assert.NotEqual(WarfrontPhase.Ship, s.Campaign.Phase);   // the server's own deploy, 90 s after the return (the clock restarted when the ship was reached again)
+        releasePreparation();
+
+        // The preparation finishes off the tick thread; a hang guard only, in wall time, with small sim steps so the stage does not run far ahead of it.
+        var prep = Stopwatch.StartNew();
+        while (s.Campaign.Phase == WarfrontPhase.Ship)
+        {
+            Assert.True(s.Server.WarfrontPreparingForTests, $"the server's deployment stopped without leaving the ship: {Where()}");
+            Assert.True(prep.Elapsed < TimeSpan.FromSeconds(60), $"hang guard: the preparation did not finish in 60 s wall: {Where()}");
+            s.Tick(0.1);
+        }
         Assert.Equal(WarfrontTarget.Node(1), s.Campaign.CurrentTarget);
     }
 
