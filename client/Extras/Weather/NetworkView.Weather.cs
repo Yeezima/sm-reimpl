@@ -86,7 +86,12 @@ public partial class NetworkView
         {
             if (!_wxCanopyTex.Supported && !_wxCanopyLoggedShare) { _wxCanopyLoggedShare = true; GD.Print("weather canopy: the map's transform is not level; the weather keeps the per-viewer shelter"); }
             int built = _wxCanopy!.Built;
-            if (built != _wxCanopyLoggedBuilt && !_wxCanopy.Busy) { _wxCanopyLoggedBuilt = built; GD.Print($"weather canopy: {built} tiles built, mean {_wxCanopy.MeanTileMs:F1} ms a tile on the worker; {_wxCanopyTex.KnownShare * 100:F0} % of the window known after {_wxCanopyTex.Fills} fills"); }
+            if (built != _wxCanopyLoggedBuilt && !_wxCanopy.Busy)
+            {
+                _wxCanopyLoggedBuilt = built;
+                float floor = _wxGroundY ?? _camera.GlobalPosition.Y - 1.8f;
+                GD.Print($"weather canopy: {built} tiles built, mean {_wxCanopy.MeanTileMs:F1} ms a tile on the worker; {_wxCanopyTex.KnownShare * 100:F0} % of the window known after {_wxCanopyTex.Fills} fills; {_wxCanopyTex.ShareAbove(floor + 8f) * 100:F0} % of the known window is roofed more than 8 m over the player's floor (an invisible ceiling over the streets would show as nearly all)");
+            }
         }
     }
 
@@ -367,7 +372,9 @@ public partial class NetworkView
         var v = _wxDensityHas ? (cam - _wxDensityCam) / (float)(_wxDensityClock - _wxDensityAt) : Vector3.Zero;
         _wxDensityAt = _wxDensityClock; _wxDensityCam = cam; _wxDensityHas = true;
         var (near, far, grit) = _wxRig.DensityAround();
-        GD.Print($"weather density: t={_connectedFor:F2} cam ({cam.X:F1}, {cam.Y:F1}, {cam.Z:F1}) v ({v.X:F1}, {v.Y:F1}, {v.Z:F1}) near {near} far {far} grit {grit} within {WeatherRig.DensityRadiusM:0} m");
+        float floor = _wxGroundY ?? cam.Y - 1.8f;
+        var (below, all) = _wxRig.NearBelow(floor);   // weather-ground-1213: near drops under the player's floor (rain falling past a ledge to the street)
+        GD.Print($"weather density: t={_connectedFor:F2} cam ({cam.X:F1}, {cam.Y:F1}, {cam.Z:F1}) v ({v.X:F1}, {v.Y:F1}, {v.Z:F1}) near {near} far {far} grit {grit} within {WeatherRig.DensityRadiusM:0} m; near under the player's floor ({floor:F1}) {below} of {all} within 12 m; canopy {(_wxRig.CanopyActive ? "on" : "off")}");
     }
 
     bool _wxBedShelter;

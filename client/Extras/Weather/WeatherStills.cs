@@ -158,12 +158,23 @@ public sealed partial class WeatherStills : Node
             ("squall-peak", WeatherId.AshSquall, 60 + 45 + 40, false), ("embers", WeatherId.EmberWind, 150, false),
             ("lowfog-peak", WeatherId.LowFog, 150, false), ("clear", WeatherId.Clear, 150, false),   // the weather finish: the ground fog cards, and Clear (nothing added)
         };
+        // weather-ground-1213: the canopy of the stage's collision (the street's ground and buildings; GroundStageBoxes), as a real map has one; --no-canopy measures without it
+        bool useCanopy = Array.IndexOf(args, "--no-canopy") < 0;
+        var gameSpace = new Node3D { Transform = new Transform3D(GameToGodot, Vector3.Zero) }; AddChild(gameSpace);
+        var canopy = new WeatherCanopy(GroundStageCollision()); var canopyTex = new WeatherCanopyTexture();
+        if (useCanopy)
+        {
+            var g = gameSpace.Transform.AffineInverse() * cam.GlobalPosition; canopy.Request(g.X, g.Y);
+            var cw = Stopwatch.StartNew();
+            while (canopy.Busy && cw.Elapsed.TotalSeconds < 60) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            canopyTex.Update(canopy, gameSpace.GlobalTransform, cam.GlobalPosition, 1.0);
+        }
         var lines = new System.Collections.Generic.List<string>();
-        string header = $"PERF preset {MapLightingView.Preset} safe {SafeMode.Active} scale {WeatherRig.QualityScale():F2} renderer {RenderingServer.GetCurrentRenderingMethod()} window {GetWindow().Size.X}x{GetWindow().Size.Y} frames 400";
+        string header = $"PERF canopy {(useCanopy ? $"on ({canopy.Built} tiles, mean {canopy.MeanTileMs:F1} ms a tile on the worker)" : "off")} preset {MapLightingView.Preset} safe {SafeMode.Active} scale {WeatherRig.QualityScale():F2} renderer {RenderingServer.GetCurrentRenderingMethod()} window {GetWindow().Size.X}x{GetWindow().Size.Y} frames 400";
         lines.Add(header); GD.Print(header);
         foreach (var (name, id, at, roof) in cases)
         {
-            var rig = new WeatherRig(); AddChild(rig);
+            var rig = new WeatherRig { Canopy = useCanopy ? canopyTex : null }; AddChild(rig);
             if (_roof is not null) _roof.Visible = roof;
             var d = new WeatherDirector(id); d.Advance(at); model.Receive(WeatherWire.Encode(WeatherWire.Of(d)));
             var times = new System.Collections.Generic.List<double>(400); double cpu = 0, gpu = 0, script = 0;
@@ -174,6 +185,7 @@ public sealed partial class WeatherStills : Node
                 sw.Restart();
                 grade.Frame(env, sun);
                 rig.SetShelter(roof ? 1f : 0f, false);
+                if (useCanopy) canopyTex.Update(canopy, gameSpace.GlobalTransform, cam.GlobalPosition, GetProcessDeltaTime());
                 rig.Update(WeatherClock.At(st.Id, st.Elapsed), model.EffectiveIntensity, cam.GlobalPosition);
                 sw.Stop();
                 double t0 = Time.GetTicksUsec();
@@ -187,6 +199,7 @@ public sealed partial class WeatherStills : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
+        canopy.Dispose();
         WeatherClientLink.Model = null;
         if (file.Length > 0) { try { File.WriteAllLines(file, lines); } catch (Exception e) { GD.Print("perf file not written: " + e.Message); } }
         GD.Print("WEATHER PERF DONE");
