@@ -179,6 +179,7 @@ public partial class NetworkView
     /// What the victim shows for a hit on raised armour (<c>armourshield_hit</c>: <c>sm_armor_dmg</c> at the hit, the shoulder pads and body glows) or on broken armour
     /// (<c>armourshield_inactive_hit</c>: the red variants), from the player blueprint (<see cref="CharacterSurface"/>). Effects on markers of the own body are not drawn (the camera is inside it).
     /// </summary>
+    string[]? _spikeSkip;
     void FxArmourHit(bool up, Vector3 end, Vector3 dir, int victim, double delay)
     {
         if (_catalogue is null || _fx is null || _client is null) return;
@@ -190,8 +191,10 @@ public partial class NetworkView
             _fxArmourFxAt[victim] = _connectedFor;
             if (_fxArmourFxAt.Count > 24) foreach (var gone in _fxArmourFxAt.Keys.Where(id => id != _client.PlayerId && !_remotes.ContainsKey(id)).ToList()) _fxArmourFxAt.Remove(gone);   // players who left
         }
+        _spikeSkip ??= (CmdArg("spike-armour-fx-skip") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);   // SPIKE hit-bubble-1213 (never merged): capture variants
         foreach (var p in plays)
         {
+            if (Array.IndexOf(_spikeSkip, p.Name) >= 0 || (Array.IndexOf(_spikeSkip, "markers") >= 0 && p.TriggerPoint != "hitpoint")) continue;
             float scale = (p.Scale <= 0f ? 1f : p.Scale) * HitFxParticleScale(end);   // onhit-range-intensity: kept at range, x1.3
             if (p.TriggerPoint == "hitpoint")
             {
