@@ -70,7 +70,7 @@ public sealed partial class WeatherRig
         {
             glowAlpha = WeatherPlan.GlowMaxAlpha * WeatherPlan.CloudGlow(st.Elapsed, st.Span);   // reduced: faint and slow
             flash = FullFlash ? WeatherPlan.FullFlash(st.Elapsed, st.Span) : WeatherPlan.ReducedFlash(st.Elapsed, st.Span);   // weather-ground-1213: the split-second flash of each strike (softer with the reduced setting)
-            glowAlpha = Math.Max(glowAlpha, (FullFlash ? WeatherPlan.FullGlowMaxAlpha : ReducedSkyFlashAlpha) * (Compat ? BoltCompatScale + 0.3f : 1f) * flash);   // the sky's flash a little gentler in Compatibility too (x0.7)   // the sky brightens with the flash
+            glowAlpha = Math.Max(glowAlpha, (FullFlash ? WeatherPlan.FullGlowMaxAlpha : ReducedSkyFlashAlpha) * SkyRendererScale * flash);   // the sky's flash a little gentler in Compatibility too (SkyCompatScale)   // the sky brightens with the flash
         }
         if (glowAlpha > 0.0005f) EnsureGlow();
         if (_glow is not null)
@@ -106,7 +106,8 @@ public sealed partial class WeatherRig
         if (warn && _warnLabel is null) BuildWarning();
         if (_warnLabel is not null) _warnLabel.Visible = warn && !WarningHidden;   // Hide HUD hides the text (the squall itself goes on)
 
-        _fxActive = AshFalling || Embering || (_glow is { Visible: true }) || BoltLit || windOn || warn || (_thunderPlayers > 0);
+        PumpThunder(RealDt);
+        _fxActive = AshFalling || Embering || (_glow is { Visible: true }) || BoltLit || windOn || warn || (_thunderPlayers > 0) || _thunderDue.Count > 0;
     }
 
     int _thunderPlayers;

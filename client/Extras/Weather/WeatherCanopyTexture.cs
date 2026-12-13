@@ -7,7 +7,7 @@ namespace SmClient.Extras.Weather;
 /// <summary>
 /// Weather to the real ground (weather-ground-1213; client only, presentation only, **ours**): the <see cref="WeatherCanopy"/> round the camera as a float texture the weather's shaders read per drop (Godot space, Y up): a
 /// <see cref="Size"/> x <see cref="Size"/> window of <see cref="CellM"/> m texels (128 m) whose corner snaps to <see cref="SnapM"/> m, each texel the canopy's Godot height (<see cref="WeatherFieldWrap.CanopyUnknown"/> where its
-/// tile is not built yet: the drops there are drawn as before). Re-filled when the camera crosses a snap or a tile is finished, at most <see cref="RefreshHz"/> times a second. Also keeps the lowest canopy per
+/// tile is not built yet: the fields draw their drops there unculled, the ground layers hide theirs). Re-filled when the camera crosses a snap or a tile is finished, at most <see cref="RefreshHz"/> times a second. Also keeps the lowest canopy per
 /// <see cref="BlockM"/> m block, so the rig can place its boxes' bottoms on the lowest ground round the camera without reading every texel.
 /// <para>The game-to-Godot transform must turn game Z into Godot Y alone (a level map, as every map is); any other turns the canopy off (<see cref="Supported"/>) and the weather keeps its old behaviour.</para>
 /// </summary>

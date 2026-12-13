@@ -403,7 +403,7 @@ public partial class NetworkView
         else if (_wxFlashOn)
         {
             _wxFlashOn = false;
-            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherRig.ReducedSkyFlashAlpha):F2}), exposure lift +{_wxFlashExposure:F3}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
+            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherRig.ReducedSkyFlashAlpha) * WeatherRig.SkyRendererScale:F3}), exposure lift +{_wxFlashExposure:F3}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
         }
     }
 

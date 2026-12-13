@@ -390,7 +390,7 @@ public sealed partial class WeatherRig : Node3D
     /// <summary>The rain's fade over the canopy (m) where it lands.</summary>
     public const float RainCanopySoftM = 0.3f;
     /// <summary>How far (m) the ground shader may move a ground layer's particle up or down to its column's canopy (the particle nodes' cull box is this much taller).</summary>
-    public const float GroundShiftM = 60f;
+    public const float GroundShiftM = 250f;   // recheck 2: wide (it costs nothing: the emitters are centred on the camera); the layout height is also taken again when the floor is 30 m from it
     /// <summary>The ground layers' edge test (m): a mist puff, fog card or dust sheet fades out where the canopy this far to a side differs by a metre or more (a ledge's or roof's edge).</summary>
     public const float MistStepM = 1.5f, FogStepM = 3f, DustStepM = 3f;
     /// <summary>How fast (m/s) a box's bottom follows a change of the lowest canopy round the camera (no drop pops at the face when the player steps to a ledge's edge).</summary>
