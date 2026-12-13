@@ -385,7 +385,7 @@ public partial class NetworkView
     // ---- repair 3: the flash log (a test aid; no sound needed) ----
 
     bool _wxFlashOn;
-    float _wxFlashGlow, _wxFlashExposure;
+    float _wxFlashGlow, _wxFlashExposure, _wxFlashBolt;
     double _wxFlashStart;
 
     /// <summary>
@@ -397,13 +397,16 @@ public partial class NetworkView
         if (st.Id != WeatherId.Thunderstorm || !(LogSound("weather") || _wxModel.PinStrike && _wxModel.Pinned)) { _wxFlashOn = false; return; }
         float glow = _wxRig?.GlowAlpha ?? 0f;
         float lift = _wxModel.Grade.Exposure - WeatherGrade.For(st.Id, _wxModel.EffectiveIntensity).Exposure;
-        bool on = glow > 0.0005f || lift > 0.0005f;
-        if (on && !_wxFlashOn) { _wxFlashOn = true; _wxFlashGlow = 0f; _wxFlashExposure = 0f; _wxFlashStart = st.Elapsed; }
-        if (on) { _wxFlashGlow = Math.Max(_wxFlashGlow, glow); _wxFlashExposure = Math.Max(_wxFlashExposure, lift); }
+        // C2 tester, 2026-12-13: the line used to start and end on the sky glow, whose slow reduced pulse (1.55 s) bridges a burst's strikes 0.4 to 2 s apart, so two strikes printed as one line although each flashed.
+        // A pulse is now the strike's own split-second flash (WeatherPlan.FullFlash or ReducedFlash), which always ends before the next strike: one line per strike.
+        float pulse = _wxModel.FullFlash ? WeatherPlan.FullFlash(st.Elapsed, st.Span) : WeatherPlan.ReducedFlash(st.Elapsed, st.Span);
+        bool on = pulse > 0.001f;
+        if (on && !_wxFlashOn) { _wxFlashOn = true; _wxFlashGlow = 0f; _wxFlashExposure = 0f; _wxFlashBolt = 0f; _wxFlashStart = st.Elapsed; }
+        if (on) { _wxFlashGlow = Math.Max(_wxFlashGlow, glow); _wxFlashExposure = Math.Max(_wxFlashExposure, lift); _wxFlashBolt = Math.Max(_wxFlashBolt, _wxRig?.BoltEnergy ?? 0f); }
         else if (_wxFlashOn)
         {
             _wxFlashOn = false;
-            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherRig.ReducedSkyFlashAlpha) * WeatherRig.SkyRendererScale:F3}), exposure lift +{_wxFlashExposure:F3}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
+            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherRig.ReducedSkyFlashAlpha) * WeatherRig.SkyRendererScale:F3}), exposure lift +{_wxFlashExposure:F3}, overhead light peak {_wxFlashBolt:F2}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
         }
     }
 

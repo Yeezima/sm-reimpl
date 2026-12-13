@@ -136,6 +136,31 @@ public class WeatherPlanTests
     }
 
     [Fact]
+    public void Every_strike_of_a_burst_flashes_on_its_own_with_either_setting_none_merged()
+    {
+        // the C2 tester (2026-12-13): the flash log printed one line for a burst's first two strikes; the flash itself must be one pulse per strike that ends before the next, with the full and the reduced setting
+        var strikes = WeatherPlan.StrikesIn(0, 6000);
+        foreach (var pulse in new Func<double, int, float>[] { WeatherPlan.FullFlash, WeatherPlan.ReducedFlash })
+        {
+            int pulses = 0; bool inPulse = false;
+            for (double t = 0; t < 6000; t += 1.0 / 60)
+            {
+                bool on = pulse(t, 0) > 0.001f;
+                if (on && !inPulse) pulses++;
+                inPulse = on;
+            }
+            Assert.Equal(strikes.Count, pulses);
+            for (int i = 1; i < strikes.Count; i++)
+                if (strikes[i].Time - strikes[i - 1].Time < WeatherPlan.BurstGapMax + 1e-9)
+                {
+                    bool dark = false;   // a dark moment between two strikes of a burst
+                    for (double t = strikes[i - 1].Time; t < strikes[i].Time && !dark; t += 1.0 / 240) dark = pulse(t, 0) == 0f;
+                    Assert.True(dark, $"strikes at {strikes[i - 1].Time:F2} and {strikes[i].Time:F2} s merge into one flash");
+                }
+        }
+    }
+
+    [Fact]
     public void The_glow_is_not_a_screen_effect_so_the_grade_never_depends_on_a_strike()
     {
         // WeatherGrade.For takes the preset and its intensity only (client/Extras/Weather/WeatherGrade.cs); a strike has no input there. The plan's side: the strikes and the glow are functions of the clock alone.

@@ -9,53 +9,91 @@ namespace SmClient.Extras.Weather;
 /// <summary>
 /// The Thunderstorm's rolling thunder (weather-ground-1213, the owner's approved recipe, <see cref="WeatherThunderSynth"/>; client only, presentation only, **ours**): each strike's roll is rendered from its seed and delay on a worker
 /// thread as soon as the strike is a few seconds ahead (<see cref="PrefetchThunder"/>), and played when its sound arrives (<see cref="PlayThunder"/>): a near one with its crack, a far one later, quieter and duller, each with its
-/// own length, rumble, level and pitch. A roll that starts while others still sound is 3 dB lower for each (at most -9 dB), so a burst never sums past the cap. All on the weather bus (the shelter's muffle applies).
-/// The install's <c>play_distant_explosions</c> stand-in is no longer layered under it (dropped: an explosion, not thunder, and the owner approved the generated rolls on their own).
+/// own length, rumble, level and pitch. A roll that starts while others still sound is 3 dB lower for each (at most -9 dB), so a burst's overlapping rolls stay near one roll's level (typically +2.7 dB over one, at worst about +8 dB, still under -6 dBFS). All on the weather bus (the shelter's muffle applies).
+/// Recheck 3: one render at a time on one worker (the soonest sound first), a bounded cache with stale rolls evicted. The install's <c>play_distant_explosions</c> stand-in is no longer layered under it (dropped: an explosion, not thunder, and the owner approved the generated rolls on their own).
 /// </summary>
 public sealed partial class WeatherRig
 {
-    readonly Dictionary<uint, Task<byte[]>> _thunderRenders = new();
-    readonly List<(WeatherStrike Strike, double Waited)> _thunderDue = new();
-    /// <summary>The most rolls rendered ahead at once, and how long (s) a due roll may wait for its render before it is dropped.</summary>
+    /// <summary>A roll asked for: its strike, its render (null until the worker takes it), the render's time (ms) and how long a due roll has waited (s).</summary>
+    sealed class Roll { public WeatherStrike Strike; public Task<byte[]>? Render; public double RenderMs; public bool Due; public double Waited; }
+    readonly Dictionary<uint, Roll> _rolls = new();
+    Task? _thunderWorker;
+    /// <summary>
+    /// The most rolls held at once (rendered, rendering or waiting), how long (s) a due roll may wait for its render before it is dropped, and how far (s) behind the clock a roll that never came due is evicted (recheck 3, T1: a
+    /// preset change, a clock jump or the 2 s snap must not fill the cache and silence later thunder).
+    /// </summary>
     public const int ThunderPrefetchMax = 12;
-    public const double ThunderLateSeconds = 1.5;
+    public const double ThunderLateSeconds = 1.5, ThunderStaleSeconds = 2.0;
 
-    /// <summary>Starts rendering a strike's roll on a worker (once per seed).</summary>
+    /// <summary>Rolls dropped (late, evicted unplayed, or refused for a full cache), and the last render's time (ms) and size (bytes; the log, the selftest).</summary>
+    public int ThunderDropped { get; private set; }
+    public double LastRenderMs { get; private set; }
+    public int LastRenderBytes { get; private set; }
+    /// <summary>The level (dB) of the last roll started, before the shelter and fade (the selftest).</summary>
+    public float LastRollDb { get; private set; } = SilentDb;
+
+    /// <summary>Asks for a strike's roll (once per seed); the renders run one at a time on one worker, the soonest sound first (recheck 3, T2).</summary>
     public void PrefetchThunder(WeatherStrike s)
     {
-        if (_thunderRenders.ContainsKey(s.Seed) || _thunderRenders.Count >= ThunderPrefetchMax) return;
-        uint seed = s.Seed; double distance = WeatherThunderSynth.DistanceOf(s.SoundDelay);
-        _thunderRenders[seed] = Task.Run(() => ToPcm(WeatherThunderSynth.Render(seed, distance)));
+        if (_rolls.ContainsKey(s.Seed)) return;
+        if (_rolls.Count >= ThunderPrefetchMax) { ThunderDropped++; return; }
+        _rolls[s.Seed] = new Roll { Strike = s };
+        StartNextRender();
     }
 
-    /// <summary>A strike's sound has arrived: its roll plays as soon as its render is ready (rendered now if it was not asked for ahead).</summary>
+    /// <summary>A strike's sound has arrived: its roll plays as soon as its render is ready.</summary>
     public void PlayThunder(WeatherStrike s)
     {
         PrefetchThunder(s);
-        _thunderDue.Add((s, 0));
+        if (_rolls.TryGetValue(s.Seed, out var r)) r.Due = true;
         PumpThunder(0);
     }
 
-    /// <summary>Rolls whose render finished play; one waiting past <see cref="ThunderLateSeconds"/> is dropped (and logged by the count).</summary>
-    void PumpThunder(double dt)
+    void StartNextRender()
     {
-        for (int i = _thunderDue.Count - 1; i >= 0; i--)
+        if (_thunderWorker is { IsCompleted: false }) return;
+        Roll? next = null;
+        foreach (var r in _rolls.Values) if (r.Render is null && (next is null || r.Strike.SoundTime < next.Strike.SoundTime)) next = r;
+        if (next is null) return;
+        uint seed = next.Strike.Seed; double distance = WeatherThunderSynth.DistanceOf(next.Strike.SoundDelay);
+        var roll = next;
+        next.Render = Task.Run(() =>
         {
-            var (s, waited) = _thunderDue[i];
-            waited += dt;
-            if (!_thunderRenders.TryGetValue(s.Seed, out var task)) { _thunderDue.RemoveAt(i); continue; }
-            if (!task.IsCompleted) { if (waited > ThunderLateSeconds) { _thunderDue.RemoveAt(i); _thunderRenders.Remove(s.Seed); ThunderDropped++; } else _thunderDue[i] = (s, waited); continue; }
-            _thunderDue.RemoveAt(i);
-            _thunderRenders.Remove(s.Seed);
-            if (!task.IsCompletedSuccessfully) continue;
-            StartRoll(s, task.Result);
-        }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var pcm = ToPcm(WeatherThunderSynth.Render(seed, distance));
+            roll.RenderMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+            return pcm;
+        });
+        _thunderWorker = next.Render;
     }
 
-    /// <summary>Rolls dropped because their render came too late (the log).</summary>
-    public int ThunderDropped { get; private set; }
-    /// <summary>The level (dB) of the last roll started, before the shelter and fade (the selftest).</summary>
-    public float LastRollDb { get; private set; } = SilentDb;
+    /// <summary>Once a frame: due rolls whose render finished play; a due roll waiting past <see cref="ThunderLateSeconds"/> is dropped; a roll more than <see cref="ThunderStaleSeconds"/> behind the clock <paramref name="now"/> that never came due is evicted; the next render starts.</summary>
+    void PumpThunder(double dt, double now = double.NaN)
+    {
+        List<uint>? gone = null;
+        foreach (var (seed, r) in _rolls)
+        {
+            if (r.Due && r.Render is { IsCompleted: true } t)
+            {
+                (gone ??= new()).Add(seed);
+                if (t.IsCompletedSuccessfully) { LastRenderMs = r.RenderMs; LastRenderBytes = t.Result.Length; StartRoll(r.Strike, t.Result); }
+                continue;
+            }
+            if (r.Due) { r.Waited += dt; if (r.Waited > ThunderLateSeconds) { (gone ??= new()).Add(seed); ThunderDropped++; } continue; }
+            if (double.IsFinite(now) && r.Strike.SoundTime < now - ThunderStaleSeconds) { (gone ??= new()).Add(seed); ThunderDropped++; }
+        }
+        if (gone is not null) foreach (var g in gone) _rolls.Remove(g);
+        StartNextRender();
+    }
+
+    /// <summary>Evicts the rolls left behind the storm clock <paramref name="now"/> (called by the view each frame with the clock it plays thunder by).</summary>
+    public void PruneThunder(double now) => PumpThunder(0, now);
+
+    /// <summary>Every roll asked for and not started is forgotten (a preset change, the stop of the thunder); a render under way finishes on its worker and is dropped.</summary>
+    public void ClearThunder() => _rolls.Clear();
+
+    /// <summary>Rolls asked for and not yet started (the rig stays while any is due).</summary>
+    bool ThunderPending { get { foreach (var r in _rolls.Values) if (r.Due) return true; return false; } }
 
     void StartRoll(WeatherStrike s, byte[] pcm)
     {
@@ -83,6 +121,18 @@ public sealed partial class WeatherRig
         return bytes;
     }
 
-    /// <summary>Test seam (selftest): waits up to <paramref name="ms"/> for the renders asked for so far.</summary>
-    public bool WaitThunderRenders(int ms) { foreach (var t in _thunderRenders.Values) if (!t.Wait(ms)) return false; return true; }
+    /// <summary>Test seam (selftest): pumps the queue until no roll is waiting for a render, up to <paramref name="ms"/>.</summary>
+    public bool WaitThunderRenders(int ms)
+    {
+        var until = DateTime.UtcNow.AddMilliseconds(ms);
+        while (DateTime.UtcNow < until)
+        {
+            bool busy = false;
+            foreach (var r in _rolls.Values) if (r.Render is null || !r.Render.IsCompleted) busy = true;
+            if (!busy) return true;
+            _thunderWorker?.Wait(50);
+            StartNextRender();
+        }
+        return false;
+    }
 }

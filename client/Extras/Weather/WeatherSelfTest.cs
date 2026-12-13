@@ -120,7 +120,7 @@ public sealed partial class WeatherSelfTest : Node
             sqm.QueueFree();
             float before = lf.GroundLayoutRef;
             lf.Update(lfSt, lfSt.Intensity, new Vector3(36f, 1.7f + 45f, 0f), 45f);   // a floor 45 m off the reference (a far teleport, a reference taken while spectating): taken again
-            Check("canopy (recheck 2): the layout height is taken again when the player's floor is more than 30 m from it, and the cull boxes reach 250 m", Math.Abs(lf.GroundLayoutRef - 45f) < 0.6f && Math.Abs(before - lf.GroundLayoutRef) > WeatherRig.ReanchorM
+            Check("canopy (recheck 2, 3): the layout height is taken again when the player's floor is more than 30 m from it (the emitters restart), and the cull boxes reach 250 m", lf.Reanchors >= 1 && Math.Abs(lf.GroundLayoutRef - 45f) < 0.6f && Math.Abs(before - lf.GroundLayoutRef) > WeatherRig.ReanchorM
                 && lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.VisibilityAabb.Size.Y >= 2f * WeatherRig.GroundShiftM, $"{before} -> {lf.GroundLayoutRef}");
         }
         foreach (var code in new[] { WeatherField.ShaderCode(WeatherField.Kind.Streak), WeatherField.ShaderCode(WeatherField.Kind.Dot, true), WeatherField.ShaderCode(WeatherField.Kind.Ember), WeatherGroundMaterial.Code(true, true), WeatherGroundMaterial.Code(false, false) })
@@ -316,6 +316,13 @@ public sealed partial class WeatherSelfTest : Node
             float undamped = WeatherRig.NearThunderDb + WeatherThunderSynth.RollDb(s2.Seed, s2.SoundDelay, 0);
             Check("thunder (generated rolls): two strikes' own rolls are rendered and started (headless audio may end them at once), never above the near cap, the second ducked while the first sounds", first > WeatherRig.SilentDb && second > WeatherRig.SilentDb && first <= WeatherRig.NearThunderDb + 1e-3f && second < undamped - 2f && storm.ThunderDropped == 0,
                 $"players {rollsBefore} -> {after}, first {first:F1} dB, second {second:F1} dB (undamped {undamped:F1})");
+            GD.Print($"SELFTEST INFO thunder: last render {storm.LastRenderMs:F0} ms, {storm.LastRenderBytes / 1024} KB of PCM (one roll, one worker)");
+            // recheck 3 T1: rolls asked for ahead that never come due (a preset change, a clock jump) are evicted, so the cache never fills and silences later thunder
+            int dropped0 = storm.ThunderDropped;
+            foreach (var s in WeatherPlan.StrikesIn(1300, 3000)) storm.PrefetchThunder(s);
+            storm.PruneThunder(1e6);
+            storm.PlayThunder(strikes[2]); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
+            Check("thunder (recheck 3): stale rolls are evicted and counted, a later strike still plays", storm.ThunderDropped > dropped0 && storm.LastRollDb > WeatherRig.SilentDb, $"dropped {dropped0} -> {storm.ThunderDropped}");
         }
         var stormStart = WeatherClock.At(WeatherId.Thunderstorm, 0.2);
         storm.Update(stormStart, stormStart.Intensity, Vector3.Zero);   // the weather finish: the storm is full the moment it starts

@@ -41,7 +41,7 @@ public partial class NetworkView
     /// <summary>Once a frame while the rig is up: the thunder that arrives now, the squall's warning and grit.</summary>
     void WeatherInstallSounds(WeatherState st, float intensity)
     {
-        if (_wxSoundId != st.Id) { WeatherInstallStop(fade: true); _wxSoundId = st.Id; _wxThunder = new WeatherThunderTracker(); _wxWarned = false; }
+        if (_wxSoundId != st.Id) { WeatherInstallStop(fade: true); _wxSoundId = st.Id; _wxThunder = new WeatherThunderTracker(); _wxWarned = false; _wxRig?.ClearThunder(); }   // recheck 3 T1: no roll of the old preset left in the cache
 
         WeatherClosedWind(st, intensity);
 
@@ -49,11 +49,11 @@ public partial class NetworkView
         if (st.Id == WeatherId.Thunderstorm)
         {
             // weather-ground-1213 (the owner approved the generated rolls): each strike's roll is rendered ahead on a worker (the strikes are known from the clock) and played when its sound arrives; the install stand-in is dropped
-            if (_wxRig is not null) foreach (var ahead in WeatherPlan.ThunderIn(st.Elapsed, st.Elapsed + 7.0, st.Span)) _wxRig.PrefetchThunder(ahead);
+            if (_wxRig is not null) { _wxRig.PruneThunder(st.Elapsed); foreach (var ahead in WeatherPlan.ThunderIn(st.Elapsed, st.Elapsed + 7.0, st.Span)) _wxRig.PrefetchThunder(ahead); }
             foreach (var strike in _wxThunder.Step(st.Elapsed, st.Span))
             {
                 _wxRig?.PlayThunder(strike);
-                if (LogSound("weather")) { var (vdb, cents) = SmClient.Extras.Weather.WeatherThunderSynth.Variation(strike.Seed); GD.Print($"weather thunder: {(strike.Near ? "near" : "far")} roll at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike (about {SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay):0} m), {SmClient.Extras.Weather.WeatherThunderSynth.DistanceDb(SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay)) + vdb:+0.0;-0.0} dB {cents:+0;-0} cents{(_wxRig is { ThunderDropped: > 0 } r ? $", {r.ThunderDropped} dropped late" : "")}"); }
+                if (LogSound("weather")) { var (vdb, cents) = SmClient.Extras.Weather.WeatherThunderSynth.Variation(strike.Seed); GD.Print($"weather thunder: {(strike.Near ? "near" : "far")} roll at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike (about {SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay):0} m), {SmClient.Extras.Weather.WeatherThunderSynth.DistanceDb(SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay)) + vdb:+0.0;-0.0} dB {cents:+0;-0} cents{(_wxRig is { } r ? $"; last render {r.LastRenderMs:F0} ms, {r.LastRenderBytes / 1024} KB{(r.ThunderDropped > 0 ? $", {r.ThunderDropped} dropped (late, stale or cache full)" : "")}" : "")}"); }
             }
         }
 
