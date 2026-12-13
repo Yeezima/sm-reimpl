@@ -79,7 +79,7 @@ public class BarrelShotTests
         var world = Make(c, level, Vector3.Zero);
         var s = world.Players[1];
         var input = Crosshair(s, c, new Vector3(0.3f, distance, 1.2f));
-        var ray = BarrelShots.Ray(s, input, c, level, null, 250f, null, 0f, 0f)!.Value;
+        var ray = BarrelShots.HitScan(s, input, c, level, null, 250f, null)!.Value;
         Assert.False(ray.Blocked);
         Assert.Equal(distance, ray.AimPoint.Y, 1e-3f);   // the crosshair ray's first hit: the wall
         Assert.Equal(BarrelShots.Muzzle(s, input.Yaw, input.Pitch, c)!.Value, ray.Origin);
@@ -180,7 +180,7 @@ public class BarrelShotTests
         var world = Make(c, level, Vector3.Zero, target);
         var s = world.Players[1];
         var input = Crosshair(s, c, Chest(target, c));
-        var ray = BarrelShots.Ray(s, input, c, level, null, 250f, null, 0f, 0f)!.Value;
+        var ray = BarrelShots.HitScan(s, input, c, level, null, 250f, null)!.Value;
         Assert.True(ray.Blocked);
         var eye = Combat.EyePosition(s, c);
         var crossing = eye + (ray.Origin - eye) * (0.5f / ray.Origin.Y);
@@ -214,7 +214,7 @@ public class BarrelShotTests
         var world = Make(c, null, Vector3.Zero, target);
         var s = world.Players[1];
         var input = Crosshair(s, c, Chest(target, c));
-        var ray = BarrelShots.Ray(s, input, c, null, (o, d, max) => Combat.HitTest(o, d, target, c, max, MathF.PI) is { Zone: not HitZone.None } h ? h.Distance : null, 250f, null, 0f, 0f)!.Value;
+        var ray = BarrelShots.HitScan(s, input, c, null, (o, d, max) => Combat.HitTest(o, d, target, c, max, MathF.PI) is { Zone: not HitZone.None } h ? h.Distance : null, 250f, null)!.Value;
         Assert.True(ray.Fallback);
         Assert.True(Vector3.Dot(ray.AimPoint - ray.Origin, Combat.ShotDirection(input, c)) < BarrelShots.NearAimMetres);
         Assert.True(Vector3.Distance(Combat.ShotDirection(input, c), ray.Direction) < 1e-5f);   // parallel to the crosshair ray
@@ -516,6 +516,58 @@ public class BarrelShotTests
             fired++;
         }
         Assert.True(fired >= 2, $"only {fired} shots");
+    }
+
+    // ---------------------------------------------------------------- the parallax rule (owner 2026-12-13: "Crosshair picks who, barrel picks cover")
+
+    [Fact]
+    public void Aiming_just_above_a_head_at_a_far_wall_hits_the_wall_not_the_head()
+    {
+        var c = Tough();
+        var level = Level(WallAcross(25f, -50f, 50f, 30f));
+        var target = new Vector3(0f, 15f, 0f);
+        var world = Make(c, level, Vector3.Zero, target);
+        // The crosshair passes 0.15 m over the helmet's top (2.2 m) at the target and meets the wall; the muzzle's line to that point runs through the body.
+        var input = Crosshair(world.Players[1], c, new Vector3(0f, 25f, 2.333f));
+        var barrel = BarrelShots.HitScan(world.Players[1], input, c, level, null, 250f, null)!.Value;
+        Assert.NotEqual(HitZone.None, Combat.HitTest(barrel.Origin, barrel.Direction, target, c, 100f, MathF.PI).Zone);   // the muzzle's line crosses the body (else the test means nothing)
+        world.Step(id => id == 1 ? input : Idle());
+        Assert.Empty(world.LastHits);
+        var shot = Assert.Single(world.LastShots);
+        Assert.Equal(ShotHit.World, shot.Hit);
+        Assert.Equal(25f, shot.End.Y, 1e-3f);
+    }
+
+    [Fact]
+    public void Targets_lined_up_along_the_crosshair_are_pierced_from_the_barrel()
+    {
+        var c = PierceTests.Armed(PierceTests.Lascannon);
+        var row = PierceTests.Row(5).Select(p => p + new Vector3(0.4f, 0f, 0f)).ToArray();   // feet at y 3, 5, 7, 9, 11, 0.4 m right of the shooter
+        var world = Make(c, PierceTests.Level(), Vector3.Zero, row);
+        var input = Crosshair(world.Players[1], c, new Vector3(0.4f, 11f, 0.6f));
+        world.Step(id => id == 1 ? input : Idle());
+        Assert.Equal([2, 3, 4, 5, 6], world.LastHits.Select(h => h.Target).Order());
+        var shot = Assert.Single(world.LastShots);
+        Assert.True(Vector3.Distance(BarrelShots.Muzzle(world.Players[1], input.Yaw, input.Pitch, c)!.Value, shot.Origin) < 1e-5f);   // it leaves the muzzle
+    }
+
+    [Fact]
+    public void A_wall_between_the_barrel_and_the_crosshairs_target_blocks_the_shot()
+    {
+        var c = Tough();
+        // A pillar 1.6 m high at 3 m, from x -0.1 to 0.35: on the muzzle's line to the target, beside the crosshair's.
+        var level = Level(WallAcross(3f, -0.1f, 0.35f, 1.6f));
+        var target = new Vector3(0.3f, 10f, 0f);
+        var world = Make(c, level, Vector3.Zero, target);
+        var input = Crosshair(world.Players[1], c, Chest(target, c));
+        world.Step(id => id == 1 ? input : Idle());
+        Assert.Empty(world.LastHits);
+        var shot = Assert.Single(world.LastShots);
+        Assert.Equal(ShotHit.World, shot.Hit);
+        Assert.Equal(3f, shot.End.Y, 1e-3f);
+        var old = Make(c with { BarrelShots = false }, level, Vector3.Zero, target);
+        old.Step(id => id == 1 ? input : Idle());
+        Assert.Contains(old.LastHits, h => h.Target == 2);
     }
 
     // ---------------------------------------------------------------- 17. pierce

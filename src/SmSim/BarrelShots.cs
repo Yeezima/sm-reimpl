@@ -18,7 +18,8 @@ public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vecto
 
 /// <summary>
 /// Barrel shots (barrel-shots-1213; owner 2026-12-13: "Real path from barrel", "Hit the cover, no mark", "All modes, switch kept"; rule ours, no evidence of the 2011 game's own rule):
-/// every gun shot leaves the barrel and flies straight to the crosshair's aim point.
+/// every gun shot leaves the barrel and flies straight to the crosshair's aim point. Hit-scan shots follow the owner's parallax rule (<see cref="HitScan"/>, "Crosshair picks who, barrel picks
+/// cover"); the melta cone and fired projectiles use <see cref="Ray"/> below.
 /// <list type="number">
 /// <item>The aim ray is today's camera ray, unchanged: origin <see cref="Combat.ShotOrigin"/> (the 1.5 m cut and the wall-to-eye fallback), direction <see cref="Combat.ShotDirection(PlayerInput, SimConfig)"/>
 /// without scatter. A bot's or AI's input (no origin offset) aims from the eye along its view plus offsets. A projectile's base view is the one <c>World.Launch</c> always used (the input's view for a
@@ -115,8 +116,43 @@ public static class BarrelShots
     }
 
     /// <summary>
+    /// A hit-scan shot under the owner's parallax rule (2026-12-13, "Crosshair picks who, barrel picks cover"): <b>who</b> is hit is decided along the crosshair ray exactly as before
+    /// (<see cref="Combat.ShotOrigin"/> along <see cref="Combat.ShotDirection(PlayerInput, SimConfig, PlayerState)"/>, the shooter's scatter included; rewound bodies; a pierce line-up along it);
+    /// <b>cover</b> is decided from the barrel: level weapon collision (props under the shot's pierce rules) between the eye and the muzzle, or between the muzzle and the crosshair ray's first stop
+    /// (the first body, else the level, else the point at reach: <see cref="BarrelRay.AimPoint"/>), blocks the shot, which then hits that cover (<see cref="BarrelRay.BlockPoint"/>). The returned
+    /// direction runs from the muzzle to the aim point (the tracer's line; <see cref="NearAimMetres"/>: parallel to the crosshair ray when nearer). Null as <see cref="Ray"/>.
+    /// </summary>
+    public static BarrelRay? HitScan(PlayerState from, PlayerInput input, SimConfig c, CollisionWorld? world, AimTargets? targets, float range, PierceSpec? pierce)
+    {
+        if (!Active(c)) return null;
+        input = input.Sanitized();
+        if (Muzzle(from, input.Yaw, input.Pitch, c) is not { } muzzle) return null;
+        var aimOrigin = Combat.ShotOrigin(from, input, c, world);
+        var aim = Combat.ShotDirection(input, c, from);
+        float reach = float.IsFinite(range) && range > 0f ? range : c.MaxRange;
+        float t = reach;
+        if (world is not null && world.TraceShot(aimOrigin, aim, reach, pierce).Stop is { } stop && stop.Distance < t) t = MathF.Max(0f, stop.Distance);
+        if (targets?.Invoke(aimOrigin, aim, t) is float body && float.IsFinite(body) && body >= 0f && body < t) t = body;
+        var aimPoint = aimOrigin + aim * t;
+        var toward = aimPoint - muzzle;
+        bool fallback = Vector3.Dot(toward, aim) < NearAimMetres || toward.LengthSquared() < 1e-8f;
+        var direction = fallback ? aim : Vector3.Normalize(toward);
+        if (world is null) return new BarrelRay(muzzle, direction, aimPoint, false, default, fallback);
+        var eye = Combat.EyePosition(from, c);
+        var reachOut = muzzle - eye;
+        float length = reachOut.Length();
+        if (length > 1e-4f && world.Weapons.Raycast(eye, reachOut / length, length) is { } wall && wall.Distance < length)
+            return new BarrelRay(muzzle, direction, aimPoint, true, wall.Point, fallback);
+        float span = toward.Length();
+        if (span > 2e-3f && world.TraceShot(muzzle, toward / span, span - 1e-3f, pierce).Stop is { } cover)
+            return new BarrelRay(muzzle, direction, aimPoint, true, cover.Point, fallback);
+        return new BarrelRay(muzzle, direction, aimPoint, false, default, fallback);
+    }
+
+    /// <summary>
     /// The barrel ray of the shot <paramref name="stage"/> of <paramref name="weapon"/> fired from <paramref name="from"/>, with the reach, penetration and projectile rules the world uses for it
-    /// (a cone: its length; a projectile: the weapon's range, the projectile view and its extra aim angle; hit-scan: the charged stage's range or the weapon's, and its pierce). Null as <see cref="Ray"/>.
+    /// (a cone: its length; a projectile: the weapon's range, the projectile view and its extra aim angle; hit-scan: <see cref="HitScan"/> with the charged stage's range or the weapon's, and its pierce).
+    /// Null as <see cref="Ray"/>.
     /// The client's own-shot picture uses it (<see cref="MoveFire.ShotRay"/>).
     /// </summary>
     public static BarrelRay? WeaponRay(PlayerState from, PlayerInput input, SimConfig c, CollisionWorld? world, AimTargets? targets, WeaponSpec weapon, int stage = 0)
@@ -126,7 +162,7 @@ public static class BarrelShots
             return Ray(from, input, c, world, targets, cone.Length, null, from.SpreadYaw, from.SpreadPitch);
         if (Shots.ProjectileOf(weapon, stage) is { } projectile)
             return Ray(from, input, c, world, targets, weapon.MaxRange, null, from.SpreadYaw, from.SpreadPitch, projectileView: true, extraAimDegrees: projectile.ExtraAimAngle);
-        return Ray(from, input, c, world, targets, HitScanRange(weapon, stage), Pierces.Of(weapon, stage, upgrade => Pierces.HasUpgrade(c, from, upgrade)), from.SpreadYaw, from.SpreadPitch);
+        return HitScan(from, input, c, world, targets, HitScanRange(weapon, stage), Pierces.Of(weapon, stage, upgrade => Pierces.HasUpgrade(c, from, upgrade)));
     }
 
     /// <summary>A hit-scan shot's reach: the charged stage's range when it has one, else the weapon's (as <c>World.ResolveShot</c>).</summary>
@@ -171,13 +207,17 @@ public sealed partial class World
         return best;
     };
 
-    /// <summary>A blocked barrel's shot (<see cref="BarrelRay.Blocked"/>): a world hit where the eye-to-muzzle line meets the cover, with that surface's material; nothing is damaged.</summary>
+    /// <summary>A blocked barrel's shot (<see cref="BarrelRay.Blocked"/>): a world hit on the cover at <see cref="BarrelRay.BlockPoint"/> (the eye-to-muzzle crossing, or the cover between the muzzle and the aim point), with that surface's material; nothing is damaged.</summary>
     ShotOutcome BlockedBarrel(PlayerState from, BarrelRay ray)
     {
         var eye = Combat.EyePosition(from, Config);
         var line = ray.Origin - eye;
         float length = line.Length();
-        int surface = length > 1e-4f && Collision?.Weapons.Raycast(eye, line / length, length) is { } wall ? Collision.Weapons.MaterialOf(wall.Triangle) : -1;
+        int surface = -1;
+        if (length > 1e-4f && Collision?.Weapons.Raycast(eye, line / length, length) is { } wall && wall.Distance < length) surface = Collision.Weapons.MaterialOf(wall.Triangle);
+        else if (Collision is not null && ray.BlockPoint - ray.Origin is var cover && cover.Length() > 1e-4f
+                 && Collision.Weapons.Raycast(ray.Origin, Vector3.Normalize(cover), cover.Length() + 1e-3f) is { } hit)
+            surface = Collision.Weapons.MaterialOf(hit.Triangle);
         return new ShotOutcome(ray.Origin, ray.BlockPoint, ShotHit.World, surface, 0);
     }
 }
