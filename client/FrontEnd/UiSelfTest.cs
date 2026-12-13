@@ -342,6 +342,7 @@ public sealed partial class UiSelfTest : Node
         await HostSettingsChecks();   // classic-ui-1210 M1: GAME SETTINGS and MATCH RULES (UiSelfTest.HostSettings.cs)
         await MouseSensitivityChecks();   // ui/mouse-sensitivity (UiSelfTest.MouseSensitivity.cs)
         await ControlsChecks();   // ui/keybinds (UiSelfTest.Controls.cs)
+        await CameraFlipChecks();   // camera-flip-1213: FOV CAMERA SHIFT and the shoulder flip's KEYBINDS rows (UiSelfTest.CameraFlip.cs)
         await PadBackChecks();   // ui/pad-b-back: B on the controller backs out of menus (UiSelfTest.PadBack.cs)
         await MenuChecks();   // ui/menu-rebuild: the tree, JOIN SERVER, the bot buttons (UiSelfTest.Menus.cs)
         await MenuVideoChecks();   // the main menu's video loop (UiSelfTest.MenuVideo.cs)
