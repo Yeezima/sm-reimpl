@@ -26,7 +26,11 @@ public sealed record SprintRampSpec(float TopFactor, float Seconds)
     public bool Valid => float.IsFinite(TopFactor) && TopFactor >= 1f && float.IsFinite(Seconds) && Seconds > 0f;
 
     /// <summary>Writes the ramp for a config hash (with the rule's version).</summary>
-    internal void Write(BinaryWriter w) { w.Write(SmSim.SprintRamp.Version); w.Write(TopFactor); w.Write(Seconds); w.Write(SmSim.SprintRamp.StartFraction); }
+    internal void Write(BinaryWriter w, IReadOnlyList<BodySpec> bodies)
+    {
+        w.Write(SmSim.SprintRamp.Version); w.Write(TopFactor); w.Write(Seconds); w.Write(SmSim.SprintRamp.StartFraction);
+        for (int i = 0; i < bodies.Count; i++) if (bodies[i].NoSprintRamp) { w.Write("no-ramp-body"); w.Write(i); }   // review S1: the bodies left out (the Dreadnought)
+    }
 }
 
 /// <summary>
@@ -35,7 +39,8 @@ public sealed record SprintRampSpec(float TopFactor, float Seconds)
 /// is one counter, <see cref="PlayerState.SprintRampTicks"/>, on the wire in the own record (protocol 100).
 /// <list type="bullet">
 /// <item>Start: today's sprint start is untouched (the ground rule reaches sprint speed in about 0.2 s). The counter goes from 0 to 1 on a sprinting tick whose start-of-tick ground speed is at least
-/// <see cref="StartFraction"/> × the body's sprint speed, moving along the sprint (not reversed against it).</item>
+/// <see cref="StartFraction"/> × the tick's own sprint wish (the sprint speed straight ahead, 7.42 m/s on a W + A / W + D diagonal with the owner's speeds) and above the sprint gate, moving along
+/// the sprint (not reversed against it). A body with its own sprint rules (<see cref="BodySpec.NoSprintRamp"/>: the Dreadnought) never starts it.</item>
 /// <item>Climb: each further sprinting tick adds 1, up to <see cref="MaxTicks"/> (60 at 30 Hz). The forward sprint speed is <see cref="SimConfig.SprintSpeed"/> × <see cref="Factor"/>: a quadratic
 /// ease-out, 1 + (top − 1) × (1 − (1 − t / max)²). The strafe part of the wish is not raised.</item>
 /// <item>Reset to 0 (the extra speed drops at once: the ground rule pulls the body back to sprint speed in about 2 ticks): the sprint ends (Sprint or W let go, aim), the body slows below
@@ -52,8 +57,11 @@ public sealed record SprintRampSpec(float TopFactor, float Seconds)
 public static class SprintRamp
 {
     /// <summary>The rule's version in the config hash: raise it on any rule change.</summary>
-    public const int Version = 1;
-    /// <summary>The fraction of the body's sprint speed the start-of-tick ground speed must reach for the ramp to start (ours: today's start runs to its end first).</summary>
+    public const int Version = 2;   // 2: the start gate follows the stick's own sprint wish (diagonals ramp), bodies with their own sprint rules left out (review S1, S2)
+    /// <summary>
+    /// The fraction of the tick's own sprint wish (<see cref="Travel"/>'s length: the sprint speed straight ahead, less on a diagonal) the start-of-tick ground speed must reach for the ramp to start
+    /// (ours: today's start runs to its end first; review S2, 2026-12-13: relative to the stick's direction, so W + A / W + D ramp as W does).
+    /// </summary>
     public const float StartFraction = 0.99f;
     /// <summary>The largest counter the wire carries (one byte).</summary>
     public const int MaxWireTicks = byte.MaxValue;
@@ -74,8 +82,16 @@ public static class SprintRamp
         return 1f + (c.SprintRamp!.TopFactor - 1f) * eased;
     }
 
-    /// <summary>The top sprint speed of <paramref name="playerClass"/>'s body (m/s; the client's sprint clip rate), or 0 when off.</summary>
-    public static float TopSpeed(SimConfig c, int playerClass) => Active(c) ? c.For(playerClass).SprintSpeed * c.SprintRamp!.TopFactor : 0f;
+    /// <summary>The top sprint speed of <paramref name="playerClass"/>'s body (m/s; the client's sprint clip rate), or 0 when off or for a body left out (<see cref="BodySpec.NoSprintRamp"/>).</summary>
+    public static float TopSpeed(SimConfig c, int playerClass) => Active(c) && !LeftOut(c, playerClass) ? c.For(playerClass).SprintSpeed * c.SprintRamp!.TopFactor : 0f;
+
+    /// <summary>Whether <paramref name="playerClass"/>'s body has its own sprint rules and takes no ramp (<see cref="BodySpec.NoSprintRamp"/>: the Musou Dreadnought, also in Warfront).</summary>
+    public static bool LeftOut(SimConfig c, int playerClass)
+    {
+        var classes = c.Classes;
+        int body = playerClass >= 0 && playerClass < classes.Count ? classes[playerClass].Body : -1;
+        return body >= 0 && body < c.Bodies.Count && c.Bodies[body].NoSprintRamp;
+    }
 
     /// <summary>
     /// The counter after this tick (see the class). <paramref name="s"/>: the state before the move (its ground velocity is the start-of-tick momentum); <paramref name="input"/>: the movement input
@@ -87,13 +103,14 @@ public static class SprintRamp
         if (!Active(c)) return 0;
         int ticks = Math.Clamp(s.SprintRampTicks, 0, MaxTicks(c));
         if (airKeep) return ticks;
-        if (!sprinting) return 0;
+        if (!sprinting || LeftOut(c, s.Class)) return 0;
         var body = c.For(s.Class);
         var velocity = new Vector2(s.Velocity.X, s.Velocity.Y);
         float speed = velocity.Length();
         if (!float.IsFinite(speed)) return 0;
-        if (Vector2.Dot(Travel(input, body), velocity) < 0f) return 0;   // a sudden flick: the wish more than 90 degrees from the momentum
-        if (ticks == 0) return speed >= StartFraction * body.SprintSpeed ? 1 : 0;
+        var travel = Travel(input, body);
+        if (Vector2.Dot(travel, velocity) < 0f) return 0;   // a sudden flick: the wish more than 90 degrees from the momentum
+        if (ticks == 0) return speed >= StartFraction * travel.Length() && speed >= SprintStop.Threshold(body) ? 1 : 0;   // review S2: the stick's own sprint top (a diagonal's too)
         if (!(speed >= SprintStop.Threshold(body))) return 0;
         return Math.Min(ticks + 1, MaxTicks(c));
     }

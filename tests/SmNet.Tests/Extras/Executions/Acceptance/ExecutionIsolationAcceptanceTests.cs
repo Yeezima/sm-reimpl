@@ -18,9 +18,9 @@ public class ExecutionIsolationAcceptanceTests(ITestOutputHelper output)
 {
     // Captured at main d4db1299 (no executions code in the tree) with the same probe: the pinned fixture of MusouIsolationTests.
     const ulong DefaultFaithfulHash = 0xCB9C7DB64109E9ACUL, FixtureFaithfulHash = 0x43A415C615B2918CUL;   // barrel-shots-1213 recapture (was 0x204E87BE4E1A3A1E, 0x9C1DE4799DE0357C); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E, 0x49ABD9FD79B783BD)
-    const string FaithfulReplay = "8A5833FDFB6C629D0E09BB2F4B84F8CECFE4C9E51142F31118C7D1F8CB1D5EBB";
+    const string FaithfulReplay = "1D31ED52C53B2851EEC934255C9FEC4DAF0979103A588045D533D76BB9E4ABD3";   // sprint-ramp-1213 (protocol 100): the own record's ramp byte only (with it left out of the writer the old 8A5833FD... still held, checked 2026-12-13)
     const ulong DefaultMusouHash = 0x4F982DFE8D7DFB35UL, FixtureMusouHash = 0x9E052C715804C5F2UL;
-    const string MusouReplay = "4A58613E868E6664C82942237D50AAA40E3117A367016AD2417FC7849FFAC882";
+    const string MusouReplay = "CF83C81B16797D2626A9DE65583E014D3B3BD1C02A3B67323253D40DDF9CD045";   // sprint-ramp-1213 (protocol 100): the own record's ramp byte only (with it left out of the writer the old 4A58613E... still held, checked 2026-12-13)
 
     static SimConfig IsolationFixture()
     {

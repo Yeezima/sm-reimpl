@@ -869,7 +869,7 @@ public sealed partial record SimConfig
             if (InputBufferTicks > 0) { w.Write("input-buffer"); w.Write(InputBufferWindow); }   // feel/buffer-speed: only when on
             if (ActionLockScale != 1f) { w.Write("lock-scale"); w.Write(ActionLockScale); }   // feel/locks-sprint-stop: only when not the default (older hashes unchanged)
             if (SprintStopTime > 0f) { w.Write("sprint-stop"); w.Write(SprintStopTime); }   // feel/locks-sprint-stop: only when on
-            if (SmSim.SprintRamp.Active(this)) { w.Write("sprint-ramp"); SprintRamp!.Write(w); }   // sprint-ramp-1213: only while active (null, the restore switch and Musou Mode alone hash as before)
+            if (SmSim.SprintRamp.Active(this)) { w.Write("sprint-ramp"); SprintRamp!.Write(w, Bodies); }   // sprint-ramp-1213: only while active (null, the restore switch and Musou Mode alone hash as before)
             if (QuickdrawSwitch) w.Write("quickdraw-switch");   // feel/grenades-quickdraw: only when on (older hashes unchanged)
             if (MeleeLungeScale != 1f) { w.Write("lunge-scale"); w.Write(MeleeLungeScale); }   // feel/melee-charge-2: only when not the default (older hashes unchanged)
             if (MeleeFlinchDegrees != 6f || MeleeFlinchSeconds != 0.5f) { w.Write("melee-flinch"); w.Write(MeleeFlinchDegrees); w.Write(MeleeFlinchSeconds); }   // sim/light-melee-flinch: only when not the default

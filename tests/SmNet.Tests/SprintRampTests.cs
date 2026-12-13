@@ -288,4 +288,89 @@ public class SprintRampTests
         Assert.Equal(60, s.SprintRampTicks);
         Assert.Equal(Top, Speed(s), 2);
     }
+
+    // ---------------------------------------------------------------- review follow-ups (Fable High, 2026-12-13)
+
+    [Fact]
+    public void A_diagonal_sprint_ramps_from_rest_as_a_straight_one_does()
+    {
+        // S2: W + D from rest tops out below the straight sprint speed; the start gate follows the stick's own sprint wish
+        foreach (float mx in new[] { 1f, -1f })
+        {
+            var s = Fresh(On, Tactical);
+            var off = Fresh(Off, Tactical);
+            for (int k = 0; k < 90; k++) { Go(ref s, On, S, mx: mx); Go(ref off, Off, S, mx: mx); }
+            Assert.Equal(60, s.SprintRampTicks);
+            Assert.True(Speed(s) > Speed(off) + 1f, $"ramped {Speed(s)} vs today {Speed(off)}");
+            Assert.True(SprintRamp.Travel(new PlayerInput(0, mx, 1f, 0f, S), On).Length() < SprintSpeed);   // the diagonal's wish is below the straight gate
+        }
+        // and it keeps climbing when a strafe key comes and goes after the start
+        var t = Fresh(On, Tactical);
+        for (int k = 0; k < 20; k++) Go(ref t, On, S);
+        int before = t.SprintRampTicks;
+        Assert.True(before > 0);
+        for (int k = 0; k < 20; k++) Go(ref t, On, S, mx: k % 10 < 5 ? 1f : -1f);
+        Assert.Equal(before + 20, t.SprintRampTicks);
+        // a pure sideways sprint press (no W) never sprints, so it never ramps
+        var side = Fresh(On, Tactical);
+        for (int k = 0; k < 60; k++) Go(ref side, On, S, mx: 1f, my: 0f);
+        Assert.Equal(0, side.SprintRampTicks);
+    }
+
+    [Fact]
+    public void A_body_with_its_own_sprint_rules_never_ramps()
+    {
+        // S1: the Warfront Dreadnought's body (BodySpec.NoSprintRamp); here a synthetic body with the marines' speeds
+        var body = BodySpec.Of(On, "own-sprint") with { NoSprintRamp = true };
+        var cfg = On with { Bodies = [body], Classes = [.. On.Classes.Select((cl, i) => i == Tactical ? cl with { Body = 0 } : cl)] };
+        var s = Ramped(cfg, 90);
+        Assert.Equal(0, s.SprintRampTicks);
+        Assert.Equal(SprintSpeed, Speed(s), 3);
+        Assert.Equal(0f, SprintRamp.TopSpeed(cfg, Tactical));
+        Assert.True(SprintRamp.LeftOut(cfg, Tactical));
+        Assert.False(SprintRamp.LeftOut(cfg, AssaultBolt));
+        Assert.Equal(60, Ramped(cfg, 90, AssaultBolt).SprintRampTicks);   // the other classes still ramp
+        // hashed only in the ramp's block: the flag moves an active config's hash, not Musou Mode's
+        var plain = cfg with { Bodies = [body with { NoSprintRamp = false }] };
+        Assert.NotEqual(plain.Hash(), cfg.Hash());
+        Assert.Equal((plain with { Extras = ContentExtras.Musou }).Hash(), (cfg with { Extras = ContentExtras.Musou }).Hash());
+        // and in Warfront too
+        var warfront = cfg with { Extras = ContentProfiles.WarfrontProfile };
+        Assert.Equal(0, Ramped(warfront, 90).SprintRampTicks);
+    }
+
+    [Fact]
+    public void A_stim_use_and_a_vent_keep_it()
+    {
+        var stims = new ThrownSpec("test_stims", 1, -1, 6f, 0f, ThrownSpec.NoProjectile) { Stim = new StimSpec(5f, 0.3f, 0.9f) };
+        var withStims = On with { Thrown = [stims] };
+        var s = Full(withStims);
+        Go(ref s, withStims, S | InputButtons.Grenade);
+        Assert.True(s.Throwing);
+        Assert.Equal(60, s.SprintRampTicks);
+        for (int k = 0; k < 10; k++) Go(ref s, withStims, S);
+        Assert.Equal(60, s.SprintRampTicks);
+        // a vent (plasma pistol with a vent, heat built) started by Reload in the sprint
+        var vent = new VentSpec([new(0.25f, 10f), new(0.5f, 20f), new(1f, 40f)], 0.5f, 0.01f, 0.5f);
+        var venting = On with { Weapons = [.. On.Weapons.Select((w, i) => i == 1 ? w with { Vent = vent } : w)] };
+        var v = Full(venting, AssaultPlasma) with { Heat = 50f };
+        Go(ref v, venting, S | InputButtons.Reload);
+        Assert.True(v.Venting);
+        Assert.Equal(60, v.SprintRampTicks);
+    }
+
+    [Fact]
+    public void The_own_record_carries_the_counter_and_slim_records_do_not()
+    {
+        foreach (int ticks in new[] { 0, 1, 60, 61, 200, 255 })
+        {
+            var me = new PlayerState(3, Vector3.One, Vector3.Zero, 0f, true) { Alive = true, SprintRampTicks = ticks };
+            var other = new PlayerState(4, Vector3.UnitX, Vector3.Zero, 0f, true) { Alive = true, SprintRampTicks = ticks };
+            var back = Assert.IsType<SmNet.Snapshot>(SmNet.Protocol.Read(SmNet.Protocol.Write(new SmNet.Snapshot(9, 1, 1, [me, other], Self: 3))));
+            Assert.Equal(ticks, back.Players.Single(p => p.PlayerId == 3).SprintRampTicks);
+            Assert.Equal(0, back.Players.Single(p => p.PlayerId == 4).SprintRampTicks);
+        }
+        Assert.Equal(181, SmNet.Protocol.FullRecordBytes);
+        Assert.True(SmNet.Protocol.MaxSnapshotBytes <= SmNet.Protocol.SnapshotBudget);
+    }
 }
