@@ -1532,13 +1532,17 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         var direction = Combat.ShotDirection(input, Config, state);   // weapons/spread: this tick's scatter (Spread.cs)
         // M39: a shot that can pierce passes through players and props (Props.cs); its own damage stops at the first surface.
         var pierce = Pierces.Of(weapon, stage, upgrade => Pierces.HasUpgrade(Config, state, upgrade));
-        // barrel-shots-1213 (owner 2026-12-13): the shot leaves the muzzle toward the crosshair ray's first hit (BarrelShots.cs); a muzzle the eye cannot see hits the cover and nothing else.
-        // Range and fall-off count from the muzzle. Null (the rule off, Musou Mode alone, a body without a muzzle row): the camera ray above.
-        if (BarrelShots.Ray(state, input, Config, Collision, ShotTargets(shooter, seen, flight), range, pierce, state.SpreadYaw, state.SpreadPitch) is { } barrel)
+        // barrel-shots-1213 (owner 2026-12-13, "Crosshair picks who, barrel picks cover"; BarrelShots.HitScan): who is hit is decided along the crosshair ray above, as before; cover between the eye
+        // and the muzzle, or between the muzzle and the crosshair ray's first stop, takes the shot instead (nothing else is damaged). The shot leaves the muzzle: its event's origin, and the reach and
+        // fall-off count from it. Null (the rule off, Musou Mode alone, a body without a muzzle row): the camera ray alone, as before.
+        Vector3? muzzle = null;
+        if (BarrelShots.HitScan(state, input, Config, Collision, ShotTargets(shooter, seen, flight), range, pierce) is { } barrel)
         {
             if (barrel.Blocked) return BlockedBarrel(state, barrel);
-            (origin, direction) = (barrel.Origin, barrel.Direction);
+            muzzle = barrel.Origin;
         }
+        float FromMuzzle(float along) => muzzle is { } m ? Vector3.Distance(m, origin + direction * along) : along;
+        ShotOutcome Leaving(ShotOutcome o) => muzzle is { } m ? o with { Origin = m } : o;
         var trace = Collision?.TraceShot(origin, direction, range, pierce);
         var wallHit = trace?.First;
         float blocked = wallHit is { } wall ? wall.Distance : float.MaxValue;
@@ -1547,7 +1551,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         {
             if (id == shooter || !then.Alive || !_players.TryGetValue(id, out var now) || !now.Alive) continue;
             var (zone, distance) = Combat.HitTest(origin, direction, then.Position, BodyOf(id, then, flight), range, then.Yaw);   // Ork O4: the target's own volumes; fix/hitboxes: as drawn in a jump
-            if (zone != HitZone.None && distance < blocked) struck.Add((distance, id, zone));
+            if (zone != HitZone.None && distance < blocked && (muzzle is null || FromMuzzle(distance) <= range)) struck.Add((distance, id, zone));
         }
         struck.Sort((a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : a.Id.CompareTo(b.Id));
         int weaponIndex = Loadouts.WeaponIndex(Config, state, state.Slot);
@@ -1561,9 +1565,10 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         bool stopped = false;
         foreach (var (distance, id, zone) in struck)
         {
-            var spec = charged?.Damage ?? weapon.DirectDamage with { Damage = Combat.DamageAt(distance, weapon) };
+            float reach = FromMuzzle(distance);   // barrel-shots-1213: the fall-off and the recorded distance count from the muzzle
+            var spec = charged?.Damage ?? weapon.DirectDamage with { Damage = Combat.DamageAt(reach, weapon) };
             bool armoured = _players[id].Shield > 0f;   // before this hit (hit feedback, protocol 22)
-            ApplyHit(shooter, id, spec, zone, distance, 1f, 0, false, weapon: weaponIndex, direction: direction, shotDistance: distance);
+            ApplyHit(shooter, id, spec, zone, reach, 1f, 0, false, weapon: weaponIndex, direction: direction, shotDistance: reach);
             hitIds.Add(id);
             last = (distance, id, zone, armoured);
             float cost = Pierces.PlayerCost(pierce, zone);
@@ -1574,16 +1579,16 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         // else the last player the ray hit, else where the ray stopped.
         ShotOutcome? onPlayer = last is { } l
             ? new ShotOutcome(origin, origin + direction * l.Distance, l.Zone == HitZone.Head ? ShotHit.Head : ShotHit.Body, -1, l.Id, l.Armoured) : null;
-        if (stopped) return onPlayer!.Value;
+        if (stopped) return Leaving(onPlayer!.Value);
         if (trace is { Pierced.Count: > 0 } t && pierce is not null)
         {
             // Past the players: the props, with the points the players left (the trace again when some were spent).
             if (points < pierce.Points) t = Collision!.TraceShot(origin, direction, range, pierce with { Points = points });
-            if (t.Pierced.Count == 0) return onPlayer ?? WorldOutcome(origin, direction, range, t.Stop);
+            if (t.Pierced.Count == 0) return Leaving(onPlayer ?? WorldOutcome(origin, direction, range, t.Stop));
             var past = ResolvePierce(shooter, seen, flight, state, origin, direction, range, t, pierce, hitIds);
-            return past.Hit is ShotHit.Body or ShotHit.Head ? past : onPlayer ?? past;
+            return Leaving(past.Hit is ShotHit.Body or ShotHit.Head ? past : onPlayer ?? past);
         }
-        return onPlayer ?? WorldOutcome(origin, direction, range, wallHit);
+        return Leaving(onPlayer ?? WorldOutcome(origin, direction, range, wallHit));
     }
 
     /// <summary>Where a ray or cone shot went (M25a): see <see cref="ShotEvent"/>.</summary>

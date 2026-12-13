@@ -172,8 +172,9 @@ public static class MoveFire
     /// the client's own-shot picture draws this (NetworkView.Bullets: <c>SentShotRay</c>). <paramref name="before"/> null: the state after the tick only (no state before is known).
     /// </summary>
     /// <remarks>
-    /// barrel-shots-1213: while <see cref="BarrelShots.Active"/>, the barrel ray of the weapon in hand (<see cref="BarrelShots.WeaponRay"/>: the muzzle toward the aim ray's first hit among the level and
-    /// <paramref name="targets"/>, the client's drawn players; null targets: the level only). A blocked barrel's ray is returned as it is (its origin is the muzzle; the world resolves it as a hit on
+    /// barrel-shots-1213: while <see cref="BarrelShots.Active"/>, the barrel ray of the weapon in hand (<see cref="BarrelShots.WeaponRay"/>; hit-scan: <see cref="BarrelShots.HitScan"/>, the muzzle toward
+    /// the crosshair ray's first stop among the level and <paramref name="targets"/>, the client's drawn players; null targets: the level only). Who a hit-scan shot hits still lies along the crosshair
+    /// ray (<see cref="Combat.ShotOrigin"/>, <see cref="Combat.ShotDirection(PlayerInput, SimConfig, PlayerState)"/>); this ray is the tracer's line from the muzzle. A blocked barrel's ray is returned as it is (its origin is the muzzle; the world resolves it as a hit on
     /// the cover: callers that draw it ask <see cref="BarrelShots.WeaponRay"/> for <see cref="BarrelRay.Blocked"/>).
     /// </remarks>
     public static (System.Numerics.Vector3 Origin, System.Numerics.Vector3 Direction) ShotRay(PlayerState? before, PlayerState next, PlayerInput input, SimConfig c, CollisionWorld? world = null,
