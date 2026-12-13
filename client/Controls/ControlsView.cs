@@ -345,7 +345,6 @@ public sealed partial class ControlsView : Control
         pill.IdleValueColour = UiKit.White;
         pill.CustomMinimumSize = new Vector2(BindWidth, UiKit.MinHit);
         pill.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        pill.TooltipText = info.ModeLabel ?? "";
         return pill;
     }
 
@@ -474,10 +473,14 @@ public sealed partial class ControlsView : Control
     void Apply(BindDevice device, GameAction action, int slot, string input, ConflictChoice choice)
     {
         var info = ControlActions.Info(action);
-        var other = _set.FindConflict(device, action, slot, input);
+        var before = _set.Clone();
         if (!_set.Assign(device, action, slot, input, choice)) { Say("That input cannot be used here.", true); return; }
         string note = $"{info.Label}: {BindingSet.Display(input)}.";
-        if (other is { } o) note += choice == ConflictChoice.Swap ? $" {ControlActions.Info(o.Action).Label} now {BindingSet.Display(_set.Get(device, o.Action, o.Slot))}." : $" {ControlActions.Info(o.Action).Label} is unbound.";
+        // camera-flip-1213 (review N2): every other action the change moved or cleared is named (a Replace or Swap can touch both actions that share D-pad left).
+        foreach (var other in ControlActions.All)
+            for (int s = 0; s < BindingSet.Slots(device); s++)
+                if (!(other.Action == action && s == slot) && before.Get(device, other.Action, s) != _set.Get(device, other.Action, s))
+                    note += _set.Get(device, other.Action, s) is { } now ? $" {other.Label} now {BindingSet.Display(now)}." : $" {other.Label} is unbound.";
         Commit(note);
         BindButton(action, slot)?.FocusLater();
     }
@@ -505,7 +508,7 @@ public sealed partial class ControlsView : Control
         if (_dialogOpen) return;
         string tab = _device == BindDevice.Keyboard ? "keyboard and mouse" : "controller";
         _dialogOpen = true;
-        UiKit.Dialog.Open(_content, this, "Reset to defaults?", $"Every {tab} binding goes back to the game's own.", ["Reset", "Cancel"], i =>
+        UiKit.Dialog.Open(_content, this, "Reset to defaults?", $"Every {tab} binding goes back to the game's own, and Shoulder Flip Mode to Toggle.", ["Reset", "Cancel"], i =>
         {
             _dialogOpen = false;
             if (i == 0) ResetDevice();

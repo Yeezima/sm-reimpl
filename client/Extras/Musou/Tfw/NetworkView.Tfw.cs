@@ -106,7 +106,7 @@ public partial class NetworkView
             musou.Data.Cells[2] = new AbilityCell
             {
                 Shown = TfwHudModel.InBattle(war.Phase) && me.Alive, Kind = drop ? AbilityKind.DropPod : AbilityKind.Artillery,
-                Key = PadHost.Active ? "D-LEFT" : "B", Left = wait, Total = SmSim.Extras.Musou.Campaign.TfwFireRules.OrbitalCooldownSeconds,
+                Key = PadHost.Active ? TfwOrbitalPadKey(true) : "B", Left = wait, Total = SmSim.Extras.Musou.Campaign.TfwFireRules.OrbitalCooldownSeconds,
             };
             musou.Data.JumpMeterAbove = _hudView?.Data.HasJump ?? false;
         }
@@ -114,6 +114,17 @@ public partial class NetworkView
 
     double _supportAt = double.NegativeInfinity;
     TfwCommand _supportShown = TfwCommand.Orbital;
+
+    /// <summary>
+    /// camera-flip-1213 (review S5): the pad's prompt for the orbital strike: the first controller input bound to <see cref="GameAction.OrbitalStrike"/> (default D-pad left), in capitals;
+    /// <paramref name="cell"/> gives the HUD cell's short form ("D-LEFT", as before by default). "NO BUTTON" when the action is unbound on the pad.
+    /// </summary>
+    internal static string TfwOrbitalPadKey(bool cell)
+    {
+        foreach (var input in ControlsInput.Bindings.Inputs(BindDevice.Controller, GameAction.OrbitalStrike))
+            return cell && input.StartsWith("Pad:Dpad", System.StringComparison.Ordinal) ? "D-" + input["Pad:Dpad".Length..].ToUpperInvariant() : BindingSet.Display(input).ToUpperInvariant();
+        return "NO BUTTON";
+    }
 
     /// <summary>The Orks this client knows standing in position <paramref name="o"/> (its radius, <see cref="TfwHudModel.ClearingReach"/> up and down).</summary>
     int TfwOrksOn(TfwObjective o) => _musouState.CountWithin(new System.Numerics.Vector3(o.Position.X, o.Position.Y, o.Position.Z), o.Radius, TfwHudModel.ClearingReach);

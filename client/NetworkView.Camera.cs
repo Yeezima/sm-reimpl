@@ -221,14 +221,14 @@ public partial class NetworkView
     // ---- camera-flip-1213: the shoulder flip (owner 2026-12-13) ----
 
     readonly ShoulderFlip _shoulder = new();
-    bool _shoulderEndSeen, _shoulderStarted;
+    bool _shoulderStarted;
     readonly List<string> _shoulderPadTaps = new();
 
     /// <summary>From the pad's button events (<c>PadInputChanged</c>): a press of an input bound to the flip, read by the next <see cref="ShoulderFrame"/>.</summary>
     void ShoulderPadPress(string code) { if (_shoulderPadTaps.Count < 8) _shoulderPadTaps.Add(code); }
 
     /// <summary>
-    /// Once a rig frame: the Flip camera shoulder action (default C and D-pad left; Toggle or Hold, KEYBINDS) moves the camera to the other shoulder over <see cref="ShoulderFlip.BlendSeconds"/>.
+    /// Once a frame, dead or alive (from <c>FollowCamera</c>; review S2): the Flip camera shoulder action (default C and D-pad left; Toggle or Hold, KEYBINDS) moves the camera to the other shoulder over <see cref="ShoulderFlip.BlendSeconds"/>.
     /// Read while alive, with the mouse captured (keyboard) or the pad in play (controller). The side carries through death and respawn and goes back to the right at a new match (a match that
     /// ended and starts again). In Warfront's war the pad inputs the orbital strike shares (D-pad left by default) are the strike's (<see cref="ExtrasFlipPadShared"/>).
     /// </summary>
@@ -240,9 +240,7 @@ public partial class NetworkView
             _shoulderStarted = true;
             if (ShoulderLeftAtStart) { _shoulder.Update(true, false, ShoulderFlip.BlendSeconds); _shoulder.Update(false, false, 0f); }
         }
-        var state = _client.Match.State;
-        if (state == MatchState.Ended) _shoulderEndSeen = true;
-        else if (_shoulderEndSeen && state != MatchState.None) { _shoulderEndSeen = false; _shoulder.Reset(); }
+        _shoulder.NoteMatch(_client.Match.State == MatchState.Ended, _client.Match.State == MatchState.None);
         bool down = false;
         if (!_bot && me.Alive && !PickerBusy)
         {
@@ -250,7 +248,7 @@ public partial class NetworkView
             if (!down && _pad is { } pad && PadLive)
             {
                 bool orbitalOwns = false;
-                ExtrasFlipPadShared(ref orbitalOwns);
+                ExtrasFlipPadShared(ref orbitalOwns);   // EXTRAS-HOOK: Warfront's war gives the shared pad inputs (D-pad left by default) to the orbital strike
                 var orbital = orbitalOwns ? ControlsInput.Bindings.Inputs(BindDevice.Controller, GameAction.OrbitalStrike).ToHashSet() : null;
                 down = ControlsInput.PadHeld(pad, GameAction.FlipShoulder, orbital is null ? null : orbital.Contains)
                     || _shoulderPadTaps.Exists(code => orbital is null || !orbital.Contains(code));   // a tap pressed and released within one frame
@@ -387,7 +385,6 @@ public partial class NetworkView
         // camera-flip-1213 (owner 2026-12-13): FOV CAMERA SHIFT scales the shift and its cap (1.00x: exactly the shift of before), and the Flip camera shoulder action mirrors the rig's sideways
         // offsets to the left shoulder (ShoulderFrame); the shift then moves the camera further left, limited the same way on that side (FovMath.LimitShift's direction), so the crosshair's ray
         // stays within the shot origin limit on both shoulders. During the 0.15 s blend the camera passes behind the head.
-        ShoulderFrame(me, delta);
         float shoulder = _shoulder.Side, shoulderDir = shoulder < 0f ? -1f : 1f;
         float fovShift = FovMath.LimitShift(FovMath.CameraShift(fovScale, FovShiftOverride ?? FovMath.ShiftFactor) * (scoped ? 1f - w : 1f), shoulderDir * cam.X, cam.Y * MathF.Sin(pitch) - (cam.Z - _config.EyeHeight) * MathF.Cos(pitch), _config.MaxShotOriginOffset - FovMath.OriginMargin, shoulderDir);
         if (shoulder == 1f) { cam.X += fovShift; pivot.X += fovShift; }   // the right shoulder: the camera of before, to the bit
