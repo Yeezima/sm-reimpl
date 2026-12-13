@@ -284,7 +284,7 @@ public partial class NetworkView : Node3D
             GD.Print($"content: {ContentProfiles.Describe(content)}");
             MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData, OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch)); MemStep("tuning");   // b4: --old-bolter-perks (the server needs it too: config hash)
             _config = WithPlayerCollisionArg(tuning.Config);   // sim/player-collision: --no-player-collision (NetworkView.Bodies.cs)
-            _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(_config));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
+            _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(WithSprintRampArg(_config)));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
             SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // item 5 review nit: Master's limiter ceiling for this profile from the start (the loading screen), not only from the first sound frame
             _tuningSource = tuning.Placeholders.Any(p => p is nameof(SimConfig.Damage) or nameof(SimConfig.ClipSize) or nameof(SimConfig.HealthMax) or nameof(SimConfig.MeleeSteps) or nameof(SimConfig.Classes))
                 ? "partly placeholders (see server log)" : "from the install";

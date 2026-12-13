@@ -272,7 +272,7 @@ public partial class NetworkView
             lt.SprintBlendAt = _connectedFor;
             t = lt.SprintBlend;
         }
-        float rate = Math.Clamp(speed / SprintPlantedOf(family), 0.7f, 1.4f);
+        float rate = ViewSmoothing.SprintClipRate(speed, SprintPlantedOf(family), _config is { } rampConfig ? SprintRamp.TopSpeed(rampConfig, s.Class) : 0f);   // sprint-ramp-1213: up to the ramp's top speed (1.4 without one)
         // Review S2: an action clip handing over into the sprint (the charge's 0.333 s, an evade's, a melee strike's) keeps its blend.
         float enter = !CharacterViewer.NoP3 && _fadeOverride > 0f ? _fadeOverride : def.EnterBlend;
         if (!character.Stance(def.Key, def.Left, def.Mid, def.Right, t, rate, enter, seed ?? -1f)) return false;
