@@ -38,6 +38,23 @@ public sealed partial class WeatherRig
     /// <summary>The canopy acts now (bound and holding a known column).</summary>
     public bool CanopyActive => _canopy is { Ready: true };
 
+    float _groundRef = float.NaN;
+
+    /// <summary>
+    /// Review B1 (Fable, 2026-12-13): the height (Godot y) the ground layers' emitters lay their particles out on while the canopy acts. It is fixed from the moment the canopy acts (the floor under the player then) and never
+    /// follows the player, because a live particle keeps the world height it was emitted at and the shader moves it by its column's canopy less this reference: a reference that moved (a stair, a ledge) shifted every live
+    /// card, sheet or puff by the change for its whole life. Without a canopy the emitters follow the player's floor as before. NaN: none yet.
+    /// </summary>
+    float GroundLayout(float floorNow)
+    {
+        if (!CanopyActive) { _groundRef = float.NaN; return floorNow; }
+        if (float.IsNaN(_groundRef)) _groundRef = MathF.Round(floorNow);
+        return _groundRef;
+    }
+
+    /// <summary>The ground layers' fixed layout height now (NaN without a canopy; the selftest).</summary>
+    public float GroundLayoutRef => _groundRef;
+
     float _nearBottom = float.NaN, _farBottom = float.NaN, _flakeBottom = float.NaN, _emberBottom = float.NaN;
 
     /// <summary>The flakes' and embers' drawn top over the camera (m; today's box tops) and the least they reach under it (m; today's), with the tops' fades (m).</summary>

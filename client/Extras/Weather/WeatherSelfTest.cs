@@ -102,6 +102,23 @@ public sealed partial class WeatherSelfTest : Node
         lf.Update(lfSt, lfSt.Intensity, roofCam, 0f);
         var fogM = (lf.GetNodeOrNull<CpuParticles3D>("LowFog")?.Mesh as PrimitiveMesh)?.Material as ShaderMaterial;
         Check("canopy: Low Fog lies on its columns' ground and stays outside a roof (no per-viewer switch)", lf.Fogging && fogM is not null && WeatherGroundMaterial.CanopyOn(fogM));
+        // review B1: the player climbs a 3 m stair and drops off the 6 m ledge: the ground layers' layout height must not follow (a live card keeps the height it was laid out at; the shader moves it by its own column)
+        {
+            float ref0 = lf.GroundLayoutRef, fogY0 = lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.GlobalPosition.Y;
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(35.2f, 3.2f + 1.7f, 13f), 3.2f);   // up the stair
+            float fogStair = lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.GlobalPosition.Y;
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(44f, 7.7f, 0f), 6f);               // onto the ledge
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(36f, 1.7f, 0f), 0f);               // off it to the street
+            float fogStreet = lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.GlobalPosition.Y;
+            var sqm = new WeatherRig(); anchor.AddChild(sqm); sqm.Canopy = tex;
+            sqm.Update(sq, sq.Intensity, new Vector3(36f, 1.7f, 0f), 0f);
+            float dust0 = sqm.GetNodeOrNull<CpuParticles3D>("AshDust")!.GlobalPosition.Y;
+            sqm.Update(sq, sq.Intensity, new Vector3(35.2f, 4.9f, 13f), 3.2f);
+            float dust1 = sqm.GetNodeOrNull<CpuParticles3D>("AshDust")!.GlobalPosition.Y;
+            Check("canopy (review B1): climbing a stair and dropping off a ledge leaves the fog's and dust's layout height where it was, so no live card or sheet sinks or floats", !float.IsNaN(ref0) && Math.Abs(fogStair - fogY0) < 1e-3f && Math.Abs(fogStreet - fogY0) < 1e-3f && Math.Abs(dust1 - dust0) < 1e-3f && lf.GroundLayoutRef == ref0,
+                $"fog {fogY0} -> {fogStair} -> {fogStreet}, dust {dust0} -> {dust1}, ref {ref0} -> {lf.GroundLayoutRef}");
+            sqm.QueueFree();
+        }
         foreach (var code in new[] { WeatherField.ShaderCode(WeatherField.Kind.Streak), WeatherField.ShaderCode(WeatherField.Kind.Dot, true), WeatherField.ShaderCode(WeatherField.Kind.Ember), WeatherGroundMaterial.Code(true, true), WeatherGroundMaterial.Code(false, false) })
             if (!code.Contains("canopy_at(")) { Check("canopy: every weather shader reads the canopy", false, code[..60]); break; }
         Check("canopy: no canopy (a bot, before the tiles, --weather-no-canopy) leaves the old behaviour", new WeatherRig() is { CanopyActive: false } r0 && r0.Canopy is null);

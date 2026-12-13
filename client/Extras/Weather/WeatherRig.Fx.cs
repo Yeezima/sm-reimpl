@@ -70,7 +70,7 @@ public sealed partial class WeatherRig
         {
             glowAlpha = WeatherPlan.GlowMaxAlpha * WeatherPlan.CloudGlow(st.Elapsed, st.Span);   // reduced: faint and slow
             flash = FullFlash ? WeatherPlan.FullFlash(st.Elapsed, st.Span) : WeatherPlan.ReducedFlash(st.Elapsed, st.Span);   // weather-ground-1213: the split-second flash of each strike (softer with the reduced setting)
-            glowAlpha = Math.Max(glowAlpha, (FullFlash ? WeatherPlan.FullGlowMaxAlpha : ReducedSkyFlashAlpha) * flash);   // the sky brightens with the flash
+            glowAlpha = Math.Max(glowAlpha, (FullFlash ? WeatherPlan.FullGlowMaxAlpha : ReducedSkyFlashAlpha) * (Compat ? BoltCompatScale + 0.3f : 1f) * flash);   // the sky's flash a little gentler in Compatibility too (x0.7)   // the sky brightens with the flash
         }
         if (glowAlpha > 0.0005f) EnsureGlow();
         if (_glow is not null)

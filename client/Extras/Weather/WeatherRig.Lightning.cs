@@ -15,6 +15,13 @@ public sealed partial class WeatherRig
 {
     /// <summary>The light's energy at the pulse's peak with the full and the reduced setting, its colour, and its tilt from straight down (degrees).</summary>
     public const float BoltFullEnergy = 2.4f, BoltReducedEnergy = 0.9f, BoltTiltDeg = 12f;
+    /// <summary>
+    /// The light's energy share in the Compatibility renderer (lead 57 for the owner, 2026-12-13: the full flash read overexposed there, its lighting has no tonemapped headroom like Forward+'s; tuned by eye on the stills
+    /// stage): full 2.4 x 0.4 = 0.96, reduced 0.9 x 0.4 = 0.36.
+    /// </summary>
+    public const float BoltCompatScale = 0.4f;
+    static readonly bool Compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
+
     /// <summary>How far from the camera (m) the light's shadows reach (a roof beyond keeps no shadow from it; the flash is a split second).</summary>
     public const float BoltShadowM = 80f;
     /// <summary>The sky glow's alpha at the reduced setting's flash peak (the full one reaches <see cref="WeatherPlan.FullGlowMaxAlpha"/>).</summary>
@@ -32,7 +39,8 @@ public sealed partial class WeatherRig
 
     void UpdateBolt(float flash)
     {
-        float energy = Math.Clamp(flash, 0f, 1f) * (FullFlash ? BoltFullEnergy : BoltReducedEnergy);
+        float energy = Math.Clamp(flash, 0f, 1f) * (FullFlash ? BoltFullEnergy : BoltReducedEnergy) * (Compat ? BoltCompatScale : 1f);
+        if (!BoltShadows || Compat) energy *= 1f - Shelter;   // review S3: with no shadow the light would light rooms through their roofs: under cover it is scaled down by the cover level (a room seen from outside still flashes)
         if (energy > 0.01f && _bolt is null)
         {
             _bolt = new DirectionalLight3D

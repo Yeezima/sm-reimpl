@@ -165,7 +165,7 @@ public sealed partial class WeatherRig : Node3D
             var haze = SceneHaze();
             SetStreak(_rainMaterial, dir, RainTint(new Color(0.74f, 0.80f, 0.90f), haze), (0.16f + 0.42f * rainShare) * near);
             SetStreak(_rainFarMaterial, dir, RainTint(new Color(0.70f, 0.76f, 0.86f), haze), (0.08f + 0.24f * rainShare) * far);
-            float ground = fallback;
+            float ground = GroundLayout(fallback);   // review B1: with the canopy a fixed layout height (each particle is moved to its own column's canopy), else the floor under the player
             if (_splash is not null)
             {
                 _splash.Emitting = nearOn;

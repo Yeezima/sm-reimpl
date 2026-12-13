@@ -148,6 +148,22 @@ public class WeatherCanopyTests
     }
 
     [Fact]
+    public void A_tile_whose_build_fails_is_not_asked_for_again()
+    {
+        int calls = 0;
+        using var c = new WeatherCanopy((o, d, r) => { Interlocked.Increment(ref calls); throw new InvalidOperationException("broken collision"); }, 0f, 10f);
+        c.Request(0f, 0f);
+        Assert.True(c.WaitIdle(TimeSpan.FromSeconds(30)));
+        int first = calls;
+        c.Request(0f, 0f);   // review N2: the 25 failed tiles are remembered, not built again every frame
+        Assert.True(c.WaitIdle(TimeSpan.FromSeconds(30)));
+        Assert.Equal(25, first);
+        Assert.Equal(first, calls);
+        Assert.Equal(0, c.Built);
+        Assert.False(c.TryHeight(0f, 0f, out _));
+    }
+
+    [Fact]
     public void A_disposed_canopy_builds_nothing_more()
     {
         var c = new WeatherCanopy(Stage());

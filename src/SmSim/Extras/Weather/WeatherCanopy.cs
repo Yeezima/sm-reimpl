@@ -28,6 +28,7 @@ public sealed class WeatherCanopy : IDisposable
     readonly object _gate = new();
     readonly List<(int X, int Y)> _queue = new();
     readonly HashSet<(int X, int Y)> _queued = new();
+    readonly HashSet<(int X, int Y)> _failed = new();   // review N2: a tile whose build threw is not asked for again
     bool _working;
     volatile bool _disposed;
     int _version;
@@ -125,7 +126,7 @@ public sealed class WeatherCanopy : IDisposable
                     {
                         if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != ring) continue;
                         var t = (c.X + dx, c.Y + dy);
-                        if (_tiles.ContainsKey(t) || !_queued.Add(t)) continue;
+                        if (_tiles.ContainsKey(t) || _failed.Contains(t) || !_queued.Add(t)) continue;
                         _queue.Add(t);
                     }
             if (_queue.Count > 0)
@@ -161,7 +162,7 @@ public sealed class WeatherCanopy : IDisposable
                 Interlocked.Increment(ref _built);
                 Interlocked.Increment(ref _version);
             }
-            lock (_gate) _queued.Remove(t);
+            lock (_gate) { _queued.Remove(t); if (cells.Length == 0) _failed.Add(t); }
         }
         lock (_gate) _working = false;
     }

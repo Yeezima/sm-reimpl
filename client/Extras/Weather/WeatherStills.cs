@@ -285,6 +285,47 @@ public sealed partial class WeatherStills : Node
         ("embers", WeatherId.EmberWind, 150, false),
     ];
 
+    /// <summary>
+    /// Review B1 evidence (<c>--weather-stills-ground --walk --moments lowfog|squall [--no-canopy]</c>, recorded with Godot's <c>--write-movie</c> and <c>--fixed-fps 30</c>): the camera walks the street, climbs the stair, crosses to
+    /// the platform, drops 6 m off its edge and walks on (about 17 s), the floor under it from the canopy each frame, so a ground layer that followed the player's floor would visibly sink or float.
+    /// </summary>
+    async Task RunWalk(Godot.Environment env, DirectionalLight3D sun, Camera3D cam, WeatherCanopy canopy, WeatherCanopyTexture texture, Node3D gameSpace, bool noCanopy, string? only, LightingGradeView grade, WeatherClientModel model)
+    {
+        var moment = Array.Find(GroundMoments, m => only is null || only.Contains("," + m.Name + ","));
+        var d = new WeatherDirector(moment.Id); d.Advance(moment.At < 0 ? 130 : moment.At);
+        model.Receive(WeatherWire.Encode(WeatherWire.Of(d)));
+        var rig = new WeatherRig(); AddChild(rig);
+        (Vector3 P, float T)[] path = [(new Vector3(22f, 1.7f, 13f), 0f), (new Vector3(29.5f, 1.7f, 13f), 2.5f), (new Vector3(40f, 7.7f, 13f), 6.5f), (new Vector3(45f, 7.7f, 6f), 8.5f), (new Vector3(41f, 7.7f, 0f), 10.5f),
+            (new Vector3(38.5f, 7.7f, 0f), 11.3f), (new Vector3(37.5f, 1.7f, 0f), 11.9f), (new Vector3(28f, 1.7f, -6f), 15.5f), (new Vector3(26f, 1.7f, -8f), 17f)];
+        int frames = (int)(17.5 * 30);
+        var st = model.State;
+        for (int f = 0; f < frames; f++)
+        {
+            float t = f / 30f;
+            int k = 0; while (k + 2 < path.Length && path[k + 1].T < t) k++;
+            float u = Math.Clamp((t - path[k].T) / Math.Max(0.01f, path[k + 1].T - path[k].T), 0f, 1f);
+            var pos = path[k].P.Lerp(path[k + 1].P, u);
+            var ahead = path[Math.Min(path.Length - 1, k + 1)].P;
+            cam.GlobalPosition = pos;
+            var look = new Vector3(ahead.X - pos.X, 0f, ahead.Z - pos.Z);
+            if (look.LengthSquared() < 0.01f) look = new Vector3(-1f, 0f, 0f);
+            cam.LookAt(pos + look.Normalized() * 10f + new Vector3(0f, -2.5f, 0f), Vector3.Up);
+            texture.Update(canopy, gameSpace.GlobalTransform, pos, 1.0 / 30);
+            rig.Canopy = noCanopy ? null : texture;
+            float h = texture.HeightAt(pos.X, pos.Z);
+            float ground = h > WeatherFieldWrap.CanopyUnknown && h < pos.Y ? h : pos.Y - 1.7f;
+            grade.Frame(env, sun);
+            rig.SetShelter(0f, false);
+            rig.Update(WeatherClock.At(st.Id, st.Elapsed), model.EffectiveIntensity, pos, ground);
+            if (f % 30 == 0) GD.Print($"WALK t={t:F1}s cam ({pos.X:F1}, {pos.Y:F1}, {pos.Z:F1}) floor {ground:F1} layout ref {rig.GroundLayoutRef:F1} canopy {(rig.CanopyActive ? "on" : "off")}");
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        canopy.Dispose();
+        WeatherClientLink.Model = null;
+        GD.Print("WEATHER STILLS DONE");
+        GetTree().Quit(0);
+    }
+
     /// <summary>The ground stills' views: on the ledge looking out and down, mid-stair, under the roof looking out, outside looking in under the roof (camera, look-at, the shelter W4 would have).</summary>
     static readonly (string Name, Vector3 Pos, Vector3 Look, float Shelter)[] GroundViews =
     [
@@ -319,6 +360,7 @@ public sealed partial class WeatherStills : Node
         WeatherClientLink.Model = model;
         double strike = WeatherPlan.StrikesIn(120, 400)[0].Time;
         double between = 120; while (WeatherPlan.CloudGlow(between) > 0f || WeatherPlan.ReducedFlash(between) > 0f) between += 0.5;
+        if (Array.IndexOf(args, "--walk") >= 0) { await RunWalk(env, sun, cam, canopy, texture, gameSpace, noCanopy, only, grade, model); return; }
         foreach (var (name, id, at0, full) in GroundMoments)
         {
             if (only is not null && !only.Contains("," + name + ",")) continue;
