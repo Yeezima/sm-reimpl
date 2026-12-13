@@ -53,8 +53,52 @@ public partial class NetworkView
         _wxFadePrev = WeatherId.None;
         if (_wxRig is not null && IsInstanceValid(_wxRig)) _wxRig.QueueFree();
         _wxRig = null;
+        WeatherCanopyRelease();
         WeatherStormRestore();
     }
+
+    // ---- weather-ground-1213: the canopy (the top surface of each 0.5 m column of the map), built on a worker from the sim's own collision ----
+
+    WeatherCanopy? _wxCanopy;
+    SmSim.CollisionWorld? _wxCanopyWorld;
+    WeatherCanopyTexture? _wxCanopyTex;
+    int _wxCanopyLoggedBuilt;
+    bool _wxCanopyLoggedShare;
+
+    /// <summary>
+    /// Once a frame while the rig is up (never for a bot): the canopy of this collision world (a new one, a new map: built again; <c>--weather-no-canopy</c> keeps the old per-viewer behaviour, a test aid), its tiles asked for round
+    /// the camera and its texture handed to the rig. <c>--log-sound weather</c> prints a line as the tiles finish (how many, the mean build time, the known share of the window).
+    /// </summary>
+    void WeatherCanopyFrame(double delta)
+    {
+        if (_wxRig is null) return;
+        if (_bot || _wxNoCanopy || _gameSpace is null || _camera is null || _client?.Collision is not { } world) { _wxRig.Canopy = null; return; }
+        if (!ReferenceEquals(world, _wxCanopyWorld))
+        {
+            WeatherCanopyRelease();
+            _wxCanopyWorld = world;
+            _wxCanopy = new WeatherCanopy(world.Weapons);
+            _wxCanopyTex = new WeatherCanopyTexture();
+        }
+        _wxCanopyTex!.Update(_wxCanopy!, _gameSpace.GlobalTransform, _camera.GlobalPosition, delta);
+        _wxRig.Canopy = _wxCanopyTex.Supported ? _wxCanopyTex : null;
+        if (LogSound("weather"))
+        {
+            if (!_wxCanopyTex.Supported && !_wxCanopyLoggedShare) { _wxCanopyLoggedShare = true; GD.Print("weather canopy: the map's transform is not level; the weather keeps the per-viewer shelter"); }
+            int built = _wxCanopy!.Built;
+            if (built != _wxCanopyLoggedBuilt && !_wxCanopy.Busy) { _wxCanopyLoggedBuilt = built; GD.Print($"weather canopy: {built} tiles built, mean {_wxCanopy.MeanTileMs:F1} ms a tile on the worker; {_wxCanopyTex.KnownShare * 100:F0} % of the window known after {_wxCanopyTex.Fills} fills"); }
+        }
+    }
+
+    /// <summary>The canopy goes (disconnect, the view leaving, a new map): the worker stops after its current row.</summary>
+    void WeatherCanopyRelease()
+    {
+        _wxCanopy?.Dispose();
+        _wxCanopy = null; _wxCanopyWorld = null; _wxCanopyTex = null; _wxCanopyLoggedBuilt = 0; _wxCanopyLoggedShare = false;
+        if (_wxRig is not null && IsInstanceValid(_wxRig)) _wxRig.Canopy = null;
+    }
+
+    bool _wxNoCanopy;
 
     // ---- shelter (weather W4): a few upward rays at a low rate, smoothed by the pure WeatherShelter ----
 
@@ -225,6 +269,7 @@ public partial class NetworkView
             if (CmdArg("weather-shelter-test") is { } forced && double.TryParse(forced, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double period) && period >= 1) _wxReqCover = period;
             _wxReqPerf = CmdFlag("weather-perf-live");
             _wxReqDensity = CmdFlag("weather-density");
+            _wxNoCanopy = CmdFlag("weather-no-canopy");   // weather-ground-1213 test aid: the old per-viewer shelter switches, no canopy
             if (CmdArg("storm-lightning") is { } sl)   // repair 3 test aid: the Storm lightning option for this run only (the saved setting is not touched)
             {
                 string k = sl.Trim().ToLowerInvariant();
@@ -248,6 +293,7 @@ public partial class NetworkView
             WeatherInstallStop();   // at once, fading loops included (repair 3)
             if (_wxRig is not null) { WeatherThunderStopAll(); _wxRig.QueueFree(); _wxRig = null; }
             else if (_wxOneShots.Count > 0) WeatherThunderStopAll();
+            WeatherCanopyRelease();
             _wxFadePrev = WeatherId.None;
             WeatherStormRestore();
             return;
@@ -289,6 +335,7 @@ public partial class NetworkView
                 WeatherShelterFrame(me, delta);
                 _wxRig.SetShelter(_wxShelter.Level, _wxShelter.Tunnel);
                 _wxRig.StepTrim(delta);
+                WeatherCanopyFrame(delta);
                 Vector3? leadFrom = _wxSlideHas || _gameSpace is null ? null : _gameSpace.GlobalTransform * new Vector3(me.Position.X, me.Position.Y, me.Position.Z);   // the player's place; the camera while the wxslide aid moves it alone
                 WeatherDensityLog(delta);   // before the update: the layers and the camera as the last frame drew them
                 _wxRig.Update(st, intensity, _camera?.GlobalPosition ?? Vector3.Zero, _wxGroundY, leadFrom);

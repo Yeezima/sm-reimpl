@@ -1,0 +1,134 @@
+using System;
+using Godot;
+
+namespace SmClient.Extras.Weather;
+
+/// <summary>
+/// Weather to the real ground (weather-ground-1213; client only, presentation only, **ours**): the material of the weather's ground layers (the rain's splashes and mist, Low Fog's cards, the Ash Squall's dust), CPU particles laid
+/// out round the player as before. It draws what their old <see cref="StandardMaterial3D"/> drew (an unshaded, alpha-blended particle billboard: the albedo colour times the texture times the particle's colour ramp, the
+/// install's sprite sheet as particle frames, a pixel distance fade, a proximity fade on the depth texture outside the Compatibility renderer) and moves each particle up or down by its own column's canopy
+/// (<see cref="WeatherCanopyTexture"/>) less the height the emitter was laid out on (<c>ground_ref</c>), so each splash, puff, card or sheet lies on the ground of the column it is in: the street below a ledge, the ledge, a roof.
+/// Where a column's neighbours <c>step_m</c> m away differ in height by a metre or more (a ledge's or roof's edge) a large card fades out, so it never hangs over a drop or jumps as it drifts across one. With no canopy it draws
+/// exactly where the emitter put it (the old behaviour).
+/// </summary>
+public static class WeatherGroundMaterial
+{
+    static readonly StringName PTint = "tint", PTex = "albedo_tex", PH = "h_frames", PV = "v_frames", PFadeMin = "fade_min", PFadeMax = "fade_max", PProx = "prox";
+    static readonly StringName PCanopyTex = "canopy_tex", PCanopyOrigin = "canopy_origin", PCanopySpan = "canopy_span", PCanopyOn = "canopy_on", PGroundRef = "ground_ref", PStep = "step_m";
+    static Shader? _plain, _prox, _plainNoFog, _proxNoFog;
+
+    /// <summary>A new material: <paramref name="proximity"/> reads the depth texture (never in the Compatibility renderer), <paramref name="fogDisabled"/> draws over the scene's fog (the squall's dust).</summary>
+    public static ShaderMaterial Make(Color tint, Texture2D texture, bool proximity, bool fogDisabled, float fadeMin = 0f, float fadeMax = 0f, float proximityM = 0f, float stepM = 0f)
+    {
+        var m = new ShaderMaterial { Shader = ShaderFor(proximity, fogDisabled) };
+        m.SetShaderParameter(PTint, tint);
+        m.SetShaderParameter(PTex, texture);
+        m.SetShaderParameter(PH, 1); m.SetShaderParameter(PV, 1);
+        m.SetShaderParameter(PFadeMin, fadeMin); m.SetShaderParameter(PFadeMax, fadeMax);
+        m.SetShaderParameter(PProx, proximityM);
+        m.SetShaderParameter(PStep, stepM);
+        m.SetShaderParameter(PCanopyOn, 0f);
+        return m;
+    }
+
+    public static Color Tint(ShaderMaterial m) => m.GetShaderParameter(PTint).AsColor();
+    public static void SetTint(ShaderMaterial m, Color c) => m.SetShaderParameter(PTint, c);
+    public static void SetTexture(ShaderMaterial m, Texture2D t, int hFrames, int vFrames)
+    {
+        m.SetShaderParameter(PTex, t);
+        m.SetShaderParameter(PH, Math.Max(1, hFrames)); m.SetShaderParameter(PV, Math.Max(1, vFrames));
+    }
+    public static void SetProximity(ShaderMaterial m, float metres) => m.SetShaderParameter(PProx, metres);
+    public static float Proximity(ShaderMaterial m) => m.GetShaderParameter(PProx).AsSingle();
+    public static (float Min, float Max) DistanceFade(ShaderMaterial m) => (m.GetShaderParameter(PFadeMin).AsSingle(), m.GetShaderParameter(PFadeMax).AsSingle());
+    public static Texture2D? Texture(ShaderMaterial m) => m.GetShaderParameter(PTex).As<Texture2D>();
+
+    /// <summary>Binds the canopy (or none) and the emitter's layout height (Godot y) this frame.</summary>
+    public static void SetCanopy(ShaderMaterial m, WeatherCanopyTexture? canopy, float groundRef)
+    {
+        bool on = canopy is { Ready: true };
+        m.SetShaderParameter(PCanopyOn, on ? 1f : 0f);
+        if (!on) return;
+        m.SetShaderParameter(PCanopyTex, canopy!.Texture);
+        m.SetShaderParameter(PCanopyOrigin, canopy.Origin);
+        m.SetShaderParameter(PCanopySpan, canopy.Span);
+        m.SetShaderParameter(PGroundRef, groundRef);
+    }
+
+    /// <summary>Whether the canopy acts on this material now (the selftest).</summary>
+    public static bool CanopyOn(ShaderMaterial m) => m.GetShaderParameter(PCanopyOn).AsSingle() > 0.5f;
+
+    /// <summary>The source the shader compiles (the selftest checks it compiles in this renderer).</summary>
+    public static string Code(bool proximity, bool fogDisabled) => ShaderFor(proximity, fogDisabled).Code;
+
+    static Shader ShaderFor(bool proximity, bool fogDisabled) => (proximity, fogDisabled) switch
+    {
+        (false, false) => _plain ??= new Shader { Code = Source(false, false) },
+        (true, false) => _prox ??= new Shader { Code = Source(true, false) },
+        (false, true) => _plainNoFog ??= new Shader { Code = Source(false, true) },
+        _ => _proxNoFog ??= new Shader { Code = Source(true, true) },
+    };
+
+    const string ProxFade = "if (prox > 0.0) { float dz = textureLod(depth_tex, SCREEN_UV, 0.0).r; vec4 wp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, dz, 1.0); wp.xyz /= wp.w; a *= clamp(1.0 - smoothstep(wp.z + prox, wp.z, VERTEX.z), 0.0, 1.0); }";
+
+    static string Source(bool proximity, bool fogDisabled) => $$"""
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled{{(fogDisabled ? ", fog_disabled" : "")}};
+        uniform vec4 tint : source_color = vec4(1.0);
+        uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+        uniform int h_frames = 1;
+        uniform int v_frames = 1;
+        uniform float fade_min = 0.0;
+        uniform float fade_max = 0.0;
+        uniform float prox = 0.0;
+        uniform sampler2D canopy_tex : filter_nearest, repeat_disable;
+        uniform vec2 canopy_origin = vec2(0.0);
+        uniform float canopy_span = 128.0;
+        uniform float canopy_on = 0.0;
+        uniform float ground_ref = 0.0;
+        uniform float step_m = 0.0;
+        {{(proximity ? "uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;" : "")}}
+        varying float v_vis;
+        float canopy_at(vec2 xz) {
+            vec2 uv = (xz - canopy_origin) / canopy_span;
+            if (canopy_on < 0.5 || uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return -1e9;
+            return textureLod(canopy_tex, uv, 0.0).r;
+        }
+        void vertex() {
+            vec3 p = MODEL_MATRIX[3].xyz;
+            float dy = 0.0;
+            v_vis = 1.0;
+            float h = canopy_at(p.xz);
+            if (h > -1e8) {
+                dy = h - ground_ref;
+                if (step_m > 0.0) {
+                    float m = 0.0;
+                    float n0 = canopy_at(p.xz + vec2(step_m, 0.0)); if (n0 > -1e8) m = max(m, abs(n0 - h));
+                    float n1 = canopy_at(p.xz - vec2(step_m, 0.0)); if (n1 > -1e8) m = max(m, abs(n1 - h));
+                    float n2 = canopy_at(p.xz + vec2(0.0, step_m)); if (n2 > -1e8) m = max(m, abs(n2 - h));
+                    float n3 = canopy_at(p.xz - vec2(0.0, step_m)); if (n3 > -1e8) m = max(m, abs(n3 - h));
+                    v_vis = 1.0 - smoothstep(0.6, 1.6, m);
+                }
+            }
+            mat4 mat_world = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]), vec4(p.x, p.y + dy, p.z, 1.0));
+            mat_world = mat_world * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+            MODELVIEW_MATRIX = VIEW_MATRIX * mat_world;
+            MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+            MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+            float hf = float(h_frames);
+            float vf = float(v_frames);
+            float total = hf * vf;
+            float frame = clamp(floor(INSTANCE_CUSTOM.z * total), 0.0, total - 1.0);
+            UV /= vec2(hf, vf);
+            UV += vec2(mod(frame, hf) / hf, floor((frame + 0.5) / hf) / vf);
+        }
+        void fragment() {
+            vec4 t = texture(albedo_tex, UV);
+            ALBEDO = tint.rgb * COLOR.rgb * t.rgb;
+            float a = tint.a * COLOR.a * t.a * v_vis;
+            if (fade_max > fade_min) a *= clamp(smoothstep(fade_min, fade_max, length(VERTEX)), 0.0, 1.0);
+            {{(proximity ? ProxFade : "")}}
+            ALPHA = clamp(a, 0.0, 1.0);
+        }
+        """;
+}

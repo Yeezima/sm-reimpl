@@ -82,7 +82,7 @@ public class WeatherPlanTests
         // the glow's own limits (spec "Weather (W2)": reduced flash is the only mode)
         Assert.True(WeatherPlan.GlowMaxAlpha <= 0.06f);
         Assert.True(WeatherPlan.GlowRise >= 0.3 && WeatherPlan.GlowFall >= 1.0);
-        Assert.True(WeatherPlan.MinStrikeGap >= 6.5);
+        Assert.True(WeatherPlan.MinStrikeGap >= 0.4);   // weather-ground-1213: bursts, never more than three strikes in a second
         double step = 1.0 / 60;
         float prev = 0f, maxStep = 0f, maxGlow = 0f;
         for (double t = 0; t < 1200; t += step)
@@ -94,11 +94,45 @@ public class WeatherPlanTests
         }
         Assert.InRange(maxGlow, 0.99f, 1f);   // it does reach its fullest, and never goes above
         Assert.True(maxStep * WeatherPlan.GlowMaxAlpha < 0.006f, $"the glow moves {maxStep * WeatherPlan.GlowMaxAlpha} alpha in one 60 Hz frame");   // under 0.6 % of the sky's brightness a frame
-        // the strikes: never two within the gap, never more than one a second (far below the 3 flashes a second photosensitivity limit), at most two in any ten seconds
+        // the strikes: never two within the gap, so never more than three in any second (the photosensitivity limit)
         var strikes = WeatherPlan.StrikesIn(0, 2400);
         Assert.True(strikes.Count > 20);
         for (int i = 1; i < strikes.Count; i++) Assert.True(strikes[i].Time - strikes[i - 1].Time >= WeatherPlan.MinStrikeGap - 1e-9, $"strikes {i - 1} and {i} are {strikes[i].Time - strikes[i - 1].Time} s apart");
-        for (int i = 0; i + 2 < strikes.Count; i++) Assert.True(strikes[i + 2].Time - strikes[i].Time > 10, "three strikes within ten seconds");
+        for (int i = 0; i + 3 < strikes.Count; i++) Assert.True(strikes[i + 3].Time - strikes[i].Time > 1.0, "four strikes within a second");
+    }
+
+    [Fact]
+    public void Weather_ground_1213_strikes_come_in_random_bursts_of_one_to_four_with_lulls_between_the_same_for_every_client()
+    {
+        // the owner (2026-12-13): "the lightning is random and spread out by a random amount of time. sometimes a bunch hit in a short amount of time, sometimes more rarely. its random."
+        var strikes = WeatherPlan.StrikesIn(0, 40000);
+        var bursts = new List<List<WeatherStrike>>();
+        foreach (var s in strikes)
+        {
+            if (bursts.Count == 0 || s.Time - bursts[^1][^1].Time > WeatherPlan.BurstGapMax + 1e-9) bursts.Add(new List<WeatherStrike>());
+            bursts[^1].Add(s);
+        }
+        var sizes = bursts.Select(b => b.Count).ToList();
+        Assert.All(sizes, n => Assert.InRange(n, 1, WeatherPlan.BurstMaxStrikes));
+        for (int n = 1; n <= WeatherPlan.BurstMaxStrikes; n++) Assert.Contains(n, sizes);   // single strikes and bursts of every size
+        foreach (var b in bursts)
+            for (int i = 1; i < b.Count; i++) Assert.InRange(b[i].Time - b[i - 1].Time, WeatherPlan.BurstGapMin - 1e-9, WeatherPlan.BurstGapMax + 1e-9);
+        var lulls = new List<double>();
+        for (int i = 1; i < bursts.Count; i++) lulls.Add(bursts[i][0].Time - bursts[i - 1][^1].Time);
+        Assert.All(lulls, g => Assert.True(g >= 8.0 - 1e-9, $"a lull of {g} s"));   // at least 8 s between bursts
+        Assert.Contains(lulls, g => g < 15);    // sometimes soon after
+        Assert.Contains(lulls, g => g > 45);    // sometimes a long quiet
+        // the same clock gives the same storm: a late joiner and a second client agree
+        Assert.Equal(WeatherPlan.StrikesIn(1000, 2000), WeatherPlan.StrikesIn(0, 2000).Where(s => s.Time > 1000));
+        // every thunder 0.5 to 6 s after its strike; a near one (a crack) under 1.2 s
+        Assert.All(strikes, s => { Assert.InRange(s.SoundDelay, WeatherPlan.SoundDelayMin, WeatherPlan.SoundDelayMax); Assert.Equal(s.SoundDelay < WeatherPlan.NearBelow, s.Near); });
+        // the sounds of a burst arrive in sound order (a later strike's roll may come first)
+        var heard = WeatherPlan.ThunderIn(0, 2400);
+        for (int i = 1; i < heard.Count; i++) Assert.True(heard[i].SoundTime >= heard[i - 1].SoundTime);
+        // the flashes: one split-second pulse per strike, over before the next strike can come
+        Assert.True(WeatherPlan.FlashRise + WeatherPlan.FlashFall < WeatherPlan.MinStrikeGap);
+        Assert.True(WeatherPlan.ReducedRise + WeatherPlan.ReducedFall < WeatherPlan.MinStrikeGap);
+        Assert.True(WeatherPlan.FlashRise + WeatherPlan.FlashFall <= 0.3);   // "a split second"
     }
 
     [Fact]
@@ -120,8 +154,8 @@ public class WeatherPlanTests
         Assert.Equal(all.Count(s => s.SoundTime <= prev), heard);
         // a client that joined at 300 s derives the same strikes after it
         Assert.Equal(all.Where(s => s.Time > 300), WeatherPlan.StrikesIn(300, 600));
-        // thunder follows its flash: a far one 1.5 to 6.5 s later, a near one 0.6 to 1.2 s later
-        Assert.All(all, s => Assert.InRange(s.SoundDelay, s.Near ? WeatherPlan.NearDelayMin : WeatherPlan.FarDelayMin, s.Near ? WeatherPlan.NearDelayMax : WeatherPlan.FarDelayMax));
+        // thunder follows its flash 0.5 to 6 s later (weather-ground-1213); under 1.2 s it is a near one
+        Assert.All(all, s => Assert.InRange(s.SoundDelay, WeatherPlan.SoundDelayMin, WeatherPlan.SoundDelayMax));
         Assert.Contains(all, s => s.Near);
         Assert.Contains(all, s => !s.Near);
     }
@@ -172,11 +206,10 @@ public class WeatherPlanTests
             prev = f;
         }
         Assert.InRange(maxFlash, 0.99f, 1f);
-        Assert.True(maxStep <= 0.35f, $"one 60 Hz frame moved the flash by {maxStep}");   // a quick rise but no jump
-        // one pulse per strike (no second flicker), the strikes' own spacing (at least 6.5 s), so never three in ten seconds
+        Assert.True(maxStep <= 0.65f, $"one 60 Hz frame moved the flash by {maxStep}");   // weather-ground-1213: a split-second rise (0.04 s), still over more than one frame
+        // one pulse per strike (no second flicker): the pulse is over before the next strike can come
         Assert.Equal(WeatherPlan.StrikesIn(0, 2400).Count, pulses);
-        // the pulse is over before the next strike can come: its whole length is under half the gap
-        Assert.True(WeatherPlan.FlashRise + WeatherPlan.FlashFall < WeatherPlan.MinStrikeGap / 2);
+        Assert.True(WeatherPlan.FlashRise + WeatherPlan.FlashFall < WeatherPlan.MinStrikeGap);
         Assert.Equal(0f, WeatherPlan.FullFlash(double.NaN));
     }
 
