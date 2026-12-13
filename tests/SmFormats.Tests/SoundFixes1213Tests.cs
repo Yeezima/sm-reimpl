@@ -34,13 +34,13 @@ public class SoundFixes1213Tests
     }
 
     [Fact]
-    public void A_far_new_voice_quieter_than_every_instance_is_dropped()
+    public void A_far_new_voice_still_starts_and_takes_the_quietest_instance()
     {
         var global = Node(0x10, new InstanceLimit(2, false, true, false));
         var playing = new[] { Voice(1, 1, 1, -12f, Node(0x20), global), Voice(2, 2, 2, -15f, Node(0x21), global) };
         var d = InstanceLimiter.Decide([Node(0x22), global], 3, 3, playing, newLevel: -40f);
-        Assert.True(d.DropNew);
-        Assert.Empty(d.Kill);
+        Assert.False(d.DropNew);
+        Assert.Equal(new[] { 2 }, d.Kill);
     }
 
     [Fact]
@@ -116,6 +116,8 @@ public class SoundFixes1213Tests
         c.NoteCall(HitCallClass.Melee, "P4", 20.4);
         c.NoteDamage(4, 20.0, 15f, own: false);       // melee confirmed after the mark, 10-25 m
         c.NoteDamage(5, 30.0, 12f, own: false);       // no call: none
+        c.NoteCall(HitCallClass.BodyImpact, "P-1", 35.1);
+        c.NoteDamage(8, 35.0, 5f, own: false);        // a shot call with no attributed victim, 0.1 s after: shot
         c.NoteCall(HitCallClass.Blast, "P9", 40.1);
         c.NoteDamage(6, 40.0, 30f, own: false);       // a blast call covers any victim, 25-50 m
         c.NoteCall(HitCallClass.WorldImpact, "w1,2,3", 50.0);
@@ -123,21 +125,21 @@ public class SoundFixes1213Tests
         c.NoteDamage(1, 60.0, 0f, own: true);
         c.NoteCall(HitCallClass.Melee, "P1", 60.1);
         c.Sweep(100);
-        Assert.Equal(1, c.Count(0, DamageKind.Shot));
+        Assert.Equal(2, c.Count(0, DamageKind.Shot));
         Assert.Equal(1, c.Count(1, DamageKind.Melee));
         Assert.Equal(1, c.Count(1, DamageKind.None));
         Assert.Equal(1, c.Count(2, DamageKind.Blast));
         Assert.Equal(1, c.Count(0, DamageKind.None));
         Assert.Equal(1, c.Count(0, DamageKind.Melee, own: true));
-        Assert.Equal(2.0 / 4.0, c.CoveredShare(1), 6);
-        Assert.Contains(c.Lines(100), l => l.Contains("within 25 m: 50.0% covered"));
+        Assert.Equal(3.0 / 5.0, c.CoveredShare(1), 6);
+        Assert.Contains(c.Lines(100), l => l.Contains("within 25 m: 60.0% covered"));
     }
 
     [Fact]
     public void A_call_outside_the_window_does_not_cover_and_pending_damages_wait()
     {
         var c = new DamageCoverage();
-        c.NoteCall(HitCallClass.BodyImpact, "P3", 9.5);   // 0.5 s before: outside Before
+        c.NoteCall(HitCallClass.BodyImpact, "P3", 9.5);   // 0.5 s before: outside Before (0.4)
         c.NoteDamage(3, 10.0, 5f, own: false);
         c.Sweep(10.2);                                     // not resolved yet (After not past)
         Assert.Equal(0, c.Count(0, DamageKind.None));
