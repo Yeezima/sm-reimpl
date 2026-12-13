@@ -170,6 +170,7 @@ public sealed partial class CustomizerServices
         }
         UiKit.ReduceMotion = Settings.ReduceMotion;
         FovMath.Selected = Settings.FovDegrees;
+        FovMath.ShiftFactor = Settings.FovCameraShift;   // camera-flip-1213: FOV CAMERA SHIFT, live
         MouseSensitivity.Selected = Settings.MouseSensitivity;
         LiveOptions.Current = Settings.Options;
         NoteWindowChoice();
@@ -218,6 +219,7 @@ public sealed partial class CustomizerServices
         Settings = change(Settings);
         UiKit.ReduceMotion = Settings.ReduceMotion;
         FovMath.Selected = Settings.FovDegrees;
+        FovMath.ShiftFactor = Settings.FovCameraShift;   // camera-flip-1213: FOV CAMERA SHIFT, live
         MouseSensitivity.Selected = Settings.MouseSensitivity;
         LiveOptions.Current = Settings.Options;
         NoteWindowChoice();
