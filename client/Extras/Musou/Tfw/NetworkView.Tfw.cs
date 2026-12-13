@@ -117,14 +117,26 @@ public partial class NetworkView
 
     /// <summary>
     /// camera-flip-1213 (review S5): the pad's prompt for the orbital strike: the first controller input bound to <see cref="GameAction.OrbitalStrike"/> (default D-pad left), in capitals;
-    /// <paramref name="cell"/> gives the HUD cell's short form ("D-LEFT", as before by default). "NO BUTTON" when the action is unbound on the pad.
+    /// <paramref name="cell"/> gives the HUD cell's short form ("D-LEFT", as before by default). "NO BUTTON" when the action is unbound on the pad. Recheck R6: the label is never longer than
+    /// "D-PAD RIGHT" (11 characters; the default "D-PAD LEFT" is 10): stick clicks read L3 / R3, the rest the binding screen's short names (A, LB, RT, BACK). The cell itself does not draw the key
+    /// since 2026-11-12 (<c>AbilityCell.Key</c>); the battle panel's line does. Cached per bindings object (no allocation per HUD frame).
     /// </summary>
     internal static string TfwOrbitalPadKey(bool cell)
     {
-        foreach (var input in ControlsInput.Bindings.Inputs(BindDevice.Controller, GameAction.OrbitalStrike))
-            return cell && input.StartsWith("Pad:Dpad", System.StringComparison.Ordinal) ? "D-" + input["Pad:Dpad".Length..].ToUpperInvariant() : BindingSet.Display(input).ToUpperInvariant();
-        return "NO BUTTON";
+        var set = ControlsInput.Bindings;
+        if (ReferenceEquals(set, _orbitalKeyFor) && _orbitalKeys is { } cached) return cached[cell ? 1 : 0];
+        string full = "NO BUTTON", shortForm = "NO BUTTON";
+        foreach (var input in set.Inputs(BindDevice.Controller, GameAction.OrbitalStrike))
+        {
+            if (input.StartsWith("Pad:Dpad", System.StringComparison.Ordinal)) { string dir = input["Pad:Dpad".Length..].ToUpperInvariant(); full = "D-PAD " + dir; shortForm = "D-" + dir; }
+            else full = shortForm = input switch { "Pad:LeftStick" => "L3", "Pad:RightStick" => "R3", _ => BindingSet.Display(input).ToUpperInvariant() };
+            break;
+        }
+        _orbitalKeyFor = set; _orbitalKeys = [full, shortForm];
+        return _orbitalKeys[cell ? 1 : 0];
     }
+    static BindingSet? _orbitalKeyFor;
+    static string[]? _orbitalKeys;
 
     /// <summary>The Orks this client knows standing in position <paramref name="o"/> (its radius, <see cref="TfwHudModel.ClearingReach"/> up and down).</summary>
     int TfwOrksOn(TfwObjective o) => _musouState.CountWithin(new System.Numerics.Vector3(o.Position.X, o.Position.Y, o.Position.Z), o.Radius, TfwHudModel.ClearingReach);

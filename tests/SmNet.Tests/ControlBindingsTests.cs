@@ -569,15 +569,20 @@ public class ControlBindingsTests
         Assert.Equal(("Pad:X", "Pad:DpadLeft", "Pad:X"), (mirror.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0), mirror.Get(BindDevice.Controller, GameAction.Melee, 0), mirror.Get(BindDevice.Controller, GameAction.FlipShoulder, 0)));
         BindingSet.FromJson(mirror.ToJson(), out var mirrorNotes);
         Assert.Empty(mirrorNotes);
-        // No sequence of Swaps over every action and pad input loses a binding at the next load.
+        // Every two-step sequence of Swaps or Replaces (4 actions x 10 pad inputs x 2 choices, twice) keeps the table legal and loses nothing at the next load (recheck R4).
         var inputs = new[] { "Pad:A", "Pad:B", "Pad:X", "Pad:Y", "Pad:LeftShoulder", "Pad:RightShoulder", "Pad:DpadLeft", "Pad:DpadUp", "Pad:LT", "Pad:RT" };
-        foreach (var target in new[] { GameAction.FlipShoulder, GameAction.OrbitalStrike, GameAction.Reload, GameAction.Melee })
-            foreach (var pad in inputs)
+        var targets = new[] { GameAction.FlipShoulder, GameAction.OrbitalStrike, GameAction.Reload, GameAction.Melee };
+        var steps = (from t in targets from i in inputs from c in new[] { ConflictChoice.Swap, ConflictChoice.Replace } select (t, i, c)).ToList();
+        foreach (var first in steps)
+            foreach (var second in steps)
             {
                 var t = Fresh();
-                t.Assign(BindDevice.Controller, target, 0, pad, ConflictChoice.Swap);
-                BindingSet.FromJson(t.ToJson(), out var n);
-                Assert.True(n.Count == 0, $"{target} -> {pad}: {string.Join(" ", n)}");
+                t.Assign(BindDevice.Controller, first.t, 0, first.i, first.c);
+                t.Assign(BindDevice.Controller, second.t, 0, second.i, second.c);
+                AssertNoForbiddenDoubles(t, BindDevice.Controller);
+                var back2 = BindingSet.FromJson(t.ToJson(), out var n);
+                Assert.True(n.Count == 0, $"{first} then {second}: {string.Join(" ", n)}");
+                foreach (var a in ControlActions.All) Assert.Equal(t.Get(BindDevice.Controller, a.Action, 0), back2.Get(BindDevice.Controller, a.Action, 0));
             }
         // Giving D-pad left to a third action with Replace clears both (the player's choice).
         var both = Fresh();
