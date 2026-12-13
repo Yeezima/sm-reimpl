@@ -73,6 +73,12 @@ public sealed class WeatherCanopyTexture
         var camGame = inv * cameraGodot;
         canopy.Request(camGame.X, camGame.Y);
         var origin = OriginFor(cameraGodot.X, cameraGodot.Z);
+        if (Ready && origin != _filledFor)
+        {
+            // review N4: 1 m of hysteresis, so a camera resting on a snap line does not refill every frame
+            var wobble = OriginFor(cameraGodot.X + (origin.X > _filledFor.X ? -1f : origin.X < _filledFor.X ? 1f : 0f), cameraGodot.Z + (origin.Y > _filledFor.Y ? -1f : origin.Y < _filledFor.Y ? 1f : 0f));
+            if (wobble == _filledFor) origin = _filledFor;
+        }
         bool moved = origin != _filledFor;
         bool newer = canopy.Version != _version;
         if (!moved && !newer) return false;

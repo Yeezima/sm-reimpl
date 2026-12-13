@@ -455,7 +455,7 @@ public sealed partial class WeatherField : MultiMeshInstance3D
             vec3 d = c - centre;
             float r = length(d.xz);
             float edge = axis_fade(d.x, box.x) * ey * axis_fade(d.z, box.z) * smoothstep(hole - 2.0, hole, r) * (1.0 - smoothstep(ring - 2.0, ring, r));
-            edge *= 1.0 - smoothstep(top_y - top_soft, top_y, c.y);
+            if (top_y < 1e8) edge *= 1.0 - smoothstep(top_y - top_soft, top_y, c.y);   // review N1: no drawn top (the grit) leaves smoothstep's edges equal in 32-bit floats
             if (known && ground_band <= 0.0) edge *= smoothstep(gnd + {{WeatherFieldWrap.CanopyClearM.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)}}, gnd + {{WeatherFieldWrap.CanopyClearM.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)}} + canopy_soft, c.y - canopy_low);
             edge *= fade * clamp((keep + 0.5 * keep_soft - float(INSTANCE_ID)) / keep_soft, 0.0, 1.0);
             v_hash = fract(sin(dot(seed, vec3(12.9898, 78.233, 37.719))) * 43758.5453);

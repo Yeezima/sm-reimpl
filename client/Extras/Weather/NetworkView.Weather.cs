@@ -390,7 +390,7 @@ public partial class NetworkView
 
     /// <summary>
     /// One <c>weather flash:</c> line per strike pulse while the strike pin acts or <c>--log-sound weather</c> (which needs no audio device: it only prints): when the drawn pulse ends, the storm time it began at, the flash setting
-    /// (reduced or full), the peak sky glow alpha (reduced at most 0.06, full at most 0.30) and the peak exposure lift of the grade (reduced 0, full at most +0.09). A Thunderstorm only.
+    /// (reduced or full), the peak sky glow alpha (reduced at most 0.12 since weather-ground-1213, full at most 0.30) and the peak exposure lift of the grade (reduced 0, full at most +0.09). A Thunderstorm only.
     /// </summary>
     void WeatherFlashLog(WeatherState st)
     {
@@ -403,7 +403,7 @@ public partial class NetworkView
         else if (_wxFlashOn)
         {
             _wxFlashOn = false;
-            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherPlan.GlowMaxAlpha):F2}), exposure lift +{_wxFlashExposure:F3}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
+            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherRig.ReducedSkyFlashAlpha):F2}), exposure lift +{_wxFlashExposure:F3}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
         }
     }
 

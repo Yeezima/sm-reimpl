@@ -102,13 +102,20 @@ public static class WeatherGroundMaterial
             if (h > -1e8) {
                 dy = h - ground_ref;
                 if (step_m > 0.0) {
-                    float m = 0.0;
-                    float n0 = canopy_at(p.xz + vec2(step_m, 0.0)); if (n0 > -1e8) m = max(m, abs(n0 - h));
-                    float n1 = canopy_at(p.xz - vec2(step_m, 0.0)); if (n1 > -1e8) m = max(m, abs(n1 - h));
-                    float n2 = canopy_at(p.xz + vec2(0.0, step_m)); if (n2 > -1e8) m = max(m, abs(n2 - h));
-                    float n3 = canopy_at(p.xz - vec2(0.0, step_m)); if (n3 > -1e8) m = max(m, abs(n3 - h));
-                    v_vis = 1.0 - smoothstep(0.6, 1.6, m);
+                    // review S4: a soft edge: twelve samples (three radii up to step_m, four directions) each count how level the ground is there; the card's alpha is their mean, so it fades as it nears a ledge, wall or prop
+                    float sum = 0.0;
+                    for (int k = 1; k <= 3; k++) {
+                        float r = step_m * float(k) / 3.0;
+                        for (int q = 0; q < 4; q++) {
+                            vec2 o = q == 0 ? vec2(r, 0.0) : (q == 1 ? vec2(-r, 0.0) : (q == 2 ? vec2(0.0, r) : vec2(0.0, -r)));
+                            float nh = canopy_at(p.xz + o);
+                            sum += nh > -1e8 ? 1.0 - smoothstep(0.4, 2.0, abs(nh - h)) : 1.0;
+                        }
+                    }
+                    v_vis = smoothstep(0.15, 0.85, sum / 12.0);
                 }
+            } else if (canopy_on > 0.5) {
+                v_vis = 0.0;   // review B1: with the canopy the emitter's layout height is fixed, so a particle in a column not known yet has no ground to stand on: hidden until its tile is built
             }
             mat4 mat_world = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]), vec4(p.x, p.y + dy, p.z, 1.0));
             mat_world = mat_world * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));

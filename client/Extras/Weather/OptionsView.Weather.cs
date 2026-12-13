@@ -12,6 +12,6 @@ public sealed partial class OptionsView
     {
         if (!ContentExtras.Compiled) return;
         Choice("Storm lightning", ["REDUCED", "FULL"], WeatherSettings.FullFlash ? 1 : 0, i => WeatherSettings.FullFlash = i == 1,
-            "Warfront's Thunderstorm only. REDUCED is a faint glow in the sky, wind and thunder, with no change to the picture's brightness. FULL adds brighter lightning flashes that briefly light the street (one flash per strike, at least 6 seconds apart, never a strobe).");
+            "Thunderstorm lightning. REDUCED is a soft flash of light from above and a faint glow in the sky. FULL is a brighter flash that briefly lights the street. Strikes sometimes come in quick bursts, never more than three flashes in a second.");
     }
 }

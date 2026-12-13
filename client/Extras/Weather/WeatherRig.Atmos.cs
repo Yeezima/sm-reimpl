@@ -81,7 +81,8 @@ public sealed partial class WeatherRig
         if (!on) return;
         float ground = groundY ?? cameraAt.Y - 1.8f;
         float dt = (float)Math.Clamp(GetProcessDeltaTime(), 0.0, 0.25);
-        if (float.IsNaN(_fogBase) || ground < _fogBase || Math.Abs(ground - _fogBase) > 30f) _fogBase = ground;
+        if (CanopyActive) _fogBase = GroundLayout(ground);   // review B1: a fixed layout height with the canopy (the cards lie on their own columns; a base that followed the player moved every live card)
+        else if (float.IsNaN(_fogBase) || ground < _fogBase || Math.Abs(ground - _fogBase) > 30f) _fogBase = ground;
         else _fogBase = Math.Min(ground, _fogBase + FogRiseMps * dt);
         _fog.GlobalPosition = new Vector3(cameraAt.X, _fogBase + FogBandM * 0.5f, cameraAt.Z);
         if (_fogMaterial is not null) WeatherGroundMaterial.SetCanopy(_fogMaterial, Canopy, _fogBase);   // the cards were laid out on the fog's base; the shader moves each to its column's canopy
@@ -175,7 +176,7 @@ public sealed partial class WeatherRig
         bool cover = !CanopyActive && Shelter >= WeatherShelterMix.NearOffAbove;
         _dust.Emitting = on && !cover;
         if (!on) return;
-        float ground = groundY ?? cameraAt.Y - 1.8f;
+        float ground = GroundLayout(groundY ?? cameraAt.Y - 1.8f);   // review B1: a fixed layout height with the canopy
         if (_dustMaterial is not null) WeatherGroundMaterial.SetCanopy(_dustMaterial, Canopy, ground);   // weather-ground-1213: each sheet on its own column's ground
         float yaw = WeatherPlan.WindYaw(st.Id);
         var windDir = new Vector3(MathF.Cos(yaw), 0f, MathF.Sin(yaw));
