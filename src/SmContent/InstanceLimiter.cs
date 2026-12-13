@@ -43,9 +43,10 @@ public static class InstanceLimiter
     public const float TieDb = 2f;
 
     /// <summary>
-    /// The decision with the audibility ranking (sounds-bubble-1213 A1, client default; <c>--old-instance-limits</c> passes no level and gets the data's age rule alone): at a node's limit the
-    /// quietest of the instances and the new voice (<paramref name="newLevel"/>, dB at the listener; an instance's level is its loudest voice's) is the one to go, so a far impact no longer cuts a near
-    /// one; the data's rule breaks ties (<see cref="TieDb"/>). Null <paramref name="newLevel"/>: exactly <see cref="Decide(IReadOnlyList{VoiceNode}, ulong, long, IReadOnlyList{Playing})"/>.
+    /// The decision with the audibility ranking (sounds-bubble-1213 A1, client default; <c>--old-instance-limits</c> passes no level and gets the data's age rule alone): at a kill-oldest node's
+    /// limit the least audible playing instance is killed (an instance's level is its loudest voice's, dB at the listener), not the oldest, so a far impact no longer cuts a near one, and the new
+    /// voice still starts; among instances within <see cref="TieDb"/> of the quietest the oldest goes (the data's rule). A kill-newest node drops the new voice as the data says unless it is louder
+    /// than the quietest instance by more than the tie (<paramref name="newLevel"/>), which is then killed instead. Null <paramref name="newLevel"/>: exactly <see cref="Decide(IReadOnlyList{VoiceNode}, ulong, long, IReadOnlyList{Playing})"/>.
     /// </summary>
     public static LimitDecision Decide(IReadOnlyList<VoiceNode> chain, ulong emitter, long post, IReadOnlyList<Playing> playing, float? newLevel)
     {
@@ -67,8 +68,6 @@ public static class InstanceLimiter
                 while (instances.Count >= limit.Max && instances.Count > 0)
                 {
                     float quietest = instances.Min(i => i.Level);
-                    if (level < quietest - TieDb)
-                        return new LimitDecision(true, [], $"limit {limit.Max} of node {node.Id:x8}: the new voice ({level:0} dB) is the least audible (quietest instance {quietest:0} dB): dropped", []);
                     if (limit.KillNewest && level <= quietest + TieDb)
                         return new LimitDecision(true, [], $"limit {limit.Max} of node {node.Id:x8} reached (kill newest, tie at {level:0} dB): new voice dropped", []);
                     // The oldest of the instances as quiet as the quietest (within the tie) goes; when the new voice ties with them and is older still, it is the one dropped (the age rule).

@@ -14,14 +14,16 @@ public enum DamageKind
 /// <summary>
 /// sounds-bubble-1213 A0 (test aid, engine-free; part of <c>--sound-hit-audit</c>): the ground truth the client already has, every damage a player takes (another player's damage mark change,
 /// protocol 71; the own player's shield plus health falling), against the on-hit sound calls (<see cref="HitSoundAudit"/>): a damage is <b>covered</b> when a call names its victim within
-/// <see cref="Before"/> .. <see cref="After"/> of it (a blast call covers any victim in that window). Counted by distance from the listener (<see cref="Bands"/>) and by the kind of the covering
+/// <see cref="Before"/> .. <see cref="After"/> of it (a blast call covers any victim in that window; a shot call with no attributed victim any victim within <see cref="Unattributed"/>). Counted by distance from the listener (<see cref="Bands"/>) and by the kind of the covering
 /// call; plus, per call, its first voice's level when it took a player and <see cref="ProbeAfter"/> later (a crunch tail, a limit kill or a steal shows there), and the inferred-melee counters.
 /// <c>DAMAGE-COVERAGE</c> lines every 10 s and at the end. Windows and the -45 dB bar are ours.
 /// </summary>
 public sealed class DamageCoverage
 {
     /// <summary>A call may come this long before the damage shows (an own prediction, a shot record released ahead of the snapshot that carries the mark).</summary>
-    public const double Before = 0.3;
+    public const double Before = 0.4;
+    /// <summary>A shot call whose victim the client could not attribute (its end matched no shown body) covers any damage within this many seconds either side (the same shot record and mark).</summary>
+    public const double Unattributed = 0.25;
     /// <summary>... or this long after it (an inferred melee hit confirmed by the mark; the snapshot order).</summary>
     public const double After = 0.5;
     /// <summary>Seconds after a call's first voice took a player at which its level is read again.</summary>
@@ -131,6 +133,7 @@ public sealed class DamageCoverage
             if (c.Victim == d.Victim && !c.Silent) return c.Kind;   // a sounding call naming the victim wins
             if (c.Victim == d.Victim) { if (best == DamageKind.None) best = DamageKind.Silent; continue; }
             if (c.Victim < 0 && c.Kind == DamageKind.Blast && !c.Silent) best = DamageKind.Blast;
+            else if (c.Victim < 0 && c.Kind == DamageKind.Shot && !c.Silent && Math.Abs(dt) <= Unattributed && best is DamageKind.None or DamageKind.Silent) best = DamageKind.Shot;
         }
         return best;
     }
