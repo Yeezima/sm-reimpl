@@ -390,8 +390,9 @@ public partial class NetworkView
         // barrel-shots-1213: the limit is the aim ray's (BarrelShots.AimOriginLimit: 2.0 m where the weapon in hand has a muzzle row, owner "Raise the limit"; else the body's 1.5 m), held over a
         // moment without a row (a weapon switch, an empty hand) so the camera does not pop (review S10, FovMath.HoldOriginLimit).
         float shoulder = _shoulder.Side, shoulderDir = shoulder < 0f ? -1f : 1f;
-        bool rowApplies = !BarrelShots.Active(_config) || MuzzleTable.Row(_config, me) is not null;
-        float originLimit = FovMath.HoldOriginLimit(BarrelShots.AimOriginLimit(me, _config), rowApplies, HashCode.Combine(me.Alive, me.Class, me.Team), ref _originLimitHold);
+        bool rowUnderRule = BarrelShots.Active(_config) && MuzzleTable.Row(_config, me) is not null;
+        float originLimit = FovMath.HoldOriginLimit(FovMath.CameraOriginLimit(rowUnderRule, BarrelShots.AimOriginLimit(me, _config), _config.MaxShotOriginOffset),
+            rowUnderRule || !BarrelShots.Active(_config), HashCode.Combine(me.Alive, me.Class, me.Team), ref _originLimitHold);
         float fovShift = FovMath.LimitShift(FovMath.CameraShift(fovScale, FovShiftOverride ?? FovMath.ShiftFactor) * (scoped ? 1f - w : 1f), shoulderDir * cam.X, cam.Y * MathF.Sin(pitch) - (cam.Z - _config.EyeHeight) * MathF.Cos(pitch), originLimit - FovMath.OriginMargin, shoulderDir);
         if (shoulder == 1f) { cam.X += fovShift; pivot.X += fovShift; }   // the right shoulder: the camera of before, to the bit
         else { cam.X = shoulder * (cam.X + fovShift); pivot.X = shoulder * (pivot.X + fovShift); }

@@ -642,4 +642,47 @@ public class BarrelShotTests
         }
         else Assert.True(hits.Any(h => h.Target == 2 && h.Cone && h.HealthDamage > 0f), $"melta at {distance} m (rule {rule}): no cone hit");
     }
+
+    /// <summary>
+    /// Recheck N1 (lead 58): at close range the shot leaves the crosshair ray, but the barrel's cover still counts: the end of a wall between the players that the crosshair ray passes to its right
+    /// and the line from the muzzle to the aim point meets blocks a plasma pistol bolt (it goes off on the wall); the restore switch's camera ray hits.
+    /// </summary>
+    [Fact]
+    public void At_close_range_cover_in_front_of_the_barrel_still_takes_the_shot()
+    {
+        var w = Launcher(Bolt) with { Name = "test_plasma_pistol" };
+        var c = Tough(new SimConfig { Weapons = [w], Classes = [new ClassLoadout("test", 0, -1, [])] });
+        var target = new Vector3(0.6f, 2.5f, 0f);
+        var probe = Make(c, null, Vector3.Zero, target);
+        var s = probe.Players[1];
+        var head = Chest(target, c);
+        var input = OrbitCrosshair(s, c, head);
+        AimTargets body = (o, d, max) => Combat.HitTest(o, d, target, c, max, MathF.PI) is { Zone: not HitZone.None } h ? h.Distance : null;
+        var open = BarrelShots.Ray(s, input, c, null, body, w.MaxRange, null, 0f, 0f, projectileView: true)!.Value;
+        Assert.True(open.Fallback);   // the close-range branch
+        // A wall across +Y halfway between the muzzle and the aim point, from far left to an end between the muzzle-to-aim-point line (left) and the crosshair ray (right) there.
+        var muzzle = BarrelShots.Muzzle(s, input.Yaw, input.Pitch, c)!.Value;
+        float y = (muzzle.Y + open.AimPoint.Y) / 2f;
+        float At(Vector3 from, Vector3 to) => from.X + (to.X - from.X) * (y - from.Y) / (to.Y - from.Y);
+        var aimOrigin = BarrelShots.AimOrigin(s, input, c, null);
+        float barrelX = At(muzzle, open.AimPoint), crosshairX = At(aimOrigin, open.AimPoint);
+        Assert.True(muzzle.Y < y && barrelX + 0.05f < crosshairX, $"muzzle {muzzle}, barrel line {barrelX:F2} m, crosshair {crosshairX:F2} m at the wall");
+        var crate = Level(WallAcross(y, -3f, (barrelX + crosshairX) / 2f, 4f));
+        var ray = BarrelShots.Ray(s, input, c, crate, body, w.MaxRange, null, 0f, 0f, projectileView: true)!.Value;
+        Assert.True(ray.Blocked);
+        Assert.Equal(y, ray.BlockPoint.Y, 1e-3f);
+
+        List<HitEvent> Fire(SimConfig config)
+        {
+            var world = Make(config, crate, Vector3.Zero, target);
+            var hits = new List<HitEvent>();
+            world.Step(id => id == 1 ? OrbitCrosshair(world.Players[1], config, head) : Idle());
+            hits.AddRange(world.LastHits);
+            for (int k = 0; k < 20; k++) { world.Step(_ => Idle()); hits.AddRange(world.LastHits); }
+            return hits;
+        }
+        Assert.DoesNotContain(Fire(c), h => h.Target == 2);
+        var old = Fire(c with { BarrelShots = false });
+        Assert.True(old.Any(h => h.Target == 2 && !h.Splash), $"old rule: {old.Count} hits; wall at y {y:F2}, end x {(barrelX + crosshairX) / 2f:F2}, crosshair x {crosshairX:F2}, aim point {open.AimPoint}, aim origin {aimOrigin}");
+    }
 }

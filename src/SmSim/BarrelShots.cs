@@ -15,9 +15,10 @@ public delegate float? AimTargets(Vector3 origin, Vector3 direction, float maxDi
 /// less than <see cref="BarrelShots.NearAimMetres"/> ahead of the muzzle, or the turn toward it passes the <see cref="SimConfig.ShotConeDegrees"/> bound): a hit-scan shot's line runs parallel to the
 /// crosshair ray; a cone or projectile (<see cref="BarrelShots.Ray"/>) leaves the crosshair ray itself, at its point abreast of the muzzle (never beyond the aim point), along it.
 /// <paramref name="Abreast"/>: for such a cone or projectile, how far that launch point lies ahead of the aim ray's origin along the aim ray, metres (the cone counts its coverage from the aim ray's
-/// origin, so nothing between it and the launch point is dropped); 0 otherwise.
+/// origin, so nothing between it and the launch point is dropped); 0 otherwise. <paramref name="BlockFrom"/>: for a blocked shot, where the blocked line starts (the eye for a muzzle the eye cannot
+/// see, the muzzle for cover in front of the barrel); a blocked projectile launches just short of <paramref name="BlockPoint"/> back toward it.
 /// </summary>
-public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vector3 AimPoint, bool Blocked, Vector3 BlockPoint, bool Fallback, float Abreast = 0f);
+public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vector3 AimPoint, bool Blocked, Vector3 BlockPoint, bool Fallback, float Abreast = 0f, Vector3 BlockFrom = default);
 
 /// <summary>
 /// Barrel shots (barrel-shots-1213; owner 2026-12-13: "Real path from barrel", "Hit the cover, no mark", "All modes, switch kept"; rule ours, no evidence of the 2011 game's own rule):
@@ -45,7 +46,7 @@ public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vecto
 public static class BarrelShots
 {
     /// <summary>The rule's version in the config hash: raise it on any rule or <see cref="MuzzleTable"/> change.</summary>
-    public const int Version = 4;   // 2: T0's measured table (8 families, pitch gain, no Orks), the hit-scan parallax rule, the wall-hug clamp; 3: the autocannon rows (T2), the aim ray's own origin cut (MaxAimOriginOffset); 4 (review repair, lead 58): close range abreast of the muzzle (AbreastMargin), a blocked projectile steps back along the eye-to-muzzle line, Warfront's enemies on the aim ray and the who-ray for added content
+    public const int Version = 5;   // 5 (recheck N1, lead 58): the close-range branch checks the barrel's cover (muzzle to the launch point and to the aim point); 2: T0's measured table (8 families, pitch gain, no Orks), the hit-scan parallax rule, the wall-hug clamp; 3: the autocannon rows (T2), the aim ray's own origin cut (MaxAimOriginOffset); 4 (review repair, lead 58): close range abreast of the muzzle (AbreastMargin), a blocked projectile steps back along the eye-to-muzzle line, Warfront's enemies on the aim ray and the who-ray for added content
     /// <summary>
     /// The farthest the aim (crosshair) ray's origin may lie from the eye for a shot under this rule, metres (ours; owner 2026-12-13 "Raise the limit": the camera slider's 3.00x shift of about 1.0 m
     /// at 120 degrees, on either shoulder). Applies only where the shot leaves a muzzle (<see cref="AimOriginLimit"/>): the aim ray then only picks the aim point (and for hit-scan who is hit), while
@@ -152,8 +153,26 @@ public static class BarrelShots
         var reachOut = muzzle - eye;
         float length = reachOut.Length();
         if (world is not null && length > 1e-4f && world.Weapons.Raycast(eye, reachOut / length, length) is { } wall && wall.Distance < length)
-            return new BarrelRay(muzzle, direction, aimPoint, true, wall.Point, fallback);
+            return new BarrelRay(muzzle, direction, aimPoint, true, wall.Point, fallback, 0f, eye);
+        // Close range (review N1, lead 58): the shot leaves the crosshair ray, not the gun, so the barrel's cover is checked as for hit-scan: level weapon collision (props under the shot's pierce
+        // rules) between the muzzle and the launch point, or between the muzzle and the aim point, blocks it there (a projectile goes off on it, a cone hits it). The nearer cover wins.
+        if (fallback && world is not null && CoverFrom(world, muzzle, launch, aimPoint, pierce) is { } cover)
+            return new BarrelRay(muzzle, direction, aimPoint, true, cover, fallback, 0f, muzzle);
         return new BarrelRay(launch, direction, aimPoint, false, default, fallback, abreast);
+    }
+
+    /// <summary>The nearest level weapon collision on the lines from <paramref name="muzzle"/> to <paramref name="launch"/> and to <paramref name="aimPoint"/> (pierce rules as the shot's), or null.</summary>
+    static Vector3? CoverFrom(CollisionWorld world, Vector3 muzzle, Vector3 launch, Vector3 aimPoint, PierceSpec? pierce)
+    {
+        Vector3? best = null;
+        float bestAt = float.MaxValue;
+        foreach (var to in new[] { launch, aimPoint })
+        {
+            var line = to - muzzle;
+            float span = line.Length();
+            if (span > 2e-3f && world.TraceShot(muzzle, line / span, span - 1e-3f, pierce).Stop is { } stop && stop.Distance < bestAt) { bestAt = stop.Distance; best = stop.Point; }
+        }
+        return best;
     }
 
     /// <summary>
@@ -183,10 +202,10 @@ public static class BarrelShots
         var reachOut = muzzle - eye;
         float length = reachOut.Length();
         if (length > 1e-4f && world.Weapons.Raycast(eye, reachOut / length, length) is { } wall && wall.Distance < length)
-            return new BarrelRay(muzzle, direction, aimPoint, true, wall.Point, fallback);
+            return new BarrelRay(muzzle, direction, aimPoint, true, wall.Point, fallback, 0f, eye);
         float span = toward.Length();
         if (span > 2e-3f && world.TraceShot(muzzle, toward / span, span - 1e-3f, pierce).Stop is { } cover)
-            return new BarrelRay(muzzle, direction, aimPoint, true, cover.Point, fallback);
+            return new BarrelRay(muzzle, direction, aimPoint, true, cover.Point, fallback, 0f, muzzle);
         return new BarrelRay(muzzle, direction, aimPoint, false, default, fallback);
     }
 

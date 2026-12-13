@@ -326,6 +326,20 @@ public class FovMathTests
         Assert.Null(MuzzleTable.Row(unarmed, bare));
         Assert.Equal(unarmed.MaxShotOriginOffset, BarrelShots.AimOriginLimit(bare, unarmed));
     }
+
+    /// <summary>Recheck N2: only a muzzle row under the rule widens the camera's limit; a body with its own cut (the Musou Dreadnought's 8 m) and every body without a row keep the config's 1.5 m.</summary>
+    [Fact]
+    public void OnlyAMuzzleRowUnderTheRuleWidensTheCamerasLimit()
+    {
+        var c = new SimConfig();
+        Assert.Equal(2.0f, FovMath.CameraOriginLimit(true, 2.0f, c.MaxShotOriginOffset));
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.CameraOriginLimit(false, 8f, c.MaxShotOriginOffset));   // the Dreadnought's own cut is not the camera's
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.CameraOriginLimit(false, c.MaxShotOriginOffset, c.MaxShotOriginOffset));
+        // Held over a moment without a row, a body that never had one stays at the config's limit.
+        var hold = new FovMath.OriginLimitHold();
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.HoldOriginLimit(FovMath.CameraOriginLimit(false, 8f, c.MaxShotOriginOffset), false, 3, ref hold));
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.HoldOriginLimit(FovMath.CameraOriginLimit(false, 8f, c.MaxShotOriginOffset), false, 3, ref hold));
+    }
 }
 
 static class FovTestExtensions

@@ -211,7 +211,8 @@ public sealed partial class World
             {
                 direction = barrel.Direction;
                 // A blocked barrel steps back along the eye-to-muzzle line (review S3: along the barrel direction the point could stay on a surface running beside the gun and fly on).
-                var reachOut = barrel.Origin - Combat.EyePosition(state, Config);
+                // Recheck N1: back toward where the blocked line starts (the eye, or the muzzle for cover in front of the barrel at close range).
+                var reachOut = barrel.BlockPoint - barrel.BlockFrom;
                 var back = reachOut.LengthSquared() > 1e-8f ? Vector3.Normalize(reachOut) : barrel.Direction;
                 origin = barrel.Blocked ? barrel.BlockPoint - back * BarrelShots.BlockedLaunchBack : barrel.Origin;
             }
