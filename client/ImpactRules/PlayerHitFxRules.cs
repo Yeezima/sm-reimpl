@@ -121,6 +121,45 @@ public static class PlayerHitFxRules
     public static bool MarkerIgnoresCase(bool oldLook) => !oldLook;
 
     /// <summary>
+    /// hit-glows-1213 (review S1): the size factor of an armour-hit effect. The hit-point effect (and, with <paramref name="oldLook"/>, every effect) takes <paramref name="grown"/>, the on-hit
+    /// particle scale that keeps it visible at range (<c>HitFxScaleRules.ParticleScale</c>: x1.3, grown up to x3 with distance); the marker glows take only <paramref name="brightness"/> (x1.3):
+    /// a glow round the shoulders grown with range would read as a bubble again (the break effect on the same bone is not grown either). A data scale of 0 or less counts as 1.
+    /// </summary>
+    public static float ArmourHitEffectScale(bool atHitPoint, bool oldLook, float dataScale, float grown, float brightness) =>
+        (dataScale <= 0f ? 1f : dataScale) * (atHitPoint || oldLook ? grown : brightness);
+
+    /// <summary>hit-glows-1213 (review N1): the armour state a projectile detonation on a body shows: what the client's armour tracker knows (red set when it saw the armour down), else up (M38's rule).</summary>
+    public static bool DetonationArmourUp(bool? known) => known ?? true;
+
+    /// <summary>
+    /// hit-glows-1213 (review N4): at most one set of marker glows per victim and colour every <see cref="Seconds"/> (ours), so the first red set after a break is not swallowed by a yellow set
+    /// just before it.
+    /// </summary>
+    public sealed class ArmourGlowCap
+    {
+        /// <summary>The cap's window (ours, unchanged from the single cap of before).</summary>
+        public const double Seconds = 0.15;
+        readonly System.Collections.Generic.Dictionary<(int Victim, bool Up), double> _at = new();
+
+        /// <summary>The number of (victim, colour) entries kept.</summary>
+        public int Count => _at.Count;
+
+        /// <summary>Whether a set of glows of this colour may show on <paramref name="victim"/> now; a pass stamps the time.</summary>
+        public bool TryPass(int victim, bool up, double now)
+        {
+            if (_at.TryGetValue((victim, up), out var last) && now - last < Seconds) return false;
+            _at[(victim, up)] = now;
+            return true;
+        }
+
+        /// <summary>Drops the entries of victims <paramref name="gone"/> names (players who left).</summary>
+        public void Forget(System.Predicate<int> gone)
+        {
+            foreach (var key in System.Linq.Enumerable.ToList(_at.Keys)) if (gone(key.Victim)) _at.Remove(key);
+        }
+    }
+
+    /// <summary>
     /// The skeleton bone a data marker names: the bone with exactly that name, else (with <paramref name="ignoreCase"/>) the first bone whose name differs only in case; -1 when none.
     /// Markers with no bone of their own (<c>fx_l_thigh</c>, <c>fx_head</c> ...) stay -1 either way.
     /// </summary>

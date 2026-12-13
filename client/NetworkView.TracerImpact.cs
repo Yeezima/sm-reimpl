@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using SmClient.Bullets;
+using SmClient.ImpactRules;
 using SmNet;
 using SmSim;
 using Num = System.Numerics;
@@ -42,7 +43,7 @@ public partial class NetworkView
     /// <summary>
     /// fx/tracers-impact: a weapon projectile that went off on a player's body (within <see cref="DirectHitReach"/> of a shown player's axis, between the feet and the head) shows the body hit when
     /// it arrives: the armour-hit glow and the model's flash, as a ray hit does (<c>FxImpact</c>). Before, an own charged shot drew them when fired (traced like a ray) and other players' never did.
-    /// The armour state is not on a detonation: unknown, so the armour variant plays (M38's rule).
+    /// The armour state is not on a detonation: the client's armour tracker decides (hit-glows-1213: down plays the red set), unknown plays the armour variant (M38's rule).
     /// </summary>
     void DetonationBodyHit(ProjectileView d)
     {
@@ -59,7 +60,7 @@ public partial class NetworkView
         var pos = ToGodot(d.Position);
         var toBody = ToGodot(feet with { Z = d.Position.Z }) - pos;
         var dir = toBody.LengthSquared() > 1e-4f ? toBody.Normalized() : Vector3.Down;
-        if (HitFxDrawn(ShotHit.Body, ProjectileWargear(d), victim)) FxArmourHit(true, pos, dir, victim, 0.0);   // classic-no-player-hit-fx: none in Classic PvP (the explosion itself is the world's and stays)
+        if (HitFxDrawn(ShotHit.Body, ProjectileWargear(d), victim)) FxArmourHit(PlayerHitFxRules.DetonationArmourUp(_armourFlash.ArmourUp(victim, _connectedFor)), pos, dir, victim, 0.0);   // hit-glows-1213 review N1: the red set on armour the client knows is down   // classic-no-player-hit-fx: none in Classic PvP (the explosion itself is the world's and stays)
         CharacterFlashHit(victim, null, pos);
         _detonationBodyHits++;
     }

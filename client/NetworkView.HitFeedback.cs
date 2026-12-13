@@ -163,7 +163,8 @@ public partial class NetworkView
 
     // ---- the victim's own effects ----
 
-    readonly Dictionary<int, double> _fxArmourFxAt = new();
+    readonly PlayerHitFxRules.ArmourGlowCap _armourGlowCap = new();   // hit-glows-1213 review N4: one 0.15 s cap per victim and colour
+    readonly Dictionary<(ulong Skeleton, string Marker), int> _markerBones = new();   // hit-glows-1213 review S3: case-ignored marker lookups, once per skeleton and marker
     int _fxArmourFx;
 
     int _armourBubblesSkipped;
@@ -182,9 +183,14 @@ public partial class NetworkView
         int bone = skeleton.FindBone(marker);
         if (bone < 0 && ignoreCase)
         {
-            var names = new string[skeleton.GetBoneCount()];
-            for (int i = 0; i < names.Length; i++) names[i] = skeleton.GetBoneName(i);
-            bone = PlayerHitFxRules.MarkerBone(names, marker, ignoreCase: true);
+            var key = (skeleton.GetInstanceId(), marker);
+            if (!_markerBones.TryGetValue(key, out bone))
+            {
+                var names = new string[skeleton.GetBoneCount()];
+                for (int i = 0; i < names.Length; i++) names[i] = skeleton.GetBoneName(i);
+                if (_markerBones.Count > 512) _markerBones.Clear();   // skeletons of players who left
+                _markerBones[key] = bone = PlayerHitFxRules.MarkerBone(names, marker, ignoreCase: true);
+            }
         }
         if (bone < 0) return null;
         return () => GodotObject.IsInstanceValid(c) && GodotObject.IsInstanceValid(skeleton) && c.IsInsideTree() ? ((skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(bone)).Origin, Basis.Identity) : null;
@@ -201,17 +207,15 @@ public partial class NetworkView
         if (_catalogue is null || _fx is null || _client is null) return;
         bool own = victim == _client.PlayerId;
         var plays = up ? _catalogue.Player.ArmourHit : _catalogue.Player.ArmourInactiveHit;
-        bool glows = victim >= 0 && !own && _connectedFor - _fxArmourFxAt.GetValueOrDefault(victim, double.NegativeInfinity) >= 0.15;   // at most a set of glows per 0.15 s and victim
-        if (glows)
-        {
-            _fxArmourFxAt[victim] = _connectedFor;
-            if (_fxArmourFxAt.Count > 24) foreach (var gone in _fxArmourFxAt.Keys.Where(id => id != _client.PlayerId && !_remotes.ContainsKey(id)).ToList()) _fxArmourFxAt.Remove(gone);   // players who left
-        }
+        bool glows = victim >= 0 && !own && _armourGlowCap.TryPass(victim, up, _connectedFor);   // at most a set of glows per 0.15 s, victim and colour
+        if (glows && _armourGlowCap.Count > 48) _armourGlowCap.Forget(id => id != _client.PlayerId && !_remotes.ContainsKey(id));   // players who left
         bool oldLook = OldArmourHitFxFlag, ignoreCase = PlayerHitFxRules.MarkerIgnoresCase(oldLook);
         int drawn = 0, skipped = 0;
+        float grown = HitFxParticleScale(end);
         foreach (var p in plays)
         {
-            float scale = (p.Scale <= 0f ? 1f : p.Scale) * HitFxParticleScale(end);   // onhit-range-intensity: kept at range, x1.3
+            // onhit-range-intensity: the hit point kept at range, x1.3; hit-glows-1213 review S1: the marker glows only x1.3, never grown with range (as the break effect on the same bone)
+            float scale = PlayerHitFxRules.ArmourHitEffectScale(p.TriggerPoint == "hitpoint", oldLook, p.Scale, grown, HitFxBrightness);
             if (p.TriggerPoint == "hitpoint")
             {
                 if (own) continue;

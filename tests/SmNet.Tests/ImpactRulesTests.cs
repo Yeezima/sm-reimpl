@@ -601,6 +601,45 @@ public class PlayerHitFxRulesTests
     [Fact]
     public void An_exact_name_wins_over_a_case_twin() =>
         Assert.Equal(1, PlayerHitFxRules.MarkerBone(["Spine", "spine"], "spine", ignoreCase: true));
+
+    // hit-glows-1213 review: S1 (no range growth on the marker glows), N1 (detonation colour), N4 (one cap per colour)
+
+    [Theory]
+    [InlineData(1f)]     // close: no growth
+    [InlineData(2.6f)]   // about 30 m at a 70 degree view
+    [InlineData(3f)]     // the growth's ceiling
+    public void Marker_glows_are_never_grown_with_range_the_hit_point_is(float grown)
+    {
+        Assert.Equal(0.5f * 1.3f, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: false, oldLook: false, dataScale: 0.5f, grown, brightness: 1.3f), 5);
+        Assert.Equal(grown, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: true, oldLook: false, dataScale: 1f, grown, brightness: 1.3f), 5);
+        Assert.Equal(0.5f * grown, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: false, oldLook: true, dataScale: 0.5f, grown, brightness: 1.3f), 5);   // the old look keeps its growth
+    }
+
+    [Fact]
+    public void A_data_scale_of_zero_counts_as_one() =>
+        Assert.Equal(1.3f, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: false, oldLook: false, dataScale: 0f, grown: 2f, brightness: 1.3f), 5);
+
+    [Theory]
+    [InlineData(null, true)]    // never seen hit: the armour set (M38's rule)
+    [InlineData(true, true)]
+    [InlineData(false, false)]  // armour known down: the red set
+    public void A_detonation_shows_the_colour_the_tracker_knows(bool? known, bool up) =>
+        Assert.Equal(up, PlayerHitFxRules.DetonationArmourUp(known));
+
+    [Fact]
+    public void The_glow_cap_holds_each_colour_apart()
+    {
+        var cap = new PlayerHitFxRules.ArmourGlowCap();
+        Assert.True(cap.TryPass(4, up: true, now: 1.00));
+        Assert.False(cap.TryPass(4, up: true, now: 1.10));    // same colour within 0.15 s
+        Assert.True(cap.TryPass(4, up: false, now: 1.05));    // the first red set after a break is not swallowed
+        Assert.False(cap.TryPass(4, up: false, now: 1.15));
+        Assert.True(cap.TryPass(4, up: true, now: 1.16));     // past 0.15 s
+        Assert.True(cap.TryPass(5, up: true, now: 1.10));     // another victim
+        cap.Forget(id => id == 4);
+        Assert.Equal(1, cap.Count);
+        Assert.True(cap.TryPass(4, up: true, now: 1.17));
+    }
 }
 
 /// <summary>onhit-range-intensity (owner, 2026-11-13): the hit effects keep their size on screen at range and are 30 % stronger.</summary>
