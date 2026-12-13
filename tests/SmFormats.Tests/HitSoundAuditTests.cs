@@ -130,4 +130,13 @@ public class HitVoiceRulesTests
     [InlineData(false, true, true, false)]   // --old-hit-steal
     public void A_hit_thief_passes_over_other_hits_first(bool on, bool thiefIsHit, bool candidateIsHit, bool expected) =>
         Assert.Equal(expected, HitVoiceRules.PassOver(on, thiefIsHit, candidateSounded: true, candidateIsHit));
+
+    [Theory]
+    [InlineData(true, true, 5f, true)]      // sounds-bubble-1213 round 3: a near hit steals even from a louder voice
+    [InlineData(true, true, 25f, true)]     // the band edge is near
+    [InlineData(true, true, 25.1f, false)]  // a far hit keeps the quieter-newcomer rule
+    [InlineData(true, false, 5f, false)]    // a plain voice keeps it
+    [InlineData(false, true, 5f, false)]    // --old-hit-steal
+    public void A_near_hit_steals_whatever_the_level(bool on, bool thiefIsHit, float distance, bool expected) =>
+        Assert.Equal(expected, HitVoiceRules.StealsWhateverLevel(on, thiefIsHit, distance));
 }

@@ -34,6 +34,12 @@ public static class HitVoiceRules
     public static bool ProtectsNear(bool victimIsHit, float victimDistance, bool thiefIsHit, float thiefDistance) =>
         victimIsHit && victimDistance <= NearM && !(thiefIsHit && thiefDistance <= NearM);
 
+    /// <summary>
+    /// sounds-bubble-1213 round 3 (same-match measurement: near hit voices turned away by the quieter-newcomer rule): an on-hit newcomer within <see cref="NearM"/> steals a player even from a
+    /// louder voice (the rule that a clearly quieter newcomer fails applies to far hits and every other voice). <c>--old-steal-level</c> turns the whole level rule off.
+    /// </summary>
+    public static bool StealsWhateverLevel(bool on, bool thiefIsHit, float thiefDistance) => on && thiefIsHit && thiefDistance <= NearM;
+
     /// <summary>Whether a starting voice takes a player whatever the data's priority: it is an on-hit voice and the on-hit voices of its kind are within the bound.</summary>
     public static bool Overrides(bool on, bool thiefIsHit, int heldHits, bool positioned) => on && thiefIsHit && heldHits <= CapOf(positioned);
 
