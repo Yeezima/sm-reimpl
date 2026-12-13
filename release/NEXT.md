@@ -12,3 +12,5 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 
 - On the scoreboard, a bot's skill dots no longer touch the letters of its name: the name and its dots now sit together in the middle of the row.
 - Bots in Annihilation and Seize Ground no longer run straight at an enemy they know about: they swing wide to a side angle or come round corners in an arc, while bots taking a point in Seize Ground still head for it.
+- Your saved sound mix (the F7 sound panel) has been reset to the defaults once; a backup of your old settings is kept beside it, so set your levels again if you had changed them.
+- Sounds are easier to place: you now hear from your character instead of from the camera behind it, sounds behind you are duller and a little quieter, sounds behind walls are muffled, and a hit on you is heard from the side your attacker is on. Melee hits, stomps and nearby gunshot hits are no longer cut off by sounds far away.
