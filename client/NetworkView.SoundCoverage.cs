@@ -266,6 +266,8 @@ public partial class NetworkView
     /// <c>--sound-direction-tour</c> (listening aid for the owner's clips, sounds-bubble-1213; give it to a windowed client recorded with the movie maker): ten seconds in, for each of eight
     /// bearings around the listener (front, front-right, right, back-right, back, back-left, left, front-left) a large label names the bearing, then another player's bolter shot plays 8 m away
     /// and a chainsword hit on armour 3 m away, through the sound system like any sound (so <c>--old-sound-direction</c> gives the old model); the client quits after the last one.
+    /// <c>--sound-direction-tour-m &lt;m&gt;</c> (round 3, the controlled pan re-measure) puts both at that distance; each post logs <c>SOUND-DIRECTION-TOUR post</c> with its uptime (ms) to line up a
+    /// <c>--record-mix</c> capture (its <c>MIXSTART ms</c>).
     /// </summary>
     async System.Threading.Tasks.Task RunDirectionTour()
     {
@@ -299,11 +301,19 @@ public partial class NetworkView
             label.Text = $"{mode}\n{names[i]}";
             GD.Print($"SOUND-DIRECTION-TOUR {names[i]} ({bearing:0} deg) ms {Time.GetTicksMsec()}");
             await Wait(0.6);
-            if (shot.Length > 0) _sound.Post(shot, new SoundEmitter { Follow = () => Around(8f), Label = "tour shot", OneShot = true }, offset: SoundMixPass.Fire(SoundSystem.MixClassic));
+            float shotM = FloatArg("sound-direction-tour-m") ?? 8f, hitM = FloatArg("sound-direction-tour-m") ?? 3f;
+            if (_sound.ListenerPose() is var (tourFrom, _) && Around(shotM) is Vector3 cueAt)
+            {
+                bool hidden = SoundOccluded(tourFrom, cueAt);
+                var (cueLpf, cueDb) = _sound.CuesAt(cueAt, hidden ? 1f : 0f);
+                GD.Print($"SOUND-DIRECTION-TOUR cues {names[i]}: occluded {(hidden ? "yes" : "no")} lpf {cueLpf:0} level {cueDb:+0.0;-0.0;0.0} dB");
+            }
+            if (shot.Length > 0) { GD.Print($"SOUND-DIRECTION-TOUR post shot {names[i]} {bearing:0} deg {shotM:0.#} m ms {Time.GetTicksMsec()}"); _sound.Post(shot, new SoundEmitter { Follow = () => Around(shotM), Label = "tour shot", OneShot = true }, offset: SoundMixPass.Fire(SoundSystem.MixClassic)); }
             await Wait(0.9);
             if (hit.Length > 0)
             {
-                var e = new SoundEmitter { Follow = () => Around(3f), Label = "tour hit", OneShot = true };
+                var e = new SoundEmitter { Follow = () => Around(hitM), Label = "tour hit", OneShot = true };
+                GD.Print($"SOUND-DIRECTION-TOUR post hit {names[i]} {bearing:0} deg {hitM:0.#} m ms {Time.GetTicksMsec()}");
                 e.Switches.Set(AudioCatalog.MaterialType, SmFormats.Audio.Fnv.Hash32("ceramite_armour"));
                 using (HitCall(HitCallClass.Melee, "tour", "P0")) _sound.Post(hit, e, offset: SoundMixPass.Hit(SoundSystem.MixClassic));
             }
