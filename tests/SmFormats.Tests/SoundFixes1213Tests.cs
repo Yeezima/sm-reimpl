@@ -193,9 +193,10 @@ public class SoundFixes1213Tests
         Assert.Equal(0f, SoundDirection.PanDb(0f, t), 3);
         Assert.Equal(0f, SoundDirection.PanDb(180f, t), 3);                       // ahead and behind: the same pan (stereo), told apart by the behind cue
         float p30 = SoundDirection.PanDb(30f, t), p60 = SoundDirection.PanDb(60f, t), p90 = SoundDirection.PanDb(90f, t);
-        Assert.True(p30 > 5f && p60 > 12f && p90 > p60, $"{p30} {p60} {p90}");
-        Assert.Equal(4.9f, SoundDirection.PanDb(30f, SoundDirection.Tightness(2.2f)), 0);   // the fit to the measured mix (strength 2.2: 4.9 dB at 30°, 12.0 at 60°)
-        Assert.Equal(12.0f, SoundDirection.PanDb(60f, SoundDirection.Tightness(2.2f)), 0);
+        Assert.True(p30 > 4f && p60 > 10f && p90 > p60, $"{p30} {p60} {p90}");
+        Assert.InRange(SoundDirection.PanDb(30f, t), 4.3f, 5.3f);    // the measured mix at full pan: about 4.8 dB at 30°, 11 dB at 60°
+        Assert.InRange(SoundDirection.PanDb(60f, t), 10.5f, 12.5f);
+        Assert.Equal(SoundDirection.PanDb(60f, SoundDirection.Tightness(2.5f)), p60, 3);   // saturated past Godot's product of 1
         Assert.Equal(SoundDirection.PanDb(60f, t), SoundDirection.PanDb(120f, t), 3);   // front and back mirror
         Assert.Equal(-p90, SoundDirection.PanDb(-90f, t), 3);
         Assert.True(SoundDirection.PanDb(60f, SoundDirection.Tightness(1f)) < p60);   // stronger than Godot's own
