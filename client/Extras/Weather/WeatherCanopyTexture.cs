@@ -93,13 +93,14 @@ public sealed class WeatherCanopyTexture
         (int X, int Y) lastTile = (int.MinValue, int.MinValue);
         float[]? cells = null;
         Array.Fill(_blockMin, float.PositiveInfinity);
+        var step = toGame.Basis * new Vector3(CellM, 0f, 0f);   // a level transform is affine: one texel along x is one fixed step in game space
         for (int j = 0; j < Size; j++)
         {
             float z = origin.Y + (j + 0.5f) * CellM;
+            var row = toGame * new Vector3(origin.X + 0.5f * CellM, 0f, z);
             for (int i = 0; i < Size; i++)
             {
-                float x = origin.X + (i + 0.5f) * CellM;
-                var g = toGame * new Vector3(x, 0f, z);
+                var g = row + step * i;
                 float h = WeatherFieldWrap.CanopyUnknown;
                 var t = WeatherCanopy.TileOf(g.X, g.Y);
                 if (t != lastTile) { lastTile = t; cells = canopy.Tile(t.X, t.Y); }
@@ -146,6 +147,14 @@ public sealed class WeatherCanopyTexture
             for (int b = Math.Max(0, b0); b <= Math.Min(Blocks - 1, b1); b++)
                 best = Math.Min(best, _blockMin[c * Blocks + b]);
         return float.IsFinite(best) ? best : null;
+    }
+
+    /// <summary>The share of the known texels whose canopy is over Godot height <paramref name="y"/> (the canopy log: an invisible ceiling over the streets would make it nearly 1).</summary>
+    public float ShareAbove(float y)
+    {
+        int known = 0, above = 0;
+        foreach (float h in _heights) { if (h <= WeatherFieldWrap.CanopyUnknown) continue; known++; if (h > y) above++; }
+        return known > 0 ? above / (float)known : 0f;
     }
 
     /// <summary>Test seam (selftest, stills): fills the window round (<paramref name="x"/>, <paramref name="z"/>) from a canopy at once, whatever the rate limit.</summary>

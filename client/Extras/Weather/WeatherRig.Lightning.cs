@@ -15,6 +15,8 @@ public sealed partial class WeatherRig
 {
     /// <summary>The light's energy at the pulse's peak with the full and the reduced setting, its colour, and its tilt from straight down (degrees).</summary>
     public const float BoltFullEnergy = 2.4f, BoltReducedEnergy = 0.9f, BoltTiltDeg = 12f;
+    /// <summary>How far from the camera (m) the light's shadows reach (a roof beyond keeps no shadow from it; the flash is a split second).</summary>
+    public const float BoltShadowM = 80f;
     /// <summary>The sky glow's alpha at the reduced setting's flash peak (the full one reaches <see cref="WeatherPlan.FullGlowMaxAlpha"/>).</summary>
     public const float ReducedSkyFlashAlpha = 0.12f;
     static readonly Color BoltColour = new(0.88f, 0.93f, 1f);
@@ -39,6 +41,8 @@ public sealed partial class WeatherRig
                 LightColor = BoltColour,
                 LightEnergy = 0f,
                 ShadowEnabled = BoltShadows,
+                DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,   // one split: the least of the shared directional shadow atlas (the map's sun keeps the most of it during the split second)
+                DirectionalShadowMaxDistance = BoltShadowM,
                 SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,   // lights the world; the sky's brightening is the glow's (no sun disc overhead)
                 RotationDegrees = new Vector3(-90f + BoltTiltDeg, 30f, 0f),   // straight down from over the map, a little tilted so walls catch some of it
                 Visible = false,
