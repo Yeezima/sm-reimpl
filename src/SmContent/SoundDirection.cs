@@ -83,7 +83,28 @@ public static class SoundDirection
     public const float OwnHitDistanceM = 2.5f;
 
     /// <summary>The panning strength for a positioned voice: <see cref="PanningStrength"/> (or <paramref name="strength"/> when given, <c>--sound-pan-strength</c>) unless it is the own player's; <paramref name="old"/> otherwise.</summary>
-    public static float PanningFor(DirectionMode mode, bool own, float old, float strength = PanningStrength) => mode == DirectionMode.Precise && !own ? Math.Clamp(strength, 0f, MaxPanningStrength) : old;
+    /// Fable recheck F3: the own player's voices are not panned in Precise (strength 0): the listener stands at the own character, so an own sound at a fixed place a few centimetres off would
+    /// otherwise take a side by chance.
+    public static float PanningFor(DirectionMode mode, bool own, float old, float strength = PanningStrength) => mode == DirectionMode.Precise ? (own ? 0f : Math.Clamp(strength, 0f, MaxPanningStrength)) : old;
+
+    /// <summary>
+    /// The largest side component (sine of the bearing) the panner is given (round 3, the controlled pan run: Godot's stereo panner silences the far ear for a source exactly to the side at any
+    /// strength; measured 65 to 76 dB between the ears at 90°). 0.98 gives <see cref="PanDb"/> 20 dB at 90° at full pan (the far ear faint, not silent); bearings under about 75° are unchanged.
+    /// </summary>
+    public const float SideMax = 0.98f;
+
+    /// <summary>
+    /// A source's place in the listener's own axes (x right, y up, z back) with its side component held to <paramref name="max"/> of its distance: the side part is clamped and the rest of the
+    /// distance goes to ahead or behind (its sign kept; exactly to the side counts as ahead), so the distance is unchanged. Only the panner sees this place (the mix uses the true one).
+    /// </summary>
+    public static (float X, float Y, float Z) LimitSide(float x, float y, float z, float max = SideMax)
+    {
+        float len = MathF.Sqrt(x * x + y * y + z * z);
+        if (!(len > 1e-6f) || MathF.Abs(x) <= max * len) return (x, y, z);
+        float nx = MathF.CopySign(max * len, x);
+        float rest = MathF.Sqrt(MathF.Max(0f, len * len - nx * nx - y * y));
+        return (nx, y, z > 0f ? rest : -rest);
+    }
 
     /// <summary>The behind cue (low-pass units, dB) for a source at <paramref name="frontDot"/> (dot of the listener's facing and the direction to the source: 1 ahead, -1 behind); none for the own player.</summary>
     public static (float Lpf, float Db) Rear(DirectionMode mode, bool own, float frontDot)

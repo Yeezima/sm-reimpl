@@ -619,6 +619,27 @@ public partial class SoundSystem : Node
         _listenerOn = true;
     }
 
+    /// <summary>
+    /// Round 3 (controlled pan run): where the panner is told a non-own positioned voice is in <see cref="DirectionMode.Precise"/>: the true place with its side component held to
+    /// <see cref="SoundDirection.SideMax"/> in the listener's axes (same distance; the mix's distance and cues use the true place). The true place elsewhere.
+    /// </summary>
+    Vector3 PanPlace(Vector3 pos, bool own)
+    {
+        if (Direction != DirectionMode.Precise || own || !_listenerOn || _listener is null || !IsInstanceValid(_listener)) return pos;
+        var t = _listener.GlobalTransform;
+        var local = t.Basis.Transposed() * (pos - t.Origin);
+        var (x, y, z) = SoundDirection.LimitSide(local.X, local.Y, local.Z);
+        return t.Origin + t.Basis * new Vector3(x, y, z);
+    }
+
+    /// <summary>Test aid (the direction tour, round 3): the playing voices of emitters labelled <paramref name="label"/>: event, effective level, positioned or flat, pan strength, distance, low-pass step.</summary>
+    public IEnumerable<string> DescribeVoices(string label)
+    {
+        foreach (var a in _active)
+            if (a.Emitter.Label == label && a.Player is not null)
+                yield return $"{a.Event} {a.Effective:0.0} dB {(a.Player is AudioStreamPlayer3D p3 ? $"3D pan {p3.PanningStrength:0.##}" : "flat")} {DistanceNow(a.Emitter):0.0} m lpf step {a.LpfLevel}";
+    }
+
     /// <summary>The emitter's distance from the listener (m) as the mix reads it; far without a camera.</summary>
     float DistanceNow(SoundEmitter e) => Distance(e) is var (_, d) ? d : float.PositiveInfinity;
 
@@ -1282,7 +1303,7 @@ public partial class SoundSystem : Node
             foreach (var x in _active)
             {
                 if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
-                if (OldHitProtect ? HitVoiceRules.Protects(HitGuard, x.Hit is not null, a.Hit is not null, heldHits, positioned)   // sound-reliability-1209
+                if (OldHitProtect || !ClassicSteal ? HitVoiceRules.Protects(HitGuard, x.Hit is not null, a.Hit is not null, heldHits, positioned)   // sound-reliability-1209
                     : HitGuard && HitVoiceRules.ProtectsNear(x.Hit is not null, x.LastDistance, a.Hit is not null, a.LastDistance)) continue;   // sounds-bubble-1213: near hits by distance
                 if (round == 0 && (HitVoiceRules.PassOver(HitGuard, a.Hit is not null, x.Sounded, x.Hit is not null) || (x.Voice.Priority > a.Voice.Priority && !canOverride))) continue;   // a first-round pick the thief could not take must not hide a second-round one it can
                 if (pick.Offer(x.Voice.Priority, x.Effective, x.Started)) best = x;
@@ -1305,6 +1326,11 @@ public partial class SoundSystem : Node
     static bool HitGuard => !OldHitSteal;
     /// <summary><c>--old-hit-protect</c> (restore switch, sounds-bubble-1213): on-hit voices protected by the first 16 (6 flat) holding players, as before, not by distance.</summary>
     public static readonly bool OldHitProtect = OS.GetCmdlineUserArgs().Contains("--old-hit-protect");
+    /// <summary>
+    /// sounds-bubble-1213 (Fable recheck F5): the new steal rules (near hits protected by distance, the quieter-newcomer rule at the pool) apply in Classic PvP only, where they were measured;
+    /// Musou Mode and Warfront keep the old steal. Set per frame by the view.
+    /// </summary>
+    public bool ClassicSteal { get; set; }
     /// <summary><c>--old-steal-level</c> (restore switch, sounds-bubble-1213): a quieter newcomer steals as before.</summary>
     public static readonly bool OldStealLevel = OS.GetCmdlineUserArgs().Contains("--old-steal-level");
     /// <summary><c>--old-hit-cues</c> (restore switch, sounds-bubble-1213 review B1): the direction cues' low-pass on hits uncapped.</summary>
@@ -1430,7 +1456,7 @@ public partial class SoundSystem : Node
                     .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault()), $"steal victim for {a.Event}");
             if (victim is null || victim.Voice.Priority > a.Voice.Priority && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.Overrides(HitGuard, a.Hit is not null, heldHits, positioned)) return false;   // musou/audio-pass: a protected voice takes a player whatever the priority; sound-reliability-1209: so does an on-hit voice within its bound
             // sounds-bubble-1213 (Fable): a newcomer clearly quieter than the voice it would take does not steal it (it fails, as a far voice under a full pool should); protected voices excepted.
-            if (!revive && !OldStealLevel && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.StealsWhateverLevel(HitGuard, a.Hit is not null, a.LastDistance) && victim.Player is not null && victim.Effective > NewcomerLevel(a) + InstanceLimiter.TieDb) return false;
+            if (!revive && ClassicSteal && !OldStealLevel && !a.Emitter.Own && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.StealsWhateverLevel(HitGuard, a.Hit is not null) && victim.Player is not null && victim.Effective > NewcomerLevel(a) + InstanceLimiter.TieDb) return false;
             // A waiting loop takes over only from a voice at least 6 dB quieter than it would be (no swapping back and forth).
             if (revive && (victim.Voice.Priority == a.Voice.Priority && victim.Effective > EffectiveNow(a) - 6f)) return false;
             Steals++;
@@ -1614,6 +1640,7 @@ public partial class SoundSystem : Node
         if (a.Player is AudioStreamPlayer3D p3 && Distance(a.Emitter) is var (pos, _))
         {
             // perf-fx-sound S1: the position is given again only when it changed (bit for bit); the player is top level (this node is no Node3D), so it holds exactly what was set.
+            pos = PanPlace(pos, a.Emitter.Own);   // round 3: the panner's place, the side held to SoundDirection.SideMax (a side source stays faint in the far ear)
             if (OldSoundUpdate || !a.PosSet || !SameBits(a.AppliedPos, pos)) { p3.GlobalPosition = pos; a.AppliedPos = pos; a.PosSet = true; }
             else if (SoundUpdateVerify) VerifyNote(SameBits(p3.GlobalPosition, pos), $"position of {a.Event} '{a.Emitter.Label}' not set again");
         }
@@ -1753,22 +1780,19 @@ public partial class SoundSystem : Node
     }
 
     readonly Dictionary<int, double> _shotCallAt = new(), _meleeCallAt = new();
-    double _blastCallAt = double.NegativeInfinity;
 
     void NoteVictimCall(HitCallClass cls, string subject)
     {
-        if (cls == HitCallClass.Blast) { _blastCallAt = _now; return; }
         int victim = DamageCoverage.VictimOf(subject);
         if (victim < 0) return;
-        if (cls is HitCallClass.BodyImpact or HitCallClass.Confirm) _shotCallAt[victim] = _now;
+        if (cls is HitCallClass.BodyImpact or HitCallClass.Confirm or HitCallClass.Blast) _shotCallAt[victim] = _now;   // Fable recheck F4: a blast explains only the victim it names (the grenade's call is per victim in its radius), not every damage map-wide
         else if (cls == HitCallClass.Melee) _meleeCallAt[victim] = _now;
     }
 
     /// <summary>
     /// sounds-bubble-1213 (Fable S6): whether a shot or blast call explains damage to <paramref name="victim"/> at the sound clock's <paramref name="at"/> (a call within -0.4..+0.3 s of it).
     /// </summary>
-    public bool ShotExplains(int victim, double at) =>
-        (_shotCallAt.TryGetValue(victim, out double s) && s - at >= -0.4 && s - at <= 0.3) || (_blastCallAt - at >= -0.4 && _blastCallAt - at <= 0.3);
+    public bool ShotExplains(int victim, double at) => _shotCallAt.TryGetValue(victim, out double s) && s - at >= -0.4 && s - at <= 0.3;
 
     /// <summary>sounds-bubble-1213: whether a melee call named <paramref name="victim"/> within <paramref name="window"/> s before the sound clock's now.</summary>
     public bool MeleeCalledSince(int victim, double window) => _meleeCallAt.TryGetValue(victim, out double m) && _now - m <= window;

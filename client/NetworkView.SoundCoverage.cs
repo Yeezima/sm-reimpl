@@ -35,6 +35,7 @@ public partial class NetworkView
     {
         if (_sound is null || _client is null) return;
         // Fable S5: only the default Clear soundscape takes the new direction; --sound-natural-position and --old-classic-mix keep the old one, as they say.
+        _sound.ClassicSteal = PlayerHitFxRules.Classic(MatchExtras);   // Fable recheck F5: the new steal rules in Classic PvP only
         var mode = !OldSoundDirection && PlayerHitFxRules.Classic(MatchExtras) && ClassicScape == ScapeMode.Clear ? DirectionMode.Precise : DirectionMode.Old;
         if (!_directionSet || _sound.Direction != mode)
         {
@@ -309,15 +310,20 @@ public partial class NetworkView
                 GD.Print($"SOUND-DIRECTION-TOUR cues {names[i]}: occluded {(hidden ? "yes" : "no")} lpf {cueLpf:0} level {cueDb:+0.0;-0.0;0.0} dB");
             }
             if (shot.Length > 0) { GD.Print($"SOUND-DIRECTION-TOUR post shot {names[i]} {bearing:0} deg {shotM:0.#} m ms {Time.GetTicksMsec()}"); _sound.Post(shot, new SoundEmitter { Follow = () => Around(shotM), Label = "tour shot", OneShot = true }, offset: SoundMixPass.Fire(SoundSystem.MixClassic)); }
-            await Wait(0.9);
+            await Wait(0.15);
+            foreach (var v in _sound.DescribeVoices("tour shot")) GD.Print($"SOUND-DIRECTION-TOUR voice shot {names[i]}: {v}");
+            await Wait(0.75);
             if (hit.Length > 0)
             {
                 var e = new SoundEmitter { Follow = () => Around(hitM), Label = "tour hit", OneShot = true };
                 GD.Print($"SOUND-DIRECTION-TOUR post hit {names[i]} {bearing:0} deg {hitM:0.#} m ms {Time.GetTicksMsec()}");
                 e.Switches.Set(AudioCatalog.MaterialType, SmFormats.Audio.Fnv.Hash32("ceramite_armour"));
                 using (HitCall(HitCallClass.Melee, "tour", "P0")) _sound.Post(hit, e, offset: SoundMixPass.Hit(SoundSystem.MixClassic));
+                await Wait(0.15);
+                foreach (var v in _sound.DescribeVoices("tour hit")) GD.Print($"SOUND-DIRECTION-TOUR voice hit {names[i]}: {v}");
+                await Wait(1.15);
             }
-            await Wait(1.3);
+            else await Wait(1.3);
         }
         label.Text = "";
         await Wait(1.0);

@@ -239,7 +239,8 @@ public class SoundFixes1213Tests
         Assert.Equal(0f, SoundDirection.EaseOcclusion(1f, false, 1f));
         Assert.Equal(SoundDirection.PanningStrength, SoundDirection.PanningFor(DirectionMode.Precise, false, 1.8f));
         Assert.Equal(1.8f, SoundDirection.PanningFor(DirectionMode.Old, false, 1.8f));
-        Assert.Equal(1f, SoundDirection.PanningFor(DirectionMode.Precise, own: true, 1f));
+        Assert.Equal(0f, SoundDirection.PanningFor(DirectionMode.Precise, own: true, 1f));   // Fable recheck F3: own voices centred in Precise
+        Assert.Equal(1f, SoundDirection.PanningFor(DirectionMode.Old, own: true, 1f));
         Assert.Equal(SoundDirection.MaxPanningStrength, SoundDirection.PanningFor(DirectionMode.Precise, false, 1f, strength: 3f));   // above 2 Godot pans less (measured)
     }
 
@@ -347,5 +348,23 @@ public class SoundFixes1213Tests
             Assert.Equal("x.bak-20261213T120000Z", Path.GetFileName(SoundTuningFile.BackupPath(Path.Combine(dir, "x"), new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc))));
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void A_side_source_is_held_to_twenty_dB_between_the_ears()
+    {
+        // Round 3: Godot silences the far ear exactly at the side; the panner's place keeps the side component at SideMax (0.98), 20 dB at full pan, distance unchanged.
+        var (x, y, z) = SoundDirection.LimitSide(10f, 0f, 0f);
+        Assert.Equal(9.8f, x, 3);
+        Assert.Equal(0f, y, 3);
+        Assert.True(z < 0f);   // exactly to the side counts as ahead (-z)
+        Assert.Equal(10f, MathF.Sqrt(x * x + y * y + z * z), 3);
+        float az = MathF.Asin(x / 10f) * 180f / MathF.PI;
+        Assert.InRange(SoundDirection.PanDb(az, SoundDirection.Tightness(SoundDirection.PanningStrength)), 19.5f, 20.5f);
+        var (lx, _, lz) = SoundDirection.LimitSide(-6f, 0f, 0.5f);   // left and a little behind (85 degrees): held, stays behind
+        Assert.Equal(-0.98f * MathF.Sqrt(36.25f), lx, 3);
+        Assert.True(lz > 0f);
+        Assert.Equal((3f, 1f, -5f), SoundDirection.LimitSide(3f, 1f, -5f));   // 31 degrees: unchanged
+        Assert.Equal((0f, 0f, 0f), SoundDirection.LimitSide(0f, 0f, 0f));
     }
 }
