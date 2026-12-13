@@ -4,11 +4,12 @@ using SmNet;
 using SmSim;
 using static SmNet.Tests.Extras.FirstShot.MoveFireKit;
 
-namespace SmNet.Tests;
+namespace SmNet.Tests.Extras.FirstShot;
 
 /// <summary>
 /// barrel-shots-1213 (owner 2026-12-13, "Bots hold fire when barrel blocked"): a Classic bot whose barrel is blocked by cover holds its trigger and steps sideways; with the barrel clear,
 /// the rule off or <c>--bot-old-barrel-fire</c> it fires as before. Also the aim ray's own origin cut (owner "Raise the limit", <see cref="BarrelShots.AimOriginLimit"/>). Synthetic worlds only.
+/// In the Extras test folder (review repair, lead 58): it runs on the move-fire test kit (<c>MoveFireKit</c>), which the faithful build (<c>-p:SmExtras=false</c>) leaves out.
 /// </summary>
 public class BotBarrelHoldTests
 {
