@@ -107,7 +107,7 @@ public sealed partial class WeatherRig
         if (_warnLabel is not null) _warnLabel.Visible = warn && !WarningHidden;   // Hide HUD hides the text (the squall itself goes on)
 
         PumpThunder(RealDt);
-        _fxActive = AshFalling || Embering || (_glow is { Visible: true }) || BoltLit || windOn || warn || (_thunderPlayers > 0) || _thunderDue.Count > 0;
+        _fxActive = AshFalling || Embering || (_glow is { Visible: true }) || BoltLit || windOn || warn || (_thunderPlayers > 0) || ThunderPending;
     }
 
     int _thunderPlayers;
@@ -127,6 +127,7 @@ public sealed partial class WeatherRig
         foreach (var (p, _) in _rumbles) if (GodotObject.IsInstanceValid(p)) { p.Stop(); p.QueueFree(); }
         _rumbles.Clear();
         _thunderPlayers = 0;
+        ClearThunder();   // recheck 3 T1: a roll still rendering never starts after the stop
         _thunderFadeDb = 0f;
     }
 
