@@ -39,6 +39,12 @@ public sealed partial class FarHaze : MeshInstance3D
         uniform float sun_amount = 0.4;
         uniform float lift = 1.0;
         uniform float debug_view = 0.0;
+        uniform float shell_on = 0.0;
+        uniform float shell_max = 0.5;
+        uniform float s0 = 15.0;
+        uniform float s1 = 90.0;
+        uniform float shell_h = 2.5;
+        uniform float horizon_amt = 0.0;
         void vertex() {
             POSITION = vec4(VERTEX.xy, 0.5, 1.0);
         }
@@ -53,17 +59,22 @@ public sealed partial class FarHaze : MeshInstance3D
             float h;
             vec3 dbg = vec3(-1.0);
             if (sky) {
-                h = sky_amount;
+                h = max(sky_amount, shell_on * horizon_amt * (1.0 - smoothstep(0.0, 0.35, dir.y)) / max(max_alpha, 0.01));
             } else {
                 vec2 g = vec2(world.x, -world.z);
                 vec2 uv = (g - fp_origin) / fp_size;
                 vec2 cl = clamp(uv, vec2(0.0), vec2(1.0));
                 float over = length((uv - cl) * fp_size);
-                vec2 s = texture(fp_tex, cl).rg;
+                vec3 s = texture(fp_tex, cl).rgb;
                 float outside = s.r + over;
-                float above = max(world.y - (s.g + h_margin), 0.0);
+                float above = shell_on > 0.5 ? 0.0 : max(world.y - (s.g + h_margin), 0.0);
                 float d = fp_ready > 0.5 ? max(outside, above) : 0.0;
                 h = smoothstep(d0, d1, d) * smoothstep(near0, near1, dist);
+                // haze2 "Boundary walls + sky": on the outer shell (and whatever rises above it) the haze grows with the camera distance;
+                // a shell column right at the footprint edge counts only above the nearest floor + shell_h (the floor and players stay clear).
+                float shell = over > 0.0 ? 1.0 : s.b;
+                float on_shell = step(0.25, shell) * (shell > 0.75 ? 1.0 : step(s.g + shell_h, world.y));
+                h = max(h, fp_ready * shell_on * on_shell * smoothstep(s0, s1, dist) * shell_max / max(max_alpha, 0.01));
                 if (debug_view > 0.5) dbg = vec3(clamp(outside / 100.0, 0.0, 1.0), clamp(above / 50.0, 0.0, 1.0), d < 0.5 ? 1.0 : 0.0);
             }
             float sunf = pow(max(dot(dir, sun_dir), 0.0), 8.0);
@@ -102,6 +113,12 @@ public sealed partial class FarHaze : MeshInstance3D
         _material.SetShaderParameter("sun_amount", K("haze.sun", 0.4f));
         _material.SetShaderParameter("lift", K("haze.lift", 1f));
         _material.SetShaderParameter("debug_view", K("haze.debug", 0f));
+        _material.SetShaderParameter("shell_on", K("haze.shell", 0f));
+        _material.SetShaderParameter("shell_max", K("haze.shellmax", 0.5f));
+        _material.SetShaderParameter("s0", K("haze.s0", 15f));
+        _material.SetShaderParameter("s1", K("haze.s1", 90f));
+        _material.SetShaderParameter("shell_h", K("haze.shellh", 2.5f));
+        _material.SetShaderParameter("horizon_amt", K("haze.horizon", 0f));
     }
 
     /// <summary>Starts the footprint build on a worker (map layers, seeds: spawns and control points, kill volumes).</summary>
@@ -148,13 +165,14 @@ public sealed partial class FarHaze : MeshInstance3D
     {
         GD.Print($"visuals footprint: {_mapName}: {fp.Note}");
         if (fp.Width == 0 || fp.ReachedCount == 0) return;
-        var bytes = new byte[fp.Width * fp.Height * 8];
+        var bytes = new byte[fp.Width * fp.Height * 12];
         for (int k = 0; k < fp.Width * fp.Height; k++)
         {
-            BitConverter.TryWriteBytes(bytes.AsSpan(k * 8), fp.Distance[k]);
-            BitConverter.TryWriteBytes(bytes.AsSpan(k * 8 + 4), fp.RefHeight[k]);
+            BitConverter.TryWriteBytes(bytes.AsSpan(k * 12), fp.Distance[k]);
+            BitConverter.TryWriteBytes(bytes.AsSpan(k * 12 + 4), fp.RefHeight[k]);
+            BitConverter.TryWriteBytes(bytes.AsSpan(k * 12 + 8), fp.Exterior[k] ? 1f : 0f);
         }
-        var image = Image.CreateFromData(fp.Width, fp.Height, false, Image.Format.Rgf, bytes);
+        var image = Image.CreateFromData(fp.Width, fp.Height, false, Image.Format.Rgbf, bytes);
         _material.SetShaderParameter("fp_tex", ImageTexture.CreateFromImage(image));
         // Texel centres: column (x, y) covers origin + (x .. x+1) * cell, so the texture spans exactly the grid.
         _material.SetShaderParameter("fp_origin", new Vector2(fp.Origin.X, fp.Origin.Y));
@@ -188,6 +206,7 @@ public sealed partial class FarHaze : MeshInstance3D
                 float g = float.IsNaN(z) ? 0.05f : 0.2f + 0.6f * (z - lo) / MathF.Max(hi - lo, 1f);
                 var c = new Color(g, g, g);
                 if (fp.Reached[k]) c = new Color(g * 0.5f, 0.35f + g * 0.6f, g * 0.5f);
+                else if (fp.Exterior[k] && K("haze.shell", 0f) > 0.5f) c = c.Lerp(new Color(0.25f, 0.45f, 0.95f), 0.55f);
                 else
                 {
                     float t = Math.Clamp((fp.Distance[k] - d0) / MathF.Max(d1 - d0, 1f), 0f, 1f);

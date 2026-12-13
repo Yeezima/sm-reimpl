@@ -32,6 +32,13 @@ public sealed class PlayableFootprint
     public float[] RefHeight { get; private set; } = [];
     /// <summary>Whether the column was reached.</summary>
     public bool[] Reached { get; private set; } = [];
+    /// <summary>
+    /// haze2 (owner: "Boundary walls + sky"): the map's outer shell. Unreached columns connected to the grid's border through unreached
+    /// columns; the flood marks a column that touches the footprint but does not spread from it, so a thin inner wall joined to the outer wall
+    /// is not swallowed. Inner holes (crates, inner buildings) stay false.
+    /// </summary>
+    public bool[] Exterior { get; private set; } = [];
+    public int ExteriorCount { get; private set; }
     /// <summary>The highest floor of the column (any, reached or not; NaN: none), for the top-down picture.</summary>
     public float[] TopFloor { get; private set; } = [];
     public int ReachedCount { get; private set; }
@@ -211,9 +218,27 @@ public sealed class PlayableFootprint
         }
         for (int k = 0; k < n; k++) if (dist[k] == float.MaxValue) { dist[k] = 1e4f; refH[k] = 0f; }
         Distance = dist;
+        var ext = new bool[n];
+        var q = new Queue<int>();
+        bool Touches(int k) { int x = k % Width, y = k / Width; return (x > 0 && Reached[k - 1]) || (x < Width - 1 && Reached[k + 1]) || (y > 0 && Reached[k - Width]) || (y < Height - 1 && Reached[k + Width]); }
+        for (int x = 0; x < Width; x++) { Seed(x); Seed((Height - 1) * Width + x); }
+        for (int y = 0; y < Height; y++) { Seed(y * Width); Seed(y * Width + Width - 1); }
+        void Seed(int k) { if (!Reached[k] && !ext[k]) { ext[k] = true; q.Enqueue(k); } }
+        while (q.Count > 0)
+        {
+            int k = q.Dequeue();
+            if (Touches(k)) continue;   // marked, but no spreading from a column next to the footprint
+            int x = k % Width, y = k / Width;
+            if (x > 0) Seed(k - 1);
+            if (x < Width - 1) Seed(k + 1);
+            if (y > 0) Seed(k - Width);
+            if (y < Height - 1) Seed(k + Width);
+        }
+        Exterior = ext;
+        foreach (var e in ext) if (e) ExteriorCount++;
         RefHeight = refH;
         Note = $"grid {Width}x{Height} at {Cell:0.#} m from ({Origin.X:0},{Origin.Y:0}), {tris:N0} triangles, seeds {seeded}/{seeds.Count}, "
-               + $"reached {ReachedCount:N0} columns ({ReachedCount * Cell * Cell:N0} m2); raster {rasterMs} ms, flood {floodMs} ms, total {watch.ElapsedMilliseconds} ms";
+               + $"reached {ReachedCount:N0} columns ({ReachedCount * Cell * Cell:N0} m2), shell {ExteriorCount:N0} columns; raster {rasterMs} ms, flood {floodMs} ms, total {watch.ElapsedMilliseconds} ms";
     }
 
     /// <summary>Sutherland-Hodgman clip of a polygon (in <paramref name="poly"/>, <paramref name="count"/> points) to an xy box; the result is left in <paramref name="poly"/>.</summary>

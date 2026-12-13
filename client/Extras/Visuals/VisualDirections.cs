@@ -40,7 +40,7 @@ public static class VisualDirections
 
     static Direction Parse()
     {
-        switch (ArgValue("visual-direction")?.Replace("-nohaze", "", StringComparison.Ordinal))
+        switch (ArgValue("visual-direction")?.Replace("-nohaze", "", StringComparison.Ordinal).Replace("-light", "", StringComparison.Ordinal).Replace("-strong", "", StringComparison.Ordinal))
         {
             case null or "before" or "today": return Direction.Before;
             case "v19": return Direction.V19;
@@ -52,10 +52,23 @@ public static class VisualDirections
     }
 
     /// <summary>The direction's look constants (layered over V1-V9, under <c>--look-set</c>).</summary>
-    public static IReadOnlyDictionary<string, float> LookOverrides => Current switch
+    static IReadOnlyDictionary<string, float>? _look;
+    public static IReadOnlyDictionary<string, float> LookOverrides => _look ??= WithShell(Current switch
     {
         Direction.D1 => D1, Direction.D2 => D2, Direction.D3 => D3, _ => Empty,
-    };
+    });
+
+    /// <summary>haze2 (owner 2026-12-13, "Boundary walls + sky"): <c>-light</c> / <c>-strong</c> after a direction adds the shell haze rule.</summary>
+    public static string ShellMode => ArgValue("visual-direction") is { } v ? v.EndsWith("-strong", StringComparison.Ordinal) ? "strong" : v.EndsWith("-light", StringComparison.Ordinal) ? "light" : "" : "";
+
+    static IReadOnlyDictionary<string, float> WithShell(Dictionary<string, float> baseKeys)
+    {
+        if (ShellMode == "") return baseKeys;
+        var d = new Dictionary<string, float>(baseKeys, StringComparer.OrdinalIgnoreCase) { ["haze.shell"] = 1f, ["haze.shellh"] = 2.5f };
+        if (ShellMode == "light") { d["haze.shellmax"] = 0.38f; d["haze.s0"] = 20f; d["haze.s1"] = 110f; d["haze.horizon"] = 0.35f; }
+        else { d["haze.shellmax"] = 0.72f; d["haze.s0"] = 12f; d["haze.s1"] = 70f; d["haze.horizon"] = 0.6f; }
+        return d;
+    }
 
     static readonly Dictionary<string, float> Empty = new();
 
@@ -96,7 +109,7 @@ public static class VisualDirections
     {
         Direction.Before => "before (today's look)",
         Direction.V19 => "v19 (the visual-overhaul proposal V1-V9 alone)",
-        _ => $"{Current} (V1-V9 + {string.Join(", ", Values())}){(HazeOn ? " + far haze" : ", no far haze")}",
+        _ => $"{Current} (V1-V9 + {string.Join(", ", Values())}){(HazeOn ? " + far haze" : ", no far haze")}{(ShellMode != "" ? $" + shell haze ({ShellMode})" : "")}",
     };
 
     static IEnumerable<string> Values() { foreach (var (k, v) in LookOverrides) if (!k.StartsWith("haze.", StringComparison.Ordinal)) yield return $"{k}={v:0.####}"; }
