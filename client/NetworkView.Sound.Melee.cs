@@ -98,7 +98,12 @@ public partial class NetworkView
             if (LogSound("melee")) GD.Print($"MELEE HIT SOUND t {_connectedFor:F3} P{attacker.PlayerId} {(charge ? (dash ? "dash attack" : "charge") : "melee")} on P{victimId} ({source}) wargear {(charge ? ChargeWargear(attacker, dash) : MeleeWargear(attacker)) ?? "-"} event {played}");
             return played;
         }
-        string? evt = charge ? ChargeHitEvent(attacker, dash) : MeleeWargear(attacker) is { } m ? _soundTriggers.MeleeHitSound(m) : null;
+        // sounds-bubble-1213 (lead ruling 2026-12-13, ours): a stomp strike (a step with a stomp blast) plays the data's stomp impact on a body (StompHitEvent), and any strike left without a
+        // sound falls back to it too; --old-stomp-hit (or --old-silent-strikes) restores the silence.
+        bool stompFallback = !charge && !OldSilentStrikes && !OldStompHit && _audio is not null && _audio.HasEvent(StompHitEvent);
+        bool stompStrike = stompFallback && Combat.MeleeStepOf(_config, attacker) is { Stomp: not null };
+        string? evt = charge ? ChargeHitEvent(attacker, dash) : stompStrike ? StompHitEvent : MeleeWargear(attacker) is { } m ? _soundTriggers.MeleeHitSound(m) : null;
+        if (evt is null && stompFallback) evt = StompHitEvent;
         if (evt is null) return null;
         var hitAt = new SoundEmitter { Position = ToGodot(where), Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true };
         if (struck is { } s) PostStruckSound(evt, hitAt, VoiceOffset.None, s, melee: true, path, VictimLabel(victimId), source);   // hit-signatures part S
@@ -227,6 +232,12 @@ public partial class NetworkView
     /// <summary><c>--old-silent-strikes</c> (restore switch, sounds-bubble-1213): a melee hit whose strike has no hit sound in the data stays silent, as before (default: the weapon's own hit sound plays).</summary>
     bool OldSilentStrikes => _oldSilentStrikes ??= CmdFlag("old-silent-strikes");
     bool? _oldSilentStrikes;
+
+    /// <summary>sounds-bubble-1213: the data's stomp impact on a body (the sync-kill stomp, In_Game_Default; unswitched), the stomp strikes' hit sound (lead ruling 2026-12-13).</summary>
+    const string StompHitEvent = "play_sync_stomp";
+    /// <summary><c>--old-stomp-hit</c> (restore switch): a stomp strike and any strike without a hit sound stay silent (their weapon's own hit sound still plays where it has one).</summary>
+    bool OldStompHit => _oldStompHit ??= CmdFlag("old-stomp-hit");
+    bool? _oldStompHit;
 
     /// <summary><c>--old-melee-inference</c> (restore switch, sounds-bubble-1213 A4): others' melee hits are inferred on the nearest enemy in the fixed reach (<see cref="MeleePresentation.Victim"/>), as before.</summary>
     bool OldMeleeInference => _oldMeleeInference ??= CmdFlag("old-melee-inference");

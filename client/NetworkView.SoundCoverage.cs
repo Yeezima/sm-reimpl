@@ -45,6 +45,7 @@ public partial class NetworkView
             _sound.Occluded = SoundOccluded;
             GD.Print($"sound: direction {mode} (sounds-bubble-1213: listener at the own character facing the camera's way, panning {_sound.PanStrength:0.##}, behind and occlusion cues; --old-sound-direction: the camera listener as before)");
             if (CmdFlag("sound-direction-table")) _ = RunDirectionTable();
+            if (CmdFlag("sound-direction-tour")) _ = RunDirectionTour();
         }
         if (_sound.Coverage is not { } coverage) return;
         coverage.MissLog ??= GD.Print;
@@ -183,5 +184,57 @@ public partial class NetworkView
         player.QueueFree();
         for (int i = AudioServer.GetBusEffectCount(bus) - 1; i >= 0; i--)
             if (AudioServer.GetBusEffect(bus, i) == tap || AudioServer.GetBusEffect(bus, i) == lowPass) AudioServer.RemoveBusEffect(bus, i);
+    }
+    /// <summary>
+    /// <c>--sound-direction-tour</c> (listening aid for the owner's clips, sounds-bubble-1213; give it to a windowed client recorded with the movie maker): ten seconds in, for each of eight
+    /// bearings around the listener (front, front-right, right, back-right, back, back-left, left, front-left) a large label names the bearing, then another player's bolter shot plays 8 m away
+    /// and a chainsword hit on armour 3 m away, through the sound system like any sound (so <c>--old-sound-direction</c> gives the old model); the client quits after the last one.
+    /// </summary>
+    async System.Threading.Tasks.Task RunDirectionTour()
+    {
+        async System.Threading.Tasks.Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+        await Wait(10);
+        if (_sound is null || _audio is null || !IsInstanceValid(this)) return;
+        var layer = new CanvasLayer { Layer = 120 };
+        var label = new Label { HorizontalAlignment = HorizontalAlignment.Center, Position = new Vector2(0, 120), Size = new Vector2(GetViewport().GetVisibleRect().Size.X, 120) };
+        label.AddThemeFontSizeOverride("font_size", 64);
+        label.AddThemeColorOverride("font_outline_color", Colors.Black);
+        label.AddThemeConstantOverride("outline_size", 12);
+        layer.AddChild(label);
+        AddChild(layer);
+        string mode = _sound.Direction == DirectionMode.Precise ? "NEW direction" : "OLD direction";
+        string shot = new[] { "play_sm_bolter_fire", "play_ch_bolter_fire" }.FirstOrDefault(_audio.HasEvent) ?? "";
+        string hit = new[] { "play_sm_chain_sword_hit", "play_sm_power_sword_hit", "play_bolter_hits" }.FirstOrDefault(_audio.HasEvent) ?? "";
+        label.Text = mode;
+        GD.Print($"SOUND-DIRECTION-TOUR start {mode}: shot {shot}, hit {hit}; movie frame {Engine.GetFramesDrawn()}");
+        await Wait(2.0);
+        var names = new[] { "FRONT", "FRONT-RIGHT", "RIGHT", "BACK-RIGHT", "BACK", "BACK-LEFT", "LEFT", "FRONT-LEFT" };
+        for (int i = 0; i < names.Length && IsInstanceValid(this); i++)
+        {
+            float bearing = i * 45f;
+            Vector3? Around(float metres)
+            {
+                if (_sound?.ListenerPose() is not var (at, forward)) return null;
+                var f = SoundDirection.Heading(forward.X, forward.Z) is var (fx, fz) ? new Vector3(fx, 0f, fz) : new Vector3(0f, 0f, -1f);
+                float r = bearing * MathF.PI / 180f;
+                return at + (f * MathF.Cos(r) + f.Cross(Vector3.Up) * MathF.Sin(r)) * metres;
+            }
+            label.Text = $"{mode}\n{names[i]}";
+            GD.Print($"SOUND-DIRECTION-TOUR {names[i]} ({bearing:0} deg) ms {Time.GetTicksMsec()}");
+            await Wait(0.6);
+            if (shot.Length > 0) _sound.Post(shot, new SoundEmitter { Follow = () => Around(8f), Label = "tour shot", OneShot = true }, offset: SoundMixPass.Fire(SoundSystem.MixClassic));
+            await Wait(0.9);
+            if (hit.Length > 0)
+            {
+                var e = new SoundEmitter { Follow = () => Around(3f), Label = "tour hit", OneShot = true };
+                e.Switches.Set(AudioCatalog.MaterialType, SmFormats.Audio.Fnv.Hash32("ceramite_armour"));
+                using (HitCall(HitCallClass.Melee, "tour", "P0")) _sound.Post(hit, e, offset: SoundMixPass.Hit(SoundSystem.MixClassic));
+            }
+            await Wait(1.3);
+        }
+        label.Text = "";
+        await Wait(1.0);
+        GD.Print("SOUND-DIRECTION-TOUR end");
+        GetTree().Quit(0);
     }
 }

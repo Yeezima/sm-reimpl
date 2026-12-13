@@ -1659,7 +1659,7 @@ public partial class SoundSystem : Node
             if (!playing) { Release(a, natural: true); continue; }
             if (a.Voice.LoopCount == 0 && !Audible(a)) { Demote(a); continue; }
             Volume(a);
-            if (a.ProbeAt > 0 && _now >= a.ProbeAt) { Coverage?.NoteLevel(a.ProbeStart, a.Effective, false); a.ProbeAt = 0; }   // sounds-bubble-1213 A0
+            if (a.ProbeAt > 0 && _now >= a.ProbeAt) { Coverage?.NoteLevel(a.ProbeStart, a.Effective, false, a.Event, "", Distance(a.Emitter)?.Distance ?? 0f); a.ProbeAt = 0; }   // sounds-bubble-1213 A0
         }
     }
 
@@ -1673,7 +1673,7 @@ public partial class SoundSystem : Node
     void Release(Active a, bool natural = false)
     {
         _active.Remove(a);
-        if (a.ProbeAt > 0) { Coverage?.NoteLevel(a.ProbeStart, null, cut: !natural); a.ProbeAt = 0; }   // sounds-bubble-1213 A0: ended before its second reading
+        if (a.ProbeAt > 0) { Coverage?.NoteLevel(a.ProbeStart, null, cut: !natural, a.Event, a.FadeUntil > 0 ? "limit" : a.CutAs.ToString(), Distance(a.Emitter)?.Distance ?? 0f); a.ProbeAt = 0; }   // sounds-bubble-1213 A0: ended before its second reading
         if (Audit is not null && !a.Resolved && a.Player is not null)   // sound-reliability-1209: a voice that held a player ends: heard, cut young, or never sounded (stolen in its start frame)
             Fate(a, !a.Sounded ? VoiceFate.SameFrameStolen : natural || _now - a.Started >= HitSoundAudit.HeardAfter ? VoiceFate.Heard : a.CutAs);
         FreePlayer(a);
