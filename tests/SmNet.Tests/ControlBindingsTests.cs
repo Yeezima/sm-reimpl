@@ -11,6 +11,19 @@ public class ControlBindingsTests
 {
     static BindingSet Fresh() => BindingSet.Defaults();
 
+    /// <summary>No input is held by two actions of a device unless the two may share it (camera-flip-1213: only the shoulder flip and the orbital strike; review N3).</summary>
+    static void AssertNoForbiddenDoubles(BindingSet s, BindDevice device)
+    {
+        var holders = ControlActions.For(device, true).SelectMany(a => s.Inputs(device, a.Action).Select(i => (Input: i, a.Action))).GroupBy(x => x.Input);
+        foreach (var g in holders)
+        {
+            var acts = g.Select(x => x.Action).ToList();
+            for (int i = 0; i < acts.Count; i++)
+                for (int j = i + 1; j < acts.Count; j++)
+                    Assert.True(ControlActions.MayShare(acts[i], acts[j]), $"{g.Key} held by {acts[i]} and {acts[j]}");
+        }
+    }
+
     static (float X, float Y, InputButtons Buttons) Sample(BindingSet set, BindDevice device, IEnumerable<string> down, bool captured = true)
     {
         var pressed = down.ToHashSet();
@@ -104,8 +117,8 @@ public class ControlBindingsTests
     {
         var s = Fresh();
         // camera-flip-1213: the shoulder flip and Warfront's orbital strike share D-pad left on purpose (ControlActions.MayShare); every other default input is used once.
-        var all = ControlActions.For(device, true).Where(a => a.Action != GameAction.OrbitalStrike).SelectMany(a => s.Inputs(device, a.Action)).ToList();
-        Assert.Equal(all.Count, all.Distinct().Count());
+        AssertNoForbiddenDoubles(s, device);
+        var all = ControlActions.For(device, true).SelectMany(a => s.Inputs(device, a.Action)).ToList();
         Assert.All(all, i => Assert.Null(BindingSet.Reserved(device, i)));
         Assert.True(s.IsDefault(device));
     }
@@ -299,8 +312,7 @@ public class ControlBindingsTests
         // Whatever was read is a consistent table: no input twice (but the pair that may share one, camera-flip-1213), nothing reserved.
         foreach (var device in new[] { BindDevice.Keyboard, BindDevice.Controller })
         {
-            var all = ControlActions.For(device, true).Where(a => a.Action != GameAction.OrbitalStrike).SelectMany(a => s.Inputs(device, a.Action)).ToList();
-            Assert.Equal(all.Count, all.Distinct().Count());
+            AssertNoForbiddenDoubles(s, device);
         }
     }
 
@@ -540,9 +552,34 @@ public class ControlBindingsTests
         Assert.Null(s.FindConflict(BindDevice.Controller, GameAction.OrbitalStrike, 0, "Pad:DpadLeft"));
         Assert.Null(s.FindConflict(BindDevice.Controller, GameAction.FlipShoulder, 0, "Pad:DpadLeft"));
         Assert.NotNull(s.FindConflict(BindDevice.Controller, GameAction.Melee, 0, "Pad:DpadLeft"));
-        // Rebinding the flip leaves the strike on D-pad left; giving D-pad left to a third action clears both.
+        // Rebinding the flip to a free input leaves the strike on D-pad left.
+        var free = Fresh();
+        Assert.True(free.Assign(BindDevice.Controller, GameAction.FlipShoulder, 0, "Pad:Guide"));
+        Assert.Equal(("Pad:Guide", "Pad:DpadLeft"), (free.Get(BindDevice.Controller, GameAction.FlipShoulder, 0), free.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0)));
+        // Review S1: a Swap with a used input never leaves Reload and the strike both on D-pad left (the next load would clear one): the strike follows the flip to RB, they share it there, nothing is lost.
         Assert.True(s.Assign(BindDevice.Controller, GameAction.FlipShoulder, 0, "Pad:RightShoulder", ConflictChoice.Swap));
-        Assert.Equal(("Pad:RightShoulder", "Pad:DpadLeft", "Pad:DpadLeft"), (s.Get(BindDevice.Controller, GameAction.FlipShoulder, 0), s.Get(BindDevice.Controller, GameAction.Reload, 0), s.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0)));
+        Assert.Equal(("Pad:RightShoulder", "Pad:DpadLeft", "Pad:RightShoulder"), (s.Get(BindDevice.Controller, GameAction.FlipShoulder, 0), s.Get(BindDevice.Controller, GameAction.Reload, 0), s.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0)));
+        var reloaded = BindingSet.FromJson(s.ToJson(), out var reloadNotes);
+        Assert.Empty(reloadNotes);
+        foreach (var a in ControlActions.All)
+            Assert.Equal(s.Get(BindDevice.Controller, a.Action, 0), reloaded.Get(BindDevice.Controller, a.Action, 0));
+        // The mirror: a Swap of the strike onto Melee's X hands D-pad left to Melee and takes the flip along to X.
+        var mirror = Fresh();
+        Assert.True(mirror.Assign(BindDevice.Controller, GameAction.OrbitalStrike, 0, "Pad:X", ConflictChoice.Swap));
+        Assert.Equal(("Pad:X", "Pad:DpadLeft", "Pad:X"), (mirror.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0), mirror.Get(BindDevice.Controller, GameAction.Melee, 0), mirror.Get(BindDevice.Controller, GameAction.FlipShoulder, 0)));
+        BindingSet.FromJson(mirror.ToJson(), out var mirrorNotes);
+        Assert.Empty(mirrorNotes);
+        // No sequence of Swaps over every action and pad input loses a binding at the next load.
+        var inputs = new[] { "Pad:A", "Pad:B", "Pad:X", "Pad:Y", "Pad:LeftShoulder", "Pad:RightShoulder", "Pad:DpadLeft", "Pad:DpadUp", "Pad:LT", "Pad:RT" };
+        foreach (var target in new[] { GameAction.FlipShoulder, GameAction.OrbitalStrike, GameAction.Reload, GameAction.Melee })
+            foreach (var pad in inputs)
+            {
+                var t = Fresh();
+                t.Assign(BindDevice.Controller, target, 0, pad, ConflictChoice.Swap);
+                BindingSet.FromJson(t.ToJson(), out var n);
+                Assert.True(n.Count == 0, $"{target} -> {pad}: {string.Join(" ", n)}");
+            }
+        // Giving D-pad left to a third action with Replace clears both (the player's choice).
         var both = Fresh();
         Assert.True(both.Assign(BindDevice.Controller, GameAction.Melee, 0, "Pad:DpadLeft", ConflictChoice.Replace));
         Assert.Null(both.Get(BindDevice.Controller, GameAction.FlipShoulder, 0));

@@ -270,6 +270,9 @@ public sealed class BindingSet
     /// <summary>
     /// Binds <paramref name="input"/> to a slot. An input another slot holds is resolved by <paramref name="choice"/>: <see cref="ConflictChoice.Swap"/> gives that other slot this slot's old input,
     /// <see cref="ConflictChoice.Replace"/> clears it. The two slots of one action never hold the same input. Returns false when the input is reserved or not for the device.
+    /// camera-flip-1213 (review S1): a Swap never leaves two actions that may not share on one input, so no binding is lost on the next load. When this slot's old input is also held by an action
+    /// that may share it with this one (<see cref="ControlActions.MayShare"/>: the shoulder flip and Warfront's orbital strike on D-pad left) and the displaced action may not share with that partner,
+    /// the partner follows this action to the new input (they share it there) instead of keeping a duplicate.
     /// </summary>
     public bool Assign(BindDevice device, GameAction action, int slot, string input, ConflictChoice choice = ConflictChoice.Replace)
     {
@@ -277,9 +280,17 @@ public sealed class BindingSet
         var table = Table(device);
         if (!table.TryGetValue(action, out var mine) || slot < 0 || slot >= mine.Length) return false;
         var old = mine[slot];
-        foreach (var other in FindConflicts(device, action, slot, input).ToList())
+        var displaced = FindConflicts(device, action, slot, input).ToList();
+        foreach (var other in displaced)
             table[other.Action][other.Slot] = choice == ConflictChoice.Swap ? old : null;
         mine[slot] = input;
+        if (choice == ConflictChoice.Swap && old is not null && displaced.Count > 0)
+            foreach (var (partner, slots) in table)
+            {
+                if (partner == action || !ControlActions.MayShare(action, partner) || displaced.All(d => ControlActions.MayShare(d.Action, partner))) continue;
+                for (int i = 0; i < slots.Length; i++)
+                    if (slots[i] == old) slots[i] = slots.Contains(input) ? null : input;
+            }
         return true;
     }
 

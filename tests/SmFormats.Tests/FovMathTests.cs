@@ -230,6 +230,31 @@ public class FovMathTests
         Assert.Equal(1f, r.Side);
     }
 
+    /// <summary>Review S2: the side survives death and respawn but goes back to the right when a match that ended starts again on the same view, whatever the player was doing (stepped every frame, dead too).</summary>
+    [Fact]
+    public void TheShoulderResetsAtANewMatchOnlyAfterTheOldOneEnded()
+    {
+        var f = new ShoulderFlip();
+        Assert.False(f.NoteMatch(ended: false, unknown: true));   // no match yet
+        f.Update(true, false, 1f); f.Update(false, false, 1f);
+        Assert.True(f.Left);
+        Assert.False(f.NoteMatch(ended: false, unknown: false));   // playing: kept (death and respawn change nothing here)
+        f.Update(false, false, 1f);   // a dead frame: no input, the toggle stays
+        Assert.True(f.Left);
+        Assert.False(f.NoteMatch(ended: true, unknown: false));   // the match ends: still left on the scoreboard
+        Assert.True(f.Left);
+        Assert.False(f.NoteMatch(ended: false, unknown: true));   // unknown between matches: no reset yet
+        Assert.True(f.NoteMatch(ended: false, unknown: false));   // warmup of the next match: right at once
+        Assert.False(f.Left);
+        Assert.Equal(1f, f.Side);
+        Assert.False(f.NoteMatch(ended: false, unknown: false));   // only once
+        // Hold: a player who dies holding the input respawns on the right (the dead frames step it back).
+        var h = new ShoulderFlip();
+        h.Update(true, true, 1f);
+        h.Update(false, true, ShoulderFlip.BlendSeconds);
+        Assert.Equal(1f, h.Side);
+    }
+
     [Fact]
     public void TheShiftFactorRoundTripsThroughTheSettingsFileAndBadValuesFallBack()
     {

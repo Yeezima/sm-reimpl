@@ -53,7 +53,7 @@ public static class FovMath
 
     /// <summary>
     /// camera-flip-1213 (owner 2026-12-13: "just put a slider that allows the player to adjust it to be what they want it to be, the right camera step shift"): <see cref="CameraShift(float)"/> times the
-    /// player's FOV CAMERA SHIFT factor; the cap scales with it ("Scale the cap"), so 3.00x reaches about 1.0 m at 120 degrees (16:9). 1.00x is exactly <see cref="CameraShift(float)"/>; 0 or a bad factor is no shift.
+    /// player's FOV CAMERA SHIFT factor; the cap scales with it ("Scale the cap"), so 3.00x asks for about 1.0 m at 120 degrees (16:9); <see cref="LimitShift"/> with the server's <c>SimConfig.MaxShotOriginOffset</c> (read by the camera, never a fixed number) caps what fits. 1.00x is exactly <see cref="CameraShift(float)"/>; 0 or a bad factor is no shift.
     /// </summary>
     public static float CameraShift(float scale, float factor) =>
         float.IsFinite(scale) && float.IsFinite(factor) && factor > 0f ? MathF.Min(MaxShift * factor, ShiftPerScale * factor * MathF.Max(0f, scale - 1f)) : 0f;
@@ -115,4 +115,19 @@ public sealed class ShoulderFlip
 
     /// <summary>A new match: the right shoulder at once, no toggle kept.</summary>
     public void Reset() { _toggled = false; _held = false; Left = false; _t = 0f; }
+
+    bool _endSeen;
+
+    /// <summary>
+    /// Every frame, dead or alive (review S2): the match's state. Once a match has ended (<paramref name="ended"/>), the next state that is neither ended nor unknown (<paramref name="unknown"/>: no
+    /// match yet) is a new match on the same view, and the side goes back to the right. Returns true on that reset.
+    /// </summary>
+    public bool NoteMatch(bool ended, bool unknown)
+    {
+        if (ended) { _endSeen = true; return false; }
+        if (!_endSeen || unknown) return false;
+        _endSeen = false;
+        Reset();
+        return true;
+    }
 }
