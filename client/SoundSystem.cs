@@ -1430,7 +1430,7 @@ public partial class SoundSystem : Node
                     .OrderBy(x => x.Voice.Priority).ThenBy(x => x.Effective).ThenBy(x => x.Started).FirstOrDefault()), $"steal victim for {a.Event}");
             if (victim is null || victim.Voice.Priority > a.Voice.Priority && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.Overrides(HitGuard, a.Hit is not null, heldHits, positioned)) return false;   // musou/audio-pass: a protected voice takes a player whatever the priority; sound-reliability-1209: so does an on-hit voice within its bound
             // sounds-bubble-1213 (Fable): a newcomer clearly quieter than the voice it would take does not steal it (it fails, as a far voice under a full pool should); protected voices excepted.
-            if (!revive && !OldStealLevel && !Unstealable(a) && !(holding && ScapeProtected(a)) && victim.Player is not null && victim.Effective > NewcomerLevel(a) + InstanceLimiter.TieDb) return false;
+            if (!revive && !OldStealLevel && !Unstealable(a) && !(holding && ScapeProtected(a)) && !HitVoiceRules.StealsWhateverLevel(HitGuard, a.Hit is not null, a.LastDistance) && victim.Player is not null && victim.Effective > NewcomerLevel(a) + InstanceLimiter.TieDb) return false;
             // A waiting loop takes over only from a voice at least 6 dB quieter than it would be (no swapping back and forth).
             if (revive && (victim.Voice.Priority == a.Voice.Priority && victim.Effective > EffectiveNow(a) - 6f)) return false;
             Steals++;
@@ -1792,6 +1792,8 @@ public partial class SoundSystem : Node
         if (a.Resolved) return;
         a.Resolved = true;
         Audit?.Resolve(a.Call > 0 ? a.Call : 0, fate, _now, a.Event);
+        if (Coverage is not null && a.Hit is not null && fate is VoiceFate.LimitDrop or VoiceFate.StealFail)   // sounds-bubble-1213 round 3: where the refused hit voices were and how loud
+            Coverage.NoteRefused(DistanceNow(a.Emitter), NewcomerLevel(a), fate == VoiceFate.LimitDrop);
     }
 
     void AuditFrame()

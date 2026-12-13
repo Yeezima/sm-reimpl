@@ -113,6 +113,26 @@ public sealed class DamageCoverage
 
     readonly Dictionary<string, int> _levelFails = new();
     int _nearLevels, _nearProbeAudible;
+    readonly int[,] _refused = new int[2, 2];   // [within 25 m?, at or above AudibleDb?]
+    int _refusedNearByLimit;
+
+    /// <summary>
+    /// An on-hit voice that never took a player: refused by an instance limit or by a full pool (<paramref name="levelDb"/>: the level it would have started at). Round 3 of sounds-bubble-1213:
+    /// such a call never reaches <see cref="NoteLevel"/>, so the "levels within 25 m" bar alone cannot show a near hit the limits or the steal rule turned away. <paramref name="byLimit"/>: an instance limit
+    /// refused it (else the full pool).
+    /// </summary>
+    public void NoteRefused(float distance, float levelDb, bool byLimit = false)
+    {
+        bool near = distance <= Bands[1];
+        _refused[near ? 0 : 1, levelDb >= AudibleDb ? 1 : 0]++;
+        if (near && byLimit) _refusedNearByLimit++;
+    }
+
+    /// <summary>Refused on-hit voices within 25 m that an instance limit refused (the rest of them the full pool).</summary>
+    public int RefusedNearByLimit => _refusedNearByLimit;
+
+    /// <summary>Refused on-hit voices: within 25 m (all, at or above <see cref="AudibleDb"/>), beyond it (all, at or above it).</summary>
+    public (int Near, int NearAudible, int Far, int FarAudible) Refused => (_refused[0, 0] + _refused[0, 1], _refused[0, 1], _refused[1, 0] + _refused[1, 1], _refused[1, 1]);
 
     /// <summary>Calls whose first voice was within 25 m of the listener, and those still at or above <see cref="AudibleDb"/> at <see cref="ProbeAfter"/> (the bar the plan sets).</summary>
     public (int Calls, int ProbeAudible) NearLevels => (_nearLevels, _nearProbeAudible);
@@ -183,6 +203,8 @@ public sealed class DamageCoverage
         yield return $"DAMAGE-COVERAGE t {now:F1} within {Bands[1]:0} m: {100.0 * CoveredShare(1):0.0}% covered";
         yield return $"DAMAGE-COVERAGE t {now:F1} levels: calls {_levels}, start >= {AudibleDb:0} dB {_startAudible}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_probeAudible}, cut before {ProbeAfter:0.00} s {_cutBeforeProbe}, ended before it {_endedBeforeProbe}, quietest start {(_levels == 0 ? "-" : _worstStart.ToString("0.0", CultureInfo.InvariantCulture))} dB";
         yield return $"DAMAGE-COVERAGE t {now:F1} levels within {Bands[1]:0} m: calls {_nearLevels}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_nearProbeAudible} ({(_nearLevels == 0 ? 100.0 : 100.0 * _nearProbeAudible / _nearLevels):0.0}%)";
+        var r = Refused;
+        yield return $"DAMAGE-COVERAGE t {now:F1} hit voices refused (limit or full pool): within {Bands[1]:0} m {r.Near} (at or above {AudibleDb:0} dB {r.NearAudible}; by a limit {_refusedNearByLimit}), beyond it {r.Far} (at or above {AudibleDb:0} dB {r.FarAudible})";
         if (_levelFails.Count > 0) yield return $"DAMAGE-COVERAGE t {now:F1} level misses by event: {string.Join(", ", _levelFails.OrderByDescending(kv => kv.Value).Take(12).Select(kv => $"{kv.Key} x{kv.Value}"))}";
         yield return $"DAMAGE-COVERAGE t {now:F1} inferred melee: candidates {MeleeCandidates} confirmed {MeleeConfirmed} expired {MeleeExpired} marks with an enemy swinging within 4 m and no candidate {MeleeUnexplained}";
     }

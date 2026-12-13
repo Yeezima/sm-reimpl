@@ -156,6 +156,19 @@ public class SoundFixes1213Tests
     }
 
     [Fact]
+    public void Refused_hit_voices_are_counted_by_band_and_level()
+    {
+        var c = new DamageCoverage();
+        c.NoteRefused(5f, -20f, byLimit: true);    // near, audible, an instance limit
+        c.NoteRefused(25f, -60f);   // near (the band edge), quiet
+        c.NoteRefused(40f, -30f);   // far, audible
+        c.NoteRefused(float.PositiveInfinity, -70f);   // no listener distance: far
+        Assert.Equal((2, 1, 2, 1), c.Refused);
+        Assert.Equal(1, c.RefusedNearByLimit);
+        Assert.Contains(c.Lines(1), l => l.Contains("hit voices refused (limit or full pool): within 25 m 2 (at or above -45 dB 1; by a limit 1), beyond it 2 (at or above -45 dB 1)"));
+    }
+
+    [Fact]
     public void A_silent_call_does_not_cover_and_misses_are_logged()
     {
         var c = new DamageCoverage();
