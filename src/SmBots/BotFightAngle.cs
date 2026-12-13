@@ -228,8 +228,9 @@ public static class BotFightAngle
     /// </summary>
     /// <para>Round 3 (review F1): <paramref name="opponent"/>, the teammate the enemy fights (null: none), turns the pick into a flank (<see cref="Flank"/>); <paramref name="avoid"/> rejects a
     /// point (the spots given up lately, an area the bot must stay in); <paramref name="spreadSteps"/> weighs the teammates' spread on approach steps too (round 3; before only a teammate on the step).</para>
+    /// <para>sg-bot-flank-1212: <paramref name="wide"/> (the wide approach) takes the approach steps out wide (<see cref="BotWideRules.ApproachOffsets"/>, no straight step), scored for the width.</para>
     public static BotAngleSpot? Pick(V3 me, V3 enemy, float enemyYaw, float ideal, IReadOnlyList<V3> mates, int seed,
-        Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? covered = null, V3? opponent = null, Func<V3, bool>? avoid = null, bool spreadSteps = false)
+        Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? covered = null, V3? opponent = null, Func<V3, bool>? avoid = null, bool spreadSteps = false, bool wide = false)
     {
         const float Deg = MathF.PI / 180f;
         if (avoid is not null) { var inner = snap; snap = p => inner(p) is { } at && !avoid(at) ? at : null; }
@@ -238,7 +239,7 @@ public static class BotFightAngle
         int sideFirst = (seed & 1) == 0 ? 1 : -1;
         // Far beyond the ideal range: an oblique step toward the enemy, not straight at it (the ring at the ideal range is out of reach).
         if (Flat(me, enemy) > ideal * (1f + BotAngleRules.RangeFit) + BotAngleRules.ApproachBeyond)
-            return Approach(me, enemy, enemyYaw, ideal, mates, sideFirst, snap, sees, covered, spreadSteps);
+            return Approach(me, enemy, enemyYaw, ideal, mates, sideFirst, snap, sees, covered, spreadSteps, wide);
         BotAngleSpot? best = null;
         foreach (float offDeg in BotAngleRules.Offsets)
         {
@@ -266,13 +267,14 @@ public static class BotFightAngle
     /// The approach from far beyond the ideal range (ours): points <see cref="BotAngleRules.ApproachStep"/> m from the bot at <see cref="BotAngleRules.ApproachOffsets"/> degrees off the line to the
     /// enemy (the straight step last, with a penalty), on the graph and seeing the enemy, scored for the metres gained, a line of fire from the side, a wall beside it and room from teammates.
     /// </summary>
-    static BotAngleSpot? Approach(V3 me, V3 enemy, float enemyYaw, float ideal, IReadOnlyList<V3> mates, int sideFirst, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? covered, bool spreadSteps)
+    static BotAngleSpot? Approach(V3 me, V3 enemy, float enemyYaw, float ideal, IReadOnlyList<V3> mates, int sideFirst, Func<V3, V3?> snap, Func<V3, bool> sees, Func<V3, bool>? covered, bool spreadSteps,
+        bool wide = false)
     {
         const float Deg = MathF.PI / 180f;
         float toEnemy = BotBusyRules.YawTo(me, enemy) ?? 0f;
         float now = Flat(me, enemy);
         BotAngleSpot? best = null;
-        foreach (float offDeg in BotAngleRules.ApproachOffsets)
+        foreach (float offDeg in wide ? BotWideRules.ApproachOffsets : BotAngleRules.ApproachOffsets)
         {
             float a = toEnemy + offDeg * sideFirst * Deg;
             var want = new V3(me.X - MathF.Sin(a) * BotAngleRules.ApproachStep, me.Y + MathF.Cos(a) * BotAngleRules.ApproachStep, me.Z);
@@ -285,6 +287,8 @@ public static class BotFightAngle
             float off = BotAngleRules.OffFacing(enemy, enemyYaw, spot);
             float score = gained / BotAngleRules.ApproachStep + MathF.Min(off, 120f) / 90f * 0.5f;
             if (offDeg == 0f) score -= 0.4f;                                  // not straight at the enemy
+            // sg-bot-flank-1212 (the wide approach): out wide, the width weighed over the metres gained.
+            if (wide) score = gained / BotAngleRules.ApproachStep * 0.5f + MathF.Min(MathF.Abs(offDeg), BotWideRules.WideWant) / BotWideRules.WideWant * 0.6f + MathF.Min(off, 120f) / 90f * 0.3f;
             bool cover = covered?.Invoke(spot) ?? false;
             if (cover) score += 0.6f;
             if (spreadSteps) score -= Spread(enemy, spot, mates, null);       // round 3 (review F1): teammates spread here too

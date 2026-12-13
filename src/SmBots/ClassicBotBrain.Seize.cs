@@ -54,6 +54,7 @@ public sealed partial class ClassicBotBrain
         float toStand = new Vector2(stand.X - me.Position.X, stand.Y - me.Position.Y).Length();
         // Bot rollback R3: a support bot that reached its spot keeps its cover pauses and loop within BotIdleRules.SupportReach m of it (ClassicBotBrain.Idle.cs).
         bool inside = job == BotSeizeSync.Job.Capture ? bestDistance <= goal.Radius * BotPointInside : toStand <= SupportArrived || BotInSupportArea(best, job, slot, toStand);
+        _wideCapperOutside = job == BotSeizeSync.Job.Capture && !inside; _wideCapperInside = job == BotSeizeSync.Job.Capture && inside;   // sg-bot-flank-1212: the capper trip measurement
         string jobText = job == BotSeizeSync.Job.Capture ? "" : $" {job.ToString().ToLowerInvariant()} spot {toStand:F0} m";
         _botSeizeNote = $"goal {PointLetter(best)} {bestDistance:F1} m{jobText}{(inside ? " inside" : "")}{(Nav is null && _connectedFor < _botDetourUntil ? " detour" : "")}{(fight ? $" fighting at {targetDistance:F0} m (visible)" : "")}";
         if (inside)
@@ -69,7 +70,29 @@ public sealed partial class ClassicBotBrain
         if (fight && BotHoldsOnTarget) return null;   // bot rollback R2: a heavy bolter does not walk while it has a target (it braces and fires)
         // On the way: path following to the point (ClassicBotBrain.Nav.cs; until the graph is built, straight with detours); Seize sync: through the life's via point.
         var walkGoal = BotSeizeVia(me, stand, best, job) ?? stand;
-        var (to, speed, _, dropAhead) = BotSteer(me, walkGoal, $"point {PointLetter(best)}");
+        // sg-bot-flank-1212 (the wide approach; ClassicBotBrain.WideApproach.cs): an enemy in sight is fought from side steps that also gain ground toward the stand (a capper 3 m, a support
+        // bot 0 m: "keep heading for the point"); a known enemy out of sight within 35 m is approached by the wide plan under the same bound. --bot-old-approach: the plain walk.
+        V3? sideStep = null;
+        if (WideSeizeOn)
+        {
+            float gain = job == BotSeizeSync.Job.Capture ? BotWideRules.CapperGain : BotWideRules.SupportGain;
+            if (fight && target is { } seen) sideStep = BotWideSeizeStep(me, seen, stand, gain);
+            else if ((sideStep = BotWideSeizeStepUnseen(me)) is null)   // review S3: a sight flicker keeps the step under way
+            {
+                float mine = Flat(me.Position, stand);
+                // Review S5: a capper's stage and peek point also keep the side step's detour rule (at most CapperDetour m walked per metre gained toward the stand).
+                Func<V3, V3, bool>? detour = job == BotSeizeSync.Job.Capture
+                    ? (st, pk) => mine - Flat(pk, stand) is var won && won >= gain && Flat(me.Position, st) + Flat(st, pk) <= BotWideRules.CapperDetour * won
+                    : null;
+                // Re-review R5: the same rule on the peek point alone first (the walk to it is at most the walk through the stage), before any stage search.
+                Func<V3, bool>? detourPeek = job == BotSeizeSync.Job.Capture
+                    ? pk => mine - Flat(pk, stand) is var won && won >= gain && Flat(me.Position, pk) <= BotWideRules.CapperDetour * won
+                    : null;
+                if (BotWideKnownInput(me, BotChaseTarget(me), tick, p => Flat(p, stand) > mine - gain, detour, $"point {PointLetter(best)}", detourPeek) is { } wideWalk)
+                    return BotStillGuard(me, tick, wideWalk, me.Position);
+            }
+        }
+        var (to, speed, _, dropAhead) = BotSteer(me, sideStep ?? walkGoal, sideStep is null ? $"point {PointLetter(best)}" : $"point {PointLetter(best)} side step");
         if (to.LengthSquared() < 1e-6f) to = new Vector2(goal.Center.X - me.Position.X, goal.Center.Y - me.Position.Y).Normalized();
         InputButtons buttons = InputButtons.None;
         if (fight && target is { } enemy)
