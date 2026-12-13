@@ -198,7 +198,28 @@ public sealed partial class ControlsView : Control
         if (ControlsInput.LoadNotes.Count > 0) { Say(string.Join(" ", ControlsInput.LoadNotes), true); ControlsInput.LoadNotes.Clear(); }
         SetDevice(device ?? (PadHost.Active ? BindDevice.Controller : BindDevice.Keyboard));
         (_device == BindDevice.Keyboard ? _tabKeyboard : _tabController).FocusLater();
+        FocusNodeLater(this);   // camera-flip-1213 screenshot aid: --focus-node Mode_FlipShoulder
     }
+
+    /// <summary>
+    /// camera-flip-1213 screenshot aid <c>--focus-node &lt;name&gt;</c> (private-desktop captures have no mouse or pad): 1.5 s after a screen opens, the control of that node name under
+    /// <paramref name="root"/> takes the focus as the pad would give it (its list scrolls to it). Once per run.
+    /// </summary>
+    public static void FocusNodeLater(Node root)
+    {
+        var args = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(args, "--focus-node");
+        if (i < 0 || i + 1 >= args.Length || _focusNodeDone || !root.IsInsideTree()) return;
+        string name = args[i + 1];
+        root.GetTree().CreateTimer(1.5).Timeout += () =>
+        {
+            if (_focusNodeDone || !GodotObject.IsInstanceValid(root) || root.FindChild(name, true, false) is not Control c || !c.IsVisibleInTree()) return;
+            _focusNodeDone = true;
+            c.GrabFocus();
+            GD.Print($"focus-node: {name}");
+        };
+    }
+    static bool _focusNodeDone;
 
     public void Close()
     {

@@ -258,6 +258,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
         ShowTab(tab ?? StartTabFromArgs() ?? Tab);
         _tabs[Tab].FocusLater();
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--options-toast") >= 0) Apply();   // screenshot aid: the SETTINGS APPLIED chip
+        SmClient.ControlsView.FocusNodeLater(this);   // camera-flip-1213 screenshot aid: --focus-node <name> (e.g. FovShiftSlider)
     }
 
     /// <summary>Shows a tab's rows.</summary>
