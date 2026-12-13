@@ -171,6 +171,9 @@ public partial class NetworkView
         CharacterViewer? c = _client is not null && victim == _client.PlayerId ? _local : _remotes.GetValueOrDefault(victim);
         if (c?.Skeleton is not { } skeleton) return null;
         int bone = skeleton.FindBone(marker);
+        if (bone < 0 && CmdFlag("spike-marker-ci"))   // SPIKE hit-bubble-1213: the data's lower-case marker names against the rig's bone names, case ignored
+            for (int i = 0; i < skeleton.GetBoneCount(); i++) if (string.Equals(skeleton.GetBoneName(i), marker, StringComparison.OrdinalIgnoreCase)) { bone = i; break; }
+        if (CmdFlag("spike-marker-ci") && _spikeMarkerLogged.Add(marker)) GD.Print($"SPIKE marker {marker} -> bone {bone}");
         if (bone < 0) return null;
         return () => GodotObject.IsInstanceValid(c) && GodotObject.IsInstanceValid(skeleton) && c.IsInsideTree() ? ((skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(bone)).Origin, Basis.Identity) : null;
     }
@@ -180,6 +183,7 @@ public partial class NetworkView
     /// (<c>armourshield_inactive_hit</c>: the red variants), from the player blueprint (<see cref="CharacterSurface"/>). Effects on markers of the own body are not drawn (the camera is inside it).
     /// </summary>
     string[]? _spikeSkip;
+    readonly HashSet<string> _spikeMarkerLogged = new(StringComparer.Ordinal);
     void FxArmourHit(bool up, Vector3 end, Vector3 dir, int victim, double delay)
     {
         if (_catalogue is null || _fx is null || _client is null) return;
