@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+using SmClient.ImpactRules;
+using SmContent;
+using SmSim;
+using Num = System.Numerics;
+
+namespace SmClient;
+
+/// <summary>
+/// sounds-bubble-1213 (owner, 2026-12-13): the network view's half of the sound fixes.
+/// <list type="bullet">
+/// <item><b>Precise direction</b> (<see cref="SoundDirection"/>; Classic PvP only, <c>--old-sound-direction</c> restores the camera listener and the old cues): the sound system's listener
+/// anchor (the own character's sound point), its occlusion ray (the world's weapon collision, from the listener to the source) and its panning strength (<c>--sound-pan-strength f</c>, 0..3).</item>
+/// <item><b>Damage coverage</b> (A0, with <c>--sound-hit-audit</c>): every damage mark change of another player and every fall of the own shield plus health is reported to
+/// <see cref="SoundSystem.Coverage"/> with its distance from the listener; a mark with no inferred-melee candidate while an enemy within 4 m was in a melee step is counted apart.</item>
+/// <item><b>Direction test aid</b> <c>--sound-direction-table</c> (needs a full load: give it with <c>--sound-hit-audit</c> or <c>--bot-full-load</c> on a bot): ten seconds into the match a noise
+/// burst plays at each of twelve bearings 6 m around the listener through a player set as the voices are (panning, behind and occlusion cues) on a private silent bus whose tap measures the left and
+/// right levels; one <c>SOUND-DIRECTION</c> line per bearing (measured pan beside the model's, <see cref="SoundDirection.PanDb"/>) and a summary.</item>
+/// </list>
+/// </summary>
+public partial class NetworkView
+{
+    static readonly bool OldSoundDirection = OS.GetCmdlineUserArgs().Contains("--old-sound-direction");
+    bool _directionSet;
+    readonly Dictionary<int, byte> _coverageMarks = new();
+    float _coverageOwnTotal = -1f;
+    bool _coverageOwnAlive;
+
+    /// <summary>Per frame from <see cref="UpdateSound"/>: the direction settings (once the sound runs) and the damage coverage.</summary>
+    void SoundCoverageFrame(PlayerState me, IReadOnlyList<PlayerState> others)
+    {
+        if (_sound is null || _client is null) return;
+        var mode = !OldSoundDirection && PlayerHitFxRules.Classic(MatchExtras) ? DirectionMode.Precise : DirectionMode.Old;
+        if (!_directionSet || _sound.Direction != mode)
+        {
+            _directionSet = true;
+            _sound.Direction = mode;
+            if (FloatArg("sound-pan-strength") is float pan && float.IsFinite(pan)) _sound.PanStrength = Math.Clamp(pan, 0f, 3f);
+            int ownId = _client.PlayerId;
+            _sound.ListenerAnchor = () => PlayerSoundPoint(ownId);
+            _sound.Occluded = SoundOccluded;
+            GD.Print($"sound: direction {mode} (sounds-bubble-1213: listener at the own character facing the camera's way, panning {_sound.PanStrength:0.##}, behind and occlusion cues; --old-sound-direction: the camera listener as before)");
+            if (CmdFlag("sound-direction-table")) _ = RunDirectionTable();
+        }
+        if (_sound.Coverage is not { } coverage) return;
+        coverage.MissLog ??= GD.Print;
+        double now = _sound.Now;
+        var ear = me.Position;
+        foreach (var p in others)
+        {
+            bool known = _coverageMarks.TryGetValue(p.PlayerId, out byte was);
+            _coverageMarks[p.PlayerId] = p.DamageCount;
+            if (!known || !p.Alive || !PlayerHitFxRules.DamageMarkChanged(was, p.DamageCount)) continue;
+            float distance = Num.Vector3.Distance(ear, p.Position);
+            coverage.NoteDamage(p.PlayerId, now, distance, own: false, distance <= DamageCoverage.Bands[1] ? CoverageNote(p, others, me) : "");
+            if (_meleeCandidateAt.TryGetValue(p.PlayerId, out double at) && _connectedFor - at <= 0.6) continue;
+            foreach (var q in others.Append(me))
+                if (q.PlayerId != p.PlayerId && q.Alive && q.MeleeStep > 0 && MeleeLock.IsEnemy(q, p) && Num.Vector3.Distance(q.Position, p.Position) <= 4f) { coverage.MeleeUnexplained++; break; }
+        }
+        float total = me.Health + me.Shield;
+        if (_coverageOwnTotal >= 0f && _coverageOwnAlive && me.Alive && total < _coverageOwnTotal - 0.5f) coverage.NoteDamage(me.PlayerId, now, 0f, own: true, CoverageNote(me, others, me));
+        _coverageOwnTotal = total;
+        _coverageOwnAlive = me.Alive;
+    }
+
+    /// <summary>The coverage audit's context of a damage (for its miss line): the nearest enemies of the victim within 8 m, each with its melee step or charge.</summary>
+    static string CoverageNote(PlayerState victim, IReadOnlyList<PlayerState> others, PlayerState me)
+    {
+        var near = others.Append(me).Where(q => q.PlayerId != victim.PlayerId && q.Alive && MeleeLock.IsEnemy(q, victim))
+            .Select(q => (q, d: Num.Vector3.Distance(q.Position, victim.Position))).Where(t => t.d <= 8f).OrderBy(t => t.d).Take(3)
+            .Select(t => $"P{t.q.PlayerId} {t.d:0.0} m{(t.q.MeleeStep > 0 ? $" melee {(t.q.MeleeHeavy ? "heavy" : "light")} {t.q.MeleeStep}" : "")}{(t.q.Rush != RushPhase.None ? $" {t.q.Rush}" : "")}");
+        return $"health {victim.Health:0} shield {victim.Shield:0}; enemies near: {string.Join(", ", near.DefaultIfEmpty("none"))}";
+    }
+
+    /// <summary>Whether the world's weapon collision hides <paramref name="to"/> from <paramref name="from"/> (Godot space): a hit short of the source by more than 0.3 m (a source on a wall's face is not hidden by it).</summary>
+    bool SoundOccluded(Vector3 from, Vector3 to)
+    {
+        if (_client?.Collision is not { } world) return false;
+        var a = ToGame(from);
+        var b = ToGame(to);
+        var d = b - a;
+        float length = d.Length();
+        if (length < 0.5f) return false;
+        return world.Weapons.Raycast(a, d / length, length) is { } wall && wall.Distance < length - 0.3f;
+    }
+
+    /// <summary>
+    /// <c>--sound-direction-table</c>: the direction test aid (class summary). The burst is white noise (fixed seed), 0.3 s, at the listener's height; the tap sits on a bus of its own after a low-pass at
+    /// the cue's cutoff, and the bus's volume (applied after its effects) keeps it silent. Quits nothing: the run goes on.
+    /// </summary>
+    async System.Threading.Tasks.Task RunDirectionTable()
+    {
+        async System.Threading.Tasks.Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+        await Wait(10);
+        if (_sound is null || !IsInstanceValid(this)) return;
+        const string busName = "SmDirProbe";
+        int bus = AudioServer.GetBusIndex(busName);
+        if (bus < 0)
+        {
+            AudioServer.AddBus();
+            bus = AudioServer.BusCount - 1;
+            AudioServer.SetBusName(bus, busName);
+            AudioServer.SetBusSend(bus, "Master");
+            AudioServer.SetBusVolumeDb(bus, -80f);
+        }
+        var lowPass = new AudioEffectLowPassFilter { CutoffHz = 20000f, Resonance = 0.5f, Db = AudioEffectFilter.FilterDB.Filter12Db };
+        var tap = new AudioEffectCapture { BufferLength = 1f };
+        AudioServer.AddBusEffect(bus, lowPass);
+        AudioServer.AddBusEffect(bus, tap);
+        const int rate = 44100;
+        var rng = new Random(1213);
+        var pcm = new byte[rate * 3 / 10 * 2];
+        for (int i = 0; i < pcm.Length / 2; i++) { short v = (short)rng.Next(-12000, 12000); pcm[2 * i] = (byte)(v & 0xff); pcm[2 * i + 1] = (byte)((v >> 8) & 0xff); }
+        var noise = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate, Stereo = false, Data = pcm };
+        var player = new AudioStreamPlayer3D { Name = "DirectionProbe", Bus = busName, AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, MaxDistance = 0f,
+            AttenuationFilterCutoffHz = 20500f, AttenuationFilterDb = 0f, DopplerTracking = AudioStreamPlayer3D.DopplerTrackingEnum.Disabled, TopLevel = true, Stream = noise };
+        AddChild(player);
+        float strength = _sound.PanningOf(own: false), tightness = SoundDirection.Tightness(strength);
+        GD.Print($"SOUND-DIRECTION start mode {_sound.Direction} panning {strength:0.##} (tightness {tightness:0.##}); 12 bearings at 6 m, 0 = ahead, 90 = right");
+        double worst = 0;
+        int measured = 0;
+        for (int az = 0; az < 360; az += 30)
+        {
+            if (!IsInstanceValid(this) || _sound.ListenerPose() is not var (from, forward)) break;
+            Vector3 At()
+            {
+                var pose = _sound.ListenerPose() ?? (from, forward);
+                var f = SoundDirection.Heading(pose.Forward.X, pose.Forward.Z) is var (fx, fz) ? new Vector3(fx, 0f, fz) : new Vector3(0f, 0f, -1f);
+                var right = f.Cross(Vector3.Up);
+                float r = az * MathF.PI / 180f;
+                return pose.Position + (f * MathF.Cos(r) + right * MathF.Sin(r)) * 6f;
+            }
+            var at = At();
+            bool hidden = SoundOccluded(from, at);
+            var (cueLpf, cueDb) = _sound.CuesAt(at, hidden ? 1f : 0f);
+            lowPass.CutoffHz = cueLpf > 0f ? SoundSystem.CutoffHz(cueLpf) : 20000f;
+            player.PanningStrength = strength;
+            player.VolumeDb = cueDb;
+            player.GlobalPosition = at;
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            tap.ClearBuffer();
+            player.Play();
+            double sumL = 0, sumR = 0, diff = 0, sum = 0;
+            float prevL = 0f, prevR = 0f;
+            long frames = 0;
+            double end = Time.GetTicksMsec() + 400;
+            while (Time.GetTicksMsec() < end && IsInstanceValid(this))
+            {
+                player.GlobalPosition = At();
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                int n = tap.GetFramesAvailable();
+                if (n <= 0) continue;
+                foreach (var f in tap.GetBuffer(n))
+                {
+                    sumL += f.X * f.X; sumR += f.Y * f.Y; frames++;
+                    diff += (f.X - prevL) * (f.X - prevL) + (f.Y - prevR) * (f.Y - prevR);
+                    sum += f.X * f.X + f.Y * f.Y;
+                    prevL = f.X; prevR = f.Y;
+                }
+            }
+            player.Stop();
+            int signedAz = az > 180 ? az - 360 : az;
+            float model = SoundDirection.PanDb(signedAz, tightness);
+            if (frames == 0 || sumL + sumR <= 0)
+            {
+                GD.Print($"SOUND-DIRECTION az {az} no signal captured (the audio server did not mix: a headless run without a mixing driver?) model pan {model:+0.0;-0.0;0.0} dB");
+                continue;
+            }
+            double l = 10 * Math.Log10(Math.Max(1e-12, sumL / frames)), r = 10 * Math.Log10(Math.Max(1e-12, sumR / frames));
+            double pan = Math.Clamp(r - l, -60, 60), brightness = sum > 0 ? Math.Sqrt(diff / sum) : 0;
+            measured++;
+            if (Math.Abs(model) < 30) worst = Math.Max(worst, Math.Abs(pan - model));   // near the sides the model's pan runs to the clamp while a turning listener smears the measurement
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-DIRECTION az {az} measured L {l:0.0} dB R {r:0.0} dB pan {pan:+0.0;-0.0;0.0} dB (model {model:+0.0;-0.0;0.0}) level {10 * Math.Log10(Math.Max(1e-12, (sumL + sumR) / (2 * frames))):0.0} dB brightness {brightness:0.000} cue lpf {cueLpf:0} ({(cueLpf > 0 ? SoundSystem.CutoffHz(cueLpf) : 20000f):0} Hz) {cueDb:+0.0;-0.0;0.0} dB occluded {(hidden ? "yes" : "no")}"));
+        }
+        GD.Print($"SOUND-DIRECTION end: {measured} bearings measured, largest gap between measured and model pan where the model is under 30 dB {worst:0.0} dB");
+        player.QueueFree();
+        for (int i = AudioServer.GetBusEffectCount(bus) - 1; i >= 0; i--)
+            if (AudioServer.GetBusEffect(bus, i) == tap || AudioServer.GetBusEffect(bus, i) == lowPass) AudioServer.RemoveBusEffect(bus, i);
+    }
+}

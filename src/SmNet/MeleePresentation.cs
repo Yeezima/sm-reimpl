@@ -135,4 +135,42 @@ public static class MeleePresentation
         }
         return best;
     }
+
+    /// <summary>sounds-bubble-1213 A4 (ours): metres of slack on a strike's reach and blast for <see cref="VictimsForStep"/> (the server strikes the victim where the attacker saw it; this client shows both a little later).</summary>
+    public const float StepReachSlack = 0.75f;
+
+    /// <summary>
+    /// sounds-bubble-1213 A4 (ours; client presentation only, <c>--old-melee-inference</c> keeps <see cref="Victim"/>): every enemy a strike may have struck, by the strike's own reach as the server
+    /// resolves it (<c>World.ResolveMelee</c>): the melee range, plus <see cref="MeleeLockSpec.TrackReach"/> in the wider <see cref="MeleeLockSpec.TrackCone"/> for a strike that delivers on its lock
+    /// (<see cref="MeleeStep.TrackToHit"/>; which enemy is locked is not on the wire, so any enemy there counts), every target in reach (the secondary targets too), and every enemy inside the strike's
+    /// stomp blast (<see cref="MeleeStep.Stomp"/>), each with <see cref="StepReachSlack"/>. <paramref name="ownId"/> and <paramref name="ownTrail"/>: the local player is matched against its positions of the
+    /// last moments as well (its predicted place runs ahead of where the attacker saw it). Each victim's reaction still has to confirm the hit (<c>MeleeHitConfirm</c>).
+    /// </summary>
+    public static void VictimsForStep(in PlayerState attacker, IEnumerable<PlayerState> others, SimConfig c, in MeleeStep step, List<int> into, int ownId = 0, IReadOnlyList<Vector3>? ownTrail = null)
+    {
+        into.Clear();
+        float reach = c.MeleeRange + StepReachSlack + (step.TrackToHit ? c.MeleeLock.TrackReach : 0f);
+        float cone = step.TrackToHit ? MathF.Max(c.MeleeConeDegrees, c.MeleeLock.TrackCone) : c.MeleeConeDegrees;
+        float minCos = MathF.Cos(cone * MathF.PI / 180f);
+        float blast = step.Stomp is { } stomp ? stomp.Radius + StepReachSlack : 0f;
+        var forward = MeleeLock.Forward(attacker.Yaw);
+        var from = attacker.Position;
+        bool InReach(Vector3 at)
+        {
+            var offset = at - from;
+            var flat = new Vector2(offset.X, offset.Y);
+            float distance = flat.Length();
+            if (blast > 0f && offset.Length() <= blast) return true;
+            if (MathF.Abs(offset.Z) > c.MeleeVerticalReach || distance > reach) return false;
+            return distance <= 1e-4f || Vector2.Dot(flat / distance, forward) >= minCos;
+        }
+        foreach (var o in others)
+        {
+            if (o.PlayerId == attacker.PlayerId || !MeleeLock.IsEnemy(attacker, o)) continue;
+            bool hit = InReach(o.Position);
+            if (!hit && o.PlayerId == ownId && ownTrail is not null)
+                foreach (var past in ownTrail) if (InReach(past)) { hit = true; break; }
+            if (hit && !into.Contains(o.PlayerId)) into.Add(o.PlayerId);
+        }
+    }
 }

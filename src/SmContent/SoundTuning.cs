@@ -144,12 +144,57 @@ public sealed class SoundTuning
 /// <summary>The tuning's JSON files: the owner's overrides (<c>%LOCALAPPDATA%\sm-reimpl\sound-tuning.json</c>) and the shipped defaults they sit on (<c>config/sound-tuning-defaults.json</c> in the repo).</summary>
 public static class SoundTuningFile
 {
-    public const int Version = 1;
+    /// <summary>
+    /// The file's version. 2 since sounds-bubble-1213 (owner, 2026-12-13: "reset all sound mix custom changes to default"): a saved file of an earlier version is backed up and replaced with
+    /// an empty one at the next start (<see cref="MigrateReset"/>), so its custom values are never applied again.
+    /// </summary>
+    public const int Version = 2;
     public const string OverridesFileName = "sound-tuning.json";
     public const string DefaultsFileName = "sound-tuning-defaults.json";
+    /// <summary>Test aid: an environment variable naming another folder for the saved mixer files (test runs keep off the owner's own files).</summary>
+    public const string DirectoryVariable = "SM_SOUND_TUNING_DIR";
 
-    /// <summary>The overrides file's folder: <c>%LOCALAPPDATA%\sm-reimpl</c> (never the install, never the repo).</summary>
-    public static string Directory() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sm-reimpl");
+    /// <summary>The overrides file's folder: <c>%LOCALAPPDATA%\sm-reimpl</c> (never the install, never the repo), or <see cref="DirectoryVariable"/> when it is set.</summary>
+    public static string Directory() => Environment.GetEnvironmentVariable(DirectoryVariable) is { Length: > 0 } dir
+        ? dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sm-reimpl");
+
+    /// <summary>The version a saved file's text declares (0: none, not a number or not JSON).</summary>
+    public static int VersionOf(string json)
+    {
+        try { return JsonNode.Parse(json) is JsonObject root && root["version"] is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? (int)d : 0; }
+        catch (JsonException) { return 0; }
+    }
+
+    /// <summary>Whether a saved file's text is a JSON object from before <paramref name="version"/> (no version, or a lower one); false for text that is not JSON (that is reported as not valid).</summary>
+    public static bool IsBefore(string json, int version)
+    {
+        try { return JsonNode.Parse(json) is JsonObject && VersionOf(json) < version; }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>The backup's path beside <paramref name="path"/>: <c>&lt;name&gt;.bak-yyyyMMddTHHmmssZ</c> (UTC), made unique when one exists.</summary>
+    public static string BackupPath(string path, DateTime utcNow)
+    {
+        string stem = path + ".bak-" + utcNow.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture), backup = stem;
+        for (int i = 2; File.Exists(backup); i++) backup = $"{stem}-{i}";
+        return backup;
+    }
+
+    /// <summary>
+    /// sounds-bubble-1213 (one-time reset, owner 2026-12-13): a saved file at <paramref name="path"/> whose version is below <paramref name="version"/> is copied to <see cref="BackupPath"/> and
+    /// replaced with <paramref name="emptyJson"/> (no custom values). Returns the backup's path, or null when there was nothing to migrate. The backup is never removed.
+    /// </summary>
+    public static string? MigrateReset(string path, int version, string emptyJson, DateTime utcNow)
+    {
+        if (!File.Exists(path) || !IsBefore(File.ReadAllText(path), version)) return null;
+        string backup = BackupPath(path, utcNow);
+        File.Copy(path, backup, overwrite: false);
+        Write(path, emptyJson);
+        return backup;
+    }
+
+    /// <summary>The empty saved tuning of this version (no group changed).</summary>
+    public static string EmptyJson() => ToJson(new SoundTuning());
 
     public static string OverridesPath() => Path.Combine(Directory(), OverridesFileName);
 

@@ -160,4 +160,23 @@ public class HitSignatureRulesTests
         Assert.Equal(-12f, HitSignatureRules.BreakTickDb);
         Assert.Equal("play_armor_break", HitSignatureRules.BreakEvent);
     }
+
+    [Fact]
+    public void The_a_crunch_shapes_the_clang_only_and_b_and_off_are_unchanged()
+    {
+        // sounds-bubble-1213 A2: the weapon's common layers unshaped (original's switched case off), its armour case posted again as the layer with the shape.
+        var a2 = HitSignatureRules.Crunch("a2", melee: false)!.Value;
+        var clang = HitSignatureRules.ClangOnly(a2, "play_bolter_hits", old: false);
+        Assert.True(clang.Shape.IsNone);
+        Assert.Equal("play_bolter_hits", clang.Layer);
+        Assert.Equal(a2.Shape, clang.LayerOffset);
+        Assert.False(clang.OriginalSwitched);
+        Assert.Equal(a2, HitSignatureRules.ClangOnly(a2, "play_bolter_hits", old: true));   // --old-crunch-whole-hit
+        foreach (var name in new[] { "off", "b1", "b2" })
+        {
+            var set = HitSignatureRules.Crunch(name, melee: true)!.Value;
+            Assert.Equal(set, HitSignatureRules.ClangOnly(set, "play_bolter_hits", old: false));
+        }
+        foreach (var name in new[] { "a1", "a3" }) Assert.Equal("x", HitSignatureRules.ClangOnly(HitSignatureRules.Crunch(name, melee: true)!.Value, "x", old: false).Layer);
+    }
 }

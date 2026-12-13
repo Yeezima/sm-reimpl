@@ -1,0 +1,285 @@
+using SmContent;
+
+namespace SmFormats.Tests;
+
+/// <summary>
+/// sounds-bubble-1213 (owner 2026-12-13): instance limits ranked by audibility (A1, with a synthetic 16-player replay), the damage coverage audit (A0), the precise-direction rules and the
+/// one-time reset of the saved mixer files. Synthetic data only.
+/// </summary>
+public class SoundFixes1213Tests
+{
+    static VoiceNode Node(uint id, InstanceLimit? limit = null) => new(id, 0, 0, 0, []) { Limit = limit };
+
+    static InstanceLimiter.Playing Voice(int handle, ulong emitter, long post, float level, params VoiceNode[] chain) => new(handle, emitter, post, chain, level);
+
+    // ---- A1: instance limits by audibility ----
+
+    [Fact]
+    public void A_near_hit_kills_the_quietest_far_instance_not_the_oldest()
+    {
+        var global = Node(0x10, new InstanceLimit(2, false, true, false));
+        var playing = new[]
+        {
+            Voice(1, emitter: 1, post: 1, level: -20f, Node(0x20), global),   // oldest, loud
+            Voice(2, emitter: 2, post: 2, level: -40f, Node(0x21), global),   // newer, far and quiet
+        };
+        var byAge = InstanceLimiter.Decide([Node(0x22), global], 3, 3, playing);
+        Assert.Equal(new[] { 1 }, byAge.Kill);                                       // the data's rule: the oldest
+        var byLevel = InstanceLimiter.Decide([Node(0x22), global], 3, 3, playing, newLevel: -10f);
+        Assert.Equal(new[] { 2 }, byLevel.Kill);                                     // the quietest
+        Assert.False(byLevel.DropNew);
+        var same = InstanceLimiter.Decide([Node(0x22), global], 3, 3, playing, newLevel: null);   // no level: exactly the old decision
+        Assert.Equal((byAge.DropNew, byAge.Reason), (same.DropNew, same.Reason));
+        Assert.Equal(byAge.Kill, same.Kill);
+    }
+
+    [Fact]
+    public void A_far_new_voice_quieter_than_every_instance_is_dropped()
+    {
+        var global = Node(0x10, new InstanceLimit(2, false, true, false));
+        var playing = new[] { Voice(1, 1, 1, -12f, Node(0x20), global), Voice(2, 2, 2, -15f, Node(0x21), global) };
+        var d = InstanceLimiter.Decide([Node(0x22), global], 3, 3, playing, newLevel: -40f);
+        Assert.True(d.DropNew);
+        Assert.Empty(d.Kill);
+    }
+
+    [Fact]
+    public void Ties_fall_back_to_the_data_rule()
+    {
+        var oldest = Node(0x10, new InstanceLimit(2, false, true, false));
+        var playing = new[] { Voice(1, 1, 1, -20f, Node(0x20), oldest), Voice(2, 2, 2, -20.5f, Node(0x21), oldest) };
+        Assert.Equal(new[] { 1 }, InstanceLimiter.Decide([Node(0x22), oldest], 3, 3, playing, newLevel: -19f).Kill);   // all within the tie: the oldest
+        var newest = Node(0x11, new InstanceLimit(2, true, true, false));
+        var tied = playing.Select(p => p with { Chain = [p.Chain[0], newest] }).ToArray();
+        Assert.True(InstanceLimiter.Decide([Node(0x22), newest], 3, 3, tied, newLevel: -19f).DropNew);   // kill-newest at a tie: the new one goes
+        Assert.Equal(new[] { 2 }, InstanceLimiter.Decide([Node(0x22), newest], 3, 3, tied.Select(p => p.Handle == 2 ? p with { Level = -40f } : p).ToArray(), newLevel: -10f).Kill);   // clearly louder: the quietest goes
+    }
+
+    [Fact]
+    public void A_virtual_or_unknown_level_counts_as_the_least_audible()
+    {
+        var global = Node(0x10, new InstanceLimit(1, false, true, false));
+        var playing = new[] { Voice(1, 1, 1, float.NaN, Node(0x20), global) };
+        Assert.Equal(new[] { 1 }, InstanceLimiter.Decide([Node(0x22), global], 3, 3, playing, newLevel: -50f).Kill);
+    }
+
+    /// <summary>
+    /// The 16-player check the local machine cannot run live (Godot cap): fifteen others' bolter impacts land across the map (30 to 70 m: quiet) at a combined 40 a second on a node with the
+    /// data's global limit of 4, and one body hit lands 5 m from the listener. By age, the near hit is killed within milliseconds by the next far impact; by audibility it plays out its 0.4 s.
+    /// </summary>
+    [Fact]
+    public void Synthetic_16_player_replay_keeps_the_near_hit_alive()
+    {
+        double Lifetime(bool byLevel)
+        {
+            var limit = Node(0x10, new InstanceLimit(4, false, true, false));
+            var rng = new Random(16);
+            var playing = new List<(InstanceLimiter.Playing Voice, double End)>();
+            int handle = 0; long post = 0;
+            double nearStart = 1.0, nearEnd = double.NaN;
+            int nearHandle = -1;
+            bool nearPosted = false;
+            for (double t = 0; t < 2.0; t += 1.0 / 40)
+            {
+                playing.RemoveAll(p => p.End <= t);
+                if (!nearPosted && t >= nearStart)
+                {
+                    nearPosted = true;
+                    var d0 = InstanceLimiter.Decide([Node(0x30), limit], 99, ++post, playing.Select(p => p.Voice).ToList(), byLevel ? -6f : null);
+                    if (d0.DropNew) return 0;
+                    playing.RemoveAll(p => d0.Kill.Contains(p.Voice.Handle));
+                    nearHandle = ++handle;
+                    playing.Add((new InstanceLimiter.Playing(nearHandle, 99, post, [Node(0x30), limit], -6f), t + 0.4));
+                    nearEnd = t + 0.4;
+                    nearStart = t;
+                }
+                float far = -30f - (float)rng.NextDouble() * 15f;   // 30 to 70 m with the impacts' curve: -30 to -45 dB
+                var d = InstanceLimiter.Decide([Node(0x31), limit], (ulong)(1 + rng.Next(15)), ++post, playing.Select(p => p.Voice).ToList(), byLevel ? far : null);
+                if (d.Kill.Contains(nearHandle)) return t - nearStart;
+                playing.RemoveAll(p => d.Kill.Contains(p.Voice.Handle));
+                if (!d.DropNew) playing.Add((new InstanceLimiter.Playing(++handle, 1, post, [Node(0x31), limit], far), t + 0.4));
+            }
+            return nearEnd - nearStart;
+        }
+        Assert.True(Lifetime(byLevel: false) < 0.12, "by age the near hit is cut before it is heard");
+        Assert.Equal(0.4, Lifetime(byLevel: true), 3);
+    }
+
+    // ---- A0: damage coverage ----
+
+    [Fact]
+    public void A_damage_with_a_call_naming_its_victim_in_the_window_is_covered_by_its_kind()
+    {
+        var c = new DamageCoverage();
+        c.NoteCall(HitCallClass.BodyImpact, "P3", 10.0);
+        c.NoteDamage(3, 10.2, 8f, own: false);        // shot, 0-10 m
+        c.NoteCall(HitCallClass.Melee, "P4", 20.4);
+        c.NoteDamage(4, 20.0, 15f, own: false);       // melee confirmed after the mark, 10-25 m
+        c.NoteDamage(5, 30.0, 12f, own: false);       // no call: none
+        c.NoteCall(HitCallClass.Blast, "P9", 40.1);
+        c.NoteDamage(6, 40.0, 30f, own: false);       // a blast call covers any victim, 25-50 m
+        c.NoteCall(HitCallClass.WorldImpact, "w1,2,3", 50.0);
+        c.NoteDamage(7, 50.0, 3f, own: false);        // a level impact covers nothing
+        c.NoteDamage(1, 60.0, 0f, own: true);
+        c.NoteCall(HitCallClass.Melee, "P1", 60.1);
+        c.Sweep(100);
+        Assert.Equal(1, c.Count(0, DamageKind.Shot));
+        Assert.Equal(1, c.Count(1, DamageKind.Melee));
+        Assert.Equal(1, c.Count(1, DamageKind.None));
+        Assert.Equal(1, c.Count(2, DamageKind.Blast));
+        Assert.Equal(1, c.Count(0, DamageKind.None));
+        Assert.Equal(1, c.Count(0, DamageKind.Melee, own: true));
+        Assert.Equal(2.0 / 4.0, c.CoveredShare(1), 6);
+        Assert.Contains(c.Lines(100), l => l.Contains("within 25 m: 50.0% covered"));
+    }
+
+    [Fact]
+    public void A_call_outside_the_window_does_not_cover_and_pending_damages_wait()
+    {
+        var c = new DamageCoverage();
+        c.NoteCall(HitCallClass.BodyImpact, "P3", 9.5);   // 0.5 s before: outside Before
+        c.NoteDamage(3, 10.0, 5f, own: false);
+        c.Sweep(10.2);                                     // not resolved yet (After not past)
+        Assert.Equal(0, c.Count(0, DamageKind.None));
+        c.Sweep(11.0);
+        Assert.Equal(1, c.Count(0, DamageKind.None));
+        Assert.Equal(-1, DamageCoverage.VictimOf("w1,2,3"));
+        Assert.Equal(12, DamageCoverage.VictimOf("P12"));
+        Assert.Equal(3, DamageCoverage.BandOf(51f));
+    }
+
+    [Fact]
+    public void A_silent_call_does_not_cover_and_misses_are_logged()
+    {
+        var c = new DamageCoverage();
+        var lines = new List<string>();
+        c.MissLog = lines.Add;
+        c.NoteCall(HitCallClass.Melee, "P3", 10.0);
+        c.CloseCall(sounded: false);                  // the strike's ability has no hit sound in the data
+        c.NoteDamage(3, 10.1, 3f, own: false, "enemies near: P2 1.5 m melee heavy 2");
+        c.NoteCall(HitCallClass.Melee, "P4", 20.0);
+        c.CloseCall(sounded: true);
+        c.NoteDamage(4, 20.1, 3f, own: false);
+        c.NoteDamage(5, 30.0, 60f, own: false);      // far: counted, not logged
+        c.Sweep(100);
+        Assert.Equal(1, c.Count(0, DamageKind.Silent));
+        Assert.Equal(1, c.Count(0, DamageKind.Melee));
+        Assert.Equal(0.5, c.CoveredShare(1), 6);
+        var line = Assert.Single(lines);
+        Assert.Contains("P3 at 3.0 m: Silent", line);
+        Assert.Contains("Melee(silent) P3 -0.10s", line);
+        Assert.Contains("melee heavy 2", line);
+    }
+
+    [Fact]
+    public void Levels_count_audible_starts_and_probes_and_early_ends()
+    {
+        var c = new DamageCoverage();
+        c.NoteLevel(-10f, -12f, false);
+        c.NoteLevel(-50f, -55f, false);
+        c.NoteLevel(-20f, null, cut: true);
+        c.NoteLevel(-20f, null, cut: false);
+        Assert.Equal((4, 3, 1, 1, 1), c.Levels);
+    }
+
+    // ---- precise direction ----
+
+    [Fact]
+    public void Pan_grows_with_the_angle_and_mirrors_left_and_right()
+    {
+        float t = SoundDirection.Tightness(SoundDirection.PanningStrength);
+        Assert.Equal(0f, SoundDirection.PanDb(0f, t), 3);
+        Assert.Equal(0f, SoundDirection.PanDb(180f, t), 3);                       // ahead and behind: the same pan (stereo), told apart by the behind cue
+        float p30 = SoundDirection.PanDb(30f, t), p60 = SoundDirection.PanDb(60f, t), p90 = SoundDirection.PanDb(90f, t);
+        Assert.True(p30 > 5f && p60 > 12f && p90 > p60, $"{p30} {p60} {p90}");
+        Assert.Equal(4.9f, SoundDirection.PanDb(30f, SoundDirection.Tightness(2.2f)), 0);   // the fit to the measured mix (strength 2.2: 4.9 dB at 30°, 12.0 at 60°)
+        Assert.Equal(12.0f, SoundDirection.PanDb(60f, SoundDirection.Tightness(2.2f)), 0);
+        Assert.Equal(SoundDirection.PanDb(60f, t), SoundDirection.PanDb(120f, t), 3);   // front and back mirror
+        Assert.Equal(-p90, SoundDirection.PanDb(-90f, t), 3);
+        Assert.True(SoundDirection.PanDb(60f, SoundDirection.Tightness(1f)) < p60);   // stronger than Godot's own
+        var (l, r) = SoundDirection.StereoGains(37f, t);
+        Assert.Equal(1f, l * l + r * r, 4);                                          // power kept
+        var table = SoundDirection.PanTable().ToList();
+        Assert.Equal(12, table.Count);
+        Assert.Equal(SoundDirection.RearLpf, table.Single(x => x.Azimuth == 180).RearLpf, 3);
+        Assert.Equal(0f, table.Single(x => x.Azimuth == 0).RearLpf, 3);
+    }
+
+    [Fact]
+    public void Behind_and_occlusion_cues_and_their_switches()
+    {
+        Assert.Equal((SoundDirection.RearLpf, SoundDirection.RearDb), SoundDirection.Rear(DirectionMode.Precise, false, -1f));
+        Assert.Equal((0f, 0f), SoundDirection.Rear(DirectionMode.Precise, false, 1f));
+        Assert.Equal((0f, 0f), SoundDirection.Rear(DirectionMode.Precise, own: true, -1f));
+        Assert.Equal((0f, 0f), SoundDirection.Rear(DirectionMode.Old, false, -1f));
+        Assert.Equal((SoundDirection.OcclusionLpf, SoundDirection.OcclusionDb), SoundDirection.Occlusion(1f));
+        float a = SoundDirection.EaseOcclusion(0f, hidden: true, 0.06f);
+        Assert.Equal(0.5f, a, 3);
+        Assert.Equal(1f, SoundDirection.EaseOcclusion(a, true, 1f));
+        Assert.Equal(0f, SoundDirection.EaseOcclusion(1f, false, 1f));
+        Assert.Equal(SoundDirection.PanningStrength, SoundDirection.PanningFor(DirectionMode.Precise, false, 1.8f));
+        Assert.Equal(1.8f, SoundDirection.PanningFor(DirectionMode.Old, false, 1.8f));
+        Assert.Equal(1f, SoundDirection.PanningFor(DirectionMode.Precise, own: true, 1f));
+        Assert.Equal(3f, SoundDirection.PanningFor(DirectionMode.Precise, false, 1f, strength: 9f));
+    }
+
+    [Fact]
+    public void Flat_voices_from_somewhere_are_positioned_only_in_precise_mode()
+    {
+        Assert.True(SoundDirection.Positions(DirectionMode.Precise, own: false, is3D: false, positional: true));
+        Assert.False(SoundDirection.Positions(DirectionMode.Precise, own: true, is3D: false, positional: true));    // the own confirm stays flat
+        Assert.False(SoundDirection.Positions(DirectionMode.Precise, own: false, is3D: false, positional: false));  // the world's stingers
+        Assert.False(SoundDirection.Positions(DirectionMode.Old, own: false, is3D: false, positional: true));
+        Assert.False(SoundDirection.Positions(DirectionMode.Precise, own: false, is3D: true, positional: true));
+        Assert.Null(SoundDirection.Heading(0f, 0f));
+        Assert.Equal((0.6f, -0.8f), SoundDirection.Heading(3f, -4f));
+    }
+
+    // ---- the one-time reset of the saved mixer ----
+
+    [Fact]
+    public void The_reset_backs_up_and_empties_version_1_files_once()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "smr-mix-reset-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string tuning = Path.Combine(dir, SoundTuningFile.OverridesFileName), mix = Path.Combine(dir, SoundMixFile.OverridesFileName);
+            const string oldTuning = "{ \"version\": 1, \"reverbScale\": 0, \"groups\": { \"steps_others\": { \"volumeDb\": 3, \"customFalloff\": true, \"minDistance\": 15.5, \"maxDistance\": 80, \"rolloffDb\": 0 }, \"other\": { \"volumeDb\": -7 } } }";
+            File.WriteAllText(tuning, oldTuning);
+            File.WriteAllText(mix, "{ \"version\": 1, \"sounds\": { \"other/play_x\": { \"volumeDb\": 4 } } }");
+            var now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+            var done = SoundMixFile.ResetOldSavedMix(dir, now);
+            Assert.Equal(2, done.Count);
+            Assert.Equal(oldTuning, File.ReadAllText(tuning + ".bak-20261213T120000Z"));   // the backup holds the old file as it was
+            Assert.True(File.Exists(mix + ".bak-20261213T120000Z"));
+            Assert.Equal(SoundTuningFile.Version, SoundTuningFile.VersionOf(File.ReadAllText(tuning)));
+            var loaded = new SoundTuning();
+            Assert.True(SoundTuningFile.TryApply(File.ReadAllText(tuning), loaded));
+            Assert.True(loaded.IsDefault);                                                  // nothing custom is left
+            var (_, current, note) = SoundMixFile.Load([], mix);
+            Assert.True(current.IsEmpty, note);
+            Assert.Empty(SoundMixFile.ResetOldSavedMix(dir, now.AddHours(1)));             // once: the files are current now
+            Assert.Equal(2, Directory.GetFiles(dir, "*.bak-*").Length);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void A_version_1_mix_file_the_reset_could_not_replace_is_ignored()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "smr-mix-reset-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string mix = Path.Combine(dir, SoundMixFile.OverridesFileName);
+            File.WriteAllText(mix, "{ \"version\": 1, \"sounds\": { \"other/play_x\": { \"volumeDb\": 4 } } }");
+            var (_, current, note) = SoundMixFile.Load([], mix);
+            Assert.True(current.IsEmpty);
+            Assert.Contains("before the 2026-12-13 reset", note);
+            Assert.Equal(0, SoundTuningFile.VersionOf("not json"));
+            Assert.Equal("x.bak-20261213T120000Z", Path.GetFileName(SoundTuningFile.BackupPath(Path.Combine(dir, "x"), new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc))));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+}

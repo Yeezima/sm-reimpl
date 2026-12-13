@@ -1,0 +1,133 @@
+namespace SmContent;
+
+/// <summary>How the client places the listener and shapes direction cues (sounds-bubble-1213, owner 2026-12-13). <c>--old-sound-direction</c> = <see cref="Old"/>.</summary>
+public enum DirectionMode
+{
+    /// <summary>As before: the listener is the camera, others' voices pan at the soundscape's strength, the soundscape's small behind cue, no occlusion, the data's 2D voices stay flat.</summary>
+    Old,
+    /// <summary>The default in Classic PvP: the listener at the own character facing the camera's way, stronger panning, a clearer behind cue, occlusion, and no positional sound played flat.</summary>
+    Precise,
+}
+
+/// <summary>
+/// sounds-bubble-1213 (owner, 2026-12-13: "i can't reliably tell where sounds are coming from. make it so i can easily tell what direction precisely a sound is coming from at all times"; a
+/// **deliberate change from the original**, docs/changes-from-original.md). Classic PvP client presentation only; Musou Mode, Warfront and the menus keep <see cref="DirectionMode.Old"/>.
+/// Engine-free so it is tested without Godot. Every number is **ours** (provisional, for the owner's ear):
+/// <list type="bullet">
+/// <item><b>Listener</b> at the own character's sound point (chest, the point its own sounds come from) turned to the camera's heading (yaw only): in third person the camera sits about 3 m
+/// behind and beside the character, so a sound beside the character was heard ahead of the listener and one just behind it (in front of the camera) as ahead; at the character the bearing is the
+/// one the player turns his character by, and the camera's heading keeps screen left as ear left. Distances are measured from the same point. Dead or not shown: the camera, as before.</item>
+/// <item><b>Panning</b>: Godot's <c>AudioStreamPlayer3D.PanningStrength</c> <see cref="PanningStrength"/> for every positioned voice that is not the own player's (the soundscape had 1.8 for
+/// others' players' voices only, Godot's 1 for impacts and the world). <see cref="StereoGains"/> is Godot 4.7.2's stereo panner as the direction test aid measured it (front and back mirror
+/// each other), so the left/right difference per angle is a table (<see cref="PanTable"/>) the aid checks against the mix.</item>
+/// <item><b>Behind</b>: stereo cannot tell ahead from behind, so a source behind the listener is duller (<see cref="RearLpf"/>) and a little quieter (<see cref="RearDb"/>), blended by the cosine
+/// (the head's shadow; a stand-in for an HRTF, which Godot 4.7 does not offer).</item>
+/// <item><b>Occlusion</b>: a source the world's weapon collision hides from the listener is duller (<see cref="OcclusionLpf"/>) and quieter (<see cref="OcclusionDb"/>), eased over
+/// <see cref="OcclusionEaseSeconds"/>, so behind a wall reads apart from in the open.</item>
+/// <item><b>No flat positional sound</b>: a voice the data authors 2D (no position) on another player's or a one-shot place's emitter is played positioned (panned) at the data's own level (no distance
+/// curve is added), so every sound that comes from somewhere has a direction (<see cref="Positions"/>). The own player's and the world's flat voices (confirms, stingers, UI) stay flat.</item>
+/// </list>
+/// </summary>
+public static class SoundDirection
+{
+    /// <summary>Godot's <c>audio/general/3d_panning_strength</c> (the project does not set it: 0.5); a player's tightness is this × 2 × its <c>PanningStrength</c>.</summary>
+    public const float GodotGlobalPanning = 0.5f;
+
+    /// <summary>
+    /// The panning strength of positioned voices that are not the own player's (ours): about 5.6 dB left/right at 30° and 13 dB at 60° in the measured mix (<see cref="PanTable"/>); Godot's own 1 gave
+    /// 2.2 and 5.4 dB, the soundscape's 1.8 for others' players' voices 4 and 9.7 dB. <c>--sound-pan-strength</c> 0..3.
+    /// </summary>
+    public const float PanningStrength = 2.5f;
+
+    /// <summary>
+    /// The exponent per unit of panning strength of the fitted stereo model (<see cref="StereoGains"/>): fitted to the direction test aid's measured mix of Godot 4.7.2 (sounds-bubble-1213:
+    /// 4.9 dB at 30°, 12.0 dB at 60° with strength 2.2; front and back mirror each other, so the panner weighs the source's side component only). An interpretation, measured.
+    /// </summary>
+    public const float FittedExponent = 0.235f;
+
+    /// <summary>Low-pass added straight behind the listener (Wwise 0..100 units; 30 = about 4.6 kHz with the client's mapping; the soundscape's old cue was 12, about 11 kHz).</summary>
+    public const float RearLpf = 30f;
+    /// <summary>Level change straight behind the listener (dB).</summary>
+    public const float RearDb = -3f;
+
+    /// <summary>Low-pass added to a fully occluded source (units; about 4.6 kHz) and its level change (dB).</summary>
+    public const float OcclusionLpf = 30f, OcclusionDb = -5f;
+    /// <summary>Seconds an occlusion change takes in full (a source stepping behind a pillar dulls over this, not at once).</summary>
+    public const float OcclusionEaseSeconds = 0.12f;
+    /// <summary>Seconds between occlusion rays of one emitter (ours: cheap enough for 48 voices; the ease hides the steps).</summary>
+    public const double OcclusionRecheck = 0.1;
+
+    /// <summary>The panning strength for a positioned voice: <see cref="PanningStrength"/> (or <paramref name="strength"/> when given, <c>--sound-pan-strength</c>) unless it is the own player's; <paramref name="old"/> otherwise.</summary>
+    public static float PanningFor(DirectionMode mode, bool own, float old, float strength = PanningStrength) => mode == DirectionMode.Precise && !own ? Math.Clamp(strength, 0f, 3f) : old;
+
+    /// <summary>The behind cue (low-pass units, dB) for a source at <paramref name="frontDot"/> (dot of the listener's facing and the direction to the source: 1 ahead, -1 behind); none for the own player.</summary>
+    public static (float Lpf, float Db) Rear(DirectionMode mode, bool own, float frontDot)
+    {
+        if (mode != DirectionMode.Precise || own || !float.IsFinite(frontDot)) return (0f, 0f);
+        float behind = Math.Clamp((1f - frontDot) / 2f, 0f, 1f);
+        return (RearLpf * behind, RearDb * behind);
+    }
+
+    /// <summary>The occlusion amount eased toward 1 (hidden) or 0 (in sight) over <paramref name="dt"/> s.</summary>
+    public static float EaseOcclusion(float current, bool hidden, float dt)
+    {
+        float step = OcclusionEaseSeconds > 0f ? Math.Max(0f, dt) / OcclusionEaseSeconds : 1f;
+        float target = hidden ? 1f : 0f;
+        return current < target ? Math.Min(target, current + step) : Math.Max(target, current - step);
+    }
+
+    /// <summary>The occlusion cue (low-pass units, dB) at an amount 0..1.</summary>
+    public static (float Lpf, float Db) Occlusion(float amount)
+    {
+        float a = Math.Clamp(float.IsFinite(amount) ? amount : 0f, 0f, 1f);
+        return (OcclusionLpf * a, OcclusionDb * a);
+    }
+
+    /// <summary>Whether a voice the data authors flat is played positioned: <see cref="DirectionMode.Precise"/>, not the own player's, on an emitter that is somewhere (a player or a one-shot place).</summary>
+    public static bool Positions(DirectionMode mode, bool own, bool is3D, bool positional) => mode == DirectionMode.Precise && !own && !is3D && positional;
+
+    /// <summary>The fitted model's exponent for a panning strength (<see cref="FittedExponent"/> × strength).</summary>
+    public static float Tightness(float panningStrength) => FittedExponent * panningStrength;
+
+    /// <summary>
+    /// The stereo panner as measured in Godot 4.7.2 (<see cref="FittedExponent"/>): gains (1 ∓ s)^tightness for left and right, s the sine of the bearing (the source's side component), the pair
+    /// normalised to unit power. <paramref name="azimuthDegrees"/>: 0 ahead, 90 right, 180 behind, -90 left (horizontal plane). Ahead and behind give the same pan; the behind cue tells them apart.
+    /// </summary>
+    public static (float Left, float Right) StereoGains(float azimuthDegrees, float tightness)
+    {
+        float side = MathF.Sin(azimuthDegrees * MathF.PI / 180f);
+        float gl = MathF.Pow(MathF.Max(0f, 1f - side), tightness), gr = MathF.Pow(MathF.Max(0f, 1f + side), tightness);
+        float sum = gl * gl + gr * gr;
+        if (!(sum > 0f)) return (0.70710678f, 0.70710678f);
+        return (MathF.Sqrt(gl * gl / sum), MathF.Sqrt(gr * gr / sum));
+    }
+
+    /// <summary>Right minus left level (dB) of <see cref="StereoGains"/>, clamped to ±60 dB.</summary>
+    public static float PanDb(float azimuthDegrees, float tightness)
+    {
+        var (l, r) = StereoGains(azimuthDegrees, tightness);
+        float db = 20f * MathF.Log10(MathF.Max(r, 1e-6f) / MathF.Max(l, 1e-6f));
+        return Math.Clamp(db, -60f, 60f);
+    }
+
+    /// <summary>The model's table for the test aid: per angle (0 to 330 by 30), the pan (dB, right minus left) and the behind cue.</summary>
+    public static IEnumerable<(int Azimuth, float PanDb, float RearLpf, float RearDb)> PanTable(float panningStrength = PanningStrength)
+    {
+        float t = Tightness(panningStrength);
+        for (int az = 0; az < 360; az += 30)
+        {
+            float rad = az * MathF.PI / 180f;
+            var (lpf, db) = Rear(DirectionMode.Precise, false, MathF.Cos(rad));
+            yield return (az, PanDb(az > 180 ? az - 360 : az, t), lpf, db);
+        }
+    }
+
+    /// <summary>
+    /// The listener's facing in the horizontal plane from a camera's forward vector (x, z of Godot space; y ignored): normalised, or null when the camera looks straight up or down.
+    /// </summary>
+    public static (float X, float Z)? Heading(float forwardX, float forwardZ)
+    {
+        float len = MathF.Sqrt(forwardX * forwardX + forwardZ * forwardZ);
+        return len > 1e-4f ? (forwardX / len, forwardZ / len) : null;
+    }
+}
