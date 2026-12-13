@@ -5,7 +5,7 @@ namespace SmNet.Tests;
 
 /// <summary>
 /// barrel-shots-1213 (owner 2026-12-13: "Real path from barrel", "Hit the cover, no mark", "All modes, switch kept"): every gun shot leaves the muzzle (<see cref="BarrelShots.Muzzle"/>, the
-/// PROVISIONAL <see cref="MuzzleTable"/>) and flies straight to the crosshair ray's first hit; cover in front of the barrel takes the hit. The plan's 17 cases (lead 57, plan section 7) on
+/// measured <see cref="MuzzleTable"/>) and flies straight to the crosshair ray's first hit; cover in front of the barrel takes the hit. The plan's 17 cases (lead 57, plan section 7) on
 /// synthetic geometry and weapons only (no game data). Positions use the default config: the legacy bolter (rifle family), a Space Marine at the hip, so the muzzle is the rifle hip row.
 /// </summary>
 public class BarrelShotTests
