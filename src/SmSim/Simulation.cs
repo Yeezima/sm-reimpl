@@ -887,7 +887,7 @@ public sealed partial record SimConfig
             if (!LascannonTapReload) w.Write("old-lascannon-reload");   // sim/lascannon-tap-reload (protocol 78): only when off
             if (!ChargeAllyBump) w.Write("old-ally-bump");          // charge-ally-bump (protocol 66): only when off (older hashes unchanged)
             if (!Rules.IsDefault) { w.Write("rules"); w.Write(RuleSetCodec.Encode(Rules)); }   // host rules M1: the whole set, only when not the default (older hashes unchanged)
-            if (SmSim.BarrelShots.Active(this)) { w.Write("barrel-shots"); w.Write(SmSim.BarrelShots.Version); w.Write(SmSim.BarrelShots.NearAimMetres); w.Write(SmSim.BarrelShots.BlockedLaunchBack); w.Write(SmSim.BarrelShots.WallHugMargin); MuzzleTable.Write(w, Muzzles); }   // barrel-shots-1213: only while active (the restore switch and Musou Mode alone hash as before)
+            if (SmSim.BarrelShots.Active(this)) { w.Write("barrel-shots"); w.Write(SmSim.BarrelShots.Version); w.Write(SmSim.BarrelShots.NearAimMetres); w.Write(SmSim.BarrelShots.BlockedLaunchBack); w.Write(SmSim.BarrelShots.WallHugMargin); w.Write(SmSim.BarrelShots.MaxAimOriginOffset); MuzzleTable.Write(w, Muzzles); }   // barrel-shots-1213: only while active (the restore switch and Musou Mode alone hash as before)
             if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); w.Write(SmSim.SpawnTimes.RapidHomeFactor); w.Write(SmSim.SpawnTimes.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
@@ -1528,7 +1528,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         if (stage > 0 && charged?.Damage is null) return null;
         float range = charged is { MaxRange: > 0f } ? charged.MaxRange : weapon.MaxRange;
         var (seen, flight) = SeenAt(input);   // fix/hitboxes: between ticks, as the client drew them, and the jump poses shown
-        var origin = Combat.ShotOrigin(state, input, Config, Collision);
+        var origin = BarrelShots.AimOrigin(state, input, Config, Collision);   // barrel-shots-1213: the aim ray's own cut where a muzzle row applies, else Combat.ShotOrigin as before
         var direction = Combat.ShotDirection(input, Config, state);   // weapons/spread: this tick's scatter (Spread.cs)
         // M39: a shot that can pierce passes through players and props (Props.cs); its own damage stops at the first surface.
         var pierce = Pierces.Of(weapon, stage, upgrade => Pierces.HasUpgrade(Config, state, upgrade));

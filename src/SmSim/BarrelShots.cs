@@ -21,7 +21,7 @@ public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vecto
 /// every gun shot leaves the barrel and flies straight to the crosshair's aim point. Hit-scan shots follow the owner's parallax rule (<see cref="HitScan"/>, "Crosshair picks who, barrel picks
 /// cover"); the melta cone and fired projectiles use <see cref="Ray"/> below.
 /// <list type="number">
-/// <item>The aim ray is today's camera ray, unchanged: origin <see cref="Combat.ShotOrigin"/> (the 1.5 m cut and the wall-to-eye fallback), direction <see cref="Combat.ShotDirection(PlayerInput, SimConfig)"/>
+/// <item>The aim ray is today's camera ray: origin <see cref="AimOrigin"/> (<see cref="Combat.ShotOrigin"/> cut at <see cref="MaxAimOriginOffset"/> 2.0 m instead of 1.5 m, and the wall-to-eye fallback), direction <see cref="Combat.ShotDirection(PlayerInput, SimConfig)"/>
 /// without scatter. A bot's or AI's input (no origin offset) aims from the eye along its view plus offsets. A projectile's base view is the one <c>World.Launch</c> always used (the input's view for a
 /// converged move-fire input, else the body's heading).</item>
 /// <item>The aim point: the first thing on the aim ray within the weapon's range: level weapon collision with the shot's pierce rules (<see cref="CollisionWorld.TraceShot"/>'s stop), or a body
@@ -40,13 +40,33 @@ public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vecto
 public static class BarrelShots
 {
     /// <summary>The rule's version in the config hash: raise it on any rule or <see cref="MuzzleTable"/> change.</summary>
-    public const int Version = 2;   // 2: T0's measured table (8 families, pitch gain, no Orks), the hit-scan parallax rule, the wall-hug clamp
+    public const int Version = 3;   // 2: T0's measured table (8 families, pitch gain, no Orks), the hit-scan parallax rule, the wall-hug clamp; 3: the autocannon rows (T2), the aim ray's own origin cut (MaxAimOriginOffset)
+    /// <summary>
+    /// The farthest the aim (crosshair) ray's origin may lie from the eye for a shot under this rule, metres (ours; owner 2026-12-13 "Raise the limit": the camera slider's 3.00x shift of about 1.0 m
+    /// at 120 degrees, on either shoulder). Applies only where the shot leaves a muzzle (<see cref="AimOriginLimit"/>): the aim ray then only picks the aim point (and for hit-scan who is hit), while
+    /// the damaging line starts at the muzzle and cover between the muzzle and the aim point takes the shot, so a wider origin cannot shoot round a corner. The eye-to-origin wall check stays. Bodies
+    /// without a muzzle row, the restore switch and Musou Mode keep <see cref="SimConfig.MaxShotOriginOffset"/> (1.5 m) or the body's own cut. Hashed with the rule.
+    /// </summary>
+    public const float MaxAimOriginOffset = 2.0f;
     /// <summary>The nearest an aim point may lie ahead of the muzzle (along the aim ray) for the barrel to turn toward it, metres (ours, estimate); nearer, the shot runs parallel to the aim ray.</summary>
     public const float NearAimMetres = 1.0f;
     /// <summary>How far short of the blocked-barrel crossing a projectile launches, metres (ours).</summary>
     public const float BlockedLaunchBack = 0.02f;
     /// <summary>The muzzle's lateral offset stays this far inside the capsule radius (0.40 m at 0.45; ours, plan section 3 "wall hugging").</summary>
     public const float WallHugMargin = 0.05f;
+
+    /// <summary>
+    /// The aim ray's origin cut for <paramref name="s"/> (metres from the eye): <see cref="MaxAimOriginOffset"/> (never below the body's own cut) while the rule is on and the weapon in hand has a muzzle row,
+    /// else the body's <see cref="SimConfig.MaxShotOriginOffset"/> (<see cref="SimConfig.For"/>). The client's camera keeps its crosshair ray within this (less its margin).
+    /// </summary>
+    public static float AimOriginLimit(PlayerState s, SimConfig c)
+    {
+        float body = c.For(s.Class).MaxShotOriginOffset;
+        return Active(c) && MuzzleTable.Row(c, s) is not null ? MathF.Max(MaxAimOriginOffset, body) : body;
+    }
+
+    /// <summary>The aim ray's origin (<see cref="Combat.ShotOrigin"/> cut at <see cref="AimOriginLimit"/>; the eye-to-origin wall check as ever).</summary>
+    public static Vector3 AimOrigin(PlayerState s, PlayerInput input, SimConfig c, CollisionWorld? world) => Combat.ShotOrigin(s, input, c, world, AimOriginLimit(s, c));
 
     /// <summary>Whether the rule is on under <paramref name="c"/>: switched on, and not Musou Mode alone (the Warfront profile carries the Musou bit too and is on).</summary>
     public static bool Active(SimConfig c) => c.BarrelShots && (!c.Extras.HasFlag(ContentExtras.Musou) || c.Extras.HasFlag(ContentExtras.Warfront));
@@ -92,7 +112,7 @@ public static class BarrelShots
         if (Muzzle(from, view.Yaw, view.Pitch, c) is not { } muzzle) return null;
 
         // The aim ray and its first hit.
-        var aimOrigin = Combat.ShotOrigin(from, input, c, world);
+        var aimOrigin = AimOrigin(from, input, c, world);
         var aim = Combat.ShotDirection(view, c);
         float reach = float.IsFinite(range) && range > 0f ? range : c.MaxRange;
         float t = reach;
@@ -133,7 +153,7 @@ public static class BarrelShots
         if (!Active(c)) return null;
         input = input.Sanitized();
         if (Muzzle(from, input.Yaw, input.Pitch, c) is not { } muzzle) return null;
-        var aimOrigin = Combat.ShotOrigin(from, input, c, world);
+        var aimOrigin = AimOrigin(from, input, c, world);
         var aim = Combat.ShotDirection(input, c, from);
         float reach = float.IsFinite(range) && range > 0f ? range : c.MaxRange;
         float t = reach;

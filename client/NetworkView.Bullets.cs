@@ -132,7 +132,7 @@ public partial class NetworkView
     OwnShotRays ShotRays(PlayerState from, PlayerInput input, SimConfig c, int stage)
     {
         var world = _client?.Collision;
-        var aimOrigin = Combat.ShotOrigin(from, input, c, world);
+        var aimOrigin = BarrelShots.AimOrigin(from, input, c, world);   // the aim ray's own cut under barrel shots (BarrelShots.AimOriginLimit), else Combat.ShotOrigin
         var aimDirection = Combat.ShotDirection(input, c, from);
         // barrel-shots-1213: the aim point is the crosshair ray's first stop among the level and the players as drawn, as the server's is among them as the shooter saw them (lag rewind).
         BarrelRay? barrel = BarrelShots.Active(c) && Loadouts.InHand(c, from) is { } weapon ? BarrelShots.WeaponRay(from, input, c, world, DrawnAimTargets, weapon, stage) : null;
