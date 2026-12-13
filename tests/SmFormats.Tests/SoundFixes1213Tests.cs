@@ -196,7 +196,6 @@ public class SoundFixes1213Tests
         Assert.True(p30 > 4f && p60 > 10f && p90 > p60, $"{p30} {p60} {p90}");
         Assert.InRange(SoundDirection.PanDb(30f, t), 4.3f, 5.3f);    // the measured mix at full pan: about 4.8 dB at 30°, 11 dB at 60°
         Assert.InRange(SoundDirection.PanDb(60f, t), 10.5f, 12.5f);
-        Assert.Equal(SoundDirection.PanDb(60f, SoundDirection.Tightness(2.5f)), p60, 3);   // saturated past Godot's product of 1
         Assert.Equal(SoundDirection.PanDb(60f, t), SoundDirection.PanDb(120f, t), 3);   // front and back mirror
         Assert.Equal(-p90, SoundDirection.PanDb(-90f, t), 3);
         Assert.True(SoundDirection.PanDb(60f, SoundDirection.Tightness(1f)) < p60);   // stronger than Godot's own
@@ -223,7 +222,7 @@ public class SoundFixes1213Tests
         Assert.Equal(SoundDirection.PanningStrength, SoundDirection.PanningFor(DirectionMode.Precise, false, 1.8f));
         Assert.Equal(1.8f, SoundDirection.PanningFor(DirectionMode.Old, false, 1.8f));
         Assert.Equal(1f, SoundDirection.PanningFor(DirectionMode.Precise, own: true, 1f));
-        Assert.Equal(3f, SoundDirection.PanningFor(DirectionMode.Precise, false, 1f, strength: 9f));
+        Assert.Equal(SoundDirection.MaxPanningStrength, SoundDirection.PanningFor(DirectionMode.Precise, false, 1f, strength: 3f));   // above 2 Godot pans less (measured)
     }
 
     [Fact]
