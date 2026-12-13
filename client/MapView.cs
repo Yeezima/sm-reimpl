@@ -46,6 +46,7 @@ public partial class MapView : Node3D
     public override void _Process(double delta)
     {
         _spinClock += delta;
+        LowPolySpike.Tick(this, delta);   // lowpoly spike B0 (never merged)
         if (MapDecor.MovingParts) foreach (var (material, su, sv) in Materials.Scrolling) material.Uv1Offset = new Vector3((float)((_spinClock * su) % 1.0), (float)((_spinClock * sv) % 1.0), 0f);
         if (_spinners.Count == 0) return;
         foreach (var (node, pivot, rate) in _spinners)
@@ -98,6 +99,7 @@ public partial class MapView : Node3D
     {
         // Group world transforms by (mesh, block, mirrored, casts shadows), remembering which placements each group draws.
         Materials.NewMapRules = MapDecorLists.IsNewClassicMap(scene.Map);
+        if (!_skyOnly) LowPolySpike.SetMap(scene.Map);
         var groups = new Dictionary<(string Mesh, int Block, bool Mirrored, bool Shadows, int Spin), List<(Transform3D Transform, int Object)>>();
         var decorHidden = MapDecor.Hidden(scene);   // fix/manufactorum-fluorescent: the olive boards and salmon fittings are not drawn
         if (decorHidden.Count > 0 && !_skyOnly) notes.Add($"{decorHidden.Count} placements of Manufactorum's wall stations and salmon fittings are not drawn (owner's requests 2026-11-04, 2026-11-07, 2026-11-14; --old-armoury-racks draws them)");
@@ -109,7 +111,9 @@ public partial class MapView : Node3D
             if (MapDecor.HiddenLayers.Count > 0 && MapDecor.HiddenLayers.Contains(placed.Layer)) { layerHidden++; continue; }   // pass 2 test aid (--hide-layer)
             if (!scene.TryGetDefinition(placed, out var definition)) continue;
             if (!MapDecor.MovingParts && scene.Spinning.ContainsKey(o)) continue;   // --no-moving-parts: the turned blades were not drawn before
-            foreach (var part in scene.DrawnParts(definition, MapDecor.OldLodRule, MapDecorLists.KeepsUncoveredLodMembers(scene.Map, MapDecor.OldLodCover)))   // classic-maps-fidelity: one member per LOD-suffix family (--old-lod-rule: the old rule)
+            var drawnParts = scene.DrawnParts(definition, MapDecor.OldLodRule, MapDecorLists.KeepsUncoveredLodMembers(scene.Map, MapDecor.OldLodCover));
+            if (LowPolySpike.Tier >= 1 && !_skyOnly) { LowPolySpike.Tier1PartsBefore += drawnParts.Count; drawnParts = LowPolySpike.LowestLod(definition); LowPolySpike.Tier1PartsAfter += drawnParts.Count; }   // lowpoly spike B0
+            foreach (var part in drawnParts)   // classic-maps-fidelity: one member per LOD-suffix family (--old-lod-rule: the old rule)
             {
                 var world = part.NodeTransform * placed.Transform;
                 bool mirrored = world.GetDeterminant() < 0f;
