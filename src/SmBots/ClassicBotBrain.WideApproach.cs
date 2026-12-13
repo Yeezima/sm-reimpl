@@ -184,7 +184,7 @@ public sealed partial class ClassicBotBrain
             Func<V3, bool> avoid = p => _wideGivenUp.Exists(g => Flat(g.Spot, p) < BotWideRules.GiveUpRadius) || (bound?.Invoke(p) ?? false);
             _widePlanCalls++;
             var plan = BotWideApproach.Plan(me.Position, known.Pos, known.Yaw, ideal, BotSeed + ++_widePickCount, p => BotWideSnap(nav, p, home),
-                s => BotSeesFrom(s, ghost), BotOffWall, avoid, BotWideMates(me), maxRange, accept, (a, b) => nav.FloorAlong(a, b, 0.5f, 0.75f), acceptPeek, BotEngagingAlly(me, enemy)?.Position);
+                s => BotSeesFrom(s, ghost), BotOffWall, avoid, BotWideMates(me), maxRange, accept, (a, b) => nav.FloorAlong(a, b, 0.5f, 0.75f), acceptPeek, BotEngagingAlly(me, ghost)?.Position);
             _wideTarget = enemy.PlayerId; _wideEnemyAt = known.Pos; _wideAt = now;
             if (plan is not { } chosen) { BotWideDrop(); _widePlansNone++; _wideRetryAt = now + BotWideRules.Retry; return null; }
             bool same = _wide is { } old && Flat(old.Peek, chosen.Peek) < 1.5f && old.Corner == chosen.Corner;
