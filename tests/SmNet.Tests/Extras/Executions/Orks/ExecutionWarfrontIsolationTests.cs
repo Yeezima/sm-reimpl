@@ -42,7 +42,7 @@ public class ExecutionWarfrontIsolationTests(ITestOutputHelper output)
     }
 
     /// <summary>Captured on X3's tip (eb865746) with this test alone added: the Ork lane battle without any press.</summary>
-    const ulong LaneBattleHash = 0x71E39FD05F2D90FEUL;
+    const ulong LaneBattleHash = 0x59159FEE5866137EUL;   // barrel-shots-1213 recapture (was 0x71E39FD05F2D90FE)
 
     [Fact]
     public void OrkLaneBattleHashUnchangedWithoutPress()

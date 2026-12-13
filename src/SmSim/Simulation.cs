@@ -1542,7 +1542,10 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
             muzzle = barrel.Origin;
         }
         float FromMuzzle(float along) => muzzle is { } m ? Vector3.Distance(m, origin + direction * along) : along;
-        ShotOutcome Leaving(ShotOutcome o) => muzzle is { } m ? o with { Origin = m } : o;
+        // The event leaves the muzzle; a shot that met nothing ends at its reach from the muzzle, on the line toward the crosshair ray's point at reach.
+        ShotOutcome Leaving(ShotOutcome o) => muzzle is not { } m ? o
+            : o.Hit == ShotHit.None && (o.End - m).LengthSquared() > 1e-8f ? o with { Origin = m, End = m + Vector3.Normalize(o.End - m) * (float.IsFinite(range) && range > 0f ? range : 0f) }
+            : o with { Origin = m };
         var trace = Collision?.TraceShot(origin, direction, range, pierce);
         var wallHit = trace?.First;
         float blocked = wallHit is { } wall ? wall.Distance : float.MaxValue;
