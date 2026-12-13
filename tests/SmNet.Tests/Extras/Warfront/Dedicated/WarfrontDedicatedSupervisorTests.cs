@@ -145,6 +145,9 @@ public class WarfrontDedicatedSupervisorTests : IDisposable
         public void Dispose() { }
     }
 
+    /// <summary>Runs the supervisor loop on its own thread, not the thread pool (flaky-tests-1212 review N3: a starved pool in a full run started a Task.Run loop more than 60 s late).</summary>
+    internal static Task<int> OwnThread(Func<int> loop) => Task.Factory.StartNew(loop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     static WarfrontSupervisorTiming Fast(int stableMs = 10_000) => new()
     {
         Backoff = [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(40)],
@@ -217,14 +220,19 @@ public class WarfrontDedicatedSupervisorTests : IDisposable
     public void A_stop_request_writes_the_stop_file_waits_for_the_child_and_exits_zero()
     {
         var launcher = new FakeLauncher(_dir);   // one child that runs until asked
-        var log = new List<string>();
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();   // review N4: read in a failure message while the loop may still write it
         using var stop = new ManualResetEventSlim();
-        var task = Task.Run(() => WarfrontSupervisor.Loop(_dir, launcher, true, Fast(), stop, log.Add));
-        Assert.True(SpinWait.SpinUntil(() => launcher.Children.Count > 0, TimeSpan.FromSeconds(60)));   // under load a fixed sleep could stop the loop before the child started (flake seen in a full run); bounded, so it fails instead of hanging
+        // flaky-tests-1212 S3: a 60 s grace in this test only (a hang bound). The loop takes its deadline before it writes the stop file, so with Fast()'s 300 ms a slow
+        // write or a descheduled loop thread in a full run killed the obeying child before its next poll (SawStopFile false, Killed true). The obeying child still
+        // leaves at its next 5 ms poll, so the test is no slower; the kill after the grace keeps its own test with 300 ms (A_child_that_ignores_the_stop_request...).
+        var timing = Fast() with { StopGrace = TimeSpan.FromSeconds(60) };
+        var task = OwnThread(() => WarfrontSupervisor.Loop(_dir, launcher, true, timing, stop, log.Enqueue));
+        Assert.True(SpinWait.SpinUntil(() => launcher.Children.Count > 0, TimeSpan.FromMinutes(10)), $"no child started (hang-only bound, 10 min); loop task {task.Status}; log: {string.Join(" | ", log)}");   // under load a fixed sleep could stop the loop before the child started (flake seen in a full run)
+        var watch = Stopwatch.StartNew();
         stop.Set();
-        Assert.True(task.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(task.Wait(TimeSpan.FromSeconds(90)), $"the loop did not end {watch.Elapsed.TotalSeconds:0.0} s after the stop request (hang bound past the 60 s grace); log: {string.Join(" | ", log)}");
         Assert.Equal(0, task.Result);
-        Assert.True(launcher.Children[0].SawStopFile);
+        Assert.True(launcher.Children[0].SawStopFile, $"the child never saw the stop file; killed {launcher.Children[0].Killed}, {watch.Elapsed.TotalSeconds:0.0} s; log: {string.Join(" | ", log)}");
         Assert.False(launcher.Children[0].Killed);
         Assert.False(File.Exists(Path.Combine(_dir, WarfrontRunFiles.StopFile)));   // cleaned up
         Assert.Single(launcher.Maps);   // no restart
@@ -234,13 +242,13 @@ public class WarfrontDedicatedSupervisorTests : IDisposable
     public void A_child_that_ignores_the_stop_request_is_killed_after_the_grace()
     {
         var launcher = new FakeLauncher(_dir);
-        var log = new List<string>();
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         using var stop = new ManualResetEventSlim();
-        var task = Task.Run(() => WarfrontSupervisor.Loop(_dir, launcher, true, Fast(), stop, log.Add));
-        Assert.True(SpinWait.SpinUntil(() => launcher.Children.Count > 0, TimeSpan.FromSeconds(60)));
+        var task = OwnThread(() => WarfrontSupervisor.Loop(_dir, launcher, true, Fast(), stop, log.Enqueue));
+        Assert.True(SpinWait.SpinUntil(() => launcher.Children.Count > 0, TimeSpan.FromMinutes(10)), $"no child started (hang-only bound, 10 min); loop task {task.Status}; log: {string.Join(" | ", log)}");
         launcher.Children[0].ObeysStop = false;
         stop.Set();
-        Assert.True(task.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(task.Wait(TimeSpan.FromSeconds(10)), $"the ignoring child was not killed within 10 s of the stop (grace 300 ms); log: {string.Join(" | ", log)}");
         Assert.Equal(0, task.Result);
         Assert.True(launcher.Children[0].Killed);
         Assert.Contains(log, l => l.Contains("killed"));
@@ -249,14 +257,19 @@ public class WarfrontDedicatedSupervisorTests : IDisposable
     [Fact]
     public void A_stop_during_the_restart_wait_ends_without_another_child()
     {
+        // flaky-tests-1212 (failed once in this batch's second load loop: no "restart 1" within 60 s, i.e. the loop's Task.Run had not run on a starved thread pool):
+        // the loop runs on its own thread (LongRunning), the log is a concurrent queue (read here while the loop writes it), the wait for "restart 1" is a hang-only
+        // bound (10 min) with a message, and the restart wait is 10 min (was 30 s), so a slow test thread can never see it end and a second child start before the stop.
         var launcher = new FakeLauncher(_dir, (4, 0));
-        var log = new List<string>();
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         using var stop = new ManualResetEventSlim();
-        var timing = Fast() with { Backoff = [TimeSpan.FromSeconds(30)] };
-        var task = Task.Run(() => WarfrontSupervisor.Loop(_dir, launcher, true, timing, stop, log.Add));
-        Assert.True(SpinWait.SpinUntil(() => log.Any(l => l.Contains("restart 1 ")), TimeSpan.FromSeconds(60)));
+        var timing = Fast() with { Backoff = [TimeSpan.FromMinutes(10)] };
+        var watch = Stopwatch.StartNew();
+        var task = Task.Factory.StartNew(() => WarfrontSupervisor.Loop(_dir, launcher, true, timing, stop, log.Enqueue), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Assert.True(SpinWait.SpinUntil(() => log.Any(l => l.Contains("restart 1 ")), TimeSpan.FromMinutes(10)),
+            $"no restart line after {watch.Elapsed.TotalSeconds:0} s (hang-only bound); loop task {task.Status}, {launcher.Maps.Count} children; log: {string.Join(" | ", log)}");
         stop.Set();
-        Assert.True(task.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(task.Wait(TimeSpan.FromSeconds(60)), $"the loop did not end 60 s after the stop (hang bound); log: {string.Join(" | ", log)}");
         Assert.Equal(0, task.Result);
         Assert.Single(launcher.Maps);
     }

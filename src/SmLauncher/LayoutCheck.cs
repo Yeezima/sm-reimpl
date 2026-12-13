@@ -134,10 +134,13 @@ static class LayoutCheck
 
     /// <summary>
     /// Lets the window finish laying out: messages are pumped until three passes in a row see the same window size, scroll heights and control bounds (at least
-    /// 100 ms; the scroll heights are set after each layout, by a posted message). Null when it settled, else what kept changing after about 10 s. A fixed wait
+    /// 100 ms; the scroll heights are set after each layout, by a posted message). Null when it settled, else what kept changing after about 60 s. A fixed wait
     /// was too short on a busy PC (the test run with every test project at once).
+    /// <para>flaky-tests-1212: the limit is a hang bound only (60 s, was 10 s). In a loaded full run the 10 s ran out after two or three passes with every part
+    /// changed once (its first shape) and nothing since: a starved UI thread, not a layout that kept changing. A layout that really oscillates still fails, and the
+    /// message now gives the passes and how long ago the shape last changed, so the two cases read apart.</para>
     /// </summary>
-    public static string? Settle(Form form, int timeoutMs = 10000)
+    public static string? Settle(Form form, int timeoutMs = 60000)
     {
         List<string> Shape()
         {
@@ -154,24 +157,27 @@ static class LayoutCheck
         var start = DateTime.UtcNow;
         List<string> last = [];
         var changed = new Dictionary<string, int>();
-        int same = 0;
+        int same = 0, passes = 0;
+        double lastChangeMs = 0;
         while (true)
         {
             Application.DoEvents();
             Thread.Sleep(20);
             Application.DoEvents();
             var now = Shape();
+            passes++;
             if (now.SequenceEqual(last)) same++;
             else
             {
                 same = 0;
+                lastChangeMs = (DateTime.UtcNow - start).TotalMilliseconds;
                 foreach (var d in now.Except(last)) { int cut = d.IndexOf(" {", StringComparison.Ordinal); if (cut < 0) cut = d.IndexOf(" hidden", StringComparison.Ordinal); string key = cut < 0 ? d : d[..cut]; changed[key] = changed.GetValueOrDefault(key) + 1; }
             }
             last = now;
             double ms = (DateTime.UtcNow - start).TotalMilliseconds;
             if (same >= 2 && ms >= 100) return null;
             if (ms > timeoutMs)
-                return $"the window did not settle within {timeoutMs} ms: its layout kept changing; most often: " +
+                return $"the window did not settle within {timeoutMs} ms ({passes} passes, the last change {lastChangeMs:0} ms in, {same} unchanged passes since): its layout kept changing; most often: " +
                        string.Join("; ", changed.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Key} ({kv.Value} times, now {now.FirstOrDefault(x => x.StartsWith(kv.Key, StringComparison.Ordinal))?[kv.Key.Length..]})"));
         }
     }
