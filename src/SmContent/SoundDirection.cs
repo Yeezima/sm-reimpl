@@ -17,8 +17,8 @@ public enum DirectionMode
 /// <item><b>Listener</b> at the own character's sound point (chest, the point its own sounds come from) turned to the camera's heading (yaw only): in third person the camera sits about 3 m
 /// behind and beside the character, so a sound beside the character was heard ahead of the listener and one just behind it (in front of the camera) as ahead; at the character the bearing is the
 /// one the player turns his character by, and the camera's heading keeps screen left as ear left. Distances are measured from the same point. Dead or not shown: the camera, as before.</item>
-/// <item><b>Panning</b>: Godot's <c>AudioStreamPlayer3D.PanningStrength</c> <see cref="PanningStrength"/> for every positioned voice that is not the own player's (the soundscape had 1.8 for
-/// others' players' voices only, Godot's 1 for impacts and the world). <see cref="StereoGains"/> is Godot 4.7.2's stereo panner as the direction test aid measured it (front and back mirror
+/// <item><b>Panning</b>: Godot's <c>AudioStreamPlayer3D.PanningStrength</c> <see cref="PanningStrength"/> for every positioned voice that is not the own player's (the Clear soundscape already gave every
+/// non-own emitter 1.8, which measures the same: left/right panning is unchanged, Fable review S7). <see cref="StereoGains"/> is Godot 4.7.2's stereo panner as the direction test aid measured it (front and back mirror
 /// each other), so the left/right difference per angle is a table (<see cref="PanTable"/>) the aid checks against the mix.</item>
 /// <item><b>Behind</b>: stereo cannot tell ahead from behind, so a source behind the listener is duller (<see cref="RearLpf"/>) and a little quieter (<see cref="RearDb"/>), blended by the cosine
 /// (the head's shadow; a stand-in for an HRTF, which Godot 4.7 does not offer).</item>
@@ -35,8 +35,8 @@ public static class SoundDirection
 
     /// <summary>
     /// The panning strength of positioned voices that are not the own player's (ours): 2, so Godot's product with the project's 0.5 is 1, its documented full pan ("one of the channels will be muted
-    /// when the sound is located exactly to the left (or right) of the listener"). Measured (direction aid): at 1.8, 2.2 and 2.5 alike about 4.5 dB at 30° and 9 to 12 dB at 60° (saturated), so others'
-    /// players' voices (1.8 before) pan as before and the gain is for impacts, hits and the world (Godot's 1 before: half the pan). <c>--sound-pan-strength</c> 0..2.
+    /// when the sound is located exactly to the left (or right) of the listener"). Measured (direction aid): at 1.8, 2.2 and 2.5 alike about 4.5 dB at 30° and 9 to 12 dB at 60° (saturated), so the Clear
+    /// soundscape's 1.8 for every non-own voice (before) pans the same: left/right is unchanged (Fable review S7). <c>--sound-pan-strength</c> 0..2.
     /// </summary>
     public const float PanningStrength = 2f;
     /// <summary>The highest strength that pans more (measured: strength 3 panned like 1, 2.7 dB at 30° and 5 dB at 60°; 2.5 less than 2), so <c>--sound-pan-strength</c> is held to 0..2.</summary>
