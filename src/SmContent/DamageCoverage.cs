@@ -112,7 +112,16 @@ public sealed class DamageCoverage
     }
 
     readonly Dictionary<string, int> _levelFails = new();
-    int _nearLevels, _nearProbeAudible;
+    int _nearLevels, _nearProbeAudible, _nearUnstarted, _farUnstarted;
+
+    /// <summary>Fable recheck 2 R4: an on-hit call none of whose voices started (all refused by a limit or the full pool), <paramref name="distance"/> m from the listener.</summary>
+    public void NoteUnstarted(float distance)
+    {
+        if (distance <= Bands[1]) _nearUnstarted++; else _farUnstarted++;
+    }
+
+    /// <summary>On-hit calls with no voice at all: within 25 m, beyond.</summary>
+    public (int Near, int Far) Unstarted => (_nearUnstarted, _farUnstarted);
     readonly int[,] _refused = new int[2, 2];   // [within 25 m?, at or above AudibleDb?]
     int _refusedNearByLimit;
 
@@ -202,7 +211,7 @@ public sealed class DamageCoverage
         yield return $"DAMAGE-COVERAGE t {now:F1} own player: {Row(k => _ownCounts[(int)k])}";
         yield return $"DAMAGE-COVERAGE t {now:F1} within {Bands[1]:0} m: {100.0 * CoveredShare(1):0.0}% covered";
         yield return $"DAMAGE-COVERAGE t {now:F1} levels: calls {_levels}, start >= {AudibleDb:0} dB {_startAudible}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_probeAudible}, cut before {ProbeAfter:0.00} s {_cutBeforeProbe}, ended before it {_endedBeforeProbe}, quietest start {(_levels == 0 ? "-" : _worstStart.ToString("0.0", CultureInfo.InvariantCulture))} dB";
-        yield return $"DAMAGE-COVERAGE t {now:F1} levels within {Bands[1]:0} m: calls {_nearLevels}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_nearProbeAudible} ({(_nearLevels == 0 ? 100.0 : 100.0 * _nearProbeAudible / _nearLevels):0.0}%)";
+        yield return $"DAMAGE-COVERAGE t {now:F1} levels within {Bands[1]:0} m: calls {_nearLevels}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_nearProbeAudible} ({(_nearLevels == 0 ? 100.0 : 100.0 * _nearProbeAudible / _nearLevels):0.0}%); with the {_nearUnstarted} calls that got no voice: {(_nearLevels + _nearUnstarted == 0 ? 100.0 : 100.0 * _nearProbeAudible / (_nearLevels + _nearUnstarted)):0.0}% (calls with no voice beyond {Bands[1]:0} m {_farUnstarted})";
         var r = Refused;
         yield return $"DAMAGE-COVERAGE t {now:F1} hit voices refused (limit or full pool): within {Bands[1]:0} m {r.Near} (at or above {AudibleDb:0} dB {r.NearAudible}; by a limit {_refusedNearByLimit}), beyond it {r.Far} (at or above {AudibleDb:0} dB {r.FarAudible})";
         if (_levelFails.Count > 0) yield return $"DAMAGE-COVERAGE t {now:F1} level misses by event: {string.Join(", ", _levelFails.OrderByDescending(kv => kv.Value).Take(12).Select(kv => $"{kv.Key} x{kv.Value}"))}";

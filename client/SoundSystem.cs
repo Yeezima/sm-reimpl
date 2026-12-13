@@ -270,7 +270,7 @@ public partial class SoundSystem : Node
         if (SoundUpdateVerify) GD.Print(SoundUpdateVerifyLine() + " (end)");   // perf-fx-sound S1
         if (StealCount) GD.Print(StealLine() + " (end)");   // perf-fx-sound S2
         if (Audit is not null) { Audit.Sweep(_now + HitSoundAudit.CloseAfter + 1); foreach (var line in Audit.Lines(_now)) GD.Print(line + " (end)"); }   // sound-reliability-1209
-        if (Coverage is not null) { Coverage.Sweep(_now + DamageCoverage.After + 1); foreach (var line in Coverage.Lines(_now)) GD.Print(line + " (end)"); GD.Print(DirectionLine() + " (end)"); }   // sounds-bubble-1213 A0
+        if (Coverage is not null) { FlushUnstarted(force: true); Coverage.Sweep(_now + DamageCoverage.After + 1); foreach (var line in Coverage.Lines(_now)) GD.Print(line + " (end)"); GD.Print(DirectionLine() + " (end)"); }   // sounds-bubble-1213 A0
     }
 
     // ---- musou/sound-ab measurement (test aid): taps before the limiters measure the peaks they would cut ----
@@ -1211,6 +1211,7 @@ public partial class SoundSystem : Node
         _active.Add(a);
         VoicesStarted++;
         Tally(a);
+        if (Coverage is not null) _unstarted.Remove(a.Call);   // Fable recheck 2 R4: the call got a voice
         if (Coverage is not null && a.Call > _lastProbedCall) { _lastProbedCall = a.Call; a.ProbeAt = _now + DamageCoverage.ProbeAfter; a.ProbeStart = a.Effective; }   // sounds-bubble-1213 A0: the call's first voice
         if (IsSpeech(p.Event)) _speechUntil[p.Emitter.Id] = _now + _catalog.Duration(v.WemId) / Math.Max(0.05f, v.PitchScale);   // the line is heard from now
         PeakActive = Math.Max(PeakActive, OldSoundStart ? _active.Count(x => x.Player is not null) : CountPlayers(null));   // perf-fx-sound S2: a loop, no LINQ
@@ -1303,8 +1304,8 @@ public partial class SoundSystem : Node
             foreach (var x in _active)
             {
                 if (!(x.Player is not null && x.Voice.Is3D == positioned && !Unstealable(x) && !ClassicSoundscape.Holds(Scape, x.Emitter.Own, x.Offset.Scape, heldNow) && (a.Emitter.Group is null || x.Emitter.Group == a.Emitter.Group))) continue;
-                if (OldHitProtect || !ClassicSteal ? HitVoiceRules.Protects(HitGuard, x.Hit is not null, a.Hit is not null, heldHits, positioned)   // sound-reliability-1209
-                    : HitGuard && HitVoiceRules.ProtectsNear(x.Hit is not null, x.LastDistance, a.Hit is not null, a.LastDistance)) continue;   // sounds-bubble-1213: near hits by distance
+                if (HitVoiceRules.Protects(HitGuard, x.Hit is not null, a.Hit is not null, heldHits, positioned)   // sound-reliability-1209 (kept: Fable recheck 2 R2, far hits keep main's protection)
+                    || (!OldHitProtect && ClassicSteal && HitGuard && HitVoiceRules.ProtectsNear(x.Hit is not null, x.LastDistance, a.Hit is not null, a.LastDistance))) continue;   // sounds-bubble-1213: near hits also by distance
                 if (round == 0 && (HitVoiceRules.PassOver(HitGuard, a.Hit is not null, x.Sounded, x.Hit is not null) || (x.Voice.Priority > a.Voice.Priority && !canOverride))) continue;   // a first-round pick the thief could not take must not hide a second-round one it can
                 if (pick.Offer(x.Voice.Priority, x.Effective, x.Started)) best = x;
             }
@@ -1371,17 +1372,17 @@ public partial class SoundSystem : Node
         if ((OldSoundStart ? a.Voice.Chain.All(n => n.Limit is null) : NoLimits(a.Voice.Chain)) || Shielded(a)) return true;   // musou/audio-pass: protected voices take no part in the instance limits
         // sound/classic-soundscape: another source's limit does not kill a protected movement voice (only the same emitter's own next step cuts its previous tail, as in the data).
         List<InstanceLimiter.Playing> playing;
-        if (OldSoundStart) playing = _active.Where(x => x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))).Select(x => new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x))).ToList();
+        if (OldSoundStart) playing = _active.Where(x => x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))).Select(x => new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x), (float)(_now - x.Started))).ToList();
         else
         {
             // perf-fx-sound S2: the same list in the same order, in one reused list (Decide reads it and keeps nothing of it).
             playing = _limitPlaying;
             playing.Clear();
             foreach (var x in _active)
-                if (x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))) playing.Add(new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x)));
+                if (x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))) playing.Add(new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x), (float)(_now - x.Started)));
         }
         // sounds-bubble-1213 A1: ranked by audibility at the listener (the quietest goes), the data's age rule for ties; --old-instance-limits: by age alone.
-        var decision = InstanceLimiter.Decide(a.Voice.Chain, a.Emitter.Id, a.PostId, playing, OldInstanceLimits ? null : NewcomerLevel(a));
+        var decision = InstanceLimiter.Decide(a.Voice.Chain, a.Emitter.Id, a.PostId, playing, OldInstanceLimits || !ClassicSteal ? null : NewcomerLevel(a));   // Fable recheck 2 R3: the audibility ranking in Classic PvP only
         foreach (int handle in decision.Kill)
             if ((OldSoundStart ? _active.FirstOrDefault(x => x.Handle == handle) : ByHandle(handle)) is { } victim)
             {
@@ -1705,6 +1706,7 @@ public partial class SoundSystem : Node
     void UpdateActive(float delta)
     {
         FlushStarts();   // perf-fx-sound S2: the pending loop's 3D Play() calls, before any voice's Playing is read
+        FlushUnstarted();   // Fable recheck 2 R4
         AuditFrame();   // sound-reliability-1209: --sound-hit-audit
         if (StealCount && _now >= _stealPrintAt) { _stealPrintAt = _now + 10.0; GD.Print(StealLine()); }
         if (_reverb is not null) _reverb.Wet = Mathf.MoveToward(_reverb.Wet, Math.Clamp(_reverbTarget * SoundTuning.Live.ReverbScale, 0f, 1f), delta * 2f);
@@ -1817,7 +1819,22 @@ public partial class SoundSystem : Node
         a.Resolved = true;
         Audit?.Resolve(a.Call > 0 ? a.Call : 0, fate, _now, a.Event);
         if (Coverage is not null && a.Hit is not null && fate is VoiceFate.LimitDrop or VoiceFate.StealFail)   // sounds-bubble-1213 round 3: where the refused hit voices were and how loud
+        {
             Coverage.NoteRefused(DistanceNow(a.Emitter), NewcomerLevel(a), fate == VoiceFate.LimitDrop);
+            if (a.Call != 0 && a.Call > _lastProbedCall && !_unstarted.ContainsKey(a.Call)) _unstarted[a.Call] = (_now, DistanceNow(a.Emitter));   // Fable recheck 2 R4: a call none of whose voices may start
+        }
+    }
+
+    readonly Dictionary<long, (double At, float Distance)> _unstarted = new();
+
+    /// <summary>Fable recheck 2 R4: hit calls whose voices were all refused (none started within 0.5 s of the first refusal) go to the coverage audit's near bar as calls with no voice.</summary>
+    void FlushUnstarted(bool force = false)
+    {
+        if (Coverage is null || _unstarted.Count == 0) return;
+        List<long>? done = null;
+        foreach (var (call, (at, dist)) in _unstarted)
+            if (force || _now - at > 0.5) { Coverage.NoteUnstarted(dist); (done ??= []).Add(call); }
+        if (done is not null) foreach (long c in done) _unstarted.Remove(c);
     }
 
     void AuditFrame()

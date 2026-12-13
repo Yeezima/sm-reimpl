@@ -34,7 +34,15 @@ public static class InstanceLimiter
     /// One voice that is playing (or waiting as a virtual voice): its identity for the caller, emitter, post and chain; <paramref name="Level"/> its effective level at the listener (dB;
     /// read only by the audibility ranking of <see cref="Decide(IReadOnlyList{VoiceNode}, ulong, long, IReadOnlyList{Playing}, float?)"/>).
     /// </summary>
-    public readonly record struct Playing(int Handle, ulong Emitter, long Post, IReadOnlyList<VoiceNode> Chain, float Level = float.NaN);
+    /// <paramref name="Age"/>: seconds since the voice started (read only by the ranking's young shield, <see cref="ShieldSeconds"/>; 0 when unknown).
+    public readonly record struct Playing(int Handle, ulong Emitter, long Post, IReadOnlyList<VoiceNode> Chain, float Level = float.NaN, float Age = 0f);
+
+    /// <summary>
+    /// sounds-bubble-1213 round 3 (Fable recheck 2; ours): at a kill-oldest node only instances younger than this many seconds take part in the audibility ranking; an instance that has sounded
+    /// this long follows the data's rule (the oldest such instance ends and the new voice starts), so a limit full of long tails turns over as in the data, while a fresh near hit is still not cut
+    /// by a quieter newcomer in its first moments (past the coverage audit's 0.15 s bar). An instance's age is its oldest voice's.
+    /// </summary>
+    public const float ShieldSeconds = 0.25f;
 
     /// <summary>
     /// sounds-bubble-1213 A1 (ours; interpretation of Wwise's priority with its distance offset): levels within this many dB of each other count as equally audible, and the data's own rule
@@ -63,10 +71,21 @@ public static class InstanceLimiter
                     .Where(p => p.Post != post && (limit.Global || p.Emitter == emitter) && !(kill?.Contains(p.Handle) ?? false) && p.Chain.Any(n => n.Id == node.Id))
                     .GroupBy(p => p.Post)
                     .OrderBy(g => g.Key)
-                    .Select(g => (Post: g.Key, Voices: g.ToList(), Level: g.Max(v => float.IsFinite(v.Level) ? v.Level : -200f)))
+                    .Select(g => (Post: g.Key, Voices: g.ToList(), Level: g.Max(v => float.IsFinite(v.Level) ? v.Level : -200f), Age: g.Max(v => v.Age)))
                     .ToList();
                 while (instances.Count >= limit.Max && instances.Count > 0)
                 {
+                    if (!limit.KillNewest && instances.Where(i => i.Age >= ShieldSeconds).OrderBy(i => i.Post).FirstOrDefault() is { Voices: not null } spent)
+                    {
+                        // Round 3 (Fable recheck 2): the oldest instance past the young shield goes, by the data's rule (when the new voice's post is older still, it is the one dropped).
+                        if (post < spent.Post)
+                            return new LimitDecision(true, [], $"limit {limit.Max} of node {node.Id:x8}: this voice's post {post} is older than the oldest instance past the shield (post {spent.Post}): dropped", []);
+                        (kill ??= []).AddRange(spent.Voices.Select(v => v.Handle));
+                        (killed ??= []).Add((spent.Post, node.Id));
+                        reason = $"limit {limit.Max} of node {node.Id:x8}{(limit.Global ? " (global)" : "")}: oldest instance past {ShieldSeconds:0.00} s killed ({spent.Age:0.00} s old)";
+                        instances.Remove(spent);
+                        continue;
+                    }
                     float quietest = instances.Min(i => i.Level);
                     if (level < quietest - TieDb)   // Fable S2: a newcomer clearly quieter than every instance does not cut a louder one: it is the one to go
                         return new LimitDecision(true, [], $"limit {limit.Max} of node {node.Id:x8}: the new voice ({level:0} dB) is the least audible (quietest instance {quietest:0} dB): dropped", []);
