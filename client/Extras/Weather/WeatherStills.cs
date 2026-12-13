@@ -288,8 +288,8 @@ public sealed partial class WeatherStills : Node
     /// <summary>The ground stills' views: on the ledge looking out and down, mid-stair, under the roof looking out, outside looking in under the roof (camera, look-at, the shelter W4 would have).</summary>
     static readonly (string Name, Vector3 Pos, Vector3 Look, float Shelter)[] GroundViews =
     [
-        ("ledge", new Vector3(47f, 7.7f, -3f), new Vector3(33f, 0.5f, 6f), 0f),
-        ("stairs", new Vector3(34f, 2.4f + 1.7f, 13f), new Vector3(20f, 0.5f, 4f), 0f),
+        ("ledge", new Vector3(41f, 7.7f, 2f), new Vector3(24f, 0.3f, -4f), 0f),   // 1 m from the edge, looking out and down over the street
+        ("stairs", new Vector3(35.2f, 3.2f + 1.7f, 13f), new Vector3(24f, 0.4f, 6f), 0f),
         ("roof-out", new Vector3(64f, 1.7f, 2f), new Vector3(80f, 2.2f, -14f), 1f),
         ("roof-in", new Vector3(80f, 1.7f, 10f), new Vector3(62f, 1.4f, 0f), 0f),
     ];
@@ -304,7 +304,7 @@ public sealed partial class WeatherStills : Node
         bool noCanopy = Array.IndexOf(args, "--no-canopy") >= 0;
         string? only = null;
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "--moments") only = "," + args[i + 1] + ",";
-        var stone = new StandardMaterial3D { AlbedoColor = new Color(0.46f, 0.42f, 0.37f), Roughness = 0.95f };
+        var stone = new StandardMaterial3D { AlbedoColor = new Color(0.66f, 0.64f, 0.60f), Roughness = 0.95f };   // lighter than the street, so a ledge's edge reads
         foreach (var (lo, hi) in GroundStageBoxes()) if (lo.X >= 29f) AddBox((lo + hi) * 0.5f, hi - lo, stone);   // the new pieces (the street's buildings are drawn by BuildStage)
         var gameSpace = new Node3D { Name = "GameSpace", Transform = new Transform3D(GameToGodot, Vector3.Zero) };
         AddChild(gameSpace);
