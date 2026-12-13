@@ -487,7 +487,7 @@ public sealed partial class ClassicBotBrain
         var me = _client.Predicted;
         if (!me.Alive || !me.Grounded || me.Jump != JumpPhase.None || me.Rush != RushPhase.None) { _lastHold = BotGrenadeSafety.HoldKind.None; return input; }
         var chest = BotChest(me);
-        var held = BotGrenadeSafety.Hold(input, me.Position, chest, _hazards, out var kind);
+        var held = BotGrenadeSafety.Hold(input, me.Position, chest, _hazards, out var kind, new V2(me.Velocity.X, me.Velocity.Y).Length());   // sprint-ramp-1213: the look-ahead at the bot's own speed when sprinting
         if (kind == BotGrenadeSafety.HoldKind.BackedOut)
         {
             _botBackOut = BotGrenadeSafety.StepBackOut(_botBackOut, BotGrenadeSafety.DistanceInside(_hazards, chest) ?? 0f, _connectedFor, out bool giveUp);
