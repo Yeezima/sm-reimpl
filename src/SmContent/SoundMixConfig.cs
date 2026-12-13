@@ -188,7 +188,8 @@ public sealed class SoundMixConfig
 /// </summary>
 public static class SoundMixFile
 {
-    public const int Version = 1;
+    /// <summary>The file's version: 2 since sounds-bubble-1213 (the one-time reset of the owner's saved changes, <see cref="SoundTuningFile.MigrateReset"/>); a version 1 file reads as before.</summary>
+    public const int Version = 2;
     public const string DefaultsFileName = "sound-mix-defaults.json";
     public const string OverridesFileName = "sound-mix.json";
     public const string ExportFolder = "sound-configs";
@@ -286,12 +287,33 @@ public static class SoundMixFile
             try
             {
                 var mine = defaults.Clone();
-                if (TryApply(File.ReadAllText(overridesPath), mine)) { current = mine; note += (note.Length > 0 ? " + " : "") + "your sound mix"; }
+                string text = File.ReadAllText(overridesPath);
+                if (SoundTuningFile.IsBefore(text, Version)) note += (note.Length > 0 ? "; " : "") + "your sound mix is from before the 2026-12-13 reset (ignored)";   // sounds-bubble-1213: a file the reset could not replace is still not applied
+                else if (TryApply(text, mine)) { current = mine; note += (note.Length > 0 ? " + " : "") + "your sound mix"; }
                 else note += "; your sound mix file is not valid (ignored)";
             }
             catch (IOException) { note += "; your sound mix file could not be read"; }
         }
         return (defaults, current, note);
+    }
+
+    /// <summary>The empty saved mix of this version (no sound changed).</summary>
+    public static string EmptyJson() => ToJson(new SoundMixConfig());
+
+    /// <summary>
+    /// sounds-bubble-1213 (owner, 2026-12-13: "reset all sound mix custom changes to default"): the saved mixer files in <paramref name="directory"/> from before this version (the F7 panel's
+    /// groups, <see cref="SoundTuningFile.OverridesFileName"/>, and its per-sound mix, <see cref="OverridesFileName"/>) are each backed up beside them and replaced with empty ones, once. Returns
+    /// the backups made (none when the files are current or absent); an IO failure leaves that file as it was and is returned as a note.
+    /// </summary>
+    public static List<string> ResetOldSavedMix(string directory, DateTime utcNow)
+    {
+        var done = new List<string>();
+        foreach (var (name, version, empty) in new[] { (SoundTuningFile.OverridesFileName, SoundTuningFile.Version, SoundTuningFile.EmptyJson()), (OverridesFileName, Version, EmptyJson()) })
+        {
+            try { if (SoundTuningFile.MigrateReset(Path.Combine(directory, name), version, empty, utcNow) is { } backup) done.Add(backup); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { done.Add($"{name}: not reset ({e.Message})"); }
+        }
+        return done;
     }
 
     /// <summary>Writes the config (and the Groups tab's tuning) to <paramref name="path"/>, creating its folder.</summary>

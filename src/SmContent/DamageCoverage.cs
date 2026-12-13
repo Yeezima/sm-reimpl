@@ -1,0 +1,170 @@
+using System.Globalization;
+
+namespace SmContent;
+
+/// <summary>What sound call covered a damage event in the coverage audit (<see cref="DamageCoverage"/>).</summary>
+public enum DamageKind
+{
+    Shot, Melee, Blast,
+    /// <summary>A call named the victim but queued no voice (the data has no sound for it, e.g. a strike whose ability has no hit container).</summary>
+    Silent,
+    None,
+}
+
+/// <summary>
+/// sounds-bubble-1213 A0 (test aid, engine-free; part of <c>--sound-hit-audit</c>): the ground truth the client already has, every damage a player takes (another player's damage mark change,
+/// protocol 71; the own player's shield plus health falling), against the on-hit sound calls (<see cref="HitSoundAudit"/>): a damage is <b>covered</b> when a call names its victim within
+/// <see cref="Before"/> .. <see cref="After"/> of it (a blast call covers any victim in that window). Counted by distance from the listener (<see cref="Bands"/>) and by the kind of the covering
+/// call; plus, per call, its first voice's level when it took a player and <see cref="ProbeAfter"/> later (a crunch tail, a limit kill or a steal shows there), and the inferred-melee counters.
+/// <c>DAMAGE-COVERAGE</c> lines every 10 s and at the end. Windows and the -45 dB bar are ours.
+/// </summary>
+public sealed class DamageCoverage
+{
+    /// <summary>A call may come this long before the damage shows (an own prediction, a shot record released ahead of the snapshot that carries the mark).</summary>
+    public const double Before = 0.3;
+    /// <summary>... or this long after it (an inferred melee hit confirmed by the mark; the snapshot order).</summary>
+    public const double After = 0.5;
+    /// <summary>Seconds after a call's first voice took a player at which its level is read again.</summary>
+    public const double ProbeAfter = 0.15;
+    /// <summary>The level (dB, effective at the voice) a hit must reach to count as audible (ours: the plan's pass bar).</summary>
+    public const float AudibleDb = -45f;
+    /// <summary>Upper edges of the distance bands (m); a damage beyond the last is counted as far.</summary>
+    public static readonly float[] Bands = [10f, 25f, 50f];
+
+    readonly record struct CallNote(int Victim, double At, DamageKind Kind, bool Silent = false);
+    readonly record struct DamageNote(int Victim, double At, int Band, bool Own, float Distance, string Note);
+
+    readonly List<CallNote> _calls = new();
+    readonly List<DamageNote> _pending = new();
+    readonly int[,] _counts = new int[Bands.Length + 1, Enum.GetValues<DamageKind>().Length];
+    readonly int[] _ownCounts = new int[Enum.GetValues<DamageKind>().Length];
+    int _levels, _startAudible, _probeAudible, _cutBeforeProbe, _endedBeforeProbe;
+    float _worstStart = float.PositiveInfinity;
+
+    /// <summary>Inferred melee hits (<c>NetworkView.Sound.Melee.cs</c>): candidates made, confirmed by the victim's reaction, expired unconfirmed, and damage marks with no candidate while an enemy within 4 m was in a melee step.</summary>
+    public int MeleeCandidates, MeleeConfirmed, MeleeExpired, MeleeUnexplained;
+
+    /// <summary>Called with a line for each damage within <see cref="Bands"/>[1] (or on the own player) that no sounding call covered (the client prints it with <c>--sound-hit-audit</c>).</summary>
+    public Action<string>? MissLog { get; set; }
+
+    /// <summary>The band index of a distance.</summary>
+    public static int BandOf(float distance)
+    {
+        for (int i = 0; i < Bands.Length; i++) if (distance <= Bands[i]) return i;
+        return Bands.Length;
+    }
+
+    /// <summary>The victim id a call's subject names (<c>P12</c>), or -1 (a level impact's place, a grenade's thrower is not parsed as a victim for a blast).</summary>
+    public static int VictimOf(string subject) =>
+        subject.Length > 1 && subject[0] == 'P' && int.TryParse(subject.AsSpan(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) ? id : -1;
+
+    /// <summary>The kind a call class covers a damage as (null: a class that names no victim, a level impact).</summary>
+    public static DamageKind? KindOf(HitCallClass cls) => cls switch
+    {
+        HitCallClass.BodyImpact or HitCallClass.Confirm => DamageKind.Shot,
+        HitCallClass.Melee => DamageKind.Melee,
+        HitCallClass.Blast => DamageKind.Blast,
+        _ => null,
+    };
+
+    /// <summary>An on-hit sound call was opened (from <c>SoundSystem.BeginHitCall</c>).</summary>
+    public void NoteCall(HitCallClass cls, string subject, double now)
+    {
+        if (KindOf(cls) is not { } kind) return;
+        _calls.Add(new CallNote(kind == DamageKind.Blast ? -1 : VictimOf(subject), now, kind));
+        _lastNoted = KindOf(cls) is not null;
+    }
+
+    bool _lastNoted;
+
+    /// <summary>The call last opened was closed: <paramref name="sounded"/> false when it queued no voice (it then covers as <see cref="DamageKind.Silent"/>).</summary>
+    public void CloseCall(bool sounded)
+    {
+        if (!_lastNoted || _calls.Count == 0) return;
+        _lastNoted = false;
+        if (!sounded) _calls[^1] = _calls[^1] with { Silent = true };
+    }
+
+    /// <summary>A player took damage <paramref name="distance"/> m from the listener (<paramref name="own"/>: the listener's own player).</summary>
+    public void NoteDamage(int victim, double now, float distance, bool own, string note = "") => _pending.Add(new DamageNote(victim, now, own ? 0 : BandOf(distance), own, distance, note));
+
+    /// <summary>
+    /// A call's first voice: its level when it took a player and at <see cref="ProbeAfter"/> (null when it ended first: <paramref name="cut"/> when it was cut, by a limit, a steal or a stop).
+    /// </summary>
+    public void NoteLevel(float startDb, float? probeDb, bool cut)
+    {
+        _levels++;
+        if (startDb >= AudibleDb) _startAudible++;
+        _worstStart = MathF.Min(_worstStart, startDb);
+        if (probeDb is float p) { if (p >= AudibleDb) _probeAudible++; }
+        else if (cut) _cutBeforeProbe++;
+        else _endedBeforeProbe++;
+    }
+
+    /// <summary>Resolves the damages older than <see cref="After"/> and forgets old calls.</summary>
+    public void Sweep(double now)
+    {
+        for (int i = _pending.Count - 1; i >= 0; i--)
+        {
+            var d = _pending[i];
+            if (now - d.At < After) continue;
+            _pending.RemoveAt(i);
+            var kind = Cover(d);
+            if (d.Own) _ownCounts[(int)kind]++;
+            else _counts[d.Band, (int)kind]++;
+            if (MissLog is not null && kind is DamageKind.None or DamageKind.Silent && (d.Own || d.Band <= 1))
+            {
+                var near = _calls.Where(c => Math.Abs(c.At - d.At) <= 1.0).Select(c => $"{c.Kind}{(c.Silent ? "(silent)" : "")} {(c.Victim < 0 ? "-" : "P" + c.Victim)} {c.At - d.At:+0.00;-0.00}s");
+                MissLog($"DAMAGE-COVERAGE miss t {d.At:F2} {(d.Own ? "own player" : $"P{d.Victim} at {d.Distance:0.0} m")}: {kind}; calls within 1 s: {string.Join(", ", near.DefaultIfEmpty("none"))}{(d.Note.Length > 0 ? "; " + d.Note : "")}");
+            }
+        }
+        _calls.RemoveAll(c => now - c.At > After + Before + 1.0);
+    }
+
+    DamageKind Cover(DamageNote d)
+    {
+        DamageKind best = DamageKind.None;
+        foreach (var c in _calls)
+        {
+            double dt = c.At - d.At;
+            if (dt < -Before || dt > After) continue;
+            if (c.Victim == d.Victim && !c.Silent) return c.Kind;   // a sounding call naming the victim wins
+            if (c.Victim == d.Victim) { if (best == DamageKind.None) best = DamageKind.Silent; continue; }
+            if (c.Victim < 0 && c.Kind == DamageKind.Blast && !c.Silent) best = DamageKind.Blast;
+        }
+        return best;
+    }
+
+    /// <summary>Damages of a band (<see cref="Bands"/> index; the last + 1 = far) by kind so far; <paramref name="own"/>: the listener's own.</summary>
+    public int Count(int band, DamageKind kind, bool own = false) => own ? _ownCounts[(int)kind] : _counts[band, (int)kind];
+
+    /// <summary>The share (0..1) of other players' damages within <paramref name="maxBand"/> (inclusive) that a call covered; 1 with none.</summary>
+    public double CoveredShare(int maxBand)
+    {
+        int all = 0, covered = 0;
+        for (int b = 0; b <= maxBand; b++)
+            foreach (var k in Enum.GetValues<DamageKind>()) { all += _counts[b, (int)k]; if (k is not DamageKind.None and not DamageKind.Silent) covered += _counts[b, (int)k]; }
+        return all == 0 ? 1.0 : (double)covered / all;
+    }
+
+    /// <summary>The levels read so far: calls, those starting at or above <see cref="AudibleDb"/>, those at or above it at <see cref="ProbeAfter"/>, cut before it, ended before it.</summary>
+    public (int Calls, int StartAudible, int ProbeAudible, int Cut, int Ended) Levels => (_levels, _startAudible, _probeAudible, _cutBeforeProbe, _endedBeforeProbe);
+
+    static string BandName(int b) => b == 0 ? $"0-{Bands[0]:0} m" : b < Bands.Length ? $"{Bands[b - 1]:0}-{Bands[b]:0} m" : $">{Bands[^1]:0} m";
+
+    /// <summary>The <c>DAMAGE-COVERAGE</c> lines.</summary>
+    public IEnumerable<string> Lines(double now)
+    {
+        string Row(Func<DamageKind, int> n)
+        {
+            int all = Enum.GetValues<DamageKind>().Sum(n);
+            int covered = all - n(DamageKind.None) - n(DamageKind.Silent);
+            return $"damages {all} covered {covered} ({(all == 0 ? 100.0 : 100.0 * covered / all):0.0}%): shot {n(DamageKind.Shot)} melee {n(DamageKind.Melee)} blast {n(DamageKind.Blast)} silent call {n(DamageKind.Silent)} none {n(DamageKind.None)}";
+        }
+        for (int b = 0; b <= Bands.Length; b++) yield return $"DAMAGE-COVERAGE t {now:F1} others {BandName(b)}: {Row(k => _counts[b, (int)k])}";
+        yield return $"DAMAGE-COVERAGE t {now:F1} own player: {Row(k => _ownCounts[(int)k])}";
+        yield return $"DAMAGE-COVERAGE t {now:F1} within {Bands[1]:0} m: {100.0 * CoveredShare(1):0.0}% covered";
+        yield return $"DAMAGE-COVERAGE t {now:F1} levels: calls {_levels}, start >= {AudibleDb:0} dB {_startAudible}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_probeAudible}, cut before {ProbeAfter:0.00} s {_cutBeforeProbe}, ended before it {_endedBeforeProbe}, quietest start {(_levels == 0 ? "-" : _worstStart.ToString("0.0", CultureInfo.InvariantCulture))} dB";
+        yield return $"DAMAGE-COVERAGE t {now:F1} inferred melee: candidates {MeleeCandidates} confirmed {MeleeConfirmed} expired {MeleeExpired} marks with an enemy swinging within 4 m and no candidate {MeleeUnexplained}";
+    }
+}

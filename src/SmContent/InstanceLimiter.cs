@@ -30,8 +30,61 @@ public sealed record LimitDecision(bool DropNew, IReadOnlyList<int> Kill, string
 /// </summary>
 public static class InstanceLimiter
 {
-    /// <summary>One voice that is playing (or waiting as a virtual voice): its identity for the caller, emitter, post and chain.</summary>
-    public readonly record struct Playing(int Handle, ulong Emitter, long Post, IReadOnlyList<VoiceNode> Chain);
+    /// <summary>
+    /// One voice that is playing (or waiting as a virtual voice): its identity for the caller, emitter, post and chain; <paramref name="Level"/> its effective level at the listener (dB;
+    /// read only by the audibility ranking of <see cref="Decide(IReadOnlyList{VoiceNode}, ulong, long, IReadOnlyList{Playing}, float?)"/>).
+    /// </summary>
+    public readonly record struct Playing(int Handle, ulong Emitter, long Post, IReadOnlyList<VoiceNode> Chain, float Level = float.NaN);
+
+    /// <summary>
+    /// sounds-bubble-1213 A1 (ours; interpretation of Wwise's priority with its distance offset): levels within this many dB of each other count as equally audible, and the data's own rule
+    /// (oldest killed, or the new one dropped with kill-newest) decides between them.
+    /// </summary>
+    public const float TieDb = 2f;
+
+    /// <summary>
+    /// The decision with the audibility ranking (sounds-bubble-1213 A1, client default; <c>--old-instance-limits</c> passes no level and gets the data's age rule alone): at a node's limit the
+    /// quietest of the instances and the new voice (<paramref name="newLevel"/>, dB at the listener; an instance's level is its loudest voice's) is the one to go, so a far impact no longer cuts a near
+    /// one; the data's rule breaks ties (<see cref="TieDb"/>). Null <paramref name="newLevel"/>: exactly <see cref="Decide(IReadOnlyList{VoiceNode}, ulong, long, IReadOnlyList{Playing})"/>.
+    /// </summary>
+    public static LimitDecision Decide(IReadOnlyList<VoiceNode> chain, ulong emitter, long post, IReadOnlyList<Playing> playing, float? newLevel)
+    {
+        if (newLevel is not float level) return Decide(chain, emitter, post, playing);
+        if (!float.IsFinite(level)) level = -200f;
+        List<int>? kill = null;
+        List<(long, uint)>? killed = null;
+        string reason = "";
+        foreach (var node in chain)
+        {
+            if (node.Limit is { Max: > 0 } limit)
+            {
+                var instances = playing
+                    .Where(p => p.Post != post && (limit.Global || p.Emitter == emitter) && !(kill?.Contains(p.Handle) ?? false) && p.Chain.Any(n => n.Id == node.Id))
+                    .GroupBy(p => p.Post)
+                    .OrderBy(g => g.Key)
+                    .Select(g => (Post: g.Key, Voices: g.ToList(), Level: g.Max(v => float.IsFinite(v.Level) ? v.Level : -200f)))
+                    .ToList();
+                while (instances.Count >= limit.Max && instances.Count > 0)
+                {
+                    float quietest = instances.Min(i => i.Level);
+                    if (level < quietest - TieDb)
+                        return new LimitDecision(true, [], $"limit {limit.Max} of node {node.Id:x8}: the new voice ({level:0} dB) is the least audible (quietest instance {quietest:0} dB): dropped", []);
+                    if (limit.KillNewest && level <= quietest + TieDb)
+                        return new LimitDecision(true, [], $"limit {limit.Max} of node {node.Id:x8} reached (kill newest, tie at {level:0} dB): new voice dropped", []);
+                    // The oldest of the instances as quiet as the quietest (within the tie) goes; when the new voice ties with them and is older still, it is the one dropped (the age rule).
+                    var victim = instances.Where(i => i.Level <= quietest + TieDb).OrderBy(i => i.Post).First();
+                    if (!limit.KillNewest && level <= quietest + TieDb && post < victim.Post)
+                        return new LimitDecision(true, [], $"limit {limit.Max} of node {node.Id:x8}: this voice's post {post} is older than the oldest equally audible instance (post {victim.Post}): dropped", []);
+                    (kill ??= []).AddRange(victim.Voices.Select(v => v.Handle));
+                    (killed ??= []).Add((victim.Post, node.Id));
+                    reason = $"limit {limit.Max} of node {node.Id:x8}{(limit.Global ? " (global)" : "")}: least audible instance killed ({victim.Level:0} dB for a new voice at {level:0} dB)";
+                    instances.Remove(victim);
+                }
+            }
+            if (node.Limit is { IgnoreParent: true }) break;
+        }
+        return kill is null ? LimitDecision.None : new LimitDecision(false, kill, reason, killed!);
+    }
 
     /// <param name="chain">The new voice's chain (<see cref="SoundVoice.Chain"/>).</param>
     /// <param name="emitter">The emitter the voice plays for.</param>

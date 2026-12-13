@@ -314,6 +314,7 @@ public partial class NetworkView
             if (_remotes.TryGetValue(s.PlayerId, out var c)) SoundPlayer(s.PlayerId, c, s, own: false, (float)delta);
         Ph("sound: hits, projectiles, regions");
         SoundMeleeOthers(me, others);   // fx/melee-presentation: others' melee and charge hits
+        SoundCoverageFrame(me, others);   // sounds-bubble-1213: precise direction settings, the damage coverage audit (NetworkView.SoundCoverage.cs)
         ConnectUiSounds();
         SoundSeize(me);   // fidelity gap 9: the Seize Ground capture tick, objective noise and score tick
         foreach (var gone in _soundTracks.Keys.Where(id => id != ownId && !_remotes.ContainsKey(id)).ToList())

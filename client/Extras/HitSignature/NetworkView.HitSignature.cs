@@ -20,6 +20,10 @@ public partial class NetworkView
     string ArmourCrunchArg => _armourCrunchArg ??= HitSignatureRules.CrunchFor(CmdArg("armour-crunch"), CmdFlag("old-armour-crunch"));   // review finding 4: an unknown name plays off, as the start line says
     string? _armourCrunchArg;
 
+    /// <summary><c>--old-crunch-whole-hit</c> (restore switch, sounds-bubble-1213 A2): the crunch's shape on the whole armour post (every layer), as before.</summary>
+    bool OldCrunchWholeHit => _oldCrunchWholeHit ??= CmdFlag("old-crunch-whole-hit");
+    bool? _oldCrunchWholeHit;
+
     /// <summary>Treatment B is live: asked for, in Classic Extended.</summary>
     bool ReadableSignature => HitSignatureExtended && HitSignatureArg == "b";
 
@@ -39,7 +43,8 @@ public partial class NetworkView
 
     partial void ExtrasArmourHitSound(string hitEvent, bool melee, ref VoiceOffset shape, ref string? layerEvent, ref VoiceOffset layerOffset, ref bool originalSwitched)
     {
-        if (!HitSignatureExtended || HitSignatureRules.Crunch(ArmourCrunchArg, melee) is not { IsOff: false } set) return;
+        if (!HitSignatureExtended || HitSignatureRules.Crunch(ArmourCrunchArg, melee) is not { IsOff: false } whole) return;
+        var set = HitSignatureRules.ClangOnly(whole, hitEvent, OldCrunchWholeHit);   // sounds-bubble-1213 A2: the clang only, the hit's body at full length
         shape = set.Shape;
         if (set.Layer is { } layer && _audio is not null && _audio.HasEvent(layer))
         {
