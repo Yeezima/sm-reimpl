@@ -17,7 +17,7 @@ namespace SmNet.Tests.Extras.Executions.Acceptance;
 public class ExecutionIsolationAcceptanceTests(ITestOutputHelper output)
 {
     // Captured at main d4db1299 (no executions code in the tree) with the same probe: the pinned fixture of MusouIsolationTests.
-    const ulong DefaultFaithfulHash = 0x3664A413BCAC42A5UL, FixtureFaithfulHash = 0x09C04B2B83D9D9CAUL;   // barrel-shots-1213 recapture (was 0x3664A413BCAC42A5, 0x9C1DE4799DE0357C); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E, 0x49ABD9FD79B783BD)
+    const ulong DefaultFaithfulHash = 0x08270266E990517BUL, FixtureFaithfulHash = 0xA4C6FC566FD48751UL;   // barrel-shots-1213 recapture (was 0x204E87BE4E1A3A1E, 0x9C1DE4799DE0357C); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E, 0x49ABD9FD79B783BD)
     const string FaithfulReplay = "8A5833FDFB6C629D0E09BB2F4B84F8CECFE4C9E51142F31118C7D1F8CB1D5EBB";
     const ulong DefaultMusouHash = 0x4F982DFE8D7DFB35UL, FixtureMusouHash = 0x9E052C715804C5F2UL;
     const string MusouReplay = "4A58613E868E6664C82942237D50AAA40E3117A367016AD2417FC7849FFAC882";

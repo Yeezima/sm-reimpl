@@ -77,6 +77,13 @@ public static class FovMath
     public static float LimitShift(float shift, float side, float across, float limit, float direction = 1f) =>
         MathF.Max(0f, MathF.Min(shift, MathF.Sqrt(MathF.Max(0f, limit * limit - across * across)) - (direction < 0f ? -side : side)));
 
+    /// <summary>
+    /// barrel-shots-1213 (recheck N2, lead 58): the origin limit the camera's shift keeps to: the aim ray's (<paramref name="aimLimit"/>, <c>BarrelShots.AimOriginLimit</c>) only where the rule is on
+    /// and the weapon in hand has a muzzle row (<paramref name="rowUnderRule"/>); everywhere else the config's shot origin limit (<paramref name="configLimit"/>, 1.5 m) as before the rule, never a
+    /// body's own cut (the Musou Dreadnought's 8 m would let his camera shift at any field of view, a Musou Mode change).
+    /// </summary>
+    public static float CameraOriginLimit(bool rowUnderRule, float aimLimit, float configLimit) => rowUnderRule ? aimLimit : configLimit;
+
     /// <summary>The camera's held shot origin limit (<see cref="HoldOriginLimit"/>): the last limit while a muzzle row applied, for the body it was taken for.</summary>
     public struct OriginLimitHold
     {
