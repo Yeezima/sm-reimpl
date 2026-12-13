@@ -27,7 +27,11 @@ namespace SmClient;
 public static class VisualOverhaul
 {
     /// <summary><c>--visual-overhaul on|off</c> (default off).</summary>
-    public static bool On { get; } = Parse();
+    public static bool On { get; } = Parse()
+#if SM_EXTRAS
+        || SmClient.Extras.Visuals.VisualDirections.WantsOverhaul   // SPIKE A0: every --visual-direction but "before" builds on V1-V9
+#endif
+        ;
 
     static bool Parse()
     {

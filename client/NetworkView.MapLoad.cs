@@ -167,6 +167,9 @@ public partial class NetworkView
     /// <summary>Hook for added content (Mapmaker, docs/mapmaker.md "Look in play"): on the worker, for a generated map, reads the scene of the Classic map whose look the map is drawn with. Implemented in an <c>Extras/</c> folder.</summary>
     partial void ExtrasMapLook(string name);
 
+    /// <summary>SPIKE A0 hook: after the map's look and lighting are applied (client/Extras/Visuals: the far haze).</summary>
+    partial void ExtrasMapLooked(string name, MapContent map, SmSim.CollisionWorld world);
+
     /// <summary>
     /// The map's original lighting, shared by the Classic view and a custom map drawn with a Classic map's look (Mapmaker): the sun, the ambient and fog, the environment regions and the colour grade of
     /// <paramref name="scene"/> applied to this view's sun and environment, with the placed lights added to the game space. A failure leaves the provisional look and a note (the half-built lights were freed by Apply).
@@ -285,6 +288,7 @@ public partial class NetworkView
             : $"map {name}: collision geometry only, placeholder grey (visuals failed: {visualsError})";
         GD.Print($"{_mapNote}; collision {collisionMs} ms, total {watch.ElapsedMilliseconds} ms");
         if (VisualOverhaul.ApplyWorld(_camera, _environment) is { } overhaulNote) GD.Print(overhaulNote);   // visual-overhaul proposal (--visual-overhaul on; default off)
+        ExtrasMapLooked(name, map, world);   // EXTRAS-HOOK (SPIKE A0 visuals-overhaul-1213): the far haze of a --visual-direction (client/Extras/Visuals)
         s.VisualsDoneMs = watch.ElapsedMilliseconds;
         return null;
     }

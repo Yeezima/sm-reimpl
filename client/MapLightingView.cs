@@ -78,6 +78,9 @@ public static class MapLightingView
     {
         var merged = new Dictionary<string, float>(LookPresets.For(RenderQuality.LookPreset), StringComparer.OrdinalIgnoreCase);
         foreach (var (key, value) in VisualOverhaul.LookOverrides) merged[key] = value;   // visual-overhaul proposal: over the look, under --look-set
+#if SM_EXTRAS
+        foreach (var (key, value) in SmClient.Extras.Visuals.VisualDirections.LookOverrides) merged[key] = value;   // SPIKE A0: a --visual-direction over V1-V9, under --look-set
+#endif
         foreach (var (key, value) in RenderQuality.ParseOverrides(RenderQuality.LookOverrides)) merged[key] = value;
         return merged;
     }
@@ -566,7 +569,7 @@ public static class MapLightingView
                 // The gradient's alpha runs from 0 (near stop) to the far stop's alpha over OutscatterRange metres, then stays:
                 // depth fog with that alpha as its largest opacity. The colour is the far stop's (the near stop's is not used).
                 _environment.FogMode = Godot.Environment.FogModeEnum.Depth;
-                _environment.FogDepthBegin = 0f;
+                _environment.FogDepthBegin = O("fog.begin", 0f);   // SPIKE A0: a direction may push the data's depth fog back (default 0 = today)
                 _environment.FogDepthEnd = p.FogRange * O("fog.end", 1f);
                 _environment.FogDepthCurve = 1f;
                 _environment.FogDensity = Math.Clamp(p.FogFar.W * V("fog.k", 1f, 1f), 0.0f, 0.95f);
