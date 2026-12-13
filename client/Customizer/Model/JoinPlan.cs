@@ -24,7 +24,7 @@ public enum SideChoice { Auto, SpaceMarines, Chaos }
 /// when read and dropped at the next save, so they cannot bring back the 7 bots.</remarks>
 public sealed record FrontEndSettings(string Host, SideChoice Side, bool ReduceMotion, bool ShowOthersEmblems, string Content = ContentProfiles.DefaultName,
     BotDifficulty BotDifficulty = BotDifficulty.Easy, float FovDegrees = 0f, float MouseSensitivity = SmClient.Customizer.Model.MouseSensitivity.Default, GameOptions? SavedOptions = null,
-    string RecentColours = "")
+    string RecentColours = "", float FovCameraShift = FovMath.ShiftFactorDefault)
 {
     /// <summary>crosshair-1201: the shared colour picker's LAST 8 colours (<see cref="ColourValue.WriteRecent"/>), newest first; not an option (REVERT leaves it).</summary>
     public IReadOnlyList<uint> Recent => ColourValue.ReadRecent(RecentColours);
@@ -62,8 +62,10 @@ public sealed record FrontEndSettings(string Host, SideChoice Side, bool ReduceM
             float fov = o["fovDegrees"] is JsonValue fv && fv.TryGetValue<double>(out var fd) && double.IsFinite(fd) && fd is > 0 and <= FovMath.Maximum ? (float)fd : 0f;
             // ui/mouse-sensitivity: the factor on the mouse look (1 = the original feel); a wrong value is the default.
             float sens = o["mouseSensitivity"] is JsonValue mv && mv.TryGetValue<double>(out var md) && double.IsFinite(md) && md is >= SmClient.Customizer.Model.MouseSensitivity.Minimum - 1e-6 and <= SmClient.Customizer.Model.MouseSensitivity.Maximum + 1e-6 ? SmClient.Customizer.Model.MouseSensitivity.Clamp((float)md) : SmClient.Customizer.Model.MouseSensitivity.Default;
+            // camera-flip-1213: the FOV CAMERA SHIFT factor (1 = the shift of before); missing or out of range is the default.
+            float shift = o["fovCameraShift"] is JsonValue cv && cv.TryGetValue<double>(out var cd) && double.IsFinite(cd) && cd is >= FovMath.ShiftFactorMinimum - 1e-6 and <= FovMath.ShiftFactorMaximum + 1e-6 ? FovMath.ClampShiftFactor((float)cd) : FovMath.ShiftFactorDefault;
             string recent = ColourValue.WriteRecent(ColourValue.ReadRecent(o["recentColours"] is JsonValue rc && rc.TryGetValue<string>(out var rcs) ? rcs : null));   // crosshair-1201: the picker's LAST 8
-            return new FrontEndSettings(host, side, Flag("reduceMotion", false), Flag("showOthersEmblems", true), content, difficulty, fov, sens, null, recent) { Options = GameOptions.Read(o["options"]) };
+            return new FrontEndSettings(host, side, Flag("reduceMotion", false), Flag("showOthersEmblems", true), content, difficulty, fov, sens, null, recent, shift) { Options = GameOptions.Read(o["options"]) };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException) { return Default; }
     }
@@ -75,7 +77,7 @@ public sealed record FrontEndSettings(string Host, SideChoice Side, bool ReduceM
         {
             Directory.CreateDirectory(directory);
             var o = new JsonObject { ["host"] = Host, ["side"] = Side.ToString(), ["reduceMotion"] = ReduceMotion, ["showOthersEmblems"] = ShowOthersEmblems, ["content"] = Content,
-                ["hostBotDifficulty"] = BotDifficulty.ToString(), ["fovDegrees"] = Math.Round(FovDegrees, 1), ["mouseSensitivity"] = Math.Round(MouseSensitivity, 2), ["options"] = Options.Write() };
+                ["hostBotDifficulty"] = BotDifficulty.ToString(), ["fovDegrees"] = Math.Round(FovDegrees, 1), ["mouseSensitivity"] = Math.Round(MouseSensitivity, 2), ["fovCameraShift"] = Math.Round(FovCameraShift, 2), ["options"] = Options.Write() };
             if (RecentColours.Length > 0) o["recentColours"] = RecentColours;
             string path = Path.Combine(directory, FileName), temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
             try
