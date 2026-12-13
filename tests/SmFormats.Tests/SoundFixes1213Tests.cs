@@ -34,13 +34,18 @@ public class SoundFixes1213Tests
     }
 
     [Fact]
-    public void A_far_new_voice_still_starts_and_takes_the_quietest_instance()
+    public void A_far_new_voice_quieter_than_every_instance_is_dropped_also_at_a_limit_of_one()
     {
+        // Fable S2: a quiet newcomer never cuts a louder playing voice.
         var global = Node(0x10, new InstanceLimit(2, false, true, false));
         var playing = new[] { Voice(1, 1, 1, -12f, Node(0x20), global), Voice(2, 2, 2, -15f, Node(0x21), global) };
         var d = InstanceLimiter.Decide([Node(0x22), global], 3, 3, playing, newLevel: -40f);
-        Assert.False(d.DropNew);
-        Assert.Equal(new[] { 2 }, d.Kill);
+        Assert.True(d.DropNew);
+        Assert.Empty(d.Kill);
+        var one = Node(0x11, new InstanceLimit(1, false, false, false));
+        var near = new[] { Voice(5, 7, 4, -8f, Node(0x23), one) };
+        Assert.True(InstanceLimiter.Decide([Node(0x24), one], 7, 9, near, newLevel: -30f).DropNew);     // limit 1: the far arrival goes, the near hit plays on
+        Assert.Equal(new[] { 5 }, InstanceLimiter.Decide([Node(0x24), one], 7, 9, near, newLevel: -6f).Kill);   // a louder arrival takes it (the data's rule at a tie or above)
     }
 
     [Fact]
@@ -237,6 +242,51 @@ public class SoundFixes1213Tests
         Assert.Equal((0.6f, -0.8f), SoundDirection.Heading(3f, -4f));
     }
 
+    [Fact]
+    public void Hit_cues_are_capped_and_fade_out_in_the_near_field()
+    {
+        // Fable B1: a bolter impact (40) takes at most 12 units of cue (main's worst case, 52); the Extended clang (75) none.
+        Assert.Equal(12f, SoundDirection.CapHitCue(40f, 60f), 3);
+        Assert.Equal(0f, SoundDirection.CapHitCue(75f, 30f), 3);
+        Assert.Equal(10f, SoundDirection.CapHitCue(0f, 10f), 3);
+        // Fable B2: pan and cues are none at the listener and full from 2.5 m.
+        Assert.Equal(0f, SoundDirection.NearWeight(0.3f), 3);
+        Assert.Equal(1f, SoundDirection.NearWeight(3f), 3);
+        Assert.InRange(SoundDirection.NearWeight(1.5f), 0.4f, 0.6f);
+        // Near hits are protected from anything but another near hit; far ones not at all.
+        Assert.True(HitVoiceRules.ProtectsNear(true, 10f, false, 5f));
+        Assert.True(HitVoiceRules.ProtectsNear(true, 10f, true, 60f));
+        Assert.False(HitVoiceRules.ProtectsNear(true, 10f, true, 8f));
+        Assert.False(HitVoiceRules.ProtectsNear(true, 40f, false, 5f));
+        Assert.False(HitVoiceRules.ProtectsNear(false, 3f, false, 5f));
+    }
+
+    [Fact]
+    public void A_reset_that_cannot_write_is_reported_as_a_failure_and_the_file_is_kept()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "smr-mix-reset-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string tuning = Path.Combine(dir, SoundTuningFile.OverridesFileName);
+        try
+        {
+            const string old = "{ \"version\": 1, \"groups\": { \"other\": { \"volumeDb\": -7 } } }";
+            File.WriteAllText(tuning, old);
+            File.SetAttributes(tuning, FileAttributes.ReadOnly);
+            var (done, failed) = SoundMixFile.ResetOldSavedMix(dir, new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc));
+            Assert.Empty(done);
+            Assert.Contains(failed, f => f.StartsWith(SoundTuningFile.OverridesFileName));
+            Assert.Equal(old, File.ReadAllText(tuning));
+            Assert.Single(Directory.GetFiles(dir));                                         // and no backup piles up
+            Assert.True(SoundTuningFile.IsBefore(old, SoundTuningFile.Version));            // and the loaders ignore it
+            Assert.True(SoundTuningFile.IsBefore("{ \"groups\": {} }", SoundTuningFile.Version));   // no version: from before the reset
+        }
+        finally
+        {
+            foreach (var f in Directory.GetFiles(dir)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     // ---- the one-time reset of the saved mixer ----
 
     [Fact]
@@ -251,8 +301,9 @@ public class SoundFixes1213Tests
             File.WriteAllText(tuning, oldTuning);
             File.WriteAllText(mix, "{ \"version\": 1, \"sounds\": { \"other/play_x\": { \"volumeDb\": 4 } } }");
             var now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
-            var done = SoundMixFile.ResetOldSavedMix(dir, now);
+            var (done, failed) = SoundMixFile.ResetOldSavedMix(dir, now);
             Assert.Equal(2, done.Count);
+            Assert.Empty(failed);
             Assert.Equal(oldTuning, File.ReadAllText(tuning + ".bak-20261213T120000Z"));   // the backup holds the old file as it was
             Assert.True(File.Exists(mix + ".bak-20261213T120000Z"));
             Assert.Equal(SoundTuningFile.Version, SoundTuningFile.VersionOf(File.ReadAllText(tuning)));
@@ -261,7 +312,7 @@ public class SoundFixes1213Tests
             Assert.True(loaded.IsDefault);                                                  // nothing custom is left
             var (_, current, note) = SoundMixFile.Load([], mix);
             Assert.True(current.IsEmpty, note);
-            Assert.Empty(SoundMixFile.ResetOldSavedMix(dir, now.AddHours(1)));             // once: the files are current now
+            Assert.Empty(SoundMixFile.ResetOldSavedMix(dir, now.AddHours(1)).Backups);     // once: the files are current now
             Assert.Equal(2, Directory.GetFiles(dir, "*.bak-*").Length);
         }
         finally { Directory.Delete(dir, recursive: true); }

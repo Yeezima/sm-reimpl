@@ -98,6 +98,8 @@ public sealed class DamageCoverage
         _levels++;
         if (startDb >= AudibleDb) _startAudible++;
         _worstStart = MathF.Min(_worstStart, startDb);
+        bool near = distance <= Bands[1];
+        if (near) { _nearLevels++; if (probeDb is float np && np >= AudibleDb) _nearProbeAudible++; }
         string? fail = null;
         if (probeDb is float p) { if (p >= AudibleDb) _probeAudible++; else fail = startDb < AudibleDb ? "quiet at start" : "quiet at 0.15 s"; }
         else if (cut) { _cutBeforeProbe++; fail = "cut" + (why.Length > 0 ? " (" + why + ")" : ""); }
@@ -110,6 +112,10 @@ public sealed class DamageCoverage
     }
 
     readonly Dictionary<string, int> _levelFails = new();
+    int _nearLevels, _nearProbeAudible;
+
+    /// <summary>Calls whose first voice was within 25 m of the listener, and those still at or above <see cref="AudibleDb"/> at <see cref="ProbeAfter"/> (the bar the plan sets).</summary>
+    public (int Calls, int ProbeAudible) NearLevels => (_nearLevels, _nearProbeAudible);
 
     /// <summary>Resolves the damages older than <see cref="After"/> and forgets old calls.</summary>
     public void Sweep(double now)
@@ -176,6 +182,7 @@ public sealed class DamageCoverage
         yield return $"DAMAGE-COVERAGE t {now:F1} own player: {Row(k => _ownCounts[(int)k])}";
         yield return $"DAMAGE-COVERAGE t {now:F1} within {Bands[1]:0} m: {100.0 * CoveredShare(1):0.0}% covered";
         yield return $"DAMAGE-COVERAGE t {now:F1} levels: calls {_levels}, start >= {AudibleDb:0} dB {_startAudible}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_probeAudible}, cut before {ProbeAfter:0.00} s {_cutBeforeProbe}, ended before it {_endedBeforeProbe}, quietest start {(_levels == 0 ? "-" : _worstStart.ToString("0.0", CultureInfo.InvariantCulture))} dB";
+        yield return $"DAMAGE-COVERAGE t {now:F1} levels within {Bands[1]:0} m: calls {_nearLevels}, at {ProbeAfter:0.00} s >= {AudibleDb:0} dB {_nearProbeAudible} ({(_nearLevels == 0 ? 100.0 : 100.0 * _nearProbeAudible / _nearLevels):0.0}%)";
         if (_levelFails.Count > 0) yield return $"DAMAGE-COVERAGE t {now:F1} level misses by event: {string.Join(", ", _levelFails.OrderByDescending(kv => kv.Value).Take(12).Select(kv => $"{kv.Key} x{kv.Value}"))}";
         yield return $"DAMAGE-COVERAGE t {now:F1} inferred melee: candidates {MeleeCandidates} confirmed {MeleeConfirmed} expired {MeleeExpired} marks with an enemy swinging within 4 m and no candidate {MeleeUnexplained}";
     }

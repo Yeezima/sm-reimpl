@@ -24,6 +24,16 @@ public static class HitVoiceRules
     /// <summary>Whether a playing voice is kept from a thief: it is an on-hit voice, the thief is not, and the on-hit voices holding players of its kind (<paramref name="heldHits"/>) are within the bound.</summary>
     public static bool Protects(bool on, bool victimIsHit, bool thiefIsHit, int heldHits, bool positioned) => on && victimIsHit && !thiefIsHit && heldHits <= CapOf(positioned);
 
+    /// <summary>sounds-bubble-1213 (Fable review): on-hit voices within this many metres of the listener are protected from stealing by anything but another near hit.</summary>
+    public const float NearM = 25f;
+
+    /// <summary>
+    /// sounds-bubble-1213 (default; <c>--old-hit-protect</c> restores <see cref="Protects"/>): a playing on-hit voice within <see cref="NearM"/> is never taken by a thief that is not itself a near on-hit
+    /// voice, however many hold players; a far one is not protected at all.
+    /// </summary>
+    public static bool ProtectsNear(bool victimIsHit, float victimDistance, bool thiefIsHit, float thiefDistance) =>
+        victimIsHit && victimDistance <= NearM && !(thiefIsHit && thiefDistance <= NearM);
+
     /// <summary>Whether a starting voice takes a player whatever the data's priority: it is an on-hit voice and the on-hit voices of its kind are within the bound.</summary>
     public static bool Overrides(bool on, bool thiefIsHit, int heldHits, bool positioned) => on && thiefIsHit && heldHits <= CapOf(positioned);
 

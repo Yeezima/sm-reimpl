@@ -54,6 +54,34 @@ public static class SoundDirection
     /// <summary>Seconds between occlusion rays of one emitter (ours: cheap enough for 48 voices; the ease hides the steps).</summary>
     public const double OcclusionRecheck = 0.1;
 
+    // ---- review round 1 (Fable B1, B2): cue cap on hits, near field ----
+
+    /// <summary>
+    /// The most low-pass (Wwise units) the direction cues may bring an on-hit voice to, counting its own treatment (Fable review B1): 52, main's worst case (a bolter impact's 40 plus the old
+    /// behind cue's 12, about 1.6 kHz). A hit already duller than that (the Extended clang's 75) takes no cue low-pass at all; the cues' level changes still apply.
+    /// </summary>
+    public const float HitLpfCap = 52f;
+
+    /// <summary>The cue low-pass an on-hit voice whose own low-pass (mix plus post offset) is <paramref name="baseLpf"/> may take of <paramref name="cueLpf"/> (<see cref="HitLpfCap"/>).</summary>
+    public static float CapHitCue(float baseLpf, float cueLpf) => Math.Clamp(Math.Min(cueLpf, HitLpfCap - baseLpf), 0f, Math.Max(0f, cueLpf));
+
+    /// <summary>The near field (Fable review B2, ours): inside <see cref="NearFullM"/> the pan, the behind cue and the occlusion fade out, to none at <see cref="NearNoneM"/>; a source at the listener is centred.</summary>
+    public const float NearNoneM = 0.5f, NearFullM = 2.5f;
+
+    /// <summary>The weight (0..1) of pan and cues at <paramref name="distance"/> m: a smoothstep from <see cref="NearNoneM"/> to <see cref="NearFullM"/>.</summary>
+    public static float NearWeight(float distance)
+    {
+        if (!float.IsFinite(distance)) return 1f;
+        float t = Math.Clamp((distance - NearNoneM) / (NearFullM - NearNoneM), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    /// <summary>A flat voice is not positioned when its emitter is within this many metres of the listener (a sound on the listener's own body stays centred).</summary>
+    public const float FlatNearM = 2f;
+
+    /// <summary>A hit on the own player is heard this far from the listener toward its shooter (Fable review B2: the lag-compensated shot end means nothing as a bearing), with no behind cue.</summary>
+    public const float OwnHitDistanceM = 2.5f;
+
     /// <summary>The panning strength for a positioned voice: <see cref="PanningStrength"/> (or <paramref name="strength"/> when given, <c>--sound-pan-strength</c>) unless it is the own player's; <paramref name="old"/> otherwise.</summary>
     public static float PanningFor(DirectionMode mode, bool own, float old, float strength = PanningStrength) => mode == DirectionMode.Precise && !own ? Math.Clamp(strength, 0f, MaxPanningStrength) : old;
 

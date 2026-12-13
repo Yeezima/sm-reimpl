@@ -34,7 +34,8 @@ public partial class NetworkView
     void SoundCoverageFrame(PlayerState me, IReadOnlyList<PlayerState> others)
     {
         if (_sound is null || _client is null) return;
-        var mode = !OldSoundDirection && PlayerHitFxRules.Classic(MatchExtras) ? DirectionMode.Precise : DirectionMode.Old;
+        // Fable S5: only the default Clear soundscape takes the new direction; --sound-natural-position and --old-classic-mix keep the old one, as they say.
+        var mode = !OldSoundDirection && PlayerHitFxRules.Classic(MatchExtras) && ClassicScape == ScapeMode.Clear ? DirectionMode.Precise : DirectionMode.Old;
         if (!_directionSet || _sound.Direction != mode)
         {
             _directionSet = true;
@@ -47,10 +48,11 @@ public partial class NetworkView
             if (CmdFlag("sound-direction-table")) _ = RunDirectionTable();
             if (CmdFlag("sound-direction-tour")) _ = RunDirectionTour();
         }
+        OwnDamageMelee(me, others);   // Fable coverage item 3: melee hits on the own player inferred from his damage
         if (_sound.Coverage is not { } coverage) return;
         coverage.MissLog ??= GD.Print;
         double now = _sound.Now;
-        var ear = me.Position;
+        var ear = _sound.ListenerPose() is var (lp, _) ? ToGame(lp) : me.Position;   // the listener's place (an observer has no body of its own)
         foreach (var p in others)
         {
             bool known = _coverageMarks.TryGetValue(p.PlayerId, out byte was);
@@ -75,6 +77,81 @@ public partial class NetworkView
             .Select(q => (q, d: Num.Vector3.Distance(q.Position, victim.Position))).Where(t => t.d <= 8f).OrderBy(t => t.d).Take(3)
             .Select(t => $"P{t.q.PlayerId} {t.d:0.0} m{(t.q.MeleeStep > 0 ? $" melee {(t.q.MeleeHeavy ? "heavy" : "light")} {t.q.MeleeStep}" : "")}{(t.q.Rush != RushPhase.None ? $" {t.q.Rush}" : "")}");
         return $"health {victim.Health:0} shield {victim.Shield:0}; enemies near: {string.Join(", ", near.DefaultIfEmpty("none"))}";
+    }
+
+    // ---- the own player as victim (Fable B2 and coverage item 3) ----
+
+    /// <summary>
+    /// A hit on the own player (Fable B2): in the precise direction its sound is placed <see cref="SoundDirection.OwnHitDistanceM"/> from the listener toward the attacker (where he is shown), not at the
+    /// lag-compensated contact, and every emitter posted inside the returned scope takes no behind cue. Nothing for another victim or the old direction.
+    /// </summary>
+    OwnHitScope OwnVictimHit(SoundEmitter? at, int victim, int attacker, ref Vector3 where)
+    {
+        if (_sound is null || _client is null || victim != _client.PlayerId || _sound.Direction != DirectionMode.Precise || _sound.ListenerPose() is not var (ear, _)) return default;
+        if (PlayerSoundPoint(attacker) is { } from && (from - ear) is var to && to.LengthSquared() > 1e-4f)
+        {
+            where = ear + to.Normalized() * SoundDirection.OwnHitDistanceM;
+            if (at is not null) at.Position = where;
+        }
+        _sound.PostsNoRearCue = true;
+        return new OwnHitScope(_sound);
+    }
+
+    /// <summary>Ends <see cref="OwnVictimHit"/>'s scope.</summary>
+    readonly struct OwnHitScope : IDisposable
+    {
+        readonly SoundSystem? _s;
+        public OwnHitScope(SoundSystem s) => _s = s;
+        public void Dispose() { if (_s is not null) _s.PostsNoRearCue = false; }
+    }
+
+    /// <summary>The own player's shot impact (one line in <c>SoundShot</c>): placed toward the shooter in the precise direction.</summary>
+    OwnHitScope OwnShotPlacement(SoundEmitter at, int victim, int shooter)
+    {
+        var where = at.Position;
+        return OwnVictimHit(at, victim, shooter, ref where);
+    }
+
+    readonly List<(double At, double SoundAt, PlayerState Attacker)> _ownMeleeDamage = new();
+    readonly Dictionary<int, (double At, PlayerState State)> _lastStepOf = new();
+    float _ownMeleeTotal = -1f;
+    bool _ownMeleeAlive;
+    int _ownDamageMeleePosts;
+    /// <summary><c>--old-own-melee</c> (restore switch, sounds-bubble-1213): no melee hit sound inferred from the own player's damage (only the strike-based inference, as before).</summary>
+    bool OldOwnMelee => _oldOwnMelee ??= CmdFlag("old-own-melee");
+    bool? _oldOwnMelee;
+
+    /// <summary>
+    /// Fable coverage item 3 (ours): when the own shield plus health falls and an enemy within the melee range + 1.5 m is in a melee step (or left one under 0.3 s ago), and 0.4 s later neither a melee call
+    /// on the own player nor a shot or blast call explains the damage, that attacker's hit sound plays on the own player (the strike he was in). Catches the swings the strike-based inference misses
+    /// (an attacker drawn behind where the server had him).
+    /// </summary>
+    void OwnDamageMelee(PlayerState me, IReadOnlyList<PlayerState> others)
+    {
+        if (_sound is null || _config is null || NoMeleeSounds || OldOwnMelee) return;
+        foreach (var q in others) if (q.Alive && q.MeleeStep > 0) _lastStepOf[q.PlayerId] = (_connectedFor, q);
+        float total = me.Health + me.Shield;
+        if (_ownMeleeTotal >= 0f && _ownMeleeAlive && me.Alive && total < _ownMeleeTotal - 0.5f)
+        {
+            float reach = _config.MeleeRange + 1.5f;
+            (double At, PlayerState State)? best = null;
+            foreach (var (id, seen) in _lastStepOf)
+                if (_connectedFor - seen.At <= 0.3 && MeleeLock.IsEnemy(seen.State, me) && Num.Vector3.Distance(seen.State.Position, me.Position) <= reach
+                    && (best is null || Num.Vector3.Distance(seen.State.Position, me.Position) < Num.Vector3.Distance(best.Value.State.Position, me.Position))) best = seen;
+            if (best is { } b) _ownMeleeDamage.Add((_connectedFor, _sound.Now, b.State));
+        }
+        _ownMeleeTotal = total;
+        _ownMeleeAlive = me.Alive;
+        for (int i = _ownMeleeDamage.Count - 1; i >= 0; i--)
+        {
+            var d = _ownMeleeDamage[i];
+            if (_connectedFor - d.At < 0.4) continue;
+            _ownMeleeDamage.RemoveAt(i);
+            if (_sound.MeleeCalledSince(me.PlayerId, 0.8) || _sound.ShotExplains(me.PlayerId, d.SoundAt) || !me.Alive) continue;
+            _ownDamageMeleePosts++;
+            PostMeleeHit(d.Attacker, me.PlayerId, me.Position, charge: false, dash: false, "inferred from the own damage", d.Attacker.MeleeHeavy, d.Attacker.MeleeStep, struck: PartS ? OthersMeleeStruck(me) : null);
+        }
+        if (_lastStepOf.Count > 64) _lastStepOf.Clear();
     }
 
     /// <summary>Whether the world's weapon collision hides <paramref name="to"/> from <paramref name="from"/> (Godot space): a hit short of the source by more than 0.3 m (a source on a wall's face is not hidden by it).</summary>

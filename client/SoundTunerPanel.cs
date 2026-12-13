@@ -45,7 +45,9 @@ public partial class SoundTunerPanel : CanvasLayer
         if (_loaded) return;
         _loaded = true;
         // sounds-bubble-1213 (owner 2026-12-13: "reset all sound mix custom changes to default"): saved files from before the reset are backed up beside them and emptied, once.
-        foreach (var done in SoundMixFile.ResetOldSavedMix(SoundTuningFile.Directory(), DateTime.UtcNow)) GD.Print($"sound mix: your saved mix was reset to the defaults (backup kept: {System.IO.Path.GetFileName(done)})");
+        var (backups, failures) = SoundMixFile.ResetOldSavedMix(SoundTuningFile.Directory(), DateTime.UtcNow);
+        foreach (var done in backups) GD.Print($"sound mix: your saved mix was reset to the defaults (backup kept: {System.IO.Path.GetFileName(done)})");
+        foreach (var fail in failures) GD.PrintErr($"sound mix: your saved mix could NOT be reset ({fail}); it is ignored, the defaults play");
         string? legacy = ShippedPaths(repoRoot, SoundTuningFile.DefaultsFileName).FirstOrDefault(File.Exists);
         var (tuningDefaults, _, tuningNote) = SoundTuningFile.Load(legacy, null);
         var (mixDefaults, mix, mixNote) = SoundMixFile.Load(ShippedPaths(repoRoot, SoundMixFile.DefaultsFileName), SoundMixFile.OverridesPath(), tuningDefaults);
