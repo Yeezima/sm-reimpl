@@ -29,8 +29,8 @@ public sealed record MuzzleRow(Race Race, string Family, MuzzleStance Stance, Ve
 /// marginal and accepted by the owner. Moving, evading and airborne poses are not modelled (0.1-0.8 m). Raise <see cref="BarrelShots.Version"/> with any change (the table is hashed).
 /// </para>
 /// <para>
-/// No Ork rows (owner 2026-12-13: "skip orks for this work"): the Ork boy's drawn gun hardly follows the view pitch, so Ork bodies keep the camera-ray rule, as the Dreadnought does. The autocannon
-/// was not measured and keeps it too (<see cref="Autocannon"/> has no rows). Lateral offsets are used up to <see cref="SimConfig.CapsuleRadius"/> - 0.05 m (<see cref="BarrelShots.Muzzle"/>; the
+/// No Ork rows (owner 2026-12-13: "skip orks for this work"): the Ork boy's drawn gun hardly follows the view pitch, so Ork bodies keep the camera-ray rule, as the Dreadnought does. The Classic
+/// autocannon (<see cref="Autocannon"/>, Extended only) was measured by T2 with the same probe and fit (hip and aimed; it has no brace, a braced stance falls back to aimed). Lateral offsets are used up to <see cref="SimConfig.CapsuleRadius"/> - 0.05 m (<see cref="BarrelShots.Muzzle"/>; the
 /// wall-hug bound bites on the Chaos rifle hip row and the heavy bolter's braced rows by 0.01-0.04 m).
 /// </para>
 /// A body without a row (a missing race, family or weapon, or a body with its own shot-origin cut or capsule: the Musou Dreadnought) keeps the camera-ray rule (<see cref="Combat.ShotOrigin"/>).
@@ -43,6 +43,11 @@ public static class MuzzleTable
     /// <summary>The measured rows (T0's variant B; trailing comments: the standing fit error and sample count).</summary>
     public static readonly IReadOnlyList<MuzzleRow> Defaults = Array.AsReadOnly(new MuzzleRow[]
     {
+        // The autocannon (T2, 2026-12-13, run lead57-t2-ac1, the same probe and fit; Classic Extended: no brace, so hip and aimed only)
+        new(Race.Chaos, Autocannon, MuzzleStance.Aimed, new Vector3(0.344f, 1.558f, 0.175f), 1.523f, 70f, 55f, 1.10f),   // still mean 0.045 p95 0.072 m, n 543
+        new(Race.Chaos, Autocannon, MuzzleStance.Hip, new Vector3(0.342f, 1.404f, -0.005f), 1.271f, 80f, 55f, 1.00f),   // still mean 0.055 p95 0.116 m, n 1267
+        new(Race.SpaceMarines, Autocannon, MuzzleStance.Aimed, new Vector3(0.344f, 1.558f, 0.173f), 1.522f, 70f, 55f, 1.10f),   // still mean 0.048 p95 0.091 m, n 540
+        new(Race.SpaceMarines, Autocannon, MuzzleStance.Hip, new Vector3(0.343f, 1.404f, -0.006f), 1.272f, 80f, 55f, 1.00f),   // still mean 0.055 p95 0.118 m, n 1224
         new(Race.Chaos, Heavy, MuzzleStance.Aimed, new Vector3(0.352f, 1.119f, -0.095f), 1.284f, 70f, 45f, 1.20f),   // still mean 0.057 p95 0.150 m, n 1172
         new(Race.Chaos, Heavy, MuzzleStance.Braced, new Vector3(0.425f, 1.186f, -0.121f), 1.182f, 80f, 45f, 0.90f),   // still mean 0.062 p95 0.123 m, n 478
         new(Race.Chaos, Heavy, MuzzleStance.Hip, new Vector3(0.353f, 1.125f, -0.065f), 1.274f, 80f, 50f, 1.00f),   // still mean 0.060 p95 0.148 m, n 1850
@@ -81,7 +86,7 @@ public static class MuzzleTable
 
     /// <summary>
     /// The family of <paramref name="weapon"/> in <paramref name="s"/>'s hand (as T0's probe grouped them, by the wargear name): the lascannon; the pistol slot or a pistol; the heavy bolter; the
-    /// plasma cannon; a plasma gun; a melta; a launcher; the autocannon (no rows); else rifle (bolter, storm bolter, Stalker).
+    /// plasma cannon; a plasma gun; a melta; a launcher; the autocannon; else rifle (bolter, storm bolter, Stalker).
     /// </summary>
     public static string FamilyOf(SimConfig c, PlayerState s, WeaponSpec weapon)
     {

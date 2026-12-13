@@ -406,12 +406,21 @@ public class BarrelShotTests
         var unarmed = new SimConfig { Weapons = [], Classes = [new ClassLoadout("test - unarmed", -1, -1, [])] };
         Assert.Null(MuzzleTable.Row(unarmed, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), unarmed)));
 
-        // Orks have no rows in the measured table (owner 2026-12-13: "skip orks for this work"), nor does the autocannon: the camera-ray rule.
+        // Orks have no rows in the measured table (owner 2026-12-13: "skip orks for this work"): the camera-ray rule.
         var orks = new SimConfig { Classes = [new ClassLoadout("ork - boy", 0, -1, []) { Race = Race.Orks }] };
         Assert.Null(MuzzleTable.Row(orks, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), orks)));
-        Assert.DoesNotContain(MuzzleTable.Defaults, r => r.Race == Race.Orks || r.Family == MuzzleTable.Autocannon);
+        Assert.DoesNotContain(MuzzleTable.Defaults, r => r.Race == Race.Orks);
+        // The Classic autocannon (T2's measurement): hip and aimed rows for both races, no braced row (it has no brace; a braced stance would fall back to aimed).
+        foreach (var race in new[] { Race.SpaceMarines, Race.Chaos })
+        {
+            Assert.Contains(MuzzleTable.Defaults, r => r.Race == race && r.Family == MuzzleTable.Autocannon && r.Stance == MuzzleStance.Hip);
+            Assert.Contains(MuzzleTable.Defaults, r => r.Race == race && r.Family == MuzzleTable.Autocannon && r.Stance == MuzzleStance.Aimed);
+            Assert.DoesNotContain(MuzzleTable.Defaults, r => r.Race == race && r.Family == MuzzleTable.Autocannon && r.Stance == MuzzleStance.Braced);
+        }
         var autocannon = new SimConfig { Weapons = [new SimConfig().Weapons[0] with { Name = "sm_mp_heavy_autocannon" }] };
-        Assert.Null(MuzzleTable.Row(autocannon, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), autocannon)));
+        var gunner = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), autocannon);
+        Assert.Equal(MuzzleTable.Autocannon, MuzzleTable.Row(autocannon, gunner)?.Family);
+        Assert.Equal(MuzzleStance.Aimed, MuzzleTable.Row(autocannon, gunner with { Brace = BracePhase.Braced })?.Stance);
         // A race without rows (an Ork when the table has only marines): no row.
         var marinesOnly = new SimConfig { Muzzles = [.. MuzzleTable.Defaults.Where(r => r.Race == Race.SpaceMarines)], Classes = [new ClassLoadout("ork - boy", 0, -1, []) { Race = Race.Orks }] };
         Assert.Null(MuzzleTable.Row(marinesOnly, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), marinesOnly)));
