@@ -123,7 +123,10 @@ public partial class NetworkView
         GD.Print($"SOUND-DIRECTION start mode {_sound.Direction} panning {strength:0.##} (tightness {tightness:0.##}); 12 bearings at 6 m, 0 = ahead, 90 = right");
         double worst = 0;
         int measured = 0;
-        for (int az = 0; az < 360; az += 30)
+        // The twelve bearings at the voices' strength, then a sweep of the strength itself (1, 2, 3) at 30° and 60° (Godot's panning saturates where global x strength reaches 1).
+        var steps = Enumerable.Range(0, 12).Select(i => (Az: i * 30, Strength: strength, Sweep: false))
+            .Concat(new[] { 1f, 2f, 3f }.SelectMany(st => new[] { 30, 60 }.Select(a => (Az: a, Strength: st, Sweep: true)))).ToList();
+        foreach (var (az, stepStrength, sweep) in steps)
         {
             if (!IsInstanceValid(this) || _sound.ListenerPose() is not var (from, forward)) break;
             Vector3 At()
@@ -138,7 +141,7 @@ public partial class NetworkView
             bool hidden = SoundOccluded(from, at);
             var (cueLpf, cueDb) = _sound.CuesAt(at, hidden ? 1f : 0f);
             lowPass.CutoffHz = cueLpf > 0f ? SoundSystem.CutoffHz(cueLpf) : 20000f;
-            player.PanningStrength = strength;
+            player.PanningStrength = stepStrength;
             player.VolumeDb = cueDb;
             player.GlobalPosition = at;
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -164,7 +167,7 @@ public partial class NetworkView
             }
             player.Stop();
             int signedAz = az > 180 ? az - 360 : az;
-            float model = SoundDirection.PanDb(signedAz, tightness);
+            float model = SoundDirection.PanDb(signedAz, SoundDirection.Tightness(stepStrength));
             if (frames == 0 || sumL + sumR <= 0)
             {
                 GD.Print($"SOUND-DIRECTION az {az} no signal captured (the audio server did not mix: a headless run without a mixing driver?) model pan {model:+0.0;-0.0;0.0} dB");
@@ -173,8 +176,8 @@ public partial class NetworkView
             double l = 10 * Math.Log10(Math.Max(1e-12, sumL / frames)), r = 10 * Math.Log10(Math.Max(1e-12, sumR / frames));
             double pan = Math.Clamp(r - l, -60, 60), brightness = sum > 0 ? Math.Sqrt(diff / sum) : 0;
             measured++;
-            if (Math.Abs(model) < 30) worst = Math.Max(worst, Math.Abs(pan - model));   // near the sides the model's pan runs to the clamp while a turning listener smears the measurement
-            GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-DIRECTION az {az} measured L {l:0.0} dB R {r:0.0} dB pan {pan:+0.0;-0.0;0.0} dB (model {model:+0.0;-0.0;0.0}) level {10 * Math.Log10(Math.Max(1e-12, (sumL + sumR) / (2 * frames))):0.0} dB brightness {brightness:0.000} cue lpf {cueLpf:0} ({(cueLpf > 0 ? SoundSystem.CutoffHz(cueLpf) : 20000f):0} Hz) {cueDb:+0.0;-0.0;0.0} dB occluded {(hidden ? "yes" : "no")}"));
+            if (!sweep && Math.Abs(model) < 30) worst = Math.Max(worst, Math.Abs(pan - model));   // near the sides the model's pan runs to the clamp while a turning listener smears the measurement
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"SOUND-DIRECTION {(sweep ? $"sweep strength {stepStrength:0.#} " : "")}az {az} measured L {l:0.0} dB R {r:0.0} dB pan {pan:+0.0;-0.0;0.0} dB (model {model:+0.0;-0.0;0.0}) level {10 * Math.Log10(Math.Max(1e-12, (sumL + sumR) / (2 * frames))):0.0} dB brightness {brightness:0.000} cue lpf {cueLpf:0} ({(cueLpf > 0 ? SoundSystem.CutoffHz(cueLpf) : 20000f):0} Hz) {cueDb:+0.0;-0.0;0.0} dB occluded {(hidden ? "yes" : "no")}"));
         }
         GD.Print($"SOUND-DIRECTION end: {measured} bearings measured, largest gap between measured and model pan where the model is under 30 dB {worst:0.0} dB");
         player.QueueFree();
