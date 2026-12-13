@@ -41,6 +41,13 @@ public static class OnlineRules
         !hasView ? Show.Nothing : failed ? Show.Failed : stillConnecting && !serverAnswered ? Show.Connecting : Show.Nothing;
 
     /// <summary>
+    /// Re-review RR2: whether leaving a join goes back to the online page it started from (with its spectate choice) rather than the main menu. Only the player's own join (a join from the online
+    /// pages, its RETRY or a profile follow of it: <paramref name="ownJoinRun"/>) that never reached the match does; a rotation rejoin that fails, and a match left or lost after the join got in,
+    /// go to the main menu as before.
+    /// </summary>
+    public static bool ReturnsToOnlinePage(bool ownJoinRun, bool joinedOnce) => ownJoinRun && !joinedOnce;
+
+    /// <summary>
     /// The public lobby's line of join choices beside the local player: the side preference and spectating when they are not the defaults ("Side: Chaos", "Spectating"); empty with Auto and
     /// playing. <paramref name="side"/>: 0 Auto, 1 Space Marines, 2 Chaos.
     /// </summary>
