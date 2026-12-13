@@ -887,6 +887,7 @@ public sealed partial record SimConfig
             if (!LascannonTapReload) w.Write("old-lascannon-reload");   // sim/lascannon-tap-reload (protocol 78): only when off
             if (!ChargeAllyBump) w.Write("old-ally-bump");          // charge-ally-bump (protocol 66): only when off (older hashes unchanged)
             if (!Rules.IsDefault) { w.Write("rules"); w.Write(RuleSetCodec.Encode(Rules)); }   // host rules M1: the whole set, only when not the default (older hashes unchanged)
+            if (SmSim.BarrelShots.Active(this)) { w.Write("barrel-shots"); w.Write(SmSim.BarrelShots.Version); w.Write(SmSim.BarrelShots.NearAimMetres); w.Write(SmSim.BarrelShots.BlockedLaunchBack); MuzzleTable.Write(w, Muzzles); }   // barrel-shots-1213: only while active (the restore switch and Musou Mode alone hash as before)
             if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); w.Write(SmSim.SpawnTimes.RapidHomeFactor); w.Write(SmSim.SpawnTimes.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
@@ -1531,6 +1532,13 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         var direction = Combat.ShotDirection(input, Config, state);   // weapons/spread: this tick's scatter (Spread.cs)
         // M39: a shot that can pierce passes through players and props (Props.cs); its own damage stops at the first surface.
         var pierce = Pierces.Of(weapon, stage, upgrade => Pierces.HasUpgrade(Config, state, upgrade));
+        // barrel-shots-1213 (owner 2026-12-13): the shot leaves the muzzle toward the crosshair ray's first hit (BarrelShots.cs); a muzzle the eye cannot see hits the cover and nothing else.
+        // Range and fall-off count from the muzzle. Null (the rule off, Musou Mode alone, a body without a muzzle row): the camera ray above.
+        if (BarrelShots.Ray(state, input, Config, Collision, ShotTargets(shooter, seen, flight), range, pierce, state.SpreadYaw, state.SpreadPitch) is { } barrel)
+        {
+            if (barrel.Blocked) return BlockedBarrel(state, barrel);
+            (origin, direction) = (barrel.Origin, barrel.Direction);
+        }
         var trace = Collision?.TraceShot(origin, direction, range, pierce);
         var wallHit = trace?.First;
         float blocked = wallHit is { } wall ? wall.Distance : float.MaxValue;

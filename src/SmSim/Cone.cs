@@ -86,6 +86,12 @@ public sealed partial class World
         var (seen, flight) = SeenAt(input);   // fix/hitboxes: between ticks, as the client drew them, and the jump poses shown
         var origin = Combat.ShotOrigin(state, input, Config, Collision);
         var direction = Combat.ShotDirection(input, Config, state);   // weapons/spread: the scatter turns the cone's axis
+        // barrel-shots-1213: the cone's axis leaves the muzzle toward the crosshair ray's first hit within its length; its reach and the wall checks count from the muzzle (BarrelShots.cs).
+        if (BarrelShots.Ray(state, input, Config, Collision, ShotTargets(shooter, seen, flight), cone.Length, null, state.SpreadYaw, state.SpreadPitch) is { } barrel)
+        {
+            if (barrel.Blocked) return BlockedBarrel(state, barrel);
+            (origin, direction) = (barrel.Origin, barrel.Direction);
+        }
         var outcome = WorldOutcome(origin, direction, cone.Length, Collision?.Weapons.Raycast(origin, direction, cone.Length));
         float nearest = float.MaxValue;
         foreach (var (id, then) in seen.OrderBy(kv => kv.Key).ToList())
