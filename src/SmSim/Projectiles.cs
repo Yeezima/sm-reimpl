@@ -210,7 +210,10 @@ public sealed partial class World
                     projectileView: true, extraAimDegrees: spec.ExtraAimAngle) is { } barrel)
             {
                 direction = barrel.Direction;
-                origin = barrel.Blocked ? barrel.BlockPoint - barrel.Direction * BarrelShots.BlockedLaunchBack : barrel.Origin;
+                // A blocked barrel steps back along the eye-to-muzzle line (review S3: along the barrel direction the point could stay on a surface running beside the gun and fly on).
+                var reachOut = barrel.Origin - Combat.EyePosition(state, Config);
+                var back = reachOut.LengthSquared() > 1e-8f ? Vector3.Normalize(reachOut) : barrel.Direction;
+                origin = barrel.Blocked ? barrel.BlockPoint - back * BarrelShots.BlockedLaunchBack : barrel.Origin;
             }
         }
         // Ids travel modulo 65536: skip one a live projectile or a detonation still on the wire shares.

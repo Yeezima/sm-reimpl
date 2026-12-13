@@ -80,6 +80,22 @@ public class BotBarrelHoldTests
         Assert.True(Run(c with { BarrelShots = false }, Post()).Fired > 10);
     }
 
+    /// <summary>Review S1 (lead 58): a bot that no step frees (here kept on the spot) gives the target's line up after <see cref="ClassicBotBrain.BarrelNoLineAfterSeconds"/>, so it stops holding on it.</summary>
+    [Fact]
+    public void A_bot_held_by_a_blocked_barrel_gives_the_line_up_and_logs_its_longest_hold()
+    {
+        var c = Faithful;
+        var blocked = Run(c, Post());
+        Assert.Equal(0, blocked.Fired);
+        Assert.True(blocked.Brain.BarrelLinesGivenUp >= 1, $"{blocked.Brain.BarrelLinesGivenUp} lines given up");
+        Assert.InRange(blocked.Brain.BarrelLongestHold, ClassicBotBrain.BarrelNoLineAfterSeconds - 0.05f, ClassicBotBrain.BarrelNoLineAfterSeconds + 0.1f);
+        // Ticks held stop once the line is given up: fewer than the whole 3 s (90 ticks) of fire it was asked for.
+        Assert.True(blocked.Brain.BarrelFireHeld < 80, $"held {blocked.Brain.BarrelFireHeld} ticks");
+        var open = Run(c, null);
+        Assert.Equal(0, open.Brain.BarrelLinesGivenUp);
+        Assert.Equal(0f, open.Brain.BarrelLongestHold);
+    }
+
     [Fact]
     public void The_aim_ray_s_origin_cut_is_wider_only_where_a_muzzle_row_applies()
     {

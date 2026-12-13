@@ -11,10 +11,13 @@ public delegate float? AimTargets(Vector3 origin, Vector3 direction, float maxDi
 /// <summary>
 /// A shot's barrel ray (<see cref="BarrelShots.Ray"/>): it leaves <paramref name="Origin"/> (the muzzle) along the unit <paramref name="Direction"/> (scatter, the cone bound and a projectile's
 /// extra aim angle applied), toward <paramref name="AimPoint"/> (the crosshair ray's first hit, or its point at range). <paramref name="Blocked"/>: level weapon collision lies between the eye and
-/// the muzzle (the gun pokes into a wall); the shot is a world hit at <paramref name="BlockPoint"/> and damages nothing. <paramref name="Fallback"/>: the aim point lies less than
-/// <see cref="BarrelShots.NearAimMetres"/> ahead of the muzzle, so the shot runs parallel to the crosshair ray instead of toward the point.
+/// the muzzle (the gun pokes into a wall); the shot is a world hit at <paramref name="BlockPoint"/> and damages nothing. <paramref name="Fallback"/>: the barrel cannot reach the aim point (it lies
+/// less than <see cref="BarrelShots.NearAimMetres"/> ahead of the muzzle, or the turn toward it passes the <see cref="SimConfig.ShotConeDegrees"/> bound): a hit-scan shot's line runs parallel to the
+/// crosshair ray; a cone or projectile (<see cref="BarrelShots.Ray"/>) leaves the crosshair ray itself, at its point abreast of the muzzle (never beyond the aim point), along it.
+/// <paramref name="Abreast"/>: for such a cone or projectile, how far that launch point lies ahead of the aim ray's origin along the aim ray, metres (the cone counts its coverage from the aim ray's
+/// origin, so nothing between it and the launch point is dropped); 0 otherwise.
 /// </summary>
-public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vector3 AimPoint, bool Blocked, Vector3 BlockPoint, bool Fallback);
+public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vector3 AimPoint, bool Blocked, Vector3 BlockPoint, bool Fallback, float Abreast = 0f);
 
 /// <summary>
 /// Barrel shots (barrel-shots-1213; owner 2026-12-13: "Real path from barrel", "Hit the cover, no mark", "All modes, switch kept"; rule ours, no evidence of the 2011 game's own rule):
@@ -27,9 +30,11 @@ public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vecto
 /// <item>The aim point: the first thing on the aim ray within the weapon's range: level weapon collision with the shot's pierce rules (<see cref="CollisionWorld.TraceShot"/>'s stop), or a body
 /// (<see cref="AimTargets"/>); else the point at range.</item>
 /// <item>The muzzle: <see cref="Muzzle"/> (<see cref="MuzzleTable"/>; null: the old rule for this shot).</item>
-/// <item>The barrel direction: toward the aim point when it lies at least <see cref="NearAimMetres"/> ahead of the muzzle along the aim ray, else along the aim ray; then the shooter's scatter
-/// (<see cref="Spread.Turn"/>) and the <see cref="SimConfig.ShotConeDegrees"/> bound around the view, in that order, as <see cref="Combat.ShotAim(PlayerInput, SimConfig, float, float)"/> does;
-/// then a projectile's extra aim angle.</item>
+/// <item>The barrel direction: toward the aim point when it lies at least <see cref="NearAimMetres"/> ahead of the muzzle along the aim ray and the turn toward it stays within the
+/// <see cref="SimConfig.ShotConeDegrees"/> bound around the view; then the shooter's scatter (<see cref="Spread.Turn"/>) and the cone bound, in that order, as
+/// <see cref="Combat.ShotAim(PlayerInput, SimConfig, float, float)"/> does; then a projectile's extra aim angle. <b>Close range</b> (review B2, lead 58: the barrel cannot reach the aim point, nearer
+/// than that or past the bound): a cone or projectile leaves the crosshair ray at its point abreast of the muzzle (the muzzle's projection on it, never behind its origin and never beyond the aim point
+/// less <see cref="AbreastMargin"/>) along the aim ray, so it goes where the crosshair is, as before the rule (today's line started forward).</item>
 /// <item>The shot runs from the muzzle: range, fall-off and a cone's reach are measured from it. Cover between the muzzle and the aim point takes the hit (no special code: the trace stops there).</item>
 /// <item>A muzzle behind level collision as seen from the eye (<see cref="Blocked"/>): a hit-scan or cone shot is a world hit at the crossing; a projectile launches <see cref="BlockedLaunchBack"/> m
 /// short of it and goes off on the cover (self damage under today's rules; owner 2026-12-13 Q5).</item>
@@ -40,7 +45,7 @@ public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vecto
 public static class BarrelShots
 {
     /// <summary>The rule's version in the config hash: raise it on any rule or <see cref="MuzzleTable"/> change.</summary>
-    public const int Version = 3;   // 2: T0's measured table (8 families, pitch gain, no Orks), the hit-scan parallax rule, the wall-hug clamp; 3: the autocannon rows (T2), the aim ray's own origin cut (MaxAimOriginOffset)
+    public const int Version = 4;   // 2: T0's measured table (8 families, pitch gain, no Orks), the hit-scan parallax rule, the wall-hug clamp; 3: the autocannon rows (T2), the aim ray's own origin cut (MaxAimOriginOffset); 4 (review repair, lead 58): close range abreast of the muzzle (AbreastMargin), a blocked projectile steps back along the eye-to-muzzle line, Warfront's enemies on the aim ray and the who-ray for added content
     /// <summary>
     /// The farthest the aim (crosshair) ray's origin may lie from the eye for a shot under this rule, metres (ours; owner 2026-12-13 "Raise the limit": the camera slider's 3.00x shift of about 1.0 m
     /// at 120 degrees, on either shoulder). Applies only where the shot leaves a muzzle (<see cref="AimOriginLimit"/>): the aim ray then only picks the aim point (and for hit-scan who is hit), while
@@ -50,8 +55,10 @@ public static class BarrelShots
     public const float MaxAimOriginOffset = 2.0f;
     /// <summary>The nearest an aim point may lie ahead of the muzzle (along the aim ray) for the barrel to turn toward it, metres (ours, estimate); nearer, the shot runs parallel to the aim ray.</summary>
     public const float NearAimMetres = 1.0f;
-    /// <summary>How far short of the blocked-barrel crossing a projectile launches, metres (ours).</summary>
+    /// <summary>How far short of the blocked-barrel crossing a projectile launches, back along the eye-to-muzzle line, metres (ours).</summary>
     public const float BlockedLaunchBack = 0.02f;
+    /// <summary>Close range (review B2): how far short of the aim point the abreast launch point stays at most, metres (ours), so a projectile starts outside the body it was aimed at.</summary>
+    public const float AbreastMargin = 0.02f;
     /// <summary>The muzzle's lateral offset stays this far inside the capsule radius (0.40 m at 0.45; ours, plan section 3 "wall hugging").</summary>
     public const float WallHugMargin = 0.05f;
 
@@ -120,12 +127,20 @@ public static class BarrelShots
         if (targets?.Invoke(aimOrigin, aim, t) is float body && float.IsFinite(body) && body >= 0f && body < t) t = body;
         var aimPoint = aimOrigin + aim * t;
 
-        // The barrel's direction toward it.
+        // The barrel's direction toward it; at close range (the barrel cannot reach it: nearer than NearAimMetres ahead of the muzzle, or past the cone bound) the crosshair ray abreast of the muzzle.
+        var viewDirection = Combat.AimDirection(view.Yaw, view.Pitch);
         var toward = aimPoint - muzzle;
-        bool fallback = Vector3.Dot(toward, aim) < NearAimMetres || toward.LengthSquared() < 1e-8f;
+        bool fallback = Vector3.Dot(toward, aim) < NearAimMetres || toward.LengthSquared() < 1e-8f || !InCone(viewDirection, Vector3.Normalize(toward), c);
+        float abreast = 0f;
+        var launch = muzzle;
+        if (fallback)
+        {
+            abreast = Math.Clamp(Vector3.Dot(muzzle - aimOrigin, aim), 0f, MathF.Max(0f, t - AbreastMargin));
+            launch = aimOrigin + aim * abreast;
+        }
         var wanted = fallback ? aim : Vector3.Normalize(toward);
         wanted = Spread.Turn(wanted, float.IsFinite(scatterAcross) ? scatterAcross : 0f, float.IsFinite(scatterUp) ? scatterUp : 0f);
-        var direction = WithinCone(Combat.AimDirection(view.Yaw, view.Pitch), wanted, c);
+        var direction = WithinCone(viewDirection, wanted, c);
         if (extraAimDegrees != 0f && float.IsFinite(extraAimDegrees))
         {
             float yaw = MathF.Atan2(-direction.X, direction.Y), pitch = MathF.Asin(Math.Clamp(direction.Z, -1f, 1f));
@@ -138,7 +153,7 @@ public static class BarrelShots
         float length = reachOut.Length();
         if (world is not null && length > 1e-4f && world.Weapons.Raycast(eye, reachOut / length, length) is { } wall && wall.Distance < length)
             return new BarrelRay(muzzle, direction, aimPoint, true, wall.Point, fallback);
-        return new BarrelRay(muzzle, direction, aimPoint, false, default, fallback);
+        return new BarrelRay(launch, direction, aimPoint, false, default, fallback, abreast);
     }
 
     /// <summary>
@@ -194,6 +209,13 @@ public static class BarrelShots
     /// <summary>A hit-scan shot's reach: the charged stage's range when it has one, else the weapon's (as <c>World.ResolveShot</c>).</summary>
     public static float HitScanRange(WeaponSpec weapon, int stage) => Shots.ChargeShotOf(weapon, stage) is { MaxRange: > 0f } charged ? charged.MaxRange : weapon.MaxRange;
 
+    /// <summary>Whether unit <paramref name="wanted"/> lies within <see cref="SimConfig.ShotConeDegrees"/> of unit <paramref name="view"/> (<see cref="WithinCone"/> leaves it as it is).</summary>
+    public static bool InCone(Vector3 view, Vector3 wanted, SimConfig c)
+    {
+        float max = Math.Clamp(float.IsFinite(c.ShotConeDegrees) ? c.ShotConeDegrees : 0f, 0f, 180f) * (MathF.PI / 180f);
+        return MathF.Acos(Math.Clamp(Vector3.Dot(view, wanted), -1f, 1f)) <= max;
+    }
+
     /// <summary><paramref name="wanted"/> kept within <see cref="SimConfig.ShotConeDegrees"/> of <paramref name="view"/> (turned back onto the cone's edge toward its side; straight behind: the view).</summary>
     public static Vector3 WithinCone(Vector3 view, Vector3 wanted, SimConfig c)
     {
@@ -230,8 +252,12 @@ public sealed partial class World
             var (zone, distance) = Combat.HitTest(origin, direction, then.Position, BodyOf(id, then, flight), maxDistance, then.Yaw);
             if (zone != HitZone.None && distance <= maxDistance && (best is null || distance < best)) best = distance;
         }
+        ExtrasAimTargets(origin, direction, maxDistance, ref best);   // EXTRAS-HOOK: an added mode's own enemies stop the aim ray too (review B1: Warfront's Orks and Chaos)
         return best;
     };
+
+    /// <summary>Added content: its own targets on the aim ray (<paramref name="best"/> shortened to the first met within <paramref name="maxDistance"/>). No-op without them.</summary>
+    partial void ExtrasAimTargets(Vector3 origin, Vector3 direction, float maxDistance, ref float? best);
 
     /// <summary>A blocked barrel's shot (<see cref="BarrelRay.Blocked"/>): a world hit on the cover at <see cref="BarrelRay.BlockPoint"/> (the eye-to-muzzle crossing, or the cover between the muzzle and the aim point), with that surface's material; nothing is damaged.</summary>
     ShotOutcome BlockedBarrel(PlayerState from, BarrelRay ray)

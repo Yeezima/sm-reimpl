@@ -87,17 +87,23 @@ public sealed partial class World
         var origin = Combat.ShotOrigin(state, input, Config, Collision);
         var direction = Combat.ShotDirection(input, Config, state);   // weapons/spread: the scatter turns the cone's axis
         // barrel-shots-1213: the cone's axis leaves the muzzle toward the crosshair ray's first hit within its length; its reach and the wall checks count from the muzzle (BarrelShots.cs).
+        // Close range (review B2): the cone leaves the crosshair ray abreast of the muzzle; its coverage counts from the aim ray's origin (the apex moved back by Abreast, the length with it), so no
+        // sample point between that origin and the launch point is dropped (a target nearer than the muzzle is still covered); its reach, distances and wall checks count from the launch point.
+        var coverFrom = origin;
+        var coverCone = cone;
         if (BarrelShots.Ray(state, input, Config, Collision, ShotTargets(shooter, seen, flight), cone.Length, null, state.SpreadYaw, state.SpreadPitch) is { } barrel)
         {
-            if (barrel.Blocked) return BlockedBarrel(state, barrel);
+            if (barrel.Blocked) { var blocked = BlockedBarrel(state, barrel); NoteWho(blocked.End, blocked.End); return blocked; }   // the added content's pass gets nothing to trace (review B1)
             (origin, direction) = (barrel.Origin, barrel.Direction);
+            coverFrom = origin - direction * barrel.Abreast;
+            if (barrel.Abreast > 0f) { coverCone = cone with { Length = cone.Length + barrel.Abreast }; NoteWho(coverFrom, origin + direction * cone.Length); }
         }
         var outcome = WorldOutcome(origin, direction, cone.Length, Collision?.Weapons.Raycast(origin, direction, cone.Length));
         float nearest = float.MaxValue;
         foreach (var (id, then) in seen.OrderBy(kv => kv.Key).ToList())
         {
             if (id == shooter || !then.Alive || !_players.TryGetValue(id, out var now) || !now.Alive) continue;
-            float coverage = Cones.Coverage(cone, origin, direction, then.Position, BodyOf(id, then, flight), then.Yaw);   // Ork O4: the target's own volumes; fix/hitboxes: as drawn in a jump
+            float coverage = Cones.Coverage(coverCone, coverFrom, direction, then.Position, BodyOf(id, then, flight), then.Yaw);   // Ork O4: the target's own volumes; fix/hitboxes: as drawn in a jump
             if (coverage <= 0f) continue;
             var centre = then.Position + new Vector3(0, 0, ChestOf(then));
             if (Blocked(origin, centre)) continue;

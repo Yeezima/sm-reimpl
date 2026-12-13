@@ -152,8 +152,12 @@ public partial class NetworkView
             var (zone, distance) = Combat.HitShapes(origin, direction, other.Position, HitBodyAsDrawn(other), maxDistance, other.Yaw);   // fix/hitboxes: as drawn
             if (zone != HitZone.None && distance <= maxDistance && (best is null || distance < best)) best = distance;
         }
+        ExtrasDrawnAimTargets(origin, direction, maxDistance, ref best);   // EXTRAS-HOOK: an added mode's enemies as drawn (review B1: the server's ShotTargets has them too)
         return best;
     }
+
+    /// <summary>Added content: its own drawn targets on the own aim ray (<paramref name="best"/> shortened to the first met within <paramref name="maxDistance"/>). No-op without them.</summary>
+    partial void ExtrasDrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance, ref float? best);
 
     // ---- other players' shots ----
 
