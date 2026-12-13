@@ -171,9 +171,17 @@ public static class MoveFire
     /// The hit-scan ray of a shot fired on a tick, as the server resolves it (<see cref="AimedFrom"/>, <see cref="Combat.ShotOrigin"/>, <see cref="Combat.ShotDirection(PlayerInput, SimConfig, PlayerState)"/>):
     /// the client's own-shot picture draws this (NetworkView.Bullets: <c>SentShotRay</c>). <paramref name="before"/> null: the state after the tick only (no state before is known).
     /// </summary>
-    public static (System.Numerics.Vector3 Origin, System.Numerics.Vector3 Direction) ShotRay(PlayerState? before, PlayerState next, PlayerInput input, SimConfig c, CollisionWorld? world = null)
+    /// <remarks>
+    /// barrel-shots-1213: while <see cref="BarrelShots.Active"/>, the barrel ray of the weapon in hand (<see cref="BarrelShots.WeaponRay"/>: the muzzle toward the aim ray's first hit among the level and
+    /// <paramref name="targets"/>, the client's drawn players; null targets: the level only). A blocked barrel's ray is returned as it is (its origin is the muzzle; the world resolves it as a hit on
+    /// the cover: callers that draw it ask <see cref="BarrelShots.WeaponRay"/> for <see cref="BarrelRay.Blocked"/>).
+    /// </remarks>
+    public static (System.Numerics.Vector3 Origin, System.Numerics.Vector3 Direction) ShotRay(PlayerState? before, PlayerState next, PlayerInput input, SimConfig c, CollisionWorld? world = null,
+        AimTargets? targets = null, int stage = 0)
     {
         var from = before is { } b ? AimedFrom(b, next, input, c) : next;
+        if (BarrelShots.Active(c) && Loadouts.InHand(c, from) is { } weapon && BarrelShots.WeaponRay(from, input, c, world, targets, weapon, stage) is { } barrel)
+            return (barrel.Origin, barrel.Direction);
         return (Combat.ShotOrigin(from, input, c, world), Combat.ShotDirection(input, c, from));
     }
 
