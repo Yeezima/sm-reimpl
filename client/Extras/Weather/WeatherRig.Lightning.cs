@@ -21,6 +21,11 @@ public sealed partial class WeatherRig
     /// </summary>
     public const float BoltCompatScale = 0.4f;
     static readonly bool Compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
+    /// <summary>The sky flash's scale in the Compatibility renderer, and in this renderer (recheck N-g: its own constant).</summary>
+    public const float SkyCompatScale = 0.7f;
+    public static float SkyRendererScale => Compat ? SkyCompatScale : 1f;
+    /// <summary>The light's energy scale in this renderer (1, or <see cref="BoltCompatScale"/>; the selftest).</summary>
+    public static float BoltRendererScale => Compat ? BoltCompatScale : 1f;
 
     /// <summary>How far from the camera (m) the light's shadows reach (a roof beyond keeps no shadow from it; the flash is a split second).</summary>
     public const float BoltShadowM = 80f;
@@ -58,6 +63,7 @@ public sealed partial class WeatherRig
             AddChild(_bolt);
         }
         if (_bolt is null) return;
+        if (energy > 0.01f && !_bolt.Visible) _bolt.ShadowEnabled = BoltShadows && !Compat;   // recheck N-d: the preset may have changed since the light was made
         _bolt.Visible = energy > 0.01f;
         if (_bolt.Visible) _bolt.LightEnergy = energy;
     }

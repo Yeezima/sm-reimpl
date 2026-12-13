@@ -118,6 +118,10 @@ public sealed partial class WeatherSelfTest : Node
             Check("canopy (review B1): climbing a stair and dropping off a ledge leaves the fog's and dust's layout height where it was, so no live card or sheet sinks or floats", !float.IsNaN(ref0) && Math.Abs(fogStair - fogY0) < 1e-3f && Math.Abs(fogStreet - fogY0) < 1e-3f && Math.Abs(dust1 - dust0) < 1e-3f && lf.GroundLayoutRef == ref0,
                 $"fog {fogY0} -> {fogStair} -> {fogStreet}, dust {dust0} -> {dust1}, ref {ref0} -> {lf.GroundLayoutRef}");
             sqm.QueueFree();
+            float before = lf.GroundLayoutRef;
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(36f, 1.7f + 45f, 0f), 45f);   // a floor 45 m off the reference (a far teleport, a reference taken while spectating): taken again
+            Check("canopy (recheck 2): the layout height is taken again when the player's floor is more than 30 m from it, and the cull boxes reach 250 m", Math.Abs(lf.GroundLayoutRef - 45f) < 0.6f && Math.Abs(before - lf.GroundLayoutRef) > WeatherRig.ReanchorM
+                && lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.VisibilityAabb.Size.Y >= 2f * WeatherRig.GroundShiftM, $"{before} -> {lf.GroundLayoutRef}");
         }
         foreach (var code in new[] { WeatherField.ShaderCode(WeatherField.Kind.Streak), WeatherField.ShaderCode(WeatherField.Kind.Dot, true), WeatherField.ShaderCode(WeatherField.Kind.Ember), WeatherGroundMaterial.Code(true, true), WeatherGroundMaterial.Code(false, false) })
             if (!code.Contains("canopy_at(")) { Check("canopy: every weather shader reads the canopy", false, code[..60]); break; }
@@ -276,7 +280,7 @@ public sealed partial class WeatherSelfTest : Node
         double strikeAt = WeatherPlan.StrikesIn(120, 400)[0].Time;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, strikeAt), 1f, Vector3.Zero);
         Check("thunderstorm peak at a strike (reduced): rain falls, the wind blows, the sky brightens within the reduced cap and the overhead light flashes at the reduced energy", storm.Raining && storm.WindBlowing && storm.GlowAlpha > WeatherPlan.GlowMaxAlpha && storm.GlowAlpha <= WeatherRig.ReducedSkyFlashAlpha + 1e-6f
-            && storm.BoltLit && storm.BoltEnergy > WeatherRig.BoltReducedEnergy * 0.9f && storm.BoltEnergy <= WeatherRig.BoltReducedEnergy + 1e-4f && storm.GetNodeOrNull<DirectionalLight3D>("LightningLight") is { } bolt && bolt.GlobalBasis.Z.Y > 0.9f, $"{storm.GlowAlpha} {storm.BoltEnergy}");   // the light's -Z points down
+            && storm.BoltLit && storm.BoltEnergy > WeatherRig.BoltReducedEnergy * WeatherRig.BoltRendererScale * 0.9f && storm.BoltEnergy <= WeatherRig.BoltReducedEnergy * WeatherRig.BoltRendererScale + 1e-4f && storm.GetNodeOrNull<DirectionalLight3D>("LightningLight") is { } bolt && bolt.GlobalBasis.Z.Y > 0.9f, $"{storm.GlowAlpha} {storm.BoltEnergy}");   // the light's -Z points down
         double quiet = 120;
         while (WeatherPlan.CloudGlow(quiet) > 0f || WeatherPlan.FullFlash(quiet) > 0f || WeatherPlan.ReducedFlash(quiet) > 0f) quiet += 0.5;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
@@ -284,7 +288,7 @@ public sealed partial class WeatherSelfTest : Node
         // full flash: the glow pulse is brighter, still capped
         storm.FullFlash = true;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, strikeAt), 1f, Vector3.Zero);
-        Check("full flash: the sky glow and the overhead light are brighter than the reduced ones and within their caps", storm.GlowAlpha > WeatherRig.ReducedSkyFlashAlpha && storm.GlowAlpha <= WeatherPlan.FullGlowMaxAlpha + 1e-6f && storm.BoltEnergy > WeatherRig.BoltReducedEnergy && storm.BoltEnergy <= WeatherRig.BoltFullEnergy + 1e-4f, $"{storm.GlowAlpha} {storm.BoltEnergy}");
+        Check("full flash: the sky glow and the overhead light are brighter than the reduced ones and within their caps", storm.GlowAlpha > WeatherRig.ReducedSkyFlashAlpha * WeatherRig.BoltRendererScale && storm.GlowAlpha <= WeatherPlan.FullGlowMaxAlpha + 1e-6f && storm.BoltEnergy > WeatherRig.BoltReducedEnergy * WeatherRig.BoltRendererScale && storm.BoltEnergy <= WeatherRig.BoltFullEnergy * WeatherRig.BoltRendererScale + 1e-4f, $"{storm.GlowAlpha} {storm.BoltEnergy}");
         storm.FullFlash = false;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, strikeAt), 1f, Vector3.Zero);
         Check("reduced flash again: the glow and the light are back to the reduced ones", storm.GlowAlpha <= WeatherRig.ReducedSkyFlashAlpha + 1e-6f && storm.BoltEnergy <= WeatherRig.BoltReducedEnergy + 1e-4f, $"{storm.GlowAlpha}");
@@ -299,6 +303,20 @@ public sealed partial class WeatherSelfTest : Node
         storm.PlayRumble(1, false); storm.PlayRumble(2, true);
         var players = 0; foreach (var c in storm.GetChildren()) if (c is AudioStreamPlayer p && p.Name.ToString().StartsWith("Thunder")) { players++; if (p.VolumeDb > WeatherRig.NearThunderDb + 0.01f) players += 100; }
         Check("thunder: a far and a near rumble play, never louder than the near limit", players == 2, players.ToString());
+        {
+            // weather-ground-1213: the approved generated thunder: each strike's roll rendered on a worker and played on the weather bus, a second one while the first sounds ducked (burst-safe)
+            var strikes = WeatherPlan.StrikesIn(120, 1200);
+            var s1 = strikes[0]; var s2 = strikes[1];
+            int rollsBefore = 0; foreach (var c in storm.GetChildren()) if (c is AudioStreamPlayer p && p.Name.ToString().StartsWith("Thunder")) rollsBefore++;
+            storm.PlayThunder(s1); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
+            float first = storm.LastRollDb;
+            storm.PlayThunder(s2); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
+            float second = storm.LastRollDb;
+            int after = 0; foreach (var c in storm.GetChildren()) if (c is AudioStreamPlayer p && p.Name.ToString().StartsWith("Thunder") && p.Bus == WeatherRig.BusName) after++;
+            float undamped = WeatherRig.NearThunderDb + WeatherThunderSynth.RollDb(s2.Seed, s2.SoundDelay, 0);
+            Check("thunder (generated rolls): two strikes' own rolls are rendered and started (headless audio may end them at once), never above the near cap, the second ducked while the first sounds", first > WeatherRig.SilentDb && second > WeatherRig.SilentDb && first <= WeatherRig.NearThunderDb + 1e-3f && second < undamped - 2f && storm.ThunderDropped == 0,
+                $"players {rollsBefore} -> {after}, first {first:F1} dB, second {second:F1} dB (undamped {undamped:F1})");
+        }
         var stormStart = WeatherClock.At(WeatherId.Thunderstorm, 0.2);
         storm.Update(stormStart, stormStart.Intensity, Vector3.Zero);   // the weather finish: the storm is full the moment it starts
         Check("thunderstorm start: full at once (rain, wind, its sky blending in)", stormStart.Intensity > 0.99f && storm.Raining && storm.WindBlowing && storm.SkyLook == WeatherId.Thunderstorm, $"{stormStart.Intensity}");

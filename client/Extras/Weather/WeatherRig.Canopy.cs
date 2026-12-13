@@ -48,9 +48,13 @@ public sealed partial class WeatherRig
     float GroundLayout(float floorNow)
     {
         if (!CanopyActive) { _groundRef = float.NaN; return floorNow; }
-        if (float.IsNaN(_groundRef)) _groundRef = MathF.Round(floorNow);
+        // recheck 2: taken again when the player's floor is more than ReanchorM from it (a reference taken while spectating or before a spawn, a teleport, a very tall map): the live particles shift once, then hold
+        if (float.IsNaN(_groundRef) || float.IsFinite(floorNow) && Math.Abs(floorNow - _groundRef) > ReanchorM) _groundRef = MathF.Round(floorNow);
         return _groundRef;
     }
+
+    /// <summary>How far (m) the player's floor may be from the layout height before it is taken again (recheck 2).</summary>
+    public const float ReanchorM = 30f;
 
     /// <summary>The ground layers' fixed layout height now (NaN without a canopy; the selftest).</summary>
     public float GroundLayoutRef => _groundRef;

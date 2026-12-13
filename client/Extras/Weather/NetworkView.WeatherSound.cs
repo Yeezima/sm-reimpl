@@ -9,7 +9,8 @@ namespace SmClient;
 /// The install's own sounds for the W2 weather (weather W2; client only, presentation only, **ours**: the choice of events and their levels). Read from the owner's installed banks through the existing sound path
 /// (<see cref="SoundSystem.Post"/>); each one has a procedural fallback in <see cref="WeatherRig"/> when the bank has no such event, so a missing sound is a quieter storm, never a silent one:
 /// <list type="bullet">
-/// <item>Far thunder: <c>play_distant_explosions</c> (the stand-in for distant thunder) from a point 90 m away toward the wind's side, once per strike after its delay (<see cref="WeatherPlan.ThunderIn"/>), at -6 dB over its own level. A near strike is the rig's procedural crack.</item>
+/// <item>Thunder (weather-ground-1213): every strike's own generated roll (<c>WeatherThunderSynth</c>, the owner's approved recipe), rendered ahead on a worker and played by the rig after the strike's delay; the install's
+/// <c>play_distant_explosions</c> stand-in is no longer used for thunder (it stays the Ash Squall's warning rumble).</item>
 /// <item>Ash Squall: one <c>play_distant_explosions</c> at the start of the warning (the audible warning, -8 dB), and the grit loop <c>play_dust_loop</c> on the listener through the peak, at -10 dB (stopped as it clears).</item>
 /// <item>Wind: the Warfront battle bed already plays <c>play_wind_open</c> (Musou's bed); the squall's and the storm's gusts are procedural on top. Under cover (W4) the sheltered mix swaps in the install's <c>play_wind_closed</c>, or a tunnel wind (<c>play_wind_tunnels</c> and its likely spellings, the first the bank has) when the ceiling is low, at -10 dB over their own level, while the rig's own beds are cut and low-passed; the install's loop switches on when the shelter passes its midpoint and off when it falls back (a started loop has no gain control), the procedural beds crossfade smoothly. When the bank has none (or the post sounds nothing) the procedural fallback alone is the sheltered mix.</item>
 /// </list>
@@ -47,14 +48,12 @@ public partial class NetworkView
         // thunder: each strike's sound once, strictly in time order (the tracker ignores a step back of the 2 s state snap and a jump forward)
         if (st.Id == WeatherId.Thunderstorm)
         {
+            // weather-ground-1213 (the owner approved the generated rolls): each strike's roll is rendered ahead on a worker (the strikes are known from the clock) and played when its sound arrives; the install stand-in is dropped
+            if (_wxRig is not null) foreach (var ahead in WeatherPlan.ThunderIn(st.Elapsed, st.Elapsed + 7.0, st.Span)) _wxRig.PrefetchThunder(ahead);
             foreach (var strike in _wxThunder.Step(st.Elapsed, st.Span))
             {
-                bool played = false;
-                var (jitterDb, cents) = WeatherThunderVariation(strike.Seed);   // weather-ground-1213: each roll its own level (0 to -4 dB, never louder than before) and pitch (-250 to +100 cents), the same on every client
-                if (!strike.Near) played = WeatherPostInstall(WxThunderEvent, WxFarThunderGainDb + jitterDb, ThunderPoint(strike.Seed), "far thunder", cents);
-                if (!played) _wxRig?.PlayRumble(strike.Seed, strike.Near, jitterDb, cents);
-                else _wxRig?.PlayRumble(strike.Seed, false, -12f + jitterDb, cents);   // a quiet low layer under the install's own, so the roll never thins out
-                if (LogSound("weather")) GD.Print($"weather thunder: {(strike.Near ? "near (procedural)" : played ? "far via " + WxThunderEvent : "far (procedural)")} at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike, {jitterDb:+0.0;-0.0} dB {cents:+0;-0} cents");
+                _wxRig?.PlayThunder(strike);
+                if (LogSound("weather")) { var (vdb, cents) = SmClient.Extras.Weather.WeatherThunderSynth.Variation(strike.Seed); GD.Print($"weather thunder: {(strike.Near ? "near" : "far")} roll at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike (about {SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay):0} m), {SmClient.Extras.Weather.WeatherThunderSynth.DistanceDb(SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay)) + vdb:+0.0;-0.0} dB {cents:+0;-0} cents{(_wxRig is { ThunderDropped: > 0 } r ? $", {r.ThunderDropped} dropped late" : "")}"); }
             }
         }
 
@@ -86,14 +85,6 @@ public partial class NetworkView
             else if (!grit && _wxGritOn) WeatherGritStop();
         }
         else if (_wxGritOn) WeatherGritStop();
-    }
-
-    /// <summary>A strike's thunder variation from its seed (pure): a level offset of 0 to -4 dB and a pitch offset of -250 to +100 cents.</summary>
-    public static (float Db, float Cents) WeatherThunderVariation(uint seed)
-    {
-        uint a = unchecked(seed * 2654435761u ^ 0x68E31DA4u), b = unchecked((seed ^ 0xB5297A4Du) * 0x1B56C4E9u);
-        a ^= a >> 15; b ^= b >> 13;
-        return (-4f * (a % 1000u) / 999f, -250f + 350f * (b % 1000u) / 999f);
     }
 
     Vector3 ThunderPoint(uint seed)

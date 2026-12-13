@@ -153,7 +153,7 @@ public sealed class WeatherCanopy : IDisposable
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             float[] cells;
             try { cells = BuildTile(_ray, _floor + 1f, _top - 1f, t.X, t.Y, () => _disposed); }
-            catch (Exception) { cells = []; }   // a failed tile stays unbuilt: that column keeps the weather's old behaviour
+            catch (Exception) { cells = []; }   // a failed tile stays unbuilt and is not asked for again (review N2): its fields draw unculled there, its ground layers are hidden
             if (_disposed) break;
             if (cells.Length > 0)
             {

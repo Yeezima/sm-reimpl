@@ -8,7 +8,8 @@ namespace SmClient.Extras.Weather;
 /// out round the player as before. It draws what their old <see cref="StandardMaterial3D"/> drew (an unshaded, alpha-blended particle billboard: the albedo colour times the texture times the particle's colour ramp, the
 /// install's sprite sheet as particle frames, a pixel distance fade, a proximity fade on the depth texture outside the Compatibility renderer) and moves each particle up or down by its own column's canopy
 /// (<see cref="WeatherCanopyTexture"/>) less the height the emitter was laid out on (<c>ground_ref</c>), so each splash, puff, card or sheet lies on the ground of the column it is in: the street below a ledge, the ledge, a roof.
-/// Where a column's neighbours <c>step_m</c> m away differ in height by a metre or more (a ledge's or roof's edge) a large card fades out, so it never hangs over a drop or jumps as it drifts across one. With no canopy it draws
+/// A large card (mist, fog, dust: <c>step_m</c> over 0) stands on the mean canopy of thirteen samples round it (out to <c>step_m</c>), so it slides over a ledge's or wall's line in small steps, and fades by how level that
+/// ground is (faint at a straight edge, gone in a corner, on a thin wall's top or a pillar): no full-alpha jump from street to roof (recheck 1). Splashes stand on their own column. With no canopy it draws
 /// exactly where the emitter put it (the old behaviour).
 /// </summary>
 public static class WeatherGroundMaterial
@@ -102,17 +103,20 @@ public static class WeatherGroundMaterial
             if (h > -1e8) {
                 dy = h - ground_ref;
                 if (step_m > 0.0) {
-                    // review S4: a soft edge: twelve samples (three radii up to step_m, four directions) each count how level the ground is there; the card's alpha is their mean, so it fades as it nears a ledge, wall or prop
-                    float sum = 0.0;
+                    // recheck 1: twelve samples (three radii up to step_m, four directions) plus the centre. The card stands on their mean height, so crossing a ledge or a wall line it slides over the step in thirteen small steps
+                    // instead of jumping; its alpha follows how level that ground is (each sample 1 when within 0.4 m of the centre's height, 0 from 2 m), cut hard: 0 at a share of 0.6 or less (a corner, a thin wall's top, a
+                    // pillar), 0.3 at a straight edge (0.75), full only from 1. So near an edge a card is faint while it slides, and gone where the ground is broken.
+                    float sum = 0.0, hsum = h, n = 1.0;
                     for (int k = 1; k <= 3; k++) {
                         float r = step_m * float(k) / 3.0;
                         for (int q = 0; q < 4; q++) {
                             vec2 o = q == 0 ? vec2(r, 0.0) : (q == 1 ? vec2(-r, 0.0) : (q == 2 ? vec2(0.0, r) : vec2(0.0, -r)));
                             float nh = canopy_at(p.xz + o);
-                            sum += nh > -1e8 ? 1.0 - smoothstep(0.4, 2.0, abs(nh - h)) : 1.0;
+                            if (nh > -1e8) { sum += 1.0 - smoothstep(0.4, 2.0, abs(nh - h)); hsum += nh; n += 1.0; } else sum += 1.0;
                         }
                     }
-                    v_vis = smoothstep(0.15, 0.85, sum / 12.0);
+                    dy = hsum / n - ground_ref;
+                    v_vis = smoothstep(0.6, 1.0, sum / 12.0);
                 }
             } else if (canopy_on > 0.5) {
                 v_vis = 0.0;   // review B1: with the canopy the emitter's layout height is fixed, so a particle in a column not known yet has no ground to stand on: hidden until its tile is built
