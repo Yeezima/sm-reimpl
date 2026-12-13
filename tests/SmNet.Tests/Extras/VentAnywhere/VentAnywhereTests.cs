@@ -143,8 +143,8 @@ public class VentAnywhereTests(ITestOutputHelper output)
         Assert.NotEqual(Ext.Hash(), OldVent.Hash());                                    // the extended hash moved; the switch takes the line out
         Assert.NotEqual(Warfront.Hash(), (Warfront with { OldVent = true }).Hash());    // Warfront's too
         // Pass 4 (review F5): the switch gives exactly the pre-batch hashes (main 4a8c5c51b's pins: FirstShotIsolationTests' default Extended, FirstShotReviewTests.WarfrontPin).
-        Assert.Equal(0x757F3B6DFFC53C9FUL, (new SimConfig { Extras = ContentExtras.All, OldVent = true }).Hash());   // barrel-shots-1213 recapture (was 0x83CD3088C14AC06C)
-        Assert.Equal(0x0E4B74A5D975800FUL, (new SimConfig() with { Extras = ContentProfiles.WarfrontProfile, OldVent = true }).Hash());   // barrel-shots-1213 recapture (was 0x65752D29DC9E381C)
+        Assert.Equal(0x4FAA819CF3CEDEC4UL, (new SimConfig { Extras = ContentExtras.All, OldVent = true }).Hash());   // barrel-shots-1213 recapture (was 0x83CD3088C14AC06C); barrel-shots-1213 measured-table recapture (was 0x757F3B6DFFC53C9F)
+        Assert.Equal(0x0B63FBCFE5B6A6DAUL, (new SimConfig() with { Extras = ContentProfiles.WarfrontProfile, OldVent = true }).Hash());   // barrel-shots-1213 recapture (was 0x65752D29DC9E381C); barrel-shots-1213 measured-table recapture (was 0x0E4B74A5D975800F)
         var all = K(On) with { Extras = ContentExtras.All };
         Assert.True(all.VentAnywhere);
         Assert.False((all with { OldVent = true }).VentAnywhere);
