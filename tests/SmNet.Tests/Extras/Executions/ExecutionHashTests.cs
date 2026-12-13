@@ -12,7 +12,7 @@ public class ExecutionHashTests
     [Fact]
     public void FaithfulAndMusouHashesUnchanged()
     {
-        Assert.Equal(0x204E87BE4E1A3A1EUL, new SimConfig().Hash());   // OrkSimTests' and MusouIsolationTests' default faithful pin
+        Assert.Equal(0x0804930E0864262EUL, new SimConfig().Hash());   // OrkSimTests' and MusouIsolationTests' default faithful pin; barrel-shots-1213 recapture (was 0x204E87BE4E1A3A1E)
         var musou = new SimConfig { Extras = ContentExtras.Musou };
         Assert.Equal(musou.Hash(), (musou with { Executions = ExecutionTestKit.ClassicSet() }).Hash());   // rows on a config without the flag: nothing read
     }

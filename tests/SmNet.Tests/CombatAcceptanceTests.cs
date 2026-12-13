@@ -497,7 +497,7 @@ public class CombatAcceptanceTests(ITestOutputHelper output)
     [Fact]
     public void Damage_falls_off_with_distance_and_stops_at_max_range()
     {
-        var config = BolterFastMovement();
+        var config = BolterFastMovement() with { BarrelShots = false };   // barrel-shots-1213: these distances count from the eye-plane origin (the barrel rule counts from the muzzle)
         var r = new Rig(config, Lan, clients: 2);
         Connect(r);
         var shooter = r.H.Clients[0];

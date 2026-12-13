@@ -142,7 +142,7 @@ public class AimTests(ITestOutputHelper output)
     {
         var launcher = new WeaponSpec("test_launcher", WeaponSlot.Ranged, TriggerKind.SemiAuto, 0f, 0.2f, 10, 20, 0.6f, 150f, 150f, 150f, 1f, 1f, 1f, 0f, 0f)
         { Delivery = DeliveryKind.Projectile, Projectile = Dart };
-        var c = new SimConfig { Weapons = [launcher], Classes = [new ClassLoadout("test", 0, -1, [])] };
+        var c = new SimConfig { Weapons = [launcher], Classes = [new ClassLoadout("test", 0, -1, [])], BarrelShots = false };   // barrel-shots-1213: the offsets' own rule (the barrel path: BarrelShotTests)
         var world = WorldWith(c);
         var wanted = Combat.AimDirection(0.15f, 0.1f);   // 8.6° right and 5.7° up of a level view along +Y
         var input = new PlayerInput(0, 0, 0, 0f, InputButtons.Fire, 0f).WithShotDirection(wanted);
@@ -221,7 +221,9 @@ public class AimTests(ITestOutputHelper output)
         world.Step(id => id == 1 ? input : new PlayerInput(0, 0, 0, MathF.PI, InputButtons.None));
         var hit = Assert.Single(world.LastHits);
         Assert.Equal((1, 2, HitZone.Body), (hit.Shooter, hit.Target, hit.Zone));
-        Assert.Equal(Vector3.Distance(origin, chest) - c.BodyRadius, hit.Distance, 0.15f);   // it entered along the camera ray
+        // It entered along the camera ray (who is hit); barrel-shots-1213: the recorded distance counts from the muzzle to where it entered.
+        var entry = origin + Vector3.Normalize(ray) * (Vector3.Distance(origin, chest) - c.BodyRadius);
+        Assert.Equal(Vector3.Distance(BarrelShots.Muzzle(shooter, input.Yaw, input.Pitch, c)!.Value, entry), hit.Distance, 0.15f);
         // Through the wire (centimetre origin, 1/10000 rad direction) the input still points at the chest.
         var wire = Assert.IsType<InputBatch>(Protocol.Read(Protocol.Write(new InputBatch([input])))).Inputs[0];
         Assert.Equal(Protocol.Quantize(input), wire);
