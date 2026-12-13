@@ -92,6 +92,9 @@ public static class ControlsInput
     /// <summary>Whether any keyboard / mouse input of the action is down now (the wheel never is).</summary>
     public static bool Held(GameAction action) => InputMap.HasAction(Name(action)) && Input.IsActionPressed(Name(action));
 
+    /// <summary>Whether an input of the action was pressed this frame (keyboard and mouse table; a tap released within the frame still counts where Godot keeps it).</summary>
+    public static bool JustPressed(GameAction action) => InputMap.HasAction(Name(action)) && Input.IsActionJustPressed(Name(action));
+
     /// <summary>Whether the event is a press or release of an input bound to the action (keyboard and mouse table).</summary>
     public static bool Is(InputEvent e, GameAction action) => InputMap.HasAction(Name(action)) && e.IsAction(Name(action));
 
@@ -108,10 +111,14 @@ public static class ControlsInput
     public static string TriggerCode(int trigger) => trigger == 0 ? "Pad:LT" : "Pad:RT";
 
     /// <summary>Whether any controller input of the action is down (<see cref="PadHost"/>'s state).</summary>
-    public static bool PadHeld(PadHost pad, GameAction action)
+    public static bool PadHeld(PadHost pad, GameAction action) => PadHeld(pad, action, null);
+
+    /// <summary>As <see cref="PadHeld(PadHost, GameAction)"/>, leaving out the inputs <paramref name="skip"/> names (camera-flip-1213: the pad inputs Warfront's orbital strike takes from the shoulder flip).</summary>
+    public static bool PadHeld(PadHost pad, GameAction action, Func<string, bool>? skip)
     {
         foreach (var input in _bindings.Inputs(BindDevice.Controller, action))
         {
+            if (skip is not null && skip(input)) continue;
             if (input == "Pad:LT") { if (pad.LeftTriggerDown) return true; }
             else if (input == "Pad:RT") { if (pad.RightTriggerDown) return true; }
             else if (Enum.TryParse<JoyButton>(input.AsSpan(4), out var b) && pad.Button(b)) return true;
