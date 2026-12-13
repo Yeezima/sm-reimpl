@@ -457,7 +457,7 @@ public sealed partial class ControlsView : Control
             RefreshTexts();
             _dialogOpen = true;
             UiKit.Dialog.Open(_content, this, device == BindDevice.Keyboard ? "Input already in use" : "Button already in use",
-                $"{name} is already {otherLabel}.\n\nSwap: {otherLabel} takes {(old == "-" ? "nothing" : old)}, {info.Label} takes {name}.\nReplace: {otherLabel} is left unbound.",
+                $"{name} is already {otherLabel}.\n\nSwap: {otherLabel} takes {(old == "-" ? "nothing" : old)}, {info.Label} takes {name}.{AlsoMoves(device, action, slot, input, ConflictChoice.Swap, other.Action)}\nReplace: {otherLabel} is left unbound.{AlsoMoves(device, action, slot, input, ConflictChoice.Replace, other.Action)}",
                 ["Swap", "Replace", "Cancel"], i =>
                 {
                     _dialogOpen = false;
@@ -476,13 +476,31 @@ public sealed partial class ControlsView : Control
         var before = _set.Clone();
         if (!_set.Assign(device, action, slot, input, choice)) { Say("That input cannot be used here.", true); return; }
         string note = $"{info.Label}: {BindingSet.Display(input)}.";
-        // camera-flip-1213 (review N2): every other action the change moved or cleared is named (a Replace or Swap can touch both actions that share D-pad left).
-        foreach (var other in ControlActions.All)
-            for (int s = 0; s < BindingSet.Slots(device); s++)
-                if (!(other.Action == action && s == slot) && before.Get(device, other.Action, s) != _set.Get(device, other.Action, s))
-                    note += _set.Get(device, other.Action, s) is { } now ? $" {other.Label} now {BindingSet.Display(now)}." : $" {other.Label} is unbound.";
+        // camera-flip-1213 (review N2, recheck R3): every other action the change moved or cleared is named, only rows this screen shows (a profile without added content has no Orbital strike row).
+        foreach (var (label, now) in Changed(before, _set, device, action, slot, null))
+            note += now is not null ? $" {label} now {BindingSet.Display(now)}." : $" {label} is unbound.";
         Commit(note);
         BindButton(action, slot)?.FocusLater();
+    }
+
+    /// <summary>The shown rows (other than this slot and <paramref name="skip"/>) whose binding differs between two sets: (label, new input or null).</summary>
+    static IEnumerable<(string Label, string? Now)> Changed(BindingSet before, BindingSet after, BindDevice device, GameAction action, int slot, GameAction? skip)
+    {
+        foreach (var other in ControlActions.For(device, ContentExtras.Compiled))
+            for (int s = 0; s < BindingSet.Slots(device); s++)
+                if (!(other.Action == action && s == slot) && other.Action != skip && before.Get(device, other.Action, s) != after.Get(device, other.Action, s))
+                    yield return (other.Label, after.Get(device, other.Action, s));
+    }
+
+    /// <summary>Recheck R3: the dialog's clause for the other shown actions a choice would also move or clear (the shoulder flip and the orbital strike share D-pad left and move together).</summary>
+    string AlsoMoves(BindDevice device, GameAction action, int slot, string input, ConflictChoice choice, GameAction named)
+    {
+        var preview = _set.Clone();
+        if (!preview.Assign(device, action, slot, input, choice)) return "";
+        string text = "";
+        foreach (var (label, now) in Changed(_set, preview, device, action, slot, named))
+            text += now is not null ? $" {label} moves to {BindingSet.Display(now)} too." : $" {label} is left unbound too.";
+        return text;
     }
 
     void ClearBinding(GameAction action, int slot)
