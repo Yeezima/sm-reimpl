@@ -61,6 +61,40 @@ public class SoundFixes1213Tests
     }
 
     [Fact]
+    public void Only_young_instances_are_shielded_at_a_kill_oldest_limit()
+    {
+        // Fable recheck 2: an instance that has sounded ShieldSeconds (0.25 s) follows the data's rule; younger ones keep the audibility ranking.
+        var four = Node(0x10, new InstanceLimit(4, false, true, false));
+        InstanceLimiter.Playing V(int h, long post, float age) => new(h, (ulong)h, post, [Node(0x20), four], -10f, age);
+        var young = new[] { V(1, 1, 0.1f), V(2, 2, 0.1f), V(3, 3, 0.2f), V(4, 4, 0.05f) };
+        Assert.True(InstanceLimiter.Decide([Node(0x22), four], 9, 9, young, newLevel: -40f).DropNew);   // four young louder: the quiet newcomer goes
+        var oneSpent = young.Select(p => p.Handle == 3 ? p with { Age = 0.3f } : p).ToArray();
+        var d = InstanceLimiter.Decide([Node(0x22), four], 9, 9, oneSpent, newLevel: -40f);
+        Assert.False(d.DropNew);
+        Assert.Equal(new[] { 3 }, d.Kill);                                                              // the spent one ends, the newcomer starts
+        var twoSpent = young.Select(p => p.Handle is 2 or 4 ? p with { Age = 1.0f } : p).ToArray();
+        Assert.Equal(new[] { 2 }, InstanceLimiter.Decide([Node(0x22), four], 9, 9, twoSpent, newLevel: -40f).Kill);   // the older (by post) of the spent
+        Assert.True(InstanceLimiter.Decide([Node(0x22), four], 9, 0, twoSpent, newLevel: -40f).DropNew);   // a newcomer of an older post than the spent: dropped (the data's age rule)
+        var newest = Node(0x11, new InstanceLimit(4, true, true, false));
+        var spentNewest = twoSpent.Select(p => p with { Chain = [Node(0x20), newest] }).ToArray();
+        Assert.True(InstanceLimiter.Decide([Node(0x22), newest], 9, 9, spentNewest, newLevel: -40f).DropNew);   // kill-newest unchanged
+        var one = Node(0x12, new InstanceLimit(1, false, false, false));
+        Assert.Equal(new[] { 5 }, InstanceLimiter.Decide([Node(0x24), one], 7, 9, [new(5, 7, 4, [Node(0x23), one], -8f, 0.5f)], newLevel: -30f).Kill);   // limit one: spent, it ends
+        Assert.True(InstanceLimiter.Decide([Node(0x24), one], 7, 9, [new(5, 7, 4, [Node(0x23), one], -8f, 0.1f)], newLevel: -30f).DropNew);   // young: shielded
+    }
+
+    [Fact]
+    public void Calls_with_no_voice_count_against_the_near_bar()
+    {
+        var c = new DamageCoverage();
+        c.NoteLevel(-20f, -20f, false, "e", "", 5f);
+        c.NoteUnstarted(10f);
+        c.NoteUnstarted(40f);
+        Assert.Equal((1, 1), c.Unstarted);
+        Assert.Contains(c.Lines(1), l => l.Contains("calls 1, at 0.15 s >= -45 dB 1 (100.0%); with the 1 calls that got no voice: 50.0% (calls with no voice beyond 25 m 1)"));
+    }
+
+    [Fact]
     public void A_virtual_or_unknown_level_counts_as_the_least_audible()
     {
         var global = Node(0x10, new InstanceLimit(1, false, true, false));
