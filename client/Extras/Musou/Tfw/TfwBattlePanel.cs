@@ -107,7 +107,8 @@ public sealed partial class TfwBattlePanel : Control
         Txt(_pointsText, lx, y + 2 * RowH, 16, Gold);
         Txt(data.Slots, lx, y + 3 * RowH, 14, White);
         int orbitalWait = data.War is { } shownWar ? shownWar.Own.OrbitalSeconds : 0;   // contracts 25: the strike's cooldown (the owner, 2026-11-06)
-        Txt(TfwHudModel.OrbitalTextFor(PadHost.Active, orbitalWait), lx, y + 4 * RowH, 16, orbitalWait > 0 ? Grey : Gold);
+        // camera-flip-1213 (review S5): on the pad the prompt names the Orbital strike action's bound button (D-pad left by default), the keyboard's fixed B otherwise.
+        Txt(PadHost.Active ? NetworkView.TfwOrbitalPadKey(false) + TfwHudModel.OrbitalTextFor(false, orbitalWait)[1..] : TfwHudModel.OrbitalTextFor(false, orbitalWait), lx, y + 4 * RowH, 16, orbitalWait > 0 ? Grey : Gold);
         Txt("Z FOLLOW   X HOLD   V ATTACK   HOLD P PICKUP", lx, y + 122f, 14, Grey);
     }
 }
