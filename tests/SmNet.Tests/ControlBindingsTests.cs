@@ -11,6 +11,19 @@ public class ControlBindingsTests
 {
     static BindingSet Fresh() => BindingSet.Defaults();
 
+    /// <summary>No input is held by two actions of a device unless the two may share it (camera-flip-1213: only the shoulder flip and the orbital strike; review N3).</summary>
+    static void AssertNoForbiddenDoubles(BindingSet s, BindDevice device)
+    {
+        var holders = ControlActions.For(device, true).SelectMany(a => s.Inputs(device, a.Action).Select(i => (Input: i, a.Action))).GroupBy(x => x.Input);
+        foreach (var g in holders)
+        {
+            var acts = g.Select(x => x.Action).ToList();
+            for (int i = 0; i < acts.Count; i++)
+                for (int j = i + 1; j < acts.Count; j++)
+                    Assert.True(ControlActions.MayShare(acts[i], acts[j]), $"{g.Key} held by {acts[i]} and {acts[j]}");
+        }
+    }
+
     static (float X, float Y, InputButtons Buttons) Sample(BindingSet set, BindDevice device, IEnumerable<string> down, bool captured = true)
     {
         var pressed = down.ToHashSet();
@@ -78,7 +91,7 @@ public class ControlBindingsTests
         cleared.Clear(BindDevice.Keyboard, GameAction.ZoomCycle, 0);
         var back = BindingSet.FromJson(cleared.ToJson(), out _);
         Assert.Null(back.Get(BindDevice.Keyboard, GameAction.ZoomCycle, 0));
-        Assert.Contains("\"version\": 2", cleared.ToJson());
+        Assert.Contains("\"version\": 3", cleared.ToJson());   // camera-flip-1213: version 3 adds the modes
     }
 
     [Fact]
@@ -103,8 +116,9 @@ public class ControlBindingsTests
     public void No_default_input_is_used_twice_and_none_is_reserved(BindDevice device)
     {
         var s = Fresh();
+        // camera-flip-1213: the shoulder flip and Warfront's orbital strike share D-pad left on purpose (ControlActions.MayShare); every other default input is used once.
+        AssertNoForbiddenDoubles(s, device);
         var all = ControlActions.For(device, true).SelectMany(a => s.Inputs(device, a.Action)).ToList();
-        Assert.Equal(all.Count, all.Distinct().Count());
         Assert.All(all, i => Assert.Null(BindingSet.Reserved(device, i)));
         Assert.True(s.IsDefault(device));
     }
@@ -295,11 +309,10 @@ public class ControlBindingsTests
         Assert.Null(s.Get(BindDevice.Controller, GameAction.Fire, 0));
         Assert.Null(s.Get(BindDevice.Controller, GameAction.Aim, 0));
         Assert.NotEmpty(notes);
-        // Whatever was read is a consistent table: no input twice, nothing reserved.
+        // Whatever was read is a consistent table: no input twice (but the pair that may share one, camera-flip-1213), nothing reserved.
         foreach (var device in new[] { BindDevice.Keyboard, BindDevice.Controller })
         {
-            var all = ControlActions.For(device, true).SelectMany(a => s.Inputs(device, a.Action)).ToList();
-            Assert.Equal(all.Count, all.Distinct().Count());
+            AssertNoForbiddenDoubles(s, device);
         }
     }
 
@@ -343,7 +356,8 @@ public class ControlBindingsTests
         Assert.Equal(InputButtons.None, info.Buttons);   // client only: no sim input
         Assert.True(info.Keyboard && !info.Controller && !info.ExtendedOnly);
         Assert.Contains(ControlActions.For(BindDevice.Keyboard, extended: false), a => a.Action == GameAction.HideHud);
-        Assert.Equal(GameAction.HideHud, Enum.GetValues<GameAction>().Last());
+        Assert.True(GameAction.HideHud < GameAction.FlipShoulder && GameAction.FlipShoulder < GameAction.OrbitalStrike);   // camera-flip-1213 appended after it
+        Assert.Equal(GameAction.OrbitalStrike, Enum.GetValues<GameAction>().Last());
         Assert.Null(BindingSet.Reserved(BindDevice.Keyboard, "Key:F10"));
         Assert.True(s.Assign(BindDevice.Keyboard, GameAction.HideHud, 0, "Key:H"));
         Assert.Equal("Key:H", s.Get(BindDevice.Keyboard, GameAction.HideHud, 0));
@@ -493,5 +507,159 @@ public class ControlBindingsTests
         Assert.Equal("H", ControlActions.TextTokenKey(s, "SPRINT"));
         s.Clear(BindDevice.Keyboard, GameAction.Sprint, 0);
         Assert.Null(ControlActions.TextTokenKey(s, "SPRINT"));   // unbound: the token stays as written
+    }
+
+    // ---- camera-flip-1213 (owner 2026-12-13): Flip camera shoulder (C, D-pad left; Toggle / Hold) and the pad's rebindable orbital strike ----
+
+    [Fact]
+    public void Flip_shoulder_is_c_and_dpad_left_after_aim_in_combat_with_a_toggle_default()
+    {
+        var s = Fresh();
+        Assert.Equal("Key:C", s.Get(BindDevice.Keyboard, GameAction.FlipShoulder, 0));
+        Assert.Null(s.Get(BindDevice.Keyboard, GameAction.FlipShoulder, 1));
+        Assert.Equal("Pad:DpadLeft", s.Get(BindDevice.Controller, GameAction.FlipShoulder, 0));
+        var info = ControlActions.Info(GameAction.FlipShoulder);
+        Assert.Equal(("Flip camera shoulder", "Combat", "Shoulder flip mode"), (info.Label, info.Group, info.ModeLabel));
+        Assert.True(info.Keyboard && info.Controller && !info.ExtendedOnly && info.HasMode);
+        Assert.Equal(InputButtons.None, info.Buttons);   // client only: the camera, no sim input
+        foreach (var device in new[] { BindDevice.Keyboard, BindDevice.Controller })
+        {
+            var order = ControlActions.For(device, extended: false).Select(a => a.Action).ToList();
+            Assert.Equal(order.IndexOf(GameAction.Aim) + 1, order.IndexOf(GameAction.FlipShoulder));
+        }
+        Assert.Equal(ActionMode.Toggle, s.Mode(GameAction.FlipShoulder));
+        Assert.True(s.ModesDefault);
+        Assert.Equal([GameAction.FlipShoulder], s.ActionsFor(BindDevice.Keyboard, "Key:C"));   // C was free
+        Assert.Null(BindingSet.Reserved(BindDevice.Keyboard, "Key:C"));
+        Assert.Equal(InputButtons.None, Sample(s, BindDevice.Keyboard, ["Key:C"]).Buttons);
+        // Only an action with a mode takes one.
+        Assert.False(s.SetMode(GameAction.Aim, ActionMode.Hold));
+        Assert.Equal(ActionMode.Toggle, s.Mode(GameAction.Aim));
+    }
+
+    [Fact]
+    public void Orbital_strike_is_a_warfront_pad_action_on_dpad_left_that_shares_it_with_the_flip()
+    {
+        var s = Fresh();
+        var info = ControlActions.Info(GameAction.OrbitalStrike);
+        Assert.True(!info.Keyboard && info.Controller && info.ExtendedOnly && !info.HasMode);
+        Assert.Equal("Pad:DpadLeft", s.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0));
+        Assert.DoesNotContain(ControlActions.For(BindDevice.Controller, extended: false), a => a.Action == GameAction.OrbitalStrike);
+        Assert.DoesNotContain(ControlActions.For(BindDevice.Keyboard, extended: true), a => a.Action == GameAction.OrbitalStrike);   // B stays a fixed order key
+        Assert.True(ControlActions.MayShare(GameAction.FlipShoulder, GameAction.OrbitalStrike) && ControlActions.MayShare(GameAction.OrbitalStrike, GameAction.FlipShoulder));
+        Assert.False(ControlActions.MayShare(GameAction.FlipShoulder, GameAction.Melee));
+        // No conflict between the two; any other action is one.
+        Assert.Null(s.FindConflict(BindDevice.Controller, GameAction.OrbitalStrike, 0, "Pad:DpadLeft"));
+        Assert.Null(s.FindConflict(BindDevice.Controller, GameAction.FlipShoulder, 0, "Pad:DpadLeft"));
+        Assert.NotNull(s.FindConflict(BindDevice.Controller, GameAction.Melee, 0, "Pad:DpadLeft"));
+        // Rebinding the flip to a free input leaves the strike on D-pad left.
+        var free = Fresh();
+        Assert.True(free.Assign(BindDevice.Controller, GameAction.FlipShoulder, 0, "Pad:Guide"));
+        Assert.Equal(("Pad:Guide", "Pad:DpadLeft"), (free.Get(BindDevice.Controller, GameAction.FlipShoulder, 0), free.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0)));
+        // Review S1: a Swap with a used input never leaves Reload and the strike both on D-pad left (the next load would clear one): the strike follows the flip to RB, they share it there, nothing is lost.
+        Assert.True(s.Assign(BindDevice.Controller, GameAction.FlipShoulder, 0, "Pad:RightShoulder", ConflictChoice.Swap));
+        Assert.Equal(("Pad:RightShoulder", "Pad:DpadLeft", "Pad:RightShoulder"), (s.Get(BindDevice.Controller, GameAction.FlipShoulder, 0), s.Get(BindDevice.Controller, GameAction.Reload, 0), s.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0)));
+        var reloaded = BindingSet.FromJson(s.ToJson(), out var reloadNotes);
+        Assert.Empty(reloadNotes);
+        foreach (var a in ControlActions.All)
+            Assert.Equal(s.Get(BindDevice.Controller, a.Action, 0), reloaded.Get(BindDevice.Controller, a.Action, 0));
+        // The mirror: a Swap of the strike onto Melee's X hands D-pad left to Melee and takes the flip along to X.
+        var mirror = Fresh();
+        Assert.True(mirror.Assign(BindDevice.Controller, GameAction.OrbitalStrike, 0, "Pad:X", ConflictChoice.Swap));
+        Assert.Equal(("Pad:X", "Pad:DpadLeft", "Pad:X"), (mirror.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0), mirror.Get(BindDevice.Controller, GameAction.Melee, 0), mirror.Get(BindDevice.Controller, GameAction.FlipShoulder, 0)));
+        BindingSet.FromJson(mirror.ToJson(), out var mirrorNotes);
+        Assert.Empty(mirrorNotes);
+        // Every two-step sequence of Swaps or Replaces (4 actions x 10 pad inputs x 2 choices, twice) keeps the table legal and loses nothing at the next load (recheck R4).
+        var inputs = new[] { "Pad:A", "Pad:B", "Pad:X", "Pad:Y", "Pad:LeftShoulder", "Pad:RightShoulder", "Pad:DpadLeft", "Pad:DpadUp", "Pad:LT", "Pad:RT" };
+        var targets = new[] { GameAction.FlipShoulder, GameAction.OrbitalStrike, GameAction.Reload, GameAction.Melee };
+        var steps = (from t in targets from i in inputs from c in new[] { ConflictChoice.Swap, ConflictChoice.Replace } select (t, i, c)).ToList();
+        foreach (var first in steps)
+            foreach (var second in steps)
+            {
+                var t = Fresh();
+                t.Assign(BindDevice.Controller, first.t, 0, first.i, first.c);
+                t.Assign(BindDevice.Controller, second.t, 0, second.i, second.c);
+                AssertNoForbiddenDoubles(t, BindDevice.Controller);
+                var back2 = BindingSet.FromJson(t.ToJson(), out var n);
+                Assert.True(n.Count == 0, $"{first} then {second}: {string.Join(" ", n)}");
+                foreach (var a in ControlActions.All) Assert.Equal(t.Get(BindDevice.Controller, a.Action, 0), back2.Get(BindDevice.Controller, a.Action, 0));
+            }
+        // Giving D-pad left to a third action with Replace clears both (the player's choice).
+        var both = Fresh();
+        Assert.True(both.Assign(BindDevice.Controller, GameAction.Melee, 0, "Pad:DpadLeft", ConflictChoice.Replace));
+        Assert.Null(both.Get(BindDevice.Controller, GameAction.FlipShoulder, 0));
+        Assert.Null(both.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0));
+        // The shared default survives a save and a load.
+        var back = BindingSet.FromJson(Fresh().ToJson(), out var notes);
+        Assert.Empty(notes);
+        Assert.Equal(("Pad:DpadLeft", "Pad:DpadLeft"), (back.Get(BindDevice.Controller, GameAction.FlipShoulder, 0), back.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0)));
+        Assert.True(back.IsDefault(BindDevice.Controller));
+    }
+
+    [Fact]
+    public void The_mode_is_saved_with_the_bindings_and_reset_on_either_tab()
+    {
+        var s = Fresh();
+        Assert.True(s.SetMode(GameAction.FlipShoulder, ActionMode.Hold));
+        Assert.False(s.ModesDefault);
+        string json = s.ToJson();
+        Assert.Contains("\"modes\"", json);
+        Assert.Contains("\"FlipShoulder\": \"Hold\"", json);
+        var back = BindingSet.FromJson(json, out var notes);
+        Assert.Empty(notes);
+        Assert.Equal(ActionMode.Hold, back.Mode(GameAction.FlipShoulder));
+        Assert.Equal(ActionMode.Hold, back.Clone().Mode(GameAction.FlipShoulder));
+        // The file is kept while a mode differs, even with default bindings.
+        string dir = Path.Combine(Path.GetTempPath(), "controls-mode-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.Null(back.Save(dir));
+            Assert.True(File.Exists(Path.Combine(dir, BindingSet.FileName)));
+            Assert.Equal(ActionMode.Hold, BindingSet.Load(dir, out _).Mode(GameAction.FlipShoulder));
+            foreach (var device in new[] { BindDevice.Keyboard, BindDevice.Controller })
+            {
+                var r = back.Clone();
+                r.ResetDevice(device);
+                Assert.Equal(ActionMode.Toggle, r.Mode(GameAction.FlipShoulder));
+                Assert.True(r.ModesDefault);
+            }
+            var reset = back.Clone();
+            reset.SetMode(GameAction.FlipShoulder, ActionMode.Toggle);
+            Assert.Null(reset.Save(dir));
+            Assert.False(File.Exists(Path.Combine(dir, BindingSet.FileName)));   // all default again: the file goes
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+        // An unknown mode is Toggle, with a note.
+        var bad = BindingSet.FromJson("""{ "version": 3, "modes": { "FlipShoulder": "Sometimes" } }""", out var badNotes);
+        Assert.Equal(ActionMode.Toggle, bad.Mode(GameAction.FlipShoulder));
+        Assert.Single(badNotes);
+    }
+
+    [Fact]
+    public void An_old_controls_file_gets_c_and_dpad_left_where_free_and_toggle()
+    {
+        // A version 2 file (before the flip): the new actions take their defaults where the file leaves them free; the mode is Toggle.
+        var v2 = BindingSet.FromJson("""{ "version": 2, "keyboard": { "Reload": ["Key:K", null] }, "controller": { "Jump": ["Pad:A"] } }""", out var notes);
+        Assert.Empty(notes);
+        Assert.Equal("Key:C", v2.Get(BindDevice.Keyboard, GameAction.FlipShoulder, 0));
+        Assert.Equal("Pad:DpadLeft", v2.Get(BindDevice.Controller, GameAction.FlipShoulder, 0));
+        Assert.Equal("Pad:DpadLeft", v2.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0));
+        Assert.Equal(ActionMode.Toggle, v2.Mode(GameAction.FlipShoulder));
+        // A file that gave C or D-pad left to another action keeps them there; the new actions stay unbound, with a note each.
+        var taken = BindingSet.FromJson("""{ "version": 2, "keyboard": { "Grenade": ["Key:C", null] }, "controller": { "Weapon1": ["Pad:DpadLeft"] } }""", out var takenNotes);
+        Assert.Equal("Key:C", taken.Get(BindDevice.Keyboard, GameAction.Grenade, 0));
+        Assert.Null(taken.Get(BindDevice.Keyboard, GameAction.FlipShoulder, 0));
+        Assert.Equal("Pad:DpadLeft", taken.Get(BindDevice.Controller, GameAction.Weapon1, 0));
+        Assert.Null(taken.Get(BindDevice.Controller, GameAction.FlipShoulder, 0));
+        Assert.Null(taken.Get(BindDevice.Controller, GameAction.OrbitalStrike, 0));
+        Assert.Equal(3, takenNotes.Count);
+        // A real version 2 file written from today's defaults (no FlipShoulder, no OrbitalStrike, no modes) loads as the defaults.
+        var json = System.Text.Json.Nodes.JsonNode.Parse(Fresh().ToJson())!.AsObject();
+        json["version"] = 2;
+        json.Remove("modes");
+        foreach (var device in new[] { "keyboard", "controller" }) { json[device]!.AsObject().Remove("FlipShoulder"); json[device]!.AsObject().Remove("OrbitalStrike"); }
+        var loaded = BindingSet.FromJson(json.ToJsonString(), out var loadedNotes);
+        Assert.Empty(loadedNotes);
+        Assert.True(loaded.IsDefault(BindDevice.Keyboard) && loaded.IsDefault(BindDevice.Controller) && loaded.ModesDefault);
     }
 }
