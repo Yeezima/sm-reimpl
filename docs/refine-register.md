@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5185 spec table rows: **3928 tagged**, 822 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 975 rows of the changes document.
+Scanned 5190 spec table rows: **3933 tagged**, 822 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 978 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,16 +51,16 @@ Scanned 5185 spec table rows: **3928 tagged**, 822 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 161 | 149 | 29 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 468 | 462 | 174 | 157 | 0 |
+| General game design | 473 | 467 | 176 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3928** | 3592 | 2620 | 1169 | 37 |
+| **All areas** | **3933** | 3597 | 2622 | 1169 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2650 |
-| confidence: medium | 1325 |
+| kind: ours | 2655 |
+| confidence: medium | 1327 |
 | confidence: low | 1181 |
 | notes: ours | 518 |
 | kind: interpretation | 496 |
@@ -5206,7 +5206,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (468)
+### General game design (473)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5748,6 +5748,16 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-9A7250E7` | Colour | (1.0, 0.78, 0.32) on the sprites and the light (the effect player's tint: the tint's hue at each colour's brightest channel), the hot bolter yellow of the Warfront duel's flash (RGB 0..1) | kind: ours; confidence: medium | owner 2026-12-05 ("yellow"); the value ours | Colour: compare with SM1 by feel or video. Ours: (1.0, 0.78, 0.32) on the sprites and the light (the effect player's… | ☐ |
 | `R-6506F505` | Light reach and brightness | reach = the effect's `AttenEnd` 6 x the play scale: bolt pistol 4.08, bolter 4.8, Stalker 5.52, heavy bolter 7.2 (before: 6.0, 4.8, 3.2, 10); brightness the data's (intensity 1, energy 1.6, shown at least 0.1 s and fading), unchanged (m) | kind: ours; confidence: medium | the scaling ours | Light reach and brightness: compare with SM1 by measuring on a flat spot of the same map. Ours: reach = the effect's AttenEnd 6 x the play scale: bolt pistol 4.08… | ☐ |
 | `R-67222A28` | Where | Classic PvP Extended (the flags exactly `ContentExtras.All`, weather either way) and Warfront; not Faithful, not Musou Mode, not `--content weather` or any other list short of Extended; a build without added content never has it | kind: ours | owner 2026-12-05 | Where: compare with SM1 by feel or video. Ours: Classic PvP Extended (the flags exactly ContentExtras.All, weather… | ☐ |
+
+*Spec section: Added content: Classic Extended combat stims last 10 s (stims-1213, branch `claude/stims-1213`, lead 57, 2026-12-13; Extended profile only; load-time item change, in the config hash; no protocol, wire or extras-wire change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-3490A9BB` | Lifetime (Extended) | the data's lifetime + **5 s**: 10 s (Master-Crafted 12 s), from the release; every perk variant alike (Favor of the Armory keeps 10 s, both perks 12 s); the 6 s cooldown, the count and the multipliers stay the data's. Only the Extended profile (every flag of… (s) | kind: ours | owner 2026-12-13 ("5 seconds longer", "for classic pvp only"; "Classic Extended only") | Lifetime (Extended): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data's lifetime + 5 s: 10 s (Master-Crafted 12 s), from the… | ☐ |
+| `R-7F59B999` | Restore switch | `--old-stim-lifetime` on the server and every client: the data's 5 s / 7 s in Extended. A load parameter (`SimConfig.OldStimLifetime`, given to `GameplayTuning.LoadForMatch`; not hashed itself, the lifetimes are), so both sides need it. Not passed on to a… | kind: ours | ours (restore switch for an owner's change) | Restore switch: compare with SM1 by feel or video. Ours: --old-stim-lifetime on the server and every client: the data's 5 s /… | ☐ |
+| `R-0C4389B2` | Own stim time at a reconcile (Extended) | the general rule of section "Combat stims": while the 6 s cooldown runs `Lifetime - (Cooldown - GrenadeCooldown)`; past it the prediction's value, at most the tail `Lifetime - Cooldown` (Extended 4 s, Master-Crafted 6 s). Every profile: a record with **more**… (s) | kind: ours; confidence: medium | ours (engineering rule) | Own stim time at a reconcile (Extended): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the general rule of section "Combat stims": while the 6 s cooldown… | ☐ |
+| `R-5E5C0401` | Others' stim look | the data's `play_fx` effects of `actn_stims_activated` carry `lifetime` 5 (Master-Crafted entry 7) on the install (read with the effect catalogue, 2026-12-13), so each effect plays for the larger of its own lifetime and the stim's (`StimSpec.Lifetime`: 10 s… (s) | kind: ours; confidence: medium | install read (5 / 7); the max rule ours | Others' stim look: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data's play_fx effects of actn_stims_activated carry lifetime 5… | ☐ |
+| `R-79448C24` | Perk text | Master-Crafted Wargear's values line on an Extended page reads "lasts 10 s → 12 s" (`GameplayTuning.ForPerkText`, hook `ExtrasPerkText`); faithful and `--old-stim-lifetime` pages 5 s → 7 s | kind: ours | ours (the text follows the rules) | Perk text: compare with SM1 by feel or video. Ours: Master-Crafted Wargear's values line on an Extended page reads "lasts… | ☐ |
 
 *Spec section: Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change)*
 
@@ -6732,6 +6742,14 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-539E1CAF` | Kraken Bolts on the Extended bolter pierces one more player and takes the stronger of x1.4 and the data Kraken's armour multipliers, at the bolter's own rate and damage | the owner's (round 2 "pierces one more enemy and another +20% vs armour (+40% total)"; round 3 "At least the original (Recommended)": "Equipped Kraken uses the stronger of +40% or the data's 0.8 multiplier: about 20.3 per hit, never below Faithful's Kraken."); points + body cost and the bolter's rate and damage ours | 3 points; shield 0.8 / 0.8 on the install (x1.4 gives 0.7 / 0.707): 20.32 per hit | "Kraken Bolts equipped" | Kraken Bolts on the Extended bolter pierces one more player…: compare with SM1 by shooting through a crate or a line of players and counting who is hit. Ours: the owner's (round 2 "pierces one more enemy and another +20% vs… | ☐ |
 | `C-0B791D9D` | Both perks stay offered in every class, the customizer and the bot presets; the True Grit bolters keep the data's perk effects | the owner's ("We are not hiding them anymore"; "True grit should not have the effects ... built in") | the data's positions | "Perks in the lists", "Which bolters" | Both perks stay offered in every class, the customizer and…: compare with SM1 by feel or video. Ours: the owner's ("We are not hiding them anymore"; "True grit should not… | ☐ |
 | `C-29BEAE70` | The Ork Shoota keeps copying the data's bolter, not the Extended one | the owner's ("Keep the Shoota as is") | Shoota unchanged in Extended | "Ork Shoota" | The Ork Shoota keeps copying the data's bolter, not the…: compare with SM1 by feel or video. Ours: the owner's ("Keep the Shoota as is"). | ☐ |
+
+#### Combat stims last 5 s longer in Classic Extended (stims-1213, Extended profile, no flag of its own; spec "Added content: Classic Extended combat stims last 10 s")
+
+| ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-ECF4A09D` | Combat stims last 5 s longer in Classic PvP Extended (base and Master-Crafted); the faithful profile, Musou and Warfront keep the data's | the owner's (the 5 s and the Classic-only rule); Extended only the owner's plan answer; adding to every perk variant ours | 10 s (data 5 s), Master-Crafted 12 s (data 7 s); cooldown 6 s, count and multipliers unchanged; Warfront 15 s / 21 s as before; `--old-stim-lifetime` restores 5 s / 7 s | "Lifetime (Extended)" | Combat stims last 5 s longer in Classic PvP Extended (base…: compare with SM1 by feel or video. Ours: the owner's (the 5 s and the Classic-only rule); Extended only the… | ☐ |
+| `C-3E1FD668` | Others' stim effects play for the stim's lifetime when it is longer than the data's effect lifetime | ours (the data's `play_fx` lifetime is 5 s / 7 s, so the look would end halfway) | 10 s in Extended; the data's 5 s elsewhere | "Others' stim look" | Others' stim effects play for the stim's lifetime when it…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (the data's play_fx lifetime is 5 s / 7 s, so the look would end… | ☐ |
+| `C-3EAF2584` | A stim pickup during the stim's tail keeps the own client's stim time | ours (engineering rule; every profile) | the tail is `Lifetime - Cooldown`: Extended 4 s / 6 s, faithful Master-Crafted 1 s | "Own stim time at a reconcile (Extended)" | A stim pickup during the stim's tail keeps the own client's…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (engineering rule; every profile). | ☐ |
 
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 

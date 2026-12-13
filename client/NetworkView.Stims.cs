@@ -114,11 +114,14 @@ public partial class NetworkView
         }
         if (NoStims || _fx is null || _catalogue?.Thrown.GetValueOrDefault(wargear) is not { } fx) return;
         int id = s.PlayerId;
+        float stimLife = StimOf(s)?.Lifetime ?? 0f;
         foreach (var p in StimPlays(fx, own ? s : null))
         {
             if (StimPlace(id, p.Marker) is not { } place) continue;
             string marker = p.Marker;
-            if (_fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => StimPlace(id, marker) : null, p.Lifetime) is { } played)
+            // stims-1213: the data's play_fx lifetime is 5 s (Master-Crafted 7 s); Classic Extended's stims last 10 s / 12 s, so the effects last the stim's lifetime when it is longer
+            // (the faithful profile, Musou and Warfront: the data's lifetime equals the stim's, unchanged; Musou's x3 is not applied here, as before).
+            if (_fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => StimPlace(id, marker) : null, MathF.Max(p.Lifetime, stimLife)) is { } played)
             {
                 _stimFx++;
                 if (_stimTracks.TryGetValue(id, out var track)) { track.Effects.RemoveAll(e => e.Age > e.Life); track.Effects.Add(played); }

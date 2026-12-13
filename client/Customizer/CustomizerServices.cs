@@ -114,7 +114,7 @@ public sealed partial class CustomizerServices
             var content = Content;
             var known = _perkCache;
             if (known is not null && known.Content == content && ReferenceEquals(known.Data, data)) return known.Map;
-            var map = PerkStatuses.Of(GameplayTuning.ForPerkText(data, content, _oldBolterPerks));
+            var map = PerkStatuses.Of(GameplayTuning.ForPerkText(data, content, _oldBolterPerks, _oldStimLifetime));
             _perkCache = new PerkCache(content, data, map);
             return map;
         }
@@ -125,6 +125,8 @@ public sealed partial class CustomizerServices
     volatile PerkCache? _perkCache;
     /// <summary>The client's <c>--old-bolter-perks</c> (the match would load with it), read once on the main thread in the constructor.</summary>
     readonly bool _oldBolterPerks;
+    /// <summary>stims-1213: the client's <c>--old-stim-lifetime</c> (Master-Crafted Wargear's stim line on an Extended page then says the data's 5 s → 7 s), read with <see cref="_oldBolterPerks"/>.</summary>
+    readonly bool _oldStimLifetime;
     public string? Error { get; private set; }
     public bool Ready => Catalog is not null && Session is not null && Config is not null;
     public bool Failed => Error is not null;
@@ -177,6 +179,7 @@ public sealed partial class CustomizerServices
         SmClient.FrontEnd.OptionsHost.Apply(Settings.Options);   // ui/menu-rebuild: the saved options, from the first frame
         Previews = new PreviewAssets(this);
         _oldBolterPerks = OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch);   // before the load: the worker reads it
+        _oldStimLifetime = OS.GetCmdlineUserArgs().Contains(GameplayTuning.OldStimLifetimeSwitch);
         LoadTask = Task.Run(Load);
     }
 
@@ -196,7 +199,7 @@ public sealed partial class CustomizerServices
             var session = ProfileSession.Open(catalog.For(ContentExtras.Autocannon), Store);
             lock (Notes) { Notes.AddRange(notes); Notes.AddRange(tuning.Notes); }
             var firstContent = Content;
-            _perkCache = new PerkCache(firstContent, tuning.Config, PerkStatuses.Of(GameplayTuning.ForPerkText(tuning.Config, firstContent, _oldBolterPerks)));   // the first page's text, read on the worker
+            _perkCache = new PerkCache(firstContent, tuning.Config, PerkStatuses.Of(GameplayTuning.ForPerkText(tuning.Config, firstContent, _oldBolterPerks, _oldStimLifetime)));   // the first page's text, read on the worker
             _perkData = tuning.Config;
             Config = tuning.Config;
             lock (_viewLock)
