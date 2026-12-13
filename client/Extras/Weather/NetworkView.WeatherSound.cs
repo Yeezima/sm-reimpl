@@ -53,7 +53,7 @@ public partial class NetworkView
             foreach (var strike in _wxThunder.Step(st.Elapsed, st.Span))
             {
                 _wxRig?.PlayThunder(strike);
-                if (LogSound("weather")) { var (vdb, cents) = SmClient.Extras.Weather.WeatherThunderSynth.Variation(strike.Seed); GD.Print($"weather thunder: {(strike.Near ? "near" : "far")} roll at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike (about {SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay):0} m), {SmClient.Extras.Weather.WeatherThunderSynth.DistanceDb(SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay)) + vdb:+0.0;-0.0} dB {cents:+0;-0} cents{(_wxRig is { } r ? $"; last render {r.LastRenderMs:F0} ms, {r.LastRenderBytes / 1024} KB{(r.ThunderDropped > 0 ? $", {r.ThunderDropped} dropped (late, stale or cache full)" : "")}" : "")}"); }
+                if (LogSound("weather")) { var (vdb, cents) = SmClient.Extras.Weather.WeatherThunderSynth.Variation(strike.Seed); GD.Print($"weather thunder: {(strike.Near ? "near" : "far")} roll at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike (about {SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay):0} m), {SmClient.Extras.Weather.WeatherThunderSynth.DistanceDb(SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay)) + vdb:+0.0;-0.0} dB {cents:+0;-0} cents{(_wxRig is { } r ? $"; last render {r.LastRenderMs:F0} ms, {r.LastRenderBytes / 1024} KB{(r.ThunderDropped > 0 ? $", {r.ThunderDropped} lost (late, failed or cache full when due)" : "")}{(r.ThunderEvicted > 0 ? $", {r.ThunderEvicted} evicted unplayed (harmless)" : "")}" : "")}"); }
             }
         }
 

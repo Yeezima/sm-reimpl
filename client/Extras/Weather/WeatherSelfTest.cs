@@ -122,6 +122,14 @@ public sealed partial class WeatherSelfTest : Node
             lf.Update(lfSt, lfSt.Intensity, new Vector3(36f, 1.7f + 45f, 0f), 45f);   // a floor 45 m off the reference (a far teleport, a reference taken while spectating): taken again
             Check("canopy (recheck 2, 3): the layout height is taken again when the player's floor is more than 30 m from it (the emitters restart), and the cull boxes reach 250 m", lf.Reanchors >= 1 && Math.Abs(lf.GroundLayoutRef - 45f) < 0.6f && Math.Abs(before - lf.GroundLayoutRef) > WeatherRig.ReanchorM
                 && lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.VisibilityAabb.Size.Y >= 2f * WeatherRig.GroundShiftM, $"{before} -> {lf.GroundLayoutRef}");
+            // recheck 4 P1: the rig keeps the stopped emitters of an earlier preset; a re-anchor under the Ash Squall must not switch the Low Fog back on
+            int re0 = lf.Reanchors;
+            lf.Update(sq, sq.Intensity, new Vector3(36f, 1.7f + 45f, 0f), 45f);
+            bool fogOffBefore = lf.GetNodeOrNull<CpuParticles3D>("LowFog") is not { Emitting: true };
+            lf.Update(sq, sq.Intensity, new Vector3(36f, 1.7f, 0f), 0f);   // back down 45 m: taken again
+            var dustLf = lf.GetNodeOrNull<CpuParticles3D>("AshDust");
+            Check("canopy (recheck 4 P1): a re-anchor restarts only the emitters in use, so the Low Fog of an earlier preset stays off under the Ash Squall", lf.Reanchors == re0 + 1 && fogOffBefore && lf.GetNodeOrNull<CpuParticles3D>("LowFog") is not { Emitting: true } && dustLf is { Emitting: true },
+                $"reanchors {re0} -> {lf.Reanchors}, fog off before {fogOffBefore}, fog emitting {lf.GetNodeOrNull<CpuParticles3D>("LowFog")?.Emitting}, dust emitting {dustLf?.Emitting}");
         }
         foreach (var code in new[] { WeatherField.ShaderCode(WeatherField.Kind.Streak), WeatherField.ShaderCode(WeatherField.Kind.Dot, true), WeatherField.ShaderCode(WeatherField.Kind.Ember), WeatherGroundMaterial.Code(true, true), WeatherGroundMaterial.Code(false, false) })
             if (!code.Contains("canopy_at(")) { Check("canopy: every weather shader reads the canopy", false, code[..60]); break; }
@@ -318,11 +326,21 @@ public sealed partial class WeatherSelfTest : Node
                 $"players {rollsBefore} -> {after}, first {first:F1} dB, second {second:F1} dB (undamped {undamped:F1})");
             GD.Print($"SELFTEST INFO thunder: last render {storm.LastRenderMs:F0} ms, {storm.LastRenderBytes / 1024} KB of PCM (one roll, one worker)");
             // recheck 3 T1: rolls asked for ahead that never come due (a preset change, a clock jump) are evicted, so the cache never fills and silences later thunder
-            int dropped0 = storm.ThunderDropped;
-            foreach (var s in WeatherPlan.StrikesIn(1300, 3000)) storm.PrefetchThunder(s);
-            storm.PruneThunder(1e6);
-            storm.PlayThunder(strikes[2]); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
-            Check("thunder (recheck 3): stale rolls are evicted and counted, a later strike still plays", storm.ThunderDropped > dropped0 && storm.LastRollDb > WeatherRig.SilentDb, $"dropped {dropped0} -> {storm.ThunderDropped}");
+            // recheck 4 P2 and P5: exact counts, so the check fails if the eviction or the accounting breaks
+            int dropped0 = storm.ThunderDropped, evicted0 = storm.ThunderEvicted, held0 = storm.ThunderHeld;
+            var ahead = WeatherPlan.StrikesIn(1300, 3000);
+            int asked = 0; foreach (var s in ahead) { if (asked == WeatherRig.ThunderPrefetchMax - held0) break; storm.PrefetchThunder(s); asked++; }
+            int heldFull = storm.ThunderHeld;
+            storm.PrefetchThunder(ahead[asked]);                 // a full cache refuses a prefetch: not a loss
+            int droppedAfterRefusal = storm.ThunderDropped;
+            storm.PlayThunder(strikes[2]);                       // a sound that arrives while the cache is full: a loss
+            int droppedFullDue = storm.ThunderDropped;
+            storm.PruneThunder(1e6);                             // every held roll is far behind this clock and never came due: evicted, not lost
+            int evicted = storm.ThunderEvicted - evicted0, heldAfter = storm.ThunderHeld, started0 = storm.ThunderStarted;
+            storm.PlayThunder(strikes[3]); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
+            Check("thunder (recheck 3, 4): stale rolls are evicted (counted apart, not as lost), a strike due while the cache is full counts as lost, a refused prefetch does not, and a later strike plays",
+                asked > 0 && heldFull == WeatherRig.ThunderPrefetchMax && droppedAfterRefusal == dropped0 && droppedFullDue == dropped0 + 1 && evicted == heldFull && heldAfter == 0 && storm.ThunderStarted == started0 + 1 && storm.ThunderDropped == dropped0 + 1,
+                $"held {held0} -> {heldFull} -> {heldAfter}, dropped {dropped0} -> {droppedAfterRefusal} -> {droppedFullDue} -> {storm.ThunderDropped}, evicted {evicted}, started {started0} -> {storm.ThunderStarted}");
         }
         var stormStart = WeatherClock.At(WeatherId.Thunderstorm, 0.2);
         storm.Update(stormStart, stormStart.Intensity, Vector3.Zero);   // the weather finish: the storm is full the moment it starts

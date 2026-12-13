@@ -53,7 +53,13 @@ public sealed partial class WeatherRig
         {
             bool again = !float.IsNaN(_groundRef);
             _groundRef = MathF.Round(floorNow);
-            if (again) { _splash?.Restart(); _mist?.Restart(); _fog?.Restart(); _dust?.Restart(); Reanchors++; }   // recheck 3 F4: the live particles were laid out on the old height; the emitters start again (fog and dust preprocess a full life, so they refill at once)
+            if (again)
+            {
+                // recheck 3 F4: the live particles were laid out on the old height; the emitters start again (fog and dust preprocess a full life, so they refill at once). Recheck 4 P1: only the ones emitting now, because
+                // Restart() also switches an emitter on, and the rig keeps the stopped emitters of earlier presets (a Low Fog bank must not reappear in an Ash Squall after a 30 m fall)
+                foreach (var p in new[] { _splash, _mist, _fog, _dust }) if (p is { Emitting: true }) p.Restart();
+                Reanchors++;
+            }
         }
         return _groundRef;
     }
