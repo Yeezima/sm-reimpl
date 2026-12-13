@@ -76,6 +76,7 @@ public partial class NetworkView
             {
                 case GameAction.Use: if (!_padUseBlocked) _padInteractLatched = true; break;
                 case GameAction.ZoomCycle: ZoomCyclePressed(); break;   // the zoom cycle (the steps of the scoped weapons; zoom-steps-1201, NetworkView.Camera.cs)
+                case GameAction.FlipShoulder: ShoulderPadPress(code); break;   // camera-flip-1213: a press latched for the camera's next frame (a tap within one frame still flips; NetworkView.Camera.cs)
                 case GameAction.Weapon1 or GameAction.Weapon2 or GameAction.Weapon3 or GameAction.NextWeapon: _latch.Press(button); _latch.Release(button); break;   // one tick (the simulation acts on the press edge)
             }
         }

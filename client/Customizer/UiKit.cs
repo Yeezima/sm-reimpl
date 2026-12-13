@@ -246,6 +246,16 @@ public static partial class UiKit
     }
 
     /// <summary>
+    /// The FOV CAMERA SHIFT row (camera-flip-1213, ours; owner 2026-12-13): a factor from 0.00x to 3.00x (step 0.05; 1.00x is the shift of before) on how far the camera moves right as the field of view
+    /// widens (<see cref="FovMath.CameraShift(float, float)"/>), applied live and saved by <paramref name="save"/>. The page rests it while FIELD OF VIEW is at the original view.
+    /// </summary>
+    public static MenuSlider FovShiftRow(float saved, Action<float> save)
+    {
+        const string tip = "How far the camera moves to the side as the field of view widens, as a factor on the game's own shift. 1.00x is the default; 0.00x keeps the camera where the original view has it. No effect at the original field of view.";
+        return new MenuSlider("FOV camera shift", FovMath.ShiftFactorMinimum, FovMath.ShiftFactorMaximum, FovMath.ShiftFactorStep, FovMath.ClampShiftFactor(saved), v => $"{v:F2}x", v => save(FovMath.ClampShiftFactor((float)v)), "FovShiftSlider", tip);
+    }
+
+    /// <summary>
     /// The mouse sensitivity row (ui/mouse-sensitivity, a client convenience: ours): a slider from 0.1x to 3.0x (step 0.05; 1.0x is the original feel) on the mouse look, applied live and saved by
     /// <paramref name="save"/>. Focusable, so a controller's left / right changes it.
     /// </summary>
