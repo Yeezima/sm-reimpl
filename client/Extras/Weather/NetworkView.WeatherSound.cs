@@ -50,10 +50,11 @@ public partial class NetworkView
             foreach (var strike in _wxThunder.Step(st.Elapsed, st.Span))
             {
                 bool played = false;
-                if (!strike.Near) played = WeatherPostInstall(WxThunderEvent, WxFarThunderGainDb, ThunderPoint(strike.Seed), "far thunder");
-                if (!played) _wxRig?.PlayRumble(strike.Seed, strike.Near);
-                else _wxRig?.PlayRumble(strike.Seed, false, -12f);   // a quiet low layer under the install's own, so the roll never thins out
-                if (LogSound("weather")) GD.Print($"weather thunder: {(strike.Near ? "near (procedural)" : played ? "far via " + WxThunderEvent : "far (procedural)")} at {st.Elapsed:F1}s");
+                var (jitterDb, cents) = WeatherThunderVariation(strike.Seed);   // weather-ground-1213: each roll its own level (0 to -4 dB, never louder than before) and pitch (-250 to +100 cents), the same on every client
+                if (!strike.Near) played = WeatherPostInstall(WxThunderEvent, WxFarThunderGainDb + jitterDb, ThunderPoint(strike.Seed), "far thunder", cents);
+                if (!played) _wxRig?.PlayRumble(strike.Seed, strike.Near, jitterDb, cents);
+                else _wxRig?.PlayRumble(strike.Seed, false, -12f + jitterDb, cents);   // a quiet low layer under the install's own, so the roll never thins out
+                if (LogSound("weather")) GD.Print($"weather thunder: {(strike.Near ? "near (procedural)" : played ? "far via " + WxThunderEvent : "far (procedural)")} at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike, {jitterDb:+0.0;-0.0} dB {cents:+0;-0} cents");
             }
         }
 
@@ -87,6 +88,14 @@ public partial class NetworkView
         else if (_wxGritOn) WeatherGritStop();
     }
 
+    /// <summary>A strike's thunder variation from its seed (pure): a level offset of 0 to -4 dB and a pitch offset of -250 to +100 cents.</summary>
+    public static (float Db, float Cents) WeatherThunderVariation(uint seed)
+    {
+        uint a = unchecked(seed * 2654435761u ^ 0x68E31DA4u), b = unchecked((seed ^ 0xB5297A4Du) * 0x1B56C4E9u);
+        a ^= a >> 15; b ^= b >> 13;
+        return (-4f * (a % 1000u) / 999f, -250f + 350f * (b % 1000u) / 999f);
+    }
+
     Vector3 ThunderPoint(uint seed)
     {
         float angle = (seed % 628) / 100f;
@@ -95,14 +104,14 @@ public partial class NetworkView
     }
 
     /// <summary>Posts an install event once on a one-shot emitter at <paramref name="at"/>; false when the bank has no such event or nothing sounded (the caller falls back to the procedural sound).</summary>
-    bool WeatherPostInstall(string eventName, float gainDb, Vector3 at, string what)
+    bool WeatherPostInstall(string eventName, float gainDb, Vector3 at, string what, float pitchCents = 0f)
     {
         if (_sound is null || _audio is not { } audio || !audio.HasEvent(eventName)) return false;
         var emitter = new SoundEmitter { Position = at, OneShot = true, Label = "weather " + what };
         _wxOneShots.RemoveAll(e => !_sound.HasVoices(e));   // the ones whose voices ended are forgotten
         _wxOneShots.Add(emitter);
         gainDb += WeatherShelterMix.InstallThunderDb(_wxShelter.Level);   // W4: duller and quieter under cover
-        var play = _sound.Post(eventName, emitter, offset: new VoiceOffset(gainDb), once: true);
+        var play = _sound.Post(eventName, emitter, offset: new VoiceOffset(gainDb, pitchCents), once: true);
         bool ok = play is { Voices.Count: > 0 };
         if (LogSound("weather")) GD.Print($"weather sound: {what} via {eventName} voices {play?.Voices.Count ?? 0} at {gainDb:0} dB");
         return ok;

@@ -15,20 +15,24 @@ namespace SmClient.Extras.Weather;
 /// </summary>
 public sealed partial class WeatherRig : Node3D
 {
-    /// <summary>Rain streaks in the near field (a 24 m box, falling 25 m/s), in the far field (an 80 m box, 23 m/s, thinner and fainter), ground splashes and mist puffs, each at the High lighting preset; the others scale them.</summary>
-    public const int RainNearCount = 1300, RainFarCount = 600, SplashCount = 260, MistCount = 28;
+    /// <summary>
+    /// Rain streaks in the near field (a 24 m wide box, falling 25 m/s), in the far field (an 80 m box, 23 m/s, thinner and fainter), ground splashes and mist puffs, each at the High lighting preset; the others scale them.
+    /// Weather-ground-1213: the near box is 32 m tall (was 24) and the far one 48 m (was 28) so they reach the ground below a ledge; their counts rise with the volume (x4/3: 1300 to 1733, x12/7: 600 to 1029) so the drops per cubic
+    /// metre are today's.
+    /// </summary>
+    public const int RainNearCount = 1733, RainFarCount = 1029, SplashCount = 260, MistCount = 28;
     /// <summary>The loudest the rain hiss gets, in dB, at the peak of Rain.</summary>
     public const float LoudestDb = -22f, SilentDb = -60f;
     /// <summary>The loudest the wind bed gets (dB), the loudest a far and a near thunder gets (dB, procedural; the install's own are posted by the view at their own level offset).</summary>
     public const float WindLoudestDb = -20f, FarThunderDb = -20f, NearThunderDb = -14f;
     /// <summary>Ash flecks at the High preset (the dense emitter; the warning's emitter is a fifth of it), embers at the High preset.</summary>
-    public const int AshCount = 2400, EmberCount = 70;   // repair 2: the grit streaks at High (repair 1's 1300 dots and W2's 800 read as a few specks); the soft flakes are a fifth of it
+    public const int AshCount = 2400, EmberCount = 140;   // weather-ground-1213: the embers' 20 m box (was 10 m, 70 embers) keeps their density   // repair 2: the grit streaks at High (repair 1's 1300 dots and W2's 800 read as a few specks); the soft flakes are a fifth of it
 
     WeatherField? _rain, _rainFar;   // rain motion (series 37): world-anchored fields wrapped round the camera, not emitters
     CpuParticles3D? _splash, _mist;
     ShaderMaterial? _rainMaterial => _rain?.Material;
     ShaderMaterial? _rainFarMaterial => _rainFar?.Material;
-    StandardMaterial3D? _splashMaterial, _mistMaterial;
+    ShaderMaterial? _splashMaterial, _mistMaterial;   // weather-ground-1213: WeatherGroundMaterial (each particle on its own column's canopy)
     AudioStreamPlayer? _hiss;
 
     /// <summary>The full-flash setting (the player's option, set by the view): a thunder strike's glow is then the brighter pulse.</summary>
@@ -83,7 +87,7 @@ public sealed partial class WeatherRig : Node3D
     void ApplyTrim()
     {
         Set(_rain, RainNearCount, NearFloor); Set(_rainFar, RainFarCount, FarFloor); Set(_splash, SplashCount, SplashFloor); Set(_mist, MistCount, MistFloor);
-        Set(_ashWarn, (int)(AshCount * 0.2f), AshWarnFloor, scale: false); Set(_ashMain, AshCount, AshMainFloor); Set(_embers, EmberCount, EmberFloor); Set(_fog, FogCount, FogFloor); Set(_dust, DustCount, DustFloor);
+        Set(_ashWarn, (int)(AshCount * 0.2f * FlakeVolumeScale), AshWarnFloor, scale: false); Set(_ashMain, AshCount, AshMainFloor); Set(_embers, EmberCount, EmberFloor); Set(_fog, FogCount, FogFloor); Set(_dust, DustCount, DustFloor);
         void Set(GeometryInstance3D? layer, int baseCount, int floor, bool scale = true)
         {
             if (layer is null) return;
@@ -94,9 +98,9 @@ public sealed partial class WeatherRig : Node3D
     }
 
     /// <summary>The floors of each layer's count (the smallest it ever gets, at any preset and any trim).</summary>
-    public const int NearFloor = 120, FarFloor = 60, SplashFloor = 60, MistFloor = 10, AshWarnFloor = 20, AshMainFloor = 60, EmberFloor = 24;
+    public const int NearFloor = 160, FarFloor = 103, SplashFloor = 60, MistFloor = 10, AshWarnFloor = 53, AshMainFloor = 60, EmberFloor = 48;   // weather-ground-1213: the taller boxes' floors scaled with their counts (near x4/3, far x12/7, flakes x8/3, embers x2)
 
-    public bool Raining => _rain is { Emitting: true } || (_rainFar is { Emitting: true } && Shelter >= WeatherShelterMix.NearOffAbove);
+    public bool Raining => _rain is { Emitting: true } || (_rainFar is { Emitting: true } && (Shelter >= WeatherShelterMix.NearOffAbove || CanopyActive));
     public bool Splashing => _splash is { Emitting: true };
 
     /// <summary>The rain-count scale of the graphics settings in use (0.25 to 1.2).</summary>
@@ -129,8 +133,11 @@ public sealed partial class WeatherRig : Node3D
         float wind = WeatherPlan.Wind(st.Id, i, st.Elapsed);
         float rainShare = WeatherPlan.RainShare(st.Id, i);
         bool rain = rainShare > 0.02f;
-        float near = WeatherShelterMix.NearAlpha(Shelter), far = WeatherShelterMix.FarAlpha(Shelter);
-        bool nearOn = rain && Shelter < WeatherShelterMix.NearOffAbove;   // under cover the near layers have stopped; the far layer keeps raining outside its hole
+        bool canopy = CanopyActive;   // weather-ground-1213: with the canopy each drop knows its own column's roof, so nothing is switched off under cover (the rain outside stays visible); without it, W4's per-viewer switches
+        float near = canopy ? 1f : WeatherShelterMix.NearAlpha(Shelter), far = canopy ? 1f : WeatherShelterMix.FarAlpha(Shelter);
+        bool nearOn = rain && (canopy || Shelter < WeatherShelterMix.NearOffAbove);   // under cover the near layers have stopped; the far layer keeps raining outside its hole
+        float fallback = groundY ?? cameraAt.Y - 1.8f;
+        PlaceBoxes(cameraAt, fallback);
         if (rain) EnsureRain();
         MixShelter();
         if (_rain is not null && !rain)
@@ -158,19 +165,19 @@ public sealed partial class WeatherRig : Node3D
             var haze = SceneHaze();
             SetStreak(_rainMaterial, dir, RainTint(new Color(0.74f, 0.80f, 0.90f), haze), (0.16f + 0.42f * rainShare) * near);
             SetStreak(_rainFarMaterial, dir, RainTint(new Color(0.70f, 0.76f, 0.86f), haze), (0.08f + 0.24f * rainShare) * far);
-            float ground = groundY ?? cameraAt.Y - 1.8f;
+            float ground = fallback;
             if (_splash is not null)
             {
                 _splash.Emitting = nearOn;
                 _splash.GlobalPosition = new Vector3(cameraAt.X + lead.X * SplashLeadSeconds, ground + 0.03f, cameraAt.Z + lead.Z * SplashLeadSeconds);
-                if (_splashMaterial is not null) _splashMaterial.AlbedoColor = new Color(0.85f, 0.9f, 1f, (0.20f + 0.35f * rainShare) * near);
+                if (_splashMaterial is not null) { WeatherGroundMaterial.SetTint(_splashMaterial, new Color(0.85f, 0.9f, 1f, (0.20f + 0.35f * rainShare) * near)); WeatherGroundMaterial.SetCanopy(_splashMaterial, Canopy, ground); }   // weather-ground-1213: each splash on its own column's canopy
             }
             if (_mist is not null)
             {
                 _mist.Emitting = nearOn;
                 _mist.GlobalPosition = new Vector3(cameraAt.X, ground + 0.5f, cameraAt.Z);
                 _mist.Direction = new Vector3(MathF.Cos(yaw), 0f, MathF.Sin(yaw));
-                if (_mistMaterial is not null) _mistMaterial.AlbedoColor = new Color(0.62f, 0.68f, 0.76f, (0.03f + 0.06f * rainShare) * near);
+                if (_mistMaterial is not null) { WeatherGroundMaterial.SetTint(_mistMaterial, new Color(0.62f, 0.68f, 0.76f, (0.03f + 0.06f * rainShare) * near)); WeatherGroundMaterial.SetCanopy(_mistMaterial, Canopy, ground); }
             }
         }
         if (_hiss is not null)
@@ -229,7 +236,7 @@ public sealed partial class WeatherRig : Node3D
     void FarHole()
     {
         if (_rainFar is null) return;
-        bool hole = _farHole ? Shelter > 0.2f : Shelter > WeatherShelterMix.HoleAbove;
+        bool hole = !CanopyActive && (_farHole ? Shelter > 0.2f : Shelter > WeatherShelterMix.HoleAbove);   // weather-ground-1213: with the canopy no dry ring (each column knows its own roof)
         if (hole == _farHole) return;
         _farHole = hole;
         _rainFar.SetHole(hole ? WeatherShelterMix.FarHoleRadiusM + WeatherField.HoleSoftM : 0f, hole ? FarRingM : WeatherField.RingOff);   // rain motion: the ring is the field's own dry middle, drawn in the shader: no far drop within W4's 14 m (the fade runs 14 to 16 m), out to 44 m, its radii easing over 0.5 s
@@ -297,23 +304,16 @@ public sealed partial class WeatherRig : Node3D
         {
             // rain motion (series 37): each layer is a wrapped world field (WeatherField), the same drops per cubic metre as the emitters had round eye level (their counts over the column they fell through)
             _rain = new WeatherField("Rain", WeatherField.Kind.Streak, Capacity(RainNearCount, NearFloor), Count(RainNearCount, NearFloor), NearBox, new Vector2(StreakWidthM, 0.8f), 0.7f, 1.3f, 1.2f, 0f, 0x52A1)   // a streak is the speed times a 0.03 s shutter; the soft profile across it is the shader's
-            { Position = new Vector3(0f, NearCentreM, 0f) };
+            { Position = new Vector3(0f, NearCentreM, 0f), Canopy = Canopy };
+            _rain.SetCanopyShape(RainCanopySoftM, 0.4f * 1.3f);   // a streak's lowest point is half its longest length under its middle
             SetStreak(_rain.Material, new Vector3(0.10f, -1f, 0.04f), new Color(0.74f, 0.80f, 0.90f), 0.2f);
             AddChild(_rain);
             _rainFar = new WeatherField("RainFar", WeatherField.Kind.Streak, Capacity(RainFarCount, FarFloor), Count(RainFarCount, FarFloor), FarBox, new Vector2(StreakFarWidthM, 0.6f), 0.7f, 1.4f, 3f, 0f, 0x52A2)
-            { Position = new Vector3(0f, FarCentreM, 0f) };
+            { Position = new Vector3(0f, FarCentreM, 0f), Canopy = Canopy };
+            _rainFar.SetCanopyShape(RainCanopySoftM, 0.3f * 1.4f);
             SetStreak(_rainFar.Material, new Vector3(0.10f, -1f, 0.04f), new Color(0.70f, 0.76f, 0.86f), 0.1f);
             AddChild(_rainFar);
-            _splashMaterial = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                AlbedoColor = new Color(0.85f, 0.9f, 1f, 0.4f),
-                AlbedoTexture = SoftDot(),
-                VertexColorUseAsAlbedo = true,
-            };
+            _splashMaterial = WeatherGroundMaterial.Make(new Color(0.85f, 0.9f, 1f, 0.4f), SoftDot(), proximity: false, fogDisabled: false);
             var splashRamp = new Gradient();
             splashRamp.SetColor(0, new Color(1f, 1f, 1f, 1f));
             splashRamp.SetColor(1, new Color(1f, 1f, 1f, 0f));
@@ -336,19 +336,10 @@ public sealed partial class WeatherRig : Node3D
                 ColorRamp = splashRamp,
                 Mesh = new QuadMesh { Size = new Vector2(0.07f, 0.07f), Material = _splashMaterial },
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                VisibilityAabb = new Aabb(new Vector3(-16f, -1f, -16f), new Vector3(32f, 4f, 32f)),
+                VisibilityAabb = new Aabb(new Vector3(-16f, -GroundShiftM, -16f), new Vector3(32f, 4f + 2f * GroundShiftM, 32f)),   // weather-ground-1213: the shader moves each splash to its column's canopy, up to GroundShiftM either way
             };
             AddChild(_splash);
-            _mistMaterial = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                AlbedoColor = new Color(0.62f, 0.68f, 0.76f, 0.08f),
-                AlbedoTexture = SoftDot(),
-                VertexColorUseAsAlbedo = true,
-            };
+            _mistMaterial = WeatherGroundMaterial.Make(new Color(0.62f, 0.68f, 0.76f, 0.08f), SoftDot(), proximity: false, fogDisabled: false, stepM: MistStepM);
             var mistRamp = new Gradient();
             mistRamp.SetColor(0, new Color(1f, 1f, 1f, 0f));
             mistRamp.SetColor(1, new Color(1f, 1f, 1f, 0f));
@@ -372,7 +363,7 @@ public sealed partial class WeatherRig : Node3D
                 ColorRamp = mistRamp,
                 Mesh = new QuadMesh { Size = new Vector2(3.0f, 3.0f), Material = _mistMaterial },
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                VisibilityAabb = new Aabb(new Vector3(-20f, -2f, -20f), new Vector3(40f, 6f, 40f)),
+                VisibilityAabb = new Aabb(new Vector3(-20f, -2f - GroundShiftM, -20f), new Vector3(40f, 6f + 2f * GroundShiftM, 40f)),
             };
             AddChild(_mist);
         }
@@ -389,8 +380,21 @@ public sealed partial class WeatherRig : Node3D
     /// Rain motion (series 37): the near and far rain fields' boxes round the camera (m, full size), their middles' heights over the camera (m) and their fall speeds (m/s, the mean of the old emitters' 22 to 28 and 20 to 26).
     /// The near box spans 13 m over the camera to 11 m under it and the far one 16 m over to 12 m under, the column the old emitters' drops fell through at rest; the counts are unchanged, so the drops per cubic metre are too.
     /// </summary>
-    public static readonly Vector3 NearBox = new(24f, 24f, 24f), FarBox = new(80f, 28f, 80f);
+    public static readonly Vector3 NearBox = new(24f, 32f, 24f), FarBox = new(80f, 48f, 80f);
     public const float NearCentreM = 1f, FarCentreM = 2f, NearFallSpeed = 25f, FarFallSpeed = 23f;
+    /// <summary>
+    /// Weather-ground-1213: the drawn top of each rain box over the camera (m; today's: 13 and 16), the least a box reaches under the camera (m; today's 11 and 12), and the top's fade (m; today's face fade). The bottom follows the
+    /// lowest canopy round the camera (<see cref="WeatherFieldWrap.BoxBottomOffset"/>), so near rain reaches 19 m and far rain 32 m under the camera.
+    /// </summary>
+    public const float NearTopOverM = 13f, NearUnderM = 11f, NearTopSoftM = 1.8f, FarTopOverM = 16f, FarUnderM = 12f, FarTopSoftM = 2.1f;
+    /// <summary>The rain's fade over the canopy (m) where it lands.</summary>
+    public const float RainCanopySoftM = 0.3f;
+    /// <summary>How far (m) the ground shader may move a ground layer's particle up or down to its column's canopy (the particle nodes' cull box is this much taller).</summary>
+    public const float GroundShiftM = 60f;
+    /// <summary>The ground layers' edge test (m): a mist puff, fog card or dust sheet fades out where the canopy this far to a side differs by a metre or more (a ledge's or roof's edge).</summary>
+    public const float MistStepM = 1.5f, FogStepM = 3f, DustStepM = 3f;
+    /// <summary>How fast (m/s) a box's bottom follows a change of the lowest canopy round the camera (no drop pops at the face when the player steps to a ledge's edge).</summary>
+    public const float BoxEaseMps = 20f;
     /// <summary>The splashes' lead (s, half their 0.3 s life): they are still short-lived ground emitters round the player, led by the camera's ground velocity.</summary>
     public const float SplashLeadSeconds = 0.15f;
 

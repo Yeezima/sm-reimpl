@@ -35,7 +35,7 @@ public sealed partial class WeatherRig
     public const float RainSkyLow = 0.72f, RainSkyFull = 0.9f, StormSkyLow = 0.85f, StormSkyFull = 1f;
 
     CpuParticles3D? _fog;
-    StandardMaterial3D? _fogMaterial;
+    ShaderMaterial? _fogMaterial;   // weather-ground-1213: WeatherGroundMaterial (each card on its own column's canopy)
     float _fogBase = float.NaN;
 
     MeshInstance3D? _sky;
@@ -47,7 +47,7 @@ public sealed partial class WeatherRig
     /// <summary>The ground fog is drawn now.</summary>
     public bool Fogging => _fog is { Emitting: true };
     /// <summary>The fog cards' alpha now (selftest), and the fog's base height (m, world).</summary>
-    public float FogAlpha => _fogMaterial?.AlbedoColor.A ?? 0f;
+    public float FogAlpha => _fogMaterial is null ? 0f : WeatherGroundMaterial.Tint(_fogMaterial).A;
     public float FogBase => _fogBase;
     /// <summary>The preset sky's cover now (0 when none), and the preset its colours belong to.</summary>
     public float SkyCover => _sky is { Visible: true } ? _skyCover : 0f;
@@ -76,7 +76,7 @@ public sealed partial class WeatherRig
         bool on = st.Id == WeatherId.LowFog && i > 0.02f;
         if (on) EnsureFog();
         if (_fog is null) return;
-        bool cover = Shelter >= WeatherShelterMix.NearOffAbove;
+        bool cover = !CanopyActive && Shelter >= WeatherShelterMix.NearOffAbove;   // weather-ground-1213: with the canopy the cards lie on each column's ground, roofs included, and stay outside a roof
         _fog.Emitting = on && !cover;
         if (!on) return;
         float ground = groundY ?? cameraAt.Y - 1.8f;
@@ -84,6 +84,7 @@ public sealed partial class WeatherRig
         if (float.IsNaN(_fogBase) || ground < _fogBase || Math.Abs(ground - _fogBase) > 30f) _fogBase = ground;
         else _fogBase = Math.Min(ground, _fogBase + FogRiseMps * dt);
         _fog.GlobalPosition = new Vector3(cameraAt.X, _fogBase + FogBandM * 0.5f, cameraAt.Z);
+        if (_fogMaterial is not null) WeatherGroundMaterial.SetCanopy(_fogMaterial, Canopy, _fogBase);   // the cards were laid out on the fog's base; the shader moves each to its column's canopy
         float yaw = WeatherPlan.WindYaw(st.Id);
         _fog.Direction = new Vector3(MathF.Cos(yaw), 0f, MathF.Sin(yaw));
         if (_fogMaterial is not null)
@@ -91,7 +92,7 @@ public sealed partial class WeatherRig
             float k = Math.Clamp((i - WeatherClock.ActiveFloor) / (1f - WeatherClock.ActiveFloor), 0f, 1f);
             var haze = SceneHaze();
             var tint = new Color(0.62f, 0.65f, 0.69f).Lerp(new Color(Math.Clamp(haze.R, 0.25f, 1f), Math.Clamp(haze.G, 0.25f, 1f), Math.Clamp(haze.B, 0.25f, 1f)), FogHazeShare);
-            _fogMaterial.AlbedoColor = new Color(tint.R, tint.G, tint.B, (FogAlphaLow + (FogAlphaFull - FogAlphaLow) * k) * WeatherShelterMix.NearAlpha(Shelter));
+            WeatherGroundMaterial.SetTint(_fogMaterial, new Color(tint.R, tint.G, tint.B, (FogAlphaLow + (FogAlphaFull - FogAlphaLow) * k) * (CanopyActive ? 1f : WeatherShelterMix.NearAlpha(Shelter))));
         }
     }
 
@@ -99,22 +100,7 @@ public sealed partial class WeatherRig
     {
         if (_fog is not null) return;
         bool compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
-        _fogMaterial = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            AlbedoColor = new Color(0.66f, 0.69f, 0.73f, FogAlphaFull),
-            AlbedoTexture = FogPuff(),
-            VertexColorUseAsAlbedo = true,
-            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha,
-            DistanceFadeMinDistance = FogFadeNearM,
-            DistanceFadeMaxDistance = FogFadeFarM,
-            ProximityFadeEnabled = !compat,   // a soft line where a card meets the ground or a wall (the depth texture; the Compatibility renderer goes without)
-            ProximityFadeDistance = 3f,
-            DisableFog = false,
-        };
+        _fogMaterial = WeatherGroundMaterial.Make(new Color(0.66f, 0.69f, 0.73f, FogAlphaFull), FogPuff(), proximity: !compat, fogDisabled: false, FogFadeNearM, FogFadeFarM, proximityM: 3f, stepM: FogStepM);   // a soft line where a card meets the ground or a wall (the depth texture; the Compatibility renderer goes without)
         var ramp = new Gradient();
         ramp.SetColor(0, new Color(1f, 1f, 1f, 0f));
         ramp.SetColor(1, new Color(1f, 1f, 1f, 0f));
@@ -142,7 +128,7 @@ public sealed partial class WeatherRig
             ColorRamp = ramp,
             Mesh = new QuadMesh { Size = new Vector2(FogCardWidthM, FogCardHeightM), Material = _fogMaterial },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            VisibilityAabb = new Aabb(new Vector3(-50f, -6f, -50f), new Vector3(100f, 12f, 100f)),
+            VisibilityAabb = new Aabb(new Vector3(-50f, -6f - GroundShiftM, -50f), new Vector3(100f, 12f + 2f * GroundShiftM, 100f)),
             Emitting = false,
         };
         AddChild(_fog);
@@ -171,11 +157,11 @@ public sealed partial class WeatherRig
     public const float DustFadeNearM = 2.5f, DustFadeFarM = 9f, DustAlphaLow = 0.18f, DustAlphaFull = 0.34f;
 
     CpuParticles3D? _dust;
-    StandardMaterial3D? _dustMaterial;
+    ShaderMaterial? _dustMaterial;
 
     /// <summary>The squall's dust is blowing now; its alpha (selftest).</summary>
     public bool Dusting => _dust is { Emitting: true };
-    public float DustAlpha => _dustMaterial?.AlbedoColor.A ?? 0f;
+    public float DustAlpha => _dustMaterial is null ? 0f : WeatherGroundMaterial.Tint(_dustMaterial).A;
 
     /// <summary>
     /// The Ash Squall's wind-driven dust (repair 1: at intensity 1 the squall read as a faint tint): wide soft ochre sheets in a ring round the player, 0 to 4 m over the ground, racing along the wind at (6 + 10 x wind) m/s,
@@ -186,10 +172,11 @@ public sealed partial class WeatherRig
         bool on = st.Id == WeatherId.AshSquall && i > 0.02f;
         if (on) EnsureDust();
         if (_dust is null) return;
-        bool cover = Shelter >= WeatherShelterMix.NearOffAbove;
+        bool cover = !CanopyActive && Shelter >= WeatherShelterMix.NearOffAbove;
         _dust.Emitting = on && !cover;
         if (!on) return;
         float ground = groundY ?? cameraAt.Y - 1.8f;
+        if (_dustMaterial is not null) WeatherGroundMaterial.SetCanopy(_dustMaterial, Canopy, ground);   // weather-ground-1213: each sheet on its own column's ground
         float yaw = WeatherPlan.WindYaw(st.Id);
         var windDir = new Vector3(MathF.Cos(yaw), 0f, MathF.Sin(yaw));
         float speed = 6f + 10f * wind;
@@ -202,7 +189,7 @@ public sealed partial class WeatherRig
             float k = Math.Clamp((i - WeatherClock.ActiveFloor) / (1f - WeatherClock.ActiveFloor), 0f, 1f);
             var haze = SceneHaze();
             var tint = new Color(0.80f, 0.70f, 0.55f).Lerp(new Color(Math.Clamp(haze.R, 0.25f, 1f), Math.Clamp(haze.G, 0.25f, 1f), Math.Clamp(haze.B, 0.25f, 1f)), 0.15f);   // repair 2: paler than the amber grade, so it reads over it
-            _dustMaterial.AlbedoColor = new Color(tint.R, tint.G, tint.B, (DustAlphaLow + (DustAlphaFull - DustAlphaLow) * k) * WeatherShelterMix.NearAlpha(Shelter));
+            WeatherGroundMaterial.SetTint(_dustMaterial, new Color(tint.R, tint.G, tint.B, (DustAlphaLow + (DustAlphaFull - DustAlphaLow) * k) * (CanopyActive ? 1f : WeatherShelterMix.NearAlpha(Shelter))));
         }
     }
 
@@ -210,22 +197,7 @@ public sealed partial class WeatherRig
     {
         if (_dust is not null) return;
         bool compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
-        _dustMaterial = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            AlbedoColor = new Color(0.80f, 0.70f, 0.55f, DustAlphaFull),
-            AlbedoTexture = FogPuff(),
-            VertexColorUseAsAlbedo = true,
-            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha,
-            DistanceFadeMinDistance = DustFadeNearM,
-            DistanceFadeMaxDistance = DustFadeFarM,
-            ProximityFadeEnabled = !compat,
-            ProximityFadeDistance = 2f,
-            DisableFog = true,   // repair 2: the squall's own thick haze (fog x2.8) washed the sheets into the fog colour; they are the haze's moving part
-        };
+        _dustMaterial = WeatherGroundMaterial.Make(new Color(0.80f, 0.70f, 0.55f, DustAlphaFull), FogPuff(), proximity: !compat, fogDisabled: true, DustFadeNearM, DustFadeFarM, proximityM: 2f, stepM: DustStepM);   // repair 2: fog disabled (the squall's own thick haze, fog x2.8, washed the sheets into the fog colour; they are the haze's moving part)
         var ramp = new Gradient();
         ramp.SetColor(0, new Color(1f, 1f, 1f, 0f));
         ramp.SetColor(1, new Color(1f, 1f, 1f, 0f));
@@ -250,7 +222,7 @@ public sealed partial class WeatherRig
             ColorRamp = ramp,
             Mesh = new QuadMesh { Size = new Vector2(DustCardWidthM, DustCardHeightM), Material = _dustMaterial },
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            VisibilityAabb = new Aabb(new Vector3(-90f, -6f, -90f), new Vector3(180f, 16f, 180f)),
+            VisibilityAabb = new Aabb(new Vector3(-90f, -6f - GroundShiftM, -90f), new Vector3(180f, 16f + 2f * GroundShiftM, 180f)),
             Emitting = false,
         };
         AddChild(_dust);

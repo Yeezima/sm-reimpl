@@ -1,0 +1,52 @@
+using System;
+using Godot;
+using SmSim.Extras.Weather;
+
+namespace SmClient.Extras.Weather;
+
+/// <summary>
+/// The Thunderstorm's lightning light (weather-ground-1213, the owner 2026-12-13: "it should be more like a bright white light is added directly above the map for a split second while the lightning is active"; client only,
+/// presentation only, **ours**, every number an estimate to tune by eye): for each strike a white directional light shining straight down over the whole map (<see cref="UpdateBolt"/>) for the strike's split-second pulse
+/// (<see cref="WeatherPlan.FullFlash"/>, <see cref="WeatherPlan.ReducedFlash"/>), with the sky glow brightening and whitening with it (<see cref="UpdateFx"/>). It casts shadows where the renderer can afford them, so a roof keeps the
+/// room under it dark. The full setting is brighter (<see cref="BoltFullEnergy"/>; it also lifts the grade's exposure, as before); the reduced setting (the default) is softer (<see cref="BoltReducedEnergy"/>, a slower edge, no exposure
+/// lift). Between strikes the light is hidden (no cost). The strikes are the shared clock's, so every client sees the same storm.
+/// </summary>
+public sealed partial class WeatherRig
+{
+    /// <summary>The light's energy at the pulse's peak with the full and the reduced setting, its colour, and its tilt from straight down (degrees).</summary>
+    public const float BoltFullEnergy = 2.4f, BoltReducedEnergy = 0.9f, BoltTiltDeg = 12f;
+    /// <summary>The sky glow's alpha at the reduced setting's flash peak (the full one reaches <see cref="WeatherPlan.FullGlowMaxAlpha"/>).</summary>
+    public const float ReducedSkyFlashAlpha = 0.12f;
+    static readonly Color BoltColour = new(0.88f, 0.93f, 1f);
+
+    DirectionalLight3D? _bolt;
+
+    /// <summary>The lightning light is on now, and its energy (the selftest, the flash log).</summary>
+    public bool BoltLit => _bolt is { Visible: true };
+    public float BoltEnergy => _bolt is { Visible: true } b ? b.LightEnergy : 0f;
+
+    /// <summary>Whether this renderer and preset cast the light's shadows (not in safe mode or with the lighting preset Off or Low).</summary>
+    static bool BoltShadows => !SafeMode.Active && MapLightingView.Preset is not (MapLightingView.LightingPreset.Off or MapLightingView.LightingPreset.Low);
+
+    void UpdateBolt(float flash)
+    {
+        float energy = Math.Clamp(flash, 0f, 1f) * (FullFlash ? BoltFullEnergy : BoltReducedEnergy);
+        if (energy > 0.01f && _bolt is null)
+        {
+            _bolt = new DirectionalLight3D
+            {
+                Name = "LightningLight",
+                LightColor = BoltColour,
+                LightEnergy = 0f,
+                ShadowEnabled = BoltShadows,
+                SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,   // lights the world; the sky's brightening is the glow's (no sun disc overhead)
+                RotationDegrees = new Vector3(-90f + BoltTiltDeg, 30f, 0f),   // straight down from over the map, a little tilted so walls catch some of it
+                Visible = false,
+            };
+            AddChild(_bolt);
+        }
+        if (_bolt is null) return;
+        _bolt.Visible = energy > 0.01f;
+        if (_bolt.Visible) _bolt.LightEnergy = energy;
+    }
+}
