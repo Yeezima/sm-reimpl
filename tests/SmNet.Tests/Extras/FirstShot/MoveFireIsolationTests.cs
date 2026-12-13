@@ -42,7 +42,7 @@ public class MoveFireIsolationTests(ITestOutputHelper output)
                             if (rng.Next(6) == 0) (mx, my) = rng.Next(5) switch { 0 => (0f, 0f), 1 => (1f, 0f), 2 => (-1f, 0f), 3 => (0f, -1f), _ => (0f, 1f) };
                             var input = new PlayerInput((uint)k, mx, my, 0.013f * k, held, -0.05f);
                             s = Combat.StepPlayer(s, input, c, out var e);
-                            Mix(s.ToString()); Mix(e.ToString());
+                            Mix(s.ToString().Replace(", SprintRampTicks = 0 }", " }")); Mix(e.ToString());   // sprint-ramp-1213: the new field (always 0 here: the kit has no ramp) left out, so the pinned digests stand
                         }
                     }
                 }

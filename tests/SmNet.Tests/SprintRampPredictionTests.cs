@@ -44,7 +44,8 @@ public class SprintRampPredictionTests(ITestOutputHelper output)
                 if (phase is >= 85 and < 100) mx = -1f;
                 if (phase >= 100) yaw += (phase - 100) * 0.08f;
                 break;
-            case 2:   // a grenade at full speed, a swing on the re-ramp
+            case 2:   // a diagonal sprint from rest (W + D: review S2), a grenade at full speed, a swing on the re-ramp
+                if (phase < 70) mx = 1f;
                 if (phase == 80) b |= InputButtons.Grenade;
                 if (phase == 110) b |= InputButtons.Melee;
                 break;
