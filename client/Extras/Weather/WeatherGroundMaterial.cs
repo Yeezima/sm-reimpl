@@ -9,7 +9,8 @@ namespace SmClient.Extras.Weather;
 /// install's sprite sheet as particle frames, a pixel distance fade, a proximity fade on the depth texture outside the Compatibility renderer) and moves each particle up or down by its own column's canopy
 /// (<see cref="WeatherCanopyTexture"/>) less the height the emitter was laid out on (<c>ground_ref</c>), so each splash, puff, card or sheet lies on the ground of the column it is in: the street below a ledge, the ledge, a roof.
 /// A large card (mist, fog, dust: <c>step_m</c> over 0) stands on the levelness-weighted mean canopy of thirteen samples round it (out to <c>step_m</c>: small steps are smoothed, a wall top never lifts it), and fades by
-/// a close ring of samples, so it is invisible exactly where its height changes at a ledge or wall line and fades in over the last third of <c>step_m</c> (recheck 3). Splashes stand on their own column. With no canopy it draws
+/// a close ring of samples, so it is invisible where its height changes at a ledge or wall line 2 m or taller and fades in over the last third of <c>step_m</c> (recheck 3); at a step of 0.4 to 2 m it still moves
+/// at the crossing while partly visible (recheck 4 P3: a 1 m step jumps about 0.5 m at alpha 0.76). Splashes stand on their own column. With no canopy it draws
 /// exactly where the emitter put it (the old behaviour).
 /// </summary>
 public static class WeatherGroundMaterial
@@ -103,13 +104,11 @@ public static class WeatherGroundMaterial
             if (h > -1e8) {
                 dy = h - ground_ref;
                 if (step_m > 0.0) {
-                    // recheck 1: twelve samples (three radii up to step_m, four directions) plus the centre. The card stands on their mean height, so crossing a ledge or a wall line it slides over the step in thirteen small steps
-                    // instead of jumping; its alpha follows how level that ground is (each sample 1 when within 0.4 m of the centre's height, 0 from 2 m), cut hard: 0 at a share of 0.6 or less (a corner, a thin wall's top, a
-                    // pillar), 0.3 at a straight edge (0.75), full only from 1. So near an edge a card is faint while it slides, and gone where the ground is broken.
                     // recheck 3: the card stands on the mean of its centre and twelve samples out to step_m (three radii, the second ring turned 45 degrees so an edge along an axis crosses fewer samples at once), each
                     // weighted by how level it is with the centre (1 within 0.4 m, 0 from 2 m): a kerb, a stair or a crate is smoothed, a wall's or building's top never lifts it (F1). Its alpha comes from a close ring
-                    // (radii step_m / 9 to step_m / 3, four directions): all level -> full, three of twelve across a tall edge -> 0. So the card is invisible where its centre crosses a ledge or wall line (where its
+                    // (radii step_m / 9 to step_m / 3, four directions): all level -> full, three of twelve across a tall edge -> 0. So the card is invisible where its centre crosses a ledge or wall line 2 m or taller (where its
                     // height changes at once), fades in over the last step_m / 3 to the edge, and keeps full alpha on stairs and in alleys wider than 2 x step_m / 3 (F2, F3).
+                    // recheck 4 P3: a step of 0.4 to 2 m is not fully faded: along an axis a 1 m step moves the card about 0.5 m at alpha 0.76 when its centre crosses it.
                     float hsum = h, wsum = 1.0;
                     for (int k = 1; k <= 3; k++) {
                         float r = step_m * float(k) / 3.0;

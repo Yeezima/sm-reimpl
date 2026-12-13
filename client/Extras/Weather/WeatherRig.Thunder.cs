@@ -25,8 +25,17 @@ public sealed partial class WeatherRig
     public const int ThunderPrefetchMax = 12;
     public const double ThunderLateSeconds = 1.5, ThunderStaleSeconds = 2.0;
 
-    /// <summary>Rolls dropped (late, evicted unplayed, or refused for a full cache), and the last render's time (ms) and size (bytes; the log, the selftest).</summary>
+    /// <summary>
+    /// Thunder really lost (recheck 4, P5): a due roll whose render came too late or failed, or a strike whose sound arrived while the cache was full. A prefetch the full cache refuses is not counted (the strike is asked for
+    /// again every frame and may still fit when its sound arrives), and neither is a roll evicted unplayed (<see cref="ThunderEvicted"/>: a preset change, a clock jump or a roll rendered again after the 2 s snap; nothing audible lost).
+    /// Also the last render's time (ms) and size (bytes; the log, the selftest).
+    /// </summary>
     public int ThunderDropped { get; private set; }
+    /// <summary>Rolls evicted unplayed, more than <see cref="ThunderStaleSeconds"/> behind the clock (recheck 3 T1; the selftest).</summary>
+    public int ThunderEvicted { get; private set; }
+    /// <summary>Rolls started, and rolls held now (rendered, rendering or waiting; the selftest).</summary>
+    public int ThunderStarted { get; private set; }
+    public int ThunderHeld => _rolls.Count;
     public double LastRenderMs { get; private set; }
     public int LastRenderBytes { get; private set; }
     /// <summary>The level (dB) of the last roll started, before the shelter and fade (the selftest).</summary>
@@ -36,7 +45,7 @@ public sealed partial class WeatherRig
     public void PrefetchThunder(WeatherStrike s)
     {
         if (_rolls.ContainsKey(s.Seed)) return;
-        if (_rolls.Count >= ThunderPrefetchMax) { ThunderDropped++; return; }
+        if (_rolls.Count >= ThunderPrefetchMax) return;   // refused, not counted (P5): PlayThunder counts it if the sound arrives and it still does not fit
         _rolls[s.Seed] = new Roll { Strike = s };
         StartNextRender();
     }
@@ -46,6 +55,7 @@ public sealed partial class WeatherRig
     {
         PrefetchThunder(s);
         if (_rolls.TryGetValue(s.Seed, out var r)) r.Due = true;
+        else ThunderDropped++;   // the sound arrived and the full cache still refused it: lost
         PumpThunder(0);
     }
 
@@ -77,10 +87,11 @@ public sealed partial class WeatherRig
             {
                 (gone ??= new()).Add(seed);
                 if (t.IsCompletedSuccessfully) { LastRenderMs = r.RenderMs; LastRenderBytes = t.Result.Length; StartRoll(r.Strike, t.Result); }
+                else ThunderDropped++;   // P8: a failed render of a due roll is a loss too
                 continue;
             }
             if (r.Due) { r.Waited += dt; if (r.Waited > ThunderLateSeconds) { (gone ??= new()).Add(seed); ThunderDropped++; } continue; }
-            if (double.IsFinite(now) && r.Strike.SoundTime < now - ThunderStaleSeconds) { (gone ??= new()).Add(seed); ThunderDropped++; }
+            if (double.IsFinite(now) && r.Strike.SoundTime < now - ThunderStaleSeconds) { (gone ??= new()).Add(seed); ThunderEvicted++; }
         }
         if (gone is not null) foreach (var g in gone) _rolls.Remove(g);
         StartNextRender();
@@ -105,6 +116,7 @@ public sealed partial class WeatherRig
         var player = new AudioStreamPlayer { Name = s.Near ? "ThunderNear" : "ThunderFar", Stream = stream, VolumeDb = baseDb + _thunderFadeDb, Bus = AcquireBus(), PitchScale = MathF.Pow(2f, cents / 1200f) };
         AddChild(player);
         _thunderPlayers++;
+        ThunderStarted++;
         _rumbles.Add((player, baseDb));
         player.Finished += () => { _thunderPlayers = Math.Max(0, _thunderPlayers - 1); _rumbles.RemoveAll(r => r.Item1 == player); player.QueueFree(); };
         player.Play();
