@@ -43,7 +43,7 @@ public partial class NetworkView
     /// <summary>
     /// fx/tracers-impact: a weapon projectile that went off on a player's body (within <see cref="DirectHitReach"/> of a shown player's axis, between the feet and the head) shows the body hit when
     /// it arrives: the armour-hit glow and the model's flash, as a ray hit does (<c>FxImpact</c>). Before, an own charged shot drew them when fired (traced like a ray) and other players' never did.
-    /// The armour state is not on a detonation: the client's armour tracker decides (hit-glows-1213: down plays the red set), unknown plays the armour variant (M38's rule).
+    /// The armour state is not on a detonation: the client's armour tracker decides (hit-glows-1213: down plays the red set and the red re-flash), unknown plays the armour variant (M38's rule); <c>--old-armour-hit-fx</c> plays the armour set always.
     /// </summary>
     void DetonationBodyHit(ProjectileView d)
     {
@@ -60,8 +60,9 @@ public partial class NetworkView
         var pos = ToGodot(d.Position);
         var toBody = ToGodot(feet with { Z = d.Position.Z }) - pos;
         var dir = toBody.LengthSquared() > 1e-4f ? toBody.Normalized() : Vector3.Down;
-        if (HitFxDrawn(ShotHit.Body, ProjectileWargear(d), victim)) FxArmourHit(PlayerHitFxRules.DetonationArmourUp(_armourFlash.ArmourUp(victim, _connectedFor)), pos, dir, victim, 0.0);   // hit-glows-1213 review N1: the red set on armour the client knows is down   // classic-no-player-hit-fx: none in Classic PvP (the explosion itself is the world's and stays)
-        CharacterFlashHit(victim, null, pos);
+        bool? known = _armourFlash.ArmourUp(victim, _connectedFor);   // read before CharacterFlashHit updates the tracker
+        if (HitFxDrawn(ShotHit.Body, ProjectileWargear(d), victim)) FxArmourHit(PlayerHitFxRules.DetonationArmourUp(known, OldArmourHitFxFlag), pos, dir, victim, 0.0);   // hit-glows-1213 review N1: the red set on armour the client knows is down (re-review P4: always up with --old-armour-hit-fx)   // classic-no-player-hit-fx: none in Classic PvP (the explosion itself is the world's and stays)
+        CharacterFlashHit(victim, PlayerHitFxRules.DetonationFlashArmourUp(known), pos);   // hit-glows-1213 re-review P2: the model flash and the tracker follow the known state too
         _detonationBodyHits++;
     }
 

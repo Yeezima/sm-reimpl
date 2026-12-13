@@ -128,8 +128,17 @@ public static class PlayerHitFxRules
     public static float ArmourHitEffectScale(bool atHitPoint, bool oldLook, float dataScale, float grown, float brightness) =>
         (dataScale <= 0f ? 1f : dataScale) * (atHitPoint || oldLook ? grown : brightness);
 
-    /// <summary>hit-glows-1213 (review N1): the armour state a projectile detonation on a body shows: what the client's armour tracker knows (red set when it saw the armour down), else up (M38's rule).</summary>
-    public static bool DetonationArmourUp(bool? known) => known ?? true;
+    /// <summary>
+    /// hit-glows-1213 (review N1, re-review P4): the armour state a projectile detonation on a body shows: what the client's armour tracker knows (red set when it saw the armour down), else up
+    /// (M38's rule). With <paramref name="oldLook"/> (<c>--old-armour-hit-fx</c>) always up, as before 2026-12-13, so the old look draws its bubble there again.
+    /// </summary>
+    public static bool DetonationArmourUp(bool? known, bool oldLook = false) => oldLook || (known ?? true);
+
+    /// <summary>
+    /// hit-glows-1213 (re-review P2): the armour state a projectile detonation hands the model's flash and the armour tracker: what the tracker knows, so a body known to be down gets the red
+    /// re-flash (as a ray hit on it does) and is not set back to up; unknown is up (M38's rule). Not tied to <c>--old-armour-hit-fx</c> (the flash is not part of the armour-hit set).
+    /// </summary>
+    public static bool DetonationFlashArmourUp(bool? known) => known ?? true;
 
     /// <summary>
     /// hit-glows-1213 (review N4): at most one set of marker glows per victim and colour every <see cref="Seconds"/> (ours), so the first red set after a break is not swallowed by a yellow set

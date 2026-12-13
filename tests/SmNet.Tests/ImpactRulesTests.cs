@@ -626,6 +626,32 @@ public class PlayerHitFxRulesTests
     public void A_detonation_shows_the_colour_the_tracker_knows(bool? known, bool up) =>
         Assert.Equal(up, PlayerHitFxRules.DetonationArmourUp(known));
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(true)]
+    [InlineData(false)] // re-review P4: the old look draws the armour set (its bubble) on a body known to be down, as before 2026-12-13
+    public void A_detonation_under_the_old_look_always_shows_armour_up(bool? known) =>
+        Assert.True(PlayerHitFxRules.DetonationArmourUp(known, oldLook: true));
+
+    [Theory]
+    [InlineData(null, true)]    // unknown: the yellow flash (M38's rule)
+    [InlineData(true, true)]
+    [InlineData(false, false)]  // re-review P2: known down: the red re-flash, the tracker stays down
+    public void A_detonation_flash_follows_the_known_armour_state(bool? known, bool up) =>
+        Assert.Equal(up, PlayerHitFxRules.DetonationFlashArmourUp(known));
+
+    [Fact]
+    public void A_detonation_on_a_body_known_down_keeps_the_tracker_down()
+    {
+        var t = new ArmourFlashTracker();
+        t.Hit(7, now: 1.0, armourUp: true, regenDelay: 5f);
+        t.Broke(7, now: 1.1, regenDelay: 5f);
+        bool? known = t.ArmourUp(7, 1.5);
+        Assert.False(known);
+        t.Hit(7, now: 1.5, armourUp: PlayerHitFxRules.DetonationFlashArmourUp(known), regenDelay: 5f);
+        Assert.False(t.ArmourUp(7, 1.6));   // before the fix, null read as up and set it back to up
+    }
+
     [Fact]
     public void The_glow_cap_holds_each_colour_apart()
     {
