@@ -105,4 +105,30 @@ public static class PlayerHitFxRules
     /// <paramref name="oldLook"/>; <paramref name="restore"/> (<c>--player-hit-fx</c>: the burst is on again, as before) keeps the burst alone, <paramref name="oldHealthHit"/> (<c>--old-health-hit</c>) always flashes.
     /// </summary>
     public static bool BareHitFlash(ContentExtras extras, bool restore, bool oldLook, bool oldHealthHit) => oldHealthHit || (Classic(extras) && !restore && !oldLook);
+
+    /// <summary>hit-glows-1213: the client flag that brings back the armour-hit look before 2026-12-13: the hit-point bubble drawn, the marker glows looked up with exact case (so never found on the rig).</summary>
+    public const string OldArmourHitFxFlag = "old-armour-hit-fx";
+
+    /// <summary>
+    /// hit-glows-1213 (owner, 2026-12-13, final reading of the sounds-bubble request: the blue bubble is removed on every hit): whether an effect of the player blueprint's armour-hit set
+    /// (<c>armourshield_hit</c> / <c>armourshield_inactive_hit</c>) is drawn. The effects placed at the hit point (<c>sm_armor_dmg</c>, the translucent blue-white disc facing the shooter; its
+    /// <c>_red</c> twin names no PSystem) are not drawn in any mode unless <paramref name="oldLook"/> (<see cref="OldArmourHitFxFlag"/>); the effects on body markers (the shoulder and body glows,
+    /// the red glows on broken armour) are always drawn.
+    /// </summary>
+    public static bool DrawsArmourHitEffect(bool atHitPoint, bool oldLook) => !atHitPoint || oldLook;
+
+    /// <summary>hit-glows-1213: whether the armour-hit set's body markers are looked up with case ignored (the data says <c>rig_spined</c>, the rig's bone is <c>RIG_SpineD</c>); not with <paramref name="oldLook"/>.</summary>
+    public static bool MarkerIgnoresCase(bool oldLook) => !oldLook;
+
+    /// <summary>
+    /// The skeleton bone a data marker names: the bone with exactly that name, else (with <paramref name="ignoreCase"/>) the first bone whose name differs only in case; -1 when none.
+    /// Markers with no bone of their own (<c>fx_l_thigh</c>, <c>fx_head</c> ...) stay -1 either way.
+    /// </summary>
+    public static int MarkerBone(System.Collections.Generic.IReadOnlyList<string> bones, string marker, bool ignoreCase)
+    {
+        if (marker.Length == 0) return -1;
+        for (int i = 0; i < bones.Count; i++) if (string.Equals(bones[i], marker, System.StringComparison.Ordinal)) return i;
+        if (ignoreCase) for (int i = 0; i < bones.Count; i++) if (string.Equals(bones[i], marker, System.StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using SmClient.ImpactRules;
 using SmContent;
 using SmFormats.Audio;
 using SmNet;
@@ -165,12 +166,26 @@ public partial class NetworkView
     readonly Dictionary<int, double> _fxArmourFxAt = new();
     int _fxArmourFx;
 
-    /// <summary>The place of a marker on a player's skeleton, as a follower for an attached effect; null when the player or the bone is not there.</summary>
-    Func<(Vector3 Position, Basis Axes)?>? BodyMarker(int victim, string marker)
+    int _armourBubblesSkipped;
+    bool? _oldArmourHitFx;
+    /// <summary>hit-glows-1213: <c>--old-armour-hit-fx</c>, the armour-hit look before 2026-12-13 (the hit-point bubble drawn, the marker glows not found).</summary>
+    bool OldArmourHitFxFlag => _oldArmourHitFx ??= CmdFlag(PlayerHitFxRules.OldArmourHitFxFlag);
+
+    /// <summary>
+    /// The place of a marker on a player's skeleton, as a follower for an attached effect; null when the player or the bone is not there. <paramref name="ignoreCase"/> also finds a bone whose
+    /// name differs only in case (<see cref="PlayerHitFxRules.MarkerBone"/>; hit-glows-1213).
+    /// </summary>
+    Func<(Vector3 Position, Basis Axes)?>? BodyMarker(int victim, string marker, bool ignoreCase = false)
     {
         CharacterViewer? c = _client is not null && victim == _client.PlayerId ? _local : _remotes.GetValueOrDefault(victim);
         if (c?.Skeleton is not { } skeleton) return null;
         int bone = skeleton.FindBone(marker);
+        if (bone < 0 && ignoreCase)
+        {
+            var names = new string[skeleton.GetBoneCount()];
+            for (int i = 0; i < names.Length; i++) names[i] = skeleton.GetBoneName(i);
+            bone = PlayerHitFxRules.MarkerBone(names, marker, ignoreCase: true);
+        }
         if (bone < 0) return null;
         return () => GodotObject.IsInstanceValid(c) && GodotObject.IsInstanceValid(skeleton) && c.IsInsideTree() ? ((skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(bone)).Origin, Basis.Identity) : null;
     }
@@ -178,6 +193,8 @@ public partial class NetworkView
     /// <summary>
     /// What the victim shows for a hit on raised armour (<c>armourshield_hit</c>: <c>sm_armor_dmg</c> at the hit, the shoulder pads and body glows) or on broken armour
     /// (<c>armourshield_inactive_hit</c>: the red variants), from the player blueprint (<see cref="CharacterSurface"/>). Effects on markers of the own body are not drawn (the camera is inside it).
+    /// hit-glows-1213 (owner, 2026-12-13): the hit-point effect (<c>sm_armor_dmg</c>, the blue bubble) is not drawn in any mode, the marker glows are found with case ignored
+    /// (<see cref="PlayerHitFxRules.DrawsArmourHitEffect"/>, <see cref="PlayerHitFxRules.MarkerIgnoresCase"/>); <c>--old-armour-hit-fx</c> restores the earlier look.
     /// </summary>
     void FxArmourHit(bool up, Vector3 end, Vector3 dir, int victim, double delay)
     {
@@ -190,20 +207,24 @@ public partial class NetworkView
             _fxArmourFxAt[victim] = _connectedFor;
             if (_fxArmourFxAt.Count > 24) foreach (var gone in _fxArmourFxAt.Keys.Where(id => id != _client.PlayerId && !_remotes.ContainsKey(id)).ToList()) _fxArmourFxAt.Remove(gone);   // players who left
         }
+        bool oldLook = OldArmourHitFxFlag, ignoreCase = PlayerHitFxRules.MarkerIgnoresCase(oldLook);
+        int drawn = 0, skipped = 0;
         foreach (var p in plays)
         {
             float scale = (p.Scale <= 0f ? 1f : p.Scale) * HitFxParticleScale(end);   // onhit-range-intensity: kept at range, x1.3
             if (p.TriggerPoint == "hitpoint")
             {
                 if (own) continue;
+                if (!PlayerHitFxRules.DrawsArmourHitEffect(atHitPoint: true, oldLook)) { skipped++; _armourBubblesSkipped++; continue; }   // hit-glows-1213: no bubble
                 var hitAxes = AxesFromY(-dir);
-                if (_fx.Play(p.Name, end, hitAxes, scale, null, null, p.Lifetime, delay, false, FxPriority.Hit) is { } fxe) { fxe.ReachCap = SparkReachCap; _fxArmourFx++; }   // hit-sparks-flashes: 4 m cap; fx-cap-priority: a hit on a player is a hit tier effect
+                if (_fx.Play(p.Name, end, hitAxes, scale, null, null, p.Lifetime, delay, false, FxPriority.Hit) is { } fxe) { fxe.ReachCap = SparkReachCap; _fxArmourFx++; drawn++; }   // hit-sparks-flashes: 4 m cap; fx-cap-priority: a hit on a player is a hit tier effect
             }
-            else if (glows && p.Marker.Length > 0 && BodyMarker(victim, p.Marker) is { } follow && follow() is { } place)
+            else if (glows && p.Marker.Length > 0 && BodyMarker(victim, p.Marker, ignoreCase) is { } follow && follow() is { } place)
             {
-                if (_fx.Play(p.Name, place.Position, Basis.Identity, scale, null, follow, p.Lifetime, delay, false, FxPriority.Hit) is { } fxe) { fxe.ReachCap = SparkReachCap; _fxArmourFx++; }
+                if (_fx.Play(p.Name, place.Position, Basis.Identity, scale, null, follow, p.Lifetime, delay, false, FxPriority.Hit) is { } fxe) { fxe.ReachCap = SparkReachCap; _fxArmourFx++; drawn++; }
             }
         }
+        if (LogHitFx) GD.Print($"HITFX armour-set t {_connectedFor:F3} player {victim} {(up ? "up" : "broken")}: {drawn} drawn, {skipped} hit-point skipped (bubbles skipped {_armourBubblesSkipped}, armour effects {_fxArmourFx}){(oldLook ? " old look" : "")}");
     }
 
     // ---- decals do not paint players ----
