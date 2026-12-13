@@ -14,7 +14,7 @@ namespace SmClient;
 /// sounds-bubble-1213 (owner, 2026-12-13): the network view's half of the sound fixes.
 /// <list type="bullet">
 /// <item><b>Precise direction</b> (<see cref="SoundDirection"/>; Classic PvP only, <c>--old-sound-direction</c> restores the camera listener and the old cues): the sound system's listener
-/// anchor (the own character's sound point), its occlusion ray (the world's weapon collision, from the listener to the source) and its panning strength (<c>--sound-pan-strength f</c>, 0..3).</item>
+/// anchor (the own character's sound point), its occlusion ray (the world's weapon collision, from the listener to the source) and its panning strength (<c>--sound-pan-strength f</c>, 0..2).</item>
 /// <item><b>Damage coverage</b> (A0, with <c>--sound-hit-audit</c>): every damage mark change of another player and every fall of the own shield plus health is reported to
 /// <see cref="SoundSystem.Coverage"/> with its distance from the listener; a mark with no inferred-melee candidate while an enemy within 4 m was in a melee step is counted apart.</item>
 /// <item><b>Direction test aid</b> <c>--sound-direction-table</c> (needs a full load: give it with <c>--sound-hit-audit</c> or <c>--bot-full-load</c> on a bot): ten seconds into the match a noise
@@ -39,7 +39,7 @@ public partial class NetworkView
         {
             _directionSet = true;
             _sound.Direction = mode;
-            if (FloatArg("sound-pan-strength") is float pan && float.IsFinite(pan)) _sound.PanStrength = Math.Clamp(pan, 0f, 3f);
+            if (FloatArg("sound-pan-strength") is float pan && float.IsFinite(pan)) _sound.PanStrength = Math.Clamp(pan, 0f, SoundDirection.MaxPanningStrength);
             int ownId = _client.PlayerId;
             _sound.ListenerAnchor = () => PlayerSoundPoint(ownId);
             _sound.Occluded = SoundOccluded;

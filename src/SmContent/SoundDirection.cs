@@ -36,9 +36,11 @@ public static class SoundDirection
     /// <summary>
     /// The panning strength of positioned voices that are not the own player's (ours): 2, so Godot's product with the project's 0.5 is 1, its documented full pan ("one of the channels will be muted
     /// when the sound is located exactly to the left (or right) of the listener"). Measured (direction aid): at 1.8, 2.2 and 2.5 alike about 4.5 dB at 30° and 9 to 12 dB at 60° (saturated), so others'
-    /// players' voices (1.8 before) pan as before and the gain is for impacts, hits and the world (Godot's 1 before: half the pan). <c>--sound-pan-strength</c> 0..3.
+    /// players' voices (1.8 before) pan as before and the gain is for impacts, hits and the world (Godot's 1 before: half the pan). <c>--sound-pan-strength</c> 0..2.
     /// </summary>
     public const float PanningStrength = 2f;
+    /// <summary>The highest strength that pans more (measured: strength 3 panned like 1, 2.7 dB at 30° and 5 dB at 60°; 2.5 less than 2), so <c>--sound-pan-strength</c> is held to 0..2.</summary>
+    public const float MaxPanningStrength = 2f;
 
     /// <summary>Low-pass added straight behind the listener (Wwise 0..100 units; 30 = about 4.6 kHz with the client's mapping; the soundscape's old cue was 12, about 11 kHz).</summary>
     public const float RearLpf = 30f;
@@ -53,7 +55,7 @@ public static class SoundDirection
     public const double OcclusionRecheck = 0.1;
 
     /// <summary>The panning strength for a positioned voice: <see cref="PanningStrength"/> (or <paramref name="strength"/> when given, <c>--sound-pan-strength</c>) unless it is the own player's; <paramref name="old"/> otherwise.</summary>
-    public static float PanningFor(DirectionMode mode, bool own, float old, float strength = PanningStrength) => mode == DirectionMode.Precise && !own ? Math.Clamp(strength, 0f, 3f) : old;
+    public static float PanningFor(DirectionMode mode, bool own, float old, float strength = PanningStrength) => mode == DirectionMode.Precise && !own ? Math.Clamp(strength, 0f, MaxPanningStrength) : old;
 
     /// <summary>The behind cue (low-pass units, dB) for a source at <paramref name="frontDot"/> (dot of the listener's facing and the direction to the source: 1 ahead, -1 behind); none for the own player.</summary>
     public static (float Lpf, float Db) Rear(DirectionMode mode, bool own, float frontDot)
@@ -81,7 +83,7 @@ public static class SoundDirection
     /// <summary>Whether a voice the data authors flat is played positioned: <see cref="DirectionMode.Precise"/>, not the own player's, on an emitter that is somewhere (a player or a one-shot place).</summary>
     public static bool Positions(DirectionMode mode, bool own, bool is3D, bool positional) => mode == DirectionMode.Precise && !own && !is3D && positional;
 
-    /// <summary>The model's exponent for a panning strength: half of Godot's product (project 0.5 × strength), saturated at 1 (measured: the pan did not grow from 1.8 to 2.5).</summary>
+    /// <summary>The model's exponent for a panning strength: half of Godot's product (project 0.5 × strength), up to its full pan at strength 2 (measured; above 2 Godot pans less, which the model does not follow: the strength is held to <see cref="MaxPanningStrength"/>).</summary>
     public static float Tightness(float panningStrength) => 0.5f * Math.Clamp(GodotGlobalPanning * panningStrength, 0f, 1f);
 
     /// <summary>
