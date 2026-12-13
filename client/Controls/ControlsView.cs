@@ -23,6 +23,8 @@ public sealed partial class ControlsView : Control
     readonly Label _hint, _status;
     readonly Button _tabKeyboard, _tabController, _reset, _back;
     readonly Dictionary<(BindDevice, GameAction, int), Button> _binds = new();
+    /// <summary>camera-flip-1213: the Toggle / Hold pills of the moded actions on the tab shown.</summary>
+    readonly Dictionary<GameAction, UiKit.MenuChoice> _modePills = new();
     BindingSet _set = BindingSet.Defaults();
     BindDevice _device = BindDevice.Keyboard;
     (BindDevice Device, GameAction Action, int Slot)? _capture;
@@ -51,6 +53,8 @@ public sealed partial class ControlsView : Control
     public ScrollContainer List => _scroll;
     /// <summary>The entry button of an action's slot on the tab shown, or null.</summary>
     public Button? BindButton(GameAction action, int slot) => _binds.GetValueOrDefault((_device, action, slot));
+    /// <summary>camera-flip-1213: the Toggle / Hold pill of a moded action on the tab shown (SHOULDER FLIP MODE), or null.</summary>
+    public UiKit.MenuChoice? ModePill(GameAction action) => _modePills.GetValueOrDefault(action);
 
     /// <param name="background">What the screen stands on (the in-match dim); null: nothing of its own, the screen behind shows (the front end's background).</param>
     public ControlsView(Action onBack, Control? background = null)
@@ -220,6 +224,8 @@ public sealed partial class ControlsView : Control
     {
         foreach (var child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
         foreach (var key in _binds.Keys.Where(k => k.Item1 == _device).ToList()) _binds.Remove(key);
+        _modePills.Clear();
+        var built = new List<(ActionInfo Info, List<Button> Buttons, UiKit.MenuChoice? Pill)>();
         int slots = BindingSet.Slots(_device);
         var head = UiKit.HBox(10);
         // classic-ui-1210 M1: the column heads are the ramp's tags (Oswald capitals, header gold); the group heads its header (Oswald capitals, gold)
@@ -255,6 +261,36 @@ public sealed partial class ControlsView : Control
             }
             UiKit.ChainHorizontal(buttons);
             _rows.AddChild(row);
+            UiKit.MenuChoice? pill = null;
+            if (info.HasMode)
+            {
+                // camera-flip-1213 (owner-approved mockup): the action's Toggle / Hold choice on its own row under it, the Options' arrow pill in the PRIMARY / BUTTON column at the plates' x and width;
+                // one setting for both tabs (it belongs to the action). Left / right step it, A / Enter / a click step on, the pill's left arrow steps back.
+                var modeRow = UiKit.HBox(10);
+                modeRow.AddChild(UiKit.Text(UiText.Row(info.ModeLabel!), UiType.Value, UiText.Bone).With(l => { UiKit.TextKind(l, "description"); l.SizeFlagsHorizontal = SizeFlags.ExpandFill; l.VerticalAlignment = VerticalAlignment.Center; l.ClipText = true; l.CustomMinimumSize = new Vector2(200, 0); l.TooltipText = info.ModeLabel!; l.MouseFilter = MouseFilterEnum.Pass; }));
+                pill = NewModePill(info.Action);
+                modeRow.AddChild(pill);
+                for (int s = 1; s < slots; s++) modeRow.AddChild(new Control { CustomMinimumSize = new Vector2(BindWidth, 0), MouseFilter = MouseFilterEnum.Ignore });   // the SECONDARY column stays empty
+                _rows.AddChild(modeRow);
+                _modePills[info.Action] = pill;
+            }
+            built.Add((info, buttons.OfType<Button>().ToList(), pill));
+        }
+        // camera-flip-1213: the explicit neighbours round a mode row (down from either plate of the action to its pill, from the pill to the next action's first plate; up from the pill to the
+        // action's first plate, from the next action's second plate to the action's second, past the empty cell).
+        for (int i = 0; i < built.Count; i++)
+        {
+            if (built[i].Pill is not { } p) continue;
+            var above = built[i].Buttons;
+            foreach (var b in above) b.FocusNeighborBottom = b.GetPathTo(p);
+            if (above.Count > 0) p.FocusNeighborTop = p.GetPathTo(above[0]);
+            if (i + 1 < built.Count && built[i + 1].Buttons is { Count: > 0 } below)
+            {
+                p.FocusNeighborBottom = p.GetPathTo(below[0]);
+                for (int s = 1; s < below.Count && s < above.Count; s++) below[s].FocusNeighborTop = below[s].GetPathTo(above[s]);
+                below[0].FocusNeighborTop = below[0].GetPathTo(p);
+            }
+            p.FocusNeighborLeft = p.GetPathTo(p); p.FocusNeighborRight = p.GetPathTo(p);   // left / right change the value, never move the focus
         }
         // What cannot be rebound, so nobody looks for it.
         _rows.AddChild(UiKit.Text(UiText.Caps("Fixed"), UiType.Value, UiText.Old ? UiKit.Gold : UiText.Header).With(l => { l.Text = UiText.Caps("Fixed"); if (!UiText.Old) l.AddThemeFontOverride("font", UiKit.TitleFace()); }).With(l => l.CustomMinimumSize = new Vector2(0, 36)));   // M1 review repairs: the group heads' header style
@@ -273,6 +309,32 @@ public sealed partial class ControlsView : Control
 
     const int BindWidth = 330;
 
+    /// <summary>camera-flip-1213: the Toggle / Hold pill of a moded action (the Options' painted arrow pill at the bind plates' width; white value at rest, gold and a centred gold ring under the focus).</summary>
+    UiKit.MenuChoice NewModePill(GameAction action)
+    {
+        var info = ControlActions.Info(action);
+        var pill = new UiKit.MenuChoice("", ["TOGGLE", "HOLD"], (int)_set.Mode(action), i => SetMode(action, (ActionMode)i),
+            "Toggle: each press flips the camera to the other shoulder. Hold: the camera is on the left shoulder only while the input is held. One setting for the keyboard and the controller.")
+        { Name = $"Mode_{action}" };
+        float s = _chrome.Scale > 0f ? _chrome.Scale : 1f;
+        pill.ConceptPitch = UiKit.MinHit / s;
+        pill.FixedPill = true;
+        pill.FocusRing = true;
+        pill.UseConcept(s, 0f, BindWidth);
+        pill.IdleValueColour = UiKit.White;
+        pill.CustomMinimumSize = new Vector2(BindWidth, UiKit.MinHit);
+        pill.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        pill.TooltipText = info.ModeLabel ?? "";
+        return pill;
+    }
+
+    /// <summary>Sets a moded action's Toggle / Hold choice (the pill, or a test), saves and applies it.</summary>
+    public void SetMode(GameAction action, ActionMode mode)
+    {
+        if (!_set.SetMode(action, mode)) return;
+        Commit($"{ControlActions.Info(action).ModeLabel}: {mode}.");
+    }
+
     void RefreshTexts()
     {
         foreach (var ((device, action, slot), button) in _binds)
@@ -283,6 +345,7 @@ public sealed partial class ControlsView : Control
             button.AddThemeColorOverride("font_color", waiting ? UiKit.Gold : (_set.Get(device, action, slot) is null ? UiKit.Grey : UiKit.White));
             button.AddThemeColorOverride("font_hover_color", UiKit.Gold);
         }
+        foreach (var (action, pill) in _modePills) if (pill.Index != (int)_set.Mode(action)) pill.SetIndex((int)_set.Mode(action));   // camera-flip-1213: RESET TO DEFAULTS puts it back to Toggle
     }
 
     void Say(string text, bool problem = false)
