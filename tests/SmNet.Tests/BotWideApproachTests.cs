@@ -266,15 +266,18 @@ public class BotWideApproachTests(ITestOutputHelper output)
     [Fact]
     public void Against_an_enemy_busy_with_a_teammate_the_peek_point_and_the_side_step_take_his_flank()
     {
-        // Third round (the A/B: busy flanks fell in Seize): with the teammate he fights at (0, -20) the peek point and the side step go round him, away from that teammate's line.
+        // Third round (the A/B: busy flanks fell in Seize): with the teammate he fights the peek point and the side step go round him, away from that teammate's line.
         var enemy = Vector3.Zero;
-        var opponent = new Vector3(0f, -20f, 0f);
         var me = new Vector3(4f, -28f, 0f);
         static float Sep(Vector3 e, Vector3 a, Vector3 b) => MathF.Abs(BotBusyRules.Wrap(BotBusyRules.YawTo(e, a)!.Value - BotBusyRules.YawTo(e, b)!.Value)) * 180f / MathF.PI;
         var plain = BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true)!.Value;
+        // Recheck 3, N1: the teammate stands 20 m from him on the bearing of the plain pick, so without the flank term the pick is on his line (0 degrees) and the assertion below fails.
+        var bearing = Vector3.Normalize(plain.Peek - enemy);
+        var opponent = enemy + bearing * 20f;
         var flank = BotWideApproach.Plan(me, enemy, MathF.PI, 18f, 0, OnFloor, _ => true, opponent: opponent)!.Value;
-        output.WriteLine($"peek {Sep(enemy, flank.Peek, opponent):F0} deg round him from the teammate (without: {Sep(enemy, plain.Peek, opponent):F0} deg)");
-        Assert.True(Sep(enemy, flank.Peek, opponent) >= BotAngleRules.FlankWant);
+        output.WriteLine($"peek {Sep(enemy, flank.Peek, opponent):F0} deg round him from the teammate (without the term: {Sep(enemy, plain.Peek, opponent):F0} deg)");
+        Assert.True(Sep(enemy, plain.Peek, opponent) < BotAngleRules.FlankWant, "the plain pick is on the teammate's line (the geometry separates the two)");
+        Assert.True(Sep(enemy, flank.Peek, opponent) >= BotAngleRules.FlankWant, $"the flank pick is {Sep(enemy, flank.Peek, opponent):F0} deg round him");
         var step = BotWideApproach.SideStep(new Vector3(0f, -40f, 0f), enemy, new Vector3(0f, 10f, 0f), 0f, 0, OnFloor, _ => true, opponent: new Vector3(-3f, -20f, 0f))!.Value;
         Assert.True(step.Spot.X > 0f, $"the step {step.Spot} goes to his side away from the teammate");
     }
@@ -607,15 +610,24 @@ public class BotWideApproachTests(ITestOutputHelper output)
     public void A_teammate_fighting_him_makes_him_known_only_when_that_teammate_sees_him()
     {
         // R3, R6: a firing teammate in the east arm facing him: known. A firing teammate facing him through the wall: not known.
-        static bool Known(Vector3 matePos, float mateYaw)
+        // Recheck 3, N1: both teammates stand where the flank point they give (BotTactics.FlankPoint) is off the graph, so the chase takes no flank goal and the wide approach's
+        // knowledge (the sight ray of R3) is what decides; every tick is checked to be a plain chase, not the flank chase.
+        bool Known(Vector3 matePos, float mateYaw)
         {
             var (brain, world) = Corner2(new Vector3(0f, 12f, 0f), CornerEnemy);
             world.Players.Add(Player(3, Team.SpaceMarines, matePos, mateYaw) with { FireHeld = true, Aiming = true });
-            for (int k = 0; k < 60; k++) { world.Players[1] = world.Players[1] with { FireHeld = true, Aiming = true }; Tick(brain, world, k); }
+            for (int k = 0; k < 60; k++)
+            {
+                world.Players[1] = world.Players[1] with { FireHeld = true, Aiming = true };
+                Tick(brain, world, k);
+                Assert.DoesNotContain("flank", brain.Note);
+            }
+            output.WriteLine($"teammate at {matePos}: known {brain.WideKnowsNow(2)}, note \"{brain.Note}\"");
             return brain.WideKnowsNow(2);
         }
         Assert.True(Known(new Vector3(34f, 34f, 0f), MathF.PI / 2f), "a teammate who sees and fires at him");
-        Assert.False(Known(new Vector3(20f, 25f, 0f), 0f), "a teammate firing at him through the wall");
+        // East-south-east of him behind the east arm's south wall, facing him: his flank point (about (14, 20)) is off the graph.
+        Assert.False(Known(new Vector3(40f, 26f, 0f), MathF.Atan2(20f, 8f)), "a teammate firing at him through the wall");
     }
 
     [Fact]
@@ -628,7 +640,16 @@ public class BotWideApproachTests(ITestOutputHelper output)
         for (; k < 45; k++) Tick(brain, world, k);
         Assert.Equal(2, brain.WideTargetNow);
         world.Players[1] = world.Players[1] with { Position = new Vector3(12f, 36f, 0f) };   // P3 now nearer the bot than P2
-        for (; k < 200; k++) { Tick(brain, world, k); if (brain.WidePlanNow is not null) Assert.True(brain.WideTargetNow == 2, $"tick {k}: target {brain.WideTargetNow}"); }   // F6: past several plan intervals and a 4 s keep
+        // F6: past several plan intervals and a 4 s keep. Recheck 3, N1: the target is asserted on every tick (a switch to P3, with or without a plan, fails), and plans must exist.
+        int planned = 0;
+        for (; k < 200; k++)
+        {
+            Tick(brain, world, k);
+            Assert.True(brain.WideTargetNow == 2, $"tick {k}: target {brain.WideTargetNow}");
+            if (brain.WidePlanNow is not null) planned++;
+        }
+        output.WriteLine($"{planned} of {200 - 45} ticks on a plan for P2, {brain.WidePlanCallsNow} plan calls");
+        Assert.True(planned >= 30, $"on a plan for P2 for {planned} ticks");
     }
 
     /// <summary>A Seize world on the corner: one point at the end of the east arm (38, 34), the bot a capper at (-2, 24), a heard enemy at (24, 34) between it and the point.</summary>
@@ -660,5 +681,153 @@ public class BotWideApproachTests(ITestOutputHelper output)
         output.WriteLine($"{plans} capper plans, all within the rules; capper {brain.SeizeCapperNow}");
         Assert.True(brain.SeizeCapperNow, "the bot is a capper (recheck 2, F6: a support bot has no detour rule)");
         Assert.True(plans > 0, "the capper made a plan (the rules were exercised)");
+    }
+
+    // ---- recheck 3, N1 and N2: the round-3 reordering, F3b, F5 and the flank term's position ----
+
+    [Fact]
+    public void A_known_enemy_a_teammate_engages_gets_the_flank_chase_and_otherwise_the_wide_plan()
+    {
+        // Third round (ClassicBotBrain.Chase.cs): a teammate who faces him and gives a flank point on the graph keeps main's flank chase (no wide plan is made); a teammate whose flank
+        // point is off the graph leaves the wide plan to run. The heard enemy of the corner chase, until the bot first sees him.
+        (int FlankTicks, int PlanCalls, int PlanTicks) Chase(Vector3 mate, float mateYaw)
+        {
+            var (brain, world) = CornerChase();
+            world.Players.Add(Player(3, Team.SpaceMarines, mate, mateYaw));
+            var (_, collision) = Corner.Value;
+            int flank = 0, planTicks = 0, k = 0;
+            for (; k < 120 && !SeesOn(collision, world.Me.Position, CornerEnemy); k++)
+            {
+                Tick(brain, world, k);
+                if (brain.Note.Contains("flank")) flank++;
+                if (brain.WidePlanNow is not null) planTicks++;
+            }
+            output.WriteLine($"teammate at {mate}: {k} ticks out of sight, flank chase {flank} ticks, plan calls {brain.WidePlanCallsNow}, on a plan {planTicks} ticks");
+            return (flank, brain.WidePlanCallsNow, planTicks);
+        }
+        // South of him behind the east arm's wall, facing north at him: flank point (5, 34), in the corridor.
+        var busy = Chase(new Vector3(20f, 25f, 0f), 0f);
+        Assert.True(busy.FlankTicks >= 20, $"the flank chase ran ({busy.FlankTicks} ticks)");
+        Assert.Equal(0, busy.PlanCalls);
+        Assert.Equal(0, busy.PlanTicks);
+        // East of him in the arm, facing west at him: flank point (20, 19), off the graph.
+        var open = Chase(new Vector3(34f, 34f, 0f), MathF.PI / 2f);
+        Assert.Equal(0, open.FlankTicks);
+        Assert.True(open.PlanCalls > 0 && open.PlanTicks >= 20, $"the wide plan ran ({open.PlanCalls} calls, {open.PlanTicks} ticks)");
+    }
+
+    [Fact]
+    public void After_a_fight_with_another_enemy_the_wide_approach_goes_for_the_one_just_fought()
+    {
+        // Recheck 2, F3b: the plan goes for P2 (heard round the corner), who then falls silent (still known, from where he was heard); P3 comes into sight up the corridor and is fought;
+        // he steps out of sight round the corner. The bot knows of P3 more recently than of P2, so after the brief hold its next plan goes for P3, not back to the sticky P2.
+        var (brain, world) = CornerChase();
+        var (_, collision) = Corner.Value;
+        int k = 0;
+        for (; k < 45 && brain.WideTargetNow != 2; k++) Tick(brain, world, k);
+        Assert.Equal(2, brain.WideTargetNow);
+        world.Players[0] = world.Players[0] with { Aiming = false };
+        // P3 at the corridor's north end, far enough that the plan on him after the fight is not refused as too near (review S4).
+        var p3 = new Vector3(0f, 37f, 0f);
+        world.Players.Add(Player(3, Team.Chaos, p3, MathF.PI));
+        int seen = 0;
+        // A fight longer than FromPeekYoung (4 s): it began while the P2 plan moved the bot, and only a young such fight holds the next plan for AfterFight (3 s) instead of AfterFightBrief (1 s).
+        for (int end = k + 150; k < end; k++) { Tick(brain, world, k); if (SeesOn(collision, world.Me.Position, world.Players[1].Position)) seen++; }
+        Assert.True(seen >= 140, $"P3 in sight {seen} ticks");
+        Assert.True(brain.WideKnowsNow(3), "P3 fought, so known");
+        world.Players[1] = world.Players[1] with { Position = new Vector3(12f, 34f, 0f) };   // round the corner, silent
+        int gone = k, switched = -1;
+        for (; k < gone + 120; k++)
+        {
+            Tick(brain, world, k);
+            if (brain.WideTargetNow == 3 && brain.WidePlanNow is not null) { switched = k; break; }
+        }
+        output.WriteLine($"P3 seen {seen} ticks at {p3}; out of sight at tick {gone}; plan on P3 at tick {switched} ({(switched - gone) * Dt:F1} s); target {brain.WideTargetNow}");
+        Assert.True(switched >= 0, $"a plan on P3 (target {brain.WideTargetNow})");
+        Assert.True((switched - gone) * Dt <= 2.0, "within 2 s (the 1 s brief hold and a plan)");
+    }
+
+    [Fact]
+    public void A_capper_whose_unseen_enemy_comes_into_sight_drops_the_wide_plan_for_side_steps()
+    {
+        // Recheck 2, F5: on the Seize walk a wide plan toward a known enemy out of sight; when he comes into sight the side steps take over and the wide plan is dropped (it is never
+        // kept under a side step).
+        var (graph, collision) = Corner.Value;
+        var stand = new Vector3(38f, 34f, 0f);
+        var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, new Vector3(-2f, 24f, 0f)), Collision = collision, Layout = new SeizeGroundInfo(10f, 10f, 1, 1f, [new ControlPointInfo("A", stand, 3f, 3f)]) };
+        world.Players.Add(Player(2, Team.Chaos, new Vector3(24f, 34f, 0f), MathF.PI / 2f) with { Aiming = true });
+        world.Players.Add(Player(3, Team.SpaceMarines, new Vector3(34f, 34f, 0f), MathF.PI / 2f) with { FireHeld = true, Aiming = true });
+        var brain = Brain(world, "raider", []);
+        brain.NavOverride = graph;
+        int planTicks = 0, stepTicks = 0, firstStep = -1;
+        for (int k = 0; k < 300; k++)
+        {
+            Tick(brain, world, k);
+            if (brain.WideStepNow is not null)
+            {
+                stepTicks++;
+                if (firstStep < 0) firstStep = k;
+                Assert.True(brain.WidePlanNow is null, $"tick {k}: a wide plan kept under a side step");
+            }
+            else if (firstStep < 0 && brain.WidePlanNow is not null) planTicks++;
+        }
+        output.WriteLine($"on a wide plan {planTicks} ticks before the first side step (tick {firstStep}), side steps {brain.WideStepsNow}, stepping {stepTicks} ticks");
+        Assert.True(planTicks > 0, "a wide plan before he came into sight");
+        Assert.True(stepTicks > 0, "side steps once he was in sight");
+    }
+
+    /// <summary>A walled square room, 60 m a side (x and y -30..30), with nothing inside: open ground for the plan's rings, walls to hide what is outside.</summary>
+    internal static readonly Lazy<(NavGraph Graph, CollisionWorld World)> Room = new(() =>
+    {
+        var level = new NavigationTests.Level().Floor(-30, -30, 30, 30).Wall(-30, -30, 30, -30).Wall(30, -30, 30, 30).Wall(-30, 30, 30, 30).Wall(-30, -30, -30, 30);
+        var mesh = level.Mesh();
+        var world = new CollisionWorld(mesh, mesh, null, []);
+        return (NavGraph.Build(world.CharacterFor(Team.SpaceMarines), null, NavSettings.From(C)), world);
+    });
+
+    [Fact]
+    public void The_plans_flank_term_reads_the_teammate_at_the_known_position_not_the_live_one()
+    {
+        // Recheck 3, N2: in the walled room the bot (0, -20) sees P2 at K (0, 5); he then goes, silent, to L (45, -10) outside the east wall (out of sight). A teammate at (20, -10) faces
+        // either L (east), K (north-west, 25 m) or away (west). The wide plan after the brief hold is made against K: a teammate facing K engages him there and moves the peek point (the
+        // flank term is live in this geometry); a teammate facing only L must change nothing, exactly as one facing away. With the live position (the defect) facing L engages him too.
+        var known = new Vector3(0f, 5f, 0f);
+        var live = new Vector3(45f, -10f, 0f);
+        var mate = new Vector3(20f, -10f, 0f);
+        static float YawTo(Vector3 from, Vector3 to) => MathF.Atan2(-(to.X - from.X), to.Y - from.Y);
+        Vector3 FirstPeek(float mateYaw)
+        {
+            var (graph, collision) = Room.Value;
+            var world = new WideWorld(C) { Me = Player(1, Team.SpaceMarines, new Vector3(0f, -20f, 0f)), Collision = collision };
+            world.Players.Add(Player(2, Team.Chaos, known, MathF.PI));
+            world.Players.Add(Player(3, Team.SpaceMarines, mate, mateYaw));
+            var brain = Brain(world, "raider", []);
+            brain.NavOverride = graph;
+            int seen = 0;
+            for (int k = 0; k < 240; k++)
+            {
+                if (k == 15) world.Players[0] = world.Players[0] with { Position = live };
+                Tick(brain, world, k);
+                if (k < 15 && SeesOn(collision, world.Me.Position, known)) seen++;
+                if (k >= 15)
+                {
+                    Assert.False(SeesOn(collision, world.Me.Position, live), $"tick {k}: he is out of sight");
+                    Assert.DoesNotContain("flank", brain.Note);
+                    if (brain.WidePlanNow is { } p)
+                    {
+                        output.WriteLine($"teammate yaw {mateYaw:F2}: seen {seen} ticks, known at {brain.WideKnownPosNow(2)}, first plan at tick {k}: peek {p.Peek} ({MathF.Abs(BotBusyRules.Wrap(YawTo(known, p.Peek) - YawTo(known, mate))) * 180f / MathF.PI:F0} deg round K from the teammate)");
+                        Assert.True(Flat(brain.WideKnownPosNow(2)!.Value, known) < 0.5f, "planned against the known position");
+                        return p.Peek;
+                    }
+                }
+            }
+            Assert.Fail($"teammate yaw {mateYaw:F2}: no plan (seen {seen} ticks, note \"{brain.Note}\")");
+            return default;
+        }
+        var away = FirstPeek(YawTo(mate, mate - (known - mate)));   // facing away from K (and from L by 37 degrees, outside the 25 degree cone)
+        var facingKnown = FirstPeek(YawTo(mate, known));
+        var facingLive = FirstPeek(YawTo(mate, live));
+        Assert.Equal(away, facingLive);       // the defect (the live position) fails here: facing L counts as engaging him
+        Assert.NotEqual(away, facingKnown);   // the term moves the pick in this geometry: the assertion above is not vacuous
     }
 }
