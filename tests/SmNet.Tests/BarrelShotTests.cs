@@ -406,6 +406,12 @@ public class BarrelShotTests
         var unarmed = new SimConfig { Weapons = [], Classes = [new ClassLoadout("test - unarmed", -1, -1, [])] };
         Assert.Null(MuzzleTable.Row(unarmed, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), unarmed)));
 
+        // Orks have no rows in the measured table (owner 2026-12-13: "skip orks for this work"), nor does the autocannon: the camera-ray rule.
+        var orks = new SimConfig { Classes = [new ClassLoadout("ork - boy", 0, -1, []) { Race = Race.Orks }] };
+        Assert.Null(MuzzleTable.Row(orks, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), orks)));
+        Assert.DoesNotContain(MuzzleTable.Defaults, r => r.Race == Race.Orks || r.Family == MuzzleTable.Autocannon);
+        var autocannon = new SimConfig { Weapons = [new SimConfig().Weapons[0] with { Name = "sm_mp_heavy_autocannon" }] };
+        Assert.Null(MuzzleTable.Row(autocannon, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), autocannon)));
         // A race without rows (an Ork when the table has only marines): no row.
         var marinesOnly = new SimConfig { Muzzles = [.. MuzzleTable.Defaults.Where(r => r.Race == Race.SpaceMarines)], Classes = [new ClassLoadout("ork - boy", 0, -1, []) { Race = Race.Orks }] };
         Assert.Null(MuzzleTable.Row(marinesOnly, Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), marinesOnly)));
@@ -555,8 +561,8 @@ public class BarrelShotTests
     public void A_wall_between_the_barrel_and_the_crosshairs_target_blocks_the_shot()
     {
         var c = Tough();
-        // A pillar 1.6 m high at 3 m, from x -0.1 to 0.35: on the muzzle's line to the target, beside the crosshair's.
-        var level = Level(WallAcross(3f, -0.1f, 0.35f, 1.6f));
+        // A pillar 1.6 m high at 3 m, from x -0.1 to 0.42: on the muzzle's line to the target, beside the crosshair's.
+        var level = Level(WallAcross(3f, -0.1f, 0.42f, 1.6f));
         var target = new Vector3(0.3f, 10f, 0f);
         var world = Make(c, level, Vector3.Zero, target);
         var input = Crosshair(world.Players[1], c, Chest(target, c));

@@ -40,18 +40,21 @@ public readonly record struct BarrelRay(Vector3 Origin, Vector3 Direction, Vecto
 public static class BarrelShots
 {
     /// <summary>The rule's version in the config hash: raise it on any rule or <see cref="MuzzleTable"/> change.</summary>
-    public const int Version = 1;
+    public const int Version = 2;   // 2: T0's measured table (8 families, pitch gain, no Orks), the hit-scan parallax rule, the wall-hug clamp
     /// <summary>The nearest an aim point may lie ahead of the muzzle (along the aim ray) for the barrel to turn toward it, metres (ours, estimate); nearer, the shot runs parallel to the aim ray.</summary>
     public const float NearAimMetres = 1.0f;
     /// <summary>How far short of the blocked-barrel crossing a projectile launches, metres (ours).</summary>
     public const float BlockedLaunchBack = 0.02f;
+    /// <summary>The muzzle's lateral offset stays this far inside the capsule radius (0.40 m at 0.45; ours, plan section 3 "wall hugging").</summary>
+    public const float WallHugMargin = 0.05f;
 
     /// <summary>Whether the rule is on under <paramref name="c"/>: switched on, and not Musou Mode alone (the Warfront profile carries the Musou bit too and is on).</summary>
     public static bool Active(SimConfig c) => c.BarrelShots && (!c.Extras.HasFlag(ContentExtras.Musou) || c.Extras.HasFlag(ContentExtras.Warfront));
 
     /// <summary>
     /// Where the barrel of the weapon in <paramref name="s"/>'s hand ends for a view of <paramref name="yaw"/> and <paramref name="pitch"/> (radians): the row's pivot above the feet plus its offset turned
-    /// by the yaw and by the pitch clamped to the row's reach (<see cref="MuzzleRow"/>). Null when there is no row (<see cref="MuzzleTable.Row"/>). Does not look at <see cref="Active"/>.
+    /// by the yaw and by the pitch clamped to the row's reach and scaled by its gain (<see cref="MuzzleRow"/>); the lateral offset at most <see cref="SimConfig.CapsuleRadius"/> - <see cref="WallHugMargin"/>.
+    /// Null when there is no row (<see cref="MuzzleTable.Row"/>). Does not look at <see cref="Active"/>.
     /// </summary>
     public static Vector3? Muzzle(PlayerState s, float yaw, float pitch, SimConfig c)
     {
@@ -59,11 +62,14 @@ public static class BarrelShots
         if (!float.IsFinite(yaw)) yaw = 0f;
         if (!float.IsFinite(pitch)) pitch = 0f;
         const float deg = MathF.PI / 180f;
-        float p = Math.Clamp(pitch, -MathF.Max(0f, row.MaxPitchDown) * deg, MathF.Max(0f, row.MaxPitchUp) * deg);
+        float gain = float.IsFinite(row.PitchGain) ? row.PitchGain : 1f;
+        float p = Math.Clamp(gain * Math.Clamp(pitch, -MathF.Max(0f, row.MaxPitchDown) * deg, MathF.Max(0f, row.MaxPitchUp) * deg), -MathF.PI / 2f, MathF.PI / 2f);
         var forward = Combat.AimDirection(yaw, p);
         var right = new Vector3(MathF.Cos(yaw), MathF.Sin(yaw), 0f);
         var up = Vector3.Cross(right, forward);
-        return s.Position + new Vector3(0f, 0f, row.PivotHeight) + right * row.Offset.X + forward * row.Offset.Y + up * row.Offset.Z;
+        float side = MathF.Max(0f, c.CapsuleRadius - WallHugMargin);   // wall hugging: a flat wall beside the body never takes every shot
+        float lateral = Math.Clamp(row.Offset.X, -side, side);
+        return s.Position + new Vector3(0f, 0f, row.PivotHeight) + right * lateral + forward * row.Offset.Y + up * row.Offset.Z;
     }
 
     /// <summary>
@@ -188,7 +194,7 @@ public sealed partial record SimConfig
     /// </summary>
     public bool BarrelShots { get; init; } = true;
 
-    /// <summary>The muzzle rows (<see cref="MuzzleTable"/>; PROVISIONAL defaults). Hashed with the rule.</summary>
+    /// <summary>The muzzle rows (<see cref="MuzzleTable"/>; the measured defaults). Hashed with the rule.</summary>
     public IReadOnlyList<MuzzleRow> Muzzles { get; init; } = MuzzleTable.Defaults;
 }
 
