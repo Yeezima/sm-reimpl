@@ -212,6 +212,16 @@ The owner, 2026-12-05: "make the bolter more accurate with sustained fire and pe
 | Both perks stay offered in every class, the customizer and the bot presets; the True Grit bolters keep the data's perk effects | the owner's ("We are not hiding them anymore"; "True grit should not have the effects ... built in") | the data's positions | "Perks in the lists", "Which bolters" |
 | The Ork Shoota keeps copying the data's bolter, not the Extended one | the owner's ("Keep the Shoota as is") | Shoota unchanged in Extended | "Ork Shoota" |
 
+### Combat stims last 5 s longer in Classic Extended (stims-1213, Extended profile, no flag of its own; spec "Added content: Classic Extended combat stims last 10 s")
+
+The owner, 2026-12-13: "make player combat stims last 5 seconds longer"; modes card: "for classic pvp only. in warfront mode they last much longer and also regenerate.."; plan card: "Classic Extended only".
+
+| What | Ours / the owner's | Value | Spec row |
+|---|---|---|---|
+| Combat stims last 5 s longer in Classic PvP Extended (base and Master-Crafted); the faithful profile, Musou and Warfront keep the data's | the owner's (the 5 s and the Classic-only rule); Extended only the owner's plan answer; adding to every perk variant ours | 10 s (data 5 s), Master-Crafted 12 s (data 7 s); cooldown 6 s, count and multipliers unchanged; Warfront 15 s / 21 s as before; `--old-stim-lifetime` restores 5 s / 7 s | "Lifetime (Extended)" |
+| Others' stim effects play for the stim's lifetime when it is longer than the data's effect lifetime | ours (the data's `play_fx` lifetime is 5 s / 7 s, so the look would end halfway) | 10 s in Extended; the data's 5 s elsewhere | "Others' stim look" |
+| A stim pickup during the stim's tail keeps the own client's stim time | ours (engineering rule; every profile) | the tail is `Lifetime - Cooldown`: Extended 4 s / 6 s, faithful Master-Crafted 1 s | "Own stim time at a reconcile (Extended)" |
+
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
 Four items SM1's multiplayer never offered, Musou Mode only: the autocannon, the lightning claw, the power spear and the Remote Detonators. W0 (claude/arsenal-w0) adds only the base: the registry, the hooks and the Musou call sites, with every entry a stub, so nothing changes yet (spec "Musou's arsenal: the base"). Each milestone adds its rows under its own heading.

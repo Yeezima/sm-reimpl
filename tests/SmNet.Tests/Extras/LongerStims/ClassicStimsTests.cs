@@ -1,0 +1,177 @@
+using System.Numerics;
+using SmContent;
+using SmContent.Extras.LongerStims;
+using SmSim;
+using Xunit.Abstractions;
+
+namespace SmNet.Tests.Extras.LongerStims;
+
+/// <summary>
+/// stims-1213 (owner 2026-12-13): Classic PvP Extended's combat stims last 5 s longer (10 s, Master-Crafted 12 s); the faithful profile keeps the data's 5 s / 7 s; Musou and Warfront keep theirs
+/// (Musou's x3 of the data's 5 s: 15 s, 21 s); <c>--old-stim-lifetime</c> restores the data's in Extended. The reconcile's tail grows with the lifetime, and a pickup in the tail no longer blanks the
+/// own client's stim time. Synthetic configs (<see cref="StimTests.Config"/>: made-up numbers shaped like the install's), plus an install fact (read-only; skipped without it, never in CI).
+/// </summary>
+public class ClassicStimsTests(ITestOutputHelper output)
+{
+    const float Dt = 1f / 30f;
+    const int MasterPerk = 1;   // StimTests.Config's perk list: Armory 0, Master-Crafted 1
+
+    static SimConfig Faithful => StimTests.Config;
+    static SimConfig Extended => GameplayTuning.ForPerkText(StimTests.Config, ContentExtras.All) with { Extras = ContentExtras.All };
+
+    static World Arena(SimConfig c, int perk = -1)
+    {
+        var w = new World(c, null, [new SpawnPoint(Vector3.Zero, 0f), new SpawnPoint(new Vector3(0f, 50f, 0f), 0f)]);
+        w.Spawn(1, 0, equipmentChoice: 0, perk1Choice: perk);
+        w.Spawn(2, 1, equipmentChoice: 0);
+        return w;
+    }
+
+    /// <summary>Player 1 uses the stim at tick 0 (released at tick 9); the world runs <paramref name="ticks"/> ticks.</summary>
+    static World Stimmed(SimConfig c, int ticks, int perk = -1)
+    {
+        var w = Arena(c, perk);
+        for (int k = 0; k < ticks; k++)
+        {
+            int tick = k;
+            uint view = w.Tick;
+            w.Step(id => new PlayerInput(0, 0f, 0f, id == 2 ? MathF.PI : 0f, id == 1 && tick == 0 ? InputButtons.Grenade : InputButtons.None) with { ViewTick = view });
+        }
+        return w;
+    }
+
+    static float LifetimeOf(SimConfig c, IReadOnlyList<string> upgrades) => c.Thrown[0].With(new PerkUpgrades(upgrades.ElementAtOrDefault(0), upgrades.ElementAtOrDefault(1))).Stim!.Lifetime;
+
+    [Fact]
+    public void Only_the_Extended_profile_gets_the_longer_stims()
+    {
+        Assert.True(ClassicStims.Applies(ContentExtras.All));
+        Assert.True(ClassicStims.Applies(ContentExtras.All & ~ContentExtras.Weather));   // the weather bit either way
+        Assert.False(ClassicStims.Applies(ContentExtras.None));
+        Assert.False(ClassicStims.Applies(ContentExtras.Orks));
+        Assert.False(ClassicStims.Applies(ContentExtras.Musou));
+        Assert.False(ClassicStims.Applies(ContentProfiles.WarfrontProfile));
+    }
+
+    [Fact]
+    public void Extended_stims_last_10_s_and_Master_Crafted_12_s_the_rest_of_the_item_unchanged()
+    {
+        Assert.Equal(10f, Extended.Thrown[0].Stim!.Lifetime);
+        Assert.Equal(12f, LifetimeOf(Extended, ["mp_perk_equipment_effectiveness"]));
+        Assert.Equal(10f, LifetimeOf(Extended, ["mp_perk_equipment_double"]));
+        Assert.Equal(12f, LifetimeOf(Extended, ["mp_perk_equipment_effectiveness", "mp_perk_equipment_double"]));
+        var (data, ours) = (Faithful.Thrown[0], Extended.Thrown[0]);
+        Assert.Equal((data.Count, data.InitialCount, data.Cooldown), (ours.Count, ours.InitialCount, ours.Cooldown));
+        Assert.Equal(data.Stim! with { Lifetime = 10f }, ours.Stim);
+        Assert.Equal(data.Variants.Select(v => v.Spec.Count), ours.Variants.Select(v => v.Spec.Count));
+        Assert.Same(Faithful.Thrown[1], Extended.Thrown[1]);   // the frag is not touched
+        Assert.Equal(10f, Stims.LifetimeOf(Extended, Extended.Thrown[0].Stim!));   // no Musou boost in Classic
+    }
+
+    [Fact]
+    public void The_faithful_profile_and_the_restore_switch_keep_the_datas_5_s_and_7_s()
+    {
+        foreach (var c in new[] { GameplayTuning.ForPerkText(Faithful, ContentExtras.None), GameplayTuning.ForPerkText(Faithful, ContentExtras.All, oldStimLifetime: true) })
+        {
+            Assert.Equal(5f, c.Thrown[0].Stim!.Lifetime);
+            Assert.Equal(7f, LifetimeOf(c, ["mp_perk_equipment_effectiveness"]));
+        }
+        Assert.Equal(Faithful.Hash(), GameplayTuning.ForPerkText(Faithful, ContentExtras.None).Hash());   // the faithful config hashes byte for byte as before
+        var extendedOld = GameplayTuning.ForPerkText(Faithful, ContentExtras.All, oldStimLifetime: true) with { Extras = ContentExtras.All, OldStimLifetime = true };
+        Assert.Equal((Faithful with { Extras = ContentExtras.All }).Hash(), extendedOld.Hash());   // the switch itself is not hashed: Extended with it hashes as Extended before the change
+        Assert.NotEqual((Faithful with { Extras = ContentExtras.All }).Hash(), Extended.Hash());   // the Extended hash moves
+    }
+
+    [Fact]
+    public void Musou_and_Warfront_keep_their_stims_unchanged()
+    {
+        foreach (var profile in new[] { ContentExtras.Musou, ContentProfiles.WarfrontProfile })
+        {
+            var c = GameplayTuning.ForPerkText(Faithful, profile) with { Extras = profile };
+            Assert.Equal(5f, c.Thrown[0].Stim!.Lifetime);
+            Assert.Equal(15f, Stims.LifetimeOf(c, c.Thrown[0].Stim!));   // Musou's x3 of the data's 5 s, as before (not 30 s)
+            Assert.Equal(21f, Stims.LifetimeOf(c, c.Thrown[0].With(new PerkUpgrades("mp_perk_equipment_effectiveness", null)).Stim!));
+            Assert.Equal((Faithful with { Extras = profile }).Hash(), c.Hash());
+        }
+    }
+
+    [Fact]
+    public void In_a_match_the_Extended_stim_works_10_s_and_the_Master_Crafted_one_12_s()
+    {
+        var w = Stimmed(Extended, 9 + 295);   // 9.83 s after the release
+        Assert.True(w.Players[1].StimLeft > 0.1f);
+        Assert.NotNull(Stims.Active(Extended, w.Players[1]));
+        w = Stimmed(Extended, 9 + 302);
+        Assert.Equal(0f, w.Players[1].StimLeft);
+        var m = Stimmed(Extended, 9 + 355, MasterPerk);   // 11.83 s
+        Assert.True(m.Players[1].StimLeft > 0.1f);
+        m = Stimmed(Extended, 9 + 362, MasterPerk);
+        Assert.Equal(0f, m.Players[1].StimLeft);
+        var f = Stimmed(Faithful, 9 + 152);   // the faithful 5 s
+        Assert.Equal(0f, f.Players[1].StimLeft);
+    }
+
+    [Fact]
+    public void At_a_reconcile_the_stim_time_follows_the_cooldown_then_the_prediction_up_to_the_4_s_and_6_s_tails()
+    {
+        var plain = Arena(Extended).Players[1] with { Grenades = 0 };
+        // While the 6 s cooldown runs: 10 - (6 - left).
+        Assert.Equal(6f, Stims.Carry(Extended, plain with { GrenadeCooldown = 2f }, null).StimLeft, 4);
+        Assert.Equal(9f, Stims.Carry(Extended, plain with { GrenadeCooldown = 5f }, null).StimLeft, 4);
+        // Past it: an agreeing prediction's value, at most the tail (10 - 6 = 4 s; Master-Crafted 12 - 6 = 6 s).
+        var done = plain with { GrenadeCooldown = 0f };
+        Assert.Equal(3.5f, Stims.Carry(Extended, done, done with { StimLeft = 3.5f }).StimLeft, 4);
+        Assert.Equal(4f, Stims.Carry(Extended, done, done with { StimLeft = 7f }).StimLeft, 4);
+        Assert.Equal(0f, Stims.Carry(Extended, done, null).StimLeft);
+        var master = Arena(Extended, MasterPerk).Players[1] with { Grenades = 0, GrenadeCooldown = 0f };
+        Assert.Equal(5.5f, Stims.Carry(Extended, master, master with { StimLeft = 5.5f }).StimLeft, 4);
+        Assert.Equal(6f, Stims.Carry(Extended, master, master with { StimLeft = 9f }).StimLeft, 4);
+        Assert.Equal(8f, Stims.Carry(Extended, master with { GrenadeCooldown = 2f }, null).StimLeft, 4);
+        // The prediction run over a whole use agrees with the server tick for tick, the tail included.
+        var w = Arena(Extended);
+        var predicted = w.Players[1];
+        for (int k = 0; k < 9 + 290; k++)
+        {
+            var input = new PlayerInput(w.Tick, 0f, 0f, 0f, k == 0 ? InputButtons.Grenade : InputButtons.None) with { ViewTick = w.Tick };
+            predicted = Combat.StepSelf(predicted, input, Extended, out _);
+            w.Step(id => id == 1 ? input : new PlayerInput(w.Tick, 0f, 0f, MathF.PI, InputButtons.None));
+            Assert.Equal(w.Players[1].StimLeft, predicted.StimLeft, 3);
+            Assert.Equal(w.Players[1].StimLeft, Stims.Carry(Extended, w.Players[1] with { StimLeft = 0f }, predicted).StimLeft, 3);
+        }
+        output.WriteLine($"after 9.7 s: {w.Players[1].StimLeft:F3} s left, cooldown {w.Players[1].GrenadeCooldown:F3}");
+        Assert.True(w.Players[1].StimLeft > 0f && w.Players[1].GrenadeCooldown == 0f);   // in the tail
+    }
+
+    [Fact]
+    public void A_stim_pickup_during_the_tail_keeps_the_own_stim_time()
+    {
+        // The record has one more stim (a pickup the prediction does not run) while the prediction is in the tail: no disagreement.
+        var done = Arena(Extended).Players[1] with { Grenades = 0, GrenadeCooldown = 0f };
+        Assert.Equal(3f, Stims.Carry(Extended, done with { Grenades = 1 }, done with { StimLeft = 3f }).StimLeft, 4);
+        // The faithful Master-Crafted 1 s tail alike.
+        var master = Arena(Faithful, MasterPerk).Players[1] with { Grenades = 0, GrenadeCooldown = 0f };
+        Assert.Equal(0.8f, Stims.Carry(Faithful, master with { Grenades = 1 }, master with { StimLeft = 0.8f }).StimLeft, 4);
+        // A record with fewer than the prediction still disagrees.
+        Assert.Equal(0f, Stims.Carry(Extended, done, done with { StimLeft = 3f, Grenades = 1 }).StimLeft);
+    }
+
+    [ContentProfileTests.InstallFact]
+    public void On_the_install_Extended_stims_last_10_and_12_s_faithful_and_Warfront_as_the_data()
+    {
+        string dir = GameInstall.TryLocate()!.Dir;
+        var faithful = GameplayTuning.LoadForMatch(dir, ContentExtras.None).Config;
+        var extended = GameplayTuning.LoadForMatch(dir, ContentExtras.All).Config;
+        var old = GameplayTuning.LoadForMatch(dir, ContentExtras.All, oldStimLifetime: true).Config;
+        var warfront = GameplayTuning.LoadForMatch(dir, ContentProfiles.WarfrontProfile).Config;
+        static ThrownSpec Stim(SimConfig c) => c.Thrown.First(t => t.Name == "sm_mp_eq_stimpack");
+        static float Master(ThrownSpec t) => t.With(new PerkUpgrades("mp_perk_equipment_effectiveness", null)).Stim!.Lifetime;
+        output.WriteLine($"extended 0x{extended.Hash():X16}UL, with --old-stim-lifetime 0x{old.Hash():X16}UL");
+        output.WriteLine($"faithful {Stim(faithful).Stim!.Lifetime}/{Master(Stim(faithful))} s, extended {Stim(extended).Stim!.Lifetime}/{Master(Stim(extended))} s, old {Stim(old).Stim!.Lifetime} s, warfront {Stims.LifetimeOf(warfront, Stim(warfront).Stim!)} s");
+        Assert.Equal((5f, 7f), (Stim(faithful).Stim!.Lifetime, Master(Stim(faithful))));
+        Assert.Equal((10f, 12f), (Stim(extended).Stim!.Lifetime, Master(Stim(extended))));
+        Assert.Equal((5f, 7f), (Stim(old).Stim!.Lifetime, Master(Stim(old))));
+        Assert.Equal(5f, Stim(warfront).Stim!.Lifetime);
+        Assert.Equal(15f, Stims.LifetimeOf(warfront, Stim(warfront).Stim!));
+        Assert.True(extended.OldStimLifetime is false && old.OldStimLifetime);
+    }
+}

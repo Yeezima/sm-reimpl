@@ -100,8 +100,8 @@ public static class Stims
     /// what is (review, perks/inert-2): the server starts the item's cooldown and the stim in the same release tick and counts both down by the tick,
     /// so while the record's <see cref="PlayerState.GrenadeCooldown"/> runs the stim has <c>Lifetime − (Cooldown − GrenadeCooldown)</c> left
     /// (a use the server interrupted before its release, or never got, starts no cooldown and so no stim; a stall cannot lose a real one). Past the
-    /// cooldown (Master-Crafted's 7 s outlast its 6 s) only the prediction knows: its value is kept when it agrees with the record on life, class,
-    /// item, count and a finished cooldown, never above what can remain then (<c>Lifetime − Cooldown</c>); else 0.
+    /// cooldown (Master-Crafted's 7 s outlast its 6 s; Classic Extended's 10 s and 12 s, stims-1213) only the prediction knows: its value is kept when it agrees with the record on life, class,
+    /// item, a count not above the record's (a pickup or a refill the prediction does not run adds items) and a finished cooldown, never above what can remain then (<c>Lifetime − Cooldown</c>); else 0.
     /// </summary>
     public static PlayerState Carry(SimConfig c, PlayerState record, PlayerState? predicted)
     {
@@ -112,7 +112,7 @@ public static class Stims
             return record with { StimLeft = left > 1e-4f ? MathF.Min(left, life) : 0f };
         }
         bool agrees = predicted is { } p && p.Alive && p.Class == record.Class && p.Equipment == record.Equipment
-            && (p.Grenades == record.Grenades || (c.StimBoost.Lifetime > 1f && record.Grenades > p.Grenades)) && p.GrenadeCooldown <= 0f;   // Musou: the war's supply refills the item (the prediction does not run it) while a x3 stim still works: a record with more is no disagreement. Before, the Dreadnought's 30 s power-up showed 0 on the own client when the refill came, about 14 s in
+            && record.Grenades >= p.Grenades && p.GrenadeCooldown <= 0f;   // a record with more items is no disagreement: a pickup (Classic) or Musou's supply refill (the prediction runs neither) during the tail. Before, only Musou accepted it (the Dreadnought's 30 s power-up showed 0 when the refill came, about 14 s in); stims-1213: Classic Extended's 10 s stim has a 4 s tail, and a pickup in it blanked the own HUD
         float tail = MathF.Max(0f, LifetimeOf(c, stim) - item.Cooldown);
         return record with { StimLeft = agrees ? Math.Clamp(predicted!.Value.StimLeft, 0f, tail) : 0f };
     }
@@ -138,6 +138,13 @@ public sealed partial record SimConfig
     /// False (restore switch <c>--old-stim-use</c> on the server and every client; config hash): the earlier 9-tick press and the hit cancel. Hashed only when false.
     /// </summary>
     public bool StimReliable { get; init; } = true;
+
+    /// <summary>
+    /// stims-1213 restore switch (owner 2026-12-13; <c>--old-stim-lifetime</c> on the server and every client, given to <c>GameplayTuning.LoadForMatch</c>): read where the match tuning loads, it keeps
+    /// the data's stim lifetimes (5 s, Master-Crafted 7 s) in Classic PvP Extended, which otherwise lasts 10 s / 12 s. Not hashed itself: its whole effect is the lifetimes it leaves as the data made
+    /// them (in the hash), so a config with it hashes as the Extended config did before the change. Setting it after the load changes nothing.
+    /// </summary>
+    public bool OldStimLifetime { get; init; }
 
     /// <summary>The added content's changes to combat stims (<see cref="StimBoost.None"/> in the faithful game and Classic PvP). Not hashed itself: Musou's block covers it.</summary>
     public StimBoost StimBoost
