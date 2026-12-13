@@ -81,11 +81,13 @@ public partial class NetworkView
         if (_soundTriggers is null || _sound is null || _config is null || NoMeleeSounds) return null;
         var where = victimPosition + new System.Numerics.Vector3(0f, 0f, 1.2f);
         using var call = HitCall(HitCallClass.Melee, source, $"P{victimId}");   // sound-reliability-1209 (a data hit's own call nests in this one)
+        var placed = ToGodot(where);
+        using var ownHit = OwnVictimHit(null, victimId, attacker.PlayerId, ref placed);   // sounds-bubble-1213 (Fable B2): a hit on the own player is heard toward the attacker
         string path = attacker.PlayerId == _client?.PlayerId ? (charge ? "M3" : "M2") : charge ? "M6" : "M5";
         // sound/original-hits: a swing's hit is the data's event for its ability and rank (no synth, no layer).
         if (!charge && ProceduralHitSound(attacker, charge, dash) is null)
         {
-            var data = PostDataMeleeHit(attacker, heavy, step, secondary, $"P{victimId}", ToGodot(where), source, struck: struck, path: path);
+            var data = PostDataMeleeHit(attacker, heavy, step, secondary, $"P{victimId}", placed, source, struck: struck, path: path);
             if (data is not null || OldSilentStrikes) return data;
             // sounds-bubble-1213 (ours): a strike whose ability has no hit sound in the data (the chainsword's Y4, the power sword's and axe's Y,Y finishers) plays its weapon's own hit sound below.
         }
@@ -105,13 +107,13 @@ public partial class NetworkView
         string? evt = charge ? ChargeHitEvent(attacker, dash) : stompStrike ? StompHitEvent : MeleeWargear(attacker) is { } m ? _soundTriggers.MeleeHitSound(m) : null;
         if (evt is null && stompFallback) evt = StompHitEvent;
         if (evt is null) return null;
-        var hitAt = new SoundEmitter { Position = ToGodot(where), Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true };
+        var hitAt = new SoundEmitter { Position = placed, Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true };
         if (struck is { } s) PostStruckSound(evt, hitAt, VoiceOffset.None, s, melee: true, path, VictimLabel(victimId), source);   // hit-signatures part S
         else PostPlayerHitSound(evt, hitAt);   // HIT-PATH-W: unknown = both (Musou, Warfront, --old-hit-sound-state)
         // anim/melee-interaction (ours; --charge-hit-layer): a charge hit layers the charging weapon's own hit sound under the body smash (the data's two impacts together: crunchier). Off by default since sound/original-hits.
         if (charge && !dash && ChargeHitLayer && !NoChargeImpact && MeleeWargear(attacker) is { } layer && _soundTriggers.MeleeHitSound(layer) is { } weaponHit && weaponHit != evt)
         {
-            var layerAt = new SoundEmitter { Position = ToGodot(where), Label = $"charge hit layer on P{victimId}", OneShot = true };
+            var layerAt = new SoundEmitter { Position = placed, Label = $"charge hit layer on P{victimId}", OneShot = true };
             if (struck is { } ls) PostStruckSound(weaponHit, layerAt, VoiceOffset.None, ls, melee: true, "M4", VictimLabel(victimId), source);   // hit-signatures M4: the same class as the smash
             else PostPlayerHitSound(weaponHit, layerAt);   // HIT-PATH-W
             CountSound("charge hit layer");
@@ -168,7 +170,10 @@ public partial class NetworkView
                 // hit-signatures (owner "Include, with a clip"): another player's record carries no shield or health (0 + 0 above), so his damage mark confirms the hit (protocol 71)
                 bool markKnown = _meleeMarkSeen.TryGetValue(p.PlayerId, out byte wasMark);
                 _meleeMarkSeen[p.PlayerId] = p.DamageCount;
-                _meleeConfirm.ObserveMark(p.PlayerId, markKnown && p.Alive && PlayerHitFxRules.DamageMarkChanged(wasMark, p.DamageCount), now);
+                // sounds-bubble-1213 (Fable S6): a mark a shot or blast call already explains does not confirm a swing (--old-melee-inference keeps every mark)
+                bool changed = markKnown && p.Alive && PlayerHitFxRules.DamageMarkChanged(wasMark, p.DamageCount);
+                if (changed && !OldMeleeInference && _sound is not null && _sound.ShotExplains(p.PlayerId, _sound.Now)) changed = false;
+                _meleeConfirm.ObserveMark(p.PlayerId, changed, now);
             }
             if (p.Alive) { _meleeLastAlive[p.PlayerId] = (p, -1); pool.Add(p); }
             else if (_meleeLastAlive.TryGetValue(p.PlayerId, out var last))
@@ -233,8 +238,8 @@ public partial class NetworkView
     bool OldSilentStrikes => _oldSilentStrikes ??= CmdFlag("old-silent-strikes");
     bool? _oldSilentStrikes;
 
-    /// <summary>sounds-bubble-1213: the data's stomp impact on a body (the sync-kill stomp, In_Game_Default; unswitched), the stomp strikes' hit sound (lead ruling 2026-12-13).</summary>
-    const string StompHitEvent = "play_sync_stomp";
+    /// <summary>sounds-bubble-1213: the heavy classes' kick hit (In_Game_Default; switched by armour and flesh), the stomp strikes' hit sound (lead ruling 2026-12-13, round 2: "the stomp victim plays the heavy's kick hit").</summary>
+    const string StompHitEvent = "play_sm_kick_hit";
     /// <summary><c>--old-stomp-hit</c> (restore switch): a stomp strike and any strike without a hit sound stay silent (their weapon's own hit sound still plays where it has one).</summary>
     bool OldStompHit => _oldStompHit ??= CmdFlag("old-stomp-hit");
     bool? _oldStompHit;

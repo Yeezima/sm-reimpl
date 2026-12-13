@@ -303,17 +303,18 @@ public static class SoundMixFile
     /// <summary>
     /// sounds-bubble-1213 (owner, 2026-12-13: "reset all sound mix custom changes to default"): the saved mixer files in <paramref name="directory"/> from before this version (the F7 panel's
     /// groups, <see cref="SoundTuningFile.OverridesFileName"/>, and its per-sound mix, <see cref="OverridesFileName"/>) are each backed up beside them and replaced with empty ones, once. Returns
-    /// the backups made (none when the files are current or absent); an IO failure leaves that file as it was and is returned as a note.
+    /// the backups made (none when the files are current or absent) and, apart, the files that could not be reset (left as they were; a version 1 file is then ignored at load).
     /// </summary>
-    public static List<string> ResetOldSavedMix(string directory, DateTime utcNow)
+    public static (List<string> Backups, List<string> Failures) ResetOldSavedMix(string directory, DateTime utcNow)
     {
         var done = new List<string>();
+        var failed = new List<string>();
         foreach (var (name, version, empty) in new[] { (SoundTuningFile.OverridesFileName, SoundTuningFile.Version, SoundTuningFile.EmptyJson()), (OverridesFileName, Version, EmptyJson()) })
         {
             try { if (SoundTuningFile.MigrateReset(Path.Combine(directory, name), version, empty, utcNow) is { } backup) done.Add(backup); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { done.Add($"{name}: not reset ({e.Message})"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed.Add($"{name}: {e.Message}"); }   // Fable S8: reported as a failure (the old file is then ignored at load)
         }
-        return done;
+        return (done, failed);
     }
 
     /// <summary>Writes the config (and the Groups tab's tuning) to <paramref name="path"/>, creating its folder.</summary>

@@ -187,6 +187,7 @@ public static class SoundTuningFile
     public static string? MigrateReset(string path, int version, string emptyJson, DateTime utcNow)
     {
         if (!File.Exists(path) || !IsBefore(File.ReadAllText(path), version)) return null;
+        if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly)) throw new UnauthorizedAccessException("the file is read-only");   // Fable N1(a): no new backup at every start
         string backup = BackupPath(path, utcNow);
         File.Copy(path, backup, overwrite: false);
         Write(path, emptyJson);
