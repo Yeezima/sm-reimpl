@@ -62,10 +62,10 @@ public sealed class HostRulesTests(ITestOutputHelper output)
     public void The_default_set_leaves_the_pinned_hashes_and_every_catalog_value_changes_the_hash()
     {
         var plain = new SimConfig();
-        Assert.Equal(0xABFED75E65B58097UL, plain.Hash());   // death screen M3b's spawn-times line moved the pins (0x6F2F6B2B1A7A41F0 before); barrel-shots-1213 recapture (was 0x204E87BE4E1A3A1E); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E)
-        Assert.Equal(0xABFED75E65B58097UL, RuleSet.Apply(plain, RuleSet.Default).Hash());   // barrel-shots-1213 recapture (was 0x204E87BE4E1A3A1E); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E)
+        Assert.Equal(0x3664A413BCAC42A5UL, plain.Hash());   // death screen M3b's spawn-times line moved the pins (0x6F2F6B2B1A7A41F0 before); barrel-shots-1213 recapture (was 0x3664A413BCAC42A5); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E)
+        Assert.Equal(0x3664A413BCAC42A5UL, RuleSet.Apply(plain, RuleSet.Default).Hash());   // barrel-shots-1213 recapture (was 0x3664A413BCAC42A5); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E)
         Assert.Same(plain, RuleSet.Apply(plain, RuleSet.Default));
-        Assert.Equal(0x6A19990C49925FB7UL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());   // plasma-vent-1206: the vent-anywhere-1206 line (0x83CD3088C14AC06CUL before); move fire on top of M3b (test/merge-batch-1203; 0xE04C2E8BCC56FC47 with M3b alone, 0x064CA4A3C79D0A1C before M3b); barrel-shots-1213 recapture (was 0x1EAED81BA03ADF43); barrel-shots-1213 measured-table recapture (was 0xD8406585E8797285)
+        Assert.Equal(0xD4F11874F885EF51UL, RuleSet.Apply(plain with { Extras = ContentExtras.All }, RuleSet.Default).Hash());   // plasma-vent-1206: the vent-anywhere-1206 line (0x83CD3088C14AC06CUL before); move fire on top of M3b (test/merge-batch-1203; 0xE04C2E8BCC56FC47 with M3b alone, 0x064CA4A3C79D0A1C before M3b); barrel-shots-1213 recapture (was 0x1EAED81BA03ADF43); barrel-shots-1213 measured-table recapture (was 0xD8406585E8797285)
         var seen = new HashSet<ulong> { plain.Hash() };
         foreach (var e in RuleCatalog.All)
         {

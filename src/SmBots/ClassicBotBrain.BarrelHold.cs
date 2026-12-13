@@ -10,11 +10,33 @@ namespace SmBots;
 /// <see cref="BarrelSidestepFlipSeconds"/> still blocked the other way (onto walkable ground only, as the fight strafe checks it). A charge already held goes on (letting go would release it).
 /// The check is the server's own (<see cref="BarrelShots.WeaponRay"/> for this tick's input, the level and the other players as last seen). Off with the rule off (<c>--old-camera-ray-shots</c>)
 /// and with <c>--bot-old-barrel-fire</c> (the bot fires into the cover as before this change).
+/// <para>
+/// A way out (review S1, lead 58): a braced or low-muzzle bot (the heavy bolter's barrel under the top of waist-high cover) cannot clear the barrel by a step. After
+/// <see cref="BarrelNoLineAfterSeconds"/> of unbroken hold at an aimed target the bot takes that target as out of its line of fire for <see cref="BarrelNoLineSeconds"/>
+/// (<see cref="BarrelNoLine"/> makes <c>BotSees</c> false for it), so the fight drops it: the brain repositions (chase, wide approach) and a braced heavy leaves the stance by its usual exit.
+/// The "aim:" line logs the longest unbroken hold and how often the bot gave up a line.
+/// </para>
 /// </summary>
 public sealed partial class ClassicBotBrain
 {
     /// <summary>Seconds of a blocked barrel after which the sidestep turns the other way (ours).</summary>
     public const float BarrelSidestepFlipSeconds = 0.8f;
+    /// <summary>Seconds of unbroken hold at one aimed target after which the bot takes it as out of its line of fire (ours, review S1: two sidestep turns).</summary>
+    public const float BarrelNoLineAfterSeconds = 1.6f;
+    /// <summary>Seconds a target given up for a blocked barrel counts as not seen (ours).</summary>
+    public const float BarrelNoLineSeconds = 2.0f;
+
+    /// <summary>The longest unbroken hold for a blocked barrel so far, seconds (the "aim:" line; read by tests).</summary>
+    public float BarrelLongestHold { get; private set; }
+    /// <summary>How often the bot gave up a target's line for a blocked barrel (the "aim:" line; read by tests).</summary>
+    public int BarrelLinesGivenUp { get; private set; }
+
+    float _barrelHoldRun;
+    int _barrelNoLineTarget = -1;
+    double _barrelNoLineUntil = double.NegativeInfinity;
+
+    /// <summary>Whether <paramref name="target"/> counts as out of the bot's line of fire after a long blocked-barrel hold (see the class); <c>BotSees</c> asks.</summary>
+    bool BarrelNoLine(PlayerState target) => target.PlayerId == _barrelNoLineTarget && _connectedFor < _barrelNoLineUntil;
 
     /// <summary>Ticks on which the bot held its trigger for a blocked barrel (the "aim:" line; read by tests).</summary>
     public int BarrelFireHeld { get; private set; }
@@ -30,12 +52,19 @@ public sealed partial class ClassicBotBrain
     /// From <see cref="BotApplyAim"/> on every tick: <paramref name="input"/> without Fire when its shot's barrel is blocked (a bot standing also steps sideways; a strafe or walk under way goes on);
     /// else as it is. Only while the trigger is pressed and no charge is held.
     /// </summary>
-    PlayerInput BotBarrelHold(PlayerInput input)
+    PlayerInput BotBarrelHold(PlayerInput input, int? target)
     {
-        if ((input.Buttons & InputButtons.Fire) == 0 || BotOldBarrelFire || _config is null || _client is null || !BarrelShots.Active(_config)) { _barrelBlockedFor = 0f; return input; }
+        if ((input.Buttons & InputButtons.Fire) == 0 || BotOldBarrelFire || _config is null || _client is null || !BarrelShots.Active(_config)) { _barrelBlockedFor = 0f; _barrelHoldRun = 0f; return input; }
         var me = _client.Predicted;
-        if (me.Charging || !BotBarrelBlocked(me, input)) { _barrelBlockedFor = 0f; return input; }
+        if (me.Charging || !BotBarrelBlocked(me, input)) { _barrelBlockedFor = 0f; _barrelHoldRun = 0f; return input; }
         _barrelBlockedFor += _config.TickSeconds;
+        _barrelHoldRun += _config.TickSeconds;
+        BarrelLongestHold = MathF.Max(BarrelLongestHold, _barrelHoldRun);
+        if (_barrelHoldRun >= BarrelNoLineAfterSeconds && target is int id)
+        {
+            // Review S1: no step clears it (braced, or the muzzle under the cover's top): the target counts as out of line, so the brain repositions instead of holding on.
+            _barrelNoLineTarget = id; _barrelNoLineUntil = _connectedFor + BarrelNoLineSeconds; _barrelHoldRun = 0f; BarrelLinesGivenUp++;
+        }
         if (_barrelBlockedFor >= BarrelSidestepFlipSeconds) { _barrelSidestep = -_barrelSidestep; _barrelBlockedFor = 0f; }
         BarrelFireHeld++;
         return input with { Buttons = input.Buttons & ~InputButtons.Fire, MoveX = input.MoveX != 0f ? input.MoveX : BarrelStep(me) };   // a strafe or walk under way goes on; a bot standing steps aside
