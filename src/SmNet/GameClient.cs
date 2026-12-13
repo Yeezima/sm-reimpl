@@ -230,13 +230,20 @@ public sealed partial class GameClient
     /// <summary>The server tick of the newest snapshot received (0 before the first).</summary>
     public uint LatestSnapshotTick => _latestSnapshotTick;
     /// <summary>
-    /// The prediction offered to <see cref="Stims.Carry"/>: Classic keeps what it always did (the spread's, only when it was carried or disagreed). Musou's x3 stims outlast their item's cooldown, so there the
-    /// prediction is also found by tick or taken as the newest when none exists, but never after a round respawn (the server reset the stim) nor when life, class or weapon differ (Mismatch).
+    /// The prediction offered to <see cref="Stims.Carry"/> for <paramref name="record"/>. A stim that ends within its item's cooldown keeps what Classic always did (the spread's, only when it was carried or
+    /// disagreed): the record's cooldown alone gives its time. A stim that outlasts the cooldown (Musou's x3 stims; stims-1213: Classic Extended's 10 s / 12 s against 6 s, and the faithful Master-Crafted 7 s)
+    /// has a tail only the prediction knows, so there the prediction is also found by tick or taken as the newest when none exists (a client stall: before, a NoHistory reconcile dropped the rest of an
+    /// Extended stim, up to 4 s / 6 s), but never after a round respawn (the server reset the stim). Mismatch (life, class or weapon differ): Musou offers none, as before; Classic the spread's state, as before
+    /// (<see cref="Stims.Carry"/> checks life, class, item, count and cooldown itself).
     /// </summary>
-    PlayerState? StimPrediction(bool respawned, SpreadReconcile.Outcome outcome, uint tick, PlayerState? spreadState)
+    PlayerState? StimPrediction(PlayerState record, bool respawned, SpreadReconcile.Outcome outcome, uint tick, PlayerState? spreadState)
     {
-        if (_config is not { } c || c.StimBoost.Lifetime <= 1f) return outcome is SpreadReconcile.Outcome.Carried or SpreadReconcile.Outcome.Mismatch ? spreadState : null;
-        if (respawned || outcome is SpreadReconcile.Outcome.RoundRespawn or SpreadReconcile.Outcome.Mismatch) return null;
+        if (_config is not { } c) return null;
+        bool musou = c.StimBoost.Lifetime > 1f;
+        bool outlasts = musou || (Loadouts.Equipment(c, record) is { Stim: { } stim } item && Stims.LifetimeOf(c, stim) > item.Cooldown);
+        if (!outlasts) return outcome is SpreadReconcile.Outcome.Carried or SpreadReconcile.Outcome.Mismatch ? spreadState : null;
+        if (respawned || outcome is SpreadReconcile.Outcome.RoundRespawn) return null;
+        if (outcome is SpreadReconcile.Outcome.Mismatch) return musou ? null : spreadState;
         return _history.TryGetValue(tick, out var h) ? h.State : Predicted;
     }
 
@@ -765,8 +772,8 @@ public sealed partial class GameClient
         _roundRespawnPending = false;
         SpreadOutcomes[(int)spreadOutcome]++;
         // perks/inert-2: the combat stims' time left is not on the wire either: derived from the record's item cooldown, past it the prediction's (Stims.Carry).
-        // Past the item's cooldown the prediction's time is the only one there is, so it is offered whatever the spread did with it (Stims.Carry checks class, item, count and cooldown itself); before, a spread outcome that rested the bloom dropped the Dreadnought's 30 s power-up to 0 once its cooldown ended (his lifetime outlasts the cooldown; the marines' stims do not).
-        mine = Stims.Carry(_config, mine, StimPrediction(respawned, spreadOutcome, s.ServerTick, predictedSpread.State));   // no entry for that tick: the newest prediction (never 0 for lack of one)
+        // Past the item's cooldown the prediction's time is the only one there is, so it is offered whatever the spread did with it (Stims.Carry checks class, item, count and cooldown itself); before, a spread outcome that rested the bloom dropped the Dreadnought's 30 s power-up to 0 once its cooldown ended (his lifetime outlasts the cooldown; so do Classic Extended's 10 s stims, stims-1213).
+        mine = Stims.Carry(_config, mine, StimPrediction(mine, respawned, spreadOutcome, s.ServerTick, predictedSpread.State));   // no entry for that tick: the newest prediction (never 0 for lack of one)
         if (ExtrasCarry is { } carry) mine = carry(mine, s.ServerTick);   // EXTRAS-HOOK: added content's own timers not on the wire (Musou: the Rapid Fire powerup's PlayerState.FireBoostLeft)
 
         // Reconcile: take the authoritative state and replay every input the server has not applied yet.

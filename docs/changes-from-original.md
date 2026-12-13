@@ -220,7 +220,6 @@ The owner, 2026-12-13: "make player combat stims last 5 seconds longer"; modes c
 |---|---|---|---|
 | Combat stims last 5 s longer in Classic PvP Extended (base and Master-Crafted); the faithful profile, Musou and Warfront keep the data's | the owner's (the 5 s and the Classic-only rule); Extended only the owner's plan answer; adding to every perk variant ours | 10 s (data 5 s), Master-Crafted 12 s (data 7 s); cooldown 6 s, count and multipliers unchanged; Warfront 15 s / 21 s as before; `--old-stim-lifetime` restores 5 s / 7 s | "Lifetime (Extended)" |
 | Others' stim effects play for the stim's lifetime when it is longer than the data's effect lifetime | ours (the data's `play_fx` lifetime is 5 s / 7 s, so the look would end halfway) | 10 s in Extended; the data's 5 s elsewhere | "Others' stim look" |
-| A stim pickup during the stim's tail keeps the own client's stim time | ours (engineering rule; every profile) | the tail is `Lifetime - Cooldown`: Extended 4 s / 6 s, faithful Master-Crafted 1 s | "Own stim time at a reconcile (Extended)" |
 
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
@@ -537,6 +536,13 @@ The original's behaviour is known (or believed known) and we chose to differ.
 ## 2. Our choices where the original is unknown
 
 Provisional: replace each when evidence turns up. One row per rule; the right column names the spec section with the detail.
+
+### Own stim time on the client (stims-1213; every profile, faithful included; client only, no server or hash effect)
+
+| Rule | Here | Spec |
+|---|---|---|
+| A stim pickup during the stim's tail keeps the own client's stim time | a record with more items than the prediction is no disagreement (before: Musou only); the tail is `Lifetime - Cooldown`: Extended 4 s / 6 s, faithful Master-Crafted 1 s | "Combat stims" ("Own stim time at a reconcile") |
+| A client stall in the tail of a stim that outlasts its cooldown keeps the own stim time | the newest prediction is offered when the snapshot's tick has none (before: Musou only); may show up to the stall's length too much | "Combat stims" ("Own stim time at a reconcile") |
 
 ### Weapon spread (weapons/spread)
 

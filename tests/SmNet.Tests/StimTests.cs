@@ -264,6 +264,40 @@ public class StimTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(99, Protocol.Version);
     }
 
+    [Fact]
+    public void A_client_stall_in_the_tail_of_a_stim_that_outlasts_its_cooldown_keeps_the_own_stim_time()
+    {
+        // stims-1213 (review S1): a Classic stim shaped like Extended's (10 s against the 6 s spacing; 4 s tail). The client freezes 0.4 s inside the tail, so the first snapshot after it is ahead of
+        // the client's tick (SpreadReconcile NoHistory): GameClient.StimPrediction must still offer the newest prediction, else Stims.Carry drops the rest of the stim to 0 while the server keeps it.
+        var longer = StimBase with { Variants = [], Stim = Base with { Lifetime = 10f } };
+        var config = Config with { Thrown = [longer, GrenadeTests.Frag] };
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(30), TimeSpan.Zero, 0), 7, 0, config, new ServerOptions { PeerTimeout = TimeSpan.FromMinutes(5) });
+        var a = h.AddClient(nonce: 200, options: new ClientOptions { RequestedClass = 0 });
+        h.AddClient(nonce: 201, options: new ClientOptions { RequestedClass = 1 });
+        h.Run(TimeSpan.FromSeconds(1));
+        Assert.Equal(ClientStatus.Connected, a.Status);
+        uint press = a.Tick + 10;
+        PlayerInput Input(int client, uint tick) => new(tick, 0f, 0f, client == 0 ? 0f : MathF.PI, client == 0 && tick == press ? InputButtons.Grenade : InputButtons.None);
+        h.Run(TimeSpan.FromSeconds(7.5), Input);   // the release about 0.3 s after the press; the 6 s cooldown is over, about 1.2 s into the tail
+        var real = h.Server.World.Players[a.PlayerId];
+        Assert.True(real.StimLeft > 2f && real.GrenadeCooldown == 0f, $"server: stim {real.StimLeft}, cooldown {real.GrenadeCooldown}");
+        Assert.True(a.Predicted.StimLeft > 2f, $"before the stall: {a.Predicted.StimLeft}");
+        int noHistoryBefore = a.SpreadOutcomes[(int)SpreadReconcile.Outcome.NoHistory];
+        for (int ms = 0; ms < 400; ms++) { h.Clock.Advance(TimeSpan.FromMilliseconds(1)); h.Server.Update(); }   // the client is frozen
+        int missing = 0, worstMissing = 0;
+        h.Run(TimeSpan.FromSeconds(1), Input, () =>
+        {
+            if (!h.Server.World.Players.TryGetValue(a.PlayerId, out var p) || a.Status != ClientStatus.Connected) return;
+            missing = p.StimLeft > 0.5f && a.Predicted.StimLeft <= 0f ? missing + 1 : 0;
+            worstMissing = Math.Max(worstMissing, missing);
+        });
+        Assert.True(a.SpreadOutcomes[(int)SpreadReconcile.Outcome.NoHistory] > noHistoryBefore, "the stall's snapshot had a prediction for its tick");
+        output.WriteLine($"after the stall: server {h.Server.World.Players[a.PlayerId].StimLeft:F2} s, client {a.Predicted.StimLeft:F2} s; longest miss {worstMissing} ms");
+        Assert.Equal(0, worstMissing);
+        Assert.True(a.Predicted.StimLeft > 0.5f, $"after the stall: {a.Predicted.StimLeft}");
+        Assert.True(MathF.Abs(h.Server.World.Players[a.PlayerId].StimLeft - a.Predicted.StimLeft) < 1f, "the own stim time within a second of the server's");
+    }
+
     [Theory]
     [InlineData(531)]
     [InlineData(532)]

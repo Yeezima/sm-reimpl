@@ -393,3 +393,15 @@ The owner (2026-12-05): plasma weapons vent in every move, no vent pose, no vent
 | Wire | none (the vent bit already rides every record). |
 | Restore | `--old-vent` on the server and every client (`GameServer.CommandLine.cs`, `Program.cs`, `NetworkView.Bodies.cs`); a server the client starts itself does not get it. |
 | Tests | `tests/SmNet.Tests/Extras/VentAnywhere/`. |
+
+## 20. Classic Extended stims (`Extras/LongerStims`; stims-1213, 2026-12-13; no flag of its own)
+
+The owner (2026-12-13): "make player combat stims last 5 seconds longer", "for classic pvp only"; plan card "Classic Extended only": 10 s, Master-Crafted 12 s; faithful, Musou and Warfront keep theirs (spec "Added content: Classic Extended combat stims last 10 s").
+
+| Piece | What |
+|---|---|
+| Gate | `ClassicStims.Applies` (`src/SmContent/Extras/LongerStims/ClassicStims.cs`): the Extended profile (every flag of `ContentExtras.All`, the weather bit either way), as the Extended bolter (section 18, the same bend of rule 2: no new flag, only the Extended hash moves, through the stims' lifetimes). Never Musou or Warfront, so Musou's x3 still multiplies the data's 5 s. |
+| Hooks | no new hook: the dispatcher `GameplayTuning.ExtrasLoad` (`ClassicStims.Apply` after the Extended bolter, before executions) and `GameplayTuning.ExtrasPerkText` (gained a `bool oldStimLifetime` parameter; pinned in `ExtrasBoundaryTests`). `Apply` adds 5 s each time it runs: call it once on the data's config. |
+| Core code | `SimConfig.OldStimLifetime` (`src/SmSim/Stims.cs`), the `oldStimLifetime` argument of `GameplayTuning.LoadForMatch` and `GameplayTuning.OldStimLifetimeSwitch`; the every-profile client rules in `Stims.Carry` and `GameClient.StimPrediction` and the effect length in `client/NetworkView.Stims.cs` are core (they read the lifetime, whatever set it). |
+| Switch | `--old-stim-lifetime` on the server and the client: a load parameter, no environment variable; not passed on to bots or a Host-panel server. The server's parsing is pending (barrel-shots owns the server command line); see `docs/commands.md`. Its config hashes as before the change (install test). |
+| Faithful build | the folder compiles away; `ClassicStims` is only named from `Extras/` files and `tests/SmNet.Tests/Extras/LongerStims/`. |
