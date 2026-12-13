@@ -87,6 +87,7 @@ sealed class PerfProbe
     int _samples;
     // After the warm-up, for the summary.
     readonly List<float> _after = new();
+    readonly List<float> _afterGpu = new();   // SPIKE A0: per-frame viewport GPU time after the warm-up (median and p99 in the summary)
     double _aCpu, _aGpu, _aDraw, _aObj, _aPhys; long _aAlloc; int _aSamples, _aGc0, _aGc2;
 
     public PerfProbe(Viewport viewport)
@@ -117,6 +118,7 @@ sealed class PerfProbe
         double draws = M(Performance.Monitor.RenderTotalDrawCallsInFrame), objects = M(Performance.Monitor.RenderTotalObjectsInFrame);
         double prims = M(Performance.Monitor.RenderTotalPrimitivesInFrame), phys = M(Performance.Monitor.TimePhysicsProcess) * 1000.0;
         _cpuSum += cpu; _gpuSum += gpu; _drawSum += draws; _objSum += objects; _primSum += prims; _physSum += phys; _samples++;
+        if (_total > WarmupSeconds && (place?.Invoke() ?? 0) >= 2) _afterGpu.Add((float)gpu);   // SPIKE A0: past the tour's first (settle) place
         if (_total > WarmupSeconds) { _after.Add(ms); _aCpu += cpu; _aGpu += gpu; _aDraw += draws; _aObj += objects; _aPhys += phys; _aSamples++; }
         if (Ab is not null && _total > WarmupSeconds && _elapsed > 0.5)   // the first half second of a window settles after the switch
         {
@@ -171,6 +173,9 @@ sealed class PerfProbe
         GD.Print($"perf: SUMMARY after {WarmupSeconds:F0} s: {sorted.Count} frames, mean {mean:F2} ms ({1000.0 / mean:F0} fps), p50 {P(0.5):F1} p99 {P(0.99):F1} p99.9 {P(0.999):F1} worst {sorted[^1]:F1} ms, "
                  + $"{sorted.Count(f => f > 33.0)} over 33 ms, {sorted.Count(f => f > 16.7)} over 16.7 ms; render cpu {_aCpu / _aSamples:F2} ms gpu {_aGpu / _aSamples:F2} ms; draw calls {_aDraw / _aSamples:F0}, "
                  + $"objects {_aObj / _aSamples:F0}; physics step {_aPhys / _aSamples:F2} ms; allocated {_aAlloc / (double)_aSamples / 1024.0:F1} KB/frame, gc gen0 +{_aGc0} gen2 +{_aGc2}");
+        var g = _afterGpu.OrderBy(f => f).ToList();
+        if (g.Count > 0)
+            GD.Print($"perf: GPU SUMMARY after {WarmupSeconds:F0} s: {g.Count} frames, viewport gpu mean {g.Average():F3} ms, p50 {g[g.Count / 2]:F3}, p95 {g[(int)Math.Min(g.Count - 1, g.Count * 0.95)]:F3}, p99 {g[(int)Math.Min(g.Count - 1, g.Count * 0.99)]:F3}, worst {g[^1]:F3} ms");
     }
 
     static (int Lights, int Shadowed, int Decals, int Particles, int Meshes) CountScene(Node root)

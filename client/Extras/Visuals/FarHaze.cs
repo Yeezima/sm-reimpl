@@ -1,0 +1,206 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+using SmContent;
+
+namespace SmClient.Extras.Visuals;
+
+/// <summary>
+/// SPIKE A0 (visuals-overhaul-1213; never merged): the far-only haze. One full-screen quad on the camera, drawn after the vista cards
+/// (render priority -1; they are -2) and before effects, tracers and HUD (0 and up), so near effects stay crisp. It reads the opaque depth,
+/// rebuilds the world point and looks up the <see cref="PlayableFootprint"/>'s distance texture:
+/// <c>haze = max * smoothstep(d0, d1, max(outside, above)) * smoothstep(near0, near1, distance from the camera)</c>, where <c>outside</c> is the
+/// point's horizontal distance (m) from the footprint and <c>above</c> its height over the nearest footprint column's highest floor plus a
+/// margin. Sky and vista pixels (no depth) take <c>haze.sky</c>. Colour: the environment's own fog colour (the map's data, sRGB) times
+/// <c>haze.lift</c>, plus the sun's colour toward the sun. Nothing inside the footprint is ever hazed: <c>outside</c> is 0 there and the
+/// height term needs a point well above the highest floor around it. Settings: <c>haze.*</c> look keys (<c>--look-set</c> wins).
+/// </summary>
+public sealed partial class FarHaze : MeshInstance3D
+{
+    const string Code = """
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled;
+        uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+        uniform sampler2D fp_tex : filter_linear, repeat_disable;
+        uniform vec2 fp_origin;
+        uniform vec2 fp_size = vec2(1.0);
+        uniform float fp_ready = 0.0;
+        uniform vec3 haze_color : source_color = vec3(0.5);
+        uniform vec3 sun_color : source_color = vec3(1.0);
+        uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+        uniform float max_alpha = 0.8;
+        uniform float d0 = 10.0;
+        uniform float d1 = 80.0;
+        uniform float near0 = 30.0;
+        uniform float near1 = 70.0;
+        uniform float h_margin = 30.0;
+        uniform float sky_amount = 0.5;
+        uniform float sun_amount = 0.4;
+        uniform float lift = 1.0;
+        uniform float debug_view = 0.0;
+        void vertex() {
+            POSITION = vec4(VERTEX.xy, 0.5, 1.0);
+        }
+        void fragment() {
+            float depth = texture(depth_tex, SCREEN_UV).r;
+            bool sky = depth <= 1e-7;
+            vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sky ? 1.0 : depth, 1.0);
+            vec3 view_pos = v.xyz / v.w;
+            float dist = sky ? 1e5 : length(view_pos);
+            vec3 world = (INV_VIEW_MATRIX * vec4(view_pos, 1.0)).xyz;
+            vec3 dir = normalize(world - CAMERA_POSITION_WORLD);
+            float h;
+            vec3 dbg = vec3(-1.0);
+            if (sky) {
+                h = sky_amount;
+            } else {
+                vec2 g = vec2(world.x, -world.z);
+                vec2 uv = (g - fp_origin) / fp_size;
+                vec2 cl = clamp(uv, vec2(0.0), vec2(1.0));
+                float over = length((uv - cl) * fp_size);
+                vec2 s = texture(fp_tex, cl).rg;
+                float outside = s.r + over;
+                float above = max(world.y - (s.g + h_margin), 0.0);
+                float d = fp_ready > 0.5 ? max(outside, above) : 0.0;
+                h = smoothstep(d0, d1, d) * smoothstep(near0, near1, dist);
+                if (debug_view > 0.5) dbg = vec3(clamp(outside / 100.0, 0.0, 1.0), clamp(above / 50.0, 0.0, 1.0), d < 0.5 ? 1.0 : 0.0);
+            }
+            float sunf = pow(max(dot(dir, sun_dir), 0.0), 8.0);
+            ALBEDO = dbg.x >= 0.0 ? dbg : haze_color * lift + sun_color * sunf * sun_amount;
+            ALPHA = dbg.x >= 0.0 ? 0.6 : clamp(h * max_alpha, 0.0, 1.0);
+        }
+        """;
+
+    static Shader? _shader;
+    readonly ShaderMaterial _material;
+    readonly Godot.Environment? _environment;
+    readonly DirectionalLight3D? _sun;
+    Task<PlayableFootprint>? _build;
+    readonly string _mapName;
+
+    static float K(string key, float value) => MapLightingView.V(key, value, value);
+
+    public FarHaze(Godot.Environment? environment, DirectionalLight3D? sun, string mapName)
+    {
+        Name = "FarHaze";
+        _environment = environment;
+        _sun = sun;
+        _mapName = mapName;
+        _material = new ShaderMaterial { Shader = _shader ??= new Shader { Code = Code }, RenderPriority = -1 };
+        Mesh = new QuadMesh { Size = new Vector2(2f, 2f) };
+        MaterialOverride = _material;
+        CastShadow = ShadowCastingSetting.Off;
+        CustomAabb = new Aabb(new Vector3(-1e5f, -1e5f, -1e5f), new Vector3(2e5f, 2e5f, 2e5f));
+        _material.SetShaderParameter("max_alpha", K("haze.max", 0.8f));
+        _material.SetShaderParameter("d0", K("haze.d0", 10f));
+        _material.SetShaderParameter("d1", K("haze.d1", 80f));
+        _material.SetShaderParameter("near0", K("haze.near0", 30f));
+        _material.SetShaderParameter("near1", K("haze.near1", 70f));
+        _material.SetShaderParameter("h_margin", K("haze.hmargin", 30f));
+        _material.SetShaderParameter("sky_amount", K("haze.sky", 0.5f));
+        _material.SetShaderParameter("sun_amount", K("haze.sun", 0.4f));
+        _material.SetShaderParameter("lift", K("haze.lift", 1f));
+        _material.SetShaderParameter("debug_view", K("haze.debug", 0f));
+    }
+
+    /// <summary>Starts the footprint build on a worker (map layers, seeds: spawns and control points, kill volumes).</summary>
+    public void Begin(MapContent map, SmSim.CollisionWorld? world)
+    {
+        var layers = new List<(System.Numerics.Vector3[], int[])>();
+        foreach (var name in MapContent.CharacterLayers)
+            if (map.Layer(name) is { } l) layers.Add((l.Vertices, l.Indices));
+        var seeds = new List<System.Numerics.Vector3>();
+        foreach (var s in map.Spawns) seeds.Add(s.Position);
+        foreach (var p in map.ControlPoints) seeds.Add(p.Position);
+        var kills = world?.KillVolumes;
+        float cell = K("haze.cell", 2f);
+        _build = Task.Run(() =>
+        {
+            var fp = new PlayableFootprint(cell);
+            fp.Build(layers, seeds, kills is { Count: > 0 } ? p => { foreach (var k in kills) if (k.Contains(p)) return true; return false; } : null);
+            return fp;
+        });
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_build is { IsCompleted: true } build)
+        {
+            _build = null;
+            if (build.IsFaulted) GD.PrintErr($"visuals footprint: {_mapName}: failed: {build.Exception?.GetBaseException().Message}");
+            else Upload(build.Result);
+        }
+        if (_environment is not null)
+        {
+            var c = _environment.FogLightColor;
+            _material.SetShaderParameter("haze_color", new Color(c.R, c.G, c.B));
+        }
+        if (_sun is not null)
+        {
+            var sc = _sun.LightColor;
+            _material.SetShaderParameter("sun_color", new Color(sc.R, sc.G, sc.B));
+            _material.SetShaderParameter("sun_dir", _sun.GlobalTransform.Basis.Z.Normalized());   // a directional light shines along -Z: toward the sun is +Z
+        }
+    }
+
+    void Upload(PlayableFootprint fp)
+    {
+        GD.Print($"visuals footprint: {_mapName}: {fp.Note}");
+        if (fp.Width == 0 || fp.ReachedCount == 0) return;
+        var bytes = new byte[fp.Width * fp.Height * 8];
+        for (int k = 0; k < fp.Width * fp.Height; k++)
+        {
+            BitConverter.TryWriteBytes(bytes.AsSpan(k * 8), fp.Distance[k]);
+            BitConverter.TryWriteBytes(bytes.AsSpan(k * 8 + 4), fp.RefHeight[k]);
+        }
+        var image = Image.CreateFromData(fp.Width, fp.Height, false, Image.Format.Rgf, bytes);
+        _material.SetShaderParameter("fp_tex", ImageTexture.CreateFromImage(image));
+        // Texel centres: column (x, y) covers origin + (x .. x+1) * cell, so the texture spans exactly the grid.
+        _material.SetShaderParameter("fp_origin", new Vector2(fp.Origin.X, fp.Origin.Y));
+        _material.SetShaderParameter("fp_size", new Vector2(fp.Width * fp.Cell, fp.Height * fp.Cell));
+        _material.SetShaderParameter("fp_ready", 1f);
+        if (Arg("haze-footprint-png") is { } dir) SavePicture(fp, dir);
+    }
+
+    static string? Arg(string name)
+    {
+        var a = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(a, "--" + name);
+        return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+    }
+
+    /// <summary>A top-down picture (north up = game +Y up): grey = the highest floor of each column, green = the footprint, a red wash = the haze's horizontal term.</summary>
+    void SavePicture(PlayableFootprint fp, string dir)
+    {
+        try
+        {
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var z in fp.TopFloor) if (!float.IsNaN(z)) { lo = MathF.Min(lo, z); hi = MathF.Max(hi, z); }
+            float d0 = K("haze.d0", 10f), d1 = K("haze.d1", 80f);
+            const int S = 3;
+            var image = Image.CreateEmpty(fp.Width * S, fp.Height * S, false, Image.Format.Rgb8);
+            for (int y = 0; y < fp.Height; y++)
+            for (int x = 0; x < fp.Width; x++)
+            {
+                int k = y * fp.Width + x;
+                float z = fp.TopFloor[k];
+                float g = float.IsNaN(z) ? 0.05f : 0.2f + 0.6f * (z - lo) / MathF.Max(hi - lo, 1f);
+                var c = new Color(g, g, g);
+                if (fp.Reached[k]) c = new Color(g * 0.5f, 0.35f + g * 0.6f, g * 0.5f);
+                else
+                {
+                    float t = Math.Clamp((fp.Distance[k] - d0) / MathF.Max(d1 - d0, 1f), 0f, 1f);
+                    t = t * t * (3f - 2f * t);
+                    c = c.Lerp(new Color(0.85f, 0.25f, 0.2f), t * 0.6f);
+                }
+                for (int sy = 0; sy < S; sy++) for (int sx = 0; sx < S; sx++) image.SetPixel(x * S + sx, (fp.Height - 1 - y) * S + sy, c);
+            }
+            System.IO.Directory.CreateDirectory(dir);
+            var path = System.IO.Path.Combine(dir, $"footprint-{_mapName}.png");
+            image.SavePng(path);
+            GD.Print($"visuals footprint: picture -> {path}");
+        }
+        catch (Exception e) { GD.PrintErr($"visuals footprint picture: {e.Message}"); }
+    }
+}
