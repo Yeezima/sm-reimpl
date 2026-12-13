@@ -19,7 +19,7 @@ namespace SmClient;
 /// family (pistol, rifle, heavy, plasma, plasmacannon, melta, lascannon, launcher), the stance (hip = the ready posture, aim, brace, relaxed = weapon down), the motion
 /// (still, walk, run, sprint, evade, air), the activity flags (melee, throw, switch, reload, react, charge), the horizontal speed, the view yaw and pitch (radians; the
 /// own player's drawn view pitch, an other's interpolated state pitch), the feet (game space, the state's position), the drawn character root against the feet, the muzzle
-/// against the eye (feet + <see cref="SimConfig.EyeHeight"/>) in game space and in the view frame (right, forward, up), and the angle between the barrel and the aim.
+/// against the eye (feet + <see cref="SimConfig.EyeHeight"/>) in game space and in the view frame (right, forward, up), the angle between the barrel and the aim, and the seconds since that player's last shot seen (the recoil clip's clock; empty when none).
 /// Rows go to <c>--muzzle-probe-out &lt;file&gt;</c> (CSV with a header), else to the log as <c>MUZZLE</c> lines.
 /// </para>
 /// <para>
@@ -43,7 +43,7 @@ public partial class NetworkView
     bool _muzzleOutTried;
     long _muzzleRows;
 
-    const string MuzzleHeader = "t,id,own,race,class,weapon,family,stance,brace,motion,flags,speed,yaw,pitch,feet_x,feet_y,feet_z,root_dx,root_dy,root_dz,eye_dx,eye_dy,eye_dz,view_r,view_f,view_u,barrel_deg";
+    const string MuzzleHeader = "t,id,own,race,class,weapon,family,stance,brace,motion,flags,speed,yaw,pitch,feet_x,feet_y,feet_z,root_dx,root_dy,root_dz,eye_dx,eye_dy,eye_dz,view_r,view_f,view_u,barrel_deg,since_shot";
 
     /// <summary>Per frame, after every character's weapons are placed (<see cref="WeaponFrame"/>): the sweep's view and the samples.</summary>
     void MuzzleProbeFrame(double delta)
@@ -94,7 +94,8 @@ public partial class NetworkView
             motion, flags.Count == 0 ? "-" : string.Join("+", flags), speed.ToString("F2", ci), yaw.ToString("F4", ci), pitch.ToString("F4", ci),
             feet.X.ToString("F3", ci), feet.Y.ToString("F3", ci), feet.Z.ToString("F3", ci), root.X.ToString("F3", ci), root.Y.ToString("F3", ci), root.Z.ToString("F3", ci),
             d.X.ToString("F4", ci), d.Y.ToString("F4", ci), d.Z.ToString("F4", ci),
-            Num.Vector3.Dot(d, right).ToString("F4", ci), Num.Vector3.Dot(d, fwd).ToString("F4", ci), Num.Vector3.Dot(d, up).ToString("F4", ci), barrelDeg.ToString("F1", ci));
+            Num.Vector3.Dot(d, right).ToString("F4", ci), Num.Vector3.Dot(d, fwd).ToString("F4", ci), Num.Vector3.Dot(d, up).ToString("F4", ci), barrelDeg.ToString("F1", ci),
+            _hip.TryGetValue(id, out var hip) && double.IsFinite(hip.RecoilAt) ? (_connectedFor - hip.RecoilAt).ToString("F3", ci) : "");
         MuzzleWrite(row);
     }
 
