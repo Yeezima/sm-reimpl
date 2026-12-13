@@ -79,7 +79,7 @@ public class MoveFireIsolationTests(ITestOutputHelper output)
     public void The_switch_is_hashed_only_under_the_flag_and_the_faithful_and_musou_hashes_do_not_move()
     {
         var d = new SimConfig();
-        Assert.Equal(0xCB9C7DB64109E9ACUL, d.Hash());   // death screen M3b's spawn-list timers (test/merge-batch-1203; 0x6F2F6B2B1A7A41F0 before); barrel-shots-1213 recapture (was 0x204E87BE4E1A3A1E); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E)
+        Assert.Equal(0xABFED75E65B58097UL, d.Hash());   // death screen M3b's spawn-list timers (test/merge-batch-1203; 0x6F2F6B2B1A7A41F0 before); barrel-shots-1213 recapture (was 0x204E87BE4E1A3A1E); barrel-shots-1213 measured-table recapture (was 0x0804930E0864262E)
         Assert.Equal(0x4F982DFE8D7DFB35UL, (d with { Extras = ContentExtras.Musou }).Hash());
         Assert.Equal(d.Hash(), (d with { OldMoveFire = true }).Hash());
         Assert.Equal((d with { Extras = ContentExtras.Musou }).Hash(), (d with { Extras = ContentExtras.Musou, OldMoveFire = true }).Hash());

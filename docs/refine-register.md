@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5191 spec table rows: **3934 tagged**, 822 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 976 rows of the changes document.
+Scanned 5193 spec table rows: **3936 tagged**, 822 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 976 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -39,7 +39,7 @@ Scanned 5191 spec table rows: **3934 tagged**, 822 not tagged (read from data wi
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
 | Charge (critical) | 71 | 59 | 52 | 28 | 0 |
 | Reactions (critical) | 25 | 22 | 23 | 13 | 0 |
-| Camera (critical) | 80 | 73 | 65 | 24 | 0 |
+| Camera (critical) | 81 | 74 | 66 | 24 | 0 |
 | HUD and hit feedback (critical) | 160 | 154 | 99 | 20 | 0 |
 | Sound mix (critical) | 321 | 302 | 233 | 68 | 0 |
 | Effects (critical) | 125 | 113 | 97 | 50 | 0 |
@@ -49,24 +49,24 @@ Scanned 5191 spec table rows: **3934 tagged**, 822 not tagged (read from data wi
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 161 | 149 | 29 | 95 | 7 |
+| Networking and render smoothing | 162 | 150 | 30 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3934** | 3598 | 2625 | 1170 | 37 |
+| **All areas** | **3936** | 3600 | 2627 | 1170 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2655 |
+| kind: ours | 2657 |
 | confidence: medium | 1326 |
 | confidence: low | 1181 |
 | notes: ours | 519 |
 | kind: interpretation | 496 |
 | notes: estimate | 473 |
 | kind: estimate | 285 |
-| confidence: none (low) | 118 |
+| confidence: none (low) | 120 |
 | kind: provisional | 114 |
 | notes: provisional | 91 |
 | kind: user's knowledge | 58 |
@@ -2048,7 +2048,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-4FF3ABD9` | Light melee flinch | a light melee hit (the whole normal combo, the knife's included) shows the graph's "Random Flinches" (`hkbWeightedRandomSelector`, read since this pass, entered on `Hit_Flinch`): `SM_REC_Flinch_L_High_01`, `_L_Mid_01`, `_M_High_01`, `_M_Mid_01`, `_R_High_01`… (s) | kind: ours; kind: user's knowledge; confidence: medium | graph (the clips and weights); the owner's recollection (no stagger, no interrupt); that light hits send `Hit_Flinch` is ours (the original's light hits name… | Light melee flinch: compare with SM1 by watching the reaction and timing it frame by frame. Ours: a light melee hit (the whole normal combo, the knife's included)… | ☐ |
 | `R-5A4C9742` | Flinches never block an action | no flinch is a simulated reaction: gunfire and light melee hits on a player in a reload, a melee combo, an evade or a weapon switch leave its whole action timeline tick for tick as unhit (`HitReactionNoBlockTests`, 8 cases) | notes: user's knowledge | the owner's recollection; tests | Flinches never block an action: compare with SM1 by watching the reaction and timing it frame by frame. Ours: no flinch is a simulated reaction: gunfire and light melee hits on a… | ☐ |
 
-### Camera (gameplay-critical) (80)
+### Camera (gameplay-critical) (81)
 
 *Spec section: Camera, aim mode, shot convergence and hit confirmation (M20; protocol 12)*
 
@@ -2073,12 +2073,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-9DF2EB2D` | Shot direction and origin | each input carries the shot's turn from the view (`ShotYawOffset`, `ShotPitchOffset`, radians) and its start's offset from the eye (`ShotOriginX/Y/Z`, metres, game space); all 0 = from the eye along the view. The client fires along its crosshair's camera ray:… (m, rad) | kind: provisional; confidence: none (low); notes: ours | ours (the original's muzzle/camera ray rules are not decoded) | Shot direction and origin: compare with SM1 with side-by-side screenshots in the same spot. Ours: each input carries the shot's turn from the view (ShotYawOffset… | ☐ |
 | `R-02D24632` | Shot cone | the shot direction may turn at most 30° from the view; a farther request is turned back onto the cone's edge toward its side (straight behind: the view). A sanity bound, not an anti-cheat measure (the view itself is the client's); with camera-ray firing the… (degrees) | kind: provisional; confidence: none (low); notes: ours | ours | Shot cone: compare with SM1 by measuring on a flat spot of the same map. Ours: the shot direction may turn at most 30° from the view; a farther… | ☐ |
 | `R-0E168A78` | Shot origin limit | the origin offset is shortened to at most 1.5 m from the eye; the shot starts at the eye instead when weapon collision lies between the eye and the offset origin (no shooting from behind a wall). With the original exploration camera the camera ray passes… (m) | kind: provisional; confidence: none (low); notes: ours | ours | Shot origin limit: compare with SM1 by measuring on a flat spot of the same map. Ours: the origin offset is shortened to at most 1.5 m from the eye; the… | ☐ |
+| `R-AEF495CF` | Barrel shots: aim ray origin limit | **2.0 m** from the eye (was the 1.5 m above) for the aim (crosshair) ray of every shot that leaves a muzzle (the weapon in hand has a muzzle row), so the camera slider's 3.00x shift (about 1.0 m to the right at 120°, either shoulder, on top of the rig's 0.64… (m) | kind: ours; confidence: none (low) | ours (owner 2026-12-13) | Barrel shots: aim ray origin limit: compare with SM1 by measuring on a flat spot of the same map. Ours: 2.0 m from the eye (was the 1.5 m above) for the aim (crosshair) ray… | ☐ |
 | `R-56E8B67B` | Barrel shots | **hit-scan (owner 2026-12-13, "Crosshair picks who, barrel picks cover"):** who is hit is decided along the crosshair (aim) ray exactly as before (rewound bodies, the scatter, pierce line-ups along it); level weapon collision between the eye and the muzzle… (m, rad) | kind: ours; confidence: none (low) | ours (owner 2026-12-13: "Real path from barrel", "Hit the cover, no mark", "All modes, switch kept"; no evidence of the 2011 game's rule) | Barrel shots: compare with SM1 with side-by-side screenshots in the same spot. Ours: hit-scan (owner 2026-12-13, "Crosshair picks who, barrel picks… | ☐ |
 | `R-9AC5C52A` | Muzzle table | per race (Space Marines, Chaos) × family (rifle = bolter, storm bolter, Stalker; plasma gun; melta; launcher; pistol = the pistol slot or a pistol; heavy = the heavy bolter; plasma cannon; lascannon; by the wargear name as the probe grouped them) × stance… (m, degrees) | kind: estimate; confidence: medium; notes: ours | T0 muzzle probe runs lead57-t0-m1..m3, rr3, rr4, s5 (Manufactorum, mp_tdm_17); the autocannon T2's lead57-t2-ac1 (Manufactorum); the model (rigid offset, pitch… | Muzzle table: compare with SM1 with an overlaid screenshot taken from the same position. Ours: per race (Space Marines, Chaos) × family (rifle = bolter, storm… | ☐ |
 | `R-E05BDBA0` | Barrel shots: near aim point | when the aim point lies less than 1.0 m ahead of the muzzle along the aim ray, the shot (a cone or projectile; for hit-scan only the drawn line, since hits follow the crosshair) runs from the muzzle parallel to the aim ray instead of toward the point (a… (m) | kind: ours; confidence: none (low) | ours | Barrel shots: near aim point: compare with SM1 by measuring on a flat spot of the same map. Ours: when the aim point lies less than 1.0 m ahead of the muzzle along the… | ☐ |
 | `R-10F942DB` | Barrel shots: muzzle behind cover | when level weapon collision lies between the eye (1.6 m) and the muzzle (the gun pokes into a wall), or (hit-scan) between the muzzle and the aim point, a hit-scan or cone shot is a world hit where that line meets the cover (the lascannon's muzzle sits… (m) | kind: ours; confidence: none (low) | ours (owner 2026-12-13: "Yes, like hitting any cover") | Barrel shots: muzzle behind cover: compare with SM1 by measuring on a flat spot of the same map. Ours: when level weapon collision lies between the eye (1.6 m) and the… | ☐ |
 | `R-82B0F9C7` | Barrel shots: reach from the muzzle | weapon range, damage fall-off and the recorded hit distance (the distance from the muzzle to where the crosshair ray enters the body), a charged stage's range, the melta cone's length and its per-target distance and wall check all count from the muzzle… (m) | kind: ours; confidence: none (low) | ours (owner 2026-12-13: "Measure from the barrel") | Barrel shots: reach from the muzzle: compare with SM1 by measuring on a flat spot of the same map. Ours: weapon range, damage fall-off and the recorded hit distance (the… | ☐ |
-| `R-24B29ACE` | Barrel shots: restore switch | `--old-camera-ray-shots` on the server and every client (forwarded to hosted servers and their bots): shots leave from the camera ray as before (`SimConfig.BarrelShots` false). The rule's block (`barrel-shots`, `BarrelShots.Version` 2, the near-aim and… | kind: ours | ours | Barrel shots: restore switch: compare with SM1 with side-by-side screenshots in the same spot. Ours: --old-camera-ray-shots on the server and every client (forwarded to… | ☐ |
+| `R-24B29ACE` | Barrel shots: restore switch | `--old-camera-ray-shots` on the server and every client (forwarded to hosted servers and their bots): shots leave from the camera ray as before (`SimConfig.BarrelShots` false). The rule's block (`barrel-shots`, `BarrelShots.Version` 3, the near-aim… | kind: ours | ours | Barrel shots: restore switch: compare with SM1 with side-by-side screenshots in the same spot. Ours: --old-camera-ray-shots on the server and every client (forwarded to… | ☐ |
 | `R-2E155649` | Hit volumes (M20) | the marine rig's ragdoll, one volume per primitive at the rest pose (22): head sphere r 0.178 at (0, −0.038, 2.133) (zone head); body: pelvis, torso, backpack and 4 exhaust hulls (exact planes), 2 shoulder-pad hulls, thigh (r 0.183), calf (r 0.230), upper-arm… (m) | kind: interpretation; confidence: low | shapes and rest positions **supported by evidence** (docs/discovery.md, "Ragdoll and hit shapes"); using the ragdoll as hit volumes, the rest pose for every… | Hit volumes: compare with SM1 by shooting at the edges of the head and body and noting where shots register. Ours: the marine rig's ragdoll, one volume per primitive at the rest pose… | ☐ |
 | `R-615D24DE` | Hit-volume dependents (M20) | the "chest" height for blast distance and line of sight, melee line of sight and the melta's distance becomes the middle of the volumes' extent (−0.29…2.59 m → 1.15 m; placeholders: 0.85 m); the melta's coverage samples each volume's centre and each capsule's… (m) | kind: provisional; confidence: none (low); notes: ours | ours | Hit-volume dependents: compare with SM1 by listening A/B at the same distance and state. Ours: the "chest" height for blast distance and line of sight, melee line… | ☐ |
 
@@ -3488,7 +3489,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (161)
+### Networking and render smoothing (162)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3521,6 +3522,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
+| `R-AB300101` | Bot hold fire on a blocked barrel (barrel-shots-1213) | a bot (Classic PvP and every other bot strategy) never fires a shot whose barrel is blocked (the server's own check, `BarrelShots.WeaponRay`, for that tick's input against the level and the players last seen): it drops the trigger and, standing, steps… (s) | kind: ours; confidence: none (low) | ours (owner 2026-12-13) | Bot hold fire on a blocked barrel (barrel-shots-1213): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a bot (Classic PvP and every other bot strategy) never fires a shot… | ☐ |
 | `R-5680425A` | Lean bots share the level (bot-slim-1210) | a lean bot builds its collision world with `StaticMesh.ForSharing`: the meshes with props, each side's spawn-room blockers and the walls append only their added triangles and nodes to the level's shared arrays (spare an eighth of the level plus 4096 triangles… (MB, s) | confidence: medium; notes: ours | ours | Lean bots share the level (bot-slim-1210): compare with SM1 by feel or video. Ours: a lean bot builds its collision world with StaticMesh.ForSharing: the… | ☐ |
 
 *Spec section: Classic PvP bots: centre hold, roaming, spread routes, fixed loadouts and the melee push (2026-11-07, push, cover and posts 2026-11-08; client test aid, no protocol change)*

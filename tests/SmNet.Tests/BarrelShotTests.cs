@@ -231,7 +231,7 @@ public class BarrelShotTests
         var s = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), c);
         var input = Crosshair(s, c, new Vector3(0f, 30f, 25f));
         var ray = BarrelShots.Ray(s, input, c, null, null, 120f, null, 0f, 0f)!.Value;
-        var aimOrigin = Combat.ShotOrigin(s, input, c);
+        var aimOrigin = BarrelShots.AimOrigin(s, input, c, null);   // the aim ray's own cut (MaxAimOriginOffset, owner 2026-12-13 "Raise the limit")
         Assert.True(Vector3.Distance(aimOrigin + Combat.ShotDirection(input, c) * 120f, ray.AimPoint) < 1e-3f);
         Assert.False(ray.Fallback);
         Assert.True(LineDistance(ray.Origin, ray.Direction, ray.AimPoint) < 1e-3f);
