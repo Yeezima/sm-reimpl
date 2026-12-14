@@ -25,12 +25,15 @@ public sealed partial class LowPolyRig : Node
     readonly Action<bool>? _tick;
     readonly Queue<MultiMeshInstance3D> _pending = new();
     readonly HashSet<ulong> _queued = new();
+    readonly Queue<MeshInstance3D> _instances = new();
+    readonly HashSet<ulong> _instanceIds = new();
     readonly Stopwatch _since = Stopwatch.StartNew();
     double _walkClock = 1.0, _reportClock;
     bool _mapDone, _firstWalk = true;
     long _mapBefore, _mapAfter;
     double _walkMs, _firstWalkMs, _walkWorst;
     int _visited, _visitedLast;
+    double _convertWorst;
     int _walks;
 
     /// <summary>The map's meshes are all converted (the first walk's queue is empty).</summary>
@@ -70,6 +73,15 @@ public sealed partial class LowPolyRig : Node
             var mmi = _pending.Dequeue();
             if (GodotObject.IsInstanceValid(mmi)) Convert(mmi);
         }
+        while (_instances.Count > 0 && budget.Elapsed.TotalMilliseconds < FrameBudgetMs)
+        {
+            var mi = _instances.Dequeue();
+            if (!GodotObject.IsInstanceValid(mi)) continue;
+            _instanceIds.Remove(mi.GetInstanceId());
+            var c = Stopwatch.StartNew();
+            ConvertInstance(mi);
+            _convertWorst = Math.Max(_convertWorst, c.Elapsed.TotalMilliseconds);
+        }
         if (!_mapDone && !_firstWalk && _pending.Count == 0)
         {
             _mapDone = true;
@@ -80,7 +92,7 @@ public sealed partial class LowPolyRig : Node
         {
             _reportClock = 0;
             var (kept, dropped) = LowPolyState.TakeFxReport();
-            GD.Print($"low poly: {Numbers()}; walk: first {_firstWalkMs:F1} ms, then {(_walks > 0 ? _walkMs / _walks : 0):F2} ms on average, worst {_walkWorst:F2} ms, {_visitedLast} nodes");
+            GD.Print($"low poly: {Numbers()}; walk: first {_firstWalkMs:F1} ms, then {(_walks > 0 ? _walkMs / _walks : 0):F2} ms on average, worst {_walkWorst:F2} ms, {_visitedLast} nodes; slowest single mesh conversion {_convertWorst:F1} ms");
             if (LowPolyState.Has(LowPolyParts.Fx)) GD.Print($"low poly fx kept: {kept}\nlow poly fx dropped: {dropped}");
         }
     }
@@ -123,7 +135,7 @@ public sealed partial class LowPolyRig : Node
                     }
                     break;
                 case MeshInstance3D mi:
-                    ConvertInstance(mi);
+                    if (_instanceIds.Add(mi.GetInstanceId())) _instances.Enqueue(mi);   // converted under the frame budget (a new model's first meshes take tens of milliseconds)
                     break;
                 case DirectionalLight3D sun:
                     if (LowPolyState.Has(LowPolyParts.Light) && sun.ShadowEnabled) sun.ShadowEnabled = false;

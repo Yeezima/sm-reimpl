@@ -39,12 +39,12 @@ public static class LowPolyRules
     /// <summary>
     /// The largest simplifier error a level may carry, as a fraction of the mesh's largest box side (meshoptimizer's own error measure, which mixes position and
     /// normal error, scaled to the mesh by Godot): a coarser level is not taken even when the triangle target is not met. It stops only the collapsed levels
-    /// (a wall reduced to a sliver); B1's first pictures showed an absolute cap of 0.25 m held 190 of 197 meshes at their source.
+    /// (a wall reduced to a sliver). B1's tries: an absolute cap of 0.25 m held 190 of 197 Waste Management meshes at their source; 0.2 of the box side still held Prison Yard's map at 60 % of its triangles (spike B0, no cap: 22 %).
     /// </summary>
-    public const float MapMaxRelativeError = 0.2f;
+    public const float MapMaxRelativeError = 0.5f;
 
     /// <summary>The cap for skinned meshes (characters, weapons on the rig), a fraction of the largest box side.</summary>
-    public const float SkinnedMaxRelativeError = 0.1f;
+    public const float SkinnedMaxRelativeError = 0.25f;
 
     /// <summary>The error cap of a mesh whose largest box side is <paramref name="extent"/>.</summary>
     public static float MaxError(float extent, bool skinned) => Math.Max(0f, extent) * (skinned ? SkinnedMaxRelativeError : MapMaxRelativeError);
@@ -70,7 +70,7 @@ public static class LowPolyRules
     public const int MinTriangles = 12;
 
     /// <summary>The cache format and algorithm version (part of every cache key: a change of the rules makes old entries misses, never wrong meshes).</summary>
-    public const int AlgorithmVersion = 4;
+    public const int AlgorithmVersion = 5;
 
     /// <summary>Placed lamps under the low-poly look: full strength up to this camera distance (m), then fading out (spike B0 defect: lamp-lit interiors went black with every lamp off).</summary>
     public const float LampFadeBegin = 24f;
