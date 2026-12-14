@@ -87,7 +87,7 @@ public partial class NetworkView
                 {
                     string server = "none yet";
                     foreach (var e in _laserNow) if (e.PlayerId == ownId) server = $"{V3(me.Position + e.Offset)} gap {Num.Vector3.Distance(d, me.Position + e.Offset):F3} m (the server's is one round trip old)";
-                    GD.Print($"laser-probe own P{ownId}: dot {V3(d)} end {V3(end.Point)} {end.Kind}, server {server}; {LaserProbeFrame(me, end.Point)}");
+                    GD.Print($"laser-probe own P{ownId}: dot {V3(d)} end {V3(end.Point)} {end.Kind}, server {server}; {LaserProbeSight(camera, d)}; {LaserProbeFrame(me, end.Point)}");
                 }
             }
         }
@@ -102,7 +102,7 @@ public partial class NetworkView
             var end = new LaserEnd(h.Position + e.Offset, e.Kind);
             var dot = DrawLaserSight(h, end, others, me, camera, pixel, fov);
             if (probe && dot is { } d)
-                GD.Print($"laser-probe remote P{h.PlayerId}: dot {V3(d)} server end {V3(end.Point)} {end.Kind} gap {Num.Vector3.Distance(d, end.Point):F3} m; {LaserProbeFrame(h, end.Point)}");
+                GD.Print($"laser-probe remote P{h.PlayerId}: dot {V3(d)} server end {V3(end.Point)} {end.Kind} gap {Num.Vector3.Distance(d, end.Point):F3} m; {LaserProbeSight(camera, d)}; {LaserProbeFrame(h, end.Point)}");
         }
         if (_laserSightSurfaceOpen) _laserSightMesh.SurfaceEnd();
     }
@@ -117,6 +117,21 @@ public partial class NetworkView
         string sim = BarrelShots.Muzzle(h, h.Yaw, h.Pitch, c) is { } m ? V3(m) : "none";
         string drawn = Loadouts.InHand(c, h) is { } wpn && FxWeapon(EffectsWargear(h.PlayerId, wpn.Name)) is { } w && FxPlace(h.PlayerId, w.MuzzleMarker) is { } p ? V3(ToGame(p.Position)) : "none";
         return string.Create(CultureInfo.InvariantCulture, $"feet {V3(h.Position)} yaw {h.Yaw * 180f / MathF.PI:F1} pitch {h.Pitch * 180f / MathF.PI:F1} aiming {h.Aiming}, end bearing {bearing:F1} drop {drop:F1}, sim muzzle {sim}, drawn muzzle {drawn}");
+    }
+
+    /// <summary>
+    /// <c>--laser-probe</c>: whether the level hides the dot from this camera (the drawn level's weapon collision between the camera and the dot; the material is depth-tested, so a hidden dot is not
+    /// drawn): "dot in sight" or "dot hidden by the level at N m of M" (the occlusion check of the lead 59 test, which could not stage a wall between viewer and dot by eye).
+    /// </summary>
+    string LaserProbeSight(Vector3 camera, Num.Vector3 dot)
+    {
+        var from = ToGame(camera);
+        var to = dot - from;
+        float length = to.Length();
+        if (length < 1e-3f || _client?.Collision is not { } world) return "dot sight unknown";
+        return world.Weapons.Raycast(from, to / length, length - 0.05f) is { } wall && wall.Distance < length - 0.05f
+            ? string.Create(CultureInfo.InvariantCulture, $"dot hidden by the level at {wall.Distance:F2} m of {length:F2}")
+            : string.Create(CultureInfo.InvariantCulture, $"dot in sight at {length:F2} m");
     }
 
     static string V3(Num.Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"{v.X:F2},{v.Y:F2},{v.Z:F2}");
@@ -145,10 +160,17 @@ public partial class NetworkView
         var from = ToGame(muzzle.Position);
         var g = LaserSightRules.Green;
         // Review F3: a blocked barrel whose block lies between the eye and the muzzle (the drawn muzzle is past the cover): no beam (it would run back through the wall), the dot on the cover's
-        // near face, lifted toward the eye.
+        // near face, lifted toward the eye; drawn pulled toward the camera (same screen place and size) so the holder's barrel, arm and shoulder, which stand in front of that point, do not hide it.
         if (end.Kind == LaserEndKind.World && LaserSightRules.BehindMuzzle(Combat.EyePosition(holder, c), from, end.Point) is { } nearFace)
         {
-            LaserSightDot(camera, ToGodot(nearFace), pixel, fov);
+            var face = ToGodot(nearFace);
+            float far = camera.DistanceTo(face);
+            // Only when the level does not stand between the camera and the dot (then nothing but bodies can, and the pull cannot bring it through a wall).
+            var fromCam = ToGame(camera);
+            var toDot = nearFace - fromCam;
+            bool clear = _client?.Collision is not { } level || toDot.Length() < 1e-3f || level.Weapons.Raycast(fromCam, toDot / toDot.Length(), toDot.Length() - 0.05f) is not { } wallHit || wallHit.Distance >= toDot.Length() - 0.05f;
+            float pull = clear ? far * LaserSightRules.NearFacePull : 0f;
+            LaserSightDot(camera, far > 1e-3f ? face + (camera - face) / far * pull : face, pixel, fov, far);
             _laserSightDrawn++;
             return nearFace;
         }
@@ -180,11 +202,13 @@ public partial class NetworkView
         return dot;
     }
 
-    /// <summary>The dot and its halo at <paramref name="b"/> (Godot space).</summary>
-    void LaserSightDot(Vector3 camera, Vector3 b, float pixel, float fov)
+    /// <summary>The dot and its halo at <paramref name="b"/> (Godot space), sized as if it lay <paramref name="sizedAt"/> metres from the camera (default: where it is drawn).</summary>
+    void LaserSightDot(Vector3 camera, Vector3 b, float pixel, float fov, float sizedAt = -1f)
     {
         var g = LaserSightRules.Green;
-        var (size, halo) = LaserSightRules.DotDiameters(fov, pixel, camera.DistanceTo(b));
+        float at = camera.DistanceTo(b);
+        var (size, halo) = LaserSightRules.DotDiameters(fov, pixel, sizedAt > 0f ? sizedAt : at);
+        if (sizedAt > 0f && at > 1e-4f) { size *= at / sizedAt; halo *= at / sizedAt; }   // the same size on screen as at its true place
         LaserSightDisc(camera, b, halo, new Color(g.X, g.Y, g.Z, LaserSightRules.HaloAlpha), soft: true);
         var k = LaserSightRules.DotCore;
         LaserSightDisc(camera, b, size, new Color(k.X, k.Y, k.Z, 1f), soft: false);
