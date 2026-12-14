@@ -134,6 +134,19 @@ public sealed class LowPolyRulesTests
         Assert.Equal(expected, LowPolyRules.Simplifies(triangles, cutOut, blend));
 
     [Fact]
+    public void A_skipped_ghost_and_a_cutout_override_do_not_share_the_same_twin_as_the_lit_mesh()
+    {
+        var lit = new LowPolyMeshVariant(42, Skinned: true, Simplify: true, Flat: true, Lit: true, CutOut: false);
+        var ghost = lit with { Lit = false };
+        var cutout = lit with { CutOut = true };
+        var twins = new Dictionary<LowPolyMeshVariant, string?> { [ghost] = null, [cutout] = "exact" };
+        Assert.False(twins.ContainsKey(lit));
+        twins[lit] = "simplified";
+        Assert.Equal("exact", twins[cutout]);
+        Assert.Equal("simplified", twins[lit]);
+    }
+
+    [Fact]
     public void Targets_are_a_whole_number_of_triangles_and_skinned_meshes_keep_more()
     {
         Assert.Equal(600, LowPolyRules.TargetIndices(3000, skinned: false));   // 1000 triangles at 0.20

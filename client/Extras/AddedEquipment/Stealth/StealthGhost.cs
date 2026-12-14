@@ -7,6 +7,7 @@ namespace SmClient;
 /// <summary>A stealthed character's surface materials. The hit and team overlays, skin, pose and attached effects stay on the original meshes.</summary>
 internal sealed class StealthGhost(bool own)
 {
+    internal const string MaterialMeta = "stealth_ghost";
     const float SelfBodyAlpha = 0.50f, SelfRimAlpha = 0.10f;
     const float AllyBodyAlpha = 0.04f, AllyRimAlpha = 0.21f;
 
@@ -59,6 +60,7 @@ internal sealed class StealthGhost(bool own)
     ShaderMaterial Make(Material? source)
     {
         var ghost = new ShaderMaterial { Shader = _shader ??= new Shader { Code = GhostCode } };
+        ghost.SetMeta(MaterialMeta, true);
         ghost.SetShaderParameter("body_alpha", own ? SelfBodyAlpha : AllyBodyAlpha);
         ghost.SetShaderParameter("rim_alpha", own ? SelfRimAlpha : AllyRimAlpha);
         Texture2D? diffuse = null;
@@ -67,11 +69,21 @@ internal sealed class StealthGhost(bool own)
             diffuse = standard.AlbedoTexture;
             ghost.SetShaderParameter("base_colour", standard.AlbedoColor);
             ghost.SetShaderParameter("cutout", standard.Transparency != BaseMaterial3D.TransparencyEnum.Disabled);
+            if (standard.Transparency == BaseMaterial3D.TransparencyEnum.AlphaScissor)
+                ghost.SetShaderParameter("alpha_cut", standard.AlphaScissorThreshold);
         }
         else if (source is ShaderMaterial painted)
         {
             diffuse = painted.GetShaderParameter("albedo_tex").As<Texture2D>() ?? painted.GetShaderParameter("albedo1").As<Texture2D>();
-            ghost.SetShaderParameter("cutout", painted.Shader?.Code.Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal) == true);
+            bool cutout = painted.Shader?.Code.Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal) == true;
+            ghost.SetShaderParameter("cutout", cutout);
+            if (cutout && painted.GetShaderParameter("alpha_tex").Obj is Texture2D mask)
+            {
+                ghost.SetShaderParameter("alpha_mask", mask);
+                ghost.SetShaderParameter("separate_mask", true);
+                var threshold = painted.GetShaderParameter("alpha_cut");
+                if (threshold.VariantType == Variant.Type.Float) ghost.SetShaderParameter("alpha_cut", threshold);
+            }
         }
         if (diffuse is not null) ghost.SetShaderParameter("diffuse", diffuse);
         return ghost;
@@ -84,11 +96,14 @@ internal sealed class StealthGhost(bool own)
         uniform sampler2D diffuse : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
         uniform vec4 base_colour : source_color = vec4(0.72, 0.80, 0.85, 1.0);
         uniform bool cutout = false;
+        uniform sampler2D alpha_mask : hint_default_white, filter_linear_mipmap, repeat_enable;
+        uniform bool separate_mask = false;
+        uniform float alpha_cut = 0.5;
         uniform float body_alpha;
         uniform float rim_alpha;
         void fragment() {
             vec4 base = texture(diffuse, UV) * base_colour;
-            if (cutout && base.a < 0.5) discard;
+            if (cutout && (separate_mask ? texture(alpha_mask, UV).a : base.a) < alpha_cut) discard;
             float facing = max(0.0, dot(normalize(NORMAL), normalize(VIEW)));
             float rim = pow(1.0 - facing, 3.0);
             vec3 cyan = vec3(0.59, 0.86, 0.95);

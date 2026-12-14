@@ -8,15 +8,15 @@ using Num = System.Numerics;
 namespace SmClient.Extras.LowPoly;
 
 /// <summary>
-/// The low-poly look's meshes (lowpoly-mode-1213 B1): one simplified, flat-coloured twin per source <see cref="ArrayMesh"/>, made once and shared by every
-/// node that draws the source. The surfaces are welded into one soup (<see cref="LowPolyJoin"/>: no cracks where material ranges meet), simplified by Godot's
+/// The low-poly look's meshes (lowpoly-mode-1213 B1): nodes share a twin per source <see cref="ArrayMesh"/> and effective surface treatment.
+/// The surfaces are welded into one soup (<see cref="LowPolyJoin"/>: no cracks where material ranges meet), simplified by Godot's
 /// meshoptimizer (<see cref="ImporterMesh.GenerateLods"/>, the coarsest level at or under the target; vertex subset, so skin weights stay each vertex's own),
 /// split back per surface and cached by a hash of the source (<see cref="LowPolyCache"/>, the private cache only). A mesh with blend shapes, an alpha cut-out
 /// surface or too few triangles keeps its triangles and only gets flat materials.
 /// </summary>
 public static class LowPolyMeshes
 {
-    static readonly Dictionary<ulong, ArrayMesh?> Twins = new();
+    static readonly Dictionary<LowPolyMeshVariant, ArrayMesh?> Twins = new();
     static string? _folder;
     static string? _refusal;
     static bool _folderChecked;
@@ -54,25 +54,31 @@ public static class LowPolyMeshes
     /// <param name="overrides">The node's per-surface materials (a painted character piece carries its material there), or null.</param>
     public static ArrayMesh? TwinOf(ArrayMesh source, bool skinned, bool simplify, bool flat, Material?[]? overrides = null)
     {
-        ulong key = source.GetInstanceId();
+        if (source.HasMeta(LowPolyMaterials.OursMeta)) return null;
+        bool anyLit = false, cutOut = false;
+        for (int s = 0; s < source.GetSurfaceCount(); s++)
+        {
+            var material = overrides is not null && s < overrides.Length ? overrides[s] ?? source.SurfaceGetMaterial(s) : source.SurfaceGetMaterial(s);
+            anyLit |= LowPolyMaterials.Recognised(material);
+            cutOut |= LowPolyMaterials.IsCutOut(material);
+        }
+        var key = new LowPolyMeshVariant(source.GetInstanceId(), skinned, simplify, flat, anyLit, cutOut);
         if (Twins.TryGetValue(key, out var done)) return done;
         ArrayMesh? twin = null;
-        try { twin = Make(source, skinned, simplify, flat, overrides); }
+        // Unshaded overrides, such as a stealth ghost, have a different key from the restored lit instance.
+        try { if (anyLit) twin = Make(source, skinned, simplify, flat, cutOut); else Skipped++; }
         catch (Exception ex) { GD.Print($"low poly: mesh '{source.ResourceName}' left as it is ({ex.GetType().Name}: {ex.Message})"); }
         Twins[key] = twin;
-        if (twin is not null) Twins[twin.GetInstanceId()] = null;   // a twin is never converted again
         return twin;
     }
 
-    static ArrayMesh? Make(ArrayMesh src, bool skinned, bool simplify, bool flat, Material?[]? overrides)
+    static ArrayMesh? Make(ArrayMesh src, bool skinned, bool simplify, bool flat, bool cutOut)
     {
-        if (src.HasMeta(LowPolyMaterials.OursMeta)) return null;
         int sc = src.GetSurfaceCount();
         if (sc == 0) return null;
         var arrays = new Godot.Collections.Array[sc];
         var inputs = new List<LowPolySurfaceIn>(sc);
         var counts = new List<int>(sc);
-        bool cutOut = false, anyLit = false;
         int triangles = 0;
         for (int s = 0; s < sc; s++)
         {
@@ -86,12 +92,7 @@ public static class LowPolyMeshes
             inputs.Add(new LowPolySurfaceIn(pos, idx));
             counts.Add(verts.Length);
             triangles += idx.Length / 3;
-            var mat = overrides is not null && s < overrides.Length && overrides[s] is { } o ? o : src.SurfaceGetMaterial(s);
-            cutOut |= LowPolyMaterials.IsCutOut(mat);
-            anyLit |= LowPolyMaterials.Recognised(mat);
         }
-        // only meshes drawn with a lit material the look knows (map pieces, characters, weapons, pickups): effects, beams, the laser sight, vista cards and the sky keep their shape
-        if (!anyLit) { Skipped++; return null; }
         bool reduce = simplify && LowPolyRules.Simplifies(triangles, cutOut, src.GetBlendShapeCount() > 0);
         if (!reduce && !flat) { Skipped++; return null; }
         if (!reduce && src.GetBlendShapeCount() > 0) { Skipped++; return null; }   // a blend-shape mesh cannot be rebuilt here: left as it is

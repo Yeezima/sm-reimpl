@@ -191,7 +191,11 @@ public sealed partial class LowPolyRig : Node
         {
             int surfaces = am.GetSurfaceCount();
             var overrides = new Material?[surfaces];
-            for (int s = 0; s < surfaces; s++) overrides[s] = mi.GetSurfaceOverrideMaterial(s);
+            for (int s = 0; s < surfaces; s++)
+            {
+                overrides[s] = mi.GetSurfaceOverrideMaterial(s);
+                if (overrides[s]?.HasMeta(StealthGhost.MaterialMeta) == true) return;   // retry at the next walk after the original materials are restored
+            }
             bool skinned = mi.Skin is not null || mi.GetParent() is Skeleton3D;
             if (LowPolyMeshes.TwinOf(am, skinned, LowPolyState.Has(LowPolyParts.Mesh), flat, overrides) is { } twin)
             {
