@@ -121,6 +121,23 @@ public static class LaserSightRules
         return end + back / d * MathF.Min(DotLift, d * 0.5f);
     }
 
+    /// <summary>Draw the dot at the selected hit and let normal scene depth hide it. Level collision may shorten the ribbon from the drawn muzzle.</summary>
+    public static (Vector3? BeamEnd, Vector3? Dot) Presentation(Vector3 eye, Vector3 muzzle, LaserEnd end, StaticMesh? level)
+    {
+        if (end.Kind == LaserEndKind.World && BehindMuzzle(eye, muzzle, end.Point) is { } nearFace)
+            return (null, nearFace);
+
+        var line = end.Point - muzzle;
+        float span = line.Length();
+        if (span < 1e-3f || !float.IsFinite(span)) return (null, null);
+        var direction = line / span;
+        var endpoint = end.Point - direction * MathF.Min(DotLift, span);
+        var beamEnd = level?.Raycast(muzzle, direction, span) is { } wall && wall.Distance < span
+            ? muzzle + direction * MathF.Max(0f, wall.Distance - DotLift)
+            : endpoint;
+        return (beamEnd, end.Kind == LaserEndKind.None ? null : endpoint);
+    }
+
     /// <summary>The dot's diameter and its halo's, metres, at <paramref name="distance"/> metres from a camera of <paramref name="fovDegrees"/> (vertical) whose pixel is <paramref name="pixel"/> metres at 1 m.</summary>
     public static (float Dot, float Halo) DotDiameters(float fovDegrees, float pixel, float distance)
     {
@@ -139,11 +156,6 @@ public static class LaserSightRules
     public static readonly Vector3 Green = new(0.15f, 1f, 0.2f);
     /// <summary>The dot's brighter centre (linear RGB).</summary>
     public static readonly Vector3 DotCore = new(0.6f, 1f, 0.6f);
-    /// <summary>
-    /// How far past the replicated end the client looks for a drawn body when the server's end lies on one, metres (the target is drawn up to one interpolation delay behind where the server had
-    /// him, so the ray to the server's point can pass just beside him).
-    /// </summary>
-    public const float BodySearchPast = 0.6f;
     /// <summary>A remote holder's laser is no longer drawn this many ticks after the newest laser section (a lost datagram, a holder gone).</summary>
     public const int StaleTicks = 10;
 }
