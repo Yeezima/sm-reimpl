@@ -8,9 +8,9 @@ namespace SmClient;
 /// the item shows ready; a shot-off overshield empties the column at once; labels 17 px), worked out once a frame for the own player and handed to the HUD (<see cref="Hud.AddedEquipmentColumn"/>):
 /// <list type="bullet">
 /// <item>Smoke Grenades: our picture once per grenade held.</item>
-/// <item>Stealth Field: our picture when ready; while the own field runs (the server's kind 1 list) <b>STEALTH</b> and its seconds (the item's 30 s cooldown less the 22 s it outlasts the field),
+/// <item>Stealth Field: our picture when ready; while the own field runs (the server's kind 1 list) <b>STEALTH</b> and its live seconds,
 /// the picture dimmed; then <b>RECHARGE</b> and the cooldown, dimmed, until it is ready again.</item>
-/// <item>Overshield: our picture when ready; while the own layer lasts (the server's kind 3 list) <b>SHIELD</b> and its seconds (its 10 s cooldown runs with the layer), dimmed; then nothing until
+/// <item>Overshield: our picture when ready; while the own layer lasts (the server's kind 3 list) <b>SHIELD</b> and its seconds (the own 10 s cooldown runs with the layer), dimmed; then nothing until
 /// a respawn (one per life).</item>
 /// <item>Combat stims (Classic Extended's 10 s ones): the movie's own picture as before, and <b>STIMS</b> with the seconds left while a stim runs.</item>
 /// </list>
@@ -23,10 +23,12 @@ public partial class NetworkView
     void AddedEquipmentHudFrame(PlayerState me)
     {
         if (_hudView is null) return;
-        _hudView.AddedEquipmentColumn = _config is { } c && _client is { } client && me.Alive ? ColumnFor(c, client.PlayerId, me) : null;
+        float shield = OwnAddedOvershield(me);
+        _hudView.AddedEquipmentShieldFraction = shield;
+        _hudView.AddedEquipmentColumn = _config is { } c && me.Alive ? ColumnFor(c, me, shield) : null;
     }
 
-    (Godot.Texture2D?, int, string?, float, float)? ColumnFor(SimConfig c, int own, in PlayerState me)
+    (Godot.Texture2D?, int, string?, float, float)? ColumnFor(SimConfig c, in PlayerState me, float shield)
     {
         var item = Loadouts.Equipment(c, me);
         if (item is null) return null;
@@ -36,13 +38,14 @@ public partial class NetworkView
         if (AddedEquipmentRules.IsSmoke(item)) return (picture, me.Grenades, null, 0f, 1f);
         if (AddedEquipmentRules.IsStealth(item))
         {
-            if (OwnStealthed) return (picture, 1, "STEALTH", me.GrenadeCooldown - (AddedEquipmentRules.StealthCooldown - AddedEquipmentRules.StealthSeconds), DimmedPicture);
+            float left = OwnStealthLeft(me);
+            if (left > 0f) return (picture, 1, "STEALTH", left, DimmedPicture);
             if (me.Grenades <= 0 && me.GrenadeCooldown > 0f) return (picture, 1, "RECHARGE", me.GrenadeCooldown, DimmedPicture);
             return (picture, me.Grenades, null, 0f, 1f);
         }
         if (AddedEquipmentRules.IsOvershield(item))
         {
-            if (AddedOvershieldOf(own) > 0f) return (picture, 1, "SHIELD", me.GrenadeCooldown, DimmedPicture);
+            if (shield > 0f) return (picture, 1, "SHIELD", me.GrenadeCooldown, DimmedPicture);
             return (picture, me.Grenades, null, 0f, 1f);
         }
         return null;

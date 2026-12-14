@@ -236,11 +236,14 @@ public sealed partial class Hud
             if (column.Picture is { } own) DrawTextureRect(own, new Rect2(c - new Vector2(16f, 11f), new Vector2(32f, 22f)), false, new Color(1f, 1f, 1f, column.Alpha));
             else if (!SpriteAt(HudSprites.Grenade, c, 1.1f)) DrawCircle(c, 11f, new Color(0.55f, 0.65f, 0.25f));
         }
-        if (column.Label is null && (d.Grenades > 4 || d.Grenades == 0)) Txt(d.Grenades.ToString(), gx + gw / 2f, 46f, 32, d.Grenades > 0 ? DigitWhite : RedText, 0, 3, 1);
         if (column.Label is { } label) Txt($"{label} {column.Seconds:F1}", gx + gw / 2f, 30f, 15, Gold, 0, 3, 3);
-        else if (d.StimLeft > 0f) Txt($"STIM {d.StimLeft:F1}", gx + gw / 2f, 30f, 15, Gold, 0, 3);   // perks/inert-2 (ours)
-        else if (d.GrenadeCooldown > 0f) Txt($"{d.GrenadeCooldown:F1}", gx + gw / 2f, 30f, 18, Gold, 0, 3);
-        else if (d.Throwing) Txt("THROW", gx + gw / 2f, 30f, 15, Gold, 0, 3);
+        else if (column.Picture is null)   // a custom item controls its whole column, including its empty state
+        {
+            if (d.Grenades > 4 || d.Grenades == 0) Txt(d.Grenades.ToString(), gx + gw / 2f, 46f, 32, d.Grenades > 0 ? DigitWhite : RedText, 0, 3, 1);
+            if (d.StimLeft > 0f) Txt($"STIM {d.StimLeft:F1}", gx + gw / 2f, 30f, 15, Gold, 0, 3);   // perks/inert-2 (ours)
+            else if (d.GrenadeCooldown > 0f) Txt($"{d.GrenadeCooldown:F1}", gx + gw / 2f, 30f, 18, Gold, 0, 3);
+            else if (d.Throwing) Txt("THROW", gx + gw / 2f, 30f, 15, Gold, 0, 3);
+        }
     }
 
     /// <summary>

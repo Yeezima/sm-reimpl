@@ -59,15 +59,12 @@ public partial class NetworkView
     }
 
     /// <summary>The server tick the clouds are evaluated at: the newest snapshot's, less the interpolation delay (the time the other players are shown at).</summary>
-    double SmokeTick()
-    {
-        if (_client is null || _config is null) return 0;
-        return _client.LatestSnapshotTick - _client.CurrentInterpolationDelay.TotalSeconds * Math.Max(1, _config.TickRate);
-    }
+    double SmokeTick() => _othersTick;
 
-    partial void SmokeSection(byte[] payload)
+    partial void SmokeSection(ExtrasSection section)
     {
-        if (!AddedEquipmentWire.TryDecode(payload, out SmokeCloud[] clouds)) { AddedEquipmentUnknownKinds++; return; }
+        if (!AddedEquipmentWire.TryDecode(section.Payload, out SmokeCloud[] clouds)) { AddedEquipmentUnknownKinds++; return; }
+        if (!_equipmentTimeline.AcceptList(AddedEquipmentWire.SmokeKind, section.ServerTick)) return;
         SmokeListsHeard++;
         bool changed = clouds.Length != _smokeClouds.Length || !clouds.Select(c => c.Id).SequenceEqual(_smokeClouds.Select(c => c.Id));
         _smokeClouds = clouds;
@@ -120,7 +117,7 @@ public partial class NetworkView
         }
     }
 
-    partial void SmokeFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta)
+    partial void SmokeFrame()
     {
         if (_config is null) return;
         if (Lean || _gameSpace is null) { _smokeClouds = DropEnded(_smokeClouds); return; }
@@ -159,8 +156,17 @@ public partial class NetworkView
     SmokeCloud[] DropEnded(SmokeCloud[] clouds)
     {
         if (clouds.Length == 0 || _config is null) return clouds;
-        double tick = SmokeTick();
-        return clouds.Any(c => tick >= c.EndTick) ? clouds.Where(c => tick < c.EndTick).ToArray() : clouds;
+        return clouds.All(_equipmentTimeline.SmokeActive) ? clouds : clouds.Where(_equipmentTimeline.SmokeActive).ToArray();
+    }
+
+    partial void ResetSmoke()
+    {
+        _smokeClouds = [];
+        foreach (var look in _smokeLooks.Values)
+            if (GodotObject.IsInstanceValid(look.Root)) look.Root.QueueFree();
+        _smokeLooks.Clear();
+        _smokeBlockedLogged.Clear();
+        SmokeScreenFrame(0f);
     }
 
     void SmokeScreenFrame(float depth)
