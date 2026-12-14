@@ -87,11 +87,16 @@ public sealed class LaserSightTimeline
 
     /// <summary>Sections taken.</summary>
     public int Sections { get; private set; }
+    /// <summary>A section this many ticks older than the newest held means the server restarted its clock: the held sections are dropped (as <c>TfwClientState.RestartTicks</c>; review F6).</summary>
+    public const uint RestartTicks = 300;
+    /// <summary>Clock restarts seen.</summary>
+    public int Restarts { get; private set; }
 
     /// <summary>Notes a section of server tick <paramref name="tick"/> (out-of-order ones are put in place; a repeat of a tick replaces it).</summary>
     public void Add(uint tick, LaserSightWireEnd[] ends)
     {
         Sections++;
+        if (_sections.Count > 0 && _sections[^1].Tick > RestartTicks && tick + RestartTicks < _sections[^1].Tick) { _sections.Clear(); Restarts++; }
         int i = _sections.Count;
         while (i > 0 && _sections[i - 1].Tick > tick) i--;
         if (i > 0 && _sections[i - 1].Tick == tick) { _sections[i - 1] = (tick, ends); return; }

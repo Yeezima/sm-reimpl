@@ -61,6 +61,30 @@ public partial class NetworkView
         LaserSightFrame(me, others);   // the lascannon laser sight (client/Extras/LaserSight; Classic Extended and Warfront only): after the camera and the weapons are placed
     }
 
+    /// <summary>
+    /// An observer's frame hook (<c>ObserverFrame</c>): drains the envelope queue once every frame (review F2: before, only an executions match drained it, so the queue overflowed at one laser
+    /// section a tick) and hands tag 53 to the laser sight and tag 50 to executions; every other feature never drew for an observer and its sections are dropped. Then executions' observer frame and
+    /// the laser sight (every player's laser, the lead's ruling on "anyone in the game can see it").
+    /// </summary>
+    partial void ExtrasObserverFrame(IReadOnlyList<PlayerState> others, double delta)
+    {
+        if (_client is { Status: ClientStatus.Connected } client)
+            foreach (var section in client.TakeExtras())
+            {
+                bool laser = false;
+                LaserSightEnvelope(section, ref laser);   // the lascannon laser sight: tag 53
+                if (laser) continue;
+                ExecutionsObserverEnvelope(section.Tag, section.Payload);   // EXECUTIONS-HOOK: tag 50 only
+            }
+        ExecutionsObserverFrame(others, delta);   // EXECUTIONS-HOOK
+        LaserSightFrame(default, others, observer: true);   // the lascannon laser sight (Classic Extended and Warfront only)
+    }
+
+    /// <summary>An observer's envelope section: executions takes tag 50 (and nothing else).</summary>
+    partial void ExecutionsObserverEnvelope(byte tag, byte[] payload);
+    /// <summary>An observer's frame for executions: the paired moves drawn (only in a match that runs executions).</summary>
+    partial void ExecutionsObserverFrame(IReadOnlyList<PlayerState> others, double delta);
+
     // ---- Executions (docs/added-content.md section 13): X5 and X6 implement these in client/Extras/Executions/; each call above is marked // EXECUTIONS-HOOK. ----
 
     /// <summary>An envelope section: sets <paramref name="handled"/> for tag 50 (<c>ExecutionWire.Tag</c>) and queues it.</summary>

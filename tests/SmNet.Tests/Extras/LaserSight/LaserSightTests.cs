@@ -131,6 +131,41 @@ public class LaserSightTests(ITestOutputHelper output)
         Assert.Equal(Lascannon.MaxRange, Vector3.Distance(o, end.Point), 1e-2f);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void After_a_shot_the_dot_stays_on_the_crosshair_not_on_the_last_shots_scatter(bool barrel)
+    {
+        // Review B1: the spread fields keep the last shot's random turn until the next firing tick; the laser points at the centre of the scatter.
+        var c = Config(barrel: barrel);
+        var rest = Holder(c);
+        var shot = rest with { SpreadYaw = 0.026f, SpreadPitch = -0.017f, SpreadBloom = 0.5f };   // about 1.5 and 1 degrees, as after a hip shot on the move
+        var wall = BarrelShotTests.Level(BarrelShotTests.WallAcross(30f, -30f, 30f, 10f));
+        var input = BarrelShotTests.Crosshair(rest, c, new Vector3(0.5f, 30f, 1.6f));
+        var atRest = LaserSightRules.End(rest, input, c, wall, null)!.Value;
+        var afterShot = LaserSightRules.End(shot, input, c, wall, null)!.Value;
+        Assert.Equal(atRest, afterShot);
+        // And it is on the crosshair ray (the aim point without scatter).
+        var origin = barrel ? BarrelShots.AimOrigin(rest, input, c, wall) : Combat.ShotOrigin(rest, input, c, wall);
+        var dir = Combat.ShotDirection(input, c);
+        var off = afterShot.Point - origin;
+        float miss = (off - dir * Vector3.Dot(off, dir)).Length();
+        Assert.True(miss < 1e-3f, $"the dot is {miss:F3} m off the crosshair ray");
+    }
+
+    [Fact]
+    public void A_blocked_barrel_whose_muzzle_is_past_the_cover_puts_the_dot_on_the_near_face()
+    {
+        // Review F3: eye at y 0, muzzle past a wall at y 0.9: the end lies between them; the dot goes toward the eye.
+        var eye = new Vector3(0f, 0f, 1.6f);
+        var muzzle = new Vector3(0.3f, 1.3f, 1.4f);
+        var end = new Vector3(0.2f, 0.9f, 1.45f);
+        var dot = LaserSightRules.BehindMuzzle(eye, muzzle, end)!.Value;
+        Assert.True(dot.Y < end.Y, $"the dot {dot} is on the eye's side of the wall at y 0.9");
+        Assert.Equal(LaserSightRules.DotLift, Vector3.Distance(dot, end), 1e-4f);
+        Assert.Null(LaserSightRules.BehindMuzzle(eye, muzzle, new Vector3(0.5f, 20f, 1.5f)));   // the usual end beyond the muzzle
+    }
+
     // ---------------------------------------------------------------- the wire
 
     [Fact]
@@ -189,6 +224,44 @@ public class LaserSightTests(ITestOutputHelper output)
         Assert.Empty(into);
     }
 
+    [Fact]
+    public void The_timeline_forgets_its_sections_when_the_server_clock_restarts()
+    {
+        // Review F6: a restarted clock (as TfwClientState.RestartTicks): the new sections are kept, the old ones dropped.
+        var t = new LaserSightTimeline();
+        var into = new List<LaserSightWireEnd>();
+        for (uint k = 5000; k < 5032; k++) t.Add(k, [new(1, new Vector3(0, 9, 0), LaserEndKind.World)]);
+        t.Add(10, [new(1, new Vector3(0, 3, 0), LaserEndKind.World)]);
+        Assert.Equal(1, t.Restarts);
+        Assert.Equal(10u, t.Newest);
+        t.Add(11, [new(1, new Vector3(0, 3, 0), LaserEndKind.World)]);
+        t.At(10.5, into);
+        Assert.Equal(new Vector3(0, 3, 0), Assert.Single(into).Offset);
+        t.Add(9, [new(1, Vector3.Zero, LaserEndKind.World)]);   // an ordinary late section: put in place, no restart
+        Assert.Equal(1, t.Restarts);
+    }
+
+    [Fact]
+    public void Every_extras_envelope_tag_constant_is_unique()
+    {
+        // Review F5: two features on one envelope tag lose sections silently (the client hands a section to the first owner it asks). Every literal byte field of SmNet named *Tag, client-to-server
+        // command tags (their own channel) and the reserved 0 aside; a declared alias of another feature's tag is the same tag.
+        string[] aliases = ["TfwWire.LibrarianTag=LibrarianWire.Tag", "TfwWire.MekTag=MekWire.Tag", "TfwWire.ArmiesTag=TfwArmyWire.Tag", "Protocol.WeatherStateTag=WeatherWire.StateTag"];
+        var tags = typeof(LaserSightCodec).Assembly.GetTypes()
+            .SelectMany(type => type.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                .Where(f => f.IsLiteral && f.FieldType == typeof(byte) && f.Name.EndsWith("Tag", StringComparison.Ordinal) && !f.Name.Contains("Command") && !f.Name.StartsWith("Reserved"))
+                .Select(f => (Name: $"{type.Name}.{f.Name}", Value: (byte)f.GetRawConstantValue()!)))
+            .ToList();
+        Assert.Contains(tags, x => x.Name == "LaserSightCodec.Tag" && x.Value == 53);
+        foreach (var group in tags.GroupBy(x => x.Value).Where(g => g.Count() > 1))
+        {
+            var names = group.Select(x => x.Name).Order().ToList();
+            bool alias = names.Count == 2 && aliases.Any(a => a.Split('=').Order().SequenceEqual(names));
+            Assert.True(alias, $"envelope tag {group.Key} is used by {string.Join(", ", names)}");
+        }
+        output.WriteLine(string.Join(", ", tags.OrderBy(x => x.Value).Select(x => $"{x.Value} {x.Name}")));
+    }
+
     // ---------------------------------------------------------------- the server
 
     static PlayerInput Ahead(uint tick) => new(tick, 0, 0, 0f, InputButtons.None);
@@ -229,6 +302,7 @@ public class LaserSightTests(ITestOutputHelper output)
     [InlineData(ContentExtras.None)]   // the faithful game
     [InlineData(ContentExtras.LoyalistBarks)]   // a hand-made list
     [InlineData(ContentExtras.Weather)]
+    [InlineData(ContentExtras.Musou)]   // Musou Mode alone (review F4)
     public void Outside_the_gate_no_laser_section_is_sent(ContentExtras extras)
     {
         var h = new Harness(LinkConditions.Perfect, 33, 2, Config(extras: extras));
@@ -264,6 +338,11 @@ public class LaserSightTests(ITestOutputHelper output)
         // The second step (2 degrees) at range: still at least 3 px.
         var (far, _) = LaserSightRules.DotDiameters(2f, Pixel(2f), 400f);
         Assert.True(far / (Pixel(2f) * 400f) >= LaserSightRules.DotMinPixels - 1e-3f);
+        // Review F8: the beam in the scope is at most 2 px wide near the camera (0.006 m at 1.5 m was 10-18 px through the reticle), never under 1.2 px; outside the scope unchanged.
+        float near = LaserSightRules.BeamWidthAt(5.75f, Pixel(5.75f), 1.5f) / (Pixel(5.75f) * 1.5f);
+        Assert.InRange(near, LaserSightRules.BeamMinPixels - 1e-3f, LaserSightRules.BeamMaxPixelsScoped + 1e-3f);
+        Assert.Equal(LaserSightRules.BeamWidth, LaserSightRules.BeamWidthAt(65f, Pixel(65f), 1.5f), 6);
+        Assert.Equal(LaserSightRules.BeamMinPixels * Pixel(65f) * 100f, LaserSightRules.BeamWidthAt(65f, Pixel(65f), 100f), 5);
         // Hip at range: never under 3 px either.
         var (hipFar, _) = LaserSightRules.DotDiameters(65f, Pixel(65f), 100f);
         Assert.Equal(LaserSightRules.DotMinPixels * Pixel(65f) * 100f, hipFar, 4);
