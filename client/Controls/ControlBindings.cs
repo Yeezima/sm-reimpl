@@ -27,11 +27,24 @@ public enum GameAction
     Execute,
     /// <summary>HUD options (owner 2026-12-01): Hide HUD, flips Show HUD (session-only; default F10, keyboard only). Appended last so saved files and the enum's numbers stay; an old controls.json loads it with its default where F10 is free.</summary>
     HideHud,
+    /// <summary>camera-flip-1213 (owner 2026-12-13): flips the camera between the right and the left shoulder (Toggle, or only while held: <see cref="ActionMode"/>). Default C and D-pad left. Appended last.</summary>
+    FlipShoulder,
+    /// <summary>camera-flip-1213 (owner 2026-12-13, "Make orbital strike rebindable"): Warfront's orbital strike / support call on the controller (default D-pad left; the keyboard keeps its fixed order key B). Appended last.</summary>
+    OrbitalStrike,
 }
 
-/// <summary>One action's row: its label, group, the sim button it presses (None for the movement actions and the client-only ones) and where it applies.</summary>
-public sealed record ActionInfo(GameAction Action, string Label, string Group, InputButtons Buttons, bool Keyboard, bool Controller, bool ExtendedOnly, bool NeedsCapture)
+/// <summary>camera-flip-1213: how a moded action acts on its input. Toggle: each press flips it; Hold: on only while the input is down.</summary>
+public enum ActionMode { Toggle, Hold }
+
+/// <summary>
+/// One action's row: its label, group, the sim button it presses (None for the movement actions and the client-only ones) and where it applies. <paramref name="ModeLabel"/> (camera-flip-1213): an action
+/// with a Toggle / Hold choice shows it on its own row under the action, with this label.
+/// </summary>
+public sealed record ActionInfo(GameAction Action, string Label, string Group, InputButtons Buttons, bool Keyboard, bool Controller, bool ExtendedOnly, bool NeedsCapture, string? ModeLabel = null)
 {
+    /// <summary>Whether the action has a Toggle / Hold choice (<see cref="BindingSet.Mode"/>).</summary>
+    public bool HasMode => ModeLabel is not null;
+
     /// <summary>The InputMap action name (the Godot side registers one per action).</summary>
     public string MapName => "sm_" + Action.ToString().ToLowerInvariant();
 }
@@ -49,10 +62,12 @@ public static class ControlActions
         new(GameAction.Jump, "Evade / jump pack", "Movement", InputButtons.Jump, true, true, false, false),
         new(GameAction.Fire, "Fire", "Combat", InputButtons.Fire, true, true, false, true),
         new(GameAction.Aim, "Aim", "Combat", InputButtons.Aim, true, true, false, true),
+        new(GameAction.FlipShoulder, "Flip camera shoulder", "Combat", InputButtons.None, true, true, false, true, "Shoulder flip mode"),   // camera-flip-1213: after Aim (an aiming aid)
         new(GameAction.Melee, "Melee strike", "Combat", InputButtons.Melee, true, true, false, true),
         new(GameAction.StunStrike, "Stun strike (charge: Sprint + forward + this)", "Combat", InputButtons.MeleeHeavy, true, true, false, true),
         new(GameAction.Stab, "Sword stab (on its own)", "Combat", InputButtons.Stab, true, true, false, true),
         new(GameAction.Execute, "Execute (Extended and Warfront)", "Combat", InputButtons.Execute, true, true, true, true),
+        new(GameAction.OrbitalStrike, "Orbital strike (Warfront)", "Combat", InputButtons.None, false, true, true, false),   // camera-flip-1213: the pad's support call, rebindable; the keyboard's B stays a fixed order key
         new(GameAction.Grenade, "Grenade", "Combat", InputButtons.Grenade, true, true, false, true),
         new(GameAction.Reload, "Reload / vent", "Combat", InputButtons.Reload, true, true, false, false),
         new(GameAction.Use, "Use / pick up", "Combat", InputButtons.Interact, true, true, false, true),
@@ -70,6 +85,13 @@ public static class ControlActions
     public static bool ShoutKeyLive(ContentExtras extras) => (extras & ContentExtras.Musou) != 0;
 
     public static ActionInfo Info(GameAction action) => All.First(a => a.Action == action);
+
+    /// <summary>
+    /// camera-flip-1213 (owner 2026-12-13): two actions that may hold the same input. Warfront's orbital strike and the shoulder flip both default to D-pad left: in Warfront the strike takes it and
+    /// the flip is unbound on the pad there unless the player gives it another input; elsewhere the strike does nothing. Every other pair is a conflict.
+    /// </summary>
+    public static bool MayShare(GameAction a, GameAction b) =>
+        a == GameAction.FlipShoulder && b == GameAction.OrbitalStrike || a == GameAction.OrbitalStrike && b == GameAction.FlipShoulder;
 
     /// <summary>
     /// survey-extras (the loading tips): the action a binding token of the original's text names (<c>%SPRINT%</c> without the percent signs), or null. The tokens are the
@@ -118,10 +140,27 @@ public sealed class BindingSet
 {
     public const int KeyboardSlots = 2, ControllerSlots = 1;
     public const string FileName = "controls.json";
-    /// <summary>2 (zoom-steps-1201): Zoom cycle got a keyboard row. A version 1 file always saved it unbound there, so <see cref="FromJson"/> gives it its default (middle mouse) where that file leaves it free.</summary>
-    const int Version = 2;
+    /// <summary>2 (zoom-steps-1201): Zoom cycle got a keyboard row. A version 1 file always saved it unbound there, so <see cref="FromJson"/> gives it its default (middle mouse) where that file leaves it free.
+    /// 3 (camera-flip-1213): the actions' modes (<c>"modes": { "FlipShoulder": "Hold" }</c>), the shoulder flip and the pad's orbital strike.</summary>
+    const int Version = 3;
 
     readonly Dictionary<GameAction, string?[]> _keyboard = new(), _controller = new();
+    /// <summary>camera-flip-1213: the moded actions' choice, one per action for both devices (absent: Toggle).</summary>
+    readonly Dictionary<GameAction, ActionMode> _modes = new();
+
+    /// <summary>The Toggle / Hold choice of an action (Toggle for any action without one).</summary>
+    public ActionMode Mode(GameAction action) => _modes.TryGetValue(action, out var m) ? m : ActionMode.Toggle;
+
+    /// <summary>Sets an action's mode (only for an action with <see cref="ActionInfo.HasMode"/>; returns false otherwise).</summary>
+    public bool SetMode(GameAction action, ActionMode mode)
+    {
+        if (!ControlActions.Info(action).HasMode || !Enum.IsDefined(mode)) return false;
+        if (mode == ActionMode.Toggle) _modes.Remove(action); else _modes[action] = mode;
+        return true;
+    }
+
+    /// <summary>Whether every mode is its default (Toggle).</summary>
+    public bool ModesDefault => _modes.Count == 0;
 
     public static int Slots(BindDevice device) => device == BindDevice.Keyboard ? KeyboardSlots : ControllerSlots;
 
@@ -144,12 +183,14 @@ public sealed class BindingSet
         K(GameAction.Grenade, "Key:G"); K(GameAction.Reload, "Key:R"); K(GameAction.Use, "Key:E");
         K(GameAction.Weapon1, "Key:Key1"); K(GameAction.Weapon2, "Key:Key2"); K(GameAction.Weapon3, "Key:Key3");
         K(GameAction.NextWeapon, "Key:X", "Mouse:Wheel"); K(GameAction.ZoomCycle, "Mouse:Middle"); K(GameAction.Scoreboard, "Key:Tab"); K(GameAction.Shout, null); K(GameAction.Stab, "Key:T"); K(GameAction.Execute, "Key:Q"); K(GameAction.HideHud, "Key:F10");
+        K(GameAction.FlipShoulder, "Key:C"); K(GameAction.OrbitalStrike, null);   // camera-flip-1213 (owner 2026-12-13: "C and D-pad left")
         P(GameAction.MoveForward, null); P(GameAction.MoveBack, null); P(GameAction.MoveLeft, null); P(GameAction.MoveRight, null);
         P(GameAction.Sprint, "Pad:LeftStick"); P(GameAction.Fire, "Pad:RT"); P(GameAction.Aim, "Pad:LT");
         P(GameAction.Melee, "Pad:X"); P(GameAction.StunStrike, "Pad:Y"); P(GameAction.Jump, "Pad:A");
         P(GameAction.Grenade, "Pad:LeftShoulder"); P(GameAction.Reload, "Pad:RightShoulder"); P(GameAction.Use, "Pad:B");
         P(GameAction.Weapon1, "Pad:DpadUp"); P(GameAction.Weapon2, "Pad:DpadRight"); P(GameAction.Weapon3, "Pad:DpadDown");
         P(GameAction.NextWeapon, null); P(GameAction.ZoomCycle, "Pad:RightStick"); P(GameAction.Scoreboard, "Pad:Back"); P(GameAction.Shout, null); P(GameAction.Stab, null); P(GameAction.Execute, null); P(GameAction.HideHud, null);
+        P(GameAction.FlipShoulder, "Pad:DpadLeft"); P(GameAction.OrbitalStrike, "Pad:DpadLeft");   // camera-flip-1213: shared on purpose (ControlActions.MayShare): Warfront's strike takes it there
         return s;
     }
 
@@ -158,6 +199,7 @@ public sealed class BindingSet
         var c = new BindingSet();
         foreach (var (k, v) in _keyboard) c._keyboard[k] = (string?[])v.Clone();
         foreach (var (k, v) in _controller) c._controller[k] = (string?[])v.Clone();
+        foreach (var (k, v) in _modes) c._modes[k] = v;
         return c;
     }
 
@@ -208,18 +250,29 @@ public sealed class BindingSet
         return device == BindDevice.Keyboard ? kind is "Key" or "Mouse" : kind == "Pad";
     }
 
-    /// <summary>The action (and slot) that already holds <paramref name="input"/>, other than this very slot; null when the input is free.</summary>
+    /// <summary>The action (and slot) that already holds <paramref name="input"/>, other than this very slot; null when the input is free. An action that may share it (<see cref="ControlActions.MayShare"/>) is no conflict.</summary>
     public (GameAction Action, int Slot)? FindConflict(BindDevice device, GameAction action, int slot, string input)
     {
-        foreach (var (a, slots) in Table(device))
-            for (int i = 0; i < slots.Length; i++)
-                if (slots[i] == input && !(a == action && i == slot)) return (a, i);
+        foreach (var c in FindConflicts(device, action, slot, input)) return c;
         return null;
+    }
+
+    /// <summary>Every action slot that holds <paramref name="input"/> and would conflict (in the screen's order): more than one only when two actions share it (<see cref="ControlActions.MayShare"/>).</summary>
+    public IEnumerable<(GameAction Action, int Slot)> FindConflicts(BindDevice device, GameAction action, int slot, string input)
+    {
+        var table = Table(device);
+        foreach (var info in ControlActions.All)
+            if (table.TryGetValue(info.Action, out var slots) && !ControlActions.MayShare(action, info.Action))
+                for (int i = 0; i < slots.Length; i++)
+                    if (slots[i] == input && !(info.Action == action && i == slot)) yield return (info.Action, i);
     }
 
     /// <summary>
     /// Binds <paramref name="input"/> to a slot. An input another slot holds is resolved by <paramref name="choice"/>: <see cref="ConflictChoice.Swap"/> gives that other slot this slot's old input,
     /// <see cref="ConflictChoice.Replace"/> clears it. The two slots of one action never hold the same input. Returns false when the input is reserved or not for the device.
+    /// camera-flip-1213 (review S1): a Swap never leaves two actions that may not share on one input, so no binding is lost on the next load. When this slot's old input is also held by an action
+    /// that may share it with this one (<see cref="ControlActions.MayShare"/>: the shoulder flip and Warfront's orbital strike on D-pad left) and the displaced action may not share with that partner,
+    /// the partner follows this action to the new input (they share it there) instead of keeping a duplicate.
     /// </summary>
     public bool Assign(BindDevice device, GameAction action, int slot, string input, ConflictChoice choice = ConflictChoice.Replace)
     {
@@ -227,9 +280,17 @@ public sealed class BindingSet
         var table = Table(device);
         if (!table.TryGetValue(action, out var mine) || slot < 0 || slot >= mine.Length) return false;
         var old = mine[slot];
-        if (FindConflict(device, action, slot, input) is { } other)
+        var displaced = FindConflicts(device, action, slot, input).ToList();
+        foreach (var other in displaced)
             table[other.Action][other.Slot] = choice == ConflictChoice.Swap ? old : null;
         mine[slot] = input;
+        if (choice == ConflictChoice.Swap && old is not null && displaced.Count > 0)
+            foreach (var (partner, slots) in table)
+            {
+                if (partner == action || !ControlActions.MayShare(action, partner) || displaced.All(d => ControlActions.MayShare(d.Action, partner))) continue;
+                for (int i = 0; i < slots.Length; i++)
+                    if (slots[i] == old) slots[i] = slots.Contains(input) ? null : input;
+            }
         return true;
     }
 
@@ -238,12 +299,14 @@ public sealed class BindingSet
         if (Table(device).TryGetValue(action, out var slots) && slot >= 0 && slot < slots.Length) slots[slot] = null;
     }
 
+    /// <summary>Puts a device's bindings back to the defaults; the actions' modes (one setting for both devices) go back to Toggle too (camera-flip-1213: RESET TO DEFAULTS on either tab).</summary>
     public void ResetDevice(BindDevice device)
     {
         var d = Defaults().Table(device);
         var t = Table(device);
         t.Clear();
         foreach (var (k, v) in d) t[k] = (string?[])v.Clone();
+        _modes.Clear();
     }
 
     // ---- sampling (the sim's input from the bindings) ----
@@ -311,6 +374,9 @@ public sealed class BindingSet
             return o;
         }
         var root = new JsonObject { ["version"] = Version, ["keyboard"] = Device(_keyboard), ["controller"] = Device(_controller) };
+        var modes = new JsonObject();
+        foreach (var info in ControlActions.All) if (info.HasMode) modes[info.Action.ToString()] = Mode(info.Action).ToString();
+        root["modes"] = modes;
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
@@ -328,6 +394,14 @@ public sealed class BindingSet
         catch (Exception) { notes.Add("The controls file could not be read; the default controls are used."); return set; }
         if (root is not JsonObject obj) { notes.Add("The controls file could not be read; the default controls are used."); return set; }
         int fileVersion = obj["version"] is JsonValue ver && ver.TryGetValue<int>(out var vn) ? vn : 1;
+        // camera-flip-1213: the modes (version 3); a missing or unknown one is Toggle.
+        if (obj["modes"] is JsonObject savedModes)
+            foreach (var info in ControlActions.All)
+                if (info.HasMode && savedModes[info.Action.ToString()] is JsonValue mv && mv.TryGetValue<string>(out var ms))
+                {
+                    if (Enum.TryParse<ActionMode>(ms, true, out var mode) && Enum.IsDefined(mode)) set.SetMode(info.Action, mode);
+                    else notes.Add($"{info.Label}: \"{ms}\" is not a mode; Toggle is used.");
+                }
         foreach (var device in new[] { BindDevice.Keyboard, BindDevice.Controller })
         {
             string key = device == BindDevice.Keyboard ? "keyboard" : "controller";
@@ -355,12 +429,16 @@ public sealed class BindingSet
                 if (info.Action != GameAction.Stab && !fromFile.Contains(info.Action) && table.TryGetValue(info.Action, out var defaulted))
                     for (int i = 0; i < defaulted.Length; i++)
                         if (defaulted[i] is { } input && savedInputs.Contains(input)) { notes.Add($"{info.Label}: {Display(input)} is already bound in the saved controls; left unbound."); defaulted[i] = null; }
-            // An input twice in one device: the first (in the screen's order) keeps it.
-            var seen = new HashSet<string>();
+            // An input twice in one device: the first (in the screen's order) keeps it; two actions that may share an input (ControlActions.MayShare) keep it both.
+            var seen = new Dictionary<string, GameAction>();
             foreach (var info in ControlActions.All)
                 if (table.TryGetValue(info.Action, out var slots))
                     for (int i = 0; i < slots.Length; i++)
-                        if (slots[i] is { } input && !seen.Add(input)) { notes.Add($"{Display(input)} was bound twice; kept for the first action only."); slots[i] = null; }
+                    {
+                        if (slots[i] is not { } input) continue;
+                        if (!seen.TryGetValue(input, out var holder)) { seen[input] = info.Action; continue; }
+                        if (holder == info.Action || !ControlActions.MayShare(holder, info.Action)) { notes.Add($"{Display(input)} was bound twice; kept for the first action only."); slots[i] = null; }
+                    }
         }
         return set;
     }
@@ -387,7 +465,7 @@ public sealed class BindingSet
         {
             Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, FileName);
-            if (IsDefault(BindDevice.Keyboard) && IsDefault(BindDevice.Controller)) { if (File.Exists(path)) File.Delete(path); return null; }
+            if (IsDefault(BindDevice.Keyboard) && IsDefault(BindDevice.Controller) && ModesDefault) { if (File.Exists(path)) File.Delete(path); return null; }
             string temp = path + ".tmp";
             File.WriteAllText(temp, ToJson());
             File.Move(temp, path, overwrite: true);
