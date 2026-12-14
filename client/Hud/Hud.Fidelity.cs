@@ -589,32 +589,41 @@ public sealed partial class Hud
     /// </summary>
     partial void ExtrasEquipmentState(ref Texture2D? picture, ref int shown, ref string? label, ref float seconds, ref float alpha);
 
-    /// <summary>The timer's label (Bahnschrift at width 80, the owner's 17 px card of 2026-12-14) and seconds (30 px), at 1920 x 1080 and HUD 100 %; the picture's size there.</summary>
-    const int ColumnLabelPx = 17, ColumnSecondsPx = 30;
+    /// <summary>
+    /// The timer's label (Bahnschrift at width 80, the owner's 17 px card of 2026-12-14), the seconds (30 px) and the picture (48 x 32 px), at 1920 x 1080 and HUD 100 %, where the movie's five grenade
+    /// slots span <see cref="ColumnSpanPx"/>; every size and place scales with that span, so the column keeps its look at any HUD scale and window (measured on a windowed capture: the slots' points sit
+    /// at the column's left edge, the column is about 0.65 of the span right of them).
+    /// </summary>
+    const float ColumnLabelPx = 17f, ColumnSecondsPx = 30f, ColumnSpanPx = 106f, ColumnAcross = 0.65f, ColumnLabelDown = 0.15f, ColumnSecondsGap = 0.34f, ColumnPictureUp = 0.06f;
     static readonly Vector2 ColumnPicturePx = new(48f, 32f);
 
-    /// <summary>The added column: the own pictures in the movie's grenade slots from the bottom, the timer above them, tilted with the box.</summary>
+    /// <summary>The added column: the own pictures in the movie's grenade slots from the bottom, the timer at the top of the column, tilted with the box.</summary>
     void DrawEquipmentColumn(HudMovie hud, string boxPath, (SmFormats.Gfx.GfxPlacement Placement, SmFormats.Gfx.GfxMatrix ToStage) box, Transform2D root, int slideSprite, int slideEnd, in EquipmentColumn column)
     {
         if (box.ToStage.Inverse() is not { } inv) return;
         Vector2? Slot(int i) => hud.Find($"{boxPath}/loadout_mc/grenade_bg_mc/grenade0{i}", id => id == slideSprite ? slideEnd : null) is { } g ? (root * ToXf(inv.After(g.ToStage))).Origin : null;
-        if (Slot(0) is not { } bottom) return;
-        var top = Slot(4) ?? bottom + new Vector2(0f, -4f * ColumnPicturePx.Y);
-        float angle = Mathf.DegToRad(BoxTilt);
+        if (Slot(0) is not { } bottom || Slot(4) is not { } top) return;
+        float span = (top - bottom).Length();
+        if (span < 1f) return;
+        var up = (top - bottom) / span;
+        var right = new Vector2(-up.Y, up.X);
+        if (right.X < 0f) right = -right;
+        float k = span / ColumnSpanPx;   // the box's size against the 1080p reference
+        float angle = MathF.Atan2(right.Y, right.X);
         var tint = new Color(1f, 1f, 1f, column.Alpha);
         if (column.Picture is { } tex)
             for (int i = 0; i < column.Shown; i++)
             {
-                var at = Slot(i) ?? bottom + (top - bottom) * (i / 4f);
+                var at = (Slot(i) ?? bottom + (top - bottom) * (i / 4f)) + right * (ColumnAcross * span) + up * (ColumnPictureUp * span);
                 DrawSetTransformMatrix(_base * _localXf * new Transform2D(angle, at));
-                DrawTextureRect(tex, new Rect2(-ColumnPicturePx / 2f, ColumnPicturePx), false, tint);
+                DrawTextureRect(tex, new Rect2(-ColumnPicturePx * k / 2f, ColumnPicturePx * k), false, tint);
             }
         if (column.Label is { } label)
         {
-            var centre = new Vector2((bottom.X + top.X) / 2f, top.Y);
-            DrawSetTransformMatrix(_base * _localXf * new Transform2D(angle, centre));
-            Txt(label, 0f, 0f, ColumnLabelPx, MovieGold, 0, 3, 3);
-            Txt(column.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), 0f, ColumnSecondsPx + 6f, ColumnSecondsPx, White, 0, 3);
+            var at = top + right * (ColumnAcross * span) - up * (ColumnLabelDown * span);
+            DrawSetTransformMatrix(_base * _localXf * new Transform2D(angle, at));
+            Txt(label, 0f, 0f, Math.Max(6, (int)MathF.Round(ColumnLabelPx * k)), MovieGold, 0, 3, 3);
+            Txt(column.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), 0f, ColumnSecondsGap * span, Math.Max(8, (int)MathF.Round(ColumnSecondsPx * k)), White, 0, 3);
         }
         DrawSetTransformMatrix(_base * _localXf);
     }
