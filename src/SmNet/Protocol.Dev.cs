@@ -85,6 +85,24 @@ public static class DevSides
     public const byte Loyalists = 0, Chaos = 1, Both = 2;
 }
 
+/// <summary>
+/// spectator-devtools-1214 (owner 2026-12-14; ours): which developer-tools requests a spectator (protocol 46, no body in the world) may make on a <c>--dev-tools</c> server. The tools that need no
+/// body (bots, the match buttons, map and mode picks, the toggles that act on everyone, the time scale, the bots' difficulty, a NEW MATCH, the weather) are a spectator's too; the ones that act on
+/// the requester's own body (<see cref="DevCommandKind.SetGod"/>, <see cref="DevCommandKind.KillMe"/>, <see cref="DevCommandKind.Teleport"/>) are not, and neither is the cancel editor's
+/// <see cref="DevCommandKind.CancelSync"/> (a spectator predicts nothing and is sent no table). The loopback gate and "a bot never commands the tools" are unchanged. The client's panel and
+/// <c>GameClient.SendDevCommand</c> follow the same list; the server checks it again (<c>GameServer.DevRequestAllowed</c>).
+/// </summary>
+public static class DevSpectatorRules
+{
+    /// <summary>True for a request a spectator may make (an allow-list: a kind added later stays a player's until it is listed here).</summary>
+    public static bool SpectatorMay(DevCommandKind kind) => kind is DevCommandKind.SetFlag or DevCommandKind.AddBot or DevCommandKind.RemoveBot or DevCommandKind.EndMatch
+        or DevCommandKind.RestartMatch or DevCommandKind.SkipMatch or DevCommandKind.KillBots or DevCommandKind.SetTimeScale or DevCommandKind.SetBotAccuracy or DevCommandKind.SetBotDamage
+        or DevCommandKind.SetBotRange or DevCommandKind.PickMap or DevCommandKind.PickMapFile or DevCommandKind.PickMode or DevCommandKind.KickBots or DevCommandKind.KickBot;
+
+    /// <summary>True for a request that acts on the requester's own body (god mode, kill me, teleport): never a spectator's.</summary>
+    public static bool OwnBody(DevCommandKind kind) => kind is DevCommandKind.SetGod or DevCommandKind.KillMe or DevCommandKind.Teleport;
+}
+
 /// <summary>Protocol 97 (devtools-bot-controls): the panel's bot counts.</summary>
 public static class DevBots
 {
@@ -108,8 +126,7 @@ public readonly record struct DevBotEntry(int PlayerId, Team Team, bool Added);
 public sealed record DevCommand(uint Session, DevCommandKind Kind, byte Argument, bool Value, int Extra = 0) : Message;
 
 /// <summary>
-/// Server to client (protocol 80; ours): the developer tools' state, sent once a second and whenever it changes, only by a server that has them on and only to a player on a loopback address (never to a bot or
-/// spectator; a server without <c>--dev-tools</c> sends nothing). The panel shows exactly this. Flags u8 (<see cref="DevToolsFlags"/>), the bots the tools started per side (u8, u8), the players per side (u8, u8),
+/// Server to client (protocol 80; ours): the developer tools' state, sent once a second and whenever it changes, only by a server that has them on and only to a player, bot or (spectator-devtools-1214) spectator on a loopback address (a server without <c>--dev-tools</c> sends nothing). The panel shows exactly this. Flags u8 (<see cref="DevToolsFlags"/>), the bots the tools started per side (u8, u8), the players per side (u8, u8),
 /// the answer to the last request (<see cref="DevNote"/>) with a counter that rises with each answer, then the time scale (an index into <see cref="DevTools.TimeScales"/>), the bots' accuracy and damage in permille (accuracy <see cref="Protocol.DevNoValue"/>: each bot's own) and the bots' range in metres (0: each weapon's own). Bots get it too, since they take the bot values and the time scale from it.
 /// Protocol 95 (devtools-god-custommap) adds, per recipient: a self byte (bit 0 <see cref="God"/>: the recipient's own god mode; bit 1 <see cref="CanPickFiles"/>: the server takes map-file picks),
 /// then two short UTF-8 texts with a u8 length each: <see cref="Text"/> (the answer in words when a plain note cannot say it, at most <see cref="Protocol.MaxDevText"/> bytes) and <see cref="NextMapFile"/>

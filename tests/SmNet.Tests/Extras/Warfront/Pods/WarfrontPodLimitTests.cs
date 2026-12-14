@@ -141,7 +141,7 @@ public class WarfrontPodLimitTests(ITestOutputHelper output)
         int lean32Quiet = Protocol.SnapshotBytesOf(0, 0, 0, 4, slimOthers: 3, full: true, lean: 28);
         output.WriteLine($"slim {Protocol.SlimRecordBytes}, full {Protocol.FullRecordBytes}, lean {Protocol.LeanRecordBytes} bytes; budget {Protocol.SnapshotBudget}");
         output.WriteLine($"4 humans + 8 retainers + 2 pods (22): all slim {slimOnly22}, AI lean {lean22}; + the pair (24): all slim {slimOnly24}, AI lean {lean24}; 4 pods (32): {lean32} full blocks, {lean32Quiet} quiet");
-        Assert.Equal((48, 180, 33), (Protocol.SlimRecordBytes, Protocol.FullRecordBytes, Protocol.LeanRecordBytes));
+        Assert.Equal((48, 181, 33), (Protocol.SlimRecordBytes, Protocol.FullRecordBytes, Protocol.LeanRecordBytes));   // protocol 100: + the sprint ramp byte
         Assert.True(slimOnly22 > Protocol.SnapshotBudget);   // why the lean records exist
         Assert.True(lean22 <= Protocol.SnapshotBudget, $"4 humans, full squads and two pods: {lean22} bytes, every record in");
 

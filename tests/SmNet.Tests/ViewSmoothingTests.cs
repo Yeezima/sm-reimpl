@@ -221,4 +221,23 @@ public class ViewSmoothingTests
         Assert.True(fractions.Zip(fractions.Skip(1)).Count(p => p.Second < p.First) >= 4, "the fraction wraps once per tick");
         Assert.True(c.CorrectionSerial > 0, "snapshots reconcile the prediction");
     }
+
+    // ---- SprintClipRate (sprint-ramp-1213) ----
+
+    [Fact]
+    public void The_sprint_clip_rate_keeps_todays_bounds_without_a_ramp_and_plays_faster_up_to_the_ramps_top_speed()
+    {
+        const float rifle = 7.8f, heavy = 7.3f, cannon = 7.7f;
+        Assert.Equal(9f / rifle, ViewSmoothing.SprintClipRate(9f, rifle), 5);              // today's sprint: 1.154
+        Assert.Equal(1.4f, ViewSmoothing.SprintClipRate(13.5f, rifle));                    // no ramp: today's cap
+        Assert.Equal(0.7f, ViewSmoothing.SprintClipRate(1f, rifle));
+        Assert.Equal(9f / rifle, ViewSmoothing.SprintClipRate(9f, rifle, 13.5f), 5);       // below the old cap: unchanged by the ramp
+        Assert.Equal(13.5f / rifle, ViewSmoothing.SprintClipRate(13.5f, rifle, 13.5f), 5); // 1.73
+        Assert.Equal(13.5f / heavy, ViewSmoothing.SprintClipRate(13.5f, heavy, 13.5f), 5); // 1.85
+        Assert.Equal(13.5f / cannon, ViewSmoothing.SprintClipRate(13.5f, cannon, 13.5f), 5);
+        Assert.Equal(13.5f / rifle, ViewSmoothing.SprintClipRate(20f, rifle, 13.5f), 5);   // capped at the top speed
+        Assert.Equal(1.4f, ViewSmoothing.SprintClipRate(13.5f, rifle, 9f));                // a top below the old cap keeps it
+        Assert.Equal(1.4f, ViewSmoothing.SprintClipRate(13.5f, rifle, float.NaN));
+        Assert.Equal(1f, ViewSmoothing.SprintClipRate(5f, 0f, 13.5f));
+    }
 }

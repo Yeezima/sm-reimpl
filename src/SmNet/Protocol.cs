@@ -635,7 +635,11 @@ public static partial class Protocol
     //     still never outgrows it). The server gives a human the sanitised nickname at the join (PlayerNames.Sanitise: printable ASCII, trimmed, 24 at most; no duplicate suffix, no word filter; empty: "P<id>");
     //     a test bot keeps its pool or loadout name and a spectator its "Spectator <id>". The sanitiser keeps printable ASCII instead of Latin-1 letters (every name a client reads goes through it).
     //     Scoreboard rows, snapshots and every other layout unchanged; no sim change; the config hash is unchanged.
-    public const ushort Version = 99;
+    // 100 (sprint-ramp-1213; the owner 2026-12-13: "increase player sprint speed by 1.5x but make the speed ramp up over time"): the own record carries one more byte right after the flinch byte (so the tail keeps its offsets), the sprint ramp's counter
+    //     (PlayerState.SprintRampTicks, 0..255; SmSim.SprintRamp): full record 181 bytes (was 180), worst-case snapshot 1196 (was 1195; the budget is 1200). The forward sprint speed climbs from
+    //     SprintSpeed to 1.5 x over 2 s of unbroken sprinting (every profile but Musou Mode alone) and the client's prediction replays it from the record. Slim and lean records unchanged. The config
+    //     hash moves with the rule ("sprint-ramp", only while active); --old-sprint-ramp / SM_OLD_SPRINT_RAMP=1 on both sides hashes as before (the counter then stays 0).
+    public const ushort Version = 100;
     /// <summary>The kill-feed cause code of a weapon kill on the head (protocol 64; <see cref="KillView.Headshot"/>).</summary>
     public const int HeadshotCauseCode = 6;
     /// <summary>Most spectators a server admits and a Scoreboard lists (protocol 46), so the Scoreboard stays within one packet.</summary>
@@ -716,15 +720,15 @@ public static partial class Protocol
     /// <summary>Bytes of a slim player record (protocol 13: 46 + the evade byte).</summary>
     public const int SlimRecordBytes = 48;   // protocol 71: + the damage mark byte (and one projectile record fewer)
     /// <summary>Bytes of the recipient's full record (protocol 13: the slim part, 85 more, and 2 evade bytes; protocol 17: 4 reaction bytes; 18: the charge lock; 20: ready and raise ticks; 21: ready ticks in 2 bytes; 23: the perk word).</summary>
-    public const int FullRecordBytes = SlimRecordBytes + 97 + 14 + 8 + 1 + 4 + 8;   // protocol 44: + the third weapon's 14 bytes (and one projectile record fewer); protocol 52: + the flinch byte; protocol 53: + the melee lock; protocol 62: + the holstered cooldowns
+    public const int FullRecordBytes = SlimRecordBytes + 97 + 14 + 8 + 1 + 4 + 8 + 1;   // protocol 100: + the sprint ramp's counter   // protocol 44: + the third weapon's 14 bytes (and one projectile record fewer); protocol 52: + the flinch byte; protocol 53: + the melee lock; protocol 62: + the holstered cooldowns
     /// <summary>Most kill-feed entries in one snapshot (protocol 10; the server sends the newest).</summary>
     public const int MaxSnapshotKills = 4;
     /// <summary>
     /// The largest snapshot with every other block full: 1200 bytes (protocol 11: 1175; protocol 12: + the 12-byte hit block =
     /// 1187; protocol 13: + 16 evade bytes in the player records + 2 in the own record − one 14-byte projectile record = 1191;
     /// protocol 15: + 4 kill-feed direction bytes = 1195; protocol 16: − three projectile records (42) + the shot count and
-    /// five shot records (46) = 1199; protocol 17: + 4 reaction bytes in the own record − one guaranteed shot record (9) = 1194; protocol 18: + 1 charge-lock byte = 1195; protocol 20: + 2 raise bytes = 1197; protocol 21: ready ticks in 2 bytes = 1198; protocol 23: + the 2-byte perk word = 1200; protocol 44: + 14 bytes, - one projectile record = 1200; protocol 45: + 8 bytes, - one projectile record = 1194; protocol 52: + the flinch byte = 1195; protocol 53: + the melee lock's 4 bytes = 1199; protocol 62: + 8 bytes, - one projectile record = 1193),
-    /// at most the 1200-byte <see cref="SnapshotBudget"/> (7 bytes of headroom since protocol 62). A smaller snapshot
+    /// five shot records (46) = 1199; protocol 17: + 4 reaction bytes in the own record − one guaranteed shot record (9) = 1194; protocol 18: + 1 charge-lock byte = 1195; protocol 20: + 2 raise bytes = 1197; protocol 21: ready ticks in 2 bytes = 1198; protocol 23: + the 2-byte perk word = 1200; protocol 44: + 14 bytes, - one projectile record = 1200; protocol 45: + 8 bytes, - one projectile record = 1194; protocol 52: + the flinch byte = 1195; protocol 53: + the melee lock's 4 bytes = 1199; protocol 62: + 8 bytes, - one projectile record = 1193; protocol 100: + the sprint ramp byte, 1196 with the 2 bytes the blocks gained since 62),
+    /// at most the 1200-byte <see cref="SnapshotBudget"/> (4 bytes of headroom since protocol 100). A smaller snapshot
     /// carries more shot records, up to <see cref="MaxSnapshotShots"/>, but never more than the budget.
     /// </summary>
     public const int MaxSnapshotBytes = 13 + 1 + MaxSnapshotProjectiles * 14 + 1 + (MaxMatchPlayers - 1) * SlimRecordBytes + FullRecordBytes + 9 + 1 + MaxSnapshotKills * KillEntryBytes
@@ -923,6 +927,7 @@ public static partial class Protocol
                     w.U16(Ammo(p.ThirdClip)); w.U16(Ammo(p.ThirdReserve)); w.F32(p.ThirdHeat); w.F32(p.ThirdSinceHeat);
                     w.F32(p.OtherReloadLeft); w.F32(p.ThirdReloadLeft);   // protocol 45: the holstered weapons' reloads (8 bytes)
                     w.U8((byte)Math.Clamp(p.FlinchTicks, 0, Spread.MaxFlinchTicks));   // protocol 52 (sim/light-melee-flinch): the flinch's ticks left; here so the tail keeps its offsets
+                    w.U8((byte)Math.Clamp(p.SprintRampTicks, 0, SprintRamp.MaxWireTicks));   // protocol 100 (sprint-ramp-1213): the sprint ramp's counter; after the flinch byte so the tail keeps its offsets
                     w.F32(p.MeleeLock);   // protocol 53 (feel/melee-cooldown)
                     w.F32(p.OtherCooldown); w.F32(p.ThirdCooldown);   // protocol 62 (sim/holstered-cooldown): the holstered weapons' shot cooldowns (8 bytes)
                     w.F32(p.Health); w.F32(p.Shield);
@@ -1413,6 +1418,7 @@ public static partial class Protocol
         int thirdClip = r.U16(), thirdReserve = r.U16();
         float thirdHeat = r.F32(), thirdSinceHeat = r.F32(), otherReload = r.F32(), thirdReload = r.F32();
         int flinch = r.U8();
+        int sprintRamp = r.U8();   // protocol 100 (sprint-ramp-1213)
         float meleeLock = r.F32(), otherCooldown = r.F32(), thirdCooldown = r.F32();
         if (!(meleeLock >= 0f && meleeLock <= 10f)) return false;
         if (!(otherCooldown >= 0f && otherCooldown < 1e3f) || !(thirdCooldown >= 0f && thirdCooldown < 1e3f)) return false;
@@ -1476,7 +1482,7 @@ public static partial class Protocol
             MeleeQueued = (more & 1) != 0, MeleeHeld = (more & 2) != 0, FireHeld = (more & 4) != 0, SwitchHeld = (more & 8) != 0,
             Overheated = (more & 16) != 0, OtherOverheated = (more & 32) != 0, MeleeHeavyHeld = (more & 64) != 0, MeleeQueuedHeavy = (more & 128) != 0,
             PushYaw = pushYaw, PushDistance = pushDistance, PushTicks = pushTicks, BlindTicks = blind, RushLock = rushLock,
-            ReadyTicks = ready, RaiseTicks = raise, BufferTicks = bufferTicks,
+            ReadyTicks = ready, RaiseTicks = raise, BufferTicks = bufferTicks, SprintRampTicks = sprintRamp,
             Slot = realSlot, Primary = bySlot[(int)WeaponSlot.Ranged], Pistol = bySlot[(int)WeaponSlot.Pistol], Second = bySlot[(int)WeaponSlot.Second],
         };
         return true;
