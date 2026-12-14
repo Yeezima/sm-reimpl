@@ -53,8 +53,57 @@ public partial class NetworkView
         _wxFadePrev = WeatherId.None;
         if (_wxRig is not null && IsInstanceValid(_wxRig)) _wxRig.QueueFree();
         _wxRig = null;
+        WeatherCanopyRelease();
         WeatherStormRestore();
     }
+
+    // ---- weather-ground-1213: the canopy (the top surface of each 0.5 m column of the map), built on a worker from the sim's own collision ----
+
+    WeatherCanopy? _wxCanopy;
+    SmSim.CollisionWorld? _wxCanopyWorld;
+    WeatherCanopyTexture? _wxCanopyTex;
+    int _wxCanopyLoggedBuilt;
+    bool _wxCanopyLoggedShare;
+
+    /// <summary>
+    /// Once a frame while the rig is up (never for a bot): the canopy of this collision world (a new one, a new map: built again; <c>--weather-no-canopy</c> keeps the old per-viewer behaviour, a test aid), its tiles asked for round
+    /// the camera and its texture handed to the rig. <c>--log-sound weather</c> prints a line as the tiles finish (how many, the mean build time, the known share of the window).
+    /// </summary>
+    void WeatherCanopyFrame(double delta)
+    {
+        if (_wxRig is null) return;
+        if (_bot || _wxNoCanopy || _gameSpace is null || _camera is null || _client?.Collision is not { } world) { _wxRig.Canopy = null; return; }
+        if (!ReferenceEquals(world, _wxCanopyWorld))
+        {
+            WeatherCanopyRelease();
+            _wxCanopyWorld = world;
+            _wxCanopy = new WeatherCanopy(world.Weapons);
+            _wxCanopyTex = new WeatherCanopyTexture();
+        }
+        _wxCanopyTex!.Update(_wxCanopy!, _gameSpace.GlobalTransform, _camera.GlobalPosition, delta);
+        _wxRig.Canopy = _wxCanopyTex.Supported ? _wxCanopyTex : null;
+        if (LogSound("weather"))
+        {
+            if (!_wxCanopyTex.Supported && !_wxCanopyLoggedShare) { _wxCanopyLoggedShare = true; GD.Print("weather canopy: the map's transform is not level; the weather keeps the per-viewer shelter"); }
+            int built = _wxCanopy!.Built;
+            if (built != _wxCanopyLoggedBuilt && !_wxCanopy.Busy)
+            {
+                _wxCanopyLoggedBuilt = built;
+                float floor = _wxGroundY ?? _camera.GlobalPosition.Y - 1.8f;
+                GD.Print($"weather canopy: {built} tiles built, mean {_wxCanopy.MeanTileMs:F1} ms a tile on the worker; {_wxCanopyTex.KnownShare * 100:F0} % of the window known after {_wxCanopyTex.Fills} fills; {_wxCanopyTex.ShareAbove(floor + 8f) * 100:F0} % of the known window is roofed more than 8 m over the player's floor (an invisible ceiling over the streets would show as nearly all)");
+            }
+        }
+    }
+
+    /// <summary>The canopy goes (disconnect, the view leaving, a new map): the worker stops after its current row.</summary>
+    void WeatherCanopyRelease()
+    {
+        _wxCanopy?.Dispose();
+        _wxCanopy = null; _wxCanopyWorld = null; _wxCanopyTex = null; _wxCanopyLoggedBuilt = 0; _wxCanopyLoggedShare = false;
+        if (_wxRig is not null && IsInstanceValid(_wxRig)) _wxRig.Canopy = null;
+    }
+
+    bool _wxNoCanopy;
 
     // ---- shelter (weather W4): a few upward rays at a low rate, smoothed by the pure WeatherShelter ----
 
@@ -225,6 +274,7 @@ public partial class NetworkView
             if (CmdArg("weather-shelter-test") is { } forced && double.TryParse(forced, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double period) && period >= 1) _wxReqCover = period;
             _wxReqPerf = CmdFlag("weather-perf-live");
             _wxReqDensity = CmdFlag("weather-density");
+            _wxNoCanopy = CmdFlag("weather-no-canopy");   // weather-ground-1213 test aid: the old per-viewer shelter switches, no canopy
             if (CmdArg("storm-lightning") is { } sl)   // repair 3 test aid: the Storm lightning option for this run only (the saved setting is not touched)
             {
                 string k = sl.Trim().ToLowerInvariant();
@@ -248,6 +298,7 @@ public partial class NetworkView
             WeatherInstallStop();   // at once, fading loops included (repair 3)
             if (_wxRig is not null) { WeatherThunderStopAll(); _wxRig.QueueFree(); _wxRig = null; }
             else if (_wxOneShots.Count > 0) WeatherThunderStopAll();
+            WeatherCanopyRelease();
             _wxFadePrev = WeatherId.None;
             WeatherStormRestore();
             return;
@@ -289,6 +340,7 @@ public partial class NetworkView
                 WeatherShelterFrame(me, delta);
                 _wxRig.SetShelter(_wxShelter.Level, _wxShelter.Tunnel);
                 _wxRig.StepTrim(delta);
+                WeatherCanopyFrame(delta);
                 Vector3? leadFrom = _wxSlideHas || _gameSpace is null ? null : _gameSpace.GlobalTransform * new Vector3(me.Position.X, me.Position.Y, me.Position.Z);   // the player's place; the camera while the wxslide aid moves it alone
                 WeatherDensityLog(delta);   // before the update: the layers and the camera as the last frame drew them
                 _wxRig.Update(st, intensity, _camera?.GlobalPosition ?? Vector3.Zero, _wxGroundY, leadFrom);
@@ -320,7 +372,9 @@ public partial class NetworkView
         var v = _wxDensityHas ? (cam - _wxDensityCam) / (float)(_wxDensityClock - _wxDensityAt) : Vector3.Zero;
         _wxDensityAt = _wxDensityClock; _wxDensityCam = cam; _wxDensityHas = true;
         var (near, far, grit) = _wxRig.DensityAround();
-        GD.Print($"weather density: t={_connectedFor:F2} cam ({cam.X:F1}, {cam.Y:F1}, {cam.Z:F1}) v ({v.X:F1}, {v.Y:F1}, {v.Z:F1}) near {near} far {far} grit {grit} within {WeatherRig.DensityRadiusM:0} m");
+        float floor = _wxGroundY ?? cam.Y - 1.8f;
+        var (below, all) = _wxRig.NearBelow(floor);   // weather-ground-1213: near drops under the player's floor (rain falling past a ledge to the street)
+        GD.Print($"weather density: t={_connectedFor:F2} cam ({cam.X:F1}, {cam.Y:F1}, {cam.Z:F1}) v ({v.X:F1}, {v.Y:F1}, {v.Z:F1}) near {near} far {far} grit {grit} within {WeatherRig.DensityRadiusM:0} m; near under the player's floor ({floor:F1}) {below} of {all} within 12 m; canopy {(_wxRig.CanopyActive ? "on" : "off")}");
     }
 
     bool _wxBedShelter;
@@ -331,25 +385,28 @@ public partial class NetworkView
     // ---- repair 3: the flash log (a test aid; no sound needed) ----
 
     bool _wxFlashOn;
-    float _wxFlashGlow, _wxFlashExposure;
+    float _wxFlashGlow, _wxFlashExposure, _wxFlashBolt;
     double _wxFlashStart;
 
     /// <summary>
     /// One <c>weather flash:</c> line per strike pulse while the strike pin acts or <c>--log-sound weather</c> (which needs no audio device: it only prints): when the drawn pulse ends, the storm time it began at, the flash setting
-    /// (reduced or full), the peak sky glow alpha (reduced at most 0.06, full at most 0.30) and the peak exposure lift of the grade (reduced 0, full at most +0.09). A Thunderstorm only.
+    /// (reduced or full), the peak sky glow alpha (reduced at most 0.12 since weather-ground-1213, full at most 0.30) and the peak exposure lift of the grade (reduced 0, full at most +0.09). A Thunderstorm only.
     /// </summary>
     void WeatherFlashLog(WeatherState st)
     {
         if (st.Id != WeatherId.Thunderstorm || !(LogSound("weather") || _wxModel.PinStrike && _wxModel.Pinned)) { _wxFlashOn = false; return; }
         float glow = _wxRig?.GlowAlpha ?? 0f;
         float lift = _wxModel.Grade.Exposure - WeatherGrade.For(st.Id, _wxModel.EffectiveIntensity).Exposure;
-        bool on = glow > 0.0005f || lift > 0.0005f;
-        if (on && !_wxFlashOn) { _wxFlashOn = true; _wxFlashGlow = 0f; _wxFlashExposure = 0f; _wxFlashStart = st.Elapsed; }
-        if (on) { _wxFlashGlow = Math.Max(_wxFlashGlow, glow); _wxFlashExposure = Math.Max(_wxFlashExposure, lift); }
+        // C2 tester, 2026-12-13: the line used to start and end on the sky glow, whose slow reduced pulse (1.55 s) bridges a burst's strikes 0.4 to 2 s apart, so two strikes printed as one line although each flashed.
+        // A pulse is now the strike's own split-second flash (WeatherPlan.FullFlash or ReducedFlash), which always ends before the next strike: one line per strike.
+        float pulse = _wxModel.FullFlash ? WeatherPlan.FullFlash(st.Elapsed, st.Span) : WeatherPlan.ReducedFlash(st.Elapsed, st.Span);
+        bool on = pulse > 0.001f;
+        if (on && !_wxFlashOn) { _wxFlashOn = true; _wxFlashGlow = 0f; _wxFlashExposure = 0f; _wxFlashBolt = 0f; _wxFlashStart = st.Elapsed; }
+        if (on) { _wxFlashGlow = Math.Max(_wxFlashGlow, glow); _wxFlashExposure = Math.Max(_wxFlashExposure, lift); _wxFlashBolt = Math.Max(_wxFlashBolt, _wxRig?.BoltEnergy ?? 0f); }
         else if (_wxFlashOn)
         {
             _wxFlashOn = false;
-            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherPlan.GlowMaxAlpha):F2}), exposure lift +{_wxFlashExposure:F3}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
+            GD.Print($"weather flash: strike pulse at {_wxFlashStart:F1} s, setting {(_wxModel.FullFlash ? "full" : "reduced")}, sky glow peak {_wxFlashGlow:F3} (cap {(_wxModel.FullFlash ? WeatherPlan.FullGlowMaxAlpha : WeatherRig.ReducedSkyFlashAlpha) * WeatherRig.SkyRendererScale:F3}), exposure lift +{_wxFlashExposure:F3}, overhead light peak {_wxFlashBolt:F2}{(_wxModel.PinStrike && _wxModel.Pinned ? " (strike pin)" : "")}");
         }
     }
 

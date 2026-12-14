@@ -8,6 +8,8 @@ namespace SmNet.Tests.Extras.Weather;
 /// <summary>
 /// Weather fidelity (owner 2026-11-25: "except the ember weather condition. Keep that one as is."): the Ember Wind's code is pinned to its rain-motion text (claude/rain-motion-1124 @ 03f86591): the field shader template and the
 /// ember shader parts, the ember layer's build, update, box and counts, and its grade. A change to any of them fails here; the client's own selftest checks the shader the engine compiles.
+/// <para>Re-pinned 2026-12-13 (weather-ground-1213, owner answer "Change only ground/roof, re-pin"): the shared field template culls drops under their column's canopy (and every zero-alpha drop off screen; the drawn top only when one is set, review N1), the ember box is
+/// 20 m tall (was 10) with its bottom on the ground round the camera, 140 embers (was 70; floor 48, was 24) keep the density, and the layer takes the canopy. The look, colours, motion, update and grade are unchanged.</para>
 /// </summary>
 public class WeatherEmberPinTests
 {
@@ -58,8 +60,8 @@ public class WeatherEmberPinTests
             + Span(grade, "            WeatherId.EmberWind => new(", "),\n");
     }
 
-    public const string FieldEmberSha = "5A865C78FFF23DC8D885DAB9F8CADCEDD59C63D0A900A6E7CA47E9C09C101E9A";
-    public const string RigEmberSha = "FE1C15A5B9DBB01A01047DDB106DE5BA3DDDF2734F126ABBD24ADFCE794BFA31";
+    public const string FieldEmberSha = "5D4B2377A9C51E95197721B73EEE70A4FE00458EEFBA17D097A1E19102FF7ADE";
+    public const string RigEmberSha = "BCEFC40178F8E6F75D06403402854972B224526FB1FF2C85B5B1B1EC5C4ABE40";
 
     [Fact]
     public void EmberFieldShaderIsUnchanged() => Assert.Equal(FieldEmberSha, Hash(FieldEmberText()));
