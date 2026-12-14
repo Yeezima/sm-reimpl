@@ -118,6 +118,61 @@ public class LaserSightTests(ITestOutputHelper output)
         Assert.Equal(LaserSightRules.End(s, input, c, null, targets)!.Value.Point, end.Point);
     }
 
+    [Theory]
+    [InlineData(LaserEndKind.World)]
+    [InlineData(LaserEndKind.None)]
+    [InlineData(LaserEndKind.Body)]
+    public void An_avatar_between_the_drawn_muzzle_and_the_crosshair_endpoint_cannot_take_the_dot(LaserEndKind kind)
+    {
+        var c = Config();
+        var holder = Holder(c);
+        var eye = Combat.EyePosition(holder, c);
+        var camera = new Vector3(0.644f, -3.384f, 2.382f);
+        var muzzle = new Vector3(0.396f, 1.851f, 1.706f);   // standing lascannon marker at the hip
+        var foreground = new Vector3(0.48f, 10f, 0f);
+        var farBody = new Vector3(camera.X, 25f, 0f);
+        var aim = new Vector3(camera.X, farBody.Y, kind == LaserEndKind.Body ? 2.1f : camera.Z);
+        var input = BarrelShotTests.Crosshair(holder, c, aim, camera);
+        var world = kind == LaserEndKind.World ? BarrelShotTests.Level(BarrelShotTests.WallAcross(25f, -10f, 10f, 10f)) : null;
+        AimTargets targets = (origin, direction, max) =>
+        {
+            Assert.Equal(HitZone.None, Combat.HitTest(origin, direction, foreground, c, max, MathF.PI).Zone);
+            var far = Combat.HitTest(origin, direction, farBody, c, max, MathF.PI);
+            return kind == LaserEndKind.Body && far.Zone != HitZone.None ? far.Distance : null;
+        };
+        var selected = LaserSightRules.End(holder, input, c, world, targets)!.Value;
+        Assert.Equal(kind, selected.Kind);
+        var fromMuzzle = selected.Point - muzzle;
+        Assert.NotEqual(HitZone.None, Combat.HitTest(muzzle, Vector3.Normalize(fromMuzzle), foreground, c, fromMuzzle.Length(), MathF.PI).Zone);
+
+        var (beam, dot) = LaserSightRules.Presentation(eye, muzzle, selected, world?.Weapons);
+        Assert.Equal(LaserSightRules.DotLift, Vector3.Distance(beam!.Value, selected.Point), 1e-4f);
+        if (kind == LaserEndKind.None) Assert.Null(dot);
+        else Assert.Equal(beam, dot);
+
+        // Stationary remote or observer: a round-tripped wire endpoint on the interpolation timeline drives the same drawing decision.
+        var timeline = new LaserSightTimeline();
+        timeline.Add(50, LaserSightCodec.Read(LaserSightCodec.Write([new(holder.PlayerId, selected.Point - holder.Position, selected.Kind)]))!);
+        var remote = new List<LaserSightWireEnd>();
+        timeline.At(50, remote);
+        var replicated = Assert.Single(remote);
+        var remoteEnd = new LaserEnd(holder.Position + replicated.Offset, replicated.Kind);
+        var (remoteBeam, remoteDot) = LaserSightRules.Presentation(eye, muzzle, remoteEnd, world?.Weapons);
+        Assert.InRange(Vector3.Distance(remoteBeam!.Value, selected.Point), 0f, 0.05f);
+        if (kind == LaserEndKind.None) Assert.Null(remoteDot);
+        else Assert.InRange(Vector3.Distance(remoteDot!.Value, selected.Point), 0f, 0.05f);
+    }
+
+    [Fact]
+    public void Intervening_level_cover_clips_the_drawn_ribbon_without_moving_the_dot()
+    {
+        var world = BarrelShotTests.Level(BarrelShotTests.WallAcross(5f, -10f, 10f, 10f));
+        var selected = new LaserEnd(new Vector3(0f, 25f, 2f), LaserEndKind.Body);
+        var (beam, dot) = LaserSightRules.Presentation(new Vector3(0f, 0f, 2f), new Vector3(0f, 1f, 2f), selected, world.Weapons);
+        Assert.Equal(5f - LaserSightRules.DotLift, beam!.Value.Y, 1e-4f);
+        Assert.Equal(25f - LaserSightRules.DotLift, dot!.Value.Y, 1e-4f);
+    }
+
     [Fact]
     public void Under_the_restore_switch_the_laser_follows_the_camera_ray_shot()
     {
@@ -160,7 +215,9 @@ public class LaserSightTests(ITestOutputHelper output)
         var eye = new Vector3(0f, 0f, 1.6f);
         var muzzle = new Vector3(0.3f, 1.3f, 1.4f);
         var end = new Vector3(0.2f, 0.9f, 1.45f);
-        var dot = LaserSightRules.BehindMuzzle(eye, muzzle, end)!.Value;
+        var (beam, nearFace) = LaserSightRules.Presentation(eye, muzzle, new LaserEnd(end, LaserEndKind.World), null);
+        Assert.Null(beam);
+        var dot = nearFace!.Value;
         Assert.True(dot.Y < end.Y, $"the dot {dot} is on the eye's side of the wall at y 0.9");
         Assert.Equal(LaserSightRules.DotLift, Vector3.Distance(dot, end), 1e-4f);
         Assert.Null(LaserSightRules.BehindMuzzle(eye, muzzle, new Vector3(0.5f, 20f, 1.5f)));   // the usual end beyond the muzzle
@@ -299,48 +356,86 @@ public class LaserSightTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_client_stall_does_not_move_the_servers_laser_to_the_neutral_input()
+    public void A_client_stall_and_recovery_keep_the_last_client_aim_until_the_new_input_is_due()
     {
-        // The lead 59 test: a client that stalls past NeutralInputAfter (500 ms; screenshots on the hidden desktop) is played with a neutral input (pitch 0, no shot ray), and the laser others saw
-        // jumped about 1.7 m to that view and back. The laser keeps the last input heard from the client.
-        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(40), TimeSpan.Zero, 0), 34, 2, Config(extras: ContentExtras.All));   // a round trip of 80 ms: the client's inputs lead the server by several ticks, so a resume has recovery ticks
-        PlayerInput Aimed(int i, uint t) => i == 0 ? new PlayerInput(t, 0, 0, 0f, InputButtons.None, 0.05f) with { ShotOriginX = 0.6f, ShotOriginZ = 0.5f } : Ahead(t);
+        const float initialPitch = 0.05f, resumedPitch = -0.04f;
+        FutureOnlyRecovery? transport = null;
+        var h = new Harness(LinkConditions.Perfect, 34, 2, Config(extras: ContentExtras.All),
+            wrapServer: inner => transport = new FutureOnlyRecovery(inner));
+        PlayerInput Aimed(int i, uint t) => i == 0 ? Ahead(t) with { Pitch = initialPitch, ShotOriginX = 0.6f, ShotOriginZ = 0.5f } : Ahead(t);
         h.Run(TimeSpan.FromSeconds(1.5), Aimed);
         Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
         int holder = h.Clients[0].PlayerId;
-        LaserSightWireEnd? Newest()
+        var applied = new Dictionary<uint, PlayerInput>();
+        h.Server.AppliedInputHookForTests = (id, input) => { if (id == holder) applied[input.Tick] = input; };
+        IEnumerable<(uint Tick, LaserSightWireEnd End)> Sections()
         {
-            LaserSightWireEnd? found = null;
             foreach (var s in h.Clients[1].TakeExtras())
-                if (s.Tag == LaserSightCodec.Tag && LaserSightCodec.Read(s.Payload) is { } ends) foreach (var e in ends) if (e.PlayerId == holder) found = e;
-            return found;
+                if (s.Tag == LaserSightCodec.Tag && LaserSightCodec.Read(s.Payload) is { } ends)
+                    foreach (var end in ends) if (end.PlayerId == holder) yield return (s.ServerTick, end);
         }
         h.Run(TimeSpan.FromSeconds(0.3), Aimed);
-        var before = Newest()!.Value;
+        var before = Sections().Last().End;
         // Client 0 stalls for 0.9 s: the server and client 1 run on.
-        var during = new List<LaserSightWireEnd>();
         for (int ms = 0; ms < 900; ms++)
         {
             h.Clock.Advance(TimeSpan.FromMilliseconds(1));
             h.Server.Update();
             h.Clients[1].Update(t => Ahead(t));
-            if (Newest() is { } e) during.Add(e);
         }
+        var during = Sections().ToList();
         Assert.NotEmpty(during);
-        var neutral = h.Server.World.LaserSightEnd(holder, new PlayerInput(h.Server.World.Tick, 0, 0, 0f, InputButtons.None))!.Value;
+        Assert.Equal(0f, applied[during[^1].Tick].Pitch);
+        var neutral = h.Server.World.LaserSightEnd(holder, applied[during[^1].Tick])!.Value;
         Assert.True(Vector3.Distance(h.Server.World.Players[holder].Position + before.Offset, neutral.Point) > 0.5f, "the test's aim differs from the neutral view");
-        foreach (var e in during)
-            Assert.True(Vector3.Distance(e.Offset, before.Offset) < 0.1f, $"during the stall the end moved from {before.Offset} to {e.Offset}");
-        // Recheck S1: client 0 resumes; until its own inputs are due the server repeats the neutral input, and the laser must not show it.
-        var after = new List<LaserSightWireEnd>();
-        for (int ms = 0; ms < 600; ms++)
+        Assert.All(during, section => Assert.Equal(before, section.End));
+
+        PlayerInput Resumed(uint tick) => Aimed(0, tick) with { Pitch = resumedPitch };
+        transport!.ResumeWith(() => h.Server.World.Tick, Resumed);
+        h.Run(TimeSpan.FromSeconds(0.6), (i, t) => i == 0 ? Resumed(t) : Ahead(t));
+        var after = Sections().ToDictionary(section => section.Tick, section => section.End);
+        uint received = transport.Received!.Value;
+        uint due = transport.Due;
+        for (uint tick = received + 1; tick < due; tick++)
         {
-            h.Step(Aimed);
-            if (Newest() is { } e) after.Add(e);
+            Assert.Equal(0f, applied[tick].Pitch);
+            Assert.Equal(before, after[tick]);
         }
-        Assert.True(after.Count > 10, $"{after.Count} sections after the resume");
-        foreach (var e in after)
-            Assert.True(Vector3.Distance(e.Offset, before.Offset) < 0.1f, $"after the resume the end moved from {before.Offset} to {e.Offset}");
+        Assert.Equal(resumedPitch, applied[due].Pitch, 3);
+        var expected = h.Server.World.LaserSightEnd(holder, applied[due])!.Value;
+        Assert.InRange(Vector3.Distance(h.Server.World.Players[holder].Position + after[due].Offset, expected.Point), 0f, 0.05f);
+        Assert.True(Vector3.Distance(after[due].Offset, before.Offset) > 0.5f);
+    }
+
+    // Replace the first resumed batch from harness client 0 with one future input and hold subsequent batches until that input runs.
+    sealed class FutureOnlyRecovery(IServerTransport inner) : IServerTransport
+    {
+        Func<uint>? _serverTick;
+        Func<uint, PlayerInput>? _input;
+        public uint? Received { get; private set; }
+        public uint Due => Received!.Value + 4;
+
+        public void ResumeWith(Func<uint> serverTick, Func<uint, PlayerInput> input) => (_serverTick, _input) = (serverTick, input);
+
+        public bool TryReceive(out int connection, out byte[] packet)
+        {
+            while (inner.TryReceive(out connection, out packet))
+            {
+                if (connection != 0 || _serverTick is null || Protocol.Read(packet) is not InputBatch batch) return true;
+                if (Received is null)
+                {
+                    Received = _serverTick();
+                    packet = Protocol.Write(batch with { Inputs = [_input!(Due)] });
+                    return true;
+                }
+                if (_serverTick() >= Due) return true;
+            }
+            return false;
+        }
+
+        public void Send(int connection, byte[] packet) => inner.Send(connection, packet);
+        public void Disconnect(int connection) => inner.Disconnect(connection);
+        public void Pin(int connection) => inner.Pin(connection);
     }
 
     [Theory]

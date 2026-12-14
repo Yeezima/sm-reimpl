@@ -9,7 +9,7 @@ using SmSim.Extras.Musou;
 using SmSim.Extras.Musou.Campaign;
 using Xunit.Abstractions;
 
-namespace SmNet.Tests.Extras.LaserSight;
+namespace SmNet.Tests.Extras.Warfront;
 
 /// <summary>
 /// The lascannon laser sight on a Warfront server in process (review F4 of barrel-shots-1213 T4): a deployed lascannon holder's end is sent (tag 53), and an Ork on his crosshair ray gives a Body end
