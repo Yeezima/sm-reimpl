@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5241 spec table rows: **3977 tagged**, 824 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
+Scanned 5243 spec table rows: **3979 tagged**, 824 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 985 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -49,18 +49,18 @@ Scanned 5241 spec table rows: **3977 tagged**, 824 not tagged (read from data wi
 | Customizer and paint | 88 | 80 | 52 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
-| Networking and render smoothing | 162 | 150 | 30 | 95 | 7 |
+| Networking and render smoothing | 164 | 152 | 31 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3977** | 3641 | 2651 | 1184 | 37 |
+| **All areas** | **3979** | 3643 | 2652 | 1184 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2694 |
-| confidence: medium | 1340 |
+| kind: ours | 2696 |
+| confidence: medium | 1341 |
 | confidence: low | 1191 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
@@ -3545,7 +3545,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-EC513790` | Look SSR by preset (fx/impact-pass review) | a look's `ssr.on` (the remaster's) turns screen-space reflections on at medium and high only; low and off never run SSR (older hardware is the next priority); high has SSR anyway. Off = the M40-T7 renderer features alone (no shadows, SSAO, SSIL, volumetric… | kind: ours | ours | Look SSR by preset (fx/impact-pass review): compare with SM1 with side-by-side screenshots in the same spot. Ours: a look's ssr.on (the remaster's) turns screen-space reflections on at… | ☐ |
 | `R-6E7116B1` | Effect checks after the review fixes (demo replays on Godot time, `--fixed-fps 30`, identical… | own bolter tracer and the enemy's shots from the follow camera, own lascannon beam: as bright as on main (the beam is an axis billboard: no edge-on fade; its fade size is its width); `FxTest --pound-test` crater, shockwave rings and dust as on main (flat… | confidence: medium | measured | Effect checks after the review fixes (demo replays on Godot…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: own bolter tracer and the enemy's shots from the follow camera, own… | ☐ |
 
-### Networking and render smoothing (162)
+### Networking and render smoothing (164)
 
 *Spec section: Time-faithful capture and the smoothed render clock (M40 T0, T2; client only, not simulated)*
 
@@ -3730,6 +3730,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-4D6D2B4C` | Add bot | a headless `client --bot` process of the server's machine (Godot console build, on `127.0.0.1:<port>`) on the chosen side (Loyalists = Space Marines, Chaos), the class next in `HostBots` order; refused when the server holds 16 players or the side 8, when 3… (players) | kind: ours | the owner | Add bot: compare with SM1 by feel or video. Ours: a headless client --bot process of the server's machine (Godot… | ☐ |
 | `R-DEEA4AE0` | Remove bot | stops the newest bot the tools started on the chosen side (only that process, held by its handle, with its Godot child) and removes its player at once; bots started by `bots.cmd` or the Host panel are never touched; all of the tools' bots stop when the server… | kind: ours | the owner | Remove bot: compare with SM1 by feel or video. Ours: stops the newest bot the tools started on the chosen side (only that… | ☐ |
 | `R-43BAA82F` | Request rate | at most 6 requests a second per player (burst 6) (requests/s) | kind: ours; confidence: medium | ours (a guard) | Request rate: compare with SM1 by feel or video. Ours: at most 6 requests a second per player (burst 6). | ☐ |
+| `R-2A244822` | Spectators (spectator-devtools-1214) | a spectator (observer mode, protocol 46) on a loopback `--dev-tools` server is sent the state and may use every tool that needs no body: the six toggles that act on everyone, the bots (add, remove, kick, kill), the match buttons, the map, mode and custom-map… | kind: ours | owner 2026-12-14 (spectator dev tools hotfix) | Spectators (spectator-devtools-1214): compare with SM1 by feel or video. Ours: a spectator (observer mode, protocol 46) on a loopback --dev-tools… | ☐ |
+| `R-E1BDFE29` | Request rate, spectators | a spectator's requests take the same per-peer bucket as a player's (6 a second, burst 6; the time scale unlimited) (requests/s) | kind: ours; confidence: medium | ours (a guard) | Request rate, spectators: compare with SM1 by feel or video. Ours: a spectator's requests take the same per-peer bucket as a player's (6… | ☐ |
 
 *Spec section: Developer tools, second batch: match, teleport, kill, bot difficulty and time scale (dev-tools; owner 2026-11-17; protocol 80, extended in place before release; test aid, ours, never on a public server)*
 
@@ -7857,6 +7859,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-B79B7F92` | Host rules M2: the client follows the server's content profile (owner decision 2026-12-03; protocol 96) | Ours: a client whose content profile (Faithful, Extended, another) differs from a Classic PvP server's joins again on the server's profile on its own, with no notice, and follows it when it changes at a match boundary; at most 3 switches in a row, then the refusal line; Musou Mode and Warfront are never joined this… | Nothing: the original had one content set | spec "Classic host rules M2" | Host rules M2: the client follows the server's content…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-B60835EB` | Host rules M2: NEW MATCH and sticky match settings (protocol 96; developer tools now, the host panel at M3) | Ours: one message (`DevNewMatch`) ends the match and starts a new one with a chosen mode, map, rule set and content profile; what a pick sets lasts until changed or the server restarts (owner 2026-12-03); shuffled rotation (an "ours" core rule) is now effective for a `--maps` rotation; a same-profile config mismatch… | Nothing: the original's host chose these in its lobby before a match (the executable holds the details) | spec "Classic host rules M2" | Host rules M2: NEW MATCH and sticky match settings…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-794FECDC` | Developer tools: the mode pick (devtools-mode-pick, owner 2026-12-01; protocol 96; test aid) | Ours (the owner: "add a pick game mode option that copies the functionality of the start a new game on a new map dropdown option, except you change the game mode"): F6's MODE row (Annihilation, Seize Ground) ends the match and starts a new one in the chosen mode, on the current map when it offers the mode, else on… | Nothing: multiplayer had no developer tools; same gate as every F6 tool, Classic PvP only, only under the dev supervisor or a rotation | spec "Developer tools: the mode pick" | Developer tools: the mode pick (devtools-mode-pick, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
+| `C-78A54534` | Developer tools for spectators (spectator-devtools-1214, owner 2026-12-14; no protocol change; test aid) | Ours (the owner: a spectator on a dev-tools server uses the tools that need no body): a spectator on a loopback `--dev-tools` server gets the F6 panel with the bots, match, map, mode, NEW MATCH, toggles, time scale and bot difficulty, and the server takes its weather commands; god mode, KILL ME, TELEPORT and the… | Nothing: multiplayer had no developer tools and no spectator; a spectator's view draws no weather, so its panel has no weather row yet | spec "Developer tools: the in-game test panel", row "Spectators" | Developer tools for spectators (spectator-devtools-1214…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-61593002` | Mapmaker custom maps in Classic PvP (mapmaker-ux, owner 2026-11-17; added content, `--custom-map`; no protocol or config-hash change) | The original shipped its own maps only; no tester-made maps | Ours (the owner's request): a `.smmap` file made in the Mapmaker (solid pieces, spawn areas, doors, capture points, kill zones, declared modes) is played by the server (`--custom-map`) and by clients that find the file by its `cm_` name; the map hash is the first 8 bytes of SHA-256(compiler version + the file's… | Spec "Mapmaker custom maps" | Mapmaker custom maps in Classic PvP (mapmaker-ux, owner…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-544A2A28` | Cancel matrix editor (cancel-editor, owner 2026-11-17; protocol 80; test aid) | Multiplayer had no editor for its animation cancel rules | Ours (the owner's request, verbatim in spec "Cancel table"): F8, on the developer tools' gate (`--dev-tools`, loopback), edits the Classic PvP cancel table (state, from and until seconds, per class and weapon) live; the default table changes nothing (the gate acts only on a cell that differs from what the code does)… | Ours | Cancel matrix editor (cancel-editor, owner 2026-11-17…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |
 | `C-8846DB96` | Classic PvP cancel default: the owner's 12-05 export (cancel-default, owner 2026-11-19, updated 2026-11-23 and 2026-12-05; no protocol change; config hash changes for Classic PvP configs only; Musou's and Warfront's are unchanged) | The original's cancel rules as the code models them (the baseline) | Ours (the owner, 2026-12-05: "make this the default cancel animation matrix for the coming shipped release", `cancel-table-20261205-181638.json`, applied with `smtool cancel-config apply`; the 11-19 and 11-23 defaults before it), minus 1.1, 1.2 and 3.1, which stay the 11-23 default's queued (owner card 2026-12-05:… | Classic PvP under every profile, the faithful one included (Musou and Warfront unaffected); builds with this default meet only builds with the same one (config hash); spec "Cancel table" | Classic PvP cancel default: the owner's 12-05 export…: not reproduced; note how much the missing feature matters in SM1 play. | ☐ |

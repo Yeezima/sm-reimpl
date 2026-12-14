@@ -19,4 +19,5 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Options > Graphics has a new FOV CAMERA SHIFT slider (how far the camera sits to the side at wide fields of view), and a new key flips the camera to your other shoulder (C or D-pad left by default; toggle or hold, set on the keybind screens).
 - Shots now leave from your gun's barrel: the crosshair still decides who you hit, but a wall or ledge right in front of your barrel stops the shot; bots hold their fire when their barrel is blocked.
 - Rain, fog, ash and embers now lie on the real ground instead of floating, rain outside a roof can be seen while you stand under cover, and thunderstorms have rolling thunder that differs each time.
+- On your own test server with the developer tools (F6), you can now open the panel while spectating: bots, match controls, map and mode and the other tools that do not need a character all work, while god mode, kill me and teleport stay for players.
 - This build does not play with earlier ones: update before joining a server.
