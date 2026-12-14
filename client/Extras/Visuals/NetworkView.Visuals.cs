@@ -60,7 +60,7 @@ public partial class NetworkView
     MapContent? _vpsMap;
     CollisionWorld? _vpsWorld;
     double _vpsClock = -1;
-    ulong _vpsLast;
+    ulong _vpsLast, _vpsWaitNote;
     int _vpsStep = -1;
 
     static float[]? VisualsFloats(string name)
@@ -82,10 +82,15 @@ public partial class NetworkView
     /// </summary>
     void VisualsPlayerShotTick()
     {
-        if (VisualsPlayerShots is not { } shots || !Observe || !_obsPlaced || _vpsWorld is null || _vpsMap is null || _gameSpace is null) return;
+        if (VisualsPlayerShots is not { } shots) return;
         CharacterViewer? model = null;
-        foreach (var m in _remotes.Values) if (GodotObject.IsInstanceValid(m) && m.IsInsideTree() && m.Visible) { model = m; break; }
-        if (model is null) return;
+        foreach (var m in _remotes.Values) if (GodotObject.IsInstanceValid(m) && m.IsInsideTree()) { model = m; break; }
+        if (!Observe || !_obsPlaced || _vpsWorld is null || _vpsMap is null || _gameSpace is null || model is null)
+        {
+            ulong t = Time.GetTicksMsec();
+            if (t - _vpsWaitNote > 5000) { _vpsWaitNote = t; GD.Print($"visuals player shots: waiting (observer {Observe}, placed {_obsPlaced}, map {_vpsMap is not null}, models {_remotes.Count}, found {model is not null})"); }
+            return;
+        }
         ulong now = Time.GetTicksMsec();
         if (_vpsClock < 0) { _vpsClock = 0; _vpsLast = now; GD.Print($"visuals player shots: {string.Join(", ", shots)} m, {VisualsPlayerStep:0.#} s each"); }
         _vpsClock += (now - _vpsLast) / 1000.0; _vpsLast = now;
