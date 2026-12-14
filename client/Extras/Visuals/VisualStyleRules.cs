@@ -78,6 +78,13 @@ public static class VisualStyleRules
         return (style, why);
     }
 
+    /// <summary>
+    /// The client's own content profile for the look (a1c, review B1): <paramref name="contentArg"/> (<c>--content</c>) when it parses, else the lobby's saved
+    /// choice <paramref name="savedLobby"/>, else <see cref="ContentProfiles.Default"/>. The session profile a match or a followed server writes is no input.
+    /// </summary>
+    public static ContentExtras OwnProfile(string? contentArg, ContentExtras? savedLobby) =>
+        ContentProfiles.TryParse(contentArg, out var asked, out _) ? asked : savedLobby ?? ContentProfiles.Default;
+
     /// <summary>The parts that are live: the toggles under the enhanced style, none under today's look.</summary>
     public static VisualToggles Live(VisualStyle style, VisualToggles toggles) => style == VisualStyle.Enhanced ? toggles : VisualToggles.None;
 
