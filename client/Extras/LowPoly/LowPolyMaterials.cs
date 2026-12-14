@@ -200,6 +200,8 @@ public static class LowPolyMaterials
         return n > 0 ? new Color(r / n, g / n, b / n) : new Color(0.5f, 0.5f, 0.5f);
     }
 
+    static string Inv(float v) => v.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture);
+
     static string Code(bool cutOut, bool twoSided) => $$"""
         shader_type spatial;
         render_mode diffuse_lambert, specular_disabled, {{(twoSided ? "cull_disabled" : "cull_back")}};
@@ -213,6 +215,10 @@ public static class LowPolyMaterials
         uniform vec3 primary : source_color = vec3(0.5);
         uniform vec3 secondary : source_color = vec3(0.5);
         uniform vec3 tertiary : source_color = vec3(0.5);
+        uniform float colour_gain = {{Inv(LowPolyRules.ColourGain)}};
+        uniform float colour_lift = {{Inv(LowPolyRules.ColourLift)}};
+        uniform float paint_gain = {{Inv(LowPolyRules.PaintGain)}};
+        uniform float ambient_fill = {{Inv(LowPolyRules.AmbientFill)}};
         uniform bool use_emission = false;
         uniform bool use_emission_tex = false;
         uniform sampler2D emission_tex : source_color, filter_linear_mipmap, repeat_enable, hint_default_black;
@@ -222,17 +228,19 @@ public static class LowPolyMaterials
         void fragment() {
             vec3 c = use_layer2 ? mix(base_colour, second_colour, 1.0 - COLOR.a) : base_colour;   // as MapMaterials' layered shader: vertex alpha 1 selects layer 1
             if (use_vcol) c *= COLOR.rgb;
+            c = clamp(c * colour_gain + vec3(colour_lift), 0.0, 1.0);   // brighter flat colours (owner card 2026-12-14)
             if (use_mask) {
                 vec4 m = textureLod(paint_mask, UV, mask_mip);
                 float w = clamp(m.r + m.g + m.b, 0.0, 1.0);
                 vec3 paint = (primary * m.r + secondary * m.g + tertiary * m.b) / max(m.r + m.g + m.b, 0.001);
-                c = mix(c, paint, w);
+                c = mix(c, clamp(paint * paint_gain, 0.0, 1.0), w);
             }
             ALBEDO = c;
+            EMISSION = c * ambient_fill;   // a cheap ambient fill: no face darker than this share of its colour (no near-black walls or players)
             vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
             if (dot(n, VERTEX) > 0.0) n = -n;
             NORMAL = n;
-            if (use_emission) EMISSION = emission_colour * (use_emission_tex ? textureLod(emission_tex, UV, emission_mip).rgb : vec3(1.0));
+            if (use_emission) EMISSION += emission_colour * (use_emission_tex ? textureLod(emission_tex, UV, emission_mip).rgb : vec3(1.0));
             ROUGHNESS = 1.0;
             METALLIC = 0.0;
             {{(cutOut ? "ALPHA = texture(alpha_tex, UV).a;\n    ALPHA_SCISSOR_THRESHOLD = alpha_cut;" : "")}}

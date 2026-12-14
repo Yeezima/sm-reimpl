@@ -26,8 +26,32 @@ public partial class NetworkView
         bool probe = LowPolyState.Asked && PerfProbe.On && PerfProbe.Tour;
         if (!LowPolyState.On && !probe) return;
         LowPolyMeshes.GameDir = _gameDir;
+        _lowPolyHeldFor = 0;
         _lowPolyRig = new LowPolyRig(this, _camera?.Environment ?? _environment, name, LowPolyProbeTick);
         AddChild(_lowPolyRig);
+    }
+
+    /// <summary>The loading screen's stage while the first low-poly models are built (owner card 2026-12-14, the approved loading mockup).</summary>
+    public const string LowPolyLoadingCaption = "PREPARING LOW POLY MODELS (FIRST TIME ONLY)";
+
+    /// <summary>The longest the loading screen is held for the conversion, in seconds (a stuck conversion never holds the join).</summary>
+    public const double LowPolyHoldLimitSeconds = 90.0;
+
+    double _lowPolyHeldFor;
+
+    /// <summary>
+    /// lowpoly-mode-1213: the loading screen stays up until the map's low-poly models are made; while meshes are being built that were not in the cache (the first
+    /// load of a map with LOW POLY on) its stage reads <see cref="LowPolyLoadingCaption"/>. A cached map is done in a few frames. Held at most
+    /// <see cref="LowPolyHoldLimitSeconds"/>; meanwhile the rig works with a larger frame budget (nobody sees the frames).
+    /// </summary>
+    partial void ExtrasLoadingHold(ref bool hold, ref string? caption)
+    {
+        if (_lowPolyRig is not { } rig || !GodotObject.IsInstanceValid(rig) || !LowPolyState.On || rig.MapDone) { if (_lowPolyRig is { } r && GodotObject.IsInstanceValid(r)) r.Holding = false; return; }
+        _lowPolyHeldFor += GetProcessDeltaTime();
+        if (_lowPolyHeldFor > LowPolyHoldLimitSeconds) { rig.Holding = false; return; }
+        rig.Holding = true;
+        hold = true;
+        if (rig.BuiltUncached) caption = LowPolyLoadingCaption;
     }
 
     void LowPolyProbeTick(bool mapDone)

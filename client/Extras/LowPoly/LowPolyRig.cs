@@ -36,6 +36,17 @@ public sealed partial class LowPolyRig : Node
     double _convertWorst;
     int _walks;
 
+    /// <summary>The loading screen holds for the conversion (the view sets it): the frame budget is <see cref="HoldBudgetMs"/>.</summary>
+    public bool Holding { get; set; }
+
+    /// <summary>Milliseconds of mesh work a frame while the loading screen covers the view.</summary>
+    const double HoldBudgetMs = 40.0;
+
+    /// <summary>A mesh of this map was simplified afresh (not found in the cache): the first load of this map with LOW POLY on.</summary>
+    public bool BuiltUncached => LowPolyMeshes.CacheWrites > _writesAtStart || LowPolyMeshes.Missed > _missedAtStart;
+
+    readonly int _writesAtStart = LowPolyMeshes.CacheWrites, _missedAtStart = LowPolyMeshes.Missed;
+
     /// <summary>The map's meshes are all converted (the first walk's queue is empty).</summary>
     public bool MapDone => _mapDone;
 
@@ -68,12 +79,13 @@ public sealed partial class LowPolyRig : Node
             _firstWalk = false;
         }
         var budget = Stopwatch.StartNew();
-        while (_pending.Count > 0 && budget.Elapsed.TotalMilliseconds < FrameBudgetMs)
+        double frameBudget = Holding ? HoldBudgetMs : FrameBudgetMs;
+        while (_pending.Count > 0 && budget.Elapsed.TotalMilliseconds < frameBudget)
         {
             var mmi = _pending.Dequeue();
             if (GodotObject.IsInstanceValid(mmi)) Convert(mmi);
         }
-        while (_instances.Count > 0 && budget.Elapsed.TotalMilliseconds < FrameBudgetMs)
+        while (_instances.Count > 0 && budget.Elapsed.TotalMilliseconds < frameBudget)
         {
             var mi = _instances.Dequeue();
             if (!GodotObject.IsInstanceValid(mi)) continue;
@@ -85,7 +97,7 @@ public sealed partial class LowPolyRig : Node
         if (!_mapDone && !_firstWalk && _pending.Count == 0)
         {
             _mapDone = true;
-            GD.Print($"low poly: map {_map} done in {_since.ElapsedMilliseconds} ms: map triangles over every placement {_mapBefore} -> {_mapAfter}"
+            GD.Print($"low poly: map {_map} done in {_since.ElapsedMilliseconds} ms ({(BuiltUncached ? $"first build: {LowPolyMeshes.Missed - _missedAtStart} meshes simplified afresh" : "all from the cache")}{(Holding ? ", under the loading screen" : "")}): map triangles over every placement {_mapBefore} -> {_mapAfter}"
                      + $" ({(_mapBefore > 0 ? 100.0 * _mapAfter / _mapBefore : 0):F1} %); {Numbers()}");
         }
         if ((_reportClock += delta) >= 10.0)
