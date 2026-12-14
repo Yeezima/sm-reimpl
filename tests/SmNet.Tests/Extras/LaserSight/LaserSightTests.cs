@@ -303,7 +303,7 @@ public class LaserSightTests(ITestOutputHelper output)
     {
         // The lead 59 test: a client that stalls past NeutralInputAfter (500 ms; screenshots on the hidden desktop) is played with a neutral input (pitch 0, no shot ray), and the laser others saw
         // jumped about 1.7 m to that view and back. The laser keeps the last input heard from the client.
-        var h = new Harness(LinkConditions.Perfect, 34, 2, Config(extras: ContentExtras.All));
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(40), TimeSpan.Zero, 0), 34, 2, Config(extras: ContentExtras.All));   // a round trip of 80 ms: the client's inputs lead the server by several ticks, so a resume has recovery ticks
         PlayerInput Aimed(int i, uint t) => i == 0 ? new PlayerInput(t, 0, 0, 0f, InputButtons.None, 0.05f) with { ShotOriginX = 0.6f, ShotOriginZ = 0.5f } : Ahead(t);
         h.Run(TimeSpan.FromSeconds(1.5), Aimed);
         Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
@@ -331,6 +331,16 @@ public class LaserSightTests(ITestOutputHelper output)
         Assert.True(Vector3.Distance(h.Server.World.Players[holder].Position + before.Offset, neutral.Point) > 0.5f, "the test's aim differs from the neutral view");
         foreach (var e in during)
             Assert.True(Vector3.Distance(e.Offset, before.Offset) < 0.1f, $"during the stall the end moved from {before.Offset} to {e.Offset}");
+        // Recheck S1: client 0 resumes; until its own inputs are due the server repeats the neutral input, and the laser must not show it.
+        var after = new List<LaserSightWireEnd>();
+        for (int ms = 0; ms < 600; ms++)
+        {
+            h.Step(Aimed);
+            if (Newest() is { } e) after.Add(e);
+        }
+        Assert.True(after.Count > 10, $"{after.Count} sections after the resume");
+        foreach (var e in after)
+            Assert.True(Vector3.Distance(e.Offset, before.Offset) < 0.1f, $"after the resume the end moved from {before.Offset} to {e.Offset}");
     }
 
     [Theory]
