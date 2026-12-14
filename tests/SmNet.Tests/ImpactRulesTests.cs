@@ -546,6 +546,126 @@ public class PlayerHitFxRulesTests
         Assert.False(PlayerHitFxRules.DrawsHitFx(SmSim.ShotHit.Body, Faithful, restore: false));
         Assert.True(PlayerHitFxRules.OnPlayer(SmSim.ShotHit.Head) && !PlayerHitFxRules.OnPlayer(SmSim.ShotHit.World) && !PlayerHitFxRules.OnPlayer(SmSim.ShotHit.None));
     }
+
+    // hit-glows-1213 (owner, 2026-12-13): the hit-point bubble (sm_armor_dmg) is never drawn, the marker glows are; --old-armour-hit-fx restores the earlier look.
+
+    [Fact]
+    public void The_hit_point_bubble_is_not_drawn_by_default_and_is_with_the_old_look_switch()
+    {
+        Assert.False(PlayerHitFxRules.DrawsArmourHitEffect(atHitPoint: true, oldLook: false));
+        Assert.True(PlayerHitFxRules.DrawsArmourHitEffect(atHitPoint: true, oldLook: true));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_marker_glows_are_drawn_with_or_without_the_switch(bool oldLook) =>
+        Assert.True(PlayerHitFxRules.DrawsArmourHitEffect(atHitPoint: false, oldLook));
+
+    [Fact]
+    public void The_old_look_switch_is_named_and_a_presentation_aid()
+    {
+        Assert.Equal("old-armour-hit-fx", PlayerHitFxRules.OldArmourHitFxFlag);
+        Assert.Contains(PlayerHitFxRules.OldArmourHitFxFlag, SmNet.LeanBot.PresentationAids);
+        Assert.True(PlayerHitFxRules.MarkerIgnoresCase(oldLook: false));
+        Assert.False(PlayerHitFxRules.MarkerIgnoresCase(oldLook: true));
+    }
+
+    /// <summary>A synthetic rig in the style of the player skeleton (upper-case RIG_ bone names; no fx_ markers among the bones).</summary>
+    static readonly string[] SyntheticRig = ["root", "RIG_Pelvis", "RIG_SpineA", "RIG_SpineD", "RIG_Head", "RIG_L_ShoulderPad", "RIG_R_ShoulderPad", "RIG_L_Thigh"];
+
+    [Theory]
+    [InlineData("rig_spined", 3)]
+    [InlineData("rig_l_shoulderpad", 5)]
+    [InlineData("rig_r_shoulderpad", 6)]
+    [InlineData("RIG_SpineD", 3)]
+    public void Data_markers_find_the_rig_bones_with_case_ignored(string marker, int bone) =>
+        Assert.Equal(bone, PlayerHitFxRules.MarkerBone(SyntheticRig, marker, ignoreCase: true));
+
+    [Theory]
+    [InlineData("rig_spined")]
+    [InlineData("rig_l_shoulderpad")]
+    public void The_old_exact_lookup_misses_them(string marker) =>
+        Assert.Equal(-1, PlayerHitFxRules.MarkerBone(SyntheticRig, marker, ignoreCase: false));
+
+    [Theory]
+    [InlineData("fx_l_thigh")]
+    [InlineData("fx_head")]
+    [InlineData("")]
+    public void Markers_with_no_bone_stay_unfound(string marker)
+    {
+        Assert.Equal(-1, PlayerHitFxRules.MarkerBone(SyntheticRig, marker, ignoreCase: true));
+        Assert.Equal(-1, PlayerHitFxRules.MarkerBone(SyntheticRig, marker, ignoreCase: false));
+    }
+
+    [Fact]
+    public void An_exact_name_wins_over_a_case_twin() =>
+        Assert.Equal(1, PlayerHitFxRules.MarkerBone(["Spine", "spine"], "spine", ignoreCase: true));
+
+    // hit-glows-1213 review: S1 (no range growth on the marker glows), N1 (detonation colour), N4 (one cap per colour)
+
+    [Theory]
+    [InlineData(1f)]     // close: no growth
+    [InlineData(2.6f)]   // about 30 m at a 70 degree view
+    [InlineData(3f)]     // the growth's ceiling
+    public void Marker_glows_are_never_grown_with_range_the_hit_point_is(float grown)
+    {
+        Assert.Equal(0.5f * 1.3f, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: false, oldLook: false, dataScale: 0.5f, grown, brightness: 1.3f), 5);
+        Assert.Equal(grown, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: true, oldLook: false, dataScale: 1f, grown, brightness: 1.3f), 5);
+        Assert.Equal(0.5f * grown, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: false, oldLook: true, dataScale: 0.5f, grown, brightness: 1.3f), 5);   // the old look keeps its growth
+    }
+
+    [Fact]
+    public void A_data_scale_of_zero_counts_as_one() =>
+        Assert.Equal(1.3f, PlayerHitFxRules.ArmourHitEffectScale(atHitPoint: false, oldLook: false, dataScale: 0f, grown: 2f, brightness: 1.3f), 5);
+
+    [Theory]
+    [InlineData(null, true)]    // never seen hit: the armour set (M38's rule)
+    [InlineData(true, true)]
+    [InlineData(false, false)]  // armour known down: the red set
+    public void A_detonation_shows_the_colour_the_tracker_knows(bool? known, bool up) =>
+        Assert.Equal(up, PlayerHitFxRules.DetonationArmourUp(known));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(true)]
+    [InlineData(false)] // re-review P4: the old look draws the armour set (its bubble) on a body known to be down, as before 2026-12-13
+    public void A_detonation_under_the_old_look_always_shows_armour_up(bool? known) =>
+        Assert.True(PlayerHitFxRules.DetonationArmourUp(known, oldLook: true));
+
+    [Theory]
+    [InlineData(null, true)]    // unknown: the yellow flash (M38's rule)
+    [InlineData(true, true)]
+    [InlineData(false, false)]  // re-review P2: known down: the red re-flash, the tracker stays down
+    public void A_detonation_flash_follows_the_known_armour_state(bool? known, bool up) =>
+        Assert.Equal(up, PlayerHitFxRules.DetonationFlashArmourUp(known));
+
+    [Fact]
+    public void A_detonation_on_a_body_known_down_keeps_the_tracker_down()
+    {
+        var t = new ArmourFlashTracker();
+        t.Hit(7, now: 1.0, armourUp: true, regenDelay: 5f);
+        t.Broke(7, now: 1.1, regenDelay: 5f);
+        bool? known = t.ArmourUp(7, 1.5);
+        Assert.False(known);
+        t.Hit(7, now: 1.5, armourUp: PlayerHitFxRules.DetonationFlashArmourUp(known), regenDelay: 5f);
+        Assert.False(t.ArmourUp(7, 1.6));   // before the fix, null read as up and set it back to up
+    }
+
+    [Fact]
+    public void The_glow_cap_holds_each_colour_apart()
+    {
+        var cap = new PlayerHitFxRules.ArmourGlowCap();
+        Assert.True(cap.TryPass(4, up: true, now: 1.00));
+        Assert.False(cap.TryPass(4, up: true, now: 1.10));    // same colour within 0.15 s
+        Assert.True(cap.TryPass(4, up: false, now: 1.05));    // the first red set after a break is not swallowed
+        Assert.False(cap.TryPass(4, up: false, now: 1.15));
+        Assert.True(cap.TryPass(4, up: true, now: 1.16));     // past 0.15 s
+        Assert.True(cap.TryPass(5, up: true, now: 1.10));     // another victim
+        cap.Forget(id => id == 4);
+        Assert.Equal(1, cap.Count);
+        Assert.True(cap.TryPass(4, up: true, now: 1.17));
+    }
 }
 
 /// <summary>onhit-range-intensity (owner, 2026-11-13): the hit effects keep their size on screen at range and are 30 % stronger.</summary>
