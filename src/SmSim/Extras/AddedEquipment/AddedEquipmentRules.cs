@@ -15,8 +15,8 @@ namespace SmSim.Extras.AddedEquipment;
 /// </summary>
 public static class AddedEquipmentRules
 {
-    /// <summary>The frame's rules version, in the config hash under the gate (raise it when a rule of the added equipment changes).</summary>
-    public const uint Version = 1;
+    /// <summary>The frame's rules version, in the config hash under the gate (raise it when a rule of the added equipment changes). 2: the smoke cloud's sight rules (stims-1213 T3).</summary>
+    public const uint Version = 2;
 
     /// <summary>The smoke grenade's item name (ours; the <c>_mp_eq_</c> stem keeps the bot presets' name match usable).</summary>
     public const string SmokeName = "sr_mp_eq_smoke_grenade";
@@ -41,6 +41,12 @@ public static class AddedEquipmentRules
     public const float SmokeSeconds = 15f;
     /// <summary>Most clouds at once (the oldest goes).</summary>
     public const int MaxSmokeClouds = 16;
+    /// <summary>The part of the cloud's radius that blocks sight (the opaque core; the soft rim outside it does not): a line passing closer to the centre than this is blocked (T3, ours).</summary>
+    public const float SmokeCoreFraction = 0.85f;
+    /// <summary>The opacity a cloud must be above to block sight (1 while opaque, thinning to 0 over the last second): it stops blocking halfway through its thinning, at 14.5 s (T3, ours).</summary>
+    public const float SmokeBlockOpacity = 0.5f;
+    /// <summary>Metres within which two points always see each other, smoke or not (arm's length inside a cloud; T3, ours).</summary>
+    public const float SmokeCloseSight = 1.5f;
 
     // ---- Stealth field (owner: 8 s, 30 s cooldown, reset by a kill within 8 s) ----
     /// <summary>Seconds the field lasts from its release (the owner's "8 seconds").</summary>
@@ -88,6 +94,7 @@ public static class AddedEquipmentRules
     {
         w.Write("added-equipment"); w.Write(Version);
         w.Write(SmokeRadius); w.Write(SmokeLift); w.Write(SmokeGrowSeconds); w.Write(SmokeOpaqueSeconds); w.Write(SmokeSeconds); w.Write(MaxSmokeClouds);
+        w.Write(SmokeCoreFraction); w.Write(SmokeBlockOpacity); w.Write(SmokeCloseSight);
         w.Write(StealthSeconds); w.Write(StealthCooldown); w.Write(StealthKillWindow);
         w.Write(OvershieldSeconds); w.Write(OvershieldCooldown);
     }

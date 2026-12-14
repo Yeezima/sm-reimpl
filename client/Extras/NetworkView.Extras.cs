@@ -39,7 +39,7 @@ public partial class NetworkView
                 ExecutionsEnvelope(section.Tag, section.Payload, ref execution);   // EXECUTIONS-HOOK: tag 50 (ExecutionWire), on an executions server only
                 if (execution) continue;
                 bool equipment = false;
-                AddedEquipmentEnvelope(section.Tag, section.Payload, ref equipment);   // stims-1213 T2 (client/Extras/AddedEquipment): tag 53, Classic Extended only
+                AddedEquipmentEnvelope(section.Tag, section.Payload, ref equipment);   // stims-1213 T2 (client/Extras/AddedEquipment): tag 54, Classic Extended only
                 if (equipment) continue;
                 if (section.Tag == LoyalistShoutWire.Tag) _barkSections.Add(section);
                 else if (MusouWire.Owns(section.Tag)) _musouSections.Add(section);
@@ -63,7 +63,7 @@ public partial class NetworkView
 
     // ---- The added equipment (docs/added-content.md section 21): implemented in client/Extras/AddedEquipment/NetworkView.AddedEquipment.cs; each returns at once outside Classic Extended. ----
 
-    /// <summary>An envelope section: sets <paramref name="handled"/> for tag 53 (<c>AddedEquipmentWire.Tag</c>) on a Classic Extended match.</summary>
+    /// <summary>An envelope section: sets <paramref name="handled"/> for tag 54 (<c>AddedEquipmentWire.Tag</c>) on a Classic Extended match.</summary>
     partial void AddedEquipmentEnvelope(byte tag, byte[] payload, ref bool handled);
     /// <summary>Once a frame after the other features.</summary>
     partial void AddedEquipmentFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta);

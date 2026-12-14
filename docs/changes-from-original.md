@@ -230,6 +230,9 @@ The owner, 2026-12-13 (decisions/2026-12-13-stims-stealth-smoke-design.md): thre
 |---|---|---|---|
 | Three new equipment items (not in SM1): smoke grenade, stealth field, overshield, after frag, blind grenade and stims; the Ork keeps his | the owner's (the items and their modes); the names, the order, the synthetic definitions and the frame ours | smoke = the frag without blast or damage; stealth 1 item, 30 s cooldown; overshield 1 per life | "Equipment lists", "Smoke grenade item", "Stealth field item", "Overshield item" |
 | Self-use items use the combat stim's clip and times | ours (no original clip for them) | release 0.3 s, use 0.9 s | "Self-use use" |
+| The smoke grenade's cloud (T3): made at the detonation, grows, stays opaque, thins and goes; at most 16 | the owner's (the cloud, no damage); every size and time ours | 6 m across, 1.2 m up, grows 1 s, opaque to 14 s, gone at 15 s | "Cloud made", "Cloud size", "Cloud opacity", "Cloud cleared" |
+| Smoke blocks sight: bots cannot see or shoot through it, an aimed enemy behind it gets no red crosshair, name or bar; shots, blasts, the blind grenade and the snapshots unchanged | the owner's ("completely stops anyone from seeing through it"); what it blocks and the core rules ours | core 0.85 of the radius, to 14.5 s, 1.5 m arm's length | "Sight core", "What it blocks" |
+| The smoke grenade's detonation: no frag blast or sound, a generated pop and hiss; the cloud's look generated (no install smoke texture yet) | ours (placeholder demonstration) | 2.8 s pop and hiss; shell + 28 puffs + grey screen inside | "Detonation look and sound", "Cloud look" |
 
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 

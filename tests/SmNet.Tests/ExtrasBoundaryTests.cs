@@ -242,6 +242,10 @@ public class ExtrasBoundaryTests
         ("client/WeaponRig.cs", "ExtrasWeaponModel"),               // WeaponRig.ExtrasWeaponModel(HandRole, string, WeaponAssets, ref attachment, ref asset, ref bool), in AddItem when the catalogue has no held model
         ("client/NetworkView.Grenades.cs", "ExtrasThrownVisual"),   // NetworkView.ExtrasThrownVisual(ThrownSpec, ref ProjectileVisual?), in GrenadeModel: a thrown item drawn with another package's model
         ("client/NetworkView.Grenades.cs", "ExtrasThrownDetonated"),   // NetworkView.ExtrasThrownDetonated(ProjectileView), called in NetworkView.cs for every thrown detonation: W4 starts the Remote Detonators' ring (Musou only)
+        // stims-1213 T3 (Classic Extended's smoke grenade; implemented once in client/Extras/AddedEquipment/NetworkView.AddedEquipment.cs, returning at once outside Classic Extended):
+        ("client/NetworkView.Grenades.cs", "ExtrasDetonationFx"),   // NetworkView.ExtrasDetonationFx(ProjectileView, ref bool), in NetworkView.cs before a detonation's sound and effects: the smoke grenade's pop, hiss and no frag blast
+        ("client/NetworkView.cs", "ExtrasFoeHidden"),               // NetworkView.ExtrasFoeHidden(PlayerState, ref bool), at the crosshair ray: an enemy behind or in smoke gets no red crosshair, name or bar
+        ("client/NetworkView.BotBrain.cs", "ExtrasSightBlocked"),   // NetworkView.ExtrasSightBlocked(Vector3, Vector3, ref bool), the bot adapter's IBotWorldView.SightBlocked: smoke blocks a bot's sight
         ("src/SmContent/AnimationAlias.cs", "ExtrasAnimationAlias"),   // static AnimationAlias.ExtrasAnimationAlias(ref string), in Of: the data weapon an added one borrows its animations from
         ("src/SmContent/Customization/AppearanceResolver.cs", "ExtrasWornAs"),   // static AppearanceResolver.ExtrasWornAs(ref string), in WornAs: the autocannon wears the heavy bolter's class overrides (its backpack; owner 2026-11-11)
         ("src/SmContent/Customization/ProfileView.cs", "ExtrasSetCatalog"),   // static ProfileViews.ExtrasSetCatalog(string, ref CustomizationCatalog), in SetCatalog: Musou's set is read with Musou's catalogue

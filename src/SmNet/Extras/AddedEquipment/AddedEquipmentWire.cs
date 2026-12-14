@@ -14,7 +14,7 @@ public readonly record struct OvershieldShare(ushort Player, byte Fraction);
 public readonly record struct StealthFlash(ushort Player, Vector3 Position, uint Tick);
 
 /// <summary>
-/// The added equipment's wire (stims-1213 T2; docs/added-content.md section 21): envelope tag <see cref="Tag"/> (53, the next free one after 52), sent only by a server whose match plays the
+/// The added equipment's wire (stims-1213 T2; docs/added-content.md section 21): envelope tag <see cref="Tag"/> (54, the next free one: 50 executions, 51 and 52 Warfront, 53 the lascannon laser sight; was 53 until stims-1213 T3), sent only by a server whose match plays the
 /// added equipment (<see cref="AddedEquipmentRules.On"/>: Classic Extended), so a faithful, Musou or Warfront server never sends it; <c>Protocol.Version</c> and
 /// <c>ContentExtras.WireVersion</c> do not move (the config hash's added-equipment block does, <see cref="AddedEquipmentRules.Version"/>). Nothing rides the snapshots, kill entries or the
 /// Hello (rule 3). Every payload starts with a kind byte. Little-endian. Decoders return false on anything malformed (wrong kind, a count above its cap, a length that does not match, a
@@ -32,8 +32,8 @@ public readonly record struct StealthFlash(ushort Player, Vector3 Position, uint
 /// </summary>
 public static class AddedEquipmentWire
 {
-    /// <summary>The envelope tag (the next free one after 52).</summary>
-    public const byte Tag = 53;
+    /// <summary>The envelope tag (the next free one after the laser sight's 53).</summary>
+    public const byte Tag = 54;
     public const byte StealthKind = 1, SmokeKind = 2, OvershieldKind = 3, FlashKind = 4;
     /// <summary>Most entries in one stealth or overshield list (ours: Classic PvP's 8 v 8 has 16 players).</summary>
     public const int MaxEntries = 16;

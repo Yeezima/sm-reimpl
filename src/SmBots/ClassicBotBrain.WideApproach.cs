@@ -111,6 +111,7 @@ public sealed partial class ClassicBotBrain
         if (_client?.Collision is not { } world || _config is null) return true;
         var from = mate.Position + new V3(0, 0, _config.EyeHeight);
         var to = enemy.Position + new V3(0, 0, AimHeightOf(enemy));
+        if (_client.SightBlocked(from, to)) return false;   // stims-1213 T3: smoke (false by default)
         var line = to - from;
         float length = line.Length();
         return length <= 0.3f || world.Weapons.Raycast(from, line / length, length - 0.15f) is null;
