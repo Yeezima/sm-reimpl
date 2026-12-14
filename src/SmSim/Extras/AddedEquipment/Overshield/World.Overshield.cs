@@ -22,7 +22,6 @@ public sealed partial class World
     readonly List<OvershieldLayer> _overshieldStarted = new();
     readonly List<(OvershieldLayer Layer, string Why)> _overshieldEnded = new();
     readonly List<int> _overshieldIds = new();
-    int _overshieldRoundsSeen;
 
     /// <summary>The live overshield layers by player (Classic Extended; empty elsewhere).</summary>
     public IEnumerable<OvershieldLayer> OvershieldLayers => _overshield.Values.Select(v => v.Layer);
@@ -32,15 +31,24 @@ public sealed partial class World
     public IReadOnlyList<OvershieldLayer> OvershieldStartedThisTick => _overshieldStarted;
     public IReadOnlyList<(OvershieldLayer Layer, string Why)> OvershieldEndedThisTick => _overshieldEnded;
 
+    partial void ExtrasRoundStarting()
+    {
+        foreach (var (id, current) in _overshield)
+        {
+            if (_players.TryGetValue(id, out var player) && player.Alive)
+            {
+                float lost = MathF.Max(0f, current.LastShield - player.Shield);
+                float left = MathF.Max(0f, current.Layer.Left - lost);
+                _players[id] = player with { Shield = MathF.Max(0f, player.Shield - left) };
+            }
+            _overshieldEnded.Add((current.Layer, "round"));
+        }
+        _overshield.Clear();
+    }
+
     partial void OvershieldStep()
     {
         _overshieldStarted.Clear(); _overshieldEnded.Clear();
-        if (RoundsBegun != _overshieldRoundsSeen)
-        {
-            _overshieldRoundsSeen = RoundsBegun;
-            foreach (var v in _overshield.Values) _overshieldEnded.Add((v.Layer, "round"));
-            _overshield.Clear();   // the round's respawn gave everyone full armour
-        }
         _history.TryGetValue(Tick - 1, out var before);
         _overshieldIds.Clear();
         _overshieldIds.AddRange(_players.Keys);

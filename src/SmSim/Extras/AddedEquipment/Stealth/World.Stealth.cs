@@ -61,6 +61,7 @@ public sealed partial class World
                 if (!now.Alive) why = StealthEnd.Death;
                 else if (ShotThisTick(id)) { why = StealthEnd.Attack; attack = "shot"; }
                 else if (StealthRules.AttackStarted(was, now) is { } a) { why = StealthEnd.Attack; attack = a; }
+                else if (was.Rush == RushPhase.None && _rushes.Exists(rush => rush.Player == id)) { why = StealthEnd.Attack; attack = "rush"; }
                 else if (Tick >= field.EndTick) why = StealthEnd.Expired;
                 if (why is { } w) { _stealth.Remove(id); _stealthEnded.Add((field, w, attack)); }
             }

@@ -84,6 +84,40 @@ public class OvershieldTests
         Assert.Empty(w.OvershieldLayers);
     }
 
+    [Theory]
+    [InlineData(0f, false)]
+    [InlineData(0f, true)]
+    [InlineData(0.5f, false)]
+    [InlineData(0.5f, true)]
+    public void Round_start_removes_only_the_bonus_before_carrying_or_respawning_the_player(float countdown, bool partial)
+    {
+        var w = new World(Extended, null, [new(Vector3.Zero, 0f), new(new Vector3(0f, 10f, 0f), MathF.PI), new(new Vector3(10f, 0f, 0f), 0f)])
+        {
+            Rules = new MatchRules { CountdownTime = countdown, FriendlyFire = true },
+        };
+        w.Spawn(1, 0, equipmentChoice: OvershieldItem);
+        w.Spawn(2, 0);
+        if (partial) Step(w, two: InputButtons.Fire);
+        float baseShield = w.Players[1].Shield;
+        if (partial) Assert.InRange(baseShield, 0.01f, 99.99f);
+        Activate(w);
+        if (partial)
+        {
+            Step(w, two: InputButtons.Fire);
+            Assert.InRange(Assert.Single(w.OvershieldLayers).Left, 0.01f, 99.99f);
+        }
+        Assert.Equal(MatchState.Warmup, w.State);
+        w.Spawn(3, 1);
+        Step(w);
+        Assert.Equal(countdown > 0f ? MatchState.Countdown : MatchState.Playing, w.State);
+        Assert.Equal(countdown > 0f ? 100f : baseShield, w.Players[1].Shield, 3);
+        Assert.Equal(countdown > 0f ? 1 : 0, w.Players[1].Grenades);
+        Assert.Empty(w.OvershieldLayers);
+        Assert.Equal("round", Assert.Single(w.OvershieldEndedThisTick).Why);
+        for (int k = 0; k < 330; k++) Step(w);
+        Assert.Equal(countdown > 0f ? 100f : baseShield, w.Players[1].Shield, 3);
+    }
+
     [Fact]
     public void One_per_life_no_charge_back_and_a_respawn_refills_it()
     {
