@@ -27,7 +27,7 @@ public class FirstShotIsolationTests
     public void The_extended_and_warfront_hashes_move_once()
     {
         var d = new SimConfig();
-        Assert.Equal(0x009B1D5C9042C41EUL, (d with { Extras = ContentExtras.All }).Hash());   // plasma-vent-1206: the vent-anywhere-1206 line (0x83CD3088C14AC06CUL before); move fire (FirstShot.Version 2, 2026-12-01) on top of death screen M3b, recaptured on test/merge-batch-1203 (0xE04C2E8BCC56FC47 with M3b alone, 0x29E657BE51405239 with move fire alone); 0x141DC5B87E297792 before the flag; barrel-shots-1213 recapture (was 0x1EAED81BA03ADF43); barrel-shots-1213 measured-table recapture (was 0xD8406585E8797285)
+        Assert.Equal(0xEE4282E206EB2C8EUL, (d with { Extras = ContentExtras.All }).Hash());   // stims-1213 T2: the added equipment's hash block (0x009B1D5C9042C41EUL before); plasma-vent-1206: the vent-anywhere-1206 line (0x83CD3088C14AC06CUL before); move fire (FirstShot.Version 2, 2026-12-01) on top of death screen M3b, recaptured on test/merge-batch-1203 (0xE04C2E8BCC56FC47 with M3b alone, 0x29E657BE51405239 with move fire alone); 0x141DC5B87E297792 before the flag; barrel-shots-1213 recapture (was 0x1EAED81BA03ADF43); barrel-shots-1213 measured-table recapture (was 0xD8406585E8797285)
         Assert.NotEqual((d with { Extras = ContentExtras.All & ~ContentExtras.FirstShot }).Hash(), (d with { Extras = ContentExtras.All }).Hash());
         Assert.NotEqual((d with { Extras = ContentProfiles.WarfrontProfile & ~ContentExtras.FirstShot }).Hash(), (d with { Extras = ContentProfiles.WarfrontProfile }).Hash());
         Assert.True((d with { Extras = ContentExtras.All }).InstantFirstShot);

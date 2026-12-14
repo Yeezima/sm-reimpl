@@ -249,6 +249,18 @@ public sealed class CustomizationCatalog
     }
 
     /// <summary>
+    /// stims-1213 T2 (owner card "keep them"): item names of added content that are no install wargear but that a build with added content offers (Classic Extended's smoke grenade, stealth field
+    /// and overshield), with their slot. <see cref="IsForeignPick"/> treats them as the install's own, so a build or profile without them keeps such a saved pick as written instead of
+    /// repairing it to the default. Plain names, no added-content code (pinned against the added equipment's own names in its tests).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> ReservedAddedItems = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["sr_mp_eq_smoke_grenade"] = "equipment",
+        ["sr_mp_eq_stealth_field"] = "equipment",
+        ["sr_mp_eq_overshield"] = "equipment",
+    };
+
+    /// <summary>
     /// Whether the stored pick <paramref name="neutralName"/> for <paramref name="slot"/> (the data's slot: "ranged" for a primary or second primary, "pistol", "melee", "equipment", "perk") is one this
     /// catalogue does not offer but another build's may: a wargear file of the install whose own slot is <paramref name="slot"/> and that no class of this catalogue lists in any slot or perk list. Such a pick is
     /// kept as written (docs/added-content.md "Picks of added content"). A name the install does not have (a typo), one of another slot (an autocannon in the melee slot, armour or a perk in an item slot),
@@ -256,7 +268,8 @@ public sealed class CustomizationCatalog
     /// </summary>
     public bool IsForeignPick(string neutralName, string slot)
     {
-        if (!InstallItems.TryGetValue(neutralName, out var own) || !own.Equals(slot, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!InstallItems.TryGetValue(neutralName, out var own) && !ReservedAddedItems.TryGetValue(neutralName, out own)) return false;
+        if (!own.Equals(slot, StringComparison.OrdinalIgnoreCase)) return false;
         bool Is(string name) => LoadoutIndices.Neutral(name).Equals(neutralName, StringComparison.OrdinalIgnoreCase);
         if (Perks.All.Any(p => Is(p.Name))) return false;
         foreach (var c in Perks.Classes)

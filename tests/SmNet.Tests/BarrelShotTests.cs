@@ -468,7 +468,7 @@ public class BarrelShotTests
         // (VentAnywhereTests' value).
         var off = new SimConfig { BarrelShots = false };
         Assert.Equal(0x204E87BE4E1A3A1EUL, off.Hash());
-        Assert.Equal(0x1EAED81BA03ADF43UL, (off with { Extras = ContentExtras.All }).Hash());
+        Assert.Equal(0x9C0AB19C504F4B9AUL, (off with { Extras = ContentExtras.All }).Hash());   // stims-1213 T2: the extended one carries the added equipment's hash block since (0x1EAED81BA03ADF43UL, 3716d6b5's, until then)
         Assert.Equal(0x4F982DFE8D7DFB35UL, (off with { Extras = ContentExtras.Musou }).Hash());
         Assert.Equal(0x759E145A11654BFBUL, (off with { Extras = ContentExtras.Orks }).Hash());
         Assert.Equal(0xECE1DF2ECE1F45C7UL, (off with { Extras = ContentExtras.Autocannon }).Hash());

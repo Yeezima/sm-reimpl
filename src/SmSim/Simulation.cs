@@ -1346,7 +1346,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
                 }
             }
             // A grenade released this tick (the throw spent it; a player who fell out of the level this tick throws nothing).
-            if (events.Threw && next.Alive && Loadouts.EquipmentIndex(Config, next) is var item and >= 0 && Loadouts.Equipment(Config, next)!.Stim is null)   // perks/inert-2: a stim launches nothing
+            if (events.Threw && next.Alive && Loadouts.EquipmentIndex(Config, next) is var item and >= 0 && !Loadouts.Equipment(Config, next)!.LaunchesNothing)   // perks/inert-2: a stim launches nothing; stims-1213 T2: nor does a self-use item
                 launches.Add((id, next, input, item, 0, Loadouts.Equipment(Config, next)!.Projectile, true, null));   // M43: the perk variant's projectile
             if (events.Detonate && next.Alive) detonations.Add(id);
             if (meleeHitStep > 0 && next.Alive) swings.Add((id, input, next, meleeHitStep, events.MeleeHeavy));
