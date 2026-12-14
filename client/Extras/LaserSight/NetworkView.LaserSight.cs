@@ -17,7 +17,7 @@ namespace SmClient;
 /// <item>The own laser: computed every frame from the frame's crosshair ray (<c>CenterRayTarget</c>) with the shot's own rule (<see cref="LaserSightRules.End"/>: the barrel rule against the drawn
 /// level and the drawn players), so it has no latency and matches what the server would resolve for that input.</item>
 /// <item>Other players' lasers: the server's ends (envelope tag 53, <see cref="LaserSightCodec"/>), relative to the holder, interpolated on the remote-interpolation timeline
-/// (<see cref="LaserSightTimeline"/>) and added to the holder's drawn position.</item>
+/// (<see cref="LaserSightTimeline"/>) and added to the holder's drawn position. In Classic, the newest snapshot can invalidate held samples when a player disappears.</item>
 /// <item>The beam starts at the drawn muzzle (<c>FxPlace</c> of the weapon's muzzle marker, the bore axis' locator). Level collision can shorten the beam. The dot stays at the selected endpoint.</item>
 /// <item>Look: a thin additive unshaded green beam and a camera-facing round dot with a soft round halo (smaller in the zoomed scope: <see cref="LaserSightRules.DotDiameters"/>), depth-tested (walls hide it). Not drawn without a drawn muzzle (lean bots, no weapon model).</item>
 /// </list>
@@ -27,6 +27,7 @@ public partial class NetworkView
 {
     readonly LaserSightTimeline _laserTimeline = new();
     readonly List<LaserSightWireEnd> _laserNow = new();
+    readonly List<int> _laserVisiblePlayers = new();
     ImmediateMesh? _laserSightMesh;
     LaserSightNode? _laserSightNode;
     bool _laserSightSurfaceOpen;
@@ -72,6 +73,12 @@ public partial class NetworkView
         if (probe) _laserProbeAt = _connectedFor;
         _laserSightDrawn = 0;
         int ownId = observer ? -1 : client.PlayerId;
+        bool checkVisibility = ContentProfiles.ClassicPvp(c.Extras) && !observer;
+        if (checkVisibility && client.LatestSnapshotTick > _laserTimeline.SnapshotTick)
+        {
+            client.CopyLatestSnapshotPlayerIds(_laserVisiblePlayers);
+            _laserTimeline.ObservePlayers(client.LatestSnapshotTick, _laserVisiblePlayers);
+        }
         _laserTimeline.At(_othersTick, _laserNow);
 
         // The own laser, from this frame's crosshair ray.
@@ -79,7 +86,8 @@ public partial class NetworkView
         {
             var input = new PlayerInput(0, 0f, 0f, me.Yaw, default, me.Pitch);
             if (!_bot && Spectate is null) { var (_, _, start, dir) = CenterRayTarget(me, c); input = input.WithShot(start, dir, Combat.EyePosition(me, c)); }
-            if (LaserSightRules.End(me, input, c, client.Collision, DrawnAimTargets) is { } end)
+            AimTargets targets = checkVisibility ? LaserSightDrawnAimTargets : DrawnAimTargets;
+            if (LaserSightRules.End(me, input, c, client.Collision, targets) is { } end)
             {
                 var drawn = DrawLaserSight(me, end, camera, pixel, fov);
                 if (probe && drawn is { } d)
@@ -109,6 +117,9 @@ public partial class NetworkView
         }
         if (_laserSightSurfaceOpen) _laserSightMesh.SurfaceEnd();
     }
+
+    float? LaserSightDrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float max) =>
+        DrawnAimTargets(origin, direction, max, _laserTimeline.PlayerVisible);
 
     /// <summary><c>--laser-probe</c>: the holder's feet, view yaw and pitch, the bearing and drop of the end from his eye (degrees), the sim muzzle and the drawn muzzle.</summary>
     string LaserProbeFrame(PlayerState h, Num.Vector3 end)

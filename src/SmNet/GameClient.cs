@@ -229,6 +229,12 @@ public sealed partial class GameClient
     uint _latestSnapshotTick;
     /// <summary>The server tick of the newest snapshot received (0 before the first).</summary>
     public uint LatestSnapshotTick => _latestSnapshotTick;
+    /// <summary>Copies the player IDs in the newest received snapshot, before render interpolation.</summary>
+    public void CopyLatestSnapshotPlayerIds(List<int> into)
+    {
+        into.Clear();
+        if (_snapshots.Count != 0) into.AddRange(_snapshots[^1].Players.Keys);
+    }
     /// <summary>
     /// The prediction offered to <see cref="Stims.Carry"/> for <paramref name="record"/>. A stim that ends within its item's cooldown keeps what Classic always did (the spread's, only when it was carried or
     /// disagreed): the record's cooldown alone gives its time. A stim that outlasts the cooldown (Musou's x3 stims; stims-1213: Classic Extended's 10 s / 12 s against 6 s, and the faithful Master-Crafted 7 s)

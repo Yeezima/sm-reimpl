@@ -282,6 +282,48 @@ public class LaserSightTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_newer_recipient_omission_hides_a_holder_even_if_the_render_clock_and_snapshot_lag()
+    {
+        var timeline = new LaserSightTimeline();
+        var output = new List<LaserSightWireEnd>();
+        var first = new LaserSightWireEnd(1, Vector3.One, LaserEndKind.World);
+        var second = new LaserSightWireEnd(2, Vector3.UnitX, LaserEndKind.Body);
+        timeline.ObservePlayers(99, [1, 2]);
+        timeline.Add(100, [first, second]);
+        timeline.Add(102, [first]);
+        timeline.Add(101, [first, second]); // late packet before the disappearance
+        timeline.At(100.5, output);
+        Assert.Equal(first, Assert.Single(output));
+        timeline.Add(104, [first, second]);
+        timeline.At(100.5, output);
+        Assert.Equal(first, Assert.Single(output)); // no return through the old visible interval
+        timeline.At(104, output);
+        Assert.Equal([first, second], output);
+    }
+
+    [Fact]
+    public void A_new_snapshot_disappearance_invalidates_older_endpoints_even_if_the_laser_transition_is_lost()
+    {
+        var timeline = new LaserSightTimeline();
+        var output = new List<LaserSightWireEnd>();
+        var aimedAtBody = new LaserSightWireEnd(1, Vector3.One, LaserEndKind.Body);
+        var open = new LaserSightWireEnd(1, 25 * Vector3.UnitY, LaserEndKind.None);
+        timeline.ObservePlayers(99, [1, 2]);
+        timeline.Add(100, [aimedAtBody]);
+        timeline.ObservePlayers(102, [1]);
+        timeline.Add(101, [aimedAtBody]);
+        timeline.At(101, output);
+        Assert.Empty(output);
+        timeline.Add(104, [open]);
+        timeline.At(101, output);
+        Assert.Equal(open, Assert.Single(output));
+        timeline.ObservePlayers(106, [1, 2]);
+        timeline.Add(107, [aimedAtBody]);
+        timeline.At(107, output);
+        Assert.Equal(aimedAtBody, Assert.Single(output));
+    }
+
+    [Fact]
     public void The_timeline_forgets_its_sections_when_the_server_clock_restarts()
     {
         // Review F6: a restarted clock (as TfwClientState.RestartTicks): the new sections are kept, the old ones dropped.

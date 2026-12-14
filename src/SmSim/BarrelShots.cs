@@ -262,12 +262,14 @@ public sealed partial record SimConfig
 public sealed partial class World
 {
     /// <summary>The bodies a shooter's aim ray stops on: every other living player as the shooter saw them (<c>SeenAt</c>), allies included (hit volumes are physical).</summary>
-    AimTargets ShotTargets(int shooter, IReadOnlyDictionary<int, PlayerState> seen, IReadOnlyDictionary<int, FlightView> flight) => (origin, direction, maxDistance) =>
+    AimTargets ShotTargets(int shooter, IReadOnlyDictionary<int, PlayerState> seen, IReadOnlyDictionary<int, FlightView> flight,
+        Func<PlayerState, bool>? visible = null) => (origin, direction, maxDistance) =>
     {
         float? best = null;
         foreach (var (id, then) in seen)
         {
             if (id == shooter || !then.Alive || !_players.TryGetValue(id, out var now) || !now.Alive) continue;
+            if (visible is not null && !visible(then)) continue;
             var (zone, distance) = Combat.HitTest(origin, direction, then.Position, BodyOf(id, then, flight), maxDistance, then.Yaw);
             if (zone != HitZone.None && distance <= maxDistance && (best is null || distance < best)) best = distance;
         }

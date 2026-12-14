@@ -76,12 +76,12 @@ public partial class NetworkView
                      $"(lists heard {SmokeListsHeard}, sight blocks {SmokeSightBlocks})");
     }
 
-    partial void SmokeDetonationFx(ProjectileView d, ref bool handled)
+    partial void SmokeDetonationFx(ProjectileView detonation, ref bool handled)
     {
-        if (_config is null || !d.Thrown || d.Weapon < 0 || d.Weapon >= _config.Thrown.Count || !AddedEquipmentRules.IsSmoke(_config.Thrown[d.Weapon])) return;
+        if (_config is null || !detonation.Thrown || detonation.Weapon < 0 || detonation.Weapon >= _config.Thrown.Count || !AddedEquipmentRules.IsSmoke(_config.Thrown[detonation.Weapon])) return;
         handled = true;
         SmokeDetonationsDrawn++;
-        if (_bot) GD.Print($"t {_connectedFor:F1} s: id {_client?.PlayerId} smoke: detonation of #{d.Id} at {d.Position.X:0.0},{d.Position.Y:0.0},{d.Position.Z:0.0} drawn as smoke (no blast)");
+        if (_bot) GD.Print($"t {_connectedFor:F1} s: id {_client?.PlayerId} smoke: detonation of #{detonation.Id} at {detonation.Position.X:0.0},{detonation.Position.Y:0.0},{detonation.Position.Z:0.0} drawn as smoke (no blast)");
         if (Lean || _gameSpace is null) return;
         _smokePop ??= MakeSmokePop();
         var player = new AudioStreamPlayer3D
@@ -90,7 +90,7 @@ public partial class NetworkView
             DopplerTracking = AudioStreamPlayer3D.DopplerTrackingEnum.Disabled,
         };
         AddChild(player);
-        player.GlobalPosition = ToGodot(d.Position);
+        player.GlobalPosition = ToGodot(detonation.Position);
         player.Finished += player.QueueFree;
         player.Play();
     }
