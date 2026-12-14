@@ -196,6 +196,12 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.Loadout.cs", "ExtrasPickerBusy"),       // PickerBusy ors in an added content's own panel that takes the game's input (Warfront W5c: the card picker, the squad panel)
         ("client/NetworkView.cs", "ExtrasExit"),                    // NetworkView.ExtrasExit(), first in _ExitTree: weather clears its static link (WeatherClientLink) so no later view keeps the grade or the F6 section
         ("client/LightingGradeView.cs", "ExtrasGrade"),             // LightingGradeView.ExtrasGrade(ref LightingGrade), once a frame before the identity check: added content's weather look is multiplied into the player's lighting preset (weather W1)
+        // visuals-overhaul-1213 A1 (docs/added-content.md section 20): the enhanced look, each implemented once in client/Extras/Visuals.
+        ("client/VisualOverhaul.cs", "ExtrasOverhaulPart"),        // VisualOverhaul.ExtrasOverhaulPart(Part, ref bool), in PartOn: the enhanced look turns on the V1-V9 parts whose toggles are on
+        ("client/MapLightingView.cs", "ExtrasLookOverrides"),      // MapLightingView.ExtrasLookOverrides(Dictionary), in MergeOverrides: the enhanced look's constants over V1-V9, under --look-set
+        ("client/NetworkView.MapLoad.cs", "ExtrasMapLooking"),     // NetworkView.ExtrasMapLooking(string), in Stage2Visuals before the map is drawn and lit: the style resolved for this match
+        ("client/NetworkView.MapLoad.cs", "ExtrasMapLooked"),      // NetworkView.ExtrasMapLooked(string, MapContent, CollisionWorld, MapScene?), after V1-V9: the far haze, grain, vignette and rim light
+        ("client/PerfProbe.cs", "ExtrasPerfAb"),                   // PerfProbe.ExtrasPerfAb(string, bool, ref bool), in AbSet: --perf-ab visuals and haze (test aid)
         ("client/FrontEnd/OptionsView.cs", "ExtrasGraphicsRows"),   // OptionsView.ExtrasGraphicsRows(), after the Lighting preset row: added content's own graphics rows (weather W2: the storm lightning choice, REDUCED or FULL; client only)
         ("client/FrontEnd/OptionsView.cs", "ExtrasInterfaceRows"),   // OptionsView.ExtrasInterfaceRows(), after the INTERFACE rows: added content's own interface rows (Warfront: RESET PROGRESSION, owner 2026-11-25; client only)
         ("client/DevToolsPanel.cs", "ExtrasPanelBuild"),            // DevToolsPanel.ExtrasPanelBuild(VBoxContainer), after the TIME section: added content's own section in the F6 panel (weather W1: the Weather buttons)

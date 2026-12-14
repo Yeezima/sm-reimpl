@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace SmClient;
@@ -24,10 +25,41 @@ namespace SmClient;
 /// Every value is **ours** (tuned by eye on the matched preview views) and a provisional approximation; <c>--look-set</c> still wins over each.
 /// The Compatibility renderer gets V3 to V7 (it has no auto exposure, SSAO, SSIL or volumetric fog).
 /// </summary>
-public static class VisualOverhaul
+public static partial class VisualOverhaul
 {
-    /// <summary><c>--visual-overhaul on|off</c> (default off).</summary>
-    public static bool On { get; } = Parse();
+    /// <summary>The proposal's items as switchable parts (visuals-overhaul-1213: the enhanced look turns each on through <see cref="ExtrasOverhaulPart"/>, one settings toggle per part).</summary>
+    public enum Part
+    {
+        /// <summary>V1.</summary>
+        EyeAdaptation,
+        /// <summary>V2.</summary>
+        ContactShading,
+        /// <summary>V3.</summary>
+        SharpShadows,
+        /// <summary>V4, V5, V6 and V8.</summary>
+        Clarity,
+        /// <summary>V7.</summary>
+        SmogSky,
+        /// <summary>V9.</summary>
+        FinerSmog,
+    }
+
+    /// <summary><c>--visual-overhaul on|off</c> (default off): every part.</summary>
+    static readonly bool Flag = Parse();
+
+    /// <summary>Whether a part is on: <c>--visual-overhaul on</c>, or added content's enhanced look (an extras-disabled build: the flag alone).</summary>
+    public static bool PartOn(Part part)
+    {
+        bool on = Flag;
+        ExtrasOverhaulPart(part, ref on);   // EXTRAS-HOOK: the enhanced look's toggles (client/Extras/Visuals)
+        return on;
+    }
+
+    /// <summary>Added content's enhanced look (visuals-overhaul-1213): sets <paramref name="on"/> for the parts its style and toggles turn on.</summary>
+    static partial void ExtrasOverhaulPart(Part part, ref bool on);
+
+    /// <summary>Whether any part is on.</summary>
+    public static bool On => Flag || Enum.GetValues<Part>().Any(PartOn);
 
     static bool Parse()
     {
@@ -49,20 +81,36 @@ public static class VisualOverhaul
     /// <summary>
     /// The lighting constants the overhaul sets (see <see cref="MapLightingView.V"/>; the look's values below, <c>--look-set</c> above). Empty when off.
     /// </summary>
-    public static IReadOnlyDictionary<string, float> LookOverrides => On ? Constants : Empty;
-
-    static readonly Dictionary<string, float> Empty = new();
-
-    static readonly Dictionary<string, float> Constants = new(StringComparer.OrdinalIgnoreCase)
+    public static IReadOnlyDictionary<string, float> LookOverrides
     {
-        // V2: contact shading over a larger scale (under consoles, in the hall's corners, under the containers) and a little on direct light;
-        // the indirect bounce reaches further and a little stronger (warm sunlit floors fill the shade).
+        get
+        {
+            var d = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            if (PartOn(Part.ContactShading)) foreach (var (k, v) in V2) d[k] = v;
+            if (PartOn(Part.SharpShadows)) foreach (var (k, v) in V3) d[k] = v;
+            if (PartOn(Part.SmogSky)) foreach (var (k, v) in V7) d[k] = v;
+            return d;
+        }
+    }
+
+    // V2: contact shading over a larger scale (under consoles, in the hall's corners, under the containers) and a little on direct light;
+    // the indirect bounce reaches further and a little stronger (warm sunlit floors fill the shade).
+    static readonly Dictionary<string, float> V2 = new(StringComparer.OrdinalIgnoreCase)
+    {
         ["ssao.radius"] = 2.4f, ["ssao.power"] = 1.8f, ["ssao.detail"] = 0.8f, ["ssao.light"] = 0.3f, ["ssao.channel"] = 0.5f,
         ["ssil.radius"] = 9f, ["ssil.int"] = 2.6f,
-        // V3: first cascade 3 % of the data's 400 m (12 m: the player and the next cover in the sharpest map), second 10 %, less blur.
-        // V7: the depth fog and the volumetric smog cover less of the sky background (M42 0.35 and 0.1), so the smoke banks read; the horizon haze stays.
-        ["fog.sky"] = 0.15f, ["vf.sky"] = 0.04f,
+    };
+
+    // V3: first cascade 3 % of the data's 400 m (12 m: the player and the next cover in the sharpest map), second 10 %, less blur.
+    static readonly Dictionary<string, float> V3 = new(StringComparer.OrdinalIgnoreCase)
+    {
         ["sh.s1"] = 0.03f, ["sh.s2"] = 0.1f, ["sh.s3"] = 0.35f, ["sh.blur"] = 0.8f,
+    };
+
+    // V7: the depth fog and the volumetric smog cover less of the sky background (M42 0.35 and 0.1), so the smoke banks read; the horizon haze stays.
+    static readonly Dictionary<string, float> V7 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["fog.sky"] = 0.15f, ["vf.sky"] = 0.04f,
     };
 
     /// <summary>A constant: the overhaul's own value unless <c>--look-set</c> names it (through <see cref="MapLightingView.V"/>).</summary>
@@ -74,7 +122,7 @@ public static class VisualOverhaul
     /// </summary>
     public static string? ApplyViewport(Viewport viewport)
     {
-        if (!On) return null;
+        if (!PartOn(Part.Clarity)) return null;
         viewport.AnisotropicFilteringLevel = Viewport.AnisotropicFiltering.Anisotropy16X;   // V4
         viewport.UseDebanding = true;                                                           // V5
         // V6: the limiter raises the roughness where normals change faster than a pixel; amount and limit up from M40-T7's 0.25 and 0.18.
@@ -91,19 +139,19 @@ public static class VisualOverhaul
     {
         if (!On) return null;
         var parts = new List<string>();
-        if (camera is not null && !SafeMode.Compatibility && K("ae.on", 1f) > 0.5f)
+        if (camera is not null && !SafeMode.Compatibility && PartOn(Part.EyeAdaptation) && K("ae.on", 1f) > 0.5f)
         {
             camera.Attributes = EyeAdaptation();
             parts.Add($"eye adaptation (x{1f / K("ae.cut", 0.8f):0.##} down to x{K("ae.boost", 1.5f):0.##} up)");
         }
-        if (environment?.Sky?.SkyMaterial is ShaderMaterial sky && K("sky.smog", 1f) > 0f && sky.Shader is { } shader && shader.Code.Contains("uniform vec3 bounce", StringComparison.Ordinal))
+        if (PartOn(Part.SmogSky) && environment?.Sky?.SkyMaterial is ShaderMaterial sky && K("sky.smog", 1f) > 0f && sky.Shader is { } shader && shader.Code.Contains("uniform vec3 bounce", StringComparison.Ordinal))
         {
             // V7: the same sky shader plus the smoke banks; its uniforms keep their values (same names), the blender keeps setting them.
             sky.Shader = SmogSky ??= new Shader { Code = SmogSkyCode(shader.Code) };
             sky.SetShaderParameter("smog_amount", K("sky.smog", 1f));
             parts.Add("smog sky");
         }
-        if (environment is not null && environment.VolumetricFogEnabled && !SafeMode.Compatibility)
+        if (PartOn(Part.FinerSmog) && environment is not null && environment.VolumetricFogEnabled && !SafeMode.Compatibility)
         {
             // V9: a denser froxel grid than M42 medium's 96 x 64 (high keeps its own 160 x 96).
             if (MapLightingView.Preset == MapLightingView.LightingPreset.Medium)

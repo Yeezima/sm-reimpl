@@ -167,6 +167,12 @@ public partial class NetworkView
     /// <summary>Hook for added content (Mapmaker, docs/mapmaker.md "Look in play"): on the worker, for a generated map, reads the scene of the Classic map whose look the map is drawn with. Implemented in an <c>Extras/</c> folder.</summary>
     partial void ExtrasMapLook(string name);
 
+    /// <summary>Hook for added content (visuals-overhaul-1213): on the main thread before the map is drawn and lit; the enhanced look resolves its style for this match (client/Extras/Visuals).</summary>
+    partial void ExtrasMapLooking(string name);
+
+    /// <summary>Hook for added content (visuals-overhaul-1213): after the map's look, lighting and V1-V9 are applied; the far haze, rim light, grain and vignette (client/Extras/Visuals).</summary>
+    partial void ExtrasMapLooked(string name, MapContent map, SmSim.CollisionWorld world, MapScene? scene);
+
     /// <summary>
     /// The map's original lighting, shared by the Classic view and a custom map drawn with a Classic map's look (Mapmaker): the sun, the ambient and fog, the environment regions and the colour grade of
     /// <paramref name="scene"/> applied to this view's sun and environment, with the placed lights added to the game space. A failure leaves the provisional look and a note (the half-built lights were freed by Apply).
@@ -225,6 +231,8 @@ public partial class NetworkView
         string? visualsError = s.SceneError;
         MapView? view = null;
         bool extrasDrawn = false;
+        ExtrasMapLooking(name);   // EXTRAS-HOOK (visuals-overhaul-1213): the enhanced look's style for this match (client/Extras/Visuals)
+        MapLightingView.RefreshOverrides();   // the look constants again: a changed visual style or content profile counts from this map on
         if (s.Generated) ExtrasMapVisuals(name, map, ref extrasDrawn);   // EXTRAS-HOOK: draws the generated map (and its look) instead of MapScene.Load
         string lightingNote = "lighting: provisional approximation (warm sun, fog, SSAO)";
         var visualNotes = new List<string>();
@@ -285,6 +293,7 @@ public partial class NetworkView
             : $"map {name}: collision geometry only, placeholder grey (visuals failed: {visualsError})";
         GD.Print($"{_mapNote}; collision {collisionMs} ms, total {watch.ElapsedMilliseconds} ms");
         if (VisualOverhaul.ApplyWorld(_camera, _environment) is { } overhaulNote) GD.Print(overhaulNote);   // visual-overhaul proposal (--visual-overhaul on; default off)
+        ExtrasMapLooked(name, map, world, s.Scene);   // EXTRAS-HOOK (visuals-overhaul-1213): the far haze, rim light, grain and vignette of the enhanced look (client/Extras/Visuals)
         s.VisualsDoneMs = watch.ElapsedMilliseconds;
         return null;
     }
