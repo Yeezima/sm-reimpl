@@ -284,7 +284,7 @@ public partial class NetworkView : Node3D
             GD.Print($"content: {ContentProfiles.Describe(content)}");
             MemStep("start"); var tuning = GameplayTuning.LoadForMatch(_gameDir, content, OrkData, OS.GetCmdlineUserArgs().Contains(ServerLaunch.OldBolterPerksSwitch), OS.GetCmdlineUserArgs().Contains(GameplayTuning.OldStimLifetimeSwitch)); MemStep("tuning");   // b4: --old-bolter-perks; stims-1213: --old-stim-lifetime (the server needs both too: config hash)
             _config = WithPlayerCollisionArg(tuning.Config);   // sim/player-collision: --no-player-collision (NetworkView.Bodies.cs)
-            _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(_config));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
+            _config = WithOrkSwingTrackingArg(WithAerialTackleRestoredArg(WithSprintRampArg(_config)));   // musou/no-aerial-tackle restore switch (NetworkView.AerialTackle.cs)
             SoundSystem.SetClassicMatch(SmClient.ImpactRules.PlayerHitFxRules.Classic(MatchExtras));   // item 5 review nit: Master's limiter ceiling for this profile from the start (the loading screen), not only from the first sound frame
             _tuningSource = tuning.Placeholders.Any(p => p is nameof(SimConfig.Damage) or nameof(SimConfig.ClipSize) or nameof(SimConfig.HealthMax) or nameof(SimConfig.MeleeSteps) or nameof(SimConfig.Classes))
                 ? "partly placeholders (see server log)" : "from the install";
@@ -916,6 +916,7 @@ public partial class NetworkView : Node3D
     void UpdateProjectiles()
     {
         if (_client is null || _config is null || _projectileRoot is null) return;
+        GrenadeReliabilityFrame();   // grenade-reliability-1214 (NetworkView.GrenadeReliability.cs)
         var live = _liveProjectiles;   // M40-T9: reused every frame
         live.Clear();
         foreach (var q in _frameProjectiles)   // fetched once per frame in HipFireOthers
@@ -943,6 +944,7 @@ public partial class NetworkView : Node3D
             var drawn = BarrelDrawn(q);   // fx/barrel-origin: leaves the barrel, joins the server's path within 3 m (NetworkView.Barrel.cs)
             node.Position = new Vector3(drawn.X, drawn.Y, drawn.Z);
             GrenadeTumble(node, q, material is null);   // feel/grenades-quickdraw: a grenade model rolls with its travel (NetworkView.Grenades.cs)
+            GrenadeGlowFrame(q, node.Position);   // grenade-reliability-1214: the coloured glow no cap can refuse (NetworkView.GrenadeReliability.cs)
             // M25b: with the original trail drawing it, the placeholder ball stays only for grenades (their model is not drawn yet).
             Ph("projectiles: effects");
             bool trail = FxProjectile(q, ToGodot(drawn));
@@ -957,6 +959,7 @@ public partial class NetworkView : Node3D
             var node = _projectileNodes[id];
             node.Visible = false;
             GrenadeForget(id, node);
+            GrenadeGlowForget(id);   // grenade-reliability-1214
             FxProjectileGone(id);
             BarrelForget(id);
             _projectileNodes.Remove(id);
@@ -970,6 +973,7 @@ public partial class NetworkView : Node3D
             _detonationsSeen++;
             if (d.Stage > 0) _chargedDetonationsSeen++;
             if (d.Thrown) _thrownDetonationsSeen++;
+            GrenadeBlastSeen(d);   // grenade-reliability-1214: the per-client count, alive or dead (NetworkView.GrenadeReliability.cs)
             var weapon = !d.Thrown && d.Weapon >= 0 && d.Weapon < _config.Weapons.Count ? _config.Weapons[d.Weapon] : null;
             var spec = Shots.ProjectileOf(_config, d.Weapon, d.Stage, d.Thrown);
             var splashes = spec?.AllSplashes.ToList() ?? [];

@@ -73,8 +73,16 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
                 WeaponSwitchTime = OwnerQuickdrawTime, QuickdrawSwitch = true,
                 ThrowRelease = config.ThrowRelease * OwnerThrowReleaseScale, ThrowDuration = config.ThrowRelease * OwnerThrowReleaseScale,
             };
+        if (ownerFeel && !OldSprintRamp)   // sprint-ramp-1213 (the owner, 2026-12-13): the sprint climbs on to 1.5x over about 2 s (off in Musou Mode alone: SprintRamp.Active)
+            config = config with { SprintRamp = SprintRampSpec.Owner };
         return new GameplayTuning(config, $"{BlueprintPackage}: {MarineBlueprint}", placeholders, notes) { Melee = melee, Classes = classes };
     }
+
+    /// <summary>
+    /// sprint-ramp-1213 restore switch: <c>SM_OLD_SPRINT_RAMP=1</c> in the environment (server, client and bots alike; inherited by a hosted server, its rotation children and <c>bots.cmd</c>'s
+    /// clients) loads no ramp (<see cref="SimConfig.SprintRamp"/> null): today's sprint and config hash. The server's <c>--old-sprint-ramp</c> and the client's do the same per process.
+    /// </summary>
+    public static readonly bool OldSprintRamp = Environment.GetEnvironmentVariable("SM_OLD_SPRINT_RAMP") == "1";
 
     /// <summary>
     /// Ork O5: the Ork balance every networked server and client loads (<c>smserver</c>, the client's <c>--connect</c>): the Ork Boy plays, in

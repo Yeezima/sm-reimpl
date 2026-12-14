@@ -531,6 +531,7 @@ public sealed partial class GameServer
     void JoinSpectator(int connection, Peer peer, Hello h)
     {
         peer.Spectator = true;
+        peer.Bot = h.Bot;   // spectator-devtools-1214: a bot spectator stays a bot (it never commands the developer tools); every other use of the flag already skips spectators
         peer.Name = $"Spectator {peer.PlayerId}";
         var a = peer.Appearance;   // it may query the others' looks and pull their emblems like a player; it has no look of its own
         a.Chunks = new TokenBucket(_options.MaxServedChunksPerSecond, _options.MaxServedChunksPerSecond);
@@ -750,6 +751,7 @@ public sealed partial class GameServer
         foreach (var shot in World.LastShots) if (shot.Projectile == 0) _pendingShots.Add(shot);
         if (_pendingShots.Count > MaxPendingShots) _pendingShots.RemoveRange(0, _pendingShots.Count - MaxPendingShots);
         NotePickups();   // fidelity gap 1 (GameServer.Pickups.cs)
+        KeepThrownDetonationsTick();   // grenade-reliability-1214: thrown detonations stay on the wire longer (GameServer.GrenadeWire.cs)
         Stepped?.Invoke(World);
     }
 
@@ -816,26 +818,48 @@ public sealed partial class GameServer
     public static ProjectileView[] ProjectilesFor(World world, Vector3 viewer) => ProjectilesFor(world.Projectiles, world.RecentDetonations, viewer);
 
     /// <summary>As above from explicit lists (projectiles oldest first, detonations oldest first).</summary>
-    public static ProjectileView[] ProjectilesFor(IReadOnlyList<ProjectileState> projectiles, IReadOnlyList<DetonationEvent> detonations, Vector3 viewer)
+    public static ProjectileView[] ProjectilesFor(IReadOnlyList<ProjectileState> projectiles, IReadOnlyList<DetonationEvent> detonations, Vector3 viewer) =>
+        ProjectilesFor(projectiles, detonations, viewer, 0, null);
+
+    /// <summary>
+    /// grenade-reliability-1214 (review R1): as above, but with a thrown detonation kept on the wire past the simulation's memory (<see cref="WireDetonations"/>) a kept one no longer pushes a nearby
+    /// live grenade out of the record cap. The order: detonations of the last <see cref="World.DetonationMemoryTicks"/> ticks before <paramref name="tick"/> (newest first, as before); then live
+    /// projectiles <paramref name="nearReach"/> names near (its reach in metres, 0: not), nearest first; then the older kept detonations (newest first); then every other projectile, nearest first.
+    /// <paramref name="nearReach"/> null: the order of before (every detonation first).
+    /// </summary>
+    public static ProjectileView[] ProjectilesFor(IReadOnlyList<ProjectileState> projectiles, IReadOnlyList<DetonationEvent> detonations, Vector3 viewer, uint tick, Func<ProjectileState, float>? nearReach)
     {
         if (projectiles.Count == 0 && detonations.Count == 0) return [];
         var views = new List<ProjectileView>(Protocol.MaxSnapshotProjectiles);
         var listed = new HashSet<int>();
-        for (int i = detonations.Count - 1; i >= 0 && views.Count < Protocol.MaxSnapshotProjectiles; i--)
+        bool Fresh(DetonationEvent d) => nearReach is null || tick - d.Tick < World.DetonationMemoryTicks;
+        void AddDetonations(bool fresh)
         {
-            var d = detonations[i];
-            if (!listed.Add(d.Projectile & 0xFFFF)) continue;
-            views.Add(new ProjectileView(d.Projectile & 0xFFFF, d.Weapon, d.Stage, d.Position, ProjectileFlags.Detonated | (d.Thrown ? ProjectileFlags.Thrown : 0) | (d.Thrown && d.Upgraded ? ProjectileFlags.Upgraded : 0)));
+            for (int i = detonations.Count - 1; i >= 0 && views.Count < Protocol.MaxSnapshotProjectiles; i--)
+            {
+                var d = detonations[i];
+                if (Fresh(d) != fresh || listed.Contains(d.Projectile & 0xFFFF)) continue;
+                listed.Add(d.Projectile & 0xFFFF);
+                views.Add(new ProjectileView(d.Projectile & 0xFFFF, d.Weapon, d.Stage, d.Position, ProjectileFlags.Detonated | (d.Thrown ? ProjectileFlags.Thrown : 0) | (d.Thrown && d.Upgraded ? ProjectileFlags.Upgraded : 0)));
+            }
         }
-        if (views.Count == Protocol.MaxSnapshotProjectiles || projectiles.Count == 0) return views.ToArray();
-        foreach (var q in projectiles.OrderBy(q => Vector3.DistanceSquared(q.Position, viewer)).ThenBy(q => q.Id))
+        void AddProjectile(ProjectileState q)
         {
-            if (views.Count >= Protocol.MaxSnapshotProjectiles) break;
-            if (!listed.Add(q.Id & 0xFFFF)) continue;
+            if (views.Count >= Protocol.MaxSnapshotProjectiles || !listed.Add(q.Id & 0xFFFF)) return;
             var flags = q.Motion switch { ProjectileMotion.Stuck => ProjectileFlags.Stuck, ProjectileMotion.Attached => ProjectileFlags.Attached, _ => ProjectileFlags.None };
             views.Add(new ProjectileView(q.Id & 0xFFFF, q.Weapon, q.Stage, q.Position, flags | (q.Thrown ? ProjectileFlags.Thrown : 0) | (q.Thrown && q.Upgraded ? ProjectileFlags.Upgraded : 0)));
-
         }
+        AddDetonations(fresh: true);
+        if (views.Count == Protocol.MaxSnapshotProjectiles) return views.ToArray();
+        var byDistance = projectiles.Count == 0 ? [] : projectiles.OrderBy(q => Vector3.DistanceSquared(q.Position, viewer)).ThenBy(q => q.Id).ToList();
+        if (nearReach is not null)
+            foreach (var q in byDistance)
+            {
+                float reach = nearReach(q);
+                if (reach > 0f && Vector3.Distance(q.Position, viewer) <= reach) AddProjectile(q);
+            }
+        if (nearReach is not null) AddDetonations(fresh: false);
+        foreach (var q in byDistance) AddProjectile(q);
         return views.ToArray();
     }
 
@@ -918,8 +942,8 @@ public sealed partial class GameServer
             // N2 F3: the shared encodings are only shortcuts; one that throws is logged and this tick's recipients each build their own (no recipient is dropped for it).
             var prepared = _peers.Count > 1 && players.Length is > 0 and <= Protocol.MaxMatchPlayers
                 ? SharedOrNull("snapshot shared records", () => { PrepareHookForTests?.Invoke(); return Protocol.PrepareSnapshotPlayers(players); }) : null;
-            // With at most one live projectile, distance cannot affect the ordering.
-            var sharedProjectiles = World.Projectiles.Count <= 1 ? SharedOrNull("snapshot shared projectiles", () => ProjectilesFor(World, Vector3.Zero)) : null;
+            // With at most one live projectile, distance cannot affect the ordering (unless kept grenade detonations are listed: then a near grenade ranks above them per recipient, review R1).
+            var sharedProjectiles = World.Projectiles.Count <= 1 && _keptDetonations.Count == 0 ? SharedOrNull("snapshot shared projectiles", () => WireProjectilesFor(Vector3.Zero)) : null;
             var match = MatchOf(World, PickedMap is not null);
             var points = PointsOf(World);
             foreach (var (connection, peer) in _peers)
@@ -960,7 +984,7 @@ public sealed partial class GameServer
         int lean = 0;
         ExtrasSnapshotRecords(peer.PlayerId, viewer, points.Length, ref records, ref lean);   // EXTRAS-HOOK (protocol 94): Warfront picks and orders its players for this recipient and sends its AI Marines lean
         var snapshot = new Snapshot(World.Tick, peer.LastAppliedFromClient, lead, records, Self: peer.PlayerId,
-            Projectiles: sharedProjectiles ?? ProjectilesFor(World, viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
+            Projectiles: sharedProjectiles ?? WireProjectilesFor(viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
             Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean);
         _transport.Send(connection, Protocol.WriteSnapshot(snapshot, prepared));
         if (kills.Length != 0 || peer.KillInfoTail.Count != 0) SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)

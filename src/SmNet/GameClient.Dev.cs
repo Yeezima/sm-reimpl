@@ -35,21 +35,25 @@ public sealed partial class GameClient
     /// <summary>The own predicted state after a step with the developer tools' top-up applied the way the server applies it after its tick (no change without flags).</summary>
     PlayerState DevTopUp(PlayerState s) => _dev is null ? s : DevTools.TopUp(s, _config, DevPredicted);
 
-    /// <summary>Sends a developer-tools request (one datagram, unacknowledged: the panel shows the server's state, so a lost click shows as no change). False, and nothing sent, unless connected as a player.</summary>
+    /// <summary>
+    /// Sends a developer-tools request (one datagram, unacknowledged: the panel shows the server's state, so a lost click shows as no change). False, and nothing sent, unless connected; a spectator
+    /// (spectator-devtools-1214, owner 2026-12-14) sends only the requests that need no body (<see cref="DevSpectatorRules.SpectatorMay"/>).
+    /// </summary>
     public bool SendDevCommand(DevCommandKind kind, byte argument, bool value, int extra = 0)
     {
-        if (Status != ClientStatus.Connected || _options.Observer) return false;
+        if (Status != ClientStatus.Connected || _options.Observer && !DevSpectatorRules.SpectatorMay(kind)) return false;
         _transport.Send(Protocol.Write(new DevCommand(_session, kind, argument, value, extra)));
         return true;
     }
 
     /// <summary>
     /// Host rules M2: sends the developer tools' NEW MATCH (<see cref="DevNewMatch"/>): the mode, the map (<paramref name="map"/>: the current one, a Classic map by <paramref name="mapName"/>, or a
-    /// map file by <paramref name="fileIndex"/> and <paramref name="fileCheck"/>), the host rules and the content profile. False, and nothing sent, unless connected as a player.
+    /// map file by <paramref name="fileIndex"/> and <paramref name="fileCheck"/>), the host rules and the content profile. False, and nothing sent, unless connected (a spectator may: it needs no body,
+    /// spectator-devtools-1214).
     /// </summary>
     public bool SendDevNewMatch(GameMode mode, DevMatchMap map, string mapName, byte fileIndex, int fileCheck, ContentExtras content, RuleSet rules)
     {
-        if (Status != ClientStatus.Connected || _options.Observer) return false;
+        if (Status != ClientStatus.Connected) return false;
         _transport.Send(Protocol.Write(new DevNewMatch(_session, mode, map, mapName, fileIndex, fileCheck, content, RuleSetCodec.Encode(rules))));
         return true;
     }
@@ -100,7 +104,7 @@ public sealed partial class GameClient
         CancelSyncs++;
     }
 
-    /// <summary>Sends cancel-table edits (one datagram per <see cref="Protocol.MaxCancelEntries"/> entries). False, and nothing sent, unless connected as a player.</summary>
+    /// <summary>Sends cancel-table edits (one datagram per <see cref="Protocol.MaxCancelEntries"/> entries). False, and nothing sent, unless connected as a player (the cancel editor stays a player's, spectator-devtools-1214).</summary>
     public bool SendCancelEdit(DevCancelOp op, IReadOnlyList<CancelChange> changes)
     {
         if (Status != ClientStatus.Connected || _options.Observer) return false;
