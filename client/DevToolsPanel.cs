@@ -102,6 +102,15 @@ public partial class DevToolsPanel : CanvasLayer
 
     public bool IsOpen => _panel?.Visible == true;
 
+    /// <summary>
+    /// spectator-devtools-1214 (owner 2026-12-14; ours): the panel of a spectator (observer mode, protocol 46). It has every tool that needs no body; the ones that act on the own body (god mode,
+    /// KILL ME, TELEPORT) are hidden, and a script word for one of them is answered in the status line instead of sent (<see cref="DevSpectatorRules"/>; the server refuses them too).
+    /// </summary>
+    public bool Spectator { get; init; }
+
+    /// <summary>The status line's answer to an own-body tool pressed while spectating.</summary>
+    public const string SpectatorOwnBodyText = "Spectating: god mode, KILL ME and TELEPORT act on your own body and are for players only.";
+
     static readonly Color Blue = new(0.55f, 0.8f, 1f);
 
     public override void _Ready()
@@ -122,6 +131,7 @@ public partial class DevToolsPanel : CanvasLayer
 
         outer.AddChild(new Label { Text = "DEV TOOLS   (F6 or Esc closes)  -  local test server only", Modulate = new Color(0.95f, 0.8f, 0.3f) });
         outer.AddChild(new Label { Text = "Every effect is applied by the server; the controls show what it reports.", Modulate = new Color(0.7f, 0.7f, 0.7f), AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        if (Spectator) outer.AddChild(new Label { Text = "Spectating: the tools that act on your own body (god mode, KILL ME, TELEPORT) are hidden.", Name = "SpectatorNote", Modulate = new Color(0.7f, 0.7f, 0.7f), AutowrapMode = TextServer.AutowrapMode.WordSmart });
 
         var columns = new HBoxContainer();
         columns.AddThemeConstantOverride("separation", 24);
@@ -138,6 +148,7 @@ public partial class DevToolsPanel : CanvasLayer
         // devtools-god-custommap (protocol 95): the same protection for you alone; bots and the other players still take damage
         _god = new Godot.Button { Text = "God mode (me only)", TooltipText = "You take no damage (shots, blasts, your own grenades too, melee, charges), so nobody can execute you; hit reactions still play and KILL ME still works. Bots and other players still take damage.", Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 28), Name = "ToggleGod" };
         _god.Pressed += () => Send(DevCommandKind.SetGod, 0, !(_state()?.God ?? false));   // shows the server's state: it flips when the answer arrives
+        _god.Visible = !Spectator;   // spectator-devtools-1214: no body to protect
         left.AddChild(_god);
         Toggle(left, DevToolsFlags.FreezeBots, "Freeze bots", "Bots stand still, do not aim and do not fire.");
         Toggle(left, DevToolsFlags.InfiniteAmmo, "Infinite ammunition", "Clips, reserves and grenades never run out; no weapon heats up or overheats.");
@@ -176,8 +187,8 @@ public partial class DevToolsPanel : CanvasLayer
         ExtrasPanelMapRows(left);   // EXTRAS-HOOK: added content's own map rows under the MAP row (the Mapmaker: CUSTOM MAP, the saved map files)
         Header(left, "KILL");
         var kill = Row(left);
-        Button(kill, "KILL ME", () => Send(DevCommandKind.KillMe, 0, true), "A suicide: a death on the scoreboard; you respawn at once.");
-        kill.AddChild(new Label { Text = "  kill bots:" });
+        Button(kill, "KILL ME", () => Send(DevCommandKind.KillMe, 0, true), "A suicide: a death on the scoreboard; you respawn at once.").Visible = !Spectator;   // spectator-devtools-1214: no body to kill
+        kill.AddChild(new Label { Text = Spectator ? "kill bots:" : "  kill bots:" });
         Button(kill, "LOYALIST", () => Send(DevCommandKind.KillBots, 0, true), "Kills every Loyalist bot.");
         Button(kill, "CHAOS", () => Send(DevCommandKind.KillBots, 1, true), "Kills every Chaos bot.");
         Button(kill, "BOTH", () => Send(DevCommandKind.KillBots, 2, true), "Kills every bot.");
@@ -202,8 +213,9 @@ public partial class DevToolsPanel : CanvasLayer
             if (i >= 0 && i < _botChoices.Count) Send(DevCommandKind.KickBot, 0, true, _botChoices[i].PlayerId);
         }, "This bot leaves the match and does not rejoin.");
 
-        Header(right, "TELEPORT (you only)");
+        var tpHeader = Header(right, "TELEPORT (you only)");
         var tp = Row(right);
+        tpHeader.Visible = tp.Visible = !Spectator;   // spectator-devtools-1214: no body to move (a spectator's camera flies free)
         _teleport = new OptionButton { CustomMinimumSize = new Vector2(300, 0), TooltipText = "Spawn rooms, control points and the other living players." };
         tp.AddChild(_teleport);
         Button(tp, "GO", () =>
@@ -276,7 +288,12 @@ public partial class DevToolsPanel : CanvasLayer
         return count;
     }
 
-    static void Header(VBoxContainer into, string text) => into.AddChild(new Label { Text = text, Modulate = Blue });
+    static Label Header(VBoxContainer into, string text)
+    {
+        var label = new Label { Text = text, Modulate = Blue };
+        into.AddChild(label);
+        return label;
+    }
 
     static HBoxContainer Row(VBoxContainer into)
     {
@@ -313,16 +330,18 @@ public partial class DevToolsPanel : CanvasLayer
         _toggles[flag] = b;
     }
 
-    static void Button(Container into, string text, Action pressed, string? tip)
+    static Godot.Button Button(Container into, string text, Action pressed, string? tip)
     {
         var b = new Godot.Button { Text = text, TooltipText = tip ?? "" };
         b.Pressed += pressed;
         into.AddChild(b);
+        return b;
     }
 
     void Send(DevCommandKind kind, byte argument, bool value, int extra = 0)
     {
-        if (!_send(kind, argument, value, extra)) SetStatus("Not connected as a player.");
+        if (Spectator && !DevSpectatorRules.SpectatorMay(kind)) { SetStatus(SpectatorOwnBodyText); GD.Print($"devtools: {kind} not sent: spectating (it acts on the own body)"); return; }   // spectator-devtools-1214
+        if (!_send(kind, argument, value, extra)) SetStatus(Spectator ? "Not connected." : "Not connected as a player.");
     }
 
     /// <summary>

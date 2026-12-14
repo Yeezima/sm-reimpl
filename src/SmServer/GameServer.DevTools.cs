@@ -96,21 +96,32 @@ public sealed partial class GameServer
         if (_devRefusals.Add(why)) Log?.Invoke($"dev tools request ignored: {why} (logged once)");
     }
 
+    /// <summary>Test seam (spectator-devtools-1214): requests from a spectator refused because they need a body (god mode, kill me, teleport) or are the cancel editor's.</summary>
+    public int DevSpectatorRefusals { get; private set; }
+
     void Answer(DevNote note, string text = "") { _devNote = note; _devNoteText = text; _devNoteSerial++; _devDirty = true; }
 
     string _devNoteText = "";
 
     /// <summary>
-    /// The developer-tools gate every request passes (<see cref="DevToolsGate"/>; host rules M2: shared by <see cref="DevCommand"/> and <see cref="DevNewMatch"/>): the tools on, a loopback requester, a
-    /// player (never a bot or spectator) and, when <paramref name="limited"/>, the per-peer rate. False when the request is to be ignored (a too-fast one has been answered).
+    /// The developer-tools gate every request passes (<see cref="DevToolsGate"/>; host rules M2: shared by <see cref="DevCommand"/> and <see cref="DevNewMatch"/>): the tools on, a loopback requester, never
+    /// a bot, a spectator only for a request that needs no body (spectator-devtools-1214, <see cref="DevSpectatorRules"/>; <paramref name="kind"/> null: a NEW MATCH, which needs none) and, when
+    /// <paramref name="limited"/>, the per-peer rate. False when the request is to be ignored (a too-fast one has been answered).
     /// </summary>
-    bool DevRequestAllowed(int connection, Peer peer, bool limited)
+    bool DevRequestAllowed(int connection, Peer peer, bool limited, DevCommandKind? kind = null)
     {
         peer.LastHeard = _clock.Now;
         if (!DevToolsOn) { NoteDevRefused("this server was not started with --dev-tools on a loopback address"); return false; }
         var remote = _transport.EndPointOf(connection);
         if (!DevToolsGate.FromLoopback(remote)) { NoteDevRefused($"{remote?.Address} is not a loopback address"); return false; }
-        if (peer.Spectator || peer.Bot) return false;   // a bot (or a spectator) never commands the tools
+        if (peer.Bot) return false;   // a bot never commands the tools (a bot spectator neither)
+        if (peer.Spectator && kind is { } k && !DevSpectatorRules.SpectatorMay(k))
+        {
+            // spectator-devtools-1214 (owner 2026-12-14): a spectator has no body, so god mode, kill me and teleport (and the cancel editor's sync) stay a player's
+            DevSpectatorRefusals++;
+            NoteDevRefused($"a spectator's {k} request (it acts on the requester's own body, or is the cancel editor's)");
+            return false;
+        }
         // The rate limit counts real time: the server's clock stands still when paused, and a bucket on it would never refill (a pause that locks itself in). Changing the time scale is never limited.
         var real = _options.DevTools?.Clock?.Real.Now ?? _clock.Now;
         peer.DevRequests ??= new TokenBucket(DevRequestRate, DevRequestRate);
@@ -120,7 +131,7 @@ public sealed partial class GameServer
 
     void OnDevCommand(int connection, Peer peer, DevCommand cmd)
     {
-        if (!DevRequestAllowed(connection, peer, limited: cmd.Kind != DevCommandKind.SetTimeScale)) return;
+        if (!DevRequestAllowed(connection, peer, limited: cmd.Kind != DevCommandKind.SetTimeScale, cmd.Kind)) return;
         switch (cmd.Kind)
         {
             case DevCommandKind.SetFlag: SetDevFlag(peer, (DevToolsFlags)cmd.Argument, cmd.Value); break;
@@ -533,7 +544,10 @@ public sealed partial class GameServer
         SendDevStates();
     }
 
-    /// <summary>Sends the state to every player and bot on a loopback address (a bot takes the bot values and the time scale from it); protocol 95: each its own, since god mode is per player.</summary>
+    /// <summary>
+    /// Sends the state to every player, bot and (spectator-devtools-1214) spectator on a loopback address (a bot takes the bot values and the time scale from it; a spectator's panel shows it); protocol 95:
+    /// each its own, since god mode is per player.
+    /// </summary>
     void SendDevStates()
     {
         _devDirty = false;
@@ -542,8 +556,8 @@ public sealed partial class GameServer
         byte[]? shared = null;   // the packet of everyone not in god mode (most of them): built once
         foreach (var (connection, peer) in _peers)
         {
-            if (peer.Spectator || !DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) continue;
-            byte[] packet = World.IsDevGod(peer.PlayerId) ? Protocol.Write(DevStateNow(peer.PlayerId)) : shared ??= Protocol.Write(DevStateNow());
+            if (!DevToolsGate.FromLoopback(_transport.EndPointOf(connection))) continue;
+            byte[] packet = !peer.Spectator && World.IsDevGod(peer.PlayerId) ? Protocol.Write(DevStateNow(peer.PlayerId)) : shared ??= Protocol.Write(DevStateNow());
             _transport.Send(connection, packet);
         }
     }
