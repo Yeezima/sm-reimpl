@@ -204,6 +204,10 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.MapLoad.cs", "ExtrasMapLooking"),     // NetworkView.ExtrasMapLooking(string), in Stage2Visuals before the map is drawn and lit: the style resolved for this match
         ("client/NetworkView.MapLoad.cs", "ExtrasMapLooked"),      // NetworkView.ExtrasMapLooked(string, MapContent, CollisionWorld, MapScene?), after V1-V9: the far haze, grain, vignette and rim light
         ("client/PerfProbe.cs", "ExtrasPerfAb"),                   // PerfProbe.ExtrasPerfAb(string, bool, ref bool), in AbSet: --perf-ab visuals and haze (test aid)
+        // lowpoly-mode-1213 B1 (docs/added-content.md section 21): the low-poly look's effect rules, each implemented once in client/Extras/LowPoly/FxPlayer.LowPoly.cs.
+        ("client/FxPlayer.cs", "ExtrasEffectAllowed"),             // FxPlayer.ExtrasEffectAllowed(string, bool, ref bool), in Play after --fx-skip: the allow-list (decorative and ambient effects off)
+        ("client/FxPlayer.cs", "ExtrasDecalAllowed"),              // FxPlayer.ExtrasDecalAllowed(bool, ref bool), called in FxPlayer.Decals.cs DrawDecal: no bullet holes or scorches (glow decals stay)
+        ("client/FxPlayer.cs", "ExtrasFxLights"),                  // FxPlayer.ExtrasFxLights(ref int), in ApplyLights: the effects' pooled lights off
         ("client/FrontEnd/OptionsView.cs", "ExtrasGraphicsRows"),   // OptionsView.ExtrasGraphicsRows(), after the Lighting preset row: added content's own graphics rows (weather W2: the storm lightning choice, REDUCED or FULL; client only)
         ("client/FrontEnd/OptionsView.cs", "ExtrasInterfaceRows"),   // OptionsView.ExtrasInterfaceRows(), after the INTERFACE rows: added content's own interface rows (Warfront: RESET PROGRESSION, owner 2026-11-25; client only)
         ("client/DevToolsPanel.cs", "ExtrasPanelBuild"),            // DevToolsPanel.ExtrasPanelBuild(VBoxContainer), after the TIME section: added content's own section in the F6 panel (weather W1: the Weather buttons)

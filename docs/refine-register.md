@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5257 spec table rows: **3992 tagged**, 825 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
+Scanned 5269 spec table rows: **4003 tagged**, 825 not tagged (read from data with high confidence), 441 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 623 | 547 | 474 | 160 | 12 |
+| Movement (critical) | 634 | 558 | 474 | 170 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 5257 spec table rows: **3992 tagged**, 825 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3992** | 3655 | 2651 | 1199 | 37 |
+| **All areas** | **4003** | 3666 | 2651 | 1209 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2708 |
+| kind: ours | 2719 |
 | confidence: medium | 1340 |
 | confidence: low | 1191 |
 | notes: ours | 520 |
@@ -67,8 +67,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | notes: estimate | 486 |
 | kind: estimate | 285 |
 | confidence: none (low) | 120 |
+| notes: provisional | 116 |
 | kind: provisional | 114 |
-| notes: provisional | 106 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
 | section: provisional | 37 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (623)
+### Movement (gameplay-critical) (634)
 
 *Spec section: Extracted parameters*
 
@@ -638,6 +638,22 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-15D03486` | Film grain | a per-pixel noise multiplied over the 3D picture, +-`grain.amount` 0.035, new each frame; the HUD is not touched (factor) | kind: ours; notes: provisional | owner's extras pick ("Light film grain"); value ours | Film grain: compare with SM1 by feel or video. Ours: a per-pixel noise multiplied over the 3D picture, +-grain.amount… | ☐ |
 | `R-78D9774A` | Vignette | the 3D picture darkened by up to `vig.amount` 0.22 at the corners, from `vig.start` 0.45 of the half-diagonal outward; the HUD is not touched (factor) | kind: ours; notes: provisional | owner's extras pick ("Vignette"); value ours | Vignette: compare with SM1 by feel or video. Ours: the 3D picture darkened by up to vig.amount 0.22 at the corners, from… | ☐ |
 | `R-DDF2431C` | Visual settings rows | OPTIONS > GRAPHICS, after STORM LIGHTNING: VISUAL STYLE (DEFAULT (ENHANCED) or DEFAULT (CLASSIC LOOK), as DEFAULT resolves; ENHANCED; CLASSIC LOOK), then one OFF / ON row per part in the order above; while the style resolves to today's look (CLASSIC LOOK, the… (choice) | kind: ours; notes: provisional | owner card 2026-12-14 ("Approve as shown", mockups a1-mockups 01-04); OFF / ON switch widget and save-at-once ours | Visual settings rows: compare with SM1 by feel or video. Ours: OPTIONS > GRAPHICS, after STORM LIGHTNING: VISUAL STYLE (DEFAULT… | ☐ |
+
+*Spec section: Low-poly look (lowpoly-mode-1213 B1; added content, client only, not simulated, no protocol, hash or save change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-F85A8313` | Low-poly setting | off until changed; key `LowPoly` (true or false) in `visual-settings.json` (the data root; a file without the key reads as off); `--low-poly on\|off` replaces it for the run (not saved); applies at the next map load; any content profile (`--content faithful`… (switch) | kind: ours | owner 2026-12-13 ("a setting for everyone", "faithful allowed") | Low-poly setting: compare with SM1 by feel or video. Ours: off until changed; key LowPoly (true or false) in… | ☐ |
+| `R-3EE78901` | Mesh target, map pieces | the coarsest meshoptimizer level (`ImporterMesh.GenerateLods`, normal merge and split angle 60 degrees) at or under 0.20 of the source triangles of the whole mesh (all its material ranges welded by position into one soup, then split back) (fraction) | kind: ours; notes: provisional | ours (B0 spike: 17.5 % on Manufactorum, 22 % on Prison Yard) | Mesh target, map pieces: compare with SM1 by feel or video. Ours: the coarsest meshoptimizer level (ImporterMesh.GenerateLods, normal… | ☐ |
+| `R-450789C9` | Mesh target, skinned | 0.35 of the source triangles (characters, armour pieces, weapons on the rig: silhouettes and class shapes stay) (fraction) | kind: ours; notes: provisional | ours (B0 spike) | Mesh target, skinned: compare with SM1 by feel or video. Ours: 0.35 of the source triangles (characters, armour pieces, weapons on… | ☐ |
+| `R-96981C99` | Meshes kept exact | under 12 triangles, any alpha cut-out surface (grates, fences: their see-through pattern follows the UVs), blend shapes; meshes with no lit material the look knows (effects, beams, the laser sight, vista cards, the sky) are not touched at all (triangles) | kind: ours; notes: provisional | ours (B0 defect: grates drew opaque) | Meshes kept exact: compare with SM1 by feel or video. Ours: under 12 triangles, any alpha cut-out surface (grates, fences: their… | ☐ |
+| `R-98675862` | Flat colours | one colour per material: the diffuse texture's mean over its smallest mip of at least 4 x 4 texels, times the vertex tint where the source multiplies by it; a map material's second layer by the vertex alpha; faceted Lambert shading (normals from screen… (colour) | kind: ours; notes: provisional | ours | Flat colours: compare with SM1 by feel or video. Ours: one colour per material: the diffuse texture's mean over its smallest… | ☐ |
+| `R-CF077CAE` | Players' colours | each painted piece in the player's own primary, secondary and tertiary colours, weighted by its paint mask read at mip 3 (zones as flat patches; emblems, dirt, lenses and fine detail gone) (mip level) | kind: ours; notes: provisional | owner card 2026-12-13 ("Own paint flat"); mip ours | Players' colours: compare with SM1 by feel or video. Ours: each painted piece in the player's own primary, secondary and… | ☐ |
+| `R-3BD5D880` | Lighting off | shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and volumetric fog off; the volumetric ground smog volume hidden; the effects' pooled lights (muzzle flashes, blasts) off; the data's depth fog kept (switch) | kind: ours; notes: provisional | owner ("drop what costs most even if visibility changes") | Lighting off: compare with SM1 by feel or video. Ours: shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and… | ☐ |
+| `R-9CEDE02A` | Placed lamps | kept, without shadows or volumetric glow, at full strength to 24 m from the camera and faded out over the next 8 m (Godot's light distance fade: a lamp past 32 m costs nothing); interiors lit by lamps are not black (B0 defect) (m) | kind: ours; notes: provisional | ours | Placed lamps: compare with SM1 by measuring on a flat spot of the same map. Ours: kept, without shadows or volumetric glow, at full strength to 24 m… | ☐ |
+| `R-6C8EE467` | Effects kept | every effect whose name holds a whole word of: grenade(s), frag, explosion, explode, blast, detonation, pickup, capture, seize, beam, flamer, flame, melta, krak (the smoke grenade's cloud as part of its grenade); a charging glow (`*innate*` or `*idle*` with… (name words) | kind: ours; notes: provisional | brief (gameplay essentials), owner ("Keep hit sparks") | Effects kept: compare with SM1 by feel or video. Ours: every effect whose name holds a whole word of: grenade(s), frag… | ☐ |
+| `R-3B09AA10` | Effects dropped | every ambient map effect; effects with a whole word of: smoke, shell, casing(s), debris, dust, steam, drip(s), ember(s), ash, chunk(s), rubble, mist, puff, blood, gore, eye(s), idle, innate, led, lingering, fog, drool, sand, leaves, ambient (weapon smoke… (name words) | kind: ours; notes: provisional | owner ("drop what costs most", "nothing that clashes") | Effects dropped: compare with SM1 by feel or video. Ours: every ambient map effect; effects with a whole word of: smoke, shell… | ☐ |
+| `R-8E9293CC` | Mesh work a frame | at most 6 ms of conversion a frame after the map load (the full meshes drawn meanwhile); the view is walked twice a second for meshes drawn later (ms) | kind: ours; notes: provisional | ours | Mesh work a frame: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: at most 6 ms of conversion a frame after the map load (the full… | ☐ |
 
 *Spec section: Ammunition and grenade drops (fidelity gap 1, used by the simulation; protocol 26)*
 
@@ -8007,6 +8023,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-2DC2E2EB` | `--camera-test hop\|wall\|corner\|pillar [--camera-test-pitch r]`, `--old-camera-collision`, `--old-hop-camera` | The follow camera at walls and in the hop (camera/hop-and-walls; client only, not simulated) |
 | `R-EF54CD93` | GPU frame time, 1920x1080, a current high-end GPU, MSAA 4x + SMAA, views v1 / v4 / v5 | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
 | `R-1D82F44E` | Lighting mockups (`--look <name>`: sm1, remaster, moody, forge; the owner's request of 2026-10-29, for his choice… | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
+| `R-6DD888AA` | Cache | Low-poly look (lowpoly-mode-1213 B1; added content, client only, not simulated, no protocol, hash or save change) |
 | `R-809B0D17` | Probe (`--pose-pop-probe`) | Clip entry cross-fade (M40-T3; client only, not simulated) |
 | `R-F731D751` | Protocol 26 | Ammunition and grenade drops (fidelity gap 1, used by the simulation; protocol 26) |
 | `R-7F1E7923` | Heavy first-build budget | Frame hitches (M40-T9; client only, not simulated, no protocol change) |

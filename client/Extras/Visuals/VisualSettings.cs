@@ -23,15 +23,26 @@ public static class VisualSettings
 
     static string FilePath => PathOverride ?? System.IO.Path.Combine(GameInstall.DataRoot, FileName);
 
-    sealed record Stored(string? Style, string[]? Off, string[]? On = null);
+    sealed record Stored(string? Style, string[]? Off, string[]? On = null, bool? LowPoly = null);
 
-    static (VisualStyleOption Style, VisualToggles Toggles)? _now;
+    static (VisualStyleOption Style, VisualToggles Toggles, bool LowPoly)? _now;
 
     /// <summary>The stored style choice.</summary>
     public static VisualStyleOption Style
     {
         get => Load().Style;
-        set { var (_, t) = Load(); Save(value, t); }
+        set { var (_, t, l) = Load(); Save(value, t, l); }
+    }
+
+    /// <summary>
+    /// The LOW POLY choice (lowpoly-mode-1213 B1; owner 2026-12-13: "add a setting for everyone to toggle on and off low poly mode even if they were using forward+"):
+    /// simplified meshes, flat colours, lighting effects off, decorative effects off (client/Extras/LowPoly). Off until changed; key <c>LowPoly</c> in the file
+    /// (absent = off, so a file written before it reads as off). Applies at the next map load.
+    /// </summary>
+    public static bool LowPoly
+    {
+        get => Load().LowPoly;
+        set { var (s, t, _) = Load(); Save(s, t, value); }
     }
 
     /// <summary>The stored toggles (<see cref="VisualToggles.Defaults"/> until changed).</summary>
@@ -41,22 +52,24 @@ public static class VisualSettings
     public static bool Get(VisualPart part) => Load().Toggles[part];
 
     /// <summary>Turns one part on or off and saves.</summary>
-    public static void Set(VisualPart part, bool on) { var (s, t) = Load(); Save(s, t.With(part, on)); }
+    public static void Set(VisualPart part, bool on) { var (s, t, l) = Load(); Save(s, t.With(part, on), l); }
 
     /// <summary>Raised after a change (the next map load applies it).</summary>
     public static event Action? Changed;
 
-    static (VisualStyleOption Style, VisualToggles Toggles) Load()
+    static (VisualStyleOption Style, VisualToggles Toggles, bool LowPoly) Load()
     {
         if (_now is { } now) return now;
         var style = VisualStyleOption.Default;
         var toggles = VisualToggles.Defaults;
+        bool lowPoly = false;
         try
         {
             string path = FilePath;
             if (File.Exists(path) && new FileInfo(path).Length < MaxBytes && JsonSerializer.Deserialize<Stored>(File.ReadAllText(path)) is { } s)
             {
                 if (VisualStyleRules.TryParse(s.Style, out var parsed)) style = parsed;
+                lowPoly = s.LowPoly == true;
                 if (s.Off is { Length: <= 64 } off) toggles = VisualStyleRules.Without(toggles, string.Join(',', off), new List<string>());
                 if (s.On is { Length: <= 64 } on)
                     foreach (var word in on)
@@ -65,13 +78,13 @@ public static class VisualSettings
             }
         }
         catch (Exception) { /* a damaged file is the default */ }
-        _now = (style, toggles);
+        _now = (style, toggles, lowPoly);
         return _now.Value;
     }
 
-    static void Save(VisualStyleOption style, VisualToggles toggles)
+    static void Save(VisualStyleOption style, VisualToggles toggles, bool lowPoly)
     {
-        _now = (style, toggles);
+        _now = (style, toggles, lowPoly);
         try
         {
             var off = new List<string>();
@@ -80,7 +93,7 @@ public static class VisualSettings
             string path = FilePath;
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             string tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(new Stored(VisualStyleRules.Word(style), off.ToArray(), on.ToArray())));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new Stored(VisualStyleRules.Word(style), off.ToArray(), on.ToArray(), lowPoly)));
             File.Move(tmp, path, overwrite: true);
         }
         catch (Exception) { /* not saved: the choice still holds for this run */ }

@@ -1,0 +1,204 @@
+using System;
+using System.Collections.Generic;
+
+namespace SmContent.Extras.LowPoly;
+
+/// <summary>The low-poly look's parts (lowpoly-mode-1213 B1; the test aid <c>--low-poly-parts</c> picks a subset, the setting turns all of them on).</summary>
+[Flags]
+public enum LowPolyParts
+{
+    None = 0,
+    /// <summary>Simplified meshes (Godot's meshoptimizer through <c>ImporterMesh.GenerateLods</c>, cached).</summary>
+    Mesh = 1,
+    /// <summary>Flat colours: one colour per material (the texture's mean), players flat in their own paint colours.</summary>
+    Flat = 2,
+    /// <summary>Lighting effects off: shadows, SSAO, SSIL, SSR, glow, volumetric fog, the effects' lights; placed lamps kept near the camera without shadows.</summary>
+    Light = 4,
+    /// <summary>The effect allow-list: decorative effects and the effects' ground decals off, gameplay essentials kept.</summary>
+    Fx = 8,
+    All = Mesh | Flat | Light | Fx,
+}
+
+/// <summary>Whether one effect plays under the low-poly look, and why (for the log and the tests).</summary>
+public readonly record struct LowPolyFxDecision(bool Keep, string Why);
+
+/// <summary>
+/// The low-poly look's rules (lowpoly-mode-1213; owner 2026-12-13: tier 2, "make everything much, much simpler and minimalistic", "drop what costs most even
+/// if visibility changes, there should also be nothing that clashes with the low poly look", hit sparks kept, players flat in their own paint colours, allowed
+/// under <c>--content faithful</c>). Client presentation only: nothing here reaches the wire, a config hash or a bot. Engine-free (tested in LowPolyRulesTests).
+/// Every value is ours (spec "Low-poly look").
+/// </summary>
+public static class LowPolyRules
+{
+    /// <summary>The simplifier's triangle target for map meshes: a fraction of the source triangles (spike B0: 0.20 gave 17.5 % on Manufactorum, 22 % on Prison Yard).</summary>
+    public const float MapTargetRatio = 0.20f;
+
+    /// <summary>The target for skinned meshes (characters, their armour and weapons on the rig): higher, so silhouettes and class shapes stay readable (spike B0).</summary>
+    public const float SkinnedTargetRatio = 0.35f;
+
+    /// <summary>
+    /// The largest simplification error a map mesh may show, in metres (the simplifier's own error measure, scaled to the mesh): a coarser level is not taken even
+    /// when the triangle target is not met. B1's first pictures: a floor mesh as large as the map simplified to its target rose by metres in places.
+    /// </summary>
+    public const float MapMaxError = 0.25f;
+
+    /// <summary>The largest error for skinned meshes (characters, weapons on the rig), in metres.</summary>
+    public const float SkinnedMaxError = 0.03f;
+
+    /// <summary>
+    /// Which of the simplifier's levels to draw: given each level's index count and error (finest first, coarser after), the coarsest level whose error is
+    /// within <paramref name="maxError"/>, stopping at the first one at or under <paramref name="targetIndices"/>; -1 = none fits (keep the source).
+    /// </summary>
+    public static int PickLevel(IReadOnlyList<(int Indices, float Error)> levels, int targetIndices, float maxError)
+    {
+        int best = -1;
+        for (int l = 0; l < levels.Count; l++)
+        {
+            var (indices, error) = levels[l];
+            if (indices < 3 || !(error <= maxError)) continue;
+            best = l;
+            if (indices <= targetIndices) break;
+        }
+        return best;
+    }
+
+    /// <summary>A surface set with fewer triangles than this is not simplified (a few quads gain nothing and lose their shape).</summary>
+    public const int MinTriangles = 12;
+
+    /// <summary>The cache format and algorithm version (part of every cache key: a change of the rules makes old entries misses, never wrong meshes).</summary>
+    public const int AlgorithmVersion = 2;
+
+    /// <summary>Placed lamps under the low-poly look: full strength up to this camera distance (m), then fading out (spike B0 defect: lamp-lit interiors went black with every lamp off).</summary>
+    public const float LampFadeBegin = 24f;
+
+    /// <summary>Over this many metres past <see cref="LampFadeBegin"/> a placed lamp fades to off (Godot's light distance fade: lamps further away cost nothing).</summary>
+    public const float LampFadeLength = 8f;
+
+    /// <summary>The emissive map's mip level the flat material reads (lamp fixtures, signs and screens keep their glow as coarse patches).</summary>
+    public const float EmissionMip = 2f;
+
+    /// <summary>The paint mask's mip level the flat character material reads (a coarse mip: paint zones as flat patches, fine detail and emblems gone).</summary>
+    public const float PaintMaskMip = 3f;
+
+    /// <summary>The surfaces of one mesh are simplified only when it has enough triangles, no blend shapes and no alpha cut-out surface (a grate's see-through pattern follows its UVs: kept exact).</summary>
+    public static bool Simplifies(int triangles, bool anyCutOut, bool blendShapes) => triangles >= MinTriangles && !anyCutOut && !blendShapes;
+
+    /// <summary>The simplifier's target index count for a mesh of <paramref name="indices"/> indices.</summary>
+    public static int TargetIndices(int indices, bool skinned) => Math.Max(1, (int)MathF.Round(indices / 3 * (skinned ? SkinnedTargetRatio : MapTargetRatio))) * 3;
+
+    // ---- the setting ----
+
+    /// <summary>
+    /// Whether the low-poly look is on for this client: <paramref name="saved"/> is the player's choice (visual-settings.json), <paramref name="arg"/> the
+    /// <c>--low-poly on|off</c> test aid (null: not given; wins over the saved choice). A bot or a headless client never builds it (nothing is drawn). The
+    /// content profile does not count: it is a client performance option, allowed under <c>--content faithful</c> (owner 2026-12-13).
+    /// </summary>
+    public static (bool On, string Why) Resolve(bool saved, string? arg, bool botOrHeadless)
+    {
+        if (botOrHeadless) return (false, "bot or headless client: nothing drawn");
+        if (arg is not null)
+        {
+            if (TryParseSwitch(arg, out bool asked)) return (asked, $"--low-poly {(asked ? "on" : "off")}");
+            return (saved, $"--low-poly '{arg}' is not known (on, off): the saved choice");
+        }
+        return (saved, saved ? "LOW POLY chosen" : "LOW POLY off");
+    }
+
+    /// <summary>Reads <c>on</c>/<c>off</c> (also <c>true</c>/<c>false</c>, <c>1</c>/<c>0</c>, <c>yes</c>/<c>no</c>).</summary>
+    public static bool TryParseSwitch(string? text, out bool on)
+    {
+        switch (text?.Trim().ToLowerInvariant())
+        {
+            case "on" or "true" or "1" or "yes": on = true; return true;
+            case "off" or "false" or "0" or "no": on = false; return true;
+            default: on = false; return false;
+        }
+    }
+
+    /// <summary>The parts' words (<c>--low-poly-parts mesh,flat,light,fx</c>).</summary>
+    public static string Word(LowPolyParts part) => part switch
+    {
+        LowPolyParts.Mesh => "mesh", LowPolyParts.Flat => "flat", LowPolyParts.Light => "light", LowPolyParts.Fx => "fx", _ => part.ToString().ToLowerInvariant(),
+    };
+
+    /// <summary>A comma list of part words (<c>all</c> = every part); <paramref name="unknown"/> gets the words no part has. Null or blank: every part.</summary>
+    public static LowPolyParts ParseParts(string? list, List<string> unknown)
+    {
+        if (string.IsNullOrWhiteSpace(list)) return LowPolyParts.All;
+        var parts = LowPolyParts.None;
+        foreach (var raw in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            switch (raw.ToLowerInvariant())
+            {
+                case "all": parts |= LowPolyParts.All; break;
+                case "mesh" or "meshes": parts |= LowPolyParts.Mesh; break;
+                case "flat" or "colour" or "color": parts |= LowPolyParts.Flat; break;
+                case "light" or "lighting": parts |= LowPolyParts.Light; break;
+                case "fx" or "effects": parts |= LowPolyParts.Fx; break;
+                default: unknown.Add(raw); break;
+            }
+        }
+        return parts;
+    }
+
+    /// <summary>The parts as words for the log (<c>mesh, flat, light, fx</c>).</summary>
+    public static string Describe(LowPolyParts parts)
+    {
+        if (parts == LowPolyParts.None) return "none";
+        var words = new List<string>();
+        foreach (var p in new[] { LowPolyParts.Mesh, LowPolyParts.Flat, LowPolyParts.Light, LowPolyParts.Fx })
+            if ((parts & p) != 0) words.Add(Word(p));
+        return string.Join(", ", words);
+    }
+
+    // ---- effects ----
+
+    /// <summary>
+    /// Words (name tokens between underscores) of the gameplay essentials: an effect whose name holds one always plays (brief: tracers, flashes, explosions,
+    /// grenades and their glow, Seize beams, pickups, flamer and melta streams; the smoke grenade's cloud stays opaque as part of its grenade).
+    /// </summary>
+    static readonly HashSet<string> EssentialWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "grenade", "grenades", "frag", "explosion", "explode", "blast", "detonation", "pickup", "capture", "seize", "beam", "flamer", "flame", "melta", "krak",
+    };
+
+    /// <summary>
+    /// Words of the decorative effects that are dropped (owner: "drop what costs most even if visibility changes"; nothing that clashes with the look): weapon
+    /// smoke, shell casings, debris and dust, steam and drips, embers and ash, gore and blood, the Chaos eye glows and the power weapons' idle glows and LEDs.
+    /// Hit sparks and impacts stay (owner card: "Keep hit sparks").
+    /// </summary>
+    static readonly HashSet<string> DecorativeWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "smoke", "shell", "casing", "casings", "debris", "dust", "steam", "drip", "drips", "ember", "embers", "ash", "chunk", "chunks", "rubble", "mist", "puff",
+        "blood", "gore", "eye", "eyes", "idle", "innate", "led", "lingering", "fog", "drool", "sand", "leaves", "ambient",
+    };
+
+    /// <summary>
+    /// Whether an effect of the effects package plays (<paramref name="ambient"/>: a map's own looping decoration, always dropped). Words are matched whole
+    /// (a name is split at underscores, hyphens and dots): an essential word keeps the effect, else a decorative word drops it, else it plays (an unknown effect is
+    /// kept: a missing cue is worse than an extra sprite).
+    /// </summary>
+    public static LowPolyFxDecision Effect(string name, bool ambient)
+    {
+        if (ambient) return new(false, "ambient map effect");
+        if (string.IsNullOrEmpty(name)) return new(true, "no name");
+        string? decorative = null;
+        foreach (var word in name.Split(['_', '-', '.', ' '], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (EssentialWords.Contains(word)) return new(true, $"gameplay essential ({word})");
+            if (decorative is null && DecorativeWords.Contains(word)) decorative = word;
+        }
+        // "innate" on a grenade is its glow in flight (kept above); a charging plasma weapon's glow is a readable threat
+        if (decorative is "innate" or "idle" && name.Contains("charg", StringComparison.OrdinalIgnoreCase)) return new(true, "charging glow (a readable threat)");
+        return decorative is null ? new(true, "kept") : new(false, $"decorative ({decorative})");
+    }
+
+    /// <summary>
+    /// The effects' data decals (bullet holes, scorches): dropped; their additive glow decals (a blast's burning ground) stay, as part of the explosion.
+    /// Decals the game makes in code (the ground pound's ring) do not ask.
+    /// </summary>
+    public static bool DecalKept(bool additive) => additive;
+
+    /// <summary>How many of the effects' pooled lights may shine (the muzzle flashes and blasts light their surroundings today): none under <see cref="LowPolyParts.Light"/>.</summary>
+    public static int EffectLights(int wanted, LowPolyParts parts) => (parts & LowPolyParts.Light) != 0 ? 0 : wanted;
+}

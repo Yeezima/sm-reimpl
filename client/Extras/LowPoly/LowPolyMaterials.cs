@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using SmContent.Extras.LowPoly;
+
+namespace SmClient.Extras.LowPoly;
+
+/// <summary>
+/// The low-poly look's flat materials (lowpoly-mode-1213 B1). One colour per material: the diffuse texture's mean (from a small mip), times the vertex tint
+/// where the source multiplies by it; a map material's second layer by the vertex blend weight; a painted character piece in the player's own primary,
+/// secondary and tertiary colours through a coarse mip of its paint mask (emblems and fine detail gone; owner 2026-12-13). Faceted Lambert shading (normals from
+/// screen derivatives), no specular, normal, emissive or second texture. Alpha cut-outs stay cut-outs (spike B0 defect: floor grates drew opaque; a see-through
+/// grate is a line of sight). Unshaded and alpha-blended materials (vista cards, water, effects, beams, the laser sight) are not touched.
+/// </summary>
+public static class LowPolyMaterials
+{
+    static readonly Dictionary<ulong, Material?> Flat = new();
+    static readonly Dictionary<ulong, Color> Means = new();
+    static readonly Dictionary<ulong, (bool CutOut, bool TwoSided)> ShaderFacts = new();
+    static readonly Dictionary<(bool, bool), Shader> Shaders = new();
+
+    /// <summary>Materials made (for the log).</summary>
+    public static int Made { get; private set; }
+
+    /// <summary>Milliseconds spent on mean colours (for the log).</summary>
+    public static double MeanMs { get; private set; }
+
+    /// <summary>Forgets the made materials (a new map): textures and shaders of the next map are other objects.</summary>
+    public static void Clear() { Flat.Clear(); Means.Clear(); }
+
+    static (bool CutOut, bool TwoSided) Facts(Shader shader)
+    {
+        ulong id = shader.GetInstanceId();
+        if (ShaderFacts.TryGetValue(id, out var f)) return f;
+        string code = shader.Code ?? "";
+        f = (code.Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal), code.Contains("cull_disabled", StringComparison.Ordinal));
+        ShaderFacts[id] = f;
+        return f;
+    }
+
+    /// <summary>A material the low-poly look replaces: lit, opaque or cut out, and one of ours it can read a colour from.</summary>
+    public static bool Recognised(Material? m) => m switch
+    {
+        null => false,
+        _ when m.HasMeta(OursMeta) => false,
+        StandardMaterial3D sm => sm.ShadingMode != BaseMaterial3D.ShadingModeEnum.Unshaded
+                                 && sm.Transparency is BaseMaterial3D.TransparencyEnum.Disabled or BaseMaterial3D.TransparencyEnum.AlphaScissor or BaseMaterial3D.TransparencyEnum.AlphaHash or BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,
+        ShaderMaterial shm => shm.Shader is { } sh && !(sh.Code ?? "").Contains("unshaded", StringComparison.Ordinal)
+                              && (shm.GetShaderParameter("albedo1").Obj is Texture2D || shm.GetShaderParameter("albedo_tex").Obj is Texture2D),
+        _ => false,
+    };
+
+    /// <summary>Whether a material cuts out by alpha (a grate, a fence, foliage): its mesh is not simplified (its pattern follows the UVs).</summary>
+    public static bool IsCutOut(Material? m) => m switch
+    {
+        StandardMaterial3D sm => sm.Transparency is BaseMaterial3D.TransparencyEnum.AlphaScissor or BaseMaterial3D.TransparencyEnum.AlphaHash,
+        ShaderMaterial { Shader: { } sh } => Facts(sh).CutOut,
+        _ => false,
+    };
+
+    /// <summary>The meta key on what this look made (so nothing is converted twice).</summary>
+    public const string OursMeta = "lowpoly_out";
+
+    /// <summary>The flat twin of a material (made once per source material); null when it is not one the look replaces.</summary>
+    public static Material? FlatFor(Material? source)
+    {
+        if (source is null) return null;
+        ulong key = source.GetInstanceId();
+        if (Flat.TryGetValue(key, out var done)) return done;
+        Material? made = Recognised(source) ? Make(source) : null;
+        Flat[key] = made;
+        return made;
+    }
+
+    static Material Make(Material m)
+    {
+        bool cutOut = IsCutOut(m), twoSided = false;
+        Texture2D? alphaTex = null;
+        float threshold = 0.5f;
+        Color baseColour = new(0.5f, 0.5f, 0.5f), secondColour = baseColour;
+        bool vcol = false, layer2 = false, mask = false;
+        Texture2D? emissionTex = null;
+        Color emission = Colors.Black;
+        ShaderMaterial? paint = null;
+        switch (m)
+        {
+            case StandardMaterial3D sm:
+                baseColour = sm.AlbedoColor * (sm.AlbedoTexture is { } t ? Mean(t) : Colors.White);
+                vcol = sm.VertexColorUseAsAlbedo;
+                twoSided = sm.CullMode == BaseMaterial3D.CullModeEnum.Disabled;
+                if (cutOut && sm.AlbedoTexture is { } at) { alphaTex = at; threshold = sm.Transparency == BaseMaterial3D.TransparencyEnum.AlphaScissor ? sm.AlphaScissorThreshold : 0.5f; }
+                else cutOut = false;
+                if (sm.EmissionEnabled && sm.EmissionEnergyMultiplier > 0f) { emission = sm.Emission * sm.EmissionEnergyMultiplier; emissionTex = sm.EmissionTexture; }   // lamp fixtures and signs keep their glow (cheap: one coarse sample)
+                break;
+            case ShaderMaterial shm:
+                twoSided = shm.Shader is { } sh && Facts(sh).TwoSided;
+                if (shm.GetShaderParameter("albedo1").Obj is Texture2D a1)
+                {
+                    // the map's layered material (MapMaterials.BuildLayered): two layers blended by the vertex alpha (mode 0; modes 1 and 2 read as mode 0 here)
+                    baseColour = Mean(a1);
+                    if (shm.GetShaderParameter("albedo2").Obj is Texture2D a2 && a2 != a1) { secondColour = Mean(a2); layer2 = true; }
+                    vcol = shm.GetShaderParameter("use_tint").VariantType == Variant.Type.Bool && shm.GetShaderParameter("use_tint").AsBool();
+                    if (cutOut) alphaTex = a1;
+                }
+                else if (shm.GetShaderParameter("albedo_tex").Obj is Texture2D at2)
+                {
+                    baseColour = Mean(at2);
+                    if (shm.GetShaderParameter("paint_mask").Obj is Texture2D) { mask = true; paint = shm; }
+                    if (cutOut) alphaTex = at2;
+                }
+                if (cutOut && alphaTex is null) cutOut = false;
+                break;
+        }
+        baseColour.A = 1f; secondColour.A = 1f;
+        if (!Shaders.TryGetValue((cutOut, twoSided), out var shader)) Shaders[(cutOut, twoSided)] = shader = new Shader { Code = Code(cutOut, twoSided) };
+        var f = new ShaderMaterial { Shader = shader };
+        f.SetShaderParameter("base_colour", baseColour);
+        f.SetShaderParameter("second_colour", secondColour);
+        f.SetShaderParameter("use_layer2", layer2);
+        f.SetShaderParameter("use_vcol", vcol);
+        if (mask && paint is not null)
+        {
+            f.SetShaderParameter("use_mask", true);
+            f.SetShaderParameter("paint_mask", paint.GetShaderParameter("paint_mask"));
+            f.SetShaderParameter("mask_mip", LowPolyRules.PaintMaskMip);
+            foreach (var p in new[] { "primary", "secondary", "tertiary" }) f.SetShaderParameter(p, paint.GetShaderParameter(p));
+        }
+        if (cutOut && alphaTex is not null) { f.SetShaderParameter("alpha_tex", alphaTex); f.SetShaderParameter("alpha_cut", threshold); }
+        if (emission.R + emission.G + emission.B > 0f)
+        {
+            f.SetShaderParameter("use_emission", true);
+            f.SetShaderParameter("emission_colour", new Color(emission.R, emission.G, emission.B));
+            if (emissionTex is not null) { f.SetShaderParameter("emission_tex", emissionTex); f.SetShaderParameter("use_emission_tex", true); f.SetShaderParameter("emission_mip", LowPolyRules.EmissionMip); }
+        }
+        f.SetMeta(OursMeta, true);
+        Made++;
+        return f;
+    }
+
+    /// <summary>A texture's mean colour, from its smallest mip of at least 4 x 4 texels (decompressed on the CPU once per texture).</summary>
+    public static Color Mean(Texture2D t)
+    {
+        ulong key = t.GetInstanceId();
+        if (Means.TryGetValue(key, out var c)) return c;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        c = new Color(0.5f, 0.5f, 0.5f);
+        try
+        {
+            if (t.GetImage() is { } img && !img.IsEmpty()) c = MeanOf(img);
+        }
+        catch (Exception ex) { GD.Print($"low poly: mean colour failed: {ex.Message}"); }
+        Means[key] = c;
+        MeanMs += watch.Elapsed.TotalMilliseconds;
+        return c;
+    }
+
+    static Color MeanOf(Image img)
+    {
+        Image small = img;
+        int mips = img.GetMipmapCount();
+        if (mips > 0)
+        {
+            // the smallest mip whose sides are both at least 4 (a block-compressed mip under 4 x 4 does not decode on its own)
+            int level = 0;
+            for (int m = 1; m <= mips; m++)
+                if (Math.Max(1, img.GetWidth() >> m) >= 4 && Math.Max(1, img.GetHeight() >> m) >= 4) level = m;
+            if (level > 0)
+            {
+                long from = img.GetMipmapOffset(level), to = level < mips ? img.GetMipmapOffset(level + 1) : img.GetData().Length;
+                var all = img.GetData();
+                if (from >= 0 && to > from && to <= all.Length)
+                {
+                    var slice = new byte[to - from];
+                    Array.Copy(all, from, slice, 0, slice.Length);
+                    small = Image.CreateFromData(Math.Max(1, img.GetWidth() >> level), Math.Max(1, img.GetHeight() >> level), false, img.GetFormat(), slice);
+                }
+            }
+        }
+        if (small == img) small = (Image)img.Duplicate();
+        if (small.IsCompressed()) small.Decompress();
+        small.Convert(Image.Format.Rgba8);
+        if (small.GetWidth() > 16 || small.GetHeight() > 16) small.Resize(16, 16, Image.Interpolation.Bilinear);
+        float r = 0, g = 0, b = 0; int n = 0;
+        for (int y = 0; y < small.GetHeight(); y++)
+            for (int x = 0; x < small.GetWidth(); x++) { var p = small.GetPixel(x, y); r += p.R; g += p.G; b += p.B; n++; }
+        return n > 0 ? new Color(r / n, g / n, b / n) : new Color(0.5f, 0.5f, 0.5f);
+    }
+
+    static string Code(bool cutOut, bool twoSided) => $$"""
+        shader_type spatial;
+        render_mode diffuse_lambert, specular_disabled, {{(twoSided ? "cull_disabled" : "cull_back")}};
+        uniform vec3 base_colour : source_color = vec3(0.5);
+        uniform vec3 second_colour : source_color = vec3(0.5);
+        uniform bool use_layer2 = false;
+        uniform bool use_vcol = false;
+        uniform bool use_mask = false;
+        uniform sampler2D paint_mask : filter_linear_mipmap, repeat_enable, hint_default_black;
+        uniform float mask_mip = 3.0;
+        uniform vec3 primary : source_color = vec3(0.5);
+        uniform vec3 secondary : source_color = vec3(0.5);
+        uniform vec3 tertiary : source_color = vec3(0.5);
+        uniform bool use_emission = false;
+        uniform bool use_emission_tex = false;
+        uniform sampler2D emission_tex : source_color, filter_linear_mipmap, repeat_enable, hint_default_black;
+        uniform vec3 emission_colour = vec3(0.0);
+        uniform float emission_mip = 2.0;
+        {{(cutOut ? "uniform sampler2D alpha_tex : filter_linear_mipmap, repeat_enable;\nuniform float alpha_cut = 0.5;" : "")}}
+        void fragment() {
+            vec3 c = use_layer2 ? mix(base_colour, second_colour, COLOR.a) : base_colour;
+            if (use_vcol) c *= COLOR.rgb;
+            if (use_mask) {
+                vec4 m = textureLod(paint_mask, UV, mask_mip);
+                float w = clamp(m.r + m.g + m.b, 0.0, 1.0);
+                vec3 paint = (primary * m.r + secondary * m.g + tertiary * m.b) / max(m.r + m.g + m.b, 0.001);
+                c = mix(c, paint, w);
+            }
+            ALBEDO = c;
+            vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+            if (dot(n, VERTEX) > 0.0) n = -n;
+            NORMAL = n;
+            if (use_emission) EMISSION = emission_colour * (use_emission_tex ? textureLod(emission_tex, UV, emission_mip).rgb : vec3(1.0));
+            ROUGHNESS = 1.0;
+            METALLIC = 0.0;
+            {{(cutOut ? "ALPHA = texture(alpha_tex, UV).a;\n    ALPHA_SCISSOR_THRESHOLD = alpha_cut;" : "")}}
+        }
+        """;
+}
