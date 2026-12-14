@@ -77,6 +77,7 @@ public static class LeanBot
         "sound-hit-audit", "old-hit-steal", "bot-predicted-hits",   // sound-reliability-1209: the on-hit sound audit, the old steal and a bot's predicted hit confirms (sound: a bot with them loads everything)
         "log-hit-signature",   // hit-signatures (2026-11-30): the HITSIG line per hit sound, contact effect, flash and break (sound and effects: a bot with it loads everything)
         "player-hit-fx", "no-player-hit-fx", "player-hit-burst", "no-damage-glow", "old-classic-hit-fx", "melta-burn-on-hit", "old-pack-death-flash", "old-pack-death-thrust", "jump-test-die", "log-pack-death",   // classic-no-player-hit-fx (owner 2026-11-11): Classic PvP's on-hit effects on players back (the before look)
+        "old-armour-hit-fx",   // hit-glows-1213 (owner 2026-12-13): the armour-hit bubble back and the marker glows not found (the before look)
         "musou-hud-demo",   // added content Musou (MU3): the Musou HUD and telegraphs with made-up values
         "musou-gore-demo",   // added content Musou (pass 2 M10): the scripted feed of the gore
         "musou-death-spike-test",   // added content Musou (night batch 2026-11-06): the whole scripted crowd dies at once, the frame times measured
@@ -133,6 +134,7 @@ public static class LeanBot
         "gore-streak-capture-repeat", "gore-streak-capture-key",   // gore streak per-hit variation (2026-11-28): the capture stage's repeated hit and its key time
         "log-hop-hold",   // pistol hop hold (batch pistol-hop-arm-1206, classified at merge batch 5): logs the drawn arm hold of own and seen players
         "crowd-pose-verify", "crowd-frame-verify", "crowd-far-verify", "crowd-sort-verify",   // Warfront crowd perf C1-C5 (revival 2026-12-08): the identical-output proofs compare the drawn crowd, so a bot that runs one loads everything
+        "muzzle-probe", "muzzle-probe-every", "muzzle-probe-sweep", "muzzle-probe-pitch-min", "muzzle-probe-pitch-max", "muzzle-probe-out",   // barrel-shots-1213 T0: the drawn muzzle samples need the weapon models
         "wf-breach-demo", "wf-breach-demo-daemons", "wf-breach-demo-frames", "wf-breach-demo-lift", "wf-breach-demo-range", "wf-duel-demo", "wf-duel-demo-shots",   // Chaos Warfront C4c/C5c: the breach look's and the duel HUD's synthetic stills
     };
 

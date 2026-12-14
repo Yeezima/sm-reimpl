@@ -16,10 +16,19 @@ public class ClassicStimsTests(ITestOutputHelper output)
     const float Dt = 1f / 30f;
     const int MasterPerk = 1;
     /// <summary>The Extended match config's hash on the install before stims-1213 (main 3716d6b5, <c>ConfigHashPinTests.ExtendedHash</c> then). A later change that moves the Extended hash moves this too: recapture it with that change's base (the Extended hash with <c>--old-stim-lifetime</c>).</summary>
-    const ulong ExtendedBeforeStims = 0x0A54E2DDC36028CDUL;   // StimTests.Config's perk list: Armory 0, Master-Crafted 1
+    const ulong ExtendedBeforeStims = 0x83D67141AD3C6B05UL;   // the Extended pin before stims-1213 (barrel-shots-1213; 0x0A54E2DDC36028CDUL before barrel shots)
 
     static SimConfig Faithful => StimTests.Config;
     static SimConfig Extended => GameplayTuning.ForPerkText(StimTests.Config, ContentExtras.All) with { Extras = ContentExtras.All };
+
+    [Fact]
+    public void The_server_parses_the_restore_switch_and_keeps_it_off_by_default()
+    {
+        Assert.True(SmServer.ServerCommandLine.TryParse([GameplayTuning.OldStimLifetimeSwitch], out var on, out var error), error);
+        Assert.True(on.OldStimLifetime);
+        Assert.True(SmServer.ServerCommandLine.TryParse(["--port", "27999"], out var off, out error), error);
+        Assert.False(off.OldStimLifetime);
+    }
 
     static World Arena(SimConfig c, int perk = -1)
     {

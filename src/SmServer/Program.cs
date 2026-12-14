@@ -126,7 +126,7 @@ bool weatherCarried = false;
 if (cli.Weather is not null && !weatherCarried) Console.WriteLine($"--weather {cli.Weather}: ignored, this profile has no weather (Classic weather needs --content weather or extended)");
 else if (weatherCarried) Console.WriteLine($"weather: capable (presentation only), preset {cli.Weather ?? "none"}{(cli.Weather is "random" ? $", random seed {weatherSeed}, map load {cli.WeatherDraw}" : "")}; developer tools (F6) can preview any preset on a loopback server");
 // Ork O5: the Ork Boy plays (class 6) when the profile has it, in the owner's Tactical parity unless --ork-data (test aid; clients need the same flag).
-var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData, cli.OldBolterPerks);   // b4: --old-bolter-perks (the Extended bolter's restore switch; clients need it too)
+var tuning = GameplayTuning.LoadForMatch(install, contentExtras, cli.OrkData, cli.OldBolterPerks, cli.OldStimLifetime);   // b4: --old-bolter-perks (the Extended bolter's restore switch; clients need it too); stims-1213: --old-stim-lifetime (likewise)
 if (!contentExtras.HasFlag(ContentExtras.Orks))
     Console.WriteLine("ork: not in this profile (no Ork class; an Ork request falls back to the default class)");
 else if (tuning.Config.Classes.Any(c => c.Race == Race.Orks))
@@ -169,6 +169,7 @@ if (cli.OldMoveFire) config = config with { OldMoveFire = true };   // move fire
 if (cli.OldMoveFireEvades) config = config with { OldMoveFireEvades = true };   // move fire in Classic's evades (batch 4, 2026-12-05): restore switch, hashed only under the first-shot flag in Classic
 if (cli.OldVent) config = config with { OldVent = true };   // vent anywhere (plasma-vent-1206): restore switch; with it the first-shot block's vent line is absent (the hash as before)
 if (cli.OldLascannonReload) config = config with { LascannonTapReload = false };   // sim/lascannon-tap-reload (protocol 78): restore switch, config hash
+if (cli.OldCameraRayShots) config = config with { BarrelShots = false };   // barrel-shots-1213 (owner 2026-12-13): restore switch, config hash (hashed only while the rule is on)
 if (cli.OldLascannonShotFirst) config = config with { LascannonShotFirst = false };   // sim/lascannon-shot-first (2026-11-17): restore switch, config hash
 if (cli.OldCannonHold) config = config with { PlasmaCannonAutoRelease = false };   // sim/plasma-cannon-auto-release (protocol 84): restore switch, config hash
 if (cli.OldKickPush) config = config with { KickPushCut = false };   // sim/kick-push (2026-11-14): restore switch, config hash
@@ -190,6 +191,7 @@ if (cli.OldStimUse) config = config with { StimReliable = false };
 if (cli.AerialTackleRestored) config = config with { AerialTackleRestored = true };
 // musou/ork-swing-commit (owner 2026-11-12): --musou-ork-swing-tracking (restore switch) keeps the Orks' wind-up facing the target to the blow (config hash).
 if (cli.MusouOrkSwingTracking) config = config with { MusouOrkSwingTracking = true };
+Console.WriteLine(SmSim.BarrelShots.Active(config) ? "barrel shots: every gun shot leaves the barrel toward the crosshair's aim point; cover at the barrel takes it (owner 2026-12-13; the crosshair picks who, the barrel picks cover; measured muzzle table, no Ork rows)" : config.BarrelShots ? "barrel shots: not in Musou Mode (camera-ray shots)" : "barrel shots: OLD (--old-camera-ray-shots, restore switch; clients need it too): shots leave from the camera ray near the eye");
 Console.WriteLine(config.StimReliable ? "stim use: reliable (the press kept 0.5 s, no hit cancel before the release; owner 2026-11-12)" : "stim use: OLD (--old-stim-use, restore switch; clients need --old-stim-use too): the press kept 0.3 s, a hit before the release cancels");
 Console.WriteLine(config.ChargeBackCancel ? "charge cancel: S (the stick held back) from the rush's stick branch; a Grenade press ends no charge phase (owner 2026-11-11)" : "charge cancel: OLD (--old-charge-cancel, restore switch; clients need --old-charge-cancel too): a Grenade press ends the charge from its branch, S does not");
 Console.WriteLine(config.ChargeAllyBump ? "ally slide: a charge passes an ally it cannot harm, no contact and no collision stop (owner 2026-11-11; the slide ours)" : "ally slide: OLD (--old-ally-bump, restore switch; clients need --old-ally-bump too): the collision stop on an ally");
@@ -439,7 +441,7 @@ if (devTools)
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"developer tools: the map list is unreadable ({e.Message}); the map picker is off"); }
     }
     string? currentMapFile = cli.CustomMap is { } playedFile ? Path.GetFullPath(playedFile) : null;
-    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile, cli.OldBolterPerks), serverClock as ScalableClock, pickable,
+    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile, cli.OldBolterPerks, cli.OldCameraRayShots), serverClock as ScalableClock, pickable,
         Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile, ModeMaps: modeMaps,
         RestoreBots: supervised ? cli.DevRestoreBots : null);   // protocol 97 (devtools-bot-controls): the bots of the match before a change of map come back
     if (homeMode is { } fallenFrom) Console.WriteLine($"developer tools: this match plays Annihilation because its map cannot run {(fallenFrom == GameMode.SeizeGround ? "Seize Ground" : fallenFrom.ToString())}, the server's mode; a map pick returns to it where the map offers it");

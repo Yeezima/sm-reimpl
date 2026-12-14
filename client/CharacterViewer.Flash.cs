@@ -53,7 +53,7 @@ public partial class CharacterViewer
     /// <summary>
     /// pvp-hit-fx (owner, 2026-11-06, first reference image: "a more subtle yellow glow that is higher in magnitude where the bullet hit the target"): the hit flash is a faint yellow rim over the
     /// whole armour (<see cref="HitBaseStrength"/>) plus a soft yellow-white spot round the hit point (Gaussian of <see cref="HitGlowRadius"/> m, <see cref="HitSpotStrength"/>). Ours (estimates, refine
-    /// register); the data's own armour-hit effects (<c>sm_armor_dmg</c> at the hit, the shoulder and body glows) still play with it. <c>--old-hit-glow</c>: the even rim of before.
+    /// register); the data's own armour-hit glows (shoulder and pad markers) still play with it; its hit-point <c>sm_armor_dmg</c> is not drawn since 2026-12-13 (hit-glows-1213, <c>--old-armour-hit-fx</c>). <c>--old-hit-glow</c>: the even rim of before.
     /// </summary>
     public const float HitBaseStrength = 0.04f, HitSpotStrength = 0.6f, HitGlowRadius = 0.24f;
     /// <summary><c>--old-hit-glow</c> (before / after aid): the even yellow rim flash, no spot.</summary>

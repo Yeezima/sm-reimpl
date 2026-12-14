@@ -15,7 +15,7 @@ namespace SmClient;
 /// The war's order keys (design section G; the owner's approved choice, fixed keys, read here in <see cref="TfwFrame"/>): Z follow, X hold at the ground point under the crosshair, V attack the enemy or
 /// the point under the crosshair, P held 1 s for a pickup (or to call a running one off), B an orbital strike on the point under the crosshair (the owner, 2026-11-01). Two of them clash with the defaults, X next weapon and V melee: in a war's match the order keys win, each action
 /// keeps its other input (the wheel, the right mouse button). <see cref="TfwOrderKeysFree"/> takes these keys out of the InputMap for this match only: nothing is saved, the player's
-/// <c>controls.json</c> and the controls screen are unchanged, and the node <see cref="TfwKeysBack"/> puts them back when the view goes. There is no controller binding for the orders yet.
+/// <c>controls.json</c> and the controls screen are unchanged, and the node <see cref="TfwKeysBack"/> puts them back when the view goes. There is no controller binding for the orders yet; the orbital strike's pad input is the rebindable Orbital strike action (camera-flip-1213, default D-pad left).
 /// </summary>
 public partial class NetworkView
 {
@@ -72,7 +72,7 @@ public partial class NetworkView
     {
         if (_bot) return;
         bool enabled = TfwHudModel.InBattle(war.Phase) && me.Alive && !PickerBusy;
-        bool orbital = Input.IsPhysicalKeyPressed(Key.B) || (_pad is not null && PadHost.Active && _pad.Button(JoyButton.DpadLeft));
+        bool orbital = Input.IsPhysicalKeyPressed(Key.B) || (_pad is not null && PadHost.Active && ControlsInput.PadHeld(_pad, GameAction.OrbitalStrike));   // camera-flip-1213: the pad's input is the rebindable Orbital strike action (default D-pad left)
         bool atRange = war.Phase == TfwRunPhase.Hub && me.Alive && !PickerBusy && TfwRangeArea is { } rangeArea && rangeArea.Contains(new System.Numerics.Vector3(me.Position.X, me.Position.Y, me.Position.Z));   // the Firing Range tests the strike
         bool cooling = !atRange && war.Own.OrbitalSeconds > 0;   // contracts 25: one battle strike a minute (the HUD counts it down); the server decides all the same
         if (orbital && !_tfwOrbitalKey && (enabled || atRange) && !cooling) { var target = TfwCrosshairPoint(me); _tfwState.Commands.Issue(TfwSupportCommand(me), 0, target); _tfwOrbitalCalled = _connectedFor; TfwDesignatorBeam(me, target); }   // the server decides
@@ -83,6 +83,12 @@ public partial class NetworkView
         if (press.HasFlag(TfwOrderPress.Hold)) _tfwState.Commands.Issue(TfwCommand.Hold, 0, TfwCrosshairPoint(me));
         if (press.HasFlag(TfwOrderPress.Attack)) _tfwState.Commands.Issue(TfwCommand.Attack, 0, TfwCrosshairEnemy(me) ?? TfwCrosshairPoint(me));
         if (press.HasFlag(TfwOrderPress.Pickup)) _tfwState.Commands.Issue(war.Phase == TfwRunPhase.Pickup ? TfwCommand.CancelPickup : TfwCommand.RequestPickup);
+    }
+
+    /// <summary>camera-flip-1213 (owner 2026-12-13): in the war the orbital strike keeps the pad inputs it shares with the shoulder flip (D-pad left by default); the flip works there on any other input it is given.</summary>
+    partial void ExtrasFlipPadShared(ref bool orbitalOwnsShared)
+    {
+        if (MusouActive && _tfwState.War is not null) orbitalOwnsShared = true;
     }
 
     /// <summary>The crosshair's ray in game space: the fresh centre ray, the camera's, or (no camera: headless) the view from the eye.</summary>

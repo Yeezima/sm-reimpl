@@ -91,9 +91,7 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     /// </summary>
     /// <param name="oldBolterPerks">The Extended bolter's restore switch (<c>--old-bolter-perks</c>, b4 2026-12-05; <see cref="SimConfig.OldBolterPerks"/>): the data's standard bolters and bolter perks in Extended. Both sides need it (the weapons are in the config hash).</param>
     /// <param name="oldStimLifetime">The Classic Extended stims' restore switch (<see cref="OldStimLifetimeSwitch"/>, stims-1213; <see cref="SimConfig.OldStimLifetime"/>): the data's 5 s / 7 s stims in Extended. Both sides need it (the lifetimes are in the config hash).</param>
-    // TODO(stims-1213, after barrel-shots merges): the server's --old-stim-lifetime: parse it in GameServer.CommandLine.cs (Switches + `"--old-stim-lifetime" => a with { OldStimLifetime = true }`)
-    // and pass cli.OldStimLifetime here from SmServer/Program.cs (beside cli.OldBolterPerks); add a ServerCommandLine parse test. Until then the server does not know the switch: started with it,
-    // it stops with "unknown option '--old-stim-lifetime'"; a client started with it hashes the data's stims and every Extended server refuses it (ConfigMismatch). Faithful, Musou and Warfront ignore it.
+    // stims-1213: the server parses --old-stim-lifetime (ServerCommandLine.OldStimLifetime) and passes it here from SmServer/Program.cs; it is not passed on to bots or a Host-panel server.
     public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false, bool oldStimLifetime = false)
     {
         // sim/sword-ff-stab is Classic PvP's: Musou's sword keeps its stomp blast (MeleeTuning.WithoutSwordStab).

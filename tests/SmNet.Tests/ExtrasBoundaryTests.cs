@@ -22,6 +22,7 @@ public class ExtrasBoundaryTests
     static readonly HashSet<(string File, string Hook)> Hooks =
     [
         ("src/SmSim/ContentExtras.cs", "ExtrasHash"),              // SimConfig.ExtrasHash(BinaryWriter), called in SimConfig.Hash
+        ("src/SmSim/BarrelShots.cs", "ExtrasAimTargets"),          // barrel-shots-1213 (review B1): World.ExtrasAimTargets(Vector3, Vector3, float, ref float?), in ShotTargets: Musou/Warfront's enemies stop the aim ray (World.MusouCombat.cs)
         ("src/SmSim/ContentExtras.cs", "ExtrasAirJumps"),
         ("src/SmSim/ContentExtras.cs", "ExtrasJumpPackOwnerCapacity"),   // SimConfig.JumpPackOwnerCapacity: Musou keeps the 300 jump-pack capacity
         ("src/SmSim/ContentExtras.cs", "ExtrasAimWithoutWeapon"),  // SimConfig.AimsWithoutWeapon: the Musou Librarian aims (zooms) with no weapon in hand
@@ -39,6 +40,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.MeleeOrbit.cs", "ExtrasMeleeModeExcluded"),   // NetworkView.ExtrasMeleeModeExcluded(PlayerState, ref bool), a body with no melee mode: no free camera orbit (Musou: the Dreadnought)
         ("client/NetworkView.MeleeOrbit.cs", "ExtrasMeleeModeLocked"),     // NetworkView.ExtrasMeleeModeLocked(PlayerState, ref bool), the own finisher holds the player: Fire, Aim and Reload leave melee mode alone (executions)
         ("client/NetworkView.MeleeFx.cs", "ExtrasStompWarm"),        // NetworkView.ExtrasStompWarm(PlayerState), once after the melee effects load: added content pre-warms its stomp effect so the first stomp does not hitch (Musou/Warfront: the Dreadnought)
+        ("client/NetworkView.Camera.cs", "ExtrasFlipPadShared"),   // NetworkView.ExtrasFlipPadShared(ref bool), in ShoulderFrame (camera-flip-1213): in Warfront's war the orbital strike keeps the pad inputs it shares with the shoulder flip (client/Extras/Musou/Tfw/TfwOrders.cs)
         ("client/NetworkView.Camera.cs", "ExtrasRigCamera"),       // NetworkView.ExtrasRigCamera(PlayerState, float, float, ref Vector3, ref Vector3, ref float, ref float), the rig camera's offset, pivot and fov (Musou: the Dreadnought)
         ("client/NetworkView.cs", "ExtrasInput"),                  // NetworkView.ExtrasInput(ref PlayerInput), on every sampled live input (loyalist barks: the FOR THE EMPEROR key)
         ("client/NetworkView.cs", "ExtrasFrame"),                  // NetworkView.ExtrasFrame(PlayerState, IReadOnlyList<PlayerState>, double), once a frame after the sound (loyalist barks: barks and the key's shouts)
@@ -119,6 +121,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.MeleeFx.cs", "ExtrasSwordOverlay"),    // NetworkView.ExtrasSwordOverlay(PlayerState, WeaponModel, ref ShaderMaterial?), the power sword glow (Musou: the Librarian force sword)
         ("client/NetworkView.MeleeHitSound.cs", "ExtrasMeleeTarget"),   // NetworkView.ExtrasMeleeTarget(PlayerState, MeleeStep, ref Vector3?), the own strike's hit sound: Musou's enemies in reach
         ("client/NetworkView.MeleeHitSound.cs", "ExtrasOwnStrikeContact"),   // NetworkView.ExtrasOwnStrikeContact(PlayerState, MeleeStep), called from MeleeFxFor at the own strike's hit: Musou's predicted contact (combat feel 2026-11-09)
+        ("client/NetworkView.Bullets.cs", "ExtrasDrawnAimTargets"),   // barrel-shots-1213 (review B1): NetworkView.ExtrasDrawnAimTargets(Vector3, Vector3, float, ref float?), in DrawnAimTargets: the drawn Orks stop the own aim ray as the server's do (NetworkView.MusouContact.cs)
         ("client/NetworkView.Fx.cs", "ExtrasOwnShotEnd"),   // NetworkView.ExtrasOwnShotEnd(WeaponSpec, Vector3, Vector3, ref float, ref bool), in TraceOwn: Musou's Orks stop the drawn own shot
         ("client/NetworkView.Fx.cs", "ExtrasOwnShotContact"),   // NetworkView.ExtrasOwnShotContact(PlayerState, WeaponSpec, Vector3, Vector3, Vector3), in FxPlayOwnShot: the predicted shot's impact and hit sound on an Ork
         ("client/NetworkView.Fx.cs", "ExtrasImpactDustShare"),   // NetworkView.ExtrasImpactDustShare(string, ref float), in FxImpact: Musou's autocannon hits draw half their dust and debris (musou/autocannon-dust)
