@@ -9,7 +9,7 @@ namespace SmClient.ImpactRules;
 /// <item><b>Range</b>: every on-player hit effect (the armour's yellow hit spot, the red break and bare-armour glow, the armour-hit and health-hit particles, the sparks) was a fixed size in metres, so at
 /// 40 to 80 m it covered a few pixels or none. It is now kept at least as large on screen as it is at <see cref="RefDistance"/> m with the <see cref="RefFov"/> degree view
 /// (<see cref="RangeScale"/>: the distance times the tangent of half the camera's field of view, over the same product at the reference), up to <see cref="MaxSpot"/> times for the hit spot, <see cref="MaxParticle"/> for particles and
-/// <see cref="MaxGlow"/> for the big red glow card. A scoped view (the Stalker's 10 degrees, the lascannon's 5.75) is already magnified, so it grows little or none.</item>
+/// <see cref="MaxGlow"/> for the big red glow card (hit-glows-1213: the armour-hit set's marker glows on the shoulders and back are not grown, only its hit-point effect; <c>--old-armour-hit-fx</c> grows them again). A scoped view (the Stalker's 10 degrees, the lascannon's 5.75) is already magnified, so it grows little or none.</item>
 /// <item><b>Intensity</b>: every one of these effects is <see cref="Intensity"/> (1.3) times as strong: shader brightness of the yellow hit glow and the red break and bare-armour glow, and the particle
 /// effects' size (their count is the data's).</item>
 /// </list>
