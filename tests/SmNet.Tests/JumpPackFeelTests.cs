@@ -480,8 +480,8 @@ public class JumpPackFeelTests(ITestOutputHelper output)
         Assert.True(seen.Add((plain with { JumpPacks = [JumpPackTests.Pack with { Slash = JumpPackAttackTests.Slash }] }).Hash()));
         Assert.True(seen.Add((plain with { JumpPacks = [JumpPackTests.Pack with { Slash = Snappy }] }).Hash()));
         Assert.True(seen.Add((plain with { JumpPacks = [JumpPackTests.Pack with { Slash = Snappy with { LungeSpeed = 5f } }] }).Hash()));
-        Assert.Equal(99, Protocol.Version);
-        Assert.Equal(1195, Protocol.MaxSnapshotBytes);
+        Assert.Equal(100, Protocol.Version);
+        Assert.Equal(1196, Protocol.MaxSnapshotBytes);   // protocol 100: + the sprint ramp byte (1195 before)
     }
 
     // ---------------------------------------------------------------- prediction

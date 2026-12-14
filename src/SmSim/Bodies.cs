@@ -27,6 +27,11 @@ public sealed record BodySpec(string Name,
     public float? CapsuleHeight { get; init; }
     /// <summary>The longest a shot origin may lie from this body's eye (m; the Musou Dreadnought's, whose camera is far from it, owner 2026-11-17); null: the config's <see cref="SimConfig.MaxShotOriginOffset"/>. Hashed only when set.</summary>
     public float? MaxShotOrigin { get; init; }
+    /// <summary>
+    /// sprint-ramp-1213 (lead ruling 2026-12-13, review S1): a body with its own sprint rules (the Musou Dreadnought's 6 s sprint, which Warfront deploys) does not take the sprint ramp
+    /// (<see cref="SmSim.SprintRamp"/>). Not in <see cref="Write"/>: hashed only in the ramp's own block while the ramp is active, so Musou Mode's hashes do not move.
+    /// </summary>
+    public bool NoSprintRamp { get; init; }
 
     /// <summary>The config's own body (its marine fields and hit volumes), as a spec (for references and tests).</summary>
     public static BodySpec Of(SimConfig c, string name = "marine") => new(name,

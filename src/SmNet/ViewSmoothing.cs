@@ -84,6 +84,21 @@ public static class ViewSmoothing
         return previous + (current - previous) * Math.Clamp(float.IsFinite(fraction) ? fraction : 1f, 0f, top);
     }
 
+    /// <summary>The slowest and (without a sprint ramp) the fastest playback rate of a sprint clip (ours, the M36 bounds).</summary>
+    public const float SprintClipMinRate = 0.7f, SprintClipMaxRate = 1.4f;
+
+    /// <summary>
+    /// The playback rate of a sprint clip whose planted foot moves at <paramref name="planted"/> m/s for a body moving at <paramref name="speed"/>: speed / planted, at least
+    /// <see cref="SprintClipMinRate"/> and at most <see cref="SprintClipMaxRate"/>, or (sprint-ramp-1213, the owner's "Play it faster") at most <paramref name="topSpeed"/> / planted when that is
+    /// higher, so the feet keep pace up to the sprint ramp's top speed (<c>SprintRamp.TopSpeed</c>; 0 without a ramp: today's bound exactly).
+    /// </summary>
+    public static float SprintClipRate(float speed, float planted, float topSpeed = 0f)
+    {
+        if (!(planted > 0f)) return 1f;
+        float max = topSpeed > 0f && float.IsFinite(topSpeed) ? MathF.Max(SprintClipMaxRate, topSpeed / planted) : SprintClipMaxRate;
+        return Math.Clamp(speed / planted, SprintClipMinRate, max);
+    }
+
     /// <summary>
     /// Whether a marine moving like this is in the sprint, with hysteresis: forward (along the facing) faster than run + enter × (sprint - run)
     /// enters it, and it lasts until the speed is below run + leave × (sprint - run). <paramref name="allowed"/> false (not grounded, rolling,

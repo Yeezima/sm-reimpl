@@ -122,7 +122,7 @@ public class ExtrasEnvelopeTests(ITestOutputHelper output)
         Assert.True(Protocol.IsKnownKind(24));   // protocol 96: KillInfo (death screen M4)
         Assert.False(Protocol.IsKnownKind(99));   // 24 is KillInfo (96); 25 and 26 are taken by unmerged branches (bot M0, host rules M2)
         Assert.False(Protocol.IsKnownKind(200));
-        Assert.Equal(1195, Protocol.MaxSnapshotBytes);   // the envelope adds nothing to snapshots
+        Assert.Equal(1196, Protocol.MaxSnapshotBytes);   // the envelope adds nothing to snapshots; protocol 100: + the sprint ramp byte (1195 before)
         Assert.Equal(Protocol.SnapshotBudget, Protocol.MaxExtrasMessageBytes);
     }
 
