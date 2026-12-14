@@ -153,6 +153,25 @@ public class SmokeTests
         Assert.Equal(0.5f, SmokeRules.Inside(cloud, cloud.Centre, 435, 30), 3);
     }
 
+    [Theory]
+    [InlineData(0.1f)]
+    [InlineData(1f)]
+    [InlineData(14f)]
+    [InlineData(14.25f)]
+    public void Screen_opacity_follows_the_opaque_core_and_soft_rim_through_the_fade(float age)
+    {
+        var cloud = new SmokeCloud(1, Vector3.Zero, 0, 450);
+        double tick = age * 30d;
+        float radius = SmokeRules.Radius(age);
+        float opacity = SmokeRules.Opacity(age);
+        float core = AddedEquipmentRules.SmokeCoreFraction;
+        var justInside = Vector3.UnitX * (radius * (core - 0.001f));
+        var middleOfRim = Vector3.UnitX * (radius * (1f + core) / 2f);
+        Assert.Equal(opacity, SmokeRules.Inside(cloud, justInside, tick, 30), 5);
+        Assert.Equal(opacity / 2f, SmokeRules.Inside(cloud, middleOfRim, tick, 30), 5);
+        Assert.Equal(0f, SmokeRules.Inside(cloud, Vector3.UnitX * (radius * 1.001f), tick, 30));
+    }
+
     [Fact]
     public void The_rules_version_and_the_sight_tunables_are_in_the_extended_config_hash()
     {

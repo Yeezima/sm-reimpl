@@ -15,8 +15,8 @@ namespace SmClient;
 /// **ours** (no install smoke texture or sound is used yet: a *placeholder demonstration* of the owner's "obscuring cloud"):
 /// <list type="bullet">
 /// <item>The cloud list (envelope tag 54, kind 2) replaces the last one; each cloud is drawn at the server tick the others are shown at (the newest snapshot less the interpolation delay) with
-/// <see cref="SmokeRules"/>' size and opacity: an inside-out noisy sphere shell (soft at its rim, near opaque through its middle) and <see cref="SmokePuffs"/> soft billboard puffs round it, so
-/// players inside or behind it cannot be seen; a camera inside a cloud gets a grey screen as deep as it is inside (renderer-independent: Forward+ and Compatibility; no FogVolume).</item>
+/// <see cref="SmokeRules"/>' size and opacity. At full opacity a depth-writing sphere covers the sight core. The outer shell feathers at the rim and thins with the cloud.
+/// <see cref="SmokePuffs"/> soft billboards break up the silhouette. A camera inside sees a grey screen whose opacity follows its depth in the cloud.</item>
 /// <item>The detonation: no frag blast, sound or placeholder sphere (<c>ExtrasDetonationFx</c>), but a generated pop and hiss at the point.</item>
 /// <item>An enemy under the crosshair whose head the camera sees only through a cloud's core gets no red crosshair, name or bar (<c>ExtrasFoeHidden</c>; allies keep their markers).</item>
 /// <item>Bots: <c>IBotWorldView.SightBlocked</c> answers from the clouds (<c>ExtrasSightBlocked</c>), so a bot neither sees nor shoots at an enemy it cannot see.</item>
@@ -36,9 +36,9 @@ public partial class NetworkView
     readonly Dictionary<ushort, SmokeLook> _smokeLooks = new();
     readonly HashSet<ushort> _smokeBlockedLogged = new();
     Node3D? _smokeRoot;
-    CanvasLayer? _smokeScreenLayer;
     ColorRect? _smokeScreen;
-    Shader? _smokeShellShader;
+    SphereMesh? _smokeSphere;
+    Shader? _smokeCoreShader, _smokeShellShader;
     StandardMaterial3D? _smokePuffMaterial;
     AudioStreamWav? _smokePop;
 
@@ -51,7 +51,7 @@ public partial class NetworkView
     sealed class SmokeLook
     {
         public required Node3D Root;
-        public required MeshInstance3D Shell;
+        public required MeshInstance3D Core, Shell;
         public required ShaderMaterial ShellMaterial;
         public required MultiMesh Puffs;
         public required Num.Vector3[] PuffDirections;
@@ -137,8 +137,15 @@ public partial class NetworkView
             float radius = SmokeRules.Radius(age), opacity = SmokeRules.Opacity(age);
             look.Root.Visible = radius > 0.01f && opacity > 0.001f;
             if (!look.Root.Visible) continue;
+            var cameraLocal = camera is { } eye ? (eye - cloud.Centre) / radius : new Num.Vector3(0f, 0f, 2f);
+            bool insideCore = cameraLocal.LengthSquared() <= AddedEquipmentRules.SmokeCoreFraction * AddedEquipmentRules.SmokeCoreFraction;
+            // The opaque pass contributes depth only while the core is fully active. The camera overlay owns the view from inside it.
+            look.Core.Visible = opacity >= 1f && !insideCore;
+            look.Core.Scale = Vector3.One * (radius * AddedEquipmentRules.SmokeCoreFraction);
+            look.Shell.Visible = !insideCore;
             look.Shell.Scale = Vector3.One * radius;
             look.ShellMaterial.SetShaderParameter("opacity", opacity);
+            look.ShellMaterial.SetShaderParameter("eye", new Vector3(cameraLocal.X, cameraLocal.Y, cameraLocal.Z));
             for (int i = 0; i < SmokePuffs; i++)
             {
                 float bob = 0.12f * MathF.Sin((float)_connectedFor * 0.35f + look.PuffPhase[i]);
@@ -171,38 +178,52 @@ public partial class NetworkView
 
     void SmokeScreenFrame(float depth)
     {
-        if (depth <= 0.001f) { if (_smokeScreenLayer is not null) _smokeScreenLayer.Visible = false; return; }
-        if (_smokeScreenLayer is null)
+        if (depth <= 0.001f) { _smokeScreen?.Hide(); return; }
+        if (_smokeScreen is null && _vignette?.GetParent() is CanvasLayer sceneFx)
         {
-            _smokeScreenLayer = new CanvasLayer { Name = "SmokeScreen", Layer = 0 };   // over the 3D view, under the HUD (layer 1)
-            _smokeScreen = new ColorRect { Name = "SmokeScreenRect", MouseFilter = Control.MouseFilterEnum.Ignore };
+            // Share the scene effects canvas so the screen-reading death vignette cannot redraw the world over the cloud.
+            _smokeScreen = new ColorRect { Name = "SmokeScreen", MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = _vignette.ZIndex + 1 };
             _smokeScreen.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            _smokeScreenLayer.AddChild(_smokeScreen);
-            AddChild(_smokeScreenLayer);
+            sceneFx.AddChild(_smokeScreen);
         }
-        _smokeScreenLayer.Visible = true;
-        _smokeScreen!.Color = new Color(SmokeScreen, 0.97f * depth);
+        if (_smokeScreen is not { } screen) return;
+        screen.Color = new Color(SmokeScreen, depth);
+        screen.Show();
     }
 
     SmokeLook NewSmokeLook(SmokeCloud cloud)
     {
         if (_smokeRoot is null) { _smokeRoot = new Node3D { Name = "SmokeClouds" }; _gameSpace!.AddChild(_smokeRoot); }
+        _smokeSphere ??= new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 32, Rings = 16 };
+        _smokeCoreShader ??= new Shader { Code = SmokeCoreCode };
         _smokeShellShader ??= new Shader { Code = SmokeShellCode };
-        var shellMaterial = new ShaderMaterial { Shader = _smokeShellShader };
-        shellMaterial.SetShaderParameter("tint", SmokeTint);
-        shellMaterial.SetShaderParameter("seed", (cloud.Id * 7.31f) % 97f);
+        float seed = (cloud.Id * 7.31f) % 97f;
+        ShaderMaterial Material(Shader shader)
+        {
+            var material = new ShaderMaterial { Shader = shader };
+            material.SetShaderParameter("tint", SmokeTint);
+            material.SetShaderParameter("seed", seed);
+            return material;
+        }
+        var coreMaterial = Material(_smokeCoreShader);
+        var shellMaterial = Material(_smokeShellShader);
+        shellMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         var root = new Node3D { Name = $"Smoke{cloud.Id}", Position = new Vector3(cloud.Centre.X, cloud.Centre.Y, cloud.Centre.Z) };   // game space (the parent turns it)
+        var core = new MeshInstance3D
+        {
+            Name = "Core", Mesh = _smokeSphere, MaterialOverride = coreMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
         var shell = new MeshInstance3D
         {
-            Name = "Shell", Mesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 32, Rings = 16 }, MaterialOverride = shellMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Name = "Shell", Mesh = _smokeSphere, MaterialOverride = shellMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+        root.AddChild(core);
         root.AddChild(shell);
         _smokePuffMaterial ??= new StandardMaterial3D
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true,
             VertexColorUseAsAlbedo = true, AlbedoTexture = MakeSmokePuffTexture(), Roughness = 1f, SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled, DisableReceiveShadows = true,
         };
         var puffs = new MultiMesh
         {
@@ -225,31 +246,59 @@ public partial class NetworkView
             phase[i] = (float)(rng.NextDouble() * Math.Tau);
         }
         _smokeRoot.AddChild(root);
-        return new SmokeLook { Root = root, Shell = shell, ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase };
+        return new SmokeLook { Root = root, Core = core, Shell = shell, ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase };
     }
 
-    /// <summary>The shell's shader (ours): lit grey, value noise drifting slowly, alpha falling off toward the silhouette so the sphere reads as a cloud; both faces (a camera inside sees it).</summary>
-    const string SmokeShellCode = @"shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled;
-uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
-uniform float opacity = 1.0;
-uniform float seed = 0.0;
-varying vec3 local_pos;
-float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise3(vec3 x) {
-    vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
-               mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
-}
-void vertex() { local_pos = VERTEX; }
-void fragment() {
-    float n = 0.6 * noise3(local_pos * 2.6 + vec3(seed, TIME * 0.10, seed * 0.5)) + 0.4 * noise3(local_pos * 5.3 + vec3(TIME * 0.17, seed, 0.0));
-    float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
-    float edge = smoothstep(0.04, 0.5, facing + (n - 0.5) * 0.35);
-    ALBEDO = tint * (0.8 + 0.32 * n);
-    ROUGHNESS = 1.0;
-    ALPHA = clamp(opacity * edge * (0.9 + 0.1 * n), 0.0, 1.0);
-}";
+    // The materials share their grey density texture. Shadows from scene geometry must not trace outlines onto the cloud.
+    const string SmokeNoiseCode = """
+        uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
+        uniform float seed = 0.0;
+        varying vec3 local_pos;
+        float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float noise3(vec3 x) {
+            vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+                       mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+        }
+        void vertex() { local_pos = VERTEX; }
+        float density_noise() {
+            return 0.6 * noise3(local_pos * 2.6 + vec3(seed, TIME * 0.10, seed * 0.5)) + 0.4 * noise3(local_pos * 5.3 + vec3(TIME * 0.17, seed, 0.0));
+        }
+        """;
+
+    // No ALPHA output routes the core through the opaque pass, with depth for later transparent geometry and effects.
+    const string SmokeCoreCode = """
+        shader_type spatial;
+        render_mode cull_disabled, specular_disabled, shadows_disabled;
+        """ + "\n" + SmokeNoiseCode + "\n" + """
+        void fragment() {
+            ALBEDO = tint * (0.8 + 0.32 * density_noise());
+            ROUGHNESS = 1.0;
+        }
+        """;
+
+    const string SmokeShellCode = """
+        shader_type spatial;
+        render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled, shadows_disabled;
+        uniform float opacity = 1.0;
+        uniform float core_fraction;
+        uniform vec3 eye;
+        """ + "\n" + SmokeNoiseCode + "\n" + """
+        void fragment() {
+            // A single face gives the same opacity curve at the end of the cloud as the camera overlay.
+            if (FRONT_FACING == (dot(eye, eye) < 1.0)) discard;
+            vec3 ray = normalize(local_pos - eye);
+            // Distance of the centre from the forward ray in units of the cloud radius.
+            float distance_from_centre = length(eye + max(0.0, -dot(eye, ray)) * ray);
+            float density = density_noise();
+            float rim = clamp((1.0 - distance_from_centre) / (1.0 - core_fraction), 0.0, 1.0);
+            // The noise vanishes at both ends of the feather, so the core has no holes and the silhouette reaches zero.
+            rim += (density - 0.5) * rim * (1.0 - rim);
+            ALBEDO = tint * (0.8 + 0.32 * density);
+            ROUGHNESS = 1.0;
+            ALPHA = opacity * smoothstep(0.0, 1.0, rim);
+        }
+        """;
 
     /// <summary>A soft puff (ours): a white disc whose alpha falls off smoothly from the middle, broken up by value noise; 64 x 64.</summary>
     static ImageTexture MakeSmokePuffTexture()
