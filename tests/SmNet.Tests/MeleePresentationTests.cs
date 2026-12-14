@@ -129,4 +129,38 @@ public class MeleePresentationTests
         Assert.Equal(2, MeleePresentation.Victim(me, [P(2, 0, 1.5f), P(3, 0.5f, 2.5f)], c));
         Assert.Equal(0, MeleePresentation.Victim(me, [P(2, 0, -1.5f), P(3, 0, 6f)], c));   // behind, out of reach
     }
+
+    [Fact]
+    public void Victims_for_a_step_use_its_own_reach_lock_reach_secondary_targets_and_stomp()
+    {
+        // sounds-bubble-1213 A4: every enemy the strike could have struck, not only the nearest in the fixed reach.
+        var c = new SimConfig();
+        var me = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), c);
+        PlayerState P(int id, float x, float y) => Combat.Respawned(new PlayerState(id, new Vector3(x, y, 0), Vector3.Zero, 0f, true), c);
+        var into = new List<int>();
+        var plain = Step();
+        MeleePresentation.VictimsForStep(me, [P(2, 0, 1.5f), P(3, 0.5f, 2.5f), P(4, 0, -1.5f)], c, plain, into);
+        Assert.Equal(new[] { 2, 3 }, into);                                                           // both in reach (the secondary target too), not the one behind
+        float edge = c.MeleeRange + MeleePresentation.StepReachSlack;
+        MeleePresentation.VictimsForStep(me, [P(5, 0, edge - 0.05f), P(6, 0, edge + 0.3f)], c, plain, into);
+        Assert.Equal(new[] { 5 }, into);
+        var tracking = plain with { TrackToHit = true };                                              // a slow strike delivers on its lock: more reach, a wider cone
+        MeleePresentation.VictimsForStep(me, [P(6, 0, edge + 0.3f)], c, tracking, into);
+        Assert.Equal(new[] { 6 }, into);
+        var stomp = plain with { Stomp = new SplashSpec(3f, new DamageSpec(10f, 0f, 1f, 1f, 1f, 1f, false), [new(0f, 1f)], false, true, "target_all") };   // the stomp's blast reaches behind too
+        MeleePresentation.VictimsForStep(me, [P(4, 0, -1.5f)], c, stomp, into);
+        Assert.Equal(new[] { 4 }, into);
+        MeleePresentation.VictimsForStep(me, [P(4, 0, -1.5f)], c, plain, into);
+        Assert.Empty(into);
+        // The own player matched by its recent places: predicted out of reach, seen in reach a moment ago.
+        MeleePresentation.VictimsForStep(me, [P(7, 0, 9f)], c, plain, into, ownId: 7, ownTrail: [new Vector3(0, 2f, 0)]);
+        Assert.Equal(new[] { 7 }, into);
+        MeleePresentation.VictimsForStep(me, [P(7, 0, 9f)], c, plain, into, ownId: 8, ownTrail: [new Vector3(0, 2f, 0)]);
+        Assert.Empty(into);
+        // An ally is never a victim.
+        var marine = me with { Team = Team.SpaceMarines };
+        var ally = P(9, 0, 1.5f) with { Team = Team.SpaceMarines };
+        MeleePresentation.VictimsForStep(marine, [ally], c, plain, into);
+        Assert.Empty(into);
+    }
 }
