@@ -65,6 +65,7 @@ public static class Combat
             FlinchTicks = 0,   // sim/light-melee-flinch
             Buffered = BufferedAction.None, BufferTicks = 0, BufferedCharge = false,   // feel/buffer-speed
             SprintStop = false,   // feel/locks-sprint-stop
+            SprintRampTicks = 0,   // sprint-ramp-1213
         };
     }
 
@@ -128,7 +129,7 @@ public static class Combat
         Jump = JumpPhase.None, JumpTicks = 0, JumpMark = 0, JumpHolding = false, JumpLandMoving = false, JumpCut = false, JumpSmall = false, JumpAirOpen = false, JumpSlash = false, Aiming = false,
         EvadeTicks = 0, EvadeDirection = EvadeDirection.Forward, EvadeLock = 0, EvadeLanded = false, JumpDashDirection = EvadeDirection.Forward,
         Brace = BracePhase.None, BraceTicks = 0, Venting = false,
-        Buffered = BufferedAction.None, BufferTicks = 0, BufferedCharge = false, SprintStop = false,
+        Buffered = BufferedAction.None, BufferTicks = 0, BufferedCharge = false, SprintStop = false, SprintRampTicks = 0,
     };
 
     /// <summary>
@@ -1253,6 +1254,13 @@ public static class Combat
         // MoveFire.RollFireDistance of the clip's step, with the same timing. A chained roll starts unmarked. Only the Tactical roll (not the Ork's side hop, which IsRoll also counts when its clips
         // have no height); every other evade's path is unchanged.
         bool rollFired = mf && roll && evadeSpec is { SideOnly: false } && evading && (fired || (!evade.Started && MoveFire.RollMarked(start, c)));
+        // sprint-ramp-1213 (SprintRamp): this tick's ramp counter, before the move (Movement.Step reads it for the sprint speed). A sprinting tick (above) with no melee attack, real shot or
+        // grenade throw (a stim's use keeps it) climbs; plain locomotion in the air with the sprint held keeps it; anything else resets it.
+        bool grenadeThrow = (throwing || threw) && item is { Stim: null };
+        int rampTicks = SprintRamp.Next(c, s, moveInput.Sanitized(), sprinting && step == 0 && !fired && !grenadeThrow && brace.Phase == BracePhase.None,
+            !s.Grounded && s.Alive && !reacting && !rushing && !evading && !aiming && step == 0 && !fired && !grenadeThrow && jump.Phase == JumpPhase.None && !jump.Started
+            && (moveInput.Buttons & InputButtons.Sprint) != 0 && moveInput.Sanitized().MoveY > 0f);
+        if (rampTicks != s.SprintRampTicks) s = s with { SprintRampTicks = rampTicks };
         var beforeMove = s;
         s = (reacting || rushing ? (reacting ? Reaction.Move(s, input.Sanitized().Yaw, c, world) : Rush.Move(s, c, world, rushHeld)) with
             {
@@ -1329,7 +1337,7 @@ public static class Combat
             MeleeHeavy = step > 0 && heavy, MeleeQueuedHeavy = queued && queuedHeavy, MeleeHeavyHeld = heavyDown,
             BlindTicks = Math.Max(0, s.BlindTicks - 1),
             Brace = brace.Phase, BraceTicks = brace.Ticks, Venting = venting && heat > 0f,
-            SprintStop = sprintStopping, MeleeDirection = meleeDirection,
+            SprintStop = sprintStopping, MeleeDirection = meleeDirection, SprintRampTicks = rampTicks,
         };
         if (!reacting && !rushing && !braceMasked && !fireDropped) return result;
         // Reacting, charging or a brace mask (fidelity gap 7): the buttons were ignored, but whether they are held is the real input's (a press during the reaction is lost).
