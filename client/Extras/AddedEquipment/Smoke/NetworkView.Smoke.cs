@@ -56,6 +56,7 @@ public partial class NetworkView
         public required Node3D Root;
         public required MeshInstance3D Core, Shell;
         public required ShaderMaterial CoreMaterial, ShellMaterial;
+        public ShaderMaterial? CoreFadeMaterial;
         public required MultiMesh? Puffs;
         public required Num.Vector3[] PuffDirections;
         public required float[] PuffReach, PuffSize, PuffPhase;
@@ -142,8 +143,11 @@ public partial class NetworkView
             if (!look.Root.Visible) continue;
             var cameraLocal = camera is { } eye ? (eye - cloud.Centre) / radius : new Num.Vector3(0f, 0f, 2f);
             bool insideCore = cameraLocal.LengthSquared() <= AddedEquipmentRules.SmokeCoreFraction * AddedEquipmentRules.SmokeCoreFraction;
-            // The opaque pass contributes depth only while the core is fully active. The camera overlay owns the view from inside it.
-            look.Core.Visible = opacity >= 1f && !insideCore;
+            // The camera overlay owns the view inside the core. Compatibility uses this same mesh
+            // for a depth-tested blend at core entry during the fade.
+            bool opaque = opacity >= 1f;
+            var coreMaterial = opaque ? look.CoreMaterial : look.CoreFadeMaterial;
+            look.Core.Visible = coreMaterial is not null && !insideCore;
             var scale = Vector3.One * radius;
             look.Core.Scale = scale;
             look.Shell.Visible = !insideCore;
@@ -153,8 +157,17 @@ public partial class NetworkView
             look.ShellMaterial.SetShaderParameter("opacity", opacity);
             look.ShellMaterial.SetShaderParameter("screen_opacity", cameraOpacity);
             var localEye = new Vector3(cameraLocal.X, cameraLocal.Y, cameraLocal.Z);
-            look.CoreMaterial.SetShaderParameter("eye", localEye);
             look.ShellMaterial.SetShaderParameter("eye", localEye);
+            if (look.Core.Visible && coreMaterial is not null)
+            {
+                if (look.Core.MaterialOverride != coreMaterial) look.Core.MaterialOverride = coreMaterial;
+                coreMaterial.SetShaderParameter("eye", localEye);
+                if (!opaque)
+                {
+                    coreMaterial.SetShaderParameter("opacity", opacity);
+                    coreMaterial.SetShaderParameter("screen_opacity", cameraOpacity);
+                }
+            }
             if (look.Puffs is null)
             {
                 look.ShellMaterial.SetShaderParameter("age", age);
@@ -241,6 +254,9 @@ public partial class NetworkView
         if (volume)
             return new SmokeLook { Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, ShellMaterial = shellMaterial, Puffs = null, PuffDirections = [], PuffReach = [], PuffSize = [], PuffPhase = [] };
 
+        var coreFadeMaterial = Material(shellShader);
+        coreFadeMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
+        coreFadeMaterial.SetShaderParameter("core_fade", true);
         _smokePuffMaterial ??= new StandardMaterial3D
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true,
@@ -267,7 +283,11 @@ public partial class NetworkView
             size[i] = 0.75f + 0.5f * (float)rng.NextDouble();
             phase[i] = (float)(rng.NextDouble() * Math.Tau);
         }
-        return new SmokeLook { Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase };
+        return new SmokeLook
+        {
+            Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, CoreFadeMaterial = coreFadeMaterial,
+            ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase,
+        };
     }
 
     // Compatibility uses two scales of procedural noise for the density of the core and the shell.
@@ -322,6 +342,7 @@ public partial class NetworkView
         shader_type spatial;
         render_mode blend_mix, depth_draw_never, cull_front, unshaded;
         uniform float opacity = 1.0;
+        uniform bool core_fade = false;
         """ + "\n" + SmokeRayCode + "\n" + SmokeBlendCode + "\n" + SmokeNoiseCode + "\n" + """
         void fragment() {
             vec3 ray = normalize(local_pos - eye);
@@ -330,20 +351,31 @@ public partial class NetworkView
             float along = -dot(eye, ray);
             float outer_half = sqrt(1.0 - impact_squared);
             if (along + outer_half <= 0.0) discard;
-            float entry = core_entry(along, impact_squared);
-            bool intersects_core = impact_squared < core_fraction * core_fraction && entry >= 0.0;
-            if (intersects_core && opacity >= 1.0) discard; // The opaque pass already draws these pixels.
-            vec3 p = colour_sample(ray, along, outer_half);
-            float density = density_noise(p);
-            float coverage = 1.0;
-            if (!intersects_core) {
-                float reach = mix(0.92, 1.0, smoothstep(0.2, 0.8, density));
-                float closest = along >= 0.0 ? sqrt(impact_squared) : length(eye);
-                coverage = 1.0 - smoothstep(core_fraction, reach, closest);
-                entry = max(0.0, along - sqrt(max(0.0, reach * reach - impact_squared)));
+            float opaque_entry = core_entry(along, impact_squared);
+            float closest = along >= 0.0 ? sqrt(impact_squared) : length(eye);
+            if (core_fade) {
+                if (impact_squared >= core_fraction * core_fraction || opaque_entry < 0.0) discard;
+            } else if (closest <= 2.0 * core_fraction - 1.0) {
+                discard; // Even the widest feather has no coverage this far inside the silhouette.
             }
 
-            float alpha = alpha_before_overlay(opacity * coverage);
+            vec3 p = colour_sample(ray, along, outer_half);
+            float density = density_noise(p);
+            float reach = mix(0.92, 1.0, smoothstep(0.2, 0.8, density));
+            float inner = 2.0 * core_fraction - reach;
+            // The same feather covers both sides of the core silhouette, even when a wall rejects
+            // the core's depth. Fade it out toward the centre so near foreground stays visible.
+            float feather = smoothstep(inner, core_fraction, closest) * (1.0 - smoothstep(core_fraction, reach, closest));
+            float entry = max(0.0, along - sqrt(max(0.0, reach * reach - impact_squared)));
+            float alpha = alpha_before_overlay(opacity * feather);
+            if (core_fade) {
+                // If the core entry passes depth, the nearer feather has passed too. Fill only its
+                // remaining opacity. Both passes use the same procedural colour.
+                float total_alpha = alpha_before_overlay(opacity);
+                if (alpha >= total_alpha) discard;
+                alpha = (total_alpha - alpha) / (1.0 - alpha);
+                entry = opaque_entry;
+            }
             if (alpha <= 0.001) discard;
             // Rasterize the far face for rays from within the rim and depth-test at the visible
             // entry. Hardware clips to nearer surfaces without a depth texture or a depth write.
