@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SmSim;
 
 namespace SmClient.Extras.Visuals;
 
@@ -30,8 +31,14 @@ public enum VisualPart
 /// <summary>The toggles, one bit per <see cref="VisualPart"/> (a set bit = on).</summary>
 public readonly record struct VisualToggles(int Bits)
 {
-    /// <summary>Every part on: the enhanced look as the owner approved it (D3 + boundary-light haze + rim light, light film grain, vignette).</summary>
+    /// <summary>Every part on (the enhanced look with film grain and vignette as well).</summary>
     public static VisualToggles All { get; } = new((1 << Enum.GetValues<VisualPart>().Length) - 1);
+
+    /// <summary>
+    /// The parts on until the player changes them (owner card 2026-12-14, "Rim on, grain + vignette off"): every part but <see cref="VisualPart.FilmGrain"/> and
+    /// <see cref="VisualPart.Vignette"/>.
+    /// </summary>
+    public static VisualToggles Defaults { get; } = All.With(VisualPart.FilmGrain, false).With(VisualPart.Vignette, false);
     public static VisualToggles None { get; } = new(0);
 
     public bool this[VisualPart part] => (Bits & (1 << (int)part)) != 0;
@@ -41,7 +48,8 @@ public readonly record struct VisualToggles(int Bits)
 
 /// <summary>
 /// The style resolution (pure; tested in VisualStyleRulesTests). Owner 2026-12-13: the D3 look is the new default on Forward+; the old look stays selectable;
-/// <c>--content faithful</c> always shows today's look ("Yes, faithful shows today's look"); the Compatibility renderer is unaffected.
+/// <c>--content faithful</c> on the client always shows today's look ("Yes, faithful shows today's look"); the Compatibility renderer is unaffected; a faithful server
+/// leaves the choice to the client (owner card 2026-12-14).
 /// </summary>
 public static class VisualStyleRules
 {
@@ -55,6 +63,19 @@ public static class VisualStyleRules
         if (faithful) return (VisualStyle.Today, "faithful profile: today's look");
         if (compatibility) return (VisualStyle.Today, "Compatibility renderer or safe mode: today's look");
         return (VisualStyle.Enhanced, option == VisualStyleOption.Enhanced ? "ENHANCED chosen" : "DEFAULT on Forward+: enhanced");
+    }
+
+    /// <summary>
+    /// The style for a match (or the front end, <paramref name="match"/> null). <paramref name="clientProfile"/> is the client's own content profile: only that one
+    /// makes DEFAULT and ENHANCED today's look when it is the faithful one. A faithful SERVER does not (owner card 2026-12-14, "No, client's choice": the client's
+    /// VISUAL STYLE decides; before, a faithful match forced today's look on every client). Musou Mode and Warfront matches still draw today's look (Classic maps only for now).
+    /// </summary>
+    public static (VisualStyle Style, string Why) ResolveForMatch(VisualStyleOption option, ContentExtras clientProfile, ContentExtras? match, bool compatibility)
+    {
+        var (style, why) = Resolve(option, clientProfile == ContentExtras.None, compatibility);
+        if (style == VisualStyle.Enhanced && match is { } m && (m.HasFlag(ContentExtras.Musou) || m.HasFlag(ContentExtras.Warfront)))
+            return (VisualStyle.Today, "Musou Mode or Warfront match: today's look (Classic maps only for now)");
+        return (style, why);
     }
 
     /// <summary>The parts that are live: the toggles under the enhanced style, none under today's look.</summary>

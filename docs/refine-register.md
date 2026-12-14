@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5256 spec table rows: **3991 tagged**, 825 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
+Scanned 5257 spec table rows: **3992 tagged**, 825 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 622 | 546 | 474 | 159 | 12 |
+| Movement (critical) | 623 | 547 | 474 | 160 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 5256 spec table rows: **3991 tagged**, 825 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3991** | 3654 | 2651 | 1198 | 37 |
+| **All areas** | **3992** | 3655 | 2651 | 1199 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2707 |
+| kind: ours | 2708 |
 | confidence: medium | 1340 |
 | confidence: low | 1191 |
 | notes: ours | 520 |
@@ -68,7 +68,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: estimate | 285 |
 | confidence: none (low) | 120 |
 | kind: provisional | 114 |
-| notes: provisional | 105 |
+| notes: provisional | 106 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
 | section: provisional | 37 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (622)
+### Movement (gameplay-critical) (623)
 
 *Spec section: Extracted parameters*
 
@@ -623,8 +623,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-6347ECB7` | Visual style | VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the enhanced look on Forward+ with a non-faithful client profile; CLASSIC LOOK, the faithful profile (`--content faithful`, or a faithful match), the Compatibility renderer and safe mode draw today's… (choice) | kind: ours; notes: provisional | owner 2026-12-13 (default, faithful); ours (Musou/Warfront exclusion) | Visual style: compare with SM1 by feel or video. Ours: VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the… | ☐ |
-| `R-493F40A5` | Visual toggles | eleven parts, each on by default and switchable: COLOUR GRADE, ATMOSPHERE (with V9), CONTACT SHADOWS (V2), SHARP SHADOWS (V3), EYE ADAPTATION (V1), IMAGE CLARITY (V4 V5 V6 V8), SMOG SKY (V7), DISTANCE HAZE, RIM LIGHT, FILM GRAIN, VIGNETTE; saved in… (choice) | kind: ours; notes: provisional | owner 2026-12-13 ("add toggles ... for these and any other visual additions"); grouping and defaults ours | Visual toggles: compare with SM1 by feel or video. Ours: eleven parts, each on by default and switchable: COLOUR GRADE… | ☐ |
+| `R-6347ECB7` | Visual style | VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the enhanced look on Forward+ with a non-faithful client profile; CLASSIC LOOK, the client's own faithful profile (`--content faithful` or the lobby's CONTENT), the Compatibility renderer and safe… (choice) | kind: ours; notes: provisional | owner 2026-12-13 (default, faithful client); owner card 2026-12-14 (faithful server); ours (Musou/Warfront exclusion) | Visual style: compare with SM1 by feel or video. Ours: VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the… | ☐ |
+| `R-493F40A5` | Visual toggles | eleven parts, each switchable: COLOUR GRADE, ATMOSPHERE (with V9), CONTACT SHADOWS (V2), SHARP SHADOWS (V3), EYE ADAPTATION (V1), IMAGE CLARITY (V4 V5 V6 V8), SMOG SKY (V7), DISTANCE HAZE, RIM LIGHT, FILM GRAIN, VIGNETTE; on by default except FILM GRAIN and… (choice) | kind: ours; notes: provisional | owner 2026-12-13 ("add toggles ... for these and any other visual additions"); owner card 2026-12-14 (defaults of rim, grain, vignette); grouping and the other… | Visual toggles: compare with SM1 by feel or video. Ours: eleven parts, each switchable: COLOUR GRADE, ATMOSPHERE (with V9)… | ☐ |
 | `R-8D1FFC46` | Colour grade (D3) | exposure `tm.exp` 1.15 (today 1.2), contrast `adj.con` 1.25 (1.22), saturation `adj.sat` 1.0 (1.15), toe `grade.toe` 0.03 (0.025), bloom `glow.int` 0.6 (0.45) (factor) | kind: ours; notes: provisional | ours (D3 "blend", A0 pictures) | Colour grade (D3): compare with SM1 by feel or video. Ours: exposure tm.exp 1.15 (today 1.2), contrast adj.con 1.25 (1.22)… | ☐ |
 | `R-13723CCC` | Atmosphere (D3) | the data's depth fog starts 15 m from the camera (`fog.begin`; today 0 m), volumetric smog `vf.haze` 0.7 (0.45), `vf.aniso` 0.6 (0.5), sun on the smog `vf.sun` 1.6 (1.2); V9's finer froxels (m, factor) | kind: ours; notes: provisional | ours | Atmosphere (D3): compare with SM1 by feel or video. Ours: the data's depth fog starts 15 m from the camera (fog.begin; today 0… | ☐ |
 | `R-459702BE` | Contact shadows (D3) | V2 plus SSAO power `ssao.power` 2.0 (V2 1.8) (factor) | kind: ours; notes: provisional | ours | Contact shadows (D3): compare with SM1 by feel or video. Ours: V2 plus SSAO power ssao.power 2.0 (V2 1.8). | ☐ |
@@ -637,6 +637,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-6494AC18` | Rim light | additive white (0.86, 0.9, 1.0) fresnel edge on each armour piece: `rim.amount` 0.18 x (1 - N.V)^`rim.power` 3; not on cut-out materials nor pieces with a material override (stealth); team-neutral (factor) | kind: ours; notes: provisional | owner's extras pick 2026-12-13 ("Subtle character rim light"); values ours | Rim light: compare with SM1 by feel or video. Ours: additive white (0.86, 0.9, 1.0) fresnel edge on each armour piece:… | ☐ |
 | `R-15D03486` | Film grain | a per-pixel noise multiplied over the 3D picture, +-`grain.amount` 0.035, new each frame; the HUD is not touched (factor) | kind: ours; notes: provisional | owner's extras pick ("Light film grain"); value ours | Film grain: compare with SM1 by feel or video. Ours: a per-pixel noise multiplied over the 3D picture, +-grain.amount… | ☐ |
 | `R-78D9774A` | Vignette | the 3D picture darkened by up to `vig.amount` 0.22 at the corners, from `vig.start` 0.45 of the half-diagonal outward; the HUD is not touched (factor) | kind: ours; notes: provisional | owner's extras pick ("Vignette"); value ours | Vignette: compare with SM1 by feel or video. Ours: the 3D picture darkened by up to vig.amount 0.22 at the corners, from… | ☐ |
+| `R-DDF2431C` | Visual settings rows | OPTIONS > GRAPHICS, after STORM LIGHTNING: VISUAL STYLE (DEFAULT (ENHANCED) or DEFAULT (CLASSIC LOOK), as DEFAULT resolves; ENHANCED; CLASSIC LOOK), then one OFF / ON row per part in the order above; while the style resolves to today's look (CLASSIC LOOK, the… (choice) | kind: ours; notes: provisional | owner card 2026-12-14 ("Approve as shown", mockups a1-mockups 01-04); OFF / ON switch widget and save-at-once ours | Visual settings rows: compare with SM1 by feel or video. Ours: OPTIONS > GRAPHICS, after STORM LIGHTNING: VISUAL STYLE (DEFAULT… | ☐ |
 
 *Spec section: Ammunition and grenade drops (fidelity gap 1, used by the simulation; protocol 26)*
 

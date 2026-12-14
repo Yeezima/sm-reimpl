@@ -1,4 +1,5 @@
 using SmClient.Extras.Visuals;
+using SmSim;
 
 namespace SmNet.Tests.Extras.Visuals;
 
@@ -19,6 +20,39 @@ public class VisualStyleRulesTests
         var (style, why) = VisualStyleRules.Resolve(option, faithful, compatibility);
         Assert.Equal(expected, style);
         Assert.False(string.IsNullOrWhiteSpace(why));
+    }
+
+    [Theory]
+    [InlineData(VisualStyleOption.Default, false, VisualStyle.Enhanced)]
+    [InlineData(VisualStyleOption.Enhanced, false, VisualStyle.Enhanced)]
+    [InlineData(VisualStyleOption.Classic, false, VisualStyle.Today)]
+    [InlineData(VisualStyleOption.Enhanced, true, VisualStyle.Today)]
+    [InlineData(VisualStyleOption.Default, true, VisualStyle.Today)]
+    public void A_faithful_server_leaves_the_style_to_the_client_and_only_the_client_s_own_faithful_profile_forces_today_s_look(VisualStyleOption option, bool clientFaithful, VisualStyle expected)
+    {
+        // Owner card 2026-12-14 ("No, client's choice"): a match on the faithful profile (ContentExtras.None) no longer forces today's look.
+        var client = clientFaithful ? ContentExtras.None : ContentExtras.Orks | ContentExtras.Gore;
+        Assert.Equal(expected, VisualStyleRules.ResolveForMatch(option, client, ContentExtras.None, compatibility: false).Style);
+        Assert.Equal(expected, VisualStyleRules.ResolveForMatch(option, client, null, compatibility: false).Style);
+    }
+
+    [Fact]
+    public void Musou_and_Warfront_matches_and_the_Compatibility_renderer_draw_today_s_look()
+    {
+        var client = ContentExtras.Orks | ContentExtras.Gore;
+        Assert.Equal(VisualStyle.Today, VisualStyleRules.ResolveForMatch(VisualStyleOption.Enhanced, client, ContentExtras.Musou, false).Style);
+        Assert.Equal(VisualStyle.Today, VisualStyleRules.ResolveForMatch(VisualStyleOption.Enhanced, client, ContentExtras.Warfront, false).Style);
+        Assert.Equal(VisualStyle.Today, VisualStyleRules.ResolveForMatch(VisualStyleOption.Default, client, null, true).Style);
+    }
+
+    [Fact]
+    public void The_default_toggles_have_rim_light_on_and_film_grain_and_vignette_off()
+    {
+        // Owner card 2026-12-14: "Rim on, grain + vignette off".
+        Assert.True(VisualToggles.Defaults[VisualPart.RimLight]);
+        Assert.False(VisualToggles.Defaults[VisualPart.FilmGrain]);
+        Assert.False(VisualToggles.Defaults[VisualPart.Vignette]);
+        Assert.Equal(VisualToggles.All.Bits & ~((1 << (int)VisualPart.FilmGrain) | (1 << (int)VisualPart.Vignette)), VisualToggles.Defaults.Bits);
     }
 
     [Fact]
