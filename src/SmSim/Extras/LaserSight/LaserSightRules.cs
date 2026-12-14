@@ -121,6 +121,12 @@ public static class LaserSightRules
         return end + back / d * MathF.Min(DotLift, d * 0.5f);
     }
 
+    /// <summary>
+    /// The near-face dot of <see cref="BehindMuzzle"/> is drawn this share of the way toward the viewing camera, keeping its place and size on screen, when the level does not stand between them: the
+    /// holder's barrel, arm and shoulder stand in front of that point and hid it in the windowed check (review F3; a pull of 0.3 m was not enough from the hip camera).
+    /// </summary>
+    public const float NearFacePull = 0.5f;
+
     /// <summary>The dot's diameter and its halo's, metres, at <paramref name="distance"/> metres from a camera of <paramref name="fovDegrees"/> (vertical) whose pixel is <paramref name="pixel"/> metres at 1 m.</summary>
     public static (float Dot, float Halo) DotDiameters(float fovDegrees, float pixel, float distance)
     {
