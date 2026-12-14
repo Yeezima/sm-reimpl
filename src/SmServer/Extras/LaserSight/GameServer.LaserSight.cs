@@ -15,8 +15,8 @@ namespace SmServer;
 public sealed partial class GameServer
 {
     readonly List<LaserSightWireEnd> _laserEnds = new();
-    /// <summary>Each holder's last input heard from his client (see <see cref="LaserSightAim"/>).</summary>
-    readonly Dictionary<int, PlayerInput> _laserAim = new();
+    /// <summary>Each connected holder's last applied client input (see <see cref="LaserSightAim"/>).</summary>
+    readonly Dictionary<Peer, PlayerInput> _laserAim = new();
     int _laserTrail;
 
     /// <summary>Laser sections sent, and the holders written in them (tests, logs).</summary>
@@ -30,13 +30,15 @@ public sealed partial class GameServer
         _laserEnds.Clear();
         foreach (var peer in _peers.Values)
         {
-            if (!World.Players.TryGetValue(peer.PlayerId, out var s) || !LaserSightRules.Holds(World.Config, s)) { _laserAim.Remove(peer.PlayerId); continue; }   // recheck S2: no aim kept from an earlier hold
+            if (!World.Players.TryGetValue(peer.PlayerId, out var s) || !LaserSightRules.Holds(World.Config, s)) { _laserAim.Remove(peer); continue; }
             if (World.LaserSightEnd(peer.PlayerId, LaserSightAim(peer)) is not { } end) continue;
             var offset = end.Point - s.Position;
             if (!LaserSightCodec.Fits(offset)) continue;
             _laserEnds.Add(new LaserSightWireEnd(peer.PlayerId, offset, end.Kind));
         }
-        if (_laserAim.Count > _peers.Count) foreach (int gone in _laserAim.Keys.Where(k => !_peersByPlayer.ContainsKey(k)).ToList()) _laserAim.Remove(gone);
+        // The peer instance distinguishes connections even if the server has reused a departed player's ID.
+        foreach (var holder in _laserAim.Keys)
+            if (!_peersByPlayer.TryGetValue(holder.PlayerId, out var connected) || connected != holder) _laserAim.Remove(holder);
         if (_laserEnds.Count > 0) _laserTrail = LaserSightCodec.TrailTicks;
         else if (_laserTrail > 0) _laserTrail--;
         else return;
@@ -55,7 +57,7 @@ public sealed partial class GameServer
     /// </summary>
     PlayerInput LaserSightAim(Peer peer)
     {
-        if (peer.LastAppliedFromClient == World.Tick) { _laserAim[peer.PlayerId] = peer.LastApplied; return peer.LastApplied; }
-        return _laserAim.TryGetValue(peer.PlayerId, out var heard) ? heard : peer.LastApplied;
+        if (peer.LastAppliedFromClient == World.Tick) { _laserAim[peer] = peer.LastApplied; return peer.LastApplied; }
+        return _laserAim.TryGetValue(peer, out var applied) ? applied : peer.LastApplied;
     }
 }
