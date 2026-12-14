@@ -47,6 +47,12 @@ public sealed partial class GameServer
     static bool Hidden(World w, in PlayerState me, in PlayerState record) =>
         record.PlayerId != me.PlayerId && w.Stealthed(record.PlayerId) && World.Hostile(me.Team, record.Team);
 
+    partial void LaserSightVisibility(ref Func<PlayerState, PlayerState, bool>? hidden)
+    {
+        var world = World;
+        if (world.StealthFields.Count != 0) hidden = (viewer, subject) => Hidden(world, viewer, subject);
+    }
+
     partial void StealthSend()
     {
         var w = World;

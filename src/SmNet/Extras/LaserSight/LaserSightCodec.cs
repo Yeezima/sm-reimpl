@@ -9,8 +9,8 @@ public readonly record struct LaserSightWireEnd(int PlayerId, Vector3 Offset, La
 
 /// <summary>
 /// The lascannon laser sight on the wire (docs/added-content.md section 22; ours): its own section of the extras envelope (<see cref="Tag"/>), sent by a server whose match shows the laser sight
-/// (<see cref="LaserSightRules.On"/>) on every tick a living player holds a lascannon, and for <see cref="TrailTicks"/> ticks after the last one (an empty list: the clients drop the lasers even if a
-/// datagram is lost). Payload <c>[u8 n]{[u16 player][i16 x][i16 y][i16 z][u8 kind]}</c>, little-endian; the end relative to the holder's position in 1/32 m (the shot view's quantisation,
+/// (<see cref="LaserSightRules.On"/>) on every tick a recipient has a visible holder, followed by <see cref="TrailTicks"/> empty lists when the last one disappears.
+/// Payload <c>[u8 n]{[u16 player][i16 x][i16 y][i16 z][u8 kind]}</c>, little-endian; the end relative to the holder's position in 1/32 m (the shot view's quantisation,
 /// within ±1024 m). No change to <c>Protocol.Version</c> or <c>ContentExtras.WireVersion</c>: a new envelope tag that an older client skips (as Warfront's and the executions' tags).
 /// </summary>
 public static class LaserSightCodec
@@ -84,6 +84,11 @@ public sealed class LaserSightTimeline
 {
     readonly List<(uint Tick, LaserSightWireEnd[] Ends)> _sections = new();
     const int Keep = 32;
+    readonly HashSet<int> _visiblePlayers = new();
+    uint _visibilityFloor;
+
+    public uint SnapshotTick { get; private set; }
+    public bool PlayerVisible(int player) => SnapshotTick == 0 || _visiblePlayers.Contains(player);
 
     /// <summary>Sections taken.</summary>
     public int Sections { get; private set; }
@@ -96,6 +101,7 @@ public sealed class LaserSightTimeline
     public void Add(uint tick, LaserSightWireEnd[] ends)
     {
         Sections++;
+        if (tick < _visibilityFloor) return;
         if (_sections.Count > 0 && _sections[^1].Tick > RestartTicks && tick + RestartTicks < _sections[^1].Tick) { _sections.Clear(); Restarts++; }
         int i = _sections.Count;
         while (i > 0 && _sections[i - 1].Tick > tick) i--;
@@ -104,7 +110,30 @@ public sealed class LaserSightTimeline
         while (_sections.Count > Keep) _sections.RemoveAt(0);
     }
 
-    public void Clear() => _sections.Clear();
+    public void Clear()
+    {
+        _sections.Clear();
+        _visiblePlayers.Clear();
+        SnapshotTick = _visibilityFloor = 0;
+    }
+
+    /// <summary>Use the newest Classic snapshot for visibility. Older endpoints can involve a player who has just become absent, either as holder or as target.</summary>
+    public void ObservePlayers(uint tick, IReadOnlyCollection<int> visiblePlayers)
+    {
+        if (tick <= SnapshotTick) return;
+        foreach (int id in _visiblePlayers)
+        {
+            if (visiblePlayers.Contains(id)) continue;
+            _visibilityFloor = tick;
+            int keep = 0;
+            while (keep < _sections.Count && _sections[keep].Tick < tick) keep++;
+            _sections.RemoveRange(0, keep);
+            break;
+        }
+        SnapshotTick = tick;
+        _visiblePlayers.Clear();
+        _visiblePlayers.UnionWith(visiblePlayers);
+    }
 
     /// <summary>The newest section's tick, or null.</summary>
     public uint? Newest => _sections.Count == 0 ? null : _sections[^1].Tick;
@@ -120,17 +149,31 @@ public sealed class LaserSightTimeline
         if (renderTick - _sections[^1].Tick > LaserSightRules.StaleTicks) return;
         int a = -1;
         for (int i = _sections.Count - 1; i >= 0; i--) if (_sections[i].Tick <= renderTick) { a = i; break; }
-        if (a < 0) { into.AddRange(_sections[0].Ends); return; }
-        var from = _sections[a];
-        if (a + 1 >= _sections.Count) { into.AddRange(from.Ends); return; }
-        var to = _sections[a + 1];
-        float f = (float)Math.Clamp((renderTick - from.Tick) / Math.Max(1.0, to.Tick - from.Tick), 0.0, 1.0);
+        int first = Math.Max(0, a);
+        var from = _sections[first];
+        var to = a >= 0 && a + 1 < _sections.Count ? _sections[a + 1] : from;
+        float f = from.Tick == to.Tick ? 0f : (float)Math.Clamp((renderTick - from.Tick) / (to.Tick - from.Tick), 0.0, 1.0);
         foreach (var e in from.Ends)
         {
+            if (SnapshotTick != 0 && !StillVisible(first, e.PlayerId)) continue;
+            if (from.Tick == to.Tick) { into.Add(e); continue; }
             LaserSightWireEnd? next = null;
             foreach (var n in to.Ends) if (n.PlayerId == e.PlayerId) { next = n; break; }
             if (next is not { } b) { into.Add(e); continue; }
             into.Add(new LaserSightWireEnd(e.PlayerId, Vector3.Lerp(e.Offset, b.Offset, f), f < 0.5f ? e.Kind : b.Kind));
         }
+    }
+
+    bool StillVisible(int first, int player)
+    {
+        if (!PlayerVisible(player)) return false;
+        for (int i = first + 1; i < _sections.Count; i++)
+        {
+            var ends = _sections[i].Ends;
+            int j = 0;
+            while (j < ends.Length && ends[j].PlayerId != player) j++;
+            if (j == ends.Length) return false;
+        }
+        return true;
     }
 }

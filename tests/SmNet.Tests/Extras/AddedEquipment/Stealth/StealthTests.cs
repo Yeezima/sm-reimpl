@@ -1,8 +1,11 @@
 using System.Numerics;
 using SmContent.Extras.AddedEquipment;
 using SmNet.Extras.AddedEquipment;
+using SmNet.Extras.LaserSight;
+using SmServer;
 using SmSim;
 using SmSim.Extras.AddedEquipment;
+using SmSim.Extras.LaserSight;
 
 namespace SmNet.Tests.Extras.AddedEquipment.Stealth;
 
@@ -227,5 +230,126 @@ public class StealthTests
         h.Run(TimeSpan.FromSeconds(8));
         Assert.False(h.Server.World.Stealthed(hid));
         Assert.True(seeker.ViewAt(seeker.LatestSnapshotTick)!.ContainsKey(hid));
+    }
+
+    static readonly SpawnPoint[] LaserSpawns =
+    [new(Vector3.Zero, 0f), new(new Vector3(0f, 20f, 0f), 0f), new(new Vector3(20f, 0f, 0f), 0f), new(new Vector3(20f, 20f, 0f), 0f)];
+
+    static (Harness Harness, Func<Team, bool, GameClient> Join) LaserArena(bool barrel = true)
+    {
+        var setup = NetConfig;
+        var config = setup with
+        {
+            BarrelShots = barrel,
+            Weapons = [setup.Weapons[0], setup.Weapons[0] with { Name = "sm_mp_exotic_las_cannon" }],
+            Classes = [.. setup.Classes.Select(x => x with { PrimaryChoices = [0, 1] })],
+        };
+        var floor = new StaticMesh([new(-25f, -25f, 0f), new(45f, -25f, 0f), new(45f, 45f, 0f), new(-25f, 45f, 0f)], [0, 1, 2, 0, 2, 3]);
+        var collision = BarrelShotTests.Level(floor);
+        var map = new GameMap("flat", collision, LaserSpawns, 93);
+        var h = new Harness(LinkConditions.Perfect, 71, 0, config, new ServerOptions { Match = new MatchRules { HonorSideRequests = true } }, map: map);
+        return (h, (side, lascannon) => h.AddClient(nonce: (uint)(601 + h.Clients.Count), options: new ClientOptions
+        {
+            Observer = side == Team.None,
+            RequestedSide = side,
+            RequestedClass = side == Team.Chaos ? (byte)1 : (byte)0,
+            RequestedPrimary = lascannon ? (byte)1 : (byte)0,
+            LoadMap = _ => new LoadedMap(collision, map.Hash),
+        }));
+    }
+
+    static (uint Tick, LaserSightWireEnd[] Ends)[] Lasers(GameClient client) =>
+        client.TakeExtras().Where(s => s.Tag == LaserSightCodec.Tag).Select(s => (s.ServerTick, LaserSightCodec.Read(s.Payload)!)).ToArray();
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void Enemies_lose_only_the_hidden_holder_and_recover_him_when_stealth_ends(bool mixed, bool attack)
+    {
+        var (h, join) = LaserArena();
+        var holder = join(Team.SpaceMarines, true);
+        var enemy = join(Team.Chaos, mixed);
+        var ally = join(Team.SpaceMarines, false);
+        var observer = join(Team.None, false);
+        h.Run(TimeSpan.FromSeconds(1));
+        Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
+        Assert.True(observer.Observer);
+        int hid = holder.PlayerId;
+        Assert.Equal(h.Server.World.Players[holder.PlayerId].Team, h.Server.World.Players[ally.PlayerId].Team);
+        Assert.True(World.Hostile(h.Server.World.Players[holder.PlayerId].Team, h.Server.World.Players[enemy.PlayerId].Team));
+        foreach (var client in h.Clients) Assert.Contains(Lasers(client).Last().Ends, e => e.PlayerId == hid);
+
+        h.Run(TimeSpan.FromMilliseconds(70), (i, t) => new PlayerInput(t, 0, 0, 0, i == 0 ? InputButtons.Grenade : InputButtons.None));
+        h.Run(TimeSpan.FromMilliseconds(700));
+        var field = h.Server.World.StealthFields[hid];
+        var seen = Lasers(enemy).Where(x => x.Tick >= field.StartTick).ToArray();
+        Assert.NotEmpty(seen);
+        if (mixed)
+            Assert.All(seen, x => Assert.Equal(enemy.PlayerId, Assert.Single(x.Ends).PlayerId));
+        else
+        {
+            Assert.Equal(Enumerable.Range(0, LaserSightCodec.TrailTicks).Select(n => field.StartTick + (uint)n), seen.Select(x => x.Tick));
+            Assert.All(seen, x => Assert.Empty(x.Ends));
+        }
+        foreach (var client in new[] { holder, ally, observer })
+            Assert.All(Lasers(client).Where(x => x.Tick >= field.StartTick), x => Assert.Contains(x.Ends, e => e.PlayerId == hid));
+        var newcomer = join(Team.Chaos, false);
+        h.Run(TimeSpan.FromMilliseconds(650));
+        Assert.True(h.Server.World.Stealthed(hid));
+        Assert.Equal(ClientStatus.Connected, newcomer.Status);
+        if (mixed) Assert.All(Lasers(newcomer), x => Assert.Equal(enemy.PlayerId, Assert.Single(x.Ends).PlayerId));
+        else
+        {
+            Assert.Empty(Lasers(newcomer));
+            Assert.Empty(Lasers(enemy));
+        }
+
+        if (attack) h.Run(TimeSpan.FromMilliseconds(180), (i, t) => new PlayerInput(t, 0, 0, 0, i == 0 ? InputButtons.Fire : InputButtons.None));
+        else h.Run(TimeSpan.FromSeconds(8));
+        Assert.False(h.Server.World.Stealthed(hid));
+        foreach (var client in new[] { enemy, newcomer }) Assert.Contains(Lasers(client).Last().Ends, e => e.PlayerId == hid);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_visible_laser_cannot_paint_a_hidden_enemy_even_though_the_real_shot_can_hit_him(bool barrel)
+    {
+        var (h, join) = LaserArena(barrel);
+        var target = join(Team.SpaceMarines, false);
+        var holder = join(Team.Chaos, true);
+        var targetAlly = join(Team.SpaceMarines, false);
+        var hostile = join(Team.Chaos, false);
+        var observer = join(Team.None, false);
+        h.Run(TimeSpan.FromSeconds(1));
+        Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
+        var world = h.Server.World;
+        int holderId = holder.PlayerId, targetId = target.PlayerId;
+        var direction = Vector3.Normalize(world.Players[targetId].Position + new Vector3(0f, 0f, 1.6f) - Combat.EyePosition(world.Players[holderId], h.Config));
+        float yaw = MathF.Atan2(-direction.X, direction.Y), pitch = MathF.Asin(direction.Z);
+        PlayerInput Inputs(int i, uint t, InputButtons targetButtons = InputButtons.None, InputButtons holderButtons = InputButtons.None) =>
+            i == 1 ? new PlayerInput(t, 0f, 0f, yaw, holderButtons, pitch) : new PlayerInput(t, 0f, 0f, 0f, i == 0 ? targetButtons : InputButtons.None);
+        h.Run(TimeSpan.FromMilliseconds(400), (i, t) => Inputs(i, t));
+        Assert.Equal(LaserEndKind.Body, Assert.Single(Lasers(hostile).Last().Ends).Kind);
+
+        h.Run(TimeSpan.FromMilliseconds(70), (i, t) => Inputs(i, t, InputButtons.Grenade));
+        h.Run(TimeSpan.FromMilliseconds(650), (i, t) => Inputs(i, t));
+        var field = world.StealthFields[targetId];
+        foreach (var client in new[] { holder, hostile })
+        {
+            var sections = Lasers(client).Where(s => s.Tick >= field.StartTick).ToArray();
+            Assert.NotEmpty(sections);
+            Assert.All(sections, s => Assert.Equal((holderId, LaserEndKind.None), (Assert.Single(s.Ends).PlayerId, s.Ends[0].Kind)));
+        }
+        foreach (var client in new[] { target, targetAlly, observer })
+        {
+            var allowed = Assert.Single(Lasers(client).Last().Ends);
+            Assert.Equal((holderId, LaserEndKind.Body), (allowed.PlayerId, allowed.Kind));
+            Assert.InRange(Vector3.Distance(world.Players[holderId].Position + allowed.Offset, world.Players[targetId].Position + new Vector3(0f, 0f, 1.6f)), 0f, 0.8f);
+        }
+        float health = world.Players[targetId].Health;
+        h.Run(TimeSpan.FromMilliseconds(120), (i, t) => Inputs(i, t, holderButtons: InputButtons.Fire));
+        Assert.True(world.Players[targetId].Health < health);
+        Assert.True(world.Stealthed(targetId));
     }
 }
