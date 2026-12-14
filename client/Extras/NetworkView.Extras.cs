@@ -26,6 +26,7 @@ public partial class NetworkView
         _barkSections.Clear();
         _musouSections.Clear();
         _tfwSections.Clear();
+        AddedEquipmentBeginFrame();
         if (_client is { Status: ClientStatus.Connected } client)
             foreach (var section in client.TakeExtras())
             {
@@ -42,7 +43,7 @@ public partial class NetworkView
                 ExecutionsEnvelope(section.Tag, section.Payload, ref execution);   // EXECUTIONS-HOOK: tag 50 (ExecutionWire), on an executions server only
                 if (execution) continue;
                 bool equipment = false;
-                AddedEquipmentEnvelope(section.Tag, section.Payload, ref equipment);   // stims-1213 T2 (client/Extras/AddedEquipment): tag 54, Classic Extended only
+                AddedEquipmentEnvelope(section, ref equipment);   // stims-1213 T2 (client/Extras/AddedEquipment): tag 54, Classic Extended only
                 if (equipment) continue;
                 if (section.Tag == LoyalistShoutWire.Tag) _barkSections.Add(section);
                 else if (MusouWire.Owns(section.Tag)) _musouSections.Add(section);
@@ -62,26 +63,30 @@ public partial class NetworkView
         SpearPoseFrame(me, others, delta);   // Musou's power spear: its clips between strikes, the fades and the spear on the hands (Musou/Arsenal/Spear/NetworkView.SpearPose.cs)
         if (_config is { } executionsConfig && executionsConfig.Extras.HasFlag(ContentExtras.Executions)) ExecutionsFrame(me, others, delta);   // EXECUTIONS-HOOK: the paired animation, camera, HUD prompt and shield shell (X5, X6)
         LaserSightFrame(me, others);   // the lascannon laser sight (client/Extras/LaserSight; Classic Extended and Warfront only): after the camera and the weapons are placed
-        AddedEquipmentFrame(me, others, delta);   // stims-1213 T2 (client/Extras/AddedEquipment): smoke, stealth and overshield looks, Classic Extended only
+        AddedEquipmentFrame(me, others);   // stims-1213 T2 (client/Extras/AddedEquipment): smoke, stealth and overshield looks, Classic Extended only
     }
 
     /// <summary>
-    /// An observer's frame hook (<c>ObserverFrame</c>): drains the envelope queue once every frame (review F2: before, only an executions match drained it, so the queue overflowed at one laser
-    /// section a tick) and hands tag 53 to the laser sight and tag 50 to executions; every other feature never drew for an observer and its sections are dropped. Then executions' observer frame and
-    /// the laser sight (every player's laser, the lead's ruling on "anyone in the game can see it").
+    /// Drains the observer's envelope queue once and draws executions, lasers and the added equipment's world effects.
+    /// The observer has no own player or equipment column.
     /// </summary>
     partial void ExtrasObserverFrame(IReadOnlyList<PlayerState> others, double delta)
     {
+        AddedEquipmentBeginFrame();
         if (_client is { Status: ClientStatus.Connected } client)
             foreach (var section in client.TakeExtras())
             {
                 bool laser = false;
                 LaserSightEnvelope(section, ref laser);   // the lascannon laser sight: tag 53
                 if (laser) continue;
+                bool equipment = false;
+                AddedEquipmentEnvelope(section, ref equipment);
+                if (equipment) continue;
                 ExecutionsObserverEnvelope(section.Tag, section.Payload);   // EXECUTIONS-HOOK: tag 50 only
             }
         ExecutionsObserverFrame(others, delta);   // EXECUTIONS-HOOK
         LaserSightFrame(default, others, observer: true);   // the lascannon laser sight (Classic Extended and Warfront only)
+        AddedEquipmentFrame(null, others);
     }
 
     /// <summary>An observer's envelope section: executions takes tag 50 (and nothing else).</summary>
@@ -92,9 +97,10 @@ public partial class NetworkView
     // ---- The added equipment (docs/added-content.md section 21): implemented in client/Extras/AddedEquipment/NetworkView.AddedEquipment.cs; each returns at once outside Classic Extended. ----
 
     /// <summary>An envelope section: sets <paramref name="handled"/> for tag 54 (<c>AddedEquipmentWire.Tag</c>) on a Classic Extended match.</summary>
-    partial void AddedEquipmentEnvelope(byte tag, byte[] payload, ref bool handled);
+    partial void AddedEquipmentEnvelope(ExtrasSection section, ref bool handled);
     /// <summary>Once a frame after the other features.</summary>
-    partial void AddedEquipmentFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta);
+    partial void AddedEquipmentFrame(PlayerState? me, IReadOnlyList<PlayerState> others);
+    partial void AddedEquipmentBeginFrame();
 
     // ---- Executions (docs/added-content.md section 13): X5 and X6 implement these in client/Extras/Executions/; each call above is marked // EXECUTIONS-HOOK. ----
 

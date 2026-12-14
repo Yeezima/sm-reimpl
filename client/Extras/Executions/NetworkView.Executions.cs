@@ -90,6 +90,7 @@ public partial class NetworkView
 
     partial void ExtrasConnectionGone()
     {
+        AddedEquipmentReset();
         if (ExecutionsOn) ExecutionCuesInterruptAll();   // execution cues (Fable review 6): the sounds of every run stop with the connection
     }
 
