@@ -6,6 +6,22 @@ namespace SmNet.Tests.Extras.Visuals;
 /// <summary>visuals-overhaul-1213 A1: the VISUAL STYLE resolution (owner 2026-12-13: D3 the default on Forward+, faithful shows today's look, Compatibility unaffected) and the toggles.</summary>
 public class VisualStyleRulesTests
 {
+    [Fact]
+    public void Rim_light_keeps_cutouts_and_stealth_surface_overrides_out_of_its_additive_pass()
+    {
+        string rim = DeathFadeLayersTests.Src("Extras", "Visuals", "RimLight.cs");
+        string ghost = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Stealth", "StealthGhost.cs");
+        Assert.Contains("display.SetSurfaceOverrideMaterial(i, ghost);", ghost);
+        Assert.Contains("display.SetSurfaceOverrideMaterial(index, original);", ghost);
+        Assert.Contains("uniform float body_alpha;", ghost);
+        Assert.Contains("uniform float rim_alpha;", ghost);
+        Assert.Contains("shader.Code.Contains(\"uniform float body_alpha;\"", rim);
+        Assert.Contains("shader.Code.Contains(\"uniform float rim_alpha;\"", rim);
+        Assert.Contains("if (m.NextPass is not null || IsCutOut(m) || IsStealthGhost(m)) continue;", rim);
+        Assert.Contains("m.NextPass = _pass;", rim);
+        Assert.Contains("ALPHA_SCISSOR_THRESHOLD", rim); // Painted cut-outs can have the later haze protection priority.
+    }
+
     [Theory]
     [InlineData(VisualStyleOption.Default, false, false, VisualStyle.Enhanced)]
     [InlineData(VisualStyleOption.Enhanced, false, false, VisualStyle.Enhanced)]

@@ -74,6 +74,67 @@ public class FarHazeMathTests
         Assert.True(FarHazeMath.CapsuleDistance(feet + new Vector3(0f, 0f, 5f), feet) > S.PlayerRadius);
     }
 
+    [Theory]
+    [InlineData(50f, 50.052f)]
+    [InlineData(73f, 72.362f)]
+    [InlineData(120f, 117.952f)]
+    public void Covered_player_cutouts_stay_clear_and_their_holes_keep_the_same_wall_haze(float playerDistance, float oldBlock)
+    {
+        const float clothHeight = 1.4f, wallGap = 1.6f;
+        float wallDistance = playerDistance + wallGap;
+        var shell = new FarHazeMath.Column(0f, 0f, 0.80f);
+        var feet = new Vector3(0f, playerDistance, 0f);
+        var wallPoint = new Vector3(0f, wallDistance, clothHeight);
+        float capsuleDistance = FarHazeMath.CapsuleDistance(wallPoint, feet);
+        Assert.True(capsuleDistance > S.PlayerRadius); // The backdrop is outside the opaque-point exclusion.
+        float wallAlpha = FarHazeMath.Amount(S, shell, 0f, clothHeight, wallDistance, capsuleDistance);
+        Assert.Equal(S.ShellMax * FarHazeMath.SmoothStep(S.S0, S.S1, wallDistance), wallAlpha, 5);
+        Assert.True(wallAlpha > 0f);
+        Assert.Equal(0f, FarHazeMath.Amount(S, shell with { Shell = 0.5f }, 0f, clothHeight, wallDistance, capsuleDistance));
+        Assert.Equal(0f, FarHazeMath.Amount(S, shell, 0f, clothHeight, playerDistance, 0f)); // Opaque body resolves to the character.
+
+        // The failed A1c depth proxy moves in front of the player at the two farther poses.
+        float oldDepth = Math.Max(12f, Math.Min(playerDistance + S.PlayerRadius, wallDistance * 0.97f));
+        Assert.Equal(oldBlock, oldDepth, 3);
+        Assert.Equal(playerDistance >= 73f, oldDepth < playerDistance);
+
+        // The Forward+ camera uses reversed depth (near 0.05 m, far 3000 m). The current live-depth
+        // comparison keeps the backdrop and rejects covered earlier samples, including close opaque edges.
+        static float ViewDepth(float distance) => (0.05f / distance - 0.05f / 3000f) / (1f - 0.05f / 3000f);
+        float adjustedDepth = Math.Max(ViewDepth(playerDistance + S.PlayerRadius), ViewDepth(wallDistance) + 0.00000012f);
+        Assert.True(ViewDepth(wallDistance) < adjustedDepth && adjustedDepth < ViewDepth(playerDistance));
+        float nearWall = playerDistance + 0.05f;
+        Assert.True(ViewDepth(nearWall) + 0.00000012f < ViewDepth(playerDistance));
+        Assert.Equal(0f, FarHazeMath.Amount(S, shell, 0f, clothHeight, nearWall, nearWall - playerDistance)); // A point inside the capsule is still clear.
+
+        // After haze, cut-out coverage overwrites only covered samples. Adjacent holes retain the wall colour.
+        const float wallColour = 0.3f, hazeColour = 0.8f, clothColour = 0.2f;
+        float hazedWall = wallColour + (hazeColour - wallColour) * wallAlpha;
+        static float CompositeSample(float backdrop, float shade, bool cutoutCovered) => cutoutCovered ? shade : backdrop;
+        Assert.Equal(clothColour, CompositeSample(hazedWall, clothColour, true));
+        Assert.Equal(hazedWall, CompositeSample(hazedWall, clothColour, false));
+        Assert.Equal(FarHazeMath.SkyAmount(S, 0f), CompositeSample(FarHazeMath.SkyAmount(S, 0f), clothColour, false));
+        Assert.True(ViewDepth(8f) > ViewDepth(12f) && ViewDepth(15f) < ViewDepth(12f)); // Near grates hide the haze; farther ones can receive it.
+    }
+
+    [Fact]
+    public void Character_cutout_order_is_a_live_MSAA_haze_override_and_is_restored()
+    {
+        string haze = DeathFadeLayersTests.Src("Extras", "Visuals", "FarHaze.cs");
+        string rig = DeathFadeLayersTests.Src("Extras", "Visuals", "VisualsRig.cs");
+        Assert.Contains("const int HazePriority = -1;", haze);
+        Assert.Contains("const int CharacterCutoutPriority = HazePriority + 1;", haze);
+        Assert.Contains("RenderPriority = HazePriority", haze);
+        Assert.Contains("_protectCutouts && Visible && RenderQuality.AlphaToCoverage", haze);
+        Assert.Contains("display.GetActiveMaterial(i)", haze);
+        Assert.Contains("material.RenderPriority = CharacterCutoutPriority;", haze);
+        Assert.Contains("material.RenderPriority = RenderQuality.CutOutPriority;", haze);
+        Assert.Contains("depth + 0.00000012", haze);
+        Assert.Contains("Haze.KeepCharacterCutoutsClear(_list[i]);", rig);
+        Assert.Contains("if (!on) Haze.RestoreCharacterCutouts();", rig);
+        Assert.Contains("override void _ExitTree() => RestoreCharacterCutouts();", haze);
+    }
+
     [Fact]
     public void Beyond_the_grid_is_always_shell()
     {
