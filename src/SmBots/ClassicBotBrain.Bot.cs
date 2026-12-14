@@ -11,7 +11,7 @@ namespace SmBots;
 /// <see cref="BotFightRange"/> (a ray from its eye to the enemy's chest against the shot collision); otherwise it walks
 /// toward the nearest living enemy's last shown position, and with no enemy alive toward the map's centre, along A* paths
 /// on the navigation graph (ClassicBotBrain.Nav.cs; until the graph is built: straight, detouring when stuck). Without map
-/// collision (flat ground) nothing changes: every living enemy is a target at any range. Test script, not the original AI.
+/// collision (flat ground) sight effects still apply at any range. Test script, not the original AI.
 /// </summary>
 public sealed partial class ClassicBotBrain
 {
@@ -42,16 +42,16 @@ public sealed partial class ClassicBotBrain
 
     /// <summary>
     /// Whether the bot should fight <paramref name="target"/> now: on a map, within <see cref="BotFightRange"/> (horizontally,
-    /// returned in <paramref name="distance"/>) and visible (<see cref="BotSees"/>); on flat ground always. A fight is
+    /// returned in <paramref name="distance"/>) and visible (<see cref="BotSees"/>); on flat ground, visible at any range. A fight is
     /// written to <see cref="_botNote"/>.
     /// </summary>
     bool BotCanFight(PlayerState me, PlayerState target, out float distance)
     {
         distance = MathF.Sqrt((target.Position.X - me.Position.X) * (target.Position.X - me.Position.X) + (target.Position.Y - me.Position.Y) * (target.Position.Y - me.Position.Y));
-        if (_client?.Collision is null) { _botNote = $"fighting P{target.PlayerId} at {distance:F0} m"; return true; }
+        bool mapped = _client?.Collision is not null;
         // M44a: farther than the old 25 m up to the weapon's range (or --bot-range), line of sight the only limit; never at an enemy in its spawn room.
-        if (distance > BotEngageRange(me) || InEnemyRoom(me, target) || !BotSees(me, target)) return false;
-        _botNote = $"fighting P{target.PlayerId} at {distance:F0} m (visible)";
+        if ((mapped && (distance > BotEngageRange(me) || InEnemyRoom(me, target))) || !BotSees(me, target)) return false;
+        _botNote = $"fighting P{target.PlayerId} at {distance:F0} m{(mapped ? " (visible)" : "")}";
         return true;
     }
 

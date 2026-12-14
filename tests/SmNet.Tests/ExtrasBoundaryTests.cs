@@ -103,6 +103,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.cs", "ExtrasConnectionGone"),         // NetworkView.ExtrasConnectionGone(), once when a connection that was up is gone: execution cues stop every run's sounds (Fable review 6, 2026-11-27)
         ("client/NetworkView.Weapons.cs", "ExtrasExecutionPistolStowed"),   // NetworkView.ExtrasExecutionPistolStowed(PlayerState, ref bool), in SyncWeapons after HammerHoldsBothHands: a live executor's pistol is holstered (X4b review)
         ("src/SmSim/Teams.cs", "ExtrasStepMatch"),                 // World.ExtrasStepMatch(ref bool handled), top of StepMatch; the core skips its flow when handled (Musou: one side)
+        ("src/SmSim/Teams.cs", "ExtrasRoundStarting"),             // World.ExtrasRoundStarting(), before carrying lives forward or respawning them (added equipment)
         ("src/SmSim/Teams.cs", "ExtrasJoinSide"),                  // World.ExtrasJoinSide(ref Team, ref bool forced), in AssignClass / AssignSide (Musou: Space Marines only, no balance)
         ("src/SmServer/GameServer.cs", "ExtrasCreated"),           // GameServer.ExtrasCreated(), end of the constructor when Extras is not None (Musou: the nav graph, World.StartMusou)
         // Musou Mode (TF0): each returns at once unless World.Tfw is set (World.StartTfw, only on the map tfw_war under ContentExtras.Musou), or for another map.

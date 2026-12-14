@@ -35,7 +35,8 @@ public static class StealthRules
         if (!after.Alive) return null;
         if (after.Charging && !before.Charging) return "charge";
         if (after.MeleeStep > 0 && (before.MeleeStep == 0 || after.MeleeStep != before.MeleeStep || after.MeleeTime < before.MeleeTime)) return "melee";
-        if (before.Rush == RushPhase.None && after.Rush is RushPhase.Rush or RushPhase.DashAttack) return "rush";
+        // The first movement tick can already resolve to a stop on a player or a wall.
+        if (before.Rush == RushPhase.None && after.Rush != RushPhase.None) return "rush";
         if (before.Jump != JumpPhase.Dive && after.Jump == JumpPhase.Dive) return after.JumpSlash ? "slash" : "ground pound";
         if (after.DetonateHeld && !before.DetonateHeld) return "remote detonation";
         return null;

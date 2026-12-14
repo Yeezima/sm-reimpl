@@ -92,6 +92,8 @@ public class StealthTests
         Assert.Equal("melee", StealthRules.AttackStarted(idle, idle with { MeleeStep = 1, MeleeHeavy = true }));   // a heavy strike
         Assert.Equal("rush", StealthRules.AttackStarted(idle, idle with { Rush = RushPhase.Rush }));
         Assert.Equal("rush", StealthRules.AttackStarted(idle, idle with { Rush = RushPhase.DashAttack }));
+        Assert.Equal("rush", StealthRules.AttackStarted(idle, idle with { Rush = RushPhase.Collision }));
+        Assert.Equal("rush", StealthRules.AttackStarted(idle, idle with { Rush = RushPhase.DashCollision }));
         Assert.Equal("ground pound", StealthRules.AttackStarted(idle with { Jump = JumpPhase.Hang }, idle with { Jump = JumpPhase.Dive }));
         Assert.Equal("slash", StealthRules.AttackStarted(idle with { Jump = JumpPhase.Hang }, idle with { Jump = JumpPhase.Dive, JumpSlash = true }));
         Assert.Equal("remote detonation", StealthRules.AttackStarted(idle, idle with { DetonateHeld = true }));
@@ -232,10 +234,68 @@ public class StealthTests
         Assert.True(seeker.ViewAt(seeker.LatestSnapshotTick)!.ContainsKey(hid));
     }
 
+    [Theory]
+    [InlineData(false, false, RushPhase.Collision)]
+    [InlineData(true, false, RushPhase.DashHit)]
+    [InlineData(false, true, RushPhase.Collision)]
+    [InlineData(true, true, RushPhase.DashCollision)]
+    public void A_point_blank_rush_or_dash_attack_breaks_stealth_on_the_impact_tick(bool dash, bool wall, RushPhase stopped)
+    {
+        var baseConfig = dash ? JumpPackAttackTests.Config : RushTests.Config;
+        var c = AddedEquipmentItems.Append(baseConfig with { Thrown = [StimTests.Config.Thrown[0], Frag] }, null) with
+        {
+            Extras = ContentExtras.All, HealthMax = 1000f, MeleeVerticalReach = 2.5f,
+            Classes = [.. baseConfig.Classes.Select(loadout => loadout with
+            {
+                EquipmentChoices = [StealthItem],
+                MeleeRush = loadout.MeleeRush is { } rush ? rush with { WallFrom = 0f } : null,
+            })],
+        };
+
+        World Ready(float? targetY = null, float? wallY = null)
+        {
+            SpawnPoint start = new(Vector3.Zero, 0f);
+            Vector3[] floor = [new(-20f, -20f, 0f), new(20f, -20f, 0f), new(20f, 30f, 0f), new(-20f, 30f, 0f)];
+            var mesh = wallY is { } barrier
+                ? new StaticMesh([.. floor, new(-20f, barrier, 0f), new(20f, barrier, 0f), new(20f, barrier, 6f), new(-20f, barrier, 6f)], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
+                : new StaticMesh(floor, [0, 1, 2, 0, 2, 3]);
+            var level = BarrelShotTests.Level(mesh);
+            var arena = new World(c, level, targetY is { } y ? [start, new(new Vector3(0f, y, 0f), MathF.PI)] : [start]);
+            arena.Spawn(1, 0, equipmentChoice: 0);
+            if (targetY.HasValue) arena.Spawn(2, 1);
+            Activate(arena);
+            for (int k = 0; k < 26; k++) Step(arena);
+            if (dash)
+            {
+                arena.Step(id => new PlayerInput(0, 0f, id == 1 ? 1f : 0f, id == 1 ? 0f : MathF.PI, id == 1 ? InputButtons.Jump : InputButtons.None));
+                for (int k = 0; k < 20 && !Rush.CanDashAttack(arena.Players[1], c, level); k++) Step(arena);
+                Assert.True(Rush.CanDashAttack(arena.Players[1], c, level));
+            }
+            Assert.True(arena.Stealthed(1));
+            Assert.Equal(RushPhase.None, arena.Players[1].Rush);
+            return arena;
+        }
+
+        float readyY = Ready().Players[1].Position.Y;
+        var w = wall ? Ready(wallY: readyY + c.CapsuleRadius + (dash ? 0.06f : 0.02f)) : Ready(readyY + 2f * c.CapsuleRadius + 0.13f);
+        w.Step(id => new PlayerInput(0, 0f, id == 1 && !dash ? 1f : 0f, id == 1 ? 0f : MathF.PI,
+            id != 1 ? InputButtons.None : dash ? InputButtons.Melee : InputButtons.Sprint | InputButtons.MeleeHeavy) with { ViewTick = w.Tick });
+        if (wall) Assert.Empty(w.LastRushes);
+        else
+        {
+            Assert.Equal(new RushEvent(w.Tick, 1, 2, true), Assert.Single(w.LastRushes));
+            Assert.True(w.Players[2].Alive);
+        }
+        Assert.Equal(stopped, w.Players[1].Rush);
+        Assert.False(w.Stealthed(1));
+        var ended = Assert.Single(w.StealthEndedThisTick);
+        Assert.Equal((StealthEnd.Attack, "rush"), (ended.Why, ended.Attack));
+    }
+
     static readonly SpawnPoint[] LaserSpawns =
     [new(Vector3.Zero, 0f), new(new Vector3(0f, 20f, 0f), 0f), new(new Vector3(20f, 0f, 0f), 0f), new(new Vector3(20f, 20f, 0f), 0f)];
 
-    static (Harness Harness, Func<Team, bool, GameClient> Join) LaserArena(bool barrel = true)
+    static (Harness Harness, Func<Team, bool, GameClient> Join) LaserArena(bool barrel = true, bool wallBehindTarget = false)
     {
         var setup = NetConfig;
         var config = setup with
@@ -245,7 +305,7 @@ public class StealthTests
             Classes = [.. setup.Classes.Select(x => x with { PrimaryChoices = [0, 1] })],
         };
         var floor = new StaticMesh([new(-25f, -25f, 0f), new(45f, -25f, 0f), new(45f, 45f, 0f), new(-25f, 45f, 0f)], [0, 1, 2, 0, 2, 3]);
-        var collision = BarrelShotTests.Level(floor);
+        var collision = new CollisionWorld(floor, wallBehindTarget ? BarrelShotTests.WallAcross(-10f, -50f, 50f, 10f) : floor);
         var map = new GameMap("flat", collision, LaserSpawns, 93);
         var h = new Harness(LinkConditions.Perfect, 71, 0, config, new ServerOptions { Match = new MatchRules { HonorSideRequests = true } }, map: map);
         return (h, (side, lascannon) => h.AddClient(nonce: (uint)(601 + h.Clients.Count), options: new ClientOptions
@@ -292,12 +352,21 @@ public class StealthTests
             Assert.All(seen, x => Assert.Empty(x.Ends));
         }
         foreach (var client in new[] { holder, ally, observer })
-            Assert.All(Lasers(client).Where(x => x.Tick >= field.StartTick), x => Assert.Contains(x.Ends, e => e.PlayerId == hid));
+        {
+            var allowed = Lasers(client).Where(x => x.Tick >= field.StartTick).ToArray();
+            Assert.NotEmpty(allowed);
+            Assert.All(allowed, x => Assert.Contains(x.Ends, e => e.PlayerId == hid));
+        }
         var newcomer = join(Team.Chaos, false);
         h.Run(TimeSpan.FromMilliseconds(650));
         Assert.True(h.Server.World.Stealthed(hid));
         Assert.Equal(ClientStatus.Connected, newcomer.Status);
-        if (mixed) Assert.All(Lasers(newcomer), x => Assert.Equal(enemy.PlayerId, Assert.Single(x.Ends).PlayerId));
+        if (mixed)
+        {
+            var visible = Lasers(newcomer);
+            Assert.NotEmpty(visible);
+            Assert.All(visible, x => Assert.Equal(enemy.PlayerId, Assert.Single(x.Ends).PlayerId));
+        }
         else
         {
             Assert.Empty(Lasers(newcomer));
@@ -311,11 +380,13 @@ public class StealthTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_visible_laser_cannot_paint_a_hidden_enemy_even_though_the_real_shot_can_hit_him(bool barrel)
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_visible_laser_cannot_paint_a_hidden_enemy_even_though_the_real_shot_can_hit_him(bool barrel, bool wall)
     {
-        var (h, join) = LaserArena(barrel);
+        var (h, join) = LaserArena(barrel, wall);
         var target = join(Team.SpaceMarines, false);
         var holder = join(Team.Chaos, true);
         var targetAlly = join(Team.SpaceMarines, false);
@@ -339,7 +410,12 @@ public class StealthTests
         {
             var sections = Lasers(client).Where(s => s.Tick >= field.StartTick).ToArray();
             Assert.NotEmpty(sections);
-            Assert.All(sections, s => Assert.Equal((holderId, LaserEndKind.None), (Assert.Single(s.Ends).PlayerId, s.Ends[0].Kind)));
+            Assert.All(sections, s =>
+            {
+                var end = Assert.Single(s.Ends);
+                Assert.Equal((holderId, wall ? LaserEndKind.World : LaserEndKind.None), (end.PlayerId, end.Kind));
+                if (wall) Assert.InRange((world.Players[holderId].Position + end.Offset).Y, -10.05f, -9.95f);
+            });
         }
         foreach (var client in new[] { target, targetAlly, observer })
         {
@@ -351,5 +427,9 @@ public class StealthTests
         h.Run(TimeSpan.FromMilliseconds(120), (i, t) => Inputs(i, t, holderButtons: InputButtons.Fire));
         Assert.True(world.Players[targetId].Health < health);
         Assert.True(world.Stealthed(targetId));
+        if (barrel) h.Run(TimeSpan.FromMilliseconds(220), (i, t) => Inputs(i, t, targetButtons: InputButtons.Fire));
+        else h.Run(TimeSpan.FromSeconds(8), (i, t) => Inputs(i, t));
+        Assert.False(world.Stealthed(targetId));
+        Assert.Equal(LaserEndKind.Body, Assert.Single(Lasers(hostile).Last().Ends).Kind);
     }
 }
