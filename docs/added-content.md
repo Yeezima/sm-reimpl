@@ -394,3 +394,17 @@ The owner (2026-12-05): plasma weapons vent in every move, no vent pose, no vent
 | Wire | none (the vent bit already rides every record). |
 | Restore | `--old-vent` on the server and every client (`GameServer.CommandLine.cs`, `Program.cs`, `NetworkView.Bodies.cs`); a server the client starts itself does not get it. |
 | Tests | `tests/SmNet.Tests/Extras/VentAnywhere/`. |
+
+## 20. Lascannon laser sight (`Extras/LaserSight`; barrel-shots-1213 T4, 2026-12-14; no flag of its own)
+
+The owner (2026-12-13): a green laser sight on the lascannon, from the centre of the barrel, painting where the shot will land, seen by everyone; cards "Always while held", "Thin beam + dot", "All modes, extras switch", "After barrel shots". The 2011 game had none. Spec "Added content: Lascannon laser sight"; changes-from-original section 0.
+
+| Piece | What |
+|---|---|
+| Gate | `LaserSightRules.On` (`src/SmSim/Extras/LaserSight/LaserSightRules.cs`): Classic Extended (every flag of `ContentExtras.All`, the weather bit either way) or the Warfront flag. No new `ContentExtras` flag (a new list name would push the server's refusal of `extended` past its 200 characters, section 14's precedent), so the join check, the content list and every config hash are unchanged. Off in the faithful game, Musou Mode alone and hand-made lists. |
+| Rule (engine-free) | `LaserSightRules.Holds` (alive, a lascannon in hand, no switch under way) and `LaserSightRules.End` (the shot's own rule: `BarrelShots.WeaponRay`, else the camera ray); `World.LaserSightEnd` (`src/SmSim/Extras/LaserSight/World.LaserSight.cs`) runs it with the world's own aim targets (`ShotTargets` over the players as they stand, Warfront's enemies through `ExtrasAimTargets`). Reads only. |
+| Wire | envelope tag 53 (`src/SmNet/Extras/LaserSight/LaserSightCodec.cs`): `[u8 n]{[u16 player][i16 x][i16 y][i16 z][u8 kind]}`, the end relative to the holder in 1/32 m; an empty section for 3 ticks after the last holder. `LaserSightTimeline` (same file) is the client's buffer and interpolation. No change to `Protocol.Version` or `ContentExtras.WireVersion` (an older client counts the tag as unknown and skips it, as Warfront's and the executions' tags; raising the wire version would move the Musou hash too). |
+| Server | `src/SmServer/Extras/LaserSight/GameServer.LaserSight.cs` (`LaserSightSend`), one line in the `ExtrasSend` dispatcher (`src/SmServer/Extras/GameServer.Extras.cs`). |
+| Client | `client/Extras/LaserSight/NetworkView.LaserSight.cs`: the own laser from the frame's crosshair ray, others' from the timeline; the beam from the drawn muzzle, re-traced against the drawn level and players; its own `ImmediateMesh` (additive, unshaded, depth-tested). One line each for the envelope, the frame and the exit in `client/Extras/NetworkView.Extras.cs`. `--no-laser-sight` (this client draws none), `--laser-probe` (a log line per drawn laser each second). |
+| Separating the feature | delete the four `LaserSight` folders and the three dispatcher lines; nothing in the core refers to it. |
+| Tests | `tests/SmNet.Tests/Extras/LaserSight/LaserSightTests.cs`. |

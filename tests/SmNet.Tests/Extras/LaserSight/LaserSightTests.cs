@@ -1,0 +1,240 @@
+using System.Numerics;
+using SmNet.Extras.LaserSight;
+using SmSim;
+using SmSim.Extras.LaserSight;
+using Xunit.Abstractions;
+
+namespace SmNet.Tests.Extras.LaserSight;
+
+/// <summary>
+/// The lascannon laser sight (barrel-shots-1213 T4; owner 2026-12-13: green, from the barrel centre, always on while held, a thin beam plus a dot where the shot lands, seen by everyone; Classic
+/// Extended and Warfront, off in the faithful game): the gate, the held test, where the laser ends (the shot's own barrel rule), the wire section and its client timeline, and the server sending
+/// only holders and only under the gate. Synthetic geometry and weapons only (no game data).
+/// </summary>
+public class LaserSightTests(ITestOutputHelper output)
+{
+    static readonly WeaponSpec Lascannon = new SimConfig().Weapons[0] with { Name = "sm_mp_exotic_las_cannon", MaxRange = 120f };
+    static readonly WeaponSpec Bolter = new SimConfig().Weapons[0] with { Name = "sm_mp_ranged_bolter" };
+
+    /// <summary>A Space Marine heavy class carrying <paramref name="primary"/> (0: the lascannon, 1: the bolter) and the Classic Extended flags.</summary>
+    static SimConfig Config(int primary = 0, ContentExtras extras = ContentExtras.None, bool barrel = true) => BarrelShotTests.Tough(new SimConfig
+    {
+        Weapons = [Lascannon, Bolter],
+        Classes = [new ClassLoadout("sm - devastator", primary, -1, []) { Role = "heavy", Side = Team.SpaceMarines }],
+        Extras = extras,
+        BarrelShots = barrel,
+    });
+
+    static PlayerState Holder(SimConfig c, Vector3 at = default) => Combat.Respawned(new PlayerState(1, at, Vector3.Zero, 0f, true) { Class = 0, Team = Team.SpaceMarines }, c);
+
+    // ---------------------------------------------------------------- the gate
+
+    [Fact]
+    public void The_laser_shows_in_Classic_Extended_and_Warfront_only()
+    {
+        bool On(ContentExtras e) => LaserSightRules.On(new SimConfig { Extras = e });
+        Assert.False(On(ContentExtras.None));   // the faithful game
+        Assert.True(On(ContentExtras.All));   // Classic Extended
+        Assert.True(On(ContentExtras.All & ~ContentExtras.Weather));   // the weather bit either way
+        Assert.True(On(ContentProfiles.WarfrontProfile));
+        Assert.False(On(ContentExtras.Musou));   // Musou Mode alone
+        Assert.False(On(ContentExtras.Weather));   // weather only
+        Assert.False(On(ContentExtras.Orks));   // a hand-made list
+        Assert.False(On(ContentExtras.All & ~ContentExtras.Executions));
+    }
+
+    [Fact]
+    public void The_laser_is_on_while_the_lascannon_is_in_hand_ready()
+    {
+        var c = Config();
+        var s = Holder(c);
+        Assert.True(LaserSightRules.Holds(c, s));
+        Assert.True(LaserSightRules.Holds(c, s with { Aiming = true }));   // "always while held": aim mode or not
+        Assert.False(LaserSightRules.Holds(c, s with { SwitchLeft = 0.3f }));   // mid-switch
+        Assert.False(LaserSightRules.Holds(c, s with { Health = 0f, Alive = false }));   // dead
+        var bolter = Config(primary: 1);
+        Assert.False(LaserSightRules.Holds(bolter, Holder(bolter)));   // another gun
+        Assert.Null(LaserSightRules.End(Holder(bolter), new PlayerInput(0, 0, 0, 0f, InputButtons.None), bolter, null, null));
+    }
+
+    // ---------------------------------------------------------------- where it ends
+
+    [Fact]
+    public void The_laser_ends_where_the_barrel_rule_puts_the_shot()
+    {
+        var c = Config();
+        var s = Holder(c);
+
+        // Open ground: the point at the lascannon's reach along the crosshair ray.
+        var open = BarrelShotTests.Crosshair(s, c, new Vector3(0.3f, 60f, 1.5f));
+        var endOpen = LaserSightRules.End(s, open, c, null, null)!.Value;
+        var rayOpen = BarrelShots.WeaponRay(s, open, c, null, null, Lascannon)!.Value;
+        Assert.Equal(LaserEndKind.None, endOpen.Kind);
+        Assert.Equal(rayOpen.AimPoint, endOpen.Point);
+        Assert.Equal(Lascannon.MaxRange, Vector3.Distance(endOpen.Point, BarrelShots.AimOrigin(s, open, c, null)), 1e-2f);
+
+        // A wall ahead: the aim point on the wall.
+        var wall = BarrelShotTests.Level(BarrelShotTests.WallAcross(20f, -30f, 30f, 10f));
+        var endWall = LaserSightRules.End(s, open, c, wall, null)!.Value;
+        Assert.Equal(LaserEndKind.World, endWall.Kind);
+        Assert.Equal(20f, endWall.Point.Y, 1e-3f);
+        Assert.Equal(BarrelShots.WeaponRay(s, open, c, wall, null, Lascannon)!.Value.AimPoint, endWall.Point);
+
+        // Cover between the muzzle and the aim point (chest-high cover, crosshair over it on a far wall): the cover, as the shot.
+        var cover = BarrelShotTests.Level(new StaticMesh(
+            [new(-30f, 4f, -1f), new(30f, 4f, -1f), new(30f, 4f, 1.8f), new(-30f, 4f, 1.8f), new(-30f, 30f, -1f), new(30f, 30f, -1f), new(30f, 30f, 10f), new(-30f, 30f, 10f)],
+            [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]));
+        var over = BarrelShotTests.Crosshair(s, c, new Vector3(0f, 30f, 2.5f));
+        var rayCover = BarrelShots.WeaponRay(s, over, c, cover, null, Lascannon)!.Value;
+        var endCover = LaserSightRules.End(s, over, c, cover, null)!.Value;
+        Assert.True(rayCover.Blocked, "the barrel line meets the cover");
+        Assert.Equal((rayCover.BlockPoint, LaserEndKind.World), (endCover.Point, endCover.Kind));
+        Assert.Equal(4f, endCover.Point.Y, 1e-3f);
+
+        // A blocked barrel (the muzzle past a wall right in front): the crossing between the eye and the muzzle.
+        var hug = BarrelShotTests.Level(BarrelShotTests.WallAcross(0.9f, -30f, 30f, 10f));
+        var rayHug = BarrelShots.WeaponRay(s, open, c, hug, null, Lascannon)!.Value;
+        var endHug = LaserSightRules.End(s, open, c, hug, null)!.Value;
+        Assert.True(rayHug.Blocked);
+        Assert.Equal((rayHug.BlockPoint, LaserEndKind.World), (endHug.Point, endHug.Kind));
+        output.WriteLine($"open {endOpen.Point}, wall {endWall.Point}, cover {endCover.Point}, blocked {endHug.Point} (muzzle {rayHug.Origin})");
+    }
+
+    [Fact]
+    public void A_body_on_the_crosshair_ray_takes_the_dot_and_the_world_sees_every_other_player()
+    {
+        var c = Config(extras: ContentExtras.All);
+        var target = new Vector3(0.3f, 15f, 0f);
+        var world = new World(c, null, [new SpawnPoint(Vector3.Zero, 0f), new SpawnPoint(target, MathF.PI)]);
+        world.Spawn(1);
+        world.Spawn(2);
+        var s = world.Players[1];
+        var input = BarrelShotTests.Crosshair(s, c, target + new Vector3(0f, 0f, (c.BodyBottom + c.BodyTop) / 2f));
+        var end = world.LaserSightEnd(1, input)!.Value;
+        Assert.Equal(LaserEndKind.Body, end.Kind);
+        Assert.True(Vector2.Distance(new(end.Point.X, end.Point.Y), new(target.X, target.Y)) < c.BodyRadius + 0.05f, $"end {end.Point}");
+        // The same through the rule with the same targets.
+        AimTargets targets = (o, d, max) => Combat.HitTest(o, d, target, c.For(0), max, MathF.PI) is { Zone: not HitZone.None } h && h.Distance <= max ? h.Distance : null;
+        Assert.Equal(LaserSightRules.End(s, input, c, null, targets)!.Value.Point, end.Point);
+    }
+
+    [Fact]
+    public void Under_the_restore_switch_the_laser_follows_the_camera_ray_shot()
+    {
+        var c = Config(barrel: false);
+        var s = Holder(c);
+        var over = BarrelShotTests.Crosshair(s, c, new Vector3(0f, 30f, 2.5f));
+        var cover = BarrelShotTests.Level(BarrelShotTests.WallAcross(4f, -30f, 30f, 1.8f));
+        var end = LaserSightRules.End(s, over, c, cover, null)!.Value;
+        Assert.Equal(LaserEndKind.None, end.Kind);   // the camera ray passes over the cover
+        var o = Combat.ShotOrigin(s, over, c, cover);
+        Assert.Equal(Lascannon.MaxRange, Vector3.Distance(o, end.Point), 1e-2f);
+    }
+
+    // ---------------------------------------------------------------- the wire
+
+    [Fact]
+    public void The_section_round_trips_within_its_quantisation_and_skips_what_does_not_fit()
+    {
+        var ends = new List<LaserSightWireEnd>
+        {
+            new(3, new Vector3(1.234f, 57.89f, -0.51f), LaserEndKind.World),
+            new(9, new Vector3(-1000f, 1000f, 0f), LaserEndKind.Body),
+            new(12, new Vector3(0f, 2000f, 0f), LaserEndKind.World),   // past ±1024 m: left out
+            new(14, new Vector3(float.NaN, 0f, 0f), LaserEndKind.World),   // not finite: left out
+            new(15, new Vector3(0f, 120f, 0f), LaserEndKind.None),
+        };
+        var bytes = LaserSightCodec.Write(ends);
+        Assert.Equal(1 + 3 * LaserSightCodec.RecordBytes, bytes.Length);
+        var back = LaserSightCodec.Read(bytes)!;
+        Assert.Equal([3, 9, 15], back.Select(e => e.PlayerId));
+        Assert.Equal([LaserEndKind.World, LaserEndKind.Body, LaserEndKind.None], back.Select(e => e.Kind));
+        foreach (var (a, b) in new[] { (ends[0], back[0]), (ends[1], back[1]), (ends[4], back[2]) })
+            Assert.True(Vector3.Distance(a.Offset, b.Offset) <= MathF.Sqrt(3f) * 0.5f / LaserSightCodec.Scale + 1e-5f, $"{a.Offset} vs {b.Offset}");
+
+        Assert.Null(LaserSightCodec.Read([]));
+        Assert.Null(LaserSightCodec.Read(bytes.AsSpan(0, bytes.Length - 1)));   // truncated
+        Assert.Null(LaserSightCodec.Read([.. bytes, 0]));   // too long
+        var badKind = (byte[])bytes.Clone();
+        badKind[LaserSightCodec.RecordBytes] = 7;   // the first record's kind byte
+        Assert.Null(LaserSightCodec.Read(badKind));
+        Assert.Null(LaserSightCodec.Read([LaserSightCodec.MaxHolders + 1]));
+        Assert.Equal([0], LaserSightCodec.Write([]));   // the empty trail section
+        Assert.Empty(LaserSightCodec.Read([0])!);
+        Assert.Equal(LaserSightCodec.MaxHolders, LaserSightCodec.Read(LaserSightCodec.Write([.. Enumerable.Range(0, 40).Select(i => new LaserSightWireEnd(i, Vector3.One, LaserEndKind.World))]))!.Length);
+    }
+
+    [Fact]
+    public void The_client_timeline_interpolates_holders_and_drops_the_missing_and_the_stale()
+    {
+        var t = new LaserSightTimeline();
+        var into = new List<LaserSightWireEnd>();
+        t.At(100, into);
+        Assert.Empty(into);
+        t.Add(102, [new(1, new Vector3(0, 10, 0), LaserEndKind.World), new(2, new Vector3(5, 0, 0), LaserEndKind.World)]);
+        t.Add(100, [new(1, new Vector3(0, 0, 0), LaserEndKind.World)]);   // out of order: put in place
+        t.At(101, into);
+        var one = Assert.Single(into);   // holder 2 is not in the section at or before the render tick
+        Assert.Equal(new Vector3(0, 5, 0), one.Offset);
+        t.At(102.5, into);
+        Assert.Equal([1, 2], into.Select(e => e.PlayerId));
+        t.Add(103, [new(2, new Vector3(5, 0, 0), LaserEndKind.Body)]);   // holder 1 put the lascannon away
+        t.At(103, into);
+        Assert.Equal(LaserEndKind.Body, Assert.Single(into).Kind);
+        t.Add(104, []);
+        t.At(104.2, into);
+        Assert.Empty(into);
+        t.Add(105, [new(2, Vector3.Zero, LaserEndKind.World)]);
+        t.At(105 + LaserSightRules.StaleTicks + 1, into);   // nothing new for too long
+        Assert.Empty(into);
+    }
+
+    // ---------------------------------------------------------------- the server
+
+    static PlayerInput Ahead(uint tick) => new(tick, 0, 0, 0f, InputButtons.None);
+
+    [Fact]
+    public void The_server_sends_holders_only_and_nothing_outside_the_gate()
+    {
+        // Classic Extended, two lascannon holders.
+        var h = new Harness(LinkConditions.Perfect, 31, 2, Config(extras: ContentExtras.All));
+        h.Run(TimeSpan.FromSeconds(1.5), (i, t) => Ahead(t));
+        Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
+        h.Clients.ForEach(c => c.TakeExtras());
+        h.Run(TimeSpan.FromSeconds(0.5), (i, t) => Ahead(t));
+        Assert.True(h.Server.LaserSightSections > 0);
+        var sections = h.Clients[1].TakeExtras().Where(s => s.Tag == LaserSightCodec.Tag).ToList();
+        Assert.NotEmpty(sections);
+        var last = LaserSightCodec.Read(sections[^1].Payload)!;
+        Assert.Equal(h.Clients.Select(c => c.PlayerId).Order(), last.Select(e => e.PlayerId).Order());
+        // Each end is the rule's end for the input the server applied (no level: the point at the lascannon's reach, or the other holder's body).
+        var world = h.Server.World;
+        foreach (var e in last)
+        {
+            var s = world.Players[e.PlayerId];
+            var expected = world.LaserSightEnd(e.PlayerId, Ahead(world.Tick))!.Value;
+            Assert.True(Vector3.Distance(s.Position + e.Offset, expected.Point) < 0.05f, $"P{e.PlayerId}: {s.Position + e.Offset} vs {expected.Point}");
+            Assert.Equal(expected.Kind, e.Kind);
+        }
+        output.WriteLine($"{h.Server.LaserSightSections} sections, {h.Server.LaserSightHolders} holders, largest envelope {h.Server.LargestExtrasMessage} bytes");
+
+        // The same holders with another gun: no laser section after the trail.
+        var bolter = new Harness(LinkConditions.Perfect, 32, 2, Config(primary: 1, extras: ContentExtras.All));
+        bolter.Run(TimeSpan.FromSeconds(2), (i, t) => Ahead(t));
+        Assert.Equal(0, bolter.Server.LaserSightSections);
+        Assert.DoesNotContain(bolter.Clients[0].TakeExtras(), s => s.Tag == LaserSightCodec.Tag);
+    }
+
+    [Theory]
+    [InlineData(ContentExtras.None)]   // the faithful game
+    [InlineData(ContentExtras.LoyalistBarks)]   // a hand-made list
+    [InlineData(ContentExtras.Weather)]
+    public void Outside_the_gate_no_laser_section_is_sent(ContentExtras extras)
+    {
+        var h = new Harness(LinkConditions.Perfect, 33, 2, Config(extras: extras));
+        h.Run(TimeSpan.FromSeconds(2), (i, t) => Ahead(t));
+        Assert.All(h.Clients, c => Assert.Equal(ClientStatus.Connected, c.Status));
+        Assert.Equal(0, h.Server.LaserSightSections);
+        Assert.All(h.Clients, c => Assert.DoesNotContain(c.TakeExtras(), s => s.Tag == LaserSightCodec.Tag));
+    }
+}
