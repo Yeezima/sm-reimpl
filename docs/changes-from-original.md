@@ -236,6 +236,9 @@ The owner, 2026-12-13 (decisions/2026-12-13-stims-stealth-smoke-design.md): thre
 | The stealth field (T4): 8 s from the release, 30 s cooldown, ready again on an enemy kill within 8 s; ended by any attack start, not by equipment, reload, switch, sprint, jump, pickup or damage | the owner's (times, the kill reset, "attacking ends it", "using equipment does not"); the list of attacks ours | 8 s, 30 s, 8 s window | "Activation", "What ends it", "Charge back", "Kill reset" |
 | A stealthed player is left out of his enemies' snapshots; allies and spectators keep him; enemies see only the activation shimmer | the brief (server-side hiding); the shimmer the lead's ruling | for the whole field (8 s at most) | "Hidden from enemies", "Activation flash" |
 | The stealth looks (ally/own ghost at 0.82 transparency, own cool tint, the shimmer and its sound) | ours (placeholder demonstration) | see spec | "Allies' and own look", "Activation flash" |
+| The overshield (T5): a layer of the class's full armour on top for 10 s, hits take it first, one per life (respawn refills, no drop refill) | the owner's ("200% armor for 10 seconds", "Extra shield = full armour", "1 per life"); the ledger and the regeneration under it ours | 10 s, 100 % of the bar | "Layer", "Damage order", "End", "One per life" |
+| Armour above the bar kept in Classic Extended (needed by the overshield) | ours | while a layer lasts | "Armour above the bar kept" |
+| The overshield item's 10 s cooldown | ours (moot with one per life; lead 59 keeps it) | 10 s | "One per life" |
 
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 

@@ -11,6 +11,8 @@ public enum StealthEnd : byte
     Death = 3,
     /// <summary>A new round began.</summary>
     Round = 4,
+    /// <summary>An enemy kill within the window while the field ran: the item is ready again and the field ends (the owner, 2026-12-14: "Reset ends the field").</summary>
+    Kill = 5,
 }
 
 /// <summary>A stealth field: the server tick of its release (its start) and the tick it ends at the latest.</summary>
