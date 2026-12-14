@@ -802,9 +802,10 @@ public partial class NetworkView
         var fx = FxProjectileOf(q);
         var trail = fx?.Trail;
         if (trail is null || trail.Count == 0) return false;
+        if (q.Thrown && GrenadeTrailWaits(q)) return true;   // grenade-reliability-1214: a refused grenade trail waits for its next try
         if (_fxTrailed.Add(q.Id))
         {
-            int id = q.Id;
+            int id = q.Id, started = 0;
             foreach (var p in trail)
             {
                 var e = _fx!.Play(p.Name, position, AxesFromY(Vector3.Down), p.Scale <= 0f ? 1f : p.Scale, null,
@@ -812,11 +813,12 @@ public partial class NetworkView
                     p.Lifetime > 0f ? p.Lifetime : 8f, 0.0, false, 1, tint: RaceTint(ProjectileWargear(q), p.Name));
                 if (e is not null)
                 {
-                    e.StopOnLost = true; _fxTrails++;
+                    e.StopOnLost = true; _fxTrails++; started++;
                     if (IsPlasmaShot(q.Weapon, q.Thrown) && !ProjectileWargear(q).Contains("cannon", StringComparison.OrdinalIgnoreCase) && !OldTrailSlab && OldPlasmaLook) e.SoftHead = true;   // fix/plasma-trail-slab (old look)
                     if (!q.Thrown && PlasmaOriginalLook.WidthAlongTrail(ProjectileWargear(q), OriginalPlasmaLook)) { e.WidthAlongTrail = true; _plasmaOriginalTrails++; }   // plasma-original-fx
                 }
             }
+            if (q.Thrown) GrenadeTrailResult(q, started, _fxTrailed);   // grenade-reliability-1214: none taken by the effect cap: tried again (NetworkView.GrenadeReliability.cs)
             if (_fxTrailed.Count > 4096) _fxTrailed.Clear();
         }
         return true;
