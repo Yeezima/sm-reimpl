@@ -21,6 +21,7 @@ public partial class NetworkView
 
     partial void ExtrasMapLooking(string name)
     {
+        LowPolyMapLooking(name);   // lowpoly-mode-1213: the low-poly look's choice for this map (client/Extras/LowPoly), before the style (it turns the enhanced look off)
         VisualsState.SetMatch(_config?.Extras);
         VisualsState.Resolve(name);
     }
@@ -34,6 +35,7 @@ public partial class NetworkView
         var live = VisualsState.Live;
         var viewport = GetViewport();
         VisualsViewport.Follow(viewport, VisualOverhaul.PartOn(VisualOverhaul.Part.Clarity));
+        LowPolyMapLooked(name);   // lowpoly-mode-1213: simplified meshes, flat colours, lighting effects off (client/Extras/LowPoly)
         if (_camera is null || (live.Bits == 0 && VisualsPlayerShots is null)) return;   // the player-shot aid keeps an empty rig under today's look too (its camera tick)
         _visualsRig = new VisualsRig(_camera, _camera.Environment ?? _environment, _sun, name, live, VisualsModels, VisualsProbeTick);
         AddChild(_visualsRig);
@@ -42,6 +44,12 @@ public partial class NetworkView
         _vpsMap = map; _vpsWorld = world; _vpsClock = -1;
         if (PerfProbe.AbKey is "visuals" or "haze") VisualsAb.Build(PerfProbe.AbKey, _visualsRig, _camera, _environment, _sun, viewport);
     }
+
+    /// <summary>lowpoly-mode-1213 (client/Extras/LowPoly/NetworkView.LowPoly.cs): the low-poly look's choice for the map about to be drawn.</summary>
+    partial void LowPolyMapLooking(string name);
+
+    /// <summary>lowpoly-mode-1213: the low-poly look applied to the drawn map (and its rig for what is drawn later).</summary>
+    partial void LowPolyMapLooked(string name);
 
     bool _visualsProbeRestarted;
 

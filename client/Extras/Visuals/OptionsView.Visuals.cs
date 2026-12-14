@@ -25,9 +25,17 @@ public sealed partial class OptionsView
             var option = VisualsState.Choice;
             var (look, why) = VisualsState.ForMenu(option);
             style?.SetIndex((int)option);
-            bool off = look != VisualStyle.Enhanced;
-            string reason = option == VisualStyleOption.Classic ? "CLASSIC LOOK is chosen: today's look, so this part has no effect."
+            bool lowPoly = SmClient.Extras.LowPoly.LowPolyState.Choice;   // lowpoly-mode-1213: LOW POLY on rests VISUAL STYLE and every part (owner card 2026-12-14); the values are kept
+            bool off = lowPoly || look != VisualStyle.Enhanced;
+            string reason = lowPoly ? "LOW POLY is on: the enhanced look is off under it. The saved value is kept."
+                : option == VisualStyleOption.Classic ? "CLASSIC LOOK is chosen: today's look, so this part has no effect."
                 : $"No effect here ({why}). The saved value is kept.";
+            if (style is not null)
+            {
+                style.SetDisabled(lowPoly);
+                style.FocusMode = lowPoly ? FocusModeEnum.None : FocusModeEnum.All;
+                style.TooltipText = lowPoly ? reason : StyleTip;
+            }
             foreach (var (_, row, tip) in parts)
             {
                 row.SetDisabled(off);
@@ -36,8 +44,7 @@ public sealed partial class OptionsView
             }
         }
         string defaultWord = VisualsState.ForMenu(VisualStyleOption.Default).Style == VisualStyle.Enhanced ? "DEFAULT (ENHANCED)" : "DEFAULT (CLASSIC LOOK)";
-        style = new UiKit.MenuChoice("Visual style", [defaultWord, "ENHANCED", "CLASSIC LOOK"], (int)VisualsState.Choice, i => { VisualSettings.Style = (VisualStyleOption)i; Rest(); },
-            "The game's look on Forward+. Enhanced adds atmosphere, distance haze and sharper detail; Classic Look is the look before this update. Applies at the next map load.");
+        style = new UiKit.MenuChoice("Visual style", [defaultWord, "ENHANCED", "CLASSIC LOOK"], (int)VisualsState.Choice, i => { VisualSettings.Style = (VisualStyleOption)i; Rest(); }, StyleTip);
         style.Name = "VisualStyleRow";
         Add(style);
         foreach (var part in System.Enum.GetValues<VisualPart>())
@@ -49,8 +56,11 @@ public sealed partial class OptionsView
             Add(row);
             parts.Add((p, row, tip));
         }
+        _visualsRest = Rest;
         Rest();
     }
+
+    const string StyleTip = "The game's look on Forward+. Enhanced adds atmosphere, distance haze and sharper detail; Classic Look is the look before this update. Applies at the next map load.";
 
     static string VisualsLabel(VisualPart part) => part switch
     {

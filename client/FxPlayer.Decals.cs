@@ -82,6 +82,9 @@ public sealed partial class FxPlayer
         if (age < 0 || age > Math.Max(n.Duration, 0.1) + 0.5) return;
         e.PlacedDecals ??= new HashSet<CDecal>();
         if (!e.PlacedDecals.Add(n)) return;   // placed once, then on its own clock
+        bool allowed = true;
+        ExtrasDecalAllowed(n.Additive, ref allowed);   // EXTRAS-HOOK: the low-poly look lays no bullet holes or scorches (lowpoly-mode-1213; client/Extras/LowPoly)
+        if (!allowed) return;
         if (DecalTexture(n.Diffuse) is not { } tex) return;
         float scale = c.S * Jitter(n.EpsScale, seed, 14) * At(n.Scale, 0f, 1f);
         var basis = c.B * new Basis(Vector3.Up, R(seed, 15) * MathF.Tau);

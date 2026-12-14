@@ -105,6 +105,12 @@ public partial class NetworkView
         return new GradientTexture2D { Gradient = gradient, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1f, 1f), Width = 256, Height = 256 };
     }
 
+    /// <summary>
+    /// Hook for added content (lowpoly-mode-1213, client/Extras/LowPoly): once connected, the loading screen stays up while <paramref name="hold"/> is set, showing
+    /// <paramref name="caption"/> (when not null) as the stage under LOADING. Without it the loading screen goes as before.
+    /// </summary>
+    partial void ExtrasLoadingHold(ref bool hold, ref string? caption);
+
     float _loadingSizeFor;
 
     /// <summary>
@@ -117,7 +123,11 @@ public partial class NetworkView
         bool loading = _error == "" && (_client is null || _client.Status == ClientStatus.Connecting);
         bool connected = _error == "" && _client is { Status: ClientStatus.Connected };
         if (_loadingLayer.Visible && ScreenBlink.Current is not { Busy: true }) _loadingUpFor += Mathf.Min(GetProcessDeltaTime(), 0.1);
-        bool lingering = connected && !_loadingBlinkAsked && _loadingUpFor < LoadingLinger;   // --loading-linger
+        bool extrasHold = false;
+        string? extrasCaption = null;
+        if (connected && !_loadingBlinkAsked) ExtrasLoadingHold(ref extrasHold, ref extrasCaption);   // EXTRAS-HOOK: added content holds the loading screen with its own stage (lowpoly-mode-1213: the first low-poly models)
+        if (extrasCaption is not null) _loadingCaption = extrasCaption;
+        bool lingering = connected && !_loadingBlinkAsked && (_loadingUpFor < LoadingLinger || extrasHold);   // --loading-linger, or added content's hold
         if (connected && !_loadingBlinkAsked && !lingering)
         {
             _loadingBlinkAsked = true;

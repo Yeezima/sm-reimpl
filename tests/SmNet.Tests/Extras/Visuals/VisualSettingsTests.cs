@@ -89,4 +89,42 @@ public sealed class VisualSettingsTests : IDisposable
         File.WriteAllText(FilePath, """{"Style":"classic","Off":[""" + string.Join(",", Enumerable.Repeat("\"grain\"", 2000)) + "]}");
         Assert.Equal(VisualStyleOption.Default, VisualSettings.Style);
     }
+
+    // lowpoly-mode-1213 B1: the LOW POLY choice in the same file (off until changed; a file written before the key reads as off; the other values survive).
+    [Fact]
+    public void Low_poly_is_off_until_changed_and_a_file_without_the_key_reads_as_off()
+    {
+        Assert.False(VisualSettings.LowPoly);
+        File.WriteAllText(FilePath, """{"Style":"classic","Off":["grain"]}""");
+        VisualSettings.Reset();
+        Assert.False(VisualSettings.LowPoly);
+        Assert.Equal(VisualStyleOption.Classic, VisualSettings.Style);
+    }
+
+    [Fact]
+    public void Low_poly_is_saved_and_read_back_beside_the_style_and_the_parts()
+    {
+        VisualSettings.Style = VisualStyleOption.Enhanced;
+        VisualSettings.Set(VisualPart.DistanceHaze, false);
+        VisualSettings.LowPoly = true;
+        VisualSettings.Reset();
+        Assert.True(VisualSettings.LowPoly);
+        Assert.Equal(VisualStyleOption.Enhanced, VisualSettings.Style);
+        Assert.False(VisualSettings.Get(VisualPart.DistanceHaze));
+        Assert.Contains("\"LowPoly\":true", File.ReadAllText(FilePath));
+        VisualSettings.Style = VisualStyleOption.Classic;   // another change keeps the choice
+        VisualSettings.Reset();
+        Assert.True(VisualSettings.LowPoly);
+        VisualSettings.LowPoly = false;
+        VisualSettings.Reset();
+        Assert.False(VisualSettings.LowPoly);
+    }
+
+    [Fact]
+    public void A_hostile_low_poly_value_reads_as_the_default()
+    {
+        File.WriteAllText(FilePath, """{"Style":"classic","LowPoly":"yes please"}""");
+        VisualSettings.Reset();
+        Assert.False(VisualSettings.LowPoly);
+    }
 }
