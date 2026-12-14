@@ -228,6 +228,7 @@ public partial class NetworkView
         foreach (var f in SoundTriggers.PlayerBlueprints.Select(_soundTriggers.File).OfType<SoundFile>())
             foreach (var tag in new[] { "evt_left_foot", "evt_left_foot_rush" }) foreach (var b in f.Tag(tag)) names.Add(b.StartEvent);
         if (!OldHitPrefetch) PrefetchHitSounds(names, own.OfType<string>(), me is { } m3 ? MeleeWargear(m3) : null);   // sound-reliability-1209: every on-hit sound decoded ahead
+        if (!OldGrenadeReliability) PrefetchThrownSounds(names);   // grenade-reliability-1214 (review S2): every thrown item's loop and blast decoded ahead (NetworkView.GrenadeReliability.cs)
         var wems = names.Where(n => n.Length > 0).SelectMany(_audio.WemsOf).Distinct().ToList();
         _sound.Prefetch(wems);
         GD.Print($"sound: prefetching {wems.Count} wems of {names.Count} events ({string.Join(", ", names.Take(8))})");
@@ -272,7 +273,7 @@ public partial class NetworkView
     /// <summary>Posts a binding's start event (unless it is for the local player only and this is not it) after its delay.</summary>
     SoundPlay? PostBinding(SoundBinding b, SoundEmitter e, bool own, string kind, float extraDelay = 0f, VoiceOffset extra = default)
     {
-        if (_sound is null || b.StartEvent.Length == 0 || (b.OnlyIfOnPlayer && !own && !e.KeepLoop)) return null;   // grenade-reliability-1214: a kept grenade loop plays its "only if on player" bindings too
+        if (_sound is null || b.StartEvent.Length == 0 || (b.OnlyIfOnPlayer && !own)) return null;
         // sound/classic-soundscape (owner 2026-11-13: "others louder, own as now"): the -3 dB footstep level stays for the own player only; others' posts carry a class (ranged, protected, panned).
         float gain = own || ClassicScape == ScapeMode.Old ? FootstepLevel.GainDb(b) : 0f;
         extra = extra.Plus(ScapeOffset(kind, own));
@@ -966,6 +967,7 @@ public partial class NetworkView
             _projectileSounds[q.Id] = (emitter, trail);
             if (keep)
             {
+                _sound.KeptLoopNote ??= GrenadeLoopVoiceNote;   // review S1: the per-loop log of what each voice became
                 int voices = 0;
                 foreach (var b in trail) voices += PostBinding(b, emitter, false, "trail")?.Voices.Count ?? 0;
                 GrenadeLoopStarted(q, trail.Count, voices);

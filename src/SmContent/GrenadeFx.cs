@@ -170,6 +170,16 @@ public static class GrenadeReliability
     public const float BoxLeft = 60f / 1920f, BoxRight = 1860f / 1920f, BoxTop = 200f / 1080f, BoxBottom = 790f / 1080f;
 
     /// <summary>
+    /// The icon box at a HUD scale (Options, 0.75 to 1.25; review R7): the panels grow from the screen's edges with the HUD scale, so the box's inset from each edge grows with it (at 1: the measured
+    /// box; at 1.25 the bottom moves up from 790 to 717.5 px at 1080p, at 0.75 down to 862.5 px). The scale is clamped to 0.5 .. 1.5.
+    /// </summary>
+    public static (float Left, float Right, float Top, float Bottom) Box(float hudScale = 1f)
+    {
+        float k = Math.Clamp(float.IsFinite(hudScale) ? hudScale : 1f, 0.5f, 1.5f);
+        return (BoxLeft * k, 1f - (1f - BoxRight) * k, BoxTop * k, 1f - (1f - BoxBottom) * k);
+    }
+
+    /// <summary>
     /// Which icon a grenade near the player shows (owner 2026-12-14: "only show the icon if the grenade is off screen - let the glow do the visual notification work if on screen"; "Yes, icon when
     /// hidden"): none when not near or seen (its glow does the work); at its screen place when on screen but hidden from the camera by cover; at the screen edge when off screen or behind.
     /// </summary>
@@ -180,21 +190,41 @@ public static class GrenadeReliability
         : GrenadeIconMode.None;
 
     /// <summary>A point (screen fractions) kept inside the icon box.</summary>
-    public static (float X, float Y) ClampToBox(float x, float y) => (Math.Clamp(x, BoxLeft, BoxRight), Math.Clamp(y, BoxTop, BoxBottom));
+    public static (float X, float Y) ClampToBox(float x, float y, float hudScale = 1f)
+    {
+        var (l, r, t, b) = Box(hudScale);
+        return (Math.Clamp(x, l, r), Math.Clamp(y, t, b));
+    }
 
     /// <summary>
     /// The edge icon's centre (screen fractions): from the screen centre along (<paramref name="dx"/>, <paramref name="dy"/>) (y down) to the icon box's border. A grenade behind the camera passes its
     /// flat camera-relative direction (right, minus ahead), so straight behind lands at the bottom centre; no direction at all: the bottom centre too.
     /// </summary>
-    public static (float X, float Y) EdgeAnchor(float dx, float dy)
+    public static (float X, float Y) EdgeAnchor(float dx, float dy, float hudScale = 1f)
     {
-        if (!float.IsFinite(dx) || !float.IsFinite(dy) || (MathF.Abs(dx) < 1e-6f && MathF.Abs(dy) < 1e-6f)) return (0.5f, BoxBottom);
+        var (l, r, top, b) = Box(hudScale);
+        if (!float.IsFinite(dx) || !float.IsFinite(dy) || (MathF.Abs(dx) < 1e-6f && MathF.Abs(dy) < 1e-6f)) return (0.5f, b);
         float t = float.PositiveInfinity;
-        if (dx > 1e-6f) t = MathF.Min(t, (BoxRight - 0.5f) / dx);
-        if (dx < -1e-6f) t = MathF.Min(t, (0.5f - BoxLeft) / -dx);
-        if (dy > 1e-6f) t = MathF.Min(t, (BoxBottom - 0.5f) / dy);
-        if (dy < -1e-6f) t = MathF.Min(t, (0.5f - BoxTop) / -dy);
-        return ClampToBox(0.5f + dx * t, 0.5f + dy * t);
+        if (dx > 1e-6f) t = MathF.Min(t, (r - 0.5f) / dx);
+        if (dx < -1e-6f) t = MathF.Min(t, (0.5f - l) / -dx);
+        if (dy > 1e-6f) t = MathF.Min(t, (b - 0.5f) / dy);
+        if (dy < -1e-6f) t = MathF.Min(t, (0.5f - top) / -dy);
+        return ClampToBox(0.5f + dx * t, 0.5f + dy * t, hudScale);
+    }
+
+    /// <summary>Seconds a changed "hidden by cover" reading must hold before the icon follows it (review R10: no flicker at a cover edge; ours).</summary>
+    public const double HiddenHold = 0.15;
+
+    /// <summary>
+    /// The hidden state after this frame's raw reading (<paramref name="raw"/>): it changes only once the new reading has held <see cref="HiddenHold"/> seconds without a break.
+    /// <paramref name="changeSince"/> keeps when the differing reading began (null: none). Engine-free; tested.
+    /// </summary>
+    public static bool HoldHidden(bool shown, bool raw, ref double? changeSince, double now)
+    {
+        if (raw == shown) { changeSince = null; return shown; }
+        changeSince ??= now;
+        if (now - changeSince.Value >= HiddenHold) { changeSince = null; return raw; }
+        return shown;
     }
 
     /// <summary>The icon's fade after its grenade's record is gone (blast): 1 down to 0 over <see cref="GrenadeRules.LandedFade"/> seconds, as the old marker's.</summary>

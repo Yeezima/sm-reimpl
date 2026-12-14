@@ -1,4 +1,5 @@
 using System.Numerics;
+using SmContent;
 using SmNet;
 using SmSim;
 
@@ -64,6 +65,21 @@ public sealed partial class GameServer
         KeepThrownDetonations(_keptDetonations, World.RecentDetonations, World.Tick, ThrownDetonationWireTicks(_options.ThrownDetonationWireSeconds, World.Config.TickRate));
 
     /// <summary>The projectile records for one recipient with the kept thrown detonations (grenade-reliability-1214); as <see cref="ProjectilesFor(World, Vector3)"/> without them.</summary>
-    ProjectileView[] WireProjectilesFor(Vector3 viewer) =>
-        ProjectilesFor(World.Projectiles, WireDetonations(_keptDetonations, World.RecentDetonations, _wireDetonations), viewer);
+    ProjectileView[] WireProjectilesFor(Vector3 viewer) => _keptDetonations.Count == 0
+        ? ProjectilesFor(World.Projectiles, World.RecentDetonations, viewer)
+        : ProjectilesFor(World.Projectiles, WireDetonations(_keptDetonations, World.RecentDetonations, _wireDetonations), viewer, World.Tick, _nearGrenade ??= NearGrenadeReach);
+
+    Func<ProjectileState, float>? _nearGrenade;
+
+    /// <summary>
+    /// Review R1: how near a live projectile must be to a recipient to rank above the older kept detonations: a grenade's blast radius (times the mode's thrown-blast scale) plus
+    /// <see cref="GrenadeReliability.IconMargin"/>, the distance at which the client shows its icon; 0 for anything else.
+    /// </summary>
+    float NearGrenadeReach(ProjectileState q)
+    {
+        var config = World.Config;
+        if (!q.Thrown || q.Weapon < 0 || q.Weapon >= config.Thrown.Count || !GrenadeReliability.IsGrenade(config.Thrown[q.Weapon].Name)) return 0f;
+        float radius = Shots.ProjectileOf(config, q.Weapon, q.Stage, true, q.Upgraded)?.Splash?.Radius ?? 0f;
+        return radius <= 0f ? 0f : radius * config.ThrownBlastScale(config.Thrown[q.Weapon]) + GrenadeReliability.IconMargin;
+    }
 }
