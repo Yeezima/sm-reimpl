@@ -70,6 +70,17 @@ public static class HitSignatureRules
         _ => null,
     };
 
+    /// <summary>
+    /// sounds-bubble-1213 A2 (Extended only, ours; <c>--old-crunch-whole-hit</c> restores the whole post reshaped): an (a) variant crunches the armour clang only. The weapon's hit event then plays
+    /// its common (unswitched) layers unshaped and at full length, and the same event's armour case alone (<c>switched_only</c>) is posted again as the layer with the variant's shape, so a bolter hit
+    /// on armour keeps its body and only the clang is cut short and darkened. (b) variants and off are returned as they are.
+    /// </summary>
+    public static CrunchSet ClangOnly(CrunchSet set, string hitEvent, bool old)
+    {
+        if (old || set.IsOff || set.Layer is not null || set.Shape.IsNone || string.IsNullOrEmpty(hitEvent)) return set;
+        return new CrunchSet(set.Name, VoiceOffset.None, hitEvent, set.Shape, OriginalSwitched: false);
+    }
+
     // ---- treatment B: the contact flash ----
 
     /// <summary>The flash's radius as a fraction of the viewport height (a constant screen size, so it reads at 30 m), and its world clamp (m). Ours.</summary>

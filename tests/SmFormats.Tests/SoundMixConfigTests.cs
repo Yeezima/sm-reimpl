@@ -127,7 +127,7 @@ public class SoundMixConfigTests
         Assert.False(SoundMixFile.TryApply("[1,2]", config));
         Assert.False(SoundMixFile.TryApply("{\"hello\": 1}", config));
         Assert.False(SoundMixFile.TryApply("{\"sounds\": 5}", config));
-        Assert.False(SoundMixFile.TryApply("{\"version\": 2, \"sounds\": {}}", config));   // a newer file than this client knows
+        Assert.False(SoundMixFile.TryApply("{\"version\": 3, \"sounds\": {}}", config));   // a newer file than this client knows (sounds-bubble-1213: this client knows version 2)
         Assert.False(SoundMixFile.TryApply("{\"sounds\": {}, \"tuning\": []}", config));
         Assert.True(SoundMixFile.TryApply("{\"sounds\": {\"weird/play_x\": {\"volumeDb\": 3}, \"own/\": {\"volumeDb\": 3}, \"own/play_ok\": {\"volumeDb\": \"loud\", \"mute\": true}, \"other/play_y\": 5}}", config));
         Assert.Equal(1, config.Count);

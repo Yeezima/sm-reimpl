@@ -13,4 +13,11 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - On the scoreboard, a bot's skill dots no longer touch the letters of its name: the name and its dots now sit together in the middle of the row.
 - Bots in Annihilation and Seize Ground no longer run straight at an enemy they know about: they swing wide to a side angle or come round corners in an arc, while bots taking a point in Seize Ground still head for it.
 - When you shoot or melee another player, the blue bubble that flashed where the hit landed is gone. Instead his armour glows on the shoulders and back, and the glow turns red once his armour is broken; the yellow and red sparks are unchanged.
+- Your saved sound mix (the F7 sound panel) has been reset to the defaults once; a backup of your old settings is kept beside it, so set your levels again if you had changed them.
+- Sounds are easier to place: you now hear from your character instead of from the camera behind it, sounds behind you are duller and a little quieter, sounds behind walls are muffled, and a hit on you is heard from the side your attacker is on. Melee hits, stomps and nearby gunshot hits are no longer cut off by sounds far away.
+- In Classic matches every sound now plays: no hit, shot or footstep is skipped any more because too many copies of it were already playing; in a big fight the game can hold far more sounds at once.
+- Options > Graphics has a new FOV CAMERA SHIFT slider (how far the camera sits to the side at wide fields of view), and a new key flips the camera to your other shoulder (C or D-pad left by default; toggle or hold, set on the keybind screens).
+- Shots now leave from your gun's barrel: the crosshair still decides who you hit, but a wall or ledge right in front of your barrel stops the shot; bots hold their fire when their barrel is blocked.
+- Rain, fog, ash and embers now lie on the real ground instead of floating, rain outside a roof can be seen while you stand under cover, and thunderstorms have rolling thunder that differs each time.
 - The lascannon now carries a thin green laser sight from the middle of its barrel, with a bright green dot where your shot would land. It is on whenever you hold a lascannon, and every player can see it, but not through walls. Not in the faithful setting.
+- This build does not play with earlier ones: update before joining a server.

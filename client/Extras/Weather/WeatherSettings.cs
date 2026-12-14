@@ -6,8 +6,8 @@ using SmContent;
 namespace SmClient.Extras.Weather;
 
 /// <summary>
-/// The player's weather options (weather W2; client only, never on the wire, never in the config hash): <see cref="FullFlash"/>, Thunderstorm lightning REDUCED (the default: a faint sky-only glow, no change of the screen's
-/// exposure) or FULL (a brighter, short lift of the exposure, sun and shade, still one pulse per strike at the plan's spacing; <c>WeatherPlan.FullFlash</c>). Saved in <c>weather-settings.json</c> beside the client's other settings (the data root);
+/// The player's weather options (weather W2; client only, never on the wire, never in the config hash): <see cref="FullFlash"/>, Thunderstorm lightning REDUCED (the default: since weather-ground-1213 a softer overhead flash and sky glow, no change of the
+/// grade's exposure) or FULL (a brighter, short lift of the exposure, sun and shade, still one pulse per strike at the plan's spacing; <c>WeatherPlan.FullFlash</c>). Saved in <c>weather-settings.json</c> beside the client's other settings (the data root);
 /// a missing, unreadable or hostile file reads as the default and is never written until the player changes it. Shown in OPTIONS only in a build that has added content (<c>ContentExtras.Compiled</c>).
 /// </summary>
 public static class WeatherSettings
