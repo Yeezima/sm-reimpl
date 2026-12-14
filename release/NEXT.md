@@ -19,4 +19,5 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Options > Graphics has a new FOV CAMERA SHIFT slider (how far the camera sits to the side at wide fields of view), and a new key flips the camera to your other shoulder (C or D-pad left by default; toggle or hold, set on the keybind screens).
 - Shots now leave from your gun's barrel: the crosshair still decides who you hit, but a wall or ledge right in front of your barrel stops the shot; bots hold their fire when their barrel is blocked.
 - Rain, fog, ash and embers now lie on the real ground instead of floating, rain outside a roof can be seen while you stand under cover, and thunderstorms have rolling thunder that differs each time.
+- Sprinting now keeps building up: hold sprint and keep running forward for about two seconds to reach one and a half times the old top speed. Letting go of sprint, aiming, firing, melee, a grenade, a dodge, slowing down or a sharp turn drops you back to the normal sprint speed at once.
 - This build does not play with earlier ones: update before joining a server.
