@@ -58,34 +58,60 @@ public sealed partial class World
     /// <summary>The players' shots (rays, cones), projectiles and charges of this tick against the enemies (in play only).</summary>
     void MusouPlayerShots()
     {
-        var musou = _musou!;
         for (int k = 0; k < _shots.Count; k++)
         {
-            var shot = _shots[k];
-            if (shot.Projectile != 0 || shot.Weapon < 0 || shot.Weapon >= Config.Weapons.Count) continue;
-            var weapon = MusouWeaponOf(shot);
-            var ray = shot.End - shot.Origin;
-            float length = ray.Length();
-            if (!(length > 1e-3f)) continue;
-            var direction = ray / length;
-            if (shot.Stage == 0 && weapon.Delivery == DeliveryKind.Cone)
-            {
-                if (weapon.Cone is { } cone && MusouCone(shot.Shooter, shot.Origin, direction, cone) && shot.Hit is ShotHit.None or ShotHit.World)
-                    _shots[k] = shot with { Hit = ShotHit.Body, Surface = -1, Target = 0, Armoured = false };
-                continue;
-            }
-            if (musou.War is not null) { TfwMekShot(k, ref shot, weapon, direction, ref length); if (!(length > 1e-3f)) continue; }   // Campaign/World.TfwMeks.cs: the domes and the contraptions (expansion S4)
-            if (musou.War is { } war) { TfwPierceShot(k, shot, weapon, direction, length, war); continue; }   // Campaign/World.TfwMelee.cs: Musou Mode's shots go through
-            ushort enemy = musou.Raycast(shot.Origin, direction, length, out float distance, out bool head);
-            if (enemy == 0) continue;
-            var spec = MusouShotDamage(weapon, shot.Stage, distance, shot.Shooter);
-            float damage = spec.Damage * (head ? spec.HeadMultiplier : spec.BodyMultiplier) * MusouRangedDealt(shot.Shooter);
-            musou.Damage(enemy, shot.Shooter, damage, direction, out _, marker: head ? (byte)2 : (byte)1, cause: MusouDeathKind.Shot);
-            // The tracer ends on the enemy (the wire carries the end and the hit kind; no player is named).
-            _shots[k] = shot with { End = shot.Origin + direction * distance, Hit = head ? ShotHit.Head : ShotHit.Body, Surface = -1, Target = 0, Armoured = false };
+            var leaves = _shots[k].Origin;
+            MusouPlayerShot(k);
+            if (_shots[k].Origin != leaves) _shots[k] = _shots[k] with { Origin = leaves };   // barrel-shots-1213: the event still leaves where the core said (the muzzle); only its end and hit change
         }
         MusouProjectiles();
         MusouCharges();
+    }
+
+    /// <summary>
+    /// barrel-shots-1213 (review B1, lead 58): the enemies in play stop a player's aim ray (<c>ShotTargets</c>), so the barrel's cover check and a projectile's or cone's aim point see them, as the
+    /// players. As they stand now (no lag rewind here, as every Musou shot test). Only while the match plays (the shots pass runs only then).
+    /// </summary>
+    partial void ExtrasAimTargets(Vector3 origin, Vector3 direction, float maxDistance, ref float? best)
+    {
+        if (_musou is not { } musou || _state != MatchState.Playing) return;
+        float max = best is { } b ? MathF.Min(b, maxDistance) : maxDistance;
+        if (!(max > 0f)) return;
+        if (musou.Raycast(origin, direction, max, out float distance, out _) != 0 && distance <= max && (best is null || distance < best)) best = distance;
+    }
+
+    /// <summary>
+    /// One ray or cone shot of this tick against the enemies. barrel-shots-1213 (review B1, lead 58): tested along <see cref="ShotWho"/>, not the event's own line: a hit-scan shot along the crosshair
+    /// ray up to where the core stopped it (the owner's "Crosshair picks who" for the enemies too), a close-range cone from the aim ray's origin, a blocked barrel not at all. Without barrel shots
+    /// (Musou Mode alone, the restore switch) that is the event's own line, as before.
+    /// </summary>
+    void MusouPlayerShot(int k)
+    {
+        var musou = _musou!;
+        var shot = _shots[k];
+        if (shot.Projectile != 0 || shot.Weapon < 0 || shot.Weapon >= Config.Weapons.Count) return;
+        var weapon = MusouWeaponOf(shot);
+        var (whoOrigin, whoEnd) = ShotWho(k);
+        shot = shot with { Origin = whoOrigin, End = whoEnd };
+        var ray = shot.End - shot.Origin;
+        float length = ray.Length();
+        if (!(length > 1e-3f)) return;
+        var direction = ray / length;
+        if (shot.Stage == 0 && weapon.Delivery == DeliveryKind.Cone)
+        {
+            if (weapon.Cone is { } cone && MusouCone(shot.Shooter, shot.Origin, direction, cone) && shot.Hit is ShotHit.None or ShotHit.World)
+                _shots[k] = _shots[k] with { Hit = ShotHit.Body, Surface = -1, Target = 0, Armoured = false };
+            return;
+        }
+        if (musou.War is not null) { TfwMekShot(k, ref shot, weapon, direction, ref length); if (!(length > 1e-3f)) return; }   // Campaign/World.TfwMeks.cs: the domes and the contraptions (expansion S4)
+        if (musou.War is { } war) { TfwPierceShot(k, shot, weapon, direction, length, war); return; }   // Campaign/World.TfwMelee.cs: Musou Mode's shots go through
+        ushort enemy = musou.Raycast(shot.Origin, direction, length, out float distance, out bool head);
+        if (enemy == 0) return;
+        var spec = MusouShotDamage(weapon, shot.Stage, distance, shot.Shooter);
+        float damage = spec.Damage * (head ? spec.HeadMultiplier : spec.BodyMultiplier) * MusouRangedDealt(shot.Shooter);
+        musou.Damage(enemy, shot.Shooter, damage, direction, out _, marker: head ? (byte)2 : (byte)1, cause: MusouDeathKind.Shot);
+        // The tracer ends on the enemy (the wire carries the end and the hit kind; no player is named).
+        _shots[k] = shot with { End = shot.Origin + direction * distance, Hit = head ? ShotHit.Head : ShotHit.Body, Surface = -1, Target = 0, Armoured = false };
     }
 
     /// <summary>
