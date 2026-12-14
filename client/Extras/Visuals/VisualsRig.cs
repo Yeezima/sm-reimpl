@@ -59,8 +59,11 @@ public sealed partial class VisualsRig : Node
         }
     }
 
+    bool _started;
+
     public override void _Process(double delta)
     {
+        if (!_started) { _started = true; GD.Print($"visuals rig: running (haze {Haze is not null}, grain/vignette {Post is not null}, rim {Rim is not null})"); }
         _tick?.Invoke();
         _list.Clear();
         int n = _models(_list);
@@ -74,7 +77,9 @@ public sealed partial class VisualsRig : Node
         if (Rim is not null && _rimOn && (_rimClock += delta) >= 0.5)
         {
             _rimClock = 0;
+            int before = Rim.Covered;
             for (int i = 0; i < n; i++) if (GodotObject.IsInstanceValid(_list[i])) Rim.Cover(_list[i]);
+            if (Rim.Covered != before) GD.Print($"visuals rim light: {Rim.Covered} armour materials covered");
         }
     }
 
