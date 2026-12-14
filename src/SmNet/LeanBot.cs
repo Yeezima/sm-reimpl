@@ -135,6 +135,7 @@ public static class LeanBot
         "log-hop-hold",   // pistol hop hold (batch pistol-hop-arm-1206, classified at merge batch 5): logs the drawn arm hold of own and seen players
         "crowd-pose-verify", "crowd-frame-verify", "crowd-far-verify", "crowd-sort-verify",   // Warfront crowd perf C1-C5 (revival 2026-12-08): the identical-output proofs compare the drawn crowd, so a bot that runs one loads everything
         "muzzle-probe", "muzzle-probe-every", "muzzle-probe-sweep", "muzzle-probe-pitch-min", "muzzle-probe-pitch-max", "muzzle-probe-out",   // barrel-shots-1213 T0: the drawn muzzle samples need the weapon models
+        "laser-probe",   // the lascannon probe measures the drawn laser from the weapon model's muzzle marker
         "wf-breach-demo", "wf-breach-demo-daemons", "wf-breach-demo-frames", "wf-breach-demo-lift", "wf-breach-demo-range", "wf-duel-demo", "wf-duel-demo-shots",   // Chaos Warfront C4c/C5c: the breach look's and the duel HUD's synthetic stills
     };
 

@@ -23,6 +23,7 @@ public class LeanBotTests
 
     [Theory]
     [InlineData("--anim-probe")]
+    [InlineData("--laser-probe")]
     [InlineData("--frame-profile")]
     [InlineData("--screenshot")]
     [InlineData("--record-demo")]
