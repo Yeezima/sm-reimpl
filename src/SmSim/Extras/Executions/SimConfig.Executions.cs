@@ -32,6 +32,7 @@ public sealed partial record SimConfig
     // executions X1: the overshield's no-decay rule (Combat.StepPlayer's regeneration line). X4 (Warfront) fills ExecutionsKeepsOvershield; until then nothing keeps armour above its maximum.
     partial void ExtrasKeepsOvershield(ref bool keeps)
     {
+        if (SmSim.Extras.AddedEquipment.AddedEquipmentRules.On(Extras)) { keeps = true; return; }   // stims-1213 T5: Classic Extended's overshield item is armour above the bar (Extras/AddedEquipment/Overshield)
         if (!Extras.HasFlag(ContentExtras.Executions)) return;
         ExecutionsKeepsOvershield(ref keeps);   // EXECUTIONS-HOOK
     }

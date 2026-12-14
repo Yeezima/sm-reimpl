@@ -154,6 +154,35 @@ public class StealthTests
     }
 
     [Fact]
+    public void A_kill_while_the_field_runs_ends_it_and_makes_the_item_ready()
+    {
+        // A slow round fired before the activation kills the enemy while the field runs (the owner, 2026-12-14: "Reset ends the field"); the first gap where that happens is checked.
+        var gaps = new List<float>();
+        for (float gap = 8f; gap <= 40f; gap += 2f) if (KillWhileStealthed(gap)) gaps.Add(gap);
+        Assert.NotEmpty(gaps);
+    }
+
+    static bool KillWhileStealthed(float gap)
+    {
+        var c0 = Extended(fragile: true);
+        var c = c0 with { Weapons = [c0.Weapons[0] with { Delivery = DeliveryKind.Projectile, Projectile = GrenadeTests.FragBall }] };
+        var w = Arena(c, gap);
+        for (int k = 0; k < 6 && w.Projectiles.Count == 0; k++) Step(w, k % 2 == 0 ? InputButtons.Fire : InputButtons.None);
+        if (w.Projectiles.Count == 0) return false;
+        for (int k = 0; k < 20 && !w.Stealthed(1) && w.Players[2].Alive; k++) Step(w, k % 2 == 0 ? InputButtons.Grenade : InputButtons.None);
+        if (!w.Stealthed(1) || !w.Players[2].Alive) return false;
+        for (int k = 0; k < 150 && w.LastKills.Count == 0 && w.Stealthed(1); k++) Step(w);
+        if (w.LastKills.Count == 0 || !w.Stealthed(1) || w.LastKills[0].Killer != 1) return false;
+        Step(w);
+        Assert.Single(w.StealthResetsThisTick);
+        Assert.False(w.Stealthed(1));
+        Assert.Equal(StealthEnd.Kill, Assert.Single(w.StealthEndedThisTick).Why);
+        Assert.Equal((1, 0f), (w.Players[1].Grenades, w.Players[1].GrenadeCooldown));
+        return true;
+    }
+
+
+    [Fact]
     public void Outside_Classic_Extended_no_field()
     {
         foreach (var extras in new[] { ContentExtras.None, ContentExtras.All & ~ContentExtras.FirstShot })

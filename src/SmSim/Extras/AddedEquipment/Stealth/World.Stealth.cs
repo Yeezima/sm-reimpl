@@ -13,7 +13,7 @@ namespace SmSim;
 /// switching, sprinting, jumping, picking up and taking damage do not end it.</item>
 /// <item>Charge back: the item is ready again (count 1) when its cooldown has run out.</item>
 /// <item>Kill reset: an enemy kill of the last tick (not a suicide or a team kill) within <see cref="AddedEquipmentRules.StealthKillWindow"/> of his latest field's start makes the item ready at
-/// once (cooldown 0, count 1), once per field.</item>
+/// once (cooldown 0, count 1), once per field, and ends the field if it still runs (the owner, 2026-12-14, decisions/2026-12-14-stims-timers-lowpoly-row.md: "Reset ends the field").</item>
 /// </list>
 /// </summary>
 public sealed partial class World
@@ -84,6 +84,7 @@ public sealed partial class World
                     _players[id] = now;
                     _stealthLatest[id] = (latest.Field, true);
                     _stealthResets.Add((id, k.Victim, k.Tick));
+                    if (_stealth.Remove(id, out var running)) _stealthEnded.Add((running, StealthEnd.Kill, null));   // the owner, 2026-12-14: "Reset ends the field"
                     break;
                 }
             // Charge back: the cooldown ran out with the item spent.
