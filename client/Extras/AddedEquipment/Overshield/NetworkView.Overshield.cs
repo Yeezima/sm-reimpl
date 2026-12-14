@@ -42,7 +42,8 @@ public partial class NetworkView
     partial void OvershieldFrame(PlayerState? me, IReadOnlyList<PlayerState> others)
     {
         if (Lean) return;
-        if (me is { } own && _local is not null) AddedShellFor(own.PlayerId, _local, OwnAddedOvershield(own));
+        if (me is { } own && _local is not null)
+            AddedShellFor(own.PlayerId, _local, _executionsOwnShellSelected ? 0f : OwnAddedOvershield(own));
         foreach (var other in others)
             if (_remotes.TryGetValue(other.PlayerId, out var character))
                 AddedShellFor(other.PlayerId, character, other.Alive ? AddedOvershieldOf(other.PlayerId) : 0f);

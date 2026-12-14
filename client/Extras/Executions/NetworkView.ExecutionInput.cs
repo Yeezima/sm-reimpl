@@ -224,13 +224,16 @@ public partial class NetworkView
 
     // ---- the overshield shell ----
 
+    // Remember the source selected for drawing. X6 stages its next override after this frame draws the executions shell.
+    bool _executionsOwnShellSelected;
+
     void ExecutionsShellFrame(SimConfig config, PlayerState me)
     {
         if (_client is not { } client) return;
         int own = client.PlayerId;
-        if (_local is not null)
-            ShellFor(own, _local, me.Alive && !AddedEquipmentOn
-                ? ExecutionX6ShellOverride ?? ExecutionCameraMath.OvershieldFraction(me.Shield, Loadouts.Body(config, me).ShieldMax) : 0f);
+        float? ownFraction = ExecutionCameraMath.OwnShellFraction(config, me, AddedEquipmentOn, ExecutionX6ShellOverride);
+        _executionsOwnShellSelected = ownFraction.HasValue;
+        if (_local is not null) ShellFor(own, _local, ownFraction.GetValueOrDefault());
         foreach (var (id, character) in _remotes)
             ShellFor(id, character, _execOthers.TryGetValue(id, out var o) && o.Alive ? ExecutionsState.OvershieldOf(id) : 0f);
         if (_execShells.Count == 0) return;
@@ -245,7 +248,12 @@ public partial class NetworkView
         _execShells.TryGetValue(id, out var shell);
         if (!(fraction > 0f))
         {
-            if (shell is not null) { shell.Free(); _execShells.Remove(id); }
+            if (shell is not null)
+            {
+                shell.Set(0f);
+                shell.Free();
+                _execShells.Remove(id);
+            }
             return;
         }
         if (shell is not null && !shell.Matches(character)) { shell.Free(); _execShells.Remove(id); shell = null; }
