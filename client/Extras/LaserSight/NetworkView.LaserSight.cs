@@ -20,7 +20,7 @@ namespace SmClient;
 /// (<see cref="LaserSightTimeline"/>) and added to the holder's drawn position.</item>
 /// <item>The beam starts at the drawn muzzle (<c>FxPlace</c> of the weapon's muzzle marker, the bore axis' locator); the client re-traces from there toward the end against its drawn level and
 /// drawn players and stops at the first hit, capped at the end (a body end: up to <see cref="LaserSightRules.BodySearchPast"/> past it), so the dot always sits on something drawn.</item>
-/// <item>Look: a thin additive unshaded green beam and a camera-facing dot with a soft halo, depth-tested (walls hide it). Not drawn without a drawn muzzle (lean bots, no weapon model).</item>
+/// <item>Look: a thin additive unshaded green beam and a camera-facing round dot with a soft round halo (smaller in the zoomed scope: <see cref="LaserSightRules.DotDiameters"/>), depth-tested (walls hide it). Not drawn without a drawn muzzle (lean bots, no weapon model).</item>
 /// </list>
 /// <c>--no-laser-sight</c>: this client draws no laser (presentation only). <c>--laser-probe</c>: once a second a line per drawn laser (the drawn dot against the server's end).
 /// </summary>
@@ -63,7 +63,8 @@ public partial class NetworkView
         _laserSightSurfaceOpen = false;
         _laserSightNode!.Visible = true;
         var camera = _camera!.GlobalPosition;
-        float pixel = 2f * MathF.Tan(Mathf.DegToRad(Math.Clamp(_camera.Fov, 5f, 170f)) * 0.5f) / MathF.Max(1f, GetViewport().GetVisibleRect().Size.Y);   // metres per pixel at 1 m
+        float fov = Math.Clamp(_camera.Fov, 1f, 170f);
+        float pixel = 2f * MathF.Tan(Mathf.DegToRad(fov) * 0.5f) / MathF.Max(1f, GetViewport().GetVisibleRect().Size.Y);   // metres per pixel at 1 m
         bool probe = LaserProbe && _connectedFor - _laserProbeAt >= 1.0;
         if (probe) _laserProbeAt = _connectedFor;
         _laserSightDrawn = 0;
@@ -77,7 +78,7 @@ public partial class NetworkView
             if (!_bot && Spectate is null) { var (_, _, start, dir) = CenterRayTarget(me, c); input = input.WithShot(start, dir, Combat.EyePosition(me, c)); }
             if (LaserSightRules.End(me, input, c, client.Collision, DrawnAimTargets) is { } end)
             {
-                var dot = DrawLaserSight(me, end, others, me, camera, pixel);
+                var dot = DrawLaserSight(me, end, others, me, camera, pixel, fov);
                 if (probe && dot is { } d)
                 {
                     string server = "none yet";
@@ -95,7 +96,7 @@ public partial class NetworkView
             foreach (var o in others) if (o.PlayerId == e.PlayerId) { holder = o; break; }
             if (holder is not { Alive: true } h) continue;
             var end = new LaserEnd(h.Position + e.Offset, e.Kind);
-            var dot = DrawLaserSight(h, end, others, me, camera, pixel);
+            var dot = DrawLaserSight(h, end, others, me, camera, pixel, fov);
             if (probe && dot is { } d)
                 GD.Print($"laser-probe remote P{h.PlayerId}: dot {V3(d)} server end {V3(end.Point)} {end.Kind} gap {Num.Vector3.Distance(d, end.Point):F3} m; {LaserProbeFrame(h, end.Point)}");
         }
@@ -133,7 +134,7 @@ public partial class NetworkView
     /// Draws one holder's laser: from his drawn muzzle toward <paramref name="end"/>, stopped by the drawn level and the drawn players (not the holder), the dot on what it meets. Returns the dot's
     /// place (game space), or null when nothing was drawn (no drawn muzzle).
     /// </summary>
-    Num.Vector3? DrawLaserSight(PlayerState holder, LaserEnd end, IReadOnlyList<PlayerState> others, PlayerState me, Vector3 camera, float pixel)
+    Num.Vector3? DrawLaserSight(PlayerState holder, LaserEnd end, IReadOnlyList<PlayerState> others, PlayerState me, Vector3 camera, float pixel, float fov)
     {
         var c = _config!;
         if (Loadouts.InHand(c, holder) is not { } weapon || FxWeapon(EffectsWargear(holder.PlayerId, weapon.Name)) is not { } w || FxPlace(holder.PlayerId, w.MuzzleMarker) is not { } muzzle) return null;
@@ -164,10 +165,10 @@ public partial class NetworkView
         LaserSightRibbon(camera, a, b, wa, wb, new Color(g.X, g.Y, g.Z, LaserSightRules.BeamAlpha));
         if (end.Kind != LaserEndKind.None || met)
         {
-            float size = MathF.Max(LaserSightRules.DotSize, LaserSightRules.DotMinPixels * pixel * MathF.Max(0.3f, camera.DistanceTo(b)));
-            LaserSightQuad(camera, b, size * LaserSightRules.HaloScale, new Color(g.X, g.Y, g.Z, LaserSightRules.HaloAlpha), soft: true);
+            var (size, halo) = LaserSightRules.DotDiameters(fov, pixel, camera.DistanceTo(b));
+            LaserSightDisc(camera, b, halo, new Color(g.X, g.Y, g.Z, LaserSightRules.HaloAlpha), soft: true);
             var k = LaserSightRules.DotCore;
-            LaserSightQuad(camera, b, size, new Color(k.X, k.Y, k.Z, 1f), soft: false);
+            LaserSightDisc(camera, b, size, new Color(k.X, k.Y, k.Z, 1f), soft: false);
         }
         _laserSightDrawn++;
         return dot;
@@ -196,8 +197,11 @@ public partial class NetworkView
         V(a - sa); V(b + sb); V(b - sb);
     }
 
-    /// <summary>A camera-facing square of <paramref name="size"/> metres at <paramref name="at"/>; <paramref name="soft"/>: a fan from the centre's colour to clear edges (a halo).</summary>
-    void LaserSightQuad(Vector3 camera, Vector3 at, float size, Color colour, bool soft)
+    /// <summary>
+    /// A camera-facing round disc of <paramref name="size"/> metres across at <paramref name="at"/> (a fan of <see cref="LaserSightRules.DotSegments"/> triangles); <paramref name="soft"/>: from the
+    /// centre's colour to a clear rim (the halo).
+    /// </summary>
+    void LaserSightDisc(Vector3 camera, Vector3 at, float size, Color colour, bool soft)
     {
         var toCamera = camera - at;
         if (toCamera.LengthSquared() < 1e-8f) return;
@@ -208,8 +212,10 @@ public partial class NetworkView
         var m = _laserSightMesh!;
         var edge = soft ? new Color(colour.R, colour.G, colour.B, 0f) : colour;
         void V(Vector3 p, Color col) { m.SurfaceSetColor(col); m.SurfaceAddVertex(p); }
-        Vector3[] corners = [at - right - up, at + right - up, at + right + up, at - right + up];
-        for (int i = 0; i < 4; i++) { V(at, colour); V(corners[i], edge); V(corners[(i + 1) % 4], edge); }
+        int n = LaserSightRules.DotSegments;
+        Vector3 Rim(int i) { float a = i * MathF.Tau / n; return at + right * MathF.Cos(a) + up * MathF.Sin(a); }
+        var prev = Rim(0);
+        for (int i = 1; i <= n; i++) { var next = Rim(i % n); V(at, colour); V(prev, edge); V(next, edge); prev = next; }
     }
 
     /// <summary>The view leaves the tree: forget the replicated lasers.</summary>
