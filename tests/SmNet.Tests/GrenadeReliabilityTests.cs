@@ -138,24 +138,50 @@ public class GrenadeReliabilityTests(ITestOutputHelper output)
         Assert.False(GrenadeReliability.IconNear(1f, 0f));
     }
 
+    [Theory]
+    [InlineData(false, false, true, false, GrenadeIconMode.None)]    // far: nothing
+    [InlineData(false, true, false, true, GrenadeIconMode.None)]
+    [InlineData(true, false, true, false, GrenadeIconMode.None)]     // near and seen: the glow alone
+    [InlineData(true, false, true, true, GrenadeIconMode.AtPoint)]   // near, on screen, behind cover: the icon at its place
+    [InlineData(true, false, false, false, GrenadeIconMode.Edge)]    // near, off screen: the edge
+    [InlineData(true, true, false, false, GrenadeIconMode.Edge)]     // near, behind the camera: the edge
+    [InlineData(true, true, true, true, GrenadeIconMode.Edge)]
+    public void A_seen_grenade_shows_only_its_glow_a_hidden_one_the_icon_at_its_place_an_off_screen_one_the_edge(bool near, bool behind, bool onScreen, bool occluded, GrenadeIconMode mode) =>
+        Assert.Equal(mode, GrenadeReliability.IconMode(near, behind, onScreen, occluded));
+
     [Fact]
-    public void An_icon_on_screen_sits_on_the_grenade_and_off_screen_sticks_to_the_edge_in_its_direction()
+    public void The_edge_icon_stays_in_the_measured_box_in_the_grenade_direction()
     {
-        const float W = 1280f, H = 720f, M = 24f;
-        Assert.Equal((300f, 200f, false), GrenadeReliability.IconAnchor(300f, 200f, false, W, H, M));
-        // off to the right, level with the centre: the right edge's margin
-        Assert.Equal((W - M, H / 2f, true), GrenadeReliability.IconAnchor(5000f, H / 2f, false, W, H, M));
-        // up and right at 45 degrees on a wide screen: the top edge first
-        var (x, y, edge) = GrenadeReliability.IconAnchor(W / 2f + 1000f, H / 2f - 1000f, false, W, H, M);
-        Assert.True(edge);
-        Assert.Equal(M, y, 3);
-        Assert.Equal(W / 2f + (H / 2f - M), x, 3);
-        // behind the camera the projection is mirrored: a point projected to the left means the grenade is behind and to the right
-        var behind = GrenadeReliability.IconAnchor(W / 2f - 100f, H / 2f, true, W, H, M);
-        Assert.Equal((W - M, H / 2f, true), behind);
-        // straight behind: the bottom centre
-        Assert.Equal((W / 2f, H - M, true), GrenadeReliability.IconAnchor(W / 2f, H / 2f, true, W, H, M));
-        // within the margin of an edge counts as off screen
-        Assert.True(GrenadeReliability.IconAnchor(W - 10f, H / 2f, false, W, H, M).OnEdge);
+        static (float, float) Px((float X, float Y) f) => (MathF.Round(f.X * 1920f, 2), MathF.Round(f.Y * 1080f, 2));
+        Assert.Equal((1860f, 540f), Px(GrenadeReliability.EdgeAnchor(1f, 0f)));    // right
+        Assert.Equal((60f, 540f), Px(GrenadeReliability.EdgeAnchor(-1f, 0f)));     // left
+        Assert.Equal((960f, 200f), Px(GrenadeReliability.EdgeAnchor(0f, -1f)));    // ahead, above the screen: under the objective bar
+        Assert.Equal((960f, 790f), Px(GrenadeReliability.EdgeAnchor(0f, 1f)));     // straight behind: the bottom edge
+        Assert.Equal((960f, 790f), Px(GrenadeReliability.EdgeAnchor(0f, 0f)));     // no direction: the bottom centre
+        var (x, y) = GrenadeReliability.EdgeAnchor(-1f, 1f);                         // behind and left: the bottom edge toward the left
+        Assert.Equal(GrenadeReliability.BoxBottom, y, 5);
+        Assert.True(x < 0.5f && x >= GrenadeReliability.BoxLeft);
+        for (int k = 0; k < 360; k += 7)
+        {
+            var (ex, ey) = GrenadeReliability.EdgeAnchor(MathF.Cos(k * MathF.PI / 180f), MathF.Sin(k * MathF.PI / 180f));
+            Assert.InRange(ex, GrenadeReliability.BoxLeft - 1e-5f, GrenadeReliability.BoxRight + 1e-5f);
+            Assert.InRange(ey, GrenadeReliability.BoxTop - 1e-5f, GrenadeReliability.BoxBottom + 1e-5f);
+            bool onBorder = MathF.Abs(ex - GrenadeReliability.BoxLeft) < 1e-4f || MathF.Abs(ex - GrenadeReliability.BoxRight) < 1e-4f
+                || MathF.Abs(ey - GrenadeReliability.BoxTop) < 1e-4f || MathF.Abs(ey - GrenadeReliability.BoxBottom) < 1e-4f;
+            Assert.True(onBorder, $"{k} deg: {ex},{ey}");
+            Assert.True(MathF.Sign(ex - 0.5f) == MathF.Sign(MathF.Round(MathF.Cos(k * MathF.PI / 180f), 4)) || MathF.Abs(ex - 0.5f) < 1e-4f, $"{k} deg x");
+        }
+    }
+
+    [Fact]
+    public void A_hidden_icon_is_kept_clear_of_the_hud_and_fades_after_the_blast_and_is_half_size()
+    {
+        Assert.Equal((0.25f, 0.5f), GrenadeReliability.ClampToBox(0.25f, 0.5f));
+        Assert.Equal((GrenadeReliability.BoxLeft, GrenadeReliability.BoxTop), GrenadeReliability.ClampToBox(0f, 0.05f));
+        Assert.Equal((GrenadeReliability.BoxRight, GrenadeReliability.BoxBottom), GrenadeReliability.ClampToBox(1f, 0.95f));
+        Assert.Equal(1f, GrenadeReliability.GoneFade(0f));
+        Assert.Equal(0.5f, GrenadeReliability.GoneFade(GrenadeRules.LandedFade / 2f), 4);
+        Assert.Equal(0f, GrenadeReliability.GoneFade(GrenadeRules.LandedFade));
+        Assert.Equal(0.95f, GrenadeReliability.IconScale, 4);
     }
 }
