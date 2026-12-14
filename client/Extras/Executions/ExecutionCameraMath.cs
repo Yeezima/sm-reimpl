@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using SmSim;
 
 namespace SmClient;
 
@@ -78,6 +79,14 @@ public static class ExecutionCameraMath
         float yaw = flat > 1e-4f ? MathF.Atan2(-forward.X, forward.Y) : yawBefore;
         float pitch = MathF.Atan2(forward.Z, MathF.Max(flat, 1e-6f));
         return (yaw, pitch);
+    }
+
+    /// <summary>The own shell drawn by executions. Null leaves it to the equipment share. A diagnostic zero keeps both shells off.</summary>
+    internal static float? OwnShellFraction(SimConfig config, in PlayerState player, bool addedEquipment, float? diagnostic)
+    {
+        if (!player.Alive) return 0f;
+        if (diagnostic is { } forced) return forced;
+        return addedEquipment ? null : OvershieldFraction(player.Shield, Loadouts.Body(config, player).ShieldMax);
     }
 
     /// <summary>The share of the overshield's cap <paramref name="shield"/> holds above <paramref name="shieldMax"/> (0..1), the shell's and the tint's strength.</summary>
