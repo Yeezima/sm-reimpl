@@ -222,7 +222,7 @@ public sealed partial class Hud : Control
 
     readonly List<EventLine> _events = new();
     readonly RewardTracker _rewards = new();
-    FontVariation? _font, _fontLight, _fontBold;
+    FontVariation? _font, _fontLight, _fontBold, _fontNarrow;
     HudArt? _art;
     double _time, _hitAt = double.NegativeInfinity, _popupAt = double.NegativeInfinity, _hintFor;
     bool _hitKill, _hitHead;
@@ -250,6 +250,7 @@ public sealed partial class Hud : Control
         _font = Variant(450, 92);
         _fontLight = Variant(330, 88);
         _fontBold = Variant(600, 92);
+        _fontNarrow = Variant(450, 80);   // stims-1213 T6: the equipment timer's label (width 80: RECHARGE stays inside the column; t6-mockups 03)
         _art = new HudArt(GameDir);
         HudOptions.Ensure(InstallDir ?? GameDir);   // HUD options (2026-12-01): hud.json, if no front end loaded it (Hud/HudOptions.cs)
         RedrawReady();   // perf-variants-1130: the segments' canvas items, before the add layer (HudRedraw.cs)
@@ -340,7 +341,7 @@ public sealed partial class Hud : Control
 
     static Color PointColour(Rel r) => r switch { Rel.Own => Gold, Rel.Enemy => RedText, _ => NeutralGrey };
 
-    FontVariation? FontOf(int style) => style switch { 1 => _fontLight, 2 => _fontBold, _ => _font };
+    FontVariation? FontOf(int style) => style switch { 1 => _fontLight, 2 => _fontBold, 3 => _fontNarrow, _ => _font };
 
     float TextWidth(string s, int size, int style = 0) => FontOf(style) is { } f ? f.GetStringSize(s, HorizontalAlignment.Left, -1, size).X : 0f;
 

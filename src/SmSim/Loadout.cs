@@ -399,6 +399,7 @@ public sealed record ProjectileSpec(string Blueprint, float Speed, float Lifetim
         w.Write(t.Name); w.Write(t.Count); w.Write(t.InitialCount); w.Write(t.Cooldown); w.Write(t.MaxRange);
         Write(w, t.Projectile);
         if (t.Stim is { } stim) { w.Write("stim"); StimSpec.Write(w, stim); }   // perks/inert-2: only stims add bytes (other items hash as before)
+        if (t.SelfUse is { } self) { w.Write("self-use"); w.Write(self.Release); w.Write(self.Duration); }   // stims-1213 T2: only self-use items add bytes (the clip name is client-only, not hashed)
         Variants.Write<ThrownSpec>(w, t.Variants, Write);
     }
 }
@@ -542,15 +543,30 @@ public sealed record ThrownSpec(string Name, int Count, int InitialCount, float 
     /// </summary>
     public StimSpec? Stim { get; init; }
 
-    /// <summary>Seconds from the press to the release: the stim's own, else the throw's (<see cref="SimConfig.ThrowRelease"/>).</summary>
-    public float ReleaseAt(SimConfig c) => Stim?.UseRelease ?? c.ThrowRelease;
+    /// <summary>
+    /// stims-1213 T2 (the added equipment's shared frame): an item used on oneself that launches nothing and is no stim (added content's stealth field and overshield), or null.
+    /// Its use is the throw with its own times, as a stim's; what it does at the release is the added content's own (the world's <c>ExtrasStep</c>).
+    /// </summary>
+    public SelfUseSpec? SelfUse { get; init; }
 
-    /// <summary>Seconds the use lasts: the stim's own, else the throw's (<see cref="SimConfig.ThrowDuration"/>).</summary>
-    public float DurationOf(SimConfig c) => Stim?.UseDuration ?? c.ThrowDuration;
+    /// <summary>Whether the item launches nothing at its release (a stim or a self-use item): the world launches <see cref="Projectile"/> only when false.</summary>
+    public bool LaunchesNothing => Stim is not null || SelfUse is not null;
+
+    /// <summary>Seconds from the press to the release: the stim's own, a self-use item's own, else the throw's (<see cref="SimConfig.ThrowRelease"/>).</summary>
+    public float ReleaseAt(SimConfig c) => Stim?.UseRelease ?? SelfUse?.Release ?? c.ThrowRelease;
+
+    /// <summary>Seconds the use lasts: the stim's own, a self-use item's own, else the throw's (<see cref="SimConfig.ThrowDuration"/>).</summary>
+    public float DurationOf(SimConfig c) => Stim?.UseDuration ?? SelfUse?.Duration ?? c.ThrowDuration;
 
     /// <summary>The projectile of an item that launches none (a stim): never launched.</summary>
     public static readonly ProjectileSpec NoProjectile = new("", 0f, 0f, "", 0f, [], false, false, false, 0, 0f, 0f, 0, null, null);
 }
+
+/// <summary>
+/// stims-1213 T2: the use of an item a player uses on himself (<see cref="ThrownSpec.SelfUse"/>): seconds from the press to the release, seconds the use blocks the weapon, and the
+/// upper-body clip the client lays over it (client only, not hashed). Added content's items borrow the combat stim's (the "Equip - StimPack" sequencer's 0.3 s and 0.9 s).
+/// </summary>
+public sealed record SelfUseSpec(float Release, float Duration, string Animation);
 
 /// <summary>
 /// A weapon's heat, from its wargear <c>heat_info</c> (units as in the file; per second **assumed** for the rate).

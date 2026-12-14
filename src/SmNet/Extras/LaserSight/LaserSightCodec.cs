@@ -8,7 +8,7 @@ namespace SmNet.Extras.LaserSight;
 public readonly record struct LaserSightWireEnd(int PlayerId, Vector3 Offset, LaserEndKind Kind);
 
 /// <summary>
-/// The lascannon laser sight on the wire (docs/added-content.md section 20; ours): its own section of the extras envelope (<see cref="Tag"/>), sent by a server whose match shows the laser sight
+/// The lascannon laser sight on the wire (docs/added-content.md section 22; ours): its own section of the extras envelope (<see cref="Tag"/>), sent by a server whose match shows the laser sight
 /// (<see cref="LaserSightRules.On"/>) on every tick a living player holds a lascannon, and for <see cref="TrailTicks"/> ticks after the last one (an empty list: the clients drop the lasers even if a
 /// datagram is lost). Payload <c>[u8 n]{[u16 player][i16 x][i16 y][i16 z][u8 kind]}</c>, little-endian; the end relative to the holder's position in 1/32 m (the shot view's quantisation,
 /// within ±1024 m). No change to <c>Protocol.Version</c> or <c>ContentExtras.WireVersion</c>: a new envelope tag that an older client skips (as Warfront's and the executions' tags).

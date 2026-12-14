@@ -12,7 +12,7 @@ public readonly record struct LaserEnd(Vector3 Point, LaserEndKind Kind);
 /// The lascannon laser sight (barrel-shots-1213 T4; owner 2026-12-13: "i want the lascannon to have a laser sight that points directly out of the center of the barrel. it paints where the shot will
 /// land before it lands, and anyone in the game can see it. the laser is green."; cards "Always while held", "Thin beam + dot", "All modes, extras switch", "After barrel shots"). Added content: the 2011
 /// game had no laser sight. Engine-free: the gate, the held test, where the laser ends (the shot's own rule) and the look's numbers (all ours, estimates for the owner's look check).
-/// docs/added-content.md section 20.
+/// docs/added-content.md section 22.
 /// </summary>
 public static class LaserSightRules
 {
