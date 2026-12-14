@@ -118,7 +118,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
         // The actions stay in view under the scrolling rows: APPLY (gold, the primary), REVERT, then BACK apart on the right.
         var actions = new HBoxContainer { Name = "OptionsActions", Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
         actions.AddThemeConstantOverride("separation", 18);
-        _apply = UiKit.SteelButton("Apply", Apply, "Keeps the options as they are now (they already work and are saved): REVERT goes back to this point", "OptionsApply", minHeight: 52);
+        _apply = UiKit.SteelButton("Apply", Apply, "Confirms the current options and retries any pending save. REVERT goes back to the last successful Apply or the point this page opened.", "OptionsApply", minHeight: 52);
         _apply.ThemeTypeVariation = Steel.PrimaryType;
         _revert = UiKit.SteelButton("Revert", Revert, "Puts the options on this page back to how they were when you opened it or last pressed APPLY", "OptionsRevert", minHeight: 52);
         _back = UiKit.SteelButton("Back", () => _onBack(), null, "OptionsBack", minHeight: 52);
@@ -252,10 +252,11 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public void Open(string? tab = null)
     {
         Visible = true;
-        _snapshot = _services.Settings;
-        _hudSnapshot = HudOptions.Store;   // HUD options: REVERT goes back to the HUD tab's settings too (OptionsView.Hud.cs)
+        string? error = _services.LastSaveError ?? HudOptions.LastSaveError;
+        CaptureOptions(ref error);
         _toast.Visible = false;
         ShowTab(tab ?? StartTabFromArgs() ?? Tab);
+        if (error is not null) ShowToast(NotSaved(error));
         _tabs[Tab].FocusLater();
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--options-toast") >= 0) Apply();   // screenshot aid: the SETTINGS APPLIED chip
         SmClient.ControlsView.FocusNodeLater(this);   // camera-flip-1213 screenshot aid: --focus-node <name> (e.g. FovShiftSlider)
@@ -286,14 +287,22 @@ public sealed partial class OptionsView : UiKit.MenuPage
         Place();
     }
 
-    /// <summary>APPLY: the options are live and saved already; this keeps them as the point REVERT goes back to and says so.</summary>
-    public void Apply()
+    void CaptureOptions(ref string? error)
     {
         _snapshot = _services.Settings;
         _hudSnapshot = HudOptions.Store;
-        HudOptions.FlushSave();
-        _services.SaveNow();   // APPLY retries a save that failed
-        ShowToast(_services.LastSaveError is { } why ? NotSaved(why) : "\u2713  SETTINGS APPLIED");
+        ExtrasCaptureGraphicsOptions(ref error);   // EXTRAS-HOOK: remember the saved visual choices for Revert
+    }
+
+    /// <summary>APPLY: retries writes and remembers the current choices once the saves succeed.</summary>
+    public void Apply()
+    {
+        HudOptions.SaveNow();
+        _services.SaveNow();
+        string? error = _services.LastSaveError ?? HudOptions.LastSaveError;
+        ExtrasSaveGraphicsOptions(revert: false, ref error);   // EXTRAS-HOOK: confirm or retry the visual settings write
+        if (error is null) CaptureOptions(ref error);
+        ShowToast(error is not null ? NotSaved(error) : "\u2713  SETTINGS APPLIED");
     }
 
     static string NotSaved(string why) => UiText.AsWritten("Settings not saved: " + why);
@@ -319,10 +328,13 @@ public sealed partial class OptionsView : UiKit.MenuPage
         // batch 11: the nickname reverts with the other options; whether the first-start prompt was asked is not an option and stays.
         _services.UpdateSettings(x => x with { Options = back.Options with { NicknameAsked = x.Options.NicknameAsked }, FovDegrees = back.FovDegrees, FovCameraShift = back.FovCameraShift, MouseSensitivity = back.MouseSensitivity, ReduceMotion = back.ReduceMotion, ShowOthersEmblems = back.ShowOthersEmblems });
         RevertHud();
+        HudOptions.SaveNow();
+        _services.SaveNow();
+        string? error = _services.LastSaveError ?? HudOptions.LastSaveError;
+        ExtrasSaveGraphicsOptions(revert: true, ref error);   // EXTRAS-HOOK: restore the visual settings snapshot before rebuilding the rows
         ShowTab(Tab);
         _apply.FocusLater();
-        _services.SaveNow();
-        ShowToast(_services.LastSaveError is { } why ? NotSaved(why) : "SETTINGS REVERTED");
+        ShowToast(error is not null ? NotSaved(error) : "SETTINGS REVERTED");
     }
 
     void ShowToast(string text)
@@ -382,6 +394,8 @@ public sealed partial class OptionsView : UiKit.MenuPage
     void AddWide(Control row) { row.SizeFlagsHorizontal = SizeFlags.ExpandFill; _wide.AddChild(row); }
 
     partial void ExtrasGraphicsRows();
+    partial void ExtrasCaptureGraphicsOptions(ref string? error);
+    partial void ExtrasSaveGraphicsOptions(bool revert, ref string? error);
     partial void ExtrasInterfaceRows();
 
     /// <summary>The page is the in-match menu's OPTIONS (not the main menu's): rows that only make sense between matches rest there (Warfront's RESET PROGRESSION).</summary>

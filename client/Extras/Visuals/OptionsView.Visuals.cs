@@ -8,6 +8,26 @@ namespace SmClient.FrontEnd;
 
 public sealed partial class OptionsView
 {
+    VisualSettings.Snapshot? _visualSnapshot;
+
+    partial void ExtrasCaptureGraphicsOptions(ref string? error)
+    {
+        _visualSnapshot = VisualSettings.Current;
+        error ??= VisualSettings.LastSaveError;
+    }
+
+    partial void ExtrasSaveGraphicsOptions(bool revert, ref string? error)
+    {
+        if (revert && _visualSnapshot is { } previous) VisualSettings.Restore(previous);
+        else VisualSettings.SaveNow();
+        error ??= VisualSettings.LastSaveError;
+    }
+
+    void ReportVisualSaveError()
+    {
+        if (VisualSettings.LastSaveError is { } error) ShowToast(NotSaved(error));
+    }
+
     /// <summary>
     /// visuals-overhaul-1213 (owner card 2026-12-14: rows approved as mocked, a1-mockups 01-04): VISUAL STYLE under STORM LIGHTNING, then one OFF / ON row per
     /// part of the enhanced look (<see cref="VisualPart"/>, in its order). DEFAULT shows what it resolves to (ENHANCED on Forward+, CLASSIC LOOK on the client's
@@ -44,14 +64,14 @@ public sealed partial class OptionsView
             }
         }
         string defaultWord = VisualsState.ForMenu(VisualStyleOption.Default).Style == VisualStyle.Enhanced ? "DEFAULT (ENHANCED)" : "DEFAULT (CLASSIC LOOK)";
-        style = new UiKit.MenuChoice("Visual style", [defaultWord, "ENHANCED", "CLASSIC LOOK"], (int)VisualsState.Choice, i => { VisualSettings.Style = (VisualStyleOption)i; Rest(); }, StyleTip);
+        style = new UiKit.MenuChoice("Visual style", [defaultWord, "ENHANCED", "CLASSIC LOOK"], (int)VisualsState.Choice, i => { VisualSettings.Style = (VisualStyleOption)i; Rest(); ReportVisualSaveError(); }, StyleTip);
         style.Name = "VisualStyleRow";
         Add(style);
         foreach (var part in System.Enum.GetValues<VisualPart>())
         {
             var p = part;
             string tip = VisualsTip(p) + " Applies at the next map load.";
-            var row = new UiKit.MenuChoice(VisualsLabel(p), OffOn, VisualSettings.Get(p) ? 1 : 0, i => VisualSettings.Set(p, i == 1), tip);
+            var row = new UiKit.MenuChoice(VisualsLabel(p), OffOn, VisualSettings.Get(p) ? 1 : 0, i => { VisualSettings.Set(p, i == 1); ReportVisualSaveError(); }, tip);
             row.Name = "Visual" + p + "Row";
             Add(row);
             parts.Add((p, row, tip));
