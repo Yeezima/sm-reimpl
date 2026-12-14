@@ -324,6 +324,43 @@ public class LaserSightTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_session_reset_clears_the_visibility_floor_without_accepting_delayed_packets_during_the_session()
+    {
+        var timeline = new LaserSightTimeline();
+        var output = new List<LaserSightWireEnd>();
+        var first = new LaserSightWireEnd(1, Vector3.One, LaserEndKind.World);
+        var second = new LaserSightWireEnd(2, Vector3.UnitX, LaserEndKind.Body);
+        var current = first with { Offset = 10f * Vector3.UnitY };
+        timeline.ObservePlayers(5000, [1, 2]);
+        timeline.Add(5000, [first, second]);
+        timeline.At(5000, output);
+        Assert.Equal([first, second], output);
+
+        timeline.ObservePlayers(5001, [1]);
+        timeline.Add(5001, [current]);
+        timeline.Add(5000, [first, second]);
+        timeline.ObservePlayers(10, [1, 2]);
+        timeline.Add(10, [first, second]);
+        Assert.Equal(5001u, timeline.SnapshotTick);
+        Assert.Equal(5001u, timeline.Newest);
+        Assert.False(timeline.PlayerVisible(2));
+        timeline.At(5000, output);
+        Assert.Equal(current, Assert.Single(output));
+
+        timeline.Clear(); // The client calls Clear when the connection or view ends.
+        timeline.At(5001, output);
+        Assert.Empty(output);
+        var next = second with { Offset = 5f * Vector3.UnitZ };
+        timeline.ObservePlayers(10, [2]);
+        timeline.Add(10, [next]);
+        Assert.Equal(10u, timeline.SnapshotTick);
+        Assert.Equal(10u, timeline.Newest);
+        Assert.False(timeline.PlayerVisible(1));
+        timeline.At(10, output);
+        Assert.Equal(next, Assert.Single(output));
+    }
+
+    [Fact]
     public void The_timeline_forgets_its_sections_when_the_server_clock_restarts()
     {
         // Review F6: a restarted clock (as TfwClientState.RestartTicks): the new sections are kept, the old ones dropped.
