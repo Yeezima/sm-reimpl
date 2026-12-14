@@ -122,10 +122,17 @@ public partial class NetworkView
             {
                 try
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-                    _muzzleOut = new StreamWriter(path, append: false) { AutoFlush = true };
-                    _muzzleOut.WriteLine(MuzzleHeader);
-                    GD.Print($"MUZZLE probe: rows to {path}");
+                    // Review S2: never inside the game install (read-only, as --bot-trace refuses it); the rows go to the log instead.
+                    string full = Path.GetFullPath(path);
+                    if (!string.IsNullOrEmpty(_gameDir) && full.StartsWith(Path.GetFullPath(_gameDir), StringComparison.OrdinalIgnoreCase))
+                        GD.PrintErr("MUZZLE probe: refusing to write inside the game install; rows go to the log");
+                    else
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                        _muzzleOut = new StreamWriter(full, append: false) { AutoFlush = true };
+                        _muzzleOut.WriteLine(MuzzleHeader);
+                        GD.Print($"MUZZLE probe: rows to {path}");
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                 {

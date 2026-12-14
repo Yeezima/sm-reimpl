@@ -892,7 +892,7 @@ public sealed partial record SimConfig
             if (!LascannonTapReload) w.Write("old-lascannon-reload");   // sim/lascannon-tap-reload (protocol 78): only when off
             if (!ChargeAllyBump) w.Write("old-ally-bump");          // charge-ally-bump (protocol 66): only when off (older hashes unchanged)
             if (!Rules.IsDefault) { w.Write("rules"); w.Write(RuleSetCodec.Encode(Rules)); }   // host rules M1: the whole set, only when not the default (older hashes unchanged)
-            if (SmSim.BarrelShots.Active(this)) { w.Write("barrel-shots"); w.Write(SmSim.BarrelShots.Version); w.Write(SmSim.BarrelShots.NearAimMetres); w.Write(SmSim.BarrelShots.BlockedLaunchBack); w.Write(SmSim.BarrelShots.WallHugMargin); MuzzleTable.Write(w, Muzzles); }   // barrel-shots-1213: only while active (the restore switch and Musou Mode alone hash as before)
+            if (SmSim.BarrelShots.Active(this)) { w.Write("barrel-shots"); w.Write(SmSim.BarrelShots.Version); w.Write(SmSim.BarrelShots.NearAimMetres); w.Write(SmSim.BarrelShots.BlockedLaunchBack); w.Write(SmSim.BarrelShots.WallHugMargin); w.Write(SmSim.BarrelShots.MaxAimOriginOffset); w.Write(SmSim.BarrelShots.AbreastMargin); MuzzleTable.Write(w, Muzzles); }   // barrel-shots-1213: only while active (the restore switch and Musou Mode alone hash as before)
             if (SmSim.SpawnTimes.Active(this)) { w.Write("spawn-times"); w.Write(SmSim.SpawnTimes.PointExtraSeconds); w.Write(SmSim.SpawnTimes.RapidHomeFactor); w.Write(SmSim.SpawnTimes.RapidPointFactor); }   // death screen M3b (2026-12-01): when on, outside Musou Mode: the Classic profiles' hashes moved; Musou and Warfront unchanged
             // Added content (ContentExtras.cs): only when any is on, so a faithful config hashes byte for byte as before the switch.
             // Weather (W3, owner 2026-11-21) is presentation only and never decides who can join: its bit is left out, so a weather-only config hashes as the faithful one and extended as before weather existed.
@@ -1236,6 +1236,19 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
     /// <summary>Shots that left a barrel during the last <see cref="Step"/> (basic and charged, rays and projectiles).</summary>
     public IReadOnlyList<ShotEvent> LastShots => _shots;
     readonly List<ShotEvent> _shots = new();
+    /// <summary>
+    /// barrel-shots-1213 (review B1, lead 58): the line an added mode's own targets are tested along for <see cref="LastShots"/>[index] when it is not the event's own origin-to-end line (server side
+    /// only, never on the wire): a hit-scan shot's crosshair ray up to where the core stopped it ("crosshair picks who"), a close-range cone's line from the aim ray's origin, a blocked barrel's empty
+    /// line (nothing to hit). Cleared every tick with the shots.
+    /// </summary>
+    readonly Dictionary<int, (Vector3 Origin, Vector3 End)> _shotWho = new();
+    (Vector3 Origin, Vector3 End)? _resolvingWho;   // what ResolveShot / ResolveCone noted for the shot under way (NoteWho)
+
+    /// <summary>The shot under way is tested by added content along <paramref name="origin"/> to <paramref name="end"/> (see <see cref="_shotWho"/>).</summary>
+    void NoteWho(Vector3 origin, Vector3 end) => _resolvingWho = (origin, end);
+
+    /// <summary>The line added content tests <see cref="LastShots"/>[<paramref name="index"/>] along: its noted who-ray (<see cref="_shotWho"/>), else the event's own origin and end.</summary>
+    internal (Vector3 Origin, Vector3 End) ShotWho(int index) => _shotWho.TryGetValue(index, out var who) ? who : (_shots[index].Origin, _shots[index].End);
 
     /// <summary>
     /// Advances one tick using each player's input for that tick, then: handles remote detonation requests, launches the
@@ -1251,6 +1264,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         Tick++;
         _hits.Clear();
         _shots.Clear();
+        _shotWho.Clear();
         _reactions.Clear();
         _blindings.Clear();
         _flinches.Clear();
@@ -1365,8 +1379,14 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         // Hit-scan shots, then melee hits; within each, in player order. Attackers act with their state from this tick's
         // step even if an earlier resolution in the same tick killed them (simultaneous, as for shots).
         foreach (var (shooter, input, state, weapon, stage, index) in shots)
+        {
+            _resolvingWho = null;
             if (ResolveShot(shooter, input, state, weapon, stage) is { } outcome)
+            {
                 _shots[index] = _shots[index] with { Origin = outcome.Origin, End = outcome.End, Hit = outcome.Hit, Surface = outcome.Surface, Target = outcome.Target, Armoured = outcome.Armoured };
+                if (_resolvingWho is { } who) _shotWho[index] = who;   // barrel-shots-1213: the line added content tests (review B1)
+            }
+        }
         foreach (var (attacker, input, state, step, heavy) in swings)
         {
             var strike = (heavy ? Loadouts.MeleeHeavy(Config, state) : Loadouts.Melee(Config, state))[step - 1];
@@ -1533,7 +1553,7 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         if (stage > 0 && charged?.Damage is null) return null;
         float range = charged is { MaxRange: > 0f } ? charged.MaxRange : weapon.MaxRange;
         var (seen, flight) = SeenAt(input);   // fix/hitboxes: between ticks, as the client drew them, and the jump poses shown
-        var origin = Combat.ShotOrigin(state, input, Config, Collision);
+        var origin = BarrelShots.AimOrigin(state, input, Config, Collision);   // barrel-shots-1213: the aim ray's own cut where a muzzle row applies, else Combat.ShotOrigin as before
         var direction = Combat.ShotDirection(input, Config, state);   // weapons/spread: this tick's scatter (Spread.cs)
         // M39: a shot that can pierce passes through players and props (Props.cs); its own damage stops at the first surface.
         var pierce = Pierces.Of(weapon, stage, upgrade => Pierces.HasUpgrade(Config, state, upgrade));
@@ -1543,14 +1563,19 @@ public sealed partial class World(SimConfig config, CollisionWorld? collision = 
         Vector3? muzzle = null;
         if (BarrelShots.HitScan(state, input, Config, Collision, ShotTargets(shooter, seen, flight), range, pierce) is { } barrel)
         {
-            if (barrel.Blocked) return BlockedBarrel(state, barrel);
+            if (barrel.Blocked) { var cover = BlockedBarrel(state, barrel); NoteWho(cover.End, cover.End); return cover; }   // added content gets nothing to trace (review B1: never through the cover)
             muzzle = barrel.Origin;
         }
         float FromMuzzle(float along) => muzzle is { } m ? Vector3.Distance(m, origin + direction * along) : along;
-        // The event leaves the muzzle; a shot that met nothing ends at its reach from the muzzle, on the line toward the crosshair ray's point at reach.
-        ShotOutcome Leaving(ShotOutcome o) => muzzle is not { } m ? o
-            : o.Hit == ShotHit.None && (o.End - m).LengthSquared() > 1e-8f ? o with { Origin = m, End = m + Vector3.Normalize(o.End - m) * (float.IsFinite(range) && range > 0f ? range : 0f) }
-            : o with { Origin = m };
+        // The event leaves the muzzle; a shot that met nothing ends at its reach from the muzzle, on the line toward the crosshair ray's point at reach. Added content tests its own targets along the
+        // crosshair ray up to where the core stopped it (review B1: "crosshair picks who" for an added mode's enemies too; server side only).
+        ShotOutcome Leaving(ShotOutcome o)
+        {
+            if (muzzle is not { } m) return o;
+            NoteWho(o.Origin, o.End);
+            return o.Hit == ShotHit.None && (o.End - m).LengthSquared() > 1e-8f ? o with { Origin = m, End = m + Vector3.Normalize(o.End - m) * (float.IsFinite(range) && range > 0f ? range : 0f) }
+                : o with { Origin = m };
+        }
         var trace = Collision?.TraceShot(origin, direction, range, pierce);
         var wallHit = trace?.First;
         float blocked = wallHit is { } wall ? wall.Distance : float.MaxValue;

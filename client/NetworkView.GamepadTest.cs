@@ -65,6 +65,11 @@ public partial class NetworkView
             At(0.5, "swap result", () => Log($"weapon swap: slot in hand {_client.Predicted.Slot} (D-pad up asks for the pistol)"));
             At(0.1, "swap back: D-pad right (primary)", () => { PadButton(JoyButton.DpadRight, true); PadButton(JoyButton.DpadRight, false); });
             At(0.5, "swap back result", () => Log($"weapon swap: slot in hand {_client.Predicted.Slot} (D-pad right asks for the primary)"));
+            // camera-flip-1213: D-pad left flips the camera to the left shoulder and back (Toggle, the default mode); 0.15 s blend.
+            At(0.2, "flip: D-pad left", () => { PadButton(JoyButton.DpadLeft, true); PadButton(JoyButton.DpadLeft, false); });
+            At(0.4, "flip result", () => Log($"shoulder flip: left {_shoulder.Left}, side {_shoulder.Side:F2} after one D-pad left tap (left True, side -1.00 expected)"));
+            At(0.1, "flip back: D-pad left", () => { PadButton(JoyButton.DpadLeft, true); PadButton(JoyButton.DpadLeft, false); });
+            At(0.4, "flip back result", () => Log($"shoulder flip: left {_shoulder.Left}, side {_shoulder.Side:F2} after a second tap (left False, side 1.00 expected)"));
             At(0.2, "mouse takes the scheme back", () => Input.ParseInputEvent(new InputEventMouseMotion { Relative = new Vector2(20, 0), Position = new Vector2(20, 0) }));
             At(0.2, "scheme after mouse", () => Log("scheme after mouse movement: " + (PadHost.Active ? "Gamepad" : "KeyboardMouse")));
             At(0.2, "pad again", () => PadButton(JoyButton.B, true));
