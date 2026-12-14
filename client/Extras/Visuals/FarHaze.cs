@@ -13,8 +13,8 @@ namespace SmClient.Extras.Visuals;
 /// rebuilds the world point and looks up the <see cref="PlayableFootprint"/>'s texture (metres outside the footprint, the nearest footprint column's
 /// top floor, the outer shell). The rule is <see cref="FarHazeMath.Amount"/> (the same formula, pinned by tests): far outside the footprint on open
 /// maps, and on the outer boundary walls and sky of enclosed maps ("boundary light"). Nothing inside the footprint, no floor and no player is ever
-/// hazed: a pixel within <c>haze.player</c> m of a player's capsule (feet to 3 m up) gets none, so players, their weapons and what they hold stay clear
-/// even in front of a hazed wall (owner 2026-12-13). Colour: the environment's own fog colour (the map's data) x <c>haze.lift</c>, plus the sun's
+/// hazed: a point within <c>haze.player</c> m of a player's capsule (feet to 3 m up) gets none. With MSAA, characters' alpha-to-coverage surfaces also
+/// draw after the haze, so their covered samples stay clear and their gaps show the hazed background. Colour: the environment's own fog colour x <c>haze.lift</c>, plus the sun's
 /// colour toward the sun. Settings: <c>haze.*</c> look keys (<c>--look-set</c> wins).
 /// </summary>
 public sealed partial class FarHaze : MeshInstance3D
@@ -98,16 +98,16 @@ public sealed partial class FarHaze : MeshInstance3D
         }
         """;
 
-    // a1c B2: under MSAA the cut-outs (alpha-to-coverage: armour cloth and seals, bare-head hair, grates, fences) are drawn in the transparent pass at
-    // priority -100 with depth writes, before the haze, and are missing from the opaque depth it reads, so the haze was blended over them at the strength
-    // of what lies behind (0.41 against the sky). The haze now depth-tests against the live depth buffer at a depth it writes per pixel: just in front of
-    // the opaque surface (or the sky), but never farther than cut_near m, nor farther than just behind any player capsule the view ray passes through.
-    // A cut-out nearer than that (a grate within cut_near, any part of a player) hides the haze; far cut-outs (wire on a far wall) stay hazed.
+    // Map cut-outs still draw before haze with live depth writes. Those within cut_near hide the haze, and far cut-outs
+    // can blend into the backdrop. On a player ray, bias just off the opaque depth in device space. A percentage of the
+    // camera distance can move haze in front of a covered MSAA sample when the resolved depth comes from a nearby wall.
+    // Character cut-outs draw after haze separately, so their samples need no player or wall distance estimate.
     // haze.cutout 0 restores the old pass (test aid, before/after).
     const string CutoutDepth = """
             {
                 vec3 vdir = normalize(view_pos);
                 float t_block = min(sky ? 1e5 : dist * 0.97, cut_near);
+                bool player_ray = false;
                 for (int i = 0; i < player_count; i++) {
                     // closest approach of the view ray (CAMERA_POSITION_WORLD + t dir) to the capsule's axis (feet .. feet + 3 m up)
                     vec3 p0 = players[i].xyz;
@@ -120,10 +120,15 @@ public sealed partial class FarHaze : MeshInstance3D
                     tc = max(dot(p0 + vec3(0.0, sc, 0.0) - CAMERA_POSITION_WORLD, dir), 0.0);
                     vec3 cp = CAMERA_POSITION_WORLD + dir * tc;
                     vec3 ap = p0 + vec3(0.0, clamp(cp.y - p0.y, 0.0, 3.0), 0.0);
-                    if (distance(cp, ap) < player_radius) t_block = max(t_block, min(tc + player_radius, sky ? 1e5 : dist * 0.97));
+                    if (distance(cp, ap) < player_radius) {
+                        player_ray = true;
+                        t_block = max(t_block, min(tc + player_radius, dist));
+                    }
                 }
                 vec4 clip = PROJECTION_MATRIX * vec4(vdir * t_block, 1.0);
-                DEPTH = clip.z / clip.w;
+                float block_depth = clip.z / clip.w;
+                // Round toward the camera by about two 24-bit depth steps so the backdrop still receives haze.
+                DEPTH = player_ray && !sky ? min(1.0, max(block_depth, depth + 0.00000012)) : block_depth;
             }
 """;
 
@@ -131,8 +136,12 @@ public sealed partial class FarHaze : MeshInstance3D
         .Replace("DEPTH_TEST_MODE ", cutout ? "" : "depth_test_disabled, ")
         .Replace("CUTOUT_DEPTH", cutout ? CutoutDepth : "");
 
+    const int HazePriority = -1;
+    const int CharacterCutoutPriority = HazePriority + 1;
     static readonly Shader?[] _shaders = new Shader?[2];
     readonly ShaderMaterial _material;
+    readonly bool _protectCutouts;
+    readonly HashSet<Material> _raisedCutouts = new();
     readonly Godot.Environment? _environment;
     readonly DirectionalLight3D? _sun;
     Task<PlayableFootprint>? _build;
@@ -146,8 +155,9 @@ public sealed partial class FarHaze : MeshInstance3D
         _environment = environment;
         _sun = sun;
         _mapName = mapName;
-        bool cutout = K("haze.cutout", 1f) > 0.5f;
-        _material = new ShaderMaterial { Shader = _shaders[cutout ? 1 : 0] ??= new Shader { Code = CodeFor(cutout) }, RenderPriority = -1 };
+        _protectCutouts = K("haze.cutout", 1f) > 0.5f;
+        int shaderIndex = _protectCutouts ? 1 : 0;
+        _material = new ShaderMaterial { Shader = _shaders[shaderIndex] ??= new Shader { Code = CodeFor(_protectCutouts) }, RenderPriority = HazePriority };
         Mesh = new QuadMesh { Size = new Vector2(2f, 2f) };
         MaterialOverride = _material;
         CastShadow = ShadowCastingSetting.Off;
@@ -195,6 +205,47 @@ public sealed partial class FarHaze : MeshInstance3D
         _material.SetShaderParameter("players", _players);
         _material.SetShaderParameter("player_count", n);
     }
+
+    // Character and weapon caches supply these materials. Keep their alpha-to-coverage and depth behaviour
+    // intact, and move only the draw order so the covered samples replace haze while the holes retain it.
+    internal void KeepCharacterCutoutsClear(CharacterViewer model)
+    {
+        if (_protectCutouts && Visible && RenderQuality.AlphaToCoverage && model.Skeleton is { } skeleton && GodotObject.IsInstanceValid(skeleton))
+            RaiseCharacterCutouts(skeleton);
+    }
+
+    void RaiseCharacterCutouts(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh } display)
+        {
+            if (display.MaterialOverride is { } material) RaiseCutout(material);
+            else
+                for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                    if (display.GetActiveMaterial(i) is { } surface) RaiseCutout(surface);
+        }
+        int children = node.GetChildCount();
+        for (int i = 0; i < children; i++)
+        {
+            var child = node.GetChild(i);
+            if (!child.IsQueuedForDeletion() && (child is not Node3D spatial || spatial.Visible)) RaiseCharacterCutouts(child);
+        }
+    }
+
+    void RaiseCutout(Material material)
+    {
+        if (material.RenderPriority != RenderQuality.CutOutPriority || !_raisedCutouts.Add(material)) return;
+        material.RenderPriority = CharacterCutoutPriority;
+    }
+
+    internal void RestoreCharacterCutouts()
+    {
+        foreach (var material in _raisedCutouts)
+            if (GodotObject.IsInstanceValid(material) && material.RenderPriority == CharacterCutoutPriority)
+                material.RenderPriority = RenderQuality.CutOutPriority;
+        _raisedCutouts.Clear();
+    }
+
+    public override void _ExitTree() => RestoreCharacterCutouts();
 
     /// <summary>Starts the footprint build on a worker (map layers, seeds: spawns and control points, kill volumes); the haze shows once it is uploaded.</summary>
     public void Begin(MapContent map, SmSim.CollisionWorld? world)
