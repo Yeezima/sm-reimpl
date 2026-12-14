@@ -91,6 +91,7 @@
     <Compile Include="..\..\client\Extras\Weather\WeatherGrade.cs" Link="ClientWeather\WeatherGrade.cs" />
     <Compile Include="..\..\client\Extras\Weather\WeatherClientModel.cs" Link="ClientWeather\WeatherClientModel.cs" />
     <Compile Include="..\..\client\Extras\Weather\WeatherSettings.cs" Link="ClientWeather\WeatherSettings.cs" />
+    <Compile Include="..\..\client\Extras\Weather\WeatherThunderSynth.cs" Link="ClientWeather\WeatherThunderSynth.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">

@@ -314,6 +314,7 @@ public partial class NetworkView
             if (_remotes.TryGetValue(s.PlayerId, out var c)) SoundPlayer(s.PlayerId, c, s, own: false, (float)delta);
         Ph("sound: hits, projectiles, regions");
         SoundMeleeOthers(me, others);   // fx/melee-presentation: others' melee and charge hits
+        SoundCoverageFrame(me, others);   // sounds-bubble-1213: precise direction settings, the damage coverage audit (NetworkView.SoundCoverage.cs)
         ConnectUiSounds();
         SoundSeize(me);   // fidelity gap 9: the Seize Ground capture tick, objective noise and score tick
         foreach (var gone in _soundTracks.Keys.Where(id => id != ownId && !_remotes.ContainsKey(id)).ToList())
@@ -822,6 +823,7 @@ public partial class NetworkView
         if (shot.Hit is ShotHit.Body or ShotHit.Head) OrkShotHit(shotVictim, shot.Hit, shot.Weapon);   // Ork O8: a remote Ork grunts at a hit
         using var call = HitCall(shot.Hit == ShotHit.World ? HitCallClass.WorldImpact : HitCallClass.BodyImpact, "other shot", shot.Hit == ShotHit.World ? WorldSubject(shot.End) : $"P{shotVictim}");   // sound-reliability-1209
         var at = new SoundEmitter { Position = ToGodot(shot.End), Label = $"impact of P{shot.Shooter}", OneShot = true };
+        using var ownHit = OwnShotPlacement(at, shotVictim, shot.Shooter);   // sounds-bubble-1213 (NetworkView.SoundCoverage.cs): a hit on the own player is heard toward its shooter
         // sound/impacts: the owner's deeper, muddier impacts; a cone shot (the melta) is not a ballistic one.
         var offset = ImpactSounds.ImpactOffset(ImpactTreatmentArg, hitSound, hitScan: _config.Weapons[shot.Weapon].Delivery == DeliveryKind.Raycast);
         // A world hit by its surface; a player hit plays the armour impact and the flesh layer together (M38, owner's direction: PostPlayerHitSound).
