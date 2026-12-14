@@ -16,7 +16,7 @@ public class MoveFireAccuracyTests(ITestOutputHelper output)
 {
     /// <summary>Batch 4 (2026-12-05): these tests pin the 2026-12-01 move fire in the evades (a pistol fires in the roll, the heavy hop and the side hop), which Musou Mode and Warfront keep and
     /// <c>--old-move-fire-evades</c> restores in Classic; Classic's own rule since (no shot in those evades) is in <see cref="MoveFireNoEvadeShotTests"/>.</summary>
-    static readonly SimConfig On = MoveFireKit.On1201;
+    static readonly SimConfig On = MoveFireKit.On1201 with { BarrelShots = false };   // barrel-shots-1213: these pin the camera-ray origin under move fire (the barrel version: BarrelShotTests)
 
     const float ViewYaw = 0.7f, ViewPitch = -0.05f, Deg = MathF.PI / 180f;
 

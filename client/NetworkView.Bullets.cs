@@ -41,6 +41,11 @@ namespace SmClient;
 /// it, and the direction runs from there to the end. That is an **interpretation**: the real origin differs by the camera's wall pull-in and aim blend, a few centimetres
 /// to a few decimetres at the muzzle and nothing at the end (spec "Visible bullets on the damaging path").
 /// </para>
+/// <para>
+/// Barrel shots (barrel-shots-1213, while <see cref="BarrelShots.Active"/>; restore <c>--old-camera-ray-shots</c>): own shots run the sent input through <see cref="BarrelShots.WeaponRay"/> with the
+/// players as drawn as the aim targets (<see cref="ShotRays"/>): the line leaves the muzzle, a hit-scan shot's victim lies on the crosshair ray, and a blocked barrel ends on its cover with no
+/// predicted marker (<c>TraceOwn</c>). Other players' shots leave the shooter's sim muzzle (<see cref="BarrelShots.Muzzle"/>), where the server's shot event starts.
+/// </para>
 /// Test aids: <c>--no-bullets</c>, <c>--show-shot-rays</c> (the true ray in green for own shots and cyan for others', the drawn bullet path in orange, for 2 s),
 /// <c>--bullet-speed m/s</c>, <c>--bullet-probe</c> (log the offsets; a bot with <c>--aim-test</c> then sends the converged shots of a human).
 /// </summary>
@@ -89,10 +94,18 @@ public partial class NetworkView
     }
 
     /// <summary>
-    /// The ray the own shot of this frame went along (game space), by the server's rules from the input sent for it, or null when this frame
-    /// has no fired event or the input is not in the ring (the shot is then drawn from the camera ray as before).
+    /// An own shot's rays (game space). <paramref name="Origin"/> and <paramref name="Direction"/>: the line the shot is drawn along (<see cref="MoveFire.ShotRay"/>: under barrel shots the muzzle
+    /// toward the aim point, else the camera ray). <paramref name="AimOrigin"/> and <paramref name="AimDirection"/>: the crosshair ray (<see cref="Combat.ShotOrigin"/>,
+    /// <see cref="Combat.ShotDirection(PlayerInput, SimConfig, PlayerState)"/>, scatter included), which picks who a hit-scan shot hits. <paramref name="Barrel"/>: the barrel ray while the rule
+    /// applies (<see cref="BarrelShots.WeaponRay"/>; its <see cref="BarrelRay.Blocked"/> makes the shot a hit on the cover). <paramref name="From"/>: the state the shot leaves from.
     /// </summary>
-    (Num.Vector3 Origin, Num.Vector3 Direction)? SentShotRay(PlayerState me, SimConfig c, int nth = 0, int of = 1)
+    readonly record struct OwnShotRays(Num.Vector3 Origin, Num.Vector3 Direction, Num.Vector3 AimOrigin, Num.Vector3 AimDirection, BarrelRay? Barrel, PlayerState From);
+
+    /// <summary>
+    /// The rays the own shot of this frame went along (game space), by the server's rules from the input sent for it, or null when this frame
+    /// has no fired event or the input is not in the ring (the shot is then drawn from the camera ray as before, or from <see cref="OwnShotFallback"/> under barrel shots).
+    /// </summary>
+    OwnShotRays? SentShotRay(PlayerState me, SimConfig c, int stage = 0, int nth = 0, int of = 1)
     {
         // The nth of the `of` shots drawn this frame belongs to the nth of the last `of` fired events (a slow frame runs several ticks); the origin, the
         // scatter and the eye are the predicted state of that tick, not the frame's last one (GameClient.TryPredictedAfter; `me` when it is gone).
@@ -100,8 +113,51 @@ public partial class NetworkView
         if (!ShotTicks.TryPick(_frameOwnEvents, nth, of, out uint tick) || !_sentInputs.TryGet(tick, out var sent)) return null;
         var state = _client is not null && _client.TryPredictedAfter(tick, out var at) ? at : me;
         PlayerState? before = _client is not null && _client.TryPredictedBefore(tick, out var prior) ? prior : null;   // the kept prediction, the acknowledged state or the newest's predecessor (GameClient)
-        return MoveFire.ShotRay(before, state, sent, c, _client?.Collision);
+        return ShotRays(before is { } b ? MoveFire.AimedFrom(b, state, sent, c) : state, sent, c, stage);
     }
+
+    /// <summary>
+    /// barrel-shots-1213: the rays of an own shot with no sent input in the ring (a bot's or spectated picture, an input the ring lost, <c>--no-bullets</c>) while barrel shots are on: the input is
+    /// rebuilt from the state's view (a human's with the frame's camera ray, as <c>Converged</c> sends it; a bot's with none, as a bot sends it). Null when the rule is off.
+    /// </summary>
+    OwnShotRays? OwnShotFallback(PlayerState me, SimConfig c, int stage, Num.Vector3? cameraStart, Num.Vector3? cameraDir)
+    {
+        if (!BarrelShots.Active(c)) return null;
+        var input = new PlayerInput(0, 0f, 0f, me.Yaw, default, me.Pitch);
+        if (cameraStart is { } s && cameraDir is { } d) input = input.WithShot(s, d, Combat.EyePosition(me, c));
+        return ShotRays(me, input, c, stage);
+    }
+
+    /// <summary>The rays of a shot of <paramref name="input"/> leaving <paramref name="from"/>: the same origin and direction as <see cref="MoveFire.ShotRay"/> with the drawn players as aim targets.</summary>
+    OwnShotRays ShotRays(PlayerState from, PlayerInput input, SimConfig c, int stage)
+    {
+        var world = _client?.Collision;
+        var aimOrigin = BarrelShots.AimOrigin(from, input, c, world);   // the aim ray's own cut under barrel shots (BarrelShots.AimOriginLimit), else Combat.ShotOrigin
+        var aimDirection = Combat.ShotDirection(input, c, from);
+        // barrel-shots-1213: the aim point is the crosshair ray's first stop among the level and the players as drawn, as the server's is among them as the shooter saw them (lag rewind).
+        BarrelRay? barrel = BarrelShots.Active(c) && Loadouts.InHand(c, from) is { } weapon ? BarrelShots.WeaponRay(from, input, c, world, DrawnAimTargets, weapon, stage) : null;
+        return barrel is { } b ? new OwnShotRays(b.Origin, b.Direction, aimOrigin, aimDirection, b, from) : new OwnShotRays(aimOrigin, aimDirection, aimOrigin, aimDirection, null, from);
+    }
+
+    /// <summary>
+    /// barrel-shots-1213 (<see cref="AimTargets"/>): the first of the other players as drawn (<see cref="HitBodyAsDrawn"/>, allies included: hit volumes are physical, as the server's
+    /// <c>ShotTargets</c>) on a ray, as a distance; null when none.
+    /// </summary>
+    float? DrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance)
+    {
+        float? best = null;
+        foreach (var other in _lastOthers)
+        {
+            if (!other.Alive) continue;
+            var (zone, distance) = Combat.HitShapes(origin, direction, other.Position, HitBodyAsDrawn(other), maxDistance, other.Yaw);   // fix/hitboxes: as drawn
+            if (zone != HitZone.None && distance <= maxDistance && (best is null || distance < best)) best = distance;
+        }
+        ExtrasDrawnAimTargets(origin, direction, maxDistance, ref best);   // EXTRAS-HOOK: an added mode's enemies as drawn (review B1: the server's ShotTargets has them too)
+        return best;
+    }
+
+    /// <summary>Added content: its own drawn targets on the own aim ray (<paramref name="best"/> shortened to the first met within <paramref name="maxDistance"/>). No-op without them.</summary>
+    partial void ExtrasDrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance, ref float? best);
 
     // ---- other players' shots ----
 
@@ -117,6 +173,8 @@ public partial class NetworkView
     Num.Vector3 RemoteShotOrigin(PlayerState s)
     {
         var c = _config!;
+        // barrel-shots-1213: the server's shots leave the muzzle (BarrelShots.Muzzle for the shooter's weapon, stance and view), so that is the origin; a body without a row keeps the camera rule.
+        if (BarrelShots.Active(c) && BarrelShots.Muzzle(s, s.Yaw, s.Pitch, c) is { } muzzle) return muzzle;
         var eye = Combat.EyePosition(s, c);
         if (_cameraRig is null || _cameraTuning is null || (CameraFor(s) ?? _cameraTuning.For(FallbackWeapon)) is not { } wc) return eye;
         var ex = wc.Exploration; var aim = wc.Aim;
@@ -417,6 +475,28 @@ public partial class NetworkView
     /// <summary>A shot of another player (<c>--bullet-probe</c>): the same lines against the ray rebuilt from the shooter's camera (the real one is the shooter's own log's).</summary>
     void BulletProbeRemote(ShotView shot, string weapon, Num.Vector3 origin, Num.Vector3 direction, Num.Vector3 muzzle, Num.Vector3 eye) =>
         BulletProbeShot("remote", shot.Shooter, weapon, origin, direction, shot.End, muzzle, null, eye);
+
+    /// <summary>
+    /// barrel-shots-1213, <c>--bullet-probe</c> or <c>--tracer-probe</c>: one <c>barrel-probe own</c> line per own shot under barrel shots: the sim muzzle (<see cref="BarrelShots.Muzzle"/>) against the
+    /// drawn muzzle marker, whether the barrel was blocked (the picture's end on the cover), what the picture hit and whether a predicted hit marker may show.
+    /// </summary>
+    void BarrelProbeOwn(PlayerState me, WeaponSpec weapon, WeaponEffects w, Num.Vector3 start, Num.Vector3 end, ShotHit hit, int victim)
+    {
+        if (!(BulletProbe || TracerProbe) || _client is null || _config is null || !BarrelShots.Active(_config)) return;
+        string drawn = FxPlace(_client.PlayerId, w.MuzzleMarker) is { } m ? $"drawn muzzle {V(ToGame(m.Position))}, sim to drawn {(_traceOwnMuzzle is { } sm ? Num.Vector3.Distance(sm, ToGame(m.Position)).ToString("F3", CultureInfo.InvariantCulture) : "n/a")} m" : "no drawn muzzle";
+        bool marker = !_traceOwnBlocked && weapon.Delivery == DeliveryKind.Raycast && victim > 0 && hit is ShotHit.Body or ShotHit.Head;
+        GD.Print($"barrel-probe own P{_client.PlayerId} {weapon.Name} ({MuzzleTable.FamilyOf(_config, me, weapon)}): sim muzzle {(_traceOwnMuzzle is { } mz ? V(mz) : "none (old rule)")}, {drawn}; start {V(start)} end {V(end)} ({Num.Vector3.Distance(start, end):F2} m), " +
+                 $"blocked {(_traceOwnBlocked ? "yes" : "no")}, hit {hit}, victim {victim}, predicted marker {(marker ? "allowed" : "none")}, pitch {me.Pitch:F3}");
+    }
+
+    /// <summary>barrel-shots-1213, <c>--bullet-probe</c>: another player's shot: the origin drawn (<see cref="RemoteShotOrigin"/>) against the sim muzzle and the drawn muzzle marker.</summary>
+    void BarrelProbeRemote(PlayerState shooter, ShotView shot, string weapon, Num.Vector3 origin, Num.Vector3 drawnMuzzle)
+    {
+        if (_config is null || !BarrelShots.Active(_config)) return;
+        var sim = BarrelShots.Muzzle(shooter, shooter.Yaw, shooter.Pitch, _config);
+        GD.Print($"barrel-probe remote P{shot.Shooter} {weapon}: origin {V(origin)}, sim muzzle {(sim is { } s ? V(s) : "none (old rule)")}, origin to sim {(sim is { } s2 ? Num.Vector3.Distance(origin, s2).ToString("F3", CultureInfo.InvariantCulture) : "n/a")} m, " +
+                 $"origin to drawn muzzle {Num.Vector3.Distance(origin, drawnMuzzle):F3} m, end {V(shot.End)}, hit {shot.Hit}");
+    }
 
     static string V(Num.Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"({v.X:F3},{v.Y:F3},{v.Z:F3})");
 }

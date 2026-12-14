@@ -112,7 +112,8 @@ public static class HostBots
     /// A headless <c>--bot</c> is a lean bot by itself (SmNet.LeanBot: perf/lean-bots' skipped loads plus perf/pass-1's frame cap and physics rate); no flag is needed.
     /// </summary>
     /// <param name="oldBolterPerks">b4 (2026-12-05): the hosting server runs <c>--old-bolter-perks</c>, so the bot needs it too (config hash).</param>
-    public static List<string> ClientArguments(int port, BotSlot slot, string? content, string? projectPath = null, string? logFile = null, bool oldBolterPerks = false)
+    /// <param name="oldCameraRayShots">barrel-shots-1213: the hosting server runs <c>--old-camera-ray-shots</c>, so the bot needs it too (config hash).</param>
+    public static List<string> ClientArguments(int port, BotSlot slot, string? content, string? projectPath = null, string? logFile = null, bool oldBolterPerks = false, bool oldCameraRayShots = false)
     {
         var args = new List<string> { "--headless" };
         if (!string.IsNullOrWhiteSpace(projectPath)) { args.Add("--path"); args.Add(projectPath); }
@@ -120,6 +121,7 @@ public static class HostBots
         args.AddRange(["--", "--connect", ServerLaunch.LocalHost(port), "--bot", "--no-sound", "--no-hud", "--side", slot.Side, "--class", slot.Class]);
         if (!string.IsNullOrWhiteSpace(content)) { args.Add("--content"); args.Add(content); }
         if (oldBolterPerks) args.Add(ServerLaunch.OldBolterPerksSwitch);
+        if (oldCameraRayShots) args.Add(ServerLaunch.OldCameraRayShotsSwitch);
         return args;
     }
 

@@ -142,6 +142,7 @@ public partial class NetworkView
     void WeaponFrame(double delta)
     {
         _wFrames++; _wFrameSum += delta; _wFrameMax = Math.Max(_wFrameMax, delta);
+        MuzzleProbeFrame(delta);   // barrel-shots-1213 T0 test aid (--muzzle-probe, off by default): drawn muzzle samples (NetworkView.MuzzleProbe.cs)
         if ((_bot || _showInfo) && _connectedFor - _wLogAt >= 10.0 && _wFrames > 60)
         {
             _wLogAt = _connectedFor;

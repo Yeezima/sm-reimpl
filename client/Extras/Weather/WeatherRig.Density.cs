@@ -20,4 +20,7 @@ public sealed partial class WeatherRig
     }
 
     static int Live(WeatherField? field, Vector3 c) => field is null || !field.Visible ? 0 : field.CountWithin(c, DensityRadiusM);
+
+    /// <summary>Weather-ground-1213: the near rain's drawn drops within 12 m (horizontally) of the camera that are under Godot height <paramref name="floorY"/> (the player's floor: on a ledge, rain falling past it to the street), and all of them.</summary>
+    public (int Below, int All) NearBelow(float floorY) => _rain is { Visible: true } r ? r.CountColumn(GlobalPosition.X, GlobalPosition.Z, 12f, floorY) : (0, 0);
 }

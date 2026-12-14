@@ -122,6 +122,24 @@ public partial class NetworkView
 
     // ---------------------------------------------------------------- shots
 
+    /// <summary>
+    /// barrel-shots-1213 (review B1, lead 58): the enemies as drawn stop the own aim ray (the barrel's cover check and a projectile's or cone's aim point), as the server's <c>ShotTargets</c> has the
+    /// enemies in play: every shown enemy not dying, its shot body (<see cref="MusouSim.ShotBodyOf"/>), the first met as a distance.
+    /// </summary>
+    void MusouDrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance, ref float? best)
+    {
+        if (_config is null || _tfwShown.Count == 0) return;
+        var rules = _config.MusouRules ?? MusouRules.Default;
+        float max = best is { } b ? MathF.Min(b, maxDistance) : maxDistance;
+        for (int i = 0; i < _tfwShown.Count; i++)
+        {
+            var e = _tfwShown[i];
+            if (e.State == MusouEnemyState.Dying) continue;
+            var (radius, height) = MusouSim.ShotBodyOf(rules, e.Type);
+            if (MusouContactRules.RayBody(origin, direction, e.Position, radius, height, max, out _) is { } t && t <= max) { max = t; best = t; }
+        }
+    }
+
     /// <summary>The own shot's ray against the Orks the client sees (the bolt pistol only, for now): <paramref name="distance"/> shortened to the first one met.</summary>
     void MusouOwnShotEnd(WeaponSpec weapon, Num.Vector3 start, Num.Vector3 dir, ref float distance, ref bool enemy)
     {

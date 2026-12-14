@@ -158,7 +158,8 @@ public class ShotTests(ITestOutputHelper output)
         var shot = Assert.Single(world.LastShots);
         Assert.Equal((1, 0, ShotHit.World, 4, 0), (shot.Shooter, shot.Projectile, shot.Hit, shot.Surface, shot.Target));
         Assert.Equal(10f, shot.End.Y, 3);
-        Assert.Equal(Combat.EyePosition(world.Players[1], c), shot.Origin);
+        var aimed = FireAt(world, 1, new Vector3(0f, 10f, 3f));
+        Assert.Equal(BarrelShots.Muzzle(world.Players[1], aimed.Yaw, aimed.Pitch, c), shot.Origin);   // barrel-shots-1213: the shot leaves the muzzle
         Assert.True(Vector3.Distance(shot.End, new Vector3(0f, 10f, 3f)) < 1e-3f, $"{shot.End}");
 
         // Into the lower part: surface 3.
