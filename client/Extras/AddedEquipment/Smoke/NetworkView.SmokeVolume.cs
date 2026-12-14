@@ -5,7 +5,7 @@ namespace SmClient;
 public partial class NetworkView
 {
     Texture3D? _smokeDensity;
-    Shader? _smokeVolumeShader;
+    Shader? _smokeVolumeCoreShader, _smokeVolumeShader;
 
     void UseSmokeVolume(ShaderMaterial material, in SmSim.Extras.AddedEquipment.SmokeCloud cloud)
     {
@@ -52,101 +52,144 @@ public partial class NetworkView
         return texture;
     }
 
-    // Forward+ only. The back of the proxy supplies rays even at the near plane. The depth buffer clips each ray to the scene.
+    // The back of the same proxy supplies both passes with a ray, even as the camera approaches the core.
+    const string SmokeVolumeRayCode = """
+        uniform vec3 eye;
+        uniform float core_fraction;
+        varying vec3 local_pos;
+        void vertex() { local_pos = VERTEX; }
+
+        float core_entry(float along, float impact_squared) {
+            return along - sqrt(max(0.0, core_fraction * core_fraction - impact_squared));
+        }
+
+        float projected_depth(mat4 local_to_clip, vec3 point) {
+            vec4 clip = local_to_clip * vec4(point, 1.0);
+            return clamp(clip.z / max(0.00001, clip.w), 0.0, 1.0);
+        }
+        """;
+
+    // Opaque pass with the same analytic core depth that the volume pass recognizes.
+    const string SmokeVolumeCoreCode = """
+        shader_type spatial;
+        render_mode cull_front, unshaded;
+        uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
+        """ + "\n" + SmokeVolumeRayCode + "\n" + """
+        void fragment() {
+            vec3 ray = normalize(local_pos - eye);
+            vec3 perpendicular = cross(eye, ray);
+            float impact_squared = dot(perpendicular, perpendicular);
+            if (impact_squared >= core_fraction * core_fraction) discard;
+            float entry = core_entry(-dot(eye, ray), impact_squared);
+            if (entry < 0.0) discard;
+            DEPTH = projected_depth(PROJECTION_MATRIX * (VIEW_MATRIX * MODEL_MATRIX), eye + ray * entry);
+            ALBEDO = tint * 0.72;
+        }
+        """;
+
+    // Forward+ integrates a single density field across the silhouette, using opaque scene depth to clip foreground geometry.
     const string SmokeVolumeCode = """
         shader_type spatial;
         render_mode blend_mix, cull_front, depth_test_disabled, depth_draw_never, specular_disabled, shadows_disabled;
         uniform sampler3D density_texture : filter_linear, repeat_enable;
         uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
         uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
-        uniform vec3 eye;
         uniform vec3 sun_direction = vec3(0.0, 0.0, 1.0);
         uniform float sun_visibility = 1.0;
         uniform float opacity = 1.0;
         uniform float age;
         uniform float radius;
-        uniform float core_fraction;
         uniform float seed;
-        varying vec3 local_pos;
-        void vertex() { local_pos = VERTEX; }
-
-        float density_at(vec3 p) {
-            // Advect two scales at different rates. A changing displacement circulates the edge without making the cloud rotate as a whole.
-            vec3 flow = vec3(0.11 * sin(p.z * 4.1 + age * 0.49), 0.10 * sin(p.x * 4.7 - age * 0.41), 0.12 * cos(p.y * 4.1 + age * 0.54));
-            vec3 offset = fract(seed * vec3(0.127, 0.213, 0.371));
-            vec3 drift = vec3(0.010, -0.006, -0.024) * age;
-            float broad = texture(density_texture, (p + flow) * vec3(0.43, 0.51, 0.37) + offset + drift).r;
-            float folds = texture(density_texture, (p + flow * 1.6) * 0.87 - offset - drift * 1.35).r;
-            float distance_out = length(p * vec3(1.0, 1.0, 1.05));
-            float lobes = 0.90 - distance_out + 0.86 * (broad - 0.48) + 0.31 * (folds - 0.49);
-            // Irregular lobes recede into the original silhouette with an additional rim taper.
-            float edge = smoothstep(0.0, 0.10, 1.0 - length(p));
-            float body = smoothstep(-0.09, 0.14, lobes) * edge;
-            return body * mix(0.31, 1.22, smoothstep(0.25, 0.75, broad * 0.64 + folds * 0.36));
+        varying float sun_through_smoke;
+        """ + "\n" + SmokeVolumeRayCode + "\n" + """
+        float density_at(vec3 p, vec3 offset, vec3 drift) {
+            // Wide billows give the edge its shape. Finer folds curl through them and drift upward faster.
+            vec3 flow = 0.10 * vec3(sin(p.y * 4.5 + p.z * 2.1 + age * 0.26),
+                cos(p.z * 4.9 + p.x * 1.7 - age * 0.29), sin(p.x * 4.3 + p.y * 2.0 + age * 0.31));
+            float billow = textureLod(density_texture, (p + flow) * vec3(0.47, 0.47, 0.39) + offset + drift, 0.0).r;
+            float fold = textureLod(density_texture, (p - flow * 1.4) * 1.34 - offset + drift * 1.7, 0.0).r;
+            float detail = (billow - 0.5) * 0.83 + (fold - 0.5) * 0.17;
+            float reach = mix(0.83, 1.04, smoothstep(-0.20, 0.20, detail));
+            float radial = length(p);
+            float body = smoothstep(-0.045, 0.11, reach - radial) * smoothstep(0.0, 0.05, 1.0 - radial);
+            return body * mix(0.48, 1.35, smoothstep(-0.23, 0.23, detail));
         }
 
         void fragment() {
             vec3 ray = normalize(local_pos - eye);
             float along = -dot(eye, ray);
-            float impact_squared = dot(eye, eye) - along * along;
+            vec3 perpendicular = cross(eye, ray);
+            float impact_squared = dot(perpendicular, perpendicular);
             if (impact_squared >= 1.0) discard;
-            float outer_half = sqrt(max(0.0, 1.0 - impact_squared));
+            float outer_half = sqrt(1.0 - impact_squared);
             float start = max(0.0, along - outer_half);
             float end = along + outer_half;
+            float entry = core_entry(along, impact_squared);
+            mat4 local_to_view = VIEW_MATRIX * MODEL_MATRIX;
             float raw_depth = texture(scene_depth, SCREEN_UV).r;
+            bool owns_depth = false;
             if (raw_depth > 0.0) {
-                vec4 view_hit = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
-                end = min(end, length(view_hit.xyz / view_hit.w) / radius);
+                if (opacity >= 1.0 && impact_squared < core_fraction * core_fraction && entry >= 0.0) {
+                    float depth = projected_depth(PROJECTION_MATRIX * local_to_view, eye + ray * entry);
+                    owns_depth = abs(raw_depth - depth) <= 0.00000012;
+                }
+                // The opaque core already rejects anything behind its entry. On those pixels the optical
+                // field can continue into the cloud. Every other depth still limits the march.
+                if (!owns_depth) {
+                    vec4 view_hit = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
+                    end = min(end, length(view_hit.xyz / view_hit.w) / radius);
+                }
             }
             float span = end - start;
             if (span <= 0.001) discard;
 
             float sample_count = start > 5.0 ? 6.0 : 10.0;
             float step_size = span / sample_count;
-            float dither = fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)));
+            float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+            vec3 offset = fract(seed * vec3(0.127, 0.213, 0.371));
+            vec3 drift = vec3(0.005, -0.003, -0.016) * age;
             float transmittance = 1.0;
             vec3 weighted_point = vec3(0.0);
-            float density_total = 0.0;
+            float weighted_density = 0.0;
             for (int i = 0; i < 10; i++) {
                 if (float(i) >= sample_count || transmittance < 0.025) break;
-                vec3 p = eye + ray * (start + step_size * (float(i) + 0.30 + 0.40 * dither));
-                float d = density_at(p);
-                float absorb = 1.0 - exp(-4.5 * d * step_size);
+                vec3 p = eye + ray * (start + step_size * (float(i) + 0.35 + 0.30 * dither));
+                float density = density_at(p, offset, drift);
+                float absorb = 1.0 - exp(-5.2 * density * step_size);
                 float weight = transmittance * absorb;
                 weighted_point += p * weight;
-                density_total += d * weight;
+                weighted_density += density * weight;
                 transmittance *= 1.0 - absorb;
             }
 
-            float core_squared = core_fraction * core_fraction;
-            bool reaches_core = impact_squared < core_squared &&
-                end + 0.006 >= max(0.0, along - sqrt(max(0.0, core_squared - impact_squared)));
-            float weight = 1.0 - transmittance;
-            vec3 centre = weight > 0.001 ? weighted_point / weight : eye + ray * ((start + end) * 0.5);
-            float d = density_at(centre);
-            // Join the solid core to the irregular density smoothly. A foreground surface shortens the ray and cuts the skirt.
-            float rim = clamp((1.0 - sqrt(max(0.0, impact_squared))) / (1.0 - core_fraction), 0.0, 1.0);
-            rim += (d - 0.55) * 0.9 * rim * (1.0 - rim);
-            float skirt = smoothstep(0.0, 1.0, rim) * smoothstep(0.05, 0.35, span);
-            float coverage = reaches_core ? 1.0 : max(weight, skirt);
+            float optical_coverage = 1.0 - transmittance;
+            float dense = weighted_density / max(optical_coverage, 0.001);
+            // Saturate into the guaranteed sight core, then taper over a lobe-dependent band. Smoke in
+            // front of a nearer surface only earns this extra coverage when it reaches the core region.
+            float feather = mix(0.035, 0.135, smoothstep(0.1, 0.8, dense));
+            float seal = 1.0 - smoothstep(core_fraction, core_fraction + feather, sqrt(impact_squared));
+            seal *= smoothstep(0.0, 0.24, end - max(start, entry));
+            float coverage = owns_depth ? 1.0 : max(optical_coverage, seal);
             if (coverage <= 0.001) discard;
-            vec3 delta = vec3(d - density_at(centre + vec3(0.06, 0.0, 0.0)),
-                d - density_at(centre + vec3(0.0, 0.06, 0.0)), d - density_at(centre + vec3(0.0, 0.0, 0.06)));
-            NORMAL = normalize(mat3(VIEW_MATRIX * MODEL_MATRIX) * (delta - ray * 0.065));
-            LIGHT_VERTEX = (VIEW_MATRIX * MODEL_MATRIX * vec4(centre, 1.0)).xyz;
-            float light_depth = density_at(centre + sun_direction * 0.22);
-            float lit = 0.50 + 0.33 * exp(-2.0 * light_depth);
-            float dense = density_total / max(weight, 0.01);
-            ALBEDO = tint * (lit + 0.20 * clamp(dense, 0.0, 1.0));
+
+            vec3 centre = optical_coverage > 0.001 ? weighted_point / optical_coverage : eye + ray * ((start + end) * 0.5);
+            float sun_column = density_at(centre + sun_direction * 0.18, offset, drift)
+                + 0.65 * density_at(centre + sun_direction * 0.42, offset, drift);
+            sun_through_smoke = exp(-1.05 * sun_column);
+            float height = smoothstep(-0.65, 0.65, centre.z);
+            float tone = 0.76 + 0.13 * height + 0.19 * sun_through_smoke - 0.17 * clamp(dense, 0.0, 1.0);
+            NORMAL = normalize(mat3(local_to_view) * vec3(0.0, 0.0, 1.0));
+            LIGHT_VERTEX = (local_to_view * vec4(centre, 1.0)).xyz;
+            ALBEDO = tint * tone;
+            EMISSION = tint * (0.06 + 0.03 * height);
             ROUGHNESS = 1.0;
             ALPHA = opacity * coverage;
         }
 
         void light() {
-            // Scatter current map and event lights. Directional shadows use the soft coverage precomputed for the cloud.
-            float facing = max(0.0, dot(NORMAL, LIGHT));
-            float scatter = 0.32 + 0.53 * facing + 0.12 * pow(max(0.0, dot(-VIEW, LIGHT)), 3.0);
-            float visible = LIGHT_IS_DIRECTIONAL ? sun_visibility : 1.0;
+            // Soft scattering from the actual lights, with the sun attenuated by the smoke and the map.
+            float scatter = 0.48 + 0.17 * pow(max(0.0, dot(-VIEW, LIGHT)), 2.0);
+            float visible = LIGHT_IS_DIRECTIONAL ? sun_visibility * mix(0.40, 1.0, sun_through_smoke) : 1.0;
             DIFFUSE_LIGHT += LIGHT_COLOR * (ATTENUATION * scatter * visible / PI);
         }
         """;
