@@ -446,6 +446,25 @@ public class ClassicWeatherTests
     }
 
     [Fact]
+    public void Under_the_gate_a_spectator_may_set_the_weather_and_a_bot_spectator_may_not()
+    {
+        // spectator-devtools-1214 (owner 2026-12-14): the weather needs no body, so a loopback spectator of a --dev-tools server may set it; a bot (spectating or not) never
+        var r = Classic("rain", dev: Setup());
+        var spectator = r.H.AddClient(nonce: 4300, options: new ClientOptions { Observer = true });
+        var botSpectator = r.H.AddClient(nonce: 4301, options: new ClientOptions { Observer = true, Bot = true });
+        Settle(r.H, 4);
+        Send(botSpectator, new WeatherCommand(WeatherCommandKind.Set, WeatherId.Clear));
+        Settle(r.H, 0.3);
+        Assert.Null(r.H.Server.Weather!.Override);
+        Assert.Equal((0, 1), (r.H.Server.WeatherCommandsApplied, r.H.Server.WeatherCommandsRefused));
+        Send(spectator, new WeatherCommand(WeatherCommandKind.Set, WeatherId.Thunderstorm));
+        Settle(r.H, 0.3);
+        Assert.Equal(WeatherId.Thunderstorm, States(r.A)[^1].Id);
+        Assert.Equal(1, r.H.Server.WeatherCommandsApplied);
+        Assert.Contains(r.Log, l => l.StartsWith("dev tools: weather thunderstorm") && l.Contains($"player {spectator.PlayerId}"));
+    }
+
+    [Fact]
     public void An_ordinary_hosted_client_cannot_set_the_active_preset()
     {
         // a hosted match without --dev-tools (LAN / Internet host), and one with it on a non-loopback bind

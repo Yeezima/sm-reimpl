@@ -477,6 +477,10 @@ public readonly record struct PlayerState(int PlayerId, Vector3 Position, Vector
     // ---- the sprint stop (feel/locks-sprint-stop; see SmSim.SprintStop; protocol 36: every record's melee byte) ----
     /// <summary>The body is slowing down from a sprint with every movement key let go (<see cref="SmSim.SprintStop"/>); false otherwise.</summary>
     public bool SprintStop { get; init; }
+
+    // ---- the sprint ramp (sprint-ramp-1213; see SmSim.SprintRamp; protocol 100: own record only) ----
+    /// <summary>Ticks of unbroken sprint ramp (0: none; at most <see cref="SmSim.SprintRamp.MaxTicks"/>): the forward sprint speed is <see cref="SimConfig.SprintSpeed"/> × <see cref="SmSim.SprintRamp.Factor"/>.</summary>
+    public int SprintRampTicks { get; init; }
 }
 
 /// <summary>
@@ -865,6 +869,7 @@ public sealed partial record SimConfig
             if (InputBufferTicks > 0) { w.Write("input-buffer"); w.Write(InputBufferWindow); }   // feel/buffer-speed: only when on
             if (ActionLockScale != 1f) { w.Write("lock-scale"); w.Write(ActionLockScale); }   // feel/locks-sprint-stop: only when not the default (older hashes unchanged)
             if (SprintStopTime > 0f) { w.Write("sprint-stop"); w.Write(SprintStopTime); }   // feel/locks-sprint-stop: only when on
+            if (SmSim.SprintRamp.Active(this)) { w.Write("sprint-ramp"); SprintRamp!.Write(w, Bodies); }   // sprint-ramp-1213: only while active (null, the restore switch and Musou Mode alone hash as before)
             if (QuickdrawSwitch) w.Write("quickdraw-switch");   // feel/grenades-quickdraw: only when on (older hashes unchanged)
             if (MeleeLungeScale != 1f) { w.Write("lunge-scale"); w.Write(MeleeLungeScale); }   // feel/melee-charge-2: only when not the default (older hashes unchanged)
             if (MeleeFlinchDegrees != 6f || MeleeFlinchSeconds != 0.5f) { w.Write("melee-flinch"); w.Write(MeleeFlinchDegrees); w.Write(MeleeFlinchSeconds); }   // sim/light-melee-flinch: only when not the default
@@ -935,7 +940,7 @@ public static class Movement
         // Directional speeds on an ellipse: forward run (or sprint), backward back speed, sideways strafe speed; in aim
         // mode the aiming table's run, back and strafe speeds and no sprint.
         float along = aiming ? (stick.Y >= 0 ? c.AimRunSpeed : c.AimBackSpeed)
-            : stick.Y >= 0 ? ((input.Buttons & InputButtons.Sprint) != 0 ? c.SprintSpeed : c.RunSpeed) : c.BackSpeed;
+            : stick.Y >= 0 ? ((input.Buttons & InputButtons.Sprint) != 0 ? c.SprintSpeed * SprintRamp.Factor(c, s.SprintRampTicks) : c.RunSpeed) : c.BackSpeed;   // sprint-ramp-1213: × exactly 1 without a ramp
         var wish = (right * (stick.X * (aiming ? c.AimStrafeSpeed : c.StrafeSpeed)) + forward * (stick.Y * along)) * speedScale;
 
         var horizontal = new Vector2(s.Velocity.X, s.Velocity.Y);

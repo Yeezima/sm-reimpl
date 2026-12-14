@@ -57,4 +57,40 @@ public sealed partial class Hud
             finally { _walkTint = Colors.White; }
         }
     }
+
+    // ---- grenade-reliability-1214: the icon (owner's design of 2026-12-14 after the mockups) ----
+
+    /// <summary>One grenade icon this frame: its centre (viewport pixels), seconds since its grenade was first seen (the art's pulse) and the fade (1 shown, 0 gone).</summary>
+    public readonly record struct GrenadeIcon(Vector2 Screen, float Age, float Fade);
+
+    /// <summary>The canister's drawn centre per frame (movie pixels, the middle of its visible box), found once per frame of its pulse (the designer measured the old origin about 48 px off).</summary>
+    readonly System.Collections.Generic.Dictionary<int, Vector2> _grenadeIconCentres = new();
+
+    Vector2 GrenadeIconCentre(HudMovie deco, int frame)
+    {
+        if (_grenadeIconCentres.TryGetValue(frame, out var c)) return c;
+        var b = SmFormats.Gfx.GfxRaster.Bounds(deco.Movie, GrenadeIconSprite, frame, SmFormats.Gfx.GfxMatrix.Identity, visibleOnly: true);
+        c = b is { } box ? new Vector2((float)(box.X0 + box.X1) / 2f, (float)(box.Y0 + box.Y1) / 2f) : new Vector2(8f, 16f);
+        _grenadeIconCentres[frame] = c;
+        if (frame == 0) GD.Print($"hud: grenade icon centred at {c.X:F1},{c.Y:F1} movie pixels{(b is { } bb ? $" (drawn box {bb.X0:F1},{bb.Y0:F1} .. {bb.X1:F1},{bb.Y1:F1})" : " (draws nothing)")}");
+        return c;
+    }
+
+    /// <summary>
+    /// The icons: the old marker's canister alone (no arc, no chevron), upright, orange for every side, at <see cref="GrenadeReliability.IconScale"/> of the stage size times the HUD scale, centred on
+    /// its art's drawn box. Drawn only with the HUD movies loaded.
+    /// </summary>
+    void DrawGrenadeIcons(Vector2 vs)
+    {
+        if (Data.GrenadeIcons.Count == 0 || OldHud || _movieArt?.Movies?.Decorator is not { } deco) return;
+        float s = StageToVirtual * GrenadeReliability.IconScale * _opt.Scale;
+        foreach (var m in Data.GrenadeIcons)
+        {
+            int frame = (int)(m.Age * DecoratorRules.FrameRate) % 30;
+            var root = new Transform2D(0f, new Vector2(s, s), 0f, m.Screen / _scale) * new Transform2D(0f, -GrenadeIconCentre(deco, frame));
+            _walkTint = new Color(1f, 0.55f, 0.12f);
+            try { DrawWalk(deco, GrenadeIconSprite, frame, root, null, _ => false, _ => null, null, Math.Clamp(m.Fade, 0f, 1f)); }
+            finally { _walkTint = Colors.White; }
+        }
+    }
 }

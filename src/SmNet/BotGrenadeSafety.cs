@@ -220,8 +220,9 @@ public static class BotGrenadeSafety
     /// The hold on a grounded bot's input (<paramref name="feet"/> and <paramref name="chest"/> its position): inside a hazard it moves straight away from it (the view and fire kept;
     /// sprint, jump, melee and the charge dropped); else a move whose point <see cref="LookAhead"/> s on (at <see cref="MoveSpeed"/> m/s for a full stick, half again sprinting) would
     /// be inside one, or that crosses one on the way, stops (the stick centred, jump, sprint and the heavy strike dropped). With no hazard (or none in the way) the input is unchanged.
+    /// sprint-ramp-1213: a sprinting bot looks ahead at least at <paramref name="groundSpeed"/> (its own ground speed now: a ramped sprint reaches 13.5 m/s, past the assumed 9).
     /// </summary>
-    public static PlayerInput Hold(in PlayerInput input, Vector3 feet, Vector3 chest, IReadOnlyList<Hazard> hazards, out HoldKind kind)
+    public static PlayerInput Hold(in PlayerInput input, Vector3 feet, Vector3 chest, IReadOnlyList<Hazard> hazards, out HoldKind kind, float groundSpeed = 0f)
     {
         kind = HoldKind.None;
         if (hazards.Count == 0) return input;
@@ -238,6 +239,7 @@ public static class BotGrenadeSafety
         bool charges = (input.Buttons & InputButtons.MeleeHeavy) != 0 && (input.Buttons & InputButtons.Sprint) != 0;
         if (move.LengthSquared() < 1e-4f && !jumps && !charges) return input;
         float speed = MoveSpeed * ((input.Buttons & InputButtons.Sprint) != 0 || jumps ? 1.5f : 1f);
+        if ((input.Buttons & InputButtons.Sprint) != 0 && float.IsFinite(groundSpeed)) speed = MathF.Max(speed, groundSpeed);   // sprint-ramp-1213: a ramped sprint covers more ground
         var heading = move.LengthSquared() >= 1e-4f ? move : forward;   // a jump or charge without a stick goes the way the bot faces
         var step = new Vector3(heading.X, heading.Y, 0f) * (speed * LookAhead);
         if (!PathCrosses(hazards, chest, chest + step)) return input;

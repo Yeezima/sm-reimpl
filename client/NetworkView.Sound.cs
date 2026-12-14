@@ -228,6 +228,7 @@ public partial class NetworkView
         foreach (var f in SoundTriggers.PlayerBlueprints.Select(_soundTriggers.File).OfType<SoundFile>())
             foreach (var tag in new[] { "evt_left_foot", "evt_left_foot_rush" }) foreach (var b in f.Tag(tag)) names.Add(b.StartEvent);
         if (!OldHitPrefetch) PrefetchHitSounds(names, own.OfType<string>(), me is { } m3 ? MeleeWargear(m3) : null);   // sound-reliability-1209: every on-hit sound decoded ahead
+        if (!OldGrenadeReliability) PrefetchThrownSounds(names);   // grenade-reliability-1214 (review S2): every thrown item's loop and blast decoded ahead (NetworkView.GrenadeReliability.cs)
         var wems = names.Where(n => n.Length > 0).SelectMany(_audio.WemsOf).Distinct().ToList();
         _sound.Prefetch(wems);
         GD.Print($"sound: prefetching {wems.Count} wems of {names.Count} events ({string.Join(", ", names.Take(8))})");
@@ -959,11 +960,19 @@ public partial class NetworkView
             _projectilePositions[q.Id] = pos;
             if (_projectileSounds.ContainsKey(q.Id)) continue;
             int id = q.Id;
-            var emitter = new SoundEmitter { Position = pos, Follow = () => _projectilePositions.TryGetValue(id, out var x) ? x : null, Label = $"projectile {id}" };
+            bool keep = ReliableGrenade(q);   // grenade-reliability-1214: a grenade's loop plays on every grenade and is kept (NetworkView.GrenadeReliability.cs)
+            var emitter = new SoundEmitter { Position = pos, Follow = () => _projectilePositions.TryGetValue(id, out var x) ? x : null, Label = $"projectile {id}", KeepLoop = keep };
             var file = ProjectileFile(q.Weapon, q.Stage, q.Thrown, q.Upgraded) is { } name ? _soundTriggers.File(name) : null;
             var trail = file?.Of("lifetime_action") ?? [];
             _projectileSounds[q.Id] = (emitter, trail);
-            PostAll(trail, emitter, false, "trail");
+            if (keep)
+            {
+                _sound.KeptLoopNote ??= GrenadeLoopVoiceNote;   // review S1: the per-loop log of what each voice became
+                int voices = 0;
+                foreach (var b in trail) voices += PostBinding(b, emitter, false, "trail")?.Voices.Count ?? 0;
+                GrenadeLoopStarted(q, trail.Count, voices);
+            }
+            else PostAll(trail, emitter, false, "trail");
             // Someone else's projectile shot: its fire sound from where it first shows (not when it is near the own player
             // just after an own shot: the prediction already played that one).
             bool mine = _connectedFor - _lastOwnFireAt < 0.5 && System.Numerics.Vector3.Distance(q.Position, Combat.EyePosition(me, _config)) < 4f;
@@ -979,6 +988,7 @@ public partial class NetworkView
             _soundSchedule.Add((_connectedFor + 0.05, () => { if (_sound is { } snd) snd.StopEmitter(e); }));
             _projectileSounds.Remove(id);
             _projectilePositions.Remove(id);
+            GrenadeLoopStopped(id);   // grenade-reliability-1214: the per-client count
         }
     }
 

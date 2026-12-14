@@ -36,7 +36,9 @@ public partial class NetworkView
 
     bool DevPanelOpen => _devPanel?.IsOpen == true;
 
-    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "", DevCurrentMode, DevNewMatch, DevBotChoices);
+    /// <summary>The F6 panel; a spectator's (observer mode) hides the tools that act on the own body (spectator-devtools-1214).</summary>
+    DevToolsPanel NewDevPanel() => new(() => _client?.Dev, (kind, argument, value, extra) => _client?.SendDevCommand(kind, argument, value, extra) == true, DevTeleportTargets, DevMapChoices, () => _client?.MapName ?? "", DevCurrentMode, DevNewMatch, DevBotChoices)
+        { Spectator = Observe };
 
     /// <summary>
     /// Protocol 97 (devtools-bot-controls): the KICK list: every bot the server lists (<see cref="DevState.Bots"/>, any origin), with the scoreboard's name and class ("P7" and no class until the

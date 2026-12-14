@@ -121,7 +121,7 @@ public static class DreadnoughtRules
 
     /// <summary>His body as the sim holds it (<see cref="SimConfig.Bodies"/>): the data's speeds, the owner's health pool and the big capsule; the marine hit volumes (null: the config's).</summary>
     public static BodySpec Body() => new(BodyName, RunSpeed, StrafeSpeed, BackSpeed, SprintSpeed, WalkSpeed, AimRunSpeed, AimStrafeSpeed, AimBackSpeed,
-        Health, RegenDelay, RegenRate, Shield, 0f, 0f) { CapsuleRadius = CapsuleRadius, CapsuleHeight = CapsuleHeight, MaxShotOrigin = OldShotOriginAid ? null : MaxShotOriginOffset };
+        Health, RegenDelay, RegenRate, Shield, 0f, 0f) { CapsuleRadius = CapsuleRadius, CapsuleHeight = CapsuleHeight, MaxShotOrigin = OldShotOriginAid ? null : MaxShotOriginOffset, NoSprintRamp = true };   // sprint-ramp-1213: his own sprint (6 s, 1 s gap) does not ramp
 
     /// <summary>Whether <paramref name="classIndex"/> is the Dreadnought in <paramref name="config"/>.</summary>
     public static bool IsDreadnought(SimConfig config, int classIndex) =>
