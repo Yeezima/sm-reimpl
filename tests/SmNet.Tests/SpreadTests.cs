@@ -37,6 +37,7 @@ public class SpreadTests
 
     internal static readonly SimConfig Config = new()
     {
+        BarrelShots = false,   // barrel-shots-1213: the scatter checks compare the server's line with the crosshair ray; the camera-ray rule keeps them one line (BarrelShotTests: prediction = server)
         Weapons = [Bolter, Stalker],
         Perks = [new PerkSpec("mp_perk_weap_bolter_accuracy", Targeter, PerkKind.Class, 1), new PerkSpec("mp_perk_weap_stalker_zoom_modes", Burst, PerkKind.Class, 1)],
         Classes =

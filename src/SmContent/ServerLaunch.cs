@@ -11,11 +11,12 @@ namespace SmContent;
 /// <param name="WarfrontFaction">Chaos Warfront C1 (added content, the Warfront profile only): the enemy of the next new campaign (<c>--warfront-faction</c>: <c>orks</c> or <c>chaos</c>); null: none given, the server alternates (Orks first). The Host panel (client/Extras/Warfront/Chaos) sets it; a null is the launch of every earlier build.</param>
 /// <param name="OldBolterPerks">b4 (2026-12-05): the client runs <c>--old-bolter-perks</c> (the Extended bolter's restore switch), so its hosted server and bots get it too (config hash).</param>
 /// <param name="Rules">Host rules (fidelity close-out 2026-12-08, restored by classic-ui-1210 M1 with the approved GAME SETTINGS and MATCH RULES screens): the host's rules as a share code (<c>--rules SMR1-...</c>, Classic PvP host rules); null: the original rules (no flag, every earlier launch).</param>
+/// <param name="OldCameraRayShots">barrel-shots-1213: the client runs <c>--old-camera-ray-shots</c> (the barrel shots' restore switch), so its hosted server and bots get it too (config hash).</param>
 /// <param name="Difficulty">Easy: the server scales the damage bots deal (<c>--bot-damage-scale</c> <see cref="HostBots.EasyDamageScale"/>); Normal: unscaled.</param>
 public sealed record HostOptions(string Mode, int Port, bool LocalOnly, string GameDir, bool AllowCustomEmblems = false, string? Content = null,
     int Bots = HostBots.DefaultCount, BotDifficulty Difficulty = BotDifficulty.Easy, string? Map = null, string? Maps = null,
     bool DevTools = false, string? DevBotExe = null, string? DevBotProject = null,
-    IReadOnlyList<string>? ExtraArgs = null, string? Weather = null, string? WarfrontFaction = null, bool OldBolterPerks = false, string? Rules = null);
+    IReadOnlyList<string>? ExtraArgs = null, string? Weather = null, string? WarfrontFaction = null, bool OldBolterPerks = false, string? Rules = null, bool OldCameraRayShots = false);
 
 /// <summary>
 /// The pure parts of starting the bundled dedicated server from the client (the process handling is in the client): where the executable is looked for,
@@ -31,6 +32,8 @@ public static class ServerLaunch
     public const string ReadyPrefix = "smserver on UDP";
     /// <summary>The Extended bolter's restore switch (b4, 2026-12-05), the same on the server and the client.</summary>
     public const string OldBolterPerksSwitch = "--old-bolter-perks";
+    /// <summary>The barrel shots' restore switch (barrel-shots-1213, 2026-12-13), the same on the server and the client.</summary>
+    public const string OldCameraRayShotsSwitch = "--old-camera-ray-shots";
 
     /// <summary>
     /// Executable names looked for next to the client, in order: the platform's name directly beside it, then in a <c>server</c> folder below it, then in a
@@ -140,6 +143,7 @@ public static class ServerLaunch
             if (!string.IsNullOrWhiteSpace(options.DevBotProject)) { args.Add("--dev-bot-project"); args.Add(options.DevBotProject); }
         }
         if (options.OldBolterPerks) args.Add(OldBolterPerksSwitch);   // b4: the client's --old-bolter-perks reaches the server it hosts
+        if (options.OldCameraRayShots) args.Add(OldCameraRayShotsSwitch);   // barrel-shots-1213: the client's --old-camera-ray-shots reaches the server it hosts
         if (options.ExtraArgs is { Count: > 0 }) args.AddRange(options.ExtraArgs);   // added content: its own flags, after everything else
         return args;
     }

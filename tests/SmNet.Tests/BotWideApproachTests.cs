@@ -166,9 +166,10 @@ public class BotWideApproachTests(ITestOutputHelper output)
         // paths is covered by the first switch; for them the check is that no wide-approach input is sent (the plan and the step stay empty).
         if (flag == "--bot-old-approach")
         {
-            Assert.Equal(MainTeamFight, Run(TeamFight(flag), 600, MoveTeamFightEnemy));
-            Assert.Equal(MainSeizeApproach, Run(SeizeApproach(flag), 600));
-            Assert.Equal(MainCornerChase, Run(CornerChase(flag), 450));
+            // barrel-shots-1213: main's bots fired with a blocked barrel too (--bot-old-barrel-fire; the corner chase's shots meet the corner at the barrel, ClassicBotBrain.BarrelHold.cs).
+            Assert.Equal(MainTeamFight, Run(TeamFight(flag, "--bot-old-barrel-fire"), 600, MoveTeamFightEnemy));
+            Assert.Equal(MainSeizeApproach, Run(SeizeApproach(flag, "--bot-old-barrel-fire"), 600));
+            Assert.Equal(MainCornerChase, Run(CornerChase(flag, "--bot-old-barrel-fire"), 450));
             return;
         }
         foreach (var s in new[] { TeamFight(flag), SeizeApproach(flag), CornerChase(flag) })

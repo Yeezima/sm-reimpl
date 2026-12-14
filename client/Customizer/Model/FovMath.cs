@@ -77,6 +77,35 @@ public static class FovMath
     public static float LimitShift(float shift, float side, float across, float limit, float direction = 1f) =>
         MathF.Max(0f, MathF.Min(shift, MathF.Sqrt(MathF.Max(0f, limit * limit - across * across)) - (direction < 0f ? -side : side)));
 
+    /// <summary>
+    /// barrel-shots-1213 (recheck N2, lead 58): the origin limit the camera's shift keeps to: the aim ray's (<paramref name="aimLimit"/>, <c>BarrelShots.AimOriginLimit</c>) only where the rule is on
+    /// and the weapon in hand has a muzzle row (<paramref name="rowUnderRule"/>); everywhere else the config's shot origin limit (<paramref name="configLimit"/>, 1.5 m) as before the rule, never a
+    /// body's own cut (the Musou Dreadnought's 8 m would let his camera shift at any field of view, a Musou Mode change).
+    /// </summary>
+    public static float CameraOriginLimit(bool rowUnderRule, float aimLimit, float configLimit) => rowUnderRule ? aimLimit : configLimit;
+
+    /// <summary>The camera's held shot origin limit (<see cref="HoldOriginLimit"/>): the last limit while a muzzle row applied, for the body it was taken for.</summary>
+    public struct OriginLimitHold
+    {
+        public float Held;
+        public int Body;
+        public bool Set;
+    }
+
+    /// <summary>
+    /// barrel-shots-1213 (review S10, lead 58): the limit <see cref="LimitShift"/> keeps the crosshair's ray within. Under barrel shots it is the aim ray's (<c>BarrelShots.AimOriginLimit</c>, 2.0 m)
+    /// while the weapon in hand has a muzzle row and the body's (1.5 m) without one, so a weapon switch or an empty hand would make the camera pop sideways for a moment. While no row applies
+    /// (<paramref name="rowApplies"/> false) the larger of <paramref name="limit"/> and the last limit with a row is used; a new body (<paramref name="body"/>: life, class and side) starts afresh, so an
+    /// Ork or a new life never inherits a Marine's wider limit. Rule off: every frame applies (the body's limit as before).
+    /// </summary>
+    public static float HoldOriginLimit(float limit, bool rowApplies, int body, ref OriginLimitHold hold)
+    {
+        if (!float.IsFinite(limit)) limit = 0f;
+        if (!hold.Set || hold.Body != body) { hold = new OriginLimitHold { Held = limit, Body = body, Set = true }; return limit; }
+        if (rowApplies) { hold.Held = limit; return limit; }
+        return MathF.Max(limit, hold.Held);
+    }
+
     /// <summary>A data vertical angle widened by <paramref name="scale"/>.</summary>
     public static float Apply(float verticalDegrees, float scale) => scale == 1f ? verticalDegrees : Deg(2f * MathF.Atan(MathF.Tan(Rad(verticalDegrees) / 2f) * scale));
 

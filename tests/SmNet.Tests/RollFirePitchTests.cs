@@ -23,6 +23,7 @@ public class RollFirePitchTests(ITestOutputHelper output)
 
     static SimConfig ConfigFor(WeaponSpec w) => new()
     {
+        BarrelShots = false,   // barrel-shots-1213: the pitch rule along the view (the barrel's aim point would bend a straight-up shot toward the muzzle's line)
         Weapons = [w],
         Classes = [w.Slot == WeaponSlot.Pistol ? new ClassLoadout("t", -1, 0, []) { Evade = 0 } : new ClassLoadout("t", 0, -1, []) { Evade = 0 }],
         Evades = [EvadeTests.Roll],
@@ -336,7 +337,7 @@ public class RollFirePitchTests(ITestOutputHelper output)
     {
         var launcher = NoFireWhileSprintingTests.Weapons["grenade launcher"];
         launcher = launcher with { Projectile = launcher.Projectile! with { ExtraAimAngle = extra } };
-        var c = new SimConfig { Weapons = [launcher], Classes = [new ClassLoadout("gl", 0, -1, [])], HealthMax = 1e6f };
+        var c = new SimConfig { Weapons = [launcher], Classes = [new ClassLoadout("gl", 0, -1, [])], HealthMax = 1e6f, BarrelShots = false };   // barrel-shots-1213: the pitch rule along the view (a barrel aimed at a point straight above the eye leans back over the head)
         float pitch = MathF.Min(degrees * Deg, MathF.PI / 2f), yaw = 0.3f;
         var world = new World(c, null, [new SpawnPoint(Vector3.Zero, 0f)]);
         world.Spawn(1);

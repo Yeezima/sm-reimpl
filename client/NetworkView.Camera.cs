@@ -264,6 +264,8 @@ public partial class NetworkView
     /// Places the camera by the original rig (see the class comment); false when this frame's curves are missing (the caller
     /// then uses the placeholder camera). Also updates the pitch range and mouse scale.
     /// </summary>
+    FovMath.OriginLimitHold _originLimitHold;   // barrel-shots-1213 review S10: the camera's held shot origin limit (FovMath.HoldOriginLimit)
+
     bool RigCamera(PlayerState me, float delta)
     {
         _lascannonScope = 0f;   // sim/lascannon-steady-zoom: recomputed below; never left stale when the rig returns early
@@ -385,8 +387,13 @@ public partial class NetworkView
         // camera-flip-1213 (owner 2026-12-13): FOV CAMERA SHIFT scales the shift and its cap (1.00x: exactly the shift of before), and the Flip camera shoulder action mirrors the rig's sideways
         // offsets to the left shoulder (ShoulderFrame); the shift then moves the camera further left, limited the same way on that side (FovMath.LimitShift's direction), so the crosshair's ray
         // stays within the shot origin limit on both shoulders. During the 0.15 s blend the camera passes behind the head.
+        // barrel-shots-1213: the limit is the aim ray's (BarrelShots.AimOriginLimit: 2.0 m where the weapon in hand has a muzzle row, owner "Raise the limit"; else the body's 1.5 m), held over a
+        // moment without a row (a weapon switch, an empty hand) so the camera does not pop (review S10, FovMath.HoldOriginLimit).
         float shoulder = _shoulder.Side, shoulderDir = shoulder < 0f ? -1f : 1f;
-        float fovShift = FovMath.LimitShift(FovMath.CameraShift(fovScale, FovShiftOverride ?? FovMath.ShiftFactor) * (scoped ? 1f - w : 1f), shoulderDir * cam.X, cam.Y * MathF.Sin(pitch) - (cam.Z - _config.EyeHeight) * MathF.Cos(pitch), _config.MaxShotOriginOffset - FovMath.OriginMargin, shoulderDir);
+        bool rowUnderRule = BarrelShots.Active(_config) && MuzzleTable.Row(_config, me) is not null;
+        float originLimit = FovMath.HoldOriginLimit(FovMath.CameraOriginLimit(rowUnderRule, BarrelShots.AimOriginLimit(me, _config), _config.MaxShotOriginOffset),
+            rowUnderRule || !BarrelShots.Active(_config), HashCode.Combine(me.Alive, me.Class, me.Team), ref _originLimitHold);
+        float fovShift = FovMath.LimitShift(FovMath.CameraShift(fovScale, FovShiftOverride ?? FovMath.ShiftFactor) * (scoped ? 1f - w : 1f), shoulderDir * cam.X, cam.Y * MathF.Sin(pitch) - (cam.Z - _config.EyeHeight) * MathF.Cos(pitch), originLimit - FovMath.OriginMargin, shoulderDir);
         if (shoulder == 1f) { cam.X += fovShift; pivot.X += fovShift; }   // the right shoulder: the camera of before, to the bit
         else { cam.X = shoulder * (cam.X + fovShift); pivot.X = shoulder * (pivot.X + fovShift); }
 
