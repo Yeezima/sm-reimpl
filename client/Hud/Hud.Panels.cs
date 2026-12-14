@@ -228,14 +228,17 @@ public sealed partial class Hud
         var pts = Chamfered(gx, 0f, gw, BoxH, 9f);
         DrawPolygon(pts, [PanelFill, PanelFill, new Color(0f, 0f, 0f, 0.86f), new Color(0f, 0f, 0f, 0.9f), new Color(0f, 0f, 0f, 0.9f), PanelFill]);
         Poly(pts, new Color(0f, 0f, 0f, 0f), d.Grenades > 0 ? FrameGold : new Color(0.45f, 0.4f, 0.2f, 0.9f), 2f);
-        int n = Math.Min(d.Grenades, 4);
+        var column = EquipmentState(Math.Min(d.Grenades, 4));   // stims-1213 T6: added content's own picture and timer (Hud.Fidelity.cs)
+        int n = column.Picture is not null ? Math.Min(column.Shown, 4) : Math.Min(d.Grenades, 4);
         for (int i = 0; i < n; i++)
         {
             var c = new Vector2(gx + 22f + (i % 2) * 34f, BoxH - 24f - (i / 2) * 40f);
-            if (!SpriteAt(HudSprites.Grenade, c, 1.1f)) DrawCircle(c, 11f, new Color(0.55f, 0.65f, 0.25f));
+            if (column.Picture is { } own) DrawTextureRect(own, new Rect2(c - new Vector2(16f, 11f), new Vector2(32f, 22f)), false, new Color(1f, 1f, 1f, column.Alpha));
+            else if (!SpriteAt(HudSprites.Grenade, c, 1.1f)) DrawCircle(c, 11f, new Color(0.55f, 0.65f, 0.25f));
         }
-        if (d.Grenades > 4 || d.Grenades == 0) Txt(d.Grenades.ToString(), gx + gw / 2f, 46f, 32, d.Grenades > 0 ? DigitWhite : RedText, 0, 3, 1);
-        if (d.StimLeft > 0f) Txt($"STIM {d.StimLeft:F1}", gx + gw / 2f, 30f, 15, Gold, 0, 3);   // perks/inert-2 (ours)
+        if (column.Label is null && (d.Grenades > 4 || d.Grenades == 0)) Txt(d.Grenades.ToString(), gx + gw / 2f, 46f, 32, d.Grenades > 0 ? DigitWhite : RedText, 0, 3, 1);
+        if (column.Label is { } label) Txt($"{label} {column.Seconds:F1}", gx + gw / 2f, 30f, 15, Gold, 0, 3, 3);
+        else if (d.StimLeft > 0f) Txt($"STIM {d.StimLeft:F1}", gx + gw / 2f, 30f, 15, Gold, 0, 3);   // perks/inert-2 (ours)
         else if (d.GrenadeCooldown > 0f) Txt($"{d.GrenadeCooldown:F1}", gx + gw / 2f, 30f, 18, Gold, 0, 3);
         else if (d.Throwing) Txt("THROW", gx + gw / 2f, 30f, 15, Gold, 0, 3);
     }

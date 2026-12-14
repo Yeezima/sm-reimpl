@@ -34,7 +34,8 @@ public partial class NetworkView
 
     partial void AddedEquipmentFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta)
     {
-        if (!AddedEquipmentOn) return;
+        if (!AddedEquipmentOn) { if (_hudView is not null) _hudView.AddedEquipmentColumn = null; return; }
+        AddedEquipmentHudFrame(me);   // T6: the equipment column's pictures and timers (NetworkView.AddedEquipmentHud.cs)
         SmokeFrame(me, others, delta);
         StealthFrame(me, others, delta);
         OvershieldFrame(me, others, delta);

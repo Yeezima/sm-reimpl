@@ -443,7 +443,7 @@ if (devTools)
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException) { Console.WriteLine($"developer tools: the map list is unreadable ({e.Message}); the map picker is off"); }
     }
     string? currentMapFile = cli.CustomMap is { } playedFile ? Path.GetFullPath(playedFile) : null;
-    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile, cli.OldBolterPerks, cli.OldCameraRayShots), serverClock as ScalableClock, pickable,
+    devSetup = new DevToolsSetup(bind, botExe is null ? null : new ProcessBotLauncher(botExe, botProject, port, ContentProfiles.Name(contentExtras), ProcessBotLauncher.DefaultLogFolder(), currentMapFile, cli.OldBolterPerks, cli.OldCameraRayShots, cli.OldStimLifetime), serverClock as ScalableClock, pickable,
         Supervised: supervised, HomeMode: homeMode, HomeModeMaps: homeMaps, GameDir: install, CurrentMapFile: currentMapFile, ModeMaps: modeMaps,
         RestoreBots: supervised ? cli.DevRestoreBots : null);   // protocol 97 (devtools-bot-controls): the bots of the match before a change of map come back
     if (homeMode is { } fallenFrom) Console.WriteLine($"developer tools: this match plays Annihilation because its map cannot run {(fallenFrom == GameMode.SeizeGround ? "Seize Ground" : fallenFrom.ToString())}, the server's mode; a map pick returns to it where the map offers it");

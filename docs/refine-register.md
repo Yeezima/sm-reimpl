@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5312 spec table rows: **4038 tagged**, 825 not tagged (read from data with high confidence), 449 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1005 rows of the changes document.
+Scanned 5320 spec table rows: **4045 tagged**, 825 not tagged (read from data with high confidence), 450 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1006 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -46,21 +46,21 @@ Scanned 5312 spec table rows: **4038 tagged**, 825 not tagged (read from data wi
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 54 | 48 | 30 | 25 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
-| Customizer and paint | 88 | 80 | 52 | 24 | 0 |
+| Customizer and paint | 95 | 87 | 54 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 164 | 152 | 31 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 505 | 499 | 193 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4038** | 3702 | 2691 | 1185 | 37 |
+| **All areas** | **4045** | 3709 | 2693 | 1185 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2754 |
-| confidence: medium | 1365 |
+| kind: ours | 2761 |
+| confidence: medium | 1367 |
 | confidence: low | 1206 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
@@ -3417,7 +3417,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5AED6E4D` | Ragdoll lifecycle (client) | simulates until every body has been still (< 0.3 m/s and < 2 rad/s) for 3 s (the user's request), or 12 s at most, or the chest falls below −300 m; then the pose is kept and the physics freed; at most 16 corpses (simulating or lying; the oldest lying one goes… (s) | kind: provisional; confidence: none (low); notes: ours | user's request (3 s); the rest ours | Ragdoll lifecycle (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: simulates until every body has been still (< 0.3 m/s and < 2 rad/s)… | ☐ |
 | `R-42969A4B` | Death camera and vignette (client) | after the user's description of the original: the camera blends in 0.3 s (smoothstep) from the last view to a third-person orbit of the own ragdoll's chest, then rises to at least 0.4 rad elevation over 1.5 s and pulls back 1.2 m over 3 s (FOV to 60°), kept… (s) | kind: placeholder; confidence: none (low); notes: ours | after the user's description of the original; numbers ours | Death camera and vignette (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after the user's description of the original: the camera blends in… | ☐ |
 
-### Customizer and paint (88)
+### Customizer and paint (95)
 
 *Spec section: Armour paint (client only; not simulated)*
 
@@ -3531,6 +3531,18 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-7CBC44DB` | Colour picker | square (saturation x, brightness y), hue bar (red at top and bottom), alpha bar; hex `#RRGGBBAA` / `#RRGGBB` / `#RGB`; presets white, green, yellow, cyan, magenta, red, orange, black; LAST 8 newest first, saved as `recentColours`; arrows nudge 1 % after Enter… | kind: ours | owner r1 answers, r2 image 02 | Colour picker: compare with SM1 with side-by-side screenshots in the same spot. Ours: square (saturation x, brightness y), hue bar (red at top and bottom)… | ☐ |
 | `R-11F93AB4` | Saving | `frontend.json` `options.crosshair` (`main`, and `pistols` / `rifles` / `heavies` when not same as main), absent at the defaults; REVERT restores it with the other options | kind: ours | ours | Saving: compare with SM1 with side-by-side screenshots in the same spot. Ours: frontend.json options.crosshair (main, and pistols / rifles / heavies… | ☐ |
 | `R-2BD7B8A9` | Preview | the menu's own picture as the game frame, the crosshair at its true window-pixel size; the Original style shown as the M44 circle and ticks at its opacity (the movie reticle is drawn only in a match) | kind: estimate; confidence: low; notes: ours | ours | Preview: compare with SM1 with side-by-side screenshots in the same spot. Ours: the menu's own picture as the game frame, the crosshair at its true… | ☐ |
+
+*Spec section: Added content: the added equipment's UI (stims-1213 T6, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; client and customizer only, no hash, wire or protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-36313C03` | Armoury rows | every Space Marine and Chaos class's EQUIPMENT list: Frag Grenades, Blind Grenades, Combat Stimulants, then **Smoke Grenades**, **Stealth Field**, **Overshield** (the six rows take the list's compact card); the Ork Boy's list and every other profile unchanged | kind: ours | approved mockups 01-03 | Armoury rows: compare with SM1 with side-by-side screenshots in the same spot. Ours: every Space Marine and Chaos class's EQUIPMENT list: Frag Grenades… | ☐ |
+| `R-79EDFB6D` | Card texts | Smoke Grenades: "Bursts into a thick cloud 6 metres across that nobody can see through. No damage. The cloud thins after 14 seconds. Carry 2, start with 1."; Stealth Field: "Invisible and silent to enemies for 8 seconds. Attacking ends it. Recharges in 30… | kind: ours | approved ("card texts with the numbers as drafted") | Card texts: compare with SM1 with side-by-side screenshots in the same spot. Ours: Smoke Grenades: "Bursts into a thick cloud 6 metres across that… | ☐ |
+| `R-B8FB00C6` | Pictures | 96 x 64 RGBA, drawn in code in the install pictures' manner (dark outline, banded body, one accent): two grey canisters and a puff; a belt generator with cyan rings; a blue shield disc. In the Armoury rows, the SLOTS tile, CHOOSE LOADOUT and the HUD column (px) | kind: ours; confidence: medium | approved mockup 04 (smoke option A, ours) | Pictures: compare with SM1 with side-by-side screenshots in the same spot. Ours: 96 x 64 RGBA, drawn in code in the install pictures' manner (dark… | ☐ |
+| `R-0D8C1A19` | HUD equipment column | the original movie weapon box's column: smoke, one picture per grenade held; stealth ready: its picture; while the own field runs **STEALTH** + seconds (its 30 s cooldown less 22 s), then **RECHARGE** + the cooldown until ready, the picture at **0.35** alpha… (s, alpha) | kind: ours | approved mockup 06; cards 2026-12-14; t6-mockups 01-02 | HUD equipment column: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the original movie weapon box's column: smoke, one picture per… | ☐ |
+| `R-C6B6E4EB` | Timer type | label Bahnschrift weight 450 width **80**, **17** px, the movie gold (1, 0.8, 0); seconds Bahnschrift 450/92 **30** px white, one decimal; both centred over the column at its top slot, tilted 2.5 degrees with the box, dark outline; pictures 48 x 32 px from… (px) | kind: ours | card "17 px (Recommended)" (width 80: t6-mockups 03) | Timer type: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: label Bahnschrift weight 450 width 80, 17 px, the movie gold (1, 0.8… | ☐ |
+| `R-C9FDBFAA` | The M44 box (`--old-hud`) | the same pictures (32 x 22 px) and the timer as one line ("STEALTH 6.2") at its existing 15 px gold (px) | kind: ours; confidence: medium | design note section 3 | The M44 box (--old-hud): compare with SM1 with side-by-side screenshots in the same spot. Ours: the same pictures (32 x 22 px) and the timer as one line ("STEALTH… | ☐ |
+| `R-F9C1BD4A` | Customizer join | under the Classic Extended profile the front end plans a Join with the data's configuration plus the three items (as the match appends them), so a slot with one joins with its list index; the Faithful page joins with the class default | kind: ours | T2 report open item 2 | Customizer join: compare with SM1 with side-by-side screenshots in the same spot. Ours: under the Classic Extended profile the front end plans a Join with… | ☐ |
 
 ### Animation blending (7)
 
@@ -6926,6 +6938,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-90D15BC3` | The overshield (T5): a layer of the class's full armour on top for 10 s, hits take it first, one per life (respawn refills, no drop refill) | the owner's ("200% armor for 10 seconds", "Extra shield = full armour", "1 per life"); the ledger and the regeneration under it ours | 10 s, 100 % of the bar | "Layer", "Damage order", "End", "One per life" | The overshield: a layer of the class's full armour on top…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the owner's ("200% armor for 10 seconds", "Extra shield = full… | ☐ |
 | `C-46EFFA84` | Armour above the bar kept in Classic Extended (needed by the overshield) | ours | while a layer lasts | "Armour above the bar kept" | Armour above the bar kept in Classic Extended (needed by…: compare with SM1 by counting hits to kill and by video of the health bar. Ours: ours. | ☐ |
 | `C-AD5D3993` | The overshield item's 10 s cooldown | ours (moot with one per life; lead 59 keeps it) | 10 s | "One per life" | The overshield item's 10 s cooldown: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (moot with one per life; lead 59 keeps it). | ☐ |
+| `C-40563957` | The added equipment's UI (T6): three Armoury rows with our pictures and card texts, a timer in the original weapon box's equipment column (STEALTH, RECHARGE, SHIELD, Extended STIMS) | ours (owner-approved mockups; the timer is a new element in the original movie's column) | 17 px label, 30 px seconds | "Armoury rows", "HUD equipment column", "Timer type" | The added equipment's UI: three Armoury rows with our…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (owner-approved mockups; the timer is a new element in the… | ☐ |
 
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
@@ -8472,6 +8485,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-F849BA10` | Config hash | Added content: the smoke grenade's cloud (stims-1213 T3, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v2); envelope tag 54 kind 2; no protocol or extras-wire version change) |
 | `R-3883DA2E` | Config hash | Added content: the stealth field (stims-1213 T4, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v3); envelope tag 54 kinds 1 and 4; no protocol or extras-wire version change) |
 | `R-1B04033B` | Config hash | Added content: the overshield (stims-1213 T5, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v4); envelope tag 54 kind 3; no protocol or extras-wire version change) |
+| `R-A0F61794` | `--old-stim-lifetime` forwarded | Added content: the added equipment's UI (stims-1213 T6, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; client and customizer only, no hash, wire or protocol change) |
 | `R-2AD0945F` | Hash | Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change) |
 | `R-6CC8C022` | Stick and log | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
 | `R-937271D2` | Off switches | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |

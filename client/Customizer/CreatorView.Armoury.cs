@@ -229,11 +229,17 @@ public sealed partial class CreatorView
     bool _armArtReady, _armPending;
 
     /// <summary>The picture of an icon name: <c>install:&lt;wargear&gt;</c> is the install's silhouette (null while not ready), anything else a painted or engraved piece.</summary>
+    /// <summary>Hook for added content (stims-1213 T6): the picture of an item the install has none for (<paramref name="id"/> the wargear name); nothing without added content.</summary>
+    partial void ExtrasItemPicture(string id, ref Texture2D? picture);
+
     Texture2D? ArmIcon(string? name, string glyph)
     {
         if (name is null) return GlyphTex(glyph);
         if (name == FixedNoneGlyph) { EngravedGlyphs.Register(); if (ConceptArt.Get(name) is { } lockTex) { _armSilhouettes.Add(lockTex); return lockTex; } }
         if (!name.StartsWith("install:", StringComparison.Ordinal)) return ConceptArt.Get(name);
+        Texture2D? ownPicture = null;
+        ExtrasItemPicture(name[8..], ref ownPicture);   // EXTRAS-HOOK added content (stims-1213 T6: the smoke grenade's, stealth field's and overshield's own pictures)
+        if (ownPicture is not null) return ownPicture;
         // The original's own front-end picture (owner, 2026-11-18: "ported from the original game 1:1"): the wargear or perk file names it (ui_data/icon_path), the player's install holds it (read-only, read once on a worker
         // thread, never written anywhere). Only where the file names none, or the install lacks the picture, the older shapes below stand in.
         _armArt ??= new HudArt(_services.GameDir);
