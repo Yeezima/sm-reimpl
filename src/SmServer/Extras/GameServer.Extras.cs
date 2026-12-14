@@ -19,7 +19,7 @@ public sealed partial class GameServer
         WarfrontSend();   // WARFRONT-HOOK
         WeatherSend();   // weather (Extras/Weather): the state to a client that has not heard it, on a change and every two seconds
         if (World.Config.Extras.HasFlag(ContentExtras.Executions)) ExecutionsSend();   // EXECUTIONS-HOOK: envelope tag 50 (Start, End, the Classic offer, Warfront's overshield list), only under the executions flag
-        AddedEquipmentSend();   // stims-1213 T2 (Extras/AddedEquipment): envelope tag 53, Classic Extended only
+        AddedEquipmentSend();   // stims-1213 T2 (Extras/AddedEquipment): envelope tag 54, Classic Extended only
     }
 
     /// <summary>At the end of the constructor (only with added content): Musou's set-up, or on the war's map the war's.</summary>

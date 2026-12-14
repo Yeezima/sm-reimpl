@@ -11,7 +11,7 @@ namespace SmNet.Tests.Extras.AddedEquipment;
 
 /// <summary>
 /// stims-1213 T2: the added equipment's shared frame (smoke grenade, stealth field, overshield in Classic Extended; docs/added-content.md section 21). The gate, the synthetic items and where
-/// they are offered, the self-use throw (spent, cooled down, nothing launched, the stim's cancel row), the config hash block, the tag-53 wire and the reserved names. Synthetic configs (items
+/// they are offered, the self-use throw (spent, cooled down, nothing launched, the stim's cancel row), the config hash block, the tag-54 wire and the reserved names. Synthetic configs (items
 /// shaped like the install's: <see cref="StimTests.Config"/>, <see cref="GrenadeTests.Frag"/>), plus an install fact (read-only; skipped without it, never in CI).
 /// </summary>
 public class FrameTests(ITestOutputHelper output)
@@ -204,7 +204,7 @@ public class FrameTests(ITestOutputHelper output)
         Assert.True(AddedEquipmentWire.TryDecode(AddedEquipmentWire.Encode(flash), out StealthFlash f) && f == flash);
         Assert.Equal([AddedEquipmentWire.StealthKind, AddedEquipmentWire.SmokeKind, AddedEquipmentWire.OvershieldKind, AddedEquipmentWire.FlashKind],
             new[] { AddedEquipmentWire.Encode(stealth), AddedEquipmentWire.Encode(clouds), AddedEquipmentWire.Encode(shares), AddedEquipmentWire.Encode(flash) }.Select(b => AddedEquipmentWire.KindOf(b)));
-        Assert.Equal(53, AddedEquipmentWire.Tag);
+        Assert.Equal(54, AddedEquipmentWire.Tag);   // 53 is the lascannon laser sight's (claude/laser-sight-1213)
         // Malformed: a wrong kind, a short list, a zero fraction, a cloud that ends before it starts, a non-finite position, a count above the cap.
         Assert.False(AddedEquipmentWire.TryDecode(AddedEquipmentWire.Encode(shares), out s));
         Assert.False(AddedEquipmentWire.TryDecode(AddedEquipmentWire.Encode(stealth)[..^1], out s));

@@ -7,7 +7,7 @@ namespace SmServer;
 /// <summary>
 /// The added equipment on the server (stims-1213 T2, the shared frame; docs/added-content.md section 21): reached from the dispatchers in <c>Extras/GameServer.Extras.cs</c> and returning at
 /// once unless the match plays the added equipment (<see cref="AddedEquipmentRules.On"/>, Classic Extended). Each item's own part is a partial method its task implements in
-/// <c>Smoke/</c>, <c>Stealth/</c> or <c>Overshield/</c> beside this file (unimplemented, it compiles away); everything they send goes in envelope tag 53
+/// <c>Smoke/</c>, <c>Stealth/</c> or <c>Overshield/</c> beside this file (unimplemented, it compiles away); everything they send goes in envelope tag 54
 /// (<c>SmNet.Extras.AddedEquipment.AddedEquipmentWire</c>).
 /// </summary>
 public sealed partial class GameServer

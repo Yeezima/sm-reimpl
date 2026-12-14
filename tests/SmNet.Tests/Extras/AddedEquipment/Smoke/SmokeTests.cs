@@ -1,0 +1,165 @@
+using System.Numerics;
+using SmContent.Extras.AddedEquipment;
+using SmSim;
+using SmSim.Extras.AddedEquipment;
+
+namespace SmNet.Tests.Extras.AddedEquipment.Smoke;
+
+/// <summary>
+/// stims-1213 T3: the smoke grenade (Classic Extended; docs/added-content.md section 21). The throw is the frag's to the tick and the point with no hit or damage; its detonation makes a cloud
+/// (centre, start, end), the clouds grow, stay opaque and thin on <see cref="SmokeRules"/>' times, at most <see cref="AddedEquipmentRules.MaxSmokeClouds"/> live, gone at their end; sight lines
+/// (the bots' <c>SightBlocked</c> and the client's hidden enemy tags) are blocked through the core and not beside it, a point inside sees nothing outside, arm's length always sees; outside
+/// Classic Extended no cloud. Synthetic configs only (the frag of <see cref="GrenadeTests"/>, renamed as the install's).
+/// </summary>
+public class SmokeTests
+{
+    static readonly ThrownSpec Frag = GrenadeTests.Frag with { Name = AddedEquipmentItems.FragFile };
+
+    /// <summary>Stim 0, frag 1, then the added items: smoke 2, stealth 3, overshield 4.</summary>
+    static SimConfig Extended => AddedEquipmentItems.Append(StimTests.Config with { Thrown = [StimTests.Config.Thrown[0], Frag] }, null) with { Extras = ContentExtras.All };
+
+    const int SmokeItem = 2, FragItem = 1;
+
+    static World Arena(SimConfig c, int equipment, int throwers = 1)
+    {
+        var spawns = Enumerable.Range(0, throwers + 1).Select(i => new SpawnPoint(new Vector3(i * 6f, i == throwers ? 80f : 0f, 0f), 0f)).ToArray();
+        var w = new World(c, null, spawns);
+        for (int i = 1; i <= throwers; i++) w.Spawn(i, 0, equipmentChoice: equipment);
+        w.Spawn(100, 1, equipmentChoice: 0);
+        return w;
+    }
+
+    /// <summary>One tick: every thrower presses the equipment on <paramref name="press"/>.</summary>
+    static void Step(World w, bool press) =>
+        w.Step(id => new PlayerInput(0, 0f, 0f, id == 100 ? MathF.PI : 0f, press && id != 100 ? InputButtons.Grenade : InputButtons.None) with { ViewTick = w.Tick });
+
+    /// <summary>Steps until the first detonation (at most 400 ticks): the projectile's points per tick and the detonation.</summary>
+    static (List<Vector3> Path, DetonationEvent Detonation) ThrowAndWatch(World w)
+    {
+        var path = new List<Vector3>();
+        for (int k = 0; k < 400; k++)
+        {
+            Step(w, k == 0);
+            if (w.LastDetonations.Count > 0) return (path, w.LastDetonations[0]);
+            if (w.Projectiles.Count > 0) path.Add(w.Projectiles[0].Position);
+        }
+        throw new Xunit.Sdk.XunitException("no detonation in 400 ticks");
+    }
+
+    [Fact]
+    public void The_smoke_grenade_flies_and_bounces_as_the_frag_to_the_tick_and_deals_nothing()
+    {
+        var (fragPath, fragBlast) = ThrowAndWatch(Arena(Extended, FragItem));
+        var smokeWorld = Arena(Extended, SmokeItem);
+        var (smokePath, smokeBlast) = ThrowAndWatch(smokeWorld);
+        Assert.True(fragPath.Count > 10);
+        Assert.Equal(fragPath, smokePath);   // the same points, tick for tick
+        Assert.Equal((fragBlast.Tick, fragBlast.Position), (smokeBlast.Tick, smokeBlast.Position));
+        Assert.True(fragBlast.Radius > 0f);
+        Assert.Equal((0f, 0, 0f, 0f, 0), (smokeBlast.Radius, smokeBlast.Victims, smokeBlast.ShieldDamage, smokeBlast.HealthDamage, smokeBlast.Kills));
+        Assert.Equal(Extended.HealthMax, smokeWorld.Players[1].Health);   // the thrower stands near nothing that hurts
+    }
+
+    [Fact]
+    public void A_smoke_detonation_makes_a_cloud_above_its_point_for_15_seconds_and_a_frag_makes_none()
+    {
+        var c = Extended;
+        var w = Arena(c, SmokeItem);
+        var (_, blast) = ThrowAndWatch(w);
+        var cloud = Assert.Single(w.SmokeClouds);
+        Assert.Equal(blast.Position + new Vector3(0f, 0f, AddedEquipmentRules.SmokeLift), cloud.Centre);
+        Assert.Equal((blast.Tick, blast.Tick + 15u * (uint)c.TickRate), (cloud.StartTick, cloud.EndTick));
+        Assert.Equal((cloud, 1), Assert.Single(w.SmokeCloudsMadeThisTick));
+        // Live to its last tick, gone at its end.
+        while (w.Tick + 1 < cloud.EndTick) Step(w, false);
+        Assert.Single(w.SmokeClouds);
+        Step(w, false);
+        Assert.Empty(w.SmokeClouds);
+        Assert.Equal(1, w.SmokeCloudsMade);
+
+        var frag = Arena(c, FragItem);
+        ThrowAndWatch(frag);
+        Assert.Empty(frag.SmokeClouds);
+    }
+
+    [Fact]
+    public void Outside_Classic_Extended_a_smoke_detonation_makes_no_cloud()
+    {
+        foreach (var extras in new[] { ContentExtras.None, ContentExtras.All & ~ContentExtras.FirstShot, ContentExtras.Musou })
+        {
+            var w = Arena(Extended with { Extras = extras }, SmokeItem);
+            ThrowAndWatch(w);
+            Assert.Empty(w.SmokeClouds);
+            Assert.Equal(0, w.SmokeCloudsMade);
+        }
+    }
+
+    [Fact]
+    public void At_most_16_clouds_live_and_the_oldest_goes()
+    {
+        var w = Arena(Extended, SmokeItem, throwers: AddedEquipmentRules.MaxSmokeClouds + 1);
+        ThrowAndWatch(w);
+        for (int k = 0; k < 60 && w.SmokeCloudsMade < AddedEquipmentRules.MaxSmokeClouds + 1; k++) Step(w, false);
+        Assert.Equal(AddedEquipmentRules.MaxSmokeClouds + 1, w.SmokeCloudsMade);
+        Assert.Equal(AddedEquipmentRules.MaxSmokeClouds, w.SmokeClouds.Count);
+        Assert.DoesNotContain(w.SmokeClouds, c => c.Id == 1);   // the first made went
+        Assert.Equal(Enumerable.Range(2, AddedEquipmentRules.MaxSmokeClouds).Select(i => (ushort)i), w.SmokeClouds.Select(c => c.Id));
+    }
+
+    [Fact]
+    public void The_cloud_grows_over_1_s_is_opaque_to_14_s_and_gone_at_15_s()
+    {
+        Assert.Equal(0f, SmokeRules.Radius(0f));
+        Assert.Equal(0.75f * AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(0.5f), 4);   // eased out: three quarters at half time
+        Assert.Equal(AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(1f));
+        Assert.Equal(AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(14.9f));
+        Assert.Equal(6f, 2f * AddedEquipmentRules.SmokeRadius);   // 6 m across
+        Assert.Equal((1f, 1f, 1f), (SmokeRules.Opacity(0f), SmokeRules.Opacity(7f), SmokeRules.Opacity(14f)));
+        Assert.Equal(0.5f, SmokeRules.Opacity(14.5f), 4);
+        Assert.Equal((0f, 0f), (SmokeRules.Opacity(15f), SmokeRules.Opacity(-0.1f)));
+        // The core blocks from the first instant to halfway through the thinning.
+        Assert.True(SmokeRules.CoreRadius(0.01f) > 0f);
+        Assert.Equal(AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction, SmokeRules.CoreRadius(10f), 4);
+        Assert.True(SmokeRules.CoreRadius(14.49f) > 0f);
+        Assert.Equal(0f, SmokeRules.CoreRadius(14.6f));
+        // Ages from ticks (30 Hz).
+        var cloud = new SmokeCloud(1, Vector3.Zero, 300, 750);
+        Assert.Equal(1f, SmokeRules.Age(cloud, 330, 30), 4);
+        Assert.Equal(-1f, SmokeRules.Age(cloud, 270, 30), 4);
+    }
+
+    [Fact]
+    public void Sight_is_blocked_through_the_core_and_from_inside_but_not_beside_it_or_at_arms_length()
+    {
+        var cloud = new SmokeCloud(1, new Vector3(0f, 10f, 1.2f), 0, 450);
+        SmokeCloud[] clouds = [cloud];
+        double tick = 150;   // 5 s: full size, opaque
+        Vector3 eye = new(0f, 0f, 1.6f), beyond = new(0f, 20f, 1.2f);
+        Assert.True(SmokeRules.SightBlocked(clouds, eye, beyond, tick, 30));   // straight through the middle
+        Assert.True(SmokeRules.SightBlocked(clouds, beyond, eye, tick, 30));   // either way
+        Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(6f, 20f, 1.2f), tick, 30));   // passes 3 m to the side: clear
+        Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(0f, 5f, 1.2f), tick, 30));   // short of the cloud
+        Assert.True(SmokeRules.SightBlocked(clouds, cloud.Centre, eye, tick, 30));   // from inside: nothing outside
+        Assert.True(SmokeRules.SightBlocked(clouds, cloud.Centre + new Vector3(0.5f, 0f, 0f), cloud.Centre + new Vector3(-1.5f, 0.5f, 0f), tick, 30));   // 2.06 m inside: blocked
+        Assert.False(SmokeRules.SightBlocked(clouds, cloud.Centre, cloud.Centre + new Vector3(1.4f, 0f, 0f), tick, 30));   // arm's length
+        Assert.False(SmokeRules.SightBlocked(clouds, eye, beyond, 435, 30));   // 14.5 s: thin enough
+        Assert.True(SmokeRules.SightBlocked(clouds, eye, beyond, 434, 30));
+        Assert.False(SmokeRules.SightBlocked(clouds, eye, beyond, 460, 30));   // gone
+        Assert.False(SmokeRules.SightBlocked([], eye, beyond, tick, 30));
+        // The camera's grey: full in the core, none outside, rising across the rim, scaled by the opacity.
+        Assert.Equal(1f, SmokeRules.Inside(cloud, cloud.Centre, tick, 30));
+        Assert.Equal(0f, SmokeRules.Inside(cloud, eye, tick, 30));
+        Assert.InRange(SmokeRules.Inside(cloud, cloud.Centre + new Vector3(2.8f, 0f, 0f), tick, 30), 0.01f, 0.99f);
+        Assert.Equal(0.5f, SmokeRules.Inside(cloud, cloud.Centre, 435, 30), 3);
+    }
+
+    [Fact]
+    public void The_rules_version_and_the_sight_tunables_are_in_the_extended_config_hash()
+    {
+        Assert.Equal(2u, AddedEquipmentRules.Version);
+        using var a = new MemoryStream();
+        using (var w = new BinaryWriter(a, System.Text.Encoding.UTF8, leaveOpen: true)) AddedEquipmentRules.Hash(w, Extended);
+        // version 2 + 5 smoke floats + 1 count + 3 sight floats + 3 stealth + 2 overshield, after the block's name
+        Assert.Equal(1 + "added-equipment".Length + 4 + 5 * 4 + 4 + 3 * 4 + 3 * 4 + 2 * 4, a.Length);
+    }
+}
