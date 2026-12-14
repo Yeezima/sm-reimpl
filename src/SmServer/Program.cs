@@ -470,6 +470,7 @@ var server = new GameServer(config, fingerprint, transport, serverClock, new Ser
     MaxSpectators = cli.MaxSpectators,     // protocol 46 (observer tooling)
     SnapshotRate = cli.SnapshotRate ?? new ServerOptions().SnapshotRate,   // net/responsive: 30 Hz (--snapshot-rate 20: before)
     RttRewindBound = !cli.OldRewindBound,  // SEC-1 (protocol 98): the round trip bounds the rewind (--old-rewind-bound: before)
+    ThrownDetonationWireSeconds = cli.OldGrenadeReliability ? 0f : ServerOptions.DefaultThrownDetonationWireSeconds,   // grenade-reliability-1214 (--old-grenade-reliability: 3 ticks, before)
     DevTools = devSetup,                   // protocol 80: null unless --dev-tools on a loopback bind
     Weather = cli.Weather, WeatherSeed = weatherSeed, WeatherDraw = cli.WeatherDraw,   // weather W3: the extended profile's host choice (GameServer.WeatherCreated); ignored by every other profile
     MapVoteChoices = ServerCommandLine.MapVoteChoicesFor(cli, contentExtras),   // W4b: the rotation's next-map vote (--map-vote on; off by default); never in faithful
