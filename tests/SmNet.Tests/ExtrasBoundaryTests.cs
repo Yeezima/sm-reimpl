@@ -246,6 +246,7 @@ public class ExtrasBoundaryTests
         ("client/NetworkView.Grenades.cs", "ExtrasDetonationFx"),   // NetworkView.ExtrasDetonationFx(ProjectileView, ref bool), in NetworkView.cs before a detonation's sound and effects: the smoke grenade's pop, hiss and no frag blast
         ("client/NetworkView.cs", "ExtrasFoeHidden"),               // NetworkView.ExtrasFoeHidden(PlayerState, ref bool), at the crosshair ray: an enemy behind or in smoke gets no red crosshair, name or bar
         ("client/NetworkView.BotBrain.cs", "ExtrasSightBlocked"),   // NetworkView.ExtrasSightBlocked(Vector3, Vector3, ref bool), the bot adapter's IBotWorldView.SightBlocked: smoke blocks a bot's sight
+        ("client/NetworkView.cs", "ExtrasKeepAbsent"),              // stims-1213 T4: NetworkView.ExtrasKeepAbsent(int, ref bool), where missing remotes are freed: an enemy hidden by his stealth field is hidden, not freed
         ("src/SmContent/AnimationAlias.cs", "ExtrasAnimationAlias"),   // static AnimationAlias.ExtrasAnimationAlias(ref string), in Of: the data weapon an added one borrows its animations from
         ("src/SmContent/Customization/AppearanceResolver.cs", "ExtrasWornAs"),   // static AppearanceResolver.ExtrasWornAs(ref string), in WornAs: the autocannon wears the heavy bolter's class overrides (its backpack; owner 2026-11-11)
         ("src/SmContent/Customization/ProfileView.cs", "ExtrasSetCatalog"),   // static ProfileViews.ExtrasSetCatalog(string, ref CustomizationCatalog), in SetCatalog: Musou's set is read with Musou's catalogue

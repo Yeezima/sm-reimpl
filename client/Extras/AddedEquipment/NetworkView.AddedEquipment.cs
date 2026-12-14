@@ -63,6 +63,14 @@ public partial class NetworkView
         SmokeSightBlocked(from, to, ref blocked);
     }
 
+    /// <summary>A remote missing from the snapshot: an enemy hidden by his stealth field is kept, hidden (T4).</summary>
+    partial void ExtrasKeepAbsent(int id, ref bool keep)
+    {
+        if (!AddedEquipmentOn) return;
+        StealthKeepAbsent(id, ref keep);
+    }
+
+    partial void StealthKeepAbsent(int id, ref bool keep);
     partial void SmokeDetonationFx(SmNet.ProjectileView detonation, ref bool handled);
     partial void SmokeFoeHidden(PlayerState foe, ref bool hidden);
     partial void SmokeSightBlocked(System.Numerics.Vector3 from, System.Numerics.Vector3 to, ref bool blocked);

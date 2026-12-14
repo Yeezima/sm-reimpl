@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5268 spec table rows: **4000 tagged**, 824 not tagged (read from data with high confidence), 444 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 993 rows of the changes document.
+Scanned 5278 spec table rows: **4009 tagged**, 824 not tagged (read from data with high confidence), 445 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 996 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 608 | 533 | 474 | 145 | 12 |
+| Movement (critical) | 609 | 534 | 474 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -51,17 +51,17 @@ Scanned 5268 spec table rows: **4000 tagged**, 824 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 162 | 150 | 30 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 491 | 485 | 187 | 157 | 0 |
+| General game design | 499 | 493 | 191 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4000** | 3664 | 2664 | 1184 | 37 |
+| **All areas** | **4009** | 3673 | 2668 | 1184 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2717 |
-| confidence: medium | 1346 |
-| confidence: low | 1198 |
+| kind: ours | 2726 |
+| confidence: medium | 1348 |
+| confidence: low | 1200 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (608)
+### Movement (gameplay-critical) (609)
 
 *Spec section: Extracted parameters*
 
@@ -1115,6 +1115,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 |---|---|---|---|---|---|---|
 | `R-3BE4AD82` | Sprint pull | (move fire's exception, Extended and Warfront: row "Trigger held through a move's end") a fresh press that really fires (`FirstShot.Leaves`) during a ground sprint ends the sprint and fires on its tick; while the trigger stays engaged (held, a charge, a… (ticks) | kind: ours; confidence: medium | owner direction 2026-11-29; lead ruling 2026-11-30 (only a fresh press that fires pulls) | Sprint pull: compare with SM1 by timing a run over a known distance. Ours: (move fire's exception, Extended and Warfront: row "Trigger held… | ☐ |
 | `R-33024F55` | Sprint pull latch | `PlayerState.ReadyTicks` = `SimConfig.ReadyHoldTicks` + 1 (301 at 30 Hz) while a pull is engaged; no other rule sets a value above the hold; exact on the wire (u16, own record), so the client's reconcile keeps it (ticks) | kind: ours | lead ruling 2026-11-30 (Q2) | Sprint pull latch: compare with SM1 by timing a run over a known distance. Ours: PlayerState.ReadyTicks = SimConfig.ReadyHoldTicks + 1 (301 at 30 Hz)… | ☐ |
+
+*Spec section: Added content: the stealth field (stims-1213 T4, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v3); envelope tag 54 kinds 1 and 4; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-9890B00E` | Charge back | the item is ready again (count 1) once its cooldown has run out (30 s after the release) (s) | kind: ours | owner: "30 second cooldown" | Charge back: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the item is ready again (count 1) once its cooldown has run out (30 s… | ☐ |
 
 ### Combat core (gameplay-critical) (30)
 
@@ -5270,7 +5276,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (491)
+### General game design (499)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5850,6 +5856,19 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-10C2A7A4` | What it blocks | bots' sight (`IBotWorldView.SightBlocked`: target choice, the fight-angle and wide-approach sight tests), so a bot neither sees nor shoots an enemy through smoke; the own view (the cloud is drawn near opaque); the aimed enemy's red crosshair, name and health… | kind: ours; confidence: medium | brief; plan Q10 (blind grenade unchanged), Q11 (allies' tags kept) | What it blocks: compare with SM1 by feel or video. Ours: bots' sight (IBotWorldView.SightBlocked: target choice, the… | ☐ |
 | `R-FD14CD19` | Detonation look and sound | no frag explosion effect, blast sound or placeholder sphere; a generated pop and hiss (a 95 Hz thump and a noise crack falling in 35 ms, then a high-passed hiss swelling over 0.08 s and fading with a 0.9 s time constant, 2.8 s long, peak 0.8, 22.05 kHz) at… (s, Hz, dB, m) | kind: ours; confidence: low | ours (no install smoke sound found yet) | Detonation look and sound: compare with SM1 by listening A/B at the same distance and state. Ours: no frag explosion effect, blast sound or placeholder sphere; a… | ☐ |
 | `R-BCAE8689` | Cloud look | a sphere shell of the cloud's radius (lit grey 0.53, value noise drifting, alpha falling off toward the silhouette, both faces drawn) and **28** soft billboard puffs placed from the cloud's id at 0.55 to 0.95 of the radius, each 0.75 to 1.25 x the radius… (count, m) | kind: ours; confidence: low | plan section 1c (shell, puffs, overlay); the values ours | Cloud look: compare with SM1 by feel or video. Ours: a sphere shell of the cloud's radius (lit grey 0.53, value noise… | ☐ |
+
+*Spec section: Added content: the stealth field (stims-1213 T4, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v3); envelope tag 54 kinds 1 and 4; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-890AF5E5` | Activation | the tick the core's release spends the item (0.3 s after the press, the stim's use): a field for **8** s (240 ticks at 30 Hz); the item's **30** s cooldown starts at the same release (s) | kind: ours | owner: "8 seconds with a 30 second cooldown" | Activation: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the tick the core's release spends the item (0.3 s after the press… | ☐ |
+| `R-2F060768` | What ends it | its 8 s; death; a round's start; the start of an attack: a shot or launched projectile, a weapon charge starting, a melee strike starting (a new combo step or the same step again, light or heavy), the bull rush or the jump pack's dash attack starting, a… | kind: ours; confidence: medium | owner card; brief; plan Q4 | What ends it: compare with SM1 by feel or video. Ours: its 8 s; death; a round's start; the start of an attack: a shot or… | ☐ |
+| `R-0B836B65` | Kill reset | an enemy kill (not a suicide or team kill) within **8** s of the latest field's start (both ends in) makes the item ready at once (cooldown 0, count 1) on the next tick, once per field; the field itself is not renewed (s) | kind: ours | owner: "the cooldown is refreshed if the player gets a kill within 8 seconds of activating" | Kill reset: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: an enemy kill (not a suicide or team kill) within 8 s of the latest… | ☐ |
+| `R-12BCDEDB` | Hidden from enemies | while the field lasts the server leaves his record out of every enemy's snapshot (an enemy client or bot has nothing of him to draw, hear, tag or aim at); he, his allies and spectators keep it. Kept for everyone: hits on him, the kill feed, the scoreboard… | kind: ours | brief; plan "cheat resistance", Q8 | Hidden from enemies: compare with SM1 by feel or video. Ours: while the field lasts the server leaves his record out of every… | ☐ |
+| `R-B753239B` | Stealth list | envelope tag 54 kind 1 to each player: the stealthed players he may know of (himself and his allies) with their end ticks; on every change, at **1** Hz while not empty, its change to empty in **3** consecutive messages; enemies never get it (Hz, count) | kind: ours | plan | Stealth list: compare with SM1 by feel or video. Ours: envelope tag 54 kind 1 to each player: the stealthed players he may… | ☐ |
+| `R-672C7506` | Activation flash | kind 4 to every client in **3** consecutive messages: who, where, the tick; every client draws a pale blue fresnel sphere at chest height growing from 0.8 to 2.2 m over **0.6** s while it fades, and plays a generated 0.7 s shimmer (a noise band sliding down… (m, s, Hz, dB) | kind: ours; confidence: low | lead ruling (enemies see the shimmer); plan Q5; the look ours | Activation flash: compare with SM1 by feel or video. Ours: kind 4 to every client in 3 consecutive messages: who, where, the… | ☐ |
+| `R-82D324C1` | Allies' and own look | his model at **0.82** transparency (every mesh: armour, weapons, packs) for himself and his allies while the list says he is stealthed; allies keep his name tag; the own view gets a cool tint (0.55, 0.75, 1.0) at 0.08 alpha in the middle rising to 0.40 toward… (0..1) | kind: ours; confidence: low | brief ("faint outline", "a tint"); the values ours | Allies' and own look: compare with SM1 by feel or video. Ours: his model at 0.82 transparency (every mesh: armour, weapons, packs)… | ☐ |
+| `R-A6B2E406` | An enemy's view of him | his character is hidden, not freed, while his record is missing within 9 s of his flash (no rebuild when he returns) (s) | kind: ours; confidence: medium | plan | An enemy's view of him: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: his character is hidden, not freed, while his record is missing… | ☐ |
 
 *Spec section: Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change)*
 
@@ -6852,6 +6871,9 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-870171CD` | The smoke grenade's cloud (T3): made at the detonation, grows, stays opaque, thins and goes; at most 16 | the owner's (the cloud, no damage); every size and time ours | 6 m across, 1.2 m up, grows 1 s, opaque to 14 s, gone at 15 s | "Cloud made", "Cloud size", "Cloud opacity", "Cloud cleared" | The smoke grenade's cloud: made at the detonation, grows…: compare with SM1 by feel or video. Ours: the owner's (the cloud, no damage); every size and time ours. | ☐ |
 | `C-7541EDC3` | Smoke blocks sight: bots cannot see or shoot through it, an aimed enemy behind it gets no red crosshair, name or bar; shots, blasts, the blind grenade and the snapshots unchanged | the owner's ("completely stops anyone from seeing through it"); what it blocks and the core rules ours | core 0.85 of the radius, to 14.5 s, 1.5 m arm's length | "Sight core", "What it blocks" | Smoke blocks sight: bots cannot see or shoot through it, an…: compare with SM1 by feel or video. Ours: the owner's ("completely stops anyone from seeing through it"); what… | ☐ |
 | `C-78C2C75C` | The smoke grenade's detonation: no frag blast or sound, a generated pop and hiss; the cloud's look generated (no install smoke texture yet) | ours (placeholder demonstration) | 2.8 s pop and hiss; shell + 28 puffs + grey screen inside | "Detonation look and sound", "Cloud look" | The smoke grenade's detonation: no frag blast or sound, a…: compare with SM1 by listening A/B at the same distance and state. Ours: ours (placeholder demonstration). | ☐ |
+| `C-84AA900B` | The stealth field (T4): 8 s from the release, 30 s cooldown, ready again on an enemy kill within 8 s; ended by any attack start, not by equipment, reload, switch, sprint, jump, pickup or damage | the owner's (times, the kill reset, "attacking ends it", "using equipment does not"); the list of attacks ours | 8 s, 30 s, 8 s window | "Activation", "What ends it", "Charge back", "Kill reset" | The stealth field: 8 s from the release, 30 s cooldown…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the owner's (times, the kill reset, "attacking ends it", "using… | ☐ |
+| `C-66DE389D` | A stealthed player is left out of his enemies' snapshots; allies and spectators keep him; enemies see only the activation shimmer | the brief (server-side hiding); the shimmer the lead's ruling | for the whole field (8 s at most) | "Hidden from enemies", "Activation flash" | A stealthed player is left out of his enemies' snapshots…: compare with SM1 by feel or video. Ours: the brief (server-side hiding); the shimmer the lead's ruling. | ☐ |
+| `C-FD24E3CA` | The stealth looks (ally/own ghost at 0.82 transparency, own cool tint, the shimmer and its sound) | ours (placeholder demonstration) | see spec | "Allies' and own look", "Activation flash" | The stealth looks (ally/own ghost at 0.82 transparency, own…: compare with SM1 by listening A/B at the same distance and state. Ours: ours (placeholder demonstration). | ☐ |
 
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
@@ -8387,6 +8409,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-BF1D74CF` | Wire | Added content: the added equipment's shared frame — smoke grenade, stealth field, overshield (stims-1213 T2, branch `claude/stims-1213`, lead 58, 2026-12-14; Classic Extended only; items in the config hash; envelope tag 54 (53 until T3); no protocol or extras-wire version change) |
 | `R-F1470B56` | Cloud list on the wire | Added content: the smoke grenade's cloud (stims-1213 T3, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v2); envelope tag 54 kind 2; no protocol or extras-wire version change) |
 | `R-F849BA10` | Config hash | Added content: the smoke grenade's cloud (stims-1213 T3, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v2); envelope tag 54 kind 2; no protocol or extras-wire version change) |
+| `R-3883DA2E` | Config hash | Added content: the stealth field (stims-1213 T4, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v3); envelope tag 54 kinds 1 and 4; no protocol or extras-wire version change) |
 | `R-2AD0945F` | Hash | Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change) |
 | `R-6CC8C022` | Stick and log | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
 | `R-937271D2` | Off switches | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
