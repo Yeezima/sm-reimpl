@@ -1,13 +1,11 @@
 using System;
 using Godot;
-using SmSim.Extras.Executions;
 
 namespace SmClient;
 
 /// <summary>
-/// Executions X6 on the HUD (forwards in <c>Hud.ExecutionsHooks.cs</c>, only with <see cref="SmSim.ContentExtras.Executions"/>): the armour tint (<see cref="ExecutionsArmourTint"/>). While the own
-/// armour is above its bar (Warfront's overshield) the armour bar is modulated toward <see cref="OvershieldTint"/> in proportion to the overshield's fraction of its cap times the overshield look's
-/// strength (<see cref="OvershieldShell.StrengthAt"/>: the owner's curve, shared with the shell), so it fades back as the overshield goes; White (the movie's own colours) otherwise, and always in Classic PvP.
+/// Overshield tint shared by Warfront executions and Classic Extended equipment. The armour bar is modulated toward <see cref="OvershieldTint"/> using the layer's fraction and
+/// <see cref="OvershieldShell.StrengthAt"/>, the same strength curve the shell uses. It returns to the movie's own colours when the layer expires.
 /// No Execute text is drawn (owner 2026-11-25: the world-space red dot, <see cref="ExecutionMarker"/>, replaced the text prompt), so the X5a prompt seam (<c>ExecutionsHud</c>) stays empty.
 /// </summary>
 public sealed partial class Hud
@@ -23,17 +21,17 @@ public sealed partial class Hud
     public bool ExecutionsTintCalled { get; private set; }
 
     /// <summary>The armour bar's modulate for <paramref name="shield"/> of <paramref name="shieldMax"/>: White at or under the bar, else toward <see cref="OvershieldTint"/> by the overshield's fraction.</summary>
-    public static Color ArmourTintFor(float shield, float shieldMax)
-    {
-        float f = ExecutionCameraMath.OvershieldFraction(shield, shieldMax);
-        return f > 0f ? White.Lerp(OvershieldTint, Math.Clamp(f * OvershieldShell.StrengthAt(f), 0f, 1f)) : White;
-    }
+    public static Color ArmourTintFor(float shield, float shieldMax) =>
+        ArmourTintForFraction(ExecutionCameraMath.OvershieldFraction(shield, shieldMax));
+
+    static Color ArmourTintForFraction(float fraction) => fraction > 0f
+        ? White.Lerp(OvershieldTint, Math.Clamp(fraction * OvershieldShell.StrengthAt(fraction), 0f, 1f)) : White;
 
     partial void ExecutionsArmourTint(ref Color tint)
     {
         var d = Data;
-        float shield = ExecutionsTestOvershield is { } f ? d.ShieldMax * (1f + Math.Clamp(f, 0f, 1f) * ExecutionRules.OvershieldBars) : d.Shield;
-        tint = d.Alive ? ArmourTintFor(shield, d.ShieldMax) : White;
+        float fraction = ExecutionsTestOvershield ?? AddedEquipmentShieldFraction ?? ExecutionCameraMath.OvershieldFraction(d.Shield, d.ShieldMax);
+        tint = d.Alive ? ArmourTintForFraction(Math.Clamp(fraction, 0f, 1f)) : White;
         ExecutionArmourTintLast = tint;
         ExecutionsTintCalled = true;
     }

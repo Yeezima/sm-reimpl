@@ -11,6 +11,9 @@ public sealed partial class Hud
     /// <summary>This frame's column (own picture or null for the movie's, how many, timer label or null, seconds, picture alpha); null: the column as the core draws it.</summary>
     public (Texture2D? Picture, int Shown, string? Label, float Seconds, float Alpha)? AddedEquipmentColumn { get; set; }
 
+    /// <summary>The own authoritative overshield fraction in Classic Extended, or null when using the original armour calculation.</summary>
+    public float? AddedEquipmentShieldFraction { get; set; }
+
     partial void ExtrasEquipmentState(ref Texture2D? picture, ref int shown, ref string? label, ref float seconds, ref float alpha)
     {
         if (AddedEquipmentColumn is not { } c) return;

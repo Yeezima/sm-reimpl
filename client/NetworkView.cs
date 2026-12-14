@@ -506,6 +506,7 @@ public partial class NetworkView : Node3D
             {
                 // protocol 97 (devtools-bot-controls): the developer tools kicked this player; a bot ends (exit code 6) instead of reconnecting, and no rotation rejoin follows (not Disconnected)
                 _goneNoted = true;
+                if (_connectedFor > 0) ExtrasConnectionGone();   // EXTRAS-HOOK: the connected view's effects stop on a kick too
                 GD.PrintErr("kicked by the developer tools" + (_bot ? "; the bot ends (exit code 6) and does not reconnect." : "."));
                 if (_bot) GetTree().Quit(6);
             }

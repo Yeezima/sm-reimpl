@@ -228,7 +228,9 @@ public partial class NetworkView
     {
         if (_client is not { } client) return;
         int own = client.PlayerId;
-        if (_local is not null) ShellFor(own, _local, me.Alive ? ExecutionX6ShellOverride ?? ExecutionCameraMath.OvershieldFraction(me.Shield, Loadouts.Body(config, me).ShieldMax) : 0f);
+        if (_local is not null)
+            ShellFor(own, _local, me.Alive && !AddedEquipmentOn
+                ? ExecutionX6ShellOverride ?? ExecutionCameraMath.OvershieldFraction(me.Shield, Loadouts.Body(config, me).ShieldMax) : 0f);
         foreach (var (id, character) in _remotes)
             ShellFor(id, character, _execOthers.TryGetValue(id, out var o) && o.Alive ? ExecutionsState.OvershieldOf(id) : 0f);
         if (_execShells.Count == 0) return;
