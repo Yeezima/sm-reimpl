@@ -22,6 +22,9 @@ public enum LowPolyParts
 /// <summary>Whether one effect plays under the low-poly look, and why (for the log and the tests).</summary>
 public readonly record struct LowPolyFxDecision(bool Keep, string Why);
 
+/// <summary>The source and effective surface treatment identify a rendered mesh twin.</summary>
+public readonly record struct LowPolyMeshVariant(ulong SourceId, bool Skinned, bool Simplify, bool Flat, bool Lit, bool CutOut);
+
 /// <summary>
 /// The low-poly look's rules (lowpoly-mode-1213; owner 2026-12-13: tier 2, "make everything much, much simpler and minimalistic", "drop what costs most even
 /// if visibility changes, there should also be nothing that clashes with the low poly look", hit sparks kept, players flat in their own paint colours, allowed
