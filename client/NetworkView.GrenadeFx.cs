@@ -154,7 +154,7 @@ public partial class NetworkView
         bool friendlyFire = _client.Scoreboard?.FriendlyFire ?? false;
         var own = _client.Predicted;
         var all = new List<(PlayerState P, bool Own)>();
-        if (own.Alive) all.Add((own, true));
+        if (OwnCountsForBlast(own.Alive)) all.Add((own, true));   // grenade-reliability-1214: also just after the death (a blast that killed him arrives after it)
         foreach (var p in _client.RemotePlayers().Players) if (p.Alive && p.PlayerId != own.PlayerId) all.Add((p, false));
         var origin = d.Position + new System.Numerics.Vector3(0f, 0f, 0.5f);
         foreach (var (p, mine) in all)

@@ -12,3 +12,4 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 
 - On the scoreboard, a bot's skill dots no longer touch the letters of its name: the name and its dots now sit together in the middle of the row.
 - Bots in Annihilation and Seize Ground no longer run straight at an enemy they know about: they swing wide to a side angle or come round corners in an arc, while bots taking a point in Seize Ground still head for it.
+- Grenades are easier to follow: every grenade's own looping sound now plays for its whole flight, every grenade glows in its side's colour (red for Space Marines, purple for Chaos, green for Ork stikkbombs), and you see and hear a grenade's explosion even when it killed you or you died just before. On a bad connection the explosions arrive reliably once the server runs this build too.
