@@ -211,6 +211,8 @@ public class ExtrasBoundaryTests
         ("client/FxPlayer.cs", "ExtrasFxLights"),                  // FxPlayer.ExtrasFxLights(ref int), in ApplyLights: the effects' pooled lights off
         ("client/NetworkView.Loading.cs", "ExtrasLoadingHold"),    // NetworkView.ExtrasLoadingHold(ref bool, ref string?), in UpdateLoadingScreen once connected: the loading screen held while the first low-poly models are built, with its stage line (client/Extras/LowPoly/NetworkView.LowPoly.cs)
         ("client/FrontEnd/OptionsView.cs", "ExtrasGraphicsRows"),   // OptionsView.ExtrasGraphicsRows(), after the Lighting preset row: added content's own graphics rows (weather W2: the storm lightning choice, REDUCED or FULL; client only)
+        ("client/FrontEnd/OptionsView.cs", "ExtrasCaptureGraphicsOptions"),   // the visual choices at open or a successful Apply
+        ("client/FrontEnd/OptionsView.cs", "ExtrasSaveGraphicsOptions"),      // the visual settings write on Apply and Revert
         ("client/FrontEnd/OptionsView.cs", "ExtrasInterfaceRows"),   // OptionsView.ExtrasInterfaceRows(), after the INTERFACE rows: added content's own interface rows (Warfront: RESET PROGRESSION, owner 2026-11-25; client only)
         ("client/DevToolsPanel.cs", "ExtrasPanelBuild"),            // DevToolsPanel.ExtrasPanelBuild(VBoxContainer), after the TIME section: added content's own section in the F6 panel (weather W1: the Weather buttons)
         ("client/DevToolsPanel.cs", "ExtrasPanelPress"),            // DevToolsPanel.ExtrasPanelPress(string, string, ref bool), the script words the panel does not know (weather:rain, weather:none, weather:follow)

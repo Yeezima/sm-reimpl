@@ -68,7 +68,7 @@ public sealed class VisualSettingsTests : IDisposable
     [Fact]
     public void A_part_in_both_lists_stays_off()
     {
-        File.WriteAllText(FilePath, """{"Style":"default","Off":["rim"],"On":["rim","grain"]}""");
+        File.WriteAllText(FilePath, """{"Style":"default","Off":[" rim "],"On":["RIM","grain"]}""");
         Assert.False(VisualSettings.Get(VisualPart.RimLight));
         Assert.True(VisualSettings.Get(VisualPart.FilmGrain));
     }
@@ -118,6 +118,53 @@ public sealed class VisualSettingsTests : IDisposable
         VisualSettings.LowPoly = false;
         VisualSettings.Reset();
         Assert.False(VisualSettings.LowPoly);
+    }
+
+    [Fact]
+    public void Restoring_a_snapshot_persists_style_parts_and_low_poly_together()
+    {
+        var opening = VisualSettings.Current;
+        VisualSettings.Style = VisualStyleOption.Enhanced;
+        VisualSettings.Set(VisualPart.FilmGrain, true);
+        VisualSettings.SaveNow();
+        var applied = VisualSettings.Current;
+        VisualSettings.Style = VisualStyleOption.Classic;
+        VisualSettings.Set(VisualPart.FilmGrain, false);
+        VisualSettings.LowPoly = true;
+
+        VisualSettings.Restore(applied);
+        Assert.Null(VisualSettings.LastSaveError);
+        VisualSettings.Reset();
+        Assert.Equal(applied, VisualSettings.Current);
+
+        VisualSettings.Restore(opening);
+        Assert.Null(VisualSettings.LastSaveError);
+        VisualSettings.Reset();
+        Assert.Equal(opening, VisualSettings.Current);
+    }
+
+    [Fact]
+    public void A_failed_restore_keeps_its_choices_pending_and_can_be_retried()
+    {
+        var opening = VisualSettings.Current;
+        VisualSettings.Style = VisualStyleOption.Classic;
+        VisualSettings.LowPoly = true;
+        string blocked = FilePath + ".tmp";
+        Directory.CreateDirectory(blocked);
+
+        VisualSettings.Restore(opening);
+        Assert.Equal(opening, VisualSettings.Current);
+        var error = Assert.IsType<string>(VisualSettings.LastSaveError);
+        Assert.DoesNotContain(_dir, error);
+        Assert.Contains("\"LowPoly\":true", File.ReadAllText(FilePath));
+        VisualSettings.SaveNow();
+        Assert.Equal(error, VisualSettings.LastSaveError);
+
+        Directory.Delete(blocked);
+        VisualSettings.SaveNow();
+        Assert.Null(VisualSettings.LastSaveError);
+        VisualSettings.Reset();
+        Assert.Equal(opening, VisualSettings.Current);
     }
 
     [Fact]

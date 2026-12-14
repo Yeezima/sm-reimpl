@@ -25,13 +25,22 @@ public static class VisualSettings
 
     sealed record Stored(string? Style, string[]? Off, string[]? On = null, bool? LowPoly = null);
 
-    static (VisualStyleOption Style, VisualToggles Toggles, bool LowPoly)? _now;
+    public readonly record struct Snapshot(VisualStyleOption Style, VisualToggles Toggles, bool LowPoly);
+
+    static Snapshot? _now;
+    static bool _savePending;
+
+    /// <summary>The current choices together, including any pending write.</summary>
+    public static Snapshot Current => Load();
+
+    /// <summary>A path-free reason the file could not be written, or null.</summary>
+    public static string? LastSaveError { get; private set; }
 
     /// <summary>The stored style choice.</summary>
     public static VisualStyleOption Style
     {
         get => Load().Style;
-        set { var (_, t, l) = Load(); Save(value, t, l); }
+        set => Restore(Current with { Style = value });
     }
 
     /// <summary>
@@ -42,7 +51,7 @@ public static class VisualSettings
     public static bool LowPoly
     {
         get => Load().LowPoly;
-        set { var (s, t, _) = Load(); Save(s, t, value); }
+        set => Restore(Current with { LowPoly = value });
     }
 
     /// <summary>The stored toggles (<see cref="VisualToggles.Defaults"/> until changed).</summary>
@@ -52,12 +61,12 @@ public static class VisualSettings
     public static bool Get(VisualPart part) => Load().Toggles[part];
 
     /// <summary>Turns one part on or off and saves.</summary>
-    public static void Set(VisualPart part, bool on) { var (s, t, l) = Load(); Save(s, t.With(part, on), l); }
+    public static void Set(VisualPart part, bool on) => Restore(Current with { Toggles = Current.Toggles.With(part, on) });
 
     /// <summary>Raised after a change (the next map load applies it).</summary>
     public static event Action? Changed;
 
-    static (VisualStyleOption Style, VisualToggles Toggles, bool LowPoly) Load()
+    static Snapshot Load()
     {
         if (_now is { } now) return now;
         var style = VisualStyleOption.Default;
@@ -65,41 +74,64 @@ public static class VisualSettings
         bool lowPoly = false;
         try
         {
-            string path = FilePath;
-            if (File.Exists(path) && new FileInfo(path).Length < MaxBytes && JsonSerializer.Deserialize<Stored>(File.ReadAllText(path)) is { } s)
+            using var stream = File.OpenRead(FilePath);
+            Span<byte> buffer = stackalloc byte[MaxBytes];
+            int length = stream.ReadAtLeast(buffer, MaxBytes, throwIfEndOfStream: false);
+            int bom = length >= 3 && buffer[0] == 0xef && buffer[1] == 0xbb && buffer[2] == 0xbf ? 3 : 0;
+            if (length < MaxBytes && JsonSerializer.Deserialize<Stored>(buffer[bom..length]) is { } s)
             {
                 if (VisualStyleRules.TryParse(s.Style, out var parsed)) style = parsed;
                 lowPoly = s.LowPoly == true;
-                if (s.Off is { Length: <= 64 } off) toggles = VisualStyleRules.Without(toggles, string.Join(',', off), new List<string>());
+                var off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (s.Off is { Length: <= 64 } disabled)
+                    off.UnionWith(string.Join(',', disabled).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                if (off.Contains("all")) toggles = VisualToggles.None;
+                else foreach (var part in Enum.GetValues<VisualPart>())
+                    if (off.Contains(VisualStyleRules.Word(part))) toggles = toggles.With(part, false);
                 if (s.On is { Length: <= 64 } on)
                     foreach (var word in on)
                         foreach (var part in Enum.GetValues<VisualPart>())
-                            if (string.Equals(VisualStyleRules.Word(part), word?.Trim(), StringComparison.OrdinalIgnoreCase) && (s.Off is null || Array.IndexOf(s.Off, word) < 0)) toggles = toggles.With(part, true);
+                            if (string.Equals(VisualStyleRules.Word(part), word?.Trim(), StringComparison.OrdinalIgnoreCase) && !off.Contains(VisualStyleRules.Word(part))) toggles = toggles.With(part, true);
             }
         }
-        catch (Exception) { /* a damaged file is the default */ }
-        _now = (style, toggles, lowPoly);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException) { /* unreadable settings use defaults */ }
+        _now = new Snapshot(style, toggles, lowPoly);
         return _now.Value;
     }
 
-    static void Save(VisualStyleOption style, VisualToggles toggles, bool lowPoly)
+    /// <summary>Updates and saves all visual choices in one write. An unchanged pending choice still retries the write.</summary>
+    public static void Restore(Snapshot snapshot)
     {
-        _now = (style, toggles, lowPoly);
+        bool changed = snapshot != Current;
+        if (changed) { _now = snapshot; _savePending = true; }
+        SaveNow();
+        if (changed) Changed?.Invoke();
+    }
+
+    /// <summary>Retries a pending write without advancing the page's Revert point.</summary>
+    public static void SaveNow()
+    {
+        if (!_savePending) return;
+        var (style, toggles, lowPoly) = Current;
         try
         {
             var off = new List<string>();
             var on = new List<string>();
             foreach (var part in Enum.GetValues<VisualPart>()) (toggles[part] ? on : off).Add(VisualStyleRules.Word(part));
             string path = FilePath;
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
             string tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(new Stored(VisualStyleRules.Word(style), off.ToArray(), on.ToArray(), lowPoly)));
             File.Move(tmp, path, overwrite: true);
+            _savePending = false;
+            LastSaveError = null;
         }
-        catch (Exception) { /* not saved: the choice still holds for this run */ }
-        Changed?.Invoke();
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            LastSaveError = "Could not write visual settings.";
+        }
     }
 
     /// <summary>Forget the in-memory values (tests).</summary>
-    public static void Reset() => _now = null;
+    public static void Reset() { _now = null; _savePending = false; LastSaveError = null; }
 }

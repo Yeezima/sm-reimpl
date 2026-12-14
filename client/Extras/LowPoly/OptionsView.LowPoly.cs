@@ -33,7 +33,7 @@ public sealed partial class OptionsView
             hint.Visible = show;
             row.TooltipText = show ? HintTip : Tip;
         }
-        row = new UiKit.MenuChoice("Low poly", OffOn, LowPolyState.Choice ? 1 : 0, i => { VisualSettings.LowPoly = i == 1; LowPolyState.ClearArg(); Hint(); _visualsRest?.Invoke(); }, Tip);
+        row = new UiKit.MenuChoice("Low poly", OffOn, LowPolyState.Choice ? 1 : 0, i => { VisualSettings.LowPoly = i == 1; LowPolyState.ClearArg(); Hint(); _visualsRest?.Invoke(); ReportVisualSaveError(); }, Tip);
         row.Name = "LowPolyRow";
         hint = UiKit.MenuText(UiText.Value("Suggested"), Steel.TextDim, clip: false);
         hint.Name = "LowPolySuggested";
