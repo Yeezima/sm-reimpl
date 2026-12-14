@@ -86,6 +86,8 @@ public partial class NetworkView
 
     partial void ExtrasOwnStrikeContact(PlayerState me, MeleeStep step) => MusouOwnStrikeContact(me, step);
 
+    partial void ExtrasDrawnAimTargets(System.Numerics.Vector3 origin, System.Numerics.Vector3 direction, float maxDistance, ref float? best) => MusouDrawnAimTargets(origin, direction, maxDistance, ref best);
+
     partial void ExtrasOwnShotEnd(WeaponSpec weapon, System.Numerics.Vector3 start, System.Numerics.Vector3 dir, ref float distance, ref bool enemy) => MusouOwnShotEnd(weapon, start, dir, ref distance, ref enemy);
 
     partial void ExtrasOwnShotContact(PlayerState me, WeaponSpec weapon, System.Numerics.Vector3 start, System.Numerics.Vector3 dir, System.Numerics.Vector3 end) => MusouOwnShotContact(me, weapon, start, dir, end);

@@ -239,8 +239,8 @@ public class LoadoutTests(ITestOutputHelper output)
 
         // Fall-off of the weapon in hand (x0.5 from 10 m to 20 m: 15 m gives x0.75).
         var falling = bare with { Weapons = [Rifle with { FallOffStart = 10f, FallOffEnd = 20f, FallOffEndMultiplier = 0.5f }, Pistol, Heavy] };
-        var far = ShootAt(falling, Tactical, 15f, pistol: false)!.Value;   // distance along the ray to the capsule: about 14.6 m
-        Assert.InRange(far.Distance, 14f, 15f);
+        var far = ShootAt(falling, Tactical, 15f, pistol: false)!.Value;   // distance to the capsule: about 14.6 m from the eye, 13.9 m from the muzzle (barrel-shots-1213: it counts from the muzzle)
+        Assert.InRange(far.Distance, 13.5f, 15f);
         Assert.Equal(10f * (1f - 0.5f * (far.Distance - 10f) / 10f), far.HealthDamage, 3);
         Assert.Equal(45f, ShootAt(falling, Tactical, 15f, pistol: true)!.Value.HealthDamage, 3);
     }

@@ -21,6 +21,7 @@ public class MeltaTests(ITestOutputHelper output)
     /// <summary>No shield and a deep health pool, so a hit's health damage is exactly 200 × its multiplier.</summary>
     static readonly SimConfig Config = new()
     {
+        BarrelShots = false,   // barrel-shots-1213: the cone's reach and fall-off from the camera-ray origin, as these numbers were set up (BarrelShotTests covers the cone from the muzzle)
         Weapons = [Melta, Sidearm], Classes = [new ClassLoadout("test - melta", 0, 1, []), new ClassLoadout("test - target", -1, 1, [])],
         HealthMax = 10000f, ShieldMax = 0f, HealthRegenDelay = 1e6f, MaxRewindTicks = 40,
     };
