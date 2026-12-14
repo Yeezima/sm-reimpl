@@ -635,7 +635,14 @@ public partial class NetworkView : Node3D
             _remoteCharging[state.PlayerId] = state.Charging;
         }
         _goneRemotes.Clear();
-        foreach (var id in _remotes.Keys) if (!seen.Contains(id)) _goneRemotes.Add(id);   // M40-T9: no per-frame LINQ or list
+        foreach (var id in _remotes.Keys)
+        {
+            if (seen.Contains(id)) continue;   // M40-T9: no per-frame LINQ or list
+            bool keepAbsent = false;
+            ExtrasKeepAbsent(id, ref keepAbsent);   // EXTRAS-HOOK added content (stims-1213 T4: an enemy hidden by his stealth field is hidden, not freed, so his return needs no rebuild)
+            if (keepAbsent) { _remotes[id].Visible = false; continue; }
+            _goneRemotes.Add(id);
+        }
         foreach (var gone in _goneRemotes)
         {
             _remotes[gone].QueueFree();
@@ -766,6 +773,12 @@ public partial class NetworkView : Node3D
     /// health bar for him. Nothing without added content.
     /// </summary>
     partial void ExtrasFoeHidden(PlayerState foe, ref bool hidden);
+
+    /// <summary>
+    /// Hook for added content (stims-1213 T4, Classic Extended's stealth field): remote player <paramref name="id"> is missing from the snapshot but should be kept (<paramref name="keep">): his
+    /// character is hidden instead of freed. Nothing without added content.
+    /// </summary>
+    partial void ExtrasKeepAbsent(int id, ref bool keep);
 
     /// <summary>Hook for added content: this view leaves the tree (weather: its static link to the lighting grade and the F6 panel is cleared).</summary>
     partial void ExtrasExit();

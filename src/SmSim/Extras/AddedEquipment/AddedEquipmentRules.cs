@@ -15,8 +15,8 @@ namespace SmSim.Extras.AddedEquipment;
 /// </summary>
 public static class AddedEquipmentRules
 {
-    /// <summary>The frame's rules version, in the config hash under the gate (raise it when a rule of the added equipment changes). 2: the smoke cloud's sight rules (stims-1213 T3).</summary>
-    public const uint Version = 2;
+    /// <summary>The frame's rules version, in the config hash under the gate (raise it when a rule of the added equipment changes). 2: the smoke cloud's sight rules (stims-1213 T3); 3: the stealth field's rules (T4).</summary>
+    public const uint Version = 3;
 
     /// <summary>The smoke grenade's item name (ours; the <c>_mp_eq_</c> stem keeps the bot presets' name match usable).</summary>
     public const string SmokeName = "sr_mp_eq_smoke_grenade";
