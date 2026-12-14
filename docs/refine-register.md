@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5270 spec table rows: **4004 tagged**, 825 not tagged (read from data with high confidence), 441 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
+Scanned 5271 spec table rows: **4005 tagged**, 825 not tagged (read from data with high confidence), 441 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 635 | 559 | 474 | 171 | 12 |
+| Movement (critical) | 636 | 559 | 475 | 171 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,14 +53,14 @@ Scanned 5270 spec table rows: **4004 tagged**, 825 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4004** | 3667 | 2651 | 1210 | 37 |
+| **All areas** | **4005** | 3667 | 2652 | 1210 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
 | kind: ours | 2720 |
-| confidence: medium | 1340 |
+| confidence: medium | 1341 |
 | confidence: low | 1191 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (635)
+### Movement (gameplay-critical) (636)
 
 *Spec section: Extracted parameters*
 
@@ -655,6 +655,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-6C8EE467` | Effects kept | every effect whose name holds a whole word of: grenade(s), frag, explosion, explode, blast, detonation, pickup, capture, seize, beam, flamer, flame, melta, krak (the smoke grenade's cloud as part of its grenade); a charging glow (`*innate*` or `*idle*` with… (name words) | kind: ours; notes: provisional | brief (gameplay essentials), owner ("Keep hit sparks") | Effects kept: compare with SM1 by feel or video. Ours: every effect whose name holds a whole word of: grenade(s), frag… | ☐ |
 | `R-3B09AA10` | Effects dropped | every ambient map effect; effects with a whole word of: smoke, shell, casing(s), debris, dust, steam, drip(s), ember(s), ash, chunk(s), rubble, mist, puff, blood, gore, eye(s), idle, innate, led, lingering, fog, drool, sand, leaves, ambient (weapon smoke… (name words) | kind: ours; notes: provisional | owner ("drop what costs most", "nothing that clashes") | Effects dropped: compare with SM1 by feel or video. Ours: every ambient map effect; effects with a whole word of: smoke, shell… | ☐ |
 | `R-8E9293CC` | Mesh work a frame | at most 6 ms of conversion a frame (map pieces after the load, the full meshes drawn meanwhile; models drawn later as the twice-a-second walk finds them); one mesh is never split, so a new model's first uncached mesh can take longer (ms) | kind: ours; notes: provisional | ours | Mesh work a frame: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: at most 6 ms of conversion a frame (map pieces after the load, the… | ☐ |
+| `R-62BA4915` | Measured cost (B1) | GPU per frame, today / today with the low-poly lighting rules only / low poly: Manufactorum 6.20 / 2.19 / 1.40 ms, Prison Yard 2.65 / 1.65 / 1.15 ms (RTX 3070, Forward+, about 2565 x 1415 3D pixels, Medium lighting, MSAA 4x + SMAA, fixed observer tours… (ms) | confidence: medium | measured | Measured cost (B1): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: GPU per frame, today / today with the low-poly lighting rules only /… | ☐ |
 
 *Spec section: Ammunition and grenade drops (fidelity gap 1, used by the simulation; protocol 26)*
 
