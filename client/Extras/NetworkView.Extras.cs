@@ -11,7 +11,7 @@ namespace SmClient;
 /// <summary>
 /// The networked view's frame hook for added content (docs/added-content.md): the one implementation of <see cref="ExtrasFrame"/>, a dispatcher. Once a frame it
 /// drains the envelope queue (<c>GameClient.TakeExtras</c>) exactly once and hands each section to the feature that owns its tag (the loyalist barks: 2;
-/// Musou: 3 to 6; Musou Mode: 7 to 15); a section of a tag nobody here owns (gore's 1, a newer build's) is counted and skipped. Then each feature's frame runs, in a fixed
+/// Musou: 3 to 6; Musou Mode: 7 to 15; the laser sight: 53); a section of a tag nobody here owns (gore's 1, a newer build's) is counted and skipped. Then each feature's frame runs, in a fixed
 /// order; each returns at once unless its flag is set in the match's config.
 /// </summary>
 public partial class NetworkView
@@ -29,6 +29,9 @@ public partial class NetworkView
         if (_client is { Status: ClientStatus.Connected } client)
             foreach (var section in client.TakeExtras())
             {
+                bool laser = false;
+                LaserSightEnvelope(section, ref laser);   // the lascannon laser sight (client/Extras/LaserSight): tag 53
+                if (laser) continue;
                 bool weather = false;
                 WeatherEnvelope(section.Tag, section.Payload, ref weather);   // weather (client/Extras/Weather): tag 48
                 if (weather) continue;
@@ -55,6 +58,7 @@ public partial class NetworkView
         StreakWarfrontFrame();   // gore-streak: Warfront's streak prewarm before the first hit (Extras/Gore/NetworkView.WarfrontStreak.cs)
         SpearPoseFrame(me, others, delta);   // Musou's power spear: its clips between strikes, the fades and the spear on the hands (Musou/Arsenal/Spear/NetworkView.SpearPose.cs)
         if (_config is { } executionsConfig && executionsConfig.Extras.HasFlag(ContentExtras.Executions)) ExecutionsFrame(me, others, delta);   // EXECUTIONS-HOOK: the paired animation, camera, HUD prompt and shield shell (X5, X6)
+        LaserSightFrame(me, others);   // the lascannon laser sight (client/Extras/LaserSight; Classic Extended and Warfront only): after the camera and the weapons are placed
     }
 
     // ---- Executions (docs/added-content.md section 13): X5 and X6 implement these in client/Extras/Executions/; each call above is marked // EXECUTIONS-HOOK. ----
@@ -153,5 +157,6 @@ public partial class NetworkView
         MapmakerExit();
         WeatherExit();
         VentMoveExit();
+        LaserSightExit();
     }
 }

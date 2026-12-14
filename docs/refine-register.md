@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5199 spec table rows: **3941 tagged**, 823 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 979 rows of the changes document.
+Scanned 5207 spec table rows: **3947 tagged**, 825 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 980 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 608 | 533 | 474 | 145 | 12 |
+| Movement (critical) | 614 | 539 | 479 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,27 +53,27 @@ Scanned 5199 spec table rows: **3941 tagged**, 823 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3941** | 3605 | 2629 | 1171 | 37 |
+| **All areas** | **3947** | 3611 | 2634 | 1171 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2661 |
-| confidence: medium | 1327 |
-| confidence: low | 1182 |
+| kind: ours | 2667 |
+| confidence: medium | 1330 |
+| confidence: low | 1184 |
 | notes: ours | 519 |
 | kind: interpretation | 497 |
 | notes: estimate | 474 |
 | kind: estimate | 285 |
 | confidence: none (low) | 120 |
-| kind: provisional | 114 |
+| kind: provisional | 116 |
 | notes: provisional | 91 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
 | section: provisional | 37 |
+| kind: approximation | 36 |
 | notes: interpretation | 35 |
-| kind: approximation | 34 |
 | section: placeholder | 34 |
 | notes: user's knowledge | 33 |
 | notes: open question | 26 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (608)
+### Movement (gameplay-critical) (614)
 
 *Spec section: Extracted parameters*
 
@@ -430,6 +430,17 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-FE4FC5E2` | Contact flash (treatment B) | own hits only; a billboard at the contact, radius 1.5 % of the viewport height, world clamp 0.08..0.6 m; 0.05 s full + 0.05 s fade; armour (255, 235, 180), flesh (255, 40, 24), breaking white-gold fading to red. Review F3 (2026-12-02, B a default): a pool of… (%, m, s, RGB) | kind: ours; confidence: low | ours; the data's own one-frame flashes last 0.05 s | Contact flash (treatment B): compare with SM1 by feel or video. Ours: own hits only; a billboard at the contact, radius 1.5 % of the… | ☐ |
 | `R-53B4BA19` | Borrowed sparks (Classic Extended) | a dormant fallback: a strike whose own hit container has no armour contact effect borrows the nearest later combo step's of the same weapon (up to 4 steps on; a heavy strike with none in its chain then the light chain's); steps 1-based as… (steps) | kind: ours; confidence: medium | owner 2026-12-02; a deliberate change, dormant since fix 6 (lead 44, 2026-12-02) | Borrowed sparks (Classic Extended): compare with SM1 by feel or video. Ours: a dormant fallback: a strike whose own hit container has no armour… | ☐ |
 | `R-8704CEC2` | Break tick (treatment B) | `play_armor_break` to the shooter, -12 dB, once per break (an own predicted or reported break) (dB) | kind: ours; confidence: low | original asset loaded; use and level ours | Break tick (treatment B): compare with SM1 by feel or video. Ours: play_armor_break to the shooter, -12 dB, once per break (an own… | ☐ |
+
+*Spec section: Added content: Lascannon laser sight (barrel-shots-1213 T4; Classic Extended and Warfront; server and client; envelope tag 53, no protocol, extras-wire or config-hash change; --no-laser-sight)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-6D98C62B` | Laser sight: where it ends | where the lascannon's shot would land under the shot's own rule: under barrel shots `BarrelShots.WeaponRay` (crosshair picks who, barrel picks cover): a blocked barrel ends on its cover, else the crosshair ray's first body, else its first level stop (props… (m) | kind: ours; confidence: medium | owner: "paints where the shot will land" | Laser sight: where it ends: compare with SM1 by measuring on a flat spot of the same map. Ours: where the lascannon's shot would land under the shot's own rule:… | ☐ |
+| `R-D1FFC7FB` | Laser sight: own laser | computed every frame from the frame's crosshair ray and the drawn players (no latency); the server's end for the same input agrees except for the drawn-versus-server body positions | kind: ours; confidence: medium | plan section 9 | Laser sight: own laser: compare with SM1 by feel or video. Ours: computed every frame from the frame's crosshair ray and the drawn… | ☐ |
+| `R-99E12FA0` | Laser sight: other players' lasers | the server sends, every tick a living connected player holds a lascannon, the end relative to his position for the input it applied last (`peer.LastApplied`, other players as they stand now), 9 bytes per holder (u16 player, 3 x i16 in 1/32 m, u8 kind), plus… (B, ticks) | kind: ours; confidence: medium | plan section 9 | Laser sight: other players' lasers: compare with SM1 by feel or video. Ours: the server sends, every tick a living connected player holds a… | ☐ |
+| `R-90D3DED6` | Laser sight: beam start and re-trace | the beam leaves the drawn muzzle (the weapon's muzzle marker); the client re-traces from there toward the end against its drawn level and drawn players (not the holder) and stops at the first hit, capped at the end; for a body end up to 0.6 m past it (the… (m) | kind: ours; kind: provisional; kind: approximation; confidence: low | plan section 9 | Laser sight: beam start and re-trace: compare with SM1 by measuring on a flat spot of the same map. Ours: the beam leaves the drawn muzzle (the weapon's muzzle marker); the… | ☐ |
+| `R-F68FC7B2` | Laser sight: look | green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide, never under 1.2 px on screen, opacity 0.35; a dot 0.04 m square, never under 3 px, bright centre (0.6, 1, 0.6), with a soft halo 3x its size at opacity 0.35, 0.02 m off the surface toward… (m, px, opacity) | kind: ours; kind: provisional; kind: approximation; confidence: low | owner: "the laser is green", card "Thin beam + dot"; sizes ours | Laser sight: look: compare with SM1 by feel or video. Ours: green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide… | ☐ |
+| `R-BB1F6997` | Laser sight: off switch | `--no-laser-sight` on a client: that client draws no laser (presentation only; the server still sends). The faithful profile (`--content faithful`) has none at all | kind: ours | plan section 9 | Laser sight: off switch: compare with SM1 by feel or video. Ours: --no-laser-sight on a client: that client draws no laser… | ☐ |
 
 *Spec section: No firing while sprinting (sim/no-fire-while-sprinting; protocol 51, no wire change)*
 
@@ -6863,6 +6874,12 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|---|
 | `C-0AECC519` | Plasma vent during moves, Fire during a vent, the vent pose (plasma-vent-1206, owner 2026-12-05: "no separate vent stance or animation", "you cannot vent while firing", "no delay after firing to vent") | the graph's vent state leaves on the evade and on Fire; the vent blends `SM_Plasma_Vent`'s clips over the locomotion | the vent only while standing, walking, aiming or sprinting; every move, Fire, melee, a throw, a switch and a reaction stop it; the vent clips over the upper body | the vent starts and runs on in every move (roll, hops, jump-pack phases, the charge, a ledge charge; an overheat's automatic vent in the air too), the move unchanged; Fire does not end it and fires nothing until it ends; a held trigger (a held plasma charge too: its Reload press does not cut it) blocks its start, and… | "Added content: vent anywhere, no vent pose" | Plasma vent during moves, Fire during a vent, the vent pose…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the graph's vent state leaves on the evade and on Fire; the vent… | ☐ |
+
+#### Lascannon laser sight (`Extras/LaserSight`, barrel-shots-1213 T4; Extended and Warfront; a profile check, no flag)
+
+| ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|---|
+| `C-0A6FF68E` | A green laser sight on the lascannon (owner 2026-12-13: "i want the lascannon to have a laser sight that points directly out of the center of the barrel. it paints where the shot will land before it lands, and anyone in the game can see it. the laser is green."; cards "Always while held", "Thin beam + dot", "All… | no laser sight | none | a thin green beam from the drawn muzzle and a bright green dot where the shot would land under the barrel rule (crosshair picks who, barrel picks cover), always while a lascannon is in hand, seen by every player but not through walls; the own laser from the own camera each frame, other players' from the server… | spec "Added content: Lascannon laser sight" | A green laser sight on the lascannon (owner 2026-12-13: "i…: compare with SM1 by feel or video. Ours: no laser sight. | ☐ |
 
 ### Deliberate changes (owner's decisions)
 
