@@ -364,7 +364,7 @@ public partial class NetworkView
     {
         var w = FxWeapon(EffectsWargear(_client!.PlayerId, weapon.Name));   // the shooter's side may pick the effects (added content: the Havoc's autocannon)
         if (w is null) return;
-        var (end, hit, surface, normal, dir, victim) = TraceOwn(me, weapon, nth, of);
+        var (end, hit, surface, normal, dir, victim) = TraceOwn(me, weapon, nth, of, stage);
         var endG = ToGodot(end);
         var dirG = DirToGodot(dir).Normalized();
         var normalG = DirToGodot(normal).Normalized();
@@ -372,13 +372,14 @@ public partial class NetworkView
         var start = _traceOwnStart;
         if (BulletProbe && hitScan && MuzzleWorld(_client!.PlayerId) is { } muzzle)
             BulletProbeShot("own", _client.PlayerId, weapon.Name, start, dir, end, ToGame(muzzle.Position), RemoteShotOrigin(me), Combat.EyePosition(me, _config!), $"; camera drawn {V(ToGame(_camera!.GlobalPosition))} rebuilt {V(_rebuiltCamera)}, aim blend {_aimBlend:F2}, pitch {me.Pitch:F3} view {_pitch:F3}");
+        BarrelProbeOwn(me, weapon, w, start, end, hit, victim);   // barrel-shots-1213: --bullet-probe's sim muzzle against the drawn one, the blocked flag and the marker
         if (BarrelProbe && BarrelCanLaunch(weapon)) GD.Print($"barrel-probe: own shot of {weapon.Name} ({weapon.Delivery}), muzzle {(FxPlace(_client!.PlayerId, w.MuzzleMarker) is null ? "none" : "found")} marker '{w.MuzzleMarker}'");
         if (BarrelCanLaunch(weapon) && FxPlace(_client!.PlayerId, w.MuzzleMarker) is { } ownMuzzle) BarrelNoteShot(_client.PlayerId, index, start, ownMuzzle.Position);   // fx/barrel-origin
         OwnBallLaunch(index, stage, start, dir, end, victim >= 0);   // stream B (only a shot whose stage launches a plasma projectile): the own plasma ball leaves on the release frame (NetworkView.OwnBall.cs)
         FxShot(_client!.PlayerId, weapon, w, index, stage, endG, hit, surface, normalG, dirG, Combat.EyePosition(me, _config!), own: true, victim, ArmourUpForHit(hit, victim, own: true, OwnHitArmoured(victim, book: HitStruckRules.OwnShotBooks(weapon.Delivery))),   // protocol 22: the last hit report on this victim; review F2: only a hit-scan shot books
                hitScan ? ToGodot(start) : null, hitScan ? dirG : null);
         ExtrasOwnShotContact(me, weapon, start, dir, end);   // EXTRAS-HOOK: the contact on an added mode's enemy (Musou Mode: the flesh impact and the hit sound on the shot frame)
-        if (hitScan) PredictOwnHit(me, weapon, victim, hit);   // net/responsive: the hit marker and confirmation on the shot frame (NetworkView.Responsive.cs)
+        if (hitScan && !_traceOwnBlocked) PredictOwnHit(me, weapon, victim, hit);   // net/responsive: the hit marker and confirmation on the shot frame (NetworkView.Responsive.cs); barrel-shots-1213: none for a blocked barrel
     }
 
     /// <summary>An added mode's own enemies on the own shot's ray: <paramref name="distance"/> shortened to the nearest one before it, <paramref name="enemy"/> set (Musou Mode, combat feel 2026-11-09).</summary>
@@ -404,36 +405,74 @@ public partial class NetworkView
     /// <summary>The origin of the last <see cref="TraceOwn"/> (game space).</summary>
     Num.Vector3 _traceOwnStart;
 
+    /// <summary>Whether the last <see cref="TraceOwn"/> was a blocked barrel (barrel-shots-1213: the shot hit the cover at the barrel; no predicted hit marker).</summary>
+    bool _traceOwnBlocked;
+    /// <summary>The sim muzzle of the last <see cref="TraceOwn"/> under barrel shots (game space; --bullet-probe), or null.</summary>
+    Num.Vector3? _traceOwnMuzzle;
+
     /// <summary>
     /// Where the own shot goes, for the effects: the same ray the shot is sent along (the camera's for a human, the aim for a bot) against the level's
     /// weapon collision and the other players' hit shapes as drawn; the point, what it hit, the level triangle's surface, the surface normal facing the
     /// shooter and the direction. The server's answer decides the damage; this is only the picture.
+    /// <para>
+    /// barrel-shots-1213 (<see cref="BarrelShots"/>, while active): the shot is drawn from the muzzle (<see cref="_traceOwnStart"/>). A blocked barrel (level collision between the eye and the muzzle,
+    /// or between the muzzle and the aim point) ends on the cover at <see cref="BarrelRay.BlockPoint"/> as a world hit with no victim, so no predicted hit marker shows (owner: "Hit the cover, no
+    /// mark"). Otherwise a hit-scan shot's victim and end lie along the crosshair ray as the server resolves them ("Crosshair picks who, barrel picks cover") and the direction runs from the muzzle to
+    /// that end; a projectile or cone shot runs along the barrel ray. With no sent input for the shot (a bot whose input the ring lost, <c>--no-bullets</c>), the input is rebuilt from the view
+    /// (<see cref="OwnShotFallback"/>).
+    /// </para>
     /// </summary>
-    (Num.Vector3 End, ShotHit Hit, int Surface, Num.Vector3 Normal, Num.Vector3 Dir, int Victim) TraceOwn(PlayerState me, WeaponSpec weapon, int nth = 0, int of = 1)
+    (Num.Vector3 End, ShotHit Hit, int Surface, Num.Vector3 Normal, Num.Vector3 Dir, int Victim) TraceOwn(PlayerState me, WeaponSpec weapon, int nth = 0, int of = 1, int stage = 0)
     {
         var c = _config!;
         Num.Vector3 start, dir;
-        if (!_bot && Spectate is null) { var (_, _, s0, d0) = CenterRayTarget(me, c); start = s0; dir = d0; }
+        Num.Vector3? cameraStart = null, cameraDir = null;
+        if (!_bot && Spectate is null) { var (_, _, s0, d0) = CenterRayTarget(me, c); start = s0; dir = d0; cameraStart = s0; cameraDir = d0; }
         else { start = Combat.EyePosition(me, c); dir = Combat.AimDirection(me.Yaw, me.Pitch); }
         dir = OwnSpreadDirection(me, dir, c);   // weapons/spread: the predicted shot's scatter, as the server draws it (NetworkView.Spread.cs)
         // feel/bullets: the ray the input of this shot really carried, by the server's rules (NetworkView.Bullets.cs); the camera of the frame before is the fallback.
-        if (BulletsOn && SentShotRay(me, c, nth, of) is { } sent) { start = sent.Origin; dir = sent.Direction; }
+        // barrel-shots-1213: under barrel shots a missing input is rebuilt from the view, so the picture still leaves the muzzle and still sees a blocked barrel.
+        var rays = (BulletsOn ? SentShotRay(me, c, stage, nth, of) : null) ?? OwnShotFallback(me, c, stage, cameraStart, cameraDir);
+        if (rays is { } sent) { start = sent.Origin; dir = sent.Direction; }
         _traceOwnStart = start;
+        _traceOwnBlocked = false;
+        _traceOwnMuzzle = rays?.Barrel?.Origin;
         float range = weapon.Delivery == DeliveryKind.Cone && weapon.Cone is { } cone ? cone.Length : weapon.MaxRange > 0f ? weapon.MaxRange : 100f;
+        if (rays is { Barrel: { Blocked: true } blocked } shot)
+        {
+            // The barrel is blocked: the shot hits the cover (a world hit at the crossing, that surface's material), nothing beyond and no marker.
+            _traceOwnBlocked = true;
+            var (surfaceAt, normalAt) = BlockedSurface(shot.From, blocked, c);
+            var toBlock = blocked.BlockPoint - blocked.Origin;
+            var blockDir = toBlock.LengthSquared() > 1e-6f ? Num.Vector3.Normalize(toBlock) : blocked.Direction;
+            if (normalAt is not { } n) n = -blockDir;
+            return (blocked.BlockPoint, ShotHit.World, surfaceAt, Num.Vector3.Dot(n, blockDir) > 0f ? -n : n, blockDir, -1);
+        }
         float best = range;
         ShotHit hit = ShotHit.None; int surface = -1; var normal = -dir; int victim = -1;
         if (weapon.Delivery == DeliveryKind.Raycast)
         {
+            // barrel-shots-1213: who a hit-scan shot hits lies along the crosshair ray (the server's rule); the picture's end is there and its line runs from the muzzle to it.
+            var whoStart = rays is { Barrel: not null } r ? r.AimOrigin : start;
+            var whoDir = rays is { Barrel: not null } r2 ? r2.AimDirection : dir;
+            Num.Vector3 Line(Num.Vector3 end) => rays is { Barrel: not null } && end - start is var l && l.LengthSquared() > 1e-6f ? Num.Vector3.Normalize(l) : dir;
             // M39: players and props a piercing shot passes (NetworkView.Pierce.cs); without penetration the same first hit as before.
-            var picture = PictureShot(start, dir, range, Pierces.Of(weapon, 0, upgrade => Pierces.HasUpgrade(c, me, upgrade)), c);
+            var picture = PictureShot(whoStart, whoDir, range, Pierces.Of(weapon, rays?.Barrel is null ? 0 : stage, upgrade => Pierces.HasUpgrade(c, me, upgrade)), c);
             float enemyAt = picture.EndDistance; bool enemy = false;
-            ExtrasOwnShotEnd(weapon, start, dir, ref enemyAt, ref enemy);   // EXTRAS-HOOK: an added mode's own enemies stop the drawn shot (Musou Mode's Orks, combat feel 2026-11-09)
-            if (enemy) return (start + dir * enemyAt, ShotHit.None, -1, -dir, dir, -1);
+            ExtrasOwnShotEnd(weapon, whoStart, whoDir, ref enemyAt, ref enemy);   // EXTRAS-HOOK: an added mode's own enemies stop the drawn shot (Musou Mode's Orks, combat feel 2026-11-09)
+            if (enemy) { var e = whoStart + whoDir * enemyAt; var ed = Line(e); return (e, ShotHit.None, -1, -ed, ed, -1); }
             if (picture.EndVictim is { } v)
-                return (start + dir * picture.EndDistance, picture.EndZone == HitZone.Head ? ShotHit.Head : ShotHit.Body, -1, -dir, dir, v.PlayerId);
+            {
+                var e = whoStart + whoDir * picture.EndDistance; var ed = Line(e);
+                return (e, picture.EndZone == HitZone.Head ? ShotHit.Head : ShotHit.Body, -1, -ed, ed, v.PlayerId);
+            }
             if (picture.Surface is { } s && _client?.Collision is { } level)
-                return (s.Point, ShotHit.World, level.Weapons.MaterialOf(s.Triangle), Num.Vector3.Dot(s.Normal, dir) > 0f ? -s.Normal : s.Normal, dir, -1);
-            return (start + dir * picture.EndDistance, ShotHit.None, -1, -dir, dir, -1);
+            {
+                var ed = Line(s.Point);
+                return (s.Point, ShotHit.World, level.Weapons.MaterialOf(s.Triangle), Num.Vector3.Dot(s.Normal, ed) > 0f ? -s.Normal : s.Normal, ed, -1);
+            }
+            var far = whoStart + whoDir * picture.EndDistance; var fd = Line(far);
+            return (far, ShotHit.None, -1, -fd, fd, -1);
         }
         if (_client?.Collision is { } world && world.Weapons.Raycast(start, dir, range) is { } wall)
         {
@@ -448,6 +487,22 @@ public partial class NetworkView
                 if (zone != HitZone.None && distance < best) { best = distance; hit = zone == HitZone.Head ? ShotHit.Head : ShotHit.Body; normal = -dir; surface = -1; victim = other.PlayerId; }
             }
         return (start + dir * best, hit, surface, normal, dir, victim);
+    }
+
+    /// <summary>
+    /// barrel-shots-1213: the surface a blocked barrel's shot hits (the server's <c>World.BlockedBarrel</c>): the level triangle on the eye-to-muzzle line, else on the muzzle-to-block-point line;
+    /// its material and normal, or -1 and null when neither line finds it.
+    /// </summary>
+    (int Surface, Num.Vector3? Normal) BlockedSurface(PlayerState from, BarrelRay ray, SimConfig c)
+    {
+        if (_client?.Collision is not { } level) return (-1, null);
+        var eye = Combat.EyePosition(from, c);
+        var line = ray.Origin - eye;
+        float length = line.Length();
+        if (length > 1e-4f && level.Weapons.Raycast(eye, line / length, length) is { } wall && wall.Distance < length) return (level.Weapons.MaterialOf(wall.Triangle), wall.Normal);
+        var cover = ray.BlockPoint - ray.Origin;
+        if (cover.Length() > 1e-4f && level.Weapons.Raycast(ray.Origin, Num.Vector3.Normalize(cover), cover.Length() + 1e-3f) is { } hit) return (level.Weapons.MaterialOf(hit.Triangle), hit.Normal);
+        return (-1, null);
     }
 
     void FxRemoteShot(ShotView shot)
@@ -477,7 +532,11 @@ public partial class NetworkView
             var trueDir = BulletPaths.DirectionTo(rebuilt, shot.End, Combat.AimDirection(shooter.Yaw, shooter.Pitch));
             rayOrigin = ToGodot(rebuilt);   // with --no-bullets only the debug rays use it
             if (BulletsOn) { origin = rebuilt; rayDir = dirG = DirToGodot(trueDir).Normalized(); normalG = -dirG; }
-            if (BulletProbe && FxPlace(shot.Shooter, w.MuzzleMarker)?.Position is { } m) BulletProbeRemote(shot, spec.Name, rebuilt, trueDir, ToGame(m), eye);
+            if (BulletProbe && FxPlace(shot.Shooter, w.MuzzleMarker)?.Position is { } m)
+            {
+                BulletProbeRemote(shot, spec.Name, rebuilt, trueDir, ToGame(m), eye);
+                BarrelProbeRemote(shooter, shot, spec.Name, rebuilt, ToGame(m));   // barrel-shots-1213: the rebuilt origin against the sim muzzle and the drawn one
+            }
         }
         if (shot.Hit == ShotHit.World && _client?.Collision is { } world)
         {

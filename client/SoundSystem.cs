@@ -66,7 +66,9 @@ public sealed class SoundEmitter
     /// grenade-reliability-1214 (every mode): a grenade's own loop (<c>NetworkView.SoundProjectiles</c>; rules in <see cref="KeptLoopRules"/>). Its voices are never stolen by another sound, take no part in the
     /// instance limits (neither as a newcomer nor as a victim of another sound's limit) and wait up to <see cref="KeptLoopRules.MaxLate"/> for their decode; at the cap
     /// it takes a player from the lowest-priority voice whatever its own priority. Under Classic PvP's always-start pool (every new sound starts) it is never the voice cut at a full pool
-    /// (<see cref="EndingVictim"/> passes over it). Past its attenuation it waits virtual as every loop does. False everywhere else (and with <c>--old-grenade-reliability</c>).
+    /// (<see cref="EndingVictim"/> passes over it). Its range is the data's as for every voice: an infinite loop (loop count 0) waits virtual past its attenuation, any other voice (the frag trails' one-shot
+    /// picks of their continuous containers) is culled when it starts out of range, reported <see cref="KeptVoiceFate.OutOfRange"/>, and the container's next pick tries again. False everywhere else (and with
+    /// <c>--old-grenade-reliability</c>).
     /// </summary>
     public bool KeepLoop;
     /// <summary>musou/soundscape-tuning (Musou Mode only): the far war's emitters; their voices take <see cref="SoundSystem.BackgroundDb"/> (the duck under close combat). False everywhere else.</summary>
@@ -1206,7 +1208,7 @@ public partial class SoundSystem : Node
         if (!Audible(a))
         {
             if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; if (!v.Is3D) ThresholdCulls++; FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.OutOfRange); }
-            if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, v.LoopCount == 0 ? KeptVoiceFate.Virtual : KeptVoiceFate.Failed);
+            if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, KeptLoopRules.Unstarted(v.LoopCount == 0, audible: false));   // review N2: a far start is out of range, not failed
             return;
         }
         // Only a voice that will really start takes part in the instance limits (an inaudible one must not evict an audible one).
@@ -1214,7 +1216,7 @@ public partial class SoundSystem : Node
         if (!Acquire(a))
         {
             if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.StealFail); }
-            if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, v.LoopCount == 0 ? KeptVoiceFate.Virtual : KeptVoiceFate.Failed);
+            if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, KeptLoopRules.Unstarted(v.LoopCount == 0, audible: true));
             return;
         }
         _active.Add(a);

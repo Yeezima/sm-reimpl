@@ -104,6 +104,41 @@ public static class WeatherFieldWrap
     public static float KeepAlpha(int index, float cut, float soft) => Math.Clamp((cut + 0.5f * soft - index) / soft, 0f, 1f);
 
 
+    // ---- weather-ground-1213: the canopy (WeatherCanopy) in the fields ----
+
+    /// <summary>A drop whose lowest point is less than this over its column's canopy (m) is not drawn at all (the shader collapses it off screen, so it costs no fill).</summary>
+    public const float CanopyClearM = 0.05f;
+    /// <summary>A canopy height lower than this means "not known" (the column's tile is not built, or it is outside the uploaded window): the drop is drawn as before the canopy.</summary>
+    public const float CanopyUnknown = -1e8f;
+
+    /// <summary>
+    /// The drop's alpha factor by its column's canopy (the shader's arithmetic): 0 when its lowest point <paramref name="dropLow"/> is at or under <paramref name="canopy"/> + <see cref="CanopyClearM"/>, rising smoothly to 1 over
+    /// <paramref name="softM"/> above that, so rain lands on a roof, a ledge or the street and never shows under them. An unknown canopy keeps the drop (1).
+    /// </summary>
+    public static float CanopyFade(float dropLow, float canopy, float softM)
+    {
+        if (!(canopy > CanopyUnknown) || !float.IsFinite(dropLow)) return 1f;
+        float a = canopy + CanopyClearM;
+        return softM > 0f ? SmoothStep(a, a + softM, dropLow) : (dropLow > a ? 1f : 0f);
+    }
+
+    /// <summary>A ground-relative layer's drop height over its column's canopy (m): its seed and the field's vertical drift wrapped in the band (the grit's street-level band at every column). Pure.</summary>
+    public static float GroundBandY(float seedY01, float driftY, float band) => band > 0f ? Mod((double)seedY01 * band + driftY, band) : 0f;
+
+    /// <summary>
+    /// The offset (m, negative: under the camera) of a field box's bottom face from the camera for a box of <paramref name="height"/> m (weather-ground-1213: the boxes reach down to the ground below a ledge). The bottom sits
+    /// <paramref name="fadeM"/> (the face's fade) under the lowest canopy round the camera, so drops are full where they land, but never less than <paramref name="underM"/> under the camera (today's reach) and never so low that the box's
+    /// top would fall under <paramref name="topOverM"/> over the camera (the drawn top, cut there). A null lowest canopy (no map yet) takes <paramref name="underM"/>. Pure.
+    /// </summary>
+    public static float BoxBottomOffset(float? lowestUnderCamera, float height, float topOverM, float underM, float fadeM)
+    {
+        float deepest = topOverM - height;   // the lowest the bottom may go
+        float shallowest = -underM;
+        if (deepest > shallowest) deepest = shallowest;
+        float want = lowestUnderCamera is { } l && float.IsFinite(l) ? l - fadeM : shallowest;
+        return Math.Clamp(want, deepest, shallowest);
+    }
+
     static float Mod(double v, float size) => size > 0 ? (float)(v - Math.Floor(v / size) * size) : 0f;
 
     static float SmoothStep(float a, float b, float x)

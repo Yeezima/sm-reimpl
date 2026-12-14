@@ -195,11 +195,11 @@ public sealed partial class WeatherRig
     /// </summary>
     public const float FogSpriteWidthM = 9f, FogSpriteHeightM = 3.2f, FogSpriteSoftM = 3f, FogSpriteAlphaGain = 2.8f;
 
-    static void FogShape(CpuParticles3D? p, StandardMaterial3D? m, bool sprite)
+    static void FogShape(CpuParticles3D? p, ShaderMaterial? m, bool sprite)
     {
         if (p is null || m is null || p.Mesh is not QuadMesh q) return;
         q.Size = sprite ? new Vector2(FogSpriteWidthM, FogSpriteHeightM) : new Vector2(FogCardWidthM, FogCardHeightM);
-        m.ProximityFadeDistance = sprite ? FogSpriteSoftM : 3f;
+        WeatherGroundMaterial.SetProximity(m, sprite ? FogSpriteSoftM : 3f);
     }
 
     /// <summary>The splash's size (m, width and height of a spike) with the install's sprite; its base sits on the ground and it grows over its life as the original's splash beam does (0 to its length).</summary>
@@ -230,14 +230,11 @@ public sealed partial class WeatherRig
     }
 
     /// <summary>A CPU layer's texture: the role's sprite (its sheet as particle frames, a random frame per particle, turned up to <paramref name="angle"/> degrees either way) or the procedural one.</summary>
-    static void Sprite(StandardMaterial3D? m, CpuParticles3D? p, WeatherSprites.Role role, Texture2D fallback, float angle)
+    static void Sprite(ShaderMaterial? m, CpuParticles3D? p, WeatherSprites.Role role, Texture2D fallback, float angle)
     {
         if (m is null || p is null) return;
         var s = WeatherSprites.Of(role);
-        m.AlbedoTexture = s?.Texture ?? fallback;
-        m.ParticlesAnimHFrames = s?.TilesX ?? 1;
-        m.ParticlesAnimVFrames = s?.TilesY ?? 1;
-        m.ParticlesAnimLoop = false;
+        WeatherGroundMaterial.SetTexture(m, s?.Texture ?? fallback, s?.TilesX ?? 1, s?.TilesY ?? 1);   // weather-ground-1213: the ground layers' shader (the old material's particle frames, not looping)
         p.AnimOffsetMin = 0f;
         p.AnimOffsetMax = s is null ? 0f : 1f;
         p.AnimSpeedMin = p.AnimSpeedMax = 0f;

@@ -9,7 +9,8 @@ namespace SmClient;
 /// The install's own sounds for the W2 weather (weather W2; client only, presentation only, **ours**: the choice of events and their levels). Read from the owner's installed banks through the existing sound path
 /// (<see cref="SoundSystem.Post"/>); each one has a procedural fallback in <see cref="WeatherRig"/> when the bank has no such event, so a missing sound is a quieter storm, never a silent one:
 /// <list type="bullet">
-/// <item>Far thunder: <c>play_distant_explosions</c> (the stand-in for distant thunder) from a point 90 m away toward the wind's side, once per strike after its delay (<see cref="WeatherPlan.ThunderIn"/>), at -6 dB over its own level. A near strike is the rig's procedural crack.</item>
+/// <item>Thunder (weather-ground-1213): every strike's own generated roll (<c>WeatherThunderSynth</c>, the owner's approved recipe), rendered ahead on a worker and played by the rig after the strike's delay; the install's
+/// <c>play_distant_explosions</c> stand-in is no longer used for thunder (it stays the Ash Squall's warning rumble).</item>
 /// <item>Ash Squall: one <c>play_distant_explosions</c> at the start of the warning (the audible warning, -8 dB), and the grit loop <c>play_dust_loop</c> on the listener through the peak, at -10 dB (stopped as it clears).</item>
 /// <item>Wind: the Warfront battle bed already plays <c>play_wind_open</c> (Musou's bed); the squall's and the storm's gusts are procedural on top. Under cover (W4) the sheltered mix swaps in the install's <c>play_wind_closed</c>, or a tunnel wind (<c>play_wind_tunnels</c> and its likely spellings, the first the bank has) when the ceiling is low, at -10 dB over their own level, while the rig's own beds are cut and low-passed; the install's loop switches on when the shelter passes its midpoint and off when it falls back (a started loop has no gain control), the procedural beds crossfade smoothly. When the bank has none (or the post sounds nothing) the procedural fallback alone is the sheltered mix.</item>
 /// </list>
@@ -40,20 +41,19 @@ public partial class NetworkView
     /// <summary>Once a frame while the rig is up: the thunder that arrives now, the squall's warning and grit.</summary>
     void WeatherInstallSounds(WeatherState st, float intensity)
     {
-        if (_wxSoundId != st.Id) { WeatherInstallStop(fade: true); _wxSoundId = st.Id; _wxThunder = new WeatherThunderTracker(); _wxWarned = false; }
+        if (_wxSoundId != st.Id) { WeatherInstallStop(fade: true); _wxSoundId = st.Id; _wxThunder = new WeatherThunderTracker(); _wxWarned = false; _wxRig?.ClearThunder(); }   // recheck 3 T1: no roll of the old preset left in the cache
 
         WeatherClosedWind(st, intensity);
 
         // thunder: each strike's sound once, strictly in time order (the tracker ignores a step back of the 2 s state snap and a jump forward)
         if (st.Id == WeatherId.Thunderstorm)
         {
+            // weather-ground-1213 (the owner approved the generated rolls): each strike's roll is rendered ahead on a worker (the strikes are known from the clock) and played when its sound arrives; the install stand-in is dropped
+            if (_wxRig is not null) { _wxRig.PruneThunder(st.Elapsed); foreach (var ahead in WeatherPlan.ThunderIn(st.Elapsed, st.Elapsed + 7.0, st.Span)) _wxRig.PrefetchThunder(ahead); }
             foreach (var strike in _wxThunder.Step(st.Elapsed, st.Span))
             {
-                bool played = false;
-                if (!strike.Near) played = WeatherPostInstall(WxThunderEvent, WxFarThunderGainDb, ThunderPoint(strike.Seed), "far thunder");
-                if (!played) _wxRig?.PlayRumble(strike.Seed, strike.Near);
-                else _wxRig?.PlayRumble(strike.Seed, false, -12f);   // a quiet low layer under the install's own, so the roll never thins out
-                if (LogSound("weather")) GD.Print($"weather thunder: {(strike.Near ? "near (procedural)" : played ? "far via " + WxThunderEvent : "far (procedural)")} at {st.Elapsed:F1}s");
+                _wxRig?.PlayThunder(strike);
+                if (LogSound("weather")) { var (vdb, cents) = SmClient.Extras.Weather.WeatherThunderSynth.Variation(strike.Seed); GD.Print($"weather thunder: {(strike.Near ? "near" : "far")} roll at {st.Elapsed:F1}s, {strike.SoundDelay:F1} s after its strike (about {SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay):0} m), {SmClient.Extras.Weather.WeatherThunderSynth.DistanceDb(SmClient.Extras.Weather.WeatherThunderSynth.DistanceOf(strike.SoundDelay)) + vdb:+0.0;-0.0} dB {cents:+0;-0} cents{(_wxRig is { } r ? $"; last render {r.LastRenderMs:F0} ms, {r.LastRenderBytes / 1024} KB{(r.ThunderDropped > 0 ? $", {r.ThunderDropped} lost (late, failed or cache full when due)" : "")}{(r.ThunderEvicted > 0 ? $", {r.ThunderEvicted} evicted unplayed (harmless)" : "")}" : "")}"); }
             }
         }
 
@@ -95,14 +95,14 @@ public partial class NetworkView
     }
 
     /// <summary>Posts an install event once on a one-shot emitter at <paramref name="at"/>; false when the bank has no such event or nothing sounded (the caller falls back to the procedural sound).</summary>
-    bool WeatherPostInstall(string eventName, float gainDb, Vector3 at, string what)
+    bool WeatherPostInstall(string eventName, float gainDb, Vector3 at, string what, float pitchCents = 0f)
     {
         if (_sound is null || _audio is not { } audio || !audio.HasEvent(eventName)) return false;
         var emitter = new SoundEmitter { Position = at, OneShot = true, Label = "weather " + what };
         _wxOneShots.RemoveAll(e => !_sound.HasVoices(e));   // the ones whose voices ended are forgotten
         _wxOneShots.Add(emitter);
         gainDb += WeatherShelterMix.InstallThunderDb(_wxShelter.Level);   // W4: duller and quieter under cover
-        var play = _sound.Post(eventName, emitter, offset: new VoiceOffset(gainDb), once: true);
+        var play = _sound.Post(eventName, emitter, offset: new VoiceOffset(gainDb, pitchCents), once: true);
         bool ok = play is { Voices.Count: > 0 };
         if (LogSound("weather")) GD.Print($"weather sound: {what} via {eventName} voices {play?.Voices.Count ?? 0} at {gainDb:0} dB");
         return ok;

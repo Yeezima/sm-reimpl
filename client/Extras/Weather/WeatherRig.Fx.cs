@@ -42,10 +42,10 @@ public sealed partial class WeatherRig
         // ash (Ash Squall): the warning emitter sprinkles from the buildup, the dense one is the crosswind
         float ash = WeatherPlan.AshShare(st);
         bool warnOn = id == WeatherId.AshSquall && ash > 0.005f, mainOn = ash > 0.12f;   // the sparse emitter runs through the whole squall; the dense one adds to it at the peak
-        if (warnOn) _ashWarn ??= BuildFlakes(WeatherTrim.Count(Math.Max(AshWarnFloor, (int)(AshCount * 0.2f * QualityScale())), AshWarnFloor, Trim.Level));
+        if (warnOn) _ashWarn ??= BuildFlakes(WeatherTrim.Count(Math.Max(AshWarnFloor, (int)(AshCount * 0.2f * FlakeVolumeScale * QualityScale())), AshWarnFloor, Trim.Level));
         if (mainOn) _ashMain ??= BuildGrit(Count(AshCount, AshMainFloor));
-        float near = WeatherShelterMix.NearAlpha(Shelter);
-        bool cover = Shelter >= WeatherShelterMix.NearOffAbove;   // under cover no ash or ember falls near the player (the fade runs first, then the emitters stop)
+        float near = CanopyActive ? 1f : WeatherShelterMix.NearAlpha(Shelter);
+        bool cover = !CanopyActive && Shelter >= WeatherShelterMix.NearOffAbove;   // under cover no ash or ember falls near the player (the fade runs first, then the emitters stop); weather-ground-1213: with the canopy each column knows its own roof
         ConfigureFlakes(warnOn && !cover, ash, windDir, wind, near);
         ConfigureGrit(mainOn && !cover, ash, windDir, wind, near);
 
@@ -65,18 +65,20 @@ public sealed partial class WeatherRig
         }
 
         // thunder's cloud glow: a pale film on the sky only (a half dome behind the world); never the screen
-        float glowAlpha = 0f;
+        float glowAlpha = 0f, flash = 0f;
         if (id == WeatherId.Thunderstorm)
         {
             glowAlpha = WeatherPlan.GlowMaxAlpha * WeatherPlan.CloudGlow(st.Elapsed, st.Span);   // reduced: faint and slow
-            if (FullFlash) glowAlpha = Math.Max(glowAlpha, WeatherPlan.FullGlowMaxAlpha * WeatherPlan.FullFlash(st.Elapsed, st.Span));   // full: the brighter, quicker pulse
+            flash = FullFlash ? WeatherPlan.FullFlash(st.Elapsed, st.Span) : WeatherPlan.ReducedFlash(st.Elapsed, st.Span);   // weather-ground-1213: the split-second flash of each strike (softer with the reduced setting)
+            glowAlpha = Math.Max(glowAlpha, (FullFlash ? WeatherPlan.FullGlowMaxAlpha : ReducedSkyFlashAlpha) * SkyRendererScale * flash);   // the sky's flash a little gentler in Compatibility too (SkyCompatScale)   // the sky brightens with the flash
         }
         if (glowAlpha > 0.0005f) EnsureGlow();
         if (_glow is not null)
         {
             _glow.Visible = glowAlpha > 0.0005f;
-            if (_glowMaterial is not null) _glowMaterial.AlbedoColor = new Color(0.66f, 0.76f, 1f, glowAlpha);
+            if (_glowMaterial is not null) _glowMaterial.AlbedoColor = new Color(0.66f, 0.76f, 1f, 0f).Lerp(new Color(0.92f, 0.95f, 1f, 0f), Math.Clamp(flash, 0f, 1f)) with { A = glowAlpha };   // whiter at a strike
         }
+        UpdateBolt(flash);
 
         // wind bed
         bool windOn = wind > 0.02f;
@@ -104,7 +106,8 @@ public sealed partial class WeatherRig
         if (warn && _warnLabel is null) BuildWarning();
         if (_warnLabel is not null) _warnLabel.Visible = warn && !WarningHidden;   // Hide HUD hides the text (the squall itself goes on)
 
-        _fxActive = AshFalling || Embering || (_glow is { Visible: true }) || windOn || warn || (_thunderPlayers > 0);
+        PumpThunder(RealDt);
+        _fxActive = AshFalling || Embering || (_glow is { Visible: true }) || BoltLit || windOn || warn || (_thunderPlayers > 0) || ThunderPending;
     }
 
     int _thunderPlayers;
@@ -124,17 +127,18 @@ public sealed partial class WeatherRig
         foreach (var (p, _) in _rumbles) if (GodotObject.IsInstanceValid(p)) { p.Stop(); p.QueueFree(); }
         _rumbles.Clear();
         _thunderPlayers = 0;
+        ClearThunder();   // recheck 3 T1: a roll still rendering never starts after the stop
         _thunderFadeDb = 0f;
     }
 
-    /// <summary>A rumble of thunder from the procedural synth (a far one at <see cref="FarThunderDb"/>, a near one at <see cref="NearThunderDb"/>); rate-limited by the plan (strikes at least 6.5 s apart), and each player frees itself.</summary>
-    public void PlayRumble(uint seed, bool near, float extraDb = 0f)
+    /// <summary>A rumble of thunder from the procedural synth (a far one at <see cref="FarThunderDb"/>, a near one at <see cref="NearThunderDb"/>); the plan spaces strikes at least 0.4 s apart (a burst may overlap its rolls), and each player frees itself.</summary>
+    public void PlayRumble(uint seed, bool near, float extraDb = 0f, float pitchCents = 0f)
     {
         var bank = near ? (_nearThunder ??= new AudioStreamWav?[2]) : (_farThunder ??= new AudioStreamWav?[3]);
         int k = (int)(seed % (uint)bank.Length);
         var stream = bank[k] ??= WeatherSynth.Thunder(unchecked((uint)(k * 7919 + 13)), near);
         float baseDb = Math.Min(near ? NearThunderDb : FarThunderDb, (near ? NearThunderDb : FarThunderDb) + extraDb) + WeatherShelterMix.ThunderDb(Shelter);
-        var player = new AudioStreamPlayer { Name = near ? "ThunderNear" : "ThunderFar", Stream = stream, VolumeDb = baseDb + _thunderFadeDb, Bus = AcquireBus() };
+        var player = new AudioStreamPlayer { Name = near ? "ThunderNear" : "ThunderFar", Stream = stream, VolumeDb = baseDb + _thunderFadeDb, Bus = AcquireBus(), PitchScale = MathF.Pow(2f, Math.Clamp(pitchCents, -1200f, 1200f) / 1200f) };   // weather-ground-1213: each roll its own pitch
         AddChild(player);
         _thunderPlayers++;
         _rumbles.Add((player, baseDb));
@@ -174,7 +178,8 @@ public sealed partial class WeatherRig
     WeatherField BuildGrit(int amount)
     {
         var p = new WeatherField("AshSquall", WeatherField.Kind.Streak, Capacity(AshCount, AshMainFloor), amount, new Vector3(GritHalfWidthM * 2f, GritHalfHeightM * 2f, GritHalfWidthM * 2f), new Vector2(GritWidthM, GritLengthM), 0.6f, 1.4f, 1.0f, 0f, 0x6A11)
-        { Position = new Vector3(0f, GritMidOverCameraM, 0f) };
+        { Position = new Vector3(0f, GritMidOverCameraM, 0f), Canopy = Canopy };
+        p.SetGroundRelative(true);   // weather-ground-1213: the street-level band over each column's own ground (0 to 4.4 m), not round the camera
         SetStreak(p.Material, new Vector3(1f, -0.04f, 0f), new Color(AshR, AshG, AshB), 0.6f);
         AddChild(p);
         return p;
@@ -194,16 +199,23 @@ public sealed partial class WeatherRig
     /// <summary>The grit streaks' alpha now (selftest).</summary>
     public float GritAlpha => _ashMainMaterial?.GetShaderParameter("tint").AsColor().A ?? 0f;
 
-    /// <summary>Rain motion (series 37): the soft flakes' and the embers' wrapped boxes round the camera (m, full size; the old emitters' boxes) and their middles' heights over the camera (m).</summary>
-    public static readonly Vector3 FlakeBox = new(24f, 6f, 24f), EmberBox = new(44f, 10f, 44f);
+    /// <summary>
+    /// Rain motion (series 37): the soft flakes' and the embers' wrapped boxes round the camera (m, full size) and their middles' heights over the camera (m; the starting place: weather-ground-1213 moves the box's bottom to the
+    /// ground round the camera each frame, <see cref="PlaceBoxes"/>). Weather-ground-1213: the boxes are 16 m (was 6) and 20 m (was 10) tall so the ash and the embers reach the street below a ledge; the counts rise with the volume
+    /// (<see cref="FlakeVolumeScale"/>, <see cref="EmberCount"/>), so the density is today's.
+    /// </summary>
+    public static readonly Vector3 FlakeBox = new(24f, 16f, 24f), EmberBox = new(44f, 20f, 44f);
+    /// <summary>The flakes' count over the old 6 m box's (16 / 6).</summary>
+    public const float FlakeVolumeScale = 16f / 6f;
     public const float FlakeMidM = 0.5f, EmberMidM = 1.5f;
     /// <summary>Repair: the old flake emitter's life (s), which sets the share of flakes it kept near the player (<see cref="WeatherFieldWrap.EmitterShare"/>).</summary>
     public const float FlakeLifeSeconds = 3f;
 
     WeatherField BuildFlakes(int amount)
     {
-        var p = new WeatherField("AshWarning", WeatherField.Kind.Dot, Capacity(AshCount / 5, AshWarnFloor), amount, FlakeBox, new Vector2(AshFleckM, AshFleckM), 0.5f, 1.5f, AshNearFadeM, AshNearFullM, 0x6A12, grouped: true)
-        { Position = new Vector3(0f, FlakeMidM, 0f) };
+        var p = new WeatherField("AshWarning", WeatherField.Kind.Dot, Capacity((int)(AshCount / 5 * FlakeVolumeScale), AshWarnFloor), amount, FlakeBox, new Vector2(AshFleckM, AshFleckM), 0.5f, 1.5f, AshNearFadeM, AshNearFullM, 0x6A12, grouped: true)
+        { Position = new Vector3(0f, FlakeMidM, 0f), Canopy = Canopy };
+        p.SetCanopyShape(0.3f, AshFleckM * 0.75f);
         p.Material.SetShaderParameter("tint", new Color(AshR, AshG, AshB, 0.7f));
         AddChild(p);
         return p;
@@ -223,7 +235,8 @@ public sealed partial class WeatherRig
     WeatherField BuildEmbers()
     {
         var p = new WeatherField("Embers", WeatherField.Kind.Ember, Capacity(EmberCount, EmberFloor), Count(EmberCount, EmberFloor), EmberBox, new Vector2(0.16f, 0.16f), 0.5f, 1.4f, 0.01f, 0f, 0x6A13, grouped: true)   // sparse on purpose: about 4 in 100 m3 at High
-        { Position = new Vector3(0f, EmberMidM, 0f) };
+        { Position = new Vector3(0f, EmberMidM, 0f), Canopy = Canopy };
+        p.SetCanopyShape(0.3f, 0.12f);   // weather-ground-1213 (owner 2026-12-13: only the embers' ground and roof handling change): culled under their column's roof, down to the ground
         p.Material.SetShaderParameter("tint", new Color(1f, 0.62f, 0.25f, 0.8f));
         AddChild(p);
         return p;
