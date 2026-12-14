@@ -132,7 +132,7 @@ public partial class NetworkView
     OwnShotRays ShotRays(PlayerState from, PlayerInput input, SimConfig c, int stage)
     {
         var world = _client?.Collision;
-        var aimOrigin = Combat.ShotOrigin(from, input, c, world);
+        var aimOrigin = BarrelShots.AimOrigin(from, input, c, world);   // the aim ray's own cut under barrel shots (BarrelShots.AimOriginLimit), else Combat.ShotOrigin
         var aimDirection = Combat.ShotDirection(input, c, from);
         // barrel-shots-1213: the aim point is the crosshair ray's first stop among the level and the players as drawn, as the server's is among them as the shooter saw them (lag rewind).
         BarrelRay? barrel = BarrelShots.Active(c) && Loadouts.InHand(c, from) is { } weapon ? BarrelShots.WeaponRay(from, input, c, world, DrawnAimTargets, weapon, stage) : null;
@@ -152,8 +152,12 @@ public partial class NetworkView
             var (zone, distance) = Combat.HitShapes(origin, direction, other.Position, HitBodyAsDrawn(other), maxDistance, other.Yaw);   // fix/hitboxes: as drawn
             if (zone != HitZone.None && distance <= maxDistance && (best is null || distance < best)) best = distance;
         }
+        ExtrasDrawnAimTargets(origin, direction, maxDistance, ref best);   // EXTRAS-HOOK: an added mode's enemies as drawn (review B1: the server's ShotTargets has them too)
         return best;
     }
+
+    /// <summary>Added content: its own drawn targets on the own aim ray (<paramref name="best"/> shortened to the first met within <paramref name="maxDistance"/>). No-op without them.</summary>
+    partial void ExtrasDrawnAimTargets(Num.Vector3 origin, Num.Vector3 direction, float maxDistance, ref float? best);
 
     // ---- other players' shots ----
 

@@ -368,7 +368,7 @@ public static partial class UiKit
         {
             _hover = hover;
             // crosshair-1201: an OFF / ON switch draws its own words (greyed when disabled), so its live label stays hidden even when the row is disabled (it showed "ON ON" before)
-            _value.AddThemeColorOverride("font_color", _steel ? (_isSwitch ? Colors.Transparent : Disabled ? Steel.TextOff : hover || HasFocus() ? Steel.GoldHi : Steel.Text)
+            _value.AddThemeColorOverride("font_color", _steel ? (_isSwitch ? Colors.Transparent : Disabled ? Steel.TextOff : hover || HasFocus() ? Steel.GoldHi : IdleValueColour ?? Steel.Text)
                 : Disabled ? new Color(0.56f, 0.56f, 0.56f) : hover || HasFocus() ? White : MenuIdle);
             QueueRedraw();
         }
@@ -376,6 +376,9 @@ public static partial class UiKit
         // ---- the steel skin (ui/concept-redesign): the label in a column on the left, the value in a dark pill with arrows (or an OFF / ON switch) on the right ----
 
         bool _steel, _isSwitch, _hover, _backClick;
+        Color? _idleValue;
+        /// <summary>camera-flip-1213: the value's colour at rest instead of the steel rows' bone (the KEYBINDS mode pill: the bind values' white); gold under the focus as on every row.</summary>
+        public Color? IdleValueColour { get => _idleValue; set { _idleValue = value; Paint(false); } }
         /// <summary>The row wears the steel skin (<see cref="UseSteel"/>).</summary>
         public bool IsSteel => _steel;
         /// <summary>The value pill's rectangle in the row's own space (the focus glow hugs it).</summary>

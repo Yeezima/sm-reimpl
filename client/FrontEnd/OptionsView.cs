@@ -258,6 +258,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
         ShowTab(tab ?? StartTabFromArgs() ?? Tab);
         _tabs[Tab].FocusLater();
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--options-toast") >= 0) Apply();   // screenshot aid: the SETTINGS APPLIED chip
+        SmClient.ControlsView.FocusNodeLater(this);   // camera-flip-1213 screenshot aid: --focus-node <name> (e.g. FovShiftSlider)
     }
 
     /// <summary>Shows a tab's rows.</summary>
@@ -316,7 +317,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     {
         var back = _snapshot;
         // batch 11: the nickname reverts with the other options; whether the first-start prompt was asked is not an option and stays.
-        _services.UpdateSettings(x => x with { Options = back.Options with { NicknameAsked = x.Options.NicknameAsked }, FovDegrees = back.FovDegrees, MouseSensitivity = back.MouseSensitivity, ReduceMotion = back.ReduceMotion, ShowOthersEmblems = back.ShowOthersEmblems });
+        _services.UpdateSettings(x => x with { Options = back.Options with { NicknameAsked = x.Options.NicknameAsked }, FovDegrees = back.FovDegrees, FovCameraShift = back.FovCameraShift, MouseSensitivity = back.MouseSensitivity, ReduceMotion = back.ReduceMotion, ShowOthersEmblems = back.ShowOthersEmblems });
         RevertHud();
         ShowTab(Tab);
         _apply.FocusLater();
@@ -484,7 +485,12 @@ public sealed partial class OptionsView : UiKit.MenuPage
         grimeRow.Name = "AshfallGrimeRow";
         grimeRow.SetDisabled(grimeForced);
         Add(grimeRow);
-        Add(UiKit.FovRow(_services.Settings.FovDegrees, f => _services.UpdateSettings(x => x with { FovDegrees = f })));   // ui/fov-slider (ours)
+        // camera-flip-1213 (ours): FOV CAMERA SHIFT under FIELD OF VIEW; it rests (greyed, not focusable) while the field of view is the original one, where there is no shift. The value is kept.
+        UiKit.MenuSlider? shiftRow = null;
+        Add(UiKit.FovRow(_services.Settings.FovDegrees, f => { _services.UpdateSettings(x => x with { FovDegrees = f }); shiftRow?.SetDisabled(f <= 0f); }));   // ui/fov-slider (ours)
+        shiftRow = UiKit.FovShiftRow(_services.Settings.FovCameraShift, v => _services.UpdateSettings(x => x with { FovCameraShift = v }));
+        Add(shiftRow);
+        shiftRow.SetDisabled(_services.Settings.FovDegrees <= 0f);
         Add(new UiKit.MenuSlider("Brightness", GameOptions.MinBrightness, GameOptions.MaxBrightness, GameOptions.BrightnessStep, O.Brightness, Percent, v => Set(x => x with { Brightness = (float)v }), "BrightnessSlider", "A gamma curve over the whole picture. 100% leaves it untouched."));
         // ui/lighting-presets (the owner's request of 2026-11-06; ours, cosmetic): ten looks over the map's lighting, applied live (LightingGradeView); Faithful Remaster is today's look.
         Choice("Lighting preset", LightingPresets.Labels.Select(l => l.ToUpperInvariant()).ToArray(), (int)O.Lighting, i => Set(x => x with { Lighting = (LightingPresetChoice)i }),

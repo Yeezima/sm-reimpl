@@ -1419,15 +1419,17 @@ public static class Combat
     /// Where a shot, projectile, thrown item or melta cone leaves from (protocol 12; rules ours, spec/behavior.md): the eye
     /// moved by the input's <see cref="PlayerInput.ShotOrigin"/>, shortened to <see cref="SimConfig.MaxShotOriginOffset"/>;
     /// the eye itself when level weapon collision (<paramref name="world"/>) lies on the way from the eye to that point.
+    /// <paramref name="limit"/>: a cut in place of the body's (barrel-shots-1213: the aim ray's, <see cref="BarrelShots.AimOrigin"/>).
     /// </summary>
-    public static Vector3 ShotOrigin(PlayerState s, PlayerInput input, SimConfig c, CollisionWorld? world = null)
+    public static Vector3 ShotOrigin(PlayerState s, PlayerInput input, SimConfig c, CollisionWorld? world = null, float? limit = null)
     {
         var eye = EyePosition(s, c);
         var offset = input.Sanitized().ShotOrigin;
         float length = offset.Length();
         if (length < 1e-6f) return eye;
         var body = c.For(s.Class);   // a class body may carry its own cut (BodySpec.MaxShotOrigin: the Musou Dreadnought's)
-        float max = float.IsFinite(body.MaxShotOriginOffset) ? MathF.Max(0f, body.MaxShotOriginOffset) : 0f;
+        float cutAt = limit ?? body.MaxShotOriginOffset;
+        float max = float.IsFinite(cutAt) ? MathF.Max(0f, cutAt) : 0f;
         bool cut = length > max;
         if (cut) { offset *= max / length; length = max; }
         if (length < 1e-6f) return eye;

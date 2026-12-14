@@ -37,6 +37,10 @@ public partial class NetworkView
     /// <summary>The exploration camera's distance behind the character as a multiple of the data rig's (ours, owner decision 2026-10-30); <c>--camera-back f</c> (1 = the data's) tests other values.</summary>
     static readonly float CameraBackScale = OS.GetCmdlineUserArgs() is { } a && Array.IndexOf(a, "--camera-back") is int i and >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.CultureInfo.InvariantCulture, out float f) && f > 0f ? f : 1.3f;
     /// <summary><c>--fov deg</c> (test aid, ui/fov-slider): the horizontal field of view to use instead of the saved choice (a direct <c>--connect</c> run has no front end to load it); 0 = the data's look.</summary>
+    /// <summary>camera-flip-1213 test aid <c>--fov-shift f</c>: the FOV CAMERA SHIFT factor (0 to 3) instead of the saved one.</summary>
+    static readonly float? FovShiftOverride = OS.GetCmdlineUserArgs() is { } sa && Array.IndexOf(sa, "--fov-shift") is int si and >= 0 && si + 1 < sa.Length && float.TryParse(sa[si + 1], System.Globalization.CultureInfo.InvariantCulture, out float sv) ? FovMath.ClampShiftFactor(sv) : null;
+    /// <summary>camera-flip-1213 test aid <c>--shoulder left</c>: the match starts on the left shoulder (as after one press of the flip in Toggle mode; a press flips it back).</summary>
+    static readonly bool ShoulderLeftAtStart = OS.GetCmdlineUserArgs() is { } la && Array.IndexOf(la, "--shoulder") is int li and >= 0 && li + 1 < la.Length && la[li + 1].Equals("left", StringComparison.OrdinalIgnoreCase);
     static readonly float? FovOverride = OS.GetCmdlineUserArgs() is { } fa && Array.IndexOf(fa, "--fov") is int fi and >= 0 && fi + 1 < fa.Length && float.TryParse(fa[fi + 1], System.Globalization.CultureInfo.InvariantCulture, out float fv) ? fv : null;
     const string FallbackWeapon = "sm_mp_ranged_bolter";
 
@@ -211,12 +215,57 @@ public partial class NetworkView
     /// <summary>Hook for added content: the rig's camera offset, pivot and field of view for this frame (<paramref name="aimBlend"/>: 0 hip, 1 aimed) may be changed (Musou: the Dreadnought's data fields of view and a camera scaled to his size).</summary>
     partial void ExtrasRigCamera(PlayerState me, float aimBlend, float delta, ref System.Numerics.Vector3 cam, ref System.Numerics.Vector3 pivot, ref float fov, ref float fovRef);
 
+    /// <summary>Hook for added content (camera-flip-1213): set <paramref name="orbitalOwnsShared"/> when the orbital strike takes the pad inputs it shares with the shoulder flip (Warfront's war).</summary>
+    partial void ExtrasFlipPadShared(ref bool orbitalOwnsShared);
+
+    // ---- camera-flip-1213: the shoulder flip (owner 2026-12-13) ----
+
+    readonly ShoulderFlip _shoulder = new();
+    bool _shoulderStarted;
+    readonly List<string> _shoulderPadTaps = new();
+
+    /// <summary>From the pad's button events (<c>PadInputChanged</c>): a press of an input bound to the flip, read by the next <see cref="ShoulderFrame"/>.</summary>
+    void ShoulderPadPress(string code) { if (_shoulderPadTaps.Count < 8) _shoulderPadTaps.Add(code); }
+
+    /// <summary>
+    /// Once a frame, dead or alive (from <c>FollowCamera</c>; review S2): the Flip camera shoulder action (default C and D-pad left; Toggle or Hold, KEYBINDS) moves the camera to the other shoulder over <see cref="ShoulderFlip.BlendSeconds"/>.
+    /// Read while alive, with the mouse captured (keyboard) or the pad in play (controller). The side carries through death and respawn and goes back to the right at a new match (a match that
+    /// ended and starts again). In Warfront's war the pad inputs the orbital strike shares (D-pad left by default) are the strike's (<see cref="ExtrasFlipPadShared"/>).
+    /// </summary>
+    void ShoulderFrame(PlayerState me, float delta)
+    {
+        if (_client is null) return;
+        if (!_shoulderStarted)
+        {
+            _shoulderStarted = true;
+            if (ShoulderLeftAtStart) { _shoulder.Update(true, false, ShoulderFlip.BlendSeconds); _shoulder.Update(false, false, 0f); }
+        }
+        _shoulder.NoteMatch(_client.Match.State == MatchState.Ended, _client.Match.State == MatchState.None);
+        bool down = false;
+        if (!_bot && me.Alive && !PickerBusy)
+        {
+            if (MouseCaptured) down = ControlsInput.Held(GameAction.FlipShoulder) || ControlsInput.JustPressed(GameAction.FlipShoulder);
+            if (!down && _pad is { } pad && PadLive)
+            {
+                bool orbitalOwns = false;
+                ExtrasFlipPadShared(ref orbitalOwns);   // EXTRAS-HOOK: Warfront's war gives the shared pad inputs (D-pad left by default) to the orbital strike
+                var orbital = orbitalOwns ? ControlsInput.Bindings.Inputs(BindDevice.Controller, GameAction.OrbitalStrike).ToHashSet() : null;
+                down = ControlsInput.PadHeld(pad, GameAction.FlipShoulder, orbital is null ? null : orbital.Contains)
+                    || _shoulderPadTaps.Exists(code => orbital is null || !orbital.Contains(code));   // a tap pressed and released within one frame
+            }
+        }
+        _shoulderPadTaps.Clear();
+        _shoulder.Update(down, ControlsInput.Bindings.Mode(GameAction.FlipShoulder) == ActionMode.Hold, delta);
+    }
+
     static float Finite(float v, float fallback) => float.IsFinite(v) ? v : fallback;
 
     /// <summary>
     /// Places the camera by the original rig (see the class comment); false when this frame's curves are missing (the caller
     /// then uses the placeholder camera). Also updates the pitch range and mouse scale.
     /// </summary>
+    FovMath.OriginLimitHold _originLimitHold;   // barrel-shots-1213 review S10: the camera's held shot origin limit (FovMath.HoldOriginLimit)
+
     bool RigCamera(PlayerState me, float delta)
     {
         _lascannonScope = 0f;   // sim/lascannon-steady-zoom: recomputed below; never left stale when the rig returns early
@@ -335,8 +384,18 @@ public partial class NetworkView
         // camera/right-shoulder-fov (ours, owner 2026-11-02): a wider field of view draws the character nearer the crosshair, so the camera and its pivot sit further right (FovMath.CameraShift).
         // The view stays parallel, so the crosshair's ray moves with the camera and the converged shot (Converged) with it. A scope's zoom is not widened: no shift there.
         // The rig's place changes with the pitch and the evade curves, so the shift gives way where the ray would pass the server's shot origin limit.
-        float fovShift = FovMath.LimitShift(FovMath.CameraShift(fovScale) * (scoped ? 1f - w : 1f), cam.X, cam.Y * MathF.Sin(pitch) - (cam.Z - _config.EyeHeight) * MathF.Cos(pitch), _config.MaxShotOriginOffset - FovMath.OriginMargin);
-        cam.X += fovShift; pivot.X += fovShift;
+        // camera-flip-1213 (owner 2026-12-13): FOV CAMERA SHIFT scales the shift and its cap (1.00x: exactly the shift of before), and the Flip camera shoulder action mirrors the rig's sideways
+        // offsets to the left shoulder (ShoulderFrame); the shift then moves the camera further left, limited the same way on that side (FovMath.LimitShift's direction), so the crosshair's ray
+        // stays within the shot origin limit on both shoulders. During the 0.15 s blend the camera passes behind the head.
+        // barrel-shots-1213: the limit is the aim ray's (BarrelShots.AimOriginLimit: 2.0 m where the weapon in hand has a muzzle row, owner "Raise the limit"; else the body's 1.5 m), held over a
+        // moment without a row (a weapon switch, an empty hand) so the camera does not pop (review S10, FovMath.HoldOriginLimit).
+        float shoulder = _shoulder.Side, shoulderDir = shoulder < 0f ? -1f : 1f;
+        bool rowUnderRule = BarrelShots.Active(_config) && MuzzleTable.Row(_config, me) is not null;
+        float originLimit = FovMath.HoldOriginLimit(FovMath.CameraOriginLimit(rowUnderRule, BarrelShots.AimOriginLimit(me, _config), _config.MaxShotOriginOffset),
+            rowUnderRule || !BarrelShots.Active(_config), HashCode.Combine(me.Alive, me.Class, me.Team), ref _originLimitHold);
+        float fovShift = FovMath.LimitShift(FovMath.CameraShift(fovScale, FovShiftOverride ?? FovMath.ShiftFactor) * (scoped ? 1f - w : 1f), shoulderDir * cam.X, cam.Y * MathF.Sin(pitch) - (cam.Z - _config.EyeHeight) * MathF.Cos(pitch), originLimit - FovMath.OriginMargin, shoulderDir);
+        if (shoulder == 1f) { cam.X += fovShift; pivot.X += fovShift; }   // the right shoulder: the camera of before, to the bit
+        else { cam.X = shoulder * (cam.X + fovShift); pivot.X = shoulder * (pivot.X + fovShift); }
 
         // Character frame (X right, Y forward, Z up) rotated by the view's yaw about the feet, into Godot space.
         float sin = MathF.Sin(_yaw), cos = MathF.Cos(_yaw);
