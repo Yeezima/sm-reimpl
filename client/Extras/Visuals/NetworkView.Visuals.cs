@@ -34,10 +34,11 @@ public partial class NetworkView
         var live = VisualsState.Live;
         var viewport = GetViewport();
         VisualsViewport.Follow(viewport, VisualOverhaul.PartOn(VisualOverhaul.Part.Clarity));
-        if (_camera is null || live.Bits == 0) return;
+        if (_camera is null || (live.Bits == 0 && VisualsPlayerShots is null)) return;   // the player-shot aid keeps an empty rig under today's look too (its camera tick)
         _visualsRig = new VisualsRig(_camera, _camera.Environment ?? _environment, _sun, name, live, VisualsModels, VisualsProbeTick);
         AddChild(_visualsRig);
         _visualsRig.Begin(map, world);
+        if (VisualsPlayerShots is { } vps) GD.Print($"visuals player shots: armed ({string.Join(", ", vps)} m)");
         _vpsMap = map; _vpsWorld = world; _vpsClock = -1;
         if (PerfProbe.AbKey is "visuals" or "haze") VisualsAb.Build(PerfProbe.AbKey, _visualsRig, _camera, _environment, _sun, viewport);
     }
@@ -62,6 +63,10 @@ public partial class NetworkView
     double _vpsClock = -1;
     ulong _vpsLast, _vpsWaitNote;
     int _vpsStep = -1;
+    System.Numerics.Vector3 _vpsFeet, _vpsCam;
+    bool _vpsFound;
+    Vector3 _vpsSettleAt;
+    ulong _vpsSettleSince;
 
     static float[]? VisualsFloats(string name)
     {
@@ -69,16 +74,19 @@ public partial class NetworkView
         int i = Array.IndexOf(a, "--" + name);
         if (i < 0 || i + 1 >= a.Length) return null;
         var list = new List<float>();
-        foreach (var part in a[i + 1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        // ',' or ';' between the values; the line below shows what arrived (visuals-a1b: the aid's first runs never got the flag, a capture script's fault).
+        foreach (var part in a[i + 1].Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) && v > 0f) list.Add(v);
+        GD.Print($"visuals: --{name} '{a[i + 1]}' -> {(list.Count > 0 ? string.Join(", ", list) : "no value, ignored")}");
         return list.Count > 0 ? list.ToArray() : null;
     }
 
     /// <summary>
     /// Test aid <c>--visuals-player-shots 50,73,120</c> (observer only; with <c>--visuals-player-step s</c>, default 12): once the camera is placed and a
-    /// player is drawn, the free camera holds <c>s</c> seconds at each distance from the first drawn player, on the side of the map's control points (so the
-    /// player stands between the camera and the map's edge), raised a little, looking at the player's chest, the first of a fan of directions with a clear
-    /// line of sight in the weapon collision. With <c>--screenshot-every</c> it gives stills of a player in front of a hazed boundary wall.
+    /// player is drawn and has stood within 1 m for 3 s, the free camera holds <c>s</c> seconds at each distance from the first drawn player, on the side of the
+    /// map's control points (so the player stands between the camera and the map's edge), looking at the player's chest: the first of a fan of 20 directions,
+    /// each at three heights, with a clear line of sight in the weapon collision (held while the player stays within 3 m). With <c>--screenshot-every</c> and a
+    /// player placed by the wall (<c>--bot --bot-goal x,y</c>) it gives stills of a player in front of a hazed boundary wall. Works under today's look too.
     /// </summary>
     void VisualsPlayerShotTick()
     {
@@ -92,6 +100,13 @@ public partial class NetworkView
             return;
         }
         ulong now = Time.GetTicksMsec();
+        if (_vpsClock < 0)
+        {
+            // a1b: the series starts once the player has stood within 1 m for 3 s (a --bot-goal player walks to its place first)
+            var at = model.GlobalPosition;
+            if (_vpsSettleSince == 0 || at.DistanceTo(_vpsSettleAt) > 1f) { _vpsSettleAt = at; _vpsSettleSince = now; }
+            if (now - _vpsSettleSince < 3000) return;
+        }
         if (_vpsClock < 0) { _vpsClock = 0; _vpsLast = now; GD.Print($"visuals player shots: {string.Join(", ", shots)} m, {VisualsPlayerStep:0.#} s each"); }
         _vpsClock += (now - _vpsLast) / 1000.0; _vpsLast = now;
         int step = (int)(_vpsClock / VisualsPlayerStep);
@@ -106,19 +121,30 @@ public partial class NetworkView
         if (toward.LengthSquared() < 1f) toward = new(0f, 1f);
         toward = System.Numerics.Vector2.Normalize(toward);
         var target = feet + new System.Numerics.Vector3(0f, 0f, 1.4f);
-        System.Numerics.Vector3 cam = default;
-        bool found = false;
-        int[] fan = [0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 180];
-        foreach (int deg in fan)
+        System.Numerics.Vector3 cam;
+        bool found;
+        if (step == _vpsStep && System.Numerics.Vector3.Distance(feet, _vpsFeet) < 3f) (cam, found) = (_vpsCam, _vpsFound);   // held while the player stays put
+        else
         {
-            float r = deg * MathF.PI / 180f, c = MathF.Cos(r), sn = MathF.Sin(r);
-            var dir = new System.Numerics.Vector2(toward.X * c - toward.Y * sn, toward.X * sn + toward.Y * c);
-            var at = feet + new System.Numerics.Vector3(dir.X * d, dir.Y * d, 3f + d * 0.04f);
-            var ray = target - at;
-            float len = ray.Length();
-            var hit = _vpsWorld.Weapons.Raycast(at, ray / len, len - 1.5f);
-            if (hit is null) { cam = at; found = true; break; }
-            if (deg == fan[0]) cam = at;
+            // a1b: a fan of directions, each at three heights (low, raised, high), the first with a clear line of sight to the chest in the weapon collision
+            cam = default; found = false;
+            int[] fan = [0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 105, -105, 120, -120, 150, -150, 180];
+            float[] heights = [3f + d * 0.04f, 6f + d * 0.08f, 10f + d * 0.14f];
+            foreach (int deg in fan)
+            {
+                float r = deg * MathF.PI / 180f, c = MathF.Cos(r), sn = MathF.Sin(r);
+                var dir = new System.Numerics.Vector2(toward.X * c - toward.Y * sn, toward.X * sn + toward.Y * c);
+                foreach (float h in heights)
+                {
+                    var at = feet + new System.Numerics.Vector3(dir.X * d, dir.Y * d, h);
+                    var ray = target - at;
+                    float len = ray.Length();
+                    if (deg == fan[0] && h == heights[0]) cam = at;
+                    if (_vpsWorld.Weapons.Raycast(at, ray / len, len - 1.5f) is null) { cam = at; found = true; break; }
+                }
+                if (found) break;
+            }
+            _vpsFeet = feet; _vpsCam = cam; _vpsFound = found;
         }
         var gc = SpectateG(cam);
         var gt = SpectateG(target);

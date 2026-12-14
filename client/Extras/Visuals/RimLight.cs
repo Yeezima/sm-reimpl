@@ -6,7 +6,7 @@ namespace SmClient.Extras.Visuals;
 
 /// <summary>
 /// visuals-overhaul-1213: the enhanced look's subtle character rim light (owner's extras pick of 2026-12-13): a team-neutral white fresnel edge, added as
-/// the next pass of each armour piece's own material (the pieces <see cref="CharacterViewer.SetOverlay"/> covers: the model's direct mesh children), so
+/// the next pass of each armour piece's own material (the skeleton's mesh children marked as armour pieces, the ones <see cref="CharacterViewer.SetOverlay"/> covers), so
 /// the hit and break flashes (the overlay slot) keep working. Cut-out materials (alpha scissor) and pieces with a material override (stealth and
 /// the like) get none. <c>rim.amount</c> and <c>rim.power</c>; values are ours (provisional approximation). Taken off again by <see cref="Clear"/>.
 /// </summary>
@@ -40,9 +40,12 @@ public sealed class RimLight
     /// <summary>Gives the rim pass to every armour material of <paramref name="model"/> that has none yet.</summary>
     public void Cover(CharacterViewer model)
     {
-        foreach (var child in model.GetChildren())
+        // The armour pieces are mesh children of the model's skeleton, marked with CharacterViewer.ArmourMeta (AddPieces); the model's own direct
+        // children hold none (visuals-a1b defect 1: the first cut walked those and covered nothing).
+        if (model.Skeleton is not { } skeleton || !GodotObject.IsInstanceValid(skeleton)) return;
+        foreach (var child in skeleton.GetChildren())
         {
-            if (child is not MeshInstance3D mesh || mesh.Name == "Bones" || mesh.MaterialOverride is not null || mesh.Mesh is null) continue;
+            if (child is not MeshInstance3D mesh || !mesh.HasMeta(CharacterViewer.ArmourMeta) || mesh.MaterialOverride is not null || mesh.Mesh is null) continue;
             for (int i = 0; i < mesh.GetSurfaceOverrideMaterialCount(); i++)
             {
                 if (mesh.GetActiveMaterial(i) is not { } m || !_seen.Add(m.GetInstanceId())) continue;

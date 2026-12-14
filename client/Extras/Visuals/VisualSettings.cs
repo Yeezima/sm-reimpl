@@ -9,8 +9,9 @@ namespace SmClient.Extras.Visuals;
 /// <summary>
 /// The player's visual settings (visuals-overhaul-1213; client only, never on the wire, never in a config hash): the VISUAL STYLE choice and the toggles of
 /// the enhanced look's parts. Saved in <c>visual-settings.json</c> beside the client's other settings (the data root, as <c>weather-settings.json</c>);
-/// the file lists the parts turned OFF, so a part added later starts on. A missing, unreadable or hostile file reads as the default (DEFAULT, every
-/// part on) and is never written until a value changes. Changes take effect at the next map load.
+/// the file lists the parts turned OFF and the parts turned ON, so a part added later (in neither list) starts at its default. A missing, unreadable or
+/// hostile file reads as the default (DEFAULT, <see cref="VisualToggles.Defaults"/>: every part on but film grain and vignette, owner card 2026-12-14) and is
+/// never written until a value changes. Changes take effect at the next map load.
 /// </summary>
 public static class VisualSettings
 {
@@ -22,7 +23,7 @@ public static class VisualSettings
 
     static string FilePath => PathOverride ?? System.IO.Path.Combine(GameInstall.DataRoot, FileName);
 
-    sealed record Stored(string? Style, string[]? Off);
+    sealed record Stored(string? Style, string[]? Off, string[]? On = null);
 
     static (VisualStyleOption Style, VisualToggles Toggles)? _now;
 
@@ -33,7 +34,7 @@ public static class VisualSettings
         set { var (_, t) = Load(); Save(value, t); }
     }
 
-    /// <summary>The stored toggles (every part on by default).</summary>
+    /// <summary>The stored toggles (<see cref="VisualToggles.Defaults"/> until changed).</summary>
     public static VisualToggles Toggles => Load().Toggles;
 
     /// <summary>Whether one part is on (as stored).</summary>
@@ -49,7 +50,7 @@ public static class VisualSettings
     {
         if (_now is { } now) return now;
         var style = VisualStyleOption.Default;
-        var toggles = VisualToggles.All;
+        var toggles = VisualToggles.Defaults;
         try
         {
             string path = FilePath;
@@ -57,6 +58,10 @@ public static class VisualSettings
             {
                 if (VisualStyleRules.TryParse(s.Style, out var parsed)) style = parsed;
                 if (s.Off is { Length: <= 64 } off) toggles = VisualStyleRules.Without(toggles, string.Join(',', off), new List<string>());
+                if (s.On is { Length: <= 64 } on)
+                    foreach (var word in on)
+                        foreach (var part in Enum.GetValues<VisualPart>())
+                            if (string.Equals(VisualStyleRules.Word(part), word?.Trim(), StringComparison.OrdinalIgnoreCase) && (s.Off is null || Array.IndexOf(s.Off, word) < 0)) toggles = toggles.With(part, true);
             }
         }
         catch (Exception) { /* a damaged file is the default */ }
@@ -70,11 +75,12 @@ public static class VisualSettings
         try
         {
             var off = new List<string>();
-            foreach (var part in Enum.GetValues<VisualPart>()) if (!toggles[part]) off.Add(VisualStyleRules.Word(part));
+            var on = new List<string>();
+            foreach (var part in Enum.GetValues<VisualPart>()) (toggles[part] ? on : off).Add(VisualStyleRules.Word(part));
             string path = FilePath;
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             string tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(new Stored(VisualStyleRules.Word(style), off.ToArray())));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new Stored(VisualStyleRules.Word(style), off.ToArray(), on.ToArray())));
             File.Move(tmp, path, overwrite: true);
         }
         catch (Exception) { /* not saved: the choice still holds for this run */ }

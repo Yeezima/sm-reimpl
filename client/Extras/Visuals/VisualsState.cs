@@ -46,15 +46,21 @@ public static class VisualsState
     /// <summary>Test aid (the perf A/B): while set, every part reads as off, so the look constants merge as today's.</summary>
     public static bool Suppressed { get; set; }
 
-    /// <summary>The match's content flags (null: not in a match); a faithful match, Musou Mode and Warfront draw today's look.</summary>
+    /// <summary>The match's content flags (null: not in a match); Musou Mode and Warfront draw today's look; a faithful match leaves the client's choice (owner card 2026-12-14).</summary>
     public static void SetMatch(ContentExtras? extras) => _match = extras;
 
     /// <summary>The client's own content profile: the front end's (the lobby's CONTENT row or <c>--content</c>), else <c>--content</c>, else the build's default.</summary>
-    static ContentExtras ClientProfile()
+    public static ContentExtras ClientProfile()
     {
         if (SmClient.Customizer.CustomizerServices.Latest is { } services) return services.Content;
         return ContentProfiles.TryParse(Arg("content"), out var asked, out _) ? asked : ContentProfiles.Default;
     }
+
+    /// <summary>The choice in force for this run: <c>--visual-style</c> when given (test aid; the OPTIONS row shows it too), else the saved one.</summary>
+    public static VisualStyleOption Choice => StyleArg is not null && VisualStyleRules.TryParse(StyleArg, out var asked) ? asked : VisualSettings.Style;
+
+    /// <summary>What the OPTIONS page's VISUAL STYLE row resolves to for <paramref name="option"/> outside a match (the front end's profile and renderer), and why.</summary>
+    public static (VisualStyle Style, string Why) ForMenu(VisualStyleOption option) => VisualStyleRules.ResolveForMatch(option, ClientProfile(), null, SafeMode.Active);
 
     /// <summary>Works the style out again (logs one line when it changes).</summary>
     public static void Resolve(string? map)
@@ -65,10 +71,7 @@ public static class VisualsState
             GD.PrintErr($"--visual-style '{StyleArg}' is not known (default, enhanced, classic); the saved choice is used");
             option = VisualSettings.Style;
         }
-        bool faithful = ClientProfile() == ContentExtras.None || _match == ContentExtras.None;
-        var (style, why) = VisualStyleRules.Resolve(option, faithful, SafeMode.Active);
-        if (style == VisualStyle.Enhanced && _match is { } m && (m.HasFlag(ContentExtras.Musou) || m.HasFlag(ContentExtras.Warfront)))
-            (style, why) = (VisualStyle.Today, "Musou Mode or Warfront match: today's look (Classic maps only for now)");
+        var (style, why) = VisualStyleRules.ResolveForMatch(option, ClientProfile(), _match, SafeMode.Active);
         var unknown = new List<string>();
         var toggles = VisualStyleRules.Without(VisualSettings.Toggles, OffArg, unknown);
         if (unknown.Count > 0) GD.PrintErr($"--visuals-off: unknown part(s) {string.Join(", ", unknown)} (known: {string.Join(", ", Enum.GetValues<VisualPart>().Select(VisualStyleRules.Word))}, all)");
@@ -76,7 +79,7 @@ public static class VisualsState
         string note = $"visuals: {(style == VisualStyle.Enhanced ? "ENHANCED" : "today's look")} ({why}; choice {VisualStyleRules.Word(option).ToUpperInvariant()}"
                       + $"{(StyleArg is not null ? " from --visual-style" : "")}); parts on: "
                       + (live.Bits == 0 ? "none" : string.Join(", ", Enum.GetValues<VisualPart>().Where(p => live[p]).Select(VisualStyleRules.Word)))
-                      + (toggles.Bits != VisualToggles.All.Bits ? $"; off by choice: {string.Join(", ", Enum.GetValues<VisualPart>().Where(p => !toggles[p]).Select(VisualStyleRules.Word))}" : "");
+                      + (toggles.Bits != VisualToggles.All.Bits ? $"; parts off: {string.Join(", ", Enum.GetValues<VisualPart>().Where(p => !toggles[p]).Select(VisualStyleRules.Word))}" : "");
         _resolved = true;
         Style = style;
         _live = live;
