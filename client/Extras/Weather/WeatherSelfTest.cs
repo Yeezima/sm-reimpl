@@ -25,6 +25,119 @@ public sealed partial class WeatherSelfTest : Node
         GD.Print($"SELFTEST {(ok ? "PASS" : "FAIL")} {name}{(ok || detail.Length == 0 ? "" : " - " + detail)}");
     }
 
+    /// <summary>
+    /// Weather-ground-1213: the canopy on the stills' ground stage (its synthetic collision, built by the real <see cref="WeatherCanopy"/> on its worker): the texture holds the ledge, the street and the roof; every field and ground layer
+    /// takes it; on the ledge rain falls past the player's floor to the street and none below it; under the roof none falls under it while the open street beside it rains; the ground layers lie on their columns; the grit is a
+    /// band over each column; under cover the rain outside stays (no per-viewer switch) and the sound is still muffled.
+    /// </summary>
+    async Task CanopyChecks(Node3D anchor)
+    {
+        var gameSpace = new Node3D { Transform = new Transform3D(WeatherStills.GameToGodot, Vector3.Zero) };
+        anchor.AddChild(gameSpace);
+        var canopy = new WeatherCanopy(WeatherStills.GroundStageCollision());
+        var toGame = gameSpace.GlobalTransform.AffineInverse();
+        var ledgeCam = new Vector3(41.5f, 7.7f, 0f);   // on the platform, 1.5 m from its edge
+        var g0 = toGame * ledgeCam; canopy.Request(g0.X, g0.Y);
+        ulong t0 = Time.GetTicksMsec();
+        while (canopy.Busy && Time.GetTicksMsec() - t0 < 60000) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        var tex = new WeatherCanopyTexture();
+        tex.Update(canopy, gameSpace.GlobalTransform, ledgeCam, 1.0);
+        Check("canopy: built on the worker from the synthetic collision; the texture holds the ledge (6 m), the street beside it (0), the roof (3.7 m) and the stair", tex.Ready && canopy.Built == 25
+            && Math.Abs(tex.HeightAt(45f, 0f) - 6f) < 0.01f && Math.Abs(tex.HeightAt(38f, 0f)) < 0.01f && Math.Abs(tex.HeightAt(63f, 0f) - 3.7f) < 0.01f && Math.Abs(tex.HeightAt(52.5f, 0f)) < 0.01f && Math.Abs(tex.HeightAt(35.1f, 13f) - 3.2f) < 0.45f,
+            $"{canopy.Built} tiles, mean {canopy.MeanTileMs:F1} ms; ledge {tex.HeightAt(45f, 0f)} street {tex.HeightAt(38f, 0f)} roof {tex.HeightAt(63f, 0f)} gap {tex.HeightAt(52.5f, 0f)} stair {tex.HeightAt(35.1f, 13f)}");
+        GD.Print($"SELFTEST INFO canopy: {canopy.Built} tiles of 64 x 64 cells (65 x 65 rays each) built on the worker in {Time.GetTicksMsec() - t0} ms, mean {canopy.MeanTileMs:F1} ms a tile; texture fill known share {tex.KnownShare:P0}");
+        Check("canopy: the lowest ground round the ledge is the street", tex.LowestAround(ledgeCam.X, ledgeCam.Z, 12f) is { } low && Math.Abs(low) < 0.01f, $"{tex.LowestAround(ledgeCam.X, ledgeCam.Z, 12f)}");
+
+        var rainAt = WeatherClock.At(WeatherId.Thunderstorm, 135);
+        var rig = new WeatherRig(); anchor.AddChild(rig);
+        rig.Canopy = tex;
+        for (int f = 0; f < 3; f++) { rig.Update(rainAt, 1f, ledgeCam, 6f); rig.SettleFields(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        var near = rig.GetNodeOrNull<WeatherField>("Rain"); var far = rig.GetNodeOrNull<WeatherField>("RainFar");
+        var splashM = (rig.GetNodeOrNull<CpuParticles3D>("Splash")?.Mesh as PrimitiveMesh)?.Material as ShaderMaterial;
+        var mistM = (rig.GetNodeOrNull<CpuParticles3D>("RainMist")?.Mesh as PrimitiveMesh)?.Material as ShaderMaterial;
+        Check("canopy: every rain layer takes it (the fields and the splashes and mist)", rig.CanopyActive && near is { CanopyOn: true } && far is { CanopyOn: true } && splashM is not null && WeatherGroundMaterial.CanopyOn(splashM) && mistM is not null && WeatherGroundMaterial.CanopyOn(mistM));
+        Check("canopy: on the ledge the rain boxes reach down to the street (the bottoms under it, by the face fade)", rig.BoxBottoms.Near <= -7.7f - 2f && rig.BoxBottoms.Far <= -7.7f - 2f, $"{rig.BoxBottoms}");
+        var (belowLedge, allBeside) = near!.CountColumn(36.5f, 0f, 3f, 6f);
+        var (belowStreet, _) = near.CountColumn(36.5f, 0f, 3f, 0.0f);
+        Check("canopy: on a ledge, rain beside it falls past the player's floor all the way to the street, and none under the street", belowLedge >= 4 && belowStreet == 0, $"{belowLedge} of {allBeside} under the ledge's level, {belowStreet} under the street");
+        var (onLedgeBelow, onLedge) = near.CountColumn(45f, 0f, 3f, 6f);
+        GD.Print($"SELFTEST INFO canopy ledge: street column {belowLedge} of {allBeside} drops under the ledge's level, {belowStreet} under the street; ledge column {onLedgeBelow} of {onLedge} under its top; box bottoms {rig.BoxBottoms}");
+        Check("canopy: on the ledge itself no drop shows under its top", onLedge >= 10 && onLedgeBelow == 0, $"{onLedgeBelow} of {onLedge}");
+        // under the roof (the far field covers it from the ledge's camera; the near box from a camera under the roof)
+        var roofCam = new Vector3(60f, 1.7f, 0f);   // under the roof (x 56..70), 4 m in from its edge
+        tex.Update(canopy, gameSpace.GlobalTransform, roofCam, 1.0);
+        rig.SetShelter(1f, false);
+        for (int f = 0; f < 3; f++) { rig.Update(rainAt, 1f, roofCam, 0f); rig.SettleFields(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        var (underRoof, roofCol) = near.CountColumn(64f, 0f, 2.5f, 3.7f);
+        int outsideLow = 0, outside = 0, outsideHigh = 0;
+        foreach (float z in new[] { -8f, -4f, 0f, 4f, 8f }) { var (lo, all) = near.CountColumn(53f, z, 2.5f, 3.7f); outsideLow += lo; outside += all; outsideHigh += near.CountColumn(53f, z, 2.5f, 9f).Below; }   // the open strip between the platform and the roof
+        Check("canopy: under a roof no drop falls under it (all of its column's drops are over the roof); the open street beside it still rains down to the ground, seen from cover", underRoof == 0 && roofCol > 10 && outsideLow > 0, $"under the roof {underRoof} of {roofCol} below 3.7 m; outside {outsideLow} of {outside} below 3.7 m, {outsideHigh} below 9 m");
+        GD.Print($"SELFTEST INFO canopy roof: under the roof {underRoof} of {roofCol} drops below 3.7 m; the open strip beside it {outsideLow} of {outside} below 3.7 m, {outsideHigh} below 9 m");
+        Check("canopy: under cover nothing is switched off any more (the near rain, the far rain without a dry ring, the splashes), and the sound is still muffled", rig.Raining && near.Emitting && far!.Emitting && !rig.FarHoleOn && rig.Splashing
+            && rig.BusCutoffHz < WeatherShelterMix.OpenHz * 0.5f, $"{rig.BusCutoffHz} Hz hole {rig.FarHoleOn}");
+        rig.SetShelter(0f, false);
+        // the ash: the grit is a band over each column's own ground; the flakes and embers are culled under the roof
+        var ash = new WeatherRig(); anchor.AddChild(ash); ash.Canopy = tex;
+        var sq = WeatherClock.At(WeatherId.AshSquall, 60 + 45 + 40);
+        for (int f = 0; f < 3; f++) { ash.Update(sq, sq.Intensity, roofCam, 0f); ash.SettleFields(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        var grit = ash.GetNodeOrNull<WeatherField>("AshSquall"); var flakes = ash.GetNodeOrNull<WeatherField>("AshWarning");
+        var (gritUnder, gritRoof) = grit!.CountColumn(63f, 0f, 3f, 3.7f);
+        var (gritOverStreetHigh, gritStreet) = grit.CountColumn(53f, 0f, 2f, WeatherRig.GritHalfHeightM * 2f + 0.01f);
+        Check("canopy: the grit is a street-level band over each column (on the roof over the roof, over the street on the street)", grit.GroundRelative && gritRoof > 5 && gritUnder == 0 && gritStreet > 5 && gritOverStreetHigh == gritStreet, $"roof {gritUnder}/{gritRoof} street {gritOverStreetHigh}/{gritStreet}");
+        var (flakesUnder, _) = flakes is null ? (0, 0) : flakes.CountColumn(63f, 0f, 3f, 3.7f);
+        Check("canopy: no flake under the roof", flakes is { CanopyOn: true } && flakesUnder == 0, $"{flakesUnder}");
+        var dustM = (ash.GetNodeOrNull<CpuParticles3D>("AshDust")?.Mesh as PrimitiveMesh)?.Material as ShaderMaterial;
+        Check("canopy: the squall's dust lies on its columns' ground and blows under cover too", ash.Dusting && dustM is not null && WeatherGroundMaterial.CanopyOn(dustM));
+        var ew = new WeatherRig(); anchor.AddChild(ew); ew.Canopy = tex;
+        var ewSt = WeatherClock.At(WeatherId.EmberWind, 150);
+        ew.SetShelter(1f, false);
+        for (int f = 0; f < 3; f++) { ew.Update(ewSt, ewSt.Intensity, roofCam, 0f); ew.SettleFields(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        var em = ew.GetNodeOrNull<WeatherField>("Embers");
+        var (emUnder, _) = em is null ? (0, 0) : em.CountColumn(63f, 0f, 3f, 3.7f);
+        var (emOut, _) = em is null ? (0, 0) : em.CountColumn(50f, 0f, 9f, 3.7f);
+        Check("canopy: embers under cover go on outside (none under the roof)", ew.Embering && em is { CanopyOn: true } && emUnder == 0 && emOut > 0, $"{emUnder} under, {emOut} outside");
+        var lf = new WeatherRig(); anchor.AddChild(lf); lf.Canopy = tex;
+        var lfSt = WeatherClock.At(WeatherId.LowFog, 150);
+        lf.SetShelter(1f, false);
+        lf.Update(lfSt, lfSt.Intensity, roofCam, 0f);
+        var fogM = (lf.GetNodeOrNull<CpuParticles3D>("LowFog")?.Mesh as PrimitiveMesh)?.Material as ShaderMaterial;
+        Check("canopy: Low Fog lies on its columns' ground and stays outside a roof (no per-viewer switch)", lf.Fogging && fogM is not null && WeatherGroundMaterial.CanopyOn(fogM));
+        // review B1: the player climbs a 3 m stair and drops off the 6 m ledge: the ground layers' layout height must not follow (a live card keeps the height it was laid out at; the shader moves it by its own column)
+        {
+            float ref0 = lf.GroundLayoutRef, fogY0 = lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.GlobalPosition.Y;
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(35.2f, 3.2f + 1.7f, 13f), 3.2f);   // up the stair
+            float fogStair = lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.GlobalPosition.Y;
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(44f, 7.7f, 0f), 6f);               // onto the ledge
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(36f, 1.7f, 0f), 0f);               // off it to the street
+            float fogStreet = lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.GlobalPosition.Y;
+            var sqm = new WeatherRig(); anchor.AddChild(sqm); sqm.Canopy = tex;
+            sqm.Update(sq, sq.Intensity, new Vector3(36f, 1.7f, 0f), 0f);
+            float dust0 = sqm.GetNodeOrNull<CpuParticles3D>("AshDust")!.GlobalPosition.Y;
+            sqm.Update(sq, sq.Intensity, new Vector3(35.2f, 4.9f, 13f), 3.2f);
+            float dust1 = sqm.GetNodeOrNull<CpuParticles3D>("AshDust")!.GlobalPosition.Y;
+            Check("canopy (review B1): climbing a stair and dropping off a ledge leaves the fog's and dust's layout height where it was, so no live card or sheet sinks or floats", !float.IsNaN(ref0) && Math.Abs(fogStair - fogY0) < 1e-3f && Math.Abs(fogStreet - fogY0) < 1e-3f && Math.Abs(dust1 - dust0) < 1e-3f && lf.GroundLayoutRef == ref0,
+                $"fog {fogY0} -> {fogStair} -> {fogStreet}, dust {dust0} -> {dust1}, ref {ref0} -> {lf.GroundLayoutRef}");
+            sqm.QueueFree();
+            float before = lf.GroundLayoutRef;
+            lf.Update(lfSt, lfSt.Intensity, new Vector3(36f, 1.7f + 45f, 0f), 45f);   // a floor 45 m off the reference (a far teleport, a reference taken while spectating): taken again
+            Check("canopy (recheck 2, 3): the layout height is taken again when the player's floor is more than 30 m from it (the emitters restart), and the cull boxes reach 250 m", lf.Reanchors >= 1 && Math.Abs(lf.GroundLayoutRef - 45f) < 0.6f && Math.Abs(before - lf.GroundLayoutRef) > WeatherRig.ReanchorM
+                && lf.GetNodeOrNull<CpuParticles3D>("LowFog")!.VisibilityAabb.Size.Y >= 2f * WeatherRig.GroundShiftM, $"{before} -> {lf.GroundLayoutRef}");
+            // recheck 4 P1: the rig keeps the stopped emitters of an earlier preset; a re-anchor under the Ash Squall must not switch the Low Fog back on
+            int re0 = lf.Reanchors;
+            lf.Update(sq, sq.Intensity, new Vector3(36f, 1.7f + 45f, 0f), 45f);
+            bool fogOffBefore = lf.GetNodeOrNull<CpuParticles3D>("LowFog") is not { Emitting: true };
+            lf.Update(sq, sq.Intensity, new Vector3(36f, 1.7f, 0f), 0f);   // back down 45 m: taken again
+            var dustLf = lf.GetNodeOrNull<CpuParticles3D>("AshDust");
+            Check("canopy (recheck 4 P1): a re-anchor restarts only the emitters in use, so the Low Fog of an earlier preset stays off under the Ash Squall", lf.Reanchors == re0 + 1 && fogOffBefore && lf.GetNodeOrNull<CpuParticles3D>("LowFog") is not { Emitting: true } && dustLf is { Emitting: true },
+                $"reanchors {re0} -> {lf.Reanchors}, fog off before {fogOffBefore}, fog emitting {lf.GetNodeOrNull<CpuParticles3D>("LowFog")?.Emitting}, dust emitting {dustLf?.Emitting}");
+        }
+        foreach (var code in new[] { WeatherField.ShaderCode(WeatherField.Kind.Streak), WeatherField.ShaderCode(WeatherField.Kind.Dot, true), WeatherField.ShaderCode(WeatherField.Kind.Ember), WeatherGroundMaterial.Code(true, true), WeatherGroundMaterial.Code(false, false) })
+            if (!code.Contains("canopy_at(")) { Check("canopy: every weather shader reads the canopy", false, code[..60]); break; }
+        Check("canopy: no canopy (a bot, before the tiles, --weather-no-canopy) leaves the old behaviour", new WeatherRig() is { CanopyActive: false } r0 && r0.Canopy is null);
+        canopy.Dispose();
+        rig.QueueFree(); ash.QueueFree(); ew.QueueFree(); lf.QueueFree(); gameSpace.QueueFree();
+    }
+
     static byte[] Section(WeatherId id, double seconds)
     {
         var d = new WeatherDirector(id); d.Advance(seconds);
@@ -174,18 +287,21 @@ public sealed partial class WeatherSelfTest : Node
         var storm = new WeatherRig(); anchor.AddChild(storm);
         double strikeAt = WeatherPlan.StrikesIn(120, 400)[0].Time;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, strikeAt), 1f, Vector3.Zero);
-        Check("thunderstorm peak: rain falls, the wind blows and the sky glows faintly (never above its alpha limit)", storm.Raining && storm.WindBlowing && storm.GlowAlpha > 0f && storm.GlowAlpha <= WeatherPlan.GlowMaxAlpha + 1e-6f, $"{storm.GlowAlpha}");
+        Check("thunderstorm peak at a strike (reduced): rain falls, the wind blows, the sky brightens within the reduced cap and the overhead light flashes at the reduced energy", storm.Raining && storm.WindBlowing && storm.GlowAlpha > WeatherPlan.GlowMaxAlpha && storm.GlowAlpha <= WeatherRig.ReducedSkyFlashAlpha + 1e-6f
+            && storm.BoltLit && storm.BoltEnergy > WeatherRig.BoltReducedEnergy * WeatherRig.BoltRendererScale * 0.9f && storm.BoltEnergy <= WeatherRig.BoltReducedEnergy * WeatherRig.BoltRendererScale + 1e-4f && storm.GetNodeOrNull<DirectionalLight3D>("LightningLight") is { } bolt && bolt.GlobalBasis.Z.Y > 0.9f, $"{storm.GlowAlpha} {storm.BoltEnergy}");   // the light's -Z points down
         double quiet = 120;
-        while (WeatherPlan.CloudGlow(quiet) > 0f) quiet += 0.5;
+        while (WeatherPlan.CloudGlow(quiet) > 0f || WeatherPlan.FullFlash(quiet) > 0f || WeatherPlan.ReducedFlash(quiet) > 0f) quiet += 0.5;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
-        Check("thunderstorm between strikes: no glow", storm.GlowAlpha == 0f, $"{storm.GlowAlpha}");
+        Check("thunderstorm between strikes: no glow, the overhead light is off", storm.GlowAlpha == 0f && !storm.BoltLit, $"{storm.GlowAlpha} {storm.BoltEnergy}");
         // full flash: the glow pulse is brighter, still capped
         storm.FullFlash = true;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, strikeAt), 1f, Vector3.Zero);
-        Check("full flash: the sky glow is brighter than the reduced one and within its cap", storm.GlowAlpha > WeatherPlan.GlowMaxAlpha * 2f && storm.GlowAlpha <= WeatherPlan.FullGlowMaxAlpha + 1e-6f, $"{storm.GlowAlpha}");
+        Check("full flash: the sky glow and the overhead light are brighter than the reduced ones and within their caps", storm.GlowAlpha > WeatherRig.ReducedSkyFlashAlpha * WeatherRig.BoltRendererScale && storm.GlowAlpha <= WeatherPlan.FullGlowMaxAlpha + 1e-6f && storm.BoltEnergy > WeatherRig.BoltReducedEnergy * WeatherRig.BoltRendererScale && storm.BoltEnergy <= WeatherRig.BoltFullEnergy * WeatherRig.BoltRendererScale + 1e-4f, $"{storm.GlowAlpha} {storm.BoltEnergy}");
         storm.FullFlash = false;
         storm.Update(WeatherClock.At(WeatherId.Thunderstorm, strikeAt), 1f, Vector3.Zero);
-        Check("reduced flash again: the glow is back to the faint one", storm.GlowAlpha <= WeatherPlan.GlowMaxAlpha + 1e-6f, $"{storm.GlowAlpha}");
+        Check("reduced flash again: the glow and the light are back to the reduced ones", storm.GlowAlpha <= WeatherRig.ReducedSkyFlashAlpha + 1e-6f && storm.BoltEnergy <= WeatherRig.BoltReducedEnergy + 1e-4f, $"{storm.GlowAlpha}");
+        storm.Update(WeatherClock.At(WeatherId.Thunderstorm, strikeAt + WeatherPlan.ReducedFall + 0.05), 1f, Vector3.Zero);
+        Check("lightning: the light is a split second (off again 0.35 s after the strike unless the next one of a burst has come)", !storm.BoltLit || WeatherPlan.StrikesIn(strikeAt, strikeAt + 0.36).Count > 0, $"{storm.BoltEnergy}");
         // the lighting grade: reduced never touches the exposure at a strike; full lifts it a little
         var mm = new WeatherClientModel(); WeatherClientLink.Model = mm; mm.Receive(Section(WeatherId.Thunderstorm, strikeAt));
         grade.Frame(env, sun); float expReduced = env.TonemapExposure;
@@ -195,6 +311,37 @@ public sealed partial class WeatherSelfTest : Node
         storm.PlayRumble(1, false); storm.PlayRumble(2, true);
         var players = 0; foreach (var c in storm.GetChildren()) if (c is AudioStreamPlayer p && p.Name.ToString().StartsWith("Thunder")) { players++; if (p.VolumeDb > WeatherRig.NearThunderDb + 0.01f) players += 100; }
         Check("thunder: a far and a near rumble play, never louder than the near limit", players == 2, players.ToString());
+        {
+            // weather-ground-1213: the approved generated thunder: each strike's roll rendered on a worker and played on the weather bus, a second one while the first sounds ducked (burst-safe)
+            var strikes = WeatherPlan.StrikesIn(120, 1200);
+            var s1 = strikes[0]; var s2 = strikes[1];
+            int rollsBefore = 0; foreach (var c in storm.GetChildren()) if (c is AudioStreamPlayer p && p.Name.ToString().StartsWith("Thunder")) rollsBefore++;
+            storm.PlayThunder(s1); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
+            float first = storm.LastRollDb;
+            storm.PlayThunder(s2); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
+            float second = storm.LastRollDb;
+            int after = 0; foreach (var c in storm.GetChildren()) if (c is AudioStreamPlayer p && p.Name.ToString().StartsWith("Thunder") && p.Bus == WeatherRig.BusName) after++;
+            float undamped = WeatherRig.NearThunderDb + WeatherThunderSynth.RollDb(s2.Seed, s2.SoundDelay, 0);
+            Check("thunder (generated rolls): two strikes' own rolls are rendered and started (headless audio may end them at once), never above the near cap, the second ducked while the first sounds", first > WeatherRig.SilentDb && second > WeatherRig.SilentDb && first <= WeatherRig.NearThunderDb + 1e-3f && second < undamped - 2f && storm.ThunderDropped == 0,
+                $"players {rollsBefore} -> {after}, first {first:F1} dB, second {second:F1} dB (undamped {undamped:F1})");
+            GD.Print($"SELFTEST INFO thunder: last render {storm.LastRenderMs:F0} ms, {storm.LastRenderBytes / 1024} KB of PCM (one roll, one worker)");
+            // recheck 3 T1: rolls asked for ahead that never come due (a preset change, a clock jump) are evicted, so the cache never fills and silences later thunder
+            // recheck 4 P2 and P5: exact counts, so the check fails if the eviction or the accounting breaks
+            int dropped0 = storm.ThunderDropped, evicted0 = storm.ThunderEvicted, held0 = storm.ThunderHeld;
+            var ahead = WeatherPlan.StrikesIn(1300, 3000);
+            int asked = 0; foreach (var s in ahead) { if (asked == WeatherRig.ThunderPrefetchMax - held0) break; storm.PrefetchThunder(s); asked++; }
+            int heldFull = storm.ThunderHeld;
+            storm.PrefetchThunder(ahead[asked]);                 // a full cache refuses a prefetch: not a loss
+            int droppedAfterRefusal = storm.ThunderDropped;
+            storm.PlayThunder(strikes[2]);                       // a sound that arrives while the cache is full: a loss
+            int droppedFullDue = storm.ThunderDropped;
+            storm.PruneThunder(1e6);                             // every held roll is far behind this clock and never came due: evicted, not lost
+            int evicted = storm.ThunderEvicted - evicted0, heldAfter = storm.ThunderHeld, started0 = storm.ThunderStarted;
+            storm.PlayThunder(strikes[3]); storm.WaitThunderRenders(10000); storm.Update(WeatherClock.At(WeatherId.Thunderstorm, quiet), 1f, Vector3.Zero);
+            Check("thunder (recheck 3, 4): stale rolls are evicted (counted apart, not as lost), a strike due while the cache is full counts as lost, a refused prefetch does not, and a later strike plays",
+                asked > 0 && heldFull == WeatherRig.ThunderPrefetchMax && droppedAfterRefusal == dropped0 && droppedFullDue == dropped0 + 1 && evicted == heldFull && heldAfter == 0 && storm.ThunderStarted == started0 + 1 && storm.ThunderDropped == dropped0 + 1,
+                $"held {held0} -> {heldFull} -> {heldAfter}, dropped {dropped0} -> {droppedAfterRefusal} -> {droppedFullDue} -> {storm.ThunderDropped}, evicted {evicted}, started {started0} -> {storm.ThunderStarted}");
+        }
         var stormStart = WeatherClock.At(WeatherId.Thunderstorm, 0.2);
         storm.Update(stormStart, stormStart.Intensity, Vector3.Zero);   // the weather finish: the storm is full the moment it starts
         Check("thunderstorm start: full at once (rain, wind, its sky blending in)", stormStart.Intensity > 0.99f && storm.Raining && storm.WindBlowing && storm.SkyLook == WeatherId.Thunderstorm, $"{stormStart.Intensity}");
@@ -211,7 +358,7 @@ public sealed partial class WeatherSelfTest : Node
         squall.Update(sqPeak, sqPeak.Intensity, Vector3.Zero, 0f);
         var dustNode = squall.GetNodeOrNull<CpuParticles3D>("AshDust");
         Check("ash squall peak (repair 1): wind-driven dust sheets blow along the wind at street level, faded near the camera, with dense pale ash", squall.Dusting && dustNode is not null && dustNode.Direction.X > 0.3f
-            && squall.DustAlpha >= WeatherRig.DustAlphaFull * 0.99f && dustNode.Mesh is QuadMesh { Material: StandardMaterial3D { DistanceFadeMode: BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha } }
+            && squall.DustAlpha >= WeatherRig.DustAlphaFull * 0.99f && dustNode.Mesh is QuadMesh { Material: ShaderMaterial dm } && WeatherGroundMaterial.DistanceFade(dm) == (WeatherRig.DustFadeNearM, WeatherRig.DustFadeFarM)
             && dense is { Emitting: true } && dense.Amount >= (int)(WeatherRig.AshCount * 0.8f * 0.25f), $"{squall.DustAlpha} {dense?.Amount}");
         squall.SetShelter(1f, false); squall.Update(sqPeak, sqPeak.Intensity, Vector3.Zero, 0f);
         Check("ash squall: no dust under a roof", !squall.Dusting);
@@ -284,8 +431,9 @@ public sealed partial class WeatherSelfTest : Node
                 int n = fast.DensityAround().Near;
                 lo = Math.Min(lo, n); hi = Math.Max(hi, n);
             }
-            Check("rain motion: the near drops within 8 m of the camera stay as many wherever and however fast it moves (within 30 % of standing)", rest > 40 && lo >= rest * 0.7f && hi <= rest * 1.3f, $"{rest}: {lo}..{hi}");
-            Check("rain motion: the rain field sits round the camera (13 m over it, 11 m under it), not ahead of it", fast.GetNodeOrNull<WeatherField>("Rain") is { } nf && nf.Position.IsEqualApprox(new Vector3(0f, WeatherRig.NearCentreM, 0f)) && Math.Abs(nf.Box.Y * 0.5f + WeatherRig.NearCentreM - 13f) < 0.01f);
+            Check("rain motion: the near drops within 8 m of the camera stay as many wherever and however fast it moves (no fewer than 30 % under standing; weather-ground-1213: a sample of about 150 drops, so up to 40 % over it is the draw)", rest > 40 && lo >= rest * 0.7f && hi <= rest * 1.4f, $"{rest}: {lo}..{hi}");
+            Check("rain motion (weather-ground-1213 boxes): with no canopy, on flat ground the near rain spans today's 11 m under the camera to its 13 m drawn top, not ahead of it", fast.GetNodeOrNull<WeatherField>("Rain") is { } nf && Math.Abs(nf.Position.X) < 1e-4f && Math.Abs(nf.Position.Z) < 1e-4f
+                && Math.Abs(nf.Position.Y - nf.Box.Y * 0.5f + WeatherRig.NearUnderM) < 0.01f && Math.Abs(nf.TopY - (fast.GlobalPosition.Y + WeatherRig.NearTopOverM)) < 0.01f, $"{fast.GetNodeOrNull<WeatherField>("Rain")?.Position} top {fast.GetNodeOrNull<WeatherField>("Rain")?.TopY}");
             if (nfield is not null)
             {
                 nfield.Emitting = false; nfield.Advance(0.1);
@@ -316,7 +464,7 @@ public sealed partial class WeatherSelfTest : Node
             fog.Update(fogStart, fogStart.Intensity, new Vector3(0f, 6f, 0f), 2f);
             var cards = fog.GetNodeOrNull<CpuParticles3D>("LowFog");
             Check("low fog: ground cards at once, on the ground under the player, fading near the camera, within the sparse count", fog.Fogging && cards is not null && Math.Abs(fog.FogBase - 2f) < 0.01f && Math.Abs(cards.GlobalPosition.Y - (2f + WeatherRig.FogBandM * 0.5f)) < 0.01f
-                && cards.Amount <= (int)(WeatherRig.FogCount * 1.2f) && cards.Mesh is QuadMesh { Material: StandardMaterial3D { DistanceFadeMode: BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha } }, $"{fog.FogBase} {cards?.GlobalPosition}");
+                && cards.Amount <= (int)(WeatherRig.FogCount * 1.2f) && cards.Mesh is QuadMesh { Material: ShaderMaterial fm } && WeatherGroundMaterial.DistanceFade(fm) == (WeatherRig.FogFadeNearM, WeatherRig.FogFadeFarM), $"{fog.FogBase} {cards?.GlobalPosition}");
             Check("low fog: no sky of its own, no rain", fog.SkyLook == WeatherId.None && !fog.Raining);
             fog.Update(fogStart, fogStart.Intensity, new Vector3(0f, 12f, 0f), 8f);   // up on a balcony: the fog's base climbs slowly
             Check("low fog: on a balcony the fog stays lower for a while", fog.FogBase < 3f, fog.FogBase.ToString());
@@ -382,6 +530,8 @@ public sealed partial class WeatherSelfTest : Node
         shEmber.Update(ewState, ewState.Intensity, Vector3.Zero);
         Check("shelter: embers back outside", shEmber.Embering);
 
+        await CanopyChecks(anchor);
+
         // W4: trim. The counts step down on long frames, stay at or above every floor and at or below the preset's own count, and come back.
         var tr = new WeatherRig(); anchor.AddChild(tr);
         tr.Update(shStorm, 1f, Vector3.Zero);
@@ -390,7 +540,7 @@ public sealed partial class WeatherSelfTest : Node
         for (int f = 0; f < 600 && tr.Trim.Level < WeatherTrim.MaxLevel; f++) tr.StepTrim(0.05);   // 50 ms frames
         Check("trim: long frames step the counts down to the lowest level, one change per step", tr.Trim.Level == WeatherTrim.MaxLevel && changes == WeatherTrim.MaxLevel && tr.ParticleTotal < full * 0.6f, $"{full} -> {tr.ParticleTotal} in {changes} steps");
         Check("trim: no layer goes below its floor", trRain!.Amount >= WeatherRig.NearFloor && trFar!.Amount >= WeatherRig.FarFloor && trSplash!.Amount >= WeatherRig.SplashFloor && trMist!.Amount >= WeatherRig.MistFloor, $"{trRain.Amount} {trFar.Amount} {trSplash.Amount} {trMist.Amount}");
-        Check("trim: the readability cues are unchanged (the glow limit and the ash warning text stand)", WeatherPlan.GlowMaxAlpha <= 0.06f + 1e-6f && (tr.GlowAlpha == 0f || tr.GlowAlpha <= WeatherPlan.GlowMaxAlpha + 1e-6f));
+        Check("trim: the readability cues are unchanged (the glow limits and the ash warning text stand)", WeatherPlan.GlowMaxAlpha <= 0.06f + 1e-6f && (tr.GlowAlpha == 0f || tr.GlowAlpha <= WeatherRig.ReducedSkyFlashAlpha + 1e-6f));
         for (int f = 0; f < 60 * 60 && tr.Trim.Level > 0; f++) tr.StepTrim(1.0 / 60);   // then calm 60 fps frames
         Check("trim: with headroom the counts return to the preset's own", tr.Trim.Level == 0 && tr.ParticleTotal == full && trRain.Amount == (int)Math.Max(WeatherRig.NearFloor, WeatherRig.RainNearCount * WeatherRig.QualityScale()), $"{tr.ParticleTotal} vs {full}");
         int before = changes; for (int f = 0; f < 60 * 30; f++) tr.StepTrim(1.0 / 60);
