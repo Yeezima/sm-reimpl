@@ -30,6 +30,7 @@ public sealed partial class LowPolyRig : Node
     bool _mapDone, _firstWalk = true;
     long _mapBefore, _mapAfter;
     double _walkMs, _firstWalkMs, _walkWorst;
+    int _visited, _visitedLast;
     int _walks;
 
     /// <summary>The map's meshes are all converted (the first walk's queue is empty).</summary>
@@ -55,7 +56,9 @@ public sealed partial class LowPolyRig : Node
         {
             _walkClock = 0;
             var w = Stopwatch.StartNew();
+            _visited = 0;
             Walk(_view);
+            _visitedLast = _visited;
             ApplyEnvironment();
             if (_firstWalk) _firstWalkMs = w.Elapsed.TotalMilliseconds;
             else { _walkMs += w.Elapsed.TotalMilliseconds; _walks++; _walkWorst = Math.Max(_walkWorst, w.Elapsed.TotalMilliseconds); }
@@ -77,7 +80,7 @@ public sealed partial class LowPolyRig : Node
         {
             _reportClock = 0;
             var (kept, dropped) = LowPolyState.TakeFxReport();
-            GD.Print($"low poly: {Numbers()}; walk: first {_firstWalkMs:F1} ms, then {(_walks > 0 ? _walkMs / _walks : 0):F2} ms on average, worst {_walkWorst:F2} ms");
+            GD.Print($"low poly: {Numbers()}; walk: first {_firstWalkMs:F1} ms, then {(_walks > 0 ? _walkMs / _walks : 0):F2} ms on average, worst {_walkWorst:F2} ms, {_visitedLast} nodes");
             if (LowPolyState.Has(LowPolyParts.Fx)) GD.Print($"low poly fx kept: {kept}\nlow poly fx dropped: {dropped}");
         }
     }
@@ -104,12 +107,14 @@ public sealed partial class LowPolyRig : Node
         for (int i = 0; i < count; i++)
         {
             var child = node.GetChild(i);
+            _visited++;
             if (!_firstWalk && IsStatic(child)) continue;
             switch (child)
             {
                 case CanvasItem: continue;                        // 2D: the HUD, menus, the blind white-out
                 case FxPlayer: continue;                          // effects: the allow-list decides (FxPlayer.LowPoly.cs)
                 case LowPolyRig: continue;
+                case StaticBody3D: continue;                      // the ragdoll world's collision chunks: nothing drawn
                 case MultiMeshInstance3D mmi:
                     if (!_queued.Contains(mmi.GetInstanceId()) && mmi.Multimesh?.Mesh is ArrayMesh am && !am.HasMeta(LowPolyMaterials.OursMeta) && !IsSky(mmi))
                     {
@@ -121,13 +126,13 @@ public sealed partial class LowPolyRig : Node
                     ConvertInstance(mi);
                     break;
                 case DirectionalLight3D sun:
-                    if (LowPolyState.Has(LowPolyParts.Light)) sun.ShadowEnabled = false;
+                    if (LowPolyState.Has(LowPolyParts.Light) && sun.ShadowEnabled) sun.ShadowEnabled = false;
                     break;
                 case Light3D lamp when lamp is OmniLight3D or SpotLight3D:
                     if (LowPolyState.Has(LowPolyParts.Light)) Lamp(lamp);
                     break;
                 case FogVolume fog:
-                    if (LowPolyState.Has(LowPolyParts.Light)) fog.Visible = false;   // the volumetric ground smog (volumetric fog is off)
+                    if (LowPolyState.Has(LowPolyParts.Light) && fog.Visible) fog.Visible = false;   // the volumetric ground smog (volumetric fog is off)
                     break;
                 case WorldEnvironment we when we.Environment is { } env:
                     if (LowPolyState.Has(LowPolyParts.Light)) Reduce(env);
@@ -136,7 +141,7 @@ public sealed partial class LowPolyRig : Node
                     if (LowPolyState.Has(LowPolyParts.Light)) Reduce(cenv);
                     break;
             }
-            if (child is Node3D n3 && LowPolyState.Has(LowPolyParts.Fx) && (string)n3.Name is "MapDecals" or "MapOrthoLights") { n3.Visible = false; continue; }   // level decals and projector lights
+            if (child is Node3D n3 && LowPolyState.Has(LowPolyParts.Fx) && (string)n3.Name is "MapDecals" or "MapOrthoLights") { if (n3.Visible) n3.Visible = false; continue; }   // level decals and projector lights
             Walk(child);
         }
     }
@@ -177,7 +182,7 @@ public sealed partial class LowPolyRig : Node
                 if (mi.GetSurfaceOverrideMaterial(s) is { } o && !o.HasMeta(LowPolyMaterials.OursMeta) && LowPolyMaterials.FlatFor(o) is { } f) mi.SetSurfaceOverrideMaterial(s, f);
             if (mi.MaterialOverride is { } mo && !mo.HasMeta(LowPolyMaterials.OursMeta) && LowPolyMaterials.FlatFor(mo) is { } fo) mi.MaterialOverride = fo;
         }
-        if (LowPolyState.Has(LowPolyParts.Light)) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        if (LowPolyState.Has(LowPolyParts.Light) && mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // setters only on a change: each one is a rendering server call
     }
 
     static long Triangles(ArrayMesh m)
@@ -192,8 +197,8 @@ public sealed partial class LowPolyRig : Node
     {
         string name = lamp.Name;
         if (name.StartsWith("FxLight", StringComparison.Ordinal)) return;   // the effects' pool: FxPlayer.LowPoly.cs keeps them dark
-        lamp.ShadowEnabled = false;
-        lamp.LightVolumetricFogEnergy = 0f;
+        if (lamp.ShadowEnabled) lamp.ShadowEnabled = false;
+        if (lamp.LightVolumetricFogEnergy != 0f) lamp.LightVolumetricFogEnergy = 0f;
         if (!lamp.DistanceFadeEnabled || lamp.DistanceFadeBegin > LowPolyRules.LampFadeBegin)
         {
             lamp.DistanceFadeEnabled = true;
