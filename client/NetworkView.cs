@@ -924,8 +924,8 @@ public partial class NetworkView : Node3D
             if (node.MaterialOverride != material) node.MaterialOverride = material;
             var drawn = BarrelDrawn(q);   // fx/barrel-origin: leaves the barrel, joins the server's path within 3 m (NetworkView.Barrel.cs)
             node.Position = new Vector3(drawn.X, drawn.Y, drawn.Z);
-            GrenadeTumble(node, q, material is null);
-            GrenadeGlowFrame(q, node.Position);   // grenade-reliability-1214: the coloured glow no cap can refuse (NetworkView.GrenadeReliability.cs)   // feel/grenades-quickdraw: a grenade model rolls with its travel (NetworkView.Grenades.cs)
+            GrenadeTumble(node, q, material is null);   // feel/grenades-quickdraw: a grenade model rolls with its travel (NetworkView.Grenades.cs)
+            GrenadeGlowFrame(q, node.Position);   // grenade-reliability-1214: the coloured glow no cap can refuse (NetworkView.GrenadeReliability.cs)
             // M25b: with the original trail drawing it, the placeholder ball stays only for grenades (their model is not drawn yet).
             Ph("projectiles: effects");
             bool trail = FxProjectile(q, ToGodot(drawn));

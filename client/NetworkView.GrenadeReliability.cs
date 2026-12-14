@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using SmContent;
 using SmNet;
@@ -18,7 +20,7 @@ namespace SmClient;
 /// <item>the blast: drawn and sounded whatever the own player's life state (nothing gates it); the own player counts for the blast's victim sounds also within
 /// <see cref="RecentDeathSeconds"/> of the death; the server keeps the detonation longer on the wire (GameServer.GrenadeWire.cs).</item>
 /// </list>
-/// <c>--old-grenade-reliability</c> restores all of it (client and server take it separately). The icon (brief item 3) waits for the owner's approved mockup.
+/// <c>--old-grenade-reliability</c> restores all of it (client and server take it separately), the old in-flight marker in place of the icon (brief item 3, below).
 /// </summary>
 public partial class NetworkView
 {
@@ -52,6 +54,7 @@ public partial class NetworkView
     void GrenadeReliabilityFrame()
     {
         if (_client is { } c && c.Predicted.Alive) _ownAliveAt = _connectedFor;
+        else if (_grenadeIcons.Count > 0) _grenadeIcons.Clear();   // review S4: no icon of a grenade from before the death fades in at the respawn
         if (GrenadeLog && _connectedFor >= _grenadeCountsAt && GrenadeLoopStarts + GrenadeGlowsShown + GrenadeBlastsAlive + GrenadeBlastsDead > 0)
         {
             _grenadeCountsAt = _connectedFor + 10.0;
@@ -147,22 +150,82 @@ public partial class NetworkView
         if (GrenadeLog && !retry) GD.Print($"GRENADE TRAIL t {_connectedFor:F2} #{q.Id} refused by the effect cap: tried again every {GrenadeReliability.TrailRetrySeconds:F2} s (refusals {GrenadeTrailRefusals})");
     }
 
-    // ---- the loop's log ----
+    // ---- the loop's log (review S1: what each voice became, not only the posts) ----
+
+    /// <summary>Per grenade loop: when it was posted and what its voices became so far.</summary>
+    sealed class GrenadeLoopTrack { public double Since; public int Started, Virtual, Revived, Late, Failed; }
+    readonly Dictionary<int, GrenadeLoopTrack> _grenadeLoopTracks = new();
+    /// <summary>Test aid counters: loops that took a player (started or revived), loops that only waited virtual, loops with no voice that sounded or waited (silent).</summary>
+    internal int GrenadeLoopsAudible, GrenadeLoopsVirtualOnly, GrenadeLoopsSilent;
 
     /// <summary>A grenade's lifetime sounds were posted (<paramref name="voices"/> voices scheduled).</summary>
     void GrenadeLoopStarted(ProjectileView q, int bindings, int voices)
     {
         _grenadeLoops[q.Id] = _connectedFor;
+        _grenadeLoopTracks.TryAdd(q.Id, new GrenadeLoopTrack { Since = _connectedFor });   // a voice may already have reported (a decoded stream starts at the post)
         GrenadeLoopStarts++;
-        if (GrenadeLog) GD.Print($"GRENADE LOOP t {_connectedFor:F2} start #{q.Id} {ThrownWargear(q)}: {bindings} lifetime bindings, {voices} voices (starts {GrenadeLoopStarts})");
+        if (GrenadeLog) GD.Print($"GRENADE LOOP t {_connectedFor:F2} post #{q.Id} {ThrownWargear(q)}: {bindings} lifetime bindings, {voices} voices scheduled (posts {GrenadeLoopStarts})");
     }
 
-    /// <summary>A grenade's record is gone: its loop stops.</summary>
+    /// <summary>From the sound system (<see cref="SoundSystem.KeptLoopNote"/>): what became of one voice of a kept loop (its emitter is labelled <c>projectile &lt;id&gt;</c>).</summary>
+    void GrenadeLoopVoiceNote(SoundEmitter emitter, string evt, KeptVoiceFate fate)
+    {
+        if (!emitter.Label.StartsWith("projectile ", System.StringComparison.Ordinal) || !int.TryParse(emitter.Label.AsSpan(11), out int id)) return;
+        if (!_grenadeLoopTracks.TryGetValue(id, out var t)) _grenadeLoopTracks[id] = t = new GrenadeLoopTrack { Since = _connectedFor };
+        switch (fate)
+        {
+            case KeptVoiceFate.Started: t.Started++; break;
+            case KeptVoiceFate.Virtual: t.Virtual++; break;
+            case KeptVoiceFate.Revived: t.Revived++; break;
+            case KeptVoiceFate.Late: t.Late++; break;
+            default: t.Failed++; break;
+        }
+        if (GrenadeLog) GD.Print($"GRENADE LOOP t {_connectedFor:F2} voice #{id} {evt}: {fate} ({_connectedFor - t.Since:F2} s after the post)");
+    }
+
+    /// <summary>A grenade's record is gone: its loop stops, with what its voices became.</summary>
     void GrenadeLoopStopped(int id)
     {
         if (!_grenadeLoops.Remove(id, out double since)) return;
         GrenadeLoopStops++;
-        if (GrenadeLog) GD.Print($"GRENADE LOOP t {_connectedFor:F2} stop #{id} after {_connectedFor - since:F2} s (stops {GrenadeLoopStops})");
+        _grenadeLoopTracks.Remove(id, out var t);
+        string fates = "";
+        if (t is not null)
+        {
+            if (t.Started + t.Revived > 0) GrenadeLoopsAudible++; else if (t.Virtual > 0) GrenadeLoopsVirtualOnly++; else GrenadeLoopsSilent++;
+            fates = $": voices started {t.Started}, virtual {t.Virtual}, revived {t.Revived}, late {t.Late}, failed {t.Failed} ({(t.Started + t.Revived > 0 ? "audible" : t.Virtual > 0 ? "out of range" : "SILENT")})";
+        }
+        if (GrenadeLog) GD.Print($"GRENADE LOOP t {_connectedFor:F2} stop #{id} after {_connectedFor - since:F2} s{fates} (stops {GrenadeLoopStops})");
+    }
+
+    // ---- prefetch and the binding inventory (review S2, S3) ----
+
+    /// <summary>
+    /// Adds every thrown item's (base and upgraded blueprint) <c>lifetime_action</c> and <c>detonate_action</c> events to the prefetch, so a first grenade's loop or blast is not dropped as late
+    /// waiting for its decode; with a grenade log, prints each grenade blueprint's lifetime bindings once: event, "only if on player", and whether the event's voices are positioned and looping.
+    /// </summary>
+    void PrefetchThrownSounds(HashSet<string> names)
+    {
+        if (_config is null || _soundTriggers is null) return;
+        var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < _config.Thrown.Count; i++)
+            foreach (bool upgraded in new[] { false, true })
+            {
+                var spec = Shots.ProjectileOf(_config, i, 0, true, upgraded);
+                if (spec?.Blueprint is not { Length: > 0 } bp) continue;
+                string name = bp.Split('\\', '/')[^1];
+                if (!seen.Add(name) || _soundTriggers.File(name) is not { } file) continue;
+                foreach (var b in file.Of("lifetime_action")) { names.Add(b.StartEvent); if (b.StopEvent.Length > 0) names.Add(b.StopEvent); }
+                foreach (var b in file.Of("detonate_action")) names.Add(b.StartEvent);
+                if (_soundTriggers.HitSound(name) is { } hit) names.Add(hit);
+                if (!GrenadeLog || !GrenadeReliability.IsGrenade(_config.Thrown[i].Name)) continue;
+                foreach (var b in file.Of("lifetime_action"))
+                {
+                    var plan = b.StartEvent.Length > 0 && _audio is not null ? _audio.Post(b.StartEvent, SoundSwitches.None) : null;
+                    string voices = plan is null ? "no event" : plan.Voices.Count == 0 ? "no voices" : $"{plan.Voices.Count} voices, positioned {plan.Voices.Count(v => v.Is3D)}, looping {plan.Voices.Count(v => v.LoopCount == 0)}";
+                    GD.Print($"GRENADE BINDING {_config.Thrown[i].Name}{(upgraded ? " upgraded" : "")} ({name}) lifetime_action event {b.StartEvent} stop '{b.StopEvent}' only-if-on-player {b.OnlyIfOnPlayer}: {voices}");
+                }
+            }
     }
 
     // ---- the blast's log ----
@@ -179,12 +242,12 @@ public partial class NetworkView
 
     /// <summary>The counts' line (every 10 s with the bot's sound line and at the end).</summary>
     string GrenadeReliabilityLine() =>
-        $"GRENADE COUNTS loops {GrenadeLoopStarts} started / {GrenadeLoopStops} stopped, glows {GrenadeGlowsShown}, trail refusals {GrenadeTrailRefusals} / retries {GrenadeTrailRetries}, blasts {GrenadeBlastsAlive} alive / {GrenadeBlastsDead} dead{(OldGrenadeReliability ? " (old grenade reliability)" : "")}";
+        $"GRENADE COUNTS loops {GrenadeLoopStarts} posted / {GrenadeLoopStops} stopped (audible {GrenadeLoopsAudible}, out of range {GrenadeLoopsVirtualOnly}, silent {GrenadeLoopsSilent}), glows {GrenadeGlowsShown}, trail refusals {GrenadeTrailRefusals} / retries {GrenadeTrailRetries}, blasts {GrenadeBlastsAlive} alive / {GrenadeBlastsDead} dead{(OldGrenadeReliability ? " (old grenade reliability)" : "")}";
 
     // ---- the icon (item 3; owner's design of 2026-12-14 after the mockups) ----
 
     /// <summary>Per grenade drawn with an icon: when it was first seen (the art's pulse), its last icon place (viewport pixels), when its record went (the fade), its last mode (the log).</summary>
-    sealed class GrenadeIconTrack { public double Since; public Vector2 Screen; public double? GoneAt; public GrenadeIconMode Mode; }
+    sealed class GrenadeIconTrack { public double Since; public Vector2 Screen; public double? GoneAt; public GrenadeIconMode Mode; public bool Hidden; public double? HiddenSince; }
     readonly Dictionary<int, GrenadeIconTrack> _grenadeIcons = new();
     readonly HashSet<int> _grenadeIconLive = new();
     readonly List<int> _grenadeIconScratch = new();
@@ -201,6 +264,7 @@ public partial class NetworkView
         if (_client is null || _config is null || _camera is null) return;
         var view = GetViewport().GetVisibleRect().Size;
         if (view.X < 1f || view.Y < 1f) return;
+        float hudScale = HudOptions.Current.Scale;   // review R7: the box keeps clear of the panels at every HUD scale
         var camPos = _camera.GlobalPosition;
         var basis = _camera.GlobalTransform.Basis;
         var forward = new Vector3(-basis.Z.X, 0f, -basis.Z.Z).Normalized();
@@ -216,29 +280,28 @@ public partial class NetworkView
             bool behind = _camera.IsPositionBehind(world);
             var screen = behind ? Vector2.Zero : _camera.UnprojectPosition(world);
             bool onScreen = !behind && screen.X >= 0f && screen.Y >= 0f && screen.X <= view.X && screen.Y <= view.Y;
-            bool occluded = near && onScreen && GrenadeHidden(q.Position, camPos);
-            var mode = GrenadeReliability.IconMode(near, behind, onScreen, occluded);
-            _grenadeIcons.TryGetValue(q.Id, out var track);
+            if (!near) { if (_grenadeIcons.TryGetValue(q.Id, out var far) && far.Mode != GrenadeIconMode.None) { far.Mode = GrenadeIconMode.None; GrenadeIconLog(q.Id, far); } if (far is not null) { far.GoneAt = null; _grenadeIconLive.Add(q.Id); } continue; }
+            if (!_grenadeIcons.TryGetValue(q.Id, out var track)) _grenadeIcons[q.Id] = track = new GrenadeIconTrack { Since = _connectedFor };
+            _grenadeIconLive.Add(q.Id);
+            track.GoneAt = null;
+            // review R10: the hidden reading changes only after it has held 0.15 s, so a grenade at a cover edge does not flicker its icon
+            track.Hidden = GrenadeReliability.HoldHidden(track.Hidden, onScreen && GrenadeHidden(q.Position, camPos), ref track.HiddenSince, _connectedFor);
+            var mode = GrenadeReliability.IconMode(near, behind, onScreen, track.Hidden);
             if (mode == GrenadeIconMode.None)
             {
-                if (track is not null && track.Mode != GrenadeIconMode.None) { track.Mode = GrenadeIconMode.None; GrenadeIconLog(q.Id, track); }
-                if (track is not null) track.GoneAt = null;
-                if (track is not null) _grenadeIconLive.Add(q.Id);
+                if (track.Mode != GrenadeIconMode.None) { track.Mode = GrenadeIconMode.None; GrenadeIconLog(q.Id, track); }
                 continue;
             }
             (float X, float Y) at;
-            if (mode == GrenadeIconMode.AtPoint) at = GrenadeReliability.ClampToBox(screen.X / view.X, screen.Y / view.Y);
+            if (mode == GrenadeIconMode.AtPoint) at = GrenadeReliability.ClampToBox(screen.X / view.X, screen.Y / view.Y, hudScale);
             else if (behind)
             {
                 var d = world - camPos;
-                at = GrenadeReliability.EdgeAnchor(d.Dot(right), -d.Dot(forward));
+                at = GrenadeReliability.EdgeAnchor(d.Dot(right), -d.Dot(forward), hudScale);
             }
-            else at = GrenadeReliability.EdgeAnchor(screen.X / view.X - 0.5f, screen.Y / view.Y - 0.5f);
-            if (track is null) _grenadeIcons[q.Id] = track = new GrenadeIconTrack { Since = _connectedFor };
+            else at = GrenadeReliability.EdgeAnchor(screen.X / view.X - 0.5f, screen.Y / view.Y - 0.5f, hudScale);
             track.Screen = new Vector2(at.X * view.X, at.Y * view.Y);
-            track.GoneAt = null;
             if (track.Mode != mode) { track.Mode = mode; GrenadeIconLog(q.Id, track); }
-            _grenadeIconLive.Add(q.Id);
             if (mode == GrenadeIconMode.Edge) GrenadeIconEdgeFrames++; else GrenadeIconHiddenFrames++;
             f.GrenadeIcons.Add(new Hud.GrenadeIcon(track.Screen, (float)(_connectedFor - track.Since), 1f));
         }

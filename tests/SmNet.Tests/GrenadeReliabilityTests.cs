@@ -184,4 +184,94 @@ public class GrenadeReliabilityTests(ITestOutputHelper output)
         Assert.Equal(0f, GrenadeReliability.GoneFade(GrenadeRules.LandedFade));
         Assert.Equal(0.95f, GrenadeReliability.IconScale, 4);
     }
+
+    // ---- review repairs (Fable review of 1f0ac870) ----
+
+    [Fact]
+    public void A_kept_loop_is_never_stolen_never_limited_and_waits_longer_for_its_decode()
+    {
+        Assert.True(KeptLoopRules.Unstealable(shielded: false, keep: true));
+        Assert.True(KeptLoopRules.Unstealable(shielded: true, keep: false));
+        Assert.False(KeptLoopRules.Unstealable(shielded: false, keep: false));
+        Assert.False(KeptLoopRules.Limited(hasLimits: true, shielded: false, keep: true));    // as a newcomer: no limits
+        Assert.True(KeptLoopRules.Limited(hasLimits: true, shielded: false, keep: false));
+        Assert.False(KeptLoopRules.Limited(hasLimits: false, shielded: false, keep: false));
+        Assert.False(KeptLoopRules.OnLimitList(keep: true));                                    // as a victim of another sound's limit: never
+        Assert.True(KeptLoopRules.OnLimitList(keep: false));
+        Assert.Equal(3.0, KeptLoopRules.LateLimit(true, 0.35));
+        Assert.Equal(0.35, KeptLoopRules.LateLimit(false, 0.35));
+    }
+
+    [Fact]
+    public void At_a_full_always_start_pool_a_kept_loop_is_never_the_voice_cut()
+    {
+        static int Pick(params (bool Keep, bool Shielded, float Left, double Started)[] voices)
+        {
+            var pick = new EndingPick();
+            for (int i = 0; i < voices.Length; i++) pick.Offer(i, voices[i].Keep, voices[i].Shielded, voices[i].Left, voices[i].Started, 10.0);
+            return pick.Best;
+        }
+        // a kept loop is passed over even though it would be the oldest loop
+        Assert.Equal(1, Pick((true, false, float.PositiveInfinity, 1.0), (false, false, float.PositiveInfinity, 5.0)));
+        // a one-shot closest to its end goes first, then a loop; a shielded voice only when nothing else is left
+        Assert.Equal(2, Pick((true, false, 0.01f, 1.0), (false, false, 1.0f, 1.0), (false, false, 0.2f, 1.0), (false, true, 0.05f, 1.0)));
+        Assert.Equal(1, Pick((true, false, 0.01f, 1.0), (false, true, 2.0f, 1.0)));
+        // only kept loops: nothing is taken (the newcomer fails rather than cut a grenade loop)
+        Assert.Equal(-1, Pick((true, false, float.PositiveInfinity, 1.0), (true, true, 0.1f, 2.0)));
+    }
+
+    [Fact]
+    public void A_hidden_reading_must_hold_a_moment_before_the_icon_follows_it()
+    {
+        double? since = null;
+        bool shown = false;
+        shown = GrenadeReliability.HoldHidden(shown, true, ref since, 1.00);
+        Assert.False(shown);
+        shown = GrenadeReliability.HoldHidden(shown, false, ref since, 1.05);   // the reading flickers back: the timer restarts
+        Assert.False(shown); Assert.Null(since);
+        shown = GrenadeReliability.HoldHidden(shown, true, ref since, 1.10);
+        shown = GrenadeReliability.HoldHidden(shown, true, ref since, 1.20);
+        Assert.False(shown);
+        shown = GrenadeReliability.HoldHidden(shown, true, ref since, 1.30);
+        Assert.True(shown);
+        shown = GrenadeReliability.HoldHidden(shown, false, ref since, 1.40);   // and the same on the way back
+        Assert.True(shown);
+        shown = GrenadeReliability.HoldHidden(shown, false, ref since, 1.60);
+        Assert.False(shown);
+    }
+
+    [Fact]
+    public void The_icon_box_keeps_clear_of_the_panels_as_the_hud_scale_grows()
+    {
+        Assert.Equal((GrenadeReliability.BoxLeft, GrenadeReliability.BoxRight, GrenadeReliability.BoxTop, GrenadeReliability.BoxBottom), GrenadeReliability.Box(1f));
+        var big = GrenadeReliability.Box(1.25f);
+        Assert.Equal(1080f - 290f * 1.25f, big.Bottom * 1080f, 2);
+        Assert.Equal(200f * 1.25f, big.Top * 1080f, 2);
+        Assert.Equal(60f * 1.25f, big.Left * 1920f, 2);
+        Assert.Equal(1920f - 60f * 1.25f, big.Right * 1920f, 2);
+        var small = GrenadeReliability.Box(0.75f);
+        Assert.Equal(1080f - 290f * 0.75f, small.Bottom * 1080f, 2);
+        Assert.Equal((0.5f, big.Bottom), GrenadeReliability.EdgeAnchor(0f, 1f, 1.25f));
+        Assert.Equal(big.Bottom, GrenadeReliability.ClampToBox(0.5f, 0.99f, 1.25f).Y);
+    }
+
+    [Fact]
+    public void A_kept_detonation_does_not_push_a_nearby_live_grenade_out_of_the_snapshot()
+    {
+        const uint Now = 100;
+        var kept = Enumerable.Range(0, Protocol.MaxSnapshotProjectiles).Select(k => Blast(Now - 10, 500 + k)).ToList();   // 10 ticks old: kept, past the 3-tick memory
+        var fresh = new List<DetonationEvent> { Blast(Now - 1, 900) };
+        var near = new ProjectileState(7, 1, 0, 0, new Vector3(3f, 0f, 0f), Vector3.Zero) { Thrown = true };
+        var far = new ProjectileState(8, 1, 0, 0, new Vector3(40f, 0f, 0f), Vector3.Zero) { Thrown = true };
+        var all = GameServer.WireDetonations(kept, fresh, new List<DetonationEvent>());
+        float Reach(ProjectileState q) => 15f;
+        var views = GameServer.ProjectilesFor([near, far], all, Vector3.Zero, Now, Reach);
+        Assert.Equal(Protocol.MaxSnapshotProjectiles, views.Length);
+        Assert.Equal(900, views[0].Id);                 // the fresh blast first
+        Assert.Equal(7, views[1].Id);                   // then the grenade within its reach of the recipient
+        Assert.DoesNotContain(views, v => v.Id == 8);   // a far one waits behind the kept blasts
+        // without the reach rule (the order of before) the near grenade is left out
+        var before = GameServer.ProjectilesFor([near, far], all, Vector3.Zero);
+        Assert.DoesNotContain(before, v => v.Id == 7);
+    }
 }
