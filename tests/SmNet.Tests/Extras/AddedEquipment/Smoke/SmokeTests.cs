@@ -173,6 +173,152 @@ public class SmokeTests
         Assert.Equal(0f, SmokeRules.Inside(cloud, Vector3.UnitX * (radius * 1.001f), tick, 30));
     }
 
+    // Engine-free reference for the shader's ray geometry. The live check still has to exercise GPU depth.
+    static (float Entry, float Exit) SphereSpan(Vector3 eye, Vector3 ray, float radius)
+    {
+        float along = -Vector3.Dot(eye, ray);
+        float halfSpan = MathF.Sqrt(radius * radius - Vector3.Cross(eye, ray).LengthSquared());
+        return (along - halfSpan, along + halfSpan);
+    }
+
+    [Fact]
+    public void Compatibility_core_covers_a_grazing_chord_that_misses_the_old_mesh()
+    {
+        var cloud = new SmokeCloud(1, Vector3.Zero, 0, 450);
+        Vector3 eye = new(3.79663f, -2.29091f, 0.37394f), target = new(3.79663f, 1.5f, 0.37394f);
+        const double tick = 150;
+        float core = SmokeRules.CoreRadius(SmokeRules.Age(cloud, tick, 30));
+        float impact = SmokeRules.SegmentDistance(eye, target, cloud.Centre);
+        float oldMeshReach = core * MathF.Cos(MathF.PI / 32f);
+        Assert.InRange(impact, oldMeshReach + 0.001f, core - 0.001f);
+        Assert.True(SmokeRules.Blocks(cloud, eye, target, tick, 30));
+        var coreSpan = SphereSpan(eye, Vector3.UnitY, core);
+        var shellSpan = SphereSpan(eye, Vector3.UnitY, AddedEquipmentRules.SmokeRadius);
+        float targetDepth = Vector3.Distance(eye, target);
+        Assert.InRange(coreSpan.Entry, 2f, 2.04f);
+        Assert.True(coreSpan.Entry < targetDepth && targetDepth < shellSpan.Exit);
+    }
+
+    [Theory]
+    [InlineData(4.45f)]
+    [InlineData(4.55f)]
+    public void Compatibility_fade_uses_entry_depth_and_applies_opacity_once_on_either_side_of_the_rim(float eyeRadius)
+    {
+        var cloud = new SmokeCloud(1, Vector3.Zero, 0, 450);
+        const double tick = 421;
+        float age = SmokeRules.Age(cloud, tick, 30);
+        float radius = SmokeRules.Radius(age), opacity = SmokeRules.Opacity(age);
+        Vector3 eye = new(0f, -eyeRadius, 0f), target = new(0f, 2.5f, 0f);
+        float entry = SphereSpan(eye, Vector3.UnitY, SmokeRules.CoreRadius(age)).Entry;
+        Assert.True(Vector3.Distance(eye, new Vector3(0f, -4.1f, 0f)) < entry);
+        Assert.True(entry < Vector3.Distance(eye, target));
+        Assert.True(Vector3.Distance(eye, target) < SphereSpan(eye, Vector3.UnitY, radius).Exit);
+        Assert.True(SmokeRules.Blocks(cloud, eye, target, tick, 30));
+        float overlay = SmokeRules.Inside(cloud, eye, tick, 30);
+        float shellAlpha = (opacity - overlay) / (1f - overlay);
+        Assert.InRange(overlay, 0f, 0.072f);
+        Assert.Equal(0.96667f, overlay + (1f - overlay) * shellAlpha, 5);
+    }
+
+    static float Slope(float from, float to, float value)
+    {
+        float t = Math.Clamp((value - from) / (to - from), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    static float FeatherCoverage(float impact, float core, float reach) =>
+        Slope(2f * core - reach, core, impact) * (1f - Slope(core, reach, impact));
+
+    [Theory]
+    [InlineData(0.92f)]
+    [InlineData(1f)]
+    public void Compatibility_feather_is_continuous_on_the_wall_in_front_of_core_tangency(float reachFraction)
+    {
+        const float age = 5f;
+        float radius = SmokeRules.Radius(age), core = SmokeRules.CoreRadius(age), reach = radius * reachFraction;
+        Vector3 eye = new(core, -6.5f, 0f), justInside = new(core - 0.01f, -1f, 0f), justOutside = new(core + 0.01f, -1f, 0f);
+        Vector3 inward = Vector3.Normalize(justInside - eye), outward = Vector3.Normalize(justOutside - eye);
+        float innerImpact = Vector3.Cross(eye, inward).Length(), outerImpact = Vector3.Cross(eye, outward).Length();
+        Assert.True(innerImpact < core && outerImpact > core);
+
+        float innerWall = Vector3.Distance(eye, justInside), outerWall = Vector3.Distance(eye, justOutside);
+        // Both feather entries are in front of the wall. The core entry lies behind it on the inner ray.
+        Assert.True(SphereSpan(eye, inward, reach).Entry < innerWall);
+        Assert.True(SphereSpan(eye, outward, reach).Entry < outerWall);
+        Assert.True(SphereSpan(eye, inward, core).Entry > innerWall);
+        Assert.InRange(FeatherCoverage(innerImpact, core, reach), 0.995f, 1f);
+        Assert.InRange(FeatherCoverage(outerImpact, core, reach), 0.995f, 1f);
+
+        // A nearby surface on a central ray is ahead of the core and receives no silhouette feather.
+        Vector3 centralEye = new(0f, -6.5f, 0f), foreground = new(0f, -4.1f, 0f);
+        Assert.True(Vector3.Distance(centralEye, foreground) < SphereSpan(centralEye, Vector3.UnitY, core).Entry);
+        Assert.Equal(0f, FeatherCoverage(0f, core, reach));
+    }
+
+    [Theory]
+    [InlineData(5f)]
+    [InlineData(14f + 1f / 30f)]
+    [InlineData(14.5f)]
+    public void Compatibility_open_sight_keeps_a_closed_core_and_the_same_feather_as_it_fades(float age)
+    {
+        float radius = SmokeRules.Radius(age), core = radius * AddedEquipmentRules.SmokeCoreFraction;
+        float opacity = SmokeRules.Opacity(age), reach = 0.92f * radius;
+        Vector3 innerEye = new(core - 0.01f, -6.5f, 0f), outerEye = new(core + 0.01f, -6.5f, 0f);
+        float coreEntry = SphereSpan(innerEye, Vector3.UnitY, core).Entry;
+        Assert.InRange(coreEntry, SphereSpan(innerEye, Vector3.UnitY, reach).Entry, 13f);
+        Assert.InRange(SphereSpan(outerEye, Vector3.UnitY, reach).Entry, 0f, 13f);
+        float justInside = opacity * FeatherCoverage(innerEye.X, core, reach);
+        float justOutside = opacity * FeatherCoverage(outerEye.X, core, reach);
+        float coreAlpha = opacity >= 1f ? 1f : (opacity - justInside) / (1f - justInside);
+        Assert.Equal(opacity, justInside + (1f - justInside) * coreAlpha, 6);
+        Assert.InRange(justOutside, opacity * 0.996f, opacity);
+    }
+
+    [Fact]
+    public void Forward_plus_fading_core_keeps_coverage_for_a_surface_just_inside_its_front()
+    {
+        var cloud = new SmokeCloud(1, Vector3.Zero, 0, 450);
+        const double tick = 421;
+        Vector3 eye = new(0f, -6.5f, 0f), inside = new(0f, -3.775f, 0f), foreground = new(0f, -3.875f, 0f);
+        float age = SmokeRules.Age(cloud, tick, 30);
+        float entry = SphereSpan(eye, Vector3.UnitY, SmokeRules.CoreRadius(age)).Entry;
+        Assert.Equal(0.05f, Vector3.Distance(eye, inside) - entry, 4);
+        Assert.Equal(0.05f, entry - Vector3.Distance(eye, foreground), 4);
+        Assert.True(SmokeRules.Blocks(cloud, eye, inside, tick, 30));
+        Assert.False(SmokeRules.Blocks(cloud, eye, foreground, tick, 30));
+        float outerEntry = SphereSpan(eye, Vector3.UnitY, SmokeRules.Radius(age)).Entry;
+        float oldOpticalLimit = 1f - MathF.Exp(-5.2f * 1.35f * (Vector3.Distance(eye, inside) - outerEntry) / SmokeRules.Radius(age));
+        Assert.InRange(oldOpticalLimit, 0.67f, 0.68f);
+        Assert.InRange(SmokeRules.Opacity(age), 0.966f, 0.967f);
+    }
+
+    [Fact]
+    public void Smoke_shaders_use_analytic_depth_and_share_the_overlay_blend()
+    {
+        string view = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.Smoke.cs");
+        string volume = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.SmokeVolume.cs");
+        string core = view.Split("const string SmokeCoreCode", StringSplitOptions.None)[1]
+                          .Split("const string SmokeShellCode", StringSplitOptions.None)[0];
+        string shell = view.Split("const string SmokeShellCode", StringSplitOptions.None)[1];
+        Assert.Contains("float entry = core_entry(along, impact_squared);", core);
+        Assert.Contains("DEPTH = projected_depth", core);
+        Assert.DoesNotContain("ALPHA =", core);
+        Assert.Contains("render_mode blend_mix, depth_draw_never, cull_front, unshaded;", shell);
+        Assert.Contains("DEPTH = projected_depth", shell);
+        Assert.DoesNotContain("hint_depth_texture", shell);
+        Assert.DoesNotContain("hint_screen_texture", shell);
+        Assert.Contains("depth = depth * 0.5 + 0.5;", volume);
+        Assert.Contains("bool reaches_core = intersects_core && end > max(start, entry);", volume);
+        Assert.Contains("owns_depth || reaches_core ? 1.0", volume);
+        Assert.Contains("return (alpha - screen_opacity) / (1.0 - screen_opacity);", volume);
+        Assert.Contains("float feather = smoothstep(inner, core_fraction, closest)", shell);
+        Assert.Contains("alpha_before_overlay(opacity * feather)", shell);
+        Assert.Contains("alpha = (total_alpha - alpha) / (1.0 - alpha);", shell);
+        Assert.Contains("entry = opaque_entry;", shell);
+        Assert.Contains("coreFadeMaterial.SetShaderParameter(\"core_fade\", true);", view);
+        Assert.Contains("alpha_before_overlay(opacity * coverage)", volume);
+    }
+
     [Fact]
     public void The_rules_version_and_the_sight_tunables_are_in_the_extended_config_hash()
     {
