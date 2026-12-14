@@ -7,8 +7,7 @@ namespace SmClient.Extras.Visuals;
 /// <summary>
 /// visuals-overhaul-1213: the enhanced look's subtle character rim light (owner's extras pick of 2026-12-13): a team-neutral white fresnel edge, added as
 /// the next pass of each armour piece's own material (the skeleton's mesh children marked as armour pieces, the ones <see cref="CharacterViewer.SetOverlay"/> covers), so
-/// the hit and break flashes (the overlay slot) keep working. Cut-out materials (alpha scissor) and pieces with a material override (stealth and
-/// the like) get none. <c>rim.amount</c> and <c>rim.power</c>; values are ours (provisional approximation). Taken off again by <see cref="Clear"/>.
+/// the hit and break flashes (the overlay slot) keep working. Cut-out materials, whole-mesh overrides and per-surface stealth ghosts get none. <c>rim.amount</c> and <c>rim.power</c>; values are ours (provisional approximation). Taken off again by <see cref="Clear"/>.
 /// </summary>
 public sealed class RimLight
 {
@@ -49,7 +48,7 @@ public sealed class RimLight
             for (int i = 0; i < mesh.GetSurfaceOverrideMaterialCount(); i++)
             {
                 if (mesh.GetActiveMaterial(i) is not { } m || !_seen.Add(m.GetInstanceId())) continue;
-                if (m.NextPass is not null || IsCutOut(m)) continue;
+                if (m.NextPass is not null || IsCutOut(m) || IsStealthGhost(m)) continue;
                 m.NextPass = _pass;
                 _given.Add(m);
             }
@@ -58,7 +57,15 @@ public sealed class RimLight
 
     static bool IsCutOut(Material m) =>
         m.RenderPriority == RenderQuality.CutOutPriority
-        || (m is BaseMaterial3D b && b.Transparency != BaseMaterial3D.TransparencyEnum.Disabled);
+        || (m is BaseMaterial3D b && b.Transparency != BaseMaterial3D.TransparencyEnum.Disabled)
+        || (m is ShaderMaterial { Shader: { } shader } && shader.Code.Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal));
+
+    // Stealth swaps each surface's active material, leaving MaterialOverride null. The original
+    // retains its pass so it can be restored as-is, while the ghost never gets an additive pass.
+    static bool IsStealthGhost(Material m) =>
+        m is ShaderMaterial { Shader: { } shader }
+        && shader.Code.Contains("uniform float body_alpha;", StringComparison.Ordinal)
+        && shader.Code.Contains("uniform float rim_alpha;", StringComparison.Ordinal);
 
     /// <summary>Takes the rim pass off every material it was given to.</summary>
     public void Clear()

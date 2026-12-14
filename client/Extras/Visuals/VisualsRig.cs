@@ -49,7 +49,11 @@ public sealed partial class VisualsRig : Node
     /// <summary>The perf A/B: every node of the rig on or off.</summary>
     public void SetOn(bool on)
     {
-        if (Haze is not null) Haze.Visible = on;
+        if (Haze is not null)
+        {
+            Haze.Visible = on;
+            if (!on) Haze.RestoreCharacterCutouts();
+        }
         if (Post is not null) Post.Visible = on;
         if (Rim is not null)
         {
@@ -70,8 +74,13 @@ public sealed partial class VisualsRig : Node
         if (Haze is not null)
         {
             int k = 0;
-            for (int i = 0; i < n && k < _feet.Length; i++)
-                if (GodotObject.IsInstanceValid(_list[i]) && _list[i].IsInsideTree() && _list[i].Visible) _feet[k++] = _list[i].GlobalPosition;
+            if (!RenderQuality.AlphaToCoverage) Haze.RestoreCharacterCutouts();
+            for (int i = 0; i < n; i++)
+                if (GodotObject.IsInstanceValid(_list[i]) && _list[i].IsVisibleInTree())
+                {
+                    if (k < _feet.Length) _feet[k++] = _list[i].GlobalPosition;
+                    Haze.KeepCharacterCutoutsClear(_list[i]);
+                }
             Haze.SetPlayers(_feet.AsSpan(0, k));
         }
         if (Rim is not null && _rimOn && (_rimClock += delta) >= 0.5)
@@ -86,7 +95,11 @@ public sealed partial class VisualsRig : Node
     public override void _ExitTree()
     {
         Rim?.Clear();
-        if (GodotObject.IsInstanceValid(Haze)) Haze!.QueueFree();
+        if (GodotObject.IsInstanceValid(Haze))
+        {
+            Haze!.RestoreCharacterCutouts();
+            Haze.QueueFree();
+        }
         if (GodotObject.IsInstanceValid(Post)) Post!.QueueFree();
     }
 }
