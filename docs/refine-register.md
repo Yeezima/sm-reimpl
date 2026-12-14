@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5269 spec table rows: **4003 tagged**, 825 not tagged (read from data with high confidence), 441 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
+Scanned 5270 spec table rows: **4004 tagged**, 825 not tagged (read from data with high confidence), 441 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 634 | 558 | 474 | 170 | 12 |
+| Movement (critical) | 635 | 559 | 474 | 171 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 5269 spec table rows: **4003 tagged**, 825 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4003** | 3666 | 2651 | 1209 | 37 |
+| **All areas** | **4004** | 3667 | 2651 | 1210 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2719 |
+| kind: ours | 2720 |
 | confidence: medium | 1340 |
 | confidence: low | 1191 |
 | notes: ours | 520 |
@@ -67,7 +67,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | notes: estimate | 486 |
 | kind: estimate | 285 |
 | confidence: none (low) | 120 |
-| notes: provisional | 116 |
+| notes: provisional | 117 |
 | kind: provisional | 114 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (634)
+### Movement (gameplay-critical) (635)
 
 *Spec section: Extracted parameters*
 
@@ -646,6 +646,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-F85A8313` | Low-poly setting | off until changed; key `LowPoly` (true or false) in `visual-settings.json` (the data root; a file without the key reads as off); `--low-poly on\|off` replaces it for the run (not saved); applies at the next map load; any content profile (`--content faithful`… (switch) | kind: ours | owner 2026-12-13 ("a setting for everyone", "faithful allowed") | Low-poly setting: compare with SM1 by feel or video. Ours: off until changed; key LowPoly (true or false) in… | ☐ |
 | `R-3EE78901` | Mesh target, map pieces | the coarsest meshoptimizer level (`ImporterMesh.GenerateLods`, normal merge and split angle 60 degrees) at or under 0.20 of the source triangles of the whole mesh (all its material ranges welded by position into one soup, then split back) (fraction) | kind: ours; notes: provisional | ours (B0 spike: 17.5 % on Manufactorum, 22 % on Prison Yard) | Mesh target, map pieces: compare with SM1 by feel or video. Ours: the coarsest meshoptimizer level (ImporterMesh.GenerateLods, normal… | ☐ |
 | `R-450789C9` | Mesh target, skinned | 0.35 of the source triangles (characters, armour pieces, weapons on the rig: silhouettes and class shapes stay) (fraction) | kind: ours; notes: provisional | ours (B0 spike) | Mesh target, skinned: compare with SM1 by feel or video. Ours: 0.35 of the source triangles (characters, armour pieces, weapons on… | ☐ |
+| `R-F21337E2` | Mesh error cap | a simplifier level is taken only while its error (meshoptimizer's own measure mixing position and normal error, scaled to the mesh by Godot: the `ImporterMesh` LOD size) is at most 0.2 (map) or 0.1 (skinned) of the mesh's largest box side; when no level… (fraction) | kind: ours; notes: provisional | ours | Mesh error cap: compare with SM1 by feel or video. Ours: a simplifier level is taken only while its error (meshoptimizer's own… | ☐ |
 | `R-96981C99` | Meshes kept exact | under 12 triangles, any alpha cut-out surface (grates, fences: their see-through pattern follows the UVs), blend shapes; meshes with no lit material the look knows (effects, beams, the laser sight, vista cards, the sky) are not touched at all (triangles) | kind: ours; notes: provisional | ours (B0 defect: grates drew opaque) | Meshes kept exact: compare with SM1 by feel or video. Ours: under 12 triangles, any alpha cut-out surface (grates, fences: their… | ☐ |
 | `R-98675862` | Flat colours | one colour per material: the diffuse texture's mean over its smallest mip of at least 4 x 4 texels, times the vertex tint where the source multiplies by it; a map material's second layer by the vertex alpha; faceted Lambert shading (normals from screen… (colour) | kind: ours; notes: provisional | ours | Flat colours: compare with SM1 by feel or video. Ours: one colour per material: the diffuse texture's mean over its smallest… | ☐ |
 | `R-CF077CAE` | Players' colours | each painted piece in the player's own primary, secondary and tertiary colours, weighted by its paint mask read at mip 3 (zones as flat patches; emblems, dirt, lenses and fine detail gone) (mip level) | kind: ours; notes: provisional | owner card 2026-12-13 ("Own paint flat"); mip ours | Players' colours: compare with SM1 by feel or video. Ours: each painted piece in the player's own primary, secondary and… | ☐ |
