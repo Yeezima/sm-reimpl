@@ -44,13 +44,22 @@ public partial class SoundTunerPanel : CanvasLayer
     {
         if (_loaded) return;
         _loaded = true;
+        // sounds-bubble-1213 (owner 2026-12-13: "reset all sound mix custom changes to default"): saved files from before the reset are backed up beside them and emptied, once.
+        var (backups, failures) = SoundMixFile.ResetOldSavedMix(SoundTuningFile.Directory(), DateTime.UtcNow);
+        foreach (var done in backups) GD.Print($"sound mix: your saved mix was reset to the defaults (backup kept: {System.IO.Path.GetFileName(done)})");
+        foreach (var fail in failures) GD.PrintErr($"sound mix: your saved mix could NOT be reset ({fail}); it is ignored, the defaults play");
         string? legacy = ShippedPaths(repoRoot, SoundTuningFile.DefaultsFileName).FirstOrDefault(File.Exists);
         var (tuningDefaults, _, tuningNote) = SoundTuningFile.Load(legacy, null);
         var (mixDefaults, mix, mixNote) = SoundMixFile.Load(ShippedPaths(repoRoot, SoundMixFile.DefaultsFileName), SoundMixFile.OverridesPath(), tuningDefaults);
         var tuning = tuningDefaults.Clone();
         string overrides = SoundTuningFile.OverridesPath();
         string userNote = "";
-        try { if (File.Exists(overrides)) userNote = SoundTuningFile.TryApply(File.ReadAllText(overrides), tuning) ? " + your group changes" : "; your group file is not valid JSON (ignored)"; }
+        try
+        {
+            if (File.Exists(overrides) && File.ReadAllText(overrides) is var text)
+                userNote = SoundTuningFile.IsBefore(text, SoundTuningFile.Version) ? "; your group file is from before the 2026-12-13 reset (ignored)"   // sounds-bubble-1213: never applied, even when the reset could not replace it
+                    : SoundTuningFile.TryApply(text, tuning) ? " + your group changes" : "; your group file is not valid JSON (ignored)";
+        }
         catch (IOException) { userNote = "; your group file could not be read"; }
         _defaults = tuningDefaults;
         SoundTuning.Live = tuning;
