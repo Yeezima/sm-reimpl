@@ -75,12 +75,38 @@ public static class LaserSightRules
     public const float BeamMinPixels = 1.2f;
     /// <summary>The beam's opacity (additive).</summary>
     public const float BeamAlpha = 0.35f;
-    /// <summary>The dot's size, metres (a camera-facing square; never under <see cref="DotMinPixels"/> on screen).</summary>
+    /// <summary>The dot's diameter, metres (a camera-facing round dot; never under <see cref="DotMinPixels"/> on screen).</summary>
     public const float DotSize = 0.04f;
-    /// <summary>The dot's least size on screen, pixels.</summary>
+    /// <summary>The dot's least diameter on screen, pixels (readable at range, scoped or not).</summary>
     public const float DotMinPixels = 3f;
-    /// <summary>The dot's soft halo, times the dot's size, and its opacity.</summary>
+    /// <summary>The dot's soft round halo, times the dot's diameter, and its opacity at the centre (clear at its rim).</summary>
     public const float HaloScale = 3f, HaloAlpha = 0.35f;
+    /// <summary>
+    /// The zoomed scope (owner card 2026-12-14, "Round, smaller in scope"): the viewing camera's vertical field of view under this many degrees counts as scoped (the lascannon's steps are 5.75 and
+    /// 2, the stalker's 10 and 5; the narrowest other view, the rifle aim set, is 20).
+    /// </summary>
+    public const float ScopedFovBelow = 12f;
+    /// <summary>The dot's diameter in the zoomed scope, metres (never under <see cref="DotMinPixels"/> nor over <see cref="DotMaxPixelsScoped"/> on screen).</summary>
+    public const float DotSizeScoped = 0.012f;
+    /// <summary>The dot's greatest diameter on screen in the zoomed scope, pixels (the scope magnifies 10-30x; a near wall would otherwise fill the reticle).</summary>
+    public const float DotMaxPixelsScoped = 8f;
+    /// <summary>The halo in the zoomed scope, times the dot's diameter.</summary>
+    public const float HaloScaleScoped = 2.5f;
+    /// <summary>The dot and its halo are drawn as fans of this many triangles (round).</summary>
+    public const int DotSegments = 20;
+
+    /// <summary>The dot's diameter and its halo's, metres, at <paramref name="distance"/> metres from a camera of <paramref name="fovDegrees"/> (vertical) whose pixel is <paramref name="pixel"/> metres at 1 m.</summary>
+    public static (float Dot, float Halo) DotDiameters(float fovDegrees, float pixel, float distance)
+    {
+        float px = pixel * MathF.Max(0.3f, distance);   // metres per pixel at the dot
+        if (fovDegrees < ScopedFovBelow)
+        {
+            float d = Math.Clamp(DotSizeScoped, DotMinPixels * px, MathF.Max(DotMinPixels, DotMaxPixelsScoped) * px);
+            return (d, d * HaloScaleScoped);
+        }
+        float dot = MathF.Max(DotSize, DotMinPixels * px);
+        return (dot, dot * HaloScale);
+    }
     /// <summary>The dot sits this far off the surface toward the muzzle, metres (so it is not buried in the wall or body it lies on).</summary>
     public const float DotLift = 0.02f;
     /// <summary>The laser's green (linear RGB).</summary>

@@ -237,4 +237,35 @@ public class LaserSightTests(ITestOutputHelper output)
         Assert.Equal(0, h.Server.LaserSightSections);
         Assert.All(h.Clients, c => Assert.DoesNotContain(c.TakeExtras(), s => s.Tag == LaserSightCodec.Tag));
     }
+
+    // ---------------------------------------------------------------- the dot's size (owner card 2026-12-14: "Round, smaller in scope")
+
+    /// <summary>Metres per pixel at 1 m for a vertical field of view on a 1080-pixel-high view.</summary>
+    static float Pixel(float fov) => 2f * MathF.Tan(fov * MathF.PI / 360f) / 1080f;
+
+    [Fact]
+    public void The_dot_is_smaller_in_the_zoomed_scope_and_never_under_its_least_pixels()
+    {
+        // Hip at 10 m: the plain 0.04 m dot (above 3 px there), the halo 3x.
+        var (hip, hipHalo) = LaserSightRules.DotDiameters(65f, Pixel(65f), 10f);
+        Assert.Equal(LaserSightRules.DotSize, hip, 5);
+        Assert.Equal(hip * LaserSightRules.HaloScale, hipHalo, 5);
+        // Scoped (the lascannon's first step, 5.75 degrees): under half the round-1 dot (0.04 m) to 60 m, never over it, and at most 8 px on screen however near the wall.
+        foreach (float d in new[] { 1f, 5f, 20f, 60f, 150f })
+        {
+            float px = Pixel(5.75f) * MathF.Max(0.3f, d);
+            var (dot, halo) = LaserSightRules.DotDiameters(5.75f, Pixel(5.75f), d);
+            float before = MathF.Max(LaserSightRules.DotSize, LaserSightRules.DotMinPixels * px);   // the round-1 rule (0.04 m, at least 3 px)
+            Assert.True(d > 100f ? dot <= before + 1e-6f : dot < before * 0.5f, $"{d} m: {dot} against {before}");
+            Assert.InRange(dot / px, LaserSightRules.DotMinPixels - 1e-3f, LaserSightRules.DotMaxPixelsScoped + 1e-3f);
+            Assert.Equal(dot * LaserSightRules.HaloScaleScoped, halo, 5);
+            output.WriteLine($"scoped 5.75 at {d} m: dot {dot:F4} m = {dot / px:F1} px");
+        }
+        // The second step (2 degrees) at range: still at least 3 px.
+        var (far, _) = LaserSightRules.DotDiameters(2f, Pixel(2f), 400f);
+        Assert.True(far / (Pixel(2f) * 400f) >= LaserSightRules.DotMinPixels - 1e-3f);
+        // Hip at range: never under 3 px either.
+        var (hipFar, _) = LaserSightRules.DotDiameters(65f, Pixel(65f), 100f);
+        Assert.Equal(LaserSightRules.DotMinPixels * Pixel(65f) * 100f, hipFar, 4);
+    }
 }

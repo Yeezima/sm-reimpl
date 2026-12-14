@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5249 spec table rows: **3983 tagged**, 826 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 985 rows of the changes document.
+Scanned 5250 spec table rows: **3984 tagged**, 826 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 985 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 614 | 539 | 479 | 145 | 12 |
+| Movement (critical) | 615 | 540 | 480 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,15 +53,15 @@ Scanned 5249 spec table rows: **3983 tagged**, 826 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3983** | 3647 | 2656 | 1184 | 37 |
+| **All areas** | **3984** | 3648 | 2657 | 1184 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2700 |
+| kind: ours | 2701 |
 | confidence: medium | 1343 |
-| confidence: low | 1193 |
+| confidence: low | 1194 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (614)
+### Movement (gameplay-critical) (615)
 
 *Spec section: Extracted parameters*
 
@@ -439,7 +439,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-D1FFC7FB` | Laser sight: own laser | computed every frame from the frame's crosshair ray and the drawn players (no latency); the server's end for the same input agrees except for the drawn-versus-server body positions | kind: ours; confidence: medium | plan section 9 | Laser sight: own laser: compare with SM1 by feel or video. Ours: computed every frame from the frame's crosshair ray and the drawn… | ☐ |
 | `R-99E12FA0` | Laser sight: other players' lasers | the server sends, every tick a living connected player holds a lascannon, the end relative to his position for the input it applied last (`peer.LastApplied`, other players as they stand now), 9 bytes per holder (u16 player, 3 x i16 in 1/32 m, u8 kind), plus… (B, ticks) | kind: ours; confidence: medium | plan section 9 | Laser sight: other players' lasers: compare with SM1 by feel or video. Ours: the server sends, every tick a living connected player holds a… | ☐ |
 | `R-90D3DED6` | Laser sight: beam start and re-trace | the beam leaves the drawn muzzle (the weapon's muzzle marker); the client re-traces from there toward the end against its drawn level and drawn players (not the holder) and stops at the first hit, capped at the end; for a body end up to 0.6 m past it (the… (m) | kind: ours; kind: provisional; kind: approximation; confidence: low | plan section 9 | Laser sight: beam start and re-trace: compare with SM1 by measuring on a flat spot of the same map. Ours: the beam leaves the drawn muzzle (the weapon's muzzle marker); the… | ☐ |
-| `R-F68FC7B2` | Laser sight: look | green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide, never under 1.2 px on screen, opacity 0.35; a dot 0.04 m square, never under 3 px, bright centre (0.6, 1, 0.6), with a soft halo 3x its size at opacity 0.35, 0.02 m off the surface toward… (m, px, opacity) | kind: ours; kind: provisional; kind: approximation; confidence: low | owner: "the laser is green", card "Thin beam + dot"; sizes ours | Laser sight: look: compare with SM1 by feel or video. Ours: green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide… | ☐ |
+| `R-F68FC7B2` | Laser sight: look | green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide, never under 1.2 px on screen, opacity 0.35; a round dot 0.04 m across, never under 3 px, bright centre (0.6, 1, 0.6), with a soft round halo 3x its diameter at opacity 0.35 at the centre… (m, px, opacity) | kind: ours; kind: provisional; kind: approximation; confidence: low | owner: "the laser is green", card "Thin beam + dot"; sizes ours | Laser sight: look: compare with SM1 by feel or video. Ours: green (linear 0.15, 1, 0.2); a thin camera-facing beam 0.006 m wide… | ☐ |
+| `R-CFC3AF01` | Laser sight: dot in the zoomed scope | when the viewing camera's vertical field of view is under 12 degrees (the lascannon's zoom steps 5.75 and 2, the stalker's 10 and 5; the narrowest other view, the rifle aim set, is 20), every dot in view (own and other players') is 0.012 m across, never under… (m, px, degrees) | kind: ours; confidence: low | owner card 2026-12-14 "Round, smaller in scope" (decisions/2026-12-13-barrel-shots-camera-flip-design.md); sizes ours | Laser sight: dot in the zoomed scope: compare with SM1 with an overlaid screenshot taken from the same position. Ours: when the viewing camera's vertical field of view is under 12 degrees… | ☐ |
 | `R-BB1F6997` | Laser sight: off switch | `--no-laser-sight` on a client: that client draws no laser (presentation only; the server still sends). The faithful profile (`--content faithful`) has none at all | kind: ours | plan section 9 | Laser sight: off switch: compare with SM1 by feel or video. Ours: --no-laser-sight on a client: that client draws no laser… | ☐ |
 
 *Spec section: No firing while sprinting (sim/no-fire-while-sprinting; protocol 51, no wire change)*
@@ -6926,7 +6927,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 
 | ID | What | Original | Faithful (`--content faithful`) | Extended and Warfront | Spec row | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|---|
-| `C-0A6FF68E` | A green laser sight on the lascannon (owner 2026-12-13: "i want the lascannon to have a laser sight that points directly out of the center of the barrel. it paints where the shot will land before it lands, and anyone in the game can see it. the laser is green."; cards "Always while held", "Thin beam + dot", "All… | no laser sight | none | a thin green beam from the drawn muzzle and a bright green dot where the shot would land under the barrel rule (crosshair picks who, barrel picks cover), always while a lascannon is in hand, seen by every player but not through walls; the own laser from the own camera each frame, other players' from the server… | spec "Added content: Lascannon laser sight" | A green laser sight on the lascannon (owner 2026-12-13: "i…: compare with SM1 by feel or video. Ours: no laser sight. | ☐ |
+| `C-0A6FF68E` | A green laser sight on the lascannon (owner 2026-12-13: "i want the lascannon to have a laser sight that points directly out of the center of the barrel. it paints where the shot will land before it lands, and anyone in the game can see it. the laser is green."; cards "Always while held", "Thin beam + dot", "All… | no laser sight | none | a thin green beam from the drawn muzzle and a bright green round dot (smaller in the zoomed scope; owner card 2026-12-14 "Round, smaller in scope") where the shot would land under the barrel rule (crosshair picks who, barrel picks cover), always while a lascannon is in hand, seen by every player but not through walls… | spec "Added content: Lascannon laser sight" | A green laser sight on the lascannon (owner 2026-12-13: "i…: compare with SM1 by feel or video. Ours: no laser sight. | ☐ |
 
 ### Deliberate changes (owner's decisions)
 
