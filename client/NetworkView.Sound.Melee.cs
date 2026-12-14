@@ -81,10 +81,16 @@ public partial class NetworkView
         if (_soundTriggers is null || _sound is null || _config is null || NoMeleeSounds) return null;
         var where = victimPosition + new System.Numerics.Vector3(0f, 0f, 1.2f);
         using var call = HitCall(HitCallClass.Melee, source, $"P{victimId}");   // sound-reliability-1209 (a data hit's own call nests in this one)
+        var placed = ToGodot(where);
+        using var ownHit = OwnVictimHit(null, victimId, attacker.PlayerId, ref placed);   // sounds-bubble-1213 (Fable B2): a hit on the own player is heard toward the attacker
         string path = attacker.PlayerId == _client?.PlayerId ? (charge ? "M3" : "M2") : charge ? "M6" : "M5";
         // sound/original-hits: a swing's hit is the data's event for its ability and rank (no synth, no layer).
         if (!charge && ProceduralHitSound(attacker, charge, dash) is null)
-            return PostDataMeleeHit(attacker, heavy, step, secondary, $"P{victimId}", ToGodot(where), source, struck: struck, path: path);
+        {
+            var data = PostDataMeleeHit(attacker, heavy, step, secondary, $"P{victimId}", placed, source, struck: struck, path: path);
+            if (data is not null || OldSilentStrikes) return data;
+            // sounds-bubble-1213 (ours): a strike whose ability has no hit sound in the data (the chainsword's Y4, the power sword's and axe's Y,Y finishers) plays its weapon's own hit sound below.
+        }
         // fx/melee-hit-sound (--generated-melee-hit-sound): the generated sound replaces the original of its weapons (none of the layers below then).
         if (ProceduralHitSound(attacker, charge, dash) is { } synth)
         {
@@ -94,15 +100,20 @@ public partial class NetworkView
             if (LogSound("melee")) GD.Print($"MELEE HIT SOUND t {_connectedFor:F3} P{attacker.PlayerId} {(charge ? (dash ? "dash attack" : "charge") : "melee")} on P{victimId} ({source}) wargear {(charge ? ChargeWargear(attacker, dash) : MeleeWargear(attacker)) ?? "-"} event {played}");
             return played;
         }
-        string? evt = charge ? ChargeHitEvent(attacker, dash) : MeleeWargear(attacker) is { } m ? _soundTriggers.MeleeHitSound(m) : null;
+        // sounds-bubble-1213 (lead ruling 2026-12-13, ours): a stomp strike (a step with a stomp blast) plays the data's stomp impact on a body (StompHitEvent), and any strike left without a
+        // sound falls back to it too; --old-stomp-hit (or --old-silent-strikes) restores the silence.
+        bool stompFallback = !charge && !OldSilentStrikes && !OldStompHit && _audio is not null && _audio.HasEvent(StompHitEvent);
+        bool stompStrike = stompFallback && Combat.MeleeStepOf(_config, attacker) is { Stomp: not null };
+        string? evt = charge ? ChargeHitEvent(attacker, dash) : stompStrike ? StompHitEvent : MeleeWargear(attacker) is { } m ? _soundTriggers.MeleeHitSound(m) : null;
+        if (evt is null && stompFallback) evt = StompHitEvent;
         if (evt is null) return null;
-        var hitAt = new SoundEmitter { Position = ToGodot(where), Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true };
+        var hitAt = new SoundEmitter { Position = placed, Label = $"{(charge ? "charge" : "melee")} hit on P{victimId}", OneShot = true };
         if (struck is { } s) PostStruckSound(evt, hitAt, VoiceOffset.None, s, melee: true, path, VictimLabel(victimId), source);   // hit-signatures part S
         else PostPlayerHitSound(evt, hitAt);   // HIT-PATH-W: unknown = both (Musou, Warfront, --old-hit-sound-state)
         // anim/melee-interaction (ours; --charge-hit-layer): a charge hit layers the charging weapon's own hit sound under the body smash (the data's two impacts together: crunchier). Off by default since sound/original-hits.
         if (charge && !dash && ChargeHitLayer && !NoChargeImpact && MeleeWargear(attacker) is { } layer && _soundTriggers.MeleeHitSound(layer) is { } weaponHit && weaponHit != evt)
         {
-            var layerAt = new SoundEmitter { Position = ToGodot(where), Label = $"charge hit layer on P{victimId}", OneShot = true };
+            var layerAt = new SoundEmitter { Position = placed, Label = $"charge hit layer on P{victimId}", OneShot = true };
             if (struck is { } ls) PostStruckSound(weaponHit, layerAt, VoiceOffset.None, ls, melee: true, "M4", VictimLabel(victimId), source);   // hit-signatures M4: the same class as the smash
             else PostPlayerHitSound(weaponHit, layerAt);   // HIT-PATH-W
             CountSound("charge hit layer");
@@ -159,7 +170,10 @@ public partial class NetworkView
                 // hit-signatures (owner "Include, with a clip"): another player's record carries no shield or health (0 + 0 above), so his damage mark confirms the hit (protocol 71)
                 bool markKnown = _meleeMarkSeen.TryGetValue(p.PlayerId, out byte wasMark);
                 _meleeMarkSeen[p.PlayerId] = p.DamageCount;
-                _meleeConfirm.ObserveMark(p.PlayerId, markKnown && p.Alive && PlayerHitFxRules.DamageMarkChanged(wasMark, p.DamageCount), now);
+                // sounds-bubble-1213 (Fable S6): a mark a shot or blast call already explains does not confirm a swing (--old-melee-inference keeps every mark)
+                bool changed = markKnown && p.Alive && PlayerHitFxRules.DamageMarkChanged(wasMark, p.DamageCount);
+                if (changed && !OldMeleeInference && _sound is not null && _sound.ShotExplains(p.PlayerId, _sound.Now)) changed = false;
+                _meleeConfirm.ObserveMark(p.PlayerId, changed, now);
             }
             if (p.Alive) { _meleeLastAlive[p.PlayerId] = (p, -1); pool.Add(p); }
             else if (_meleeLastAlive.TryGetValue(p.PlayerId, out var last))
@@ -176,22 +190,32 @@ public partial class NetworkView
             if (p.Alive && p.MeleeStep > 0 && Combat.MeleeStepOf(_config, p) is { } step)
             {
                 long start = MeleeHitGate.StartTick(_client.LatestSnapshotTick, p.MeleeTime, _config.TickSeconds);
-                if (_meleeSoundGate.Passed(p.PlayerId, p.MeleeStep, p.MeleeHeavy, GateTime(p, step), FxTime(step), start)
-                    && MeleePresentation.Victim(p, pool, _config) is var victim && victim > 0)
+                if (_meleeSoundGate.Passed(p.PlayerId, p.MeleeStep, p.MeleeHeavy, GateTime(p, step), FxTime(step), start))
                 {
-                    _meleeConfirm.Add(p.PlayerId, victim, charge: false, dash: false, now);
-                    if (_meleeHitStrikes.Count > 64) _meleeHitStrikes.Clear();
-                    _meleeHitStrikes[(p.PlayerId, victim)] = (p.MeleeHeavy, p.MeleeStep);   // the strike it was, for the ability when the victim's reaction confirms it
+                    // sounds-bubble-1213 A4: every enemy the strike's own reach, lock reach and stomp could have struck (the own player by its recent places too); --old-melee-inference: the nearest in the fixed reach.
+                    StepVictims(p, pool, step, ownId);
+                    foreach (int victim in _meleeStepVictims)
+                    {
+                        _meleeConfirm.Add(p.PlayerId, victim, charge: false, dash: false, now);
+                        NoteMeleeCandidate(victim, now);
+                        if (_meleeHitStrikes.Count > 64) _meleeHitStrikes.Clear();
+                        _meleeHitStrikes[(p.PlayerId, victim)] = (p.MeleeHeavy, p.MeleeStep);   // the strike it was, for the ability when the victim's reaction confirms it
+                    }
                 }
             }
             else _meleeSoundGate.Idle(p.PlayerId);
             _meleeRushPrev.TryGetValue(p.PlayerId, out var before);
             _meleeRushPrev[p.PlayerId] = p.Rush;
             if (p.Alive && ChargeConnect.Connected(before, p.Rush) && MeleePresentation.Victim(p, pool, _config) is var struck && struck > 0)
+            {
                 _meleeConfirm.Add(p.PlayerId, struck, charge: true, dash: p.Rush == RushPhase.DashHit, now);
+                NoteMeleeCandidate(struck, now);
+            }
         }
         _meleeConfirmed.Clear();
+        int pendingBefore = _meleeConfirm.Pending;
         _meleeConfirm.Drain(now, _meleeConfirmed);
+        if (_sound?.Coverage is { } coverage) { coverage.MeleeConfirmed += _meleeConfirmed.Count; coverage.MeleeExpired += Math.Max(0, pendingBefore - _meleeConfirmed.Count - _meleeConfirm.Pending); }   // sounds-bubble-1213 A0
         foreach (var hit in _meleeConfirmed)
         {
             int a = all.FindIndex(x => x.PlayerId == hit.Attacker);
@@ -209,6 +233,44 @@ public partial class NetworkView
         foreach (var id in _meleeRushGone) { _meleeRushPrev.Remove(id); _meleeLastAlive.Remove(id); _meleeMarkSeen.Remove(id); }
     }
     readonly Dictionary<int, byte> _meleeMarkSeen = new();
+
+    /// <summary><c>--old-silent-strikes</c> (restore switch, sounds-bubble-1213): a melee hit whose strike has no hit sound in the data stays silent, as before (default: the weapon's own hit sound plays).</summary>
+    bool OldSilentStrikes => _oldSilentStrikes ??= CmdFlag("old-silent-strikes");
+    bool? _oldSilentStrikes;
+
+    /// <summary>sounds-bubble-1213: the heavy classes' kick hit (In_Game_Default; switched by armour and flesh), the stomp strikes' hit sound (lead ruling 2026-12-13, round 2: "the stomp victim plays the heavy's kick hit").</summary>
+    const string StompHitEvent = "play_sm_kick_hit";
+    /// <summary><c>--old-stomp-hit</c> (restore switch): a stomp strike and any strike without a hit sound stay silent (their weapon's own hit sound still plays where it has one).</summary>
+    bool OldStompHit => _oldStompHit ??= CmdFlag("old-stomp-hit");
+    bool? _oldStompHit;
+
+    /// <summary><c>--old-melee-inference</c> (restore switch, sounds-bubble-1213 A4): others' melee hits are inferred on the nearest enemy in the fixed reach (<see cref="MeleePresentation.Victim"/>), as before.</summary>
+    bool OldMeleeInference => _oldMeleeInference ??= CmdFlag("old-melee-inference");
+    bool? _oldMeleeInference;
+    readonly List<int> _meleeStepVictims = new();
+    readonly List<System.Numerics.Vector3> _meleeOwnTrail = new();
+    /// <summary>sounds-bubble-1213 A0: when each victim last had an inferred-melee candidate (for the coverage audit's unexplained marks).</summary>
+    readonly Dictionary<int, double> _meleeCandidateAt = new();
+
+    /// <summary>The victims of a strike whose hit time just passed into <see cref="_meleeStepVictims"/> (sounds-bubble-1213 A4).</summary>
+    void StepVictims(PlayerState attacker, List<PlayerState> pool, MeleeStep step, int ownId)
+    {
+        _meleeStepVictims.Clear();
+        if (OldMeleeInference)
+        {
+            if (MeleePresentation.Victim(attacker, pool, _config!) is var victim && victim > 0) _meleeStepVictims.Add(victim);
+            return;
+        }
+        _meleeOwnTrail.Clear();
+        foreach (var past in _shieldTrail) if (_connectedFor - past.T <= 0.4) _meleeOwnTrail.Add(past.Position);   // as VictimAt: the own player's places of the last 0.4 s
+        MeleePresentation.VictimsForStep(attacker, pool, _config!, step, _meleeStepVictims, ownId, _meleeOwnTrail);
+    }
+
+    void NoteMeleeCandidate(int victim, double now)
+    {
+        _meleeCandidateAt[victim] = now;
+        if (_sound?.Coverage is { } coverage) coverage.MeleeCandidates++;
+    }
     readonly List<int> _meleeRushGone = new();
 
     /// <summary>The hum a melee wargear gives (cached; null when it has none that resolves).</summary>
