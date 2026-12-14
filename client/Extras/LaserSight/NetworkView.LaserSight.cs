@@ -160,17 +160,10 @@ public partial class NetworkView
         var from = ToGame(muzzle.Position);
         var g = LaserSightRules.Green;
         // Review F3: a blocked barrel whose block lies between the eye and the muzzle (the drawn muzzle is past the cover): no beam (it would run back through the wall), the dot on the cover's
-        // near face, lifted toward the eye; drawn pulled toward the camera (same screen place and size) so the holder's barrel, arm and shoulder, which stand in front of that point, do not hide it.
+        // near face, lifted toward the eye, depth-tested like every dot (owner card 2026-12-14: not drawn over bodies, the holder's included; from the hip his own body usually hides it).
         if (end.Kind == LaserEndKind.World && LaserSightRules.BehindMuzzle(Combat.EyePosition(holder, c), from, end.Point) is { } nearFace)
         {
-            var face = ToGodot(nearFace);
-            float far = camera.DistanceTo(face);
-            // Only when the level does not stand between the camera and the dot (then nothing but bodies can, and the pull cannot bring it through a wall).
-            var fromCam = ToGame(camera);
-            var toDot = nearFace - fromCam;
-            bool clear = _client?.Collision is not { } level || toDot.Length() < 1e-3f || level.Weapons.Raycast(fromCam, toDot / toDot.Length(), toDot.Length() - 0.05f) is not { } wallHit || wallHit.Distance >= toDot.Length() - 0.05f;
-            float pull = clear ? far * LaserSightRules.NearFacePull : 0f;
-            LaserSightDot(camera, far > 1e-3f ? face + (camera - face) / far * pull : face, pixel, fov, far);
+            LaserSightDot(camera, ToGodot(nearFace), pixel, fov);
             _laserSightDrawn++;
             return nearFace;
         }
@@ -202,13 +195,11 @@ public partial class NetworkView
         return dot;
     }
 
-    /// <summary>The dot and its halo at <paramref name="b"/> (Godot space), sized as if it lay <paramref name="sizedAt"/> metres from the camera (default: where it is drawn).</summary>
-    void LaserSightDot(Vector3 camera, Vector3 b, float pixel, float fov, float sizedAt = -1f)
+    /// <summary>The dot and its halo at <paramref name="b"/> (Godot space).</summary>
+    void LaserSightDot(Vector3 camera, Vector3 b, float pixel, float fov)
     {
         var g = LaserSightRules.Green;
-        float at = camera.DistanceTo(b);
-        var (size, halo) = LaserSightRules.DotDiameters(fov, pixel, sizedAt > 0f ? sizedAt : at);
-        if (sizedAt > 0f && at > 1e-4f) { size *= at / sizedAt; halo *= at / sizedAt; }   // the same size on screen as at its true place
+        var (size, halo) = LaserSightRules.DotDiameters(fov, pixel, camera.DistanceTo(b));
         LaserSightDisc(camera, b, halo, new Color(g.X, g.Y, g.Z, LaserSightRules.HaloAlpha), soft: true);
         var k = LaserSightRules.DotCore;
         LaserSightDisc(camera, b, size, new Color(k.X, k.Y, k.Z, 1f), soft: false);
