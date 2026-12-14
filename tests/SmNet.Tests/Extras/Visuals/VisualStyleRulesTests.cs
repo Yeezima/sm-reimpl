@@ -117,4 +117,19 @@ public class VisualStyleRulesTests
         var gradeOff = VisualLook.For(VisualToggles.All.With(VisualPart.ColourGrade, false));
         Assert.DoesNotContain("tm.exp", gradeOff.Keys);
     }
+
+    // lowpoly-mode-1213 B1: the low-poly look turns the enhanced look off; today's look and the choice itself are untouched.
+    [Theory]
+    [InlineData(VisualStyle.Enhanced, true, VisualStyle.Today)]
+    [InlineData(VisualStyle.Enhanced, false, VisualStyle.Enhanced)]
+    [InlineData(VisualStyle.Today, true, VisualStyle.Today)]
+    [InlineData(VisualStyle.Today, false, VisualStyle.Today)]
+    public void Low_poly_turns_the_enhanced_look_off(VisualStyle resolved, bool lowPoly, VisualStyle expected)
+    {
+        var (style, why) = VisualStyleRules.UnderLowPoly((resolved, "x"), lowPoly);
+        Assert.Equal(expected, style);
+        if (resolved != expected) Assert.Contains("LOW POLY", why);
+        else Assert.Equal("x", why);
+        if (lowPoly) Assert.Equal(0, VisualStyleRules.Live(style, VisualToggles.All).Bits);   // no enhanced part is live under low poly
+    }
 }

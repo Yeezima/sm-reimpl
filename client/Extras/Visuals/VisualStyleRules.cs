@@ -78,6 +78,13 @@ public static class VisualStyleRules
         return (style, why);
     }
 
+    /// <summary>
+    /// lowpoly-mode-1213: under the LOW POLY look the enhanced look is off whatever the VISUAL STYLE says (its haze, grade, rim light and screen passes cost
+    /// what the low-poly look saves and clash with its flat colours): today's look, which the low-poly look then reduces.
+    /// </summary>
+    public static (VisualStyle Style, string Why) UnderLowPoly((VisualStyle Style, string Why) resolved, bool lowPoly) =>
+        lowPoly && resolved.Style == VisualStyle.Enhanced ? (VisualStyle.Today, "LOW POLY on: the enhanced look is off under it") : resolved;
+
     /// <summary>The parts that are live: the toggles under the enhanced style, none under today's look.</summary>
     public static VisualToggles Live(VisualStyle style, VisualToggles toggles) => style == VisualStyle.Enhanced ? toggles : VisualToggles.None;
 
