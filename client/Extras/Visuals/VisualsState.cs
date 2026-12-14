@@ -90,13 +90,14 @@ public static class VisualsState
             GD.PrintErr($"--visual-style '{StyleArg}' is not known (default, enhanced, classic); the saved choice is used");
             option = VisualSettings.Style;
         }
-        var (style, why) = VisualStyleRules.ResolveForMatch(option, ClientProfile(), _match, SafeMode.Active);
+        var own = ClientProfile();
+        var (style, why) = VisualStyleRules.ResolveForMatch(option, own, _match, SafeMode.Active);
         var unknown = new List<string>();
         var toggles = VisualStyleRules.Without(VisualSettings.Toggles, OffArg, unknown);
         if (unknown.Count > 0) GD.PrintErr($"--visuals-off: unknown part(s) {string.Join(", ", unknown)} (known: {string.Join(", ", Enum.GetValues<VisualPart>().Select(VisualStyleRules.Word))}, all)");
         var live = VisualStyleRules.Live(style, toggles);
         string note = $"visuals: {(style == VisualStyle.Enhanced ? "ENHANCED" : "today's look")} ({why}; choice {VisualStyleRules.Word(option).ToUpperInvariant()}"
-                      + $"{(StyleArg is not null ? " from --visual-style" : "")}); parts on: "
+                      + $"{(StyleArg is not null ? " from --visual-style" : "")}; own profile {(own == ContentExtras.None ? "faithful" : "extended")}{(Arg("content") is { } ca ? $" from --content {ca}" : "")}); parts on: "
                       + (live.Bits == 0 ? "none" : string.Join(", ", Enum.GetValues<VisualPart>().Where(p => live[p]).Select(VisualStyleRules.Word)))
                       + (toggles.Bits != VisualToggles.All.Bits ? $"; parts off: {string.Join(", ", Enum.GetValues<VisualPart>().Where(p => !toggles[p]).Select(VisualStyleRules.Word))}" : "");
         _resolved = true;
