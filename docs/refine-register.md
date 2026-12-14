@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5283 spec table rows: **4014 tagged**, 826 not tagged (read from data with high confidence), 443 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 990 rows of the changes document.
+Scanned 5284 spec table rows: **4015 tagged**, 826 not tagged (read from data with high confidence), 443 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 990 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 643 | 567 | 493 | 161 | 12 |
+| Movement (critical) | 644 | 568 | 493 | 162 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 5283 spec table rows: **4014 tagged**, 826 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4014** | 3677 | 2671 | 1200 | 37 |
+| **All areas** | **4015** | 3678 | 2671 | 1201 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2729 |
+| kind: ours | 2730 |
 | confidence: medium | 1354 |
 | confidence: low | 1197 |
 | notes: ours | 520 |
@@ -68,7 +68,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | kind: estimate | 286 |
 | confidence: none (low) | 120 |
 | kind: provisional | 114 |
-| notes: provisional | 106 |
+| notes: provisional | 107 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
 | section: provisional | 37 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (643)
+### Movement (gameplay-critical) (644)
 
 *Spec section: Extracted parameters*
 
@@ -653,15 +653,16 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
-| `R-6347ECB7` | Visual style | VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the enhanced look on Forward+ with a non-faithful client profile; CLASSIC LOOK, the client's own faithful profile (`--content faithful` or the lobby's CONTENT), the Compatibility renderer and safe… (choice) | kind: ours; notes: provisional | owner 2026-12-13 (default, faithful client); owner card 2026-12-14 (faithful server); ours (Musou/Warfront exclusion) | Visual style: compare with SM1 by feel or video. Ours: VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the… | ☐ |
+| `R-6347ECB7` | Visual style | VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the enhanced look on Forward+ with a non-faithful client profile; CLASSIC LOOK, the client's own faithful profile (`--content faithful`, else the lobby's saved CONTENT choice; never the profile the… (choice) | kind: ours; notes: provisional | owner 2026-12-13 (default, faithful client); owner card 2026-12-14 (faithful server); ours (Musou/Warfront exclusion) | Visual style: compare with SM1 by feel or video. Ours: VISUAL STYLE DEFAULT (the stored default) or ENHANCED draws the… | ☐ |
 | `R-493F40A5` | Visual toggles | eleven parts, each switchable: COLOUR GRADE, ATMOSPHERE (with V9), CONTACT SHADOWS (V2), SHARP SHADOWS (V3), EYE ADAPTATION (V1), IMAGE CLARITY (V4 V5 V6 V8), SMOG SKY (V7), DISTANCE HAZE, RIM LIGHT, FILM GRAIN, VIGNETTE; on by default except FILM GRAIN and… (choice) | kind: ours; notes: provisional | owner 2026-12-13 ("add toggles ... for these and any other visual additions"); owner card 2026-12-14 (defaults of rim, grain, vignette); grouping and the other… | Visual toggles: compare with SM1 by feel or video. Ours: eleven parts, each switchable: COLOUR GRADE, ATMOSPHERE (with V9)… | ☐ |
 | `R-8D1FFC46` | Colour grade (D3) | exposure `tm.exp` 1.15 (today 1.2), contrast `adj.con` 1.25 (1.22), saturation `adj.sat` 1.0 (1.15), toe `grade.toe` 0.03 (0.025), bloom `glow.int` 0.6 (0.45) (factor) | kind: ours; notes: provisional | ours (D3 "blend", A0 pictures) | Colour grade (D3): compare with SM1 by feel or video. Ours: exposure tm.exp 1.15 (today 1.2), contrast adj.con 1.25 (1.22)… | ☐ |
 | `R-13723CCC` | Atmosphere (D3) | the data's depth fog starts 15 m from the camera (`fog.begin`; today 0 m), volumetric smog `vf.haze` 0.7 (0.45), `vf.aniso` 0.6 (0.5), sun on the smog `vf.sun` 1.6 (1.2); V9's finer froxels (m, factor) | kind: ours; notes: provisional | ours | Atmosphere (D3): compare with SM1 by feel or video. Ours: the data's depth fog starts 15 m from the camera (fog.begin; today 0… | ☐ |
 | `R-459702BE` | Contact shadows (D3) | V2 plus SSAO power `ssao.power` 2.0 (V2 1.8) (factor) | kind: ours; notes: provisional | ours | Contact shadows (D3): compare with SM1 by feel or video. Ours: V2 plus SSAO power ssao.power 2.0 (V2 1.8). | ☐ |
 | `R-ADBAEF13` | Far haze, open maps | opacity `haze.max` 0.82 x smoothstep(`haze.d0` 10 m, `haze.d1` 75 m, metres outside the playable footprint) x smoothstep(`haze.near0` 30 m, `haze.near1` 70 m, distance from the camera); nothing inside the footprint is hazed; the height term (`haze.hmargin` 28… (m, opacity) | kind: ours; notes: provisional | ours (D3; owner "Somewhat: silhouettes stay") | Far haze, open maps: compare with SM1 by feel or video. Ours: opacity haze.max 0.82 x smoothstep(haze.d0 10 m, haze.d1 75 m, metres… | ☐ |
 | `R-E1C10633` | Far haze, enclosed maps (boundary light) | the outer shell (outer boundary walls and anything above or beyond them) takes `haze.shellmax` 0.38 x smoothstep(`haze.s0` 20 m, `haze.s1` 110 m, camera distance); a shell column at the footprint's edge counts only above the nearest floor + `haze.shellh` 2.5… (m, opacity) | notes: provisional | owner 2026-12-13 "Boundary light" (spike 0594eb01 d3-light) | Far haze, enclosed maps (boundary light): compare with SM1 by feel or video. Ours: the outer shell (outer boundary walls and anything above or beyond… | ☐ |
-| `R-DF1E89A6` | Far haze, sky | sky pixels `haze.sky` 0.5 of `haze.max`, or the horizon band `haze.horizon` 0.35 (fading out 0.35 up the view direction) when more (opacity) | kind: ours; notes: provisional | owner (boundary light) / ours | Far haze, sky: compare with SM1 by feel or video. Ours: sky pixels haze.sky 0.5 of haze.max, or the horizon band haze.horizon… | ☐ |
+| `R-DF1E89A6` | Far haze, sky | only once the footprint is up (a1c: none while it builds, when it fails or with no seeds); sky pixels `haze.sky` 0.5 of `haze.max`, or the horizon band `haze.horizon` 0.35 (fading out 0.35 up the view direction) when more (opacity) | kind: ours; notes: provisional | owner (boundary light) / ours | Far haze, sky: compare with SM1 by feel or video. Ours: only once the footprint is up (a1c: none while it builds, when it… | ☐ |
 | `R-77140EE1` | Far haze colour | the environment's own fog colour (the map's data) x `haze.lift` 1.0, plus the sun's colour x (view toward the sun)^8 x `haze.sun` 0.4 (colour) | kind: ours; notes: provisional | plan question A3 (the map's own fog colour) | Far haze colour: compare with SM1 by feel or video. Ours: the environment's own fog colour (the map's data) x haze.lift 1.0… | ☐ |
+| `R-09811F59` | Haze over cut-outs | under MSAA the alpha-to-coverage cut-outs (armour cloth and seals, bare-head hair, grates, fences) are drawn before the haze and are not in the depth it reads; the haze depth-tests against the live depth at a depth it writes per pixel: 3 % in front of the… (m) | kind: ours; notes: provisional | a1c review B2 (brief: no hazed player pixel); values ours | Haze over cut-outs: compare with SM1 by measuring on a flat spot of the same map. Ours: under MSAA the alpha-to-coverage cut-outs (armour cloth and seals… | ☐ |
 | `R-33663B51` | Haze never on players | a pixel within `haze.player` 1.3 m of a player's capsule (feet to 3 m up; up to 16 players, the own included) gets no haze, even in front of a hazed wall; effects and tracers draw after the haze (render priority 0 and up against -1) and are never hazed (m) | kind: ours; notes: provisional | owner 2026-12-13 "Yes, never hazed"; radius ours | Haze never on players: compare with SM1 by measuring on a flat spot of the same map. Ours: a pixel within haze.player 1.3 m of a player's capsule (feet to 3 m… | ☐ |
 | `R-F8695729` | Playable footprint | the character collision layers in 2 m columns (`haze.cell`): a triangle with abs(normal z) at least 0.7 is a floor, else a wall interval; flood fill from the spawns and control points (a seed takes a floor 2.5 m above to 4 m below it within 3 columns), up at… (m) | kind: ours; notes: provisional | ours | Playable footprint: compare with SM1 by measuring on a flat spot of the same map. Ours: the character collision layers in 2 m columns (haze.cell): a triangle… | ☐ |
 | `R-6494AC18` | Rim light | additive white (0.86, 0.9, 1.0) fresnel edge on each armour piece: `rim.amount` 0.18 x (1 - N.V)^`rim.power` 3; not on cut-out materials nor pieces with a material override (stealth); team-neutral (factor) | kind: ours; notes: provisional | owner's extras pick 2026-12-13 ("Subtle character rim light"); values ours | Rim light: compare with SM1 by feel or video. Ours: additive white (0.86, 0.9, 1.0) fresnel edge on each armour piece:… | ☐ |
