@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Godot;
 using SmNet;
 using SmNet.Extras.AddedEquipment;
 using SmSim;
