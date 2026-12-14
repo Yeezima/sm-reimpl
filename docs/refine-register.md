@@ -28,12 +28,12 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5276 spec table rows: **4006 tagged**, 827 not tagged (read from data with high confidence), 443 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 991 rows of the changes document.
+Scanned 5329 spec table rows: **4052 tagged**, 827 not tagged (read from data with high confidence), 450 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1007 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 635 | 560 | 499 | 146 | 12 |
-| Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
+| Movement (critical) | 636 | 561 | 499 | 146 | 12 |
+| Combat core (critical) | 31 | 22 | 26 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
 | Jump pack (critical) | 81 | 73 | 67 | 17 | 0 |
@@ -46,22 +46,22 @@ Scanned 5276 spec table rows: **4006 tagged**, 827 not tagged (read from data wi
 | Game modes | 48 | 44 | 46 | 19 | 1 |
 | Perks | 54 | 48 | 30 | 25 | 0 |
 | Death and ragdoll | 13 | 10 | 12 | 9 | 0 |
-| Customizer and paint | 88 | 80 | 52 | 24 | 0 |
+| Customizer and paint | 95 | 87 | 54 | 24 | 0 |
 | Animation blending | 7 | 6 | 7 | 0 | 0 |
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 164 | 152 | 31 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 468 | 462 | 174 | 157 | 0 |
+| General game design | 505 | 499 | 193 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4006** | 3670 | 2677 | 1185 | 37 |
+| **All areas** | **4052** | 3716 | 2699 | 1185 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2722 |
-| confidence: medium | 1357 |
-| confidence: low | 1200 |
+| kind: ours | 2768 |
+| confidence: medium | 1370 |
+| confidence: low | 1209 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (635)
+### Movement (gameplay-critical) (636)
 
 *Spec section: Extracted parameters*
 
@@ -1158,7 +1158,13 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-3BE4AD82` | Sprint pull | (move fire's exception, Extended and Warfront: row "Trigger held through a move's end") a fresh press that really fires (`FirstShot.Leaves`) during a ground sprint ends the sprint and fires on its tick; while the trigger stays engaged (held, a charge, a… (ticks) | kind: ours; confidence: medium | owner direction 2026-11-29; lead ruling 2026-11-30 (only a fresh press that fires pulls) | Sprint pull: compare with SM1 by timing a run over a known distance. Ours: (move fire's exception, Extended and Warfront: row "Trigger held… | ☐ |
 | `R-33024F55` | Sprint pull latch | `PlayerState.ReadyTicks` = `SimConfig.ReadyHoldTicks` + 1 (301 at 30 Hz) while a pull is engaged; no other rule sets a value above the hold; exact on the wire (u16, own record), so the client's reconcile keeps it (ticks) | kind: ours | lead ruling 2026-11-30 (Q2) | Sprint pull latch: compare with SM1 by timing a run over a known distance. Ours: PlayerState.ReadyTicks = SimConfig.ReadyHoldTicks + 1 (301 at 30 Hz)… | ☐ |
 
-### Combat core (gameplay-critical) (30)
+*Spec section: Added content: the stealth field (stims-1213 T4, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v3); envelope tag 54 kinds 1 and 4; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-9890B00E` | Charge back | the item is ready again (count 1) once its cooldown has run out (30 s after the release) (s) | kind: ours | owner: "30 second cooldown" | Charge back: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the item is ready again (count 1) once its cooldown has run out (30 s… | ☐ |
+
+### Combat core (gameplay-critical) (31)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -1284,6 +1290,12 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
 |---|---|---|---|---|---|---|
 | `R-5B3CDA76` | Lord health | the fortress Warboss row's health with the level's scaling and the bonus factor, the per-human factor taken out (`/ PlayerScaleNow` before the spawn applies it) (hp) | kind: ours; notes: estimate | design ("level-scaled, not per human") | Lord health: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the fortress Warboss row's health with the level's scaling and the… | ☐ |
+
+*Spec section: Added content: the overshield (stims-1213 T5, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v4); envelope tag 54 kind 3; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-BDD5CB05` | Damage order | the layer first, then the armour, then health: each tick the armour he lost since the last comes off the layer; the core's own damage takes it from `Shield`, so the armour's multipliers apply to the layer (interpretation) and a hit on it restarts the armour… | kind: ours; confidence: medium | owner: "takes hits first" (brief); plan O1 | Damage order: compare with SM1 by counting hits to kill and by video of the health bar. Ours: the layer first, then the armour, then health: each tick the armour… | ☐ |
 
 ### Weapons (gameplay-critical) (151)
 
@@ -3417,7 +3429,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-5AED6E4D` | Ragdoll lifecycle (client) | simulates until every body has been still (< 0.3 m/s and < 2 rad/s) for 3 s (the user's request), or 12 s at most, or the chest falls below −300 m; then the pose is kept and the physics freed; at most 16 corpses (simulating or lying; the oldest lying one goes… (s) | kind: provisional; confidence: none (low); notes: ours | user's request (3 s); the rest ours | Ragdoll lifecycle (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: simulates until every body has been still (< 0.3 m/s and < 2 rad/s)… | ☐ |
 | `R-42969A4B` | Death camera and vignette (client) | after the user's description of the original: the camera blends in 0.3 s (smoothstep) from the last view to a third-person orbit of the own ragdoll's chest, then rises to at least 0.4 rad elevation over 1.5 s and pulls back 1.2 m over 3 s (FOV to 60°), kept… (s) | kind: placeholder; confidence: none (low); notes: ours | after the user's description of the original; numbers ours | Death camera and vignette (client): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: after the user's description of the original: the camera blends in… | ☐ |
 
-### Customizer and paint (88)
+### Customizer and paint (95)
 
 *Spec section: Armour paint (client only; not simulated)*
 
@@ -3531,6 +3543,18 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-7CBC44DB` | Colour picker | square (saturation x, brightness y), hue bar (red at top and bottom), alpha bar; hex `#RRGGBBAA` / `#RRGGBB` / `#RGB`; presets white, green, yellow, cyan, magenta, red, orange, black; LAST 8 newest first, saved as `recentColours`; arrows nudge 1 % after Enter… | kind: ours | owner r1 answers, r2 image 02 | Colour picker: compare with SM1 with side-by-side screenshots in the same spot. Ours: square (saturation x, brightness y), hue bar (red at top and bottom)… | ☐ |
 | `R-11F93AB4` | Saving | `frontend.json` `options.crosshair` (`main`, and `pistols` / `rifles` / `heavies` when not same as main), absent at the defaults; REVERT restores it with the other options | kind: ours | ours | Saving: compare with SM1 with side-by-side screenshots in the same spot. Ours: frontend.json options.crosshair (main, and pistols / rifles / heavies… | ☐ |
 | `R-2BD7B8A9` | Preview | the menu's own picture as the game frame, the crosshair at its true window-pixel size; the Original style shown as the M44 circle and ticks at its opacity (the movie reticle is drawn only in a match) | kind: estimate; confidence: low; notes: ours | ours | Preview: compare with SM1 with side-by-side screenshots in the same spot. Ours: the menu's own picture as the game frame, the crosshair at its true… | ☐ |
+
+*Spec section: Added content: the added equipment's UI (stims-1213 T6, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; client and customizer only, no hash, wire or protocol change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-36313C03` | Armoury rows | every Space Marine and Chaos class's EQUIPMENT list: Frag Grenades, Blind Grenades, Combat Stimulants, then **Smoke Grenades**, **Stealth Field**, **Overshield** (the six rows take the list's compact card); the Ork Boy's list and every other profile unchanged | kind: ours | approved mockups 01-03 | Armoury rows: compare with SM1 with side-by-side screenshots in the same spot. Ours: every Space Marine and Chaos class's EQUIPMENT list: Frag Grenades… | ☐ |
+| `R-79EDFB6D` | Card texts | Smoke Grenades: "Bursts into a thick cloud 6 metres across that nobody can see through. No damage. The cloud thins after 14 seconds. Carry 2, start with 1."; Stealth Field: "Invisible and silent to enemies for 8 seconds. Attacking ends it. Recharges in 30… | kind: ours | approved ("card texts with the numbers as drafted") | Card texts: compare with SM1 with side-by-side screenshots in the same spot. Ours: Smoke Grenades: "Bursts into a thick cloud 6 metres across that… | ☐ |
+| `R-B8FB00C6` | Pictures | 96 x 64 RGBA, drawn in code in the install pictures' manner (dark outline, banded body, one accent): two grey canisters and a puff; a belt generator with cyan rings; a blue shield disc. In the Armoury rows, the SLOTS tile, CHOOSE LOADOUT and the HUD column (px) | kind: ours; confidence: medium | approved mockup 04 (smoke option A, ours) | Pictures: compare with SM1 with side-by-side screenshots in the same spot. Ours: 96 x 64 RGBA, drawn in code in the install pictures' manner (dark… | ☐ |
+| `R-0D8C1A19` | HUD equipment column | the original movie weapon box's column: smoke, one picture per grenade held; stealth ready: its picture; while the own field runs **STEALTH** + seconds (its 30 s cooldown less 22 s), then **RECHARGE** + the cooldown until ready, the picture at **0.35** alpha… (s, alpha) | kind: ours | approved mockup 06; cards 2026-12-14; t6-mockups 01-02 | HUD equipment column: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the original movie weapon box's column: smoke, one picture per… | ☐ |
+| `R-C6B6E4EB` | Timer type | label Bahnschrift weight 450 width **80**, **17** px, the movie gold (1, 0.8, 0); seconds Bahnschrift 450/92 **30** px white, one decimal; both centred over the column at its top slot, tilted 2.5 degrees with the box, dark outline; pictures 48 x 32 px from… (px) | kind: ours | card "17 px (Recommended)" (width 80: t6-mockups 03) | Timer type: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: label Bahnschrift weight 450 width 80, 17 px, the movie gold (1, 0.8… | ☐ |
+| `R-C9FDBFAA` | The M44 box (`--old-hud`) | the same pictures (32 x 22 px) and the timer as one line ("STEALTH 6.2") at its existing 15 px gold (px) | kind: ours; confidence: medium | design note section 3 | The M44 box (--old-hud): compare with SM1 with side-by-side screenshots in the same spot. Ours: the same pictures (32 x 22 px) and the timer as one line ("STEALTH… | ☐ |
+| `R-F9C1BD4A` | Customizer join | under the Classic Extended profile the front end plans a Join with the data's configuration plus the three items (as the match appends them), so a slot with one joins with its list index; the Faithful page joins with the class default | kind: ours | T2 report open item 2 | Customizer join: compare with SM1 with side-by-side screenshots in the same spot. Ours: under the Classic Extended profile the front end plans a Join with… | ☐ |
 
 ### Animation blending (7)
 
@@ -5314,7 +5338,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (468)
+### General game design (505)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5856,6 +5880,68 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-9A7250E7` | Colour | (1.0, 0.78, 0.32) on the sprites and the light (the effect player's tint: the tint's hue at each colour's brightest channel), the hot bolter yellow of the Warfront duel's flash (RGB 0..1) | kind: ours; confidence: medium | owner 2026-12-05 ("yellow"); the value ours | Colour: compare with SM1 by feel or video. Ours: (1.0, 0.78, 0.32) on the sprites and the light (the effect player's… | ☐ |
 | `R-6506F505` | Light reach and brightness | reach = the effect's `AttenEnd` 6 x the play scale: bolt pistol 4.08, bolter 4.8, Stalker 5.52, heavy bolter 7.2 (before: 6.0, 4.8, 3.2, 10); brightness the data's (intensity 1, energy 1.6, shown at least 0.1 s and fading), unchanged (m) | kind: ours; confidence: medium | the scaling ours | Light reach and brightness: compare with SM1 by measuring on a flat spot of the same map. Ours: reach = the effect's AttenEnd 6 x the play scale: bolt pistol 4.08… | ☐ |
 | `R-67222A28` | Where | Classic PvP Extended (the flags exactly `ContentExtras.All`, weather either way) and Warfront; not Faithful, not Musou Mode, not `--content weather` or any other list short of Extended; a build without added content never has it | kind: ours | owner 2026-12-05 | Where: compare with SM1 by feel or video. Ours: Classic PvP Extended (the flags exactly ContentExtras.All, weather… | ☐ |
+
+*Spec section: Added content: Classic Extended combat stims last 10 s (stims-1213, branch `claude/stims-1213`, lead 57, 2026-12-13; Extended profile only; load-time item change, in the config hash; no protocol, wire or extras-wire change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-3490A9BB` | Lifetime (Extended) | the data's lifetime + **5 s**: 10 s (Master-Crafted 12 s), from the release; every perk variant alike (Favor of the Armory keeps 10 s, both perks 12 s); the 6 s cooldown, the count and the multipliers stay the data's. Only the Extended profile (every flag of… (s) | kind: ours | owner 2026-12-13 ("5 seconds longer", "for classic pvp only"; "Classic Extended only") | Lifetime (Extended): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data's lifetime + 5 s: 10 s (Master-Crafted 12 s), from the… | ☐ |
+| `R-7F59B999` | Restore switch | `--old-stim-lifetime` on the server and every client: the data's 5 s / 7 s in Extended. A load parameter (`SimConfig.OldStimLifetime`, given to `GameplayTuning.LoadForMatch`; not hashed itself, the lifetimes are), so both sides need it. Not passed on to a… | kind: ours | ours (restore switch for an owner's change) | Restore switch: compare with SM1 by feel or video. Ours: --old-stim-lifetime on the server and every client: the data's 5 s /… | ☐ |
+| `R-0C4389B2` | Own stim time at a reconcile (Extended) | the general rule of section "Combat stims" ("Own stim time at a reconcile", which also carries the every-profile pickup and stall rules of stims-1213): while the 6 s cooldown runs `Lifetime - (Cooldown - GrenadeCooldown)`; past it the prediction's value, at… (s) | kind: ours; confidence: medium | ours (engineering rule) | Own stim time at a reconcile (Extended): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the general rule of section "Combat stims" ("Own stim time at a… | ☐ |
+| `R-5E5C0401` | Others' stim look | the data's `play_fx` effects of `actn_stims_activated` carry `lifetime` 5 (Master-Crafted entry 7) on the install (read with the effect catalogue, 2026-12-13), so each effect plays for the larger of its own lifetime and the stim's (`StimSpec.Lifetime`: 10 s… (s) | kind: ours; confidence: medium | install read (5 / 7); the max rule ours | Others' stim look: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data's play_fx effects of actn_stims_activated carry lifetime 5… | ☐ |
+| `R-79448C24` | Perk text | Master-Crafted Wargear's values line on an Extended page reads "lasts 10 s → 12 s" (`GameplayTuning.ForPerkText`, hook `ExtrasPerkText`); faithful and `--old-stim-lifetime` pages 5 s → 7 s | kind: ours | ours (the text follows the rules) | Perk text: compare with SM1 by feel or video. Ours: Master-Crafted Wargear's values line on an Extended page reads "lasts… | ☐ |
+
+*Spec section: Added content: the added equipment's shared frame — smoke grenade, stealth field, overshield (stims-1213 T2, branch `claude/stims-1213`, lead 58, 2026-12-14; Classic Extended only; items in the config hash; envelope tag 54 (53 until T3); no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-F81565C1` | Gate | Classic PvP Extended only (every flag of the extended list, the weather bit either way); not `--content faithful`, Musou Mode, Warfront (a later phase) or a hand-made list; no flag of its own | kind: ours | owner cards "Classic Extended and Warfront", "Classic Extended first" | Gate: compare with SM1 by feel or video. Ours: Classic PvP Extended only (every flag of the extended list, the… | ☐ |
+| `R-C82A4460` | Equipment lists | every Space Marine and Chaos class offers, after frag, blind grenade and stims: smoke grenade, stealth field, overshield (one equipment slot; a player carrying one has no grenades); the Ork Boy's list unchanged | kind: ours | owner card "Yes, the one equipment slot" | Equipment lists: compare with SM1 by feel or video. Ours: every Space Marine and Chaos class offers, after frag, blind grenade… | ☐ |
+| `R-F5B50C09` | Item names | `sr_mp_eq_smoke_grenade`, `sr_mp_eq_stealth_field`, `sr_mp_eq_overshield` (synthetic; no install file); a saved pick of one is kept as written where it is not offered | kind: ours | plan answer Q6 | Item names: compare with SM1 by feel or video. Ours: sr_mp_eq_smoke_grenade, sr_mp_eq_stealth_field, sr_mp_eq_overshield… | ☐ |
+| `R-33C5D204` | Smoke grenade item | the Space Marine frag's item as read (count, starting count, cooldown, its projectile's speed, gravity, bounce, ground fuse, lifetime and blueprint) with no blast and no detonation damage; Favor of the Armory's counts kept, Master-Crafted Wargear's blueprint… | kind: ours | owner: "functions like a frag grenade"; card "No damage, smoke only" | Smoke grenade item: compare with SM1 by feel or video. Ours: the Space Marine frag's item as read (count, starting count… | ☐ |
+| `R-ED5CAA34` | Smoke cloud (tunables; behaviour: section "Added content: the smoke grenade's cloud") | radius **3** m (6 m across), centre **1.2** m above the detonation, grows over **1** s, opaque to **14** s, gone at **15** s, at most **16** clouds (m, s, count) | kind: ours; confidence: low | brief (ours) | Smoke cloud (tunables; behaviour: section "Added content:…: compare with SM1 by feel or video. Ours: radius 3 m (6 m across), centre 1.2 m above the detonation, grows… | ☐ |
+| `R-32B978DB` | Stealth field item | self-use (launches nothing), **1** carried, **1** at spawn, cooldown **30** s from the release, no drop refill; field **8** s, kill window **8** s (behaviour in the stealth task) (count, s) | kind: ours | owner: "8 seconds with a 30 second cooldown", "within 8 seconds of activating" | Stealth field item: compare with SM1 by feel or video. Ours: self-use (launches nothing), 1 carried, 1 at spawn, cooldown 30 s… | ☐ |
+| `R-7E1FE927` | Overshield item | self-use, **1** carried, **1** at spawn (one per life: only a respawn refills it), no drop refill; layer **10** s; cooldown **10** s (ours: moot with one per life, the own timer reads it) (count, s) | kind: ours; confidence: medium | owner: "for 10 seconds"; card "1 per life" | Overshield item: compare with SM1 by feel or video. Ours: self-use, 1 carried, 1 at spawn (one per life: only a respawn refills… | ☐ |
+| `R-7B8F7480` | Self-use use | the combat stim's use: release **0.3** s after the press, the weapon blocked to **0.9** s, the stim's upper-body clip, weapons stowed, no toss clip or toss sound; cancels as the stim's row; without a stim in the config 0.3 s / 0.9 s and no clip (s) | kind: ours; confidence: medium | the install stim's sequencer (extracted), applied to our items | Self-use use: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the combat stim's use: release 0.3 s after the press, the weapon… | ☐ |
+| `R-7475E590` | Bot sight seam | `IBotWorldView.SightBlocked(from, to)`: false by default (nothing blocks); the smoke task answers from the clouds | kind: ours | plan | Bot sight seam: compare with SM1 by feel or video. Ours: IBotWorldView.SightBlocked(from, to): false by default (nothing… | ☐ |
+
+*Spec section: Added content: the smoke grenade's cloud (stims-1213 T3, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v2); envelope tag 54 kind 2; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-FE87FFEC` | Flight and detonation | the frag's: the same points tick for tick, the same detonation tick and point; no blast, damage, reaction, hit or kill (detonation radius 0) | kind: ours | owner: "functions like a frag grenade"; card "No damage, smoke only" | Flight and detonation: compare with SM1 by feel or video. Ours: the frag's: the same points tick for tick, the same detonation tick… | ☐ |
+| `R-B9E69147` | Cloud made | each detonation of the smoke grenade becomes a cloud on its tick: centre **1.2** m above the detonation point, ends **15** s (450 ticks at 30 Hz) later; ids a running number of the match (1 to 65535, then 1); the oldest goes past **16** (m, s, count) | kind: ours; confidence: low | brief (ours) | Cloud made: compare with SM1 by feel or video. Ours: each detonation of the smoke grenade becomes a cloud on its tick:… | ☐ |
+| `R-B9C16FD2` | Cloud cleared | every cloud goes when a round begins (`RoundsBegun` changes) and when the countdown ends (as the projectiles are cleared) | kind: ours; confidence: medium | ours (as the projectiles) | Cloud cleared: compare with SM1 by feel or video. Ours: every cloud goes when a round begins (RoundsBegun changes) and when… | ☐ |
+| `R-D3339CDC` | Cloud size | radius 0 at the detonation, eased out to **3** m (6 m across) at **1** s: r = 3 x (1 - (1 - t)^2), t = age / 1 s (three quarters at 0.5 s); then 3 m to the end (m) | kind: ours; confidence: low | brief "grows 1 s" (ours); the easing ours | Cloud size: compare with SM1 by measuring on a flat spot of the same map. Ours: radius 0 at the detonation, eased out to 3 m (6 m across) at 1 s: r =… | ☐ |
+| `R-B7B03674` | Cloud opacity | **1** from the detonation to **14** s, then falling evenly to **0** at **15** s (0..1) | kind: ours; confidence: low | brief "opaque to 14 s, gone at 15 s" | Cloud opacity: compare with SM1 by feel or video. Ours: 1 from the detonation to 14 s, then falling evenly to 0 at 15 s. | ☐ |
+| `R-36F3C525` | Sight core | a sight line is blocked while the cloud's opacity is above **0.5** (to 14.5 s) and the line passes closer than **0.85** x the radius now (2.55 m at full size) to the centre; a point inside the core sees nothing outside it; two points within **1.5** m always… (-, m) | kind: ours; confidence: low | ours (the owner's "completely stops anyone from seeing through it"; the soft rim and arm's length ours) | Sight core: compare with SM1 by feel or video. Ours: a sight line is blocked while the cloud's opacity is above 0.5 (to… | ☐ |
+| `R-10C2A7A4` | What it blocks | bots' sight (`IBotWorldView.SightBlocked`: target choice, the fight-angle and wide-approach sight tests), so a bot neither sees nor shoots an enemy through smoke; the own view (the cloud is drawn near opaque); the aimed enemy's red crosshair, name and health… | kind: ours; confidence: medium | brief; plan Q10 (blind grenade unchanged), Q11 (allies' tags kept) | What it blocks: compare with SM1 by feel or video. Ours: bots' sight (IBotWorldView.SightBlocked: target choice, the… | ☐ |
+| `R-FD14CD19` | Detonation look and sound | no frag explosion effect, blast sound or placeholder sphere; a generated pop and hiss (a 95 Hz thump and a noise crack falling in 35 ms, then a high-passed hiss swelling over 0.08 s and fading with a 0.9 s time constant, 2.8 s long, peak 0.8, 22.05 kHz) at… (s, Hz, dB, m) | kind: ours; confidence: low | ours (no install smoke sound found yet) | Detonation look and sound: compare with SM1 by listening A/B at the same distance and state. Ours: no frag explosion effect, blast sound or placeholder sphere; a… | ☐ |
+| `R-BCAE8689` | Cloud look | a sphere shell of the cloud's radius (lit grey 0.53, value noise drifting, alpha falling off toward the silhouette, both faces drawn) and **28** soft billboard puffs placed from the cloud's id at 0.55 to 0.95 of the radius, each 0.75 to 1.25 x the radius… (count, m) | kind: ours; confidence: low | plan section 1c (shell, puffs, overlay); the values ours | Cloud look: compare with SM1 by feel or video. Ours: a sphere shell of the cloud's radius (lit grey 0.53, value noise… | ☐ |
+
+*Spec section: Added content: the stealth field (stims-1213 T4, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v3); envelope tag 54 kinds 1 and 4; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-890AF5E5` | Activation | the tick the core's release spends the item (0.3 s after the press, the stim's use): a field for **8** s (240 ticks at 30 Hz); the item's **30** s cooldown starts at the same release (s) | kind: ours | owner: "8 seconds with a 30 second cooldown" | Activation: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the tick the core's release spends the item (0.3 s after the press… | ☐ |
+| `R-2F060768` | What ends it | its 8 s; death; a round's start; the start of an attack: a shot or launched projectile, a weapon charge starting, a melee strike starting (a new combo step or the same step again, light or heavy), the bull rush or the jump pack's dash attack starting, a… | kind: ours; confidence: medium | owner card; brief; plan Q4 | What ends it: compare with SM1 by feel or video. Ours: its 8 s; death; a round's start; the start of an attack: a shot or… | ☐ |
+| `R-0B836B65` | Kill reset | an enemy kill (not a suicide or team kill) within **8** s of the latest field's start (both ends in) makes the item ready at once (cooldown 0, count 1) on the next tick, once per field, and ends the field if it still runs (an attack usually ended it already) (s) | kind: ours | owner: "the cooldown is refreshed if the player gets a kill within 8 seconds of activating"; card 2026-12-14 "Reset ends the field"… | Kill reset: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: an enemy kill (not a suicide or team kill) within 8 s of the latest… | ☐ |
+| `R-12BCDEDB` | Hidden from enemies | while the field lasts the server leaves his record out of every enemy's snapshot (an enemy client or bot has nothing of him to draw, hear, tag or aim at); he, his allies and spectators keep it. Kept for everyone: hits on him, the kill feed, the scoreboard… | kind: ours | brief; plan "cheat resistance", Q8 | Hidden from enemies: compare with SM1 by feel or video. Ours: while the field lasts the server leaves his record out of every… | ☐ |
+| `R-B753239B` | Stealth list | envelope tag 54 kind 1 to each player: the stealthed players he may know of (himself and his allies) with their end ticks; on every change, at **1** Hz while not empty, its change to empty in **3** consecutive messages; enemies never get it (Hz, count) | kind: ours | plan | Stealth list: compare with SM1 by feel or video. Ours: envelope tag 54 kind 1 to each player: the stealthed players he may… | ☐ |
+| `R-672C7506` | Activation flash | kind 4 to every client in **3** consecutive messages: who, where, the tick; every client draws a pale blue fresnel sphere at chest height growing from 0.8 to 2.2 m over **0.6** s while it fades, and plays a generated 0.7 s shimmer (a noise band sliding down… (m, s, Hz, dB) | kind: ours; confidence: low | lead ruling (enemies see the shimmer); plan Q5; the look ours | Activation flash: compare with SM1 by feel or video. Ours: kind 4 to every client in 3 consecutive messages: who, where, the… | ☐ |
+| `R-82D324C1` | Allies' and own look | his model at **0.82** transparency (every mesh: armour, weapons, packs) for himself and his allies while the list says he is stealthed; allies keep his name tag; the own view gets a cool tint (0.55, 0.75, 1.0) at 0.08 alpha in the middle rising to 0.40 toward… (0..1) | kind: ours; confidence: low | brief ("faint outline", "a tint"); the values ours | Allies' and own look: compare with SM1 by feel or video. Ours: his model at 0.82 transparency (every mesh: armour, weapons, packs)… | ☐ |
+| `R-A6B2E406` | An enemy's view of him | his character is hidden, not freed, while his record is missing within 9 s of his flash (no rebuild when he returns) (s) | kind: ours; confidence: medium | plan | An enemy's view of him: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: his character is hidden, not freed, while his record is missing… | ☐ |
+
+*Spec section: Added content: the overshield (stims-1213 T5, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v4); envelope tag 54 kind 3; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-99F23D39` | Layer | at the release (0.3 s after the press, the item spent) a layer of the class's full armour (`Loadouts.Body(c, s).ShieldMax`, perks included) goes on top of the armour he has: `Shield` = armour + layer (up to 200 % of the bar) (armour points) | kind: ours | owner: "200% armor", card "Extra shield = full armour" | Layer: compare with SM1 by feel or video. Ours: at the release (0.3 s after the press, the item spent) a layer of the… | ☐ |
+| `R-6B45FAD9` | Armour above the bar kept | under the gate the regeneration step keeps armour above its maximum (as Warfront's overshield); the bar under the layer regenerates as the core allows (to the maximum of the sum while the layer lasts: interpretation) | kind: ours; confidence: medium | plan O1 | Armour above the bar kept: compare with SM1 by counting hits to kill and by video of the health bar. Ours: under the gate the regeneration step keeps armour above its maximum… | ☐ |
+| `R-65603410` | End | **10** s after the release (what is left of the layer is taken off, the armour clamped to its bar), when shot off, at death, at a round's start (s) | kind: ours | owner: "for 10 seconds" | End: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 10 s after the release (what is left of the layer is taken off, the… | ☐ |
+| `R-96181082` | One per life | 1 carried, 1 at spawn, no drop refill, no charge back: only a respawn gives it back; the item's cooldown stays **10** s (ours, moot with one per life; the HUD timer reads the layer, not the cooldown) (count, s) | kind: ours; confidence: medium | card "1 per life"; the cooldown value ours (lead 59: keep 10 s) | One per life: compare with SM1 by feel or video. Ours: 1 carried, 1 at spawn, no drop refill, no charge back: only a respawn… | ☐ |
+| `R-86A5A8DD` | Overshield list | envelope tag 54 kind 3 to every client: each player's layer as 1..255 of its full size, on every change, at **1** Hz while not empty, its change to empty in **3** consecutive messages (Hz, count) | kind: ours | plan | Overshield list: compare with SM1 by feel or video. Ours: envelope tag 54 kind 3 to every client: each player's layer as 1..255… | ☐ |
+| `R-778E0461` | Look | Warfront's overshield shell (`OvershieldShell`, fresnel blue 5 cm off the armour) at the layer's fraction on every player who has one (the own player from his armour above the bar through the executions view, the others from the list) and the HUD armour bar's… | kind: ours | owner: "use the warfront overshield visuals" | Look: compare with SM1 by feel or video. Ours: Warfront's overshield shell (OvershieldShell, fresnel blue 5 cm off… | ☐ |
 
 *Spec section: Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change)*
 
@@ -6842,6 +6928,30 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-0B791D9D` | Both perks stay offered in every class, the customizer and the bot presets; the True Grit bolters keep the data's perk effects | the owner's ("We are not hiding them anymore"; "True grit should not have the effects ... built in") | the data's positions | "Perks in the lists", "Which bolters" | Both perks stay offered in every class, the customizer and…: compare with SM1 by feel or video. Ours: the owner's ("We are not hiding them anymore"; "True grit should not… | ☐ |
 | `C-29BEAE70` | The Ork Shoota keeps copying the data's bolter, not the Extended one | the owner's ("Keep the Shoota as is") | Shoota unchanged in Extended | "Ork Shoota" | The Ork Shoota keeps copying the data's bolter, not the…: compare with SM1 by feel or video. Ours: the owner's ("Keep the Shoota as is"). | ☐ |
 
+#### Combat stims last 5 s longer in Classic Extended (stims-1213, Extended profile, no flag of its own; spec "Added content: Classic Extended combat stims last 10 s")
+
+| ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-ECF4A09D` | Combat stims last 5 s longer in Classic PvP Extended (base and Master-Crafted); the faithful profile, Musou and Warfront keep the data's | the owner's (the 5 s and the Classic-only rule); Extended only the owner's plan answer; adding to every perk variant ours | 10 s (data 5 s), Master-Crafted 12 s (data 7 s); cooldown 6 s, count and multipliers unchanged; Warfront 15 s / 21 s as before; `--old-stim-lifetime` restores 5 s / 7 s | "Lifetime (Extended)" | Combat stims last 5 s longer in Classic PvP Extended (base…: compare with SM1 by feel or video. Ours: the owner's (the 5 s and the Classic-only rule); Extended only the… | ☐ |
+| `C-3E1FD668` | Others' stim effects play for the stim's lifetime when it is longer than the data's effect lifetime | ours (the data's `play_fx` lifetime is 5 s / 7 s, so the look would end halfway) | 10 s in Extended; the data's 5 s elsewhere | "Others' stim look" | Others' stim effects play for the stim's lifetime when it…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (the data's play_fx lifetime is 5 s / 7 s, so the look would end… | ☐ |
+
+#### Smoke grenade, stealth field and overshield (stims-1213; Classic Extended, no flag of its own; spec "Added content: the added equipment's shared frame")
+
+| ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-AC284280` | Three new equipment items (not in SM1): smoke grenade, stealth field, overshield, after frag, blind grenade and stims; the Ork keeps his | the owner's (the items and their modes); the names, the order, the synthetic definitions and the frame ours | smoke = the frag without blast or damage; stealth 1 item, 30 s cooldown; overshield 1 per life | "Equipment lists", "Smoke grenade item", "Stealth field item", "Overshield item" | Three new equipment items (not in SM1): smoke grenade…: compare with SM1 by feel or video. Ours: the owner's (the items and their modes); the names, the order, the… | ☐ |
+| `C-514855BE` | Self-use items use the combat stim's clip and times | ours (no original clip for them) | release 0.3 s, use 0.9 s | "Self-use use" | Self-use items use the combat stim's clip and times: compare with SM1 by feel or video. Ours: ours (no original clip for them). | ☐ |
+| `C-870171CD` | The smoke grenade's cloud (T3): made at the detonation, grows, stays opaque, thins and goes; at most 16 | the owner's (the cloud, no damage); every size and time ours | 6 m across, 1.2 m up, grows 1 s, opaque to 14 s, gone at 15 s | "Cloud made", "Cloud size", "Cloud opacity", "Cloud cleared" | The smoke grenade's cloud: made at the detonation, grows…: compare with SM1 by feel or video. Ours: the owner's (the cloud, no damage); every size and time ours. | ☐ |
+| `C-7541EDC3` | Smoke blocks sight: bots cannot see or shoot through it, an aimed enemy behind it gets no red crosshair, name or bar; shots, blasts, the blind grenade and the snapshots unchanged | the owner's ("completely stops anyone from seeing through it"); what it blocks and the core rules ours | core 0.85 of the radius, to 14.5 s, 1.5 m arm's length | "Sight core", "What it blocks" | Smoke blocks sight: bots cannot see or shoot through it, an…: compare with SM1 by feel or video. Ours: the owner's ("completely stops anyone from seeing through it"); what… | ☐ |
+| `C-78C2C75C` | The smoke grenade's detonation: no frag blast or sound, a generated pop and hiss; the cloud's look generated (no install smoke texture yet) | ours (placeholder demonstration) | 2.8 s pop and hiss; shell + 28 puffs + grey screen inside | "Detonation look and sound", "Cloud look" | The smoke grenade's detonation: no frag blast or sound, a…: compare with SM1 by listening A/B at the same distance and state. Ours: ours (placeholder demonstration). | ☐ |
+| `C-84AA900B` | The stealth field (T4): 8 s from the release, 30 s cooldown, ready again on an enemy kill within 8 s; ended by any attack start, not by equipment, reload, switch, sprint, jump, pickup or damage | the owner's (times, the kill reset, "attacking ends it", "using equipment does not"); the list of attacks ours | 8 s, 30 s, 8 s window | "Activation", "What ends it", "Charge back", "Kill reset" | The stealth field: 8 s from the release, 30 s cooldown…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the owner's (times, the kill reset, "attacking ends it", "using… | ☐ |
+| `C-66DE389D` | A stealthed player is left out of his enemies' snapshots; allies and spectators keep him; enemies see only the activation shimmer | the brief (server-side hiding); the shimmer the lead's ruling | for the whole field (8 s at most) | "Hidden from enemies", "Activation flash" | A stealthed player is left out of his enemies' snapshots…: compare with SM1 by feel or video. Ours: the brief (server-side hiding); the shimmer the lead's ruling. | ☐ |
+| `C-FD24E3CA` | The stealth looks (ally/own ghost at 0.82 transparency, own cool tint, the shimmer and its sound) | ours (placeholder demonstration) | see spec | "Allies' and own look", "Activation flash" | The stealth looks (ally/own ghost at 0.82 transparency, own…: compare with SM1 by listening A/B at the same distance and state. Ours: ours (placeholder demonstration). | ☐ |
+| `C-90D15BC3` | The overshield (T5): a layer of the class's full armour on top for 10 s, hits take it first, one per life (respawn refills, no drop refill) | the owner's ("200% armor for 10 seconds", "Extra shield = full armour", "1 per life"); the ledger and the regeneration under it ours | 10 s, 100 % of the bar | "Layer", "Damage order", "End", "One per life" | The overshield: a layer of the class's full armour on top…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the owner's ("200% armor for 10 seconds", "Extra shield = full… | ☐ |
+| `C-46EFFA84` | Armour above the bar kept in Classic Extended (needed by the overshield) | ours | while a layer lasts | "Armour above the bar kept" | Armour above the bar kept in Classic Extended (needed by…: compare with SM1 by counting hits to kill and by video of the health bar. Ours: ours. | ☐ |
+| `C-AD5D3993` | The overshield item's 10 s cooldown | ours (moot with one per life; lead 59 keeps it) | 10 s | "One per life" | The overshield item's 10 s cooldown: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (moot with one per life; lead 59 keeps it). | ☐ |
+| `C-40563957` | The added equipment's UI (T6): three Armoury rows with our pictures and card texts, a timer in the original weapon box's equipment column (STEALTH, RECHARGE, SHIELD, Extended STIMS) | ours (owner-approved mockups; the timer is a new element in the original movie's column) | 17 px label, 30 px seconds | "Armoury rows", "HUD equipment column", "Timer type" | The added equipment's UI: three Armoury rows with our…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (owner-approved mockups; the timer is a new element in the… | ☐ |
+
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
 | ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
@@ -7164,6 +7274,13 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-90A8FDF6` | Grenade blasts always arrive (grenade-reliability-1214; server; `--old-grenade-reliability` restores) | Peer-hosted original: not known; ours before: a detonation was in the snapshots of 3 ticks only, so a client that lost them never saw or heard it | A thrown item's detonation stays 0.5 s on the wire (each drawn once); the blast plays while the player is dead, and its victim sounds count him within 1.5 s of his death (ours) | Owner 2026-12-14 ("see and hear the explosion as the grenade goes off always, even if the blast killed me"); spec "Grenade reliability" | Grenade blasts always arrive (grenade-reliability-1214…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 
 ### Our choices where the original is unknown
+
+#### Own stim time on the client (stims-1213; every profile, faithful included; client only, no server or hash effect)
+
+| ID | Rule | Here | Spec | Compare in a playtest | Result |
+|---|---|---|---|---|---|
+| `C-57926329` | A stim pickup during the stim's tail keeps the own client's stim time | a record with more items than the prediction is no disagreement (before: Musou only); the tail is `Lifetime - Cooldown`: Extended 4 s / 6 s, faithful Master-Crafted 1 s | "Combat stims" ("Own stim time at a reconcile") | A stim pickup during the stim's tail keeps the own client's…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: a record with more items than the prediction is no disagreement… | ☐ |
+| `C-97120D88` | A client stall in the tail of a stim that outlasts its cooldown keeps the own stim time | the newest prediction is offered when the snapshot's tick has none (before: Musou only); may show up to the stall's length too much | "Combat stims" ("Own stim time at a reconcile") | A client stall in the tail of a stim that outlasts its…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the newest prediction is offered when the snapshot's tick has none… | ☐ |
 
 #### Weapon spread (weapons/spread)
 
@@ -8380,6 +8497,13 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-A5333C8D` | Test aid | Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change) |
 | `R-947B9DAB` | Test aids | HUD options (owner 2026-12-01; branch `claude/hud-options-1201`; client only, no simulation, wire, protocol, config-hash or rules-version change) |
 | `R-9DDCBE63` | Restore | Added content: yellow bolt-weapon muzzle flash (b4-bolter-flash, branch `claude/b4-bolter-flash-1205`, 2026-12-05; client presentation only: no simulation, wire, protocol or config-hash change; Classic PvP Extended and Warfront, a profile check with no flag of its own) |
+| `R-48F67C05` | Config hash | Added content: the added equipment's shared frame — smoke grenade, stealth field, overshield (stims-1213 T2, branch `claude/stims-1213`, lead 58, 2026-12-14; Classic Extended only; items in the config hash; envelope tag 54 (53 until T3); no protocol or extras-wire version change) |
+| `R-BF1D74CF` | Wire | Added content: the added equipment's shared frame — smoke grenade, stealth field, overshield (stims-1213 T2, branch `claude/stims-1213`, lead 58, 2026-12-14; Classic Extended only; items in the config hash; envelope tag 54 (53 until T3); no protocol or extras-wire version change) |
+| `R-F1470B56` | Cloud list on the wire | Added content: the smoke grenade's cloud (stims-1213 T3, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v2); envelope tag 54 kind 2; no protocol or extras-wire version change) |
+| `R-F849BA10` | Config hash | Added content: the smoke grenade's cloud (stims-1213 T3, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v2); envelope tag 54 kind 2; no protocol or extras-wire version change) |
+| `R-3883DA2E` | Config hash | Added content: the stealth field (stims-1213 T4, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v3); envelope tag 54 kinds 1 and 4; no protocol or extras-wire version change) |
+| `R-1B04033B` | Config hash | Added content: the overshield (stims-1213 T5, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v4); envelope tag 54 kind 3; no protocol or extras-wire version change) |
+| `R-A0F61794` | `--old-stim-lifetime` forwarded | Added content: the added equipment's UI (stims-1213 T6, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; client and customizer only, no hash, wire or protocol change) |
 | `R-2AD0945F` | Hash | Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change) |
 | `R-6CC8C022` | Stick and log | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
 | `R-937271D2` | Off switches | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |

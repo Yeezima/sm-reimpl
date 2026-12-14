@@ -24,4 +24,5 @@ Rules (the text is public; ship.cmd refuses lines that break them):
 - Sprinting now keeps building up: hold sprint and keep running forward for about two seconds to reach one and a half times the old top speed. Letting go of sprint, aiming, firing, melee, a grenade, a dodge, slowing down or a sharp turn drops you back to the normal sprint speed at once.
 - On your own test server with the developer tools (F6), you can now open the panel while spectating: bots, match controls, map and mode and the other tools that do not need a character all work, while god mode, kill me and teleport stay for players.
 - The lascannon now carries a thin green laser sight from the middle of its barrel, with a bright green dot where your shot would land. It is on whenever you hold a lascannon, and every player can see it, but not through walls. Not in the faithful setting.
+- In Classic Extended, combat stimulants now last 10 seconds. You can also equip smoke grenades, a stealth field or a one-use overshield in the Armoury. The equipment timer shows how much time you have left.
 - This build does not play with earlier ones: update before joining a server.

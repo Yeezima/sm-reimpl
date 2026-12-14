@@ -11,7 +11,7 @@ using Num = System.Numerics;
 namespace SmClient;
 
 /// <summary>
-/// The lascannon laser sight on the client (docs/added-content.md section 20; owner 2026-12-13: green, from the centre of the barrel, always on while held, a thin beam plus a dot where the shot will
+/// The lascannon laser sight on the client (docs/added-content.md section 22; owner 2026-12-13: green, from the centre of the barrel, always on while held, a thin beam plus a dot where the shot will
 /// land, seen by every player but not through walls; Classic Extended and Warfront, off with <c>--content faithful</c> and in Musou Mode alone).
 /// <list type="bullet">
 /// <item>The own laser: computed every frame from the frame's crosshair ray (<c>CenterRayTarget</c>) with the shot's own rule (<see cref="LaserSightRules.End"/>: the barrel rule against the drawn

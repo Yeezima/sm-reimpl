@@ -20,6 +20,7 @@ public sealed partial class GameServer
         WeatherSend();   // weather (Extras/Weather): the state to a client that has not heard it, on a change and every two seconds
         if (World.Config.Extras.HasFlag(ContentExtras.Executions)) ExecutionsSend();   // EXECUTIONS-HOOK: envelope tag 50 (Start, End, the Classic offer, Warfront's overshield list), only under the executions flag
         LaserSightSend();   // the lascannon laser sight (Extras/LaserSight): envelope tag 53, Classic Extended and Warfront only
+        AddedEquipmentSend();   // stims-1213 T2 (Extras/AddedEquipment): envelope tag 54, Classic Extended only
     }
 
     /// <summary>At the end of the constructor (only with added content): Musou's set-up, or on the war's map the war's.</summary>
@@ -30,6 +31,7 @@ public sealed partial class GameServer
         WarfrontCreated();   // WARFRONT-HOOK
         WeatherCreated();   // weather (Extras/Weather): Classic PvP in the extended profile (W3): the host's choice, None unless asked
         if (World.Config.Extras.HasFlag(ContentExtras.Executions)) ExecutionsCreated();   // EXECUTIONS-HOOK: the executions' server set-up (X3), only under the executions flag
+        AddedEquipmentCreated();   // stims-1213 T2 (Extras/AddedEquipment): Classic Extended only
     }
 
     /// <summary>A client's command (message kind 17): the weather tag (43) under <c>ContentExtras.Weather</c>, every other tag only under <c>ContentExtras.CommandUsers</c> (Musou Mode's).</summary>
@@ -72,8 +74,18 @@ public sealed partial class GameServer
     partial void WarfrontSnapshotRecords(int self, System.Numerics.Vector3 viewer, int points, ref PlayerState[] records, ref int lean);
     partial void WarfrontScoreRank(int id, ref int rank);
 
-    /// <summary>A recipient's snapshot records (protocol 94): Warfront orders them and sends its AI Marines lean.</summary>
-    partial void ExtrasSnapshotRecords(int self, System.Numerics.Vector3 viewer, int points, ref PlayerState[] records, ref int lean) => WarfrontSnapshotRecords(self, viewer, points, ref records, ref lean);   // WARFRONT-HOOK
+    /// <summary>A recipient's snapshot records (protocol 94): the added equipment leaves stealthed enemies out (Classic Extended), then Warfront orders them and sends its AI Marines lean.</summary>
+    partial void ExtrasSnapshotRecords(int self, System.Numerics.Vector3 viewer, int points, ref PlayerState[] records, ref int lean)
+    {
+        AddedEquipmentSnapshotRecords(self, viewer, points, ref records, ref lean);   // stims-1213 T2 (Extras/AddedEquipment): Classic Extended only
+        WarfrontSnapshotRecords(self, viewer, points, ref records, ref lean);   // WARFRONT-HOOK
+    }
+
+    // ---- The added equipment (docs/added-content.md section 21): implemented in Extras/AddedEquipment/GameServer.AddedEquipment.cs; each returns at once outside Classic Extended. ----
+
+    partial void AddedEquipmentCreated();
+    partial void AddedEquipmentSend();
+    partial void AddedEquipmentSnapshotRecords(int self, System.Numerics.Vector3 viewer, int points, ref PlayerState[] records, ref int lean);
 
     /// <summary>A scoreboard row's rank (protocol 94): Warfront's drop pod Marines last.</summary>
     partial void ExtrasScoreRank(int id, ref int rank) => WarfrontScoreRank(id, ref rank);   // WARFRONT-HOOK

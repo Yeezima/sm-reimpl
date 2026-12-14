@@ -213,6 +213,34 @@ The owner, 2026-12-05: "make the bolter more accurate with sustained fire and pe
 | Both perks stay offered in every class, the customizer and the bot presets; the True Grit bolters keep the data's perk effects | the owner's ("We are not hiding them anymore"; "True grit should not have the effects ... built in") | the data's positions | "Perks in the lists", "Which bolters" |
 | The Ork Shoota keeps copying the data's bolter, not the Extended one | the owner's ("Keep the Shoota as is") | Shoota unchanged in Extended | "Ork Shoota" |
 
+### Combat stims last 5 s longer in Classic Extended (stims-1213, Extended profile, no flag of its own; spec "Added content: Classic Extended combat stims last 10 s")
+
+The owner, 2026-12-13: "make player combat stims last 5 seconds longer"; modes card: "for classic pvp only. in warfront mode they last much longer and also regenerate.."; plan card: "Classic Extended only".
+
+| What | Ours / the owner's | Value | Spec row |
+|---|---|---|---|
+| Combat stims last 5 s longer in Classic PvP Extended (base and Master-Crafted); the faithful profile, Musou and Warfront keep the data's | the owner's (the 5 s and the Classic-only rule); Extended only the owner's plan answer; adding to every perk variant ours | 10 s (data 5 s), Master-Crafted 12 s (data 7 s); cooldown 6 s, count and multipliers unchanged; Warfront 15 s / 21 s as before; `--old-stim-lifetime` restores 5 s / 7 s | "Lifetime (Extended)" |
+| Others' stim effects play for the stim's lifetime when it is longer than the data's effect lifetime | ours (the data's `play_fx` lifetime is 5 s / 7 s, so the look would end halfway) | 10 s in Extended; the data's 5 s elsewhere | "Others' stim look" |
+
+### Smoke grenade, stealth field and overshield (stims-1213; Classic Extended, no flag of its own; spec "Added content: the added equipment's shared frame")
+
+The owner, 2026-12-13 (decisions/2026-12-13-stims-stealth-smoke-design.md): three new items in the one equipment slot of every Space Marine and Chaos class; Warfront later.
+
+| What | Ours / the owner's | Value | Spec row |
+|---|---|---|---|
+| Three new equipment items (not in SM1): smoke grenade, stealth field, overshield, after frag, blind grenade and stims; the Ork keeps his | the owner's (the items and their modes); the names, the order, the synthetic definitions and the frame ours | smoke = the frag without blast or damage; stealth 1 item, 30 s cooldown; overshield 1 per life | "Equipment lists", "Smoke grenade item", "Stealth field item", "Overshield item" |
+| Self-use items use the combat stim's clip and times | ours (no original clip for them) | release 0.3 s, use 0.9 s | "Self-use use" |
+| The smoke grenade's cloud (T3): made at the detonation, grows, stays opaque, thins and goes; at most 16 | the owner's (the cloud, no damage); every size and time ours | 6 m across, 1.2 m up, grows 1 s, opaque to 14 s, gone at 15 s | "Cloud made", "Cloud size", "Cloud opacity", "Cloud cleared" |
+| Smoke blocks sight: bots cannot see or shoot through it, an aimed enemy behind it gets no red crosshair, name or bar; shots, blasts, the blind grenade and the snapshots unchanged | the owner's ("completely stops anyone from seeing through it"); what it blocks and the core rules ours | core 0.85 of the radius, to 14.5 s, 1.5 m arm's length | "Sight core", "What it blocks" |
+| The smoke grenade's detonation: no frag blast or sound, a generated pop and hiss; the cloud's look generated (no install smoke texture yet) | ours (placeholder demonstration) | 2.8 s pop and hiss; shell + 28 puffs + grey screen inside | "Detonation look and sound", "Cloud look" |
+| The stealth field (T4): 8 s from the release, 30 s cooldown, ready again on an enemy kill within 8 s; ended by any attack start, not by equipment, reload, switch, sprint, jump, pickup or damage | the owner's (times, the kill reset, "attacking ends it", "using equipment does not"); the list of attacks ours | 8 s, 30 s, 8 s window | "Activation", "What ends it", "Charge back", "Kill reset" |
+| A stealthed player is left out of his enemies' snapshots; allies and spectators keep him; enemies see only the activation shimmer | the brief (server-side hiding); the shimmer the lead's ruling | for the whole field (8 s at most) | "Hidden from enemies", "Activation flash" |
+| The stealth looks (ally/own ghost at 0.82 transparency, own cool tint, the shimmer and its sound) | ours (placeholder demonstration) | see spec | "Allies' and own look", "Activation flash" |
+| The overshield (T5): a layer of the class's full armour on top for 10 s, hits take it first, one per life (respawn refills, no drop refill) | the owner's ("200% armor for 10 seconds", "Extra shield = full armour", "1 per life"); the ledger and the regeneration under it ours | 10 s, 100 % of the bar | "Layer", "Damage order", "End", "One per life" |
+| Armour above the bar kept in Classic Extended (needed by the overshield) | ours | while a layer lasts | "Armour above the bar kept" |
+| The overshield item's 10 s cooldown | ours (moot with one per life; lead 59 keeps it) | 10 s | "One per life" |
+| The added equipment's UI (T6): three Armoury rows with our pictures and card texts, a timer in the original weapon box's equipment column (STEALTH, RECHARGE, SHIELD, Extended STIMS) | ours (owner-approved mockups; the timer is a new element in the original movie's column) | 17 px label, 30 px seconds | "Armoury rows", "HUD equipment column", "Timer type" |
+
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
 Four items SM1's multiplayer never offered, Musou Mode only: the autocannon, the lightning claw, the power spear and the Remote Detonators. W0 (claude/arsenal-w0) adds only the base: the registry, the hooks and the Musou call sites, with every entry a stub, so nothing changes yet (spec "Musou's arsenal: the base"). Each milestone adds its rows under its own heading.
@@ -547,6 +575,13 @@ The original's behaviour is known (or believed known) and we chose to differ.
 ## 2. Our choices where the original is unknown
 
 Provisional: replace each when evidence turns up. One row per rule; the right column names the spec section with the detail.
+
+### Own stim time on the client (stims-1213; every profile, faithful included; client only, no server or hash effect)
+
+| Rule | Here | Spec |
+|---|---|---|
+| A stim pickup during the stim's tail keeps the own client's stim time | a record with more items than the prediction is no disagreement (before: Musou only); the tail is `Lifetime - Cooldown`: Extended 4 s / 6 s, faithful Master-Crafted 1 s | "Combat stims" ("Own stim time at a reconcile") |
+| A client stall in the tail of a stim that outlasts its cooldown keeps the own stim time | the newest prediction is offered when the snapshot's tick has none (before: Musou only); may show up to the stall's length too much | "Combat stims" ("Own stim time at a reconcile") |
 
 ### Weapon spread (weapons/spread)
 

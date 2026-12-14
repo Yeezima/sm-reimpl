@@ -6,7 +6,7 @@ using SmSim.Extras.LaserSight;
 namespace SmServer;
 
 /// <summary>
-/// The lascannon laser sight on the server (docs/added-content.md section 20). Once a tick (the envelope hook <see cref="ExtrasSend"/>, through its dispatcher), only when the match shows the laser
+/// The lascannon laser sight on the server (docs/added-content.md section 22). Once a tick (the envelope hook <see cref="ExtrasSend"/>, through its dispatcher), only when the match shows the laser
 /// sight (<see cref="LaserSightRules.On"/>: Classic Extended, Warfront): for every connected player who holds a lascannon (<see cref="LaserSightRules.Holds"/>), where his shot would land for the input
 /// the server applied last (<see cref="World.LaserSightEnd"/>: the barrel rule against the level and every other player as he stands), sent to every client in the laser's own section
 /// (<see cref="LaserSightCodec"/>), relative to the holder's position. Then an empty section for <see cref="LaserSightCodec.TrailTicks"/> ticks after the last holder. Reads only: the simulation is

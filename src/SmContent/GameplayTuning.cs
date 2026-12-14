@@ -98,13 +98,15 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     /// faithful profile, is <see cref="Load"/> without the Ork exactly.
     /// </summary>
     /// <param name="oldBolterPerks">The Extended bolter's restore switch (<c>--old-bolter-perks</c>, b4 2026-12-05; <see cref="SimConfig.OldBolterPerks"/>): the data's standard bolters and bolter perks in Extended. Both sides need it (the weapons are in the config hash).</param>
-    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false)
+    /// <param name="oldStimLifetime">The Classic Extended stims' restore switch (<see cref="OldStimLifetimeSwitch"/>, stims-1213; <see cref="SimConfig.OldStimLifetime"/>): the data's 5 s / 7 s stims in Extended. Both sides need it (the lifetimes are in the config hash).</param>
+    // stims-1213: the server parses --old-stim-lifetime (ServerCommandLine.OldStimLifetime) and passes it here from SmServer/Program.cs; it is not passed on to bots or a Host-panel server.
+    public static GameplayTuning LoadForMatch(string gameDir, ContentExtras extras, bool orkData = false, bool oldBolterPerks = false, bool oldStimLifetime = false)
     {
         // sim/sword-ff-stab is Classic PvP's: Musou's sword keeps its stomp blast (MeleeTuning.WithoutSwordStab).
         using var stab = extras.HasFlag(ContentExtras.Musou) ? MeleeTuning.WithoutSwordStab() : null;
         var tuning = Load(gameDir, extras.HasFlag(ContentExtras.Orks) ? MatchOrk(orkData) : null);
         if (extras == ContentExtras.None) return tuning;
-        var config = tuning.Config with { Extras = extras, OldBolterPerks = oldBolterPerks };
+        var config = tuning.Config with { Extras = extras, OldBolterPerks = oldBolterPerks, OldStimLifetime = oldStimLifetime };
         var notes = tuning.Notes.ToList();
         ExtrasLoad(ref config, gameDir, notes);   // EXTRAS-HOOK
         return tuning with { Config = config, Notes = notes };
@@ -122,14 +124,17 @@ public sealed partial record GameplayTuning(SimConfig Config, string Source, IRe
     /// (the customizer's join) config is at hand: <paramref name="config"/> with the weapon changes that profile's match makes to what a perk does (b4 SF1, 2026-12-05: the Extended bolter), so the
     /// text says what plays. The data's own config for every profile without such a change; <paramref name="oldBolterPerks"/> is the restore switch the match would load with.
     /// </summary>
-    public static SimConfig ForPerkText(SimConfig config, ContentExtras content, bool oldBolterPerks = false)
+    public static SimConfig ForPerkText(SimConfig config, ContentExtras content, bool oldBolterPerks = false, bool oldStimLifetime = false)
     {
-        ExtrasPerkText(ref config, content, oldBolterPerks);   // EXTRAS-HOOK
+        ExtrasPerkText(ref config, content, oldBolterPerks, oldStimLifetime);   // EXTRAS-HOOK
         return config;
     }
 
     /// <summary>Hook for added content: the perk-text changes of <see cref="ForPerkText"/>. Implemented in an <c>Extras/</c> folder; leaves <paramref name="config"/> alone unless its profile is on.</summary>
-    static partial void ExtrasPerkText(ref SimConfig config, ContentExtras content, bool oldBolterPerks);
+    static partial void ExtrasPerkText(ref SimConfig config, ContentExtras content, bool oldBolterPerks, bool oldStimLifetime);
+
+    /// <summary>stims-1213: the restore switch of Classic PvP Extended's longer stims (server and every client; config hash): the data's 5 s / 7 s lifetimes (<see cref="SimConfig.OldStimLifetime"/>).</summary>
+    public const string OldStimLifetimeSwitch = "--old-stim-lifetime";
 
     /// <summary>
     /// feel/buffer-speed (the owner's request of 2026-10-29: "when approaching the end of any animation the player should be able to buffer the next

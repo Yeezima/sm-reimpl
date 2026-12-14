@@ -24,15 +24,17 @@ public sealed partial class ClassicBotBrain
     string _botNote = "";
 
     /// <summary>
-    /// Whether the target's chest can be seen from the bot's eye: no surface of the shot collision on the straight line.
-    /// Always true without map collision.
+    /// Whether the target's chest can be seen from the bot's eye: no surface of the shot collision on the straight line, and nothing the view says blocks sight
+    /// (<see cref="IBotWorldView.SightBlocked"/>: Classic Extended's smoke clouds, stims-1213 T3). Without map collision only the latter.
     /// </summary>
     bool BotSees(PlayerState me, PlayerState target)
     {
         if (BarrelNoLine(target)) return false;   // barrel-shots-1213 review S1: given up after a long blocked-barrel hold (ClassicBotBrain.BarrelHold.cs)
-        if (_client?.Collision is not { } world) return true;
-        var from = me.Position + new System.Numerics.Vector3(0, 0, _config!.EyeHeight);
+        if (_config is null) return true;
+        var from = me.Position + new System.Numerics.Vector3(0, 0, _config.EyeHeight);
         var to = target.Position + new System.Numerics.Vector3(0, 0, AimHeightOf(target));
+        if (_client?.SightBlocked(from, to) == true) return false;   // stims-1213 T3: smoke (false by default)
+        if (_client?.Collision is not { } world) return true;
         var line = to - from;
         float length = line.Length();
         return length <= 0.3f || world.Weapons.Raycast(from, line / length, length - 0.15f) is null;
