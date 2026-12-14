@@ -22,11 +22,17 @@ public static class LowPolyState
         return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
     }
 
-    static readonly string? OnArg = Arg("low-poly");
+    static string? OnArg = Arg("low-poly");
+
+    /// <summary>The player changed LOW POLY in OPTIONS: the saved choice counts from now on, not the run's <c>--low-poly</c>.</summary>
+    public static void ClearArg() => OnArg = null;
     static readonly string? PartsArg = Arg("low-poly-parts");
 
     /// <summary>The <c>--low-poly</c> test aid was given (on or off): the perf probe then restarts at the tour's first place (each run measures the same frames).</summary>
     public static bool Asked => OnArg is not null;
+
+    /// <summary>The LOW POLY choice in force for this run: <c>--low-poly on|off</c> when given (test aid; the OPTIONS row shows it too), else the saved one.</summary>
+    public static bool Choice => OnArg is not null && LowPolyRules.TryParseSwitch(OnArg, out bool asked) ? asked : VisualSettings.LowPoly;
 
     /// <summary>On for the map being drawn.</summary>
     public static bool On { get; private set; }

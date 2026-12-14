@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5271 spec table rows: **4005 tagged**, 825 not tagged (read from data with high confidence), 441 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
+Scanned 5275 spec table rows: **4007 tagged**, 826 not tagged (read from data with high confidence), 442 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 636 | 559 | 475 | 171 | 12 |
+| Movement (critical) | 638 | 561 | 475 | 173 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,13 +53,13 @@ Scanned 5271 spec table rows: **4005 tagged**, 825 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4005** | 3667 | 2652 | 1210 | 37 |
+| **All areas** | **4007** | 3669 | 2652 | 1212 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2720 |
+| kind: ours | 2722 |
 | confidence: medium | 1341 |
 | confidence: low | 1191 |
 | notes: ours | 520 |
@@ -67,7 +67,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | notes: estimate | 486 |
 | kind: estimate | 285 |
 | confidence: none (low) | 120 |
-| notes: provisional | 117 |
+| notes: provisional | 119 |
 | kind: provisional | 114 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (636)
+### Movement (gameplay-critical) (638)
 
 *Spec section: Extracted parameters*
 
@@ -649,6 +649,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-F21337E2` | Mesh error cap | a simplifier level is taken only while its error (meshoptimizer's own measure mixing position and normal error, scaled to the mesh by Godot: the `ImporterMesh` LOD size) is at most 0.5 (map) or 0.25 (skinned) of the mesh's largest box side; when no level… (fraction) | kind: ours; notes: provisional | ours | Mesh error cap: compare with SM1 by feel or video. Ours: a simplifier level is taken only while its error (meshoptimizer's own… | ☐ |
 | `R-96981C99` | Meshes kept exact | under 12 triangles, any alpha cut-out surface (grates, fences: their see-through pattern follows the UVs), blend shapes; meshes with no lit material the look knows (effects, beams, the laser sight, vista cards, the sky) are not touched at all (triangles) | kind: ours; notes: provisional | ours (B0 defect: grates drew opaque) | Meshes kept exact: compare with SM1 by feel or video. Ours: under 12 triangles, any alpha cut-out surface (grates, fences: their… | ☐ |
 | `R-98675862` | Flat colours | one colour per material: the diffuse texture's mean over its smallest mip of at least 4 x 4 texels, times the vertex tint where the source multiplies by it; a map material's second layer by the vertex alpha; faceted Lambert shading (normals from screen… (colour) | kind: ours; notes: provisional | ours | Flat colours: compare with SM1 by feel or video. Ours: one colour per material: the diffuse texture's mean over its smallest… | ☐ |
+| `R-D308EEFA` | Brighter flat colours | each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1; paint colours x 1.15 (factor) | kind: ours; notes: provisional | owner card 2026-12-14 ("Brighter flat colours"); values ours | Brighter flat colours: compare with SM1 by feel or video. Ours: each flat colour (after the vertex tint) x 1.6 + 0.04, clamped to 1… | ☐ |
+| `R-999F9347` | Ambient fill | every flat face emits 0.22 of its own colour, so no wall or player in shade reads near-black; still flat, no lighting effect (share) | kind: ours; notes: provisional | owner card 2026-12-14 (lead reading: "brighter flat colours plus a cheap ambient fill"); value ours | Ambient fill: compare with SM1 by feel or video. Ours: every flat face emits 0.22 of its own colour, so no wall or player in… | ☐ |
 | `R-CF077CAE` | Players' colours | each painted piece in the player's own primary, secondary and tertiary colours, weighted by its paint mask read at mip 3 (zones as flat patches; emblems, dirt, lenses and fine detail gone) (mip level) | kind: ours; notes: provisional | owner card 2026-12-13 ("Own paint flat"); mip ours | Players' colours: compare with SM1 by feel or video. Ours: each painted piece in the player's own primary, secondary and… | ☐ |
 | `R-3BD5D880` | Lighting off | shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and volumetric fog off; the volumetric ground smog volume hidden; the effects' pooled lights (muzzle flashes, blasts) off; the data's depth fog kept (switch) | kind: ours; notes: provisional | owner ("drop what costs most even if visibility changes") | Lighting off: compare with SM1 by feel or video. Ours: shadows (sun, lamps, every mesh), SSAO, SSIL, SSR, glow, SDFGI and… | ☐ |
 | `R-9CEDE02A` | Placed lamps | kept, without shadows or volumetric glow, at full strength to 24 m from the camera and faded out over the next 8 m (Godot's light distance fade: a lamp past 32 m costs nothing); interiors lit by lamps are not black (B0 defect) (m) | kind: ours; notes: provisional | ours | Placed lamps: compare with SM1 by measuring on a flat spot of the same map. Ours: kept, without shadows or volumetric glow, at full strength to 24 m… | ☐ |
@@ -8026,6 +8028,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-EF54CD93` | GPU frame time, 1920x1080, a current high-end GPU, MSAA 4x + SMAA, views v1 / v4 / v5 | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
 | `R-1D82F44E` | Lighting mockups (`--look <name>`: sm1, remaster, moody, forge; the owner's request of 2026-10-29, for his choice… | Lighting overhaul and god-ray blending (M42; client only, not simulated) |
 | `R-6DD888AA` | Cache | Low-poly look (lowpoly-mode-1213 B1; added content, client only, not simulated, no protocol, hash or save change) |
+| `R-102A7960` | Loading line | Low-poly look (lowpoly-mode-1213 B1; added content, client only, not simulated, no protocol, hash or save change) |
 | `R-809B0D17` | Probe (`--pose-pop-probe`) | Clip entry cross-fade (M40-T3; client only, not simulated) |
 | `R-F731D751` | Protocol 26 | Ammunition and grenade drops (fidelity gap 1, used by the simulation; protocol 26) |
 | `R-7F1E7923` | Heavy first-build budget | Frame hitches (M40-T9; client only, not simulated, no protocol change) |

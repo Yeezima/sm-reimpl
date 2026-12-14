@@ -70,13 +70,28 @@ public static class LowPolyRules
     public const int MinTriangles = 12;
 
     /// <summary>The cache format and algorithm version (part of every cache key: a change of the rules makes old entries misses, never wrong meshes).</summary>
-    public const int AlgorithmVersion = 5;
+    public const int AlgorithmVersion = 6;
 
     /// <summary>Placed lamps under the low-poly look: full strength up to this camera distance (m), then fading out (spike B0 defect: lamp-lit interiors went black with every lamp off).</summary>
     public const float LampFadeBegin = 24f;
 
     /// <summary>Over this many metres past <see cref="LampFadeBegin"/> a placed lamp fades to off (Godot's light distance fade: lamps further away cost nothing).</summary>
     public const float LampFadeLength = 8f;
+
+    /// <summary>
+    /// Flat colours brighter than the texture's mean (owner card 2026-12-14, "Brighter flat colours", after B1's first pictures were dark and brown): colour x
+    /// <see cref="ColourGain"/> + <see cref="ColourLift"/>, clamped to 1; the vertex tint applies before.
+    /// </summary>
+    public const float ColourGain = 1.6f;
+
+    /// <summary>Added to every flat colour channel after the gain (lifts near-black materials).</summary>
+    public const float ColourLift = 0.04f;
+
+    /// <summary>The players' paint colours times this (a little lift; paint is already bright).</summary>
+    public const float PaintGain = 1.15f;
+
+    /// <summary>A cheap ambient fill: every flat face also emits this share of its own colour, so no wall or player in shade reads near-black (owner card 2026-12-14).</summary>
+    public const float AmbientFill = 0.22f;
 
     /// <summary>The emissive map's mip level the flat material reads (lamp fixtures, signs and screens keep their glow as coarse patches).</summary>
     public const float EmissionMip = 2f;

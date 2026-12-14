@@ -23,7 +23,7 @@ public static class LowPolyMeshes
 
     // the log's numbers since the last report
     public static long TrianglesBefore, TrianglesAfter;
-    public static int Simplified, CacheHits, CacheWrites, KeptExact, Skipped, LimitedByError;
+    public static int Simplified, CacheHits, CacheWrites, KeptExact, Skipped, LimitedByError, Missed;
     public static double SimplifyMs, BuildMs;
 
     /// <summary>The game install (the cache may not lie inside it); set by the view before the first mesh.</summary>
@@ -106,6 +106,7 @@ public static class LowPolyMeshes
             if (cached is not null) { outs = cached; CacheHits++; }
             else
             {
+                Missed++;
                 var join = LowPolyJoin.Build(inputs);
                 var simplified = Importer(join, LowPolyRules.TargetIndices(join.Indices.Length, skinned), skinned);
                 outs = join.Split(simplified);
