@@ -54,6 +54,11 @@
     <Compile Include="..\..\client\Extras\VentAnywhere\VentMoveScript.cs" Link="ClientVentAnywhere\VentMoveScript.cs" Condition="'$(SmExtras)' == 'true'" />
     <!-- b4-bolter-flash (owner 2026-12-05): the loyalist bolt weapons' yellow flash rules, engine-free; dropped with Extras by -p:SmExtras=false. -->
     <Compile Include="..\..\client\Extras\BolterFlash\BolterFlashRules.cs" Link="ClientBolterFlash\BolterFlashRules.cs" Condition="'$(SmExtras)' == 'true'" />
+    <!-- visuals-overhaul-1213 A1: the enhanced look's engine-free rules, constants, haze formula and settings file; dropped with Extras by -p:SmExtras=false. -->
+    <Compile Include="..\..\client\Extras\Visuals\VisualStyleRules.cs" Link="ClientVisuals\VisualStyleRules.cs" Condition="'$(SmExtras)' == 'true'" />
+    <Compile Include="..\..\client\Extras\Visuals\VisualLook.cs" Link="ClientVisuals\VisualLook.cs" Condition="'$(SmExtras)' == 'true'" />
+    <Compile Include="..\..\client\Extras\Visuals\FarHazeMath.cs" Link="ClientVisuals\FarHazeMath.cs" Condition="'$(SmExtras)' == 'true'" />
+    <Compile Include="..\..\client\Extras\Visuals\VisualSettings.cs" Link="ClientVisuals\VisualSettings.cs" Condition="'$(SmExtras)' == 'true'" />
     <!-- Executions and melee mode: the Execute press's wait for the Start (engine-free). -->
     <Compile Include="..\..\client\Extras\Executions\FinisherPressHold.cs" Link="ClientExecutions\FinisherPressHold.cs" />
     <!-- fix/manufactorum-salmon-2: the names MapDecor does not draw on Manufactorum, engine-free. -->
