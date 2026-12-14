@@ -5,7 +5,7 @@ namespace SmClient;
 public partial class NetworkView
 {
     Texture3D? _smokeDensity;
-    Shader? _smokeVolumeCoreShader, _smokeVolumeShader;
+    Shader? _smokeVolumeShader;
 
     void UseSmokeVolume(ShaderMaterial material, in SmSim.Extras.AddedEquipment.SmokeCloud cloud)
     {
@@ -53,11 +53,16 @@ public partial class NetworkView
     }
 
     // The back of the same proxy supplies both passes with a ray, even as the camera approaches the core.
-    const string SmokeVolumeRayCode = """
+    const string SmokeRayCode = """
         uniform vec3 eye;
         uniform float core_fraction;
         varying vec3 local_pos;
         void vertex() { local_pos = VERTEX; }
+
+        float ray_impact_squared(vec3 ray) {
+            vec3 perpendicular = cross(eye, ray);
+            return dot(perpendicular, perpendicular);
+        }
 
         float core_entry(float along, float impact_squared) {
             return along - sqrt(max(0.0, core_fraction * core_fraction - impact_squared));
@@ -65,25 +70,22 @@ public partial class NetworkView
 
         float projected_depth(mat4 local_to_clip, vec3 point) {
             vec4 clip = local_to_clip * vec4(point, 1.0);
-            return clamp(clip.z / max(0.00001, clip.w), 0.0, 1.0);
+            if (clip.w <= 0.00001) return 1.0;
+            float depth = clip.z / clip.w;
+        #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+            depth = depth * 0.5 + 0.5; // OpenGL NDC is [-1, 1].
+        #endif
+            return clamp(depth, 0.0, 1.0);
         }
         """;
 
-    // Opaque pass with the same analytic core depth that the volume pass recognizes.
-    const string SmokeVolumeCoreCode = """
-        shader_type spatial;
-        render_mode cull_front, unshaded;
-        uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
-        """ + "\n" + SmokeVolumeRayCode + "\n" + """
-        void fragment() {
-            vec3 ray = normalize(local_pos - eye);
-            vec3 perpendicular = cross(eye, ray);
-            float impact_squared = dot(perpendicular, perpendicular);
-            if (impact_squared >= core_fraction * core_fraction) discard;
-            float entry = core_entry(-dot(eye, ray), impact_squared);
-            if (entry < 0.0) discard;
-            DEPTH = projected_depth(PROJECTION_MATRIX * (VIEW_MATRIX * MODEL_MATRIX), eye + ray * entry);
-            ALBEDO = tint * 0.72;
+    const string SmokeBlendCode = """
+        uniform float screen_opacity = 0.0;
+
+        float alpha_before_overlay(float alpha) {
+            // Their combined alpha is max(alpha, screen_opacity) for this cloud.
+            if (alpha <= screen_opacity) return 0.0;
+            return (alpha - screen_opacity) / (1.0 - screen_opacity);
         }
         """;
 
@@ -101,7 +103,7 @@ public partial class NetworkView
         uniform float radius;
         uniform float seed;
         varying float sun_through_smoke;
-        """ + "\n" + SmokeVolumeRayCode + "\n" + """
+        """ + "\n" + SmokeRayCode + "\n" + SmokeBlendCode + "\n" + """
         float density_at(vec3 p, vec3 offset, vec3 drift) {
             // Wide billows give the edge its shape. Finer folds curl through them and drift upward faster.
             vec3 flow = 0.10 * vec3(sin(p.y * 4.5 + p.z * 2.1 + age * 0.26),
@@ -118,18 +120,18 @@ public partial class NetworkView
         void fragment() {
             vec3 ray = normalize(local_pos - eye);
             float along = -dot(eye, ray);
-            vec3 perpendicular = cross(eye, ray);
-            float impact_squared = dot(perpendicular, perpendicular);
+            float impact_squared = ray_impact_squared(ray);
             if (impact_squared >= 1.0) discard;
             float outer_half = sqrt(1.0 - impact_squared);
             float start = max(0.0, along - outer_half);
             float end = along + outer_half;
             float entry = core_entry(along, impact_squared);
+            bool intersects_core = impact_squared < core_fraction * core_fraction && entry >= 0.0;
             mat4 local_to_view = VIEW_MATRIX * MODEL_MATRIX;
             float raw_depth = texture(scene_depth, SCREEN_UV).r;
             bool owns_depth = false;
             if (raw_depth > 0.0) {
-                if (opacity >= 1.0 && impact_squared < core_fraction * core_fraction && entry >= 0.0) {
+                if (opacity >= 1.0 && intersects_core) {
                     float depth = projected_depth(PROJECTION_MATRIX * local_to_view, eye + ray * entry);
                     owns_depth = abs(raw_depth - depth) <= 0.00000012;
                 }
@@ -169,8 +171,12 @@ public partial class NetworkView
             float feather = mix(0.035, 0.135, smoothstep(0.1, 0.8, dense));
             float seal = 1.0 - smoothstep(core_fraction, core_fraction + feather, sqrt(impact_squared));
             seal *= smoothstep(0.0, 0.24, end - max(start, entry));
-            float coverage = owns_depth ? 1.0 : max(optical_coverage, seal);
-            if (coverage <= 0.001) discard;
+            // Keep full coverage as the core begins to fade, including surfaces just past its entry.
+            // The scene depth still excludes any surface in front of that entry.
+            bool reaches_core = intersects_core && end > max(start, entry);
+            float coverage = owns_depth || reaches_core ? 1.0 : max(optical_coverage, seal);
+            float alpha = alpha_before_overlay(opacity * coverage);
+            if (alpha <= 0.001) discard;
 
             vec3 centre = optical_coverage > 0.001 ? weighted_point / optical_coverage : eye + ray * ((start + end) * 0.5);
             float sun_column = density_at(centre + sun_direction * 0.18, offset, drift)
@@ -183,7 +189,7 @@ public partial class NetworkView
             ALBEDO = tint * tone;
             EMISSION = tint * (0.06 + 0.03 * height);
             ROUGHNESS = 1.0;
-            ALPHA = opacity * coverage;
+            ALPHA = alpha;
         }
 
         void light() {
