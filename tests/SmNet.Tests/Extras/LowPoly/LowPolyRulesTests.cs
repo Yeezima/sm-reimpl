@@ -153,6 +153,9 @@ public sealed class LowPolyRulesTests
         Assert.Equal(-1, LowPolyRules.PickLevel([], 300, 1f));
         Assert.Equal(-1, LowPolyRules.PickLevel([(0, 0f), (2, 0f)], 300, 1f));                // empty levels are skipped
         Assert.Equal(1, LowPolyRules.PickLevel([(900, float.NaN), (600, 0.1f)], 600, 1f));     // a level with no error figure is skipped
-        Assert.True(LowPolyRules.SkinnedMaxError < LowPolyRules.MapMaxError);
+        Assert.True(LowPolyRules.SkinnedMaxRelativeError < LowPolyRules.MapMaxRelativeError);
+        Assert.Equal(30f, LowPolyRules.MaxError(150f, skinned: false), 3);   // a map piece 150 m across may carry an error figure up to 30
+        Assert.Equal(0.2f, LowPolyRules.MaxError(2f, skinned: true), 3);
+        Assert.Equal(0f, LowPolyRules.MaxError(-1f, skinned: false));
     }
 }

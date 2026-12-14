@@ -29,6 +29,10 @@ public static class LowPolyMeshes
     /// <summary>The game install (the cache may not lie inside it); set by the view before the first mesh.</summary>
     public static string? GameDir { get; set; }
 
+    /// <summary>Test aid <c>--low-poly-debug</c>: the simplifier's levels of the larger meshes in the log.</summary>
+    static readonly bool Debug = Array.IndexOf(OS.GetCmdlineUserArgs(), "--low-poly-debug") >= 0;
+    static int _debugLines;
+
     /// <summary>Forgets the twins (a new map).</summary>
     public static void Clear() => Twins.Clear();
 
@@ -103,7 +107,7 @@ public static class LowPolyMeshes
             else
             {
                 var join = LowPolyJoin.Build(inputs);
-                var simplified = Importer(join, LowPolyRules.TargetIndices(join.Indices.Length, skinned), skinned ? LowPolyRules.SkinnedMaxError : LowPolyRules.MapMaxError);
+                var simplified = Importer(join, LowPolyRules.TargetIndices(join.Indices.Length, skinned), skinned);
                 outs = join.Split(simplified);
                 if (folder is not null && LowPolyCache.TryWrite(folder, hash, outs)) CacheWrites++;
             }
@@ -211,7 +215,7 @@ public static class LowPolyMeshes
     /// at or under <paramref name="target"/> indices, else the coarsest. Falls back to the soup itself when the importer changed the vertex array (its indices
     /// would not be ours).
     /// </summary>
-    static int[] Importer(LowPolyJoin join, int target, float maxError)
+    static int[] Importer(LowPolyJoin join, int target, bool skinned)
     {
         var p = join.Positions;
         var ix = join.Indices;
@@ -237,7 +241,16 @@ public static class LowPolyMeshes
         var levels = new List<(int, float)>(lods);
         var indices = new int[lods][];
         for (int l = 0; l < lods; l++) { indices[l] = im.GetSurfaceLodIndices(0, l); levels.Add((indices[l].Length, im.GetSurfaceLodSize(0, l))); }   // the level's size: the simplifier's error in mesh units
+        var bounds = new Aabb(verts.Length > 0 ? verts[0] : Vector3.Zero, Vector3.Zero);
+        foreach (var v in verts) bounds = bounds.Expand(v);
+        float maxError = LowPolyRules.MaxError(Mathf.Max(bounds.Size.X, Mathf.Max(bounds.Size.Y, bounds.Size.Z)), skinned);
         int pick = LowPolyRules.PickLevel(levels, target, maxError);
+        if (Debug && _debugLines < 40 && ix.Length > 3000)
+        {
+            _debugLines++;
+            var box = bounds;
+            GD.Print($"low poly debug: {ix.Length / 3} triangles, box {box.Size.X:F1} x {box.Size.Y:F1} x {box.Size.Z:F1}, target {target / 3}; levels {string.Join(" ", levels.ConvertAll(l => $"{l.Item1 / 3}@{l.Item2:G3}"))}; pick {pick}");
+        }
         if (pick < 0) { LimitedByError++; return ix; }
         if (indices[pick].Length > target) LimitedByError++;
         return indices[pick];

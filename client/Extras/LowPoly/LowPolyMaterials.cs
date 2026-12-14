@@ -19,6 +19,8 @@ public static class LowPolyMaterials
     static readonly Dictionary<ulong, (bool CutOut, bool TwoSided)> ShaderFacts = new();
     static readonly Dictionary<(bool, bool), Shader> Shaders = new();
 
+    static readonly bool DebugLog = Array.IndexOf(OS.GetCmdlineUserArgs(), "--low-poly-debug") >= 0;
+
     /// <summary>Materials made (for the log).</summary>
     public static int Made { get; private set; }
 
@@ -98,7 +100,17 @@ public static class LowPolyMaterials
                 {
                     // the map's layered material (MapMaterials.BuildLayered): two layers blended by the vertex alpha (mode 0; modes 1 and 2 read as mode 0 here)
                     baseColour = Mean(a1);
-                    if (shm.GetShaderParameter("albedo2").Obj is Texture2D a2 && a2 != a1) { secondColour = Mean(a2); layer2 = true; }
+                    if (shm.GetShaderParameter("albedo2").Obj is Texture2D a2 && a2 != a1)
+                    {
+                        secondColour = Mean(a2);
+                        // the second layer's weight: 1 - vertex alpha (modes 0 and 1; mode 1's noise is left out), or the mask texture (mode 2: folded in by its mean)
+                        if (shm.GetShaderParameter("mode").VariantType == Variant.Type.Int && shm.GetShaderParameter("mode").AsInt32() == 2)
+                        {
+                            float weight = shm.GetShaderParameter("mask").Obj is Texture2D mk ? Mean(mk).R : 0.5f;
+                            baseColour = baseColour.Lerp(secondColour, weight);
+                        }
+                        else layer2 = true;
+                    }
                     vcol = shm.GetShaderParameter("use_tint").VariantType == Variant.Type.Bool && shm.GetShaderParameter("use_tint").AsBool();
                     if (cutOut) alphaTex = a1;
                 }
@@ -134,6 +146,8 @@ public static class LowPolyMaterials
         }
         f.SetMeta(OursMeta, true);
         Made++;
+        if (DebugLog && Made <= 60)
+            GD.Print($"low poly debug: material {m.GetType().Name} {(m is ShaderMaterial dm && dm.Shader is { } dsh ? dsh.ResourceName : "")} base {baseColour.R:F2},{baseColour.G:F2},{baseColour.B:F2} second {(layer2 ? $"{secondColour.R:F2},{secondColour.G:F2},{secondColour.B:F2}" : "-")} vcol {vcol} mask {mask} cut {cutOut} two {twoSided} emission {emission.R:F2},{emission.G:F2},{emission.B:F2}{(emissionTex is not null ? " tex" : "")}");
         return f;
     }
 
@@ -206,7 +220,7 @@ public static class LowPolyMaterials
         uniform float emission_mip = 2.0;
         {{(cutOut ? "uniform sampler2D alpha_tex : filter_linear_mipmap, repeat_enable;\nuniform float alpha_cut = 0.5;" : "")}}
         void fragment() {
-            vec3 c = use_layer2 ? mix(base_colour, second_colour, COLOR.a) : base_colour;
+            vec3 c = use_layer2 ? mix(base_colour, second_colour, 1.0 - COLOR.a) : base_colour;   // as MapMaterials' layered shader: vertex alpha 1 selects layer 1
             if (use_vcol) c *= COLOR.rgb;
             if (use_mask) {
                 vec4 m = textureLod(paint_mask, UV, mask_mip);
