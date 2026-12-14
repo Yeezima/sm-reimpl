@@ -30,6 +30,7 @@ public partial class NetworkView
     static bool SmokeVolumeOn => RenderingServer.GetCurrentRenderingMethod() == "forward_plus";
     /// <summary>The smoke's grey (lit; ours).</summary>
     static readonly Color SmokeTint = new(0.53f, 0.53f, 0.51f);
+    static readonly Color SmokePuffTint = SmokeTint.Darkened(0.20f);
     /// <summary>The camera-inside screen's grey at full depth (ours).</summary>
     static readonly Color SmokeScreen = new(0.46f, 0.46f, 0.45f);
 
@@ -54,7 +55,7 @@ public partial class NetworkView
     {
         public required Node3D Root;
         public required MeshInstance3D Core, Shell;
-        public required ShaderMaterial ShellMaterial;
+        public required ShaderMaterial CoreMaterial, ShellMaterial;
         public required MultiMesh? Puffs;
         public required Num.Vector3[] PuffDirections;
         public required float[] PuffReach, PuffSize, PuffPhase;
@@ -143,13 +144,15 @@ public partial class NetworkView
             bool insideCore = cameraLocal.LengthSquared() <= AddedEquipmentRules.SmokeCoreFraction * AddedEquipmentRules.SmokeCoreFraction;
             // The opaque pass contributes depth only while the core is fully active. The camera overlay owns the view from inside it.
             look.Core.Visible = opacity >= 1f && !insideCore;
-            look.Core.Scale = Vector3.One * (radius * AddedEquipmentRules.SmokeCoreFraction);
+            look.Core.Scale = Vector3.One * (look.Puffs is null ? radius : radius * AddedEquipmentRules.SmokeCoreFraction);
             look.Shell.Visible = !insideCore;
             look.Shell.Scale = Vector3.One * radius;
             look.ShellMaterial.SetShaderParameter("opacity", opacity);
-            look.ShellMaterial.SetShaderParameter("eye", new Vector3(cameraLocal.X, cameraLocal.Y, cameraLocal.Z));
+            var localEye = new Vector3(cameraLocal.X, cameraLocal.Y, cameraLocal.Z);
+            look.ShellMaterial.SetShaderParameter("eye", localEye);
             if (look.Puffs is null)
             {
+                look.CoreMaterial.SetShaderParameter("eye", localEye);
                 look.ShellMaterial.SetShaderParameter("age", age);
                 look.ShellMaterial.SetShaderParameter("radius", radius);
             }
@@ -159,7 +162,7 @@ public partial class NetworkView
                 var at = look.PuffDirections[i] * (look.PuffReach[i] * radius) + new Num.Vector3(0f, 0f, bob);
                 float size = MathF.Min(look.PuffSize[i] * radius, 2f * MathF.Max(0f, radius - at.Length()));
                 look.Puffs.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * size), new Vector3(at.X, at.Y, at.Z)));
-                look.Puffs.SetInstanceColor(i, new Color(SmokeTint, opacity * (0.75f + 0.25f * MathF.Sin(look.PuffPhase[i]))));
+                look.Puffs.SetInstanceColor(i, new Color(SmokePuffTint, opacity * (0.25f + 0.12f * MathF.Sin(look.PuffPhase[i]))));
             }
             if (camera is { } c) screen = MathF.Max(screen, SmokeRules.Inside(cloud, c, tick, rate));
         }
@@ -203,7 +206,6 @@ public partial class NetworkView
     {
         if (_smokeRoot is null) { _smokeRoot = new Node3D { Name = "SmokeClouds" }; _gameSpace!.AddChild(_smokeRoot); }
         _smokeSphere ??= new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 32, Rings = 16 };
-        _smokeCoreShader ??= new Shader { Code = SmokeCoreCode };
         float seed = (cloud.Id * 7.31f) % 97f;
         ShaderMaterial Material(Shader shader)
         {
@@ -212,12 +214,19 @@ public partial class NetworkView
             material.SetShaderParameter("seed", seed);
             return material;
         }
-        var coreMaterial = Material(_smokeCoreShader);
         bool volume = SmokeVolumeOn;
+        var coreMaterial = volume
+            ? new ShaderMaterial { Shader = _smokeVolumeCoreShader ??= new Shader { Code = SmokeVolumeCoreCode } }
+            : Material(_smokeCoreShader ??= new Shader { Code = SmokeCoreCode });
         var shellShader = volume ? (_smokeVolumeShader ??= new Shader { Code = SmokeVolumeCode })
             : (_smokeShellShader ??= new Shader { Code = SmokeShellCode });
         var shellMaterial = Material(shellShader);
-        if (volume) UseSmokeVolume(shellMaterial, cloud);
+        if (volume)
+        {
+            coreMaterial.SetShaderParameter("tint", SmokeTint);
+            coreMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
+            UseSmokeVolume(shellMaterial, cloud);
+        }
         shellMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         var root = new Node3D { Name = $"Smoke{cloud.Id}", Position = new Vector3(cloud.Centre.X, cloud.Centre.Y, cloud.Centre.Z) };   // game space (the parent turns it)
         var core = new MeshInstance3D
@@ -232,12 +241,12 @@ public partial class NetworkView
         root.AddChild(shell);
         _smokeRoot.AddChild(root);
         if (volume)
-            return new SmokeLook { Root = root, Core = core, Shell = shell, ShellMaterial = shellMaterial, Puffs = null, PuffDirections = [], PuffReach = [], PuffSize = [], PuffPhase = [] };
+            return new SmokeLook { Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, ShellMaterial = shellMaterial, Puffs = null, PuffDirections = [], PuffReach = [], PuffSize = [], PuffPhase = [] };
 
         _smokePuffMaterial ??= new StandardMaterial3D
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true,
-            VertexColorUseAsAlbedo = true, AlbedoTexture = MakeSmokePuffTexture(), Roughness = 1f, SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+            VertexColorUseAsAlbedo = true, AlbedoTexture = MakeSmokePuffTexture(), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled, DisableReceiveShadows = true,
         };
         var puffs = new MultiMesh
@@ -260,10 +269,10 @@ public partial class NetworkView
             size[i] = 0.75f + 0.5f * (float)rng.NextDouble();
             phase[i] = (float)(rng.NextDouble() * Math.Tau);
         }
-        return new SmokeLook { Root = root, Core = core, Shell = shell, ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase };
+        return new SmokeLook { Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase };
     }
 
-    // The materials share their grey density texture. Shadows from scene geometry must not trace outlines onto the cloud.
+    // Compatibility uses two scales of procedural noise for the density of the core and the shell.
     const string SmokeNoiseCode = """
         uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
         uniform float seed = 0.0;
@@ -275,25 +284,31 @@ public partial class NetworkView
                        mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
         }
         void vertex() { local_pos = VERTEX; }
-        float density_noise() {
-            return 0.6 * noise3(local_pos * 2.6 + vec3(seed, TIME * 0.10, seed * 0.5)) + 0.4 * noise3(local_pos * 5.3 + vec3(TIME * 0.17, seed, 0.0));
+        float density_noise(vec3 p) {
+            vec3 bend = vec3(sin(p.y * 4.0 + p.z * 2.0), cos(p.z * 4.0 + p.x * 2.0), sin(p.x * 3.0 + p.y * 3.0)) * 0.13;
+            float broad = noise3((p + bend) * 3.2 + vec3(seed, seed * 0.5, -TIME * 0.16));
+            float fold = noise3((p - bend) * 8.0 + vec3(seed * 0.5, seed, -TIME * 0.32));
+            return mix(broad, fold, 0.28);
+        }
+        vec3 smoke_colour(vec3 p, float density) {
+            float height = smoothstep(-0.6, 0.65, p.z);
+            return tint * (0.63 + 0.17 * height + 0.26 * density);
         }
         """;
 
     // No ALPHA output routes the core through the opaque pass, with depth for later transparent geometry and effects.
     const string SmokeCoreCode = """
         shader_type spatial;
-        render_mode cull_disabled, specular_disabled, shadows_disabled;
+        render_mode cull_disabled, unshaded;
         """ + "\n" + SmokeNoiseCode + "\n" + """
         void fragment() {
-            ALBEDO = tint * (0.8 + 0.32 * density_noise());
-            ROUGHNESS = 1.0;
+            ALBEDO = smoke_colour(local_pos, density_noise(local_pos));
         }
         """;
 
     const string SmokeShellCode = """
         shader_type spatial;
-        render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled, shadows_disabled;
+        render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
         uniform float opacity = 1.0;
         uniform float core_fraction;
         uniform vec3 eye;
@@ -302,15 +317,17 @@ public partial class NetworkView
             // A single face gives the same opacity curve at the end of the cloud as the camera overlay.
             if (FRONT_FACING == (dot(eye, eye) < 1.0)) discard;
             vec3 ray = normalize(local_pos - eye);
-            // Distance of the centre from the forward ray in units of the cloud radius.
-            float distance_from_centre = length(eye + max(0.0, -dot(eye, ray)) * ray);
-            float density = density_noise();
-            float rim = clamp((1.0 - distance_from_centre) / (1.0 - core_fraction), 0.0, 1.0);
-            // The noise vanishes at both ends of the feather, so the core has no holes and the silhouette reaches zero.
-            rim += (density - 0.5) * rim * (1.0 - rim);
-            ALBEDO = tint * (0.8 + 0.32 * density);
-            ROUGHNESS = 1.0;
-            ALPHA = opacity * smoothstep(0.0, 1.0, rim);
+            float along = max(0.0, -dot(eye, ray));
+            vec3 perpendicular = eye + ray * along;
+            float impact_squared = dot(perpendicular, perpendicular);
+            float half_span = sqrt(max(0.0, 1.0 - impact_squared));
+            vec3 p = eye + ray * max(0.0, along - 0.42 * half_span);
+            float density = density_noise(p);
+            float reach = mix(0.92, 1.0, smoothstep(0.2, 0.8, density));
+            // Full coverage meets the depth-writing core. Only the translucent part of the edge varies.
+            float feather = 1.0 - smoothstep(core_fraction, reach, sqrt(impact_squared));
+            ALBEDO = smoke_colour(p, density);
+            ALPHA = opacity * feather;
         }
         """;
 
