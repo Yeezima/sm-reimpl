@@ -416,6 +416,11 @@ public class SoundFixes1213Tests
         Assert.True(SoundPool.Earlier(0.5f, 1.0, 0.5f, 2.0, 20.0));
         Assert.False(SoundPool.Earlier(0.05f, 19.9, 1.5f, 1.0, 20.0));                                // a 0.1 s old short sound is spared while an older voice can go
         Assert.True(SoundPool.Earlier(1.5f, 1.0, 0.05f, 19.9, 20.0));
-        Assert.True(SoundPool.Earlier(0.05f, 19.95, 0.3f, 19.9, 20.0));                               // both fresh: closest to its end                                          // equal: the older
+        Assert.True(SoundPool.Earlier(0.05f, 19.95, 0.3f, 19.9, 20.0));
+        // Fable recheck 4: time left at the pitch the voice plays at (a pitched-down impact keeps its tail longer).
+        Assert.Equal(1.5f, SoundPool.TimeLeft(1f, 0.5f, 0.5), 3);
+        Assert.Equal(0.5f, SoundPool.TimeLeft(1f, 1f, 0.5), 3);
+        Assert.Equal(0.0f, SoundPool.TimeLeft(1f, 2f, 0.5), 3);
+        Assert.Equal(19.5f, SoundPool.TimeLeft(1f, 0f, 0.5), 3);   // pitch held at 0.05 at least                               // both fresh: closest to its end                                          // equal: the older
     }
 }

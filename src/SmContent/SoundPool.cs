@@ -10,6 +10,12 @@ public static class SoundPool
     public const int Classic3D = 128, Classic2D = 32;
 
     /// <summary>
+    /// Seconds a one-shot of <paramref name="lengthSeconds"/> (its length at pitch 1) still has to play at <paramref name="pitchScale"/> (the pitch the player plays at: below 1 it plays longer)
+    /// after <paramref name="playedSeconds"/>. Negative once past its end.
+    /// </summary>
+    public static float TimeLeft(float lengthSeconds, float pitchScale, double playedSeconds) => lengthSeconds / Math.Max(0.05f, pitchScale) - (float)playedSeconds;
+
+    /// <summary>
     /// A voice that started less than this many seconds ago is cut only when every other voice of its kind is as fresh (the measured own client: a short confirm smack, always "closest to its
     /// end", was cut in its first moments); ours, the coverage audit's 0.15 s bar.
     /// </summary>

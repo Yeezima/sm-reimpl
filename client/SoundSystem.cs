@@ -1352,7 +1352,8 @@ public partial class SoundSystem : Node
     int PoolCap(bool positioned) => AlwaysStart ? (positioned ? SoundPool.Classic3D : SoundPool.Classic2D) : positioned ? Cap3D : Cap2D;
 
     /// <summary>A playing voice's time left (s) at its pitch; infinite for a loop.</summary>
-    float TimeLeft(Active x) => x.Voice.LoopCount == 0 ? float.PositiveInfinity : _catalog.Duration(x.Voice.WemId) / Math.Max(0.05f, x.Voice.PitchScale) - (float)(_now - x.Started);
+    float TimeLeft(Active x) => x.Voice.LoopCount == 0 ? float.PositiveInfinity
+        : SoundPool.TimeLeft(_catalog.Duration(x.Voice.WemId), x.AppliedPitch > 0f ? x.AppliedPitch : x.Voice.PitchScale, _now - x.Started);   // Fable recheck 4: the pitch the player really plays at (the mix's pitch effects included)
 
     /// <summary>
     /// The voice an always-start newcomer takes at a full pool (owner 2026-12-14): among the voices of its kind holding a player, the one closest to its end (one-shots first; a loop only when no
