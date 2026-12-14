@@ -35,12 +35,15 @@ public static class LaserSightRules
     /// <summary>
     /// Where the lascannon shot of <paramref name="input"/> fired from <paramref name="s"/> would land, by the shot's own rule: under barrel shots <see cref="BarrelShots.WeaponRay"/> (the crosshair picks
     /// who, the barrel picks cover): a blocked barrel ends on its cover, else at the aim point (the crosshair ray's first body, else its first level stop, else its point at reach). Without the barrel rule
-    /// (<c>--old-camera-ray-shots</c>) or without a muzzle row: the camera ray's own first stop. Null when the laser is not shown (<see cref="Holds"/>). Scatter is included, as the shot's.
+    /// (<c>--old-camera-ray-shots</c>) or without a muzzle row: the camera ray's own first stop. Null when the laser is not shown (<see cref="Holds"/>). No scatter: the laser points at the centre of
+    /// the next shot's scatter (review B1: <see cref="PlayerState.SpreadYaw"/> / <see cref="PlayerState.SpreadPitch"/> keep the last shot's random turn until the next firing tick, and the next shot draws a
+    /// fresh one, so reading them would leave the dot off the crosshair after every shot).
     /// </summary>
     /// <param name="targets">The bodies the aim ray may stop on (the server: every other living player as he stands; the client: the others as drawn).</param>
     public static LaserEnd? End(PlayerState s, PlayerInput input, SimConfig c, CollisionWorld? world, AimTargets? targets)
     {
         if (!Holds(c, s) || Loadouts.InHand(c, s) is not { } weapon) return null;
+        s = s with { SpreadYaw = 0f, SpreadPitch = 0f };   // the centre of the scatter, not the last shot's turn (review B1)
         float reach = BarrelShots.HitScanRange(weapon, 0) is var r && float.IsFinite(r) && r > 0f ? r : c.MaxRange;
         bool body = false;
         AimTargets? probe = targets is null ? null : (origin, direction, max) =>
@@ -94,6 +97,29 @@ public static class LaserSightRules
     public const float HaloScaleScoped = 2.5f;
     /// <summary>The dot and its halo are drawn as fans of this many triangles (round).</summary>
     public const int DotSegments = 20;
+
+    /// <summary>The beam's greatest width on screen in the zoomed scope, pixels (review F8: near the camera the 0.006 m beam was 10-18 px through the reticle).</summary>
+    public const float BeamMaxPixelsScoped = 2f;
+
+    /// <summary>The beam's width, metres, at <paramref name="distance"/> metres from a camera of <paramref name="fovDegrees"/> (vertical) whose pixel is <paramref name="pixel"/> metres at 1 m.</summary>
+    public static float BeamWidthAt(float fovDegrees, float pixel, float distance)
+    {
+        float px = pixel * MathF.Max(0.3f, distance);
+        float w = MathF.Max(BeamWidth, BeamMinPixels * px);
+        return fovDegrees < ScopedFovBelow ? MathF.Min(w, MathF.Max(BeamMinPixels, BeamMaxPixelsScoped) * px) : w;
+    }
+
+    /// <summary>
+    /// Review F3: a blocked barrel's end that lies between the holder's <paramref name="eye"/> and his drawn <paramref name="muzzle"/> (the muzzle is past the cover): the dot's place on the cover's near
+    /// face, <see cref="DotLift"/> toward the eye; null when the end lies beyond the muzzle (the usual case: the beam runs from the muzzle to it).
+    /// </summary>
+    public static Vector3? BehindMuzzle(Vector3 eye, Vector3 muzzle, Vector3 end)
+    {
+        var back = eye - end;
+        float d = back.Length();
+        if (d < 1e-4f || !float.IsFinite(d) || Vector3.Dot(muzzle - end, -back) <= 0f) return null;
+        return end + back / d * MathF.Min(DotLift, d * 0.5f);
+    }
 
     /// <summary>The dot's diameter and its halo's, metres, at <paramref name="distance"/> metres from a camera of <paramref name="fovDegrees"/> (vertical) whose pixel is <paramref name="pixel"/> metres at 1 m.</summary>
     public static (float Dot, float Halo) DotDiameters(float fovDegrees, float pixel, float distance)

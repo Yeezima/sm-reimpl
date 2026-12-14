@@ -29,7 +29,7 @@ public partial class NetworkView
     readonly LaserSightTimeline _laserTimeline = new();
     readonly List<LaserSightWireEnd> _laserNow = new();
     ImmediateMesh? _laserSightMesh;
-    MeshInstance3D? _laserSightNode;
+    LaserSightNode? _laserSightNode;
     bool _laserSightSurfaceOpen;
     double _laserProbeAt = double.NegativeInfinity;
     int _laserSightDrawn;
@@ -46,8 +46,11 @@ public partial class NetworkView
         if (LaserSightCodec.Read(section.Payload) is { } ends) _laserTimeline.Add(section.ServerTick, ends);
     }
 
-    /// <summary>Once a frame (the extras dispatcher, after the camera and the weapons are placed): draws every laser in view.</summary>
-    void LaserSightFrame(PlayerState me, IReadOnlyList<PlayerState> others)
+    /// <summary>
+    /// Once a frame (the extras dispatcher, after the camera and the weapons are placed): draws every laser in view. <paramref name="observer"/>: an <c>--observe</c> client (review F2, the lead's
+    /// ruling: "anyone in the game can see it"): no own laser, every player's from the server.
+    /// </summary>
+    void LaserSightFrame(PlayerState me, IReadOnlyList<PlayerState> others, bool observer = false)
     {
         bool on = _config is { } c0 && LaserSightRules.On(c0) && !NoLaserSight && _client is { Status: ClientStatus.Connected } && _camera is not null && _gameSpace is not null;
         if (!on)
@@ -62,17 +65,18 @@ public partial class NetworkView
         _laserSightMesh!.ClearSurfaces();
         _laserSightSurfaceOpen = false;
         _laserSightNode!.Visible = true;
+        _laserSightNode.DrawnFrame = Engine.GetProcessFrames();
         var camera = _camera!.GlobalPosition;
         float fov = Math.Clamp(_camera.Fov, 1f, 170f);
         float pixel = 2f * MathF.Tan(Mathf.DegToRad(fov) * 0.5f) / MathF.Max(1f, GetViewport().GetVisibleRect().Size.Y);   // metres per pixel at 1 m
         bool probe = LaserProbe && _connectedFor - _laserProbeAt >= 1.0;
         if (probe) _laserProbeAt = _connectedFor;
         _laserSightDrawn = 0;
-        int ownId = client.PlayerId;
+        int ownId = observer ? -1 : client.PlayerId;
         _laserTimeline.At(_othersTick, _laserNow);
 
         // The own laser, from this frame's crosshair ray.
-        if (me.Alive && LaserSightRules.Holds(c, me))
+        if (!observer && me.Alive && LaserSightRules.Holds(c, me))
         {
             var input = new PlayerInput(0, 0f, 0f, me.Yaw, default, me.Pitch);
             if (!_bot && Spectate is null) { var (_, _, start, dir) = CenterRayTarget(me, c); input = input.WithShot(start, dir, Combat.EyePosition(me, c)); }
@@ -94,7 +98,7 @@ public partial class NetworkView
             if (e.PlayerId == ownId) continue;
             PlayerState? holder = null;
             foreach (var o in others) if (o.PlayerId == e.PlayerId) { holder = o; break; }
-            if (holder is not { Alive: true } h) continue;
+            if (holder is not { Alive: true } h || !LaserSightRules.Holds(c, h)) continue;   // review F1: only while the drawn state holds the lascannon (a snapshot lost around a switch)
             var end = new LaserEnd(h.Position + e.Offset, e.Kind);
             var dot = DrawLaserSight(h, end, others, me, camera, pixel, fov);
             if (probe && dot is { } d)
@@ -126,7 +130,7 @@ public partial class NetworkView
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             BlendMode = BaseMaterial3D.BlendModeEnum.Add, NoDepthTest = false, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
-        _laserSightNode = new MeshInstance3D { Name = "LaserSight", Mesh = _laserSightMesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 4096f };
+        _laserSightNode = new LaserSightNode { Name = "LaserSight", Mesh = _laserSightMesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 4096f };
         AddChild(_laserSightNode);
     }
 
@@ -139,6 +143,15 @@ public partial class NetworkView
         var c = _config!;
         if (Loadouts.InHand(c, holder) is not { } weapon || FxWeapon(EffectsWargear(holder.PlayerId, weapon.Name)) is not { } w || FxPlace(holder.PlayerId, w.MuzzleMarker) is not { } muzzle) return null;
         var from = ToGame(muzzle.Position);
+        var g = LaserSightRules.Green;
+        // Review F3: a blocked barrel whose block lies between the eye and the muzzle (the drawn muzzle is past the cover): no beam (it would run back through the wall), the dot on the cover's
+        // near face, lifted toward the eye.
+        if (end.Kind == LaserEndKind.World && LaserSightRules.BehindMuzzle(Combat.EyePosition(holder, c), from, end.Point) is { } nearFace)
+        {
+            LaserSightDot(camera, ToGodot(nearFace), pixel, fov);
+            _laserSightDrawn++;
+            return nearFace;
+        }
         var line = end.Point - from;
         float span = line.Length();
         if (span < 1e-3f || !float.IsFinite(span)) return null;
@@ -159,19 +172,22 @@ public partial class NetworkView
         var dot = from + dir * MathF.Max(0f, t - LaserSightRules.DotLift);
         var a = muzzle.Position;
         var b = ToGodot(dot);
-        float wa = MathF.Max(LaserSightRules.BeamWidth, LaserSightRules.BeamMinPixels * pixel * MathF.Max(0.3f, camera.DistanceTo(a)));
-        float wb = MathF.Max(LaserSightRules.BeamWidth, LaserSightRules.BeamMinPixels * pixel * MathF.Max(0.3f, camera.DistanceTo(b)));
-        var g = LaserSightRules.Green;
+        float wa = LaserSightRules.BeamWidthAt(fov, pixel, camera.DistanceTo(a));
+        float wb = LaserSightRules.BeamWidthAt(fov, pixel, camera.DistanceTo(b));
         LaserSightRibbon(camera, a, b, wa, wb, new Color(g.X, g.Y, g.Z, LaserSightRules.BeamAlpha));
-        if (end.Kind != LaserEndKind.None || met)
-        {
-            var (size, halo) = LaserSightRules.DotDiameters(fov, pixel, camera.DistanceTo(b));
-            LaserSightDisc(camera, b, halo, new Color(g.X, g.Y, g.Z, LaserSightRules.HaloAlpha), soft: true);
-            var k = LaserSightRules.DotCore;
-            LaserSightDisc(camera, b, size, new Color(k.X, k.Y, k.Z, 1f), soft: false);
-        }
+        if (end.Kind != LaserEndKind.None || met) LaserSightDot(camera, b, pixel, fov);
         _laserSightDrawn++;
         return dot;
+    }
+
+    /// <summary>The dot and its halo at <paramref name="b"/> (Godot space).</summary>
+    void LaserSightDot(Vector3 camera, Vector3 b, float pixel, float fov)
+    {
+        var g = LaserSightRules.Green;
+        var (size, halo) = LaserSightRules.DotDiameters(fov, pixel, camera.DistanceTo(b));
+        LaserSightDisc(camera, b, halo, new Color(g.X, g.Y, g.Z, LaserSightRules.HaloAlpha), soft: true);
+        var k = LaserSightRules.DotCore;
+        LaserSightDisc(camera, b, size, new Color(k.X, k.Y, k.Z, 1f), soft: false);
     }
 
     void LaserSightBegin()
@@ -220,4 +236,18 @@ public partial class NetworkView
 
     /// <summary>The view leaves the tree: forget the replicated lasers.</summary>
     void LaserSightExit() => _laserTimeline.Clear();
+}
+
+/// <summary>
+/// The laser sight's mesh node: it hides itself on any frame the view did not draw it (review F7: a lost connection, or any path that skips the extras frame, leaves no stale beam).
+/// </summary>
+public partial class LaserSightNode : MeshInstance3D
+{
+    /// <summary>The process frame the view last drew the lasers on.</summary>
+    public ulong DrawnFrame;
+
+    public override void _Process(double delta)
+    {
+        if (Visible && Engine.GetProcessFrames() > DrawnFrame + 1) Visible = false;
+    }
 }
