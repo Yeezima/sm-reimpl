@@ -531,6 +531,7 @@ public sealed partial class GameServer
     void JoinSpectator(int connection, Peer peer, Hello h)
     {
         peer.Spectator = true;
+        peer.Bot = h.Bot;   // spectator-devtools-1214: a bot spectator stays a bot (it never commands the developer tools); every other use of the flag already skips spectators
         peer.Name = $"Spectator {peer.PlayerId}";
         var a = peer.Appearance;   // it may query the others' looks and pull their emblems like a player; it has no look of its own
         a.Chunks = new TokenBucket(_options.MaxServedChunksPerSecond, _options.MaxServedChunksPerSecond);

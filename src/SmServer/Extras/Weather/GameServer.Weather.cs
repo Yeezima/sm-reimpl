@@ -119,7 +119,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>
-    /// A weather command (command tag 43). Obeyed only under the developer-tools gate: the server started with <c>--dev-tools</c> on a loopback bind AND the request comes from a loopback address; a bot or spectator never commands it.
+    /// A weather command (command tag 43). Obeyed only under the developer-tools gate: the server started with <c>--dev-tools</c> on a loopback bind AND the request comes from a loopback address; a bot never commands it (a spectator may: spectator-devtools-1214).
     /// Set starts a preset at its opening phase (None removes the added weather at once); Follow resumes the match's weather. The override is never saved and never part of a lobby config.
     /// </summary>
     void WeatherCommand(int player, byte tag, byte[] payload, ref bool handled)
@@ -130,7 +130,7 @@ public sealed partial class GameServer
         if (!DevToolsOn) { WeatherCommandsRefused++; NoteDevRefused("weather: this server was not started with --dev-tools on a loopback address"); return; }
         Peer? peer = null; int connection = -1;
         foreach (var (c, p) in _peers) if (p.PlayerId == player) { peer = p; connection = c; break; }
-        if (peer is null || peer.Spectator || peer.Bot) { WeatherCommandsRefused++; return; }
+        if (peer is null || peer.Bot) { WeatherCommandsRefused++; return; }   // spectator-devtools-1214 (owner 2026-12-14): the weather needs no body, so a spectator may set it; a bot never
         var remote = _transport.EndPointOf(connection);
         if (!DevToolsGate.FromLoopback(remote)) { WeatherCommandsRefused++; NoteDevRefused($"weather: {remote?.Address} is not a loopback address"); return; }
         if (!WeatherWire.TryDecode(payload, out WeatherCommand command)) { WeatherCommandsRefused++; return; }

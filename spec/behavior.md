@@ -7021,6 +7021,8 @@ Owner (2026-11-17, verbatim): "create for me in game dev tools (only usable on l
 | Add bot | a headless `client --bot` process of the server's machine (Godot console build, on `127.0.0.1:<port>`) on the chosen side (Loyalists = Space Marines, Chaos), the class next in `HostBots` order; refused when the server holds 16 players or the side 8, when 3 bots are still joining, in Musou Mode, or without a Godot executable (`--dev-bot-exe`); `--dev-tools` implies `--honor-side-requests` | players | per request | `GameServer.AddToolBot`, `ProcessBotLauncher` | the owner | ours | high |
 | Remove bot | stops the newest bot the tools started on the chosen side (only that process, held by its handle, with its Godot child) and removes its player at once; bots started by `bots.cmd` or the Host panel are never touched; all of the tools' bots stop when the server exits | - | per request | `GameServer.RemoveToolBot`, `StopToolBots` | the owner | ours | high |
 | Request rate | at most 6 requests a second per player (burst 6) | requests/s | token bucket | `GameServer.OnDevCommand` | ours (a guard) | ours | medium |
+| Spectators (spectator-devtools-1214) | a spectator (observer mode, protocol 46) on a loopback `--dev-tools` server is sent the state and may use every tool that needs no body: the six toggles that act on everyone, the bots (add, remove, kick, kill), the match buttons, the map, mode and custom-map picks, NEW MATCH, the time scale, the bots' difficulty and the weather; the tools that act on the own body (god mode, KILL ME, TELEPORT) and the cancel editor stay a player's: hidden in a spectator's panel, not sent by its client and refused by the server (counted, logged once); the loopback rules are unchanged, and a bot (a bot spectator too) never commands the tools; a spectator's view still draws no weather, so the panel shows no weather row to it | - | per request | `DevSpectatorRules`, `GameServer.DevRequestAllowed`, `GameServer.OnExtrasCommand`, `DevToolsPanel.Spectator` | owner 2026-12-14 (spectator dev tools hotfix) | ours | high |
+| Request rate, spectators | a spectator's requests take the same per-peer bucket as a player's (6 a second, burst 6; the time scale unlimited) | requests/s | token bucket | `GameServer.DevRequestAllowed` | ours (a guard) | ours | medium |
 
 ### Developer tools, second batch: match, teleport, kill, bot difficulty and time scale (dev-tools; owner 2026-11-17; protocol 80, extended in place before release; test aid, ours, never on a public server)
 
@@ -7041,7 +7043,7 @@ Owner (2026-11-17): "make the match indefinite button, and a button to end the m
 
 ### Developer tools: god mode for one player (devtools-god-custommap; owner 2026-11-28; protocol 95; test aid, ours, never on a public server)
 
-Owner (2026-11-28): "add to the dev tools a button to make only the player invincible (god mode)". Same gate as every F6 tool (`--dev-tools`, loopback bind, loopback requester; bots and spectators never command).
+Owner (2026-11-28): "add to the dev tools a button to make only the player invincible (god mode)". Same gate as every F6 tool (`--dev-tools`, loopback bind, loopback requester; bots and spectators never command; since spectator-devtools-1214 a spectator uses the body-free tools, but god mode acts on the own body and stays a player's).
 
 | Parameter | Value | Units | Timing basis | Where | Source | Kind | Confidence |
 |---|---|---|---|---|---|---|---|

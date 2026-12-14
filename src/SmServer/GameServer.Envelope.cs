@@ -61,7 +61,8 @@ public sealed partial class GameServer
     /// </summary>
     void OnExtrasCommand(Peer peer, ExtrasCommandMessage command)
     {
-        if (!ContentExtras.ReadsCommands(World.Config.Extras) || peer.Spectator) { ExtrasCommandsDropped++; return; }
+        // spectator-devtools-1214: a spectator's weather command (a body-free developer tool) goes on to the weather's own developer-tools gate; every other command of a spectator is dropped
+        if (!ContentExtras.ReadsCommands(World.Config.Extras) || peer.Spectator && command.Tag != Protocol.WeatherCommandTag) { ExtrasCommandsDropped++; return; }
         peer.Commands ??= new TokenBucket(ExtrasCommandRate, ExtrasCommandRate);
         if (!peer.Commands.TryTake(_clock.Now)) { ExtrasCommandsDropped++; return; }
         ExtrasCommandsAccepted++;
