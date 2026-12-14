@@ -37,6 +37,40 @@ public class VisualStyleRulesTests
     }
 
     [Fact]
+    public void The_own_profile_is_the_content_argument_else_the_saved_lobby_choice_else_the_default()
+    {
+        Assert.Equal(ContentExtras.None, VisualStyleRules.OwnProfile("faithful", ContentExtras.Orks));
+        Assert.Equal(ContentExtras.None, VisualStyleRules.OwnProfile(null, ContentExtras.None));
+        Assert.Equal(ContentExtras.Orks, VisualStyleRules.OwnProfile("not-a-profile", ContentExtras.Orks));
+        Assert.Equal(ContentProfiles.Default, VisualStyleRules.OwnProfile(null, null));
+    }
+
+    /// <summary>
+    /// Review B1 (a1c): the Esc / next-map sequence. The session profile (what <c>NetworkView.OfMatch</c> writes into the shared services at the first Esc, and what
+    /// a followed server profile sets) changes between maps; the style must not, because only the client's own profile (argument or saved lobby choice) is an input.
+    /// </summary>
+    [Theory]
+    [InlineData(null, false, true, VisualStyle.Enhanced)]        // scenario A: extended lobby, faithful server, DEFAULT: enhanced on every map
+    [InlineData(null, true, false, VisualStyle.Today)]           // scenario B: faithful lobby, Extended server, DEFAULT: today's look on every map
+    [InlineData("faithful", false, false, VisualStyle.Today)]    // --content faithful wins over an extended saved choice
+    public void The_style_holds_across_the_Esc_and_the_next_map(string? contentArg, bool lobbyFaithful, bool serverFaithful, VisualStyle expected)
+    {
+        var extended = ContentExtras.Orks | ContentExtras.Gore;
+        ContentExtras lobby = lobbyFaithful ? ContentExtras.None : extended;
+        ContentExtras server = serverFaithful ? ContentExtras.None : extended;
+        ContentExtras session = lobby;   // the shared services' profile before the match
+        var seen = new List<VisualStyle>();
+        for (int map = 0; map < 3; map++)
+        {
+            // map load: the style is resolved from the own profile and the match's flags
+            seen.Add(VisualStyleRules.ResolveForMatch(VisualStyleOption.Default, VisualStyleRules.OwnProfile(contentArg, lobby), server, compatibility: false).Style);
+            session = server;   // Esc: OfMatch writes the match's flags into the session (the old, wrong source); a rotation keeps it
+        }
+        Assert.Equal(server, session);
+        Assert.All(seen, s => Assert.Equal(expected, s));
+    }
+
+    [Fact]
     public void Musou_and_Warfront_matches_and_the_Compatibility_renderer_draw_today_s_look()
     {
         var client = ContentExtras.Orks | ContentExtras.Gore;

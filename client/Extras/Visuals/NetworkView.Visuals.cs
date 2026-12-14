@@ -168,14 +168,10 @@ public partial class NetworkView
         return list.Count;
     }
 
-    static readonly float? VisualsScale = Array.IndexOf(OS.GetCmdlineUserArgs(), "--visuals-scale3d") is var i and >= 0 && i + 1 < OS.GetCmdlineUserArgs().Length
-        && float.TryParse(OS.GetCmdlineUserArgs()[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var f) && f is > 0.25f and <= 2f ? f : null;
 
     void VisualsScale3D()
     {
-        if (VisualsScale is not { } sc || GetViewport() is not { } vp) return;
-        vp.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
-        vp.Scaling3DScale = sc;
+        if (GetViewport() is not { } vp || !VisualsViewport.HoldScale(vp) || VisualsViewport.Scale3D is not { } sc) return;
         var size = vp.GetVisibleRect().Size;
         GD.Print($"visuals scale3d: {sc:0.###} on a {size.X:0}x{size.Y:0} window = {size.X * sc:0}x{size.Y * sc:0} 3D pixels (test aid)");
     }

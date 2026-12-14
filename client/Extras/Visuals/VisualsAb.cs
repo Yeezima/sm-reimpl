@@ -11,7 +11,26 @@ public static class VisualsViewport
 {
     static bool _applied;
 
+    /// <summary>Test aid <c>--visuals-scale3d &lt;f&gt;</c> (0.25 to 2): the 3D render scale, re-applied after every <see cref="Follow"/> (a1c, review S1).</summary>
+    public static readonly float? Scale3D = Array.IndexOf(OS.GetCmdlineUserArgs(), "--visuals-scale3d") is var i and >= 0 && i + 1 < OS.GetCmdlineUserArgs().Length
+        && float.TryParse(OS.GetCmdlineUserArgs()[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) && f is > 0.25f and <= 2f ? f : null;
+
+    /// <summary>Puts the <c>--visuals-scale3d</c> scale on the viewport (nothing without the flag); true when it set one.</summary>
+    public static bool HoldScale(Viewport viewport)
+    {
+        if (Scale3D is not { } sc) return false;
+        viewport.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+        viewport.Scaling3DScale = sc;
+        return true;
+    }
+
     public static void Follow(Viewport viewport, bool on)
+    {
+        FollowInner(viewport, on);
+        HoldScale(viewport);   // a1c S1: RenderQuality.Apply (the off arm) put the render scale back, so the A/B ran at window size; the test aid's scale holds in both arms
+    }
+
+    static void FollowInner(Viewport viewport, bool on)
     {
         if (on)
         {
@@ -42,7 +61,9 @@ public static class VisualsAb
 
     static Action<bool>? _set;
 
-    public static void Drop() => _set = null;
+    public static void Drop() { _set = null; _scaleNoted.Clear(); }
+
+    static readonly System.Collections.Generic.HashSet<bool> _scaleNoted = new();
 
     /// <summary>The probe's switch (<c>PerfProbe.ExtrasPerfAb</c>).</summary>
     public static void Set(bool on)
@@ -124,6 +145,7 @@ public static class VisualsAb
             }
             VisualsViewport.Follow(viewport, on && clarity);
             if (GodotObject.IsInstanceValid(rig)) rig.SetOn(on);
+            if (!_scaleNoted.Contains(on)) { _scaleNoted.Add(on); GD.Print($"perf ab visuals {(on ? "on" : "off")}: 3D scale {viewport.Scaling3DScale:0.####} ({viewport.Scaling3DMode}) on a {viewport.GetVisibleRect().Size.X:0}x{viewport.GetVisibleRect().Size.Y:0} window"); }
         };
         _set(Wanted);
         GD.Print($"perf ab visuals: the enhanced look against today's (SSAO {enhanced.SsaoR:0.##}/{today.SsaoR:0.##} m, SSIL {enhanced.SsilR:0.##}/{today.SsilR:0.##} m, eye adaptation {(attrsOn is not null ? "on" : "none")}, "

@@ -49,11 +49,30 @@ public static class VisualsState
     /// <summary>The match's content flags (null: not in a match); Musou Mode and Warfront draw today's look; a faithful match leaves the client's choice (owner card 2026-12-14).</summary>
     public static void SetMatch(ContentExtras? extras) => _match = extras;
 
-    /// <summary>The client's own content profile: the front end's (the lobby's CONTENT row or <c>--content</c>), else <c>--content</c>, else the build's default.</summary>
+    /// <summary>
+    /// The client's OWN content profile (a1c, review B1): <c>--content</c> when it parses, else the lobby's saved CONTENT choice (<c>frontend.json</c>), else the
+    /// build's default. Never the session's <c>CustomizerServices.Content</c>: the in-match picker (<c>NetworkView.OfMatch</c>, at the first Esc) and a followed
+    /// server profile (host rules M2) overwrite that with the match's flags, which made a faithful server force today's look from the next map on, and a
+    /// faithful client draw the enhanced look on an Extended server. Before the front end's services exist, the saved choice is read once from <c>user://</c>
+    /// (not with <c>--profile</c>, whose folder only the services know).
+    /// </summary>
     public static ContentExtras ClientProfile()
     {
-        if (SmClient.Customizer.CustomizerServices.Latest is { } services) return services.Content;
-        return ContentProfiles.TryParse(Arg("content"), out var asked, out _) ? asked : ContentProfiles.Default;
+        ContentExtras? saved = SmClient.Customizer.CustomizerServices.Latest is { } services ? services.Settings.ContentExtras : StartupSaved();
+        return VisualStyleRules.OwnProfile(Arg("content"), saved);
+    }
+
+    static ContentExtras? _startupSaved;
+    static bool _startupRead;
+
+    static ContentExtras? StartupSaved()
+    {
+        if (_startupRead) return _startupSaved;
+        _startupRead = true;
+        if (Arg("profile") is not null) return null;
+        try { _startupSaved = SmClient.Customizer.Model.FrontEndSettings.Load(ProjectSettings.GlobalizePath("user://")).ContentExtras; }
+        catch (Exception) { _startupSaved = null; }
+        return _startupSaved;
     }
 
     /// <summary>The choice in force for this run: <c>--visual-style</c> when given (test aid; the OPTIONS row shows it too), else the saved one.</summary>

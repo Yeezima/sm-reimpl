@@ -21,7 +21,7 @@ public sealed partial class FarHaze : MeshInstance3D
 {
     const string Code = """
         shader_type spatial;
-        render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled;
+        render_mode unshaded, blend_mix, depth_draw_never, DEPTH_TEST_MODE cull_disabled, fog_disabled, shadows_disabled;
         uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
         uniform sampler2D fp_tex : filter_linear, repeat_disable;
         uniform vec2 fp_origin;
@@ -49,6 +49,7 @@ public sealed partial class FarHaze : MeshInstance3D
         uniform vec4 players[16];
         uniform int player_count = 0;
         uniform float player_radius = 1.3;
+        uniform float cut_near = 12.0;
         void vertex() {
             POSITION = vec4(VERTEX.xy, 0.5, 1.0);
         }
@@ -63,7 +64,8 @@ public sealed partial class FarHaze : MeshInstance3D
             float h;
             vec3 dbg = vec3(-1.0);
             if (sky) {
-                h = max(sky_amount, shell_on * horizon_amt * (1.0 - smoothstep(0.0, 0.35, dir.y)) / max(max_alpha, 0.01));
+                // a1c S2: no sky haze until the footprint is up (during the build, a failed build, a map with no seeds), as for geometry
+                h = fp_ready * max(sky_amount, shell_on * horizon_amt * (1.0 - smoothstep(0.0, 0.35, dir.y)) / max(max_alpha, 0.01));
             } else {
                 vec2 g = vec2(world.x, -world.z);
                 vec2 uv = (g - fp_origin) / fp_size;
@@ -89,13 +91,47 @@ public sealed partial class FarHaze : MeshInstance3D
                     }
                 }
             }
+            CUTOUT_DEPTH
             float sunf = pow(max(dot(dir, sun_dir), 0.0), 8.0);
             ALBEDO = dbg.x >= 0.0 ? dbg : haze_color * lift + sun_color * sunf * sun_amount;
             ALPHA = dbg.x >= 0.0 ? 0.6 : clamp(h * max_alpha, 0.0, 1.0);
         }
         """;
 
-    static Shader? _shader;
+    // a1c B2: under MSAA the cut-outs (alpha-to-coverage: armour cloth and seals, bare-head hair, grates, fences) are drawn in the transparent pass at
+    // priority -100 with depth writes, before the haze, and are missing from the opaque depth it reads, so the haze was blended over them at the strength
+    // of what lies behind (0.41 against the sky). The haze now depth-tests against the live depth buffer at a depth it writes per pixel: just in front of
+    // the opaque surface (or the sky), but never farther than cut_near m, nor farther than just behind any player capsule the view ray passes through.
+    // A cut-out nearer than that (a grate within cut_near, any part of a player) hides the haze; far cut-outs (wire on a far wall) stay hazed.
+    // haze.cutout 0 restores the old pass (test aid, before/after).
+    const string CutoutDepth = """
+            {
+                vec3 vdir = normalize(view_pos);
+                float t_block = min(sky ? 1e5 : dist * 0.97, cut_near);
+                for (int i = 0; i < player_count; i++) {
+                    // closest approach of the view ray (CAMERA_POSITION_WORLD + t dir) to the capsule's axis (feet .. feet + 3 m up)
+                    vec3 p0 = players[i].xyz;
+                    vec3 w0 = CAMERA_POSITION_WORLD - p0;
+                    float b = dir.y;
+                    float dd = dot(dir, w0), e = w0.y;
+                    float den = 1.0 - b * b;
+                    float tc = den > 1e-5 ? (b * e - dd) / den : -dd;
+                    float sc = clamp(e + tc * b, 0.0, 3.0);
+                    tc = max(dot(p0 + vec3(0.0, sc, 0.0) - CAMERA_POSITION_WORLD, dir), 0.0);
+                    vec3 cp = CAMERA_POSITION_WORLD + dir * tc;
+                    vec3 ap = p0 + vec3(0.0, clamp(cp.y - p0.y, 0.0, 3.0), 0.0);
+                    if (distance(cp, ap) < player_radius) t_block = max(t_block, min(tc + player_radius, sky ? 1e5 : dist * 0.97));
+                }
+                vec4 clip = PROJECTION_MATRIX * vec4(vdir * t_block, 1.0);
+                DEPTH = clip.z / clip.w;
+            }
+""";
+
+    static string CodeFor(bool cutout) => Code
+        .Replace("DEPTH_TEST_MODE ", cutout ? "" : "depth_test_disabled, ")
+        .Replace("CUTOUT_DEPTH", cutout ? CutoutDepth : "");
+
+    static readonly Shader?[] _shaders = new Shader?[2];
     readonly ShaderMaterial _material;
     readonly Godot.Environment? _environment;
     readonly DirectionalLight3D? _sun;
@@ -110,7 +146,8 @@ public sealed partial class FarHaze : MeshInstance3D
         _environment = environment;
         _sun = sun;
         _mapName = mapName;
-        _material = new ShaderMaterial { Shader = _shader ??= new Shader { Code = Code }, RenderPriority = -1 };
+        bool cutout = K("haze.cutout", 1f) > 0.5f;
+        _material = new ShaderMaterial { Shader = _shaders[cutout ? 1 : 0] ??= new Shader { Code = CodeFor(cutout) }, RenderPriority = -1 };
         Mesh = new QuadMesh { Size = new Vector2(2f, 2f) };
         MaterialOverride = _material;
         CastShadow = ShadowCastingSetting.Off;
@@ -132,6 +169,7 @@ public sealed partial class FarHaze : MeshInstance3D
         _material.SetShaderParameter("shell_h", K("haze.shellh", 2.5f));
         _material.SetShaderParameter("horizon_amt", K("haze.horizon", 0f));
         _material.SetShaderParameter("player_radius", K("haze.player", 1.3f));
+        _material.SetShaderParameter("cut_near", K("haze.cutnear", 12f));
     }
 
     readonly float[] _players = new float[MaxPlayers * 4];   // a vec4 array as packed floats (x, y, z, 1)
@@ -169,9 +207,10 @@ public sealed partial class FarHaze : MeshInstance3D
         foreach (var p in map.ControlPoints) seeds.Add(p.Position);
         var kills = world?.KillVolumes;
         float cell = K("haze.cell", 2f);
+        bool edgeWalls = K("haze.edgewalls", 1f) > 0.5f;   // a1c S3: 0 = the first wall rule (before/after test aid)
         _build = Task.Run(() =>
         {
-            var fp = new PlayableFootprint(cell);
+            var fp = new PlayableFootprint(cell) { EdgeWalls = edgeWalls };
             fp.Build(layers, seeds, kills is { Count: > 0 } ? p => { foreach (var k in kills) if (k.Contains(p)) return true; return false; } : null);
             return fp;
         });

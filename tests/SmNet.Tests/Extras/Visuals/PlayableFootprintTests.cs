@@ -94,4 +94,44 @@ public class PlayableFootprintTests
         Assert.Equal(0, fp.ReachedCount);
         Assert.Contains("no seeds", fp.Note);
     }
+
+    /// <summary>a1c (review S3): a 3 m doorway in a wall across the whole ground, the door slid through every grid offset.</summary>
+    static PlayableFootprint Doorway(float doorX, float width, bool edgeWalls)
+    {
+        var v = new List<Vector3>(); var i = new List<int>();
+        Quad(v, i, new(-30, -30, 0), new(30, -30, 0), new(30, 30, 0), new(-30, 30, 0));
+        const float y = 10f, h = 4f;
+        Quad(v, i, new(-40, y, 0), new(doorX, y, 0), new(doorX, y, h), new(-40, y, h));   // past the ground's ends, so the flood cannot go round
+        Quad(v, i, new(doorX + width, y, 0), new(40, y, 0), new(40, y, h), new(doorX + width, y, h));
+        Quad(v, i, new(doorX, y, 2.6f), new(doorX + width, y, 2.6f), new(doorX + width, y, h), new(doorX, y, h));   // the lintel
+        var fp = new PlayableFootprint(2f) { EdgeWalls = edgeWalls };
+        fp.Build([(v.ToArray(), i.ToArray())], [new Vector3(0.5f, 0.5f, 0.2f)], null);
+        return fp;
+    }
+
+    [Fact]
+    public void A_3_m_doorway_is_passable_at_every_grid_offset_and_the_wall_beside_it_is_not()
+    {
+        int shutOld = 0;
+        for (float off = 0f; off < 2f; off += 0.25f)
+        {
+            var fp = Doorway(-1.5f + off, 3f, edgeWalls: true);
+            Assert.True(fp.Reached[K(fp, 0.5f, 20f)], $"door at offset {off}: the room beyond is not reached");
+            var solid = Doorway(-1.5f + off, 0f, edgeWalls: true);
+            Assert.False(solid.Reached[K(solid, 0.5f, 20f)], $"no door at offset {off}: the wall leaks");
+            if (!Doorway(-1.5f + off, 3f, edgeWalls: false).Reached[K(fp, 0.5f, 20f)]) shutOld++;
+        }
+        Assert.True(shutOld > 0, "the first rule (any wall in a column) should shut the 3 m door at some offsets");
+    }
+
+    [Fact]
+    public void A_wall_along_the_move_does_not_block_and_one_across_it_does()
+    {
+        var along = (new Vector3(-5, 1.2f, 0), new Vector3(5, 1.2f, 0), new Vector3(5, 1.2f, 3));
+        Assert.False(PlayableFootprint.WallCrosses(along, new(0, 0), new(2, 0), 0.5f, 1.8f, 0.4f));
+        var across = (new Vector3(1, -5, 0), new Vector3(1, 5, 0), new Vector3(1, 5, 3));
+        Assert.True(PlayableFootprint.WallCrosses(across, new(0, 0), new(2, 0), 0.5f, 1.8f, 0.4f));
+        var low = (new Vector3(1, -5, 0), new Vector3(1, 5, 0), new Vector3(1, 5, 0.4f));   // a kerb below the body band
+        Assert.False(PlayableFootprint.WallCrosses(low, new(0, 0), new(2, 0), 0.5f, 1.8f, 0.4f));
+    }
 }
