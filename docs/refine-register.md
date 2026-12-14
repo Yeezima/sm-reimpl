@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5197 spec table rows: **3939 tagged**, 822 not tagged (read from data with high confidence), 436 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 980 rows of the changes document.
+Scanned 5198 spec table rows: **3940 tagged**, 822 not tagged (read from data with high confidence), 436 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 981 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 615 | 540 | 480 | 145 | 12 |
+| Movement (critical) | 616 | 541 | 481 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,15 +53,15 @@ Scanned 5197 spec table rows: **3939 tagged**, 822 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3939** | 3603 | 2627 | 1170 | 37 |
+| **All areas** | **3940** | 3604 | 2628 | 1170 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2661 |
-| confidence: medium | 1330 |
-| confidence: low | 1183 |
+| kind: ours | 2662 |
+| confidence: medium | 1332 |
+| confidence: low | 1182 |
 | notes: ours | 518 |
 | kind: interpretation | 496 |
 | notes: estimate | 474 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (615)
+### Movement (gameplay-critical) (616)
 
 *Spec section: Extracted parameters*
 
@@ -427,7 +427,8 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2B9FA1F8` | Grenade glow colours | by the item's side (its wargear: `csm_` Chaos, the Ork Boy's stikkbomb Ork, every other one loyalist; no thrower inference): loyalist red (1.0, 0.16, 0.08), Chaos purple (0.72, 0.22, 1.0), Ork green (0.35, 1.0, 0.18); tunable (linear RGB 0..1) | kind: ours; confidence: medium | owner 2026-12-14 (red, purple); brief (green) | Grenade glow colours: compare with SM1 by feel or video. Ours: by the item's side (its wargear: csm_ Chaos, the Ork Boy's stikkbomb… | ☐ |
 | `R-C752D694` | Grenade data trail retry | the data trail (`frag_grenade_innate` and the like) stays; when the effect cap refuses all of a grenade's trail effects it is tried again every 0.25 s while the grenade lives (s) | kind: ours; confidence: medium | brief item 2 | Grenade data trail retry: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data trail (frag_grenade_innate and the like) stays; when the… | ☐ |
 | `R-698249B3` | Blast while dead | the blast's effects and sound play whatever the own player's life state (nothing gates them; the listener is the camera, the death camera included); the blast's own victim sounds (`play_big_damage_grenade`, `play_grenade_damage_smack`) count the own player… (s) | kind: ours; confidence: medium | owner 2026-12-14 ("even if the blast killed me or i died recently") | Blast while dead: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the blast's effects and sound play whatever the own player's life… | ☐ |
-| `R-4C03D7E0` | Grenade icon placement (prepared, not drawn) | within the blast radius + 5 m of the player, any team; on the grenade's projected place, or stuck to the screen edge (a margin inside it) in the grenade's direction when off screen or behind the camera (mirrored projection; straight behind: bottom centre) (m, screen px) | kind: ours; confidence: low | brief item 3 (mockup pending) | Grenade icon placement (prepared, not drawn): compare with SM1 by feel or video. Ours: within the blast radius + 5 m of the player, any team; on the… | ☐ |
+| `R-CBDEAF73` | Grenade icon: when (item 3, owner 2026-12-14 after the mockups) | for a grenade within its blast radius + 5 m of the player, any side, the Ork stikkbomb too (no thrower inference): seen by the camera: no icon, its glow alone; on screen but hidden by the level (a weapon-collision ray from 0.15 m over the grenade to the… (m) | kind: ours; confidence: medium | owner 2026-12-14 ("only show the icon if the grenade is off screen - let the glow do the visual notification work if on screen"; "Yes, icon when hidden") | Grenade icon: when (item 3, owner 2026-12-14 after the…: compare with SM1 by measuring on a flat spot of the same map. Ours: for a grenade within its blast radius + 5 m of the player, any side… | ☐ |
+| `R-1F1911A2` | Grenade icon: look and place | the old marker's canister alone (`Decorator.gfx` sprite 29 and its pulse, original art; no arc, no chevron), upright, orange (1, 0.55, 0.12) for every side, at 0.95 x its 16 x 32 art times the stage scale and the HUD scale (about 26 x 56 px at 1080p), centred… (screen fraction, stage px) | kind: ours; confidence: medium | owner 2026-12-14 ("half size", "Orange for all", "Icon alone"); box measured by the designer (mockups) | Grenade icon: look and place: compare with SM1 by feel or video. Ours: the old marker's canister alone (Decorator.gfx sprite 29 and its… | ☐ |
 
 *Spec section: Added content: Hit signature — the readable treatment and the armour crunch (Classic Extended only; client only; --old-hit-signature, --old-armour-crunch)*
 
@@ -7055,6 +7056,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-D8007520` | Warfront fallen screen (death screen redesign M5, 2026-12-01; Warfront, added content) | No original counterpart (Warfront is ours) | While downed or spectating, FALLEN with the revive window or the wait for the return, and a panel in the Classic death screen's frame: NEAREST AID, SQUAD, BROTHERS, BATTLE, IF ALL FALL, KEPT; footer hints; a fade before the landing-zone return (none for a revive in place); replaces the "DOWN 12 S" label and the… | ours (owner-approved 2026-12-01) | Warfront fallen screen (death screen redesign M5…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-A262817E` | Grenade loop never dropped (grenade-reliability-1214; every mode and profile; `--old-grenade-reliability` restores) | The grenade's lifetime loop is an ordinary sound: other sounds may take its voice at the cap, instance limits may cut it, and its "only if on player" bindings play only on the player | Every grenade's own loop plays (those bindings too) and is kept: never stolen, never cut by instance limits, takes a voice at the cap whatever its priority (ours); no tick sound added | Owner 2026-12-14 ("Only fix the loop"); spec "Grenade reliability" | Grenade loop never dropped (grenade-reliability-1214; every…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-E726A8BC` | Coloured grenade glow (grenade-reliability-1214; every mode and profile; `--old-grenade-reliability` restores) | Only the data's trail effect (`frag_grenade_innate`), which the effect cap could refuse | A glow dot and a small light of its own on every grenade, outside the effect cap: loyalist red, Chaos purple, Ork green (colours, size and light ours); the data trail stays and is retried when refused | Owner 2026-12-14 ("the colored glow always needs to show. red for loyalist, purple for chaos grenades"); spec "Grenade reliability" | Coloured grenade glow (grenade-reliability-1214; every mode…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-F0CCF064` | Grenade icon only when the grenade cannot be seen (grenade-reliability-1214 item 3; every mode and profile; `--old-grenade-reliability` restores the old marker) | The original's in-flight marker (from the reference clips): the canister on a ring round the screen centre with an arc and a chevron, for the own grenade | A nearby grenade (blast radius + 5 m, any side) shows no icon while seen (its glow does the work), a half-size orange canister alone at its place when hidden by cover, and at the screen edge in its direction when off screen or behind (ours: placement, size, box) | Owner 2026-12-14 after the mockups; spec "Grenade reliability" | Grenade icon only when the grenade cannot be seen…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-90A8FDF6` | Grenade blasts always arrive (grenade-reliability-1214; server; `--old-grenade-reliability` restores) | Peer-hosted original: not known; ours before: a detonation was in the snapshots of 3 ticks only, so a client that lost them never saw or heard it | A thrown item's detonation stays 0.5 s on the wire (each drawn once); the blast plays while the player is dead, and its victim sounds count him within 1.5 s of his death (ours) | Owner 2026-12-14 ("see and hear the explosion as the grenade goes off always, even if the blast killed me"); spec "Grenade reliability" | Grenade blasts always arrive (grenade-reliability-1214…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 
 ### Our choices where the original is unknown

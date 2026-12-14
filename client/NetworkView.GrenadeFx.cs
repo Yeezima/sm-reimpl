@@ -218,11 +218,13 @@ public partial class NetworkView
     double GrenadeDemoAt => _grenadeDemoAt ??= FloatArg("bot-grenade-demo") is { } v ? v : -1.0;
     double? _grenadeDemoAt;
     bool GrenadeDemo => GrenadeDemoAt >= 0.0;
-    bool _grenadeDemoThrown, _grenadeDemoTurned;
+    bool _grenadeDemoThrown, _grenadeDemoTurned, _grenadeDemoAimed;
 
     PlayerInput GrenadeDemoInput(uint tick)
     {
         _pitch = FloatArg("bot-grenade-pitch") ?? -0.12f;
+        // grenade-reliability-1214 capture aid: --bot-grenade-yaw <deg> turns the view that far (to the left) 2 s before the throw, once.
+        if (!_grenadeDemoAimed && FloatArg("bot-grenade-yaw") is { } aim && _connectedFor >= GrenadeDemoAt - 2.0) { _grenadeDemoAimed = true; _yaw += aim * System.MathF.PI / 180f; }
         bool press = !_grenadeDemoThrown && _connectedFor >= GrenadeDemoAt;
         if (press) { _grenadeDemoThrown = true; GD.Print($"t {_connectedFor:F2} s: grenade demo: throw"); }
         // grenade-reliability-1214 capture aid: --bot-grenade-turn <deg> turns the view that far (to the left; 180: the grenade behind) 0.4 s after the throw, once.
