@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5330 spec table rows: **4053 tagged**, 827 not tagged (read from data with high confidence), 450 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1008 rows of the changes document.
+Scanned 5331 spec table rows: **4054 tagged**, 827 not tagged (read from data with high confidence), 450 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1009 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,24 +51,24 @@ Scanned 5330 spec table rows: **4053 tagged**, 827 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 164 | 152 | 31 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 505 | 499 | 193 | 157 | 0 |
+| General game design | 506 | 500 | 192 | 159 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4053** | 3717 | 2699 | 1185 | 37 |
+| **All areas** | **4054** | 3718 | 2698 | 1187 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2769 |
+| kind: ours | 2770 |
 | confidence: medium | 1370 |
-| confidence: low | 1209 |
+| confidence: low | 1208 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
 | kind: estimate | 286 |
 | confidence: none (low) | 120 |
 | kind: provisional | 116 |
-| notes: provisional | 91 |
+| notes: provisional | 93 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
 | section: provisional | 37 |
@@ -3554,7 +3554,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-B8FB00C6` | Pictures | 96 x 64 RGBA, drawn in code in the install pictures' manner (dark outline, banded body, one accent): two grey canisters and a puff; a belt generator with cyan rings; a blue shield disc. In the Armoury rows, the SLOTS tile, CHOOSE LOADOUT and the HUD column (px) | kind: ours; confidence: medium | approved mockup 04 (smoke option A, ours) | Pictures: compare with SM1 with side-by-side screenshots in the same spot. Ours: 96 x 64 RGBA, drawn in code in the install pictures' manner (dark… | ☐ |
 | `R-0D8C1A19` | HUD equipment column | the original movie weapon box's column: smoke, one picture per grenade held; stealth ready: its picture; while the own field runs **STEALTH** + seconds (its 30 s cooldown less 22 s), then **RECHARGE** + the cooldown until ready, the picture at **0.35** alpha… (s, alpha) | kind: ours | approved mockup 06; cards 2026-12-14; t6-mockups 01-02 | HUD equipment column: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the original movie weapon box's column: smoke, one picture per… | ☐ |
 | `R-C6B6E4EB` | Timer type | label Bahnschrift weight 450 width **80**, **17** px, the movie gold (1, 0.8, 0); seconds Bahnschrift 450/92 **30** px white, one decimal; both centred over the column at its top slot, tilted 2.5 degrees with the box, dark outline; pictures 48 x 32 px from… (px) | kind: ours | card "17 px (Recommended)" (width 80: t6-mockups 03) | Timer type: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: label Bahnschrift weight 450 width 80, 17 px, the movie gold (1, 0.8… | ☐ |
-| `R-C9FDBFAA` | The M44 box (`--old-hud`) | the same pictures (32 x 22 px) and the timer as one line ("STEALTH 6.2") at its existing 15 px gold (px) | kind: ours; confidence: medium | design note section 3 | The M44 box (--old-hud): compare with SM1 with side-by-side screenshots in the same spot. Ours: the same pictures (32 x 22 px) and the timer as one line ("STEALTH… | ☐ |
+| `R-C9FDBFAA` | The M44 box (`--old-hud`) | the same pictures (32 x 22 px) and the timer as one line ("STEALTH 6.2") at its existing 15 px gold. A depleted overshield leaves the column empty, suppressing the raw cooldown and zero count (px) | kind: ours; confidence: medium | design note section 3 | The M44 box (--old-hud): compare with SM1 with side-by-side screenshots in the same spot. Ours: the same pictures (32 x 22 px) and the timer as one line ("STEALTH… | ☐ |
 | `R-F9C1BD4A` | Customizer join | under the Classic Extended profile the front end plans a Join with the data's configuration plus the three items (as the match appends them), so a slot with one joins with its list index; the Faithful page joins with the class default | kind: ours | T2 report open item 2 | Customizer join: compare with SM1 with side-by-side screenshots in the same spot. Ours: under the Classic Extended profile the front end plans a Join with… | ☐ |
 
 ### Animation blending (7)
@@ -5339,7 +5339,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (505)
+### General game design (506)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5904,6 +5904,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-32B978DB` | Stealth field item | self-use (launches nothing), **1** carried, **1** at spawn, cooldown **30** s from the release, no drop refill; field **8** s, kill window **8** s (behaviour in the stealth task) (count, s) | kind: ours | owner: "8 seconds with a 30 second cooldown", "within 8 seconds of activating" | Stealth field item: compare with SM1 by feel or video. Ours: self-use (launches nothing), 1 carried, 1 at spawn, cooldown 30 s… | ☐ |
 | `R-7E1FE927` | Overshield item | self-use, **1** carried, **1** at spawn (one per life: only a respawn refills it), no drop refill; layer **10** s; cooldown **10** s (ours: moot with one per life, the own timer reads it) (count, s) | kind: ours; confidence: medium | owner: "for 10 seconds"; card "1 per life" | Overshield item: compare with SM1 by feel or video. Ours: self-use, 1 carried, 1 at spawn (one per life: only a respawn refills… | ☐ |
 | `R-7B8F7480` | Self-use use | the combat stim's use: release **0.3** s after the press, the weapon blocked to **0.9** s, the stim's upper-body clip, weapons stowed, no toss clip or toss sound; cancels as the stim's row; without a stim in the config 0.3 s / 0.9 s and no clip (s) | kind: ours; confidence: medium | the install stim's sequencer (extracted), applied to our items | Self-use use: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the combat stim's use: release 0.3 s after the press, the weapon… | ☐ |
+| `R-070398B6` | Client list lifetime | Keep independent server ticks for each kind of tag 54 list. Ignore duplicate and older updates, even after an empty list. Stealth and shield effects expire after **2.5** s without a refresh (75 ticks at 30 Hz). A field end tick, later clear or death can end… (s, ticks) | kind: ours; notes: provisional | Two 1 Hz refreshes plus half an interval for jitter | Client list lifetime: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: Keep independent server ticks for each kind of tag 54 list. Ignore… | ☐ |
 | `R-7475E590` | Bot sight seam | `IBotWorldView.SightBlocked(from, to)`: false by default (nothing blocks); the smoke task answers from the clouds | kind: ours | plan | Bot sight seam: compare with SM1 by feel or video. Ours: IBotWorldView.SightBlocked(from, to): false by default (nothing… | ☐ |
 
 *Spec section: Added content: the smoke grenade's cloud (stims-1213 T3, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v2); envelope tag 54 kind 2; no protocol or extras-wire version change)*
@@ -5930,7 +5931,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-12BCDEDB` | Hidden from enemies | while the field lasts the server leaves his record out of every enemy's snapshot (an enemy client or bot has nothing of him to draw, hear, tag or aim at); he, his allies and spectators keep it. Kept for everyone: hits on him, the kill feed, the scoreboard… | kind: ours | brief; plan "cheat resistance", Q8 | Hidden from enemies: compare with SM1 by feel or video. Ours: while the field lasts the server leaves his record out of every… | ☐ |
 | `R-B753239B` | Stealth list | envelope tag 54 kind 1 to each player: the stealthed players he may know of (himself and his allies) with their end ticks; on every change, at **1** Hz while not empty, its change to empty in **3** consecutive messages; enemies never get it (Hz, count) | kind: ours | plan | Stealth list: compare with SM1 by feel or video. Ours: envelope tag 54 kind 1 to each player: the stealthed players he may… | ☐ |
 | `R-672C7506` | Activation flash | kind 4 to every client in **3** consecutive messages: who, where, the tick; every client draws a pale blue fresnel sphere at chest height growing from 0.8 to 2.2 m over **0.6** s while it fades, and plays a generated 0.7 s shimmer (a noise band sliding down… (m, s, Hz, dB) | kind: ours; confidence: low | lead ruling (enemies see the shimmer); plan Q5; the look ours | Activation flash: compare with SM1 by feel or video. Ours: kind 4 to every client in 3 consecutive messages: who, where, the… | ☐ |
-| `R-82D324C1` | Allies' and own look | his model at **0.82** transparency (every mesh: armour, weapons, packs) for himself and his allies while the list says he is stealthed; allies keep his name tag; the own view gets a cool tint (0.55, 0.75, 1.0) at 0.08 alpha in the middle rising to 0.40 toward… (0..1) | kind: ours; confidence: low | brief ("faint outline", "a tint"); the values ours | Allies' and own look: compare with SM1 by feel or video. Ours: his model at 0.82 transparency (every mesh: armour, weapons, packs)… | ☐ |
+| `R-82D324C1` | Allies' and own look | Own model at **0.50** opacity plus a **0.10** rim. Allies see **0.04** opacity plus a **0.21** rim, up to **0.25** at grazing angles. Includes armour, weapons and packs. Allies keep name tags. Own cool tint RGB (0.55, 0.75, 1.0), opacity 0.08 at the centre to… (0..1) | kind: ours; notes: provisional | Dec 13 owner card on self and ally visibility | Allies' and own look: compare with SM1 by feel or video. Ours: Own model at 0.50 opacity plus a 0.10 rim. Allies see 0.04 opacity… | ☐ |
 | `R-A6B2E406` | An enemy's view of him | his character is hidden, not freed, while his record is missing within 9 s of his flash (no rebuild when he returns) (s) | kind: ours; confidence: medium | plan | An enemy's view of him: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: his character is hidden, not freed, while his record is missing… | ☐ |
 
 *Spec section: Added content: the overshield (stims-1213 T5, branch `claude/stims-1213`, lead 59, 2026-12-14; Classic Extended only; config hash (added-equipment block v4); envelope tag 54 kind 3; no protocol or extras-wire version change)*
@@ -5940,9 +5941,9 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-99F23D39` | Layer | at the release (0.3 s after the press, the item spent) a layer of the class's full armour (`Loadouts.Body(c, s).ShieldMax`, perks included) goes on top of the armour he has: `Shield` = armour + layer (up to 200 % of the bar) (armour points) | kind: ours | owner: "200% armor", card "Extra shield = full armour" | Layer: compare with SM1 by feel or video. Ours: at the release (0.3 s after the press, the item spent) a layer of the… | ☐ |
 | `R-6B45FAD9` | Armour above the bar kept | under the gate the regeneration step keeps armour above its maximum (as Warfront's overshield); the bar under the layer regenerates as the core allows (to the maximum of the sum while the layer lasts: interpretation) | kind: ours; confidence: medium | plan O1 | Armour above the bar kept: compare with SM1 by counting hits to kill and by video of the health bar. Ours: under the gate the regeneration step keeps armour above its maximum… | ☐ |
 | `R-65603410` | End | **10** s after the release (what is left of the layer is taken off, the armour clamped to its bar), when shot off, at death, or at a round's start. A round start removes the remaining layer before applying any respawns and preserves the underlying armour for… (s) | kind: ours | owner: "for 10 seconds" and "1 per life" | End: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 10 s after the release (what is left of the layer is taken off, the… | ☐ |
-| `R-96181082` | One per life | 1 carried, 1 at spawn, no drop refill, no charge back: only a respawn gives it back; the item's cooldown stays **10** s (ours, moot with one per life; the HUD timer reads the layer, not the cooldown) (count, s) | kind: ours; confidence: medium | card "1 per life"; the cooldown value ours (lead 59: keep 10 s) | One per life: compare with SM1 by feel or video. Ours: 1 carried, 1 at spawn, no drop refill, no charge back: only a respawn… | ☐ |
+| `R-96181082` | One per life | 1 carried, 1 at spawn, no drop refill, no charge back: only a respawn gives it back; the item's cooldown stays **10** s (ours, moot with one per life; the layer gates the HUD timer, which shows the remaining cooldown) (count, s) | kind: ours; confidence: medium | card "1 per life"; the cooldown value ours (lead 59: keep 10 s) | One per life: compare with SM1 by feel or video. Ours: 1 carried, 1 at spawn, no drop refill, no charge back: only a respawn… | ☐ |
 | `R-86A5A8DD` | Overshield list | envelope tag 54 kind 3 to every client: each player's layer as 1..255 of its full size, on every change, at **1** Hz while not empty, its change to empty in **3** consecutive messages (Hz, count) | kind: ours | plan | Overshield list: compare with SM1 by feel or video. Ours: envelope tag 54 kind 3 to every client: each player's layer as 1..255… | ☐ |
-| `R-778E0461` | Look | Warfront's overshield shell (`OvershieldShell`, fresnel blue 5 cm off the armour) at the layer's fraction on every player who has one (the own player from his armour above the bar through the executions view, the others from the list) and the HUD armour bar's… | kind: ours | owner: "use the warfront overshield visuals" | Look: compare with SM1 by feel or video. Ours: Warfront's overshield shell (OvershieldShell, fresnel blue 5 cm off… | ☐ |
+| `R-778E0461` | Look | Warfront's overshield shell (`OvershieldShell`, fresnel blue 5 cm off the armour) at the layer's fraction on every player who has one (the kind 3 share for both the local and remote players, including activation at zero base armour) and the HUD armour bar's… | kind: ours | owner: "use the warfront overshield visuals" | Look: compare with SM1 by feel or video. Ours: Warfront's overshield shell (OvershieldShell, fresnel blue 5 cm off… | ☐ |
 
 *Spec section: Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change)*
 
@@ -6951,6 +6952,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-90D15BC3` | The overshield (T5): a layer of the class's full armour on top for 10 s, hits take it first, one per life (respawn refills, no drop refill) | the owner's ("200% armor for 10 seconds", "Extra shield = full armour", "1 per life"); the ledger and the regeneration under it ours | 10 s, 100 % of the bar | "Layer", "Damage order", "End", "One per life" | The overshield: a layer of the class's full armour on top…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the owner's ("200% armor for 10 seconds", "Extra shield = full… | ☐ |
 | `C-46EFFA84` | Armour above the bar kept in Classic Extended (needed by the overshield) | ours | while a layer lasts | "Armour above the bar kept" | Armour above the bar kept in Classic Extended (needed by…: compare with SM1 by counting hits to kill and by video of the health bar. Ours: ours. | ☐ |
 | `C-AD5D3993` | The overshield item's 10 s cooldown | ours (moot with one per life; lead 59 keeps it) | 10 s | "One per life" | The overshield item's 10 s cooldown: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (moot with one per life; lead 59 keeps it). | ☐ |
+| `C-D43B58D3` | Equipment effects and loss recovery | Owner-approved effects with project timing rules | Half-opacity self, faint ally rim, shield tint from the extra layer, spectator world effects, empty spent shield column on either HUD, 2.5 s expiry for stale shield and stealth lists | "Client list lifetime", "Allies' and own look", "Look", "The M44 box" | Equipment effects and loss recovery: compare with SM1 by feel or video. Ours: Owner-approved effects with project timing rules. | ☐ |
 | `C-40563957` | The added equipment's UI (T6): three Armoury rows with our pictures and card texts, a timer in the original weapon box's equipment column (STEALTH, RECHARGE, SHIELD, Extended STIMS) | ours (owner-approved mockups; the timer is a new element in the original movie's column) | 17 px label, 30 px seconds | "Armoury rows", "HUD equipment column", "Timer type" | The added equipment's UI: three Armoury rows with our…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (owner-approved mockups; the timer is a new element in the… | ☐ |
 
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)

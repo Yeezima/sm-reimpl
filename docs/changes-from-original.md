@@ -239,6 +239,7 @@ The owner, 2026-12-13 (decisions/2026-12-13-stims-stealth-smoke-design.md): thre
 | The overshield (T5): a layer of the class's full armour on top for 10 s, hits take it first, one per life (respawn refills, no drop refill) | the owner's ("200% armor for 10 seconds", "Extra shield = full armour", "1 per life"); the ledger and the regeneration under it ours | 10 s, 100 % of the bar | "Layer", "Damage order", "End", "One per life" |
 | Armour above the bar kept in Classic Extended (needed by the overshield) | ours | while a layer lasts | "Armour above the bar kept" |
 | The overshield item's 10 s cooldown | ours (moot with one per life; lead 59 keeps it) | 10 s | "One per life" |
+| Equipment effects and loss recovery | Owner-approved effects with project timing rules | Half-opacity self, faint ally rim, shield tint from the extra layer, spectator world effects, empty spent shield column on either HUD, 2.5 s expiry for stale shield and stealth lists | "Client list lifetime", "Allies' and own look", "Look", "The M44 box" |
 | The added equipment's UI (T6): three Armoury rows with our pictures and card texts, a timer in the original weapon box's equipment column (STEALTH, RECHARGE, SHIELD, Extended STIMS) | ours (owner-approved mockups; the timer is a new element in the original movie's column) | 17 px label, 30 px seconds | "Armoury rows", "HUD equipment column", "Timer type" |
 
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
