@@ -30,6 +30,18 @@ public class ClassicStimsTests(ITestOutputHelper output)
         Assert.False(off.OldStimLifetime);
     }
 
+    [Fact]
+    public void The_restore_switch_reaches_hosted_servers_and_their_bots()
+    {
+        // stims-1213 T6 (the T2 report's open item): as the barrel and bolter switches.
+        var host = new SmContent.HostOptions(SmContent.ServerLaunch.ModeAnnihilation, 27999, true, "", OldStimLifetime: true);
+        Assert.Contains(GameplayTuning.OldStimLifetimeSwitch, SmContent.ServerLaunch.Arguments(host));
+        Assert.DoesNotContain(GameplayTuning.OldStimLifetimeSwitch, SmContent.ServerLaunch.Arguments(host with { OldStimLifetime = false }));
+        var slot = new SmContent.BotSlot(SmContent.HostBots.Marines, "tactical");
+        Assert.Contains(GameplayTuning.OldStimLifetimeSwitch, SmContent.HostBots.ClientArguments(27999, slot, "extended", oldStimLifetime: true));
+        Assert.DoesNotContain(GameplayTuning.OldStimLifetimeSwitch, SmContent.HostBots.ClientArguments(27999, slot, "extended"));
+    }
+
     static World Arena(SimConfig c, int perk = -1)
     {
         var w = new World(c, null, [new SpawnPoint(Vector3.Zero, 0f), new SpawnPoint(new Vector3(0f, 50f, 0f), 0f)]);

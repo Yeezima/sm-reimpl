@@ -522,6 +522,8 @@ public sealed partial class Hud
         string equipment = d.GrenadeWargear.Contains("krak", StringComparison.OrdinalIgnoreCase) || d.GrenadeWargear.Contains("blind", StringComparison.OrdinalIgnoreCase) ? "blind_grenade_mc"
             : d.GrenadeWargear.Contains("stim", StringComparison.OrdinalIgnoreCase) ? "stimpack_mc" : "grenade_mc";
         int grenades = d.HasGrenade ? Math.Clamp(d.Grenades, 0, 5) : 0;
+        var column = EquipmentState(grenades);   // stims-1213 T6: added content's own picture, count and timer for the column (none: the movie's pictures as before)
+        if (column.Picture is not null) grenades = 0;   // the movie's pictures give way to the added item's own
         int Last(string path) => hud.Find($"{Box}/{path}")?.Placement.Character is int c ? hud.FrameCount(c) - 1 : 0;
         int frameGren = Last("frame_gren_mc"), frameNoGren = Last("frame_nogren_mc");
         string? bar = spec?.Bar;
@@ -554,6 +556,7 @@ public sealed partial class Hud
                     return !WeaponBoxRules.RoundLoaded(path[21] - '0', d.Clip, d.ClipMax);
                 return false;
             }, fontScale: FeedFontScale);   // the count's digits on the footage: 0.8 of the field's size in our font, as the feed's names (measured)
+        if (column.Picture is not null || column.Label is not null) DrawEquipmentColumn(hud, Box, box, root, slideSprite, slideEnd, column);
         // The weapon's picture where the movie loads it (gun_mc: an empty holder the game fills; its registration point is the picture's top left).
         if (hud.Find($"{Box}/loadout_mc/gun_mc", id => id == slideSprite ? slideEnd : null) is { } gun && box.ToStage.Inverse() is { } inv
             && d.WeaponWargear.Length > 0 && _art?.WeaponIcon(d.WeaponWargear) is { } icon && _art.Texture(icon) is { } tex)
@@ -565,5 +568,54 @@ public sealed partial class Hud
             DrawSetTransformMatrix(_base * _localXf);
         }
         return true;
+    }
+
+    // ---- the equipment column's added states (stims-1213 T6; the owner-approved mockups equip-ui-1213 06 and stims-1213 t6-mockups 01-03) ----
+
+    /// <summary>What the equipment column shows: an own picture (null: the movie's) drawn <c>Shown</c> times from the bottom at <c>Alpha</c>, and a timer (gold label over white seconds; null: none).</summary>
+    readonly record struct EquipmentColumn(Texture2D? Picture, int Shown, string? Label, float Seconds, float Alpha);
+
+    /// <summary>The column's state: the movie's pictures for <paramref name="held"/> items and no timer, unless added content says otherwise (<see cref="ExtrasEquipmentState"/>).</summary>
+    EquipmentColumn EquipmentState(int held)
+    {
+        Texture2D? picture = null; string? label = null; int shown = held; float seconds = 0f, alpha = 1f;
+        if (Data.HasGrenade) ExtrasEquipmentState(ref picture, ref shown, ref label, ref seconds, ref alpha);   // EXTRAS-HOOK added content (stims-1213 T6: the added items' pictures, STEALTH / RECHARGE / SHIELD / STIMS timers)
+        return new EquipmentColumn(picture, Math.Clamp(shown, 0, 5), label, MathF.Max(0f, seconds), Math.Clamp(alpha, 0f, 1f));
+    }
+
+    /// <summary>
+    /// Hook for added content (stims-1213 T6): the equipment column's own <paramref name="picture"/> (drawn <paramref name="shown"/> times, at <paramref name="alpha"/>) and timer
+    /// (<paramref name="label"/> over <paramref name="seconds"/>); called with the movie's count in <paramref name="shown"/> and nothing else set. Nothing without added content.
+    /// </summary>
+    partial void ExtrasEquipmentState(ref Texture2D? picture, ref int shown, ref string? label, ref float seconds, ref float alpha);
+
+    /// <summary>The timer's label (Bahnschrift at width 80, the owner's 17 px card of 2026-12-14) and seconds (30 px), at 1920 x 1080 and HUD 100 %; the picture's size there.</summary>
+    const int ColumnLabelPx = 17, ColumnSecondsPx = 30;
+    static readonly Vector2 ColumnPicturePx = new(48f, 32f);
+
+    /// <summary>The added column: the own pictures in the movie's grenade slots from the bottom, the timer above them, tilted with the box.</summary>
+    void DrawEquipmentColumn(HudMovie hud, string boxPath, (SmFormats.Gfx.GfxPlacement Placement, SmFormats.Gfx.GfxMatrix ToStage) box, Transform2D root, int slideSprite, int slideEnd, in EquipmentColumn column)
+    {
+        if (box.ToStage.Inverse() is not { } inv) return;
+        Vector2? Slot(int i) => hud.Find($"{boxPath}/loadout_mc/grenade_bg_mc/grenade0{i}", id => id == slideSprite ? slideEnd : null) is { } g ? (root * ToXf(inv.After(g.ToStage))).Origin : null;
+        if (Slot(0) is not { } bottom) return;
+        var top = Slot(4) ?? bottom + new Vector2(0f, -4f * ColumnPicturePx.Y);
+        float angle = Mathf.DegToRad(BoxTilt);
+        var tint = new Color(1f, 1f, 1f, column.Alpha);
+        if (column.Picture is { } tex)
+            for (int i = 0; i < column.Shown; i++)
+            {
+                var at = Slot(i) ?? bottom + (top - bottom) * (i / 4f);
+                DrawSetTransformMatrix(_base * _localXf * new Transform2D(angle, at));
+                DrawTextureRect(tex, new Rect2(-ColumnPicturePx / 2f, ColumnPicturePx), false, tint);
+            }
+        if (column.Label is { } label)
+        {
+            var centre = new Vector2((bottom.X + top.X) / 2f, top.Y);
+            DrawSetTransformMatrix(_base * _localXf * new Transform2D(angle, centre));
+            Txt(label, 0f, 0f, ColumnLabelPx, MovieGold, 0, 3, 3);
+            Txt(column.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), 0f, ColumnSecondsPx + 6f, ColumnSecondsPx, White, 0, 3);
+        }
+        DrawSetTransformMatrix(_base * _localXf);
     }
 }

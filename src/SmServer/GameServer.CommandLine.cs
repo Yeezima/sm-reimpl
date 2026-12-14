@@ -263,7 +263,7 @@ public static class ServerCommandLine
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
           --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
           --old-camera-ray-shots       switch: restore: shots leave from the camera ray near the eye, not the gun's barrel (clients need --old-camera-ray-shots too)
-          --old-stim-lifetime          switch: restore the data's 5 s / 7 s combat stims in Classic Extended instead of 10 s / 12 s (clients need --old-stim-lifetime too; not passed on to bots)
+          --old-stim-lifetime          switch: restore the data's 5 s / 7 s combat stims in Classic Extended instead of 10 s / 12 s (clients need --old-stim-lifetime too; passed on to the server's own bots)
           --old-sprint-ramp            switch: restore: no sprint ramp, today's sprint (clients need --old-sprint-ramp too; SM_OLD_SPRINT_RAMP=1 does both)
           --old-vent                   switch: restore the faithful plasma vent under Extended and Warfront: ground only, every move and Fire stop it (clients need --old-vent too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
