@@ -30,6 +30,7 @@ public class ProjectileTests(ITestOutputHelper output)
     static SimConfig ConfigWith(params WeaponSpec[] weapons) => new()
     {
         Weapons = weapons, Classes = [new ClassLoadout("test", 0, -1, [])], HealthMax = 1000f, ShieldMax = 100f,
+        BarrelShots = false,   // barrel-shots-1213: this class tests projectiles, not where a shot starts: the camera-ray rule (BarrelShotTests covers the barrel)
     };
 
     static readonly Vector3 Eye = new(0, 0, 1.6f);

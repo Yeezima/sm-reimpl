@@ -53,6 +53,9 @@ public class MoveFireReviewTests(ITestOutputHelper output)
         var predicted = classes.Select(_ => new Dictionary<uint, PlayerState>()).ToArray();
         var truth = new Dictionary<uint, Dictionary<int, PlayerState>>();
         var shots = new Dictionary<(uint, int), ShotEvent>();
+        var views = new Dictionary<(uint, int), IReadOnlyDictionary<int, PlayerState>>();   // barrel-shots-1213: the others as the shot saw them (the client's drawn players)
+        var appliedInputs = new Dictionary<(uint, int), PlayerInput>();   // the server's applied inputs (its lag-compensation bound moves their view tick)
+        h.Server.AppliedInputHookForTests = (player, applied) => appliedInputs[(applied.Tick, player)] = applied;
         PlayerInput Input(int i, uint t)
         {
             uint cycle = (t + (uint)i * 11) / 80, phase = (t + (uint)i * 11) % 80;
@@ -104,7 +107,12 @@ public class MoveFireReviewTests(ITestOutputHelper output)
             if (tick == lastTick) return;
             lastTick = tick;
             truth[tick] = new Dictionary<int, PlayerState>(h.Server.World.Players);
-            foreach (var shot in h.Server.World.LastShots) shots[(shot.Tick, shot.Shooter)] = shot;
+            foreach (var shot in h.Server.World.LastShots)
+            {
+                shots[(shot.Tick, shot.Shooter)] = shot;
+                if (appliedInputs.TryGetValue((shot.Tick, shot.Shooter), out var applied))
+                    views[(shot.Tick, shot.Shooter)] = new Dictionary<int, PlayerState>(h.Server.World.ShotView(applied));
+            }
         });
         for (int i = 0; i < classes.Length; i++)
         {
@@ -117,7 +125,16 @@ public class MoveFireReviewTests(ITestOutputHelper output)
                 // Only ticks the client predicted right (the prediction test pins those at 0 mismatches): the picture is drawn from them.
                 if (!truth.TryGetValue(tick, out var w1) || !w1.TryGetValue(id, out var real1) || real1 != after) continue;
                 if (!truth.TryGetValue(tick - 1, out var w0) || !w0.TryGetValue(id, out var real0) || real0 != before) continue;
-                var (origin, direction) = MoveFire.ShotRay(before, after, input, config);
+                // barrel-shots-1213: the aim point is the crosshair ray's first stop among the others too, so the picture passes the players the client draws (here: as the shot saw them).
+                AimTargets? drawn = views.TryGetValue((tick, shooter), out var seen) ? (o, d, max) =>
+                {
+                    float? best = null;
+                    foreach (var (other, p) in seen)
+                        if (other != id && p.Alive && Combat.HitTest(o, d, p.Position, config.For(p.Class), max, p.Yaw) is { Zone: not HitZone.None } hit && hit.Distance <= max && (best is null || hit.Distance < best))
+                            best = hit.Distance;
+                    return best;
+                } : null;
+                var (origin, direction) = MoveFire.ShotRay(before, after, input, config, targets: drawn);
                 worstOrigin = MathF.Max(worstOrigin, Vector3.Distance(origin, shot.Origin));
                 worstAngle = MathF.Max(worstAngle, Angle(direction, shot.End - shot.Origin));
                 // What the picture drew before the fix (the state after the tick only).
@@ -181,16 +198,20 @@ public class MoveFireReviewTests(ITestOutputHelper output)
         Assert.True(sc.Check(after) || sc.Check(pre), $"{name}: not in the state ({after.Rush}, {after.EvadeTicks}, {after.Jump})");
         float moved = Vector3.Distance(after.Position, pre.Position);
         Assert.True(moved > 0.05f, $"{name}: the body moved only {moved:F3} m on the shot tick, so the test shows nothing");
-        output.WriteLine($"{name}: the body moved {moved:F3} m on the shot tick; the origin is {Vector3.Distance(shot.Origin, start) * 100f:F3} cm from the camera ray's point");
-        Assert.True(Vector3.Distance(shot.Origin, start) < 1e-3f, $"{name}: origin {shot.Origin} against {start}");
-        Assert.True(Angle(shot.End - shot.Origin, Combat.ShotDirection(sent, On, after)) < 1e-3f);   // the direction: the camera ray with the scatter of the state after the tick
-        // A Classic bot's aim error (direction offsets only, no origin offset): not a camera ray, the eye after the move as before move fire.
-        var (_, botAfter, botShot, _) = RunWorld(On, sc, (input, p) => input with { ShotYawOffset = 0.01f, ShotPitchOffset = -0.005f }, out _);
+        // barrel-shots-1213: the shot leaves the muzzle of the body as it stood before the move (MoveFire.AimedFrom); who it hits is still decided along the camera ray from `start`.
+        var from = MoveFire.AimedFrom(pre, after, sent, On);
+        Assert.Equal(pre.Position, from.Position);
+        var muzzle = BarrelShots.Muzzle(from, sent.Sanitized().Yaw, sent.Sanitized().Pitch, On)!.Value;
+        output.WriteLine($"{name}: the body moved {moved:F3} m on the shot tick; the origin is {Vector3.Distance(shot.Origin, muzzle) * 100f:F3} cm from the pre-move muzzle (camera ray's point {start})");
+        Assert.True(Vector3.Distance(shot.Origin, muzzle) < 1e-3f, $"{name}: origin {shot.Origin} against {muzzle}");
+        Assert.True(Angle(shot.End - shot.Origin, MoveFire.ShotRay(pre, after, sent, On).Direction) < 1e-3f);   // the direction: the client's own-shot ray (prediction = server)
+        // A Classic bot's aim error (direction offsets only, no origin offset): not a camera ray, the muzzle after the move as before move fire.
+        var (_, botAfter, botShot, botSent) = RunWorld(On, sc, (input, p) => input with { ShotYawOffset = 0.01f, ShotPitchOffset = -0.005f }, out _);
         Assert.False(MoveFire.Converged(new PlayerInput(0, 0f, 0f, 0f, N) with { ShotYawOffset = 0.01f, ShotPitchOffset = -0.005f }));
-        Assert.True(Vector3.Distance(botShot.Origin, Combat.EyePosition(botAfter, On)) < 1e-4f, $"{name}: the bot's shot left from {botShot.Origin}, not the eye after the move");
-        // An input with no shot offsets at all: the eye after the move.
-        var (_, plainAfter, plainShot, _) = RunWorld(On, sc, (input, p) => input, out _);
-        Assert.True(Vector3.Distance(plainShot.Origin, Combat.EyePosition(plainAfter, On)) < 1e-4f);
+        Assert.True(Vector3.Distance(botShot.Origin, BarrelShots.Muzzle(botAfter, botSent.Sanitized().Yaw, botSent.Sanitized().Pitch, On)!.Value) < 1e-4f, $"{name}: the bot's shot left from {botShot.Origin}, not the muzzle after the move");
+        // An input with no shot offsets at all: the muzzle after the move.
+        var (_, plainAfter, plainShot, plainSent) = RunWorld(On, sc, (input, p) => input, out _);
+        Assert.True(Vector3.Distance(plainShot.Origin, BarrelShots.Muzzle(plainAfter, plainSent.Sanitized().Yaw, plainSent.Sanitized().Pitch, On)!.Value) < 1e-4f);
     }
 
     [Fact]
@@ -199,8 +220,8 @@ public class MoveFireReviewTests(ITestOutputHelper output)
         // --old-move-fire: the sprint pull and the flight fire under item 1 too; their converged shot leaves from the camera ray's point carried by the tick's move (the eye after the move).
         foreach (var sc in Scenarios().Where(s => s.Name is "sprint pull" or "flight"))
         {
-            var (pre, after, shot, _) = RunWorld(Item1, sc, (input, p) => Converge(input, p, Item1, out _, out _), out var start);
-            var carried = start + (after.Position - pre.Position);
+            var (pre, after, shot, sent) = RunWorld(Item1, sc, (input, p) => Converge(input, p, Item1, out _, out _), out var start);
+            var carried = BarrelShots.Muzzle(after, sent.Sanitized().Yaw, sent.Sanitized().Pitch, Item1)!.Value;   // barrel-shots-1213: the muzzle of the body after the move
             Assert.True(Vector3.Distance(shot.Origin, carried) < 1e-3f, $"{sc.Name}: {shot.Origin} against {carried}");
         }
     }

@@ -29,6 +29,7 @@ public sealed partial class ClassicBotBrain
     /// </summary>
     bool BotSees(PlayerState me, PlayerState target)
     {
+        if (BarrelNoLine(target)) return false;   // barrel-shots-1213 review S1: given up after a long blocked-barrel hold (ClassicBotBrain.BarrelHold.cs)
         if (_client?.Collision is not { } world) return true;
         var from = me.Position + new System.Numerics.Vector3(0, 0, _config!.EyeHeight);
         var to = target.Position + new System.Numerics.Vector3(0, 0, AimHeightOf(target));
