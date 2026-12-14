@@ -15,7 +15,7 @@ namespace SmClient;
 /// **ours** (no install smoke texture or sound is used yet: a *placeholder demonstration* of the owner's "obscuring cloud"):
 /// <list type="bullet">
 /// <item>The cloud list (envelope tag 54, kind 2) replaces the last one; each cloud is drawn at the server tick the others are shown at (the newest snapshot less the interpolation delay) with
-/// <see cref="SmokeRules"/>' size and opacity. At full opacity a depth-writing sphere covers the sight core. The outer shell feathers at the rim and thins with the cloud.
+/// <see cref="SmokeRules"/>' size and opacity. At full opacity the analytic sight core writes depth. The outer shell feathers at the rim and thins with the cloud.
 /// Forward+ integrates a rolling density field under map lights. The fallback uses <see cref="SmokePuffs"/> soft billboards. A camera inside sees a grey screen whose opacity follows its depth.</item>
 /// <item>The detonation: no frag blast, sound or placeholder sphere (<c>ExtrasDetonationFx</c>), but a generated pop and hiss at the point.</item>
 /// <item>An enemy under the crosshair whose head the camera sees only through a cloud's core gets no red crosshair, name or bar (<c>ExtrasFoeHidden</c>; allies keep their markers).</item>
@@ -144,15 +144,19 @@ public partial class NetworkView
             bool insideCore = cameraLocal.LengthSquared() <= AddedEquipmentRules.SmokeCoreFraction * AddedEquipmentRules.SmokeCoreFraction;
             // The opaque pass contributes depth only while the core is fully active. The camera overlay owns the view from inside it.
             look.Core.Visible = opacity >= 1f && !insideCore;
-            look.Core.Scale = Vector3.One * (look.Puffs is null ? radius : radius * AddedEquipmentRules.SmokeCoreFraction);
+            var scale = Vector3.One * radius;
+            look.Core.Scale = scale;
             look.Shell.Visible = !insideCore;
-            look.Shell.Scale = Vector3.One * radius;
+            look.Shell.Scale = scale;
+            float cameraOpacity = camera is { } c ? SmokeRules.Inside(cloud, c, tick, rate) : 0f;
+            screen = MathF.Max(screen, cameraOpacity);
             look.ShellMaterial.SetShaderParameter("opacity", opacity);
+            look.ShellMaterial.SetShaderParameter("screen_opacity", cameraOpacity);
             var localEye = new Vector3(cameraLocal.X, cameraLocal.Y, cameraLocal.Z);
+            look.CoreMaterial.SetShaderParameter("eye", localEye);
             look.ShellMaterial.SetShaderParameter("eye", localEye);
             if (look.Puffs is null)
             {
-                look.CoreMaterial.SetShaderParameter("eye", localEye);
                 look.ShellMaterial.SetShaderParameter("age", age);
                 look.ShellMaterial.SetShaderParameter("radius", radius);
             }
@@ -164,7 +168,6 @@ public partial class NetworkView
                 look.Puffs.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * size), new Vector3(at.X, at.Y, at.Z)));
                 look.Puffs.SetInstanceColor(i, new Color(SmokePuffTint, opacity * (0.25f + 0.12f * MathF.Sin(look.PuffPhase[i]))));
             }
-            if (camera is { } c) screen = MathF.Max(screen, SmokeRules.Inside(cloud, c, tick, rate));
         }
         SmokeScreenFrame(screen);
     }
@@ -205,7 +208,8 @@ public partial class NetworkView
     SmokeLook NewSmokeLook(SmokeCloud cloud)
     {
         if (_smokeRoot is null) { _smokeRoot = new Node3D { Name = "SmokeClouds" }; _gameSpace!.AddChild(_smokeRoot); }
-        _smokeSphere ??= new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 32, Rings = 16 };
+        // Enclose the analytic outer sphere so the back-face proxy still covers its grazing rays.
+        _smokeSphere ??= new SphereMesh { Radius = 1.02f, Height = 2.04f, RadialSegments = 32, Rings = 16 };
         float seed = (cloud.Id * 7.31f) % 97f;
         ShaderMaterial Material(Shader shader)
         {
@@ -215,18 +219,12 @@ public partial class NetworkView
             return material;
         }
         bool volume = SmokeVolumeOn;
-        var coreMaterial = volume
-            ? new ShaderMaterial { Shader = _smokeVolumeCoreShader ??= new Shader { Code = SmokeVolumeCoreCode } }
-            : Material(_smokeCoreShader ??= new Shader { Code = SmokeCoreCode });
+        var coreMaterial = Material(_smokeCoreShader ??= new Shader { Code = SmokeCoreCode });
         var shellShader = volume ? (_smokeVolumeShader ??= new Shader { Code = SmokeVolumeCode })
             : (_smokeShellShader ??= new Shader { Code = SmokeShellCode });
         var shellMaterial = Material(shellShader);
-        if (volume)
-        {
-            coreMaterial.SetShaderParameter("tint", SmokeTint);
-            coreMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
-            UseSmokeVolume(shellMaterial, cloud);
-        }
+        if (volume) UseSmokeVolume(shellMaterial, cloud);
+        coreMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         shellMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         var root = new Node3D { Name = $"Smoke{cloud.Id}", Position = new Vector3(cloud.Centre.X, cloud.Centre.Y, cloud.Centre.Z) };   // game space (the parent turns it)
         var core = new MeshInstance3D
@@ -276,14 +274,16 @@ public partial class NetworkView
     const string SmokeNoiseCode = """
         uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
         uniform float seed = 0.0;
-        varying vec3 local_pos;
         float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float noise3(vec3 x) {
             vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
                        mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
         }
-        void vertex() { local_pos = VERTEX; }
+        vec3 colour_sample(vec3 ray, float along, float outer_half) {
+            return eye + ray * max(0.0, along - 0.42 * outer_half);
+        }
+
         float density_noise(vec3 p) {
             vec3 bend = vec3(sin(p.y * 4.0 + p.z * 2.0), cos(p.z * 4.0 + p.x * 2.0), sin(p.x * 3.0 + p.y * 3.0)) * 0.13;
             float broad = noise3((p + bend) * 3.2 + vec3(seed, seed * 0.5, -TIME * 0.16));
@@ -299,35 +299,57 @@ public partial class NetworkView
     // No ALPHA output routes the core through the opaque pass, with depth for later transparent geometry and effects.
     const string SmokeCoreCode = """
         shader_type spatial;
-        render_mode cull_disabled, unshaded;
-        """ + "\n" + SmokeNoiseCode + "\n" + """
+        render_mode cull_front, unshaded;
+        """ + "\n" + SmokeRayCode + "\n" + SmokeNoiseCode + "\n" + """
         void fragment() {
-            ALBEDO = smoke_colour(local_pos, density_noise(local_pos));
+            vec3 ray = normalize(local_pos - eye);
+            float impact_squared = ray_impact_squared(ray);
+            if (impact_squared >= core_fraction * core_fraction) discard;
+            float along = -dot(eye, ray);
+            float entry = core_entry(along, impact_squared);
+            if (entry < 0.0) discard;
+            DEPTH = projected_depth(PROJECTION_MATRIX * (VIEW_MATRIX * MODEL_MATRIX), eye + ray * entry);
+        #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+            vec3 p = colour_sample(ray, along, sqrt(1.0 - impact_squared));
+            ALBEDO = smoke_colour(p, density_noise(p));
+        #else
+            ALBEDO = tint * 0.72;
+        #endif
         }
         """;
 
     const string SmokeShellCode = """
         shader_type spatial;
-        render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+        render_mode blend_mix, depth_draw_never, cull_front, unshaded;
         uniform float opacity = 1.0;
-        uniform float core_fraction;
-        uniform vec3 eye;
-        """ + "\n" + SmokeNoiseCode + "\n" + """
+        """ + "\n" + SmokeRayCode + "\n" + SmokeBlendCode + "\n" + SmokeNoiseCode + "\n" + """
         void fragment() {
-            // A single face gives the same opacity curve at the end of the cloud as the camera overlay.
-            if (FRONT_FACING == (dot(eye, eye) < 1.0)) discard;
             vec3 ray = normalize(local_pos - eye);
-            float along = max(0.0, -dot(eye, ray));
-            vec3 perpendicular = eye + ray * along;
-            float impact_squared = dot(perpendicular, perpendicular);
-            float half_span = sqrt(max(0.0, 1.0 - impact_squared));
-            vec3 p = eye + ray * max(0.0, along - 0.42 * half_span);
+            float impact_squared = ray_impact_squared(ray);
+            if (impact_squared >= 1.0) discard;
+            float along = -dot(eye, ray);
+            float outer_half = sqrt(1.0 - impact_squared);
+            if (along + outer_half <= 0.0) discard;
+            float entry = core_entry(along, impact_squared);
+            bool intersects_core = impact_squared < core_fraction * core_fraction && entry >= 0.0;
+            if (intersects_core && opacity >= 1.0) discard; // The opaque pass already draws these pixels.
+            vec3 p = colour_sample(ray, along, outer_half);
             float density = density_noise(p);
-            float reach = mix(0.92, 1.0, smoothstep(0.2, 0.8, density));
-            // Full coverage meets the depth-writing core. Only the translucent part of the edge varies.
-            float feather = 1.0 - smoothstep(core_fraction, reach, sqrt(impact_squared));
+            float coverage = 1.0;
+            if (!intersects_core) {
+                float reach = mix(0.92, 1.0, smoothstep(0.2, 0.8, density));
+                float closest = along >= 0.0 ? sqrt(impact_squared) : length(eye);
+                coverage = 1.0 - smoothstep(core_fraction, reach, closest);
+                entry = max(0.0, along - sqrt(max(0.0, reach * reach - impact_squared)));
+            }
+
+            float alpha = alpha_before_overlay(opacity * coverage);
+            if (alpha <= 0.001) discard;
+            // Rasterize the far face for rays from within the rim and depth-test at the visible
+            // entry. Hardware clips to nearer surfaces without a depth texture or a depth write.
+            DEPTH = projected_depth(PROJECTION_MATRIX * (VIEW_MATRIX * MODEL_MATRIX), eye + ray * entry);
             ALBEDO = smoke_colour(p, density);
-            ALPHA = opacity * feather;
+            ALPHA = alpha;
         }
         """;
 
