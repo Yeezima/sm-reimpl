@@ -62,6 +62,15 @@ public sealed class SoundEmitter
     /// other voice's player at the cap (use it with <see cref="Group"/> null). False everywhere else.
     /// </summary>
     public bool Threat;
+    /// <summary>
+    /// grenade-reliability-1214 (every mode): a grenade's own loop (<c>NetworkView.SoundProjectiles</c>; rules in <see cref="KeptLoopRules"/>). Its voices are never stolen by another sound, take no part in the
+    /// instance limits (neither as a newcomer nor as a victim of another sound's limit) and wait up to <see cref="KeptLoopRules.MaxLate"/> for their decode; at the cap
+    /// it takes a player from the lowest-priority voice whatever its own priority. Under Classic PvP's always-start pool (every new sound starts) it is never the voice cut at a full pool
+    /// (<see cref="EndingVictim"/> passes over it). Its range is the data's as for every voice: an infinite loop (loop count 0) waits virtual past its attenuation, any other voice (the frag trails' one-shot
+    /// picks of their continuous containers) is culled when it starts out of range, reported <see cref="KeptVoiceFate.OutOfRange"/>, and the container's next pick tries again. False everywhere else (and with
+    /// <c>--old-grenade-reliability</c>).
+    /// </summary>
+    public bool KeepLoop;
     /// <summary>musou/soundscape-tuning (Musou Mode only): the far war's emitters; their voices take <see cref="SoundSystem.BackgroundDb"/> (the duck under close combat). False everywhere else.</summary>
     public bool Background;
     /// <summary>weather W5 (Warfront only): a live extra gain (dB, 0 or negative) and low-pass (Wwise 0..100 units, 0 or more) added to this emitter's voices every frame: the battle's wind bed under a roof. 0 everywhere else, so nothing else changes.</summary>
@@ -1150,7 +1159,7 @@ public partial class SoundSystem : Node
             if (p.Due > _now) continue;
             if (!_streams.TryGetValue(p.Voice.WemId, out var stream))
             {
-                if (_now - p.Due > MaxLate) { Late++; _pending.RemoveAt(i--); FreeSpeech(p.Event, p.Emitter); Audit?.Resolve(p.Call, VoiceFate.Late, _now, p.Event); }
+                if (_now - p.Due > KeptLoopRules.LateLimit(p.Emitter.KeepLoop, MaxLate)) { Late++; _pending.RemoveAt(i--); FreeSpeech(p.Event, p.Emitter); Audit?.Resolve(p.Call, VoiceFate.Late, _now, p.Event); if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, KeptVoiceFate.Late); }   // grenade-reliability-1214: a kept loop waits longer
                 continue;
             }
             _pending.RemoveAt(i--);
@@ -1199,6 +1208,7 @@ public partial class SoundSystem : Node
         if (!Audible(a))
         {
             if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; if (!v.Is3D) ThresholdCulls++; FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.OutOfRange); }
+            if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, KeptLoopRules.Unstarted(v.LoopCount == 0, audible: false));   // review N2: a far start is out of range, not failed
             return;
         }
         // Only a voice that will really start takes part in the instance limits (an inaudible one must not evict an audible one).
@@ -1206,11 +1216,13 @@ public partial class SoundSystem : Node
         if (!Acquire(a))
         {
             if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.StealFail); }
+            if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, KeptLoopRules.Unstarted(v.LoopCount == 0, audible: true));
             return;
         }
         _active.Add(a);
         VoicesStarted++;
         Tally(a);
+        if (p.Emitter.KeepLoop) KeptLoopNote?.Invoke(p.Emitter, p.Event, KeptVoiceFate.Started);   // grenade-reliability-1214: the per-loop log
         if (Coverage is not null) _unstarted.Remove(a.Call);   // Fable recheck 2 R4: the call got a voice
         if (Coverage is not null && a.Call > _lastProbedCall) { _lastProbedCall = a.Call; a.ProbeAt = _now + DamageCoverage.ProbeAfter; a.ProbeStart = a.Effective; }   // sounds-bubble-1213 A0: the call's first voice
         if (IsSpeech(p.Event)) _speechUntil[p.Emitter.Id] = _now + _catalog.Duration(v.WemId) / Math.Max(0.05f, v.PitchScale);   // the line is heard from now
@@ -1339,6 +1351,8 @@ public partial class SoundSystem : Node
     /// <see cref="SoundPool.Classic2D"/> flat voices. Set per frame by the view; <c>--old-sound-pool</c> (the round-3 rules) and <c>--main-sound-pool</c> (main's) turn it off.
     /// </summary>
     public bool AlwaysStart { get; set; }
+    /// <summary>grenade-reliability-1214: told what became of each voice of a kept grenade loop (<see cref="SoundEmitter.KeepLoop"/>): the per-loop log of the counted runs. Null: nothing.</summary>
+    public Action<SoundEmitter, string, KeptVoiceFate>? KeptLoopNote { get; set; }
     /// <summary><c>--old-sound-pool</c> (restore switch): Classic PvP keeps the 48-voice pool, the data's instance limits with the audibility ranking and young shield, and the round-3 steal rules (candidate ec64365f).</summary>
     public static readonly bool OldSoundPool = OS.GetCmdlineUserArgs().Contains("--old-sound-pool");
     /// <summary><c>--main-sound-pool</c> (restore switch): Classic PvP takes main's pool rules (48 voices, the data's instance limits by age, main's steal; none of this batch's limit or steal rules).</summary>
@@ -1361,16 +1375,14 @@ public partial class SoundSystem : Node
     /// </summary>
     Active? EndingVictim(bool positioned)
     {
-        Active? best = null; float bestLeft = float.PositiveInfinity; bool bestShielded = true;
-        foreach (var x in _active)
+        var pick = new EndingPick();   // grenade-reliability-1214: engine-free and tested (src/SmContent/KeptLoopRules.cs); a kept grenade loop is never the one cut
+        for (int i = 0; i < _active.Count; i++)
         {
+            var x = _active[i];
             if (x.Player is null || x.Voice.Is3D != positioned) continue;
-            bool shielded = Unstealable(x);
-            float left = TimeLeft(x);
-            if (best is null || (bestShielded && !shielded) || (shielded == bestShielded && (SoundPool.Earlier(left, x.Started, bestLeft, best.Started, _now))))
-            { best = x; bestLeft = left; bestShielded = shielded; }
+            pick.Offer(i, x.Emitter.KeepLoop, Shielded(x), TimeLeft(x), x.Started, _now);
         }
-        return best;
+        return pick.Best >= 0 ? _active[pick.Best] : null;
     }
 
     /// <summary>The always-start pool line (with <c>--sound-hit-audit</c>).</summary>
@@ -1412,17 +1424,17 @@ public partial class SoundSystem : Node
     /// </summary>
     bool ApplyInstanceLimits(Active a)
     {
-        if ((OldSoundStart ? a.Voice.Chain.All(n => n.Limit is null) : NoLimits(a.Voice.Chain)) || Shielded(a)) return true;   // musou/audio-pass: protected voices take no part in the instance limits
+        if ((OldSoundStart ? a.Voice.Chain.All(n => n.Limit is null) : NoLimits(a.Voice.Chain)) || !KeptLoopRules.Limited(true, Shielded(a), a.Emitter.KeepLoop)) return true;   // musou/audio-pass: protected voices take no part in the instance limits
         // sound/classic-soundscape: another source's limit does not kill a protected movement voice (only the same emitter's own next step cuts its previous tail, as in the data).
         List<InstanceLimiter.Playing> playing;
-        if (OldSoundStart) playing = _active.Where(x => x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))).Select(x => new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x), (float)(_now - x.Started))).ToList();
+        if (OldSoundStart) playing = _active.Where(x => x.FadeUntil <= 0 && KeptLoopRules.OnLimitList(x.Emitter.KeepLoop) && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))).Select(x => new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x), (float)(_now - x.Started))).ToList();
         else
         {
             // perf-fx-sound S2: the same list in the same order, in one reused list (Decide reads it and keeps nothing of it).
             playing = _limitPlaying;
             playing.Clear();
             foreach (var x in _active)
-                if (x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))) playing.Add(new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x), (float)(_now - x.Started)));
+                if (x.FadeUntil <= 0 && KeptLoopRules.OnLimitList(x.Emitter.KeepLoop) && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))) playing.Add(new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain, LimitLevel(x), (float)(_now - x.Started)));
         }
         // sounds-bubble-1213 A1: ranked by audibility at the listener (the quietest goes), the data's age rule for ties; --old-instance-limits: by age alone.
         var decision = InstanceLimiter.Decide(a.Voice.Chain, a.Emitter.Id, a.PostId, playing, OldInstanceLimits || !ClassicSteal ? null : NewcomerLevel(a));   // Fable recheck 2 R3: the audibility ranking in Classic PvP only
@@ -1744,7 +1756,7 @@ public partial class SoundSystem : Node
     static bool Shielded(Active a) => a.Emitter.ProtectGun || a.Emitter.Threat || FullVoice(a);
 
     /// <summary>The own character's line (musou/audio-pass).</summary>
-    static bool Unstealable(Active a) => Shielded(a);
+    static bool Unstealable(Active a) => KeptLoopRules.Unstealable(Shielded(a), a.Emitter.KeepLoop);   // grenade-reliability-1214: a kept grenade loop
 
     /// <summary>sound/classic-soundscape: another player's footstep or movement action (<see cref="ClassicSoundscape.IsProtected"/>) is held against stealing and other sources' instance limits.</summary>
     bool ScapeProtected(Active a) => ClassicSoundscape.Holds(Scape, a.Emitter.Own, a.Offset.Scape, 0);
@@ -1773,7 +1785,7 @@ public partial class SoundSystem : Node
             if (a.Player is null)
             {
                 if (a.FadeUntil > 0) { Release(a); continue; }
-                if (Audible(a) && Acquire(a, revive: true)) Revived++;
+                if (Audible(a) && Acquire(a, revive: true)) { Revived++; if (a.Emitter.KeepLoop) KeptLoopNote?.Invoke(a.Emitter, a.Event, KeptVoiceFate.Revived); }
                 continue;
             }
             bool playing = a.Player is AudioStreamPlayer3D p3 ? p3.Playing : ((AudioStreamPlayer)a.Player).Playing;
