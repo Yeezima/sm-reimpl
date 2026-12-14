@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5189 spec table rows: **3932 tagged**, 822 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 977 rows of the changes document.
+Scanned 5197 spec table rows: **3939 tagged**, 822 not tagged (read from data with high confidence), 436 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 980 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 608 | 533 | 474 | 145 | 12 |
+| Movement (critical) | 615 | 540 | 480 | 145 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,15 +53,15 @@ Scanned 5189 spec table rows: **3932 tagged**, 822 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3932** | 3596 | 2621 | 1170 | 37 |
+| **All areas** | **3939** | 3603 | 2627 | 1170 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2654 |
-| confidence: medium | 1325 |
-| confidence: low | 1182 |
+| kind: ours | 2661 |
+| confidence: medium | 1330 |
+| confidence: low | 1183 |
 | notes: ours | 518 |
 | kind: interpretation | 496 |
 | notes: estimate | 474 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (608)
+### Movement (gameplay-critical) (615)
 
 *Spec section: Extracted parameters*
 
@@ -416,6 +416,18 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-8315E820` | Fallen screen: footer | the Classic footer (divider, Small): "A BROTHER CAN REVIVE YOU" while downed (no key); "WATCHING" with the watched name in the kit's pale-gold value colour ("THE SQUAD" before the server names one), then the painted key cap F + "NEXT VIEW" while spectating | kind: ours | owner 2026-12-01 (hint style B, the footer lines) | Fallen screen: footer: compare with SM1 by feel or video. Ours: the Classic footer (divider, Small): "A BROTHER CAN REVIVE YOU" while… | ☐ |
 | `R-33E934B6` | Fallen screen: fade | the Classic fade rule on its own layer (canvas layer 126; 10 since bug batch 10, under the fallen screen, which moved into the death screen's layer 11, and under the squad panel (15, a menu, since the bug batch 10 review), the progression layer with its… (s) | kind: ours | owner 2026-12-01 ("Warfront fade before the landing-zone return; none for a revive in place") | Fallen screen: fade: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the Classic fade rule on its own layer (canvas layer 126; 10 since… | ☐ |
 | `R-9191B1BB` | Fallen screen: neighbours | while it is up the squad line and its feed (top left, where the panel is) are hidden, the battle banner sits at y 390 (under the countdown), and the leader-change line and the LEVEL N banner at y 310 (design space) (virtual units) | kind: ours | ours (no overlapping text) | Fallen screen: neighbours: compare with SM1 by feel or video. Ours: while it is up the squad line and its feed (top left, where the panel… | ☐ |
+
+*Spec section: Grenade reliability (grenade-reliability-1214, branch `claude/grenade-reliability-1214`, 2026-12-14; client and server, every mode and profile; no wire format, protocol or config-hash change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-311CEE40` | Grenades | a thrown item whose wargear names a grenade (frag and blind grenades of both sides) or the Ork stikkbomb; not the melta bomb, the stimpack or Musou's charges | kind: ours | owner 2026-12-14 ("every grenade gets the looping sound and glow") | Grenades: compare with SM1 by feel or video. Ours: a thrown item whose wargear names a grenade (frag and blind grenades… | ☐ |
+| `R-E3FF5B18` | Grenade loop kept | a grenade's own lifetime sounds (`play_frag_grenade_trail_mp`, `play_ch_frag_grenade_trail`, the stikkbomb's `play_or_grenade*`) are posted on every grenade, their "only if on player" bindings included; their voices are never stolen at the voice cap (48… | kind: ours; confidence: medium | owner 2026-12-14 ("Only fix the loop") | Grenade loop kept: compare with SM1 by feel or video. Ours: a grenade's own lifetime sounds (play_frag_grenade_trail_mp… | ☐ |
+| `R-830CD910` | Grenade glow | a camera-facing additive dot 0.5 m across (radial fall-off) and an omni light of its own (range 2 m, energy 1.2, no shadow) at the grenade's drawn place, made outside the effect player's 160-effect cap and its 6-light pool, so nothing refuses it (m, Godot light energy) | kind: ours; confidence: medium | owner 2026-12-14 ("the colored glow always needs to show") | Grenade glow: compare with SM1 by feel or video. Ours: a camera-facing additive dot 0.5 m across (radial fall-off) and an… | ☐ |
+| `R-2B9FA1F8` | Grenade glow colours | by the item's side (its wargear: `csm_` Chaos, the Ork Boy's stikkbomb Ork, every other one loyalist; no thrower inference): loyalist red (1.0, 0.16, 0.08), Chaos purple (0.72, 0.22, 1.0), Ork green (0.35, 1.0, 0.18); tunable (linear RGB 0..1) | kind: ours; confidence: medium | owner 2026-12-14 (red, purple); brief (green) | Grenade glow colours: compare with SM1 by feel or video. Ours: by the item's side (its wargear: csm_ Chaos, the Ork Boy's stikkbomb… | ☐ |
+| `R-C752D694` | Grenade data trail retry | the data trail (`frag_grenade_innate` and the like) stays; when the effect cap refuses all of a grenade's trail effects it is tried again every 0.25 s while the grenade lives (s) | kind: ours; confidence: medium | brief item 2 | Grenade data trail retry: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data trail (frag_grenade_innate and the like) stays; when the… | ☐ |
+| `R-698249B3` | Blast while dead | the blast's effects and sound play whatever the own player's life state (nothing gates them; the listener is the camera, the death camera included); the blast's own victim sounds (`play_big_damage_grenade`, `play_grenade_damage_smack`) count the own player… (s) | kind: ours; confidence: medium | owner 2026-12-14 ("even if the blast killed me or i died recently") | Blast while dead: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the blast's effects and sound play whatever the own player's life… | ☐ |
+| `R-4C03D7E0` | Grenade icon placement (prepared, not drawn) | within the blast radius + 5 m of the player, any team; on the grenade's projected place, or stuck to the screen edge (a margin inside it) in the grenade's direction when off screen or behind the camera (mirrored projection; straight behind: bottom centre) (m, screen px) | kind: ours; confidence: low | brief item 3 (mockup pending) | Grenade icon placement (prepared, not drawn): compare with SM1 by feel or video. Ours: within the blast radius + 5 m of the player, any team; on the… | ☐ |
 
 *Spec section: Added content: Hit signature — the readable treatment and the armour crunch (Classic Extended only; client only; --old-hit-signature, --old-armour-crunch)*
 
@@ -7041,6 +7053,9 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-BD6C406A` | Classic death screen: the mouse (batch 4, 2026-12-05; Classic PvP, Faithful and Extended; client only) | Unknown how the original's mouse behaved while dead; its spawn rows carry a hit area (`hitarea_mc`, names only), so they were likely clickable | The owner's decision: "press spacebar to toggle mouse movement in the death screen, default to mouse being shown, space bar to orbit with mouse". The cursor shows while the screen is up; a click on a row picks it as the keys do; Space captures the mouse to orbit the death camera and frees it again; a hint under the… | Owner 2026-12-05; spec "Classic death screen: the mouse (batch 4)" | Classic death screen: the mouse (batch 4, 2026-12-05…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-53240A92` | No loadout confirmation on the death screen (death screen redesign M1) | Not known (our own picker) | The "[class] accepted: applies when you respawn" line, "Sending your loadout...", the emblem-uploading note and the 4 s "You are now playing X" line are gone with nothing in their place; loadout problems still show as one light-red line in the panel's footer (after the respawn alone, for up to 8 s); the loadout and… | Owner 2026-12-01 (brief item 3; card "No confirmation"; hint style B); spec "Death screen" | No loadout confirmation on the death screen (death screen…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-D8007520` | Warfront fallen screen (death screen redesign M5, 2026-12-01; Warfront, added content) | No original counterpart (Warfront is ours) | While downed or spectating, FALLEN with the revive window or the wait for the return, and a panel in the Classic death screen's frame: NEAREST AID, SQUAD, BROTHERS, BATTLE, IF ALL FALL, KEPT; footer hints; a fade before the landing-zone return (none for a revive in place); replaces the "DOWN 12 S" label and the… | ours (owner-approved 2026-12-01) | Warfront fallen screen (death screen redesign M5…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-A262817E` | Grenade loop never dropped (grenade-reliability-1214; every mode and profile; `--old-grenade-reliability` restores) | The grenade's lifetime loop is an ordinary sound: other sounds may take its voice at the cap, instance limits may cut it, and its "only if on player" bindings play only on the player | Every grenade's own loop plays (those bindings too) and is kept: never stolen, never cut by instance limits, takes a voice at the cap whatever its priority (ours); no tick sound added | Owner 2026-12-14 ("Only fix the loop"); spec "Grenade reliability" | Grenade loop never dropped (grenade-reliability-1214; every…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-E726A8BC` | Coloured grenade glow (grenade-reliability-1214; every mode and profile; `--old-grenade-reliability` restores) | Only the data's trail effect (`frag_grenade_innate`), which the effect cap could refuse | A glow dot and a small light of its own on every grenade, outside the effect cap: loyalist red, Chaos purple, Ork green (colours, size and light ours); the data trail stays and is retried when refused | Owner 2026-12-14 ("the colored glow always needs to show. red for loyalist, purple for chaos grenades"); spec "Grenade reliability" | Coloured grenade glow (grenade-reliability-1214; every mode…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-90A8FDF6` | Grenade blasts always arrive (grenade-reliability-1214; server; `--old-grenade-reliability` restores) | Peer-hosted original: not known; ours before: a detonation was in the snapshots of 3 ticks only, so a client that lost them never saw or heard it | A thrown item's detonation stays 0.5 s on the wire (each drawn once); the blast plays while the player is dead, and its victim sounds count him within 1.5 s of his death (ours) | Owner 2026-12-14 ("see and hear the explosion as the grenade goes off always, even if the blast killed me"); spec "Grenade reliability" | Grenade blasts always arrive (grenade-reliability-1214…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 
 ### Our choices where the original is unknown
 
@@ -7863,6 +7878,7 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-6CD98EDA` | What the client gets for the death view | Death and ragdoll (M23; protocol 15) |
 | `R-4CF6F47D` | KillInfo wire (M4) | Death screen (death screen redesign M1 to M4 and M3b, lead 43, 2026-12-01; Classic PvP, Faithful and Extended; M1 to M3 client only; M4 protocol 96, no config-hash change; M3b a config-hash change) |
 | `R-41F399DF` | Snapshot budget (protocol 16; 17) | Weapon effects and shot events (M25a; protocol 16) |
+| `R-142FE1E5` | Grenade detonation on the wire | Grenade reliability (grenade-reliability-1214, branch `claude/grenade-reliability-1214`, 2026-12-14; client and server, every mode and profile; no wire format, protocol or config-hash change) |
 | `R-F49CFE2C` | Visible bullets: test aids | Effect rendering (M25b; client only, not simulated) |
 | `R-9BABF254` | No smoke: switch | Effect rendering (M25b; client only, not simulated) |
 | `R-498FA589` | No smoke: cost (measured) | Effect rendering (M25b; client only, not simulated) |

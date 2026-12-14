@@ -62,6 +62,11 @@ public sealed class SoundEmitter
     /// other voice's player at the cap (use it with <see cref="Group"/> null). False everywhere else.
     /// </summary>
     public bool Threat;
+    /// <summary>
+    /// grenade-reliability-1214 (every mode): a grenade's own loop (<c>NetworkView.SoundProjectiles</c>). Its voices are never stolen by another sound and take no part in the instance limits; at the cap
+    /// it takes a player from the lowest-priority voice whatever its own priority. Past its attenuation it waits virtual as every loop does. False everywhere else (and with <c>--old-grenade-reliability</c>).
+    /// </summary>
+    public bool KeepLoop;
     /// <summary>musou/soundscape-tuning (Musou Mode only): the far war's emitters; their voices take <see cref="SoundSystem.BackgroundDb"/> (the duck under close combat). False everywhere else.</summary>
     public bool Background;
     /// <summary>weather W5 (Warfront only): a live extra gain (dB, 0 or negative) and low-pass (Wwise 0..100 units, 0 or more) added to this emitter's voices every frame: the battle's wind bed under a roof. 0 everywhere else, so nothing else changes.</summary>
@@ -1181,7 +1186,7 @@ public partial class SoundSystem : Node
     /// </summary>
     bool ApplyInstanceLimits(Active a)
     {
-        if ((OldSoundStart ? a.Voice.Chain.All(n => n.Limit is null) : NoLimits(a.Voice.Chain)) || Shielded(a)) return true;   // musou/audio-pass: protected voices take no part in the instance limits
+        if ((OldSoundStart ? a.Voice.Chain.All(n => n.Limit is null) : NoLimits(a.Voice.Chain)) || Shielded(a) || a.Emitter.KeepLoop) return true;   // musou/audio-pass: protected voices take no part in the instance limits
         // sound/classic-soundscape: another source's limit does not kill a protected movement voice (only the same emitter's own next step cuts its previous tail, as in the data).
         List<InstanceLimiter.Playing> playing;
         if (OldSoundStart) playing = _active.Where(x => x.FadeUntil <= 0 && !(ScapeProtected(x) && !(ScapeProtected(a) && x.Emitter.Id == a.Emitter.Id))).Select(x => new InstanceLimiter.Playing(x.Handle, x.Emitter.Id, x.PostId, x.Voice.Chain)).ToList();
@@ -1469,7 +1474,7 @@ public partial class SoundSystem : Node
     static bool Shielded(Active a) => a.Emitter.ProtectGun || a.Emitter.Threat || FullVoice(a);
 
     /// <summary>The own character's line (musou/audio-pass).</summary>
-    static bool Unstealable(Active a) => Shielded(a);
+    static bool Unstealable(Active a) => Shielded(a) || a.Emitter.KeepLoop;   // grenade-reliability-1214: a kept grenade loop
 
     /// <summary>sound/classic-soundscape: another player's footstep or movement action (<see cref="ClassicSoundscape.IsProtected"/>) is held against stealing and other sources' instance limits.</summary>
     bool ScapeProtected(Active a) => ClassicSoundscape.Holds(Scape, a.Emitter.Own, a.Offset.Scape, 0);

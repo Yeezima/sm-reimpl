@@ -750,6 +750,7 @@ public sealed partial class GameServer
         foreach (var shot in World.LastShots) if (shot.Projectile == 0) _pendingShots.Add(shot);
         if (_pendingShots.Count > MaxPendingShots) _pendingShots.RemoveRange(0, _pendingShots.Count - MaxPendingShots);
         NotePickups();   // fidelity gap 1 (GameServer.Pickups.cs)
+        KeepThrownDetonationsTick();   // grenade-reliability-1214: thrown detonations stay on the wire longer (GameServer.GrenadeWire.cs)
         Stepped?.Invoke(World);
     }
 
@@ -919,7 +920,7 @@ public sealed partial class GameServer
             var prepared = _peers.Count > 1 && players.Length is > 0 and <= Protocol.MaxMatchPlayers
                 ? SharedOrNull("snapshot shared records", () => { PrepareHookForTests?.Invoke(); return Protocol.PrepareSnapshotPlayers(players); }) : null;
             // With at most one live projectile, distance cannot affect the ordering.
-            var sharedProjectiles = World.Projectiles.Count <= 1 ? SharedOrNull("snapshot shared projectiles", () => ProjectilesFor(World, Vector3.Zero)) : null;
+            var sharedProjectiles = World.Projectiles.Count <= 1 ? SharedOrNull("snapshot shared projectiles", () => WireProjectilesFor(Vector3.Zero)) : null;
             var match = MatchOf(World, PickedMap is not null);
             var points = PointsOf(World);
             foreach (var (connection, peer) in _peers)
@@ -960,7 +961,7 @@ public sealed partial class GameServer
         int lean = 0;
         ExtrasSnapshotRecords(peer.PlayerId, viewer, points.Length, ref records, ref lean);   // EXTRAS-HOOK (protocol 94): Warfront picks and orders its players for this recipient and sends its AI Marines lean
         var snapshot = new Snapshot(World.Tick, peer.LastAppliedFromClient, lead, records, Self: peer.PlayerId,
-            Projectiles: sharedProjectiles ?? ProjectilesFor(World, viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
+            Projectiles: sharedProjectiles ?? WireProjectilesFor(viewer), Match: match, Kills: kills, Points: points, Hits: peer.Spectator ? null : peer.Hits,
             Shots: ShotsFor(_pendingShots, peer.PlayerId, viewer, World.Tick), InputSlack: slack, Lean: lean);
         _transport.Send(connection, Protocol.WriteSnapshot(snapshot, prepared));
         if (kills.Length != 0 || peer.KillInfoTail.Count != 0) SendKillInfos(connection, peer);   // protocol 96: the victim's killer at the kill tick, with each snapshot carrying the entry and 3 more after its acknowledgement (GameServer.KillInfo.cs)

@@ -272,7 +272,7 @@ public partial class NetworkView
     /// <summary>Posts a binding's start event (unless it is for the local player only and this is not it) after its delay.</summary>
     SoundPlay? PostBinding(SoundBinding b, SoundEmitter e, bool own, string kind, float extraDelay = 0f, VoiceOffset extra = default)
     {
-        if (_sound is null || b.StartEvent.Length == 0 || (b.OnlyIfOnPlayer && !own)) return null;
+        if (_sound is null || b.StartEvent.Length == 0 || (b.OnlyIfOnPlayer && !own && !e.KeepLoop)) return null;   // grenade-reliability-1214: a kept grenade loop plays its "only if on player" bindings too
         // sound/classic-soundscape (owner 2026-11-13: "others louder, own as now"): the -3 dB footstep level stays for the own player only; others' posts carry a class (ranged, protected, panned).
         float gain = own || ClassicScape == ScapeMode.Old ? FootstepLevel.GainDb(b) : 0f;
         extra = extra.Plus(ScapeOffset(kind, own));
@@ -957,11 +957,18 @@ public partial class NetworkView
             _projectilePositions[q.Id] = pos;
             if (_projectileSounds.ContainsKey(q.Id)) continue;
             int id = q.Id;
-            var emitter = new SoundEmitter { Position = pos, Follow = () => _projectilePositions.TryGetValue(id, out var x) ? x : null, Label = $"projectile {id}" };
+            bool keep = ReliableGrenade(q);   // grenade-reliability-1214: a grenade's loop plays on every grenade and is kept (NetworkView.GrenadeReliability.cs)
+            var emitter = new SoundEmitter { Position = pos, Follow = () => _projectilePositions.TryGetValue(id, out var x) ? x : null, Label = $"projectile {id}", KeepLoop = keep };
             var file = ProjectileFile(q.Weapon, q.Stage, q.Thrown, q.Upgraded) is { } name ? _soundTriggers.File(name) : null;
             var trail = file?.Of("lifetime_action") ?? [];
             _projectileSounds[q.Id] = (emitter, trail);
-            PostAll(trail, emitter, false, "trail");
+            if (keep)
+            {
+                int voices = 0;
+                foreach (var b in trail) voices += PostBinding(b, emitter, false, "trail")?.Voices.Count ?? 0;
+                GrenadeLoopStarted(q, trail.Count, voices);
+            }
+            else PostAll(trail, emitter, false, "trail");
             // Someone else's projectile shot: its fire sound from where it first shows (not when it is near the own player
             // just after an own shot: the prediction already played that one).
             bool mine = _connectedFor - _lastOwnFireAt < 0.5 && System.Numerics.Vector3.Distance(q.Position, Combat.EyePosition(me, _config)) < 4f;
@@ -977,6 +984,7 @@ public partial class NetworkView
             _soundSchedule.Add((_connectedFor + 0.05, () => { if (_sound is { } snd) snd.StopEmitter(e); }));
             _projectileSounds.Remove(id);
             _projectilePositions.Remove(id);
+            GrenadeLoopStopped(id);   // grenade-reliability-1214: the per-client count
         }
     }
 

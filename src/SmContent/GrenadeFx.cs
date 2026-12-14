@@ -107,3 +107,71 @@ public static class GrenadeRules
     public static float Fade(float age, float? sinceLanded) =>
         age > MaxAge ? 0f : sinceLanded is { } l ? Math.Clamp(1f - l / LandedFade, 0f, 1f) : 1f;
 }
+
+/// <summary>Whose grenade it is by its wargear (grenade-reliability-1214): the glow colour's side.</summary>
+public enum GrenadeSide { Marine, Chaos, Ork }
+
+/// <summary>
+/// grenade-reliability-1214 (owner 2026-12-14: "the colored glow always needs to show. red for loyalist, purple for chaos grenades"; the approved brief adds green for Ork stikkbombs): the
+/// rules of the grenades' reliable glow, loop and icon placement. Engine-free; tested (<c>GrenadeReliabilityTests</c>). Every value is **ours** (spec "Grenade reliability").
+/// <para>
+/// The side comes from the thrown item's own wargear (<c>csm_</c> Chaos, the Ork Boy's <c>stikkbomb</c>, every other one loyalist), so no thrower inference is needed: the snapshot's projectile
+/// record names the item, and each side throws its own files.
+/// </para>
+/// </summary>
+public static class GrenadeReliability
+{
+    /// <summary>Whether a thrown item is a grenade (a frag or blind grenade of either side, the Ork stikkbomb): the items that get the glow and the kept loop. Not the melta bomb or Musou's charges.</summary>
+    public static bool IsGrenade(string wargear) =>
+        wargear.Contains("grenade", StringComparison.OrdinalIgnoreCase) || wargear.Contains("stikkbomb", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The side a thrown item belongs to by its wargear name.</summary>
+    public static GrenadeSide SideOf(string wargear) =>
+        wargear.Contains("stikk", StringComparison.OrdinalIgnoreCase) || wargear.StartsWith("ork", StringComparison.OrdinalIgnoreCase) || wargear.StartsWith("or_", StringComparison.OrdinalIgnoreCase) ? GrenadeSide.Ork
+        : wargear.StartsWith("csm_", StringComparison.OrdinalIgnoreCase) || wargear.Contains("chaos", StringComparison.OrdinalIgnoreCase) ? GrenadeSide.Chaos
+        : GrenadeSide.Marine;
+
+    /// <summary>The glow colours (linear 0..1 RGB; ours, tunable): loyalist red, Chaos purple, Ork green.</summary>
+    public static readonly (float R, float G, float B) MarineGlow = (1.0f, 0.16f, 0.08f), ChaosGlow = (0.72f, 0.22f, 1.0f), OrkGlow = (0.35f, 1.0f, 0.18f);
+
+    /// <summary>The glow colour of a side.</summary>
+    public static (float R, float G, float B) GlowColour(GrenadeSide side) => side switch
+    {
+        GrenadeSide.Chaos => ChaosGlow,
+        GrenadeSide.Ork => OrkGlow,
+        _ => MarineGlow,
+    };
+
+    /// <summary>The glow sprite's size in metres (a camera-facing additive dot round the grenade; ours).</summary>
+    public const float GlowSize = 0.5f;
+    /// <summary>The glow light's reach in metres and its energy (Godot light energy; ours). A plain light of its own, outside the effect player's cap and light pool.</summary>
+    public const float GlowLightRange = 2.0f, GlowLightEnergy = 1.2f;
+    /// <summary>Seconds between tries of a grenade's data trail the effect cap refused (ours).</summary>
+    public const float TrailRetrySeconds = 0.25f;
+
+    // ---- the icon's placement (item 3, prepared: the drawn look waits for the owner's approved mockup) ----
+
+    /// <summary>The icon shows for a grenade within its blast radius plus this many metres of the player (brief item 3: "blast radius + 5 m"; ours).</summary>
+    public const float IconMargin = 5f;
+
+    /// <summary>Whether a grenade <paramref name="distance"/> metres from the player with a blast of <paramref name="radius"/> metres shows the icon.</summary>
+    public static bool IconNear(float distance, float radius) => radius > 0f && distance <= radius + IconMargin;
+
+    /// <summary>
+    /// Where the icon sits on a <paramref name="width"/> x <paramref name="height"/> screen for a grenade the camera projects to (<paramref name="x"/>, <paramref name="y"/>) (pixels, y down), or
+    /// behind the camera (<paramref name="behind"/>: the projection is mirrored through the centre, so its direction is turned round). On screen and at least <paramref name="margin"/> pixels from
+    /// every edge: the point itself. Otherwise the point on the rectangle <paramref name="margin"/> pixels inside the edges, from the centre in the grenade's direction (<c>OnEdge</c>); a grenade
+    /// straight behind (no direction) sits at the bottom centre.
+    /// </summary>
+    public static (float X, float Y, bool OnEdge) IconAnchor(float x, float y, bool behind, float width, float height, float margin)
+    {
+        float cx = width * 0.5f, cy = height * 0.5f;
+        float hx = MathF.Max(1f, cx - margin), hy = MathF.Max(1f, cy - margin);
+        if (!behind && MathF.Abs(x - cx) <= hx && MathF.Abs(y - cy) <= hy) return (x, y, false);
+        float dx = x - cx, dy = y - cy;
+        if (behind) { dx = -dx; dy = -dy; }
+        if (!float.IsFinite(dx) || !float.IsFinite(dy) || (MathF.Abs(dx) < 1e-4f && MathF.Abs(dy) < 1e-4f)) return (cx, cy + hy, true);
+        float t = MathF.Min(MathF.Abs(dx) > 1e-6f ? hx / MathF.Abs(dx) : float.PositiveInfinity, MathF.Abs(dy) > 1e-6f ? hy / MathF.Abs(dy) : float.PositiveInfinity);
+        return (cx + dx * t, cy + dy * t, true);
+    }
+}

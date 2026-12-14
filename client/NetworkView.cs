@@ -897,6 +897,7 @@ public partial class NetworkView : Node3D
     void UpdateProjectiles()
     {
         if (_client is null || _config is null || _projectileRoot is null) return;
+        GrenadeReliabilityFrame();   // grenade-reliability-1214 (NetworkView.GrenadeReliability.cs)
         var live = _liveProjectiles;   // M40-T9: reused every frame
         live.Clear();
         foreach (var q in _frameProjectiles)   // fetched once per frame in HipFireOthers
@@ -923,7 +924,8 @@ public partial class NetworkView : Node3D
             if (node.MaterialOverride != material) node.MaterialOverride = material;
             var drawn = BarrelDrawn(q);   // fx/barrel-origin: leaves the barrel, joins the server's path within 3 m (NetworkView.Barrel.cs)
             node.Position = new Vector3(drawn.X, drawn.Y, drawn.Z);
-            GrenadeTumble(node, q, material is null);   // feel/grenades-quickdraw: a grenade model rolls with its travel (NetworkView.Grenades.cs)
+            GrenadeTumble(node, q, material is null);
+            GrenadeGlowFrame(q, node.Position);   // grenade-reliability-1214: the coloured glow no cap can refuse (NetworkView.GrenadeReliability.cs)   // feel/grenades-quickdraw: a grenade model rolls with its travel (NetworkView.Grenades.cs)
             // M25b: with the original trail drawing it, the placeholder ball stays only for grenades (their model is not drawn yet).
             Ph("projectiles: effects");
             bool trail = FxProjectile(q, ToGodot(drawn));
@@ -938,6 +940,7 @@ public partial class NetworkView : Node3D
             var node = _projectileNodes[id];
             node.Visible = false;
             GrenadeForget(id, node);
+            GrenadeGlowForget(id);   // grenade-reliability-1214
             FxProjectileGone(id);
             BarrelForget(id);
             _projectileNodes.Remove(id);
@@ -951,6 +954,7 @@ public partial class NetworkView : Node3D
             _detonationsSeen++;
             if (d.Stage > 0) _chargedDetonationsSeen++;
             if (d.Thrown) _thrownDetonationsSeen++;
+            GrenadeBlastSeen(d);   // grenade-reliability-1214: the per-client count, alive or dead (NetworkView.GrenadeReliability.cs)
             var weapon = !d.Thrown && d.Weapon >= 0 && d.Weapon < _config.Weapons.Count ? _config.Weapons[d.Weapon] : null;
             var spec = Shots.ProjectileOf(_config, d.Weapon, d.Stage, d.Thrown);
             var splashes = spec?.AllSplashes.ToList() ?? [];
