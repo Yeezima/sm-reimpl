@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using SmSim;
+
+namespace SmClient.Extras.Visuals;
+
+/// <summary>
+/// The enhanced look's live state (visuals-overhaul-1213): the style the client draws and the parts that are on, resolved from the stored settings
+/// (<see cref="VisualSettings"/>), the content profile and the renderer (<see cref="VisualStyleRules"/>). Resolved at each map load
+/// (<c>NetworkView.ExtrasMapLooking</c>) and on first use before that (the front end's viewport). Test aids (not saved): <c>--visual-style
+/// default|enhanced|classic</c> replaces the stored choice for the run; <c>--visuals-off &lt;parts&gt;</c> turns parts off (comma list of
+/// <see cref="VisualStyleRules.Word(VisualPart)"/> words, or <c>all</c>).
+/// </summary>
+public static class VisualsState
+{
+    static string? Arg(string name)
+    {
+        var a = OS.GetCmdlineUserArgs();
+        int i = Array.IndexOf(a, "--" + name);
+        return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+    }
+
+    static readonly string? StyleArg = Arg("visual-style");
+    static readonly string? OffArg = Arg("visuals-off");
+
+    static bool _resolved;
+    static VisualToggles _live;
+    static string _note = "";
+    static ContentExtras? _match;
+
+    /// <summary>What the client draws now.</summary>
+    public static VisualStyle Style { get; private set; }
+
+    /// <summary>The parts that are on (none under today's look, and none while <see cref="Suppressed"/>).</summary>
+    public static VisualToggles Live
+    {
+        get
+        {
+            if (!_resolved) Resolve(null);
+            return Suppressed ? VisualToggles.None : _live;
+        }
+    }
+
+    /// <summary>Test aid (the perf A/B): while set, every part reads as off, so the look constants merge as today's.</summary>
+    public static bool Suppressed { get; set; }
+
+    /// <summary>The match's content flags (null: not in a match); a faithful match, Musou Mode and Warfront draw today's look.</summary>
+    public static void SetMatch(ContentExtras? extras) => _match = extras;
+
+    /// <summary>The client's own content profile: the front end's (the lobby's CONTENT row or <c>--content</c>), else <c>--content</c>, else the build's default.</summary>
+    static ContentExtras ClientProfile()
+    {
+        if (SmClient.Customizer.CustomizerServices.Latest is { } services) return services.Content;
+        return ContentProfiles.TryParse(Arg("content"), out var asked, out _) ? asked : ContentProfiles.Default;
+    }
+
+    /// <summary>Works the style out again (logs one line when it changes).</summary>
+    public static void Resolve(string? map)
+    {
+        var option = VisualSettings.Style;
+        if (StyleArg is not null && !VisualStyleRules.TryParse(StyleArg, out option))
+        {
+            GD.PrintErr($"--visual-style '{StyleArg}' is not known (default, enhanced, classic); the saved choice is used");
+            option = VisualSettings.Style;
+        }
+        bool faithful = ClientProfile() == ContentExtras.None || _match == ContentExtras.None;
+        var (style, why) = VisualStyleRules.Resolve(option, faithful, SafeMode.Active);
+        if (style == VisualStyle.Enhanced && _match is { } m && (m.HasFlag(ContentExtras.Musou) || m.HasFlag(ContentExtras.Warfront)))
+            (style, why) = (VisualStyle.Today, "Musou Mode or Warfront match: today's look (Classic maps only for now)");
+        var unknown = new List<string>();
+        var toggles = VisualStyleRules.Without(VisualSettings.Toggles, OffArg, unknown);
+        if (unknown.Count > 0) GD.PrintErr($"--visuals-off: unknown part(s) {string.Join(", ", unknown)} (known: {string.Join(", ", Enum.GetValues<VisualPart>().Select(VisualStyleRules.Word))}, all)");
+        var live = VisualStyleRules.Live(style, toggles);
+        string note = $"visuals: {(style == VisualStyle.Enhanced ? "ENHANCED" : "today's look")} ({why}; choice {VisualStyleRules.Word(option).ToUpperInvariant()}"
+                      + $"{(StyleArg is not null ? " from --visual-style" : "")}); parts on: "
+                      + (live.Bits == 0 ? "none" : string.Join(", ", Enum.GetValues<VisualPart>().Where(p => live[p]).Select(VisualStyleRules.Word)))
+                      + (toggles.Bits != VisualToggles.All.Bits ? $"; off by choice: {string.Join(", ", Enum.GetValues<VisualPart>().Where(p => !toggles[p]).Select(VisualStyleRules.Word))}" : "");
+        _resolved = true;
+        Style = style;
+        _live = live;
+        if (note != _note || map is not null) GD.Print(map is null ? note : $"{note} (map {map})");
+        _note = note;
+    }
+}
