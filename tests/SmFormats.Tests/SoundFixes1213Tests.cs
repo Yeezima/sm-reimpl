@@ -401,4 +401,21 @@ public class SoundFixes1213Tests
         Assert.Equal((3f, 1f, -5f), SoundDirection.LimitSide(3f, 1f, -5f));   // 31 degrees: unchanged
         Assert.Equal((0f, 0f, 0f), SoundDirection.LimitSide(0f, 0f, 0f));
     }
+
+    [Fact]
+    public void Classic_pool_cuts_the_voice_closest_to_its_end()
+    {
+        // Owner 2026-12-14 ("all sounds to play always in classic pvp"): 128 + 32 voices; at a full pool the voice with the least time left goes; loops last, the older loop first.
+        Assert.Equal(128, SoundPool.Classic3D);
+        Assert.Equal(32, SoundPool.Classic2D);
+        Assert.True(SoundPool.Earlier(0.05f, 10.0, 1.5f, 1.0, 20.0));                                        // nearly done beats an older voice with time to go
+        Assert.False(SoundPool.Earlier(1.5f, 1.0, 0.05f, 10.0, 20.0));
+        Assert.True(SoundPool.Earlier(0.3f, 2.0, float.PositiveInfinity, 1.0, 20.0));                       // a one-shot before a loop
+        Assert.True(SoundPool.Earlier(float.PositiveInfinity, 1.0, float.PositiveInfinity, 2.0, 20.0));    // two loops: the older
+        Assert.True(SoundPool.Earlier(-0.2f, 5.0, 0.0f, 1.0, 20.0));                                         // past its end (a late frame): first
+        Assert.True(SoundPool.Earlier(0.5f, 1.0, 0.5f, 2.0, 20.0));
+        Assert.False(SoundPool.Earlier(0.05f, 19.9, 1.5f, 1.0, 20.0));                                // a 0.1 s old short sound is spared while an older voice can go
+        Assert.True(SoundPool.Earlier(1.5f, 1.0, 0.05f, 19.9, 20.0));
+        Assert.True(SoundPool.Earlier(0.05f, 19.95, 0.3f, 19.9, 20.0));                               // both fresh: closest to its end                                          // equal: the older
+    }
 }

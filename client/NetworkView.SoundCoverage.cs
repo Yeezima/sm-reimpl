@@ -35,7 +35,10 @@ public partial class NetworkView
     {
         if (_sound is null || _client is null) return;
         // Fable S5: only the default Clear soundscape takes the new direction; --sound-natural-position and --old-classic-mix keep the old one, as they say.
-        _sound.ClassicSteal = PlayerHitFxRules.Classic(MatchExtras);   // Fable recheck F5: the new steal rules in Classic PvP only
+        bool classic = PlayerHitFxRules.Classic(MatchExtras);
+        _sound.ClassicSteal = classic && !SoundSystem.MainSoundPool;   // Fable recheck F5: the new steal rules in Classic PvP only (--main-sound-pool: main's)
+        bool always = classic && !SoundSystem.OldSoundPool && !SoundSystem.MainSoundPool;   // owner 2026-12-14: every new sound starts in Classic PvP
+        _sound.AlwaysStart = always;   // the pool size follows it (SoundSystem.PoolCap)
         var mode = !OldSoundDirection && PlayerHitFxRules.Classic(MatchExtras) && ClassicScape == ScapeMode.Clear ? DirectionMode.Precise : DirectionMode.Old;
         if (!_directionSet || _sound.Direction != mode)
         {

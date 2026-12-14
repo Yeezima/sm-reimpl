@@ -179,7 +179,7 @@ public partial class SoundSystem : Node
     AudioListener3D? _listener;
     Vector3 _heading = new(0f, 0f, -1f);
     bool _listenerOn;
-    readonly Dictionary<ulong, (float Amount, double CheckAt, bool Hidden)> _occlusion = new();
+    readonly Dictionary<ulong, (float Occlusion, double CheckAt, bool Hidden)> _occlusion = new();
     readonly HashSet<ulong> _occlusionSeen = new();
     double _occlusionAt;
     /// <summary>sounds-bubble-1213 (Fable B2): while set, every emitter posted gets <see cref="SoundEmitter.NoRearCue"/> (the network view's scope around a hit on the own player).</summary>
@@ -270,7 +270,7 @@ public partial class SoundSystem : Node
         if (SoundUpdateVerify) GD.Print(SoundUpdateVerifyLine() + " (end)");   // perf-fx-sound S1
         if (StealCount) GD.Print(StealLine() + " (end)");   // perf-fx-sound S2
         if (Audit is not null) { Audit.Sweep(_now + HitSoundAudit.CloseAfter + 1); foreach (var line in Audit.Lines(_now)) GD.Print(line + " (end)"); }   // sound-reliability-1209
-        if (Coverage is not null) { FlushUnstarted(force: true); Coverage.Sweep(_now + DamageCoverage.After + 1); foreach (var line in Coverage.Lines(_now)) GD.Print(line + " (end)"); GD.Print(DirectionLine() + " (end)"); }   // sounds-bubble-1213 A0
+        if (Coverage is not null) { FlushUnstarted(force: true); Coverage.Sweep(_now + DamageCoverage.After + 1); foreach (var line in Coverage.Lines(_now)) GD.Print(line + " (end)"); GD.Print(DirectionLine() + " (end)"); GD.Print(PoolLine() + " (end)"); }   // sounds-bubble-1213 A0
     }
 
     // ---- musou/sound-ab measurement (test aid): taps before the limiters measure the peaks they would cut ----
@@ -376,7 +376,7 @@ public partial class SoundSystem : Node
         string sources = string.Join(", ", bySource.OrderByDescending(kv => kv.Value.Amp).Take(6).Select(kv => $"{kv.Key} {kv.Value.Voices} ({20 * Math.Log10(Math.Max(1e-9, kv.Value.Amp)):0} dB)"));
         string stolen = $"stolen loud (>= -20 dB) {_stolenLoud} (cut under 0.3 s old {_stolenLoudYoung}), top stolen: {(_stolen.Count == 0 ? "none" : string.Join(", ", _stolen.OrderByDescending(kv => kv.Value).Take(4).Select(kv => $"{kv.Key} {kv.Value}")))}";
         _stolen.Clear(); _stolenLoud = _stolenLoudYoung = 0;
-        return $"voices {p3}/{Cap3D}+{p2}/{Cap2D} virtual {_active.Count - p3 - p2}, low-passed {filtered} (top level {top} = {CutoffHz(top * LpfStep):0} Hz), hit-filtered {hit}; bus changes live: {(live.Any() ? string.Join(", ", live) : "none")}; by source: {sources}; {stolen}";
+        return $"voices {p3}/{PoolCap(true)}+{p2}/{PoolCap(false)} virtual {_active.Count - p3 - p2}, low-passed {filtered} (top level {top} = {CutoffHz(top * LpfStep):0} Hz), hit-filtered {hit}; bus changes live: {(live.Any() ? string.Join(", ", live) : "none")}; by source: {sources}; {stolen}";
     }
 
     /// <summary>One filter bus per this many LPF units (0 = no filter, the bus <see cref="BusName"/>): 20 buses; ours.</summary>
@@ -686,7 +686,7 @@ public partial class SoundSystem : Node
             if (a.Emitter.Own || !a.Voice.Is3D || !_occlusionSeen.Add(a.Emitter.Id)) continue;
             if (!_occlusion.TryGetValue(a.Emitter.Id, out var o)) continue;   // made at its first mix
             if (_now >= o.CheckAt) { o.Hidden = Hidden(a.Emitter); o.CheckAt = _now + SoundDirection.OcclusionRecheck; }
-            o.Amount = SoundDirection.EaseOcclusion(o.Amount, o.Hidden, delta);
+            o.Occlusion = SoundDirection.EaseOcclusion(o.Occlusion, o.Hidden, delta);
             _occlusion[a.Emitter.Id] = o;
         }
         if (_now >= _occlusionAt)
@@ -709,7 +709,7 @@ public partial class SoundSystem : Node
     float OcclusionOf(SoundEmitter e)
     {
         if (Direction != DirectionMode.Precise || Occluded is null || e.Own) return 0f;
-        if (_occlusion.TryGetValue(e.Id, out var o)) return o.Amount;
+        if (_occlusion.TryGetValue(e.Id, out var o)) return o.Occlusion;
         bool hidden = Hidden(e);
         _occlusion[e.Id] = (hidden ? 1f : 0f, _now + SoundDirection.OcclusionRecheck, hidden);
         return hidden ? 1f : 0f;
@@ -1202,7 +1202,7 @@ public partial class SoundSystem : Node
             return;
         }
         // Only a voice that will really start takes part in the instance limits (an inaudible one must not evict an audible one).
-        if (p.Limited && !NoInstanceLimits && !ApplyInstanceLimits(a)) { FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.LimitDrop); return; }   // musou/sound-ab: instlimit off
+        if (p.Limited && !NoInstanceLimits && !AlwaysStart && !ApplyInstanceLimits(a)) { FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.LimitDrop); return; }   // musou/sound-ab: instlimit off
         if (!Acquire(a))
         {
             if (v.LoopCount == 0) { _active.Add(a); Virtual++; } else { Culled++; FreeSpeech(p.Event, p.Emitter); Fate(a, VoiceFate.StealFail); }
@@ -1332,6 +1332,48 @@ public partial class SoundSystem : Node
     /// Musou Mode and Warfront keep the old steal. Set per frame by the view.
     /// </summary>
     public bool ClassicSteal { get; set; }
+
+    /// <summary>
+    /// sounds-bubble-1213, owner 2026-12-14 ("i just want all sounds to play always in classic pvp"; card "Yes + bigger pool"): in Classic PvP every new sound starts: no instance limits from the
+    /// data, no level rules; when the pool is full the voice closest to its end is cut (<see cref="EndingVictim"/>), and the pool is <see cref="SoundPool.Classic3D"/> positioned plus
+    /// <see cref="SoundPool.Classic2D"/> flat voices. Set per frame by the view; <c>--old-sound-pool</c> (the round-3 rules) and <c>--main-sound-pool</c> (main's) turn it off.
+    /// </summary>
+    public bool AlwaysStart { get; set; }
+    /// <summary><c>--old-sound-pool</c> (restore switch): Classic PvP keeps the 48-voice pool, the data's instance limits with the audibility ranking and young shield, and the round-3 steal rules (candidate ec64365f).</summary>
+    public static readonly bool OldSoundPool = OS.GetCmdlineUserArgs().Contains("--old-sound-pool");
+    /// <summary><c>--main-sound-pool</c> (restore switch): Classic PvP takes main's pool rules (48 voices, the data's instance limits by age, main's steal; none of this batch's limit or steal rules).</summary>
+    public static readonly bool MainSoundPool = OS.GetCmdlineUserArgs().Contains("--main-sound-pool");
+
+    /// <summary>Always-start cuts at a full pool: how long the cut voice had left (s): under 0.1, 0.1-0.5, 0.5-2, 2 or more; loops demoted; none stealable.</summary>
+    readonly int[] _poolCutLeft = new int[4];
+    int _poolLoopsDemoted, _poolNoVictim;
+
+    /// <summary>The voice cap in force: Classic PvP's always-start pool (<see cref="SoundPool"/>), else <see cref="Cap3D"/> / <see cref="Cap2D"/> (the Musou A/B sets those every frame in every mode, so the Classic pool is not stored there).</summary>
+    int PoolCap(bool positioned) => AlwaysStart ? (positioned ? SoundPool.Classic3D : SoundPool.Classic2D) : positioned ? Cap3D : Cap2D;
+
+    /// <summary>A playing voice's time left (s) at its pitch; infinite for a loop.</summary>
+    float TimeLeft(Active x) => x.Voice.LoopCount == 0 ? float.PositiveInfinity : _catalog.Duration(x.Voice.WemId) / Math.Max(0.05f, x.Voice.PitchScale) - (float)(_now - x.Started);
+
+    /// <summary>
+    /// The voice an always-start newcomer takes at a full pool (owner 2026-12-14): among the voices of its kind holding a player, the one closest to its end (one-shots first; a loop only when no
+    /// one-shot plays, the oldest loop then); ties by start; a voice younger than <see cref="SoundPool.FreshSeconds"/> only when all are. Shielded voices (the protected own lines) are taken only when nothing else is left.
+    /// </summary>
+    Active? EndingVictim(bool positioned)
+    {
+        Active? best = null; float bestLeft = float.PositiveInfinity; bool bestShielded = true;
+        foreach (var x in _active)
+        {
+            if (x.Player is null || x.Voice.Is3D != positioned) continue;
+            bool shielded = Unstealable(x);
+            float left = TimeLeft(x);
+            if (best is null || (bestShielded && !shielded) || (shielded == bestShielded && (SoundPool.Earlier(left, x.Started, bestLeft, best.Started, _now))))
+            { best = x; bestLeft = left; bestShielded = shielded; }
+        }
+        return best;
+    }
+
+    /// <summary>The always-start pool line (with <c>--sound-hit-audit</c>).</summary>
+    public string PoolLine() => $"SOUND-POOL t {_now:F1} {(AlwaysStart ? "always start" : $"rules {(MainSoundPool ? "main" : OldSoundPool ? "round 3" : "as the mode")}")}, {PoolCap(true)}+{PoolCap(false)} voices; cuts at a full pool by time left: under 0.1 s {_poolCutLeft[0]}, 0.1-0.5 s {_poolCutLeft[1]}, 0.5-2 s {_poolCutLeft[2]}, 2 s or more {_poolCutLeft[3]}; loops demoted {_poolLoopsDemoted}; nothing to take {_poolNoVictim}; peak voices {PeakActive}";
     /// <summary><c>--old-steal-level</c> (restore switch, sounds-bubble-1213): a quieter newcomer steals as before.</summary>
     public static readonly bool OldStealLevel = OS.GetCmdlineUserArgs().Contains("--old-steal-level");
     /// <summary><c>--old-hit-cues</c> (restore switch, sounds-bubble-1213 review B1): the direction cues' low-pass on hits uncapped.</summary>
@@ -1439,11 +1481,23 @@ public partial class SoundSystem : Node
     bool Acquire(Active a, bool revive = false)
     {
         bool positioned = a.Voice.Is3D;
-        if ((OldSoundStart ? _active.Count(x => x.Player is not null && x.Voice.Is3D == positioned) : CountPlayers(positioned)) >= (positioned ? Cap3D : Cap2D))   // musou/sound-ab: steal off lifts the cap
+        if ((OldSoundStart ? _active.Count(x => x.Player is not null && x.Voice.Is3D == positioned) : CountPlayers(positioned)) >= PoolCap(positioned))   // musou/sound-ab: steal off lifts the cap
         {
             // A crowd's voice (SoundEmitter.Group) takes a player only from its own crowd: it never cuts a player's sounds.
             // sound/classic-soundscape: others' footsteps and movement actions are not stolen while at most ClassicSoundscape.ProtectedVoiceCap of them hold voices (15 others cannot starve the pool);
             // such a voice takes a player whatever the priority (as the protected own lines do) from the quietest unprotected one.
+            if (AlwaysStart && !revive)
+            {
+                // owner 2026-12-14: every new sound starts; the voice closest to its end gives up its player.
+                var ending = EndingVictim(positioned);
+                if (ending is null) { _poolNoVictim++; return false; }
+                float left = TimeLeft(ending);
+                if (float.IsPositiveInfinity(left)) _poolLoopsDemoted++; else _poolCutLeft[left < 0.1f ? 0 : left < 0.5f ? 1 : left < 2f ? 2 : 3]++;
+                Steals++;
+                MixLog?.Invoke($"STEAL t {_now:F3} {(ending.Voice.LoopCount == 0 ? "demote loop" : "cut")} {ending.Event} '{ending.Emitter.Label}' {(float.IsPositiveInfinity(left) ? "loop" : $"{left:F2}s left")} for {a.Event} '{a.Emitter.Label}' (always start)");
+                if (ending.Voice.LoopCount == 0) Demote(ending); else Release(ending);
+                goto acquired;
+            }
             int heldNow = Scape == ScapeMode.Old ? 0 : OldSoundStart ? _active.Count(x => x.Player is not null && x.Voice.Is3D == positioned && ScapeProtected(x)) : CountHeld(positioned);
             bool holding = heldNow <= ClassicSoundscape.ProtectedVoiceCap;
             int heldHits = HitGuard ? CountHits(positioned) : 0;   // sound-reliability-1209
@@ -1469,6 +1523,7 @@ public partial class SoundSystem : Node
             MixLog?.Invoke($"STEAL t {_now:F3} {(victim.Voice.LoopCount == 0 ? "demote loop" : "cut")} {victim.Event} '{victim.Emitter.Label}' {_now - victim.Started:F2}s old at {victim.Effective:0} dB for {a.Event} '{a.Emitter.Label}'");
             if (victim.Voice.LoopCount == 0) Demote(victim); else Release(victim);
         }
+    acquired:
         if (positioned)
         {
             var p3 = _free3D.Count > 0 ? _free3D.Pop() : New3D();
@@ -1843,7 +1898,7 @@ public partial class SoundSystem : Node
         _auditPrintAt = _now + 10.0;
         Audit.Sweep(_now);
         foreach (var line in Audit.Lines(_now)) GD.Print(line);
-        if (Coverage is not null) { Coverage.Sweep(_now); foreach (var line in Coverage.Lines(_now)) GD.Print(line); GD.Print(DirectionLine()); }   // sounds-bubble-1213 A0
+        if (Coverage is not null) { Coverage.Sweep(_now); foreach (var line in Coverage.Lines(_now)) GD.Print(line); GD.Print(DirectionLine()); GD.Print(PoolLine()); }   // sounds-bubble-1213 A0
     }
 
     /// <summary>sounds-bubble-1213: the direction state for the log (mode, listener, panning, occlusion rays, flat voices played positioned).</summary>
