@@ -116,11 +116,24 @@ public class DeathFadeLayersTests
     }
 
     [Fact]
+    public void World_smoke_covers_the_vignette_and_stays_visible_with_the_HUD_hidden()
+    {
+        Assert.True(DeathFadeLayers.SceneBlur < DeathFadeLayers.DeathVignette);
+        Assert.True(DeathFadeLayers.DeathVignette < DeathFadeLayers.WorldSmoke);
+        Assert.True(DeathFadeLayers.WorldSmoke < DeathFadeLayers.Hud);
+        Assert.Contains("Layer = SmClient.Looks.DeathFadeLayers.DeathVignette", Src("NetworkView.Death.cs"));
+        Assert.Contains("Layer = SmClient.Looks.DeathFadeLayers.SceneBlur", Src("NetworkView.GrenadeFx.cs"));
+        Assert.Contains("new CanvasLayer { Name = "WorldSmoke", Layer = SmClient.Looks.DeathFadeLayers.WorldSmoke }",
+            Src("Extras", "AddedEquipment", "Smoke", "NetworkView.Smoke.cs"));
+        Assert.DoesNotContain(""WorldSmoke"", Src("NetworkView.HudOptions.cs"));
+    }
+
+    [Fact]
     public void Presentation_layers_are_under_the_fade_and_menus_over_it()
     {
         var named = NamedLayers();
         // Covered: the vignettes and flashes, the prompts and hints.
-        foreach (var name in new[] { "DeathVignette", "DamageFlash", "Blindness", "FxFlash", "FxBlur", "SlashFlashScreen", "LoadoutHint", "PickupPrompt" })
+        foreach (var name in new[] { "DamageFlash", "Blindness", "FxFlash", "SlashFlashScreen", "LoadoutHint", "PickupPrompt" })
         {
             Assert.True(named.TryGetValue(name, out int n), name + " not found");
             Assert.True(DeathFadeLayers.Covers(n) && n <= DeathFadeLayers.TopPresentation, $"{name} {n}");
