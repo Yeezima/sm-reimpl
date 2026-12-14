@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5204 spec table rows: **3946 tagged**, 823 not tagged (read from data with high confidence), 435 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 983 rows of the changes document.
+Scanned 5215 spec table rows: **3955 tagged**, 823 not tagged (read from data with high confidence), 437 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 985 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,17 +51,17 @@ Scanned 5204 spec table rows: **3946 tagged**, 823 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 162 | 150 | 30 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 473 | 467 | 176 | 157 | 0 |
+| General game design | 482 | 476 | 179 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3946** | 3610 | 2631 | 1171 | 37 |
+| **All areas** | **3955** | 3619 | 2634 | 1171 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2666 |
-| confidence: medium | 1329 |
-| confidence: low | 1182 |
+| kind: ours | 2675 |
+| confidence: medium | 1331 |
+| confidence: low | 1183 |
 | notes: ours | 519 |
 | kind: interpretation | 497 |
 | notes: estimate | 474 |
@@ -5224,7 +5224,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (473)
+### General game design (482)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5776,6 +5776,20 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-0C4389B2` | Own stim time at a reconcile (Extended) | the general rule of section "Combat stims" ("Own stim time at a reconcile", which also carries the every-profile pickup and stall rules of stims-1213): while the 6 s cooldown runs `Lifetime - (Cooldown - GrenadeCooldown)`; past it the prediction's value, at… (s) | kind: ours; confidence: medium | ours (engineering rule) | Own stim time at a reconcile (Extended): compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the general rule of section "Combat stims" ("Own stim time at a… | ☐ |
 | `R-5E5C0401` | Others' stim look | the data's `play_fx` effects of `actn_stims_activated` carry `lifetime` 5 (Master-Crafted entry 7) on the install (read with the effect catalogue, 2026-12-13), so each effect plays for the larger of its own lifetime and the stim's (`StimSpec.Lifetime`: 10 s… (s) | kind: ours; confidence: medium | install read (5 / 7); the max rule ours | Others' stim look: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the data's play_fx effects of actn_stims_activated carry lifetime 5… | ☐ |
 | `R-79448C24` | Perk text | Master-Crafted Wargear's values line on an Extended page reads "lasts 10 s → 12 s" (`GameplayTuning.ForPerkText`, hook `ExtrasPerkText`); faithful and `--old-stim-lifetime` pages 5 s → 7 s | kind: ours | ours (the text follows the rules) | Perk text: compare with SM1 by feel or video. Ours: Master-Crafted Wargear's values line on an Extended page reads "lasts… | ☐ |
+
+*Spec section: Added content: the added equipment's shared frame — smoke grenade, stealth field, overshield (stims-1213 T2, branch `claude/stims-1213`, lead 58, 2026-12-14; Classic Extended only; items in the config hash; envelope tag 53; no protocol or extras-wire version change)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-C0345035` | Gate | Classic PvP Extended only (every flag of the extended list, the weather bit either way); not `--content faithful`, Musou Mode, Warfront (a later phase) or a hand-made list; no flag of its own | kind: ours | owner cards "Classic Extended and Warfront", "Classic Extended first" | Gate: compare with SM1 by feel or video. Ours: Classic PvP Extended only (every flag of the extended list, the… | ☐ |
+| `R-773D638E` | Equipment lists | every Space Marine and Chaos class offers, after frag, blind grenade and stims: smoke grenade, stealth field, overshield (one equipment slot; a player carrying one has no grenades); the Ork Boy's list unchanged | kind: ours | owner card "Yes, the one equipment slot" | Equipment lists: compare with SM1 by feel or video. Ours: every Space Marine and Chaos class offers, after frag, blind grenade… | ☐ |
+| `R-141B1170` | Item names | `sr_mp_eq_smoke_grenade`, `sr_mp_eq_stealth_field`, `sr_mp_eq_overshield` (synthetic; no install file); a saved pick of one is kept as written where it is not offered | kind: ours | plan answer Q6 | Item names: compare with SM1 by feel or video. Ours: sr_mp_eq_smoke_grenade, sr_mp_eq_stealth_field, sr_mp_eq_overshield… | ☐ |
+| `R-030762F1` | Smoke grenade item | the Space Marine frag's item as read (count, starting count, cooldown, its projectile's speed, gravity, bounce, ground fuse, lifetime and blueprint) with no blast and no detonation damage; Favor of the Armory's counts kept, Master-Crafted Wargear's blueprint… | kind: ours | owner: "functions like a frag grenade"; card "No damage, smoke only" | Smoke grenade item: compare with SM1 by feel or video. Ours: the Space Marine frag's item as read (count, starting count… | ☐ |
+| `R-3C3B5C95` | Smoke cloud (tunables, behaviour in the smoke task) | radius **3** m (6 m across), centre **1.2** m above the detonation, grows over **1** s, opaque to **14** s, gone at **15** s, at most **16** clouds (m, s, count) | kind: ours; confidence: low | brief (ours) | Smoke cloud (tunables, behaviour in the smoke task): compare with SM1 by feel or video. Ours: radius 3 m (6 m across), centre 1.2 m above the detonation, grows… | ☐ |
+| `R-7862F857` | Stealth field item | self-use (launches nothing), **1** carried, **1** at spawn, cooldown **30** s from the release, no drop refill; field **8** s, kill window **8** s (behaviour in the stealth task) (count, s) | kind: ours | owner: "8 seconds with a 30 second cooldown", "within 8 seconds of activating" | Stealth field item: compare with SM1 by feel or video. Ours: self-use (launches nothing), 1 carried, 1 at spawn, cooldown 30 s… | ☐ |
+| `R-02FBD90A` | Overshield item | self-use, **1** carried, **1** at spawn (one per life: only a respawn refills it), no drop refill; layer **10** s; cooldown **10** s (ours: moot with one per life, the own timer reads it) (count, s) | kind: ours; confidence: medium | owner: "for 10 seconds"; card "1 per life" | Overshield item: compare with SM1 by feel or video. Ours: self-use, 1 carried, 1 at spawn (one per life: only a respawn refills… | ☐ |
+| `R-D640739D` | Self-use use | the combat stim's use: release **0.3** s after the press, the weapon blocked to **0.9** s, the stim's upper-body clip, weapons stowed, no toss clip or toss sound; cancels as the stim's row; without a stim in the config 0.3 s / 0.9 s and no clip (s) | kind: ours; confidence: medium | the install stim's sequencer (extracted), applied to our items | Self-use use: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the combat stim's use: release 0.3 s after the press, the weapon… | ☐ |
+| `R-34D3A08D` | Bot sight seam | `IBotWorldView.SightBlocked(from, to)`: false by default (nothing blocks); the smoke task answers from the clouds | kind: ours | plan | Bot sight seam: compare with SM1 by feel or video. Ours: IBotWorldView.SightBlocked(from, to): false by default (nothing… | ☐ |
 
 *Spec section: Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change)*
 
@@ -6767,6 +6781,13 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 |---|---|---|---|---|---|---|
 | `C-ECF4A09D` | Combat stims last 5 s longer in Classic PvP Extended (base and Master-Crafted); the faithful profile, Musou and Warfront keep the data's | the owner's (the 5 s and the Classic-only rule); Extended only the owner's plan answer; adding to every perk variant ours | 10 s (data 5 s), Master-Crafted 12 s (data 7 s); cooldown 6 s, count and multipliers unchanged; Warfront 15 s / 21 s as before; `--old-stim-lifetime` restores 5 s / 7 s | "Lifetime (Extended)" | Combat stims last 5 s longer in Classic PvP Extended (base…: compare with SM1 by feel or video. Ours: the owner's (the 5 s and the Classic-only rule); Extended only the… | ☐ |
 | `C-3E1FD668` | Others' stim effects play for the stim's lifetime when it is longer than the data's effect lifetime | ours (the data's `play_fx` lifetime is 5 s / 7 s, so the look would end halfway) | 10 s in Extended; the data's 5 s elsewhere | "Others' stim look" | Others' stim effects play for the stim's lifetime when it…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: ours (the data's play_fx lifetime is 5 s / 7 s, so the look would end… | ☐ |
+
+#### Smoke grenade, stealth field and overshield (stims-1213; Classic Extended, no flag of its own; spec "Added content: the added equipment's shared frame")
+
+| ID | What | Ours / the owner's | Value | Spec row | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `C-AC284280` | Three new equipment items (not in SM1): smoke grenade, stealth field, overshield, after frag, blind grenade and stims; the Ork keeps his | the owner's (the items and their modes); the names, the order, the synthetic definitions and the frame ours | smoke = the frag without blast or damage; stealth 1 item, 30 s cooldown; overshield 1 per life | "Equipment lists", "Smoke grenade item", "Stealth field item", "Overshield item" | Three new equipment items (not in SM1): smoke grenade…: compare with SM1 by feel or video. Ours: the owner's (the items and their modes); the names, the order, the… | ☐ |
+| `C-514855BE` | Self-use items use the combat stim's clip and times | ours (no original clip for them) | release 0.3 s, use 0.9 s | "Self-use use" | Self-use items use the combat stim's clip and times: compare with SM1 by feel or video. Ours: ours (no original clip for them). | ☐ |
 
 #### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
@@ -8289,6 +8310,8 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-A5333C8D` | Test aid | Crosshair customizer (crosshair-1201; owner decisions 2026-12-01, mockup r2 approved; client only: no simulation, wire, protocol or config-hash change) |
 | `R-947B9DAB` | Test aids | HUD options (owner 2026-12-01; branch `claude/hud-options-1201`; client only, no simulation, wire, protocol, config-hash or rules-version change) |
 | `R-9DDCBE63` | Restore | Added content: yellow bolt-weapon muzzle flash (b4-bolter-flash, branch `claude/b4-bolter-flash-1205`, 2026-12-05; client presentation only: no simulation, wire, protocol or config-hash change; Classic PvP Extended and Warfront, a profile check with no flag of its own) |
+| `R-B9EFD508` | Config hash | Added content: the added equipment's shared frame — smoke grenade, stealth field, overshield (stims-1213 T2, branch `claude/stims-1213`, lead 58, 2026-12-14; Classic Extended only; items in the config hash; envelope tag 53; no protocol or extras-wire version change) |
+| `R-A55AF06F` | Wire | Added content: the added equipment's shared frame — smoke grenade, stealth field, overshield (stims-1213 T2, branch `claude/stims-1213`, lead 58, 2026-12-14; Classic Extended only; items in the config hash; envelope tag 53; no protocol or extras-wire version change) |
 | `R-2AD0945F` | Hash | Added content: vent anywhere, no vent pose (plasma-vent-1206, 2026-12-06; Extended + Warfront; in the config hash; no protocol, wire or extras-wire change) |
 | `R-6CC8C022` | Stick and log | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |
 | `R-937271D2` | Off switches | Classic PvP bots: close-range turn limit (bot rollback R2, branch `claude/bot-turnlimit-1206`, 2026-12-06; client test aid, no simulation, wire, protocol or config-hash change) |

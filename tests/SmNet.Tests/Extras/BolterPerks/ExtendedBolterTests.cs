@@ -168,7 +168,7 @@ public class ExtendedBolterTests(ITestOutputHelper output)
     // ------------------------------------------------------------------------------------------------ the install
 
     /// <summary>The Extended config hash before the Extended bolter (ConfigHashPinTests.ExtendedHash on main fa38fe2c): the restore switch must give it back. Recapture with ExtendedHash when another change moves it.</summary>
-    const ulong PreChangeExtendedHash = 0xB180BF38832CD158UL; // plasma-vent-1206: the vent-anywhere-1206 line (0xADE5CB4C950EA934UL before); the merged batch 4 tree without the Extended bolter (test/merge-batch-4, cancel 12-05 merged; was 0x52F26D4D0CDF1EA3UL on fa38fe2c); barrel-shots-1213 recapture (was 0xE5C6DF1FDC897AB7); barrel-shots-1213 measured-table recapture (was 0x5C30FEE22B7B5747)
+    const ulong PreChangeExtendedHash = 0x61A77E591714FA0FUL; // stims-1213 T2: the old load now carries the added equipment too (0xB180BF38832CD158UL before, still the tree before the Extended bolter until T2); plasma-vent-1206: the vent-anywhere-1206 line (0xADE5CB4C950EA934UL before); the merged batch 4 tree without the Extended bolter (test/merge-batch-4, cancel 12-05 merged; was 0x52F26D4D0CDF1EA3UL on fa38fe2c); barrel-shots-1213 recapture (was 0xE5C6DF1FDC897AB7); barrel-shots-1213 measured-table recapture (was 0x5C30FEE22B7B5747)
 
     [PerkValuesTests.InstallFact]
     public void On_the_install_the_four_bolters_carry_the_built_ins_true_grit_does_not_and_the_restore_switch_is_the_data()
@@ -220,7 +220,7 @@ public class ExtendedBolterTests(ITestOutputHelper output)
             {
                 var a = LoadoutIndices.Names(join, k, slot);
                 var b = LoadoutIndices.Names(match, k, slot);
-                if (slot is "primary" or "second" && b.Count > a.Count) Assert.Equal(a, b.Take(a.Count));   // the autocannon appended
+                if (slot is "primary" or "second" or "equipment" && b.Count > a.Count) Assert.Equal(a, b.Take(a.Count));   // the autocannon appended; stims-1213 T2: the added equipment appended after the stims
                 else Assert.Equal(a, b);
             }
         // Every weapon but the four standard bolters is the join config's, the Ork Shoota included (owner 2026-12-05: "Keep the Shoota as is": it copies the data's bolter, Ork balance runs before).

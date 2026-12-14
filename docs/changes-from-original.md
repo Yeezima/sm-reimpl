@@ -221,6 +221,15 @@ The owner, 2026-12-13: "make player combat stims last 5 seconds longer"; modes c
 | Combat stims last 5 s longer in Classic PvP Extended (base and Master-Crafted); the faithful profile, Musou and Warfront keep the data's | the owner's (the 5 s and the Classic-only rule); Extended only the owner's plan answer; adding to every perk variant ours | 10 s (data 5 s), Master-Crafted 12 s (data 7 s); cooldown 6 s, count and multipliers unchanged; Warfront 15 s / 21 s as before; `--old-stim-lifetime` restores 5 s / 7 s | "Lifetime (Extended)" |
 | Others' stim effects play for the stim's lifetime when it is longer than the data's effect lifetime | ours (the data's `play_fx` lifetime is 5 s / 7 s, so the look would end halfway) | 10 s in Extended; the data's 5 s elsewhere | "Others' stim look" |
 
+### Smoke grenade, stealth field and overshield (stims-1213; Classic Extended, no flag of its own; spec "Added content: the added equipment's shared frame")
+
+The owner, 2026-12-13 (decisions/2026-12-13-stims-stealth-smoke-design.md): three new items in the one equipment slot of every Space Marine and Chaos class; Warfront later.
+
+| What | Ours / the owner's | Value | Spec row |
+|---|---|---|---|
+| Three new equipment items (not in SM1): smoke grenade, stealth field, overshield, after frag, blind grenade and stims; the Ork keeps his | the owner's (the items and their modes); the names, the order, the synthetic definitions and the frame ours | smoke = the frag without blast or damage; stealth 1 item, 30 s cooldown; overshield 1 per life | "Equipment lists", "Smoke grenade item", "Stealth field item", "Overshield item" |
+| Self-use items use the combat stim's clip and times | ours (no original clip for them) | release 0.3 s, use 0.9 s | "Self-use use" |
+
 ### Musou's arsenal (`Musou`; docs/new-weapons-design.md, approved by the owner 2026-11-10)
 
 Four items SM1's multiplayer never offered, Musou Mode only: the autocannon, the lightning claw, the power spear and the Remote Detonators. W0 (claude/arsenal-w0) adds only the base: the registry, the hooks and the Musou call sites, with every entry a stub, so nothing changes yet (spec "Musou's arsenal: the base"). Each milestone adds its rows under its own heading.

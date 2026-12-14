@@ -65,4 +65,9 @@ public interface IBotWorldView
     /// The live death drops as the server's pickup messages list them (bot rollback R2c, supply runs); empty by default (the Warfront retainers and the tests that do not set it).
     /// </summary>
     IReadOnlyList<PickupView> Pickups => [];
+    /// <summary>
+    /// Seam (stims-1213 T2, generic): whether something the bot cannot see through lies on the line from <paramref name="from"/> to <paramref name="to"/> (game space, metres) beyond the
+    /// level's own walls (added content's smoke clouds in Classic Extended); false by default (nothing blocks: every view and test without such content).
+    /// </summary>
+    bool SightBlocked(System.Numerics.Vector3 from, System.Numerics.Vector3 to) => false;
 }

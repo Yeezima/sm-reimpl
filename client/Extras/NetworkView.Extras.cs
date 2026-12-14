@@ -38,6 +38,9 @@ public partial class NetworkView
                 bool execution = false;
                 ExecutionsEnvelope(section.Tag, section.Payload, ref execution);   // EXECUTIONS-HOOK: tag 50 (ExecutionWire), on an executions server only
                 if (execution) continue;
+                bool equipment = false;
+                AddedEquipmentEnvelope(section.Tag, section.Payload, ref equipment);   // stims-1213 T2 (client/Extras/AddedEquipment): tag 53, Classic Extended only
+                if (equipment) continue;
                 if (section.Tag == LoyalistShoutWire.Tag) _barkSections.Add(section);
                 else if (MusouWire.Owns(section.Tag)) _musouSections.Add(section);
                 else if (TfwWire.Owns(section.Tag)) _tfwSections.Add(section);
@@ -55,7 +58,15 @@ public partial class NetworkView
         StreakWarfrontFrame();   // gore-streak: Warfront's streak prewarm before the first hit (Extras/Gore/NetworkView.WarfrontStreak.cs)
         SpearPoseFrame(me, others, delta);   // Musou's power spear: its clips between strikes, the fades and the spear on the hands (Musou/Arsenal/Spear/NetworkView.SpearPose.cs)
         if (_config is { } executionsConfig && executionsConfig.Extras.HasFlag(ContentExtras.Executions)) ExecutionsFrame(me, others, delta);   // EXECUTIONS-HOOK: the paired animation, camera, HUD prompt and shield shell (X5, X6)
+        AddedEquipmentFrame(me, others, delta);   // stims-1213 T2 (client/Extras/AddedEquipment): smoke, stealth and overshield looks, Classic Extended only
     }
+
+    // ---- The added equipment (docs/added-content.md section 21): implemented in client/Extras/AddedEquipment/NetworkView.AddedEquipment.cs; each returns at once outside Classic Extended. ----
+
+    /// <summary>An envelope section: sets <paramref name="handled"/> for tag 53 (<c>AddedEquipmentWire.Tag</c>) on a Classic Extended match.</summary>
+    partial void AddedEquipmentEnvelope(byte tag, byte[] payload, ref bool handled);
+    /// <summary>Once a frame after the other features.</summary>
+    partial void AddedEquipmentFrame(PlayerState me, IReadOnlyList<PlayerState> others, double delta);
 
     // ---- Executions (docs/added-content.md section 13): X5 and X6 implement these in client/Extras/Executions/; each call above is marked // EXECUTIONS-HOOK. ----
 

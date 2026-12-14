@@ -41,16 +41,19 @@ public partial class NetworkView
     /// <summary>The player's equipment when it is a stim, else null (unknown: null).</summary>
     StimSpec? StimOf(PlayerState s) => ItemOf(s)?.Stim;
 
-    /// <summary>Whether a throw under way may be drawn with the toss clip: the item is known and is no stim (an unknown remote item shows no toss).</summary>
-    bool TossShown(PlayerState s) => ItemOf(s) is { Stim: null };
+    /// <summary>Whether a throw under way may be drawn with the toss clip: the item is known and launches something (no stim, no self-use item; an unknown remote item shows no toss).</summary>
+    bool TossShown(PlayerState s) => ItemOf(s) is { LaunchesNothing: false };
+
+    /// <summary>stims-1213 T2: the upper-body clip of an item used on oneself (a stim's, else a self-use item's: added content's stealth field and overshield borrow the stim's), or null.</summary>
+    string? UseClipOf(PlayerState s) => ItemOf(s) is { } item ? item.Stim?.Animation ?? item.SelfUse?.Animation : null;
 
 
-    /// <summary>The stim's clip over the upper body at the use's time (the brace's leg mask: the legs keep the locomotion).</summary>
+    /// <summary>The stim's clip (or a self-use item's, stims-1213 T2) over the upper body at the use's time (the brace's leg mask: the legs keep the locomotion).</summary>
     void StimPose(CharacterViewer character, PlayerState state, float? throwTime)
     {
-        if (throwTime is not { } tt || StimOf(state) is not { Animation.Length: > 0 } stim || !state.Alive) return;
-        if (_assets?.Animation(stim.Animation) is null) return;
-        character.SetPoseLayer(stim.Animation, tt, 1f, false, _braceUpperBody);
+        if (throwTime is not { } tt || UseClipOf(state) is not { Length: > 0 } clip || !state.Alive) return;
+        if (_assets?.Animation(clip) is null) return;
+        character.SetPoseLayer(clip, tt, 1f, false, _braceUpperBody);
     }
 
     /// <summary>Once per frame: the release of every stim use seen (own: the predicted state; others: the slim flag's rise plus the release time).</summary>

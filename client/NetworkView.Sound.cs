@@ -429,7 +429,7 @@ public partial class NetworkView
             if (own) SoundOwnState(t, s, p);
             // Others' throws: the toss sound at the release time (own throws come from the prediction's Threw event).
             // perks/inert-2: only a known thrown item (a stim's sound comes at its release, NetworkView.Stims.cs; an unknown remote item: none).
-            if (!own && s.Throwing && !p.Throwing && ItemOf(s) is { Stim: null } item && _soundTriggers!.File(item.Name) is { } tf)
+            if (!own && s.Throwing && !p.Throwing && ItemOf(s) is { LaunchesNothing: false } item && _soundTriggers!.File(item.Name) is { } tf)   // stims-1213 T2: no toss sound for a self-use item either
                 PostAll(tf.Fire(null), t.Emitter, own, "throw", item.ReleaseAt(_config!));
         }
         if (own) SoundNoteOwnCharge(s);

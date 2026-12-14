@@ -92,7 +92,7 @@ public partial class NetworkView
             var (release, take) = ork ? (0.5f, 0.5f) : SwapFractionsFor(state);   // fix/stow-right: the old weapon leaves the hand on its marker, the new one comes at its draw's tag
             // fix/stim-knife-visuals: the strike's weapon leaves the hand with the strike's upper-body weight (a swing handed over to the legs fades out over the graph's exit while the simulation's
             // step goes on; the knife used to stay in the now rifle-posed hand, pointing up before the step ended), and every weapon is stowed while a combat stim is used (the stim clip's hands left it floating).
-            rig.StimStowed = !ork && state.Alive && state.Throwing && StimOf(state) is not null;
+            rig.StimStowed = !ork && state.Alive && state.Throwing && ItemOf(state) is { LaunchesNothing: true };   // stims-1213 T2: a self-use item (the stim's clip) stows them too
             bool hasLoco = _loco.TryGetValue(state.PlayerId, out var loco);
             if (hasLoco && state.MeleeStep == 0) loco!.MeleeWeight = 1f;   // the handed-over swing's fade ends with it: the next swing never starts hidden
             bool meleeShown = state.Alive && state.MeleeStep > 0 && (hasLoco ? loco!.MeleeWeight : 1f) > MeleeVisibleWeight;

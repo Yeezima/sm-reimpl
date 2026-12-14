@@ -47,7 +47,8 @@ public sealed partial class World
         return true;
     }
 
-    partial void ExtrasStep()
+    /// <summary>Musou's step of a tick (from the world's <c>ExtrasStep</c> dispatcher, <c>Extras/World.Extras.cs</c>); returns at once unless <see cref="StartMusou"/> ran.</summary>
+    partial void MusouStep()
     {
         if (_musou is null || _musouDirector is null) return;
         LibrarianStep();   // Librarian/World.Librarian.cs: a Librarian's powers (nobody else has any)
