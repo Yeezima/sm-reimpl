@@ -203,6 +203,30 @@ public class GrenadeReliabilityTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_kept_loop_voice_started_beyond_the_listeners_range_is_out_of_range_not_failed()
+    {
+        // review N2: the not-audible branch of SoundSystem.Start
+        Assert.Equal(KeptVoiceFate.OutOfRange, KeptLoopRules.Unstarted(infiniteLoop: false, audible: false));
+        Assert.Equal(KeptVoiceFate.Virtual, KeptLoopRules.Unstarted(infiniteLoop: true, audible: false));
+        // the no-player branch (audible, nothing to take)
+        Assert.Equal(KeptVoiceFate.Failed, KeptLoopRules.Unstarted(infiniteLoop: false, audible: true));
+        Assert.Equal(KeptVoiceFate.Virtual, KeptLoopRules.Unstarted(infiniteLoop: true, audible: true));
+    }
+
+    [Fact]
+    public void A_stopped_loop_whose_voices_all_started_out_of_range_is_not_counted_silent()
+    {
+        //                                                  started virtual revived late outOfRange failed
+        Assert.Equal(KeptLoopOutcome.OutOfRange, KeptLoopRules.Outcome(0, 0, 0, 0, 3, 0));   // a far grenade
+        Assert.Equal(KeptLoopOutcome.Audible, KeptLoopRules.Outcome(1, 0, 0, 0, 4, 0));      // flew into range and a later pick started
+        Assert.Equal(KeptLoopOutcome.Audible, KeptLoopRules.Outcome(0, 1, 1, 0, 0, 0));
+        Assert.Equal(KeptLoopOutcome.Silent, KeptLoopRules.Outcome(0, 0, 0, 0, 2, 1));       // a voice failed in range: the hold still sees it
+        Assert.Equal(KeptLoopOutcome.Silent, KeptLoopRules.Outcome(0, 0, 0, 1, 0, 0));       // late decode
+        Assert.Equal(KeptLoopOutcome.Silent, KeptLoopRules.Outcome(0, 0, 0, 0, 0, 0));       // no voice reported at all
+        Assert.Equal(KeptLoopOutcome.VirtualOnly, KeptLoopRules.Outcome(0, 2, 0, 0, 1, 0));
+    }
+
+    [Fact]
     public void At_a_full_always_start_pool_a_kept_loop_is_never_the_voice_cut()
     {
         static int Pick(params (bool Keep, bool Shielded, float Left, double Started)[] voices)

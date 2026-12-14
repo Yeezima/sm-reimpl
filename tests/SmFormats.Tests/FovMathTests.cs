@@ -290,9 +290,60 @@ public class FovMathTests
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     }
+
+    /// <summary>
+    /// barrel-shots-1213: the camera's shift is limited by the aim ray's origin limit (2.0 m where a muzzle row applies, less the 0.1 m margin), so 3.00x reaches about 1.0 m at 120 degrees at a level
+    /// view (it was about 0.52 m under 1.5 m); review S10: a moment without a row (a weapon switch, an empty hand) keeps the last limit, a new body starts afresh.
+    /// </summary>
+    [Fact]
+    public void TheBarrelRulesAimLimitRaisesTheCeilingAndAMomentWithoutARowDoesNotPop()
+    {
+        var c = new SimConfig();
+        var armed = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), c);
+        Assert.NotNull(MuzzleTable.Row(c, armed));
+        float wide = BarrelShots.AimOriginLimit(armed, c);
+        Assert.Equal(2.0f, wide);
+        float ask = FovMath.CameraShift(FovMath.Scale(120f, Wide), 3f);
+        Assert.InRange(ask, 0.95f, 1.05f);
+        Assert.Equal(ask, FovMath.LimitShift(ask, 0.64f, 0.78f, wide - FovMath.OriginMargin));   // fits whole at a level view
+        Assert.InRange(FovMath.LimitShift(ask, 0.64f, 0.78f, c.MaxShotOriginOffset - FovMath.OriginMargin), 0.50f, 0.54f);   // the old ceiling
+        // The rule off: the body's limit, as before.
+        Assert.Equal(c.MaxShotOriginOffset, BarrelShots.AimOriginLimit(armed, c with { BarrelShots = false }));
+
+        // Review S10: the same body loses its row for a moment (the limit falls to 1.5 m): the held 2.0 m stays; the row back: its limit again.
+        var hold = new FovMath.OriginLimitHold();
+        Assert.Equal(wide, FovMath.HoldOriginLimit(wide, true, 7, ref hold));
+        Assert.Equal(wide, FovMath.HoldOriginLimit(c.MaxShotOriginOffset, false, 7, ref hold));
+        Assert.Equal(wide, FovMath.HoldOriginLimit(c.MaxShotOriginOffset, false, 7, ref hold));
+        Assert.Equal(wide, FovMath.HoldOriginLimit(wide, true, 7, ref hold));
+        // A body without a row of its own and a larger cut (the Dreadnought's 8 m) keeps the larger.
+        Assert.Equal(8f, FovMath.HoldOriginLimit(8f, false, 7, ref hold));
+        // A new body (death, another class or side): no inherited limit.
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.HoldOriginLimit(c.MaxShotOriginOffset, false, 8, ref hold));
+        // With the rule on, an empty hand has no row and the body's limit (what the hold covers).
+        var unarmed = new SimConfig { Weapons = [], Classes = [new ClassLoadout("test - unarmed", -1, -1, [])] };
+        var bare = Combat.Respawned(new PlayerState(1, Vector3.Zero, Vector3.Zero, 0f, true), unarmed);
+        Assert.Null(MuzzleTable.Row(unarmed, bare));
+        Assert.Equal(unarmed.MaxShotOriginOffset, BarrelShots.AimOriginLimit(bare, unarmed));
+    }
+
+    /// <summary>Recheck N2: only a muzzle row under the rule widens the camera's limit; a body with its own cut (the Musou Dreadnought's 8 m) and every body without a row keep the config's 1.5 m.</summary>
+    [Fact]
+    public void OnlyAMuzzleRowUnderTheRuleWidensTheCamerasLimit()
+    {
+        var c = new SimConfig();
+        Assert.Equal(2.0f, FovMath.CameraOriginLimit(true, 2.0f, c.MaxShotOriginOffset));
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.CameraOriginLimit(false, 8f, c.MaxShotOriginOffset));   // the Dreadnought's own cut is not the camera's
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.CameraOriginLimit(false, c.MaxShotOriginOffset, c.MaxShotOriginOffset));
+        // Held over a moment without a row, a body that never had one stays at the config's limit.
+        var hold = new FovMath.OriginLimitHold();
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.HoldOriginLimit(FovMath.CameraOriginLimit(false, 8f, c.MaxShotOriginOffset), false, 3, ref hold));
+        Assert.Equal(c.MaxShotOriginOffset, FovMath.HoldOriginLimit(FovMath.CameraOriginLimit(false, 8f, c.MaxShotOriginOffset), false, 3, ref hold));
+    }
 }
 
 static class FovTestExtensions
 {
     public static FrontEndSettings With(this FrontEndSettings s, float f) => s with { FovDegrees = f };
+
 }

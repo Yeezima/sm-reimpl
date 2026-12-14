@@ -155,9 +155,68 @@ public sealed partial class WeatherField : MultiMeshInstance3D
         if (_holeNow != _holeSent) { _material.SetShaderParameter(PHole, _holeNow); _holeSent = _holeNow; }
         if (_ringNow != _ringSent) { _material.SetShaderParameter(PRing, _ringNow); _ringSent = _ringNow; }
         SetKeep();
+        SyncCanopy();
     }
 
     float _fadeSent = 0f, _holeSent = 0f, _ringSent = RingOff;
+
+    // ---- weather-ground-1213: the canopy (the drops live only above their column's top surface and land on it) ----
+
+    static readonly StringName PCanopyTex = "canopy_tex", PCanopyOrigin = "canopy_origin", PCanopySpan = "canopy_span", PCanopyOn = "canopy_on", PCanopySoft = "canopy_soft", PCanopyLow = "canopy_low", PGroundBand = "ground_band", PTopY = "top_y", PTopSoft = "top_soft";
+    WeatherCanopyTexture? _canopy;
+    Vector2 _canopyOriginSent = new(float.NaN, float.NaN);
+    bool _canopyOnSent;
+    float _topSent = float.NaN;
+
+    /// <summary>The canopy this field culls by (null: none, the drops fall as before); the field reads its window each frame in <see cref="Advance"/>.</summary>
+    public WeatherCanopyTexture? Canopy
+    {
+        get => _canopy;
+        set
+        {
+            if (ReferenceEquals(_canopy, value)) return;
+            _canopy = value;
+            if (value is not null) { _material.SetShaderParameter(PCanopyTex, value.Texture); _material.SetShaderParameter(PCanopySpan, value.Span); }
+            _canopyOriginSent = new Vector2(float.NaN, float.NaN);
+            SyncCanopy();
+        }
+    }
+
+    /// <summary>The canopy is acting on this field now (bound and holding a known texel).</summary>
+    public bool CanopyOn => _canopy is { Ready: true };
+
+    void SyncCanopy()
+    {
+        bool on = CanopyOn;
+        if (on != _canopyOnSent) { _material.SetShaderParameter(PCanopyOn, on ? 1f : 0f); _canopyOnSent = on; }
+        if (on && _canopy!.Origin != _canopyOriginSent) { _material.SetShaderParameter(PCanopyOrigin, _canopy.Origin); _canopyOriginSent = _canopy.Origin; }
+    }
+
+    /// <summary>The fade over the canopy (m) and how far under a drop's middle its lowest point lies (m: half a streak); set by the rig at build.</summary>
+    public void SetCanopyShape(float softM, float lowM)
+    {
+        _canopySoft = Math.Max(0f, softM); _canopyLow = Math.Max(0f, lowM);
+        _material.SetShaderParameter(PCanopySoft, _canopySoft);
+        _material.SetShaderParameter(PCanopyLow, _canopyLow);
+    }
+    float _canopySoft = 0.3f, _canopyLow;
+
+    /// <summary>A ground-relative field (the grit): each drop lies 0 to <see cref="Box"/>.Y m over its own column's canopy (where the canopy is known; elsewhere in its box as before).</summary>
+    public bool GroundRelative { get; private set; }
+    public void SetGroundRelative(bool on) { GroundRelative = on; _material.SetShaderParameter(PGroundBand, on ? Box.Y : 0f); }
+
+    /// <summary>The drawn top (Godot y, m) over which drops fade out across <paramref name="softM"/> m (the taller boxes keep today's top over the camera); +inf: none.</summary>
+    public void SetTop(float y, float softM)
+    {
+        if (y == _topSent) return;
+        _topSent = y;
+        _topNow = y; _topSoft = Math.Max(0.01f, softM);
+        _material.SetShaderParameter(PTopY, float.IsFinite(y) ? y : 1e9f);
+        _material.SetShaderParameter(PTopSoft, _topSoft);
+    }
+    float _topNow = float.PositiveInfinity, _topSoft = 1f;
+    /// <summary>The drawn top now (Godot y; +inf: none).</summary>
+    public float TopY => _topNow;
 
     /// <summary>Weather fidelity: the install's sprite this field draws (null: the procedural profile), and the shader tier (High: the depth soft fade over <paramref name="softM"/> m). Not for the embers (kept as they were).</summary>
     public void UseSprite(WeatherSprites.Sprite? sprite)
@@ -232,13 +291,58 @@ public sealed partial class WeatherField : MultiMeshInstance3D
         float r2 = radius * radius;
         for (int i = 0; i < shown; i++)
         {
-            var dg = _drift[_group[i]];
-            var w = WeatherFieldWrap.Place(new System.Numerics.Vector3(_seeds[i].X, _seeds[i].Y, _seeds[i].Z), box, new System.Numerics.Vector3(dg.X, dg.Y, dg.Z), centre);
+            if (DropAlpha(i, centre, box, cut, soft, out var w) < 0.5f) continue;
             if (System.Numerics.Vector3.DistanceSquared(w, p) > r2) continue;
-            if (WeatherFieldWrap.EdgeFade(w, centre, box) * WeatherFieldWrap.HoleFade(w, centre, _holeNow, _ringNow) * WeatherFieldWrap.KeepAlpha(i, cut, soft) < 0.5f) continue;
             n++;
         }
         return n;
+    }
+
+    /// <summary>
+    /// Drop <paramref name="i"/>'s place and alpha factor this frame, the shader's arithmetic mirrored in C# (the box wrap, the faces' fades, the hole and ring, the keep cut, and weather-ground-1213's canopy: the ground band, the drawn
+    /// top, the cull at its column's canopy). The density aid and the selftest read it; the GPU is not read back.
+    /// </summary>
+    float DropAlpha(int i, System.Numerics.Vector3 centre, System.Numerics.Vector3 box, float cut, float soft, out System.Numerics.Vector3 w)
+    {
+        var dg = _drift[_group[i]];
+        var seed = new System.Numerics.Vector3(_seeds[i].X, _seeds[i].Y, _seeds[i].Z);
+        w = WeatherFieldWrap.Place(seed, box, new System.Numerics.Vector3(dg.X, dg.Y, dg.Z), centre);
+        float gnd = CanopyOn ? _canopy!.HeightAt(w.X, w.Z) : WeatherFieldWrap.CanopyUnknown;
+        bool known = gnd > WeatherFieldWrap.CanopyUnknown;
+        float a;
+        if (GroundRelative && known)
+        {
+            float yb = WeatherFieldWrap.GroundBandY(seed.Y, dg.Y, box.Y);
+            w.Y = gnd + yb;
+            var flat = new System.Numerics.Vector3(w.X, centre.Y, w.Z);
+            a = WeatherFieldWrap.EdgeFade(flat, centre, new System.Numerics.Vector3(box.X, 1e9f, box.Z)) * WeatherFieldWrap.EdgeFade(new System.Numerics.Vector3(0f, yb, 0f), new System.Numerics.Vector3(0f, box.Y * 0.5f, 0f), new System.Numerics.Vector3(1e9f, box.Y, 1e9f));
+        }
+        else a = WeatherFieldWrap.EdgeFade(w, centre, box);
+        a *= WeatherFieldWrap.HoleFade(w, centre, _holeNow, _ringNow) * WeatherFieldWrap.KeepAlpha(i, cut, soft);
+        if (float.IsFinite(_topNow)) a *= 1f - Smooth(_topNow - _topSoft, _topNow, w.Y);
+        if (known && !GroundRelative) a *= WeatherFieldWrap.CanopyFade(w.Y - _canopyLow, gnd, _canopySoft);
+        return a;
+    }
+
+    static float Smooth(float a, float b, float x) { float t = Math.Clamp((x - a) / (b - a), 0f, 1f); return t * t * (3f - 2f * t); }
+
+    /// <summary>Test aid (the selftest, the density log): the drawn drops (alpha at least 0.5) whose place is under Godot height <paramref name="y"/> within <paramref name="radius"/> m (horizontally) of (<paramref name="x"/>, <paramref name="z"/>), and the drawn drops in that column in all.</summary>
+    public (int Below, int All) CountColumn(float x, float z, float radius, float y)
+    {
+        if (!Visible) return (0, 0);
+        var c = GlobalPosition;
+        var centre = new System.Numerics.Vector3(c.X, c.Y, c.Z);
+        var box = new System.Numerics.Vector3(Box.X, Box.Y, Box.Z);
+        float cut = WeatherFieldWrap.KeepCut(_keep, Amount, KeepSoft), soft = KeepSoft, r2 = radius * radius;
+        int below = 0, all = 0;
+        for (int i = 0; i < Amount; i++)
+        {
+            if (DropAlpha(i, centre, box, cut, soft, out var w) < 0.5f) continue;
+            if ((w.X - x) * (w.X - x) + (w.Z - z) * (w.Z - z) > r2) continue;
+            all++;
+            if (w.Y < y) below++;
+        }
+        return (below, all);
     }
 
     // ---- the shaders: the arithmetic of WeatherFieldWrap.Place, EdgeFade and HoleFade per vertex ----
@@ -309,11 +413,25 @@ public sealed partial class WeatherField : MultiMeshInstance3D
         uniform float near_full = 0.0;
         uniform float hole = 0.0;
         uniform float ring = 0.0;
+        uniform sampler2D canopy_tex : filter_nearest, repeat_disable;
+        uniform vec2 canopy_origin = vec2(0.0);
+        uniform float canopy_span = 128.0;
+        uniform float canopy_on = 0.0;
+        uniform float canopy_soft = 0.3;
+        uniform float canopy_low = 0.0;
+        uniform float ground_band = 0.0;
+        uniform float top_y = 1e9;
+        uniform float top_soft = 1.0;
         varying float v_fade;
         varying float v_hash;
         float axis_fade(float d, float size) {
             float q = abs(d) / (size * 0.5);
             return 1.0 - smoothstep(1.0 - {{WeatherFieldWrap.EdgeShare.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)}}, 1.0, q);
+        }
+        float canopy_at(vec2 xz) {
+            vec2 uv = (xz - canopy_origin) / canopy_span;
+            if (canopy_on < 0.5 || uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return -1e9;
+            return textureLod(canopy_tex, uv, 0.0).r;
         }
         void vertex() {
             vec3 centre = MODEL_MATRIX[3].xyz;
@@ -324,9 +442,21 @@ public sealed partial class WeatherField : MultiMeshInstance3D
             vec3 drift = grp < 0.5 ? drift0 : (grp < 1.5 ? drift1 : (grp < 2.5 ? drift2 : drift3));
             vec3 rel = mod(seed * box + drift - lo, box);
             vec3 c = lo + rel;
+            float gnd = canopy_at(c.xz);
+            bool known = gnd > -1e8;
+            float ey;
+            if (ground_band > 0.0 && known) {
+                float yb = mod(seed.y * box.y + drift.y, box.y);
+                c.y = gnd + yb;
+                ey = axis_fade(yb - 0.5 * box.y, box.y);
+            } else {
+                ey = axis_fade(c.y - centre.y, box.y);
+            }
             vec3 d = c - centre;
             float r = length(d.xz);
-            float edge = axis_fade(d.x, box.x) * axis_fade(d.y, box.y) * axis_fade(d.z, box.z) * smoothstep(hole - 2.0, hole, r) * (1.0 - smoothstep(ring - 2.0, ring, r));
+            float edge = axis_fade(d.x, box.x) * ey * axis_fade(d.z, box.z) * smoothstep(hole - 2.0, hole, r) * (1.0 - smoothstep(ring - 2.0, ring, r));
+            if (top_y < 1e8) edge *= 1.0 - smoothstep(top_y - top_soft, top_y, c.y);   // review N1: no drawn top (the grit) leaves smoothstep's edges equal in 32-bit floats
+            if (known && ground_band <= 0.0) edge *= smoothstep(gnd + {{WeatherFieldWrap.CanopyClearM.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)}}, gnd + {{WeatherFieldWrap.CanopyClearM.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)}} + canopy_soft, c.y - canopy_low);
             edge *= fade * clamp((keep + 0.5 * keep_soft - float(INSTANCE_ID)) / keep_soft, 0.0, 1.0);
             v_hash = fract(sin(dot(seed, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
             vec3 to_cam = CAMERA_POSITION_WORLD - c;
@@ -335,6 +465,7 @@ public sealed partial class WeatherField : MultiMeshInstance3D
             v_fade = edge * near;
             {{vertexTail}}
             POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(world, 1.0));
+            if (v_fade <= 0.0) POSITION = vec4(0.0, 0.0, 2.0, 1.0);
         }
         void fragment() {
             {{fragment}}

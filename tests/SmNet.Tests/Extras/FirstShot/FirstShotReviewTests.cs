@@ -92,7 +92,7 @@ public class FirstShotReviewTests(ITestOutputHelper output)
     [Fact]
     public void The_extended_set_without_the_first_shot_bit_hashes_as_before_it()
     {
-        Assert.Equal(0x7C13AFA5A1FEF101UL, (new SimConfig() with { Extras = ContentExtras.All & ~ContentExtras.FirstShot }).Hash());   // death screen M3b (2026-12-01): the spawn-list timers moved it (0x141DC5B87E297792UL before)
+        Assert.Equal(0x22AA7182DFDADE65UL, (new SimConfig() with { Extras = ContentExtras.All & ~ContentExtras.FirstShot }).Hash());   // death screen M3b (2026-12-01): the spawn-list timers moved it (0x141DC5B87E297792UL before); barrel-shots-1213 recapture (was 0x7C13AFA5A1FEF101); barrel-shots-1213 measured-table recapture (was 0xAF29D0A06C062F1F)
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class FirstShotReviewTests(ITestOutputHelper output)
         Assert.Equal(WarfrontPin, now);
     }
 
-    const ulong WarfrontPin = 0x2C5F68C964410184UL;   // plasma-vent-1206: the vent-anywhere-1206 line (0x65752D29DC9E381CUL before); recaptured 2026-12-01 (move fire, FirstShot.Version 2); 0x61C06F918B7F81EEUL with version 1 (2026-11-30); without the bit 0x6DCC61496B8E08E7UL
+    const ulong WarfrontPin = 0x588C488B52AAF8F0UL;   // plasma-vent-1206: the vent-anywhere-1206 line (0x65752D29DC9E381CUL before); recaptured 2026-12-01 (move fire, FirstShot.Version 2); 0x61C06F918B7F81EEUL with version 1 (2026-11-30); without the bit 0x6DCC61496B8E08E7UL; barrel-shots-1213 recapture (was 0x2C5F68C964410184); barrel-shots-1213 measured-table recapture (was 0x86C79B31B5882E3A)
 
     // ---------------------------------------------------------------- the missing windows
 

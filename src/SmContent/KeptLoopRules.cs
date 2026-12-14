@@ -1,8 +1,13 @@
 namespace SmContent;
 
-/// <summary>What became of a voice of a kept grenade loop (grenade-reliability-1214, the per-loop log): it took a player, waited virtual (out of range or no player free), took a player again from that
-/// wait, was dropped as late (its decode did not arrive within <see cref="KeptLoopRules.MaxLate"/>), or failed (a one-shot out of range, no player to take).</summary>
-public enum KeptVoiceFate { Started, Virtual, Revived, Late, Failed }
+/// <summary>What became of a voice of a kept grenade loop (grenade-reliability-1214, the per-loop log): it took a player, waited virtual (an infinite loop out of range or with no player free), took a
+/// player again from that wait, was dropped as late (its decode did not arrive within <see cref="KeptLoopRules.MaxLate"/>), started beyond the listener's range and was culled (a voice that is not an
+/// infinite loop; review N2: its own outcome, not a failure), or failed (in range, no player to take).</summary>
+public enum KeptVoiceFate { Started, Virtual, Revived, Late, OutOfRange, Failed }
+
+/// <summary>What a kept grenade loop was for this listener when it stopped (review N2, the per-loop stop line and its counts): heard (a voice started or revived), silent (nothing heard while a voice
+/// failed in range or was late, or no voice reported at all: the batch hold), only waiting virtual, or only out of the listener's range (a far grenade: not a failure).</summary>
+public enum KeptLoopOutcome { Audible, Silent, VirtualOnly, OutOfRange }
 
 /// <summary>
 /// grenade-reliability-1214 (owner 2026-12-14: "Only fix the loop"; brief item 1: the grenade's loop is never refused or stolen while audible): the voice rules of a kept grenade loop
@@ -24,6 +29,20 @@ public static class KeptLoopRules
 
     /// <summary>Whether a playing voice is on the list another sound's instance limits may kill from (a kept loop never is).</summary>
     public static bool OnLimitList(bool keep) => !keep;
+
+    /// <summary>
+    /// Review N2: the fate of a kept loop's voice that did not take a player at its start. An infinite loop (Wwise loop count 0) waits virtual either way; any other voice is culled: out of range
+    /// when it was not audible (a far grenade), failed when it was audible but no player could be had.
+    /// </summary>
+    public static KeptVoiceFate Unstarted(bool infiniteLoop, bool audible) => infiniteLoop ? KeptVoiceFate.Virtual : audible ? KeptVoiceFate.Failed : KeptVoiceFate.OutOfRange;
+
+    /// <summary>Review N2: a stopped loop's outcome from its voice counts. Heard wins; then a failed or late voice makes it silent; then a virtual wait; then out of range; no voice at all is silent.</summary>
+    public static KeptLoopOutcome Outcome(int started, int virtualWaits, int revived, int late, int outOfRange, int failed) =>
+        started + revived > 0 ? KeptLoopOutcome.Audible
+        : failed + late > 0 ? KeptLoopOutcome.Silent
+        : virtualWaits > 0 ? KeptLoopOutcome.VirtualOnly
+        : outOfRange > 0 ? KeptLoopOutcome.OutOfRange
+        : KeptLoopOutcome.Silent;
 }
 
 /// <summary>

@@ -13,8 +13,9 @@ namespace SmClient;
 /// able to see and hear the explosion as the grenade goes off always, even if the blast killed me or i died recently"; answers: "Only fix the loop", "Same everywhere"). The client's part, every mode
 /// and profile:
 /// <list type="bullet">
-/// <item>the loop: a grenade's own lifetime sounds play on every grenade (also their "only if on player" bindings) and are kept: never stolen at the voice cap, never cut by instance limits
-/// (<see cref="SoundEmitter.KeepLoop"/>); past their attenuation they wait virtual as every loop does;</item>
+/// <item>the loop: a grenade's own lifetime sounds play on every grenade (by the data's own "only if on player" marks) and are kept: never stolen at the voice cap, never cut by instance limits
+/// (<see cref="SoundEmitter.KeepLoop"/>); the frag trails are continuous random containers of short one-shot picks, not infinite loops, so a pick that starts beyond the listener's range is culled
+/// (logged out of range) and the container's next pick starts once the grenade is in range;</item>
 /// <item>the glow: a coloured additive dot and a small light of their own on every grenade by its item's side (<see cref="GrenadeReliability"/>: loyalist red, Chaos purple, Ork green), outside the
 /// effect player's cap and light pool, so nothing can refuse them; the data trail stays and is tried again every <see cref="GrenadeReliability.TrailRetrySeconds"/> when the cap refused it;</item>
 /// <item>the blast: drawn and sounded whatever the own player's life state (nothing gates it); the own player counts for the blast's victim sounds also within
@@ -153,10 +154,11 @@ public partial class NetworkView
     // ---- the loop's log (review S1: what each voice became, not only the posts) ----
 
     /// <summary>Per grenade loop: when it was posted and what its voices became so far.</summary>
-    sealed class GrenadeLoopTrack { public double Since; public int Started, Virtual, Revived, Late, Failed; }
+    sealed class GrenadeLoopTrack { public double Since; public int Started, Virtual, Revived, Late, OutOfRange, Failed; }
     readonly Dictionary<int, GrenadeLoopTrack> _grenadeLoopTracks = new();
-    /// <summary>Test aid counters: loops that took a player (started or revived), loops that only waited virtual, loops with no voice that sounded or waited (silent).</summary>
-    internal int GrenadeLoopsAudible, GrenadeLoopsVirtualOnly, GrenadeLoopsSilent;
+    /// <summary>Test aid counters (<see cref="KeptLoopRules.Outcome"/>): loops that took a player (started or revived), loops that only waited virtual, loops whose voices all started beyond the
+    /// listener's range (review N2: a far grenade, not a failure), and silent loops (nothing heard while a voice failed in range or was late, or no voice at all: the batch hold).</summary>
+    internal int GrenadeLoopsAudible, GrenadeLoopsVirtualOnly, GrenadeLoopsOutOfRange, GrenadeLoopsSilent;
 
     /// <summary>A grenade's lifetime sounds were posted (<paramref name="voices"/> voices scheduled).</summary>
     void GrenadeLoopStarted(ProjectileView q, int bindings, int voices)
@@ -178,6 +180,7 @@ public partial class NetworkView
             case KeptVoiceFate.Virtual: t.Virtual++; break;
             case KeptVoiceFate.Revived: t.Revived++; break;
             case KeptVoiceFate.Late: t.Late++; break;
+            case KeptVoiceFate.OutOfRange: t.OutOfRange++; break;
             default: t.Failed++; break;
         }
         if (GrenadeLog) GD.Print($"GRENADE LOOP t {_connectedFor:F2} voice #{id} {evt}: {fate} ({_connectedFor - t.Since:F2} s after the post)");
@@ -192,11 +195,21 @@ public partial class NetworkView
         string fates = "";
         if (t is not null)
         {
-            if (t.Started + t.Revived > 0) GrenadeLoopsAudible++; else if (t.Virtual > 0) GrenadeLoopsVirtualOnly++; else GrenadeLoopsSilent++;
-            fates = $": voices started {t.Started}, virtual {t.Virtual}, revived {t.Revived}, late {t.Late}, failed {t.Failed} ({(t.Started + t.Revived > 0 ? "audible" : t.Virtual > 0 ? "out of range" : "SILENT")})";
+            var outcome = KeptLoopRules.Outcome(t.Started, t.Virtual, t.Revived, t.Late, t.OutOfRange, t.Failed);   // review N2: a far grenade is its own outcome
+            switch (outcome)
+            {
+                case KeptLoopOutcome.Audible: GrenadeLoopsAudible++; break;
+                case KeptLoopOutcome.VirtualOnly: GrenadeLoopsVirtualOnly++; break;
+                case KeptLoopOutcome.OutOfRange: GrenadeLoopsOutOfRange++; break;
+                default: GrenadeLoopsSilent++; break;
+            }
+            fates = $": voices started {t.Started}, virtual {t.Virtual}, revived {t.Revived}, late {t.Late}, out of range {t.OutOfRange}, failed {t.Failed} ({StopLabel(outcome)})";
         }
         if (GrenadeLog) GD.Print($"GRENADE LOOP t {_connectedFor:F2} stop #{id} after {_connectedFor - since:F2} s{fates} (stops {GrenadeLoopStops})");
     }
+
+    /// <summary>The stop line's word for a loop's outcome (SILENT in capitals: the one the batch hold counts).</summary>
+    static string StopLabel(KeptLoopOutcome o) => o switch { KeptLoopOutcome.Audible => "audible", KeptLoopOutcome.VirtualOnly => "virtual only", KeptLoopOutcome.OutOfRange => "out of range", _ => "SILENT" };
 
     // ---- prefetch and the binding inventory (review S2, S3) ----
 
@@ -242,7 +255,7 @@ public partial class NetworkView
 
     /// <summary>The counts' line (every 10 s with the bot's sound line and at the end).</summary>
     string GrenadeReliabilityLine() =>
-        $"GRENADE COUNTS loops {GrenadeLoopStarts} posted / {GrenadeLoopStops} stopped (audible {GrenadeLoopsAudible}, out of range {GrenadeLoopsVirtualOnly}, silent {GrenadeLoopsSilent}), glows {GrenadeGlowsShown}, trail refusals {GrenadeTrailRefusals} / retries {GrenadeTrailRetries}, blasts {GrenadeBlastsAlive} alive / {GrenadeBlastsDead} dead{(OldGrenadeReliability ? " (old grenade reliability)" : "")}";
+        $"GRENADE COUNTS loops {GrenadeLoopStarts} posted / {GrenadeLoopStops} stopped (audible {GrenadeLoopsAudible}, virtual only {GrenadeLoopsVirtualOnly}, out of range {GrenadeLoopsOutOfRange}, silent {GrenadeLoopsSilent}), glows {GrenadeGlowsShown}, trail refusals {GrenadeTrailRefusals} / retries {GrenadeTrailRetries}, blasts {GrenadeBlastsAlive} alive / {GrenadeBlastsDead} dead{(OldGrenadeReliability ? " (old grenade reliability)" : "")}";
 
     // ---- the icon (item 3; owner's design of 2026-12-14 after the mockups) ----
 
