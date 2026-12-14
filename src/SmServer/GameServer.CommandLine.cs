@@ -99,6 +99,8 @@ public sealed record ServerArguments
     public bool OldSpawnTimes { get; init; }
     /// <summary>SEC-1 (protocol 98) restore switch <c>--old-rewind-bound</c>: lag compensation bounds a shot's rewind by the acknowledged snapshot only, not also by the measured round trip (<see cref="ServerOptions.RttRewindBound"/>; server only).</summary>
     public bool OldRewindBound { get; init; }
+    /// <summary>grenade-reliability-1214 restore switch <c>--old-grenade-reliability</c>: a thrown item's detonation stays on the wire only the simulation's 3 ticks (<see cref="ServerOptions.ThrownDetonationWireSeconds"/> 0; clients take the same switch for their part).</summary>
+    public bool OldGrenadeReliability { get; init; }
     /// <summary>Move fire (player feel item 1b, 2026-12-01) restore switch <c>--old-move-fire</c>: item 1's rules on the move under the first-shot flag (no fire during an evade or the charge, the movement spread; Extended, Warfront; config hash; clients need it too).</summary>
     public bool OldMoveFire { get; init; }
     /// <summary>Batch 4 (2026-12-05) restore switch <c>--old-move-fire-evades</c>: the 2026-12-01 move fire in the Classic PvP evades (a pistol fires in the roll, the heavy hop and the Ork side hop, every weapon in a ledge charge; the roll shortened to 2/3; Extended; config hash; clients need it too).</summary>
@@ -124,6 +126,8 @@ public sealed record ServerArguments
     public bool OldLascannonShotFirst { get; init; }
     /// <summary>barrel-shots-1213 (restore switch <c>--old-camera-ray-shots</c>): shots leave from the camera ray again, not the barrel (<see cref="SimConfig.BarrelShots"/>; config hash: clients need it too).</summary>
     public bool OldCameraRayShots { get; init; }
+    /// <summary>sprint-ramp-1213 (restore switch <c>--old-sprint-ramp</c>): no sprint ramp, today's sprint (<see cref="SimConfig.SprintRamp"/> null; config hash: clients need it too).</summary>
+    public bool OldSprintRamp { get; init; }
     /// <summary>sim/plasma-cannon-auto-release (restore switch): the cannon holds its charge until release (<see cref="SimConfig.PlasmaCannonAutoRelease"/>; config hash: clients need it too).</summary>
     public bool OldCannonHold { get; init; }
     /// <summary>musou/melee-spam (restore switch): Musou Mode keeps the melee waits (<see cref="SimConfig.MusouMeleeCooldown"/>; config hash: clients need it too).</summary>
@@ -253,9 +257,11 @@ public static class ServerCommandLine
           --classic-executions         switch: test: Classic PvP Extended offers executions again (off for now, owner 2026-12-06; clients need --classic-executions too)
           --old-spawn-times            switch: restore: a control point on the normal respawn time (not 5 s later), Rapid Deployment min(base, 3 s), a standing respawn choice (clients need --old-spawn-times too)
           --old-rewind-bound           switch: restore: lag compensation trusts the acknowledged snapshot within the 15-tick cap, without the measured round trip's bound (server only)
+          --old-grenade-reliability    switch: restore: a grenade's detonation stays in the snapshots 3 ticks, not 0.5 s (clients take --old-grenade-reliability for their part)
           --old-move-fire              switch: restore item 1's rules on the move in Extended and Warfront: no pistol fire in a roll, hop or dash, no fire in the charge, the movement spread (clients need --old-move-fire too)
           --old-move-fire-evades       switch: restore the 2026-12-01 move fire in Classic PvP's evades: a pistol fires in the roll (shortened to 2/3), the heavy hop and the Ork side hop, every weapon in a ledge charge, and a held trigger fires on after them (clients need --old-move-fire-evades too)
           --old-camera-ray-shots       switch: restore: shots leave from the camera ray near the eye, not the gun's barrel (clients need --old-camera-ray-shots too)
+          --old-sprint-ramp            switch: restore: no sprint ramp, today's sprint (clients need --old-sprint-ramp too; SM_OLD_SPRINT_RAMP=1 does both)
           --old-vent                   switch: restore the faithful plasma vent under Extended and Warfront: ground only, every move and Fire stop it (clients need --old-vent too)
           --old-stomp-release          switch: restore: the Devastator's and Havoc's stomp locks them to the end of its clip instead of 1.2 s (clients need --old-stomp-release too)
           --old-stab-release           switch: restore: the power sword's stab (and Musou Mode's and Warfront's X,F thrust) locks the player to the end of its clip (clients need --old-stab-release too)
@@ -286,7 +292,7 @@ public static class ServerCommandLine
           --help, -h                    switch: this list
         """;
 
-    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-move-fire", "--old-camera-ray-shots", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
+    static readonly HashSet<string> Switches = ["--dev-tools", "--rotation-child", "--dev-supervised", "--musou-aerial-tackle", "--no-custom-emblems", "--limit-loopback", "--honor-side-requests", "--ork-data", "--no-player-collision", "--no-charge-lock", "--old-body-contact", "--old-charge-cancel", "--old-ally-bump", "--old-stim-use", "--log-overlaps", "--help", "--old-charge-after-melee", "--old-charge-cancel-delay", "--old-charge-melee-chain", "--old-hop-rules", "--old-first-shot", "--old-move-fire-evades", "--old-vent", "--old-bolter-perks", "--classic-executions", "--old-spawn-times", "--old-rewind-bound", "--old-grenade-reliability", "--old-move-fire", "--old-camera-ray-shots", "--old-sprint-ramp", "--old-stab-release", "--old-ledge-hop", "--old-ledge-charge-air", "--musou-melee-cooldown", "--musou-uncapped-melee-heal", "--musou-ork-swing-tracking", "--warfront-stage", "--warfront-new", "--warfront-dedicated", "--warfront-prebuild", "--old-arsenal-spear-claw", "--no-predefined-pieces", "--no-extra-pieces"];
     static readonly HashSet<string> Valued =
         ["--port", "--bind", "--game-dir", "--map", "--custom-map", "--maps", "--mode", "--rules", "--score-limit", "--time-limit", "--friendly-fire", "--map-vote", "--vote-maps", "--unlocks", "--countdown", "--pickup-test", "--bot-damage-scale", "--snapshot-rate",
          "--name-seed", "--weather", "--weather-seed", "--weather-draw", "--dev-bot-exe", "--dev-bot-project", "--dev-restore-bots", "--max-per-ip", "--join-interval", "--idle-kick", "--ban-file", "--content", "--max-spectators", "--warfront-max-humans", "--warfront-faction"];
@@ -331,6 +337,7 @@ public static class ServerCommandLine
                     "--old-ledge-charge-air" => a with { OldLedgeChargeAir = true },
                     "--old-spawn-times" => a with { OldSpawnTimes = true },
                     "--old-rewind-bound" => a with { OldRewindBound = true },
+                    "--old-grenade-reliability" => a with { OldGrenadeReliability = true },
                     "--old-stomp-release" => a with { OldStompRelease = true },
                     "--old-stab-release" => a with { OldStabRelease = true },
                     "--old-kick-push" => a with { OldKickPush = true },
@@ -339,6 +346,7 @@ public static class ServerCommandLine
                     "--old-lascannon-reload" => a with { OldLascannonReload = true },
                     "--old-lascannon-shot-first" => a with { OldLascannonShotFirst = true },
                     "--old-camera-ray-shots" => a with { OldCameraRayShots = true },
+                    "--old-sprint-ramp" => a with { OldSprintRamp = true },
                     "--old-cannon-hold" => a with { OldCannonHold = true },
                     "--musou-melee-cooldown" => a with { MusouMeleeCooldown = true },
                     "--musou-uncapped-melee-heal" => a with { MusouUncappedMeleeHeal = true },

@@ -107,3 +107,126 @@ public static class GrenadeRules
     public static float Fade(float age, float? sinceLanded) =>
         age > MaxAge ? 0f : sinceLanded is { } l ? Math.Clamp(1f - l / LandedFade, 0f, 1f) : 1f;
 }
+
+/// <summary>Which icon a nearby grenade shows (grenade-reliability-1214): none (seen: its glow does the work), at its screen place (hidden by cover), or at the screen edge (off screen or behind).</summary>
+public enum GrenadeIconMode { None, AtPoint, Edge }
+
+/// <summary>Whose grenade it is by its wargear (grenade-reliability-1214): the glow colour's side.</summary>
+public enum GrenadeSide { Marine, Chaos, Ork }
+
+/// <summary>
+/// grenade-reliability-1214 (owner 2026-12-14: "the colored glow always needs to show. red for loyalist, purple for chaos grenades"; the approved brief adds green for Ork stikkbombs): the
+/// rules of the grenades' reliable glow, loop and icon placement. Engine-free; tested (<c>GrenadeReliabilityTests</c>). Every value is **ours** (spec "Grenade reliability").
+/// <para>
+/// The side comes from the thrown item's own wargear (<c>csm_</c> Chaos, the Ork Boy's <c>stikkbomb</c>, every other one loyalist), so no thrower inference is needed: the snapshot's projectile
+/// record names the item, and each side throws its own files.
+/// </para>
+/// </summary>
+public static class GrenadeReliability
+{
+    /// <summary>Whether a thrown item is a grenade (a frag or blind grenade of either side, the Ork stikkbomb): the items that get the glow and the kept loop. Not the melta bomb or Musou's charges.</summary>
+    public static bool IsGrenade(string wargear) =>
+        wargear.Contains("grenade", StringComparison.OrdinalIgnoreCase) || wargear.Contains("stikkbomb", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The side a thrown item belongs to by its wargear name.</summary>
+    public static GrenadeSide SideOf(string wargear) =>
+        wargear.Contains("stikk", StringComparison.OrdinalIgnoreCase) || wargear.StartsWith("ork", StringComparison.OrdinalIgnoreCase) || wargear.StartsWith("or_", StringComparison.OrdinalIgnoreCase) ? GrenadeSide.Ork
+        : wargear.StartsWith("csm_", StringComparison.OrdinalIgnoreCase) || wargear.Contains("chaos", StringComparison.OrdinalIgnoreCase) ? GrenadeSide.Chaos
+        : GrenadeSide.Marine;
+
+    /// <summary>The glow colours (linear 0..1 RGB; ours, tunable): loyalist red, Chaos purple, Ork green.</summary>
+    public static readonly (float R, float G, float B) MarineGlow = (1.0f, 0.16f, 0.08f), ChaosGlow = (0.72f, 0.22f, 1.0f), OrkGlow = (0.35f, 1.0f, 0.18f);
+
+    /// <summary>The glow colour of a side.</summary>
+    public static (float R, float G, float B) GlowColour(GrenadeSide side) => side switch
+    {
+        GrenadeSide.Chaos => ChaosGlow,
+        GrenadeSide.Ork => OrkGlow,
+        _ => MarineGlow,
+    };
+
+    /// <summary>The glow sprite's size in metres (a camera-facing additive dot round the grenade; ours).</summary>
+    public const float GlowSize = 0.5f;
+    /// <summary>The glow light's reach in metres and its energy (Godot light energy; ours). A plain light of its own, outside the effect player's cap and light pool.</summary>
+    public const float GlowLightRange = 2.0f, GlowLightEnergy = 1.2f;
+    /// <summary>Seconds between tries of a grenade's data trail the effect cap refused (ours).</summary>
+    public const float TrailRetrySeconds = 0.25f;
+
+    // ---- the icon (item 3; owner's design of 2026-12-14 after the mockups) ----
+
+    /// <summary>The icon shows for a grenade within its blast radius plus this many metres of the player (brief item 3: "blast radius + 5 m"; ours).</summary>
+    public const float IconMargin = 5f;
+
+    /// <summary>Whether a grenade <paramref name="distance"/> metres from the player with a blast of <paramref name="radius"/> metres shows the icon.</summary>
+    public static bool IconNear(float distance, float radius) => radius > 0f && distance <= radius + IconMargin;
+
+    /// <summary>The icon's scale over its 16 x 32 art: half of the old marker's <see cref="GrenadeRules.IconScale"/> (owner 2026-12-14: "half size"; about 26 x 56 px at 1080p), times the HUD scale.</summary>
+    public const float IconScale = GrenadeRules.IconScale * 0.5f;
+
+    /// <summary>
+    /// The box the icon's centre is kept in, as fractions of the screen (the designer's measure at 1920 x 1080: x 60 to 1860, y 200 to 790), clear of the objective bar at the top, the clock and
+    /// vitals at the bottom left and the weapon panel at the bottom right (ours).
+    /// </summary>
+    public const float BoxLeft = 60f / 1920f, BoxRight = 1860f / 1920f, BoxTop = 200f / 1080f, BoxBottom = 790f / 1080f;
+
+    /// <summary>
+    /// The icon box at a HUD scale (Options, 0.75 to 1.25; review R7): the panels grow from the screen's edges with the HUD scale, so the box's inset from each edge grows with it (at 1: the measured
+    /// box; at 1.25 the bottom moves up from 790 to 717.5 px at 1080p, at 0.75 down to 862.5 px). The scale is clamped to 0.5 .. 1.5.
+    /// </summary>
+    public static (float Left, float Right, float Top, float Bottom) Box(float hudScale = 1f)
+    {
+        float k = Math.Clamp(float.IsFinite(hudScale) ? hudScale : 1f, 0.5f, 1.5f);
+        return (BoxLeft * k, 1f - (1f - BoxRight) * k, BoxTop * k, 1f - (1f - BoxBottom) * k);
+    }
+
+    /// <summary>
+    /// Which icon a grenade near the player shows (owner 2026-12-14: "only show the icon if the grenade is off screen - let the glow do the visual notification work if on screen"; "Yes, icon when
+    /// hidden"): none when not near or seen (its glow does the work); at its screen place when on screen but hidden from the camera by cover; at the screen edge when off screen or behind.
+    /// </summary>
+    public static GrenadeIconMode IconMode(bool near, bool behind, bool onScreen, bool occluded) =>
+        !near ? GrenadeIconMode.None
+        : behind || !onScreen ? GrenadeIconMode.Edge
+        : occluded ? GrenadeIconMode.AtPoint
+        : GrenadeIconMode.None;
+
+    /// <summary>A point (screen fractions) kept inside the icon box.</summary>
+    public static (float X, float Y) ClampToBox(float x, float y, float hudScale = 1f)
+    {
+        var (l, r, t, b) = Box(hudScale);
+        return (Math.Clamp(x, l, r), Math.Clamp(y, t, b));
+    }
+
+    /// <summary>
+    /// The edge icon's centre (screen fractions): from the screen centre along (<paramref name="dx"/>, <paramref name="dy"/>) (y down) to the icon box's border. A grenade behind the camera passes its
+    /// flat camera-relative direction (right, minus ahead), so straight behind lands at the bottom centre; no direction at all: the bottom centre too.
+    /// </summary>
+    public static (float X, float Y) EdgeAnchor(float dx, float dy, float hudScale = 1f)
+    {
+        var (l, r, top, b) = Box(hudScale);
+        if (!float.IsFinite(dx) || !float.IsFinite(dy) || (MathF.Abs(dx) < 1e-6f && MathF.Abs(dy) < 1e-6f)) return (0.5f, b);
+        float t = float.PositiveInfinity;
+        if (dx > 1e-6f) t = MathF.Min(t, (r - 0.5f) / dx);
+        if (dx < -1e-6f) t = MathF.Min(t, (0.5f - l) / -dx);
+        if (dy > 1e-6f) t = MathF.Min(t, (b - 0.5f) / dy);
+        if (dy < -1e-6f) t = MathF.Min(t, (0.5f - top) / -dy);
+        return ClampToBox(0.5f + dx * t, 0.5f + dy * t, hudScale);
+    }
+
+    /// <summary>Seconds a changed "hidden by cover" reading must hold before the icon follows it (review R10: no flicker at a cover edge; ours).</summary>
+    public const double HiddenHold = 0.15;
+
+    /// <summary>
+    /// The hidden state after this frame's raw reading (<paramref name="raw"/>): it changes only once the new reading has held <see cref="HiddenHold"/> seconds without a break.
+    /// <paramref name="changeSince"/> keeps when the differing reading began (null: none). Engine-free; tested.
+    /// </summary>
+    public static bool HoldHidden(bool shown, bool raw, ref double? changeSince, double now)
+    {
+        if (raw == shown) { changeSince = null; return shown; }
+        changeSince ??= now;
+        if (now - changeSince.Value >= HiddenHold) { changeSince = null; return raw; }
+        return shown;
+    }
+
+    /// <summary>The icon's fade after its grenade's record is gone (blast): 1 down to 0 over <see cref="GrenadeRules.LandedFade"/> seconds, as the old marker's.</summary>
+    public static float GoneFade(float sinceGone) => Math.Clamp(1f - sinceGone / GrenadeRules.LandedFade, 0f, 1f);
+}
