@@ -148,6 +148,7 @@ public sealed partial class ClassicBotBrain
         // Round 3 (review F2, owner card "Smooth the turn"): the shot cannot reach the target from the view (the lead is clamped, a re-face or the turn toward a new enemy under way): no trigger,
         // unless a charge is held (a release would fire it off the target).
         if (aimed && _botFaceHoldFire && (input.Buttons & InputButtons.Fire) != 0 && !_client.Predicted.Charging) { input = input with { Buttons = input.Buttons & ~InputButtons.Fire }; _faceFireHeld++; }
+        input = BotBarrelHold(input, aimed ? aimTarget : null);   // barrel-shots-1213 (owner 2026-12-13): no shot into the cover at the barrel; a sidestep instead (ClassicBotBrain.BarrelHold.cs). Every firing tick (the angle walk fires unaimed too)
         if (!aimed) { if (!_botAim.IsPerfect) _botAim.StepParts(_config.TickSeconds, false); return input; }
         bool firing = (input.Buttons & InputButtons.Fire) != 0;
         var (dy, dp, sy, sp) = _botAim.StepParts(_config.TickSeconds, firing);
@@ -247,7 +248,7 @@ public sealed partial class ClassicBotBrain
             .Select(i => $"{BandNames[i]}: {_botBandShots[i]} shots, {_botBandHits[i]} hits ({(_botBandShots[i] > 0 ? 100f * _botBandHits[i] / _botBandShots[i] : 0f):F0}%), {_botBandTicks[i]} ticks shooting"));
         float engaged = _botBandTicks.Sum() * (_config?.TickSeconds ?? 1f / 30f);
         GD.Print($"t {_connectedFor:F1} s: id {_client!.PlayerId} aim: shots {totalShots}, hits {totalHits} ({(totalShots > 0 ? 100f * totalHits / totalShots : 0f):F1}%), " +
-                 $"ranged damage {_botRangedDamage:F0} over {engaged:F0} s aimed at enemies ({(engaged > 0f ? _botRangedDamage / engaged : 0f):F1} per s), trigger held back {_botDisciplineHeld} ticks, farthest shot {_botMaxShotDistance:F0} m; {bands}");
+                 $"ranged damage {_botRangedDamage:F0} over {engaged:F0} s aimed at enemies ({(engaged > 0f ? _botRangedDamage / engaged : 0f):F1} per s), trigger held back {_botDisciplineHeld} ticks, held for a blocked barrel {BarrelFireHeld} ticks (longest {BarrelLongestHold:F1} s, {BarrelLinesGivenUp} lines given up), farthest shot {_botMaxShotDistance:F0} m; {bands}");
         LogBotTactics();
     }
 }

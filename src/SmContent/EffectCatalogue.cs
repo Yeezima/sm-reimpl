@@ -180,7 +180,7 @@ public static class Surfaces
 /// M38 (hit feedback): the blueprint's <c>health_ext/armourshield_info</c> also says what a hit reads as <b>while the armour shield is up</b>:
 /// <see cref="ArmourSurface"/> (<c>armourshield_material</c>, "ceramite_armour" for the MP marines; the entity's own <c>broken_ceramite</c> is
 /// the shield-down, flesh-penetrating surface), and the effects played on the victim for a hit on raised armour
-/// (<see cref="ArmourHit"/>, <c>armourshield_hit</c>: <c>sm_armor_dmg</c>, shoulder pads, body glows) or on broken armour
+/// (<see cref="ArmourHit"/>, <c>armourshield_hit</c>: <c>sm_armor_dmg</c> at the hit point, which the client no longer draws since 2026-12-13 (hit-glows-1213), shoulder pads, body glows) or on broken armour
 /// (<see cref="ArmourInactiveHit"/>, <c>armourshield_inactive_hit</c>: the red variants).
 /// </para>
 /// </summary>
