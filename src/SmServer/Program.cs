@@ -169,6 +169,7 @@ if (cli.OldMoveFire) config = config with { OldMoveFire = true };   // move fire
 if (cli.OldMoveFireEvades) config = config with { OldMoveFireEvades = true };   // move fire in Classic's evades (batch 4, 2026-12-05): restore switch, hashed only under the first-shot flag in Classic
 if (cli.OldVent) config = config with { OldVent = true };   // vent anywhere (plasma-vent-1206): restore switch; with it the first-shot block's vent line is absent (the hash as before)
 if (cli.OldLascannonReload) config = config with { LascannonTapReload = false };   // sim/lascannon-tap-reload (protocol 78): restore switch, config hash
+if (cli.OldSprintRamp) config = config with { SprintRamp = null };   // sprint-ramp-1213 (owner 2026-12-13): restore switch, config hash (hashed only while the rule is on)
 if (cli.OldCameraRayShots) config = config with { BarrelShots = false };   // barrel-shots-1213 (owner 2026-12-13): restore switch, config hash (hashed only while the rule is on)
 if (cli.OldLascannonShotFirst) config = config with { LascannonShotFirst = false };   // sim/lascannon-shot-first (2026-11-17): restore switch, config hash
 if (cli.OldCannonHold) config = config with { PlasmaCannonAutoRelease = false };   // sim/plasma-cannon-auto-release (protocol 84): restore switch, config hash
@@ -191,6 +192,7 @@ if (cli.OldStimUse) config = config with { StimReliable = false };
 if (cli.AerialTackleRestored) config = config with { AerialTackleRestored = true };
 // musou/ork-swing-commit (owner 2026-11-12): --musou-ork-swing-tracking (restore switch) keeps the Orks' wind-up facing the target to the blow (config hash).
 if (cli.MusouOrkSwingTracking) config = config with { MusouOrkSwingTracking = true };
+Console.WriteLine(SmSim.SprintRamp.Active(config) ? "sprint ramp: the sprint climbs to 1.5x over 2 s of unbroken sprinting (owner 2026-12-13)" : config.SprintRamp is not null ? "sprint ramp: not in Musou Mode" : "sprint ramp: OLD (--old-sprint-ramp or SM_OLD_SPRINT_RAMP=1, restore switch; clients need it too): today's sprint");
 Console.WriteLine(SmSim.BarrelShots.Active(config) ? "barrel shots: every gun shot leaves the barrel toward the crosshair's aim point; cover at the barrel takes it (owner 2026-12-13; the crosshair picks who, the barrel picks cover; measured muzzle table, no Ork rows)" : config.BarrelShots ? "barrel shots: not in Musou Mode (camera-ray shots)" : "barrel shots: OLD (--old-camera-ray-shots, restore switch; clients need it too): shots leave from the camera ray near the eye");
 Console.WriteLine(config.StimReliable ? "stim use: reliable (the press kept 0.5 s, no hit cancel before the release; owner 2026-11-12)" : "stim use: OLD (--old-stim-use, restore switch; clients need --old-stim-use too): the press kept 0.3 s, a hit before the release cancels");
 Console.WriteLine(config.ChargeBackCancel ? "charge cancel: S (the stick held back) from the rush's stick branch; a Grenade press ends no charge phase (owner 2026-11-11)" : "charge cancel: OLD (--old-charge-cancel, restore switch; clients need --old-charge-cancel too): a Grenade press ends the charge from its branch, S does not");

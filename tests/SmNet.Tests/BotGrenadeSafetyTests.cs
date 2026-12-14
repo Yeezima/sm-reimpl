@@ -162,6 +162,22 @@ public class BotGrenadeSafetyTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_sprinting_bot_looks_ahead_at_its_own_ramped_speed()
+    {
+        // sprint-ramp-1213: a hazard whose edge is 7 m ahead: the assumed sprint (9 m/s x 0.6 s = 5.4 m) does not reach it, the ramp's top (13.5 m/s: 8.1 m) does
+        var hazards = new BotGrenadeSafety.Hazard[] { new(At(0f, 7f + BotGrenadeSafety.SafetyDistance(Frag)), BotGrenadeSafety.SafetyDistance(Frag)) };
+        var input = Input(0f, 1f, InputButtons.Sprint);
+        Assert.Equal(input, BotGrenadeSafety.Hold(input, At(0, 0), ChestAt(0, 0), hazards, out var kind));
+        Assert.Equal(BotGrenadeSafety.HoldKind.None, kind);
+        Assert.Equal(input, BotGrenadeSafety.Hold(input, At(0, 0), ChestAt(0, 0), hazards, out kind, 9f));
+        Assert.Equal(BotGrenadeSafety.HoldKind.None, kind);
+        BotGrenadeSafety.Hold(input, At(0, 0), ChestAt(0, 0), hazards, out kind, 13.5f);
+        Assert.Equal(BotGrenadeSafety.HoldKind.Held, kind);
+        var walk = Input(0f, 1f, InputButtons.None);   // not sprinting: the speed now is not used (a bot slowing from a sprint keeps the old look-ahead)
+        Assert.Equal(walk, BotGrenadeSafety.Hold(walk, At(0, 0), ChestAt(0, 0), hazards, out kind, 13.5f));
+    }
+
+    [Fact]
     public void A_jump_or_charge_with_no_stick_goes_where_the_bot_faces()
     {
         var facing = BotGrenadeSafety.Hold(Input(0f, 0f, InputButtons.Jump), At(0, 0), ChestAt(0, 0), FragAhead, out var kind);

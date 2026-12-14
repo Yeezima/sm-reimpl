@@ -39,7 +39,7 @@ public class NicknameTests
     [Fact]
     public void The_hello_carries_the_nickname_in_one_size()
     {
-        Assert.Equal(99, Protocol.Version);
+        Assert.Equal(100, Protocol.Version);
         Assert.Equal(203, Protocol.HelloBytes);
         Assert.Equal(25, Protocol.HelloNicknameBytes);
         foreach (string name in new[] { "", "B", "Brother Example", "~[Ty]~ {Grim}|7 \"x\" `\\", new string('z', 24) })
@@ -89,7 +89,7 @@ public class NicknameTests
         raw.Send(old);
         CustomFixture.RunUntil(h, () => false, TimeSpan.FromMilliseconds(30));
         var reject = Assert.IsType<Reject>(Assert.Single(CustomFixture.Drain(raw)));
-        Assert.Equal((RejectReason.ProtocolMismatch, "server protocol 99", 98u), (reject.Reason, reject.Detail, reject.Nonce));
+        Assert.Equal((RejectReason.ProtocolMismatch, "server protocol 100", 98u), (reject.Reason, reject.Detail, reject.Nonce));
     }
 
     static Harness Match()

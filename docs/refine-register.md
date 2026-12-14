@@ -28,11 +28,11 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5241 spec table rows: **3977 tagged**, 824 not tagged (read from data with high confidence), 440 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 984 rows of the changes document.
+Scanned 5256 spec table rows: **3989 tagged**, 825 not tagged (read from data with high confidence), 442 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 985 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
-| Movement (critical) | 608 | 533 | 474 | 145 | 12 |
+| Movement (critical) | 620 | 545 | 486 | 146 | 12 |
 | Combat core (critical) | 30 | 21 | 25 | 20 | 8 |
 | Weapons (critical) | 151 | 105 | 127 | 56 | 3 |
 | Melee (critical) | 177 | 156 | 128 | 60 | 5 |
@@ -53,26 +53,26 @@ Scanned 5241 spec table rows: **3977 tagged**, 824 not tagged (read from data wi
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
 | General game design | 468 | 462 | 174 | 157 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **3977** | 3641 | 2651 | 1184 | 37 |
+| **All areas** | **3989** | 3653 | 2663 | 1185 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2694 |
-| confidence: medium | 1340 |
-| confidence: low | 1191 |
+| kind: ours | 2705 |
+| confidence: medium | 1346 |
+| confidence: low | 1197 |
 | notes: ours | 520 |
 | kind: interpretation | 500 |
 | notes: estimate | 486 |
-| kind: estimate | 285 |
+| kind: estimate | 286 |
 | confidence: none (low) | 120 |
 | kind: provisional | 114 |
 | notes: provisional | 91 |
 | kind: user's knowledge | 58 |
 | kind: choice | 47 |
 | section: provisional | 37 |
-| notes: interpretation | 35 |
+| notes: interpretation | 36 |
 | kind: approximation | 34 |
 | section: placeholder | 34 |
 | notes: user's knowledge | 33 |
@@ -91,7 +91,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 
 ## Part A: gameplay areas, critical first
 
-### Movement (gameplay-critical) (608)
+### Movement (gameplay-critical) (620)
 
 *Spec section: Extracted parameters*
 
@@ -280,6 +280,23 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-8A01DA8A` | Sprint stop: curve | the horizontal velocity keeps its direction and v² falls at a constant rate from at most sprint speed (a faster body, e.g. a roll ended by a branch, stops as from a full sprint: the review of 2026-10-29), sprint speed² / `SprintStopTime` = 97.2 m²/s³: from 9… (m/s, s, m) | kind: ours; confidence: low | the curve ours, the time the data's | Sprint stop: curve: compare with SM1 by timing a run over a known distance. Ours: the horizontal velocity keeps its direction and v² falls at a… | ☐ |
 | `R-4B21E0A4` | Sprint stop: cancels | any movement key (the stick), Jump (the roll or take-off), Fire or Aim held end it at once into the normal movement (the ground acceleration rule from the speed it has: W runs on, Fire or Aim brakes in about 0.2 s); an attack, a reaction, a charge, an evade… | kind: ours; confidence: low | the owner's request; the list ours | Sprint stop: cancels: compare with SM1 by timing a run over a known distance. Ours: any movement key (the stick), Jump (the roll or take-off), Fire or… | ☐ |
 | `R-01561799` | Sprint stop: the client | posing the stop clip by the simulation: `SprintStop.ClipTime(speed, config)` = `SprintStopTime` − speed² / rate (0 at sprint speed, `SprintStopTime` at rest), and the record's flag; not posed in this branch (the locomotion client is another branch's) (s) | kind: ours; confidence: low | ours | Sprint stop: the client: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: posing the stop clip by the simulation: SprintStop.ClipTime(speed… | ☐ |
+
+*Spec section: Sprint ramp (sprint-ramp-1213; protocol 100, used by the simulation)*
+
+| ID | Parameter | Current value (units) | Why tagged | Source | Compare in a playtest | Result |
+|---|---|---|---|---|---|---|
+| `R-E8076E3A` | Sprint ramp: time | **2.0 s** (60 ticks at 30 Hz) from the ramp's start to the top; from rest about 2.2 s (today's 0.2 s start first) (s) | kind: estimate; confidence: medium | the owner's "about 2 s" | Sprint ramp: time: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: 2.0 s (60 ticks at 30 Hz) from the ramp's start to the top; from rest… | ☐ |
+| `R-6CFD3396` | Sprint ramp: curve | quadratic ease-out: factor 1 + 0.5 × (1 − (1 − t / 60)²) after t ticks: 9.00 / 10.97 / 12.38 / 13.22 / 13.50 m/s at 0 / 0.5 / 1 / 1.5 / 2 s; the body follows through the ground rule (no lag worth noting: the wish climbs at most 0.15 m/s a tick) (m/s) | kind: ours; confidence: low | ours | Sprint ramp: curve: compare with SM1 by timing a run over a known distance. Ours: quadratic ease-out: factor 1 + 0.5 × (1 − (1 − t / 60)²) after t… | ☐ |
+| `R-22AB1594` | Sprint ramp: start | the counter starts (0 → 1) on a sprinting tick whose start-of-tick ground speed is at least **0.99 ×** the tick's own sprint wish (today's speeds for the stick: sprint speed straight ahead, **7.42 m/s** on a W + A / W + D diagonal with the owner's speeds) and… (m/s) | kind: ours; confidence: medium; notes: interpretation | ours (interpretation of "keep the initial acceleration the same as vanilla") | Sprint ramp: start: compare with SM1 by timing a run over a known distance. Ours: the counter starts (0 → 1) on a sprinting tick whose start-of-tick… | ☐ |
+| `R-AC896258` | Sprint ramp: sprinting tick | the simulation's own sprint test (on the ground, no reaction, charge, evade, aim mode or jump-pack phase, Sprint applied, the stick forward) with no melee attack, no real shot and no grenade throw this tick and no brace; each adds 1 (saturating at 60) while… (m/s) | kind: ours; confidence: low | ours | Sprint ramp: sprinting tick: compare with SM1 by timing a run over a known distance. Ours: the simulation's own sprint test (on the ground, no reaction, charge… | ☐ |
+| `R-BC83B722` | Sprint ramp: resets | to 0, the extra speed dropping at once (the owner's "At once": the ground rule pulls 13.5 back to 9 m/s in about 2 ticks): Sprint or W let go, aim, a real shot (Extended's sprint pull), a melee attack (light, heavy, stab), a charge, an evade (roll, hop… | kind: ours; confidence: low | the owner's "Sprint ends or sharp turn"; the list ours, partly lead rulings of 2026-12-13 | Sprint ramp: resets: compare with SM1 by timing a run over a known distance. Ours: to 0, the extra speed dropping at once (the owner's "At once": the… | ☐ |
+| `R-F418ABBB` | Sprint ramp: kept | a trigger press the faithful sprint blocks (nothing fires), a reload, a weapon switch, a vent, a stim's use; A / D strafing in the sprint (the travel direction moves at most about 31 degrees) | kind: ours; confidence: low | lead rulings of 2026-12-13 | Sprint ramp: kept: compare with SM1 by timing a run over a known distance. Ours: a trigger press the faithful sprint blocks (nothing fires), a reload… | ☐ |
+| `R-47865BE0` | Sprint ramp: sudden flick | resets when the tick's travel direction (the stick's wish at today's speeds: strafe speed sideways, sprint speed forward, turned by the view) points **more than 90 degrees** away from the body's start-of-tick ground velocity: a turn the body's momentum cannot… (degrees) | kind: ours; confidence: low | the owner's "Only a sudden flick"; the 90 degree momentum rule ours | Sprint ramp: sudden flick: compare with SM1 by timing a run over a known distance. Ours: resets when the tick's travel direction (the stick's wish at today's… | ☐ |
+| `R-6B6D7787` | Sprint ramp: brief air | in plain locomotion in the air (a curb or step the motor does not follow) with Sprint and W held the counter is kept, neither raised nor reset; a real drop loses its horizontal speed (the walk-off rule), so the speed gate resets it on landing | kind: ours; confidence: low | lead ruling 2026-12-13 (short drops keep it, a real fall resets on landing) | Sprint ramp: brief air: compare with SM1 by timing a run over a known distance. Ours: in plain locomotion in the air (a curb or step the motor does not… | ☐ |
+| `R-FB9A39DC` | Sprint ramp: modes | on in the Faithful, Extended and Orks profiles and in Warfront; off in Musou Mode alone (`SprintRamp.Active`: no Musou bit, or the Warfront bit). A body with its own sprint rules never ramps (`BodySpec.NoSprintRamp`, set on the Musou Dreadnought's body, which… | kind: ours; confidence: medium | the owner's "All modes, switch kept"; the Musou exclusion ours (archived mode, isolation) | Sprint ramp: modes: compare with SM1 by timing a run over a known distance. Ours: on in the Faithful, Extended and Orks profiles and in Warfront; off… | ☐ |
+| `R-3863D557` | Sprint ramp: sprint clip rate | the client plays the sprint clip at speed / planted-foot speed, at most max(1.4, top speed / planted): rifle 13.5 / 7.8 = **1.73**, heavy bolter 13.5 / 7.3 = 1.85, cannons 13.5 / 7.7 = 1.75 (1.4 exactly without a ramp, so today's feet up to 10.9 m/s); the… | kind: ours; confidence: medium | the owner's "Play it faster"; the bound ours | Sprint ramp: sprint clip rate: compare with SM1 by timing a run over a known distance. Ours: the client plays the sprint clip at speed / planted-foot speed, at… | ☐ |
+| `R-CC535C8D` | Sprint ramp: bots' grenade look-ahead | a sprinting Classic bot tests its move against its own live grenades at max(9 m/s, its ground speed now) × 0.6 s (8.1 m at the top instead of 5.4 m); not sprinting, the old assumed speeds (m/s) | kind: ours; confidence: medium | ours | Sprint ramp: bots' grenade look-ahead: compare with SM1 by timing a run over a known distance. Ours: a sprinting Classic bot tests its move against its own live grenades… | ☐ |
+| `R-BFCDBE65` | Sprint ramp: pacing (consequence) | a straight 3 s sprint from rest covers about 37 % more ground than before; a long run is 50 % faster; the sprint stop from above sprint speed starts as from a full sprint (its review rule); bots read a ramped sprinter crossing close as a dash across… | kind: ours; confidence: medium | computed | Sprint ramp: pacing (consequence): compare with SM1 by timing a run over a known distance. Ours: a straight 3 s sprint from rest covers about 37 % more ground than… | ☐ |
 
 *Spec section: Classic PvP host rules (host rules M1; decision 2026-12-01-host-rules-match-chooser; protocol 96)*
 
@@ -6951,6 +6968,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-BAB4D237` | Getting shot blends (anim/reaction-blend) | The additive hit flinch (0.2 s) is laid at full weight and ends at its last frame (our reading) | The flinch eases in over 0.05 s (ours) and out over 0.333 s after its clip, the conduit's 'Standard Blend' (owner's item 49, 2026-10-30) | The owner's playtest: the end snapped back to standing | Getting shot blends (anim/reaction-blend): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-4A68EE45` | Jump out of a melee attack (feel/locks-sprint-stop) | Not simulated: a melee attack blocked every evade and jump-pack take-off until it ended (knife light 1.43 to 1.93 s; our reading until now) | A Jump press from the attack's `BRANCH_Evade` (read from each attack's sequencer: knife light 0.48 / 0.47 / 0.60 s) ends the attack and rolls, hops or takes off in that tick; the branch Ã— 0.7 (above), but never before the attack's hit lands when the data opens it after the hit | The data's tag (extracted); the mapping (Jump ends the attack) interpretation, as for the evade's and the reactions' branches; brought in by the owner's request above; spec "Action lock scale and the sprint stop" | Jump out of a melee attack (feel/locks-sprint-stop): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-7B51C356` | Sprint stop (feel/locks-sprint-stop) | The ground acceleration rule: letting go of the keys at sprint speed stops the body in 0.16 to 0.25 s and 0.5 to 1.25 m; the original's sprint-to-idle clip (`SM_NAV_Bullrush2Idle_F_01`, 5.79 m of root motion over 1.2 s, `BRANCH_Sprint_Finished` 0.833 s) could not be played on it | With every movement key let go after a sprint (faster than run + 0.25 Ã— (sprint âˆ’ run)) the body slows along its velocity, vÂ² falling at a constant rate from at most sprint speed so that a stop from sprint speed lasts **0.833 s** (the clip's `BRANCH_Sprint_Finished`) and covers 2/3 Ã— 9 Ã— 0.833 = **5.0 m** (the… | Owner's request 2026-10-29 ("a 'slowdown' when you stop sprinting where an animation plays of the character model slowing down from the sprint back to a stop, if movement keys are let go of entirely"); the curve and the cancels ours, the time from the data; spec "Action lock scale and the sprint stop" | Sprint stop (feel/locks-sprint-stop): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
+| `C-95F6B35F` | Sprint ramp to 1.5x (sprint-ramp-1213, protocol 100; every mode but Musou Mode alone) | The sprint reaches its top speed (the data's 10 m/s, 9 with the owner's slower movement) in about 0.2 s and stays there | Today's start is unchanged; once at the stick's sprint speed (straight or diagonal) the forward sprint speed keeps climbing (quadratic ease-out) to **1.5 x** (13.5 m/s) over **2 s** of unbroken sprinting. Sprint or W let go, aim, a real shot, a melee attack, a charge, an evade, a reaction, a jump-pack take-off, a… | Owner's request 2026-12-13 ("increase player sprint speed by 1.5x but make the speed ramp up over time instead of instant acceleration"; cards: 13.5 m/s, about 2 s, "Only a sudden flick", "Play it faster", "At once", all modes with the switch); the curve, the start gate, the 90 degree momentum rule and the kept cases… | Sprint ramp to 1.5x (sprint-ramp-1213, protocol 100; every…: after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-14CF4462` | Ledge charge ends on landing (feel/melee-charge-2) | As we read it (protocol 30, the maintainer's recommendation): a bull rush that leaves a ledge is held in the air and its clip resumes at its time on landing, so the shoulder bash plays again and contacts count again | A landing after a real fall (at least the speed of a 0.5 m free fall, ours) ends the charge on that tick: no resumed clip, no second contact window; the normal movement follows (run with a movement key, else the slowdown to a stand), the speed kept up to sprint speed (ours); the landing tick's contact still counts… | Owner's request 2026-10-29 ("when you hit the ground you start doing the charge animation again. that is wrong. you should in a blended fluid way transition to a running or standing animation"); spec "Melee and charge, second pass" | Ledge charge ends on landing (feel/melee-charge-2): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-1E760DF5` | Longer melee lunges (feel/melee-charge-2) | Each attack moves the body by its clips' root motion (feel/melee-lock), the blend at the target's distance ending at the clip's strike distance | Every melee attack's forward root motion Ã— **1.3** (`SimConfig.MeleeLungeScale`); with a lock the approach still aims at the strike distance and the extra shows in the follow-through, never nearer than 1 m; backward motion, the charge, the dash attack, the slash and the pound unchanged | Owner's request 2026-10-29 ("make all melee step forwards step forward more"); 1.3 is an **estimate (owner's request)** to review; spec "Melee and charge, second pass" | Longer melee lunges (feel/melee-charge-2): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
 | `C-F2A6F702` | Hammer standard swings step less (anim/hammer-swing) | The three light strikes' root motion is 6.04, 5.74 and 4.50 m (single clips); with the lunge scale 1.625 the body moved 7.9, 8.5 and 7.4 m in a chain | The thunder hammer's and the daemon maul's light strikes move 0.82 of that lunge (1.3325 x the clip): 6.5, 7.0 and 6.0 m, 1.3 to 1.6 m less (hit time 4.4 to 5.3 m); a locked target is still closed to 1 m by the hit | Owner's request 2026-11-01 ("reduced slightly, maybe by 1 to 2 meters. You can also judge it"); the factor is an **estimate (owner's knowledge of the size, our value)**; spec "The hammer's swings and air slash"; refine register | Hammer standard swings step less (anim/hammer-swing): after playing SM1 and this build, keep this change or revert it; compare the original behaviour (the Original column) with ours. | ☐ |
@@ -7917,6 +7935,8 @@ Test aids, probes, demo and capture tooling, engineering decisions (protocol, wi
 | `R-D196B53C` | Bots | The three jumps, the dash attack's walls and the air slash's swing (feel/jump-pack-2; protocol 38, used by the simulation) |
 | `R-ACF31455` | Evade: spacing | Action lock scale and the sprint stop (feel/locks-sprint-stop; protocol 36, used by the simulation) |
 | `R-267A54F6` | Protocol 36 | Action lock scale and the sprint stop (feel/locks-sprint-stop; protocol 36, used by the simulation) |
+| `R-508F67D9` | Sprint ramp: config hash | Sprint ramp (sprint-ramp-1213; protocol 100, used by the simulation) |
+| `R-B99D16BA` | Sprint ramp: wire (protocol 100) | Sprint ramp (sprint-ramp-1213; protocol 100, used by the simulation) |
 | `R-136EE8C9` | Kill feed | Teams and Annihilation (M15, used by the simulation) |
 | `R-9ACBF5C8` | Protocol 10 | Teams and Annihilation (M15, used by the simulation) |
 | `R-1CEBBCD6` | Map hash (blockers) | Seize Ground (M16, used by the simulation) |
