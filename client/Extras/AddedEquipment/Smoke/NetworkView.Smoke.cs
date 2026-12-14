@@ -16,7 +16,7 @@ namespace SmClient;
 /// <list type="bullet">
 /// <item>The cloud list (envelope tag 54, kind 2) replaces the last one; each cloud is drawn at the server tick the others are shown at (the newest snapshot less the interpolation delay) with
 /// <see cref="SmokeRules"/>' size and opacity. At full opacity a depth-writing sphere covers the sight core. The outer shell feathers at the rim and thins with the cloud.
-/// <see cref="SmokePuffs"/> soft billboards break up the silhouette. A camera inside sees a grey screen whose opacity follows its depth in the cloud.</item>
+/// Forward+ integrates a rolling density field under map lights. The fallback uses <see cref="SmokePuffs"/> soft billboards. A camera inside sees a grey screen whose opacity follows its depth.</item>
 /// <item>The detonation: no frag blast, sound or placeholder sphere (<c>ExtrasDetonationFx</c>), but a generated pop and hiss at the point.</item>
 /// <item>An enemy under the crosshair whose head the camera sees only through a cloud's core gets no red crosshair, name or bar (<c>ExtrasFoeHidden</c>; allies keep their markers).</item>
 /// <item>Bots: <c>IBotWorldView.SightBlocked</c> answers from the clouds (<c>ExtrasSightBlocked</c>), so a bot neither sees nor shoots at an enemy it cannot see.</item>
@@ -27,6 +27,7 @@ public partial class NetworkView
 {
     /// <summary>Billboard puffs round each cloud.</summary>
     const int SmokePuffs = 28;
+    static bool SmokeVolumeOn => RenderingServer.GetCurrentRenderingMethod() == "forward_plus";
     /// <summary>The smoke's grey (lit; ours).</summary>
     static readonly Color SmokeTint = new(0.53f, 0.53f, 0.51f);
     /// <summary>The camera-inside screen's grey at full depth (ours).</summary>
@@ -36,6 +37,7 @@ public partial class NetworkView
     readonly Dictionary<ushort, SmokeLook> _smokeLooks = new();
     readonly HashSet<ushort> _smokeBlockedLogged = new();
     Node3D? _smokeRoot;
+    CanvasLayer? _smokeScreenLayer;
     ColorRect? _smokeScreen;
     SphereMesh? _smokeSphere;
     Shader? _smokeCoreShader, _smokeShellShader;
@@ -53,7 +55,7 @@ public partial class NetworkView
         public required Node3D Root;
         public required MeshInstance3D Core, Shell;
         public required ShaderMaterial ShellMaterial;
-        public required MultiMesh Puffs;
+        public required MultiMesh? Puffs;
         public required Num.Vector3[] PuffDirections;
         public required float[] PuffReach, PuffSize, PuffPhase;
     }
@@ -146,11 +148,16 @@ public partial class NetworkView
             look.Shell.Scale = Vector3.One * radius;
             look.ShellMaterial.SetShaderParameter("opacity", opacity);
             look.ShellMaterial.SetShaderParameter("eye", new Vector3(cameraLocal.X, cameraLocal.Y, cameraLocal.Z));
-            for (int i = 0; i < SmokePuffs; i++)
+            if (look.Puffs is null)
+            {
+                look.ShellMaterial.SetShaderParameter("age", age);
+                look.ShellMaterial.SetShaderParameter("radius", radius);
+            }
+            else for (int i = 0; i < SmokePuffs; i++)
             {
                 float bob = 0.12f * MathF.Sin((float)_connectedFor * 0.35f + look.PuffPhase[i]);
                 var at = look.PuffDirections[i] * (look.PuffReach[i] * radius) + new Num.Vector3(0f, 0f, bob);
-                float size = look.PuffSize[i] * radius;
+                float size = MathF.Min(look.PuffSize[i] * radius, 2f * MathF.Max(0f, radius - at.Length()));
                 look.Puffs.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.One * size), new Vector3(at.X, at.Y, at.Z)));
                 look.Puffs.SetInstanceColor(i, new Color(SmokeTint, opacity * (0.75f + 0.25f * MathF.Sin(look.PuffPhase[i]))));
             }
@@ -178,17 +185,18 @@ public partial class NetworkView
 
     void SmokeScreenFrame(float depth)
     {
-        if (depth <= 0.001f) { _smokeScreen?.Hide(); return; }
-        if (_smokeScreen is null && _vignette?.GetParent() is CanvasLayer sceneFx)
+        if (depth <= 0.001f) { if (_smokeScreenLayer is not null) _smokeScreenLayer.Visible = false; return; }
+        if (_smokeScreenLayer is null)
         {
-            // Share the scene effects canvas so the screen-reading death vignette cannot redraw the world over the cloud.
-            _smokeScreen = new ColorRect { Name = "SmokeScreen", MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = _vignette.ZIndex + 1 };
+            // World visibility belongs to a scene layer that Hide HUD and the death vignette cannot cover.
+            _smokeScreenLayer = new CanvasLayer { Name = "WorldSmoke", Layer = SmClient.Looks.DeathFadeLayers.WorldSmoke };
+            _smokeScreen = new ColorRect { Name = "SmokeScreen", MouseFilter = Control.MouseFilterEnum.Ignore };
             _smokeScreen.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            sceneFx.AddChild(_smokeScreen);
+            _smokeScreenLayer.AddChild(_smokeScreen);
+            AddChild(_smokeScreenLayer);
         }
-        if (_smokeScreen is not { } screen) return;
-        screen.Color = new Color(SmokeScreen, depth);
-        screen.Show();
+        _smokeScreenLayer.Visible = true;
+        _smokeScreen!.Color = new Color(SmokeScreen, depth);
     }
 
     SmokeLook NewSmokeLook(SmokeCloud cloud)
@@ -196,7 +204,6 @@ public partial class NetworkView
         if (_smokeRoot is null) { _smokeRoot = new Node3D { Name = "SmokeClouds" }; _gameSpace!.AddChild(_smokeRoot); }
         _smokeSphere ??= new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 32, Rings = 16 };
         _smokeCoreShader ??= new Shader { Code = SmokeCoreCode };
-        _smokeShellShader ??= new Shader { Code = SmokeShellCode };
         float seed = (cloud.Id * 7.31f) % 97f;
         ShaderMaterial Material(Shader shader)
         {
@@ -206,7 +213,11 @@ public partial class NetworkView
             return material;
         }
         var coreMaterial = Material(_smokeCoreShader);
-        var shellMaterial = Material(_smokeShellShader);
+        bool volume = SmokeVolumeOn;
+        var shellShader = volume ? (_smokeVolumeShader ??= new Shader { Code = SmokeVolumeCode })
+            : (_smokeShellShader ??= new Shader { Code = SmokeShellCode });
+        var shellMaterial = Material(shellShader);
+        if (volume) UseSmokeVolume(shellMaterial, cloud);
         shellMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         var root = new Node3D { Name = $"Smoke{cloud.Id}", Position = new Vector3(cloud.Centre.X, cloud.Centre.Y, cloud.Centre.Z) };   // game space (the parent turns it)
         var core = new MeshInstance3D
@@ -219,6 +230,10 @@ public partial class NetworkView
         };
         root.AddChild(core);
         root.AddChild(shell);
+        _smokeRoot.AddChild(root);
+        if (volume)
+            return new SmokeLook { Root = root, Core = core, Shell = shell, ShellMaterial = shellMaterial, Puffs = null, PuffDirections = [], PuffReach = [], PuffSize = [], PuffPhase = [] };
+
         _smokePuffMaterial ??= new StandardMaterial3D
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true,
@@ -245,7 +260,6 @@ public partial class NetworkView
             size[i] = 0.75f + 0.5f * (float)rng.NextDouble();
             phase[i] = (float)(rng.NextDouble() * Math.Tau);
         }
-        _smokeRoot.AddChild(root);
         return new SmokeLook { Root = root, Core = core, Shell = shell, ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase };
     }
 

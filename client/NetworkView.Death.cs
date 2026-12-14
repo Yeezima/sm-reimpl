@@ -109,7 +109,7 @@ public partial class NetworkView
     /// <summary>The full-screen vignette (and the Classic death screen's grey world), in a canvas layer below the HUD's (so the "KILLED" text stays on top); in Hide HUD's set, so Hide HUD and --no-hud hide it (batch 4; the respawn fade stays).</summary>
     void AddVignette()
     {
-        var layer = new CanvasLayer { Name = "DeathVignette", Layer = 0 };
+        var layer = new CanvasLayer { Name = "DeathVignette", Layer = SmClient.Looks.DeathFadeLayers.DeathVignette };
         _vignetteMaterial = new ShaderMaterial { Shader = new Shader { Code = VignetteShader } };
         _vignetteMaterial.SetShaderParameter("strength", 0f);
         _vignette = new ColorRect { Name = "Vignette", Material = _vignetteMaterial, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, Color = Colors.White };

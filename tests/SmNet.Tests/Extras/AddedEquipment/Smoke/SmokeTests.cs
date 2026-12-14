@@ -113,7 +113,7 @@ public class SmokeTests
         Assert.Equal(0.75f * AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(0.5f), 4);   // eased out: three quarters at half time
         Assert.Equal(AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(1f));
         Assert.Equal(AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(14.9f));
-        Assert.Equal(6f, 2f * AddedEquipmentRules.SmokeRadius);   // 6 m across
+        Assert.Equal(9f, 2f * AddedEquipmentRules.SmokeRadius);   // 9 m across
         Assert.Equal((1f, 1f, 1f), (SmokeRules.Opacity(0f), SmokeRules.Opacity(7f), SmokeRules.Opacity(14f)));
         Assert.Equal(0.5f, SmokeRules.Opacity(14.5f), 4);
         Assert.Equal((0f, 0f), (SmokeRules.Opacity(15f), SmokeRules.Opacity(-0.1f)));
@@ -137,7 +137,8 @@ public class SmokeTests
         Vector3 eye = new(0f, 0f, 1.6f), beyond = new(0f, 20f, 1.2f);
         Assert.True(SmokeRules.SightBlocked(clouds, eye, beyond, tick, 30));   // straight through the middle
         Assert.True(SmokeRules.SightBlocked(clouds, beyond, eye, tick, 30));   // either way
-        Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(6f, 20f, 1.2f), tick, 30));   // passes 3 m to the side: clear
+        Assert.True(SmokeRules.SightBlocked(clouds, eye, new Vector3(6f, 20f, 1.2f), tick, 30));   // the wider core covers the former gap
+        Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(9f, 20f, 1.2f), tick, 30));   // passes outside the wider core
         Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(0f, 5f, 1.2f), tick, 30));   // short of the cloud
         Assert.True(SmokeRules.SightBlocked(clouds, cloud.Centre, eye, tick, 30));   // from inside: nothing outside
         Assert.True(SmokeRules.SightBlocked(clouds, cloud.Centre + new Vector3(0.5f, 0f, 0f), cloud.Centre + new Vector3(-1.5f, 0.5f, 0f), tick, 30));   // 2.06 m inside: blocked
@@ -149,7 +150,7 @@ public class SmokeTests
         // The camera's grey: full in the core, none outside, rising across the rim, scaled by the opacity.
         Assert.Equal(1f, SmokeRules.Inside(cloud, cloud.Centre, tick, 30));
         Assert.Equal(0f, SmokeRules.Inside(cloud, eye, tick, 30));
-        Assert.InRange(SmokeRules.Inside(cloud, cloud.Centre + new Vector3(2.8f, 0f, 0f), tick, 30), 0.01f, 0.99f);
+        Assert.InRange(SmokeRules.Inside(cloud, cloud.Centre + new Vector3(4.2f, 0f, 0f), tick, 30), 0.01f, 0.99f);
         Assert.Equal(0.5f, SmokeRules.Inside(cloud, cloud.Centre, 435, 30), 3);
     }
 
@@ -175,7 +176,7 @@ public class SmokeTests
     [Fact]
     public void The_rules_version_and_the_sight_tunables_are_in_the_extended_config_hash()
     {
-        Assert.True(AddedEquipmentRules.Version >= 2u);
+        Assert.True(AddedEquipmentRules.Version >= 5u);
         using var a = new MemoryStream();
         using (var w = new BinaryWriter(a, System.Text.Encoding.UTF8, leaveOpen: true)) AddedEquipmentRules.Hash(w, Extended);
         // version 2 + 5 smoke floats + 1 count + 3 sight floats + 3 stealth + 2 overshield, after the block's name

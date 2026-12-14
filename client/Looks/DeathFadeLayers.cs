@@ -11,6 +11,11 @@ namespace SmClient.Looks;
 /// </summary>
 public static class DeathFadeLayers
 {
+    /// <summary>Scene compositing order. World smoke covers the screen-reading effects and remains independent of Hide HUD.</summary>
+    public const int SceneBlur = -2;
+    public const int DeathVignette = -1;
+    public const int WorldSmoke = 0;
+
     /// <summary>The match HUD's layer (a Godot canvas layer's default, 1): the HUD, the scope overlay, the F1 info.</summary>
     public const int Hud = 1;
 
