@@ -43,6 +43,9 @@ public static class VisualsState
         }
     }
 
+    /// <summary>lowpoly-mode-1213: the low-poly look is on for this map (set by client/Extras/LowPoly before <see cref="Resolve"/>); the enhanced look is then off.</summary>
+    public static bool LowPolyOn { get; set; }
+
     /// <summary>Test aid (the perf A/B): while set, every part reads as off, so the look constants merge as today's.</summary>
     public static bool Suppressed { get; set; }
 
@@ -91,7 +94,7 @@ public static class VisualsState
             option = VisualSettings.Style;
         }
         var own = ClientProfile();
-        var (style, why) = VisualStyleRules.ResolveForMatch(option, own, _match, SafeMode.Active);
+        var (style, why) = VisualStyleRules.UnderLowPoly(VisualStyleRules.ResolveForMatch(option, own, _match, SafeMode.Active), LowPolyOn);
         var unknown = new List<string>();
         var toggles = VisualStyleRules.Without(VisualSettings.Toggles, OffArg, unknown);
         if (unknown.Count > 0) GD.PrintErr($"--visuals-off: unknown part(s) {string.Join(", ", unknown)} (known: {string.Join(", ", Enum.GetValues<VisualPart>().Select(VisualStyleRules.Word))}, all)");
