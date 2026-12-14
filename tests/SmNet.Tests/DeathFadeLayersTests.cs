@@ -123,9 +123,9 @@ public class DeathFadeLayersTests
         Assert.True(DeathFadeLayers.WorldSmoke < DeathFadeLayers.Hud);
         Assert.Contains("Layer = SmClient.Looks.DeathFadeLayers.DeathVignette", Src("NetworkView.Death.cs"));
         Assert.Contains("Layer = SmClient.Looks.DeathFadeLayers.SceneBlur", Src("NetworkView.GrenadeFx.cs"));
-        Assert.Contains("new CanvasLayer { Name = "WorldSmoke", Layer = SmClient.Looks.DeathFadeLayers.WorldSmoke }",
+        Assert.Contains("new CanvasLayer { Name = \"WorldSmoke\", Layer = SmClient.Looks.DeathFadeLayers.WorldSmoke }",
             Src("Extras", "AddedEquipment", "Smoke", "NetworkView.Smoke.cs"));
-        Assert.DoesNotContain(""WorldSmoke"", Src("NetworkView.HudOptions.cs"));
+        Assert.DoesNotContain("\"WorldSmoke\"", Src("NetworkView.HudOptions.cs"));
     }
 
     [Fact]
