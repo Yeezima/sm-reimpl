@@ -76,7 +76,7 @@ public static class VisualSettings
         {
             using var stream = File.OpenRead(FilePath);
             Span<byte> buffer = stackalloc byte[MaxBytes];
-            int length = stream.ReadAtLeast(buffer, MaxBytes, throwIfEndOfStream: false);
+            int length = stream.ReadAtLeast(buffer, MaxBytes, false);
             int bom = length >= 3 && buffer[0] == 0xef && buffer[1] == 0xbb && buffer[2] == 0xbf ? 3 : 0;
             if (length < MaxBytes && JsonSerializer.Deserialize<Stored>(buffer[bom..length]) is { } s)
             {
