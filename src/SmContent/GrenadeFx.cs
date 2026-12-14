@@ -108,6 +108,9 @@ public static class GrenadeRules
         age > MaxAge ? 0f : sinceLanded is { } l ? Math.Clamp(1f - l / LandedFade, 0f, 1f) : 1f;
 }
 
+/// <summary>Which icon a nearby grenade shows (grenade-reliability-1214): none (seen: its glow does the work), at its screen place (hidden by cover), or at the screen edge (off screen or behind).</summary>
+public enum GrenadeIconMode { None, AtPoint, Edge }
+
 /// <summary>Whose grenade it is by its wargear (grenade-reliability-1214): the glow colour's side.</summary>
 public enum GrenadeSide { Marine, Chaos, Ork }
 
@@ -149,7 +152,7 @@ public static class GrenadeReliability
     /// <summary>Seconds between tries of a grenade's data trail the effect cap refused (ours).</summary>
     public const float TrailRetrySeconds = 0.25f;
 
-    // ---- the icon's placement (item 3, prepared: the drawn look waits for the owner's approved mockup) ----
+    // ---- the icon (item 3; owner's design of 2026-12-14 after the mockups) ----
 
     /// <summary>The icon shows for a grenade within its blast radius plus this many metres of the player (brief item 3: "blast radius + 5 m"; ours).</summary>
     public const float IconMargin = 5f;
@@ -157,21 +160,43 @@ public static class GrenadeReliability
     /// <summary>Whether a grenade <paramref name="distance"/> metres from the player with a blast of <paramref name="radius"/> metres shows the icon.</summary>
     public static bool IconNear(float distance, float radius) => radius > 0f && distance <= radius + IconMargin;
 
+    /// <summary>The icon's scale over its 16 x 32 art: half of the old marker's <see cref="GrenadeRules.IconScale"/> (owner 2026-12-14: "half size"; about 26 x 56 px at 1080p), times the HUD scale.</summary>
+    public const float IconScale = GrenadeRules.IconScale * 0.5f;
+
     /// <summary>
-    /// Where the icon sits on a <paramref name="width"/> x <paramref name="height"/> screen for a grenade the camera projects to (<paramref name="x"/>, <paramref name="y"/>) (pixels, y down), or
-    /// behind the camera (<paramref name="behind"/>: the projection is mirrored through the centre, so its direction is turned round). On screen and at least <paramref name="margin"/> pixels from
-    /// every edge: the point itself. Otherwise the point on the rectangle <paramref name="margin"/> pixels inside the edges, from the centre in the grenade's direction (<c>OnEdge</c>); a grenade
-    /// straight behind (no direction) sits at the bottom centre.
+    /// The box the icon's centre is kept in, as fractions of the screen (the designer's measure at 1920 x 1080: x 60 to 1860, y 200 to 790), clear of the objective bar at the top, the clock and
+    /// vitals at the bottom left and the weapon panel at the bottom right (ours).
     /// </summary>
-    public static (float X, float Y, bool OnEdge) IconAnchor(float x, float y, bool behind, float width, float height, float margin)
+    public const float BoxLeft = 60f / 1920f, BoxRight = 1860f / 1920f, BoxTop = 200f / 1080f, BoxBottom = 790f / 1080f;
+
+    /// <summary>
+    /// Which icon a grenade near the player shows (owner 2026-12-14: "only show the icon if the grenade is off screen - let the glow do the visual notification work if on screen"; "Yes, icon when
+    /// hidden"): none when not near or seen (its glow does the work); at its screen place when on screen but hidden from the camera by cover; at the screen edge when off screen or behind.
+    /// </summary>
+    public static GrenadeIconMode IconMode(bool near, bool behind, bool onScreen, bool occluded) =>
+        !near ? GrenadeIconMode.None
+        : behind || !onScreen ? GrenadeIconMode.Edge
+        : occluded ? GrenadeIconMode.AtPoint
+        : GrenadeIconMode.None;
+
+    /// <summary>A point (screen fractions) kept inside the icon box.</summary>
+    public static (float X, float Y) ClampToBox(float x, float y) => (Math.Clamp(x, BoxLeft, BoxRight), Math.Clamp(y, BoxTop, BoxBottom));
+
+    /// <summary>
+    /// The edge icon's centre (screen fractions): from the screen centre along (<paramref name="dx"/>, <paramref name="dy"/>) (y down) to the icon box's border. A grenade behind the camera passes its
+    /// flat camera-relative direction (right, minus ahead), so straight behind lands at the bottom centre; no direction at all: the bottom centre too.
+    /// </summary>
+    public static (float X, float Y) EdgeAnchor(float dx, float dy)
     {
-        float cx = width * 0.5f, cy = height * 0.5f;
-        float hx = MathF.Max(1f, cx - margin), hy = MathF.Max(1f, cy - margin);
-        if (!behind && MathF.Abs(x - cx) <= hx && MathF.Abs(y - cy) <= hy) return (x, y, false);
-        float dx = x - cx, dy = y - cy;
-        if (behind) { dx = -dx; dy = -dy; }
-        if (!float.IsFinite(dx) || !float.IsFinite(dy) || (MathF.Abs(dx) < 1e-4f && MathF.Abs(dy) < 1e-4f)) return (cx, cy + hy, true);
-        float t = MathF.Min(MathF.Abs(dx) > 1e-6f ? hx / MathF.Abs(dx) : float.PositiveInfinity, MathF.Abs(dy) > 1e-6f ? hy / MathF.Abs(dy) : float.PositiveInfinity);
-        return (cx + dx * t, cy + dy * t, true);
+        if (!float.IsFinite(dx) || !float.IsFinite(dy) || (MathF.Abs(dx) < 1e-6f && MathF.Abs(dy) < 1e-6f)) return (0.5f, BoxBottom);
+        float t = float.PositiveInfinity;
+        if (dx > 1e-6f) t = MathF.Min(t, (BoxRight - 0.5f) / dx);
+        if (dx < -1e-6f) t = MathF.Min(t, (0.5f - BoxLeft) / -dx);
+        if (dy > 1e-6f) t = MathF.Min(t, (BoxBottom - 0.5f) / dy);
+        if (dy < -1e-6f) t = MathF.Min(t, (0.5f - BoxTop) / -dy);
+        return ClampToBox(0.5f + dx * t, 0.5f + dy * t);
     }
+
+    /// <summary>The icon's fade after its grenade's record is gone (blast): 1 down to 0 over <see cref="GrenadeRules.LandedFade"/> seconds, as the old marker's.</summary>
+    public static float GoneFade(float sinceGone) => Math.Clamp(1f - sinceGone / GrenadeRules.LandedFade, 0f, 1f);
 }

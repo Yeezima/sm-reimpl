@@ -183,6 +183,7 @@ public partial class NetworkView
     /// </summary>
     void GrenadeMarkerFrame(Hud.Frame f, PlayerState me)
     {
+        if (!OldGrenadeReliability) { GrenadeIconFrame(f, me); return; }   // grenade-reliability-1214: the new icon replaces this marker (NetworkView.GrenadeReliability.cs); the restore switch keeps this one
         if (OldGrenadeFx || _client is null || _config is null || _camera is null || _gameSpace is null || _grenades.Count == 0) return;
         foreach (var q in _client.Projectiles())
         {
@@ -217,13 +218,19 @@ public partial class NetworkView
     double GrenadeDemoAt => _grenadeDemoAt ??= FloatArg("bot-grenade-demo") is { } v ? v : -1.0;
     double? _grenadeDemoAt;
     bool GrenadeDemo => GrenadeDemoAt >= 0.0;
-    bool _grenadeDemoThrown;
+    bool _grenadeDemoThrown, _grenadeDemoTurned;
 
     PlayerInput GrenadeDemoInput(uint tick)
     {
         _pitch = FloatArg("bot-grenade-pitch") ?? -0.12f;
         bool press = !_grenadeDemoThrown && _connectedFor >= GrenadeDemoAt;
         if (press) { _grenadeDemoThrown = true; GD.Print($"t {_connectedFor:F2} s: grenade demo: throw"); }
+        // grenade-reliability-1214 capture aid: --bot-grenade-turn <deg> turns the view that far (to the left; 180: the grenade behind) 0.4 s after the throw, once.
+        if (_grenadeDemoThrown && !_grenadeDemoTurned && FloatArg("bot-grenade-turn") is { } turn && _connectedFor >= GrenadeDemoAt + 0.4)
+        {
+            _grenadeDemoTurned = true; _yaw += turn * System.MathF.PI / 180f;
+            GD.Print($"t {_connectedFor:F2} s: grenade demo: view turned {turn:F0} deg");
+        }
         return new PlayerInput(tick, 0f, 0f, _yaw, press ? InputButtons.Grenade : InputButtons.None, _pitch);
     }
 }

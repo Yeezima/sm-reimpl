@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 using SmContent;
 using SmNet;
+using SmSim;
 
 namespace SmClient;
 
@@ -179,4 +180,96 @@ public partial class NetworkView
     /// <summary>The counts' line (every 10 s with the bot's sound line and at the end).</summary>
     string GrenadeReliabilityLine() =>
         $"GRENADE COUNTS loops {GrenadeLoopStarts} started / {GrenadeLoopStops} stopped, glows {GrenadeGlowsShown}, trail refusals {GrenadeTrailRefusals} / retries {GrenadeTrailRetries}, blasts {GrenadeBlastsAlive} alive / {GrenadeBlastsDead} dead{(OldGrenadeReliability ? " (old grenade reliability)" : "")}";
+
+    // ---- the icon (item 3; owner's design of 2026-12-14 after the mockups) ----
+
+    /// <summary>Per grenade drawn with an icon: when it was first seen (the art's pulse), its last icon place (viewport pixels), when its record went (the fade), its last mode (the log).</summary>
+    sealed class GrenadeIconTrack { public double Since; public Vector2 Screen; public double? GoneAt; public GrenadeIconMode Mode; }
+    readonly Dictionary<int, GrenadeIconTrack> _grenadeIcons = new();
+    readonly HashSet<int> _grenadeIconLive = new();
+    readonly List<int> _grenadeIconScratch = new();
+    /// <summary>Test aid counters: icon frames drawn at the edge and at a hidden grenade's place.</summary>
+    internal int GrenadeIconEdgeFrames, GrenadeIconHiddenFrames;
+
+    /// <summary>
+    /// Per frame (from <see cref="GrenadeMarkerFrame"/>): the icons of the grenades within their blast radius + 5 m of the player (any side, stikkbombs too; no thrower needed). A grenade the camera
+    /// sees shows only its glow; one on screen behind cover (the level between camera and grenade) shows the icon at its place, kept inside the icon box; one off screen or behind the camera shows it at
+    /// the box's border in its direction (behind: by its flat direction, so straight behind is the bottom edge). After the blast the icon fades where it was over 0.1 s.
+    /// </summary>
+    void GrenadeIconFrame(Hud.Frame f, PlayerState me)
+    {
+        if (_client is null || _config is null || _camera is null) return;
+        var view = GetViewport().GetVisibleRect().Size;
+        if (view.X < 1f || view.Y < 1f) return;
+        var camPos = _camera.GlobalPosition;
+        var basis = _camera.GlobalTransform.Basis;
+        var forward = new Vector3(-basis.Z.X, 0f, -basis.Z.Z).Normalized();
+        var right = new Vector3(basis.X.X, 0f, basis.X.Z).Normalized();
+        _grenadeIconLive.Clear();
+        foreach (var q in _client.Projectiles())
+        {
+            if (!ReliableGrenade(q)) continue;
+            var spec = Shots.ProjectileOf(_config, q.Weapon, q.Stage, true, q.Upgraded);
+            float radius = (spec?.Splash?.Radius ?? 0f) * _config.ThrownBlastScale(_config.Thrown[q.Weapon]);
+            bool near = GrenadeReliability.IconNear(System.Numerics.Vector3.Distance(q.Position, me.Position), radius);
+            var world = ToGodot(q.Position);
+            bool behind = _camera.IsPositionBehind(world);
+            var screen = behind ? Vector2.Zero : _camera.UnprojectPosition(world);
+            bool onScreen = !behind && screen.X >= 0f && screen.Y >= 0f && screen.X <= view.X && screen.Y <= view.Y;
+            bool occluded = near && onScreen && GrenadeHidden(q.Position, camPos);
+            var mode = GrenadeReliability.IconMode(near, behind, onScreen, occluded);
+            _grenadeIcons.TryGetValue(q.Id, out var track);
+            if (mode == GrenadeIconMode.None)
+            {
+                if (track is not null && track.Mode != GrenadeIconMode.None) { track.Mode = GrenadeIconMode.None; GrenadeIconLog(q.Id, track); }
+                if (track is not null) track.GoneAt = null;
+                if (track is not null) _grenadeIconLive.Add(q.Id);
+                continue;
+            }
+            (float X, float Y) at;
+            if (mode == GrenadeIconMode.AtPoint) at = GrenadeReliability.ClampToBox(screen.X / view.X, screen.Y / view.Y);
+            else if (behind)
+            {
+                var d = world - camPos;
+                at = GrenadeReliability.EdgeAnchor(d.Dot(right), -d.Dot(forward));
+            }
+            else at = GrenadeReliability.EdgeAnchor(screen.X / view.X - 0.5f, screen.Y / view.Y - 0.5f);
+            if (track is null) _grenadeIcons[q.Id] = track = new GrenadeIconTrack { Since = _connectedFor };
+            track.Screen = new Vector2(at.X * view.X, at.Y * view.Y);
+            track.GoneAt = null;
+            if (track.Mode != mode) { track.Mode = mode; GrenadeIconLog(q.Id, track); }
+            _grenadeIconLive.Add(q.Id);
+            if (mode == GrenadeIconMode.Edge) GrenadeIconEdgeFrames++; else GrenadeIconHiddenFrames++;
+            f.GrenadeIcons.Add(new Hud.GrenadeIcon(track.Screen, (float)(_connectedFor - track.Since), 1f));
+        }
+        if (_grenadeIcons.Count == 0) return;
+        _grenadeIconScratch.Clear();
+        foreach (var (id, track) in _grenadeIcons)
+        {
+            if (_grenadeIconLive.Contains(id)) continue;
+            if (track.Mode == GrenadeIconMode.None) { _grenadeIconScratch.Add(id); continue; }
+            track.GoneAt ??= _connectedFor;
+            float fade = GrenadeReliability.GoneFade((float)(_connectedFor - track.GoneAt.Value));
+            if (fade <= 0f) { _grenadeIconScratch.Add(id); continue; }
+            f.GrenadeIcons.Add(new Hud.GrenadeIcon(track.Screen, (float)(_connectedFor - track.Since), fade));
+        }
+        foreach (int id in _grenadeIconScratch) _grenadeIcons.Remove(id);
+    }
+
+    /// <summary>Whether the level hides a grenade from the camera (a weapon-collision ray from just over the grenade to the camera stops short of it).</summary>
+    bool GrenadeHidden(System.Numerics.Vector3 grenade, Vector3 camera)
+    {
+        if (_client?.Collision is not { } world) return false;
+        var from = grenade + new System.Numerics.Vector3(0f, 0f, 0.15f);
+        var to = ToGame(camera);
+        var d = to - from;
+        float dist = d.Length();
+        if (dist < 0.5f) return false;
+        return world.Weapons.Raycast(from, d / dist, dist - 0.3f) is { } hit && hit.Distance < dist - 0.3f;
+    }
+
+    void GrenadeIconLog(int id, GrenadeIconTrack track)
+    {
+        if (GrenadeLog) GD.Print($"GRENADE ICON t {_connectedFor:F2} #{id} {track.Mode}{(track.Mode == GrenadeIconMode.None ? "" : $" at {track.Screen.X:F0},{track.Screen.Y:F0}")} (edge frames {GrenadeIconEdgeFrames}, hidden frames {GrenadeIconHiddenFrames})");
+    }
 }
