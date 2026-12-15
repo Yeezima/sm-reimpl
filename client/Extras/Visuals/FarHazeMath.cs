@@ -8,10 +8,15 @@ namespace SmClient.Extras.Visuals;
 /// </summary>
 public static class FarHazeMath
 {
+    internal const float ShellFeatherHeight = 4f;
+
     /// <summary>The haze settings (look keys <c>haze.*</c>, <see cref="VisualLook.DistanceHaze"/>).</summary>
     public readonly record struct Settings(float Max, float D0, float D1, float Near0, float Near1, float HeightMargin, float Sky, bool Shell, float ShellMax,
                                            float S0, float S1, float ShellHeight, float Horizon, float PlayerRadius)
     {
+        /// <summary>Width of one footprint grid column, in metres.</summary>
+        public float Cell { get; init; } = 2f;
+
         /// <summary>The enhanced look's values (D3 with the boundary-light shell).</summary>
         public static Settings Enhanced { get; } = new(0.82f, 10f, 75f, 30f, 70f, 28f, 0.5f, true, 0.38f, 20f, 110f, 2.5f, 0.35f, 1.3f);
     }
@@ -26,7 +31,7 @@ public static class FarHazeMath
     }
 
     /// <summary>
-    /// The haze's opacity (0..1) at a drawn point. <paramref name="beyondGrid"/>: metres the point lies beyond the footprint grid (always shell);
+    /// The haze's opacity (0..1) at a drawn point. <paramref name="beyondGrid"/>: metres the point lies beyond the footprint grid (full shell one cell beyond);
     /// <paramref name="playerDistance"/>: distance (m) to the nearest player's capsule (feet to 3 m up), <see cref="float.PositiveInfinity"/> for none.
     /// </summary>
     public static float Amount(in Settings s, Column c, float beyondGrid, float pointZ, float cameraDistance, float playerDistance)
@@ -37,8 +42,13 @@ public static class FarHazeMath
         float h = SmoothStep(s.D0, s.D1, MathF.Max(outside, above)) * SmoothStep(s.Near0, s.Near1, cameraDistance);
         if (s.Shell)
         {
-            float shell = beyondGrid > 0f ? 1f : c.Shell;
-            float onShell = shell < 0.25f ? 0f : shell > 0.75f ? 1f : pointZ >= c.RefFloor + s.ShellHeight ? 1f : 0f;
+            // Weights stay within the old mask: a mixed column admits haze only above the floor clearance,
+            // and only predominantly exterior columns can receive haze at floor height.
+            float edge = SmoothStep(0.25f, 0.5f, c.Shell);
+            float core = SmoothStep(0.75f, 1f, c.Shell);
+            float height = SmoothStep(0f, ShellFeatherHeight, pointZ - (c.RefFloor + s.ShellHeight));
+            float onShell = core + (1f - core) * edge * height;
+            onShell += (1f - onShell) * SmoothStep(0f, s.Cell, beyondGrid);
             h = MathF.Max(h, onShell * SmoothStep(s.S0, s.S1, cameraDistance) * s.ShellMax / MathF.Max(s.Max, 0.01f));
         }
         return Math.Clamp(h * s.Max, 0f, 1f);

@@ -26,6 +26,7 @@ public sealed partial class FarHaze : MeshInstance3D
         uniform sampler2D fp_tex : filter_linear, repeat_disable;
         uniform vec2 fp_origin;
         uniform vec2 fp_size = vec2(1.0);
+        uniform float fp_cell = 2.0;
         uniform float fp_ready = 0.0;
         uniform vec3 haze_color : source_color = vec3(0.5);
         uniform vec3 sun_color : source_color = vec3(1.0);
@@ -45,6 +46,7 @@ public sealed partial class FarHaze : MeshInstance3D
         uniform float s0 = 15.0;
         uniform float s1 = 90.0;
         uniform float shell_h = 2.5;
+        uniform float shell_feather_height;
         uniform float horizon_amt = 0.0;
         uniform vec4 players[16];
         uniform int player_count = 0;
@@ -76,10 +78,12 @@ public sealed partial class FarHaze : MeshInstance3D
                 float above = shell_on > 0.5 ? 0.0 : max(world.y - (s.g + h_margin), 0.0);
                 float d = fp_ready > 0.5 ? max(outside, above) : 0.0;
                 h = smoothstep(d0, d1, d) * smoothstep(near0, near1, dist);
-                // haze2 "Boundary walls + sky": on the outer shell (and whatever rises above it) the haze grows with the camera distance;
-                // a shell column right at the footprint edge counts only above the nearest floor + shell_h (the floor and players stay clear).
-                float shell = over > 0.0 ? 1.0 : s.b;
-                float on_shell = step(0.25, shell) * (shell > 0.75 ? 1.0 : step(s.g + shell_h, world.y));
+                // Feather the exterior share and height above the floor clearance using the same weights as FarHazeMath.
+                float edge = smoothstep(0.25, 0.5, s.b);
+                float core = smoothstep(0.75, 1.0, s.b);
+                float height = smoothstep(0.0, shell_feather_height, world.y - (s.g + shell_h));
+                float on_shell = mix(edge * height, 1.0, core);
+                on_shell = mix(on_shell, 1.0, smoothstep(0.0, fp_cell, over));
                 h = max(h, fp_ready * shell_on * on_shell * smoothstep(s0, s1, dist) * shell_max / max(max_alpha, 0.01));
                 if (debug_view > 0.5) dbg = vec3(clamp(outside / 100.0, 0.0, 1.0), clamp(above / 50.0, 0.0, 1.0), d < 0.5 ? 1.0 : 0.0);
                 // Players, their weapons and what they hold are never hazed: no haze within player_radius of a capsule from the feet to 3 m up.
@@ -175,6 +179,7 @@ public sealed partial class FarHaze : MeshInstance3D
         _material.SetShaderParameter("s0", K("haze.s0", 15f));
         _material.SetShaderParameter("s1", K("haze.s1", 90f));
         _material.SetShaderParameter("shell_h", K("haze.shellh", 2.5f));
+        _material.SetShaderParameter("shell_feather_height", FarHazeMath.ShellFeatherHeight);
         _material.SetShaderParameter("horizon_amt", K("haze.horizon", 0f));
         _material.SetShaderParameter("player_radius", K("haze.player", 1.3f));
         _material.SetShaderParameter("cut_near", K("haze.cutnear", 12f));
@@ -302,6 +307,7 @@ public sealed partial class FarHaze : MeshInstance3D
         // Texel centres: column (x, y) covers origin + (x .. x+1) * cell, so the texture spans exactly the grid.
         _material.SetShaderParameter("fp_origin", new Vector2(fp.Origin.X, fp.Origin.Y));
         _material.SetShaderParameter("fp_size", new Vector2(fp.Width * fp.Cell, fp.Height * fp.Cell));
+        _material.SetShaderParameter("fp_cell", fp.Cell);
         _material.SetShaderParameter("fp_ready", 1f);
         if (Arg("haze-footprint-png") is { } dir) SavePicture(fp, dir);
     }

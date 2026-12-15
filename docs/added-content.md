@@ -459,6 +459,8 @@ The owner (2026-12-13): the D3 look as the new Forward+ default, today's look se
 | Test aids | `--visual-style default|enhanced|classic`, `--visuals-off <parts>|all`, `--visuals-scale3d <f>`, `--haze-footprint-png <dir>`, `--perf-ab visuals|haze`, `--visuals-player-shots <d1,d2,...>`, `--menu-screen graphics-end` (docs/commands.md). |
 | Tests | `tests/SmNet.Tests/Extras/Visuals/` (`VisualStyleRulesTests`, `VisualSettingsTests`, `FarHazeMathTests`, `PlayableFootprintTests`). |
 
+The boundary-light mask weights the filtered exterior share and eases in above the existing floor clearance. A surface one cell outside the footprint grid receives full shell strength. See "Far haze, enclosed maps (boundary light)" in the behaviour spec for the transition widths.
+
 ## 24. Low-poly look (`Extras/LowPoly`; lowpoly-mode-1213 B1, 2026-12-14; no flag of its own)
 
 The owner (2026-12-13): a LOW POLY toggle for everyone on either renderer, tier 2 of the B0 pictures (simplified meshes, flat colours, lighting effects off), "drop what costs most even if visibility changes", gameplay cues and hit sparks kept, players flat in their own paint, allowed under `--content faithful` (a client performance option). Client presentation only; spec "Low-poly look".
