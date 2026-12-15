@@ -192,6 +192,12 @@ public static class RenderQuality
     /// </summary>
     public const int CutOutPriority = -100;
 
+    // Ordered within the transparent pass. Water and haze keep their shared tier.
+    public const int VistaPriority = -3;
+    public const int WaterAndHazePriority = -2;
+    public const int CharacterCutOutPriority = -1;
+    public const int TransparentEffectPriority = 0;
+
     /// <summary>Extra fragment lines for alpha-to-coverage on a cut-out shader (the antialiasing edge scales with the texture's texels).</summary>
     public static string CutOutShaderLines(string texture) => AlphaToCoverage
         ? $"\n    ALPHA_ANTIALIASING_EDGE = 0.3;\n    ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize({texture}, 0));" : "";

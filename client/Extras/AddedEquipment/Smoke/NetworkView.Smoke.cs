@@ -226,7 +226,7 @@ public partial class NetworkView
         float seed = (cloud.Id * 7.31f) % 97f;
         ShaderMaterial Material(Shader shader)
         {
-            var material = new ShaderMaterial { Shader = shader };
+            var material = new ShaderMaterial { Shader = shader, RenderPriority = RenderQuality.TransparentEffectPriority };
             material.SetShaderParameter("tint", SmokeTint);
             material.SetShaderParameter("seed", seed);
             return material;
@@ -261,6 +261,7 @@ public partial class NetworkView
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true,
             VertexColorUseAsAlbedo = true, AlbedoTexture = MakeSmokePuffTexture(), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            RenderPriority = RenderQuality.TransparentEffectPriority,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled, DisableReceiveShadows = true,
         };
         var puffs = new MultiMesh

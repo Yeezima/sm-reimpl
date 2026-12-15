@@ -293,6 +293,47 @@ public class SmokeTests
     }
 
     [Fact]
+    public void Vista_haze_character_coverage_and_smoke_use_strict_transparent_draw_order()
+    {
+        string quality = DeathFadeLayersTests.Src("RenderQuality.cs");
+        string materials = DeathFadeLayersTests.Src("MapMaterials.cs");
+        string haze = DeathFadeLayersTests.Src("Extras", "Visuals", "FarHaze.cs");
+        string smoke = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.Smoke.cs");
+        int Priority(string name) => DeathFadeLayersTests.Const(quality, $@"public const int {name} = (-?\d+);");
+        int cutout = Priority("CutOutPriority"), vista = Priority("VistaPriority"), hazeAndWater = Priority("WaterAndHazePriority");
+        int character = Priority("CharacterCutOutPriority"), smokePass = Priority("TransparentEffectPriority");
+        Assert.True(cutout < vista && vista < hazeAndWater && hazeAndWater < character && character < smokePass);
+        Assert.Equal(0, smokePass); // Same tier as the other transparent effects.
+        Assert.Contains("material.RenderPriority = RenderQuality.VistaPriority;", materials);
+        Assert.Contains("material.RenderPriority = RenderQuality.WaterAndHazePriority;", materials);
+        Assert.Contains("RenderPriority = RenderQuality.WaterAndHazePriority", haze);
+        Assert.Contains("material.RenderPriority = RenderQuality.CharacterCutOutPriority;", haze);
+        Assert.Contains("Shader = shader, RenderPriority = RenderQuality.TransparentEffectPriority", smoke);
+        Assert.Contains("alpha_to_coverage, depth_draw_always", quality);
+    }
+
+    [Theory]
+    [InlineData(13.99f, 1f)]
+    [InlineData(14.01f, 0.99f)]
+    [InlineData(14.25f, 0.75f)]
+    [InlineData(15f, 0f)]
+    public void Earlier_character_coverage_behind_smoke_entry_receives_the_fade(float age, float expectedOpacity)
+    {
+        Vector3 eye = new(0f, -20f, 0f);
+        float outer = SmokeRules.Radius(age);
+        float entry = SphereSpan(eye, Vector3.UnitY, outer * AddedEquipmentRules.SmokeCoreFraction).Entry;
+        Assert.Equal(16.175f, entry, 3);
+        Assert.True(15f < entry && 16f < entry); // In front of the cloud and in the near rim.
+        Assert.True(entry < 18f && entry < 21f); // Inside the front half and beyond the centre.
+        Assert.Equal(expectedOpacity, SmokeRules.Opacity(age), 4);
+        string volume = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.SmokeVolume.cs");
+        Assert.DoesNotContain("depth_test_disabled", volume);
+        Assert.Contains("cull_front, depth_draw_never", volume);
+        Assert.Contains("float live_entry = reaches_core ? entry : start;", volume);
+        Assert.Contains("DEPTH = projected_depth(local_to_clip, eye + ray * live_entry);", volume);
+    }
+
+    [Fact]
     public void Smoke_shaders_use_analytic_depth_and_share_the_overlay_blend()
     {
         string view = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.Smoke.cs");

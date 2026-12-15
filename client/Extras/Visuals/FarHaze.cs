@@ -9,7 +9,7 @@ namespace SmClient.Extras.Visuals;
 
 /// <summary>
 /// visuals-overhaul-1213 (ported from the A0 spike, haze2 rule): the far-only haze of the enhanced look. One full-screen quad on the camera, drawn after
-/// the vista cards (render priority -1; they are -2) and before effects, tracers and HUD (0 and up), so effects stay crisp. It reads the opaque depth,
+/// the vista cards, alongside water and before player cut-outs, transparent effects and HUD. It reads the opaque depth,
 /// rebuilds the world point and looks up the <see cref="PlayableFootprint"/>'s texture (metres outside the footprint, the nearest footprint column's
 /// top floor, the outer shell). The rule is <see cref="FarHazeMath.Amount"/> (the same formula, pinned by tests): far outside the footprint on open
 /// maps, and on the outer boundary walls and sky of enclosed maps ("boundary light"). Nothing inside the footprint, no floor and no player is ever
@@ -136,8 +136,6 @@ public sealed partial class FarHaze : MeshInstance3D
         .Replace("DEPTH_TEST_MODE ", cutout ? "" : "depth_test_disabled, ")
         .Replace("CUTOUT_DEPTH", cutout ? CutoutDepth : "");
 
-    const int HazePriority = -1;
-    const int CharacterCutoutPriority = HazePriority + 1;
     static readonly Shader?[] _shaders = new Shader?[2];
     readonly ShaderMaterial _material;
     readonly bool _protectCutouts;
@@ -157,7 +155,7 @@ public sealed partial class FarHaze : MeshInstance3D
         _mapName = mapName;
         _protectCutouts = K("haze.cutout", 1f) > 0.5f;
         int shaderIndex = _protectCutouts ? 1 : 0;
-        _material = new ShaderMaterial { Shader = _shaders[shaderIndex] ??= new Shader { Code = CodeFor(_protectCutouts) }, RenderPriority = HazePriority };
+        _material = new ShaderMaterial { Shader = _shaders[shaderIndex] ??= new Shader { Code = CodeFor(_protectCutouts) }, RenderPriority = RenderQuality.WaterAndHazePriority };
         Mesh = new QuadMesh { Size = new Vector2(2f, 2f) };
         MaterialOverride = _material;
         CastShadow = ShadowCastingSetting.Off;
@@ -234,13 +232,13 @@ public sealed partial class FarHaze : MeshInstance3D
     void RaiseCutout(Material material)
     {
         if (material.RenderPriority != RenderQuality.CutOutPriority || !_raisedCutouts.Add(material)) return;
-        material.RenderPriority = CharacterCutoutPriority;
+        material.RenderPriority = RenderQuality.CharacterCutOutPriority;
     }
 
     internal void RestoreCharacterCutouts()
     {
         foreach (var material in _raisedCutouts)
-            if (GodotObject.IsInstanceValid(material) && material.RenderPriority == CharacterCutoutPriority)
+            if (GodotObject.IsInstanceValid(material) && material.RenderPriority == RenderQuality.CharacterCutOutPriority)
                 material.RenderPriority = RenderQuality.CutOutPriority;
         _raisedCutouts.Clear();
     }
