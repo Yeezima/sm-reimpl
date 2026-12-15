@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using SmClient.Customizer;
-using SmClient.Customizer.Model;
 using SmContent.Customization;
 
 namespace SmClient.FrontEnd;
@@ -427,13 +426,46 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         var val = new Label { Name = "Value", MouseFilter = MouseFilterEnum.Ignore, Text = UiText.Value(p.Value), ClipText = true };
         float vx = x0 + capW;
         HostScreens.Place(val, new Rect2(vx, r.Position.Y, r.End.X - vx, r.Size.Y), UiText.Role.Row);
-        if (LoadoutRows.HasEquipmentFallback(p.Caption, p.Value))
-        {
-            PaintedButtons.FitSingleLine(val);
-            val.Position = new Vector2(vx, r.Position.Y + UiText.CentreOffset(val.GetThemeFont("font"), val.GetThemeFontSize("font_size")));
-        }
         val.AddThemeColorOverride("font_color", p.Empty ? UiText.Muted : UiText.Bone);
         _lines.AddChild(val);
+        if (p.Note is { } text) LayoutEquipmentNote(cap, val, r, text);
+    }
+
+    void LayoutEquipmentNote(Label caption, Label value, Rect2 row, string text)
+    {
+        var note = CreatorView.EquipmentAvailabilityLabel(text);
+        _lines.AddChild(note);
+        var valueFont = value.GetThemeFont("font");
+        var noteFont = note.GetThemeFont("font");
+        int valueSize = value.GetThemeFontSize("font_size"), noteSize = note.GetThemeFontSize("font_size");
+        float valueWidth = valueFont.GetStringSize(value.Text, HorizontalAlignment.Left, -1, valueSize).X;
+        float noteWidth = noteFont.GetStringSize(note.Text, HorizontalAlignment.Left, -1, noteSize).X;
+        float gap = UiType.Snap(6);
+        float x = value.Position.X;
+        float baseline = value.Position.Y + Mathf.Floor((value.Size.Y - valueFont.GetHeight(valueSize)) / 2f) + valueFont.GetAscent(valueSize);
+        if (x + valueWidth + gap + noteWidth > row.End.X)
+        {
+            // In a narrow frame the equipment caption can give back its unused column space.
+            var captionFont = caption.GetThemeFont("font");
+            int captionSize = caption.GetThemeFontSize("font_size");
+            float captionEnd = caption.Position.X + captionFont.GetStringSize(caption.Text, HorizontalAlignment.Left, -1, captionSize).X;
+            x = Mathf.Max(captionEnd + gap, row.End.X - valueWidth - gap - noteWidth);
+            value.Position = new Vector2(x, value.Position.Y);
+            value.Size = new Vector2(Mathf.Max(0f, row.End.X - x), value.Size.Y);
+        }
+        if (x + valueWidth + gap + noteWidth <= row.End.X + 0.5f)
+        {
+            CreatorView.PlaceEquipmentNote(note, x + valueWidth + gap, baseline, row.End.X);
+            return;
+        }
+
+        // Equipment is the last wargear line. On a narrower preview use the space above the Perks heading for its note.
+        float noteBaseline = Mathf.Min(row.End.Y + R0(9f), _perksHead.Position.Y) - noteFont.GetDescent(noteSize);
+        float valueBaseline = Mathf.Min(baseline, noteBaseline - CreatorView.ArmCapHeight(noteFont, noteSize) - 2f - valueFont.GetDescent(valueSize));
+        value.VerticalAlignment = VerticalAlignment.Top;
+        value.Position = new Vector2(x, valueBaseline - valueFont.GetAscent(valueSize));
+        value.Size = new Vector2(value.Size.X, valueFont.GetHeight(valueSize));
+        CreatorView.PlaceEquipmentNote(note, x, noteBaseline, row.End.X);
     }
 
     /// <summary>A board width in page pixels.</summary>
