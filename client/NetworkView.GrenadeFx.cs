@@ -228,7 +228,7 @@ public partial class NetworkView
         bool press = !_grenadeDemoThrown && _connectedFor >= GrenadeDemoAt;
         if (press) { _grenadeDemoThrown = true; GD.Print($"t {_connectedFor:F2} s: grenade demo: throw"); }
         bool held = press;
-        ExtrasSmokeDemoHold(tick, press, ref held);
+        ExtrasSmokeDemoHold(tick, press, ref held);   // EXTRAS-HOOK: Classic Extended smoke capture can hold the demo input for several ticks.
         // grenade-reliability-1214 capture aid: --bot-grenade-turn <deg> turns the view that far (to the left; 180: the grenade behind) 0.4 s after the throw, once.
         if (_grenadeDemoThrown && !_grenadeDemoTurned && FloatArg("bot-grenade-turn") is { } turn && _connectedFor >= GrenadeDemoAt + 0.4)
         {
