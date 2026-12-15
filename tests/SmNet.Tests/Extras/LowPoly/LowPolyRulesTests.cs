@@ -133,6 +133,16 @@ public sealed class LowPolyRulesTests
     public void Which_meshes_are_simplified(int triangles, bool cutOut, bool blend, bool expected) =>
         Assert.Equal(expected, LowPolyRules.Simplifies(triangles, cutOut, blend));
 
+    [Theory]
+    [InlineData("mp_dlc1_map2", "mp_TallRail_90corner", 0, true)]
+    [InlineData("MP_DLC1_MAP2", "mp_tallrail_90corner", 0, true)]
+    [InlineData("mp_dlc1_map2", "mp_TallRail_90corner", 1, false)]
+    [InlineData("mp_dlc1_map2", "mp_TallRail_5m", 0, false)]
+    [InlineData("mp_dlc1_map2", "mp_TallRail_90corner_trim", 0, false)]
+    [InlineData("mp_dlc1_map1", "mp_TallRail_90corner", 0, false)]
+    public void Geometry_retention_matches_the_authored_rail_block_only(string sourceMap, string meshName, int block, bool expected) =>
+        Assert.Equal(expected, LowPolyRules.KeepsAuthoredMapMesh(sourceMap, meshName, block));
+
     [Fact]
     public void A_skipped_ghost_and_a_cutout_override_do_not_share_the_same_twin_as_the_lit_mesh()
     {

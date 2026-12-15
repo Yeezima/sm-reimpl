@@ -105,6 +105,11 @@ public static class LowPolyRules
     /// <summary>The surfaces of one mesh are simplified only when it has enough triangles, no blend shapes and no alpha cut-out surface (a grate's see-through pattern follows its UVs: kept exact).</summary>
     public static bool Simplifies(int triangles, bool anyCutOut, bool blendShapes) => triangles >= MinTriangles && !anyCutOut && !blendShapes;
 
+    /// <summary>The walkway corner's thin rails break into detached triangles in the simplified mesh. Keep the authored geometry and allow flat materials.</summary>
+    public static bool KeepsAuthoredMapMesh(string sourceMap, string meshName, int block) =>
+        block == 0 && string.Equals(sourceMap, "mp_dlc1_map2", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(meshName, "mp_TallRail_90corner", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The simplifier's target index count for a mesh of <paramref name="indices"/> indices.</summary>
     public static int TargetIndices(int indices, bool skinned) => Math.Max(1, (int)MathF.Round(indices / 3 * (skinned ? SkinnedTargetRatio : MapTargetRatio))) * 3;
 
