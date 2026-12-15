@@ -199,10 +199,11 @@ public partial class NetworkView
             ALBEDO = tint * tone;
             EMISSION = tint * (0.06 + 0.03 * height);
             ROUGHNESS = 1.0;
-            // The opaque snapshot bounds the density march. Live depth also contains the earlier
-            // alpha-to-coverage surfaces. Test the analytic entry instead of the proxy's back face.
-            float live_entry = reaches_core ? entry : start;
-            DEPTH = projected_depth(local_to_clip, eye + ray * live_entry);
+            // The analytic core entry becomes closest approach at and beyond tangency, so the live
+            // test has no depth jump across a covered cut-out. An opaque surface that clipped the
+            // march can still receive the partial march in front of it. Reverse Z picks the nearer depth.
+            float live_entry = max(start, entry);
+            DEPTH = max(raw_depth, projected_depth(local_to_clip, eye + ray * live_entry));
             ALPHA = alpha;
         }
 

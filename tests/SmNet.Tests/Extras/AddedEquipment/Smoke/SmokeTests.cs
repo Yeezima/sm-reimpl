@@ -320,8 +320,7 @@ public class SmokeTests
     public void Earlier_character_coverage_behind_smoke_entry_receives_the_fade(float age, float expectedOpacity)
     {
         Vector3 eye = new(0f, -20f, 0f);
-        float outer = SmokeRules.Radius(age);
-        float entry = SphereSpan(eye, Vector3.UnitY, outer * AddedEquipmentRules.SmokeCoreFraction).Entry;
+        float entry = ForwardDepthTestDistance(eye, Vector3.UnitY, float.PositiveInfinity);
         Assert.Equal(16.175f, entry, 3);
         Assert.True(15f < entry && 16f < entry); // In front of the cloud and in the near rim.
         Assert.True(entry < 18f && entry < 21f); // Inside the front half and beyond the centre.
@@ -329,8 +328,59 @@ public class SmokeTests
         string volume = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.SmokeVolume.cs");
         Assert.DoesNotContain("depth_test_disabled", volume);
         Assert.Contains("cull_front, depth_draw_never", volume);
-        Assert.Contains("float live_entry = reaches_core ? entry : start;", volume);
-        Assert.Contains("DEPTH = projected_depth(local_to_clip, eye + ray * live_entry);", volume);
+        Assert.Contains("float live_entry = max(start, entry);", volume);
+        Assert.Contains("DEPTH = max(raw_depth, projected_depth(local_to_clip, eye + ray * live_entry));", volume);
+    }
+
+    // Distance form of the reversed-depth max in the Forward+ shader.
+    static float ForwardDepthTestDistance(Vector3 eye, Vector3 ray, float opaqueDistance)
+    {
+        float outer = AddedEquipmentRules.SmokeRadius, core = outer * AddedEquipmentRules.SmokeCoreFraction;
+        float along = -Vector3.Dot(eye, ray);
+        float impactSquared = Vector3.Cross(eye, ray).LengthSquared();
+        float start = Math.Max(0f, along - MathF.Sqrt(outer * outer - impactSquared));
+        float coreEntry = along - MathF.Sqrt(Math.Max(0f, core * core - impactSquared));
+        return Math.Min(opaqueDistance, Math.Max(start, coreEntry));
+    }
+
+    [Theory]
+    [InlineData(5f, 1f)]
+    [InlineData(14.01f, 0.99f)]
+    public void Forward_plus_keeps_a_covered_cutout_clear_on_both_sides_of_core_tangency(float age, float expectedOpacity)
+    {
+        float outer = SmokeRules.Radius(age), core = outer * AddedEquipmentRules.SmokeCoreFraction;
+        Vector3 eye = new(core, -6.5f, 0f);
+        foreach (var (offset, maxDepthGap) in new[] { (0.01f, 0.31f), (0.0001f, 0.035f) })
+        {
+            Vector3 innerPatch = new(core - offset, -1f, 0f), outerPatch = new(core + offset, -1f, 0f);
+            Vector3 inward = Vector3.Normalize(innerPatch - eye), outward = Vector3.Normalize(outerPatch - eye);
+            float innerImpact = Vector3.Cross(eye, inward).Length(), outerImpact = Vector3.Cross(eye, outward).Length();
+            Assert.True(innerImpact < core && outerImpact > core);
+
+            float innerLive = Vector3.Distance(eye, innerPatch), outerLive = Vector3.Distance(eye, outerPatch);
+            // A covered cut-out writes live depth only. The opaque snapshot sees open space.
+            float innerTest = ForwardDepthTestDistance(eye, inward, float.PositiveInfinity);
+            float outerTest = ForwardDepthTestDistance(eye, outward, float.PositiveInfinity);
+            Assert.InRange(outerTest - innerTest, 0f, maxDepthGap);
+            Assert.True(innerLive < innerTest && outerLive < outerTest);
+
+            // On the outside ray the old outer entry passed the same foreground cut-out.
+            var shell = SphereSpan(eye, outward, outer);
+            Assert.True(shell.Entry < outerLive);
+            Assert.True(shell.Exit - outerTest > 0.24f * outer);
+            float feather = 1f - Slope(core, core + 0.035f * outer, outerImpact);
+            float opacity = SmokeRules.Opacity(age);
+            Assert.Equal(expectedOpacity, opacity, 4);
+            Assert.InRange(opacity * feather, 0.98f * opacity, opacity);
+
+            // A hole keeps the open path. With an opaque wall behind the cut-out, the partial march
+            // reaches it through the hole while covered samples still reject that depth.
+            Assert.True(innerTest < 9f && outerTest < 9f);
+            float opaqueWall = Math.Max(innerLive, outerLive) + 0.10f;
+            Assert.True(innerLive < opaqueWall && outerLive < opaqueWall);
+            Assert.Equal(opaqueWall, ForwardDepthTestDistance(eye, inward, opaqueWall));
+            Assert.Equal(opaqueWall, ForwardDepthTestDistance(eye, outward, opaqueWall));
+        }
     }
 
     [Fact]
