@@ -220,17 +220,21 @@ public partial class NetworkView
     bool GrenadeDemo => GrenadeDemoAt >= 0.0;
     bool _grenadeDemoThrown, _grenadeDemoTurned;
 
+    partial void ExtrasSmokeDemoHold(uint tick, bool press, ref bool held);
+
     PlayerInput GrenadeDemoInput(uint tick)
     {
         _pitch = FloatArg("bot-grenade-pitch") ?? -0.12f;
         bool press = !_grenadeDemoThrown && _connectedFor >= GrenadeDemoAt;
         if (press) { _grenadeDemoThrown = true; GD.Print($"t {_connectedFor:F2} s: grenade demo: throw"); }
+        bool held = press;
+        ExtrasSmokeDemoHold(tick, press, ref held);
         // grenade-reliability-1214 capture aid: --bot-grenade-turn <deg> turns the view that far (to the left; 180: the grenade behind) 0.4 s after the throw, once.
         if (_grenadeDemoThrown && !_grenadeDemoTurned && FloatArg("bot-grenade-turn") is { } turn && _connectedFor >= GrenadeDemoAt + 0.4)
         {
             _grenadeDemoTurned = true; _yaw += turn * System.MathF.PI / 180f;
             GD.Print($"t {_connectedFor:F2} s: grenade demo: view turned {turn:F0} deg");
         }
-        return new PlayerInput(tick, 0f, 0f, _yaw, press ? InputButtons.Grenade : InputButtons.None, _pitch);
+        return new PlayerInput(tick, 0f, 0f, _yaw, held ? InputButtons.Grenade : InputButtons.None, _pitch);
     }
 }
