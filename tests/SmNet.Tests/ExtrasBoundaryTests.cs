@@ -209,6 +209,7 @@ public class ExtrasBoundaryTests
         ("client/FxPlayer.cs", "ExtrasEffectAllowed"),             // FxPlayer.ExtrasEffectAllowed(string, bool, ref bool), in Play after --fx-skip: the allow-list (decorative and ambient effects off)
         ("client/FxPlayer.cs", "ExtrasDecalAllowed"),              // FxPlayer.ExtrasDecalAllowed(bool, ref bool), called in FxPlayer.Decals.cs DrawDecal: no bullet holes or scorches (glow decals stay)
         ("client/FxPlayer.cs", "ExtrasFxLights"),                  // FxPlayer.ExtrasFxLights(ref int), in ApplyLights: the effects' pooled lights off
+        ("client/MapView.cs", "ExtrasConfigureMapMesh"),      // Before attaching a batch: use the authored source archive, name and block to keep the thin TallRail corner intact in low-poly mode.
         ("client/NetworkView.Loading.cs", "ExtrasLoadingHold"),    // NetworkView.ExtrasLoadingHold(ref bool, ref string?), in UpdateLoadingScreen once connected: the loading screen held while the first low-poly models are built, with its stage line (client/Extras/LowPoly/NetworkView.LowPoly.cs)
         ("client/FrontEnd/OptionsView.cs", "ExtrasGraphicsRows"),   // OptionsView.ExtrasGraphicsRows(), after the Lighting preset row: added content's own graphics rows (weather W2: the storm lightning choice, REDUCED or FULL; client only)
         ("client/FrontEnd/OptionsView.cs", "ExtrasCaptureGraphicsOptions"),   // the visual choices at open or a successful Apply
