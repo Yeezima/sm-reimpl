@@ -155,7 +155,7 @@ public partial class MapView : Node3D
                 CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
             };
             if (_skyMeshes.Contains(mesh)) { instance.CustomAabb = new Aabb(new Vector3(-1e6f, -1e6f, -1e6f), new Vector3(2e6f, 2e6f, 2e6f)); instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
-            ExtrasConfigureMapMesh(instance, scene.Map, meshName, block);
+            ExtrasConfigureMapMesh(instance, scene.Map, meshName, block);   // EXTRAS-HOOK: low-poly can retain a specific authored block using its original source identity
             AddChild(instance);
             if (spinObject >= 0)
             {
