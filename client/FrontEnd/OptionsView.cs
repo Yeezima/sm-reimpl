@@ -43,9 +43,9 @@ public sealed partial class OptionsView : UiKit.MenuPage
     readonly Button _apply, _revert, _back;
     readonly Label _toast = new() { Name = "OptionsToast", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore, Visible = false };
     // Phase 4 (the owner's 1:1 order): the page is the concept's panel 04, one painted overlay with live controls on it (tabs, rows, APPLY, REVERT, BACK, the toast).
-    readonly TextureRect _overlay = new() { Name = "OptionsOverlay", MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
-    readonly Control _tabHost = new() { Name = "OptionsTabs", MouseFilter = MouseFilterEnum.Ignore };
-    bool _concept;
+    readonly TextureRect? _overlay;
+    readonly Control? _tabHost;
+    bool _concept => _overlay is not null;
     /// <summary>The frame's extra slice copies (ui/overhaul: a taller frame shows more rows; <c>--options-short</c> is the concept's own height, for the comparison tool).</summary>
     static int Slices => Array.IndexOf(OS.GetCmdlineUserArgs(), "--options-short") >= 0 ? 0 : 2;
     static float Ex => PanelFrame.ExtraV2(Slices);
@@ -62,7 +62,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     public Button BackButton => _back;
     public Label Toast => _toast;
     public Control Frame => _frame;
-    public Control TabRow => _concept ? _tabHost : _tabRow;
+    public Control TabRow => _tabHost ?? _tabRow;
     public Control Grid => _grid;
     /// <summary>The rows added content put on the GRAPHICS page (<c>ExtrasGraphicsRows</c>; 0 in an extras-disabled build), so the self-test's row pin counts core rows alone (perf-batch1 re-review finding 5).</summary>
     public int ExtrasGraphicsRowCount { get; private set; }
@@ -149,29 +149,31 @@ public sealed partial class OptionsView : UiKit.MenuPage
         AddChild(_dim); MoveChild(_dim, 0);
         AddChild(_pillarLeft); AddChild(_pillarRight);
         AddChild(_frame); AddChild(_crest); AddChild(_plate); AddChild(_skull);
-        if (ConceptArt.Get("overlay-options") is { } ov) EnterConceptLayout(ov);
+        if (ConceptArt.Get("overlay-options") is { } art)
+        {
+            _overlay = new TextureRect { Name = "OptionsOverlay", MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.LinearWithMipmaps };
+            _tabHost = new Control { Name = "OptionsTabs", MouseFilter = MouseFilterEnum.Ignore };
+            EnterConceptLayout(art, _overlay, _tabHost);
+        }
         Foot = foot;   // under the frame (Place), outside its scroll list
     }
 
     /// <summary>Moves the live parts out of the old frame onto the painted overlay (panel 04) and gives the tabs, APPLY, REVERT, BACK and the toast their painted plates.</summary>
-    void EnterConceptLayout(Texture2D ov)
+    void EnterConceptLayout(Texture2D art, TextureRect overlay, Control tabHost)
     {
-        _concept = true;
-        _overlay.Texture = PanelFrame.Texture("overlay-panel", Slices) ?? PanelFrame.Texture("overlay-options", Slices) ?? ov;   // ui/text-scale: the frame with a blank title plate; OPTIONS is live Oswald like every page title (never a painted word)
-        AddChild(_overlay); MoveChild(_overlay, 1);
+        overlay.Texture = PanelFrame.Texture("overlay-panel", Slices) ?? PanelFrame.Texture("overlay-options", Slices) ?? art;   // ui/text-scale: the frame with a blank title plate; OPTIONS is live Oswald like every page title (never a painted word)
+        AddChild(overlay); MoveChild(overlay, 1);
         _frame.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
         _frame.MouseFilter = MouseFilterEnum.Ignore;
         foreach (var c in new Control[] { _pillarLeft, _pillarRight, _crest, _skull }) c.Visible = false;
         if (ConceptArt.Get("overlay-panel") is not null) ConceptPanelPage.StyleTitle(_plate, "OPTIONS"); else _plate.Visible = false;
-        _frame.RemoveChild(_inner);
-        _inner.QueueFree();
-        AddChild(_tabHost);
-        foreach (var b in _tabs.Values) { _tabRow.RemoveChild(b); _tabHost.AddChild(b); }
-        _tabRow.Visible = false;
+        AddChild(tabHost);
+        foreach (var b in _tabs.Values) { _tabRow.RemoveChild(b); tabHost.AddChild(b); }
         _list.GetParent()?.RemoveChild(_list); AddChild(_list);
         foreach (var b in new[] { _apply, _revert, _back }) { b.GetParent()?.RemoveChild(b); AddChild(b); }
         _toast.GetParent()?.RemoveChild(_toast); AddChild(_toast);
         _toast.CustomMinimumSize = Vector2.Zero;
+        _inner.Free();   // the old containers are still off-tree; the live controls have been moved out
         MoveChild(_frame, GetChildCount() - 1);
     }
 
@@ -185,9 +187,10 @@ public sealed partial class OptionsView : UiKit.MenuPage
 
     static Rect2 Down(Rect2 r) => new(r.Position + new Vector2(0f, Ex), r.Size);
 
-    void PlaceConcept()
+    void PlaceConcept(TextureRect overlay, Control tabHost)
     {
         var (s, o) = PanelMap();
+        if (s <= 0f || !Size.IsFinite()) return;   // the first resize supplies a usable row pitch
         Rect2 M(Rect2 r) => new(o + r.Position * s, r.Size * s);
         Rect2 V(Rect2 v2) => M(UiTextureBuilder.G(v2));   // a v2 rectangle on the window
         _dim.Position = Vector2.Zero; _dim.Size = Size;
@@ -195,16 +198,16 @@ public sealed partial class OptionsView : UiKit.MenuPage
         _frame.Position = o; _frame.Size = ps.Size * s;
         var ro = UiTextureBuilder.V2OverlayRegion;
         var region = V(new Rect2(ro.Position.X, ro.Position.Y, ro.Size.X, ro.Size.Y + Ex));
-        _overlay.Position = region.Position; _overlay.Size = region.Size;
+        overlay.Position = region.Position; overlay.Size = region.Size;
         if (_plate.Visible)   // the live title on the blank plate (ui/text-scale)
         {
-            var tr = ConceptPanelPage.TitleRectV2; float kk = _overlay.Size.X / ConceptPanelPage.FrameW;
-            _plate.Position = _overlay.Position + tr.Position * kk; _plate.Size = tr.Size * kk;
+            var tr = ConceptPanelPage.TitleRectV2; float kk = overlay.Size.X / ConceptPanelPage.FrameW;
+            _plate.Position = overlay.Position + tr.Position * kk; _plate.Size = tr.Size * kk;
             ConceptPanelPage.FitTitle(_plate, _plate.Size.X * 0.92f);
         }
         // Tabs (the host spans the tab strip; the plates are v2's own rectangles).
         var strip = V(new Rect2(140f, 104f, 552f, 32f));
-        _tabHost.Position = strip.Position; _tabHost.Size = strip.Size;
+        tabHost.Position = strip.Position; tabHost.Size = strip.Size;
         string[] ids = ["graphics", "sound", "controls", "interface", "sound", "controls"];   // HUD and CROSSHAIR wear the plain plates of two others (every plate is a nine-patch of its own width)
         for (int i = 0; i < Tabs.Length; i++)
         {
@@ -409,7 +412,7 @@ public sealed partial class OptionsView : UiKit.MenuPage
     protected override void Place()
     {
         if (_apply is null) return;   // the base class's constructor asks before the buttons exist
-        if (_concept) { PlaceConcept(); return; }
+        if (_overlay is { } overlay && _tabHost is { } tabHost) { PlaceConcept(overlay, tabHost); return; }
         float w = Size.X, h = Size.Y;
         float footH = _foot is { Visible: true } f ? f.GetCombinedMinimumSize().Y + 14f : 0f;
         float frameW = Mathf.Clamp(w - 2f * 150f, 700f, FrameMaxWidth);
