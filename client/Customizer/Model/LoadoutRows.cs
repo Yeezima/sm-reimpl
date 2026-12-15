@@ -206,9 +206,6 @@ public static class LoadoutRows
     /// <summary>The note appended to a label whose stored pick is another build's (one wording everywhere).</summary>
     public const string NotInBuild = "(not in this build)";
 
-    internal static bool HasEquipmentFallback(string caption, string value) =>
-        caption == "EQUIPMENT" && value.EndsWith(NotInBuild, StringComparison.OrdinalIgnoreCase);
-
     static bool Same(string? a, string? b) => a is not null && b is not null && ProfileWire.Neutral(a).Equals(ProfileWire.Neutral(b), StringComparison.OrdinalIgnoreCase);
 
     // ---- text ----

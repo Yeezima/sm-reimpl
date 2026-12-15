@@ -23,7 +23,7 @@ public sealed partial class CreatorView
     public sealed record ArmDetail(string Weapon, string? WeaponIcon, Action WeaponPress, IReadOnlyList<ArmTile> Tiles, IReadOnlyList<ArmSlot>? Slots = null);
     /// <summary>One loadout slot's card (owner, 2026-11-15: one card per loadout slot): the slot's name, what it holds now, an icon art name and what a press does (opens that slot's choices).
     /// <paramref name="Empty"/>: a genuinely empty, available slot (ui-slice1-build-1208): its icon is the pack's empty glyph and its value is dimmed.</summary>
-    public sealed record ArmSlot(string Slot, string Value, string? Icon, Action Press, bool Empty = false);
+    public sealed record ArmSlot(string Slot, string Value, string? Icon, Action Press, bool Empty = false, string? Note = null);
 
     bool _arm;
     Control? _armCanvas;
@@ -301,7 +301,6 @@ public sealed partial class CreatorView
         string? equipIcon = _armIds.TryGetValue(equip.ToUpperInvariant(), out var eqId) ? "install:" + eqId : equipEmpty ? EmptySlotGlyphs.Equipment : null;
         bool equipUnavailable = equipRow is not null && OpenClass?.Equipment is { } savedEquipment
             && SmContent.CustomizationCatalog.ReservedAddedItems.ContainsKey(savedEquipment) && _catalog.IsForeignPick(savedEquipment, "equipment");
-        string equipValue = equipUnavailable ? equip + " " + UiText.Value(LoadoutRows.NotInBuild) : equip;
         // ui-slice1-build-1208 (owner): a perk slot with nothing chosen shows the pack's open four-point badge; the owner's No Perk icon stays for a stored pick that plays as no perk (another build's perk).
         string? PerkPicture(int i) { string? n = LoadoutRows.PerkShown(_catalog, options, OpenClass, i); return n is null ? "no-perk" : "install:" + (_catalog.Perks.Perk(n)?.Name ?? n); }
         bool PerkEmpty(int i) => !UiSlice1.Old && !OrkLoadout.IsOrk(Role) && LoadoutRows.PerkShown(_catalog, options, OpenClass, i, out bool foreignPerk) is null && !foreignPerk;   // the Ork Boy has no perk slots to fill: his keep today's look
@@ -320,11 +319,11 @@ public sealed partial class CreatorView
             new ArmTile(equip, equipRow is { Id.Length: > 0 } ? "install:" + equipRow.Id : equipEmpty ? EmptySlotGlyphs.Equipment : null, _step == Step.Equipment, () => Go(Step.Equipment, -1), equipEmpty),
             new ArmTile(Perk(0), PerkId(0), perks && _perkSlot == 0, () => Go(Step.Perks, 0), !IsEmpty && PerkEmpty(0)),
             new ArmTile(Perk(1), PerkId(1), perks && _perkSlot == 1, () => Go(Step.Perks, 1), !IsEmpty && PerkEmpty(1)),
-        ], IsEmpty ? null : ArmClassSlots(equipValue, equipIcon, equipEmpty, Perk, PerkId, PerkEmpty));
+        ], IsEmpty ? null : ArmClassSlots(equip, equipIcon, equipEmpty, equipUnavailable ? LoadoutRows.NotInBuild : null, Perk, PerkId, PerkEmpty));
     }
 
     /// <summary>The card per loadout slot of a class: each weapon section (primary, sidearm, melee, ...), the equipment, the two perks; a press opens that slot's choices in the right column.</summary>
-    List<ArmSlot> ArmClassSlots(string equipValue, string? equipIcon, bool equipEmpty, Func<int, string> perk, Func<int, string?> perkId, Func<int, bool> perkEmpty)
+    List<ArmSlot> ArmClassSlots(string equipValue, string? equipIcon, bool equipEmpty, string? equipNote, Func<int, string> perk, Func<int, string?> perkId, Func<int, bool> perkEmpty)
     {
         var slots = new List<ArmSlot>();
         void Pick(Step step, int perkSlot) { _step = step; if (perkSlot >= 0) _perkSlot = perkSlot; _armPicking = true; Refresh(focusList: true); }
@@ -337,7 +336,7 @@ public sealed partial class CreatorView
             bool fixedNone = !UiSlice1.Old && !section.Selectable && sel is { Id.Length: 0 };   // classic-ui-m2 (board 10): the jump pack classes' primary, fixed at None: the padlock
             slots.Add(new ArmSlot(heading, sel?.Title ?? "NONE", sel is { Id.Length: > 0 } ? "install:" + sel.Id : empty ? EmptySlotGlyphs.ForSection(section.Key) : fixedNone ? FixedNoneGlyph : null, () => Pick(Step.Weapons, -1), empty));
         }
-        slots.Add(new ArmSlot("EQUIPMENT", equipValue, equipIcon, () => Pick(Step.Equipment, -1), equipEmpty));
+        slots.Add(new ArmSlot("EQUIPMENT", equipValue, equipIcon, () => Pick(Step.Equipment, -1), equipEmpty, equipNote));
         slots.Add(new ArmSlot("PERK 1", perk(0), perkId(0), () => Pick(Step.Perks, 0), perkEmpty(0)));
         slots.Add(new ArmSlot("PERK 2", perk(1), perkId(1), () => Pick(Step.Perks, 1), perkEmpty(1)));
         return slots;
@@ -399,7 +398,7 @@ public sealed partial class CreatorView
         PlacePadHints(o, s);   // ui-slice1-build-1208 (plate 5): the pad hint strip under BACK
         string badge = "CLASSIC PVP"; ExtrasArmouryBadge(ref badge);   // EXTRAS-HOOK: the mode badge
         var detail = detail0; _armDetailNow = detail; var classes = ArmouryClasses();
-        string sig = string.Join("|", classes.Select(c => c.Label + c.Selected)) + "#" + detail.Weapon + string.Join("|", detail.Tiles.Select(t => t.Label + t.Selected)) + "#" + badge + "#" + string.Join("|", _stepButtons.Select(b => b.Text + b.Visible)) + "#" + string.Join("|", _list.GetChildren().Select(c => c.GetInstanceId())) + "#" + Mathf.Round(s * 1000f) + "#" + _unsaved.Text.Length + string.Join("", _strip.Chips.Select(c => c.GetInstanceId())) + _armSlotsTab + _armPicking + string.Join("|", detail.Slots?.Select(x => x.Slot + x.Value) ?? []) + (Deploy is not null) + AddedPage;
+        string sig = string.Join("|", classes.Select(c => c.Label + c.Selected)) + "#" + detail.Weapon + string.Join("|", detail.Tiles.Select(t => t.Label + t.Selected)) + "#" + badge + "#" + string.Join("|", _stepButtons.Select(b => b.Text + b.Visible)) + "#" + string.Join("|", _list.GetChildren().Select(c => c.GetInstanceId())) + "#" + Mathf.Round(s * 1000f) + "#" + _unsaved.Text.Length + string.Join("", _strip.Chips.Select(c => c.GetInstanceId())) + _armSlotsTab + _armPicking + string.Join("|", detail.Slots?.Select(x => x.Slot + x.Value + x.Note) ?? []) + (Deploy is not null) + AddedPage;
         if (sig == _armSig) return;
         _armSig = sig; _armScale = s; _armPendingTries = 0;   // a real change of the page re-arms the wait for install art
         StyleArmoury(s, classes, detail, badge);
@@ -704,29 +703,44 @@ public sealed partial class CreatorView
         _armSlotList.AddThemeConstantOverride("separation", Mathf.RoundToInt((UiTextureBuilder.ArmCardPitch - UiTextureBuilder.ArmCard.Size.Y) * s * k));
         var slotCaps = new List<(Control, string, float)>(); var slotVals = new List<(Control, string, float)>();
         var compact = new List<(Label Cap, Label Val)>();
+        var notes = new List<(Label Caption, Label Note)>();
         foreach (var slot in detail.Slots)
         {
-            var b = new Button { Text = slot.Slot + ": " + slot.Value, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(0, UiTextureBuilder.ArmCard.Size.Y * s * k), ClipText = true, Name = "ArmSlot" + _armSlotList.GetChildCount() }; UiTooltip.Attach(b, slot.Slot + ": " + slot.Value);
+            string description = slot.Slot + ": " + slot.Value + (slot.Note is { } noteText ? " " + noteText : "");
+            var b = new Button { Text = description, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(0, UiTextureBuilder.ArmCard.Size.Y * s * k), ClipText = true, Name = "ArmSlot" + _armSlotList.GetChildCount() }; UiTooltip.Attach(b, description);
             var press = slot.Press; b.Pressed += () => press();
             PaintedButtons.CapStyle Box(Color mod) { var cs = PaintedButtons.Box(card, "arm-card", default, s, mod, s); cs.ContentMarginTop = 0; cs.ContentMarginBottom = 0; return cs; }   // the card's text is the labels below: no margin may hold the card open
             var gold = new Color(1.3f, 1.12f, 0.78f);
             b.AddThemeStyleboxOverride("normal", Box(Colors.White)); b.AddThemeStyleboxOverride("hover", Box(ConceptArt.Warm)); b.AddThemeStyleboxOverride("pressed", Box(gold)); b.AddThemeStyleboxOverride("focus", Box(gold)); b.AddThemeStyleboxOverride("disabled", Box(Colors.Gray));
             foreach (var n in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color" }) b.AddThemeColorOverride(n, Colors.Transparent);
-            var cap = new Label { Text = UiText.Caps(slot.Slot), MouseFilter = MouseFilterEnum.Ignore, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
+            var cap = new Label { Name = "SlotCaption", Text = UiText.Caps(slot.Slot), MouseFilter = MouseFilterEnum.Ignore, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
             ArmLabel(cap, ArmTileSize * 0.75f, s, UiText.Old ? new Color(0.97f, 0.82f, 0.4f) : UiText.HeaderGold); if (!UiText.Old) cap.AddThemeFontOverride("font", UiText.HeadFont);   /* classic-ui-1210 M1: a card's caption is the ramp's tag (Oswald capitals) */
             cap.Position = new Vector2(ArmCardTextX(k), 4f) * s; cap.Size = new Vector2(ArmCardTextW(k), 8f) * s; b.AddChild(cap); slotCaps.Add((cap, cap.Text, cap.Size.X));   /* under the card top bevel */
-            var val = new Label { Text = UiText.Value(slot.Value), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
-            ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, slot.Empty ? ArmEmptyInk : ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val);   // caption above, the value centred in the rest, at every card count
-            if (LoadoutRows.HasEquipmentFallback(slot.Slot, slot.Value))
-                PaintedButtons.FitSingleLine(val);
-            else
-                slotVals.Add((val, val.Text, val.Size.X));
+            var val = new Label { Name = "SlotValue", Text = UiText.Value(slot.Value), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
+            ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, slot.Empty ? ArmEmptyInk : ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val); slotVals.Add((val, val.Text, val.Size.X));   // caption above, the value centred in the rest, at every card count
+            if (slot.Note is { } text)
+            {
+                var note = EquipmentAvailabilityLabel(text);
+                b.AddChild(note);
+                notes.Add((cap, note));
+            }
             if (k < 0.85f && !UiSlice1.Old) compact.Add((cap, val));   // ui-slice1-build-1208 (plate 2): a shrunk card keeps both lines inside its inner bevel (placed once the sizes are shared)
             if (ArmIcon(slot.Icon, EngravedGlyphs.For(slot.Slot)) is { } tex) { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, new Rect2(new Vector2(8f * s * k, 67f * s * k * 0.1f), new Vector2(62f * s * k, 67f * s * k * 0.8f))); b.AddChild(ic); ArmShadow(ic, s); }
             _armSlotList.AddChild(b);
         }
         PaintedButtons.FitGroup(slotCaps, ArmUnit(ArmTileSize * 0.75f)); PaintedButtons.FitGroup(slotVals, ArmUnit(k < 0.85f ? ArmTileSize : ArmNameSize));   // one size for all the captions, one for all the values
         foreach (var (cap, val) in compact) ArmCompactCardText(cap, val, k, s);
+        foreach (var (caption, note) in notes)
+        {
+            // The slot heading and note share the upper line. The item keeps the whole value line at the shared size.
+            var font = caption.GetThemeFont("font");
+            int size = caption.GetThemeFontSize("font_size");
+            float baseline = caption.Position.Y + font.GetAscent(size);
+            if (caption.VerticalAlignment == VerticalAlignment.Center)
+                baseline += Mathf.Floor((caption.Size.Y - font.GetHeight(size)) / 2f);
+            float x = caption.Position.X + font.GetStringSize(caption.Text, HorizontalAlignment.Left, -1, size).X + UiType.Snap(6);
+            PlaceEquipmentNote(note, x, baseline, caption.GetRect().End.X);
+        }
     }
 
     /// <summary>

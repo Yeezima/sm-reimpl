@@ -53,17 +53,43 @@ public sealed partial class UiSelfTest
             Check("choose loadout: a Tactical without it has no SECOND PRIMARY line and its unassigned PERK 2 shows the \"?\" and No Perk", page.Preview is { } pp && pp.Wargear.All(l => !l.Caption.StartsWith("SECOND", StringComparison.Ordinal))
                 && p2 is { Empty: true } && p2.Icon == ConceptArt.Get(EmptySlotGlyphs.Perk), $"{p2?.Value} {p2?.Empty}");
             var defaultEquipment = creator.PreviewOf(Selection.DefaultFor("tactical")).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT");
-            var equipment = page.Preview?.Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT");
             bool smokeOffered = catalog.Perks.Offered("tactical", "equipment", smoke) is not null;
-            string equipmentValue = smokeOffered ? "Smoke Grenades" : defaultEquipment?.Value + " (not in this build)";
-            var chooserValue = page.FindChild("PreviewLines", true, false)?.GetChildren().OfType<Label>()
-                .FirstOrDefault(l => l.Text == UiText.Value(equipmentValue));
+            string equipmentValue = smokeOffered ? "Smoke Grenades" : defaultEquipment?.Value ?? "";
+            Label? PreviewLabel(string text) => page.FindChild("PreviewLines", true, false)?.GetChildren().OfType<Label>()
+                .FirstOrDefault(l => l.Text == text);
+            page.Select(Selection.DefaultFor("tactical"));
+            await Frames(2);
+            int defaultChooserSize = PreviewLabel(UiText.Value(defaultEquipment?.Value ?? ""))?.GetThemeFontSize("font_size") ?? 0;
+            page.Select(Selection.CustomSlot(plain));
+            await Frames(2);
+            var equipment = page.Preview?.Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT");
+            var chooserValue = PreviewLabel(UiText.Value(equipmentValue));
+            var chooserNote = page.FindChild("EquipmentAvailability", true, false) as Label;
             Check("choose loadout equipment: a stored smoke pick shows its offered item or the marked class default with its icon",
-                defaultEquipment is not null && !defaultEquipment.Value.EndsWith("(not in this build)", StringComparison.OrdinalIgnoreCase)
+                defaultEquipment is { Note: null }
                 && equipment is { Empty: false, Icon: not null } && UiText.SameText(equipment.Value, equipmentValue)
-                && (smokeOffered || equipment.Icon == defaultEquipment.Icon)
-                && chooserValue is not null && (page.Size.X < 1200f || FitsEquipmentValue(chooserValue)),
+                && chooserValue is not null && (smokeOffered ? equipment.Note is null && chooserNote is null
+                    : equipment.Icon == defaultEquipment.Icon && equipment.Note == "(not in this build)" && chooserNote?.Text == equipment.Note),
                 equipment?.Value ?? "no equipment preview");
+            if (!smokeOffered)
+            {
+                Check("choose loadout equipment: the fallback item keeps the ordinary default row size",
+                    defaultChooserSize > 0 && chooserValue?.GetThemeFontSize("font_size") == defaultChooserSize);
+                const string chooserFit = "choose loadout equipment: the small availability note fits in the wargear area without covering its item or heading";
+                if (page.Size.X >= 1200f)
+                {
+                    var caption = PreviewLabel("EQUIPMENT");
+                    var heading = page.FindChild("PerksHeader", true, false) as Label;
+                    var region = page.FindChild("PanelOverlay", true, false) as Control;
+                    Check(chooserFit, chooserValue is not null && caption is not null && heading is not null && region is not null
+                        && EquipmentNoteFits(chooserNote, chooserValue, caption, region.GetGlobalRect().Intersection(
+                            new Rect2(caption.GlobalPosition.X, caption.GlobalPosition.Y - caption.Size.Y,
+                                chooserValue.GetGlobalRect().End.X - caption.GlobalPosition.X,
+                                heading.GlobalPosition.Y - caption.GlobalPosition.Y + caption.Size.Y))),
+                        $"note {chooserNote?.GetGlobalRect()} value {chooserValue?.GetGlobalRect()} perks {heading?.GlobalPosition.Y}");
+                }
+                else SkipRow(chooserFit, "a real window is needed for the geometry check");
+            }
             page.Select(Selection.CustomSlot(jump)); await Frames(2);
             Check("choose loadout: the Assault's fixed None primary is left out (board 06: sidearm, melee, equipment)", page.Preview is { } pa && pa.Wargear.All(l => !l.Value.StartsWith("None", StringComparison.OrdinalIgnoreCase)) && pa.Wargear.Count == 3,
                 string.Join(" | ", page.Preview?.Wargear.Select(l => l.Caption) ?? []));
@@ -153,17 +179,39 @@ public sealed partial class UiSelfTest
                     return lines.Length <= 2 && c.AutowrapMode == TextServer.AutowrapMode.Off && (widest <= room + 0.5f || c.TextOverrunBehavior == TextServer.OverrunBehavior.TrimEllipsis) ? "" : $"{c.Text.Replace('\n', '/')}: {lines.Length} lines, {widest:0} in {room:0}";
                 }
                 Check("armoury SLOTS: every chip reads in two lines at most, inside its plate (no third line)", chips.Count >= 10 && chips.All(c => ChipProblem(c) == ""), string.Join("; ", chips.Select(ChipProblem).Where(x => x != "")));
+                Button? EquipmentCard() => FindButton(creator, b => b.Name.ToString().StartsWith("ArmSlot", StringComparison.Ordinal)
+                    && b.Text.StartsWith("EQUIPMENT:", StringComparison.Ordinal));
+                creator.OpenSelection(Selection.DefaultFor("tactical"));
+                await Frames(8);
+                int defaultSlotSize = EquipmentCard()?.GetNodeOrNull<Label>("SlotValue")?.GetThemeFontSize("font_size") ?? 0;
                 creator.OpenSelection(Selection.CustomSlot(plain));
                 await Frames(8);
-                var card = FindButton(creator, b => b.Name.ToString().StartsWith("ArmSlot", StringComparison.Ordinal)
-                    && b.Text.StartsWith("EQUIPMENT:", StringComparison.Ordinal));
-                var cardValue = card?.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == UiText.Value(equipmentValue));
+                var card = EquipmentCard();
+                var cardValue = card?.GetNodeOrNull<Label>("SlotValue");
+                var cardNote = card?.GetNodeOrNull<Label>("EquipmentAvailability");
                 var previewIcon = creator.PreviewOf(Selection.CustomSlot(plain)).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT")?.Icon;
                 Check("armoury SLOTS equipment: the stored smoke pick keeps the matching caption and icon",
-                    cardValue is not null && (creator.Size.X < 1200f || FitsEquipmentValue(cardValue))
+                    cardValue?.Text == UiText.Value(equipmentValue)
+                    && (smokeOffered ? cardNote is null : cardNote?.Text == "(not in this build)")
                     && card?.GetChildren().OfType<TextureRect>().FirstOrDefault()?.Texture is { } cardIcon && cardIcon == previewIcon
                     && session.Working.ClassAt(plain)?.Equipment == smoke && ReferenceEquals(session.Saved, savedBefore),
                     card?.Text ?? "no equipment card");
+                if (!smokeOffered)
+                {
+                    Check("armoury SLOTS equipment: the fallback item keeps the ordinary default card size",
+                        defaultSlotSize > 0 && cardValue?.GetThemeFontSize("font_size") == defaultSlotSize);
+                    const string slotFit = "armoury SLOTS equipment: the small availability note fits inside the card bevel without covering its item or heading";
+                    if (creator.Size.X >= 1200f)
+                    {
+                        var caption = card?.GetNodeOrNull<Label>("SlotCaption");
+                        float scale = Mathf.Min(creator.Size.X / UiTextureBuilder.PanelScreen.Size.X, creator.Size.Y / UiTextureBuilder.PanelScreen.Size.Y);
+                        Check(slotFit, card is not null && cardValue is not null && caption is not null &&
+                            EquipmentNoteFits(cardNote, cardValue, caption, new Rect2(caption.GlobalPosition.X,
+                                card.GlobalPosition.Y + 4f * scale, caption.Size.X, card.Size.Y - 8f * scale)),
+                            $"note {cardNote?.GetGlobalRect()} value {cardValue?.GetGlobalRect()} card {card?.GetGlobalRect()}");
+                    }
+                    else SkipRow(slotFit, "a real window is needed for the geometry check");
+                }
             }
         }
         finally
@@ -175,6 +223,24 @@ public sealed partial class UiSelfTest
         }
     }
 
-    static bool FitsEquipmentValue(Label value) => value.GetThemeFont("font")
-        .GetStringSize(value.Text, HorizontalAlignment.Left, -1, value.GetThemeFontSize("font_size")).X <= value.Size.X + 0.5f;
+    static bool EquipmentNoteFits(Label? note, Label value, Label caption, Rect2 bounds)
+    {
+        if (note is null || !note.IsVisibleInTree() || note.Text != "(not in this build)"
+            || note.GetThemeFontSize("font_size") != UiType.Px(UiType.Small)) return false;
+        Rect2 Ink(Label label, bool descenders)
+        {
+            var font = label.GetThemeFont("font");
+            int size = label.GetThemeFontSize("font_size");
+            float baseline = label.GlobalPosition.Y + font.GetAscent(size);
+            if (label.VerticalAlignment == VerticalAlignment.Center)
+                baseline += Mathf.Floor((label.Size.Y - font.GetHeight(size)) / 2f);
+            float cap = CreatorView.ArmCapHeight(font, size);
+            return new Rect2(label.GlobalPosition.X, baseline - cap,
+                font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, size).X, cap + (descenders ? font.GetDescent(size) : 0f));
+        }
+        var marker = Ink(note, true);
+        var item = Ink(value, true);
+        return marker.Size.X <= note.Size.X + 0.5f && item.Size.X <= value.Size.X + 0.5f
+            && bounds.Grow(1f).Encloses(marker) && !marker.Intersects(item) && !marker.Intersects(Ink(caption, false));
+    }
 }
