@@ -18,6 +18,7 @@ public sealed partial class LowPolyRig : Node
 {
     /// <summary>Milliseconds of mesh work a frame at most.</summary>
     const double FrameBudgetMs = 6.0;
+    internal const string KeepAuthoredGeometryMeta = "sm_lowpoly_keep_authored_geometry";
 
     readonly Node _view;
     readonly Godot.Environment? _environment;
@@ -177,7 +178,8 @@ public sealed partial class LowPolyRig : Node
     {
         if (mmi.Multimesh is not { Mesh: ArrayMesh am } mm) return;
         long before = Triangles(am) * mm.InstanceCount;
-        var twin = LowPolyMeshes.TwinOf(am, skinned: false, LowPolyState.Has(LowPolyParts.Mesh), LowPolyState.Has(LowPolyParts.Flat));
+        bool simplify = LowPolyState.Has(LowPolyParts.Mesh) && !mmi.HasMeta(KeepAuthoredGeometryMeta);
+        var twin = LowPolyMeshes.TwinOf(am, skinned: false, simplify, LowPolyState.Has(LowPolyParts.Flat));
         if (twin is not null) mm.Mesh = twin;
         if (!_mapDone) { _mapBefore += before; _mapAfter += Triangles(twin ?? am) * mm.InstanceCount; }
         if (LowPolyState.Has(LowPolyParts.Light)) mmi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
