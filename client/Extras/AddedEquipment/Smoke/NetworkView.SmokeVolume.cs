@@ -92,7 +92,7 @@ public partial class NetworkView
     // Forward+ integrates a single density field across the silhouette, using opaque scene depth to clip foreground geometry.
     const string SmokeVolumeCode = """
         shader_type spatial;
-        render_mode blend_mix, cull_front, depth_test_disabled, depth_draw_never, specular_disabled, shadows_disabled;
+        render_mode blend_mix, cull_front, depth_draw_never, specular_disabled, shadows_disabled;
         uniform sampler3D density_texture : filter_linear, repeat_enable;
         uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
         uniform vec3 tint : source_color = vec3(0.53, 0.53, 0.51);
@@ -128,11 +128,12 @@ public partial class NetworkView
             float entry = core_entry(along, impact_squared);
             bool intersects_core = impact_squared < core_fraction * core_fraction && entry >= 0.0;
             mat4 local_to_view = VIEW_MATRIX * MODEL_MATRIX;
+            mat4 local_to_clip = PROJECTION_MATRIX * local_to_view;
             float raw_depth = texture(scene_depth, SCREEN_UV).r;
             bool owns_depth = false;
             if (raw_depth > 0.0) {
                 if (opacity >= 1.0 && intersects_core) {
-                    float depth = projected_depth(PROJECTION_MATRIX * local_to_view, eye + ray * entry);
+                    float depth = projected_depth(local_to_clip, eye + ray * entry);
                     owns_depth = abs(raw_depth - depth) <= 0.00000012;
                 }
                 // The opaque core already rejects anything behind its entry. On those pixels the optical
@@ -189,6 +190,10 @@ public partial class NetworkView
             ALBEDO = tint * tone;
             EMISSION = tint * (0.06 + 0.03 * height);
             ROUGHNESS = 1.0;
+            // The opaque snapshot bounds the density march. Live depth also contains the earlier
+            // alpha-to-coverage surfaces. Test the analytic entry instead of the proxy's back face.
+            float live_entry = reaches_core ? entry : start;
+            DEPTH = projected_depth(local_to_clip, eye + ray * live_entry);
             ALPHA = alpha;
         }
 

@@ -122,12 +122,10 @@ public class FarHazeMathTests
     {
         string haze = DeathFadeLayersTests.Src("Extras", "Visuals", "FarHaze.cs");
         string rig = DeathFadeLayersTests.Src("Extras", "Visuals", "VisualsRig.cs");
-        Assert.Contains("const int HazePriority = -1;", haze);
-        Assert.Contains("const int CharacterCutoutPriority = HazePriority + 1;", haze);
-        Assert.Contains("RenderPriority = HazePriority", haze);
+        Assert.Contains("RenderPriority = RenderQuality.WaterAndHazePriority", haze);
         Assert.Contains("_protectCutouts && Visible && RenderQuality.AlphaToCoverage", haze);
         Assert.Contains("display.GetActiveMaterial(i)", haze);
-        Assert.Contains("material.RenderPriority = CharacterCutoutPriority;", haze);
+        Assert.Contains("material.RenderPriority = RenderQuality.CharacterCutOutPriority;", haze);
         Assert.Contains("material.RenderPriority = RenderQuality.CutOutPriority;", haze);
         Assert.Contains("depth + 0.00000012", haze);
         Assert.Contains("Haze.KeepCharacterCutoutsClear(_list[i]);", rig);
