@@ -34,8 +34,8 @@ public static class VisualLook
     /// The far haze (D3) with the boundary-light shell (owner 2026-12-13, "Boundary light": spike/visuals-a0-1213 0594eb01 d3-light). The open-map rule:
     /// <c>haze.max</c> x smoothstep(<c>haze.d0</c>, <c>haze.d1</c>, metres outside the footprint) x smoothstep(<c>haze.near0</c>, <c>haze.near1</c>, camera distance).
     /// The shell rule (enclosed maps): <c>haze.shellmax</c> x smoothstep(<c>haze.s0</c>, <c>haze.s1</c>, camera distance) on the outer boundary walls and
-    /// anything above or beyond them (edge columns only above the nearest floor + <c>haze.shellh</c>); the sky takes <c>haze.sky</c> and a horizon band
-    /// <c>haze.horizon</c>. The old height term is off with the shell on. Colour: the map's own fog colour x <c>haze.lift</c> plus the sun's toward the sun.
+    /// anything above or beyond them, weighted by the filtered shell share. Mixed columns fade in above the nearest floor + <c>haze.shellh</c>.
+    /// The sky takes <c>haze.sky</c> and a horizon band <c>haze.horizon</c>. The old height term is off with the shell on. Colour: the map's own fog colour x <c>haze.lift</c> plus the sun's toward the sun.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, float> DistanceHaze = Keys(
         ("haze.max", 0.82f), ("haze.d0", 10f), ("haze.d1", 75f), ("haze.near0", 30f), ("haze.near1", 70f),
