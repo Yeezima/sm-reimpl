@@ -104,7 +104,7 @@ public partial class NetworkView
         uniform float seed;
         varying float sun_through_smoke;
         """ + "\n" + SmokeRayCode + "\n" + SmokeBlendCode + "\n" + """
-        float density_at(vec3 p, vec3 offset, vec3 drift) {
+        vec3 smoke_sample(vec3 p, vec3 offset, vec3 drift) {
             // Wide billows give the edge its shape. Finer folds curl through them and drift upward faster.
             vec3 flow = 0.10 * vec3(sin(p.y * 4.5 + p.z * 2.1 + age * 0.26),
                 cos(p.z * 4.9 + p.x * 1.7 - age * 0.29), sin(p.x * 4.3 + p.y * 2.0 + age * 0.31));
@@ -114,7 +114,8 @@ public partial class NetworkView
             float reach = mix(0.83, 1.04, smoothstep(-0.20, 0.20, detail));
             float radial = length(p);
             float body = smoothstep(-0.045, 0.11, reach - radial) * smoothstep(0.0, 0.05, 1.0 - radial);
-            return body * mix(0.48, 1.35, smoothstep(-0.23, 0.23, detail));
+            float density = body * mix(0.48, 1.35, smoothstep(-0.23, 0.23, detail));
+            return vec3(density, billow, fold);
         }
 
         void fragment() {
@@ -157,7 +158,7 @@ public partial class NetworkView
             for (int i = 0; i < 10; i++) {
                 if (float(i) >= sample_count || transmittance < 0.025) break;
                 vec3 p = eye + ray * (start + step_size * (float(i) + 0.35 + 0.30 * dither));
-                float density = density_at(p, offset, drift);
+                float density = smoke_sample(p, offset, drift).x;
                 float absorb = 1.0 - exp(-5.2 * density * step_size);
                 float weight = transmittance * absorb;
                 weighted_point += p * weight;
@@ -180,11 +181,19 @@ public partial class NetworkView
             if (alpha <= 0.001) discard;
 
             vec3 centre = optical_coverage > 0.001 ? weighted_point / optical_coverage : eye + ray * ((start + end) * 0.5);
-            float sun_column = density_at(centre + sun_direction * 0.18, offset, drift)
-                + 0.65 * density_at(centre + sun_direction * 0.42, offset, drift);
-            sun_through_smoke = exp(-1.05 * sun_column);
+            // Use the existing two lighting samples for shadowed billows and moving folds. The
+            // march still accumulates density alone, so the shading does not affect coverage.
+            vec3 face = smoke_sample(centre + sun_direction * 0.06, offset, drift);
+            vec3 toward_light = smoke_sample(centre + sun_direction * 0.34, offset, drift);
+            float sun_column = 0.55 * face.x + 0.85 * toward_light.x;
+            sun_through_smoke = exp(-1.15 * sun_column);
             float height = smoothstep(-0.65, 0.65, centre.z);
+            float pocket = smoothstep(0.39, 0.61, mix(face.y, toward_light.y, 0.22)) - 0.5;
+            float curl = smoothstep(0.35, 0.65, face.z) - 0.5;
+            float lit_edge = smoothstep(-0.35, 0.35, face.x - toward_light.x) - 0.5;
+            float body_detail = smoothstep(0.30, 0.86, optical_coverage);
             float tone = 0.76 + 0.13 * height + 0.19 * sun_through_smoke - 0.17 * clamp(dense, 0.0, 1.0);
+            tone += body_detail * (-0.32 * pocket + 0.19 * curl + 0.18 * lit_edge);
             NORMAL = normalize(mat3(local_to_view) * vec3(0.0, 0.0, 1.0));
             LIGHT_VERTEX = (local_to_view * vec4(centre, 1.0)).xyz;
             ALBEDO = tint * tone;
