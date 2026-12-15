@@ -92,6 +92,11 @@ public sealed partial class UiSelfTest
             open?.EmitSignal(BaseButton.SignalName.Pressed);
             await Frames(4);
             Check("controls: it opens on the keyboard tab", controls.Visible && !_front.Options!.Visible && controls.Device == KB);
+            var controller = controls.TabController;
+            var reset = controls.ResetButton;
+            Check("controls: controller tab and reset have reciprocal focus paths",
+                !controller.FocusNeighborRight.IsEmpty && controller.GetNodeOrNull(controller.FocusNeighborRight) == reset &&
+                !reset.FocusNeighborLeft.IsEmpty && reset.GetNodeOrNull(reset.FocusNeighborLeft) == controller);
             bool listed = true;
             string missing = "";
             foreach (var info in ControlActions.For(KB, ContentExtras.Compiled))
