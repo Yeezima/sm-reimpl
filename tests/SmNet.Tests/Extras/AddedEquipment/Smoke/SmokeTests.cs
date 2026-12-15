@@ -449,6 +449,123 @@ public class SmokeTests
         Assert.Equal(1f, OpaqueContactCoverage(centralEye, new(0f, -core, 0f), reach).Soft);
     }
 
+    // One fragment's opacity and depth are shared by four raster samples. The live
+    // depths are independent of whichever opaque sample the resolve returned.
+    static float MsaaContactCoverage(Vector3 eye, Vector3 ray, float reach, float opacity,
+        float screen, float resolvedDistance, float liveDistance)
+    {
+        float core = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        float impact = Vector3.Cross(eye, ray).Length(), along = -Vector3.Dot(eye, ray);
+        if (impact >= reach) return screen;
+        float entry = Math.Max(0f, SphereSpan(eye, ray, reach).Entry);
+        float coreEntry = impact < core ? SphereSpan(eye, ray, core).Entry : along;
+        float silhouette = 1f - Slope(core, reach, impact);
+        float feather = FeatherCoverage(impact, core, reach);
+        float featherDepth = entry;
+        // Simplified reversed GL perspective depth along the test ray.
+        static float Reversed(float distance) => distance <= 0.05f ? 1f : 0.05f / distance;
+        if (coreEntry > entry && resolvedDistance >= entry && Reversed(resolvedDistance) < 1f
+            && Reversed(resolvedDistance) > Reversed(coreEntry) + 0.00000012f)
+        {
+            feather = silhouette * Slope(entry + (coreEntry - entry) * 0.66f, coreEntry, resolvedDistance);
+            featherDepth = resolvedDistance;
+        }
+
+        float BeforeOverlay(float alpha) => alpha > screen ? (alpha - screen) / (1f - screen) : 0f;
+        float nearAlpha = BeforeOverlay(feather * opacity), total = BeforeOverlay(opacity);
+        float coverage = featherDepth <= liveDistance ? nearAlpha : 0f;
+        if (impact < core && coreEntry <= liveDistance && nearAlpha < total)
+        {
+            float residual = opacity >= 1f ? 1f : (total - nearAlpha) / (1f - nearAlpha);
+            coverage += (1f - coverage) * residual;
+        }
+        return screen + (1f - screen) * coverage;
+    }
+
+    [Theory]
+    [InlineData(5f, 4.14f, 0.629f, 0f, 0.054f)]
+    [InlineData(5f, 4.5f, 0.897f, 0.410f, 0.029f)]
+    [InlineData(14.01f, 4.5f, 0.897f, 0.410f, 0.029f)]
+    [InlineData(14.25f, 4.5f, 0.897f, 0.410f, 0.029f)]
+    public void Compatibility_4x_msaa_follows_the_continuous_floor_contact_on_a_fully_covered_pixel(
+        float age, float reach, float first, float second, float maxStep)
+    {
+        Vector3 eye = new(0f, -12f, 1.1f);
+        float opacity = SmokeRules.Opacity(age);
+        float At(float x)
+        {
+            Vector3 toFloor = new Vector3(x, -3.4f, -1.2f) - eye;
+            float depth = toFloor.Length();
+            return MsaaContactCoverage(eye, toFloor / depth, reach, opacity, 0f, depth, depth);
+        }
+
+        Assert.Equal(opacity, At(1.2f), 6);
+        Assert.InRange(At(1.4f), Math.Max(0f, first - 0.001f) * opacity, (first + 0.001f) * opacity);
+        Assert.InRange(At(1.6f), Math.Max(0f, second - 0.001f) * opacity, (second + 0.001f) * opacity);
+        Assert.Equal(0f, At(2.4f));
+        float previous = opacity;
+        for (int i = 121; i <= 280; i++)
+        {
+            float next = At(i * 0.01f);
+            Assert.InRange(previous - next, -0.0001f, maxStep * opacity);
+            previous = next;
+        }
+    }
+
+    [Theory]
+    [InlineData(13.99f)]
+    [InlineData(14.01f)]
+    [InlineData(14.25f)]
+    [InlineData(14.99f)]
+    [InlineData(15f)]
+    public void Compatibility_4x_msaa_preserves_mixed_sample_depth_and_fills_core_once(float age)
+    {
+        Vector3 eye = new(0f, -20f, 0f);
+        float opacity = SmokeRules.Opacity(age);
+        // Sample 0 is ahead of the cloud. Sample 1 is a covered cut-out in the near rim.
+        // The floor at sample 2 can contribute a feather. Sample 3 reaches the core.
+        float[] live = [15.4f, 15.9f, 16.05f, 18f];
+        foreach (float resolved in live.Append(float.PositiveInfinity).Append(0f))
+        {
+            float At(int sample) => MsaaContactCoverage(eye, Vector3.UnitY, 4.5f, opacity, 0f, resolved, live[sample]);
+            Assert.Equal(0f, At(0));
+            Assert.Equal(0f, At(1));
+            Assert.Equal((resolved == live[2] ? 0.433f : 0f) * opacity, At(2), 3);
+            Assert.Equal(opacity, At(3), 6);
+        }
+
+        // The camera inside the outer rim also gets only the specified fade through the core.
+        var rimEye = new Vector3(0f, -4.45f, 0f);
+        var cloud = new SmokeCloud(1, Vector3.Zero, 0, 450);
+        float screen = SmokeRules.Inside(cloud, rimEye, age * 30d, 30);
+        Assert.Equal(screen, MsaaContactCoverage(rimEye, Vector3.UnitY, 4.5f, opacity, screen, 0.55f, 0.4f), 6);
+        Assert.Equal(opacity, MsaaContactCoverage(rimEye, Vector3.UnitY, 4.5f, opacity, screen, 0.55f, 0.8f), 6);
+    }
+
+    [Theory]
+    [InlineData(4.14f, 5f)]
+    [InlineData(4.5f, 5f)]
+    [InlineData(4.5f, 14.01f)]
+    public void Compatibility_4x_msaa_wall_contact_is_continuous_at_core_tangency(float reach, float age)
+    {
+        const float core = 3.825f;
+        var eye = new Vector3(core, -6.5f, 0f);
+        float opacity = SmokeRules.Opacity(age);
+        foreach (float x in new[] { core - 0.01f, core + 0.01f })
+        {
+            Vector3 toWall = new Vector3(x, -1f, 0f) - eye;
+            float wall = toWall.Length();
+            Vector3 ray = toWall / wall;
+            float At(float resolved, float live) => MsaaContactCoverage(eye, ray, reach, opacity, 0f, resolved, live);
+            Assert.InRange(At(wall, wall), 0f, 0.0001f); // Wall sample on either side of tangency.
+            Assert.Equal(0f, At(wall, wall - 0.05f)); // Covered detail in front of the resolved wall.
+            float front = SphereSpan(eye, ray, reach).Entry - 0.01f;
+            Assert.Equal(0f, At(front, front)); // Foreground selected by the resolve.
+            Assert.Equal(0f, At(8f, front)); // Far sample selected, foreground still rejects.
+            Assert.InRange(At(front, 8f), 0.995f * opacity, opacity); // Open sample behind it.
+        }
+    }
+
     [Fact]
     public void Smoke_shaders_use_analytic_depth_and_share_the_overlay_blend()
     {
@@ -462,18 +579,25 @@ public class SmokeTests
         Assert.DoesNotContain("ALPHA =", core);
         Assert.Contains("render_mode blend_mix, depth_draw_never, cull_front, unshaded;", shell);
         Assert.Contains("DEPTH = live_depth;", shell);
-        Assert.Contains("SafeMode.Compatibility && GetViewport().Msaa3D == Viewport.Msaa.Disabled", view);
-        Assert.Contains("shellMaterial = softenContact ? contact : look.ShellMaterial;", view);
+        Assert.Contains("SafeMode.Compatibility ? GetViewport().Msaa3D : (Viewport.Msaa?)null", view);
+        Assert.Contains("Viewport.Msaa.Disabled => contact,", view);
+        Assert.Contains("Viewport.Msaa.Msaa4X => look.MsaaContactMaterial!,", view);
+        Assert.Contains("_ => look.ShellMaterial,", view);
         Assert.Contains("SmokeShellCode.Replace(\"CONTACT_DEFINE\", \"\")", view);
         Assert.Contains("SmokeShellCode.Replace(\"CONTACT_DEFINE\", \"#define SOFT_CONTACT 1\")", view);
+        Assert.Contains("msaaContactMaterial = Material(msaaContactShader);", view);
+        Assert.Contains("msaaCoreFadeMaterial = Material(msaaContactShader);", view);
+        Assert.Contains("msaaCoreFadeMaterial.SetShaderParameter(\"core_fade\", true);", view);
         Assert.Contains("var coreFadeMaterial = Material(shellShader);", view);
         Assert.Contains("uniform sampler2D opaque_depth : hint_depth_texture, filter_nearest, repeat_disable;", shell);
-        Assert.Equal(2, shell.Split("texture(opaque_depth, SCREEN_UV)", StringSplitOptions.None).Length);
-        Assert.Contains("if (!core_fade && silhouette > 0.0 && opaque_entry > entry)", shell);
+        Assert.Equal(2, shell.Split("texture(opaque_depth, screen_uv)", StringSplitOptions.None).Length);
+        Assert.Contains("if (silhouette <= 0.0 || opaque_entry <= entry) return;", shell);
         Assert.Contains("if (surface_depth > core_depth + 0.00000012 && surface_depth < 1.0)", shell);
         Assert.Contains("surface_depth * 2.0 - 1.0", shell);
+        Assert.Contains("if (surface_depth > live_depth) return;", shell);
         Assert.Contains("float contact_start = mix(entry, opaque_entry, 0.66);", shell);
         Assert.Contains("live_depth = surface_depth;", shell);
+        Assert.DoesNotContain("depth_test_disabled", shell);
         Assert.DoesNotContain("hint_screen_texture", shell);
         Assert.Contains("depth = depth * 0.5 + 0.5;", volume);
         Assert.Contains("bool reaches_core = intersects_core && end > max(start, entry);", volume);
@@ -482,7 +606,7 @@ public class SmokeTests
         Assert.Contains("float feather = smoothstep(inner, core_fraction, closest)", shell);
         Assert.Contains("alpha_before_overlay(opacity * feather)", shell);
         Assert.Contains("alpha = (total_alpha - alpha) / (1.0 - alpha);", shell);
-        Assert.Contains("entry = opaque_entry;", shell);
+        Assert.Contains("live_depth = projected_depth(local_to_clip, eye + ray * opaque_entry);", shell);
         Assert.Contains("coreFadeMaterial.SetShaderParameter(\"core_fade\", true);", view);
         Assert.Contains("alpha_before_overlay(opacity * coverage)", volume);
     }
