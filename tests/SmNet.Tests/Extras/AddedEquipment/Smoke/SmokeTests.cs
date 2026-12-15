@@ -487,6 +487,125 @@ public class SmokeTests
         Assert.Contains("alpha_before_overlay(opacity * coverage)", volume);
     }
 
+    readonly record struct OverlapHit(float Entry, float HalfChord, float Opacity, float Sun);
+
+    static OverlapHit CoreHit(Vector3 eye, Vector3 ray, Vector3 coreCentre, float coreRadius, float opacity, float sun)
+    {
+        var span = SphereSpan(eye - coreCentre, ray, coreRadius);
+        return new(span.Entry, (span.Exit - span.Entry) / 2f, opacity, sun);
+    }
+
+    static (float Join, float Distance, float Sun) JoinedShade(OverlapHit[] hits, int index, float opaqueDistance)
+    {
+        var own = hits[index];
+        float ownEdge = Slope(0f, 0.18f, own.HalfChord);
+        float weightSum = ownEdge * own.Opacity;
+        float distanceSum = own.Entry * weightSum, sunSum = own.Sun * weightSum;
+        float first = own.Entry, join = 0f;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (i == index) continue;
+            var other = hits[i];
+            first = Math.Min(first, other.Entry);
+            float proximity = 1f - Slope(0.055f, 0.48f, Math.Abs(own.Entry - other.Entry));
+            float influence = proximity * Slope(0f, 0.18f, other.HalfChord);
+            float weight = influence * other.Opacity;
+            weightSum += weight;
+            distanceSum += weight * other.Entry;
+            sunSum += weight * other.Sun;
+            join = Math.Max(join, influence * ownEdge * Math.Min(own.Opacity, other.Opacity));
+        }
+        return (opaqueDistance + 0.025f < first ? 0f : join, distanceSum / weightSum, sunSum / weightSum);
+    }
+
+    [Theory]
+    [InlineData(1f, -6f, 2.1f, -4f, 730, 260, 0.997f, 0.008f)]
+    [InlineData(1f, -6f, 2.1f, -4f, 723, 300, 1f, 0.003f)]
+    [InlineData(1f, -6f, 2.1f, -4f, 717, 400, 1f, 0.0021f)]
+    [InlineData(1f, -6f, 2.1f, -4f, 717, 500, 1f, 0.0021f)]
+    [InlineData(-2.7f, -7.6f, 3.4f, -10f, 972, 310, 1f, 0.008f)]
+    [InlineData(-2.7f, -7.6f, 3.4f, -10f, 983, 400, 1f, 0.006f)]
+    [InlineData(-2.7f, -7.6f, 3.4f, -10f, 982, 500, 1f, 0.006f)]
+    public void Forward_plus_overlap_sharing_survives_the_nearest_core_switch_at_adjacent_pixels(
+        float cameraX, float cameraY, float cameraZ, float pitchDegrees, int left, int row, float minJoin, float maxDistanceChange)
+    {
+        float pitch = pitchDegrees * MathF.PI / 180f;
+        float focus = 450f / MathF.Tan(32.5f * MathF.PI / 180f);
+        float vertical = (450f - row - 0.5f) / focus;
+        var eye = new Vector3(cameraX, cameraY, cameraZ);
+        float radius = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        (int Owner, float Join, float Distance, float Sun) At(int pixel)
+        {
+            var ray = Vector3.Normalize(new Vector3((pixel + 0.5f - 800f) / focus,
+                MathF.Cos(pitch) - vertical * MathF.Sin(pitch), MathF.Sin(pitch) + vertical * MathF.Cos(pitch)));
+            OverlapHit[] hits =
+            [
+                CoreHit(eye, ray, new(-2f, 5.8f, 1.2f), radius, 1f, 0.2f),
+                CoreHit(eye, ray, new(2f, 5.8f, 1.2f), radius, 1f, 0.8f),
+            ];
+            int front = hits[0].Entry < hits[1].Entry ? 0 : 1;
+            var shade = JoinedShade(hits, front, hits[front].Entry);
+            return (front, shade.Join, shade.Distance, shade.Sun);
+        }
+
+        var a = At(left);
+        var b = At(left + 1);
+        Assert.NotEqual(a.Owner, b.Owner);
+        Assert.InRange(a.Join, minJoin, 1f);
+        Assert.InRange(b.Join, minJoin, 1f);
+        Assert.InRange(MathF.Abs(a.Distance - b.Distance), 0f, maxDistanceChange);
+        Assert.InRange(MathF.Abs(a.Sun - b.Sun), 0f, 0.0003f);
+    }
+
+    [Fact]
+    public void Forward_plus_three_way_join_accounts_for_unequal_radii_sun_fade_and_foreground()
+    {
+        float radius = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        float entry = 12f - MathF.Sqrt(radius * radius - 4f);
+        var eye = new Vector3(0f, -12f, 0f);
+        OverlapHit[] hits =
+        [
+            CoreHit(eye, Vector3.UnitY, new(-2f, 0f, 0f), radius, 1f, 0.2f),
+            CoreHit(eye, Vector3.UnitY, new(2f, 0f, 0f), radius, 1f, 0.65f),
+            CoreHit(eye, Vector3.UnitY, new(0f, entry + MathF.Sqrt(2.8f * 2.8f - 4f) - 12f, 2f), 2.8f, 1f, 1f),
+        ];
+        for (int i = 0; i < hits.Length; i++)
+        {
+            var shade = JoinedShade(hits, i, entry);
+            Assert.Equal(1f, shade.Join);
+            Assert.Equal(entry, shade.Distance, 4);
+            Assert.Equal(0.616667f, shade.Sun, 5);
+            Assert.Equal(0f, JoinedShade(hits, i, entry - 0.1f).Join); // A real opaque wall in front.
+        }
+        hits[2] = hits[2] with { Opacity = 0.75f };
+        Assert.Equal(0.75f, JoinedShade(hits, 2, entry).Join);
+        Assert.Equal(1f, JoinedShade(hits, 0, entry).Join);
+        Assert.Equal(1.6f / 2.75f, JoinedShade(hits, 0, entry).Sun, 5);
+
+        OverlapHit[] separated = [hits[0], hits[1] with { Entry = entry + 0.5f }];
+        Assert.Equal(0f, JoinedShade(separated, 0, entry).Join);
+        OverlapHit[] grazing = [hits[0], hits[1] with { HalfChord = 0f }];
+        Assert.Equal(0f, JoinedShade(grazing, 0, entry).Join);
+    }
+
+    [Fact]
+    public void Forward_plus_overlap_shares_lighting_after_coverage_and_preserves_the_solo_path()
+    {
+        string view = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.Smoke.cs");
+        string volume = DeathFadeLayersTests.Src("Extras", "AddedEquipment", "Smoke", "NetworkView.SmokeVolume.cs");
+        Assert.Equal(16, AddedEquipmentRules.MaxSmokeClouds);
+        Assert.Contains("vec4 overlap_cores[16]", volume);
+        Assert.Contains("vec4 overlap_light[16]", volume);
+        Assert.Contains("if (overlap_count > 1 && intersects_core)", volume);
+        Assert.Contains("if (_smokeVolumeShader is not null && (_smokeClouds.Length > 1 || _smokeHasOverlap))", view);
+        Assert.True(volume.IndexOf("float alpha = alpha_before_overlay(opacity * coverage);", StringComparison.Ordinal)
+            < volume.IndexOf("if (overlap_count > 1 && intersects_core)", StringComparison.Ordinal));
+        Assert.Contains("LIGHT_VERTEX = mix(LIGHT_VERTEX, shared_view, join);", volume);
+        Assert.DoesNotContain("VERTEX = mix(VERTEX", volume);
+        Assert.Contains("DEPTH = max(raw_depth, projected_depth(local_to_clip, eye + ray * live_entry));", volume);
+        Assert.Contains("ALPHA = alpha;", volume);
+    }
+
     [Fact]
     public void The_rules_version_and_the_sight_tunables_are_in_the_extended_config_hash()
     {
