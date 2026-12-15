@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Godot;
 using SmNet;
@@ -34,6 +35,14 @@ public partial class NetworkView
     /// <summary>The camera-inside screen's grey at full depth (ours).</summary>
     static readonly Color SmokeScreen = new(0.46f, 0.46f, 0.45f);
 
+    static readonly int SmokeDemoHoldTicks = int.TryParse(CmdArg("bot-grenade-hold-ticks"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int ticks)
+        ? Math.Clamp(ticks, 1, 6) : 1;
+    static readonly bool SmokeClearProbe = CmdFlag("smoke-clear-probe");
+    uint? _smokeDemoHoldStart;
+    SmokeCloud? _smokeProbeLastVisible;
+    bool _smokeProbeAwaitingServerEmpty;
+    uint? _smokeProbeServerEmptyTick;
+
     SmokeCloud[] _smokeClouds = [];
     readonly Dictionary<ushort, SmokeLook> _smokeLooks = new();
     readonly HashSet<ushort> _smokeBlockedLogged = new();
@@ -65,6 +74,23 @@ public partial class NetworkView
         public required float[] PuffReach, PuffSize, PuffPhase;
     }
 
+    partial void ExtrasSmokeDemoHold(uint tick, bool press, ref bool held)
+    {
+        if (SmokeDemoHoldTicks <= 1) return;
+        if (press && AddedEquipmentOn && _config is { } config && _client is { } client &&
+            AddedEquipmentRules.IsSmoke(Loadouts.Equipment(config, client.Predicted)))
+        {
+            _smokeDemoHoldStart = tick;
+            GD.Print(FormattableString.Invariant($"t {_connectedFor:F3} s: smoke QA: hold grenade for {SmokeDemoHoldTicks} ticks from input tick {tick}"));
+        }
+        // Keep one continuous press even if the client samples several input ticks in one frame.
+        if (_smokeDemoHoldStart is { } start)
+        {
+            if (unchecked(tick - start) < (uint)SmokeDemoHoldTicks) held = true;
+            else _smokeDemoHoldStart = null;
+        }
+    }
+
     /// <summary>The server tick the clouds are evaluated at: the newest snapshot's, less the interpolation delay (the time the other players are shown at).</summary>
     double SmokeTick() => _othersTick;
 
@@ -78,6 +104,21 @@ public partial class NetworkView
         if (changed && _bot)
             GD.Print($"t {_connectedFor:F1} s: id {_client?.PlayerId} smoke: {clouds.Length} cloud(s) {string.Join(", ", clouds.Select(c => $"#{c.Id} at {c.Centre.X:0.0},{c.Centre.Y:0.0},{c.Centre.Z:0.0} ticks {c.StartTick}-{c.EndTick}"))} " +
                      $"(lists heard {SmokeListsHeard}, sight blocks {SmokeSightBlocks})");
+        if (SmokeClearProbe && _bot && !Lean)
+        {
+            // Receipt can follow local expiry, so track it independently of changes to the render list.
+            if (clouds.Length > 0)
+            {
+                _smokeProbeAwaitingServerEmpty = true;
+                _smokeProbeServerEmptyTick = null;
+            }
+            else if (_smokeProbeAwaitingServerEmpty)
+            {
+                _smokeProbeAwaitingServerEmpty = false;
+                _smokeProbeServerEmptyTick = section.ServerTick;
+                GD.Print(FormattableString.Invariant($"t {_connectedFor:F3} s: id {_client?.PlayerId} smoke QA: accepted server-empty tick {section.ServerTick}"));
+            }
+        }
     }
 
     partial void SmokeDetonationFx(ProjectileView detonation, ref bool handled)
@@ -130,6 +171,8 @@ public partial class NetworkView
         if (Lean || _gameSpace is null) { _smokeClouds = DropEnded(_smokeClouds); return; }
         double tick = SmokeTick();
         int rate = _config.TickRate;
+        bool probe = SmokeClearProbe && _bot;
+        bool hadCloudsBeforeExpiry = probe && _smokeClouds.Length > 0;
         _smokeClouds = DropEnded(_smokeClouds);
         // Looks for the clouds of the list; the others go.
         foreach (var id in _smokeLooks.Keys.ToList())
@@ -146,6 +189,7 @@ public partial class NetworkView
             float radius = SmokeRules.Radius(age), opacity = SmokeRules.Opacity(age);
             look.Root.Visible = radius > 0.01f && opacity > 0.001f;
             if (!look.Root.Visible) continue;
+            if (probe) _smokeProbeLastVisible = cloud;
             var cameraLocal = camera is { } eye ? (eye - cloud.Centre) / radius : new Num.Vector3(0f, 0f, 2f);
             bool insideCore = cameraLocal.LengthSquared() <= AddedEquipmentRules.SmokeCoreFraction * AddedEquipmentRules.SmokeCoreFraction;
             // The camera overlay owns the view inside the core. Compatibility uses this same mesh
@@ -203,6 +247,13 @@ public partial class NetworkView
         if (_smokeVolumeShader is not null && (_smokeClouds.Length > 1 || _smokeHasOverlap))
             UpdateSmokeOverlap(tick, rate);
         SmokeScreenFrame(screen);
+        if (probe && _smokeClouds.Length == 0 && _smokeProbeLastVisible is { } lastVisible)
+        {
+            _smokeProbeLastVisible = null;
+            string source = hadCloudsBeforeExpiry ? "local-expiry" : "server-empty";
+            string serverEmpty = _smokeProbeServerEmptyTick?.ToString(CultureInfo.InvariantCulture) ?? "pending";
+            GD.Print(FormattableString.Invariant($"t {_connectedFor:F3} s: id {_client?.PlayerId} smoke QA: render-list clear after #{lastVisible.Id} end tick {lastVisible.EndTick}, source={source}, server-empty tick={serverEmpty}"));
+        }
     }
 
     /// <summary>The list without the clouds whose end has passed (the server's next list says so too; this keeps the look from waiting for it).</summary>
@@ -215,6 +266,10 @@ public partial class NetworkView
     partial void ResetSmoke()
     {
         _smokeClouds = [];
+        _smokeDemoHoldStart = null;
+        _smokeProbeLastVisible = null;
+        _smokeProbeAwaitingServerEmpty = false;
+        _smokeProbeServerEmptyTick = null;
         foreach (var look in _smokeLooks.Values)
             if (GodotObject.IsInstanceValid(look.Root)) look.Root.QueueFree();
         _smokeLooks.Clear();
