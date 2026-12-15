@@ -304,10 +304,6 @@ public static partial class UiKit
     /// <summary>The window's UI scaling for the menu: a 1920 x 1080 virtual space (restored with <see cref="LeaveVirtualSpace"/> when a match starts).</summary>
     public static void EnterVirtualSpace(Window window)
     {
-        // ui/text-scale: the scale is a whole number of sixths (UiType) and follows the window; drawing snaps to window pixels.
-        window.ContentScaleSize = new Vector2I(VirtualWidth, VirtualHeight);
-        window.ContentScaleMode = Window.ContentScaleModeEnum.CanvasItems;
-        window.ContentScaleAspect = Window.ContentScaleAspectEnum.Expand;
         _spaceWindow = window;
         if (!_spaceHooked) { _spaceHooked = true; window.SizeChanged += OnSpaceWindowChanged; }
         UiType.ApplyWindow(window);

@@ -9,6 +9,40 @@ namespace SmClient.FrontEnd;
 // ui/text-scale (owner, 2026-11-18): one size per level of text across the menus, a whole number of window pixels at the window's scale, from the one table (UiType).
 public sealed partial class UiSelfTest
 {
+    void MenuWindowScaleChecks()
+    {
+        // This window stays out of the scene tree, so the check never resizes the game window.
+        var window = new Window { Size = new Vector2I(1920, 1061) };
+        try
+        {
+            UiType.ApplyWindow(window);
+            Check("menu scale: an odd-height match enters its final virtual space",
+                window.ContentScaleMode == Window.ContentScaleModeEnum.CanvasItems
+                && window.ContentScaleAspect == Window.ContentScaleAspectEnum.Expand
+                && window.ContentScaleSize == new Vector2I(1920, 1061)
+                && window.Snap2DTransformsToPixel && window.Snap2DVerticesToPixel,
+                $"size {window.Size}, content {window.ContentScaleSize}");
+
+            window.Size = new Vector2I(1600, 900);
+            UiType.ApplyWindow(window);
+            Check("menu scale: resize preserves snapped text and drawing scale", window.ContentScaleSize == new Vector2I(1920, 1080),
+                $"size {window.Size}, content {window.ContentScaleSize}");
+
+            UiKit.LeaveVirtualSpace(window);
+            Check("menu scale: leaving restores the match viewport",
+                window.ContentScaleMode == Window.ContentScaleModeEnum.Disabled && window.ContentScaleSize == Vector2I.Zero
+                && !window.Snap2DTransformsToPixel && !window.Snap2DVerticesToPixel);
+
+            UiType.ApplyWindow(window);
+            Check("menu scale: reopening uses the resized window",
+                window.ContentScaleMode == Window.ContentScaleModeEnum.CanvasItems && window.ContentScaleSize == new Vector2I(1920, 1080));
+        }
+        finally
+        {
+            window.Free();
+        }
+    }
+
     /// <summary>
     /// Opens the lobby, host, join and the four Options tabs at the window size now and checks every piece of live text on them: its size is a size of the table, it is a whole number of window pixels, every plate
     /// (a button that is not a row) is one size, every BACK is that size too, and the title of Options and of the pages is one size.

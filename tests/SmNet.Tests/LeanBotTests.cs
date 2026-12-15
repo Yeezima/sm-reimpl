@@ -13,6 +13,15 @@ public class LeanBotTests
         Assert.True(LeanBot.Decide(bot: true, "headless", BotArgs.Append("--bot-accuracy").Append("0.5").Append("--bot-pickups")));   // bot behaviour aids stay lean
     }
 
+    [Theory]
+    [InlineData("--bot-grenade-hold-ticks")]
+    [InlineData("--smoke-clear-probe")]
+    public void Smoke_fixture_aids_keep_headless_bots_lean(string aid)
+    {
+        Assert.Contains(aid[2..], LeanBot.LeanSafeAids);
+        Assert.True(LeanBot.Decide(bot: true, "headless", BotArgs.Append(aid)));
+    }
+
     [Fact]
     public void The_opt_out_flag_loads_everything()
     {

@@ -358,6 +358,7 @@ public sealed partial class UiSelfTest : Node
         await ScoreboardChecks();   // classic-ui-1210 M3: the Tab scoreboard's window, the count-up and the battle record (UiSelfTest.Scoreboard.cs)
         await PointsEditorChecks();   // classic-ui-1210 M5: HUD edit mode's bar and CAPTURE POINTS panel in the ramp (UiSelfTest.PointsEditor.cs)
         await TextAuditChecks();   // ui-core: no explainer text (UiSelfTest.TextAudit.cs)
+        MenuWindowScaleChecks();
         await FitChecks();
         await ArmourBarChecks();   // ui/armour-bar-fix: one armour bar layer (UiSelfTest.ArmourBar.cs)
         await HeadshotMedalChecks();
