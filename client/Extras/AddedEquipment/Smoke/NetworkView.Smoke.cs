@@ -57,6 +57,8 @@ public partial class NetworkView
         public required MeshInstance3D Core, Shell;
         public required ShaderMaterial CoreMaterial, ShellMaterial;
         public ShaderMaterial? CoreFadeMaterial, ContactMaterial;
+        public float SunVisibility;
+        public int OverlapCount, OverlapIndex;
         public required MultiMesh? Puffs;
         public required Num.Vector3[] PuffDirections;
         public required float[] PuffReach, PuffSize, PuffPhase;
@@ -192,6 +194,8 @@ public partial class NetworkView
                 look.Puffs.SetInstanceColor(i, new Color(SmokePuffTint, opacity * (0.25f + 0.12f * MathF.Sin(look.PuffPhase[i]))));
             }
         }
+        if (_smokeVolumeShader is not null && (_smokeClouds.Length > 1 || _smokeHasOverlap))
+            UpdateSmokeOverlap(tick, rate);
         SmokeScreenFrame(screen);
     }
 
@@ -246,7 +250,7 @@ public partial class NetworkView
         var shellShader = volume ? (_smokeVolumeShader ??= new Shader { Code = SmokeVolumeCode })
             : (_smokeShellShader ??= new Shader { Code = SmokeShellCode.Replace("CONTACT_DEFINE", "") });
         var shellMaterial = Material(shellShader);
-        if (volume) UseSmokeVolume(shellMaterial, cloud);
+        float sunVisibility = volume ? UseSmokeVolume(shellMaterial, cloud) : 0f;
         coreMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         shellMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         var root = new Node3D { Name = $"Smoke{cloud.Id}", Position = new Vector3(cloud.Centre.X, cloud.Centre.Y, cloud.Centre.Z) };   // game space (the parent turns it)
@@ -262,7 +266,11 @@ public partial class NetworkView
         root.AddChild(shell);
         _smokeRoot.AddChild(root);
         if (volume)
-            return new SmokeLook { Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, ShellMaterial = shellMaterial, Puffs = null, PuffDirections = [], PuffReach = [], PuffSize = [], PuffPhase = [] };
+            return new SmokeLook
+            {
+                Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, ShellMaterial = shellMaterial, SunVisibility = sunVisibility,
+                Puffs = null, PuffDirections = [], PuffReach = [], PuffSize = [], PuffPhase = [],
+            };
 
         ShaderMaterial? contactMaterial = null;
         if (SafeMode.Compatibility)

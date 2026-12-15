@@ -1,4 +1,5 @@
 using Godot;
+using SmSim.Extras.AddedEquipment;
 
 namespace SmClient;
 
@@ -7,14 +8,95 @@ public partial class NetworkView
     Texture3D? _smokeDensity;
     Shader? _smokeVolumeShader;
 
-    void UseSmokeVolume(ShaderMaterial material, in SmSim.Extras.AddedEquipment.SmokeCloud cloud)
+    const int MaxSmokeVolumes = AddedEquipmentRules.MaxSmokeClouds;
+    readonly SmokeLook?[] _overlapLooks = new SmokeLook?[MaxSmokeVolumes];
+    readonly float[] _overlapCores = new float[MaxSmokeVolumes * 4];
+    readonly float[] _overlapLight = new float[MaxSmokeVolumes * 4];
+    bool _smokeHasOverlap;
+
+    float UseSmokeVolume(ShaderMaterial material, in SmokeCloud cloud)
     {
         material.SetShaderParameter("density_texture", _smokeDensity ??= MakeSmokeDensity());
         Vector3 towardSun = Vector3.Back;   // game space: Z up
         if (_sun is { Visible: true } sun && _gameSpace is not null)
             towardSun = (_gameSpace.GlobalTransform.Basis.Inverse() * sun.GlobalTransform.Basis.Z).Normalized();
         material.SetShaderParameter("sun_direction", towardSun);
-        material.SetShaderParameter("sun_visibility", SmokeSunVisibility(cloud.Centre, towardSun));
+        float visibility = SmokeSunVisibility(cloud.Centre, towardSun);
+        material.SetShaderParameter("sun_visibility", visibility);
+        return visibility;
+    }
+
+    static bool SetOverlapVector(float[] buffer, int i, float x, float y, float z, float w)
+    {
+        int j = i * 4;
+        if (buffer[j] == x && buffer[j + 1] == y && buffer[j + 2] == z && buffer[j + 3] == w) return false;
+        buffer[j] = x;
+        buffer[j + 1] = y;
+        buffer[j + 2] = z;
+        buffer[j + 3] = w;
+        return true;
+    }
+
+    // Pack one common view of all live cores. Only materials with a spatially overlapping
+    // neighbour use it, and unchanged full-size clouds need no uniform upload.
+    void UpdateSmokeOverlap(double tick, int rate)
+    {
+        int count = 0;
+        bool changed = false;
+        foreach (var cloud in _smokeClouds)
+        {
+            if (count == MaxSmokeVolumes) break;
+            if (!_smokeLooks.TryGetValue(cloud.Id, out var look) || !look.Root.Visible)
+            {
+                if (look is { OverlapCount: > 0 })
+                {
+                    look.OverlapCount = 0;
+                    look.ShellMaterial.SetShaderParameter("overlap_count", 0);
+                }
+                continue;
+            }
+
+            var centre = look.Root.GlobalPosition;
+            float age = SmokeRules.Age(cloud, tick, rate);
+            changed |= SetOverlapVector(_overlapCores, count, centre.X, centre.Y, centre.Z,
+                SmokeRules.Radius(age) * AddedEquipmentRules.SmokeCoreFraction);
+            changed |= SetOverlapVector(_overlapLight, count, SmokeRules.Opacity(age), look.SunVisibility, 0f, 0f);
+            _overlapLooks[count++] = look;
+        }
+
+        _smokeHasOverlap = false;
+        for (int i = 0; i < count; i++)
+        {
+            int k = i * 4;
+            var centre = new Vector3(_overlapCores[k], _overlapCores[k + 1], _overlapCores[k + 2]);
+            int shaderCount = 0;
+            for (int j = 0; j < count; j++)
+            {
+                if (j == i) continue;
+                int m = j * 4;
+                var other = new Vector3(_overlapCores[m], _overlapCores[m + 1], _overlapCores[m + 2]);
+                float reach = _overlapCores[k + 3] + _overlapCores[m + 3];
+                if (centre.DistanceSquaredTo(other) >= reach * reach) continue;
+                shaderCount = count;
+                break;
+            }
+
+            var look = _overlapLooks[i]!;
+            if (shaderCount > 0 && (changed || look.OverlapCount != shaderCount || look.OverlapIndex != i))
+            {
+                look.ShellMaterial.SetShaderParameter("overlap_cores", _overlapCores);
+                look.ShellMaterial.SetShaderParameter("overlap_light", _overlapLight);
+                look.ShellMaterial.SetShaderParameter("overlap_index", i);
+                look.OverlapIndex = i;
+            }
+            if (look.OverlapCount != shaderCount)
+            {
+                look.ShellMaterial.SetShaderParameter("overlap_count", shaderCount);
+                look.OverlapCount = shaderCount;
+            }
+            _smokeHasOverlap |= shaderCount > 0;
+        }
+        System.Array.Clear(_overlapLooks, 0, count);
     }
 
     float SmokeSunVisibility(System.Numerics.Vector3 centre, Vector3 direction)
@@ -102,7 +184,12 @@ public partial class NetworkView
         uniform float age;
         uniform float radius;
         uniform float seed;
+        uniform vec4 overlap_cores[16]; // world-space centre and core radius in metres
+        uniform vec4 overlap_light[16]; // opacity and soft sun visibility
+        uniform int overlap_count = 0;
+        uniform int overlap_index = 0;
         varying float sun_through_smoke;
+        varying float sun_visible;
         """ + "\n" + SmokeRayCode + "\n" + SmokeBlendCode + "\n" + """
         vec3 smoke_sample(vec3 p, vec3 offset, vec3 drift) {
             // Wide billows give the edge its shape. Finer folds curl through them and drift upward faster.
@@ -116,6 +203,42 @@ public partial class NetworkView
             float body = smoothstep(-0.045, 0.11, reach - radial) * smoothstep(0.0, 0.05, 1.0 - radial);
             float density = body * mix(0.48, 1.35, smoothstep(-0.23, 0.23, detail));
             return vec3(density, billow, fold);
+        }
+
+        // Both sides of a core-depth tie evaluate the same neighbourhood along the same pixel ray.
+        // Weights fall to zero at tangency and expiry, and all nearby hits contribute to a triple tie.
+        float overlap_shade(vec3 origin, vec3 world_ray, float own_entry, float own_half, float opaque_distance,
+                out float shared_distance, out float shared_sun) {
+            float own_edge = smoothstep(0.0, 0.18, own_half);
+            float own_weight = own_edge * opacity;
+            float distance_sum = own_weight * own_entry;
+            float sun_sum = own_weight * sun_visibility;
+            float weight_sum = own_weight;
+            float first = own_entry;
+            float blend = 0.0;
+            for (int i = 0; i < overlap_count; i++) {
+                if (i == overlap_index) continue;
+                vec4 core = overlap_cores[i];
+                vec3 delta = core.xyz - origin;
+                float along = dot(delta, world_ray);
+                vec3 side = delta - world_ray * along;
+                float chord_squared = core.w * core.w - dot(side, side);
+                if (chord_squared <= 0.0) continue;
+                float chord = sqrt(chord_squared);
+                float entry = along - chord;
+                if (entry < 0.0) continue;
+                first = min(first, entry);
+                float proximity = 1.0 - smoothstep(0.055, 0.48, abs(entry - own_entry));
+                float influence = proximity * smoothstep(0.0, 0.18, chord);
+                float weight = influence * overlap_light[i].x;
+                weight_sum += weight;
+                distance_sum += weight * entry;
+                sun_sum += weight * overlap_light[i].y;
+                blend = max(blend, influence * own_edge * min(opacity, overlap_light[i].x));
+            }
+            shared_distance = distance_sum / max(0.001, weight_sum);
+            shared_sun = sun_sum / max(0.001, weight_sum);
+            return opaque_distance + 0.025 < first ? 0.0 : blend;
         }
 
         void fragment() {
@@ -132,6 +255,7 @@ public partial class NetworkView
             mat4 local_to_clip = PROJECTION_MATRIX * local_to_view;
             float raw_depth = texture(scene_depth, SCREEN_UV).r;
             bool owns_depth = false;
+            float opaque_distance = 1e5;
             if (raw_depth > 0.0) {
                 if (opacity >= 1.0 && intersects_core) {
                     float depth = projected_depth(local_to_clip, eye + ray * entry);
@@ -139,9 +263,11 @@ public partial class NetworkView
                 }
                 // The opaque core already rejects anything behind its entry. On those pixels the optical
                 // field can continue into the cloud. Every other depth still limits the march.
-                if (!owns_depth) {
+                if (owns_depth) opaque_distance = entry * radius;
+                else {
                     vec4 view_hit = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
-                    end = min(end, length(view_hit.xyz / view_hit.w) / radius);
+                    opaque_distance = length(view_hit.xyz / view_hit.w);
+                    end = min(end, opaque_distance / radius);
                 }
             }
             float span = end - start;
@@ -196,8 +322,30 @@ public partial class NetworkView
             tone += body_detail * (-0.32 * pocket + 0.19 * curl + 0.18 * lit_edge);
             NORMAL = normalize(mat3(local_to_view) * vec3(0.0, 0.0, 1.0));
             LIGHT_VERTEX = (local_to_view * vec4(centre, 1.0)).xyz;
+            sun_visible = sun_visibility;
+            float fill = 0.06 + 0.03 * height;
+            if (overlap_count > 1 && intersects_core) {
+                // Reconstruct the view ray from the pixel instead of depending on which proxy
+                // supplied the fragment. Use the same light vertex, mist tone and sun attenuation.
+                vec4 view_point = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0);
+                vec3 view_ray = normalize(view_point.xyz);
+                vec3 world_ray = normalize(mat3(INV_VIEW_MATRIX) * view_ray);
+                float shared_distance, shared_sun;
+                float own_half = (along - entry) * radius;
+                float join = overlap_shade(CAMERA_POSITION_WORLD, world_ray, entry * radius, own_half, opaque_distance, shared_distance, shared_sun);
+                if (join > 0.0) {
+                    vec3 shared_view = view_ray * shared_distance;
+                    vec3 world = CAMERA_POSITION_WORLD + world_ray * (shared_distance + 0.3);
+                    float mist = textureLod(density_texture, world * 0.18 + vec3(0.13, -TIME * 0.012, 0.29), 0.0).r;
+                    tone = mix(tone, 0.79 + 0.46 * (smoothstep(0.32, 0.68, mist) - 0.5), join);
+                    fill = mix(fill, 0.07, join);
+                    sun_through_smoke = mix(sun_through_smoke, mix(0.44, 0.74, mist), join);
+                    sun_visible = mix(sun_visible, shared_sun, join);
+                    LIGHT_VERTEX = mix(LIGHT_VERTEX, shared_view, join);
+                }
+            }
             ALBEDO = tint * tone;
-            EMISSION = tint * (0.06 + 0.03 * height);
+            EMISSION = tint * fill;
             ROUGHNESS = 1.0;
             // The analytic core entry becomes closest approach at and beyond tangency, so the live
             // test has no depth jump across a covered cut-out. An opaque surface that clipped the
@@ -210,7 +358,7 @@ public partial class NetworkView
         void light() {
             // Soft scattering from the actual lights, with the sun attenuated by the smoke and the map.
             float scatter = 0.48 + 0.17 * pow(max(0.0, dot(-VIEW, LIGHT)), 2.0);
-            float visible = LIGHT_IS_DIRECTIONAL ? sun_visibility * mix(0.40, 1.0, sun_through_smoke) : 1.0;
+            float visible = LIGHT_IS_DIRECTIONAL ? sun_visible * mix(0.40, 1.0, sun_through_smoke) : 1.0;
             DIFFUSE_LIGHT += LIGHT_COLOR * (ATTENUATION * scatter * visible / PI);
         }
         """;
