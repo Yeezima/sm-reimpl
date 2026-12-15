@@ -41,7 +41,7 @@ public partial class NetworkView
     CanvasLayer? _smokeScreenLayer;
     ColorRect? _smokeScreen;
     SphereMesh? _smokeSphere;
-    Shader? _smokeCoreShader, _smokeShellShader;
+    Shader? _smokeCoreShader, _smokeShellShader, _smokeContactShader;
     StandardMaterial3D? _smokePuffMaterial;
     AudioStreamWav? _smokePop;
 
@@ -56,7 +56,7 @@ public partial class NetworkView
         public required Node3D Root;
         public required MeshInstance3D Core, Shell;
         public required ShaderMaterial CoreMaterial, ShellMaterial;
-        public ShaderMaterial? CoreFadeMaterial;
+        public ShaderMaterial? CoreFadeMaterial, ContactMaterial;
         public required MultiMesh? Puffs;
         public required Num.Vector3[] PuffDirections;
         public required float[] PuffReach, PuffSize, PuffPhase;
@@ -132,6 +132,9 @@ public partial class NetworkView
         foreach (var id in _smokeLooks.Keys.ToList())
             if (!_smokeClouds.Any(c => c.Id == id)) { _smokeLooks[id].Root.QueueFree(); _smokeLooks.Remove(id); }
         float screen = 0f;
+        // Use opaque scene depth only when a texel represents one sample. With MSAA the
+        // hardware-only fallback still preserves per-sample foreground and core coverage.
+        bool softenContact = SafeMode.Compatibility && GetViewport().Msaa3D == Viewport.Msaa.Disabled;
         Num.Vector3? camera = null;
         if (_camera is not null) { var g = _gameSpace.ToLocal(_camera.GlobalPosition); camera = new Num.Vector3(g.X, g.Y, g.Z); }
         foreach (var cloud in _smokeClouds)
@@ -154,10 +157,17 @@ public partial class NetworkView
             look.Shell.Scale = scale;
             float cameraOpacity = camera is { } c ? SmokeRules.Inside(cloud, c, tick, rate) : 0f;
             screen = MathF.Max(screen, cameraOpacity);
-            look.ShellMaterial.SetShaderParameter("opacity", opacity);
-            look.ShellMaterial.SetShaderParameter("screen_opacity", cameraOpacity);
+            var shellMaterial = look.ShellMaterial;
+            if (look.ContactMaterial is { } contact)
+            {
+                shellMaterial = softenContact ? contact : look.ShellMaterial;
+                if (look.Shell.MaterialOverride != shellMaterial) look.Shell.MaterialOverride = shellMaterial;
+                if (softenContact) shellMaterial.SetShaderParameter("radius", radius);
+            }
+            shellMaterial.SetShaderParameter("opacity", opacity);
+            shellMaterial.SetShaderParameter("screen_opacity", cameraOpacity);
             var localEye = new Vector3(cameraLocal.X, cameraLocal.Y, cameraLocal.Z);
-            look.ShellMaterial.SetShaderParameter("eye", localEye);
+            shellMaterial.SetShaderParameter("eye", localEye);
             if (look.Core.Visible && coreMaterial is not null)
             {
                 if (look.Core.MaterialOverride != coreMaterial) look.Core.MaterialOverride = coreMaterial;
@@ -234,7 +244,7 @@ public partial class NetworkView
         bool volume = SmokeVolumeOn;
         var coreMaterial = Material(_smokeCoreShader ??= new Shader { Code = SmokeCoreCode });
         var shellShader = volume ? (_smokeVolumeShader ??= new Shader { Code = SmokeVolumeCode })
-            : (_smokeShellShader ??= new Shader { Code = SmokeShellCode });
+            : (_smokeShellShader ??= new Shader { Code = SmokeShellCode.Replace("CONTACT_DEFINE", "") });
         var shellMaterial = Material(shellShader);
         if (volume) UseSmokeVolume(shellMaterial, cloud);
         coreMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
@@ -254,6 +264,15 @@ public partial class NetworkView
         if (volume)
             return new SmokeLook { Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, ShellMaterial = shellMaterial, Puffs = null, PuffDirections = [], PuffReach = [], PuffSize = [], PuffPhase = [] };
 
+        ShaderMaterial? contactMaterial = null;
+        if (SafeMode.Compatibility)
+        {
+            contactMaterial = Material(_smokeContactShader ??= new Shader
+            {
+                Code = SmokeShellCode.Replace("CONTACT_DEFINE", "#define SOFT_CONTACT 1"),
+            });
+            contactMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
+        }
         var coreFadeMaterial = Material(shellShader);
         coreFadeMaterial.SetShaderParameter("core_fraction", AddedEquipmentRules.SmokeCoreFraction);
         coreFadeMaterial.SetShaderParameter("core_fade", true);
@@ -287,7 +306,8 @@ public partial class NetworkView
         return new SmokeLook
         {
             Root = root, Core = core, Shell = shell, CoreMaterial = coreMaterial, CoreFadeMaterial = coreFadeMaterial,
-            ShellMaterial = shellMaterial, Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase,
+            ShellMaterial = shellMaterial, ContactMaterial = contactMaterial,
+            Puffs = puffs, PuffDirections = directions, PuffReach = reach, PuffSize = size, PuffPhase = phase,
         };
     }
 
@@ -344,6 +364,11 @@ public partial class NetworkView
         render_mode blend_mix, depth_draw_never, cull_front, unshaded;
         uniform float opacity = 1.0;
         uniform bool core_fade = false;
+        CONTACT_DEFINE
+        #ifdef SOFT_CONTACT
+        uniform sampler2D opaque_depth : hint_depth_texture, filter_nearest, repeat_disable;
+        uniform float radius;
+        #endif
         """ + "\n" + SmokeRayCode + "\n" + SmokeBlendCode + "\n" + SmokeNoiseCode + "\n" + """
         void fragment() {
             vec3 ray = normalize(local_pos - eye);
@@ -356,9 +381,12 @@ public partial class NetworkView
             float closest = along >= 0.0 ? sqrt(impact_squared) : length(eye);
             if (core_fade) {
                 if (impact_squared >= core_fraction * core_fraction || opaque_entry < 0.0) discard;
-            } else if (closest <= 2.0 * core_fraction - 1.0) {
-                discard; // Even the widest feather has no coverage this far inside the silhouette.
             }
+        #ifndef SOFT_CONTACT
+            else if (closest <= 2.0 * core_fraction - 1.0) {
+                discard; // The hardware-only feather is zero this far inside the silhouette.
+            }
+        #endif
 
             vec3 p = colour_sample(ray, along, outer_half);
             float density = density_noise(p);
@@ -366,8 +394,10 @@ public partial class NetworkView
             float inner = 2.0 * core_fraction - reach;
             // The same feather covers both sides of the core silhouette, even when a wall rejects
             // the core's depth. Fade it out toward the centre so near foreground stays visible.
-            float feather = smoothstep(inner, core_fraction, closest) * (1.0 - smoothstep(core_fraction, reach, closest));
+            float silhouette = 1.0 - smoothstep(core_fraction, reach, closest);
+            float feather = smoothstep(inner, core_fraction, closest) * silhouette;
             float entry = max(0.0, along - sqrt(max(0.0, reach * reach - impact_squared)));
+            mat4 local_to_clip = PROJECTION_MATRIX * (VIEW_MATRIX * MODEL_MATRIX);
             float alpha = alpha_before_overlay(opacity * feather);
             if (core_fade) {
                 // If the core entry passes depth, the nearer feather has passed too. Fill only its
@@ -377,10 +407,30 @@ public partial class NetworkView
                 alpha = (total_alpha - alpha) / (1.0 - alpha);
                 entry = opaque_entry;
             }
+            float live_depth = projected_depth(local_to_clip, eye + ray * entry);
+        #ifdef SOFT_CONTACT
+            if (!core_fade && silhouette > 0.0 && opaque_entry > entry) {
+                float surface_depth = texture(opaque_depth, SCREEN_UV).r;
+                float core_depth = projected_depth(local_to_clip, eye + ray * opaque_entry);
+                // Reversed Z puts nearer surfaces higher. Leave about two steps of 24-bit depth
+                // for equality with the core fade pass and fall back for invalid depth.
+                if (surface_depth > core_depth + 0.00000012 && surface_depth < 1.0) {
+                    vec4 view_hit = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, surface_depth * 2.0 - 1.0, 1.0);
+                    if (view_hit.w > 0.000001) {
+                        float surface = length(view_hit.xyz / view_hit.w) / radius;
+                        // Keep the near rim clear, then ramp to the core's colour and alpha at entry.
+                        float contact_start = mix(entry, opaque_entry, 0.66);
+                        float contact = smoothstep(contact_start, opaque_entry, surface);
+                        alpha = alpha_before_overlay(opacity * silhouette * contact);
+                        live_depth = surface_depth;
+                    }
+                }
+            }
+        #endif
             if (alpha <= 0.001) discard;
-            // Rasterize the far face for rays from within the rim and depth-test at the visible
-            // entry. Hardware clips to nearer surfaces without a depth texture or a depth write.
-            DEPTH = projected_depth(PROJECTION_MATRIX * (VIEW_MATRIX * MODEL_MATRIX), eye + ray * entry);
+            // Test at entry or at the clipped surface. Nearer geometry (including cut-outs
+            // missing from the snapshot) still rejects the fragment. Neither blend writes depth.
+            DEPTH = live_depth;
             ALBEDO = smoke_colour(p, density);
             ALPHA = alpha;
         }
