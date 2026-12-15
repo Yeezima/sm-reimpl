@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using SmClient.Customizer;
+using SmClient.Customizer.Model;
 using SmContent.Customization;
 
 namespace SmClient.FrontEnd;
@@ -426,6 +427,11 @@ public sealed partial class ChooseLoadoutPage : ConceptPanelPage
         var val = new Label { Name = "Value", MouseFilter = MouseFilterEnum.Ignore, Text = UiText.Value(p.Value), ClipText = true };
         float vx = x0 + capW;
         HostScreens.Place(val, new Rect2(vx, r.Position.Y, r.End.X - vx, r.Size.Y), UiText.Role.Row);
+        if (LoadoutRows.HasEquipmentFallback(p.Caption, p.Value))
+        {
+            PaintedButtons.FitSingleLine(val);
+            val.Position = new Vector2(vx, r.Position.Y + UiText.CentreOffset(val.GetThemeFont("font"), val.GetThemeFontSize("font_size")));
+        }
         val.AddThemeColorOverride("font_color", p.Empty ? UiText.Muted : UiText.Bone);
         _lines.AddChild(val);
     }

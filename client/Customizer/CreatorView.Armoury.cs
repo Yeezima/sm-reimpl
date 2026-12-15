@@ -298,6 +298,10 @@ public sealed partial class CreatorView
         var equipRow = equipSection.Rows.FirstOrDefault(r => r.Selected);
         string equip = equipRow?.Title ?? "NONE";
         bool equipEmpty = !UiSlice1.Old && !IsEmpty && equipSection.Selectable && equipSection.Rows.Any(r => r.Id.Length > 0) && equipRow is not { Id.Length: > 0 };   // an available equipment slot with nothing in it
+        string? equipIcon = _armIds.TryGetValue(equip.ToUpperInvariant(), out var eqId) ? "install:" + eqId : equipEmpty ? EmptySlotGlyphs.Equipment : null;
+        bool equipUnavailable = equipRow is not null && OpenClass?.Equipment is { } savedEquipment
+            && SmContent.CustomizationCatalog.ReservedAddedItems.ContainsKey(savedEquipment) && _catalog.IsForeignPick(savedEquipment, "equipment");
+        string equipValue = equipUnavailable ? equip + " " + UiText.Value(LoadoutRows.NotInBuild) : equip;
         // ui-slice1-build-1208 (owner): a perk slot with nothing chosen shows the pack's open four-point badge; the owner's No Perk icon stays for a stored pick that plays as no perk (another build's perk).
         string? PerkPicture(int i) { string? n = LoadoutRows.PerkShown(_catalog, options, OpenClass, i); return n is null ? "no-perk" : "install:" + (_catalog.Perks.Perk(n)?.Name ?? n); }
         bool PerkEmpty(int i) => !UiSlice1.Old && !OrkLoadout.IsOrk(Role) && LoadoutRows.PerkShown(_catalog, options, OpenClass, i, out bool foreignPerk) is null && !foreignPerk;   // the Ork Boy has no perk slots to fill: his keep today's look
@@ -316,11 +320,11 @@ public sealed partial class CreatorView
             new ArmTile(equip, equipRow is { Id.Length: > 0 } ? "install:" + equipRow.Id : equipEmpty ? EmptySlotGlyphs.Equipment : null, _step == Step.Equipment, () => Go(Step.Equipment, -1), equipEmpty),
             new ArmTile(Perk(0), PerkId(0), perks && _perkSlot == 0, () => Go(Step.Perks, 0), !IsEmpty && PerkEmpty(0)),
             new ArmTile(Perk(1), PerkId(1), perks && _perkSlot == 1, () => Go(Step.Perks, 1), !IsEmpty && PerkEmpty(1)),
-        ], IsEmpty ? null : ArmClassSlots(equip, equipEmpty, Perk, PerkId, PerkEmpty));
+        ], IsEmpty ? null : ArmClassSlots(equipValue, equipIcon, equipEmpty, Perk, PerkId, PerkEmpty));
     }
 
     /// <summary>The card per loadout slot of a class: each weapon section (primary, sidearm, melee, ...), the equipment, the two perks; a press opens that slot's choices in the right column.</summary>
-    List<ArmSlot> ArmClassSlots(string equip, bool equipEmpty, Func<int, string> perk, Func<int, string?> perkId, Func<int, bool> perkEmpty)
+    List<ArmSlot> ArmClassSlots(string equipValue, string? equipIcon, bool equipEmpty, Func<int, string> perk, Func<int, string?> perkId, Func<int, bool> perkEmpty)
     {
         var slots = new List<ArmSlot>();
         void Pick(Step step, int perkSlot) { _step = step; if (perkSlot >= 0) _perkSlot = perkSlot; _armPicking = true; Refresh(focusList: true); }
@@ -333,7 +337,7 @@ public sealed partial class CreatorView
             bool fixedNone = !UiSlice1.Old && !section.Selectable && sel is { Id.Length: 0 };   // classic-ui-m2 (board 10): the jump pack classes' primary, fixed at None: the padlock
             slots.Add(new ArmSlot(heading, sel?.Title ?? "NONE", sel is { Id.Length: > 0 } ? "install:" + sel.Id : empty ? EmptySlotGlyphs.ForSection(section.Key) : fixedNone ? FixedNoneGlyph : null, () => Pick(Step.Weapons, -1), empty));
         }
-        slots.Add(new ArmSlot("EQUIPMENT", equip, _armIds.TryGetValue(equip.ToUpperInvariant(), out var eqId) ? "install:" + eqId : equipEmpty ? EmptySlotGlyphs.Equipment : null, () => Pick(Step.Equipment, -1), equipEmpty));
+        slots.Add(new ArmSlot("EQUIPMENT", equipValue, equipIcon, () => Pick(Step.Equipment, -1), equipEmpty));
         slots.Add(new ArmSlot("PERK 1", perk(0), perkId(0), () => Pick(Step.Perks, 0), perkEmpty(0)));
         slots.Add(new ArmSlot("PERK 2", perk(1), perkId(1), () => Pick(Step.Perks, 1), perkEmpty(1)));
         return slots;
@@ -712,7 +716,11 @@ public sealed partial class CreatorView
             ArmLabel(cap, ArmTileSize * 0.75f, s, UiText.Old ? new Color(0.97f, 0.82f, 0.4f) : UiText.HeaderGold); if (!UiText.Old) cap.AddThemeFontOverride("font", UiText.HeadFont);   /* classic-ui-1210 M1: a card's caption is the ramp's tag (Oswald capitals) */
             cap.Position = new Vector2(ArmCardTextX(k), 4f) * s; cap.Size = new Vector2(ArmCardTextW(k), 8f) * s; b.AddChild(cap); slotCaps.Add((cap, cap.Text, cap.Size.X));   /* under the card top bevel */
             var val = new Label { Text = UiText.Value(slot.Value), MouseFilter = MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.Word, ClipText = true, VerticalAlignment = VerticalAlignment.Center };
-            ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, slot.Empty ? ArmEmptyInk : ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val); slotVals.Add((val, val.Text, val.Size.X));   // caption above, the value centred in the rest, at every card count
+            ArmLabel(val, k < 0.85f ? ArmTileSize : ArmNameSize, s, slot.Empty ? ArmEmptyInk : ArmLight); val.Position = new Vector2(ArmCardTextX(k), 12f) * s; val.Size = new Vector2(ArmCardTextW(k), 67f * k - 15f) * s; b.AddChild(val);   // caption above, the value centred in the rest, at every card count
+            if (LoadoutRows.HasEquipmentFallback(slot.Slot, slot.Value))
+                PaintedButtons.FitSingleLine(val);
+            else
+                slotVals.Add((val, val.Text, val.Size.X));
             if (k < 0.85f && !UiSlice1.Old) compact.Add((cap, val));   // ui-slice1-build-1208 (plate 2): a shrunk card keeps both lines inside its inner bevel (placed once the sizes are shared)
             if (ArmIcon(slot.Icon, EngravedGlyphs.For(slot.Slot)) is { } tex) { var ic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, Modulate = ArmInk(tex) }; ArmFitPicture(ic, new Rect2(new Vector2(8f * s * k, 67f * s * k * 0.1f), new Vector2(62f * s * k, 67f * s * k * 0.8f))); b.AddChild(ic); ArmShadow(ic, s); }
             _armSlotList.AddChild(b);

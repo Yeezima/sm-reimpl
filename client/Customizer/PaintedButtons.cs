@@ -177,6 +177,17 @@ public static partial class PaintedButtons
         l.AutowrapMode = wrap ? TextServer.AutowrapMode.Word : TextServer.AutowrapMode.Off;
     }
 
+    /// <summary>Fits a label inside its existing rectangle without wrapping or changing the sizes of its siblings.</summary>
+    internal static void FitSingleLine(Label label)
+    {
+        if (label.Size.X <= 0f) return;
+        var font = label.GetThemeFont("font");
+        int size = label.GetThemeFontSize("font_size");
+        while (size > 1 && font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, size).X > label.Size.X) size--;
+        label.AddThemeFontSizeOverride("font_size", size);
+        label.AutowrapMode = TextServer.AutowrapMode.Off;
+    }
+
     /// <summary>The focus ring: a thin gold outline over the plate.</summary>
     public static StyleBoxFlat Ring(float s, float grow = 1.2f) => new()
     {

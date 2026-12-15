@@ -16,11 +16,13 @@ public sealed partial class UiSelfTest
     {
         if (_services.Session is not { } session || _services.Catalog is not { } catalog || _front.Creator is not { } creator) return;
         const int wv = 8, plain = 9, jump = 10;   // scratch slots, dropped again at the end (Revert)
+        const string smoke = "sr_mp_eq_smoke_grenade";
         try
         {
             session.Edit(p => LoadoutEdits.Create(p, wv, "tactical", catalog).Profile);
             session.Edit(p => LoadoutEdits.SetPerk(p, wv, 1, SmSim.Loadouts.SecondWeaponPerk, catalog).Profile);
-            session.Edit(p => LoadoutEdits.Create(p, plain, "tactical", catalog).Profile);
+            var tactical = LoadoutEdits.New(plain, "tactical", catalog) with { Equipment = smoke };
+            session.Edit(p => p with { Classes = p.Classes.Where(c => c.Slot != plain).Append(tactical).OrderBy(c => c.Slot).ToList() });
             session.Edit(p => LoadoutEdits.Create(p, jump, "assault", catalog).Profile);
             var savedBefore = session.Saved; var openBefore = creator.Open;
             var page = _front.ShowChooseLoadoutDemo();
@@ -50,6 +52,18 @@ public sealed partial class UiSelfTest
             var p2 = page.Preview?.Perks.ElementAtOrDefault(1);
             Check("choose loadout: a Tactical without it has no SECOND PRIMARY line and its unassigned PERK 2 shows the \"?\" and No Perk", page.Preview is { } pp && pp.Wargear.All(l => !l.Caption.StartsWith("SECOND", StringComparison.Ordinal))
                 && p2 is { Empty: true } && p2.Icon == ConceptArt.Get(EmptySlotGlyphs.Perk), $"{p2?.Value} {p2?.Empty}");
+            var defaultEquipment = creator.PreviewOf(Selection.DefaultFor("tactical")).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT");
+            var equipment = page.Preview?.Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT");
+            bool smokeOffered = catalog.Perks.Offered("tactical", "equipment", smoke) is not null;
+            string equipmentValue = smokeOffered ? "Smoke Grenades" : defaultEquipment?.Value + " (not in this build)";
+            var chooserValue = page.FindChild("PreviewLines", true, false)?.GetChildren().OfType<Label>()
+                .FirstOrDefault(l => l.Text == UiText.Value(equipmentValue));
+            Check("choose loadout equipment: a stored smoke pick shows its offered item or the marked class default with its icon",
+                defaultEquipment is not null && !defaultEquipment.Value.EndsWith("(not in this build)", StringComparison.OrdinalIgnoreCase)
+                && equipment is { Empty: false, Icon: not null } && UiText.SameText(equipment.Value, equipmentValue)
+                && (smokeOffered || equipment.Icon == defaultEquipment.Icon)
+                && chooserValue is not null && (page.Size.X < 1200f || FitsEquipmentValue(chooserValue)),
+                equipment?.Value ?? "no equipment preview");
             page.Select(Selection.CustomSlot(jump)); await Frames(2);
             Check("choose loadout: the Assault's fixed None primary is left out (board 06: sidearm, melee, equipment)", page.Preview is { } pa && pa.Wargear.All(l => !l.Value.StartsWith("None", StringComparison.OrdinalIgnoreCase)) && pa.Wargear.Count == 3,
                 string.Join(" | ", page.Preview?.Wargear.Select(l => l.Caption) ?? []));
@@ -139,6 +153,17 @@ public sealed partial class UiSelfTest
                     return lines.Length <= 2 && c.AutowrapMode == TextServer.AutowrapMode.Off && (widest <= room + 0.5f || c.TextOverrunBehavior == TextServer.OverrunBehavior.TrimEllipsis) ? "" : $"{c.Text.Replace('\n', '/')}: {lines.Length} lines, {widest:0} in {room:0}";
                 }
                 Check("armoury SLOTS: every chip reads in two lines at most, inside its plate (no third line)", chips.Count >= 10 && chips.All(c => ChipProblem(c) == ""), string.Join("; ", chips.Select(ChipProblem).Where(x => x != "")));
+                creator.OpenSelection(Selection.CustomSlot(plain));
+                await Frames(8);
+                var card = FindButton(creator, b => b.Name.ToString().StartsWith("ArmSlot", StringComparison.Ordinal)
+                    && b.Text.StartsWith("EQUIPMENT:", StringComparison.Ordinal));
+                var cardValue = card?.GetChildren().OfType<Label>().FirstOrDefault(l => l.Text == UiText.Value(equipmentValue));
+                var previewIcon = creator.PreviewOf(Selection.CustomSlot(plain)).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT")?.Icon;
+                Check("armoury SLOTS equipment: the stored smoke pick keeps the matching caption and icon",
+                    cardValue is not null && (creator.Size.X < 1200f || FitsEquipmentValue(cardValue))
+                    && card?.GetChildren().OfType<TextureRect>().FirstOrDefault()?.Texture is { } cardIcon && cardIcon == previewIcon
+                    && session.Working.ClassAt(plain)?.Equipment == smoke && ReferenceEquals(session.Saved, savedBefore),
+                    card?.Text ?? "no equipment card");
             }
         }
         finally
@@ -149,4 +174,7 @@ public sealed partial class UiSelfTest
             await Frames(4);
         }
     }
+
+    static bool FitsEquipmentValue(Label value) => value.GetThemeFont("font")
+        .GetStringSize(value.Text, HorizontalAlignment.Left, -1, value.GetThemeFontSize("font_size")).X <= value.Size.X + 0.5f;
 }
