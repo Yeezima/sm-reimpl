@@ -56,16 +56,27 @@ public static class UiType
     public static void ApplyWindow(Window window)
     {
         var size = window.Size;
-        if (size.X < 8 || size.Y < 8) return;
-        float raw = Mathf.Min(size.X / (float)UiKit.VirtualWidth, size.Y / (float)UiKit.VirtualHeight);
-        float w = SnapScale(raw);
-        // Never leave the pages less than 94 % of the 1920 x 1080 space they are laid out for.
-        while (w > 0.5f && (size.X / w < UiKit.VirtualWidth * 0.94f || size.Y / w < UiKit.VirtualHeight * 0.94f)) w -= 1f / 6f;
-        var virt = new Vector2I(Mathf.RoundToInt(size.X / w), Mathf.RoundToInt(size.Y / w));
-        if (window.ContentScaleMode != Window.ContentScaleModeEnum.CanvasItems) window.ContentScaleMode = Window.ContentScaleModeEnum.CanvasItems;
+        bool usableSize = size.X >= 8 && size.Y >= 8;
+        bool active = window.ContentScaleMode == Window.ContentScaleModeEnum.CanvasItems;
+        if (!usableSize && active) return;   // Keep the menu's scale until a real resize arrives.
+
+        var contentSize = usableSize ? SnappedContentSize(size) : new Vector2I(UiKit.VirtualWidth, UiKit.VirtualHeight);
+        // Set the final size and aspect before enabling stretch on a live match viewport.
         if (window.ContentScaleAspect != Window.ContentScaleAspectEnum.Expand) window.ContentScaleAspect = Window.ContentScaleAspectEnum.Expand;
-        if (window.ContentScaleSize != virt) window.ContentScaleSize = virt;
-        window.Snap2DTransformsToPixel = true; window.Snap2DVerticesToPixel = true;
+        if (window.ContentScaleSize != contentSize) window.ContentScaleSize = contentSize;
+        if (!active) window.ContentScaleMode = Window.ContentScaleModeEnum.CanvasItems;
+        if (!usableSize) return;
+        if (!window.Snap2DTransformsToPixel) window.Snap2DTransformsToPixel = true;
+        if (!window.Snap2DVerticesToPixel) window.Snap2DVerticesToPixel = true;
+    }
+
+    static Vector2I SnappedContentSize(Vector2I size)
+    {
+        float raw = Mathf.Min(size.X / (float)UiKit.VirtualWidth, size.Y / (float)UiKit.VirtualHeight);
+        float scale = SnapScale(raw);
+        // Never leave the pages less than 94 % of the 1920 x 1080 space they are laid out for.
+        while (scale > 0.5f && (size.X / scale < UiKit.VirtualWidth * 0.94f || size.Y / scale < UiKit.VirtualHeight * 0.94f)) scale -= 1f / 6f;
+        return new Vector2I(Mathf.RoundToInt(size.X / scale), Mathf.RoundToInt(size.Y / scale));
     }
 
     /// <summary>The menus give the window back (a match draws in window pixels, the HUD's snapping is its own).</summary>
