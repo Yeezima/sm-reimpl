@@ -283,6 +283,43 @@ public class ClassicStimsTests(ITestOutputHelper output)
         Assert.Null(wearer.ConfirmedClassicStim);
     }
 
+    [Fact]
+    public void Overlapping_classic_effects_keep_separate_deadlines_before_drawing_after_a_hitch()
+    {
+        var config = Extended;
+        var world = Arena(config, perk: 0);   // Favor of the Armory, two charges
+        void Step(InputButtons buttons = InputButtons.None) => world.Step(id => new PlayerInput(world.Tick, 0, 0, 0, id == 1 ? buttons : InputButtons.None));
+        ClassicStimActivation Consume()
+        {
+            int before = world.Players[1].Grenades;
+            Step(InputButtons.Grenade);
+            for (int i = 0; i < 20 && world.Players[1].Grenades == before; i++) Step();
+            Assert.Equal(before - 1, world.Players[1].Grenades);
+            return Assert.IsType<ClassicStimActivation>(ClassicStimActivation.Observe(config, world.Players[1], world.Tick, null));
+        }
+
+        Assert.Equal(2, world.Players[1].Grenades);
+        var first = Consume();
+        while (world.Tick < first.Tick + 185) Step();
+        var second = Consume();
+        Assert.Equal(195u, second.Tick - first.Tick);   // 6.5 s, still within the first 10 s effect
+        while (world.Tick < first.Tick + 225) Step();
+        Assert.Equal(2.5f, first.RemainingAt(world.Tick, Dt), 4);
+        Assert.Equal(9f, second.RemainingAt(world.Tick, Dt), 4);
+
+        // The simulation advances to 10.5 s, but the effects render just 0.1 s more from their previous ages (7.5 s and 1.0 s).
+        double firstDrawAge = 7.6, secondDrawAge = 1.1;
+        Assert.True(firstDrawAge <= first.EffectLifeBeforeDraw(first.Tick + 299, Dt, firstDrawAge, first.Lifetime));
+        while (world.Tick < first.Tick + 315) Step();
+        double wrongSharedLife = second.EffectLifeBeforeDraw(world.Tick, Dt, firstDrawAge, first.Lifetime);
+        Assert.True(firstDrawAge <= wrongSharedLife);   // using B's deadline would still draw A on this frame
+        Assert.True(firstDrawAge > first.EffectLifeBeforeDraw(world.Tick, Dt, firstDrawAge, first.Lifetime));
+        double secondLife = second.EffectLifeBeforeDraw(world.Tick, Dt, secondDrawAge, second.Lifetime);
+        Assert.Equal(7.1, secondLife, 4);
+        Assert.True(secondDrawAge <= secondLife);
+        Assert.True(secondDrawAge > second.EffectLifeBeforeDraw(second.Tick + 300, Dt, secondDrawAge, secondLife));
+    }
+
     [ContentProfileTests.InstallFact]
     public void On_the_install_Extended_stims_last_10_and_12_s_faithful_and_Warfront_as_the_data()
     {
