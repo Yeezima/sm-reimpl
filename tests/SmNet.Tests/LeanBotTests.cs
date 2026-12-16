@@ -15,6 +15,7 @@ public class LeanBotTests
 
     [Theory]
     [InlineData("--bot-grenade-hold-ticks")]
+    [InlineData("--bot-grenade-hold-continuous")]
     [InlineData("--smoke-clear-probe")]
     public void Smoke_fixture_aids_keep_headless_bots_lean(string aid)
     {

@@ -110,6 +110,7 @@
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">
     <Compile Include="..\..\client\Extras\AddedEquipment\AddedEquipmentTimeline.cs" Link="ClientAddedEquipment\AddedEquipmentTimeline.cs" />
+    <Compile Include="..\..\client\Extras\AddedEquipment\Smoke\SmokeDemoTrigger.cs" Link="ClientAddedEquipment\SmokeDemoTrigger.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(SmExtras)' == 'true'">
