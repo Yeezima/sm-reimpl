@@ -200,6 +200,111 @@ public class StealthTests
         }
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public void Readout_bars_exclude_hidden_enemies_and_restore_them_at_expiry(byte perkChoice, bool mixed)
+    {
+        var basis = NetConfig;
+        var config = basis with
+        {
+            Perks =
+            [
+                new PerkSpec(Loadouts.TacticalReadoutPerk, null, PerkKind.Class, 1),
+                new PerkSpec(Loadouts.SignumLinkPerk, null, PerkKind.Class, 1),
+            ],
+            Classes = [.. basis.Classes.Select(loadout => loadout with { PerkChoices = [0, 1], DefaultPerk = -1 })],
+        };
+        List<(int Connection, EnemyBars Bars)> packets = [];
+        var h = new Harness(LinkConditions.Perfect, 7, 0, config,
+            new ServerOptions { Match = new MatchRules { HonorSideRequests = true } },
+            wrapServer: transport => new ReadoutTap(transport, packets));
+        var hider = h.AddClient(nonce: 601, options: new ClientOptions { RequestedClass = 0, RequestedSide = Team.SpaceMarines });
+        var reader = h.AddClient(nonce: 602, options: new ClientOptions { RequestedClass = 1, RequestedSide = Team.Chaos, RequestedPerk1 = perkChoice });
+        var plain = h.AddClient(nonce: 603, options: new ClientOptions { RequestedClass = 1, RequestedSide = Team.Chaos });
+        var reference = mixed
+            ? h.AddClient(nonce: 604, options: new ClientOptions { RequestedClass = 0, RequestedSide = Team.SpaceMarines })
+            : null;
+
+        h.Run(TimeSpan.FromSeconds(1));
+        Assert.All(h.Clients, client => Assert.Equal(ClientStatus.Connected, client.Status));
+        var world = h.Server.World;
+        int hiddenId = hider.PlayerId;
+        int readerConnection = h.Clients.IndexOf(reader);
+        string perk = perkChoice == 0 ? Loadouts.TacticalReadoutPerk : Loadouts.SignumLinkPerk;
+        Assert.True(Loadouts.HasPerk(config, world.Players[reader.PlayerId], perk));
+        Assert.False(Loadouts.ShowsEnemyBars(config, world.Players[plain.PlayerId]));
+        Assert.True(World.Hostile(world.Players[hiddenId].Team, world.Players[reader.PlayerId].Team));
+        Assert.Equal(world.Players[reader.PlayerId].Team, world.Players[plain.PlayerId].Team);
+        if (reference is not null)
+            Assert.Equal(world.Players[hiddenId].Team, world.Players[reference.PlayerId].Team);
+
+        int[] visibleIds = reference is null ? [hiddenId] : [hiddenId, reference.PlayerId];
+        int[] activeIds = reference is null ? [] : [reference.PlayerId];
+        void VerifyPackets(uint firstTick, uint lastTick, int[] expected)
+        {
+            Assert.All(packets, packet => Assert.Equal(readerConnection, packet.Connection));
+            var dueTicks = Enumerable.Range(0, (int)(lastTick - firstTick + 1))
+                .Select(offset => firstTick + (uint)offset).Where(tick => tick % GameServer.BarsInterval == 0);
+            var delivered = packets.Select(packet => packet.Bars)
+                .Where(bars => bars.ServerTick >= firstTick && bars.ServerTick <= lastTick).ToArray();
+            Assert.NotEmpty(delivered);
+            Assert.Equal(dueTicks, delivered.Select(bars => bars.ServerTick));
+            Assert.All(delivered, bars => Assert.Equal(expected, bars.Entries.Select(entry => entry.PlayerId)));
+        }
+
+        void VerifyReadout(uint firstTick, int[] expected)
+        {
+            VerifyPackets(firstTick, world.Tick, expected);
+            Assert.True(reader.HasEnemyBars);   // a fresh empty message keeps eligibility but clears the old entries
+            foreach (int target in visibleIds)
+            {
+                var bar = reader.EnemyBarFor(target);
+                if (expected.Contains(target)) Assert.NotNull(bar);
+                else Assert.Null(bar);
+            }
+            Assert.False(plain.HasEnemyBars);
+        }
+
+        VerifyReadout(world.Tick - 12, visibleIds);
+        Assert.True(reader.ViewAt(reader.LatestSnapshotTick)!.ContainsKey(hiddenId));
+
+        h.Run(TimeSpan.FromMilliseconds(70), (i, tick) => new PlayerInput(tick, 0, 0, 0,
+            i == 0 ? InputButtons.Grenade : InputButtons.None));
+        h.Run(TimeSpan.FromMilliseconds(700));
+        var field = world.StealthFields[hiddenId];
+        Assert.InRange(world.Tick, field.StartTick, field.EndTick - 1);
+        foreach (var enemy in new[] { reader, plain })
+        {
+            var snapshot = enemy.ViewAt(enemy.LatestSnapshotTick)!;
+            Assert.False(snapshot.ContainsKey(hiddenId));
+            if (reference is not null) Assert.True(snapshot.ContainsKey(reference.PlayerId));
+        }
+        VerifyReadout(field.StartTick, activeIds);
+
+        h.Run(TimeSpan.FromSeconds(8));
+        Assert.False(world.Stealthed(hiddenId));
+        Assert.True(reader.ViewAt(reader.LatestSnapshotTick)!.ContainsKey(hiddenId));
+        VerifyPackets(field.StartTick, field.EndTick - 1, activeIds);
+        VerifyReadout(field.EndTick, visibleIds);
+    }
+
+    sealed class ReadoutTap(IServerTransport inner, List<(int Connection, EnemyBars Bars)> packets) : IServerTransport
+    {
+        public void Send(int connection, byte[] packet)
+        {
+            if (Protocol.Read(packet) is EnemyBars bars)
+                packets.Add((connection, bars));
+            inner.Send(connection, packet);
+        }
+
+        public bool TryReceive(out int connection, out byte[] packet) => inner.TryReceive(out connection, out packet);
+        public void Disconnect(int connection) => inner.Disconnect(connection);
+        public void Pin(int connection) => inner.Pin(connection);
+    }
+
     static SimConfig NetConfig => Extended() with { Classes = [.. Extended().Classes.Select(k => k with { EquipmentChoices = [StealthItem] })] };
 
     [Fact]

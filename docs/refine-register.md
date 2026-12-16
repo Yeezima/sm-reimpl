@@ -28,7 +28,7 @@ Rows read from the install with high confidence and no such wording are not tagg
 
 ## Summary
 
-Scanned 5366 spec table rows: **4085 tagged**, 829 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1009 rows of the changes document.
+Scanned 5367 spec table rows: **4086 tagged**, 829 not tagged (read from data with high confidence), 452 in the appendix (test aids, capture tooling, engineering), 0 malformed (not classified). Part C lists 1010 rows of the changes document.
 
 | Area | Tagged rows | by kind | by confidence | by notes | by section text |
 |---|---:|---:|---:|---:|---:|
@@ -51,15 +51,15 @@ Scanned 5366 spec table rows: **4085 tagged**, 829 not tagged (read from data wi
 | Lighting and rendering | 29 | 22 | 11 | 20 | 0 |
 | Networking and render smoothing | 164 | 152 | 31 | 95 | 7 |
 | Core simulation (provisional values) | 919 | 872 | 678 | 242 | 1 |
-| General game design | 506 | 500 | 189 | 160 | 0 |
+| General game design | 507 | 501 | 189 | 160 | 0 |
 | Ork faction | 318 | 294 | 196 | 78 | 0 |
-| **All areas** | **4085** | 3747 | 2696 | 1217 | 37 |
+| **All areas** | **4086** | 3748 | 2696 | 1217 | 37 |
 
 A row can fire several rules, so the right-hand columns add up to more than the tagged count.
 
 | Reason | Rows |
 |---|---:|
-| kind: ours | 2799 |
+| kind: ours | 2800 |
 | confidence: medium | 1371 |
 | confidence: low | 1205 |
 | notes: ours | 520 |
@@ -5380,7 +5380,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-98A893CB` | Picker protection | while an offer stands the player is invulnerable and their input is dropped, others play on; it ends on a valid pick, after **40 s** (the server takes card 1; owner 2026-11-23, card 2: "double the time limit to select a card", was 20 s) or when the player… (s) | notes: ours | owner (protection; 2026-11-23 the doubling); the former 20 s ours | Picker protection: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: while an offer stands the player is invulnerable and their input is… | ☐ |
 | `R-2024CBEF` | Hard base | `OrkHealthBase` and `OrkDamageBase`, 1.0: the one knob for "hard" (owner answer 8) (multiplier) | kind: estimate; confidence: low; notes: ours | owner (hard, solo must play well, a squad needs teamwork); the value ours | Hard base: compare with SM1 by feel or video. Ours: OrkHealthBase and OrkDamageBase, 1.0: the one knob for "hard" (owner… | ☐ |
 
-### General game design (506)
+### General game design (507)
 
 *Spec section: Known behavior (public, unverified)*
 
@@ -5970,6 +5970,7 @@ A row can fire several rules, so the right-hand columns add up to more than the 
 | `R-2F060768` | What ends it | its 8 s; death; a round's start; the start of an attack: a shot or launched projectile, a weapon charge starting, a melee strike starting (a new combo step or the same step again, light or heavy), the bull rush or jump pack's dash attack starting, a ground… | kind: ours; confidence: medium | owner card; brief; plan Q4 | What ends it: compare with SM1 by feel or video. Ours: its 8 s; death; a round's start; the start of an attack: a shot or… | ☐ |
 | `R-0B836B65` | Kill reset | an enemy kill (not a suicide or team kill) within **8** s of the latest field's start (both ends in) makes the item ready at once (cooldown 0, count 1) on the next tick, once per field, and ends the field if it still runs (an attack usually ended it already) (s) | kind: ours | owner: "the cooldown is refreshed if the player gets a kill within 8 seconds of activating"; card 2026-12-14 "Reset ends the field"… | Kill reset: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: an enemy kill (not a suicide or team kill) within 8 s of the latest… | ☐ |
 | `R-12BCDEDB` | Hidden from enemies | while the field lasts the server leaves his record out of every enemy's snapshot (an enemy client or bot has nothing of him to draw, hear, tag or aim at); he, his allies and spectators keep it. Kept for everyone: hits on him, the kill feed, the scoreboard… | kind: ours | brief; plan "cheat resistance", Q8 | Hidden from enemies: compare with SM1 by feel or video. Ours: while the field lasts the server leaves his record out of every… | ☐ |
+| `R-B0056FA6` | Enemy readout | Tactical Readout and Signum Link omit a stealthed opponent's ID, health and armour from each scheduled protocol 44 update. The server sends visible opponents or an empty list at the existing cadence. The usual eligibility and geometric visibility rules apply… | kind: ours | stims-1213 approved enemy visibility rule, E6 | Enemy readout: compare with SM1 by feel or video. Ours: Tactical Readout and Signum Link omit a stealthed opponent's ID… | ☐ |
 | `R-B753239B` | Stealth list | envelope tag 54 kind 1 to each player: the stealthed players he may know of (himself and his allies) with their end ticks; on every change, at **1** Hz while not empty, its change to empty in **3** consecutive messages; enemies never get it (Hz, count) | kind: ours | plan | Stealth list: compare with SM1 by feel or video. Ours: envelope tag 54 kind 1 to each player: the stealthed players he may… | ☐ |
 | `R-672C7506` | Activation flash | kind 4 to every client in **3** consecutive messages: who, where, the tick; every client draws a pale blue fresnel sphere at chest height growing from 0.8 to 2.2 m over **0.6** s while it fades, and plays a generated 0.7 s shimmer (a noise band sliding down… (m, s, Hz, dB) | kind: ours; confidence: low | lead ruling (enemies see the shimmer); plan Q5; the look ours | Activation flash: compare with SM1 by feel or video. Ours: kind 4 to every client in 3 consecutive messages: who, where, the… | ☐ |
 | `R-82D324C1` | Allies' and own look | Own model at **0.50** opacity plus a **0.10** rim. Allies see **0.04** opacity plus a **0.21** rim, up to **0.25** at grazing angles. Includes armour, weapons and packs. Allies keep name tags. Own cool tint RGB (0.55, 0.75, 1.0), opacity 0.08 at the centre to… (0..1) | kind: ours; notes: provisional | Dec 13 owner card on self and ally visibility | Allies' and own look: compare with SM1 by feel or video. Ours: Own model at 0.50 opacity plus a 0.10 rim. Allies see 0.04 opacity… | ☐ |
@@ -6987,6 +6988,7 @@ Rows of `docs/changes-from-original.md`: the owner's deliberate changes, our cho
 | `C-870171CD` | The smoke grenade's cloud (T3): made at the detonation, grows, stays opaque, thins and goes; at most 16 | owner-approved 9 m diameter in smoke brief v2 | 9 m across, 1.2 m up, grows 1 s, opaque to 14 s, gone at 15 s | "Cloud made", "Cloud size", "Cloud opacity", "Cloud cleared" | The smoke grenade's cloud: made at the detonation, grows…: compare with SM1 by feel or video. Ours: owner-approved 9 m diameter in smoke brief v2. | ☐ |
 | `C-7541EDC3` | Smoke blocks sight: bots cannot see or shoot through it, an aimed enemy behind it gets no red crosshair, name or bar; shots, blasts, the blind grenade and the snapshots unchanged | the owner's ("completely stops anyone from seeing through it"); what it blocks and the core rules ours | core 0.85 of the radius, to 14.5 s, 1.5 m arm's length | "Sight core", "What it blocks" | Smoke blocks sight: bots cannot see or shoot through it, an…: compare with SM1 by feel or video. Ours: the owner's ("completely stops anyone from seeing through it"); what… | ☐ |
 | `C-78C2C75C` | The smoke grenade's detonation: no frag blast or sound, a generated pop and hiss; the cloud's look generated (no install smoke texture yet) | ours (placeholder demonstration) | 2.8 s pop and hiss; opaque depth-writing core, rolling Forward+ volume, Compatibility shell and puffs, grey screen inside | "Detonation look and sound", "Cloud look" | The smoke grenade's detonation: no frag blast or sound, a…: compare with SM1 by listening A/B at the same distance and state. Ours: ours (placeholder demonstration). | ☐ |
+| `C-FCB9FF57` | Enemy readout during stealth (T4 E6) | stims-1213 enemy visibility rule | Classic Extended omits an active stealthed enemy from Tactical Readout and Signum Link messages. Visible enemies and updates with no entries still travel on schedule | "Enemy readout" | Enemy readout during stealth: compare with SM1 by feel or video. Ours: stims-1213 enemy visibility rule. | ☐ |
 | `C-84AA900B` | The stealth field (T4): 8 s from the release, 30 s cooldown, ready again on an enemy kill within 8 s; ended by any attack start, not by equipment, reload, switch, sprint, jump, pickup or damage | the owner's (times, the kill reset, "attacking ends it", "using equipment does not"); the list of attacks ours | 8 s, 30 s, 8 s window | "Activation", "What ends it", "Charge back", "Kill reset" | The stealth field: 8 s from the release, 30 s cooldown…: compare with SM1 by feel and frame-counted video (a stopwatch for long timers). Ours: the owner's (times, the kill reset, "attacking ends it", "using… | ☐ |
 | `C-66DE389D` | A stealthed player is left out of his enemies' snapshots; allies and spectators keep him; enemies see only the activation shimmer | the brief (server-side hiding); the shimmer the lead's ruling | for the whole field (8 s at most) | "Hidden from enemies", "Activation flash" | A stealthed player is left out of his enemies' snapshots…: compare with SM1 by feel or video. Ours: the brief (server-side hiding); the shimmer the lead's ruling. | ☐ |
 | `C-FD24E3CA` | The stealth looks (ally/own ghost at 0.82 transparency, own cool tint, the shimmer and its sound) | ours (placeholder demonstration) | see spec | "Allies' and own look", "Activation flash" | The stealth looks (ally/own ghost at 0.82 transparency, own…: compare with SM1 by listening A/B at the same distance and state. Ours: ours (placeholder demonstration). | ☐ |

@@ -43,7 +43,12 @@ public sealed partial class GameServer
         StealthRecordsHidden += hide;
     }
 
-    /// <summary>Whether <paramref name="record"/> is left out of <paramref name="me"/>'s snapshot: a stealthed enemy.</summary>
+    partial void ExtrasEnemyBarHidden(in PlayerState viewer, in PlayerState subject, ref bool hidden)
+    {
+        if (AddedEquipmentOn && Hidden(World, viewer, subject)) hidden = true;
+    }
+
+    /// <summary>Whether <paramref name="record"/> is a stealthed enemy of <paramref name="me"/>.</summary>
     static bool Hidden(World w, in PlayerState me, in PlayerState record) =>
         record.PlayerId != me.PlayerId && w.Stealthed(record.PlayerId) && World.Hostile(me.Team, record.Team);
 

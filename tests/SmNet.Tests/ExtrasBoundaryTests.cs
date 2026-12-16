@@ -113,6 +113,7 @@ public class ExtrasBoundaryTests
         ("src/SmSim/Simulation.cs", "ExtrasPlayerInput"),          // World.ExtrasPlayerInput(int, ref PlayerInput, ref bool handled), before Step asks for a player's input (the AI Marines have no client)
         ("src/SmServer/GameServer.cs", "ExtrasGeneratedMap"),      // static GameServer.ExtrasGeneratedMap(ContentExtras, string, ref string?, ref GameMap?, ref string?), in GeneratedMap, which Program.cs calls (tfw_war, composed from the install)
         ("src/SmServer/GameServer.cs", "ExtrasPlayerName"),        // GameServer.ExtrasPlayerName(int, ref string), in ScoreboardOf (the AI Marines' names)
+        ("src/SmServer/GameServer.Bars.cs", "ExtrasEnemyBarHidden"),   // AddedEquipment/Stealth: the bars channel uses the snapshot visibility rule
         ("src/SmServer/GameServer.cs", "ExtrasSnapshotRecords"),   // GameServer.ExtrasSnapshotRecords(int, Vector3, ref PlayerState[], ref int), in SendSnapshotTo (protocol 94): Warfront orders a crowded snapshot and sends its AI Marines lean
         ("src/SmServer/GameServer.cs", "ExtrasScoreRank"),         // GameServer.ExtrasScoreRank(int, ref int), in ScoreboardOf (protocol 94): Warfront's drop pod Marines' rows last
         ("src/SmServer/GameServer.cs", "ExtrasCustomMap"),         // static GameServer.ExtrasCustomMap(string, ref string?, ref GameMap?, ref string?), a Mapmaker .smmap loaded for --custom-map or a cm_ map name (SmMapmaker, Extras only)
