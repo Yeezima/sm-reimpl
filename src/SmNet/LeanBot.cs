@@ -151,7 +151,7 @@ public static class LeanBot
         // player feel item 2 test aids (2026-11-30): the trace (also of a remote marine) and the sweep only steer or log, so on their own they keep a bot lean. Every item 2 gate run also gave
         // --bot-gait, a presentation aid, so those runs loaded everything (review I3, 2026-12-01: an earlier note here called them lean bots).
         "feel-trace", "feel-trace-remote", "strafe-stop-sweep",
-        "bot-grenade-demo", "bot-grenade-hold-ticks",   // grenade capture input only
+        "bot-grenade-demo", "bot-grenade-hold-ticks", "bot-grenade-hold-continuous",   // grenade capture input only
         "smoke-clear-probe" };   // observes an existing rendered view; a lean bot still skips presentation
 
     /// <summary>A flag name that reads like a test aid (a probe, log, trace, capture, sweep, test, screenshot, wait or demo): each must be classified (tested).</summary>

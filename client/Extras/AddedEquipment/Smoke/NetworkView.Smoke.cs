@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using Godot;
 using SmNet;
 using SmNet.Extras.AddedEquipment;
@@ -37,8 +38,12 @@ public partial class NetworkView
 
     static readonly int SmokeDemoHoldTicks = int.TryParse(CmdArg("bot-grenade-hold-ticks"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int ticks)
         ? Math.Clamp(ticks, 1, 6) : 1;
+    static readonly bool ContinuousSmokeDemo = SmokeDemoTrigger.Requested(CmdFlag("bot-grenade-hold-continuous"), CmdFlag("bot-grenade-hold-ticks"));
     static readonly bool SmokeClearProbe = CmdFlag("smoke-clear-probe");
     uint? _smokeDemoHoldStart;
+    SmokeDemoTrigger? _smokeDemoTrigger;
+    GameClient? _smokeDemoClient;
+    uint? _smokeDemoSampleTick;
     SmokeCloud? _smokeProbeLastVisible;
     bool _smokeProbeAwaitingServerEmpty;
     uint? _smokeProbeServerEmptyTick;
@@ -76,6 +81,11 @@ public partial class NetworkView
 
     partial void ExtrasSmokeDemoHold(uint tick, bool press, ref bool held)
     {
+        if (ContinuousSmokeDemo && ContinuousSmokeFixture())
+        {
+            held = SampleContinuousSmokeDemo(tick, press);
+            return;
+        }
         if (SmokeDemoHoldTicks <= 1) return;
         if (press && AddedEquipmentOn && _config is { } config && _client is { } client &&
             AddedEquipmentRules.IsSmoke(Loadouts.Equipment(config, client.Predicted)))
@@ -89,6 +99,77 @@ public partial class NetworkView
             if (unchecked(tick - start) < (uint)SmokeDemoHoldTicks) held = true;
             else _smokeDemoHoldStart = null;
         }
+    }
+
+    bool ContinuousSmokeFixture()
+    {
+        if (_smokeDemoTrigger is not null) return true;
+        if (!AddedEquipmentOn || Observe || _demoPlayback is not null || CmdFlag("bot-grenade-turn") ||
+            _loadout.Equipment is null || _config is not { } config ||
+            !IPEndPoint.TryParse(_target.Trim(), out var endpoint) || !IPAddress.IsLoopback(endpoint.Address))
+            return false;
+        var choices = Loadouts.EquipmentChoices(config, _requestedClass);
+        if (_requestedEquipment >= choices.Count) return false;
+        int item = choices[_requestedEquipment];
+        return item >= 0 && item < config.Thrown.Count && AddedEquipmentRules.IsSmoke(config.Thrown[item]);
+    }
+
+    bool SampleContinuousSmokeDemo(uint tick, bool press)
+    {
+        if (_client is not { Status: ClientStatus.Connected } client) return false;
+        if (_smokeDemoTrigger is null)
+        {
+            _smokeDemoTrigger = new SmokeDemoTrigger(client.PlayerId, _requestedClass);
+            if (client.ExtrasCarry is not null) { StopContinuousSmokeDemo(); return false; }
+            _smokeDemoClient = client;
+            client.ExtrasCarry = ObserveContinuousSmokeDemo;   // Accepted full own record, before prediction replay.
+        }
+        if (_smokeDemoTrigger.Stopped) return false;
+        if (!OwnsContinuousSmokeDemo(client)) { StopContinuousSmokeDemo(); return false; }
+        _smokeDemoSampleTick = tick;
+        bool held = _smokeDemoTrigger.Sample(press, ContinuousSmokePlaying(client));
+        if (_smokeDemoTrigger.Stopped) StopContinuousSmokeDemo();
+        if (press && held)
+            GD.Print(FormattableString.Invariant($"t {_connectedFor:F3} s: smoke QA: continuous grenade hold from input tick {tick}"));
+        return held;
+    }
+
+    static bool ContinuousSmokePlaying(GameClient client) =>
+        client.Match is { State: MatchState.Playing, Mode: GameMode.Annihilation, NextMap: false };
+
+    bool OwnsContinuousSmokeDemo(GameClient client) =>
+        ReferenceEquals(client, _smokeDemoClient) && client.ExtrasCarry == ObserveContinuousSmokeDemo &&
+        AddedEquipmentOn && !Observe && client.Status == ClientStatus.Connected;
+
+    PlayerState ObserveContinuousSmokeDemo(PlayerState record, uint _)
+    {
+        if (_client is not { } client || !OwnsContinuousSmokeDemo(client) || client.PlayerId != record.PlayerId ||
+            _config is not { } config || _smokeDemoTrigger is not { } trigger)
+        {
+            StopContinuousSmokeDemo();
+            return record;
+        }
+        trigger.Observe(record, AddedEquipmentRules.IsSmoke(Loadouts.Equipment(config, record)), ContinuousSmokePlaying(client));
+        if (trigger.Stopped) StopContinuousSmokeDemo();
+        return record;
+    }
+
+    void CheckContinuousSmokeDemoSample(PlayerInput input)
+    {
+        if (_smokeDemoTrigger is not { Stopped: false } trigger) return;
+        // A missing tick never enters here. An actual input from another path is an interruption.
+        trigger.CheckSample(_smokeDemoSampleTick == input.Tick, (input.Buttons & InputButtons.Grenade) != 0);
+        _smokeDemoSampleTick = null;
+        if (trigger.Stopped) StopContinuousSmokeDemo();
+    }
+
+    void StopContinuousSmokeDemo()
+    {
+        _smokeDemoTrigger?.Stop();
+        if (_smokeDemoClient is { } client && client.ExtrasCarry == ObserveContinuousSmokeDemo)
+            client.ExtrasCarry = null;
+        _smokeDemoClient = null;
+        _smokeDemoSampleTick = null;
     }
 
     /// <summary>The server tick the clouds are evaluated at: the newest snapshot's, less the interpolation delay (the time the other players are shown at).</summary>
@@ -267,6 +348,7 @@ public partial class NetworkView
     {
         _smokeClouds = [];
         _smokeDemoHoldStart = null;
+        StopContinuousSmokeDemo();
         _smokeProbeLastVisible = null;
         _smokeProbeAwaitingServerEmpty = false;
         _smokeProbeServerEmptyTick = null;
