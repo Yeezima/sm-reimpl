@@ -29,11 +29,11 @@ public sealed partial class UiSelfTest
         Check("armoury: the open class is the pressed (gold) row", rows.Count(b => b!.ButtonPressed) == 1, rows.Count(b => b!.ButtonPressed).ToString());
         Check("armoury: the CONFIRM LOADOUT, BACK and tab strip exist", FindButton(creator, b => b.Name == "ConfirmLoadout") is not null && creator.FindChild("ArmouryPills", true, false) is { } pills && pills.GetChildCount() >= 3);
         // Keyboard: the focus walks the class rows.
-        rows[0]!.GrabFocus(); await Frames(2);
+        FindButton(creator, b => b.Name == "ArmClass0")?.GrabFocus(); await Frames(2);
         await SendKey(Key.Down);
-        Check("armoury: Down moves the focus to the next class row", GetViewport().GuiGetFocusOwner() is Button { Name: var n } && n == rows[1]!.Name, GetViewport().GuiGetFocusOwner()?.Name ?? "none");
+        Check("armoury: Down moves the focus to the next class row", FindButton(creator, b => b.Name == "ArmClass1") is { } next && GetViewport().GuiGetFocusOwner() == next, GetViewport().GuiGetFocusOwner()?.Name ?? "none");
         await SendPad(JoyButton.DpadDown);
-        Check("armoury: the pad's Down moves it on", GetViewport().GuiGetFocusOwner() is Button { Name: var n2 } && n2 == rows[2]!.Name, GetViewport().GuiGetFocusOwner()?.Name ?? "none");
+        Check("armoury: the pad's Down moves it on", FindButton(creator, b => b.Name == "ArmClass2") is { } after && GetViewport().GuiGetFocusOwner() == after, GetViewport().GuiGetFocusOwner()?.Name ?? "none");
         // The weapon row opens the WEAPONS step, a tile its step.
         var tile = FindButton(creator, b => b.Name == "ArmTile0");
         tile?.EmitSignal(BaseButton.SignalName.Pressed);

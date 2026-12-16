@@ -6,6 +6,7 @@ using SmClient.Customizer;
 using SmClient.Customizer.Model;
 using SmClient.Looks;
 using SmContent.Customization;
+using SmSim;
 
 namespace SmClient.FrontEnd;
 
@@ -179,14 +180,12 @@ public sealed partial class UiSelfTest
                     return lines.Length <= 2 && c.AutowrapMode == TextServer.AutowrapMode.Off && (widest <= room + 0.5f || c.TextOverrunBehavior == TextServer.OverrunBehavior.TrimEllipsis) ? "" : $"{c.Text.Replace('\n', '/')}: {lines.Length} lines, {widest:0} in {room:0}";
                 }
                 Check("armoury SLOTS: every chip reads in two lines at most, inside its plate (no third line)", chips.Count >= 10 && chips.All(c => ChipProblem(c) == ""), string.Join("; ", chips.Select(ChipProblem).Where(x => x != "")));
-                Button? EquipmentCard() => FindButton(creator, b => b.Name.ToString().StartsWith("ArmSlot", StringComparison.Ordinal)
-                    && b.Text.StartsWith("EQUIPMENT:", StringComparison.Ordinal));
                 creator.OpenSelection(Selection.DefaultFor("tactical"));
                 await Frames(8);
-                int defaultSlotSize = EquipmentCard()?.GetNodeOrNull<Label>("SlotValue")?.GetThemeFontSize("font_size") ?? 0;
+                int defaultSlotSize = FindEquipmentCard(creator)?.GetNodeOrNull<Label>("SlotValue")?.GetThemeFontSize("font_size") ?? 0;
                 creator.OpenSelection(Selection.CustomSlot(plain));
                 await Frames(8);
-                var card = EquipmentCard();
+                var card = FindEquipmentCard(creator);
                 var cardValue = card?.GetNodeOrNull<Label>("SlotValue");
                 var cardNote = card?.GetNodeOrNull<Label>("EquipmentAvailability");
                 var previewIcon = creator.PreviewOf(Selection.CustomSlot(plain)).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT")?.Icon;
@@ -213,6 +212,7 @@ public sealed partial class UiSelfTest
                     else SkipRow(slotFit, "a real window is needed for the geometry check");
                 }
             }
+            await LiveEquipmentContentChecks(creator, session, plain, smoke);
         }
         finally
         {
@@ -220,6 +220,96 @@ public sealed partial class UiSelfTest
             creator.OpenSelection(Selection.DefaultFor(ProfileStore.FirstRole(catalog)));
             _front.ShowMainMenu();
             await Frames(4);
+        }
+    }
+
+    static Button? FindEquipmentCard(CreatorView creator) => FindButton(creator,
+        b => b.Name.ToString().StartsWith("ArmSlot", StringComparison.Ordinal) && b.Text.StartsWith("EQUIPMENT:", StringComparison.Ordinal));
+
+    async Task LiveEquipmentContentChecks(CreatorView creator, ProfileSession session, int slot, string smoke)
+    {
+        if (!ContentExtras.Compiled || !creator.ArmouryOn || _front.OnlineMenu is not { } online || _front.DirectJoinPage is not { } direct) return;
+        var open = Selection.CustomSlot(slot);
+        var previousProfile = session.Saved;
+        var previousContent = _services.Content;
+        if (previousContent != ContentExtras.All && previousContent != ContentExtras.None) return;
+        string previousPreference = _services.Settings.Content;
+        var seed = session.Working with { Selected = open };
+        try
+        {
+            _front.ShowMainMenu();
+            session.Seed(seed);
+            creator.OpenSelection(open);
+            await Frames(4);
+            await PressRow("CLASSIC PVP", _front);
+            foreach (var (stage, preference) in new[] { ("initial Extended", ContentProfiles.Extended),
+                ("switch to Faithful", ContentProfiles.Faithful), ("return to Extended", ContentProfiles.Extended) })
+            {
+                bool extended = preference == ContentProfiles.Extended;
+                string label = preference.ToUpperInvariant();
+                string title = extended ? "Smoke Grenades" : "Frag Grenades";
+                string? marker = extended ? null : "(not in this build)";
+
+                online.DirectJoin.EmitSignal(BaseButton.SignalName.Pressed);
+                await Frames(4);
+                var choice = FindButton(direct, b => b.Name == "ChoiceContent") as UiKit.MenuChoice;
+                Check($"live equipment {stage} has an enabled Direct Join CONTENT control", choice is { Disabled: false });
+                if (choice is not { Disabled: false }) return;
+                if (choice.Value == label && _services.Settings.Content != preference) choice.EmitSignal(BaseButton.SignalName.Pressed);
+                if (choice.Value != label) choice.EmitSignal(BaseButton.SignalName.Pressed);
+                await Frames(4);
+                Check($"live equipment {stage} matches the menu and saved preference",
+                    choice.Value == label && _services.Content == (extended ? ContentExtras.All : ContentExtras.None)
+                    && FrontEndSettings.Load(_services.SettingsDirectory).Content == preference, choice.Value);
+
+                // CHOOSE LOADOUT can ask for a preview before the existing Armoury is opened again.
+                var preview = creator.PreviewOf(open).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT");
+                var defaults = creator.PreviewOf(Selection.DefaultFor("tactical")).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT");
+                Check($"live equipment {stage} previews the correct item and availability",
+                    preview is { Icon: not null } && UiText.SameText(preview.Value, title) && preview.Note == marker
+                    && (extended || preview.Icon == defaults?.Icon), preview?.Value ?? "no equipment preview");
+
+                await SendKey(Key.Escape);
+                Check($"live equipment {stage} returns to Online Menu without joining", online.Visible && !direct.Visible);
+                if (!online.Visible) return;
+                online.Customizer.EmitSignal(BaseButton.SignalName.Pressed);
+                await Frames(6);
+                if (creator.FindChild("ArmouryPills", true, false) is { } pills) Press(pills, "SLOTS");
+                await Frames(6);
+                var card = FindEquipmentCard(creator);
+                var currentPreviewIcon = creator.PreviewOf(open).Wargear.FirstOrDefault(l => l.Caption == "EQUIPMENT")?.Icon;
+                Check($"live equipment {stage} displays the saved slot with the correct item, icon and marker",
+                    creator.Open == open && card is not null && card.GetNodeOrNull<Label>("SlotValue")?.Text == UiText.Value(title)
+                    && card.GetNodeOrNull<Label>("EquipmentAvailability")?.Text == marker
+                    && card.GetChildren().OfType<TextureRect>().FirstOrDefault()?.Texture is { } icon && icon == currentPreviewIcon,
+                    card?.Text ?? "no equipment card");
+                card?.EmitSignal(BaseButton.SignalName.Pressed);
+                await Frames(6);
+                var first = FindButton(creator, b => b is UiKit.Row && UiText.SameText(b.Text, "Frag Grenades"));
+                var rows = first?.GetParent()?.GetChildren().OfType<UiKit.Row>().Where(r => r.IsVisibleInTree()).ToArray() ?? [];
+                var selected = rows.Where(r => r.IsSelected).ToArray();
+                Check($"live equipment {stage} offers the correct rows and selects the effective item",
+                    rows.Length == (extended ? 6 : 3) && selected.Length == 1 && UiText.SameText(selected[0].Text, title)
+                    && rows.Any(r => UiText.SameText(r.Text, "Smoke Grenades")) == extended, string.Join(", ", rows.Select(r => r.Text)));
+                Check($"live equipment {stage} retains the saved and working Smoke pick",
+                    !session.Dirty && session.Saved.ClassAt(slot)?.Equipment == smoke && session.Working.ClassAt(slot)?.Equipment == smoke);
+                if (stage == "return to Extended")
+                {
+                    rows.FirstOrDefault(r => UiText.SameText(r.Text, "Stealth Field") && !r.Disabled)?.EmitSignal(BaseButton.SignalName.Pressed);
+                    Check("live equipment return to Extended accepts an added item in the picker",
+                        session.Working.ClassAt(slot)?.Equipment == "sr_mp_eq_stealth_field" && session.Saved.ClassAt(slot)?.Equipment == smoke);
+                    session.Revert();
+                }
+                await SendKey(Key.Escape);
+                Check($"live equipment {stage} leaves the Armoury on Back", online.Visible && !creator.Visible);
+                if (!online.Visible) return;
+            }
+        }
+        finally
+        {
+            _services.Content = previousContent;
+            _services.UpdateSettings(x => x with { Content = previousPreference });
+            session.Seed(previousProfile);
         }
     }
 
