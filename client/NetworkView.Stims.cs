@@ -18,7 +18,15 @@ namespace SmClient;
 public partial class NetworkView
 {
     /// <summary>Per player: whether a use was seen under way, when it was seen to start (connected time) and whether its release was played.</summary>
-    sealed class StimTrack { public bool Using; public double Since; public bool Released; public double Until; public ClassicStimActivation? ClassicRelease; public readonly List<FxEffect> Effects = new(); }
+    sealed class StimTrack
+    {
+        public bool Using;
+        public double Since;
+        public bool Released;
+        public double Until;
+        public ClassicStimActivation? ClassicRelease;
+        public readonly List<(FxEffect Effect, ClassicStimActivation? ClassicRelease)> Effects = new();
+    }
     readonly Dictionary<int, StimTrack> _stimTracks = new();
     int _stimUsesSeen, _stimRemoteUses, _stimFx, _stimSounds;
 
@@ -64,19 +72,31 @@ public partial class NetworkView
         foreach (var o in others) StimPlayer(o, own: false);
     }
 
+    /// <summary>Cap each Classic batch at its own release deadline before the FX player advances and draws it.</summary>
+    void ClampClassicStimEffectsBeforeDraw(PlayerState me, double fxDelta)
+    {
+        if (_client is not { } client || _config is not { } config || config.Extras.HasFlag(ContentExtras.Musou)
+            || !_stimTracks.TryGetValue(me.PlayerId, out var track) || track.ClassicRelease is not { } latest) return;
+
+        uint tick = client.Tick;
+        float tickSeconds = config.TickSeconds;
+        bool inactive = me.Alive && me.StimLeft <= 0f;
+        track.Until = _connectedFor + (inactive ? 0f : latest.RemainingAt(tick, tickSeconds));
+        for (int i = track.Effects.Count - 1; i >= 0; i--)
+        {
+            var (effect, activation) = track.Effects[i];
+            if (activation is not { } release) continue;
+            effect.Life = inactive ? double.NegativeInfinity : release.EffectLifeBeforeDraw(tick, tickSeconds, effect.Age + fxDelta, effect.Life);
+            if (effect.Dead || effect.Age > effect.Life) track.Effects.RemoveAt(i);
+        }
+    }
+
     void StimPlayer(PlayerState s, bool own)
     {
         if (!_stimTracks.TryGetValue(s.PlayerId, out var t)) _stimTracks[s.PlayerId] = t = new StimTrack();
         if (!s.Alive) { t.Until = 0; t.Released = false; t.Using = false; StimEndEffects(t); }   // fx/visuals-2: a death ends the glow (a respawn must not show the rest of the old stim)
         if (own && _config is { } c && !c.Extras.HasFlag(ContentExtras.Musou) && _client is { } client)
         {
-            // Effect age follows rendered frames. Retain the simulation deadline even if rendering hitches after presentation began.
-            if (t.ClassicRelease is { } shown)
-            {
-                float left = s.StimLeft > 0f ? shown.RemainingAt(client.Tick, c.TickSeconds) : 0f;
-                t.Until = _connectedFor + left;
-                foreach (var effect in t.Effects) effect.Life = Math.Min(effect.Life, effect.Age + left);
-            }
             if (client.ConfirmedClassicStim is not { } release || ItemOf(s) is not { } item) return;
             float remaining = release.RemainingFor(s, client.Tick, c.TickSeconds, t.ClassicRelease?.Tick);
             if (remaining <= 0f) return;
@@ -84,7 +104,7 @@ public partial class NetworkView
             t.Until = _connectedFor + remaining;
             _stimUsesSeen++;
             GD.Print($"t {_connectedFor:F1} s: stim release of P{s.PlayerId} (own, {item.Name}; toss clip not shown)");
-            StimRelease(s, own, item.Name, release.Lifetime - remaining);
+            StimRelease(s, own, item.Name, release.Lifetime - remaining, release);
             return;
         }
         var stim = StimOf(s);
@@ -127,7 +147,7 @@ public partial class NetworkView
     }
 
     /// <summary>The release: the action's sound and effects.</summary>
-    void StimRelease(PlayerState s, bool own, string wargear, float elapsed = 0f)
+    void StimRelease(PlayerState s, bool own, string wargear, float elapsed = 0f, ClassicStimActivation? classicRelease = null)
     {
         if (_sound is not null && _soundTriggers?.File(wargear) is { } f)
         {
@@ -147,7 +167,11 @@ public partial class NetworkView
             if (remaining > 0f && _fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => StimPlace(id, marker) : null, remaining) is { } played)
             {
                 _stimFx++;
-                if (_stimTracks.TryGetValue(id, out var track)) { track.Effects.RemoveAll(e => e.Age > e.Life); track.Effects.Add(played); }
+                if (_stimTracks.TryGetValue(id, out var track))
+                {
+                    track.Effects.RemoveAll(entry => entry.Effect.Age > entry.Effect.Life);
+                    track.Effects.Add((played, classicRelease));
+                }
             }
         }
     }
@@ -155,7 +179,7 @@ public partial class NetworkView
     /// <summary>A death ends the stim's effects (they stop emitting, as the data's <c>on_stop_policy</c> says) instead of burning on over the body for the rest of the lifetime.</summary>
     static void StimEndEffects(StimTrack t)
     {
-        foreach (var e in t.Effects) e.Life = Math.Min(e.Life, e.Age + 0.4);
+        foreach (var (e, _) in t.Effects) e.Life = Math.Min(e.Life, e.Age + 0.4);
         t.Effects.Clear();
     }
 

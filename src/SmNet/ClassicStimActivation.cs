@@ -30,4 +30,11 @@ public readonly record struct ClassicStimActivation(uint Tick, int Class, int Eq
     }
 
     public float RemainingAt(uint tick, float tickSeconds) => MathF.Max(0f, Lifetime - (Math.Max(tick, Tick) - Tick) * tickSeconds);
+
+    /// <summary>Cap this release's effect before drawing. An expired effect must retire even on a frame that advances its age by zero.</summary>
+    public double EffectLifeBeforeDraw(uint tick, float tickSeconds, double ageAtDraw, double life)
+    {
+        float remaining = RemainingAt(tick, tickSeconds);
+        return remaining > 0f ? Math.Min(life, ageAtDraw + remaining) : double.NegativeInfinity;
+    }
 }
