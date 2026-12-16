@@ -229,6 +229,8 @@ public sealed partial class GameClient
     uint _latestSnapshotTick;
     /// <summary>The server tick of the newest snapshot received (0 before the first).</summary>
     public uint LatestSnapshotTick => _latestSnapshotTick;
+    /// <summary>The current Classic stim release confirmed by the own full record, retained for late presentation frames.</summary>
+    public ClassicStimActivation? ConfirmedClassicStim { get; private set; }
     /// <summary>Copies the player IDs in the newest received snapshot, before render interpolation.</summary>
     public void CopyLatestSnapshotPlayerIds(List<int> into)
     {
@@ -664,6 +666,7 @@ public sealed partial class GameClient
         PreviousPredicted = default;
         _prePrevious = default;
         _acknowledgedTick = 0; _acknowledgedState = default;
+        ConfirmedClassicStim = null;
         _earlyRanAt = null;
         _drawnLastFrame = null;   // feel/flight-camera
         _tickStretch = 0; _leadFiltered = double.NaN; _slackFiltered = double.NaN; _slackWindow.Clear(); _lossWindow.Clear(); LossTicks = 1; MeasuredLoss = 0; _interpolation.Reset(); JitterGuard = 0; _firstInputTick = Tick + 1;   // net/responsive
@@ -780,6 +783,7 @@ public sealed partial class GameClient
         // perks/inert-2: the combat stims' time left is not on the wire either: derived from the record's item cooldown, past it the prediction's (Stims.Carry).
         // Past the item's cooldown the prediction's time is the only one there is, so it is offered whatever the spread did with it (Stims.Carry checks class, item, count and cooldown itself); before, a spread outcome that rested the bloom dropped the Dreadnought's 30 s power-up to 0 once its cooldown ended (his lifetime outlasts the cooldown; so do Classic Extended's 10 s stims, stims-1213).
         mine = Stims.Carry(_config, mine, StimPrediction(mine, respawned, spreadOutcome, s.ServerTick, predictedSpread.State));   // no entry for that tick: the newest prediction (never 0 for lack of one)
+        ConfirmedClassicStim = ClassicStimActivation.Observe(_config, mine, s.ServerTick, respawned ? null : ConfirmedClassicStim);
         if (ExtrasCarry is { } carry) mine = carry(mine, s.ServerTick);   // EXTRAS-HOOK: added content's own timers not on the wire (Musou: the Rapid Fire powerup's PlayerState.FireBoostLeft)
 
         // Reconcile: take the authoritative state and replay every input the server has not applied yet.

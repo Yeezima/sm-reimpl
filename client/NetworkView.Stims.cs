@@ -12,13 +12,13 @@ namespace SmClient;
 /// perks/inert-2: combat stims in the networked view. The use is the simulation's throw with the stim's own times (<see cref="ThrownSpec.ReleaseAt"/>):
 /// no toss clip and nothing thrown; the stim's clip (the player graph's "Equip - StimPack" sequencer, <see cref="StimSpec.Animation"/>) is laid over the
 /// upper body while the use lasts, and at the release the wargear's <c>actn_stims_activated</c> plays its sound and its effects at their markers (the
-/// default entry's; the Master-Crafted entry's bigger effects are not chosen: ours). The own player's stim time is the prediction's
-/// (<see cref="PlayerState.StimLeft"/>); others' are timed from their slim Throwing flag, as their throws.
+/// default entry's, or the Master-Crafted entry's for the own player). In Classic, own release effects follow the full record's confirmed cooldown;
+/// others' are timed from their slim Throwing flag, as their throws.
 /// </summary>
 public partial class NetworkView
 {
     /// <summary>Per player: whether a use was seen under way, when it was seen to start (connected time) and whether its release was played.</summary>
-    sealed class StimTrack { public bool Using; public double Since; public bool Released; public double Until; public readonly List<FxEffect> Effects = new(); }
+    sealed class StimTrack { public bool Using; public double Since; public bool Released; public double Until; public ClassicStimActivation? ClassicRelease; public readonly List<FxEffect> Effects = new(); }
     readonly Dictionary<int, StimTrack> _stimTracks = new();
     int _stimUsesSeen, _stimRemoteUses, _stimFx, _stimSounds;
 
@@ -56,7 +56,7 @@ public partial class NetworkView
         character.SetPoseLayer(clip, tt, 1f, false, _braceUpperBody);
     }
 
-    /// <summary>Once per frame: the release of every stim use seen (own: the predicted state; others: the slim flag's rise plus the release time).</summary>
+    /// <summary>Once per frame: own Classic releases from full snapshots, and other releases from the observed wind-up.</summary>
     void UpdateStims(PlayerState me, IReadOnlyList<PlayerState> others)
     {
         if (_config is null) return;
@@ -68,6 +68,25 @@ public partial class NetworkView
     {
         if (!_stimTracks.TryGetValue(s.PlayerId, out var t)) _stimTracks[s.PlayerId] = t = new StimTrack();
         if (!s.Alive) { t.Until = 0; t.Released = false; t.Using = false; StimEndEffects(t); }   // fx/visuals-2: a death ends the glow (a respawn must not show the rest of the old stim)
+        if (own && _config is { } c && !c.Extras.HasFlag(ContentExtras.Musou) && _client is { } client)
+        {
+            // Effect age follows rendered frames. Retain the simulation deadline even if rendering hitches after presentation began.
+            if (t.ClassicRelease is { } shown)
+            {
+                float left = s.StimLeft > 0f ? shown.RemainingAt(client.Tick, c.TickSeconds) : 0f;
+                t.Until = _connectedFor + left;
+                foreach (var effect in t.Effects) effect.Life = Math.Min(effect.Life, effect.Age + left);
+            }
+            if (client.ConfirmedClassicStim is not { } release || ItemOf(s) is not { } item) return;
+            float remaining = release.RemainingFor(s, client.Tick, c.TickSeconds, t.ClassicRelease?.Tick);
+            if (remaining <= 0f) return;
+            t.ClassicRelease = release;
+            t.Until = _connectedFor + remaining;
+            _stimUsesSeen++;
+            GD.Print($"t {_connectedFor:F1} s: stim release of P{s.PlayerId} (own, {item.Name}; toss clip not shown)");
+            StimRelease(s, own, item.Name, release.Lifetime - remaining);
+            return;
+        }
         var stim = StimOf(s);
         bool usingNow = s.Alive && s.Throwing && stim is not null;
         if (usingNow && !t.Using) { t.Since = _connectedFor - (own ? s.ThrowTime : 0f); t.Released = false; _stimUsesSeen++; if (!own) _stimRemoteUses++; }
@@ -108,7 +127,7 @@ public partial class NetworkView
     }
 
     /// <summary>The release: the action's sound and effects.</summary>
-    void StimRelease(PlayerState s, bool own, string wargear)
+    void StimRelease(PlayerState s, bool own, string wargear, float elapsed = 0f)
     {
         if (_sound is not null && _soundTriggers?.File(wargear) is { } f)
         {
@@ -124,7 +143,8 @@ public partial class NetworkView
             string marker = p.Marker;
             // stims-1213: the data's play_fx lifetime is 5 s (Master-Crafted 7 s); Classic Extended's stims last 10 s / 12 s, so the effects last the stim's lifetime when it is longer
             // (the faithful profile, Musou and Warfront: the data's lifetime equals the stim's, unchanged; Musou's x3 is not applied here, as before).
-            if (_fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => StimPlace(id, marker) : null, MathF.Max(p.Lifetime, stimLife)) is { } played)
+            float remaining = MathF.Max(p.Lifetime, stimLife) - elapsed;
+            if (remaining > 0f && _fx.Play(p.Name, place.Position, place.Axes, p.Scale <= 0f ? 1f : p.Scale, null, p.Attached ? () => StimPlace(id, marker) : null, remaining) is { } played)
             {
                 _stimFx++;
                 if (_stimTracks.TryGetValue(id, out var track)) { track.Effects.RemoveAll(e => e.Age > e.Life); track.Effects.Add(played); }

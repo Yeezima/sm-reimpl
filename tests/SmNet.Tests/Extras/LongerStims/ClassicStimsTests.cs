@@ -1,6 +1,7 @@
 using System.Numerics;
 using SmContent;
 using SmContent.Extras.LongerStims;
+using SmNet;
 using SmSim;
 using Xunit.Abstractions;
 
@@ -176,6 +177,110 @@ public class ClassicStimsTests(ITestOutputHelper output)
         Assert.Equal(0.8f, Stims.Carry(Faithful, master with { Grenades = 1 }, master with { StimLeft = 0.8f }).StimLeft, 4);
         // A record with fewer than the prediction still disagrees.
         Assert.Equal(0f, Stims.Carry(Extended, done, done with { StimLeft = 3f, Grenades = 1 }).StimLeft);
+    }
+
+    [Fact]
+    public void An_observed_stim_windup_without_a_server_consume_does_not_release_effects()
+    {
+        var before = Arena(Extended, MasterPerk).Players[1];
+        var windup = before with { Throwing = true, ThrowTime = 0.15f };
+        Assert.True(windup.Alive && windup.Grenades == 1);
+        // The draw may stall past the effect's usual release time while the own snapshot still has the unspent item.
+        Assert.True(windup.ThrowTime + 15 * Dt > Loadouts.Equipment(Extended, windup)!.Stim!.UseRelease);
+        Assert.Null(ClassicStimActivation.Observe(Extended, windup, 100, null));
+        Assert.Null(ClassicStimActivation.Observe(Extended, windup, 115, null));
+        Assert.Null(ClassicStimActivation.Observe(Extended, before, 116, null));
+    }
+
+    [Theory]
+    [InlineData(true, false, -1, 10f)]
+    [InlineData(true, false, MasterPerk, 12f)]
+    [InlineData(true, true, -1, 5f)]
+    [InlineData(true, true, MasterPerk, 7f)]
+    [InlineData(false, false, -1, 5f)]
+    [InlineData(false, false, MasterPerk, 7f)]
+    public void Confirmed_release_cues_use_the_simulation_tick_and_remaining_time_after_missed_frames(
+        bool extended, bool restore, int perk, float expectedLifetime)
+    {
+        var profile = extended ? ContentExtras.All : ContentExtras.None;
+        var config = GameplayTuning.ForPerkText(Faithful, profile, oldStimLifetime: restore) with { Extras = profile, OldStimLifetime = restore };
+        var world = Arena(config, perk);
+        void Step(InputButtons buttons = InputButtons.None) => world.Step(id => new PlayerInput(world.Tick, 0, 0, 0, id == 1 ? buttons : InputButtons.None));
+        Step(InputButtons.Grenade);
+        for (int i = 0; i < 20 && world.Players[1].Grenades > 0; i++) Step();
+        uint release = world.Tick;
+        var consumed = world.Players[1];
+        Assert.Equal(0, consumed.Grenades);
+        Assert.Equal(expectedLifetime, consumed.StimLeft);
+
+        ClassicStimActivation? Receive(ClassicStimActivation? last = null)
+        {
+            var real = world.Players[1];
+            var payload = Protocol.Write(new Snapshot(world.Tick, 0, 0, [real], Self: real.PlayerId));
+            var decoded = Assert.IsType<Snapshot>(Protocol.Read(payload)).Players[0];
+            Assert.Equal(0f, decoded.StimLeft);   // the full record carries cooldown rather than StimLeft
+            return ClassicStimActivation.Observe(config, Stims.Carry(config, decoded, real), world.Tick, last);
+        }
+
+        var atRelease = Assert.IsType<ClassicStimActivation>(Receive());
+        Assert.Equal(release, atRelease.Tick);
+        Assert.Equal(expectedLifetime, atRelease.RemainingFor(consumed, release, Dt, null));
+        Assert.Equal(0f, atRelease.RemainingFor(consumed, release, Dt, release));
+
+        // No animation frame was sampled until the use ended. This snapshot still establishes the same release and a shorter effect.
+        for (int i = 0; i < 36; i++) Step();
+        Assert.False(world.Players[1].Throwing);
+        var late = Assert.IsType<ClassicStimActivation>(Receive());
+        Assert.Equal(atRelease, late);
+        Assert.Equal(expectedLifetime - 1.2f, late.RemainingFor(world.Players[1], world.Tick, Dt, null), 4);
+        Assert.Equal(0f, late.RemainingFor(world.Players[1], world.Tick, Dt, release));
+
+        // Reconciliation after the cooldown can only retain a previously confirmed release, never manufacture one from the prediction.
+        while (world.Players[1].GrenadeCooldown > 0f) Step();
+        Assert.Null(Receive());
+        if (expectedLifetime > 6f)
+        {
+            var tail = Assert.IsType<ClassicStimActivation>(Receive(late));
+            Assert.Equal(late, tail);
+            Assert.Equal(expectedLifetime - (world.Tick - release) * Dt, tail.RemainingFor(world.Players[1], world.Tick, Dt, null), 4);
+            Assert.Equal(0f, tail.RemainingFor(world.Players[1], world.Tick, Dt, release));
+        }
+        while (world.Players[1].StimLeft > 0f) Step();
+        Assert.Null(Receive(late));
+        Assert.Equal(0f, late.RemainingFor(world.Players[1], world.Tick, Dt, null));
+        Assert.Equal(0f, late.RemainingAt(world.Tick, Dt));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_client_keeps_the_confirmed_release_through_a_stall_in_its_stim_tail(bool master)
+    {
+        var h = new Harness(new LinkConditions(TimeSpan.FromMilliseconds(30), TimeSpan.Zero, 0), 7, 0, Extended,
+            new SmServer.ServerOptions { PeerTimeout = TimeSpan.FromMinutes(5) });
+        var wearer = h.AddClient(options: new ClientOptions { RequestedClass = 0,
+            RequestedEquipment = 0, RequestedPerk1 = master ? (byte)MasterPerk : Protocol.DefaultChoice });
+        h.AddClient(nonce: 201, options: new ClientOptions { RequestedClass = 1 });
+        h.Run(TimeSpan.FromSeconds(1));
+        Assert.Null(wearer.ConfirmedClassicStim);
+        uint down = wearer.Tick + 10;
+        PlayerInput Input(int id, uint tick) => new(tick, 0, 0, 0, id == 0 && tick == down ? InputButtons.Grenade : InputButtons.None);
+        h.Run(TimeSpan.FromSeconds(7.5), Input);
+        var real = h.Server.World.Players[wearer.PlayerId];
+        Assert.True(real.StimLeft > 0f && real.Grenades == 0 && real.GrenadeCooldown == 0f);
+        var seen = Assert.IsType<ClassicStimActivation>(wearer.ConfirmedClassicStim);
+        Assert.Equal(master ? 12f : 10f, seen.Lifetime);
+        float beforeHitch = seen.RemainingFor(wearer.Predicted, wearer.Tick, Dt, null);
+        Assert.True(beforeHitch > 1f);
+
+        for (int i = 0; i < 400; i++) { h.Clock.Advance(TimeSpan.FromMilliseconds(1)); h.Server.Update(); }
+        h.Run(TimeSpan.FromSeconds(.7), Input);
+        Assert.Equal(seen, Assert.IsType<ClassicStimActivation>(wearer.ConfirmedClassicStim));
+        float afterHitch = seen.RemainingFor(wearer.Predicted, wearer.Tick, Dt, null);
+        Assert.InRange(afterHitch, 0.1f, beforeHitch - 0.4f);
+        Assert.Equal(0f, seen.RemainingFor(wearer.Predicted, wearer.Tick, Dt, seen.Tick));
+        h.Run(TimeSpan.FromSeconds(6), Input);
+        Assert.Null(wearer.ConfirmedClassicStim);
     }
 
     [ContentProfileTests.InstallFact]
