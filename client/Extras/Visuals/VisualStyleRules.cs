@@ -95,6 +95,22 @@ public static class VisualStyleRules
     /// <summary>The parts that are live: the toggles under the enhanced style, none under today's look.</summary>
     public static VisualToggles Live(VisualStyle style, VisualToggles toggles) => style == VisualStyle.Enhanced ? toggles : VisualToggles.None;
 
+    /// <summary>waste-haze-1217 (owner card 2026-12-17): the map whose effective Distance haze is off: Waste Management.</summary>
+    public const string HazeFreeMap = "mp_tdm_01";
+
+    /// <summary>
+    /// waste-haze-1217: <paramref name="map"/> is Waste Management. The exact internal name, compared ordinal and case-insensitive as the loader's map tables
+    /// (<c>MapDecorLists.Sets</c>) do; no prefix or substring match. Null (the front end, no map) is no map.
+    /// </summary>
+    public static bool HazeExcluded(string? map) => map is not null && string.Equals(map.Trim(), HazeFreeMap, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// waste-haze-1217 (owner card 2026-12-17): the live parts on <paramref name="map"/>: on Waste Management the Distance haze part is off (no far-haze node, no
+    /// footprint, no <c>haze.*</c> look keys); every other part and every other map as <paramref name="live"/>. The saved toggles are not touched: the next map
+    /// resolves from them again.
+    /// </summary>
+    public static VisualToggles ForMap(VisualToggles live, string? map) => HazeExcluded(map) ? live.With(VisualPart.DistanceHaze, false) : live;
+
     /// <summary>The option's settings word (<c>default</c>, <c>enhanced</c>, <c>classic</c>).</summary>
     public static string Word(VisualStyleOption option) => option switch
     {
