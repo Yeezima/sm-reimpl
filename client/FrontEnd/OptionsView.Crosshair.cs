@@ -400,7 +400,8 @@ public sealed partial class OptionsView
         float chipW = 62f * s, chipGap = 6f * s;
         labelW = Mathf.Min(labelW, Mathf.Max(100f * s, listW - pillW - chipW - chipGap - 16f * s));
         pillW = Mathf.Min(pillW, Mathf.Max(90f * s, listW - labelW - chipW - chipGap - 10f * s));
-        float valueW = SliderValueWidth * s, trackW = Mathf.Max(60f * s, pillW - valueW - 6f * s);
+        // shared-menu-1217: the value column as wide as the widest value (ValueColumnWidth: "100%" at least), so the values end where the pills do and stay clear of the track (the track's floor stays 60).
+        float valueW = ValueColumnWidth(rows.OfType<UiKit.MenuSlider>().ToList(), s, SliderValueWidth), trackW = Mathf.Max(60f * s, pillW - valueW - 6f * s);
         bool slice1 = !UiSlice1.Old;
         foreach (var r in rows)
         {
