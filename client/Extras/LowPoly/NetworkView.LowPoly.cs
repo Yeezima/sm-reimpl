@@ -1,5 +1,6 @@
 using Godot;
 using SmClient.Extras.LowPoly;
+using SmNet;
 
 namespace SmClient;
 
@@ -27,7 +28,7 @@ public partial class NetworkView
         if (!LowPolyState.On && !probe) return;
         LowPolyMeshes.GameDir = _gameDir;
         _lowPolyHeldFor = 0;
-        _lowPolyRig = new LowPolyRig(this, _camera?.Environment ?? _environment, name, LowPolyProbeTick);
+        _lowPolyRig = new LowPolyRig(this, _camera?.Environment ?? _environment, name, LowPolyProbeTick, ShowFirstLowPolyConversionFrame);
         AddChild(_lowPolyRig);
     }
 
@@ -46,12 +47,21 @@ public partial class NetworkView
     /// </summary>
     partial void ExtrasLoadingHold(ref bool hold, ref string? caption)
     {
-        if (_lowPolyRig is not { } rig || !GodotObject.IsInstanceValid(rig) || !LowPolyState.On || rig.MapDone) { if (_lowPolyRig is { } r && GodotObject.IsInstanceValid(r)) r.Holding = false; return; }
-        _lowPolyHeldFor += GetProcessDeltaTime();
-        if (_lowPolyHeldFor > LowPolyHoldLimitSeconds) { rig.Holding = false; return; }
-        rig.Holding = true;
-        hold = true;
-        if (rig.BuiltUncached) caption = LowPolyLoadingCaption;
+        if (_lowPolyRig is not { } rig || !GodotObject.IsInstanceValid(rig)) return;
+        rig.Holding = false;
+        if (!LowPolyState.On || rig.MapDone) return;
+        bool connected = _client is { Status: ClientStatus.Connected };
+        if (connected) _lowPolyHeldFor += GetProcessDeltaTime();
+        if (_lowPolyHeldFor > LowPolyHoldLimitSeconds) return;
+        rig.Holding = hold = connected;
+        if (rig.ShowLoadingCaption) caption = LowPolyLoadingCaption;
+    }
+
+    void ShowFirstLowPolyConversionFrame()
+    {
+        // The child rig runs after the view updates the loading screen. Paint this frame too, even if the first miss also finished the map.
+        if (LoadingShown && !_loadingBlinkAsked && _error == "" && _client is { Status: ClientStatus.Connecting or ClientStatus.Connected })
+            SetDisplayedLoadingCaption(LowPolyLoadingCaption);
     }
 
     void LowPolyProbeTick(bool mapDone)
