@@ -1,5 +1,4 @@
 using System.Numerics;
-using SmContent;
 using SmSim;
 
 namespace SmNet.Tests;
@@ -8,9 +7,8 @@ namespace SmNet.Tests;
 public class StimEffectLogTests
 {
     static SimConfig Faithful => StimTests.Config;
-    static SimConfig Extended => GameplayTuning.ForPerkText(StimTests.Config, ContentExtras.All) with { Extras = ContentExtras.All };
 
-    static List<string> Run(SimConfig c, int ticks, int killAt = -1)
+    internal static List<string> Run(SimConfig c, int ticks, int killAt = -1)
     {
         var w = new World(c, null, [new SpawnPoint(Vector3.Zero, 0f), new SpawnPoint(new Vector3(0f, 50f, 0f), 0f)]);
         w.Spawn(1, 0, equipmentChoice: 0);
@@ -28,12 +26,9 @@ public class StimEffectLogTests
         return lines;
     }
 
-    [Theory]
-    [InlineData(false, "5.00")]
-    [InlineData(true, "10.00")]
-    public void One_start_and_one_end_line_with_the_profiles_lifetime(bool extended, string seconds)
+    /// <summary>One start and one end line, the effect lasting the stim's lifetime; the Extended 10 s case is in Extras/LongerStims/StimEffectLogExtendedTests.</summary>
+    internal static void AssertOneEffect(SimConfig c, string seconds)
     {
-        var c = extended ? Extended : Faithful;
         var lines = Run(c, (int)(12 * c.TickRate) + 30);
         Assert.Equal(2, lines.Count);
         Assert.Contains("stim effect of player 1 started", lines[0]);
@@ -42,6 +37,9 @@ public class StimEffectLogTests
         uint start = uint.Parse(lines[0].Split(':')[0]["tick ".Length..]);
         Assert.Contains($"started tick {start}, end tick {start + (uint)MathF.Round(float.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture) * c.TickRate)}", lines[1]);
     }
+
+    [Fact]
+    public void One_start_and_one_end_line_with_the_faithful_5_s_lifetime() => AssertOneEffect(Faithful, "5.00");
 
     [Fact]
     public void A_player_who_is_gone_ends_the_effect_and_a_client_view_of_one_player_does_not()

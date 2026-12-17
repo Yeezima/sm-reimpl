@@ -21,7 +21,8 @@ public class ExtrasBoundaryTests
     /// <summary>The hooks core code may declare: (file relative to the repository with forward slashes, hook name).</summary>
     static readonly HashSet<(string File, string Hook)> Hooks =
     [
-        ("src/SmSim/ContentExtras.cs", "ExtrasHash"),              // SimConfig.ExtrasHash(BinaryWriter), called in SimConfig.Hash
+        ("src/SmSim/ContentExtras.cs", "ExtrasHash"),
+        ("client/FrontEnd/UiSelfTest.cs", "ExtrasSelfTestChecks"),   // release-aids-61: UiSelfTest.ExtrasSelfTestChecks(List<Func<Task>>), added content's own UI self-test checks run after the core ones (Low Poly's row: client/Extras/LowPoly/UiSelfTest.LowPoly.cs)              // SimConfig.ExtrasHash(BinaryWriter), called in SimConfig.Hash
         ("src/SmSim/BarrelShots.cs", "ExtrasAimTargets"),          // barrel-shots-1213 (review B1): World.ExtrasAimTargets(Vector3, Vector3, float, ref float?), in ShotTargets: Musou/Warfront's enemies stop the aim ray (World.MusouCombat.cs)
         ("src/SmSim/ContentExtras.cs", "ExtrasAirJumps"),
         ("src/SmSim/ContentExtras.cs", "ExtrasJumpPackOwnerCapacity"),   // SimConfig.JumpPackOwnerCapacity: Musou keeps the 300 jump-pack capacity
