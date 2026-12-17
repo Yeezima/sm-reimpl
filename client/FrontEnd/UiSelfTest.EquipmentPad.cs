@@ -23,6 +23,7 @@ public sealed partial class UiSelfTest
         await Frames(4);
         if (!creator.ArmouryOn) { Check("equipment pad: the concept layout is on", false); return; }
         string role = ProfileStore.FirstRole(catalog);
+        bool padBefore = PadHost.Active;   // review S3: the pad presses below make the pad the device in use; put the scheme back at the end
         foreach (string race in new[] { CustomizationCatalog.SpaceMarine, CustomizationCatalog.Chaos })
         {
             string tag = $"equipment pad {race}/{role}";
@@ -83,7 +84,9 @@ public sealed partial class UiSelfTest
         session.Edit(p => LoadoutEdits.Clear(p, slot).Profile);
         session.Save();
         creator.SetPreviewRace(CustomizationCatalog.SpaceMarine);
+        if (!padBefore && PadHost.Active) PadHost.Current?.Tracker.KeyOrClick();   // as a key press would
         await Frames(3);
+        Check("equipment pad: the input scheme in use is put back", PadHost.Active == padBefore, PadHost.Active ? "pad" : "keyboard and mouse");
 
         System.Collections.Generic.List<UiKit.Row> Cards() =>
             creator.FindChildren("*", "Button", true, false).OfType<UiKit.Row>().Where(r => r.IsVisibleInTree() && !r.IsQueuedForDeletion()).ToList();

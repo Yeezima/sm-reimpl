@@ -119,7 +119,7 @@ public sealed partial class UiSelfTest
         await Frames(2);
         Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });   // the pointer has not moved
         await Frames(3);
-        Check("armoury: a rebuild of the class rows keeps the focused row, and a resting pointer does not take it", RowIds(creator) != rowsBefore && GetViewport().GuiGetFocusOwner()?.Name == "ArmClass1",
+        Check("armoury: a rebuild of the class rows keeps the focused row, and a resting pointer does not take it", RowIds(creator) != rowsBefore && GetViewport().GuiGetFocusOwner()?.Name == "ArmClass1" && GetViewport().GuiGetHoveredControl()?.Name == "ArmClass0",
             $"{GetViewport().GuiGetFocusOwner()?.Name ?? "none"}; rows {(RowIds(creator) == rowsBefore ? "kept (no rebuild)" : "rebuilt")}; pointer over {GetViewport().GuiGetHoveredControl()?.Name ?? "nothing"}");
         await SendPad(JoyButton.DpadDown);
         Check("armoury: after the rebuild the pad's Down moves on", GetViewport().GuiGetFocusOwner()?.Name == "ArmClass2", GetViewport().GuiGetFocusOwner()?.Name ?? "none");

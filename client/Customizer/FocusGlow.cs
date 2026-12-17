@@ -58,7 +58,7 @@ public sealed partial class FocusGlow : CanvasLayer
     public override void _Input(InputEvent e)
     {
         if (e is not InputEventMouseMotion m) return;
-        if (_lastPointer is not { } last || last.DistanceSquaredTo(m.Position) > 0.25f) _mouseMoved = true;
+        if (_lastPointer is not { } last || last != m.Position) _mouseMoved = true;   // any change of position counts (at a menu scale of 2 a one-pixel step is half a unit)
         _lastPointer = m.Position;
     }
 
