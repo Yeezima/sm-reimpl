@@ -40,6 +40,89 @@ public class SmokeDemoTriggerTests
         Assert.False(trigger.Sample(cue: true, playing: true));
     }
 
+    [Fact]
+    public void GroundedHeightRoundingDoesNotBreakTheArchivedHoldOrder()
+    {
+        var trigger = new SmokeDemoTrigger(2, 1);
+        // Raw binary32 heights, in the recorded order of snapshots and input samples.
+        ObserveHeight(0x38d1befc); // authoritative tick 2900
+        SampleHeld(cue: true);    // sampled tick 2901
+        SampleHeld(cue: false);   // tick 2902
+        ObserveHeight(0x38d1b613); // authoritative tick 2901
+        ObserveHeight(0x38d1bd2a, throwing: true); // tick 2902
+        SampleHeld(cue: false);   // tick 2903
+        SampleHeld(cue: false);   // tick 2904
+        SampleHeld(cue: false);   // tick 2905
+        ObserveHeight(0x38d1b441, throwing: true); // authoritative tick 2903
+        ObserveHeight(0x38d1bb58, throwing: true); // tick 2904
+        ObserveHeight(0x38d1b26f, charges: 0); // tick 2905, spent
+        Assert.True(trigger.Stopped);
+        Assert.False(trigger.Sample(cue: false, playing: true)); // next sampled tick 2911
+        ObserveHeight(0x38d1befc);
+        Assert.False(trigger.Sample(cue: true, playing: true));
+
+        void ObserveHeight(int bits, bool throwing = false, int charges = 1)
+        {
+            var position = Marine.Position with { Z = BitConverter.Int32BitsToSingle(bits) };
+            trigger.Observe(Marine with { Position = position, Throwing = throwing, GrenadeHeld = throwing, Grenades = charges },
+                hasSmoke: true, playing: true);
+        }
+
+        void SampleHeld(bool cue)
+        {
+            Assert.True(trigger.Sample(cue, playing: true));
+            trigger.CheckSample(demoSample: true, stillHeld: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.01f, 0, 0, true, 0)]
+    [InlineData(0, 0.000001f, 0, true, 0)] // horizontal equality has no allowance
+    [InlineData(0, 0, 0.01f, true, 0)]
+    [InlineData(0, 0, -0.01f, true, 0)]
+    [InlineData(0, 0, 0, false, 0)]
+    [InlineData(0, 0, 0, true, 0.01f)]
+    public void MotionOrLossOfContactRetiresTheGroundedCue(float x, float y, float z, bool grounded, float velocity)
+    {
+        var trigger = new SmokeDemoTrigger(2, 1);
+        trigger.Observe(Marine, hasSmoke: true, playing: true);
+        Assert.True(trigger.Sample(cue: true, playing: true));
+        trigger.Observe(Marine with
+        {
+            Position = Marine.Position + new Vector3(x, y, z),
+            Grounded = grounded,
+            Velocity = new Vector3(0, 0, velocity),
+        }, hasSmoke: true, playing: true);
+        Assert.True(trigger.Stopped);
+        trigger.Observe(Marine, hasSmoke: true, playing: true);
+        Assert.False(trigger.Sample(cue: true, playing: true));
+    }
+
+    [Fact]
+    public void AdjacentInToleranceChangesCannotMoveTheCueAnchor()
+    {
+        var trigger = new SmokeDemoTrigger(2, 1);
+        trigger.Observe(Marine, hasSmoke: true, playing: true);
+        Assert.True(trigger.Sample(cue: true, playing: true));
+        trigger.Observe(Marine with { Position = Marine.Position + new Vector3(0, 0, 0.00006f) },
+            hasSmoke: true, playing: true);
+        Assert.True(trigger.Sample(cue: false, playing: true));
+        trigger.Observe(Marine with { Position = Marine.Position + new Vector3(0, 0, 0.00012f) },
+            hasSmoke: true, playing: true);
+        Assert.True(trigger.Stopped);
+        Assert.False(trigger.Sample(cue: false, playing: true));
+    }
+
+    [Fact]
+    public void CueNeedsGroundContactAtTheFirstSample()
+    {
+        var trigger = new SmokeDemoTrigger(2, 1);
+        trigger.Observe(Marine with { Grounded = false }, hasSmoke: true, playing: true);
+        Assert.False(trigger.Sample(cue: true, playing: true));
+        trigger.Observe(Marine, hasSmoke: true, playing: true);
+        Assert.False(trigger.Sample(cue: true, playing: true));
+    }
+
     [Theory]
     [InlineData("identity")]
     [InlineData("team")]
