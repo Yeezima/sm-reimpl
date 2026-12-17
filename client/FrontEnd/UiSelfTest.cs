@@ -355,6 +355,7 @@ public sealed partial class UiSelfTest : Node
         await ArmouryChecks();   // ui/concept-redesign phase 4d: the Armoury (UiSelfTest.Armoury.cs)
         await Slice1Checks();   // ui-slice1-build-1208: Armoury, Options, pause menu, Armoury pad flow (UiSelfTest.Slice1.cs)
         await ChooseLoadoutChecks();   // classic-ui-m2: CHOOSE LOADOUT, the Armoury's padlock and SLOTS chips (UiSelfTest.ChooseLoadout.cs)
+        await EquipmentPadChecks();   // release-aids-61 (E1 test aid): the EQUIPMENT step by pad alone, saved and read back (UiSelfTest.EquipmentPad.cs)
         await ScoreboardChecks();   // classic-ui-1210 M3: the Tab scoreboard's window, the count-up and the battle record (UiSelfTest.Scoreboard.cs)
         await PointsEditorChecks();   // classic-ui-1210 M5: HUD edit mode's bar and CAPTURE POINTS panel in the ramp (UiSelfTest.PointsEditor.cs)
         await TextAuditChecks();   // ui-core: no explainer text (UiSelfTest.TextAudit.cs)
@@ -366,7 +367,13 @@ public sealed partial class UiSelfTest : Node
         await DeathScreenChecks();   // death screen redesign: the layout with the real face at this window (UiSelfTest.DeathScreen.cs)
         await ClassicDeathScreenChecks();   // death screen M3b: the original's layout with the real face at this window (UiSelfTest.ClassicDeathScreen.cs)
         ScreenBlinkChecks();   // ui/loading-blink: the blink's timing and the loading picture's file (UiSelfTest.ScreenBlink.cs)
+        var extraChecks = new System.Collections.Generic.List<Func<Task>>();
+        ExtrasSelfTestChecks(extraChecks);   // EXTRAS-HOOK (release-aids-61): added content's own UI checks (Low Poly's row: client/Extras/LowPoly/UiSelfTest.LowPoly.cs)
+        foreach (var check in extraChecks) await check();
     }
+
+    /// <summary>EXTRAS-HOOK: added content adds its own UI self-test checks, run after the core ones (none in a build without added content).</summary>
+    partial void ExtrasSelfTestChecks(System.Collections.Generic.List<Func<Task>> checks);
 
     /// <summary>
     /// fix/connect-timeout, fix/hosting-bots-logs, ui/menu-rebuild: the bots of the host page (none by default in every reach, never remembered, a side at a time up to its limit), the Easy default,

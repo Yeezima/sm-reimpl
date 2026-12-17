@@ -93,7 +93,8 @@ public sealed partial class OptionsView
     {
         float reserve = reserveConcept * s;
         if (UiSlice1.Old || sliders.Count == 0) return reserve;
-        return Mathf.Max(reserve, sliders.Max(x => x.ConceptValueWidth("100%")));
+        // release-aids-61 (review N1): also the words at both ends of each slider's range (FIELD OF VIEW's "66° (ORIGINAL)"), so the column does not follow the value shown when the tab was laid out.
+        return Mathf.Max(reserve, sliders.Max(x => x.RangeValueWords.Append("100%").Max(w => x.ConceptValueWidth(w))));
     }
 
     /// <summary>

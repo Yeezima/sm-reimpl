@@ -36,8 +36,12 @@ public partial class NetworkView
     /// <summary>The camera-inside screen's grey at full depth (ours).</summary>
     static readonly Color SmokeScreen = new(0.46f, 0.46f, 0.45f);
 
-    static readonly int SmokeDemoHoldTicks = int.TryParse(CmdArg("bot-grenade-hold-ticks"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int ticks)
-        ? Math.Clamp(ticks, 1, 6) : 1;
+    /// <summary>
+    /// release-aids-61 (QA: 5 of 12 smoke demo presses under load gave no cloud and no throw record on the server): without <c>--bot-grenade-hold-ticks</c> the smoke demo press is held this many input ticks, so one
+    /// lost input tick cannot drop the throw (the throw takes the press's rising edge, so a longer hold is still one throw). Test aid only; a player's input is unchanged. <c>--bot-grenade-hold-ticks 1</c>: the old one-tick press.
+    /// </summary>
+    internal const int SmokeDemoDefaultHoldTicks = 3;
+    static readonly int SmokeDemoHoldTicks = SmokeDemoTrigger.HoldTicks(CmdFlag("bot-grenade-hold-ticks"), CmdArg("bot-grenade-hold-ticks"), SmokeDemoDefaultHoldTicks);
     static readonly bool ContinuousSmokeDemo = SmokeDemoTrigger.Requested(CmdFlag("bot-grenade-hold-continuous"), CmdFlag("bot-grenade-hold-ticks"));
     static readonly bool SmokeClearProbe = CmdFlag("smoke-clear-probe");
     uint? _smokeDemoHoldStart;

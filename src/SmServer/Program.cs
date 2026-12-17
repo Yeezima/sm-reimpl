@@ -549,6 +549,7 @@ var overlaps = cli.LogOverlaps ? new OverlapProbe() : null;
 var chargeOverlaps = cli.LogOverlaps ? new OverlapProbe() : null;
 var clashOverlaps = cli.LogOverlaps ? new OverlapProbe() : null;
 var pairFeet = new System.Numerics.Vector3[2];
+var stimLog = new StimEffectLog();
 server.Stepped += world =>
 {
     // --log-overlaps (sim/player-collision test aid): the closest the living players' capsules came, every 10 s.
@@ -650,6 +651,7 @@ server.Stepped += world =>
     }
     foreach (var g in world.LastBlindings.GroupBy(b => b.Projectile))
         Console.WriteLine($"tick {world.Tick}: blind grenade #{g.Key} of player {g.First().Source} blinded {string.Join(", ", g.GroupBy(b => b.Target).Select(t => t.Last()).Select(b => $"{b.Target} at {b.Distance:F1} m ({b.Ticks * world.Config.TickSeconds:F1} s)"))}");
+    foreach (var line in stimLog.Observe(world.Config, world.Tick, world.Players.Values)) Console.WriteLine(line);   // release-aids-61 (E2 test aid): stim effect start and end
     foreach (var t in world.LastThrows)
         Console.WriteLine($"tick {t.Tick}: player {t.Thrower} threw {world.Config.Thrown[t.Item].Name} (#{t.Projectile}), {world.Players.GetValueOrDefault(t.Thrower).Grenades} left");
     foreach (var g in world.LastHits.Where(h => h.Cone).GroupBy(h => h.Shooter))

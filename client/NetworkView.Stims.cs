@@ -70,7 +70,10 @@ public partial class NetworkView
         if (_config is null) return;
         StimPlayer(me, own: true);
         foreach (var o in others) StimPlayer(o, own: false);
+        if (_client is { } client) { _stimOne[0] = me; foreach (var line in _stimLog.Observe(_config, client.Tick, _stimOne, complete: false)) GD.Print(line); }   // release-aids-61 (E2 test aid): the own stim effect's start and end (the predicted StimLeft; others' is not on the wire)
     }
+    readonly StimEffectLog _stimLog = new();
+    readonly PlayerState[] _stimOne = new PlayerState[1];
 
     /// <summary>Cap each Classic batch at its own release deadline before the FX player advances and draws it.</summary>
     void ClampClassicStimEffectsBeforeDraw(PlayerState me, double fxDelta)

@@ -39,6 +39,7 @@ public sealed partial class UiSelfTest
         // install art arrives) and which control the pointer rests on (FocusGlow gives the focus to a newly hovered row), the two suspected causes.
         Check("armoury: the pad's Down moves it on", FindButton(creator, b => b.Name == "ArmClass2") is { } after && GetViewport().GuiGetFocusOwner() == after,
             $"{GetViewport().GuiGetFocusOwner()?.Name ?? "none"}; class rows {(RowIds(creator) == rowsBefore ? "kept" : "rebuilt")} during the presses; pointer {GetViewport().GetMousePosition():0} over {GetViewport().GuiGetHoveredControl()?.Name ?? "nothing"}");
+        await ArmouryRebuildFocusChecks(creator);
         // The weapon row opens the WEAPONS step, a tile its step.
         var tile = FindButton(creator, b => b.Name == "ArmTile0");
         tile?.EmitSignal(BaseButton.SignalName.Pressed);
@@ -101,6 +102,32 @@ public sealed partial class UiSelfTest
     }
 
     /// <summary>The class rows' instance ids, combined (a rebuild of the rows changes it).</summary>
+    /// <summary>
+    /// release-aids-61 (the pad-Down slip): the same walk with a forced rebuild of the class rows between the key and the pad press, and the pointer resting on the first row (one motion event there, then the
+    /// same event again after the rebuild, as Windows re-sends it). The focused row must survive the rebuild and the resting pointer must not take the focus; then the pad's Down moves on.
+    /// </summary>
+    async Task ArmouryRebuildFocusChecks(CreatorView creator)
+    {
+        if (FindButton(creator, b => b.Name == "ArmClass0") is not { } first) return;
+        var at = WindowPoint(first);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        await Frames(3);
+        FindButton(creator, b => b.Name == "ArmClass0")?.GrabFocus(); await Frames(2);
+        await SendKey(Key.Down);
+        ulong rowsBefore = RowIds(creator);
+        creator.ForceArmouryRestyle();
+        await Frames(2);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });   // the pointer has not moved
+        await Frames(3);
+        Check("armoury: a rebuild of the class rows keeps the focused row, and a resting pointer does not take it", RowIds(creator) != rowsBefore && GetViewport().GuiGetFocusOwner()?.Name == "ArmClass1",
+            $"{GetViewport().GuiGetFocusOwner()?.Name ?? "none"}; rows {(RowIds(creator) == rowsBefore ? "kept (no rebuild)" : "rebuilt")}; pointer over {GetViewport().GuiGetHoveredControl()?.Name ?? "nothing"}");
+        await SendPad(JoyButton.DpadDown);
+        Check("armoury: after the rebuild the pad's Down moves on", GetViewport().GuiGetFocusOwner()?.Name == "ArmClass2", GetViewport().GuiGetFocusOwner()?.Name ?? "none");
+        var away = new Vector2(-50, -50);
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = away, GlobalPosition = away });   // the pointer leaves the window: later checks own the focus
+        await Frames(2);
+    }
+
     static ulong RowIds(Node creator) => Enumerable.Range(0, 4).Select(i => creator.FindChild("ArmClass" + i, true, false)).Aggregate(17UL, (h, n) => h * 31UL + (n?.GetInstanceId() ?? 0UL));
 
     /// <summary>The Armoury header strip is 236 concept px wide (CreatorView.ArmHeaderW): the page's scale is the strip's width over it.</summary>
