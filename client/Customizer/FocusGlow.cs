@@ -49,9 +49,17 @@ public sealed partial class FocusGlow : CanvasLayer
         root.CallDeferred(Node.MethodName.AddChild, _current);
     }
 
+    Vector2? _lastPointer;
+
+    /// <summary>
+    /// Only a pointer that really moved hands the focus to the control under it. release-aids-61 (the pad-Down slip): a motion event at the same spot (Windows re-sends one when windows change, and a rebuilt
+    /// menu puts a new row under a resting pointer) used to give that new row the focus away from the pad's or keyboard's row.
+    /// </summary>
     public override void _Input(InputEvent e)
     {
-        if (e is InputEventMouseMotion) _mouseMoved = true;
+        if (e is not InputEventMouseMotion m) return;
+        if (_lastPointer is not { } last || last.DistanceSquaredTo(m.Position) > 0.25f) _mouseMoved = true;
+        _lastPointer = m.Position;
     }
 
     // Screenshot aids (private-desktop captures have no mouse or pad): --glow-focus <ROW TEXT> gives that row the focus as the pad would, --glow-hover <ROW TEXT> moves the

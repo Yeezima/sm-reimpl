@@ -401,8 +401,32 @@ public sealed partial class CreatorView
         string sig = string.Join("|", classes.Select(c => c.Label + c.Selected)) + "#" + detail.Weapon + string.Join("|", detail.Tiles.Select(t => t.Label + t.Selected)) + "#" + badge + "#" + string.Join("|", _stepButtons.Select(b => b.Text + b.Visible)) + "#" + string.Join("|", _list.GetChildren().Select(c => c.GetInstanceId())) + "#" + Mathf.Round(s * 1000f) + "#" + _unsaved.Text.Length + string.Join("", _strip.Chips.Select(c => c.GetInstanceId())) + _armSlotsTab + _armPicking + string.Join("|", detail.Slots?.Select(x => x.Slot + x.Value + x.Note) ?? []) + (Deploy is not null) + AddedPage;
         if (sig == _armSig) return;
         _armSig = sig; _armScale = s; _armPendingTries = 0;   // a real change of the page re-arms the wait for install art
+        var keep = ArmFocusKey();
         StyleArmoury(s, classes, detail, badge);
+        ArmRestoreFocus(keep);
     }
+
+    /// <summary>
+    /// release-aids-61 (the pad-Down slip, lead 60 Faithful UI self-test: pad Down landed on ArmClass0 after the keyboard had reached ArmClass1): a restyle rebuilds the class rows, tiles and slot cards, and the
+    /// focused row left the tree with its old instance, so the next pad press started from no focus. The rebuilt row of the same name gets the focus back; nothing else about focus changes.
+    /// </summary>
+    (Control Host, string Name)? ArmFocusKey()
+    {
+        if (GetViewport()?.GuiGetFocusOwner() is not { } owner) return null;
+        foreach (var host in new Control?[] { _armRows, _armTilesHost, _armSlotList })
+            if (host is not null && host.IsAncestorOf(owner)) return (host, owner.Name);
+        return null;
+    }
+
+    void ArmRestoreFocus((Control Host, string Name)? keep)
+    {
+        if (keep is not { } k || !IsInstanceValid(k.Host) || GetViewport() is not { } vp) return;
+        if (vp.GuiGetFocusOwner() is { } now && IsInstanceValid(now) && now.IsInsideTree()) return;   // the focus is somewhere real already
+        if (k.Host.FindChild(k.Name, true, false) is Control again && !again.IsQueuedForDeletion() && again.FocusMode != FocusModeEnum.None && again.IsVisibleInTree()) again.GrabFocus();
+    }
+
+    /// <summary>Test aid (release-aids-61): restyles the Armoury now, as the arrival of install art does, so the UI self-test can rebuild the rows between two presses.</summary>
+    internal void ForceArmouryRestyle() { if (!_arm) return; _armSig = ""; LayoutArmoury(); }
 
 
     /// <summary>The one lettering of the page: the row face (<see cref="UiKit.ConceptFont"/>) at <paramref name="size"/> concept pixels, light on a dark plate and dark ink on gold.</summary>

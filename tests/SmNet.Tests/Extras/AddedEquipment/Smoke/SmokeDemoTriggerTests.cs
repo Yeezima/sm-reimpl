@@ -22,6 +22,17 @@ public class SmokeDemoTriggerTests
         Assert.Equal(enabled, SmokeDemoTrigger.Requested(continuous, numericSpecified));
     }
 
+    [Theory]
+    [InlineData(false, null, 3)]   // release-aids-61: the demo press survives one lost input tick by default
+    [InlineData(true, "1", 1)]     // the old one-tick press on request
+    [InlineData(true, "9", 6)]
+    [InlineData(true, null, 1)]    // a missing or malformed value: one tick, as documented
+    [InlineData(true, "x", 1)]
+    public void TheDemoPressHoldsThreeTicksUnlessTheSwitchSaysOtherwise(bool specified, string? value, int ticks)
+    {
+        Assert.Equal(ticks, SmokeDemoTrigger.HoldTicks(specified, value, 3));
+    }
+
     [Fact]
     public void KeepsOneEdgeOverSkippedSamplesAndReleasesOnlyOnAuthority()
     {

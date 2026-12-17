@@ -12,6 +12,11 @@ internal sealed class SmokeDemoTrigger(int playerId, int playerClass)
 
     internal static bool Requested(bool continuous, bool numericSpecified) => continuous && !numericSpecified;
 
+    /// <summary>The demo press's hold in input ticks: <paramref name="fallback"/> without the switch (release-aids-61), a given value clamped to 1-6, a missing or malformed value one tick (as before).</summary>
+    internal static int HoldTicks(bool specified, string? value, int fallback) =>
+        !specified ? fallback
+        : int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int ticks) ? Math.Clamp(ticks, 1, 6) : 1;
+
     PlayerState? _actor;
     PlayerState? _cueActor;
     internal bool Stopped { get; private set; }
