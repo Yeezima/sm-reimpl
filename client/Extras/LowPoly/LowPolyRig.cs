@@ -24,13 +24,15 @@ public sealed partial class LowPolyRig : Node
     readonly Godot.Environment? _environment;
     readonly string _map;
     readonly Action<bool>? _tick;
+    readonly Action _showFirstColdFrame;
+    readonly LowPolyLoadingProgress _loadingProgress = new();
     readonly Queue<MultiMeshInstance3D> _pending = new();
     readonly HashSet<ulong> _queued = new();
     readonly Queue<MeshInstance3D> _instances = new();
     readonly HashSet<ulong> _instanceIds = new();
     readonly Stopwatch _since = Stopwatch.StartNew();
     double _walkClock = 1.0, _reportClock;
-    bool _mapDone, _firstWalk = true;
+    bool _firstWalk = true;
     long _mapBefore, _mapAfter;
     double _walkMs, _firstWalkMs, _walkWorst;
     int _visited, _visitedLast;
@@ -44,28 +46,32 @@ public sealed partial class LowPolyRig : Node
     const double HoldBudgetMs = 40.0;
 
     /// <summary>A mesh of this map was simplified afresh (not found in the cache): the first load of this map with LOW POLY on.</summary>
-    public bool BuiltUncached => LowPolyMeshes.CacheWrites > _writesAtStart || LowPolyMeshes.Missed > _missedAtStart;
+    bool BuiltUncached => LowPolyMeshes.CacheWrites > _writesAtStart || LowPolyMeshes.Missed > _missedAtStart;
 
     readonly int _writesAtStart = LowPolyMeshes.CacheWrites, _missedAtStart = LowPolyMeshes.Missed;
 
     /// <summary>The map's meshes are all converted (the first walk's queue is empty).</summary>
-    public bool MapDone => _mapDone;
+    public bool MapDone => _loadingProgress.MapDone;
+
+    internal bool ShowLoadingCaption => _loadingProgress.ShowCaption;
 
     /// <param name="view">The networked view (the walk's root).</param>
     /// <param name="environment">The view's environment (the camera's or the world's).</param>
     /// <param name="tick">Called once a frame with whether the map is done (the perf probe's restart aid).</param>
-    public LowPolyRig(Node view, Godot.Environment? environment, string map, Action<bool>? tick)
+    /// <param name="showFirstColdFrame">Updates the existing loading caption when the first cache miss is seen, before that frame is drawn.</param>
+    public LowPolyRig(Node view, Godot.Environment? environment, string map, Action<bool>? tick, Action showFirstColdFrame)
     {
         Name = "LowPolyRig";
         _view = view;
         _environment = environment;
         _map = map;
         _tick = tick;
+        _showFirstColdFrame = showFirstColdFrame;
     }
 
     public override void _Process(double delta)
     {
-        _tick?.Invoke(_mapDone);
+        _tick?.Invoke(MapDone);
         if (!LowPolyState.On) return;
         if ((_walkClock += delta) >= 0.5)
         {
@@ -95,9 +101,10 @@ public sealed partial class LowPolyRig : Node
             ConvertInstance(mi);
             _convertWorst = Math.Max(_convertWorst, c.Elapsed.TotalMilliseconds);
         }
-        if (!_mapDone && !_firstWalk && _pending.Count == 0)
+        bool wasDone = MapDone;
+        if (_loadingProgress.FinishFrame(BuiltUncached, !_firstWalk && _pending.Count == 0)) _showFirstColdFrame();
+        if (!wasDone && MapDone)
         {
-            _mapDone = true;
             GD.Print($"low poly: map {_map} done in {_since.ElapsedMilliseconds} ms ({(BuiltUncached ? $"first build: {LowPolyMeshes.Missed - _missedAtStart} meshes simplified afresh" : "all from the cache")}{(Holding ? ", under the loading screen" : "")}): map triangles over every placement {_mapBefore} -> {_mapAfter}"
                      + $" ({(_mapBefore > 0 ? 100.0 * _mapAfter / _mapBefore : 0):F1} %); {Numbers()}");
         }
@@ -181,7 +188,7 @@ public sealed partial class LowPolyRig : Node
         bool simplify = LowPolyState.Has(LowPolyParts.Mesh) && !mmi.HasMeta(KeepAuthoredGeometryMeta);
         var twin = LowPolyMeshes.TwinOf(am, skinned: false, simplify, LowPolyState.Has(LowPolyParts.Flat));
         if (twin is not null) mm.Mesh = twin;
-        if (!_mapDone) { _mapBefore += before; _mapAfter += Triangles(twin ?? am) * mm.InstanceCount; }
+        if (!MapDone) { _mapBefore += before; _mapAfter += Triangles(twin ?? am) * mm.InstanceCount; }
         if (LowPolyState.Has(LowPolyParts.Light)) mmi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
     }
 
