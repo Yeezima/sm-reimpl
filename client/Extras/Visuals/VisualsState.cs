@@ -29,6 +29,7 @@ public static class VisualsState
     static VisualToggles _live;
     static string _note = "";
     static ContentExtras? _match;
+    static string? _map;   // waste-haze-1217: the last map resolved for, so a later resolve without a map keeps that map's rule
 
     /// <summary>What the client draws now.</summary>
     public static VisualStyle Style { get; private set; }
@@ -98,10 +99,13 @@ public static class VisualsState
         var unknown = new List<string>();
         var toggles = VisualStyleRules.Without(VisualSettings.Toggles, OffArg, unknown);
         if (unknown.Count > 0) GD.PrintErr($"--visuals-off: unknown part(s) {string.Join(", ", unknown)} (known: {string.Join(", ", Enum.GetValues<VisualPart>().Select(VisualStyleRules.Word))}, all)");
-        var live = VisualStyleRules.Live(style, toggles);
+        var unmapped = VisualStyleRules.Live(style, toggles);
+        if (map is not null) _map = map;
+        var live = VisualStyleRules.ForMap(unmapped, _map);   // waste-haze-1217: no Distance haze on Waste Management (the saved toggles stay as they are)
         string note = $"visuals: {(style == VisualStyle.Enhanced ? "ENHANCED" : "today's look")} ({why}; choice {VisualStyleRules.Word(option).ToUpperInvariant()}"
                       + $"{(StyleArg is not null ? " from --visual-style" : "")}; own profile {(own == ContentExtras.None ? "faithful" : "extended")}{(Arg("content") is { } ca ? $" from --content {ca}" : "")}); parts on: "
                       + (live.Bits == 0 ? "none" : string.Join(", ", Enum.GetValues<VisualPart>().Where(p => live[p]).Select(VisualStyleRules.Word)))
+                      + (live.Bits != unmapped.Bits ? "; haze off on this map (Waste Management)" : "")
                       + (toggles.Bits != VisualToggles.All.Bits ? $"; parts off: {string.Join(", ", Enum.GetValues<VisualPart>().Where(p => !toggles[p]).Select(VisualStyleRules.Word))}" : "");
         _resolved = true;
         Style = style;
