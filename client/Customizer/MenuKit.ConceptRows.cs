@@ -223,6 +223,16 @@ public static partial class UiKit
 
         public float ConceptLabelWidth(float s) => ConceptFont().GetStringSize(_label.Text, HorizontalAlignment.Left, -1, UiType.Px(UiType.Label)).X;
 
+        /// <summary>shared-menu-1217: the width the value's words take in the concept row (the row lettering at the value level, plus the label's own margins): the shown words, at least as wide as
+        /// <paramref name="sample"/> (a page passes the widest words its sliders can show, such as "100%").</summary>
+        public float ConceptValueWidth(string? sample = null)
+        {
+            var font = ConceptFont(); int size = UiType.Px(UiType.Value);
+            float w = font.GetStringSize(_value.Text, HorizontalAlignment.Left, -1, size).X;
+            if (sample is not null) w = Mathf.Max(w, font.GetStringSize(UiText.Value(sample), HorizontalAlignment.Left, -1, size).X);
+            return Mathf.Ceil(w + (_value.GetThemeStylebox("normal")?.GetMinimumSize().X ?? 0f));
+        }
+
         /// <summary>crosshair-1201: shows a value set from outside (another row changed it) without calling the row's handler: the knob, the fill and the words.</summary>
         public void SetValueQuiet(double value, string text)
         {
@@ -278,7 +288,10 @@ public static partial class UiKit
                 // scroll area cut the text ("100%" read "10"). Its box now ends at the edge, and if a text ever needs more than the room the label grows to the left (over the track's end), never past the column.
                 float room = Mathf.Max(1f, valueEdge - left);
                 _value.GrowHorizontal = GrowDirection.Begin;
-                _value.Position = new Vector2(valueEdge - room, 0f); _value.Size = new Vector2(room, ConceptPitch * s);
+                // shared-menu-1217: the box is set by its offsets, not by Position and Size. Size is clamped to the label's minimum (its text) and grows to the right, so a text wider than the room ended past
+                // the edge (Graphics, HUD and Crosshair values 5 to 8 px apart; Sound's 100% 4 px past its row); offsets keep the end on the edge and a wider text grows left (GrowDirection.Begin), also when
+                // the text changes later. The pages give the room for their widest value (ConceptValueWidth), so the text stays clear of the track.
+                _value.OffsetLeft = valueEdge - room; _value.OffsetRight = valueEdge; _value.OffsetTop = 0f; _value.OffsetBottom = ConceptPitch * s;
                 CustomMinimumSize = new Vector2(Mathf.Max(CustomMinimumSize.X, valueEdge), ConceptPitch * s);
             }
             return this;
