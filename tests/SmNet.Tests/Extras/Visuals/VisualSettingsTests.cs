@@ -3,6 +3,7 @@ using SmClient.Extras.Visuals;
 namespace SmNet.Tests.Extras.Visuals;
 
 /// <summary>visuals-overhaul-1213 A1: visual-settings.json (DEFAULT and every part on but film grain and vignette until changed, owner card 2026-12-14; damaged or hostile files read as the default).</summary>
+[Collection(VisualSettingsFile.Name)]
 public sealed class VisualSettingsTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "sm-visual-settings-" + Guid.NewGuid().ToString("N"));
@@ -175,3 +176,7 @@ public sealed class VisualSettingsTests : IDisposable
         Assert.False(VisualSettings.LowPoly);
     }
 }
+
+/// <summary>Tests that point <see cref="VisualSettings.PathOverride"/> at a file of their own run one at a time (the settings are static).</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class VisualSettingsFile { public const string Name = "visual settings file"; }

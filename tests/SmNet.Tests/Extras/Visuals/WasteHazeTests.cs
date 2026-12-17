@@ -6,8 +6,25 @@ namespace SmNet.Tests.Extras.Visuals;
 /// waste-haze-1217 (owner card 2026-12-17): on Waste Management (<c>mp_tdm_01</c>) the effective Distance haze part is off; the saved toggles, every other
 /// part and every other map are unchanged, and the next map resolves from the saved toggles again.
 /// </summary>
-public class WasteHazeTests
+[Collection(VisualSettingsFile.Name)]
+public sealed class WasteHazeTests : IDisposable
 {
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "sm-waste-haze-" + Guid.NewGuid().ToString("N"));
+
+    public WasteHazeTests()
+    {
+        Directory.CreateDirectory(_dir);
+        VisualSettings.PathOverride = Path.Combine(_dir, VisualSettings.FileName);
+        VisualSettings.Reset();
+    }
+
+    public void Dispose()
+    {
+        VisualSettings.PathOverride = null;
+        VisualSettings.Reset();
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
     [Theory]
     [InlineData("mp_tdm_01")]
     [InlineData("MP_TDM_01")]
@@ -66,33 +83,49 @@ public class WasteHazeTests
         Assert.Equal(VisualToggles.None, VisualStyleRules.ForMap(VisualStyleRules.Live(VisualStyle.Today, VisualToggles.All), "mp_tdm_02"));
     }
 
-    [Fact]
-    public void Rotation_away_and_back_keeps_the_saved_choice()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Rotation_away_and_back_keeps_the_saved_file_and_choice(bool savedHaze)
     {
-        var savedOn = VisualToggles.Defaults;   // Distance haze on (the default)
-        var savedOff = VisualToggles.Defaults.With(VisualPart.DistanceHaze, false);
-        Assert.True(savedOn[VisualPart.DistanceHaze]);
-        foreach (var (saved, expectElsewhere) in new[] { (savedOn, true), (savedOff, false) })
+        // The saved file as the OPTIONS row writes it, then the resolution VisualsState.Resolve does at each map load, map after map.
+        VisualSettings.Set(VisualPart.DistanceHaze, !savedHaze);
+        VisualSettings.Set(VisualPart.DistanceHaze, savedHaze);
+        string file = VisualSettings.PathOverride!;
+        byte[] before = File.ReadAllBytes(file);
+        var stamp = File.GetLastWriteTimeUtc(file);
+        string[] rotation = ["mp_tdm_02", "mp_tdm_01", "mp_tdm_02", "MP_TDM_01", "mp_ctf_01"];
+        foreach (var map in rotation)
         {
-            var before = saved;
-            string[] rotation = ["mp_tdm_02", "mp_tdm_01", "mp_tdm_02", "mp_tdm_01", "mp_ctf_01"];
-            foreach (var map in rotation)
-            {
-                var live = VisualStyleRules.ForMap(VisualStyleRules.Live(VisualStyle.Enhanced, saved), map);
-                Assert.Equal(map == "mp_tdm_01" ? false : expectElsewhere, live[VisualPart.DistanceHaze]);
-                Assert.Equal(before, saved);   // the saved toggles are never written
-            }
+            VisualSettings.Reset();   // read back from the file, as a fresh run would
+            var live = VisualStyleRules.ForMap(VisualStyleRules.Live(VisualStyle.Enhanced, VisualSettings.Toggles), map);
+            Assert.Equal(!VisualStyleRules.HazeExcluded(map) && savedHaze, live[VisualPart.DistanceHaze]);
+            Assert.Equal(savedHaze, VisualSettings.Get(VisualPart.DistanceHaze));
+            Assert.Equal(before, File.ReadAllBytes(file));
         }
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(file));
+    }
+
+    [Fact]
+    public void The_map_load_resolves_with_its_name_and_a_later_resolve_without_one_keeps_that_map()
+    {
+        string view = DeathFadeLayersTests.Src("Extras", "Visuals", "NetworkView.Visuals.cs");
+        Assert.Contains("VisualsState.Resolve(name);", view);
+        string state = DeathFadeLayersTests.Src("Extras", "Visuals", "VisualsState.cs");
+        Assert.Contains("if (map is not null) _map = map;", state);
+        Assert.Contains("VisualStyleRules.ForMap(unmapped, _map)", state);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(state, @"\bResolve\(null\)"));   // the lazy first use in Live only
     }
 
     [Fact]
     public void The_live_parts_resolve_through_the_map_rule_and_the_saved_settings_are_not_written()
     {
         string state = DeathFadeLayersTests.Src("Extras", "Visuals", "VisualsState.cs");
-        Assert.Contains("VisualStyleRules.ForMap(unmapped, map)", state);
+        Assert.Contains("VisualStyleRules.ForMap(unmapped, _map)", state);
         Assert.Contains("_live = live;", state);
         Assert.Contains("haze off on this map (Waste Management)", state);   // the visuals log line says why the part is off
-        Assert.DoesNotContain("VisualSettings.Toggles =", state);
+        foreach (string writer in new[] { "VisualSettings.Set(", ".Restore(", "SaveNow(", "VisualSettings.Style =", "VisualSettings.LowPoly =" })
+            Assert.DoesNotContain(writer, state);   // resolving a map never writes the saved settings
         string rig = DeathFadeLayersTests.Src("Extras", "Visuals", "VisualsRig.cs");
         Assert.Contains("if (live[VisualPart.DistanceHaze])", rig);   // no FarHaze node (and no footprint build) when the part resolves off
     }
