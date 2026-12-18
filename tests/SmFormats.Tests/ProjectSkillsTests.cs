@@ -5,8 +5,10 @@ namespace SmFormats.Tests;
 /// <summary>
 /// The project's skills (.claude/skills/&lt;name&gt;/SKILL.md, fresh-session workflow 2026-12-18): each one has YAML front matter with
 /// <c>name</c> equal to its folder name (lowercase letters, digits and hyphens, 1-64 characters, no leading, trailing or double hyphen),
-/// a non-empty <c>description</c> of at most 1024 characters that starts with "Use when", and <c>metadata.version</c>. A malformed skill
-/// is not offered by the Skill tool, so a dispatched stage would silently run without it. Text only: nothing is started.
+/// a non-empty <c>description</c> of at most 1024 characters that starts with "Use when", and <c>metadata.version</c> directly under
+/// <c>metadata:</c>. Block-scalar descriptions and a flow-mapping <c>metadata</c> are valid YAML this line check does not read; they are
+/// reported as unsupported by name. A malformed skill is not offered by the Skill tool, so a dispatched stage would silently run without
+/// it. Text only: nothing is started.
 /// </summary>
 public sealed class ProjectSkillsTests
 {
@@ -42,15 +44,23 @@ public sealed class ProjectSkillsTests
 
         string? description = TopLevel(lines, "description");
         if (string.IsNullOrWhiteSpace(description)) problems.Add("description is missing or empty");
+        else if (BlockScalar.IsMatch(description))
+            problems.Add("description: block scalar not supported (write the description on its own line as a plain or quoted scalar)");
         else
         {
             if (description.Length > 1024) problems.Add("description is " + description.Length + " characters, more than 1024");
             if (!description.StartsWith("Use when", StringComparison.Ordinal)) problems.Add("description does not start with \"Use when\"");
         }
 
-        if (string.IsNullOrWhiteSpace(Nested(lines, "metadata", "version"))) problems.Add("metadata.version is missing or empty");
+        string? metadata = TopLevel(lines, "metadata");
+        if (metadata is not null && metadata.StartsWith('{'))
+            problems.Add("metadata: flow mapping not supported (write metadata: then one indented key: value per line)");
+        else if (string.IsNullOrWhiteSpace(Nested(lines, "metadata", "version"))) problems.Add("metadata.version is missing or empty");
         return problems;
     }
+
+    /// <summary>A YAML block scalar indicator (<c>&gt;</c> or <c>|</c>, optional chomping and indentation, optional comment).</summary>
+    static readonly Regex BlockScalar = new(@"\A[>|]([+-]?[1-9]?|[1-9][+-])\s*(#.*)?\z");
 
     /// <summary>A top-level scalar (no indentation), unquoted; null when absent.</summary>
     static string? TopLevel(string[] lines, string key)
@@ -63,13 +73,21 @@ public sealed class ProjectSkillsTests
         return null;
     }
 
-    /// <summary>A scalar one level under a top-level mapping key (<c>parent:</c> then indented <c>key: value</c>); null when absent.</summary>
+    /// <summary>
+    /// A scalar exactly one level under a top-level mapping key (<c>parent:</c> then <c>key: value</c> at the indentation of the
+    /// mapping's first child); a key nested deeper does not count. Null when absent.
+    /// </summary>
     static string? Nested(string[] lines, string parent, string key)
     {
         int i = Array.FindIndex(lines, l => Regex.IsMatch(l, @"\A" + Regex.Escape(parent) + @":\s*\z"));
         if (i < 0) return null;
+        int indent = -1;
         for (int j = i + 1; j < lines.Length && (lines[j].Length == 0 || char.IsWhiteSpace(lines[j][0])); j++)
         {
+            if (lines[j].Trim().Length == 0) continue;
+            int lead = lines[j].Length - lines[j].TrimStart().Length;
+            if (indent < 0) indent = lead;
+            if (lead != indent) continue;
             var m = Regex.Match(lines[j], @"\A\s+" + Regex.Escape(key) + @":(?<v>.*)\z");
             if (m.Success) return Unquote(m.Groups["v"].Value.Trim());
         }
@@ -115,11 +133,48 @@ public sealed class ProjectSkillsTests
         { "sm-sample", Good.Replace("description: Use when a test needs a well-formed skill.", "description:"), "description" },
         { "sm-sample", Good.Replace("description: Use when a test needs a well-formed skill.\n", ""), "description" },
         { "sm-sample", Good.Replace("Use when a test", "Covers a test"), "Use when" },
-        { "sm-sample", Good.Replace("Use when a test needs a well-formed skill.", "Use when " + new string('x', 1020)), "1024" },
+        { "sm-sample", Good.Replace("Use when a test needs a well-formed skill.", Description(1025)), "1024" },
         { "sm-sample", Good.Replace("  version: \"1\"\n", ""), "metadata.version" },
         { "sm-sample", Good.Replace("metadata:\n  version: \"1\"\n  sop: x.md\n", "version: \"1\"\n"), "metadata.version" },
         { "sm-sample", Good.Replace("  version: \"1\"", "  version:"), "metadata.version" },
+        // P1: version deeper than one level under metadata is not metadata.version
+        { "sm-sample", Good.Replace("  version: \"1\"\n", "  extra:\n    version: \"1\"\n"), "metadata.version" },
     };
+
+    /// <summary>A description of exactly <paramref name="length"/> characters that starts with "Use when".</summary>
+    static string Description(int length) => "Use when " + new string('x', length - "Use when ".Length);
+
+    public static TheoryData<string, string> GoodSkills => new()
+    {
+        // folder, SKILL.md text: well formed, at the limits (P3) or with metadata.version after a deeper sibling (P1)
+        { new string('a', 64), Good.Replace("name: sm-sample", "name: " + new string('a', 64)) },
+        { "sm-sample", Good.Replace("Use when a test needs a well-formed skill.", Description(1024)) },
+        { "sm-sample", Good.Replace("metadata:\n  version", "metadata:\n  extra:\n    deep: 1\n  version") },
+    };
+
+    [Theory]
+    [MemberData(nameof(GoodSkills))]
+    public void The_validator_accepts_a_well_formed_skill_at_the_limits(string folder, string text) => Assert.Empty(Problems(folder, text));
+
+    public static TheoryData<string, string, string> UnsupportedForms => new()
+    {
+        // SKILL.md text, expected fragment, fragment that must not appear (the misleading message P2 replaces)
+        { Good.Replace("description: Use when", "description: >\n  Use when"), "block scalar not supported", "Use when" },
+        { Good.Replace("description: Use when", "description: >-\n  Use when"), "block scalar not supported", "Use when" },
+        { Good.Replace("description: Use when", "description: |\n  Use when"), "block scalar not supported", "Use when" },
+        { Good.Replace("description: Use when", "description: |-\n  Use when"), "block scalar not supported", "Use when" },
+        { Good.Replace("metadata:\n  version: \"1\"\n  sop: x.md\n", "metadata: {version: \"1\", sop: x.md}\n"), "flow mapping not supported", "metadata.version" },
+        { Good.Replace("metadata:\n  version: \"1\"\n  sop: x.md\n", "metadata: { version: \"1\" }\n"), "flow mapping not supported", "metadata.version" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnsupportedForms))]
+    public void The_validator_names_an_unsupported_yaml_form(string text, string fragment, string misleading)
+    {
+        List<string> problems = Problems("sm-sample", text);
+        Assert.Contains(problems, p => p.Contains(fragment, StringComparison.Ordinal));
+        Assert.DoesNotContain(problems, p => p.Contains(misleading, StringComparison.Ordinal));
+    }
 
     [Theory]
     [MemberData(nameof(BadSkills))]
