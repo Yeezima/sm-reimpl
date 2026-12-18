@@ -13,7 +13,7 @@ metadata:
 2. Coordination checkout: the one the launch prompt names, else the sibling folder `agent-coordination` of the game's main
    checkout (first `worktree` line of `git worktree list --porcelain`). Read the packet and every coordination file it cites at the pinned revision:
    `git -C <coord> show <revision>:<path>`. Run the dispatcher from the coordination working tree:
-   `python -I <coord>/operations/dispatch/dispatch.py ...`; if the prompt names a ledger root, set `SM_DISPATCH_ROOT` to it first.
+   copy the dispatcher commands exactly as your prompt prints them (they carry the full path and any `--ledger`/`--coord`).
 3. Check it: `dispatch.py packet-check <packet>`. A failure, or a packet whose scope disagrees with its brief, stops you:
    `complete --outcome blocked` with the reason, and report. Do not guess.
 4. Acknowledge with the launch key from your prompt: `dispatch.py ack --attempt <A> --launch-key <K> --by <you>` (the lead may
