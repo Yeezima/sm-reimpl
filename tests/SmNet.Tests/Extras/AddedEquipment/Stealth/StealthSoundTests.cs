@@ -27,19 +27,30 @@ public class StealthSoundTests
         return low / (n * total);
     }
 
+    /// <summary>The share of the signal's energy between <paramref name="lowHz"/> (exclusive) and <paramref name="highHz"/> (inclusive).</summary>
+    static double EnergyShareBetween(float[] x, double lowHz, double highHz) => EnergyShareBelow(x, highHz) - EnergyShareBelow(x, lowHz);
+
+    /// <summary>fog-glow-1218 T5 repair (owner 2026-12-19: "add some mids to the stealth him as well"): small speakers that drop the bass still carry the hum.</summary>
+    [Fact]
+    public void Mids_carry_on_small_speakers()
+    {
+        double mids = EnergyShareBetween(Samples, 200, 800);
+        Assert.True(mids >= 0.15, $"energy 200-800 Hz {mids:P1}");
+    }
+
     [Fact]
     public void Played_peak_is_quiet()
     {
         float peak = Samples.Max(MathF.Abs);
         double playedPeakDb = StealthSoundSynth.VolumeDb + 20 * Math.Log10(peak);
-        Assert.True(playedPeakDb <= -16, $"played peak {playedPeakDb:F1} dB");
+        Assert.InRange(playedPeakDb, -22, -18);
     }
 
     [Fact]
     public void Energy_is_a_low_hum()
     {
         double share = EnergyShareBelow(Samples, 200);
-        Assert.True(share >= 0.9, $"energy below 200 Hz {share:P1}");
+        Assert.True(share >= 0.6, $"energy below 200 Hz {share:P1}");
     }
 
     [Fact]
@@ -47,6 +58,8 @@ public class StealthSoundTests
     {
         double above = 1 - EnergyShareBelow(Samples, 1000);
         Assert.True(above <= 0.005, $"energy above 1 kHz {above:P2}");
+        double hiss = 1 - EnergyShareBelow(Samples, 2000);
+        Assert.True(hiss <= 0.002, $"energy above 2 kHz {hiss:P2}");
     }
 
     [Fact]
