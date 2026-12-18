@@ -113,7 +113,8 @@ public class SmokeTests
         Assert.Equal(0.75f * AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(0.5f), 4);   // eased out: three quarters at half time
         Assert.Equal(AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(1f));
         Assert.Equal(AddedEquipmentRules.SmokeRadius, SmokeRules.Radius(14.9f));
-        Assert.Equal(9f, 2f * AddedEquipmentRules.SmokeRadius);   // 9 m across
+        Assert.Equal(5.85f, AddedEquipmentRules.SmokeRadius);   // fog-glow-1218 T6: 30 % bigger than 4.5 m
+        Assert.Equal(11.7f, 2f * AddedEquipmentRules.SmokeRadius, 4);   // 11.7 m across
         Assert.Equal((1f, 1f, 1f), (SmokeRules.Opacity(0f), SmokeRules.Opacity(7f), SmokeRules.Opacity(14f)));
         Assert.Equal(0.5f, SmokeRules.Opacity(14.5f), 4);
         Assert.Equal((0f, 0f), (SmokeRules.Opacity(15f), SmokeRules.Opacity(-0.1f)));
@@ -138,7 +139,7 @@ public class SmokeTests
         Assert.True(SmokeRules.SightBlocked(clouds, eye, beyond, tick, 30));   // straight through the middle
         Assert.True(SmokeRules.SightBlocked(clouds, beyond, eye, tick, 30));   // either way
         Assert.True(SmokeRules.SightBlocked(clouds, eye, new Vector3(6f, 20f, 1.2f), tick, 30));   // the wider core covers the former gap
-        Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(9f, 20f, 1.2f), tick, 30));   // passes outside the wider core
+        Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(12f, 20f, 1.2f), tick, 30));   // passes outside the wider core (5.15 m from the centre; 9 m before fog-glow-1218 T6's 5.85 m cloud)
         Assert.False(SmokeRules.SightBlocked(clouds, eye, new Vector3(0f, 5f, 1.2f), tick, 30));   // short of the cloud
         Assert.True(SmokeRules.SightBlocked(clouds, cloud.Centre, eye, tick, 30));   // from inside: nothing outside
         Assert.True(SmokeRules.SightBlocked(clouds, cloud.Centre + new Vector3(0.5f, 0f, 0f), cloud.Centre + new Vector3(-1.5f, 0.5f, 0f), tick, 30));   // 2.06 m inside: blocked
@@ -150,7 +151,7 @@ public class SmokeTests
         // The camera's grey: full in the core, none outside, rising across the rim, scaled by the opacity.
         Assert.Equal(1f, SmokeRules.Inside(cloud, cloud.Centre, tick, 30));
         Assert.Equal(0f, SmokeRules.Inside(cloud, eye, tick, 30));
-        Assert.InRange(SmokeRules.Inside(cloud, cloud.Centre + new Vector3(4.2f, 0f, 0f), tick, 30), 0.01f, 0.99f);
+        Assert.InRange(SmokeRules.Inside(cloud, cloud.Centre + new Vector3(0.92f * AddedEquipmentRules.SmokeRadius, 0f, 0f), tick, 30), 0.01f, 0.99f);   // in the rim
         Assert.Equal(0.5f, SmokeRules.Inside(cloud, cloud.Centre, 435, 30), 3);
     }
 
@@ -174,6 +175,11 @@ public class SmokeTests
     }
 
     // Engine-free reference for the shader's ray geometry. The live check still has to exercise GPU depth.
+    // The drawn-look models below were laid out on the 4.5 m cloud (smoke brief v2): their eyes, pixels and reaches are fixed numbers and the shader
+    // math they model scales with its radius uniform, so they keep that reference size (fog-glow-1218 T6 made the cloud 5.85 m).
+    const float LookRadius = 4.5f;
+    static float LookOuter(float age) => SmokeRules.Radius(age) * (LookRadius / AddedEquipmentRules.SmokeRadius);
+
     static (float Entry, float Exit) SphereSpan(Vector3 eye, Vector3 ray, float radius)
     {
         float along = -Vector3.Dot(eye, ray);
@@ -185,7 +191,8 @@ public class SmokeTests
     public void Compatibility_core_covers_a_grazing_chord_that_misses_the_old_mesh()
     {
         var cloud = new SmokeCloud(1, Vector3.Zero, 0, 450);
-        Vector3 eye = new(3.79663f, -2.29091f, 0.37394f), target = new(3.79663f, 1.5f, 0.37394f);
+        float k = AddedEquipmentRules.SmokeRadius / LookRadius;   // the 4.5 m layout scaled to the cloud's size (fog-glow-1218 T6)
+        Vector3 eye = new Vector3(3.79663f, -2.29091f, 0.37394f) * k, target = new Vector3(3.79663f, 1.5f, 0.37394f) * k;
         const double tick = 150;
         float core = SmokeRules.CoreRadius(SmokeRules.Age(cloud, tick, 30));
         float impact = SmokeRules.SegmentDistance(eye, target, cloud.Centre);
@@ -195,7 +202,7 @@ public class SmokeTests
         var coreSpan = SphereSpan(eye, Vector3.UnitY, core);
         var shellSpan = SphereSpan(eye, Vector3.UnitY, AddedEquipmentRules.SmokeRadius);
         float targetDepth = Vector3.Distance(eye, target);
-        Assert.InRange(coreSpan.Entry, 2f, 2.04f);
+        Assert.InRange(coreSpan.Entry, 2f * k, 2.04f * k);
         Assert.True(coreSpan.Entry < targetDepth && targetDepth < shellSpan.Exit);
     }
 
@@ -208,9 +215,10 @@ public class SmokeTests
         const double tick = 421;
         float age = SmokeRules.Age(cloud, tick, 30);
         float radius = SmokeRules.Radius(age), opacity = SmokeRules.Opacity(age);
-        Vector3 eye = new(0f, -eyeRadius, 0f), target = new(0f, 2.5f, 0f);
+        float k = AddedEquipmentRules.SmokeRadius / LookRadius;   // the 4.5 m layout scaled to the cloud's size (fog-glow-1218 T6)
+        Vector3 eye = new(0f, -eyeRadius * k, 0f), target = new(0f, 2.5f * k, 0f);
         float entry = SphereSpan(eye, Vector3.UnitY, SmokeRules.CoreRadius(age)).Entry;
-        Assert.True(Vector3.Distance(eye, new Vector3(0f, -4.1f, 0f)) < entry);
+        Assert.True(Vector3.Distance(eye, new Vector3(0f, -4.1f * k, 0f)) < entry);
         Assert.True(entry < Vector3.Distance(eye, target));
         Assert.True(Vector3.Distance(eye, target) < SphereSpan(eye, Vector3.UnitY, radius).Exit);
         Assert.True(SmokeRules.Blocks(cloud, eye, target, tick, 30));
@@ -236,7 +244,8 @@ public class SmokeTests
     {
         const float age = 5f;
         float radius = SmokeRules.Radius(age), core = SmokeRules.CoreRadius(age), reach = radius * reachFraction;
-        Vector3 eye = new(core, -6.5f, 0f), justInside = new(core - 0.01f, -1f, 0f), justOutside = new(core + 0.01f, -1f, 0f);
+        float k = AddedEquipmentRules.SmokeRadius / LookRadius;   // the 4.5 m layout scaled to the cloud's size (fog-glow-1218 T6)
+        Vector3 eye = new(core, -6.5f * k, 0f), justInside = new(core - 0.01f * k, -1f * k, 0f), justOutside = new(core + 0.01f * k, -1f * k, 0f);
         Vector3 inward = Vector3.Normalize(justInside - eye), outward = Vector3.Normalize(justOutside - eye);
         float innerImpact = Vector3.Cross(eye, inward).Length(), outerImpact = Vector3.Cross(eye, outward).Length();
         Assert.True(innerImpact < core && outerImpact > core);
@@ -250,7 +259,7 @@ public class SmokeTests
         Assert.InRange(FeatherCoverage(outerImpact, core, reach), 0.995f, 1f);
 
         // A nearby surface on a central ray is ahead of the core and receives no silhouette feather.
-        Vector3 centralEye = new(0f, -6.5f, 0f), foreground = new(0f, -4.1f, 0f);
+        Vector3 centralEye = new(0f, -6.5f * k, 0f), foreground = new(0f, -4.1f * k, 0f);
         Assert.True(Vector3.Distance(centralEye, foreground) < SphereSpan(centralEye, Vector3.UnitY, core).Entry);
         Assert.Equal(0f, FeatherCoverage(0f, core, reach));
     }
@@ -279,8 +288,8 @@ public class SmokeTests
     {
         var cloud = new SmokeCloud(1, Vector3.Zero, 0, 450);
         const double tick = 421;
-        Vector3 eye = new(0f, -6.5f, 0f), inside = new(0f, -3.775f, 0f), foreground = new(0f, -3.875f, 0f);
-        float age = SmokeRules.Age(cloud, tick, 30);
+        float age = SmokeRules.Age(cloud, tick, 30), coreNow = SmokeRules.CoreRadius(age);
+        Vector3 eye = new(0f, -6.5f, 0f), inside = new(0f, 0.05f - coreNow, 0f), foreground = new(0f, -0.05f - coreNow, 0f);   // 5 cm either side of the core's front
         float entry = SphereSpan(eye, Vector3.UnitY, SmokeRules.CoreRadius(age)).Entry;
         Assert.Equal(0.05f, Vector3.Distance(eye, inside) - entry, 4);
         Assert.Equal(0.05f, entry - Vector3.Distance(eye, foreground), 4);
@@ -335,7 +344,7 @@ public class SmokeTests
     // Distance form of the reversed-depth max in the Forward+ shader.
     static float ForwardDepthTestDistance(Vector3 eye, Vector3 ray, float opaqueDistance)
     {
-        float outer = AddedEquipmentRules.SmokeRadius, core = outer * AddedEquipmentRules.SmokeCoreFraction;
+        float outer = LookRadius, core = outer * AddedEquipmentRules.SmokeCoreFraction;
         float along = -Vector3.Dot(eye, ray);
         float impactSquared = Vector3.Cross(eye, ray).LengthSquared();
         float start = Math.Max(0f, along - MathF.Sqrt(outer * outer - impactSquared));
@@ -348,7 +357,7 @@ public class SmokeTests
     [InlineData(14.01f, 0.99f)]
     public void Forward_plus_keeps_a_covered_cutout_clear_on_both_sides_of_core_tangency(float age, float expectedOpacity)
     {
-        float outer = SmokeRules.Radius(age), core = outer * AddedEquipmentRules.SmokeCoreFraction;
+        float outer = LookOuter(age), core = outer * AddedEquipmentRules.SmokeCoreFraction;
         Vector3 eye = new(core, -6.5f, 0f);
         foreach (var (offset, maxDepthGap) in new[] { (0.01f, 0.31f), (0.0001f, 0.035f) })
         {
@@ -385,7 +394,7 @@ public class SmokeTests
 
     static (float Old, float Soft) OpaqueContactCoverage(Vector3 eye, Vector3 surface, float reach)
     {
-        float core = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        float core = LookRadius * AddedEquipmentRules.SmokeCoreFraction;
         Vector3 ray = Vector3.Normalize(surface - eye);
         float depth = Vector3.Distance(eye, surface);
         float impact = Vector3.Cross(eye, ray).Length();
@@ -432,7 +441,7 @@ public class SmokeTests
     [InlineData(4.5f)]
     public void Compatibility_soft_contact_preserves_wall_tangency_nearer_foreground_and_core_entry(float reach)
     {
-        float core = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        float core = LookRadius * AddedEquipmentRules.SmokeCoreFraction;
         Vector3 wallEye = new(core, -6.5f, 0f);
         float left = OpaqueContactCoverage(wallEye, new(core - 0.01f, -1f, 0f), reach).Soft;
         float right = OpaqueContactCoverage(wallEye, new(core + 0.01f, -1f, 0f), reach).Soft;
@@ -454,7 +463,7 @@ public class SmokeTests
     static float MsaaContactCoverage(Vector3 eye, Vector3 ray, float reach, float opacity,
         float screen, float resolvedDistance, float liveDistance)
     {
-        float core = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        float core = LookRadius * AddedEquipmentRules.SmokeCoreFraction;
         float impact = Vector3.Cross(eye, ray).Length(), along = -Vector3.Dot(eye, ray);
         if (impact >= reach) return screen;
         float entry = Math.Max(0f, SphereSpan(eye, ray, reach).Entry);
@@ -657,7 +666,7 @@ public class SmokeTests
         float focus = 450f / MathF.Tan(32.5f * MathF.PI / 180f);
         float vertical = (450f - row - 0.5f) / focus;
         var eye = new Vector3(cameraX, cameraY, cameraZ);
-        float radius = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        float radius = LookRadius * AddedEquipmentRules.SmokeCoreFraction;
         (int Owner, float Join, float Distance, float Sun) At(int pixel)
         {
             var ray = Vector3.Normalize(new Vector3((pixel + 0.5f - 800f) / focus,
@@ -684,7 +693,7 @@ public class SmokeTests
     [Fact]
     public void Forward_plus_three_way_join_accounts_for_unequal_radii_sun_fade_and_foreground()
     {
-        float radius = AddedEquipmentRules.SmokeRadius * AddedEquipmentRules.SmokeCoreFraction;
+        float radius = LookRadius * AddedEquipmentRules.SmokeCoreFraction;
         float entry = 12f - MathF.Sqrt(radius * radius - 4f);
         var eye = new Vector3(0f, -12f, 0f);
         OverlapHit[] hits =
